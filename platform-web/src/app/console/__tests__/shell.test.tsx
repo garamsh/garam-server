@@ -267,28 +267,80 @@ describe("the menu", () => {
     ).toBeNull();
   });
 
-  it("puts the settings menu in the column on one of its screens", () => {
+  it("draws the console's menu on an organization's screen", () => {
     path.current = "/console/orgs/acme/connectors";
     renderSidebar("owner");
 
-    expect(screen.queryByRole("list", { name: "Organization" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Connectors" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-    for (const name of [
-      "Profile",
-      "Notifications",
-      "Look and language",
-      "General",
-      "Products",
+    const menu = screen.getByRole("navigation", { name: "garam console" });
+    expect(
+      within(menu)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual([
       "Members",
       "Permissions",
       "Access log",
+      "Connectors",
       "Skills",
-    ]) {
-      expect(screen.getByRole("link", { name })).toBeVisible();
+      "Products",
+      "General",
+    ]);
+    expect(
+      within(menu).getByRole("link", { name: "Connectors" }),
+    ).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Back to the app" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Profile" })).toBeNull();
+  });
+
+  it("offers the way to the console to who manages, and no member", () => {
+    const { unmount } = renderSidebar("admin");
+    expect(screen.getByRole("link", { name: "garam console" })).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/members",
+    );
+    unmount();
+
+    renderSidebar("member");
+    expect(screen.queryByRole("link", { name: "garam console" })).toBeNull();
+  });
+
+  it("keeps one's own screens and the way to the console in the settings", () => {
+    path.current = "/console/settings/profile";
+    renderSidebar("owner");
+
+    expect(screen.getByRole("link", { name: "Profile" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "garam console" })).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/members",
+    );
+    for (const name of ["Products", "Members", "General"]) {
+      expect(screen.queryByRole("link", { name })).toBeNull();
     }
+  });
+
+  it("changes the console to another organization the person manages", async () => {
+    path.current = "/console/orgs/acme/members";
+    render(
+      <LocaleProvider locale="en">
+        <ShellSidebar
+          nickname="sauce"
+          chosen="acme"
+          orgs={[
+            { slug: "acme", name: "Acme", role: "owner" },
+            { slug: "beta", name: "Beta", role: "member" },
+            { slug: "gamma", name: "Gamma", role: "admin" },
+          ]}
+        />
+      </LocaleProvider>,
+    );
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Acme, switch organization" }),
+    );
+
+    expect(
+      screen.getAllByRole("menuitem").map((item) => item.getAttribute("href")),
+    ).toEqual(["/console/orgs/acme/members", "/console/orgs/gamma/members"]);
   });
 
   it("offers a member the products alone of the organization's settings", () => {
@@ -299,6 +351,10 @@ describe("the menu", () => {
     for (const name of ["General", "Members", "Permissions", "Connectors"]) {
       expect(screen.queryByRole("link", { name })).toBeNull();
     }
+    expect(screen.getByRole("link", { name: "Profile" })).toBeVisible();
+    expect(
+      screen.queryByRole("navigation", { name: "garam console" }),
+    ).toBeNull();
   });
 
   it("marks the row a page without a row of its own belongs to", () => {

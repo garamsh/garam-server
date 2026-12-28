@@ -60,8 +60,9 @@ describe("the message catalogue", () => {
   });
 
   // What bots connect through is a connector (ADR-0387); "app" names
-  // the desktop program alone.
-  it("calls nothing an app but the desktop program", () => {
+  // the program on a desktop or a phone, and, as the console says it,
+  // the side of the web a person works in (ADR-0466).
+  it("calls nothing an app but the program and the way back to it", () => {
     const desktop = new Set([
       "agentPage.new.download",
       "console.deletion.pc",
@@ -74,6 +75,7 @@ describe("the message catalogue", () => {
       "seat.approve.older",
       "library.mine.desktop",
       "library.mine.download",
+      "shell.backToApp",
     ]);
     const named = (catalogue: Record<string, string>, word: RegExp) =>
       Object.entries(catalogue)

@@ -32,6 +32,8 @@ export const shellKo: Record<keyof typeof shellEn, string> = {
   "shell.unsaved.copy": "복사",
   "shell.unsaved.discard": "이 글 버리기",
   "shell.unsaved.signOut": "그래도 로그아웃",
+  "shell.console": "가람 콘솔",
+  "shell.backToApp": "앱으로 돌아가기",
   "shell.group.mine": "내 공간",
   "shell.group.org": "조직",
   "shell.menu.mybots": "내 봇",

@@ -1,6 +1,7 @@
 # ADR 0387: Clusters, Apps and App connections are one Connectors screen in two groups
 
-> Status: accepted
+> Status: accepted; amended by
+> [ADR-0466](./0466-the-screens-that-manage-an-organization-are-the-garam-console-a-menu-apart-from-the-work-apps.md) (what "app" means, decision 6)
 > Date: 2026-12-22
 
 Append-only: once merged, the body below is not rewritten. A fact later

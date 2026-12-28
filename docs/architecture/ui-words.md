@@ -49,9 +49,12 @@ word it showed before.
 The menu says "Connectors" ("커넥터") and its screen has two groups,
 "Services" ("서비스") and "Bot clusters" ("봇 클러스터"), the second so
 named that it is not taken for another product's cluster; a sentence
-that is clear without it says "cluster". "App" ("앱") means the desktop
-program and nothing else; the API's paths and the code keep `app`,
-`installation` and `connection`.
+that is clear without it says "cluster". "App" ("앱") means the program
+on a desktop or a phone, and, seen from the console, the side a person
+works in
+([ADR-0466](./adr/0466-the-screens-that-manage-an-organization-are-the-garam-console-a-menu-apart-from-the-work-apps.md));
+the API's paths and the code keep `app`, `installation` and
+`connection`.
 
 ## Keeping it short
 

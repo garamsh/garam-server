@@ -18,8 +18,15 @@ import {
 
 import type { MessageKey } from "@/lib/messages";
 
+import type { OrgRole } from "./role-label";
+
 /** An organization as the console shows it: its slug and name, never its GRN. */
-export type ConsoleOrg = { slug: string; name: string };
+export type ConsoleOrg = {
+  slug: string;
+  name: string;
+  /** The caller's role in it; absent where garam did not say. */
+  role?: OrgRole;
+};
 
 /** One entry of the org-scoped navigation. */
 export type ConsoleSection = {

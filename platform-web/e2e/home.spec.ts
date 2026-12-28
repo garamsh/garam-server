@@ -80,16 +80,14 @@ test.describe("Home", () => {
     // Of the organization's settings a member has the products alone.
     await page.goto(`/console/orgs/${signedIn.orgSlug}/products`);
     await expect(
-      page
-        .getByRole("list", { name: "Organization settings" })
-        .getByRole("link"),
+      page.getByRole("list", { name: "Organization" }).getByRole("link"),
     ).toHaveText(["Products"]);
   });
 
   test("lists the owner's settings in full", async ({ page, signedIn }) => {
     // The control for the member above: the same list, an owner.
     await page.goto(`/console/orgs/${signedIn.orgSlug}/settings`);
-    const settings = page.getByRole("list", { name: "Organization settings" });
+    const settings = page.getByRole("navigation", { name: "garam console" });
 
     await expect(
       settings.getByRole("link", { name: "Permissions" }),
