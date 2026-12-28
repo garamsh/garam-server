@@ -172,6 +172,9 @@ services:
       GARAM_COWORK_S3_PREFIX: cowork/
       GARAM_COWORK_S3_ACCESS_KEY_FILE: /rustfs-credential/access-key
       GARAM_COWORK_S3_SECRET_KEY_FILE: /rustfs-credential/secret-key
+      # Takes a person's photo (ADR-0457), kept in the store above, so
+      # that the console's suite drives the upload.
+      GARAM_PHOTO_UPLOADS: "true"
       # The issuer's public clients (garam ADR-0340): the console at
       # its own /auth/callback, the desktop app on a loopback port, and
       # the phone app from its own screens (ADR-0452).
