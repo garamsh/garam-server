@@ -1,0 +1,43 @@
+# Whom the api serves the routes of a person's remote devices to.
+suite: the remote devices
+templates: ["*.yaml"]
+tests:
+  - it: sets nothing on the api where they are off
+    values: [../ci/minimal-values.yaml]
+    template: api.yaml
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: GARAM_REMOTE_DEVICES}
+          any: true
+  - it: sets nothing on the api where the list of accounts is empty
+    values: [../ci/minimal-values.yaml]
+    set: {api.remoteDevices: []}
+    template: api.yaml
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: GARAM_REMOTE_DEVICES}
+          any: true
+  - it: serves them to everyone where they are on
+    values: [../ci/full-values.yaml]
+    template: api.yaml
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: GARAM_REMOTE_DEVICES, value: "true"}
+  - it: names the accounts alone they are served to
+    values: [../ci/full-values.yaml]
+    set:
+      api.remoteDevices: [grn:root/iam/user/usr-0, grn:root/iam/user/usr-1]
+    template: api.yaml
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GARAM_REMOTE_DEVICES
+            value: "grn:root/iam/user/usr-0,grn:root/iam/user/usr-1"

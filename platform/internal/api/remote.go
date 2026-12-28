@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -33,6 +34,10 @@ const (
 	remoteDevicesPerPage = 100
 )
 
+// errNoRoute is answered as a path that does not exist is, so that the
+// account cannot tell the two apart.
+var errNoRoute = errors.New("no such route")
+
 var errNotRemoteSession = errorx.New(errorx.KindPermissionDenied,
 	"a person's devices are reached from their browser or one of their apps")
 
@@ -47,6 +52,25 @@ type remoteDevices struct {
 	open     openStreams
 	// wakes is nil where no phone is woken.
 	wakes RemoteWakes
+	// accounts are those alone the routes are served to; nil is
+	// everyone, and an empty one no one.
+	accounts map[grn.GRN]bool
+}
+
+// opensTo is whether owner is served the routes of their devices.
+func (d *remoteDevices) opensTo(owner grn.GRN) bool {
+	return d.accounts == nil || d.accounts[owner]
+}
+
+// opensToLeaving is whether the account a leaving names is served. One
+// that names none is left to the service, which takes nothing of it.
+func (d *remoteDevices) opensToLeaving(leaving remote.Signed) bool {
+	var said remote.Leaving
+	if json.Unmarshal(leaving.Document, &said) != nil {
+		return true
+	}
+	owner, err := grn.Parse(said.Account)
+	return err != nil || d.opensTo(owner)
 }
 
 // RemoteStreams is what a device's stream is served from.
@@ -66,6 +90,17 @@ func (s *Server) WithRemoteDevices(service *device.Service, streams RemoteStream
 	s.remote = &remoteDevices{service: service, streams: streams, open: openStreams{of: map[grn.GRN]int{}},
 		leavings: boundsPerClient(
 			LeavingsAMinute, LeavingsAMinuteANetwork, time.Minute, leavingAddressesKept, time.Now)}
+	return s
+}
+
+// WithRemoteAccounts serves the routes of a person's devices to accounts
+// alone, and to no one where there are none. It follows
+// WithRemoteDevices.
+func (s *Server) WithRemoteAccounts(accounts []grn.GRN) *Server {
+	s.remote.accounts = map[grn.GRN]bool{}
+	for _, account := range accounts {
+		s.remote.accounts[account] = true
+	}
 	return s
 }
 
@@ -104,11 +139,15 @@ func (m withoutRemote) HandleFunc(pattern string, handler func(http.ResponseWrit
 
 // remoteSession is the person and the session a route of their devices
 // acts for: a browser's session, the chat's, or one of an app, which is
-// bound to a key. A CLI's is none of them.
+// bound to a key. A CLI's is none of them. To an account the routes are
+// not served to, there are none.
 func (s *Server) remoteSession(r *http.Request) (signedIn, error) {
 	current, err := s.sessionBy(r, s.sessions.GetWithChat)
 	if err != nil {
 		return signedIn{}, err
+	}
+	if !s.remote.opensTo(current.user.GRN) {
+		return signedIn{}, errNoRoute
 	}
 	if current.session.Kind != authn.SessionBrowser && current.session.Kind != authn.SessionChat &&
 		current.session.Key == "" {
