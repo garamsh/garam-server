@@ -29,13 +29,13 @@ func (s *Server) WithRegistrations(store registration.Store) *Server {
 }
 
 // registrationCall is what a registration route reads before it acts:
-// the signed-in person, who must be a member of the organization. What
-// else the route needs is its own check.
-func (s *Server) registrationCall(r *http.Request, orgSlug apigen.Org) (*caller, error) {
+// the signed-in person as by reads them, who must be a member of the
+// organization. What else the route needs is its own check.
+func (s *Server) registrationCall(r *http.Request, by asker, orgSlug apigen.Org) (*caller, error) {
 	if s.registrations == nil {
 		return nil, errorx.New(errorx.KindUnavailable, "registered bots are not configured")
 	}
-	u, err := s.currentUser(r)
+	u, err := by(r)
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +92,7 @@ func offerOf(o apigen.BotOffer) registration.Offer {
 // RequestBotRegistration records a member's offer of a personal bot,
 // by its SOUL alone.
 func (s *Server) RequestBotRegistration(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	c, err := s.registrationCall(r, orgSlug)
+	c, err := s.registrationCall(r, s.reader, orgSlug)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -151,7 +151,7 @@ func (s *Server) ListRegisteredBots(w http.ResponseWriter, r *http.Request, orgS
 // organization, and to a member the ones they registered, whose owner
 // role holds it (ADR-0351).
 func (s *Server) ListBotRegistrations(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	c, err := s.registrationCall(r, orgSlug)
+	c, err := s.registrationCall(r, s.reader, orgSlug)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -189,7 +189,7 @@ type goneRegistration struct {
 // registration_state, so none tells a refused caller that a registration
 // is there.
 func (s *Server) GetBotRegistration(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
-	c, err := s.registrationCall(r, orgSlug)
+	c, err := s.registrationCall(r, s.reader, orgSlug)
 	if err != nil {
 		writeRegistrationReadError(w, err)
 		return
@@ -240,7 +240,7 @@ func writeRegistrationGone(w http.ResponseWriter, state registration.State) {
 // ReviseBotSoul replaces the SOUL of a requested registration, for a
 // holder of iam:bot.pc-host on its bot, which its owner is.
 func (s *Server) ReviseBotSoul(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
-	c, err := s.registrationCall(r, orgSlug)
+	c, err := s.registrationCall(r, s.reader, orgSlug)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -270,7 +270,7 @@ func (s *Server) ReviseBotSoul(w http.ResponseWriter, r *http.Request, orgSlug a
 // ApproveBotRegistration accepts a member's offer, as the SOUL
 // version the administrator read.
 func (s *Server) ApproveBotRegistration(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
-	c, err := s.registrationCall(r, orgSlug)
+	c, err := s.registrationCall(r, s.manager, orgSlug)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -286,6 +286,10 @@ func (s *Server) ApproveBotRegistration(w http.ResponseWriter, r *http.Request, 
 	}
 	b, err := s.registrationOf(r.Context(), c, bot)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.restsOn(r, b.GRN, b.Owner); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -305,7 +309,7 @@ func (s *Server) ApproveBotRegistration(w http.ResponseWriter, r *http.Request, 
 // with its mail, for a holder of iam:bot.register on its bot: its owner
 // stops it, and so does an administrator.
 func (s *Server) EndBotRegistration(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
-	c, err := s.registrationCall(r, orgSlug)
+	c, err := s.registrationCall(r, s.manager, orgSlug)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -329,7 +333,7 @@ func (s *Server) EndBotRegistration(w http.ResponseWriter, r *http.Request, orgS
 // SetBotIsolation records the isolation the owner's desktop reports,
 // for a holder of iam:bot.pc-host on the bot. It never refuses a bot.
 func (s *Server) SetBotIsolation(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
-	c, err := s.registrationCall(r, orgSlug)
+	c, err := s.registrationCall(r, s.reader, orgSlug)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -360,7 +364,7 @@ func (s *Server) SetBotIsolation(w http.ResponseWriter, r *http.Request, orgSlug
 // SetBotAI records which AI the owner's desktop says runs the bot,
 // for a holder of iam:bot.pc-host on the bot.
 func (s *Server) SetBotAI(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
-	c, err := s.registrationCall(r, orgSlug)
+	c, err := s.registrationCall(r, s.reader, orgSlug)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -391,7 +395,7 @@ func (s *Server) SetBotAI(w http.ResponseWriter, r *http.Request, orgSlug apigen
 // SetBotLook records how the owner's desktop draws the bot, for a
 // holder of iam:bot.pc-host on the bot.
 func (s *Server) SetBotLook(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
-	c, err := s.registrationCall(r, orgSlug)
+	c, err := s.registrationCall(r, s.reader, orgSlug)
 	if err != nil {
 		writeError(w, err)
 		return

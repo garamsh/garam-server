@@ -2,6 +2,7 @@ package integration_test
 
 import (
 	"context"
+	"maps"
 	"testing"
 	"time"
 
@@ -42,7 +43,7 @@ DECLARE
     v_row jsonb := to_jsonb(COALESCE(NEW, OLD));
     v_org text := COALESCE(v_row->>'org_grn',
         'grn:root/iam/org/' || grn_org(COALESCE(v_row->>'group_grn', v_row->>'project_grn', v_row->>'instance_grn',
-            v_row->>'operator_grn', v_row->>'app_grn')));
+            v_row->>'operator_grn', v_row->>'app_grn', v_row->>'seat_grn')));
     v_key bigint := hashtextextended(v_org, 0);
 BEGIN
     IF current_query() LIKE '-- name:%' AND NOT EXISTS (
@@ -61,13 +62,16 @@ DECLARE
 BEGIN
     FOREACH v_table IN ARRAY ARRAY['org_members', 'groups', 'group_members', 'group_grants', 'projects', 'project_members',
         'bot_declarations', 'bot_switch_offs', 'connection_allowed_bots', 'org_trust_policies',
-        'installations', 'instances', 'app_keys', 'operators', 'operator_delegations'] LOOP
+        'installations', 'instances', 'app_keys', 'operators', 'operator_delegations',
+        'bot_seats', 'bot_seat_rights', 'bot_seat_teams', 'org_skills', 'org_skill_versions'] LOOP
         EXECUTE format('CREATE OR REPLACE TRIGGER test_org_is_held AFTER INSERT OR UPDATE OR DELETE ON %I
             FOR EACH ROW EXECUTE FUNCTION test_org_is_held()', v_table);
     END LOOP;
 END
 $$;
 CREATE OR REPLACE TRIGGER test_org_is_held AFTER INSERT OR DELETE OR UPDATE OF revoked_at, retires_at ON operator_keys
+    FOR EACH ROW EXECUTE FUNCTION test_org_is_held();
+CREATE OR REPLACE TRIGGER test_org_is_held AFTER INSERT OR DELETE OR UPDATE OF state, seat_grn, owner_grn ON registered_bots
     FOR EACH ROW EXECUTE FUNCTION test_org_is_held();
 CREATE OR REPLACE TRIGGER test_org_is_held AFTER INSERT ON instance_registration_tokens
     FOR EACH ROW EXECUTE FUNCTION test_org_is_held();
@@ -89,7 +93,8 @@ func requireHeldOrgs(t testing.TB, url string) {
 // lockedOrg is an organization with an owner, a member, a team and a
 // project, an invitation nobody has used, a cluster's place with a bot
 // declared on it as "rev", a connection "tracker", an app of its own that
-// is installed, with a key, and an operator with a key and a delegation.
+// is installed, with a key, an operator with a key and a delegation, and
+// orgSeats.
 type lockedOrg struct {
 	pool                         *pgxpool.Pool
 	store                        *orgpg.Store
@@ -102,6 +107,7 @@ type lockedOrg struct {
 	hosted, manager              grn.GRN
 	operatorKey                  operator.Key
 	delegation                   *operator.Grant
+	orgSeats
 }
 
 func newLockedOrg(t *testing.T) lockedOrg {
@@ -144,6 +150,7 @@ func newLockedOrg(t *testing.T) lockedOrg {
 	require.NoError(t, err)
 	w.delegation, _, err = operators.WriteGrant(ctx, w.delegate(t, "first", nil), "grant-1")
 	require.NoError(t, err)
+	w.addSeats(t)
 	return w
 }
 
@@ -177,7 +184,7 @@ func (w lockedOrg) connection(name string) connection.Record {
 // a row: one that held a row by then could wait for the holder in a circle.
 func TestOrgStore_ChangesOfOneOrganizationLineUp(t *testing.T) {
 	name := "Renamed"
-	for what, change := range map[string]func(ctx context.Context, w lockedOrg) error{
+	changes := map[string]func(ctx context.Context, w lockedOrg) error{
 		"an update of the organization": func(ctx context.Context, w lockedOrg) error {
 			_, err := w.store.UpdateOrg(ctx, w.org, org.Patch{Name: &name})
 			return err
@@ -338,7 +345,9 @@ func TestOrgStore_ChangesOfOneOrganizationLineUp(t *testing.T) {
 		"no trusted signers": func(ctx context.Context, w lockedOrg) error {
 			return botpg.New(w.pool).DeleteTrustPolicy(ctx, w.org)
 		},
-	} {
+	}
+	maps.Copy(changes, seatChanges)
+	for what, change := range changes {
 		t.Run(what, func(t *testing.T) {
 			w := newLockedOrg(t)
 			ctx := context.Background()

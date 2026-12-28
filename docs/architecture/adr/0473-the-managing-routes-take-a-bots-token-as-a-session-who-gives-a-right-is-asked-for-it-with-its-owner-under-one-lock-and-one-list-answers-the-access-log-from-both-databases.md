@@ -2,8 +2,8 @@
 
 > Status: accepted, decision 7 built for members, teams, projects,
 > invitations, clusters' declarations, bots' switches, connections, the
-> trusted signers, apps, installations, instances and operators;
-> garam-server's part of garam's ADR-0480;
+> trusted signers, apps, installations, instances, operators, seats,
+> registered bots and skills; garam-server's part of garam's ADR-0480;
 > supersedes
 > [ADR-0471](./0471-a-bots-read-of-its-organization-is-a-row-for-one-message-that-its-token-names-and-opens-two-reads-of-names-roles-and-teams.md)
 > whole; amends

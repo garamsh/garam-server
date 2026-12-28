@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -39,11 +40,11 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
-	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	wire "github.com/garamsh/garam/bot/api/cluster-connection/v1alpha1"
 	"github.com/garamsh/garam/lib/grn"
+	"github.com/garamsh/garam/lib/skilltext"
 )
 
 // askedThen answers as currentDecisions does, and has something happen
@@ -56,8 +57,23 @@ type askedThen struct {
 	then     func(asked int)
 }
 
+// Evaluations answers several questions, of which those about putting a
+// bot in the project count as one: a seat's rights are asked about so.
+func (a *askedThen) Evaluations(ctx context.Context, qs []policydecision.Question) ([]policydecision.Decision, error) {
+	out, err := a.currentDecisions.Evaluations(ctx, qs)
+	if slices.ContainsFunc(qs, func(q policydecision.Question) bool { return q.Action == org.ActionProjectMemberAdd }) {
+		a.answered()
+	}
+	return out, err
+}
+
 func (a *askedThen) Evaluate(ctx context.Context, q policydecision.Question) (policydecision.Decision, error) {
 	d, err := a.currentDecisions.Evaluate(ctx, q)
+	a.answered()
+	return d, err
+}
+
+func (a *askedThen) answered() {
 	a.counting.Lock()
 	a.asked++
 	asked := a.asked
@@ -65,7 +81,6 @@ func (a *askedThen) Evaluate(ctx context.Context, q policydecision.Question) (po
 	if a.then != nil {
 		a.then(asked)
 	}
-	return d, err
 }
 
 // fencedOrg is a lockedOrg behind the browser's listener, with an
@@ -141,9 +156,13 @@ func newFencedOrg(t *testing.T) *fencedOrg {
 		WithPolicyRelay(orgfence.Counted(w.relayed, w.writes)).
 		WithApps(apppg.New(w.pool), overtakenTokens{apppg.New(w.pool), w}, bots, bots, bots).
 		WithTrustPolicies(bots).
-		WithRegistrations(registrationpg.New(w.pool, keySpace(t, w.pool))).
+		WithRegistrations(w.registrations).
 		WithBotRecords(botrecordpg.New(w.pool), bots).
 		WithConnections(w.connections.service).
+		WithSeats(w.seats).
+		WithCowork(w.skills).
+		WithSkills(w.skills).
+		WithPublicSkills(publicSkills(t, publicEntry("refunds", publicBody))).
 		WithFence(fence).
 		WithChanges(orgchange.Recorder(w.pool))
 	// In the order `serve api` runs them.
@@ -254,6 +273,7 @@ func managingRequests(w *fencedOrg) map[string]struct{ path, body string } {
 	member := `{"memberGrn":"` + w.apart.String() + `"}`
 	place := "/installations/" + connectorSlug + "/instances/" + w.place.Identifier
 	declarations := place + "/declarations"
+	const terms = `{"name":"Reviewer","job":"Reviews","instructions":"Read each one."}`
 	declared := func(name string) string {
 		return `{"object":{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot","metadata":{"namespace":"team-a","name":"` + name + `"},
 			"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code","model":"claude-sonnet-4-5"}}}}`
@@ -322,6 +342,30 @@ func managingRequests(w *fencedOrg) map[string]struct{ path, body string } {
 		"DELETE /v1/orgs/{org}/operators/{operator}/delegation":       {"/operators/hosted/delegation", `{"grantId":"grant-1"}`},
 		"PUT /v1/orgs/{org}/operators/{operator}/control-endpoint":    {"/operators/hosted/control-endpoint", `{"url":"https://control.example"}`},
 		"DELETE /v1/orgs/{org}/operators/{operator}/control-endpoint": {"/operators/hosted/control-endpoint", ""},
+
+		"POST /v1/orgs/{org}/seats":                         {"/seats", `{"terms":` + terms + `}`},
+		"PATCH /v1/orgs/{org}/seats/{seat}":                 {"/seats/" + w.open.Identifier, `{"about":"Reads."}`},
+		"DELETE /v1/orgs/{org}/seats/{seat}":                {"/seats/" + w.open.Identifier + "?version=1", ""},
+		"PUT /v1/orgs/{org}/seats/{seat}/terms":             {"/seats/" + w.open.Identifier + "/terms", `{"version":1,"terms":` + terms + `}`},
+		"DELETE /v1/orgs/{org}/seats/{seat}/bot":            {"/seats/" + w.filled.Identifier + "/bot?bot=" + esc(w.seated), ""},
+		"POST /v1/orgs/{org}/seats/{seat}/rights":           {"/seats/" + w.open.Identifier + "/rights", `{"kind":"team","resource":"` + w.team.String() + `"}`},
+		"DELETE /v1/orgs/{org}/seats/{seat}/rights/{right}": {"/seats/" + w.open.Identifier + "/rights/" + w.right, ""},
+		"POST /v1/orgs/{org}/seat-requests": {"/seat-requests",
+			`{"seat":"` + w.open.String() + `","version":1,"member":"` + w.apart.String() + `","rights":["` + w.right + `"]}`},
+		"DELETE /v1/orgs/{org}/seat-requests/{request}": {"/seat-requests/" + w.asked + "?version=1", ""},
+		"POST /v1/orgs/{org}/seat-requests/{request}/acceptance": {"/seat-requests/" + w.asked + "/acceptance",
+			`{"version":1,"isolation":"isolated","pc":{"id":"pc-laptop","name":"Laptop"}}`},
+		"POST /v1/orgs/{org}/seat-applications/{request}/approval": {"/seat-applications/" + w.applied + "/approval", `{"version":1,"rights":[]}`},
+		"POST /v1/orgs/{org}/seat-applications/{request}/refusal":  {"/seat-applications/" + w.applied + "/refusal", `{"version":1}`},
+
+		"POST /v1/orgs/{org}/registered-bots/{bot}/approval": {"/registered-bots/" + w.offered.Identifier + "/approval", `{"soulVersion":1}`},
+		"DELETE /v1/orgs/{org}/registered-bots/{bot}":        {"/registered-bots/" + w.offered.Identifier, ""},
+
+		"POST /v1/orgs/{org}/skills/public": {"/skills/public",
+			`{"skill":"refunds","version":1,"sha256":"` + skilltext.Sum(publicBody) + `","language":"en","target":{"all":true}}`},
+		"POST /v1/orgs/{org}/skills/{skill}/versions": {"/skills/" + w.written + "/versions", `{"pageVersion":2,"seen":0,"target":{"all":true}}`},
+		"PATCH /v1/orgs/{org}/skills/{skill}":         {"/skills/" + w.given, `{"on":false}`},
+		"DELETE /v1/orgs/{org}/skills/{skill}":        {"/skills/" + w.pageless, ""},
 	}
 }
 
@@ -796,6 +840,44 @@ func TestOrgFence_AStepOnAMachineRestsOnIt(t *testing.T) {
 			w.carry(t)
 			_, body = w.send(t, tt.route, w.ownerCookie)
 			assert.NotContains(t, body, `"org.busy"`)
+		})
+	}
+}
+
+// A transaction that was given up and is run again is held to the same
+// question again.
+func TestOrgFence_ARunThatWasGivenUpIsHeldAgain(t *testing.T) {
+	for name, tt := range map[string]struct {
+		between func(w *fencedOrg)
+		moved   bool
+	}{
+		"nothing changed":                    {func(*fencedOrg) {}, false},
+		"a rule was written between the two": {func(w *fencedOrg) { w.writePolicy(t) }, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newFencedOrg(t)
+			fence := orgfence.New(w.writes, time.Second)
+			moved := false
+			err := fence.Run(context.Background(), w.org, false, func(ctx context.Context, c *orgfence.Change) {
+				if moved {
+					return
+				}
+				require.NoError(t, fence.Ask(ctx, []grn.GRN{w.owner}))
+				hold := orgfencepg.Holding(w.org)
+				run := func() error {
+					tx, err := w.pool.Begin(ctx)
+					require.NoError(t, err)
+					defer func() { _ = tx.Rollback(ctx) }()
+					return hold(ctx, tx)
+				}
+				require.NoError(t, run())
+				tt.between(w)
+				err := run()
+				moved = c.Moved()
+				assert.Equal(t, tt.moved, err != nil)
+			})
+			require.NoError(t, err)
+			assert.Equal(t, tt.moved, moved)
 		})
 	}
 }

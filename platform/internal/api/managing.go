@@ -85,6 +85,27 @@ var managing = map[string]bool{
 	"DELETE /v1/orgs/{org}/operators/{operator}/delegation":       true,
 	"PUT /v1/orgs/{org}/operators/{operator}/control-endpoint":    false,
 	"DELETE /v1/orgs/{org}/operators/{operator}/control-endpoint": false,
+
+	"POST /v1/orgs/{org}/seats":                                false,
+	"PATCH /v1/orgs/{org}/seats/{seat}":                        false,
+	"DELETE /v1/orgs/{org}/seats/{seat}":                       true,
+	"PUT /v1/orgs/{org}/seats/{seat}/terms":                    false,
+	"DELETE /v1/orgs/{org}/seats/{seat}/bot":                   true,
+	"POST /v1/orgs/{org}/seats/{seat}/rights":                  false,
+	"DELETE /v1/orgs/{org}/seats/{seat}/rights/{right}":        true,
+	"POST /v1/orgs/{org}/seat-requests":                        false,
+	"DELETE /v1/orgs/{org}/seat-requests/{request}":            true,
+	"POST /v1/orgs/{org}/seat-requests/{request}/acceptance":   false,
+	"POST /v1/orgs/{org}/seat-applications/{request}/approval": false,
+	"POST /v1/orgs/{org}/seat-applications/{request}/refusal":  true,
+
+	"POST /v1/orgs/{org}/registered-bots/{bot}/approval": false,
+	"DELETE /v1/orgs/{org}/registered-bots/{bot}":        true,
+
+	"POST /v1/orgs/{org}/skills/public":           false,
+	"POST /v1/orgs/{org}/skills/{skill}/versions": false,
+	"PATCH /v1/orgs/{org}/skills/{skill}":         false,
+	"DELETE /v1/orgs/{org}/skills/{skill}":        true,
 }
 
 // Manages is whether the operation of a route is one of managing, and
@@ -201,7 +222,17 @@ func (s *Server) reader(r *http.Request, _ ...grn.GRN) (*user.User, error) {
 // changed there. What the address names is waited for once a question was
 // allowed (evaluate), for the same reason.
 func (s *Server) manager(r *http.Request, of ...grn.GRN) (*user.User, error) {
-	u, err := s.currentUser(r)
+	return s.managedBy(r, s.currentUser, of...)
+}
+
+// managingActor is manager for an operation that says itself why a bot
+// may not ask for it (actor).
+func (s *Server) managingActor(r *http.Request) (*user.User, error) {
+	return s.managedBy(r, s.actor)
+}
+
+func (s *Server) managedBy(r *http.Request, who func(*http.Request) (*user.User, error), of ...grn.GRN) (*user.User, error) {
+	u, err := who(r)
 	if err != nil || s.fence == nil {
 		return u, err
 	}
@@ -212,11 +243,11 @@ func (s *Server) manager(r *http.Request, of ...grn.GRN) (*user.User, error) {
 	if _, err := s.callerIn(r, c.Org, u); err != nil {
 		return nil, err
 	}
-	who := []grn.GRN{u.GRN}
+	askers := []grn.GRN{u.GRN}
 	if !u.OnBehalfOf.IsZero() {
-		who = append(who, u.OnBehalfOf)
+		askers = append(askers, u.OnBehalfOf)
 	}
-	return u, s.fence.Ask(r.Context(), who, of...)
+	return u, s.fence.Ask(r.Context(), askers, of...)
 }
 
 // restsOn says whom or what else what is asked next rests on, which a

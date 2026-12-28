@@ -19,6 +19,7 @@ import (
 	auditpg "github.com/garamsh/garam-server/platform/internal/audit/postgres"
 	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	"github.com/garamsh/garam-server/platform/internal/registration"
@@ -77,16 +78,12 @@ func (s *Store) Request(ctx context.Context, org, owner grn.GRN, offer registrat
 // locked runs do in a transaction that holds the organization's lock,
 // which a step on a seat takes before any row.
 func (s *Store) locked(ctx context.Context, org grn.GRN, do func(q *db.Queries) error) error {
-	tx, err := s.pool.Begin(ctx)
+	tx, err := orgfencepg.BeginHeld(ctx, s.pool, org)
 	if err != nil {
-		return errorx.Wrap(err, "begin", errorx.KindUnavailable)
+		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	q := s.q.WithTx(tx)
-	if err := q.LockOrgPages(ctx, org.String()); err != nil {
-		return pgxerr.Classify(err, "lock pages", nil, nil)
-	}
-	if err := do(q); err != nil {
+	if err := do(s.q.WithTx(tx)); err != nil {
 		return err
 	}
 	return pgxerr.Classify(tx.Commit(ctx), "commit", nil, nil)

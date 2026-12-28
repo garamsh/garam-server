@@ -315,9 +315,11 @@ one of them, and a grant; and of what its bots may do: a cluster's
 declaration, before the instance's row, a bot's switch, an app connection
 and its allow list, and the trusted signers; and of its machines: its
 apps, installations, instances and operators, with the keys, registration
-tokens and delegations a person gives or takes back. So of two changes
-the second reads what the first left. The tests' database refuses such a
-write by a transaction that does not hold the lock.
+tokens and delegations a person gives or takes back; and of its seats,
+with their lists, requests and applications, its registered bots, and
+the skills its bots are given. So of two changes the second reads what
+the first left. The tests' database refuses such a write by a
+transaction that does not hold the lock.
 
 **Such a change is held to what the policy service was asked about it**
 (`internal/orgfence`, migration 000261, the same decision). The service
@@ -394,8 +396,18 @@ is asked before the lock is taken, so none is held over a call.
   where hosting is taken back.
 - What a machine writes of itself is held to nothing: an instance that
   registers or rotates its key, and an operator's exchange of one.
-- Skills, products, seats, registered bots and the rules a person writes
-  are not held yet.
+- **What a seat's acceptance gives rests on who confirmed it**, and on
+  the teams and projects it is of. They are asked for again where they
+  changed before the bot was in its seat.
+- What a member does about their own bot is held to nothing: offering
+  it, applying, declining, and accepting terms or skills. No question is
+  asked for it, and the store reads their membership or that the bot is
+  theirs under the lock or on the row.
+- **A page that is made for a skill is a page**, and is held to nothing.
+  A bot is given it once it is applied.
+- **Products are not held.** Who manages a product or a process may work
+  on its items, and is given nothing by the policy service.
+- The rules a person writes are not held yet.
 
 **A team may stand under one other team of its organization**
 ([ADR-0394](./adr/0394-garam-answers-an-organizations-contacts-from-its-own-rows-matches-them-by-letter-pairs-in-the-platform-shows-only-what-the-policy-service-permits-and-keeps-a-teams-mail-in-one-table.md)
