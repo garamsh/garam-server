@@ -132,6 +132,7 @@ async function view(org: string, query: Query) {
   ).toString();
   return (
     <KeptScreen
+      whole
       about={chatAbout(org, query.with, query.page)}
       failed={missed !== undefined}
       failure={
