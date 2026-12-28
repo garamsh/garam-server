@@ -208,6 +208,12 @@ const (
 	// it where its pages are not to reach its members' own AIs.
 	ActionDocumentErrand = "iam:document.errand"
 
+	// Reading and writing the organization's tasks, and having a bot of
+	// one's own do one (ADR-0467 decision 8).
+	ActionTaskRead   = "iam:task.read"
+	ActionTaskWrite  = "iam:task.write"
+	ActionTaskErrand = "iam:task.errand"
+
 	// Reading the bots an org holds and watching one work. The org
 	// owns the constants for the reason it owns the policy ones: the
 	// api server enforces them, and internal/bot does not import
@@ -312,7 +318,7 @@ var actions = []string{
 	ActionProductRead, ActionProductWork, ActionProductManage, ActionProductOrder,
 	ActionChatRead, ActionChatPost, ActionBotChat,
 	ActionPresenceRead, ActionPresenceReport, ActionWorkRead, ActionWorkGive, ActionWorkUpdate,
-	ActionDocumentRead, ActionDocumentComment, ActionDocumentWrite, ActionDocumentManage, ActionDocumentErrand, ActionOrgEventRead, ActionOrgMailSend,
+	ActionDocumentRead, ActionDocumentComment, ActionDocumentWrite, ActionDocumentManage, ActionDocumentErrand, ActionTaskRead, ActionTaskWrite, ActionTaskErrand, ActionOrgEventRead, ActionOrgMailSend,
 	ActionBotWatch, ActionBotPcHost, ActionBotRename, ActionBotCreate,
 	ActionBotConfigure, ActionBotRecover, ActionBotReplace,
 	ActionBotTemplateRead, ActionBotTemplatePublish,
@@ -392,6 +398,9 @@ var machineActions = []struct {
 	{ActionDocumentWrite, false},
 	{ActionDocumentManage, false},
 	{ActionDocumentErrand, true},
+	{ActionTaskRead, true},
+	{ActionTaskWrite, true},
+	{ActionTaskErrand, true},
 	{ActionOrgEventRead, false},
 	{ActionOrgMailSend, false},
 	{ActionBotRename, true},
