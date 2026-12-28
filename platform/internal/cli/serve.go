@@ -700,7 +700,7 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.H
 		// A parameter the router cannot bind is refused before any
 		// handler runs, so this is the only place the surface's own
 		// error body reaches that refusal.
-		ErrorHandlerFunc: api.BindingError,
+		ErrorHandlerFunc: bindingErrorOf(srv),
 	})
 	return o.recoverPanics(boundedAPIBodies(otelhttp.NewHandler(nameWebhookPaths(api.RefuseOtherSites(handler)), serviceAPI)))
 }
@@ -712,6 +712,14 @@ func routerOf(srv apigen.ServerInterface, mux *http.ServeMux) apigen.ServeMux {
 		return s.Router(mux)
 	}
 	return mux
+}
+
+// bindingErrorOf is how srv answers a parameter it cannot bind.
+func bindingErrorOf(srv apigen.ServerInterface) func(http.ResponseWriter, *http.Request, error) {
+	if s, ok := srv.(*api.Server); ok {
+		return s.RouteBindingError
+	}
+	return api.BindingError
 }
 
 // apiOpsHandler is what `serve api` answers on its second port, which
@@ -766,13 +774,15 @@ func envBool(key envName, fallback string) (bool, error) {
 	return b, nil
 }
 
-// remoteAccess reads GARAM_REMOTE_DEVICES: a boolean, or the GRNs, with
-// commas between them, of the accounts alone the routes are served to,
-// which accounts then holds. What is neither is refused, and the
-// refusal does not say what was set.
+// remoteAccess reads GARAM_REMOTE_DEVICES: true, false, or the GRNs,
+// with commas between them, of the accounts alone the routes are served
+// to, which accounts then holds. What is none of them is refused, and
+// the refusal does not say what was set.
 func remoteAccess(value string) (on bool, accounts []grn.GRN, err error) {
-	if all, err := strconv.ParseBool(value); err == nil {
-		return all, nil, nil
+	// Those two words alone: whatever else reads as a boolean could be
+	// an element of a list that was meant to name accounts.
+	if value == "true" || value == "false" {
+		return value == "true", nil, nil
 	}
 	for _, part := range strings.Split(value, ",") {
 		account, err := grn.Parse(strings.TrimSpace(part))

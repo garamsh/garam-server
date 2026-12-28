@@ -15,7 +15,8 @@ garam-server holds.
 - **The setting can name the accounts alone the relay serves.** To any
   other, the routes answer as a path that does not exist and take
   nothing. A leaving is handed in without a session and answers the same
-  whoever it names.
+  whoever it names. It does not hide that the server has the feature:
+  what is answered without a session is as for any served route.
 - A person has one list and one open approval.
 - Documents are kept as the bytes that were signed.
 - `internal/device` takes a list's entries and a key document where

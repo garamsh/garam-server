@@ -137,6 +137,20 @@ func (m withoutRemote) HandleFunc(pattern string, handler func(http.ResponseWrit
 	m.ServeMux.HandleFunc(pattern, handler)
 }
 
+// RouteBindingError is BindingError for s. On a route of a person's own
+// devices it answers only a session they are served to, so that a query
+// that cannot be read tells an account not named nothing.
+func (s *Server) RouteBindingError(w http.ResponseWriter, r *http.Request, err error) {
+	_, path, _ := strings.Cut(r.Pattern, " ")
+	if s.remote != nil && (path == "/v1/me/remote" || strings.HasPrefix(path, "/v1/me/remote/")) {
+		if _, refused := s.remoteSession(r); refused != nil {
+			writeError(w, refused)
+			return
+		}
+	}
+	BindingError(w, r, err)
+}
+
 // remoteSession is the person and the session a route of their devices
 // acts for: a browser's session, the chat's, or one of an app, which is
 // bound to a key. A CLI's is none of them. To an account the routes are

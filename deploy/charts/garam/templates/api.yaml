@@ -277,6 +277,11 @@ spec:
               {{- if kindIs "bool" . }}
               value: "true"
               {{- else if kindIs "slice" . }}
+              {{- range . }}
+              {{- if not (hasPrefix "grn:root/iam/user/" (toString .)) }}
+              {{- fail "api.remoteDevices lists accounts by their grn:root/iam/user/ GRNs alone" }}
+              {{- end }}
+              {{- end }}
               value: {{ join "," . | quote }}
               {{- else }}
               {{- fail "api.remoteDevices is false, true or a list of account GRNs" }}

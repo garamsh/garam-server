@@ -29,7 +29,7 @@ func TestRemoteAccess(t *testing.T) {
 	assert.Equal(t, []grn.GRN{ada, bob}, accounts)
 
 	for _, refused := range []string{
-		"", "yes", ",", ada.String() + ",", "usr-ada", ada.String() + " " + bob.String(),
+		"", "yes", "1", "0", "t", "f", "T", "TRUE", "True", "true,true", ",", ada.String() + ",", "usr-ada", ada.String() + " " + bob.String(),
 		grn.Org("acme").String(), grn.New("acme", "user", "usr-ada").String(),
 		ada.String() + "#x",
 	} {

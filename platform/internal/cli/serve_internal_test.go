@@ -160,17 +160,22 @@ func TestAPIOpsHandler_AnswersAPanicInAProbe(t *testing.T) {
 // unless the server serves them.
 func TestAPIHandler_HasNoRemoteRoutesUnlessServed(t *testing.T) {
 	// Internal: the switch is read by serve, which no test starts.
-	answer := func(srv *api.Server) int {
+	answerTo := func(srv *api.Server, path string) int {
 		var out lines
 		rec := httptest.NewRecorder()
 		recordingObservability(&out).apiHandler(srv, nil).
-			ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/me/remote", nil))
+			ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		return rec.Code
 	}
+	answer := func(srv *api.Server) int { return answerTo(srv, "/v1/me/remote") }
 	server := func() *api.Server {
 		return api.NewServer(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, api.Config{})
 	}
 
 	assert.Equal(t, http.StatusNotFound, answer(server()))
 	assert.NotEqual(t, http.StatusNotFound, answer(server().WithRemoteDevices(nil, api.RemoteStreams{})), "served")
+	// A query that cannot be read is not answered before the account is
+	// read, which this server, with no store of sessions, cannot do.
+	assert.NotEqual(t, http.StatusBadRequest, answerTo(
+		server().WithRemoteDevices(nil, api.RemoteStreams{}), "/v1/me/remote/devices?pageSize=x"))
 }

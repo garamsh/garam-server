@@ -93,6 +93,17 @@ func TestDeviceRoutes_ToAnAccountNotNamedTheyAreNoRoutes(t *testing.T) {
 			assert.Equal(t, missing(method, p.present), body, "%s by %s", route, name)
 		}
 	}
+	// A query that cannot be read answers no differently.
+	for _, query := range []string{
+		"/v1/me/remote/devices?pageSize=x",
+		r.entries() + "?after=x", r.entries() + "?pageSize=x",
+	} {
+		for name, p := range sessions {
+			status, body := r.s.call(t, "GET", query, nil, "", p.present)
+			assert.Equal(t, http.StatusNotFound, status, "%s by %s", query, name)
+			assert.Equal(t, missing("GET", p.present), body, "%s by %s", query, name)
+		}
+	}
 	assert.Equal(t, before, remoteRows(t, r))
 
 	r.served.WithRemoteAccounts(nil)
@@ -102,6 +113,7 @@ func TestDeviceRoutes_ToAnAccountNotNamedTheyAreNoRoutes(t *testing.T) {
 	r.atWeb.do(http.StatusOK, "GET", "/v1/me/remote/devices", nil, nil)
 	assert.Len(t, r.read(t, token), 1)
 	r.eve.do(http.StatusOK, "GET", "/v1/me/remote", nil, nil)
+	r.atWeb.do(http.StatusBadRequest, "GET", "/v1/me/remote/devices?pageSize=x", nil, nil)
 }
 
 // A leaving comes without a session, so one of an account not served
