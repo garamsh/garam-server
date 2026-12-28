@@ -28,7 +28,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-/** A screen with a box, holding what is written in it as the chat does. */
+/** A screen with a box, which holds what is written in it. */
 function Box({ said }: { said: string }) {
   const [draft, setDraft] = useState("");
   return (

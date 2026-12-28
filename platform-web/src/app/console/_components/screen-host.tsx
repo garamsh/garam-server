@@ -20,12 +20,12 @@ type Host = {
 const Hosting = createContext<Host | null>(null);
 
 /**
- * The one place a segment's screen is drawn after a click. What was held
- * of it stands in the segment's loading shape and what the server answers
- * stands in its page, which React holds as two trees: drawn in either, the
- * second takes the first one's place with new elements, and whoever had
- * begun to write loses the box. Both hand the screen here instead
- * (`Hosted`), where the second is the first one updated.
+ * The one place a segment's screen is drawn after a click. What was
+ * held of it stands in the segment's loading shape and what the server
+ * answers stands in its page, which React holds as two trees: drawn in
+ * either, the second takes the first one's place with new elements, and
+ * whoever had begun to write loses the box. Both hand the screen here
+ * instead (`Hosted`), where the second is the first one updated.
  */
 export function ScreenHost({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState<{ owner: string; screen: ReactNode }>();
@@ -47,8 +47,8 @@ export function ScreenHost({ children }: { children: ReactNode }) {
 
 /**
  * A whole screen, drawn by the `ScreenHost` above it. The screen a
- * document arrives with is drawn where it is, as the server drew it, and
- * so is one with no host.
+ * document arrives with is drawn where it is, as the server drew it,
+ * and so is one with no host.
  */
 export function Hosted({ children }: { children: ReactNode }) {
   const host = useContext(Hosting);
