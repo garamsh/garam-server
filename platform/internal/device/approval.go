@@ -57,7 +57,7 @@ var (
 		errorx.Reason{Code: "remote.part_order"}, "that part is given after another")
 	ErrPartForm = errorx.New(errorx.KindInvalidArgument, "that is not a part of an approval")
 	ErrWay      = errorx.New(errorx.KindInvalidArgument, "an approval is by a QR code or by numbers")
-	ErrAdds     = errorx.New(errorx.KindInvalidArgument, "an approval adds a phone, a PC or a browser")
+	ErrAdds     = errorx.New(errorx.KindInvalidArgument, "an approval adds a phone or a PC")
 )
 
 // BeginApproval opens owner's approval under id. The one that was open
@@ -70,7 +70,9 @@ func (s *Service) BeginApproval(
 		return Approval{}, ErrWay
 	}
 	switch adds {
-	case "", remote.KindPhone, remote.KindPC, remote.KindBrowser:
+	case "", remote.KindPhone, remote.KindPC:
+	case remote.KindBrowser:
+		return Approval{}, ErrBrowser
 	default:
 		return Approval{}, ErrAdds
 	}

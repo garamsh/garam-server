@@ -94,6 +94,9 @@ func added(owner grn.GRN, list *remote.List, signed remote.Signed, before []remo
 	}
 	id := now[len(now)-1]
 	listed, _ := list.Device(id)
+	if listed.Kind == remote.KindBrowser {
+		return Entry{}, ErrBrowser
+	}
 	// A document that takes its own place is read and changes nothing.
 	keys, err := remote.NextKeyDocument(listed.KeyDocument, listed.KeyDocument, owner.String(), listed)
 	if err != nil {

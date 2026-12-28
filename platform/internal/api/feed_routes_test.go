@@ -104,7 +104,6 @@ var feedClassification = map[string]string{
 
 	// openapi.yaml, what raises no mark.
 	"loginWithReturnPath": "stores a login state", "logout": "ends a session",
-	"beginChatSignOut": "keeps a sign-out's value", "spendChatSignOut": "spends a sign-out's value",
 	"oauthFormCallback": "sets a cookie and redirects to oauthCallback",
 	"loginPassword":     "opens a session of a user that exists", "requestDeviceCode": "stores a device grant",
 	"requestMyDeletion": waitsForDelivery + ", and answers as stored where the wait ends first", "cancelMyDeletion": waitsForDelivery + ", and answers as stored where the wait ends first",

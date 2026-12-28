@@ -5466,19 +5466,6 @@ type ChatSettings struct {
 	Suggest *bool `json:"suggest,omitempty"`
 }
 
-// ChatSignOut defines model for ChatSignOut.
-type ChatSignOut struct {
-	// Address Where the browser goes once it signed out: the sign-out of the chat's origin, with the value in it.
-	Address string `json:"address"`
-}
-
-// ChatSignOutSpend defines model for ChatSignOutSpend.
-type ChatSignOutSpend struct {
-	// Token The token of the chat's session, as its cookie holds it.
-	Token string `json:"token"`
-	Value string `json:"value"`
-}
-
 // ChatStep One tool call of a work.
 type ChatStep struct {
 	// Command A command's own words, in `subject`'s place.
@@ -8665,7 +8652,7 @@ type IamPolicy struct {
 	Choices        *IamPolicyChoices `json:"choices,omitempty"`
 	DefaultVersion int32             `json:"defaultVersion"`
 
-	// DocumentRule What a sharing setting's rule says, for one that `choices` cannot say (garam-server ADR-0427): a share of one page alone, a page shared only to those listed, and a bot's home. It is answered only where the rule's name and text are exactly what the platform writes for that setting, and to whoever is answered the rule's text. It is for reading: the rule is still written as code, and nothing sends it back. `listIamPolicies` answers it.
+	// DocumentRule What a sharing setting's rule says, for one that `choices` cannot say (garam-server ADR-0427): a share of one page alone, a page shared only to those listed, and a bot's home. It is answered only where the rule's name and text are exactly what the platform writes for that setting, and to whoever is answered the rule's text. It is for reading: the rule is still written as code, and nothing sends it back. `listIamPolicies` and `getIamPolicy` answer it.
 	DocumentRule *IamPolicyDocumentRule `json:"documentRule,omitempty"`
 	Id           string                 `json:"id"`
 	Kind         IamPolicyKind          `json:"kind"`
@@ -13330,9 +13317,6 @@ type ReceiveAppleNotificationJSONRequestBody = AppleNotification
 // OauthFormCallbackFormdataRequestBody defines body for OauthFormCallback for application/x-www-form-urlencoded ContentType.
 type OauthFormCallbackFormdataRequestBody = OAuthFormCallback
 
-// SpendChatSignOutJSONRequestBody defines body for SpendChatSignOut for application/json ContentType.
-type SpendChatSignOutJSONRequestBody = ChatSignOutSpend
-
 // RequestDeviceCodeFormdataRequestBody defines body for RequestDeviceCode for application/x-www-form-urlencoded ContentType.
 type RequestDeviceCodeFormdataRequestBody = DeviceCodeRequest
 
@@ -14112,12 +14096,6 @@ type ServerInterface interface {
 	// OauthFormCallback Take a provider's answer posted by form and continue it as the `GET` callback.
 	// (POST /v1/auth/callback/{provider})
 	OauthFormCallback(w http.ResponseWriter, r *http.Request, provider Provider)
-	// BeginChatSignOut Ask for the way a sign-out reaches the chat's origin.
-	// (POST /v1/auth/chat-sign-out)
-	BeginChatSignOut(w http.ResponseWriter, r *http.Request)
-	// SpendChatSignOut Spend the value of a sign-out for one session of the chat.
-	// (POST /v1/auth/chat-sign-out/spend)
-	SpendChatSignOut(w http.ResponseWriter, r *http.Request)
 	// RequestDeviceCode Start a device sign-in for the CLI.
 	// (POST /v1/auth/device)
 	RequestDeviceCode(w http.ResponseWriter, r *http.Request)
@@ -16024,34 +16002,6 @@ func (siw *ServerInterfaceWrapper) OauthFormCallback(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.OauthFormCallback(w, r, provider)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// BeginChatSignOut operation middleware
-func (siw *ServerInterfaceWrapper) BeginChatSignOut(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.BeginChatSignOut(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// SpendChatSignOut operation middleware
-func (siw *ServerInterfaceWrapper) SpendChatSignOut(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.SpendChatSignOut(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -34339,8 +34289,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/callback/{provider}", wrapper.OauthFormCallback)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/apple/notifications", wrapper.ReceiveAppleNotification)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/logout", wrapper.Logout)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/chat-sign-out", wrapper.BeginChatSignOut)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/chat-sign-out/spend", wrapper.SpendChatSignOut)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/providers", wrapper.ListProviders)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/password/register", wrapper.RegisterPassword)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/password/login", wrapper.LoginPassword)

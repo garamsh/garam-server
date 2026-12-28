@@ -24,8 +24,6 @@ import {
 import { clearSessionCookie } from "@garam/platform-sdk-ts/session-cookie";
 
 import { refusalIn } from "../refusal-words";
-import { SCRIPTED_PARAM } from "../scripted-param";
-import { chatSignOutAddress } from "./chat-sign-out";
 import { keepBrowserCookies, signedInHeaders } from "./sign-in-request";
 
 /** What the screen of an account being deleted has to show. */
@@ -72,12 +70,6 @@ export async function keepAccount(
  * whether or not the backend could end the session.
  */
 export async function signOutOfClosing(formData: FormData): Promise<void> {
-  // A form posted before the page's script runs may be sent on only
-  // where the page's `form-action` names, which the chat's origin is
-  // not.
-  const chat = formData.has(SCRIPTED_PARAM)
-    ? await chatSignOutAddress(await signedInHeaders())
-    : undefined;
   try {
     await keepBrowserCookies(
       await garamRequest("/auth/logout", {
@@ -90,7 +82,6 @@ export async function signOutOfClosing(formData: FormData): Promise<void> {
   } finally {
     await clearSessionCookie();
   }
-  if (chat) redirect(chat);
   const landing = formData.get(RETURN_PARAM);
   redirect(
     withSignInTarget(

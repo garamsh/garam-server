@@ -191,11 +191,7 @@ func TestSignInStore_RemoveEndsWhatCameByTheWay(t *testing.T) {
 	require.NoError(t, w.sessions.Create(ctx, "unknown", authn.NewSession(w.ada, time.Hour)))
 	codes := authnpg.NewAuthorizationCodeStore(w.pool)
 	for token, from := range map[string]*authn.Session{"client-here": on, "client-apple": byApple} {
-		_, err := codes.OpenOfSignIn(ctx, from.SignIn, token, authn.SessionBrowser)
-		require.NoError(t, err)
-	}
-	for token, from := range map[string]*authn.Session{"chat-here": on, "chat-apple": byApple} {
-		_, err := codes.OpenOfSignIn(ctx, from.SignIn, token, authn.SessionChat)
+		_, err := codes.OpenOfSignIn(ctx, from.SignIn, token)
 		require.NoError(t, err)
 	}
 	approve := func(code, way string) {
@@ -217,17 +213,13 @@ func TestSignInStore_RemoveEndsWhatCameByTheWay(t *testing.T) {
 		"apple": false, "client-apple": false, "unknown": false} {
 		assert.Equal(t, stays, w.live(t, token), token)
 	}
-	_, err := w.sessions.GetWithChat(ctx, "chat-here")
-	assert.NoError(t, err)
-	_, err = w.sessions.GetWithChat(ctx, "chat-apple")
-	assert.ErrorIs(t, err, authn.ErrSessionNotFound)
 	assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM preview_sessions`))
 	require.Error(t, authnpg.NewDeviceStore(w.pool).Decide(ctx, "BCDFGHJK", byApple, true), "nor does it approve a device")
 	assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM device_authorizations WHERE decision IS NOT NULL`))
 	assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM device_authorizations WHERE signed_in_by = 'google'`))
 	assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM audit_account_events
 		WHERE subject_grn = $1 AND change = 'sign_in_removed' AND sign_in_kind = 'apple'`, w.ada.String()))
-	_, err = w.store.Find(ctx, w.apple)
+	_, err := w.store.Find(ctx, w.apple)
 	require.ErrorIs(t, err, authn.ErrSignInNotFound)
 
 	s := authn.NewSession(w.ada, time.Hour)
@@ -406,7 +398,7 @@ func TestSignInStore_ASignInThatEndedChangesNothing(t *testing.T) {
 	w := newWays(t)
 	ctx := t.Context()
 	on := w.signInAs(t, w.ada, authn.SignInGoogle, "here")
-	client, err := authnpg.NewAuthorizationCodeStore(w.pool).OpenOfSignIn(ctx, on.SignIn, "client", authn.SessionBrowser)
+	client, err := authnpg.NewAuthorizationCodeStore(w.pool).OpenOfSignIn(ctx, on.SignIn, "client")
 	require.NoError(t, err)
 	asked, codes := codeFor(t, "ada@example.com", near, false), authnpg.NewEmailCodeStore(w.pool)
 	require.NoError(t, codes.Issue(ctx, asked))
@@ -522,7 +514,7 @@ func TestSignedInBy_IsCarriedToWhatASignInOpens(t *testing.T) {
 	_, err = codes.OpenDevice(ctx, spent.User, d.Client, d.Key, d.Name, spent.SignedInAt, spent.SignedInBy, d.Tokens)
 	require.NoError(t, err)
 	assert.Equal(t, authn.SignInApple, cameBy(d.Tokens.Access))
-	_, err = codes.OpenOfSignIn(ctx, on.SignIn, "client", authn.SessionBrowser)
+	_, err = codes.OpenOfSignIn(ctx, on.SignIn, "client")
 	require.NoError(t, err)
 	assert.Equal(t, authn.SignInApple, cameBy("client"))
 }

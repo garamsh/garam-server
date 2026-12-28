@@ -56,10 +56,10 @@ type AuthorizationCodeStore interface {
 	// Spend deletes a live code and answers it, or answers
 	// ErrAuthorizationCodeNotLive.
 	Spend(ctx context.Context, code string) (*SpentCode, error)
-	// OpenOfSignIn stores a session of that kind for the raw token, of
-	// the sign-in's person and ending with it, or answers
+	// OpenOfSignIn stores a browser session for the raw token, of the
+	// sign-in's person and ending with it, or answers
 	// ErrSessionNotFound where the sign-in has ended.
-	OpenOfSignIn(ctx context.Context, signIn, token string, kind SessionKind) (*Session, error)
+	OpenOfSignIn(ctx context.Context, signIn, token string) (*Session, error)
 	// OpenDevice stores a session of user for the native client named
 	// client, bound to key, the thumbprint its code redemption proved,
 	// holding tokens, and reads it back for its id (ADR-0362 decision

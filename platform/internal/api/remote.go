@@ -38,6 +38,11 @@ const (
 // account cannot tell the two apart.
 var errNoRoute = errors.New("no such route")
 
+// errNotAnApps refuses a browser's session what only an app's does: an
+// app's is bound to a key.
+var errNotAnApps = errorx.New(errorx.KindPermissionDenied,
+	"only an app signed in on a computer or a phone does this")
+
 var errNotRemoteSession = errorx.New(errorx.KindPermissionDenied,
 	"a person's devices are reached from their browser or one of their apps")
 
@@ -152,19 +157,17 @@ func (s *Server) RouteBindingError(w http.ResponseWriter, r *http.Request, err e
 }
 
 // remoteSession is the person and the session a route of their devices
-// acts for: a browser's session, the chat's, or one of an app, which is
-// bound to a key. A CLI's is none of them. To an account the routes are
-// not served to, there are none.
+// acts for: a browser's session, or one of an app, which is bound to a
+// key. A CLI's is neither.
 func (s *Server) remoteSession(r *http.Request) (signedIn, error) {
-	current, err := s.sessionBy(r, s.sessions.GetWithChat)
+	current, err := s.currentSession(r)
 	if err != nil {
 		return signedIn{}, err
 	}
 	if !s.remote.opensTo(current.user.GRN) {
 		return signedIn{}, errNoRoute
 	}
-	if current.session.Kind != authn.SessionBrowser && current.session.Kind != authn.SessionChat &&
-		current.session.Key == "" {
+	if current.session.Kind != authn.SessionBrowser && current.session.Key == "" {
 		return signedIn{}, errNotRemoteSession
 	}
 	return current, nil
@@ -295,7 +298,7 @@ func (s *Server) BeginMyRemoteList(w http.ResponseWriter, r *http.Request) {
 	}
 	// A list's first device is an app's.
 	if current.session.Key == "" {
-		writeError(w, device.ErrNotAnApps)
+		writeError(w, errNotAnApps)
 		return
 	}
 	var body apigen.RemoteListBegin
