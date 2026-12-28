@@ -33,7 +33,8 @@ type fakeEmailCodeStore struct {
 	f    *fixture
 	mu   sync.Mutex
 	rows map[authn.EmailFlow]*fakeEmailCode
-	// asked holds each request that was let through, and full refuses them.
+	// asked holds each request that was let through, and full refuses those
+	// of no known browser.
 	asked []authn.EmailCodeRequest
 	full  bool
 }
@@ -47,7 +48,7 @@ type fakeEmailCode struct {
 func (s *fakeEmailCodeStore) Issue(_ context.Context, r authn.EmailCodeRequest) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.full {
+	if s.full && !r.Known {
 		return authn.ErrEmailCodeRateLimited
 	}
 	s.asked = append(s.asked, r)
@@ -454,6 +455,28 @@ func TestKnownBrowser_IsCountedApart(t *testing.T) {
 			f.do(t, "POST", "/auth/password/login", loginBody("ada@example.com", "not the passphrase"), known).Code)
 	}
 	assert.Equal(t, http.StatusTooManyRequests, login("ada@example.com", known))
+}
+
+// TestRequestEmailCode_CountsTheAppByTheKnownItSends: past the bound of an
+// address, a request is mailed where the known it sends, or else its cookie,
+// is one of that address.
+func TestRequestEmailCode_CountsTheAppByTheKnownItSends(t *testing.T) {
+	f := newEmailFixture(t)
+	ada := cookieNamed(f.signUp(t, "ada@example.com", "Ada"), "garam_known")
+	eve := cookieNamed(f.signUp(t, "eve@example.com", "Eve"), "garam_known")
+	require.NotNil(t, ada)
+	require.NotNil(t, eve)
+	f.codes.full = true
+	ask := func(body map[string]any, cookies ...*http.Cookie) int {
+		body["email"] = "ada@example.com"
+		return f.do(t, "POST", "/auth/email/code", jsonOf(t, body), cookies...).Code
+	}
+
+	assert.Equal(t, http.StatusAccepted, ask(map[string]any{"known": ada.Value}))
+	assert.Equal(t, http.StatusAccepted, ask(map[string]any{}, ada))
+	assert.Equal(t, http.StatusTooManyRequests, ask(map[string]any{}))
+	assert.Equal(t, http.StatusTooManyRequests, ask(map[string]any{"known": eve.Value}))
+	assert.Equal(t, http.StatusTooManyRequests, ask(map[string]any{"known": "no token of anyone"}))
 }
 
 // TestEmail_TakesJSONFromNoOtherSite: neither route takes a body a form
