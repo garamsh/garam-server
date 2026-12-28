@@ -3,6 +3,10 @@ import { HttpResponse, http } from "msw";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
+import {
+  HeldAccount,
+  HeldConsole,
+} from "@/app/console/_components/held-account";
 import OrgMailPage from "@/app/console/orgs/[org]/mail/page";
 import { API_URL, answerPermissionChecks } from "@/testing/mocks/handlers";
 import { answerTasks, coworkTask } from "@/testing/mocks/cowork-tasks";
@@ -660,5 +664,59 @@ describe("a bot's question in the Inbox", () => {
       await screen.findByText("Couldn’t load the bot’s questions."),
     ).toBeInTheDocument();
     expect(screen.queryByText("Nothing for you.")).toBeNull();
+  });
+});
+
+/** The console's memory of what was read, as the layout holds it. */
+function Held({ children }: { children: React.ReactNode }) {
+  return (
+    <>
+      <HeldAccount user="alice" />
+      <HeldConsole>{children}</HeldConsole>
+    </>
+  );
+}
+
+describe("mail read before", () => {
+  const open = async () =>
+    renderServerComponent(OrgMailPage(params), { wrapper: Held });
+  const readAndLeave = async () => {
+    language.value = "en";
+    answer([mail("m1", "acme", "Welcome")]);
+    await open();
+    cleanup();
+  };
+  const unanswered = () =>
+    server.use(
+      http.get(`${API_URL}/v1/me/org-mail`, () => HttpResponse.error()),
+    );
+
+  it("stays under the failure where it cannot be read again", async () => {
+    await readAndLeave();
+    unanswered();
+    await open();
+
+    expect(screen.getByText(/could not be read/)).toBeInTheDocument();
+    expect(screen.getByText("Welcome")).toBeInTheDocument();
+  });
+
+  it("is dropped once it is refused", async () => {
+    await readAndLeave();
+    window.history.replaceState(null, "", "/console/inbox?refused");
+    server.use(
+      http.get(`${API_URL}/v1/me/org-mail`, () =>
+        HttpResponse.json(
+          { code: "permission_denied", message: "no" },
+          { status: 403 },
+        ),
+      ),
+    );
+    await open();
+    expect(screen.queryByText("Welcome")).not.toBeInTheDocument();
+    cleanup();
+
+    unanswered();
+    await open();
+    expect(screen.queryByText("Welcome")).not.toBeInTheDocument();
   });
 });

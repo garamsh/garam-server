@@ -33,6 +33,8 @@ import { BotsEmpty } from "@garam/design/bots/empty.tsx";
 import { Button } from "@garam/design/ui/button";
 
 import { answered } from "../../../_components/answered";
+import { KeptScreen } from "../../../_components/last-read";
+import { chatAbout } from "../../../_components/last-read-about";
 import { Refused } from "../../../_components/loss";
 import { ApiUnreachable } from "../../../_components/api-unreachable";
 import { chatKind, chatTitle } from "../../../_components/chat-kind";
@@ -48,6 +50,7 @@ import { ScreenPage } from "../../../_components/screen-page";
 import { SearchButton } from "../../../_components/search-button";
 import { ChatTasks } from "../../../_components/tasks/chat-tasks";
 import { ANSWER_MS } from "./_components/answer-wait";
+import { ChatNotRead } from "./_components/chat-not-read";
 import { Composer } from "./_components/composer";
 import { placeCards } from "./_components/place-cards";
 import { KeepFresh } from "./_components/keep-fresh";
@@ -81,7 +84,13 @@ type Params = {
 type Query = { with?: string; page?: string; new?: string };
 
 /** The page as it was read, and how much of it was. */
-type Drawing = { page: React.ReactElement; drawn: Drawn; latest: string };
+type Drawing = {
+  page: React.ReactElement;
+  drawn: Drawn;
+  latest: string;
+  /** Why what the screen is of was not read, where it was not. */
+  missed?: "unreachable" | "refused";
+};
 
 type Translate = ReturnType<typeof translator>;
 
@@ -115,12 +124,30 @@ export default async function ChatPage({ params, searchParams }: Params) {
 }
 
 async function view(org: string, query: Query) {
-  if (query.with === undefined) return (await drawChat(org, query)).page;
-  const { page, ...read } = await drawChat(org, query);
+  const { page, missed, ...read } = await drawChat(org, query);
+  const again = new URLSearchParams(
+    Object.entries({ with: query.with, page: query.page }).flatMap(
+      ([name, value]) => (value === undefined ? [] : [[name, value]]),
+    ),
+  ).toString();
   return (
-    <KeepThread key={query.with} view={query.page ?? ""} {...read}>
-      {page}
-    </KeepThread>
+    <KeptScreen
+      about={chatAbout(org, query.with, query.page)}
+      failed={missed !== undefined}
+      failure={
+        missed === "unreachable" && (
+          <ChatNotRead again={orgHref(org, again ? `chat?${again}` : "chat")} />
+        )
+      }
+    >
+      {query.with === undefined ? (
+        page
+      ) : (
+        <KeepThread key={query.with} view={query.page ?? ""} {...read}>
+          {page}
+        </KeepThread>
+      )}
+    </KeptScreen>
   );
 }
 
@@ -210,12 +237,15 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
   const forbidden =
     chats.status === "forbidden" || mine.get("read") === "denied";
   if (forbidden || (chats.status === "unreachable" && open === undefined)) {
-    return whole(
-      <Pane title={t("chat.title")}>
-        {forbidden && <Refused />}
-        <Failed status={forbidden ? "forbidden" : "unreachable"} t={t} />
-      </Pane>,
-    );
+    return {
+      ...whole(
+        <Pane title={t("chat.title")}>
+          {forbidden && <Refused />}
+          <Failed status={forbidden ? "forbidden" : "unreachable"} t={t} />
+        </Pane>,
+      ),
+      missed: forbidden ? "refused" : "unreachable",
+    };
   }
   const me = session.status === "signed-in" ? session.user.grn : null;
   const listed = listOf(chats);
@@ -446,6 +476,12 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
     drawn:
       page.status === "unreachable" ? "failed" : missed ? "partial" : "whole",
     latest: last?.id ?? "",
+    missed:
+      page.status === "ok"
+        ? undefined
+        : page.status === "unreachable"
+          ? "unreachable"
+          : "refused",
   };
 }
 
@@ -642,6 +678,7 @@ function Thread({
         }
       >
         <div className="min-h-0 flex-1 overflow-y-auto">
+          {page.status === "forbidden" && <Refused />}
           <Failed status={page.status} t={t} />
           {pageToken && (
             <p className="text-center">

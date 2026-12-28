@@ -157,5 +157,6 @@ export const chatEn = {
   "card.write.send": "Send",
   "chat.cardAnswered": "This was already answered.",
   "chat.cardWithdrawn": "The bot took this question back.",
+  "chat.notRead": "Couldn’t read this chat again.",
   "chat.cardsUnread": "Couldn’t load the bot’s questions.",
 } as const;

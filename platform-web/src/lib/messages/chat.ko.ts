@@ -158,5 +158,6 @@ export const chatKo: Record<keyof typeof chatEn, string> = {
   "card.write.send": "보내기",
   "chat.cardAnswered": "이미 답한 물음입니다.",
   "chat.cardWithdrawn": "봇이 거둔 물음입니다.",
+  "chat.notRead": "채팅을 새로 읽지 못했습니다.",
   "chat.cardsUnread": "봇의 물음을 불러오지 못했습니다.",
 };
