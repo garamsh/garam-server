@@ -1,10 +1,13 @@
-// One chat, read. Nothing is written from it yet: where a state keeps
-// the owner from writing, a box says why at its foot.
+// One chat: what was said in it, and the box a message is written in.
+// Where a state keeps the owner from writing, a box says why instead.
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ArrowLeft, LoaderCircle } from "lucide-react";
 
+import { Refusal } from "@garam/remote-ts/refusal";
+
+import { MessageBox } from "@garam/design/chat/message-box.tsx";
 import { chatColumn } from "@garam/design/chat/shape.ts";
 import {
   ChatTranscript,
@@ -17,6 +20,7 @@ import { Button } from "@garam/design/ui/button";
 
 import { OUTLINE } from "./card";
 import type { Bot, Chat } from "./lists";
+import type { Written } from "./outbox";
 import type { Reading } from "./reading";
 import type { Words } from "./words";
 import { when } from "./when";
@@ -31,6 +35,18 @@ function face(bot: Bot | undefined, id: string, size: number) {
   );
 }
 
+export type Writing = {
+  /** The words of this chat that are not yet among its items. */
+  written: Written[];
+  /** What is in the box, kept while another chat is open. */
+  draft: string;
+  onDraft: (text: string) => void;
+  /** Says the text, and throws where it did not go anywhere. */
+  onSend: (text: string) => Promise<void>;
+  onTakeBack: (id: string) => void;
+  onSendAgain: (one: Written) => void;
+};
+
 /** What keeps the owner from writing here. */
 export type Box = { title: string; text: string; reconnect?: () => void };
 
@@ -41,6 +57,7 @@ export function Conversation({
   bots,
   state,
   box,
+  writing,
   now,
   onBack,
 }: {
@@ -51,6 +68,7 @@ export function Conversation({
   /** The computer's state, said under the bot's name. */
   state: string | undefined;
   box: Box | undefined;
+  writing: Writing;
   now: number;
   onBack: () => void;
 }) {
@@ -66,10 +84,30 @@ export function Conversation({
   const scroll = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
   const last = items.at(-1);
+  const shown = new Set(items.map((item) => item.sentId));
+  const written = writing.written.filter((one) => !shown.has(one.id));
   useEffect(() => {
     const el = scroll.current;
     if (el && atEnd.current) el.scrollTop = el.scrollHeight;
-  }, [last?.key, last?.text]);
+  }, [last?.key, last?.text, written.length]);
+
+  const [sending, setSending] = useState(false);
+  const [failed, setFailed] = useState<string>();
+  const send = async () => {
+    const text = writing.draft.trim();
+    if (!text || sending) return;
+    setSending(true);
+    setFailed(undefined);
+    try {
+      await writing.onSend(text);
+      writing.onDraft("");
+      atEnd.current = true;
+    } catch (error) {
+      const long = error instanceof Refusal && error.reason === "size";
+      setFailed(long ? words.tooLong : words.notSaid);
+    }
+    setSending(false);
+  };
 
   const lines: ChatLine[] = [];
   for (const item of items) {
@@ -112,6 +150,21 @@ export function Conversation({
       ) : item.state === "taken_back" ? (
         <p className="text-caption text-muted-foreground">{words.takenBack}</p>
       ) : undefined,
+    });
+  }
+
+  for (const one of written) {
+    lines.push({
+      id: one.id,
+      mine: true,
+      name: "",
+      sentAt: "",
+      time: "",
+      dayKey: lines.at(-1)?.dayKey ?? "",
+      day: lines.at(-1)?.day ?? "",
+      today: lines.at(-1)?.today ?? true,
+      body: <span className="whitespace-pre-wrap">{one.text}</span>,
+      under: <Under words={words} one={one} writing={writing} box={!!box} />,
     });
   }
 
@@ -180,6 +233,34 @@ export function Conversation({
           />
         </div>
       </div>
+      {!box && chat && !reading?.gone && (
+        <form
+          className="mx-3 mb-3 shrink-0"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void send();
+          }}
+        >
+          {failed && (
+            <p role="alert" className="mb-1 text-[14px] text-destructive">
+              {failed}
+            </p>
+          )}
+          <MessageBox
+            aria-label={words.message}
+            placeholder={words.message}
+            value={writing.draft}
+            // Cleared once it is said, so nothing is typed meanwhile.
+            readOnly={sending}
+            onChange={(event) => writing.onDraft(event.target.value)}
+            send={{
+              label: words.send,
+              title: words.send,
+              disabled: sending || !writing.draft.trim(),
+            }}
+          />
+        </form>
+      )}
       {box && (
         <div
           role="status"
@@ -199,5 +280,49 @@ export function Conversation({
         </div>
       )}
     </section>
+  );
+}
+
+// What is said under words that no computer has shown yet.
+function Under({
+  words,
+  one,
+  writing,
+  box,
+}: {
+  words: Words;
+  one: Written;
+  writing: Writing;
+  /** Nothing can be written here now. */
+  box: boolean;
+}) {
+  const act = "min-h-11 px-1 underline underline-offset-4 text-foreground";
+  if (one.delivery === "received") return null;
+  return (
+    <p className="flex items-center gap-2 text-caption text-muted-foreground">
+      {one.delivery === "waiting"
+        ? words.sendWaits
+        : one.delivery === "taken_back"
+          ? words.takenBack
+          : words.notDelivered}
+      {one.delivery === "waiting" && !box && (
+        <button
+          type="button"
+          className={act}
+          onClick={() => writing.onTakeBack(one.id)}
+        >
+          {words.takeBack}
+        </button>
+      )}
+      {one.delivery === "not_delivered" && !box && (
+        <button
+          type="button"
+          className={act}
+          onClick={() => writing.onSendAgain(one)}
+        >
+          {words.sendAgain}
+        </button>
+      )}
+    </p>
   );
 }

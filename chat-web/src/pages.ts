@@ -12,6 +12,8 @@ export type Item = {
   text?: string;
   textBytes?: number;
   state?: string;
+  /** The ID of the word of the owner's it is. */
+  sentId?: string;
 };
 
 export type Page = {

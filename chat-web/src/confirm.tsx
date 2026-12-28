@@ -7,17 +7,21 @@ import { useEffect, useRef } from "react";
 import { Button } from "@garam/design/ui/button";
 
 import { BUTTON, OUTLINE } from "./card";
+import { Kept } from "./copy";
 import type { Words } from "./words";
 
 export function Confirm({
   words,
   others,
+  unsent,
   onCancel,
   onConfirm,
 }: {
   words: Words;
   /** The person has more computers than the one that released it. */
   others: boolean;
+  /** The words no computer has, which signing out loses. */
+  unsent: { id: string; text: string }[];
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -37,6 +41,16 @@ export function Confirm({
         {words.again}
         {others && ` ${words.againOthers}`}
       </p>
+      {unsent.length > 0 && (
+        <>
+          <p className="mt-3">{words.unsentLost}</p>
+          <ul className="mt-2 flex max-h-60 flex-col gap-2 overflow-y-auto">
+            {unsent.map((one) => (
+              <Kept key={one.id} words={words} text={one.text} />
+            ))}
+          </ul>
+        </>
+      )}
       <div className="mt-5 flex justify-end gap-2">
         <Button
           variant="outline"
