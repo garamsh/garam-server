@@ -38,9 +38,9 @@ test.describe("console navigation prefetch", () => {
     );
   });
 
-  // The Inbox has no loading boundary (ADR-0358): React holds what
-  // replaces a fallback for 300 ms, by which time the menu's number has
-  // read the tasks and the list reads them again.
+  // React holds what replaces the Inbox's loading shape (ADR-0442) for
+  // 300 ms, by which time the menu's number has read the tasks: the
+  // list opens on that read.
   test("opens the Inbox on the read the menu's number makes", async ({
     page,
     signedIn,
