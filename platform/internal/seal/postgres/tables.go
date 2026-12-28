@@ -8,6 +8,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/photo"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/skill"
+	"github.com/garamsh/garam-server/platform/internal/task"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	"github.com/garamsh/garam-server/platform/internal/webhook"
 )
@@ -70,6 +71,20 @@ func baseTables() []Table {
 			Match:   "t.id = replace($1::uuid::text, '-', '')",
 			Columns: []Column{{"photo_key", photo.ColumnKey, AsGiven}}, Scope: &seal.Photos, Unnamed: true,
 		},
+		// An organization's tasks, which were never in plaintext.
+		{
+			Name: "tasks", From: "tasks t", Lock: "t", Stays: true,
+			Owner: "t.org_grn", Page: "t.id", Sub: "0", Row: "t.org_grn || ' ' || t.id",
+			// An ID is one organization's name for a task, so a row is
+			// told by both.
+			Key: "t.org_grn || ' ' || t.id", TextKey: true, NeverPlain: true,
+			Match:   "(t.org_grn, t.id) = (split_part($1, ' ', 1), split_part($1, ' ', 2)::uuid)",
+			Columns: []Column{{"head", task.ColumnHead, AsGiven}, {"text", task.ColumnText, AsGiven}}, Scope: &seal.Tasks,
+		},
+		ofTask("task_moves", "t.id", task.ColumnMove),
+		ofTask("task_questions", "t.id", task.ColumnQuestion),
+		ofTask("task_answers", "t.question_id", task.ColumnAnswer),
+		ofTask("task_comments", "t.id", task.ColumnComment),
 		ofMessages("org_messages", "t.sender_grn || ' ' || t.recipient_grn", Col("body", chat.ColumnMessage, AsText)),
 		ofMessages("org_chat_settings", "''", Col("name", chat.ColumnChatName, AsText)),
 		ofMail("registered_bot_mail", "bot_grn"),
@@ -88,5 +103,15 @@ func baseTables() []Table {
 			Match:   "t.id = replace($1::uuid::text, '-', '')",
 			Columns: []Column{{"body", message.ColumnBody, AsText}}, Scope: &seal.Messages,
 		},
+	}
+}
+
+// ofTask answers the description of a table of what was said of a task:
+// each row, told by key, is sealed under its task's key.
+func ofTask(name, key, bound string) Table {
+	return Table{
+		Name: name, From: name + " t", Lock: "t", Stays: true, NeverPlain: true,
+		Owner: "t.org_grn", Page: "t.task_id", Key: key, Sub: "0", Row: "t.org_grn || ' ' || " + key + "::text",
+		Columns: []Column{{"said", bound, AsGiven}}, Scope: &seal.Tasks,
 	}
 }

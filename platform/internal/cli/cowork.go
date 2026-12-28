@@ -58,7 +58,7 @@ func newCoworkCommand() *cobra.Command {
 			if err := store.Unseal(ctx); err != nil {
 				return err
 			}
-			_, err := fmt.Fprintln(out, "every cowork row but those of files in the store is in plaintext")
+			_, err := fmt.Fprintln(out, "every cowork row but those of files in the store is in plaintext; tasks have no plaintext form and are left sealed")
 			return err
 		}),
 	}

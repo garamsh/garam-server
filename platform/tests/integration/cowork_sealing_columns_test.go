@@ -29,6 +29,7 @@ var sealedInPlace = []string{
 	"cowork_blobs.file_key", "cowork_blobs.name", "cowork_blobs.media_type",
 	"org_skill_versions.name", "org_skill_versions.summary", "org_skill_versions.body",
 	"cowork_draft_keys.draft_key",
+	"tasks.head", "tasks.text", "task_moves.said", "task_questions.said", "task_answers.said", "task_comments.said",
 }
 
 // messageTables are the tables of what people and bots write to one
@@ -92,6 +93,16 @@ var readableColumns = []string{
 	"org_skill_versions.source_license_text",
 	"org_skill_acceptances.accepted_by", "org_skill_acceptances.bot_grn",
 	"org_skills.changed_by", "org_skills.org_grn", "org_skills.teams",
+	"tasks.org_grn",
+	"task_people.org_grn", "task_people.who_grn",
+	// What is linked, which is asked from its side (ADR-0467 decision 6).
+	"task_links.org_grn", "task_links.service", "task_links.target", "task_links.locator",
+	"task_moves.org_grn", "task_moves.by_grn",
+	"task_questions.org_grn", "task_questions.by_grn",
+	"task_answers.org_grn", "task_answers.by_grn",
+	"task_comments.org_grn", "task_comments.by_grn",
+	"task_changes.org_grn", "task_changes.by_grn", "task_changes.via", "task_changes.parts",
+	"task_moving.org_grn",
 }
 
 // TestCoworkSealing_EveryColumnThatCanHoldTextIsSealedOrNamedReadable
@@ -106,7 +117,7 @@ func TestCoworkSealing_EveryColumnThatCanHoldTextIsSealedOrNamedReadable(t *test
 	rows, err := w.pool.Query(ctx, `SELECT table_name || '.' || column_name FROM information_schema.columns
 			JOIN information_schema.tables USING (table_schema, table_name)
 		WHERE table_type = 'BASE TABLE' AND table_schema = 'public' AND (table_name LIKE 'cowork\_%' OR table_name LIKE 'org\_skill%'
-		    OR table_name = ANY($1))
+		    OR table_name = 'tasks' OR table_name LIKE 'task\_%' OR table_name = ANY($1))
 		  AND ltrim(udt_name, '_') NOT IN ('uuid', 'timestamptz', 'int2', 'int4', 'int8', 'bool')`, messageTables)
 	require.NoError(t, err)
 	columns, err := pgx.CollectRows(rows, pgx.RowTo[string])

@@ -475,6 +475,13 @@ rows and the passes over sealed rows. The base's sealed columns are
 listed there, and the Cowork's part is handed to the passes by
 `platform/internal/document/postgres`.
 
+`platform/internal/task` is the base's tasks (ADR-0467). It names the
+sealed columns of their tables, which have no plaintext form. Decided,
+not built: nothing keeps or reads a task in them yet
+([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
+decisions 4 to 8,
+[ADR-0470](./adr/0470-a-task-keeps-a-row-for-each-change-that-says-who-made-it-when-and-to-which-parts-and-no-word-of-it.md)).
+
 **Each table has one owner**, the base or the Cowork, which
 `platform/internal/document` and the packages under it are (ADR-0467).
 `platform/tests/integration/table_owners_list_test.go` names the owner
