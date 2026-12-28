@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { ArrowLeft, LoaderCircle } from "lucide-react";
+import { ArrowLeft, Check, LoaderCircle } from "lucide-react";
 
 import { Refusal } from "@garam/remote-ts/refusal";
 
@@ -13,6 +13,7 @@ import {
   ChatTranscript,
   type ChatLine,
 } from "@garam/design/chat/transcript.tsx";
+import { useCopy } from "@garam/design/hooks/use-copy";
 import { BotAvatar } from "@garam/design/components/bot-avatar";
 import { Markdown } from "@garam/design/components/markdown";
 import { parseBotLook } from "@garam/design/lib/bot-look";
@@ -47,6 +48,7 @@ export type Writing = {
   onSend: (text: string) => Promise<void>;
   onTakeBack: (id: string) => void;
   onSendAgain: (one: Written) => void;
+  onDiscard: (id: string) => void;
 };
 
 /** What keeps the owner from writing here. */
@@ -165,7 +167,15 @@ export function Conversation({
       day: lines.at(-1)?.day ?? "",
       today: lines.at(-1)?.today ?? true,
       body: <span className="whitespace-pre-wrap">{one.text}</span>,
-      under: <Under words={words} one={one} writing={writing} box={!!box} />,
+      under: (
+        <Under
+          words={words}
+          one={one}
+          writing={writing}
+          box={!!box}
+          gone={!chat || !!reading?.gone}
+        />
+      ),
     });
   }
 
@@ -290,12 +300,15 @@ function Under({
   one,
   writing,
   box,
+  gone,
 }: {
   words: Words;
   one: Written;
   writing: Writing;
   /** Nothing can be written here now. */
   box: boolean;
+  /** The chat is no longer there to be written to. */
+  gone: boolean;
 }) {
   const act = "min-h-11 px-1 underline underline-offset-4 text-foreground";
   // While its computer can be reached, its answer is soon enough.
@@ -317,7 +330,15 @@ function Under({
           {words.takeBack}
         </button>
       )}
-      {one.delivery === "not_delivered" && !box && (
+      {one.delivery === "not_delivered" && gone && (
+        <Keeping
+          words={words}
+          one={one}
+          className={act}
+          onDiscard={writing.onDiscard}
+        />
+      )}
+      {one.delivery === "not_delivered" && !gone && !box && (
         <button
           type="button"
           className={act}
@@ -327,5 +348,39 @@ function Under({
         </button>
       )}
     </p>
+  );
+}
+
+// Sent again to a chat that is gone, words would only fail once more.
+function Keeping({
+  words,
+  one,
+  className,
+  onDiscard,
+}: {
+  words: Words;
+  one: Written;
+  className: string;
+  onDiscard: (id: string) => void;
+}) {
+  const { outcome, copy } = useCopy(one.text);
+  return (
+    <>
+      <button
+        type="button"
+        className={className}
+        aria-label={words.copy}
+        onClick={() => void copy()}
+      >
+        {outcome === "copied" ? <Check aria-hidden /> : words.copy}
+      </button>
+      <button
+        type="button"
+        className={className}
+        onClick={() => onDiscard(one.id)}
+      >
+        {words.discard}
+      </button>
+    </>
   );
 }

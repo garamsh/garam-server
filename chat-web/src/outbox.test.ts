@@ -49,3 +49,70 @@ test("a discarded word stays discarded", () => {
 
   expect(outbox.all()).toEqual([]);
 });
+
+test("an answer settled while what waits was read is not brought back", () => {
+  const outbox = new Outbox(() => {});
+  const answer = {
+    id: "w",
+    word: "card.answer",
+    data: { card: "q", pick: "a" },
+  } as unknown as Word;
+
+  outbox.heard(heard("receipt", { outcome: "received" }));
+  outbox.restore("pc", [{ number: 1, word: answer, until: 2 }] as Waiting[]);
+
+  expect(outbox.answer("pc", "q")).toBeUndefined();
+});
+
+const answering = () => {
+  const outbox = new Outbox(() => {});
+  outbox.answered("pc", "w", "q", "a");
+  return outbox;
+};
+
+test.each([
+  [{ outcome: "received" }, false],
+  [{ outcome: "refused", reason: "limit" }, true],
+  // The card itself says that it changed.
+  [{ outcome: "refused", reason: "changed" }, false],
+])("a receipt %j settles the answer", (data, failed) => {
+  const outbox = answering();
+
+  outbox.heard(heard("receipt", data));
+
+  expect(outbox.answer("pc", "q")).toBeUndefined();
+  expect(outbox.didFail("pc", "q")).toBe(failed);
+});
+
+test("an answer that was taken back is no longer on its way", () => {
+  const outbox = answering();
+  outbox.taking("back", "w");
+
+  outbox.heard({
+    ...heard("receipt", { outcome: "taken_back" }),
+    word: {
+      id: "r",
+      word: "receipt",
+      answers: "back",
+      data: { outcome: "taken_back" },
+    } as unknown as Word,
+  });
+
+  expect(outbox.answer("pc", "q")).toBeUndefined();
+});
+
+test("an answer the link gave up is no longer on its way", () => {
+  const outbox = answering();
+
+  outbox.unsent("pc", { id: "w", word: "card.answer" } as unknown as Word);
+
+  expect(outbox.answer("pc", "q")).toBeUndefined();
+});
+
+test("the answers of a computer that is listed no longer are gone", () => {
+  const outbox = answering();
+
+  outbox.only(new Set());
+
+  expect(outbox.answer("pc", "q")).toBeUndefined();
+});

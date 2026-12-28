@@ -19,6 +19,11 @@ export type Written = {
   hidden?: boolean;
 };
 
+// A card's answer that has no receipt yet.
+type Answer = { host: string; card: string; pick: string };
+
+const at = (host: string, card: string) => `${host} ${card}`;
+
 export class Outbox {
   private readonly words = new Map<string, Written>();
   // The words a `chat.take_back` names, by that word's own ID.
@@ -26,12 +31,38 @@ export class Outbox {
   // The words that are settled, which a read of what waits that began
   // before must not bring back.
   private readonly done = new Set<string>();
+  private readonly answers = new Map<string, Answer>();
+  // The cards whose last answer did not go through.
+  private readonly failed = new Set<string>();
 
   constructor(private readonly changed: () => void) {}
 
   wrote(host: string, id: string, chat: string, text: string): void {
     this.words.set(id, { id, host, chat, text, delivery: "waiting" });
     this.changed();
+  }
+
+  answered(host: string, id: string, card: string, pick: string): void {
+    this.answers.set(id, { host, card, pick });
+    this.failed.delete(at(host, card));
+    this.changed();
+  }
+
+  /** The answer to a card that has no receipt, by its own ID. */
+  answer(host: string, card: string): (Answer & { id: string }) | undefined {
+    for (const [id, one] of this.answers) {
+      if (one.host === host && one.card === card) return { id, ...one };
+    }
+    return;
+  }
+
+  fail(host: string, card: string): void {
+    this.failed.add(at(host, card));
+    this.changed();
+  }
+
+  didFail(host: string, card: string): boolean {
+    return this.failed.has(at(host, card));
   }
 
   taking(takeBack: string, id: string): void {
@@ -41,7 +72,14 @@ export class Outbox {
   /** Takes what waits for a computer from an earlier opening. */
   restore(host: string, waiting: Waiting[]): void {
     for (const { word } of waiting) {
-      const { chat, text } = (word.data ?? {}) as Partial<Written>;
+      const data = (word.data ?? {}) as Partial<Written & Answer>;
+      const { chat, text, card, pick } = data;
+      if (word.word === "card.answer" && card && pick !== undefined) {
+        if (!this.done.has(word.id) && !this.answers.has(word.id)) {
+          this.answered(host, word.id, card, pick);
+        }
+        continue;
+      }
       if (word.word !== "chat.write" || !chat || text === undefined) continue;
       if (this.done.has(word.id) || this.words.has(word.id)) continue;
       this.wrote(host, word.id, chat, text);
@@ -61,7 +99,10 @@ export class Outbox {
     }
     if (word.word === "erase") return this.erase(from, word.data as never);
     if (word.word !== "receipt" || !word.answers) return;
-    const { outcome } = word.data as { outcome: string };
+    const { outcome, reason } = word.data as {
+      outcome: string;
+      reason?: string;
+    };
     this.done.add(word.answers);
     const taken = this.takings.get(word.answers);
     if (taken !== undefined) {
@@ -69,7 +110,17 @@ export class Outbox {
       // Refused, it was too late, and its own receipt says what became.
       if (outcome === "taken_back") {
         this.done.add(taken);
+        this.drop(from, taken);
         this.end(from, taken, "taken_back");
+      }
+      return;
+    }
+    const answer = this.answers.get(word.answers);
+    if (answer?.host === from) {
+      this.drop(from, word.answers);
+      // Of a card that changed, the card itself says so.
+      if (outcome === "refused" && reason !== "changed") {
+        this.fail(from, answer.card);
       }
       return;
     }
@@ -118,7 +169,14 @@ export class Outbox {
       }
     }
     this.done.add(word.id);
+    this.drop(host, word.id);
     this.end(host, word.id, "not_delivered");
+  }
+
+  private drop(host: string, id: string): void {
+    if (this.answers.get(id)?.host !== host) return;
+    this.answers.delete(id);
+    this.changed();
   }
 
   /**
@@ -148,6 +206,9 @@ export class Outbox {
   only(hosts: Set<string>): void {
     for (const one of this.words.values()) {
       if (!hosts.has(one.host)) this.words.delete(one.id);
+    }
+    for (const [id, one] of this.answers) {
+      if (!hosts.has(one.host)) this.answers.delete(id);
     }
   }
 

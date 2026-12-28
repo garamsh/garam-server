@@ -23,6 +23,7 @@ import { Lists, type Bot, type Chat, type Entry, type Of } from "./lists";
 import { link, type Host, type Link, type Status } from "./link";
 import { Outbox, type Written } from "./outbox";
 import { Reading } from "./reading";
+import { Doing, YourTurn, type Pc } from "./turn";
 import { when } from "./when";
 import type { Words } from "./words";
 
@@ -189,6 +190,28 @@ export function Home({
     void write(one.host, one.chat, one.text)
       .then(() => outbox!.forget(one.id))
       .catch(() => {});
+  const answer = (host: string, entry: Entry, pick: string) =>
+    new Promise<void>((done) => {
+      const data = {
+        card: entry.id,
+        digest: entry.digest!,
+        action: "accept",
+        pick,
+      };
+      linked
+        .current!.say(host, "card.answer", data, undefined, (id) => {
+          outbox!.answered(host, id, entry.id, pick);
+          done();
+        })
+        .catch(() => {
+          outbox!.fail(host, entry.id);
+          done();
+        });
+    });
+  const takeAnswerBack = (host: string, card: string) => {
+    const sent = outbox!.answer(host, card);
+    if (sent) takeBack(host, sent.id);
+  };
   const written = outbox?.all() ?? [];
   // All that signing out loses: what no computer has, and what is in a
   // box still.
@@ -279,6 +302,10 @@ export function Home({
     );
   }
 
+  const pcs: Pc[] = seen.hosts.flatMap((host) => {
+    const of = lists?.get(host.id);
+    return of ? [{ host, of }] : [];
+  });
   const others = seen.hosts.length > 1;
   const limited = seen.hosts.some(
     (host) => lists?.get(host.id)?.held === "limit",
@@ -321,6 +348,24 @@ export function Home({
           {seen.status === "connecting" && (
             <p className="px-2 py-3 text-muted-foreground">{words.loading}</p>
           )}
+          <YourTurn
+            words={words}
+            pcs={pcs}
+            now={now}
+            answering={{
+              outbox,
+              lost,
+              onAnswer: answer,
+              onTakeBack: takeAnswerBack,
+            }}
+            onOpen={pick}
+            off={(host, of) =>
+              [words.hostOff(host.name), asOf(words, host, of, now)]
+                .filter(Boolean)
+                .join(", ")
+            }
+          />
+          <Doing words={words} pcs={pcs} onOpen={pick} />
           {seen.hosts.map((host) => (
             <Part
               key={host.id}
@@ -372,6 +417,7 @@ export function Home({
                 })),
               onSend: (text) => write(picked.host, picked.chat, text),
               onTakeBack: (id) => takeBack(picked.host, id),
+              onDiscard: (id) => outbox!.forget(id),
               onSendAgain: sendAgain,
             }}
             now={now}

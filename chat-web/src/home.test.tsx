@@ -697,3 +697,142 @@ test("signing out with nothing to lose asks nothing", async () => {
   expect(signOut).toHaveBeenCalled();
   expect(screen.queryByRole("dialog")).toBeNull();
 });
+
+const entry = {
+  id: "q",
+  kind: "choose",
+  bot: "bot",
+  chat: "c",
+  title: "Which day?",
+  text: "Pick one.",
+  at: 1,
+  state: "open",
+  here: true,
+  digest: "d",
+  buttons: [{ const: "a", title: "Monday" }],
+};
+
+const carded = async (w: World) =>
+  w.say(
+    "envelope",
+    await w.seal("live", "view", {
+      number: 1,
+      whole: true,
+      page: 1,
+      pages: 1,
+      at: Date.now(),
+      bots: [{ id: "bot", name: "Helper", state: "online" }],
+      chats: [{ id: "c", title: "Plans", change: 1, unread: 0 }],
+      entries: [entry],
+      have: [
+        { kind: "bot", id: "bot" },
+        { kind: "chat", id: "c" },
+        { kind: "card", id: "q" },
+      ],
+    }),
+  );
+
+async function asking() {
+  const w = await drawn();
+  await carded(w);
+  await userEvent.click(await screen.findByRole("button", { name: "Monday" }));
+  await vi.waitFor(() => expect(asked(w, "card.answer")).toHaveLength(1));
+  return w;
+}
+
+const answering = (w: World) => asked(w, "card.answer")[0].word;
+
+test("an answer is said of the card, and its receipt settles it", async () => {
+  const w = await asking();
+  expect(answering(w).data).toEqual({
+    card: "q",
+    digest: "d",
+    action: "accept",
+    pick: "a",
+  });
+  expect(await screen.findByText(words.answerSending)).toBeTruthy();
+
+  w.say(
+    "envelope",
+    await w.seal(
+      "kept",
+      "receipt",
+      {
+        outcome: "received",
+        entry: {
+          ...entry,
+          state: "answered",
+          answer: { action: "accept", pick: "a", device: "Firefox", at: 2 },
+        },
+      },
+      { answers: answering(w).id },
+    ),
+  );
+
+  expect(await screen.findByText(words.answeredOn("Firefox"))).toBeTruthy();
+  expect(screen.queryByText(words.answerSending)).toBeNull();
+});
+
+test("an answer is taken back while its computer is off", async () => {
+  const w = await asking();
+  off(w);
+
+  await userEvent.click(
+    await screen.findByRole("button", { name: words.takeBackAnswer }),
+  );
+
+  await vi.waitFor(() =>
+    expect(asked(w, "chat.take_back")[0].word.data).toEqual({
+      sent: answering(w).id,
+    }),
+  );
+});
+
+test("an answer that waits is here after the page opens anew", async () => {
+  const w = await asking();
+  cleanup();
+  w.got.length = 0;
+  const opens = w.opens;
+  vi.stubGlobal("fetch", w.fetch);
+  draw();
+  await vi.waitFor(() => expect(w.opens).toBeGreaterThan(opens));
+  await w.begin();
+  await carded(w);
+
+  expect(await screen.findByText(words.answerSending)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Monday" })).toBeNull();
+});
+
+test("words of a chat that is gone are copied or deleted", async () => {
+  const w = await written();
+  await had(w);
+  await erase(w, {
+    items: [{ kind: "chat", id: "c" }],
+    undelivered: [sentId(w)],
+  });
+
+  await screen.findByText(words.notDelivered);
+  expect(screen.queryByRole("button", { name: words.sendAgain })).toBeNull();
+  const user = userEvent.setup();
+  const copy = screen.getAllByRole("button", { name: words.copy });
+  await user.click(copy[0]);
+  expect(await navigator.clipboard.readText()).toBe("Do it");
+  await user.click(screen.getAllByRole("button", { name: words.discard })[0]);
+  expect(said()).toBeNull();
+});
+
+test("an answer that could not be said says so", async () => {
+  const w = await drawn();
+  await carded(w);
+  const button = await screen.findByRole("button", { name: "Monday" });
+  vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => {
+    throw new Error("no room");
+  });
+
+  await userEvent.click(button);
+
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    words.answerFailed,
+  );
+  vi.restoreAllMocks();
+});

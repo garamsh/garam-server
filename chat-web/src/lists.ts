@@ -39,6 +39,11 @@ export type Entry = {
   at: number;
   state: "open" | "answered" | "withdrawn";
   here: boolean;
+  buttons?: { const: string; title?: string; note?: string }[];
+  facts?: { name: string; value: string; of?: string }[];
+  /** What an answer names, so that it is of the card as it was shown. */
+  digest?: string;
+  answer?: { pick?: string; words?: string; device?: string; at: number };
 };
 
 export type Work = {
@@ -220,6 +225,7 @@ export class Lists {
     }
     if (word.word === "view") this.view(kept, at, word.data as View, erased);
     else if (word.word === "erase") this.erase(kept, word.data as never);
+    else if (word.word === "receipt") this.stands(kept, word.data);
     else if (word.word === "refused") {
       const { reason } = word.data as { reason: string };
       // A browser that is served no longer keeps nothing of it (spec
@@ -229,8 +235,15 @@ export class Lists {
         kept.held = reason as Held;
       }
     }
+    if (word.word === "refused") this.stands(kept, word.data);
     if (kept.behind && this.visible) this.ask(from);
     this.changed();
+  }
+
+  // The card as it now stands, ahead of the next view (spec 10.5).
+  private stands(kept: Kept, data: unknown): void {
+    const { entry } = (data ?? {}) as { entry?: Entry };
+    if (entry && kept.entries.has(entry.id)) kept.entries.set(entry.id, entry);
   }
 
   private ask(id: string): void {
