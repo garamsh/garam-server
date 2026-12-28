@@ -1454,7 +1454,10 @@ alone**
 - What is the owner's (`iam:org.delete`) is asked with the permits left
   out and takes a session alone.
 - The question and the write are one step under the organization's lock,
-  with the count of ADR-0392 decision 5. It waits for the marks of the
+  with the count of ADR-0392 decision 5. The lock is built for members,
+  teams, projects and invitations
+  ([organizations.md](./organizations.md)), and the count is not. It
+  waits for the marks of the
   memberships it rests on and for no page's, and what takes a right away
   waits for none.
 
