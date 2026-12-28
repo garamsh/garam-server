@@ -18,7 +18,7 @@ export class Ended extends Error {
   }
 }
 
-/** Reads the events of one response, telling of every chunk that came. */
+/** Reads one response's events, telling of every chunk that came. */
 export async function* events(
   body: ReadableStream<Uint8Array>,
   heard: () => void,

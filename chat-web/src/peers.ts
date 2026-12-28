@@ -92,7 +92,7 @@ export function apply(held: Peer, change: Change): void {
   held.outbox = held.outbox.filter((one) => one.number > held.marks.received);
 }
 
-/** The lowest number still kept, or the next where none is (spec 9.4). */
+/** The lowest number kept, or the next where none is (spec 9.4). */
 export function oldest(held: Peer): number {
   return Math.min(held.given.kept + 1, ...held.outbox.map((one) => one.number));
 }

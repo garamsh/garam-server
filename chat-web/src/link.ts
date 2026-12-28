@@ -1,6 +1,6 @@
 // The words between this browser and the computers of its owner, over
-// garam, which reads none of them. One tab holds the stream; what came is
-// taken in the order of garam's specs/remote-devices, as
+// garam, which reads none of them. One tab holds the stream; what came
+// is taken in the order of garam's specs/remote-devices, as
 // @garam/remote-ts checks it.
 
 import { DeviceList } from "@garam/remote-ts/device-list";
@@ -52,7 +52,7 @@ export type Host = {
 };
 
 export type Status =
-  /** Another tab holds the stream; this one takes it when that closes. */
+  /** Another tab holds the stream until it closes. */
   | "elsewhere"
   | "connecting"
   | "ready"
@@ -219,8 +219,8 @@ export class Link {
     return change(this.self, other, work);
   }
 
-  // The time of the next envelope. Where the clock had been wrong, every
-  // kept word is sealed anew.
+  // The time of the next envelope. Where the clock had been wrong,
+  // every kept word is sealed anew.
   private stamp(
     held: Parameters<Parameters<typeof change>[2]>[0],
     now: number,
@@ -390,7 +390,7 @@ export class Link {
     this.listener.hosts(this.hosts());
   }
 
-  // Takes a key document of a host, and never an older one than is held.
+  // Takes a host's key document, and never one older than is held.
   private async learn(
     id: string,
     device: Device,

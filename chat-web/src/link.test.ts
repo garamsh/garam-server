@@ -60,7 +60,7 @@ test("a kept word is heard once, taken and counted", async () => {
   expect(screen.heard.map((h) => h.word.word)).toEqual(["news"]);
   expect((await peer(w.record, w.pc)).marks.through).toBe(1);
 
-  // garam did not hear that it was taken: after a restart it comes again.
+  // garam did not hear it was taken: after a restart it comes again.
   one.close();
   const again = await linked(w);
   w.say("envelope", news);
