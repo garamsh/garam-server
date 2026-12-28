@@ -171,15 +171,19 @@ updates:
   # a tool directive added later, which is reached only once its module
   # is named here.
   #
-  # It also edits manifests and runs no generator. Bumping a module the
-  # tool block names moves the generator itself, so what `make gen`
-  # writes can stop matching the committed output and the bump arrives
-  # half-done: google.golang.org/protobuf 1.36.11 to 1.36.12 (#682)
-  # moved protoc-gen-go's version stamp in two files under
-  # platform/proto/gen/, while mockery 3.7.3 to 3.7.4 (#681) moved
-  # nothing. The bump itself does not say which of the two it is;
-  # `make check-gen` does, and the regenerated output belongs in the
-  # same change as the bump.
+  # It also edits manifests and runs no generator, so a bump that moves
+  # one arrives without what `make gen` writes and fails `check-gen`:
+  # sqlc, oapi-codegen, protoc-gen-go-grpc and protoc-gen-go, which
+  # ships in google.golang.org/protobuf, write their own version into
+  # the files committed. So no version of a generator is proposed, nor
+  # of buf, which raises protobuf. A published advisory still raises
+  # one: `update-types` holds back version updates alone. A generator is
+  # the PM's to move under AGENTS.md §Roles, with the `make gen` that
+  # follows it, and platform/tests/dependabot fails on a tool directive
+  # that is neither held here nor named there as writing no version.
+  #
+  # Another requirement can still raise protobuf. Such a pull request
+  # fails `check-gen`, and takes the regenerated output by hand.
   #
   # The two linter pins are outside that: actionlint and shfmt write no
   # output this repository commits, so `check-gen` says nothing about a
@@ -209,11 +213,19 @@ updates:
       - dependency-name: "mvdan.cc/sh/v3"
     ignore:
       - dependency-name: "github.com/garamsh/garam/*"
-      # buf 1.75.0 requires google.golang.org/protobuf at an untagged
-      # commit and 1.76.0 at 1.37.0-rc.1, and neither an untagged nor a
-      # candidate version ships in the server's binary.
+      # The generators, as above.
       - dependency-name: "github.com/bufbuild/buf"
-        versions: ["1.75.0", "1.76.0"]
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "github.com/oapi-codegen/oapi-codegen/v2"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "github.com/sqlc-dev/sqlc"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "github.com/vektra/mockery/v3"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "google.golang.org/grpc/cmd/protoc-gen-go-grpc"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "google.golang.org/protobuf"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
 
   # The requirements of lib/policy-sdk-go (ADR-0132): the generated
   # client's gRPC and protobuf runtime. The platform module replaces it
@@ -230,6 +242,10 @@ updates:
       - "/deploy/charts/tools"
     schedule:
       interval: "weekly"
+    # protoc-gen-go ships in it, as the /platform entry states.
+    ignore:
+      - dependency-name: "google.golang.org/protobuf"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
     groups:
       go-modules:
         patterns:
