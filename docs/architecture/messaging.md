@@ -529,6 +529,9 @@ garam's `lib/card`.
   it is answered on the task, and `TaskAnswered`
   (`platform/internal/chat/postgres/cards.go`) says the answer in the
   chat in that transaction.
+  Decided, not built: a card is about no task, and a task's question is
+  shown with its task
+  ([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)).
 
 ## Enrollment does not confer message trust
 

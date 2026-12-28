@@ -467,6 +467,11 @@ the table (ADR-0121), so no sealed authority key is kept. The
 composition root and `platform/internal/document/seal` import
 `platform/internal/ca`.
 
+**Decided, not built**
+([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)):
+the space keys are the base's, and `platform/internal/document/seal`
+goes to a package below both the base and Cowork.
+
 `platform/internal/health` holds what liveness and readiness mean and
 the two probes every serve command mounts (ADR-0021). No domain imports
 it; the composition root does.

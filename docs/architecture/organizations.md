@@ -424,6 +424,11 @@ directory alone changes, and bots outside SCIM.
   (`connection.Service.DisconnectAll`).
 - An organization event says why an app of another organization is gone
   and how many bots that left on its clusters.
+- Decided, not built: Cowork erases its own rows and says when it is
+  done, before the last statement, `org.services_busy` until then. From
+  that question on the deletion does not lapse
+  ([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
+  decision 15).
 
 **Deleting an organization reaches past this domain, and the schema is
 what performs it.** `DeleteOrg` ends with one statement against `orgs`;
@@ -705,6 +710,17 @@ page nothing narrows, and that what a page says is sealed
     read, and count without it. No change of a page wakes a bot, which
     reads its own lists, and a task is no meeting whatever its `when`
     holds.
+- **Decided, not built: a task is a row of the base and no page**
+  ([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md),
+  garam ADR-0475). It is sealed under the organization's space key, read
+  by who is in it, and links pages. A page's assignee and status then
+  give nobody work, giving a task shares no page, and a page tells a
+  person by an event the Inbox takes. Each organization's tasks are
+  moved once, and the pages stay as they are. Nobody who could not read
+  a page is in its task. The errand below goes with the task, and Cowork
+  keeps what its bot read.
+- **Decided, not built: an organization turns Cowork off and on.** Off,
+  every Cowork route answers 403 `service.off` and nothing is deleted.
 - A page's and a canvas's content is also Yjs state, kept beside the
   node and folded after 500 updates or ten minutes without one, the
   updates kept; the body stays its text. People

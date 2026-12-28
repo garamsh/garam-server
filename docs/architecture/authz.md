@@ -1382,6 +1382,15 @@ decides where each part is read.
   and where there are more no page is covered. It learns of one by
   `AnyPolicyDecides`, a yes or a no that the policy service gives the
   platform alone and that no route passes on.
+- **Decided, not built: a task has actions of its own**
+  ([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
+  decisions 8 to 10). `iam:task.read`, `iam:task.write` and
+  `iam:task.errand` are asked of the organization, and who is in the task
+  decides the rest, an administrator like anybody. The four roles hold
+  the first two, and the worker not the third. A forbid of a
+  document action that reaches every page is written again for tasks
+  before they open, and one on a page or a folder is not. An errand's
+  token takes the first two for its own task alone.
 - **What a bot's seat gives the next bot is asked of who confirms it**
   ([ADR-0393](./adr/0393-a-bot-seat-is-a-row-of-its-own-whose-terms-are-kept-by-version-and-whose-bot-is-a-registration-and-leaving-ends-a-registration-instead-of-deleting-it.md)
   decision 5). Each entry is asked by the question its own route asks,

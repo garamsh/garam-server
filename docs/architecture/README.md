@@ -3033,7 +3033,7 @@ ADRs:
   a page and never manages one; no page change wakes a bot; the notices
   leave `listMyOrgMail`; builds garam's 0377; supersedes 0380 decision
   10 in part; superseded in part by ADR-0434 (a task under no page by a
-  bot its organization runs); accepted
+  bot its organization runs); superseded by 0467, not built
 - [0382](./adr/0382-a-clusters-bot-is-signed-a-token-for-garams-own-routes-by-the-issuers-identifier-and-a-listed-action-with-no-deployment-or-declared-service.md)
   — a cluster's bot asks a token for garam's own routes by the issuer's
   identifier, compared whole, with no app's deployment and no service
@@ -3300,6 +3300,7 @@ ADRs:
   — a task under no page by a bot its organization runs is managed by
   the one person whose chat turns it holds, who may make a page, and is
   refused with none or with two; supersedes 0381 decision 6 in part;
+  superseded in part by 0467;
   accepted, built
 - [0435](./adr/0435-a-write-a-session-cookie-authenticates-is-taken-from-its-own-origin-alone.md)
   — a write the session cookie authenticates is taken from its own origin
@@ -3415,3 +3416,14 @@ ADRs:
   menu apart from the work app's, offered to whoever manages it;
   supersedes in part garam ADR-0427 (decision 1, the web) and amends
   0387 decision 6; accepted, built
+- [0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
+  — garam's side of garam ADR-0475: every table has one owner in a list
+  a test reads, and a service imports the base and never the other way;
+  a task's head and text are sealed apart under the organization's space
+  key, and its people decide who reads it; one table of Inbox rows, each
+  what came and never changed, and a service's events taken once each; a
+  switch for each service; an erasure ends with every service's answer;
+  an organization's tasks are moved once, with the page's ID and only
+  the people who could read the page, the page untouched and a way back
+  until a task changes; supersedes 0381, and 0383, 0395, 0422 and 0434
+  in part; accepted, not built

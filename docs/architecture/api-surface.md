@@ -495,6 +495,11 @@ and not in the same place on every surface.
   `listOrgRegisteredBotAccess` (`GET /v1/orgs/{org}/registered-bot-access`,
   `iam:bot.register`) answers every registered bot's access log in one
   call ([ADR-0282](./adr/0282-an-organization-lists-what-happened-in-it-beyond-the-audit-an-administrator-mails-every-member-and-reads-every-registered-bots-access-log-in-one-call.md)).
+  Decided, not built: `listMyInbox` answers both and the person's tasks
+  in one shape, and the task and notice operations of Cowork answer 410
+  `app.update_needed` once an organization's tasks are moved
+  ([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
+  decision 21).
 - **The public skills and a current skill are a person's alone.**
   `listPublicSkills` asks no action, `addPublicSkill` and
   `getCurrentOrgSkill` ask theirs on the organization and its pages, and

@@ -412,6 +412,14 @@ Products and the Store are not entries: the platform has no API for them
 (§Not established). Overview's Recent lists the audit's records with the organization's
 events, and its header mails every member ([ADR-0282](./adr/0282-an-organization-lists-what-happened-in-it-beyond-the-audit-an-administrator-mails-every-member-and-reads-every-registered-bots-access-log-in-one-call.md)). A member reads that mail on the Mail screen below People, which asks for no permission of its own ([ADR-0308](./adr/0308-a-member-reads-the-mail-an-administrator-sent-to-every-member-in-the-desktop-inbox-as-a-notification-and-in-a-console-screen-under-people.md)).
 
+**Decided, not built: the web draws no task and no Inbox**
+([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
+decision 21, garam ADR-0475). Both screens, the menu's number and what
+Cowork's pages draw of tasks go in the release that moves the tasks,
+and nothing takes their place here: they are the desktop's and the
+phone's. The garam console stays and has the switch that turns Cowork
+off. The rest of this section is what there is until then.
+
 A task is a Cowork page with an assignee and a state (garam ADR-0377),
 read and written over the server's task routes in
 `src/features/orgs/api/cowork-tasks*.ts` and drawn by

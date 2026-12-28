@@ -426,6 +426,9 @@ connector is `garamsh/garam-bot-operator`'s interface
   among them, sends it no message: it reads what is its turn from
   `listBotCoworkTasks` and what mentions it from `listBotCoworkNotices`
   ([ADR-0381](./adr/0381-a-task-is-its-page-its-moves-questions-and-answers-are-sealed-beside-it-an-index-names-who-is-in-it-and-giving-one-shares-that-page-alone.md)).
+  Decided, not built: it reads both from `listBotInbox`, and works a task
+  by `iam:task.*` and not by a page
+  ([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)).
   A meeting, a page with a time and no assignee, mails whom it names
   when it starts, from `cowork_wakes`
   swept every 30 seconds. The PC's side is
