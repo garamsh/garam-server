@@ -18,9 +18,15 @@ import { fromLabel, ordererName } from "../../_components/order-from";
 import { ResultFiles } from "../../_components/result-files";
 import { SayToOrderer } from "../../_components/say-to-orderer";
 
+import { productsMetadata } from "../../../_components/title";
+
 /** Head metadata for a received order's route, in the request's language. */
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: translator(await readLocale())("products.pageTitle") };
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ org: string }>;
+}): Promise<Metadata> {
+  return productsMetadata((await params).org);
 }
 
 type Params = {

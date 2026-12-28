@@ -48,7 +48,7 @@ export const settingsEn = {
   "settings.kind.invitations.many": "invitations",
   "settings.saved": "Saved.",
   "settings.title": "Settings",
-  "settings.pageTitle": "Settings — garam",
+  "settings.pageTitle": "General — garam console",
   "settings.subject": "this organization's settings",
   "settings.sectionsOf": "{title} sections",
   "settings.dangerZone": "Danger zone",

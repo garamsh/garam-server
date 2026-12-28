@@ -22,9 +22,15 @@ import { AddProcess } from "./_components/add-process";
 import { MoveItem } from "./_components/move-item";
 import { fromLabel } from "./_components/order-from";
 
+import { productsMetadata } from "../_components/title";
+
 /** Head metadata for a product's route, in the request's language. */
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: translator(await readLocale())("products.pageTitle") };
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ org: string }>;
+}): Promise<Metadata> {
+  return productsMetadata((await params).org);
 }
 
 type Params = {

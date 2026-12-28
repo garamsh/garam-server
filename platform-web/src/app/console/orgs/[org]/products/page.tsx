@@ -24,9 +24,15 @@ import { SettingsScreen } from "../../../_components/settings/screen";
 import { NewProduct } from "./_components/new-product";
 import { OrderLimits } from "./_components/order-limits";
 
+import { productsMetadata } from "./_components/title";
+
 /** Head metadata for the products route, in the request's language. */
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: translator(await readLocale())("products.pageTitle") };
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ org: string }>;
+}): Promise<Metadata> {
+  return productsMetadata((await params).org);
 }
 
 type Params = { params: Promise<{ org: string }> };

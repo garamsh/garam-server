@@ -7,7 +7,7 @@ import { SkillsScreen } from "../skills-screen";
 
 /** Head metadata for one skill's route; Next.js reads it by name. */
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: translator(await readLocale())("skills.title") };
+  return { title: translator(await readLocale())("skills.pageTitle") };
 }
 
 /** One skill of the organization, by the ID of its page. */

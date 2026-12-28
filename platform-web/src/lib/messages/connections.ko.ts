@@ -3,7 +3,7 @@
 import type { connectionsEn } from "./connections.en";
 
 export const connectionsKo: Record<keyof typeof connectionsEn, string> = {
-  "connections.pageTitle": "커넥터 — garam",
+  "connections.pageTitle": "커넥터 — 가람 콘솔",
   "connections.title": "커넥터",
   "connections.group": "서비스",
   "connections.list": "서비스",

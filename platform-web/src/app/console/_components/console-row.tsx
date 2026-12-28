@@ -5,7 +5,7 @@ import { useTranslator } from "@/lib/messages/locale-context";
 import { ConsoleMark } from "./console-mark";
 import { IntentLink } from "./intent-link";
 
-/** The way into the garam console, above the settings (ADR-0423). */
+/** The way into the garam console, above the settings (ADR-0466). */
 export function ConsoleRow({
   href,
   onNavigate,
