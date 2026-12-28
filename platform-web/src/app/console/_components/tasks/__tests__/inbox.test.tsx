@@ -9,7 +9,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, delay, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TASK_CHANGED } from "@/features/orgs/actions";
+import { listMyTasks, TASK_CHANGED } from "@/features/orgs/actions";
 import { LocaleProvider } from "@/lib/messages/locale-context";
 import {
   answerTasks,
@@ -26,6 +26,7 @@ import { server } from "@/testing/setup";
 import { Toasts } from "../../cowork/toasts";
 import { forgetStatuses } from "../../use-statuses";
 import { Inbox } from "../inbox";
+import { keepMenusRead } from "../menus-read";
 
 vi.mock("next/link", () => import("@/testing/next-link"));
 
@@ -109,6 +110,27 @@ describe("the Inbox", () => {
     expect(screen.getByRole("tab", { name: /Tasks/ })).toHaveTextContent(
       "Tasks1",
     );
+  });
+
+  it("opens on the read the menu's number made", async () => {
+    const state = answerTasks(tasks());
+    // Answered before the list mounts, so nothing under way is joined.
+    const read = listMyTasks();
+    await read;
+    keepMenusRead(read);
+    inbox();
+    expect(await screen.findByText("Review the plan")).toBeInTheDocument();
+    await settle();
+    expect(times(state.asked, "GET /v1/me/cowork/tasks")).toBe(1);
+  });
+
+  it("reads anew where the menu's read failed", async () => {
+    answerTasks(tasks());
+    const failed = Promise.reject(new Error("down"));
+    failed.catch(() => {});
+    keepMenusRead(failed);
+    inbox();
+    expect(await screen.findByText("Review the plan")).toBeInTheDocument();
   });
 
   it("asks how the shown organization's members stand beside its tasks", async () => {

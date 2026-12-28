@@ -326,6 +326,8 @@ share its answer. A read that needs nothing from another's answer is not
 sent after it: the Teams screen asks how members stand beside its own
 read and their lines as soon as that read names them, and the Inbox asks
 how the shown organization's members stand beside its lists.
+The Inbox's list opens on the read of the tasks the menu's number made
+as that address was opened, and sends none of its own.
 Writes stay Server Actions, which a browser sends one
 at a time; a read asked for while a write is out is sent after it, for
 sixteen seconds at most, except the report that a person is here, which
@@ -376,9 +378,9 @@ the store have no loading boundary, a console link prefetches its route
 whole on intent, and `_components/refresh-behind.tsx` reads each screen
 again once it opens, at most once a minute on the remembered screens
 below; a detail page, a Cowork page and an open conversation keep a
-skeleton in their own shape. The Inbox has none: React holds what
-replaces a skeleton for 300 ms, and the Inbox's lists draw their own
-rows to come. A
+skeleton in their own shape. The loading boundaries of Chat and the
+Inbox draw what was last read there (below) and their shape only where
+nothing was. A
 screen's title is 28px at 700 (ADR-0358). Each entry's
 row opens its page, and the one entry that holds the page on screen is
 unfolded, no other
@@ -430,8 +432,15 @@ again while shown, and a failed read keeps what was read before.
 The Teams screen, the skill list and the skill library draw what they
 last read while they read it again, so one opened again is there at
 once. It is held in the tab's memory alone, under the signed-in person
-(`_components/held-account.tsx`): another person named by the shell, or
-a sign-out, leaves none of it.
+(`_components/held-account.tsx`): another person named by the shell, a
+sign-out, or a loss of access (ADR-0442) leaves none of it.
+
+Chat and the Inbox hold in the same memory what the server last drew for
+the organization and the address (`_components/last-read.tsx`), and
+their loading boundaries draw it while the server is asked, so it is
+there even after a refresh dropped the router's screens. A read that
+failed is not held. Where garam did not answer, what was held is shown
+under a line that says so; where it refused, nothing held is shown.
 
 A list is left out of the menu and the palette where the server
 denies the caller every one of its reads. The organization's layout
@@ -477,7 +486,12 @@ a console page the shell's links were most of its server work: measured
 against the built app, 19 prefetch renders per page view, against 3.5
 once the shell prefetches on intent (#1209). The cost is a link followed
 with no intent shown first, which waits for its render after the click:
-one server render and one round trip. A list of documents is as long as
+one server render and one round trip. The Chat and Inbox rows are the
+exception: in sight, they prefetch their route up to its loading
+boundary, which renders no page, so a press draws the boundary with no
+wait. Where the boundary comes only after the press, React holds what
+replaces it for 300 ms; on a local build the first showing of either was
+330 to 362 ms without this and 107 to 141 ms with it. A list of documents is as long as
 its page, so a link to one is an `IntentLink` wherever it stands, as
 are the rows of Home. Other links in a page's own content keep the
 default.

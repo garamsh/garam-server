@@ -4,6 +4,8 @@ import { useLayoutEffect, useSyncExternalStore } from "react";
 
 import { forgetHeld, HeldFor } from "@garam/design/hooks/use-held";
 
+import { watchLoss } from "./remembered";
+
 let account: string | undefined;
 const listeners = new Set<() => void>();
 
@@ -14,10 +16,14 @@ const watch = (listener: () => void) => {
 const read = () => account;
 const unread = () => undefined;
 
+// Registered as the module loads: a refusal can be on the screen that
+// first mounts the layout, before any effect of it has run.
+watchLoss(forgetHeld);
+
 /**
  * Keeps what the screens under it have read, so one opened again draws it
  * at once, for the account `HeldAccount` last named (ADR-0333's screens
- * hold it in memory alone).
+ * hold it in memory alone). A loss of access drops it (ADR-0442).
  */
 export function HeldConsole({
   children,

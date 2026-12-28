@@ -1,5 +1,6 @@
 import {
   act,
+  cleanup,
   fireEvent,
   render as rtlRender,
   screen,
@@ -10,6 +11,10 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type JsonBodyType } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import {
+  HeldAccount,
+  HeldConsole,
+} from "@/app/console/_components/held-account";
 import { OPEN_PALETTE } from "@/app/console/_components/command-palette";
 import { KeepPanel } from "@/app/console/orgs/[org]/chat/_components/thread-frame";
 import ChatPage from "@/app/console/orgs/[org]/chat/page";
@@ -1932,5 +1937,66 @@ describe("a card a bot asks with", () => {
     await render(CLUSTER_BOT);
 
     expect(card()).toBeVisible();
+  });
+});
+
+/** The console's memory of what was read, as the layout holds it. */
+function Held({ children }: { children: React.ReactNode }) {
+  return (
+    <>
+      <HeldAccount user="alice" />
+      <HeldConsole>{children}</HeldConsole>
+    </>
+  );
+}
+
+describe("a chat read before", () => {
+  const said = {
+    messages: [message("m1", BOT, ALICE, "Ready when you are")],
+    canPost: true,
+  };
+  const open = async () =>
+    renderServerComponent(
+      ChatPage({
+        params: Promise.resolve({ org: "acme" }),
+        searchParams: Promise.resolve({ with: BOT }),
+      }),
+      { wrapper: Held },
+    );
+  const readAndLeave = async () => {
+    language.value = "en";
+    answer({ conversations: [], unread: 0 }, said);
+    await open();
+    cleanup();
+  };
+  const unanswered = () =>
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/chat/messages`, () =>
+        HttpResponse.error(),
+      ),
+    );
+
+  it("stays under the failure where it cannot be read again", async () => {
+    await readAndLeave();
+    unanswered();
+    await open();
+
+    expect(
+      screen.getByText("Couldn’t read this chat again."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Ready when you are")).toBeInTheDocument();
+  });
+
+  it("is dropped once it is refused", async () => {
+    await readAndLeave();
+    window.history.replaceState(null, "", "/console/chat?refused");
+    answer({ conversations: [], unread: 0 }, "denied");
+    await open();
+    expect(screen.queryByText("Ready when you are")).not.toBeInTheDocument();
+    cleanup();
+
+    unanswered();
+    await open();
+    expect(screen.queryByText("Ready when you are")).not.toBeInTheDocument();
   });
 });
