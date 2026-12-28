@@ -3,7 +3,8 @@
 > Status: accepted, not built; builds garam's ADR-0475, supersedes
 > ADR-0381, supersedes in part ADR-0395 (decisions 7, 9, 11 to 14 and
 > 16), ADR-0434 (decisions 1, 3 and 4), ADR-0422 (decisions 5 and 9)
-> and ADR-0383 (its notices)
+> and ADR-0383 (its notices); a table is added by
+> [ADR-0470](./0470-a-task-keeps-a-row-for-each-change-that-says-who-made-it-when-and-to-which-parts-and-no-word-of-it.md)
 > Date: 2026-12-28
 
 garam's ADR-0475 says what a task, a question, the Inbox and a service

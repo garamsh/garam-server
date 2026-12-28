@@ -718,7 +718,9 @@ page nothing narrows, and that what a page says is sealed
   person by an event the Inbox takes. Each organization's tasks are
   moved once, and the pages stay as they are. Nobody who could not read
   a page is in its task. The errand below goes with the task, and Cowork
-  keeps what its bot read.
+  keeps what its bot read. Each change of a task leaves who made it,
+  when and to which parts, without its words
+  ([ADR-0470](./adr/0470-a-task-keeps-a-row-for-each-change-that-says-who-made-it-when-and-to-which-parts-and-no-word-of-it.md)).
 - **Decided, not built: an organization turns Cowork off and on.** Off,
   every Cowork route answers 403 `service.off` and nothing is deleted.
 - A page's and a canvas's content is also Yjs state, kept beside the

@@ -3427,3 +3427,9 @@ ADRs:
   the people who could read the page, the page untouched and a way back
   until a task changes; supersedes 0381, and 0383, 0395, 0422 and 0434
   in part; accepted, not built
+- [0470](./adr/0470-a-task-keeps-a-row-for-each-change-that-says-who-made-it-when-and-to-which-parts-and-no-word-of-it.md)
+  — `task_changes`: a row for each write that raises a task's version,
+  with who, when and which parts and no word of it; it goes with the
+  task, is for who may read that task, and has no operation yet; a task
+  moved out of a page begins with a writer that is not known; adds to
+  0467; accepted, not built
