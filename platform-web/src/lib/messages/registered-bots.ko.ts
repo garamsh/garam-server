@@ -28,7 +28,7 @@ export const registeredBotsKo: Record<keyof typeof registeredBotsEn, string> = {
   "registeredBots.placeChanged": "수락한 뒤 격리 상태가 바뀌었습니다:",
   "registeredBots.approveRefused": "봇과 읽은 SOUL을 지정하세요.",
   "registeredBots.endRefused": "종료할 등록을 지정하세요.",
-  "registeredBots.pageTitle": "등록된 봇 — garam",
+  "registeredBots.pageTitle": "등록된 봇 — 가람 콘솔",
   "registeredBots.soul": "SOUL",
   "registeredBots.soulUnread": "이 SOUL은 보여 드릴 수 없습니다.",
   "registeredBots.soulVersion": "SOUL 버전",

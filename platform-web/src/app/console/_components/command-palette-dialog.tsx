@@ -30,6 +30,7 @@ import { Kbd } from "@garam/design/ui/kbd";
 import {
   SECTION_ICONS,
   SECTION_WORDS,
+  type OrganizationKey,
 } from "@garam/design/settings/sections.ts";
 
 import { MemberMark } from "@/components/member-mark";
@@ -51,6 +52,7 @@ import { orgHref, type ConsoleOrg } from "./navigation";
 import { useOrgShell } from "./org-shell";
 import { usePageActions } from "./page-actions";
 import {
+  consoleScreens,
   organizationScreens,
   organizationSection,
   settingsHref,
@@ -291,15 +293,34 @@ export function CommandPaletteDialog({
                 href: orgHref(org, item.segment),
               })),
         ),
-        // The organization's settings, by the names their menu has.
-        ...organizationScreens(shell?.role ?? null, hidden).map((key) => ({
+      ]
+    : [];
+  const screenSections = (keys: readonly OrganizationKey[]) =>
+    org
+      ? keys.map((key) => ({
           segment: organizationSection(key),
           label: SECTION_WORDS[key],
           icon: SECTION_ICONS[key],
           href: settingsHref(key, org),
-        })),
-      ]
-    : [];
+        }))
+      : [];
+  // The organization's screens by the names their menu has: the garam
+  // console's for who manages it, and a member's in their settings.
+  const managed = consoleScreens(shell?.role ?? null, hidden);
+  const groups = [
+    {
+      heading: "palette.group.goTo" as const,
+      entries: [
+        ...sections,
+        ...screenSections(
+          managed.length > 0
+            ? []
+            : organizationScreens(shell?.role ?? null, hidden),
+        ),
+      ],
+    },
+    { heading: "shell.console" as const, entries: screenSections(managed) },
+  ];
   // Objects are found, not browsed: an organization lists too many to
   // scroll, so they are searched for once something is typed.
   const { searching, search: found } = useObjectSearch(
@@ -544,63 +565,90 @@ export function CommandPaletteDialog({
                   {t("palette.unanswered")}
                 </p>
               )}
-              {all && sections.length > 0 && org && (
-                <CommandGroup heading={t("palette.group.goTo")}>
-                  {sections.map((entry) => (
-                    <CommandItem
-                      key={entry.segment}
-                      value={`section ${entry.segment}`}
-                      // The address is a name too: "audit" finds the
-                      // Access log it opens.
-                      keywords={[
-                        t(entry.label),
-                        entry.segment,
-                        ...(SECTION_TERMS[entry.segment]
-                          ? t(SECTION_TERMS[entry.segment]).split(" ")
-                          : []),
-                      ]}
-                      onSelect={() => run(() => router.push(entry.href))}
-                    >
-                      <entry.icon />
-                      {t(entry.label)}
-                    </CommandItem>
-                  ))}
-                  {sections.some((entry) => entry.segment === "cowork") && (
-                    <CommandItem
-                      value="section cowork trash"
-                      keywords={[t("cowork.w.trash"), t("nav.cowork"), "trash"]}
-                      onSelect={() =>
-                        run(() => router.push(`${coworkHref(org)}/trash`))
-                      }
-                    >
-                      <Trash2 />
-                      {t("cowork.w.trash")}
-                    </CommandItem>
-                  )}
-                  {cowork?.org === org && cowork.folders && cowork.mayWrite && (
-                    <CommandItem
-                      value="section cowork folder"
-                      keywords={[t("cowork.w.newFolder"), t("nav.cowork")]}
-                      onSelect={() => run(() => void create(true))}
-                    >
-                      <Archive />
-                      {t("cowork.w.newFolder")}
-                    </CommandItem>
-                  )}
-                  {cowork?.org === org && cowork.memory && (
-                    <CommandItem
-                      value="section cowork memory"
-                      keywords={[t("cowork.memory"), t("nav.cowork")]}
-                      onSelect={() =>
-                        run(() => router.push(coworkHref(org, cowork.memory)))
-                      }
-                    >
-                      <Brain />
-                      {t("cowork.memory")}
-                    </CommandItem>
-                  )}
-                </CommandGroup>
-              )}
+              {all &&
+                org &&
+                groups.map(
+                  ({ heading, entries }) =>
+                    entries.length > 0 && (
+                      <CommandGroup key={heading} heading={t(heading)}>
+                        {entries.map((entry) => (
+                          <CommandItem
+                            key={entry.segment}
+                            value={`section ${entry.segment}`}
+                            // The address is a name too: "audit" finds
+                            // the Access log it opens.
+                            keywords={[
+                              t(entry.label),
+                              entry.segment,
+                              ...(heading === "shell.console"
+                                ? [t("shell.console")]
+                                : []),
+                              ...(SECTION_TERMS[entry.segment]
+                                ? t(SECTION_TERMS[entry.segment]).split(" ")
+                                : []),
+                            ]}
+                            onSelect={() => run(() => router.push(entry.href))}
+                          >
+                            <entry.icon />
+                            {t(entry.label)}
+                          </CommandItem>
+                        ))}
+                        {heading === "palette.group.goTo" && (
+                          <>
+                            {sections.some(
+                              (entry) => entry.segment === "cowork",
+                            ) && (
+                              <CommandItem
+                                value="section cowork trash"
+                                keywords={[
+                                  t("cowork.w.trash"),
+                                  t("nav.cowork"),
+                                  "trash",
+                                ]}
+                                onSelect={() =>
+                                  run(() =>
+                                    router.push(`${coworkHref(org)}/trash`),
+                                  )
+                                }
+                              >
+                                <Trash2 />
+                                {t("cowork.w.trash")}
+                              </CommandItem>
+                            )}
+                            {cowork?.org === org &&
+                              cowork.folders &&
+                              cowork.mayWrite && (
+                                <CommandItem
+                                  value="section cowork folder"
+                                  keywords={[
+                                    t("cowork.w.newFolder"),
+                                    t("nav.cowork"),
+                                  ]}
+                                  onSelect={() => run(() => void create(true))}
+                                >
+                                  <Archive />
+                                  {t("cowork.w.newFolder")}
+                                </CommandItem>
+                              )}
+                            {cowork?.org === org && cowork.memory && (
+                              <CommandItem
+                                value="section cowork memory"
+                                keywords={[t("cowork.memory"), t("nav.cowork")]}
+                                onSelect={() =>
+                                  run(() =>
+                                    router.push(coworkHref(org, cowork.memory)),
+                                  )
+                                }
+                              >
+                                <Brain />
+                                {t("cowork.memory")}
+                              </CommandItem>
+                            )}
+                          </>
+                        )}
+                      </CommandGroup>
+                    ),
+                )}
               {all && (
                 <CommandGroup heading={t("palette.group.organizations")}>
                   {(orgs ?? []).map((candidate) => (

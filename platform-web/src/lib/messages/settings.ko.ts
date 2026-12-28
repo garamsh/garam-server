@@ -48,7 +48,7 @@ export const settingsKo: Record<keyof typeof settingsEn, string> = {
   "settings.kind.invitations.many": "초대",
   "settings.saved": "저장했습니다.",
   "settings.title": "설정",
-  "settings.pageTitle": "설정 — garam",
+  "settings.pageTitle": "일반 — 가람 콘솔",
   "settings.subject": "이 조직의 설정",
   "settings.sectionsOf": "{title} 섹션",
   "settings.dangerZone": "위험 구역",
