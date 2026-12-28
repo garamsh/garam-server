@@ -18,6 +18,11 @@ COPY . .
 RUN pnpm install --offline --frozen-lockfile --filter "{./chat-web}..." && \
   pnpm --dir chat-web build
 
+# The build's files alone, for a release to build them a second time
+# and compare (ADR-0460): `--target files`, which builds no server.
+FROM scratch AS files
+COPY --from=build /repo/chat-web/dist /
+
 # The binary, its account, its entry point and the labels that name the
 # commit and the version are the server image's.
 FROM server

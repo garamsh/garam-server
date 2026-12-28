@@ -5,6 +5,8 @@ const en = {
   loading: "Loading…",
   signedOut: "Sign in to open your chats.",
   signIn: "Sign in",
+  privacy: "Privacy policy",
+  privacyAt: "/privacy",
   signOut: "Sign out",
   signOutFailed: "Could not sign out. You are still signed in.",
   forgetFailed: "Could not delete this browser's keys. Press sign out again.",
@@ -84,6 +86,8 @@ const ko: typeof en = {
   loading: "불러오는 중…",
   signedOut: "대화를 열려면 로그인하세요.",
   signIn: "로그인",
+  privacy: "개인정보 처리방침",
+  privacyAt: "/privacy/ko",
   signOut: "로그아웃",
   signOutFailed: "로그아웃하지 못했습니다. 아직 로그인되어 있습니다.",
   forgetFailed:

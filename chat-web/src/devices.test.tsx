@@ -770,6 +770,17 @@ test("the other device cancelling ends the number screen", async () => {
   await screen.findByText(words.failedTitle, {}, soon);
 });
 
+test("a newer approval ends the one in hand and is not followed", async () => {
+  const { garam } = await drawn();
+  await typeSecond(garam);
+  await screen.findByRole("button", { name: words.connect }, soon);
+  const given = parts(garam).length;
+  garam.begin();
+  await screen.findByText(words.failedTitle, {}, soon);
+  expect(screen.getByRole("button", { name: words.startAgain })).toBeTruthy();
+  expect(parts(garam)).toHaveLength(given);
+});
+
 test("two minutes end the number screen", async () => {
   const { garam } = await drawn();
   garam.begin();

@@ -100,6 +100,14 @@ export function App({ words }: { words: Words }) {
           </Button>
         </Card>
       )}
+      <a
+        className="mt-8 text-xs text-muted-foreground underline underline-offset-4"
+        href={words.privacyAt}
+        target="_blank"
+        rel="noreferrer"
+      >
+        {words.privacy}
+      </a>
     </main>
   );
 }

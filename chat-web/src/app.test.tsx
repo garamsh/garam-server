@@ -55,6 +55,16 @@ test("a browser with no session is asked to sign in and shown nothing", async ()
   expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
 });
 
+test.each([
+  ["en-US", "Privacy policy", "/privacy"],
+  ["ko-KR", "개인정보 처리방침", "/privacy/ko"],
+])("the page links the privacy policy in %s", async (language, name, to) => {
+  answering(401);
+  render(<App words={wordsFor(language)} />);
+  const link = await screen.findByRole("link", { name });
+  expect(link.getAttribute("href")).toBe(to);
+});
+
 test("signing out calls the server and then shows the sign-in", async () => {
   const calls = answering({ nickname: "Ada" }, 204);
   draw();
