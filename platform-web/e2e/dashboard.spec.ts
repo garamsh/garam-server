@@ -84,11 +84,11 @@ test.describe("signed in", () => {
       page.getByRole("link", { name: signedIn.nickname, exact: true }),
     ).toBeVisible();
 
-    // The settings take the menu's place, and list the organization's
-    // screens. Projects has no row of its own: its page marks
+    // The console's menu takes the menu's place, and lists the
+    // organization's screens. Projects has no row of its own: its page marks
     // Members, whose second tab lists them.
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
-    const settings = page.getByRole("list", { name: "Organization settings" });
+    await page.getByRole("link", { name: "garam console" }).click();
+    const settings = page.getByRole("navigation", { name: "garam console" });
     await settings
       .getByRole("link", { name: "Permissions", exact: true })
       .click();

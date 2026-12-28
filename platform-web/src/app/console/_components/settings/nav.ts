@@ -71,3 +71,26 @@ export function organizationScreens(
       : ORGANIZATION;
   return offered.filter((key) => !hidden.has(SECTION[key]));
 }
+
+/**
+ * The garam console's menu, in order, its groups apart: the
+ * organization's screens as the console lists them.
+ */
+export const CONSOLE_GROUPS: readonly (readonly OrganizationKey[])[] = [
+  ["members", "permissions", "access"],
+  ["org-connectors", "skills", "products"],
+  ["general"],
+];
+
+/**
+ * What the person manages in the console, in the menu's order: nothing
+ * for a member. A role that could not be read hides none, since garam
+ * refuses what the person may not do.
+ */
+export function consoleScreens(
+  role: OrgRole | null,
+  hidden: ReadonlySet<string>,
+): readonly OrganizationKey[] {
+  if (role !== null && !mayAdminister(role)) return [];
+  return CONSOLE_GROUPS.flat().filter((key) => !hidden.has(SECTION[key]));
+}

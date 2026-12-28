@@ -73,7 +73,7 @@ export const prefsKo: Record<keyof typeof prefsEn, string> = {
   "prefs.notifyChats": "채팅 알림",
   "prefs.notifyFaults": "봇 문제 알림",
   "prefs.older": "이전 기록 더 보기",
-  "prefs.organization": "조직 설정",
+  "prefs.organization": "조직",
   "prefs.organizationName": "이름",
   "prefs.organizationSection": "조직",
   "prefs.organizations": "조직",

@@ -3410,3 +3410,8 @@ ADRs:
   — a list says who a page-only share, a listed-only page and a bot's
   home cover, read by writing the setting again; amends 0462 decision 2;
   accepted, built
+- [0466](./adr/0466-the-screens-that-manage-an-organization-are-the-garam-console-a-menu-apart-from-the-work-apps.md)
+  — the screens that manage an organization are the garam console, a
+  menu apart from the work app's, offered to whoever manages it;
+  supersedes in part garam ADR-0427 (decision 1, the web) and amends
+  0387 decision 6; accepted, built

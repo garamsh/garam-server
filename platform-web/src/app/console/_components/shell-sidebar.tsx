@@ -14,6 +14,12 @@ import {
   SpaceMenu,
 } from "@garam/design/menu/space-menu.tsx";
 import type { Word } from "@garam/design/menu/words.ts";
+import {
+  type OrganizationKey,
+  SECTION_WORDS,
+  type SettingsKey,
+  ofOrganization,
+} from "@garam/design/settings/sections.ts";
 import { Button } from "@garam/design/ui/button";
 import {
   Sheet,
@@ -29,6 +35,8 @@ import type { MessageKey } from "@/lib/messages";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ChatList } from "./chat-list";
+import { ConsoleMenu } from "./console-menu";
+import { ConsoleRow } from "./console-row";
 import { useYoursCount } from "./tasks/yours-badge";
 import {
   OPEN_PALETTE,
@@ -48,6 +56,7 @@ import {
   orgHref,
   type ConsoleOrg,
 } from "./navigation";
+import type { OrgRole } from "./org-role";
 import {
   rememberChosen,
   useConsoleLocation,
@@ -57,7 +66,7 @@ import {
 } from "./org-shell";
 import { PresenceBeat } from "./presence-beat";
 import { useSettingsMenu } from "./settings/menu";
-import { settingsHref, settingsKeyOf } from "./settings/nav";
+import { consoleScreens, settingsHref, settingsKeyOf } from "./settings/nav";
 import {
   MY_MENU,
   ORG_MENU,
@@ -417,6 +426,34 @@ function useMenuEnv(): MenuEnv {
   );
 }
 
+/**
+ * The person's role in `org`: what its page reported, else what the
+ * list of their organizations says, so the menu is right before that.
+ */
+function roleIn(
+  reported: OrgRole | null | undefined,
+  orgs: readonly ConsoleOrg[] | null,
+  org: string | null,
+): OrgRole | null {
+  return reported ?? orgs?.find((one) => one.slug === org)?.role ?? null;
+}
+
+/**
+ * The console's screen on show, which takes the console's menu: one of
+ * the organization's, for whoever manages it. A member's products and
+ * the pages they open there keep the settings' menu.
+ */
+function consoleShown(
+  screen: SettingsKey | undefined,
+  role: OrgRole | null,
+  org: string | null,
+): OrganizationKey | undefined {
+  if (screen === undefined || org === null || !ofOrganization(screen)) {
+    return undefined;
+  }
+  return consoleScreens(role, new Set()).length > 0 ? screen : undefined;
+}
+
 /** The menu the desktop draws too, with what the console reads. */
 function SidebarContent({
   orgs,
@@ -440,17 +477,43 @@ function SidebarContent({
     location.kind !== "org" || location.org === org
       ? settingsKeyOf(location)
       : undefined;
-  // Both menus that are entered lead back to the last page outside them.
+  const shell = useOrgShell(org);
+  const role = roleIn(shell?.role, orgs, org);
+  const managed =
+    org === null ? [] : consoleScreens(role, new Set(shell?.hidden));
+  const consoleScreen = consoleShown(screen, role, org);
+  // The menus that are entered lead back to the last page outside them.
   const cameFrom = useCameFrom(cowork || screen !== undefined, org ?? "");
   const home = org === null ? "/console/orgs" : orgHref(org, "");
   const settings = useSettingsMenu({
     org,
+    role,
     current: screen,
     back: cameFrom ?? home,
     onNavigate,
   });
   const router = useRouter();
   const env = useMenuEnv();
+  const account = (
+    <>
+      <UserMenu nickname={nickname} photo={photo || undefined} withName />
+      {location.kind === "org" && <PresenceBeat org={location.org} />}
+    </>
+  );
+  if (consoleScreen && org !== null) {
+    return (
+      <ConsoleMenu
+        org={org}
+        orgs={orgs ?? []}
+        current={consoleScreen}
+        screens={managed}
+        reading={shell === undefined}
+        back={cameFrom ?? home}
+        account={account}
+        onNavigate={onNavigate}
+      />
+    );
+  }
   return (
     <div className="flex h-full min-h-0 flex-col">
       <MenuProvider env={env}>
@@ -490,19 +553,16 @@ function SidebarContent({
           organization={organization}
           organizationHeld={waiting}
           after={<StoreMenu onNavigate={onNavigate} />}
-          account={
-            <>
-              <UserMenu
-                nickname={nickname}
-                photo={photo || undefined}
-                withName
-              />
-              {location.kind === "org" && <PresenceBeat org={location.org} />}
-            </>
-          }
+          account={account}
           settings={
             <>
               {notice}
+              {screen === undefined && org !== null && managed.length > 0 && (
+                <ConsoleRow
+                  href={settingsHref(managed[0], org)}
+                  onNavigate={onNavigate}
+                />
+              )}
               {screen === undefined && (
                 <SettingsRow
                   label={t("shell.settings")}
@@ -603,8 +663,14 @@ export function ShellTopBar(read: Props) {
           : location.kind === "org" && location.section.segment === "mail"
             ? t("shell.menu.inbox")
             : null;
-  const name = settingsKeyOf(location)
-    ? t("prefs.title")
+  const screen = settingsKeyOf(location);
+  const consoleScreen = consoleShown(
+    screen,
+    roleIn(shell?.role, props.orgs, menuOrg),
+    menuOrg,
+  );
+  const name = screen
+    ? t(consoleScreen ? SECTION_WORDS[consoleScreen] : "prefs.title")
     : chatOf
       ? t("chat.title")
       : own
