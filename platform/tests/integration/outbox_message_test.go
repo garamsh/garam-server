@@ -260,7 +260,7 @@ func TestOutbox_ARequestDelayedAtTheWriteBoundaryIsJudgedWhenItWrites(t *testing
 				}
 				done <- answer{m, err}
 			}()
-			awaitLockWaiter(t, f.p)
+			awaitLockWaiters(t, f.p, hold, 1)
 			released := start.Add(delay)
 			require.Eventually(t, func() bool { return !o.clock(t).Before(released) }, 5*time.Second, 10*time.Millisecond)
 			require.NoError(t, hold.Rollback(ctx))

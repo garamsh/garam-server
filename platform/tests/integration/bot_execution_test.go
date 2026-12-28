@@ -159,19 +159,6 @@ func (f fence) admit(t *testing.T, token *bot.Token, c bot.Credential) bot.Execu
 	return f.admitIn(t, tx, token, c)
 }
 
-// awaitLockWaiter returns once some session of this database is
-// waiting on a lock: the condition a paused writer or a queued
-// replacement is in.
-func awaitLockWaiter(t *testing.T, p *pgxpool.Pool) {
-	t.Helper()
-	require.Eventually(t, func() bool {
-		var n int
-		err := p.QueryRow(context.Background(),
-			`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&n)
-		return err == nil && n > 0
-	}, 10*time.Second, 10*time.Millisecond)
-}
-
 // TestExecution_ABotNeverActivatedAdmitsNoWrite holds that every
 // bot's writes wait for an activation (ADR-0118): with no legacy
 // mode, a write offering no token is refused as one that needs it, and
@@ -233,7 +220,7 @@ func TestExecution_ReplacementIsOrderedAgainstAdmittedWrites(t *testing.T) {
 			_, _, err := f.exec.Activate(ctx, req)
 			done <- err
 		}()
-		awaitLockWaiter(t, f.p)
+		awaitLockWaiters(t, f.p, tx, 1)
 		select {
 		case err := <-done:
 			t.Fatalf("activation returned while an admitted write was open: %v", err)
@@ -277,7 +264,7 @@ func TestExecution_AWriteWaitingOnAReplacementIsRefusedWhenItCommits(t *testing.
 
 	answer := make(chan bot.ExecutionAdmission, 1)
 	go func() { answer <- f.admit(t, &t1, f.valid(t, "1")) }()
-	awaitLockWaiter(t, f.p)
+	awaitLockWaiters(t, f.p, replacing, 1)
 	_, err = replacing.Exec(ctx, `UPDATE bot_executions SET activation_id = NULL, token_hash = NULL WHERE bot_grn = $1`, f.bot.String())
 	require.NoError(t, err)
 	_, err = replacing.Exec(ctx, `UPDATE bot_activations SET ended_reason = 'deactivated', ended_at = now() WHERE id = $1`, a1.ID.String())
@@ -545,7 +532,7 @@ func TestExecution_ReassignmentEndsTheActivationAndIsOrderedAgainstWrites(t *tes
 		_, err := f.bots.Assign(ctx, f.bot, successor)
 		done <- err
 	}()
-	awaitLockWaiter(t, f.p)
+	awaitLockWaiters(t, f.p, tx, 1)
 	require.NoError(t, tx.Commit(ctx))
 	require.NoError(t, <-done)
 
@@ -613,7 +600,7 @@ func TestExecution_ValidityIsJudgedWhenTheLockIsGranted(t *testing.T) {
 			c.NotAfter = time.Now().Add(tc.margin)
 			answer := make(chan bot.ExecutionAdmission, 1)
 			go func() { answer <- f.admit(t, &t1, c) }()
-			awaitLockWaiter(t, f.p)
+			awaitLockWaiters(t, f.p, tx, 1)
 			waitPast(c.NotAfter, tc.margin)
 			require.NoError(t, tx.Rollback(ctx))
 			assert.Equal(t, tc.want, <-answer)
@@ -640,7 +627,7 @@ func TestExecution_ValidityIsJudgedWhenTheLockIsGranted(t *testing.T) {
 				_, _, err := f.exec.Activate(ctx, req)
 				done <- err
 			}()
-			awaitLockWaiter(t, f.p)
+			awaitLockWaiters(t, f.p, tx, 1)
 			waitPast(req.Authority.GrantExpiresAt, tc.margin)
 			require.NoError(t, tx.Rollback(ctx))
 			err = <-done

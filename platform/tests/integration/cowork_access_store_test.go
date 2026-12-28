@@ -55,7 +55,7 @@ func TestCoworkAccess_AMoveHoldsToTheRestrictionsItsCallerWasAskedAbout(t *testi
 		_, err := f.store.MoveNode(ctx, f.org, f.owner, page.ID, document.NodeMove{Parent: other.ID, Left: []string{to.ID}})
 		moved <- err
 	}()
-	f.waiting()
+	f.waiting(held)
 	require.NoError(t, held.Commit(ctx))
 	require.ErrorIs(t, <-moved, document.ErrSubtreeChanged)
 }
@@ -83,7 +83,7 @@ func TestCoworkAccess_AMoveReadsWhoItRaisesOnceNobodyCanShare(t *testing.T) {
 	require.NoError(t, err)
 	moved := make(chan error, 1)
 	go func() { moved <- move(false) }()
-	f.waiting()
+	f.waiting(held)
 	require.NoError(t, held.Commit(ctx))
 	require.ErrorIs(t, <-moved, document.ErrMoveGains)
 	at, err := f.store.Node(ctx, f.org, page.ID)
@@ -117,7 +117,7 @@ func TestCoworkAccess_AListWaitsForAMoveThatIsUnderWay(t *testing.T) {
 			[]document.ShareDraft{{Recipient: f.owner, Role: document.RoleManage}}, &listed)
 		done <- err
 	}()
-	f.waiting()
+	f.waiting(held)
 	require.NoError(t, held.Commit(ctx))
 	require.NoError(t, <-done)
 }
@@ -446,7 +446,7 @@ func TestCoworkAccess_ASheetChangeKeepsTheValuesOfAPageRestrictedSince(t *testin
 			require.NoError(t, err)
 			done := make(chan error, 1)
 			go func() { done <- change(board, writable) }()
-			f.waiting()
+			f.waiting(held)
 			require.NoError(t, held.Commit(ctx))
 			require.NoError(t, <-done, "the change is made, and says nothing of the pages it leaves")
 

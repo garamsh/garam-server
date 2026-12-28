@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
@@ -142,12 +141,12 @@ func TestBotReach_ADeclarationWrittenWhileItChangesIsReached(t *testing.T) {
 		declared <- err
 	}()
 	started.Wait()
-	waitingOnLock(t, p, 1)
+	awaitLockWaiters(t, p, holding, 1)
 	go func() {
 		_, err := orgs.UpdateOrg(ctx, of, reachPatch(org.BotInternetListed, "a.example.com"))
 		changed <- err
 	}()
-	waitingOnLock(t, p, 2)
+	awaitLockWaiters(t, p, holding, 2)
 	require.NoError(t, holding.Commit(ctx))
 	require.NoError(t, <-declared)
 	require.NoError(t, <-changed)
@@ -156,16 +155,6 @@ func TestBotReach_ADeclarationWrittenWhileItChangesIsReached(t *testing.T) {
 	assert.Equal(t, []string{"apply one 1", "apply one 2"}, idsOf(log),
 		"the change raised the declaration written ahead of it")
 	assert.Equal(t, map[string]string{"one": "Listed a.example.com"}, handedTo(t, s, g))
-}
-
-// waitingOnLock waits until n sessions of the test database wait on a
-// lock.
-func waitingOnLock(t *testing.T, p *pgxpool.Pool, n int) {
-	t.Helper()
-	require.Eventually(t, func() bool {
-		return countRows(t, p, `SELECT count(*) FROM pg_stat_activity
-			WHERE datname = current_database() AND wait_event_type = 'Lock'`) >= n
-	}, 10*time.Second, 10*time.Millisecond)
 }
 
 // served is a Bot that names a tool on a listed host, one on another,
@@ -247,19 +236,19 @@ func TestBotReach_WhatIsWrittenWhileAChangeHoldsIsHandedOutUnderIt(t *testing.T)
 		_, err := orgs.UpdateOrg(ctx, of, reachPatch(org.BotInternetListed, "a.example.com"))
 		changed <- err
 	}()
-	waitingOnLock(t, p, 1)
+	awaitLockWaiters(t, p, holding, 1)
 	go func() {
 		_, _, err := s.Declare(ctx, g, "one", object(t, "bot-one"))
 		declared <- err
 	}()
-	waitingOnLock(t, p, 2)
+	awaitLockWaiters(t, p, holding, 2)
 	another, err := app.NewInstance(installation, installation.CreatedBy, app.DetailsPatch{})
 	require.NoError(t, err)
 	go func() {
 		_, err := apppg.New(p).CreateInstance(ctx, another)
 		created <- err
 	}()
-	waitingOnLock(t, p, 3)
+	awaitLockWaiters(t, p, holding, 3)
 	require.NoError(t, holding.Commit(ctx))
 	require.NoError(t, <-changed)
 	require.NoError(t, <-declared)
