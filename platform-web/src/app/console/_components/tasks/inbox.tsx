@@ -69,6 +69,7 @@ import { useStatuses } from "../use-statuses";
 import { merged, type Missed, readEveryOrg, without } from "./every-org";
 import { InboxContext, type Letter, type MailOrg } from "./inbox-context";
 import { kept, narrowedTo } from "./inbox-kept";
+import { takeMenusRead } from "./menus-read";
 import { Notices, useNotices } from "./notices";
 import { OpenMenu } from "./open-menu";
 import { PartyFace } from "./party-face";
@@ -132,13 +133,18 @@ const counted = (task: Task) =>
 async function readOpen(
   asked: ReadonlySet<string>,
   early: (first: Open) => void,
+  menus?: ReturnType<typeof takeMenusRead>,
 ): Promise<{
   tasks: Task[];
   counts: Awaited<ReturnType<typeof openPage>>["counts"];
   missed: Missed[];
 }> {
   const page = async (token?: string, org?: string) => {
-    const read = await openPage(token, org);
+    const read =
+      menus && token === undefined && org === undefined
+        ? // One that failed is asked for again.
+          await answered(menus).catch(() => openPage())
+        : await openPage(token, org);
     if (
       token === undefined &&
       org === undefined &&
@@ -253,7 +259,13 @@ export function Inbox({
   const [held] = useState(() => kept.get(person) as Kept | undefined);
   // Drawn until the first read has every page.
   const [first, setFirst] = useState<Open>();
-  const readTasks = useCallback(() => readOpen(asked, setFirst), [asked]);
+  // The first read alone takes the menu's: a later one is read anew.
+  const opening = useRef(true);
+  const readTasks = useCallback(() => {
+    const menus = opening.current ? takeMenusRead() : undefined;
+    opening.current = false;
+    return readOpen(asked, setFirst, menus);
+  }, [asked]);
   const open = usePolled(readTasks, INBOX_MS);
   // A kept copy that listed nothing is not shown: its "nothing" may no
   // longer be so.

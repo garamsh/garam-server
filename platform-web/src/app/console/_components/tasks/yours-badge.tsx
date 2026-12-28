@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { answered, listMyTasks } from "@/features/orgs/actions";
 
 import { applicationsReader, seatLetters } from "../seats/seat-letters";
+import { keepMenusRead } from "./menus-read";
 import { usePolled } from "./use-polled";
 
 /** How often the menu's number is read again. */
@@ -20,8 +21,10 @@ function yoursReader() {
   let asked = 0;
   let applied = 0;
   return async () => {
+    const read = listMyTasks();
+    keepMenusRead(read);
     const [tasks] = await Promise.all([
-      answered(listMyTasks()),
+      answered(read),
       seatLetters().then(
         (list) => {
           asked = list.length;

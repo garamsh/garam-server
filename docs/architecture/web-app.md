@@ -326,6 +326,8 @@ share its answer. A read that needs nothing from another's answer is not
 sent after it: the Teams screen asks how members stand beside its own
 read and their lines as soon as that read names them, and the Inbox asks
 how the shown organization's members stand beside its lists.
+The Inbox's list opens on the read of the tasks the menu's number made
+as that address was opened, and sends none of its own.
 Writes stay Server Actions, which a browser sends one
 at a time; a read asked for while a write is out is sent after it, for
 sixteen seconds at most, except the report that a person is here, which
