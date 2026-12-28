@@ -680,8 +680,8 @@ type GetSessionRow struct {
 	Closing    bool
 }
 
-// A row of kind 'chat' is one a release before this one made (ADR-0468):
-// no read finds it.
+// A row of kind 'chat' is one a release before this one made
+// (ADR-0468): no read finds it.
 // A session is read with whether its account is being deleted, which the
 // store refuses it for (garam ADR-0420), and with when its person signed
 // in: a web client's session was opened from that sign-in, and a

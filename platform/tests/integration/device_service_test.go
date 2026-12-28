@@ -97,8 +97,9 @@ func addedBy(t *testing.T, list *remote.List, listed, d remoteDevice) remote.Sig
 }
 
 // keepBrowser stores the entry adds, which adds the browser d, as a
-// release before ADR-0468 did: the service takes no such entry now, and
-// what it does for a browser already listed stays. list takes the entry.
+// release before ADR-0468 did: the service takes no such entry now,
+// and what it does for a browser already listed stays. list takes the
+// entry.
 func keepBrowser(t *testing.T, p *pgxpool.Pool, list *remote.List, adds remote.Signed, d remoteDevice) {
 	t.Helper()
 	require.NoError(t, list.Take(adds))

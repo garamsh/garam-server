@@ -57,8 +57,8 @@ Each image has one repository, named `<publishing repository>/<image>`
 ([ADR-0134](./adr/0134-an-image-lives-at-its-publishing-repository-and-its-tag-says-what-a-build-is.md)):
 `garam/server`, `garam/console`, `garam/site` and `garam/policy`,
 which the chart's `image.*.repository` names. A release
-publishes all four, and the chart itself as an OCI artifact under the release's
-version, pinned by digest
+publishes all four, and the chart itself as an OCI artifact under the
+release's version, pinned by digest
 ([ADR-0181](./adr/0181-a-release-publishes-the-chart-as-an-oci-artifact-under-the-release-version-and-a-consumer-pins-it-by-digest.md)).
 No image holds an address chosen when it was built
 ([ADR-0150](./adr/0150-a-web-image-reads-the-api-address-when-it-starts-and-a-published-image-is-bound-to-no-release-name.md)).
