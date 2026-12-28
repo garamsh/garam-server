@@ -100,11 +100,68 @@ func sqlTexts(t testing.TB) map[string]string {
 	return out
 }
 
-// afterClause finds the tables a statement reads or writes, with the
-// list a comma goes on.
-var afterClause = regexp.MustCompile(`(?i)\b(?:FROM|JOIN|INTO|UPDATE|TABLE)\s+((?:ONLY\s+)?[a-z_]+(?:\s+(?:AS\s+)?[a-z_]+)?(?:\s*,\s*[a-z_]+(?:\s+[a-z_]+)?)*)`)
+// clauseWord is a word after which a statement names tables, and
+// tableList what it then names, with the list a comma goes on.
+var (
+	clauseWord = regexp.MustCompile(`(?i)\b(?:FROM|JOIN|INTO|UPDATE|TABLE|USING)\s+`)
+	tableList  = regexp.MustCompile(`(?i)^(?:ONLY\s+)?[a-z_]+(?:\s+(?:AS\s+)?[a-z_]+)?(?:\s*,\s*[a-z_]+(?:\s+[a-z_]+)?)*`)
+)
 
 var word = regexp.MustCompile(`[a-z_][a-z0-9_]*`)
+
+// namedByClauses is the words a statement's clauses name tables with,
+// their aliases among them. Each clause word is read by itself, since a
+// list reads the word after a name as its alias.
+func namedByClauses(text string) []string {
+	var out []string
+	for _, at := range clauseWord.FindAllStringIndex(text, -1) {
+		out = append(out, word.FindAllString(tableList.FindString(text[at[1]:]), -1)...)
+	}
+	return out
+}
+
+func TestNamedByClauses(t *testing.T) {
+	for _, statement := range []string{
+		"SELECT 1 FROM wanted",
+		"SELECT 1 FROM first JOIN wanted ON true",
+		"SELECT 1 FROM first f, wanted w",
+		"DELETE FROM first USING wanted w WHERE true",
+		"DELETE FROM ONLY first f USING other, wanted",
+		"UPDATE first SET a = 1 FROM wanted",
+		"INSERT INTO wanted (a) VALUES (1)",
+		"LOCK TABLE wanted IN SHARE MODE",
+	} {
+		assert.Contains(t, namedByClauses(statement), "wanted", statement)
+	}
+}
+
+// readingCowork is the views and functions of the schema that name one
+// of Cowork's tables, directly or through another of them.
+func readingCowork(t testing.TB, cowork map[string]bool) []string {
+	t.Helper()
+	rows, err := pool(t).Query(context.Background(), `
+		SELECT viewname::text, definition FROM pg_views WHERE schemaname = 'public'
+		UNION ALL
+		SELECT p.proname::text, p.prosrc FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+		WHERE n.nspname = 'public'`)
+	require.NoError(t, err)
+	type body struct{ Name, Text string }
+	bodies, err := pgx.CollectRows(rows, pgx.RowToStructByPos[body])
+	require.NoError(t, err)
+
+	theirs := maps.Clone(cowork)
+	var out []string
+	for found := true; found; {
+		found = false
+		for _, b := range bodies {
+			if !theirs[b.Name] && slices.ContainsFunc(word.FindAllString(b.Text, -1), func(w string) bool { return theirs[w] }) {
+				theirs[b.Name], found = true, true
+				out = append(out, b.Name)
+			}
+		}
+	}
+	return out
+}
 
 func TestNoQueryCrossesTheLineBetweenBaseAndService(t *testing.T) {
 	cowork := map[string]bool{}
@@ -118,15 +175,13 @@ func TestNoQueryCrossesTheLineBetweenBaseAndService(t *testing.T) {
 			}
 		}
 	}
-	for _, view := range names(t, `SELECT viewname::text FROM pg_views WHERE schemaname = 'public'`) {
-		base[view] = true
+	// A view or a function that reads a service's table is the
+	// service's, so that naming it is no way round.
+	for _, name := range readingCowork(t, cowork) {
+		cowork[name] = true
 	}
-	// A function of the schema that reads a service's table is the
-	// service's, so that calling it is no way round.
-	for _, fn := range names(t, `SELECT DISTINCT p.proname::text FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-		WHERE n.nspname = 'public' AND EXISTS (SELECT 1 FROM pg_tables t WHERE t.schemaname = 'public'
-			AND t.tablename LIKE 'cowork\_%' AND t.tablename <> 'cowork_space_keys' AND p.prosrc ~ ('\m' || t.tablename || '\M'))`) {
-		cowork[fn] = true
+	for _, view := range names(t, `SELECT viewname::text FROM pg_views WHERE schemaname = 'public'`) {
+		base[view] = !cowork[view]
 	}
 
 	crossed := map[string][]string{}
@@ -135,11 +190,9 @@ func TestNoQueryCrossesTheLineBetweenBaseAndService(t *testing.T) {
 		if ofService(pkg) {
 			// The base's names are words of prose too, so a statement's
 			// own clauses name them.
-			for _, clause := range afterClause.FindAllStringSubmatch(text, -1) {
-				for _, name := range word.FindAllString(clause[1], -1) {
-					if base[name] {
-						found[name] = true
-					}
+			for _, name := range namedByClauses(text) {
+				if base[name] {
+					found[name] = true
 				}
 			}
 		} else {

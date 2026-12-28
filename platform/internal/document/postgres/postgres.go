@@ -43,8 +43,12 @@ type Store struct {
 // engine and which seals with keys.
 func New(pool *pgxpool.Pool, engine document.Engine, keys *seal.Keyring) *Store {
 	space := sealpg.NewKeySpace(pool, keys)
+	passes, err := sealpg.NewPasses(space, sealedTables)
+	if err != nil {
+		panic(err) // sealedTables is a literal of this package.
+	}
 	return &Store{
-		KeySpace: space, Passes: sealpg.NewPasses(space, sealedTables), pool: pool,
+		KeySpace: space, Passes: passes, pool: pool,
 		engine: engine, held: document.NewHolder(document.MaxPiecesHeld), opened: &pieceCache{},
 	}
 }

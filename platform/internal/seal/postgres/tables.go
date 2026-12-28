@@ -57,7 +57,7 @@ func baseTables() []Table {
 		{
 			Name: "bot_work_names", From: "bot_work_names t", Lock: "t", Stays: true,
 			Owner: "t.owner_grn", Person: true, Page: "t.row_id", Key: "t.row_id", Sub: "0",
-			// As botwork binds a Name: the owner, the bot and the row.
+			// As botwork binds a name: the owner, the bot and the row.
 			Row:     "t.owner_grn || ' ' || t.bot_grn || ' ' || t.row_id::text",
 			Columns: []Column{{"name_sealed", botwork.ColumnName, AsGiven}}, Scope: &seal.WorkNames, Unnamed: true,
 		},

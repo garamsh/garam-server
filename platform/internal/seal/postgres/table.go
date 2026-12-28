@@ -71,9 +71,9 @@ func (c Column) sealed() string {
 // statements are put together from these descriptions alone, which is
 // why they are not sqlc's: it takes no table or column as a parameter.
 type Table struct {
-	// name is what the rows are counted under.
+	// Name is what the rows are counted under.
 	Name string
-	// from is the table and what names its owner, and lock the rows a
+	// From is the table and what names its owner, and Lock the rows a
 	// batch holds. All it will need are among them, and it takes no row
 	// another session holds, so it never waits with rows in hand, which
 	// a write could be waiting for. They are the rows whose size
@@ -82,31 +82,31 @@ type Table struct {
 	// foreign key checked, which takes the page's row so.
 	From, Lock string
 	Shared     string
-	// owner and page are whose key and which page's seals a row, and
-	// person whether the owner is one.
+	// Owner and Page are whose key and which page's seals a row, and
+	// Person whether the owner is one.
 	Owner, Page string
 	Person      bool
-	// key and sub tell a row, and row is what its values are bound to.
+	// Key and Sub tell a row, and Row is what its values are bound to.
 	Key, Sub, Row string
-	// match finds the row whose key is $1 by the table's own index, where
+	// Match finds the row whose key is $1 by the table's own index, where
 	// the key is not the column as it stands.
 	Match   string
 	Columns []Column
-	// counted is how many of the columns, the first ones, the row's own
-	// size is of, and beside what else it is of.
+	// Counted is how many of the columns, the first ones, the row's own
+	// size is of, and Beside what else it is of.
 	Counted int
 	Beside  string
-	// resize brings the size kept of a page or a copy the rows of
+	// Resize brings the size kept of a page or a copy the rows of
 	// another table belong to up to date.
 	Resize func(ctx context.Context, tx pgx.Tx, id pgtype.UUID) error
-	// scope is what a row's key is derived for, where it is not a page.
+	// Scope is what a row's key is derived for, where it is not a page.
 	Scope *seal.Scope
-	// unnamed is that no log may hold what a row is told by.
+	// Unnamed is that no log may hold what a row is told by.
 	Unnamed bool
-	// stays is that a row is never in plaintext: Unseal leaves it, and
+	// Stays is that a row is never in plaintext: Unseal leaves it, and
 	// the server before the sealing reads no file of the store.
 	Stays bool
-	// message is that its rows are what people and bots write to one
+	// Message is that its rows are what people and bots write to one
 	// another, which UnsealMessages takes alone.
 	Message bool
 	// Batch is how many rows one transaction takes, where it is fewer

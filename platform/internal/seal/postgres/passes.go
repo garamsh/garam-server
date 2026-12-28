@@ -37,21 +37,17 @@ type Passes struct {
 	resting map[keyNeed]time.Time
 }
 
-// NewPasses constructs the passes over the base's tables and those of
-// every service.
-func NewPasses(space *KeySpace, services ...[]Table) *Passes {
-	tables := slices.Concat(services...)
-	return &Passes{space: space, tables: append(tables, baseTables()...), resting: map[keyNeed]time.Time{}}
-}
+// errNoServiceTables refuses passes that would count the base's rows
+// alone and delete a key a service's rows stand under.
+var errNoServiceTables = errorx.New(errorx.KindInvalidArgument, "cowork: the passes were given no service's tables")
 
-// Tables answers the names of the tables the passes go over.
-func (s *Passes) Tables() []string {
-	var out []string
-	for _, t := range s.tables {
-		out = append(out, t.Name)
+// NewPasses constructs the passes over the base's tables and the
+// services', which may not be none.
+func NewPasses(space *KeySpace, services []Table) (*Passes, error) {
+	if len(services) == 0 {
+		return nil, errNoServiceTables
 	}
-	slices.Sort(out)
-	return slices.Compact(out)
+	return &Passes{space: space, tables: slices.Concat(services, baseTables()), resting: map[keyNeed]time.Time{}}, nil
 }
 
 // sealingLock is the advisory lock the sealing's transactions share and
