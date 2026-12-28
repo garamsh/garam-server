@@ -52,6 +52,7 @@ test("the build is one script, one style, the page and its fonts", () => {
   expect(
     files(first)
       .filter((name) => !/^(assets\/fonts|licenses)\//.test(name))
+      .filter((name) => !name.endsWith(".webp"))
       .map((name) => name.replace(/-\w+\./, "."))
       .sort(),
   ).toEqual(["assets/app.css", "assets/app.js", "index.html"]);
@@ -68,6 +69,17 @@ test("every font the style asks for is served by the build", () => {
   const css = files(first).find((name) => name.endsWith(".css"))!;
   const style = readFileSync(join(first, css), "utf8");
   const asked = [...style.matchAll(/url\(([^)]*)\)/g)].map((m) => m[1]);
+  expect(asked.length).toBeGreaterThan(0);
+  const built = new Set(files(first).map((name) => `/${name}`));
+  expect(asked.filter((url) => !built.has(url))).toEqual([]);
+});
+
+test("every picture the script shows is served by the build", () => {
+  const js = files(first).find((name) => name.endsWith(".js"))!;
+  const script = readFileSync(join(first, js), "utf8");
+  const asked = [...script.matchAll(/"(\/assets\/[^"]+\.webp)"/g)].map(
+    (m) => m[1],
+  );
   expect(asked.length).toBeGreaterThan(0);
   const built = new Set(files(first).map((name) => `/${name}`));
   expect(asked.filter((url) => !built.has(url))).toEqual([]);

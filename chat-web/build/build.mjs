@@ -22,7 +22,9 @@ import { build } from "esbuild";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const require = createRequire(import.meta.url);
 
-async function script() {
+// The script, and the pictures it shows, each under the hash of its
+// bytes.
+async function script(into) {
   // One file and no chunks: a chunk a script imports would be read with
   // no hash, which the server's Integrity-Policy refuses.
   const result = await build({
@@ -34,9 +36,16 @@ async function script() {
     jsx: "automatic",
     define: { "process.env.NODE_ENV": '"production"' },
     legalComments: "none",
+    loader: { ".webp": "file" },
+    assetNames: "[name]-[hash]",
+    publicPath: "/assets",
+    outdir: join(into, "assets"),
     write: false,
   });
-  return result.outputFiles[0].contents;
+  for (const file of result.outputFiles) {
+    if (file.path.endsWith(".webp")) writeFileSync(file.path, file.contents);
+  }
+  return result.outputFiles.find((file) => file.path.endsWith(".js")).contents;
 }
 
 function style() {
@@ -105,7 +114,7 @@ function emit(into, extension, bytes) {
 export async function buildInto(into) {
   rmSync(into, { recursive: true, force: true });
   mkdirSync(join(into, "assets"), { recursive: true });
-  const js = emit(into, "js", await script());
+  const js = emit(into, "js", await script(into));
   const css = emit(into, "css", Buffer.concat([style(), fonts(into)]));
   notices(into);
   writeFileSync(

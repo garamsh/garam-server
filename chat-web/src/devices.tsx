@@ -67,12 +67,15 @@ export function Devices({
   nickname,
   onSignOut,
   onSignedOut,
+  onApproved,
 }: {
   words: Words;
   nickname: string;
   /** Answers true where the session stays. */
   onSignOut: () => Promise<boolean>;
   onSignedOut: () => void;
+  /** Told of the account once this browser is allowed for it. */
+  onApproved?: (account: string) => void;
 }) {
   const [shown, setShown] = useState<Shown>({ at: "checking" });
   const [view, setView] = useState<View>("numbers");
@@ -112,6 +115,7 @@ export function Devices({
         );
       }
       show({ at: "approved" });
+      if (!leaving.signal.aborted) onApproved?.(state.account);
     };
     run().catch((error: unknown) => {
       // What the person cancelled has ended: it begins anew, unless the
@@ -145,7 +149,7 @@ export function Devices({
       );
     });
     return () => leaving.abort();
-  }, [attempt, onSignedOut]);
+  }, [attempt, onSignedOut, onApproved]);
 
   const again = useCallback(() => {
     setShown({ at: "checking" });

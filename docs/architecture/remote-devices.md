@@ -143,7 +143,7 @@ garam-server holds.
 - A signed-in page is approved by the code it shows or by two numbers
   (`join.ts`, `devices.tsx`), keeps nothing before the person takes the
   device that approves it, and claims its session each time it opens.
-  Decided and not built: the pages of the chat and the renewal of
+  Decided and not built: the page of a conversation and the renewal of
   receiving keys.
 - The words between an approved browser and the owner's computers
   (`link.ts`, `stream.ts`) go over one stream that one tab holds. What
@@ -154,7 +154,12 @@ garam-server holds.
   are gone. A word is counted as taken once what it asked for was done,
   so one a closed page did not finish comes again. A list that does not
   go on from the one taken stops the link, and no key document older
-  than the last one taken is sealed to. No screen uses it yet.
+  than the last one taken is sealed to.
+- The approved page lists the chats of each computer (`home.tsx`,
+  `lists.ts`), held in memory and asked for again on each opening. A
+  computer that answers that web access is off has its list dropped; one
+  that released the browser keeps it on the screen until the person
+  signs out, to be approved anew.
 
 ## Rationale
 
