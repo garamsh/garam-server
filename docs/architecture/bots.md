@@ -109,6 +109,11 @@ connector is `garamsh/garam-bot-operator`'s interface
   bot is the organization's, copies its maker's place and engine and
   none of its tools, and keeps `made_by`. Thirty changes an hour count
   for a line of bots. Until it is built no bot changes another.
+- **Decided, not built: a registered bot's owner may let it read its
+  organization's people, roles and teams**
+  ([ADR-0471](./adr/0471-a-bots-read-of-its-organization-is-a-row-for-one-message-that-its-token-names-and-opens-two-reads-of-names-roles-and-teams.md)).
+  The switch is on the registration, off at first. A read is a row for
+  one message of the owner's and is recorded.
 - **A registered bot and the chat's cluster bots say which AI runs
   each**
   ([ADR-0393](./adr/0393-a-bot-seat-is-a-row-of-its-own-whose-terms-are-kept-by-version-and-whose-bot-is-a-registration-and-leaving-ends-a-registration-instead-of-deleting-it.md) decision 11):

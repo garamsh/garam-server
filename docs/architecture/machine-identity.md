@@ -547,6 +547,12 @@ decides the target and garam ADR-0367 the client's side.
   device asked by: it closes where the desktop's session holds none, or
   a key of the cluster's instance was withdrawn since the token was
   issued. The token's expiry alone closes no stream.
+- **Decided, not built: a token may name a bot's read of its
+  organization**
+  ([ADR-0471](./adr/0471-a-bots-read-of-its-organization-is-a-row-for-one-message-that-its-token-names-and-opens-two-reads-of-names-roles-and-teams.md)),
+  a row garam keeps for one message of the owner's. It lives as long as
+  the row, ten minutes at the most, and opens two reads. No other token
+  of a bot's opens them.
 - **An organization's bot is issued a token only for an audience that
   sends the actor**, which an app's record says ([apps.md](./apps.md)).
 - **A cluster's instance proves itself by a workload identity**, one

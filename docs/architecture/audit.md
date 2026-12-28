@@ -107,6 +107,12 @@ that every record of it names the bot's GRN and never a person's:
   so a bot's act there is recorded by the request line, which names
   its GRN, and by its tokens' credential events.
 
+Decided, not built: `bot_org_reads` and `bot_org_read_requests` record
+each read a bot makes of its organization's people, roles and teams, for
+whom, and each request with whether it was allowed and the GRNs
+answered. They are read on `iam:audit.read` and removed after 90 days
+([ADR-0471](./adr/0471-a-bots-read-of-its-organization-is-a-row-for-one-message-that-its-token-names-and-opens-two-reads-of-names-roles-and-teams.md)).
+
 ## The policy service's record
 
 **Built in the policy service (#1785), read through the platform

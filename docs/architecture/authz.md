@@ -1415,6 +1415,13 @@ decides where each part is read.
 
 ## A bot on the browser-facing listener
 
+**Decided, not built: a bot's read of its organization.** A registered
+bot of a PC reads names, roles and teams by a token that names a row
+garam keeps for one message of its owner's, on two routes made for it,
+with its owner as subject and the bot as actor at each. A bot's own
+policies alone open neither
+([ADR-0471](./adr/0471-a-bots-read-of-its-organization-is-a-row-for-one-message-that-its-token-names-and-opens-two-reads-of-names-roles-and-teams.md)).
+
 **Unbuilt.** The api server admits a session alone today and refuses
 a non-member before it asks.
 [ADR-0123](./adr/0123-an-agent-calls-the-browser-api-and-the-cli-as-itself-authorized-by-its-own-policies.md)
