@@ -241,7 +241,7 @@ func (s *Server) DeleteAppKey(w http.ResponseWriter, r *http.Request, orgSlug ap
 // accepted, as that owner (ADR-0192 decision 4). A permit already
 // written is activated again, so a repeat completes one that failed.
 func (s *Server) AcceptInstallationActions(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug) {
-	u, stores, installation, err := s.installationCall(r, orgSlug, installationSlug, org.ActionInstallationUpdate)
+	u, stores, installation, err := s.installationCall(r, s.reader, orgSlug, installationSlug, org.ActionInstallationUpdate)
 	if err != nil {
 		writeError(w, err)
 		return

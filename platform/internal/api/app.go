@@ -61,20 +61,20 @@ func (s *Server) appCall(r *http.Request, orgSlug apigen.Org, action string) (*u
 }
 
 // installationCall is what a route decided on an installation reads
-// before it acts: the caller, the installation, and the caller
+// before it acts: the caller by reads, the installation, and the caller
 // authorized for action on it (ADR-0192 decision 9). An installation
 // the organization does not hold is answered 404 before the decision.
-func (s *Server) installationCall(r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug, action string) (*user.User, *appStores, *app.Installation, error) {
+func (s *Server) installationCall(r *http.Request, by asker, orgSlug apigen.Org, installationSlug apigen.InstallationSlug, action string) (*user.User, *appStores, *app.Installation, error) {
 	if s.apps == nil {
 		return nil, nil, nil, errorx.New(errorx.KindUnavailable, "apps are not configured")
 	}
-	u, err := s.currentUser(r)
+	g, invalid := app.InstallationGRN(orgGRN(orgSlug), installationSlug)
+	u, err := by(r, g)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	g, err := app.InstallationGRN(orgGRN(orgSlug), installationSlug)
-	if err != nil {
-		return nil, nil, nil, err
+	if invalid != nil {
+		return nil, nil, nil, invalid
 	}
 	if _, err := s.callerIn(r, orgGRN(orgSlug), u); err != nil {
 		return nil, nil, nil, err
@@ -280,7 +280,7 @@ func (s *Server) ListInstallations(w http.ResponseWriter, r *http.Request, orgSl
 
 // GetInstallation answers one of the organization's installations.
 func (s *Server) GetInstallation(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug) {
-	_, _, installation, err := s.installationCall(r, orgSlug, installationSlug, org.ActionInstallationRead)
+	_, _, installation, err := s.installationCall(r, s.reader, orgSlug, installationSlug, org.ActionInstallationRead)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -320,7 +320,7 @@ func (s *Server) botHosting(ctx context.Context, installations ...*app.Installat
 // decision 10). A grant already written is activated again, so the
 // route answers a repeat as it answered the first.
 func (s *Server) GrantInstallationBotHosting(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug) {
-	u, stores, installation, err := s.installationCall(r, orgSlug, installationSlug, org.ActionInstallationUpdate)
+	u, stores, installation, err := s.installationCall(r, s.reader, orgSlug, installationSlug, org.ActionInstallationUpdate)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -362,7 +362,7 @@ func (s *Server) GrantInstallationBotHosting(w http.ResponseWriter, r *http.Requ
 // takes. One never written is answered as withdrawn, whether or not
 // the app still asks to host bots.
 func (s *Server) WithdrawInstallationBotHosting(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug) {
-	u, stores, installation, err := s.installationCall(r, orgSlug, installationSlug, org.ActionInstallationUpdate)
+	u, stores, installation, err := s.installationCall(r, s.reader, orgSlug, installationSlug, org.ActionInstallationUpdate)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -389,7 +389,7 @@ func (s *Server) WithdrawInstallationBotHosting(w http.ResponseWriter, r *http.R
 // instances, their keys and their tokens, and so does every policy
 // naming any of them (ADR-0192 decision 4).
 func (s *Server) DeleteInstallation(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug) {
-	u, stores, installation, err := s.installationCall(r, orgSlug, installationSlug, org.ActionInstallationDelete)
+	u, stores, installation, err := s.installationCall(r, s.reader, orgSlug, installationSlug, org.ActionInstallationDelete)
 	if err != nil {
 		writeError(w, err)
 		return

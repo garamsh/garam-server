@@ -18,9 +18,15 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/api"
+	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
+	"github.com/garamsh/garam-server/platform/internal/bot"
+	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
+	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
 	"github.com/garamsh/garam-server/platform/internal/cli"
+	"github.com/garamsh/garam-server/platform/internal/connection"
+	connectionpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
@@ -29,8 +35,10 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
+	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
+	wire "github.com/garamsh/garam/bot/api/cluster-connection/v1alpha1"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -67,6 +75,7 @@ type fencedOrg struct {
 	metrics                *prometheus.Registry
 	decisions              *askedThen
 	writes                 *orgfencepg.Store
+	connections            *connectionStack
 	admin, apart, resting  grn.GRN
 	ownerCookie, adminOnes *http.Cookie
 }
@@ -94,6 +103,15 @@ func newFencedOrg(t *testing.T) *fencedOrg {
 	require.NoError(t, w.store.PutGroupGrant(ctx, &org.GroupGrant{Group: w.team, Resource: w.project, Role: org.RoleMember,
 		GrantedBy: w.owner, GrantedAt: time.Now().UTC()}))
 	w.store.WithKeys(keySpace(t, w.pool))
+	bots := botpg.New(w.pool)
+	require.NoError(t, bots.KeepReport(ctx, w.place, bot.Report{ObservedAt: time.Now(),
+		Connector: bot.ReportConnector{Version: "0.18.0", Mode: "apply", Namespaces: []string{"team-a"},
+			Definitions: &bot.ReportDefinitions{Release: bot.DeclarationsRelease}},
+		Declarations: []bot.DeclarationOutcome{}, Objects: []bot.ReportedObject{},
+		Routes: []wire.Route{{Name: "claude", Hosts: []string{"api.anthropic.com"},
+			LLM:   &wire.RouteLLM{Provider: "anthropic", AllowedModels: []string{"claude-sonnet-4-5"}},
+			Ready: wire.RouteReady{Status: wire.RouteReadyTrue, Reason: "Accepted"}}}}))
+	w.connections = connectionStackOver(t, w.pool, w.org, grn.Org("globex"))
 	startFeed(t, w.pool)
 	w.carry(t)
 
@@ -104,7 +122,14 @@ func newFencedOrg(t *testing.T) *fencedOrg {
 	w.metrics = prometheus.NewRegistry()
 	require.NoError(t, fence.RegisterMetrics(w.metrics))
 	w.srv = api.NewServer(userpg.New(w.pool), w.store, nil, nil, nil, sessions, nil, nil, nil, nil, w.decisions, nil,
-		api.Config{SessionTTL: time.Hour}).WithFence(fence).WithChanges(orgchange.Recorder(w.pool))
+		api.Config{SessionTTL: time.Hour}).
+		WithApps(apppg.New(w.pool), apppg.New(w.pool), bots, bots, bots).
+		WithTrustPolicies(bots).
+		WithRegistrations(registrationpg.New(w.pool, keySpace(t, w.pool))).
+		WithBotRecords(botrecordpg.New(w.pool), bots).
+		WithConnections(w.connections.service).
+		WithFence(fence).
+		WithChanges(orgchange.Recorder(w.pool))
 	// In the order `serve api` runs them.
 	around := append([]apigen.MiddlewareFunc{w.srv.Managing}, cli.APIMiddlewares(func(next http.Handler) http.Handler { return next })...)
 	browser := httptest.NewServer(apigen.HandlerWithOptions(w.srv, apigen.StdHTTPServerOptions{
@@ -179,6 +204,11 @@ func (carries) SendDocumentAccess(context.Context, []policyfeed.DocumentAccess) 
 func managingRequests(w *fencedOrg) map[string]struct{ path, body string } {
 	esc := func(g grn.GRN) string { return url.PathEscape(g.String()) }
 	member := `{"memberGrn":"` + w.apart.String() + `"}`
+	declarations := "/installations/" + connectorSlug + "/instances/" + w.place.Identifier + "/declarations"
+	declared := func(name string) string {
+		return `{"object":{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot","metadata":{"namespace":"team-a","name":"` + name + `"},
+			"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code","model":"claude-sonnet-4-5"}}}}`
+	}
 	return map[string]struct{ path, body string }{
 		"PATCH /v1/orgs/{org}":                                      {"", `{"name":"New"}`},
 		"PATCH /v1/orgs/{org}/members/{member}":                     {"/members/" + esc(w.member), `{"role":"admin"}`},
@@ -201,6 +231,17 @@ func managingRequests(w *fencedOrg) map[string]struct{ path, body string } {
 		"DELETE /v1/orgs/{org}/projects/{project}":                  {"/projects/web", ""},
 		"POST /v1/orgs/{org}/projects/{project}/members":            {"/projects/web/members", member},
 		"DELETE /v1/orgs/{org}/projects/{project}/members/{member}": {"/projects/web/members/" + esc(w.member), ""},
+
+		"POST /v1/orgs/{org}/installations/{installation}/instances/{instance}/declarations":                 {declarations, declared("new")},
+		"PUT /v1/orgs/{org}/installations/{installation}/instances/{instance}/declarations/{declaration}":    {declarations + "/rev", declared("reviewer")},
+		"DELETE /v1/orgs/{org}/installations/{installation}/instances/{instance}/declarations/{declaration}": {declarations + "/rev", ""},
+
+		"PUT /v1/orgs/{org}/bots/{bot}/switch-off":               {"/bots/rev/switch-off", ""},
+		"DELETE /v1/orgs/{org}/bots/{bot}/switch-off":            {"/bots/rev/switch-off", ""},
+		"PUT /v1/orgs/{org}/connections/{connection}/allow-list": {"/connections/tracker/allow-list", `{"allBots":true,"bots":[]}`},
+		"DELETE /v1/orgs/{org}/connections/{connection}":         {"/connections/tracker", ""},
+		"PUT /v1/orgs/{org}/trust-policy":                        {"/trust-policy", `{"requireSignature":true,"cosign":{"publicKeys":["-----BEGIN PUBLIC KEY-----\nk\n-----END PUBLIC KEY-----\n"]}}`},
+		"DELETE /v1/orgs/{org}/trust-policy":                     {"/trust-policy", ""},
 	}
 }
 
@@ -489,6 +530,124 @@ func TestOrgFence_AChangeOfATeamIsOneOfWhoIsInIt(t *testing.T) {
 			} else {
 				assert.Equal(t, http.StatusConflict, status, body)
 			}
+		})
+	}
+}
+
+// A provider's code is good once, so a connection's write alone is asked
+// about after it was exchanged, and again where it was overtaken.
+func TestOrgFence_AConnectionIsAskedAboutAfterItsProviderAnswered(t *testing.T) {
+	ctx := context.Background()
+	connect := func(t *testing.T, w *fencedOrg, cookie *http.Cookie, who grn.GRN) string {
+		t.Helper()
+		started, err := w.connections.service.Start(ctx, w.org, who, "fresh", "tracker", nil)
+		require.NoError(t, err)
+		state, code := w.connections.provider.consent(t, started)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet,
+			w.url+"/v1/connections/callback?"+url.Values{"state": {state}, "code": {code}}.Encode(), nil)
+		require.NoError(t, err)
+		req.AddCookie(cookie)
+		res, err := http.DefaultTransport.RoundTrip(req)
+		require.NoError(t, err)
+		require.NoError(t, res.Body.Close())
+		require.Equal(t, http.StatusFound, res.StatusCode)
+		return res.Header.Get("Location")
+	}
+	held := func(t *testing.T, w *fencedOrg) int {
+		return countRows(t, w.pool, `SELECT count(*) FROM connections WHERE name = 'fresh'`)
+	}
+
+	t.Run("who may not any more", func(t *testing.T) {
+		w := newFencedOrg(t)
+		w.connections.provider.meanwhile = func() {
+			_, err := w.store.SetMemberRole(ctx, w.org, w.admin, org.RoleMember, "")
+			assert.NoError(t, err)
+			w.carry(t)
+		}
+		assert.Contains(t, connect(t, w, w.adminOnes, w.admin), "result=failed")
+		assert.Zero(t, held(t, w))
+	})
+	t.Run("overtaken", func(t *testing.T) {
+		w := newFencedOrg(t)
+		exchanges := 0
+		w.connections.provider.meanwhile = func() { exchanges++ }
+		// The first question comes before the exchange.
+		w.decisions.then = func(asked int) {
+			if asked == 2 {
+				w.writePolicy(t)
+			}
+		}
+		assert.Contains(t, connect(t, w, w.adminOnes, w.admin), "result=connected")
+		assert.Equal(t, 1, held(t, w))
+		assert.Equal(t, 3, w.decisions.asked)
+		assert.Equal(t, 1, exchanges)
+	})
+}
+
+// A renewal keeps a connection while its provider answers. A change of
+// the connection waits for that without the organization, and is held to
+// what it asked once more when it goes on.
+func TestOrgFence_ARenewalKeepsNobodyElseWaiting(t *testing.T) {
+	const route = "PUT /v1/orgs/{org}/connections/{connection}/allow-list"
+	ctx := context.Background()
+	w := newFencedOrg(t)
+	renewing, answered := make(chan struct{}), make(chan struct{})
+	answer := sync.OnceFunc(func() { close(answered) })
+	defer answer()
+	renewed := make(chan error, 1)
+	go func() {
+		_, _, err := connectionpg.New(w.pool).Renew(ctx, w.org, "tracker", func(connection.Record, connection.Sealed) (connection.Renewal, error) {
+			close(renewing)
+			<-answered
+			return connection.Renewal{}, nil
+		})
+		renewed <- err
+	}()
+	<-renewing
+
+	changed := make(chan string, 1)
+	go func() {
+		status, body := w.send(t, route, w.ownerCookie)
+		changed <- http.StatusText(status) + " " + body
+	}()
+	require.Eventually(t, func() bool {
+		return countRows(t, w.pool, `SELECT count(*) FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%SetConnectionAllowAll%'`) == 1
+	}, 5*time.Second, 5*time.Millisecond, "the change did not wait for the renewal")
+	bounded, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	require.NoError(t, w.store.CreateGroup(bounded, org.NewGroup(grn.New("acme", org.ServiceTypeGroup, "ops"), "Ops", w.org)),
+		"the organization waited for a provider")
+	w.writePolicy(t)
+	select {
+	case got := <-changed:
+		t.Fatal("the change did not wait for the renewal: ", got)
+	default:
+	}
+	answer()
+	require.NoError(t, <-renewed)
+	assert.Contains(t, <-changed, "OK ")
+	assert.Equal(t, 2, w.decisions.asked, "a rule was written while it waited")
+}
+
+// A declared bot is one of its organization: a change of it waits until
+// the policy service was told of its declaration, and one of another bot
+// does not.
+func TestOrgFence_ADeclaredBotIsWaitedFor(t *testing.T) {
+	const route = "DELETE /v1/orgs/{org}/bots/{bot}/switch-off"
+	for id, want := range map[string]int{"rev": http.StatusConflict, "other": http.StatusOK} {
+		t.Run(id, func(t *testing.T) {
+			w := newFencedOrg(t)
+			s := botpg.New(w.pool)
+			_, _, err := s.Declare(context.Background(), w.place, "other", object(t, "other"))
+			require.NoError(t, err)
+			w.carry(t)
+			execSQL(t, w.pool, `UPDATE bot_declarations SET tombstoned = tombstoned WHERE id = $1`, id)
+			status, body := w.send(t, route, w.ownerCookie)
+			assert.Equal(t, want, status, body)
+			w.carry(t)
+			status, body = w.send(t, route, w.ownerCookie)
+			assert.Equal(t, http.StatusOK, status, body)
 		})
 	}
 }

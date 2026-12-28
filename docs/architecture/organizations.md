@@ -311,9 +311,11 @@ holds the organization's lock** (`LockPages`), which its transaction
 takes before any row
 ([ADR-0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
 decision 7): of a member, an invitation, a team, a project, a place in
-one of them, and a grant. So of two changes the second reads what the
-first left. The tests' database refuses such a write by a transaction
-that does not hold the lock.
+one of them, and a grant; and of what its bots may do: a cluster's
+declaration, before the instance's row, a bot's switch, an app connection
+and its allow list, and the trusted signers. So of two changes the second
+reads what the first left. The tests' database refuses such a write by a
+transaction that does not hold the lock.
 
 **Such a change is held to what the policy service was asked about it**
 (`internal/orgfence`, migration 000261, the same decision). The service
@@ -322,7 +324,8 @@ is asked before the lock is taken, so none is held over a call.
   each write of a rule the service is asked for, before it is asked
   (`orgfence.Counted` around the relay). The other grows with each mark
   that says who is in what, and with a team's move, which the service
-  is not told of. `org_marks` keeps the number of each such mark, until
+  is not told of. A declared bot's marks are among them (migration
+  000262). `org_marks` keeps the number of each such mark, until
   a minute after it was carried. A page's marks are not in it.
 - A request notes both before its first question. Under the lock it
   reads whether a rule was written since, or a mark was raised on who
@@ -354,7 +357,8 @@ is asked before the lock is taken, so none is held over a call.
   project that the address names is waited for once a question was
   allowed, which is then asked again.
 - What takes a right away, as suspending, removing, leaving, taking out
-  of a team or a project, and taking back a grant or an invitation,
+  of a team or a project, taking back a grant or an invitation,
+  withdrawing a declaration, switching a bot off and ending a connection,
   waits for the marks on who asks alone and is held to them alone.
 - `managing` in `internal/api/managing.go` lists the operations and
   which take away. One that reads its caller by `manager` and is not in
@@ -365,8 +369,19 @@ is asked before the lock is taken, so none is held over a call.
 - Plugins and the credentials of their registries are not among them:
   they say what a bot's tools are, and give nobody a right in the
   organization.
-- Clusters' declarations, connections, the switches of bots, the trust
-  policy, skills, installations and operators' keys are not held yet.
+- **A connection is asked about after its provider answered.** The
+  provider takes a code once, so `CompleteConnection` exchanges it first,
+  and asks and writes after that, again where it was overtaken. Where it
+  is refused then, nobody keeps the tokens, and the provider is asked to
+  revoke them, unless the organization has another connection with that
+  provider, which a revocation may end with it. Ending a connection asks
+  the provider to revoke it after the row is gone.
+- **Nobody waits for a provider in the organization.** A renewal keeps
+  the connection's row while it asks. A change of that connection waits
+  half a second for the row, lets go of the organization, and tries again
+  for as long as a renewal may take. Then it is held to the same question.
+- Skills, installations, instances, products and operators' keys are not
+  held yet.
 
 **A team may stand under one other team of its organization**
 ([ADR-0394](./adr/0394-garam-answers-an-organizations-contacts-from-its-own-rows-matches-them-by-letter-pairs-in-the-platform-shows-only-what-the-policy-service-permits-and-keeps-a-teams-mail-in-one-table.md)

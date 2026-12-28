@@ -10,6 +10,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/bot"
+	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
+	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
+	"github.com/garamsh/garam-server/platform/internal/connection"
+	connectionpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	orgdb "github.com/garamsh/garam-server/platform/internal/org/postgres/db"
@@ -23,13 +28,14 @@ import (
 // hold the organization's lock (ADR-0473 decision 7). It looks at the
 // statements sqlc wrote, which begin with their name, so that a test may
 // put a row in place by its own SQL. Only the invitations put in are
-// looked at: making one also deletes the expired ones of others.
+// looked at: making one also deletes the expired ones of others. What a
+// renewal writes of a connection is not: it changes nobody's rights.
 const heldOrgs = `
 CREATE OR REPLACE FUNCTION test_org_is_held() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     v_row jsonb := to_jsonb(COALESCE(NEW, OLD));
     v_org text := COALESCE(v_row->>'org_grn',
-        'grn:root/iam/org/' || grn_org(COALESCE(v_row->>'group_grn', v_row->>'project_grn')));
+        'grn:root/iam/org/' || grn_org(COALESCE(v_row->>'group_grn', v_row->>'project_grn', v_row->>'instance_grn')));
     v_key bigint := hashtextextended(v_org, 0);
 BEGIN
     IF current_query() LIKE '-- name:%' AND NOT EXISTS (
@@ -46,13 +52,16 @@ DO $$
 DECLARE
     v_table text;
 BEGIN
-    FOREACH v_table IN ARRAY ARRAY['org_members', 'groups', 'group_members', 'group_grants', 'projects', 'project_members'] LOOP
+    FOREACH v_table IN ARRAY ARRAY['org_members', 'groups', 'group_members', 'group_grants', 'projects', 'project_members',
+        'bot_declarations', 'bot_switch_offs', 'connection_allowed_bots', 'org_trust_policies'] LOOP
         EXECUTE format('CREATE OR REPLACE TRIGGER test_org_is_held AFTER INSERT OR UPDATE OR DELETE ON %I
             FOR EACH ROW EXECUTE FUNCTION test_org_is_held()', v_table);
     END LOOP;
 END
 $$;
 CREATE OR REPLACE TRIGGER test_org_is_held AFTER INSERT ON invitations
+    FOR EACH ROW EXECUTE FUNCTION test_org_is_held();
+CREATE OR REPLACE TRIGGER test_org_is_held AFTER INSERT OR DELETE OR UPDATE OF allow_all_bots, connected_by ON connections
     FOR EACH ROW EXECUTE FUNCTION test_org_is_held();`
 
 // requireHeldOrgs puts heldOrgs in the test database.
@@ -66,12 +75,13 @@ func requireHeldOrgs(t testing.TB, url string) {
 }
 
 // lockedOrg is an organization with an owner, a member, a team and a
-// project, and an invitation nobody has used.
+// project, an invitation nobody has used, a cluster's place with a bot
+// declared on it as "rev", and a connection "tracker".
 type lockedOrg struct {
 	pool                         *pgxpool.Pool
 	store                        *orgpg.Store
 	org, owner, member, newcomer grn.GRN
-	team, project                grn.GRN
+	team, project, place         grn.GRN
 	invitation                   *org.Invitation
 }
 
@@ -92,7 +102,17 @@ func newLockedOrg(t *testing.T) lockedOrg {
 	require.NoError(t, w.store.CreateProject(ctx, org.NewProject(w.project, "Web", w.org)))
 	w.invitation = org.NewInvitation("token-acme", w.org, org.RoleMember, w.owner, time.Now().Add(time.Hour))
 	require.NoError(t, w.store.CreateInvitation(ctx, w.invitation))
+	w.place = instancesOf(t, p, connectorIn(t, p, "acme"), 1)[0]
+	_, _, err := botpg.New(p).Declare(ctx, w.place, "rev", object(t, "reviewer"))
+	require.NoError(t, err)
+	_, err = connectionpg.New(p).Connect(ctx, w.connection("tracker"), connection.Sealed{AccessToken: []byte("sealed")})
+	require.NoError(t, err)
 	return w
+}
+
+func (w lockedOrg) connection(name string) connection.Record {
+	return connection.Record{Org: w.org, Name: name, Provider: "tracker", ConnectedBy: w.owner.String(),
+		ConnectedAt: time.Now().UTC(), Status: connection.StatusConnected}
 }
 
 // TestOrgStore_ChangesOfOneOrganizationLineUp has somebody hold the lock
@@ -139,6 +159,39 @@ func TestOrgStore_ChangesOfOneOrganizationLineUp(t *testing.T) {
 		"an invitation accepted": func(ctx context.Context, w lockedOrg) error {
 			_, err := w.store.AcceptInvitation(ctx, w.invitation.Token, w.newcomer)
 			return err
+		},
+		"a bot declared": func(ctx context.Context, w lockedOrg) error {
+			_, _, err := botpg.New(w.pool).Declare(ctx, w.place, "new", object(t, "new"))
+			return err
+		},
+		"a declaration withdrawn": func(ctx context.Context, w lockedOrg) error {
+			_, err := botpg.New(w.pool).Tombstone(ctx, w.place, "rev")
+			return err
+		},
+		"every declaration withdrawn": func(ctx context.Context, w lockedOrg) error {
+			return botpg.New(w.pool).TombstoneAll(ctx, w.place)
+		},
+		"a bot switched off": func(ctx context.Context, w lockedOrg) error {
+			_, err := botrecordpg.New(w.pool).SetSwitch(ctx, w.org, bot.BotGRN("acme", "rev"), true)
+			return err
+		},
+		"a connection made": func(ctx context.Context, w lockedOrg) error {
+			_, err := connectionpg.New(w.pool).Connect(ctx, w.connection("new"), connection.Sealed{AccessToken: []byte("sealed")})
+			return err
+		},
+		"a connection's bots": func(ctx context.Context, w lockedOrg) error {
+			_, err := connectionpg.New(w.pool).SetAllowList(ctx, w.org, "tracker", connection.AllowList{All: true}, w.owner)
+			return err
+		},
+		"a connection ended": func(ctx context.Context, w lockedOrg) error {
+			_, err := connectionpg.New(w.pool).Delete(ctx, w.org, "tracker", w.owner)
+			return err
+		},
+		"the trusted signers": func(ctx context.Context, w lockedOrg) error {
+			return botpg.New(w.pool).PutTrustPolicy(ctx, w.org, bot.TrustPolicy{RequireSignature: true})
+		},
+		"no trusted signers": func(ctx context.Context, w lockedOrg) error {
+			return botpg.New(w.pool).DeleteTrustPolicy(ctx, w.org)
 		},
 	} {
 		t.Run(what, func(t *testing.T) {

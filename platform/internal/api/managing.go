@@ -45,6 +45,17 @@ var managing = map[string]bool{
 	"DELETE /v1/orgs/{org}/projects/{project}":                  false,
 	"POST /v1/orgs/{org}/projects/{project}/members":            false,
 	"DELETE /v1/orgs/{org}/projects/{project}/members/{member}": true,
+
+	"POST /v1/orgs/{org}/installations/{installation}/instances/{instance}/declarations":                 false,
+	"PUT /v1/orgs/{org}/installations/{installation}/instances/{instance}/declarations/{declaration}":    false,
+	"DELETE /v1/orgs/{org}/installations/{installation}/instances/{instance}/declarations/{declaration}": true,
+
+	"PUT /v1/orgs/{org}/bots/{bot}/switch-off":               true,
+	"DELETE /v1/orgs/{org}/bots/{bot}/switch-off":            false,
+	"PUT /v1/orgs/{org}/connections/{connection}/allow-list": false,
+	"DELETE /v1/orgs/{org}/connections/{connection}":         true,
+	"PUT /v1/orgs/{org}/trust-policy":                        false,
+	"DELETE /v1/orgs/{org}/trust-policy":                     false,
 }
 
 // Manages is whether the operation of a route is one of managing, and
@@ -144,6 +155,14 @@ func (a *attempt) RequestPath() string {
 		return of.RequestPath()
 	}
 	return ""
+}
+
+// asker reads who asks for an operation, and what its address names:
+// manager for one of managing, and reader for any other.
+type asker func(r *http.Request, of ...grn.GRN) (*user.User, error)
+
+func (s *Server) reader(r *http.Request, _ ...grn.GRN) (*user.User, error) {
+	return s.currentUser(r)
 }
 
 // manager is who asks for an operation of managing, and what its address

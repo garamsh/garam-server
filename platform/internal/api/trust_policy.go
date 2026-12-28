@@ -21,11 +21,11 @@ func (s *Server) WithTrustPolicies(store bot.TrustPolicyStore) *Server {
 
 // trustPolicyCall authorizes the caller for action on the
 // organization, once trusted signers are configured.
-func (s *Server) trustPolicyCall(r *http.Request, orgSlug apigen.Org, action string) error {
+func (s *Server) trustPolicyCall(r *http.Request, by asker, orgSlug apigen.Org, action string) error {
 	if s.trustPolicies == nil {
 		return errorx.New(errorx.KindUnavailable, "trusted signers are not configured")
 	}
-	u, err := s.currentUser(r)
+	u, err := by(r)
 	if err != nil {
 		return err
 	}
@@ -35,7 +35,7 @@ func (s *Server) trustPolicyCall(r *http.Request, orgSlug apigen.Org, action str
 // GetTrustPolicy answers the organization's trusted signers and what
 // each of its instances reported of its cluster's policy.
 func (s *Server) GetTrustPolicy(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	if err := s.trustPolicyCall(r, orgSlug, org.ActionOrgRead); err != nil {
+	if err := s.trustPolicyCall(r, s.reader, orgSlug, org.ActionOrgRead); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -46,7 +46,7 @@ func (s *Server) GetTrustPolicy(w http.ResponseWriter, r *http.Request, orgSlug 
 // garam writes nothing on a cluster: a connector whose access is write
 // takes it from its next declarations answer.
 func (s *Server) PutTrustPolicy(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	if err := s.trustPolicyCall(r, orgSlug, org.ActionOrgUpdate); err != nil {
+	if err := s.trustPolicyCall(r, s.manager, orgSlug, org.ActionOrgUpdate); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -71,7 +71,7 @@ func (s *Server) PutTrustPolicy(w http.ResponseWriter, r *http.Request, orgSlug 
 // DeleteTrustPolicy keeps no trusted signers for the organization,
 // which leaves every cluster's policy as it stands.
 func (s *Server) DeleteTrustPolicy(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	if err := s.trustPolicyCall(r, orgSlug, org.ActionOrgUpdate); err != nil {
+	if err := s.trustPolicyCall(r, s.manager, orgSlug, org.ActionOrgUpdate); err != nil {
 		writeError(w, err)
 		return
 	}
