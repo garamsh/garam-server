@@ -1,0 +1,98 @@
+-- Tasks as the base keeps them (ADR-0467 decisions 4 to 8, ADR-0470).
+-- What a task says is sealed in head, text and said.
+
+-- name: LockTask :one
+SELECT version, made_at, moved_at, done_at, head, text, key_version FROM tasks
+WHERE org_grn = @org_grn AND id = @id FOR UPDATE;
+
+-- name: ShareTask :one
+-- Holds a task as it is while it is read.
+SELECT version, made_at, moved_at, done_at, head, text, key_version FROM tasks
+WHERE org_grn = @org_grn AND id = @id FOR SHARE;
+
+-- name: InsertTask :exec
+INSERT INTO tasks (org_grn, id, head, text, key_version) VALUES (@org_grn, @id, @head, @text, @key_version);
+
+-- name: UpdateTask :exec
+-- Both sealed columns are written, since a row names one key version.
+UPDATE tasks SET version = version + 1, moved_at = now(),
+    done_at = CASE WHEN @done::boolean THEN coalesce(done_at, now()) END,
+    head = @head, text = @text, key_version = @key_version
+WHERE org_grn = @org_grn AND id = @id;
+
+-- name: TaskMadeBy :one
+SELECT coalesce(by_grn, '')::text FROM task_changes WHERE org_grn = @org_grn AND task_id = @task_id AND version = 1;
+
+-- name: InsertChange :exec
+INSERT INTO task_changes (org_grn, task_id, version, by_grn, via, parts)
+SELECT t.org_grn, t.id, t.version, @by_grn, @via, @parts::text[] FROM tasks t WHERE t.org_grn = @org_grn AND t.id = @id;
+
+-- name: Party :one
+-- Who the principal is in the organization, active alone.
+SELECT p.grn, coalesce(p.owner_grn, '')::text AS owner_grn, p.bot FROM cowork_parties p
+WHERE p.org_grn = @org_grn AND p.grn = @who AND p.active
+LIMIT 1;
+
+-- name: SeatParty :one
+-- The bot in a seat and its owner, '' for each while the seat is empty.
+SELECT coalesce(b.grn, '')::text AS bot_grn, coalesce(b.owner_grn, '')::text AS owner_grn
+FROM bot_seats s LEFT JOIN registered_bots b ON b.grn = s.bot_grn
+WHERE s.org_grn = @org_grn AND s.grn = @who AND NOT s.provisional;
+
+-- name: TaskPeople :many
+-- Who is in the task, each with their owner where they are a personal bot.
+SELECT p.who_grn, coalesce(b.owner_grn, '')::text AS owner_grn
+FROM task_people p LEFT JOIN registered_bots b ON b.grn = p.who_grn
+WHERE p.org_grn = @org_grn AND p.task_id = @task_id
+ORDER BY p.who_grn;
+
+-- name: DropFormerParties :exec
+DELETE FROM task_people
+WHERE org_grn = @org_grn AND task_id = @task_id AND NOT asked AND NOT reader AND NOT (who_grn = ANY(@parties::text[]));
+
+-- name: MarkParties :exec
+UPDATE task_people SET party = who_grn = ANY(@parties::text[])
+WHERE org_grn = @org_grn AND task_id = @task_id;
+
+-- name: AddParties :exec
+INSERT INTO task_people (org_grn, task_id, who_grn, party)
+SELECT @org_grn, @task_id, who, true FROM unnest(@parties::text[]) AS who
+ON CONFLICT (org_grn, task_id, who_grn) DO UPDATE SET party = true;
+
+-- name: AddAsked :exec
+INSERT INTO task_people (org_grn, task_id, who_grn, asked) VALUES (@org_grn, @task_id, @who_grn, true)
+ON CONFLICT (org_grn, task_id, who_grn) DO UPDATE SET asked = true;
+
+-- name: InsertMove :exec
+INSERT INTO task_moves (org_grn, task_id, id, by_grn, said, key_version)
+VALUES (@org_grn, @task_id, @id, @by_grn, @said, @key_version);
+
+-- name: ListMoves :many
+-- The latest first, from before the move after names where it names one.
+SELECT m.id, m.by_grn, m.at, m.said, m.key_version FROM task_moves m
+WHERE m.org_grn = @org_grn AND m.task_id = @task_id
+  AND (sqlc.narg(after)::uuid IS NULL OR m.seq < (
+      SELECT a.seq FROM task_moves a
+      WHERE a.org_grn = @org_grn AND a.task_id = @task_id AND a.id = sqlc.narg(after)::uuid))
+ORDER BY m.seq DESC
+LIMIT @most;
+
+-- name: InsertQuestion :exec
+INSERT INTO task_questions (org_grn, task_id, id, by_grn, said, key_version)
+VALUES (@org_grn, @task_id, @id, @by_grn, @said, @key_version);
+
+-- name: ListQuestions :many
+SELECT q.id, q.by_grn, q.at, q.withdrawn_at, q.said, q.key_version,
+    a.by_grn AS answer_by, a.at AS answer_at, a.said AS answer_said, a.key_version AS answer_key_version
+FROM task_questions q
+LEFT JOIN task_answers a ON a.org_grn = q.org_grn AND a.task_id = q.task_id AND a.question_id = q.id
+WHERE q.org_grn = @org_grn AND q.task_id = @task_id
+ORDER BY q.seq;
+
+-- name: WithdrawQuestions :exec
+UPDATE task_questions SET withdrawn_at = now()
+WHERE org_grn = @org_grn AND task_id = @task_id AND id = ANY(@ids::uuid[]);
+
+-- name: InsertAnswer :exec
+INSERT INTO task_answers (org_grn, task_id, question_id, by_grn, said, key_version)
+VALUES (@org_grn, @task_id, @question_id, @by_grn, @said, @key_version);

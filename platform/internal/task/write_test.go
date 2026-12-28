@@ -1,0 +1,72 @@
+package task_test
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/garamsh/garam-server/platform/internal/task"
+	rules "github.com/garamsh/garam/lib/task"
+)
+
+var (
+	ada = task.Actor{ID: "grn:o/iam/user/ada"}
+	// hand is a bot its organization runs, which may message people.
+	hand  = task.Actor{ID: "grn:o/iam/bot/hand", Bot: true, Messages: true}
+	other = task.Party{ID: "grn:o/iam/bot/other", Bot: true}
+	bob   = task.Party{ID: "grn:o/iam/user/bob"}
+)
+
+func draft() task.Draft { return task.Draft{ID: "1", Title: "Count"} }
+
+func TestMake_AnOrganizationsBotKeepsAPersonInItsTask(t *testing.T) {
+	_, err := task.Make(draft(), hand, other, nil)
+	assert.ErrorIs(t, err, task.ErrNoPerson)
+
+	for name, make := range map[string]func() (task.Change, error){
+		"a person has it": func() (task.Change, error) { return task.Make(draft(), hand, bob, nil) },
+		"a personal bot has it": func() (task.Change, error) {
+			return task.Make(draft(), hand, task.Party{ID: other.ID, Bot: true, Owner: bob.ID}, nil)
+		},
+		"a person answers for it": func() (task.Change, error) { return task.Make(draft(), hand, other, &bob) },
+		"a person asked for it": func() (task.Change, error) {
+			d := draft()
+			d.RequestedBy = bob.ID
+			return task.Make(d, hand, other, nil)
+		},
+	} {
+		_, err := make()
+		assert.NoError(t, err, name)
+	}
+}
+
+func TestMove_ABotKeepsAPersonInTheTaskItGivesOn(t *testing.T) {
+	// The bot has the task from itself, and bob was asked in it.
+	s := task.State{
+		Record: task.Record{Head: task.Head{Task: rules.Task{Status: rules.StatusPlanned, Assignee: hand.ID, RequestedBy: hand.ID}}},
+		Last:   task.Moved{ID: "m"},
+		People: []string{hand.ID},
+	}
+	step := task.Step{Move: rules.MoveAssign, Over: "m", To: other.ID}
+	_, err := s.Move(hand, step, &other)
+	assert.ErrorIs(t, err, task.ErrNoPerson)
+
+	_, err = s.Move(hand, task.Step{Move: rules.MoveAssign, Over: "m", To: bob.ID}, &bob)
+	assert.NoError(t, err)
+
+	s.People, s.Persons = []string{hand.ID, bob.ID}, []string{bob.ID}
+	_, err = s.Move(hand, step, &other)
+	assert.ErrorIs(t, err, task.ErrNoPerson, "bob is only asked, and hand's going leaves no party a person")
+}
+
+func TestMake_ABotBringsSomebodyInOnlyWhereItMayMessageThem(t *testing.T) {
+	quiet := task.Actor{ID: "grn:o/iam/bot/mine", Bot: true, Owner: ada.ID}
+	_, err := task.Make(draft(), quiet, bob, nil)
+	assert.ErrorIs(t, err, task.ErrMessage)
+
+	for _, to := range []task.Party{{ID: ada.ID}, {ID: quiet.ID, Bot: true, Owner: ada.ID}} {
+		_, err := task.Make(draft(), quiet, to, nil)
+		require.NoError(t, err, "itself and its owner are no news")
+	}
+}
