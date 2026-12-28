@@ -16,7 +16,14 @@ import { problem } from "@/testing/mocks/problem";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
 
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("next/navigation", async () => {
+  const address = await import("@/testing/address");
+  return {
+    useRouter: () => router,
+    usePathname: address.useWindowPathname,
+    useSearchParams: address.useWindowSearchParams,
+  };
+});
 // `revalidatePath` needs a request scope the test does not run in.
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
@@ -28,6 +35,7 @@ const neverUsed: OperatorKey = { ...fieldOneKey, lastExchangedAt: undefined };
 afterEach(() => {
   router.refresh.mockClear();
   vi.useRealTimers();
+  window.history.replaceState(null, "", "/");
 });
 
 /** Records every issuance the wizard posts, and answers as garam does. */
@@ -324,6 +332,32 @@ describe("connect wizard", () => {
     expect(
       screen.getByRole("button", { name: "Replace key now" }),
     ).toBeInTheDocument();
+  });
+
+  it("keeps the open identity tab in the address, over back and reload", async () => {
+    const user = userEvent.setup();
+    const control = () => screen.getByRole("tab", { name: "Control service" });
+    const manager = () => screen.getByRole("tab", { name: "Cluster manager" });
+    const { unmount } = render(wizard("place", [neverUsed]));
+    expect(manager()).toHaveAttribute("aria-selected", "true");
+
+    await user.click(control());
+    expect(window.location.search).toBe("?tab=control");
+    expect(control()).toHaveAttribute("aria-selected", "true");
+
+    await act(async () => {
+      window.history.back();
+      await new Promise((done) =>
+        window.addEventListener("popstate", done, { once: true }),
+      );
+    });
+    expect(window.location.search).toBe("");
+    expect(manager()).toHaveAttribute("aria-selected", "true");
+
+    await user.click(control());
+    unmount();
+    render(wizard("place", [neverUsed]));
+    expect(control()).toHaveAttribute("aria-selected", "true");
   });
 
   it("offers rotating while one key is live", () => {

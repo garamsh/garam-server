@@ -76,6 +76,7 @@ export default async function ProductPage({ params, searchParams }: Params) {
       <nav aria-label={t("products.tabs")} className="flex gap-4">
         <Link
           href={base}
+          scroll={false}
           aria-current={about ? undefined : "page"}
           className={about ? "text-muted-foreground" : "font-medium"}
         >
@@ -83,6 +84,7 @@ export default async function ProductPage({ params, searchParams }: Params) {
         </Link>
         <Link
           href={`${base}?tab=orders`}
+          scroll={false}
           aria-current={tab === "orders" ? "page" : undefined}
           className={tab === "orders" ? "font-medium" : "text-muted-foreground"}
         >
@@ -93,6 +95,7 @@ export default async function ProductPage({ params, searchParams }: Params) {
         </Link>
         <Link
           href={`${base}?tab=about`}
+          scroll={false}
           aria-current={about ? "page" : undefined}
           className={about ? "font-medium" : "text-muted-foreground"}
         >

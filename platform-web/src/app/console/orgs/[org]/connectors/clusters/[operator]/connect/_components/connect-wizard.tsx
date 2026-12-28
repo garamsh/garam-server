@@ -12,12 +12,8 @@ import { SecretReveal } from "@/components/secret-reveal";
 import { StatusDot } from "@/components/status-dot";
 import { Time } from "@/components/time";
 import { Button } from "@garam/design/ui/button";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@garam/design/ui/tabs";
+import { TabsContent, TabsList } from "@garam/design/ui/tabs";
+import { AddressTab, AddressTabs } from "@/components/address-tabs";
 import {
   issueOperatorKey,
   type IssueOperatorKeyState,
@@ -461,6 +457,8 @@ export function placementNote(identity: Identity, t: Translate) {
  * garam-agent-operator `c730884` (ADR 0072). The private key goes in as
  * the file it was saved to; the client ID and token URL beside it.
  */
+const IDENTITIES = ["manager", "control"] as const;
+
 function PlaceStep({
   keyFile,
   clientId,
@@ -512,16 +510,16 @@ function PlaceStep({
           </div>
         )}
       </div>
-      <Tabs defaultValue="manager" className="gap-4">
+      <AddressTabs values={IDENTITIES} className="gap-4">
         <TabsList variant="line" className="w-full justify-start border-b">
-          <TabsTrigger value="manager" className="flex-none px-2">
+          <AddressTab value="manager" className="flex-none px-2">
             {t("places.connect.managerTab")}
-          </TabsTrigger>
-          <TabsTrigger value="control" className="flex-none px-2">
+          </AddressTab>
+          <AddressTab value="control" className="flex-none px-2">
             {t("places.connect.controlTab")}
-          </TabsTrigger>
+          </AddressTab>
         </TabsList>
-        {(["manager", "control"] as const).map((identity) => (
+        {IDENTITIES.map((identity) => (
           <TabsContent
             key={identity}
             value={identity}
@@ -542,7 +540,7 @@ function PlaceStep({
             />
           </TabsContent>
         ))}
-      </Tabs>
+      </AddressTabs>
       <div>
         <Button onClick={onPlaced}>
           {t("places.connect.placed")}
