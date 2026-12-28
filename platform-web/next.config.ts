@@ -170,7 +170,7 @@ const nextConfig: NextConfig = {
       }))
       .concat({
         source: "/console/sessions",
-        destination: "/console/settings/profile",
+        destination: "/console/account",
         permanent: false,
       });
   },

@@ -21,7 +21,10 @@ import { siteUrl } from "@/lib/site-url";
 import { SIGN_IN_METHODS_PATH } from "@garam/platform-sdk-ts/return-path";
 
 import { SettingsScreen } from "../../_components/settings/screen";
-import { DeleteAccount, type Deleting } from "./_components/delete-account";
+import {
+  DeleteAccount,
+  type Deleting,
+} from "../../_components/account/delete-account";
 import { ProfileScreen } from "./_components/profile-screen";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -97,12 +100,15 @@ export default async function ProfilePage({ searchParams }: Props) {
         methods={siteUrl(SIGN_IN_METHODS_PATH)}
         sessions={sessions}
         hasPassword={user?.hasPassword === true}
+        shown={user?.grn}
         photo={user?.photo}
         photoUploads={user?.photoUploads === true}
         closing={
           env.GARAM_ACCOUNT_DELETION
-            ? sessions && (
+            ? sessions &&
+              user && (
                 <DeleteAccount
+                  shown={user.grn}
                   signIn={signInAgainPath(DELETE_ACCOUNT_PATH)}
                   deleting={asked ? await readDeleting(sessions, orgs) : null}
                 />

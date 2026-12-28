@@ -15,7 +15,7 @@ import { refuseUnsent } from "@/lib/unsent-action";
 const initialState: ChangePasswordState = { status: "idle" };
 
 /** The current password and the new one, for an account that has one. */
-export function ChangePasswordForm() {
+export function ChangePasswordForm({ shown }: { shown?: string }) {
   const t = useTranslator();
   const [state, action, pending] = useActionState(
     refuseUnsent(changePassword),
@@ -23,6 +23,7 @@ export function ChangePasswordForm() {
   );
   return (
     <form action={action} className="flex max-w-sm flex-col gap-3">
+      <input type="hidden" name="shown" value={shown ?? ""} />
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="currentPassword">{t("console.password.current")}</Label>
         <Input

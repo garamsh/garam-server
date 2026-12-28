@@ -147,8 +147,8 @@ describe("the page of the ways to sign in", () => {
       "Another way",
     ]);
     expect(
-      screen.getByRole("link", { name: "Back to settings" }),
-    ).toHaveAttribute("href", "/console/settings/profile");
+      screen.getByRole("link", { name: "Back to my account" }),
+    ).toHaveAttribute("href", "/console/account");
   });
 
   it("takes the only way off no account", async () => {
@@ -609,5 +609,58 @@ describe("the page of the ways to sign in", () => {
         "사용자 이름으로 로그인한 기기는 로그아웃되고, 비밀번호도 지워집니다.",
       ),
     ).toBeInTheDocument();
+  });
+
+  it("stops where the browser is signed in as another than the screen that led here", async () => {
+    garam({ user: bob });
+    await open({ remove: "google", shown: alice.grn, account: alice.grn });
+
+    expect(title()).toHaveTextContent(
+      "This browser is signed in to a different account",
+    );
+    expect(screen.getByText("Account: Bob")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "Back to my account" }),
+    ).toHaveAttribute(
+      "href",
+      `/console/account?${new URLSearchParams({ account: alice.grn })}`,
+    );
+  });
+
+  it("names the account it disconnects from, and keeps the accounts named", async () => {
+    const kept = { shown: alice.grn, account: alice.grn };
+    garam();
+    await open({ remove: "email", ...kept });
+
+    expect(screen.getByText(`Account: ${alice.nickname}`)).toBeInTheDocument();
+    await userEvent.setup().click(button("Disconnect"));
+
+    await waitFor(() =>
+      expect(router.replace).toHaveBeenCalledWith(
+        `/sign-in-methods?${new URLSearchParams(kept)}`,
+      ),
+    );
+    expect(
+      await screen.findByRole("link", { name: "Back to my account" }),
+    ).toHaveAttribute(
+      "href",
+      `/console/account?${new URLSearchParams({ account: alice.grn })}`,
+    );
+  });
+
+  it("keeps the accounts named through signing in", async () => {
+    server.use(...signedOut());
+    const params = {
+      add: "google",
+      shown: alice.grn,
+      account: alice.grn,
+    };
+
+    await expect(open({ ...params, other: "x" })).rejects.toThrow(
+      `NEXT_REDIRECT:/login?${new URLSearchParams({
+        next: `/sign-in-methods?${new URLSearchParams(params)}`,
+      })}`,
+    );
   });
 });

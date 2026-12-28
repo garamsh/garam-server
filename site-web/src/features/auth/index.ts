@@ -10,6 +10,7 @@ export { lookupHeldSignIn, type HeldSignIn } from "./api/held-sign-in";
 export { listProviders } from "./api/list-providers";
 export { listMySignIns, type SignInWay } from "./api/sign-in-ways";
 export { AuthCard, AuthTitle } from "./components/auth-card";
+export { AUTH_WORDS } from "./words";
 export { ClosingAccount } from "./components/closing-account";
 export { HeldSignInCard } from "./components/held-sign-in-card";
 export { PasswordSignInReveal } from "./components/password-sign-in-reveal";

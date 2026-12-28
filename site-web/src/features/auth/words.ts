@@ -105,7 +105,8 @@ export const AUTH_WORDS = {
     elsewhereBody: ({ by }: Named) =>
       `It was made with ${by}. Sign in to it to add a password.`,
     ways: "Sign-in methods",
-    backToSettings: "Back to settings",
+    backToAccount: "Back to my account",
+    otherAccount: "This browser is signed in to a different account",
     backToWays: "Back to sign-in methods",
     add: "Connect",
     adding: "Connecting…",
@@ -231,7 +232,8 @@ export const AUTH_WORDS = {
     elsewhereBody: ({ by }: Named) =>
       `${by} 만든 계정입니다. 로그인한 뒤 비밀번호를 추가할 수 있습니다.`,
     ways: "로그인 방법",
-    backToSettings: "설정으로 돌아가기",
+    backToAccount: "내 계정으로 돌아가기",
+    otherAccount: "이 브라우저는 다른 계정으로 로그인되어 있습니다",
     backToWays: "로그인 방법으로 돌아가기",
     add: "연결",
     adding: "연결하는 중…",

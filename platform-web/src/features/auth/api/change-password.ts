@@ -11,6 +11,8 @@ import {
   refusal,
 } from "@/lib/garam";
 
+import { refusedForShown } from "./shown-account";
+
 /** What the password form shows: nothing yet, done, or why not. */
 export type ChangePasswordState =
   | { status: "idle" }
@@ -27,7 +29,8 @@ const REFUSALS = { 400: "length", 409: "none", 429: "tooMany" } as const;
 
 /**
  * Changes the signed-in person's password, which ends their other
- * sessions (ADR-0378). Neither password is put in the state answered.
+ * sessions (ADR-0378), where the browser is still signed in to the
+ * account the form says its screen was drawn for. Neither password is put in the state answered.
  */
 export async function changePassword(
   _state: ChangePasswordState,
@@ -38,6 +41,8 @@ export async function changePassword(
     newPassword: formData.get("newPassword"),
   });
   if (!parsed.success) return { status: "refused", why: "length" };
+  const refused = await refusedForShown(formData.get("shown"));
+  if (refused !== null) return { status: "error", message: refused };
   try {
     await garamFetch("/me/password", z.unknown(), {
       method: "PUT",
