@@ -315,8 +315,7 @@ func TestDeviceEnvelope_TwoAtOnceDoNotPassALimit(t *testing.T) {
 				go func() { sent <- w.service.Send(ctx, w.ada, "", w.phone.object.ID(), envelope, false) }()
 			}
 			require.Eventually(t, func() bool {
-				return countRows(t, w.pool, `SELECT count(*) FROM pg_stat_activity
-					WHERE datname = current_database() AND wait_event_type = 'Lock'`) == len(envelopes)
+				return queuedCount(t, w.pool, holder) == len(envelopes)
 			}, 10*time.Second, 20*time.Millisecond)
 			release()
 

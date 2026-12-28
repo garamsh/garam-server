@@ -75,7 +75,7 @@ func TestOperatorManagerLock_SettingAManagerWaitsForARegistrationNamingTheRecord
 		_, err := s.store.SetManager(ctx, managedOperator("aurora"), managedOperator("borealis"))
 		linked <- err
 	}()
-	awaitSettled(t, s.p, 1, returned(linked))
+	awaitSettled(t, s.p, []pgx.Tx{registration}, 1, returned(linked))
 	require.Empty(t, linked, "the link waits for the registration holding aurora")
 	require.NoError(t, registration.Commit(ctx))
 
@@ -108,7 +108,7 @@ func TestOperatorManagerLock_ARegistrationWaitsForALinkOnItsManager(t *testing.T
 		}
 		registered <- err
 	}()
-	awaitSettled(t, s.p, 1, returned(registered))
+	awaitSettled(t, s.p, []pgx.Tx{link}, 1, returned(registered))
 	require.Empty(t, registered, "the registration waits for the link holding aurora")
 	require.NoError(t, link.Commit(ctx))
 
