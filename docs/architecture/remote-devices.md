@@ -164,10 +164,13 @@ garam-server holds.
   only, and is named by no address. No card or work is drawn.
 - What is written in a chat shows how far it got (`outbox.ts`). A word
   its computer does not have yet is among the link's kept words, so it
-  is shown again after the page is opened anew, can be taken back, and
-  is named before the person signs out to reconnect. Words that did not
+  is shown again after the page is opened anew; while its computer or
+  garam cannot be reached it says that it waits and can be taken back.
+  One its computer received is drawn until it is among the chat's items,
+  the chat is opened again or an erase takes it. Words that did not
   arrive and whose chat is listed no longer are kept apart, on the
-  screen alone.
+  screen alone. Signing out, to reconnect or not, first names what was
+  not sent and what is still in an input box.
 
 ## Rationale
 

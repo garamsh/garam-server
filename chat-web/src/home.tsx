@@ -55,7 +55,8 @@ export function Home({
   const [, setChanges] = useState(0);
   const [picked, setPicked] = useState<{ host: string; chat: string }>();
   const [reading, setReading] = useState<Reading>();
-  const [asking, setAsking] = useState(false);
+  // What a dialog asks before this browser is signed out.
+  const [asking, setAsking] = useState<"again" | "out">();
   const linked = useRef<Link>(undefined);
   const open = useRef<Reading>(undefined);
   const [outbox, setOutbox] = useState<Outbox>();
@@ -136,6 +137,7 @@ export function Home({
   const pick = (host: string, chat: string) => {
     // No address names a chat: the history holds only that one is open.
     if (!picked) history.pushState({ chat: true }, "");
+    outbox?.reopened(host, chat);
     setPicked({ host, chat });
   };
 
@@ -188,9 +190,16 @@ export function Home({
       .then(() => outbox!.forget(one.id))
       .catch(() => {});
   const written = outbox?.all() ?? [];
-  const unsent = written.filter(
-    (one) => one.delivery === "waiting" || one.delivery === "not_delivered",
-  );
+  // All that signing out loses: what no computer has, and what is in a
+  // box still.
+  const unsent = [
+    ...written.filter(
+      (one) => one.delivery === "waiting" || one.delivery === "not_delivered",
+    ),
+    ...Object.entries(drafts)
+      .filter(([, text]) => text.trim())
+      .map(([id, text]) => ({ id, text })),
+  ];
   // Those whose chat is listed no longer are kept apart (spec 10.8).
   const apart = written.filter(
     (one) =>
@@ -222,13 +231,23 @@ export function Home({
       <button
         type="button"
         className="min-h-11 px-2 text-foreground underline underline-offset-4"
-        onClick={onSignOut}
+        onClick={() => (unsent.length > 0 ? setAsking("out") : onSignOut())}
       >
         {words.signOut}
       </button>
     </p>
   );
 
+  const dialog = asking && (
+    <Confirm
+      words={words}
+      kind={asking}
+      others={seen.hosts.length > 1}
+      unsent={unsent}
+      onCancel={() => setAsking(undefined)}
+      onConfirm={onSignOut}
+    />
+  );
   const card =
     seen.status === "parted"
       ? [undefined, words.olderList]
@@ -255,6 +274,7 @@ export function Home({
         </Card>
         <div className="mt-6">{who}</div>
         {children}
+        {dialog}
       </main>
     );
   }
@@ -311,7 +331,7 @@ export function Home({
               now={now}
               open={picked?.host === host.id ? picked.chat : undefined}
               onOpen={(chat) => pick(host.id, chat)}
-              onReconnect={() => setAsking(true)}
+              onReconnect={() => setAsking("again")}
             />
           ))}
           {apart.length > 0 && (
@@ -340,8 +360,9 @@ export function Home({
             chat={of?.chats.get(picked.chat)}
             bots={of?.bots}
             state={at && headState(words, at, of, now)}
-            box={at && boxOf(words, at, of, others, () => setAsking(true))}
+            box={at && boxOf(words, at, of, others, () => setAsking("again"))}
             writing={{
+              held: !at?.connected || lost,
               written: outbox?.of(picked.host, picked.chat) ?? [],
               draft: drafts[`${picked.host} ${picked.chat}`] ?? "",
               onDraft: (text) =>
@@ -358,15 +379,7 @@ export function Home({
           />
         )}
       </div>
-      {asking && (
-        <Confirm
-          words={words}
-          others={others}
-          unsent={unsent}
-          onCancel={() => setAsking(false)}
-          onConfirm={onSignOut}
-        />
-      )}
+      {dialog}
     </div>
   );
 }

@@ -36,6 +36,8 @@ function face(bot: Bot | undefined, id: string, size: number) {
 }
 
 export type Writing = {
+  /** Its computer, or garam, cannot be reached now. */
+  held: boolean;
   /** The words of this chat that are not yet among its items. */
   written: Written[];
   /** What is in the box, kept while another chat is open. */
@@ -84,8 +86,7 @@ export function Conversation({
   const scroll = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
   const last = items.at(-1);
-  const shown = new Set(items.map((item) => item.sentId));
-  const written = writing.written.filter((one) => !shown.has(one.id));
+  const { written } = writing;
   useEffect(() => {
     const el = scroll.current;
     if (el && atEnd.current) el.scrollTop = el.scrollHeight;
@@ -297,7 +298,9 @@ function Under({
   box: boolean;
 }) {
   const act = "min-h-11 px-1 underline underline-offset-4 text-foreground";
+  // While its computer can be reached, its answer is soon enough.
   if (one.delivery === "received") return null;
+  if (one.delivery === "waiting" && !writing.held) return null;
   return (
     <p className="flex items-center gap-2 text-caption text-muted-foreground">
       {one.delivery === "waiting"

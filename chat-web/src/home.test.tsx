@@ -401,6 +401,8 @@ const receipt = async (w: World, id: string, outcome: string) =>
     ),
   );
 
+const off = (w: World) => w.say("device", { device: w.pc, connected: false });
+
 const sentId = (w: World) => asked(w, "chat.write")[0].word.id;
 
 test("what is written is said to the chat, and waits for it", async () => {
@@ -410,8 +412,11 @@ test("what is written is said to the chat, and waits for it", async () => {
     chat: "c",
     text: "Do it",
   });
+  await vi.waitFor(() => expect((box() as HTMLTextAreaElement).value).toBe(""));
+  // Its computer can be reached: nothing is said of it yet.
+  expect(screen.queryByText(words.sendWaits)).toBeNull();
+  off(w);
   expect(await screen.findByText(words.sendWaits)).toBeTruthy();
-  expect((box() as HTMLTextAreaElement).value).toBe("");
 
   await receipt(w, sentId(w), "received");
   await vi.waitFor(() =>
@@ -422,6 +427,7 @@ test("what is written is said to the chat, and waits for it", async () => {
 
 test("words that wait can be taken back", async () => {
   const w = await written();
+  off(w);
 
   await userEvent.click(
     await screen.findByRole("button", { name: words.takeBack }),
@@ -459,8 +465,11 @@ test("a receipt that comes before its send is over is known", async () => {
   await userEvent.type(box(), "Do it{Enter}");
   await vi.waitFor(() => expect(asked(w, "chat.write")).toHaveLength(1));
   expect((box() as HTMLTextAreaElement).value).toBe("");
+  off(w);
   const took = w.hold();
-  await userEvent.click(screen.getByRole("button", { name: words.takeBack }));
+  await userEvent.click(
+    await screen.findByRole("button", { name: words.takeBack }),
+  );
   sent();
   await vi.waitFor(() => expect(asked(w, "chat.take_back")).toHaveLength(1));
   await receipt(w, asked(w, "chat.take_back")[0].word.id, "taken_back");
@@ -517,7 +526,8 @@ test("words garam has not taken are here after the page opens anew", async () =>
   await userEvent.click(await screen.findByRole("button", { name: /Plans/ }));
 
   expect(await screen.findByText("Later")).toBeTruthy();
-  expect(screen.getByText(words.sendWaits)).toBeTruthy();
+  off(w);
+  expect(await screen.findByText(words.sendWaits)).toBeTruthy();
 });
 
 test("signing out to reconnect shows what would be lost", async () => {
@@ -553,4 +563,137 @@ test("what was erased before it arrived is kept apart", async () => {
     within(apart).getByRole("button", { name: words.discard }),
   );
   expect(screen.queryByRole("region", { name: words.apart })).toBeNull();
+});
+
+const erase = async (w: World, data: Record<string, unknown>) =>
+  w.say("envelope", await w.seal("latest", "erase", { number: 1, ...data }));
+
+const said = () => screen.queryByText("Do it");
+
+// Its computer has the words: the line that they wait goes.
+const had = async (w: World) => {
+  off(w);
+  await screen.findByText(words.sendWaits);
+  await receipt(w, sentId(w), "received");
+  await vi.waitFor(() =>
+    expect(screen.queryByText(words.sendWaits)).toBeNull(),
+  );
+};
+
+test("words garam cannot be reached for say that they wait", async () => {
+  const w = await written();
+  const fetch = w.fetch;
+  vi.stubGlobal("fetch", (path: string, init?: RequestInit) =>
+    path.includes("/stream")
+      ? Promise.resolve(new Response(null, { status: 503 }))
+      : fetch(path, init),
+  );
+
+  w.break();
+
+  expect(await screen.findByText(words.sendWaits, {}, soon)).toBeTruthy();
+});
+
+test("received words are not drawn again once the chat is opened anew", async () => {
+  const w = await written();
+  await had(w);
+  expect(said()).toBeTruthy();
+
+  await userEvent.click(screen.getByRole("button", { name: words.back }));
+  await vi.waitFor(() => expect(said()).toBeNull());
+  await userEvent.click(screen.getByRole("button", { name: /Plans/ }));
+
+  await screen.findByRole("button", { name: words.back });
+  expect(said()).toBeNull();
+});
+
+test("words once among the items are gone with their item", async () => {
+  const w = await written();
+  w.say(
+    "envelope",
+    await w.seal("live", "chat.page", {
+      chat: "c",
+      change: 101,
+      items: [message(2, { from: "owner", text: "Do it", sentId: sentId(w) })],
+      more: false,
+    }),
+  );
+  await vi.waitFor(() => expect(screen.getAllByText("Do it")).toHaveLength(1));
+  await vi.waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+
+  await erase(w, { items: [{ kind: "message", id: "m2" }] });
+
+  await vi.waitFor(() => expect(said()).toBeNull());
+});
+
+test.each([
+  ["the chat", { items: [{ kind: "chat", id: "c" }] }],
+  ["all of it", { items: [], all: true }],
+])("an erase of %s takes its received words", async (_, data) => {
+  const w = await written();
+  await had(w);
+
+  await erase(w, data);
+
+  await vi.waitFor(() => expect(said()).toBeNull());
+});
+
+test("what a computer had and will not do is kept apart", async () => {
+  const w = await written();
+  await had(w);
+
+  await erase(w, {
+    items: [{ kind: "chat", id: "c" }],
+    undelivered: [sentId(w)],
+  });
+
+  const apart = await screen.findByRole("region", { name: words.apart });
+  expect(within(apart).getByText("Do it")).toBeTruthy();
+});
+
+test("reconnecting names what is still in a box", async () => {
+  const w = await opened();
+  await page(w, [message(1)]);
+  await screen.findByText("message 1");
+  await userEvent.type(box(), "Half said");
+
+  await refuse(w, "released");
+  await screen.findByText(words.releasedTitle("Desk"));
+  await userEvent.click(
+    screen.getAllByRole("button", { name: words.reconnect })[0],
+  );
+
+  const ask = screen.getByRole("dialog");
+  expect(within(ask).getByText("Half said")).toBeTruthy();
+});
+
+test("signing out asks where words would be lost, and copies them", async () => {
+  const w = await opened();
+  await page(w, [message(1)]);
+  await screen.findByText("message 1");
+  await userEvent.type(box(), "Half said");
+
+  await userEvent.click(screen.getByRole("button", { name: words.signOut }));
+
+  const ask = screen.getByRole("dialog");
+  expect(signOut).not.toHaveBeenCalled();
+  expect(within(ask).getByText(words.signOutTitle)).toBeTruthy();
+  const copy = within(ask).getByRole("button", { name: words.copy });
+  const user = userEvent.setup();
+  await user.click(copy);
+  expect(await navigator.clipboard.readText()).toBe("Half said");
+  await vi.waitFor(() => expect(copy.textContent).toBe(""));
+  await userEvent.click(
+    within(ask).getByRole("button", { name: words.signOut }),
+  );
+  expect(signOut).toHaveBeenCalled();
+});
+
+test("signing out with nothing to lose asks nothing", async () => {
+  await opened();
+
+  await userEvent.click(screen.getByRole("button", { name: words.signOut }));
+
+  expect(signOut).toHaveBeenCalled();
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
