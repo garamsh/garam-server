@@ -145,8 +145,11 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
         <p>
           When you sign in with Google or Apple, garam also keeps a hash of the
           email address they verified, so that an invitation sent to another
-          address can&rsquo;t be accepted by your account. An Apple private
-          relay address is not used to judge invitations.
+          address can&rsquo;t be accepted by your account, to tell someone who
+          has proven that address how the accounts with it sign in, and to check
+          that an account is yours when you add a way to sign in. An Apple
+          private relay address is kept as a hash too, and is not used to judge
+          invitations.
         </p>
         <p>
           If mail to an address bounces for good, or it is marked as spam, garam
@@ -353,8 +356,10 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
           </li>
           <li>
             Apple (iPhone) and Google (Android): where the phone app asks for
-            notices, they deliver them to the phone. They are sent the push
-            token and one fixed sentence, and nothing of a chat.
+            notices, they deliver them to the phone. garam sends them the push
+            token and one fixed sentence, and nothing of a chat. On Android the
+            Firebase messaging in the app also sends Google an installation
+            identifier and the like (see below).
           </li>
         </List>
       </Part>
@@ -429,7 +434,12 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
           </li>
           <li>
             What: the push token and one fixed sentence (&ldquo;새 메시지&rdquo;
-            or &ldquo;New message&rdquo;).
+            or &ldquo;New message&rdquo;). On Android the Firebase messaging in
+            the app also sends Google: a Firebase installation identifier (a
+            value made for each installation), the app&rsquo;s version, the
+            operating system&rsquo;s version, the device&rsquo;s name, model,
+            brand and form factor, where the app was installed from, and the
+            Firebase libraries it uses with their versions.
           </li>
           <li>
             To whom: Apple Inc. (
@@ -482,7 +492,9 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
             Why and how long: to deliver notices, for as long as Apple&rsquo;s
             and Google&rsquo;s terms say. An unused Android registration token
             expires after 270 days. An Android notice that cannot be delivered
-            is dropped after a day.
+            is dropped after a day. A Firebase installation identifier is kept
+            until it has been unused for 270 days or its deletion is asked for,
+            and is then removed within 180 days.
           </li>
           <li>
             To refuse: do not allow garam&rsquo;s notices on your phone. All but

@@ -124,8 +124,11 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
         </p>
         <p>
           Google이나 Apple로 로그인하면 garam은 그쪽이 확인한 이메일 주소의
-          해시도 둡니다. 다른 주소로 보낸 초대를 그 계정이 받지 못하게 하려는
-          것입니다. Apple의 비공개 중계 주소는 초대를 가리는 데 쓰지 않습니다.
+          해시도 둡니다. 다른 주소로 보낸 초대를 그 계정이 받지 못하게 하고, 그
+          주소를 확인받은 사람에게 그 주소의 계정이 어느 방법으로 로그인하는지
+          알려 주며, 로그인 방법을 더할 때 계정의 주인인지 확인하려는 것입니다.
+          Apple의 비공개 중계 주소도 해시를 두지만 초대를 가리는 데는 쓰지
+          않습니다.
         </p>
         <p>
           보낸 메일이 영구히 반송되거나 스팸으로 신고되면, garam은 그 주소에
@@ -304,8 +307,10 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
           </li>
           <li>
             Apple(iPhone)과 Google(Android): 휴대폰 앱이 알림을 달라고 하면 그
-            알림을 휴대폰에 전달합니다. 보내는 것은 푸시 토큰과 정해진 한
-            문장뿐이며 대화 내용은 담지 않습니다.
+            알림을 휴대폰에 전달합니다. garam이 보내는 것은 푸시 토큰과 정해진
+            한 문장뿐이며 대화 내용은 담지 않습니다. Android에서는 앱에 든
+            Firebase 메시징이 설치 식별자 같은 것을 Google에 보냅니다(아래에
+            적었습니다).
           </li>
         </List>
       </Part>
@@ -371,7 +376,10 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
           </li>
           <li>
             항목: 푸시 토큰과 정해진 한 문장(&ldquo;새 메시지&rdquo; 또는
-            &ldquo;New message&rdquo;).
+            &ldquo;New message&rdquo;). Android에서는 앱에 든 Firebase 메시징이
+            Google에 보내는 것도 있습니다: Firebase 설치 식별자(설치마다 만드는
+            값), 앱 버전, 운영체제 버전, 기기 이름과 모델, 제조사, 기기 종류,
+            앱을 설치해 준 곳, 쓰는 Firebase 도구와 그 버전.
           </li>
           <li>
             받는 곳: Apple Inc.(
@@ -421,8 +429,9 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
           <li>때와 방법: 알림을 보낼 때마다 통신망으로.</li>
           <li>
             목적과 보유 기간: 알림 전달. Apple과 Google의 약관이 정한 동안. 쓰지
-            않는 Android 등록 토큰은 270일 뒤 만료됩니다. 전하지 못한 Android
-            알림은 하루가 지나면 버려집니다.
+            않는 Android 등록 토큰은 270일 뒤 만료됩니다. Firebase 설치 식별자는
+            270일 동안 쓰지 않거나 지워 달라고 할 때까지 두고, 그 뒤 180일 안에
+            지웁니다. 전하지 못한 Android 알림은 하루가 지나면 버려집니다.
           </li>
           <li>
             거부하려면: 휴대폰에서 garam의 알림을 허용하지 않으면 됩니다. 알림
