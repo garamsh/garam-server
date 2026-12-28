@@ -20,6 +20,7 @@ cp tooling/ci/affected.sh "$repo/tooling/ci/"
 export AFFECTED_OWN_JOB=web
 export AFFECTED_IMAGE_GROUP=page
 export AFFECTED_JOINED=lib
+export AFFECTED_SCREENS=web
 cat >"$repo/tooling/ci/modules" <<'TABLE'
 # A comment, and a blank line after it.
 
@@ -371,6 +372,33 @@ grep -qF '"target":"part-1of2"' "$scratch/github-output" \
 unset AFFECTED_DEFER
 export AFFECTED_OWN_JOB=web AFFECTED_JOINED=lib
 
+# A change to what a screen is drawn from, its browser suite's files and
+# the lockfile among it, keeps that suite before the merge. A slow module
+# that draws no screen still waits.
+export AFFECTED_DEFER='lib web'
+for path in web/index.ts web/e2e/page.spec.ts pnpm-lock.yaml; do
+	cases=$((cases + 1))
+	rm -f "$scratch/github-output"
+	change "$path" lib/lib.go
+	has "affected: the browser suites run before the merge — screen changed ($path)"
+	has 'affected: suites of lib waits for dev'
+	selects 'suites=[]'
+	selects 'sharded=["web"]'
+	selects 'full=false'
+	grep -qF '"target":"part-2of2"' "$scratch/github-output" \
+		|| fail "a change to $path left the browser suite to dev: $(cat "$scratch/github-output")"
+done
+
+# A document or a unit test of a screen module changes no screen.
+for path in web/README.md web/index.test.ts; do
+	cases=$((cases + 1))
+	rm -f "$scratch/github-output"
+	change "$path" lib/lib.go
+	selects 'stack-suites=[]'
+	grep -q 'screen changed' "$out" && fail "$path was taken for a screen: $(cat "$out")"
+done
+unset AFFECTED_DEFER
+
 # A document or a test on such a path is one, and an ordinary file runs
 # only what it reaches.
 cases=$((cases + 1))
@@ -406,6 +434,14 @@ if (cd "$repo" && AFFECTED_IMAGE_GROUP=gone tooling/ci/affected.sh HEAD) >"$out"
 	fail "an unlisted image was grouped: $(cat "$out")"
 fi
 has 'affected: AFFECTED_IMAGE_GROUP names gone, and the root Makefile has no IMAGE_CHECK_gone'
+
+# A screen module the table does not list is refused, so one renamed
+# there does not lose its browser suite before the merge unseen.
+cases=$((cases + 1))
+if (cd "$repo" && AFFECTED_SCREENS=gone tooling/ci/affected.sh HEAD) >"$out" 2>&1; then
+	fail "an unlisted module was taken for a screen: $(cat "$out")"
+fi
+has 'affected: AFFECTED_SCREENS names gone, and tooling/ci/modules lists no such module'
 
 # A module inside another's folder owns its own files, as platform/yjs
 # inside platform: a change there selects it, and the outer module only
