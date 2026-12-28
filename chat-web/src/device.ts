@@ -19,7 +19,7 @@ import {
 } from "@garam/remote-ts/keys";
 import { Refusal, refuse } from "@garam/remote-ts/refusal";
 
-import { locked, run } from "./store";
+import { forgetPeers, locked, run } from "./store";
 
 /** Why the page takes no list, beyond the specification's refusals. */
 export class NotTaken extends Error {
@@ -107,6 +107,7 @@ export function kept(account: string): Promise<Kept | undefined> {
 export function forgetAll(): Promise<void> {
   return locked(async () => {
     await run("browsers", "readwrite", (on) => on.clear());
+    await run("peers", "readwrite", (on) => on.clear());
   });
 }
 
@@ -120,6 +121,7 @@ export function forget({ account, id }: Kept): Promise<void> {
       };
       return again;
     });
+    await forgetPeers(id);
   });
 }
 
@@ -196,6 +198,7 @@ export function follow(
       return again;
     });
     if (!written) return undefined;
+    if (gone) await forgetPeers(held.id);
     return gone ? "removed" : record;
   });
 }
@@ -214,6 +217,7 @@ export function leaveOthers(
     for (const other of all.filter((one) => one.account !== account)) {
       await give(other.leaving);
       await run("browsers", "readwrite", (on) => on.delete(other.account));
+      await forgetPeers(other.id);
     }
   });
 }

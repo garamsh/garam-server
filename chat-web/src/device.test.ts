@@ -195,3 +195,24 @@ test("a wrong number is counted though its step is refused", async () => {
 
   expect(await counting((tries) => tries.wrong.length)).toBe(2);
 });
+
+test("a database from before the numbers keeps its browsers", async () => {
+  await new Promise<void>((resolve) => {
+    const opening = indexedDB.open("garam-chat", 1);
+    opening.onupgradeneeded = () => {
+      opening.result.createObjectStore("browsers", { keyPath: "account" });
+      opening.result.createObjectStore("tries");
+    };
+    opening.onsuccess = () => {
+      const database = opening.result;
+      const writing = database.transaction("browsers", "readwrite");
+      writing.objectStore("browsers").put({ account: ACCOUNT, id: "a" });
+      writing.oncomplete = () => {
+        database.close();
+        resolve();
+      };
+    };
+  });
+
+  expect((await kept(ACCOUNT))?.id).toBe("a");
+});

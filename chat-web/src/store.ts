@@ -5,14 +5,21 @@
 
 const NAME = "garam-chat";
 
-/** The stores: the browsers by account, and the wrong numbers typed. */
-export type Store = "browsers" | "tries";
+/**
+ * The stores: the browsers by account, the wrong numbers typed, and the
+ * numbers kept of each device this browser exchanges words with. No
+ * conversation is kept.
+ */
+export type Store = "browsers" | "tries" | "peers";
 
 function open(): Promise<IDBDatabase> {
-  const opening = indexedDB.open(NAME, 1);
-  opening.onupgradeneeded = () => {
-    opening.result.createObjectStore("browsers", { keyPath: "account" });
-    opening.result.createObjectStore("tries");
+  const opening = indexedDB.open(NAME, 2);
+  opening.onupgradeneeded = (event) => {
+    if (event.oldVersion < 1) {
+      opening.result.createObjectStore("browsers", { keyPath: "account" });
+      opening.result.createObjectStore("tries");
+    }
+    opening.result.createObjectStore("peers");
   };
   return new Promise((resolve, reject) => {
     opening.onsuccess = () => resolve(opening.result);
@@ -45,6 +52,39 @@ export async function run<T>(
   } finally {
     database.close();
   }
+}
+
+/**
+ * Runs what `work` asks of several stores in one transaction, so that
+ * nothing comes between what it reads and what it writes. `work` asks
+ * for its first request and the rest follow from the answers.
+ */
+export async function together(
+  stores: Store[],
+  work: (on: IDBTransaction) => void,
+): Promise<void> {
+  const database = await open();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction(stores, "readwrite", {
+        durability: "strict",
+      });
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () =>
+        reject(transaction.error ?? new Error(`${stores}: not written`));
+      work(transaction);
+    });
+  } finally {
+    database.close();
+  }
+}
+
+/** Forgets the numbers that were counted under a browser's ID. */
+export async function forgetPeers(id: string): Promise<void> {
+  // Every key [id, other] sorts between these two.
+  await run("peers", "readwrite", (on) =>
+    on.delete(IDBKeyRange.bound([id], [id, []])),
+  );
 }
 
 /**
