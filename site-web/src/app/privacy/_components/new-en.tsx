@@ -491,14 +491,13 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
           <li>When and how: over the network, each time a notice is sent.</li>
           <li>
             Why and how long: to deliver notices. An unused Android registration
-            token expires after 270 days. An Android notice that cannot be
-            delivered is dropped after a day, and Apple says it may keep an
-            iPhone notice for 30 days at most. A Firebase installation
-            identifier whose deletion is asked for is removed within 180 days.
-            Google also deletes one that has been unused for 270 days, and does
-            not say how long it then takes to leave its systems. Apple does not
-            say how long it keeps a push token, nor Google how long it keeps the
-            app&rsquo;s version and the device details (checked on 2026-12-28).
+            token expires after 270 days. A notice that cannot be delivered is
+            dropped after a day. A Firebase installation identifier whose
+            deletion is asked for is removed within 180 days. Google also
+            deletes one that has been unused for 270 days, and does not say how
+            long it then takes to leave its systems. Apple does not say how long
+            it keeps a push token, nor Google how long it keeps the app&rsquo;s
+            version and the device details (checked on 2026-12-28).
           </li>
           <li>
             To refuse: do not allow garam&rsquo;s notices on your phone. All but
