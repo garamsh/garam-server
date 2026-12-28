@@ -3,7 +3,13 @@ import "fake-indexeddb/auto";
 
 import { locks } from "node:worker_threads";
 
-import { cleanup, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -25,6 +31,10 @@ beforeEach(() => {
     value: locks,
     configurable: true,
   });
+  // jsdom has the dialog and not its opening.
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
   signOut.mockClear();
   gone.mockClear();
 });
@@ -127,6 +137,21 @@ test("a released browser keeps its list and can sign out", async () => {
   await userEvent.click(
     await screen.findByRole("button", { name: words.reconnect }),
   );
+  // It asks first, and nothing is done when that is cancelled.
+  const ask = screen.getByRole("dialog");
+  expect(ask.textContent).not.toContain(words.againOthers);
+  await userEvent.click(
+    within(ask).getByRole("button", { name: words.cancel }),
+  );
+  fireEvent(ask, new Event("close"));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(signOut).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button", { name: words.reconnect }));
+  await userEvent.click(
+    within(screen.getByRole("dialog")).getByRole("button", {
+      name: words.reconnect,
+    }),
+  );
 
   expect(screen.getByText(words.released)).toBeTruthy();
   expect(screen.getByText("Plans")).toBeTruthy();
@@ -191,3 +216,165 @@ test(
   },
   BLINK + 6000,
 );
+
+type Sent = { place: number; change?: number } & Record<string, unknown>;
+
+const message = (place: number, more: Partial<Sent> = {}): Sent => ({
+  place,
+  change: place,
+  id: `m${place}`,
+  from: "bot",
+  at: Date.now(),
+  text: `message ${place}`,
+  ...more,
+});
+
+const asked = (w: World, name: string) =>
+  w.got.filter((one) => one.word.word === name);
+
+async function page(
+  w: World,
+  items: Sent[],
+  given: { more?: boolean; answers?: number } = {},
+) {
+  const name = "chat.get";
+  const count = given.answers ?? 1;
+  await vi.waitFor(() => expect(asked(w, name).length).toBe(count));
+  w.say(
+    "envelope",
+    await w.seal(
+      "live",
+      "chat.page",
+      { chat: "c", change: 100, items, more: given.more ?? false },
+      { answers: asked(w, name)[count - 1].word.id },
+    ),
+  );
+}
+
+async function opened() {
+  const w = await drawn();
+  await view(w);
+  await userEvent.click(await screen.findByRole("button", { name: /Plans/ }));
+  return w;
+}
+
+test("a chat that is opened is asked for, watched and read", async () => {
+  const w = await opened();
+
+  await page(w, [
+    message(1, { from: "owner", text: "Hello" }),
+    message(2, { text: "**Hi** there" }),
+    { place: 3, change: 3, line: "stays_on_host" },
+  ]);
+
+  expect((await screen.findByText("Hi")).closest("strong")).not.toBeNull();
+  expect(screen.getByText("Hello")).toBeTruthy();
+  expect(screen.getByText(words.staysOnHost)).toBeTruthy();
+  await vi.waitFor(() => {
+    expect(asked(w, "chat.open")[0].word.data).toEqual({ chat: "c" });
+    expect(asked(w, "chat.read")[0].word.data).toEqual({
+      chat: "c",
+      place: 3,
+    });
+  });
+});
+
+test("back closes the open chat", async () => {
+  await opened();
+
+  await userEvent.click(screen.getByRole("button", { name: words.back }));
+
+  await vi.waitFor(() =>
+    expect(screen.queryByRole("button", { name: words.back })).toBeNull(),
+  );
+});
+
+test("earlier messages are asked for before the lowest held", async () => {
+  const w = await opened();
+  await page(w, [message(9)], { more: true });
+
+  await userEvent.click(
+    await screen.findByRole("button", { name: words.older }),
+  );
+  await page(w, [message(8)], { answers: 2 });
+
+  expect(asked(w, "chat.get")[1].word.data).toEqual({
+    chat: "c",
+    before: 9,
+  });
+  expect(await screen.findByText("message 8")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: words.older })).toBeNull();
+});
+
+test("a cut text is read on", async () => {
+  const w = await opened();
+  await page(w, [message(1, { text: "half ", textBytes: 9 })]);
+
+  await userEvent.click(
+    await screen.findByRole("button", { name: words.readMore }),
+  );
+  await vi.waitFor(() => expect(asked(w, "message.get")).toHaveLength(1));
+  expect(asked(w, "message.get")[0].word.data).toEqual({
+    chat: "c",
+    message: "m1",
+    from: 5,
+  });
+  w.say(
+    "envelope",
+    await w.seal(
+      "live",
+      "message.part",
+      { chat: "c", message: "m1", from: 5, text: "done", textBytes: 9 },
+      { answers: asked(w, "message.get")[0].word.id },
+    ),
+  );
+
+  expect(await screen.findByText("half done")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: words.readMore })).toBeNull();
+});
+
+test("a chat its computer no longer serves is taken off", async () => {
+  const w = await opened();
+  await page(w, [message(1)]);
+  await screen.findByText("message 1");
+
+  await vi.waitFor(() => expect(asked(w, "chat.open")).toHaveLength(1));
+  w.say(
+    "envelope",
+    await w.seal(
+      "live",
+      "refused",
+      { reason: "unknown" },
+      { answers: asked(w, "chat.open")[0].word.id },
+    ),
+  );
+
+  expect(await screen.findByText(words.chatGone)).toBeTruthy();
+  expect(screen.queryByText("message 1")).toBeNull();
+});
+
+test("web access off takes the open chat off and says why", async () => {
+  const w = await opened();
+  await page(w, [message(1)]);
+  await screen.findByText("message 1");
+
+  await refuse(w, "web_off");
+
+  expect(await screen.findByText(words.webOffTitle("Desk"))).toBeTruthy();
+  expect(screen.queryByText("message 1")).toBeNull();
+  // Nothing of the chat is named: its head says the computer's state.
+  expect(
+    screen.getByRole("heading", { level: 1, name: /Desk/ }).textContent,
+  ).toBe(`Desk, ${words.webOff}`);
+});
+
+test("a released browser reads what it has and says why", async () => {
+  const w = await opened();
+  await page(w, [message(1)]);
+  await screen.findByText("message 1");
+
+  await refuse(w, "released");
+
+  expect(await screen.findByText(words.releasedTitle("Desk"))).toBeTruthy();
+  expect(screen.getByText("message 1")).toBeTruthy();
+});

@@ -19,11 +19,11 @@ importers:
   chat-web:
     dependencies:
       '@garam/design':
-        specifier: github:garamsh/garam#8890be242e0faa1bee7e9d4c235f07ea1f557c75&path:/lib/design
-        version: https://codeload.github.com/garamsh/garam/tar.gz/8890be242e0faa1bee7e9d4c235f07ea1f557c75#path:/lib/design(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(next@16.5.3(@opentelemetry/api@1.9.1)(@playwright/test@1.62.1)(@types/node@24.13.3)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(tailwindcss@4.3.3)
+        specifier: github:garamsh/garam#c714a63aa29b06b9704a1a6f453bb2f8a4d5e2b5&path:/lib/design
+        version: https://codeload.github.com/garamsh/garam/tar.gz/c714a63aa29b06b9704a1a6f453bb2f8a4d5e2b5#path:/lib/design(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(next@16.5.3(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.62.1)(@types/node@24.13.3)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(tailwindcss@4.3.3)
       '@garam/remote-ts':
-        specifier: github:garamsh/garam#8890be242e0faa1bee7e9d4c235f07ea1f557c75&path:/lib/remote-ts
-        version: https://codeload.github.com/garamsh/garam/tar.gz/8890be242e0faa1bee7e9d4c235f07ea1f557c75#path:/lib/remote-ts
+        specifier: github:garamsh/garam#c714a63aa29b06b9704a1a6f453bb2f8a4d5e2b5&path:/lib/remote-ts
+        version: https://codeload.github.com/garamsh/garam/tar.gz/c714a63aa29b06b9704a1a6f453bb2f8a4d5e2b5#path:/lib/remote-ts
       lucide-react:
         specifier: 1.28.0
         version: 1.28.0(react@19.2.4)
@@ -888,8 +888,8 @@ packages:
     peerDependencies:
       next: 16.5.3
 
-  '@garam/remote-ts@https://codeload.github.com/garamsh/garam/tar.gz/8890be242e0faa1bee7e9d4c235f07ea1f557c75#path:/lib/remote-ts':
-    resolution: {gitHosted: true, integrity: sha512-+lkgK5A5e1zPDUPBvfYg2H7pIaQkR5U1IMyKBFoX8uEqEhJ5WZLpy0Fnmq4I7IkWQJZLiXuewvTEvppzVbc1dA==, path: /lib/remote-ts, tarball: https://codeload.github.com/garamsh/garam/tar.gz/8890be242e0faa1bee7e9d4c235f07ea1f557c75}
+  '@garam/remote-ts@https://codeload.github.com/garamsh/garam/tar.gz/c714a63aa29b06b9704a1a6f453bb2f8a4d5e2b5#path:/lib/remote-ts':
+    resolution: {gitHosted: true, path: /lib/remote-ts, tarball: https://codeload.github.com/garamsh/garam/tar.gz/c714a63aa29b06b9704a1a6f453bb2f8a4d5e2b5}
     version: 0.0.0
 
   '@humanfs/core@0.19.2':
@@ -6768,7 +6768,7 @@ snapshots:
       server-only: 0.0.1
       zod: 4.6.7
 
-  '@garam/remote-ts@https://codeload.github.com/garamsh/garam/tar.gz/8890be242e0faa1bee7e9d4c235f07ea1f557c75#path:/lib/remote-ts': {}
+  '@garam/remote-ts@https://codeload.github.com/garamsh/garam/tar.gz/c714a63aa29b06b9704a1a6f453bb2f8a4d5e2b5#path:/lib/remote-ts': {}
 
   '@humanfs/core@0.19.2':
     dependencies:
