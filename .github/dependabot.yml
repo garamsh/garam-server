@@ -209,6 +209,10 @@ updates:
       - dependency-name: "mvdan.cc/sh/v3"
     ignore:
       - dependency-name: "github.com/garamsh/garam/*"
+      # buf 1.76.0 requires google.golang.org/protobuf 1.37.0-rc.1, and
+      # a release candidate does not ship in the server's binary.
+      - dependency-name: "github.com/bufbuild/buf"
+        versions: ["1.76.0"]
 
   # The requirements of lib/policy-sdk-go (ADR-0132): the generated
   # client's gRPC and protobuf runtime. The platform module replaces it
