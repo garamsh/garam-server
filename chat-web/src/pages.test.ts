@@ -39,7 +39,7 @@ test("what changed comes page by page until there is no more", () => {
   pages.take(page([item(1)], false, 10), "latest");
 
   pages.asked("after");
-  expect(pages.take(page([item(2, 11)], true, 30), "after")).toBe(true);
+  expect(pages.take(page([item(2, 11)], true, 11), "after")).toBe(true);
   expect(pages.held).toBe(11);
   // A change sent meanwhile does not pass over what is still coming.
   pages.take(page([item(9, 30)], false, 30), undefined);
@@ -78,4 +78,16 @@ test("what is gone is taken off", () => {
   pages.take({ ...page([]), gone: ["m1"] }, undefined);
 
   expect(places(pages)).toEqual([2]);
+});
+
+test("a page of nothing but deletions goes on from its change", () => {
+  const pages = new Pages();
+  pages.asked("latest");
+  pages.take(page([item(1)], false, 10), "latest");
+
+  pages.asked("after");
+  const gone = { ...page([], true, 25), gone: ["m1"] };
+
+  expect(pages.take(gone, "after")).toBe(true);
+  expect(pages.held).toBe(25);
 });

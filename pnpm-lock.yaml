@@ -889,7 +889,7 @@ packages:
       next: 16.5.3
 
   '@garam/remote-ts@https://codeload.github.com/garamsh/garam/tar.gz/c714a63aa29b06b9704a1a6f453bb2f8a4d5e2b5#path:/lib/remote-ts':
-    resolution: {gitHosted: true, path: /lib/remote-ts, tarball: https://codeload.github.com/garamsh/garam/tar.gz/c714a63aa29b06b9704a1a6f453bb2f8a4d5e2b5}
+    resolution: {gitHosted: true, integrity: sha512-3D3FvLcz+Lmn64Rky8Jj2tq3wwe3D6xkDDFR3w8OdTHistxlfUAXqeQaYMzSHaP8/GxC+qbCbA7+UTUQw4PjZg==, path: /lib/remote-ts, tarball: https://codeload.github.com/garamsh/garam/tar.gz/c714a63aa29b06b9704a1a6f453bb2f8a4d5e2b5}
     version: 0.0.0
 
   '@humanfs/core@0.19.2':

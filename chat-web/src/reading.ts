@@ -9,7 +9,8 @@ type Say = (
   to: string,
   name: Said,
   data: Record<string, unknown>,
-) => Promise<string>;
+  named: (id: string) => void,
+) => Promise<unknown>;
 
 const LIVE = ["view", "chat.page", "message.part", "steps", "refused"];
 
@@ -62,9 +63,7 @@ export class Reading {
   older(): void {
     const before = this.pages.before;
     if (before === undefined) return;
-    void this.ask("chat.get", { before }).then(
-      (id) => id && this.pages.askedForOlder(id),
-    );
+    void this.ask("chat.get", { before }, (id) => this.pages.askedForOlder(id));
   }
 
   /** Reads a cut text on. */
@@ -132,15 +131,15 @@ export class Reading {
   private async ask(
     name: Said,
     data: Record<string, unknown>,
-  ): Promise<string | undefined> {
+    named: (id: string) => void = () => {},
+  ): Promise<void> {
     if (!this.on) return;
     try {
-      const id = await this.say(this.host, name, {
-        chat: this.chat,
-        ...data,
+      const asked = { chat: this.chat, ...data };
+      await this.say(this.host, name, asked, (id) => {
+        this.asks.add(id);
+        named(id);
       });
-      this.asks.add(id);
-      return id;
     } catch {
       // The next beat, or the person, asks again.
       return;
@@ -153,9 +152,7 @@ export class Reading {
   }
 
   private get(): void {
-    void this.ask("chat.get", this.after()).then(
-      (id) => id && this.pages.asked(id),
-    );
+    void this.ask("chat.get", this.after(), (id) => this.pages.asked(id));
   }
 
   private beat(): void {

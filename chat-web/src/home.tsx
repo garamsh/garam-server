@@ -126,7 +126,8 @@ export function Home({
     const one = new Reading(
       picked.host,
       picked.chat,
-      (to, name, data) => linked.current!.say(to, name, data),
+      (to, name, data, named) =>
+        linked.current!.say(to, name, data, undefined, named),
       () => setChanges((n) => n + 1),
     );
     one.show(document.visibilityState === "visible");

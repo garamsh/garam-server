@@ -82,10 +82,8 @@ export class Pages {
 
   /** Takes a page; true where more of what changed is to be asked. */
   take(page: Page, answers: string | undefined): boolean {
-    let highest = 0;
     for (const item of page.items) {
       const id = item.id ?? `line ${item.place}`;
-      highest = Math.max(highest, item.change);
       const old = this.items.get(id);
       if (old && old.change > item.change) continue;
       if (old && old.text !== item.text) this.forgetRest(id);
@@ -99,7 +97,9 @@ export class Pages {
       this.awaited = undefined;
       // More of a latest page is what came before it.
       if (this.behind && page.more) {
-        this.held = highest;
+        // The change of the page's last item (spec 10.4), which a page
+        // of nothing but deletions has too.
+        this.held = page.change;
         return true;
       }
       if (!this.behind) this.reach(page);
