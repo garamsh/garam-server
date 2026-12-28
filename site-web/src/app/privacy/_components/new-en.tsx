@@ -92,8 +92,9 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
             To stop guessing at accounts and floods of requests: asking for a
             confirmation code keeps a hash of the address and your IP address;
             trying a password keeps a hash of the name and your IP address;
-            trying to sign up keeps your IP address; a browser that has signed
-            in keeps a hash of a random value in a cookie.
+            trying to sign up keeps your IP address; a browser or phone app that
+            has signed in keeps a hash of a random value held in a cookie or in
+            the app.
           </li>
           <li>
             To run the service and fix problems: a server log line for each
@@ -119,6 +120,19 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
           your nickname. Where Google gives no name, your nickname is
           &ldquo;User&rdquo; until you change it. Your photo is not read.
         </p>
+        <p>
+          If you choose to sign in with Apple, garam receives your Apple account
+          ID and email address (which may be Apple&rsquo;s private relay
+          address) from Apple, and your name the first time you allow it, to
+          make and perform its contract with you (Article 15(1)4).
+        </p>
+        <p>
+          It keeps an ID made from your Apple account ID, to know you again, and
+          your name, as your nickname. Where it receives no name, your nickname
+          is &ldquo;User&rdquo; until you change it. If you withdraw your
+          consent or delete your Apple Account, Apple tells garam, and garam
+          ends the sign-ins made with Apple.
+        </p>
       </Part>
 
       <Part title="Email">
@@ -129,9 +143,10 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
           address.
         </p>
         <p>
-          When you sign in with Google, garam also keeps a hash of the email
-          address Google verified, so that an invitation sent to another address
-          can&rsquo;t be accepted by your account.
+          When you sign in with Google or Apple, garam also keeps a hash of the
+          email address they verified, so that an invitation sent to another
+          address can&rsquo;t be accepted by your account. An Apple private
+          relay address is not used to judge invitations.
         </p>
         <p>
           If mail to an address bounces for good, or it is marked as spam, garam
@@ -192,7 +207,7 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
           </li>
           <li>
             Sign-ins: on the web and the chat screen, 7 days from signing in. In
-            the desktop app, until it is unused for 90 days; on the command
+            the desktop and phone apps, until unused for 90 days; on the command
             line, for 30 days.
           </li>
           <li>
@@ -201,7 +216,7 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
             IP address of a try at signing up: 10 minutes. All are deleted
             within 10 minutes after that.
           </li>
-          <li>A browser that has signed in: 180 days.</li>
+          <li>A browser or phone app that has signed in: 180 days.</li>
           <li>The gateway&rsquo;s access log: 7 days.</li>
           <li>
             Server logs: no set number of days. They are removed by size, the
@@ -224,7 +239,9 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
             device: until that device has taken it, 7 days at most (what cannot
             wait, 2 minutes), and what says who sent it to whom and when, 30
             days after it ends. The latest state of a PC: until the next one
-            replaces it or the device is removed.
+            replaces it or the device is removed. A push token: until the phone
+            stops asking for notices, the device is removed, or Apple or Google
+            answers that it no longer knows the token.
           </li>
           <li>Backups: see below.</li>
         </List>
@@ -331,7 +348,13 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
             garam&rsquo;s mail.
           </li>
           <li>
-            If you choose to sign in with Google, Google handles that sign-in.
+            If you choose to sign in with Google or Apple, the one you choose
+            handles that sign-in.
+          </li>
+          <li>
+            Apple (iPhone) and Google (Android): where the phone app asks for
+            notices, they deliver them to the phone. They are sent the push
+            token and one fixed sentence, and nothing of a chat.
           </li>
         </List>
       </Part>
@@ -392,6 +415,78 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
           <li>
             To refuse: do not use garam while it goes through Cloudflare. All
             its web traffic goes this way then.
+          </li>
+        </List>
+        <p>
+          If you receive garam&rsquo;s notices on a phone, they pass through
+          Apple (iPhone) or Google (Android), and this is transferred abroad:
+        </p>
+        <List>
+          <li>
+            Basis: Personal Information Protection Act, Article 28-8(1)3
+            (outsourced processing or storage abroad needed to perform the
+            contract).
+          </li>
+          <li>
+            What: the push token and one fixed sentence (&ldquo;새 메시지&rdquo;
+            or &ldquo;New message&rdquo;).
+          </li>
+          <li>
+            To whom: Apple Inc. (
+            <a
+              className="underline"
+              href="https://www.apple.com/legal/privacy/contact/"
+            >
+              privacy contact
+            </a>
+            ) and Google LLC (
+            <a
+              className="underline"
+              href="https://firebase.google.com/support/troubleshooter/contact"
+            >
+              Firebase support
+            </a>
+            ).
+          </li>
+          <li>
+            Countries: Apple says it generally stores information in the United
+            States and that its affiliates around the world may process it (
+            <a
+              className="underline"
+              href="https://www.apple.com/legal/privacy/en-ww/"
+            >
+              privacy policy
+            </a>
+            ). Google says it may process it wherever Google or its
+            sub-processors have facilities. The countries with Google data
+            centres are the United States, Belgium, Chile, Denmark, Finland,
+            Germany, Ireland, Japan, Malaysia, the Netherlands, Norway,
+            Singapore, Taiwan and the United Kingdom (
+            <a
+              className="underline"
+              href="https://firebase.google.com/support/privacy"
+            >
+              privacy at Firebase
+            </a>
+            ,{" "}
+            <a
+              className="underline"
+              href="https://datacenters.google/locations/"
+            >
+              data centres
+            </a>
+            ).
+          </li>
+          <li>When and how: over the network, each time a notice is sent.</li>
+          <li>
+            Why and how long: to deliver notices, for as long as Apple&rsquo;s
+            and Google&rsquo;s terms say. An unused Android registration token
+            expires after 270 days. An Android notice that cannot be delivered
+            is dropped after a day.
+          </li>
+          <li>
+            To refuse: do not allow garam&rsquo;s notices on your phone. All but
+            the notices stays usable.
           </li>
         </List>
       </Part>
@@ -455,6 +550,17 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
           chat screen keeps this browser&rsquo;s keys, a copy of your device
           list and a count of wrong numbers typed there; signing out in this
           browser deletes them.
+        </p>
+        <p>
+          The phone app keeps your sign-in details and the key they are bound to
+          in the phone&rsquo;s secure storage, and signing out deletes them. A
+          value that knows a phone that has signed in stays after signing out,
+          and is deleted when the app is opened for the first time after being
+          installed again. The screen lock setting is kept on the phone too. If
+          your devices talk with each other, it also keeps the keys for that and
+          a copy of your device list, and signing out or asking to delete your
+          account deletes them. The camera is used only to read a QR code, and
+          what it sees is neither kept nor sent.
         </p>
       </Part>
 

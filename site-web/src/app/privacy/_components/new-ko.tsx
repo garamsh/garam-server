@@ -77,8 +77,8 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
           <li>
             계정을 함부로 맞혀 보거나 요청을 퍼붓지 못하게 하기: 확인 코드를
             부탁하면 주소의 해시와 IP 주소, 비밀번호를 넣어 보면 이름의 해시와
-            IP 주소, 가입을 시도하면 IP 주소, 로그인한 적 있는 브라우저는 쿠키에
-            담은 임의 값의 해시를 둡니다.
+            IP 주소, 가입을 시도하면 IP 주소, 로그인한 적 있는 브라우저와 휴대폰
+            앱은 쿠키나 앱에 담은 임의 값의 해시를 둡니다.
           </li>
           <li>
             서비스 운영과 문제 해결: 요청마다 서버 기록을 남깁니다. 시각, 요청한
@@ -102,6 +102,18 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
           Google이 이름을 주지 않으면 바꾸기 전까지 닉네임은
           &ldquo;사용자&rdquo;입니다. 사진은 읽지 않습니다.
         </p>
+        <p>
+          Apple로 로그인하기를 고르면 garam은 Apple에서 Apple 계정 ID와 이메일
+          주소(Apple의 비공개 중계 주소일 수 있습니다)를 받고, 처음 허용할 때는
+          이름도 받습니다. 계약을 맺고 지키려는 것입니다(「개인정보 보호법」
+          제15조제1항제4호).
+        </p>
+        <p>
+          다시 알아보기 위해 Apple 계정 ID로 만든 ID를, 닉네임으로 이름을
+          둡니다. 이름을 받지 못하면 바꾸기 전까지 닉네임은
+          &ldquo;사용자&rdquo;입니다. 동의를 거두거나 Apple 계정을 삭제하면
+          Apple이 garam에 알리고, garam은 Apple로 한 로그인을 끝냅니다.
+        </p>
       </Part>
 
       <Part title="이메일">
@@ -111,8 +123,9 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
           주소의 해시만 둡니다.
         </p>
         <p>
-          Google로 로그인하면 garam은 Google이 확인한 이메일 주소의 해시도
-          둡니다. 다른 주소로 보낸 초대를 그 계정이 받지 못하게 하려는 것입니다.
+          Google이나 Apple로 로그인하면 garam은 그쪽이 확인한 이메일 주소의
+          해시도 둡니다. 다른 주소로 보낸 초대를 그 계정이 받지 못하게 하려는
+          것입니다. Apple의 비공개 중계 주소는 초대를 가리는 데 쓰지 않습니다.
         </p>
         <p>
           보낸 메일이 영구히 반송되거나 스팸으로 신고되면, garam은 그 주소에
@@ -165,15 +178,15 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
             기록은 90일 둡니다.
           </li>
           <li>
-            로그인: 웹과 채팅 화면은 로그인한 때부터 7일. 데스크톱 앱은 90일
-            동안 쓰지 않으면, 명령줄은 30일 동안 쓰지 않으면 끝납니다.
+            로그인: 웹과 채팅 화면은 로그인한 때부터 7일. 데스크톱 앱과 휴대폰
+            앱은 90일 동안 쓰지 않으면, 명령줄은 30일 동안 쓰지 않으면 끝납니다.
           </li>
           <li>
             확인 코드 요청(주소의 해시와 IP 주소): 하루. 넣어 본 비밀번호의 이름
             해시와 IP 주소, 가입을 시도한 IP 주소: 10분. 모두 그 뒤 10분 안에
             지웁니다.
           </li>
-          <li>로그인한 적 있는 브라우저: 180일.</li>
+          <li>로그인한 적 있는 브라우저와 휴대폰 앱: 180일.</li>
           <li>게이트웨이의 접속 기록: 7일.</li>
           <li>
             서버 기록: 정해진 날수가 없습니다. 서버 프로세스마다 약 50MB가 차면
@@ -193,7 +206,9 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
             새로 시작할 때까지 둡니다. 기기에 보낸 것은 그 기기가 받을 때까지
             두되 길어야 7일(기다릴 수 없는 것은 2분), 누가 누구에게 언제
             보냈는지는 끝난 뒤 30일 둡니다. PC의 최신 상태는 다음 것이 오거나
-            기기를 지울 때까지 둡니다.
+            기기를 지울 때까지 둡니다. 푸시 토큰은 휴대폰이 알림을 그만 받거나,
+            기기를 지우거나, Apple이나 Google이 모르는 토큰이라고 답할 때까지
+            둡니다.
           </li>
           <li>백업: 아래에 적었습니다.</li>
         </List>
@@ -283,7 +298,15 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
             Amazon Web Services(서울 리전): 데이터베이스, Cowork 파일, 프로필
             사진의 백업 사본을 두고, garam의 메일을 보냅니다.
           </li>
-          <li>Google로 로그인하기를 고르면 그 로그인은 Google이 처리합니다.</li>
+          <li>
+            Google이나 Apple로 로그인하기를 고르면 그 로그인은 고른 곳이
+            처리합니다.
+          </li>
+          <li>
+            Apple(iPhone)과 Google(Android): 휴대폰 앱이 알림을 달라고 하면 그
+            알림을 휴대폰에 전달합니다. 보내는 것은 푸시 토큰과 정해진 한
+            문장뿐이며 대화 내용은 담지 않습니다.
+          </li>
         </List>
       </Part>
 
@@ -335,6 +358,75 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
           <li>
             거부하려면: Cloudflare를 거치는 동안 garam을 쓰지 않아야 합니다.
             그동안에는 웹 통신이 모두 이 길을 지납니다.
+          </li>
+        </List>
+        <p>
+          휴대폰에서 garam 알림을 받으면 알림이 Apple(iPhone)이나
+          Google(Android)을 거치며, 아래 정보가 국외로 이전됩니다.
+        </p>
+        <List>
+          <li>
+            근거: 「개인정보 보호법」 제28조의8제1항제3호(계약 이행을 위한 국외
+            처리위탁·보관).
+          </li>
+          <li>
+            항목: 푸시 토큰과 정해진 한 문장(&ldquo;새 메시지&rdquo; 또는
+            &ldquo;New message&rdquo;).
+          </li>
+          <li>
+            받는 곳: Apple Inc.(
+            <a
+              className="underline"
+              href="https://www.apple.com/legal/privacy/contact/"
+            >
+              개인정보 문의
+            </a>
+            ), Google LLC(
+            <a
+              className="underline"
+              href="https://firebase.google.com/support/troubleshooter/contact"
+            >
+              Firebase 지원
+            </a>
+            ).
+          </li>
+          <li>
+            나라: Apple은 정보를 주로 미국에 저장하며 세계 곳곳의 Apple
+            계열사에서 처리할 수 있다고 밝히고 있습니다(
+            <a
+              className="underline"
+              href="https://www.apple.com/legal/privacy/en-ww/"
+            >
+              개인정보 처리방침
+            </a>
+            ). Google은 Google이나 수탁업체의 시설이 있는 곳 어디서나 처리할 수
+            있다고 밝히고 있습니다. Google의 데이터 센터가 있는 나라는 미국,
+            벨기에, 칠레, 덴마크, 핀란드, 독일, 아일랜드, 일본, 말레이시아,
+            네덜란드, 노르웨이, 싱가포르, 대만, 영국입니다(
+            <a
+              className="underline"
+              href="https://firebase.google.com/support/privacy"
+            >
+              Firebase의 개인정보
+            </a>
+            ,{" "}
+            <a
+              className="underline"
+              href="https://datacenters.google/locations/"
+            >
+              데이터 센터
+            </a>
+            ).
+          </li>
+          <li>때와 방법: 알림을 보낼 때마다 통신망으로.</li>
+          <li>
+            목적과 보유 기간: 알림 전달. Apple과 Google의 약관이 정한 동안. 쓰지
+            않는 Android 등록 토큰은 270일 뒤 만료됩니다. 전하지 못한 Android
+            알림은 하루가 지나면 버려집니다.
+          </li>
+          <li>
+            거부하려면: 휴대폰에서 garam의 알림을 허용하지 않으면 됩니다. 알림
+            말고는 그대로 쓸 수 있습니다.
           </li>
         </List>
       </Part>
@@ -389,6 +481,14 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
           브라우저의 저장 공간에 둡니다. 채팅 화면은 이 브라우저의 키, 내 기기
           목록의 사본, 틀린 숫자를 넣은 횟수를 두며, 이 브라우저에서
           로그아웃하면 지웁니다.
+        </p>
+        <p>
+          휴대폰 앱은 로그인 정보와 그에 묶인 키를 휴대폰의 보안 저장소에 두고,
+          로그아웃하면 지웁니다. 로그인한 적 있는 휴대폰을 알아보는 값은
+          로그아웃해도 남고, 앱을 다시 설치해 처음 열 때 지웁니다. 화면 잠금
+          설정도 휴대폰에 둡니다. 내 기기끼리 주고받기를 쓰면 그 키와 내 기기
+          목록의 사본도 두며, 로그아웃하거나 계정 삭제를 신청하면 지웁니다.
+          카메라는 QR 코드를 읽을 때만 쓰며, 화면은 저장하거나 보내지 않습니다.
         </p>
       </Part>
 
