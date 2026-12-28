@@ -258,6 +258,16 @@ var tableOwners = map[string][]string{
 		"org_skill_versions",
 		"org_skills",
 	},
+	"task": {
+		"task_answers",
+		"task_changes",
+		"task_comments",
+		"task_links",
+		"task_moves",
+		"task_people",
+		"task_questions",
+		"tasks",
+	},
 	"teammail": {
 		"team_mail",
 	},
