@@ -189,6 +189,11 @@ on are boundaries inside a service.
   other, an ADR says so and names them —
   [ADR-0003](./adr/0003-single-cli-topology.md) does that for the two
   services it separates.
+  Another is decided and not built: the base and Cowork
+  ([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)).
+  `platform/internal/document` imports the base, and no package of the
+  base imports it or names one of its tables; a list says which package
+  owns each table, and tests hold both.
 - **Boundaries cooperate through `grn.GRN`, never through each other's
   concrete types.** Every boundary, and not only the ones that are
   domains

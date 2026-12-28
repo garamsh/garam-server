@@ -1,6 +1,9 @@
 # ADR 0434: A bot its organization runs makes a task under no page for whoever asked it in the chat
 
-> Status: accepted, built; supersedes in part ADR-0381 decision 6
+> Status: accepted, built; supersedes in part ADR-0381 decision 6;
+> decisions 1, 3 and 4 superseded in part by
+> [ADR-0467](./0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
+> (a task has no page to manage; not built)
 > Date: 2026-12-27
 
 ## Context

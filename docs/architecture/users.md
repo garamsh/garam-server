@@ -131,6 +131,11 @@ they cannot be counted.
 4. **One transaction erases the rest**, the user row last, and leaves
    one record, `deleted`.
 
+Decided, not built: a step before the last asks every service to erase
+the person, and the user row goes once each has said it did
+([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
+decision 15).
+
 What stays is the organization's: pages, comments, messages between
 people, orders and the records of who did what. They name the person by
 GRN alone, which says nothing of who they were and is given to nobody

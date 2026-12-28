@@ -1,6 +1,9 @@
 # ADR 0422: An organization is deleted as its owner was shown it, once its clusters deleted its bots, and what others hold stays
 
-> Status: accepted
+> Status: accepted; decisions 5 and 9 superseded in part by
+> [ADR-0467](./0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
+> (a service's rows go by its answer, and a deletion does not lapse once
+> one was asked; not built)
 > Date: 2026-12-25
 
 ## Context
