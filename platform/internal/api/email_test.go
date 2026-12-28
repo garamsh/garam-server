@@ -477,6 +477,7 @@ func TestRequestEmailCode_CountsTheAppByTheKnownItSends(t *testing.T) {
 	assert.Equal(t, http.StatusTooManyRequests, ask(map[string]any{}))
 	assert.Equal(t, http.StatusTooManyRequests, ask(map[string]any{"known": eve.Value}))
 	assert.Equal(t, http.StatusTooManyRequests, ask(map[string]any{"known": "no token of anyone"}))
+	assert.Equal(t, http.StatusTooManyRequests, ask(map[string]any{"known": eve.Value}, ada), "the body is read before the cookie")
 }
 
 // TestEmail_TakesJSONFromNoOtherSite: neither route takes a body a form
