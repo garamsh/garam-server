@@ -3,7 +3,7 @@ import "fake-indexeddb/auto";
 
 import { locks } from "node:worker_threads";
 
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -12,6 +12,7 @@ import { App } from "./app";
 import { forgetAll, kept, type Kept } from "./device";
 import { browserName, Devices } from "./devices";
 import { run } from "./store";
+import { POLL } from "./join";
 import { ACCOUNT, relay } from "./testing";
 import { wordsFor } from "./words";
 
@@ -501,7 +502,7 @@ test("the next approval that says no kind is asked about again", async () => {
   garam.begin("numbers", 120_000, null);
   await screen.findByRole("button", { name: words.addThis }, soon);
   // Pressed as that one gives way to another.
-  await userEvent.click(screen.getByRole("button", { name: words.addThis }));
+  fireEvent.click(screen.getByRole("button", { name: words.addThis }));
   garam.begin("numbers", 120_000, null);
   const asked = () =>
     garam.calls.filter((call) => call.endsWith("/approvals")).length;
@@ -526,6 +527,92 @@ test("a session whose keys are gone signs out before an approval", async () => {
   garam.signIn({ session: "session-2" });
   render(<Devices {...shown} />);
   await screen.findByLabelText(words.typeHere, {}, soon);
+});
+
+test("keys of another device than the session's are not claimed", async () => {
+  const garam = await approvedBrowser();
+  garam.claim("another");
+  draw();
+  await screen.findByText(words.claimedTitle, {}, soon);
+  expect(garam.calls.some((call) => /\/(session|leaving)$/.test(call))).toBe(
+    false,
+  );
+});
+
+test("a tab that waited through another's claim gives nothing", async () => {
+  const { garam } = await drawn();
+  await screen.findByText(words.waitTitle, {}, soon);
+  // Another tab was approved, claimed, and cancelled: its keys are gone.
+  garam.claim("another");
+  garam.begin();
+  await screen.findByText(words.claimedTitle, {}, soon);
+  expect(parts(garam)).toEqual([]);
+  expect(garam.calls.some((c) => c.startsWith("DELETE "))).toBe(false);
+});
+
+test("a claim made as the entry is waited for keeps no key", async () => {
+  const { garam } = await drawn();
+  await typeAndConnect(garam);
+  garam.claim("another");
+  await garam.confirm();
+  await screen.findByText(words.strandedTitle, {}, soon);
+  expect(await kept(ACCOUNT)).toBeUndefined();
+});
+
+test("a sign-out that fails leaves the lost keys' screen", async () => {
+  const garam = await approvedBrowser();
+  globalThis.indexedDB = new IDBFactory();
+  garam.begin();
+  signOut.mockClear();
+  signOut.mockImplementationOnce(() => Promise.resolve(true));
+  draw();
+  await screen.findByText(words.claimedTitle, {}, soon);
+  garam.calls.length = 0;
+  await userEvent.click(screen.getByRole("button", { name: words.signOut }));
+  await screen.findByText(words.claimedTitle, {}, soon);
+  await vi.waitFor(() => expect(garam.calls.length).toBeGreaterThan(0), soon);
+  expect(garam.calls.some((call) => call.includes("approvals"))).toBe(false);
+});
+
+test("a press is answered at once, with no wait for the next poll", async () => {
+  const { garam } = await drawn();
+  garam.begin("numbers", 120_000, null);
+  const press = await screen.findByRole(
+    "button",
+    { name: words.addThis },
+    soon,
+  );
+  const before = garam.calls.length;
+  fireEvent.click(press);
+  expect(screen.getByText(words.loading)).toBeTruthy();
+  await vi.waitFor(() => expect(garam.calls.length).toBeGreaterThan(before), {
+    timeout: POLL / 2,
+    interval: 10,
+  });
+});
+
+test("an approval by code that says no kind shows its code once asked", async () => {
+  const { garam } = await drawn();
+  garam.begin("qr", 120_000, null);
+  await userEvent.click(
+    await screen.findByRole("button", { name: words.addThis }, soon),
+  );
+  await screen.findByRole("img", { name: words.codeLabel }, soon);
+});
+
+test("a joined approval that adds a phone ends and says so", async () => {
+  const { garam } = await drawn();
+  garam.begin("numbers", 120_000, null, "phone");
+  await userEvent.click(
+    await screen.findByRole("button", { name: words.addThis }, soon),
+  );
+  await screen.findByText(
+    words.otherKind,
+    { normalizer: (text) => text },
+    soon,
+  );
+  expect(garam.calls.some((c) => c.startsWith("DELETE "))).toBe(true);
+  expect(await kept(ACCOUNT)).toBeUndefined();
 });
 
 test("a name is followed by the particle its sound takes", () => {

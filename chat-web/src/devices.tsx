@@ -126,6 +126,10 @@ export function Devices({
       if (error instanceof Answered && error.status === 401) {
         return onSignedOut();
       }
+      if (error instanceof NotTaken) {
+        if (error.reason === "claimed") return show({ at: "claimed" });
+        if (error.reason === "stranded") return show({ at: "stranded" });
+      }
       // Another tab was approved: this one looks at where it stands.
       if (error instanceof NotTaken && error.reason === "held") {
         return setAttempt((n) => n + 1);
@@ -228,7 +232,14 @@ export function Devices({
         {shown.accept && (
           <div role="status">
             <Text>{words.unsaid}</Text>
-            <Button className={BIG} onClick={shown.accept}>
+            <Button
+              className={BIG}
+              onClick={() => {
+                const { accept } = shown;
+                setShown({ at: "checking" });
+                accept?.();
+              }}
+            >
               {words.addThis}
             </Button>
           </div>
@@ -351,6 +362,7 @@ export function Devices({
       late: [words.lateTitle, words.late],
       tries: [words.blockedTitle, words.blocked],
       older: [words.failedTitle, words.olderList],
+      kind: [words.failedTitle, words.otherKind],
       taken: [words.failedTitle, words.taken],
     };
     const [title, text] = untrusted

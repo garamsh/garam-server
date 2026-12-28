@@ -51,6 +51,8 @@ const en = {
   untrusted:
     "What arrived did not check out, so it was not taken.\nSomeone may have come between.",
   taken: "This approval was answered somewhere else first.",
+  otherKind:
+    "Your device was adding another one, not this browser.\nStart again there and here.",
   strandedTitle: "This browser is still on your list",
   stranded:
     "Your device had already allowed it.\nRemove this browser in garam's settings there.",
@@ -129,6 +131,8 @@ const ko: typeof en = {
   untrusted:
     "받은 내용이 확인되지 않아 받지 않았습니다.\n누가 끼어들었을 수 있습니다.",
   taken: "이 승인은 다른 곳에서 먼저 받았습니다.",
+  otherKind:
+    "쓰던 기기에서 다른 기기를 더하는 중이었습니다.\n다시 시작해 주세요.",
   strandedTitle: "이 브라우저가 기기 목록에 남았습니다",
   stranded:
     "쓰던 기기에서 이미 허용했습니다.\n그 기기의 garam 설정에서 이 브라우저를 빼 주세요.",

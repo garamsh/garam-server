@@ -25,7 +25,13 @@ import { locked, run } from "./store";
 export class NotTaken extends Error {
   constructor(
     readonly reason:
-      "held" | "taken" | "stranded" | "late" | "listed" | "new_list",
+      | "held"
+      | "taken"
+      | "stranded"
+      | "claimed"
+      | "late"
+      | "listed"
+      | "new_list",
   ) {
     super(reason);
   }

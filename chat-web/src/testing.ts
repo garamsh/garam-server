@@ -118,6 +118,8 @@ export async function relay() {
         approval: string;
         way: "qr" | "numbers";
         adds?: string;
+        /** What the listed device's signed offer says it adds. */
+        offers: string;
         endsAt: string;
         commitment?: string;
         listedOffer?: Signed;
@@ -131,7 +133,7 @@ export async function relay() {
       "approval-offer",
       {
         account: ACCOUNT,
-        adds: "browser",
+        adds: open?.offers,
         approval,
         at: Date.now(),
         device: by.device,
@@ -221,11 +223,17 @@ export async function relay() {
       way: "qr" | "numbers" = "numbers",
       lasts = 120_000,
       adds: string | null = "browser",
+      offers = "browser",
     ) {
       const endsAt = new Date(Date.now() - behind + lasts).toISOString();
-      open = { approval: random(16), way, endsAt, ...(adds && { adds }) };
+      const approval = random(16);
+      open = { approval, way, endsAt, offers, ...(adds && { adds }) };
     },
     numbers,
+    /** Another tab's claim, for this session. */
+    claim(device: string) {
+      claims.set(session, device);
+    },
     /** The phone scans the code, and gives its offer and its proof. */
     async scan(code: string) {
       const bytes = fromBase64(code.slice("RD1.".length));

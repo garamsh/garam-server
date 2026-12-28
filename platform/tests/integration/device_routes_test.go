@@ -629,3 +629,27 @@ func TestDeviceRoutes_AnApprovalSaysTheKindItAdds(t *testing.T) {
 	r.atPC.do(http.StatusOK, "GET", approvals, nil, &held)
 	assert.Equal(t, b64(bytes.Repeat([]byte{2}, 16)), held.Approval)
 }
+
+// A process of the build before adds begins approvals against the schema
+// while both run. It leaves the column as it was.
+func TestDeviceRoutes_ABuildThatSaysNoKindStillBeginsApprovals(t *testing.T) {
+	r := newRemoteStack(t)
+	browser := apigen.RemoteApprovalBeginAddsBrowser
+	r.atPC.do(http.StatusCreated, "POST", "/v1/me/remote/approvals", apigen.RemoteApprovalBegin{
+		Approval: b64(bytes.Repeat([]byte{1}, 16)),
+		Way:      apigen.RemoteApprovalBeginWay(remote.WayQR), Adds: &browser}, nil)
+	execSQL(t, r.s.pool, `INSERT INTO remote_approvals (owner_grn, approval_id, way, expires_at)
+			VALUES ($1, $2, $3, now() + interval '2 minutes')
+			ON CONFLICT (owner_grn) DO UPDATE SET approval_id = excluded.approval_id, way = excluded.way,
+				expires_at = excluded.expires_at, listed_offer = NULL, listed_signature = NULL,
+				new_commitment = NULL, new_offer = NULL, new_signature = NULL, proof = NULL
+			WHERE remote_approvals.approval_id <> excluded.approval_id OR remote_approvals.expires_at <= now()`,
+		r.s.adaGRN.String(), bytes.Repeat([]byte{2}, 16), "numbers")
+	var held apigen.RemoteApproval
+	r.atWeb.do(http.StatusOK, "GET", "/v1/me/remote/approvals", nil, &held)
+	assert.Equal(t, b64(bytes.Repeat([]byte{2}, 16)), held.Approval)
+	// The kind of the approval before stays: the signed offer is what a
+	// page goes by.
+	require.NotNil(t, held.Adds)
+	assert.Equal(t, apigen.RemoteApprovalAddsBrowser, *held.Adds)
+}

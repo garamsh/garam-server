@@ -74,17 +74,32 @@ export const SIGNING_OUT = Symbol("signing out");
 const stopped = (signal: AbortSignal) =>
   signal.reason === CANCELLED || signal.reason === SIGNING_OUT;
 
-function pause(signal: AbortSignal, time: number): Promise<void> {
+/** Ends a pause early, or the next one where none runs. */
+type Hurry = { due?: boolean; go?: () => void };
+
+function pause(
+  signal: AbortSignal,
+  time: number,
+  hurry?: Hurry,
+): Promise<void> {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted();
+    if (hurry?.due) {
+      hurry.due = false;
+      return resolve();
+    }
     const stop = () => {
       clearTimeout(timer);
       reject(signal.reason);
     };
-    const timer = setTimeout(() => {
+    const done = () => {
+      clearTimeout(timer);
       signal.removeEventListener("abort", stop);
+      if (hurry) hurry.go = undefined;
       resolve();
-    }, time);
+    };
+    const timer = setTimeout(done, time);
+    if (hurry) hurry.go = done;
     signal.addEventListener("abort", stop, { once: true });
   });
 }
@@ -96,6 +111,7 @@ function pause(signal: AbortSignal, time: number): Promise<void> {
 async function until<T>(
   signal: AbortSignal,
   ask: () => Promise<T | undefined>,
+  hurry?: Hurry,
 ): Promise<T> {
   let time = POLL;
   for (;;) {
@@ -110,7 +126,7 @@ async function until<T>(
       next = Math.min(time * 2, LONGEST_PAUSE);
     }
     time = next;
-    await pause(signal, time);
+    await pause(signal, time, hurry);
   }
 }
 
@@ -157,7 +173,8 @@ async function present(record: Kept, session: string): Promise<void> {
  * Where this browser stands at a sign-in's start: kept and listed, in
  * which case garam is told so, removed, not approved, kept for a list
  * that another took the place of, or without the keys of the device the
- * session claimed, which no approval can give it (spec 11). Another account's keys are
+ * session claimed, or with those of another, which no approval and no
+ * claim can put right (spec 11). Another account's keys are
  * given up first.
  */
 export async function standing(
@@ -178,6 +195,7 @@ export async function standing(
   );
   if (record === "removed") return "removed";
   if (!record) return none;
+  if (state.device && state.device !== record.id) return "claimed";
   await present(record, state.session);
   return "approved";
 }
@@ -195,25 +213,36 @@ export async function join(
   signal: AbortSignal,
 ): Promise<void> {
   let asked: string | undefined;
-  const open = await until(signal, async () => {
-    await unheld(state.account);
-    const found = await openApproval();
-    // One that has this side's first part was taken by another tab or
-    // page, and a code the other device shows cannot be scanned here.
-    const taken =
-      found?.way === "qr"
-        ? found.newOffer || found.listedOffer
-        : found?.commitment;
-    if (!found || taken || (found.adds && found.adds !== "browser")) {
-      screen.waiting();
+  const hurry: Hurry = {};
+  const open = await until(
+    signal,
+    async () => {
+      await unheld(state.account);
+      const found = await openApproval();
+      // One that has this side's first part was taken by another tab or
+      // page, and a code the other device shows cannot be scanned here.
+      const taken =
+        found?.way === "qr"
+          ? found.newOffer || found.listedOffer
+          : found?.commitment;
+      if (!found || taken || (found.adds && found.adds !== "browser")) {
+        screen.waiting();
+        return undefined;
+      }
+      if (found.adds === "browser" || asked === found.approval) {
+        // Another tab may have claimed a device while this one waited.
+        if ((await remoteState())?.device) throw new NotTaken("claimed");
+        return found;
+      }
+      screen.waiting(() => {
+        asked = found.approval;
+        hurry.due = !hurry.go;
+        hurry.go?.();
+      });
       return undefined;
-    }
-    if (found.adds === "browser" || asked === found.approval) return found;
-    screen.waiting(() => {
-      asked = found.approval;
-    });
-    return undefined;
-  });
+    },
+    hurry,
+  );
   try {
     await take(state, name, open, screen, signal);
   } catch (error) {
@@ -397,6 +426,9 @@ async function take(
     const added = async () => {
       const taken = await listed();
       if (!taken) return undefined;
+      // The entry is written, and a session that claimed another device
+      // meanwhile can never claim this one: no key of it is kept.
+      if ((await same()).device) throw new NotTaken("stranded");
       signal.throwIfAborted();
       record = await keep(asked, taken, sponsor);
       return record;
