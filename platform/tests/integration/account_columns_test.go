@@ -345,6 +345,7 @@ task_changes: org_grn via parts
 task_comments: org_grn
 task_links: service link_id
 task_moves: org_grn
+task_moving: org_grn
 task_questions: org_grn
 tasks: org_grn
 `

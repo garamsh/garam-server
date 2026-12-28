@@ -9,6 +9,8 @@
 --       said of a task, sealed in said.
 --   task_changes: who changed a task, when and which parts, with no
 --       word of it.
+--   task_moving: an organization whose tasks are being moved here, and
+--       once moved_at is set, one whose tasks are open.
 --
 -- Every sealed row is under its organization's space key and is never
 -- in plaintext. The foreign key to cowork_space_keys keeps the version
@@ -142,4 +144,11 @@ CREATE TABLE task_changes (
     FOREIGN KEY (task_id, org_grn) REFERENCES tasks (id, org_grn) ON DELETE CASCADE,
     CHECK (errand_id IS NULL OR via = 'errand'),
     CHECK (by_grn IS NULL OR via <> 'garam')
+);
+
+-- No row is an organization not yet moved, whose tasks no route opens.
+CREATE TABLE task_moving (
+    org_grn    text PRIMARY KEY REFERENCES orgs (grn) ON DELETE CASCADE,
+    started_at timestamptz NOT NULL DEFAULT now(),
+    moved_at   timestamptz
 );
