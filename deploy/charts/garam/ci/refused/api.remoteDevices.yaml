@@ -1,4 +1,5 @@
 # A chat turned on over routes that do not exist.
+# expects: api.remoteDevices is required once chat.enabled is true
 identity:
   issuer: https://garam.example/api
 api:

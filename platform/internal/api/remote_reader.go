@@ -50,7 +50,10 @@ func (s *Server) ListRemoteWaiting(w http.ResponseWriter, r *http.Request) {
 		writeError(w, device.ErrReaderOver)
 		return
 	}
-	woken, err := s.remote.service.ReadWoken(r.Context(), authn.HashToken(token))
+	woken, err := s.remote.service.ReadWoken(r.Context(), authn.HashToken(token), s.remote.opensTo)
+	if errors.Is(err, device.ErrNotServed) {
+		err = errNoRoute
+	}
 	if errors.Is(err, device.ErrReadTooOften) {
 		w.Header().Set("Retry-After", "60")
 	}

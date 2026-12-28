@@ -66,6 +66,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/skill"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	teammailpg "github.com/garamsh/garam-server/platform/internal/teammail/postgres"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam-server/platform/internal/watch"
 	watchpg "github.com/garamsh/garam-server/platform/internal/watch/postgres"
@@ -73,6 +74,7 @@ import (
 	webhookpg "github.com/garamsh/garam-server/platform/internal/webhook/postgres"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
 	"github.com/garamsh/garam/lib/pluginregistry"
 )
 
@@ -476,7 +478,7 @@ func serveAPI(cmd *cobra.Command) error {
 	go devices.SweepEvery(ctx, device.Swept, func(err error) {
 		obs.logger.Warn("what ended of the remote devices was not removed", slog.String("error", err.Error()))
 	})
-	remoteOn, err := envBool(envRemoteDevices, "false")
+	remoteOn, remoteAccounts, err := remoteAccess(envOr(envRemoteDevices, "false"))
 	if err != nil {
 		return err
 	}
@@ -501,6 +503,9 @@ func serveAPI(cmd *cobra.Command) error {
 		}()
 		srv.WithRemoteDevices(devices, api.RemoteStreams{Changes: deviceFeed, Beat: api.RemoteBeat, Stopping: ctx.Done()}).
 			WithRemoteWakes(waker)
+		if remoteAccounts != nil {
+			srv.WithRemoteAccounts(remoteAccounts)
+		}
 	}
 	// Where codes, sign-ups and sign-ins came from (garam ADR-0421).
 	go authnpg.ForgetLapsed(ctx, pool, attemptsForgottenEvery)
@@ -695,7 +700,7 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.H
 		// A parameter the router cannot bind is refused before any
 		// handler runs, so this is the only place the surface's own
 		// error body reaches that refusal.
-		ErrorHandlerFunc: api.BindingError,
+		ErrorHandlerFunc: bindingErrorOf(srv),
 	})
 	return o.recoverPanics(boundedAPIBodies(otelhttp.NewHandler(nameWebhookPaths(api.RefuseOtherSites(handler)), serviceAPI)))
 }
@@ -707,6 +712,14 @@ func routerOf(srv apigen.ServerInterface, mux *http.ServeMux) apigen.ServeMux {
 		return s.Router(mux)
 	}
 	return mux
+}
+
+// bindingErrorOf is how srv answers a parameter it cannot bind.
+func bindingErrorOf(srv apigen.ServerInterface) func(http.ResponseWriter, *http.Request, error) {
+	if s, ok := srv.(*api.Server); ok {
+		return s.RouteBindingError
+	}
+	return api.BindingError
 }
 
 // apiOpsHandler is what `serve api` answers on its second port, which
@@ -759,6 +772,28 @@ func envBool(key envName, fallback string) (bool, error) {
 		return false, errorx.Wrap(err, string(key), errorx.KindInvalidArgument)
 	}
 	return b, nil
+}
+
+// remoteAccess reads GARAM_REMOTE_DEVICES: true, false, or the GRNs,
+// with commas between them, of the accounts alone the routes are served
+// to, which accounts then holds. What is none of them is refused, and
+// the refusal does not say what was set.
+func remoteAccess(value string) (on bool, accounts []grn.GRN, err error) {
+	// Those two words alone: whatever else reads as a boolean could be
+	// an element of a list that was meant to name accounts.
+	if value == "true" || value == "false" {
+		return value == "true", nil, nil
+	}
+	for _, part := range strings.Split(value, ",") {
+		account, err := grn.Parse(strings.TrimSpace(part))
+		if err != nil || account.Organization != grn.RootOwner || account.ServiceType != user.ServiceType ||
+			account.Ancestors != "" || account.Locator != "" {
+			return false, nil, errorx.New(errorx.KindInvalidArgument,
+				string(envRemoteDevices)+" is true, false or the GRNs of accounts")
+		}
+		accounts = append(accounts, account)
+	}
+	return true, accounts, nil
 }
 
 // appleSettings is Sign in with Apple's configuration as the

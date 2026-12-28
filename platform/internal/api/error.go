@@ -139,6 +139,10 @@ const problemType = "about:blank"
 // error kind (internal/wire); errorx stays transport-agnostic and the
 // mapping is shared by every surface.
 func writeError(w http.ResponseWriter, err error) {
+	if errors.Is(err, errNoRoute) {
+		http.NotFound(w, nil)
+		return
+	}
 	body := problemOf(w, err)
 	writeProblem(w, body.Status, body)
 }

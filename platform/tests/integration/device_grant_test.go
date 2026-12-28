@@ -71,7 +71,7 @@ func newDeviceStack(t *testing.T, options ...func(*pgxpool.Pool, *api.Server)) *
 		option(p, srv)
 	}
 	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
-		BaseRouter: srv.Router(http.NewServeMux()), ErrorHandlerFunc: api.BindingError})
+		BaseRouter: srv.Router(http.NewServeMux()), ErrorHandlerFunc: srv.RouteBindingError})
 	// The CLI reaches the API behind the console's /api rewrite, so the
 	// server answers there as the deployed one does.
 	browser := httptest.NewServer(http.StripPrefix("/api", handler))

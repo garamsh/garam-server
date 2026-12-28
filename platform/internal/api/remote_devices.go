@@ -159,7 +159,7 @@ func (s *Server) LeaveRemote(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if leaving, err := signedOf(body); err == nil {
+	if leaving, err := signedOf(body); err == nil && s.remote.opensToLeaving(leaving) {
 		if _, _, _, err := s.remote.service.Leave(r.Context(), leaving); err != nil {
 			writeError(w, err)
 			return

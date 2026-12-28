@@ -172,7 +172,9 @@ api:
   # published. A deletion that was asked for is carried out, or taken
   # back, either way.
   accountDeletion: false
-  # The routes of a person's remote devices. Off, they do not exist.
+  # The routes of a person's remote devices: false, true, or a list of
+  # the GRNs of the accounts alone they are served to. Off, and to any
+  # other account, they do not exist. An empty list is off.
   remoteDevices: false
   # Take a person's new photo. Off, none is taken and a screen offers no
   # upload; one already set stays readable and can be deleted.
