@@ -12,6 +12,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -125,6 +126,28 @@ func Holding(org grn.GRN) func(ctx context.Context, tx pgx.Tx) error {
 		ran = true
 		return Hold(ctx, tx, org)
 	}
+}
+
+// BeginHeld begins a transaction whose first act is Hold.
+func BeginHeld(ctx context.Context, pool *pgxpool.Pool, org grn.GRN) (pgx.Tx, error) {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return nil, errorx.Wrap(err, "begin", errorx.KindUnavailable)
+	}
+	if err := Hold(ctx, tx, org); err != nil {
+		_ = tx.Rollback(ctx)
+		return nil, err
+	}
+	return tx, nil
+}
+
+// Hold implements orgfence.Store.
+func (s *Store) Hold(ctx context.Context, org grn.GRN) error {
+	tx, err := BeginHeld(ctx, s.pool, org)
+	if err != nil {
+		return err
+	}
+	return pgxerr.Classify(tx.Commit(ctx), "let go of the organization", nil, nil)
 }
 
 // Begin implements orgfence.Writes. It counts under the organization's

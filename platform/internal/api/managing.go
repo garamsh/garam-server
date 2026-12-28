@@ -56,6 +56,35 @@ var managing = map[string]bool{
 	"DELETE /v1/orgs/{org}/connections/{connection}":         true,
 	"PUT /v1/orgs/{org}/trust-policy":                        false,
 	"DELETE /v1/orgs/{org}/trust-policy":                     false,
+
+	"POST /v1/orgs/{org}/apps":                    false,
+	"PATCH /v1/orgs/{org}/apps/{app}":             false,
+	"DELETE /v1/orgs/{org}/apps/{app}":            true,
+	"POST /v1/orgs/{org}/apps/{app}/keys":         false,
+	"DELETE /v1/orgs/{org}/apps/{app}/keys/{kid}": true,
+
+	"POST /v1/orgs/{org}/installations":                              false,
+	"DELETE /v1/orgs/{org}/installations/{installation}":             true,
+	"POST /v1/orgs/{org}/installations/{installation}/accept":        false,
+	"PUT /v1/orgs/{org}/installations/{installation}/bot-hosting":    false,
+	"DELETE /v1/orgs/{org}/installations/{installation}/bot-hosting": true,
+
+	"POST /v1/orgs/{org}/installations/{installation}/instances":                               false,
+	"PATCH /v1/orgs/{org}/installations/{installation}/instances/{instance}":                   false,
+	"DELETE /v1/orgs/{org}/installations/{installation}/instances/{instance}":                  true,
+	"POST /v1/orgs/{org}/installations/{installation}/instances/{instance}/registration-token": false,
+	"DELETE /v1/orgs/{org}/installations/{installation}/instances/{instance}/keys/{kid}":       true,
+
+	"POST /v1/orgs/{org}/operators":                               false,
+	"PATCH /v1/orgs/{org}/operators/{operator}":                   false,
+	"DELETE /v1/orgs/{org}/operators/{operator}":                  true,
+	"PUT /v1/orgs/{org}/operators/{operator}/manager":             false,
+	"POST /v1/orgs/{org}/operators/{operator}/keys":               false,
+	"DELETE /v1/orgs/{org}/operators/{operator}/keys/{kid}":       true,
+	"PUT /v1/orgs/{org}/operators/{operator}/delegation":          false,
+	"DELETE /v1/orgs/{org}/operators/{operator}/delegation":       true,
+	"PUT /v1/orgs/{org}/operators/{operator}/control-endpoint":    false,
+	"DELETE /v1/orgs/{org}/operators/{operator}/control-endpoint": false,
 }
 
 // Manages is whether the operation of a route is one of managing, and
@@ -197,4 +226,13 @@ func (s *Server) restsOn(r *http.Request, of ...grn.GRN) error {
 		return nil
 	}
 	return s.fence.RestsOn(r.Context(), of...)
+}
+
+// hold holds an operation of managing whose first write is one of the
+// policy service to what was asked (orgfence.Fence.Hold).
+func (s *Server) hold(r *http.Request) error {
+	if s.fence == nil {
+		return nil
+	}
+	return s.fence.Hold(r.Context())
 }

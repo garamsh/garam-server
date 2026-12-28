@@ -58,6 +58,9 @@ type Standing struct {
 // Store reads how an organization stands.
 type Store interface {
 	Read(ctx context.Context, org grn.GRN, of []grn.GRN) (Standing, error)
+	// Hold has the Change of ctx find, under the organization's lock,
+	// whether it moved, and writes nothing.
+	Hold(ctx context.Context, org grn.GRN) error
 }
 
 // Fence runs the requests that change an organization.
@@ -287,6 +290,17 @@ func (f *Fence) RestsOn(ctx context.Context, of ...grn.GRN) error {
 	c.Of = append(c.Of, of...)
 	_, err := f.settled(ctx, c, of)
 	return err
+}
+
+// Hold holds a request to what it asked before its first write, where
+// that is one of the policy service. Such a write counts as a change
+// itself, so a later one could not tell it from somebody else's.
+func (f *Fence) Hold(ctx context.Context) error {
+	c := In(ctx)
+	if c == nil {
+		return errorx.New(errorx.KindInternal, "a request that manages an organization and is not run as one")
+	}
+	return f.store.Hold(ctx, c.Org)
 }
 
 // settled waits until the policy service has all it was told of those

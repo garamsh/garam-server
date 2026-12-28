@@ -18,6 +18,7 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/api"
+	"github.com/garamsh/garam-server/platform/internal/app"
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
@@ -27,6 +28,8 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/cli"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	connectionpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
+	"github.com/garamsh/garam-server/platform/internal/operator"
+	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
@@ -76,9 +79,12 @@ type fencedOrg struct {
 	metrics                *prometheus.Registry
 	decisions              *askedThen
 	writes                 *orgfencepg.Store
+	relayed                *relayed
 	connections            *connectionStack
 	admin, apart, resting  grn.GRN
 	ownerCookie, adminOnes *http.Cookie
+	// newKey is a public key no app has yet.
+	newKey string
 }
 
 func newFencedOrg(t *testing.T) *fencedOrg {
@@ -113,18 +119,25 @@ func newFencedOrg(t *testing.T) *fencedOrg {
 			LLM:   &wire.RouteLLM{Provider: "anthropic", AllowedModels: []string{"claude-sonnet-4-5"}},
 			Ready: wire.RouteReady{Status: wire.RouteReadyTrue, Reason: "Accepted"}}}}))
 	w.connections = connectionStackOver(t, w.pool, w.org, grn.Org("globex"))
+	apps := apppg.New(w.pool)
+	other, err := app.NewApp(w.org, app.Registration{Slug: "other", Name: "Other", Instances: app.InstancesOne}, grn.Actions())
+	require.NoError(t, err)
+	_, err = apps.CreateApp(ctx, other)
+	require.NoError(t, err)
+	w.newKey, err = connectorKeys(t)[1].JWK()
+	require.NoError(t, err)
 	startFeed(t, w.pool)
 	w.carry(t)
 
 	w.decisions = &askedThen{currentDecisions: newCurrentDecisions(w.pool)}
-	w.writes = orgfencepg.New(w.pool, time.Minute)
+	w.writes, w.relayed = orgfencepg.New(w.pool, time.Minute), &relayed{}
 	sessions := authnpg.NewSessionStore(w.pool)
 	fence := orgfence.New(w.writes, 300*time.Millisecond)
 	w.metrics = prometheus.NewRegistry()
 	require.NoError(t, fence.RegisterMetrics(w.metrics))
-	w.srv = api.NewServer(userpg.New(w.pool), w.store, nil, nil, nil, sessions, nil, nil, nil, nil, w.decisions, nil,
-		api.Config{SessionTTL: time.Hour}).
-		WithPolicyRelay(&relayed{}).
+	w.srv = api.NewServer(userpg.New(w.pool), w.store, nil, operatorpg.New(w.pool), nil, sessions, nil, nil, nil, nil, w.decisions,
+		cli.NewAuthorityService(w.pool, w.decisions), api.Config{SessionTTL: time.Hour, TokenURL: testTokenURL}).
+		WithPolicyRelay(orgfence.Counted(w.relayed, w.writes)).
 		WithApps(apppg.New(w.pool), apppg.New(w.pool), bots, bots, bots).
 		WithTrustPolicies(bots).
 		WithRegistrations(registrationpg.New(w.pool, keySpace(t, w.pool))).
@@ -230,7 +243,8 @@ func (carries) SendDocumentAccess(context.Context, []policyfeed.DocumentAccess) 
 func managingRequests(w *fencedOrg) map[string]struct{ path, body string } {
 	esc := func(g grn.GRN) string { return url.PathEscape(g.String()) }
 	member := `{"memberGrn":"` + w.apart.String() + `"}`
-	declarations := "/installations/" + connectorSlug + "/instances/" + w.place.Identifier + "/declarations"
+	place := "/installations/" + connectorSlug + "/instances/" + w.place.Identifier
+	declarations := place + "/declarations"
 	declared := func(name string) string {
 		return `{"object":{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot","metadata":{"namespace":"team-a","name":"` + name + `"},
 			"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code","model":"claude-sonnet-4-5"}}}}`
@@ -268,6 +282,37 @@ func managingRequests(w *fencedOrg) map[string]struct{ path, body string } {
 		"DELETE /v1/orgs/{org}/connections/{connection}":         {"/connections/tracker", ""},
 		"PUT /v1/orgs/{org}/trust-policy":                        {"/trust-policy", `{"requireSignature":true,"cosign":{"publicKeys":["-----BEGIN PUBLIC KEY-----\nk\n-----END PUBLIC KEY-----\n"]}}`},
 		"DELETE /v1/orgs/{org}/trust-policy":                     {"/trust-policy", ""},
+
+		"POST /v1/orgs/{org}/apps":                    {"/apps", `{"slug":"charts","name":"Charts","instances":"one"}`},
+		"PATCH /v1/orgs/{org}/apps/{app}":             {"/apps/reports", `{"requestedActions":[]}`},
+		"DELETE /v1/orgs/{org}/apps/{app}":            {"/apps/reports", ""},
+		"POST /v1/orgs/{org}/apps/{app}/keys":         {"/apps/reports/keys", `{"jwk":` + w.newKey + `}`},
+		"DELETE /v1/orgs/{org}/apps/{app}/keys/{kid}": {"/apps/reports/keys/" + w.appKey, ""},
+
+		"POST /v1/orgs/{org}/installations":                              {"/installations", `{"app":"other"}`},
+		"DELETE /v1/orgs/{org}/installations/{installation}":             {"/installations/reports", ""},
+		"POST /v1/orgs/{org}/installations/{installation}/accept":        {"/installations/reports/accept", `{"actions":[]}`},
+		"PUT /v1/orgs/{org}/installations/{installation}/bot-hosting":    {"/installations/" + connectorSlug + "/bot-hosting", ""},
+		"DELETE /v1/orgs/{org}/installations/{installation}/bot-hosting": {"/installations/" + connectorSlug + "/bot-hosting", ""},
+
+		"POST /v1/orgs/{org}/installations/{installation}/instances":                               {"/installations/reports/instances", `{}`},
+		"PATCH /v1/orgs/{org}/installations/{installation}/instances/{instance}":                   {place, `{"name":"New"}`},
+		"DELETE /v1/orgs/{org}/installations/{installation}/instances/{instance}":                  {place, ""},
+		"POST /v1/orgs/{org}/installations/{installation}/instances/{instance}/registration-token": {place + "/registration-token", ""},
+		"DELETE /v1/orgs/{org}/installations/{installation}/instances/{instance}/keys/{kid}":       {place + "/keys/" + w.appKey, ""},
+
+		"POST /v1/orgs/{org}/operators":                         {"/operators", `{"identifier":"new"}`},
+		"PATCH /v1/orgs/{org}/operators/{operator}":             {"/operators/hosted", `{"name":"New"}`},
+		"DELETE /v1/orgs/{org}/operators/{operator}":            {"/operators/hosted", ""},
+		"PUT /v1/orgs/{org}/operators/{operator}/manager":       {"/operators/hosted/manager", `{"manager":"` + w.manager.String() + `"}`},
+		"POST /v1/orgs/{org}/operators/{operator}/keys":         {"/operators/hosted/keys", `{"rotation":"planned"}`},
+		"DELETE /v1/orgs/{org}/operators/{operator}/keys/{kid}": {"/operators/hosted/keys/" + w.operatorKey.KID, ""},
+		"PUT /v1/orgs/{org}/operators/{operator}/delegation": {"/operators/hosted/delegation",
+			`{"requestId":"second","expectedGrantId":"grant-1","operations":["` + string(operator.OperationBotCreate) + `"],
+			"controllers":["` + w.manager.String() + `"],"expiresAt":"` + time.Now().Add(time.Hour).UTC().Format(time.RFC3339) + `"}`},
+		"DELETE /v1/orgs/{org}/operators/{operator}/delegation":       {"/operators/hosted/delegation", `{"grantId":"grant-1"}`},
+		"PUT /v1/orgs/{org}/operators/{operator}/control-endpoint":    {"/operators/hosted/control-endpoint", `{"url":"https://control.example"}`},
+		"DELETE /v1/orgs/{org}/operators/{operator}/control-endpoint": {"/operators/hosted/control-endpoint", ""},
 	}
 }
 
@@ -294,7 +339,7 @@ func (w *fencedOrg) send(t *testing.T, route string, cookie *http.Cookie) (int, 
 // organization change between the question and the write of each route
 // that manages it. One that gives asks again after any rule was written
 // and after who asks was changed; one that takes away after the latter
-// alone.
+// alone. What was overtaken had the policy service write nothing.
 func TestOrgFence_EveryManagingRouteAsksAgainWhereItWasOvertaken(t *testing.T) {
 	var all registeredRoutes
 	apigen.HandlerWithOptions((*api.Server)(nil), apigen.StdHTTPServerOptions{BaseRouter: &all})
@@ -306,7 +351,7 @@ func TestOrgFence_EveryManagingRouteAsksAgainWhereItWasOvertaken(t *testing.T) {
 		}
 		seen++
 		t.Run(route, func(t *testing.T) {
-			run := func(then func(w *fencedOrg)) int {
+			run := func(then func(w *fencedOrg)) (asked, relayed int) {
 				w := newFencedOrg(t)
 				// Another owner, so that the first one may leave.
 				_, err := w.store.SetMemberRole(context.Background(), w.org, w.apart, org.RoleOwner, "")
@@ -319,16 +364,17 @@ func TestOrgFence_EveryManagingRouteAsksAgainWhereItWasOvertaken(t *testing.T) {
 				}
 				status, body := w.send(t, route, w.ownerCookie)
 				require.Less(t, status, 300, body)
-				return w.decisions.asked
+				return w.decisions.asked, w.relayed.writes
 			}
-			once := run(nil)
+			once, writes := run(nil)
 			require.Positive(t, once)
-			rule := run(func(w *fencedOrg) { w.writePolicy(t) })
-			caller := run(func(w *fencedOrg) {
+			rule, writesByRule := run(func(w *fencedOrg) { w.writePolicy(t) })
+			caller, writesByCaller := run(func(w *fencedOrg) {
 				execSQL(t, w.pool, `INSERT INTO project_members (project_grn, member_grn) VALUES ($1, $2)`, w.project.String(), w.owner.String())
 				w.carry(t)
 			})
 			assert.Equal(t, 2*once, caller, "who asks was changed meanwhile")
+			assert.Equal(t, [2]int{writes, writes}, [2]int{writesByRule, writesByCaller}, "the policy service wrote for an overtaken attempt")
 			if takesAway {
 				assert.Equal(t, once, rule, "a rule was written meanwhile")
 			} else {
@@ -692,6 +738,55 @@ func TestOrgFence_ADeclaredBotIsWaitedFor(t *testing.T) {
 			w.carry(t)
 			status, body = w.send(t, route, w.ownerCookie)
 			assert.Equal(t, http.StatusOK, status, body)
+		})
+	}
+}
+
+// What is asked about one of the organization's machines rests on it: a
+// step waits until the policy service was told of that one, and not of
+// another. Each change is written as its row is, so that the marks are
+// the triggers' own.
+func TestOrgFence_AStepOnAMachineRestsOnIt(t *testing.T) {
+	const (
+		key      = "POST /v1/orgs/{org}/operators/{operator}/keys"
+		delegate = "PUT /v1/orgs/{org}/operators/{operator}/delegation"
+		declare  = "POST /v1/orgs/{org}/installations/{installation}/instances/{instance}/declarations"
+	)
+	hosted := func(t *testing.T, w *fencedOrg) {
+		execSQL(t, w.pool, `UPDATE operator_delegations SET ended_at = ended_at WHERE operator_grn = $1`, w.hosted.String())
+	}
+	another := func(t *testing.T, w *fencedOrg) { register(t, operatorpg.New(w.pool), "another") }
+	made := func(t *testing.T, w *fencedOrg) grn.GRN { return instancesOf(t, w.pool, w.connector, 1)[0] }
+	for name, tt := range map[string]struct {
+		route  string
+		change func(t *testing.T, w *fencedOrg)
+		busy   bool
+	}{
+		"a key of the operator that changed":        {key, hosted, true},
+		"a key while another operator changed":      {key, another, false},
+		"a delegation to the operator that changed": {delegate, hosted, true},
+		"a delegation while another changed":        {delegate, another, false},
+		"a declaration on the instance just made":   {declare, func(t *testing.T, w *fencedOrg) { w.place = made(t, w) }, true},
+		"a declaration while another was made":      {declare, func(t *testing.T, w *fencedOrg) { made(t, w) }, false},
+		"a declaration where the installation changed": {declare, func(t *testing.T, w *fencedOrg) {
+			execSQL(t, w.pool, `UPDATE installations SET revoked_at = revoked_at WHERE grn = $1`, w.connector.GRN.String())
+		}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newFencedOrg(t)
+			tt.change(t, w)
+			require.NotEmpty(t, outboxMarks(t, w.pool), "nothing is to be told")
+			status, body := w.send(t, tt.route, w.ownerCookie)
+			if !tt.busy {
+				assert.Less(t, status, 300, body)
+				return
+			}
+			assert.Equal(t, http.StatusConflict, status, body)
+			assert.Contains(t, body, `"org.busy"`)
+
+			w.carry(t)
+			_, body = w.send(t, tt.route, w.ownerCookie)
+			assert.NotContains(t, body, `"org.busy"`)
 		})
 	}
 }

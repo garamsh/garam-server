@@ -49,7 +49,7 @@ func (s *Server) instanceInstallationCall(r *http.Request, by asker, orgSlug api
 // record whose token was not answered is re-registered with
 // reissueInstanceRegistrationToken.
 func (s *Server) CreateInstance(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug) {
-	u, stores, installation, err := s.installationCall(r, s.reader, orgSlug, installationSlug, org.ActionInstanceRegister)
+	u, stores, installation, err := s.installationCall(r, s.manager, orgSlug, installationSlug, org.ActionInstanceRegister)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -91,7 +91,7 @@ func (s *Server) CreateInstance(w http.ResponseWriter, r *http.Request, orgSlug 
 // ReissueInstanceRegistrationToken answers a new registration token,
 // spending any the instance held (ADR-0184 decisions 3 and 7).
 func (s *Server) ReissueInstanceRegistrationToken(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug, instanceSlug apigen.InstanceSlug) {
-	stores, i, _, err := s.instanceInstallationCall(r, s.reader, orgSlug, installationSlug, instanceSlug, org.ActionInstanceReissue)
+	stores, i, _, err := s.instanceInstallationCall(r, s.manager, orgSlug, installationSlug, instanceSlug, org.ActionInstanceReissue)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -139,7 +139,7 @@ func (s *Server) ListInstanceKeys(w http.ResponseWriter, r *http.Request, orgSlu
 // RevokeInstanceKey withdraws the key and its tokens (ADR-0184 decision
 // 7), on the action that withdraws an operator's key.
 func (s *Server) RevokeInstanceKey(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug, instanceSlug apigen.InstanceSlug, kid apigen.KeyID) {
-	stores, i, _, err := s.instanceInstallationCall(r, s.reader, orgSlug, installationSlug, instanceSlug, org.ActionInstanceReissue)
+	stores, i, _, err := s.instanceInstallationCall(r, s.manager, orgSlug, installationSlug, instanceSlug, org.ActionInstanceReissue)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -193,7 +193,7 @@ func (s *Server) GetInstance(w http.ResponseWriter, r *http.Request, orgSlug api
 // UpdateInstance changes the instance's name, description and kind,
 // and nothing it authenticates by.
 func (s *Server) UpdateInstance(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug, instanceSlug apigen.InstanceSlug) {
-	stores, i, installation, err := s.instanceInstallationCall(r, s.reader, orgSlug, installationSlug, instanceSlug, org.ActionInstanceUpdate)
+	stores, i, installation, err := s.instanceInstallationCall(r, s.manager, orgSlug, installationSlug, instanceSlug, org.ActionInstanceUpdate)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -224,7 +224,7 @@ func (s *Server) UpdateInstance(w http.ResponseWriter, r *http.Request, orgSlug 
 // DeleteInstance removes the instance's record, which is what it
 // authenticates as (ADR-0184 decision 7).
 func (s *Server) DeleteInstance(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug, instanceSlug apigen.InstanceSlug) {
-	stores, i, _, err := s.instanceInstallationCall(r, s.reader, orgSlug, installationSlug, instanceSlug, org.ActionInstanceDelete)
+	stores, i, _, err := s.instanceInstallationCall(r, s.manager, orgSlug, installationSlug, instanceSlug, org.ActionInstanceDelete)
 	if err != nil {
 		writeError(w, err)
 		return

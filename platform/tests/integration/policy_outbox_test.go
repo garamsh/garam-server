@@ -136,13 +136,14 @@ func seedWithFeedOn(t *testing.T, p *pgxpool.Pool) {
 	require.Empty(t, outboxMarks(t, p), "the case needs an empty outbox")
 }
 
-// ofMembership is whether the mark a case raises says who is in what, so
-// that the organization's changes are held to it (org_marks): not where a
-// person, a bot or an organization is itself made or taken away.
+// ofMembership is whether the mark a case raises says who is in what, or
+// what an operator is, so that the organization's changes are held to it
+// (org_marks): not where a person, a bot or an organization is itself
+// made or taken away.
 func ofMembership(name, mark string) bool {
 	kind, _, _ := strings.Cut(mark, " ")
 	switch kind {
-	case "Iam::Team", "Iam::Project", "Iam::RoleLink", "Iam::ScopedRoleLink":
+	case "Iam::Team", "Iam::Project", "Iam::RoleLink", "Iam::ScopedRoleLink", "Iam::Operator":
 		return true
 	case "Iam::User", "Iam::Bot":
 		return name != "a user is added" && name != "a bot is added" && name != "a bot is removed"

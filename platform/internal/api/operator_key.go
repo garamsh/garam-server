@@ -24,7 +24,7 @@ import (
 // write, so a concurrent issuance cannot split the check from the
 // write.
 func (s *Server) IssueOperatorKey(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, operatorSlug apigen.OperatorSlug) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -36,6 +36,10 @@ func (s *Server) IssueOperatorKey(w http.ResponseWriter, r *http.Request, orgSlu
 	}
 	g, err := operator.GRNOf(orgGRN(orgSlug), operatorSlug)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.restsOn(r, g); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -115,7 +119,7 @@ func keyRotation(r apigen.OperatorKeyIssuanceRotation) (operator.KeyRotation, er
 // ListOperatorKeys answers the public record of every key the operator
 // was issued (ADR-0102). Requires iam:operator.read.
 func (s *Server) ListOperatorKeys(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, operatorSlug apigen.OperatorSlug) {
-	g, ok := s.authorizedOperator(w, r, orgSlug, operatorSlug, org.ActionOperatorRead)
+	g, ok := s.authorizedOperator(w, r, s.reader, orgSlug, operatorSlug, org.ActionOperatorRead)
 	if !ok {
 		return
 	}
@@ -135,7 +139,7 @@ func (s *Server) ListOperatorKeys(w http.ResponseWriter, r *http.Request, orgSlu
 // exchanged under it (ADR-0102). Requires iam:operator.reissue, which
 // withdraws what the operator runs on as re-issuing does.
 func (s *Server) RevokeOperatorKey(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, operatorSlug apigen.OperatorSlug, kid apigen.KeyID) {
-	g, ok := s.authorizedOperator(w, r, orgSlug, operatorSlug, org.ActionOperatorReissue)
+	g, ok := s.authorizedOperator(w, r, s.manager, orgSlug, operatorSlug, org.ActionOperatorReissue)
 	if !ok {
 		return
 	}
@@ -146,11 +150,11 @@ func (s *Server) RevokeOperatorKey(w http.ResponseWriter, r *http.Request, orgSl
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// authorizedOperator authorizes action for the signed-in member and
+// authorizedOperator authorizes action for the member by reads and
 // answers the operator the path names, writing the refusal itself
 // where there is one.
-func (s *Server) authorizedOperator(w http.ResponseWriter, r *http.Request, orgSlug, operatorSlug, action string) (grn.GRN, bool) {
-	u, err := s.currentUser(r)
+func (s *Server) authorizedOperator(w http.ResponseWriter, r *http.Request, by asker, orgSlug, operatorSlug, action string) (grn.GRN, bool) {
+	u, err := by(r)
 	if err != nil {
 		writeError(w, err)
 		return grn.GRN{}, false

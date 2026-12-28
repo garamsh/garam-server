@@ -313,9 +313,11 @@ takes before any row
 decision 7): of a member, an invitation, a team, a project, a place in
 one of them, and a grant; and of what its bots may do: a cluster's
 declaration, before the instance's row, a bot's switch, an app connection
-and its allow list, and the trusted signers. So of two changes the second
-reads what the first left. The tests' database refuses such a write by a
-transaction that does not hold the lock.
+and its allow list, and the trusted signers; and of its machines: its
+apps, installations, instances and operators, with the keys, registration
+tokens and delegations a person gives or takes back. So of two changes
+the second reads what the first left. The tests' database refuses such a
+write by a transaction that does not hold the lock.
 
 **Such a change is held to what the policy service was asked about it**
 (`internal/orgfence`, migration 000261, the same decision). The service
@@ -324,9 +326,10 @@ is asked before the lock is taken, so none is held over a call.
   each write of a rule the service is asked for, before it is asked
   (`orgfence.Counted` around the relay). The other grows with each mark
   that says who is in what, and with a team's move, which the service
-  is not told of. A declared bot's marks are among them (migration
-  000262). `org_marks` keeps the number of each such mark, until
-  a minute after it was carried. A page's marks are not in it.
+  is not told of. The marks of a declared bot (migration 000262), an
+  operator, an installation and an instance (000263) are among them.
+  `org_marks` keeps the number of each such mark, until a minute after
+  it was carried. A page's marks are not in it.
 - A request notes both before its first question. Under the lock it
   reads whether a rule was written since, or a mark was raised on who
   asks, a bot's owner, whom or what it is about, the teams and projects
@@ -380,8 +383,14 @@ is asked before the lock is taken, so none is held over a call.
   the connection's row while it asks. A change of that connection waits
   half a second for the row, lets go of the organization, and tries again
   for as long as a renewal may take. Then it is held to the same question.
-- Skills, installations, instances, products and operators' keys are not
-  held yet.
+- **An operation whose first write is one of the policy service is held
+  before it** (`orgfence.Fence.Hold`), as uninstalling an app, accepting
+  its actions and letting it host bots are. Such a write counts as a
+  change itself, and could not be told from somebody else's after.
+- What a machine writes of itself is held to nothing: an instance that
+  registers or rotates its key, and an operator's exchange of one.
+- Skills, products, seats, registered bots and the rules a person writes
+  are not held yet.
 
 **A team may stand under one other team of its organization**
 ([ADR-0394](./adr/0394-garam-answers-an-organizations-contacts-from-its-own-rows-matches-them-by-letter-pairs-in-the-platform-shows-only-what-the-policy-service-permits-and-keeps-a-teams-mail-in-one-table.md)

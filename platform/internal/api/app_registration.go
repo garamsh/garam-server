@@ -55,10 +55,11 @@ func (s *Server) awaitRemoved(ctx context.Context, removed ...app.Removed) error
 }
 
 // ownedAppCall is what a route changing an app reads before it acts:
-// the caller, authorized for action on the organization, and the app
-// that organization owns. Another's is answered as one not there.
-func (s *Server) ownedAppCall(r *http.Request, orgSlug apigen.Org, appSlug, action string) (*user.User, *appStores, *app.App, error) {
-	u, stores, err := s.appCall(r, orgSlug, action)
+// the caller by reads, authorized for action on the organization, and
+// the app that organization owns. Another's is answered as one not
+// there.
+func (s *Server) ownedAppCall(r *http.Request, by asker, orgSlug apigen.Org, appSlug, action string) (*user.User, *appStores, *app.App, error) {
+	u, stores, err := s.appCallBy(r, by, orgSlug, action)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -75,7 +76,7 @@ func (s *Server) ownedAppCall(r *http.Request, orgSlug apigen.Org, appSlug, acti
 
 // CreateApp registers a private app of the organization.
 func (s *Server) CreateApp(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	_, stores, err := s.appCall(r, orgSlug, org.ActionAppCreate)
+	_, stores, err := s.appCallBy(r, s.manager, orgSlug, org.ActionAppCreate)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -111,7 +112,7 @@ func (s *Server) CreateApp(w http.ResponseWriter, r *http.Request, orgSlug apige
 // UpdateApp changes an organization's app, and withdraws from every
 // installation what the change drops from its approved request.
 func (s *Server) UpdateApp(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, appSlug apigen.AppSlug) {
-	u, stores, a, err := s.ownedAppCall(r, orgSlug, appSlug, org.ActionAppUpdate)
+	u, stores, a, err := s.ownedAppCall(r, s.manager, orgSlug, appSlug, org.ActionAppUpdate)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -150,7 +151,7 @@ func (s *Server) UpdateApp(w http.ResponseWriter, r *http.Request, orgSlug apige
 // DeleteApp deletes an organization's app and every installation of
 // it.
 func (s *Server) DeleteApp(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, appSlug apigen.AppSlug) {
-	u, stores, a, err := s.ownedAppCall(r, orgSlug, appSlug, org.ActionAppDelete)
+	u, stores, a, err := s.ownedAppCall(r, s.manager, orgSlug, appSlug, org.ActionAppDelete)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -173,7 +174,7 @@ func (s *Server) DeleteApp(w http.ResponseWriter, r *http.Request, orgSlug apige
 
 // ListAppKeys answers the app's public keys.
 func (s *Server) ListAppKeys(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, appSlug apigen.AppSlug) {
-	_, stores, a, err := s.ownedAppCall(r, orgSlug, appSlug, org.ActionAppUpdate)
+	_, stores, a, err := s.ownedAppCall(r, s.reader, orgSlug, appSlug, org.ActionAppUpdate)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -193,7 +194,7 @@ func (s *Server) ListAppKeys(w http.ResponseWriter, r *http.Request, orgSlug api
 // AddAppKey gives the app a public key its owner holds the private half
 // of.
 func (s *Server) AddAppKey(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, appSlug apigen.AppSlug) {
-	_, stores, a, err := s.ownedAppCall(r, orgSlug, appSlug, org.ActionAppUpdate)
+	_, stores, a, err := s.ownedAppCall(r, s.manager, orgSlug, appSlug, org.ActionAppUpdate)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -224,7 +225,7 @@ func (s *Server) AddAppKey(w http.ResponseWriter, r *http.Request, orgSlug apige
 // DeleteAppKey withdraws a key, and with it every token exchanged under
 // it.
 func (s *Server) DeleteAppKey(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, appSlug apigen.AppSlug, kid string) {
-	_, stores, a, err := s.ownedAppCall(r, orgSlug, appSlug, org.ActionAppUpdate)
+	_, stores, a, err := s.ownedAppCall(r, s.manager, orgSlug, appSlug, org.ActionAppUpdate)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -241,7 +242,7 @@ func (s *Server) DeleteAppKey(w http.ResponseWriter, r *http.Request, orgSlug ap
 // accepted, as that owner (ADR-0192 decision 4). A permit already
 // written is activated again, so a repeat completes one that failed.
 func (s *Server) AcceptInstallationActions(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug) {
-	u, stores, installation, err := s.installationCall(r, s.reader, orgSlug, installationSlug, org.ActionInstallationUpdate)
+	u, stores, installation, err := s.installationCall(r, s.manager, orgSlug, installationSlug, org.ActionInstallationUpdate)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -252,6 +253,10 @@ func (s *Server) AcceptInstallationActions(w http.ResponseWriter, r *http.Reques
 	}
 	var body apigen.InstallationAcceptance
 	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.hold(r); err != nil {
 		writeError(w, err)
 		return
 	}
