@@ -4,4 +4,4 @@
  * deployed, 30 where a change is to people's
  * disadvantage. A test fails while it is empty.
  */
-export const EFFECTIVE_DATE: string = "2027-01-04";
+export const EFFECTIVE_DATE: string = "";

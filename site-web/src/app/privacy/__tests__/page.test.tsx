@@ -154,6 +154,8 @@ describe("new privacy text", () => {
       "garam_oauth_nickname",
       "__Host-garam_held_sign_in",
       "garam_sign_in_address",
+      "__Host-garam_chat",
+      "__Host-garam_chat_flow",
       "garam_preview",
       "garam_org",
       "garam-locale",
