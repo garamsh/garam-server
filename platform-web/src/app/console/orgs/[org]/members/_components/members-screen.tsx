@@ -1,14 +1,21 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { MoreHorizontal } from "lucide-react";
 
+import { Rows } from "@garam/design/components/rows-loading";
+import { Avatar, AvatarFallback } from "@garam/design/ui/avatar";
+import { Button } from "@garam/design/ui/button";
 import {
-  ANY,
-  MembersSettings,
-  PendingInvitations,
-  type MemberRow,
-} from "@garam/design/settings/members.tsx";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@garam/design/ui/dropdown-menu";
+import { personInitials } from "@garam/design/lib/person-initials";
 import {
   addMembersToTeam,
   removeOrgMember,
@@ -19,6 +26,12 @@ import {
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ActionDialog } from "../../../../_components/action-dialog";
+import {
+  ANY,
+  FindField,
+  Pager,
+  Pick,
+} from "../../../../_components/frame/table";
 import { ChoiceField } from "../../../../_components/choice-field";
 import { useAddressValue, writeAddress } from "@/hooks/use-address";
 import { roleLabel, type OrgRole } from "../../../../_components/role-label";
@@ -34,6 +47,8 @@ export type Person = {
   href: string;
   teams: readonly { value: string; label: string }[];
   role: OrgRole;
+  /** The day the person joined, worded on the server. */
+  joined: string;
   /** The other roles the caller may give them; none leaves theirs fixed. */
   roleOptions: readonly OrgRole[];
   /** Whether the person's access is set aside (ADR-0366). */
@@ -45,10 +60,17 @@ export type Person = {
 /** An invitation nobody has used, worded on the server. */
 export type Invitation = {
   id: string;
-  title: string;
-  detail: string;
+  role: string;
+  by: string;
+  sent: string;
+  expires: string;
   revokeLabel: string;
 };
+
+/** How many people one page of the list holds. */
+const PAGE = 50;
+
+const STATUSES = ["active", "suspended"] as const;
 
 const sendOf = (fields: Record<string, string>) => {
   const data = new FormData();
@@ -84,6 +106,7 @@ export function MembersScreen({
   unreachable = false,
   teamsUnread = false,
   tabs,
+  view = "members",
 }: {
   org: string;
   /** Absent where they were not read. */
@@ -101,6 +124,7 @@ export function MembersScreen({
   teamsUnread?: boolean;
   /** The screen's tabs, which then say the counts. */
   tabs?: React.ReactNode;
+  view?: "members" | "invitations";
 }) {
   const t = useTranslator();
   const router = useRouter();
@@ -109,6 +133,7 @@ export function MembersScreen({
   // through.
   const askedTeam = useAddressValue("team");
   const askedRole = useAddressValue("role");
+  const askedStatus = useAddressValue("status");
   // A value that is none of the choices narrows nothing.
   const team =
     !teamsUnread && teams.some((one) => one.value === askedTeam)
@@ -119,6 +144,13 @@ export function MembersScreen({
     writeAddress({ team: next === ANY ? null : next }, "replace");
   const setRole = (next: string) =>
     writeAddress({ role: next === ANY ? null : next }, "replace");
+  const status = STATUSES.some((one) => one === askedStatus)
+    ? askedStatus!
+    : ANY;
+  const setStatus = (next: string) =>
+    writeAddress({ status: next === ANY ? null : next }, "replace");
+  const [query, setQuery] = useState("");
+  const [page, setPage] = useState(0);
   // The roles sent and not yet read back. One holds only while the read
   // still shows the role it left.
   const [sent, setSent] = useState<
@@ -243,97 +275,303 @@ export function MembersScreen({
     value,
     label: roleLabel(t, value),
   }));
-  const rows: MemberRow[] | undefined = people?.map((person) => {
+  const heldBy = (person: Person) => {
     const change = sent[person.grn];
-    const held = change?.from === person.role ? change.to : person.role;
-    const options = [
-      person.role,
-      ...person.roleOptions.filter((each) => each !== person.role),
-    ];
-    return {
-      id: person.grn,
-      name: person.name,
-      you: person.you,
-      // A suspension is said where the row's detail line says things,
-      // under no value a team filter can ask for.
-      teams: person.suspended
-        ? [
-            { value: "", label: t("console.memberList.suspendedChip") },
-            ...person.teams,
-          ]
-        : person.teams,
-      role: held,
-      ...(person.roleOptions.length > 0 && {
-        choices: options.map((value) => ({
-          value,
-          label: roleLabel(t, value),
-        })),
-        chooseRole: (next: string) => changeRole(person, next as OrgRole),
-      }),
-      actions: [
-        {
-          key: "open",
-          label: t("console.memberList.open"),
-          run: () => router.push(person.href),
-        },
-        ...(addable.length > 0
-          ? [
-              {
-                key: "team",
-                label: t("console.memberList.addToGroupItem"),
-                run: () => setAdding(person),
-              },
-            ]
-          : []),
-        ...(person.suspendable
-          ? [
-              {
-                key: "suspend",
-                label: t(
-                  person.suspended
-                    ? "console.memberList.resumeItem"
-                    : "console.memberList.suspendItem",
-                ),
-                run: () => suspend(person),
-              },
-            ]
-          : []),
-        ...(person.removable
-          ? [
-              {
-                key: "remove",
-                label: t("console.memberList.removeItem"),
-                destructive: true,
-                run: () => remove(person),
-              },
-            ]
-          : []),
-      ],
-    };
-  });
+    return change?.from === person.role ? change.to : person.role;
+  };
+  const word = query.trim().toLocaleLowerCase();
+  const found = people?.filter(
+    (person) =>
+      person.name.toLocaleLowerCase().includes(word) &&
+      (role === ANY || heldBy(person) === role) &&
+      (team === ANY || person.teams.some((held) => held.value === team)) &&
+      (status === ANY || person.suspended === (status === "suspended")),
+  );
+  // A list that has grown shorter is shown from its last page.
+  const last = Math.max(0, Math.ceil((found?.length ?? 0) / PAGE) - 1);
+  const shownPage = Math.min(page, last);
+  const rows = found?.slice(shownPage * PAGE, (shownPage + 1) * PAGE);
+  const narrow = (choose: (next: string) => void) => (next: string) => {
+    setPage(0);
+    choose(next);
+  };
+  const waiting = invitations?.filter((each) => !hidden.has(each.id));
+
+  const menu = (person: Person) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t("prefs.more", { name: person.name })}
+        >
+          <MoreHorizontal aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" data-console-menu="">
+        <DropdownMenuItem onSelect={() => router.push(person.href)}>
+          {t("console.memberList.open")}
+        </DropdownMenuItem>
+        {person.roleOptions.length > 0 &&
+          ROLES.filter(
+            (each) =>
+              each !== heldBy(person) &&
+              (each === person.role || person.roleOptions.includes(each)),
+          ).map((each) => (
+            <DropdownMenuItem
+              key={each}
+              onSelect={() => changeRole(person, each)}
+            >
+              {t("console.memberList.makeRole", {
+                role: roleLabel(t, each).toLowerCase(),
+              })}
+            </DropdownMenuItem>
+          ))}
+        {addable.length > 0 && (
+          <DropdownMenuItem onSelect={() => setAdding(person)}>
+            {t("console.memberList.addToGroupItem")}
+          </DropdownMenuItem>
+        )}
+        {person.suspendable && (
+          <DropdownMenuItem onSelect={() => suspend(person)}>
+            {t(
+              person.suspended
+                ? "console.memberList.resumeItem"
+                : "console.memberList.suspendItem",
+            )}
+          </DropdownMenuItem>
+        )}
+        {person.removable && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              variant="destructive"
+              onSelect={() => remove(person)}
+            >
+              {t("console.memberList.removeItem")}
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
+  const said = view === "members" ? failure : invitationsFailure;
 
   return (
     <>
-      <MembersSettings
-        members={rows}
-        roles={roles}
-        teams={teams}
-        team={team}
-        chooseTeam={setTeam}
-        role={role}
-        chooseRole={setRole}
-        invite={invite}
-        tabs={tabs}
-        failure={failure}
-        retry={unreachable ? () => router.refresh() : undefined}
-        invitations={
-          <PendingInvitations
-            invitations={invitations?.filter((each) => !hidden.has(each.id))}
-            failure={invitationsFailure}
-            revoke={revoke}
-          />
-        }
-      />
+      <section
+        aria-label={t("prefs.members")}
+        data-wide=""
+        className="flex w-full flex-col gap-3"
+      >
+        <div data-page-head="" className="flex items-center gap-3">
+          <h1 className="screen-title">{t("prefs.members")}</h1>
+          {invite && <div className="ml-auto flex gap-2">{invite}</div>}
+        </div>
+        {tabs}
+        {said && (
+          <div className="flex items-center gap-2">
+            <p role="alert" className="text-danger">
+              {said}
+            </p>
+            {view === "members" && unreachable && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => router.refresh()}
+              >
+                {t("prefs.retry")}
+              </Button>
+            )}
+          </div>
+        )}
+        {view === "members" && !(failure && !people) && (
+          <div data-console-panel="">
+            <div data-console-filters="">
+              <FindField
+                label={t("console.memberList.find")}
+                value={query}
+                onChange={(next) => {
+                  setPage(0);
+                  setQuery(next);
+                }}
+              />
+              <Pick
+                label={t("prefs.role")}
+                all={t("prefs.allRoles")}
+                value={role}
+                choose={narrow(setRole)}
+                choices={roles}
+              />
+              {teams.length > 0 && !teamsUnread && (
+                <Pick
+                  label={t("prefs.team")}
+                  all={t("prefs.allTeams")}
+                  value={team}
+                  choose={narrow(setTeam)}
+                  choices={teams}
+                />
+              )}
+              <Pick
+                label={t("console.memberList.status")}
+                all={t("console.memberList.anyStatus")}
+                value={status}
+                choose={narrow(setStatus)}
+                choices={[
+                  { value: "active", label: t("console.memberList.active") },
+                  {
+                    value: "suspended",
+                    label: t("console.memberList.suspendedChip"),
+                  },
+                ]}
+              />
+              {found && (
+                <Pager
+                  page={shownPage}
+                  size={PAGE}
+                  total={found.length}
+                  go={setPage}
+                />
+              )}
+            </div>
+            {!rows ? (
+              <Rows label={t("prefs.reading")} rows={3} />
+            ) : rows.length === 0 ? (
+              <p className="px-3.5 py-3 text-muted-foreground">
+                {t("prefs.nobody")}
+              </p>
+            ) : (
+              <table data-console-table="" aria-label={t("prefs.members")}>
+                <colgroup>
+                  <col className="md:w-[26%]" />
+                  <col className="w-20 md:w-[14%]" />
+                  <col data-wide-only="" />
+                  <col className="w-28 md:w-[14%]" />
+                  <col data-wide-only="" className="md:w-[14%]" />
+                  <col className="w-13" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th>{t("console.memberList.columnName")}</th>
+                    <th>{t("prefs.role")}</th>
+                    <th data-wide-only="">{t("console.memberList.teams")}</th>
+                    <th>{t("console.memberList.status")}</th>
+                    <th data-wide-only="">{t("console.memberList.joined")}</th>
+                    <th>
+                      <span className="sr-only">
+                        {t("console.memberList.actions")}
+                      </span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((person) => (
+                    <tr key={person.grn}>
+                      <td>
+                        <span data-console-name="">
+                          <Avatar aria-hidden className="size-6">
+                            <AvatarFallback className="text-[11px] font-normal">
+                              {personInitials(person.name)}
+                            </AvatarFallback>
+                          </Avatar>
+                          <Link
+                            href={person.href}
+                            data-name=""
+                            className="truncate"
+                          >
+                            {person.name}
+                          </Link>
+                          {person.you && (
+                            <span data-muted="">{t("prefs.you")}</span>
+                          )}
+                        </span>
+                      </td>
+                      <td>{roleLabel(t, heldBy(person))}</td>
+                      <td
+                        data-wide-only=""
+                        data-muted={person.teams.length === 0 ? "" : undefined}
+                      >
+                        {person.teams.map((each) => each.label).join(", ") ||
+                          (teamsUnread ? "" : t("console.memberList.noTeam"))}
+                      </td>
+                      <td>
+                        <span
+                          data-console-state={
+                            person.suspended ? "held" : "active"
+                          }
+                        >
+                          {t(
+                            person.suspended
+                              ? "console.memberList.suspendedChip"
+                              : "console.memberList.active",
+                          )}
+                        </span>
+                      </td>
+                      <td data-wide-only="" data-muted="">
+                        {person.joined}
+                      </td>
+                      <td className="!px-2.5 text-right">{menu(person)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        )}
+        {view === "invitations" && waiting && (
+          <div data-console-panel="">
+            {waiting.length === 0 ? (
+              <p className="px-3.5 py-3 text-muted-foreground">
+                {t("admin.members.noPending")}
+              </p>
+            ) : (
+              <table
+                data-console-table=""
+                aria-label={t("admin.members.pending")}
+              >
+                <thead>
+                  <tr>
+                    <th>{t("prefs.role")}</th>
+                    <th data-wide-only="">{t("console.memberList.sentBy")}</th>
+                    <th>{t("admin.members.sent")}</th>
+                    <th data-wide-only="">{t("admin.members.expires")}</th>
+                    <th>
+                      <span className="sr-only">
+                        {t("admin.members.actions")}
+                      </span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {waiting.map((one) => (
+                    <tr key={one.id}>
+                      <td>{one.role}</td>
+                      <td data-wide-only="">{one.by}</td>
+                      <td data-muted="">{one.sent}</td>
+                      <td data-wide-only="" data-muted="">
+                        {one.expires}
+                      </td>
+                      <td className="text-right">
+                        <Button
+                          type="button"
+                          variant="link"
+                          className="h-auto p-0"
+                          aria-label={one.revokeLabel}
+                          onClick={() => revoke(one.id)}
+                        >
+                          {t("console.memberList.cancelInvitation")}
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        )}
+      </section>
       <ActionDialog<AddMembersToTeamState>
         open={adding !== undefined}
         onOpenChange={(open) => !open && setAdding(undefined)}

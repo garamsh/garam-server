@@ -75,7 +75,7 @@ function refuse(path: string) {
 
 /** The names of the members listed, in order. */
 function names(): string[] {
-  const list = screen.getByRole("group", { name: "Members" });
+  const list = screen.getByRole("table", { name: "Members" });
   return [...list.querySelectorAll("[data-name]")].map(
     (name) => name.textContent ?? "",
   );
@@ -83,9 +83,7 @@ function names(): string[] {
 
 /** The row that says `text`. */
 function rowOf(text: string) {
-  const row = screen
-    .getByText(text)
-    .closest<HTMLElement>('[data-slot="settings-row"]');
+  const row = screen.getByText(text).closest<HTMLElement>("tr");
   if (!row) throw new Error(`no row says ${text}`);
   return row;
 }
@@ -170,7 +168,7 @@ describe("members", () => {
 
     await renderPeople();
 
-    const invite = screen.getByRole("button", { name: "Invite a member" });
+    const invite = screen.getByRole("button", { name: "Invite members" });
     expect(invite).toHaveAttribute("aria-disabled", "true");
     expect(invite).toHaveAccessibleDescription(
       "No policy lets you invite members.",
@@ -182,7 +180,7 @@ describe("members", () => {
     await renderPeople();
 
     expect(
-      screen.getByRole("button", { name: "Invite a member" }),
+      screen.getByRole("button", { name: "Invite members" }),
     ).not.toHaveAttribute("aria-disabled");
   });
 
@@ -232,7 +230,7 @@ describe("members", () => {
         }),
       );
 
-    const TITLE = "Invitation as an admin";
+    const TITLE = "Admin";
     const cancel = async (user: ReturnType<typeof userEvent.setup>) =>
       user.click(
         screen.getByRole("button", { name: /^Cancel the invitation sent/ }),
@@ -252,9 +250,9 @@ describe("members", () => {
       );
       const user = userEvent.setup();
 
-      await renderPeople();
+      await renderPeople({ tab: "invitations" });
 
-      expect(rowOf(TITLE)).toHaveTextContent(/Sent by Alice/);
+      expect(rowOf(TITLE)).toHaveTextContent("Alice");
       await cancel(user);
 
       // No dialog asks first; the row is gone and the toast offers Undo.
@@ -287,7 +285,7 @@ describe("members", () => {
         ),
       );
       const user = userEvent.setup();
-      await renderPeople();
+      await renderPeople({ tab: "invitations" });
       await cancel(user);
 
       await user.click(screen.getByRole("button", { name: "Undo" }));
@@ -300,15 +298,15 @@ describe("members", () => {
     it("says an inviter who left is a former member", async () => {
       server.use(pendingOne("grn:root/iam/user/gone"));
 
-      await renderPeople();
+      await renderPeople({ tab: "invitations" });
 
-      expect(rowOf(TITLE)).toHaveTextContent("Sent by Former member");
+      expect(rowOf(TITLE)).toHaveTextContent("Former member");
     });
 
-    it("shows no such part with none pending", async () => {
-      await renderPeople();
+    it("says so with none pending", async () => {
+      await renderPeople({ tab: "invitations" });
 
-      expect(screen.queryByText("Waiting invitations")).not.toBeInTheDocument();
+      expect(screen.getByText("No invitation is waiting.")).toBeInTheDocument();
     });
 
     it("does not read them for a caller the server denies inviting", async () => {
@@ -326,7 +324,9 @@ describe("members", () => {
       await renderPeople();
 
       expect(read).toBe(false);
-      expect(screen.queryByText("Waiting invitations")).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("link", { name: /^Invitations/ }),
+      ).not.toBeInTheDocument();
     });
 
     it("says a list garam never answered, rather than leaving it out", async () => {
@@ -336,7 +336,7 @@ describe("members", () => {
         ),
       );
 
-      await renderPeople();
+      await renderPeople({ tab: "invitations" });
 
       expect(screen.getByRole("alert").textContent).toMatch(
         // Presence: the banner's sentence wraps the subject.
@@ -347,7 +347,7 @@ describe("members", () => {
     it("says a refused list, where the check let the read through", async () => {
       server.use(refuse("invitations"));
 
-      await renderPeople();
+      await renderPeople({ tab: "invitations" });
 
       expect(
         screen.getByText(
