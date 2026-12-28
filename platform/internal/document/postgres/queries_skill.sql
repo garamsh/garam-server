@@ -90,8 +90,8 @@ SELECT grn FROM groups WHERE org_grn = @org_grn AND grn = ANY (@grns::text[]);
 SELECT EXISTS (SELECT 1 FROM cowork_nodes WHERE id = @id)::boolean;
 
 -- name: InsertSkillEvent :exec
-INSERT INTO audit_skill_events (org_grn, page_id, version, event)
-VALUES (@org_grn, @page_id, @version, @event);
+INSERT INTO org_changes (org_grn, event, kind, item, after)
+VALUES (@org_grn, 'skill_' || @event::text, 'skills', @page_id::uuid::text, jsonb_build_object('version', @version::integer));
 
 -- name: ListSkillOffers :many
 -- The one rule of what a bot is given (ADR-0429 decisions 5, 7 and 8),

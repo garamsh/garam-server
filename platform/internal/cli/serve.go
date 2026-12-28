@@ -51,6 +51,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	orgeventpg "github.com/garamsh/garam-server/platform/internal/orgevent/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pglisten"
 	"github.com/garamsh/garam-server/platform/internal/photo"
@@ -502,15 +503,19 @@ func serveAPI(cmd *cobra.Command) error {
 	}
 	defer stopDelivery()
 	srv.WithFeed(gate)
+	srv.WithChanges(orgchange.Recorder(pool))
 	if err := countStartsRefusedFull(obs.registry, srv); err != nil {
 		return err
 	}
 	// A role a bot was given with its seat, that the request that gave it
 	// did not tell the policy service of (ADR-0393).
-	go srv.TellSeatRoles(ctx, seatRolesToldEvery)
+	go srv.TellSeatRoles(orgchange.ByGaram(ctx), seatRolesToldEvery)
 	// The open tasks of a seat a bot came to, or that was deleted.
-	go srv.MoveSeatTasks(ctx, seatTasksMovedEvery)
-	if err := eraseAccounts(ctx, pool, photos, obs.logger, obs.registry); err != nil {
+	go srv.MoveSeatTasks(orgchange.ByGaram(ctx), seatTasksMovedEvery)
+	if err := orgchange.RegisterMetrics(obs.registry, pool); err != nil {
+		return err
+	}
+	if err := eraseAccounts(orgchange.ByGaram(ctx), pool, photos, obs.logger, obs.registry); err != nil {
 		return err
 	}
 
@@ -682,7 +687,7 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.H
 	}
 	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		BaseRouter:  routerOf(srv, mux),
-		Middlewares: []apigen.MiddlewareFunc{api.Deprecations, api.RecoverPanics, o.logRequests},
+		Middlewares: []apigen.MiddlewareFunc{api.Deprecations, api.RecordChanges, api.RecoverPanics, o.logRequests},
 		// A parameter the router cannot bind is refused before any
 		// handler runs, so this is the only place the surface's own
 		// error body reaches that refusal.

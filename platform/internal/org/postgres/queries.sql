@@ -39,8 +39,10 @@ RETURNING *;
 SELECT bot_internet, bot_hosts FROM orgs WHERE grn = $1 FOR NO KEY UPDATE;
 
 -- name: RecordBotReachChange :exec
-INSERT INTO audit_bot_reach_changes (org_grn, actor_grn, bot_internet, bot_hosts)
-VALUES (sqlc.arg('org_grn'), sqlc.arg('actor_grn'), sqlc.arg('bot_internet'), sqlc.arg('bot_hosts')::text[]);
+INSERT INTO org_changes (org_grn, event, kind, item, after, actor_kind, actor_grn)
+VALUES (sqlc.arg('org_grn')::text, 'bot_reach_changed', 'organization', sqlc.arg('org_grn')::text,
+    jsonb_build_object('botInternet', sqlc.arg('bot_internet')::text, 'botHosts', sqlc.arg('bot_hosts')::text[]),
+    'person', sqlc.arg('actor_grn')::text);
 
 -- name: DeleteOrg :execrows
 DELETE FROM orgs WHERE grn = $1;

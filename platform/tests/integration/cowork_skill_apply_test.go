@@ -654,7 +654,7 @@ func TestMigrationOrgSkills_GoesDownKeepingThePages(t *testing.T) {
 	t.Cleanup(func() { _, _ = m.Close() })
 	// Applied by this release's schema, then gone back to the one that
 	// made the tables.
-	require.NoError(t, m.Migrate(publicSourceMigration))
+	require.NoError(t, m.Up())
 	p := connect(t, databaseURL, nil)
 	acme := orgRootGRN("acme")
 	execSQL(t, p, `INSERT INTO orgs (grn, name, created_at, updated_at) VALUES ($1, 'acme', now(), now())`, acme.String())

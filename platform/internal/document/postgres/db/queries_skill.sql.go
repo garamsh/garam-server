@@ -264,23 +264,23 @@ func (q *Queries) HoldSkillOwner(ctx context.Context, arg HoldSkillOwnerParams) 
 }
 
 const insertSkillEvent = `-- name: InsertSkillEvent :exec
-INSERT INTO audit_skill_events (org_grn, page_id, version, event)
-VALUES ($1, $2, $3, $4)
+INSERT INTO org_changes (org_grn, event, kind, item, after)
+VALUES ($1, 'skill_' || $2::text, 'skills', $3::uuid::text, jsonb_build_object('version', $4::integer))
 `
 
 type InsertSkillEventParams struct {
 	OrgGrn  string
+	Event   string
 	PageID  pgtype.UUID
 	Version int32
-	Event   string
 }
 
 func (q *Queries) InsertSkillEvent(ctx context.Context, arg InsertSkillEventParams) error {
 	_, err := q.db.Exec(ctx, insertSkillEvent,
 		arg.OrgGrn,
+		arg.Event,
 		arg.PageID,
 		arg.Version,
-		arg.Event,
 	)
 	return err
 }

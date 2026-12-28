@@ -12,12 +12,14 @@ import (
 )
 
 const listChanges = `-- name: ListChanges :many
-SELECT id, subject_grn, change, role_before, role_after, recorded_at
-FROM audit_change_events
+SELECT old_id::bigint AS id, item::text AS subject_grn, event::text AS change,
+    coalesce(before ->> 'role', '')::text AS role_before, coalesce(after ->> 'role', '')::text AS role_after, at AS recorded_at
+FROM org_changes
 WHERE org_grn = $1
+  AND event IN ('org_created', 'member_added', 'member_removed', 'member_role_changed', 'member_suspended', 'member_resumed')
   AND ($2::timestamptz IS NULL
-       OR (recorded_at, id) < ($2::timestamptz, $3::bigint))
-ORDER BY recorded_at DESC, id DESC
+       OR (at, old_id) < ($2::timestamptz, $3::bigint))
+ORDER BY at DESC, old_id DESC
 LIMIT $4
 `
 
@@ -32,8 +34,8 @@ type ListChangesRow struct {
 	ID         int64
 	SubjectGrn string
 	Change     string
-	RoleBefore pgtype.Text
-	RoleAfter  pgtype.Text
+	RoleBefore string
+	RoleAfter  string
 	RecordedAt pgtype.Timestamptz
 }
 

@@ -349,6 +349,7 @@ func (s *Server) GrantInstallationBotHosting(w http.ResponseWriter, r *http.Requ
 		writeError(w, err)
 		return
 	}
+	s.recordChange(r, installation.Organization.String(), "apps", installation.GRN.String())
 	writeJSON(w, http.StatusOK, installationToAPI(installation, true))
 }
 
@@ -379,6 +380,7 @@ func (s *Server) WithdrawInstallationBotHosting(w http.ResponseWriter, r *http.R
 		writeError(w, err)
 		return
 	}
+	s.recordChange(r, installation.Organization.String(), "apps", installation.GRN.String())
 	w.WriteHeader(http.StatusNoContent)
 }
 

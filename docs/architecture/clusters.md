@@ -272,7 +272,7 @@ instance, first met here.
   connecting,
   connecting again, disconnecting (after an RFC 7009 revocation where the
   provider names an endpoint), a changed allow list and a refused renewal
-  are each a row of `audit_connection_events`, which no route reads yet.
+  are each a row of `org_changes`, which no route reads yet.
   The Services group of an organization's Connectors screen
   (`/console/orgs/{org}/connectors`, under Admin → Running) connects,
   lists, allows and disconnects them

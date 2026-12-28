@@ -120,8 +120,9 @@ SELECT (EXISTS (SELECT 1 FROM bots WHERE grn = @bot_grn::text AND org_grn = @org
                WHERE r.grn = @bot_grn::text AND r.org_grn = @org_grn::text AND r.state = 'active'))::boolean AS held;
 
 -- name: InsertConnectionEvent :exec
-INSERT INTO audit_connection_events (org_grn, connection, event, actor)
-VALUES (@org_grn, @connection, @event, sqlc.narg('actor'));
+INSERT INTO org_changes (org_grn, event, kind, item, actor_kind, actor_grn)
+VALUES (@org_grn, @event::text, 'connectors', @connection::text,
+    CASE WHEN sqlc.narg('actor')::text IS NULL THEN 'garam' ELSE 'person' END, sqlc.narg('actor')::text);
 
 -- The record's organization, and whether a live declaration places the
 -- bot declared as @bot_id on it.
