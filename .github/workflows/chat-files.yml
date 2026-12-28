@@ -1,0 +1,45 @@
+name: chat-files
+
+# Action pins take the form ci.yml states.
+
+# ADR-0460: once a day, what the deployed origin of the chat serves is
+# read against the lists of hashes the releases carry, and the run fails
+# where it is no release's. The repository variable CHAT_ORIGIN names the
+# origin; where it is unset no chat is deployed, and the run does nothing.
+on:
+  schedule:
+    - cron: "41 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  served:
+    if: vars.CHAT_ORIGIN != ''
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: platform-web/.nvmrc
+          package-manager-cache: false
+
+      # The lists of the last releases, of whichever one is deployed.
+      - name: Fetch the releases' lists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir "$RUNNER_TEMP/lists"
+          assets="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" \
+            -q '.[] | .tag_name as $tag | .assets[] | select(.name == "chat-files.sha256") | "\($tag) \(.id)"')"
+          while read -r tag id; do
+            if [ -n "$id" ]; then
+              gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$id" > "$RUNNER_TEMP/lists/$tag"
+            fi
+          done <<< "$assets"
+
+      - name: Read the origin against them
+        env:
+          CHAT_ORIGIN: ${{ vars.CHAT_ORIGIN }}
+        run: node chat-web/build/hashes.mjs served "$CHAT_ORIGIN" "$RUNNER_TEMP"/lists/*
