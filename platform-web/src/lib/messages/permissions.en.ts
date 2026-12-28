@@ -1,11 +1,7 @@
 // The words of the permissions screens (rules, their versions and
 // trials), in English. Merged into `en` in en.ts.
 export const permissionsEn = {
-  "permissions.pageTitle": "Permissions — garam console",
-  "permissions.new.pageTitle": "New rule — garam console",
   "permissions.new.denied": "You do not have permission to create rules",
-  "permissions.page.pageTitle": "Rule — garam console",
-  "permissions.newVersion.pageTitle": "Edit rule — garam console",
   "permissions.link.role.owner": "Owner",
   "permissions.link.role.botOwner": "Bot owner",
   "permissions.link.role.admin": "Admin",

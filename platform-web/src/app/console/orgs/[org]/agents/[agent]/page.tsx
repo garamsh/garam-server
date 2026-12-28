@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -31,6 +30,7 @@ import { MemberMark } from "@/components/member-mark";
 import { StatusDot } from "@/components/status-dot";
 import { Button } from "@garam/design/ui/button";
 import { modelLabel } from "@garam/design/lib/models";
+import { CONSOLE_METADATA } from "@/lib/console-metadata";
 import { isGrnSegment } from "@/lib/grn";
 import { readLocale } from "@/lib/locale-server";
 import { checkPermissions } from "@/lib/permission-check";
@@ -79,9 +79,7 @@ import { BotStatusCard } from "./_components/bot-status-card";
 import { BotTools } from "./_components/bot-tools";
 
 /** Head metadata for an agent's route; Next.js reads it by name. */
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: translator(await readLocale())("agentPage.pageTitle") };
-}
+export const metadata = CONSOLE_METADATA;
 
 type Params = {
   params: Promise<{ org: string; agent: string }>;

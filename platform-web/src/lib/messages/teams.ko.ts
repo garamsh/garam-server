@@ -3,8 +3,6 @@
 import type { teamsEn } from "./teams.en";
 
 export const teamsKo: Record<keyof typeof teamsEn, string> = {
-  "teams.pageTitle": "팀 — garam",
-  "teams.page.pageTitle": "팀 — garam",
   "teams.page.subject": "이 팀",
   "teams.page.idLabel": "팀 식별자",
   "teams.page.overview": "개요",

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { CONSOLE_METADATA } from "@/lib/console-metadata";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 
@@ -16,11 +17,7 @@ export async function productsMetadata(org: string): Promise<Metadata> {
     read.status === "ok"
       ? read.orgs.find((one) => one.slug === org)?.role
       : undefined;
-  return {
-    title: translator(locale)(
-      role !== undefined && !mayAdminister(role)
-        ? "products.pageTitle"
-        : "products.consolePageTitle",
-    ),
-  };
+  return role !== undefined && !mayAdminister(role)
+    ? { title: translator(locale)("products.pageTitle") }
+    : CONSOLE_METADATA;
 }

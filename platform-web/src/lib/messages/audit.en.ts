@@ -1,7 +1,6 @@
 // The words of the audit log, the sessions list and the CLI sign-in
 // form, in English. Merged into `en` in en.ts.
 export const auditEn = {
-  "audit.pageTitle": "Access log — garam console",
   "audit.subject": "this organization's audit records",
   "audit.kind.write": "Policy write",
   "audit.kind.denial": "Denial",

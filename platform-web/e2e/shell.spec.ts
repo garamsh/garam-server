@@ -12,7 +12,7 @@ test.describe("console shell", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Page not found" }),
     ).toBeVisible();
-    // The sidebar still names the organization the page is inside and
+    // The frame still names the organization the page is inside and
     // marks the part of the menu the page belongs to.
     await expect(
       page.getByRole("button", {
@@ -21,31 +21,22 @@ test.describe("console shell", () => {
     ).toBeVisible();
     await expect(
       page
-        .getByRole("list", { name: "Organization" })
+        .getByRole("navigation", { name: "Console" })
         .getByRole("link", { name: "Teams", exact: true }),
     ).toHaveAttribute("aria-current", "page");
   });
 
-  test("draws the console's menu on an organization's screen and leads back", async ({
+  test("draws the console's frame on an organization's screen", async ({
     page,
     signedIn,
   }) => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}/audit`);
-    const settings = page.getByRole("navigation", { name: "garam console" });
+    const settings = page.getByRole("navigation", { name: "Console" });
     await expect(
       settings.getByRole("link", { name: "Access log", exact: true }),
     ).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("list", { name: "My space" })).toHaveCount(0);
 
-    await page
-      .getByRole("link", { name: "Back to the app", exact: true })
-      .click();
-    await page
-      .getByRole("list", { name: "My space" })
-      .getByRole("link", { name: /^Chat/ })
-      .click();
-    await expect(page).toHaveURL(`/console/chat?org=${signedIn.orgSlug}`);
-    await expect(settings).toHaveCount(0);
     const overflow = await page.evaluate(
       () => document.documentElement.scrollHeight - window.innerHeight,
     );

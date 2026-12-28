@@ -3,7 +3,6 @@ import type { skillsEn } from "./skills.en";
 /** The words of the organization's skills (garam ADR-0429). */
 export const skillsKo: Record<keyof typeof skillsEn, string> = {
   "skills.title": "스킬",
-  "skills.pageTitle": "스킬 — 가람 콘솔",
   "skills.new": "새 스킬",
   "skills.new.name": "이름",
   "skills.create": "만들기",

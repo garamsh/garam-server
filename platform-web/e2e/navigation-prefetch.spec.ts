@@ -16,7 +16,7 @@ test.describe("console navigation prefetch", () => {
     });
 
     await page.goto(`${base}/settings`);
-    const sections = page.getByRole("navigation", { name: "garam console" });
+    const sections = page.getByRole("navigation", { name: "Console" });
     await expect(
       sections.getByRole("link", { name: "Permissions", exact: true }),
     ).toBeVisible();

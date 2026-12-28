@@ -5,7 +5,6 @@ import type { peopleEn } from "./people.en";
 export const peopleKo: Record<keyof typeof peopleEn, string> = {
   "people.subject": "이 조직의 사람과 봇",
   "people.title": "사람",
-  "people.pageTitle": "사람 — garam",
   "people.kinds": "보기",
   "people.kind.all": "전체",
   "people.kind.people": "사람",
@@ -46,7 +45,6 @@ export const peopleKo: Record<keyof typeof peopleEn, string> = {
   "people.work.unreachable":
     "garam이 응답하지 않았습니다. 잠시 후 다시 시도해 주세요.",
   "people.work.partRefused": "이 사람이 맡은 일을 볼 수 없습니다.",
-  "people.member.pageTitle": "구성원 — garam",
   "people.member.accessMembers": "이 조직의 구성원 보기",
   "people.member.accessInvite": "구성원 초대",
   "people.member.title": "구성원",

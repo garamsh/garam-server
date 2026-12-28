@@ -11,6 +11,7 @@ import {
   Moon,
   Plus,
   Search,
+  ShieldCheck,
   SquareCheck,
   Sun,
   Trash2,
@@ -36,10 +37,8 @@ import {
 import { MemberMark } from "@/components/member-mark";
 import {
   listMyCoworkAgenda,
-  searchOrgObjects,
   type FoundKind,
   type FoundObject,
-  type ObjectSearch,
 } from "@/features/orgs/actions";
 import { useTheme } from "@/hooks/use-theme";
 import { useLocale, useTranslator } from "@/lib/messages/locale-context";
@@ -47,6 +46,7 @@ import type { MessageKey } from "@/lib/messages";
 
 import { TYPE_ICON, coworkHref } from "./cowork/links";
 import { useNewPage } from "./cowork/new-page";
+import { OBJECT_KIND, useObjectSearch } from "./object-search";
 import { useShellCowork } from "./cowork/report";
 import { orgHref, type ConsoleOrg } from "./navigation";
 import { useOrgShell } from "./org-shell";
@@ -58,71 +58,6 @@ import {
   settingsHref,
 } from "./settings/nav";
 import { menuItems, SHELL_MENU } from "./shell-menu";
-
-/**
- * How each kind found is listed: its heading, where one opens, and the
- * list page that holds the rest.
- */
-const OBJECT_KIND: Record<
-  FoundKind,
-  { heading: MessageKey; open: (id: string) => string; list: string }
-> = {
-  person: {
-    heading: "nav.members",
-    open: (id) => `people/${id}`,
-    list: "people",
-  },
-  bot: {
-    heading: "nav.bots",
-    open: (id) => `agents/${id}`,
-    list: "agents",
-  },
-  team: {
-    heading: "nav.groups",
-    open: (id) => `teams/${id}`,
-    list: "teams",
-  },
-  project: {
-    heading: "nav.projects",
-    open: (id) => `projects/${id}`,
-    list: "projects",
-  },
-};
-
-/** How long typing rests before the palette asks garam. */
-const SEARCH_DELAY_MS = 200;
-
-/**
- * Searches the organization's objects once something is typed and
- * typing rests, and answers only for what is typed now: an answer to
- * an earlier query is never shown under a later one.
- */
-function useObjectSearch(org: string | null, query: string) {
-  const term = query.trim();
-  const [answer, setAnswer] = useState<{
-    term: string;
-    search: ObjectSearch;
-  } | null>(null);
-  useEffect(() => {
-    if (org === null || term === "") return;
-    let live = true;
-    const timer = setTimeout(() => {
-      searchOrgObjects(org, term).then(
-        (search) => live && setAnswer({ term, search }),
-        () => live && setAnswer({ term, search: { status: "unanswered" } }),
-      );
-    }, SEARCH_DELAY_MS);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [org, term]);
-  const search = answer?.term === term ? answer.search : null;
-  return {
-    searching: org !== null && term !== "" && search === null,
-    search,
-  };
-}
 
 /**
  * The caller's schedules and to-dos, which no screen lists (ADR-0416):
@@ -187,6 +122,8 @@ function ObjectMark({
   switch (kind) {
     case "project":
       return <FolderGit2 />;
+    case "policy":
+      return <ShieldCheck />;
     default:
       return (
         <MemberMark

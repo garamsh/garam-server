@@ -3,7 +3,6 @@
 export const peopleEn = {
   "people.subject": "this organization's people and bots",
   "people.title": "People",
-  "people.pageTitle": "People — garam",
   "people.kinds": "Show",
   "people.kind.all": "All",
   "people.kind.people": "People",
@@ -42,7 +41,6 @@ export const peopleEn = {
     "That couldn't be saved. Check the text and try again.",
   "people.work.unreachable": "garam didn't answer. Try again in a moment.",
   "people.work.partRefused": "You can't view what this person was given.",
-  "people.member.pageTitle": "Member — garam",
   "people.member.accessMembers": "See who is in this organization",
   "people.member.accessInvite": "Invite a member",
   "people.member.title": "Member",

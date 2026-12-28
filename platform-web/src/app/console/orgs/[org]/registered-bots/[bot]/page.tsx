@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Banner } from "@garam/design/components/banner";
@@ -9,6 +8,7 @@ import {
   lookupPresence,
   lookupWorkItems,
 } from "@/features/orgs";
+import { CONSOLE_METADATA } from "@/lib/console-metadata";
 import { translator } from "@/lib/messages";
 import { readLocale } from "@/lib/locale-server";
 import { checkPermissions } from "@/lib/permission-check";
@@ -22,9 +22,7 @@ import { BotPlace } from "../_components/bot-place";
 import { ReviewActions } from "../_components/review-actions";
 
 /** Head metadata for the registration route, in the request's language. */
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: translator(await readLocale())("registeredBots.pageTitle") };
-}
+export const metadata = CONSOLE_METADATA;
 
 type Params = { params: Promise<{ org: string; bot: string }> };
 

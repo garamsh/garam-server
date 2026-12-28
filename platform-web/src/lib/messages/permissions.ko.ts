@@ -3,11 +3,7 @@
 import type { permissionsEn } from "./permissions.en";
 
 export const permissionsKo: Record<keyof typeof permissionsEn, string> = {
-  "permissions.pageTitle": "권한 — 가람 콘솔",
-  "permissions.new.pageTitle": "규칙 만들기 — 가람 콘솔",
   "permissions.new.denied": "규칙을 만들 권한이 없습니다",
-  "permissions.page.pageTitle": "규칙 — 가람 콘솔",
-  "permissions.newVersion.pageTitle": "규칙 편집 — 가람 콘솔",
   "permissions.link.role.owner": "소유자",
   "permissions.link.role.botOwner": "봇 소유자",
   "permissions.link.role.admin": "관리자",

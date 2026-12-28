@@ -1,11 +1,10 @@
-import type { Metadata } from "next";
-
 import { Banner } from "@garam/design/components/banner";
 import {
   getOperator,
   listOperatorKeys,
   type OperatorKey,
 } from "@/features/orgs";
+import { CONSOLE_METADATA } from "@/lib/console-metadata";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
@@ -17,9 +16,7 @@ import { ConnectWizard, type ConnectStep } from "./_components/connect-wizard";
 import { PairConnectWizard } from "./_components/pair-connect-wizard";
 
 /** Head metadata for an operator's setup; Next.js reads it by name. */
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: translator(await readLocale())("places.connect.pageTitle") };
-}
+export const metadata = CONSOLE_METADATA;
 
 type Params = {
   params: Promise<{ org: string; operator: string }>;

@@ -1,7 +1,6 @@
 // The words of an organization's app connections (garam#3120, ADR-0342),
 // in English. Merged into `en` in en.ts.
 export const connectionsEn = {
-  "connections.pageTitle": "Connectors — garam console",
   "connections.title": "Connectors",
   "connections.group": "Services",
   "connections.list": "Services",
