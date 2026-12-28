@@ -25,8 +25,8 @@ const (
 // Approval is a person's open approval with the parts given so far. A
 // part that was not given yet is nil.
 type Approval struct {
-	ID          remote.RandomID
-	Way         remote.Way
+	ID  remote.RandomID
+	Way remote.Way
 	// Adds is the kind of device the listed one said it is adding, or
 	// empty where it said none. Nothing is decided by it: the proof and
 	// the signatures are what the two devices check.
