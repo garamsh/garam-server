@@ -119,6 +119,21 @@ describe("the access log", () => {
     ).toBeTruthy();
   });
 
+  it("leaves out an event of a kind it does not know, and no other", async () => {
+    server.use(
+      http.get(EVENTS, () =>
+        HttpResponse.json({
+          events: [{ ...joined, id: "e2", kind: "added_later" }, joined],
+        }),
+      ),
+    );
+
+    await renderAudit();
+
+    expect(row(/Alice joined/)).toBeInTheDocument();
+    expect(screen.queryByText(/added_later/)).not.toBeInTheDocument();
+  });
+
   it("lists who opened a registered bot", async () => {
     server.use(
       http.get(OPENINGS, () =>
