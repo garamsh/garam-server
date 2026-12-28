@@ -2,6 +2,7 @@
 // origin. Their shapes are garam's api/openapi.yaml.
 
 import type { Signed } from "@garam/remote-ts/document";
+import type { Envelope } from "@garam/remote-ts/envelope";
 
 /** What a device needs before it signs anything. */
 export type RemoteState = {
@@ -137,11 +138,42 @@ export const listEntries = (list: string) =>
 
 /** The leavings of the listed browsers that are signed out. */
 export async function leavings(): Promise<Signed[]> {
-  const devices = await all<{ leaving?: Signed }>(
-    "/v1/me/remote/devices",
-    "devices",
-  );
+  const devices = await deviceStates();
   return devices.flatMap(({ leaving }) => (leaving ? [leaving] : []));
+}
+
+/** What garam knows of a listed device beside the signed list. */
+export type DeviceState = {
+  device: string;
+  connected: boolean;
+  lastConnectedAt?: string;
+  keyDocument: Signed;
+  /** A browser's, once it signed out. */
+  leaving?: Signed;
+};
+
+export const deviceStates = () =>
+  all<DeviceState>("/v1/me/remote/devices", "devices");
+
+/** Hands garam one envelope for the device its head names. */
+export async function sendEnvelope(envelope: Envelope): Promise<void> {
+  await done("POST", "/v1/me/remote/envelopes", { envelope });
+}
+
+/** Names one envelope that was taken, which garam then deletes. */
+export type EnvelopeName = {
+  from: string;
+  class: string;
+  number: number;
+  ciphertextHash: string;
+};
+
+/** Says which envelopes the device took, at most 200. */
+export async function took(
+  id: string,
+  envelopes: EnvelopeName[],
+): Promise<void> {
+  await done("POST", `/v1/me/remote/devices/${id}/taken`, { envelopes });
 }
 
 /** Hands garam a leaving by its signature alone, with no session. */

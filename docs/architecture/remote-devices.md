@@ -140,6 +140,12 @@ garam-server holds.
   device that approves it, and claims its session each time it opens.
   Decided and not built: the pages of the chat and the renewal of
   receiving keys.
+- The words between an approved browser and the owner's computers
+  (`link.ts`, `stream.ts`) go over one stream that one tab holds. What
+  is kept of them is the numbers of each computer and the browser's own
+  kept words the computer does not have yet (`peers.ts`); no
+  conversation is stored, and nothing is stored once the browser's keys
+  are gone. No screen uses it yet.
 
 ## Rationale
 

@@ -5,14 +5,21 @@
 
 const NAME = "garam-chat";
 
-/** The stores: the browsers by account, and the wrong numbers typed. */
-export type Store = "browsers" | "tries";
+/**
+ * The stores: the browsers by account, the wrong numbers typed, and the
+ * numbers kept of each device this browser exchanges words with. No
+ * conversation is kept.
+ */
+export type Store = "browsers" | "tries" | "peers";
 
 function open(): Promise<IDBDatabase> {
-  const opening = indexedDB.open(NAME, 1);
-  opening.onupgradeneeded = () => {
-    opening.result.createObjectStore("browsers", { keyPath: "account" });
-    opening.result.createObjectStore("tries");
+  const opening = indexedDB.open(NAME, 2);
+  opening.onupgradeneeded = (event) => {
+    if (event.oldVersion < 1) {
+      opening.result.createObjectStore("browsers", { keyPath: "account" });
+      opening.result.createObjectStore("tries");
+    }
+    opening.result.createObjectStore("peers");
   };
   return new Promise((resolve, reject) => {
     opening.onsuccess = () => resolve(opening.result);
@@ -45,6 +52,14 @@ export async function run<T>(
   } finally {
     database.close();
   }
+}
+
+/** Forgets the numbers that were counted under a browser's ID. */
+export async function forgetPeers(id: string): Promise<void> {
+  // Every key [id, other] sorts between these two.
+  await run("peers", "readwrite", (on) =>
+    on.delete(IDBKeyRange.bound([id], [id, []])),
+  );
 }
 
 /**
