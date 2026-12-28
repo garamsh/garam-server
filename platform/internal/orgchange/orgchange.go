@@ -10,6 +10,8 @@ import (
 	"sync"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/garamsh/garam/lib/errorx"
 )
 
 // The kinds of actor a row of org_changes names. One nobody set is
@@ -79,7 +81,10 @@ func setting(ctx context.Context) (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	b, err := json.Marshal(c.act)
-	return string(b), err
+	if err != nil {
+		return "", errorx.Wrap(err, "encode who is changing", errorx.KindInternal)
+	}
+	return string(b), nil
 }
 
 // marked is the key of a connection's custom data that says its
@@ -99,7 +104,7 @@ func Prepare(ctx context.Context, conn *pgx.Conn) (bool, error) {
 		return true, nil
 	}
 	if _, err := conn.Exec(ctx, "SELECT set_config('garam.change', $1, false)", value); err != nil {
-		return false, err
+		return false, errorx.Wrap(err, "set who is changing", errorx.KindUnavailable)
 	}
 	if value == "" {
 		delete(data, marked)

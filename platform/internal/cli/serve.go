@@ -687,13 +687,19 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.H
 	}
 	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		BaseRouter:  routerOf(srv, mux),
-		Middlewares: []apigen.MiddlewareFunc{api.Deprecations, api.RecordChanges, api.RecoverPanics, o.logRequests},
+		Middlewares: APIMiddlewares(o.logRequests),
 		// A parameter the router cannot bind is refused before any
 		// handler runs, so this is the only place the surface's own
 		// error body reaches that refusal.
 		ErrorHandlerFunc: bindingErrorOf(srv),
 	})
 	return o.recoverPanics(boundedAPIBodies(otelhttp.NewHandler(nameWebhookPaths(api.RefuseOtherSites(handler)), serviceAPI)))
+}
+
+// APIMiddlewares is what every operation of the browser API runs under,
+// logged by logged.
+func APIMiddlewares(logged apigen.MiddlewareFunc) []apigen.MiddlewareFunc {
+	return []apigen.MiddlewareFunc{api.Deprecations, api.RecordChanges, api.RecoverPanics, logged}
 }
 
 // routerOf is the router srv's routes are kept in: api.Server leaves

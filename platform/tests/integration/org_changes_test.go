@@ -175,8 +175,10 @@ func TestOrgChanges_NamesWhoActed(t *testing.T) {
 func TestOrgChanges_ARequestNamesItsCaller(t *testing.T) {
 	ctx := context.Background()
 	fixtures := pool(t)
+	shipped, err := cli.PoolConfig(os.Getenv("GARAM_TEST_DATABASE_URL"))
+	require.NoError(t, err)
 	strict := connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), func(cfg *pgxpool.Config) {
-		cfg.PrepareConn = orgchange.Prepare
+		cfg.PrepareConn = shipped.PrepareConn
 		cfg.ConnConfig.RuntimeParams["garam.require_actor"] = "on"
 	})
 	acme := orgRootGRN("acme")
@@ -198,7 +200,7 @@ func TestOrgChanges_ARequestNamesItsCaller(t *testing.T) {
 		api.Config{SessionTTL: time.Hour, TokenURL: "https://machine.garam.test/oauth/token"})
 	server := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
-		Middlewares:      []apigen.MiddlewareFunc{api.Deprecations, api.RecordChanges},
+		Middlewares:      cli.APIMiddlewares(func(next http.Handler) http.Handler { return next }),
 	}))
 	t.Cleanup(server.Close)
 	var before int64
