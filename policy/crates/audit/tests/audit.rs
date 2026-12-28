@@ -18,6 +18,10 @@ const GLOBEX: &str = "grn:root/iam/org/globex";
 const LEE: &str = "grn:acme/iam/user/lee";
 const BOT: &str = "grn:acme/iam/bot/bot";
 
+/// A bound for a record that is expected to be written: long enough
+/// that a loaded machine does not reach it.
+const UNHURRIED: Duration = Duration::from_secs(30);
+
 async fn hold(pool: &PgPool, org: &str) {
     sqlx::query(
         "INSERT INTO entities (entity_type, entity_id, sequence, document)
@@ -379,10 +383,13 @@ async fn a_record_that_blocks_is_given_up_at_its_bound_and_counted_as_lost(pool:
     assert_eq!(recorder.lost(), 1);
     blocker.rollback().await.unwrap();
     // The blocked record's connection may have been closed, so this
-    // denial can open one: it runs under the default bound, not the
-    // short one.
+    // denial can open one: it is given a bound a loaded machine does
+    // not reach, not the short one.
     assert_eq!(
-        Recorder::new(pool.clone()).deny(&denial(LEE, &none)).await,
+        Recorder::new(pool.clone())
+            .bounded(UNHURRIED)
+            .deny(&denial(LEE, &none))
+            .await,
         Recorded::Stored,
         "the connection the blocked record held is not left behind"
     );
@@ -393,19 +400,13 @@ async fn a_record_that_blocks_is_given_up_at_its_bound_and_counted_as_lost(pool:
 async fn a_repeated_denial_is_counted_while_the_organization_s_lock_is_held(pool: PgPool) {
     hold(&pool, ACME).await;
     let none = ids(&[]);
-    // The blocker takes its connection first, so the setup denial can
-    // only use another, which it leaves idle with the collapsing
-    // statement prepared. The denial under the short bound reuses it
-    // and pays the lock and nothing else.
+    // A denial that waited for the lock would be given up at the bound
+    // and answered as lost, so the bound only has to be one a loaded
+    // machine does not reach: a denial that does not wait answers at
+    // once.
+    let recorder = Recorder::new(pool.clone()).bounded(UNHURRIED);
     let mut blocker = pool.begin().await.unwrap();
-    let setup = Recorder::new(pool.clone());
-    assert_eq!(setup.deny(&denial(LEE, &none)).await, Recorded::Stored);
-    assert!(
-        pool.size() >= 2,
-        "a second connection is open beside the blocker's, got {}",
-        pool.size()
-    );
-    let recorder = Recorder::new(pool.clone()).bounded(Duration::from_millis(300));
+    assert_eq!(recorder.deny(&denial(LEE, &none)).await, Recorded::Stored);
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
         .bind(ACME)
         .execute(&mut *blocker)
