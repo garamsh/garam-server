@@ -320,7 +320,11 @@ on hosted runners.
   selected for it. The slow suites wait for `dev`: the platform's
   `integration` and `policy-service` and every suite on this
   repository's images (`AFFECTED_DEFER` in `ci.yml`, and the
-  `backend-up` stack). A pull request runs those it reaches when it
+  `backend-up` stack). The browser suites do not wait where a screen
+  changed: a file of `platform-web` or `site-web` other than a unit test
+  or a Markdown file, or `pnpm-lock.yaml`
+  ([ADR-0469](./adr/0469-a-change-to-a-screen-runs-the-browser-suites-before-the-merge.md)).
+  A pull request runs every slow suite it reaches when it
   carries the `full-ci` label or changes a path `affected.sh` names as
   sensitive: logins, permissions, secrets, data removed or moved, shapes
   hard to take back, isolation, and the pipeline itself. A draft runs
@@ -3356,6 +3360,7 @@ ADRs:
   — a pull request waits for the fast checks over what it reaches and
   `dev` runs the whole set; sensitive changes run it before the merge,
   and a release needs a commit it passed on; accepted, amended by 0459
+  and 0469
 - [0454](./adr/0454-the-landing-shows-the-desktops-work-in-steps-and-says-where-everything-is-kept.md)
   — the landing is the sentence and Download, the desktop's work in four
   steps drawn in HTML over the browser's own scroll, where everything is
@@ -3427,6 +3432,9 @@ ADRs:
   the people who could read the page, the page untouched and a way back
   until a task changes; supersedes 0381, and 0383, 0395, 0422 and 0434
   in part; accepted, not built
+- [0469](./adr/0469-a-change-to-a-screen-runs-the-browser-suites-before-the-merge.md)
+  — a change to a screen of the console or the site runs the browser
+  suites before the merge; amends 0448; accepted, built
 - [0470](./adr/0470-a-task-keeps-a-row-for-each-change-that-says-who-made-it-when-and-to-which-parts-and-no-word-of-it.md)
   — `task_changes`: a row for each write that raises a task's version,
   with who, when and which parts and no word of it; it goes with the

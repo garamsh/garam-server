@@ -236,9 +236,11 @@ rather than building their own.
 Before a merge CI runs every module's gate, and the suites and image
 builds the change reaches. The slow checks run after it,
 on `dev`: the platform's `integration` and `policy-service` suites and
-every suite that runs this repository's images. A pull request on a path
-`tooling/ci/affected.sh` names as sensitive, or carrying the `full-ci`
-label, runs those it reaches before it merges.
+every suite that runs this repository's images. The browser suites do
+not wait where a screen changed, as `tooling/ci/affected.sh` reads it
+from the paths (ADR-0469). A pull request on a path it names as
+sensitive, or carrying the `full-ci` label, runs every slow check it
+reaches before it merges.
 
 The PM, the repository's lead, watches the runs on `dev`. A failure
 there is fixed, or what caused it reverted, before new work on the part

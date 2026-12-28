@@ -8,7 +8,8 @@ name: ci
 # A pull request runs every fast gate and the suites its change reaches
 # (`changes` below), and the slow ones of those parts where they must
 # pass before the merge: a sensitive path (tooling/ci/affected.sh), the
-# `full-ci` label, or a promotion into `main`. A run by hand runs every
+# `full-ci` label, or a promotion into `main`. The browser suites run
+# before the merge too where a screen changed. A run by hand runs every
 # module on any ref, a release tag among them. A push to `dev` that
 # changes more than docs/ runs everything on what landed, two pull
 # requests verified apart included; docs.yml has the push that changes
@@ -71,8 +72,8 @@ jobs:
   # A promotion into `main` runs every module (git.md §Promotion), as a
   # push to `dev`, a run by hand and the `full-ci` label do. The suites of
   # `platform`, its integration shards near ten minutes, and every suite on
-  # the images wait for `dev` otherwise (ci.md §What runs before and after
-  # a merge).
+  # the images wait for `dev` otherwise, the browser suites only where no
+  # screen changed (ci.md §What runs before and after a merge).
   changes:
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
