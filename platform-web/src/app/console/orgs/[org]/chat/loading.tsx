@@ -1,14 +1,26 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 
+import { LastRead } from "../../../_components/last-read";
+import { chatAbout } from "../../../_components/last-read-about";
 import { ChatThreadSkeleton } from "../../../_components/page-skeletons";
 
 /**
- * An open conversation's frame, drawn as soon as it is pressed. With
- * none open the pane is left empty: what stands there is read first.
+ * A chat as it was read last, drawn as soon as it is pressed. One not
+ * read yet shows an open conversation's frame; with none open the pane
+ * is left empty, as what stands there is read first.
  */
 export default function ChatLoading() {
-  const open = useSearchParams().has("with");
-  return open ? <ChatThreadSkeleton /> : <div className="h-dvh" />;
+  const { org } = useParams<{ org: string }>();
+  const query = useSearchParams();
+  const open = query.get("with");
+  return (
+    <LastRead
+      about={chatAbout(org, open, query.get("page"))}
+      otherwise={
+        open === null ? <div className="h-dvh" /> : <ChatThreadSkeleton />
+      }
+    />
+  );
 }

@@ -15,6 +15,9 @@ import { Banner } from "@garam/design/components/banner";
 
 import { listConsoleOrgs } from "../../../_components/console-orgs";
 import { answered } from "../../../_components/answered";
+import { KeptScreen } from "../../../_components/last-read";
+import { inboxAbout, mailAbout } from "../../../_components/last-read-about";
+import { Refused } from "../../../_components/loss";
 import { orgHref } from "../../../_components/navigation";
 import { Inbox } from "../../../_components/tasks/inbox";
 import { InOrgs, MailFrom } from "../../../_components/tasks/inbox-context";
@@ -88,40 +91,42 @@ async function view(org: string, query: Awaited<Params["searchParams"]>) {
   if (inbox) {
     // The mail is not waited for: the Inbox shows its own lists first.
     return (
-      <Inbox
-        org={org}
-        download={siteUrl("/download")}
-        // What one person was read is dropped with them.
-        key={session.user.grn}
-        person={session.user.grn}
-        initialTab={older ? "notices" : "tasks"}
-        sole={orgs.status === "ok" && orgs.orgs.length === 1}
-      >
-        <Suspense fallback={<RowsLoading />}>
-          {body.then((read) =>
-            // Where no mail came there is nothing to head.
-            read.bare ? (
-              read.body
-            ) : (
-              <>
-                {/* Said only of organizations: with none named and
+      <KeptScreen about={inboxAbout(org, older, only)}>
+        <Inbox
+          org={org}
+          download={siteUrl("/download")}
+          // What one person was read is dropped with them.
+          key={session.user.grn}
+          person={session.user.grn}
+          initialTab={older ? "notices" : "tasks"}
+          sole={orgs.status === "ok" && orgs.orgs.length === 1}
+        >
+          <Suspense fallback={<RowsLoading />}>
+            {body.then((read) =>
+              // Where no mail came there is nothing to head.
+              read.bare ? (
+                read.body
+              ) : (
+                <>
+                  {/* Said only of organizations: with none named and
                     something not read, there may yet be mail. */}
-                {read.orgs?.length ? <MailFrom orgs={read.orgs} /> : null}
-                {/* What names no organization stays however narrowed. */}
-                <InOrgs
-                  orgs={
-                    read.outside ? undefined : read.orgs?.map((one) => one.id)
-                  }
-                >
-                  <section aria-label={t("orgMail.section")}>
-                    {read.body}
-                  </section>
-                </InOrgs>
-              </>
-            ),
-          )}
-        </Suspense>
-      </Inbox>
+                  {read.orgs?.length ? <MailFrom orgs={read.orgs} /> : null}
+                  {/* What names no organization stays however narrowed. */}
+                  <InOrgs
+                    orgs={
+                      read.outside ? undefined : read.orgs?.map((one) => one.id)
+                    }
+                  >
+                    <section aria-label={t("orgMail.section")}>
+                      {read.body}
+                    </section>
+                  </InOrgs>
+                </>
+              ),
+            )}
+          </Suspense>
+        </Inbox>
+      </KeptScreen>
     );
   }
   const read = await body;
@@ -160,17 +165,23 @@ async function mail({
 }> {
   const t = translator(locale);
   const read = await lookupMyOrgMail(older, only);
+  const about = mailAbout(org, older, only);
   if (read.status !== "ok") {
+    const unreachable = read.status === "unreachable";
+    const said = (
+      <Banner
+        tone={unreachable ? "warn" : "info"}
+        title={t(unreachable ? "orgMail.unreachable" : "orgMail.readRefused")}
+      />
+    );
     return {
       body: (
-        <Banner
-          tone={read.status === "unreachable" ? "warn" : "info"}
-          title={t(
-            read.status === "unreachable"
-              ? "orgMail.unreachable"
-              : "orgMail.readRefused",
-          )}
-        />
+        <>
+          {!unreachable && <Refused />}
+          <KeptScreen about={about} failed failure={unreachable && said}>
+            {said}
+          </KeptScreen>
+        </>
       ),
     };
   }
@@ -323,7 +334,7 @@ async function mail({
     ...listed.map((one) => [one.org, one.orgName] as const),
   ]);
   return {
-    body,
+    body: <KeptScreen about={about}>{body}</KeptScreen>,
     outside,
     count: listed.length,
     orgs: [...orgs].map(([id, name]) => ({ id, name })),
