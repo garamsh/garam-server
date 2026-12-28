@@ -264,7 +264,7 @@ var tableOwners = map[string][]string{
 		"task_comments",
 		"task_links",
 		"task_moves",
-		"task_moving",
+		"task_moving", "task_gone", "task_gone_comments",
 		"task_people",
 		"task_questions",
 		"tasks",

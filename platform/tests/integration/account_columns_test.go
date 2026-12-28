@@ -344,6 +344,8 @@ task_answers: org_grn
 task_changes: org_grn via parts
 task_comments: org_grn
 task_links: org_grn service target locator
+task_gone: org_grn
+task_gone_comments: org_grn
 task_moves: org_grn
 task_moving: org_grn
 task_people: org_grn

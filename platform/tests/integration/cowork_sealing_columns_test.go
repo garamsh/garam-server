@@ -102,7 +102,7 @@ var readableColumns = []string{
 	"task_answers.org_grn", "task_answers.by_grn",
 	"task_comments.org_grn", "task_comments.by_grn",
 	"task_changes.org_grn", "task_changes.by_grn", "task_changes.via", "task_changes.parts",
-	"task_moving.org_grn",
+	"task_moving.org_grn", "task_gone.org_grn", "task_gone_comments.org_grn",
 }
 
 // TestCoworkSealing_EveryColumnThatCanHoldTextIsSealedOrNamedReadable
