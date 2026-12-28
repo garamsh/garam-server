@@ -768,8 +768,8 @@ func envBool(key envName, fallback string) (bool, error) {
 
 // remoteAccess reads GARAM_REMOTE_DEVICES: a boolean, or the GRNs, with
 // commas between them, of the accounts alone the routes are served to,
-// which accounts then holds. What is neither is refused, and the refusal
-// does not say what was set.
+// which accounts then holds. What is neither is refused, and the
+// refusal does not say what was set.
 func remoteAccess(value string) (on bool, accounts []grn.GRN, err error) {
 	if all, err := strconv.ParseBool(value); err == nil {
 		return all, nil, nil

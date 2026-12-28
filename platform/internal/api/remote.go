@@ -93,8 +93,8 @@ func (s *Server) WithRemoteDevices(service *device.Service, streams RemoteStream
 	return s
 }
 
-// WithRemoteAccounts serves the routes of a person's devices to accounts
-// alone, and to no one where there are none. It follows
+// WithRemoteAccounts serves the routes of a person's devices to
+// accounts alone, and to no one where there are none. It follows
 // WithRemoteDevices.
 func (s *Server) WithRemoteAccounts(accounts []grn.GRN) *Server {
 	s.remote.accounts = map[grn.GRN]bool{}

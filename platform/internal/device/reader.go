@@ -31,7 +31,8 @@ var (
 	ErrReaderOver = errorx.New(errorx.KindUnauthenticated, "no reader token")
 	// ErrReadTooOften is a phone read for past its bound.
 	ErrReadTooOften = errorx.New(errorx.KindResourceExhausted, "read too often; try again in a minute")
-	// ErrNotServed is a token of an account the routes are not served to.
+	// ErrNotServed is a token of an account that is not served the
+	// routes.
 	ErrNotServed = errorx.New(errorx.KindNotFound, "the account is not served")
 )
 
@@ -54,8 +55,8 @@ func (s *Service) OpenReader(
 
 // ReadWoken answers what the phone whose token hashes to hash was to be
 // woken for, the newest first, as much as one read holds. It changes
-// nothing of what waits. It refuses a phone of an account served does not
-// answer true for.
+// nothing of what waits. It refuses a phone of an account that served
+// does not answer true for.
 func (s *Service) ReadWoken(
 	ctx context.Context, hash string, served func(owner grn.GRN) bool,
 ) ([]remote.Envelope, error) {
