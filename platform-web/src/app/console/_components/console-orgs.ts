@@ -23,7 +23,11 @@ export const listConsoleOrgs = cache(async (): Promise<ConsoleOrgs> => {
     const orgs = await listOrgs();
     return {
       status: "ok",
-      orgs: orgs.map((org) => ({ slug: slugFromGrn(org.grn), name: org.name })),
+      orgs: orgs.map((org) => ({
+        slug: slugFromGrn(org.grn),
+        name: org.name,
+        role: org.role,
+      })),
     };
   } catch (error) {
     if (error instanceof GaramUnreachableError) {

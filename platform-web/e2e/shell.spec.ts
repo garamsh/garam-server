@@ -26,18 +26,20 @@ test.describe("console shell", () => {
     ).toHaveAttribute("aria-current", "page");
   });
 
-  test("turns the menu into the settings on a settings screen and back", async ({
+  test("draws the console's menu on an organization's screen and leads back", async ({
     page,
     signedIn,
   }) => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}/audit`);
-    const settings = page.getByRole("list", { name: "Organization settings" });
+    const settings = page.getByRole("navigation", { name: "garam console" });
     await expect(
       settings.getByRole("link", { name: "Access log", exact: true }),
     ).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("list", { name: "My space" })).toHaveCount(0);
 
-    await page.getByRole("link", { name: "Back", exact: true }).click();
+    await page
+      .getByRole("link", { name: "Back to the app", exact: true })
+      .click();
     await page
       .getByRole("list", { name: "My space" })
       .getByRole("link", { name: /^Chat/ })

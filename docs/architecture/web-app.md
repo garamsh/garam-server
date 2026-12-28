@@ -391,14 +391,18 @@ starts a chat and, while folded, a dot where any conversation is unread
 [ADR-0389](./adr/0389-an-unread-chat-is-a-dot-and-a-new-chat-is-chosen-in-a-dialog.md);
 below 768 pixels the sidebar is a sheet behind a button in a top bar). `shell-menu.ts` places
 each section in an entry: Bots holds Bots and Registered bots, People
-holds Members, Products holds Products, and Admin, one level deep, lists Overview, then under four headings People
-(Members, Teams), Access (Permissions, Access log), Running (Connectors)
-and Organization (Settings). A section that is a view of another
+holds Members and Products holds Products. The screens that manage the
+organization are the garam console's, a menu apart from the work app's
+([ADR-0466](./adr/0466-the-screens-that-manage-an-organization-are-the-garam-console-a-menu-apart-from-the-work-apps.md)):
+Members, Permissions, Access log, Connectors, Skills, Products and
+General, with the organization chosen at its top and the way back to the
+app at its foot (`_components/console-menu.tsx`). A section that is a view of another
 has no row of its own and marks its parent's: Registered bots is
 Members' Bots chip and Projects is Permissions'. A pressed row is marked
 at once and a screen's loading skeleton
 shows after 300 ms.
-Admin is shown only once the caller's role reads owner or admin. The
+A member who manages nothing is offered no console and finds the
+organization's products in the settings. The
 org-scoped sections are declared in one place,
 `platform-web/src/app/console/_components/navigation.ts`, where
 `CONSOLE_SECTIONS` names the

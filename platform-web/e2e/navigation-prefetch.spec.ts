@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures";
 
-// Settings has no content links, so every prefetch belongs to the
+// The console's settings screen has no content links, so every prefetch belongs to the
 // shell.
 test.describe("console navigation prefetch", () => {
   test("prefetches a section only once the visitor points at it", async ({
@@ -16,7 +16,7 @@ test.describe("console navigation prefetch", () => {
     });
 
     await page.goto(`${base}/settings`);
-    const sections = page.getByRole("list", { name: "Organization settings" });
+    const sections = page.getByRole("navigation", { name: "garam console" });
     await expect(
       sections.getByRole("link", { name: "Permissions", exact: true }),
     ).toBeVisible();
