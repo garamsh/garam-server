@@ -99,16 +99,18 @@ garam-server holds.
 - Where the switch is off, the routes are not registered, so their paths
   answer as any that does not exist. The routes are those of garam's
   `api/openapi.yaml`, which is authoritative for them.
-- A person's browser session, their chat's, or an app's, which is bound
-  to a key, reaches them. A CLI session does not.
+- A person's browser session, or an app's, which is bound to a key,
+  reaches them. A CLI session does not.
 - A route that speaks for a device takes the device the calling session
   claimed, never one the request names alone. The session of a list's
   first device claims it as the list begins.
-- A list is begun, and a device that is no browser claimed, by an app's
-  session alone. A browser's device is claimed by a chat session alone,
-  which claims no other, so that a script in the console cannot act as
-  the browser. An approval is begun by the
-  session of a listed device that is no browser.
+- A list is begun, and a device claimed, by an app's session alone. An
+  approval is begun by the session of a listed device that is no
+  browser.
+- No browser becomes a device: an entry and an approval that add one are
+  refused `remote.browser`, so that what the rules here say of a browser
+  holds only of one a list took before
+  ([ADR-0468](./adr/0468-employees-reach-their-bots-from-the-desktop-and-phone-apps-and-no-browser-is-a-device.md)).
 - A list takes another's place only within the time that counts as a
   fresh sign-in. An app's session is signed in when its person was, which
   it keeps from the code it was opened by (`sessions.authenticated_at`);
@@ -130,48 +132,6 @@ garam-server holds.
   asked meanwhile is sent when they have passed, where it still waits.
   Apple and Google are each off until the deployment configures them
   ([ADR-0450](./adr/0450-garam-server-wakes-a-phone-by-one-push-port-and-keeps-its-token-as-that-phones-sessions.md)).
-- An approved browser reaches these routes by a session of kind `chat`
-  ([sign-in.md](./sign-in.md)), from the origin apart from the console's
-  that `garam chat` serves. Decided and not built: the pages it serves
-  ([ADR-0460](./adr/0460-the-chat-with-a-pcs-bots-is-served-by-a-server-of-its-own-and-its-session-is-a-kind-that-only-the-remote-routes-read.md)).
-- The page's code for a browser as a device (`chat-web/src/device.ts`)
-  makes its keys, none of which a script can export, and keeps what an
-  approved browser holds in IndexedDB, under a lock that its tabs share.
-  A browser that the list removed, or that left, forgets its keys, and so
-  does one another account signs in on, and a sign-out from the page
-  deletes every account's.
-- A signed-in page is approved by the code it shows or by two numbers
-  (`join.ts`, `devices.tsx`), keeps nothing before the person takes the
-  device that approves it, and claims its session each time it opens.
-  Decided and not built: cards and the renewal of receiving keys.
-- The words between an approved browser and the owner's computers
-  (`link.ts`, `stream.ts`) go over one stream that one tab holds. What
-  is kept of them is the numbers of each computer, its last key
-  document, its erases of the last 8 days and the browser's own kept
-  words the computer does not have yet (`peers.ts`); no
-  conversation is stored, and nothing is stored once the browser's keys
-  are gone. A word is counted as taken once what it asked for was done,
-  so one a closed page did not finish comes again. A list that does not
-  go on from the one taken stops the link, and no key document older
-  than the last one taken is sealed to.
-- The approved page lists the chats of each computer (`home.tsx`,
-  `lists.ts`), held in memory and asked for again on each opening. A
-  computer that answers that web access is off has its list dropped; one
-  that released the browser keeps it on the screen until the person
-  signs out, to be approved anew, and is asked first.
-- An open chat (`conversation.tsx`) is put together from its computer's
-  pages as the phone's app does it (`pages.ts`, `reading.ts`), in memory
-  only, and is named by no address. No card or work is drawn.
-- What is written in a chat shows how far it got (`outbox.ts`). A word
-  its computer does not have yet is among the link's kept words, so it
-  is shown again after the page is opened anew; while its computer or
-  garam cannot be reached it says that it waits and can be taken back.
-  One its computer received is drawn until it is among the chat's items,
-  the chat is opened again or an erase takes it. Words that did not
-  arrive and whose chat is listed no longer are kept apart, on the
-  screen alone. Signing out, to reconnect or not, first names what was
-  not sent and what is still in an input box.
-
 ## Rationale
 
 garam decides the channel

@@ -346,12 +346,6 @@ list below is today's tree
   `/login` the sign-in page and `/register` where an invitation becomes
   a password account (ADR-0041). It keeps the same rewrite, and sends
   every `/console` address to the console's host (ADR-0131).
-- `chat-web/` — the pages of the chat's origin (ADR-0460), static files
-  that `garam chat` serves: one script and one style, each named in the
-  page with the hash of its bytes, drawn from `lib/design/`. A session
-  is signed in and out there, and a browser is approved as a device by
-  the code it shows or by two numbers; the chats' screens are decided
-  and not built.
 - `lib/design/` — the components, styles and tokens the web apps and
   the desktop app's page import; `lib/platform-sdk-ts/` — the client of
   the platform's API both web apps call it through.

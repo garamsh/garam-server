@@ -3398,7 +3398,7 @@ ADRs:
 - [0460](./adr/0460-the-chat-with-a-pcs-bots-is-served-by-a-server-of-its-own-and-its-session-is-a-kind-that-only-the-remote-routes-read.md)
   — the chat with a PC's bots is served by `garam chat`, its session is a
   kind that only the remote routes read, and a sign-out elsewhere reaches
-  it by a value given for one use; accepted, not built
+  it by a value given for one use; superseded by 0468
 - [0461](./adr/0461-the-phone-apps-session-asks-for-the-deletion-of-its-account.md)
   — `/v1/me/deletion` takes the phone app's device session beside a
   browser's, its sign-in's ten minutes not renewed by a refresh; amends
@@ -3435,6 +3435,9 @@ ADRs:
 - [0469](./adr/0469-a-change-to-a-screen-runs-the-browser-suites-before-the-merge.md)
   — a change to a screen of the console or the site runs the browser
   suites before the merge; amends 0448; accepted, built
+- [0468](./adr/0468-employees-reach-their-bots-from-the-desktop-and-phone-apps-and-no-browser-is-a-device.md)
+  — employees use the desktop and phone apps: the web chat is removed
+  and no browser becomes a device; supersedes 0460; accepted, built
 - [0470](./adr/0470-a-task-keeps-a-row-for-each-change-that-says-who-made-it-when-and-to-which-parts-and-no-word-of-it.md)
   — `task_changes`: a row for each write that raises a task's version,
   with who, when and which parts and no word of it; it goes with the
