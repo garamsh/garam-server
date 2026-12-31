@@ -490,6 +490,24 @@ conversation and no other
 - garam's `api/machine.yaml` §pollBotChat and §replyBotChat are
   authoritative for the routes' members, statuses and challenge.
 
+## What starts a cluster's bot by itself
+
+**Decided, not built**
+([ADR-0475](./adr/0475-a-bots-run-is-a-row-garam-makes-that-says-who-asked-and-whether-outside-words-are-in-it-and-one-rule-over-the-inbox-starts-a-clusters-bot.md)).
+
+- **A run is a row garam makes** for each piece of work: who asked, what
+  it is on, whether outside words are in it. The bot's token names it in
+  `bot_run`, and every request reads the row
+  ([machine-identity.md](./machine-identity.md) §A declared bot's
+  token).
+- **One function reads the bot's Inbox rows that have not started**, and
+  only what the organization itself gave starts the bot. `pollBotChat`
+  hands it out beside the chat's turns, to a process that says it takes
+  it, as one line with no word of anybody's.
+- **Limits are counted in the database**, and an organization, a bot and
+  a run each have a stop. A run that began is not handed out again.
+- **An automation is a chat turn of who made it**, written at its time.
+
 ## A bot's cards
 
 A bot on a cluster asks the person of a chat with a card instead of in

@@ -14,7 +14,9 @@
 > (decision 4, that every step refuses a bot's token) and
 > [ADR-0436](./0436-a-role-above-member-is-granted-and-touched-on-a-roles-own-authority-never-on-a-permits.md)
 > (decision 1 holds for every way a role is given), and ADR-0241 (which
-> action changes, suspends and removes a member)
+> action changes, suspends and removes a member); decision 17 is amended
+> by [ADR-0475](./0475-a-bots-run-is-a-row-garam-makes-that-says-who-asked-and-whether-outside-words-are-in-it-and-one-rule-over-the-inbox-starts-a-clusters-bot.md)
+> (a run names who asked, for every operation)
 > Date: 2026-12-28
 
 garam's ADR-0480 decides that a bot manages its organization as a person
