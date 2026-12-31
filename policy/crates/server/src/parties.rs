@@ -137,7 +137,8 @@ impl<P, E> Service<P, E> {
             if writer.id != org.as_str() {
                 return Err(ServiceError::OutOfScope("another organization's bot"));
             }
-            if bot.is_none() || askers.is_empty() {
+            // Askers are named only beside an actor, as above.
+            if askers.is_empty() {
                 return Err(malformed(
                     "an organization writes only for its bot, named as the actor, with its askers",
                 ));
@@ -233,7 +234,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
         org: &OrgGrn,
         parties: &Parties<'_>,
         action: &'static str,
-        (policies, entities): (&(impl PolicySource + Sync), &impl EntitySource),
+        (policies, entities): (&impl PolicySource, &impl EntitySource),
     ) -> Result<PermitRight, ServiceError> {
         let asked: Vec<_> = parties.asked().collect();
         let subjects: Vec<_> = asked.iter().map(|(_, subject)| *subject).collect();

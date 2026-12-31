@@ -143,6 +143,23 @@ it through `garam policy-feed` (#1689, #1888).
   (ADR-0161). The identifiers opening `link-scoped-` are the same for
   the scoped link of a team or a project on itself, named by
   `grant::scoped_link_policy` (ADR-0163).
+- **A call a bot makes on policies is asked of everybody behind it.**
+  The calls that name a writer or a reader take `actor`, the bot acting
+  for them, and `askers`, the people and bots that bot was asked by, 20
+  at the most (ADR-0473 decisions 2 and 17). The action, each role a
+  link names, the right to write a `permit` and what a trial shows are
+  asked of the writer, the bot and each asker, and one denied refuses
+  the call.
+  - The bot must be the writer's own, as a question's actor must.
+  - Where the organization itself is the writer, its bot and at least
+    one asker are named. It is held to its own policies and holds no
+    role to be asked of; the bot and the askers are.
+  - The refusal carries the reason `BOT_DENIED` or `ASKER_DENIED`, and
+    neither where the writer is denied. It never says which asker.
+  - The record of a write, a purge or a denial holds the bot and the
+    askers, and a trial's is the bot's.
+  - A release from before these fields ignores them and asks the writer
+    alone, so the platform sends them only to a service that has them.
 - **An uninstall's purge is the platform's alone and evaluates
   nothing.** `PurgePolicies` deletes every policy of the organization
   any version of which names one of the request's entities: a role

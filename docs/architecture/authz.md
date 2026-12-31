@@ -301,6 +301,11 @@ true of the platform.
   a role it holds, so an admin cannot link `role-owner`. A write with
   no writer is accepted for a role link alone, written or removed from
   a membership. A policy keeps the kind of its first version.
+  Built in the service, and sent by no caller yet: each of these calls
+  names the bot acting for its writer and who asked that bot, and what
+  it asks is asked of all of them (decisions 2 and 17). A refusal says
+  whether the writer, the bot or an asker is denied, and not which
+  asker.
 - **A member's role is a role link.** The platform writes it from the
   membership, as the caller `platform` and with no writer, and the
   outbox carries it, so a rebuild rewrites it. Built for an
