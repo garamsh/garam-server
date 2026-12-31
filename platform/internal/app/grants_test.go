@@ -106,6 +106,20 @@ func TestFloor_HoldsTheBotLifecycleActions(t *testing.T) {
 	}
 }
 
+// TestFloor_HoldsThePartsOfADividedAction holds ADR-0473 decision 18:
+// what no app requests under an action's name, none requests under the
+// name of one of its parts.
+func TestFloor_HoldsThePartsOfADividedAction(t *testing.T) {
+	for _, action := range []string{
+		"iam:org.edit", "iam:org.invitation-manage", "iam:org.member-role",
+		"iam:org.member-suspend", "iam:org.member-remove", "iam:policy.link",
+		"iam:group.grant", "iam:project.grant", "iam:connection.manage",
+		"iam:trust-policy.manage", "iam:plugin.manage",
+	} {
+		assert.Contains(t, app.Floor, action)
+	}
+}
+
 // TestGrants_OnePermitPerActionAndScopeNamedByTheIncarnation holds
 // ADR-0192 decision 4's `permit`s: one per requested action and per
 // entity of the scope, the installation its principal and its resource

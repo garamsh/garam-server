@@ -60,17 +60,18 @@ func TestActions_AreDeclaredByTheManifests(t *testing.T) {
 	}
 }
 
-// TestActions_OmitNoActionTheIamManifestDeclaresButSix holds that
+// TestActions_OmitNoActionTheIamManifestDeclaresButThese holds that
 // the actions of the `iam` service role.go does not define are the
-// six named here and no other. `iam:message.send` is the platform's
+// ones named here and no other. `iam:message.send` is the platform's
 // own and belongs to no role; `iam:bot.activate` is a delegated
 // operation the operator package names and no role holds;
 // `iam:bot.host` is an installation's, by its owner's grant; the
 // three a bot takes on its PC, `iam:bot.secret-use`,
 // `iam:bot.site-reach` and `iam:bot.tool-call`, are asked of the
 // organization's policy with the bot as principal and belong to no
-// role (ADR-0248).
-func TestActions_OmitNoActionTheIamManifestDeclaresButSix(t *testing.T) {
+// role (ADR-0248). The eleven parts of the divided actions are declared
+// before an operation asks them (ADR-0473 decision 18).
+func TestActions_OmitNoActionTheIamManifestDeclaresButThese(t *testing.T) {
 	var omitted []string
 	for _, name := range declared() {
 		if strings.HasPrefix(name, "iam:") && !org.IsAction(name) {
@@ -79,6 +80,9 @@ func TestActions_OmitNoActionTheIamManifestDeclaresButSix(t *testing.T) {
 	}
 	assert.Equal(t, []string{
 		"iam:bot.activate", "iam:bot.host", "iam:bot.secret-use", "iam:bot.site-reach", "iam:bot.tool-call",
-		"iam:message.send",
+		"iam:connection.manage", "iam:group.grant", "iam:message.send",
+		"iam:org.edit", "iam:org.invitation-manage", "iam:org.member-remove", "iam:org.member-role",
+		"iam:org.member-suspend", "iam:plugin.manage", "iam:policy.link", "iam:project.grant",
+		"iam:trust-policy.manage",
 	}, omitted)
 }

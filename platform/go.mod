@@ -16,7 +16,7 @@ require (
 	github.com/garamsh/garam/lib/contacts v0.0.0-20261223072006-66523b132939
 	github.com/garamsh/garam/lib/cowork v0.0.0-20261226162050-8048398090eb
 	github.com/garamsh/garam/lib/errorx v0.0.0-20261223015059-d0850eb053fd
-	github.com/garamsh/garam/lib/grn v0.0.0-20261228052511-25c7dab07d56
+	github.com/garamsh/garam/lib/grn v0.0.0-20261231132817-7a7ffa69da35
 	github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261228050301-16d3b819710a
 	github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261223015059-d0850eb053fd
 	github.com/garamsh/garam/lib/remote v0.0.0-20261227185136-9c9ffff2c7cd
