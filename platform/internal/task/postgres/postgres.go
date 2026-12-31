@@ -638,6 +638,10 @@ func (s *Store) write(ctx context.Context, org grn.GRN, by task.Actor, id, what 
 func (s *Store) Move(ctx context.Context, org grn.GRN, by task.Actor, id string, step task.Step) (task.State, error) {
 	return s.write(ctx, org, by, id, "move a task", step.To != "", func(t onTask, cur task.State) (task.Change, error) {
 		step := step
+		// Who may not move it so is refused before anybody is looked up.
+		if err := cur.CheckMove(by, step); err != nil {
+			return task.Change{}, err
+		}
 		var to *task.Party
 		if step.To != "" {
 			p, err := t.party(ctx, step.To)
