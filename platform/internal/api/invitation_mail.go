@@ -11,6 +11,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/mail"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	"github.com/garamsh/garam/lib/errorx"
 )
 
@@ -68,12 +69,15 @@ func (s *Server) mailInvitation(ctx context.Context, inv *org.Invitation, addres
 	if err != nil {
 		return err
 	}
-	taken, err := s.mail.Sends.TakeSend(ctx, inv.Organization, invitationMailLimit, invitationMailWindow)
-	if err != nil {
-		return err
-	}
-	if !taken {
-		return mail.ErrRateLimited
+	// A request that is run again mails once, and is counted once.
+	if orgfence.In(ctx).Once("invitation mail") {
+		taken, err := s.mail.Sends.TakeSend(ctx, inv.Organization, invitationMailLimit, invitationMailWindow)
+		if err != nil {
+			return err
+		}
+		if !taken {
+			return mail.ErrRateLimited
+		}
 	}
 	if err := s.orgs.CreateInvitation(ctx, inv); err != nil {
 		return err
@@ -83,7 +87,7 @@ func (s *Server) mailInvitation(ctx context.Context, inv *org.Invitation, addres
 	if err := s.mail.Sender.Send(sendCtx, m); err != nil {
 		slog.WarnContext(ctx, "invitation mail not sent",
 			slog.String("org", inv.Organization.String()), slog.String("error", err.Error()))
-		if err := s.orgs.RevokeInvitation(context.WithoutCancel(ctx), inv.Organization, inv.ID); err != nil {
+		if err := s.orgs.RevokeInvitation(orgfence.TakingBack(context.WithoutCancel(ctx)), inv.Organization, inv.ID); err != nil {
 			slog.WarnContext(ctx, "unsent invitation not deleted",
 				slog.String("org", inv.Organization.String()), slog.String("error", err.Error()))
 		}

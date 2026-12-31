@@ -6,6 +6,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/garamsh/garam-server/platform/internal/org/postgres/db"
+	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	"github.com/garamsh/garam/lib/errorx"
@@ -13,7 +14,8 @@ import (
 )
 
 // deleteRecording runs a delete that cascades in a transaction of its
-// own, and records the marks that transaction raised before it commits
+// own, which holds the organization,
+// and records the marks that transaction raised before it commits
 // for a request that asked (policyfeed.WithRaised). The cascade marks
 // each group, project, bot, operator and member it takes with the
 // row, which no handler can name before it runs (ADR-0165 item 3). A
@@ -21,13 +23,16 @@ import (
 // which was one transaction before and is one now; the extra round
 // trips are begin and commit, and the record reads nothing.
 func (s *Store) deleteRecording(
-	ctx context.Context, op string, notFound error, del func(q *db.Queries) (int64, error),
+	ctx context.Context, op string, orgGRN grn.GRN, notFound error, del func(q *db.Queries) (int64, error),
 ) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return pgxerr.Classify(err, op, notFound, nil)
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if err := hold(ctx, tx, orgGRN); err != nil {
+		return err
+	}
 	if err := deleteRecordingIn(ctx, tx, s.q.WithTx(tx), op, notFound, del); err != nil {
 		return err
 	}
@@ -52,9 +57,10 @@ func deleteRecordingIn(
 // hold takes the lock on the organization's pages (LockPages). Every
 // transaction here that changes who is in an organization or what they
 // may do takes it before any row, so that what one of them read stands
-// until it wrote (ADR-0473 decision 7).
+// until it wrote, and is held to what its request asked (ADR-0473
+// decision 7).
 func hold(ctx context.Context, tx pgx.Tx, orgGRN grn.GRN) error {
-	return pgxerr.Classify(db.New(tx).LockPages(ctx, orgGRN.String()), "hold the organization", nil, nil)
+	return orgfencepg.Hold(ctx, tx, orgGRN)
 }
 
 // holding is inTx for a change of the organization, which it holds.

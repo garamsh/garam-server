@@ -11,6 +11,15 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const boundLockWait = `-- name: BoundLockWait :exec
+SELECT set_config('lock_timeout', $1::text, true)
+`
+
+func (q *Queries) BoundLockWait(ctx context.Context, wait string) error {
+	_, err := q.db.Exec(ctx, boundLockWait, wait)
+	return err
+}
+
 const countConnectionFlows = `-- name: CountConnectionFlows :one
 SELECT count(*) FROM connection_flows
 WHERE org_grn = $1
@@ -35,9 +44,11 @@ func (q *Queries) CountConnections(ctx context.Context, orgGrn string) (int64, e
 	return count, err
 }
 
-const deleteConnection = `-- name: DeleteConnection :execrows
+const deleteConnection = `-- name: DeleteConnection :one
 DELETE FROM connections
 WHERE org_grn = $1 AND name = $2
+RETURNING org_grn, name, provider, scopes, connected_by, connected_at, status, client_id,
+    sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots
 `
 
 type DeleteConnectionParams struct {
@@ -45,12 +56,41 @@ type DeleteConnectionParams struct {
 	Name   string
 }
 
-func (q *Queries) DeleteConnection(ctx context.Context, arg DeleteConnectionParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteConnection, arg.OrgGrn, arg.Name)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+type DeleteConnectionRow struct {
+	OrgGrn             string
+	Name               string
+	Provider           string
+	Scopes             []string
+	ConnectedBy        string
+	ConnectedAt        pgtype.Timestamptz
+	Status             string
+	ClientID           pgtype.Text
+	SealedClientSecret []byte
+	SealedAccessToken  []byte
+	AccessExpiresAt    pgtype.Timestamptz
+	SealedRefreshToken []byte
+	AllowAllBots       bool
+}
+
+func (q *Queries) DeleteConnection(ctx context.Context, arg DeleteConnectionParams) (DeleteConnectionRow, error) {
+	row := q.db.QueryRow(ctx, deleteConnection, arg.OrgGrn, arg.Name)
+	var i DeleteConnectionRow
+	err := row.Scan(
+		&i.OrgGrn,
+		&i.Name,
+		&i.Provider,
+		&i.Scopes,
+		&i.ConnectedBy,
+		&i.ConnectedAt,
+		&i.Status,
+		&i.ClientID,
+		&i.SealedClientSecret,
+		&i.SealedAccessToken,
+		&i.AccessExpiresAt,
+		&i.SealedRefreshToken,
+		&i.AllowAllBots,
+	)
+	return i, err
 }
 
 const deleteConnectionAllowedBots = `-- name: DeleteConnectionAllowedBots :exec
@@ -397,6 +437,18 @@ func (q *Queries) LockConnection(ctx context.Context, arg LockConnectionParams) 
 		&i.AllowAllBots,
 	)
 	return i, err
+}
+
+const lockOrgsWithConnections = `-- name: LockOrgsWithConnections :exec
+SELECT pg_advisory_xact_lock(hashtextextended(o.org_grn, 0))
+FROM (SELECT DISTINCT org_grn FROM connections ORDER BY org_grn) o
+`
+
+// LockPages in internal/org for every organization that has a
+// connection, in the order a user's deletion takes them.
+func (q *Queries) LockOrgsWithConnections(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockOrgsWithConnections)
+	return err
 }
 
 const markConnectionReconnectNeeded = `-- name: MarkConnectionReconnectNeeded :exec
