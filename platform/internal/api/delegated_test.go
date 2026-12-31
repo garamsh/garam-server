@@ -23,6 +23,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
 	"github.com/garamsh/garam-server/platform/internal/identity"
@@ -149,6 +150,9 @@ type delegatedRead struct {
 	slug        string
 	// registered is the bot as the registration route answers it.
 	registered apigen.RegisteredBot
+	// runs is the bot's runs, and issueRun issueFor for one of them.
+	runs     *standingRuns
+	issueRun func(t *testing.T, run string, scope ...string) string
 }
 
 func newDelegatedRead(t *testing.T, sessions deskSession) delegatedRead {
@@ -170,11 +174,11 @@ func newDelegatedReadHolding(t *testing.T, sessions deskSession, personal person
 	key, err := signer.ParseKey(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
 	require.NoError(t, err)
 	const identifier = "https://garam.test/api"
-	declared := &placedBot{}
+	declared, runs := &placedBot{}, &standingRuns{standing: map[string]botrun.Standing{}}
 	proofs := dpop.NewVerifier(dpoptest.NewStore(nil), nil)
 	issuer, err := identity.NewIssuer(identifier, key, sessions, nil, identity.WithDPoP(proofs),
 		identity.WithBotOwners(f.store, f.orgs, personal), identity.WithDevices(clusterDevice{withdrawn: sessions.unkeyed}),
-		identity.WithPlacedBots(declared))
+		identity.WithPlacedBots(declared), identity.WithRuns(runs))
 	require.NoError(t, err)
 	events := &recordedCredentials{}
 	f.server.WithIdentity(issuer).WithCredentialRecorder(events)
@@ -202,6 +206,15 @@ func newDelegatedReadHolding(t *testing.T, sessions deskSession, personal person
 		t.Helper()
 		return issueBehind(t, owner, "sid-desk", bot, scope...)
 	}
+	issueRun := func(t *testing.T, run string, scope ...string) string {
+		t.Helper()
+		issued, err := issuer.IssueDelegation(context.Background(), identity.Delegation{
+			Owner: owner, Bot: botGRN, Audience: identifier, Scope: scope, ClientID: "garam-desktop", SessionID: "sid-desk",
+			KeyThumbprint: proving.Thumbprint(t), Lifetime: signer.MaxDelegationLifetime, BotRun: run,
+		})
+		require.NoError(t, err)
+		return issued.Token
+	}
 	issueErrand := func(t *testing.T, bot grn.GRN, errand string, run int, scope ...string) string {
 		t.Helper()
 		issued, err := issuer.IssueDelegation(context.Background(), identity.Delegation{
@@ -219,10 +232,10 @@ func newDelegatedReadHolding(t *testing.T, sessions deskSession, personal person
 		defer func() { declared.live = now }()
 		return issueBehind(t, orgGRNOf(f.slug), "", grn.New(f.slug, "bot", "decl-1"), scope...)
 	}
-	return delegatedRead{f: f, events: events, asked: asked, proving: proving, issueFor: issueFor, issueErrand: issueErrand, bot: botGRN, slug: slug, registered: active,
+	return delegatedRead{f: f, events: events, asked: asked, proving: proving, issueFor: issueFor, issueErrand: issueErrand, issueRun: issueRun, bot: botGRN, slug: slug, registered: active,
 		path: f.path("/cowork/nodes/" + planID + "/bot-read-checks"), body: `{"bot":"` + slug + `"}`,
-		issue:    func(t *testing.T) string { return issueFor(t, botGRN, "iam:document.read") },
-		declared: declared, issueDeclaredFor: issueDeclaredFor,
+		issue: func(t *testing.T) string { return issueFor(t, botGRN, "iam:document.read") },
+		runs:  runs, declared: declared, issueDeclaredFor: issueDeclaredFor,
 		issueDeclared: func(t *testing.T) string { return issueDeclaredFor(t, "iam:document.read") }}
 }
 

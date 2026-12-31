@@ -12,8 +12,8 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
+	"github.com/garamsh/garam-server/platform/internal/blob/memory"
 	"github.com/garamsh/garam-server/platform/internal/document"
-	"github.com/garamsh/garam-server/platform/internal/document/blob/memory"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"

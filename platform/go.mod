@@ -10,14 +10,14 @@ require (
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/dop251/goja v0.0.0-20261027145915-d535508610d2
 	github.com/garamsh/garam-server/lib/policy-sdk-go v0.0.0-00010101000000-000000000000
-	github.com/garamsh/garam/api v0.0.0-20261228050301-16d3b819710a
+	github.com/garamsh/garam/api v0.0.0-20261231141954-2e0cac5afedb
 	github.com/garamsh/garam/bot/api v0.24.1-0.20261227021900-d3d7c2b309a5
 	github.com/garamsh/garam/lib/card v0.0.0-20261226095057-d8e4b76e2a14
 	github.com/garamsh/garam/lib/contacts v0.0.0-20261223072006-66523b132939
 	github.com/garamsh/garam/lib/cowork v0.0.0-20261226162050-8048398090eb
 	github.com/garamsh/garam/lib/errorx v0.0.0-20261223015059-d0850eb053fd
-	github.com/garamsh/garam/lib/grn v0.0.0-20261231132817-7a7ffa69da35
-	github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261228050301-16d3b819710a
+	github.com/garamsh/garam/lib/grn v0.0.0-20261231155603-eb8e8763da1b
+	github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261228072746-de6b3b92f814
 	github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261223015059-d0850eb053fd
 	github.com/garamsh/garam/lib/remote v0.0.0-20261227185136-9c9ffff2c7cd
 	github.com/garamsh/garam/lib/session v0.0.0-20261226095057-d8e4b76e2a14
@@ -169,6 +169,7 @@ require (
 	github.com/knadh/koanf/providers/posflag v1.0.1 // indirect
 	github.com/knadh/koanf/providers/structs v1.0.0 // indirect
 	github.com/knadh/koanf/v2 v2.3.2 // indirect
+	github.com/kylelemons/godebug v1.1.0 // indirect
 	github.com/lib/pq v1.12.3 // indirect
 	github.com/loeffel-io/ls-lint/v2 v2.3.2 // indirect
 	github.com/mattn/go-colorable v0.1.16 // indirect

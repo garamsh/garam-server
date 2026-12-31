@@ -13,8 +13,6 @@ export const adminKo: Record<keyof typeof adminEn, string> = {
   "admin.overview.mailRefused":
     "메일을 보내지 못했습니다. 제목과 내용을 확인해 주세요.",
   "admin.overview.mailSent": "구성원 {count}명에게 보냈습니다",
-  "admin.members.pageTitle": "구성원 — 가람 콘솔",
-  "admin.members.invite": "구성원 초대",
   "admin.members.inviteReason": "구성원을 초대할 권한이 없습니다.",
   "admin.members.noName": "등록된 이름 없음",
   "admin.members.subject.members": "이 조직의 구성원",
@@ -34,6 +32,7 @@ export const adminKo: Record<keyof typeof adminEn, string> = {
     "{email}(으)로 {role} 초대 메일을 보냈습니다. 링크는 한 번만 쓸 수 있습니다.",
   "admin.members.done": "완료",
   "admin.members.pending": "대기 중인 초대",
+  "admin.members.noPending": "기다리는 초대가 없습니다.",
   "admin.members.invitedBy": "초대한 사람",
   "admin.members.sent": "보낸 시각",
   "admin.members.expires": "만료",

@@ -18,7 +18,13 @@ import (
 // where a key had to be fetched, so it sets what it leaves outside it
 // anew.
 func (s *Store) sealing(ctx context.Context, op string, fn func(q *db.Queries, keys seal.Keys) error) error {
-	return s.keys.WithSpaceKeys(ctx, op, func(t pgx.Tx, keys seal.Keys) error { return fn(s.q.WithTx(t), keys) })
+	return s.sealingTx(ctx, op, func(_ pgx.Tx, q *db.Queries, keys seal.Keys) error { return fn(q, keys) })
+}
+
+// sealingTx is sealing for a fn that writes what another domain keeps in
+// the same transaction.
+func (s *Store) sealingTx(ctx context.Context, op string, fn func(tx pgx.Tx, q *db.Queries, keys seal.Keys) error) error {
+	return s.keys.WithSpaceKeys(ctx, op, func(t pgx.Tx, keys seal.Keys) error { return fn(t, s.q.WithTx(t), keys) })
 }
 
 // messageAt is the place of a message's body: neither end of a message

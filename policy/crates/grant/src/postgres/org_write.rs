@@ -10,6 +10,7 @@ use sqlx::{PgConnection, Postgres, Row, Transaction};
 use super::{NewPolicy, PolicyStore, Summary, Version, active_on, owned, summary, versions_on};
 use crate::body::{Body, BodyKind, Stored};
 use crate::error::Error;
+use crate::link_name::reserved;
 use crate::permit_right::PermitRight;
 use crate::step::{Step, action_for};
 
@@ -136,7 +137,7 @@ impl OrgWrite {
              ON CONFLICT (grn) DO NOTHING",
         )
         .bind(policy.grn)
-        .bind(&self.org.as_str())
+        .bind(self.org.as_str())
         .bind(policy.name)
         .execute(&mut *self.transaction)
         .await
@@ -476,6 +477,10 @@ impl OrgWrite {
         .fetch_all(&mut *self.transaction)
         .await
         .map_err(Error::Store)?;
+        // The mark says the platform's change stands for the removal, which
+        // it does of what the platform wrote and of nothing else: a rule a
+        // person wrote keeps its own line in the access log.
+        let part_of_change = self.store.origin.part_of_change;
         let mut purged = Vec::new();
         for row in rows {
             let grn: String = row.try_get("grn").map_err(Error::Store)?;
@@ -505,6 +510,7 @@ impl OrgWrite {
                 .execute(&mut *self.transaction)
                 .await
                 .map_err(Error::Store)?;
+            self.store.origin.part_of_change = part_of_change.filter(|_| reserved(&self.org, &grn));
             self.record(&grn, (kind, Step::Remove), (Outcome::Removed, None, None))
                 .await?;
             purged.push(grn);

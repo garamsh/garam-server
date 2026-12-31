@@ -17,7 +17,7 @@ const titled = async (role: string) => {
 
 describe("the products tab's title", () => {
   it("is the garam console's for who manages the organization", async () => {
-    expect(await titled("admin")).toBe("Products — garam console");
+    expect(await titled("admin")).toBe("Garam Console");
   });
 
   it("is the app's for a member, who reads them in the settings", async () => {

@@ -5,13 +5,15 @@ package blobstore
 import (
 	"bytes"
 	"context"
+	"errors"
+	"io"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/garam-server/platform/internal/document/blob"
+	"github.com/garamsh/garam-server/platform/internal/blob"
 )
 
 // Run runs the port's contract against store, which holds nothing.
@@ -51,6 +53,28 @@ func Run(t *testing.T, store blob.Store) {
 
 	t.Run("answers ErrNotFound for a name nothing holds", func(t *testing.T) {
 		_, err := store.Get(ctx, "never")
+		assert.ErrorIs(t, err, blob.ErrNotFound)
+	})
+
+	t.Run("streams what was put, within the caller's limit", func(t *testing.T) {
+		data := bytes.Repeat([]byte("sealed bytes\x00\xff"), 10_000)
+		require.NoError(t, store.Put(ctx, "streamed", data))
+		for _, limit := range []int64{int64(len(data)), int64(len(data)) + 1} {
+			got, err := readStream(ctx, store, "streamed", limit)
+			require.NoError(t, err)
+			assert.True(t, bytes.Equal(data, got), "limit %d: the bytes differ", limit)
+		}
+		for _, limit := range []int64{int64(len(data)) - 1, 1, 0} {
+			got, err := readStream(ctx, store, "streamed", limit)
+			assert.ErrorIs(t, err, blob.ErrTooLarge, "limit %d", limit)
+			assert.LessOrEqual(t, int64(len(got)), limit, "limit %d", limit)
+		}
+		require.NoError(t, store.Put(ctx, "streamed", nil))
+		got, err := readStream(ctx, store, "streamed", 0)
+		require.NoError(t, err)
+		assert.Empty(t, got)
+		require.NoError(t, store.Delete(ctx, []string{"streamed"}))
+		_, err = store.Stream(ctx, "streamed", 1)
 		assert.ErrorIs(t, err, blob.ErrNotFound)
 	})
 
@@ -97,7 +121,21 @@ func Run(t *testing.T, store blob.Store) {
 		_, err := store.Get(ended, "late")
 		assert.Error(t, err)
 		assert.NotErrorIs(t, err, blob.ErrNotFound)
+		_, err = store.Stream(ended, "late", 1)
+		assert.Error(t, err)
+		assert.NotErrorIs(t, err, blob.ErrNotFound)
 	})
+}
+
+func readStream(ctx context.Context, store blob.Store, name string, limit int64) (data []byte, err error) {
+	r, err := store.Stream(ctx, name, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		err = errors.Join(err, r.Close())
+	}()
+	return io.ReadAll(r)
 }
 
 func names(t *testing.T, store blob.Store) []string {

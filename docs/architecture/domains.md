@@ -67,8 +67,8 @@ the Go package implementing it is in parentheses.
   boundary, and the signature on every message garam hands out
   (`platform/internal/message`)
 - [agent-email.md](./agent-email.md) — an organization's email domain
-  and the email of its bots (`platform/internal/agentemail`); decided,
-  not built
+  and the email of its bots (`platform/internal/agentemail`); the
+  domains built and run by nothing, the rest decided, not built
 - [audit.md](./audit.md) — the record garam keeps of what it decided,
   which holds message sends alone (`platform/internal/audit`)
 
@@ -516,6 +516,7 @@ it; the composition root does.
 | message | yes (`store.go`, `consent_store.go`, `signing_key_store.go`) | yes (`postgres/postgres.go` + `postgres/postgres_<concept>.go`) | not planned | — |
 | watch | yes (`store.go`) | yes (`postgres/postgres.go`) | not planned | — |
 | audit | no — the writer takes the caller's transaction (ADR-0106) | yes (`postgres/postgres.go`) | not planned | — |
+| botrun | yes (`botrun.go`) | yes (`postgres/postgres.go`) | not planned | — |
 | machine.Recorder | yes (`recorder.go`) | yes (`postgres/postgres.go`) | not planned | — |
 
 The rows are keyed by the Go package, because a store is named for the

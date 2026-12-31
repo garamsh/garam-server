@@ -130,6 +130,9 @@ func TestCoworkComments_EachRouteAsksToReadOrToCommentOnThePage(t *testing.T) {
 	f, store, bot, token := newCommentFixture(t)
 	store.shares["s-1"] = document.CommentsOn{Org: orgGRNOf(f.slug), Node: liveID}
 	reader := userGRNOf("reader-sub")
+	// The bot's owner is asked about with it, and may comment.
+	f.pairs = true
+	f.allowed[permission{userGRNOf("member-sub"), org.ActionDocumentComment}] = true
 	page := f.path("/cowork/nodes/" + liveID + "/comments")
 	for name, c := range map[string]struct {
 		who  grn.GRN
@@ -209,6 +212,7 @@ func TestCoworkComments_ABotsAreCountedAndItsMentionsAskToSendMessages(t *testin
 	other, _ := f.activeBot(t)
 	person := userGRNOf("reader-sub")
 	f.allowed[permission{bot, org.ActionDocumentComment}] = true
+	f.allowed[permission{userGRNOf("member-sub"), org.ActionDocumentComment}] = true
 	var asked []policydecision.Question
 	send := false
 	f.probe = func(q policydecision.Question) bool {

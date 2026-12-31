@@ -49,7 +49,9 @@ test.describe("teams", () => {
   }) => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}/teams`);
     await expectHydrated(page);
-    await page.getByRole("button", { name: "New team", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Create team", exact: true })
+      .click();
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("textbox", { name: "Name" }).fill("Operations");
     await dialog.getByRole("button", { name: "Create" }).click();
@@ -100,7 +102,9 @@ test.describe("teams", () => {
     await expect(
       page.getByRole("link", { name: signedIn.nickname }),
     ).toBeVisible();
-    await expect(page.getByRole("heading", { name: "People" })).toHaveCount(0);
+    await expect(
+      page.getByRole("heading", { name: "People", exact: true }),
+    ).toHaveCount(0);
 
     await page.goto(`${teams}?view=list&kind=bot`);
     await expectHydrated(page);
@@ -142,7 +146,9 @@ test.describe("teams", () => {
       .getByRole("button", { name: `Actions for ${signedIn.groupName}` })
       .click();
     await expect(page.getByRole("menuitem")).toHaveText(["Permissions"]);
-    await expect(page.getByRole("button", { name: "New team" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Create team" })).toHaveCount(
+      0,
+    );
   });
 
   test("sends a person under the old Members address to People, and keeps no older one", async ({

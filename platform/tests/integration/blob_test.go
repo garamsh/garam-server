@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/garam-server/platform/internal/document/blob/s3"
+	"github.com/garamsh/garam-server/platform/internal/blob/s3"
 	"github.com/garamsh/garam-server/platform/tests/blobstore"
 )
 

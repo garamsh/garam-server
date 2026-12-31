@@ -545,7 +545,7 @@ Responsibility documents:
   the signature on every message garam hands out
 - [agent-email.md](./agent-email.md) — an organization's email domain,
   and how the email of its bots is received, kept, judged and sent;
-  decided, not built
+  the domains built and run by nothing, the rest decided, not built
 - [audit.md](./audit.md) — the record garam keeps of what it decided,
   which holds message sends alone
 - [grn-model.md](./grn-model.md) — the GRN resource naming model
@@ -2274,8 +2274,8 @@ ADRs:
   `Accept-Language`, then English, and words its screens from one
   catalogue of English and Korean keys in the desktop's style; the
   account menu sets the cookie; the registered-bot screens are the first
-  words in it; accepted, built in part (#2779; the rest of the console
-  is #2793)
+  words in it; accepted, amended by 0474, built in part (#2779; the rest
+  of the console is #2793)
 - [0257](./adr/0257-an-organization-asks-a-member-to-create-a-bot-and-an-acceptance-creates-it-as-the-organizations-own-agent.md)
   — an organization asks a member to create a bot with a SOUL it
   writes once; the member reads it and accepts or refuses; accepting
@@ -3425,7 +3425,7 @@ ADRs:
   — the screens that manage an organization are the garam console, a
   menu apart from the work app's, offered to whoever manages it;
   supersedes in part garam ADR-0427 (decision 1, the web) and amends
-  0387 decision 6; accepted, built
+  0387 decision 6; accepted, amended by 0474, built
 - [0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
   — garam's side of garam ADR-0475: every table has one owner in a list
   a test reads, and a service imports the base and never the other way;
@@ -3474,7 +3474,12 @@ ADRs:
   from its line; `listAccessLog` merges it with the policy service's
   writes and denials, by who, kind, result and period; supersedes 0471;
   amends 0201, 0241, 0382, 0392, 0393 and 0436; amended by 0475;
-  accepted, not built
+  accepted, built in part
+- [0474](./adr/0474-the-garam-console-has-a-frame-of-its-own-and-is-in-english-until-a-person-chooses.md)
+  — a console screen is drawn in a frame of its own, with a bar, a menu
+  in three groups and a breadcrumb, and no way back to the app; it is in
+  English until the person chooses, whatever the browser says; amends
+  0256 and 0466; accepted, built
 - [0475](./adr/0475-a-bots-run-is-a-row-garam-makes-that-says-who-asked-and-whether-outside-words-are-in-it-and-one-rule-over-the-inbox-starts-a-clusters-bot.md)
   — garam's side of garam ADR-0481: a bot's run is a row that says who
   asked, whether outside words are in it and what it is on, named by the
@@ -3483,7 +3488,8 @@ ADRs:
   every operation; one function over the Inbox's rows starts a cluster's
   bot, handed out by `pollBotChat`; limits counted in the database,
   switches and stops; automations and waits of a cluster's bot; amends
-  0360, 0467 and 0473; amended by 0477 and 0478; accepted, not built
+  0360, 0467 and 0473; amended by 0477 and 0478; accepted, the runs
+  of a chat turn and of an owner's own built
 - [0476](./adr/0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md)
   — garam's side of garam ADR-0482: an organization's domain is proved
   by a random value of garam's in its DNS, a row for each connecting,

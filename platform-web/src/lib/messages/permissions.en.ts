@@ -1,11 +1,7 @@
 // The words of the permissions screens (rules, their versions and
 // trials), in English. Merged into `en` in en.ts.
 export const permissionsEn = {
-  "permissions.pageTitle": "Permissions — garam console",
-  "permissions.new.pageTitle": "New rule — garam console",
   "permissions.new.denied": "You do not have permission to create rules",
-  "permissions.page.pageTitle": "Rule — garam console",
-  "permissions.newVersion.pageTitle": "Edit rule — garam console",
   "permissions.link.role.owner": "Owner",
   "permissions.link.role.botOwner": "Bot owner",
   "permissions.link.role.admin": "Admin",
@@ -192,7 +188,7 @@ export const permissionsEn = {
   "permissions.rules.try.ask": "Test",
   "permissions.rules.try.asking": "Testing…",
   "permissions.rules.try.note":
-    "Nothing is saved. The access log records this as a test.",
+    "Nothing is saved. The audit log records this as a test.",
   "permissions.rules.try.noChoice": "There is nothing here to choose.",
   "permissions.rules.try.otherSubject":
     "Who this rule names cannot be tested, so the test starts with another.",
@@ -230,13 +226,13 @@ export const permissionsEn = {
   "permissions.rules.view.tab.permissions": "Permissions",
   "permissions.rules.view.tab.versions": "Versions",
   "permissions.rules.view.codeRule": "Rule written as code",
-  "permissions.rules.view.find": "Search permissions",
-  "permissions.rules.view.showMissing": "Show permissions not in the rule",
+  "permissions.rules.view.find": "Find permissions",
+  "permissions.rules.view.showMissing": "Show permissions not in this rule",
   "permissions.rules.view.asTable": "Table",
   "permissions.rules.view.asCode": "Code",
-  "permissions.rules.view.kind": "Kind",
-  "permissions.rules.view.permission": "Permission",
-  "permissions.rules.view.chosen": "Selected",
+  "permissions.rules.view.kind": "Type",
+  "permissions.rules.view.permission": "Permissions",
+  "permissions.rules.view.chosen": "Included",
   "permissions.rules.view.missing": "None",
   "permissions.rules.view.role": "Role",
   "permissions.rules.view.version": "Version",

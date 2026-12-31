@@ -11,8 +11,6 @@ export const adminEn = {
   "admin.overview.mailRefused":
     "The mail wasn't sent. Check the subject and the message.",
   "admin.overview.mailSent": "Members mailed: {count}",
-  "admin.members.pageTitle": "Members — garam console",
-  "admin.members.invite": "Invite a member",
   "admin.members.inviteReason": "No policy lets you invite members.",
   "admin.members.noName": "No name on record",
   "admin.members.subject.members": "this organization's members",
@@ -32,6 +30,7 @@ export const adminEn = {
     "garam mailed {email} an invitation as {role}; its link works once.",
   "admin.members.done": "Done",
   "admin.members.pending": "Pending invitations",
+  "admin.members.noPending": "No invitation is waiting.",
   "admin.members.invitedBy": "Invited by",
   "admin.members.sent": "Sent",
   "admin.members.expires": "Expires",

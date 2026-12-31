@@ -53,6 +53,12 @@ type User struct {
 	// zero for everyone else. Only the API's authentication of that
 	// token sets it; no store reads or writes it (ADR-0374 decision 4).
 	OnBehalfOf grn.GRN
+	// Owner is the person whose personal bot this is, where the bot
+	// presents its own credential on a Cowork route and so is asked
+	// about together with them, as one with a delegated token is
+	// (ADR-0374 decision 4); empty for everyone else. It is no
+	// delegation: it narrows the policy question and nothing else.
+	Owner grn.GRN
 	// Scope is the action names that delegated token was asked for,
 	// empty for everyone else; a route that takes the token holds it to
 	// the one action the route needs (ADR-0374 decision 2).
@@ -64,6 +70,9 @@ type User struct {
 	DelegationDevice   string
 	DelegationSession  string
 	DelegationIssuedAt time.Time
+	// BotRun is the ID of the run that delegated token is for (ADR-0475
+	// decision 3), empty where it names none and for everyone else.
+	BotRun string
 	// Errand is the errand the request is made under, and nil for
 	// everyone else. GRN is then the errand's owner, whose rights are
 	// the most the request may do, and the request is no person's: a

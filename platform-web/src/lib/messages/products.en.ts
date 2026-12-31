@@ -3,15 +3,16 @@
 export const productsEn = {
   "products.title": "Products",
   "products.pageTitle": "Products — garam",
-  "products.consolePageTitle": "Products — garam console",
-  "products.new": "New product",
+  "products.new": "Create product",
   "products.newTitle": "Make a product",
   "products.name": "Name",
   "products.manager": "Manager",
   "products.create": "Make",
   "products.dismiss": "Cancel",
   "products.pending": "Making…",
-  "products.empty": "No product yet.",
+  "products.empty": "No products",
+  "products.emptyLine":
+    "A product is something your organization makes and offers to others.",
   "products.subject": "this organization's products",
   "products.refused": "That could not be saved. Check what you wrote.",
   "products.coverRefused":

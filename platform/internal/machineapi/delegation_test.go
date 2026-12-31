@@ -16,6 +16,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/audit"
 	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
 	"github.com/garamsh/garam-server/platform/internal/identity"
@@ -241,6 +242,8 @@ func TestExchangeDelegation_TranslatesTheDomainsRefusals(t *testing.T) {
 		{"a refused scope", bot.ErrScopeRefused, http.StatusBadRequest, "invalid_scope"},
 		{"an owner not the bot's", identity.ErrNotDelegable, http.StatusBadRequest, "invalid_request"},
 		{"a bot switched off", identity.ErrBotSwitchedOff, http.StatusBadRequest, "invalid_request"},
+		{"a run that is over", botrun.ErrOver, http.StatusBadRequest, "invalid_request"},
+		{"no run named", botrun.ErrNone, http.StatusBadRequest, "invalid_request"},
 		{"no issuer", bot.ErrDelegationsUnavailable, http.StatusServiceUnavailable, "temporarily_unavailable"},
 		{"a store fault", errorx.Wrap(errors.New("down"), "store", errorx.KindInternal),
 			http.StatusInternalServerError, "server_error"},
@@ -251,6 +254,9 @@ func TestExchangeDelegation_TranslatesTheDomainsRefusals(t *testing.T) {
 				delegationForm().Encode())
 			assert.Equal(t, tc.status, resp.StatusCode, body)
 			assert.Equal(t, tc.code, oauthError(t, body))
+			if reason, ok := errorx.ReasonOf(tc.err); ok {
+				assert.Contains(t, body, `"reason":"`+reason.Code+`"`)
+			}
 		})
 	}
 }

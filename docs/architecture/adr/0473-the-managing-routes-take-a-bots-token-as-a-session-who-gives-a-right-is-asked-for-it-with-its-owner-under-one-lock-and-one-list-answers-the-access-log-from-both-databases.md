@@ -1,6 +1,8 @@
 # ADR 0473: The managing routes take a bot's token as a session, who gives a right is asked for it with its owner under one lock, and one list answers the access log from both databases
 
-> Status: accepted, not built; garam-server's part of garam's ADR-0480;
+> Status: accepted, built in part: of decision 7 the lock on members,
+> teams, projects and invitations, and of decisions 9 and 11 to 16 the
+> access log; garam-server's part of garam's ADR-0480;
 > supersedes
 > [ADR-0471](./0471-a-bots-read-of-its-organization-is-a-row-for-one-message-that-its-token-names-and-opens-two-reads-of-names-roles-and-teams.md)
 > whole; amends
@@ -698,3 +700,42 @@ before a cluster's bot has one.
 - Rules written since the division name the old actions, so that nobody
   gives the parts.
 - `bot.no_asker` is answered to work that a person did ask for.
+
+## Errata
+
+- 2026-12-28 — §Decision 11 says an opening is the chat or mailbox of a
+  member's bot opened by its owner. `registered_bot_access_traces`
+  holds openings by the owner and by a personal bot of the owner, and
+  does not keep which bot. A line of a bot's opening says that a bot
+  opened it, without a GRN, with the owner.
+- 2026-12-28 — §Decision 12 says which names are answered and does not
+  say it of a thing that is gone, of which no one can be asked, or of
+  the names inside `before`, `after`, a place, a member and `undoes`.
+  The same rule holds of all of them: a name is answered, and found by
+  `q`, only where the reader may read the thing, and a thing that is
+  gone is named only to a reader who may read every thing of its kind
+  in the organization.
+- 2027-01-01 — §Decision 9 says a rule's write the platform makes as
+  part of a change is marked, and §Decision 15 that it is left out by
+  its mark. The mark is the change's own number, the ID of its row of
+  `org_changes`, and the record answers it, so a write whose change was
+  never recorded can be found. A purge keeps it on the removals of
+  rules under a reserved identifier alone: the removal of a rule a
+  person wrote keeps its line.
+- 2027-01-01 — §Decision 15 names an index of the actor. No read of
+  `ListAccess` uses one, its conditions on who being met by any of
+  three columns, so there is none.
+- 2027-01-01 — §Decision 13 counts garam's own upkeep among what nobody
+  of the organization caused. Of the policy service's records that is
+  an operator's question alone: a write with no writer and no reserved
+  identifier is an ordinary line.
+- 2027-01-01 — §Decision 9 has the platform draw the number first and
+  write it to the policy service and to its own row. Where the row is a
+  table's trigger's, the server hands the drawn number to the trigger,
+  which writes the row under it (`000260_org_change_number.up.sql`). A
+  write that follows no row of its own keeps its line: an install's
+  purge of an earlier incarnation's permits, and a role told to the
+  policy service after its request ended. So does a write in an
+  organization the row is not of. An uninstall that stops after its
+  purge still writes its row, which does not say that it stopped, the
+  contract having no field for that.

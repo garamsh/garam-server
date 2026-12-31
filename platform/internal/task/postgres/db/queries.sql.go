@@ -27,6 +27,37 @@ func (q *Queries) AddAsked(ctx context.Context, arg AddAskedParams) error {
 	return err
 }
 
+const addInboxRows = `-- name: AddInboxRows :exec
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, task_id, of_type, of_id)
+SELECT w.who, $1::text, 'task', $2::text, $3::uuid, $4::text, $5::uuid
+FROM unnest($6::text[]) AS w (who)
+WHERE EXISTS (SELECT 1 FROM cowork_parties p WHERE p.org_grn = $1::text AND p.grn = w.who AND p.active)
+ON CONFLICT (owner_grn, org_grn, task_id, of_type, of_id) DO NOTHING
+`
+
+type AddInboxRowsParams struct {
+	OrgGrn string
+	Link   string
+	TaskID pgtype.UUID
+	OfType string
+	OfID   pgtype.UUID
+	Whom   []string
+}
+
+// A row of the Inbox for each of whom that is a member or an active bot
+// of the organization. One who has a row of the thing keeps it.
+func (q *Queries) AddInboxRows(ctx context.Context, arg AddInboxRowsParams) error {
+	_, err := q.db.Exec(ctx, addInboxRows,
+		arg.OrgGrn,
+		arg.Link,
+		arg.TaskID,
+		arg.OfType,
+		arg.OfID,
+		arg.Whom,
+	)
+	return err
+}
+
 const addParties = `-- name: AddParties :exec
 INSERT INTO task_people (org_grn, task_id, who_grn, party)
 SELECT $1, $2, who, true FROM unnest($3::text[]) AS who
@@ -44,6 +75,90 @@ func (q *Queries) AddParties(ctx context.Context, arg AddPartiesParams) error {
 	return err
 }
 
+const addReaders = `-- name: AddReaders :exec
+INSERT INTO task_people (org_grn, task_id, who_grn, reader)
+SELECT $1, $2, who, true FROM unnest($3::text[]) AS who
+ON CONFLICT (org_grn, task_id, who_grn) DO UPDATE SET reader = true
+`
+
+type AddReadersParams struct {
+	OrgGrn  string
+	TaskID  pgtype.UUID
+	Readers []string
+}
+
+func (q *Queries) AddReaders(ctx context.Context, arg AddReadersParams) error {
+	_, err := q.db.Exec(ctx, addReaders, arg.OrgGrn, arg.TaskID, arg.Readers)
+	return err
+}
+
+const countComments = `-- name: CountComments :one
+SELECT count(*) FROM task_comments WHERE org_grn = $1 AND task_id = $2
+`
+
+type CountCommentsParams struct {
+	OrgGrn string
+	TaskID pgtype.UUID
+}
+
+func (q *Queries) CountComments(ctx context.Context, arg CountCommentsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countComments, arg.OrgGrn, arg.TaskID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const deleteComment = `-- name: DeleteComment :exec
+DELETE FROM task_comments WHERE org_grn = $1 AND task_id = $2 AND id = $3
+`
+
+type DeleteCommentParams struct {
+	OrgGrn string
+	TaskID pgtype.UUID
+	ID     pgtype.UUID
+}
+
+func (q *Queries) DeleteComment(ctx context.Context, arg DeleteCommentParams) error {
+	_, err := q.db.Exec(ctx, deleteComment, arg.OrgGrn, arg.TaskID, arg.ID)
+	return err
+}
+
+const deleteLink = `-- name: DeleteLink :exec
+DELETE FROM task_links
+WHERE org_grn = $1 AND task_id = $2 AND target = $3 AND locator = $4
+`
+
+type DeleteLinkParams struct {
+	OrgGrn  string
+	TaskID  pgtype.UUID
+	Target  string
+	Locator string
+}
+
+func (q *Queries) DeleteLink(ctx context.Context, arg DeleteLinkParams) error {
+	_, err := q.db.Exec(ctx, deleteLink,
+		arg.OrgGrn,
+		arg.TaskID,
+		arg.Target,
+		arg.Locator,
+	)
+	return err
+}
+
+const deleteTask = `-- name: DeleteTask :exec
+DELETE FROM tasks WHERE org_grn = $1 AND id = $2
+`
+
+type DeleteTaskParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+func (q *Queries) DeleteTask(ctx context.Context, arg DeleteTaskParams) error {
+	_, err := q.db.Exec(ctx, deleteTask, arg.OrgGrn, arg.ID)
+	return err
+}
+
 const dropFormerParties = `-- name: DropFormerParties :exec
 DELETE FROM task_people
 WHERE org_grn = $1 AND task_id = $2 AND NOT asked AND NOT reader AND NOT (who_grn = ANY($3::text[]))
@@ -57,6 +172,22 @@ type DropFormerPartiesParams struct {
 
 func (q *Queries) DropFormerParties(ctx context.Context, arg DropFormerPartiesParams) error {
 	_, err := q.db.Exec(ctx, dropFormerParties, arg.OrgGrn, arg.TaskID, arg.Parties)
+	return err
+}
+
+const dropFormerReaders = `-- name: DropFormerReaders :exec
+DELETE FROM task_people
+WHERE org_grn = $1 AND task_id = $2 AND NOT party AND NOT asked AND NOT (who_grn = ANY($3::text[]))
+`
+
+type DropFormerReadersParams struct {
+	OrgGrn  string
+	TaskID  pgtype.UUID
+	Readers []string
+}
+
+func (q *Queries) DropFormerReaders(ctx context.Context, arg DropFormerReadersParams) error {
+	_, err := q.db.Exec(ctx, dropFormerReaders, arg.OrgGrn, arg.TaskID, arg.Readers)
 	return err
 }
 
@@ -89,6 +220,59 @@ func (q *Queries) FirstMove(ctx context.Context, arg FirstMoveParams) (FirstMove
 		&i.KeyVersion,
 	)
 	return i, err
+}
+
+const getComment = `-- name: GetComment :one
+SELECT id, by_grn, at, edited_at, said, key_version, seq FROM task_comments
+WHERE org_grn = $1 AND task_id = $2 AND id = $3
+`
+
+type GetCommentParams struct {
+	OrgGrn string
+	TaskID pgtype.UUID
+	ID     pgtype.UUID
+}
+
+type GetCommentRow struct {
+	ID         pgtype.UUID
+	ByGrn      string
+	At         pgtype.Timestamptz
+	EditedAt   pgtype.Timestamptz
+	Said       []byte
+	KeyVersion int32
+	Seq        pgtype.Int8
+}
+
+func (q *Queries) GetComment(ctx context.Context, arg GetCommentParams) (GetCommentRow, error) {
+	row := q.db.QueryRow(ctx, getComment, arg.OrgGrn, arg.TaskID, arg.ID)
+	var i GetCommentRow
+	err := row.Scan(
+		&i.ID,
+		&i.ByGrn,
+		&i.At,
+		&i.EditedAt,
+		&i.Said,
+		&i.KeyVersion,
+		&i.Seq,
+	)
+	return i, err
+}
+
+const hasMove = `-- name: HasMove :one
+SELECT EXISTS (SELECT 1 FROM task_moves WHERE org_grn = $1 AND task_id = $2 AND id = $3)
+`
+
+type HasMoveParams struct {
+	OrgGrn string
+	TaskID pgtype.UUID
+	ID     pgtype.UUID
+}
+
+func (q *Queries) HasMove(ctx context.Context, arg HasMoveParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasMove, arg.OrgGrn, arg.TaskID, arg.ID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const holdTaskOrg = `-- name: HoldTaskOrg :exec
@@ -149,6 +333,56 @@ func (q *Queries) InsertChange(ctx context.Context, arg InsertChangeParams) erro
 		arg.Parts,
 		arg.OrgGrn,
 		arg.ID,
+	)
+	return err
+}
+
+const insertComment = `-- name: InsertComment :exec
+INSERT INTO task_comments (org_grn, task_id, id, by_grn, said, key_version)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type InsertCommentParams struct {
+	OrgGrn     string
+	TaskID     pgtype.UUID
+	ID         pgtype.UUID
+	ByGrn      string
+	Said       []byte
+	KeyVersion int32
+}
+
+func (q *Queries) InsertComment(ctx context.Context, arg InsertCommentParams) error {
+	_, err := q.db.Exec(ctx, insertComment,
+		arg.OrgGrn,
+		arg.TaskID,
+		arg.ID,
+		arg.ByGrn,
+		arg.Said,
+		arg.KeyVersion,
+	)
+	return err
+}
+
+const insertLink = `-- name: InsertLink :exec
+INSERT INTO task_links (org_grn, task_id, service, target, locator)
+VALUES ($1, $2, $3, $4, $5)
+`
+
+type InsertLinkParams struct {
+	OrgGrn  string
+	TaskID  pgtype.UUID
+	Service string
+	Target  string
+	Locator string
+}
+
+func (q *Queries) InsertLink(ctx context.Context, arg InsertLinkParams) error {
+	_, err := q.db.Exec(ctx, insertLink,
+		arg.OrgGrn,
+		arg.TaskID,
+		arg.Service,
+		arg.Target,
+		arg.Locator,
 	)
 	return err
 }
@@ -226,6 +460,101 @@ func (q *Queries) InsertTask(ctx context.Context, arg InsertTaskParams) error {
 		arg.KeyVersion,
 	)
 	return err
+}
+
+const listComments = `-- name: ListComments :many
+SELECT id, by_grn, at, edited_at, said, key_version, seq FROM task_comments
+WHERE org_grn = $1 AND task_id = $2 AND seq > $3::bigint
+ORDER BY seq
+LIMIT $4
+`
+
+type ListCommentsParams struct {
+	OrgGrn string
+	TaskID pgtype.UUID
+	After  int64
+	Most   int32
+}
+
+type ListCommentsRow struct {
+	ID         pgtype.UUID
+	ByGrn      string
+	At         pgtype.Timestamptz
+	EditedAt   pgtype.Timestamptz
+	Said       []byte
+	KeyVersion int32
+	Seq        pgtype.Int8
+}
+
+// The first first, from those after the place after, which holds once
+// the comment at it is deleted.
+func (q *Queries) ListComments(ctx context.Context, arg ListCommentsParams) ([]ListCommentsRow, error) {
+	rows, err := q.db.Query(ctx, listComments,
+		arg.OrgGrn,
+		arg.TaskID,
+		arg.After,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCommentsRow
+	for rows.Next() {
+		var i ListCommentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ByGrn,
+			&i.At,
+			&i.EditedAt,
+			&i.Said,
+			&i.KeyVersion,
+			&i.Seq,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLinks = `-- name: ListLinks :many
+SELECT service, target, locator FROM task_links
+WHERE org_grn = $1 AND task_id = $2 ORDER BY seq
+`
+
+type ListLinksParams struct {
+	OrgGrn string
+	TaskID pgtype.UUID
+}
+
+type ListLinksRow struct {
+	Service string
+	Target  string
+	Locator string
+}
+
+func (q *Queries) ListLinks(ctx context.Context, arg ListLinksParams) ([]ListLinksRow, error) {
+	rows, err := q.db.Query(ctx, listLinks, arg.OrgGrn, arg.TaskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLinksRow
+	for rows.Next() {
+		var i ListLinksRow
+		if err := rows.Scan(&i.Service, &i.Target, &i.Locator); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listMoves = `-- name: ListMoves :many
@@ -409,6 +738,87 @@ func (q *Queries) MarkParties(ctx context.Context, arg MarkPartiesParams) error 
 	return err
 }
 
+const markReaders = `-- name: MarkReaders :exec
+UPDATE task_people SET reader = who_grn = ANY($1::text[])
+WHERE org_grn = $2 AND task_id = $3
+`
+
+type MarkReadersParams struct {
+	Readers []string
+	OrgGrn  string
+	TaskID  pgtype.UUID
+}
+
+func (q *Queries) MarkReaders(ctx context.Context, arg MarkReadersParams) error {
+	_, err := q.db.Exec(ctx, markReaders, arg.Readers, arg.OrgGrn, arg.TaskID)
+	return err
+}
+
+const mergeChange = `-- name: MergeChange :execrows
+UPDATE task_changes c SET version = t.version, at = now(),
+    parts = ARRAY(SELECT DISTINCT p FROM unnest(c.parts || $1::text[]) AS p ORDER BY p)
+FROM tasks t
+WHERE t.org_grn = $2 AND t.id = $3 AND c.org_grn = t.org_grn AND c.task_id = t.id
+  AND c.version = t.version - 1 AND c.by_grn = $4 AND c.via = $5
+  AND c.parts <@ ARRAY['title', 'text', 'due', 'links']::text[]
+`
+
+type MergeChangeParams struct {
+	Parts  []string
+	OrgGrn string
+	ID     pgtype.UUID
+	ByGrn  pgtype.Text
+	Via    string
+}
+
+// Makes the row of the version before take the task's new one, where it
+// is the same writer's and both write words alone (ADR-0470 decision 5).
+func (q *Queries) MergeChange(ctx context.Context, arg MergeChangeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, mergeChange,
+		arg.Parts,
+		arg.OrgGrn,
+		arg.ID,
+		arg.ByGrn,
+		arg.Via,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const partsSince = `-- name: PartsSince :many
+SELECT DISTINCT unnest(parts)::text FROM task_changes
+WHERE org_grn = $1 AND task_id = $2 AND version > $3
+`
+
+type PartsSinceParams struct {
+	OrgGrn  string
+	TaskID  pgtype.UUID
+	Version int64
+}
+
+// The parts written after a version.
+func (q *Queries) PartsSince(ctx context.Context, arg PartsSinceParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, partsSince, arg.OrgGrn, arg.TaskID, arg.Version)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var column_1 string
+		if err := rows.Scan(&column_1); err != nil {
+			return nil, err
+		}
+		items = append(items, column_1)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const party = `-- name: Party :one
 SELECT p.grn, coalesce(p.owner_grn, '')::text AS owner_grn, p.bot FROM cowork_parties p
 WHERE p.org_grn = $1 AND p.grn = $2 AND p.active
@@ -494,6 +904,25 @@ func (q *Queries) ShareTask(ctx context.Context, arg ShareTaskParams) (ShareTask
 	return i, err
 }
 
+const taskAskedBy = `-- name: TaskAskedBy :one
+SELECT coalesce(by_grn, '')::text FROM task_changes
+WHERE org_grn = $1 AND task_id = $2 AND version = 1 AND via = 'person'
+`
+
+type TaskAskedByParams struct {
+	OrgGrn string
+	TaskID pgtype.UUID
+}
+
+// Whoever asked for a task, where that shows without opening it: a
+// person asks for their own. A bot's asker is in the sealed head alone.
+func (q *Queries) TaskAskedBy(ctx context.Context, arg TaskAskedByParams) (string, error) {
+	row := q.db.QueryRow(ctx, taskAskedBy, arg.OrgGrn, arg.TaskID)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const taskMadeBy = `-- name: TaskMadeBy :one
 SELECT coalesce(by_grn, '')::text FROM task_changes WHERE org_grn = $1 AND task_id = $2 AND version = 1
 `
@@ -511,7 +940,7 @@ func (q *Queries) TaskMadeBy(ctx context.Context, arg TaskMadeByParams) (string,
 }
 
 const taskPeople = `-- name: TaskPeople :many
-SELECT p.who_grn, coalesce(b.owner_grn, '')::text AS owner_grn
+SELECT p.who_grn, p.reader, coalesce(b.owner_grn, '')::text AS owner_grn
 FROM task_people p
 LEFT JOIN registered_bots b ON b.grn = p.who_grn AND b.org_grn = p.org_grn AND b.state = 'active'
 WHERE p.org_grn = $1 AND p.task_id = $2
@@ -525,6 +954,7 @@ type TaskPeopleParams struct {
 
 type TaskPeopleRow struct {
 	WhoGrn   string
+	Reader   bool
 	OwnerGrn string
 }
 
@@ -538,7 +968,7 @@ func (q *Queries) TaskPeople(ctx context.Context, arg TaskPeopleParams) ([]TaskP
 	var items []TaskPeopleRow
 	for rows.Next() {
 		var i TaskPeopleRow
-		if err := rows.Scan(&i.WhoGrn, &i.OwnerGrn); err != nil {
+		if err := rows.Scan(&i.WhoGrn, &i.Reader, &i.OwnerGrn); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -549,14 +979,50 @@ func (q *Queries) TaskPeople(ctx context.Context, arg TaskPeopleParams) ([]TaskP
 	return items, nil
 }
 
+const tasksMoved = `-- name: TasksMoved :one
+SELECT moved_at IS NOT NULL FROM task_moving WHERE org_grn = $1
+`
+
+func (q *Queries) TasksMoved(ctx context.Context, orgGrn string) (any, error) {
+	row := q.db.QueryRow(ctx, tasksMoved, orgGrn)
+	var column_1 any
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const updateComment = `-- name: UpdateComment :exec
+UPDATE task_comments SET said = $1, key_version = $2, edited_at = now()
+WHERE org_grn = $3 AND task_id = $4 AND id = $5
+`
+
+type UpdateCommentParams struct {
+	Said       []byte
+	KeyVersion int32
+	OrgGrn     string
+	TaskID     pgtype.UUID
+	ID         pgtype.UUID
+}
+
+func (q *Queries) UpdateComment(ctx context.Context, arg UpdateCommentParams) error {
+	_, err := q.db.Exec(ctx, updateComment,
+		arg.Said,
+		arg.KeyVersion,
+		arg.OrgGrn,
+		arg.TaskID,
+		arg.ID,
+	)
+	return err
+}
+
 const updateTask = `-- name: UpdateTask :exec
-UPDATE tasks SET version = version + 1, moved_at = now(),
-    done_at = CASE WHEN $1::boolean THEN coalesce(done_at, now()) END,
-    head = $2, text = $3, key_version = $4
-WHERE org_grn = $5 AND id = $6
+UPDATE tasks SET version = version + 1, moved_at = CASE WHEN $1::boolean THEN now() ELSE moved_at END,
+    done_at = CASE WHEN $2::boolean THEN coalesce(done_at, now()) END,
+    head = $3, text = $4, key_version = $5
+WHERE org_grn = $6 AND id = $7
 `
 
 type UpdateTaskParams struct {
+	Moved      bool
 	Done       bool
 	Head       []byte
 	Text       []byte
@@ -568,6 +1034,7 @@ type UpdateTaskParams struct {
 // Both sealed columns are written, since a row names one key version.
 func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) error {
 	_, err := q.db.Exec(ctx, updateTask,
+		arg.Moved,
 		arg.Done,
 		arg.Head,
 		arg.Text,
@@ -592,4 +1059,30 @@ type WithdrawQuestionsParams struct {
 func (q *Queries) WithdrawQuestions(ctx context.Context, arg WithdrawQuestionsParams) error {
 	_, err := q.db.Exec(ctx, withdrawQuestions, arg.OrgGrn, arg.TaskID, arg.Ids)
 	return err
+}
+
+const withdrawQuestionsOfGone = `-- name: WithdrawQuestionsOfGone :execrows
+UPDATE task_questions q SET withdrawn_at = now()
+WHERE q.org_grn = $1 AND q.task_id = $2 AND q.withdrawn_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM task_answers a WHERE a.question_id = q.id)
+  AND NOT EXISTS (
+    SELECT 1 FROM task_people p
+    LEFT JOIN registered_bots b ON b.grn = p.who_grn AND b.org_grn = p.org_grn AND b.state = 'active'
+    WHERE p.org_grn = q.org_grn AND p.task_id = q.task_id
+      AND (p.who_grn = q.by_grn OR b.owner_grn = q.by_grn))
+`
+
+type WithdrawQuestionsOfGoneParams struct {
+	OrgGrn string
+	TaskID pgtype.UUID
+}
+
+// Takes back the open questions of those who are no longer in the task,
+// an owner of a bot in it being in it too.
+func (q *Queries) WithdrawQuestionsOfGone(ctx context.Context, arg WithdrawQuestionsOfGoneParams) (int64, error) {
+	result, err := q.db.Exec(ctx, withdrawQuestionsOfGone, arg.OrgGrn, arg.TaskID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

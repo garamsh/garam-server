@@ -19,6 +19,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
@@ -313,7 +314,7 @@ func TestBotRecord_TheIssuerRefusesWhatTheRecordsRefuse(t *testing.T) {
 	key, err := signer.ParseKey(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
 	require.NoError(t, err)
 	issuer, err := identity.NewIssuer(issuerURL, key, authnpg.NewSessionStore(p), nil,
-		identity.WithBotOwners(registrationpg.New(p, nil), orgpg.New(p), s), identity.WithPlacedBots(botpg.New(p)))
+		identity.WithBotOwners(registrationpg.New(p, nil), orgpg.New(p), s), identity.WithPlacedBots(botpg.New(p)), identity.WithRuns(botrunpg.New(p)))
 	require.NoError(t, err)
 
 	declared := declareClusterBot(t, registrationWorld{org: orgRootGRN("acme"), pool: p}, device, "reviewer")

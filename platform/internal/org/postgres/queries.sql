@@ -39,8 +39,10 @@ RETURNING *;
 SELECT bot_internet, bot_hosts FROM orgs WHERE grn = $1 FOR NO KEY UPDATE;
 
 -- name: RecordBotReachChange :exec
-INSERT INTO audit_bot_reach_changes (org_grn, actor_grn, bot_internet, bot_hosts)
-VALUES (sqlc.arg('org_grn'), sqlc.arg('actor_grn'), sqlc.arg('bot_internet'), sqlc.arg('bot_hosts')::text[]);
+INSERT INTO org_changes (org_grn, event, kind, item, after, actor_kind, actor_grn)
+VALUES (sqlc.arg('org_grn')::text, 'bot_reach_changed', 'organization', sqlc.arg('org_grn')::text,
+    jsonb_build_object('botInternet', sqlc.arg('bot_internet')::text, 'botHosts', sqlc.arg('bot_hosts')::text[]),
+    'person', sqlc.arg('actor_grn')::text);
 
 -- name: DeleteOrg :execrows
 DELETE FROM orgs WHERE grn = $1;
@@ -242,14 +244,6 @@ WITH RECURSIVE deep AS (
     SELECT c.id, d.depth + 1 FROM deep d JOIN cowork_nodes c ON c.parent_id = d.id
 )
 SELECT 1 FROM cowork_nodes n JOIN deep d ON d.id = n.id ORDER BY d.depth, n.id FOR UPDATE OF n;
-
--- name: LockGroupPages :exec
--- LockPages of the organization a group is in.
-SELECT pg_advisory_xact_lock(hashtextextended(g.org_grn, 0)) FROM groups g WHERE g.grn = @group_grn::text;
-
--- name: LockProjectPages :exec
--- LockPages of the organization a project is in.
-SELECT pg_advisory_xact_lock(hashtextextended(p.org_grn, 0)) FROM projects p WHERE p.grn = @project_grn::text;
 
 -- name: UnmanagedPages :many
 -- The pages of the group's organization that are shared only to those

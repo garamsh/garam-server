@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/garam-server/platform/internal/document/blob/memory"
+	"github.com/garamsh/garam-server/platform/internal/blob/memory"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/grn"
 )

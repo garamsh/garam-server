@@ -1,6 +1,7 @@
 package task
 
 import (
+	"slices"
 	"time"
 
 	"github.com/garamsh/garam/lib/errorx"
@@ -33,10 +34,14 @@ var (
 	// ErrOwnerQuestion is a question on a task a bot gives for somebody
 	// else: the bot is not in that task, so it could neither take the
 	// question back nor read its answer.
-	ErrOwnerQuestion = errorx.NewWithCode(errorx.KindInvalidArgument, "task.question",
+	ErrOwnerQuestion = errorx.NewWithCode(errorx.KindInvalidArgument, "task.owner_question",
 		"a task a bot gives for somebody else carries no question", nil)
+	// ErrMoving is an organization whose tasks are being moved here.
+	ErrMoving = errorx.NewWithCode(errorx.KindUnavailable, "cowork.tasks_moving",
+		"the organization's tasks are being moved", nil)
 	// errUnreadable is a write to a task that does not open.
-	errUnreadable = errorx.New(errorx.KindDataLoss, "task: the task does not open")
+	errUnreadable = errorx.NewWithCode(errorx.KindFailedPrecondition, "task.unreadable",
+		"the task does not open, so nothing is written over it", nil)
 )
 
 // Head is what a task says of itself apart from its text, which is all
@@ -58,6 +63,12 @@ type Record struct {
 	DoneAt  *time.Time
 	Head    Head
 	Text    string
+	// Links are what it links, the first added first.
+	Links []Link
+	// Readers are those added to read beside its parties.
+	Readers []string
+	// Comments is how many it holds.
+	Comments int
 	// Unreadable is a task whose words do not open. Its head and text are
 	// then empty, and nothing is written over them.
 	Unreadable bool
@@ -125,6 +136,49 @@ type State struct {
 	Persons []string
 }
 
+// Link is a link to what a service keeps, which gives nobody a right.
+type Link struct {
+	// Service is the name of the service that keeps it.
+	Service string
+	// Target is the GRN of the thing, with no locator, and Locator the
+	// place in it.
+	Target  string
+	Locator string
+}
+
+// same reports whether o is this link. A task holds one link to a
+// target and locator, whatever service is said to keep it.
+func (l Link) same(o Link) bool { return l.Target == o.Target && l.Locator == o.Locator }
+
+// String is the link as it is sent.
+func (l Link) String() string {
+	if l.Locator == "" {
+		return l.Target
+	}
+	return l.Target + "#" + l.Locator
+}
+
+// Comment is one comment on a task.
+type Comment struct {
+	ID       string
+	By       string
+	At       time.Time
+	EditedAt *time.Time
+	// Body is empty where it does not open.
+	Body string
+	// Unreadable is a comment that does not open. Nothing is written over
+	// it.
+	Unreadable bool
+	// Draft is the digest of the body it was first sent with.
+	Draft string
+	// Seq is its place among the task's comments.
+	Seq int64
+	// Next names the comments after this one in a list of them, though it
+	// is deleted since, and tells nothing of how many there are. Empty
+	// outside a list.
+	Next string
+}
+
 // Party is somebody a task may name.
 type Party struct {
 	ID  string
@@ -144,39 +198,67 @@ type Actor struct {
 	Owner string
 	// Messages is that the policy service lets a bot message people.
 	Messages bool
+	// Admit counts those a bot brings in by one write against its hourly
+	// bound, and refuses them all where they pass it. One it counted for
+	// this caller is not counted again. Nil counts nothing.
+	Admit func(who []string) error
 }
 
 // orgRun reports whether a is a bot its organization runs.
 func (a Actor) orgRun() bool { return a.Bot && a.Owner == "" }
 
-// mayBring refuses a bot that names who, somebody people does not hold,
-// without the right to message them. Its owner and itself are no news.
-func (a Actor) mayBring(who string, people []string) error {
-	if !a.Bot || a.Messages || who == a.ID || who == a.Owner {
-		return nil
+// brings reports whether a, a bot, brings who into a task that holds
+// people. Its owner and itself are no news.
+func (a Actor) brings(who string, people []string) bool {
+	return a.Bot && who != a.ID && who != a.Owner && !slices.Contains(people, who)
+}
+
+// MayBring refuses a bot that names who, somebody people does not hold,
+// without the right to message them.
+func (a Actor) MayBring(who string, people []string) error {
+	if a.brings(who, people) && !a.Messages {
+		return ErrMessage
 	}
-	for _, p := range people {
-		if p == who {
-			return nil
+	return nil
+}
+
+// admit counts whom of named the write brings in. It is called once every
+// other check of the write has passed, so that a refused write counts
+// nothing.
+func (a Actor) admit(people []string, named ...string) error {
+	var in []string
+	for _, who := range named {
+		if who != "" && a.brings(who, people) && !slices.Contains(in, who) {
+			in = append(in, who)
 		}
 	}
-	return ErrMessage
+	if len(in) == 0 || a.Admit == nil {
+		return nil
+	}
+	return a.Admit(in)
 }
 
 // The parts of a task a write changes, as its change row names them
 // (ADR-0470).
 const (
-	PartMade     = "made"
-	PartMove     = "move"
-	PartQuestion = "question"
-	PartAnswer   = "answer"
+	PartMade        = "made"
+	PartTitle       = "title"
+	PartText        = "text"
+	PartDue         = "due"
+	PartAccountable = "accountable"
+	PartLinks       = "links"
+	PartReaders     = "readers"
+	PartMove        = "move"
+	PartQuestion    = "question"
+	PartAnswer      = "answer"
 )
 
-// Change is what one write does to a task.
+// Change is what one write does to a task. A move has a record; an edit
+// has parts and none.
 type Change struct {
 	// Head is the task's head after the write.
 	Head Head
-	// Move is the record of it, nil where the write does nothing.
+	// Move is the record of a move.
 	Move *Moved
 	// Ask is the question it sends, and Addressee whom it asks.
 	Ask       *rules.Question
@@ -185,7 +267,9 @@ type Change struct {
 	Withdrawn []string
 	// Answer is the answer it keeps to the question Move names.
 	Answer *Answered
-	Parts  []string
+	// Text is the new text, nil where it stays.
+	Text  *string
+	Parts []string
 	// Draft is the digest of the draft a task was made of, kept with its
 	// first move.
 	Draft string

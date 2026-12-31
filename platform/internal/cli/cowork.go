@@ -13,8 +13,8 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/spf13/cobra"
 
+	"github.com/garamsh/garam-server/platform/internal/blob"
 	"github.com/garamsh/garam-server/platform/internal/ca"
-	"github.com/garamsh/garam-server/platform/internal/document/blob"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/document/yjs"
 	"github.com/garamsh/garam-server/platform/internal/message/transit"

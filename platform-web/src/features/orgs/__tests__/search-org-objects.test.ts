@@ -8,20 +8,23 @@ import { server } from "@/testing/setup";
 import { problem } from "@/testing/mocks/problem";
 
 describe("searchOrgObjects", () => {
-  it("lists what the palette opens and leaves out the earlier engine's policies", async () => {
-    // "deny" matches only Acme's policy of the earlier engine, which
-    // the permissions pages no longer open.
+  it("lists every kind the console opens, rules among them", async () => {
     const denied = await searchOrgObjects("acme", "deny");
     if (denied.status !== "ok") throw new Error("the search was unanswered");
     expect(denied.found.map(({ kind }) => kind)).toEqual([
       "person",
       "bot",
       "team",
+      "policy",
       "project",
     ]);
-    expect(denied.found.flatMap(({ objects }) => objects)).toEqual([]);
+    expect(
+      denied.found.flatMap(({ kind, objects }) =>
+        objects.length > 0 ? [kind] : [],
+      ),
+    ).toEqual(["policy"]);
 
-    // The control: a query that matches a listed kind is answered.
+    // Another query is answered with its own kind.
     const engineers = await searchOrgObjects("acme", "eng");
     if (engineers.status !== "ok") throw new Error("the search was unanswered");
     expect(

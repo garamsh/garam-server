@@ -25,6 +25,9 @@ type Draft struct {
 	// holds. Empty is the maker.
 	RequestedBy string
 	Ask         *rules.Question
+	// Links are what it links, which the caller has checked that the
+	// maker may read.
+	Links []Link
 }
 
 // draftSaid is a draft as its digest reads it. A field added later is
@@ -39,6 +42,7 @@ type draftSaid struct {
 	Accountable string       `json:"accountable,omitempty"`
 	RequestedBy string       `json:"requestedBy,omitempty"`
 	Ask         *questionAsk `json:"ask,omitempty"`
+	Links       []string     `json:"links,omitempty"`
 }
 
 type (
@@ -67,6 +71,9 @@ func (d Draft) Digest() string {
 		}
 		said.Ask = &ask
 	}
+	for _, l := range d.Links {
+		said.Links = append(said.Links, l.String())
+	}
 	// Strings, slices and structs of them alone: it does not fail.
 	raw, _ := json.Marshal(said)
 	sum := sha256.Sum256(raw)
@@ -93,6 +100,7 @@ func AsMade(made Record, move Moved, by Actor, d Draft) (State, error) {
 		Record: Record{
 			Org: made.Org, ID: made.ID, Version: 1, MadeAt: made.MadeAt, MovedAt: made.MadeAt,
 			Head: Head{Title: d.Title, Due: d.Due, Origin: d.Origin, Task: t}, Text: d.Text,
+			Links: d.Links,
 		},
 		Last: Moved{ID: move.ID, Kind: MovedAssign, By: by.ID, At: move.At, Status: t.Status, To: assignee},
 	}, nil
@@ -115,6 +123,9 @@ func Make(d Draft, by Actor, assignee Party, accountable *Party) (Change, error)
 			return Change{}, err
 		}
 	}
+	if err := checkLinks(d.Links); err != nil {
+		return Change{}, err
+	}
 	if err := rules.MoveAssign.CheckSaid("", d.Ask); err != nil {
 		return Change{}, err
 	}
@@ -123,6 +134,11 @@ func Make(d Draft, by Actor, assignee Party, accountable *Party) (Change, error)
 	}
 	if d.Ask != nil && by.Bot && d.RequestedBy != "" && d.RequestedBy != by.ID {
 		return Change{}, ErrOwnerQuestion
+	}
+	// A person asks for their own task. Who made it is kept unsealed, so
+	// its asker shows where the task does not open.
+	if !by.Bot && d.RequestedBy != "" && d.RequestedBy != by.ID {
+		return Change{}, rules.ErrParty
 	}
 	requested := d.RequestedBy
 	if requested == "" {
@@ -139,11 +155,12 @@ func Make(d Draft, by Actor, assignee Party, accountable *Party) (Change, error)
 		return Change{}, ErrNoPerson
 	}
 	// Making a task for oneself or one's owner brings nobody in.
-	if err := by.mayBring(assignee.ID, nil); err != nil {
-		return Change{}, err
-	}
-	if accountable != nil {
-		if err := by.mayBring(accountable.ID, nil); err != nil {
+	named := []string{assignee.ID, t.Accountable}
+	for _, who := range named {
+		if who == "" {
+			continue
+		}
+		if err := by.MayBring(who, nil); err != nil {
 			return Change{}, err
 		}
 	}
@@ -155,6 +172,9 @@ func Make(d Draft, by Actor, assignee Party, accountable *Party) (Change, error)
 	}
 	if d.Ask != nil {
 		out.Ask, out.Addressee = d.Ask, assignee.ID
+	}
+	if err := by.admit(nil, named...); err != nil {
+		return Change{}, err
 	}
 	return out, nil
 }
@@ -170,17 +190,29 @@ type Step struct {
 	Ask  *rules.Question
 }
 
+// CheckMove refuses what by may not do by step, before anybody it names
+// is looked up, so that a refusal does not tell who is in the
+// organization. None of its refusals turns on whom step.To names being
+// there.
+func (s State) CheckMove(by Actor, step Step) error {
+	if s.Unreadable {
+		return errUnreadable
+	}
+	if err := step.Move.CheckSaid(step.Note, step.Ask); err != nil {
+		return err
+	}
+	if step.Over != s.Last.ID {
+		return ErrMoved
+	}
+	_, err := s.Head.Apply(step.Move, by.ID, step.To)
+	return err
+}
+
 // Move is what who makes of the task by step. to is who step.To names,
 // nil where it names nobody.
 func (s State) Move(by Actor, step Step, to *Party) (Change, error) {
-	if s.Unreadable {
-		return Change{}, errUnreadable
-	}
-	if err := step.Move.CheckSaid(step.Note, step.Ask); err != nil {
+	if err := s.CheckMove(by, step); err != nil {
 		return Change{}, err
-	}
-	if step.Over != s.Last.ID {
-		return Change{}, ErrMoved
 	}
 	target := ""
 	if to != nil {
@@ -204,7 +236,7 @@ func (s State) Move(by Actor, step Step, to *Party) (Change, error) {
 		out.Move.To = now.Next
 	}
 	if out.Move.To != "" {
-		if err := by.mayBring(out.Move.To, s.People); err != nil {
+		if err := by.MayBring(out.Move.To, s.People); err != nil {
 			return Change{}, err
 		}
 		if by.Bot && !s.keepsPerson(now, to) {
@@ -219,6 +251,9 @@ func (s State) Move(by Actor, step Step, to *Party) (Change, error) {
 		out.Parts = append(out.Parts, PartQuestion)
 	}
 	out.withdraw(was, s.Questions)
+	if err := by.admit(s.People, out.Move.To); err != nil {
+		return Change{}, err
+	}
 	return out, nil
 }
 

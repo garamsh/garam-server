@@ -9,6 +9,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -94,4 +95,85 @@ func TestGrantInstallation_KeepsGrantsOfAnInstallationThatStands(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, len(grants), policies.activated)
 	assert.Empty(t, policies.purged)
+}
+
+// stoppingStore fails the deletion of an installation, where fails is
+// set.
+type stoppingStore struct {
+	app.Store
+	fails error
+}
+
+func (stoppingStore) ListInstances(context.Context, grn.GRN) ([]*app.Instance, error) {
+	return nil, nil
+}
+
+func (s stoppingStore) DeleteInstallation(context.Context, grn.GRN, app.Ending) ([]grn.GRN, error) {
+	return nil, s.fails
+}
+
+// endingPolicies answers a purge with removed and err, after leave.
+type endingPolicies struct {
+	policyrelay.Service
+	removed []string
+	err     error
+	leave   func()
+	changes []string
+}
+
+func (p *endingPolicies) Purge(_ context.Context, purge policyrelay.Purge) ([]string, error) {
+	p.changes = append(p.changes, purge.Change)
+	p.leave()
+	return p.removed, p.err
+}
+
+// TestUninstall_StoppedPartWayIsRecordedWherePoliciesMayBeGone holds
+// that an uninstall records that it stopped where its purge took
+// policies, or where the request ended before the purge answered, and
+// nowhere else; its first purge alone draws a number (ADR-0473
+// decision 9).
+func TestUninstall_StoppedPartWayIsRecordedWherePoliciesMayBeGone(t *testing.T) {
+	down := errorx.New(errorx.KindUnavailable, "down")
+	for _, tt := range []struct {
+		name       string
+		removed    []string
+		purge      error
+		deletion   error
+		left       bool
+		unfinished bool
+	}{
+		{name: "done", removed: []string{"p1"}},
+		{name: "deletion fails", removed: []string{"p1"}, deletion: down, unfinished: true},
+		{name: "deletion fails with nothing taken", deletion: down},
+		{name: "purge fails", purge: down},
+		{name: "request ends in the purge", purge: down, left: true, unfinished: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			installation, _ := grantedInstallation(t)
+			ctx, leave := context.WithCancel(t.Context())
+			defer leave()
+			policies := &endingPolicies{removed: tt.removed, err: tt.purge, leave: func() {
+				if tt.left {
+					leave()
+				}
+			}}
+			unfinished := false
+			l := app.Lifecycle{
+				Store: stoppingStore{fails: tt.deletion}, Policies: policies,
+				ChangeNumber: func(context.Context, grn.GRN) (string, error) { return "7", nil },
+				DrawNumber:   func(context.Context, grn.GRN) (string, error) { return "9", nil },
+				Unfinished:   func(context.Context, *app.Installation) { unfinished = true },
+			}
+
+			_, err := l.Uninstall(ctx, app.DeploymentActor, installation)
+
+			assert.Equal(t, tt.purge != nil || tt.deletion != nil, err != nil, "%v", err)
+			assert.Equal(t, tt.unfinished, unfinished)
+			want := []string{"9"}
+			if err == nil {
+				want = append(want, "7")
+			}
+			assert.Equal(t, want, policies.changes)
+		})
+	}
 }

@@ -8,7 +8,7 @@ import { CoworkKeeper } from "./cowork/ports";
 import { HeldAccount } from "./held-account";
 import { SignOutAsking } from "./sign-out-asking";
 import { TermsLine } from "./terms-line";
-import { ShellSidebar, ShellTopBar } from "./shell-sidebar";
+import { ShellChrome } from "./shell-sidebar";
 import { settle } from "./read-chats";
 import { RefreshBehind } from "./refresh-behind";
 import { TimeZoneSync } from "./time-zone-sync";
@@ -43,13 +43,7 @@ export async function ConsoleShell() {
   const chosen = list && (await chooseOrg(list));
   return (
     <>
-      <ShellTopBar
-        orgs={list}
-        nickname={nickname}
-        photo={photo}
-        chosen={chosen}
-      />
-      <ShellSidebar
+      <ShellChrome
         orgs={list}
         nickname={nickname}
         photo={photo}

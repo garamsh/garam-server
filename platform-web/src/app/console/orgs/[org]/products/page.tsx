@@ -1,4 +1,3 @@
-import { Package } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -93,7 +92,9 @@ export default async function ProductsPage({ params }: Params) {
     <SettingsScreen>
       <SettingsPage
         title={t("products.title")}
-        count={products.status === "ok" ? products.data.length : undefined}
+        count={
+          products.status === "ok" && !none ? products.data.length : undefined
+        }
         action={!none && make}
       >
         {limits.status === "ok" && !none && (
@@ -160,11 +161,13 @@ export default async function ProductsPage({ params }: Params) {
         {products.status === "forbidden" ? (
           <RefusedRead subject={t("products.subject")} />
         ) : products.data.length === 0 ? (
-          <EmptyState
-            icon={Package}
-            title={t("products.empty")}
-            action={make}
-          />
+          <div data-console-panel="">
+            <EmptyState
+              title={t("products.empty")}
+              description={t("products.emptyLine")}
+              action={make}
+            />
+          </div>
         ) : (
           <SettingsGroup label={t("products.title")}>
             {products.data.map((product) => (

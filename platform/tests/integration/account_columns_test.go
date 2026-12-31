@@ -20,6 +20,7 @@ bot_seats: pc_id pc_name bot_grn
 bot_switch_offs: bot_grn
 connection_flows: user_grn state_hash sealed_verifier
     sealed_client_secret
+inbox_rows: owner_grn
 connections: connected_by sealed_client_secret sealed_access_token
     sealed_refresh_token
 contact_intros: entry_grn about
@@ -81,6 +82,7 @@ user_sign_ins: user_grn kind value_hash address_hash
 users: grn nickname preferences policies
 webhook_requests: signature event_sealed body_sealed
 webhooks: bot_grn secret_sealed
+org_changes: session_id item_name before after
 `
 
 // columnsKept may hold the person's GRN, or words somebody wrote that
@@ -97,6 +99,7 @@ bot_declaration_changes: object
 bot_declarations: object
 bot_identifiers: grn
 bot_managed_creations: controller_grn
+bot_run_askers: who_grn
 bot_seat_moves: by_grn about_grn bot_grn
 bot_seat_requests: member_grn by_grn bot_grn pc_id
 bot_seat_roles: by_grn bot_grn
@@ -180,6 +183,7 @@ task_moves: by_grn said
 task_people: who_grn
 task_questions: by_grn said
 tasks: head text
+org_changes: actor_grn owner_grn asked_by item member_grn made
 `
 
 // columnsOfNobody say nothing of a person: they name an organization, a
@@ -230,6 +234,8 @@ bot_model_usage: instance_grn source event_id org_grn bot_id route model
     limit_kind
 bot_recoveries: bot_grn request_id operation_ref body_sha256
 bot_reports: instance_grn report
+bot_run_places: instance_grn bot_grn
+bot_runs: org_grn bot_grn kind instance_grn ended
 bot_seat_mail: id seat_grn
 bot_seat_moves: seat_grn org_grn what request_id
 bot_seat_request_rights: request_id right_id kind resource role
@@ -276,6 +282,7 @@ dpop_nonces: nonce
 group_grants: group_grn resource_grn project_grn role
 group_members: group_grn
 groups: grn org_grn name roles policies parent_grn
+inbox_rows: org_grn kind link of_type
 installation_endings: org_grn kind app_name owner_grn owner_name
 installation_tokens: token_hash installation_grn
 installations: grn org_grn app_grn scope project_grns accepted_actions
@@ -351,4 +358,7 @@ task_moving: org_grn
 task_people: org_grn
 task_questions: org_grn
 tasks: org_grn
+org_changes: org_grn actor_kind operation event kind changed turn_start
+    request_id
+email_domains: org_grn name proof records state changes found
 `

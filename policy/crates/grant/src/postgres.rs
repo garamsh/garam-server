@@ -121,6 +121,8 @@ impl PolicyStore {
             origin: Origin {
                 service: "policy".to_owned(),
                 subject: None,
+                actor: None,
+                part_of_change: None,
             },
             unrecorded: Arc::default(),
             parsed: Arc::default(),

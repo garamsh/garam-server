@@ -24,6 +24,36 @@ type Lifecycle struct {
 	Store     Store
 	Policies  policyrelay.Service
 	BotTokens BotTokens
+	// ChangeNumber answers the number of the row of org that the
+	// change under ctx has recorded, empty for none, which the
+	// policies written and purged in org under it name. Unset names
+	// none.
+	ChangeNumber func(ctx context.Context, org grn.GRN) (string, error)
+	// DrawNumber is ChangeNumber for what is purged before its row is
+	// written: it may answer the number the row will have. Unset, it
+	// is ChangeNumber.
+	DrawNumber func(ctx context.Context, org grn.GRN) (string, error)
+	// Unfinished records an uninstall that stopped after it took
+	// policies away, so that the number they name has its row.
+	Unfinished func(ctx context.Context, installation *Installation)
+}
+
+// change is what ChangeNumber answers.
+func (l Lifecycle) change(ctx context.Context, org grn.GRN) (string, error) {
+	if l.ChangeNumber == nil {
+		return "", nil
+	}
+	return l.ChangeNumber(ctx, org)
+}
+
+// purge purges as part of the change ctx is recording.
+func (l Lifecycle) purge(ctx context.Context, p policyrelay.Purge) ([]string, error) {
+	change, err := l.change(ctx, p.Org)
+	if err != nil {
+		return nil, err
+	}
+	p.Change = change
+	return l.Policies.Purge(ctx, p)
 }
 
 // Ending is why an installation ends.
@@ -66,15 +96,39 @@ func (l Lifecycle) end(ctx context.Context, actor grn.GRN, installation *Install
 		entities = append(entities, i.GRN)
 	}
 	purge := policyrelay.Purge{Actor: actor, Org: installation.Organization, Entities: entities}
-	if _, err := l.Policies.Purge(ctx, purge); err != nil {
+	// Only an organization's own uninstall writes its row by deleting
+	// the installation, so only it purges under a number yet to be
+	// written.
+	number := l.change
+	if why == EndedByItsOrganization && l.DrawNumber != nil {
+		number = l.DrawNumber
+	}
+	if purge.Change, err = number(ctx, installation.Organization); err != nil {
+		return nil, err
+	}
+	unfinished := func() {
+		if why == EndedByItsOrganization && l.Unfinished != nil {
+			l.Unfinished(ctx, installation)
+		}
+	}
+	gone, err := l.Policies.Purge(ctx, purge)
+	if err != nil {
+		// A request that ended does not tell whether its purge was
+		// done.
+		if ctx.Err() != nil {
+			unfinished()
+		}
 		return nil, err
 	}
 	removed, err := l.Store.DeleteInstallation(ctx, installation.GRN, why)
 	if err != nil {
+		if len(gone) > 0 {
+			unfinished()
+		}
 		return nil, err
 	}
 	purge.Entities = append([]grn.GRN{installation.GRN}, removed...)
-	if _, err := l.Policies.Purge(ctx, purge); err != nil {
+	if _, err := l.purge(ctx, purge); err != nil {
 		return nil, err
 	}
 	return removed, nil
@@ -106,7 +160,7 @@ func (l Lifecycle) withdrawFrom(ctx context.Context, actor grn.GRN, a *App, i *I
 			continue
 		}
 		purge.Within = i.grantIDPrefix(action)
-		if _, err := l.Policies.Purge(ctx, purge); err != nil {
+		if _, err := l.purge(ctx, purge); err != nil {
 			return err
 		}
 	}
@@ -119,7 +173,7 @@ func (l Lifecycle) withdrawFrom(ctx context.Context, actor grn.GRN, a *App, i *I
 		return nil
 	}
 	purge.Within = i.BotHostGrantID()
-	gone, err := l.Policies.Purge(ctx, purge)
+	gone, err := l.purge(ctx, purge)
 	if err != nil || len(gone) == 0 || l.BotTokens == nil {
 		return err
 	}
@@ -184,7 +238,7 @@ func (l Lifecycle) GrantInstallation(ctx context.Context, writer grn.GRN, instal
 		return err
 	}
 	purge := policyrelay.Purge{Actor: writer, Org: installation.Organization, Entities: []grn.GRN{installation.GRN}}
-	if _, err := l.Policies.Purge(ctx, purge); err != nil {
+	if _, err := l.purge(ctx, purge); err != nil {
 		return err
 	}
 	return ErrInstallationNotFound
@@ -232,8 +286,12 @@ func (l Lifecycle) EndOrg(ctx context.Context, actor, orgGRN grn.GRN) ([]Removed
 // WriteGrants writes and activates each grant as writer. repeat
 // activates one already written instead of refusing it.
 func (l Lifecycle) WriteGrants(ctx context.Context, writer, orgGRN grn.GRN, grants []Grant, repeat bool) error {
+	change, err := l.change(ctx, orgGRN)
+	if err != nil {
+		return err
+	}
 	for _, g := range grants {
-		write := policyrelay.Write{Writer: writer, Org: orgGRN, ID: g.ID}
+		write := policyrelay.Write{Writer: writer, Org: orgGRN, ID: g.ID, Change: change}
 		err := l.Policies.Create(ctx, write, g.Name, policyrelay.Body{Kind: policyrelay.KindPermit, Text: g.Text})
 		if err != nil && (!repeat || !errorx.IsKind(err, errorx.KindAlreadyExists)) {
 			return err

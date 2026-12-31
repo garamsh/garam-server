@@ -1,7 +1,6 @@
-import type { Metadata } from "next";
-
 import { Banner } from "@garam/design/components/banner";
 import { getOrg, getOrgDeletionPreview, lookupBots } from "@/features/orgs";
+import { CONSOLE_METADATA } from "@/lib/console-metadata";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
@@ -15,9 +14,7 @@ import {
 import { GeneralScreen } from "./_components/general-screen";
 
 /** Head metadata for the settings route; Next.js reads it by name. */
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: translator(await readLocale())("settings.pageTitle") };
-}
+export const metadata = CONSOLE_METADATA;
 
 type Params = { params: Promise<{ org: string }> };
 

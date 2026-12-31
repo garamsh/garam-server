@@ -16,6 +16,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/contact"
@@ -25,6 +26,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
 	"github.com/garamsh/garam-server/platform/internal/photo"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
@@ -36,6 +38,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/seat"
 	"github.com/garamsh/garam-server/platform/internal/skill"
+	"github.com/garamsh/garam-server/platform/internal/task"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam-server/platform/internal/watch"
@@ -80,6 +83,10 @@ type Config struct {
 
 // Server implements apigen.ServerInterface.
 type Server struct {
+	// changes records what writes no table of the platform's.
+	changes orgchange.Record
+	numbers orgchange.Numbering
+
 	// policyChecks bounds the policy checks one person asks a minute.
 	policyChecks *operator.Limiter
 	users        user.Store
@@ -180,6 +187,11 @@ type Server struct {
 	// works are the works of chat turns, nil where the server keeps none.
 	works  *workViews
 	cowork document.NodeStore
+	// tasks keeps the base's tasks (ADR-0467); nil answers their routes
+	// unavailable.
+	tasks task.Repository
+	// taskBrings bounds whom each bot brings into tasks an hour.
+	taskBrings *operator.Limiter
 	// draftKeys answers the keys of ADR-0440; nil answers their route
 	// unavailable.
 	draftKeys document.DraftKeys
@@ -229,6 +241,10 @@ type Server struct {
 	// issuer is garam as an OIDC issuer (ADR-0141); nil registers none
 	// of its three operations, which then answer as an unknown path.
 	issuer *identity.Issuer
+	// runs are the runs of the bots of organizations (ADR-0475); nil
+	// answers their routes unavailable and keeps a registered bot's own
+	// credential accepted, as before there were runs.
+	runs botrun.Holder
 	// feed holds a membership change's answer until the policy service
 	// has applied its role links (ADR-0146); nil waits for nothing.
 	feed policyfeed.Gate
@@ -236,6 +252,9 @@ type Server struct {
 	// policy service (ADR-0169). Nil answers those endpoints as
 	// unavailable.
 	policyRelay policyrelay.Service
+	// accessLog is what an organization's access log is read from; nil
+	// answers its route unavailable.
+	accessLog *AccessLog
 	// apps keeps the app system's records (ADR-0192); nil answers its
 	// routes unavailable.
 	apps *appStores
@@ -272,7 +291,7 @@ func NewServer(users user.Store, orgs org.Store, bots bot.Store, operators opera
 		byName[p.Name()] = p
 	}
 	return &Server{
-		policyChecks: newPolicyCheckLimiter(), users: users, orgs: orgs, bots: bots, operators: operators, watches: watches, sessions: sessions, states: states, credentials: credentials, attempts: attempts, providers: byName, decisions: decisions, authority: authority, cfg: cfg,
+		policyChecks: newPolicyCheckLimiter(), taskBrings: newTaskBound(), users: users, orgs: orgs, bots: bots, operators: operators, watches: watches, sessions: sessions, states: states, credentials: credentials, attempts: attempts, providers: byName, decisions: decisions, authority: authority, cfg: cfg,
 		orgReads:    make(chan struct{}, cmp.Or(cfg.OrgReadsAtOnce, orgsAtOnce)),
 		loginStarts: newStartBounds(time.Now), deviceStarts: newStartBounds(time.Now),
 		keysPerOperator: operator.NewLimiter(operator.LimiterConfig{Limit: operator.KeyIssuancesPerOperator,

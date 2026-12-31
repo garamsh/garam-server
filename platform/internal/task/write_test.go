@@ -70,3 +70,58 @@ func TestMake_ABotBringsSomebodyInOnlyWhereItMayMessageThem(t *testing.T) {
 		require.NoError(t, err, "itself and its owner are no news")
 	}
 }
+
+func TestCheckComment_ABotMentionsAnotherThanAPartyOnlyWhereItMayMessageThem(t *testing.T) {
+	quiet := task.Actor{ID: "grn:o/iam/bot/mine", Bot: true, Owner: ada.ID}
+	s := task.State{
+		Record: task.Record{Head: task.Head{Task: rules.Task{Status: rules.StatusPlanned, Assignee: quiet.ID, RequestedBy: ada.ID}}},
+		People: []string{ada.ID, quiet.ID, bob.ID},
+	}
+	asked := "[@Bob](person:" + bob.ID + ")"
+	assert.ErrorIs(t, s.CheckComment(quiet, asked), task.ErrMessage)
+	assert.NoError(t, s.CheckComment(quiet, "[@Ada](person:"+ada.ID+")"))
+	assert.NoError(t, s.CheckComment(hand, asked))
+}
+
+func TestEdit_ABotBringsSomebodyInOnlyWhereItMayMessageThem(t *testing.T) {
+	quiet := task.Actor{ID: "grn:o/iam/bot/mine", Bot: true, Owner: ada.ID}
+	s := task.State{
+		Record: task.Record{Version: 1, Head: task.Head{Title: "Count", Task: rules.Task{
+			// The bot asked for it, so it says who is accountable.
+			Status: rules.StatusPlanned, Assignee: ada.ID, RequestedBy: quiet.ID,
+		}}},
+		People: []string{ada.ID, quiet.ID},
+	}
+	_, err := s.Edit(quiet, task.Edit{Version: 1, Accountable: &bob.ID}, &bob, nil)
+	assert.ErrorIs(t, err, task.ErrMessage)
+	_, err = s.SetReaders(quiet, []string{bob.ID}, nil)
+	assert.ErrorIs(t, err, task.ErrMessage)
+	_, err = s.SetReaders(quiet, []string{ada.ID}, nil)
+	require.NoError(t, err, "one already in the task is brought nowhere")
+
+	quiet.Messages = true
+	_, err = s.Edit(quiet, task.Edit{Version: 1, Accountable: &bob.ID}, &bob, nil)
+	require.NoError(t, err)
+	_, err = s.SetReaders(quiet, []string{bob.ID}, nil)
+	require.NoError(t, err)
+}
+
+// Who has another question of the task to answer does not thereby answer
+// their own, though the task's move would stay as it is.
+func TestAnswer_NobodyAnswersTheirOwnQuestionWhileAnotherWaitsOnThem(t *testing.T) {
+	ask := rules.Question{Text: "Which?"}
+	s := task.State{
+		Record:    task.Record{Head: task.Head{Task: rules.Task{Status: rules.StatusPlanned, Assignee: bob.ID, RequestedBy: ada.ID}}},
+		Questions: []task.Asked{{ID: "own", By: bob.ID, Question: ask}, {ID: "theirs", By: ada.ID, Question: ask}},
+		People:    []string{ada.ID, bob.ID},
+	}
+	_, err := s.Answer(task.Actor{ID: bob.ID}, "own", nil, "me")
+	assert.ErrorIs(t, err, rules.ErrParty)
+}
+
+func TestMake_APersonAsksForTheirOwnTask(t *testing.T) {
+	d := draft()
+	d.RequestedBy = bob.ID
+	_, err := task.Make(d, ada, bob, nil)
+	assert.ErrorIs(t, err, rules.ErrParty)
+}

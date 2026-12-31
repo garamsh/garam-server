@@ -60,44 +60,41 @@ test.describe("signed in", () => {
     await expect(page).toHaveURL(`/console/chat?org=${signedIn.orgSlug}`);
   });
 
-  test("moves between the organization's sections from the sidebar's menu", async ({
+  test("moves between the organization's sections from the menus", async ({
     page,
     signedIn,
   }) => {
-    const menu = page.getByRole("list", { name: "Organization" });
     await page.goto(`/console/orgs/${signedIn.orgSlug}`);
 
-    await menu.getByRole("link", { name: "Teams", exact: true }).click();
+    await page
+      .getByRole("list", { name: "Organization" })
+      .getByRole("link", { name: "Teams", exact: true })
+      .click();
     await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/teams`);
+    // The console's menu takes the app's place on the screen it leads to.
+    const menu = page.getByRole("navigation", { name: "Console" });
     await expect(
       menu.getByRole("link", { name: "Teams", exact: true }),
     ).toHaveAttribute("aria-current", "page");
     await expect(
       page.getByText(signedIn.groupName, { exact: true }),
     ).toBeVisible();
-    // The menu lists no one under Teams; the people's page still marks it.
+    // People has no row of its own: its page marks Members.
     await page.goto(`/console/orgs/${signedIn.orgSlug}/people`);
     await expect(
-      menu.getByRole("link", { name: "Teams", exact: true }),
+      menu.getByRole("link", { name: "Members", exact: true }),
     ).toHaveAttribute("aria-current", "page");
     await expect(
       page.getByRole("link", { name: signedIn.nickname, exact: true }),
     ).toBeVisible();
 
-    // The console's menu takes the menu's place, and lists the
-    // organization's screens. Projects has no row of its own: its page marks
-    // Members, whose second tab lists them.
-    await page.getByRole("link", { name: "garam console" }).click();
-    const settings = page.getByRole("navigation", { name: "garam console" });
-    await settings
-      .getByRole("link", { name: "Permissions", exact: true })
-      .click();
+    await menu.getByRole("link", { name: "Permissions", exact: true }).click();
     await expect(page).toHaveURL(
       `/console/orgs/${signedIn.orgSlug}/permissions`,
     );
     await page.goto(`/console/orgs/${signedIn.orgSlug}/projects/frontend`);
     await expect(
-      settings.getByRole("link", { name: "Members", exact: true }),
+      menu.getByRole("link", { name: "Members", exact: true }),
     ).toHaveAttribute("aria-current", "page");
   });
 
@@ -128,7 +125,7 @@ test.describe("signed in", () => {
     page,
     signedIn,
   }) => {
-    await page.goto(`/console/orgs/${signedIn.orgSlug}/teams`);
+    await page.goto(`/console/orgs/${signedIn.orgSlug}`);
 
     await page
       .getByRole("button", {

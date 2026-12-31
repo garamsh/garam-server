@@ -15,6 +15,9 @@ import (
 // act on the organization's tasks, and that a new task's ID is not a
 // page's.
 type Repository interface {
+	// Open refuses an organization whose tasks are not here: [ErrNotFound]
+	// where they are not moved, and [ErrMoving] while they are.
+	Open(ctx context.Context, org grn.GRN) error
 	// Make makes the task d says. The same draft sent again by its maker
 	// answers the task there is, and its first version alone where the
 	// maker is no longer in it. Any other draft under its ID is [ErrID].
@@ -28,4 +31,17 @@ type Repository interface {
 	// the one before the move after names, or from the latest where after
 	// is empty.
 	Moves(ctx context.Context, org grn.GRN, viewer, id, after string, max int) ([]Moved, error)
+	Edit(ctx context.Context, org grn.GRN, by Actor, id string, e Edit) (State, error)
+	Delete(ctx context.Context, org grn.GRN, by Actor, id string) error
+	Link(ctx context.Context, org grn.GRN, by Actor, id string, link Link, version int64) (State, error)
+	Unlink(ctx context.Context, org grn.GRN, by Actor, id string, link Link, version int64) (State, error)
+	SetReaders(ctx context.Context, org grn.GRN, by Actor, id string, readers []string, version int64) (State, error)
+	// Comment adds a comment under an ID its writer draws. The same one
+	// sent again by its writer answers the comment there is.
+	Comment(ctx context.Context, org grn.GRN, by Actor, id, comment, body string) (Comment, error)
+	// Comments answers at most max comments of the task, the first first:
+	// where after is a comment's token, those after it.
+	Comments(ctx context.Context, org grn.GRN, viewer, id, after string, max int) ([]Comment, error)
+	ChangeComment(ctx context.Context, org grn.GRN, by Actor, id, comment, body string) (Comment, error)
+	DeleteComment(ctx context.Context, org grn.GRN, by Actor, id, comment string) error
 }

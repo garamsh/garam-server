@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 
@@ -19,6 +18,7 @@ import {
   personNames,
   slugFromGrn,
 } from "@/features/orgs";
+import { CONSOLE_METADATA } from "@/lib/console-metadata";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 
@@ -47,9 +47,7 @@ import { KeysPanel } from "./_components/keys-panel";
 import { OperatorDetailsForm } from "./_components/operator-details-form";
 
 /** Head metadata for an operator's route; Next.js reads it by name. */
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: translator(await readLocale())("places.op.title") };
-}
+export const metadata = CONSOLE_METADATA;
 
 type Params = {
   params: Promise<{ org: string; operator: string }>;

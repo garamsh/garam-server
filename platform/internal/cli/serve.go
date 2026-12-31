@@ -16,6 +16,7 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	accesslogpg "github.com/garamsh/garam-server/platform/internal/accesslog/postgres"
 	accountpg "github.com/garamsh/garam-server/platform/internal/account/postgres"
 	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/app"
@@ -28,6 +29,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
 	botpluginpg "github.com/garamsh/garam-server/platform/internal/botplugin/postgres"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
@@ -51,6 +53,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	orgeventpg "github.com/garamsh/garam-server/platform/internal/orgevent/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pglisten"
 	"github.com/garamsh/garam-server/platform/internal/photo"
@@ -61,8 +64,10 @@ import (
 	productpg "github.com/garamsh/garam-server/platform/internal/product/postgres"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seal"
+	sealpg "github.com/garamsh/garam-server/platform/internal/seal/postgres"
 	seatpg "github.com/garamsh/garam-server/platform/internal/seat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/skill"
+	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	teammailpg "github.com/garamsh/garam-server/platform/internal/teammail/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -75,6 +80,7 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 	"github.com/garamsh/garam/lib/pluginregistry"
+	"github.com/jackc/pgx/v5"
 )
 
 // newServeAPICommand constructs `garam serve api`: the OpenAPI HTTP
@@ -238,7 +244,7 @@ func serveAPI(cmd *cobra.Command) error {
 		append(clients, identity.WithBotOwners(registrationpg.New(pool, nil), orgpg.New(pool), botrecordpg.New(pool)),
 			identity.WithDPoP(dpop.NewVerifier(dpoppg.New(pool), nil)),
 			identity.WithDevices(apppg.New(pool)), identity.WithPlacedBots(botpg.New(pool)),
-			identity.WithErrands(documents))...)
+			identity.WithErrands(documents), identity.WithRuns(botrunpg.New(pool)))...)
 	if err != nil {
 		return err
 	}
@@ -381,6 +387,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithEventAudit(auditpg.NewEventStore(pool)).
 		WithDeviceGrant(authnpg.NewDeviceStore(pool)).
 		WithIdentity(issuer).
+		WithBotRuns(botrunpg.New(pool)).
 		WithPolicyRelay(relay).
 		WithApps(apps, apps, bots, bots, bots).
 		WithBotAvailability(bot.NewAvailabilityService(bots, apps, bot.AvailabilityConfig{Wakes: availabilityWakes})).
@@ -404,6 +411,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithTeamMail(teammail.NewService(teammailpg.New(pool, documents))).
 		WithPresenceStream(presenceBoard, presence.Beat, presence.Recheck).
 		WithCowork(documents).
+		WithTasks(taskpg.New(documents.Scoped(seal.Tasks))).
 		WithDraftKeys(documents).
 		WithSkills(documents).
 		WithLive(documents, liveFeed).
@@ -502,15 +510,20 @@ func serveAPI(cmd *cobra.Command) error {
 	}
 	defer stopDelivery()
 	srv.WithFeed(gate)
+	srv.WithChanges(orgchange.Recorder(pool), orgchange.Numbers(pool))
+	srv.WithAccessLog(api.AccessLog{Store: accesslogpg.New(pool), Records: relay, Key: accessLogKey(documents.Scoped(seal.AccessPages))})
 	if err := countStartsRefusedFull(obs.registry, srv); err != nil {
 		return err
 	}
 	// A role a bot was given with its seat, that the request that gave it
 	// did not tell the policy service of (ADR-0393).
-	go srv.TellSeatRoles(ctx, seatRolesToldEvery)
+	go srv.TellSeatRoles(orgchange.ByGaram(ctx), seatRolesToldEvery)
 	// The open tasks of a seat a bot came to, or that was deleted.
-	go srv.MoveSeatTasks(ctx, seatTasksMovedEvery)
-	if err := eraseAccounts(ctx, pool, photos, obs.logger, obs.registry); err != nil {
+	go srv.MoveSeatTasks(orgchange.ByGaram(ctx), seatTasksMovedEvery)
+	if err := orgchange.RegisterMetrics(obs.registry, pool); err != nil {
+		return err
+	}
+	if err := eraseAccounts(orgchange.ByGaram(ctx), pool, photos, obs.logger, obs.registry); err != nil {
 		return err
 	}
 
@@ -682,13 +695,19 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.H
 	}
 	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		BaseRouter:  routerOf(srv, mux),
-		Middlewares: []apigen.MiddlewareFunc{api.Deprecations, api.RecoverPanics, o.logRequests},
+		Middlewares: APIMiddlewares(o.logRequests),
 		// A parameter the router cannot bind is refused before any
 		// handler runs, so this is the only place the surface's own
 		// error body reaches that refusal.
 		ErrorHandlerFunc: bindingErrorOf(srv),
 	})
 	return o.recoverPanics(boundedAPIBodies(otelhttp.NewHandler(nameWebhookPaths(api.RefuseOtherSites(handler)), serviceAPI)))
+}
+
+// APIMiddlewares is what every operation of the browser API runs under,
+// logged by logged.
+func APIMiddlewares(logged apigen.MiddlewareFunc) []apigen.MiddlewareFunc {
+	return []apigen.MiddlewareFunc{api.Deprecations, api.RecordChanges, api.RecoverPanics, logged}
 }
 
 // routerOf is the router srv's routes are kept in: api.Server leaves
@@ -919,4 +938,17 @@ func googleProvider(ctx context.Context, cfg authn.GoogleConfig) (authn.Provider
 		return nil, errorx.Wrap(err, "google provider")
 	}
 	return p, nil
+}
+
+// accessLogKey answers the key an organization's access log seals its
+// page tokens by.
+func accessLogKey(keys *sealpg.ScopedKeys) func(context.Context, grn.GRN) (*seal.Page, error) {
+	return func(ctx context.Context, org grn.GRN) (*seal.Page, error) {
+		var page *seal.Page
+		err := keys.WithPages(ctx, "seal access log page", func(_ pgx.Tx, pages seal.PageKeys) (err error) {
+			page, err = pages.Write(ctx, seal.Owner{GRN: org.String()}, org.String())
+			return err
+		})
+		return page, err
+	}
 }

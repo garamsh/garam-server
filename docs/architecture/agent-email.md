@@ -6,10 +6,19 @@ internet. What bots, teams and members send each other in garam is mail
 ([messaging.md](./messaging.md)), and the invitations and codes garam
 itself sends are ADR-0359's.
 
-**Decided, not built: all of this document**
-([ADR-0476](./adr/0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md),
-for garam's ADR-0482, which says what a person sees and decides). It
-will be `platform/internal/agentemail`.
+This document follows
+[ADR-0476](./adr/0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md),
+garam-server's part of garam's ADR-0482, which says what a person sees
+and decides.
+
+**Built, and run by nothing yet:** the rows of a connecting, the port
+`Domains` with its adapter in memory, what a look finds in the DNS, the
+one function that judges it, and what connects, looks at, disconnects
+and releases a domain, in `platform/internal/agentemail`. No route
+reaches it, `serve api` does not look, and a deployment has no adapter
+of a mail service. **Decided, not built:** those three, the Inbox rows
+and `org_changes` rows of a stop and an end, and everything under
+§Addresses and after.
 
 ## Current decisions
 
@@ -20,7 +29,8 @@ will be `platform/internal/agentemail`.
   garam's proves it. The mail service's records are needed too and prove
   nothing.
 - Each connecting is a row of `email_domains`. One organization has a
-  name at a time, and a pending one keeps nobody back.
+  name at a time, and a pending one keeps nobody back. A row stays when
+  its organization is deleted, ended by the database.
 - `serve api` looks every hour. The value or the signing record gone once
   makes sends wait, and gone in two looks stops them and holds what
   comes, unseen. Seven days end the connection. Another organization's

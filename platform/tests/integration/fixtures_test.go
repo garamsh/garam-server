@@ -101,6 +101,7 @@ func pool(t testing.TB) *pgxpool.Pool {
 		if err != nil && !errors.Is(err, migrate.ErrNoChange) {
 			require.NoError(t, err)
 		}
+		requireHeldOrgs(t, url)
 	})
 	p := connect(t, url, nil)
 	truncate(t, p)
@@ -132,6 +133,7 @@ func connect(t testing.TB, url string, tune func(*pgxpool.Config)) *pgxpool.Pool
 // truncate resets every table so tests are independent.
 func truncate(t testing.TB, p *pgxpool.Pool) {
 	t.Helper()
+	// email_domains keeps no key to orgs, so it is named too.
 	// bot_declaration_ids outlives every organization by design
 	// (ADR-0187), so no cascade from orgs empties it. The cascade from
 	// orgs empties apps whole, its platform rows with it, so those are
@@ -146,7 +148,8 @@ func truncate(t testing.TB, p *pgxpool.Pool) {
 		operator_assertions,
 		messages, message_signing_keys, bot_watches,
 		audit_send_events, policy_outbox,
-		bot_declaration_ids, bot_identifiers, operator_identifiers, app_slugs, cowork_object_deletions CASCADE;
+		bot_declaration_ids, bot_identifiers, operator_identifiers, app_slugs, cowork_object_deletions,
+		email_domains CASCADE;
 		INSERT INTO apps SELECT * FROM platform_apps;
 		DROP TABLE platform_apps`)
 	require.NoError(t, err)
@@ -430,6 +433,8 @@ type currentDecisions struct {
 	held      chan struct{}
 	asked     []policydecision.Question
 	enforced  []policydecision.Question
+	// unprobed is the actions of the questions no probe asked.
+	unprobed []string
 }
 
 func newCurrentDecisions(p *pgxpool.Pool) *currentDecisions {
@@ -545,6 +550,9 @@ func (c *currentDecisions) Evaluate(ctx context.Context, q policydecision.Questi
 			c.asked = append(c.asked, q)
 		}
 		c.enforced = append(c.enforced, q)
+		if !policydecision.IsProbe(ctx) {
+			c.unprobed = append(c.unprobed, q.Action)
+		}
 	}
 	c.mu.Unlock()
 	if delegated {

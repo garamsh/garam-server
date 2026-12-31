@@ -184,6 +184,20 @@ func TestTaskStore_AWriteTakesTheOrganizationBeforeItsTask(t *testing.T) {
 			_, err := w.tasks.Move(ctx, w.org, w.bob, made.ID, task.Step{Move: rules.MoveTake, Over: made.Last.ID})
 			return err
 		},
+		"an edit": func() error {
+			title := "Weigh them"
+			_, err := w.tasks.Edit(ctx, w.org, w.ada, made.ID, task.Edit{Version: 1, Title: &title})
+			return err
+		},
+		"a comment": func() error {
+			_, err := w.tasks.Comment(ctx, w.org, w.bob, made.ID, uuid.NewString(), "Said.")
+			return err
+		},
+		"a comment's change": func() error {
+			_, err := w.tasks.ChangeComment(ctx, w.org, w.bob, made.ID, uuid.NewString(), "Said.")
+			return err
+		},
+		"a deletion": func() error { return w.tasks.Delete(ctx, w.org, w.cara, made.ID) },
 		"a withdrawal": func() error {
 			_, err := w.tasks.Withdraw(ctx, w.org, w.bob, made.ID, uuid.NewString())
 			return err

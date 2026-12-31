@@ -17,6 +17,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -476,11 +477,167 @@ func TestInstallationBotHosting_TheOwnerGrantsAPermitOnTheInstallationAndWithdra
 	rec = f.do(t, "GET", connectorPath(slug), "", owner)
 	assert.False(t, decodeBody[apigen.Installation](t, rec).BotHosting, "withdrawn")
 
+	// The rule's removal is recorded though revoking the tokens fails.
+	var recorded []string
+	f.server.WithChanges(func(_ context.Context, _, kind, item string) error {
+		recorded = append(recorded, kind+" "+item)
+		return nil
+	}, nil)
+	f.botTokens.fails = errorx.New(errorx.KindUnavailable, "the tokens cannot be revoked")
+	rec = f.do(t, "DELETE", path, "", owner)
+	assert.Equal(t, http.StatusServiceUnavailable, rec.Code, rec.Body.String())
+	assert.Equal(t, []string{"apps " + installation.String()}, recorded)
+	f.botTokens.fails = nil
+
 	rec = f.do(t, "PUT", path, "", owner)
 	require.Equal(t, http.StatusOK, rec.Code)
 	rec = f.do(t, "DELETE", connectorPath(slug), "", owner)
 	require.Equal(t, http.StatusNoContent, rec.Code)
 	assert.NotContains(t, f.policies.held(), grantID, "the uninstall's purge takes the grant")
+}
+
+// numbering numbers the change whose row stands in an organization as
+// stands says, and draws draws where one is drawn.
+type numbering struct {
+	stands map[string]string
+	draws  string
+}
+
+func (n numbering) Standing(_ context.Context, org string) (string, error) { return n.stands[org], nil }
+func (n numbering) Taken(context.Context, string) (string, error)          { return n.draws, nil }
+
+// TestInstallation_ItsRulesNameTheChangeTheyArePartOf holds that what
+// an install, a grant and a withdrawal of bot hosting and an uninstall
+// write to the policy service names their change, so the access log
+// shows each once (ADR-0473 decision 9). The purge an install opens
+// with takes an earlier incarnation's permits and is part of none.
+func TestInstallation_ItsRulesNameTheChangeTheyArePartOf(t *testing.T) {
+	f := newFixture(t)
+	slug, owner := requestingApp(t, f)
+	f.permit(permission{userGRNOf("owner-sub"), org.ActionInstallationCreate},
+		permission{userGRNOf("owner-sub"), org.ActionInstallationUpdate},
+		permission{userGRNOf("owner-sub"), org.ActionInstallationDelete})
+	f.server.WithChanges(func(context.Context, string, string, string) error { return nil },
+		numbering{stands: map[string]string{orgGRNOf(slug).String(): "7"}, draws: "9"})
+	f.policies.named = nil
+
+	// written asks and answers each distinct write it made.
+	written := func(method, path string, status int) []string {
+		t.Helper()
+		f.policies.named = nil
+		rec := f.do(t, method, path, "", owner)
+		require.Equal(t, status, rec.Code, rec.Body.String())
+		return slices.Compact(slices.Clone(f.policies.named))
+	}
+	rec := f.do(t, "POST", "/orgs/"+slug+"/installations", `{"app":"deployer"}`, owner)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	assert.Equal(t, []string{"purge ", "create 7", "activate 7", "create 7", "activate 7"}, f.policies.named)
+	installConnector(t, f, slug, owner)
+	hosting := connectorPath(slug) + "/bot-hosting"
+	assert.Equal(t, []string{"create 9", "activate 9"}, written("PUT", hosting, http.StatusOK))
+	assert.Equal(t, []string{"delete 9"}, written("DELETE", hosting, http.StatusNoContent))
+	// The uninstall's row is written by the deletion, between its two
+	// purges: the first names the number it will have.
+	assert.Equal(t, []string{"purge 9", "purge 7"}, written("DELETE", connectorPath(slug), http.StatusNoContent))
+}
+
+// TestApp_RulesOfAnotherOrganizationNameNoChangeOfThisOne holds that a
+// change of an app names its row only in what it takes in the
+// organization that row is of, and names none where no row stands, so
+// each permit taken elsewhere, or taken by a change that wrote
+// nothing, keeps its own line (ADR-0473 decision 9).
+func TestApp_RulesOfAnotherOrganizationNameNoChangeOfThisOne(t *testing.T) {
+	for _, tt := range []struct {
+		name, method, body string
+		status             int
+		// stands says the app's owner has the change's row.
+		stands bool
+		// narrow asks for an action less, which is what a change
+		// finds left to withdraw.
+		narrow bool
+	}{
+		{"deleted", "DELETE", "", http.StatusNoContent, true, false},
+		{"narrowed", "PATCH", `{}`, http.StatusOK, true, true},
+		{"changed in nothing", "PATCH", `{}`, http.StatusOK, false, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			slug, owner := requestingApp(t, f)
+			a, err := f.apps.GetApp(testCtx(t), grn.New(slug, app.AppType, "deployer"))
+			require.NoError(t, err)
+			a.Visibility = app.VisibilityPublic
+			f.apps.addApp(a)
+			other := f.sessionCookieFor(t, "other-sub", "Other")
+			theirs := createOrg(t, f, other, "globex")
+			f.permit(permission{userGRNOf("owner-sub"), org.ActionInstallationCreate},
+				permission{userGRNOf("other-sub"), org.ActionInstallationCreate},
+				permission{userGRNOf("owner-sub"), org.ActionAppUpdate},
+				permission{userGRNOf("owner-sub"), org.ActionAppDelete})
+			for s, c := range map[string]*http.Cookie{slug: owner, theirs: other} {
+				rec := f.do(t, "POST", "/orgs/"+s+"/installations", `{"app":"deployer"}`, c)
+				require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+			}
+			stands := map[string]string{}
+			if tt.stands {
+				stands[orgGRNOf(slug).String()] = "7"
+			}
+			if tt.narrow {
+				a.RequestedActions = []string{"iam:org.read"}
+				f.apps.addApp(a)
+			}
+			f.server.WithChanges(func(context.Context, string, string, string) error { return nil },
+				numbering{stands: stands, draws: "9"})
+			f.policies.purges = nil
+
+			rec := f.do(t, tt.method, "/orgs/"+slug+"/apps/deployer", tt.body, owner)
+			require.Equal(t, tt.status, rec.Code, rec.Body.String())
+
+			require.NotEmpty(t, f.policies.purges)
+			reached := map[string]bool{}
+			for _, p := range f.policies.purges {
+				reached[p.Org.Identifier] = true
+				want := ""
+				if tt.stands && p.Org.Identifier == slug {
+					want = "7"
+				}
+				assert.Equal(t, want, p.Change, "in %s", p.Org.Identifier)
+			}
+			if tt.stands {
+				assert.True(t, reached[slug] && reached[theirs], "%v", reached)
+			}
+		})
+	}
+}
+
+// TestDeleteInstallation_StoppedAfterItsPurgeStillHasItsRow holds that
+// an uninstall whose deletion fails after its purge took permits
+// records the change their records name, so they are not left out of a
+// log that shows nothing in their place. One whose purge failed
+// records nothing.
+func TestDeleteInstallation_StoppedAfterItsPurgeStillHasItsRow(t *testing.T) {
+	f := newFixture(t)
+	slug, owner := requestingApp(t, f)
+	f.permit(permission{userGRNOf("owner-sub"), org.ActionInstallationCreate},
+		permission{userGRNOf("owner-sub"), org.ActionInstallationDelete})
+	rec := f.do(t, "POST", "/orgs/"+slug+"/installations", `{"app":"deployer"}`, owner)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	var recorded []string
+	f.server.WithChanges(func(_ context.Context, org, kind, item string) error {
+		recorded = append(recorded, org+" "+kind+" "+item)
+		return nil
+	}, numbering{draws: "9"})
+	path := "/orgs/" + slug + "/installations/deployer"
+
+	f.policies.purgeFailAt = len(f.policies.purges) + 1
+	rec = f.do(t, "DELETE", path, "", owner)
+	require.Equal(t, http.StatusServiceUnavailable, rec.Code, rec.Body.String())
+	assert.Empty(t, recorded, "nothing was taken")
+
+	f.apps.deleteFails = errorx.New(errorx.KindUnavailable, "the database went")
+	rec = f.do(t, "DELETE", path, "", owner)
+	require.Equal(t, http.StatusServiceUnavailable, rec.Code, rec.Body.String())
+	assert.Equal(t, []string{orgGRNOf(slug).String() + " apps " + grn.New(slug, app.InstallationType, "deployer").String()},
+		recorded)
 }
 
 // TestInstallationBotHosting_IsRefusedForAnAppThatDoesNotAskToHostBots
@@ -540,4 +697,27 @@ func TestDeleteInstallation_RefusesAnAutomaticallyInstalledApp(t *testing.T) {
 	f.apps.addApp(connectorApp())
 	rec = f.do(t, "DELETE", connectorPath(slug), "", owner)
 	assert.Equal(t, http.StatusNoContent, rec.Code, "the control: by hand")
+}
+
+// TestInstallationBotHosting_AGrantThatStopsPartWayStillHasItsRow holds
+// that a grant whose permit was written under a drawn number records
+// that change though the permit could not be activated.
+func TestInstallationBotHosting_AGrantThatStopsPartWayStillHasItsRow(t *testing.T) {
+	f := newFixture(t)
+	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
+	slug := createOrg(t, f, owner, "acme")
+	f.permit(permission{userGRNOf("owner-sub"), org.ActionInstallationCreate},
+		permission{userGRNOf("owner-sub"), org.ActionInstallationUpdate})
+	installConnector(t, f, slug, owner)
+	recorded := 0
+	f.server.WithChanges(func(context.Context, string, string, string) error {
+		recorded++
+		return nil
+	}, numbering{draws: "9"})
+	f.policies.activateErr = errorx.New(errorx.KindUnavailable, "policy service unavailable")
+
+	rec := f.do(t, "PUT", connectorPath(slug)+"/bot-hosting", "", owner)
+
+	assert.Equal(t, http.StatusServiceUnavailable, rec.Code, rec.Body.String())
+	assert.Equal(t, 1, recorded)
 }

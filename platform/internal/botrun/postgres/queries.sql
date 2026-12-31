@@ -1,0 +1,132 @@
+-- name: StandingRun :one
+-- A run that stands now, of the bot and at the place: one that did not
+-- end, was not told to stop longer than the grace ago, and, at a
+-- desktop, was renewed in time.
+SELECT id, kind, outside, (stop_at IS NOT NULL)::boolean AS stopping FROM bot_runs
+WHERE id = @id AND bot_grn = @bot_grn AND ended_at IS NULL
+  AND (stop_at IS NULL OR stop_at > now() - @grace::interval)
+  AND (instance_grn = sqlc.narg('instance_grn')::text
+       OR session_id = sqlc.narg('session_id')::uuid AND renewed_at > now() - @renew_within::interval);
+
+-- name: PlaceNames :one
+SELECT EXISTS (
+    SELECT 1 FROM bot_run_places
+    WHERE instance_grn = sqlc.narg('instance_grn')::text OR session_id = sqlc.narg('session_id')::uuid
+)::boolean;
+
+-- name: RunStands :one
+-- The bot is placed on the instance by a live declaration, now.
+SELECT (r.ended_at IS NULL AND r.stop_at IS NULL)::boolean FROM bot_runs r
+JOIN placed_bots p ON p.grn = r.bot_grn AND p.id = grn_id(r.bot_grn) AND p.instance_grn = r.instance_grn
+WHERE r.id = @id AND r.bot_grn = @bot_grn AND r.instance_grn = @instance_grn::text;
+
+-- name: InstancesNameSince :many
+SELECT instance_grn::text AS instance_grn, since FROM bot_run_places
+WHERE instance_grn = ANY (@instances::text[]);
+
+-- name: BotNames :one
+SELECT EXISTS (SELECT 1 FROM bot_run_places WHERE bot_grn = @bot_grn::text)::boolean;
+
+-- name: KeepBot :exec
+INSERT INTO bot_run_places (bot_grn) VALUES (@bot_grn::text) ON CONFLICT DO NOTHING;
+
+-- name: KeepPlace :exec
+-- The first one stands. A place that went meanwhile is not kept.
+INSERT INTO bot_run_places (instance_grn, session_id)
+SELECT i.grn, NULL::uuid FROM instances i WHERE i.grn = sqlc.narg('instance_grn')::text
+UNION ALL
+SELECT NULL::text, s.id FROM sessions s WHERE s.id = sqlc.narg('session_id')::uuid
+ON CONFLICT DO NOTHING;
+
+-- name: BeginRun :one
+INSERT INTO bot_runs (org_grn, bot_grn, kind, session_id, request_id, after_id, outside, renewed_at)
+VALUES (@org_grn, @bot_grn, @kind, @session_id, @request_id, sqlc.narg('after_id'), @outside, now())
+RETURNING id;
+
+-- name: RunOfRequest :one
+SELECT id, after_id, outside FROM bot_runs
+WHERE session_id = @session_id::uuid AND bot_grn = @bot_grn AND request_id = @request_id::uuid;
+
+-- name: AddAsker :exec
+INSERT INTO bot_run_askers (run_id, who_grn) VALUES (@run_id, @who_grn) ON CONFLICT DO NOTHING;
+
+-- name: RunBefore :one
+-- A run of the session, for another to go on in place of, and whether it
+-- may: one that was cut off, or went quiet and is to be, was not told to
+-- stop and that none took the place of. It is locked, so that a renewal
+-- does not bring it back beside the other.
+SELECT r.outside, ((r.ended IS NOT DISTINCT FROM 'cut_off' OR r.ended_at IS NULL AND r.renewed_at <= now() - @renew_within::interval)
+    AND r.stop_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id))::boolean AS may
+FROM bot_runs r
+WHERE r.id = @id AND r.bot_grn = @bot_grn AND r.session_id = @session_id::uuid AND r.kind = 'owner'
+FOR UPDATE;
+
+-- name: CutOffRun :exec
+UPDATE bot_runs SET ended_at = now(), ended = 'cut_off' WHERE id = @id AND ended_at IS NULL;
+
+-- name: LockRunsOf :exec
+-- One request at a time begins a run of the bot from the session, so that
+-- its open ones are counted right.
+SELECT pg_advisory_xact_lock(hashtextextended('bot_runs ' || @session_id::text || ' ' || @bot_grn::text, 0));
+
+-- name: OpenRuns :one
+SELECT count(*) FROM bot_runs WHERE session_id = @session_id::uuid AND bot_grn = @bot_grn AND ended_at IS NULL;
+
+-- name: RenewRun :execrows
+UPDATE bot_runs SET renewed_at = now(), outside = outside OR @outside::boolean
+WHERE id = @id AND bot_grn = @bot_grn AND session_id = @session_id::uuid AND ended_at IS NULL
+  AND (stop_at IS NULL OR stop_at > now() - @grace::interval)
+  AND renewed_at > now() - @renew_within::interval;
+
+-- name: RunHeld :one
+SELECT EXISTS (
+    SELECT 1 FROM bot_runs WHERE id = @id AND bot_grn = @bot_grn AND session_id = @session_id::uuid
+)::boolean;
+
+-- name: EndRun :one
+-- Ends the run where it is still open, and answers it either way.
+WITH held AS (
+    SELECT o.id FROM bot_runs o
+    WHERE o.id = @id AND o.bot_grn = @bot_grn AND o.session_id = @session_id::uuid
+    FOR UPDATE
+), over AS (
+    UPDATE bot_runs r SET ended_at = now(), ended = @ended::text
+    FROM held WHERE r.id = held.id AND r.ended_at IS NULL
+)
+SELECT held.id FROM held;
+
+-- name: EndQuietRuns :exec
+-- A row another transaction holds is left to the next pass.
+UPDATE bot_runs SET ended_at = now(), ended = CASE WHEN stop_at IS NULL THEN 'cut_off' ELSE 'stopped' END
+WHERE id IN (
+    SELECT q.id FROM bot_runs q
+    WHERE q.ended_at IS NULL AND (
+        q.stop_at <= now() - @grace::interval
+        OR q.instance_grn IS NULL AND (q.session_id IS NULL OR q.renewed_at <= now() - @renew_within::interval))
+    ORDER BY q.begun_at
+    LIMIT @max
+    FOR UPDATE SKIP LOCKED
+);
+
+-- name: ForgetRuns :exec
+DELETE FROM bot_runs WHERE id IN (
+    SELECT o.id FROM bot_runs o WHERE o.ended_at <= now() - @kept::interval
+    ORDER BY o.ended_at
+    LIMIT @max
+    FOR UPDATE SKIP LOCKED
+);
+
+-- name: EndTurnRuns :exec
+-- Ends what a turn was handed out with before.
+UPDATE bot_runs SET ended_at = now(), ended = @ended::text WHERE turn_id = @turn_id::uuid AND ended_at IS NULL;
+
+-- name: DropTurnRun :exec
+DELETE FROM bot_runs WHERE turn_id = @turn_id::uuid AND ended_at IS NULL;
+
+-- name: BeginTurnRun :one
+-- No row for a bot that is placed on no instance any more.
+INSERT INTO bot_runs (org_grn, bot_grn, kind, instance_grn, turn_id)
+SELECT p.org_grn, p.grn, @kind, p.instance_grn, @turn_id::uuid
+FROM placed_bots p WHERE p.org_grn = @org_grn AND p.grn = @bot_grn AND p.id = grn_id(@bot_grn)
+RETURNING id;

@@ -53,7 +53,28 @@ func (s *Server) coworkIn(r *http.Request, orgSlug apigen.Org, who func(*http.Re
 	if err != nil {
 		return nil, err
 	}
-	return s.callerIn(r, orgGRN(orgSlug), u)
+	c, err := s.callerIn(r, orgGRN(orgSlug), u)
+	if err != nil {
+		return nil, err
+	}
+	return c, s.askWithOwner(r, c)
+}
+
+// askWithOwner has a personal bot that presents its own credential
+// asked about together with its owner, so that it does nothing they may
+// not. A bot its organization owns has no person to ask about.
+func (s *Server) askWithOwner(r *http.Request, c *caller) error {
+	if delegatedPresented(r) || !botCredentialPresented(r) || !isRegisteredBot(c.user) {
+		return nil
+	}
+	b, err := s.registrations.Get(r.Context(), c.user.GRN)
+	if err != nil {
+		return err
+	}
+	if b.Owner.ServiceType == user.ServiceType {
+		c.user.Owner = b.Owner
+	}
+	return nil
 }
 
 func (s *Server) coworkAs(r *http.Request, orgSlug apigen.Org, action string, who func(*http.Request) (*user.User, error)) (*caller, error) {

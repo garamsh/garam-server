@@ -1541,16 +1541,6 @@ func (q *Queries) ListRolesByMember(ctx context.Context, arg ListRolesByMemberPa
 	return items, nil
 }
 
-const lockGroupPages = `-- name: LockGroupPages :exec
-SELECT pg_advisory_xact_lock(hashtextextended(g.org_grn, 0)) FROM groups g WHERE g.grn = $1::text
-`
-
-// LockPages of the organization a group is in.
-func (q *Queries) LockGroupPages(ctx context.Context, groupGrn string) error {
-	_, err := q.db.Exec(ctx, lockGroupPages, groupGrn)
-	return err
-}
-
 const lockPageRows = `-- name: LockPageRows :exec
 WITH RECURSIVE deep AS (
     SELECT c.id, 0 AS depth FROM cowork_nodes c WHERE c.org_grn = $1::text AND c.parent_id IS NULL
@@ -1584,16 +1574,6 @@ SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
 // lock would wait for it in a circle.
 func (q *Queries) LockPages(ctx context.Context, orgGrn string) error {
 	_, err := q.db.Exec(ctx, lockPages, orgGrn)
-	return err
-}
-
-const lockProjectPages = `-- name: LockProjectPages :exec
-SELECT pg_advisory_xact_lock(hashtextextended(p.org_grn, 0)) FROM projects p WHERE p.grn = $1::text
-`
-
-// LockPages of the organization a project is in.
-func (q *Queries) LockProjectPages(ctx context.Context, projectGrn string) error {
-	_, err := q.db.Exec(ctx, lockProjectPages, projectGrn)
 	return err
 }
 
@@ -1711,23 +1691,25 @@ func (q *Queries) PutGroupGrant(ctx context.Context, arg PutGroupGrantParams) (i
 }
 
 const recordBotReachChange = `-- name: RecordBotReachChange :exec
-INSERT INTO audit_bot_reach_changes (org_grn, actor_grn, bot_internet, bot_hosts)
-VALUES ($1, $2, $3, $4::text[])
+INSERT INTO org_changes (org_grn, event, kind, item, after, actor_kind, actor_grn)
+VALUES ($1::text, 'bot_reach_changed', 'organization', $1::text,
+    jsonb_build_object('botInternet', $2::text, 'botHosts', $3::text[]),
+    'person', $4::text)
 `
 
 type RecordBotReachChangeParams struct {
 	OrgGrn      string
-	ActorGrn    string
 	BotInternet string
 	BotHosts    []string
+	ActorGrn    string
 }
 
 func (q *Queries) RecordBotReachChange(ctx context.Context, arg RecordBotReachChangeParams) error {
 	_, err := q.db.Exec(ctx, recordBotReachChange,
 		arg.OrgGrn,
-		arg.ActorGrn,
 		arg.BotInternet,
 		arg.BotHosts,
+		arg.ActorGrn,
 	)
 	return err
 }
