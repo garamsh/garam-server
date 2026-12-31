@@ -764,6 +764,12 @@ page nothing narrows, and that what a page says is sealed
   garam's ADR 0387). What pages say, and the files kept in the database
   before there was a store, take at most 1 GiB beside that. Without a
   store no file is taken, and those in the database are read as before.
+  The store's port is `platform/internal/blob`, below Cowork, so the
+  base may use it too. Beside reading an object whole it streams one
+  under a limit the caller gives, and fails past the limit rather than
+  answer a part
+  ([ADR-0476](./adr/0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md)
+  decision 7). The sealing of a piece is garam's `lib/cowork`.
 - A file is sent as an upload of numbered parts. Its room is held from
   the start, and a part is kept as it arrives, so one that broke off
   goes on from `getCoworkUpload`. It lapses 24 hours after its last

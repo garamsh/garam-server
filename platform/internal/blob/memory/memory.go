@@ -3,14 +3,16 @@
 package memory
 
 import (
+	"bytes"
 	"context"
+	"io"
 	"iter"
 	"maps"
 	"slices"
 	"sync"
 	"time"
 
-	"github.com/garamsh/garam-server/platform/internal/document/blob"
+	"github.com/garamsh/garam-server/platform/internal/blob"
 	"github.com/garamsh/garam/lib/errorx"
 )
 
@@ -56,6 +58,15 @@ func (s *Store) Get(ctx context.Context, name string) ([]byte, error) {
 		return nil, blob.ErrNotFound
 	}
 	return slices.Clone(o.data), nil
+}
+
+// Stream reads a copy of what name holds.
+func (s *Store) Stream(ctx context.Context, name string, limit int64) (io.ReadCloser, error) {
+	data, err := s.Get(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	return blob.Limit(io.NopCloser(bytes.NewReader(data)), limit), nil
 }
 
 // Delete removes the objects names name.

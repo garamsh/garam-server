@@ -20,7 +20,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/photo"
 	"github.com/garamsh/garam/lib/cowork"
 
-	"github.com/garamsh/garam-server/platform/internal/document/blob/memory"
+	"github.com/garamsh/garam-server/platform/internal/blob/memory"
 )
 
 // storeEnv sets every variable of the store, with an endpoint nothing
