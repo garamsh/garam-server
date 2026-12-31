@@ -1,34 +1,36 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState, useSyncExternalStore, useTransition } from "react";
 
 import { Banner } from "@garam/design/components/banner";
 import { Button } from "@garam/design/ui/button";
 import { giveBotParts } from "@/features/orgs/actions";
 import { useTranslator } from "@/lib/messages/locale-context";
 
+import {
+  keepParts,
+  parseParts,
+  storedParts,
+  subscribeKeptParts,
+} from "../../../../../_components/bot-parts-kept";
+
 /**
- * What a bot just made was to be given and was not, as the page it was
- * made on names it in the address. Trying again gives those alone.
+ * What a bot just made was to be given and was not, as this tab kept it
+ * when it made the bot. Trying again gives those alone.
  */
-export function BotPartsMissing({
-  org,
-  bot,
-  connections,
-  team,
-}: {
-  org: string;
-  bot: string;
-  connections: string[];
-  team?: { value: string; name: string };
-}) {
+export function BotPartsMissing({ org, bot }: { org: string; bot: string }) {
   const t = useTranslator();
-  const router = useRouter();
-  const path = usePathname();
-  const [left, setLeft] = useState({ connections, team: team?.value });
+  const stored = useSyncExternalStore(
+    subscribeKeptParts,
+    () => storedParts(org, bot),
+    () => null,
+  );
+  // What a retry left, shown even where it could not be written back.
+  const [retried, setRetried] = useState<ReturnType<typeof parseParts>>(null);
   const [pending, start] = useTransition();
-  const names = [...left.connections, ...(left.team ? [team!.name] : [])];
+  const left = retried ?? parseParts(stored);
+  if (!left) return null;
+  const names = [...left.connections, ...(left.team ? [left.team.name] : [])];
   if (names.length === 0) return null;
 
   const retry = () =>
@@ -37,7 +39,7 @@ export function BotPartsMissing({
       parts.set("org", org);
       parts.set("bot", bot);
       for (const one of left.connections) parts.append("connection", one);
-      if (left.team) parts.set("team", left.team);
+      if (left.team) parts.set("team", left.team.value);
       let missing;
       try {
         missing = await giveBotParts(parts);
@@ -45,11 +47,12 @@ export function BotPartsMissing({
         console.error(error);
         return;
       }
-      setLeft({ connections: missing.connections, team: missing.team });
-      // A reload must not say again what has been given.
-      if (missing.connections.length === 0 && !missing.team) {
-        router.replace(path);
-      }
+      const rest = {
+        connections: missing.connections,
+        team: missing.team ? left.team : undefined,
+      };
+      setRetried(rest);
+      keepParts(org, bot, rest);
     });
 
   return (

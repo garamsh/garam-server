@@ -806,11 +806,61 @@ describe("choosing a role", () => {
 
     await vi.waitFor(() =>
       expect(push).toHaveBeenCalledWith(
-        "/console/orgs/acme/agents/decl-5f60710a1b2c3d4e?missing=team-notion",
+        "/console/orgs/acme/agents/decl-5f60710a1b2c3d4e",
       ),
     );
+    expect(
+      window.sessionStorage.getItem(
+        "garam.bot-parts.acme.decl-5f60710a1b2c3d4e",
+      ),
+    ).toBe(JSON.stringify({ connections: ["team-notion"] }));
     expect(create()).toBeDisabled();
     expect(sent).toHaveLength(1);
+  });
+
+  it("opens the bot where all was given and the tab keeps nothing", async () => {
+    recordDeclarations();
+    recordGives();
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      throw new DOMException("denied", "SecurityError");
+    });
+    const user = userEvent.setup();
+    render(<Bot {...SUPPORT} />);
+    choose(/^Customer support/);
+
+    await user.click(screen.getByRole("checkbox", { name: "Notion" }));
+    await user.click(create());
+
+    await made();
+    expect(screen.queryByText(/did not get/)).toBeNull();
+    vi.restoreAllMocks();
+  });
+
+  it("says what was not given where the tab cannot keep it", async () => {
+    recordDeclarations();
+    recordGives(() => problem(403, "permission_denied", "no") as Response);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    const user = userEvent.setup();
+    render(<Bot {...SUPPORT} />);
+    choose(/^Customer support/);
+
+    await user.click(screen.getByRole("checkbox", { name: "Notion" }));
+    await user.click(create());
+
+    expect(
+      await screen.findByText(
+        "The bot is created, but it did not get team-notion.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open the bot" })).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/agents/decl-5f60710a1b2c3d4e",
+    );
+    expect(push).not.toHaveBeenCalled();
+    expect(create()).toBeDisabled();
+    vi.restoreAllMocks();
   });
 
   it("says under the name that it is taken, and makes nothing", async () => {

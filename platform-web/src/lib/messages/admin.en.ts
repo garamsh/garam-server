@@ -62,4 +62,6 @@ export const adminEn = {
   "addMember.more": "More settings",
   "addMember.partsMissing": "The bot is created, but it did not get {names}.",
   "addMember.partsRetry": "Try again",
+  "addMember.openBot": "Open the bot",
+  "addMember.partsByHand": "Give it from the bot's settings.",
 } as const;

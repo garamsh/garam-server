@@ -63,4 +63,6 @@ export const adminKo: Record<keyof typeof adminEn, string> = {
   "addMember.more": "추가 설정",
   "addMember.partsMissing": "봇은 만들어졌지만 {names}을(를) 주지 못했습니다.",
   "addMember.partsRetry": "다시 시도",
+  "addMember.openBot": "봇 열기",
+  "addMember.partsByHand": "봇 설정에서 직접 주세요.",
 };

@@ -37,6 +37,7 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 import { refuseUnsent } from "@/lib/unsent-action";
 
+import { keepParts } from "../../../../../_components/bot-parts-kept";
 import { ModelHelp } from "../../../../../_components/model-help";
 import { orgHref } from "../../../../../_components/navigation";
 import { PageHeader } from "../../../../../_components/page-header";
@@ -139,6 +140,7 @@ export function BotForm({
     connectors?.held.some((each) => each.name === one && !each.allBots),
   );
 
+  const [unkept, setUnkept] = useState<{ page: string; names: string[] }>();
   const [state, formAction, pending] = useActionState(
     async (previous: DeclareBotState, form: FormData) => {
       const next = await refuseUnsent(declareBot)(previous, form);
@@ -161,12 +163,21 @@ export function BotForm({
           console.error(error);
         }
       }
-      const query = new URLSearchParams(
-        missing.connections.map((one) => ["missing", one]),
-      );
-      if (missing.team) query.set("team", missing.team);
-      const tail = query.size > 0 ? `?${query}` : "";
-      router.push(`${orgHref(org, "agents")}/${next.id}${tail}`);
+      const page = `${orgHref(org, "agents")}/${next.id}`;
+      const rest = {
+        connections: missing.connections,
+        team: setup.teams
+          .filter((each) => each.value === missing.team)
+          .map((each) => ({ value: each.value, name: each.label }))[0],
+      };
+      // Where the tab cannot keep it, it is said here, to be given by hand.
+      if (keepParts(org, next.id, rest)) router.push(page);
+      else {
+        setUnkept({
+          page,
+          names: [...rest.connections, ...(rest.team ? [rest.team.name] : [])],
+        });
+      }
       return next;
     },
     idle,
@@ -274,6 +285,21 @@ export function BotForm({
           {pending ? t("addMember.creatingBot") : t("addMember.createBot")}
         </Button>
       </PageHeader>
+      {unkept && (
+        <Banner
+          tone="warn"
+          title={t("addMember.partsMissing", {
+            names: unkept.names.join(", "),
+          })}
+          action={
+            <Button asChild variant="outline">
+              <Link href={unkept.page}>{t("addMember.openBot")}</Link>
+            </Button>
+          }
+        >
+          {t("addMember.partsByHand")}
+        </Banner>
+      )}
       <input type="hidden" name="org" value={org} />
       <input type="hidden" name="installation" value={place.installation} />
       <input type="hidden" name="instance" value={place.instance} />

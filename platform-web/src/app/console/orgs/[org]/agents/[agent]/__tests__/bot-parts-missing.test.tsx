@@ -9,12 +9,6 @@ import { problem } from "@/testing/mocks/problem";
 import { server } from "@/testing/setup";
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
-const replace = vi.fn();
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace }),
-  usePathname: () => "/console/orgs/acme/agents/decl-1",
-}));
-
 const CONNECTIONS = `${API_URL}/v1/orgs/acme/connections`;
 const MEMBERS = `${API_URL}/v1/orgs/acme/groups/support/members`;
 const GRN = "grn:acme/iam/bot/decl-1";
@@ -29,9 +23,26 @@ const held = {
   allowList: { allBots: false, bots: [] },
 };
 
-beforeEach(() => replace.mockClear());
+const KEY = "garam.bot-parts.acme.decl-1";
+
+beforeEach(() => window.sessionStorage.clear());
 
 describe("what a new bot did not get", () => {
+  it("is nothing for another bot or organization", () => {
+    window.sessionStorage.setItem(
+      KEY,
+      JSON.stringify({ connections: ["team-notion"] }),
+    );
+    render(
+      <>
+        <BotPartsMissing org="acme" bot="decl-2" />
+        <BotPartsMissing org="other" bot="decl-1" />
+      </>,
+    );
+
+    expect(screen.queryByText(/did not get/)).toBeNull();
+  });
+
   it("is given again alone, and is said until it is", async () => {
     let refusing = true;
     const gives: unknown[] = [];
@@ -49,14 +60,14 @@ describe("what a new bot did not get", () => {
       }),
     );
     const user = userEvent.setup();
-    render(
-      <BotPartsMissing
-        org="acme"
-        bot="decl-1"
-        connections={["team-notion"]}
-        team={{ value: "support", name: "Support" }}
-      />,
+    window.sessionStorage.setItem(
+      KEY,
+      JSON.stringify({
+        connections: ["team-notion"],
+        team: { value: "support", name: "Support" },
+      }),
     );
+    render(<BotPartsMissing org="acme" bot="decl-1" />);
     const again = () => screen.getByRole("button", { name: "Try again" });
 
     await user.click(again());
@@ -66,13 +77,13 @@ describe("what a new bot did not get", () => {
         "The bot is created, but it did not get Support.",
       ),
     ).toBeInTheDocument();
-    expect(replace).not.toHaveBeenCalled();
+    expect(window.sessionStorage.getItem(KEY)).not.toBeNull();
 
     refusing = false;
     await user.click(again());
 
     await vi.waitFor(() =>
-      expect(replace).toHaveBeenCalledWith("/console/orgs/acme/agents/decl-1"),
+      expect(window.sessionStorage.getItem(KEY)).toBeNull(),
     );
     expect(screen.queryByText(/did not get/)).toBeNull();
     // The connection was given by the first press alone.

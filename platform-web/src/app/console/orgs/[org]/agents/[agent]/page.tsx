@@ -11,7 +11,6 @@ import {
   listModelRoutes,
   lookupAgentEvents,
   lookupAgents,
-  lookupGroups,
   lookupChatBots,
   lookupOperators,
   lookupStatuses,
@@ -85,8 +84,6 @@ export const metadata = CONSOLE_METADATA;
 
 type Params = {
   params: Promise<{ org: string; agent: string }>;
-  /** What the bot was to be given on creation and was not. */
-  searchParams?: Promise<{ missing?: string | string[]; team?: string }>;
 };
 
 /**
@@ -102,25 +99,13 @@ type Params = {
  * control service that is missing or unavailable disables only the
  * Execution tab.
  */
-export default async function AgentPage({ params, searchParams }: Params) {
+export default async function AgentPage({ params }: Params) {
   const { org, agent } = await params;
   // Not an identifier at all, a whole GRN say: no read takes it.
   if (!isGrnSegment(agent)) notFound();
   const locale = await readLocale();
   const t = translator(locale);
   const self = { type: "bot", id: agent } as const;
-  const given = (await searchParams) ?? {};
-  const missing = [given.missing ?? []].flat();
-  const groups = given.team ? await lookupGroups(org) : null;
-  const missingTeam = given.team
-    ? {
-        value: given.team,
-        name:
-          (groups?.status === "ok" &&
-            groups.data.find((g) => slugFromGrn(g.grn) === given.team)?.name) ||
-          given.team,
-      }
-    : undefined;
   // Started before the page's own reads, so it runs beside them.
   const access = readAccess(org, [
     {
@@ -530,14 +515,7 @@ export default async function AgentPage({ params, searchParams }: Params) {
         }
         summary={
           <>
-            {(missing.length > 0 || missingTeam) && (
-              <BotPartsMissing
-                org={org}
-                bot={agent}
-                connections={missing}
-                team={missingTeam}
-              />
-            )}
+            <BotPartsMissing org={org} bot={agent} />
             {reported
               ? reportedUnwell && (
                   <BotStatusCard
