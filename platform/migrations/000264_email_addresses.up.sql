@@ -17,8 +17,26 @@
 -- The foreign key to cowork_space_keys keeps the version a row is sealed
 -- under.
 --
--- What this does to stored rows: nothing, the tables are new.
+-- An organization's name can be taken again after it is deleted, and a
+-- row of email_domains outlives its organization. org_gone says that a
+-- row is of a former one, so that the present one does not read it.
+--
+-- What this does to stored rows: a row of email_domains whose
+-- organization is not there, or was made after the row, is marked.
 SET LOCAL lock_timeout = '5s';
+
+ALTER TABLE email_domains ADD COLUMN org_gone boolean NOT NULL DEFAULT false;
+UPDATE email_domains d SET org_gone = true
+WHERE NOT EXISTS (SELECT 1 FROM orgs o WHERE o.grn = d.org_grn AND o.created_at <= d.created_at);
+
+CREATE OR REPLACE FUNCTION email_domains_end_with_org() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE email_domains SET org_gone = true, state = 'ended',
+        changes = CASE WHEN state = 'ended' THEN changes
+            ELSE changes || jsonb_build_array(jsonb_build_object('state', 'ended', 'at', now())) END
+    WHERE org_grn = OLD.grn AND NOT org_gone;
+    RETURN OLD;
+END $$;
 
 CREATE TABLE email_org_states (
     org_grn           text PRIMARY KEY REFERENCES orgs (grn) ON DELETE CASCADE,
@@ -126,8 +144,8 @@ CREATE TRIGGER ended_registration_answers_no_more AFTER UPDATE OF state ON regis
 CREATE TRIGGER removed_registration_answers_no_more AFTER DELETE ON registered_bots
     FOR EACH ROW EXECUTE FUNCTION ended_registration_answers_no_more();
 
--- An organization that connects a name again gives its addresses the new
--- domain row.
+-- An organization that connects a name again, to receive, gives its
+-- addresses the new domain row.
 CREATE FUNCTION addresses_follow_their_domain() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     UPDATE email_addresses SET domain_id = NEW.id
@@ -137,4 +155,4 @@ BEGIN
 END $$;
 
 CREATE TRIGGER addresses_follow_their_domain AFTER INSERT ON email_domains
-    FOR EACH ROW EXECUTE FUNCTION addresses_follow_their_domain();
+    FOR EACH ROW WHEN (NEW.receives) EXECUTE FUNCTION addresses_follow_their_domain();

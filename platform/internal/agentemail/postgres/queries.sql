@@ -26,7 +26,15 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);
 SELECT EXISTS (SELECT 1 FROM email_domains WHERE name = $1 AND made_at_service);
 
 -- name: GetDomain :one
-SELECT * FROM email_domains WHERE id = $1 AND org_grn = $2;
+SELECT * FROM email_domains WHERE id = $1 AND org_grn = $2 AND NOT org_gone;
+
+-- ShareDomain is GetDomain that holds the row, so that the domain does
+-- not end before an address on it is written.
+-- name: ShareDomain :one
+SELECT * FROM email_domains WHERE id = $1 AND org_grn = $2 AND NOT org_gone FOR SHARE;
+
+-- name: LiveName :one
+SELECT EXISTS (SELECT 1 FROM email_domains WHERE org_grn = $1 AND name = $2 AND state <> 'ended');
 
 -- name: DomainName :one
 SELECT name FROM email_domains WHERE id = $1;
@@ -35,7 +43,7 @@ SELECT name FROM email_domains WHERE id = $1;
 SELECT * FROM email_domains WHERE id = $1 FOR UPDATE;
 
 -- name: ListDomains :many
-SELECT * FROM email_domains WHERE org_grn = $1 ORDER BY created_at DESC, id;
+SELECT * FROM email_domains WHERE org_grn = $1 AND NOT org_gone ORDER BY created_at DESC, id;
 
 -- name: DueDomains :many
 SELECT * FROM email_domains WHERE state <> 'ended' AND next_look_at <= $1
@@ -77,13 +85,19 @@ UPDATE email_domains SET made_at_service = false WHERE name = $1;
 SELECT pg_advisory_xact_lock(hashtextextended('email mailboxes ' || @org_grn::text, 0));
 
 -- name: RegistrationOf :one
-SELECT owner_grn, state FROM registered_bots WHERE grn = @bot_grn AND org_grn = @org_grn;
+SELECT owner_grn, state FROM registered_bots WHERE grn = @bot_grn AND org_grn = @org_grn FOR SHARE;
 
 -- ClusterBot answers whether the identifier is an organization's bot that
 -- no member registered.
 -- name: ClusterBot :one
 SELECT EXISTS (SELECT 1 FROM bot_identifiers
     WHERE grn = @bot_grn::text AND kind <> 'registered' AND 'grn:root/iam/org/' || grn_org(grn) = @org_grn::text);
+
+-- LiveBot answers whether an organization's bot that no member registered
+-- is there now.
+-- name: LiveBot :one
+SELECT (EXISTS (SELECT 1 FROM placed_bots p WHERE p.grn = @bot_grn::text AND p.org_grn = @org_grn::text)
+    OR EXISTS (SELECT 1 FROM bots b WHERE b.grn = @bot_grn::text AND b.org_grn = @org_grn::text))::boolean;
 
 -- name: GetSettings :one
 SELECT * FROM email_settings WHERE org_grn = $1 AND bot_grn = $2;
@@ -93,6 +107,19 @@ INSERT INTO email_settings (org_grn, bot_grn, enabled, value, version)
 VALUES (@org_grn, @bot_grn, @enabled, @value, 1)
 ON CONFLICT (org_grn, bot_grn) DO UPDATE
 SET enabled = excluded.enabled, value = excluded.value, version = email_settings.version + 1;
+
+-- name: BumpSettings :exec
+UPDATE email_settings SET version = version + 1 WHERE org_grn = $1 AND bot_grn = $2;
+
+-- RecordEmailChange is the access log's line of a change of a bot's
+-- email, in the change's transaction. Who made it is the connection's
+-- garam.change.
+-- name: RecordEmailChange :exec
+INSERT INTO org_changes (org_grn, kind, item, before, after)
+VALUES (@org_grn::text, 'organization', @bot_grn::text, @before::jsonb, @after::jsonb);
+
+-- name: MoveAddress :exec
+UPDATE email_addresses SET domain_id = $2 WHERE id = $1 AND org_grn = $3;
 
 -- name: GetDigestKey :one
 SELECT digest_key_sealed, key_version FROM email_org_states WHERE org_grn = $1;
@@ -165,12 +192,15 @@ WHERE h.org_grn = $1 AND a.domain_id = $2 AND h.held_until IS NULL
 ORDER BY h.bot_grn;
 
 -- UnownedBots are those that hold an address and have nobody who answers:
--- no name in bot_answerers and no active registration.
+-- no name in bot_answerers and no active registration whose owner is
+-- not suspended.
 -- name: UnownedBots :many
 SELECT DISTINCT h.bot_grn FROM email_address_holders h
 WHERE h.org_grn = @org_grn AND h.held_until IS NULL AND h.bot_grn > @after::text
     AND NOT EXISTS (SELECT 1 FROM bot_answerers a WHERE a.org_grn = h.org_grn AND a.bot_grn = h.bot_grn)
-    AND NOT EXISTS (SELECT 1 FROM registered_bots r WHERE r.org_grn = h.org_grn AND r.grn = h.bot_grn AND r.state = 'active')
+    AND NOT EXISTS (SELECT 1 FROM registered_bots r
+        JOIN org_members m ON m.org_grn = r.org_grn AND m.user_grn = r.owner_grn AND m.suspended_at IS NULL
+        WHERE r.org_grn = h.org_grn AND r.grn = h.bot_grn AND r.state = 'active')
 ORDER BY h.bot_grn LIMIT @most::int;
 
 -- PartyNames are what people, teams and registered bots of an

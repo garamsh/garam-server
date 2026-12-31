@@ -20,7 +20,9 @@ for and answers by those rows who may read; a member who leaves or is
 suspended, a deleted team and an ended registration are taken off by the
 database. All of it is in `platform/internal/agentemail`. The routes of a
 domain, of a bot's email and of who is responsible for email left behind
-are served, with `iam:email-domain.manage` asked of a person's session.
+are served, with `iam:email-domain.manage` asked of a person's session,
+and what is set of a bot's email or of who answers for it is a line of the
+access log, written in the change's transaction, with no address.
 **Built, and run by nothing yet:** what looks at domains, since `serve
 api` does not sweep and a deployment has no adapter of a mail service; it
 connects no domain, and answers `email_unconfigured` to what needs one.
@@ -29,7 +31,14 @@ the permission check after the rows, and the actions `iam:email.send` and
 `iam:email.read`; the Inbox rows and `org_changes` rows of a stop and an
 end; deleting a bot's email, with the bot or without it, so a deletion
 that asks for it is refused; forwarded addresses; threads and what comes,
-is sent and is kept of them.
+is sent and is kept of them; telling the responsible person that a reader
+was added or that another now answers.
+
+**Before an adapter of a mail service is wired**, as the first change of
+the one that adds it: the mail service and the DNS are asked outside the
+lock that orders every connecting of the deployment, an organization's
+connectings are limited by the hour, and its domains are listed a page at
+a time by the database.
 
 ## Current decisions
 
@@ -40,8 +49,10 @@ is sent and is kept of them.
   garam's proves it. The mail service's records are needed too and prove
   nothing.
 - Each connecting is a row of `email_domains`. One organization has a
-  name at a time, and a pending one keeps nobody back. A row stays when
-  its organization is deleted, ended by the database.
+  name at a time, a pending one keeps nobody back, and an organization has
+  no second row of a name it has not ended. A row stays when its
+  organization is deleted, ended by the database, and an organization
+  made again under the name does not read it.
 - `serve api` looks every hour. The value or the signing record gone once
   makes sends wait, and gone in two looks stops them and holds what
   comes, unseen. Seven days end the connection. Another organization's
@@ -84,7 +95,11 @@ is sent and is kept of them.
   organization's space key. Threads and addresses are found by keyed
   digests.
 - **One person is responsible for a bot's email, and people and teams can
-  be added who read it.** That person is the one who answers for the bot's
+  be added who read it.** That person is the owner of an active
+  registration, with nobody else named in their place. Where the owner is
+  suspended the email is listed as one nobody answers for, and an
+  administrator ends the suspension, or ends the registration and then
+  names who is responsible. That person is the one who answers for the bot's
   connectors too, in `bot_answerers`
   ([ADR-0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)
   decision 5), and the others are in `email_readers`. One function asks

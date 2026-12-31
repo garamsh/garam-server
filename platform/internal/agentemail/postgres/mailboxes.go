@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
 	"github.com/garamsh/garam-server/platform/internal/agentemail/postgres/db"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
+	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/sealedtext"
 	"github.com/garamsh/garam/lib/errorx"
@@ -81,6 +83,7 @@ func (m mailbox) configure(ctx context.Context, r agentemail.Request) (agentemai
 		return none, err
 	}
 	f.Version = set.Version
+	wasOn := set.Enabled
 	if f.Registration, err = m.registration(ctx, set.Version > 0); err != nil {
 		return none, err
 	}
@@ -106,6 +109,21 @@ func (m mailbox) configure(ctx context.Context, r agentemail.Request) (agentemai
 		return none, err
 	}
 	plan, err := agentemail.Decide(r, f)
+	if err != nil {
+		return none, err
+	}
+	// A cluster's bot that is gone keeps what it had, and is given
+	// nothing new.
+	if !f.Registration.Registered && (f.Version == 0 || plan.Give || r.On && !wasOn) {
+		live, err := m.q.LiveBot(ctx, db.LiveBotParams{BotGrn: m.bot.String(), OrgGrn: m.org.String()})
+		if err != nil {
+			return none, err
+		}
+		if !live {
+			return none, agentemail.ErrNoBot
+		}
+	}
+	before, err := m.logged(ctx, f.Registration)
 	if err != nil {
 		return none, err
 	}
@@ -135,7 +153,62 @@ func (m mailbox) configure(ctx context.Context, r agentemail.Request) (agentemai
 			return none, err
 		}
 	}
+	if err := m.record(ctx, f.Registration, before); err != nil {
+		return none, err
+	}
 	return m.settings(ctx, f.Registration)
+}
+
+// loggedSettings is what the access log keeps of a bot's email before or
+// after a change. It holds no address.
+type loggedSettings struct {
+	On          bool     `json:"on"`
+	Value       string   `json:"value"`
+	Responsible string   `json:"responsible,omitempty"`
+	Readers     []string `json:"readers,omitempty"`
+}
+
+func (m mailbox) logged(ctx context.Context, reg agentemail.Registration) (loggedSettings, error) {
+	out := loggedSettings{Value: string(agentemail.PolicyAllow)}
+	set, err := m.q.GetSettings(ctx, db.GetSettingsParams{OrgGrn: m.org.String(), BotGrn: m.bot.String()})
+	switch {
+	case err == nil:
+		out.On, out.Value = set.Enabled, set.Value
+	case !errors.Is(err, pgx.ErrNoRows):
+		return out, err
+	}
+	responsible, err := m.responsible(ctx, reg)
+	if err != nil {
+		return out, err
+	}
+	if !responsible.IsZero() {
+		out.Responsible = responsible.String()
+	}
+	out.Readers, err = m.q.ListReaders(ctx, db.ListReadersParams{OrgGrn: m.org.String(), BotGrn: m.bot.String()})
+	return out, err
+}
+
+// record writes the access log's line of a request's change, in its
+// transaction.
+func (m mailbox) record(ctx context.Context, reg agentemail.Registration, before loggedSettings) error {
+	if !orgchange.Requested(ctx) {
+		return nil
+	}
+	after, err := m.logged(ctx, reg)
+	if err != nil {
+		return err
+	}
+	was, err := json.Marshal(before)
+	if err != nil {
+		return err
+	}
+	is, err := json.Marshal(after)
+	if err != nil {
+		return err
+	}
+	return m.q.RecordEmailChange(ctx, db.RecordEmailChangeParams{
+		OrgGrn: m.org.String(), BotGrn: m.bot.String(), Before: was, After: is,
+	})
 }
 
 // registration answers ErrNoBot for what can have no email.
@@ -247,7 +320,7 @@ type chosenAddress struct {
 }
 
 func (m mailbox) chosen(ctx context.Context, c agentemail.Choice) (chosenAddress, error) {
-	d, err := m.q.GetDomain(ctx, db.GetDomainParams{ID: id(c.Domain), OrgGrn: m.org.String()})
+	d, err := m.q.ShareDomain(ctx, db.ShareDomainParams{ID: id(c.Domain), OrgGrn: m.org.String()})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return chosenAddress{}, agentemail.ErrNotFound
 	}
@@ -339,6 +412,10 @@ func (m mailbox) give(ctx context.Context, c chosenAddress) error {
 		}); err != nil {
 			return err
 		}
+	} else if err := m.q.MoveAddress(ctx, db.MoveAddressParams{
+		ID: id(c.row), DomainID: id(c.domain), OrgGrn: m.org.String(),
+	}); err != nil {
+		return err
 	}
 	return m.q.HoldAddress(ctx, db.HoldAddressParams{
 		AddressID: id(c.row), OrgGrn: m.org.String(), BotGrn: m.bot.String(), HeldFrom: at(now),
@@ -399,7 +476,7 @@ func (s *Mailboxes) Read(ctx context.Context, org, bot grn.GRN) (agentemail.Sett
 			out, err = m.settings(ctx, reg)
 			return err
 		}
-		out = agentemail.Settings{Value: agentemail.PolicyAsk}
+		out = agentemail.Settings{Value: agentemail.PolicyAllow}
 		out.Responsible, err = m.responsible(ctx, reg)
 		return err
 	})
@@ -442,7 +519,18 @@ func (s *Mailboxes) Name(ctx context.Context, org, bot, person grn.GRN) (agentem
 		if !active {
 			return agentemail.ErrResponsible
 		}
+		before, err := m.logged(ctx, reg)
+		if err != nil {
+			return err
+		}
 		if err := botpg.SetAnswerer(ctx, tx, org, bot, person); err != nil {
+			return err
+		}
+		// Who saves what they read before this is told it changed.
+		if err := m.q.BumpSettings(ctx, db.BumpSettingsParams{OrgGrn: org.String(), BotGrn: bot.String()}); err != nil {
+			return err
+		}
+		if err := m.record(ctx, reg, before); err != nil {
 			return err
 		}
 		out, err = m.settings(ctx, reg)
