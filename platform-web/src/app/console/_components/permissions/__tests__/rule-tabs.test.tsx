@@ -33,12 +33,12 @@ function open(address: string) {
     versions: [
       { version: 1, author: "u1", body: { kind: "text", text: "a;" } },
     ],
-    names: {},
+    names: { actions: [] },
     mayWrite: true,
   } as never);
   vi.spyOn(permissionsPort, "history").mockResolvedValue({
     items: [],
-    names: {},
+    names: { actions: [] },
   } as never);
   return render(
     <HeldFor account="ann">
