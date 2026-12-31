@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
+	"reflect"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -31,6 +34,9 @@ type (
 		To       string       `json:"to,omitempty"`
 		Note     string       `json:"note,omitempty"`
 		Question string       `json:"question,omitempty"`
+		// Draft is the digest of what a task was made of, on its first
+		// move alone.
+		Draft string `json:"draft,omitempty"`
 	}
 	questionSaid struct {
 		Text    string       `json:"text"`
@@ -46,6 +52,26 @@ type (
 		Words  string `json:"words,omitempty"`
 	}
 )
+
+// keeping is said with the fields of kept that this build does not know,
+// so that a write does not drop what a newer one put in a head.
+func keeping(said headSaid, kept map[string]json.RawMessage) (any, error) {
+	raw, err := json.Marshal(said)
+	if err != nil {
+		return nil, errorx.Wrap(err, "keep what a task says", errorx.KindInternal)
+	}
+	out := map[string]json.RawMessage{}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, errorx.Wrap(err, "keep what a task says", errorx.KindInternal)
+	}
+	known := reflect.TypeFor[headSaid]()
+	for i := range known.NumField() {
+		name, _, _ := strings.Cut(known.Field(i).Tag.Get("json"), ",")
+		delete(kept, name)
+	}
+	maps.Copy(out, kept)
+	return out, nil
+}
 
 // taskKey seals and opens what one task holds.
 type taskKey struct {

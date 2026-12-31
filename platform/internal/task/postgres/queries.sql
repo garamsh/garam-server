@@ -1,6 +1,24 @@
 -- Tasks as the base keeps them (ADR-0467 decisions 4 to 8, ADR-0470).
 -- What a task says is sealed in head, text and said.
 
+-- name: LockTaskNames :exec
+-- The lock a member's removal and every step on a seat hold, taken before
+-- any row by a write that names somebody, so that who it names is read as
+-- it stands when the write lands.
+SELECT pg_advisory_xact_lock(hashtextextended(@org_grn::text, 0));
+
+-- name: HoldTaskOrg :exec
+-- Held by every write before its task, so that a deletion of the
+-- organization, which holds its row and then its tasks, waits for the
+-- write instead of meeting it in a circle.
+SELECT 1 FROM orgs WHERE grn = @org_grn FOR KEY SHARE;
+
+-- name: FirstMove :one
+SELECT m.id, m.at, m.said, m.key_version FROM task_moves m
+WHERE m.org_grn = @org_grn AND m.task_id = @task_id
+ORDER BY m.seq
+LIMIT 1;
+
 -- name: LockTask :one
 SELECT version, made_at, moved_at, done_at, head, text, key_version FROM tasks
 WHERE org_grn = @org_grn AND id = @id FOR UPDATE;
@@ -42,7 +60,8 @@ WHERE s.org_grn = @org_grn AND s.grn = @who AND NOT s.provisional;
 -- name: TaskPeople :many
 -- Who is in the task, each with their owner where they are a personal bot.
 SELECT p.who_grn, coalesce(b.owner_grn, '')::text AS owner_grn
-FROM task_people p LEFT JOIN registered_bots b ON b.grn = p.who_grn
+FROM task_people p
+LEFT JOIN registered_bots b ON b.grn = p.who_grn AND b.org_grn = p.org_grn AND b.state = 'active'
 WHERE p.org_grn = @org_grn AND p.task_id = @task_id
 ORDER BY p.who_grn;
 

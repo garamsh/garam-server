@@ -60,6 +60,49 @@ func (q *Queries) DropFormerParties(ctx context.Context, arg DropFormerPartiesPa
 	return err
 }
 
+const firstMove = `-- name: FirstMove :one
+SELECT m.id, m.at, m.said, m.key_version FROM task_moves m
+WHERE m.org_grn = $1 AND m.task_id = $2
+ORDER BY m.seq
+LIMIT 1
+`
+
+type FirstMoveParams struct {
+	OrgGrn string
+	TaskID pgtype.UUID
+}
+
+type FirstMoveRow struct {
+	ID         pgtype.UUID
+	At         pgtype.Timestamptz
+	Said       []byte
+	KeyVersion int32
+}
+
+func (q *Queries) FirstMove(ctx context.Context, arg FirstMoveParams) (FirstMoveRow, error) {
+	row := q.db.QueryRow(ctx, firstMove, arg.OrgGrn, arg.TaskID)
+	var i FirstMoveRow
+	err := row.Scan(
+		&i.ID,
+		&i.At,
+		&i.Said,
+		&i.KeyVersion,
+	)
+	return i, err
+}
+
+const holdTaskOrg = `-- name: HoldTaskOrg :exec
+SELECT 1 FROM orgs WHERE grn = $1 FOR KEY SHARE
+`
+
+// Held by every write before its task, so that a deletion of the
+// organization, which holds its row and then its tasks, waits for the
+// write instead of meeting it in a circle.
+func (q *Queries) HoldTaskOrg(ctx context.Context, orgGrn string) error {
+	_, err := q.db.Exec(ctx, holdTaskOrg, orgGrn)
+	return err
+}
+
 const insertAnswer = `-- name: InsertAnswer :exec
 INSERT INTO task_answers (org_grn, task_id, question_id, by_grn, said, key_version)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -301,7 +344,6 @@ func (q *Queries) ListQuestions(ctx context.Context, arg ListQuestionsParams) ([
 }
 
 const lockTask = `-- name: LockTask :one
-
 SELECT version, made_at, moved_at, done_at, head, text, key_version FROM tasks
 WHERE org_grn = $1 AND id = $2 FOR UPDATE
 `
@@ -321,8 +363,6 @@ type LockTaskRow struct {
 	KeyVersion int32
 }
 
-// Tasks as the base keeps them (ADR-0467 decisions 4 to 8, ADR-0470).
-// What a task says is sealed in head, text and said.
 func (q *Queries) LockTask(ctx context.Context, arg LockTaskParams) (LockTaskRow, error) {
 	row := q.db.QueryRow(ctx, lockTask, arg.OrgGrn, arg.ID)
 	var i LockTaskRow
@@ -336,6 +376,21 @@ func (q *Queries) LockTask(ctx context.Context, arg LockTaskParams) (LockTaskRow
 		&i.KeyVersion,
 	)
 	return i, err
+}
+
+const lockTaskNames = `-- name: LockTaskNames :exec
+
+SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
+`
+
+// Tasks as the base keeps them (ADR-0467 decisions 4 to 8, ADR-0470).
+// What a task says is sealed in head, text and said.
+// The lock a member's removal and every step on a seat hold, taken before
+// any row by a write that names somebody, so that who it names is read as
+// it stands when the write lands.
+func (q *Queries) LockTaskNames(ctx context.Context, orgGrn string) error {
+	_, err := q.db.Exec(ctx, lockTaskNames, orgGrn)
+	return err
 }
 
 const markParties = `-- name: MarkParties :exec
@@ -457,7 +512,8 @@ func (q *Queries) TaskMadeBy(ctx context.Context, arg TaskMadeByParams) (string,
 
 const taskPeople = `-- name: TaskPeople :many
 SELECT p.who_grn, coalesce(b.owner_grn, '')::text AS owner_grn
-FROM task_people p LEFT JOIN registered_bots b ON b.grn = p.who_grn
+FROM task_people p
+LEFT JOIN registered_bots b ON b.grn = p.who_grn AND b.org_grn = p.org_grn AND b.state = 'active'
 WHERE p.org_grn = $1 AND p.task_id = $2
 ORDER BY p.who_grn
 `

@@ -3,6 +3,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 
@@ -59,8 +60,9 @@ func (s *Store) within(ctx context.Context, org grn.GRN, id uuid.UUID, what stri
 }
 
 // load reads the task under a lock: the writer's where write is set, and
-// otherwise one that holds it as it is.
-func (t onTask) load(ctx context.Context, write bool) (task.State, error) {
+// otherwise one that holds it as it is. Where who is named, who is not in
+// the task is refused before any word of it is opened.
+func (t onTask) load(ctx context.Context, write bool, who string) (task.State, error) {
 	var row db.LockTaskRow
 	var err error
 	if write {
@@ -79,10 +81,13 @@ func (t onTask) load(ctx context.Context, write bool) (task.State, error) {
 	if row.DoneAt.Valid {
 		out.DoneAt = &row.DoneAt.Time
 	}
-	if err := t.words(ctx, &out, row); err != nil {
+	if err := t.people(ctx, &out); err != nil {
 		return task.State{}, err
 	}
-	if err := t.people(ctx, &out); err != nil {
+	if who != "" && !slices.Contains(out.People, who) {
+		return task.State{}, task.ErrNotFound
+	}
+	if err := t.words(ctx, &out, row); err != nil {
 		return task.State{}, err
 	}
 	last, err := t.moves(ctx, pgtype.UUID{}, 1)
@@ -204,12 +209,27 @@ func (t onTask) questions(ctx context.Context) ([]task.Asked, error) {
 	return out, nil
 }
 
-// sealTask seals the head and the text, both under one key version.
-func (t onTask) sealTask(ctx context.Context, head task.Head, text string) (int32, []byte, []byte, error) {
-	version, sealedHead, err := t.key.seal(ctx, task.ColumnHead, t.key.task, headSaid{
+// headKept is the head the task is kept with, field by field.
+func (t onTask) headKept(ctx context.Context) (map[string]json.RawMessage, error) {
+	row, err := t.q.ShareTask(ctx, db.ShareTaskParams{OrgGrn: t.org(), ID: t.id()})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read a task", task.ErrNotFound, nil)
+	}
+	var kept map[string]json.RawMessage
+	return kept, t.key.open(ctx, task.ColumnHead, t.key.task, row.KeyVersion, row.Head, &kept)
+}
+
+// sealTask seals the head and the text, both under one key version. kept
+// is the head there was, nil for a new task.
+func (t onTask) sealTask(ctx context.Context, head task.Head, text string, kept map[string]json.RawMessage) (int32, []byte, []byte, error) {
+	said, err := keeping(headSaid{
 		Title: head.Title, Due: head.Due, Origin: head.Origin, Status: head.Status, Assignee: head.Assignee,
 		Accountable: head.Accountable, Next: head.Next, RequestedBy: head.RequestedBy,
-	})
+	}, kept)
+	if err != nil {
+		return 0, nil, nil, err
+	}
+	version, sealedHead, err := t.key.seal(ctx, task.ColumnHead, t.key.task, said)
 	if err != nil {
 		return 0, nil, nil, err
 	}
@@ -281,7 +301,7 @@ func (t onTask) keep(ctx context.Context, by task.Actor, c task.Change) error {
 	}
 	id := uuid.New()
 	version, held, err := t.key.seal(ctx, task.ColumnMove, id, moveSaid{
-		Move: string(move.Kind), Status: move.Status, To: move.To, Note: move.Note, Question: move.Question,
+		Move: string(move.Kind), Status: move.Status, To: move.To, Note: move.Note, Question: move.Question, Draft: c.Draft,
 	})
 	if err != nil {
 		return err
@@ -339,6 +359,25 @@ func (t onTask) party(ctx context.Context, who string) (task.Party, error) {
 	return task.Party{ID: row.Grn, Bot: row.Bot, Owner: row.OwnerGrn}, nil
 }
 
+// active refuses who is no longer a member or an active bot of the
+// organization, whatever a task's people say (ADR-0467 decision 8). It
+// is read in the transaction that reads or writes the task.
+func (t onTask) active(ctx context.Context, who string) error {
+	_, err := t.q.Party(ctx, db.PartyParams{OrgGrn: t.org(), Who: who})
+	return pgxerr.Classify(err, "read who reaches a task", task.ErrNotFound, nil)
+}
+
+// hold takes what a write takes before its task: the names' lock where it
+// names somebody, and then the organization.
+func (t onTask) hold(ctx context.Context, names bool) error {
+	if names {
+		if err := t.q.LockTaskNames(ctx, t.org()); err != nil {
+			return pgxerr.Classify(err, "lock who a task names", nil, nil)
+		}
+	}
+	return pgxerr.Classify(t.q.HoldTaskOrg(ctx, t.org()), "hold a task's organization", nil, nil)
+}
+
 // Make implements task.Repository.
 func (s *Store) Make(ctx context.Context, org grn.GRN, by task.Actor, d task.Draft) (task.State, error) {
 	id, err := uuid.Parse(d.ID)
@@ -360,10 +399,28 @@ func (s *Store) Make(ctx context.Context, org grn.GRN, by task.Actor, d task.Dra
 func (s *Store) make(ctx context.Context, org grn.GRN, id uuid.UUID, by task.Actor, d task.Draft) (task.State, error) {
 	var out task.State
 	err := s.within(ctx, org, id, "make a task", func(t onTask) error {
-		there, err := t.load(ctx, true)
+		if err := t.hold(ctx, true); err != nil {
+			return err
+		}
+		if err := t.active(ctx, by.ID); err != nil {
+			return err
+		}
+		// Another's task is refused before it is locked or opened.
+		maker, err := t.q.TaskMadeBy(ctx, db.TaskMadeByParams{OrgGrn: t.org(), TaskID: t.id()})
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+		case err != nil:
+			return pgxerr.Classify(err, "read who made a task", nil, nil)
+		case maker != by.ID:
+			return task.ErrID
+		}
+		there, err := t.load(ctx, true, "")
 		if err == nil {
-			out = there
-			return t.again(ctx, there, by, d)
+			if maker != by.ID {
+				return task.ErrID
+			}
+			out, err = t.again(ctx, there, by, d)
+			return err
 		}
 		if !errors.Is(err, task.ErrNotFound) {
 			return err
@@ -384,11 +441,20 @@ func (s *Store) make(ctx context.Context, org grn.GRN, id uuid.UUID, by task.Act
 			}
 			accountable = &p
 		}
+		if d.RequestedBy != "" {
+			p, err := t.party(ctx, d.RequestedBy)
+			if err != nil {
+				return err
+			}
+			if p.Bot {
+				return task.ErrOrg
+			}
+		}
 		c, err := task.Make(d, by, assignee, accountable)
 		if err != nil {
 			return err
 		}
-		version, head, text, err := t.sealTask(ctx, c.Head, d.Text)
+		version, head, text, err := t.sealTask(ctx, c.Head, d.Text, nil)
 		if err != nil {
 			return err
 		}
@@ -400,27 +466,33 @@ func (s *Store) make(ctx context.Context, org grn.GRN, id uuid.UUID, by task.Act
 		if err := t.keep(ctx, by, c); err != nil {
 			return err
 		}
-		out, err = t.load(ctx, true)
+		out, err = t.load(ctx, true, "")
 		return err
 	})
-	return out, err
+	if err != nil {
+		return task.State{}, err
+	}
+	return out, nil
 }
 
-// again refuses d where the task there is was not made of it by by. A
-// task written since no longer says what was sent, so its maker alone
-// tells.
-func (t onTask) again(ctx context.Context, there task.State, by task.Actor, d task.Draft) error {
-	maker, err := t.q.TaskMadeBy(ctx, db.TaskMadeByParams{OrgGrn: t.org(), TaskID: t.id()})
+// again answers the maker who sends d once more, refusing any other
+// draft. One no longer in the task is answered what they sent alone.
+func (t onTask) again(ctx context.Context, there task.State, by task.Actor, d task.Draft) (task.State, error) {
+	first, err := t.q.FirstMove(ctx, db.FirstMoveParams{OrgGrn: t.org(), TaskID: t.id()})
 	if err != nil {
-		return pgxerr.Classify(err, "read who made a task", task.ErrID, nil)
+		return task.State{}, pgxerr.Classify(err, "read how a task was made", task.ErrID, nil)
 	}
-	if maker != by.ID {
-		return task.ErrID
+	var said moveSaid
+	if err := t.key.open(ctx, task.ColumnMove, first.ID.Bytes, first.KeyVersion, first.Said, &said); err != nil {
+		return task.State{}, err
 	}
-	if there.Version == 1 && (there.Head.Title != d.Title || there.Text != d.Text || there.Head.Due != d.Due) {
-		return task.ErrID
+	if said.Draft != d.Digest() {
+		return task.State{}, task.ErrID
 	}
-	return nil
+	if slices.Contains(there.People, by.ID) {
+		return there, nil
+	}
+	return task.AsMade(there.Record, task.Moved{ID: uuid.UUID(first.ID.Bytes).String(), At: first.At.Time}, by, d)
 }
 
 // Read implements task.Repository.
@@ -431,7 +503,10 @@ func (s *Store) Read(ctx context.Context, org grn.GRN, viewer, id string) (task.
 		out, err = t.in(ctx, viewer, false)
 		return err
 	})
-	return out, err
+	if err != nil {
+		return task.State{}, err
+	}
+	return out, nil
 }
 
 // on is within for a task a caller names.
@@ -443,25 +518,33 @@ func (s *Store) on(ctx context.Context, org grn.GRN, id, what string, fn func(on
 	return s.within(ctx, org, parsed, what, fn)
 }
 
-// in loads the task for somebody who is in it, and nobody else.
+// in loads the task for somebody who is in it, and nobody else. They are
+// asked for before the task is locked, so that one outside it neither
+// waits for it nor holds it up, and again under the lock.
 func (t onTask) in(ctx context.Context, who string, write bool) (task.State, error) {
-	out, err := t.load(ctx, write)
-	if err != nil {
+	if err := t.active(ctx, who); err != nil {
 		return task.State{}, err
 	}
-	if !slices.Contains(out.People, who) {
+	var before task.State
+	if err := t.people(ctx, &before); err != nil {
+		return task.State{}, err
+	}
+	if !slices.Contains(before.People, who) {
 		return task.State{}, task.ErrNotFound
 	}
-	return out, nil
+	return t.load(ctx, write, who)
 }
 
 // write makes the change fn works out of the task by is in, and answers
 // the task after it.
-func (s *Store) write(ctx context.Context, org grn.GRN, by task.Actor, id, what string,
+func (s *Store) write(ctx context.Context, org grn.GRN, by task.Actor, id, what string, names bool,
 	fn func(onTask, task.State) (task.Change, error),
 ) (task.State, error) {
 	var out task.State
 	err := s.on(ctx, org, id, what, func(t onTask) error {
+		if err := t.hold(ctx, names); err != nil {
+			return err
+		}
 		cur, err := t.in(ctx, by.ID, true)
 		if err != nil {
 			return err
@@ -474,7 +557,11 @@ func (s *Store) write(ctx context.Context, org grn.GRN, by task.Actor, id, what 
 			out = cur
 			return nil
 		}
-		version, head, text, err := t.sealTask(ctx, c.Head, cur.Text)
+		kept, err := t.headKept(ctx)
+		if err != nil {
+			return err
+		}
+		version, head, text, err := t.sealTask(ctx, c.Head, cur.Text, kept)
 		if err != nil {
 			return err
 		}
@@ -487,15 +574,18 @@ func (s *Store) write(ctx context.Context, org grn.GRN, by task.Actor, id, what 
 		if err := t.keep(ctx, by, c); err != nil {
 			return err
 		}
-		out, err = t.load(ctx, true)
+		out, err = t.load(ctx, true, "")
 		return err
 	})
-	return out, err
+	if err != nil {
+		return task.State{}, err
+	}
+	return out, nil
 }
 
 // Move implements task.Repository.
 func (s *Store) Move(ctx context.Context, org grn.GRN, by task.Actor, id string, step task.Step) (task.State, error) {
-	return s.write(ctx, org, by, id, "move a task", func(t onTask, cur task.State) (task.Change, error) {
+	return s.write(ctx, org, by, id, "move a task", step.To != "", func(t onTask, cur task.State) (task.Change, error) {
 		step := step
 		var to *task.Party
 		if step.To != "" {
@@ -511,14 +601,14 @@ func (s *Store) Move(ctx context.Context, org grn.GRN, by task.Actor, id string,
 
 // Answer implements task.Repository.
 func (s *Store) Answer(ctx context.Context, org grn.GRN, by task.Actor, id, question string, button *int, words string) (task.State, error) {
-	return s.write(ctx, org, by, id, "answer a question", func(_ onTask, cur task.State) (task.Change, error) {
+	return s.write(ctx, org, by, id, "answer a question", false, func(_ onTask, cur task.State) (task.Change, error) {
 		return cur.Answer(by, question, button, words)
 	})
 }
 
 // Withdraw implements task.Repository.
 func (s *Store) Withdraw(ctx context.Context, org grn.GRN, by task.Actor, id, question string) (task.State, error) {
-	return s.write(ctx, org, by, id, "take back a question", func(_ onTask, cur task.State) (task.Change, error) {
+	return s.write(ctx, org, by, id, "take back a question", false, func(_ onTask, cur task.State) (task.Change, error) {
 		return cur.Withdraw(by, question)
 	})
 }

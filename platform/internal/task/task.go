@@ -30,6 +30,11 @@ var (
 		"the question was taken back", nil)
 	ErrUnknownQuestion = errorx.NewWithCode(errorx.KindNotFound, "task.unknown_question",
 		"the task has no such question", nil)
+	// ErrOwnerQuestion is a question on a task a bot gives for somebody
+	// else: the bot is not in that task, so it could neither take the
+	// question back nor read its answer.
+	ErrOwnerQuestion = errorx.NewWithCode(errorx.KindInvalidArgument, "task.question",
+		"a task a bot gives for somebody else carries no question", nil)
 	// errUnreadable is a write to a task that does not open.
 	errUnreadable = errorx.New(errorx.KindDataLoss, "task: the task does not open")
 )
@@ -181,4 +186,7 @@ type Change struct {
 	// Answer is the answer it keeps to the question Move names.
 	Answer *Answered
 	Parts  []string
+	// Draft is the digest of the draft a task was made of, kept with its
+	// first move.
+	Draft string
 }

@@ -1,6 +1,9 @@
 package task
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"slices"
 
 	rules "github.com/garamsh/garam/lib/task"
@@ -22,6 +25,77 @@ type Draft struct {
 	// holds. Empty is the maker.
 	RequestedBy string
 	Ask         *rules.Question
+}
+
+// draftSaid is a draft as its digest reads it. A field added later is
+// left out where it is empty, so that the digest of a draft without it
+// stays what it was.
+type draftSaid struct {
+	Title       string       `json:"title,omitempty"`
+	Text        string       `json:"text,omitempty"`
+	Due         string       `json:"due,omitempty"`
+	Origin      string       `json:"origin,omitempty"`
+	Assignee    string       `json:"assignee,omitempty"`
+	Accountable string       `json:"accountable,omitempty"`
+	RequestedBy string       `json:"requestedBy,omitempty"`
+	Ask         *questionAsk `json:"ask,omitempty"`
+}
+
+type (
+	questionAsk struct {
+		Text    string      `json:"text"`
+		Buttons []buttonAsk `json:"buttons,omitempty"`
+	}
+	buttonAsk struct {
+		Label string           `json:"label"`
+		Kind  rules.ButtonKind `json:"kind"`
+		Note  string           `json:"note,omitempty"`
+	}
+)
+
+// Digest is what d says, as sent and before anybody it names is looked
+// up, apart from its ID. The same draft sent again has the same one.
+func (d Draft) Digest() string {
+	said := draftSaid{
+		Title: d.Title, Text: d.Text, Due: d.Due, Origin: d.Origin,
+		Assignee: d.Assignee, Accountable: d.Accountable, RequestedBy: d.RequestedBy,
+	}
+	if d.Ask != nil {
+		ask := questionAsk{Text: d.Ask.Text}
+		for _, b := range d.Ask.Buttons {
+			ask.Buttons = append(ask.Buttons, buttonAsk(b))
+		}
+		said.Ask = &ask
+	}
+	// Strings, slices and structs of them alone: it does not fail.
+	raw, _ := json.Marshal(said)
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
+// AsMade is the first version of the task by made of d, which is what its
+// maker is answered once they are no longer in it: what they sent, and
+// nothing written since.
+func AsMade(made Record, move Moved, by Actor, d Draft) (State, error) {
+	assignee, requested := d.Assignee, d.RequestedBy
+	if assignee == "" {
+		assignee = by.ID
+	}
+	if requested == "" {
+		requested = by.ID
+	}
+	t, err := rules.New(requested, assignee)
+	if err != nil {
+		return State{}, err
+	}
+	t.Accountable = d.Accountable
+	return State{
+		Record: Record{
+			Org: made.Org, ID: made.ID, Version: 1, MadeAt: made.MadeAt, MovedAt: made.MadeAt,
+			Head: Head{Title: d.Title, Due: d.Due, Origin: d.Origin, Task: t}, Text: d.Text,
+		},
+		Last: Moved{ID: move.ID, Kind: MovedAssign, By: by.ID, At: move.At, Status: t.Status, To: assignee},
+	}, nil
 }
 
 // Make is the task d says, given by who to assignee. accountable is nil
@@ -47,6 +121,9 @@ func Make(d Draft, by Actor, assignee Party, accountable *Party) (Change, error)
 	if d.Ask != nil && assignee.ID == by.ID {
 		return Change{}, rules.ErrTo
 	}
+	if d.Ask != nil && by.Bot && d.RequestedBy != "" && d.RequestedBy != by.ID {
+		return Change{}, ErrOwnerQuestion
+	}
 	requested := d.RequestedBy
 	if requested == "" {
 		requested = by.ID
@@ -65,10 +142,16 @@ func Make(d Draft, by Actor, assignee Party, accountable *Party) (Change, error)
 	if err := by.mayBring(assignee.ID, nil); err != nil {
 		return Change{}, err
 	}
+	if accountable != nil {
+		if err := by.mayBring(accountable.ID, nil); err != nil {
+			return Change{}, err
+		}
+	}
 	out := Change{
 		Head:  Head{Title: d.Title, Due: d.Due, Origin: d.Origin, Task: t},
 		Move:  &Moved{Kind: MovedAssign, By: by.ID, Status: t.Status, To: assignee.ID},
 		Parts: []string{PartMade},
+		Draft: d.Digest(),
 	}
 	if d.Ask != nil {
 		out.Ask, out.Addressee = d.Ask, assignee.ID
@@ -124,7 +207,7 @@ func (s State) Move(by Actor, step Step, to *Party) (Change, error) {
 		if err := by.mayBring(out.Move.To, s.People); err != nil {
 			return Change{}, err
 		}
-		if by.orgRun() && !s.keepsPerson(now, to) {
+		if by.Bot && !s.keepsPerson(now, to) {
 			return Change{}, ErrNoPerson
 		}
 	}
