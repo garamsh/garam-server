@@ -84,9 +84,10 @@ Read at `e1941b5632845bdf37123ff669691d702a91b8d9`.
      when the last of them ended.
    - Its credential may make, read and delete names, and nothing else
      at the service.
-4. **`serve api` looks at every domain once an hour**, under an advisory
-   lock, and applies garam's ADR-0482 decision 3 in one function of the
-   row, what was found and the time.
+4. **`serve api` looks at every domain once an hour**, and at a pending
+   one every 5 minutes in its first day, under an advisory lock. It
+   applies garam's ADR-0482 decision 3 in one function of the row, what
+   was found and the time.
    - **An answer without the value and no answer are kept apart.** Only
      the first counts as gone. No answer for 24 hours stops the domain.
    - `stopped`, `ended` and a change of who has the name are each one
@@ -177,6 +178,12 @@ Read at `e1941b5632845bdf37123ff669691d702a91b8d9`.
      address that is forwarded.
    - An email that says it is automatic, of a list or a return notice is
      marked so, and nothing answers it.
+   - **By a forwarding address, a `List-Id` or `List-Post` that names
+     the forwarded address is not counted, nor is a `Precedence` beside
+     it**: that address is a group, and marks each email it passes on.
+     A list header that names anything else is counted, and so is
+     `Auto-Submitted`. Which headers a real group writes is read from
+     emails of one before step 6 is built, and those are its test's.
 
 ### Threads
 
@@ -213,8 +220,10 @@ Read at `e1941b5632845bdf37123ff669691d702a91b8d9`.
     its kind, `own`, `forwarded` or `forwarding`.
     - The organization and the address are unique together, and the row
       stays when the bot goes, with no bot. So no second bot of that
-      organization is given it. Another organization that has the domain
-      later has rows of its own.
+      organization is given it. A `forwarded` one alone may be moved to
+      another bot, by `iam:email-domain.manage` with a session. Its
+      threads stay the former's. Another organization that has the
+      domain later has rows of its own.
     - Email is found by the row of the address and never by its text, so
       who has an address of that name later finds nothing of before.
     - The same organization connecting a name again gives its rows the
@@ -225,13 +234,20 @@ Read at `e1941b5632845bdf37123ff669691d702a91b8d9`.
 13. **A `forwarded` address has a `forwarding` one of its own**, whose
     name ends in 80 random bits. It is `unconfirmed` until an email of
     garam's with its value came to the forwarding address.
-    - Until then what comes there is a row of setup, sealed. It is read
-      by a session with `iam:email-domain.manage`, as text, and is
-      deleted when the address is confirmed or after 7 days.
+    - **Until then nothing that comes there is kept as an email or read
+      by anybody.** The one exception is a mail service's question
+      whether it may forward. It is known by a signature of that
+      service's domain, and garam keeps its link and number alone,
+      sealed, and the link only where its host is that service's. They
+      are read by a session with `iam:email-domain.manage`, and deleted
+      when the address is confirmed or after 7 days.
+    - **Such a question that comes later goes the same way** and never to
+      the bot. The services garam knows are a list in the code, each with
+      its test. The first has Google's.
     - The email that confirms goes by `mail.Sender`, to 5 addresses an
       organization a day and never to one on garam's list of returns.
-    - It is a sending address only where a row of its own domain, for
-      sending, is `connected`.
+    - It works only where a row of its own domain, for sending, is
+      `connected` too.
 
 ### Sending
 
@@ -333,6 +349,9 @@ Read at `e1941b5632845bdf37123ff669691d702a91b8d9`.
       and the text of its attachments, an answer, a task given, and the
       picked pages. Every other route answers `bot.run_restricted`, and
       a route added later is refused until it is named.
+    - The automation names one address of the bot, and only that one's
+      email starts it. With no page picked the route of an answer is
+      closed as well.
     - `bot_automation_pages` has the pages a person picked, with who and
       when. It is written with a session alone. For a registered bot the
       desktop names them, with its owner's session, as the run begins.
