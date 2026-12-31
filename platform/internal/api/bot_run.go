@@ -19,6 +19,7 @@ var (
 	// the run stands and presents no token of it.
 	errRunOver   = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: "bot.run_over"}, "the bot's run is over")
 	errRunOf     = errorx.New(errorx.KindInvalidArgument, "a run is for exactly one of owner, rows and after")
+	errByPerson  = errorx.New(errorx.KindInvalidArgument, "byPerson is of owner alone")
 	errNoRow     = errorx.New(errorx.KindNotFound, "the bot's Inbox has no such row")
 	errNoBotRuns = errorx.New(errorx.KindUnavailable, "the runs of bots are not configured")
 	errRunEnd    = errorx.New(errorx.KindInvalidArgument, "how is done, failed, stopped, cut_off, not_begun or not_chosen")
@@ -93,12 +94,14 @@ func (s *Server) BeginBotRun(w http.ResponseWriter, r *http.Request, orgSlug api
 	}
 	b := botrun.Beginning{
 		Org: own.bot.Organization, Bot: own.bot.GRN, Owner: own.bot.Owner, Session: own.session,
-		Request: body.Id.String(), Outside: body.Outside != nil && *body.Outside,
+		Request: body.Id.String(), Outside: body.Outside != nil && *body.Outside, ByPerson: body.ByPerson != nil && *body.ByPerson,
 	}
 	owner := body.Owner != nil && *body.Owner
 	switch {
 	case body.Id == uuid.Nil:
 		err = errorx.New(errorx.KindInvalidArgument, "id is a UUID the caller drew")
+	case body.ByPerson != nil && !owner:
+		err = errByPerson
 	case owner && body.Rows == nil && body.After == nil:
 	case !owner && body.Rows == nil && body.After != nil:
 		b.After = body.After.String()

@@ -36,7 +36,7 @@ func (t onTask) comment(ctx context.Context, r db.GetCommentRow) (task.Comment, 
 	// A body is never empty, so one that is did not open.
 	out := task.Comment{
 		ID: uuid.UUID(r.ID.Bytes).String(), By: r.ByGrn, At: r.At.Time, Seq: r.Seq.Int64,
-		Body: said.Body, Draft: said.Draft, Unreadable: said.Body == "",
+		Body: said.Body, Draft: said.Draft, Unreadable: said.Body == "", Outside: r.Outside,
 	}
 	if r.EditedAt.Valid {
 		out.EditedAt = &r.EditedAt.Time

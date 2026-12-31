@@ -18,11 +18,15 @@ import (
 	messagepg "github.com/garamsh/garam-server/platform/internal/message/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/outside"
+	"github.com/garamsh/garam-server/platform/internal/seal"
+	"github.com/garamsh/garam-server/platform/internal/task"
+	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	teammailpg "github.com/garamsh/garam-server/platform/internal/teammail/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/grn"
+	rules "github.com/garamsh/garam/lib/task"
 )
 
 // markWorld is a world of runs with a store of pages.
@@ -283,6 +287,66 @@ func TestOutsideWords_CommentsAndMailBearTheMark(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, want, piece.Outside, "a team's mail")
 		assert.Equal(t, want, answer.Outside, "the answer to it")
+	}
+}
+
+// Each write of a task marks it, so that the mark of a task holds for its
+// moves, and a question, an answer and a comment have their own besides.
+func TestOutsideWords_WhatIsSaidInATaskBearsTheMark(t *testing.T) {
+	w := newMarkWorld(t, "marktask")
+	tasks := taskpg.New(keySpace(t, w.pool).Scoped(seal.Tasks))
+	ada, bob := task.Actor{ID: w.owner.String()}, task.Actor{ID: w.sender.String()}
+	made := func() task.State {
+		t.Helper()
+		s, err := tasks.Make(w.person(w.owner), w.org, ada, task.Draft{ID: uuid.NewString(), Title: "Count", Assignee: bob.ID,
+			Ask: &rules.Question{Text: "How many?"}})
+		require.NoError(t, err)
+		require.False(t, s.Outside)
+		require.Len(t, s.Questions, 1)
+		require.False(t, s.Questions[0].Marked())
+		return s
+	}
+	for who, c := range map[string]struct {
+		ctx  context.Context
+		want bool
+	}{
+		"a person": {w.person(w.sender), false}, "a run nothing outside is in": {w.clean(), false},
+		"a run something outside is in": {w.marked(), true}, "a bot that names no run": {w.run(""), true},
+	} {
+		s := made()
+		title := "Count again"
+		s, err := tasks.Edit(c.ctx, w.org, ada, s.ID, task.Edit{Version: s.Version, Title: &title})
+		require.NoError(t, err, who)
+		assert.Equal(t, c.want, s.Outside, "an edit by %s", who)
+		moves, err := tasks.Moves(t.Context(), w.org, ada.ID, s.ID, "", 10)
+		require.NoError(t, err)
+		require.NotEmpty(t, moves)
+		assert.Equal(t, c.want, moves[0].Outside, "its moves have the task's mark")
+
+		s = made()
+		s, err = tasks.Answer(c.ctx, w.org, bob, s.ID, s.Questions[0].ID, nil, "Ten")
+		require.NoError(t, err, who)
+		assert.Equal(t, c.want, s.Outside, "a move by %s", who)
+		assert.False(t, s.Questions[0].Outside, "the question is as it was sent")
+		assert.Equal(t, c.want, s.Questions[0].Marked(), "an answer by %s", who)
+
+		s = made()
+		said, err := tasks.Comment(c.ctx, w.org, bob, s.ID, uuid.NewString(), "said")
+		require.NoError(t, err, who)
+		assert.Equal(t, c.want, said.Outside, "a comment by %s", who)
+		listed, err := tasks.Comments(t.Context(), w.org, ada.ID, s.ID, "", 10)
+		require.NoError(t, err)
+		require.Len(t, listed, 1)
+		assert.Equal(t, c.want, listed[0].Outside)
+		s, err = tasks.Read(t.Context(), w.org, ada.ID, s.ID)
+		require.NoError(t, err)
+		assert.False(t, s.Outside, "a comment marks itself alone")
+
+		asked, err := tasks.Make(c.ctx, w.org, ada, task.Draft{ID: uuid.NewString(), Title: "Count", Assignee: bob.ID,
+			Ask: &rules.Question{Text: "How many?"}})
+		require.NoError(t, err, who)
+		assert.Equal(t, c.want, asked.Outside, "a task made by %s", who)
+		assert.Equal(t, c.want, asked.Questions[0].Outside, "a question by %s", who)
 	}
 }
 

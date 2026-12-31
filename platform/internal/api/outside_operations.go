@@ -59,6 +59,20 @@ var botOperations = map[string]gives{
 	"PATCH /v1/orgs/{org}/cowork/memory/{bot}/{node}":                    givesRows,
 	"POST /v1/orgs/{org}/registered-bots/{bot}/cowork/nodes/{node}/runs": givesRows,
 
+	// Tasks, their questions and comments have the mark.
+	"GET /v1/orgs/{org}/tasks/{task}":                                givesRows,
+	"PATCH /v1/orgs/{org}/tasks/{task}":                              givesRows,
+	"POST /v1/orgs/{org}/tasks":                                      givesRows,
+	"PUT /v1/orgs/{org}/tasks/{task}/readers":                        givesRows,
+	"GET /v1/orgs/{org}/tasks/{task}/moves":                          givesRows,
+	"POST /v1/orgs/{org}/tasks/{task}/moves":                         givesRows,
+	"GET /v1/orgs/{org}/tasks/{task}/questions":                      givesRows,
+	"POST /v1/orgs/{org}/tasks/{task}/questions/{question}/answer":   givesRows,
+	"POST /v1/orgs/{org}/tasks/{task}/questions/{question}/withdraw": givesRows,
+	"GET /v1/orgs/{org}/tasks/{task}/comments":                       givesRows,
+	"POST /v1/orgs/{org}/tasks/{task}/comments":                      givesRows,
+	"PATCH /v1/orgs/{org}/tasks/{task}/comments/{comment}":           givesRows,
+
 	// Mail has the mark.
 	"GET /v1/orgs/{org}/registered-bots/{bot}/mail": givesRows,
 
@@ -139,6 +153,8 @@ var botOperations = map[string]gives{
 	"DELETE /v1/orgs/{org}/cowork/nodes/{node}/comments/{comment}":                         givesNone,
 	"DELETE /v1/orgs/{org}/cowork/uploads/{upload}":                                        givesNone,
 	"DELETE /v1/orgs/{org}/registered-bots/{bot}/cowork/shared/{share}/comments/{comment}": givesNone,
+	"DELETE /v1/orgs/{org}/tasks/{task}":                                                   givesNone,
+	"DELETE /v1/orgs/{org}/tasks/{task}/comments/{comment}":                                givesNone,
 	"DELETE /v1/orgs/{org}/seats/{seat}/mail/{mail}":                                       givesNone,
 	"GET /v1/orgs/{org}/cowork/uploads/{upload}":                                           givesNone,
 	"POST /v1/orgs/{org}/bot-cards":                                                        givesNone,

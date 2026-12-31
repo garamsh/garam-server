@@ -11,8 +11,11 @@
 -- GRN, the ID of a bot's run, or 'kept' for a pass that writes the same
 -- words again. The triggers set the column by it and let it only rise.
 --
+-- And bot_runs.by_person: that the desktop said its owner themselves sent
+-- the words of the turn (garam ADR-0481).
+--
 -- What this does to stored rows: what people of the organization alone
--- wrote is false. Everything else is NULL.
+-- wrote is false. Everything else is NULL. No run says it is by a person.
 SET LOCAL lock_timeout = '5s';
 
 ALTER TABLE cowork_nodes ADD COLUMN outside boolean;
@@ -24,6 +27,7 @@ ALTER TABLE tasks ADD COLUMN outside boolean;
 ALTER TABLE task_comments ADD COLUMN outside boolean;
 ALTER TABLE task_questions ADD COLUMN outside boolean;
 ALTER TABLE task_answers ADD COLUMN outside boolean;
+ALTER TABLE bot_runs ADD COLUMN by_person boolean NOT NULL DEFAULT false;
 
 CREATE FUNCTION is_own_person(p_grn text, p_org text) RETURNS boolean LANGUAGE sql STABLE AS $$
     SELECT EXISTS (SELECT 1 FROM org_members WHERE org_grn = p_org AND user_grn = p_grn AND suspended_at IS NULL)

@@ -99,6 +99,11 @@ type Standing struct {
 	Kind Kind
 	// Outside is whether words from outside the organization are in it.
 	Outside bool
+	// ByPerson is that the desktop said its owner themselves sent the
+	// words of the turn, which garam cannot check. It is read by a
+	// connection that is for a person's own turns, and gives no other
+	// right.
+	ByPerson bool
 	// Stopping is that it was told to stop. It stands until StopGrace
 	// has passed.
 	Stopping bool
@@ -115,11 +120,13 @@ type Beginning struct {
 	Request string
 	// After is the run of the session this one goes on in place of, once,
 	// where it was cut off, and empty for a new turn of the owner's own.
-	// Its mark is taken.
+	// Its mark and its ByPerson are taken.
 	After string
 	// Outside is that the desktop knows of outside words in it. False
 	// says nothing.
 	Outside bool
+	// ByPerson is that the owner themselves sent the words of this turn.
+	ByPerson bool
 }
 
 // Runs is what the issuer of the bots' tokens reads the runs through.

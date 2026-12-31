@@ -26,9 +26,11 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/spectest"
+	"github.com/garamsh/garam-server/platform/internal/task"
 	garamapi "github.com/garamsh/garam/api"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/grn"
+	rules "github.com/garamsh/garam/lib/task"
 )
 
 // TestBotOperations_NamesEachThatTakesABotsToken holds ADR-0475 decision
@@ -185,7 +187,8 @@ func (d runReading) as(t *testing.T, run botrun.Standing, method, path, body str
 	d.runs.standing[run.ID] = run
 	d.held.marked = nil
 	return d.send(t, method, d.f.path(path), body,
-		d.issueRun(t, run.ID, org.ActionDocumentRead, org.ActionDocumentWrite, org.ActionDocumentComment, message.ActionSend), d.proving)
+		d.issueRun(t, run.ID, org.ActionDocumentRead, org.ActionDocumentWrite, org.ActionDocumentComment, message.ActionSend,
+			org.ActionTaskRead, org.ActionTaskWrite), d.proving)
 }
 
 var (
@@ -486,4 +489,221 @@ func TestRun_WordsWithoutAMarkAreMarked(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), "bot.outside_words")
 	d.as(t, byPerson, http.MethodGet, "/cowork/pages/"+cleanPage+"/task", "")
 	assert.Len(t, d.held.marked, 1)
+}
+
+// runTasks answers a run the task as it is, and what each write made of
+// it.
+type runTasks struct {
+	task.Repository
+	now, written task.State
+	refuses      error
+	comments     []task.Comment
+	moves        []task.Moved
+	writes       int
+}
+
+func (*runTasks) Open(context.Context, grn.GRN) error { return nil }
+
+func (s *runTasks) Read(context.Context, grn.GRN, string, string) (task.State, error) {
+	return s.now, nil
+}
+
+func (s *runTasks) write() (task.State, error) {
+	s.writes++
+	return s.written, s.refuses
+}
+
+func (s *runTasks) Make(context.Context, grn.GRN, task.Actor, task.Draft) (task.State, error) {
+	return s.write()
+}
+
+func (s *runTasks) Edit(context.Context, grn.GRN, task.Actor, string, task.Edit) (task.State, error) {
+	return s.write()
+}
+
+func (s *runTasks) SetReaders(context.Context, grn.GRN, task.Actor, string, []string, int64) (task.State, error) {
+	return s.write()
+}
+
+func (s *runTasks) Move(context.Context, grn.GRN, task.Actor, string, task.Step) (task.State, error) {
+	return s.write()
+}
+
+func (s *runTasks) Answer(context.Context, grn.GRN, task.Actor, string, string, *int, string) (task.State, error) {
+	return s.write()
+}
+
+func (s *runTasks) Withdraw(context.Context, grn.GRN, task.Actor, string, string) (task.State, error) {
+	return s.write()
+}
+
+func (s *runTasks) Moves(context.Context, grn.GRN, string, string, string, int) ([]task.Moved, error) {
+	return slices.Clone(s.moves), nil
+}
+
+func (s *runTasks) Comments(context.Context, grn.GRN, string, string, string, int) ([]task.Comment, error) {
+	return slices.Clone(s.comments), nil
+}
+
+func (s *runTasks) Comment(_ context.Context, _ grn.GRN, by task.Actor, _, id, body string) (task.Comment, error) {
+	return task.Comment{ID: id, By: by.ID, Body: body, Outside: true}, nil
+}
+
+func (s *runTasks) ChangeComment(_ context.Context, _ grn.GRN, by task.Actor, _, id, body string) (task.Comment, error) {
+	return task.Comment{ID: id, By: by.ID, Body: body, Outside: true}, nil
+}
+
+func newRunTasks(t *testing.T) (runReading, *runTasks) {
+	t.Helper()
+	d := newRunReading(t)
+	tasks := &runTasks{}
+	d.f.server.WithTasks(tasks)
+	return d, tasks
+}
+
+func taskOf(version int64, outside bool) task.State {
+	who := userGRNOf("member-sub").String()
+	return task.State{Record: task.Record{
+		ID: "0e5f6a10-0000-4000-8000-0000000000b1", Version: version, Outside: outside,
+		Head: task.Head{Title: "Their title", Task: rules.Task{Status: rules.StatusPlanned, Assignee: who, RequestedBy: who}},
+	}}
+}
+
+// writesOfATask are the writes that answer the task.
+func writesOfATask() map[string][3]string {
+	one := "/tasks/" + uuid.NewString()
+	return map[string][3]string{
+		"edit":     {http.MethodPatch, one, `{"version":1,"title":"Count"}`},
+		"readers":  {http.MethodPut, one + "/readers", `{"version":1,"readers":[]}`},
+		"move":     {http.MethodPost, one + "/moves", `{"move":"finish","over":"x"}`},
+		"withdraw": {http.MethodPost, one + "/questions/q/withdraw", ""},
+		"answer":   {http.MethodPost, one + "/questions/q/answer", `{"words":"Yes"}`},
+	}
+}
+
+// TestRun_ATaskIsHeldByItsMark: one that is marked is neither answered to
+// a run nobody wrote the turn of nor written by it, and marks any other
+// before it is answered.
+func TestRun_ATaskIsHeldByItsMark(t *testing.T) {
+	d, tasks := newRunTasks(t)
+	routes := writesOfATask()
+	routes["read"] = [3]string{http.MethodGet, "/tasks/" + uuid.NewString(), ""}
+	for name, r := range routes {
+		tasks.now, tasks.written, tasks.writes = taskOf(4, true), taskOf(5, true), 0
+		rec := d.as(t, byItself, r[0], r[1], r[2])
+		assert.Equal(t, http.StatusForbidden, rec.Code, "%s: %s", name, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), "bot.outside_words", name)
+		assert.NotContains(t, rec.Body.String(), "Their title", name)
+		assert.Zero(t, tasks.writes, "%s: it is refused before it is written", name)
+		assert.Empty(t, d.held.marked, name)
+
+		rec = d.as(t, byPerson, r[0], r[1], r[2])
+		require.Equal(t, http.StatusOK, rec.Code, "%s: %s", name, rec.Body.String())
+		assert.True(t, *decodeBody[apigen.Task](t, rec).Outside, name)
+		assert.Len(t, d.held.marked, 1, name)
+
+		tasks.now, tasks.written = taskOf(4, false), taskOf(5, false)
+		for _, run := range []botrun.Standing{byItself, byPerson} {
+			rec = d.as(t, run, r[0], r[1], r[2])
+			require.Equal(t, http.StatusOK, rec.Code, "%s: %s", name, rec.Body.String())
+			assert.False(t, *decodeBody[apigen.Task](t, rec).Outside, name)
+			assert.Empty(t, d.held.marked, name)
+		}
+	}
+}
+
+// TestRun_ATaskItMarkedItselfIsAnsweredIt, and one that somebody else
+// wrote to as it did is not.
+func TestRun_ATaskItMarkedItselfIsAnsweredIt(t *testing.T) {
+	d, tasks := newRunTasks(t)
+	bears := botrun.Standing{Kind: botrun.KindAutomation, Outside: true}
+	for name, r := range writesOfATask() {
+		tasks.now = taskOf(4, false)
+		tasks.written = taskOf(5, true)
+		rec := d.as(t, bears, r[0], r[1], r[2])
+		assert.Equal(t, http.StatusOK, rec.Code, "%s: %s", name, rec.Body.String())
+		tasks.written = taskOf(6, true)
+		rec = d.as(t, bears, r[0], r[1], r[2])
+		assert.Equal(t, http.StatusForbidden, rec.Code, name)
+		assert.NotContains(t, rec.Body.String(), "Their title", name)
+	}
+
+	draft := `{"id":"` + uuid.NewString() + `","title":"Count"}`
+	tasks.written = taskOf(1, true)
+	rec := d.as(t, bears, http.MethodPost, "/tasks", draft)
+	assert.Equal(t, http.StatusCreated, rec.Code, "it holds what the run sent: %s", rec.Body.String())
+	tasks.written = taskOf(3, true)
+	rec = d.as(t, bears, http.MethodPost, "/tasks", draft)
+	assert.Equal(t, http.StatusForbidden, rec.Code, "the draft was sent before, and others wrote since")
+	rec = d.as(t, byPerson, http.MethodPost, "/tasks", draft)
+	assert.Equal(t, http.StatusCreated, rec.Code)
+	assert.Len(t, d.held.marked, 1)
+}
+
+// TestRun_WhatATaskHoldsIsHeldEach: a question by its own mark and its
+// answer's, a comment by its own, and a move by the task's.
+func TestRun_WhatATaskHoldsIsHeldEach(t *testing.T) {
+	d, tasks := newRunTasks(t)
+	one, asker := "/tasks/"+uuid.NewString(), userGRNOf("member-sub").String()
+	asked := func(id string, question, answer bool) task.Asked {
+		return task.Asked{ID: id, By: asker, Question: rules.Question{Text: id}, Outside: question,
+			Answer: &task.Answered{Words: "of " + id, By: asker, Outside: answer}}
+	}
+	tasks.now.Questions = []task.Asked{asked("q-ours", false, false), asked("q-theirs", true, false), asked("q-answered", false, true)}
+	tasks.comments = []task.Comment{{ID: "c1", By: asker, Body: "c-ours"}, {ID: "c2", By: asker, Body: "c-theirs", Outside: true}}
+	tasks.moves = []task.Moved{{ID: "m1", Note: "m-theirs", Outside: true}, {ID: "m2", Note: "m-first", Outside: true}}
+
+	for path, want := range map[string]struct {
+		given, held []string
+	}{
+		one + "/questions": {[]string{"q-ours"}, []string{"q-theirs", "q-answered"}},
+		one + "/comments":  {[]string{"c-ours"}, []string{"c-theirs"}},
+		one + "/moves":     {nil, []string{"m-theirs", "m-first"}},
+	} {
+		rec := d.as(t, byItself, http.MethodGet, path, "")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		for _, words := range want.given {
+			assert.Contains(t, rec.Body.String(), words)
+		}
+		for _, words := range want.held {
+			assert.NotContains(t, rec.Body.String(), words)
+		}
+		assert.Equal(t, strconv.Itoa(len(want.held)), rec.Header().Get(leftOut), path)
+		assert.Empty(t, d.held.marked)
+
+		rec = d.as(t, byPerson, http.MethodGet, path, "")
+		for _, words := range slices.Concat(want.given, want.held) {
+			assert.Contains(t, rec.Body.String(), words)
+		}
+		assert.Len(t, d.held.marked, 1, path)
+	}
+
+	for _, r := range [][3]string{
+		{http.MethodPost, one + "/comments", `{"id":"` + uuid.NewString() + `","body":"mine"}`},
+		{http.MethodPatch, one + "/comments/c1", `{"body":"mine"}`},
+	} {
+		rec := d.as(t, byItself, r[0], r[1], r[2])
+		assert.Contains(t, rec.Body.String(), "mine", "its own words are answered")
+		assert.Empty(t, d.held.marked)
+	}
+}
+
+// TestRun_AConflictTellsAQuestionByItsMark: the refusal of an answer
+// holds the question and the answer it has.
+func TestRun_AConflictTellsAQuestionByItsMark(t *testing.T) {
+	d, tasks := newRunTasks(t)
+	asker := userGRNOf("member-sub").String()
+	tasks.now, tasks.refuses = taskOf(4, false), task.ErrAnswered
+	path := "/tasks/" + uuid.NewString() + "/questions/q/answer"
+	for _, outside := range []bool{false, true} {
+		tasks.now.Questions = []task.Asked{{ID: "q", By: asker, Question: rules.Question{Text: "their question"},
+			Answer: &task.Answered{Words: "their answer", By: asker, Outside: outside}}}
+		rec := d.as(t, byItself, http.MethodPost, path, `{"words":"Yes"}`)
+		assert.Equal(t, http.StatusConflict, rec.Code)
+		assert.Equal(t, !outside, strings.Contains(rec.Body.String(), "their answer"))
+		assert.Empty(t, d.held.marked)
+		rec = d.as(t, byPerson, http.MethodPost, path, `{"words":"Yes"}`)
+		assert.Contains(t, rec.Body.String(), "their answer")
+		assert.Len(t, d.held.marked, map[bool]int{true: 1}[outside])
+	}
 }

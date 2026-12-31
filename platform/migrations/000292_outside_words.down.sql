@@ -34,6 +34,7 @@ DROP FUNCTION page_marked();
 DROP FUNCTION words_mark_rises();
 DROP FUNCTION words_marked();
 DROP FUNCTION words_mark(text);
+ALTER TABLE bot_runs DROP COLUMN by_person;
 ALTER TABLE cowork_nodes DROP COLUMN outside;
 ALTER TABLE cowork_comments DROP COLUMN outside;
 ALTER TABLE messages DROP COLUMN outside;
