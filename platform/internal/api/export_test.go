@@ -105,3 +105,15 @@ func BotOperations() []string {
 	}
 	return out
 }
+
+// RowOperations names those of the table that say themselves which of what
+// they answer is marked.
+func RowOperations() []string {
+	var out []string
+	for route, does := range botOperations {
+		if does == givesRows {
+			out = append(out, route)
+		}
+	}
+	return out
+}

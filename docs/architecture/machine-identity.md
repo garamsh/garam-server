@@ -647,17 +647,22 @@ conversation or a task hands from one run to the next is not built**
 ([ADR-0475](./adr/0475-a-bots-run-is-a-row-garam-makes-that-says-who-asked-and-whether-outside-words-are-in-it-and-one-rule-over-the-inbox-starts-a-clusters-bot.md) decisions 4 and 5).
 
 - **A column `outside` says whether outside words are in a row** of a
-  page, a page's comment, a message, a bot's or a team's mail, a task and
-  its comments, questions and answers. NULL is not known, and is read as
-  true. What is written into a page beside its row, such as a live edit,
-  a file or an answer, marks the page. Each write of a task but a comment
+  page, a page's comment, an upload, a message, the mail of a bot, of a
+  seat that no bot is in or of a team, a task and its comments, questions
+  and answers. NULL is not known, and is read as true. What is written
+  into a page beside its row, such as a live edit or an answer, marks the
+  page. An upload bears the mark of whoever began it, sent a part or
+  ended it, and hands it to its page. Each write of a task but a comment
   marks the task, so its mark holds for its moves too.
+- **What was there before the column** is false where people alone wrote
+  it, in the organization still or not, and not known anywhere else.
 - **Triggers set it by who writes**, which the transaction's setting
   `garam.writer` says and `platform/internal/outside` carries from the
-  request: a member's own session writes false, a run its own mark, and
-  anything else NULL. A run's row is locked for the write, so its mark
-  does not rise in between. Nothing lowers a mark, and sealing the same
-  words again changes none.
+  request: a member's own session and garam itself write false, a run its
+  own mark, and anything else NULL. A job that only moves words, as mail
+  that waited at a seat, names nobody and keeps the marks. A run's row is
+  locked for the write, so its mark does not rise in between. Nothing
+  lowers a mark, and sealing the same words again changes none.
 - **A table says what each operation that takes a bot's token gives**
   (`botOperations` in `platform/internal/api`): nobody's words, or words
   with a mark each. What is not in it is as marked, and a test fails for
@@ -665,12 +670,15 @@ conversation or a task hands from one run to the next is not built**
 - **A run a person began is marked before it is answered marked words.**
   One nobody wrote the turn of is not given them: a list leaves them out
   and says how many in `Garam-Outside-Left-Out`, one thing is refused
-  with `bot.outside_words`, and a write is answered what it sent. A
-  handler that says nothing of the mark of its answer is answered as an
-  internal error, for a run alone.
+  with `bot.outside_words`, and a write is answered what it sent. A write
+  into a page's task answers every run that is not marked so, as the
+  words of such a task have no mark each. The mark is read in one
+  statement with the words, or after them. A handler that says nothing of
+  the mark of its answer is answered as an internal error, for a run
+  alone.
 - **Such a run writes no task that is marked**, since a write answers the
-  whole task. It is answered one it marked itself, as long as nobody
-  else wrote to it meanwhile.
+  whole task. It is answered one it marked itself, as long as nobody else
+  wrote to it meanwhile.
 
 ## The issuer
 

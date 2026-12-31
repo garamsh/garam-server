@@ -220,28 +220,43 @@ func notMarked(r *http.Request, nodes []document.Node) []document.Node {
 
 func markedNode(n document.Node) bool { return n.Outside }
 
-// named is which of the pages ids are named beside an answer, as the
-// pages above one are: for a run nobody wrote the turn of none that is
-// marked, and any other run is marked by one.
-func (s *Server) named(r *http.Request, c *caller, ids []string) ([]string, error) {
+// nameable reports whether what one page is called, and what it calls
+// its fields, may stand beside an answer: for a run nobody wrote the turn
+// of not where the page is marked, and any other run is marked by it.
+func (s *Server) nameable(r *http.Request, marked bool) (bool, error) {
 	at := forRun(r)
-	if at == nil {
+	if at == nil || !marked {
+		return true, nil
+	}
+	if at.run.Kind.ByItself() {
+		return false, nil
+	}
+	return true, s.marks(r, at)
+}
+
+// named is which of the pages ids are nameable. Their marks are read
+// here, so what they are called is read before.
+func (s *Server) named(r *http.Request, c *caller, ids []string) ([]string, error) {
+	if forRun(r) == nil || len(ids) == 0 {
 		return ids, nil
 	}
+	marks, err := s.cowork.MarkedPages(r.Context(), c.org, ids)
+	if err != nil {
+		return nil, err
+	}
 	kept := make([]string, 0, len(ids))
-	marked := false
 	for _, id := range ids {
-		n, err := s.cowork.Node(r.Context(), c.org, id)
-		if errorx.IsKind(err, errorx.KindNotFound) || err == nil && n.Outside && at.run.Kind.ByItself() {
+		marked, there := marks[id]
+		if !there {
 			continue
 		}
+		may, err := s.nameable(r, marked)
 		if err != nil {
 			return nil, err
 		}
-		kept, marked = append(kept, id), marked || n.Outside
-	}
-	if marked {
-		return kept, s.marks(r, at)
+		if may {
+			kept = append(kept, id)
+		}
 	}
 	return kept, nil
 }
@@ -262,6 +277,18 @@ func saysOwn(r *http.Request) {
 func withholds(r *http.Request) bool {
 	at := forRun(r)
 	return at != nil && at.run.Kind.ByItself()
+}
+
+// ownAlone reports whether a write whose words garam keeps no mark of is
+// answered with what was sent alone, and says so of the answer: to who is
+// told no more ([tells]), and to a run that is not marked.
+func (s *Server) ownAlone(r *http.Request, u *user.User) bool {
+	at := forRun(r)
+	if at == nil {
+		return !tells(u)
+	}
+	at.said = true
+	return !tells(u) || !at.run.Outside || at.run.Kind.ByItself()
 }
 
 // tellsOf is [tells] of an answer to a write that marked says bears the

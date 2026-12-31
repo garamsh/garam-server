@@ -206,7 +206,7 @@ func (q *Queries) FinishPieces(ctx context.Context, blobID pgtype.UUID) error {
 }
 
 const getBlob = `-- name: GetBlob :one
-SELECT id, org_grn, page_id, under_id, replaces, over_version, size, state, started_by, created_at, expires_at, key_version, file_key, name, media_type FROM cowork_blobs WHERE org_grn = $1 AND id = $2
+SELECT id, org_grn, page_id, under_id, replaces, over_version, size, state, started_by, created_at, expires_at, key_version, file_key, name, media_type, outside FROM cowork_blobs WHERE org_grn = $1 AND id = $2
 `
 
 type GetBlobParams struct {
@@ -233,12 +233,13 @@ func (q *Queries) GetBlob(ctx context.Context, arg GetBlobParams) (CoworkBlob, e
 		&i.FileKey,
 		&i.Name,
 		&i.MediaType,
+		&i.Outside,
 	)
 	return i, err
 }
 
 const getStartedBlob = `-- name: GetStartedBlob :one
-SELECT id, org_grn, page_id, under_id, replaces, over_version, size, state, started_by, created_at, expires_at, key_version, file_key, name, media_type FROM cowork_blobs
+SELECT id, org_grn, page_id, under_id, replaces, over_version, size, state, started_by, created_at, expires_at, key_version, file_key, name, media_type, outside FROM cowork_blobs
 WHERE org_grn = $1 AND id = $2 AND started_by = $3 AND (state = 'finished' OR expires_at > now())
 `
 
@@ -268,6 +269,7 @@ func (q *Queries) GetStartedBlob(ctx context.Context, arg GetStartedBlobParams) 
 		&i.FileKey,
 		&i.Name,
 		&i.MediaType,
+		&i.Outside,
 	)
 	return i, err
 }
@@ -444,7 +446,7 @@ func (q *Queries) LockPiece(ctx context.Context, arg LockPieceParams) (LockPiece
 }
 
 const lockUpload = `-- name: LockUpload :one
-SELECT id, org_grn, page_id, under_id, replaces, over_version, size, state, started_by, created_at, expires_at, key_version, file_key, name, media_type FROM cowork_blobs
+SELECT id, org_grn, page_id, under_id, replaces, over_version, size, state, started_by, created_at, expires_at, key_version, file_key, name, media_type, outside FROM cowork_blobs
 WHERE org_grn = $1 AND id = $2 AND started_by = $3 AND (state = 'finished' OR expires_at > now())
 FOR UPDATE
 `
@@ -474,6 +476,7 @@ func (q *Queries) LockUpload(ctx context.Context, arg LockUploadParams) (CoworkB
 		&i.FileKey,
 		&i.Name,
 		&i.MediaType,
+		&i.Outside,
 	)
 	return i, err
 }

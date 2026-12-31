@@ -39,10 +39,6 @@ func (s *Server) GetCoworkFile(w http.ResponseWriter, r *http.Request, orgSlug a
 		writeError(w, err)
 		return
 	}
-	if err := s.pageGiven(r, c, id, in); err != nil {
-		writeError(w, err)
-		return
-	}
 	version := 0
 	if params.Version != nil {
 		if version = *params.Version; version < 1 {
@@ -57,6 +53,9 @@ func (s *Server) GetCoworkFile(w http.ResponseWriter, r *http.Request, orgSlug a
 	}
 	defer release()
 	f, err := s.cowork.File(r.Context(), c.org, id, in.home, version)
+	if err == nil {
+		err = s.givenOne(r, f.Outside)
+	}
 	if err != nil {
 		writeError(w, err)
 		return

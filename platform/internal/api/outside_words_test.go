@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"iter"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -99,6 +100,16 @@ func (s *runCowork) PageTitles(_ context.Context, _ grn.GRN, ids []string) (map[
 	return out, nil
 }
 
+func (s *runCowork) MarkedPages(_ context.Context, _ grn.GRN, ids []string) (map[string]bool, error) {
+	out := map[string]bool{}
+	for _, id := range ids {
+		if n, there := s.nodes[id]; there {
+			out[id] = n.Outside
+		}
+	}
+	return out, nil
+}
+
 func (s *runCowork) Comments(context.Context, document.CommentsOn, document.CommentQuery) (document.CommentList, error) {
 	l := s.comments
 	l.Comments, l.Threads = slices.Clone(l.Comments), slices.Clone(l.Threads)
@@ -139,6 +150,13 @@ func (s *runCowork) Upload(context.Context, grn.GRN, string, string) (document.U
 
 func (s *runCowork) HoldPiece(document.Way, grn.GRN, string, string) (func(), error) {
 	return func() {}, nil
+}
+
+func (s *runCowork) File(_ context.Context, _ grn.GRN, id, _ string, _ int) (document.File, error) {
+	return document.File{Name: "plan.txt", MediaType: "text/plain", Size: 4, Tag: "t", Outside: s.nodes[id].Outside,
+		Read: func(context.Context, int64, int64) iter.Seq2[[]byte, error] {
+			return func(yield func([]byte, error) bool) { yield([]byte("plan"), nil) }
+		}}, nil
 }
 
 func (s *runCowork) FinishUpload(context.Context, grn.GRN, string, string) (document.Node, error) {
@@ -189,7 +207,7 @@ func (d runReading) as(t *testing.T, run botrun.Standing, method, path, body str
 	d.held.marked = nil
 	return d.send(t, method, d.f.path(path), body,
 		d.issueRun(t, run.ID, org.ActionDocumentRead, org.ActionDocumentWrite, org.ActionDocumentComment, message.ActionSend,
-			org.ActionTaskRead, org.ActionTaskWrite), d.proving)
+			org.ActionTaskRead, org.ActionTaskWrite, org.ActionProductRead), d.proving)
 }
 
 var (

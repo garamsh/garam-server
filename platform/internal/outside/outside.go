@@ -17,6 +17,9 @@ import (
 // changes none of them, so the mark stays as it is.
 const Kept = "kept"
 
+// Garam is the writer of words that are garam's own and hold nobody's.
+const Garam = "garam"
+
 type key struct{}
 
 // WithWriter is ctx with a place for who writes in it, nobody named yet.
@@ -33,6 +36,13 @@ func Passing(ctx context.Context) context.Context {
 	return ctx
 }
 
+// ByGaram is ctx of a pass that writes garam's own words.
+func ByGaram(ctx context.Context) context.Context {
+	ctx = WithWriter(ctx)
+	name(ctx, Garam)
+	return ctx
+}
+
 // ByPerson names a person who writes with their own session.
 func ByPerson(ctx context.Context, person grn.GRN) { name(ctx, person.String()) }
 
@@ -46,8 +56,8 @@ func name(ctx context.Context, writer string) {
 	}
 }
 
-// Writer is who writes in ctx, empty where that is not known: [Kept], a
-// person's GRN or a run's ID.
+// Writer is who writes in ctx, empty where that is not known: [Kept],
+// [Garam], a person's GRN or a run's ID.
 func Writer(ctx context.Context) string {
 	if at, ok := ctx.Value(key{}).(*atomic.Pointer[string]); ok {
 		if writer := at.Load(); writer != nil {

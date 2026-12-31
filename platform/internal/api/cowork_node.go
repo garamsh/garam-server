@@ -272,14 +272,17 @@ func (s *Server) legacyNodes(r *http.Request, c *caller, nodes []document.Node) 
 }
 
 // shownParent is parentOf for an answer, which the names of its fields
-// are in: nil for a run of a bot that is not given it ([Server.named]).
+// are in: nil for a run of a bot that is not given it ([Server.nameable]).
 func (s *Server) shownParent(r *http.Request, c *caller, n document.Node, cache map[string]*document.Node) *document.Node {
-	if n.Parent != "" {
-		if shown, err := s.named(r, c, []string{n.Parent}); err != nil || len(shown) == 0 {
-			return nil
-		}
+	p := s.parentOf(r, c, n, cache)
+	if p == nil {
+		return nil
 	}
-	return s.parentOf(r, c, n, cache)
+	if may, err := s.nameable(r, p.Outside); err != nil || !may {
+		cache[n.Parent] = nil
+		return nil
+	}
+	return p
 }
 
 func (s *Server) parentOf(r *http.Request, c *caller, n document.Node, cache map[string]*document.Node) *document.Node {
@@ -638,6 +641,9 @@ func (s *Server) ListCoworkNodes(w http.ResponseWriter, r *http.Request, orgSlug
 		return
 	}
 	nodes, next, err := s.readableChildren(r, c, parent, document.Without{}, p)
+	if err == nil {
+		nodes, err = asGiven(s, r, nodes, markedNode)
+	}
 	if err != nil {
 		writeError(w, err)
 		return
@@ -1068,7 +1074,12 @@ func (s *Server) PushCoworkLive(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
-	if !tells(c.user) {
+	told, err := s.tellsOf(r, c.user, pushed.Node.Outside)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if !told {
 		writeJSON(w, http.StatusOK, apigen.CoworkLivePush{Node: said{}.node(pushed.Node), Revision: pushed.Revision})
 		return
 	}

@@ -1244,6 +1244,10 @@ FROM cowork_nodes n
 WHERE n.org_grn = @org_grn AND n.id = ANY(@ids::uuid[]) AND n.trashed_at IS NULL
   AND (n.reserved IS NOT NULL OR NOT EXISTS (SELECT 1 FROM up WHERE up.page = n.id AND up.in_memory));
 
+-- name: MarkedPages :many
+-- Which of the pages bear the mark of outside words.
+SELECT id, coalesce(outside, true)::boolean AS outside FROM cowork_nodes WHERE org_grn = @org_grn AND id = ANY(@ids::uuid[]);
+
 -- name: PageToGive :one
 SELECT n.kind, (n.trashed_at IS NOT NULL)::boolean AS trashed,
        (SELECT count(*) FROM cowork_shares s WHERE s.node_id = n.id) AS shares

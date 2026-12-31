@@ -356,6 +356,9 @@ type NodeStore interface {
 	// neither, or whose title does not open, is left out. Who may read
 	// each is the caller's to ask.
 	PageTitles(ctx context.Context, org grn.GRN, ids []string) (map[string]string, error)
+	// MarkedPages answers, by its ID, of each page of ids that is there
+	// whether outside words are in it.
+	MarkedPages(ctx context.Context, org grn.GRN, ids []string) (map[string]bool, error)
 	// Node answers a page with its body and its runs.
 	Node(ctx context.Context, org grn.GRN, id string) (Node, error)
 	CreateNode(ctx context.Context, org grn.GRN, author string, d NodeDraft) (Node, error)

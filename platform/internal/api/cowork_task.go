@@ -312,9 +312,9 @@ func (s *Server) originOf(r *http.Request, c *caller, text string) (string, erro
 	case o.Kind != cowork.OriginPage:
 		held, err = s.cowork.HoldsOrigin(r.Context(), c.org, c.user.GRN.String(), o)
 	case o.ID != "":
-		var blocks []document.Block
-		_, blocks, err = s.cowork.Blocks(r.Context(), c.org, o.Page, "")
-		held = slices.ContainsFunc(blocks, func(b document.Block) bool { return b.ID == o.ID })
+		var page document.PageBlocks
+		page, err = s.cowork.Blocks(r.Context(), c.org, o.Page, "")
+		held = slices.ContainsFunc(page.Blocks, func(b document.Block) bool { return b.ID == o.ID })
 	}
 	if err != nil {
 		return "", err
@@ -418,7 +418,7 @@ func (s *Server) CreateCoworkTask(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
-	if !tells(c.user) {
+	if s.ownAlone(r, c.user) {
 		s.writeSaidTask(w, r, c, http.StatusCreated, made.ID, saidTask{title: d.Page.Title, assignee: d.Assignee, requestedBy: d.RequestedBy, to: d.Assignee})
 		return
 	}
@@ -528,7 +528,7 @@ func (s *Server) ListCoworkQuestions(w http.ResponseWriter, r *http.Request, org
 // writeQuestionRefusal answers err with the question as it stands where
 // its own state is why, so whoever came second reads the answer.
 func (s *Server) writeQuestionRefusal(w http.ResponseWriter, r *http.Request, c *caller, stands *document.Asked, err error) {
-	if stands == nil || !tells(c.user) || !errors.Is(err, document.ErrAnswered) && !errors.Is(err, document.ErrQuestionWithdrawn) {
+	if stands == nil || s.ownAlone(r, c.user) || !errors.Is(err, document.ErrAnswered) && !errors.Is(err, document.ErrQuestionWithdrawn) {
 		writeError(w, err)
 		return
 	}
@@ -576,6 +576,10 @@ func (s *Server) AnswerCoworkQuestion(w http.ResponseWriter, r *http.Request, or
 		s.writeQuestionRefusal(w, r, c, stands, err)
 		return
 	}
+	if forRun(r) != nil && s.ownAlone(r, c.user) {
+		s.writeSaidTask(w, r, c, http.StatusOK, id, saidTask{})
+		return
+	}
 	s.writeTask(w, r, c, http.StatusOK, id)
 }
 
@@ -591,7 +595,7 @@ func (s *Server) WithdrawCoworkQuestion(w http.ResponseWriter, r *http.Request, 
 		s.writeQuestionRefusal(w, r, c, stands, err)
 		return
 	}
-	if !tells(c.user) {
+	if s.ownAlone(r, c.user) {
 		s.writeSaidTask(w, r, c, http.StatusOK, id, saidTask{})
 		return
 	}
@@ -699,7 +703,7 @@ func (s *Server) MoveCoworkTask(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
-	if !tells(c.user) {
+	if s.ownAlone(r, c.user) {
 		x := saidTask{to: step.To, note: step.Note}
 		if step.Move == cowork.MoveAssign {
 			x.assignee = step.To

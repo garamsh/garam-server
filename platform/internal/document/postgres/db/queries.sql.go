@@ -3923,6 +3923,41 @@ func (q *Queries) MarkTrashed(ctx context.Context, arg MarkTrashedParams) error 
 	return err
 }
 
+const markedPages = `-- name: MarkedPages :many
+SELECT id, coalesce(outside, true)::boolean AS outside FROM cowork_nodes WHERE org_grn = $1 AND id = ANY($2::uuid[])
+`
+
+type MarkedPagesParams struct {
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+type MarkedPagesRow struct {
+	ID      pgtype.UUID
+	Outside bool
+}
+
+// Which of the pages bear the mark of outside words.
+func (q *Queries) MarkedPages(ctx context.Context, arg MarkedPagesParams) ([]MarkedPagesRow, error) {
+	rows, err := q.db.Query(ctx, markedPages, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MarkedPagesRow
+	for rows.Next() {
+		var i MarkedPagesRow
+		if err := rows.Scan(&i.ID, &i.Outside); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const memoryPageID = `-- name: MemoryPageID :one
 
 SELECT id FROM cowork_nodes WHERE org_grn = $1 AND reserved = 'memory'

@@ -3,15 +3,19 @@ package integration_test
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/blob/memory"
 	"github.com/garamsh/garam-server/platform/internal/botrun"
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/message"
@@ -248,7 +252,7 @@ func TestOutsideWords_EveryTableWithAMarkSetsItAndHoldsIt(t *testing.T) {
 		seen++
 	}
 	require.NoError(t, rows.Err())
-	assert.Equal(t, 9, seen)
+	assert.Equal(t, 11, seen)
 }
 
 func TestOutsideWords_CommentsAndMailBearTheMark(t *testing.T) {
@@ -270,6 +274,9 @@ func TestOutsideWords_CommentsAndMailBearTheMark(t *testing.T) {
 		in, err := w.store.Send(ctx, w.bot, w.sender, "a letter")
 		require.NoError(t, err)
 		assert.Equal(t, want, in.Outside, "a letter")
+		told, err := w.store.Send(outside.ByGaram(t.Context()), w.bot, w.sender, "The meeting starts now.")
+		require.NoError(t, err)
+		assert.False(t, told.Outside, "what garam says itself")
 		back, err := w.store.Reply(ctx, w.bot, in.ID, "a reply")
 		require.NoError(t, err)
 		assert.Equal(t, want, back.Outside, "a reply to it")
@@ -426,4 +433,121 @@ func TestOutsideWords_ARunIsNotMarkedUnderAWriteOfIt(t *testing.T) {
 	require.Error(t, w.runs.Mark(wait, run), "it waits for the write")
 	require.NoError(t, tx.Commit(t.Context()))
 	assert.NoError(t, w.runs.Mark(t.Context(), run))
+}
+
+// TestOutsideWords_AFileBearsTheMarkOfEveryOneThatSentIt: an upload is
+// sent by several calls, which may be of several runs.
+func TestOutsideWords_AFileBearsTheMarkOfEveryOneThatSentIt(t *testing.T) {
+	w := newMarkWorld(t, "markfile")
+	w.docs = w.docs.WithFiles(filesIn(memory.New()))
+	bot := w.bot.String()
+	send := func(start, part, finish context.Context, d document.UploadDraft) document.Node {
+		t.Helper()
+		data := randomBytes(9)
+		d.Size = int64(len(data))
+		u, err := w.docs.StartUpload(start, w.org, bot, d)
+		require.NoError(t, err)
+		require.NoError(t, w.docs.PutUploadPart(part, w.org, bot, u.ID, 0, data))
+		n, err := w.docs.FinishUpload(finish, w.org, bot, u.ID)
+		require.NoError(t, err)
+		return n
+	}
+	clean, marked, unknown := w.clean(), w.marked(), w.run("")
+	for name, c := range map[string]struct {
+		start, part, finish context.Context
+		want                *bool
+	}{
+		"clean runs":               {clean, w.clean(), clean, new(false)},
+		"a marked run started it":  {marked, clean, clean, new(true)},
+		"a marked run sent a part": {clean, marked, clean, new(true)},
+		"a marked run finished it": {clean, clean, marked, new(true)},
+		"nobody knows who sent it": {clean, unknown, clean, nil},
+	} {
+		n := send(c.start, c.part, c.finish, document.UploadDraft{Name: "plan.txt"})
+		assert.Equal(t, c.want, w.mark(n.ID), name)
+		read := c.want == nil || *c.want
+		assert.Equal(t, read, n.Outside, "%s: it is read as", name)
+		f, err := w.docs.File(t.Context(), w.org, n.ID, "", 0)
+		require.NoError(t, err)
+		assert.Equal(t, read, f.Outside, "%s: its file is read as", name)
+	}
+
+	first := send(clean, clean, clean, document.UploadDraft{Name: "plan.txt"})
+	second := send(clean, marked, clean, document.UploadDraft{Name: "plan.txt", Page: first.ID, Version: first.Version})
+	assert.True(t, second.Outside, "a file put in the place of one")
+	assert.Equal(t, new(true), w.mark(first.ID))
+}
+
+// TestOutsideWords_MailLeftAtASeatKeepsItsMark: a person puts the bot in
+// the seat, and has written none of what waited there.
+func TestOutsideWords_MailLeftAtASeatKeepsItsMark(t *testing.T) {
+	w := newSeatWorld(t, "markseat")
+	runs := botRunWorld{registrationWorld: w.registrationWorld, t: t, runs: botrunpg.New(w.pool)}
+	runs.bot = activeRegistration(t, w.registrationWorld, w.sender).GRN
+	runs.session = runs.signIn("markseat")
+	m := markWorld{botRunWorld: runs}
+	made := w.make(t)
+	want := map[string]*bool{}
+	for body, c := range map[string]struct {
+		ctx  context.Context
+		mark *bool
+	}{"clean": {m.person(w.sender), new(false)}, "marked": {m.marked(), new(true)}, "unknown": {m.run(""), nil}} {
+		left, err := w.seats.Leave(c.ctx, w.org, made.GRN, w.sender, body)
+		require.NoError(t, err)
+		want[left.ID] = c.mark
+	}
+	asked := w.ask(t, made, w.owner)
+	mine, err := w.seats.Accept(m.person(w.owner), w.org, w.owner, asked.Request.ID, acceptance(asked.Last.Number, laptop))
+	require.NoError(t, err)
+
+	got := map[string]*bool{}
+	rows, err := w.pool.Query(t.Context(), `SELECT id, outside FROM registered_bot_mail WHERE bot_grn = $1`, mine.Bot.String())
+	require.NoError(t, err)
+	var id string
+	var mark *bool
+	_, err = pgx.ForEachRow(rows, []any{&id, &mark}, func() error { got[id] = mark; return nil })
+	require.NoError(t, err)
+	assert.Equal(t, want, got)
+}
+
+// TestOutsideWords_WhatWasThereIsReadByWhoWroteIt runs the migration that
+// fills the marks over rows of before.
+func TestOutsideWords_WhatWasThereIsReadByWhoWroteIt(t *testing.T) {
+	w := newMarkWorld(t, "markold")
+	step := func(name string) {
+		t.Helper()
+		sql, err := os.ReadFile(migrationsDir(t) + "/000294_outside_words_of_before." + name + ".sql")
+		require.NoError(t, err)
+		execSQL(t, w.pool, string(sql))
+	}
+	left := grnOf("user", "markold-gone")
+	require.NoError(t, w.users.Create(t.Context(), user.New(left, "Gone")))
+	made := func(author string) string {
+		t.Helper()
+		n, err := w.docs.CreateNode(t.Context(), w.org, author, document.NodeDraft{Title: "Plan", Kind: document.NodePage, Body: text("one\n")})
+		require.NoError(t, err)
+		return n.ID
+	}
+	member, gone, bots, edited := made(w.owner.String()), made(left.String()), made(w.bot.String()), made(w.owner.String())
+	_, err := w.docs.ChangeNode(t.Context(), w.org, w.bot.String(), edited, document.NodeChange{Version: 1, Body: text("two\n")})
+	require.NoError(t, err)
+	_, err = w.docs.ChangeNode(t.Context(), w.org, w.owner.String(), edited, document.NodeChange{Version: 2, Body: text("three\n")})
+	require.NoError(t, err)
+	marked := w.page(w.marked(), document.NodeDraft{}).ID
+	letter, err := w.store.Send(t.Context(), w.bot, w.sender, "a letter")
+	require.NoError(t, err)
+
+	step("down")
+	step("up")
+
+	for id, want := range map[string]*bool{member: new(false), gone: new(false), bots: nil, edited: nil, marked: new(true)} {
+		assert.Equal(t, want, w.mark(id), map[string]string{
+			member: "a member's", gone: "one who has left", bots: "a bot's", edited: "one that a bot changed", marked: "one with a mark",
+		}[id])
+	}
+	var mail *bool
+	require.NoError(t, w.pool.QueryRow(t.Context(), `SELECT outside FROM registered_bot_mail WHERE id = $1`, letter.ID).Scan(&mail))
+	assert.Equal(t, new(false), mail)
+	_, err = w.pool.Exec(t.Context(), `UPDATE cowork_nodes SET outside = false WHERE id = $1`, marked)
+	assert.ErrorContains(t, err, "not taken back")
 }

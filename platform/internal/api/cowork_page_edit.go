@@ -66,25 +66,6 @@ func (s *Server) coworkPastOn(r *http.Request, orgSlug apigen.Org, action, id st
 // may change them, where that changes before it is made.
 const grantTries = 3
 
-// pageGiven is [Server.givenOne] of the page id, or of the page of a
-// memory, before its blocks or its file are answered.
-func (s *Server) pageGiven(r *http.Request, c *caller, id string, in memory) error {
-	if forRun(r) == nil {
-		return nil
-	}
-	var n document.Node
-	var err error
-	if in.home != "" {
-		n, err = s.cowork.MemoryNode(r.Context(), c.org, in.bot, id)
-	} else {
-		n, err = s.cowork.Node(r.Context(), c.org, id)
-	}
-	if err != nil {
-		return err
-	}
-	return s.givenOne(r, n.Outside)
-}
-
 // granted runs do with the pages a revert or a take-back of the page id
 // may change that the policy service lets the caller write, each asked
 // on its own. do refuses a page that is not among them, and is run
@@ -173,17 +154,16 @@ func (s *Server) ListCoworkPageBlocks(w http.ResponseWriter, r *http.Request, or
 		writeError(w, err)
 		return
 	}
-	if err := s.pageGiven(r, c, id, in); err != nil {
-		writeError(w, err)
-		return
+	page, err := s.cowork.Blocks(r.Context(), c.org, id, in.home)
+	if err == nil {
+		err = s.givenOne(r, page.Outside)
 	}
-	version, blocks, err := s.cowork.Blocks(r.Context(), c.org, id, in.home)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	out := apigen.CoworkPageBlocks{Version: version, Blocks: make([]apigen.CoworkBlock, 0, len(blocks))}
-	for _, b := range blocks {
+	out := apigen.CoworkPageBlocks{Version: page.Version, Blocks: make([]apigen.CoworkBlock, 0, len(page.Blocks))}
+	for _, b := range page.Blocks {
 		out.Blocks = append(out.Blocks, apigen.CoworkBlock{Id: b.ID, Text: b.Text})
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -391,7 +371,7 @@ func (s *Server) NameCoworkPageVersion(w http.ResponseWriter, r *http.Request, o
 		return
 	}
 	v, err := s.cowork.NameVersion(r.Context(), c.org, id, in.home, version, body.Name)
-	if err == nil && !tells(c.user) {
+	if err == nil && s.ownAlone(r, c.user) {
 		v = document.NodeVersion{Version: v.Version, Kind: v.Kind, Name: body.Name, Authors: []string{}}
 	}
 	if err == nil {
