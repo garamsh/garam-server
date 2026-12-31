@@ -190,3 +190,6 @@ WHERE org_grn = @org_grn AND task_id = @task_id AND id = @id;
 
 -- name: DeleteComment :exec
 DELETE FROM task_comments WHERE org_grn = @org_grn AND task_id = @task_id AND id = @id;
+
+-- name: ExportTasks :many
+SELECT id FROM tasks WHERE org_grn = @org_grn AND id > @after ORDER BY id LIMIT @most;

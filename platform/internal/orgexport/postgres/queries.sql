@@ -119,3 +119,15 @@ ORDER BY object_id LIMIT @most;
 
 -- name: ObjectsDeleted :exec
 DELETE FROM org_export_object_deletions WHERE object_id = ANY(@object_ids::uuid[]);
+
+-- What an organization's own file has of its connections, a page at a
+-- time: each row as the JSON it is there. Programs read these names
+-- (orgexport.FormatVersion).
+-- No secret, and no client's ID, is among them.
+-- name: ExportConnections :many
+SELECT c.name AS key, json_build_object('name', c.name, 'provider', c.provider, 'scopes', c.scopes, 'connectedBy', c.connected_by,
+    'connectedAt', c.connected_at, 'status', c.status, 'allBots', c.allow_all_bots, 'createdAt', c.created_at, 'updatedAt', c.updated_at,
+    'bots', ARRAY(SELECT b.bot_grn FROM connection_allowed_bots b WHERE b.org_grn = c.org_grn AND b.name = c.name ORDER BY b.bot_grn)) AS value
+FROM connections c
+WHERE c.org_grn = @org_grn AND c.name > @after::text
+ORDER BY c.name LIMIT @most;

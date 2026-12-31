@@ -160,6 +160,36 @@ func (q *Queries) DropFormerReaders(ctx context.Context, arg DropFormerReadersPa
 	return err
 }
 
+const exportTasks = `-- name: ExportTasks :many
+SELECT id FROM tasks WHERE org_grn = $1 AND id > $2 ORDER BY id LIMIT $3
+`
+
+type ExportTasksParams struct {
+	OrgGrn string
+	After  pgtype.UUID
+	Most   int32
+}
+
+func (q *Queries) ExportTasks(ctx context.Context, arg ExportTasksParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, exportTasks, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const firstMove = `-- name: FirstMove :one
 SELECT m.id, m.at, m.said, m.key_version FROM task_moves m
 WHERE m.org_grn = $1 AND m.task_id = $2

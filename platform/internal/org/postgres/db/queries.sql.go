@@ -506,12 +506,13 @@ func (q *Queries) DeletionStands(ctx context.Context, orgGrn string) (bool, erro
 }
 
 const exportGroups = `-- name: ExportGroups :many
-SELECT g.grn, g.name, g.parent_grn, g.contact_grn, g.roles, g.policies, g.created_at, g.updated_at,
-    (SELECT coalesce(jsonb_agg(jsonb_build_object('id', m.member_grn, 'joinedAt', m.joined_at) ORDER BY m.member_grn), '[]')
-     FROM group_members m WHERE m.group_grn = g.grn)::jsonb AS members,
-    (SELECT coalesce(jsonb_agg(jsonb_build_object('on', a.resource_grn, 'role', a.role, 'grantedBy', a.granted_by,
+SELECT g.grn AS key, json_strip_nulls(json_build_object('id', g.grn, 'name', g.name, 'parent', g.parent_grn, 'contact', g.contact_grn,
+    'roles', g.roles, 'policies', g.policies, 'createdAt', g.created_at, 'updatedAt', g.updated_at,
+    'members', (SELECT coalesce(json_agg(json_build_object('id', m.member_grn, 'joinedAt', m.joined_at) ORDER BY m.member_grn), '[]')
+        FROM group_members m WHERE m.group_grn = g.grn),
+    'grants', (SELECT coalesce(json_agg(json_build_object('on', a.resource_grn, 'role', a.role, 'grantedBy', a.granted_by,
         'grantedAt', a.granted_at) ORDER BY a.resource_grn), '[]')
-     FROM group_grants a WHERE a.group_grn = g.grn)::jsonb AS grants
+        FROM group_grants a WHERE a.group_grn = g.grn))) AS value
 FROM groups g
 WHERE g.org_grn = $1 AND g.grn > $2::text
 ORDER BY g.grn LIMIT $3
@@ -524,16 +525,8 @@ type ExportGroupsParams struct {
 }
 
 type ExportGroupsRow struct {
-	Grn        string
-	Name       string
-	ParentGrn  pgtype.Text
-	ContactGrn pgtype.Text
-	Roles      []string
-	Policies   []string
-	CreatedAt  pgtype.Timestamptz
-	UpdatedAt  pgtype.Timestamptz
-	Members    []byte
-	Grants     []byte
+	Key   string
+	Value []byte
 }
 
 func (q *Queries) ExportGroups(ctx context.Context, arg ExportGroupsParams) ([]ExportGroupsRow, error) {
@@ -545,18 +538,7 @@ func (q *Queries) ExportGroups(ctx context.Context, arg ExportGroupsParams) ([]E
 	var items []ExportGroupsRow
 	for rows.Next() {
 		var i ExportGroupsRow
-		if err := rows.Scan(
-			&i.Grn,
-			&i.Name,
-			&i.ParentGrn,
-			&i.ContactGrn,
-			&i.Roles,
-			&i.Policies,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.Members,
-			&i.Grants,
-		); err != nil {
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -568,7 +550,8 @@ func (q *Queries) ExportGroups(ctx context.Context, arg ExportGroupsParams) ([]E
 }
 
 const exportMembers = `-- name: ExportMembers :many
-SELECT m.user_grn, u.nickname, m.role, m.created_at, m.suspended_at
+SELECT m.user_grn AS key, json_strip_nulls(json_build_object('id', m.user_grn, 'name', u.nickname, 'role', m.role,
+    'joinedAt', m.created_at, 'suspendedAt', m.suspended_at)) AS value
 FROM org_members m JOIN users u ON u.grn = m.user_grn
 WHERE m.org_grn = $1 AND m.user_grn > $2::text
 ORDER BY m.user_grn LIMIT $3
@@ -581,11 +564,8 @@ type ExportMembersParams struct {
 }
 
 type ExportMembersRow struct {
-	UserGrn     string
-	Nickname    string
-	Role        string
-	CreatedAt   pgtype.Timestamptz
-	SuspendedAt pgtype.Timestamptz
+	Key   string
+	Value []byte
 }
 
 func (q *Queries) ExportMembers(ctx context.Context, arg ExportMembersParams) ([]ExportMembersRow, error) {
@@ -597,13 +577,7 @@ func (q *Queries) ExportMembers(ctx context.Context, arg ExportMembersParams) ([
 	var items []ExportMembersRow
 	for rows.Next() {
 		var i ExportMembersRow
-		if err := rows.Scan(
-			&i.UserGrn,
-			&i.Nickname,
-			&i.Role,
-			&i.CreatedAt,
-			&i.SuspendedAt,
-		); err != nil {
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -615,47 +589,26 @@ func (q *Queries) ExportMembers(ctx context.Context, arg ExportMembersParams) ([
 }
 
 const exportOrg = `-- name: ExportOrg :one
-SELECT name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month,
-    cowork_default_role, errands, bot_internet, bot_hosts
+SELECT json_strip_nulls(json_build_object('id', grn, 'name', name, 'createdAt', created_at, 'updatedAt', updated_at,
+    'ordersPerMonth', orders_per_month, 'ordersPerPersonDay', orders_per_person_day, 'botHoursPerMonth', bot_hours_per_month,
+    'documentsDefaultRole', cowork_default_role, 'errands', errands, 'botInternet', bot_internet, 'botHosts', bot_hosts)) AS value
 FROM orgs WHERE grn = $1
 `
 
-type ExportOrgRow struct {
-	Name               string
-	CreatedAt          pgtype.Timestamptz
-	UpdatedAt          pgtype.Timestamptz
-	OrdersPerMonth     pgtype.Int4
-	OrdersPerPersonDay pgtype.Int4
-	BotHoursPerMonth   pgtype.Int4
-	CoworkDefaultRole  string
-	Errands            bool
-	BotInternet        string
-	BotHosts           []string
-}
-
-// The rows of an organization's own file (ADR-0479 decision 4), a page
-// at a time.
-func (q *Queries) ExportOrg(ctx context.Context, orgGrn string) (ExportOrgRow, error) {
+// What an organization's own file has of it, a page at a time: each row
+// as the JSON it is there. Programs read these names
+// (orgexport.FormatVersion).
+func (q *Queries) ExportOrg(ctx context.Context, orgGrn string) ([]byte, error) {
 	row := q.db.QueryRow(ctx, exportOrg, orgGrn)
-	var i ExportOrgRow
-	err := row.Scan(
-		&i.Name,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.OrdersPerMonth,
-		&i.OrdersPerPersonDay,
-		&i.BotHoursPerMonth,
-		&i.CoworkDefaultRole,
-		&i.Errands,
-		&i.BotInternet,
-		&i.BotHosts,
-	)
-	return i, err
+	var value []byte
+	err := row.Scan(&value)
+	return value, err
 }
 
 const exportProjects = `-- name: ExportProjects :many
-SELECT p.grn, p.name, p.roles, p.policies, p.created_at, p.updated_at,
-    ARRAY(SELECT m.member_grn FROM project_members m WHERE m.project_grn = p.grn ORDER BY m.member_grn)::text[] AS members
+SELECT p.grn AS key, json_build_object('id', p.grn, 'name', p.name, 'roles', p.roles, 'policies', p.policies,
+    'createdAt', p.created_at, 'updatedAt', p.updated_at,
+    'members', ARRAY(SELECT m.member_grn FROM project_members m WHERE m.project_grn = p.grn ORDER BY m.member_grn)) AS value
 FROM projects p
 WHERE p.org_grn = $1 AND p.grn > $2::text
 ORDER BY p.grn LIMIT $3
@@ -668,13 +621,8 @@ type ExportProjectsParams struct {
 }
 
 type ExportProjectsRow struct {
-	Grn       string
-	Name      string
-	Roles     []string
-	Policies  []string
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
-	Members   []string
+	Key   string
+	Value []byte
 }
 
 func (q *Queries) ExportProjects(ctx context.Context, arg ExportProjectsParams) ([]ExportProjectsRow, error) {
@@ -686,15 +634,7 @@ func (q *Queries) ExportProjects(ctx context.Context, arg ExportProjectsParams) 
 	var items []ExportProjectsRow
 	for rows.Next() {
 		var i ExportProjectsRow
-		if err := rows.Scan(
-			&i.Grn,
-			&i.Name,
-			&i.Roles,
-			&i.Policies,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.Members,
-		); err != nil {
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

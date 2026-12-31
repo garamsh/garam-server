@@ -96,6 +96,50 @@ func (q *Queries) End(ctx context.Context, arg EndParams) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
+const exportConnections = `-- name: ExportConnections :many
+SELECT c.name AS key, json_build_object('name', c.name, 'provider', c.provider, 'scopes', c.scopes, 'connectedBy', c.connected_by,
+    'connectedAt', c.connected_at, 'status', c.status, 'allBots', c.allow_all_bots, 'createdAt', c.created_at, 'updatedAt', c.updated_at,
+    'bots', ARRAY(SELECT b.bot_grn FROM connection_allowed_bots b WHERE b.org_grn = c.org_grn AND b.name = c.name ORDER BY b.bot_grn)) AS value
+FROM connections c
+WHERE c.org_grn = $1 AND c.name > $2::text
+ORDER BY c.name LIMIT $3
+`
+
+type ExportConnectionsParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+type ExportConnectionsRow struct {
+	Key   string
+	Value []byte
+}
+
+// What an organization's own file has of its connections, a page at a
+// time: each row as the JSON it is there. Programs read these names
+// (orgexport.FormatVersion).
+// No secret, and no client's ID, is among them.
+func (q *Queries) ExportConnections(ctx context.Context, arg ExportConnectionsParams) ([]ExportConnectionsRow, error) {
+	rows, err := q.db.Query(ctx, exportConnections, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportConnectionsRow
+	for rows.Next() {
+		var i ExportConnectionsRow
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const fail = `-- name: Fail :exec
 UPDATE org_exports SET state = 'failed', failures = $1 WHERE id = $2
 `

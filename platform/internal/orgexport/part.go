@@ -2,6 +2,7 @@ package orgexport
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 
 	"github.com/garamsh/garam/lib/grn"
@@ -34,44 +35,71 @@ type Writer interface {
 // PageSize is how many rows one [Writer.Read] reads at most.
 const PageSize = 100
 
-// EachRow reads rows a page of PageSize at a time through w and gives
-// each to do. read answers those after the row whose key is after, in
-// the order of their keys, and from the first where after is empty.
-func EachRow[T any](ctx context.Context, w Writer, read func(ctx context.Context, after string) ([]T, error),
-	key func(T) string, do func(T) error,
-) error {
+// Page answers at most PageSize rows after the one whose key is after,
+// in the order of their keys, and from the first where after is empty.
+type Page[T any] func(ctx context.Context, after string) ([]T, error)
+
+// EachRow reads the rows of page through w and gives each to do. key is
+// a row's.
+func EachRow[T any](ctx context.Context, w Writer, page Page[T], key func(T) string, do func(T) error) error {
 	for after := ""; ; {
-		var page []T
+		var rows []T
 		err := w.Read(ctx, func(ctx context.Context) (err error) {
-			page, err = read(ctx, after)
+			rows, err = page(ctx, after)
 			return err
 		})
 		if err != nil {
 			return err
 		}
-		for _, row := range page {
+		for _, row := range rows {
 			if err := do(row); err != nil {
 				return err
 			}
 		}
-		if len(page) < PageSize {
+		if len(rows) < PageSize {
 			return nil
 		}
-		after = key(page[len(page)-1])
+		after = key(rows[len(rows)-1])
 	}
 }
 
-// ListRows writes the file name of w as the list of what as makes of
-// each row, read as [EachRow] reads them.
-func ListRows[T any](ctx context.Context, w Writer, name string, read func(ctx context.Context, after string) ([]T, error),
-	key func(T) string, as func(T) any,
-) error {
+// Row is a row of a table as the JSON it is in the file.
+type Row struct {
+	Key   string
+	Value []byte
+}
+
+// AsRows are the rows a query answered under the names of a [Row].
+func AsRows[T ~struct {
+	Key   string
+	Value []byte
+}](rows []T) []Row {
+	out := make([]Row, len(rows))
+	for i, r := range rows {
+		out[i] = Row(r)
+	}
+	return out
+}
+
+func (r Row) key() string { return r.Key }
+
+// ListRows writes the rows of page as a list, the file name of w.
+func ListRows(ctx context.Context, w Writer, name string, page Page[Row]) error {
 	list, err := NewList(w, name)
 	if err != nil {
 		return err
 	}
-	if err := EachRow(ctx, w, read, key, func(row T) error { return list.Add(as(row)) }); err != nil {
+	if err := EachRow(ctx, w, page, Row.key, func(r Row) error { return list.Add(json.RawMessage(r.Value)) }); err != nil {
 		return err
 	}
 	return list.Close()
+}
+
+// LineRows writes the rows of page a line each, the file name of w.
+func LineRows(ctx context.Context, w Writer, name string, page Page[Row]) error {
+	to, err := w.Create(name, false)
+	if err != nil {
+		return err
+	}
+	return EachRow(ctx, w, page, Row.key, func(r Row) error { return WriteLine(to, json.RawMessage(r.Value)) })
 }

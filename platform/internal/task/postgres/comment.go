@@ -134,21 +134,29 @@ func (s *Store) Comments(ctx context.Context, org grn.GRN, viewer, id, after str
 		if _, err := t.in(ctx, viewer, false); err != nil {
 			return err
 		}
-		rows, err := t.q.ListComments(ctx, db.ListCommentsParams{OrgGrn: t.org(), TaskID: t.id(), After: from, Most: int32(max)})
-		if err != nil {
-			return pgxerr.Classify(err, "read a task's comments", nil, nil)
-		}
-		out = make([]task.Comment, 0, len(rows))
-		for _, r := range rows {
-			c, err := t.comment(ctx, db.GetCommentRow(r))
-			if err != nil {
-				return err
-			}
-			out = append(out, c)
-		}
-		return nil
+		var err error
+		out, err = t.commentsAfter(ctx, from, int32(max))
+		return err
 	})
 	return out, err
+}
+
+// commentsAfter answers at most most comments, the first first, after
+// the place after.
+func (t onTask) commentsAfter(ctx context.Context, after int64, most int32) ([]task.Comment, error) {
+	rows, err := t.q.ListComments(ctx, db.ListCommentsParams{OrgGrn: t.org(), TaskID: t.id(), After: after, Most: most})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read a task's comments", nil, nil)
+	}
+	out := make([]task.Comment, 0, len(rows))
+	for _, r := range rows {
+		c, err := t.comment(ctx, db.GetCommentRow(r))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, nil
 }
 
 // onComment is one transaction on a comment of a task who is in, under

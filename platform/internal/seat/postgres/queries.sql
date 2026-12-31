@@ -449,3 +449,34 @@ WHERE s.grn = @seat_grn AND m.user_grn <> u.grn;
 -- Who confirmed what goes with a request of the member's that waits.
 SELECT q.seat_grn, coalesce(q.by_grn, '')::text AS by_grn FROM bot_seat_requests q JOIN bot_seats s ON s.grn = q.seat_grn
 WHERE q.id = @id AND s.org_grn = @org_grn AND q.member_grn = @member_grn;
+
+-- What an organization's own file has of these tables, a page at a time:
+-- each row as the JSON it is there. Programs read these names
+-- (orgexport.FormatVersion).
+-- name: ExportSeats :many
+SELECT s.grn AS key, json_strip_nulls(json_build_object('id', s.grn, 'state', s.state, 'version', s.version, 'keeper', s.keeper_grn,
+    'instructionsShown', s.instructions_shown, 'provisional', s.provisional, 'bot', s.bot_grn, 'acceptedVersion', s.accepted_version,
+    'declinedVersion', s.declined_version, 'pc', s.pc_id, 'pcName', s.pc_name, 'filledAt', s.filled_at, 'createdAt', s.created_at,
+    'teams', ARRAY(SELECT t.group_grn FROM bot_seat_teams t WHERE t.seat_grn = s.grn ORDER BY t.group_grn),
+    'rights', (SELECT coalesce(json_agg(json_build_object('kind', r.kind, 'on', r.resource, 'role', r.role, 'fromBot', r.from_bot) ORDER BY r.id), '[]')
+        FROM bot_seat_rights r WHERE r.seat_grn = s.grn),
+    'terms', (SELECT coalesce(json_agg(json_build_object('version', t.version, 'name', t.name, 'job', t.job, 'instructions', t.instructions,
+        'writtenBy', t.written_by, 'byMember', t.by_member, 'writtenAt', t.written_at) ORDER BY t.version), '[]')
+        FROM bot_seat_terms t WHERE t.seat_grn = s.grn))) AS value
+FROM bot_seats s
+WHERE s.org_grn = @org_grn AND s.grn > @after::text
+ORDER BY s.grn LIMIT @most;
+
+-- name: ExportSeatRoles :many
+SELECT r.policy_id AS key, json_build_object('id', r.policy_id, 'bot', r.bot_grn, 'on', r.resource, 'role', r.role,
+    'by', r.by_grn, 'madeAt', r.made_at) AS value
+FROM bot_seat_roles r
+WHERE r.org_grn = @org_grn AND r.policy_id > @after::text
+ORDER BY r.policy_id LIMIT @most;
+
+-- name: ExportSeatMoves :many
+SELECT m.id::text AS key, json_strip_nulls(json_build_object('id', m.id, 'at', m.at, 'seat', m.seat_grn, 'what', m.what, 'by', m.by_grn,
+    'about', m.about_grn, 'version', m.version, 'bot', m.bot_grn)) AS value
+FROM bot_seat_moves m
+WHERE m.org_grn = @org_grn AND m.id > coalesce(nullif(@after::text, ''), '0')::bigint
+ORDER BY m.id LIMIT @most;
