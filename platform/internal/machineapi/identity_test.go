@@ -151,6 +151,7 @@ func TestServer_TheExemptRoutesAreTheOnlyOnesAnUnauthenticatedCallerReaches(t *t
 		"approval":     "00000000-0000-0000-0000-000000000002",
 		"turn":         "00000000-0000-0000-0000-000000000003",
 		"conversation": "00000000-0000-0000-0000-000000000004",
+		"run":          "00000000-0000-0000-0000-000000000005",
 	})
 	// The client assertion exchange refuses on its own form, carrying
 	// the assertion, rather than on a token.

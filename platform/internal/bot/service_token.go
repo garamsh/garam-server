@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/garamsh/garam-server/platform/internal/app"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -69,7 +70,7 @@ type ServiceToken struct {
 // the bot's organization, of a service its live declaration names
 // (ADR-0209). The token is bound to no key.
 func (s *service) MintServiceToken(ctx context.Context, exchange ServiceExchange) (*ServiceToken, error) {
-	if s.cfg.ServiceTokens == nil || s.cfg.Installations == nil {
+	if s.cfg.ServiceTokens == nil || s.cfg.Installations == nil || s.cfg.Runs == nil {
 		return nil, ErrServiceTokensUnavailable
 	}
 	if exchange.KeyThumbprint == "" || exchange.SpendProof == nil {
@@ -87,6 +88,13 @@ func (s *service) MintServiceToken(ctx context.Context, exchange ServiceExchange
 	}
 	if err := s.refuseSwitchedOff(ctx, held.Bot); err != nil {
 		return nil, err
+	}
+	names, err := s.cfg.Runs.Names(ctx, botrun.Place{Instance: held.Place})
+	if err != nil {
+		return nil, err
+	}
+	if names {
+		return nil, botrun.ErrNone
 	}
 	if err := exchange.SpendProof(ctx); err != nil {
 		return nil, err

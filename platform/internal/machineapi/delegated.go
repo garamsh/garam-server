@@ -26,14 +26,14 @@ const anyAction = ""
 // answer is the refusal's challenge, and says no more than that the
 // token is not accepted. A token that is the bot's own but was asked for
 // less than action is refused 403 insufficient_scope (RFC 6750 §3.1).
-func (s *Server) acceptDelegated(w http.ResponseWriter, r *http.Request, token, action string) (identity.Accepted, bool) {
+func (s *Server) acceptDelegated(w http.ResponseWriter, r *http.Request, token, action string, accept accepting) (identity.Accepted, bool) {
 	if s.issuer == nil {
 		// A listener that accepts no delegated token holds the token
 		// as one it does not know, as it did before they existed.
 		refuseBotToken(w, identity.ErrDelegationRefused)
 		return identity.Accepted{}, false
 	}
-	accepted, err := s.issuer.AcceptDelegation(r.Context(), r, s.origin+r.URL.EscapedPath(), token)
+	accepted, err := accept(s.issuer, r.Context(), r, s.origin+r.URL.EscapedPath(), token)
 	if err == nil && action != anyAction {
 		err = identity.RequireScope(accepted.Scope, action)
 	}
@@ -56,7 +56,7 @@ func (s *Server) acceptDelegated(w http.ResponseWriter, r *http.Request, token, 
 // execution fence (ADR-0374 decision 1). It writes the refusal itself.
 func (s *Server) postedBy(w http.ResponseWriter, r *http.Request) (grn.GRN, *bot.Fencing, *identity.Accepted, bool) {
 	if _, _, found := strings.Cut(r.Header.Get("Authorization"), " "); found && presentsDPoP(r) {
-		caller, ok := s.botCaller(w, r, message.ActionSend)
+		caller, ok := s.callerBy(w, r, message.ActionSend, (*identity.Issuer).AcceptDelegation)
 		if !ok {
 			return grn.GRN{}, nil, nil, false
 		}

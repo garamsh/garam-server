@@ -6,8 +6,7 @@ import Link from "next/link";
 import { Fragment, Suspense } from "react";
 
 import { getSession } from "@/features/auth";
-import { lookupMyOrgMail } from "@/features/orgs";
-import { tasksServed } from "@/features/orgs/actions";
+import { lookupMyOrgMail, tasksServed } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
 import type { Locale } from "@/lib/locale";
 import { translator } from "@/lib/messages";

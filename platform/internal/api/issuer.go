@@ -7,8 +7,10 @@ import (
 	"strings"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/identity"
+	"github.com/garamsh/garam-server/platform/internal/wire"
 	"github.com/garamsh/garam/lib/errorx"
 )
 
@@ -244,6 +246,13 @@ func (s *Server) exchangeSessionToken(w http.ResponseWriter, r *http.Request, fo
 		return
 	case errors.Is(err, identity.ErrInvalidTarget):
 		writeOAuthError(w, oauthRefusal(apigen.InvalidTarget, "the audience is policy or codehub, or garam itself for a bot"))
+		return
+	case errors.Is(err, botrun.ErrOver), errors.Is(err, botrun.ErrNone):
+		refusal := oauthRefusal(apigen.InvalidGrant, wire.MessageOf(err))
+		if reason, ok := errorx.ReasonOf(err); ok {
+			refusal.Reason = &reason.Code
+		}
+		writeOAuthError(w, refusal)
 		return
 	case errors.Is(err, identity.ErrInvalidGrant):
 		writeOAuthError(w, oauthRefusal(apigen.InvalidGrant,

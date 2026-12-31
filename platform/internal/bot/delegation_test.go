@@ -843,3 +843,26 @@ func hmacSigned(t *testing.T, public *rsa.PublicKey, kid string, claims ...any) 
 	require.NoError(t, err)
 	return token
 }
+
+// TestMintDelegation_CarriesTheRunTheAssertionNames holds ADR-0475
+// decision 3: the run is the assertion's own claim, and an empty one is
+// not read as none.
+func TestMintDelegation_CarriesTheRunTheAssertionNames(t *testing.T) {
+	const run = "5b0d9f57-8d2f-4f0e-9f43-0d1f0c4c2a11"
+	f := newClusterFixture(t)
+	ex := f.exchange(t)
+	claims, cnf := f.assertionClaims(t)
+	ex.BotAssertion = sign(t, f.store.deviceKey, deviceKID, claims, cnf, map[string]any{"bot_run": run})
+	_, err := f.svc.MintDelegation(t.Context(), ex)
+	require.NoError(t, err)
+	require.Len(t, f.issuer.issued, 1)
+	assert.Equal(t, run, f.issuer.issued[0].BotRun)
+
+	f = newClusterFixture(t)
+	ex = f.exchange(t)
+	claims, cnf = f.assertionClaims(t)
+	ex.BotAssertion = sign(t, f.store.deviceKey, deviceKID, claims, cnf, map[string]any{"bot_run": ""})
+	_, err = f.svc.MintDelegation(t.Context(), ex)
+	assert.ErrorIs(t, err, bot.ErrBotAssertionRefused)
+	assert.Empty(t, f.issuer.issued)
+}

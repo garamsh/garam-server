@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"regexp"
 
+	"github.com/google/uuid"
+
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/message"
 
@@ -77,7 +79,10 @@ func (s *Server) PollBotChat(w http.ResponseWriter, r *http.Request, botGRN mach
 		return
 	}
 	turn := machinegen.BotChatTurn{
-		Id: t.ID, Conversation: t.Sender, Sender: t.Sender, Message: t.Message, Body: t.Body, SentAt: t.SentAt,
+		Id: t.ID, Conversation: &t.Sender, Sender: &t.Sender, Message: &t.Message, Body: t.Body, SentAt: t.SentAt,
+	}
+	if run, err := uuid.Parse(t.Run); err == nil {
+		turn.Run = &run
 	}
 	if q := t.Quoted; q != nil {
 		turn.Quoted = &machinegen.BotChatQuote{Sender: q.Sender, Body: q.Body}

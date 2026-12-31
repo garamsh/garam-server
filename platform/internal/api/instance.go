@@ -1,7 +1,9 @@
 package api
 
 import (
+	"context"
 	"net/http"
+	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/app"
@@ -83,7 +85,7 @@ func (s *Server) CreateInstance(w http.ResponseWriter, r *http.Request, orgSlug 
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusCreated, apigen.CreatedInstance{Instance: instanceToAPI(created, installation), Registration: registration})
+	writeJSON(w, http.StatusCreated, apigen.CreatedInstance{Instance: instanceToAPI(created, installation, nil), Registration: registration})
 }
 
 // ReissueInstanceRegistrationToken answers a new registration token,
@@ -161,9 +163,14 @@ func (s *Server) ListInstances(w http.ResponseWriter, r *http.Request, orgSlug a
 		writeError(w, err)
 		return
 	}
+	since, err := s.namesRunsSince(r.Context(), instances...)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	out := make([]apigen.Instance, 0, len(instances))
 	for _, i := range instances {
-		out = append(out, instanceToAPI(i, installation))
+		out = append(out, instanceToAPI(i, installation, since))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -175,7 +182,12 @@ func (s *Server) GetInstance(w http.ResponseWriter, r *http.Request, orgSlug api
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, instanceToAPI(i, installation))
+	since, err := s.namesRunsSince(r.Context(), i)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, instanceToAPI(i, installation, since))
 }
 
 // UpdateInstance changes the instance's name, description and kind,
@@ -201,7 +213,12 @@ func (s *Server) UpdateInstance(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, instanceToAPI(updated, installation))
+	since, err := s.namesRunsSince(r.Context(), updated)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, instanceToAPI(updated, installation, since))
 }
 
 // DeleteInstance removes the instance's record, which is what it
@@ -224,8 +241,26 @@ func (s *Server) DeleteInstance(w http.ResponseWriter, r *http.Request, orgSlug 
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func instanceToAPI(i *app.Instance, installation *app.Installation) apigen.Instance {
+// namesRunsSince answers since when each of the instances names the runs
+// of its bots (ADR-0475 decision 3).
+func (s *Server) namesRunsSince(ctx context.Context, instances ...*app.Instance) (map[grn.GRN]time.Time, error) {
+	if s.runs == nil || len(instances) == 0 {
+		return nil, nil
+	}
+	names := make([]grn.GRN, 0, len(instances))
+	for _, i := range instances {
+		names = append(names, i.GRN)
+	}
+	return s.runs.Since(ctx, names)
+}
+
+func instanceToAPI(i *app.Instance, installation *app.Installation, since map[grn.GRN]time.Time) apigen.Instance {
+	var namesRuns *time.Time
+	if at, ok := since[i.GRN]; ok {
+		namesRuns = &at
+	}
 	return apigen.Instance{
+		NamesRunsSince:  namesRuns,
 		Grn:             i.GRN.String(),
 		InstallationGrn: i.Installation.String(),
 		Name:            i.Name,

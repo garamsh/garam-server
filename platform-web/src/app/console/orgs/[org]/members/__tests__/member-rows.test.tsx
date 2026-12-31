@@ -43,6 +43,7 @@ const BOB_ROW: Person = {
   href: "/console/orgs/acme/people/bob",
   teams: [{ value: "eng", label: "Engineering" }],
   role: "member",
+  joined: "Jan 3, 2026",
   roleOptions: ["admin", "owner"],
   suspended: false,
   suspendable: false,
@@ -63,15 +64,17 @@ function screenOf(people: Person[]) {
 
 const renderRows = (people: Person[]) => render(screenOf(people));
 
+/** The cell that says Bob's role. */
+const roleOfBob = () =>
+  screen.getByText("Bob").closest("tr")!.querySelectorAll("td")[1];
+
 describe("a role changed elsewhere", () => {
   it("is shown once the list is read again", () => {
     const { rerender } = renderRows([BOB_ROW]);
 
     rerender(screenOf([{ ...BOB_ROW, role: "admin" }]));
 
-    expect(
-      screen.getByRole("combobox", { name: "Role of Bob" }),
-    ).toHaveTextContent("Admin");
+    expect(roleOfBob()).toHaveTextContent("Admin");
   });
 });
 
@@ -82,8 +85,12 @@ async function pickRole(
   user: ReturnType<typeof userEvent.setup>,
   role: string,
 ) {
-  await user.click(screen.getByRole("combobox", { name: "Role of Bob" }));
-  await user.click(await screen.findByRole("option", { name: role }));
+  await user.click(screen.getByRole("button", { name: "Menu of Bob" }));
+  await user.click(
+    await screen.findByRole("menuitem", {
+      name: `Make ${role.toLowerCase()}`,
+    }),
+  );
 }
 
 async function removeBob(user: ReturnType<typeof userEvent.setup>) {
@@ -94,10 +101,11 @@ async function removeBob(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("a member's row", () => {
-  it("says a person's teams under their name", () => {
+  it("says a person's teams and the day they joined in their row", () => {
     renderRows([BOB_ROW]);
 
     expect(screen.getByText("Engineering")).toBeInTheDocument();
+    expect(screen.getByText("Jan 3, 2026")).toBeInTheDocument();
   });
 
   it("sends a role change at once and offers Undo", async () => {
@@ -117,7 +125,7 @@ describe("a member's row", () => {
     expect(await screen.findByRole("button", { name: "Undo" })).toBeVisible();
   });
 
-  it("puts the select back and says why where the server refuses the change", async () => {
+  it("puts the role back and says why where the server refuses the change", async () => {
     server.use(http.patch(MEMBER_URL, lastOwner));
     const user = userEvent.setup();
     renderRows([BOB_ROW]);
@@ -125,9 +133,7 @@ describe("a member's row", () => {
     await pickRole(user, "Owner");
 
     expect(await screen.findByText(/keeps at least one owner/)).toBeVisible();
-    expect(
-      screen.getByRole("combobox", { name: "Role of Bob" }),
-    ).toHaveTextContent("Member");
+    expect(roleOfBob()).toHaveTextContent("Member");
   });
 
   it("keeps the new role and says so where the undo is refused", async () => {
@@ -147,9 +153,7 @@ describe("a member's row", () => {
     await user.click(await screen.findByRole("button", { name: "Undo" }));
 
     await waitFor(() => expect(calls).toBe(2));
-    expect(
-      screen.getByRole("combobox", { name: "Role of Bob" }),
-    ).toHaveTextContent("Admin");
+    expect(roleOfBob()).toHaveTextContent("Admin");
   });
 
   it("removes a member only after the undo time, and not when undone", async () => {

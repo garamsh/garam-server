@@ -199,6 +199,11 @@ UPDATE bot_chat_turns t SET completed_at = coalesce(t.completed_at, now())
 FROM target WHERE t.id = target.id
 RETURNING t.id, t.org_grn, (target.opening AND t.reply_id IS NULL AND t.stopped_at IS NULL)::boolean AS unanswered;
 
+-- name: HoldChatTurn :exec
+-- Locks the turn before its run is written, the order every other way a
+-- turn ends takes the two in.
+SELECT 1 FROM bot_chat_turns WHERE bot_grn = @bot_grn AND id = @id FOR UPDATE;
+
 -- name: EndChatTurn :one
 -- Completes the turn id of the bot now, whatever holds it, answering
 -- whether it was still open and unanswered.
@@ -300,13 +305,14 @@ FOR UPDATE OF t;
 -- the bot's own.
 UPDATE bot_chat_turns SET reply_id = @reply_id, reply_is_notice = @is_notice WHERE id = @id;
 
--- name: UnclaimChatTurn :exec
+-- name: UnclaimChatTurn :one
 -- Gives back the hand-out under claim_id as though it never happened,
 -- its attempt with it: the turn was not given to the bot.
 UPDATE bot_chat_turns SET
     claim_id = NULL, claim_holder = NULL, claim_expires_at = NULL,
     attempts = greatest(attempts - 1, 0)
-WHERE bot_grn = @bot_grn AND claim_id = @claim_id AND completed_at IS NULL;
+WHERE bot_grn = @bot_grn AND claim_id = @claim_id AND completed_at IS NULL
+RETURNING id;
 
 -- name: OrphanedChatTurns :many
 -- Open turns whose bot no longer has a live declaration on a cluster of

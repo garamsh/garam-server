@@ -5,7 +5,6 @@ import { startTransition, useActionState, useEffect, useState } from "react";
 
 import { FormField } from "@garam/design/components/form-field";
 import { Refusal } from "@garam/design/components/refusal";
-import { SettingsButton } from "@garam/design/settings/frame.tsx";
 import { Button } from "@garam/design/ui/button";
 import {
   Dialog,
@@ -112,12 +111,9 @@ export function InviteDialog({
       <span aria-live="polite" className="sr-only">
         {copied ? t("shared.copied") : ""}
       </span>
-      <SettingsButton
-        aria-label={t("admin.members.invite")}
-        onClick={() => setView("form")}
-      >
-        {t("settings.members.invite")}
-      </SettingsButton>
+      <Button type="button" onClick={() => setView("form")}>
+        {t("console.memberList.invite")}
+      </Button>
       <Dialog
         open={view !== null}
         onOpenChange={(open) => {

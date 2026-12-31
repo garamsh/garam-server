@@ -12,6 +12,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -25,11 +26,13 @@ var botTokenValue = bot.BotTokenPrefix + strings.Repeat("ef", 32)
 type serviceStore struct {
 	botTokens
 	bot.DeclarationStore
+	botrun.Runs
 	held      bot.HeldBotToken
 	manifest  string
 	tombstone bool
 	installed bool
 	switched  bool
+	names     bool
 	// issued is what the issuer was asked to sign.
 	issued []issuedToken
 }
@@ -75,6 +78,11 @@ func naming(audience string) string {
 	"permissions":{"services":[{"name":"codehub","server":"https://codehub.example","audience":"` + audience + `","scope":["codehub:repo.read"]}]}}}`
 }
 
+// Names implements botrun.Runs for the bot's place alone.
+func (s *serviceStore) Names(_ context.Context, at botrun.Place) (bool, error) {
+	return s.names && at == botrun.Place{Instance: s.held.Place}, nil
+}
+
 var now = time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
 
 // newServiceExchange is a bot holding a live token with two hours left,
@@ -94,7 +102,7 @@ func newServiceExchange(t *testing.T) (bot.Service, *serviceStore) {
 		manifest: naming(codehubAudience), installed: true,
 	}
 	svc := bot.NewService(store, store, nil, store, bot.Config{
-		Deployments: deployments, Installations: store, ServiceTokens: store, Switches: store,
+		Deployments: deployments, Installations: store, ServiceTokens: store, Switches: store, Runs: store,
 		Now: func() time.Time { return now },
 	})
 	return svc, store
@@ -189,4 +197,24 @@ func TestMintServiceToken_SignsNoneForABotSwitchedOff(t *testing.T) {
 	_, err = svc.MintServiceToken(context.Background(), serviceExchange())
 	require.NoError(t, err)
 	assert.Len(t, store.issued, 1)
+}
+
+// TestMintServiceToken_SignsNoneWhereThePlaceNamesItsRuns holds ADR-0475
+// decision 3 here: a service token names no run, so a cluster that names
+// the run its other tokens are for draws none this way, and one that
+// never named any draws them as before.
+func TestMintServiceToken_SignsNoneWhereThePlaceNamesItsRuns(t *testing.T) {
+	svc, store := newServiceExchange(t)
+	_, err := svc.MintServiceToken(context.Background(), serviceExchange())
+	require.NoError(t, err)
+
+	store.issued, store.names = nil, true
+	exchange := serviceExchange()
+	exchange.SpendProof = func(context.Context) error {
+		t.Error("a refused exchange spends no proof")
+		return nil
+	}
+	_, err = svc.MintServiceToken(context.Background(), exchange)
+	assert.ErrorIs(t, err, botrun.ErrNone)
+	assert.Empty(t, store.issued)
 }

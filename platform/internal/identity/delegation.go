@@ -42,6 +42,9 @@ type Delegation struct {
 	// run, both empty for any other token.
 	Errand string
 	Run    int
+	// BotRun is the run of an organization's bot the token is for, empty
+	// where the assertion names none (ADR-0475 decision 3).
+	BotRun string
 }
 
 // Registrations is what the issuer reads a personal bot registered
@@ -124,6 +127,9 @@ func (i *Issuer) IssueDelegation(ctx context.Context, d Delegation) (Exchanged, 
 	if err := i.checkOwner(ctx, d); err != nil {
 		return Exchanged{}, err
 	}
+	if err := i.checkRun(ctx, d); err != nil {
+		return Exchanged{}, err
+	}
 	jti, err := newJTI()
 	if err != nil {
 		return Exchanged{}, err
@@ -144,6 +150,7 @@ func (i *Issuer) IssueDelegation(ctx context.Context, d Delegation) (Exchanged, 
 		KeyThumbprint: d.KeyThumbprint,
 		Errand:        d.Errand,
 		Run:           d.Run,
+		BotRun:        d.BotRun,
 	})
 	if err != nil {
 		return Exchanged{}, err
