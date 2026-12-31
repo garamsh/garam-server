@@ -3432,7 +3432,7 @@ ADRs:
   an organization's tasks are moved once, with the page's ID and only
   the people who could read the page, the page untouched and a way back
   until a task changes; supersedes 0381, and 0383, 0395, 0422 and 0434
-  in part; accepted, not built
+  in part; amended by 0475; accepted, not built
 - [0468](./adr/0468-employees-reach-their-bots-from-the-desktop-and-phone-apps-and-no-browser-is-a-device.md)
   — employees use the desktop and phone apps: the web chat is removed
   and no browser becomes a device; supersedes 0460; accepted, built
@@ -3469,4 +3469,14 @@ ADRs:
   every change, put in place in two releases, and a change is undone
   from its line; `listAccessLog` merges it with the policy service's
   writes and denials, by who, kind, result and period; supersedes 0471;
-  amends 0201, 0241, 0382, 0392, 0393 and 0436; accepted, not built
+  amends 0201, 0241, 0382, 0392, 0393 and 0436; amended by 0475;
+  accepted, not built
+- [0475](./adr/0475-a-bots-run-is-a-row-garam-makes-that-says-who-asked-and-whether-outside-words-are-in-it-and-one-rule-over-the-inbox-starts-a-clusters-bot.md)
+  — garam's side of garam ADR-0481: a bot's run is a row that says who
+  asked, whether outside words are in it and what it is on, named by the
+  claim `bot_run` and read at every request; the mark on tasks,
+  comments, messages, pages and memory only rises; who asked is asked at
+  every operation; one function over the Inbox's rows starts a cluster's
+  bot, handed out by `pollBotChat`, and a mailbox starts nothing; limits
+  counted in the database, switches and stops; automations and waits of
+  a cluster's bot; amends 0360, 0467 and 0473; accepted, not built
