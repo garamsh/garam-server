@@ -83,6 +83,11 @@ pub struct Listeners {
     pub probes: TcpListener,
 }
 
+/// How many connections one process opens. Batches hold up to 8 and
+/// writes up to 4 (`policy_service.rs`), which leaves 4 to the calls
+/// that are neither.
+const CONNECTIONS: u32 = 16;
+
 /// Opens the service's database. It applies nothing: `migrate` does,
 /// as a job of its own.
 ///
@@ -94,6 +99,7 @@ pub async fn connect(url: &str) -> Result<PgPool, Error> {
         .map_err(Error::Database)?
         .options([("jit", "off")]);
     PgPoolOptions::new()
+        .max_connections(CONNECTIONS)
         .connect_with(options)
         .await
         .map_err(Error::Database)

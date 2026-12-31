@@ -16,16 +16,20 @@ const CLASS: i32 = 0x0069_616d;
 /// The locks are 1024, shared by hash, so that a batch of a thousand
 /// organizations does not run the server out of them, and are taken in
 /// one order, so that no two wait for each other. Nothing in the
-/// transaction waits over 5 seconds for a lock.
+/// transaction waits over 5 seconds for a lock, and a holder that says
+/// nothing to the server for 10 is ended by it, which frees the lock.
 pub async fn hold_orgs(
     connection: &mut PgConnection,
     orgs: impl IntoIterator<Item = &OrgGrn>,
 ) -> Result<(), Error> {
     let orgs: Vec<&str> = orgs.into_iter().map(OrgGrn::as_str).collect();
-    sqlx::query("SELECT set_config('lock_timeout', '5s', true)")
-        .execute(&mut *connection)
-        .await
-        .map_err(Error::Store)?;
+    sqlx::query(
+        "SELECT set_config('lock_timeout', '5s', true),
+                set_config('idle_in_transaction_session_timeout', '10s', true)",
+    )
+    .execute(&mut *connection)
+    .await
+    .map_err(Error::Store)?;
     sqlx::query(
         "SELECT pg_advisory_xact_lock($1, slot)
          FROM (SELECT DISTINCT (hashtextextended(org, 0) & 1023)::int AS slot

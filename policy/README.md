@@ -188,12 +188,14 @@ it through `garam policy-feed` (#1689, #1888).
   reads the policies and entities the writer is asked by, evaluates and
   stores (ADR-0473 decision 6). The feed takes the lock of each
   organization its changes are of, those its stored entities name among
-  them, so a writer whose role ended is refused or has written before.
+  them, so a writer whose role or membership ended in this service
+  before the write is stored is refused.
   - A lock is `pg_advisory_xact_lock` on one of 1024 slots, taken in the
     order of the slots and before any row. A transaction waits 5 seconds
-    for a lock and is answered `UNAVAILABLE`.
-  - Writes take turns within a process, so that they leave connections
-    to the reads.
+    for a lock and is answered `UNAVAILABLE`. A holder that says
+    nothing for 10 seconds is ended by the server, which frees it.
+  - A process opens 16 connections. Batches hold at most 8 and writes,
+    which take turns, 4, so 4 are left to the other calls.
   - While a release from before the lock runs beside this one, it takes
     none: a write of one and a change by the other can still cross.
 - **An organization's `permit` is written by an owner and scoped to

@@ -128,9 +128,10 @@ A deployment owes two things the chart cannot render. **At least two
 schedulable Nodes**, or `replicas: 1` on each workload: with fewer, the
 second pod of a workload stays Pending under `DoNotSchedule`. And a
 **database `max_connections` that fits two of each workload**: the pool
-is at the pgx default (ADR-0178 item 7), each of `serve api`, `serve
-machine` and the policy service holds its own pool against each of its
-replicas, and the figure is the deployment's, not measured here.
+of `serve api` and `serve machine` is at the pgx default (ADR-0178 item
+7), the policy service's is 16 connections, each holds its own pool
+against each of its replicas, and the figure is the deployment's, not
+measured here.
 
 ## Choosing a release name
 
