@@ -47,7 +47,10 @@ export async function answer<T>(
     if (error instanceof GaramApiError) {
       // The policy service parses the rule, and says what is wrong.
       if (error.status === 400) return { ok: false, message: error.message };
-      const said = WHY[error.status];
+      const said =
+        error.reason?.code === "org.busy"
+          ? "console.refusal.reason.org_busy"
+          : WHY[error.status];
       if (said) return { ok: false, message: t(said) };
     }
     unstable_rethrow(error);
