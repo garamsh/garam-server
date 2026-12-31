@@ -98,6 +98,7 @@ type botAssertion struct {
 	Cnf struct {
 		JWK *jose.JSONWebKey `json:"jwk"`
 	} `json:"cnf"`
+	BotRun *string `json:"bot_run"`
 }
 
 // MintDelegation answers a bot's token for the cluster device whose
@@ -173,6 +174,7 @@ func (s *service) MintDelegation(ctx context.Context, ex DelegationExchange) (De
 	issued, err := s.cfg.Delegations.IssueDelegation(ctx, identity.Delegation{
 		Owner: out.Owner, Bot: bot, Audience: ex.Audience, Scope: scope,
 		ClientID: device.String(), KeyThumbprint: assertion.keyThumbprint, Lifetime: signer.MaxDelegationLifetime,
+		BotRun: assertion.run,
 	})
 	if err != nil {
 		return out, err
@@ -250,6 +252,8 @@ type verifiedAssertion struct {
 	jti           string
 	expiresAt     time.Time
 	keyThumbprint string
+	// run is the bot's run it is for, empty where it names none.
+	run string
 }
 
 // readBotAssertion verifies token as a bot assertion device's live key
@@ -286,8 +290,14 @@ func (s *service) readBotAssertion(ctx context.Context, device grn.GRN, token st
 	if !ok {
 		return verifiedAssertion{}, ErrBotAssertionRefused
 	}
+	run := ""
+	if extra.BotRun != nil {
+		if run = *extra.BotRun; run == "" {
+			return verifiedAssertion{}, ErrBotAssertionRefused
+		}
+	}
 	return verifiedAssertion{subject: claims.Subject, jti: claims.ID,
-		expiresAt: claims.Expiry.Time().Add(workload.ClockSkew), keyThumbprint: thumbprint}, nil
+		expiresAt: claims.Expiry.Time().Add(workload.ClockSkew), keyThumbprint: thumbprint, run: run}, nil
 }
 
 // bindableKey answers the RFC 7638 thumbprint of key where it is the
