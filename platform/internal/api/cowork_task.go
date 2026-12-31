@@ -465,6 +465,11 @@ func (s *Server) ListCoworkPageTasks(w http.ResponseWriter, r *http.Request, org
 			break
 		}
 	}
+	pages, err = asGiven(s, r, pages, unkept)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	tasks, err := s.tasksToAPI(r, c.user, pages)
 	if err != nil {
 		writeError(w, err)
@@ -505,6 +510,9 @@ func (s *Server) ListCoworkQuestions(w http.ResponseWriter, r *http.Request, org
 		return
 	}
 	asked, err := s.cowork.Questions(r.Context(), c.org, id)
+	if err == nil {
+		asked, err = asGiven(s, r, asked, unkept)
+	}
 	if err != nil {
 		writeError(w, err)
 		return
@@ -609,6 +617,10 @@ func (s *Server) ListCoworkTaskMoves(w http.ResponseWriter, r *http.Request, org
 	}
 	out := apigen.CoworkTaskMoveList{Moves: []apigen.CoworkTaskMove{}}
 	moves, out.NextPageToken = listfilter.Cut(moves, p, func(m document.Moved) listfilter.Cursor { return listfilter.Cursor{ID: m.ID} })
+	if moves, err = asGiven(s, r, moves, unkept); err != nil {
+		writeError(w, err)
+		return
+	}
 	var ids []string
 	for _, m := range moves {
 		ids = append(ids, m.By, m.To)

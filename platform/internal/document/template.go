@@ -20,7 +20,7 @@ func SaveAsTemplate(src Node) (NodeDraft, error) {
 	}
 	sheet := definitionsOf(src.Sheet)
 	sheet.AsTemplate = true
-	return NodeDraft{Kind: src.Kind, Title: src.Title, Body: &src.Body, Sheet: &sheet, Quiet: true}, nil
+	return NodeDraft{Kind: src.Kind, Title: src.Title, Body: &src.Body, Sheet: &sheet, Quiet: true, Outside: src.Outside}, nil
 }
 
 // StartFrom drafts the page started from the template tpl, under parent
@@ -29,7 +29,7 @@ func StartFrom(tpl Node, parent, after string) (NodeDraft, error) {
 	if !tpl.IsTemplate() || tpl.TrashedAt != nil {
 		return NodeDraft{}, cowork.ErrTemplate
 	}
-	d := NodeDraft{Parent: parent, After: after, Kind: tpl.Kind, Title: tpl.Title, Body: &tpl.Body, Quiet: true}
+	d := NodeDraft{Parent: parent, After: after, Kind: tpl.Kind, Title: tpl.Title, Body: &tpl.Body, Quiet: true, Outside: tpl.Outside}
 	if len(tpl.Sheet.Properties) > 0 || len(tpl.Sheet.Own) > 0 {
 		sheet := definitionsOf(tpl.Sheet)
 		d.Sheet = &sheet

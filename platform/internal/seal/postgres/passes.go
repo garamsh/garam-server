@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/garamsh/garam-server/platform/internal/outside"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/seal/postgres/db"
@@ -63,6 +64,7 @@ var errUnsealing = errorx.New(errorx.KindFailedPrecondition, "cowork: the rows a
 // is; an error is the owner's keys', or stops every owner's rows. It
 // answers how many rows it wrote.
 func (s *Passes) rewrite(ctx context.Context, t Table, owner seal.Owner, version int32, plain bool) (int, error) {
+	ctx = outside.Passing(ctx)
 	written, after, full := 0, t.first(), true
 	for full {
 		batch := 0

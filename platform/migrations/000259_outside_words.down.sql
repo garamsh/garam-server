@@ -1,0 +1,46 @@
+-- Back to rows that do not say whether outside words are in them. The
+-- marks go.
+SET LOCAL lock_timeout = '5s';
+
+DROP TRIGGER cowork_live_updates_mark_page ON cowork_live_updates;
+DROP TRIGGER cowork_changes_mark_page ON cowork_changes;
+DROP TRIGGER cowork_task_moves_mark_page ON cowork_task_moves;
+DROP TRIGGER cowork_questions_mark_page ON cowork_questions;
+DROP TRIGGER cowork_answers_mark_page ON cowork_answers;
+DROP TRIGGER cowork_errand_questions_mark_page ON cowork_errand_questions;
+DROP TRIGGER cowork_errand_answers_mark_page ON cowork_errand_answers;
+DROP TRIGGER cowork_runs_mark_page ON cowork_runs;
+DROP TRIGGER cowork_files_mark_page ON cowork_files;
+DROP TRIGGER cowork_node_versions_mark_page ON cowork_node_versions;
+DROP TRIGGER cowork_nodes_mark_rises ON cowork_nodes;
+DROP TRIGGER cowork_nodes_marked ON cowork_nodes;
+DROP TRIGGER cowork_comments_mark_rises ON cowork_comments;
+DROP TRIGGER cowork_comments_marked ON cowork_comments;
+DROP TRIGGER messages_mark_rises ON messages;
+DROP TRIGGER messages_marked ON messages;
+DROP TRIGGER registered_bot_mail_mark_rises ON registered_bot_mail;
+DROP TRIGGER registered_bot_mail_marked ON registered_bot_mail;
+DROP TRIGGER team_mail_mark_rises ON team_mail;
+DROP TRIGGER team_mail_marked ON team_mail;
+DROP TRIGGER tasks_mark_rises ON tasks;
+DROP TRIGGER tasks_marked ON tasks;
+DROP TRIGGER task_comments_mark_rises ON task_comments;
+DROP TRIGGER task_comments_marked ON task_comments;
+DROP TRIGGER task_questions_mark_rises ON task_questions;
+DROP TRIGGER task_questions_marked ON task_questions;
+DROP TRIGGER task_answers_mark_rises ON task_answers;
+DROP TRIGGER task_answers_marked ON task_answers;
+DROP FUNCTION page_marked();
+DROP FUNCTION words_mark_rises();
+DROP FUNCTION words_marked();
+DROP FUNCTION words_mark(text);
+ALTER TABLE cowork_nodes DROP COLUMN outside;
+ALTER TABLE cowork_comments DROP COLUMN outside;
+ALTER TABLE messages DROP COLUMN outside;
+ALTER TABLE registered_bot_mail DROP COLUMN outside;
+ALTER TABLE team_mail DROP COLUMN outside;
+ALTER TABLE tasks DROP COLUMN outside;
+ALTER TABLE task_comments DROP COLUMN outside;
+ALTER TABLE task_questions DROP COLUMN outside;
+ALTER TABLE task_answers DROP COLUMN outside;
+DROP FUNCTION is_own_person(text, text);

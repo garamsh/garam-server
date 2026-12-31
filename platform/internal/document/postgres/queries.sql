@@ -57,6 +57,7 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS b
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
        coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes,
+       coalesce(n.outside, true)::boolean AS outside,
        n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
        coalesce(b.size, 0)::bigint AS blob_size
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
@@ -87,6 +88,7 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS b
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
        coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes,
+       coalesce(n.outside, true)::boolean AS outside,
        n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
        coalesce(b.size, 0)::bigint AS blob_size
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
@@ -101,6 +103,7 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.pro
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
        coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes,
+       coalesce(n.outside, true)::boolean AS outside,
        n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
        coalesce(b.size, 0)::bigint AS blob_size
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
@@ -114,6 +117,7 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.pro
        n.links, n.key_version, n.title_sealed, n.body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, true::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        ''::text AS media_type, NULL::bytea AS media_type_sealed, 0::integer AS file_key_version, 0::integer AS file_bytes,
+       coalesce(n.outside, true)::boolean AS outside,
        NULL::uuid AS file_id, 0::integer AS blob_key_version, NULL::bytea AS blob_name, NULL::bytea AS blob_type, 0::bigint AS blob_size
 FROM cowork_nodes n
 WHERE n.org_grn = @org_grn AND n.id = @id
@@ -245,11 +249,13 @@ ORDER BY id FOR UPDATE;
 UPDATE cowork_nodes SET position = @position WHERE org_grn = @org_grn AND id = @id;
 
 -- name: InsertNode :one
-INSERT INTO cowork_nodes (id, org_grn, parent_id, position, title, kind, author_grn, editor_grn, size, file_id,
+-- outside says that what it is made from bears the mark of outside words.
+-- What it bears then is by who writes too.
+INSERT INTO cowork_nodes (id, org_grn, parent_id, position, title, kind, author_grn, editor_grn, size, file_id, outside,
                           key_version, title_sealed, body_sealed, properties_sealed, sheet_sealed, links_sealed)
-VALUES (@id, @org_grn, sqlc.narg('parent'), @position, '', @kind, @author_grn, @author_grn, 0, sqlc.narg('file_id'),
+VALUES (@id, @org_grn, sqlc.narg('parent'), @position, '', @kind, @author_grn, @author_grn, 0, sqlc.narg('file_id'), @outside::boolean,
         @key_version, @title_sealed, @body_sealed, @properties_sealed, @sheet_sealed, @links_sealed)
-RETURNING id, created_at, changed_at;
+RETURNING id, created_at, changed_at, coalesce(outside, true)::boolean AS outside;
 
 -- name: RefreshNodeSize :one
 -- A page's size, read off what its row and its file keep.
@@ -429,7 +435,7 @@ SET title = '', body = '', properties = '{}', sheet = NULL, links = '{}',
     sheet_sealed = @sheet_sealed, links_sealed = @links_sealed,
     editor_grn = @editor_grn, version = @version, changed_at = now()
 WHERE org_grn = @org_grn AND id = @id
-RETURNING changed_at;
+RETURNING changed_at, coalesce(outside, true)::boolean AS outside;
 
 -- name: ChildProperties :many
 SELECT id, properties, properties_sealed, key_version FROM cowork_nodes WHERE org_grn = @org_grn AND parent_id = @parent ORDER BY id FOR NO KEY UPDATE;
@@ -544,6 +550,7 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS b
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
        coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes,
+       coalesce(n.outside, true)::boolean AS outside,
        n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
        coalesce(b.size, 0)::bigint AS blob_size
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
@@ -570,6 +577,7 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS b
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
        coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes,
+       coalesce(n.outside, true)::boolean AS outside,
        n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
        coalesce(b.size, 0)::bigint AS blob_size
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
@@ -594,6 +602,7 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.pro
        n.links, n.key_version, n.title_sealed, n.body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, true::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        ''::text AS media_type, NULL::bytea AS media_type_sealed, 0::integer AS file_key_version, 0::integer AS file_bytes,
+       coalesce(n.outside, true)::boolean AS outside,
        NULL::uuid AS file_id, 0::integer AS blob_key_version, NULL::bytea AS blob_name, NULL::bytea AS blob_type, 0::bigint AS blob_size
 FROM cowork_nodes n
 WHERE n.org_grn = @org_grn AND n.trashed_at IS NULL AND n.reserved IS NULL AND n.id NOT IN (SELECT id FROM mem)
@@ -614,6 +623,7 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.pro
        n.links, n.key_version, n.title_sealed, n.body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, true::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        ''::text AS media_type, NULL::bytea AS media_type_sealed, 0::integer AS file_key_version, 0::integer AS file_bytes,
+       coalesce(n.outside, true)::boolean AS outside,
        NULL::uuid AS file_id, 0::integer AS blob_key_version, NULL::bytea AS blob_name, NULL::bytea AS blob_type, 0::bigint AS blob_size
 FROM cowork_nodes n JOIN sub ON sub.id = n.id
 WHERE n.trashed_at IS NULL
@@ -693,6 +703,7 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS b
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
        coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes,
+       coalesce(n.outside, true)::boolean AS outside,
        n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
        coalesce(b.size, 0)::bigint AS blob_size
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
@@ -719,6 +730,7 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS b
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
        coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes,
+       coalesce(n.outside, true)::boolean AS outside,
        n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
        coalesce(b.size, 0)::bigint AS blob_size
 FROM cowork_pins p JOIN cowork_nodes n ON n.id = p.node_id LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id

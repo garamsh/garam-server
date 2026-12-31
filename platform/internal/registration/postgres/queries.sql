@@ -112,7 +112,7 @@ WHERE bot_mail_org(@bot_grn) IS NOT NULL
   AND (sqlc.narg('from_bot_grn')::text IS NULL OR bot_mail_org(sqlc.narg('from_bot_grn')) = bot_mail_org(@bot_grn))
   AND (SELECT count(*) FROM registered_bot_mail w
        WHERE w.bot_grn = @bot_grn AND w.direction = 'in' AND w.taken_at IS NULL) < @max_waiting::bigint
-RETURNING created_at;
+RETURNING created_at, coalesce(outside, true)::boolean AS outside;
 
 -- name: ListWaitingMailOfBot :many
 SELECT m.*
@@ -146,7 +146,7 @@ SELECT @id::text, m.bot_grn, m.person_grn, 'out', @body::text, @body_sealed::byt
 FROM registered_bot_mail m
 JOIN org_members s ON s.org_grn = bot_mail_org(m.bot_grn) AND s.user_grn = m.person_grn
 WHERE m.id = @in_reply_to AND m.direction = 'in' AND m.bot_grn = @bot_grn
-RETURNING created_at;
+RETURNING created_at, coalesce(outside, true)::boolean AS outside;
 
 -- name: ListRegisteredBotReplies :many
 SELECT m.*

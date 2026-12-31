@@ -66,6 +66,25 @@ func (s *Server) coworkPastOn(r *http.Request, orgSlug apigen.Org, action, id st
 // may change them, where that changes before it is made.
 const grantTries = 3
 
+// pageGiven is [Server.givenOne] of the page id, or of the page of a
+// memory, before its blocks or its file are answered.
+func (s *Server) pageGiven(r *http.Request, c *caller, id string, in memory) error {
+	if forRun(r) == nil {
+		return nil
+	}
+	var n document.Node
+	var err error
+	if in.home != "" {
+		n, err = s.cowork.MemoryNode(r.Context(), c.org, in.bot, id)
+	} else {
+		n, err = s.cowork.Node(r.Context(), c.org, id)
+	}
+	if err != nil {
+		return err
+	}
+	return s.givenOne(r, n.Outside)
+}
+
 // granted runs do with the pages a revert or a take-back of the page id
 // may change that the policy service lets the caller write, each asked
 // on its own. do refuses a page that is not among them, and is run
@@ -151,6 +170,10 @@ func causeToAPI(c document.Change) apigen.CoworkPageCause {
 func (s *Server) ListCoworkPageBlocks(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
 	c, in, err := s.coworkPastOn(r, orgSlug, org.ActionDocumentRead, id, s.actor, false)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.pageGiven(r, c, id, in); err != nil {
 		writeError(w, err)
 		return
 	}

@@ -217,6 +217,19 @@ func begin(ctx context.Context, q *db.Queries, b botrun.Beginning, session, requ
 	return keep(ctx, q, botrun.Place{Session: b.Session})
 }
 
+// Mark implements botrun.Holder.
+func (s *Store) Mark(ctx context.Context, id string) error {
+	run, ok := parse(id)
+	if !ok {
+		return botrun.ErrOver
+	}
+	n, err := s.q.MarkRun(ctx, run)
+	if err == nil && n == 0 {
+		err = botrun.ErrOver
+	}
+	return pgxerr.Classify(err, "mark bot run", nil, nil)
+}
+
 // Renew implements botrun.Holder.
 func (s *Store) Renew(ctx context.Context, id string, bot grn.GRN, session string, outside bool) (botrun.Standing, error) {
 	run, ok := parse(id)

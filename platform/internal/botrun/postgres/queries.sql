@@ -79,6 +79,9 @@ WHERE id = @id AND bot_grn = @bot_grn AND session_id = @session_id::uuid AND end
   AND (stop_at IS NULL OR stop_at > now() - @grace::interval)
   AND renewed_at > now() - @renew_within::interval;
 
+-- name: MarkRun :execrows
+UPDATE bot_runs SET outside = true WHERE id = @id AND ended_at IS NULL;
+
 -- name: RunHeld :one
 SELECT EXISTS (
     SELECT 1 FROM bot_runs WHERE id = @id AND bot_grn = @bot_grn AND session_id = @session_id::uuid

@@ -1,0 +1,489 @@
+package api_test
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/api"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
+	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/message"
+	"github.com/garamsh/garam-server/platform/internal/operator"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/outside"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
+	"github.com/garamsh/garam-server/platform/internal/registration"
+	"github.com/garamsh/garam-server/platform/internal/spectest"
+	garamapi "github.com/garamsh/garam/api"
+	"github.com/garamsh/garam/lib/cowork"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+// TestBotOperations_NamesEachThatTakesABotsToken holds ADR-0475 decision
+// 5: whatever takes a bot's token says in one table what it gives, and
+// the table names nothing else.
+func TestBotOperations_NamesEachThatTakesABotsToken(t *testing.T) {
+	d := newDelegatedRead(t, deskSession{})
+	allowEverything := func(policydecision.Question) bool { return true }
+	d.f.probe, d.f.grants = allowEverything, allowEverything
+	d.f.withEveryStore()
+	unbuilt := unbuiltOperations(t)
+	var taking []string
+	for _, op := range spectest.Operations(t, garamapi.OpenAPI, map[string]string{
+		"org": d.f.slug, "bot": d.slug, "Garam-Contract-Version": operator.ContractVersion,
+	}) {
+		if op.Open || slices.Contains(unbuilt, op.ID) {
+			continue
+		}
+		rec := d.sendWith(t, op.Method, op.Path, "{}", d.issueFor(t, d.bot, scopeOfNoRoute), d.proving, op.Header)
+		if rec.Code == http.StatusForbidden && refusedForScope(rec.Body.Bytes()) {
+			taking = append(taking, op.Method+" "+versioned(op.Route))
+		}
+	}
+	require.NotEmpty(t, taking)
+	named := api.BotOperations()
+	slices.Sort(named)
+	slices.Sort(taking)
+	assert.Equal(t, taking, named)
+}
+
+// The pages of the fixture of a run: one with outside words and one
+// without, under a page with them.
+const (
+	cleanPage  = "0e5f6a10-0000-4000-8000-0000000000a1"
+	markedPage = "0e5f6a10-0000-4000-8000-0000000000a2"
+	topPage    = "0e5f6a10-0000-4000-8000-0000000000a3"
+	cleanMemo  = "0e5f6a10-0000-4000-8000-0000000000a4"
+	markedMemo = "0e5f6a10-0000-4000-8000-0000000000a5"
+)
+
+// runCowork is a botCowork that answers more of what a run reads, and
+// keeps who wrote.
+type runCowork struct {
+	*botCowork
+	comments document.CommentList
+	changed  document.Comment
+	writers  []string
+}
+
+func (s *runCowork) Tree(ctx context.Context, org grn.GRN, _ document.Without) ([]document.Node, error) {
+	return s.Scan(ctx, org, document.Cursor{}, 0)
+}
+
+func (s *runCowork) Recent(ctx context.Context, org grn.GRN, _ []string, _ document.Cursor, _ int) ([]document.Node, error) {
+	return s.Scan(ctx, org, document.Cursor{}, 0)
+}
+
+func (s *runCowork) Drawers(context.Context, grn.GRN) ([]string, error) { return nil, nil }
+
+func (s *runCowork) PageTitles(_ context.Context, _ grn.GRN, ids []string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, id := range ids {
+		out[id] = s.nodes[id].Title
+	}
+	return out, nil
+}
+
+func (s *runCowork) Comments(context.Context, document.CommentsOn, document.CommentQuery) (document.CommentList, error) {
+	l := s.comments
+	l.Comments, l.Threads = slices.Clone(l.Comments), slices.Clone(l.Threads)
+	return l, nil
+}
+
+func (s *runCowork) ChangeComment(context.Context, document.CommentsOn, string, string, document.CommentChange, document.CommentTelling) (document.Comment, error) {
+	return s.changed, nil
+}
+
+func (s *runCowork) Comment(_ context.Context, _ document.CommentsOn, author string, d document.CommentDraft, _ document.CommentTelling) (document.Comment, error) {
+	return document.Comment{ID: "c9", Author: author, Body: d.Body}, nil
+}
+
+func (s *runCowork) ChangeNode(ctx context.Context, org grn.GRN, editor, id string, c document.NodeChange) (document.Node, error) {
+	s.writers = append(s.writers, outside.Writer(ctx))
+	return s.botCowork.ChangeNode(ctx, org, editor, id, c)
+}
+
+func (s *runCowork) Children(_ context.Context, _ grn.GRN, parent string, _ document.Without, after document.Cursor, limit int) ([]document.Node, error) {
+	var out []document.Node
+	for _, n := range s.nodes {
+		if n.Parent == parent && n.Position > after.Position {
+			out = append(out, n)
+		}
+	}
+	slices.SortFunc(out, func(a, b document.Node) int { return strings.Compare(a.Position, b.Position) })
+	return out[:min(len(out), limit)], nil
+}
+
+func (s *runCowork) RecordRun(_ context.Context, _ grn.GRN, _, id string, _ document.Run) (document.Node, error) {
+	return s.nodes[id], nil
+}
+
+func (s *runCowork) Upload(context.Context, grn.GRN, string, string) (document.Upload, error) {
+	return document.Upload{ID: "u1", Page: markedPage}, nil
+}
+
+func (s *runCowork) HoldPiece(document.Way, grn.GRN, string, string) (func(), error) {
+	return func() {}, nil
+}
+
+func (s *runCowork) FinishUpload(context.Context, grn.GRN, string, string) (document.Node, error) {
+	n := s.nodes[markedPage]
+	n.File = &document.FileInfo{ID: "u1", Name: "mine.txt"}
+	return n, nil
+}
+
+// runReading is a bot whose tokens name runs, with the pages above.
+type runReading struct {
+	delegatedRead
+	store *runCowork
+	held  *heldRuns
+}
+
+func newRunReading(t *testing.T) runReading {
+	t.Helper()
+	d := newDelegatedRead(t, deskSession{})
+	allow := func(policydecision.Question) bool { return true }
+	d.f.probe, d.f.grants = allow, allow
+	base := newBotCowork()
+	for _, n := range []document.Node{
+		{ID: cleanPage, Title: "Clean", Parent: topPage}, {ID: markedPage, Title: "Theirs", Body: "their words", Outside: true},
+		{ID: topPage, Title: "Above", Outside: true, Sheet: &cowork.Sheet{Properties: []cowork.Definition{{ID: "p1", Name: "Their field", Kind: cowork.KindText}}}},
+		{ID: cleanMemo, Title: "Memo"}, {ID: markedMemo, Title: "Their memo", Outside: true},
+	} {
+		n.Kind, n.Version = document.NodePage, 1
+		base.nodes[n.ID] = n
+	}
+	base.memory[cleanMemo], base.memory[markedMemo] = d.bot.String(), d.bot.String()
+	base.nodes[cleanPage] = withValue(base.nodes[cleanPage], "p1", `"mine"`)
+	store := &runCowork{botCowork: base}
+	held := &heldRuns{begun: map[string]bool{}}
+	d.f.server.WithCowork(store).WithBotRuns(held)
+	return runReading{delegatedRead: d, store: store, held: held}
+}
+
+func withValue(n document.Node, id, raw string) document.Node {
+	n.Properties = document.Properties{id: json.RawMessage(raw)}
+	return n
+}
+
+// as is a request of the bot in the run.
+func (d runReading) as(t *testing.T, run botrun.Standing, method, path, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	run.ID = uuid.NewString()
+	d.runs.standing[run.ID] = run
+	d.held.marked = nil
+	return d.send(t, method, d.f.path(path), body,
+		d.issueRun(t, run.ID, org.ActionDocumentRead, org.ActionDocumentWrite, org.ActionDocumentComment, message.ActionSend), d.proving)
+}
+
+var (
+	byItself = botrun.Standing{Kind: botrun.KindGiven}
+	byPerson = botrun.Standing{Kind: botrun.KindOwner}
+)
+
+const leftOut = "Garam-Outside-Left-Out"
+
+func titlesIn(t *testing.T, rec *httptest.ResponseRecorder) []string {
+	t.Helper()
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	out := []string{}
+	for _, p := range decodeBody[apigen.CoworkPageList](t, rec).Pages {
+		out = append(out, p.Title)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// TestRun_AListLeavesOutWhatIsMarkedOrMarksTheRun holds ADR-0475 decision
+// 5 for the lists of pages.
+func TestRun_AListLeavesOutWhatIsMarkedOrMarksTheRun(t *testing.T) {
+	d := newRunReading(t)
+	memory := "/cowork/memory-pages/" + d.slug
+	for path, want := range map[string]struct {
+		clean, all []string
+	}{
+		"/cowork/page-tree":           {[]string{"Clean"}, []string{"Above", "Clean", "Theirs"}},
+		"/cowork/pages?recent=true":   {[]string{"Clean"}, []string{"Above", "Clean", "Theirs"}},
+		"/cowork/page-search?q=their": {[]string{}, []string{"Theirs"}},
+		memory:                        {[]string{"Memo"}, []string{"Memo", "Their memo"}},
+	} {
+		t.Run(path, func(t *testing.T) {
+			rec := d.as(t, byItself, http.MethodGet, path, "")
+			assert.Equal(t, want.clean, titlesIn(t, rec))
+			assert.Equal(t, strconv.Itoa(len(want.all)-len(want.clean)), rec.Header().Get(leftOut))
+			assert.Empty(t, d.held.marked, "it was given nothing marked")
+
+			rec = d.as(t, byPerson, http.MethodGet, path, "")
+			assert.Equal(t, want.all, titlesIn(t, rec))
+			assert.Empty(t, rec.Header().Get(leftOut))
+			assert.Len(t, d.held.marked, 1)
+
+			d.as(t, botrun.Standing{Kind: botrun.KindChat, Outside: true}, http.MethodGet, path, "")
+			assert.Empty(t, d.held.marked, "it bears the mark already")
+		})
+	}
+}
+
+// TestRun_AListIsFilledPastWhatIsLeftOut holds that a short list is of what
+// the run may have, and not of the first pages less those it may not.
+func TestRun_AListIsFilledPastWhatIsLeftOut(t *testing.T) {
+	d := newRunReading(t)
+	list := func(run botrun.Standing) []string {
+		return titlesIn(t, d.as(t, run, http.MethodGet, "/cowork/pages?parent="+topPage+"&pageSize=1", ""))
+	}
+	n := d.store.nodes[markedPage]
+	n.Parent, n.Position = topPage, "a"
+	d.store.nodes[markedPage] = n
+	n = d.store.nodes[cleanPage]
+	n.Position = "b"
+	d.store.nodes[cleanPage] = n
+	assert.Equal(t, []string{"Theirs"}, list(byPerson))
+	assert.Equal(t, []string{"Clean"}, list(byItself))
+}
+
+// TestRun_OneThingMarkedIsRefusedOrMarksTheRun, and one that is not does
+// neither. A run of a kind this server does not know is held as one
+// nobody wrote the turn of.
+func TestRun_OneThingMarkedIsRefusedOrMarksTheRun(t *testing.T) {
+	d := newRunReading(t)
+	for clean, marked := range map[string]string{
+		"/cowork/pages/" + cleanPage:                         "/cowork/pages/" + markedPage,
+		"/cowork/pages/" + cleanPage + "/blocks":             "/cowork/pages/" + markedPage + "/blocks",
+		"/cowork/pages/" + cleanMemo + "/blocks":             "/cowork/pages/" + markedMemo + "/blocks",
+		"/cowork/memory-pages/" + d.slug + "/" + cleanMemo:   "/cowork/memory-pages/" + d.slug + "/" + markedMemo,
+		"/cowork/memory/" + d.slug + "/" + cleanMemo:         "/cowork/memory/" + d.slug + "/" + markedMemo,
+		"/cowork/nodes/" + markedPage + "/bot-read-checks/x": "/cowork/nodes/" + markedPage,
+		"/cowork/nodes/" + markedPage + "/file/x":            "/cowork/nodes/" + markedPage + "/file",
+	} {
+		t.Run(marked, func(t *testing.T) {
+			for _, kind := range []botrun.Kind{botrun.KindGiven, botrun.KindAutomation, botrun.KindWait, "of tomorrow"} {
+				rec := d.as(t, botrun.Standing{Kind: kind}, http.MethodGet, marked, "")
+				assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+				assert.Contains(t, rec.Body.String(), "bot.outside_words")
+				assert.NotContains(t, rec.Body.String(), "Their")
+				assert.Empty(t, d.held.marked)
+			}
+			if !strings.HasSuffix(marked, "/file") {
+				rec := d.as(t, byPerson, http.MethodGet, marked, "")
+				require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+				assert.Len(t, d.held.marked, 1)
+			}
+			if strings.HasSuffix(clean, "/x") {
+				return
+			}
+			for _, run := range []botrun.Standing{byItself, byPerson} {
+				rec := d.as(t, run, http.MethodGet, clean, "")
+				require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+				assert.Empty(t, d.held.marked)
+			}
+		})
+	}
+}
+
+// TestRun_IsAnsweredNothingWhereItsMarkIsNotKept holds that the mark comes
+// before the answer.
+func TestRun_IsAnsweredNothingWhereItsMarkIsNotKept(t *testing.T) {
+	d := newRunReading(t)
+	d.held.err = botrun.ErrOver
+	for _, path := range []string{"/cowork/pages/" + markedPage, "/cowork/page-tree"} {
+		rec := d.as(t, byPerson, http.MethodGet, path, "")
+		assert.Equal(t, http.StatusForbidden, rec.Code)
+		assert.NotContains(t, rec.Body.String(), "Theirs")
+	}
+}
+
+// TestRun_TheRightToReadIsAskedFirst: what the run may not read is as if
+// it were not there, marked or not.
+func TestRun_TheRightToReadIsAskedFirst(t *testing.T) {
+	d := newRunReading(t)
+	d.f.probe = func(policydecision.Question) bool { return false }
+	d.f.grants = d.f.probe
+	clear(d.f.allowed)
+	codes := map[int]bool{}
+	for _, id := range []string{cleanPage, markedPage} {
+		rec := d.as(t, byItself, http.MethodGet, "/cowork/pages/"+id, "")
+		codes[rec.Code] = true
+		assert.NotContains(t, rec.Body.String(), "bot.outside_words")
+	}
+	assert.Len(t, codes, 1)
+}
+
+// TestRun_AWriteToAMarkedPageAnswersWhatWasSent, and takes the run as who
+// writes.
+func TestRun_AWriteToAMarkedPageAnswersWhatWasSent(t *testing.T) {
+	d := newRunReading(t)
+	for _, path := range []string{"/cowork/pages/", "/cowork/nodes/"} {
+		rec := d.as(t, byItself, http.MethodPatch, path+markedPage, `{"version":1,"body":"mine"}`)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.NotContains(t, rec.Body.String(), "Theirs")
+		assert.Contains(t, rec.Body.String(), "mine")
+	}
+	for _, path := range []string{"/registered-bots/" + d.slug + "/cowork/pages/" + markedPage + "/runs", "/cowork/uploads/" + uuid.NewString() + "/finish"} {
+		rec := d.as(t, byItself, http.MethodPost, path, `{"outcome":"done"}`)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.NotContains(t, rec.Body.String(), "Theirs", path)
+		if strings.HasSuffix(path, "/finish") {
+			page := decodeBody[apigen.CoworkPage](t, rec)
+			assert.Equal(t, apigen.CoworkPageKind(document.NodeFile), page.Kind)
+			assert.Equal(t, "mine.txt", page.Title, "the name is what was sent")
+		}
+		rec = d.as(t, byPerson, http.MethodPost, path, `{"outcome":"done"}`)
+		assert.Contains(t, rec.Body.String(), "Theirs", path)
+		assert.Len(t, d.held.marked, 1, path)
+	}
+	rec := d.as(t, byPerson, http.MethodPatch, "/cowork/pages/"+markedPage, `{"version":1,"body":"mine"}`)
+	assert.Contains(t, rec.Body.String(), "Theirs")
+	assert.Len(t, d.held.marked, 1)
+	require.NotEmpty(t, d.store.writers)
+	for _, writer := range d.store.writers {
+		assert.Contains(t, d.runs.standing, writer, "the run is who writes")
+	}
+
+	d.store.writers = nil
+	rec = d.send(t, http.MethodPatch, d.f.path("/cowork/pages/"+cleanPage), `{"version":1,"body":"mine"}`,
+		d.issueFor(t, d.bot, org.ActionDocumentRead, org.ActionDocumentWrite), d.proving)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	rec = d.f.do(t, http.MethodPatch, d.f.path("/cowork/pages/"+cleanPage), `{"version":2,"body":"mine"}`, d.f.member)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, []string{"", userGRNOf("member-sub").String()}, d.store.writers, "a token without a run is not known, and a session is the person's")
+}
+
+// TestRun_NamesOfMarkedPagesAboveAreHeldToo holds the deprecated answer,
+// which names the pages above one and the fields they give it, and the
+// title of the page above in a list.
+func TestRun_NamesOfMarkedPagesAboveAreHeldToo(t *testing.T) {
+	d := newRunReading(t)
+	node := "/cowork/nodes/" + cleanPage
+	rec := d.as(t, byItself, http.MethodGet, node, "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.NotContains(t, rec.Body.String(), "Above")
+	assert.NotContains(t, rec.Body.String(), "Their field")
+	assert.Empty(t, d.held.marked)
+
+	rec = d.as(t, byPerson, http.MethodGet, node, "")
+	assert.Contains(t, rec.Body.String(), "Above")
+	assert.Contains(t, rec.Body.String(), "Their field")
+	assert.Len(t, d.held.marked, 1)
+
+	d.held.err = botrun.ErrOver
+	rec = d.as(t, byPerson, http.MethodGet, node, "")
+	assert.NotContains(t, rec.Body.String(), "Above", "its mark is not kept")
+	d.held.err = nil
+
+	delete(d.store.nodes, markedPage)
+	rec = d.as(t, byItself, http.MethodGet, "/cowork/pages?recent=true", "")
+	assert.NotContains(t, rec.Body.String(), "Above")
+	rec = d.as(t, byItself, http.MethodGet, "/cowork/tree", "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "Clean")
+	assert.NotContains(t, rec.Body.String(), "Above")
+	assert.Equal(t, "1", rec.Header().Get(leftOut))
+	assert.Len(t, decodeBody[apigen.CoworkNodeList](t, d.as(t, byPerson, http.MethodGet, "/cowork/tree", "")).Nodes, 2)
+	assert.Len(t, d.held.marked, 1)
+}
+
+// TestRun_CommentsAreHeldEach: a comment by its own mark, and a
+// conversation on words of a page by the page's too.
+func TestRun_CommentsAreHeldEach(t *testing.T) {
+	d := newRunReading(t)
+	c1, c2, c3 := document.Comment{ID: "c1", Body: "ours"}, document.Comment{ID: "c2", Body: "theirs", Outside: true}, document.Comment{ID: "c3", Body: "on words"}
+	d.store.comments = document.CommentList{Comments: []document.Comment{c1, c2, c3}, Threads: []document.Thread{
+		{First: c1}, {First: c2}, {First: c3, Place: &document.PlaceNow{Quote: "quoted"}}}}
+	list := func(run botrun.Standing, page string) (apigen.CoworkCommentList, http.Header) {
+		rec := d.as(t, run, http.MethodGet, "/cowork/nodes/"+page+"/comments", "")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return decodeBody[apigen.CoworkCommentList](t, rec), rec.Header()
+	}
+	got, header := list(byItself, cleanPage)
+	assert.Len(t, got.Comments, 2)
+	assert.Len(t, *got.Threads, 2)
+	assert.Equal(t, "1", header.Get(leftOut))
+	got, header = list(byItself, markedPage)
+	assert.Len(t, *got.Threads, 1, "the words it is on are the page's")
+	assert.Equal(t, "2", header.Get(leftOut))
+	assert.Empty(t, d.held.marked)
+	got, _ = list(byPerson, cleanPage)
+	assert.Len(t, got.Comments, 3)
+	assert.Len(t, d.held.marked, 1)
+	d.store.comments.Comments, d.store.comments.Threads = d.store.comments.Comments[:1], d.store.comments.Threads[:1]
+	list(byPerson, cleanPage)
+	assert.Empty(t, d.held.marked)
+
+	// A comment that opens no conversation, and one that opens one and is
+	// not among the comments, are each held by their own mark.
+	d.store.comments = document.CommentList{Comments: []document.Comment{c1, {ID: "c4", Thread: "c1", Body: "theirs", Outside: true}},
+		Threads: []document.Thread{{First: c1}, {First: document.Comment{ID: "c5", Body: "theirs", Outside: true}}}}
+	got, header = list(byItself, cleanPage)
+	assert.Len(t, got.Comments, 1)
+	assert.Len(t, *got.Threads, 1)
+	assert.Equal(t, "2", header.Get(leftOut))
+
+	d.store.changed = document.Comment{ID: "c2", Name: "Somebody", Body: "theirs", Outside: true}
+	path := "/cowork/nodes/" + cleanPage + "/comments"
+	rec := d.as(t, byItself, http.MethodPatch, path+"/c2", `{"resolved":true}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.NotContains(t, rec.Body.String(), "theirs")
+	assert.NotContains(t, rec.Body.String(), "Somebody")
+	rec = d.as(t, byPerson, http.MethodPatch, path+"/c2", `{"resolved":true}`)
+	assert.Contains(t, rec.Body.String(), "theirs")
+	assert.Len(t, d.held.marked, 1)
+	assert.Equal(t, http.StatusCreated, d.as(t, byItself, http.MethodPost, path, `{"body":"mine"}`).Code)
+	assert.Empty(t, d.held.marked)
+}
+
+// TestRun_MailIsHeldByItsMark holds the bot's mail from a member, from its
+// mailbox and from a team.
+func TestRun_MailIsHeldByItsMark(t *testing.T) {
+	d := newRunReading(t)
+	at := time.Now()
+	d.f.store.mail = nil
+	for i, outside := range []bool{false, true} {
+		id := "m" + strconv.Itoa(i)
+		d.f.store.mail = append(d.f.store.mail, registration.Mail{ID: id, Bot: d.bot, Person: userGRNOf("member-sub"), Direction: registration.DirectionIn, Body: id, CreatedAt: at, Outside: outside})
+	}
+	path := "/registered-bots/" + d.slug + "/mail"
+	rec := d.as(t, byItself, http.MethodGet, path, "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	mail := decodeBody[apigen.BotMailList](t, rec).Mail
+	require.Len(t, mail, 1)
+	assert.Equal(t, "m0", mail[0].Id)
+	assert.False(t, *mail[0].Outside)
+	assert.Equal(t, "1", rec.Header().Get(leftOut))
+	assert.Empty(t, d.held.marked)
+	rec = d.as(t, byPerson, http.MethodGet, path, "")
+	assert.Len(t, decodeBody[apigen.BotMailList](t, rec).Mail, 2)
+	assert.Len(t, d.held.marked, 1)
+}
+
+// TestRun_WordsWithoutAMarkAreMarked holds that what garam keeps no mark
+// of is as marked: a list leaves it out, and one thing is refused.
+func TestRun_WordsWithoutAMarkAreMarked(t *testing.T) {
+	d := newRunReading(t)
+	d.store.notices = []document.Notice{{ID: "n1", Org: orgGRNOf(d.f.slug), Page: cleanPage, At: time.Now()}}
+	path := "/registered-bots/" + d.slug + "/cowork/notices"
+	rec := d.as(t, byItself, http.MethodGet, path, "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Empty(t, decodeBody[apigen.CoworkNoticeList](t, rec).Notices)
+	assert.Equal(t, "1", rec.Header().Get(leftOut))
+	rec = d.as(t, byPerson, http.MethodGet, path, "")
+	assert.Len(t, decodeBody[apigen.CoworkNoticeList](t, rec).Notices, 1)
+	assert.Len(t, d.held.marked, 1)
+
+	rec = d.as(t, byItself, http.MethodGet, "/cowork/pages/"+cleanPage+"/task", "")
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+	assert.Contains(t, rec.Body.String(), "bot.outside_words")
+	d.as(t, byPerson, http.MethodGet, "/cowork/pages/"+cleanPage+"/task", "")
+	assert.Len(t, d.held.marked, 1)
+}

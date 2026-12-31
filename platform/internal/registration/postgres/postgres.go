@@ -318,14 +318,14 @@ func send(ctx context.Context, tx pgx.Tx, q *db.Queries, keys seal.Keys, m regis
 		return registration.Mail{}, err
 	}
 	p.ID, p.Body, p.BodySealed, p.KeyVersion = id, body.Plain, body.Sealed, body.Version
-	at, err := q.SendRegisteredBotMail(ctx, p)
+	row, err := q.SendRegisteredBotMail(ctx, p)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return registration.Mail{}, unsent(ctx, q, p)
 	}
 	if err != nil {
 		return registration.Mail{}, pgxerr.Classify(err, "send mail", registration.ErrBotNotFound, registration.ErrAnswered)
 	}
-	m.ID, m.Direction, m.CreatedAt = id, registration.DirectionIn, at.Time.UTC()
+	m.ID, m.Direction, m.CreatedAt, m.Outside = id, registration.DirectionIn, row.CreatedAt.Time.UTC(), row.Outside
 	if byBot {
 		if err := auditpg.RecordSend(ctx, tx, audit.Authorized(m.Person, m.Bot, m.ID, m.CreatedAt)); err != nil {
 			return registration.Mail{}, err
@@ -428,7 +428,7 @@ func (s *Store) Reply(ctx context.Context, botGRN grn.GRN, id, body string) (reg
 		if err != nil {
 			return err
 		}
-		at, err := q.ReplyRegisteredBotMail(ctx, db.ReplyRegisteredBotMailParams{
+		said, err := q.ReplyRegisteredBotMail(ctx, db.ReplyRegisteredBotMailParams{
 			ID: own, BotGrn: botGRN.String(), InReplyTo: held.ID, Body: text.Plain, BodySealed: text.Sealed, KeyVersion: text.Version,
 		})
 		if err != nil {
@@ -436,7 +436,7 @@ func (s *Store) Reply(ctx context.Context, botGRN grn.GRN, id, body string) (reg
 		}
 		m = registration.Mail{
 			ID: own, Bot: botGRN, Person: held.Person, Direction: registration.DirectionOut, Body: body,
-			InReplyTo: held.ID, CreatedAt: at.Time.UTC(),
+			InReplyTo: held.ID, CreatedAt: said.CreatedAt.Time.UTC(), Outside: said.Outside,
 		}
 		return nil
 	})
@@ -708,5 +708,6 @@ func mail(r db.RegisteredBotMail) (registration.Mail, error) {
 	return registration.Mail{
 		ID: r.ID, Bot: bg, Person: pg, Direction: registration.Direction(r.Direction),
 		InReplyTo: r.InReplyTo.String, CreatedAt: r.CreatedAt.Time.UTC(),
+		Outside: !r.Outside.Valid || r.Outside.Bool,
 	}, nil
 }
