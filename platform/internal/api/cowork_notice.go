@@ -58,7 +58,7 @@ func (s *Server) inboxBot(r *http.Request, orgSlug apigen.Org, slug apigen.Regis
 		held.OnBehalfOf = b.Owner
 		return held, nil
 	}
-	c, err := s.registrationCall(r, orgSlug)
+	c, err := s.registrationCall(r, s.reader, orgSlug)
 	if err != nil {
 		return nil, err
 	}

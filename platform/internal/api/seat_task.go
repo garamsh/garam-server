@@ -74,7 +74,7 @@ func (s *Server) ListBotSeatTasks(w http.ResponseWriter, r *http.Request, orgSlu
 
 func (s *Server) listSeatTasks(r *http.Request, orgSlug apigen.Org, slug apigen.SeatSlug, params apigen.ListBotSeatTasksParams) (apigen.BotSeatTaskList, error) {
 	var out apigen.BotSeatTaskList
-	c, err := s.seatCallAs(r, orgSlug, org.ActionBotRead)
+	c, err := s.seatCallAs(r, s.reader, orgSlug, org.ActionBotRead)
 	if err != nil {
 		return out, err
 	}

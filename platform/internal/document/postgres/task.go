@@ -15,6 +15,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam/lib/cowork"
@@ -23,6 +24,7 @@ import (
 )
 
 var _ document.TaskStore = (*Store)(nil)
+var _ orgfence.Pages = (*Store)(nil)
 
 // What the column said of a move, a question and an answer holds.
 type (
@@ -845,6 +847,13 @@ func (s *Store) Named(ctx context.Context, ask document.TaskQuery) ([]document.N
 // Reaches implements document.TaskStore.
 func (s *Store) Reaches(ctx context.Context, org grn.GRN, ids []string) (map[string]string, error) {
 	return reaches(ctx, s.reads(), org, ids)
+}
+
+// ReachesIn is Reaches in tx, which holds the organization's lock, so
+// that none of the pages is shared or moved until it ends
+// (orgfence.Pages).
+func (s *Store) ReachesIn(ctx context.Context, tx pgx.Tx, org grn.GRN, ids []string) (map[string]string, error) {
+	return reaches(ctx, &queries{Queries: db.New(tx)}, org, ids)
 }
 
 // Naming implements document.TaskStore.

@@ -4,10 +4,6 @@ SELECT 1 FROM org_members WHERE org_grn = @org_grn AND user_grn = @user_grn FOR 
 -- name: CountHeld :one
 SELECT h.open::integer AS open, h.total::integer AS total FROM bot_seats_held(@org_grn, @owner_grn) h;
 
--- name: LockOrgPages :exec
--- LockPages in internal/org: a registration and its seat change under it.
-SELECT pg_advisory_xact_lock(hashtextextended(@org_grn::text, 0));
-
 -- name: IdentifierTaken :one
 -- Whether a bot has or had the identifier (migration 000190).
 SELECT EXISTS (SELECT 1 FROM bot_identifiers WHERE grn = @grn)::boolean AS taken;

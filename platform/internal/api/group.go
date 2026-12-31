@@ -16,7 +16,7 @@ import (
 // CreateGroup creates a group in the org, at the top or under another
 // the caller may change. Requires the admin role.
 func (s *Server) CreateGroup(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -164,7 +164,7 @@ func (s *Server) GetGroup(w http.ResponseWriter, r *http.Request, orgSlug apigen
 // contact, or moves it, the last where the caller may change the group
 // it goes under too. Requires the admin role.
 func (s *Server) UpdateGroup(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, groupSlug apigen.GroupSlug) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r, groupGRN(orgSlug, groupSlug))
 	if err != nil {
 		writeError(w, err)
 		return
@@ -252,7 +252,7 @@ func (s *Server) UpdateGroup(w http.ResponseWriter, r *http.Request, orgSlug api
 // DeleteGroup removes a group and puts those directly under it where it
 // stood. Requires the admin role.
 func (s *Server) DeleteGroup(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, groupSlug apigen.GroupSlug) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r, groupGRN(orgSlug, groupSlug))
 	if err != nil {
 		writeError(w, err)
 		return
@@ -303,7 +303,7 @@ func (s *Server) ListGroupMembers(w http.ResponseWriter, r *http.Request, orgSlu
 // holds grants. Where one of them is admin it also asks what granting a
 // role above member takes.
 func (s *Server) AddGroupMember(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, groupSlug apigen.GroupSlug) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r, groupGRN(orgSlug, groupSlug))
 	if err != nil {
 		writeError(w, err)
 		return
@@ -319,6 +319,10 @@ func (s *Server) AddGroupMember(w http.ResponseWriter, r *http.Request, orgSlug 
 	}
 	member, err := memberNamed(body.MemberGrn)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.restsOn(r, member); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -358,7 +362,7 @@ func (s *Server) AddGroupMember(w http.ResponseWriter, r *http.Request, orgSlug 
 // RemoveGroupMember removes a member from a group. Requires the admin
 // role.
 func (s *Server) RemoveGroupMember(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, groupSlug apigen.GroupSlug, memberGRN apigen.MemberGrn) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r, groupGRN(orgSlug, groupSlug))
 	if err != nil {
 		writeError(w, err)
 		return
