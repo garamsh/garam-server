@@ -35,6 +35,7 @@ func TestTaskStore_AMakerOutsideItsTaskIsAnsweredItsDraftAlone(t *testing.T) {
 	ctx := context.Background()
 	w := newRowWorld(t, "taskmaker")
 	bot := w.bot(t)
+	bot.Messages = true
 	draft := task.Draft{ID: uuid.NewString(), Title: "Order tape", Assignee: w.bob.ID, RequestedBy: w.cara.ID}
 	made, err := w.tasks.Make(ctx, w.org, bot, draft)
 	require.NoError(t, err)
@@ -127,7 +128,7 @@ func TestTaskStore_WhoIsNoLongerOfTheOrganizationReachesNothing(t *testing.T) {
 	_, err = w.tasks.Make(ctx, w.org, w.ada, task.Draft{ID: uuid.NewString(), Title: "To the ended", Assignee: bot.ID})
 	assert.ErrorIs(t, err, task.ErrOrg)
 
-	_, err = w.orgs.SuspendMember(ctx, w.org, mustGRN(t, w.cara.ID), org.RoleOwner)
+	_, err = w.orgs.SuspendMember(ctx, w.org, mustGRN(t, w.cara.ID), org.RoleMember)
 	require.NoError(t, err)
 	_, err = w.tasks.Read(ctx, w.org, w.cara.ID, accountable.ID)
 	assert.ErrorIs(t, err, task.ErrNotFound, "a suspended member")
@@ -136,7 +137,7 @@ func TestTaskStore_WhoIsNoLongerOfTheOrganizationReachesNothing(t *testing.T) {
 	_, err = w.tasks.Make(ctx, w.org, w.ada, task.Draft{ID: uuid.NewString(), Title: "For them", RequestedBy: w.cara.ID})
 	assert.ErrorIs(t, err, task.ErrOrg)
 
-	require.NoError(t, w.orgs.RemoveMember(ctx, w.org, mustGRN(t, w.bob.ID), org.RoleOwner))
+	require.NoError(t, w.orgs.RemoveMember(ctx, w.org, mustGRN(t, w.bob.ID), org.RoleMember))
 	_, err = w.tasks.Read(ctx, w.org, w.bob.ID, accountable.ID)
 	assert.ErrorIs(t, err, task.ErrNotFound, "a removed member")
 }
@@ -189,6 +190,7 @@ func TestTaskStore_AWriteTakesTheOrganizationBeforeItsTask(t *testing.T) {
 	} {
 		tx, err := w.pool.Begin(ctx)
 		require.NoError(t, err)
+		t.Cleanup(func() { _ = tx.Rollback(ctx) })
 		_, err = tx.Exec(ctx, `SELECT 1 FROM orgs WHERE grn = $1 FOR UPDATE`, w.org.String())
 		require.NoError(t, err)
 		done := make(chan error, 1)
@@ -222,6 +224,7 @@ func TestTaskStore_ANameIsReadAfterAMembersRemoval(t *testing.T) {
 	} {
 		tx, err := w.pool.Begin(ctx)
 		require.NoError(t, err)
+		t.Cleanup(func() { _ = tx.Rollback(ctx) })
 		_, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, w.org.String())
 		require.NoError(t, err)
 		done := make(chan error, 1)
@@ -321,4 +324,24 @@ func TestTaskStore_AWrittenTaskOpensAfterItsKeyIsRotated(t *testing.T) {
 	assert.Equal(t, before.Text, after.Text)
 	assert.Equal(t, before.Questions, after.Questions)
 	assert.Equal(t, before.Last, after.Last)
+}
+
+// A deletion of the organization that meets moves of its tasks is made.
+func TestTaskStore_AnOrganizationIsDeletedWhileItsTasksMove(t *testing.T) {
+	ctx := context.Background()
+	for range 10 {
+		w := newRowWorld(t, "taskdelorg")
+		made := w.given(t, w.bob.ID)
+		moved := make(chan error, 1)
+		go func() {
+			_, err := w.tasks.Move(ctx, w.org, w.ada, made.ID,
+				task.Step{Move: rules.MoveAssign, To: w.cara.ID, Over: made.Last.ID})
+			moved <- err
+		}()
+		_, err := w.pool.Exec(ctx, deleteOrgSQL(w.org.String()))
+		require.NoError(t, err)
+		if err := <-moved; err != nil {
+			assert.ErrorIs(t, err, task.ErrNotFound)
+		}
+	}
 }
