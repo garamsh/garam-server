@@ -2295,7 +2295,8 @@ func (q *Queries) SetCardAnswered(ctx context.Context, arg SetCardAnsweredParams
 }
 
 const setChatTurnReply = `-- name: SetChatTurnReply :exec
-UPDATE bot_chat_turns SET reply_id = $1, reply_is_notice = $2 WHERE id = $3
+UPDATE bot_chat_turns SET reply_id = $1, reply_is_notice = $2, completed_at = coalesce(completed_at, now())
+WHERE id = $3
 `
 
 type SetChatTurnReplyParams struct {
@@ -2305,7 +2306,8 @@ type SetChatTurnReplyParams struct {
 }
 
 // Keeps the turn's answer, which is_notice tells as garam's notice or
-// the bot's own.
+// the bot's own. It completes the turn: one that has its answer is not
+// handed out again, though the bot polls no more to acknowledge it.
 func (q *Queries) SetChatTurnReply(ctx context.Context, arg SetChatTurnReplyParams) error {
 	_, err := q.db.Exec(ctx, setChatTurnReply, arg.ReplyID, arg.IsNotice, arg.ID)
 	return err

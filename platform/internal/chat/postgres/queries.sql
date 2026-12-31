@@ -302,8 +302,10 @@ FOR UPDATE OF t;
 
 -- name: SetChatTurnReply :exec
 -- Keeps the turn's answer, which is_notice tells as garam's notice or
--- the bot's own.
-UPDATE bot_chat_turns SET reply_id = @reply_id, reply_is_notice = @is_notice WHERE id = @id;
+-- the bot's own. It completes the turn: one that has its answer is not
+-- handed out again, though the bot polls no more to acknowledge it.
+UPDATE bot_chat_turns SET reply_id = @reply_id, reply_is_notice = @is_notice, completed_at = coalesce(completed_at, now())
+WHERE id = @id;
 
 -- name: UnclaimChatTurn :one
 -- Gives back the hand-out under claim_id as though it never happened,
