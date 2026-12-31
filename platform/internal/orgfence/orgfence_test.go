@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -23,10 +22,6 @@ func (s stands) Read(context.Context, grn.GRN, []grn.GRN) (orgfence.Standing, er
 }
 
 func (stands) Hold(context.Context, grn.GRN) error { return nil }
-
-func (stands) Reach(_ context.Context, pages []uuid.UUID) ([]string, error) {
-	return make([]string, len(pages)), nil
-}
 
 // counters reads what a fence counted.
 func counters(t *testing.T, r *prometheus.Registry) map[string]float64 {
@@ -136,8 +131,6 @@ func (b behindOn) Read(_ context.Context, _ grn.GRN, of []grn.GRN) (orgfence.Sta
 
 func (behindOn) Hold(context.Context, grn.GRN) error { return nil }
 
-func (behindOn) Reach(context.Context, []uuid.UUID) ([]string, error) { return nil, nil }
-
 // A write after the first is held to who asks alone, and ends the
 // request where it is refused. One that takes back is held to nothing.
 func TestHold_AFurtherWriteEndsTheRequestAndIsNotRunAgain(t *testing.T) {
@@ -165,4 +158,17 @@ func TestHold_AFurtherWriteEndsTheRequestAndIsNotRunAgain(t *testing.T) {
 		assert.Nil(t, orgfence.In(orgfence.TakingBack(ctx)))
 	}))
 	assert.Equal(t, 1, ran)
+}
+
+// Where the server has no Cowork there is no page for a request to rest
+// on, and it is written as any other.
+func TestRestsOnPages_WithoutCoworkThereIsNone(t *testing.T) {
+	f := orgfence.New(stands{}, 0)
+	require.NoError(t, f.Run(t.Context(), grn.Org("acme"), false, func(ctx context.Context, c *orgfence.Change) {
+		require.NoError(t, f.Ask(ctx, nil))
+		require.NoError(t, f.RestsOnPages(ctx, "page"))
+		changed, err := c.SharedOtherwise(ctx, nil)
+		require.NoError(t, err)
+		assert.False(t, changed)
+	}))
 }

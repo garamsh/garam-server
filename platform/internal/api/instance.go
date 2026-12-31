@@ -249,7 +249,7 @@ func (s *Server) ForgetInstanceBotRuns(w http.ResponseWriter, r *http.Request, o
 		writeError(w, errNoBotRuns)
 		return
 	}
-	_, i, _, err := s.instanceInstallationCall(r, orgSlug, installationSlug, instanceSlug, org.ActionInstanceUpdate)
+	_, i, _, err := s.instanceInstallationCall(r, s.reader, orgSlug, installationSlug, instanceSlug, org.ActionInstanceUpdate)
 	if err != nil {
 		writeError(w, err)
 		return

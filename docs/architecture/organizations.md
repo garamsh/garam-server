@@ -403,7 +403,10 @@ is asked before the lock is taken, so none is held over a call.
 - **A page is compared by whom it is shared with**, itself and those
   above it (`cowork_reach`): one that a seat gives, and the one of a
   skill that is applied. No mark says it, so a request does not wait for
-  the policy service to be told of it.
+  the policy service to be told of it. Cowork reads and answers it, by
+  the port `orgfence.Pages` that `serve api` is assembled with, in the
+  write's transaction once that holds the lock: sharing, moving and
+  deleting a page take the same one.
 - What a member does about their own bot is held to nothing: offering
   it, applying, declining, and accepting terms or skills. No question is
   asked for it, and the store reads their membership or that the bot is

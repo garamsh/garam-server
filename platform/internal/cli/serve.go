@@ -357,7 +357,7 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return errorx.Wrap(err, string(envAppDeployments))
 	}
-	fence := orgfence.New(newOrgFences(pool), policyfeed.Bound)
+	fence := orgfence.New(newOrgFences(pool), policyfeed.Bound).WithPages(documents)
 	if err := fence.RegisterMetrics(obs.registry); err != nil {
 		return err
 	}

@@ -8,10 +8,12 @@ package orgfence
 
 import (
 	"context"
+	"maps"
 	"math/rand/v2"
+	"slices"
 	"time"
 
-	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/garamsh/garam/lib/errorx"
@@ -59,17 +61,26 @@ type Standing struct {
 // Store reads how an organization stands.
 type Store interface {
 	Read(ctx context.Context, org grn.GRN, of []grn.GRN) (Standing, error)
-	// Reach answers for each page whom it and those above it are shared
-	// with, as a value that is another once that changes.
-	Reach(ctx context.Context, pages []uuid.UUID) ([]string, error)
 	// Hold has the Change of ctx find, under the organization's lock,
 	// whether it moved, and writes nothing.
 	Hold(ctx context.Context, org grn.GRN) error
 }
 
+// Pages reads whom an organization's pages are shared with. Cowork gives
+// it, whose pages they are.
+type Pages interface {
+	// Reaches answers for each page, by its identifier, whom it and those
+	// above it are shared with, as a value that is another once that
+	// changes. It answers nothing for a page that is not there.
+	Reaches(ctx context.Context, org grn.GRN, pages []string) (map[string]string, error)
+	// ReachesIn is Reaches as tx sees it.
+	ReachesIn(ctx context.Context, tx pgx.Tx, org grn.GRN, pages []string) (map[string]string, error)
+}
+
 // Fence runs the requests that change an organization.
 type Fence struct {
 	store        Store
+	pages        Pages
 	bound        time.Duration
 	reruns, busy prometheus.Counter
 }
@@ -83,6 +94,13 @@ func New(store Store, bound time.Duration) *Fence {
 		busy: prometheus.NewCounter(prometheus.CounterOpts{Name: BusyMetric,
 			Help: "Requests that manage an organization and were refused org.busy."}),
 	}
+}
+
+// WithPages has the requests of f rest on pages too. Without it there is
+// no page for one to rest on.
+func (f *Fence) WithPages(pages Pages) *Fence {
+	f.pages = pages
+	return f
 }
 
 // The names of what a Fence counts.
@@ -115,10 +133,8 @@ type Change struct {
 	// questions rest on, who asks among them.
 	Askers, Of []grn.GRN
 
-	// Pages are the pages the questions rest on, and Reach whom each was
-	// shared with then.
-	Pages []uuid.UUID
-	Reach []string
+	// reach is whom each page the questions rest on was shared with then.
+	reach map[string]string
 
 	fence *Fence
 	// counted is what the request counted, over all its attempts.
@@ -196,6 +212,18 @@ func (c *Change) Hold(org grn.GRN, look func(further bool) (Look, error)) error 
 	}
 	c.Noted.At, c.Noted.Marks, c.held = found.At, found.Marks, true
 	return nil
+}
+
+// SharedOtherwise is whether a page the questions rest on is shared with
+// others in tx, which holds the organization's lock, than it was then. A
+// page is shared, moved and deleted under that lock, so what tx reads
+// stands until it ends.
+func (c *Change) SharedOtherwise(ctx context.Context, tx pgx.Tx) (bool, error) {
+	if len(c.reach) == 0 {
+		return false, nil
+	}
+	now, err := c.fence.pages.ReachesIn(ctx, tx, c.Org, slices.Collect(maps.Keys(c.reach)))
+	return !maps.Equal(now, c.reach), err
 }
 
 // refuse answers ErrBusy, which is counted once for a request.
@@ -312,22 +340,31 @@ func (f *Fence) Hold(ctx context.Context) error {
 	return f.store.Hold(ctx, c.Org)
 }
 
-// RestsOnPages adds the pages the next question rests on, whose sharing
-// the write then finds as it is now. It waits for nothing: whom a page is
-// shared with is in no mark of the organization's.
-func (f *Fence) RestsOnPages(ctx context.Context, pages ...uuid.UUID) error {
+// RestsOnPages adds the pages the next question rests on, by their
+// identifiers, whose sharing the write then finds as it is now. It waits
+// for nothing: whom a page is shared with is in no mark of the
+// organization's. A page that is not there is nobody's to give.
+func (f *Fence) RestsOnPages(ctx context.Context, pages ...string) error {
 	c := In(ctx)
 	if c == nil || !c.asked {
 		return errorx.New(errorx.KindInternal, "a request that manages an organization and noted nothing")
 	}
-	if c.TakesAway || len(pages) == 0 {
+	if c.TakesAway || f.pages == nil || len(pages) == 0 {
 		return nil
 	}
-	reach, err := f.store.Reach(ctx, pages)
+	reach, err := f.pages.Reaches(ctx, c.Org, pages)
 	if err != nil {
 		return err
 	}
-	c.Pages, c.Reach = append(c.Pages, pages...), append(c.Reach, reach...)
+	if c.reach == nil {
+		c.reach = map[string]string{}
+	}
+	for page, shared := range reach {
+		// An earlier question rested on how the page was shared first.
+		if _, noted := c.reach[page]; !noted {
+			c.reach[page] = shared
+		}
+	}
 	return nil
 }
 

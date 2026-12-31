@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -69,31 +68,16 @@ func (s *Store) Read(ctx context.Context, org grn.GRN, of []grn.GRN) (orgfence.S
 	return at, pgxerr.Classify(err, "read how the organization stands", nil, nil)
 }
 
-// readReach reads whom each page and those above it are shared with
-// (cowork_reach), in the order they were named.
-const readReach = `
-SELECT ARRAY(SELECT cowork_reach(p.id) FROM unnest($1::text[]::uuid[]) WITH ORDINALITY AS p(id, at) ORDER BY p.at)`
-
-// Reach implements orgfence.Store.
-func (s *Store) Reach(ctx context.Context, pages []uuid.UUID) ([]string, error) {
-	var out []string
-	err := s.pool.QueryRow(ctx, readReach, texts(pages)).Scan(&out)
-	return out, pgxerr.Classify(err, "read whom the pages are shared with", nil, nil)
-}
-
 // changedSince reads whether what a Change rests on was changed since
 // its standing was noted: by a write of the policy service, which $5
-// leaves out for one that takes a right away, by a mark, or by a page
-// shared otherwise. A page is shared and moved under the same lock.
+// leaves out for one that takes a right away, or by a mark.
 const changedSince = `
 SELECT clock_timestamp(), COALESCE((SELECT marks FROM org_fences WHERE org_grn = $1), 0),
 	clock_timestamp() - $2::timestamptz > $6::interval
 	OR ($5 AND COALESCE((SELECT policy_writes FROM org_fences WHERE org_grn = $1), 0) <> $3)
 	OR EXISTS (SELECT 1 FROM org_marks m
 		WHERE m.org_grn = $1 AND m.number > $4
-			AND string_to_array(m.entity_id, ' ') && ARRAY(SELECT org_near($1, $7::text[])))
-	OR EXISTS (SELECT 1 FROM unnest($8::text[]::uuid[], $9::text[]) AS p(id, reach)
-		WHERE cowork_reach(p.id) <> p.reach)`
+			AND string_to_array(m.entity_id, ' ') && ARRAY(SELECT org_near($1, $7::text[])))`
 
 // askerChangedSince reads whether a mark was raised on who asks since
 // the request's write before.
@@ -123,11 +107,18 @@ func Hold(ctx context.Context, tx pgx.Tx, org grn.GRN) error {
 			row = tx.QueryRow(ctx, askerChangedSince, c.Org.String(), c.Noted.At, c.Noted.Marks, heldLasts, named(c.Askers))
 		} else {
 			row = tx.QueryRow(ctx, changedSince, c.Org.String(), c.Noted.At, c.Noted.Writes, c.Noted.Marks,
-				!c.TakesAway, noteLasts, named(c.Of), texts(c.Pages), append([]string{}, c.Reach...))
+				!c.TakesAway, noteLasts, named(c.Of))
 		}
 		var found orgfence.Look
-		err := row.Scan(&found.At, &found.Marks, &found.Changed)
-		return found, pgxerr.Classify(err, "read what changed of the organization", nil, nil)
+		if err := row.Scan(&found.At, &found.Marks, &found.Changed); err != nil {
+			return found, pgxerr.Classify(err, "read what changed of the organization", nil, nil)
+		}
+		if further || found.Changed {
+			return found, nil
+		}
+		var err error
+		found.Changed, err = c.SharedOtherwise(ctx, tx)
+		return found, err
 	})
 }
 
@@ -197,15 +188,6 @@ func (s *Store) Begin(ctx context.Context, org grn.GRN) (func(), error) {
 				slog.String("org", org.String()), slog.String("error", err.Error()))
 		}
 	}, nil
-}
-
-// texts are the pages as an array, never null.
-func texts(pages []uuid.UUID) []string {
-	out := make([]string, 0, len(pages))
-	for _, p := range pages {
-		out = append(out, p.String())
-	}
-	return out
 }
 
 // named are the GRNs as an array, never null.

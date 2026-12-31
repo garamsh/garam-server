@@ -153,7 +153,7 @@ func newFencedOrg(t *testing.T) *fencedOrg {
 	w.decisions = &askedThen{currentDecisions: newCurrentDecisions(w.pool)}
 	w.writes, w.relayed = orgfencepg.New(w.pool, time.Minute), &relayed{}
 	sessions := authnpg.NewSessionStore(w.pool)
-	fence := orgfence.New(w.writes, 300*time.Millisecond)
+	fence := orgfence.New(w.writes, 300*time.Millisecond).WithPages(w.skills)
 	w.metrics = prometheus.NewRegistry()
 	require.NoError(t, fence.RegisterMetrics(w.metrics))
 	w.srv = api.NewServer(userpg.New(w.pool), w.store, nil, operatorpg.New(w.pool), nil, sessions, nil, nil, nil, nil, w.decisions,
@@ -169,7 +169,7 @@ func newFencedOrg(t *testing.T) *fencedOrg {
 		WithSkills(w.skills).
 		WithPublicSkills(publicSkills(t, publicEntry("refunds", publicBody))).
 		WithFence(fence).
-		WithChanges(orgchange.Recorder(w.pool))
+		WithChanges(orgchange.Recorder(w.pool), orgchange.Numbers(w.pool))
 	// In the order `serve api` runs them.
 	around := append([]apigen.MiddlewareFunc{w.srv.Managing}, cli.APIMiddlewares(func(next http.Handler) http.Handler { return next })...)
 	browser := httptest.NewServer(apigen.HandlerWithOptions(w.srv, apigen.StdHTTPServerOptions{
