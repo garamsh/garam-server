@@ -147,6 +147,10 @@ This record is how garam-server makes the file and how it refuses.
      passed.** A key, the store or the policy service that is out of reach
      is waited for, and in the end the file is `failed`. The row counts
      what was passed, and the page shows that number beside the download.
+   - **`org_export_passed` has the kind and the ID of each**, the first
+     1,000 of them, and no title. An owner lists them, and a title is
+     read then, by the right that owner has to that thing. They are
+     deleted with the file. `manifest.json` has the same kinds and IDs.
 6. **`serve api` makes it, one at a time in a process.** It takes a row
    by a lease of one minute that it renews. It takes the smallest that
    waits, by the organization's storage, and one that waited an hour
