@@ -206,9 +206,10 @@ func (v inboxViewing) row(g task.InboxGroup, link string, row task.InboxRow) api
 		out.Preview = apigen.LinkPreviewUnavailable
 		return out
 	}
-	// A move that does not open has no kind to answer, and its row says
-	// no more than a hidden one.
-	if row.Move != nil && row.Move.Kind == "" {
+	// A move or a comment that does not open: its row says nothing that
+	// is read from it, and a move has no kind to answer.
+	if row.Move != nil && row.Move.Kind == "" || row.Comment != nil && row.Comment.Unreadable {
+		out.Preview = apigen.LinkPreviewUnavailable
 		return out
 	}
 	// Who reads a task may comment on it (garam ADR-0475 decision 5).

@@ -165,7 +165,7 @@ func TestTaskInboxHTTP_WhatDoesNotOpenSpoilsItsOwnRowAlone(t *testing.T) {
 		t.Fatalf("no row of %s in %v", id, rows)
 		return nil
 	}
-	assert.Equal(t, "hidden", of(move)["preview"])
+	assert.Equal(t, "unavailable", of(move)["preview"])
 	assert.NotContains(t, of(move), "title")
 	assert.NotContains(t, of(move)["of"], "move")
 	assert.Equal(t, "read", of(question)["preview"])
@@ -174,7 +174,9 @@ func TestTaskInboxHTTP_WhatDoesNotOpenSpoilsItsOwnRowAlone(t *testing.T) {
 	assert.Equal(t, "Today?", of(fine)["line"])
 	unread := by["grn:acme/iam/task/"+fine+"#comment="+comment]
 	require.NotNil(t, unread)
+	assert.Equal(t, "unavailable", unread["preview"])
 	assert.NotContains(t, unread, "line")
+	assert.NotContains(t, unread, "title")
 }
 
 func TestTaskInboxHTTP_WhoLeftLearnsNothingAndMarksNothing(t *testing.T) {
