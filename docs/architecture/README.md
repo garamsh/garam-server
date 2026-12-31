@@ -2991,7 +2991,7 @@ ADRs:
   operator's; the chart has garam log in to OpenBao with its pod's
   service account token, in a namespace where one is named; the upgrade
   to it stops every older api pod first; builds 0356 decisions 7 and 11;
-  supersedes 0152 and 0178 in part; accepted
+  supersedes 0152 and 0178 in part; amended by 0479; accepted
 - [0368](./adr/0368-a-persons-bot-is-a-record-under-root-whose-identifier-garam-draws-one-bot-is-switched-off-by-who-may-register-it-and-the-exchange-refuses-a-bot-switched-off.md)
   — a person's bot is a record under `root`, `pb-` and 32 hex digits
   garam draws, at most 50 a person, read and changed by that person
@@ -3073,7 +3073,7 @@ ADRs:
   files in
   `cowork_files` move one at a time and are read from either place;
   pairs with garam's 0387; supersedes 0287, 0356 and 0379 in part;
-  amended by 0476; accepted, not built
+  amended by 0476 and 0479; accepted, not built
 - [0386](./adr/0386-the-report-garam-keeps-of-a-connected-cluster-is-the-one-it-accepted-last-whatever-its-observed-at.md)
   — the report kept of a connected cluster is the one accepted last,
   whatever its `observedAt`, so one sent again renews its arrival;
@@ -3436,7 +3436,7 @@ ADRs:
   an organization's tasks are moved once, with the page's ID and only
   the people who could read the page, the page untouched and a way back
   until a task changes; supersedes 0381, and 0383, 0395, 0422 and 0434
-  in part; amended by 0475 and 0476; accepted, not built
+  in part; amended by 0475, 0476 and 0479; accepted, not built
 - [0468](./adr/0468-employees-reach-their-bots-from-the-desktop-and-phone-apps-and-no-browser-is-a-device.md)
   — employees use the desktop and phone apps: the web chat is removed
   and no browser becomes a device; supersedes 0460; accepted, built
@@ -3517,3 +3517,14 @@ ADRs:
   kept word has a time to go from the start, 3 days at most, and the
   conversation goes with the first of them; the app's permissions are one
   table; amends 0413, 0475 and 0477; accepted, not built
+- [0479](./adr/0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)
+  — garam's side of garam ADR-0484: an owner who just signed in, in a
+  browser, prepares and downloads one sealed file of the organization,
+  for 3 days, made from the list of tables, which says of each whether it
+  is in it; each package writes its own part, and every owner and
+  administrator is told in the transaction of the act; each piece asks
+  anew; garam's staff read by `GET` routes of their own, refused without
+  an owner's grant that has an end, with a line committed before each
+  answer, and offered only where no person can open the root key or write
+  to a database; what is in plaintext today is sealed first; amends 0379,
+  0385 and 0467; accepted, not built

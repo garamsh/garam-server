@@ -37,6 +37,7 @@ ADR-0379, which follows the change that added it.
 - Cowork root key
 - Cowork file store
 - The email of bots
+- Garam staff access
 - Not established
 
 ## What it is
@@ -1185,6 +1186,39 @@ it set no bot has email. `serve api` will need:
 - **A resolver** that answers TXT, CNAME and MX records of any domain and
   keeps no answer longer than 10 minutes.
 - **An alarm on reports of spam**, which are counted one by one.
+
+## Garam staff access
+
+Decided, not built ([ADR-0479](./adr/0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)).
+An operator sets `GARAM_STAFF_READERS`, the accounts that are staff, only
+where each of these holds. With none set the routes do not exist and the
+console shows no such page.
+
+- [ ] Only the server's own identity may have the root key open
+      something. No person's identity and no other program's may.
+- [ ] No person's identity may write to garam's database or to the policy
+      service's, nor act as the role that owns their objects. A repair by
+      hand is a change another person approved, run as a job.
+- [ ] The same holds for the keys garam signs tokens with, the settings
+      of the sign-in providers, and the mail service that carries the
+      codes to sign in.
+- [ ] Who may change one of these, or run a program as the server, does
+      so by a change another person approved.
+- [ ] Every such change, every connection to either database that is not
+      a server's own and every use of the root key is in a record that
+      none of these people can alter. Somebody is named who looks at it.
+- [ ] Every column ADR-0479 decision 14 names is sealed and no row is at
+      key version 0. The server refuses to start otherwise. Copies of the
+      database from before have expired, and the root key is in none.
+- [ ] No log and no trace has a word of an organization's content. The
+      databases write no row and no parameter into their logs
+      (`log_error_verbosity` `terse`, `log_min_error_statement` `panic`,
+      `log_statement` `none`, `log_min_duration_statement` `-1`).
+- [ ] Who went through this list, and when, is written down. It is gone
+      through again when one of these changes.
+
+`garam cowork unseal` is refused while the setting is there. Downloading
+the company's data does not wait for this list.
 
 ## Not established
 
