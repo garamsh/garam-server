@@ -10,4 +10,7 @@ const (
 	ColumnQuestion = "task_questions.said"
 	ColumnAnswer   = "task_answers.said"
 	ColumnComment  = "task_comments.said"
+	// ColumnCommentPage is of no column: what a page token of a task's
+	// comments is sealed as.
+	ColumnCommentPage = "task_comments.page"
 )

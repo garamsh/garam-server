@@ -43,6 +43,9 @@ type Act struct {
 	Session   string   `json:"session,omitempty"`
 	Request   string   `json:"request,omitempty"`
 	Changed   []string `json:"changed,omitempty"`
+	// Number is the number [Numbering.Taken] drew for the row the
+	// request records next, 0 for none.
+	Number int64 `json:"number,omitempty"`
 }
 
 // cell holds an Act that is filled in while its context is in use: who

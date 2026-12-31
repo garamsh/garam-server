@@ -1,7 +1,8 @@
 # ADR 0473: The managing routes take a bot's token as a session, who gives a right is asked for it with its owner under one lock, and one list answers the access log from both databases
 
-> Status: accepted, of decision 7 the lock on members, teams, projects and
-> invitations built; garam-server's part of garam's ADR-0480;
+> Status: accepted, built in part: of decision 7 the lock on members,
+> teams, projects and invitations, and of decisions 9 and 11 to 16 the
+> access log; garam-server's part of garam's ADR-0480;
 > supersedes
 > [ADR-0471](./0471-a-bots-read-of-its-organization-is-a-row-for-one-message-that-its-token-names-and-opens-two-reads-of-names-roles-and-teams.md)
 > whole; amends
@@ -728,3 +729,13 @@ before a cluster's bot has one.
   of the organization caused. Of the policy service's records that is
   an operator's question alone: a write with no writer and no reserved
   identifier is an ordinary line.
+- 2027-01-01 — §Decision 9 has the platform draw the number first and
+  write it to the policy service and to its own row. Where the row is a
+  table's trigger's, the server hands the drawn number to the trigger,
+  which writes the row under it (`000260_org_change_number.up.sql`). A
+  write that follows no row of its own keeps its line: an install's
+  purge of an earlier incarnation's permits, and a role told to the
+  policy service after its request ended. So does a write in an
+  organization the row is not of. An uninstall that stops after its
+  purge still writes its row, which does not say that it stopped, the
+  contract having no field for that.
