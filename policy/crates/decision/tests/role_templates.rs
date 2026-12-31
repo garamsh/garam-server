@@ -13,6 +13,13 @@ const ROLE_GO: &str = concat!(
     "/../../../platform/internal/org/role.go"
 );
 
+/// Where the platform lists the actions the schema declares and no
+/// operation asks yet, which role.go therefore does not define.
+const UNASKED_GO: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../../platform/internal/org/unasked.go"
+);
+
 /// Where the constants role.go takes from the document package stand.
 const DOCUMENT_GO: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -51,10 +58,20 @@ fn action_constants(source: &str) -> impl Iterator<Item = (&str, &str)> {
 fn block<'a>(source: &'a str, opening: &str) -> &'a str {
     let (_, rest) = source
         .split_once(opening)
-        .unwrap_or_else(|| panic!("role.go no longer holds {opening}"));
+        .unwrap_or_else(|| panic!("the source no longer holds {opening}"));
     rest.split_once("\n}")
         .unwrap_or_else(|| panic!("{opening} has no end"))
         .0
+}
+
+/// The actions of unasked.go, one quoted name on each line.
+fn unasked() -> Vec<String> {
+    let source = fs::read_to_string(UNASKED_GO).expect("unasked.go is readable");
+    block(&source, "var unasked = []string{")
+        .lines()
+        .filter_map(quoted)
+        .map(String::from)
+        .collect()
 }
 
 impl RoleTable {
@@ -173,11 +190,17 @@ fn role_go_is_read_rather_than_parsed_into_nothing() {
 }
 
 #[test]
-fn the_schema_names_every_action_role_go_defines_and_no_other() {
+fn the_schema_names_every_action_the_platform_asks_or_lists_as_unasked_and_no_other() {
     let world = World::new();
     let table = RoleTable::read();
 
     let mut expected: BTreeSet<String> = table.actions.values().cloned().collect();
+    for action in unasked() {
+        assert!(
+            expected.insert(action.clone()),
+            "role.go defines {action}, so unasked.go must not list it"
+        );
+    }
     // No role.go constant: `iam:message.send` is the platform's own,
     // `iam:bot.activate` is a delegated operation no role holds, and
     // `iam:bot.host` is an installation's, by its owner's grant, and the

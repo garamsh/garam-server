@@ -14,8 +14,9 @@ lib/policy-sdk-go
 # service it builds from policy.
 platform deploy/local/ policy/ lib/policy-sdk-go/
 platform/yjs
-# Policy's role template tests read the platform's two role tables.
-policy deploy/local/ platform/internal/org/role.go platform/internal/document/document.go
+# Policy's role template tests read the platform's two role tables and
+# its list of the actions nothing asks yet.
+policy deploy/local/ platform/internal/org/role.go platform/internal/org/unasked.go platform/internal/document/document.go
 deploy/charts
 # The stack has no gate of its own; the suites of the modules naming it
 # check it.
