@@ -121,20 +121,40 @@ func (q *Queries) AddReaders(ctx context.Context, arg AddReadersParams) error {
 	return err
 }
 
-const countComments = `-- name: CountComments :one
-SELECT count(*) FROM task_comments WHERE org_grn = $1 AND task_id = $2
+const countComments = `-- name: CountComments :many
+SELECT task_id, count(*) AS comments FROM task_comments
+WHERE org_grn = $1 AND task_id = ANY($2::uuid[])
+GROUP BY task_id
 `
 
 type CountCommentsParams struct {
 	OrgGrn string
-	TaskID pgtype.UUID
+	Ids    []pgtype.UUID
 }
 
-func (q *Queries) CountComments(ctx context.Context, arg CountCommentsParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countComments, arg.OrgGrn, arg.TaskID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
+type CountCommentsRow struct {
+	TaskID   pgtype.UUID
+	Comments int64
+}
+
+func (q *Queries) CountComments(ctx context.Context, arg CountCommentsParams) ([]CountCommentsRow, error) {
+	rows, err := q.db.Query(ctx, countComments, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountCommentsRow
+	for rows.Next() {
+		var i CountCommentsRow
+		if err := rows.Scan(&i.TaskID, &i.Comments); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const countDone = `-- name: CountDone :one
@@ -340,18 +360,70 @@ func (q *Queries) GetComment(ctx context.Context, arg GetCommentParams) (GetComm
 	return i, err
 }
 
+const getComments = `-- name: GetComments :many
+SELECT task_id, id, by_grn, at, edited_at, said, key_version, seq FROM task_comments
+WHERE org_grn = $1 AND task_id = ANY($2::uuid[]) AND id = ANY($3::uuid[])
+`
+
+type GetCommentsParams struct {
+	OrgGrn string
+	Tasks  []pgtype.UUID
+	Ids    []pgtype.UUID
+}
+
+type GetCommentsRow struct {
+	TaskID     pgtype.UUID
+	ID         pgtype.UUID
+	ByGrn      string
+	At         pgtype.Timestamptz
+	EditedAt   pgtype.Timestamptz
+	Said       []byte
+	KeyVersion int32
+	Seq        pgtype.Int8
+}
+
+func (q *Queries) GetComments(ctx context.Context, arg GetCommentsParams) ([]GetCommentsRow, error) {
+	rows, err := q.db.Query(ctx, getComments, arg.OrgGrn, arg.Tasks, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetCommentsRow
+	for rows.Next() {
+		var i GetCommentsRow
+		if err := rows.Scan(
+			&i.TaskID,
+			&i.ID,
+			&i.ByGrn,
+			&i.At,
+			&i.EditedAt,
+			&i.Said,
+			&i.KeyVersion,
+			&i.Seq,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getMoves = `-- name: GetMoves :many
-SELECT id, by_grn, at, said, key_version FROM task_moves
-WHERE org_grn = $1 AND task_id = $2 AND id = ANY($3::uuid[])
+SELECT task_id, id, by_grn, at, said, key_version FROM task_moves
+WHERE org_grn = $1 AND task_id = ANY($2::uuid[]) AND id = ANY($3::uuid[])
 `
 
 type GetMovesParams struct {
 	OrgGrn string
-	TaskID pgtype.UUID
+	Tasks  []pgtype.UUID
 	Ids    []pgtype.UUID
 }
 
 type GetMovesRow struct {
+	TaskID     pgtype.UUID
 	ID         pgtype.UUID
 	ByGrn      pgtype.Text
 	At         pgtype.Timestamptz
@@ -359,8 +431,9 @@ type GetMovesRow struct {
 	KeyVersion int32
 }
 
+// The moves of ids among those of the tasks.
 func (q *Queries) GetMoves(ctx context.Context, arg GetMovesParams) ([]GetMovesRow, error) {
-	rows, err := q.db.Query(ctx, getMoves, arg.OrgGrn, arg.TaskID, arg.Ids)
+	rows, err := q.db.Query(ctx, getMoves, arg.OrgGrn, arg.Tasks, arg.Ids)
 	if err != nil {
 		return nil, err
 	}
@@ -369,6 +442,7 @@ func (q *Queries) GetMoves(ctx context.Context, arg GetMovesParams) ([]GetMovesR
 	for rows.Next() {
 		var i GetMovesRow
 		if err := rows.Scan(
+			&i.TaskID,
 			&i.ID,
 			&i.ByGrn,
 			&i.At,
@@ -421,6 +495,59 @@ func (q *Queries) GetTask(ctx context.Context, arg GetTaskParams) (GetTaskRow, e
 	return i, err
 }
 
+const getTasks = `-- name: GetTasks :many
+
+SELECT id, version, made_at, moved_at, done_at, head, text, key_version FROM tasks
+WHERE org_grn = $1 AND id = ANY($2::uuid[])
+`
+
+type GetTasksParams struct {
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+type GetTasksRow struct {
+	ID         pgtype.UUID
+	Version    int64
+	MadeAt     pgtype.Timestamptz
+	MovedAt    pgtype.Timestamptz
+	DoneAt     pgtype.Timestamptz
+	Head       []byte
+	Text       []byte
+	KeyVersion int32
+}
+
+// The reads of many tasks at once, so that a list asks no more queries
+// for holding more of them.
+func (q *Queries) GetTasks(ctx context.Context, arg GetTasksParams) ([]GetTasksRow, error) {
+	rows, err := q.db.Query(ctx, getTasks, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetTasksRow
+	for rows.Next() {
+		var i GetTasksRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Version,
+			&i.MadeAt,
+			&i.MovedAt,
+			&i.DoneAt,
+			&i.Head,
+			&i.Text,
+			&i.KeyVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const hasMove = `-- name: HasMove :one
 SELECT EXISTS (SELECT 1 FROM task_moves WHERE org_grn = $1 AND task_id = $2 AND id = $3)
 `
@@ -448,6 +575,36 @@ SELECT 1 FROM orgs WHERE grn = $1 FOR KEY SHARE
 func (q *Queries) HoldTaskOrg(ctx context.Context, orgGrn string) error {
 	_, err := q.db.Exec(ctx, holdTaskOrg, orgGrn)
 	return err
+}
+
+const inboxOrgs = `-- name: InboxOrgs :many
+SELECT DISTINCT org_grn FROM inbox_rows WHERE owner_grn = $1 AND id = ANY($2::uuid[])
+`
+
+type InboxOrgsParams struct {
+	Who string
+	Ids []pgtype.UUID
+}
+
+// The organizations of one's own rows among ids.
+func (q *Queries) InboxOrgs(ctx context.Context, arg InboxOrgsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, inboxOrgs, arg.Who, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var org_grn string
+		if err := rows.Scan(&org_grn); err != nil {
+			return nil, err
+		}
+		items = append(items, org_grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const insertAnswer = `-- name: InsertAnswer :exec
@@ -623,6 +780,54 @@ func (q *Queries) InsertTask(ctx context.Context, arg InsertTaskParams) error {
 		arg.KeyVersion,
 	)
 	return err
+}
+
+const lastMoves = `-- name: LastMoves :many
+SELECT DISTINCT ON (task_id) task_id, id, by_grn, at, said, key_version FROM task_moves
+WHERE org_grn = $1 AND task_id = ANY($2::uuid[])
+ORDER BY task_id, seq DESC
+`
+
+type LastMovesParams struct {
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+type LastMovesRow struct {
+	TaskID     pgtype.UUID
+	ID         pgtype.UUID
+	ByGrn      pgtype.Text
+	At         pgtype.Timestamptz
+	Said       []byte
+	KeyVersion int32
+}
+
+// The latest move of each of the tasks given.
+func (q *Queries) LastMoves(ctx context.Context, arg LastMovesParams) ([]LastMovesRow, error) {
+	rows, err := q.db.Query(ctx, lastMoves, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LastMovesRow
+	for rows.Next() {
+		var i LastMovesRow
+		if err := rows.Scan(
+			&i.TaskID,
+			&i.ID,
+			&i.ByGrn,
+			&i.At,
+			&i.Said,
+			&i.KeyVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listComments = `-- name: ListComments :many
@@ -1042,23 +1247,24 @@ func (q *Queries) ListLinking(ctx context.Context, arg ListLinkingParams) ([]pgt
 }
 
 const listLinks = `-- name: ListLinks :many
-SELECT service, target, locator FROM task_links
-WHERE org_grn = $1 AND task_id = $2 ORDER BY seq
+SELECT task_id, service, target, locator FROM task_links
+WHERE org_grn = $1 AND task_id = ANY($2::uuid[]) ORDER BY task_id, seq
 `
 
 type ListLinksParams struct {
 	OrgGrn string
-	TaskID pgtype.UUID
+	Ids    []pgtype.UUID
 }
 
 type ListLinksRow struct {
+	TaskID  pgtype.UUID
 	Service string
 	Target  string
 	Locator string
 }
 
 func (q *Queries) ListLinks(ctx context.Context, arg ListLinksParams) ([]ListLinksRow, error) {
-	rows, err := q.db.Query(ctx, listLinks, arg.OrgGrn, arg.TaskID)
+	rows, err := q.db.Query(ctx, listLinks, arg.OrgGrn, arg.Ids)
 	if err != nil {
 		return nil, err
 	}
@@ -1066,7 +1272,12 @@ func (q *Queries) ListLinks(ctx context.Context, arg ListLinksParams) ([]ListLin
 	var items []ListLinksRow
 	for rows.Next() {
 		var i ListLinksRow
-		if err := rows.Scan(&i.Service, &i.Target, &i.Locator); err != nil {
+		if err := rows.Scan(
+			&i.TaskID,
+			&i.Service,
+			&i.Target,
+			&i.Locator,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1182,20 +1393,21 @@ func (q *Queries) ListOpenHeads(ctx context.Context, arg ListOpenHeadsParams) ([
 }
 
 const listQuestions = `-- name: ListQuestions :many
-SELECT q.id, q.by_grn, q.at, q.withdrawn_at, q.said, q.key_version,
+SELECT q.task_id, q.id, q.by_grn, q.at, q.withdrawn_at, q.said, q.key_version,
     a.by_grn AS answer_by, a.at AS answer_at, a.said AS answer_said, a.key_version AS answer_key_version
 FROM task_questions q
 LEFT JOIN task_answers a ON a.org_grn = q.org_grn AND a.task_id = q.task_id AND a.question_id = q.id
-WHERE q.org_grn = $1 AND q.task_id = $2
-ORDER BY q.seq
+WHERE q.org_grn = $1 AND q.task_id = ANY($2::uuid[])
+ORDER BY q.task_id, q.seq
 `
 
 type ListQuestionsParams struct {
 	OrgGrn string
-	TaskID pgtype.UUID
+	Ids    []pgtype.UUID
 }
 
 type ListQuestionsRow struct {
+	TaskID           pgtype.UUID
 	ID               pgtype.UUID
 	ByGrn            string
 	At               pgtype.Timestamptz
@@ -1208,8 +1420,9 @@ type ListQuestionsRow struct {
 	AnswerKeyVersion pgtype.Int4
 }
 
+// Every question of each of the tasks given, the first first.
 func (q *Queries) ListQuestions(ctx context.Context, arg ListQuestionsParams) ([]ListQuestionsRow, error) {
-	rows, err := q.db.Query(ctx, listQuestions, arg.OrgGrn, arg.TaskID)
+	rows, err := q.db.Query(ctx, listQuestions, arg.OrgGrn, arg.Ids)
 	if err != nil {
 		return nil, err
 	}
@@ -1218,6 +1431,7 @@ func (q *Queries) ListQuestions(ctx context.Context, arg ListQuestionsParams) ([
 	for rows.Next() {
 		var i ListQuestionsRow
 		if err := rows.Scan(
+			&i.TaskID,
 			&i.ID,
 			&i.ByGrn,
 			&i.At,
@@ -1670,6 +1884,52 @@ func (q *Queries) TasksMoved(ctx context.Context, orgGrn string) (any, error) {
 	var column_1 any
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const tasksPeople = `-- name: TasksPeople :many
+SELECT p.task_id, p.who_grn, p.reader, coalesce(b.owner_grn, '')::text AS owner_grn
+FROM task_people p
+LEFT JOIN registered_bots b ON b.grn = p.who_grn AND b.org_grn = p.org_grn AND b.state = 'active'
+WHERE p.org_grn = $1 AND p.task_id = ANY($2::uuid[])
+ORDER BY p.task_id, p.who_grn
+`
+
+type TasksPeopleParams struct {
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+type TasksPeopleRow struct {
+	TaskID   pgtype.UUID
+	WhoGrn   string
+	Reader   bool
+	OwnerGrn string
+}
+
+// TaskPeople of each of the tasks given.
+func (q *Queries) TasksPeople(ctx context.Context, arg TasksPeopleParams) ([]TasksPeopleRow, error) {
+	rows, err := q.db.Query(ctx, tasksPeople, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TasksPeopleRow
+	for rows.Next() {
+		var i TasksPeopleRow
+		if err := rows.Scan(
+			&i.TaskID,
+			&i.WhoGrn,
+			&i.Reader,
+			&i.OwnerGrn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateComment = `-- name: UpdateComment :exec

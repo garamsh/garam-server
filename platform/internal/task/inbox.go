@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
 	rules "github.com/garamsh/garam/lib/task"
 )
 
@@ -175,4 +176,7 @@ type InboxMarks struct {
 	// PutOff sets Later, nil taking it back.
 	PutOff bool
 	Later  *time.Time
+	// Unread are the organizations whose tasks the reader may not read,
+	// whose rows say nothing of a question, this refusal included.
+	Unread []grn.GRN
 }

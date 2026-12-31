@@ -184,7 +184,7 @@ func TestTaskInboxHTTP_ARowSaysOfItsTaskWhatItsReaderMayReadNow(t *testing.T) {
 
 	h.decisions.forbid(bob, org.ActionTaskWrite)
 	_, rows = h.inbox("bob", myInbox)
-	assert.Equal(t, "none", rows[0]["reply"], "who may not write is offered no comment")
+	assert.Equal(t, "comment", rows[0]["reply"], "who reads a task may comment on it")
 	clear(h.decisions.forbidden)
 
 	status, _, body := h.do("ada", http.MethodPatch, orgTasks+"/"+id+"/comments/"+comment, map[string]any{"body": "Tomorrow."})
@@ -283,15 +283,22 @@ func TestTaskInboxHTTP_IsPagedByLink(t *testing.T) {
 	assert.Empty(t, none)
 }
 
-func TestTaskInboxHTTP_ABotsIsReadByItAndItsOwnerAndMarkedByItAlone(t *testing.T) {
-	ctx := context.Background()
-	h := newCoworkHTTP(t)
+// credentialedBot is ada's bot with a credential of its own, which the
+// token "bot" presents.
+func (h *coworkHTTP) credentialedBot() grn.GRN {
+	h.t.Helper()
 	bot, _ := h.botOfAda()
 	h.api.WithBotRecords(botrecordpg.New(h.db), botpg.New(h.db)).WithBotRuns(botrunpg.New(h.db))
 	credential, err := registration.NewCredential()
-	require.NoError(t, err)
-	require.NoError(t, registrationpg.New(h.db, keySpace(t, h.db)).IssueCredential(ctx, bot, credential.Hash))
+	require.NoError(h.t, err)
+	require.NoError(h.t, registrationpg.New(h.db, keySpace(h.t, h.db)).IssueCredential(context.Background(), bot, credential.Hash))
 	h.tokens["bot"] = credential.Token
+	return bot
+}
+
+func TestTaskInboxHTTP_ABotsIsReadByItAndItsOwnerAndMarkedByItAlone(t *testing.T) {
+	h := newCoworkHTTP(t)
+	bot := h.credentialedBot()
 	list := "/v1/orgs/acme/bots/" + bot.Identifier + "/inbox"
 
 	status, _, body := h.do("ada", http.MethodGet, list, nil)

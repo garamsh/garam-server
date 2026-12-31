@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"time"
 
@@ -106,48 +107,60 @@ type taskReads struct {
 	tasks map[uuid.UUID]*task.State
 }
 
-// task answers the task id as the viewer reads it, nil where they are
-// not in it: the right to what a row links is asked as the row is shown.
-func (r taskReads) task(ctx context.Context, id uuid.UUID) (*task.State, error) {
-	if there, ok := r.tasks[id]; ok {
-		return there, nil
+// load reads those of ids that are not read yet, as the viewer reads
+// them: the right to what a row links is asked as the row is shown.
+func (r taskReads) load(ctx context.Context, ids []uuid.UUID) error {
+	var rest []uuid.UUID
+	for _, id := range ids {
+		if _, there := r.tasks[id]; !there {
+			r.tasks[id] = nil
+			rest = append(rest, id)
+		}
 	}
-	read, err := r.o.tasks(ctx, r.viewer, []uuid.UUID{id})
+	read, err := r.o.tasks(ctx, r.viewer, rest)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	var out *task.State
-	if len(read) == 1 {
-		out = &read[0]
+	for i := range read {
+		r.tasks[uuid.MustParse(read[i].ID)] = &read[i]
 	}
-	r.tasks[id] = out
-	return out, nil
+	return nil
 }
 
 // fill puts rows into their groups, with what each is of.
 func (r taskReads) fill(ctx context.Context, groups []task.InboxGroup, rows []db.ListInboxLatestRow) error {
-	for i := range groups {
-		g := &groups[i]
+	of := make([]uuid.UUID, len(groups))
+	for i, g := range groups {
 		id, err := uuid.Parse(g.TaskID)
 		if err != nil {
 			return pgxerr.Classify(err, "read a row of the Inbox", nil, nil)
 		}
-		if g.Task, err = r.task(ctx, id); err != nil {
-			return err
+		of[i] = id
+	}
+	if err := r.load(ctx, of); err != nil {
+		return err
+	}
+	var read []db.ListInboxLatestRow
+	for _, row := range rows {
+		if r.tasks[row.TaskID.Bytes] != nil {
+			read = append(read, row)
 		}
-		var of []db.ListInboxLatestRow
+	}
+	moves, err := r.o.movesOf(ctx, read)
+	if err != nil {
+		return err
+	}
+	comments, err := r.o.commentsOf(ctx, read)
+	if err != nil {
+		return err
+	}
+	for i := range groups {
+		g := &groups[i]
+		g.Task = r.tasks[of[i]]
 		for _, row := range rows {
-			if row.TaskID.Bytes == id {
-				of = append(of, row)
+			if row.TaskID.Bytes != of[i] {
+				continue
 			}
-		}
-		moves := map[string]task.Moved{}
-		if g.Task != nil {
-			if moves, err = r.o.on(id).movesOf(ctx, of); err != nil {
-				return err
-			}
-		}
-		for _, row := range of {
 			out := task.InboxRow{
 				ID: uuid.UUID(row.ID.Bytes).String(), At: row.At.Time, OfType: row.OfType,
 				OfID: uuid.UUID(row.OfID.Bytes).String(), Read: row.ReadAt.Valid, Done: row.DoneAt.Valid,
@@ -155,17 +168,11 @@ func (r taskReads) fill(ctx context.Context, groups []task.InboxGroup, rows []db
 			if row.Later.Valid {
 				out.Later = &row.Later.Time
 			}
-			if m, ok := moves[out.OfID]; ok && row.OfType == task.OfMove {
+			if m, ok := moves[of[i]][out.OfID]; ok && row.OfType == task.OfMove {
 				out.Move = &m
 			}
-			if g.Task != nil && row.OfType == task.OfComment {
-				switch c, err := r.o.on(id).find(ctx, row.OfID); {
-				case errors.Is(err, errNoComment):
-				case err != nil:
-					return err
-				default:
-					out.Comment = &c
-				}
+			if c, ok := comments[of[i]][out.OfID]; ok && row.OfType == task.OfComment {
+				out.Comment = &c
 			}
 			g.Rows = append(g.Rows, out)
 		}
@@ -180,29 +187,28 @@ func (r taskReads) waiting(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, pgxerr.Classify(err, "count the Inbox", nil, nil)
 	}
-	of := map[uuid.UUID][]db.ListInboxLatestRow{}
+	rows := make([]db.ListInboxLatestRow, len(found))
 	var order []uuid.UUID
-	for _, f := range found {
-		id := uuid.UUID(f.TaskID.Bytes)
-		if _, ok := of[id]; !ok {
+	for i, f := range found {
+		rows[i] = db.ListInboxLatestRow(f)
+		if id := uuid.UUID(f.TaskID.Bytes); !slices.Contains(order, id) {
 			order = append(order, id)
 		}
-		of[id] = append(of[id], db.ListInboxLatestRow(f))
+	}
+	if err := r.load(ctx, order); err != nil {
+		return nil, err
+	}
+	moves, err := r.o.movesOf(ctx, rows)
+	if err != nil {
+		return nil, err
 	}
 	var out []string
 	for _, id := range order {
-		t, err := r.task(ctx, id)
-		if err != nil {
-			return nil, err
-		}
+		t := r.tasks[id]
 		if t == nil {
 			continue
 		}
-		moves, err := r.o.on(id).movesOf(ctx, of[id])
-		if err != nil {
-			return nil, err
-		}
-		for _, m := range moves {
+		for _, m := range moves[id] {
 			if t.Waits(r.viewer, m) {
 				out = append(out, id.String())
 				break
@@ -212,28 +218,70 @@ func (r taskReads) waiting(ctx context.Context) ([]string, error) {
 	return out, nil
 }
 
-// movesOf answers the moves rows are of, by their IDs.
-func (t onTask) movesOf(ctx context.Context, rows []db.ListInboxLatestRow) (map[string]task.Moved, error) {
-	var ids []pgtype.UUID
+// named answers the tasks and the IDs of what rows of the kind ofType
+// are of.
+func named(rows []db.ListInboxLatestRow, ofType string) (tasks, ids []pgtype.UUID) {
 	for _, r := range rows {
-		if r.OfType == task.OfMove {
-			ids = append(ids, r.OfID)
+		if r.OfType != ofType {
+			continue
 		}
+		if !slices.Contains(tasks, r.TaskID) {
+			tasks = append(tasks, r.TaskID)
+		}
+		ids = append(ids, r.OfID)
 	}
-	out := map[string]task.Moved{}
+	return tasks, ids
+}
+
+// movesOf answers the moves rows are of, by their tasks and IDs.
+func (o ofOrg) movesOf(ctx context.Context, rows []db.ListInboxLatestRow) (map[uuid.UUID]map[string]task.Moved, error) {
+	out := map[uuid.UUID]map[string]task.Moved{}
+	tasks, ids := named(rows, task.OfMove)
 	if len(ids) == 0 {
 		return out, nil
 	}
-	found, err := t.q.GetMoves(ctx, db.GetMovesParams{OrgGrn: t.org(), TaskID: t.id(), Ids: ids})
+	found, err := o.q.GetMoves(ctx, db.GetMovesParams{OrgGrn: o.org.String(), Tasks: tasks, Ids: ids})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read a task's moves", nil, nil)
 	}
 	for _, r := range found {
-		m, err := t.moved(ctx, db.ListMovesRow(r))
+		id := uuid.UUID(r.TaskID.Bytes)
+		m, err := o.on(id).moved(ctx, db.ListMovesRow{ID: r.ID, ByGrn: r.ByGrn, At: r.At, Said: r.Said, KeyVersion: r.KeyVersion})
 		if err != nil {
 			return nil, err
 		}
-		out[m.ID] = m
+		if out[id] == nil {
+			out[id] = map[string]task.Moved{}
+		}
+		out[id][m.ID] = m
+	}
+	return out, nil
+}
+
+// commentsOf answers the comments rows are of, those that are still
+// there, by their tasks and IDs.
+func (o ofOrg) commentsOf(ctx context.Context, rows []db.ListInboxLatestRow) (map[uuid.UUID]map[string]task.Comment, error) {
+	out := map[uuid.UUID]map[string]task.Comment{}
+	tasks, ids := named(rows, task.OfComment)
+	if len(ids) == 0 {
+		return out, nil
+	}
+	found, err := o.q.GetComments(ctx, db.GetCommentsParams{OrgGrn: o.org.String(), Tasks: tasks, Ids: ids})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read a comment", nil, nil)
+	}
+	for _, r := range found {
+		id := uuid.UUID(r.TaskID.Bytes)
+		c, err := o.on(id).comment(ctx, db.GetCommentRow{
+			ID: r.ID, ByGrn: r.ByGrn, At: r.At, EditedAt: r.EditedAt, Said: r.Said, KeyVersion: r.KeyVersion, Seq: r.Seq,
+		})
+		if err != nil {
+			return nil, err
+		}
+		if out[id] == nil {
+			out[id] = map[string]task.Comment{}
+		}
+		out[id][c.ID] = c
 	}
 	return out, nil
 }
@@ -264,40 +312,82 @@ func (o ofOrg) members(ctx context.Context, groups []task.InboxGroup) ([]string,
 	return out, pgxerr.Classify(err, "read who is of an organization", nil, nil)
 }
 
-// Mark implements task.Repository.
-func (s *Store) Mark(ctx context.Context, org grn.GRN, who string, ids []string, m task.InboxMarks) error {
-	var asked []pgtype.UUID
+// InboxOrgs implements task.Repository.
+func (s *Store) InboxOrgs(ctx context.Context, who string, ids []string) ([]grn.GRN, error) {
+	var out []grn.GRN
+	err := s.keys.WithPages(ctx, "read rows of the Inbox", func(tx pgx.Tx, _ seal.PageKeys) error {
+		found, err := db.New(tx).InboxOrgs(ctx, db.InboxOrgsParams{Who: who, Ids: rowIDs(ids)})
+		if err != nil {
+			return pgxerr.Classify(err, "read rows of the Inbox", nil, nil)
+		}
+		for _, f := range found {
+			of, err := grn.Parse(f)
+			if err != nil {
+				return pgxerr.Classify(err, "read rows of the Inbox", nil, nil)
+			}
+			out = append(out, of)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// rowIDs are those of ids that may name a row.
+func rowIDs(ids []string) []pgtype.UUID {
+	var out []pgtype.UUID
 	for _, id := range ids {
 		if parsed, err := uuid.Parse(id); err == nil {
-			asked = append(asked, uid(parsed))
+			out = append(out, uid(parsed))
 		}
 	}
+	return out
+}
+
+// Mark implements task.Repository.
+func (s *Store) Mark(ctx context.Context, org grn.GRN, who string, ids []string, m task.InboxMarks) error {
 	var only string
 	if !org.IsZero() {
 		only = org.String()
 	}
 	return s.keys.WithPages(ctx, "mark the Inbox", func(tx pgx.Tx, keys seal.PageKeys) error {
 		q := db.New(tx)
-		rows, err := q.LockInboxRows(ctx, db.LockInboxRowsParams{Who: who, Ids: asked, OrgGrn: only})
+		rows, err := q.LockInboxRows(ctx, db.LockInboxRowsParams{Who: who, Ids: rowIDs(ids), OrgGrn: only})
 		if err != nil {
 			return pgxerr.Classify(err, "read rows of the Inbox", nil, nil)
 		}
-		found := make([]pgtype.UUID, len(rows))
-		for i, r := range rows {
-			found[i] = r.ID
-			if m.Done == nil || !*m.Done || r.OfType != task.OfMove {
-				continue
-			}
-			of, err := grn.Parse(r.OrgGrn)
+		byOrg := map[string][]db.ListInboxLatestRow{}
+		for _, r := range rows {
+			byOrg[r.OrgGrn] = append(byOrg[r.OrgGrn], db.ListInboxLatestRow{ID: r.ID, TaskID: r.TaskID, OfType: r.OfType, OfID: r.OfID})
+		}
+		var found []pgtype.UUID
+		for _, name := range slices.Sorted(maps.Keys(byOrg)) {
+			of, err := grn.Parse(name)
 			if err != nil {
 				return pgxerr.Classify(err, "read rows of the Inbox", nil, nil)
 			}
-			open, err := ofOrg{q: q, keys: keys, org: of}.asksStill(ctx, who, r)
-			if err != nil {
+			o := ofOrg{q: q, keys: keys, org: of}
+			// Rows of an organization one is no longer active in are not
+			// listed to them, and are passed over as another's are.
+			switch err := o.on(uuid.Nil).active(ctx, who); {
+			case errors.Is(err, task.ErrNotFound):
+				continue
+			case err != nil:
 				return err
 			}
-			if open {
-				return task.ErrYourTurn
+			if m.Done != nil && *m.Done && !slices.Contains(m.Unread, of) {
+				open, err := o.asksStill(ctx, who, byOrg[name])
+				if err != nil {
+					return err
+				}
+				if open {
+					return task.ErrYourTurn
+				}
+			}
+			for _, r := range byOrg[name] {
+				found = append(found, r.ID)
 			}
 		}
 		later := pgtype.Timestamptz{}
@@ -310,20 +400,31 @@ func (s *Store) Mark(ctx context.Context, org grn.GRN, who string, ids []string,
 	})
 }
 
-// asksStill reports whether the row of a move has a question that is
-// still open for who. One they may no longer read asks them nothing.
-func (o ofOrg) asksStill(ctx context.Context, who string, r db.LockInboxRowsRow) (bool, error) {
-	read, err := o.tasks(ctx, who, []uuid.UUID{r.TaskID.Bytes})
-	if err != nil || len(read) == 0 {
+// asksStill reports whether a row of a move among rows has a question
+// that is still open for who. A task they are not in asks them nothing.
+func (o ofOrg) asksStill(ctx context.Context, who string, rows []db.ListInboxLatestRow) (bool, error) {
+	tasks, _ := named(rows, task.OfMove)
+	read := taskReads{o: o, viewer: who, tasks: map[uuid.UUID]*task.State{}}
+	of := make([]uuid.UUID, len(tasks))
+	for i, t := range tasks {
+		of[i] = t.Bytes
+	}
+	if err := read.load(ctx, of); err != nil {
 		return false, err
 	}
-	moves, err := o.on(r.TaskID.Bytes).movesOf(ctx, []db.ListInboxLatestRow{{OfType: r.OfType, OfID: r.OfID}})
+	moves, err := o.movesOf(ctx, rows)
 	if err != nil {
 		return false, err
 	}
-	for _, m := range moves {
-		if q := read[0].Sent(m); q != nil && q.Open() && read[0].Head.Answers(who, q.By) {
-			return true, nil
+	for id, sent := range moves {
+		t := read.tasks[id]
+		if t == nil {
+			continue
+		}
+		for _, m := range sent {
+			if q := t.Sent(m); q != nil && q.Open() && t.Head.Answers(who, q.By) {
+				return true, nil
+			}
 		}
 	}
 	return false, nil

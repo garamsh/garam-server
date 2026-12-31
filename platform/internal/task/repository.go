@@ -44,6 +44,8 @@ type Repository interface {
 	// Inbox answers l.Who's rows of the organization's tasks, which are
 	// none for whoever is no longer a member or an active bot of it.
 	Inbox(ctx context.Context, org grn.GRN, l InboxListing) (InboxPage, error)
+	// InboxOrgs answers the organizations of who's rows among ids.
+	InboxOrgs(ctx context.Context, who string, ids []string) ([]grn.GRN, error)
 	// Mark sets m on the rows of who among ids, of the organization or,
 	// with the zero one, of any, and passes over every other ID. Putting
 	// away a row whose question is open for who is [ErrYourTurn], and

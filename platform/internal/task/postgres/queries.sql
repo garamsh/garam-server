@@ -109,14 +109,6 @@ LIMIT @most;
 INSERT INTO task_questions (org_grn, task_id, id, by_grn, said, key_version)
 VALUES (@org_grn, @task_id, @id, @by_grn, @said, @key_version);
 
--- name: ListQuestions :many
-SELECT q.id, q.by_grn, q.at, q.withdrawn_at, q.said, q.key_version,
-    a.by_grn AS answer_by, a.at AS answer_at, a.said AS answer_said, a.key_version AS answer_key_version
-FROM task_questions q
-LEFT JOIN task_answers a ON a.org_grn = q.org_grn AND a.task_id = q.task_id AND a.question_id = q.id
-WHERE q.org_grn = @org_grn AND q.task_id = @task_id
-ORDER BY q.seq;
-
 -- name: WithdrawQuestions :exec
 UPDATE task_questions SET withdrawn_at = now()
 WHERE org_grn = @org_grn AND task_id = @task_id AND id = ANY(@ids::uuid[]);
@@ -155,10 +147,6 @@ WHERE t.org_grn = @org_grn AND t.id = @id AND c.org_grn = t.org_grn AND c.task_i
   AND c.version = t.version - 1 AND c.by_grn = @by_grn AND c.via = @via
   AND c.parts <@ ARRAY['title', 'text', 'due', 'links']::text[];
 
--- name: ListLinks :many
-SELECT service, target, locator FROM task_links
-WHERE org_grn = @org_grn AND task_id = @task_id ORDER BY seq;
-
 -- name: InsertLink :exec
 INSERT INTO task_links (org_grn, task_id, service, target, locator)
 VALUES (@org_grn, @task_id, @service, @target, @locator);
@@ -179,9 +167,6 @@ WHERE org_grn = @org_grn AND task_id = @task_id;
 INSERT INTO task_people (org_grn, task_id, who_grn, reader)
 SELECT @org_grn, @task_id, who, true FROM unnest(@readers::text[]) AS who
 ON CONFLICT (org_grn, task_id, who_grn) DO UPDATE SET reader = true;
-
--- name: CountComments :one
-SELECT count(*) FROM task_comments WHERE org_grn = @org_grn AND task_id = @task_id;
 
 -- name: GetComment :one
 SELECT id, by_grn, at, edited_at, said, key_version, seq FROM task_comments
@@ -324,10 +309,6 @@ SELECT count(*) FROM inbox_rows
 WHERE owner_grn = @who AND org_grn = @org_grn AND read_at IS NULL AND done_at IS NULL
     AND (later IS NULL OR later <= now());
 
--- name: GetMoves :many
-SELECT id, by_grn, at, said, key_version FROM task_moves
-WHERE org_grn = @org_grn AND task_id = @task_id AND id = ANY(@ids::uuid[]);
-
 -- name: ActiveParties :many
 SELECT grn FROM cowork_parties WHERE org_grn = @org_grn AND grn = ANY(@whom::text[]) AND active;
 
@@ -347,3 +328,55 @@ UPDATE inbox_rows SET
         WHEN sqlc.narg('done')::boolean THEN COALESCE(done_at, now()) END,
     later = CASE WHEN @put_off::boolean THEN sqlc.narg('later')::timestamptz ELSE later END
 WHERE id = ANY(@ids::uuid[]);
+
+-- The reads of many tasks at once, so that a list asks no more queries
+-- for holding more of them.
+
+-- name: GetTasks :many
+SELECT id, version, made_at, moved_at, done_at, head, text, key_version FROM tasks
+WHERE org_grn = @org_grn AND id = ANY(@ids::uuid[]);
+
+-- name: TasksPeople :many
+-- TaskPeople of each of the tasks given.
+SELECT p.task_id, p.who_grn, p.reader, coalesce(b.owner_grn, '')::text AS owner_grn
+FROM task_people p
+LEFT JOIN registered_bots b ON b.grn = p.who_grn AND b.org_grn = p.org_grn AND b.state = 'active'
+WHERE p.org_grn = @org_grn AND p.task_id = ANY(@ids::uuid[])
+ORDER BY p.task_id, p.who_grn;
+
+-- name: LastMoves :many
+-- The latest move of each of the tasks given.
+SELECT DISTINCT ON (task_id) task_id, id, by_grn, at, said, key_version FROM task_moves
+WHERE org_grn = @org_grn AND task_id = ANY(@ids::uuid[])
+ORDER BY task_id, seq DESC;
+
+-- name: ListQuestions :many
+-- Every question of each of the tasks given, the first first.
+SELECT q.task_id, q.id, q.by_grn, q.at, q.withdrawn_at, q.said, q.key_version,
+    a.by_grn AS answer_by, a.at AS answer_at, a.said AS answer_said, a.key_version AS answer_key_version
+FROM task_questions q
+LEFT JOIN task_answers a ON a.org_grn = q.org_grn AND a.task_id = q.task_id AND a.question_id = q.id
+WHERE q.org_grn = @org_grn AND q.task_id = ANY(@ids::uuid[])
+ORDER BY q.task_id, q.seq;
+
+-- name: ListLinks :many
+SELECT task_id, service, target, locator FROM task_links
+WHERE org_grn = @org_grn AND task_id = ANY(@ids::uuid[]) ORDER BY task_id, seq;
+
+-- name: CountComments :many
+SELECT task_id, count(*) AS comments FROM task_comments
+WHERE org_grn = @org_grn AND task_id = ANY(@ids::uuid[])
+GROUP BY task_id;
+
+-- name: GetMoves :many
+-- The moves of ids among those of the tasks.
+SELECT task_id, id, by_grn, at, said, key_version FROM task_moves
+WHERE org_grn = @org_grn AND task_id = ANY(@tasks::uuid[]) AND id = ANY(@ids::uuid[]);
+
+-- name: GetComments :many
+SELECT task_id, id, by_grn, at, edited_at, said, key_version, seq FROM task_comments
+WHERE org_grn = @org_grn AND task_id = ANY(@tasks::uuid[]) AND id = ANY(@ids::uuid[]);
+
+-- name: InboxOrgs :many
+-- The organizations of one's own rows among ids.
+SELECT DISTINCT org_grn FROM inbox_rows WHERE owner_grn = @who AND id = ANY(@ids::uuid[]);

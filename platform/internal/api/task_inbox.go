@@ -57,7 +57,8 @@ func inboxAskOf(done, unread *bool, link *apigen.ResourceLink, size *apigen.Page
 	out := inboxAsk{done: done != nil && *done, unread: unread != nil && *unread, size: p.Size}
 	if raw := chatQuery(link); raw != "" {
 		out.link, _, _ = strings.Cut(raw, "#")
-		if _, err := grn.Parse(out.link); err != nil {
+		// An https address is a link too, one no row has yet.
+		if _, err := grn.Parse(out.link); err != nil && !strings.HasPrefix(out.link, "https://") {
 			return inboxAsk{}, errorx.New(errorx.KindInvalidArgument, "link is a GRN, with a locator or without")
 		}
 	}
@@ -103,10 +104,6 @@ func (s *Server) inboxIn(r *http.Request, c *caller, orgName string, a inboxAsk,
 	if err != nil {
 		return part, err
 	}
-	mayWrite, err := s.allows(probe, c, c.org, org.ActionTaskWrite)
-	if err != nil {
-		return part, err
-	}
 	who := c.user.GRN.String()
 	page, err := s.tasks.Inbox(r.Context(), c.org, a.listing(who, c.org, after))
 	if err != nil {
@@ -142,7 +139,7 @@ func (s *Server) inboxIn(r *http.Request, c *caller, orgName string, a inboxAsk,
 		return part, err
 	}
 	view := inboxViewing{
-		taskViewing: v, org: c.org.Identifier, orgName: orgName, members: page.Members, comments: mayWrite,
+		taskViewing: v, org: c.org.Identifier, orgName: orgName, members: page.Members,
 	}
 	for _, g := range page.Groups {
 		link := grn.New(c.org.Identifier, "task", g.TaskID).String()
@@ -168,8 +165,6 @@ type inboxViewing struct {
 	taskViewing
 	org, orgName string
 	members      []string
-	// comments is that the reader may write on a task.
-	comments bool
 }
 
 func (v inboxViewing) sender(id string) *apigen.InboxSender {
@@ -211,10 +206,14 @@ func (v inboxViewing) row(g task.InboxGroup, link string, row task.InboxRow) api
 		out.Preview = apigen.LinkPreviewUnavailable
 		return out
 	}
-	out.Preview, out.Title = apigen.LinkPreviewRead, &t.Head.Title
-	if v.comments {
-		out.Reply = apigen.InboxReplyComment
+	// A move that does not open has no kind to answer, and its row says
+	// no more than a hidden one.
+	if row.Move != nil && row.Move.Kind == "" {
+		return out
 	}
+	// Who reads a task may comment on it (garam ADR-0475 decision 5).
+	out.Preview, out.Title = apigen.LinkPreviewRead, &t.Head.Title
+	out.Reply = apigen.InboxReplyComment
 	if row.OfType == task.OfComment {
 		v.ofComment(&out, row)
 	} else if row.Move != nil {
@@ -480,6 +479,9 @@ func (s *Server) markInbox(w http.ResponseWriter, r *http.Request, of grn.GRN, w
 		return
 	}
 	m, err := inboxMarks(body, time.Now())
+	if err == nil && of.IsZero() && m.Done != nil && *m.Done {
+		m.Unread, err = s.unreadableTasks(r, who, body.Ids)
+	}
 	if err == nil {
 		err = s.tasks.Mark(r.Context(), of, who.GRN.String(), body.Ids, m)
 	}
@@ -488,6 +490,27 @@ func (s *Server) markInbox(w http.ResponseWriter, r *http.Request, of grn.GRN, w
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// unreadableTasks are the organizations of who's rows among ids whose
+// tasks the policy service does not let them read.
+func (s *Server) unreadableTasks(r *http.Request, who *user.User, ids []string) ([]grn.GRN, error) {
+	orgs, err := s.tasks.InboxOrgs(r.Context(), who.GRN.String(), ids)
+	if err != nil {
+		return nil, err
+	}
+	var out []grn.GRN
+	probe := r.WithContext(policydecision.AsProbe(r.Context()))
+	for _, of := range orgs {
+		may, err := s.allows(probe, &caller{org: of, user: who}, of, org.ActionTaskRead)
+		if err != nil {
+			return nil, err
+		}
+		if !may {
+			out = append(out, of)
+		}
+	}
+	return out, nil
 }
 
 // MarkMyInbox implements apigen.ServerInterface.
@@ -510,6 +533,9 @@ func (s *Server) MarkBotInbox(w http.ResponseWriter, r *http.Request, orgSlug ap
 	// decision 11).
 	if err == nil && !delegatedPresented(r) && !botCredentialPresented(r) {
 		err = errorx.New(errorx.KindPermissionDenied, "only the bot marks its Inbox")
+	}
+	if err == nil {
+		err = s.admitBot(r.Context(), c)
 	}
 	if err != nil {
 		writeError(w, err)
