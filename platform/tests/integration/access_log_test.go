@@ -628,3 +628,25 @@ func TestAccessLog_ReadingItAsksOnlyAsAProbe(t *testing.T) {
 	}
 	assert.Equal(t, []string{org.ActionAuditRead, org.ActionAuditRead}, w.decisions.unprobed)
 }
+
+// A thing whose type no GRN is declared for is found by the name its row
+// holds on every page, as any other.
+func TestAccessLog_AHeldNameOfABareItemIsSearched(t *testing.T) {
+	w := newAccessLogWorld(t)
+	for _, kind := range []string{"products", "connectors", "members", "mail", "skills"} {
+		t.Run(kind, func(t *testing.T) {
+			execSQL(t, w.p, `DELETE FROM org_changes`)
+			execSQL(t, w.p, `INSERT INTO org_changes (org_grn, operation, kind, item, item_name, actor_kind)
+				SELECT $1, 'updateThing', $2, 'left behind', 'Old name', 'person' FROM generate_series(1, 2)`,
+				w.org.String(), kind)
+			query := url.Values{"q": {"Old name"}, "pageSize": {"1"}}
+			status, page := w.get(t, w.ada, query)
+			require.Equal(t, http.StatusOK, status)
+			if page.NextPageToken != nil {
+				query.Set("pageToken", *page.NextPageToken)
+				status, _ = w.get(t, w.ada, query)
+				require.Equal(t, http.StatusOK, status)
+			}
+		})
+	}
+}

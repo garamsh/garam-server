@@ -309,7 +309,7 @@ func (s *Server) firstAccessToken(ask accessAsk, names *accessNames, orgGRN grn.
 		return accesslog.Token{}, err
 	}
 	for _, g := range found {
-		token.Found = append(token.Found, g.String())
+		token.Found = append(token.Found, tokenForm(g))
 	}
 	held, err := s.accessLog.Store.HeldNames(names.r.Context(), orgGRN.String(), ask.Q, accessHeldRead+1)
 	if err != nil {
@@ -335,10 +335,36 @@ func (s *Server) firstAccessToken(ask accessAsk, names *accessNames, orgGRN grn.
 			more = true
 			break
 		}
-		token.Held = append(token.Held, g.String())
+		token.Held = append(token.Held, tokenForm(g))
 	}
 	token.More = more
 	return token, nil
+}
+
+// tokenForm is a thing as a page token holds it: its GRN, or for the
+// types no manifest declares, whose GRN does not parse, the type and
+// the identifier.
+func tokenForm(g grn.GRN) string {
+	if bareType(g.ServiceType) {
+		return g.ServiceType + ":" + g.Identifier
+	}
+	return g.String()
+}
+
+// thingOf is the thing of org that tokenForm wrote s of.
+func thingOf(orgGRN grn.GRN, s string) (grn.GRN, error) {
+	if serviceType, id, ok := strings.Cut(s, ":"); ok && bareType(serviceType) {
+		return grn.New(orgGRN.Identifier, serviceType, id), nil
+	}
+	return grn.Parse(s)
+}
+
+func bareType(serviceType string) bool {
+	switch serviceType {
+	case accessInvitation, accessProduct, accessConnection, accessMail, accessReference:
+		return true
+	}
+	return false
 }
 
 // stillReadable is the things of a token the reader may still read:
@@ -346,7 +372,7 @@ func (s *Server) firstAccessToken(ask accessAsk, names *accessNames, orgGRN grn.
 func stillReadable(names *accessNames, held []string) ([]grn.GRN, error) {
 	grns := make([]grn.GRN, 0, len(held))
 	for _, h := range held {
-		g, err := grn.Parse(h)
+		g, err := thingOf(names.c.org, h)
 		if err != nil {
 			return nil, listfilter.ErrToken
 		}
