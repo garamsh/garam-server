@@ -36,6 +36,12 @@ type Config struct {
 	Sealer Sealer
 	// HTTPClient calls the providers; nil is one with no other setting.
 	HTTPClient *http.Client
+	// Caller reaches the services garam calls itself; nil answers their
+	// tools and calls ErrNotConfigured.
+	Caller Caller
+	// CallsPerMinute bounds one bot's calls of one connection; zero is
+	// DefaultCallsPerMinute.
+	CallsPerMinute int
 	// Logger records a provider's refusal or failure, never a token;
 	// nil logs nothing.
 	Logger *slog.Logger
@@ -62,12 +68,15 @@ type Service struct {
 	// issueLimit counts each record's issuances.
 	issueLimit *operator.Limiter
 	switches   Switches
+	caller     Caller
+	// callLimit counts each bot's calls of each connection.
+	callLimit *operator.Limiter
 }
 
 // NewService makes a Service over store.
 func NewService(store Store, cfg Config) *Service {
 	s := &Service{store: store, sealer: cfg.Sealer, providers: map[string]Provider{},
-		switches: cfg.Switches, redirect: cfg.Providers.RedirectURL, oauth: oauth{hc: cfg.HTTPClient}, logger: cfg.Logger, now: cfg.Now}
+		switches: cfg.Switches, caller: cfg.Caller, redirect: cfg.Providers.RedirectURL, oauth: oauth{hc: cfg.HTTPClient}, logger: cfg.Logger, now: cfg.Now}
 	if s.oauth.hc == nil {
 		s.oauth.hc = &http.Client{}
 	}
@@ -79,6 +88,11 @@ func NewService(store Store, cfg Config) *Service {
 	}
 	s.issueLimit = operator.NewLimiter(operator.LimiterConfig{Limit: IssuesPerCluster,
 		Window: operator.ExchangeWindow, MaxKeys: operator.TrackedClients, Now: s.now})
+	if cfg.CallsPerMinute == 0 {
+		cfg.CallsPerMinute = DefaultCallsPerMinute
+	}
+	s.callLimit = operator.NewLimiter(operator.LimiterConfig{Limit: cfg.CallsPerMinute,
+		Window: time.Minute, MaxKeys: operator.TrackedClients, Now: s.now})
 	for _, p := range cfg.Providers.List {
 		s.providers[p.ID] = p
 		s.ordered = append(s.ordered, p)
@@ -173,11 +187,16 @@ func (s *Service) Take(ctx context.Context, user grn.GRN, state string) (Flow, e
 }
 
 // Finish exchanges the provider's code for f's tokens, seals them and
-// keeps the connection as connected by f's user.
-func (s *Service) Finish(ctx context.Context, f Flow, state, code string) (Record, error) {
+// keeps the connection as connected by f's user. iss is what the
+// redirect carried, empty for none. Where garam calls the service, its
+// tools are read.
+func (s *Service) Finish(ctx context.Context, f Flow, state, code, iss string) (Record, error) {
 	p, ok := s.providers[f.Provider]
 	if !ok {
 		return Record{}, ErrProvider
+	}
+	if !issuedBy(p, iss) {
+		return Record{}, ErrProviderRefused
 	}
 	hash := stateHash(state)
 	verifier, err := s.sealer.Open(ctx, flowBinding(hash, sealedVerifier), f.Verifier)
@@ -206,7 +225,7 @@ func (s *Service) Finish(ctx context.Context, f Flow, state, code string) (Recor
 		scopes = strings.Fields(t.Scope)
 	}
 	r := Record{Org: f.Org, Name: f.Name, Provider: p.ID, Scopes: scopes, ConnectedBy: f.User.String(),
-		ConnectedAt: s.now(), Status: StatusConnected}
+		ConnectedAt: s.now(), Status: StatusConnected, Account: t.account, Called: p.MCP != nil}
 	sealed := Sealed{ClientID: f.ClientID}
 	if err := s.sealTokens(ctx, f.Org, f.Name, t, &sealed); err != nil {
 		return Record{}, err
@@ -221,6 +240,9 @@ func (s *Service) Finish(ctx context.Context, f Flow, state, code string) (Recor
 			s.giveBack(ctx, p, c, r, t)
 		}
 		return Record{}, err
+	}
+	if r.Called {
+		s.readAsConnected(ctx, f.Org, f.Name)
 	}
 	return r, nil
 }
@@ -385,6 +407,11 @@ func (s *Service) AccessTokenFor(ctx context.Context, org grn.GRN, name string, 
 	if err != nil {
 		return Token{}, err
 	}
+	// The token of a service garam calls leaves it for that service
+	// alone, so this refuses before the allow list is read.
+	if p, ok := s.providers[r.Provider]; ok && p.MCP != nil {
+		return Token{}, ErrNotAllowed
+	}
 	if !Allows(r, bot) {
 		return Token{}, ErrNotAllowed
 	}
@@ -415,8 +442,18 @@ func (s *Service) AccessToken(ctx context.Context, org grn.GRN, name string) (To
 	if r.Status == StatusConnected && s.fresh(sealed) {
 		return s.tokenOf(ctx, r, sealed)
 	}
-	r, sealed, err = s.store.Renew(ctx, org, name, func(r Record, sealed Sealed) (Renewal, error) {
-		return s.renew(ctx, r, sealed)
+	return s.renewUnderLock(ctx, org, name, "")
+}
+
+// renewRefused answers a token newer than refused, which a service
+// refused: renewed where refused is still the one kept.
+func (s *Service) renewRefused(ctx context.Context, org grn.GRN, name, refused string) (Token, error) {
+	return s.renewUnderLock(ctx, org, name, refused)
+}
+
+func (s *Service) renewUnderLock(ctx context.Context, org grn.GRN, name, refused string) (Token, error) {
+	r, sealed, err := s.store.Renew(ctx, org, name, func(r Record, sealed Sealed) (Renewal, error) {
+		return s.renew(ctx, r, sealed, refused)
 	})
 	if err != nil {
 		return Token{}, err
@@ -428,9 +465,24 @@ func (s *Service) AccessToken(ctx context.Context, org grn.GRN, name string) (To
 }
 
 // renew decides, under the connection's lock, what its renewal keeps.
-func (s *Service) renew(ctx context.Context, r Record, sealed Sealed) (Renewal, error) {
-	if r.Status != StatusConnected || s.fresh(sealed) {
+// With refused, the token a service refused, it renews where that is
+// still the one kept, however long it has to live.
+func (s *Service) renew(ctx context.Context, r Record, sealed Sealed, refused string) (Renewal, error) {
+	if r.Status != StatusConnected {
 		return Renewal{}, nil
+	}
+	if refused == "" {
+		if s.fresh(sealed) {
+			return Renewal{}, nil
+		}
+	} else {
+		kept, err := s.sealer.Open(ctx, binding(r.Org, r.Name, sealedAccess), sealed.AccessToken)
+		if err != nil {
+			return Renewal{}, errorx.Wrap(err, "open a connection", errorx.KindInternal)
+		}
+		if string(kept) != refused {
+			return Renewal{}, nil
+		}
 	}
 	p, ok := s.providers[r.Provider]
 	if !ok || sealed.RefreshToken == nil {

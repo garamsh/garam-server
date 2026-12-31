@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -141,6 +142,21 @@ func (m *memConnections) Renew(_ context.Context, org grn.GRN, name string,
 	m.records[connectionKey(org, name)], m.sealed[connectionKey(org, name)] = r, s
 	return r, s, nil
 }
+
+// The browser API's connections are a gateway's, so it reads no tools.
+func (m *memConnections) ToolList(context.Context, grn.GRN, string) (connection.ToolList, error) {
+	return connection.ToolList{}, nil
+}
+
+func (m *memConnections) ClaimToolRead(context.Context, grn.GRN, string, time.Time, time.Time, time.Time) (bool, error) {
+	return false, nil
+}
+
+func (m *memConnections) PutToolList(context.Context, grn.GRN, string, int, connection.ToolList) error {
+	return nil
+}
+
+func (m *memConnections) Forms(context.Context) ([]connection.Form, error) { return nil, nil }
 
 // errNoPlacement answers a cluster's placement, which only the machine
 // listener reads.

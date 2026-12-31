@@ -664,6 +664,16 @@ key-encryption key nor the registry credentials' key; without the
 Secret no app connection is offered (ADR 0342). The machine listener
 copies the same files, since a cluster's connector asks it for a
 connection's access token (garam ADR-0344).
+A provider of that file names either `hosts`, where a gateway sends its
+token, or `mcpServer` (`url`, and `resource` where the service asks for
+one), a server garam calls itself, whose token no gateway is given
+(ADR-0477). One with `mcpServer` names its `issuer`, and may name in
+`accountField` the dotted path of the token endpoint's answer that says
+which account was connected. Entries of one service name each other in
+`sameServiceAs`. A provider keeps `hosts` or `mcpServer` while a
+connection of it is there: both processes refuse to start on a change.
+`api.connections.callsPerMinute` bounds one bot's calls of one such
+connection, 120 where empty.
 The SMTP password Secret, named by `api.mail.password.secretName`,
 holds the mail service's SMTP password under
 `api.mail.password.secretKey`, produced by whoever holds the mail

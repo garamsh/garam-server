@@ -139,7 +139,7 @@ func (s *Server) CompleteConnection(w http.ResponseWriter, r *http.Request, para
 	default:
 		if err := s.authorizeOn(r, flow.Org, flow.Org, u, org.ActionOrgUpdate); err != nil {
 			result = "failed"
-		} else if _, err := s.connections.Finish(r.Context(), flow, params.State, *params.Code); err != nil {
+		} else if _, err := s.connections.Finish(r.Context(), flow, params.State, *params.Code, r.URL.Query().Get("iss")); err != nil {
 			// A provider's refusal or absence, or a refusal of the
 			// connection, is the person's to see on the console; anything
 			// else is garam's own failure.

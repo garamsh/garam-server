@@ -4,6 +4,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -110,7 +111,11 @@ func (s *Store) Connect(ctx context.Context, r connection.Record, sealed connect
 			ConnectedBy: r.ConnectedBy, ConnectedAt: timestamp(r.ConnectedAt), ClientID: text(sealed.ClientID),
 			SealedClientSecret: sealed.ClientSecret, SealedAccessToken: sealed.AccessToken,
 			AccessExpiresAt: timestamp(sealed.AccessExpiresAt), SealedRefreshToken: sealed.RefreshToken,
+			Account: text(r.Account), Called: r.Called,
 		}); err != nil {
+			return err
+		}
+		if err := q.DeleteConnectionTools(ctx, db.DeleteConnectionToolsParams{OrgGrn: r.Org.String(), Name: r.Name}); err != nil {
 			return err
 		}
 		event := connection.EventConnected
@@ -141,7 +146,8 @@ func (s *Store) List(ctx context.Context, org grn.GRN) ([]connection.Record, err
 	for _, row := range rows {
 		out = append(out, connection.Record{Org: org, Name: row.Name, Provider: row.Provider, Scopes: row.Scopes,
 			ConnectedBy: row.ConnectedBy, ConnectedAt: row.ConnectedAt.Time, Status: connection.Status(row.Status),
-			AllowList: connection.AllowList{All: row.AllowAllBots, Bots: allowed[row.Name]}})
+			AllowList: connection.AllowList{All: row.AllowAllBots, Bots: allowed[row.Name]},
+			Account:   row.Account.String, Number: int(row.Number), Called: row.Called})
 	}
 	return out, nil
 }
@@ -343,6 +349,58 @@ func (s *Store) Placement(ctx context.Context, cluster grn.GRN, botID string) (g
 	return org, row.Placed, nil
 }
 
+// ToolList implements connection.Store.
+func (s *Store) ToolList(ctx context.Context, org grn.GRN, name string) (connection.ToolList, error) {
+	const op = "get connection tools"
+	row, err := db.New(s.pool).GetConnectionTools(ctx, db.GetConnectionToolsParams{OrgGrn: org.String(), Name: name})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return connection.ToolList{}, nil
+	}
+	if err != nil {
+		return connection.ToolList{}, pgxerr.Classify(err, op, nil, nil)
+	}
+	list := connection.ToolList{ReadAt: row.ReadAt.Time}
+	if err := json.Unmarshal(row.Tools, &list.Tools); err != nil {
+		return connection.ToolList{}, errorx.Wrap(err, op, errorx.KindInternal)
+	}
+	return list, nil
+}
+
+// ClaimToolRead implements connection.Store.
+func (s *Store) ClaimToolRead(ctx context.Context, org grn.GRN, name string, since, claimedBefore, now time.Time) (bool, error) {
+	n, err := db.New(s.pool).ClaimConnectionTools(ctx, db.ClaimConnectionToolsParams{OrgGrn: org.String(), Name: name,
+		Now: timestamp(now), Since: timestamp(since), ClaimedBefore: timestamp(claimedBefore)})
+	if err != nil {
+		return false, pgxerr.Classify(err, "claim connection tools", nil, nil)
+	}
+	return n == 1, nil
+}
+
+// PutToolList implements connection.Store.
+func (s *Store) PutToolList(ctx context.Context, org grn.GRN, name string, number int, list connection.ToolList) error {
+	const op = "put connection tools"
+	tools, err := json.Marshal(list.Tools)
+	if err != nil {
+		return errorx.Wrap(err, op, errorx.KindInternal)
+	}
+	err = db.New(s.pool).PutConnectionTools(ctx, db.PutConnectionToolsParams{Tools: tools, ReadAt: timestamp(list.ReadAt),
+		OrgGrn: org.String(), Name: name, Number: int32(number)})
+	return pgxerr.Classify(err, op, nil, nil)
+}
+
+// Forms implements connection.Store.
+func (s *Store) Forms(ctx context.Context) ([]connection.Form, error) {
+	rows, err := db.New(s.pool).ListConnectionForms(ctx)
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list connection forms", nil, nil)
+	}
+	out := make([]connection.Form, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, connection.Form{Provider: row.Provider, Called: row.Called})
+	}
+	return out, nil
+}
+
 // RecordIssue implements connection.Store.
 func (s *Store) RecordIssue(ctx context.Context, e connection.IssueEvent) error {
 	err := db.New(s.pool).InsertConnectionTokenEvent(ctx, db.InsertConnectionTokenEventParams{
@@ -371,7 +429,8 @@ func record(ctx context.Context, q *db.Queries, org grn.GRN, name string, event 
 func fromRow(org grn.GRN, row db.LockConnectionRow) (connection.Record, connection.Sealed) {
 	r := connection.Record{Org: org, Name: row.Name, Provider: row.Provider, Scopes: row.Scopes,
 		ConnectedBy: row.ConnectedBy, ConnectedAt: row.ConnectedAt.Time, Status: connection.Status(row.Status),
-		AllowList: connection.AllowList{All: row.AllowAllBots}}
+		AllowList: connection.AllowList{All: row.AllowAllBots},
+		Account:   row.Account.String, Number: int(row.Number), Called: row.Called}
 	sealed := connection.Sealed{ClientID: row.ClientID.String, ClientSecret: row.SealedClientSecret,
 		AccessToken: row.SealedAccessToken, RefreshToken: row.SealedRefreshToken}
 	if row.AccessExpiresAt.Valid {

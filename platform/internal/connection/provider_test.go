@@ -3,6 +3,7 @@ package connection_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -40,6 +41,15 @@ func TestLoadProviders_ReadsTheDeploymentsProvidersAndRefusesAnyNotOverHTTPS(t *
 	assert.Equal(t, connection.Header{Name: "Authorization", Scheme: "Bearer"}, got.List[0].Header)
 	assert.Equal(t, connection.Header{Name: "X-Token"}, got.List[1].Header)
 
+	const provider = `"id":"t","authorizationEndpoint":"https://t.example/a",
+		"tokenEndpoint":"https://t.example/t","clientId":"c"`
+	both, err := connection.LoadProviders(write(`{"redirectUrl":"https://garam.example/cb","providers":[{` + provider +
+		`,"issuer":"https://t.example","mcpServer":{"url":"https://mcp.t.example/mcp","resource":"https://mcp.t.example/mcp"},
+		"sameServiceAs":["u"]},{` + strings.Replace(provider, `"t"`, `"u"`, 1) + `,"hosts":["t.example"],"sameServiceAs":["t"]}]}`))
+	require.NoError(t, err)
+	assert.Equal(t, "https://mcp.t.example/mcp", both.List[0].MCP.URL)
+	assert.Nil(t, both.List[1].MCP)
+
 	for name, body := range map[string]string{
 		"an http endpoint": `{"redirectUrl":"https://garam.example/cb","providers":[{"id":"t",
 			"authorizationEndpoint":"http://t.example/a","tokenEndpoint":"https://t.example/t","clientId":"c","hosts":["t.example"]}]}`,
@@ -47,7 +57,19 @@ func TestLoadProviders_ReadsTheDeploymentsProvidersAndRefusesAnyNotOverHTTPS(t *
 			"authorizationEndpoint":"https://t.example/a","tokenEndpoint":"https://t.example/t","hosts":["t.example"]}]}`,
 		"no host": `{"redirectUrl":"https://garam.example/cb","providers":[{"id":"t",
 			"authorizationEndpoint":"https://t.example/a","tokenEndpoint":"https://t.example/t","clientId":"c"}]}`,
-		"no redirect URL":  `{"providers":[]}`,
+		"no redirect URL": `{"providers":[]}`,
+		"hosts and an mcpServer": `{"redirectUrl":"https://garam.example/cb","providers":[{` + provider +
+			`,"hosts":["t.example"],"issuer":"https://t.example","mcpServer":{"url":"https://mcp.t.example/mcp"}}]}`,
+		"an mcpServer over http": `{"redirectUrl":"https://garam.example/cb","providers":[{` + provider +
+			`,"issuer":"https://t.example","mcpServer":{"url":"http://mcp.t.example/mcp"}}]}`,
+		"an mcpServer with no issuer": `{"redirectUrl":"https://garam.example/cb","providers":[{` + provider +
+			`,"mcpServer":{"url":"https://mcp.t.example/mcp"}}]}`,
+		"a resource with a fragment": `{"redirectUrl":"https://garam.example/cb","providers":[{` + provider +
+			`,"issuer":"https://t.example","mcpServer":{"url":"https://mcp.t.example/mcp","resource":"https://t.example/#a"}}]}`,
+		"a same service that is not there": `{"redirectUrl":"https://garam.example/cb","providers":[{` + provider +
+			`,"hosts":["t.example"],"sameServiceAs":["u"]}]}`,
+		"a same service that does not name it back": `{"redirectUrl":"https://garam.example/cb","providers":[{` + provider +
+			`,"hosts":["t.example"],"sameServiceAs":["u"]},{` + strings.Replace(provider, `"t"`, `"u"`, 1) + `,"hosts":["t.example"]}]}`,
 		"an unknown field": `{"redirectUrl":"https://garam.example/cb","providers":[],"clientSecret":"x"}`,
 	} {
 		_, err := connection.LoadProviders(write(body))

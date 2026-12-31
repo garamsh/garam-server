@@ -11,6 +11,39 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const claimConnectionTools = `-- name: ClaimConnectionTools :execrows
+INSERT INTO connection_tools (org_grn, name, claimed_at)
+VALUES ($1, $2, $3::timestamptz)
+ON CONFLICT (org_grn, name) DO UPDATE
+SET claimed_at = EXCLUDED.claimed_at
+WHERE (connection_tools.read_at IS NULL OR connection_tools.read_at < $4::timestamptz)
+  AND (connection_tools.claimed_at IS NULL OR connection_tools.claimed_at < $5::timestamptz)
+`
+
+type ClaimConnectionToolsParams struct {
+	OrgGrn        string
+	Name          string
+	Now           pgtype.Timestamptz
+	Since         pgtype.Timestamptz
+	ClaimedBefore pgtype.Timestamptz
+}
+
+// One replica reads a list at a time: the claim is taken where the list
+// is older than asked and nobody claimed it lately.
+func (q *Queries) ClaimConnectionTools(ctx context.Context, arg ClaimConnectionToolsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, claimConnectionTools,
+		arg.OrgGrn,
+		arg.Name,
+		arg.Now,
+		arg.Since,
+		arg.ClaimedBefore,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const countConnectionFlows = `-- name: CountConnectionFlows :one
 SELECT count(*) FROM connection_flows
 WHERE org_grn = $1
@@ -68,6 +101,22 @@ func (q *Queries) DeleteConnectionAllowedBots(ctx context.Context, arg DeleteCon
 	return err
 }
 
+const deleteConnectionTools = `-- name: DeleteConnectionTools :exec
+DELETE FROM connection_tools
+WHERE org_grn = $1 AND name = $2
+`
+
+type DeleteConnectionToolsParams struct {
+	OrgGrn string
+	Name   string
+}
+
+// What a connection listed as it was connected before is dropped.
+func (q *Queries) DeleteConnectionTools(ctx context.Context, arg DeleteConnectionToolsParams) error {
+	_, err := q.db.Exec(ctx, deleteConnectionTools, arg.OrgGrn, arg.Name)
+	return err
+}
+
 const deleteLapsedConnectionFlows = `-- name: DeleteLapsedConnectionFlows :exec
 
 DELETE FROM connection_flows
@@ -83,7 +132,8 @@ func (q *Queries) DeleteLapsedConnectionFlows(ctx context.Context, orgGrn string
 
 const getConnection = `-- name: GetConnection :one
 SELECT org_grn, name, provider, scopes, connected_by, connected_at, status, client_id,
-    sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots
+    sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots,
+    account, number, called
 FROM connections
 WHERE org_grn = $1 AND name = $2
 `
@@ -107,6 +157,9 @@ type GetConnectionRow struct {
 	AccessExpiresAt    pgtype.Timestamptz
 	SealedRefreshToken []byte
 	AllowAllBots       bool
+	Account            pgtype.Text
+	Number             int32
+	Called             bool
 }
 
 func (q *Queries) GetConnection(ctx context.Context, arg GetConnectionParams) (GetConnectionRow, error) {
@@ -126,7 +179,32 @@ func (q *Queries) GetConnection(ctx context.Context, arg GetConnectionParams) (G
 		&i.AccessExpiresAt,
 		&i.SealedRefreshToken,
 		&i.AllowAllBots,
+		&i.Account,
+		&i.Number,
+		&i.Called,
 	)
+	return i, err
+}
+
+const getConnectionTools = `-- name: GetConnectionTools :one
+SELECT tools, read_at FROM connection_tools
+WHERE org_grn = $1 AND name = $2
+`
+
+type GetConnectionToolsParams struct {
+	OrgGrn string
+	Name   string
+}
+
+type GetConnectionToolsRow struct {
+	Tools  []byte
+	ReadAt pgtype.Timestamptz
+}
+
+func (q *Queries) GetConnectionTools(ctx context.Context, arg GetConnectionToolsParams) (GetConnectionToolsRow, error) {
+	row := q.db.QueryRow(ctx, getConnectionTools, arg.OrgGrn, arg.Name)
+	var i GetConnectionToolsRow
+	err := row.Scan(&i.Tools, &i.ReadAt)
 	return i, err
 }
 
@@ -304,8 +382,37 @@ func (q *Queries) ListConnectionAllowedBots(ctx context.Context, orgGrn string) 
 	return items, nil
 }
 
+const listConnectionForms = `-- name: ListConnectionForms :many
+SELECT DISTINCT provider, called FROM connections
+`
+
+type ListConnectionFormsRow struct {
+	Provider string
+	Called   bool
+}
+
+func (q *Queries) ListConnectionForms(ctx context.Context) ([]ListConnectionFormsRow, error) {
+	rows, err := q.db.Query(ctx, listConnectionForms)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListConnectionFormsRow
+	for rows.Next() {
+		var i ListConnectionFormsRow
+		if err := rows.Scan(&i.Provider, &i.Called); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listConnections = `-- name: ListConnections :many
-SELECT name, provider, scopes, connected_by, connected_at, status, allow_all_bots
+SELECT name, provider, scopes, connected_by, connected_at, status, allow_all_bots, account, number, called
 FROM connections
 WHERE org_grn = $1
 ORDER BY name
@@ -319,6 +426,9 @@ type ListConnectionsRow struct {
 	ConnectedAt  pgtype.Timestamptz
 	Status       string
 	AllowAllBots bool
+	Account      pgtype.Text
+	Number       int32
+	Called       bool
 }
 
 func (q *Queries) ListConnections(ctx context.Context, orgGrn string) ([]ListConnectionsRow, error) {
@@ -338,6 +448,9 @@ func (q *Queries) ListConnections(ctx context.Context, orgGrn string) ([]ListCon
 			&i.ConnectedAt,
 			&i.Status,
 			&i.AllowAllBots,
+			&i.Account,
+			&i.Number,
+			&i.Called,
 		); err != nil {
 			return nil, err
 		}
@@ -351,7 +464,8 @@ func (q *Queries) ListConnections(ctx context.Context, orgGrn string) ([]ListCon
 
 const lockConnection = `-- name: LockConnection :one
 SELECT org_grn, name, provider, scopes, connected_by, connected_at, status, client_id,
-    sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots
+    sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots,
+    account, number, called
 FROM connections
 WHERE org_grn = $1 AND name = $2
 FOR UPDATE
@@ -376,6 +490,9 @@ type LockConnectionRow struct {
 	AccessExpiresAt    pgtype.Timestamptz
 	SealedRefreshToken []byte
 	AllowAllBots       bool
+	Account            pgtype.Text
+	Number             int32
+	Called             bool
 }
 
 func (q *Queries) LockConnection(ctx context.Context, arg LockConnectionParams) (LockConnectionRow, error) {
@@ -395,6 +512,9 @@ func (q *Queries) LockConnection(ctx context.Context, arg LockConnectionParams) 
 		&i.AccessExpiresAt,
 		&i.SealedRefreshToken,
 		&i.AllowAllBots,
+		&i.Account,
+		&i.Number,
+		&i.Called,
 	)
 	return i, err
 }
@@ -435,6 +555,33 @@ func (q *Queries) OrgHoldsBot(ctx context.Context, arg OrgHoldsBotParams) (bool,
 	var held bool
 	err := row.Scan(&held)
 	return held, err
+}
+
+const putConnectionTools = `-- name: PutConnectionTools :exec
+UPDATE connection_tools t
+SET tools = $1, read_at = $2::timestamptz, claimed_at = NULL
+FROM connections c
+WHERE t.org_grn = $3 AND t.name = $4
+  AND c.org_grn = t.org_grn AND c.name = t.name AND c.number = $5
+`
+
+type PutConnectionToolsParams struct {
+	Tools  []byte
+	ReadAt pgtype.Timestamptz
+	OrgGrn string
+	Name   string
+	Number int32
+}
+
+func (q *Queries) PutConnectionTools(ctx context.Context, arg PutConnectionToolsParams) error {
+	_, err := q.db.Exec(ctx, putConnectionTools,
+		arg.Tools,
+		arg.ReadAt,
+		arg.OrgGrn,
+		arg.Name,
+		arg.Number,
+	)
+	return err
 }
 
 const setConnectionAllowAll = `-- name: SetConnectionAllowAll :execrows
@@ -503,7 +650,8 @@ const takeConnectionsOf = `-- name: TakeConnectionsOf :many
 DELETE FROM connections
 WHERE connected_by = $1
 RETURNING org_grn, name, provider, scopes, connected_by, connected_at, status, client_id,
-    sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots
+    sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots,
+    account, number, called
 `
 
 type TakeConnectionsOfRow struct {
@@ -520,6 +668,9 @@ type TakeConnectionsOfRow struct {
 	AccessExpiresAt    pgtype.Timestamptz
 	SealedRefreshToken []byte
 	AllowAllBots       bool
+	Account            pgtype.Text
+	Number             int32
+	Called             bool
 }
 
 func (q *Queries) TakeConnectionsOf(ctx context.Context, userGrn string) ([]TakeConnectionsOfRow, error) {
@@ -545,6 +696,9 @@ func (q *Queries) TakeConnectionsOf(ctx context.Context, userGrn string) ([]Take
 			&i.AccessExpiresAt,
 			&i.SealedRefreshToken,
 			&i.AllowAllBots,
+			&i.Account,
+			&i.Number,
+			&i.Called,
 		); err != nil {
 			return nil, err
 		}
@@ -613,17 +767,19 @@ func (q *Queries) UpdateConnectionTokens(ctx context.Context, arg UpdateConnecti
 
 const upsertConnection = `-- name: UpsertConnection :exec
 INSERT INTO connections (org_grn, name, provider, scopes, connected_by, connected_at, status,
-    client_id, sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token)
+    client_id, sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token,
+    account, called)
 VALUES ($1, $2, $3, $4, $5, $6, 'connected',
     $7, $8, $9,
-    $10, $11)
+    $10, $11, $12, $13)
 ON CONFLICT (org_grn, name) DO UPDATE
 SET scopes = EXCLUDED.scopes, connected_by = EXCLUDED.connected_by,
     connected_at = EXCLUDED.connected_at, status = 'connected',
     client_id = EXCLUDED.client_id, sealed_client_secret = EXCLUDED.sealed_client_secret,
     sealed_access_token = EXCLUDED.sealed_access_token,
     access_expires_at = EXCLUDED.access_expires_at,
-    sealed_refresh_token = EXCLUDED.sealed_refresh_token, updated_at = now()
+    sealed_refresh_token = EXCLUDED.sealed_refresh_token, account = EXCLUDED.account,
+    called = EXCLUDED.called, number = connections.number + 1, updated_at = now()
 `
 
 type UpsertConnectionParams struct {
@@ -638,6 +794,8 @@ type UpsertConnectionParams struct {
 	SealedAccessToken  []byte
 	AccessExpiresAt    pgtype.Timestamptz
 	SealedRefreshToken []byte
+	Account            pgtype.Text
+	Called             bool
 }
 
 func (q *Queries) UpsertConnection(ctx context.Context, arg UpsertConnectionParams) error {
@@ -653,6 +811,8 @@ func (q *Queries) UpsertConnection(ctx context.Context, arg UpsertConnectionPara
 		arg.SealedAccessToken,
 		arg.AccessExpiresAt,
 		arg.SealedRefreshToken,
+		arg.Account,
+		arg.Called,
 	)
 	return err
 }

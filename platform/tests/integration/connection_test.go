@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -52,6 +53,8 @@ type oauthProvider struct {
 	revoked   []string
 	secrets   []string
 	expiresIn int
+	resources []string       // the `resource` of each token request
+	extra     map[string]any // further members of each token answer
 }
 
 func newOAuthProvider(t *testing.T) *oauthProvider {
@@ -133,6 +136,7 @@ func (p *oauthProvider) token(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"error":"invalid_client"}`))
 		return
 	}
+	p.resources = append(p.resources, r.PostFormValue("resource"))
 	switch r.PostFormValue("grant_type") {
 	case "authorization_code":
 		challenge, ok := p.codes[r.PostFormValue("code")]
@@ -164,8 +168,10 @@ func (p *oauthProvider) token(w http.ResponseWriter, r *http.Request) {
 	p.refresh[refresh] = true
 	p.secrets = append(p.secrets, access, refresh)
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"access_token": access, "token_type": "Bearer",
-		"expires_in": p.expiresIn, "refresh_token": refresh, "scope": "issues:read issues:write"})
+	answer := map[string]any{"access_token": access, "token_type": "Bearer",
+		"expires_in": p.expiresIn, "refresh_token": refresh, "scope": "issues:read issues:write"}
+	maps.Copy(answer, p.extra)
+	_ = json.NewEncoder(w).Encode(answer)
 }
 
 func (p *oauthProvider) revoke(_ http.ResponseWriter, r *http.Request) {
@@ -234,7 +240,7 @@ func (s *connectionStack) connect(t *testing.T, name, provider string) connectio
 	state, code := s.provider.consent(t, location)
 	flow, err := s.service.Take(ctx, s.ada, state)
 	require.NoError(t, err)
-	rec, err := s.service.Finish(ctx, flow, state, code)
+	rec, err := s.service.Finish(ctx, flow, state, code, "")
 	require.NoError(t, err)
 	return rec
 }
@@ -262,7 +268,7 @@ func TestConnection_ConnectsRenewsAndIssuesOnlyToAnAllowedBot(t *testing.T) {
 	require.NoError(t, err)
 	_, err = s.service.Take(ctx, s.ada, state)
 	assert.ErrorIs(t, err, connection.ErrFlowNotLive, "a flow is spent once")
-	rec, err := s.service.Finish(ctx, flow, state, code)
+	rec, err := s.service.Finish(ctx, flow, state, code, "")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"issues:read", "issues:write"}, rec.Scopes, "the scopes are those the provider granted")
 
@@ -384,7 +390,7 @@ func TestConnection_OneThatIsRefusedIsGivenBack(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, orgpg.New(s.pool).BeginDeletion(ctx, s.acme, org.Confirm(reach, nil)))
 
-	_, err = s.service.Finish(ctx, flow, state, code)
+	_, err = s.service.Finish(ctx, flow, state, code, "")
 
 	assert.ErrorIs(t, err, pgxerr.ErrOrgDeleting)
 	assert.Equal(t, []string{s.provider.secrets[len(s.provider.secrets)-1]}, s.provider.revoked)
@@ -411,7 +417,7 @@ func TestConnection_OnePastTheBoundRevokesNothing(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	_, err = s.service.Finish(ctx, flow, state, code)
+	_, err = s.service.Finish(ctx, flow, state, code, "")
 
 	assert.ErrorIs(t, err, connection.ErrTooManyConnections)
 	assert.Empty(t, s.provider.revoked)
