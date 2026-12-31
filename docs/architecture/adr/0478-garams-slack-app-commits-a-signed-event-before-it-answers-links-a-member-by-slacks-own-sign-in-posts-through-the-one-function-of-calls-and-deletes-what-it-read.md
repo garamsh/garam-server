@@ -152,6 +152,12 @@ What they do not say is the list of decision 17.
    - The state and the nonce are random, kept as digests for 10 minutes,
      used once and bound to that session. Another browser's return is
      refused.
+   - **It is started by a browser's session alone.** The app's row opens
+     garam's own page in the browser, which starts it with the session of
+     the browser and signs the member in first where there is none. Where
+     the browser is another member's, the page says so and starts
+     nothing. The app reads its member's own link to know that it is done.
+     An address the app could hand on would link whoever opened it.
    - The ID token's signature is verified by Slack's published keys, with
      its issuer, this client as audience, its expiry and the nonce. **The
      workspace it names has to be the organization's own.** Slack's
