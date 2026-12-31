@@ -81,6 +81,7 @@ user_sign_ins: user_grn kind value_hash address_hash
 users: grn nickname preferences policies
 webhook_requests: signature event_sealed body_sealed
 webhooks: bot_grn secret_sealed
+org_changes: session_id item_name before after
 `
 
 // columnsKept may hold the person's GRN, or words somebody wrote that
@@ -181,6 +182,7 @@ task_moves: by_grn said
 task_people: who_grn
 task_questions: by_grn said
 tasks: head text
+org_changes: actor_grn owner_grn asked_by item member_grn made
 `
 
 // columnsOfNobody say nothing of a person: they name an organization, a
@@ -354,4 +356,6 @@ task_moving: org_grn
 task_people: org_grn
 task_questions: org_grn
 tasks: org_grn
+org_changes: org_grn actor_kind operation event kind changed turn_start
+    request_id
 `

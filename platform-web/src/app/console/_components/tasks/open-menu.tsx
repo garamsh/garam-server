@@ -18,6 +18,8 @@ export function OpenMenu() {
       type="button"
       variant="ghost"
       size="icon"
+      // The console has a bar of its own to open its menu from.
+      data-open-menu=""
       className="-ml-2 size-11 md:hidden"
       aria-label={t("shell.sidebar")}
       onClick={() => window.dispatchEvent(new Event(OPEN_SIDEBAR))}

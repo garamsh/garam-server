@@ -74,7 +74,11 @@ export function CommandPalette({
         !event.ctrlKey &&
         !event.altKey &&
         !typing(event.target);
-      const slash = event.key === "/" && bare;
+      // The console's bar has a search of its own, which takes the slash.
+      const slash =
+        event.key === "/" &&
+        bare &&
+        !document.querySelector("[data-console-search]");
       const dot = event.key === "." && bare;
       if (!chord && !slash && !dot) return;
       if (document.querySelector('[role="alertdialog"]')) return;

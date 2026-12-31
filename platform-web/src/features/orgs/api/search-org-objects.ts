@@ -12,15 +12,8 @@ import type { components } from "@garam/platform-sdk-ts/api";
 import { PageListParser } from "./cowork-page-shapes";
 import { GrnParser, orgPath } from "./orgs";
 
-/**
- * What the palette finds by name. garam also finds policies of the
- * earlier engine, whose identifiers the permissions pages no longer
- * open (ADR-0169), so the palette does not list them.
- */
-export type FoundKind = Exclude<
-  components["schemas"]["FoundKind"]["kind"],
-  "policy"
->;
+/** The kinds of object a search finds. */
+export type FoundKind = components["schemas"]["FoundKind"]["kind"];
 
 /** One thing found: what it is, its name, and the identifier it is at. */
 export type FoundObject = {
@@ -58,13 +51,6 @@ const Query = z.object({
   org: z.string().min(1),
   query: z.string().trim().min(1).max(100),
 });
-
-/** Whether the palette lists what this kind finds. */
-function isListed<T extends { kind: string }>(
-  found: T,
-): found is T & { kind: FoundKind } {
-  return found.kind !== "policy";
-}
 
 const OrgSearchParser = parserFor<components["schemas"]["OrgSearch"]>()(
   z.object({
@@ -108,7 +94,7 @@ async function searchCowork(
 }
 
 /**
- * Finds the organization's members, agents, teams and projects whose
+ * Finds the organization's members, agents, teams, rules and projects whose
  * name or identifier holds what was typed, case aside, and its Cowork
  * pages by title or body,
  * for the command palette (ADR-0113). garam matches them
@@ -136,7 +122,7 @@ export async function searchOrgObjects(
     return {
       status: "ok",
       cowork,
-      found: answer.found.filter(isListed).map(({ kind, objects, more }) => ({
+      found: answer.found.map(({ kind, objects, more }) => ({
         kind,
         objects: objects.map((object) => ({
           grn: object.grn,

@@ -1,8 +1,6 @@
 // The words of the groups ("teams") screens and of the member names the
 // groups and projects share, in English. Merged into `en` in en.ts.
 export const teamsEn = {
-  "teams.pageTitle": "Teams — garam",
-  "teams.page.pageTitle": "Team — garam",
   "teams.page.subject": "this team",
   "teams.page.idLabel": "Team identifier",
   "teams.page.overview": "Overview",

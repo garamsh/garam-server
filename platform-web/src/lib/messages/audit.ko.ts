@@ -3,7 +3,6 @@
 import type { auditEn } from "./audit.en";
 
 export const auditKo: Record<keyof typeof auditEn, string> = {
-  "audit.pageTitle": "접근 기록 — 가람 콘솔",
   "audit.subject": "이 조직의 감사 기록",
   "audit.kind.write": "정책 변경",
   "audit.kind.denial": "거부",

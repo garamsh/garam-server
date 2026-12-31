@@ -7,11 +7,12 @@ import { Geist_Mono } from "next/font/google";
 // text needs.
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 
-import { readLocale } from "@/lib/locale-server";
+import { isConsoleScreen } from "@/lib/locale";
+import { readLocale, readLocales } from "@/lib/locale-server";
 import { MenuWidthProvider } from "@/lib/menu-width";
 import { readMenuWidth } from "@/lib/menu-width-server";
 import { translator } from "@/lib/messages";
-import { LocaleProvider } from "@/lib/messages/locale-context";
+import { PathLocaleProvider } from "@/lib/messages/locale-context";
 import { THEME_SCRIPT } from "@garam/design/lib/theme";
 import { TitleHints } from "@garam/design/ui/title-hints";
 import { NewVersion } from "@/components/new-version";
@@ -19,6 +20,7 @@ import { ThemeKeeper } from "@/components/theme-keeper";
 import "@garam/design/styles/globals.css";
 import "./overlays.css";
 import "@/styles/primary.css";
+import "@/styles/console.css";
 
 // `--font-geist-mono` is the variable the theme block in globals.css
 // reads for `font-mono`.
@@ -45,10 +47,11 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const [locale, menuWidth] = await Promise.all([
-    readLocale(),
+  const [locales, menuWidth] = await Promise.all([
+    readLocales(),
     readMenuWidth(),
   ]);
+  const locale = isConsoleScreen(locales.path) ? locales.console : locales.app;
   return (
     <html
       lang={locale}
@@ -61,10 +64,10 @@ export default async function RootLayout({
       <body className="flex min-h-full flex-col">
         <ThemeKeeper />
         <TitleHints />
-        <LocaleProvider locale={locale}>
+        <PathLocaleProvider app={locales.app} console={locales.console}>
           <MenuWidthProvider width={menuWidth}>{children}</MenuWidthProvider>
           <NewVersion />
-        </LocaleProvider>
+        </PathLocaleProvider>
       </body>
     </html>
   );

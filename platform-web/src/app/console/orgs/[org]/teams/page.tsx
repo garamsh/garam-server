@@ -1,8 +1,5 @@
-import type { Metadata } from "next";
-
+import { CONSOLE_METADATA } from "@/lib/console-metadata";
 import { getOrg } from "@/features/orgs";
-import { readLocale } from "@/lib/locale-server";
-import { translator } from "@/lib/messages";
 
 import PeoplePage from "../people/page";
 import AgentsPage from "../agents/page";
@@ -11,9 +8,7 @@ import { Remembered } from "../../../_components/remembered";
 import { stamp } from "../../../_components/stamp";
 
 /** Head metadata for the teams route, in the request's language. */
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: translator(await readLocale())("teams.pageTitle") };
-}
+export const metadata = CONSOLE_METADATA;
 
 type Query = { view?: string; kind?: string };
 

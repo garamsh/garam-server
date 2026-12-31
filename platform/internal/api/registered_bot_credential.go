@@ -14,6 +14,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
@@ -380,13 +381,14 @@ func (s *Server) credentialBot(ctx context.Context, token string) (grn.GRN, erro
 	if s.orgs == nil || s.botRecords == nil {
 		return grn.GRN{}, errorx.New(errorx.KindUnavailable, "registered bots are not configured")
 	}
-	_, err = identity.NewStanding(s.registrations, s.orgs, s.botRecords).RegisteredOwner(ctx, bot)
+	owner, err := identity.NewStanding(s.registrations, s.orgs, s.botRecords).RegisteredOwner(ctx, bot)
 	switch {
 	case errors.Is(err, identity.ErrNotDelegable), errors.Is(err, identity.ErrBotSwitchedOff):
 		return grn.GRN{}, registration.ErrCredentialInvalid
 	case err != nil:
 		return grn.GRN{}, err
 	}
+	orgchange.ByBot(ctx, bot.String(), owner.String())
 	if s.runs == nil {
 		return bot, nil
 	}

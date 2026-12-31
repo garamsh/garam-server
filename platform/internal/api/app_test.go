@@ -17,6 +17,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -475,6 +476,18 @@ func TestInstallationBotHosting_TheOwnerGrantsAPermitOnTheInstallationAndWithdra
 		"each withdrawal revokes the bot tokens minted for the installation's instances")
 	rec = f.do(t, "GET", connectorPath(slug), "", owner)
 	assert.False(t, decodeBody[apigen.Installation](t, rec).BotHosting, "withdrawn")
+
+	// The rule's removal is recorded though revoking the tokens fails.
+	var recorded []string
+	f.server.WithChanges(func(_ context.Context, _, kind, item string) error {
+		recorded = append(recorded, kind+" "+item)
+		return nil
+	})
+	f.botTokens.fails = errorx.New(errorx.KindUnavailable, "the tokens cannot be revoked")
+	rec = f.do(t, "DELETE", path, "", owner)
+	assert.Equal(t, http.StatusServiceUnavailable, rec.Code, rec.Body.String())
+	assert.Equal(t, []string{"apps " + installation.String()}, recorded)
+	f.botTokens.fails = nil
 
 	rec = f.do(t, "PUT", path, "", owner)
 	require.Equal(t, http.StatusOK, rec.Code)

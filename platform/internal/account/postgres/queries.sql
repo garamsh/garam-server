@@ -163,6 +163,16 @@ DELETE FROM cowork_errand_pages WHERE owner_grn = $1;
 UPDATE cowork_errands SET bot_name = '', bot_look = NULL
 WHERE owner_grn = $1 AND (bot_name <> '' OR bot_look IS NOT NULL);
 
+-- The log of changes stays the organization's. It loses the names of the
+-- person's own bots, and the sign-in each line of theirs was made with.
+-- name: UnnameChangedBots :exec
+UPDATE org_changes c SET item_name = NULL, before = nullif(c.before - 'name', '{}'), after = nullif(c.after - 'name', '{}')
+FROM registered_bots b
+WHERE b.owner_grn = $1 AND c.org_grn = b.org_grn AND c.item = b.grn;
+
+-- name: EraseChangeSessions :exec
+UPDATE org_changes SET session_id = NULL WHERE actor_grn = sqlc.arg(user_grn)::text AND session_id IS NOT NULL;
+
 -- name: EraseAccountEvents :exec
 DELETE FROM audit_account_events WHERE subject_grn = $1;
 

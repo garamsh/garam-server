@@ -1,5 +1,4 @@
-import type { Metadata } from "next";
-
+import { CONSOLE_METADATA } from "@/lib/console-metadata";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 
@@ -9,9 +8,7 @@ import { ClusterGroup } from "./_components/cluster-group";
 import { ServiceGroup } from "./_components/service-group";
 
 /** Head metadata for the connectors route; Next.js reads it by name. */
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: translator(await readLocale())("connections.pageTitle") };
-}
+export const metadata = CONSOLE_METADATA;
 
 type Params = {
   params: Promise<{ org: string }>;

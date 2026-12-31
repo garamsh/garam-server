@@ -26,6 +26,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
 	"github.com/garamsh/garam-server/platform/internal/photo"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
@@ -81,6 +82,9 @@ type Config struct {
 
 // Server implements apigen.ServerInterface.
 type Server struct {
+	// changes records what writes no table of the platform's.
+	changes orgchange.Record
+
 	// policyChecks bounds the policy checks one person asks a minute.
 	policyChecks *operator.Limiter
 	users        user.Store

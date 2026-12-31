@@ -266,14 +266,17 @@ func (s *Store) ApplySkill(ctx context.Context, org grn.GRN, a skill.Application
 			version.SourceAuthor, version.SourceRepository, version.SourceCommit = from.SourceAuthor, from.SourceRepository, from.SourceCommit
 			version.SourceLicense, version.SourceLicenseText = from.SourceLicense, from.SourceLicenseText
 		}
-		return keepSkillVersion(ctx, q, org, put, version, text)
+		wasOn := pgtype.Bool{Bool: was.SwitchedOn, Valid: applied}
+		return keepSkillVersion(ctx, q, org, put, wasOn, version, text)
 	})
 }
 
 // keepSkillVersion keeps put, the skill as it is now, and version, the
 // one it has in use, whose text it seals under the organization's key,
 // and records it.
-func keepSkillVersion(ctx context.Context, q *queries, org grn.GRN, put db.PutSkillParams, version db.InsertSkillVersionParams, text skill.Text) error {
+// wasOn is its switch before, where it had one.
+func keepSkillVersion(ctx context.Context, q *queries, org grn.GRN, put db.PutSkillParams, wasOn pgtype.Bool,
+	version db.InsertSkillVersionParams, text skill.Text) error {
 	page, err := q.writePage(ctx, ofOrg(org), uuidString(put.PageID))
 	if err != nil {
 		return err
@@ -295,7 +298,7 @@ func keepSkillVersion(ctx context.Context, q *queries, org grn.GRN, put db.PutSk
 	if err := pgxerr.Classify(q.InsertSkillVersion(ctx, version), "keep the skill's version", nil, nil); err != nil {
 		return err
 	}
-	return recordSkill(ctx, q, org, put.PageID, put.Version, skillApplied)
+	return recordSkill(ctx, q, org, put.PageID, put.Version, skillApplied, wasOn, switchOf(put.SwitchedOn))
 }
 
 // ChangeSkill implements skill.Store.
@@ -353,7 +356,7 @@ func (s *Store) ChangeSkill(ctx context.Context, org grn.GRN, c skill.Change) er
 		if err := pgxerr.Classify(q.PutSkill(ctx, put), "keep the skill", nil, nil); err != nil {
 			return err
 		}
-		return recordSkill(ctx, q, org, pid, put.Version, skillChanged)
+		return recordSkill(ctx, q, org, pid, put.Version, skillChanged, switchOf(was.SwitchedOn), switchOf(put.SwitchedOn))
 	})
 }
 
@@ -384,7 +387,7 @@ func (s *Store) DeleteSkill(ctx context.Context, org grn.GRN, id string) error {
 		if err := q.DeleteSkill(ctx, db.DeleteSkillParams{OrgGrn: org.String(), PageID: pid}); err != nil {
 			return pgxerr.Classify(err, "delete the skill", nil, nil)
 		}
-		return recordSkill(ctx, q, org, pid, was.Version, skillDeleted)
+		return recordSkill(ctx, q, org, pid, was.Version, skillDeleted, switchOf(was.SwitchedOn), pgtype.Bool{})
 	})
 }
 
@@ -421,7 +424,12 @@ func retarget(ctx context.Context, q *queries, org grn.GRN, teams []string, chan
 	return change.Over(held)
 }
 
-func recordSkill(ctx context.Context, q *queries, org grn.GRN, page pgtype.UUID, version int32, event string) error {
-	err := q.InsertSkillEvent(ctx, db.InsertSkillEventParams{OrgGrn: org.String(), PageID: page, Version: version, Event: event})
+// switchOf is a skill's switch as a line of the log says it.
+func switchOf(on bool) pgtype.Bool { return pgtype.Bool{Bool: on, Valid: true} }
+
+func recordSkill(ctx context.Context, q *queries, org grn.GRN, page pgtype.UUID, version int32, event string, wasOn, isOn pgtype.Bool) error {
+	err := q.InsertSkillEvent(ctx, db.InsertSkillEventParams{
+		OrgGrn: org.String(), PageID: page, Version: version, Event: event, WasOn: wasOn, IsOn: isOn,
+	})
 	return pgxerr.Classify(err, "record the skill's change", nil, nil)
 }

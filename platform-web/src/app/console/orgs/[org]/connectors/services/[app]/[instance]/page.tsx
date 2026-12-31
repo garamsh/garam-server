@@ -1,5 +1,3 @@
-import type { Metadata } from "next";
-
 import { DescriptionList } from "@/components/description-list";
 import { Time } from "@/components/time";
 import {
@@ -15,6 +13,7 @@ import {
   lookupOrgMembers,
   personNames,
 } from "@/features/orgs";
+import { CONSOLE_METADATA } from "@/lib/console-metadata";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 
@@ -35,9 +34,7 @@ import { KeysPanel } from "./_components/keys-panel";
 import { ReissueTokenForm } from "./_components/reissue-token-form";
 
 /** Head metadata for an instance's route; Next.js reads it by name. */
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: translator(await readLocale())("apps.instance.title") };
-}
+export const metadata = CONSOLE_METADATA;
 
 type Params = {
   params: Promise<{ org: string; app: string; instance: string }>;

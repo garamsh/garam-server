@@ -2598,11 +2598,13 @@ type fakeBotTokens struct {
 	bot.BotTokenStore
 	mu      sync.Mutex
 	revoked []grn.GRN
+	// fails is what a revocation answers.
+	fails error
 }
 
 func (s *fakeBotTokens) RevokeInstallationBotTokens(_ context.Context, installation grn.GRN) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.revoked = append(s.revoked, installation)
-	return nil
+	return s.fails
 }

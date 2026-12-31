@@ -3,7 +3,6 @@
 export const productsEn = {
   "products.title": "Products",
   "products.pageTitle": "Products — garam",
-  "products.consolePageTitle": "Products — garam console",
   "products.new": "New product",
   "products.newTitle": "Make a product",
   "products.name": "Name",

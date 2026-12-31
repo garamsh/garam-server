@@ -16,6 +16,7 @@ import (
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgdb "github.com/garamsh/garam-server/platform/internal/org/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -55,6 +56,7 @@ func newBootstrapOwnerCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			cmd.SetContext(orgchange.ByGaram(cmd.Context()))
 			pool, err := openPool(cmd.Context())
 			if err != nil {
 				return err

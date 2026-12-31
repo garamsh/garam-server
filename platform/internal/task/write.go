@@ -25,6 +25,9 @@ type Draft struct {
 	// holds. Empty is the maker.
 	RequestedBy string
 	Ask         *rules.Question
+	// Links are what it links, which the caller has checked that the
+	// maker may read.
+	Links []Link
 }
 
 // draftSaid is a draft as its digest reads it. A field added later is
@@ -39,6 +42,7 @@ type draftSaid struct {
 	Accountable string       `json:"accountable,omitempty"`
 	RequestedBy string       `json:"requestedBy,omitempty"`
 	Ask         *questionAsk `json:"ask,omitempty"`
+	Links       []string     `json:"links,omitempty"`
 }
 
 type (
@@ -67,6 +71,9 @@ func (d Draft) Digest() string {
 		}
 		said.Ask = &ask
 	}
+	for _, l := range d.Links {
+		said.Links = append(said.Links, l.String())
+	}
 	// Strings, slices and structs of them alone: it does not fail.
 	raw, _ := json.Marshal(said)
 	sum := sha256.Sum256(raw)
@@ -93,6 +100,7 @@ func AsMade(made Record, move Moved, by Actor, d Draft) (State, error) {
 		Record: Record{
 			Org: made.Org, ID: made.ID, Version: 1, MadeAt: made.MadeAt, MovedAt: made.MadeAt,
 			Head: Head{Title: d.Title, Due: d.Due, Origin: d.Origin, Task: t}, Text: d.Text,
+			Links: d.Links,
 		},
 		Last: Moved{ID: move.ID, Kind: MovedAssign, By: by.ID, At: move.At, Status: t.Status, To: assignee},
 	}, nil
@@ -115,6 +123,9 @@ func Make(d Draft, by Actor, assignee Party, accountable *Party) (Change, error)
 			return Change{}, err
 		}
 	}
+	if err := checkLinks(d.Links); err != nil {
+		return Change{}, err
+	}
 	if err := rules.MoveAssign.CheckSaid("", d.Ask); err != nil {
 		return Change{}, err
 	}
@@ -123,6 +134,11 @@ func Make(d Draft, by Actor, assignee Party, accountable *Party) (Change, error)
 	}
 	if d.Ask != nil && by.Bot && d.RequestedBy != "" && d.RequestedBy != by.ID {
 		return Change{}, ErrOwnerQuestion
+	}
+	// A person asks for their own task. Who made it is kept unsealed, so
+	// its asker shows where the task does not open.
+	if !by.Bot && d.RequestedBy != "" && d.RequestedBy != by.ID {
+		return Change{}, rules.ErrParty
 	}
 	requested := d.RequestedBy
 	if requested == "" {
