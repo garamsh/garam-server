@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/agentemail"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/org"
@@ -209,8 +210,13 @@ func (s *Server) GetInstanceDeclaration(w http.ResponseWriter, r *http.Request, 
 
 // DeleteInstanceDeclaration tombstones a declaration, which has the
 // connector delete its object.
-func (s *Server) DeleteInstanceDeclaration(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug, instanceSlug apigen.InstanceSlug, id apigen.DeclarationID, _ apigen.DeleteInstanceDeclarationParams) {
+func (s *Server) DeleteInstanceDeclaration(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug, instanceSlug apigen.InstanceSlug, id apigen.DeclarationID, params apigen.DeleteInstanceDeclarationParams) {
 	g, declarations, err := s.declarationCall(r, orgSlug, installationSlug, instanceSlug, true)
+	if err == nil && params.DeleteEmail != nil && *params.DeleteEmail {
+		// Deleting the bot and keeping the email it was asked to delete
+		// would be the worse answer.
+		err = agentemail.ErrKeepsEmail
+	}
 	if err != nil {
 		writeError(w, err)
 		return
