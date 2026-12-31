@@ -714,7 +714,7 @@ func (s *Store) UnclaimTurn(ctx context.Context, bot grn.GRN, cursor string) err
 		if err != nil {
 			return pgxerr.Classify(err, "unclaim chat turn", nil, nil)
 		}
-		return botrunpg.EndChat(ctx, tx, id, botrun.EndedNotBegun)
+		return botrunpg.DropChat(ctx, tx, id)
 	})
 }
 

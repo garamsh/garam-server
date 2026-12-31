@@ -6,6 +6,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -99,7 +100,7 @@ func newCardWorld(t *testing.T, name string) cardWorld {
 	w.issuer, err = identity.NewIssuer(cardAudience, key, sessions, nil,
 		identity.WithDPoP(dpop.NewVerifier(dpoptest.NewStore(nil), nil)),
 		identity.WithBotOwners(registrationpg.New(w.pool, w.docs), orgpg.New(w.pool), botrecordpg.New(w.pool)),
-		identity.WithDevices(apppg.New(w.pool)), identity.WithPlacedBots(botpg.New(w.pool)))
+		identity.WithDevices(apppg.New(w.pool)), identity.WithPlacedBots(botpg.New(w.pool)), identity.WithRuns(botrunpg.New(w.pool)))
 	require.NoError(t, err)
 	for _, who := range []grn.GRN{w.owner, w.sender, w.admin} {
 		token, err := authn.NewToken()

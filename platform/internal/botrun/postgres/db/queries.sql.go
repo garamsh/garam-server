@@ -28,7 +28,6 @@ func (q *Queries) AddAsker(ctx context.Context, arg AddAskerParams) error {
 const beginRun = `-- name: BeginRun :one
 INSERT INTO bot_runs (org_grn, bot_grn, kind, session_id, request_id, after_id, outside, renewed_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, now())
-ON CONFLICT (session_id, bot_grn, request_id) WHERE request_id IS NOT NULL DO NOTHING
 RETURNING id
 `
 
@@ -42,7 +41,6 @@ type BeginRunParams struct {
 	Outside   bool
 }
 
-// No row where the desktop's request made its run already.
 func (q *Queries) BeginRun(ctx context.Context, arg BeginRunParams) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, beginRun,
 		arg.OrgGrn,
@@ -94,6 +92,24 @@ func (q *Queries) BotNames(ctx context.Context, botGrn string) (bool, error) {
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const cutOffRun = `-- name: CutOffRun :exec
+UPDATE bot_runs SET ended_at = now(), ended = 'cut_off' WHERE id = $1 AND ended_at IS NULL
+`
+
+func (q *Queries) CutOffRun(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, cutOffRun, id)
+	return err
+}
+
+const dropTurnRun = `-- name: DropTurnRun :exec
+DELETE FROM bot_runs WHERE turn_id = $1::uuid AND ended_at IS NULL
+`
+
+func (q *Queries) DropTurnRun(ctx context.Context, turnID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, dropTurnRun, turnID)
+	return err
 }
 
 const endQuietRuns = `-- name: EndQuietRuns :exec
@@ -245,6 +261,38 @@ func (q *Queries) KeepPlace(ctx context.Context, arg KeepPlaceParams) error {
 	return err
 }
 
+const lockRunsOf = `-- name: LockRunsOf :exec
+SELECT pg_advisory_xact_lock(hashtextextended('bot_runs ' || $1::text || ' ' || $2::text, 0))
+`
+
+type LockRunsOfParams struct {
+	SessionID string
+	BotGrn    string
+}
+
+// One request at a time begins a run of the bot from the session, so that
+// its open ones are counted right.
+func (q *Queries) LockRunsOf(ctx context.Context, arg LockRunsOfParams) error {
+	_, err := q.db.Exec(ctx, lockRunsOf, arg.SessionID, arg.BotGrn)
+	return err
+}
+
+const openRuns = `-- name: OpenRuns :one
+SELECT count(*) FROM bot_runs WHERE session_id = $1::uuid AND bot_grn = $2 AND ended_at IS NULL
+`
+
+type OpenRunsParams struct {
+	SessionID pgtype.UUID
+	BotGrn    string
+}
+
+func (q *Queries) OpenRuns(ctx context.Context, arg OpenRunsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, openRuns, arg.SessionID, arg.BotGrn)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const placeNames = `-- name: PlaceNames :one
 SELECT EXISTS (
     SELECT 1 FROM bot_run_places
@@ -318,8 +366,8 @@ type RunBeforeRow struct {
 
 // A run of the session, for another to go on in place of, and whether it
 // may: one that was cut off, or went quiet and is to be, was not told to
-// stop and that none took the place of. It is locked, so that two
-// requests are answered in turn.
+// stop and that none took the place of. It is locked, so that a renewal
+// does not bring it back beside the other.
 func (q *Queries) RunBefore(ctx context.Context, arg RunBeforeParams) (RunBeforeRow, error) {
 	row := q.db.QueryRow(ctx, runBefore,
 		arg.RenewWithin,

@@ -17,15 +17,17 @@ import (
 var (
 	// errRunOver is a run that ended, to its own desktop, which asks how
 	// the run stands and presents no token of it.
-	errRunOver = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: "bot.run_over"}, "the bot's run is over")
-	errRunOf   = errorx.New(errorx.KindInvalidArgument, "a run is for exactly one of owner, rows and after")
-	errNoRow   = errorx.New(errorx.KindNotFound, "the bot's Inbox has no such row")
-	errRunEnd  = errorx.New(errorx.KindInvalidArgument, "how is done, failed, stopped, cut_off, not_begun or not_chosen")
+	errRunOver   = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: "bot.run_over"}, "the bot's run is over")
+	errRunOf     = errorx.New(errorx.KindInvalidArgument, "a run is for exactly one of owner, rows and after")
+	errNoRow     = errorx.New(errorx.KindNotFound, "the bot's Inbox has no such row")
+	errNoBotRuns = errorx.New(errorx.KindUnavailable, "the runs of bots are not configured")
+	errRunEnd    = errorx.New(errorx.KindInvalidArgument, "how is done, failed, stopped, cut_off, not_begun or not_chosen")
 )
 
-// WithBotRuns gives the server the runs of the bots of organizations. It
-// then also refuses a registered bot's own credential, which names no
-// run, once the bot's owner began one (ADR-0475 decision 3).
+// WithBotRuns gives the server the runs of the bots of organizations,
+// without which it takes no registered bot's own credential: that names
+// no run, and is refused once the bot's owner began one but at the routes
+// of [betweenRuns] (ADR-0475 decision 3).
 func (s *Server) WithBotRuns(runs botrun.Holder) *Server {
 	s.runs = runs
 	return s
@@ -42,7 +44,7 @@ type ownBot struct {
 // One that is not the caller's own is not found.
 func (s *Server) ownBotOf(r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug) (ownBot, error) {
 	if s.runs == nil || s.registrations == nil || s.orgs == nil || s.botRecords == nil {
-		return ownBot{}, errorx.New(errorx.KindUnavailable, "the runs of bots are not configured")
+		return ownBot{}, errNoBotRuns
 	}
 	current, err := s.currentSession(r)
 	if err != nil {

@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	"io"
 	"log/slog"
 	"net"
@@ -192,7 +193,7 @@ func TestClusterBot_TheTokenItsConnectorExchangesOpensGaramsOwnRoutes(t *testing
 	issuer, err := identity.NewIssuer(issuerURL, signing, authnpg.NewSessionStore(w.pool), nil,
 		identity.WithBotOwners(registrationpg.New(w.pool, nil), orgpg.New(w.pool), botrecordpg.New(w.pool)),
 		identity.WithDPoP(dpop.NewVerifier(dpoppg.New(w.pool), nil)), identity.WithDevices(apppg.New(w.pool)),
-		identity.WithPlacedBots(botpg.New(w.pool)))
+		identity.WithPlacedBots(botpg.New(w.pool)), identity.WithRuns(botrunpg.New(w.pool)))
 	require.NoError(t, err)
 	_, sealer := keyEncryptionKey(t)
 	presented := loopbackCertificate(t)

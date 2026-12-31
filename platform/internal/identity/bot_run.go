@@ -12,13 +12,14 @@ import (
 )
 
 // WithRuns has the issuer read the runs of the bots of organizations
-// (ADR-0475 decision 3). An issuer given none refuses an assertion or a
-// token that names one.
+// (ADR-0475 decision 3). An issuer given none answers no bot of an
+// organization: it could not tell a place that names its runs.
 func WithRuns(runs botrun.Runs) Option {
 	return func(i *Issuer) { i.runs = runs }
 }
 
-// errNoRuns is an issuer built without [WithRuns] shown a run.
+// errNoRuns is an issuer built without [WithRuns] asked for a bot of an
+// organization.
 var errNoRuns = errorx.New(errorx.KindUnavailable, "identity: no run of a bot is read here")
 
 // checkRun answers nil where a token may be issued for d's run: it is
@@ -77,10 +78,7 @@ func (i *Issuer) readRun(ctx context.Context, a Accepted) (botrun.Standing, erro
 // names its runs.
 func (i *Issuer) runAt(ctx context.Context, id string, bot grn.GRN, at botrun.Place) (botrun.Standing, error) {
 	if i.runs == nil {
-		if id != "" {
-			return botrun.Standing{}, errNoRuns
-		}
-		return botrun.Standing{}, nil
+		return botrun.Standing{}, errNoRuns
 	}
 	if id != "" {
 		return i.runs.Standing(ctx, id, bot, at)

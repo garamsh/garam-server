@@ -115,8 +115,13 @@ func (d *placedBot) BotPlace(context.Context, grn.GRN) (grn.GRN, error) {
 
 func serveDelegated(t *testing.T, sessions deskSessions, off bool) delegatedServer {
 	t.Helper()
-	return serveDelegatedWith(t, sessions, off, nil, "iam:message.send")
+	return serveDelegatedWith(t, sessions, off, quietPlaces{}, "iam:message.send")
 }
+
+// quietPlaces is the runs of places that never named one.
+type quietPlaces struct{ botrun.Runs }
+
+func (quietPlaces) Names(context.Context, botrun.Place) (bool, error) { return false, nil }
 
 // serveDelegatedWith is serveDelegated for a token granted scope, whose
 // listener reads the runs of bots from runs.
@@ -134,7 +139,7 @@ func serveDelegatedWith(t *testing.T, sessions deskSessions, off bool, runs botr
 	// switches were set.
 	signedBy, err := identity.NewIssuer(garamIdentifier, signing, deskSessions{}, nil,
 		identity.WithBotOwners(noRegistrations{}, noMembers{}, personalBots{}),
-		identity.WithPlacedBots(&placedBot{live: true}))
+		identity.WithPlacedBots(&placedBot{live: true}), identity.WithRuns(quietPlaces{}))
 	require.NoError(t, err)
 	issued, err := signedBy.IssueDelegation(context.Background(), identity.Delegation{
 		Owner: deskOwner, Bot: deskBot, Audience: garamIdentifier, Scope: scope,
@@ -150,7 +155,7 @@ func serveDelegatedWith(t *testing.T, sessions deskSessions, off bool, runs botr
 
 	longAgo, err := identity.NewIssuer(garamIdentifier, signing, deskSessions{}, func() time.Time { return time.Now().Add(-time.Hour) },
 		identity.WithBotOwners(noRegistrations{}, noMembers{}, personalBots{}),
-		identity.WithPlacedBots(&placedBot{live: true}))
+		identity.WithPlacedBots(&placedBot{live: true}), identity.WithRuns(quietPlaces{}))
 	require.NoError(t, err)
 	expired, err := longAgo.IssueDelegation(context.Background(), identity.Delegation{
 		Owner: clusterOwner, Bot: clusterBot, Audience: garamIdentifier, Scope: scope,
@@ -285,7 +290,7 @@ func TestBotRoutes_ADelegatedTokenIsHeldToTheActionOfTheRoute(t *testing.T) {
 		"post": {"/messages", `{"recipient":"` + deskOtherPeer.String() + `","idempotencyKey":"k-1","body":"hello"}`},
 	}
 	for name, route := range routes {
-		d := serveDelegatedWith(t, deskSessions{}, false, nil, "iam:document.read")
+		d := serveDelegatedWith(t, deskSessions{}, false, quietPlaces{}, "iam:document.read")
 		status, body, challenge := d.do(t, http.MethodPost, route.path, route.body, d.key)
 		assert.Equal(t, http.StatusForbidden, status, name+": "+body)
 		assert.Equal(t, `DPoP error="insufficient_scope"`, challenge, name)
@@ -343,7 +348,7 @@ func TestReportBotPresence_ADeclaredBotSaysItIsHereWithItsDelegatedToken(t *test
 	presenceOf := func(g grn.GRN) string { return "/bots/" + url.PathEscape(g.String()) + "/presence" }
 	const working = `{"status":"working"}`
 	// The token is granted no action the report could ask for.
-	d := serveDelegatedWith(t, deskSessions{}, false, nil, "iam:document.read")
+	d := serveDelegatedWith(t, deskSessions{}, false, quietPlaces{}, "iam:document.read")
 	d.declared.live = true
 	d.token = d.clusterToken
 

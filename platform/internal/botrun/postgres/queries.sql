@@ -39,10 +39,8 @@ SELECT NULL::text, s.id FROM sessions s WHERE s.id = sqlc.narg('session_id')::uu
 ON CONFLICT DO NOTHING;
 
 -- name: BeginRun :one
--- No row where the desktop's request made its run already.
 INSERT INTO bot_runs (org_grn, bot_grn, kind, session_id, request_id, after_id, outside, renewed_at)
 VALUES (@org_grn, @bot_grn, @kind, @session_id, @request_id, sqlc.narg('after_id'), @outside, now())
-ON CONFLICT (session_id, bot_grn, request_id) WHERE request_id IS NOT NULL DO NOTHING
 RETURNING id;
 
 -- name: RunOfRequest :one
@@ -55,14 +53,25 @@ INSERT INTO bot_run_askers (run_id, who_grn) VALUES (@run_id, @who_grn) ON CONFL
 -- name: RunBefore :one
 -- A run of the session, for another to go on in place of, and whether it
 -- may: one that was cut off, or went quiet and is to be, was not told to
--- stop and that none took the place of. It is locked, so that two
--- requests are answered in turn.
+-- stop and that none took the place of. It is locked, so that a renewal
+-- does not bring it back beside the other.
 SELECT r.outside, ((r.ended IS NOT DISTINCT FROM 'cut_off' OR r.ended_at IS NULL AND r.renewed_at <= now() - @renew_within::interval)
     AND r.stop_at IS NULL
     AND NOT EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id))::boolean AS may
 FROM bot_runs r
 WHERE r.id = @id AND r.bot_grn = @bot_grn AND r.session_id = @session_id::uuid AND r.kind = 'owner'
 FOR UPDATE;
+
+-- name: CutOffRun :exec
+UPDATE bot_runs SET ended_at = now(), ended = 'cut_off' WHERE id = @id AND ended_at IS NULL;
+
+-- name: LockRunsOf :exec
+-- One request at a time begins a run of the bot from the session, so that
+-- its open ones are counted right.
+SELECT pg_advisory_xact_lock(hashtextextended('bot_runs ' || @session_id::text || ' ' || @bot_grn::text, 0));
+
+-- name: OpenRuns :one
+SELECT count(*) FROM bot_runs WHERE session_id = @session_id::uuid AND bot_grn = @bot_grn AND ended_at IS NULL;
 
 -- name: RenewRun :execrows
 UPDATE bot_runs SET renewed_at = now(), outside = outside OR @outside::boolean
@@ -111,6 +120,9 @@ DELETE FROM bot_runs WHERE id IN (
 -- name: EndTurnRuns :exec
 -- Ends what a turn was handed out with before.
 UPDATE bot_runs SET ended_at = now(), ended = @ended::text WHERE turn_id = @turn_id::uuid AND ended_at IS NULL;
+
+-- name: DropTurnRun :exec
+DELETE FROM bot_runs WHERE turn_id = @turn_id::uuid AND ended_at IS NULL;
 
 -- name: BeginTurnRun :one
 -- No row for a bot that is placed on no instance any more.

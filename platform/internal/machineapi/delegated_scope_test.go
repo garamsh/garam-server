@@ -66,8 +66,8 @@ func (l scannedListener) ask(t *testing.T, op spectest.Operation) (*http.Respons
 func TestDelegatedToken_NoOperationServesOneItsScopeDoesNotName(t *testing.T) {
 	const scopeOfNoRoute = "codehub:repo.read"
 	unbuilt := unbuiltOperations(t)
-	machine := serveDelegatedWith(t, deskSessions{}, false, nil, scopeOfNoRoute)
-	cluster := serveDelegatedConnection(t)
+	machine := serveDelegatedWith(t, deskSessions{}, false, quietPlaces{}, scopeOfNoRoute)
+	cluster := serveDelegatedConnection(t, quietPlaces{})
 	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/garamsh/garam/bot/api").Output()
 	require.NoError(t, err)
 	clusterConnection, err := os.ReadFile(filepath.Join(strings.TrimSpace(string(out)),

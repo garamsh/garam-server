@@ -10,6 +10,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
 	"github.com/garamsh/garam-server/platform/internal/identity"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -235,4 +236,31 @@ func TestExchange_ADesktopsAssertionNamesItsRun(t *testing.T) {
 	assert.ErrorIs(t, err, identity.ErrInvalidGrant)
 	_, err = issuer.Exchange(t.Context(), botExchange(desktopToken, d.assertion(t, regBot, dpoptest.NewKey(t))))
 	assert.ErrorIs(t, err, botrun.ErrNone)
+}
+
+// TestDelegation_AnIssuerThatReadsNoRunsAnswersNoBotOfAnOrganization: it
+// could not tell a place that names its runs, so it neither signs for such
+// a bot nor accepts its token. A person's own bot has no runs.
+func TestDelegation_AnIssuerThatReadsNoRunsAnswersNoBotOfAnOrganization(t *testing.T) {
+	a := newAcceptor(t)
+	unread := func(i *identity.Issuer) {
+		botOwners()(i)
+		identity.WithRuns(nil)(i)
+	}
+	issuer := a.issuer(t, liveSessions(), devices{instance: true}, unread)
+	for name, d := range map[string]identity.Delegation{
+		"a cluster's bot": ofCluster("", "iam:document.read"),
+		"its process":     ofCluster("", "iam:message.send"),
+		"a run":           ofCluster("chat", "iam:document.read"),
+		"a desktop's bot": desktopDelegation(ada, regBot),
+	} {
+		_, err := issuer.IssueDelegation(t.Context(), d)
+		assert.True(t, errorx.IsKind(err, errorx.KindUnavailable), "%s: %v", name, err)
+	}
+	_, err := issuer.IssueDelegation(t.Context(), desktopDelegation(ada, personsBot))
+	assert.NoError(t, err)
+
+	token := a.token(t, ofCluster("", "iam:document.read"), issuerName)
+	_, err = issuer.AcceptDelegation(t.Context(), presenting(t, token, a.proof), botRoute, token)
+	assert.True(t, errorx.IsKind(err, errorx.KindUnavailable), "%v", err)
 }

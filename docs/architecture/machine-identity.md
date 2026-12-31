@@ -591,13 +591,16 @@ them.
   the turn, and `pollBotChat` answers its ID. The run ends with the
   turn: a trigger on `bot_chat_turns` ends it as the turn completes or
   is deleted, and tells it to stop as the turn is stopped. A turn handed
-  out again has another run, and the earlier one is cut off.
+  out again has another run, and the earlier one is cut off. A turn
+  given back before it began keeps no run.
 - **A desktop begins, renews and ends a run of its owner's bot**
   (`beginBotRun`, `renewBotRun`, `endBotRun`) with the owner's session
   and no other credential, and begins and renews none of a bot switched
   off. The run stands while it is renewed within two minutes. One that
   was cut off may be gone on from once, by the same session, and its
-  mark is taken along.
+  mark is taken along; one still open is ended so by the request. A
+  session holds at most 100 open for one bot (`botrun.MaxOpen`), and the
+  next is refused with 429.
 - **A token names its run in the claim `bot_run`**, taken from the
   assertion. The exchange, each request, a stream's keep-alive and
   introspection read the row: it is of that bot at that place and has
@@ -613,7 +616,11 @@ them.
   is the one the bot's process polls, reports and replies with, and it
   opens those routes alone.
 - **A registered bot's own credential is refused alike** once its owner
-  began a run of that bot, on every route that takes it.
+  began a run of that bot, but for four routes a hub asks while the bot
+  is at no work (`betweenRuns` in `platform/internal/api`): its
+  presence, its mail, taking it, and who opened its mailbox.
+- **A server that reads no runs answers no bot of an organization**, but
+  `unavailable`: it could not tell a place that names its runs.
 - **A connector asks whether a run stands** (`getBotRunState`), of the
   bots placed on its own instance. One told to stop does not.
 - **`serve machine` ends every 30 seconds** what is not renewed, whose

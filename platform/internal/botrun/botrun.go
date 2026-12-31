@@ -53,6 +53,10 @@ const (
 	// RenewWithin is how long a desktop's run stands without being
 	// renewed (ADR-0475 decision 2).
 	RenewWithin = 2 * time.Minute
+	// MaxOpen is how many open runs of one bot a session may have. A
+	// computer runs a turn for each conversation and task its bot is at,
+	// a few at once.
+	MaxOpen = 100
 	// StopGrace is how long after it was told to stop a run is over,
 	// whatever its place does (decision 11).
 	StopGrace = 30 * time.Second
@@ -76,6 +80,8 @@ var (
 	// ErrState is a run that does not stand as the request needs it to.
 	ErrState = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: "bot.run_state"},
 		"the bot's run is not in a state for this")
+	// ErrTooMany is a run past [MaxOpen].
+	ErrTooMany = errorx.New(errorx.KindResourceExhausted, "the bot has as many open runs as it may; end one first")
 	// ErrNotFound is a run its caller has none of.
 	ErrNotFound = errorx.New(errorx.KindNotFound, "bot run not found")
 )
@@ -147,7 +153,8 @@ type Holder interface {
 	// and that the bot's were begun. ErrNotFound is an After that is no
 	// run of the bot and the session, and ErrState one that was not cut
 	// off or was gone on from before, and a Request that made another
-	// run.
+	// run. An After that is still open is ended as cut off. ErrTooMany
+	// is one past MaxOpen.
 	Begin(ctx context.Context, b Beginning) (Standing, error)
 	// Renew says that the run goes on, and raises its mark where outside
 	// is true. ErrOver is a run that does not stand, and ErrNotFound

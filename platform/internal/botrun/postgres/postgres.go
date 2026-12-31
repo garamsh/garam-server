@@ -139,6 +139,10 @@ func (s *Store) Begin(ctx context.Context, b botrun.Beginning) (botrun.Standing,
 	var made botrun.Standing
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
+		// The same request sent twice at once is answered in turn.
+		if err := q.LockRunsOf(ctx, db.LockRunsOfParams{SessionID: b.Session, BotGrn: b.Bot.String()}); err != nil {
+			return pgxerr.Classify(err, "lock the runs of a session", nil, nil)
+		}
 		asked := db.RunOfRequestParams{SessionID: session, BotGrn: b.Bot.String(), RequestID: request}
 		row, err := q.RunOfRequest(ctx, asked)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -167,8 +171,8 @@ func (s *Store) Begin(ctx context.Context, b botrun.Beginning) (botrun.Standing,
 	return made, err
 }
 
-// begin writes the run b asks for. Another request that wrote it
-// meanwhile is left to have.
+// begin writes the run b asks for, under the lock of the session's runs
+// of the bot.
 func begin(ctx context.Context, q *db.Queries, b botrun.Beginning, session, request pgtype.UUID) error {
 	outside, after := b.Outside, pgtype.UUID{}
 	if b.After != "" {
@@ -183,19 +187,24 @@ func begin(ctx context.Context, q *db.Queries, b botrun.Beginning, session, requ
 			return pgxerr.Classify(err, "read the run before", botrun.ErrNotFound, nil)
 		}
 		if !before.May {
-			// The same request, sent twice at once, may have made it.
-			_, err := q.RunOfRequest(ctx, db.RunOfRequestParams{SessionID: session, BotGrn: b.Bot.String(), RequestID: request})
-			return pgxerr.Classify(err, "read the run of a request", botrun.ErrState, nil)
+			return botrun.ErrState
 		}
 		outside = outside || before.Outside
+		if err := q.CutOffRun(ctx, after); err != nil {
+			return pgxerr.Classify(err, "end the run before", nil, nil)
+		}
+	}
+	open, err := q.OpenRuns(ctx, db.OpenRunsParams{SessionID: session, BotGrn: b.Bot.String()})
+	if err != nil {
+		return pgxerr.Classify(err, "count the open runs", nil, nil)
+	}
+	if open >= botrun.MaxOpen {
+		return botrun.ErrTooMany
 	}
 	run, err := q.BeginRun(ctx, db.BeginRunParams{
 		OrgGrn: b.Org.String(), BotGrn: b.Bot.String(), Kind: string(botrun.KindOwner),
 		SessionID: session, RequestID: request, AfterID: after, Outside: outside,
 	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
-	}
 	if err != nil {
 		return pgxerr.Classify(err, "begin bot run", nil, botrun.ErrState)
 	}
@@ -279,6 +288,12 @@ func BeginChat(ctx context.Context, tx pgx.Tx, org string, bot grn.GRN, turn pgt
 func EndChat(ctx context.Context, tx pgx.Tx, turn pgtype.UUID, how botrun.Ending) error {
 	return pgxerr.Classify(db.New(tx).EndTurnRuns(ctx, db.EndTurnRunsParams{Ended: string(how), TurnID: turn}),
 		"end the run of a chat turn", nil, nil)
+}
+
+// DropChat deletes, in tx, the open run of a turn that is given back before
+// its bot was handed it: nobody was told of the run.
+func DropChat(ctx context.Context, tx pgx.Tx, turn pgtype.UUID) error {
+	return pgxerr.Classify(db.New(tx).DropTurnRun(ctx, turn), "drop the run of a chat turn", nil, nil)
 }
 
 // EndQuiet implements botrun.Sweeper.

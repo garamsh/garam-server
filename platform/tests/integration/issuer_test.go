@@ -3,10 +3,8 @@ package integration_test
 import (
 	"crypto/rand"
 	"crypto/rsa"
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
-	"encoding/pem"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -58,18 +56,6 @@ type issuerStack struct {
 	policyID  grn.GRN
 	testAppID grn.GRN
 	codehubID grn.GRN
-}
-
-// delegatedKey is the key the case's issuer signs tokens with.
-func delegatedKey(t *testing.T) *signer.Key {
-	t.Helper()
-	private, err := rsa.GenerateKey(rand.Reader, 2048)
-	require.NoError(t, err)
-	der, err := x509.MarshalPKCS8PrivateKey(private)
-	require.NoError(t, err)
-	key, err := signer.ParseKey(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
-	require.NoError(t, err)
-	return key
 }
 
 func newIssuerStack(t *testing.T) *issuerStack {

@@ -3,6 +3,8 @@ package api_test
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
+	"sync"
 	"testing"
 	"time"
 
@@ -53,6 +55,33 @@ func (r *heldRuns) End(_ context.Context, _ string, _ grn.GRN, session string, h
 	r.ended, r.sessions = append(r.ended, how), append(r.sessions, session)
 	return r.err
 }
+
+// standingRuns is the runs the issuer reads, by their IDs.
+type standingRuns struct {
+	botrun.Runs
+	mu       sync.Mutex
+	standing map[string]botrun.Standing
+}
+
+func (r *standingRuns) Standing(_ context.Context, id string, _ grn.GRN, _ botrun.Place) (botrun.Standing, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	held, ok := r.standing[id]
+	if !ok {
+		return botrun.Standing{}, botrun.ErrOver
+	}
+	return held, nil
+}
+
+// end has the run id stand no more.
+func (r *standingRuns) end(id string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.standing, id)
+}
+
+func (r *standingRuns) Names(context.Context, botrun.Place) (bool, error) { return false, nil }
+func (r *standingRuns) Named(context.Context, botrun.Place) error         { return nil }
 
 // runFixture is a registered bot whose owner is the member, and the
 // runs.
@@ -170,27 +199,56 @@ func TestEndBotRun_TakesTheEndsOfTheContractAlone(t *testing.T) {
 	assert.Equal(t, want, runs.ended)
 }
 
-// TestRegistration_TheCredentialOpensNothingOnceTheOwnerBeganARun holds
+// TestRegistration_TheCredentialKeepsFourRoutesOnceTheOwnerBeganARun holds
 // ADR-0475 decision 3 for the bot's own credential, which names no run:
-// it opens what it opened for a desktop that never began one, is refused
-// with the reason from the first run on, and is refused where that
-// cannot be read.
-func TestRegistration_TheCredentialOpensNothingOnceTheOwnerBeganARun(t *testing.T) {
+// it opens what it opened for a desktop that never began one, and from
+// the first run on, for its own bot, what a hub asks while the bot is at
+// no work. It is refused with the reason at every other route, and where
+// the runs cannot be read.
+func TestRegistration_TheCredentialKeepsFourRoutesOnceTheOwnerBeganARun(t *testing.T) {
 	f := newRegistrationFixture(t)
+	f.server.WithPresence(&memoryPresence{})
 	runs := &heldRuns{begun: map[string]bool{}}
 	f.server.WithBotRuns(runs)
 	bot, token := f.activeBot(t)
-	require.Equal(t, http.StatusOK, f.bearerDo(t, "GET", f.botPath(bot, "/mail"), "", token).Code)
+	const noRun = "bot.no_run"
+	ask := func(call [3]string) *httptest.ResponseRecorder {
+		return f.bearerDo(t, call[0], f.botPath(bot, call[1]), call[2], token)
+	}
+	between := [][3]string{
+		{"GET", "/mail", ""},
+		{"POST", "/mail/any/taking", ""},
+		{"PUT", "/presence", `{"status":"online"}`},
+		{"POST", "/access", `{"actor":"owner","target":"mailbox","openedAt":"` + time.Now().UTC().Format(time.RFC3339) + `"}`},
+	}
+	others := [][3]string{
+		{"POST", "/mail/any/reply", `{"body":"x"}`},
+		{"POST", "/connections/token", `{"connection":"github"}`},
+	}
+	for _, call := range append(between, others...) {
+		assert.NotContains(t, ask(call).Body.String(), noRun, "%v before the first run", call)
+	}
 
 	runs.begun[bot.Grn] = true
-	for _, call := range [][2]string{{"GET", "/mail"}, {"POST", "/mail/any/taking"}} {
-		rec := f.bearerDo(t, call[0], f.botPath(bot, call[1]), "", token)
-		assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
-		assert.Contains(t, rec.Body.String(), "bot.no_run")
+	for _, call := range between {
+		rec := ask(call)
+		assert.NotContains(t, rec.Body.String(), noRun, call)
+		assert.Contains(t, []int{http.StatusOK, http.StatusCreated, http.StatusNoContent, http.StatusNotFound}, rec.Code, "%v: %s", call, rec.Body.String())
+	}
+	assert.Equal(t, http.StatusNotFound, f.bearerDo(t, "GET", f.path("/registered-bots/reg-another/mail"), "", token).Code, "another bot's")
+	for _, call := range others {
+		rec := ask(call)
+		assert.Equal(t, http.StatusForbidden, rec.Code, "%v: %s", call, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), noRun, call)
 	}
 	assert.NotEqual(t, http.StatusOK, f.bearerDo(t, "POST", f.botPath(bot, "/runs"),
 		`{"id":"`+uuid.NewString()+`","owner":true}`, token).Code, "the credential begins no run")
 
 	runs.begun[bot.Grn], runs.fault = false, errorx.New(errorx.KindUnavailable, "down")
-	assert.Equal(t, http.StatusServiceUnavailable, f.bearerDo(t, "GET", f.botPath(bot, "/mail"), "", token).Code)
+	assert.Equal(t, http.StatusServiceUnavailable, ask(others[0]).Code)
+
+	f.server.WithBotRuns(nil)
+	for _, call := range append(between, others...) {
+		assert.Equal(t, http.StatusServiceUnavailable, ask(call).Code, "%v of a server that reads no runs", call)
+	}
 }

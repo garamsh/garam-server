@@ -13,6 +13,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/audit"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
@@ -52,13 +53,13 @@ type delegatedConnection struct {
 	issuer *identity.Issuer
 }
 
-func serveDelegatedConnection(t *testing.T) delegatedConnection {
+func serveDelegatedConnection(t *testing.T, runs botrun.Runs) delegatedConnection {
 	t.Helper()
 	signing := newMachineKey(t)
 	proofs := dpop.NewVerifier(dpoptest.NewStore(nil), nil)
 	accepting, err := identity.NewIssuer(garamIdentifier, signing, deskSessions{}, nil, identity.WithDPoP(proofs),
 		identity.WithBotOwners(noRegistrations{}, noMembers{}, personalBots{}), identity.WithDevices(connectedInstances{}),
-		identity.WithPlacedBots(&placedBot{live: true}))
+		identity.WithPlacedBots(&placedBot{live: true}), identity.WithRuns(runs))
 	require.NoError(t, err)
 	events, tokens := &credentialEvents{}, &issuer{}
 	clusters := &connectionClusters{}
@@ -73,9 +74,15 @@ func serveDelegatedConnection(t *testing.T) delegatedConnection {
 // for scope and bound to the test's key.
 func (d delegatedConnection) tokenFor(t *testing.T, scope ...string) string {
 	t.Helper()
+	return d.tokenOf(t, "", scope...)
+}
+
+// tokenOf is tokenFor for the run given, none where it is empty.
+func (d delegatedConnection) tokenOf(t *testing.T, run string, scope ...string) string {
+	t.Helper()
 	issued, err := d.issuer.IssueDelegation(context.Background(), identity.Delegation{
 		Owner: clusterOwner, Bot: clusterBot, Audience: garamIdentifier, Scope: scope,
-		ClientID: connectedGRN.String(), KeyThumbprint: d.key.Thumbprint(t), Lifetime: signer.MaxDelegationLifetime,
+		ClientID: connectedGRN.String(), KeyThumbprint: d.key.Thumbprint(t), Lifetime: signer.MaxDelegationLifetime, BotRun: run,
 	})
 	require.NoError(t, err)
 	return issued.Token
@@ -107,7 +114,7 @@ func (d delegatedConnection) ask(t *testing.T, token, body string, proving *dpop
 // owner, and a token naming another bot's request, another key's proof
 // or a scope without iam:bot.secret-use reaches no connection.
 func TestClusterConnection_ADelegatedTokenIsAnsweredTheConnectionTokenOfItsBot(t *testing.T) {
-	d := serveDelegatedConnection(t)
+	d := serveDelegatedConnection(t, quietPlaces{})
 	token := d.tokenFor(t, connection.ActionSecretUse)
 
 	status, body, _ := d.ask(t, token, connectionTokenRequest, d.key)
@@ -144,3 +151,41 @@ func TestClusterConnection_ADelegatedTokenIsAnsweredTheConnectionTokenOfItsBot(t
 	assert.Equal(t, audit.ActionUse, recorded[0].Action())
 	assert.Equal(t, audit.OutcomeRefused, recorded[0].Outcome())
 }
+
+// TestClusterConnection_ATokenIsHeldToItsRun holds ADR-0475 decision 3 at
+// the connection token route: a token of a run that is over and one that
+// names none, from a place that names its runs, reach no connection, and
+// the connector is told which of the two it is.
+func TestClusterConnection_ATokenIsHeldToItsRun(t *testing.T) {
+	runs := &turningPlaces{}
+	d := serveDelegatedConnection(t, runs)
+	unnamed := d.tokenFor(t, connection.ActionSecretUse)
+	named := d.tokenOf(t, "one", connection.ActionSecretUse)
+	status, body, _ := d.ask(t, named, connectionTokenRequest, d.key)
+	require.Equal(t, http.StatusOK, status, body)
+	d.tokens.got = nil
+
+	runs.over, runs.names = true, true
+	for code, token := range map[string]string{"bot.no_run": unnamed, "bot.run_over": named} {
+		status, body, _ = d.ask(t, token, connectionTokenRequest, d.key)
+		assert.Equal(t, http.StatusForbidden, status, body)
+		assert.Contains(t, body, `"error":"`+code+`"`)
+	}
+	assert.Nil(t, d.tokens.got)
+}
+
+// turningPlaces is the runs of places where every run stands until over is
+// set, and which name them once names is.
+type turningPlaces struct {
+	botrun.Runs
+	over, names bool
+}
+
+func (p *turningPlaces) Standing(_ context.Context, id string, _ grn.GRN, _ botrun.Place) (botrun.Standing, error) {
+	if p.over {
+		return botrun.Standing{}, botrun.ErrOver
+	}
+	return botrun.Standing{ID: id, Kind: botrun.KindChat}, nil
+}
+func (p *turningPlaces) Names(context.Context, botrun.Place) (bool, error) { return p.names, nil }
+func (p *turningPlaces) Named(context.Context, botrun.Place) error         { return nil }

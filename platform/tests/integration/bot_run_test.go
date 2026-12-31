@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -27,6 +28,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -231,6 +233,67 @@ func TestBotRun_OneRunGoesOnInPlaceOfOneThatWasCutOff(t *testing.T) {
 	twice.After = before.ID
 	_, err = w.runs.Begin(t.Context(), twice)
 	assert.ErrorIs(t, err, botrun.ErrState, "one goes on in place of it already")
+}
+
+// One that went quiet and that no sweep ended yet is ended as another goes
+// on in its place, so a renewal on its way does not bring it back.
+func TestBotRun_WhatAnotherGoesOnInPlaceOfIsEnded(t *testing.T) {
+	w := newBotRunWorld(t, "runafterquiet")
+	before := w.begin(w.beginning())
+	w.quiet(before.ID)
+	// The mark a renewal raised before is taken along.
+	execSQL(t, w.pool, `UPDATE bot_runs SET outside = true WHERE id = $1`, before.ID)
+	next := w.beginning()
+	next.After = before.ID
+	run := w.begin(next)
+	assert.True(t, run.Outside)
+	assert.Equal(t, "cut_off", runEnded(t, w.registrationWorld, before.ID))
+	assert.Empty(t, runEnded(t, w.registrationWorld, run.ID))
+
+	execSQL(t, w.pool, `UPDATE bot_runs SET renewed_at = now() WHERE id = $1`, before.ID)
+	_, err := w.runs.Renew(t.Context(), before.ID, w.bot, w.session, true)
+	assert.ErrorIs(t, err, botrun.ErrOver)
+	_, err = w.standing(before.ID)
+	assert.ErrorIs(t, err, botrun.ErrOver)
+}
+
+func TestBotRun_ASessionHasABoundOfOpenOnes(t *testing.T) {
+	w := newBotRunWorld(t, "runbound")
+	first := w.beginning()
+	run := w.begin(first)
+	execSQL(t, w.pool, `INSERT INTO bot_runs (org_grn, bot_grn, kind, session_id, request_id, renewed_at)
+		SELECT org_grn, bot_grn, kind, session_id, gen_random_uuid(), now() FROM bot_runs, generate_series(3, $2) WHERE id = $1`,
+		run.ID, botrun.MaxOpen)
+	// Of those sent at once, one is the last there is room for.
+	var made atomic.Int32
+	var all sync.WaitGroup
+	for range 4 {
+		b := w.beginning()
+		all.Go(func() {
+			if _, err := w.runs.Begin(context.Background(), b); err == nil {
+				made.Add(1)
+			} else {
+				assert.ErrorIs(t, err, botrun.ErrTooMany)
+			}
+		})
+	}
+	all.Wait()
+	assert.EqualValues(t, 1, made.Load())
+	assert.True(t, errorx.IsKind(botrun.ErrTooMany, errorx.KindResourceExhausted), "a 429")
+
+	assert.Equal(t, run.ID, w.begin(first).ID, "the same request is answered the run it made")
+	elsewhere := w.beginning()
+	elsewhere.Session = w.signIn("runbound-2")
+	w.begin(elsewhere)
+	w.quiet(run.ID)
+	next := w.beginning()
+	next.After = run.ID
+	w.begin(next)
+
+	_, err := w.runs.Begin(t.Context(), w.beginning())
+	require.ErrorIs(t, err, botrun.ErrTooMany)
+	execSQL(t, w.pool, `UPDATE bot_runs SET ended_at = now(), ended = 'done' WHERE after_id = $1`, run.ID)
+	w.begin(w.beginning())
 }
 
 func TestBotRun_NoneGoesOnInPlaceOfOneThatEndedOtherwise(t *testing.T) {
@@ -471,10 +534,9 @@ func TestBotRun_AChatTurnsRunLivesAsLongAsItsHandOut(t *testing.T) {
 		end  func(w workWorld)
 		want string
 	}{
-		"answered":   {func(w workWorld) { require.NoError(w.t, w.chats.CompleteTurn(w.t.Context(), w.bot, w.turn.Cursor)) }, "done"},
-		"given back": {func(w workWorld) { require.NoError(w.t, w.chats.UnclaimTurn(w.t.Context(), w.bot, w.turn.Cursor)) }, "not_begun"},
-		"refused":    {func(w workWorld) { require.NoError(w.t, w.chats.RefuseTurn(w.t.Context(), w.bot, w.turn.ID)) }, "not_begun"},
-		"deleted":    {func(w workWorld) { execSQL(w.t, w.pool, `DELETE FROM bot_chat_turns WHERE id = $1`, w.turn.ID) }, "stopped"},
+		"answered": {func(w workWorld) { require.NoError(w.t, w.chats.CompleteTurn(w.t.Context(), w.bot, w.turn.Cursor)) }, "done"},
+		"refused":  {func(w workWorld) { require.NoError(w.t, w.chats.RefuseTurn(w.t.Context(), w.bot, w.turn.ID)) }, "not_begun"},
+		"deleted":  {func(w workWorld) { execSQL(w.t, w.pool, `DELETE FROM bot_chat_turns WHERE id = $1`, w.turn.ID) }, "stopped"},
 		"stopped and completed": {func(w workWorld) {
 			require.NoError(w.t, w.works.Stop(w.t.Context(), w.org, w.owner, w.message(w.turn)))
 			require.NoError(w.t, w.chats.CompleteTurn(w.t.Context(), w.bot, w.turn.Cursor))
@@ -492,6 +554,27 @@ func TestBotRun_AChatTurnsRunLivesAsLongAsItsHandOut(t *testing.T) {
 			assert.ErrorIs(t, err, botrun.ErrOver)
 		})
 	}
+}
+
+// A turn given back unread was handed to nobody, so however often its bot
+// polls while garam cannot ask whether its writer may chat, no run of it
+// is kept.
+func TestBotRun_ATurnGivenBackKeepsNoRun(t *testing.T) {
+	w := newWorkWorld(t, "chatrunback")
+	runs := func() int {
+		return countRows(t, w.pool, `SELECT count(*) FROM bot_runs WHERE turn_id = $1`, w.turn.ID)
+	}
+	require.Equal(t, 1, runs())
+	for range 3 {
+		require.NoError(t, w.chats.UnclaimTurn(t.Context(), w.bot, w.turn.Cursor))
+		assert.Zero(t, runs())
+		assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM bot_run_askers WHERE run_id = $1`, w.turn.Run))
+		again, err := w.chats.ClaimTurn(t.Context(), w.bot, "key-1")
+		require.NoError(t, err)
+		require.NotNil(t, again)
+		w.turn = again
+	}
+	assert.Equal(t, 1, runs())
 }
 
 func TestBotRun_AChatTurnHandedOutAgainHasAnotherRun(t *testing.T) {

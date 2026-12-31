@@ -138,7 +138,7 @@ func TestExchangeSessionToken_ATokenBoundToAKeyIsOfTheDPoPType(t *testing.T) {
 	desktop, bound := dpoptest.NewKey(t), dpoptest.NewKey(t)
 	h := issuerHandlerOver(t, liveSessions{key: desktop.Thumbprint(t)},
 		identity.WithDPoP(dpop.NewVerifier(dpoptest.NewStore(nil), nil)),
-		identity.WithBotOwners(adasBot{}, adasBot{}, adasBot{}))
+		identity.WithBotOwners(adasBot{}, adasBot{}, adasBot{}), identity.WithRuns(quietPlaces{}))
 	header := desktop.Header(t)
 	header["typ"] = identity.AssertionType
 	now := time.Now()
@@ -203,6 +203,11 @@ func TestExchangeSessionToken_AnIssuerFaultAnswersAGenericServerError(t *testing
 	assert.NotContains(t, rec.Body.String(), "DPoP")
 	assert.NotContains(t, rec.Body.String(), "jti")
 }
+
+// quietPlaces is the runs of places that never named one.
+type quietPlaces struct{ botrun.Runs }
+
+func (quietPlaces) Names(context.Context, botrun.Place) (bool, error) { return false, nil }
 
 // overRuns are the runs of a session that names them, none of which
 // stands.
