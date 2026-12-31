@@ -23,7 +23,11 @@ done
 # up, and a server holds the pair it started with: what is there stays.
 [ ! -e /tls/tls.crt ] || exit 0
 
-apk add --no-cache --quiet openssl
+# A mirror that does not answer is asked again.
+for wait in 2 5 10 0; do
+	apk add --no-cache --quiet openssl && break
+	sleep "$wait"
+done
 
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
 	-days 30 -subj "/CN=$name" \

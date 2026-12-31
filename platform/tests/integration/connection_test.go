@@ -51,6 +51,7 @@ type oauthProvider struct {
 	silent    []string // hold the revocation of these tokens until the caller leaves
 	revoked   []string
 	secrets   []string
+	meanwhile func() // while a token is asked for, where set
 	expiresIn int
 }
 
@@ -121,6 +122,9 @@ func (p *oauthProvider) consent(t *testing.T, authorizationURL string) (state, c
 }
 
 func (p *oauthProvider) token(w http.ResponseWriter, r *http.Request) {
+	if p.meanwhile != nil {
+		p.meanwhile()
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	id, secret, ok := r.BasicAuth()
@@ -224,6 +228,15 @@ func connectionStackOver(t *testing.T, p *pgxpool.Pool, acme, globex grn.GRN) *c
 	return s
 }
 
+// finish exchanges the code of flow and keeps what it gave.
+func (s *connectionStack) finish(ctx context.Context, flow connection.Flow, state, code string) (connection.Record, error) {
+	exchanged, err := s.service.Exchange(ctx, flow, state, code)
+	if err != nil {
+		return connection.Record{}, err
+	}
+	return s.service.Keep(ctx, exchanged)
+}
+
 // connect runs a whole connecting flow for ada: start, the person's
 // consent at the provider, and the callback.
 func (s *connectionStack) connect(t *testing.T, name, provider string) connection.Record {
@@ -234,7 +247,7 @@ func (s *connectionStack) connect(t *testing.T, name, provider string) connectio
 	state, code := s.provider.consent(t, location)
 	flow, err := s.service.Take(ctx, s.ada, state)
 	require.NoError(t, err)
-	rec, err := s.service.Finish(ctx, flow, state, code)
+	rec, err := s.finish(ctx, flow, state, code)
 	require.NoError(t, err)
 	return rec
 }
@@ -262,7 +275,7 @@ func TestConnection_ConnectsRenewsAndIssuesOnlyToAnAllowedBot(t *testing.T) {
 	require.NoError(t, err)
 	_, err = s.service.Take(ctx, s.ada, state)
 	assert.ErrorIs(t, err, connection.ErrFlowNotLive, "a flow is spent once")
-	rec, err := s.service.Finish(ctx, flow, state, code)
+	rec, err := s.finish(ctx, flow, state, code)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"issues:read", "issues:write"}, rec.Scopes, "the scopes are those the provider granted")
 
@@ -384,7 +397,7 @@ func TestConnection_OneThatIsRefusedIsGivenBack(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, orgpg.New(s.pool).BeginDeletion(ctx, s.acme, org.Confirm(reach, nil)))
 
-	_, err = s.service.Finish(ctx, flow, state, code)
+	_, err = s.finish(ctx, flow, state, code)
 
 	assert.ErrorIs(t, err, pgxerr.ErrOrgDeleting)
 	assert.Equal(t, []string{s.provider.secrets[len(s.provider.secrets)-1]}, s.provider.revoked)
@@ -411,7 +424,7 @@ func TestConnection_OnePastTheBoundRevokesNothing(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	_, err = s.service.Finish(ctx, flow, state, code)
+	_, err = s.finish(ctx, flow, state, code)
 
 	assert.ErrorIs(t, err, connection.ErrTooManyConnections)
 	assert.Empty(t, s.provider.revoked)

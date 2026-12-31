@@ -120,6 +120,9 @@ func (s *Switch) Stop(ctx context.Context) (int64, error) {
 			return pgxerr.Classify(err, "empty outbox", nil, nil)
 		}
 		removed = tag.RowsAffected()
+		if _, err := tx.Exec(ctx, `DELETE FROM org_marks`); err != nil {
+			return pgxerr.Classify(err, "empty the organizations' marks", nil, nil)
+		}
 		return nil
 	})
 	return removed, errorx.Wrap(err, "stop policy feed")

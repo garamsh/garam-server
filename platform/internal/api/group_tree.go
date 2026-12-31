@@ -64,6 +64,9 @@ func (s *Server) authorizeParent(r *http.Request, orgSlug string, u *user.User, 
 	if parent != groupGRN(orgSlug, parent.Identifier) {
 		return org.ErrGroupParentNotFound
 	}
+	if err := s.restsOn(r, parent); err != nil {
+		return err
+	}
 	err := s.authorizeOn(r, orgGRN(orgSlug), parent, u, org.ActionGroupUpdate)
 	if errorx.IsKind(err, errorx.KindNotFound) {
 		return org.ErrGroupParentNotFound
