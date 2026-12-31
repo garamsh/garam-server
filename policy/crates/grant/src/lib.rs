@@ -18,8 +18,8 @@ pub use check::{Checked, Draft, Problem, Report, check, compiled};
 pub use choices::{Choices, Condition, Named, Reading, Readings, Target};
 pub use error::Error;
 pub use link_name::{
-    DOCUMENT_PREFIX, bot_owner_link_policy, is_document_policy, link_policy, names_document_policy,
-    names_link, reserved, scoped_link_policy, team_link_policy,
+    DOCUMENT_PREFIX, RESERVED_PREFIXES, bot_owner_link_policy, is_document_policy, link_policy,
+    names_document_policy, names_link, reserved, scoped_link_policy, team_link_policy,
 };
 pub use permit_right::{PermitRight, judge_without_permits};
 pub use postgres::{Listed, NewPolicy, PolicyStore, Status, Summary, Version};
