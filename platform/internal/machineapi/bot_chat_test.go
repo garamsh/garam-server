@@ -164,7 +164,7 @@ func serveChat(t *testing.T, g grn.GRN, decisions *decider) chatServed {
 	base, client := serveTLS(t, machineapi.NewServer(&botService{}, nil, &messageService{}, unwatched(t),
 		nil, nil, nil, nil, nil, stubKeyring{}).
 		WithInstances(nil, bots, proofs, operator.TokenEndpoint{}, mailboxOrigin).
-		WithChatTurns(turns).WithSuggestions(told).WithSendPolicy(decisions, nil), connectedGRN)
+		WithChatTurns(turns).WithSuggestions(told).WithSendPolicy(decisions, nil, nil), connectedGRN)
 	return chatServed{base: base, client: client, bots: bots, turns: turns, told: told, key: key}
 }
 

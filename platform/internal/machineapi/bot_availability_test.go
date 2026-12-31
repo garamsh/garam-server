@@ -63,7 +63,7 @@ func TestServer_AnswersABotsAvailabilityToABotOfItsOrganizationOnly(t *testing.T
 
 	serve := func(caller grn.GRN, decisions *decider) (string, *http.Client) {
 		return serveTLS(t, machineapi.NewServer(nil, nil, nil, nil, nil, nil, nil, nil, nil, stubKeyring{}).
-			WithSendPolicy(decisions, holding(caller)).WithBotAvailability(svc), caller)
+			WithSendPolicy(decisions, holding(caller), mailing()).WithBotAvailability(svc), caller)
 	}
 
 	allowed := allowing([2]grn.GRN{reader, target}, [2]grn.GRN{reader, bot.BotGRN("acme", "nobody")})

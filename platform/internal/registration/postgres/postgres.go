@@ -288,6 +288,13 @@ func (s *Store) Send(ctx context.Context, botGRN, writer grn.GRN, body string) (
 	return m, nil
 }
 
+// HoldsMail reports whether g is a bot that may have mail now: an active
+// registered bot, or a declared one.
+func (s *Store) HoldsMail(ctx context.Context, g grn.GRN) (bool, error) {
+	org, err := s.q.BotMailOrg(ctx, g.String())
+	return org != "", pgxerr.Classify(err, "read the bot's organization", nil, nil)
+}
+
 // send stores mail m to a bot, with the record of the send where a bot
 // wrote it, or says why it stored none.
 func send(ctx context.Context, tx pgx.Tx, q *db.Queries, keys seal.Keys, m registration.Mail) (registration.Mail, error) {

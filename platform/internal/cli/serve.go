@@ -47,6 +47,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/keyfile"
 	"github.com/garamsh/garam-server/platform/internal/machine"
 	"github.com/garamsh/garam-server/platform/internal/mail/sns"
+	messagepg "github.com/garamsh/garam-server/platform/internal/message/postgres"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
@@ -399,6 +400,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithContacts(contact.NewService(contactpg.New(pool)), operator.NewLimiter(operator.LimiterConfig{
 			Limit: contact.SearchesAMinute, Window: time.Minute, MaxKeys: contactSearchersKept,
 		})).
+		WithMailbox(messagepg.New(pool, documents)).
 		WithTeamMail(teammail.NewService(teammailpg.New(pool, documents))).
 		WithPresenceStream(presenceBoard, presence.Beat, presence.Recheck).
 		WithCowork(documents).

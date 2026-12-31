@@ -15,6 +15,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/registration"
+	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/grn"
@@ -138,6 +139,13 @@ func TestBotMailStore_ABotThatIsGoneOrElsewhereHoldsNoMail(t *testing.T) {
 	assert.Zero(t, w.count(t, `SELECT count(*) FROM registered_bot_mail`), "its mail goes with it, both ways")
 	_, err = w.store.Send(ctx, w.registered, w.declared, "After.")
 	assert.ErrorIs(t, err, registration.ErrBotNotFound, "it writes none")
+	for bot, want := range map[grn.GRN]bool{
+		w.registered: true, w.second: true, w.declared: false, scopedGRN("botgone", "bot", "decl-none"): false,
+	} {
+		holds, err := registrationpg.New(w.pool, nil).HoldsMail(ctx, bot)
+		require.NoError(t, err)
+		assert.Equal(t, want, holds, bot.String())
+	}
 	_, err = w.store.Send(ctx, w.declared, w.second, "To it.")
 	assert.ErrorIs(t, err, registration.ErrBotNotFound, "and is written none")
 
