@@ -545,7 +545,7 @@ Responsibility documents:
   the signature on every message garam hands out
 - [agent-email.md](./agent-email.md) — an organization's email domain,
   and how the email of its bots is received, kept, judged and sent;
-  decided, not built
+  the domains built and run by nothing, the rest decided, not built
 - [audit.md](./audit.md) — the record garam keeps of what it decided,
   which holds message sends alone
 - [grn-model.md](./grn-model.md) — the GRN resource naming model

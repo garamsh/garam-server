@@ -8,6 +8,9 @@ var tableOwners = map[string][]string{
 		"account_deletion_ledgers",
 		"org_presence",
 	},
+	"agentemail": {
+		"email_domains",
+	},
 	"app": {
 		"app_keys",
 		"app_slugs",

@@ -306,3 +306,12 @@ sql:
         out: internal/seal/postgres/db
         sql_package: pgx/v5
         omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/agentemail/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/agentemail/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
