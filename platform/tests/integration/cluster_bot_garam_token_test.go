@@ -26,6 +26,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/cli"
@@ -192,7 +193,7 @@ func TestClusterBot_TheTokenItsConnectorExchangesOpensGaramsOwnRoutes(t *testing
 	issuer, err := identity.NewIssuer(issuerURL, signing, authnpg.NewSessionStore(w.pool), nil,
 		identity.WithBotOwners(registrationpg.New(w.pool, nil), orgpg.New(w.pool), botrecordpg.New(w.pool)),
 		identity.WithDPoP(dpop.NewVerifier(dpoppg.New(w.pool), nil)), identity.WithDevices(apppg.New(w.pool)),
-		identity.WithPlacedBots(botpg.New(w.pool)))
+		identity.WithPlacedBots(botpg.New(w.pool)), identity.WithRuns(botrunpg.New(w.pool)))
 	require.NoError(t, err)
 	_, sealer := keyEncryptionKey(t)
 	presented := loopbackCertificate(t)

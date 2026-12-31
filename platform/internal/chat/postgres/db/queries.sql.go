@@ -849,6 +849,22 @@ func (q *Queries) HasDirectChat(ctx context.Context, arg HasDirectChatParams) (b
 	return found, err
 }
 
+const holdChatTurn = `-- name: HoldChatTurn :exec
+SELECT 1 FROM bot_chat_turns WHERE bot_grn = $1 AND id = $2 FOR UPDATE
+`
+
+type HoldChatTurnParams struct {
+	BotGrn string
+	ID     pgtype.UUID
+}
+
+// Locks the turn before its run is written, the order every other way a
+// turn ends takes the two in.
+func (q *Queries) HoldChatTurn(ctx context.Context, arg HoldChatTurnParams) error {
+	_, err := q.db.Exec(ctx, holdChatTurn, arg.BotGrn, arg.ID)
+	return err
+}
+
 const inConversation = `-- name: InConversation :one
 SELECT EXISTS (
     SELECT 1 FROM org_messages m
@@ -2479,11 +2495,12 @@ func (q *Queries) UnarchiveChat(ctx context.Context, arg UnarchiveChatParams) er
 	return err
 }
 
-const unclaimChatTurn = `-- name: UnclaimChatTurn :exec
+const unclaimChatTurn = `-- name: UnclaimChatTurn :one
 UPDATE bot_chat_turns SET
     claim_id = NULL, claim_holder = NULL, claim_expires_at = NULL,
     attempts = greatest(attempts - 1, 0)
 WHERE bot_grn = $1 AND claim_id = $2 AND completed_at IS NULL
+RETURNING id
 `
 
 type UnclaimChatTurnParams struct {
@@ -2493,9 +2510,11 @@ type UnclaimChatTurnParams struct {
 
 // Gives back the hand-out under claim_id as though it never happened,
 // its attempt with it: the turn was not given to the bot.
-func (q *Queries) UnclaimChatTurn(ctx context.Context, arg UnclaimChatTurnParams) error {
-	_, err := q.db.Exec(ctx, unclaimChatTurn, arg.BotGrn, arg.ClaimID)
-	return err
+func (q *Queries) UnclaimChatTurn(ctx context.Context, arg UnclaimChatTurnParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, unclaimChatTurn, arg.BotGrn, arg.ClaimID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const updateWork = `-- name: UpdateWork :exec

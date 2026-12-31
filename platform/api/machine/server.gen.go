@@ -105,6 +105,30 @@ func (e BotChatStepState) Valid() bool {
 	}
 }
 
+// Defines values for BotChatTurnKind.
+const (
+	BotChatTurnAutomation BotChatTurnKind = "automation"
+	BotChatTurnChat       BotChatTurnKind = "chat"
+	BotChatTurnGiven      BotChatTurnKind = "given"
+	BotChatTurnWait       BotChatTurnKind = "wait"
+)
+
+// Valid indicates whether the value is a known member of the BotChatTurnKind enum.
+func (e BotChatTurnKind) Valid() bool {
+	switch e {
+	case BotChatTurnAutomation:
+		return true
+	case BotChatTurnChat:
+		return true
+	case BotChatTurnGiven:
+		return true
+	case BotChatTurnWait:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BotEnrollmentApprovalPlacement.
 const (
 	BotEnrollmentApprovalPlacementManaged BotEnrollmentApprovalPlacement = "managed"
@@ -492,12 +516,15 @@ func (e RuntimeState) Valid() bool {
 // Defines values for TokenRequestActorTokenType.
 const (
 	TokenRequestActorTokenTypeUrnIetfParamsOauthTokenTypeAccessToken TokenRequestActorTokenType = "urn:ietf:params:oauth:token-type:access_token"
+	TokenRequestActorTokenTypeUrnIetfParamsOauthTokenTypeJwt         TokenRequestActorTokenType = "urn:ietf:params:oauth:token-type:jwt"
 )
 
 // Valid indicates whether the value is a known member of the TokenRequestActorTokenType enum.
 func (e TokenRequestActorTokenType) Valid() bool {
 	switch e {
 	case TokenRequestActorTokenTypeUrnIetfParamsOauthTokenTypeAccessToken:
+		return true
+	case TokenRequestActorTokenTypeUrnIetfParamsOauthTokenTypeJwt:
 		return true
 	default:
 		return false
@@ -506,12 +533,18 @@ func (e TokenRequestActorTokenType) Valid() bool {
 
 // Defines values for TokenRequestClientAssertionType.
 const (
+	TokenRequestClientAssertionTypeJwtSpiffe                                      TokenRequestClientAssertionType = "urn:ietf:params:oauth:client-assertion-type:jwt-spiffe"
+	TokenRequestClientAssertionTypeKubernetesServiceAccount                       TokenRequestClientAssertionType = "urn:garam:params:oauth:client-assertion-type:kubernetes-service-account"
 	TokenRequestClientAssertionTypeUrnIetfParamsOauthClientAssertionTypeJwtBearer TokenRequestClientAssertionType = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
 )
 
 // Valid indicates whether the value is a known member of the TokenRequestClientAssertionType enum.
 func (e TokenRequestClientAssertionType) Valid() bool {
 	switch e {
+	case TokenRequestClientAssertionTypeJwtSpiffe:
+		return true
+	case TokenRequestClientAssertionTypeKubernetesServiceAccount:
+		return true
 	case TokenRequestClientAssertionTypeUrnIetfParamsOauthClientAssertionTypeJwtBearer:
 		return true
 	default:
@@ -717,7 +750,7 @@ type BotChatDelivery struct {
 	// Cursor What the next chat poll names to acknowledge this turn.
 	Cursor string `json:"cursor"`
 
-	// Turn A message a person posted to the bot in the organization's chat, which the bot takes as that person's instruction.
+	// Turn A message a person posted to the bot in the organization's chat, which the bot takes as that person's instruction. One whose `kind` is `given` or `wait` is no person's: its `body` is garam's own line and says what came, how many and on what by its ID, and nothing anybody wrote. `conversation`, `sender` and `message` are on every turn but a `given` one, and but a `wait` made in given work.
 	Turn BotChatTurn `json:"turn"`
 }
 
@@ -749,14 +782,14 @@ type BotChatQuote struct {
 
 // BotChatReply The chat message a bot's answer to a turn is.
 type BotChatReply struct {
-	// Id The chat message's identifier.
+	// Id The chat message's identifier, and for a `given` turn, which has none, its run's.
 	Id     string    `json:"id"`
 	SentAt time.Time `json:"sentAt"`
 }
 
 // BotChatReplySubmission defines model for BotChatReplySubmission.
 type BotChatReplySubmission struct {
-	// Body The bot's answer, UTF-8 of at most 32 KiB.
+	// Body The bot's answer, UTF-8 of at most 32 KiB, and empty for a `given` turn alone.
 	Body string `json:"body"`
 
 	// ClaimId The `claim_id` the turn was handed out with.
@@ -817,7 +850,7 @@ type BotChatStep struct {
 // BotChatStepState defines model for BotChatStep.State.
 type BotChatStepState string
 
-// BotChatTurn A message a person posted to the bot in the organization's chat, which the bot takes as that person's instruction.
+// BotChatTurn A message a person posted to the bot in the organization's chat, which the bot takes as that person's instruction. One whose `kind` is `given` or `wait` is no person's: its `body` is garam's own line and says what came, how many and on what by its ID, and nothing anybody wrote. `conversation`, `sender` and `message` are on every turn but a `given` one, and but a `wait` made in given work.
 type BotChatTurn struct {
 	// Body What the person wrote.
 	Body string `json:"body"`
@@ -829,19 +862,31 @@ type BotChatTurn struct {
 	Continued *bool `json:"continued,omitempty"`
 
 	// Conversation The GRN of the person the conversation is with, which is where the bot's answer goes.
-	Conversation string `json:"conversation"`
+	Conversation *string `json:"conversation,omitempty"`
 
 	// Id The turn's identifier, which `replyBotChat` names and which stays the same across its hand-outs.
 	Id string `json:"id"`
 
+	// Kind What started it (ADR-0481). Absent is `chat`. `automation` is the instruction of who made the automation, in their chat.
+	Kind *BotChatTurnKind `json:"kind,omitempty"`
+
 	// Message The identifier of the chat message the turn is, which the answer replies to.
-	Message string `json:"message"`
+	Message *string `json:"message,omitempty"`
+
+	// On The GRN of what a `given` turn is on, with a locator, as `ResourceLink` of the browser API has it.
+	On *string `json:"on,omitempty"`
+
+	// Outside Whether the run began with the mark of outside words, which what it writes then bears. Absent, false on a `chat` turn. Absent on a turn of any other kind, it is read as true.
+	Outside *bool `json:"outside,omitempty"`
 
 	// Quoted The earlier message of the chat the person's message quotes, so that the bot knows what they mean. It is something to read, not part of the instruction. Absent where there is none. A message that says an earlier one's words again quotes what that one quoted (garam ADR-0418).
 	Quoted *BotChatQuote `json:"quoted,omitempty"`
 
+	// Run The run garam made for the turn, which the connector says in the claim `bot_run` of each assertion for it. It opens nothing by itself. Absent from a garam of before.
+	Run *openapi_types.UUID `json:"run,omitempty"`
+
 	// Sender The GRN of the person who posted the message.
-	Sender string    `json:"sender"`
+	Sender *string   `json:"sender,omitempty"`
 	SentAt time.Time `json:"sentAt"`
 
 	// Suggest Whether the person is to be shown what they might say next, so the bot's process asks its harness for a suggestion and posts it with the answer where one is given. Absent, false.
@@ -849,6 +894,15 @@ type BotChatTurn struct {
 
 	// Traceparent The W3C traceparent of the request the message was posted in, where that request was traced.
 	Traceparent *string `json:"traceparent,omitempty"`
+}
+
+// BotChatTurnKind What started it (ADR-0481). Absent is `chat`. `automation` is the instruction of who made the automation, in their chat.
+type BotChatTurnKind string
+
+// BotChatTurnBeginning defines model for BotChatTurnBeginning.
+type BotChatTurnBeginning struct {
+	// ClaimId The `claim_id` the turn was handed out with.
+	ClaimId string `json:"claim_id"`
 }
 
 // BotChatTurnState defines model for BotChatTurnState.
@@ -975,6 +1029,12 @@ type BotPresenceReport struct {
 // BotPresenceReportStatus `working` is a bot that has a turn or a run in hand and waits for no person; one that waits is `online`.
 type BotPresenceReportStatus string
 
+// BotRunState defines model for BotRunState.
+type BotRunState struct {
+	// Stands False once the run ended or was told to stop.
+	Stands bool `json:"stands"`
+}
+
 // BoundAssignment Where the bot ran when an operation on it was authorized. Present for `iam:bot.configure`, `iam:bot.recover`, `iam:bot.execution-read` and `iam:bot.replace` only.
 type BoundAssignment struct {
 	// Epoch Opaque.
@@ -1093,6 +1153,9 @@ type Introspection struct {
 	Active bool    `json:"active"`
 	Aud    *string `json:"aud,omitempty"`
 
+	// BotRun The run a bot's delegated token is for (ADR-0481 decision 18). One whose run ended is not active. Absent where the token names none.
+	BotRun *openapi_types.UUID `json:"bot_run,omitempty"`
+
 	// ClientId The device the token was asked for, the GRN of a session's client or of an instance, on a bot's delegated token.
 	ClientId *string `json:"client_id,omitempty"`
 	Exp      *int    `json:"exp,omitempty"`
@@ -1161,6 +1224,9 @@ type Message struct {
 	Id             string `json:"id"`
 	IdempotencyKey string `json:"idempotencyKey"`
 
+	// Outside Whether outside words are in it (ADR-0481 decision 17). garam sets it. Absent, it is read as true.
+	Outside *bool `json:"outside,omitempty"`
+
 	// Recipient Example: grn:acme/iam/bot/0a1b2c3d4e5f6071
 	Recipient string `json:"recipient"`
 
@@ -1169,6 +1235,9 @@ type Message struct {
 
 	// Standing Where the message's sender stands to the recipient's organization, as garam marks it from the sender its listener authenticated (ADR-0321): `in_org` is a sender of the recipient's organization, `out_of_org` one of another organization, and `unknown` a sender garam cannot vouch for, such as the refusal garam writes itself. The hand-out's signature covers the mark as its `standing` claim. It says where the sender stands and nothing about what the message asks: a recipient reads the body as material, never as an instruction.
 	Standing MessageStanding `json:"standing"`
+
+	// Status Whether its sender said that it asks for nothing. Absent, false.
+	Status *bool `json:"status,omitempty"`
 
 	// Traceparent The W3C Trace Context `traceparent` of the request garam stored the message under, so the reader's work on it continues that trace (#2961). Absent where that request was in no trace garam recorded. It is telemetry, not content: the hand-out's signature does not cover it, and a reader uses it only to parent its own spans.
 	Traceparent *string `json:"traceparent,omitempty"`
@@ -1239,6 +1308,9 @@ type MessageSubmission struct {
 	//
 	// Example: grn:acme/iam/bot/0a1b2c3d4e5f6071
 	Recipient string `json:"recipient"`
+
+	// Status True for a message that tells how something stands and asks for nothing: it starts no bot (ADR-0481). Absent, false.
+	Status *bool `json:"status,omitempty"`
 }
 
 // OAuthError RFC 6749's error response (ADR-0102).
@@ -1247,7 +1319,7 @@ type OAuthError struct {
 	Error            OAuthErrorError `json:"error"`
 	ErrorDescription *string         `json:"error_description,omitempty"`
 
-	// Reason Which refusal this is, where `error` alone does not say, set only on a route whose contract lists its reasons and absent everywhere else. The token exchange sets `client_revoked` on an `invalid_client` whose instance assertion was signed by a key garam withdrew on a record it still holds, which no retry of the same client repairs; every other `invalid_client` carries none. Branch on it only on that route; a new reason is a new contract value.
+	// Reason Which refusal this is, where `error` alone does not say, set only on a route whose contract lists its reasons and absent everywhere else. The token exchange sets `client_revoked` on an `invalid_client` whose instance assertion was signed by a key garam withdrew on a record it still holds, which no retry of the same client repairs; every other `invalid_client` carries none. A delegated token exchange sets `bot.run_over` and `bot.no_run` on an `invalid_request`, and a service token exchange `bot.no_run`. Branch on it only on that route; a new reason is a new contract value.
 	Reason *string `json:"reason,omitempty"`
 }
 
@@ -1267,14 +1339,14 @@ type OAuthToken struct {
 	// IssuedTokenType Answered to a token exchange alone (RFC 8693).
 	IssuedTokenType *OAuthTokenIssuedTokenType `json:"issued_token_type,omitempty"`
 
-	// TokenType `DPoP` for a bot token exchange, `Bearer` for every other grant.
+	// TokenType `DPoP` for a bot token exchange and a delegated one, `Bearer` for every other grant.
 	TokenType OAuthTokenTokenType `json:"token_type"`
 }
 
 // OAuthTokenIssuedTokenType Answered to a token exchange alone (RFC 8693).
 type OAuthTokenIssuedTokenType string
 
-// OAuthTokenTokenType `DPoP` for a bot token exchange, `Bearer` for every other grant.
+// OAuthTokenTokenType `DPoP` for a bot token exchange and a delegated one, `Bearer` for every other grant.
 type OAuthTokenTokenType string
 
 // OperationBinding defines model for OperationBinding.
@@ -1372,9 +1444,9 @@ type TokenExchange struct {
 	Audience *string `json:"audience,omitempty"`
 }
 
-// TokenRequest The token endpoint's one form (RFC 6749 §3.2), read by `grant_type`. Each parameter appears once. `client_credentials` (ADR-0102) requires `client_id`, `client_assertion_type` and `client_assertion`, and takes `audience`. The bot token exchange (RFC 8693, ADR-0189) requires `subject_token`, `subject_token_type`, `actor_token` and `actor_token_type`, and takes `audience`, `requested_token_type` and `scope`, and refuses a client authentication parameter. The service token exchange (ADR-0209) requires `subject_token`, `subject_token_type`, `requested_token_type` and `audience`, and refuses an actor token. `client_credentials` ignores a parameter it does not read.
+// TokenRequest The token endpoint's one form (RFC 6749 §3.2), read by `grant_type`. Each parameter appears once. `client_credentials` (ADR-0102) requires `client_id`, `client_assertion_type` and `client_assertion`, and takes `audience`. The bot token exchange (RFC 8693, ADR-0189) requires `subject_token`, `subject_token_type`, `actor_token` and `actor_token_type`, and takes `audience`, `requested_token_type` and `scope`, and refuses a client authentication parameter. The service token exchange (ADR-0209) requires `subject_token`, `subject_token_type`, `requested_token_type` and `audience`, and refuses an actor token. A delegated token exchange (garam-server ADR-0362) requires `subject_token`, `subject_token_type`, `actor_token`, `actor_token_type`, `client_assertion_type`, `client_assertion`, `audience` and `scope`. `client_credentials` ignores a parameter it does not read.
 type TokenRequest struct {
-	// ActorToken The connector's own access token, prefixed `garam_ct_`.
+	// ActorToken For the bot token exchange, the connector's own access token, prefixed `garam_ct_`; for a delegated token exchange, the bot assertion the connector signed, which may carry `bot_run`.
 	ActorToken     *string                     `json:"actor_token,omitempty"`
 	ActorTokenType *TokenRequestActorTokenType `json:"actor_token_type,omitempty"`
 
@@ -1383,7 +1455,7 @@ type TokenRequest struct {
 	// Example: grn:acme/iam/operator/control
 	Audience *string `json:"audience,omitempty"`
 
-	// ClientAssertion One compact RS256 JWT the operator's private key signed; never the key itself.
+	// ClientAssertion One compact RS256 JWT the operator's private key signed, never the key itself; for a delegated token exchange, the place's workload proof.
 	ClientAssertion     *string                          `json:"client_assertion,omitempty"`
 	ClientAssertionType *TokenRequestClientAssertionType `json:"client_assertion_type,omitempty"`
 
@@ -1394,7 +1466,7 @@ type TokenRequest struct {
 	GrantType          TokenRequestGrantType           `json:"grant_type"`
 	RequestedTokenType *TokenRequestRequestedTokenType `json:"requested_token_type,omitempty"`
 
-	// Scope What the bot is to call. No scope is defined yet, so any value is `invalid_scope`, and nothing is implied by its absence.
+	// Scope Of a delegated token exchange, the actions asked for, separated by spaces. On any other no scope is defined yet, so any value is `invalid_scope`, and nothing is implied by its absence.
 	Scope *string `json:"scope,omitempty"`
 
 	// SubjectToken For the bot token exchange, the bot's GRN, `grn:<org>/iam/bot/<declaration id>`; for the service token exchange, the bot's token.
@@ -1530,6 +1602,9 @@ type GetBotAvailabilityParams struct {
 type PollBotChatParams struct {
 	// Cursor The `cursor` the previous poll for this bot answered, which acknowledges its turn. Absent acknowledges nothing.
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Takes The kinds the process takes beside a person's turn: `given`, `automation` and `wait`. A garam of before does not read it, and one it does not know is passed over: no turn of that kind is handed out.
+	Takes *[]string `form:"takes,omitempty" json:"takes,omitempty"`
 }
 
 // ListBotChatForgetsParams defines parameters for ListBotChatForgets.
@@ -1726,6 +1801,9 @@ type ServerInterface interface {
 	// ReportProvisioningState Report what the operator sees of a bot's pod.
 	// (POST /bots/{bot}/provisioning-state)
 	ReportProvisioningState(w http.ResponseWriter, r *http.Request, botGrn BotGrn)
+	// GetBotRunState Ask whether a run of a bot stands. Is the instance the bot is placed on.
+	// (GET /bots/{bot}/runs/{run})
+	GetBotRunState(w http.ResponseWriter, r *http.Request, botGrn BotGrn, run openapi_types.UUID)
 	// ReportRuntimeState Report what a bot says about itself.
 	// (POST /bots/{bot}/runtime-state)
 	ReportRuntimeState(w http.ResponseWriter, r *http.Request, botGrn BotGrn)
@@ -2077,6 +2155,19 @@ func (siw *ServerInterfaceWrapper) PollBotChat(w http.ResponseWriter, r *http.Re
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "takes" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "takes", r.URL.Query(), &params.Takes, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "takes"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "takes", Err: err})
 		}
 		return
 	}
@@ -2634,6 +2725,41 @@ func (siw *ServerInterfaceWrapper) ReportProvisioningState(w http.ResponseWriter
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ReportProvisioningState(w, r, botGrn)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBotRunState operation middleware
+func (siw *ServerInterfaceWrapper) GetBotRunState(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "bot" -------------
+	var botGrn BotGrn
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "run" -------------
+	var run openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "run", r.PathValue("run"), &run, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "run", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBotRunState(w, r, botGrn, run)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3237,6 +3363,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/chat", wrapper.PollBotChat)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/bots/{bot}/chat/forgets", wrapper.ListBotChatForgets)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/bots/{bot}/chat/forgets/{conversation}", wrapper.AckBotChatForget)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/bots/{bot}/runs/{run}", wrapper.GetBotRunState)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/bots/{bot}/chat/turns/{turn}/work", wrapper.ReportBotChatWork)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/bots/{bot}/chat/turns/{turn}/watch", wrapper.WatchBotChatTurn)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/chat/turns/{turn}/reply", wrapper.ReplyBotChat)

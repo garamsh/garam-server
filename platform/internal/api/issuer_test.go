@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -20,6 +21,7 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/authn"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
 	"github.com/garamsh/garam-server/platform/internal/identity"
@@ -136,7 +138,7 @@ func TestExchangeSessionToken_ATokenBoundToAKeyIsOfTheDPoPType(t *testing.T) {
 	desktop, bound := dpoptest.NewKey(t), dpoptest.NewKey(t)
 	h := issuerHandlerOver(t, liveSessions{key: desktop.Thumbprint(t)},
 		identity.WithDPoP(dpop.NewVerifier(dpoptest.NewStore(nil), nil)),
-		identity.WithBotOwners(adasBot{}, adasBot{}, adasBot{}))
+		identity.WithBotOwners(adasBot{}, adasBot{}, adasBot{}), identity.WithRuns(quietPlaces{}))
 	header := desktop.Header(t)
 	header["typ"] = identity.AssertionType
 	now := time.Now()
@@ -200,4 +202,50 @@ func TestExchangeSessionToken_AnIssuerFaultAnswersAGenericServerError(t *testing
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 	assert.NotContains(t, rec.Body.String(), "DPoP")
 	assert.NotContains(t, rec.Body.String(), "jti")
+}
+
+// quietPlaces is the runs of places that never named one.
+type quietPlaces struct{ botrun.Runs }
+
+func (quietPlaces) Names(context.Context, botrun.Place) (bool, error) { return false, nil }
+
+// overRuns are the runs of a session that names them, none of which
+// stands.
+type overRuns struct{ botrun.Runs }
+
+func (overRuns) Standing(context.Context, string, grn.GRN, botrun.Place) (botrun.Standing, error) {
+	return botrun.Standing{}, botrun.ErrOver
+}
+
+func (overRuns) Names(context.Context, botrun.Place) (bool, error) { return true, nil }
+
+// TestExchangeSessionToken_SaysWhichRefusalOfARunItIs holds the reason
+// ADR-0475 decision 3 names, by which a desktop tells a run that is over
+// from an assertion that names none.
+func TestExchangeSessionToken_SaysWhichRefusalOfARunItIs(t *testing.T) {
+	desktop, bound := dpoptest.NewKey(t), dpoptest.NewKey(t)
+	h := issuerHandlerOver(t, liveSessions{key: desktop.Thumbprint(t)},
+		identity.WithDPoP(dpop.NewVerifier(dpoptest.NewStore(nil), nil)),
+		identity.WithBotOwners(adasBot{}, adasBot{}, adasBot{}), identity.WithRuns(overRuns{}))
+	header := desktop.Header(t)
+	header["typ"] = identity.AssertionType
+	now := time.Now()
+	for reason, run := range map[string]map[string]any{
+		"bot.no_run":   {"jti": "one"},
+		"bot.run_over": {"jti": "two", "bot_run": "0192d1f0-7c3e-7a51-9d6c-1b1c2b0f7a10"},
+	} {
+		claims := map[string]any{
+			"sub": registration.NewBotGRN(grn.New(grn.RootOwner, "org", "acme"), "reviewer").String(), "aud": "https://garam.test/api" + identity.TokenPath,
+			"iat": now.Unix(), "exp": now.Add(time.Minute).Unix(), "cnf": map[string]any{"jwk": bound.PublicJWK(t)},
+		}
+		maps.Copy(claims, run)
+		rec := post(h, exchangeForm(url.Values{"audience": {"codehub"}, "scope": {"codehub:repo.read"},
+			"actor_token": {desktop.Sign(t, header, claims)}, "actor_token_type": {identity.TokenTypeJWT}}))
+		require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+		var got apigen.OAuthError
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+		assert.Equal(t, apigen.InvalidGrant, got.Error)
+		require.NotNil(t, got.Reason)
+		assert.Equal(t, reason, *got.Reason)
+	}
 }

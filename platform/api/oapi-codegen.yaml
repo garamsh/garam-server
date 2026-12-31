@@ -6,3 +6,54 @@ generate:
   std-http-server: true
 output-options:
   skip-prune: true
+  # Described by the contract and not built yet: left out of the server
+  # until each one's handler lands.
+  exclude-operation-ids:
+    - answerTaskQuestion
+    - changeTask
+    - changeTaskComment
+    - commentTask
+    - confirmTask
+    - createBotAutomation
+    - createBotWait
+    - createTask
+    - deleteBotAutomation
+    - deleteBotWait
+    - deleteTask
+    - deleteTaskComment
+    - forgetInstanceBotRuns
+    - getBotAutomation
+    - getBotRun
+    - getBotWork
+    - getOrgBotWork
+    - getTask
+    - giveTaskToMyBot
+    - linkTask
+    - listAccessLog
+    - listBotAutomations
+    - listBotInbox
+    - listBotRuns
+    - listBotTasks
+    - listBotWaits
+    - listMyInbox
+    - listMyTasks
+    - listOrgServices
+    - listTaskComments
+    - listTaskMoves
+    - listTaskQuestions
+    - listTasks
+    - markBotInbox
+    - markMyInbox
+    - moveTask
+    - previewLinks
+    - previewMyLinks
+    - restartBotRun
+    - setOrgService
+    - setTaskReaders
+    - stopBotRun
+    - takeTaskFromMyBot
+    - unlinkTask
+    - updateBotAutomation
+    - updateBotWork
+    - updateOrgBotWork
+    - withdrawTaskQuestion

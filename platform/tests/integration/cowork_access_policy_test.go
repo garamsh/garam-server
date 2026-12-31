@@ -25,6 +25,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/blob/memory"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	"github.com/garamsh/garam-server/platform/internal/cli"
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	contactpg "github.com/garamsh/garam-server/platform/internal/contact/postgres"
@@ -120,7 +121,7 @@ func newAccessWorld(t *testing.T) *accessWorld {
 	issuer, err := identity.NewIssuer(delegatedIdentifier, delegatedKey(t), deskOrStored{deskSessions{owner: w.user("ada")}, sessions}, nil,
 		identity.WithDPoP(dpop.NewVerifier(dpoptest.NewStore(nil), nil)),
 		identity.WithBotOwners(regs, orgs, botrecordpg.New(p)), identity.WithErrands(documents), identity.WithDevices(apppg.New(p)),
-		identity.WithPlacedBots(botpg.New(p)))
+		identity.WithPlacedBots(botpg.New(p)), identity.WithRuns(botrunpg.New(p)))
 	require.NoError(t, err)
 	w.issuer = issuer
 
@@ -129,7 +130,7 @@ func newAccessWorld(t *testing.T) *accessWorld {
 		cli.NewAuthorityService(p, rp.asked),
 		api.Config{SessionTTL: time.Hour, TokenURL: "https://machine.garam.test/oauth/token"}).
 		WithFeed(gate).
-		WithRegistrations(regs).
+		WithRegistrations(regs).WithBotRuns(botrunpg.New(p)).
 		WithBotRecords(botrecordpg.New(p), botpg.New(p)).
 		WithIdentity(issuer).
 		WithPolicyRelay(relaygrpc.New(rp.client)).
