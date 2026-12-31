@@ -3483,7 +3483,7 @@ ADRs:
   every operation; one function over the Inbox's rows starts a cluster's
   bot, handed out by `pollBotChat`; limits counted in the database,
   switches and stops; automations and waits of a cluster's bot; amends
-  0360, 0467 and 0473; amended by 0477; accepted, not built
+  0360, 0467 and 0473; amended by 0477 and 0478; accepted, not built
 - [0476](./adr/0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md)
   — garam's side of garam ADR-0482: an organization's domain is proved
   by a random value of garam's in its DNS, a row for each connecting,
@@ -3506,7 +3506,17 @@ ADRs:
   each of its tools; a call that is no read is a row, handed over once by
   one press and never again by itself; what a service answers is outside
   words, and marks; arguments and answers are sealed and go after 30 days;
-  amends 0475 and 0476; accepted, not built
+  amends 0475 and 0476; amended by 0478; accepted, not built
+- [0478](./adr/0478-garams-slack-app-commits-a-signed-event-before-it-answers-links-a-member-by-slacks-own-sign-in-posts-through-the-one-function-of-calls-and-deletes-what-it-read.md)
+  — garam's side of garam ADR-0485: an event of the Slack app is taken by
+  its signature, committed before the 200 and kept once; a member is
+  linked by Slack's own sign-in from their session; one function says
+  what a message is, and a member's call is a row of the bot's Inbox;
+  posts go through ADR-0477's function, as plain letters; one function
+  gives a channel's name, a private one's to who is in it alone; every
+  kept word has a time to go from the start, 3 days at most, and the
+  conversation goes with the first of them; the app's permissions are one
+  table; amends 0413, 0475 and 0477; accepted, not built
 - [0479](./adr/0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)
   — garam's side of garam ADR-0484: an owner who just signed in, in a
   browser, prepares and downloads one sealed file of the organization,

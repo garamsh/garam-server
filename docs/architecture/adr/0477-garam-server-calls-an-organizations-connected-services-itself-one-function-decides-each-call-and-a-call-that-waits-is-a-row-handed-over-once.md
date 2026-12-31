@@ -8,7 +8,10 @@
 > that bears the mark, where no restricted run wrote it) and
 > [ADR-0476](./0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md)
 > (decisions 1, 19, 20 and 22: who is responsible for a bot's email is a
-> row of `bot_answerers`)
+> row of `bot_answerers`); decisions 1, 10 and 11 amended by
+> [ADR-0478](./0478-garams-slack-app-commits-a-signed-event-before-it-answers-links-a-member-by-slacks-own-sign-in-posts-through-the-one-function-of-calls-and-deletes-what-it-read.md)
+> (garam's Slack app is a third form of a provider, and the ask of a
+> call's last words begins no turn and ends within 3 days)
 > Date: 2026-12-31
 
 garam's ADR-0483 says that each connector of a bot has two values, always

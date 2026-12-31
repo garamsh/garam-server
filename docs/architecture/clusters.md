@@ -277,6 +277,13 @@ instance, first met here.
   (`/console/orgs/{org}/connectors`, under Admin → Running) connects,
   lists, allows and disconnects them
   ([ADR-0387](./adr/0387-clusters-apps-and-connections-are-one-connectors-screen-in-two-groups.md)).
+- **Decided, not built: garam's own Slack app is one such connection**
+  ([ADR-0478](./adr/0478-garams-slack-app-commits-a-signed-event-before-it-answers-links-a-member-by-slacks-own-sign-in-posts-through-the-one-function-of-calls-and-deletes-what-it-read.md)).
+  Its token goes to no gateway. `POST /slack/events` takes what Slack
+  sends by its signature, a member links their Slack account by signing
+  in there from garam, and a bot's posts are calls of the connection. A
+  private channel's name is shown to who is in it alone, and garam keeps
+  none.
 - **A cluster's connector is handed a connection's access token for one
   of its workspaces**
   ([garam ADR-0344](https://github.com/garamsh/garam/blob/878f7a2d8b5945eab36c8c63c5de0c4c091a5d55/docs/architecture/adr/0344-a-clusters-connector-is-its-egress-gateways-token-broker-and-asks-garam-for-each-app-connection-token-by-interface-4-not-the-live-channel.md)).
