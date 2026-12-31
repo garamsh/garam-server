@@ -40,6 +40,8 @@ async fn write(pool: &PgPool) -> Written {
         &Origin {
             service: "platform".into(),
             subject: None,
+            actor: None,
+            part_of_change: None,
         },
         &Write {
             org: ACME,
@@ -266,6 +268,8 @@ async fn a_denial_past_the_retention_is_unread_and_swept_and_a_write_of_the_same
         &Origin {
             service: "platform".into(),
             subject: None,
+            actor: None,
+            part_of_change: None,
         },
         &Write {
             org: ACME,
@@ -485,7 +489,7 @@ async fn the_store_itself_refuses_a_denial_field_past_the_bound(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATIONS")]
 #[ignore = "needs Postgres: make -C policy stack-up suites"]
-async fn the_store_holds_an_actor_on_a_denial_alone_and_within_the_bound(pool: PgPool) {
+async fn the_store_holds_an_actor_on_a_denial_or_a_write_and_within_the_bound(pool: PgPool) {
     hold(&pool, ACME).await;
     let insert = |kind: &'static str, actor: String| {
         let pool = pool.clone();
@@ -514,11 +518,9 @@ async fn the_store_holds_an_actor_on_a_denial_alone_and_within_the_bound(pool: P
     };
     let within = "a".repeat(MAX_FIELD_BYTES);
 
-    assert!(
-        insert("write", "grn:acme/iam/bot/bot".to_owned())
-            .await
-            .is_err()
-    );
+    insert("write", "grn:acme/iam/bot/bot".to_owned())
+        .await
+        .unwrap();
     assert!(insert("denial", format!("{within}a")).await.is_err());
     // The control: a denial's actor within the bound is held.
     assert!(insert("denial", within).await.is_ok());
@@ -734,4 +736,37 @@ async fn deleting_an_organization_removes_its_trials(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(held, 0);
+}
+
+/// A write names the bot that made it for its subject, and the access
+/// log reads it as that bot's.
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn a_writes_record_names_the_bot_that_made_it(pool: PgPool) {
+    hold(&pool, ACME).await;
+    let mut transaction = pool.begin().await.unwrap();
+    record_write(
+        &mut transaction,
+        &Origin {
+            service: "platform".into(),
+            subject: Some(LEE.into()),
+            actor: Some(BOT.into()),
+            part_of_change: None,
+        },
+        &Write {
+            org: ACME,
+            action: "iam:policy.create",
+            policy: "grn:acme/iam/policy/p",
+            outcome: Outcome::Created,
+            from: None,
+            to: Some(1),
+            renamed: None,
+        },
+    )
+    .await
+    .unwrap();
+    transaction.commit().await.unwrap();
+
+    let all = records(&Recorder::new(pool), ACME).await;
+    assert_eq!(all[0].actor.as_deref(), Some(BOT));
 }

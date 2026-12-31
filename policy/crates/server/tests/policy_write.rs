@@ -5,6 +5,7 @@
 
 #![cfg(test)]
 
+mod access_cases;
 mod audit_cases;
 mod caller_tokens;
 mod change_cases;
@@ -52,6 +53,8 @@ const OWEN: Named = ("Iam::User", "grn:acme/iam/user/owen");
 const KIM: Named = ("Iam::User", "grn:acme/iam/user/kim");
 const GIL: Named = ("Iam::User", "grn:globex/iam/user/gil");
 const BOT: Named = ("Iam::Bot", "grn:acme/iam/bot/bot");
+/// A bot ada registered.
+const ADA_BOT: Named = ("Iam::Bot", "grn:acme/iam/bot/ada-bot");
 /// A bot lee registered: it carries lee as its `owner`, so it acts for lee.
 const LEE_BOT: Named = ("Iam::Bot", "grn:acme/iam/bot/lee-bot");
 const PLATFORM: &str = "platform";
@@ -317,6 +320,7 @@ impl Platform {
             policy: policy_of(slug),
             name: slug.into(),
             body: Some(body),
+            part_of_change: String::new(),
         });
         self.grpc.create_policy(request).await.map(|_| ())
     }
@@ -342,6 +346,7 @@ impl Platform {
             writer: writer.and_then(subject),
             org: ACME.into(),
             policy: policy_of(slug),
+            part_of_change: String::new(),
         });
         self.grpc.activate_policy(request).await.map(|_| ())
     }
@@ -366,6 +371,7 @@ impl Platform {
             writer: writer.and_then(subject),
             org: ACME.into(),
             policy: policy_of(slug),
+            part_of_change: String::new(),
         });
         self.grpc.delete_policy(request).await.map(|_| ())
     }
@@ -391,6 +397,7 @@ impl Platform {
             org: org.into(),
             entities: entities.iter().copied().filter_map(entity).collect(),
             id_prefix: id_prefix.into(),
+            part_of_change: String::new(),
         });
         Ok(self
             .grpc
@@ -755,6 +762,7 @@ async fn a_writer_of_another_organization_changes_no_policy_of_this_one(pool: Pg
         writer: writer.clone(),
         org: org.clone(),
         policy: grn.clone(),
+        part_of_change: String::new(),
     };
     let request = service.request(activate);
     refused(
@@ -776,6 +784,7 @@ async fn a_writer_of_another_organization_changes_no_policy_of_this_one(pool: Pg
         writer,
         org,
         policy: grn,
+        part_of_change: String::new(),
     };
     let request = service.request(delete);
     refused(
@@ -1388,4 +1397,66 @@ async fn a_list_answers_a_documents_rule_and_the_resource_it_names_without_its_t
     assert_eq!(only.resource, share.resource);
     assert!(of("everywhere").choices.is_some());
     assert_eq!(of("everywhere").resource, "");
+}
+
+impl Platform {
+    async fn access(
+        &mut self,
+        reader: Named,
+        actor: Option<Named>,
+        limit: i32,
+    ) -> Result<Vec<pb::AuditRecord>, tonic::Status> {
+        let request = self.request(pb::ListAccessRequest {
+            writer: subject(reader),
+            actor: actor.map(|bot| pb::Actor {
+                r#type: "bot".into(),
+                id: bot.1.into(),
+                iss: String::new(),
+            }),
+            org: ACME.into(),
+            writes: true,
+            denials: true,
+            limit,
+            ..pb::ListAccessRequest::default()
+        });
+        Ok(self.grpc.list_access(request).await?.into_inner().records)
+    }
+}
+
+/// The access log's read is for a reader holding `iam:audit.read`, and
+/// for a bot only where it holds it too.
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn the_access_log_is_read_by_who_holds_the_audit_read_alone(pool: PgPool) {
+    seed(&pool).await;
+    let engine = Engine::load().unwrap();
+    let registered = EntityChange::upsert(
+        &engine,
+        uid(ADA_BOT),
+        1,
+        Upsert {
+            org: Some(uid(ORG)),
+            parents: vec![uid(MEMBERS), uid(ORG)],
+            owner: Some(uid(ADA)),
+            ..Upsert::default()
+        },
+    )
+    .unwrap();
+    EntityStore::new(pool.clone(), engine)
+        .apply(&[registered])
+        .await
+        .unwrap();
+    let mut service = platform(pool.clone()).await;
+
+    service.access(ADA, None, 101).await.unwrap();
+    refused(service.access(KIM, None, 101).await, Code::PermissionDenied);
+    refused(
+        service.access(ADA, Some(ADA_BOT), 101).await,
+        Code::PermissionDenied,
+    );
+    refused(service.access(ADA, None, 0).await, Code::InvalidArgument);
+    refused(service.access(ADA, None, 102).await, Code::InvalidArgument);
+
+    let mut other = as_caller(pool, "grn:acme/iam/service/other").await;
+    refused(other.access(ADA, None, 101).await, Code::PermissionDenied);
 }
