@@ -339,7 +339,7 @@ func (s *Server) GrantInstallationBotHosting(w http.ResponseWriter, r *http.Requ
 		writeError(w, err)
 		return
 	}
-	change, err := s.takenChange(r.Context())
+	change, err := s.takenChange(r.Context(), installation.Organization)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -351,6 +351,9 @@ func (s *Server) GrantInstallationBotHosting(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	if err := s.policyRelay.Activate(r.Context(), write); err != nil {
+		// The permit is written under the number drawn, so that number
+		// gets its row.
+		s.recordChange(r, installation.Organization.String(), "apps", installation.GRN.String())
 		writeError(w, err)
 		return
 	}
@@ -376,7 +379,7 @@ func (s *Server) WithdrawInstallationBotHosting(w http.ResponseWriter, r *http.R
 		writeError(w, errorx.New(errorx.KindUnavailable, "the policy service or the bot domain is not configured"))
 		return
 	}
-	change, err := s.takenChange(r.Context())
+	change, err := s.takenChange(r.Context(), installation.Organization)
 	if err != nil {
 		writeError(w, err)
 		return

@@ -66,6 +66,7 @@ type accessLogWorld struct {
 	decisions *currentDecisions
 	documents *documentpg.Store
 	records   *logRecords
+	server    *api.Server
 	url       string
 }
 
@@ -102,6 +103,7 @@ func newAccessLogWorld(t *testing.T) *accessLogWorld {
 				})
 				return page, err
 			}})
+	w.server = srv
 	server := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError}))
 	t.Cleanup(server.Close)
 	w.url = server.URL
@@ -358,4 +360,271 @@ func TestAccessLog_AHeldNameGoesWithItsThing(t *testing.T) {
 	require.Equal(t, http.StatusOK, status)
 	require.NotNil(t, page.QHasMore)
 	assert.False(t, *page.QHasMore)
+}
+
+// bobsBot registers a bot of bob's in the organization at, and one
+// opening of its chat.
+func (w *accessLogWorld) bobsBot(t *testing.T, at grn.GRN, id string) grn.GRN {
+	t.Helper()
+	g := grn.New(at.Identifier, "bot", id)
+	execSQL(t, w.p, `INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_version)
+		VALUES ($1, $2, $3, 'Helper', 'active', 'on_this_pc', 'Reads.', 1)`, g.String(), at.String(), w.bob.String())
+	execSQL(t, w.p, `INSERT INTO registered_bot_access_traces (bot_grn, actor, target, opened_at)
+		VALUES ($1, 'owner', 'chat', now() - interval '1 minute')`, g.String())
+	return g
+}
+
+func events(page apigen.AccessLogPage) []string {
+	out := []string{}
+	for _, l := range page.Lines {
+		out = append(out, l.Event)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// Another organization's changes, openings and count are none of this
+// one's.
+func TestAccessLog_AnotherOrganizationsLinesAreNotRead(t *testing.T) {
+	w := newAccessLogWorld(t)
+	globex := orgRootGRN("globex")
+	require.NoError(t, orgpg.New(w.p).CreateOrg(context.Background(), org.NewOrganization(globex, "globex")))
+	w.bobsBot(t, globex, "reg-9")
+	execSQL(t, w.p, `DELETE FROM org_changes`)
+	for _, kind := range []string{"person", "machine"} {
+		execSQL(t, w.p, `INSERT INTO org_changes (org_grn, operation, kind, item, item_name, actor_kind, actor_grn)
+			VALUES ($1, 'updateThing', 'members', $2, 'Elsewhere', $3, $2)`, globex.String(), w.bob.String(), kind)
+	}
+
+	for _, query := range []url.Values{{}, {"q": {"Elsewhere"}}, {"who": {w.bob.String()}}} {
+		status, page := w.get(t, w.ada, query)
+		require.Equal(t, http.StatusOK, status)
+		assert.Empty(t, page.Lines, "%v", query)
+		require.NotNil(t, page.AutomaticCount)
+		assert.Zero(t, *page.AutomaticCount, "%v", query)
+	}
+}
+
+// Each condition of a question leaves out what it does not ask for.
+func TestAccessLog_AConditionLeavesOutWhatItDoesNotAsk(t *testing.T) {
+	w := newAccessLogWorld(t)
+	helper := w.bobsBot(t, w.org, "reg-1")
+	execSQL(t, w.p, `INSERT INTO registered_bot_access_traces (bot_grn, actor, target, opened_at)
+		VALUES ($1, 'owner', 'credential', now() - interval '1 minute')`, helper.String())
+	execSQL(t, w.p, `DELETE FROM org_changes`)
+	row := func(operation, actorKind string, actor grn.GRN, age time.Duration) {
+		t.Helper()
+		execSQL(t, w.p, `INSERT INTO org_changes (org_grn, at, operation, kind, item, actor_kind, actor_grn)
+			VALUES ($1, $2, $3, 'members', $4, $5, $6)`,
+			w.org.String(), time.Now().UTC().Add(-age), operation, w.bob.String(), actorKind, actor.String())
+	}
+	row("byAda", "person", w.ada, time.Minute)
+	row("byBob", "person", w.bob, time.Minute)
+	row("byGaram", "garam", w.ada, time.Minute)
+	row("longAgo", "person", w.ada, 8*24*time.Hour)
+
+	past := time.Now().UTC().Add(-time.Hour).Format(time.RFC3339)
+	month := time.Now().UTC().Add(-30 * 24 * time.Hour).Format(time.RFC3339)
+	for _, tt := range []struct {
+		name  string
+		query url.Values
+		want  []string
+		count int32
+	}{
+		{"nothing asked", url.Values{}, []string{"bot.chat-opened", "byAda", "byBob"}, 1},
+		{"by one", url.Values{"who": {w.ada.String()}}, []string{"byAda"}, 1},
+		{"with the automatic", url.Values{"automatic": {"true"}}, []string{"bot.chat-opened", "byAda", "byBob", "byGaram"}, 1},
+		{"refusals", url.Values{"result": {"denied"}}, []string{}, 0},
+		{"one kind", url.Values{"kind": {"members"}}, []string{"byAda", "byBob"}, 1},
+		{"from long ago", url.Values{"from": {month}}, []string{"bot.chat-opened", "byAda", "byBob", "longAgo"}, 1},
+		{"to an hour ago", url.Values{"from": {month}, "to": {past}}, []string{"longAgo"}, 0},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			status, page := w.get(t, w.ada, tt.query)
+			require.Equal(t, http.StatusOK, status)
+			assert.Equal(t, tt.want, events(page))
+			require.NotNil(t, page.AutomaticCount)
+			assert.Equal(t, tt.count, *page.AutomaticCount)
+		})
+	}
+}
+
+// oneRule is a policy service that lists one rule, "p1".
+type oneRule struct{ policyrelay.Service }
+
+func (oneRule) List(context.Context, grn.GRN, grn.GRN) ([]policyrelay.Policy, error) {
+	return []policyrelay.Policy{{ID: "p1", Name: "Layoffs"}}, nil
+}
+
+// What the reader may not read is not named on a line, under whichever
+// permission it is read, nor found by its name.
+func TestAccessLog_WhatTheReaderMayNotReadIsNotNamed(t *testing.T) {
+	w := newAccessLogWorld(t)
+	w.bobsBot(t, w.org, "reg-1")
+	execSQL(t, w.p, `DELETE FROM org_changes`)
+	w.server.WithPolicyRelay(oneRule{})
+	w.records.records = []policyrelay.AuditRecord{{ID: 1, Kind: policyrelay.AuditWrite, FirstAt: time.Now().UTC().Add(-time.Minute),
+		Subject: w.ada.String(), Outcome: "rule.updated", PolicyIDs: []string{"p1"}, NameFrom: "No layoffs", NameTo: "Layoffs"}}
+
+	status, page := w.get(t, w.ada, url.Values{})
+	require.Equal(t, http.StatusOK, status)
+	require.Len(t, page.Lines, 2)
+	for _, l := range page.Lines {
+		require.NotNil(t, l.Item, l.Event)
+	}
+
+	w.decisions.forbid(w.ada, org.ActionPolicyRead)
+	w.decisions.forbid(w.ada, org.ActionBotRead)
+	status, page = w.get(t, w.ada, url.Values{})
+	require.Equal(t, http.StatusOK, status)
+	require.Len(t, page.Lines, 2)
+	for _, l := range page.Lines {
+		assert.Nil(t, l.Item, l.Event)
+		if l.Before != nil {
+			assert.Nil(t, l.Before.Name, l.Event)
+		}
+		if l.After != nil {
+			assert.Nil(t, l.After.Name, l.Event)
+		}
+	}
+
+	execSQL(t, w.p, `INSERT INTO org_changes (org_grn, operation, kind, item, actor_kind)
+		VALUES ($1, 'updateThing', 'members', $2, 'person')`, w.org.String(), w.bob.String())
+	w.records.records = nil
+	status, page = w.get(t, w.ada, url.Values{"kind": {"members"}, "q": {"bob"}})
+	require.Equal(t, http.StatusOK, status)
+	require.Len(t, page.Lines, 1)
+	require.NotNil(t, page.Lines[0].Item)
+	w.decisions.forbid(w.ada, org.ActionOrgMemberList)
+	status, page = w.get(t, w.ada, url.Values{"kind": {"members"}})
+	require.Equal(t, http.StatusOK, status)
+	require.Len(t, page.Lines, 1)
+	assert.Nil(t, page.Lines[0].Item)
+	status, page = w.get(t, w.ada, url.Values{"kind": {"members"}, "q": {"bob"}})
+	require.Equal(t, http.StatusOK, status)
+	assert.Empty(t, page.Lines)
+}
+
+// A member, who asked and where a thing was placed are left out where
+// the reader may not read them: a GRN's identifier says a name too.
+func TestAccessLog_WhoAndWhereTheReaderMayNotReadAreLeftOut(t *testing.T) {
+	w := newAccessLogWorld(t)
+	project := grn.New(w.org.Identifier, "project", "acquire-initech")
+	execSQL(t, w.p, `INSERT INTO projects (grn, org_grn, name, roles, policies, created_at, updated_at)
+		VALUES ($1, $2, 'Acquire', '{}', '{}', now(), now())`, project.String(), w.org.String())
+	execSQL(t, w.p, `DELETE FROM org_changes`)
+	execSQL(t, w.p, `INSERT INTO org_changes (org_grn, operation, kind, item, member_grn, asked_by, after, actor_kind)
+		VALUES ($1, 'addProjectMember', 'projects', $2, $3, ARRAY[$3], jsonb_build_object('place', $2::text), 'person')`,
+		w.org.String(), project.String(), w.bob.String())
+	line := func() apigen.AccessLogLine {
+		t.Helper()
+		status, page := w.get(t, w.ada, url.Values{})
+		require.Equal(t, http.StatusOK, status)
+		require.Len(t, page.Lines, 1)
+		return page.Lines[0]
+	}
+
+	l := line()
+	require.NotNil(t, l.Member)
+	require.NotNil(t, l.AskedBy)
+	require.NotNil(t, l.After)
+	require.NotNil(t, l.After.Place)
+
+	w.decisions.forbid(w.ada, org.ActionOrgMemberList)
+	w.decisions.forbidOn(w.ada, org.ActionProjectRead, project)
+	l = line()
+	assert.Nil(t, l.Member)
+	assert.Nil(t, l.AskedBy)
+	assert.Nil(t, l.After)
+}
+
+// A thing of a type the log cannot name is not told.
+func TestAccessLog_AThingOfAnUnknownTypeIsNotTold(t *testing.T) {
+	w := newAccessLogWorld(t)
+	execSQL(t, w.p, `INSERT INTO org_changes (org_grn, operation, kind, item, item_name, actor_kind)
+		VALUES ($1, 'updateThing', 'bots', $2, 'Lay off', 'person')`,
+		w.org.String(), grn.New(w.org.Identifier, "task", "t1").String())
+
+	status, page := w.get(t, w.ada, url.Values{})
+	require.Equal(t, http.StatusOK, status)
+	require.Len(t, page.Lines, 1)
+	assert.Nil(t, page.Lines[0].Item)
+}
+
+// A line is called by the operation that made it, and by the change's
+// own name only where no operation is known.
+func TestAccessLog_ALineIsCalledByItsOperation(t *testing.T) {
+	w := newAccessLogWorld(t)
+	execSQL(t, w.p, `INSERT INTO org_changes (org_grn, operation, event, kind, item, before, after, actor_kind)
+		VALUES ($1, 'setOrgMember', 'member_role_changed', 'members', $2, '{"role": "member"}', '{"role": "admin"}', 'person'),
+		       ($1, NULL, 'member_suspended', 'members', $2, '{"role": "member"}', '{"role": "member"}', 'person')`,
+		w.org.String(), w.bob.String())
+
+	status, page := w.get(t, w.ada, url.Values{})
+	require.Equal(t, http.StatusOK, status)
+	assert.Equal(t, []string{"member_suspended", "setOrgMember"}, events(page))
+}
+
+// A bot's owner is found in the changes as in the openings.
+func TestAccessLog_ABotsOwnerIsSearched(t *testing.T) {
+	w := newAccessLogWorld(t)
+	execSQL(t, w.p, `INSERT INTO org_changes (org_grn, operation, kind, item, actor_kind, actor_grn, owner_grn)
+		VALUES ($1, 'updateThing', 'bots', $2, 'bot', $2, $3)`,
+		w.org.String(), grn.New(w.org.Identifier, "bot", "reg-7").String(), w.bob.String())
+	execSQL(t, w.p, `INSERT INTO org_changes (org_grn, operation, kind, item, actor_kind, owner_grn)
+		VALUES ($1, 'updateThing', 'bots', 'x', 'garam', $2)`, w.org.String(), w.bob.String())
+
+	status, page := w.get(t, w.ada, url.Values{"q": {"bob"}})
+	require.Equal(t, http.StatusOK, status)
+	assert.Len(t, page.Lines, 1)
+	require.NotNil(t, page.AutomaticCount)
+	assert.EqualValues(t, 1, *page.AutomaticCount)
+}
+
+// A search that did not look at every name held says there is more.
+func TestAccessLog_NamesLeftUnreadAreSaidToBeMore(t *testing.T) {
+	w := newAccessLogWorld(t)
+	held := func(n int) bool {
+		t.Helper()
+		execSQL(t, w.p, `DELETE FROM org_changes`)
+		execSQL(t, w.p, `INSERT INTO org_changes (org_grn, operation, kind, item, item_name, actor_kind)
+			SELECT $1, 'deleteGroup', 'teams', $2 || n, 'Old team', 'person' FROM generate_series(1, $3::int) n`,
+			w.org.String(), grn.New(w.org.Identifier, "group", "gone-").String(), n)
+		w.decisions.forbidOn(w.ada, org.ActionGroupRead, grn.New(w.org.Identifier, "group", "kept"))
+		status, page := w.get(t, w.ada, url.Values{"q": {"Old team"}})
+		require.Equal(t, http.StatusOK, status)
+		require.NotNil(t, page.QHasMore)
+		return *page.QHasMore
+	}
+	execSQL(t, w.p, `INSERT INTO groups (grn, org_grn, name, roles, policies, created_at, updated_at)
+		VALUES ($1, $2, 'Kept', '{}', '{}', now(), now())`, grn.New(w.org.Identifier, "group", "kept").String(), w.org.String())
+	// The reader may not read every group, so no gone one is named to
+	// them and none of these counts as found.
+	assert.False(t, held(1000))
+	assert.True(t, held(1001))
+}
+
+// A NUL character is refused as a search, not passed to the database.
+func TestAccessLog_ASearchHoldingNulIsRefused(t *testing.T) {
+	w := newAccessLogWorld(t)
+	status, _ := w.get(t, w.ada, url.Values{"q": {"a\x00b"}})
+	assert.Equal(t, http.StatusBadRequest, status)
+}
+
+// Reading the log records no refusal of the reader: only the question
+// of whether they may read it is one a refusal of is theirs.
+func TestAccessLog_ReadingItAsksOnlyAsAProbe(t *testing.T) {
+	w := newAccessLogWorld(t)
+	w.bobsBot(t, w.org, "reg-1")
+	w.changed(t, time.Now().UTC().Add(-time.Minute), "members", w.bob.String())
+	for _, action := range []string{org.ActionBotRegister, org.ActionOrgMemberList, org.ActionPolicyRead} {
+		w.decisions.forbid(w.ada, action)
+	}
+	w.decisions.unprobed = nil
+
+	for _, query := range []url.Values{{}, {"q": {"bob"}}} {
+		status, _ := w.get(t, w.ada, query)
+		require.Equal(t, http.StatusOK, status)
+	}
+	assert.Equal(t, []string{org.ActionAuditRead, org.ActionAuditRead}, w.decisions.unprobed)
 }

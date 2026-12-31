@@ -23,7 +23,7 @@ SELECT count(*) FROM (
            OR actor_kind = 'person' AND (cardinality($5) = 0 OR actor_grn = ANY($5)))
       AND ($6 <> 'bot' OR actor_kind = 'bot')
       AND (NOT $7::boolean
-           OR actor_grn = ANY($8::text[]) OR item = ANY($8) OR member_grn = ANY($8) OR asked_by && $8
+           OR actor_grn = ANY($8::text[]) OR owner_grn = ANY($8) OR item = ANY($8) OR member_grn = ANY($8) OR asked_by && $8
            OR item = ANY($9::text[])
               AND (strpos(lower(coalesce(item_name, '')), lower($10::text)) > 0
                    OR strpos(lower(coalesce(before ->> 'name', '')), lower($10)) > 0
@@ -122,7 +122,7 @@ WHERE org_grn = $1
        OR actor_kind = 'person' AND (cardinality($5) = 0 OR actor_grn = ANY($5)))
   AND ($6 <> 'bot' OR actor_kind = 'bot')
   AND (NOT $7::boolean
-       OR actor_grn = ANY($8::text[]) OR item = ANY($8) OR member_grn = ANY($8) OR asked_by && $8
+       OR actor_grn = ANY($8::text[]) OR owner_grn = ANY($8) OR item = ANY($8) OR member_grn = ANY($8) OR asked_by && $8
        OR item = ANY($9::text[])
           AND (strpos(lower(coalesce(item_name, '')), lower($10::text)) > 0
                OR strpos(lower(coalesce(before ->> 'name', '')), lower($10)) > 0

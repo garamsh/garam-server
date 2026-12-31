@@ -1721,6 +1721,8 @@ type fakeAppStore struct {
 	keys  map[string][]app.AppKey
 	// contacts are the instances' last contacts, by GRN.
 	contacts map[string]time.Time
+	// deleteFails refuses every deletion of an installation.
+	deleteFails error
 }
 
 func newFakeAppStore() *fakeAppStore {
@@ -1808,6 +1810,9 @@ func (s *fakeAppStore) ListInstallations(_ context.Context, orgGRN grn.GRN) ([]*
 func (s *fakeAppStore) DeleteInstallation(_ context.Context, g grn.GRN, _ app.Ending) ([]grn.GRN, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.deleteFails != nil {
+		return nil, s.deleteFails
+	}
 	if _, ok := s.installations[g.String()]; !ok {
 		return nil, app.ErrInstallationNotFound
 	}
@@ -2486,6 +2491,7 @@ type fakePolicies struct {
 	creates int
 	// onFail runs where a creation fails, before it answers.
 	onFail      func()
+	activateErr error
 	purgeFailAt int
 	// named is each write and purge with the change it was part of.
 	named []string
@@ -2538,6 +2544,9 @@ func (p *fakePolicies) Activate(ctx context.Context, w policyrelay.Write) error 
 	}
 	p.active = append(p.active, w.ID)
 	p.named = append(p.named, "activate "+w.Change)
+	if p.activateErr != nil {
+		return p.activateErr
+	}
 	return nil
 }
 

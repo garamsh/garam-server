@@ -366,7 +366,7 @@ func (s *Server) tellRole(ctx context.Context, role seat.Role) error {
 	}
 	// A role told while a request is served is part of its change; one
 	// told later by the sweep names none.
-	change, err := s.standingChange(ctx)
+	change, err := s.standingChange(ctx, role.Organization)
 	if err != nil {
 		return err
 	}

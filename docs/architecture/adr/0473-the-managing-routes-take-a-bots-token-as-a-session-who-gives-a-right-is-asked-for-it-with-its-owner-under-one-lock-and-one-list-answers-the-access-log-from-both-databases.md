@@ -730,7 +730,10 @@ before a cluster's bot has one.
 - 2027-01-01 — §Decision 9 has the platform draw the number first and
   write it to the policy service and to its own row. Where the row is a
   table's trigger's, the server hands the drawn number to the trigger,
-  which writes the row under it (`000271_org_change_number.up.sql`). A
+  which writes the row under it (`000260_org_change_number.up.sql`). A
   write that follows no row of its own keeps its line: an install's
   purge of an earlier incarnation's permits, and a role told to the
-  policy service after its request ended.
+  policy service after its request ended. So does a write in an
+  organization the row is not of. An uninstall that stops after its
+  purge still writes its row, which does not say that it stopped, the
+  contract having no field for that.

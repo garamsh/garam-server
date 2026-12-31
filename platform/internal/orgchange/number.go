@@ -14,16 +14,21 @@ import (
 // Numbering answers the number of the change a request is recording,
 // its row's ID in org_changes, so that what the request writes in
 // another service can name it (ADR-0473 decision 9). A number is in
-// decimal, and empty where there is none.
+// decimal, and empty where there is none. It names a row of one
+// organization's log, so it is answered for a write in org alone where
+// that row is org's: a write elsewhere that named it would be left out
+// of the log it belongs to.
 type Numbering interface {
-	// Standing answers the number of the first row the request under
-	// ctx has recorded, and none where it has recorded no row yet or
-	// ctx serves no request.
-	Standing(ctx context.Context) (string, error)
+	// Standing answers the number of the first row of org the request
+	// under ctx has recorded, and none where it has recorded no such
+	// row yet or ctx serves no request.
+	Standing(ctx context.Context, org string) (string, error)
 	// Taken answers Standing, and where the request has recorded no
-	// row yet draws the number its next one is written under. It is
-	// for what is written elsewhere before the change itself.
-	Taken(ctx context.Context) (string, error)
+	// row yet draws the number its next one is written under, if the
+	// request is of org. It is for what is written elsewhere before
+	// the change itself, by a caller that records the change whatever
+	// becomes of the rest.
+	Taken(ctx context.Context, org string) (string, error)
 }
 
 type numbers struct{ pool *pgxpool.Pool }
@@ -31,15 +36,15 @@ type numbers struct{ pool *pgxpool.Pool }
 // Numbers is the [Numbering] over pool's org_changes.
 func Numbers(pool *pgxpool.Pool) Numbering { return numbers{pool: pool} }
 
-func (n numbers) Standing(ctx context.Context) (string, error) {
-	request, _ := requestOf(ctx)
+func (n numbers) Standing(ctx context.Context, org string) (string, error) {
+	request := requestOf(ctx).Request
 	if request == "" {
 		return "", nil
 	}
 	var id int64
 	err := n.pool.QueryRow(ctx,
-		"SELECT id FROM org_changes WHERE request_id = $1 AND event IS NULL ORDER BY id LIMIT 1",
-		request).Scan(&id)
+		"SELECT id FROM org_changes WHERE request_id = $1 AND org_grn = $2 AND event IS NULL ORDER BY id LIMIT 1",
+		request, org).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}
@@ -49,16 +54,16 @@ func (n numbers) Standing(ctx context.Context) (string, error) {
 	return strconv.FormatInt(id, 10), nil
 }
 
-func (n numbers) Taken(ctx context.Context) (string, error) {
-	request, taken := requestOf(ctx)
-	if request == "" {
+func (n numbers) Taken(ctx context.Context, org string) (string, error) {
+	act := requestOf(ctx)
+	if act.Request == "" {
 		return "", nil
 	}
-	if taken != 0 {
-		return strconv.FormatInt(taken, 10), nil
+	if act.Org == org && act.Number != 0 {
+		return strconv.FormatInt(act.Number, 10), nil
 	}
-	standing, err := n.Standing(ctx)
-	if err != nil || standing != "" {
+	standing, err := n.Standing(ctx, org)
+	if err != nil || standing != "" || act.Org != org {
 		return standing, err
 	}
 	var id int64
@@ -69,16 +74,15 @@ func (n numbers) Taken(ctx context.Context) (string, error) {
 	return strconv.FormatInt(id, 10), nil
 }
 
-// requestOf is the request whose writes ctx records, and the number
-// drawn for its next row.
-func requestOf(ctx context.Context) (request string, taken int64) {
+// requestOf is what ctx says of the request whose writes it records.
+func requestOf(ctx context.Context) Act {
 	c, ok := ctx.Value(key{}).(*cell)
 	if !ok {
-		return "", 0
+		return Act{}
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.act.Request, c.act.Number
+	return c.act
 }
 
 // take keeps number for the row ctx records next.

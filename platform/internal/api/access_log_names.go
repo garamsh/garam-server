@@ -96,6 +96,9 @@ func (n *accessNames) readType(serviceType string, asked []grn.GRN) error {
 		return n.readPolicies(asked)
 	}
 	source := n.source(serviceType)
+	if source.action == "" {
+		return nil
+	}
 	may, err := n.s.allows(n.r, n.c, n.c.org, source.action)
 	if err != nil {
 		return err
@@ -160,7 +163,7 @@ func (n *accessNames) readType(serviceType string, asked []grn.GRN) error {
 }
 
 // source is how the things of serviceType are read. A type the log
-// cannot name is told to a reader who may read the organization.
+// cannot name has none, and a line of one says its kind alone.
 func (n *accessNames) source(serviceType string) accessSource {
 	s, orgGRN := n.s, n.c.org
 	id := orgGRN.Identifier
@@ -323,7 +326,7 @@ func (n *accessNames) source(serviceType string) accessSource {
 	case accessInvitation:
 		return accessSource{action: org.ActionOrgMemberList}
 	}
-	return accessSource{action: org.ActionOrgRead}
+	return accessSource{}
 }
 
 // apps names the organization's own apps, its installations and the

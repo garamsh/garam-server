@@ -164,11 +164,16 @@ that every record of it names the bot's GRN and never a person's:
   write carries that change's number, and the log shows the change
   alone. The number is that of the request's row, drawn before the row
   is written where the policy service is told first
-  (`000271_org_change_number.up.sql`). A removal keeps the number on
-  rules under a reserved identifier alone, so a purge of what a person
-  wrote keeps its own line. So do a rule an install's purge of an
-  earlier incarnation takes, and a role told to the policy service after
-  its request ended.
+  (`000260_org_change_number.up.sql`). It names a row of one
+  organization's log, so only a write in that organization carries it,
+  and only where the row stands or the platform writes it whatever
+  becomes of the rest: an uninstall that stops after its purge records
+  its line, and so does a bot hosting grant whose permit could not be
+  activated. A removal keeps the number on rules under a reserved
+  identifier alone, so a purge of what a person wrote keeps its own
+  line. So does a rule taken in another organization or by a change that
+  wrote no row, a rule an install's purge of an earlier incarnation
+  takes, and a role told to the policy service after its request ended.
 - **Decided, not built:** who asked a bot to make a change, and
   `undoOrgChange`, which does the reverse operation of a line, asked as
   that operation is, where nothing changed the same since.

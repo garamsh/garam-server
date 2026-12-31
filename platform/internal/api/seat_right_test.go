@@ -66,7 +66,8 @@ func TestTellSeatRoles_ARoleOfABotThatLeftMeanwhileIsDeleted(t *testing.T) {
 		purged: make(chan policyrelay.Purge, 1), named: make(chan string, 1),
 	}
 	srv := new(api.Server).WithSeats(seats).WithPolicyRelay(relay).
-		WithChanges(func(context.Context, string, string, string) error { return nil }, drawn{})
+		WithChanges(func(context.Context, string, string, string) error { return nil },
+			numbering{stands: map[string]string{acme.String(): "7"}, draws: "9"})
 	ctx, stop := context.WithTimeout(t.Context(), 10*time.Second)
 	defer stop()
 	go srv.TellSeatRoles(ctx, time.Millisecond)

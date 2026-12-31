@@ -13,7 +13,7 @@ WHERE org_grn = @org_grn
        OR actor_kind = 'person' AND (cardinality(@who) = 0 OR actor_grn = ANY(@who)))
   AND (@who_kind <> 'bot' OR actor_kind = 'bot')
   AND (NOT @searched::boolean
-       OR actor_grn = ANY(@found::text[]) OR item = ANY(@found) OR member_grn = ANY(@found) OR asked_by && @found
+       OR actor_grn = ANY(@found::text[]) OR owner_grn = ANY(@found) OR item = ANY(@found) OR member_grn = ANY(@found) OR asked_by && @found
        OR item = ANY(@held::text[])
           AND (strpos(lower(coalesce(item_name, '')), lower(@needle::text)) > 0
                OR strpos(lower(coalesce(before ->> 'name', '')), lower(@needle)) > 0
@@ -35,7 +35,7 @@ SELECT count(*) FROM (
            OR actor_kind = 'person' AND (cardinality(@who) = 0 OR actor_grn = ANY(@who)))
       AND (@who_kind <> 'bot' OR actor_kind = 'bot')
       AND (NOT @searched::boolean
-           OR actor_grn = ANY(@found::text[]) OR item = ANY(@found) OR member_grn = ANY(@found) OR asked_by && @found
+           OR actor_grn = ANY(@found::text[]) OR owner_grn = ANY(@found) OR item = ANY(@found) OR member_grn = ANY(@found) OR asked_by && @found
            OR item = ANY(@held::text[])
               AND (strpos(lower(coalesce(item_name, '')), lower(@needle::text)) > 0
                    OR strpos(lower(coalesce(before ->> 'name', '')), lower(@needle)) > 0

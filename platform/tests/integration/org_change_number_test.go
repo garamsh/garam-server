@@ -25,7 +25,7 @@ func TestOrgChangeNumbers_WhatIsDrawnIsTheRowWrittenNext(t *testing.T) {
 	numbers, record := orgchange.Numbers(p), orgchange.Recorder(p)
 
 	request := func(id string) context.Context {
-		rctx := orgchange.With(ctx, orgchange.Act{Operation: "createGroup", Kind: "teams", Tables: []string{"groups"}, Request: id})
+		rctx := orgchange.With(ctx, orgchange.Act{Operation: "createGroup", Org: "grn:acme", Kind: "teams", Tables: []string{"groups"}, Request: id})
 		orgchange.By(rctx, orgchange.Person, "grn:someone", "")
 		return rctx
 	}
@@ -43,13 +43,13 @@ func TestOrgChangeNumbers_WhatIsDrawnIsTheRowWrittenNext(t *testing.T) {
 	}
 	standing := func(rctx context.Context) string {
 		t.Helper()
-		n, err := numbers.Standing(rctx)
+		n, err := numbers.Standing(rctx, "grn:acme")
 		require.NoError(t, err)
 		return n
 	}
 	taken := func(rctx context.Context) string {
 		t.Helper()
-		n, err := numbers.Taken(rctx)
+		n, err := numbers.Taken(rctx, "grn:acme")
 		require.NoError(t, err)
 		return n
 	}
@@ -84,6 +84,22 @@ func TestOrgChangeNumbers_WhatIsDrawnIsTheRowWrittenNext(t *testing.T) {
 	group(after, "third")
 	assert.Equal(t, row(after, "grn:acme/third"), standing(after))
 	assert.Equal(t, row(after, "grn:acme/third"), taken(after))
+
+	// A number names a row of one organization's log, so none is
+	// answered for what is written in another, standing or drawn.
+	elsewhere := func(rctx context.Context) {
+		t.Helper()
+		for _, ask := range []func(context.Context, string) (string, error){numbers.Standing, numbers.Taken} {
+			n, err := ask(rctx, "grn:globex")
+			require.NoError(t, err)
+			assert.Empty(t, n)
+		}
+	}
+	elsewhere(after)
+	unwritten := request("r4")
+	elsewhere(unwritten)
+	require.NotEmpty(t, taken(unwritten))
+	elsewhere(unwritten)
 
 	// garam's own work serves no request and names none.
 	assert.Empty(t, taken(orgchange.ByGaram(ctx)))

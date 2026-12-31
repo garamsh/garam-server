@@ -20,6 +20,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -141,6 +142,9 @@ func accessAskOf(p apigen.ListAccessLogParams) (accessAsk, error) {
 		if n := utf8.RuneCountInString(a.Q); n < 2 || n > 100 {
 			return invalid("q is not 2 to 100 characters")
 		}
+		if strings.ContainsRune(a.Q, 0) {
+			return invalid("q holds a NUL character")
+		}
 	}
 	a.Automatic = p.Automatic != nil && *p.Automatic
 	if p.PageSize != nil {
@@ -168,6 +172,9 @@ func (s *Server) ListAccessLog(w http.ResponseWriter, r *http.Request, orgSlug a
 		writeError(w, err)
 		return
 	}
+	// What follows decides what the page shows: a reader is refused
+	// nothing by being told less, so no refusal of theirs is recorded.
+	r = r.WithContext(policydecision.AsProbe(r.Context()))
 	ask, err := accessAskOf(params)
 	if err != nil {
 		writeError(w, err)
@@ -304,9 +311,12 @@ func (s *Server) firstAccessToken(ask accessAsk, names *accessNames, orgGRN grn.
 	for _, g := range found {
 		token.Found = append(token.Found, g.String())
 	}
-	held, err := s.accessLog.Store.HeldNames(names.r.Context(), orgGRN.String(), ask.Q, accessHeldRead)
+	held, err := s.accessLog.Store.HeldNames(names.r.Context(), orgGRN.String(), ask.Q, accessHeldRead+1)
 	if err != nil {
 		return accesslog.Token{}, errorx.Wrap(err, "search the access log's names", errorx.KindUnavailable)
+	}
+	if len(held) > accessHeldRead {
+		held, more = held[:accessHeldRead], true
 	}
 	items := make([]grn.GRN, 0, len(held))
 	for _, h := range held {
@@ -677,14 +687,16 @@ func (s *Server) accessLines(r *http.Request, c *caller, names *accessNames, lin
 			owner := nameOf(names, a.owner, "")
 			line.Owner = &owner
 		}
-		if len(a.askedBy) > 0 {
-			asked := make([]apigen.AccessLogName, len(a.askedBy))
-			for j, g := range a.askedBy {
-				asked[j] = nameOf(names, g, "")
+		var asked []apigen.AccessLogName
+		for _, g := range a.askedBy {
+			if names.of(g).readable {
+				asked = append(asked, nameOf(names, g, ""))
 			}
+		}
+		if len(asked) > 0 {
 			line.AskedBy = &asked
 		}
-		if !a.member.IsZero() {
+		if !a.member.IsZero() && names.of(a.member).readable {
 			member := nameOf(names, a.member, "")
 			line.Member = &member
 		}
@@ -745,9 +757,9 @@ func nameOf(names *accessNames, g grn.GRN, held string) apigen.AccessLogName {
 func changeLine(line *apigen.AccessLogLine, names *accessNames, a accessRefs, ch *accesslog.Change) {
 	line.Id = "c" + strconv.FormatInt(ch.ID, 10)
 	line.Kind = apigen.AccessLogKind(ch.Kind)
-	line.Event = ch.Event
+	line.Event = ch.Operation
 	if line.Event == "" {
-		line.Event = ch.Operation
+		line.Event = ch.Event
 	}
 	switch ch.ActorKind {
 	case string(apigen.AccessLogActorGaram):
@@ -797,7 +809,7 @@ func valuesToAPI(names *accessNames, v *accesslog.Values, readable bool) *apigen
 	if v.Name != "" && readable {
 		out.Name = &v.Name
 	}
-	if place := parsed(v.Place); !place.IsZero() {
+	if place := parsed(v.Place); !place.IsZero() && names.of(place).readable {
 		named := nameOf(names, place, "")
 		out.Place = &named
 	}
