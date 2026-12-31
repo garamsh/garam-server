@@ -31,6 +31,16 @@ type Repository interface {
 	// the one before the move after names, or from the latest where after
 	// is empty.
 	Moves(ctx context.Context, org grn.GRN, viewer, id, after string, max int) ([]Moved, error)
+	// List answers a page of the organization's tasks that name l.Who,
+	// which is nothing for whoever is no longer a member or an active
+	// bot of it.
+	List(ctx context.Context, org grn.GRN, l Listing) (Listed, error)
+	// Those answers the tasks of ids that viewer is in, in the order
+	// asked. It says nothing of the others.
+	Those(ctx context.Context, org grn.GRN, viewer string, ids []string) ([]State, error)
+	// Linking answers at most max tasks viewer is in that link target,
+	// the latest move first, from after the place given.
+	Linking(ctx context.Context, org grn.GRN, viewer, target string, after *Place, max int) ([]State, error)
 	Edit(ctx context.Context, org grn.GRN, by Actor, id string, e Edit) (State, error)
 	Delete(ctx context.Context, org grn.GRN, by Actor, id string) error
 	Link(ctx context.Context, org grn.GRN, by Actor, id string, link Link, version int64) (State, error)
