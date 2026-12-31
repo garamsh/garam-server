@@ -111,8 +111,8 @@ CREATE TRIGGER team_reads_no_more AFTER DELETE ON groups
     FOR EACH ROW EXECUTE FUNCTION team_reads_no_more();
 
 -- Email left behind by an ended registration has nobody responsible and no
--- reader. A registration goes with its owner's membership, so its deletion
--- ends it too.
+-- reader. A registration is deleted with its owner's account, so a
+-- deletion ends it too.
 CREATE FUNCTION ended_registration_answers_no_more() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     DELETE FROM bot_answerers WHERE org_grn = OLD.org_grn AND bot_grn = OLD.grn;

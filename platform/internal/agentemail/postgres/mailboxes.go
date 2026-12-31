@@ -148,8 +148,8 @@ func (m mailbox) registration(ctx context.Context, hadEmail bool) (agentemail.Re
 		case err != nil || cluster:
 			return agentemail.Registration{}, err
 		case hadEmail:
-			// Its registration went with its owner's membership, and
-			// its email stays.
+			// Its registration went with its owner's account, and its
+			// email stays.
 			return agentemail.Registration{Registered: true, Ended: true}, nil
 		}
 		return agentemail.Registration{}, agentemail.ErrNoBot

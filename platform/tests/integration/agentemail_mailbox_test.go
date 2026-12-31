@@ -187,6 +187,20 @@ func TestAgentEmail_KeepsTheEmailOfABotWhoseOwnerLeaves(t *testing.T) {
 	assert.ErrorIs(t, err, agentemail.ErrRegistrationEnded)
 }
 
+func TestAgentEmail_KeepsTheEmailOfABotWhoseOwnersAccountGoes(t *testing.T) {
+	w := newAddressWorld(t)
+	_, err := w.set(w.private, agentemail.Request{On: true, Address: w.address("review"), Readers: []grn.GRN{w.rae}})
+	require.NoError(t, err)
+
+	// The registration goes with the account, never having ended.
+	execSQL(t, w.pool, `DELETE FROM registered_bots WHERE grn = $1`, w.private.String())
+
+	assert.False(t, w.mayRead(w.private, w.rae))
+	assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM email_addresses`), "the email is kept")
+	_, err = w.set(w.private, agentemail.Request{Version: 1})
+	assert.ErrorIs(t, err, agentemail.ErrRegistrationEnded)
+}
+
 func TestAgentEmail_TakesOffWhoLeavesOrIsSuspended(t *testing.T) {
 	w := newAddressWorld(t)
 	w.turnOn(w.cluster, "support", w.rae, w.sam, w.team)
