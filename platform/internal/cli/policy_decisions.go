@@ -1,12 +1,18 @@
 package cli
 
 import (
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/grpc"
 
 	policyv1 "github.com/garamsh/garam-server/lib/policy-sdk-go/gen/garam/policy/v1"
+	"github.com/garamsh/garam-server/platform/internal/orgfence"
+	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	policydecisiongrpc "github.com/garamsh/garam-server/platform/internal/policydecision/grpc"
 	policyfeedgrpc "github.com/garamsh/garam-server/platform/internal/policyfeed/grpc"
+	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	policyrelaygrpc "github.com/garamsh/garam-server/platform/internal/policyrelay/grpc"
 	"github.com/garamsh/garam-server/platform/internal/signer"
 	"github.com/garamsh/garam/lib/errorx"
@@ -39,6 +45,18 @@ func dialPolicyClients() (policydecision.Service, *policyrelaygrpc.Client, func(
 	client := policyv1.NewPolicyServiceClient(conn)
 	return policydecisiongrpc.New(client), policyrelaygrpc.New(client),
 		func() { _ = conn.Close() }, nil
+}
+
+// countedRelay is relay with every write counted in pool (ADR-0473).
+func countedRelay(relay policyrelay.Service, pool *pgxpool.Pool) policyrelay.Service {
+	return orgfence.Counted(relay, newOrgFences(pool))
+}
+
+// newOrgFences keeps how often each organization was changed. A write of
+// the policy service that was not answered by its deadline is waited for
+// a little longer: the service may have made it.
+func newOrgFences(pool *pgxpool.Pool) *orgfencepg.Store {
+	return orgfencepg.New(pool, policyfeedgrpc.CallTimeout+5*time.Second)
 }
 
 func dialPolicyConn() (*grpc.ClientConn, error) {

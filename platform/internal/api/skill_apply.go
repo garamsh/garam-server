@@ -8,6 +8,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/skill"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -42,12 +43,13 @@ func (s *Server) skillPerson(r *http.Request, orgSlug apigen.Org) (*caller, erro
 	return c, nil
 }
 
-// skillManager is a person who may apply the organization's skills.
-func (s *Server) skillManager(r *http.Request, orgSlug apigen.Org) (*caller, error) {
+// skillManager is a person who may apply the organization's skills, as
+// who reads them.
+func (s *Server) skillManager(r *http.Request, orgSlug apigen.Org, who func(*http.Request) (*user.User, error)) (*caller, error) {
 	if s.skills == nil {
 		return nil, errorx.New(errorx.KindUnavailable, "skills are not configured")
 	}
-	c, err := s.coworkIn(r, orgSlug, s.actor)
+	c, err := s.coworkIn(r, orgSlug, who)
 	if err != nil {
 		return nil, err
 	}
@@ -369,7 +371,7 @@ func (s *Server) ApplyOrgSkill(w http.ResponseWriter, r *http.Request, orgSlug a
 
 func (s *Server) applySkill(r *http.Request, orgSlug apigen.Org, id string) (apigen.OrgSkill, error) {
 	var none apigen.OrgSkill
-	c, err := s.skillManager(r, orgSlug)
+	c, err := s.skillManager(r, orgSlug, s.managingActor)
 	if err != nil {
 		return none, err
 	}
@@ -390,6 +392,9 @@ func (s *Server) applySkill(r *http.Request, orgSlug apigen.Org, id string) (api
 	}
 	if len(entries) == 0 {
 		return none, skill.ErrUnknown
+	}
+	if err := s.restsOnPages(r, entries[0].ID); err != nil {
+		return none, err
 	}
 	readable, err := s.readableSkills(r, c, entries)
 	if err != nil {
@@ -424,7 +429,7 @@ func (s *Server) ChangeOrgSkill(w http.ResponseWriter, r *http.Request, orgSlug 
 
 func (s *Server) changeSkill(r *http.Request, orgSlug apigen.Org, id string) (apigen.OrgSkill, error) {
 	var none apigen.OrgSkill
-	c, err := s.skillManager(r, orgSlug)
+	c, err := s.skillManager(r, orgSlug, s.managingActor)
 	if err != nil {
 		return none, err
 	}
@@ -455,7 +460,7 @@ func (s *Server) changeSkill(r *http.Request, orgSlug apigen.Org, id string) (ap
 
 // DeleteOrgSkill removes a skill whose page is deleted for good.
 func (s *Server) DeleteOrgSkill(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, skillID apigen.SkillID) {
-	c, err := s.skillManager(r, orgSlug)
+	c, err := s.skillManager(r, orgSlug, s.managingActor)
 	if err == nil {
 		err = s.skills.DeleteSkill(r.Context(), c.org, skillID)
 	}
@@ -469,7 +474,7 @@ func (s *Server) DeleteOrgSkill(w http.ResponseWriter, r *http.Request, orgSlug 
 // GetOrgSkillVersion answers an applied version, of a page the caller
 // may not read too.
 func (s *Server) GetOrgSkillVersion(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, skillID apigen.SkillID, number apigen.SkillVersion) {
-	c, err := s.skillManager(r, orgSlug)
+	c, err := s.skillManager(r, orgSlug, s.actor)
 	if err != nil {
 		writeError(w, err)
 		return

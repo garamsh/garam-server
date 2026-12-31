@@ -642,6 +642,8 @@ const orgsToClear = `-- name: OrgsToClear :many
 SELECT b.org_grn FROM bot_memory_owners b WHERE b.owner_grn = $1
 UNION
 SELECT r.org_grn FROM registered_bots r WHERE r.owner_grn = $1
+UNION
+SELECT c.org_grn FROM connections c WHERE c.connected_by = $1
 ORDER BY org_grn
 `
 
@@ -650,6 +652,35 @@ ORDER BY org_grn
 // of them any more.
 func (q *Queries) OrgsToClear(ctx context.Context, userGrn string) ([]string, error) {
 	rows, err := q.db.Query(ctx, orgsToClear, userGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var org_grn string
+		if err := rows.Scan(&org_grn); err != nil {
+			return nil, err
+		}
+		items = append(items, org_grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const orgsToHold = `-- name: OrgsToHold :many
+SELECT m.org_grn FROM org_members m WHERE m.user_grn = $1
+UNION
+SELECT c.org_grn FROM connections c WHERE c.connected_by = $1
+ORDER BY org_grn
+`
+
+// The organizations a person is in, and those that keep a connection they
+// made before they left.
+func (q *Queries) OrgsToHold(ctx context.Context, userGrn string) ([]string, error) {
+	rows, err := q.db.Query(ctx, orgsToHold, userGrn)
 	if err != nil {
 		return nil, err
 	}

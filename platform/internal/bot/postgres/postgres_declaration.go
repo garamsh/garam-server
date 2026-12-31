@@ -44,16 +44,17 @@ func identifierHeld(err error) bool {
 // Compile-time check that Store keeps declarations.
 var _ bot.DeclarationStore = (*Store)(nil)
 
-// Declare places object on g under id in one transaction holding g's
-// row. Each of admits is asked of the object id holds there, nil for a
-// new one, and the first that refuses refuses the write.
+// Declare places object on g under id in one transaction holding the
+// organization and g's row. Each of admits is asked of the object id
+// holds there, nil for a new one, and the first that refuses refuses the
+// write.
 func (s *Store) Declare(ctx context.Context, g grn.GRN, id string, object bot.DeclaredObject,
 	admits ...func(held json.RawMessage) error) (bot.Declaration, bool, error) {
 	var (
 		out     bot.Declaration
 		created bool
 	)
-	err := s.inTx(ctx, g, app.ErrInstanceNotFound, func(q *db.Queries, now time.Time) error {
+	err := s.declaring(ctx, g, app.ErrInstanceNotFound, func(q *db.Queries, now time.Time) error {
 		generation := int64(1)
 		current, err := q.GetDeclarationForWrite(ctx, id)
 		own := err == nil && current.InstanceGrn == g.String()
@@ -124,10 +125,10 @@ func (s *Store) Declare(ctx context.Context, g grn.GRN, id string, object bot.De
 }
 
 // Tombstone deletes g's live declaration id by a change at its next
-// generation, in one transaction holding g's row.
+// generation, in one transaction holding the organization and g's row.
 func (s *Store) Tombstone(ctx context.Context, g grn.GRN, id string) (bot.Declaration, error) {
 	var out bot.Declaration
-	err := s.inTxAfter(ctx, g, bot.ErrDeclarationNotFound, lockPagesOf(ctx, g), func(q *db.Queries, now time.Time) error {
+	err := s.declaring(ctx, g, bot.ErrDeclarationNotFound, func(q *db.Queries, now time.Time) error {
 		row, err := s.tombstone(ctx, q, g, id, now)
 		if err != nil {
 			return err
@@ -136,12 +137,6 @@ func (s *Store) Tombstone(ctx context.Context, g grn.GRN, id string) (bot.Declar
 		return err
 	})
 	return out, err
-}
-
-func lockPagesOf(ctx context.Context, g grn.GRN) func(*db.Queries) error {
-	return func(q *db.Queries) error {
-		return pgxerr.Classify(q.LockInstancePages(ctx, g.String()), "lock pages", nil, nil)
-	}
 }
 
 func (s *Store) tombstone(ctx context.Context, q *db.Queries, g grn.GRN, id string, now time.Time) (db.BotDeclaration, error) {
@@ -161,7 +156,7 @@ func (s *Store) tombstone(ctx context.Context, q *db.Queries, g grn.GRN, id stri
 
 // TombstoneAll implements bot.DeclarationStore.
 func (s *Store) TombstoneAll(ctx context.Context, g grn.GRN) error {
-	return s.inTxAfter(ctx, g, app.ErrInstanceNotFound, lockPagesOf(ctx, g), func(q *db.Queries, now time.Time) error {
+	return s.declaring(ctx, g, app.ErrInstanceNotFound, func(q *db.Queries, now time.Time) error {
 		ids, err := q.ListLiveDeclarationIDs(ctx, g.String())
 		if err != nil {
 			return pgxerr.Classify(err, "list live declarations", nil, nil)

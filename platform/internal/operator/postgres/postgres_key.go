@@ -9,6 +9,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/operator/postgres/db"
+	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	"github.com/garamsh/garam/lib/errorx"
@@ -25,9 +26,9 @@ func (s *Store) IssueKey(ctx context.Context, k *operator.IssuedKey, rotation op
 	if err != nil {
 		return operator.Key{}, err
 	}
-	tx, err := s.pool.Begin(ctx)
+	tx, err := orgfencepg.BeginHeld(ctx, s.pool, grn.Org(k.Operator().Organization))
 	if err != nil {
-		return operator.Key{}, errorx.Wrap(err, "begin", errorx.KindUnavailable)
+		return operator.Key{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
@@ -126,9 +127,9 @@ func (s *Store) ListKeys(ctx context.Context, g grn.GRN) ([]operator.Key, error)
 // exchange either commits first and its token is deleted here, or
 // rereads the key withdrawn and records nothing (#1418).
 func (s *Store) RevokeKey(ctx context.Context, g grn.GRN, kid string) error {
-	tx, err := s.pool.Begin(ctx)
+	tx, err := orgfencepg.BeginHeld(ctx, s.pool, grn.Org(g.Organization))
 	if err != nil {
-		return errorx.Wrap(err, "begin", errorx.KindUnavailable)
+		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 

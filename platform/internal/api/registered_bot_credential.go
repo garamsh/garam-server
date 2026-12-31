@@ -107,7 +107,7 @@ func (s *Server) botWithCredential(r *http.Request, orgSlug apigen.Org, slug api
 // acts with. It is the one answer that carries the secret; garam keeps
 // its hash.
 func (s *Server) IssueRegisteredBotCredential(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
-	c, err := s.registrationCall(r, orgSlug)
+	c, err := s.registrationCall(r, s.reader, orgSlug)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -307,7 +307,7 @@ func (s *Server) RecordRegisteredBotAccess(w http.ResponseWriter, r *http.Reques
 // to a holder of iam:bot.register. Anyone else, the bot's owner
 // included unless they hold it, finds the registration not found.
 func (s *Server) ListRegisteredBotAccess(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, params apigen.ListRegisteredBotAccessParams) {
-	c, err := s.registrationCall(r, orgSlug)
+	c, err := s.registrationCall(r, s.reader, orgSlug)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -370,13 +370,15 @@ func (s *Server) actingBot(r *http.Request) (grn.GRN, error) {
 
 // betweenRuns are the routes that a registered bot's own credential opens
 // whether or not its owner began a run of it: those its hub asks while the
-// bot is at no work (garam ADR-0481 decision 17). What is read there says
+// bot is at no work, and an app connection's token for its gateway, which
+// knows no run (garam ADR-0481 decision 17). What is read there says
 // its mark, which the hub says of the run it puts it into.
 var betweenRuns = map[string]bool{
 	"PUT /v1/orgs/{org}/registered-bots/{bot}/presence":            true,
 	"GET /v1/orgs/{org}/registered-bots/{bot}/mail":                true,
 	"POST /v1/orgs/{org}/registered-bots/{bot}/mail/{mail}/taking": true,
 	"POST /v1/orgs/{org}/registered-bots/{bot}/access":             true,
+	"POST /v1/orgs/{org}/registered-bots/{bot}/connections/token":  true,
 }
 
 // credentialBot is the bot whose credential token is, held to what a
@@ -448,7 +450,7 @@ func isRegisteredBot(u *user.User) bool {
 // iam:bot.register: what ListRegisteredBotAccess answers for one bot,
 // for all of them in one read (ADR-0282).
 func (s *Server) ListOrgRegisteredBotAccess(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.ListOrgRegisteredBotAccessParams) {
-	c, err := s.registrationCall(r, orgSlug)
+	c, err := s.registrationCall(r, s.reader, orgSlug)
 	if err != nil {
 		writeError(w, err)
 		return

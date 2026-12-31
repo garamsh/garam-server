@@ -82,24 +82,54 @@ func (s *Store) Stands(ctx context.Context, id string, bot, instance grn.GRN) (b
 }
 
 // Since implements botrun.Holder.
-func (s *Store) Since(ctx context.Context, instances []grn.GRN) (map[grn.GRN]time.Time, error) {
-	names := make([]string, 0, len(instances))
-	for _, i := range instances {
+func (s *Store) Since(ctx context.Context, of []grn.GRN) (map[grn.GRN]time.Time, error) {
+	names := make([]string, 0, len(of))
+	for _, i := range of {
 		names = append(names, i.String())
 	}
-	rows, err := s.q.InstancesNameSince(ctx, names)
+	rows, err := s.q.NameSince(ctx, names)
 	if err != nil {
-		return nil, pgxerr.Classify(err, "read since when instances name their runs", nil, nil)
+		return nil, pgxerr.Classify(err, "read since when runs are named", nil, nil)
 	}
 	since := make(map[grn.GRN]time.Time, len(rows))
 	for _, row := range rows {
-		i, err := grn.Parse(row.InstanceGrn)
+		i, err := grn.Parse(row.Grn)
 		if err != nil {
-			return nil, errorx.Wrap(err, "an instance that names its runs", errorx.KindInternal)
+			return nil, errorx.Wrap(err, "what names its runs", errorx.KindInternal)
 		}
 		since[i] = row.Since.Time
 	}
 	return since, nil
+}
+
+// ForgetInstance implements botrun.Holder.
+func (s *Store) ForgetInstance(ctx context.Context, org, instance grn.GRN) error {
+	return s.forget(ctx, db.RecordForgottenParams{OrgGrn: org.String(), Kind: "apps", Item: instance.String()},
+		func(q *db.Queries) (int64, error) { return q.ForgetInstance(ctx, instance.String()) })
+}
+
+// ForgetBot implements botrun.Holder.
+func (s *Store) ForgetBot(ctx context.Context, org, bot, owner grn.GRN) error {
+	return s.forget(ctx, db.RecordForgottenParams{OrgGrn: org.String(), Kind: "bots", Item: bot.String()},
+		func(q *db.Queries) (int64, error) {
+			return q.ForgetBot(ctx, db.ForgetBotParams{BotGrn: bot.String(), OwnerGrn: owner.String()})
+		})
+}
+
+// forget deletes by drop and records change where that was a row, in one
+// transaction.
+func (s *Store) forget(ctx context.Context, change db.RecordForgottenParams, drop func(*db.Queries) (int64, error)) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		n, err := drop(q)
+		if err != nil {
+			return pgxerr.Classify(err, "forget that runs are named", nil, nil)
+		}
+		if n == 0 {
+			return nil
+		}
+		return pgxerr.Classify(q.RecordForgotten(ctx, change), "record that runs are forgotten", nil, nil)
+	})
 }
 
 // Begun implements botrun.Holder.
