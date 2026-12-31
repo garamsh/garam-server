@@ -311,6 +311,16 @@ func TestInstance_UpdateChangesOnlyTheDetailsGivenAndDeleteRemovesIt(t *testing.
 	rec = f.do(t, "GET", path, "", owner)
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.Equal(t, updated, decodeBody[apigen.Instance](t, rec))
+	assert.Nil(t, updated.NamesRunsSince)
+
+	named, err := grn.Parse(created.Grn)
+	require.NoError(t, err)
+	since := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
+	f.server.WithBotRuns(&heldRuns{since: map[grn.GRN]time.Time{named: since}})
+	updated.NamesRunsSince = &since
+	assert.Equal(t, []apigen.Instance{updated}, decodeBody[[]apigen.Instance](t, f.do(t, "GET", connectorPath(slug)+"/instances", "", owner)))
+	assert.Equal(t, updated, decodeBody[apigen.Instance](t, f.do(t, "GET", path, "", owner)))
+	assert.Equal(t, updated, decodeBody[apigen.Instance](t, f.do(t, "PATCH", path, `{"kind":"pc"}`, owner)))
 
 	rec = f.do(t, "DELETE", path, "", owner)
 	require.Equal(t, http.StatusNoContent, rec.Code)

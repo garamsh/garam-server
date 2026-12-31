@@ -21,6 +21,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
 	"github.com/garamsh/garam-server/platform/internal/identity"
@@ -114,18 +115,19 @@ func (d *placedBot) BotPlace(context.Context, grn.GRN) (grn.GRN, error) {
 
 func serveDelegated(t *testing.T, sessions deskSessions, off bool) delegatedServer {
 	t.Helper()
-	return serveDelegatedWith(t, sessions, off, "iam:message.send")
+	return serveDelegatedWith(t, sessions, off, nil, "iam:message.send")
 }
 
-// serveDelegatedWith is serveDelegated for a token granted scope.
-func serveDelegatedWith(t *testing.T, sessions deskSessions, off bool, scope ...string) delegatedServer {
+// serveDelegatedWith is serveDelegated for a token granted scope, whose
+// listener reads the runs of bots from runs.
+func serveDelegatedWith(t *testing.T, sessions deskSessions, off bool, runs botrun.Runs, scope ...string) delegatedServer {
 	t.Helper()
 	signing := newMachineKey(t)
 	store, declared := dpoptest.NewStore(nil), &placedBot{}
 	proofs := dpop.NewVerifier(store, nil)
 	issuer, err := identity.NewIssuer(garamIdentifier, signing, sessions, nil,
 		identity.WithDPoP(proofs), identity.WithBotOwners(noRegistrations{}, noMembers{}, personalBots{off: off}),
-		identity.WithDevices(connectedInstances{}), identity.WithPlacedBots(declared))
+		identity.WithDevices(connectedInstances{}), identity.WithPlacedBots(declared), identity.WithRuns(runs))
 	require.NoError(t, err)
 	key := dpoptest.NewKey(t)
 	// The token is issued while everything stands and read after the
@@ -283,7 +285,7 @@ func TestBotRoutes_ADelegatedTokenIsHeldToTheActionOfTheRoute(t *testing.T) {
 		"post": {"/messages", `{"recipient":"` + deskOtherPeer.String() + `","idempotencyKey":"k-1","body":"hello"}`},
 	}
 	for name, route := range routes {
-		d := serveDelegatedWith(t, deskSessions{}, false, "iam:document.read")
+		d := serveDelegatedWith(t, deskSessions{}, false, nil, "iam:document.read")
 		status, body, challenge := d.do(t, http.MethodPost, route.path, route.body, d.key)
 		assert.Equal(t, http.StatusForbidden, status, name+": "+body)
 		assert.Equal(t, `DPoP error="insufficient_scope"`, challenge, name)
@@ -341,7 +343,7 @@ func TestReportBotPresence_ADeclaredBotSaysItIsHereWithItsDelegatedToken(t *test
 	presenceOf := func(g grn.GRN) string { return "/bots/" + url.PathEscape(g.String()) + "/presence" }
 	const working = `{"status":"working"}`
 	// The token is granted no action the report could ask for.
-	d := serveDelegatedWith(t, deskSessions{}, false, "iam:document.read")
+	d := serveDelegatedWith(t, deskSessions{}, false, nil, "iam:document.read")
 	d.declared.live = true
 	d.token = d.clusterToken
 
@@ -380,4 +382,33 @@ func TestReportBotPresence_ADeclaredBotSaysItIsHereWithItsDelegatedToken(t *test
 	assert.Equal(t, http.StatusUnauthorized, status, "a bot that was deleted")
 
 	assert.Len(t, d.records.presence, 1, "none of the refused was kept")
+}
+
+// namingPlaces is the runs of places that all name them, none of which
+// stands.
+type namingPlaces struct{ botrun.Runs }
+
+func (namingPlaces) Standing(context.Context, string, grn.GRN, botrun.Place) (botrun.Standing, error) {
+	return botrun.Standing{}, botrun.ErrOver
+}
+func (namingPlaces) Names(context.Context, botrun.Place) (bool, error) { return true, nil }
+func (namingPlaces) Named(context.Context, botrun.Place) error         { return nil }
+
+// TestBotRun_ATokenWithoutARunOpensTheProcesssRoutesAlone holds ADR-0475
+// decision 3: from an instance that names its runs, a cluster bot's token
+// that names none still polls, since the process has it before a run,
+// and posts nothing.
+func TestBotRun_ATokenWithoutARunOpensTheProcesssRoutesAlone(t *testing.T) {
+	d := serveDelegatedWith(t, deskSessions{}, false, namingPlaces{}, "iam:message.send")
+	d.token, d.declared.live = d.clusterToken, true
+
+	status, _, _ := d.do(t, http.MethodPost, mailboxOf(clusterBot), "", d.key)
+	assert.Equal(t, http.StatusNoContent, status)
+
+	status, body, challenge := d.do(t, http.MethodPost, "/messages",
+		`{"recipient":"`+clusterPeer.String()+`","idempotencyKey":"k-1","body":"hello"}`, d.key)
+	assert.Equal(t, http.StatusForbidden, status, body)
+	assert.Contains(t, body, `"reason":"bot.no_run"`)
+	assert.Empty(t, challenge, "another proof or token of the same kind would not help")
+	assert.Len(t, d.messages.calls, 1, "the poll alone reached the messages")
 }

@@ -9,6 +9,7 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/audit"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/message"
@@ -370,7 +371,7 @@ func (s *Server) actingBot(r *http.Request) (grn.GRN, error) {
 // credentialBot is the bot whose credential token is, held to what a
 // bot's token is (ADR-0362 decision 9): a bot whose owner may not act,
 // or that is switched off, is refused as a credential that is not
-// valid.
+// valid, and one whose owner began a run of it with [botrun.ErrNone].
 func (s *Server) credentialBot(ctx context.Context, token string) (grn.GRN, error) {
 	bot, err := s.registrations.Authenticate(ctx, registration.HashCredential(token))
 	if err != nil {
@@ -384,6 +385,16 @@ func (s *Server) credentialBot(ctx context.Context, token string) (grn.GRN, erro
 	case errors.Is(err, identity.ErrNotDelegable), errors.Is(err, identity.ErrBotSwitchedOff):
 		return grn.GRN{}, registration.ErrCredentialInvalid
 	case err != nil:
+		return grn.GRN{}, err
+	}
+	if s.runs == nil {
+		return bot, nil
+	}
+	begun, err := s.runs.Begun(ctx, bot)
+	if err == nil && begun {
+		err = botrun.ErrNone
+	}
+	if err != nil {
 		return grn.GRN{}, err
 	}
 	return bot, nil

@@ -1,0 +1,518 @@
+package integration_test
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	machinegen "github.com/garamsh/garam-server/platform/api/machine"
+	"github.com/garamsh/garam-server/platform/internal/authn"
+	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
+	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
+	"github.com/garamsh/garam-server/platform/internal/dpop"
+	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
+	dpoppg "github.com/garamsh/garam-server/platform/internal/dpop/postgres"
+	"github.com/garamsh/garam-server/platform/internal/identity"
+	"github.com/garamsh/garam-server/platform/internal/operator"
+	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+// botRunWorld is an organization with a registered bot and a session of its
+// owner's desktop.
+type botRunWorld struct {
+	registrationWorld
+	t       *testing.T
+	runs    *botrunpg.Store
+	bot     grn.GRN
+	session string
+}
+
+func newBotRunWorld(t *testing.T, name string) botRunWorld {
+	t.Helper()
+	w := botRunWorld{registrationWorld: newRegistrationWorld(t, name), t: t}
+	w.runs = botrunpg.New(w.pool)
+	w.bot = activeRegistration(t, w.registrationWorld, w.owner).GRN
+	w.session = w.signIn(name)
+	return w
+}
+
+// signIn is the ID of a new session of the owner.
+func (w botRunWorld) signIn(token string) string {
+	w.t.Helper()
+	sessions := authnpg.NewSessionStore(w.pool)
+	require.NoError(w.t, sessions.Create(w.t.Context(), token, &authn.Session{
+		User: w.owner, CreatedAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour), Kind: authn.SessionBrowser,
+	}))
+	kept, err := sessions.Get(w.t.Context(), token)
+	require.NoError(w.t, err)
+	return kept.ID
+}
+
+func (w botRunWorld) beginning() botrun.Beginning {
+	return botrun.Beginning{Org: w.org, Bot: w.bot, Owner: w.owner, Session: w.session, Request: uuid.NewString()}
+}
+
+func (w botRunWorld) begin(b botrun.Beginning) botrun.Standing {
+	w.t.Helper()
+	run, err := w.runs.Begin(w.t.Context(), b)
+	require.NoError(w.t, err)
+	return run
+}
+
+// standing is what a token naming run is read as from the session.
+func (w botRunWorld) standing(run string) (botrun.Standing, error) {
+	return w.runs.Standing(w.t.Context(), run, w.bot, botrun.Place{Session: w.session})
+}
+
+// quiet has run be unrenewed for longer than it may.
+func (w botRunWorld) quiet(run string) {
+	w.t.Helper()
+	execSQL(w.t, w.pool, `UPDATE bot_runs SET renewed_at = now() - interval '121 seconds' WHERE id = $1`, run)
+}
+
+// runEnded is how the run id ended, empty for one that is open.
+func runEnded(t *testing.T, w registrationWorld, id string) string {
+	t.Helper()
+	var ended string
+	require.NoError(t, w.pool.QueryRow(t.Context(), `SELECT coalesce(ended, '') FROM bot_runs WHERE id = $1`, id).Scan(&ended))
+	return ended
+}
+
+func TestBotRun_ItStandsForItsBotAndItsPlaceAlone(t *testing.T) {
+	w := newBotRunWorld(t, "runplace")
+	run := w.begin(w.beginning())
+	assert.Equal(t, botrun.Standing{ID: run.ID, Kind: botrun.KindOwner}, run)
+	got, err := w.standing(run.ID)
+	require.NoError(t, err)
+	assert.Equal(t, run, got)
+
+	for name, read := range map[string]struct {
+		id  string
+		bot grn.GRN
+		at  botrun.Place
+	}{
+		"another bot":      {run.ID, grnOf("bot", "other"), botrun.Place{Session: w.session}},
+		"another session":  {run.ID, w.bot, botrun.Place{Session: w.signIn("runplace-2")}},
+		"an instance":      {run.ID, w.bot, botrun.Place{Instance: grnOf("instance", "i")}},
+		"a run never made": {uuid.NewString(), w.bot, botrun.Place{Session: w.session}},
+		"no ID":            {"run", w.bot, botrun.Place{Session: w.session}},
+	} {
+		_, err := w.runs.Standing(t.Context(), read.id, read.bot, read.at)
+		assert.ErrorIs(t, err, botrun.ErrOver, name)
+	}
+	var askers []string
+	require.NoError(t, w.pool.QueryRow(t.Context(),
+		`SELECT array_agg(who_grn) FROM bot_run_askers WHERE run_id = $1`, run.ID).Scan(&askers))
+	assert.Equal(t, []string{w.owner.String()}, askers)
+}
+
+// The service a token is for is told of its run, and of no token once
+// the run is over.
+func TestBotRun_AServiceIsToldTheRunOfAToken(t *testing.T) {
+	w := newBotRunWorld(t, "runintrospect")
+	key := dpoptest.NewKey(t).Thumbprint(t)
+	issuer, err := identity.NewIssuer(issuerURL, delegatedKey(t), authnpg.NewSessionStore(w.pool), nil,
+		identity.WithDPoP(dpop.NewVerifier(dpoppg.New(w.pool), nil)), identity.WithRuns(w.runs),
+		identity.WithBotOwners(registrationpg.New(w.pool, keySpace(t, w.pool)), orgpg.New(w.pool), botrecordpg.New(w.pool)))
+	require.NoError(t, err)
+	run := w.begin(w.beginning())
+	issued, err := issuer.IssueDelegation(t.Context(), identity.Delegation{
+		Owner: w.owner, Bot: w.bot, Audience: identity.AudienceCodehub, Scope: []string{"codehub:repo.read"},
+		ClientID: "desktop", SessionID: w.session, KeyThumbprint: key, Lifetime: time.Minute, BotRun: run.ID,
+	})
+	require.NoError(t, err)
+
+	private := serviceKey(t)
+	stack := &issuerStack{deviceStack: &deviceStack{pool: w.pool}, keys: identity.ServiceKeys{codehubSlug: {publicKey(t, private)}}}
+	listener, codehub := stack.machineListener(t, issuer), installationOf(w.org.Identifier, codehubSlug)
+	introspected := func() machinegen.Introspection {
+		status, body := post(t, listener+"/oauth/introspect", url.Values{
+			"token": {issued.Token}, "client_id": {codehub.String()}, "dpop_jkt": {key},
+			"client_assertion":      {principalAssertion(t, private, codehub, "")},
+			"client_assertion_type": {operator.ClientAssertionTypeJWT},
+		})
+		require.Equal(t, http.StatusOK, status, body)
+		var got machinegen.Introspection
+		require.NoError(t, json.Unmarshal([]byte(body), &got))
+		return got
+	}
+	got := introspected()
+	require.NotNil(t, got.BotRun)
+	assert.Equal(t, run.ID, got.BotRun.String())
+
+	require.NoError(t, w.runs.End(t.Context(), run.ID, w.bot, w.session, botrun.EndedStopped))
+	assert.False(t, introspected().Active)
+}
+
+func TestBotRun_ARequestSentAgainMakesNoSecondRun(t *testing.T) {
+	w := newBotRunWorld(t, "runagain")
+	b := w.beginning()
+	made := make([]string, 8)
+	var all sync.WaitGroup
+	for i := range made {
+		all.Go(func() {
+			run, err := w.runs.Begin(context.Background(), b)
+			if assert.NoError(t, err) {
+				made[i] = run.ID
+			}
+		})
+	}
+	all.Wait()
+	for _, id := range made {
+		assert.Equal(t, made[0], id)
+	}
+
+	marked := b
+	marked.Outside = true
+	_, err := w.runs.Begin(t.Context(), marked)
+	assert.ErrorIs(t, err, botrun.ErrState, "the run it made has no mark")
+	later := b
+	later.After = uuid.NewString()
+	_, err = w.runs.Begin(t.Context(), later)
+	assert.ErrorIs(t, err, botrun.ErrState, "the run it made goes on in place of none")
+
+	require.NoError(t, w.runs.End(t.Context(), made[0], w.bot, w.session, botrun.EndedDone))
+	run := w.begin(b)
+	assert.Equal(t, made[0], run.ID)
+	assert.True(t, run.Stopping, "what it made is over, and is not begun again")
+	_, err = w.standing(run.ID)
+	assert.ErrorIs(t, err, botrun.ErrOver)
+}
+
+func TestBotRun_OneRunGoesOnInPlaceOfOneThatWasCutOff(t *testing.T) {
+	w := newBotRunWorld(t, "runafter")
+	outside := w.beginning()
+	outside.Outside = true
+	before := w.begin(outside)
+	next := w.beginning()
+	next.After = before.ID
+	_, err := w.runs.Begin(t.Context(), next)
+	require.ErrorIs(t, err, botrun.ErrState, "it still goes on")
+
+	w.quiet(before.ID)
+	elsewhere := next
+	elsewhere.Session = w.signIn("runafter-2")
+	_, err = w.runs.Begin(t.Context(), elsewhere)
+	require.ErrorIs(t, err, botrun.ErrNotFound, "another session has no such run")
+
+	// Both are sent at once, and then the first again.
+	requests := []botrun.Beginning{next, next, next, next}
+	made := make([]string, len(requests))
+	var all sync.WaitGroup
+	for i, b := range requests {
+		all.Go(func() {
+			run, err := w.runs.Begin(context.Background(), b)
+			if assert.NoError(t, err) {
+				made[i] = run.ID
+				assert.True(t, run.Outside, "the mark is taken along")
+			}
+		})
+	}
+	all.Wait()
+	for _, id := range made {
+		assert.Equal(t, made[0], id)
+	}
+	assert.NotEqual(t, before.ID, made[0])
+
+	twice := w.beginning()
+	twice.After = before.ID
+	_, err = w.runs.Begin(t.Context(), twice)
+	assert.ErrorIs(t, err, botrun.ErrState, "one goes on in place of it already")
+}
+
+func TestBotRun_NoneGoesOnInPlaceOfOneThatEndedOtherwise(t *testing.T) {
+	w := newBotRunWorld(t, "runafterend")
+	for _, how := range []botrun.Ending{
+		botrun.EndedDone, botrun.EndedFailed, botrun.EndedStopped, botrun.EndedNotBegun, botrun.EndedNotChosen,
+	} {
+		run := w.begin(w.beginning())
+		require.NoError(t, w.runs.End(t.Context(), run.ID, w.bot, w.session, how))
+		assert.Equal(t, string(how), runEnded(t, w.registrationWorld, run.ID))
+		next := w.beginning()
+		next.After = run.ID
+		_, err := w.runs.Begin(t.Context(), next)
+		assert.ErrorIs(t, err, botrun.ErrState, "%s", how)
+	}
+
+	stopped := w.begin(w.beginning())
+	execSQL(t, w.pool, `UPDATE bot_runs SET stop_at = now() WHERE id = $1`, stopped.ID)
+	require.NoError(t, w.runs.End(t.Context(), stopped.ID, w.bot, w.session, botrun.EndedCutOff))
+	next := w.beginning()
+	next.After = stopped.ID
+	_, err := w.runs.Begin(t.Context(), next)
+	assert.ErrorIs(t, err, botrun.ErrState, "it was told to stop")
+}
+
+func TestBotRun_ItIsOverOnceItIsNotRenewed(t *testing.T) {
+	w := newBotRunWorld(t, "runrenew")
+	run := w.begin(w.beginning())
+	execSQL(t, w.pool, `UPDATE bot_runs SET renewed_at = now() - interval '100 seconds' WHERE id = $1`, run.ID)
+	got, err := w.runs.Renew(t.Context(), run.ID, w.bot, w.session, true)
+	require.NoError(t, err)
+	assert.True(t, got.Outside)
+	got, err = w.runs.Renew(t.Context(), run.ID, w.bot, w.session, false)
+	require.NoError(t, err)
+	assert.True(t, got.Outside, "saying nothing takes no mark back")
+	var fresh bool
+	require.NoError(t, w.pool.QueryRow(t.Context(),
+		`SELECT renewed_at > now() - interval '60 seconds' FROM bot_runs WHERE id = $1`, run.ID).Scan(&fresh))
+	assert.True(t, fresh)
+
+	_, err = w.runs.Renew(t.Context(), run.ID, w.bot, w.signIn("runrenew-2"), false)
+	assert.ErrorIs(t, err, botrun.ErrNotFound, "another session's")
+
+	w.quiet(run.ID)
+	_, err = w.standing(run.ID)
+	assert.ErrorIs(t, err, botrun.ErrOver)
+	_, err = w.runs.Renew(t.Context(), run.ID, w.bot, w.session, false)
+	assert.ErrorIs(t, err, botrun.ErrOver, "one that went quiet does not come back")
+}
+
+func TestBotRun_AStopHasThirtySeconds(t *testing.T) {
+	w := newBotRunWorld(t, "runstop")
+	run := w.begin(w.beginning())
+	execSQL(t, w.pool, `UPDATE bot_runs SET stop_at = now() - interval '20 seconds' WHERE id = $1`, run.ID)
+	got, err := w.runs.Renew(t.Context(), run.ID, w.bot, w.session, false)
+	require.NoError(t, err)
+	assert.True(t, got.Stopping)
+	execSQL(t, w.pool, `UPDATE bot_runs SET stop_at = now() - interval '31 seconds' WHERE id = $1`, run.ID)
+	_, err = w.standing(run.ID)
+	assert.ErrorIs(t, err, botrun.ErrOver)
+	_, err = w.runs.Renew(t.Context(), run.ID, w.bot, w.session, false)
+	assert.ErrorIs(t, err, botrun.ErrOver)
+}
+
+func TestBotRun_AnEndStaysAndIsTheSessionsOwn(t *testing.T) {
+	w := newBotRunWorld(t, "runend")
+	run := w.begin(w.beginning())
+	assert.ErrorIs(t, w.runs.End(t.Context(), run.ID, w.bot, w.signIn("runend-2"), botrun.EndedDone), botrun.ErrNotFound)
+	assert.ErrorIs(t, w.runs.End(t.Context(), run.ID, grnOf("bot", "other"), w.session, botrun.EndedDone), botrun.ErrNotFound)
+	assert.Empty(t, runEnded(t, w.registrationWorld, run.ID))
+
+	require.NoError(t, w.runs.End(t.Context(), run.ID, w.bot, w.session, botrun.EndedDone))
+	require.NoError(t, w.runs.End(t.Context(), run.ID, w.bot, w.session, botrun.EndedFailed))
+	assert.Equal(t, "done", runEnded(t, w.registrationWorld, run.ID))
+	_, err := w.standing(run.ID)
+	assert.ErrorIs(t, err, botrun.ErrOver)
+}
+
+// Whatever writes the row, the mark is not lowered and an end is not
+// undone.
+func TestBotRun_TheRowGoesForwardAlone(t *testing.T) {
+	w := newBotRunWorld(t, "runforward")
+	b := w.beginning()
+	b.Outside = true
+	run := w.begin(b)
+	for name, write := range map[string]string{
+		"the mark is taken back": `UPDATE bot_runs SET outside = false WHERE id = $1`,
+		"it is begun again":      `UPDATE bot_runs SET ended_at = NULL, ended = NULL WHERE id = $1`,
+		"it ended otherwise":     `UPDATE bot_runs SET ended = 'stopped' WHERE id = $1`,
+	} {
+		if !strings.Contains(write, "outside") {
+			require.NoError(t, w.runs.End(t.Context(), run.ID, w.bot, w.session, botrun.EndedDone))
+		}
+		_, err := w.pool.Exec(t.Context(), write, run.ID)
+		assert.Error(t, err, name)
+	}
+}
+
+// The bot's own credential and the session are held to naming a run from
+// the first one on, and nothing else is.
+func TestBotRun_ThePlaceAndTheBotNameTheirRunsFromTheFirstOn(t *testing.T) {
+	w := newBotRunWorld(t, "runnames")
+	at, other := botrun.Place{Session: w.session}, botrun.Place{Session: w.signIn("runnames-2")}
+	secondBot := activeRegistration(t, w.registrationWorld, w.sender).GRN
+	names := func(p botrun.Place) bool {
+		held, err := w.runs.Names(t.Context(), p)
+		require.NoError(t, err)
+		return held
+	}
+	begun := func(bot grn.GRN) bool {
+		held, err := w.runs.Begun(t.Context(), bot)
+		require.NoError(t, err)
+		return held
+	}
+	assert.False(t, names(at))
+	assert.False(t, begun(w.bot))
+
+	w.begin(w.beginning())
+	w.begin(w.beginning())
+	assert.True(t, names(at))
+	assert.True(t, begun(w.bot))
+	assert.False(t, names(other))
+	assert.False(t, begun(secondBot))
+
+	require.NoError(t, w.runs.Named(t.Context(), other))
+	require.NoError(t, w.runs.Named(t.Context(), other), "it is kept once")
+	assert.True(t, names(other))
+	require.NoError(t, w.runs.Named(t.Context(), botrun.Place{Session: uuid.NewString()}), "a session that went")
+
+	instance := instancesOf(t, w.pool, installConnector(t, w.registrationWorld), 1)[0]
+	assert.False(t, names(botrun.Place{Instance: instance}))
+	since, err := w.runs.Since(t.Context(), []grn.GRN{instance})
+	require.NoError(t, err)
+	assert.Empty(t, since)
+	require.NoError(t, w.runs.Named(t.Context(), botrun.Place{Instance: instance}))
+	assert.True(t, names(botrun.Place{Instance: instance}))
+	since, err = w.runs.Since(t.Context(), []grn.GRN{instance, grnOf("instance", "none")})
+	require.NoError(t, err)
+	require.Len(t, since, 1)
+	assert.WithinDuration(t, time.Now(), since[instance], time.Minute)
+}
+
+func TestBotRun_TheSweepEndsWhatNobodyHolds(t *testing.T) {
+	w := newBotRunWorld(t, "runsweep")
+	held, quiet, stopping, stopped := w.begin(w.beginning()), w.begin(w.beginning()), w.begin(w.beginning()), w.begin(w.beginning())
+	w.quiet(quiet.ID)
+	execSQL(t, w.pool, `UPDATE bot_runs SET stop_at = now() - interval '20 seconds' WHERE id = $1`, stopping.ID)
+	execSQL(t, w.pool, `UPDATE bot_runs SET stop_at = now() - interval '31 seconds' WHERE id = $1`, stopped.ID)
+	gone := w.beginning()
+	gone.Session = w.signIn("runsweep-2")
+	left := w.begin(gone)
+	execSQL(t, w.pool, `DELETE FROM sessions WHERE id = $1`, gone.Session)
+
+	require.NoError(t, w.runs.EndQuiet(t.Context()))
+	for _, tc := range []struct{ name, id, want string }{
+		{"renewed", held.ID, ""}, {"quiet", quiet.ID, "cut_off"}, {"just told to stop", stopping.ID, ""},
+		{"told to stop", stopped.ID, "stopped"}, {"its session went", left.ID, "cut_off"},
+	} {
+		assert.Equal(t, tc.want, runEnded(t, w.registrationWorld, tc.id), tc.name)
+	}
+
+	next := w.beginning()
+	next.After = quiet.ID
+	run := w.begin(next)
+	execSQL(t, w.pool, `ALTER TABLE bot_runs DISABLE TRIGGER bot_runs_only_forward`)
+	execSQL(t, w.pool, `UPDATE bot_runs SET ended_at = now() - interval '91 days' WHERE id = $1`, quiet.ID)
+	execSQL(t, w.pool, `UPDATE bot_runs SET ended_at = now() - interval '89 days' WHERE id = $1`, stopped.ID)
+	execSQL(t, w.pool, `ALTER TABLE bot_runs ENABLE TRIGGER bot_runs_only_forward`)
+	require.NoError(t, w.runs.Forget(t.Context()))
+	var kept []string
+	require.NoError(t, w.pool.QueryRow(t.Context(), `SELECT array_agg(id::text) FROM bot_runs WHERE org_grn = $1`, w.org.String()).Scan(&kept))
+	assert.ElementsMatch(t, []string{held.ID, stopping.ID, stopped.ID, left.ID, run.ID}, kept)
+}
+
+// place is the instance the bot is placed on.
+func (w workWorld) place() grn.GRN {
+	w.t.Helper()
+	var instance string
+	require.NoError(w.t, w.pool.QueryRow(w.t.Context(),
+		`SELECT instance_grn FROM placed_bots WHERE grn = $1`, w.bot.String()).Scan(&instance))
+	at, err := grn.Parse(instance)
+	require.NoError(w.t, err)
+	return at
+}
+
+// chatRun is what a token naming run is read as from the bot's cluster.
+func (w workWorld) chatRun(run string) (botrun.Standing, error) {
+	w.t.Helper()
+	return botrunpg.New(w.pool).Standing(w.t.Context(), run, w.bot, botrun.Place{Instance: w.place()})
+}
+
+// A connector is told of the runs of a bot placed on it, now, and that
+// one told to stop does not stand.
+func TestBotRun_AConnectorIsToldWhetherItStands(t *testing.T) {
+	w := newWorkWorld(t, "chatrunstands")
+	at, runs := w.place(), botrunpg.New(w.pool)
+	stands, err := runs.Stands(t.Context(), w.turn.Run, w.bot, at)
+	require.NoError(t, err)
+	assert.True(t, stands)
+	for name, asked := range map[string]struct {
+		id      string
+		bot, at grn.GRN
+	}{
+		"never made": {uuid.NewString(), w.bot, at}, "no ID": {"run", w.bot, at},
+		"another bot": {w.turn.Run, grnOf("bot", "other"), at}, "another instance": {w.turn.Run, w.bot, grnOf("instance", "other")},
+	} {
+		_, err := runs.Stands(t.Context(), asked.id, asked.bot, asked.at)
+		assert.ErrorIs(t, err, botrun.ErrNotFound, name)
+	}
+
+	require.NoError(t, w.works.Stop(t.Context(), w.org, w.owner, w.message(w.turn)))
+	stands, err = runs.Stands(t.Context(), w.turn.Run, w.bot, at)
+	require.NoError(t, err)
+	assert.False(t, stands, "told to stop")
+
+	execSQL(t, w.pool, `INSERT INTO instances (grn, installation_grn, org_grn, name, description, kind, created_by, created_at)
+		SELECT grn || 'x', installation_grn, org_grn, 'other', '', kind, created_by, now() FROM instances WHERE grn = $1`, at.String())
+	execSQL(t, w.pool, `UPDATE bot_declarations SET instance_grn = instance_grn || 'x' WHERE id = $1`, w.bot.Identifier)
+	_, err = runs.Stands(t.Context(), w.turn.Run, w.bot, at)
+	assert.ErrorIs(t, err, botrun.ErrNotFound, "it is placed on another instance")
+	execSQL(t, w.pool, `UPDATE bot_declarations SET instance_grn = $2 WHERE id = $1`, w.bot.Identifier, at.String())
+
+	execSQL(t, w.pool, `UPDATE bot_declarations SET tombstoned = true, object = NULL WHERE id = $1`, w.bot.Identifier)
+	_, err = runs.Stands(t.Context(), w.turn.Run, w.bot, at)
+	assert.ErrorIs(t, err, botrun.ErrNotFound, "its declaration went")
+}
+
+// The connector reaches the route that tells it.
+func TestBotRun_TheConnectorReachesTheRouteThatTellsIt(t *testing.T) {
+	var reaches bool
+	require.NoError(t, pool(t).QueryRow(t.Context(),
+		`SELECT 'GET /bots/{bot}/runs/{run}' = ANY (machine_operations) FROM apps WHERE slug = $1`, connectorSlug).Scan(&reaches))
+	assert.True(t, reaches)
+}
+
+func TestBotRun_AChatTurnsRunLivesAsLongAsItsHandOut(t *testing.T) {
+	for name, tc := range map[string]struct {
+		end  func(w workWorld)
+		want string
+	}{
+		"answered":   {func(w workWorld) { require.NoError(w.t, w.chats.CompleteTurn(w.t.Context(), w.bot, w.turn.Cursor)) }, "done"},
+		"given back": {func(w workWorld) { require.NoError(w.t, w.chats.UnclaimTurn(w.t.Context(), w.bot, w.turn.Cursor)) }, "not_begun"},
+		"refused":    {func(w workWorld) { require.NoError(w.t, w.chats.RefuseTurn(w.t.Context(), w.bot, w.turn.ID)) }, "not_begun"},
+		"deleted":    {func(w workWorld) { execSQL(w.t, w.pool, `DELETE FROM bot_chat_turns WHERE id = $1`, w.turn.ID) }, "stopped"},
+		"stopped and completed": {func(w workWorld) {
+			require.NoError(w.t, w.works.Stop(w.t.Context(), w.org, w.owner, w.message(w.turn)))
+			require.NoError(w.t, w.chats.CompleteTurn(w.t.Context(), w.bot, w.turn.Cursor))
+		}, "stopped"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorkWorld(t, "chatrun"+strings.ReplaceAll(name, " ", ""))
+			run, err := w.chatRun(w.turn.Run)
+			require.NoError(t, err)
+			assert.Equal(t, botrun.Standing{ID: w.turn.Run, Kind: botrun.KindChat}, run)
+
+			tc.end(w)
+			assert.Equal(t, tc.want, runEnded(t, w.registrationWorld, w.turn.Run))
+			_, err = w.chatRun(w.turn.Run)
+			assert.ErrorIs(t, err, botrun.ErrOver)
+		})
+	}
+}
+
+func TestBotRun_AChatTurnHandedOutAgainHasAnotherRun(t *testing.T) {
+	w := newWorkWorld(t, "chatrunagain")
+	execSQL(t, w.pool, `UPDATE bot_chat_turns SET claim_expires_at = now() - interval '1 second' WHERE id = $1`, w.turn.ID)
+	again, err := w.chats.ClaimTurn(t.Context(), w.bot, "key-2")
+	require.NoError(t, err)
+	require.Equal(t, w.turn.ID, again.ID)
+	assert.NotEqual(t, w.turn.Run, again.Run)
+	assert.Equal(t, "cut_off", runEnded(t, w.registrationWorld, w.turn.Run))
+	_, err = w.chatRun(again.Run)
+	assert.NoError(t, err)
+}
+
+func TestBotRun_AStoppedChatTurnTellsItsRunToStop(t *testing.T) {
+	w := newWorkWorld(t, "chatrunstop")
+	require.NoError(t, w.works.Stop(t.Context(), w.org, w.owner, w.message(w.turn)))
+	run, err := w.chatRun(w.turn.Run)
+	require.NoError(t, err)
+	assert.True(t, run.Stopping)
+	execSQL(t, w.pool, `UPDATE bot_runs SET stop_at = now() - interval '31 seconds' WHERE id = $1`, w.turn.Run)
+	_, err = w.chatRun(w.turn.Run)
+	assert.ErrorIs(t, err, botrun.ErrOver)
+}

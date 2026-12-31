@@ -574,6 +574,52 @@ decides the target and garam ADR-0367 the client's side.
   device's access token and a fresh bot assertion. An X.509-SVID is not taken: it would need mutual TLS on
   the machine listener, whose callers present bearer tokens.
 
+## The run a bot's token is for
+
+**Built in part: a run of a chat turn or of the owner's own, the claim
+and its checks. A run for a row of the Inbox is not built, and neither is
+`forgetInstanceBotRuns`** ([ADR-0475](./adr/0475-a-bots-run-is-a-row-garam-makes-that-says-who-asked-and-whether-outside-words-are-in-it-and-one-rule-over-the-inbox-starts-a-clusters-bot.md) decisions 1 to 3 and 11).
+`platform/internal/botrun` holds the rows, and `identity.Issuer` reads
+them.
+
+- **A row of `bot_runs` is one piece of work a bot is at**: whose, at
+  which instance or desktop session, of which kind, whether outside
+  words are in it, and how it ended. It holds no word. Who asked for it
+  is `bot_run_askers`. A trigger refuses to lower the mark or to undo an
+  end, whoever writes.
+- **A chat turn's hand-out makes one**, in the transaction that claims
+  the turn, and `pollBotChat` answers its ID. The run ends with the
+  turn: a trigger on `bot_chat_turns` ends it as the turn completes or
+  is deleted, and tells it to stop as the turn is stopped. A turn handed
+  out again has another run, and the earlier one is cut off.
+- **A desktop begins, renews and ends a run of its owner's bot**
+  (`beginBotRun`, `renewBotRun`, `endBotRun`) with the owner's session
+  and no other credential, and begins and renews none of a bot switched
+  off. The run stands while it is renewed within two minutes. One that
+  was cut off may be gone on from once, by the same session, and its
+  mark is taken along.
+- **A token names its run in the claim `bot_run`**, taken from the
+  assertion. The exchange, each request, a stream's keep-alive and
+  introspection read the row: it is of that bot at that place and has
+  not ended, nor was told to stop 30 seconds ago, or the answer is
+  `bot.run_over`. Introspection answers the run. A run nobody wrote the
+  turn of is given a token for garam's own audience alone.
+- **A place names its runs from the first one on** (`bot_run_places`).
+  An instance or a desktop session that never named one is answered as
+  before, and an instance's record says since when it does
+  (`namesRunsSince`). Afterwards a token without one is refused with
+  `bot.no_run`, and so is the cluster bot's service token (§A declared
+  bot's token), which can name none. The one token issued without a run
+  is the one the bot's process polls, reports and replies with, and it
+  opens those routes alone.
+- **A registered bot's own credential is refused alike** once its owner
+  began a run of that bot, on every route that takes it.
+- **A connector asks whether a run stands** (`getBotRunState`), of the
+  bots placed on its own instance. One told to stop does not.
+- **`serve machine` ends every 30 seconds** what is not renewed, whose
+  place went, or that was told to stop and did not end, and deletes a
+  run 90 days after its end.
+
 ## The issuer
 
 **Built for a CLI session (#1757).**

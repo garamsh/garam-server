@@ -82,6 +82,11 @@ var tableOwners = map[string][]string{
 		"bot_switch_offs",
 		"personal_bots",
 	},
+	"botrun": {
+		"bot_run_askers",
+		"bot_run_places",
+		"bot_runs",
+	},
 	"botwork": {
 		"bot_work_names",
 		"bot_work_pcs",

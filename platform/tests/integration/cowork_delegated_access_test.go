@@ -5,11 +5,7 @@ package integration_test
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
-	"crypto/rsa"
-	"crypto/x509"
 	"encoding/json"
-	"encoding/pem"
 	"io"
 	"net/http"
 	"os"
@@ -34,18 +30,6 @@ import (
 )
 
 const delegatedIdentifier = "https://garam.test/api"
-
-// delegatedKey is the key the case's issuer signs tokens with.
-func delegatedKey(t *testing.T) *signer.Key {
-	t.Helper()
-	private, err := rsa.GenerateKey(rand.Reader, 2048)
-	require.NoError(t, err)
-	der, err := x509.MarshalPKCS8PrivateKey(private)
-	require.NoError(t, err)
-	key, err := signer.ParseKey(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
-	require.NoError(t, err)
-	return key
-}
 
 // deskSessions holds the one session a desktop's delegated tokens
 // stand behind.

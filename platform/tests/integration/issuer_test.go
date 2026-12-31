@@ -60,7 +60,8 @@ type issuerStack struct {
 	codehubID grn.GRN
 }
 
-func newIssuerStack(t *testing.T) *issuerStack {
+// delegatedKey is the key the case's issuer signs tokens with.
+func delegatedKey(t *testing.T) *signer.Key {
 	t.Helper()
 	private, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
@@ -68,7 +69,12 @@ func newIssuerStack(t *testing.T) *issuerStack {
 	require.NoError(t, err)
 	key, err := signer.ParseKey(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
 	require.NoError(t, err)
+	return key
+}
 
+func newIssuerStack(t *testing.T) *issuerStack {
+	t.Helper()
+	key := delegatedKey(t)
 	s := &issuerStack{key: key, globex: "globex"}
 	s.deviceStack = newDeviceStack(t, func(p *pgxpool.Pool, srv *api.Server) {
 		var err error

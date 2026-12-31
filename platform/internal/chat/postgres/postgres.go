@@ -17,6 +17,8 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 
 	"github.com/garamsh/garam-server/platform/internal/botlook"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/chat/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
@@ -617,7 +619,7 @@ func (s *Store) EndSpentTurns(ctx context.Context, bot grn.GRN) error {
 		return pgxerr.Classify(err, "read spent chat turns", nil, nil)
 	}
 	for _, id := range spent {
-		if err := s.endTurn(ctx, bot, id, chat.NoticeUnanswered); err != nil {
+		if err := s.endTurn(ctx, bot, id, chat.NoticeUnanswered, botrun.EndedCutOff); err != nil {
 			return err
 		}
 	}
@@ -630,13 +632,19 @@ func (s *Store) RefuseTurn(ctx context.Context, bot grn.GRN, turn string) error 
 	if err != nil {
 		return chat.ErrNoTurn
 	}
-	return s.endTurn(ctx, bot, pgtype.UUID{Bytes: id, Valid: true}, chat.NoticeNotAllowed)
+	return s.endTurn(ctx, bot, pgtype.UUID{Bytes: id, Valid: true}, chat.NoticeNotAllowed, botrun.EndedNotBegun)
 }
 
 // endTurn completes the turn id, answering it with body where it was
-// still open and unanswered.
-func (s *Store) endTurn(ctx context.Context, bot grn.GRN, id pgtype.UUID, body string) error {
-	return s.sealing(ctx, "end chat turn", func(q *db.Queries, keys seal.Keys) error {
+// still open and unanswered. how is how its run ended, where it has one.
+func (s *Store) endTurn(ctx context.Context, bot grn.GRN, id pgtype.UUID, body string, how botrun.Ending) error {
+	return s.sealingTx(ctx, "end chat turn", func(tx pgx.Tx, q *db.Queries, keys seal.Keys) error {
+		if err := q.HoldChatTurn(ctx, db.HoldChatTurnParams{BotGrn: bot.String(), ID: id}); err != nil {
+			return pgxerr.Classify(err, "hold chat turn", nil, nil)
+		}
+		if err := botrunpg.EndChat(ctx, tx, id, how); err != nil {
+			return err
+		}
 		row, err := q.EndChatTurn(ctx, db.EndChatTurnParams{BotGrn: bot.String(), ID: id})
 		if err != nil {
 			return pgxerr.Classify(err, "end chat turn", chat.ErrNoTurn, nil)
@@ -696,10 +704,18 @@ func (s *Store) UnclaimTurn(ctx context.Context, bot grn.GRN, cursor string) err
 	if err != nil {
 		return chat.ErrStaleTurn
 	}
-	if err := s.q.UnclaimChatTurn(ctx, db.UnclaimChatTurnParams{BotGrn: bot.String(), ClaimID: pgtype.UUID{Bytes: u, Valid: true}}); err != nil {
-		return pgxerr.Classify(err, "unclaim chat turn", nil, nil)
-	}
-	return nil
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		id, err := s.q.WithTx(tx).UnclaimChatTurn(ctx, db.UnclaimChatTurnParams{
+			BotGrn: bot.String(), ClaimID: pgtype.UUID{Bytes: u, Valid: true},
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return pgxerr.Classify(err, "unclaim chat turn", nil, nil)
+		}
+		return botrunpg.EndChat(ctx, tx, id, botrun.EndedNotBegun)
+	})
 }
 
 // EndOrphanedTurns implements chat.Orphans, ending at most
@@ -723,7 +739,7 @@ func (s *Store) EndOrphanedTurns(ctx context.Context) error {
 			failed = append(failed, errorx.Wrap(err, "orphaned chat turn's bot"))
 			continue
 		}
-		if err := s.endTurn(ctx, bot, o.ID, chat.NoticeUnanswered); err != nil {
+		if err := s.endTurn(ctx, bot, o.ID, chat.NoticeUnanswered, botrun.EndedCutOff); err != nil {
 			failed = append(failed, err)
 		}
 	}
@@ -751,7 +767,7 @@ func (s *Store) ClaimTurn(ctx context.Context, bot grn.GRN, holder string) (chat
 		if !unread.Valid {
 			return turn, nil
 		}
-		if err := s.endTurn(ctx, bot, unread, chat.NoticeUnanswered); err != nil {
+		if err := s.endTurn(ctx, bot, unread, chat.NoticeUnanswered, botrun.EndedNotBegun); err != nil {
 			return chat.Turn{}, err
 		}
 	}
@@ -775,7 +791,7 @@ func suggests(ctx context.Context, q *db.Queries, org, person, bot string) (bool
 func (s *Store) claim(ctx context.Context, bot grn.GRN, holder string) (chat.Turn, pgtype.UUID, error) {
 	var turn chat.Turn
 	var unread pgtype.UUID
-	err := s.sealing(ctx, "claim chat turn", func(q *db.Queries, keys seal.Keys) error {
+	err := s.sealingTx(ctx, "claim chat turn", func(tx pgx.Tx, q *db.Queries, keys seal.Keys) error {
 		claim := uuid.New()
 		row, err := q.ClaimChatTurn(ctx, db.ClaimChatTurnParams{
 			ClaimID: pgtype.UUID{Bytes: claim, Valid: true}, Holder: pgtype.Text{String: holder, Valid: true},
@@ -823,8 +839,12 @@ func (s *Store) claim(ctx context.Context, bot grn.GRN, holder string) (chat.Tur
 		if err != nil {
 			return err
 		}
+		run, err := botrunpg.BeginChat(ctx, tx, row.OrgGrn, bot, row.ID, row.SenderGrn)
+		if err != nil {
+			return err
+		}
 		turn = chat.Turn{
-			Context: uuidString(named.ID), Continued: named.Continued,
+			Run: run, Context: uuidString(named.ID), Continued: named.Continued,
 			ID: uuidString(row.ID), Cursor: claim.String(), Attempt: int(row.Attempts),
 			Sender: row.SenderGrn, Message: uuidString(row.MessageID), Body: said.Text,
 			SentAt: row.SentAt.Time, Traceparent: row.Traceparent.String,

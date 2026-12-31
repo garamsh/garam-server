@@ -16,6 +16,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/contact"
@@ -229,6 +230,10 @@ type Server struct {
 	// issuer is garam as an OIDC issuer (ADR-0141); nil registers none
 	// of its three operations, which then answer as an unknown path.
 	issuer *identity.Issuer
+	// runs are the runs of the bots of organizations (ADR-0475); nil
+	// answers their routes unavailable and keeps a registered bot's own
+	// credential accepted, as before there were runs.
+	runs botrun.Holder
 	// feed holds a membership change's answer until the policy service
 	// has applied its role links (ADR-0146); nil waits for nothing.
 	feed policyfeed.Gate
