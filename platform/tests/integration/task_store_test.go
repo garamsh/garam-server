@@ -322,7 +322,10 @@ func TestTaskStore_ACommentIsItsWritersAndSentOnce(t *testing.T) {
 
 	all, err := w.tasks.Comments(ctx, w.org, w.ada.ID, made.ID, "", 10)
 	require.NoError(t, err)
-	assert.Equal(t, []task.Comment{changed}, all)
+	require.Len(t, all, 1)
+	assert.NotEmpty(t, all[0].Next)
+	all[0].Next = ""
+	assert.Equal(t, changed, all[0])
 	got, err := w.tasks.Read(ctx, w.org, w.ada.ID, made.ID)
 	require.NoError(t, err)
 	assert.Equal(t, 1, got.Comments)

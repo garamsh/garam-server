@@ -6,6 +6,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/google/uuid"
+
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
@@ -36,6 +38,10 @@ var (
 	// errTaskReference is a link or an origin nothing can be read behind.
 	errTaskReference = errorx.NewWithCode(errorx.KindNotFound, "task.reference",
 		"there is nothing there the caller may read", nil)
+	// What the contract requires of a write and a body leaves out.
+	errTaskID      = errorx.New(errorx.KindInvalidArgument, "id is required")
+	errTaskVersion = errorx.New(errorx.KindInvalidArgument, "version is required, the task's as it was read")
+	errTaskReaders = errorx.New(errorx.KindInvalidArgument, "readers is required, empty to leave none")
 )
 
 // WithTasks gives the server the store of the base's tasks. A server
@@ -45,10 +51,40 @@ func (s *Server) WithTasks(store task.Repository) *Server {
 	return s
 }
 
+// taskCaller is who a task route acts for, held to action in the
+// organization. A personal bot with its own credential acts for its
+// owner as one with a delegated token does, so that it may do nothing
+// they may not (ADR-0374 decision 4).
+func (s *Server) taskCaller(r *http.Request, orgSlug apigen.Org, action string) (*caller, error) {
+	if delegatedPresented(r) || !botCredentialPresented(r) {
+		return s.coworkAs(r, orgSlug, action, s.actor)
+	}
+	c, err := s.coworkIn(r, orgSlug, s.actor)
+	if err != nil {
+		return nil, err
+	}
+	b, err := s.registrations.Get(r.Context(), c.user.GRN)
+	if err != nil {
+		return nil, err
+	}
+	if b.Owner.ServiceType == user.ServiceType {
+		c.user = &user.User{GRN: c.user.GRN, OnBehalfOf: b.Owner}
+	}
+	// The credential names no scope to hold the action to.
+	allowed, err := s.allows(r, c, c.org, action)
+	if err != nil {
+		return nil, err
+	}
+	if !allowed {
+		return nil, s.denial(r, c, c.org, c.org, action)
+	}
+	return c, nil
+}
+
 // taskCall is who a task route acts for: a member or a bot who holds
 // action in the organization, whose tasks are moved.
 func (s *Server) taskCall(r *http.Request, orgSlug apigen.Org, action string) (*caller, task.Actor, error) {
-	c, err := s.coworkAs(r, orgSlug, action, s.actor)
+	c, err := s.taskCaller(r, orgSlug, action)
 	if err != nil {
 		return nil, task.Actor{}, err
 	}
@@ -80,9 +116,22 @@ func (s *Server) taskActor(r *http.Request, c *caller) (task.Actor, error) {
 	if c.user.OnBehalfOf.ServiceType == user.ServiceType {
 		by.Owner = c.user.OnBehalfOf.String()
 	}
-	by.Admit = func() error { return s.taskBrings.Check(c.org.String() + " " + by.ID) }
-	// A delegated token is for messages only where its scope says so.
-	if !c.user.OnBehalfOf.IsZero() && requireScope(c.user, message.ActionSend) != nil {
+	counted := map[string]bool{}
+	by.Admit = func(who []string) error {
+		for _, w := range who {
+			if counted[w] {
+				continue
+			}
+			if err := s.taskBrings.Check(c.org.String() + " " + by.ID); err != nil {
+				return err
+			}
+			counted[w] = true
+		}
+		return nil
+	}
+	// A delegated token is for messages only where its scope says so. A
+	// bot's own credential names no scope.
+	if delegatedPresented(r) && requireScope(c.user, message.ActionSend) != nil {
 		return by, nil
 	}
 	var err error
@@ -265,6 +314,10 @@ func (s *Server) CreateTask(w http.ResponseWriter, r *http.Request, orgSlug apig
 		writeError(w, err)
 		return
 	}
+	if body.Id == uuid.Nil {
+		writeError(w, errTaskID)
+		return
+	}
 	// No service is asked yet whether a link or an origin may be read,
 	// so none is one the caller may.
 	if body.Links != nil && len(*body.Links) > 0 || chatQuery(body.Origin) != "" {
@@ -316,6 +369,10 @@ func (s *Server) ChangeTask(w http.ResponseWriter, r *http.Request, orgSlug apig
 		writeError(w, err)
 		return
 	}
+	if body.Version < 1 {
+		writeError(w, errTaskVersion)
+		return
+	}
 	t, err := s.tasks.Edit(r.Context(), c.org, by, id, task.Edit{
 		Version: int64(body.Version), Title: body.Title, Text: body.Text, Due: body.Due, Accountable: body.Accountable,
 	})
@@ -345,6 +402,15 @@ func (s *Server) SetTaskReaders(w http.ResponseWriter, r *http.Request, orgSlug 
 	var body apigen.TaskReaders
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)
+		return
+	}
+	// An empty list takes every reader off, so one left out is refused.
+	if body.Readers == nil {
+		writeError(w, errTaskReaders)
+		return
+	}
+	if body.Version < 1 {
+		writeError(w, errTaskVersion)
 		return
 	}
 	t, err := s.tasks.SetReaders(r.Context(), c.org, by, id, body.Readers, int64(body.Version))
@@ -574,7 +640,7 @@ func (s *Server) ListTaskComments(w http.ResponseWriter, r *http.Request, orgSlu
 	var out apigen.TaskCommentList
 	if len(said) > size {
 		said = said[:size]
-		next := said[size-1].Token()
+		next := said[size-1].Next
 		out.NextPageToken = &next
 	}
 	ids := make([]string, 0, len(said))
@@ -603,6 +669,10 @@ func (s *Server) CommentTask(w http.ResponseWriter, r *http.Request, orgSlug api
 	var body apigen.TaskCommentDraft
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)
+		return
+	}
+	if body.Id == uuid.Nil {
+		writeError(w, errTaskID)
 		return
 	}
 	said, err := s.tasks.Comment(r.Context(), c.org, by, id, body.Id.String(), body.Body)

@@ -258,6 +258,23 @@ func (q *Queries) GetComment(ctx context.Context, arg GetCommentParams) (GetComm
 	return i, err
 }
 
+const hasMove = `-- name: HasMove :one
+SELECT EXISTS (SELECT 1 FROM task_moves WHERE org_grn = $1 AND task_id = $2 AND id = $3)
+`
+
+type HasMoveParams struct {
+	OrgGrn string
+	TaskID pgtype.UUID
+	ID     pgtype.UUID
+}
+
+func (q *Queries) HasMove(ctx context.Context, arg HasMoveParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasMove, arg.OrgGrn, arg.TaskID, arg.ID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const holdTaskOrg = `-- name: HoldTaskOrg :exec
 SELECT 1 FROM orgs WHERE grn = $1 FOR KEY SHARE
 `

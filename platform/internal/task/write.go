@@ -155,11 +155,12 @@ func Make(d Draft, by Actor, assignee Party, accountable *Party) (Change, error)
 		return Change{}, ErrNoPerson
 	}
 	// Making a task for oneself or one's owner brings nobody in.
-	if err := by.mayBring(assignee.ID, nil); err != nil {
-		return Change{}, err
-	}
-	if accountable != nil {
-		if err := by.mayBring(accountable.ID, nil); err != nil {
+	named := []string{assignee.ID, t.Accountable}
+	for _, who := range named {
+		if who == "" {
+			continue
+		}
+		if err := by.MayBring(who, nil); err != nil {
 			return Change{}, err
 		}
 	}
@@ -171,6 +172,9 @@ func Make(d Draft, by Actor, assignee Party, accountable *Party) (Change, error)
 	}
 	if d.Ask != nil {
 		out.Ask, out.Addressee = d.Ask, assignee.ID
+	}
+	if err := by.admit(nil, named...); err != nil {
+		return Change{}, err
 	}
 	return out, nil
 }
@@ -232,7 +236,7 @@ func (s State) Move(by Actor, step Step, to *Party) (Change, error) {
 		out.Move.To = now.Next
 	}
 	if out.Move.To != "" {
-		if err := by.mayBring(out.Move.To, s.People); err != nil {
+		if err := by.MayBring(out.Move.To, s.People); err != nil {
 			return Change{}, err
 		}
 		if by.Bot && !s.keepsPerson(now, to) {
@@ -247,6 +251,9 @@ func (s State) Move(by Actor, step Step, to *Party) (Change, error) {
 		out.Parts = append(out.Parts, PartQuestion)
 	}
 	out.withdraw(was, s.Questions)
+	if err := by.admit(s.People, out.Move.To); err != nil {
+		return Change{}, err
+	}
 	return out, nil
 }
 

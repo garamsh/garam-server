@@ -54,8 +54,11 @@ func TestCreateTask_ABotBringsSomebodyInByItsScopeAndItsHourlyBound(t *testing.T
 	by := d.makeTask(t, tasks, org.ActionTaskWrite, "iam:message.send")
 	require.True(t, by.Messages)
 	require.NotNil(t, by.Admit)
-	for range 30 {
-		require.NoError(t, by.Admit())
+	first := uuid.NewString()
+	require.NoError(t, by.Admit([]string{first}))
+	for range 29 {
+		require.NoError(t, by.Admit([]string{uuid.NewString()}))
 	}
-	assert.Error(t, by.Admit(), "the thirty-first in an hour")
+	require.NoError(t, by.Admit([]string{first}), "one counted already is not counted again")
+	assert.Error(t, by.Admit([]string{uuid.NewString()}), "the thirty-first in an hour")
 }
