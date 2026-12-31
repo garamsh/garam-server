@@ -679,3 +679,101 @@
 [data-console-search] [data-console-found][hidden] {
   display: none;
 }
+
+/*
+ * The permission rules are drawn by the app's parts: inside the frame their
+ * head and tabs stand where every screen's stand, and the row that narrows
+ * the rules and the table are one box.
+ */
+[data-console-root]:has([data-console-frame]) [data-console-rules] section {
+  gap: 12px;
+}
+[data-console-root]:has([data-console-frame])
+  [data-console-rules]
+  section
+  > div:has(input[type="search"]) {
+  padding: 8px 10px;
+  border: 1px solid var(--console-line);
+  border-radius: 5px 5px 0 0;
+  background: var(--console-panel);
+}
+[data-console-root]:has([data-console-frame])
+  [data-console-rules]
+  section
+  > div:has(input[type="search"])
+  + * {
+  margin-top: -12px;
+  overflow: hidden;
+  border: 1px solid var(--console-line);
+  border-top: 0;
+  border-radius: 0 0 5px 5px;
+  background: var(--console-panel);
+}
+[data-console-root]:has([data-console-frame]) [data-console-rules] table {
+  border: 0;
+}
+[data-console-root]:has([data-console-frame])
+  [data-console-rules]
+  tbody
+  tr:last-child {
+  border-bottom: 0;
+}
+/* A box in a cell stands on the row's middle, not on the words' baseline. */
+[data-console-root]:has([data-console-frame])
+  [data-console-rules]
+  table
+  input[type="checkbox"] {
+  display: block;
+}
+@media (min-width: 48rem) {
+  [data-console-root]:has([data-console-frame])
+    #main
+    [data-console-rules]
+    header {
+    gap: 10px;
+  }
+  [data-console-root]:has([data-console-frame])
+    #main
+    [data-console-rules]
+    header
+    > nav[aria-label] {
+    gap: 22px;
+    margin-top: 0;
+  }
+  [data-console-root]:has([data-console-frame])
+    [data-console-rules]
+    header
+    > nav
+    > button {
+    height: 34px;
+    gap: 5px;
+  }
+  [data-console-root]:has([data-console-frame])
+    [data-console-rules]
+    header
+    > nav
+    > button[aria-current="page"] {
+    border-color: var(--console-act);
+    color: var(--console-link);
+  }
+  [data-console-root]:has([data-console-frame]) [data-console-rules] th {
+    height: 32px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  [data-console-root]:has([data-console-frame])
+    [data-console-rules]
+    :is(th, td) {
+    padding-inline: 14px;
+  }
+  [data-console-root]:has([data-console-frame]) [data-console-rules] tbody tr {
+    height: 36px;
+  }
+  [data-console-root]:has([data-console-frame])
+    [data-console-rules]
+    section
+    > div
+    :is(input[type="search"], button[data-slot="dropdown-menu-trigger"]) {
+    height: 30px;
+  }
+}
