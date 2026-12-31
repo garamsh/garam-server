@@ -1,7 +1,11 @@
 # ADR 0478: garam's Slack app commits a signed event before it answers, links a member by Slack's own sign-in, posts through the one function of calls, and deletes what it read
 
 > Status: accepted, not built; garam-server's part of garam's ADR-0485;
-> builds on ADR-0477, whose provider's entry gains a third form; amends
+> amends
+> [ADR-0477](./0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)
+> (decision 1: a provider's entry has a third form, decision 10: the ask
+> of a call's last words begins no turn, and decision 11: such an ask ends
+> with the 3 days of what was read),
 > [ADR-0475](./0475-a-bots-run-is-a-row-garam-makes-that-says-who-asked-and-whether-outside-words-are-in-it-and-one-rule-over-the-inbox-starts-a-clusters-bot.md)
 > (decision 8: a call from Slack is one of the kinds that start a bot,
 > and decision 9: the last words of such a run are posted in its thread)
@@ -255,6 +259,9 @@ What they do not say is the list of decision 17.
     two tools: `list_channels`, a read, which answers the channels the
     bot was given, each by an ID of garam's own and by decision 14, and
     `post_message`, with a channel, a text and a thread.
+    - What `post_message` answers is a sentence of garam's and marks
+      nothing. `list_channels` gives names that somebody wrote in Slack,
+      and marks the run as ADR-0477 decision 6 has it.
     - Every post goes through ADR-0477 decision 6's function, so the
       value, the ask, the row and the four ways to end are that record's.
       A channel the bot was not given is refused in it.
@@ -291,7 +298,10 @@ What they do not say is the list of decision 17.
     replicas share.
     - An answer of 429 certainly did not post. It is tried again after
       the time Slack names, within the call's minute, and is `failed`
-      past it. `ok: false` is `failed`, with Slack's word for why.
+      past it. `ok: false` is `failed`, with Slack's code for why, but for
+      a code that says that Slack itself broke (`internal_error`,
+      `fatal_error`, `request_timeout`, `service_unavailable`), which is
+      `unclear`.
     - A timeout, a 5xx and a lost connection are `unclear`, and garam
       does not post again by itself.
     - The line that says the bot is at work is garam's own post. It is
