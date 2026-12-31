@@ -401,7 +401,8 @@ sidebar and top bar above
 `_components/frame/`, `src/styles/console.css`): a dark bar with the
 company's mark, the organization, the search and the account; a menu in
 words in three groups, declared in `frame/sections.ts`; and the
-breadcrumb above the page. The bar's search lists members, teams, rules,
+breadcrumb above the page, which on a permission rule's page ends with
+the rule's name, as that page reads it. The bar's search lists members, teams, rules,
 bots and projects, and `/` goes to it. A section with no row of its own
 marks another's: People, Projects and Registered bots mark Members. A
 pressed row is marked at once and a screen's loading skeleton shows

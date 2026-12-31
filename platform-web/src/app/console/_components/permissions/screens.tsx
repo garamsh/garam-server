@@ -28,6 +28,7 @@ import { useAddressChoice } from "@/hooks/use-address";
 import { useTranslator } from "@/lib/messages/locale-context";
 import { unaskedIn } from "@/lib/policy-text";
 
+import { setCrumbLeaf } from "../frame/crumbs";
 import { NEW_ITEM, orgHref } from "../navigation";
 import { permissionsPort, ruleWrites, usePermissionsEnv } from "./port";
 
@@ -137,6 +138,10 @@ export function ConsoleRule({ org, rule }: { org: string; rule: string }) {
       ...permissionsPort,
       rule: async (...of: Parameters<typeof permissionsPort.rule>) => {
         const detail = await permissionsPort.rule(...of);
+        setCrumbLeaf(
+          `${orgHref(of[0], "permissions")}/${encodeURIComponent(of[1])}`,
+          detail.rule.name,
+        );
         const body = detail.versions.find(
           (one) => one.version === detail.current,
         )?.body;
@@ -153,15 +158,18 @@ export function ConsoleRule({ org, rule }: { org: string; rule: string }) {
   return (
     <Frame>
       <Unasked actions={unasked} />
-      <RuleView
-        port={port}
-        org={org}
-        rule={rule}
-        back={to.list}
-        edit={() => to.edit(rule)}
-        test={() => to.test(rule)}
-        tabs={tabs}
-      />
+      {/* Where the console dresses the rule (console.css). */}
+      <div data-console-rule="" className="contents">
+        <RuleView
+          port={port}
+          org={org}
+          rule={rule}
+          back={to.list}
+          edit={() => to.edit(rule)}
+          test={() => to.test(rule)}
+          tabs={tabs}
+        />
+      </div>
     </Frame>
   );
 }

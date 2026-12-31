@@ -186,17 +186,29 @@ type Step struct {
 	Ask  *rules.Question
 }
 
+// CheckMove refuses what by may not do by step, before anybody it names
+// is looked up, so that a refusal does not tell who is in the
+// organization. None of its refusals turns on whom step.To names being
+// there.
+func (s State) CheckMove(by Actor, step Step) error {
+	if s.Unreadable {
+		return errUnreadable
+	}
+	if err := step.Move.CheckSaid(step.Note, step.Ask); err != nil {
+		return err
+	}
+	if step.Over != s.Last.ID {
+		return ErrMoved
+	}
+	_, err := s.Head.Apply(step.Move, by.ID, step.To)
+	return err
+}
+
 // Move is what who makes of the task by step. to is who step.To names,
 // nil where it names nobody.
 func (s State) Move(by Actor, step Step, to *Party) (Change, error) {
-	if s.Unreadable {
-		return Change{}, errUnreadable
-	}
-	if err := step.Move.CheckSaid(step.Note, step.Ask); err != nil {
+	if err := s.CheckMove(by, step); err != nil {
 		return Change{}, err
-	}
-	if step.Over != s.Last.ID {
-		return Change{}, ErrMoved
 	}
 	target := ""
 	if to != nil {
