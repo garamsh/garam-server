@@ -17,6 +17,7 @@ export type SkillAnswer<T> =
   | { ok: false; message: string; stale?: boolean };
 
 const WHY: Record<string, MessageKey> = {
+  "org.busy": "console.refusal.reason.org_busy",
   "skill.changed": "skills.why.changed",
   "skill.too_many": "skills.why.tooMany",
   "skill.page_exists": "skills.why.pageExists",
