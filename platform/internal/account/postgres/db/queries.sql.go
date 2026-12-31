@@ -321,6 +321,16 @@ func (q *Queries) EraseErrandPages(ctx context.Context, ownerGrn string) error {
 	return err
 }
 
+const eraseInboxRows = `-- name: EraseInboxRows :exec
+DELETE FROM inbox_rows WHERE owner_grn = $1::text
+    OR owner_grn IN (SELECT b.grn FROM registered_bots b WHERE b.owner_grn = $1::text)
+`
+
+func (q *Queries) EraseInboxRows(ctx context.Context, userGrn string) error {
+	_, err := q.db.Exec(ctx, eraseInboxRows, userGrn)
+	return err
+}
+
 const eraseIntro = `-- name: EraseIntro :exec
 DELETE FROM contact_intros WHERE entry_grn = $1
 `

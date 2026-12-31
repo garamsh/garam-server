@@ -28,6 +28,9 @@ import (
 // records where a membership came from.
 func (s *Store) CreateInvitation(ctx context.Context, inv *org.Invitation) error {
 	return s.inTx(ctx, "create invitation", func(tx pgx.Tx) error {
+		if err := hold(ctx, tx, inv.Organization); err != nil {
+			return err
+		}
 		if err := userpg.HoldOpen(ctx, tx, inv.CreatedBy, inv.Organization); err != nil {
 			return err
 		}
@@ -90,27 +93,30 @@ func (s *Store) ListPendingInvitations(ctx context.Context, orgGRN grn.GRN, f li
 // survives the delete was spent, or never the org's: the second read
 // tells the two apart and changes nothing.
 func (s *Store) RevokeInvitation(ctx context.Context, orgGRN grn.GRN, id org.InvitationID) error {
-	n, err := s.q.RevokeInvitation(ctx, db.RevokeInvitationParams{
-		OrgGrn: orgGRN.String(),
-		ID:     invitationID(id),
+	const op = "revoke invitation"
+	return s.holding(ctx, op, orgGRN, func(q *db.Queries) error {
+		n, err := q.RevokeInvitation(ctx, db.RevokeInvitationParams{
+			OrgGrn: orgGRN.String(),
+			ID:     invitationID(id),
+		})
+		if err != nil {
+			return pgxerr.Classify(err, op, nil, nil)
+		}
+		if n > 0 {
+			return nil
+		}
+		spent, err := q.InvitationExists(ctx, db.InvitationExistsParams{
+			OrgGrn: orgGRN.String(),
+			ID:     invitationID(id),
+		})
+		if err != nil {
+			return pgxerr.Classify(err, op, nil, nil)
+		}
+		if spent {
+			return org.ErrInvitationAccepted
+		}
+		return org.ErrInvitationNotFound
 	})
-	if err != nil {
-		return pgxerr.Classify(err, "revoke invitation", nil, nil)
-	}
-	if n > 0 {
-		return nil
-	}
-	spent, err := s.q.InvitationExists(ctx, db.InvitationExistsParams{
-		OrgGrn: orgGRN.String(),
-		ID:     invitationID(id),
-	})
-	if err != nil {
-		return pgxerr.Classify(err, "revoke invitation", nil, nil)
-	}
-	if spent {
-		return org.ErrInvitationAccepted
-	}
-	return org.ErrInvitationNotFound
 }
 
 // AcceptInvitation spends a pending, unexpired Invitation and adds the
@@ -135,6 +141,19 @@ func (s *Store) AcceptInvitation(ctx context.Context, token string, userGRN grn.
 
 	q := s.q.WithTx(tx)
 	now := time.Now().UTC()
+	// The organization is held before the invitation is claimed, so it is
+	// read from the invitation first. It never changes.
+	found, err := q.GetInvitation(ctx, app.HashSecret(token))
+	if err != nil {
+		return nil, pgxerr.Classify(err, "accept invitation", org.ErrInvitationNotFound, nil)
+	}
+	to, err := presented(found, token)
+	if err != nil {
+		return nil, err
+	}
+	if err := hold(ctx, tx, to.Organization); err != nil {
+		return nil, err
+	}
 	row, err := q.AcceptInvitation(ctx, db.AcceptInvitationParams{
 		TokenHash:  app.HashSecret(token),
 		AcceptedBy: pgtype.Text{String: userGRN.String(), Valid: true},

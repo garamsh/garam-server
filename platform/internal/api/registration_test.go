@@ -435,6 +435,9 @@ type registrationFixture struct {
 	fault error
 	// faultOn fails the questions asked of one resource alone.
 	faultOn map[grn.GRN]error
+	// pairs has a question with an actor allowed only where both are, as
+	// the policy service answers one (ADR-0374 decision 4).
+	pairs bool
 }
 
 func newRegistrationFixture(t *testing.T) *registrationFixture {
@@ -470,6 +473,9 @@ func newRegistrationFixture(t *testing.T) *registrationFixture {
 		}
 		if r.ownerRole(q) || (r.grants != nil && r.grants(q)) {
 			return true, nil
+		}
+		if r.pairs && !q.Actor.IsZero() && !allowed[permission{q.Actor, q.Action}] {
+			return false, nil
 		}
 		return allowed[permission{q.Subject, q.Action}], nil
 	})
