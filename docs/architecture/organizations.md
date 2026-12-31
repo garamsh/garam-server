@@ -508,12 +508,15 @@ service's list of the same kind is in
 table that has no line.
 
 **An owner downloads what the company made as one sealed file**
-(ADR-0479). `platform/internal/orgexport` keeps a row of `org_exports` for
-each and makes it in `serve api`, one at a time in a process, where the
-deployment has a store of objects. Without one the routes answer
-`org_export_unconfigured`, and the console shows nothing of it. Its page
-is "Company data" in an organization's settings, for an owner alone
-([web-app.md](./web-app.md)).
+(ADR-0479). `platform/internal/orgexport` keeps a row of `org_exports`
+for each and makes it in `serve api`, one at a time in a process, where
+the deployment has a store of objects. The routes answer
+`org_export_unconfigured` without one, and while `GARAM_ORG_EXPORTS` is
+not set, as it is until what the page says is true: that the permission
+rules and email are in the file, and that every owner and administrator
+is told ([deployment-needs.md](./deployment-needs.md)). The console then
+shows nothing of it. Its page is "Company data" in an organization's
+settings, for an owner alone ([web-app.md](./web-app.md)).
 
 - **Preparing and downloading are an owner's in person.** `ownersSession`
   (`platform/internal/api/org_export.go`) takes a browser's session alone,

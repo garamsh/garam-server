@@ -295,8 +295,8 @@ func (s *Server) DownloadOrgExport(w http.ResponseWriter, r *http.Request, orgSl
 	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	h.Set("Cache-Control", "private, no-store")
 
-	if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
-		// A link on another site brings the cookie along, and everybody
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
+		// A link on another page brings the cookie along, and everybody
 		// would be told of a download nobody asked for.
 		writeError(w, errOtherSite)
 		return

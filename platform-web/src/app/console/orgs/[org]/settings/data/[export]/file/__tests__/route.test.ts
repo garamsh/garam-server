@@ -56,10 +56,11 @@ describe("the file of the company's data", () => {
     });
   });
 
-  it("is not asked for by another site's link, nor by a HEAD", async () => {
+  it("is not asked for by another origin's link, nor by a HEAD", async () => {
     const asked = answered(file);
 
     expect((await ask("cross-site")).status).toBe(403);
+    expect((await ask("same-site")).status).toBe(403);
     expect(HEAD().status).toBe(405);
     expect(asked).not.toHaveBeenCalled();
 

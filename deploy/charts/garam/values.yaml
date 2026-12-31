@@ -163,6 +163,12 @@ api:
   # published. A deletion that was asked for is carried out, or taken
   # back, either way.
   accountDeletion: false
+  # Preparing and downloading a company's data by its owners (ADR-0479),
+  # in the api and the console. Turn it on once what the page says is
+  # true: the permission rules and email are in the file, and every owner
+  # and administrator is told of a download
+  # (docs/architecture/deployment-needs.md).
+  orgExports: false
   # The routes of a person's remote devices: false, true, or a list of
   # the GRNs of the accounts alone they are served to. Off, and to any
   # other account, they do not exist. An empty list is off.

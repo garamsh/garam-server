@@ -4,6 +4,7 @@ import {
   resumeHref,
 } from "@/lib/company-data-address";
 import { GaramApiError, garamRequest } from "@/lib/garam";
+import { fromElsewhere } from "@/lib/request-origin";
 import { signInAgainPath } from "@/lib/sign-in-path";
 
 const seeOther = (location: string) =>
@@ -13,7 +14,7 @@ const seeOther = (location: string) =>
  * The file of a download of the organization's data (garam ADR-0484),
  * handed through as it comes and never as a page of this origin. Each
  * request is a download that every owner and administrator is told of,
- * so one a link on another site makes is refused. A sign-in too old goes
+ * so one a link on another origin makes is refused. A sign-in too old goes
  * to sign in and back to the page, which asks again; any other refusal
  * is said on the page.
  */
@@ -21,7 +22,7 @@ export async function GET(
   request: Request,
   { params }: { params: Promise<{ org: string; export: string }> },
 ): Promise<Response> {
-  if (request.headers.get("sec-fetch-site") === "cross-site") {
+  if (fromElsewhere(request)) {
     return new Response(null, { status: 403 });
   }
   const { org, export: id } = await params;

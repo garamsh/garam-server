@@ -100,6 +100,10 @@
 //	                       to delete their account (default false, garam
 //	                       ADR-0420). One that was asked for is read,
 //	                       taken back and carried out either way
+//	GARAM_ORG_EXPORTS      whether an owner may prepare and download the
+//	                       company's data (default false, ADR-0479).
+//	                       What was prepared is deleted at its time
+//	                       either way
 //	GARAM_PLUGIN_REGISTRY_CREDENTIAL_KEY_FILE  hex-encoded key the
 //	                       organizations' plugin registry credentials
 //	                       are sealed under, readable by its owner alone
@@ -357,6 +361,7 @@ const (
 	envMailEventTopics           envName = "GARAM_MAIL_EVENT_TOPICS"
 	envEmailSignUp               envName = "GARAM_EMAIL_SIGN_UP"
 	envAccountDeletion           envName = "GARAM_ACCOUNT_DELETION"
+	envOrgExports                envName = "GARAM_ORG_EXPORTS"
 	// envRemoteDevices serves the routes of a person's devices
 	// (ADR-0447), to everyone or to the accounts it names.
 	envRemoteDevices envName = "GARAM_REMOTE_DEVICES"

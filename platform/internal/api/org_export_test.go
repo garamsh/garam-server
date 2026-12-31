@@ -338,14 +338,23 @@ func TestOrgExports_ADownloadIsAnAttachmentAndIsRecorded(t *testing.T) {
 	head := x.do(t, "HEAD", x.path("/"+readyExport+"/file"), "", x.ada)
 	assert.Equal(t, http.StatusOK, head.Code)
 	assert.Equal(t, "21", head.Header().Get("Content-Length"))
-	linked := httptest.NewRequest("GET", versioned(x.path("/"+readyExport+"/file")), nil)
-	linked.AddCookie(x.ada)
-	linked.Header.Set("Sec-Fetch-Site", "cross-site")
-	refused := httptest.NewRecorder()
-	x.handler.ServeHTTP(refused, linked)
-	assert.Equal(t, http.StatusForbidden, refused.Code)
-	assert.Equal(t, "other_site", reasonOf(t, refused))
-	assert.Empty(t, x.exports.did, "neither is a download")
+	from := func(site string) *httptest.ResponseRecorder {
+		linked := httptest.NewRequest("GET", versioned(x.path("/"+readyExport+"/file")), nil)
+		linked.AddCookie(x.ada)
+		linked.Header.Set("Sec-Fetch-Site", site)
+		rec := httptest.NewRecorder()
+		x.handler.ServeHTTP(rec, linked)
+		return rec
+	}
+	for _, site := range []string{"cross-site", "same-site"} {
+		refused := from(site)
+		assert.Equal(t, http.StatusForbidden, refused.Code, site)
+		assert.Equal(t, "other_site", reasonOf(t, refused), site)
+	}
+	assert.Empty(t, x.exports.did, "none is a download")
+	for _, site := range []string{"same-origin", "none"} {
+		assert.Equal(t, http.StatusOK, from(site).Code, site)
+	}
 
 	for id, want := range map[string]int{"0190c0de-0000-7000-8000-00000000ffff": http.StatusNotFound, oldExport: http.StatusForbidden} {
 		assert.Equal(t, want, x.do(t, "GET", x.path("/"+id+"/file"), "", x.ada).Code)
