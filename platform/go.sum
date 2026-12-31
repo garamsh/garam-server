@@ -182,6 +182,8 @@ github.com/garamsh/garam/lib/session v0.0.0-20261226095057-d8e4b76e2a14 h1:SL8F4
 github.com/garamsh/garam/lib/session v0.0.0-20261226095057-d8e4b76e2a14/go.mod h1:hz63VAxOyvMZW1F7hHrYSERDDot1bRFOE6aBewhyjdY=
 github.com/garamsh/garam/lib/skilltext v0.0.0-20261226064022-c0fcd8b59608 h1:mMjeR2fjcBEJLWsrLuYOqUGrme06nlfU7V2mRBJssmM=
 github.com/garamsh/garam/lib/skilltext v0.0.0-20261226064022-c0fcd8b59608/go.mod h1:+v6fUC2HZ42skm6ZRK7IpxEkx8NOBfhPnHCwrtpzJ48=
+github.com/garamsh/garam/lib/task v0.0.0-20261228045248-0afa81b76c75 h1:eTR6retnkGNdgFgThhRJceWeXjJblk7thTD8DNIe2z0=
+github.com/garamsh/garam/lib/task v0.0.0-20261228045248-0afa81b76c75/go.mod h1:47SxWv2p/UDDlEWbofIthnjRCtDEqsgwtWJhRm+8YgE=
 github.com/garamsh/garam/lib/tracing v0.0.0-20261223015059-d0850eb053fd h1:QClB3Zmh29dccKBvwxJ6zZzTbL6VLyj5qHwMS4njsD0=
 github.com/garamsh/garam/lib/tracing v0.0.0-20261223015059-d0850eb053fd/go.mod h1:eqN0J8NX4m7AwV3C2ea1bBs/xZPv8eftOoguUS67NO0=
 github.com/garamsh/garam/specs/remote-devices v0.0.0-20261227185136-9c9ffff2c7cd h1:EifT/5HDXeo8Rzp4OxBcFwfjCcG7MIVdXPuIJivhQLU=

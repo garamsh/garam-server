@@ -1,0 +1,192 @@
+package task
+
+import (
+	"time"
+
+	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
+	rules "github.com/garamsh/garam/lib/task"
+)
+
+// The refusals of a task beside those of lib/task, which holds its rules.
+var (
+	// ErrNotFound is a task that is not there and one the caller is not
+	// in: the answer is the same.
+	ErrNotFound = errorx.NewWithCode(errorx.KindNotFound, "task.unknown", "there is no such task", nil)
+	ErrID       = errorx.NewWithCode(errorx.KindAlreadyExists, "task.id", "that ID is not free", nil)
+	ErrMoved    = errorx.NewWithCode(errorx.KindAlreadyExists, "task.moved",
+		"the task has moved since the move this one names", nil)
+	ErrOrg = errorx.NewWithCode(errorx.KindInvalidArgument, "task.org",
+		"a task goes to a member or a bot of its organization", nil)
+	ErrNoPerson = errorx.NewWithCode(errorx.KindInvalidArgument, "task.no_person",
+		"nobody in the task would be a person", nil)
+	// ErrMessage is a bot naming somebody the task does not name without
+	// the right to message them.
+	ErrMessage = errorx.NewWithCode(errorx.KindPermissionDenied, "task.message",
+		"a bot brings somebody into a task only where it may message them", nil)
+	ErrAnswered = errorx.NewWithCode(errorx.KindAlreadyExists, "task.answered",
+		"the question has its answer", nil)
+	ErrQuestionWithdrawn = errorx.NewWithCode(errorx.KindAlreadyExists, "task.question_withdrawn",
+		"the question was taken back", nil)
+	ErrUnknownQuestion = errorx.NewWithCode(errorx.KindNotFound, "task.unknown_question",
+		"the task has no such question", nil)
+	// ErrOwnerQuestion is a question on a task a bot gives for somebody
+	// else: the bot is not in that task, so it could neither take the
+	// question back nor read its answer.
+	ErrOwnerQuestion = errorx.NewWithCode(errorx.KindInvalidArgument, "task.question",
+		"a task a bot gives for somebody else carries no question", nil)
+	// errUnreadable is a write to a task that does not open.
+	errUnreadable = errorx.New(errorx.KindDataLoss, "task: the task does not open")
+)
+
+// Head is what a task says of itself apart from its text, which is all
+// a list opens.
+type Head struct {
+	Title  string
+	Due    string
+	Origin string
+	rules.Task
+}
+
+// Record is a task as it is kept.
+type Record struct {
+	Org     grn.GRN
+	ID      string
+	Version int64
+	MadeAt  time.Time
+	MovedAt time.Time
+	DoneAt  *time.Time
+	Head    Head
+	Text    string
+	// Unreadable is a task whose words do not open. Its head and text are
+	// then empty, and nothing is written over them.
+	Unreadable bool
+}
+
+// MoveKind is what a record says happened to a task: one of lib/task's
+// moves, or one of a question's.
+type MoveKind string
+
+// What happens to a task beside lib/task's moves.
+const (
+	MovedAssign   = MoveKind(rules.MoveAssign)
+	MovedAnswer   = MoveKind("answer")
+	MovedWithdraw = MoveKind("withdraw")
+)
+
+// Moved is one thing that happened to a task.
+type Moved struct {
+	ID   string
+	Kind MoveKind
+	// By is who made it, empty where garam did.
+	By     string
+	At     time.Time
+	Status rules.Status
+	To     string
+	Note   string
+	// Question is the one the move sent, answered or took back.
+	Question string
+}
+
+// Asked is a question as it was sent, which never changes, and what
+// became of it: one answer, or taken back.
+type Asked struct {
+	ID          string
+	By          string
+	At          time.Time
+	Question    rules.Question
+	WithdrawnAt *time.Time
+	Answer      *Answered
+}
+
+// Open reports whether nobody answered it or took it back.
+func (a Asked) Open() bool { return a.Answer == nil && a.WithdrawnAt == nil }
+
+// Answered is the one answer to a question: a button by its place, or
+// words.
+type Answered struct {
+	Button *int
+	Words  string
+	By     string
+	At     time.Time
+}
+
+// State is a task with what the rules of a write read of it.
+type State struct {
+	Record
+	// Last is the latest move.
+	Last      Moved
+	Questions []Asked
+	// People are everybody in the task: those it names, those asked in
+	// it, the readers added and the owners of bots among them.
+	People []string
+	// Persons are those of People who are a person, or a bot that has an
+	// owner.
+	Persons []string
+}
+
+// Party is somebody a task may name.
+type Party struct {
+	ID  string
+	Bot bool
+	// Owner is a personal bot's owner, empty for any other.
+	Owner string
+}
+
+// person reports whether a person is behind p.
+func (p Party) person() bool { return !p.Bot || p.Owner != "" }
+
+// Actor is who writes: a person, or a bot as itself.
+type Actor struct {
+	ID  string
+	Bot bool
+	// Owner is a personal bot's owner.
+	Owner string
+	// Messages is that the policy service lets a bot message people.
+	Messages bool
+}
+
+// orgRun reports whether a is a bot its organization runs.
+func (a Actor) orgRun() bool { return a.Bot && a.Owner == "" }
+
+// mayBring refuses a bot that names who, somebody people does not hold,
+// without the right to message them. Its owner and itself are no news.
+func (a Actor) mayBring(who string, people []string) error {
+	if !a.Bot || a.Messages || who == a.ID || who == a.Owner {
+		return nil
+	}
+	for _, p := range people {
+		if p == who {
+			return nil
+		}
+	}
+	return ErrMessage
+}
+
+// The parts of a task a write changes, as its change row names them
+// (ADR-0470).
+const (
+	PartMade     = "made"
+	PartMove     = "move"
+	PartQuestion = "question"
+	PartAnswer   = "answer"
+)
+
+// Change is what one write does to a task.
+type Change struct {
+	// Head is the task's head after the write.
+	Head Head
+	// Move is the record of it, nil where the write does nothing.
+	Move *Moved
+	// Ask is the question it sends, and Addressee whom it asks.
+	Ask       *rules.Question
+	Addressee string
+	// Withdrawn are the questions it takes back.
+	Withdrawn []string
+	// Answer is the answer it keeps to the question Move names.
+	Answer *Answered
+	Parts  []string
+	// Draft is the digest of the draft a task was made of, kept with its
+	// first move.
+	Draft string
+}

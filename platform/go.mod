@@ -22,6 +22,7 @@ require (
 	github.com/garamsh/garam/lib/remote v0.0.0-20261227185136-9c9ffff2c7cd
 	github.com/garamsh/garam/lib/session v0.0.0-20261226095057-d8e4b76e2a14
 	github.com/garamsh/garam/lib/skilltext v0.0.0-20261226064022-c0fcd8b59608
+	github.com/garamsh/garam/lib/task v0.0.0-20261228045248-0afa81b76c75
 	github.com/garamsh/garam/lib/tracing v0.0.0-20261223015059-d0850eb053fd
 	github.com/garamsh/garam/specs/remote-devices v0.0.0-20261227185136-9c9ffff2c7cd
 	github.com/go-jose/go-jose/v4 v4.1.9
