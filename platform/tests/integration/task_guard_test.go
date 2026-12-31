@@ -48,6 +48,25 @@ func TestTaskStore_WhoIsAccountableIsNotTheAssigneesToSay(t *testing.T) {
 	assert.Empty(t, cleared.Head.Accountable)
 }
 
+func TestTaskStore_WhoMayNotMoveATaskLearnsNothingOfWhomTheyName(t *testing.T) {
+	ctx := context.Background()
+	w := newRowWorld(t, "taskprobe")
+	made := w.given(t, w.bob.ID)
+	read, err := w.tasks.SetReaders(ctx, w.org, w.ada, made.ID, []string{w.cara.ID}, made.Version)
+	require.NoError(t, err)
+
+	outsider := grnOf("user", "taskprobe-nobody").String()
+	for name, to := range map[string]string{"a member": w.bob.ID, "no member": outsider} {
+		for _, step := range []task.Step{
+			{Move: rules.MoveAssign, Over: read.Last.ID, To: to},
+			{Move: rules.MoveAsk, Over: read.Last.ID, To: to, Ask: &rules.Question{Text: "Where?"}},
+		} {
+			_, err := w.tasks.Move(ctx, w.org, w.cara, made.ID, step)
+			assert.ErrorIs(t, err, rules.ErrParty, "%s, %s", step.Move, name)
+		}
+	}
+}
+
 func TestTaskStore_AVersionTheTaskHasNotReachedIsRefused(t *testing.T) {
 	ctx := context.Background()
 	w := newRowWorld(t, "taskahead")

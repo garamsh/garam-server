@@ -56,6 +56,7 @@ var companyRows = map[string]map[string]string{
 	"connection_allowed_bots": {"name": "WORD", "bot_grn": "grn:NAME/iam/bot/WORD-let"},
 	"connections":             {"name": "WORD", "status": "connected"},
 	"contact_intros":          {},
+	"email_domains":           {},
 	"group_grants":            {"group_grn": "grn:NAME/iam/group/WORD", "project_grn": "grn:NAME/iam/project/WORD", "resource_grn": "grn:NAME/iam/project/WORD", "role": "member"},
 	"group_members":           {"group_grn": "grn:NAME/iam/group/WORD"},
 	"groups":                  {"grn": "grn:NAME/iam/group/WORD"},
@@ -185,6 +186,12 @@ func newCompany(t *testing.T, p *pgxpool.Pool, name, word string) sealedWorld {
 		writeCompanyRows(t, w, kind, n, 1)
 	}
 	return w
+}
+
+// companyAwaited are the tables that are in a company's file by their
+// line, whose part is still to be written, and what writes it.
+var companyAwaited = map[string]string{
+	"email_domains": "garam-server#618, with the rest of email",
 }
 
 // companyUnsaid are the columns of the tables in a company's file that
@@ -432,6 +439,10 @@ func TestOrgExport_HasOneOfEachKindAndNothingElse(t *testing.T) {
 	file := whole.String()
 
 	for table, d := range in {
+		if companyAwaited[table] != "" {
+			assert.NotContains(t, file, companyWord(w, table, ""), "the part of %s is written, so its line in companyAwaited goes", table)
+			continue
+		}
 		for _, c := range columns[table] {
 			at := table + "." + c.name
 			_, left := d.left[c.name]

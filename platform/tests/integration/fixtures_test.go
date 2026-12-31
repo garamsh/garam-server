@@ -132,6 +132,7 @@ func connect(t testing.TB, url string, tune func(*pgxpool.Config)) *pgxpool.Pool
 // truncate resets every table so tests are independent.
 func truncate(t testing.TB, p *pgxpool.Pool) {
 	t.Helper()
+	// email_domains keeps no key to orgs, so it is named too.
 	// bot_declaration_ids outlives every organization by design
 	// (ADR-0187), so no cascade from orgs empties it. The cascade from
 	// orgs empties apps whole, its platform rows with it, so those are
@@ -147,7 +148,8 @@ func truncate(t testing.TB, p *pgxpool.Pool) {
 		messages, message_signing_keys, bot_watches,
 		audit_send_events, policy_outbox,
 		bot_declaration_ids, bot_identifiers, operator_identifiers, app_slugs, cowork_object_deletions,
-		org_export_object_deletions CASCADE;
+		org_export_object_deletions,
+		email_domains CASCADE;
 		INSERT INTO apps SELECT * FROM platform_apps;
 		DROP TABLE platform_apps`)
 	require.NoError(t, err)

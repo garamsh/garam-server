@@ -67,8 +67,8 @@ the Go package implementing it is in parentheses.
   boundary, and the signature on every message garam hands out
   (`platform/internal/message`)
 - [agent-email.md](./agent-email.md) — an organization's email domain
-  and the email of its bots (`platform/internal/agentemail`); decided,
-  not built
+  and the email of its bots (`platform/internal/agentemail`); the
+  domains built and run by nothing, the rest decided, not built
 - [audit.md](./audit.md) — the record garam keeps of what it decided,
   which holds message sends alone (`platform/internal/audit`)
 
