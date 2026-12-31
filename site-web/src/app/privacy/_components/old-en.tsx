@@ -7,6 +7,7 @@ import {
   Part,
 } from "../../_components/legal-page";
 import { PRIVACY_EFFECTIVE_DATE } from "../../_components/legal-dates";
+import { PastEditions } from "./past-editions";
 
 /**
  * The text of 2027-01-04, served until `PRIVACY_EFFECTIVE_DATE`, word
@@ -492,6 +493,7 @@ export function OldPrivacy({ at }: { at: "" | "/previous" }) {
             2027-01-04:{" "}
             {previous ? "the previous version." : "the current version."}
           </li>
+          <PastEditions lang="en" />
         </List>
       </Part>
 

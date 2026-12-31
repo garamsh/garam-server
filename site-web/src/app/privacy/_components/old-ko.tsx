@@ -7,6 +7,7 @@ import {
   Part,
 } from "../../_components/legal-page";
 import { PRIVACY_EFFECTIVE_DATE } from "../../_components/legal-dates";
+import { PastEditions } from "./past-editions";
 
 /**
  * The text of 2027-01-04, served until `PRIVACY_EFFECTIVE_DATE`, word
@@ -434,6 +435,7 @@ export function OldPrivacyKo({ at }: { at: "" | "/previous" }) {
       <Part title="바뀐 이력">
         <List>
           <li>2027-01-04: {previous ? "이전 판." : "지금의 판."}</li>
+          <PastEditions lang="ko" />
         </List>
       </Part>
 

@@ -7,6 +7,7 @@ import {
   Part,
 } from "../../_components/legal-page";
 import { PRIVACY_EFFECTIVE_DATE } from "../../_components/legal-dates";
+import { PastEditions } from "./past-editions";
 
 /** `/privacy` in Korean: the same facts, part for part. */
 export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
@@ -563,6 +564,7 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
               {upcoming ? "지금의 판 보기" : "이전 판 보기"}
             </Link>
           </li>
+          <PastEditions lang="ko" />
         </List>
       </Part>
 

@@ -7,6 +7,7 @@ import {
   Part,
 } from "../../_components/legal-page";
 import { PRIVACY_EFFECTIVE_DATE } from "../../_components/legal-dates";
+import { PastEditions } from "./past-editions";
 
 /**
  * What garam keeps about a person and an organization: what the server
@@ -638,6 +639,7 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
                 : "see the previous version"}
             </Link>
           </li>
+          <PastEditions lang="en" />
         </List>
       </Part>
 
