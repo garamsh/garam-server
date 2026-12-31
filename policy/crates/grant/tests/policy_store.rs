@@ -518,22 +518,28 @@ async fn a_write_of_an_organization_waits_for_the_one_before_it(pool: PgPool) {
     assert_eq!(second.await.unwrap(), 2);
 }
 
-/// Returns once a session waits for an advisory lock of this database.
+/// Returns once a session waits for an advisory lock of this database,
+/// and fails where none does.
 async fn waiting(pool: &PgPool) {
-    loop {
-        let waits: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM pg_locks l JOIN pg_database d ON d.oid = l.database
-                            WHERE d.datname = current_database()
-                              AND l.locktype = 'advisory' AND NOT l.granted)",
-        )
-        .fetch_one(pool)
-        .await
-        .unwrap();
-        if waits {
-            return;
+    let seen = async {
+        loop {
+            let waits: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM pg_locks l JOIN pg_database d ON d.oid = l.database
+                                WHERE d.datname = current_database()
+                                  AND l.locktype = 'advisory' AND NOT l.granted)",
+            )
+            .fetch_one(pool)
+            .await
+            .unwrap();
+            if waits {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(20), seen)
+        .await
+        .expect("a session waits for the lock");
 }
 
 fn forbid(org: &OrgGrn, action: &str) -> Body {
