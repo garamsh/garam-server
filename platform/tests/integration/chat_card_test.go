@@ -6,6 +6,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
+	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -117,6 +118,7 @@ func newCardWorld(t *testing.T, name string) cardWorld {
 		WithChat(w.chats).
 		WithChatCards(w.cards).
 		WithCowork(w.docs).
+		WithTasks(taskpg.New(keySpace(t, w.pool).Scoped(seal.Tasks))).
 		WithContacts(contact.NewService(contactpg.New(w.pool)), nil)
 	w.server = httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,

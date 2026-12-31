@@ -338,12 +338,31 @@ func (s *Server) CreateTask(w http.ResponseWriter, r *http.Request, orgSlug apig
 		}
 		d.RequestedBy = by.Owner
 	}
+	if d.Asker, err = s.taskAsker(r, c, by); err != nil {
+		writeError(w, err)
+		return
+	}
 	if err := s.taskPageFree(r, c.org, d.ID); err != nil {
 		writeError(w, err)
 		return
 	}
 	t, err := s.tasks.Make(r.Context(), c.org, by, d)
 	s.writeTaskState(w, r, c, http.StatusCreated, t, err)
+}
+
+// taskAsker is who asked a bot its organization runs for the task it
+// makes: the one person of the turns it holds, read from the turns and
+// never from the request. With none or with two there is none (ADR-0467
+// decision 10).
+func (s *Server) taskAsker(r *http.Request, c *caller, by task.Actor) (string, error) {
+	if !by.Bot || by.Owner != "" || s.cards == nil {
+		return "", nil
+	}
+	senders, err := s.cards.Askers(r.Context(), c.org, c.user.GRN)
+	if err != nil || len(senders) != 1 {
+		return "", err
+	}
+	return senders[0], nil
 }
 
 // GetTask implements apigen.ServerInterface.
