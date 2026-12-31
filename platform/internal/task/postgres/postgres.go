@@ -191,16 +191,25 @@ func (t onTask) moves(ctx context.Context, after pgtype.UUID, most int32) ([]tas
 	}
 	out := make([]task.Moved, 0, len(rows))
 	for _, r := range rows {
-		var said moveSaid
-		if err := t.key.open(ctx, task.ColumnMove, r.ID.Bytes, r.KeyVersion, r.Said, &said); err != nil {
+		m, err := t.moved(ctx, r)
+		if err != nil {
 			return nil, err
 		}
-		out = append(out, task.Moved{
-			ID: uuid.UUID(r.ID.Bytes).String(), Kind: task.MoveKind(said.Move), By: r.ByGrn.String, At: r.At.Time,
-			Status: said.Status, To: said.To, Note: said.Note, Question: said.Question,
-		})
+		out = append(out, m)
 	}
 	return out, nil
+}
+
+// moved opens what one move says.
+func (t onTask) moved(ctx context.Context, r db.ListMovesRow) (task.Moved, error) {
+	var said moveSaid
+	if err := t.key.open(ctx, task.ColumnMove, r.ID.Bytes, r.KeyVersion, r.Said, &said); err != nil {
+		return task.Moved{}, err
+	}
+	return task.Moved{
+		ID: uuid.UUID(r.ID.Bytes).String(), Kind: task.MoveKind(said.Move), By: r.ByGrn.String, At: r.At.Time,
+		Status: said.Status, To: said.To, Note: said.Note, Question: said.Question,
+	}, nil
 }
 
 // questions answers every question of the task, the first first.

@@ -275,3 +275,75 @@ WHERE t.org_grn = @org_grn
         OR (t.moved_at = sqlc.narg('after_at')::timestamptz AND t.id > sqlc.narg('after_id')::uuid))
 ORDER BY t.moved_at DESC, t.id
 LIMIT @most;
+
+-- name: ListInboxTasks :many
+-- The tasks one has rows of, that of the newest row first, from after
+-- the place given.
+SELECT task_id, max(at)::timestamptz AS last_at FROM inbox_rows
+WHERE owner_grn = @who AND org_grn = @org_grn AND (done_at IS NOT NULL) = @done::boolean
+    AND (NOT @unread::boolean OR read_at IS NULL)
+GROUP BY task_id
+HAVING sqlc.narg('after_at')::timestamptz IS NULL OR max(at) < sqlc.narg('after_at')::timestamptz
+    OR (max(at) = sqlc.narg('after_at')::timestamptz AND task_id > sqlc.narg('after_id')::uuid)
+ORDER BY max(at) DESC, task_id
+LIMIT @most;
+
+-- name: ListInboxLatest :many
+-- The latest most rows of each of the tasks, the newest first.
+SELECT id, task_id, of_type, of_id, at, read_at, done_at, later FROM (
+    SELECT i.id, i.task_id, i.of_type, i.of_id, i.at, i.read_at, i.done_at, i.later,
+        row_number() OVER (PARTITION BY i.task_id ORDER BY i.at DESC, i.id) AS nth
+    FROM inbox_rows i
+    WHERE i.owner_grn = @who AND i.org_grn = @org_grn AND i.task_id = ANY(@tasks::uuid[])
+        AND (i.done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR i.read_at IS NULL)
+) latest
+WHERE nth <= @most::bigint
+ORDER BY at DESC, id;
+
+-- name: ListInboxOfTask :many
+-- The rows of one task, the newest first, from after the place given.
+SELECT id, task_id, of_type, of_id, at, read_at, done_at, later FROM inbox_rows
+WHERE owner_grn = @who AND org_grn = @org_grn AND task_id = @task_id
+    AND (done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR read_at IS NULL)
+    AND (sqlc.narg('after_at')::timestamptz IS NULL OR at < sqlc.narg('after_at')::timestamptz
+        OR (at = sqlc.narg('after_at')::timestamptz AND id > sqlc.narg('after_id')::uuid))
+ORDER BY at DESC, id
+LIMIT @most;
+
+-- name: ListInboxWaiting :many
+-- The rows of moves that may wait for their reader: of an open task,
+-- neither put away nor put off.
+SELECT i.id, i.task_id, i.of_type, i.of_id, i.at, i.read_at, i.done_at, i.later FROM inbox_rows i
+JOIN tasks t ON t.org_grn = i.org_grn AND t.id = i.task_id
+WHERE i.owner_grn = @who AND i.org_grn = @org_grn AND i.of_type = 'move' AND i.done_at IS NULL
+    AND (i.later IS NULL OR i.later <= now()) AND t.done_at IS NULL
+ORDER BY i.task_id;
+
+-- name: CountInboxUnread :one
+SELECT count(*) FROM inbox_rows
+WHERE owner_grn = @who AND org_grn = @org_grn AND read_at IS NULL AND done_at IS NULL
+    AND (later IS NULL OR later <= now());
+
+-- name: GetMoves :many
+SELECT id, by_grn, at, said, key_version FROM task_moves
+WHERE org_grn = @org_grn AND task_id = @task_id AND id = ANY(@ids::uuid[]);
+
+-- name: ActiveParties :many
+SELECT grn FROM cowork_parties WHERE org_grn = @org_grn AND grn = ANY(@whom::text[]) AND active;
+
+-- name: LockInboxRows :many
+-- The rows of one's own among ids, of the organization where one is
+-- named.
+SELECT id, org_grn, task_id, of_type, of_id FROM inbox_rows
+WHERE owner_grn = @who AND id = ANY(@ids::uuid[]) AND (@org_grn::text = '' OR org_grn = @org_grn::text)
+ORDER BY id
+FOR UPDATE;
+
+-- name: MarkInboxRows :exec
+UPDATE inbox_rows SET
+    read_at = CASE WHEN sqlc.narg('read')::boolean IS NULL THEN read_at
+        WHEN sqlc.narg('read')::boolean THEN COALESCE(read_at, now()) END,
+    done_at = CASE WHEN sqlc.narg('done')::boolean IS NULL THEN done_at
+        WHEN sqlc.narg('done')::boolean THEN COALESCE(done_at, now()) END,
+    later = CASE WHEN @put_off::boolean THEN sqlc.narg('later')::timestamptz ELSE later END
+WHERE id = ANY(@ids::uuid[]);
