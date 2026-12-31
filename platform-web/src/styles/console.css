@@ -493,8 +493,16 @@
   --primary-foreground: oklch(1 0 0);
 }
 
-:root.dark:has([data-console-frame]) {
-  --primary-foreground: oklch(0.16 0 0);
+/* A main button darkens under the pointer: a thinner fill would pale it
+   past reading its white words. */
+:root:has([data-console-frame])
+  [data-slot="button"][data-variant="default"]:hover {
+  background: color-mix(in oklab, var(--primary) 88%, black);
+}
+
+:root:has([data-console-frame]) .text-primary {
+  /* The fill's blue is too dim to read as words on a dark page. */
+  color: var(--console-link);
 }
 
 @media (min-width: 48rem) {
@@ -538,4 +546,9 @@
   [data-console-root]:has([data-console-frame]) [data-page-tabs] + * {
     margin-top: -20px;
   }
+}
+
+/* The closed list stays in the page, out of sight. */
+[data-console-search] [data-console-found][hidden] {
+  display: none;
 }

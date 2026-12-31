@@ -48,7 +48,7 @@ export function TermsNotice({
         className={`min-w-0 flex-1 break-keep ${place === "top" ? "text-sm" : ""}`}
       >
         <p>{text}</p>
-        <p className="mt-1 flex flex-wrap gap-x-3">
+        <p className="mt-1 flex flex-wrap gap-x-3 gap-y-2">
           {links.map((link) => (
             <a
               key={link.href}
