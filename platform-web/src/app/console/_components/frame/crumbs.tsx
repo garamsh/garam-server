@@ -10,37 +10,40 @@ import { useOrgShell } from "../org-shell";
 import { useConsoleScreen } from "./screen";
 import { consoleRowOf } from "./sections";
 
-// The name of the thing a page below a row shows, which only the page
-// reads. It is said under the address it was read at, and no other.
-let leaf: { under: string; name: string } | undefined;
+// The names of the things pages below a row show, which only those pages
+// read, each by its own address.
+const leaves = new Map<string, string>();
 const heard = new Set<() => void>();
 const hear = (changed: () => void) => {
   heard.add(changed);
   return () => heard.delete(changed);
 };
 
-/** Names the last crumb of a page under `under`. */
-export function setCrumbLeaf(under: string, name: string) {
-  leaf = { under, name };
+/** Names the last crumb at `address` and at the pages below it. */
+export function setCrumbLeaf(address: string, name: string) {
+  leaves.set(address, name);
   heard.forEach((changed) => changed());
 }
+
+const leafAt = (path: string) =>
+  [...leaves].find(
+    ([address]) => path === address || path.startsWith(`${address}/`),
+  )?.[1];
 
 /** Where the console's screen on show is: the organization, then its row. */
 export function ConsoleCrumbs() {
   const t = useTranslator();
   const screen = useConsoleScreen(null);
   const shell = useOrgShell(screen?.org ?? null);
-  const named = useSyncExternalStore(
+  const last = useSyncExternalStore(
     hear,
-    () => leaf,
+    () => (screen === null ? undefined : leafAt(screen.path)),
     () => undefined,
   );
   if (screen === null) return null;
   const row = consoleRowOf(screen.segment);
   if (row === undefined) return null;
   const home = orgHref(screen.org, row.segment);
-  const last =
-    named && screen.path.startsWith(named.under) ? named.name : undefined;
   return (
     <nav aria-label={t("console.crumbs")} data-console-crumbs="">
       <ol>

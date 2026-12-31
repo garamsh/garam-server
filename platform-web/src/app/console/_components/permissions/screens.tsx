@@ -138,7 +138,10 @@ export function ConsoleRule({ org, rule }: { org: string; rule: string }) {
       ...permissionsPort,
       rule: async (...of: Parameters<typeof permissionsPort.rule>) => {
         const detail = await permissionsPort.rule(...of);
-        setCrumbLeaf(`${orgHref(of[0], "permissions")}/`, detail.rule.name);
+        setCrumbLeaf(
+          `${orgHref(of[0], "permissions")}/${encodeURIComponent(of[1])}`,
+          detail.rule.name,
+        );
         const body = detail.versions.find(
           (one) => one.version === detail.current,
         )?.body;
