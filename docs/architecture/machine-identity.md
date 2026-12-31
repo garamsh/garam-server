@@ -601,6 +601,10 @@ them.
   mark is taken along; one still open is ended so by the request. A
   session holds at most 100 open for one bot (`botrun.MaxOpen`), and the
   next is refused with 429.
+  The desktop also says whether the owner themselves sent the words of
+  the turn (`byPerson`), which garam cannot check. The run keeps it, one
+  that goes on in its place has it too, and it gives no right: a
+  connection for a person's own turns is to read it, and none does yet.
 - **A token names its run in the claim `bot_run`**, taken from the
   assertion. The exchange, each request, a stream's keep-alive and
   introspection read the row: it is of that bot at that place and has
@@ -637,7 +641,8 @@ conversation or a task hands from one run to the next is not built**
   page, a page's comment, a message, a bot's or a team's mail, a task and
   its comments, questions and answers. NULL is not known, and is read as
   true. What is written into a page beside its row, such as a live edit,
-  a file or an answer, marks the page.
+  a file or an answer, marks the page. Each write of a task but a comment
+  marks the task, so its mark holds for its moves too.
 - **Triggers set it by who writes**, which the transaction's setting
   `garam.writer` says and `platform/internal/outside` carries from the
   request: a member's own session writes false, a run its own mark, and
@@ -654,6 +659,9 @@ conversation or a task hands from one run to the next is not built**
   with `bot.outside_words`, and a write is answered what it sent. A
   handler that says nothing of the mark of its answer is answered as an
   internal error, for a run alone.
+- **Such a run writes no task that is marked**, since a write answers the
+  whole task. It is answered one it marked itself, as long as nobody
+  else wrote to it meanwhile.
 
 ## The issuer
 
