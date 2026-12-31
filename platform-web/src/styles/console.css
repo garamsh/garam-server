@@ -1295,3 +1295,314 @@
 [data-console-panel] > [data-slot="empty"] [data-slot="empty-header"] {
   max-width: none;
 }
+
+/*
+ * Adding a member: the kind and what it asks in one box of named rows,
+ * at the drawings' measures.
+ */
+[data-add-page] {
+  gap: 0;
+  font-size: 13.5px;
+  line-height: 20px;
+}
+[data-add-member] {
+  display: flex;
+  flex-direction: column;
+  margin-top: 10px;
+}
+[data-add-member] > :not(:first-child),
+[data-add-member] > :not(:first-child) > .rounded-xl {
+  border-top: 0;
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+[data-add-member] > :first-child {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+[data-add-member] .rounded-xl {
+  border-color: var(--console-line);
+  border-radius: 5px;
+  background: var(--console-panel);
+}
+[data-add-member] > :first-child.rounded-xl {
+  border-bottom-width: 1px;
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+[data-add-member] > :not(:first-child).rounded-xl,
+[data-add-member] > form > .rounded-xl {
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+  border-top: 0;
+}
+[data-add-member] .divide-y > * {
+  border-color: var(--console-line);
+}
+[data-add-member] .divide-y > .grid {
+  min-height: 52px;
+  align-items: center;
+  padding: 10px 16px;
+}
+[data-add-member] .divide-y > .grid > :first-child {
+  align-self: start;
+  font-size: 13.5px;
+  line-height: 32px;
+  color: var(--muted-foreground);
+}
+[data-add-member] :is(input:not([type="checkbox"], [type="radio"]), select),
+[data-add-member] [data-model] button {
+  height: 34px;
+  border-radius: 4px;
+  font-size: 13.5px;
+}
+[data-add-member]
+  :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+  padding-inline: 10px;
+  background: var(--console-panel);
+}
+[data-add-member] :is(input:not([type="checkbox"], [type="radio"]), select) {
+  padding-block: 0;
+}
+[data-add-member] input:not([type="checkbox"], [type="radio"]) {
+  width: 480px;
+  max-width: 100%;
+}
+[data-add-member] select,
+[data-add-member] [data-model] button {
+  width: 240px;
+  max-width: 100%;
+}
+[data-add-member] [data-model] label {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+[data-add-member] textarea {
+  width: 760px;
+  max-width: 100%;
+  min-height: 76px;
+  border-radius: 4px;
+  padding: 7px 10px;
+  font-size: 13.5px;
+  line-height: 20px;
+}
+/* The note under the name belongs to the name's row. */
+[data-add-member] .divide-y > [data-name-hint] {
+  margin: 0;
+  border-top: 0;
+  padding: 0 16px 10px;
+  color: var(--muted-foreground);
+}
+[data-add-member] .text-sm {
+  font-size: 13.5px;
+  line-height: 20px;
+}
+[data-add-member] .divide-y > :has(+ [data-name-hint]) {
+  border-bottom: 0;
+  padding-bottom: 6px;
+}
+/* With no model to name, the Model row is not drawn. */
+[data-add-member] .divide-y > :has([data-model]:empty) {
+  display: none;
+}
+/* Person or bot, as one control. */
+[data-add-member] [data-kinds] {
+  display: flex;
+}
+[data-add-member] [data-kinds] button {
+  min-width: 92px;
+  height: 32px;
+  border: 1px solid var(--console-line);
+  background: var(--console-panel);
+  padding-inline: 12px;
+  color: var(--muted-foreground);
+}
+[data-add-member] [data-kinds] button + button {
+  margin-left: -1px;
+}
+[data-add-member] [data-kinds] button:first-child {
+  border-radius: 5px 0 0 5px;
+}
+[data-add-member] [data-kinds] button:last-child {
+  border-radius: 0 5px 5px 0;
+}
+[data-add-member] [data-kinds] button[aria-checked="true"] {
+  position: relative;
+  border-color: var(--console-act);
+  background: color-mix(in oklab, var(--console-act) 8%, var(--console-panel));
+  color: var(--console-link);
+  font-weight: 600;
+}
+/* A person's role, as a list with its choice marked. */
+[data-add-member] [data-roles] {
+  width: 480px;
+  max-width: 100%;
+  border: 1px solid var(--console-line);
+  border-radius: 4px;
+  padding-block: 4px;
+}
+[data-add-member] [data-roles] label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 34px;
+  padding: 0 10px;
+  cursor: pointer;
+}
+[data-add-member] [data-roles] label:has(:checked) {
+  background: color-mix(in oklab, var(--console-act) 9%, transparent);
+}
+[data-add-member] [data-roles] label:has(:focus-visible) {
+  outline: 2px solid var(--console-act);
+  outline-offset: -2px;
+}
+[data-add-member] [data-roles] svg {
+  width: 14px;
+  height: 14px;
+  color: var(--console-link);
+  visibility: hidden;
+}
+[data-add-member] [data-roles] label:has(:checked) svg {
+  visibility: visible;
+}
+/* A role's "Change", and what adds one more, read as links. */
+[data-add-member] p > button[type="button"] {
+  font-weight: 550;
+  text-decoration: none;
+  color: var(--console-link);
+}
+[data-add-member] button[aria-haspopup="menu"] {
+  height: 28px;
+  border: 0;
+  background: transparent;
+  padding-inline: 6px;
+  font-weight: 550;
+  color: var(--console-link);
+}
+[data-add-member] summary {
+  height: 32px;
+  font-weight: 550;
+}
+[data-add-note] {
+  margin-top: 10px;
+  color: var(--muted-foreground);
+}
+/* The title's "Cancel" is a link drawn as its button. */
+[data-console-root]:has([data-console-frame])
+  #main
+  [data-add-page]
+  [data-page-head]
+  a {
+  height: 32px;
+  border-radius: 5px;
+  font-size: 13.5px;
+  font-weight: 550;
+}
+/* The frame draws what follows a title up into its margin; this form
+   stands below its title. */
+[data-console-root]:has([data-console-frame])
+  #main
+  [data-add-page]
+  [data-page-head]
+  + [data-add-member] {
+  margin-top: 10px;
+}
+[data-add-page] [data-tone] {
+  margin-top: 10px;
+}
+[data-console-root]:has([data-console-frame])
+  #main
+  [data-add-page]
+  [data-page-head]
+  :is(a, button) {
+  padding-inline: 13px;
+}
+[data-console-root]:has([data-console-frame])
+  #main
+  [data-add-page]
+  [data-page-head]
+  button[type="submit"] {
+  font-weight: 600;
+}
+@media (min-width: 48rem) {
+  [data-add-member] .divide-y > .grid {
+    grid-template-columns: 180px minmax(0, 1fr);
+    column-gap: 0;
+  }
+  [data-add-member] .divide-y > [data-name-hint] {
+    padding-left: 196px;
+  }
+}
+@media (max-width: 47.99rem) {
+  [data-add-member] .divide-y > .grid {
+    padding: 9px 14px;
+  }
+  [data-add-page],
+  [data-add-member] .text-sm {
+    font-size: 15px;
+    line-height: 23px;
+  }
+  [data-add-member] .divide-y > .grid {
+    row-gap: 0;
+  }
+  [data-add-member] .divide-y > .grid > :first-child {
+    line-height: 22px;
+  }
+  [data-add-member] .divide-y > :has(+ [data-name-hint]) {
+    padding-bottom: 2px;
+  }
+  [data-add-member] .divide-y > [data-name-hint] {
+    padding: 0 14px 14px;
+    font-size: 14px;
+    line-height: 21px;
+  }
+  /* The chosen role's line: its name, "Change" at the end, then what it
+     does. */
+  [data-add-member] p:has(> button[type="button"]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    width: 100%;
+  }
+  [data-add-member] p > button[type="button"] {
+    grid-area: 1 / 2;
+  }
+  [data-add-member] p:has(> button[type="button"]) > span:nth-child(2) {
+    grid-area: 2 / 1 / auto / -1;
+  }
+  /* The title's button alone; the trail above it leads back. */
+  [data-console-root]:has([data-console-frame])
+    #main
+    [data-add-page]
+    [data-page-head]
+    a {
+    display: none;
+  }
+  [data-console-root]:has([data-console-frame])
+    #main
+    [data-add-page]
+    [data-page-head]
+    button[type="submit"] {
+    height: 44px;
+    border-radius: 5px;
+    padding-inline: 15px;
+    font-size: 15px;
+  }
+  [data-add-member] :is(input:not([type="checkbox"], [type="radio"]), select),
+  [data-add-member] [data-model] button {
+    width: 100%;
+    height: 44px;
+    font-size: 15px;
+  }
+  [data-add-member] textarea {
+    min-height: 150px;
+    font-size: 15px;
+    line-height: 22px;
+  }
+  [data-add-member] [data-kinds] button {
+    height: 44px;
+    font-size: 14px;
+  }
+}
