@@ -42,7 +42,7 @@ function resultOf(value: string | undefined): Result | undefined {
  *
  * An administrator connects, reconnects and disconnects here and
  * chooses the bots; the group asks once whether the caller may
- * (`iam:org.update`) and leaves the controls out only on an explicit
+ * (`iam:connection.manage`) and leaves the controls out only on an explicit
  * deny, so the API refuses an unanswered check (ADR-0103). Installing
  * (`iam:installation.create`) is left out the same way.
  *
@@ -77,7 +77,7 @@ export async function ServiceGroup({
     lookupProjects(org),
     lookupOrgMembers(org),
     checkPermissions(org, {
-      write: { action: "iam:org.update" },
+      write: { action: "iam:connection.manage" },
       install: { action: "iam:installation.create" },
     }),
     readLocale(),

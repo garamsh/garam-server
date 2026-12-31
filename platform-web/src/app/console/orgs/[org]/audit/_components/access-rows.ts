@@ -41,6 +41,8 @@ export type Wording = Awaited<ReturnType<typeof readWording>>;
 const ACTIONS: Record<string, MessageKey> = {
   "iam:org.update": "audit.can.update",
   "iam:org.invite": "audit.can.invite",
+  "iam:org.edit": "audit.can.update",
+  "iam:org.invitation-manage": "audit.can.invite",
   "iam:group.create": "audit.can.group",
   "iam:policy.create": "audit.can.rule",
   "iam:operator.register": "audit.can.cluster",

@@ -192,7 +192,7 @@ describe("organization settings", () => {
 
     await renderServerComponent(OrgSettingsPage(params("acme")));
 
-    expect(asked).toEqual([["iam:org.update", "iam:org.delete"]]);
+    expect(asked).toEqual([["iam:org.edit", "iam:org.delete"]]);
   });
 
   it.each(["allow", "unknown"] as const)(
@@ -210,7 +210,7 @@ describe("organization settings", () => {
   it("leaves the rename out when only the rename is denied, and keeps the name readable", async () => {
     server.use(
       answerPermissionChecks((action) =>
-        action === "iam:org.update" ? "deny" : "allow",
+        action === "iam:org.edit" ? "deny" : "allow",
       ),
     );
 
@@ -316,7 +316,7 @@ describe("where the organization's bots can go", () => {
     serveReach("open", []);
     server.use(
       answerPermissionChecks((action) =>
-        action === "iam:org.update" ? "deny" : "allow",
+        action === "iam:org.edit" ? "deny" : "allow",
       ),
     );
     await renderServerComponent(OrgSettingsPage(params("acme")));

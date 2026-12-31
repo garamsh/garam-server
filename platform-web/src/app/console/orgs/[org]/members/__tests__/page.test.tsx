@@ -162,7 +162,7 @@ describe("members", () => {
   it("keeps inviting on the page, inactive with its reason, where the server denies it", async () => {
     server.use(
       answerPermissionChecks((action) =>
-        action === "iam:org.invite" ? "deny" : "allow",
+        action === "iam:org.invitation-manage" ? "deny" : "allow",
       ),
     );
 
@@ -345,7 +345,7 @@ describe("members", () => {
       let read = false;
       server.use(
         answerPermissionChecks((action) =>
-          action === "iam:org.invite" ? "deny" : "allow",
+          action === "iam:org.invitation-manage" ? "deny" : "allow",
         ),
         http.get(`${API_URL}/v1/orgs/acme/invitations`, () => {
           read = true;

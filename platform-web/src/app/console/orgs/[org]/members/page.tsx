@@ -113,7 +113,7 @@ export default async function MembersPage({ params, searchParams }: Params) {
       lookupOrgMembers(org),
       checkPermissions(org, {
         project: { action: "iam:project.create" },
-        invite: { action: "iam:org.invite" },
+        invite: { action: "iam:org.invitation-manage" },
       }),
     ]);
     const mayInvite = permissions.get("invite") !== "denied";
@@ -200,7 +200,7 @@ export default async function MembersPage({ params, searchParams }: Params) {
     getOrg(org),
     lookupOrgMembers(org),
     readMemberChoices(org, undefined, {
-      invite: { action: "iam:org.invite" },
+      invite: { action: "iam:org.invitation-manage" },
       owner: { action: "iam:org.delete" },
     }),
   ]);
