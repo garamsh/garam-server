@@ -214,6 +214,31 @@ decides it. The platform's database holds none of it, and
   as one, with who tried and both decisions. `garam audit-records list` prints a table of the
   record's own columns; the policies and the next page's token are in
   `-o json`.
+- **`ListAccess` reads the records as the access log asks for them**
+  (ADR-0473 decisions 9, 13 and 15); no route calls it yet. It asks
+  `iam:audit.read` of the reader and of the bot reading for them, and
+  answers newest first by when a record began, below a position, under
+  who, which kind of who, a name, the result, the actions and the
+  period. A write that states the change of the platform's it is part
+  of is no line of its own, and nor is one that states none, names no
+  writer and has an identifier the platform writes under. A record with
+  no bot whose subject is an operator is one nobody of the organization
+  caused: left out unless asked for, and counted to 1,000. Any other
+  write with no writer is an ordinary line. The names a record holds
+  are answered as they were written; what a reader may not read is left
+  out by the platform. A page read while a denial still waits for its
+  record says denials are missing.
+- **What the platform did not record before its own record of changes
+  began is not in the access log.** A team's and a project's role, a
+  team's grant and a bot's links were written with no writer under an
+  identifier the platform writes under, and left no change behind until
+  `org_changes`; a page's share leaves none. `ListAuditRecords` holds
+  those writes.
+- **A write's record names the bot that made it** as its actor, and one
+  that is part of a change of the platform's holds the change's number.
+  A purge keeps the number on the removals of what the platform wrote
+  alone, since it takes a rule whoever wrote it. A record has a place
+  for who asked, at most 20 people, which nothing fills yet.
 
 ## A person's own account
 

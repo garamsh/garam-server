@@ -20,6 +20,7 @@ bot_seats: pc_id pc_name bot_grn
 bot_switch_offs: bot_grn
 connection_flows: user_grn state_hash sealed_verifier
     sealed_client_secret
+inbox_rows: owner_grn
 connections: connected_by sealed_client_secret sealed_access_token
     sealed_refresh_token
 contact_intros: entry_grn about
@@ -283,6 +284,7 @@ dpop_nonces: nonce
 group_grants: group_grn resource_grn project_grn role
 group_members: group_grn
 groups: grn org_grn name roles policies parent_grn
+inbox_rows: org_grn kind link of_type
 installation_endings: org_grn kind app_name owner_grn owner_name
 installation_tokens: token_hash installation_grn
 installations: grn org_grn app_grn scope project_grns accepted_actions

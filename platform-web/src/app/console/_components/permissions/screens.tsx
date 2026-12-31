@@ -100,13 +100,16 @@ export function ConsoleRules({ org }: { org: string }) {
   const to = useAddresses(org);
   return (
     <Frame>
-      <RuleList
-        port={permissionsPort}
-        org={org}
-        onTab={to.tab}
-        show={(rule) => to.rule(rule)}
-        create={to.create}
-      />
+      {/* Where the console dresses the head and the list (console.css). */}
+      <div data-console-rules="" className="contents">
+        <RuleList
+          port={permissionsPort}
+          org={org}
+          onTab={to.tab}
+          show={(rule) => to.rule(rule)}
+          create={to.create}
+        />
+      </div>
     </Frame>
   );
 }
@@ -167,14 +170,17 @@ export function ConsoleTrial({ org, rule }: { org: string; rule?: string }) {
   const to = useAddresses(org);
   return (
     <Frame>
-      <TryRules
-        port={permissionsPort}
-        org={org}
-        rule={rule}
-        onTab={to.tab}
-        create={to.create}
-        open={(found) => to.rule(found)}
-      />
+      {/* Where the console dresses the head and the list (console.css). */}
+      <div data-console-rules="" className="contents">
+        <TryRules
+          port={permissionsPort}
+          org={org}
+          rule={rule}
+          onTab={to.tab}
+          create={to.create}
+          open={(found) => to.rule(found)}
+        />
+      </div>
     </Frame>
   );
 }

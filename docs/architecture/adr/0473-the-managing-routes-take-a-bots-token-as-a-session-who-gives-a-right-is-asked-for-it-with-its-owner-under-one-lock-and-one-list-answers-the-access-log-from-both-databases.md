@@ -713,3 +713,17 @@ before a cluster's bot has one.
   `q`, only where the reader may read the thing, and a thing that is
   gone is named only to a reader who may read every thing of its kind
   in the organization.
+- 2027-01-01 — §Decision 9 says a rule's write the platform makes as
+  part of a change is marked, and §Decision 15 that it is left out by
+  its mark. The mark is the change's own number, the ID of its row of
+  `org_changes`, and the record answers it, so a write whose change was
+  never recorded can be found. A purge keeps it on the removals of
+  rules under a reserved identifier alone: the removal of a rule a
+  person wrote keeps its line.
+- 2027-01-01 — §Decision 15 names an index of the actor. No read of
+  `ListAccess` uses one, its conditions on who being met by any of
+  three columns, so there is none.
+- 2027-01-01 — §Decision 13 counts garam's own upkeep among what nobody
+  of the organization caused. Of the policy service's records that is
+  an operator's question alone: a write with no writer and no reserved
+  identifier is an ordinary line.
