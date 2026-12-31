@@ -39,35 +39,44 @@ const (
 	Deleted   State = "deleted"
 )
 
+// The codes an API answers a refusal with.
+const (
+	ReasonPreparing    = "org_export_preparing"
+	ReasonLimit        = "org_export_limit"
+	ReasonBusy         = "org_export_busy"
+	ReasonState        = "org_export_state"
+	ReasonUnconfigured = "org_export_unconfigured"
+)
+
 // Sentinel errors.
 var (
 	// ErrNotFound is an export that is not there.
 	ErrNotFound = errorx.New(errorx.KindNotFound, "there is no such download")
 	// ErrState is an operation that the state of an export does not
 	// allow.
-	ErrState = errorx.NewWithCode(errorx.KindFailedPrecondition, "org_export_state",
-		"the download is in no state that allows this", nil)
+	ErrState = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: ReasonState},
+		"the download is in no state that allows this")
 	// ErrNotOwner is somebody who is no active owner of the organization.
 	ErrNotOwner = errorx.New(errorx.KindPermissionDenied, "only an owner prepares the company's data")
 	// ErrPreparing is a second file while one is being prepared.
-	ErrPreparing = errorx.NewWithCode(errorx.KindAlreadyExists, "org_export_preparing",
-		"a file is being prepared already", nil)
+	ErrPreparing = errorx.NewWithReason(errorx.KindAlreadyExists, errorx.Reason{Code: ReasonPreparing},
+		"a file is being prepared already")
 	// ErrNotAsker is an owner who did not ask for the file.
 	ErrNotAsker = errorx.New(errorx.KindPermissionDenied, "only the owner who prepared a download downloads it")
 	// ErrBusy is a deployment whose files hold as much as they may
 	// together.
-	ErrBusy = errorx.NewWithCode(errorx.KindFailedPrecondition, "org_export_busy",
-		"there is no room for another download now; ask again later", nil)
+	ErrBusy = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: ReasonBusy},
+		"there is no room for another download now; ask again later")
 	// ErrUnconfigured is a garam with no store for files.
-	ErrUnconfigured = errorx.NewWithCode(errorx.KindFailedPrecondition, "org_export_unconfigured",
-		"this garam has no store for files", nil)
+	ErrUnconfigured = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: ReasonUnconfigured},
+		"this garam has no store for files")
 	// ErrEnded is what a try is told once its export is no longer its
 	// own: canceled, deleted, or taken by another process.
 	ErrEnded = errorx.New(errorx.KindAborted, "the file is no longer being prepared here")
 	// errTooLarge is a file past the most one holds.
 	errTooLarge = errorx.New(errorx.KindResourceExhausted, "the company's data is larger than one file holds")
-	errLimit    = errorx.NewWithCode(errorx.KindResourceExhausted, "org_export_limit",
-		"three downloads were begun in the last 24 hours", nil)
+	errLimit    = errorx.NewWithReason(errorx.KindResourceExhausted, errorx.Reason{Code: ReasonLimit},
+		"three downloads were begun in the last 24 hours")
 )
 
 // LimitError refuses an export past [MaxBegun], with when another may be

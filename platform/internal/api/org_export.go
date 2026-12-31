@@ -5,7 +5,6 @@ import (
 	"mime"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
@@ -299,7 +298,7 @@ func (s *Server) DownloadOrgExport(w http.ResponseWriter, r *http.Request, orgSl
 	sendPieces(w, size, func() {
 		h.Set("Content-Type", "application/zip")
 		h.Set("Content-Length", strconv.FormatInt(size, 10))
-		h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": orgExportName(orgSlug, e)}))
+		h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": orgExportName(e)}))
 	}, pieces)
 }
 
@@ -330,8 +329,8 @@ func (s *Server) downloadable(r *http.Request, orgSlug, id string) (*caller, org
 }
 
 // orgExportName is what a browser saves the file as.
-func orgExportName(orgSlug string, e orgexport.Export) string {
-	return strings.Join([]string{"garam", orgSlug, e.ReadyAt.UTC().Format(time.DateOnly)}, "-") + ".zip"
+func orgExportName(e orgexport.Export) string {
+	return "garam-company-data-" + e.ReadyAt.UTC().Format(time.DateOnly) + ".zip"
 }
 
 func orgExportToAPI(e orgexport.Export, names map[string]string) apigen.OrgExport {
