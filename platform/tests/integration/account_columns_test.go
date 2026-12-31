@@ -183,6 +183,7 @@ task_people: who_grn
 task_questions: by_grn said
 tasks: head text
 org_changes: actor_grn owner_grn asked_by item member_grn made
+connections: account
 `
 
 // columnsOfNobody say nothing of a person: they name an organization, a
@@ -358,4 +359,5 @@ task_questions: org_grn
 tasks: org_grn
 org_changes: org_grn actor_kind operation event kind changed turn_start
     request_id
+connection_tools: org_grn name tools
 `
