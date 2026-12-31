@@ -401,12 +401,15 @@ sidebar and top bar above
 `_components/frame/`, `src/styles/console.css`): a dark bar with the
 company's mark, the organization, the search and the account; a menu in
 words in three groups, declared in `frame/sections.ts`; and the
-breadcrumb above the page. The bar's search lists members, teams, rules,
+breadcrumb above the page, which on a permission rule's page ends with
+the rule's name, as that page reads it. The bar's search lists members, teams, rules,
 bots and projects, and `/` goes to it. A section with no row of its own
 marks another's: People, Projects and Registered bots mark Members. A
 pressed row is marked at once and a screen's loading skeleton shows
 after 300 ms. Below 768 pixels the menu, with the organization at its
-head, is a sheet the bar opens.
+head, is a sheet the bar opens. An organization's screens drawn with the
+shared settings boxes take the frame's whole width there; a person's own
+settings keep their column.
 A member who manages nothing is offered no console and finds the
 organization's products in the settings. The
 org-scoped sections are declared in one place,

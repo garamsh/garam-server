@@ -241,3 +241,21 @@ func TestTaskInbox_AnAnsweredQuestionStaysAsItsAskerLeaves(t *testing.T) {
 
 	assert.Nil(t, left.Questions[0].WithdrawnAt)
 }
+
+// A return and a finish go back to whoever is accountable too.
+func TestTaskInbox_WhoIsAccountableIsToldOfAReturnAndAFinish(t *testing.T) {
+	ctx := context.Background()
+	w := newRowWorld(t, "taskinboxanswers")
+	ada, bob, cara := w.ada.ID, w.bob.ID, w.cara.ID
+	made, err := w.tasks.Make(ctx, w.org, w.ada, task.Draft{
+		ID: uuid.NewString(), Title: "Count", Assignee: bob, Accountable: cara,
+	})
+	require.NoError(t, err)
+	inboxTaken(t, w)
+
+	returned := w.move(t, w.bob, made, task.Step{Move: rules.MoveReturn, Note: "done"})
+	assert.ElementsMatch(t, []string{ada + " move", cara + " move"}, inboxTaken(t, w))
+
+	w.move(t, w.ada, returned, task.Step{Move: rules.MoveFinish})
+	assert.ElementsMatch(t, []string{cara + " move"}, inboxTaken(t, w))
+}

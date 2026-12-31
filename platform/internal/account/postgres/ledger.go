@@ -166,6 +166,13 @@ func (s *Store) Restore(ctx context.Context, p account.Plan) error {
 		}
 	}
 	if err := s.inTx(ctx, "hand organizations over", func(tx pgx.Tx) error {
+		orgs := make([]string, len(p.HandOver))
+		for i, o := range p.HandOver {
+			orgs[i] = o.GRN
+		}
+		if err := db.New(tx).LockOrgPages(ctx, orgs); err != nil {
+			return err
+		}
 		for _, o := range p.HandOver {
 			for _, owner := range o.Owners {
 				if err := db.New(tx).HandOver(ctx, db.HandOverParams{OrgGrn: o.GRN, UserGrn: owner}); err != nil {

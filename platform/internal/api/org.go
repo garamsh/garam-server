@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"time"
@@ -714,11 +715,14 @@ func questionOf(r *http.Request, c *caller, target grn.GRN, action string, conte
 // bot acting by a delegated token, the owner it acts for as the
 // subject with the bot as the actor, which the policy service allows
 // only where it allows both (ADR-0374 decision 4).
+// A personal bot with its own credential on a Cowork route is asked of
+// the same way, by [user.User.Owner].
 func partiesOf(u *user.User) policydecision.Question {
-	if u.OnBehalfOf.IsZero() {
+	owner := cmp.Or(u.OnBehalfOf, u.Owner)
+	if owner.IsZero() {
 		return policydecision.Question{Subject: u.GRN}
 	}
-	return policydecision.Question{Subject: u.OnBehalfOf, Actor: u.GRN}
+	return policydecision.Question{Subject: owner, Actor: u.GRN}
 }
 
 // askedOn is the resource the policy service is asked about for a

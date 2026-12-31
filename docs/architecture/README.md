@@ -3474,7 +3474,7 @@ ADRs:
   from its line; `listAccessLog` merges it with the policy service's
   writes and denials, by who, kind, result and period; supersedes 0471;
   amends 0201, 0241, 0382, 0392, 0393 and 0436; amended by 0475;
-  accepted, not built
+  accepted, the lock on members, teams, projects and invitations built
 - [0474](./adr/0474-the-garam-console-has-a-frame-of-its-own-and-is-in-english-until-a-person-chooses.md)
   — a console screen is drawn in a frame of its own, with a bar, a menu
   in three groups and a breadcrumb, and no way back to the app; it is in

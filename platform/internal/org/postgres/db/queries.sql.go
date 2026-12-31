@@ -1681,16 +1681,6 @@ func (q *Queries) ListRolesByMember(ctx context.Context, arg ListRolesByMemberPa
 	return items, nil
 }
 
-const lockGroupPages = `-- name: LockGroupPages :exec
-SELECT pg_advisory_xact_lock(hashtextextended(g.org_grn, 0)) FROM groups g WHERE g.grn = $1::text
-`
-
-// LockPages of the organization a group is in.
-func (q *Queries) LockGroupPages(ctx context.Context, groupGrn string) error {
-	_, err := q.db.Exec(ctx, lockGroupPages, groupGrn)
-	return err
-}
-
 const lockPageRows = `-- name: LockPageRows :exec
 WITH RECURSIVE deep AS (
     SELECT c.id, 0 AS depth FROM cowork_nodes c WHERE c.org_grn = $1::text AND c.parent_id IS NULL
@@ -1724,16 +1714,6 @@ SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
 // lock would wait for it in a circle.
 func (q *Queries) LockPages(ctx context.Context, orgGrn string) error {
 	_, err := q.db.Exec(ctx, lockPages, orgGrn)
-	return err
-}
-
-const lockProjectPages = `-- name: LockProjectPages :exec
-SELECT pg_advisory_xact_lock(hashtextextended(p.org_grn, 0)) FROM projects p WHERE p.grn = $1::text
-`
-
-// LockPages of the organization a project is in.
-func (q *Queries) LockProjectPages(ctx context.Context, projectGrn string) error {
-	_, err := q.db.Exec(ctx, lockProjectPages, projectGrn)
 	return err
 }
 
