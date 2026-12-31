@@ -27,8 +27,8 @@ func (s *Store) changeMembers(ctx context.Context, op string, orgGRN grn.GRN, fn
 		return pgxerr.Classify(err, op, org.ErrMemberNotFound, nil)
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	if err := db.New(tx).LockPages(ctx, orgGRN.String()); err != nil {
-		return pgxerr.Classify(err, op, nil, nil)
+	if err := hold(ctx, tx, orgGRN); err != nil {
+		return err
 	}
 	var locked string
 	if err := tx.QueryRow(ctx, `SELECT grn FROM orgs WHERE grn = $1 FOR UPDATE`, orgGRN.String()).Scan(&locked); err != nil {

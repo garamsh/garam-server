@@ -14,34 +14,28 @@ import (
 // PutGroupGrant gives the Group its role on the resource, or replaces
 // the one it holds there.
 func (s *Store) PutGroupGrant(ctx context.Context, g *org.GroupGrant) error {
-	n, err := s.q.PutGroupGrant(ctx, db.PutGroupGrantParams{
-		GroupGrn:    g.Group.String(),
-		ResourceGrn: g.Resource.String(),
-		Role:        string(g.Role),
-		GrantedBy:   g.GrantedBy.String(),
-		GrantedAt:   pgxtype.Timestamptz(g.GrantedAt),
+	const op = "put group grant"
+	return s.holding(ctx, op, grn.Org(g.Group.Organization), func(q *db.Queries) error {
+		n, err := q.PutGroupGrant(ctx, db.PutGroupGrantParams{
+			GroupGrn:    g.Group.String(),
+			ResourceGrn: g.Resource.String(),
+			Role:        string(g.Role),
+			GrantedBy:   g.GrantedBy.String(),
+			GrantedAt:   pgxtype.Timestamptz(g.GrantedAt),
+		})
+		return classifyRows(n, err, op, org.ErrGrantResource)
 	})
-	if err != nil {
-		return pgxerr.Classify(err, "put group grant", nil, nil)
-	}
-	if n == 0 {
-		return org.ErrGrantResource
-	}
-	return nil
 }
 
 // DeleteGroupGrant removes the Group's grant on the resource.
 func (s *Store) DeleteGroupGrant(ctx context.Context, groupGRN, resource grn.GRN) error {
-	n, err := s.q.DeleteGroupGrant(ctx, db.DeleteGroupGrantParams{
-		GroupGrn: groupGRN.String(), ResourceGrn: resource.String(),
+	const op = "delete group grant"
+	return s.holding(ctx, op, grn.Org(groupGRN.Organization), func(q *db.Queries) error {
+		n, err := q.DeleteGroupGrant(ctx, db.DeleteGroupGrantParams{
+			GroupGrn: groupGRN.String(), ResourceGrn: resource.String(),
+		})
+		return classifyRows(n, err, op, org.ErrGroupGrantNotFound)
 	})
-	if err != nil {
-		return pgxerr.Classify(err, "delete group grant", nil, nil)
-	}
-	if n == 0 {
-		return org.ErrGroupGrantNotFound
-	}
-	return nil
 }
 
 // ListGroupGrants answers the grants of the Groups named.

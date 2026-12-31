@@ -458,7 +458,7 @@ SELECT id, sheet, sheet_sealed, key_version FROM cowork_nodes WHERE org_grn = @o
 -- lists on them reach, until the end of the transaction: a move, a
 -- restriction, a list, a public link, the trash, a delete, and a member
 -- or a team that goes, which takes the same lock (cowork_keep_a_manager,
--- LockGroupPages). Each then reads what it was asked about as it stands.
+-- LockPages in internal/org). Each then reads what it was asked about as it stands.
 -- Whatever locks more pages than one and the page it is under holds it
 -- too, so where the pages are stands while it locks them, from the top
 -- down.
