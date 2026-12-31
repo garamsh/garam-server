@@ -2,7 +2,6 @@ package orgfence_test
 
 import (
 	"context"
-	"errors"
 	"reflect"
 	"testing"
 
@@ -11,6 +10,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -25,12 +25,16 @@ func (s *steps) Begin(_ context.Context, org grn.GRN) (func(), error) {
 type written struct {
 	policyrelay.Service
 	*steps
+	answer error
 }
 
-var errRefused = errors.New("refused")
+var errRefused = errorx.New(errorx.KindPermissionDenied, "refused")
 
 func (w written) wrote() error {
 	w.said = append(w.said, "write")
+	if w.answer != nil {
+		return w.answer
+	}
 	return errRefused
 }
 
@@ -83,13 +87,36 @@ func TestCounted_BeginsBeforeEveryWriteAndEndsAfterIt(t *testing.T) {
 	}
 }
 
+// What was not answered may be written after, so it is waited for until it
+// lapses.
+func TestCounted_EndsOnlyWhereTheServiceAnswered(t *testing.T) {
+	for kind, ends := range map[errorx.Kind]bool{
+		errorx.KindInvalidArgument: true, errorx.KindNotFound: true, errorx.KindAlreadyExists: true,
+		errorx.KindFailedPrecondition: true, errorx.KindPermissionDenied: true, errorx.KindUnauthenticated: true,
+		errorx.KindUnimplemented: true,
+		errorx.KindCanceled:      false, errorx.KindDeadlineExceeded: false, errorx.KindUnavailable: false,
+		errorx.KindInternal: false, errorx.KindUnknown: false, errorx.KindAborted: false, errorx.KindDataLoss: false,
+	} {
+		t.Run(kind.String(), func(t *testing.T) {
+			var s steps
+			relay := orgfence.Counted(written{steps: &s, answer: errorx.New(kind, "x")}, &s)
+			require.Error(t, relay.Delete(context.Background(), policyrelay.Write{Org: grn.Org("acme")}))
+			want := []string{"begin acme", "write"}
+			if ends {
+				want = append(want, "done")
+			}
+			assert.Equal(t, want, s.said)
+		})
+	}
+}
+
 func TestChange_IsNotWrittenWhereNothingWasNoted(t *testing.T) {
 	f := orgfence.New(nil, 0)
 	acme := grn.Org("acme")
 	err := f.Run(context.Background(), acme, false, func(ctx context.Context, c *orgfence.Change) {
-		require.Error(t, c.Hold(acme, func() (bool, error) { return false, nil }))
+		require.Error(t, c.Hold(acme, func(bool) (orgfence.Look, error) { return orgfence.Look{}, nil }))
 		assert.False(t, c.Moved())
 	})
 	require.NoError(t, err)
-	require.Error(t, f.Ask(context.Background(), acme), "a request that is not run by the fence")
+	require.Error(t, f.Ask(context.Background(), []grn.GRN{acme}), "a request that is not run by the fence")
 }

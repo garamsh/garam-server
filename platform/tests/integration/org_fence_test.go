@@ -5,10 +5,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -16,7 +20,10 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
+	"github.com/garamsh/garam-server/platform/internal/cli"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
@@ -32,15 +39,19 @@ import (
 // written.
 type askedThen struct {
 	*currentDecisions
-	asked int
-	then  func(asked int)
+	counting sync.Mutex
+	asked    int
+	then     func(asked int)
 }
 
 func (a *askedThen) Evaluate(ctx context.Context, q policydecision.Question) (policydecision.Decision, error) {
 	d, err := a.currentDecisions.Evaluate(ctx, q)
+	a.counting.Lock()
 	a.asked++
+	asked := a.asked
+	a.counting.Unlock()
 	if a.then != nil {
-		a.then(a.asked)
+		a.then(asked)
 	}
 	return d, err
 }
@@ -52,6 +63,8 @@ func (a *askedThen) Evaluate(ctx context.Context, q policydecision.Question) (po
 type fencedOrg struct {
 	lockedOrg
 	url                    string
+	srv                    *api.Server
+	metrics                *prometheus.Registry
 	decisions              *askedThen
 	writes                 *orgfencepg.Store
 	admin, apart, resting  grn.GRN
@@ -62,6 +75,9 @@ func newFencedOrg(t *testing.T) *fencedOrg {
 	t.Helper()
 	ctx := context.Background()
 	w := &fencedOrg{lockedOrg: newLockedOrg(t)}
+	// The connections say who acts, as the server's do.
+	w.pool = connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), func(cfg *pgxpool.Config) { cfg.PrepareConn = orgchange.Prepare })
+	w.store = orgpg.New(w.pool)
 	for name, g := range map[string]*grn.GRN{"bea": &w.admin, "dee": &w.apart, "eve": &w.resting} {
 		*g = grn.New(grn.RootOwner, user.ServiceType, name)
 		require.NoError(t, userpg.New(w.pool).Create(ctx, user.New(*g, name)))
@@ -84,19 +100,28 @@ func newFencedOrg(t *testing.T) *fencedOrg {
 	w.decisions = &askedThen{currentDecisions: newCurrentDecisions(w.pool)}
 	w.writes = orgfencepg.New(w.pool, time.Minute)
 	sessions := authnpg.NewSessionStore(w.pool)
-	srv := api.NewServer(userpg.New(w.pool), w.store, nil, nil, nil, sessions, nil, nil, nil, nil, w.decisions, nil,
-		api.Config{SessionTTL: time.Hour}).WithFence(orgfence.New(w.writes, 300*time.Millisecond))
-	browser := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
-		Middlewares: []apigen.MiddlewareFunc{srv.Managing}, ErrorHandlerFunc: api.BindingError}))
+	fence := orgfence.New(w.writes, 300*time.Millisecond)
+	w.metrics = prometheus.NewRegistry()
+	require.NoError(t, fence.RegisterMetrics(w.metrics))
+	w.srv = api.NewServer(userpg.New(w.pool), w.store, nil, nil, nil, sessions, nil, nil, nil, nil, w.decisions, nil,
+		api.Config{SessionTTL: time.Hour}).WithFence(fence).WithChanges(orgchange.Recorder(w.pool))
+	// In the order `serve api` runs them.
+	around := append([]apigen.MiddlewareFunc{w.srv.Managing}, cli.APIMiddlewares(func(next http.Handler) http.Handler { return next })...)
+	browser := httptest.NewServer(apigen.HandlerWithOptions(w.srv, apigen.StdHTTPServerOptions{
+		Middlewares: around, ErrorHandlerFunc: api.BindingError}))
 	t.Cleanup(browser.Close)
 	w.url = browser.URL
-	for g, cookie := range map[grn.GRN]**http.Cookie{w.owner: &w.ownerCookie, w.admin: &w.adminOnes} {
-		token, err := authn.NewToken()
-		require.NoError(t, err)
-		require.NoError(t, sessions.Create(ctx, token, authn.NewSession(g, time.Hour)))
-		*cookie = &http.Cookie{Name: "garam_session", Value: token}
-	}
+	w.ownerCookie, w.adminOnes = w.session(t, w.owner), w.session(t, w.admin)
 	return w
+}
+
+// session signs g in.
+func (w *fencedOrg) session(t *testing.T, g grn.GRN) *http.Cookie {
+	t.Helper()
+	token, err := authn.NewToken()
+	require.NoError(t, err)
+	require.NoError(t, authnpg.NewSessionStore(w.pool).Create(context.Background(), token, authn.NewSession(g, time.Hour)))
+	return &http.Cookie{Name: "garam_session", Value: token}
 }
 
 // carry has the policy service hold all it was to be told.
@@ -179,13 +204,13 @@ func managingRequests(w *fencedOrg) map[string]struct{ path, body string } {
 	}
 }
 
-// routes collects the routes the listener registers.
-type routes struct {
+// registeredRoutes collects the routes the listener registers.
+type registeredRoutes struct {
 	http.ServeMux
 	patterns []string
 }
 
-func (r *routes) HandleFunc(pattern string, _ func(http.ResponseWriter, *http.Request)) {
+func (r *registeredRoutes) HandleFunc(pattern string, _ func(http.ResponseWriter, *http.Request)) {
 	r.patterns = append(r.patterns, pattern)
 }
 
@@ -204,7 +229,7 @@ func (w *fencedOrg) send(t *testing.T, route string, cookie *http.Cookie) (int, 
 // and after who asks was changed; one that takes away after the latter
 // alone.
 func TestOrgFence_EveryManagingRouteAsksAgainWhereItWasOvertaken(t *testing.T) {
-	var all routes
+	var all registeredRoutes
 	apigen.HandlerWithOptions((*api.Server)(nil), apigen.StdHTTPServerOptions{BaseRouter: &all})
 	seen := 0
 	for _, route := range all.patterns {
@@ -335,8 +360,13 @@ func TestOrgFence_WaitsForWhatItsQuestionRestsOn(t *testing.T) {
 				}
 				assert.Equal(t, http.StatusConflict, status, body)
 				assert.Contains(t, body, `"org.busy"`)
-				if name != "a change of whom it is about" {
-					// A body names them, which is read after a first question.
+				switch name {
+				case "a change of whom it is about", "a change of the team":
+					// A body names the one, which is read after a first
+					// question, and the address the other, which is waited
+					// for after one was allowed.
+					assert.Equal(t, 1, w.decisions.asked)
+				default:
 					assert.Zero(t, w.decisions.asked, "it asked before the service could answer")
 				}
 

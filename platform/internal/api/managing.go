@@ -9,6 +9,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	"github.com/garamsh/garam-server/platform/internal/user"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -16,7 +17,8 @@ import (
 // what they may do there, and whether each takes a right away. Such an
 // operation reads who asks by manager, and its write is held to what was
 // asked (orgfence). Deleting an organization is none: it goes on for
-// minutes and asks for the right again before each of its steps.
+// minutes, and its first and its last write are held by themselves
+// (heldTo).
 var managing = map[string]bool{
 	"PATCH /v1/orgs/{org}": false,
 
@@ -85,6 +87,21 @@ func (s *Server) Managing(next http.Handler) http.Handler {
 	})
 }
 
+// heldTo runs write as Managing runs an operation, for a part of a
+// request that manages organization and cannot be run again as a whole.
+func (s *Server) heldTo(r *http.Request, organization grn.GRN, write func(r *http.Request) error) error {
+	if s.fence == nil {
+		return write(r)
+	}
+	var wrote error
+	if err := s.fence.Run(r.Context(), organization, false, func(ctx context.Context, _ *orgfence.Change) {
+		wrote = write(r.WithContext(ctx))
+	}); err != nil {
+		return err
+	}
+	return wrote
+}
+
 // failing is the end of a body that could not be read to its end.
 type failing struct{ err error }
 
@@ -129,22 +146,29 @@ func (a *attempt) RequestPath() string {
 	return ""
 }
 
-// manager is who asks for an operation of managing, and about whom or
-// what. It waits until the policy service has what it was told of them,
-// so it comes before the first question.
+// manager is who asks for an operation of managing, and what its address
+// names. It waits until the policy service has what it was told of them,
+// so it comes before the first question. Who is not in the organization
+// is refused before that, since how long it takes says what is being
+// changed there. What the address names is waited for once a question was
+// allowed (evaluate), for the same reason.
 func (s *Server) manager(r *http.Request, of ...grn.GRN) (*user.User, error) {
 	u, err := s.currentUser(r)
 	if err != nil || s.fence == nil {
 		return u, err
 	}
+	c := orgfence.In(r.Context())
+	if c == nil {
+		return nil, errorx.New(errorx.KindInternal, "an operation that manages an organization and is not in managing")
+	}
+	if _, err := s.callerIn(r, c.Org, u); err != nil {
+		return nil, err
+	}
 	who := []grn.GRN{u.GRN}
 	if !u.OnBehalfOf.IsZero() {
 		who = append(who, u.OnBehalfOf)
 	}
-	if err := s.fence.Ask(r.Context(), who...); err != nil {
-		return nil, err
-	}
-	return u, s.restsOn(r, of...)
+	return u, s.fence.Ask(r.Context(), who, of...)
 }
 
 // restsOn says whom or what else what is asked next rests on, which a

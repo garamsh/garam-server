@@ -353,6 +353,10 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return errorx.Wrap(err, string(envAppDeployments))
 	}
+	fence := orgfence.New(newOrgFences(pool), policyfeed.Bound)
+	if err := fence.RegisterMetrics(obs.registry); err != nil {
+		return err
+	}
 	srv := api.NewServer(
 		userpg.New(pool),
 		orgpg.New(pool).WithKeys(documents),
@@ -387,7 +391,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithIdentity(issuer).
 		WithBotRuns(botrunpg.New(pool)).
 		WithPolicyRelay(relay).
-		WithFence(orgfence.New(newOrgFences(pool), policyfeed.Bound)).
+		WithFence(fence).
 		WithApps(apps, apps, bots, bots, bots).
 		WithBotAvailability(bot.NewAvailabilityService(bots, apps, bot.AvailabilityConfig{Wakes: availabilityWakes})).
 		WithBotUsage(bots).

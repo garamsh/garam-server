@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -11,6 +12,7 @@ import (
 type Writes interface {
 	// Begin counts a write of the organization's policies that is about
 	// to be asked for, and answers what is called once it was answered.
+	// Until then the write is waited for, and not past when it lapses.
 	Begin(ctx context.Context, org grn.GRN) (done func(), err error)
 }
 
@@ -31,8 +33,27 @@ func (c *counted) in(ctx context.Context, org grn.GRN, write func() error) error
 	if err != nil {
 		return err
 	}
-	defer done()
-	return write()
+	err = write()
+	if answered(err) {
+		done()
+	}
+	return err
+}
+
+// answered is whether err is an answer of the policy service, which
+// wrote or refused. After any other, as a call that ended or was cut
+// off, it may still write.
+func answered(err error) bool {
+	if err == nil {
+		return true
+	}
+	switch errorx.KindOf(err) {
+	case errorx.KindInvalidArgument, errorx.KindNotFound, errorx.KindAlreadyExists, errorx.KindFailedPrecondition,
+		errorx.KindPermissionDenied, errorx.KindUnauthenticated, errorx.KindUnimplemented:
+		return true
+	default:
+		return false
+	}
 }
 
 func (c *counted) Create(ctx context.Context, w policyrelay.Write, name string, body policyrelay.Body) error {

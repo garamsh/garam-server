@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"strings"
 
@@ -80,19 +81,47 @@ WHERE o.entity_type = d.t AND o.entity_id = d.i AND o.generation = d.g`
 // settleOrgMarks says of each mark the pass carried, or found refused for
 // good, that nobody waits for it any more (org_marks, ADR-0473).
 const settleOrgMarks = `
-UPDATE org_marks m SET generation = NULL, settled_at = now()
+UPDATE org_marks m SET generation = NULL, settled_at = clock_timestamp()
 FROM unnest($1::text[], $2::text[], $3::bigint[]) AS d(t, i, g)
 WHERE m.entity_type = d.t AND m.entity_id = d.i AND m.generation <= d.g`
 
+// settleCarried settles the marks that are not in policy_outbox any more,
+// or were refused there: a server of before carried them, which does not
+// say so in org_marks. A row somebody holds is left for the next time.
+const settleCarried = `
+WITH carried AS MATERIALIZED (
+	SELECT m.org_grn, m.entity_type, m.entity_id, m.generation FROM org_marks m
+	WHERE m.generation IS NOT NULL AND NOT EXISTS (SELECT 1 FROM policy_outbox o
+		WHERE o.entity_type = m.entity_type AND o.entity_id = m.entity_id
+			AND o.generation >= m.generation AND o.set_aside_at IS NULL)
+), free AS (
+	SELECT m.org_grn, m.entity_type, m.entity_id FROM org_marks m
+	JOIN carried c USING (org_grn, entity_type, entity_id)
+	WHERE m.generation = c.generation
+	FOR UPDATE OF m SKIP LOCKED
+)
+UPDATE org_marks m SET generation = NULL, settled_at = clock_timestamp()
+FROM free f
+WHERE m.org_grn = f.org_grn AND m.entity_type = f.entity_type AND m.entity_id = f.entity_id`
+
 // forgetSettled takes the settled rows away once no request compares with
-// them (noteLasts in internal/orgfence/postgres).
-const forgetSettled = `DELETE FROM org_marks WHERE settled_at < now() - interval '1 minute'`
+// them (heldLasts in internal/orgfence/postgres). A row somebody holds is
+// left for the next time.
+const forgetSettled = `
+WITH free AS (
+	SELECT org_grn, entity_type, entity_id FROM org_marks
+	WHERE settled_at < clock_timestamp() - interval '1 minute'
+	FOR UPDATE SKIP LOCKED
+)
+DELETE FROM org_marks m USING free f
+WHERE m.org_grn = f.org_grn AND m.entity_type = f.entity_type AND m.entity_id = f.entity_id`
 
 // Deliver runs one delivery pass.
 func (s *Store) Deliver(
 	ctx context.Context, limit int, sender policyfeed.Sender,
 ) (policyfeed.Result, error) {
 	var result policyfeed.Result
+	s.tidy(ctx)
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return result, errorx.Wrap(pgxerr.Classify(err, "begin pass", nil, nil), "deliver policy feed")
@@ -107,6 +136,20 @@ func (s *Store) Deliver(
 		return policyfeed.Result{}, errorx.Wrap(pgxerr.Classify(err, "commit pass", nil, nil), "deliver policy feed")
 	}
 	return result, nil
+}
+
+// tidy takes away the rows of org_marks nobody needs. Each statement is
+// a transaction of its own and waits for no row. In the pass's, which
+// lasts while the policy service is called, the rows would hold up
+// whoever changes an organization. A failure is logged, and the next
+// pass tries again.
+func (s *Store) tidy(ctx context.Context) {
+	for _, statement := range []string{settleCarried, forgetSettled} {
+		if _, err := s.pool.Exec(ctx, statement); err != nil {
+			slog.WarnContext(ctx, "the organizations' old marks are kept", slog.String("error", err.Error()))
+			return
+		}
+	}
 }
 
 func deliver(
@@ -124,9 +167,6 @@ func deliver(
 		return result, nil
 	}
 
-	if _, err := tx.Exec(ctx, forgetSettled); err != nil {
-		return result, pgxerr.Classify(err, "forget settled marks", nil, nil)
-	}
 	marks, err := readMarkRows(ctx, tx, limit)
 	if err != nil || len(marks) == 0 {
 		return result, err

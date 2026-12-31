@@ -328,21 +328,43 @@ is asked before the lock is taken, so none is held over a call.
   reads whether a rule was written since, or a mark was raised on who
   asks, a bot's owner, whom or what it is about, the teams and projects
   they are in or the teams above those. Where one was, it writes
-  nothing and is run again from its beginning, three times at most.
-  Then it answers 409 `org.busy`.
+  nothing and is run again from its beginning, after a short rest whose
+  length varies, three times at most. Then it answers 409 `org.busy`.
+  What limits how often something is asked for counts such a request
+  once. `garam_org_fence_reruns_total` and `garam_org_fence_busy_total`
+  count both.
+- **A write after a request's first is held to who asks alone**, a bot's
+  owner with it: its first may have changed the rest itself. Where they
+  were changed since, or the write before is more than 50 seconds old,
+  the request answers `org.busy` and is not run again, so what it wrote
+  stands. A write that takes back what the request did is held to
+  nothing.
+- **What is run again for a key takes the lock by `orgfencepg.Holding`**,
+  so that each run is held to the same. A test reads every package for
+  one that does not.
 - Before it asks it waits up to 5 seconds, and answers `org.busy` past
   them, while a rule is being written or a mark on one of those is not
-  carried. A rule that nobody answered for is waited for until 35
-  seconds after it was begun. A mark the service refused for good is not
-  waited for.
+  carried. A write of a rule whose answer never came, as one that was
+  given up or cut off, is waited for until 35 seconds after it was begun,
+  since the service may still write it. A mark the service refused for
+  good is not waited for, and neither is one that a server of before
+  carried, which a pass settles.
+- **How long it takes tells nobody what is being changed.** Who is not in
+  the organization is refused before anything is waited for. A team or a
+  project that the address names is waited for once a question was
+  allowed, which is then asked again.
 - What takes a right away, as suspending, removing, leaving, taking out
   of a team or a project, and taking back a grant or an invitation,
   waits for the marks on who asks alone and is held to them alone.
 - `managing` in `internal/api/managing.go` lists the operations and
   which take away. One that reads its caller by `manager` and is not in
   it, or the reverse, answers 500, so its first test finds it. Deleting
-  an organization is not among them: it takes minutes and asks for the
-  right again before each step.
+  an organization is not among them, since it takes minutes. It asks for
+  the right again before each step, and its first and its last write are
+  each held to that (`heldTo`).
+- Plugins and the credentials of their registries are not among them:
+  they say what a bot's tools are, and give nobody a right in the
+  organization.
 - Clusters' declarations, connections, the switches of bots, the trust
   policy, skills, installations and operators' keys are not held yet.
 

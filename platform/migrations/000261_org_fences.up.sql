@@ -82,7 +82,7 @@ BEGIN
     ON CONFLICT (org_grn) DO UPDATE SET marks = f.marks + 1
     RETURNING marks INTO v_number;
     INSERT INTO org_marks (org_grn, entity_type, entity_id, number, settled_at)
-    VALUES (NEW.org_grn, 'parent', NEW.grn, v_number, now())
+    VALUES (NEW.org_grn, 'parent', NEW.grn, v_number, clock_timestamp())
     ON CONFLICT (org_grn, entity_type, entity_id)
     DO UPDATE SET number = EXCLUDED.number, settled_at = EXCLUDED.settled_at;
     RETURN NULL;

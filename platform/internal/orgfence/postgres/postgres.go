@@ -15,10 +15,14 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// noteLasts is how long after it was noted a standing can be compared:
-// a row of org_marks stays for longer once it is settled (forgetSettled
-// in internal/policyfeed/postgres).
-const noteLasts = 30 * time.Second
+// noteLasts is how long after it was noted a standing can be compared,
+// and heldLasts how long after a write the next one of the same request
+// may follow. A row of org_marks stays for longer than either once it is
+// settled (forgetSettled in internal/policyfeed/postgres).
+const (
+	noteLasts = 30 * time.Second
+	heldLasts = 50 * time.Second
+)
 
 // Store implements orgfence.Store and orgfence.Writes.
 type Store struct {
@@ -67,16 +71,27 @@ func (s *Store) Read(ctx context.Context, org grn.GRN, of []grn.GRN) (orgfence.S
 // its standing was noted: by a write of the policy service, which $5
 // leaves out for one that takes a right away, or by a mark.
 const changedSince = `
-SELECT clock_timestamp() - $2::timestamptz > $6::interval
+SELECT clock_timestamp(), COALESCE((SELECT marks FROM org_fences WHERE org_grn = $1), 0),
+	clock_timestamp() - $2::timestamptz > $6::interval
 	OR ($5 AND COALESCE((SELECT policy_writes FROM org_fences WHERE org_grn = $1), 0) <> $3)
 	OR EXISTS (SELECT 1 FROM org_marks m
 		WHERE m.org_grn = $1 AND m.number > $4
 			AND string_to_array(m.entity_id, ' ') && ARRAY(SELECT org_near($1, $7::text[])))`
 
+// askerChangedSince reads whether a mark was raised on who asks since
+// the request's write before.
+const askerChangedSince = `
+SELECT clock_timestamp(), COALESCE((SELECT marks FROM org_fences WHERE org_grn = $1), 0),
+	clock_timestamp() - $2::timestamptz > $4::interval
+	OR EXISTS (SELECT 1 FROM org_marks m
+		WHERE m.org_grn = $1 AND m.number > $3
+			AND string_to_array(m.entity_id, ' ') && array_remove($5::text[], $1))`
+
 // Hold takes the organization's lock in tx, which has no row yet, and
 // ends an attempt whose question rests on what was changed since
 // (orgfence.Change). Where ctx is of no request that manages an
-// organization, it takes the lock alone.
+// organization, it takes the lock alone. A transaction that may be given
+// up and run again takes it by Holding.
 func Hold(ctx context.Context, tx pgx.Tx, org grn.GRN) error {
 	if _, err := tx.Exec(ctx, lockOrg, org.String()); err != nil {
 		return pgxerr.Classify(err, "hold the organization", nil, nil)
@@ -85,12 +100,31 @@ func Hold(ctx context.Context, tx pgx.Tx, org grn.GRN) error {
 	if c == nil {
 		return nil
 	}
-	return c.Hold(org, func() (bool, error) {
-		var changed bool
-		err := tx.QueryRow(ctx, changedSince, org.String(), c.Noted.At, c.Noted.Writes, c.Noted.Marks,
-			!c.TakesAway, noteLasts, named(c.Of)).Scan(&changed)
-		return changed, pgxerr.Classify(err, "read what changed of the organization", nil, nil)
+	return c.Hold(org, func(further bool) (orgfence.Look, error) {
+		var row pgx.Row
+		if further {
+			row = tx.QueryRow(ctx, askerChangedSince, c.Org.String(), c.Noted.At, c.Noted.Marks, heldLasts, named(c.Askers))
+		} else {
+			row = tx.QueryRow(ctx, changedSince, c.Org.String(), c.Noted.At, c.Noted.Writes, c.Noted.Marks,
+				!c.TakesAway, noteLasts, named(c.Of))
+		}
+		var found orgfence.Look
+		err := row.Scan(&found.At, &found.Marks, &found.Changed)
+		return found, pgxerr.Classify(err, "read what changed of the organization", nil, nil)
 	})
+}
+
+// Holding answers Hold of org for a transaction that may be given up and
+// run again from its start. Each run is held to the same.
+func Holding(org grn.GRN) func(ctx context.Context, tx pgx.Tx) error {
+	ran := false
+	return func(ctx context.Context, tx pgx.Tx) error {
+		if ran {
+			orgfence.In(ctx).LetGo()
+		}
+		ran = true
+		return Hold(ctx, tx, org)
+	}
 }
 
 // Begin implements orgfence.Writes. It counts under the organization's
