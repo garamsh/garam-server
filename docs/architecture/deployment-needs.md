@@ -1212,8 +1212,8 @@ console shows no such page.
       database from before have expired, and the root key is in none.
 - [ ] No log and no trace has a word of an organization's content. The
       databases write no row and no parameter into their logs
-      (`log_error_verbosity` `terse`, `log_min_error_statement` and
-      `log_statement` off, and no statement logged by its time).
+      (`log_error_verbosity` `terse`, `log_min_error_statement` `panic`,
+      `log_statement` `none`, `log_min_duration_statement` `-1`).
 - [ ] Who went through this list, and when, is written down. It is gone
       through again when one of these changes.
 
