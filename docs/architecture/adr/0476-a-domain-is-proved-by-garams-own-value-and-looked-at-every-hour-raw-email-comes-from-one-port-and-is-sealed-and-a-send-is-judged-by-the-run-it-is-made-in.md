@@ -309,9 +309,9 @@ Read at `e1941b5632845bdf37123ff669691d702a91b8d9`.
       message a person wrote in that conversation: wait;
     - else go.
 
-    **A run keeps how it began apart from the mark**, in a column of its
-    own set as it is made, since one that a person began bears the mark
-    too once it read an email. A request that names no run is judged as
+    **How a run began is read from its kind and never from the mark**,
+    since one that a person began bears the mark too once it read an
+    email. A request that names no run is judged as
     one that began outside. The email a run answers and its sender are
     read from the rows the run was started for or was given.
     - "A message a person wrote" is a row of the chat with a person as
