@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/task"
 	rules "github.com/garamsh/garam/lib/task"
 )
@@ -171,12 +172,12 @@ func TestTaskStore_CommentsGoOnAfterTheOneAPageEndedAtIsDeleted(t *testing.T) {
 	require.Len(t, first, 2)
 	require.NoError(t, w.tasks.DeleteComment(ctx, w.org, w.bob, made.ID, first[1].ID))
 
-	rest, err := w.tasks.Comments(ctx, w.org, w.bob.ID, made.ID, first[1].Token(), 10)
+	rest, err := w.tasks.Comments(ctx, w.org, w.bob.ID, made.ID, first[1].Next, 10)
 	require.NoError(t, err)
 	require.Len(t, rest, 2)
 	assert.Equal(t, []string{"three", "four"}, []string{rest[0].Body, rest[1].Body})
 	_, err = w.tasks.Comments(ctx, w.org, w.bob.ID, made.ID, first[0].ID, 10)
-	assert.ErrorContains(t, err, "no page")
+	assert.ErrorIs(t, err, listfilter.ErrToken)
 }
 
 func TestTaskStore_ATaskThatDoesNotOpenIsDeletedByItsAskerAlone(t *testing.T) {
