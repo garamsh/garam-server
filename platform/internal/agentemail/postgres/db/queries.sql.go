@@ -62,6 +62,38 @@ func (q *Queries) AddressByDigest(ctx context.Context, arg AddressByDigestParams
 	return id, err
 }
 
+const botsOnDomain = `-- name: BotsOnDomain :many
+SELECT DISTINCT h.bot_grn FROM email_address_holders h
+JOIN email_addresses a ON a.id = h.address_id
+WHERE h.org_grn = $1 AND a.domain_id = $2 AND h.held_until IS NULL
+ORDER BY h.bot_grn
+`
+
+type BotsOnDomainParams struct {
+	OrgGrn   string
+	DomainID pgtype.UUID
+}
+
+func (q *Queries) BotsOnDomain(ctx context.Context, arg BotsOnDomainParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, botsOnDomain, arg.OrgGrn, arg.DomainID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var bot_grn string
+		if err := rows.Scan(&bot_grn); err != nil {
+			return nil, err
+		}
+		items = append(items, bot_grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const clearReaders = `-- name: ClearReaders :exec
 DELETE FROM email_readers WHERE org_grn = $1 AND bot_grn = $2
 `
@@ -656,6 +688,48 @@ func (q *Queries) NameUnused(ctx context.Context, name string) (bool, error) {
 	return column_1, err
 }
 
+const partyNames = `-- name: PartyNames :many
+SELECT u.grn, u.nickname AS name FROM users u
+JOIN org_members m ON m.user_grn = u.grn AND m.org_grn = $1
+WHERE u.grn = ANY($2::text[])
+UNION ALL
+SELECT g.grn, g.name FROM groups g WHERE g.org_grn = $1 AND g.grn = ANY($2::text[])
+UNION ALL
+SELECT r.grn, r.name FROM registered_bots r WHERE r.org_grn = $1 AND r.grn = ANY($2::text[])
+`
+
+type PartyNamesParams struct {
+	OrgGrn string
+	Grns   []string
+}
+
+type PartyNamesRow struct {
+	Grn  string
+	Name string
+}
+
+// PartyNames are what people, teams and registered bots of an
+// organization are called.
+func (q *Queries) PartyNames(ctx context.Context, arg PartyNamesParams) ([]PartyNamesRow, error) {
+	rows, err := q.db.Query(ctx, partyNames, arg.OrgGrn, arg.Grns)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PartyNamesRow
+	for rows.Next() {
+		var i PartyNamesRow
+		if err := rows.Scan(&i.Grn, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pendingDomains = `-- name: PendingDomains :many
 SELECT id, org_grn, name, proof, receives, records, state, changes, found, created_at, next_look_at, looked_at, pressed_at, lost_since, gone_since, unanswered_since, rival_id, rival_since, made_at_service FROM email_domains WHERE name = $1 AND state = 'pending' ORDER BY created_at, id
 `
@@ -778,6 +852,42 @@ func (q *Queries) Team(ctx context.Context, arg TeamParams) (string, error) {
 	var grn string
 	err := row.Scan(&grn)
 	return grn, err
+}
+
+const unownedBots = `-- name: UnownedBots :many
+SELECT DISTINCT h.bot_grn FROM email_address_holders h
+WHERE h.org_grn = $1 AND h.held_until IS NULL AND h.bot_grn > $2::text
+    AND NOT EXISTS (SELECT 1 FROM bot_answerers a WHERE a.org_grn = h.org_grn AND a.bot_grn = h.bot_grn)
+    AND NOT EXISTS (SELECT 1 FROM registered_bots r WHERE r.org_grn = h.org_grn AND r.grn = h.bot_grn AND r.state = 'active')
+ORDER BY h.bot_grn LIMIT $3::int
+`
+
+type UnownedBotsParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+// UnownedBots are those that hold an address and have nobody who answers:
+// no name in bot_answerers and no active registration.
+func (q *Queries) UnownedBots(ctx context.Context, arg UnownedBotsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, unownedBots, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var bot_grn string
+		if err := rows.Scan(&bot_grn); err != nil {
+			return nil, err
+		}
+		items = append(items, bot_grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const unusedNames = `-- name: UnusedNames :many

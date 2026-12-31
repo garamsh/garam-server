@@ -157,3 +157,29 @@ SELECT EXISTS (
         OR EXISTS (SELECT 1 FROM email_readers e
             WHERE e.org_grn = m.org_grn AND e.bot_grn = @bot_grn::text AND (e.reader_grn = m.user_grn
                 OR e.reader_grn IN (SELECT g.group_grn FROM group_members g WHERE g.member_grn = m.user_grn)))));
+
+-- name: BotsOnDomain :many
+SELECT DISTINCT h.bot_grn FROM email_address_holders h
+JOIN email_addresses a ON a.id = h.address_id
+WHERE h.org_grn = $1 AND a.domain_id = $2 AND h.held_until IS NULL
+ORDER BY h.bot_grn;
+
+-- UnownedBots are those that hold an address and have nobody who answers:
+-- no name in bot_answerers and no active registration.
+-- name: UnownedBots :many
+SELECT DISTINCT h.bot_grn FROM email_address_holders h
+WHERE h.org_grn = @org_grn AND h.held_until IS NULL AND h.bot_grn > @after::text
+    AND NOT EXISTS (SELECT 1 FROM bot_answerers a WHERE a.org_grn = h.org_grn AND a.bot_grn = h.bot_grn)
+    AND NOT EXISTS (SELECT 1 FROM registered_bots r WHERE r.org_grn = h.org_grn AND r.grn = h.bot_grn AND r.state = 'active')
+ORDER BY h.bot_grn LIMIT @most::int;
+
+-- PartyNames are what people, teams and registered bots of an
+-- organization are called.
+-- name: PartyNames :many
+SELECT u.grn, u.nickname AS name FROM users u
+JOIN org_members m ON m.user_grn = u.grn AND m.org_grn = @org_grn
+WHERE u.grn = ANY(@grns::text[])
+UNION ALL
+SELECT g.grn, g.name FROM groups g WHERE g.org_grn = @org_grn AND g.grn = ANY(@grns::text[])
+UNION ALL
+SELECT r.grn, r.name FROM registered_bots r WHERE r.org_grn = @org_grn AND r.grn = ANY(@grns::text[]);

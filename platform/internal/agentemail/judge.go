@@ -151,3 +151,21 @@ func since(first, now time.Time) time.Time {
 	}
 	return first
 }
+
+// EndsAt is when d ends unless its records are found, or zero where
+// nothing ends it.
+func (d Domain) EndsAt() time.Time {
+	switch {
+	case d.State == StatePending:
+		return d.CreatedAt.Add(endAfter)
+	case d.State != StateEnded && !d.LostSince.IsZero():
+		return d.LostSince.Add(endAfter)
+	}
+	return time.Time{}
+}
+
+// Held says that d's records are right and another organization has its
+// name, so that it stays pending.
+func (d Domain) Held() bool {
+	return d.State == StatePending && d.Found != nil && d.Found.Value == Present && d.Found.Seen
+}

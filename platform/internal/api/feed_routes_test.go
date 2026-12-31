@@ -32,6 +32,11 @@ const relayed = "relayed to the policy service, which stores it in the call"
 // below until its author has read what its write raises in the outbox
 // (ADR-0165 item 1) and said whether it waits.
 var feedClassification = map[string]string{
+	"connectEmailDomain":      "writes email_domains, which no trigger watches",
+	"removeEmailDomain":       "writes email_domains and email_addresses, which no trigger watches",
+	"checkEmailDomain":        "writes email_domains, which no trigger watches",
+	"setBotEmail":             "writes the email tables and bot_answerers, which no trigger watches",
+	"nameBotEmailResponsible": "writes bot_answerers, which no trigger watches",
 	// The seats (ADR-0393). An application, a request and changed terms
 	// raise nothing until a bot is in the seat.
 	"beginMyRemoteList":          "writes the remote_* tables, which no trigger watches (ADR-0447)",

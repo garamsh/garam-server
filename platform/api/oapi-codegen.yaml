@@ -9,35 +9,65 @@ output-options:
   # Described by the contract and not built yet: left out of the server
   # until each one's handler lands.
   exclude-operation-ids:
+    - allowStaffAccess
+    - answerBotEmailSend
+    - answerConnectionCall
     - answerTaskQuestion
+    - askForEmailDomain
+    - callBotConnectionTool
+    - cancelOrgExport
+    - changeStaffAccess
     - changeTask
     - changeTaskComment
     - commentTask
+    - confirmEmailAddress
     - confirmTask
     - createBotAutomation
     - createBotWait
     - createTask
     - deleteBotAutomation
+    - deleteBotEmail
+    - deleteBotEmailThread
     - deleteBotWait
+    - deleteOrgExport
     - deleteTask
     - deleteTaskComment
+    - downloadOrgExport
+    - endStaffAccess
     - forgetInstanceBotRuns
+    - forwardEmailAddress
+    - getBotAnswerer
     - getBotAutomation
+    - getBotEmailAttachment
+    - getBotEmailSend
+    - getBotEmailSendAttachment
+    - getBotEmailThread
     - getBotRun
     - getBotWork
+    - getConnectionCall
+    - getEmailAddress
     - getOrgBotWork
     - getTask
+    - giveEmailAddress
     - giveTaskToMyBot
     - linkTask
     - listAccessLog
     - listBotAutomations
+    - listBotConnectionTools
+    - listBotConnections
+    - listBotEmailSends
+    - listBotEmailThreads
     - listBotInbox
     - listBotRuns
     - listBotTasks
     - listBotWaits
+    - listEmailAddresses
     - listMyInbox
     - listMyTasks
+    - listOrgExportPassed
+    - listOrgExports
     - listOrgServices
+    - listStaffGrants
     - listTaskComments
     - listTaskMoves
     - listTaskQuestions
@@ -45,9 +75,17 @@ output-options:
     - markBotInbox
     - markMyInbox
     - moveTask
+    - prepareOrgExport
     - previewLinks
     - previewMyLinks
+    - readConnectionCall
+    - removeBotConnection
+    - removeEmailReturn
     - restartBotRun
+    - restoreBotEmail
+    - sendBotEmail
+    - setBotAnswerer
+    - setBotConnection
     - setOrgService
     - setTaskReaders
     - stopBotRun

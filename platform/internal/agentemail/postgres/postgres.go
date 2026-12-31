@@ -111,6 +111,15 @@ func (s *Store) List(ctx context.Context, org grn.GRN) ([]agentemail.Domain, err
 	return all(rows)
 }
 
+// BotsOn implements agentemail.Repository.
+func (s *Store) BotsOn(ctx context.Context, org grn.GRN, domain uuid.UUID) ([]grn.GRN, error) {
+	rows, err := db.New(s.pool).BotsOnDomain(ctx, db.BotsOnDomainParams{OrgGrn: org.String(), DomainID: id(domain)})
+	if err != nil {
+		return nil, errorx.Wrap(err, "list the bots on an email domain")
+	}
+	return grns(rows)
+}
+
 // Due implements agentemail.Repository.
 func (s *Store) Due(ctx context.Context, now time.Time, limit int) ([]agentemail.Domain, error) {
 	rows, err := db.New(s.pool).DueDomains(ctx, db.DueDomainsParams{NextLookAt: at(now), Limit: int32(limit)})
@@ -358,4 +367,16 @@ func id(u uuid.UUID) pgtype.UUID { return pgtype.UUID{Bytes: u, Valid: true} }
 // at is a time as a column holds it, and NULL for the zero one.
 func at(t time.Time) pgtype.Timestamptz {
 	return pgtype.Timestamptz{Time: t, Valid: !t.IsZero()}
+}
+
+func grns(rows []string) ([]grn.GRN, error) {
+	out := make([]grn.GRN, len(rows))
+	for i, row := range rows {
+		g, err := grn.Parse(row)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = g
+	}
+	return out, nil
 }

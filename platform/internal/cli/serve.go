@@ -17,6 +17,8 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	accountpg "github.com/garamsh/garam-server/platform/internal/account/postgres"
+	"github.com/garamsh/garam-server/platform/internal/agentemail"
+	agentemailpg "github.com/garamsh/garam-server/platform/internal/agentemail/postgres"
 	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/app"
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
@@ -413,6 +415,8 @@ func serveAPI(cmd *cobra.Command) error {
 		WithMarket(productpg.New(pool)).
 		WithPlugins(plugins).
 		WithConnections(connections).
+		// No adapter of a mail service yet, so no domain connects.
+		WithAgentEmail(agentemail.NewRecipients(agentemailpg.NewMailboxes(pool, documents)), nil).
 		WithAccounts(accountpg.New(pool)).
 		WithAccountDeletion(accountDeletion).
 		WithSignIns(authnpg.NewSignInStore(pool)).

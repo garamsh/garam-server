@@ -97,6 +97,7 @@ type Facts struct {
 const (
 	ReasonSettingsChanged   = "email.settings_changed"
 	ReasonResponsible       = "email.responsible"
+	ReasonHasResponsible    = "email.has_responsible"
 	ReasonReader            = "email.reader"
 	ReasonRegistrationEnded = "email.registration_ended"
 )
@@ -113,9 +114,15 @@ var (
 		errorx.Reason{Code: ReasonReader}, "a reader is an active member or a team of the organization")
 	ErrRegistrationEnded = errorx.NewWithReason(errorx.KindFailedPrecondition,
 		errorx.Reason{Code: ReasonRegistrationEnded}, "the bot's registration has ended")
-	ErrNoBot     = errorx.New(errorx.KindNotFound, "no such bot that may have email")
-	errValue     = errorx.New(errorx.KindInvalidArgument, "the value is allow or ask")
-	errNoAddress = errorx.New(errorx.KindInvalidArgument, "an address is needed to turn email on")
+	ErrNoBot = errorx.New(errorx.KindNotFound, "no such bot that may have email")
+	// ErrHasResponsible refuses to name who answers where somebody does.
+	ErrHasResponsible = errorx.NewWithReason(errorx.KindFailedPrecondition,
+		errorx.Reason{Code: ReasonHasResponsible}, "somebody is responsible for this email")
+	// ErrKeepsEmail refuses a deletion that asks for the bot's email to
+	// be deleted with it, which garam does not do yet.
+	ErrKeepsEmail = errorx.New(errorx.KindFailedPrecondition, "this garam cannot delete a bot's email yet")
+	errValue      = errorx.New(errorx.KindInvalidArgument, "the value is allow or ask")
+	errNoAddress  = errorx.New(errorx.KindInvalidArgument, "an address is needed to turn email on")
 )
 
 // Plan is what a request that may be carried out changes beside the
@@ -170,6 +177,12 @@ func Decide(r Request, f Facts) (Plan, error) {
 	return p, nil
 }
 
+// Unowned is a bot's email nobody is responsible for.
+type Unowned struct {
+	Bot       grn.GRN
+	Addresses []Address
+}
+
 // Mailboxes keeps bots' addresses, settings and readers.
 type Mailboxes interface {
 	// Configure reads the facts of a request, asks Decide, and writes
@@ -180,6 +193,18 @@ type Mailboxes interface {
 	// MayRead answers whether the person is an active member who
 	// answers for the bot or is among its readers. No role does.
 	MayRead(ctx context.Context, org, bot, person grn.GRN) (bool, error)
+	// Read answers a bot's email, version 0 of one never set, and
+	// ErrNoBot for a bot that can have none.
+	Read(ctx context.Context, org, bot grn.GRN) (Settings, error)
+	// Name makes person answer for email nobody answers for, and answers
+	// ErrNoBot for a bot that never had email.
+	Name(ctx context.Context, org, bot, person grn.GRN) (Settings, error)
+	// Unowned answers, in the order of their GRNs and after after, up to
+	// limit bots whose email nobody answers for.
+	Unowned(ctx context.Context, org grn.GRN, after string, limit int) ([]Unowned, error)
+	// PartyNames answers what those of parties that have a name are
+	// called.
+	PartyNames(ctx context.Context, org grn.GRN, parties []grn.GRN) (map[grn.GRN]string, error)
 }
 
 // Recipients is the address book of bots' email.
@@ -211,4 +236,24 @@ func (s *Recipients) MayReadAll(ctx context.Context, org, bot grn.GRN, askers []
 		}
 	}
 	return len(askers) > 0, nil
+}
+
+// Read answers a bot's email.
+func (s *Recipients) Read(ctx context.Context, org, bot grn.GRN) (Settings, error) {
+	return s.repo.Read(ctx, org, bot)
+}
+
+// Name makes person answer for email nobody answers for.
+func (s *Recipients) Name(ctx context.Context, org, bot, person grn.GRN) (Settings, error) {
+	return s.repo.Name(ctx, org, bot, person)
+}
+
+// Unowned lists the bots whose email nobody answers for.
+func (s *Recipients) Unowned(ctx context.Context, org grn.GRN, after string, limit int) ([]Unowned, error) {
+	return s.repo.Unowned(ctx, org, after, limit)
+}
+
+// PartyNames answers what people, teams and bots are called.
+func (s *Recipients) PartyNames(ctx context.Context, org grn.GRN, parties []grn.GRN) (map[grn.GRN]string, error) {
+	return s.repo.PartyNames(ctx, org, parties)
 }

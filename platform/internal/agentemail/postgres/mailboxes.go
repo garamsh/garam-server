@@ -345,6 +345,15 @@ func (m mailbox) give(ctx context.Context, c chosenAddress) error {
 	})
 }
 
+// responsible is the owner of an active registration, or who
+// bot_answerers names.
+func (m mailbox) responsible(ctx context.Context, reg agentemail.Registration) (grn.GRN, error) {
+	if reg.Registered && !reg.Ended {
+		return reg.Owner, nil
+	}
+	return botpg.Answerer(ctx, m.tx, m.org, m.bot)
+}
+
 // settings reads what is set.
 func (m mailbox) settings(ctx context.Context, reg agentemail.Registration) (agentemail.Settings, error) {
 	var none agentemail.Settings
@@ -356,9 +365,7 @@ func (m mailbox) settings(ctx context.Context, reg agentemail.Registration) (age
 	if _, out.Addresses, err = m.held(ctx); err != nil {
 		return none, err
 	}
-	if reg.Registered {
-		out.Responsible = reg.Owner
-	} else if out.Responsible, err = botpg.Answerer(ctx, m.tx, m.org, m.bot); err != nil {
+	if out.Responsible, err = m.responsible(ctx, reg); err != nil {
 		return none, err
 	}
 	readers, err := m.q.ListReaders(ctx, db.ListReadersParams{OrgGrn: m.org.String(), BotGrn: m.bot.String()})
@@ -373,4 +380,135 @@ func (m mailbox) settings(ctx context.Context, reg agentemail.Registration) (age
 		out.Readers = append(out.Readers, reader)
 	}
 	return out, nil
+}
+
+// Read implements agentemail.Mailboxes.
+func (s *Mailboxes) Read(ctx context.Context, org, bot grn.GRN) (agentemail.Settings, error) {
+	var out agentemail.Settings
+	err := s.keys.WithSpaceKeys(ctx, "read a bot's email", func(tx pgx.Tx, keys seal.Keys) error {
+		m := mailbox{q: db.New(tx), tx: tx, keys: keys, org: org, bot: bot}
+		version, err := m.version(ctx)
+		if err != nil {
+			return err
+		}
+		reg, err := m.registration(ctx, version > 0)
+		if err != nil {
+			return err
+		}
+		if version > 0 {
+			out, err = m.settings(ctx, reg)
+			return err
+		}
+		out = agentemail.Settings{Value: agentemail.PolicyAsk}
+		out.Responsible, err = m.responsible(ctx, reg)
+		return err
+	})
+	if err != nil {
+		return agentemail.Settings{}, err
+	}
+	return out, nil
+}
+
+// Name implements agentemail.Mailboxes.
+func (s *Mailboxes) Name(ctx context.Context, org, bot, person grn.GRN) (agentemail.Settings, error) {
+	var out agentemail.Settings
+	err := s.keys.WithSpaceKeys(ctx, "name who answers for a bot's email", func(tx pgx.Tx, keys seal.Keys) error {
+		m := mailbox{q: db.New(tx), tx: tx, keys: keys, org: org, bot: bot}
+		if err := m.q.HoldMailboxes(ctx, org.String()); err != nil {
+			return err
+		}
+		version, err := m.version(ctx)
+		if err != nil {
+			return err
+		}
+		if version == 0 {
+			return agentemail.ErrNoBot
+		}
+		reg, err := m.registration(ctx, true)
+		if err != nil {
+			return err
+		}
+		now, err := m.responsible(ctx, reg)
+		if err != nil {
+			return err
+		}
+		if !now.IsZero() {
+			return agentemail.ErrHasResponsible
+		}
+		active, err := m.activeMember(ctx, person)
+		if err != nil {
+			return err
+		}
+		if !active {
+			return agentemail.ErrResponsible
+		}
+		if err := botpg.SetAnswerer(ctx, tx, org, bot, person); err != nil {
+			return err
+		}
+		out, err = m.settings(ctx, reg)
+		return err
+	})
+	if err != nil {
+		return agentemail.Settings{}, err
+	}
+	return out, nil
+}
+
+// Unowned implements agentemail.Mailboxes.
+func (s *Mailboxes) Unowned(ctx context.Context, org grn.GRN, after string, limit int) ([]agentemail.Unowned, error) {
+	var out []agentemail.Unowned
+	err := s.keys.WithSpaceKeys(ctx, "list the email nobody answers for", func(tx pgx.Tx, keys seal.Keys) error {
+		out = nil
+		bots, err := db.New(tx).UnownedBots(ctx, db.UnownedBotsParams{OrgGrn: org.String(), After: after, Most: int32(limit)})
+		if err != nil {
+			return err
+		}
+		for _, one := range bots {
+			bot, err := grn.Parse(one)
+			if err != nil {
+				return err
+			}
+			m := mailbox{q: db.New(tx), tx: tx, keys: keys, org: org, bot: bot}
+			_, addresses, err := m.held(ctx)
+			if err != nil {
+				return err
+			}
+			out = append(out, agentemail.Unowned{Bot: bot, Addresses: addresses})
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// PartyNames implements agentemail.Mailboxes.
+func (s *Mailboxes) PartyNames(ctx context.Context, org grn.GRN, parties []grn.GRN) (map[grn.GRN]string, error) {
+	asked := make([]string, len(parties))
+	for i, p := range parties {
+		asked[i] = p.String()
+	}
+	rows, err := db.New(s.pool).PartyNames(ctx, db.PartyNamesParams{OrgGrn: org.String(), Grns: asked})
+	if err != nil {
+		return nil, errorx.Wrap(err, "name the parties of email")
+	}
+	out := make(map[grn.GRN]string, len(rows))
+	for _, row := range rows {
+		party, err := grn.Parse(row.Grn)
+		if err != nil {
+			return nil, err
+		}
+		out[party] = row.Name
+	}
+	return out, nil
+}
+
+// version is that of the bot's settings, 0 where it has none.
+func (m mailbox) version(ctx context.Context) (int64, error) {
+	set, err := m.q.GetSettings(ctx, db.GetSettingsParams{OrgGrn: m.org.String(), BotGrn: m.bot.String()})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	return set.Version, err
 }
