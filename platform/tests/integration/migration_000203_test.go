@@ -19,7 +19,7 @@ func TestMigration000203_GoesBackAndCountsNothingOfWhatItDrops(t *testing.T) {
 	m, err := migrate.New("file://"+migrationsDir(t), databaseURL)
 	require.NoError(t, err)
 	t.Cleanup(func() { _, _ = m.Close() })
-	require.NoError(t, m.Migrate(errandWritesMigration))
+	require.NoError(t, m.Migrate(lastPageMigration(t)))
 	p, err := pgxpool.New(t.Context(), databaseURL)
 	require.NoError(t, err)
 	t.Cleanup(p.Close)
@@ -37,6 +37,6 @@ func TestMigration000203_GoesBackAndCountsNothingOfWhatItDrops(t *testing.T) {
 	countedBytes(t, counted, "control: they are counted")
 	require.NoError(t, m.Migrate(202))
 	countedBytes(t, counted, "what is dropped is counted no more")
-	require.NoError(t, m.Migrate(errandWritesMigration), "and up again")
+	require.NoError(t, m.Migrate(lastPageMigration(t)), "and up again")
 	countedBytes(t, counted, "up again")
 }
