@@ -9,6 +9,9 @@ var tableOwners = map[string]map[string]companyData{
 		"account_deletion_ledgers": out(outBook),
 		"org_presence":             out(outRunning),
 	},
+	"agentemail": {
+		"email_domains": in(partOrganization),
+	},
 	"app": {
 		"app_keys":                     out(outKey),
 		"app_slugs":                    out(outBook),
@@ -266,6 +269,7 @@ var tableOwners = map[string]map[string]companyData{
 		"org_skills":            in(partOrganization),
 	},
 	"task": {
+		"inbox_rows":         out(outRunning),
 		"task_answers":       in(partTasks).keeping("said"),
 		"task_changes":       out("a task's history of edits; the file has each task as it is"),
 		"task_comments":      in(partTasks).keeping("said"),
