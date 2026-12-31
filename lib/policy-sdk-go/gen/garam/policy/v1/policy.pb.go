@@ -416,6 +416,60 @@ func (AuditRecordKind) EnumDescriptor() ([]byte, []int) {
 	return file_garam_policy_v1_policy_proto_rawDescGZIP(), []int{6}
 }
 
+// AccessWhoKind keeps the records of one kind of who.
+type AccessWhoKind int32
+
+const (
+	// ACCESS_WHO_KIND_UNSPECIFIED keeps both.
+	AccessWhoKind_ACCESS_WHO_KIND_UNSPECIFIED AccessWhoKind = 0
+	// ACCESS_WHO_KIND_PERSON keeps what a person did with no bot acting
+	// for them.
+	AccessWhoKind_ACCESS_WHO_KIND_PERSON AccessWhoKind = 1
+	// ACCESS_WHO_KIND_BOT keeps what a bot did.
+	AccessWhoKind_ACCESS_WHO_KIND_BOT AccessWhoKind = 2
+)
+
+// Enum value maps for AccessWhoKind.
+var (
+	AccessWhoKind_name = map[int32]string{
+		0: "ACCESS_WHO_KIND_UNSPECIFIED",
+		1: "ACCESS_WHO_KIND_PERSON",
+		2: "ACCESS_WHO_KIND_BOT",
+	}
+	AccessWhoKind_value = map[string]int32{
+		"ACCESS_WHO_KIND_UNSPECIFIED": 0,
+		"ACCESS_WHO_KIND_PERSON":      1,
+		"ACCESS_WHO_KIND_BOT":         2,
+	}
+)
+
+func (x AccessWhoKind) Enum() *AccessWhoKind {
+	p := new(AccessWhoKind)
+	*p = x
+	return p
+}
+
+func (x AccessWhoKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (AccessWhoKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_garam_policy_v1_policy_proto_enumTypes[7].Descriptor()
+}
+
+func (AccessWhoKind) Type() protoreflect.EnumType {
+	return &file_garam_policy_v1_policy_proto_enumTypes[7]
+}
+
+func (x AccessWhoKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use AccessWhoKind.Descriptor instead.
+func (AccessWhoKind) EnumDescriptor() ([]byte, []int) {
+	return file_garam_policy_v1_policy_proto_rawDescGZIP(), []int{7}
+}
+
 // Subject is who asks. It carries no properties, unlike AuthZEN's: a
 // subject's attributes are the grounds a caller does not supply.
 type Subject struct {
@@ -2626,10 +2680,13 @@ type CreatePolicyRequest struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	Writer *Subject               `protobuf:"bytes,1,opt,name=writer,proto3" json:"writer,omitempty"`
 	// org is the organization's GRN.
-	Org           string      `protobuf:"bytes,2,opt,name=org,proto3" json:"org,omitempty"`
-	Policy        string      `protobuf:"bytes,3,opt,name=policy,proto3" json:"policy,omitempty"`
-	Name          string      `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
-	Body          *PolicyBody `protobuf:"bytes,5,opt,name=body,proto3" json:"body,omitempty"`
+	Org    string      `protobuf:"bytes,2,opt,name=org,proto3" json:"org,omitempty"`
+	Policy string      `protobuf:"bytes,3,opt,name=policy,proto3" json:"policy,omitempty"`
+	Name   string      `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
+	Body   *PolicyBody `protobuf:"bytes,5,opt,name=body,proto3" json:"body,omitempty"`
+	// part_of_change marks a write the platform makes as part of a change
+	// it records itself. ListAccess leaves a marked write out.
+	PartOfChange  bool `protobuf:"varint,6,opt,name=part_of_change,json=partOfChange,proto3" json:"part_of_change,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2697,6 +2754,13 @@ func (x *CreatePolicyRequest) GetBody() *PolicyBody {
 		return x.Body
 	}
 	return nil
+}
+
+func (x *CreatePolicyRequest) GetPartOfChange() bool {
+	if x != nil {
+		return x.PartOfChange
+	}
+	return false
 }
 
 type CreatePolicyResponse struct {
@@ -3633,10 +3697,12 @@ func (x *AppendPolicyVersionResponse) GetVersion() int32 {
 }
 
 type ActivatePolicyRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Writer        *Subject               `protobuf:"bytes,1,opt,name=writer,proto3" json:"writer,omitempty"`
-	Org           string                 `protobuf:"bytes,2,opt,name=org,proto3" json:"org,omitempty"`
-	Policy        string                 `protobuf:"bytes,3,opt,name=policy,proto3" json:"policy,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Writer *Subject               `protobuf:"bytes,1,opt,name=writer,proto3" json:"writer,omitempty"`
+	Org    string                 `protobuf:"bytes,2,opt,name=org,proto3" json:"org,omitempty"`
+	Policy string                 `protobuf:"bytes,3,opt,name=policy,proto3" json:"policy,omitempty"`
+	// part_of_change is as CreatePolicyRequest's.
+	PartOfChange  bool `protobuf:"varint,4,opt,name=part_of_change,json=partOfChange,proto3" json:"part_of_change,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3690,6 +3756,13 @@ func (x *ActivatePolicyRequest) GetPolicy() string {
 		return x.Policy
 	}
 	return ""
+}
+
+func (x *ActivatePolicyRequest) GetPartOfChange() bool {
+	if x != nil {
+		return x.PartOfChange
+	}
+	return false
 }
 
 type ActivatePolicyResponse struct {
@@ -3940,7 +4013,9 @@ type PurgePoliciesRequest struct {
 	// id_prefix, where set, limits the purge to the policies whose
 	// identifier, the last segment of their GRN, opens with it. It is a
 	// slug's characters and nothing else.
-	IdPrefix      string `protobuf:"bytes,4,opt,name=id_prefix,json=idPrefix,proto3" json:"id_prefix,omitempty"`
+	IdPrefix string `protobuf:"bytes,4,opt,name=id_prefix,json=idPrefix,proto3" json:"id_prefix,omitempty"`
+	// part_of_change is as CreatePolicyRequest's, of each removal.
+	PartOfChange  bool `protobuf:"varint,5,opt,name=part_of_change,json=partOfChange,proto3" json:"part_of_change,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4001,6 +4076,13 @@ func (x *PurgePoliciesRequest) GetIdPrefix() string {
 		return x.IdPrefix
 	}
 	return ""
+}
+
+func (x *PurgePoliciesRequest) GetPartOfChange() bool {
+	if x != nil {
+		return x.PartOfChange
+	}
+	return false
 }
 
 type PurgePoliciesResponse struct {
@@ -4567,8 +4649,11 @@ type AuditRecord struct {
 	// name_from and name_to are the names a rename moved a policy between,
 	// set on a `renamed` record alone. name_from is cut at 100 characters,
 	// and both are empty on a rename recorded before they were kept.
-	NameFrom      string `protobuf:"bytes,17,opt,name=name_from,json=nameFrom,proto3" json:"name_from,omitempty"`
-	NameTo        string `protobuf:"bytes,18,opt,name=name_to,json=nameTo,proto3" json:"name_to,omitempty"`
+	NameFrom string `protobuf:"bytes,17,opt,name=name_from,json=nameFrom,proto3" json:"name_from,omitempty"`
+	NameTo   string `protobuf:"bytes,18,opt,name=name_to,json=nameTo,proto3" json:"name_to,omitempty"`
+	// askers are the GRNs of the people a bot of the organization was
+	// asked by, and empty where no record of them was kept.
+	Askers        []string `protobuf:"bytes,19,rep,name=askers,proto3" json:"askers,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4727,6 +4812,13 @@ func (x *AuditRecord) GetNameTo() string {
 		return x.NameTo
 	}
 	return ""
+}
+
+func (x *AuditRecord) GetAskers() []string {
+	if x != nil {
+		return x.Askers
+	}
+	return nil
 }
 
 // AuditTrial is who tried and what was decided.
@@ -4927,6 +5019,355 @@ func (x *ListAuditRecordsResponse) GetNextPageToken() string {
 	return ""
 }
 
+// AccessSearch is what a search by name found. A record passes where it
+// names one of grns, or holds a name that contains name. One that finds
+// neither passes no record.
+type AccessSearch struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// grns are matched against a record's subject, actor, askers and
+	// resource.
+	Grns []string `protobuf:"bytes,1,rep,name=grns,proto3" json:"grns,omitempty"`
+	// name is matched, in any case, against the names a rename holds, and
+	// is empty where the reader may not read them.
+	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AccessSearch) Reset() {
+	*x = AccessSearch{}
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[67]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AccessSearch) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AccessSearch) ProtoMessage() {}
+
+func (x *AccessSearch) ProtoReflect() protoreflect.Message {
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[67]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AccessSearch.ProtoReflect.Descriptor instead.
+func (*AccessSearch) Descriptor() ([]byte, []int) {
+	return file_garam_policy_v1_policy_proto_rawDescGZIP(), []int{67}
+}
+
+func (x *AccessSearch) GetGrns() []string {
+	if x != nil {
+		return x.Grns
+	}
+	return nil
+}
+
+func (x *AccessSearch) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+// AccessPosition is a place in the log's order. A record follows it
+// where (first_at, id) is below (at, id).
+type AccessPosition struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	At            *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=at,proto3" json:"at,omitempty"`
+	Id            int64                  `protobuf:"varint,2,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AccessPosition) Reset() {
+	*x = AccessPosition{}
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[68]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AccessPosition) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AccessPosition) ProtoMessage() {}
+
+func (x *AccessPosition) ProtoReflect() protoreflect.Message {
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[68]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AccessPosition.ProtoReflect.Descriptor instead.
+func (*AccessPosition) Descriptor() ([]byte, []int) {
+	return file_garam_policy_v1_policy_proto_rawDescGZIP(), []int{68}
+}
+
+func (x *AccessPosition) GetAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.At
+	}
+	return nil
+}
+
+func (x *AccessPosition) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+// ListAccessRequest names the reader, who must hold `iam:audit.read` on
+// the organization, and the conditions.
+type ListAccessRequest struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Writer *Subject               `protobuf:"bytes,1,opt,name=writer,proto3" json:"writer,omitempty"`
+	// actor, where set, is the bot reading for the writer.
+	Actor *Actor `protobuf:"bytes,2,opt,name=actor,proto3" json:"actor,omitempty"`
+	Org   string `protobuf:"bytes,3,opt,name=org,proto3" json:"org,omitempty"`
+	// who keeps the records whose subject, actor or askers name one of
+	// them, and every record where empty.
+	Who     []string      `protobuf:"bytes,4,rep,name=who,proto3" json:"who,omitempty"`
+	WhoKind AccessWhoKind `protobuf:"varint,5,opt,name=who_kind,json=whoKind,proto3,enum=garam.policy.v1.AccessWhoKind" json:"who_kind,omitempty"`
+	// search, where set, keeps what it matches.
+	Search *AccessSearch `protobuf:"bytes,6,opt,name=search,proto3" json:"search,omitempty"`
+	// writes and denials say which records are asked.
+	Writes  bool `protobuf:"varint,7,opt,name=writes,proto3" json:"writes,omitempty"`
+	Denials bool `protobuf:"varint,8,opt,name=denials,proto3" json:"denials,omitempty"`
+	// actions keeps the denials of these actions, and every denial where
+	// empty.
+	Actions []string `protobuf:"bytes,9,rep,name=actions,proto3" json:"actions,omitempty"`
+	// from and to bound first_at: from is included and to is not.
+	From *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=from,proto3" json:"from,omitempty"`
+	To   *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=to,proto3" json:"to,omitempty"`
+	// automatic keeps the records nobody of the organization caused,
+	// which are an operator's own questions.
+	Automatic bool `protobuf:"varint,12,opt,name=automatic,proto3" json:"automatic,omitempty"`
+	// count_automatic asks how many such records the conditions hold.
+	CountAutomatic bool `protobuf:"varint,13,opt,name=count_automatic,json=countAutomatic,proto3" json:"count_automatic,omitempty"`
+	// before is where the page begins, and the newest where unset.
+	Before *AccessPosition `protobuf:"bytes,14,opt,name=before,proto3" json:"before,omitempty"`
+	// limit is the most records read, from 1 to 101.
+	Limit         int32 `protobuf:"varint,15,opt,name=limit,proto3" json:"limit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAccessRequest) Reset() {
+	*x = ListAccessRequest{}
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[69]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAccessRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAccessRequest) ProtoMessage() {}
+
+func (x *ListAccessRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[69]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAccessRequest.ProtoReflect.Descriptor instead.
+func (*ListAccessRequest) Descriptor() ([]byte, []int) {
+	return file_garam_policy_v1_policy_proto_rawDescGZIP(), []int{69}
+}
+
+func (x *ListAccessRequest) GetWriter() *Subject {
+	if x != nil {
+		return x.Writer
+	}
+	return nil
+}
+
+func (x *ListAccessRequest) GetActor() *Actor {
+	if x != nil {
+		return x.Actor
+	}
+	return nil
+}
+
+func (x *ListAccessRequest) GetOrg() string {
+	if x != nil {
+		return x.Org
+	}
+	return ""
+}
+
+func (x *ListAccessRequest) GetWho() []string {
+	if x != nil {
+		return x.Who
+	}
+	return nil
+}
+
+func (x *ListAccessRequest) GetWhoKind() AccessWhoKind {
+	if x != nil {
+		return x.WhoKind
+	}
+	return AccessWhoKind_ACCESS_WHO_KIND_UNSPECIFIED
+}
+
+func (x *ListAccessRequest) GetSearch() *AccessSearch {
+	if x != nil {
+		return x.Search
+	}
+	return nil
+}
+
+func (x *ListAccessRequest) GetWrites() bool {
+	if x != nil {
+		return x.Writes
+	}
+	return false
+}
+
+func (x *ListAccessRequest) GetDenials() bool {
+	if x != nil {
+		return x.Denials
+	}
+	return false
+}
+
+func (x *ListAccessRequest) GetActions() []string {
+	if x != nil {
+		return x.Actions
+	}
+	return nil
+}
+
+func (x *ListAccessRequest) GetFrom() *timestamppb.Timestamp {
+	if x != nil {
+		return x.From
+	}
+	return nil
+}
+
+func (x *ListAccessRequest) GetTo() *timestamppb.Timestamp {
+	if x != nil {
+		return x.To
+	}
+	return nil
+}
+
+func (x *ListAccessRequest) GetAutomatic() bool {
+	if x != nil {
+		return x.Automatic
+	}
+	return false
+}
+
+func (x *ListAccessRequest) GetCountAutomatic() bool {
+	if x != nil {
+		return x.CountAutomatic
+	}
+	return false
+}
+
+func (x *ListAccessRequest) GetBefore() *AccessPosition {
+	if x != nil {
+		return x.Before
+	}
+	return nil
+}
+
+func (x *ListAccessRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+type ListAccessResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// records are newest first by (first_at, id). A record past its
+	// retention is in none, and neither is a trial or a day's overflow.
+	Records []*AuditRecord `protobuf:"bytes,1,rep,name=records,proto3" json:"records,omitempty"`
+	// denials_incomplete says that denials of the time asked were counted
+	// and not kept.
+	DenialsIncomplete bool `protobuf:"varint,2,opt,name=denials_incomplete,json=denialsIncomplete,proto3" json:"denials_incomplete,omitempty"`
+	// automatic_count is set where count_automatic was asked, to 1000.
+	AutomaticCount int64 `protobuf:"varint,3,opt,name=automatic_count,json=automaticCount,proto3" json:"automatic_count,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ListAccessResponse) Reset() {
+	*x = ListAccessResponse{}
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[70]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAccessResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAccessResponse) ProtoMessage() {}
+
+func (x *ListAccessResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_garam_policy_v1_policy_proto_msgTypes[70]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAccessResponse.ProtoReflect.Descriptor instead.
+func (*ListAccessResponse) Descriptor() ([]byte, []int) {
+	return file_garam_policy_v1_policy_proto_rawDescGZIP(), []int{70}
+}
+
+func (x *ListAccessResponse) GetRecords() []*AuditRecord {
+	if x != nil {
+		return x.Records
+	}
+	return nil
+}
+
+func (x *ListAccessResponse) GetDenialsIncomplete() bool {
+	if x != nil {
+		return x.DenialsIncomplete
+	}
+	return false
+}
+
+func (x *ListAccessResponse) GetAutomaticCount() int64 {
+	if x != nil {
+		return x.AutomaticCount
+	}
+	return 0
+}
+
 var File_garam_policy_v1_policy_proto protoreflect.FileDescriptor
 
 const file_garam_policy_v1_policy_proto_rawDesc = "" +
@@ -5086,13 +5527,14 @@ const file_garam_policy_v1_policy_proto_rawDesc = "" +
 	"\bpolicies\x18\x01 \x03(\v2\x1f.garam.policy.v1.DecidingPolicyR\bpolicies\"4\n" +
 	"\x0eDecidingPolicy\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\"\xb6\x01\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"\xdc\x01\n" +
 	"\x13CreatePolicyRequest\x120\n" +
 	"\x06writer\x18\x01 \x01(\v2\x18.garam.policy.v1.SubjectR\x06writer\x12\x10\n" +
 	"\x03org\x18\x02 \x01(\tR\x03org\x12\x16\n" +
 	"\x06policy\x18\x03 \x01(\tR\x06policy\x12\x12\n" +
 	"\x04name\x18\x04 \x01(\tR\x04name\x12/\n" +
-	"\x04body\x18\x05 \x01(\v2\x1b.garam.policy.v1.PolicyBodyR\x04body\"\x16\n" +
+	"\x04body\x18\x05 \x01(\v2\x1b.garam.policy.v1.PolicyBodyR\x04body\x12$\n" +
+	"\x0epart_of_change\x18\x06 \x01(\bR\fpartOfChange\"\x16\n" +
 	"\x14CreatePolicyResponse\"\xe4\x01\n" +
 	"\x12CheckPolicyRequest\x120\n" +
 	"\x06writer\x18\x01 \x01(\v2\x18.garam.policy.v1.SubjectR\x06writer\x12\x10\n" +
@@ -5156,11 +5598,12 @@ const file_garam_policy_v1_policy_proto_rawDesc = "" +
 	"\x06policy\x18\x03 \x01(\tR\x06policy\x12/\n" +
 	"\x04body\x18\x04 \x01(\v2\x1b.garam.policy.v1.PolicyBodyR\x04body\"7\n" +
 	"\x1bAppendPolicyVersionResponse\x12\x18\n" +
-	"\aversion\x18\x01 \x01(\x05R\aversion\"s\n" +
+	"\aversion\x18\x01 \x01(\x05R\aversion\"\x99\x01\n" +
 	"\x15ActivatePolicyRequest\x120\n" +
 	"\x06writer\x18\x01 \x01(\v2\x18.garam.policy.v1.SubjectR\x06writer\x12\x10\n" +
 	"\x03org\x18\x02 \x01(\tR\x03org\x12\x16\n" +
-	"\x06policy\x18\x03 \x01(\tR\x06policy\"\x18\n" +
+	"\x06policy\x18\x03 \x01(\tR\x06policy\x12$\n" +
+	"\x0epart_of_change\x18\x04 \x01(\bR\fpartOfChange\"\x18\n" +
 	"\x16ActivatePolicyResponse\"\x8d\x01\n" +
 	"\x15RollBackPolicyRequest\x120\n" +
 	"\x06writer\x18\x01 \x01(\v2\x18.garam.policy.v1.SubjectR\x06writer\x12\x10\n" +
@@ -5172,12 +5615,13 @@ const file_garam_policy_v1_policy_proto_rawDesc = "" +
 	"\x06writer\x18\x01 \x01(\v2\x18.garam.policy.v1.SubjectR\x06writer\x12\x10\n" +
 	"\x03org\x18\x02 \x01(\tR\x03org\x12\x16\n" +
 	"\x06policy\x18\x03 \x01(\tR\x06policy\"\x16\n" +
-	"\x14DeletePolicyResponse\"\xad\x01\n" +
+	"\x14DeletePolicyResponse\"\xd3\x01\n" +
 	"\x14PurgePoliciesRequest\x12.\n" +
 	"\x05actor\x18\x01 \x01(\v2\x18.garam.policy.v1.SubjectR\x05actor\x12\x10\n" +
 	"\x03org\x18\x02 \x01(\tR\x03org\x126\n" +
 	"\bentities\x18\x03 \x03(\v2\x1a.garam.policy.v1.EntityRefR\bentities\x12\x1b\n" +
-	"\tid_prefix\x18\x04 \x01(\tR\bidPrefix\"3\n" +
+	"\tid_prefix\x18\x04 \x01(\tR\bidPrefix\x12$\n" +
+	"\x0epart_of_change\x18\x05 \x01(\bR\fpartOfChange\"3\n" +
 	"\x15PurgePoliciesResponse\x12\x1a\n" +
 	"\bpolicies\x18\x01 \x03(\tR\bpolicies\"n\n" +
 	"\x10GetPolicyRequest\x120\n" +
@@ -5205,7 +5649,7 @@ const file_garam_policy_v1_policy_proto_rawDesc = "" +
 	"\bpolicies\x18\x01 \x03(\v2\x1d.garam.policy.v1.NamingPolicyR\bpolicies\"w\n" +
 	"\fNamingPolicy\x126\n" +
 	"\x06policy\x18\x01 \x01(\v2\x1e.garam.policy.v1.PolicySummaryR\x06policy\x12/\n" +
-	"\x04body\x18\x02 \x01(\v2\x1b.garam.policy.v1.PolicyBodyR\x04body\"\xe5\x04\n" +
+	"\x04body\x18\x02 \x01(\v2\x1b.garam.policy.v1.PolicyBodyR\x04body\"\xfd\x04\n" +
 	"\vAuditRecord\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x124\n" +
 	"\x04kind\x18\x02 \x01(\x0e2 .garam.policy.v1.AuditRecordKindR\x04kind\x125\n" +
@@ -5227,7 +5671,8 @@ const file_garam_policy_v1_policy_proto_rawDesc = "" +
 	"\x05actor\x18\x0f \x01(\tR\x05actor\x121\n" +
 	"\x05trial\x18\x10 \x01(\v2\x1b.garam.policy.v1.AuditTrialR\x05trial\x12\x1b\n" +
 	"\tname_from\x18\x11 \x01(\tR\bnameFrom\x12\x17\n" +
-	"\aname_to\x18\x12 \x01(\tR\x06nameTo\"\x88\x01\n" +
+	"\aname_to\x18\x12 \x01(\tR\x06nameTo\x12\x16\n" +
+	"\x06askers\x18\x13 \x03(\tR\x06askers\"\x88\x01\n" +
 	"\n" +
 	"AuditTrial\x12\x0e\n" +
 	"\x02by\x18\x01 \x01(\tR\x02by\x120\n" +
@@ -5242,7 +5687,34 @@ const file_garam_policy_v1_policy_proto_rawDesc = "" +
 	"\x06policy\x18\x05 \x01(\tR\x06policy\"z\n" +
 	"\x18ListAuditRecordsResponse\x126\n" +
 	"\arecords\x18\x01 \x03(\v2\x1c.garam.policy.v1.AuditRecordR\arecords\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken*?\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"6\n" +
+	"\fAccessSearch\x12\x12\n" +
+	"\x04grns\x18\x01 \x03(\tR\x04grns\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"L\n" +
+	"\x0eAccessPosition\x12*\n" +
+	"\x02at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12\x0e\n" +
+	"\x02id\x18\x02 \x01(\x03R\x02id\"\xc7\x04\n" +
+	"\x11ListAccessRequest\x120\n" +
+	"\x06writer\x18\x01 \x01(\v2\x18.garam.policy.v1.SubjectR\x06writer\x12,\n" +
+	"\x05actor\x18\x02 \x01(\v2\x16.garam.policy.v1.ActorR\x05actor\x12\x10\n" +
+	"\x03org\x18\x03 \x01(\tR\x03org\x12\x10\n" +
+	"\x03who\x18\x04 \x03(\tR\x03who\x129\n" +
+	"\bwho_kind\x18\x05 \x01(\x0e2\x1e.garam.policy.v1.AccessWhoKindR\awhoKind\x125\n" +
+	"\x06search\x18\x06 \x01(\v2\x1d.garam.policy.v1.AccessSearchR\x06search\x12\x16\n" +
+	"\x06writes\x18\a \x01(\bR\x06writes\x12\x18\n" +
+	"\adenials\x18\b \x01(\bR\adenials\x12\x18\n" +
+	"\aactions\x18\t \x03(\tR\aactions\x12.\n" +
+	"\x04from\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\x04from\x12*\n" +
+	"\x02to\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\x02to\x12\x1c\n" +
+	"\tautomatic\x18\f \x01(\bR\tautomatic\x12'\n" +
+	"\x0fcount_automatic\x18\r \x01(\bR\x0ecountAutomatic\x127\n" +
+	"\x06before\x18\x0e \x01(\v2\x1f.garam.policy.v1.AccessPositionR\x06before\x12\x14\n" +
+	"\x05limit\x18\x0f \x01(\x05R\x05limit\"\xa4\x01\n" +
+	"\x12ListAccessResponse\x126\n" +
+	"\arecords\x18\x01 \x03(\v2\x1c.garam.policy.v1.AuditRecordR\arecords\x12-\n" +
+	"\x12denials_incomplete\x18\x02 \x01(\bR\x11denialsIncomplete\x12'\n" +
+	"\x0fautomatic_count\x18\x03 \x01(\x03R\x0eautomaticCount*?\n" +
 	"\x04Read\x12\x14\n" +
 	"\x10READ_UNSPECIFIED\x10\x00\x12\x0f\n" +
 	"\vREAD_CACHED\x10\x01\x12\x10\n" +
@@ -5280,7 +5752,11 @@ const file_garam_policy_v1_policy_proto_rawDesc = "" +
 	"\x17AUDIT_RECORD_KIND_WRITE\x10\x01\x12\x1c\n" +
 	"\x18AUDIT_RECORD_KIND_DENIAL\x10\x02\x12%\n" +
 	"!AUDIT_RECORD_KIND_DENIAL_OVERFLOW\x10\x03\x12\x1b\n" +
-	"\x17AUDIT_RECORD_KIND_TRIAL\x10\x042\xbb\x0e\n" +
+	"\x17AUDIT_RECORD_KIND_TRIAL\x10\x04*e\n" +
+	"\rAccessWhoKind\x12\x1f\n" +
+	"\x1bACCESS_WHO_KIND_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16ACCESS_WHO_KIND_PERSON\x10\x01\x12\x17\n" +
+	"\x13ACCESS_WHO_KIND_BOT\x10\x022\x92\x0f\n" +
 	"\rPolicyService\x12O\n" +
 	"\bEvaluate\x12 .garam.policy.v1.EvaluateRequest\x1a!.garam.policy.v1.EvaluateResponse\x12X\n" +
 	"\vEvaluations\x12#.garam.policy.v1.EvaluationsRequest\x1a$.garam.policy.v1.EvaluationsResponse\x12m\n" +
@@ -5300,7 +5776,9 @@ const file_garam_policy_v1_policy_proto_rawDesc = "" +
 	"\fListPolicies\x12$.garam.policy.v1.ListPoliciesRequest\x1a%.garam.policy.v1.ListPoliciesResponse\x12g\n" +
 	"\x10AnyPolicyDecides\x12(.garam.policy.v1.AnyPolicyDecidesRequest\x1a).garam.policy.v1.AnyPolicyDecidesResponse\x12a\n" +
 	"\x0ePoliciesNaming\x12&.garam.policy.v1.PoliciesNamingRequest\x1a'.garam.policy.v1.PoliciesNamingResponse\x12g\n" +
-	"\x10ListAuditRecords\x12(.garam.policy.v1.ListAuditRecordsRequest\x1a).garam.policy.v1.ListAuditRecordsResponseB\xd0\x01\n" +
+	"\x10ListAuditRecords\x12(.garam.policy.v1.ListAuditRecordsRequest\x1a).garam.policy.v1.ListAuditRecordsResponse\x12U\n" +
+	"\n" +
+	"ListAccess\x12\".garam.policy.v1.ListAccessRequest\x1a#.garam.policy.v1.ListAccessResponseB\xd0\x01\n" +
 	"\x13com.garam.policy.v1B\vPolicyProtoP\x01ZNgithub.com/garamsh/garam-server/lib/policy-sdk-go/gen/garam/policy/v1;policyv1\xa2\x02\x03GPX\xaa\x02\x0fGaram.Policy.V1\xca\x02\x0fGaram\\Policy\\V1\xe2\x02\x1bGaram\\Policy\\V1\\GPBMetadata\xea\x02\x11Garam::Policy::V1b\x06proto3"
 
 var (
@@ -5315,8 +5793,8 @@ func file_garam_policy_v1_policy_proto_rawDescGZIP() []byte {
 	return file_garam_policy_v1_policy_proto_rawDescData
 }
 
-var file_garam_policy_v1_policy_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
-var file_garam_policy_v1_policy_proto_msgTypes = make([]protoimpl.MessageInfo, 69)
+var file_garam_policy_v1_policy_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
+var file_garam_policy_v1_policy_proto_msgTypes = make([]protoimpl.MessageInfo, 73)
 var file_garam_policy_v1_policy_proto_goTypes = []any{
 	(Read)(0),                           // 0: garam.policy.v1.Read
 	(Role)(0),                           // 1: garam.policy.v1.Role
@@ -5325,232 +5803,248 @@ var file_garam_policy_v1_policy_proto_goTypes = []any{
 	(PolicyStatus)(0),                   // 4: garam.policy.v1.PolicyStatus
 	(TrialDecision)(0),                  // 5: garam.policy.v1.TrialDecision
 	(AuditRecordKind)(0),                // 6: garam.policy.v1.AuditRecordKind
-	(*Subject)(nil),                     // 7: garam.policy.v1.Subject
-	(*Action)(nil),                      // 8: garam.policy.v1.Action
-	(*Resource)(nil),                    // 9: garam.policy.v1.Resource
-	(*Actor)(nil),                       // 10: garam.policy.v1.Actor
-	(*EvaluateRequest)(nil),             // 11: garam.policy.v1.EvaluateRequest
-	(*Reason)(nil),                      // 12: garam.policy.v1.Reason
-	(*DecisionContext)(nil),             // 13: garam.policy.v1.DecisionContext
-	(*EvaluateResponse)(nil),            // 14: garam.policy.v1.EvaluateResponse
-	(*Evaluation)(nil),                  // 15: garam.policy.v1.Evaluation
-	(*EvaluationsRequest)(nil),          // 16: garam.policy.v1.EvaluationsRequest
-	(*EvaluationsResponse)(nil),         // 17: garam.policy.v1.EvaluationsResponse
-	(*EntityRef)(nil),                   // 18: garam.policy.v1.EntityRef
-	(*EntityUpsert)(nil),                // 19: garam.policy.v1.EntityUpsert
-	(*EntityDelete)(nil),                // 20: garam.policy.v1.EntityDelete
-	(*EntityChange)(nil),                // 21: garam.policy.v1.EntityChange
-	(*ApplyEntityChangesRequest)(nil),   // 22: garam.policy.v1.ApplyEntityChangesRequest
-	(*EntityChangeRefusal)(nil),         // 23: garam.policy.v1.EntityChangeRefusal
-	(*ApplyEntityChangesResponse)(nil),  // 24: garam.policy.v1.ApplyEntityChangesResponse
-	(*RoleLink)(nil),                    // 25: garam.policy.v1.RoleLink
-	(*PolicyBody)(nil),                  // 26: garam.policy.v1.PolicyBody
-	(*PolicyVersion)(nil),               // 27: garam.policy.v1.PolicyVersion
-	(*PolicySummary)(nil),               // 28: garam.policy.v1.PolicySummary
-	(*RenamePolicyRequest)(nil),         // 29: garam.policy.v1.RenamePolicyRequest
-	(*RenamePolicyResponse)(nil),        // 30: garam.policy.v1.RenamePolicyResponse
-	(*DeactivatePolicyRequest)(nil),     // 31: garam.policy.v1.DeactivatePolicyRequest
-	(*DeactivatePolicyResponse)(nil),    // 32: garam.policy.v1.DeactivatePolicyResponse
-	(*PermissionDraft)(nil),             // 33: garam.policy.v1.PermissionDraft
-	(*TestPermissionsRequest)(nil),      // 34: garam.policy.v1.TestPermissionsRequest
-	(*TestPermissionsResponse)(nil),     // 35: garam.policy.v1.TestPermissionsResponse
-	(*PermissionAnswer)(nil),            // 36: garam.policy.v1.PermissionAnswer
-	(*DecidingPolicies)(nil),            // 37: garam.policy.v1.DecidingPolicies
-	(*DecidingPolicy)(nil),              // 38: garam.policy.v1.DecidingPolicy
-	(*CreatePolicyRequest)(nil),         // 39: garam.policy.v1.CreatePolicyRequest
-	(*CreatePolicyResponse)(nil),        // 40: garam.policy.v1.CreatePolicyResponse
-	(*CheckPolicyRequest)(nil),          // 41: garam.policy.v1.CheckPolicyRequest
-	(*CheckPolicyResponse)(nil),         // 42: garam.policy.v1.CheckPolicyResponse
-	(*TryPolicyRequest)(nil),            // 43: garam.policy.v1.TryPolicyRequest
-	(*TryPolicyResponse)(nil),           // 44: garam.policy.v1.TryPolicyResponse
-	(*TrialPair)(nil),                   // 45: garam.policy.v1.TrialPair
-	(*PolicyProblem)(nil),               // 46: garam.policy.v1.PolicyProblem
-	(*PolicyChoices)(nil),               // 47: garam.policy.v1.PolicyChoices
-	(*PolicyTarget)(nil),                // 48: garam.policy.v1.PolicyTarget
-	(*KindWithin)(nil),                  // 49: garam.policy.v1.KindWithin
-	(*PolicyCondition)(nil),             // 50: garam.policy.v1.PolicyCondition
-	(*AppendPolicyVersionRequest)(nil),  // 51: garam.policy.v1.AppendPolicyVersionRequest
-	(*AppendPolicyVersionResponse)(nil), // 52: garam.policy.v1.AppendPolicyVersionResponse
-	(*ActivatePolicyRequest)(nil),       // 53: garam.policy.v1.ActivatePolicyRequest
-	(*ActivatePolicyResponse)(nil),      // 54: garam.policy.v1.ActivatePolicyResponse
-	(*RollBackPolicyRequest)(nil),       // 55: garam.policy.v1.RollBackPolicyRequest
-	(*RollBackPolicyResponse)(nil),      // 56: garam.policy.v1.RollBackPolicyResponse
-	(*DeletePolicyRequest)(nil),         // 57: garam.policy.v1.DeletePolicyRequest
-	(*DeletePolicyResponse)(nil),        // 58: garam.policy.v1.DeletePolicyResponse
-	(*PurgePoliciesRequest)(nil),        // 59: garam.policy.v1.PurgePoliciesRequest
-	(*PurgePoliciesResponse)(nil),       // 60: garam.policy.v1.PurgePoliciesResponse
-	(*GetPolicyRequest)(nil),            // 61: garam.policy.v1.GetPolicyRequest
-	(*GetPolicyResponse)(nil),           // 62: garam.policy.v1.GetPolicyResponse
-	(*ListPoliciesRequest)(nil),         // 63: garam.policy.v1.ListPoliciesRequest
-	(*ListPoliciesResponse)(nil),        // 64: garam.policy.v1.ListPoliciesResponse
-	(*AnyPolicyDecidesRequest)(nil),     // 65: garam.policy.v1.AnyPolicyDecidesRequest
-	(*AnyPolicyDecidesResponse)(nil),    // 66: garam.policy.v1.AnyPolicyDecidesResponse
-	(*PoliciesNamingRequest)(nil),       // 67: garam.policy.v1.PoliciesNamingRequest
-	(*PoliciesNamingResponse)(nil),      // 68: garam.policy.v1.PoliciesNamingResponse
-	(*NamingPolicy)(nil),                // 69: garam.policy.v1.NamingPolicy
-	(*AuditRecord)(nil),                 // 70: garam.policy.v1.AuditRecord
-	(*AuditTrial)(nil),                  // 71: garam.policy.v1.AuditTrial
-	(*ListAuditRecordsRequest)(nil),     // 72: garam.policy.v1.ListAuditRecordsRequest
-	(*ListAuditRecordsResponse)(nil),    // 73: garam.policy.v1.ListAuditRecordsResponse
-	nil,                                 // 74: garam.policy.v1.TestPermissionsRequest.ContextEntry
-	nil,                                 // 75: garam.policy.v1.TryPolicyRequest.ContextEntry
-	(*structpb.Struct)(nil),             // 76: google.protobuf.Struct
-	(*timestamppb.Timestamp)(nil),       // 77: google.protobuf.Timestamp
+	(AccessWhoKind)(0),                  // 7: garam.policy.v1.AccessWhoKind
+	(*Subject)(nil),                     // 8: garam.policy.v1.Subject
+	(*Action)(nil),                      // 9: garam.policy.v1.Action
+	(*Resource)(nil),                    // 10: garam.policy.v1.Resource
+	(*Actor)(nil),                       // 11: garam.policy.v1.Actor
+	(*EvaluateRequest)(nil),             // 12: garam.policy.v1.EvaluateRequest
+	(*Reason)(nil),                      // 13: garam.policy.v1.Reason
+	(*DecisionContext)(nil),             // 14: garam.policy.v1.DecisionContext
+	(*EvaluateResponse)(nil),            // 15: garam.policy.v1.EvaluateResponse
+	(*Evaluation)(nil),                  // 16: garam.policy.v1.Evaluation
+	(*EvaluationsRequest)(nil),          // 17: garam.policy.v1.EvaluationsRequest
+	(*EvaluationsResponse)(nil),         // 18: garam.policy.v1.EvaluationsResponse
+	(*EntityRef)(nil),                   // 19: garam.policy.v1.EntityRef
+	(*EntityUpsert)(nil),                // 20: garam.policy.v1.EntityUpsert
+	(*EntityDelete)(nil),                // 21: garam.policy.v1.EntityDelete
+	(*EntityChange)(nil),                // 22: garam.policy.v1.EntityChange
+	(*ApplyEntityChangesRequest)(nil),   // 23: garam.policy.v1.ApplyEntityChangesRequest
+	(*EntityChangeRefusal)(nil),         // 24: garam.policy.v1.EntityChangeRefusal
+	(*ApplyEntityChangesResponse)(nil),  // 25: garam.policy.v1.ApplyEntityChangesResponse
+	(*RoleLink)(nil),                    // 26: garam.policy.v1.RoleLink
+	(*PolicyBody)(nil),                  // 27: garam.policy.v1.PolicyBody
+	(*PolicyVersion)(nil),               // 28: garam.policy.v1.PolicyVersion
+	(*PolicySummary)(nil),               // 29: garam.policy.v1.PolicySummary
+	(*RenamePolicyRequest)(nil),         // 30: garam.policy.v1.RenamePolicyRequest
+	(*RenamePolicyResponse)(nil),        // 31: garam.policy.v1.RenamePolicyResponse
+	(*DeactivatePolicyRequest)(nil),     // 32: garam.policy.v1.DeactivatePolicyRequest
+	(*DeactivatePolicyResponse)(nil),    // 33: garam.policy.v1.DeactivatePolicyResponse
+	(*PermissionDraft)(nil),             // 34: garam.policy.v1.PermissionDraft
+	(*TestPermissionsRequest)(nil),      // 35: garam.policy.v1.TestPermissionsRequest
+	(*TestPermissionsResponse)(nil),     // 36: garam.policy.v1.TestPermissionsResponse
+	(*PermissionAnswer)(nil),            // 37: garam.policy.v1.PermissionAnswer
+	(*DecidingPolicies)(nil),            // 38: garam.policy.v1.DecidingPolicies
+	(*DecidingPolicy)(nil),              // 39: garam.policy.v1.DecidingPolicy
+	(*CreatePolicyRequest)(nil),         // 40: garam.policy.v1.CreatePolicyRequest
+	(*CreatePolicyResponse)(nil),        // 41: garam.policy.v1.CreatePolicyResponse
+	(*CheckPolicyRequest)(nil),          // 42: garam.policy.v1.CheckPolicyRequest
+	(*CheckPolicyResponse)(nil),         // 43: garam.policy.v1.CheckPolicyResponse
+	(*TryPolicyRequest)(nil),            // 44: garam.policy.v1.TryPolicyRequest
+	(*TryPolicyResponse)(nil),           // 45: garam.policy.v1.TryPolicyResponse
+	(*TrialPair)(nil),                   // 46: garam.policy.v1.TrialPair
+	(*PolicyProblem)(nil),               // 47: garam.policy.v1.PolicyProblem
+	(*PolicyChoices)(nil),               // 48: garam.policy.v1.PolicyChoices
+	(*PolicyTarget)(nil),                // 49: garam.policy.v1.PolicyTarget
+	(*KindWithin)(nil),                  // 50: garam.policy.v1.KindWithin
+	(*PolicyCondition)(nil),             // 51: garam.policy.v1.PolicyCondition
+	(*AppendPolicyVersionRequest)(nil),  // 52: garam.policy.v1.AppendPolicyVersionRequest
+	(*AppendPolicyVersionResponse)(nil), // 53: garam.policy.v1.AppendPolicyVersionResponse
+	(*ActivatePolicyRequest)(nil),       // 54: garam.policy.v1.ActivatePolicyRequest
+	(*ActivatePolicyResponse)(nil),      // 55: garam.policy.v1.ActivatePolicyResponse
+	(*RollBackPolicyRequest)(nil),       // 56: garam.policy.v1.RollBackPolicyRequest
+	(*RollBackPolicyResponse)(nil),      // 57: garam.policy.v1.RollBackPolicyResponse
+	(*DeletePolicyRequest)(nil),         // 58: garam.policy.v1.DeletePolicyRequest
+	(*DeletePolicyResponse)(nil),        // 59: garam.policy.v1.DeletePolicyResponse
+	(*PurgePoliciesRequest)(nil),        // 60: garam.policy.v1.PurgePoliciesRequest
+	(*PurgePoliciesResponse)(nil),       // 61: garam.policy.v1.PurgePoliciesResponse
+	(*GetPolicyRequest)(nil),            // 62: garam.policy.v1.GetPolicyRequest
+	(*GetPolicyResponse)(nil),           // 63: garam.policy.v1.GetPolicyResponse
+	(*ListPoliciesRequest)(nil),         // 64: garam.policy.v1.ListPoliciesRequest
+	(*ListPoliciesResponse)(nil),        // 65: garam.policy.v1.ListPoliciesResponse
+	(*AnyPolicyDecidesRequest)(nil),     // 66: garam.policy.v1.AnyPolicyDecidesRequest
+	(*AnyPolicyDecidesResponse)(nil),    // 67: garam.policy.v1.AnyPolicyDecidesResponse
+	(*PoliciesNamingRequest)(nil),       // 68: garam.policy.v1.PoliciesNamingRequest
+	(*PoliciesNamingResponse)(nil),      // 69: garam.policy.v1.PoliciesNamingResponse
+	(*NamingPolicy)(nil),                // 70: garam.policy.v1.NamingPolicy
+	(*AuditRecord)(nil),                 // 71: garam.policy.v1.AuditRecord
+	(*AuditTrial)(nil),                  // 72: garam.policy.v1.AuditTrial
+	(*ListAuditRecordsRequest)(nil),     // 73: garam.policy.v1.ListAuditRecordsRequest
+	(*ListAuditRecordsResponse)(nil),    // 74: garam.policy.v1.ListAuditRecordsResponse
+	(*AccessSearch)(nil),                // 75: garam.policy.v1.AccessSearch
+	(*AccessPosition)(nil),              // 76: garam.policy.v1.AccessPosition
+	(*ListAccessRequest)(nil),           // 77: garam.policy.v1.ListAccessRequest
+	(*ListAccessResponse)(nil),          // 78: garam.policy.v1.ListAccessResponse
+	nil,                                 // 79: garam.policy.v1.TestPermissionsRequest.ContextEntry
+	nil,                                 // 80: garam.policy.v1.TryPolicyRequest.ContextEntry
+	(*structpb.Struct)(nil),             // 81: google.protobuf.Struct
+	(*timestamppb.Timestamp)(nil),       // 82: google.protobuf.Timestamp
 }
 var file_garam_policy_v1_policy_proto_depIdxs = []int32{
-	76,  // 0: garam.policy.v1.Resource.properties:type_name -> google.protobuf.Struct
-	7,   // 1: garam.policy.v1.EvaluateRequest.subject:type_name -> garam.policy.v1.Subject
-	8,   // 2: garam.policy.v1.EvaluateRequest.action:type_name -> garam.policy.v1.Action
-	9,   // 3: garam.policy.v1.EvaluateRequest.resource:type_name -> garam.policy.v1.Resource
-	76,  // 4: garam.policy.v1.EvaluateRequest.context:type_name -> google.protobuf.Struct
+	81,  // 0: garam.policy.v1.Resource.properties:type_name -> google.protobuf.Struct
+	8,   // 1: garam.policy.v1.EvaluateRequest.subject:type_name -> garam.policy.v1.Subject
+	9,   // 2: garam.policy.v1.EvaluateRequest.action:type_name -> garam.policy.v1.Action
+	10,  // 3: garam.policy.v1.EvaluateRequest.resource:type_name -> garam.policy.v1.Resource
+	81,  // 4: garam.policy.v1.EvaluateRequest.context:type_name -> google.protobuf.Struct
 	0,   // 5: garam.policy.v1.EvaluateRequest.read:type_name -> garam.policy.v1.Read
-	10,  // 6: garam.policy.v1.EvaluateRequest.actor:type_name -> garam.policy.v1.Actor
-	12,  // 7: garam.policy.v1.DecisionContext.reasons:type_name -> garam.policy.v1.Reason
-	13,  // 8: garam.policy.v1.EvaluateResponse.context:type_name -> garam.policy.v1.DecisionContext
-	7,   // 9: garam.policy.v1.Evaluation.subject:type_name -> garam.policy.v1.Subject
-	8,   // 10: garam.policy.v1.Evaluation.action:type_name -> garam.policy.v1.Action
-	9,   // 11: garam.policy.v1.Evaluation.resource:type_name -> garam.policy.v1.Resource
-	76,  // 12: garam.policy.v1.Evaluation.context:type_name -> google.protobuf.Struct
-	10,  // 13: garam.policy.v1.Evaluation.actor:type_name -> garam.policy.v1.Actor
-	7,   // 14: garam.policy.v1.EvaluationsRequest.subject:type_name -> garam.policy.v1.Subject
-	8,   // 15: garam.policy.v1.EvaluationsRequest.action:type_name -> garam.policy.v1.Action
-	9,   // 16: garam.policy.v1.EvaluationsRequest.resource:type_name -> garam.policy.v1.Resource
-	76,  // 17: garam.policy.v1.EvaluationsRequest.context:type_name -> google.protobuf.Struct
+	11,  // 6: garam.policy.v1.EvaluateRequest.actor:type_name -> garam.policy.v1.Actor
+	13,  // 7: garam.policy.v1.DecisionContext.reasons:type_name -> garam.policy.v1.Reason
+	14,  // 8: garam.policy.v1.EvaluateResponse.context:type_name -> garam.policy.v1.DecisionContext
+	8,   // 9: garam.policy.v1.Evaluation.subject:type_name -> garam.policy.v1.Subject
+	9,   // 10: garam.policy.v1.Evaluation.action:type_name -> garam.policy.v1.Action
+	10,  // 11: garam.policy.v1.Evaluation.resource:type_name -> garam.policy.v1.Resource
+	81,  // 12: garam.policy.v1.Evaluation.context:type_name -> google.protobuf.Struct
+	11,  // 13: garam.policy.v1.Evaluation.actor:type_name -> garam.policy.v1.Actor
+	8,   // 14: garam.policy.v1.EvaluationsRequest.subject:type_name -> garam.policy.v1.Subject
+	9,   // 15: garam.policy.v1.EvaluationsRequest.action:type_name -> garam.policy.v1.Action
+	10,  // 16: garam.policy.v1.EvaluationsRequest.resource:type_name -> garam.policy.v1.Resource
+	81,  // 17: garam.policy.v1.EvaluationsRequest.context:type_name -> google.protobuf.Struct
 	0,   // 18: garam.policy.v1.EvaluationsRequest.read:type_name -> garam.policy.v1.Read
-	15,  // 19: garam.policy.v1.EvaluationsRequest.evaluations:type_name -> garam.policy.v1.Evaluation
-	10,  // 20: garam.policy.v1.EvaluationsRequest.actor:type_name -> garam.policy.v1.Actor
-	14,  // 21: garam.policy.v1.EvaluationsResponse.evaluations:type_name -> garam.policy.v1.EvaluateResponse
-	18,  // 22: garam.policy.v1.EntityUpsert.org:type_name -> garam.policy.v1.EntityRef
-	18,  // 23: garam.policy.v1.EntityUpsert.members:type_name -> garam.policy.v1.EntityRef
-	18,  // 24: garam.policy.v1.EntityUpsert.parents:type_name -> garam.policy.v1.EntityRef
-	18,  // 25: garam.policy.v1.EntityUpsert.owner:type_name -> garam.policy.v1.EntityRef
-	18,  // 26: garam.policy.v1.EntityChange.entity:type_name -> garam.policy.v1.EntityRef
-	19,  // 27: garam.policy.v1.EntityChange.upsert:type_name -> garam.policy.v1.EntityUpsert
-	20,  // 28: garam.policy.v1.EntityChange.delete:type_name -> garam.policy.v1.EntityDelete
-	21,  // 29: garam.policy.v1.ApplyEntityChangesRequest.changes:type_name -> garam.policy.v1.EntityChange
-	23,  // 30: garam.policy.v1.ApplyEntityChangesResponse.refusals:type_name -> garam.policy.v1.EntityChangeRefusal
+	16,  // 19: garam.policy.v1.EvaluationsRequest.evaluations:type_name -> garam.policy.v1.Evaluation
+	11,  // 20: garam.policy.v1.EvaluationsRequest.actor:type_name -> garam.policy.v1.Actor
+	15,  // 21: garam.policy.v1.EvaluationsResponse.evaluations:type_name -> garam.policy.v1.EvaluateResponse
+	19,  // 22: garam.policy.v1.EntityUpsert.org:type_name -> garam.policy.v1.EntityRef
+	19,  // 23: garam.policy.v1.EntityUpsert.members:type_name -> garam.policy.v1.EntityRef
+	19,  // 24: garam.policy.v1.EntityUpsert.parents:type_name -> garam.policy.v1.EntityRef
+	19,  // 25: garam.policy.v1.EntityUpsert.owner:type_name -> garam.policy.v1.EntityRef
+	19,  // 26: garam.policy.v1.EntityChange.entity:type_name -> garam.policy.v1.EntityRef
+	20,  // 27: garam.policy.v1.EntityChange.upsert:type_name -> garam.policy.v1.EntityUpsert
+	21,  // 28: garam.policy.v1.EntityChange.delete:type_name -> garam.policy.v1.EntityDelete
+	22,  // 29: garam.policy.v1.ApplyEntityChangesRequest.changes:type_name -> garam.policy.v1.EntityChange
+	24,  // 30: garam.policy.v1.ApplyEntityChangesResponse.refusals:type_name -> garam.policy.v1.EntityChangeRefusal
 	1,   // 31: garam.policy.v1.RoleLink.role:type_name -> garam.policy.v1.Role
 	2,   // 32: garam.policy.v1.RoleLink.scope:type_name -> garam.policy.v1.RoleScope
-	18,  // 33: garam.policy.v1.RoleLink.principal:type_name -> garam.policy.v1.EntityRef
-	18,  // 34: garam.policy.v1.RoleLink.resource:type_name -> garam.policy.v1.EntityRef
-	25,  // 35: garam.policy.v1.PolicyBody.role_link:type_name -> garam.policy.v1.RoleLink
-	26,  // 36: garam.policy.v1.PolicyVersion.body:type_name -> garam.policy.v1.PolicyBody
-	77,  // 37: garam.policy.v1.PolicyVersion.created_at:type_name -> google.protobuf.Timestamp
+	19,  // 33: garam.policy.v1.RoleLink.principal:type_name -> garam.policy.v1.EntityRef
+	19,  // 34: garam.policy.v1.RoleLink.resource:type_name -> garam.policy.v1.EntityRef
+	26,  // 35: garam.policy.v1.PolicyBody.role_link:type_name -> garam.policy.v1.RoleLink
+	27,  // 36: garam.policy.v1.PolicyVersion.body:type_name -> garam.policy.v1.PolicyBody
+	82,  // 37: garam.policy.v1.PolicyVersion.created_at:type_name -> google.protobuf.Timestamp
 	4,   // 38: garam.policy.v1.PolicySummary.status:type_name -> garam.policy.v1.PolicyStatus
 	3,   // 39: garam.policy.v1.PolicySummary.kind:type_name -> garam.policy.v1.PolicyKind
-	26,  // 40: garam.policy.v1.PolicySummary.body:type_name -> garam.policy.v1.PolicyBody
-	77,  // 41: garam.policy.v1.PolicySummary.updated_at:type_name -> google.protobuf.Timestamp
-	47,  // 42: garam.policy.v1.PolicySummary.choices:type_name -> garam.policy.v1.PolicyChoices
-	7,   // 43: garam.policy.v1.RenamePolicyRequest.writer:type_name -> garam.policy.v1.Subject
-	7,   // 44: garam.policy.v1.DeactivatePolicyRequest.writer:type_name -> garam.policy.v1.Subject
+	27,  // 40: garam.policy.v1.PolicySummary.body:type_name -> garam.policy.v1.PolicyBody
+	82,  // 41: garam.policy.v1.PolicySummary.updated_at:type_name -> google.protobuf.Timestamp
+	48,  // 42: garam.policy.v1.PolicySummary.choices:type_name -> garam.policy.v1.PolicyChoices
+	8,   // 43: garam.policy.v1.RenamePolicyRequest.writer:type_name -> garam.policy.v1.Subject
+	8,   // 44: garam.policy.v1.DeactivatePolicyRequest.writer:type_name -> garam.policy.v1.Subject
 	3,   // 45: garam.policy.v1.PermissionDraft.kind:type_name -> garam.policy.v1.PolicyKind
-	7,   // 46: garam.policy.v1.TestPermissionsRequest.writer:type_name -> garam.policy.v1.Subject
-	7,   // 47: garam.policy.v1.TestPermissionsRequest.subject:type_name -> garam.policy.v1.Subject
-	9,   // 48: garam.policy.v1.TestPermissionsRequest.resource:type_name -> garam.policy.v1.Resource
-	8,   // 49: garam.policy.v1.TestPermissionsRequest.actions:type_name -> garam.policy.v1.Action
-	74,  // 50: garam.policy.v1.TestPermissionsRequest.context:type_name -> garam.policy.v1.TestPermissionsRequest.ContextEntry
-	33,  // 51: garam.policy.v1.TestPermissionsRequest.draft:type_name -> garam.policy.v1.PermissionDraft
-	46,  // 52: garam.policy.v1.TestPermissionsResponse.problems:type_name -> garam.policy.v1.PolicyProblem
-	36,  // 53: garam.policy.v1.TestPermissionsResponse.answers:type_name -> garam.policy.v1.PermissionAnswer
+	8,   // 46: garam.policy.v1.TestPermissionsRequest.writer:type_name -> garam.policy.v1.Subject
+	8,   // 47: garam.policy.v1.TestPermissionsRequest.subject:type_name -> garam.policy.v1.Subject
+	10,  // 48: garam.policy.v1.TestPermissionsRequest.resource:type_name -> garam.policy.v1.Resource
+	9,   // 49: garam.policy.v1.TestPermissionsRequest.actions:type_name -> garam.policy.v1.Action
+	79,  // 50: garam.policy.v1.TestPermissionsRequest.context:type_name -> garam.policy.v1.TestPermissionsRequest.ContextEntry
+	34,  // 51: garam.policy.v1.TestPermissionsRequest.draft:type_name -> garam.policy.v1.PermissionDraft
+	47,  // 52: garam.policy.v1.TestPermissionsResponse.problems:type_name -> garam.policy.v1.PolicyProblem
+	37,  // 53: garam.policy.v1.TestPermissionsResponse.answers:type_name -> garam.policy.v1.PermissionAnswer
 	5,   // 54: garam.policy.v1.PermissionAnswer.now:type_name -> garam.policy.v1.TrialDecision
 	5,   // 55: garam.policy.v1.PermissionAnswer.applied:type_name -> garam.policy.v1.TrialDecision
-	45,  // 56: garam.policy.v1.PermissionAnswer.for_owner:type_name -> garam.policy.v1.TrialPair
-	37,  // 57: garam.policy.v1.PermissionAnswer.deciding:type_name -> garam.policy.v1.DecidingPolicies
-	38,  // 58: garam.policy.v1.DecidingPolicies.policies:type_name -> garam.policy.v1.DecidingPolicy
-	7,   // 59: garam.policy.v1.CreatePolicyRequest.writer:type_name -> garam.policy.v1.Subject
-	26,  // 60: garam.policy.v1.CreatePolicyRequest.body:type_name -> garam.policy.v1.PolicyBody
-	7,   // 61: garam.policy.v1.CheckPolicyRequest.writer:type_name -> garam.policy.v1.Subject
+	46,  // 56: garam.policy.v1.PermissionAnswer.for_owner:type_name -> garam.policy.v1.TrialPair
+	38,  // 57: garam.policy.v1.PermissionAnswer.deciding:type_name -> garam.policy.v1.DecidingPolicies
+	39,  // 58: garam.policy.v1.DecidingPolicies.policies:type_name -> garam.policy.v1.DecidingPolicy
+	8,   // 59: garam.policy.v1.CreatePolicyRequest.writer:type_name -> garam.policy.v1.Subject
+	27,  // 60: garam.policy.v1.CreatePolicyRequest.body:type_name -> garam.policy.v1.PolicyBody
+	8,   // 61: garam.policy.v1.CheckPolicyRequest.writer:type_name -> garam.policy.v1.Subject
 	3,   // 62: garam.policy.v1.CheckPolicyRequest.kind:type_name -> garam.policy.v1.PolicyKind
-	47,  // 63: garam.policy.v1.CheckPolicyRequest.choices:type_name -> garam.policy.v1.PolicyChoices
-	46,  // 64: garam.policy.v1.CheckPolicyResponse.problems:type_name -> garam.policy.v1.PolicyProblem
-	47,  // 65: garam.policy.v1.CheckPolicyResponse.choices:type_name -> garam.policy.v1.PolicyChoices
-	7,   // 66: garam.policy.v1.TryPolicyRequest.writer:type_name -> garam.policy.v1.Subject
+	48,  // 63: garam.policy.v1.CheckPolicyRequest.choices:type_name -> garam.policy.v1.PolicyChoices
+	47,  // 64: garam.policy.v1.CheckPolicyResponse.problems:type_name -> garam.policy.v1.PolicyProblem
+	48,  // 65: garam.policy.v1.CheckPolicyResponse.choices:type_name -> garam.policy.v1.PolicyChoices
+	8,   // 66: garam.policy.v1.TryPolicyRequest.writer:type_name -> garam.policy.v1.Subject
 	3,   // 67: garam.policy.v1.TryPolicyRequest.kind:type_name -> garam.policy.v1.PolicyKind
-	7,   // 68: garam.policy.v1.TryPolicyRequest.subject:type_name -> garam.policy.v1.Subject
-	8,   // 69: garam.policy.v1.TryPolicyRequest.action:type_name -> garam.policy.v1.Action
-	9,   // 70: garam.policy.v1.TryPolicyRequest.resource:type_name -> garam.policy.v1.Resource
-	75,  // 71: garam.policy.v1.TryPolicyRequest.context:type_name -> garam.policy.v1.TryPolicyRequest.ContextEntry
-	46,  // 72: garam.policy.v1.TryPolicyResponse.problems:type_name -> garam.policy.v1.PolicyProblem
+	8,   // 68: garam.policy.v1.TryPolicyRequest.subject:type_name -> garam.policy.v1.Subject
+	9,   // 69: garam.policy.v1.TryPolicyRequest.action:type_name -> garam.policy.v1.Action
+	10,  // 70: garam.policy.v1.TryPolicyRequest.resource:type_name -> garam.policy.v1.Resource
+	80,  // 71: garam.policy.v1.TryPolicyRequest.context:type_name -> garam.policy.v1.TryPolicyRequest.ContextEntry
+	47,  // 72: garam.policy.v1.TryPolicyResponse.problems:type_name -> garam.policy.v1.PolicyProblem
 	5,   // 73: garam.policy.v1.TryPolicyResponse.now:type_name -> garam.policy.v1.TrialDecision
 	5,   // 74: garam.policy.v1.TryPolicyResponse.applied:type_name -> garam.policy.v1.TrialDecision
-	45,  // 75: garam.policy.v1.TryPolicyResponse.for_owner:type_name -> garam.policy.v1.TrialPair
+	46,  // 75: garam.policy.v1.TryPolicyResponse.for_owner:type_name -> garam.policy.v1.TrialPair
 	5,   // 76: garam.policy.v1.TrialPair.now:type_name -> garam.policy.v1.TrialDecision
 	5,   // 77: garam.policy.v1.TrialPair.applied:type_name -> garam.policy.v1.TrialDecision
-	48,  // 78: garam.policy.v1.PolicyChoices.who:type_name -> garam.policy.v1.PolicyTarget
-	48,  // 79: garam.policy.v1.PolicyChoices.where:type_name -> garam.policy.v1.PolicyTarget
-	50,  // 80: garam.policy.v1.PolicyChoices.when:type_name -> garam.policy.v1.PolicyCondition
-	18,  // 81: garam.policy.v1.PolicyTarget.entity:type_name -> garam.policy.v1.EntityRef
-	18,  // 82: garam.policy.v1.PolicyTarget.within:type_name -> garam.policy.v1.EntityRef
-	49,  // 83: garam.policy.v1.PolicyTarget.kind_within:type_name -> garam.policy.v1.KindWithin
-	18,  // 84: garam.policy.v1.KindWithin.within:type_name -> garam.policy.v1.EntityRef
-	7,   // 85: garam.policy.v1.AppendPolicyVersionRequest.writer:type_name -> garam.policy.v1.Subject
-	26,  // 86: garam.policy.v1.AppendPolicyVersionRequest.body:type_name -> garam.policy.v1.PolicyBody
-	7,   // 87: garam.policy.v1.ActivatePolicyRequest.writer:type_name -> garam.policy.v1.Subject
-	7,   // 88: garam.policy.v1.RollBackPolicyRequest.writer:type_name -> garam.policy.v1.Subject
-	7,   // 89: garam.policy.v1.DeletePolicyRequest.writer:type_name -> garam.policy.v1.Subject
-	7,   // 90: garam.policy.v1.PurgePoliciesRequest.actor:type_name -> garam.policy.v1.Subject
-	18,  // 91: garam.policy.v1.PurgePoliciesRequest.entities:type_name -> garam.policy.v1.EntityRef
-	7,   // 92: garam.policy.v1.GetPolicyRequest.writer:type_name -> garam.policy.v1.Subject
-	28,  // 93: garam.policy.v1.GetPolicyResponse.policy:type_name -> garam.policy.v1.PolicySummary
-	27,  // 94: garam.policy.v1.GetPolicyResponse.versions:type_name -> garam.policy.v1.PolicyVersion
-	7,   // 95: garam.policy.v1.ListPoliciesRequest.writer:type_name -> garam.policy.v1.Subject
-	28,  // 96: garam.policy.v1.ListPoliciesResponse.policies:type_name -> garam.policy.v1.PolicySummary
-	18,  // 97: garam.policy.v1.PoliciesNamingRequest.entity:type_name -> garam.policy.v1.EntityRef
-	69,  // 98: garam.policy.v1.PoliciesNamingResponse.policies:type_name -> garam.policy.v1.NamingPolicy
-	28,  // 99: garam.policy.v1.NamingPolicy.policy:type_name -> garam.policy.v1.PolicySummary
-	26,  // 100: garam.policy.v1.NamingPolicy.body:type_name -> garam.policy.v1.PolicyBody
+	49,  // 78: garam.policy.v1.PolicyChoices.who:type_name -> garam.policy.v1.PolicyTarget
+	49,  // 79: garam.policy.v1.PolicyChoices.where:type_name -> garam.policy.v1.PolicyTarget
+	51,  // 80: garam.policy.v1.PolicyChoices.when:type_name -> garam.policy.v1.PolicyCondition
+	19,  // 81: garam.policy.v1.PolicyTarget.entity:type_name -> garam.policy.v1.EntityRef
+	19,  // 82: garam.policy.v1.PolicyTarget.within:type_name -> garam.policy.v1.EntityRef
+	50,  // 83: garam.policy.v1.PolicyTarget.kind_within:type_name -> garam.policy.v1.KindWithin
+	19,  // 84: garam.policy.v1.KindWithin.within:type_name -> garam.policy.v1.EntityRef
+	8,   // 85: garam.policy.v1.AppendPolicyVersionRequest.writer:type_name -> garam.policy.v1.Subject
+	27,  // 86: garam.policy.v1.AppendPolicyVersionRequest.body:type_name -> garam.policy.v1.PolicyBody
+	8,   // 87: garam.policy.v1.ActivatePolicyRequest.writer:type_name -> garam.policy.v1.Subject
+	8,   // 88: garam.policy.v1.RollBackPolicyRequest.writer:type_name -> garam.policy.v1.Subject
+	8,   // 89: garam.policy.v1.DeletePolicyRequest.writer:type_name -> garam.policy.v1.Subject
+	8,   // 90: garam.policy.v1.PurgePoliciesRequest.actor:type_name -> garam.policy.v1.Subject
+	19,  // 91: garam.policy.v1.PurgePoliciesRequest.entities:type_name -> garam.policy.v1.EntityRef
+	8,   // 92: garam.policy.v1.GetPolicyRequest.writer:type_name -> garam.policy.v1.Subject
+	29,  // 93: garam.policy.v1.GetPolicyResponse.policy:type_name -> garam.policy.v1.PolicySummary
+	28,  // 94: garam.policy.v1.GetPolicyResponse.versions:type_name -> garam.policy.v1.PolicyVersion
+	8,   // 95: garam.policy.v1.ListPoliciesRequest.writer:type_name -> garam.policy.v1.Subject
+	29,  // 96: garam.policy.v1.ListPoliciesResponse.policies:type_name -> garam.policy.v1.PolicySummary
+	19,  // 97: garam.policy.v1.PoliciesNamingRequest.entity:type_name -> garam.policy.v1.EntityRef
+	70,  // 98: garam.policy.v1.PoliciesNamingResponse.policies:type_name -> garam.policy.v1.NamingPolicy
+	29,  // 99: garam.policy.v1.NamingPolicy.policy:type_name -> garam.policy.v1.PolicySummary
+	27,  // 100: garam.policy.v1.NamingPolicy.body:type_name -> garam.policy.v1.PolicyBody
 	6,   // 101: garam.policy.v1.AuditRecord.kind:type_name -> garam.policy.v1.AuditRecordKind
-	77,  // 102: garam.policy.v1.AuditRecord.first_at:type_name -> google.protobuf.Timestamp
-	77,  // 103: garam.policy.v1.AuditRecord.last_at:type_name -> google.protobuf.Timestamp
-	77,  // 104: garam.policy.v1.AuditRecord.day:type_name -> google.protobuf.Timestamp
-	71,  // 105: garam.policy.v1.AuditRecord.trial:type_name -> garam.policy.v1.AuditTrial
+	82,  // 102: garam.policy.v1.AuditRecord.first_at:type_name -> google.protobuf.Timestamp
+	82,  // 103: garam.policy.v1.AuditRecord.last_at:type_name -> google.protobuf.Timestamp
+	82,  // 104: garam.policy.v1.AuditRecord.day:type_name -> google.protobuf.Timestamp
+	72,  // 105: garam.policy.v1.AuditRecord.trial:type_name -> garam.policy.v1.AuditTrial
 	5,   // 106: garam.policy.v1.AuditTrial.now:type_name -> garam.policy.v1.TrialDecision
 	5,   // 107: garam.policy.v1.AuditTrial.applied:type_name -> garam.policy.v1.TrialDecision
-	7,   // 108: garam.policy.v1.ListAuditRecordsRequest.writer:type_name -> garam.policy.v1.Subject
-	70,  // 109: garam.policy.v1.ListAuditRecordsResponse.records:type_name -> garam.policy.v1.AuditRecord
-	11,  // 110: garam.policy.v1.PolicyService.Evaluate:input_type -> garam.policy.v1.EvaluateRequest
-	16,  // 111: garam.policy.v1.PolicyService.Evaluations:input_type -> garam.policy.v1.EvaluationsRequest
-	22,  // 112: garam.policy.v1.PolicyService.ApplyEntityChanges:input_type -> garam.policy.v1.ApplyEntityChangesRequest
-	39,  // 113: garam.policy.v1.PolicyService.CreatePolicy:input_type -> garam.policy.v1.CreatePolicyRequest
-	41,  // 114: garam.policy.v1.PolicyService.CheckPolicy:input_type -> garam.policy.v1.CheckPolicyRequest
-	43,  // 115: garam.policy.v1.PolicyService.TryPolicy:input_type -> garam.policy.v1.TryPolicyRequest
-	51,  // 116: garam.policy.v1.PolicyService.AppendPolicyVersion:input_type -> garam.policy.v1.AppendPolicyVersionRequest
-	53,  // 117: garam.policy.v1.PolicyService.ActivatePolicy:input_type -> garam.policy.v1.ActivatePolicyRequest
-	55,  // 118: garam.policy.v1.PolicyService.RollBackPolicy:input_type -> garam.policy.v1.RollBackPolicyRequest
-	29,  // 119: garam.policy.v1.PolicyService.RenamePolicy:input_type -> garam.policy.v1.RenamePolicyRequest
-	31,  // 120: garam.policy.v1.PolicyService.DeactivatePolicy:input_type -> garam.policy.v1.DeactivatePolicyRequest
-	34,  // 121: garam.policy.v1.PolicyService.TestPermissions:input_type -> garam.policy.v1.TestPermissionsRequest
-	57,  // 122: garam.policy.v1.PolicyService.DeletePolicy:input_type -> garam.policy.v1.DeletePolicyRequest
-	59,  // 123: garam.policy.v1.PolicyService.PurgePolicies:input_type -> garam.policy.v1.PurgePoliciesRequest
-	61,  // 124: garam.policy.v1.PolicyService.GetPolicy:input_type -> garam.policy.v1.GetPolicyRequest
-	63,  // 125: garam.policy.v1.PolicyService.ListPolicies:input_type -> garam.policy.v1.ListPoliciesRequest
-	65,  // 126: garam.policy.v1.PolicyService.AnyPolicyDecides:input_type -> garam.policy.v1.AnyPolicyDecidesRequest
-	67,  // 127: garam.policy.v1.PolicyService.PoliciesNaming:input_type -> garam.policy.v1.PoliciesNamingRequest
-	72,  // 128: garam.policy.v1.PolicyService.ListAuditRecords:input_type -> garam.policy.v1.ListAuditRecordsRequest
-	14,  // 129: garam.policy.v1.PolicyService.Evaluate:output_type -> garam.policy.v1.EvaluateResponse
-	17,  // 130: garam.policy.v1.PolicyService.Evaluations:output_type -> garam.policy.v1.EvaluationsResponse
-	24,  // 131: garam.policy.v1.PolicyService.ApplyEntityChanges:output_type -> garam.policy.v1.ApplyEntityChangesResponse
-	40,  // 132: garam.policy.v1.PolicyService.CreatePolicy:output_type -> garam.policy.v1.CreatePolicyResponse
-	42,  // 133: garam.policy.v1.PolicyService.CheckPolicy:output_type -> garam.policy.v1.CheckPolicyResponse
-	44,  // 134: garam.policy.v1.PolicyService.TryPolicy:output_type -> garam.policy.v1.TryPolicyResponse
-	52,  // 135: garam.policy.v1.PolicyService.AppendPolicyVersion:output_type -> garam.policy.v1.AppendPolicyVersionResponse
-	54,  // 136: garam.policy.v1.PolicyService.ActivatePolicy:output_type -> garam.policy.v1.ActivatePolicyResponse
-	56,  // 137: garam.policy.v1.PolicyService.RollBackPolicy:output_type -> garam.policy.v1.RollBackPolicyResponse
-	30,  // 138: garam.policy.v1.PolicyService.RenamePolicy:output_type -> garam.policy.v1.RenamePolicyResponse
-	32,  // 139: garam.policy.v1.PolicyService.DeactivatePolicy:output_type -> garam.policy.v1.DeactivatePolicyResponse
-	35,  // 140: garam.policy.v1.PolicyService.TestPermissions:output_type -> garam.policy.v1.TestPermissionsResponse
-	58,  // 141: garam.policy.v1.PolicyService.DeletePolicy:output_type -> garam.policy.v1.DeletePolicyResponse
-	60,  // 142: garam.policy.v1.PolicyService.PurgePolicies:output_type -> garam.policy.v1.PurgePoliciesResponse
-	62,  // 143: garam.policy.v1.PolicyService.GetPolicy:output_type -> garam.policy.v1.GetPolicyResponse
-	64,  // 144: garam.policy.v1.PolicyService.ListPolicies:output_type -> garam.policy.v1.ListPoliciesResponse
-	66,  // 145: garam.policy.v1.PolicyService.AnyPolicyDecides:output_type -> garam.policy.v1.AnyPolicyDecidesResponse
-	68,  // 146: garam.policy.v1.PolicyService.PoliciesNaming:output_type -> garam.policy.v1.PoliciesNamingResponse
-	73,  // 147: garam.policy.v1.PolicyService.ListAuditRecords:output_type -> garam.policy.v1.ListAuditRecordsResponse
-	129, // [129:148] is the sub-list for method output_type
-	110, // [110:129] is the sub-list for method input_type
-	110, // [110:110] is the sub-list for extension type_name
-	110, // [110:110] is the sub-list for extension extendee
-	0,   // [0:110] is the sub-list for field type_name
+	8,   // 108: garam.policy.v1.ListAuditRecordsRequest.writer:type_name -> garam.policy.v1.Subject
+	71,  // 109: garam.policy.v1.ListAuditRecordsResponse.records:type_name -> garam.policy.v1.AuditRecord
+	82,  // 110: garam.policy.v1.AccessPosition.at:type_name -> google.protobuf.Timestamp
+	8,   // 111: garam.policy.v1.ListAccessRequest.writer:type_name -> garam.policy.v1.Subject
+	11,  // 112: garam.policy.v1.ListAccessRequest.actor:type_name -> garam.policy.v1.Actor
+	7,   // 113: garam.policy.v1.ListAccessRequest.who_kind:type_name -> garam.policy.v1.AccessWhoKind
+	75,  // 114: garam.policy.v1.ListAccessRequest.search:type_name -> garam.policy.v1.AccessSearch
+	82,  // 115: garam.policy.v1.ListAccessRequest.from:type_name -> google.protobuf.Timestamp
+	82,  // 116: garam.policy.v1.ListAccessRequest.to:type_name -> google.protobuf.Timestamp
+	76,  // 117: garam.policy.v1.ListAccessRequest.before:type_name -> garam.policy.v1.AccessPosition
+	71,  // 118: garam.policy.v1.ListAccessResponse.records:type_name -> garam.policy.v1.AuditRecord
+	12,  // 119: garam.policy.v1.PolicyService.Evaluate:input_type -> garam.policy.v1.EvaluateRequest
+	17,  // 120: garam.policy.v1.PolicyService.Evaluations:input_type -> garam.policy.v1.EvaluationsRequest
+	23,  // 121: garam.policy.v1.PolicyService.ApplyEntityChanges:input_type -> garam.policy.v1.ApplyEntityChangesRequest
+	40,  // 122: garam.policy.v1.PolicyService.CreatePolicy:input_type -> garam.policy.v1.CreatePolicyRequest
+	42,  // 123: garam.policy.v1.PolicyService.CheckPolicy:input_type -> garam.policy.v1.CheckPolicyRequest
+	44,  // 124: garam.policy.v1.PolicyService.TryPolicy:input_type -> garam.policy.v1.TryPolicyRequest
+	52,  // 125: garam.policy.v1.PolicyService.AppendPolicyVersion:input_type -> garam.policy.v1.AppendPolicyVersionRequest
+	54,  // 126: garam.policy.v1.PolicyService.ActivatePolicy:input_type -> garam.policy.v1.ActivatePolicyRequest
+	56,  // 127: garam.policy.v1.PolicyService.RollBackPolicy:input_type -> garam.policy.v1.RollBackPolicyRequest
+	30,  // 128: garam.policy.v1.PolicyService.RenamePolicy:input_type -> garam.policy.v1.RenamePolicyRequest
+	32,  // 129: garam.policy.v1.PolicyService.DeactivatePolicy:input_type -> garam.policy.v1.DeactivatePolicyRequest
+	35,  // 130: garam.policy.v1.PolicyService.TestPermissions:input_type -> garam.policy.v1.TestPermissionsRequest
+	58,  // 131: garam.policy.v1.PolicyService.DeletePolicy:input_type -> garam.policy.v1.DeletePolicyRequest
+	60,  // 132: garam.policy.v1.PolicyService.PurgePolicies:input_type -> garam.policy.v1.PurgePoliciesRequest
+	62,  // 133: garam.policy.v1.PolicyService.GetPolicy:input_type -> garam.policy.v1.GetPolicyRequest
+	64,  // 134: garam.policy.v1.PolicyService.ListPolicies:input_type -> garam.policy.v1.ListPoliciesRequest
+	66,  // 135: garam.policy.v1.PolicyService.AnyPolicyDecides:input_type -> garam.policy.v1.AnyPolicyDecidesRequest
+	68,  // 136: garam.policy.v1.PolicyService.PoliciesNaming:input_type -> garam.policy.v1.PoliciesNamingRequest
+	73,  // 137: garam.policy.v1.PolicyService.ListAuditRecords:input_type -> garam.policy.v1.ListAuditRecordsRequest
+	77,  // 138: garam.policy.v1.PolicyService.ListAccess:input_type -> garam.policy.v1.ListAccessRequest
+	15,  // 139: garam.policy.v1.PolicyService.Evaluate:output_type -> garam.policy.v1.EvaluateResponse
+	18,  // 140: garam.policy.v1.PolicyService.Evaluations:output_type -> garam.policy.v1.EvaluationsResponse
+	25,  // 141: garam.policy.v1.PolicyService.ApplyEntityChanges:output_type -> garam.policy.v1.ApplyEntityChangesResponse
+	41,  // 142: garam.policy.v1.PolicyService.CreatePolicy:output_type -> garam.policy.v1.CreatePolicyResponse
+	43,  // 143: garam.policy.v1.PolicyService.CheckPolicy:output_type -> garam.policy.v1.CheckPolicyResponse
+	45,  // 144: garam.policy.v1.PolicyService.TryPolicy:output_type -> garam.policy.v1.TryPolicyResponse
+	53,  // 145: garam.policy.v1.PolicyService.AppendPolicyVersion:output_type -> garam.policy.v1.AppendPolicyVersionResponse
+	55,  // 146: garam.policy.v1.PolicyService.ActivatePolicy:output_type -> garam.policy.v1.ActivatePolicyResponse
+	57,  // 147: garam.policy.v1.PolicyService.RollBackPolicy:output_type -> garam.policy.v1.RollBackPolicyResponse
+	31,  // 148: garam.policy.v1.PolicyService.RenamePolicy:output_type -> garam.policy.v1.RenamePolicyResponse
+	33,  // 149: garam.policy.v1.PolicyService.DeactivatePolicy:output_type -> garam.policy.v1.DeactivatePolicyResponse
+	36,  // 150: garam.policy.v1.PolicyService.TestPermissions:output_type -> garam.policy.v1.TestPermissionsResponse
+	59,  // 151: garam.policy.v1.PolicyService.DeletePolicy:output_type -> garam.policy.v1.DeletePolicyResponse
+	61,  // 152: garam.policy.v1.PolicyService.PurgePolicies:output_type -> garam.policy.v1.PurgePoliciesResponse
+	63,  // 153: garam.policy.v1.PolicyService.GetPolicy:output_type -> garam.policy.v1.GetPolicyResponse
+	65,  // 154: garam.policy.v1.PolicyService.ListPolicies:output_type -> garam.policy.v1.ListPoliciesResponse
+	67,  // 155: garam.policy.v1.PolicyService.AnyPolicyDecides:output_type -> garam.policy.v1.AnyPolicyDecidesResponse
+	69,  // 156: garam.policy.v1.PolicyService.PoliciesNaming:output_type -> garam.policy.v1.PoliciesNamingResponse
+	74,  // 157: garam.policy.v1.PolicyService.ListAuditRecords:output_type -> garam.policy.v1.ListAuditRecordsResponse
+	78,  // 158: garam.policy.v1.PolicyService.ListAccess:output_type -> garam.policy.v1.ListAccessResponse
+	139, // [139:159] is the sub-list for method output_type
+	119, // [119:139] is the sub-list for method input_type
+	119, // [119:119] is the sub-list for extension type_name
+	119, // [119:119] is the sub-list for extension extendee
+	0,   // [0:119] is the sub-list for field type_name
 }
 
 func init() { file_garam_policy_v1_policy_proto_init() }
@@ -5583,8 +6077,8 @@ func file_garam_policy_v1_policy_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_garam_policy_v1_policy_proto_rawDesc), len(file_garam_policy_v1_policy_proto_rawDesc)),
-			NumEnums:      7,
-			NumMessages:   69,
+			NumEnums:      8,
+			NumMessages:   73,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

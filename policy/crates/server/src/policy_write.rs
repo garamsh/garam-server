@@ -42,6 +42,9 @@ fn origin_of(principal: &Principal, writer: Option<&proto::Subject>) -> audit::O
     audit::Origin {
         service: principal.sub(),
         subject: writer.map(|writer| writer.id.clone()),
+        // No write is made by a bot: a write request names none.
+        actor: None,
+        part_of_change: false,
     }
 }
 
@@ -249,7 +252,10 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         principal: &Principal,
         request: &proto::CreatePolicyRequest,
     ) -> Result<proto::CreatePolicyResponse, ServiceError> {
-        let origin = origin_of(principal, request.writer.as_ref());
+        let origin = audit::Origin {
+            part_of_change: request.part_of_change,
+            ..origin_of(principal, request.writer.as_ref())
+        };
         let store = self.reachable(principal)?.acting(origin.clone());
         let org = org_of(&request.org)?;
         let writer = request.writer.as_ref();
@@ -327,9 +333,10 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         principal: &Principal,
         request: &proto::ActivatePolicyRequest,
     ) -> Result<proto::ActivatePolicyResponse, ServiceError> {
-        let store = &self
-            .reachable(principal)?
-            .acting(origin_of(principal, request.writer.as_ref()));
+        let store = &self.reachable(principal)?.acting(audit::Origin {
+            part_of_change: request.part_of_change,
+            ..origin_of(principal, request.writer.as_ref())
+        });
         let org = org_of(&request.org)?;
         let writer = request.writer.as_ref();
         let existing = self
@@ -530,7 +537,10 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
             .actor
             .as_ref()
             .ok_or(ServiceError::Missing("actor"))?;
-        let store = self.store()?.acting(origin_of(principal, Some(actor)));
+        let store = self.store()?.acting(audit::Origin {
+            part_of_change: request.part_of_change,
+            ..origin_of(principal, Some(actor))
+        });
         let org = org_of(&request.org)?;
         if request.entities.is_empty() {
             return Err(ServiceError::Missing("entities"));
@@ -786,6 +796,110 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
     }
 }
 
+impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
+    /// The records an organization's access log is made of, read for a
+    /// reader holding `iam:audit.read` on it, of the bot reading for
+    /// them too. A page is at most [`MAX_AUDIT_PAGE`] lines and one
+    /// more, which says whether another follows.
+    pub(crate) async fn list_access(
+        &self,
+        principal: &Principal,
+        request: &proto::ListAccessRequest,
+    ) -> Result<proto::ListAccessResponse, ServiceError> {
+        platform_only(principal, "an audit read")?;
+        let recorder = self
+            .recorder
+            .as_ref()
+            .ok_or(ServiceError::AuditUnavailable)?;
+        let org = org_of(&request.org)?;
+        self.may_read_access(principal, &org, request).await?;
+        let limit = i64::from(request.limit);
+        if !(1..=MAX_AUDIT_PAGE + 1).contains(&limit) {
+            return Err(ServiceError::Malformed(format!(
+                "limit is {limit}, which is not from 1 to {}",
+                MAX_AUDIT_PAGE + 1
+            )));
+        }
+        let who_kind = match proto::AccessWhoKind::try_from(request.who_kind) {
+            Ok(proto::AccessWhoKind::Unspecified) => audit::WhoKind::Any,
+            Ok(proto::AccessWhoKind::Person) => audit::WhoKind::Person,
+            Ok(proto::AccessWhoKind::Bot) => audit::WhoKind::Bot,
+            Err(_) => {
+                return Err(ServiceError::Malformed("who_kind is no kind".to_owned()));
+            }
+        };
+        let before = match &request.before {
+            None => None,
+            Some(position) => Some(audit::Position {
+                at: micros_of(position.at.as_ref()).ok_or(ServiceError::Missing("before.at"))?,
+                id: position.id,
+            }),
+        };
+        if !recorder.settled(SETTLE_WITHIN).await {
+            tracing::warn!("an access read did not wait out the queue of denials");
+        }
+        let read = recorder
+            .access(&audit::Access {
+                org: org.as_str(),
+                who: &request.who,
+                who_kind,
+                search: request.search.as_ref().map(|search| audit::Search {
+                    grns: &search.grns,
+                    name: &search.name,
+                }),
+                writes: request.writes,
+                denials: request.denials,
+                actions: &request.actions,
+                from: micros_of(request.from.as_ref()),
+                to: micros_of(request.to.as_ref()),
+                automatic: request.automatic,
+                count_automatic: request.count_automatic,
+                before,
+                limit,
+                reserved: &grant::RESERVED_PREFIXES,
+            })
+            .await?;
+        Ok(proto::ListAccessResponse {
+            records: read.records.iter().map(audit_record_of).collect(),
+            denials_incomplete: read.denials_incomplete,
+            automatic_count: read.automatic.unwrap_or_default(),
+        })
+    }
+
+    /// Asks `iam:audit.read` of the organization, of the reader and of
+    /// the bot reading for them, as a question with an actor is asked,
+    /// and records a denial as one.
+    async fn may_read_access(
+        &self,
+        principal: &Principal,
+        org: &OrgGrn,
+        request: &proto::ListAccessRequest,
+    ) -> Result<(), ServiceError> {
+        const ACTION: &str = "iam:audit.read";
+        let reader = request.writer.as_ref().ok_or(ServiceError::NoWriter)?;
+        let asked = proto::EvaluateRequest {
+            subject: Some(reader.clone()),
+            action: Some(proto::Action {
+                name: ACTION.to_owned(),
+            }),
+            resource: Some(proto::Resource {
+                r#type: "Iam::Org".to_owned(),
+                id: org.as_str().to_owned(),
+                properties: None,
+            }),
+            actor: request.actor.clone(),
+            ..proto::EvaluateRequest::default()
+        };
+        if self.evaluate_one(principal, &asked).await?.decision {
+            return Ok(());
+        }
+        Err(ServiceError::WriterDenied {
+            writer: reader.id.clone(),
+            action: ACTION,
+        })
+    }
+}
+
 /// The most records one page of the audit read holds.
 const MAX_AUDIT_PAGE: i64 = 100;
 
@@ -807,6 +921,15 @@ fn at(micros: i64) -> prost_types::Timestamp {
         seconds: micros.div_euclid(1_000_000),
         nanos: i32::try_from(micros.rem_euclid(1_000_000) * 1000).unwrap_or(0),
     }
+}
+
+/// A `Timestamp` as microseconds since the epoch.
+fn micros_of(time: Option<&prost_types::Timestamp>) -> Option<i64> {
+    time.map(|time| {
+        time.seconds
+            .saturating_mul(1_000_000)
+            .saturating_add(i64::from(time.nanos) / 1000)
+    })
 }
 
 /// A record as the contract carries it: a time is a `Timestamp`, and
@@ -835,6 +958,7 @@ fn audit_record_of(record: &audit::Record) -> proto::AuditRecord {
         version_to: record.version_to.unwrap_or_default(),
         name_from: record.name_from.clone().unwrap_or_default(),
         name_to: record.name_to.clone().unwrap_or_default(),
+        askers: record.askers.clone(),
         day: record
             .day
             .map(|seconds| prost_types::Timestamp { seconds, nanos: 0 }),

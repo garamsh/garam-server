@@ -111,6 +111,14 @@ service PolicyService {
   // alone calls it, for a reader that holds `iam:audit.read` on the
   // organization, which the service evaluates itself.
   rpc ListAuditRecords(ListAuditRecordsRequest) returns (ListAuditRecordsResponse);
+
+  // ListAccess reads the records the organization's access log is made
+  // of (ADR-0473 decision 15): rules' writes and denials, under the
+  // log's conditions, newest first by when each began. The platform
+  // alone calls it, for a reader that holds `iam:audit.read` on the
+  // organization, which the service evaluates itself, of a bot reading
+  // for the reader too.
+  rpc ListAccess(ListAccessRequest) returns (ListAccessResponse);
 }
 
 // Subject is who asks. It carries no properties, unlike AuthZEN's: a
@@ -526,6 +534,9 @@ message CreatePolicyRequest {
   string policy = 3;
   string name = 4;
   PolicyBody body = 5;
+  // part_of_change marks a write the platform makes as part of a change
+  // it records itself. ListAccess leaves a marked write out.
+  bool part_of_change = 6;
 }
 
 message CreatePolicyResponse {}
@@ -665,6 +676,8 @@ message ActivatePolicyRequest {
   Subject writer = 1;
   string org = 2;
   string policy = 3;
+  // part_of_change is as CreatePolicyRequest's.
+  bool part_of_change = 4;
 }
 
 message ActivatePolicyResponse {}
@@ -698,6 +711,8 @@ message PurgePoliciesRequest {
   // identifier, the last segment of their GRN, opens with it. It is a
   // slug's characters and nothing else.
   string id_prefix = 4;
+  // part_of_change is as CreatePolicyRequest's, of each removal.
+  bool part_of_change = 5;
 }
 
 message PurgePoliciesResponse {
@@ -826,6 +841,9 @@ message AuditRecord {
   // and both are empty on a rename recorded before they were kept.
   string name_from = 17;
   string name_to = 18;
+  // askers are the GRNs of the people a bot of the organization was
+  // asked by, and empty where no record of them was kept.
+  repeated string askers = 19;
 }
 
 // AuditTrial is who tried and what was decided.
@@ -855,4 +873,78 @@ message ListAuditRecordsResponse {
   repeated AuditRecord records = 1;
   // next_page_token reads the next page, and is empty at the end.
   string next_page_token = 2;
+}
+
+// AccessWhoKind keeps the records of one kind of who.
+enum AccessWhoKind {
+  // ACCESS_WHO_KIND_UNSPECIFIED keeps both.
+  ACCESS_WHO_KIND_UNSPECIFIED = 0;
+  // ACCESS_WHO_KIND_PERSON keeps what a person did with no bot acting
+  // for them.
+  ACCESS_WHO_KIND_PERSON = 1;
+  // ACCESS_WHO_KIND_BOT keeps what a bot did.
+  ACCESS_WHO_KIND_BOT = 2;
+}
+
+// AccessSearch is what a search by name found. A record passes where it
+// names one of grns, or holds a name that contains name. One that finds
+// neither passes no record.
+message AccessSearch {
+  // grns are matched against a record's subject, actor, askers and
+  // resource.
+  repeated string grns = 1;
+  // name is matched, in any case, against the names a rename holds, and
+  // is empty where the reader may not read them.
+  string name = 2;
+}
+
+// AccessPosition is a place in the log's order. A record follows it
+// where (first_at, id) is below (at, id).
+message AccessPosition {
+  google.protobuf.Timestamp at = 1;
+  int64 id = 2;
+}
+
+// ListAccessRequest names the reader, who must hold `iam:audit.read` on
+// the organization, and the conditions.
+message ListAccessRequest {
+  Subject writer = 1;
+  // actor, where set, is the bot reading for the writer.
+  Actor actor = 2;
+  string org = 3;
+  // who keeps the records whose subject, actor or askers name one of
+  // them, and every record where empty.
+  repeated string who = 4;
+  AccessWhoKind who_kind = 5;
+  // search, where set, keeps what it matches.
+  AccessSearch search = 6;
+  // writes and denials say which records are asked.
+  bool writes = 7;
+  bool denials = 8;
+  // actions keeps the denials of these actions, and every denial where
+  // empty.
+  repeated string actions = 9;
+  // from and to bound first_at: from is included and to is not.
+  google.protobuf.Timestamp from = 10;
+  google.protobuf.Timestamp to = 11;
+  // automatic keeps the records nobody of the organization caused,
+  // which are an operator's own questions.
+  bool automatic = 12;
+  // count_automatic asks how many such records the conditions hold.
+  bool count_automatic = 13;
+  // before is where the page begins, and the newest where unset.
+  AccessPosition before = 14;
+  // limit is the most records read, from 1 to 101.
+  int32 limit = 15;
+}
+
+message ListAccessResponse {
+  // records are newest first by (first_at, id). A record past its
+  // retention is in none, and neither is a trial or a day's overflow.
+  repeated AuditRecord records = 1;
+  // denials_incomplete says that denials of the time asked were counted
+  // and not kept.
+  bool denials_incomplete = 2;
+  // automatic_count is set where count_automatic was asked, to 1000.
+  int64 automatic_count = 3;
 }

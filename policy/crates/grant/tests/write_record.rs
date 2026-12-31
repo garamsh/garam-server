@@ -49,6 +49,8 @@ fn store(pool: PgPool) -> PolicyStore {
     PolicyStore::new(pool).acting(Origin {
         service: "platform".into(),
         subject: Some("grn:acme/iam/user/kim".into()),
+        actor: None,
+        part_of_change: false,
     })
 }
 

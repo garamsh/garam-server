@@ -39,6 +39,7 @@ const (
 	PolicyService_AnyPolicyDecides_FullMethodName    = "/garam.policy.v1.PolicyService/AnyPolicyDecides"
 	PolicyService_PoliciesNaming_FullMethodName      = "/garam.policy.v1.PolicyService/PoliciesNaming"
 	PolicyService_ListAuditRecords_FullMethodName    = "/garam.policy.v1.PolicyService/ListAuditRecords"
+	PolicyService_ListAccess_FullMethodName          = "/garam.policy.v1.PolicyService/ListAccess"
 )
 
 // PolicyServiceClient is the client API for PolicyService service.
@@ -133,6 +134,13 @@ type PolicyServiceClient interface {
 	// alone calls it, for a reader that holds `iam:audit.read` on the
 	// organization, which the service evaluates itself.
 	ListAuditRecords(ctx context.Context, in *ListAuditRecordsRequest, opts ...grpc.CallOption) (*ListAuditRecordsResponse, error)
+	// ListAccess reads the records the organization's access log is made
+	// of (ADR-0473 decision 15): rules' writes and denials, under the
+	// log's conditions, newest first by when each began. The platform
+	// alone calls it, for a reader that holds `iam:audit.read` on the
+	// organization, which the service evaluates itself, of a bot reading
+	// for the reader too.
+	ListAccess(ctx context.Context, in *ListAccessRequest, opts ...grpc.CallOption) (*ListAccessResponse, error)
 }
 
 type policyServiceClient struct {
@@ -333,6 +341,16 @@ func (c *policyServiceClient) ListAuditRecords(ctx context.Context, in *ListAudi
 	return out, nil
 }
 
+func (c *policyServiceClient) ListAccess(ctx context.Context, in *ListAccessRequest, opts ...grpc.CallOption) (*ListAccessResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListAccessResponse)
+	err := c.cc.Invoke(ctx, PolicyService_ListAccess_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // PolicyServiceServer is the server API for PolicyService service.
 // All implementations must embed UnimplementedPolicyServiceServer
 // for forward compatibility.
@@ -425,6 +443,13 @@ type PolicyServiceServer interface {
 	// alone calls it, for a reader that holds `iam:audit.read` on the
 	// organization, which the service evaluates itself.
 	ListAuditRecords(context.Context, *ListAuditRecordsRequest) (*ListAuditRecordsResponse, error)
+	// ListAccess reads the records the organization's access log is made
+	// of (ADR-0473 decision 15): rules' writes and denials, under the
+	// log's conditions, newest first by when each began. The platform
+	// alone calls it, for a reader that holds `iam:audit.read` on the
+	// organization, which the service evaluates itself, of a bot reading
+	// for the reader too.
+	ListAccess(context.Context, *ListAccessRequest) (*ListAccessResponse, error)
 	mustEmbedUnimplementedPolicyServiceServer()
 }
 
@@ -491,6 +516,9 @@ func (UnimplementedPolicyServiceServer) PoliciesNaming(context.Context, *Policie
 }
 func (UnimplementedPolicyServiceServer) ListAuditRecords(context.Context, *ListAuditRecordsRequest) (*ListAuditRecordsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListAuditRecords not implemented")
+}
+func (UnimplementedPolicyServiceServer) ListAccess(context.Context, *ListAccessRequest) (*ListAccessResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListAccess not implemented")
 }
 func (UnimplementedPolicyServiceServer) mustEmbedUnimplementedPolicyServiceServer() {}
 func (UnimplementedPolicyServiceServer) testEmbeddedByValue()                       {}
@@ -855,6 +883,24 @@ func _PolicyService_ListAuditRecords_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PolicyService_ListAccess_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListAccessRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PolicyServiceServer).ListAccess(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PolicyService_ListAccess_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PolicyServiceServer).ListAccess(ctx, req.(*ListAccessRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // PolicyService_ServiceDesc is the grpc.ServiceDesc for PolicyService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -937,6 +983,10 @@ var PolicyService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListAuditRecords",
 			Handler:    _PolicyService_ListAuditRecords_Handler,
+		},
+		{
+			MethodName: "ListAccess",
+			Handler:    _PolicyService_ListAccess_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
