@@ -72,6 +72,13 @@ INSERT INTO org_export_pieces (export_id, number, object_id, writing_until)
 SELECT id, @number::int, @object_id::uuid, clock_timestamp() + make_interval(secs => sqlc.arg('hold_seconds')::float8) FROM mine
 ON CONFLICT (export_id, number) DO UPDATE SET object_id = excluded.object_id, writing_until = excluded.writing_until;
 
+-- LockOpen holds what an export's organization has preparing and ready,
+-- in the order in which an owner who left ends them.
+-- name: LockOpen :exec
+SELECT id FROM org_exports
+WHERE org_grn = (SELECT e.org_grn FROM org_exports e WHERE e.id = @id) AND state IN ('preparing', 'ready')
+ORDER BY id FOR NO KEY UPDATE;
+
 -- name: LockHeld :one
 SELECT org_grn FROM org_exports WHERE id = @id AND holder = @holder::uuid FOR NO KEY UPDATE;
 

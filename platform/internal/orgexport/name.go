@@ -42,10 +42,11 @@ func Name(title, id, extension string) string {
 }
 
 // FileName is [Name] for a file somebody uploaded, whose name keeps its
-// end that says what it is.
+// end that says what it is. One with none is given an end, so that it is
+// not called what a folder of its page is.
 func FileName(name, id string) string {
 	name = safeText(name)
-	stem, extension := name, ""
+	stem, extension := name, ".file"
 	if at := strings.LastIndexByte(name, '.'); at > 0 && len(name)-at <= maxExtension && !strings.Contains(name[at:], " ") {
 		stem, extension = name[:at], name[at:]
 	}
