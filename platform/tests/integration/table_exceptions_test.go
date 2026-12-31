@@ -34,7 +34,7 @@ var tableExceptions = map[string]map[string][]string{
 	},
 	"document/postgres": {
 		"skills are the base's and are read and written by Cowork": {
-			"audit_skill_events", "org_skill_acceptances", "org_skill_versions", "org_skills",
+			"org_changes", "org_skill_acceptances", "org_skill_versions", "org_skills",
 		},
 		"pages name and picture people, bots and groups, and ask who is whose": {
 			"bot_seats", "cowork_parties", "group_grants", "group_members", "groups",

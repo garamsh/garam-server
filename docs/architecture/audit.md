@@ -22,9 +22,9 @@ credential events through `listCredentialEvents`
 | `Decision` | `authorized` or `refused` |
 | `RecordedChange` | one change to who belongs to an organization: the subject, the change, and the role before and after — no actor (ADR-0201) |
 | `Credential` | one issuance, renewal or refusal of a machine credential: the subject, the credential, the outcome, and for a certificate its serial and validity — never the credential |
-| `connection.Event` | one change to an organization's app connection: connected, connected again, disconnected, its allow list changed, or a refused renewal that needs it connected again; the person who acted, none for garam's own renewal — never a token (garam ADR-0342), a row of `audit_connection_events` written in the change's transaction; no route reads it yet |
+| `connection.Event` | one change to an organization's app connection: connected, connected again, disconnected, its allow list changed, or a refused renewal that needs it connected again; the person who acted, none for garam's own renewal — never a token (garam ADR-0342), a row of `org_changes` written in the change's transaction; no route reads it yet |
 | `connection.IssueEvent` | one access token a cluster's connector asked for for one of its workspaces, or a registered bot's PC asked for for that bot, and what it came to: issued, or refused as the Bot not placed on the record, a principal that is not its GRN, the allow list, no such connection, a connection to connect again, or garam unable to answer; the record, the Bot, the Sandbox and the connection, the record and the Sandbox empty for a PC — never the token (garam ADR-0344, ADR-0346, CTOK-5), a row of `audit_connection_tokens` written before the answer is given; no route reads it yet |
-| a skill event | one change to what an organization's bots are served of a skill: `applied`, `changed` (switched on or off, the teams, or which version is in use) or `deleted`, with the page's ID, the version's number and when — no actor and none of the skill's text (garam ADR-0429), a row of `audit_skill_events` written in the change's transaction; no route reads it yet |
+| a skill event | one change to what an organization's bots are served of a skill: `applied`, `changed` (switched on or off, the teams, or which version is in use) or `deleted`, with the page's ID, the version's number and when — no actor and none of the skill's text (garam ADR-0429), a row of `org_changes` written in the change's transaction; no route reads it yet |
 
 ## Current decisions
 
@@ -68,24 +68,17 @@ credential events through `listCredentialEvents`
   reads already take.
 - **Change events are written by triggers in the change itself**
   (ADR-0201). `orgs` and `org_members` carry `AFTER` triggers that
-  write `audit_change_events` in the statement's transaction, so no
+  write `org_changes` in the statement's transaction, so no
   path that adds, removes or re-roles a member can forget to record.
-  A row names the organization, the subject, the change and the role
-  before and after, and no actor; it goes with its organization, and
-  a membership that goes with its organization writes none.
+  A row names the organization, the subject, the change, the role
+  before and after, and who made it; it goes with its organization,
+  and a membership that goes with its organization writes none.
+  `listChangeEvents` answers these rows without their actor.
 - **Send and change events are read on `iam:audit.read`.**
   `listSendEvents` answers the sends naming the organization as sender
   or recipient and `listChangeEvents` its changes, newest first and
   paged like every list. The policy service decides the action,
   current, as for the audit records.
-
-- **Decided, not built: a change of a bot is an event**
-  ([ADR-0392](./adr/0392-each-of-a-bots-switches-is-a-row-garam-keeps-and-a-permit-it-writes-each-act-is-one-operation-asked-of-the-owner-and-the-bot-and-what-a-bot-gives-is-judged-under-one-lock.md)).
-  `audit_bot_changes` is written in the change's transaction, for a
-  person and a bot alike: who acted, for which owner, on which bot, the
-  act, and the names of the fields or things, never a value. The text a
-  changed instruction replaced is kept apart, for who may change the
-  bot. `listBotChanges` reads it on `iam:audit.read`.
 
 - **Decided, not built: what garam's staff read is a line**
   ([ADR-0479](./adr/0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)).
@@ -114,29 +107,48 @@ that every record of it names the bot's GRN and never a person's:
   so a bot's act there is recorded by the request line, which names
   its GRN, and by its tokens' credential events.
 
-**Decided, not built: one table of what was changed and one list**
+**One table of what was changed is built for people; the list is not**
 ([ADR-0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)).
 
-- `org_changes` holds a row for each managing write, in its
-  transaction, for a person and a bot: who acted, for which owner, the
-  operation, the thing, before and after, and how a bot's turn began. It
-  takes the place of `audit_change_events`, `audit_connection_events`,
-  `audit_skill_events`, `audit_bot_reach_changes` and the unbuilt
-  `audit_bot_changes`, in two releases: the first keeps the four beside
-  it in step, and the next removes them. A change whose actor no one set
-  is written as not known and does not fail. It is kept as long as the
-  organization.
-- `listAccessLog` answers it with the policy service's writes and
-  denials and with the openings of members' bots, newest first, by who,
-  kind, result and period. A person's lines have those of their bots. It
-  asks `iam:audit.read`, and `iam:bot.register` for the openings.
-- A name the reader may not read is neither answered nor found, and
-  the sign-in and device stand on the reader's own lines and their bots'
-  alone.
-- `undoOrgChange` does the reverse operation of a line, asked as that
-  operation is, where nothing changed the same since. The list says
-  which lines the reader can undo now. An undoing is not undone. A
-  rule's is done by the policy service.
+- **`org_changes` holds a row for each managing write, in its
+  transaction:** who acted, the operation or the event, the thing, the
+  names of the fields sent that the contract's request has, and a role,
+  a place, a state and a switch before and after. No secret, e-mail
+  address or text is in it. It is kept as long as the organization. Of
+  what a write deletes and inserts again, the plugin references and a
+  seat's teams and rights, a row says what came and what went. What one
+  request makes and takes back leaves no row.
+- **A bot's write names the bot and its owner**, by its credential and
+  by its delegated token.
+- **Erasing an account takes its person's names out of the rows.** A
+  row of a bot they owned loses the bot's name, and a row of a change
+  they made loses the sign-in it was made with. The GRNs stay.
+- **The database writes the row.** `RecordChanges`
+  (`platform/internal/api`) tells it the operation and the tables it
+  changes, authentication names the caller, and
+  `platform/internal/orgchange` sets both on the connection, where
+  triggers read them. garam's own work sets that it is garam's. A
+  write of a route that changes no table of the platform's is written
+  by the handler. `TestRecordedOperations_DecidesEveryWriteOfAnOrganization`
+  fails on a write of an organization that says neither that it is
+  recorded nor why not.
+- **A change whose actor no one set is written as not known** and does
+  not fail for it. `garam_org_changes_unknown_actor_rows` counts them,
+  without the rows carried from the four earlier tables. A database set with `garam.require_actor = on`, as a test's is,
+  refuses the write.
+- **The four earlier tables are kept in step for one release**
+  (`000256_org_changes.up.sql`): servers write and read `org_changes`
+  alone, a row the release before writes to one of the four is carried
+  over, and a row of a kind the four hold is written to them as well.
+- **Decided, not built:** who asked a bot to make a change.
+  `listAccessLog` answers the table with the policy
+  service's writes and denials and with the openings of members' bots,
+  newest first, by who, kind, result and period. It asks
+  `iam:audit.read`, and `iam:bot.register` for the openings; a name the
+  reader may not read is neither answered nor found, and the sign-in
+  and device stand on the reader's own lines and their bots' alone.
+  `undoOrgChange` does the reverse operation of a line, asked as that
+  operation is, where nothing changed the same since.
 
 ## The policy service's record
 

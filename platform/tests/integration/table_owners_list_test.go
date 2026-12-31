@@ -26,6 +26,7 @@ var tableOwners = map[string][]string{
 		"audit_account_events",
 		"audit_bot_reach_changes",
 		"audit_change_events",
+		"org_changes",
 		"audit_connection_events",
 		"audit_connection_tokens",
 		"audit_credential_events",
