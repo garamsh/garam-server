@@ -45,14 +45,15 @@ func TestEveryTableHasOneOwner(t *testing.T) {
 	listed := map[string]string{}
 	for owner, tables := range tableOwners {
 		assert.DirExists(t, filepath.Join(internalDir(t), owner), "owner %s", owner)
-		for _, table := range tables {
+		for table := range tables {
 			assert.NotContains(t, listed, table, "%s has two owners", table)
 			listed[table] = owner
 		}
 	}
 	schema := names(t, `SELECT tablename::text FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'schema_migrations'`)
 	assert.ElementsMatch(t, schema, slices.Collect(maps.Keys(listed)),
-		"every table of the schema has one owner in tableOwners, and no owner has a table that is gone")
+		"every table of the schema has one owner in tableOwners, and no owner has a table that is gone. "+
+			"A new table is written there under the package that owns it, as in(part) or out(reason)")
 }
 
 // sqlTexts answers, by package under internal, what its queries say: the
@@ -167,7 +168,7 @@ func TestNoQueryCrossesTheLineBetweenBaseAndService(t *testing.T) {
 	cowork := map[string]bool{}
 	base := map[string]bool{}
 	for owner, tables := range tableOwners {
-		for _, table := range tables {
+		for table := range tables {
 			if ofService(owner) {
 				cowork[table] = true
 			} else {
