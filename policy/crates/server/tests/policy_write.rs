@@ -1494,14 +1494,23 @@ async fn a_write_marked_part_of_a_change_is_no_line_of_the_access_log(pool: PgPo
     let purged = service.grpc.purge_policies(request).await.unwrap();
     assert_eq!(purged.into_inner().policies.len(), 2);
 
-    let mut lines = service.access(ADA, None, 101).await.unwrap();
-    // The seed's own links are written with no writer.
-    lines.retain(|line| !line.subject.is_empty());
-    assert_eq!(lines.len(), 2, "{lines:?}");
-    assert!(lines.iter().all(|line| line.resource == policy_of("plain")));
-    let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_records WHERE kind = 'write'")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    // Beside these the log holds the seed's own records.
+    let lines = service.access(ADA, None, 101).await.unwrap();
+    let of = |slug| {
+        let resource = policy_of(slug);
+        lines
+            .iter()
+            .filter(|line| line.resource == resource)
+            .count()
+    };
+    assert_eq!((of("marked"), of("plain")), (0, 2), "{lines:?}");
+    let kept: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_records WHERE kind = 'write' AND resource IN ($1, $2)",
+    )
+    .bind(policy_of("marked"))
+    .bind(policy_of("plain"))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     assert_eq!(kept, 6);
 }

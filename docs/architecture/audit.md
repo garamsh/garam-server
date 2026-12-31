@@ -214,6 +214,19 @@ decides it. The platform's database holds none of it, and
   as one, with who tried and both decisions. `garam audit-records list` prints a table of the
   record's own columns; the policies and the next page's token are in
   `-o json`.
+- **`ListAccess` reads the records as the access log asks for them**
+  (ADR-0473 decisions 9, 13 and 15); no route calls it yet. It asks
+  `iam:audit.read` of the reader and of the bot reading for them, and
+  answers newest first by when a record began, below a position, under
+  who, which kind of who, a name, the result, the actions and the
+  period. A write marked as part of a change of the platform's is no
+  line of its own, and nor is an unmarked one that names no writer and
+  has an identifier the platform writes under. A record with no bot
+  whose subject is an operator is one nobody of the organization caused:
+  left out unless asked for, and counted to 1,000.
+- **A write's record names the bot that made it** as its actor, and one
+  made through the platform can be marked as part of a change. A record
+  has a place for who asked, which nothing fills yet.
 
 ## A person's own account
 
