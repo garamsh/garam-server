@@ -8,7 +8,10 @@
 > (decision 12: a message to a bot has a row) and
 > [ADR-0473](./0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
 > (decision 17: what names who asked is the run, and it reaches every
-> operation)
+> operation); decisions 8 and 9 amended by
+> [ADR-0478](./0478-garams-slack-app-commits-a-signed-event-before-it-answers-links-a-member-by-slacks-own-sign-in-posts-through-the-one-function-of-calls-and-deletes-what-it-read.md)
+> (a call from Slack starts a bot, and its run's last words are posted in
+> the thread)
 > Date: 2026-12-31
 
 garam's ADR-0481 says which work starts a bot of an organization, with

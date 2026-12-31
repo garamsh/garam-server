@@ -3479,4 +3479,12 @@ ADRs:
   every operation; one function over the Inbox's rows starts a cluster's
   bot, handed out by `pollBotChat`; limits counted in the database,
   switches and stops; automations and waits of a cluster's bot; amends
-  0360, 0467 and 0473; accepted, not built
+  0360, 0467 and 0473; amended by 0478; accepted, not built
+- [0478](./adr/0478-garams-slack-app-commits-a-signed-event-before-it-answers-links-a-member-by-slacks-own-sign-in-posts-through-the-one-function-of-calls-and-deletes-what-it-read.md)
+  — garam's side of garam ADR-0485: an event of the Slack app is taken by
+  its signature, committed before the 200 and kept once; a member is
+  linked by Slack's own sign-in from their session; one function says
+  what a message is, and a member's call is a row of the bot's Inbox;
+  posts go through ADR-0477's function, as plain letters; every kept
+  word has a time to go from the start, 3 days at most, and its
+  conversation goes with it; amends 0475; accepted, not built
