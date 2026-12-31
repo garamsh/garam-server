@@ -504,8 +504,6 @@ conversation and no other
   only what the organization itself gave starts the bot. `pollBotChat`
   hands it out beside the chat's turns, to a process that says it takes
   it, as one line with no word of anybody's.
-- **A bot's mailbox starts nothing.** The bot reads its messages by the
-  tool that lists its mail.
 - **Limits are counted in the database**, and an organization, a bot and
   a run each have a stop.
 - **An automation is a chat turn of who made it**, written at its time.

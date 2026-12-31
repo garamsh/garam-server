@@ -3477,6 +3477,6 @@ ADRs:
   claim `bot_run` and read at every request; the mark on tasks,
   comments, messages, pages and memory only rises; who asked is asked at
   every operation; one function over the Inbox's rows starts a cluster's
-  bot, handed out by `pollBotChat`, and a mailbox starts nothing; limits
-  counted in the database, switches and stops; automations and waits of
-  a cluster's bot; amends 0360, 0467 and 0473; accepted, not built
+  bot, handed out by `pollBotChat`; limits counted in the database,
+  switches and stops; automations and waits of a cluster's bot; amends
+  0360, 0467 and 0473; accepted, not built

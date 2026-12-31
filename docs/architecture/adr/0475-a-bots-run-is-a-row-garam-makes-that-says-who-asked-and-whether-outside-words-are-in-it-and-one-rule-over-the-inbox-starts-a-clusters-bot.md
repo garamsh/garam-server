@@ -28,9 +28,8 @@ cluster's bot from the Inbox, and keeps its automations and waits.
 
 Read at `e1941b5632845bdf37123ff669691d702a91b8d9`.
 
-- **A bot's request says which bot and which place, and not which
-  work.** Nothing at garam can tell who asked, or what the bot read
-  before.
+- **A bot's token names the bot and its place.** This record adds the
+  work.
 - **A cluster's bot is handed a person's chat turn** by the long poll
   its process opens (ADR-0360), with a claim, a lease, three attempts, a
   stop (ADR-0418) and a check of the sender at each hand-out (ADR-0364).
@@ -265,8 +264,8 @@ security review reads 2 to 5 together.
   no place for a PC's work, and says nothing of the mark.
 - **A mark in the sealed words.** garam could not leave it out of a list
   without opening each.
-- **The limits in the connector's memory.** A restart begins the hour
-  anew, and two replicas have two.
+- **Limits counted by each program apart.** Several would each have
+  their own.
 - **Turning the mailbox into turns.** What another bot writes would
   stand where a person's instruction stands (ADR-0360).
 - **A list of who may give work beside the policies.** Two answers to
