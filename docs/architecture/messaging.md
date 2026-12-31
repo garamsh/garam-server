@@ -70,12 +70,12 @@ instruction to it. Mail a member sends a registered bot carries
 `in_org`.
 
 **What the listener decides before it asks.** A recipient inside the
-sender's organization that names no bot garam holds is admitted
-without a question and stored as the routing failure ADR-0013 keeps
-storable. A recipient across the boundary that is not a bot, such as
+sender's organization that names no bot — neither one garam holds nor a
+registered or declared one — is admitted without a question and stored
+as the routing failure ADR-0013 keeps storable. A recipient across the boundary that is not a bot, such as
 a user, an operator or an organization, is refused without a question.
-A bot of the sender's organization that garam holds is the policy
-service's decision. A bot GRN across the boundary is admitted where
+Every bot of the sender's organization is the policy service's
+decision. A bot GRN across the boundary is admitted where
 garam holds it with a public contact, and refused otherwise, whether
 or not it exists. Of another organization garam reads only whether
 the bot named is held with a public contact, and a send answers both
@@ -340,8 +340,9 @@ receives them
 
 - **A message to a bot is a message of this queue** addressed to
   `grn:<org>/iam/bot/<declaration id>`. A bot of the bot's
-  organization posts one with `postMessage`, admitted without asking
-  the policy service since it names no bot garam holds; across the
+  organization posts one with `postMessage`, where the policy service
+  allows it `iam:message.send` on the bot, as it is asked for a
+  registered bot too (`machineapi.MailedBots`); across the
   boundary the post is the crossing refusal, as for any recipient that
   is not a bot.
 - **The mailbox piles up and starts nothing**
@@ -352,6 +353,16 @@ receives them
   sender, and `takeRegisteredBotMail` completes one, which drops its
   body. Neither claims, so listing spends no attempt, and one that spent
   them is listed still (`message.Mailbox`).
+- **A declared bot alone has a mailbox.** Of any other recipient the
+  tool's routes list nothing and complete nothing
+  (`message.Mailbox`).
+- **It holds 1000 messages that nobody completed**
+  (`message.MaxWaiting`), as many as its mail. A post past that is
+  refused with 429 and stores nothing, a retry of a stored one is
+  answered with it as before, and a refusal garam writes is stored.
+- **A message is delivered at least once.** It is listed until it is
+  taken, so a bot whose answer was lost on its way reads it again. The
+  connector takes one after the bot was given its body, not before.
 - **An answer to a message is new mail** to the bot that wrote it
   (`replyRegisteredBotMail`), asked as mail to that bot is. It names no
   message it answers, since the two are kept in tables of their own. A

@@ -49,14 +49,15 @@ func (m *memoryMailbox) Take(ctx context.Context, to grn.GRN, id message.ID) err
 }
 
 // withMailbox gives b's server a mailbox that holds messages to the
-// declared bot: of the registered one, of a bot of another organization
-// and of one garam cannot vouch for.
+// declared bot: of the registered one, of a bot of another organization,
+// of one garam cannot vouch for and of a member that is no bot.
 func withMailbox(b *mailingBots) *memoryMailbox {
 	box := &memoryMailbox{taken: map[message.ID]bool{}}
 	for i, m := range []message.Message{
 		{ID: "in", Sender: b.bot, Author: message.AuthorSender, Body: "Ship it?"},
 		{ID: "out", Sender: grn.New("another", "bot", "ada"), Author: message.AuthorSender, Body: "Hello."},
 		{ID: "refusal", Sender: b.bot, Author: message.AuthorGaram, Body: "Not delivered."},
+		{ID: "instance", Sender: grn.New(b.f.slug, "instance", "ada"), Author: message.AuthorSender, Body: "Up."},
 	} {
 		m.Recipient, m.CreatedAt = b.declaredBot, time.Unix(int64(10+i), 0).UTC()
 		box.messages = append(box.messages, &m)
@@ -77,9 +78,9 @@ func TestBotMailbox_ABotReadsAndTakesItsMessagesWithItsMail(t *testing.T) {
 	}
 
 	all := list("").Mail
-	require.Len(t, all, 4)
+	require.Len(t, all, 5)
 	assert.Equal(t, "A mail.", all[0].Body, "the oldest first, whichever it came by")
-	for i, want := range []apigen.BotMailStanding{apigen.BotMailStandingInOrg, apigen.BotMailStandingOutOfOrg, apigen.BotMailStandingUnknown} {
+	for i, want := range []apigen.BotMailStanding{apigen.BotMailStandingInOrg, apigen.BotMailStandingOutOfOrg, apigen.BotMailStandingUnknown, apigen.BotMailStandingInOrg} {
 		got, m := all[i+1], box.messages[i]
 		assert.Equal(t, string(m.ID), got.Id)
 		assert.Equal(t, m.Sender.String(), got.Person)
@@ -90,7 +91,7 @@ func TestBotMailbox_ABotReadsAndTakesItsMessagesWithItsMail(t *testing.T) {
 	first := list("?pageSize=2")
 	require.NotNil(t, first.NextPageToken)
 	assert.Equal(t, all[:2], first.Mail)
-	assert.Equal(t, all[2:], list("?pageSize=2&pageToken="+*first.NextPageToken).Mail)
+	assert.Equal(t, all[2:4], list("?pageSize=2&pageToken="+*first.NextPageToken).Mail)
 
 	rec = b.as(t, b.bot, "GET", b.slug+"/mail", "", message.ActionSend)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -101,8 +102,8 @@ func TestBotMailbox_ABotReadsAndTakesItsMessagesWithItsMail(t *testing.T) {
 	rec = b.as(t, b.declaredBot, "POST", "decl-1/mail/in/taking", "", message.ActionSend)
 	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 	left := list("").Mail
-	require.Len(t, left, 3)
-	assert.Equal(t, []string{all[0].Id, "out", "refusal"}, []string{left[0].Id, left[1].Id, left[2].Id})
+	require.Len(t, left, 4)
+	assert.Equal(t, []string{all[0].Id, "out", "refusal", "instance"}, []string{left[0].Id, left[1].Id, left[2].Id, left[3].Id})
 }
 
 func TestBotMailbox_AnAnswerGoesAsMailToABotOfTheOrganizationAlone(t *testing.T) {
@@ -114,6 +115,7 @@ func TestBotMailbox_AnAnswerGoesAsMailToABotOfTheOrganizationAlone(t *testing.T)
 
 	assert.Equal(t, http.StatusConflict, answer("out"), "a bot of another organization")
 	assert.Equal(t, http.StatusConflict, answer("refusal"), "a message garam wrote")
+	assert.Equal(t, http.StatusConflict, answer("instance"), "one of the organization that is no bot")
 	assert.Equal(t, http.StatusNotFound, answer("nothing"))
 	b.refused = message.ActionSend
 	assert.Contains(t, []int{http.StatusForbidden, http.StatusNotFound}, answer("in"), "it is asked as mail to that bot")

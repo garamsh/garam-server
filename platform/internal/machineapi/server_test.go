@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	neturl "net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -169,6 +170,20 @@ func (r *roster) publicly(bots ...grn.GRN) *roster {
 	return r
 }
 
+// mailed is the machineapi.MailedBots seam in memory: the registered
+// and declared bots, and the answer a store that cannot read one gives.
+type mailed struct {
+	bots []grn.GRN
+	err  error
+}
+
+// mailing builds a mailed of the registered and declared bots.
+func mailing(bots ...grn.GRN) mailed { return mailed{bots: bots} }
+
+func (m mailed) HoldsMail(_ context.Context, g grn.GRN) (bool, error) {
+	return slices.Contains(m.bots, g), m.err
+}
+
 func (r *roster) Get(_ context.Context, g grn.GRN) (*bot.Bot, error) {
 	r.asked = append(r.asked, g)
 	if r.err != nil {
@@ -228,7 +243,7 @@ func (c listenerCertificate) Get() (*tls.Certificate, error) {
 func listener(t *testing.T, bots bot.RecordService, operators operator.Service, messages message.Service, watches watch.Service, decisions policydecision.Service, held machineapi.BotReader, caller grn.GRN) (string, *http.Client) {
 	t.Helper()
 	return serveTLS(t, machineapi.NewServer(bots, operators, messages, watches, nil, nil, nil, nil, nil, stubKeyring{}).
-		WithSendPolicy(decisions, held), caller)
+		WithSendPolicy(decisions, held, mailing()), caller)
 }
 
 // stubKeyID is the one key stubSigner publishes.
@@ -376,7 +391,7 @@ func TestServer_AnswersNothingToAConnectionThatAuthenticatedNobody(t *testing.T)
 	// handler invents one.
 	relay := &announced{}
 	plain := httptest.NewServer(machinegen.Handler(machineapi.NewServer(bots, nil, messages, watching(t, relay), nil, nil, nil, nil, nil, nil).
-		WithSendPolicy(policies, held)))
+		WithSendPolicy(policies, held, mailing())))
 	t.Cleanup(plain.Close)
 	bot := neturl.PathEscape(botGRN("acme", "0a1b2c3d4e5f6071").String())
 	routes := map[string]struct{ method, path string }{

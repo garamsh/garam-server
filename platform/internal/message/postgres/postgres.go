@@ -208,6 +208,9 @@ func (s *Store) Enqueue(ctx context.Context, m *message.Message, fence *message.
 		if err := q.DeleteExpiredMessages(ctx, interval(message.RetentionWindow)); err != nil {
 			return pgxerr.Classify(err, "sweep", nil, nil)
 		}
+		if err := room(ctx, q, m); err != nil {
+			return err
+		}
 		row, err := q.EnqueueMessage(ctx, db.EnqueueMessageParams{
 			ID:             string(m.ID),
 			RecipientGrn:   m.Recipient.String(),
@@ -258,7 +261,9 @@ func (s *Store) EnqueueWithinBudget(ctx context.Context, m *message.Message, cre
 		row, err := q.MessageByKey(ctx, key)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
-			row, err = insertWithinBudget(ctx, q, key, m, body, created)
+			if err = room(ctx, q, m); err == nil {
+				row, err = insertWithinBudget(ctx, q, key, m, body, created)
+			}
 		case err != nil:
 			err = pgxerr.Classify(err, "stored under key", nil, nil)
 		}
@@ -291,10 +296,31 @@ func (s *Store) EnqueueWithinBudget(ctx context.Context, m *message.Message, cre
 	return stored, nil
 }
 
-// isRefusal reports whether err is the budget's answer to a submission
-// rather than a failure to give one.
+// isRefusal reports whether err is the answer of the budget or of a full
+// mailbox to a submission rather than a failure to give one.
 func isRefusal(err error) bool {
-	return errors.Is(err, message.ErrCreatedLater) || errors.Is(err, message.ErrSubmissionExpired)
+	return errors.Is(err, message.ErrCreatedLater) || errors.Is(err, message.ErrSubmissionExpired) ||
+		errors.Is(err, message.ErrMailboxFull)
+}
+
+// room refuses m with message.ErrMailboxFull where its recipient's
+// mailbox is full and its key stores nothing: a retry of what is stored
+// is answered as before. A refusal garam writes always has room, since
+// nobody is there to send it again. Posts that run at once may pass the
+// bound by their own number.
+func room(ctx context.Context, q *db.Queries, m *message.Message) error {
+	if m.Author == message.AuthorGaram {
+		return nil
+	}
+	full, err := q.MailboxFull(ctx, db.MailboxFullParams{RecipientGrn: m.Recipient.String(), MaxWaiting: message.MaxWaiting})
+	if err != nil {
+		return pgxerr.Classify(err, "count waiting messages", nil, nil)
+	}
+	if !full {
+		return nil
+	}
+	_, err = q.MessageByKey(ctx, db.MessageByKeyParams{SenderGrn: m.Sender.String(), IdempotencyKey: m.IdempotencyKey})
+	return pgxerr.Classify(err, "stored under key", message.ErrMailboxFull, nil)
 }
 
 // insertWithinBudget tries the insert the budget gates for a key that

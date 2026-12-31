@@ -347,6 +347,26 @@ func (q *Queries) LockSigningKeys(ctx context.Context) error {
 	return err
 }
 
+const mailboxFull = `-- name: MailboxFull :one
+SELECT (EXISTS (SELECT 1 FROM placed_bots p WHERE p.id = grn_id($1) AND p.grn = $1)
+    AND (SELECT count(*) FROM messages w
+         WHERE w.recipient_grn = $1 AND w.completed_at IS NULL) >= $2::bigint)::boolean AS is_full
+`
+
+type MailboxFullParams struct {
+	RecipientGrn string
+	MaxWaiting   int64
+}
+
+// MailboxFull reports whether the recipient has a mailbox, which a
+// declared bot alone has, and as many messages wait in it as may.
+func (q *Queries) MailboxFull(ctx context.Context, arg MailboxFullParams) (bool, error) {
+	row := q.db.QueryRow(ctx, mailboxFull, arg.RecipientGrn, arg.MaxWaiting)
+	var is_full bool
+	err := row.Scan(&is_full)
+	return is_full, err
+}
+
 const messageByKey = `-- name: MessageByKey :one
 SELECT id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent, body_sealed, key_version FROM messages
 WHERE sender_grn = $1 AND idempotency_key = $2
@@ -443,7 +463,8 @@ func (q *Queries) MessageStatus(ctx context.Context, arg MessageStatusParams) (M
 
 const messageTo = `-- name: MessageTo :one
 SELECT id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent, body_sealed, key_version FROM messages
-WHERE id = $1 AND recipient_grn = $2
+WHERE messages.id = $1 AND recipient_grn = $2
+  AND EXISTS (SELECT 1 FROM placed_bots p WHERE p.id = grn_id($2) AND p.grn = $2)
 `
 
 type MessageToParams struct {
@@ -451,7 +472,8 @@ type MessageToParams struct {
 	RecipientGrn string
 }
 
-// MessageTo reads one of the recipient's messages, completed or not.
+// MessageTo reads one of the recipient's messages, completed or not,
+// where the recipient has a mailbox.
 func (q *Queries) MessageTo(ctx context.Context, arg MessageToParams) (Message, error) {
 	row := q.db.QueryRow(ctx, messageTo, arg.ID, arg.RecipientGrn)
 	var i Message
@@ -600,7 +622,8 @@ UPDATE messages SET
     body             = NULL,
     body_sealed      = NULL,
     key_version      = 0
-WHERE id = $2 AND recipient_grn = $3
+WHERE messages.id = $2 AND recipient_grn = $3
+  AND EXISTS (SELECT 1 FROM placed_bots p WHERE p.id = grn_id($3) AND p.grn = $3)
 `
 
 type TakeMessageParams struct {
@@ -625,6 +648,7 @@ const waitingMessages = `-- name: WaitingMessages :many
 SELECT id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent, body_sealed, key_version FROM messages
 WHERE recipient_grn = $1
   AND completed_at IS NULL
+  AND EXISTS (SELECT 1 FROM placed_bots p WHERE p.id = grn_id($1) AND p.grn = $1)
   AND ($2::timestamptz IS NULL
     OR (created_at, id) > ($2::timestamptz, $3::text))
 ORDER BY created_at, id

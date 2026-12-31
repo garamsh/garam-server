@@ -9,7 +9,8 @@ import (
 
 // Mailbox is the queue as a bot reads it by the tool that lists its
 // mail: nothing is claimed, so reading starts nothing and spends no
-// attempt.
+// attempt. A declared bot alone has one: of any other recipient it lists
+// nothing and answers ErrNoSuchMessage.
 type Mailbox interface {
 	// Waiting lists the messages to recipient that nobody completed, the
 	// oldest first.

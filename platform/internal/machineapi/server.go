@@ -59,10 +59,11 @@ type Server struct {
 	// signs with (ADR-0101).
 	keys message.Keyring
 	// decisions decides every send, and held reads the sender's own
-	// organization's bots for it (ADR-0168); nil answers a send as
-	// unavailable.
+	// organization's bots for it (ADR-0168), as mailed does the
+	// registered and declared ones; nil answers a send as unavailable.
 	decisions policydecision.Service
 	held      BotReader
+	mailed    MailedBots
 	// feed holds the answer of a route that creates a bot until the
 	// policy service holds its entity (ADR-0165); nil waits for nothing.
 	feed policyfeed.Gate

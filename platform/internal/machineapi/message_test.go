@@ -433,6 +433,41 @@ func TestServer_RecordsASameOrganizationDenialBeforeAnsweringIt(t *testing.T) {
 		"a denied message reached the queue")
 }
 
+// TestServer_AsksForABotThatMayHaveMailAsForOneItHolds covers a
+// registered and a declared bot, which hold no row BotReader reads: the
+// policy service decides a send to either, a bot that is neither is the
+// control, and one that cannot be told is stored for nobody.
+func TestServer_AsksForABotThatMayHaveMailAsForOneItHolds(t *testing.T) {
+	sender := botGRN("acme", "9f8e7d6c5b4a3021")
+	allowed, denied, ghost := botGRN("acme", "decl-allowed"), botGRN("acme", "decl-denied"), botGRN("acme", "decl-none")
+	messages := &messageService{}
+	decisions := allowing([2]grn.GRN{sender, allowed})
+	serve := func(bots machineapi.MailedBots) (string, *http.Client) {
+		return serveTLS(t, machineapi.NewServer(&botService{}, nil, messages, unwatched(t), nil, nil, nil, nil, nil, stubKeyring{}).
+			WithSendPolicy(decisions, holding(), bots), sender)
+	}
+	url, client := serve(mailing(allowed, denied))
+
+	for recipient, want := range map[grn.GRN]int{
+		allowed: http.StatusCreated, denied: http.StatusForbidden, ghost: http.StatusCreated,
+	} {
+		status, body := send(t, client, http.MethodPost, url+"/messages", submission(recipient, "key-"+recipient.Identifier))
+		assert.Equal(t, want, status, body)
+	}
+	assert.ElementsMatch(t, []messageCall{posted(sender, allowed, "key-decl-allowed"), posted(sender, ghost, "key-decl-none")}, messages.calls)
+	assert.Equal(t, []messageCall{{method: "refuse", caller: sender, recipient: denied}}, messages.refusals)
+	assert.Len(t, decisions.asked, 2)
+
+	for name, bots := range map[string]machineapi.MailedBots{
+		"unreadable": mailed{err: errorx.New(errorx.KindUnavailable, "postgres is not accepting connections")}, "not wired": nil,
+	} {
+		url, client = serve(bots)
+		status, body := send(t, client, http.MethodPost, url+"/messages", submission(ghost, "key-again"))
+		assert.Equal(t, http.StatusServiceUnavailable, status, name+": "+body)
+	}
+	assert.Len(t, messages.calls, 2)
+}
+
 // TestServer_StoresNothingWhenThePolicyServiceCannotDecide keeps the
 // surface closed on a service that is not there for the question
 // inside the organization, and on a surface holding no service at all.
