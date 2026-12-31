@@ -156,6 +156,10 @@ func (m *memConnections) PutToolList(context.Context, grn.GRN, string, int, conn
 	return nil
 }
 
+func (m *memConnections) ReleaseToolRead(context.Context, grn.GRN, string, time.Time, time.Time) error {
+	return nil
+}
+
 func (m *memConnections) Forms(context.Context) ([]connection.Form, error) { return nil, nil }
 
 // errNoPlacement answers a cluster's placement, which only the machine
