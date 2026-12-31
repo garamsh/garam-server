@@ -1175,8 +1175,16 @@ it set no bot has email. `serve api` will need:
   a day.
 - **A place where raw email waits**, for the first adapter a bucket of
   its own and a queue. Both are private, delete what was never taken
-  after 14 days, and are reached by a credential of their own.
-- **A resolver** that answers TXT, CNAME and MX records of any domain.
+  after 14 days, and are reached by a credential of their own. The bucket
+  encrypts what it keeps and keeps no former version. The queue is given
+  whole announcements and not raw messages, so that their signature can
+  be checked.
+- **A mail service that keeps each organization's standing apart**, where
+  it has such a division, and whose own list of closed addresses for the
+  whole account is off.
+- **A resolver** that answers TXT, CNAME and MX records of any domain and
+  keeps no answer longer than 10 minutes.
+- **An alarm on reports of spam**, which are counted one by one.
 
 ## Not established
 

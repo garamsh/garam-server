@@ -3122,7 +3122,7 @@ ADRs:
   shown in every list; the old registration routes answer 410, never
   404, for the installed 0.1.0, and the one that reads does so for an
   end or a 404 a release before; amends 0251, 0276, 0309 and 0351 in
-  part; accepted; built but for the 410
+  part; amended by 0476; accepted; built but for the 410
 - [0394](./adr/0394-garam-answers-an-organizations-contacts-from-its-own-rows-matches-them-by-letter-pairs-in-the-platform-shows-only-what-the-policy-service-permits-and-keeps-a-teams-mail-in-one-table.md)
   — garam's side of garam ADR-0396: contacts are read from the rows
   there are, matched in the platform by pairs of syllables and stems
@@ -3480,8 +3480,10 @@ ADRs:
   looked at every hour, and what the mail service says of it opens
   nothing; raw email comes from one port, whose first adapter is Amazon
   SES with a bucket and a queue, is sealed under the organization's
-  space key and then deleted there; the sender is known by a signature
-  of its domain alone; one function judges each send from its run, and
-  the port that sends takes the row of an address and no text for it;
-  limits, and a stop for one organization; amends 0359, 0385 and 0467;
-  accepted, not built
+  space key and then deleted there, and is filed by who had the address
+  as it arrived; the sender is known by a signature garam checked; who
+  reads is a row and not a role; one function judges each send from its
+  run, and the port that sends takes the row of an address and no text
+  for it; limits both ways, and a stop for one organization; the email
+  stays the organization's; amends 0359, 0385, 0393 and 0467; accepted,
+  not built

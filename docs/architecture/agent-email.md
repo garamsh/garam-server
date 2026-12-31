@@ -21,10 +21,11 @@ will be `platform/internal/agentemail`.
   nothing.
 - Each connecting is a row of `email_domains`. One organization has a
   name at a time, and a pending one keeps nobody back.
-- `serve api` looks every hour. The value or the signing record gone in
-  two looks stops sending and holds what comes, unseen. Seven days, or
-  another organization's value in its place, end the connection. The
-  next organization begins with rows of its own.
+- `serve api` looks every hour. The value or the signing record gone once
+  makes sends wait, and gone in two looks stops them and holds what
+  comes, unseen. Seven days end the connection. Another organization's
+  value in its place stops it at one look and hands the name over at the
+  second. The next begins with rows of its own.
 - `iam:email-domain.manage` is asked, with a session.
 
 ### Addresses
@@ -32,7 +33,9 @@ will be `platform/internal/agentemail`.
 - An address is a row of `email_addresses`: an own one on the connected
   domain, or one in use already whose email is forwarded to a random
   address of garam's and that a returned email confirmed.
-- An organization gives an address to no second bot.
+  `email_address_holders` says which bot had it and when.
+- An own address goes to no second bot. A forwarded one is the
+  organization's and can be given to another.
 - **A signing record would let garam sign for a whole domain.** The port
   that sends takes the row of an address and no text, and checks the
   finished email against it.
@@ -40,40 +43,50 @@ will be `platform/internal/agentemail`.
 ### Receiving
 
 - `Source` gives an email as it came, with the addresses it was
-  delivered to and what the service judged. The first adapter reads a
-  queue and a bucket of Amazon SES. Nothing else names a service.
-- One at a time in each `serve api`, it is read within bounds, sealed
-  and stored in one transaction with its Inbox rows, and then deleted at
-  the source.
-- **The sender is known only where a signature of the From's domain
-  holds.** A server the domain names does not count, since forwarding
-  would vouch for a stranger.
+  delivered to, when, and what the service judged. The first adapter
+  reads a queue and a bucket of Amazon SES. Nothing else names a service.
+- **It is filed by who had the address when it arrived.** One at a time
+  in each `serve api`, it is read within bounds, sealed and stored in one
+  transaction with its Inbox rows, and then deleted at the source.
+- **The sender is known only by a signature garam verified itself**, of
+  the From's domain or the organizational domain above it, over From and
+  the whole text. Neither the servers a domain names nor the mail
+  service's word count.
 - An email joins a thread by an ID garam or the service gave, and by a
   known sender who took part in it.
+- What comes has a limit by the hour for an address and an organization,
+  and a share of the organization's storage.
 
 ### Keeping
 
 - Addresses, names, subjects, texts and attachments are sealed under the
   organization's space key. Threads and addresses are found by keyed
   digests.
-- Email goes with its bot and its organization. The one responsible
-  person reads it. No log holds an address or a word.
+- **One person is responsible for a bot's email, and people and teams can
+  be added who read it.** One function asks those rows and then the
+  policy, for a person and for everybody who asked in a bot's run.
+- Email is the organization's. It stays, read by nobody, where a
+  registration, a member or an account ends, until an administrator names
+  who is responsible or deletes it. No log holds an address or a word.
 
 ### Sending
 
 - One function judges a send from the run it is made in: go, wait for
-  the responsible person, or refuse. What waits is pressed as it was
-  shown. An email is handed to the service once at the most.
+  the responsible person, or refuse. In a run that was given an email's
+  words, one to an address nobody in the conversation wrote waits. What
+  waits is pressed as it was shown. An email is handed to the service
+  once at the most.
 - Addresses are counted in the last 24 hours for a bot, an organization
-  and the deployment. An organization whose email comes back or is
-  reported too often is stopped alone, and `garam email resume` lifts
-  it.
+  and the deployment. An organization is a division of its own at the
+  mail service. One whose email comes back or is reported too often is
+  stopped alone, and `garam email resume` lifts it.
 
 ### What an email starts
 
-- A run of the kind `email` for one thread, where an automation on new
-  email is on. Its token opens a closed list of routes: the thread, an
-  answer, a task given and the pages a person picked.
+- A run of the kind `email` for one thread, where the responsible
+  person's automation on new email is on, one for a bot. Its token opens
+  a closed list of routes: the thread, an answer, a task given and the
+  pages that person picked.
 
 ## Rationale
 
@@ -85,6 +98,4 @@ will be `platform/internal/agentemail`.
 
 - Whether a list of forwarding servers is trusted for what they say of a
   sender (ARC).
-- Whether the mail service's own division by customer is used beside
-  garam's stop.
 - An organization that has no domain.
