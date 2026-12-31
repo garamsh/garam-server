@@ -42,6 +42,10 @@ type Repository interface {
 	// Unused answers the names garam put at the service whose rows
 	// have all ended.
 	Unused(ctx context.Context) ([]string, error)
+	// Discard calls remove for a name a failed connecting put at the
+	// service, under the lock a connecting of it takes, unless a row of
+	// it has not ended.
+	Discard(ctx context.Context, name string, remove func(context.Context) error) error
 	// Release calls remove for a name that is still unused, under the
 	// lock a connecting of it takes, and notes that it is gone.
 	Release(ctx context.Context, name string, remove func(context.Context) error) error

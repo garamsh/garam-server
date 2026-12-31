@@ -65,5 +65,8 @@ HAVING bool_or(made_at_service) AND bool_and(state = 'ended');
 SELECT coalesce(bool_or(made_at_service) AND bool_and(state = 'ended'), false)::boolean
 FROM email_domains WHERE name = $1;
 
+-- name: NameLive :one
+SELECT EXISTS (SELECT 1 FROM email_domains WHERE name = $1 AND state <> 'ended');
+
 -- name: ForgetMade :exec
 UPDATE email_domains SET made_at_service = false WHERE name = $1;

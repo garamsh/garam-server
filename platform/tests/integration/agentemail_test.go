@@ -3,6 +3,7 @@ package integration_test
 import (
 	"context"
 	"net"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -30,27 +31,30 @@ type dns struct {
 var notFound = &net.DNSError{Err: "no such host", IsNotFound: true}
 
 func (d *dns) LookupTXT(_ context.Context, name string) ([]string, error) {
+	name, absolute := strings.CutSuffix(name, ".")
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if v, ok := d.txt[name]; ok {
+	if v, ok := d.txt[name]; ok && absolute {
 		return v, nil
 	}
 	return nil, notFound
 }
 
 func (d *dns) LookupCNAME(_ context.Context, name string) (string, error) {
+	name, absolute := strings.CutSuffix(name, ".")
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if v, ok := d.cnames[name]; ok {
+	if v, ok := d.cnames[name]; ok && absolute {
 		return v + ".", nil
 	}
 	return "", notFound
 }
 
 func (d *dns) LookupMX(_ context.Context, name string) ([]*net.MX, error) {
+	name, absolute := strings.CutSuffix(name, ".")
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if v, ok := d.mx[name]; ok {
+	if v, ok := d.mx[name]; ok && absolute {
 		return []*net.MX{{Host: v + "."}}, nil
 	}
 	return nil, notFound
@@ -240,4 +244,41 @@ func TestAgentEmail_LeavesAtTheServiceANameItDidNotPutThere(t *testing.T) {
 	d := w.connect(w.a, "agents.example")
 	require.NoError(t, w.service.Disconnect(t.Context(), w.a, d.ID))
 	assert.True(t, w.domains.Has("agents.example"))
+}
+
+// cancelling is a mail service whose caller goes away as it answers, so
+// that the row of the name it was told of cannot be written.
+type cancelling struct {
+	*memory.Domains
+	cancel context.CancelFunc
+}
+
+func (c cancelling) Records(ctx context.Context, name string) (agentemail.Records, error) {
+	defer c.cancel()
+	return c.Domains.Records(ctx, name)
+}
+
+func TestAgentEmail_TakesOffTheServiceANameWhoseRowWasNotWritten(t *testing.T) {
+	w := newEmailWorld(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	service := agentemail.NewService(w.store, cancelling{w.domains, cancel}, w.dns,
+		agentemail.Config{MaxPending: 10}, func() time.Time { return w.now })
+
+	_, err := service.Connect(ctx, w.a, "agents.example", false)
+
+	require.ErrorIs(t, err, context.Canceled)
+	assert.False(t, w.domains.Has("agents.example"))
+}
+
+func TestAgentEmail_DiscardsNoNameARowHolds(t *testing.T) {
+	w := newEmailWorld(t)
+	d := w.connect(w.a, "agents.example")
+
+	err := w.store.Discard(t.Context(), d.Name, func(context.Context) error {
+		t.Error("the name was taken off")
+		return nil
+	})
+
+	require.NoError(t, err)
 }

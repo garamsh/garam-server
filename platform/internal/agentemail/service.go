@@ -54,9 +54,20 @@ func (s *Service) Connect(ctx context.Context, org grn.GRN, given string, receiv
 		ID: uuid.New(), Org: org, Name: name, Proof: hex.EncodeToString(proof[:]), Receives: receives,
 		State: StatePending, Changes: []Change{{State: StatePending, At: now}}, CreatedAt: now, NextLookAt: now,
 	}
-	return s.repo.Connect(ctx, d, s.config.MaxPending, func(ctx context.Context) (Attached, error) {
-		return s.attach(ctx, name, receives)
+	var made bool
+	d, err = s.repo.Connect(ctx, d, s.config.MaxPending, func(ctx context.Context) (Attached, error) {
+		attached, err := s.attach(ctx, name, receives)
+		made = attached.Made
+		return attached, err
 	})
+	if err != nil && made {
+		// No row may be left that would have the name taken off later.
+		err = errors.Join(err, s.repo.Discard(context.WithoutCancel(ctx), name, s.remove(name)))
+	}
+	if err != nil {
+		return Domain{}, err
+	}
+	return d, nil
 }
 
 // attach tells the service of a name, and takes it off again where the
@@ -137,9 +148,12 @@ func (s *Service) Sweep(ctx context.Context) error {
 }
 
 func (s *Service) release(ctx context.Context, name string) error {
-	return s.repo.Release(ctx, name, func(ctx context.Context) error {
-		return s.domains.Remove(ctx, name)
-	})
+	return s.repo.Release(ctx, name, s.remove(name))
+}
+
+// remove takes name off the mail service.
+func (s *Service) remove(name string) func(context.Context) error {
+	return func(ctx context.Context) error { return s.domains.Remove(ctx, name) }
 }
 
 // look asks the DNS and the service of one domain and applies what

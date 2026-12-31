@@ -279,6 +279,23 @@ func (s *Store) Release(ctx context.Context, name string, remove func(context.Co
 	})
 }
 
+// Discard implements agentemail.Repository.
+func (s *Store) Discard(ctx context.Context, name string, remove func(context.Context) error) error {
+	return s.transact(ctx, "discard an email domain name", func(q *db.Queries) error {
+		if err := q.HoldName(ctx, name); err != nil {
+			return err
+		}
+		live, err := q.NameLive(ctx, name)
+		if err != nil || live {
+			return err
+		}
+		if err := remove(ctx); err != nil {
+			return err
+		}
+		return q.ForgetMade(ctx, name)
+	})
+}
+
 func update(ctx context.Context, q *db.Queries, d agentemail.Domain) error {
 	changes, err := json.Marshal(d.Changes)
 	if err != nil {

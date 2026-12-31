@@ -26,20 +26,25 @@ func answered(err error) bool {
 // host is a name as two records that mean the same one are compared.
 func host(name string) string { return strings.ToLower(strings.TrimSuffix(name, ".")) }
 
+// absolute is a name with the dot that ends a fully qualified one, so
+// that the resolver tries no search domain of the host it runs on, which
+// would give another name's answer.
+func absolute(name string) string { return strings.TrimSuffix(name, ".") + "." }
+
 // values answers what stands at a record's name, of its type.
 func values(ctx context.Context, r Resolver, record Record) ([]string, Answer) {
 	var found []string
 	var err error
 	switch record.Type {
 	case RecordTXT:
-		found, err = r.LookupTXT(ctx, record.Name)
+		found, err = r.LookupTXT(ctx, absolute(record.Name))
 	case RecordCNAME:
 		var target string
-		target, err = r.LookupCNAME(ctx, record.Name)
+		target, err = r.LookupCNAME(ctx, absolute(record.Name))
 		found = []string{host(target)}
 	case RecordMX:
 		var mx []*net.MX
-		mx, err = r.LookupMX(ctx, record.Name)
+		mx, err = r.LookupMX(ctx, absolute(record.Name))
 		for _, m := range mx {
 			found = append(found, host(m.Host))
 		}

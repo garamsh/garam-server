@@ -309,6 +309,17 @@ func (q *Queries) MadeByGaram(ctx context.Context, name string) (bool, error) {
 	return exists, err
 }
 
+const nameLive = `-- name: NameLive :one
+SELECT EXISTS (SELECT 1 FROM email_domains WHERE name = $1 AND state <> 'ended')
+`
+
+func (q *Queries) NameLive(ctx context.Context, name string) (bool, error) {
+	row := q.db.QueryRow(ctx, nameLive, name)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const nameUnused = `-- name: NameUnused :one
 SELECT coalesce(bool_or(made_at_service) AND bool_and(state = 'ended'), false)::boolean
 FROM email_domains WHERE name = $1
