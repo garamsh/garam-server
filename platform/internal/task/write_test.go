@@ -95,10 +95,25 @@ func TestEdit_ABotBringsSomebodyInOnlyWhereItMayMessageThem(t *testing.T) {
 	assert.ErrorIs(t, err, task.ErrMessage)
 	_, err = s.SetReaders(quiet, []string{bob.ID}, nil)
 	assert.ErrorIs(t, err, task.ErrMessage)
+	_, err = s.SetReaders(quiet, []string{ada.ID}, nil)
+	require.NoError(t, err, "one already in the task is brought nowhere")
 
 	quiet.Messages = true
 	_, err = s.Edit(quiet, task.Edit{Version: 1, Accountable: &bob.ID}, &bob, nil)
 	require.NoError(t, err)
 	_, err = s.SetReaders(quiet, []string{bob.ID}, nil)
 	require.NoError(t, err)
+}
+
+// Who has another question of the task to answer does not thereby answer
+// their own, though the task's move would stay as it is.
+func TestAnswer_NobodyAnswersTheirOwnQuestionWhileAnotherWaitsOnThem(t *testing.T) {
+	ask := rules.Question{Text: "Which?"}
+	s := task.State{
+		Record:    task.Record{Head: task.Head{Task: rules.Task{Status: rules.StatusPlanned, Assignee: bob.ID, RequestedBy: ada.ID}}},
+		Questions: []task.Asked{{ID: "own", By: bob.ID, Question: ask}, {ID: "theirs", By: ada.ID, Question: ask}},
+		People:    []string{ada.ID, bob.ID},
+	}
+	_, err := s.Answer(task.Actor{ID: bob.ID}, "own", nil, "me")
+	assert.ErrorIs(t, err, rules.ErrParty)
 }
