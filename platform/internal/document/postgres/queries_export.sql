@@ -23,7 +23,7 @@ WITH RECURSIVE up AS (
     SELECT p.id, p.parent_id FROM cowork_nodes p JOIN up ON p.id = up.parent_id
 )
 SELECT n.id, n.parent_id, coalesce(n.reserved, '')::text AS reserved, n.title, n.title_sealed, n.key_version,
-       (n.trashed_at IS NOT NULL)::boolean AS trashed
+       (n.trashed_at IS NOT NULL)::boolean AS trashed, n.listed_only
 FROM up JOIN cowork_nodes n ON n.id = up.id;
 
 -- name: ExportComments :many
@@ -41,8 +41,8 @@ FROM cowork_tasks t WHERE t.node_id = @node_id;
 -- Programs read the names of the rows below (orgexport.FormatVersion).
 
 -- name: ExportShares :many
-SELECT s.id::text AS key, json_build_object('document', s.node_id, 'with', s.recipient_grn, 'role', s.role, 'sharedBy', s.shared_by,
-    'sharedAt', s.shared_at) AS value
+SELECT s.id::text AS key, json_build_object('document', s.node_id, 'with', s.recipient_grn, 'role', s.role, 'pageOnly', s.page_only,
+    'sharedBy', s.shared_by, 'sharedAt', s.shared_at) AS value
 FROM cowork_shares s JOIN cowork_nodes n ON n.id = s.node_id
 WHERE n.org_grn = @org_grn AND s.id > @after::uuid
 ORDER BY s.id LIMIT @most;

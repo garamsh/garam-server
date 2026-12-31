@@ -132,7 +132,7 @@ WITH RECURSIVE up AS (
     SELECT p.id, p.parent_id FROM cowork_nodes p JOIN up ON p.id = up.parent_id
 )
 SELECT n.id, n.parent_id, coalesce(n.reserved, '')::text AS reserved, n.title, n.title_sealed, n.key_version,
-       (n.trashed_at IS NOT NULL)::boolean AS trashed
+       (n.trashed_at IS NOT NULL)::boolean AS trashed, n.listed_only
 FROM up JOIN cowork_nodes n ON n.id = up.id
 `
 
@@ -149,6 +149,7 @@ type ExportPlacesRow struct {
 	TitleSealed []byte
 	KeyVersion  int32
 	Trashed     bool
+	ListedOnly  bool
 }
 
 // The pages ids and every page above one of them.
@@ -169,6 +170,7 @@ func (q *Queries) ExportPlaces(ctx context.Context, arg ExportPlacesParams) ([]E
 			&i.TitleSealed,
 			&i.KeyVersion,
 			&i.Trashed,
+			&i.ListedOnly,
 		); err != nil {
 			return nil, err
 		}
@@ -182,8 +184,8 @@ func (q *Queries) ExportPlaces(ctx context.Context, arg ExportPlacesParams) ([]E
 
 const exportShares = `-- name: ExportShares :many
 
-SELECT s.id::text AS key, json_build_object('document', s.node_id, 'with', s.recipient_grn, 'role', s.role, 'sharedBy', s.shared_by,
-    'sharedAt', s.shared_at) AS value
+SELECT s.id::text AS key, json_build_object('document', s.node_id, 'with', s.recipient_grn, 'role', s.role, 'pageOnly', s.page_only,
+    'sharedBy', s.shared_by, 'sharedAt', s.shared_at) AS value
 FROM cowork_shares s JOIN cowork_nodes n ON n.id = s.node_id
 WHERE n.org_grn = $1 AND s.id > $2::uuid
 ORDER BY s.id LIMIT $3

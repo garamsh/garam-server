@@ -83,6 +83,9 @@ type exportedPlace struct {
 	// trash's.
 	folder  string
 	trashed bool
+	// listedOnly says that whom the pages above it are shared with do
+	// not reach it.
+	listedOnly bool
 	// memory says that it is the bots', which the file has nothing of.
 	memory            bool
 	commented, tasked bool
@@ -125,7 +128,7 @@ func (s *Store) exportedPlaces(ctx context.Context, org grn.GRN, after pgtype.UU
 		p := exportedPlace{id: uuidString(r.ID), commented: r.Commented, tasked: r.Tasked}
 		// One deleted between the two reads is found gone when it is read.
 		of := at[r.ID]
-		p.trashed, p.memory = of.Trashed, isMemory(of)
+		p.trashed, p.listedOnly, p.memory = of.Trashed, of.ListedOnly, isMemory(of)
 		var folders []string
 		for up, ok := at[of.ParentID]; ok; up, ok = at[up.ParentID] {
 			p.memory = p.memory || isMemory(up)
@@ -156,19 +159,24 @@ func isMemory(r db.ExportPlacesRow) bool {
 
 // pageSaid is what the file has of a page beside its text.
 type pageSaid struct {
-	ID        string              `json:"id"`
-	Parent    string              `json:"parent,omitempty"`
-	Kind      string              `json:"kind"`
-	Title     string              `json:"title"`
-	Author    string              `json:"author"`
-	Editor    string              `json:"editor"`
-	CreatedAt time.Time           `json:"createdAt"`
-	ChangedAt time.Time           `json:"changedAt"`
-	TrashedAt *time.Time          `json:"trashedAt,omitempty"`
-	Values    document.Properties `json:"values"`
-	Sheet     *cowork.Sheet       `json:"sheet,omitempty"`
-	Links     []string            `json:"links"`
-	File      *fileSaid           `json:"file,omitempty"`
+	ID     string `json:"id"`
+	Parent string `json:"parent,omitempty"`
+	// Position orders it among the pages under its parent, as text.
+	Position  string     `json:"position"`
+	Kind      string     `json:"kind"`
+	Title     string     `json:"title"`
+	Author    string     `json:"author"`
+	Editor    string     `json:"editor"`
+	CreatedAt time.Time  `json:"createdAt"`
+	ChangedAt time.Time  `json:"changedAt"`
+	TrashedAt *time.Time `json:"trashedAt,omitempty"`
+	// ListedOnly says that whom the pages above are shared with do not
+	// reach it.
+	ListedOnly bool                `json:"listedOnly,omitempty"`
+	Values     document.Properties `json:"values"`
+	Sheet      *cowork.Sheet       `json:"sheet,omitempty"`
+	Links      []string            `json:"links"`
+	File       *fileSaid           `json:"file,omitempty"`
 	// Text is the page's where it has no file of its own for it.
 	Text string `json:"text,omitempty"`
 }
@@ -224,8 +232,8 @@ func (s *Store) exportedNode(ctx context.Context, org grn.GRN, p exportedPlace, 
 // its values.
 func (s *Store) exportText(ctx context.Context, org grn.GRN, p exportedPlace, n document.Node, w orgexport.Writer) error {
 	said := pageSaid{
-		ID: n.ID, Parent: n.Parent, Kind: string(n.Kind), Title: n.Title, Author: n.Author, Editor: n.Editor,
-		CreatedAt: n.CreatedAt, ChangedAt: n.ChangedAt, TrashedAt: n.TrashedAt, Values: n.Properties, Sheet: n.Sheet, Links: n.Links,
+		ID: n.ID, Parent: n.Parent, Position: n.Position, Kind: string(n.Kind), Title: n.Title, Author: n.Author, Editor: n.Editor,
+		CreatedAt: n.CreatedAt, ChangedAt: n.ChangedAt, TrashedAt: n.TrashedAt, ListedOnly: p.listedOnly, Values: n.Properties, Sheet: n.Sheet, Links: n.Links,
 	}
 	var text []byte
 	extension := ".md"

@@ -87,7 +87,7 @@ SELECT c.id::text AS key, json_strip_nulls(json_build_object('id', 'change-' || 
     'after', (SELECT json_object_agg(v.key, CASE v.key WHEN 'place' THEN jsonb_build_object('grn', v.value) ELSE v.value END)
         FROM jsonb_each(c.after) v WHERE v.key <> 'name' OR c.kind NOT IN ('apps', 'clusters', 'products', 'mail')),
     'turn', CASE WHEN c.turn_start IS NOT NULL THEN json_build_object('start', c.turn_start, 'outsideContent', coalesce(c.turn_outside, false)) END,
-    'undoable', false)) AS value
+    'undoneBy', 'change-' || c.undone_by, 'undoable', false)) AS value
 FROM org_changes c
 LEFT JOIN users actor ON actor.grn = c.actor_grn LEFT JOIN users owner ON owner.grn = c.owner_grn
 LEFT JOIN users item ON item.grn = c.item LEFT JOIN users member ON member.grn = c.member_grn
@@ -96,7 +96,8 @@ ORDER BY c.id LIMIT @most;
 
 -- name: ExportConnectionCalls :many
 SELECT t.id::text AS key, json_strip_nulls(json_build_object('id', t.id, 'at', t.at, 'connection', t.connection, 'bot', t.bot_grn,
-    'cluster', t.instance_grn, 'sandboxNamespace', t.sandbox_namespace, 'sandboxName', t.sandbox_name, 'outcome', t.outcome)) AS value
+    'cluster', t.instance_grn, 'sandboxNamespace', t.sandbox_namespace, 'sandboxName', t.sandbox_name,
+    'sandboxUid', t.sandbox_uid, 'outcome', t.outcome)) AS value
 FROM audit_connection_tokens t
 WHERE t.org_grn = @org_grn AND t.id > coalesce(nullif(@after::text, ''), '0')::bigint
 ORDER BY t.id LIMIT @most;
