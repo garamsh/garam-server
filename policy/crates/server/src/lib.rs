@@ -149,9 +149,12 @@ pub async fn serve_recording(
     let service = Service::new(
         engine.clone(),
         PolicyStore::new(pool.clone()),
+        EntityStore::new(pool.clone(), engine.clone()),
+    )
+    .writing_to(
+        PolicyStore::new(pool.clone()),
         EntityStore::new(pool.clone(), engine),
     )
-    .writing_to(PolicyStore::new(pool.clone()))
     .recording_to(recorder.clone())
     .trusting_actors_of(verifier.issuer());
     let ready = verifier.clone();

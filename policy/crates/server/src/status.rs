@@ -278,10 +278,6 @@ fn policy_status(error: &ServiceError, inner: &grant::Error) -> Status {
             tracing::info!(error = ?error, "named no policy");
             Status::not_found(error.to_string())
         }
-        G::DefaultMoved { .. } => {
-            tracing::info!(error = ?error, "the default moved");
-            Status::failed_precondition(error.to_string())
-        }
         G::AlreadyExists(_) => {
             tracing::info!(error = ?error, "named a policy twice");
             Status::already_exists(error.to_string())
@@ -301,7 +297,7 @@ fn policy_status(error: &ServiceError, inner: &grant::Error) -> Status {
             tracing::info!(error = ?error, "refused a policy");
             Status::invalid_argument(error.to_string())
         }
-        G::PermitEvaluation(_) | G::StoredBody { .. } | G::Store(_) | G::Record(_) => {
+        G::PermitEvaluation(_) | G::StoredBody { .. } | G::Store(_) | G::Lock(_) | G::Record(_) => {
             tracing::error!(error = ?error, "a policy could not be written or read");
             Status::unavailable("the policy service could not read or write its policies")
         }

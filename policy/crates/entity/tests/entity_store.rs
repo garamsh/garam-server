@@ -440,3 +440,52 @@ async fn what_a_batch_holds_answers_each_question_as_a_read_of_its_own(pool: PgP
     assert!(held.slice(&uid(LEE), &uid(ORG)).await.is_err());
     assert!(store.hold(&[]).await.is_ok());
 }
+
+/// Returns once a session waits for an advisory lock of this database.
+async fn waiting(pool: &PgPool) {
+    loop {
+        let waits: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pg_locks l JOIN pg_database d ON d.oid = l.database
+                            WHERE d.datname = current_database()
+                              AND l.locktype = 'advisory' AND NOT l.granted)",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if waits {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}
+
+/// A user names no organization itself. One that joins is of the
+/// organization its change names, and one that is deleted of the one
+/// its stored entity did.
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn a_change_waits_for_the_lock_of_each_organization_it_is_of(pool: PgPool) {
+    const NEW: Named = ("Iam::User", "grn:root/iam/user/new");
+    const GLOBEX_MEMBERS: Named = ("Iam::OrgMembers", "grn:root/iam/org/globex");
+    let store = store(pool.clone()).await;
+    for change in [upsert(NEW, 1, None, &[MEMBERS]), delete(LEE, 2)] {
+        let mut held = pool.begin().await.unwrap();
+        entity::hold_orgs(&mut held, [&OrgGrn::new(ORG.1)])
+            .await
+            .unwrap();
+        // Another organization's change does not wait.
+        store
+            .apply(&[upsert(GLOBEX_MEMBERS, 1, None, &[])])
+            .await
+            .unwrap();
+
+        let applied = tokio::spawn({
+            let store = store.clone();
+            async move { store.apply(&[change]).await }
+        });
+        waiting(&pool).await;
+        held.commit().await.unwrap();
+
+        assert_eq!(applied.await.unwrap().unwrap().written, 1);
+    }
+}
