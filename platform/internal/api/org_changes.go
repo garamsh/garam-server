@@ -154,10 +154,28 @@ type contractBody struct {
 }
 
 // WithChanges sets where a change that writes no table of the
-// platform's is recorded.
-func (s *Server) WithChanges(record orgchange.Record) *Server {
-	s.changes = record
+// platform's is recorded, and where a change's number is read.
+func (s *Server) WithChanges(record orgchange.Record, numbers orgchange.Numbering) *Server {
+	s.changes, s.numbers = record, numbers
 	return s
+}
+
+// standingChange is [orgchange.Numbering.Standing], and none where
+// changes are not recorded.
+func (s *Server) standingChange(ctx context.Context) (string, error) {
+	if s.numbers == nil {
+		return "", nil
+	}
+	return s.numbers.Standing(ctx)
+}
+
+// takenChange is [orgchange.Numbering.Taken], and none where changes
+// are not recorded.
+func (s *Server) takenChange(ctx context.Context) (string, error) {
+	if s.numbers == nil {
+		return "", nil
+	}
+	return s.numbers.Taken(ctx)
 }
 
 // recordChange records a change r made outside the platform's tables.

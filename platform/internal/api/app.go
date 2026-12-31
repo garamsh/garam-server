@@ -339,7 +339,12 @@ func (s *Server) GrantInstallationBotHosting(w http.ResponseWriter, r *http.Requ
 		writeError(w, err)
 		return
 	}
-	write := policyrelay.Write{Writer: u.GRN, Org: installation.Organization, ID: grant.ID}
+	change, err := s.takenChange(r.Context())
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	write := policyrelay.Write{Writer: u.GRN, Org: installation.Organization, ID: grant.ID, Change: change}
 	err = s.policyRelay.Create(r.Context(), write, grant.Name, policyrelay.Body{Kind: policyrelay.KindPermit, Text: grant.Text})
 	if err != nil && !errorx.IsKind(err, errorx.KindAlreadyExists) {
 		writeError(w, err)
@@ -371,7 +376,14 @@ func (s *Server) WithdrawInstallationBotHosting(w http.ResponseWriter, r *http.R
 		writeError(w, errorx.New(errorx.KindUnavailable, "the policy service or the bot domain is not configured"))
 		return
 	}
-	write := policyrelay.Write{Writer: u.GRN, Org: installation.Organization, ID: installation.BotHostGrantID()}
+	change, err := s.takenChange(r.Context())
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	write := policyrelay.Write{
+		Writer: u.GRN, Org: installation.Organization, ID: installation.BotHostGrantID(), Change: change,
+	}
 	if err := s.policyRelay.Delete(r.Context(), write); err != nil && !errorx.IsKind(err, errorx.KindNotFound) {
 		writeError(w, err)
 		return

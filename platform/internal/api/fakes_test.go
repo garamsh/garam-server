@@ -2487,6 +2487,8 @@ type fakePolicies struct {
 	// onFail runs where a creation fails, before it answers.
 	onFail      func()
 	purgeFailAt int
+	// named is each write and purge with the change it was part of.
+	named []string
 }
 
 func (p *fakePolicies) Create(ctx context.Context, w policyrelay.Write, _ string, body policyrelay.Body) error {
@@ -2509,6 +2511,7 @@ func (p *fakePolicies) Create(ctx context.Context, w policyrelay.Write, _ string
 		return errorx.New(errorx.KindAlreadyExists, "policy already exists")
 	}
 	p.created[w.ID], p.writers[w.ID] = body, w.Writer
+	p.named = append(p.named, "create "+w.Change)
 	return nil
 }
 
@@ -2523,6 +2526,7 @@ func (p *fakePolicies) Delete(ctx context.Context, w policyrelay.Write) error {
 	}
 	delete(p.created, w.ID)
 	p.active = slices.DeleteFunc(p.active, func(id string) bool { return id == w.ID })
+	p.named = append(p.named, "delete "+w.Change)
 	return nil
 }
 
@@ -2533,6 +2537,7 @@ func (p *fakePolicies) Activate(ctx context.Context, w policyrelay.Write) error 
 		return errorx.Wrap(err, "policy service", errorx.KindUnavailable)
 	}
 	p.active = append(p.active, w.ID)
+	p.named = append(p.named, "activate "+w.Change)
 	return nil
 }
 
@@ -2546,6 +2551,7 @@ func (p *fakePolicies) Purge(ctx context.Context, purge policyrelay.Purge) ([]st
 		return nil, errorx.Wrap(err, "policy service", errorx.KindUnavailable)
 	}
 	p.purges = append(p.purges, purge)
+	p.named = append(p.named, "purge "+purge.Change)
 	if len(p.purges) == p.purgeFailAt {
 		return nil, errorx.New(errorx.KindUnavailable, "policy service unavailable")
 	}

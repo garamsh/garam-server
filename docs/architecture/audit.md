@@ -140,15 +140,38 @@ that every record of it names the bot's GRN and never a person's:
   (`000256_org_changes.up.sql`): servers write and read `org_changes`
   alone, a row the release before writes to one of the four is carried
   over, and a row of a kind the four hold is written to them as well.
-- **Decided, not built:** who asked a bot to make a change.
-  `listAccessLog` answers the table with the policy
-  service's writes and denials and with the openings of members' bots,
-  newest first, by who, kind, result and period. It asks
-  `iam:audit.read`, and `iam:bot.register` for the openings; a name the
-  reader may not read is neither answered nor found, and the sign-in
-  and device stand on the reader's own lines and their bots' alone.
-  `undoOrgChange` does the reverse operation of a line, asked as that
-  operation is, where nothing changed the same since.
+- **`listAccessLog` answers the access log** (`platform/internal/accesslog`,
+  `platform/internal/api`): these rows, the policy service's writes and
+  denials, and the openings of members' bots, newest first, by who,
+  kind, result and period, a week where no period is asked. It asks
+  `iam:audit.read`, and `iam:bot.register` for the openings.
+  - **One order over two databases.** A line's place is its time, its
+    source and its identifier there. A page asks each source for what
+    follows the last line answered and merges them. Where a source that
+    is asked does not answer, the whole page is refused as unavailable.
+  - **The next page's token is sealed** under the organization's key and
+    holds the place, the period the first page read, and what `q` found.
+    It reads the question it was made for and no other.
+  - **A name the reader may not read is neither answered nor found.**
+    What `q` found is checked again on every page. A rule's own name is
+    searched for a reader with `iam:policy.read` alone.
+  - **The sign-in and the device** stand on the lines of the person
+    reading alone.
+  - **Counted on the first page:** the lines nobody of the organization
+    caused, which the list leaves out unless asked.
+- **A rule the platform writes is part of its change.** Where the
+  platform writes or removes a rule for a change it records itself, the
+  write carries that change's number, and the log shows the change
+  alone. The number is that of the request's row, drawn before the row
+  is written where the policy service is told first
+  (`000271_org_change_number.up.sql`). A removal keeps the number on
+  rules under a reserved identifier alone, so a purge of what a person
+  wrote keeps its own line. So do a rule an install's purge of an
+  earlier incarnation takes, and a role told to the policy service after
+  its request ended.
+- **Decided, not built:** who asked a bot to make a change, and
+  `undoOrgChange`, which does the reverse operation of a line, asked as
+  that operation is, where nothing changed the same since.
 
 ## The policy service's record
 

@@ -364,8 +364,14 @@ func (s *Server) tellRole(ctx context.Context, role seat.Role) error {
 	if role.Resource == role.Organization {
 		scope = policyrelay.ScopeOrganization
 	}
-	write := policyrelay.Write{Writer: role.By, Org: role.Organization, ID: role.Policy}
-	err := s.policyRelay.Create(ctx, write, string(role.Role)+" for "+role.Bot.Identifier, policyrelay.Body{
+	// A role told while a request is served is part of its change; one
+	// told later by the sweep names none.
+	change, err := s.standingChange(ctx)
+	if err != nil {
+		return err
+	}
+	write := policyrelay.Write{Writer: role.By, Org: role.Organization, ID: role.Policy, Change: change}
+	err = s.policyRelay.Create(ctx, write, string(role.Role)+" for "+role.Bot.Identifier, policyrelay.Body{
 		Kind: policyrelay.KindRoleLink,
 		Link: &policyrelay.RoleLink{Role: policyrelay.Role(role.Role), Scope: scope, Principal: role.Bot, Resource: role.Resource},
 	})

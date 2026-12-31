@@ -40,10 +40,17 @@ func (b leavingBot) RoleTold(ctx context.Context, _ seat.Role, given bool, take 
 type purging struct {
 	policyrelay.Service
 	purged chan policyrelay.Purge
+	// named takes the change each creation was part of, where set.
+	named chan string
 }
 
-func (purging) Create(context.Context, policyrelay.Write, string, policyrelay.Body) error { return nil }
-func (purging) Activate(context.Context, policyrelay.Write) error                         { return nil }
+func (p purging) Create(_ context.Context, w policyrelay.Write, _ string, _ policyrelay.Body) error {
+	if p.named != nil {
+		p.named <- w.Change
+	}
+	return nil
+}
+func (purging) Activate(context.Context, policyrelay.Write) error { return nil }
 
 func (p purging) Purge(_ context.Context, what policyrelay.Purge) ([]string, error) {
 	p.purged <- what
@@ -55,8 +62,11 @@ func TestTellSeatRoles_ARoleOfABotThatLeftMeanwhileIsDeleted(t *testing.T) {
 	role := seat.Role{
 		Policy: "p-1", Organization: acme, Bot: grn.New("acme", "bot", "reg-1"), Resource: acme, Role: org.RoleMember, By: userGRNOf("admin-sub"),
 	}
-	seats, relay := leavingBot{role: role, told: make(chan bool, 1)}, purging{purged: make(chan policyrelay.Purge, 1)}
-	srv := new(api.Server).WithSeats(seats).WithPolicyRelay(relay)
+	seats, relay := leavingBot{role: role, told: make(chan bool, 1)}, purging{
+		purged: make(chan policyrelay.Purge, 1), named: make(chan string, 1),
+	}
+	srv := new(api.Server).WithSeats(seats).WithPolicyRelay(relay).
+		WithChanges(func(context.Context, string, string, string) error { return nil }, drawn{})
 	ctx, stop := context.WithTimeout(t.Context(), 10*time.Second)
 	defer stop()
 	go srv.TellSeatRoles(ctx, time.Millisecond)
@@ -68,6 +78,7 @@ func TestTellSeatRoles_ARoleOfABotThatLeftMeanwhileIsDeleted(t *testing.T) {
 	}
 	require.NoError(t, ctx.Err())
 	assert.True(t, <-seats.told, "the policy service took it")
+	assert.Equal(t, "7", <-relay.named, "the role names the change that stands and draws none")
 	assert.Equal(t, policyrelay.Purge{Actor: role.By, Org: acme, Entities: []grn.GRN{role.Bot}, Within: role.Policy}, purged)
 }
 

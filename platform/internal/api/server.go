@@ -84,6 +84,7 @@ type Config struct {
 type Server struct {
 	// changes records what writes no table of the platform's.
 	changes orgchange.Record
+	numbers orgchange.Numbering
 
 	// policyChecks bounds the policy checks one person asks a minute.
 	policyChecks *operator.Limiter
@@ -245,6 +246,9 @@ type Server struct {
 	// policy service (ADR-0169). Nil answers those endpoints as
 	// unavailable.
 	policyRelay policyrelay.Service
+	// accessLog is what an organization's access log is read from; nil
+	// answers its route unavailable.
+	accessLog *AccessLog
 	// apps keeps the app system's records (ADR-0192); nil answers its
 	// routes unavailable.
 	apps *appStores

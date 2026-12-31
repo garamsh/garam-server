@@ -482,7 +482,7 @@ func TestInstallationBotHosting_TheOwnerGrantsAPermitOnTheInstallationAndWithdra
 	f.server.WithChanges(func(_ context.Context, _, kind, item string) error {
 		recorded = append(recorded, kind+" "+item)
 		return nil
-	})
+	}, nil)
 	f.botTokens.fails = errorx.New(errorx.KindUnavailable, "the tokens cannot be revoked")
 	rec = f.do(t, "DELETE", path, "", owner)
 	assert.Equal(t, http.StatusServiceUnavailable, rec.Code, rec.Body.String())
@@ -494,6 +494,44 @@ func TestInstallationBotHosting_TheOwnerGrantsAPermitOnTheInstallationAndWithdra
 	rec = f.do(t, "DELETE", connectorPath(slug), "", owner)
 	require.Equal(t, http.StatusNoContent, rec.Code)
 	assert.NotContains(t, f.policies.held(), grantID, "the uninstall's purge takes the grant")
+}
+
+// drawn numbers every change 9, and 7 where a number is only read.
+type drawn struct{}
+
+func (drawn) Standing(context.Context) (string, error) { return "7", nil }
+func (drawn) Taken(context.Context) (string, error)    { return "9", nil }
+
+// TestInstallation_ItsRulesNameTheChangeTheyArePartOf holds that what
+// an install, a grant and a withdrawal of bot hosting and an uninstall
+// write to the policy service names their change, so the access log
+// shows each once (ADR-0473 decision 9). The purge an install opens
+// with takes an earlier incarnation's permits and is part of none.
+func TestInstallation_ItsRulesNameTheChangeTheyArePartOf(t *testing.T) {
+	f := newFixture(t)
+	slug, owner := requestingApp(t, f)
+	f.permit(permission{userGRNOf("owner-sub"), org.ActionInstallationCreate},
+		permission{userGRNOf("owner-sub"), org.ActionInstallationUpdate},
+		permission{userGRNOf("owner-sub"), org.ActionInstallationDelete})
+	f.server.WithChanges(func(context.Context, string, string, string) error { return nil }, drawn{})
+	f.policies.named = nil
+
+	// written asks and answers each distinct write it made.
+	written := func(method, path string, status int) []string {
+		t.Helper()
+		f.policies.named = nil
+		rec := f.do(t, method, path, "", owner)
+		require.Equal(t, status, rec.Code, rec.Body.String())
+		return slices.Compact(slices.Clone(f.policies.named))
+	}
+	rec := f.do(t, "POST", "/orgs/"+slug+"/installations", `{"app":"deployer"}`, owner)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	assert.Equal(t, []string{"purge ", "create 9", "activate 9", "create 9", "activate 9"}, f.policies.named)
+	installConnector(t, f, slug, owner)
+	hosting := connectorPath(slug) + "/bot-hosting"
+	assert.Equal(t, []string{"create 9", "activate 9"}, written("PUT", hosting, http.StatusOK))
+	assert.Equal(t, []string{"delete 9"}, written("DELETE", hosting, http.StatusNoContent))
+	assert.Equal(t, []string{"purge 9"}, written("DELETE", connectorPath(slug), http.StatusNoContent))
 }
 
 // TestInstallationBotHosting_IsRefusedForAnAppThatDoesNotAskToHostBots

@@ -16,7 +16,7 @@ import (
 )
 
 func (s *Server) lifecycle(stores *appStores) app.Lifecycle {
-	l := app.Lifecycle{Store: stores.records, Policies: s.policyRelay}
+	l := app.Lifecycle{Store: stores.records, Policies: s.policyRelay, ChangeNumber: s.takenChange}
 	if stores.botTokens != nil {
 		l.BotTokens = stores.botTokens
 	}

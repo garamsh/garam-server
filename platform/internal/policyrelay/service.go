@@ -226,6 +226,10 @@ type Write struct {
 	Writer grn.GRN
 	Org    grn.GRN
 	ID     string
+	// Change is the number of the change the platform records itself,
+	// where a creation, activation or removal is part of one, and empty
+	// otherwise. The access log shows such a write once, as that change.
+	Change string
 }
 
 // Purge names what a purge takes away.
@@ -238,6 +242,9 @@ type Purge struct {
 	// Within, where set, limits the purge to the policies whose
 	// identifier opens with it.
 	Within string
+	// Change is as [Write.Change]. The policy service keeps it on the
+	// removals of what the platform wrote under a reserved identifier.
+	Change string
 }
 
 // Service relays writes and reads of an organization's policies. Every
