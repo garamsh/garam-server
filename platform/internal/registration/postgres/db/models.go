@@ -52,4 +52,5 @@ type RegisteredBotMail struct {
 	FromBotGrn pgtype.Text
 	BodySealed []byte
 	KeyVersion int32
+	Outside    pgtype.Bool
 }

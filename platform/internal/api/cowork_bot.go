@@ -144,6 +144,9 @@ func (s *Server) GetCoworkMemoryPage(w http.ResponseWriter, r *http.Request, org
 		return
 	}
 	n, err := s.cowork.MemoryNode(r.Context(), c.org, bot, id)
+	if err == nil {
+		err = s.givenOne(r, n.Outside)
+	}
 	if err != nil {
 		writeError(w, err)
 		return

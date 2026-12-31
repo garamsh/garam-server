@@ -156,6 +156,9 @@ type Holder interface {
 	// run. An After that is still open is ended as cut off. ErrTooMany
 	// is one past MaxOpen.
 	Begin(ctx context.Context, b Beginning) (Standing, error)
+	// Mark raises the mark of the run id, which outside words are about
+	// to come into. ErrOver is a run that ended.
+	Mark(ctx context.Context, id string) error
 	// Renew says that the run goes on, and raises its mark where outside
 	// is true. ErrOver is a run that does not stand, and ErrNotFound
 	// one that is not the bot's or the session's.

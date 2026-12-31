@@ -95,3 +95,13 @@ func SetLiveRecheck(d time.Duration) time.Duration {
 	liveRecheck = d
 	return prev
 }
+
+// BotOperations names the operations of the table of what a run is given,
+// for its test.
+func BotOperations() []string {
+	out := make([]string, 0, len(botOperations))
+	for route := range botOperations {
+		out = append(out, route)
+	}
+	return out
+}

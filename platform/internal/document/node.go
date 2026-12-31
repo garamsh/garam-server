@@ -174,6 +174,9 @@ type Node struct {
 	Size      int64
 	CreatedAt time.Time
 	ChangedAt time.Time
+	// Outside is whether outside words are in the page (garam ADR-0481
+	// decision 17), true where garam cannot tell.
+	Outside bool
 }
 
 // FileInfo is what a file page's file is.
@@ -241,6 +244,9 @@ type NodeDraft struct {
 	// Quiet says making the page tells nobody it names: a template, and a
 	// page started from one.
 	Quiet bool
+	// Outside is that what the draft was made from bears the mark of
+	// outside words, which the page bears then too.
+	Outside bool
 }
 
 // NodeChange is a change to a page's title and body: each field that
@@ -481,6 +487,9 @@ type Remembered struct {
 	Version   int
 	CreatedAt time.Time
 	ChangedAt time.Time
+	// Outside is whether outside words are in the page (garam ADR-0481
+	// decision 17), true where garam cannot tell.
+	Outside bool
 }
 
 // PlannedWake is a meeting's call on someone it names, due at its
@@ -574,7 +583,7 @@ func (d NodeDraft) Prepare(in *Node) (NodeDraft, error) {
 	if d.Body == nil {
 		body := ""
 		if in != nil && in.Sheet != nil && d.Kind == NodePage {
-			body = in.Sheet.Template
+			body, d.Outside = in.Sheet.Template, d.Outside || in.Sheet.Template != "" && in.Outside
 		}
 		d.Body = &body
 	}

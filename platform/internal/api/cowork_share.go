@@ -428,6 +428,9 @@ func (s *Server) sharedWith(w http.ResponseWriter, r *http.Request, recipient sh
 		return
 	}
 	pages, err = s.readableShared(r, recipient, pages)
+	if err == nil {
+		pages, err = asGiven(s, r, pages, unkept)
+	}
 	if err != nil {
 		writeError(w, err)
 		return

@@ -810,7 +810,7 @@ func (s *Store) createAs(ctx context.Context, q *queries, org grn.GRN, id pgtype
 	}
 	made := document.Node{
 		ID: uuidString(id), Parent: d.Parent, Position: position, Title: d.Title, Kind: d.Kind, Body: *d.Body, File: file,
-		Properties: d.Properties, Sheet: d.Sheet, Links: document.Links(*d.Body), Author: author, Editor: author, Version: 1,
+		Properties: d.Properties, Sheet: d.Sheet, Links: document.Links(*d.Body), Author: author, Editor: author, Version: 1, Outside: d.Outside,
 	}
 	// A template's definitions never make it a drawer to the node
 	// operations.
@@ -835,7 +835,7 @@ func (s *Store) createAs(ctx context.Context, q *queries, org grn.GRN, id pgtype
 	if err != nil {
 		return document.Node{}, err
 	}
-	made.CreatedAt, made.ChangedAt = row.CreatedAt.Time, row.ChangedAt.Time
+	made.CreatedAt, made.ChangedAt, made.Outside = row.CreatedAt.Time, row.ChangedAt.Time, row.Outside
 	if made.Size, err = refreshSize(ctx, q, id); err != nil {
 		return document.Node{}, err
 	}

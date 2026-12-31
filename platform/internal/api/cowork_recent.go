@@ -107,5 +107,9 @@ func (s *Server) parentTitles(ctx context.Context, r *http.Request, c *caller, n
 	if err != nil {
 		return nil, err
 	}
-	return s.cowork.PageTitles(ctx, c.org, idsOfPages(readable))
+	shown, err := s.named(r.WithContext(ctx), c, idsOfPages(readable))
+	if err != nil {
+		return nil, err
+	}
+	return s.cowork.PageTitles(ctx, c.org, shown)
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/outside"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -23,10 +24,12 @@ type slowStore struct {
 	mu     sync.Mutex
 	last   time.Time
 	writes [][]document.PageEdit
-	fail   error
+	// writers is who made each of writes.
+	writers []string
+	fail    error
 }
 
-func (s *slowStore) EditBlocks(_ context.Context, _ grn.GRN, _, _, _ string, _ bool, e []document.PageEdit) ([]document.EditAnswer, time.Duration, error) {
+func (s *slowStore) EditBlocks(ctx context.Context, _ grn.GRN, _, _, _ string, _ bool, e []document.PageEdit) ([]document.EditAnswer, time.Duration, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.fail != nil {
@@ -36,7 +39,7 @@ func (s *slowStore) EditBlocks(_ context.Context, _ grn.GRN, _, _, _ string, _ b
 		return nil, wait, nil
 	}
 	s.last = time.Now()
-	s.writes = append(s.writes, e)
+	s.writes, s.writers = append(s.writes, e), append(s.writers, outside.Writer(ctx))
 	answers := make([]document.EditAnswer, len(e))
 	for i := range e {
 		answers[i].Version = len(s.writes)
@@ -200,5 +203,34 @@ func TestBatcher_ALargeEditIsNotKeptOutBySmallOnes(t *testing.T) {
 		require.Equal(t, document.RetryFull, a.Reason)
 		time.Sleep(2*document.BotWriteEvery + time.Millisecond)
 		assert.True(t, small(ctx).Applied(), "a turn nobody takes is given up")
+	})
+}
+
+// Who writes sets the mark of outside words, so the edits of two runs
+// are never one write (ADR-0475 decision 5).
+func TestBatcher_TheEditsOfTwoRunsAreTwoWrites(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := &slowStore{}
+		b := document.NewBatcher(store)
+		org := grn.Org("acme")
+		_, err := b.Edit(t.Context(), org, "b", "p", "", edits(put("", "0")))
+		require.NoError(t, err)
+
+		var wg sync.WaitGroup
+		for _, run := range []string{"one", "two", "one"} {
+			wg.Go(func() {
+				ctx := outside.WithWriter(t.Context())
+				outside.ByRun(ctx, run)
+				_, err := b.Edit(ctx, org, "b", "p", "", edits(put("", run)))
+				assert.NoError(t, err)
+			})
+		}
+		wg.Wait()
+		require.Len(t, store.writes, 3)
+		wrote := map[string]int{}
+		for i, w := range store.writes[1:] {
+			wrote[store.writers[i+1]] = len(w)
+		}
+		assert.Equal(t, map[string]int{"one": 2, "two": 1}, wrote)
 	})
 }

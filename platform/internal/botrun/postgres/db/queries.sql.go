@@ -277,6 +277,18 @@ func (q *Queries) LockRunsOf(ctx context.Context, arg LockRunsOfParams) error {
 	return err
 }
 
+const markRun = `-- name: MarkRun :execrows
+UPDATE bot_runs SET outside = true WHERE id = $1 AND ended_at IS NULL
+`
+
+func (q *Queries) MarkRun(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, markRun, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const openRuns = `-- name: OpenRuns :one
 SELECT count(*) FROM bot_runs WHERE session_id = $1::uuid AND bot_grn = $2 AND ended_at IS NULL
 `

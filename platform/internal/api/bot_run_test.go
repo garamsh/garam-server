@@ -31,6 +31,7 @@ type heldRuns struct {
 	renewed  []bool
 	ended    []botrun.Ending
 	sessions []string
+	marked   []string
 }
 
 func (r *heldRuns) Begun(_ context.Context, bot grn.GRN) (bool, error) {
@@ -49,6 +50,11 @@ func (r *heldRuns) Begin(_ context.Context, b botrun.Beginning) (botrun.Standing
 func (r *heldRuns) Renew(_ context.Context, _ string, _ grn.GRN, session string, outside bool) (botrun.Standing, error) {
 	r.renewed, r.sessions = append(r.renewed, outside), append(r.sessions, session)
 	return r.run, r.err
+}
+
+func (r *heldRuns) Mark(_ context.Context, id string) error {
+	r.marked = append(r.marked, id)
+	return r.err
 }
 
 func (r *heldRuns) End(_ context.Context, _ string, _ grn.GRN, session string, how botrun.Ending) error {

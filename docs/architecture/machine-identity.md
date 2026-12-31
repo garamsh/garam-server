@@ -627,6 +627,34 @@ them.
   place went, or that was told to stop and did not end, and deletes a
   run 90 days after its end.
 
+## The mark of outside words
+
+**Built in part: the mark, and what a run is answered by it. The mark a
+conversation or a task hands from one run to the next is not built**
+([ADR-0475](./adr/0475-a-bots-run-is-a-row-garam-makes-that-says-who-asked-and-whether-outside-words-are-in-it-and-one-rule-over-the-inbox-starts-a-clusters-bot.md) decisions 4 and 5).
+
+- **A column `outside` says whether outside words are in a row** of a
+  page, a page's comment, a message, a bot's or a team's mail, a task and
+  its comments, questions and answers. NULL is not known, and is read as
+  true. What is written into a page beside its row, such as a live edit,
+  a file or an answer, marks the page.
+- **Triggers set it by who writes**, which the transaction's setting
+  `garam.writer` says and `platform/internal/outside` carries from the
+  request: a member's own session writes false, a run its own mark, and
+  anything else NULL. A run's row is locked for the write, so its mark
+  does not rise in between. Nothing lowers a mark, and sealing the same
+  words again changes none.
+- **A table says what each operation that takes a bot's token gives**
+  (`botOperations` in `platform/internal/api`): nobody's words, or words
+  with a mark each. What is not in it is as marked, and a test fails for
+  an operation that is missing.
+- **A run a person began is marked before it is answered marked words.**
+  One nobody wrote the turn of is not given them: a list leaves them out
+  and says how many in `Garam-Outside-Left-Out`, one thing is refused
+  with `bot.outside_words`, and a write is answered what it sent. A
+  handler that says nothing of the mark of its answer is answered as an
+  internal error, for a run alone.
+
 ## The issuer
 
 **Built for a CLI session (#1757).**
