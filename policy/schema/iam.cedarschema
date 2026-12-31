@@ -243,6 +243,18 @@ namespace Iam {
   action "bot.chat" in ["role-owner", "role-admin", "role-member"]
     appliesTo { principal: [User], resource: [Org, Bot] };
 
+  // A bot's email (ADR-0482). Sending and reading it are asked of the
+  // organization and the bot. Who may read one bot's email is decided
+  // by rows naming people first, so holding `email.read` opens nobody's
+  // email on its own (garam-server ADR-0476 decision 20).
+  action "email.send", "email.read"
+    in ["role-owner", "role-admin", "role-member", "role-worker"]
+    appliesTo { principal: [User, Bot], resource: [Org, Bot] };
+  // Connecting and removing an organization's email domains, and naming
+  // who is responsible for email nobody is. A person's alone.
+  action "email-domain.manage" in ["role-owner", "role-admin"]
+    appliesTo { principal: [User], resource: [Org] };
+
   // What happened in an organization beyond its audit records, and mail
   // to every member (ADR-0282): an administrator's.
   action "event.read" in ["role-owner", "role-admin"]
