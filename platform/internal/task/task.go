@@ -143,8 +143,8 @@ type Link struct {
 }
 
 // same reports whether o is this link. A task holds one link to a
-// place, whatever service is said to keep it.
-func (l Link) same(o Link) bool { return l.String() == o.String() }
+// target and locator, whatever service is said to keep it.
+func (l Link) same(o Link) bool { return l.Target == o.Target && l.Locator == o.Locator }
 
 // String is the link as it is sent.
 func (l Link) String() string {
