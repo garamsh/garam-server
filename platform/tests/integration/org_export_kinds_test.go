@@ -56,7 +56,7 @@ var companyRows = map[string]map[string]string{
 	"connection_allowed_bots": {"name": "WORD", "bot_grn": "grn:NAME/iam/bot/WORD-let"},
 	"connections":             {"name": "WORD", "status": "connected"},
 	"contact_intros":          {},
-	"email_domains":           {},
+	"email_domains":           {"state": "connected"},
 	"group_grants":            {"group_grn": "grn:NAME/iam/group/WORD", "project_grn": "grn:NAME/iam/project/WORD", "resource_grn": "grn:NAME/iam/project/WORD", "role": "member"},
 	"group_members":           {"group_grn": "grn:NAME/iam/group/WORD"},
 	"groups":                  {"grn": "grn:NAME/iam/group/WORD"},
