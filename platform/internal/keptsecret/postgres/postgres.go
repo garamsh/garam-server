@@ -92,18 +92,34 @@ func (s *Store) Find(ctx context.Context, org, person grn.GRN, id string) (kepts
 	return secret(org, person, row)
 }
 
+// Read implements keptsecret.Store.
+func (s *Store) Read(ctx context.Context, org, person grn.GRN, id string) ([]byte, error) {
+	return s.open(ctx, org, id, "read a kept secret", func(q *db.Queries, key pgtype.UUID) (db.OpenRow, error) {
+		return q.Open(ctx, db.OpenParams{ID: key, OrgGrn: org.String(), ForGrn: person.String()})
+	})
+}
+
 // Take implements keptsecret.Store. The row is deleted in the
 // transaction that opens it, so one that does not open is kept.
 func (s *Store) Take(ctx context.Context, org, person grn.GRN, id string) ([]byte, error) {
+	return s.open(ctx, org, id, "take a secret", func(q *db.Queries, key pgtype.UUID) (db.OpenRow, error) {
+		row, err := q.Take(ctx, db.TakeParams{ID: key, OrgGrn: org.String(), ForGrn: person.String()})
+		return db.OpenRow(row), err
+	})
+}
+
+// open answers the answer of the row get reads, opened.
+func (s *Store) open(ctx context.Context, org grn.GRN, id, op string,
+	get func(*db.Queries, pgtype.UUID) (db.OpenRow, error)) ([]byte, error) {
 	key, ok := rowID(id)
 	if !ok {
 		return nil, keptsecret.ErrNotFound
 	}
 	var out []byte
-	err := s.keys.WithSpaceKeys(ctx, "take a secret", func(t pgx.Tx, keys seal.Keys) error {
-		row, err := db.New(t).Take(ctx, db.TakeParams{ID: key, OrgGrn: org.String(), ForGrn: person.String()})
+	err := s.keys.WithSpaceKeys(ctx, op, func(t pgx.Tx, keys seal.Keys) error {
+		row, err := get(db.New(t), key)
 		if err != nil {
-			return pgxerr.Classify(err, "take a secret", keptsecret.ErrNotFound, nil)
+			return pgxerr.Classify(err, op, keptsecret.ErrNotFound, nil)
 		}
 		space, err := keys.Version(ctx, seal.Owner{GRN: org.String()}, row.KeyVersion)
 		if err != nil {

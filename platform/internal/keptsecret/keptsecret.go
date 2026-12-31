@@ -54,7 +54,8 @@ type New struct {
 	Of        string
 	// Until is when what the secret opens ends, zero where it does not.
 	Until time.Time
-	// Answer is what the operation answers.
+	// Answer is what the operation answers, as the JSON takeKeptSecret
+	// answers it in.
 	Answer []byte
 }
 
@@ -68,6 +69,9 @@ type Store interface {
 	Waiting(ctx context.Context, org, person grn.GRN) ([]Secret, error)
 	// Find answers one that waits for the person, or ErrNotFound.
 	Find(ctx context.Context, org, person grn.GRN, id string) (Secret, error)
+	// Read answers the kept answer of one that waits for the person and
+	// leaves it waiting, or ErrNotFound.
+	Read(ctx context.Context, org, person grn.GRN, id string) ([]byte, error)
 	// Take answers the kept answer of one that waits for the person and
 	// deletes it, so it is answered once, or ErrNotFound.
 	Take(ctx context.Context, org, person grn.GRN, id string) ([]byte, error)

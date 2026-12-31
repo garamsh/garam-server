@@ -32,6 +32,7 @@ const relayed = "relayed to the policy service, which stores it in the call"
 // below until its author has read what its write raises in the outbox
 // (ADR-0165 item 1) and said whether it waits.
 var feedClassification = map[string]string{
+	"takeKeptSecret": "writes kept_secrets, which no trigger watches (ADR-0473)",
 	// The seats (ADR-0393). An application, a request and changed terms
 	// raise nothing until a bot is in the seat.
 	"beginMyRemoteList":          "writes the remote_* tables, which no trigger watches (ADR-0447)",

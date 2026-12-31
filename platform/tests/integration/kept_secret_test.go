@@ -71,6 +71,12 @@ func TestKeptSecret_IsTakenOnceByWhomItWaitsFor(t *testing.T) {
 	require.NoError(t, w.pool.QueryRow(ctx, `SELECT answer FROM kept_secrets`).Scan(&stored))
 	assert.NotContains(t, string(stored), secret, "the answer is stored sealed")
 
+	_, err = w.store.Read(ctx, w.org, w.bob, kept.ID)
+	assert.ErrorIs(t, err, keptsecret.ErrNotFound)
+	read, err := w.store.Read(ctx, w.org, w.ada, kept.ID)
+	require.NoError(t, err)
+	assert.Equal(t, secret, string(read))
+
 	found, err := w.store.Find(ctx, w.org, w.ada, kept.ID)
 	require.NoError(t, err)
 	assert.Equal(t, kept, found)
@@ -95,6 +101,8 @@ func TestKeptSecret_IsGoneWhenWhatItOpensEndsAndAfterADay(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, waiting, 2)
 	_, err = w.store.Find(ctx, w.org, w.ada, ended.ID)
+	assert.ErrorIs(t, err, keptsecret.ErrNotFound)
+	_, err = w.store.Read(ctx, w.org, w.ada, ended.ID)
 	assert.ErrorIs(t, err, keptsecret.ErrNotFound)
 	_, err = w.store.Take(ctx, w.org, w.ada, ended.ID)
 	assert.ErrorIs(t, err, keptsecret.ErrNotFound)

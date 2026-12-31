@@ -19,6 +19,12 @@ FROM kept_secrets
 WHERE id = @id AND org_grn = @org_grn AND for_grn = @for_grn
   AND expires_at > now();
 
+-- name: Open :one
+SELECT answer, key_version
+FROM kept_secrets
+WHERE id = @id AND org_grn = @org_grn AND for_grn = @for_grn
+  AND expires_at > now();
+
 -- Of two that take one at once, one deletes it.
 -- name: Take :one
 DELETE FROM kept_secrets

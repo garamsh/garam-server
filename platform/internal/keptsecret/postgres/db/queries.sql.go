@@ -102,6 +102,31 @@ func (q *Queries) Keep(ctx context.Context, arg KeepParams) (KeepRow, error) {
 	return i, err
 }
 
+const open = `-- name: Open :one
+SELECT answer, key_version
+FROM kept_secrets
+WHERE id = $1 AND org_grn = $2 AND for_grn = $3
+  AND expires_at > now()
+`
+
+type OpenParams struct {
+	ID     pgtype.UUID
+	OrgGrn string
+	ForGrn string
+}
+
+type OpenRow struct {
+	Answer     []byte
+	KeyVersion int32
+}
+
+func (q *Queries) Open(ctx context.Context, arg OpenParams) (OpenRow, error) {
+	row := q.db.QueryRow(ctx, open, arg.ID, arg.OrgGrn, arg.ForGrn)
+	var i OpenRow
+	err := row.Scan(&i.Answer, &i.KeyVersion)
+	return i, err
+}
+
 const take = `-- name: Take :one
 DELETE FROM kept_secrets
 WHERE id = $1 AND org_grn = $2 AND for_grn = $3

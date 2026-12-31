@@ -16,6 +16,7 @@ import (
 // unrecordedOperations is each write under an organization that is no row
 // of org_changes, and why.
 var unrecordedOperations = map[string]string{
+	"takeKeptSecret":                    "takes once what an operation made, and the making is recorded",
 	"createIamPolicy":                   "a rule's write, which the policy service records",
 	"renameIamPolicy":                   "a rule's write, which the policy service records",
 	"deleteIamPolicy":                   "a rule's write, which the policy service records",

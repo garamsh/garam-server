@@ -27,6 +27,11 @@ var reasonPackages = []string{"../org", "../operator", "../policyfeed", "../bot/
 	"../livechannel", "../preview", "../mail/mail.go", "../authn", "../user",
 	"../bot/agent_auth.go", "../bot/cluster_release.go", "other_site.go", "app_session.go"}
 
+// unbuiltReasons are the codes the specification lists for operations no
+// change has built yet. The change that builds one takes its code out.
+var unbuiltReasons = []string{"email_unconfigured", "org_export_busy", "org_export_limit",
+	"org_export_preparing", "org_export_state", "org_export_unconfigured", "staff_grant_over"}
+
 // reasonConstants reads every `Reason*` string constant the reason
 // packages declare, from their source, so a code added there is in this
 // test without anyone listing it.
@@ -112,5 +117,10 @@ func TestReasonCodes_AreTheOnesTheSpecificationLists(t *testing.T) {
 	require.NotEmpty(t, constants)
 	require.NotEmpty(t, documented)
 
+	for _, code := range unbuiltReasons {
+		assert.NotContains(t, constants, code, "it is built: take it out of unbuiltReasons")
+		assert.Contains(t, documented, code, "the specification no longer lists it")
+	}
+	documented = slices.DeleteFunc(documented, func(code string) bool { return slices.Contains(unbuiltReasons, code) })
 	assert.Equal(t, constants, documented)
 }

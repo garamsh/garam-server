@@ -463,7 +463,9 @@ func serveAPI(cmd *cobra.Command) error {
 	})
 	// What was kept for a person to take is gone once it expires
 	// (ADR-0473).
-	go keptsecret.Sweep(ctx, keptsecretpg.New(pool, documents), keptSecretsForgottenEvery, func(err error) {
+	kept := keptsecretpg.New(pool, documents)
+	srv.WithKeptSecrets(kept)
+	go keptsecret.Sweep(ctx, kept, keptSecretsForgottenEvery, func(err error) {
 		obs.logger.Warn("expired secrets were not forgotten", slog.String("error", err.Error()))
 	})
 	// The objects of replaced, removed and erased photos are deleted
