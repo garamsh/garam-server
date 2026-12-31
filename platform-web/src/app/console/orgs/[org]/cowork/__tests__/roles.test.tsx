@@ -1,11 +1,12 @@
 import { screen } from "@testing-library/react";
-import { delay, http } from "msw";
+import { http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { dropPorts } from "@/app/console/_components/cowork/ports";
 import CoworkNodePage from "@/app/console/orgs/[org]/cowork/[node]/page";
 import { answerCowork, coworkPage } from "@/testing/mocks/cowork";
 import { answerPermissionChecks } from "@/testing/mocks/handlers";
+import { problem } from "@/testing/mocks/problem";
 import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
 
@@ -31,9 +32,9 @@ async function open(role: "edit" | "comment") {
   ]);
   server.use(
     answerPermissionChecks(() => "deny"),
-    // Nothing here reads the comments, and an answer arriving after the
-    // file's last test would set state once the document is gone.
-    http.get("*/nodes/:id/comments", () => delay("infinite")),
+    // Comments are not served here: the screen would otherwise read them,
+    // and an answer after the file's last test sets state with no document.
+    http.get("*/nodes/:id/comments", () => problem(404, "not_found", "no")),
   );
   await renderServerComponent(
     CoworkNodePage({
