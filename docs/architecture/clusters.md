@@ -253,7 +253,7 @@ instance, first met here.
   deployment's client or one registered for the connection by RFC 7591,
   with PKCE `S256` and a state held ten minutes in `connection_flows` as
   its SHA-256, for the person who started it; `/v1/connections/callback`
-  spends it, checks `iam:org.update` again, exchanges the code, checks
+  spends it, checks `iam:connection.manage` again, exchanges the code, checks
   once more as it keeps the connection
   ([organizations.md](./organizations.md) "Such a change is held") and
   redirects to the console's connections. The access and refresh

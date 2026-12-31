@@ -4,7 +4,7 @@
 > members, teams, projects, invitations, clusters' declarations, bots'
 > switches, connections, the trusted signers, apps, installations,
 > instances, operators, seats, registered bots and skills, and of
-> decisions 9 and 11 to 16 the access log; garam-server's part of garam's
+> decisions 9 and 11 to 16 the access log, and decision 18; garam-server's part of garam's
 > ADR-0480;
 > supersedes
 > [ADR-0471](./0471-a-bots-read-of-its-organization-is-a-row-for-one-message-that-its-token-names-and-opens-two-reads-of-names-roles-and-teams.md)
