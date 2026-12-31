@@ -9,6 +9,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/skill"
 	"github.com/garamsh/garam/lib/grn"
@@ -34,7 +35,10 @@ func (s *Store) CreateSkill(ctx context.Context, org grn.GRN, author, title stri
 			return err
 		}
 		made, err = s.create(ctx, q, org, author, document.NodeDraft{Parent: uuidString(under), Title: title}, "", nil)
-		return err
+		if err != nil || !orgchange.Requested(ctx) {
+			return err
+		}
+		return pgxerr.Classify(q.InsertSkillCreated(ctx, mustID(made.ID)), "record the skill made", nil, nil)
 	})
 	return skill.Skill{ID: made.ID, Name: made.Title}, err
 }

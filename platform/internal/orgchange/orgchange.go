@@ -71,6 +71,18 @@ func By(ctx context.Context, kind, actor, session string) {
 	}
 }
 
+// Requested reports whether ctx's writes are those of a request's
+// operation, for a store that writes its line itself.
+func Requested(ctx context.Context) bool {
+	c, ok := ctx.Value(key{}).(*cell)
+	if !ok {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.act.Operation != ""
+}
+
 // setting is the value of the database setting for ctx, empty where
 // ctx says nothing.
 func setting(ctx context.Context) (string, error) {

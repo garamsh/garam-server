@@ -115,6 +115,9 @@ that every record of it names the bot's GRN and never a person's:
   names of the fields sent, and a role, a place, a state and a switch
   before and after. No secret, e-mail address or text is in it. It is
   kept as long as the organization.
+- **Erasing an account takes its person's names out of the rows.** A
+  row of a bot they owned loses the bot's name, and a row of a change
+  they made loses the sign-in it was made with. The GRNs stay.
 - **The database writes the row.** `RecordChanges`
   (`platform/internal/api`) tells it the operation and the tables it
   changes, authentication names the caller, and

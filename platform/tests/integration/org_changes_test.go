@@ -27,6 +27,7 @@ import (
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/cli"
+	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
@@ -166,6 +167,29 @@ func TestOrgChanges_NamesWhoActed(t *testing.T) {
 	assert.ErrorContains(t, err, "nobody is set")
 	_, err = strict.Exec(orgchange.ByGaram(ctx), `INSERT INTO orgs (grn, name, created_at, updated_at) VALUES ('grn:ours', 'ours', now(), now())`)
 	assert.NoError(t, err)
+}
+
+// A skill made by a request is a line of its page, and one made by no
+// request is none.
+func TestOrgChanges_ASkillMadeIsALine(t *testing.T) {
+	ctx := context.Background()
+	pool(t)
+	p := connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), func(cfg *pgxpool.Config) { cfg.PrepareConn = orgchange.Prepare })
+	acme := orgRootGRN("acme")
+	execSQL(t, p, `INSERT INTO orgs (grn, name, created_at, updated_at) VALUES ($1, 'acme', now(), now())`, acme.String())
+	store := documentpg.New(p, yjsEngine(t), spaceKeys(t))
+	request := orgchange.With(ctx, orgchange.Act{Operation: "createOrgSkill", Kind: "skills", Request: "r1"})
+	orgchange.By(request, orgchange.Person, "grn:someone", "")
+
+	made, err := store.CreateSkill(request, acme, "ada", "Refunds")
+	require.NoError(t, err)
+	_, err = store.CreateSkill(ctx, acme, "ada", "Returns")
+	require.NoError(t, err)
+
+	var rows []string
+	require.NoError(t, p.QueryRow(ctx, `SELECT array_agg(concat_ws(' ', operation, kind, actor_grn, item) ORDER BY id)
+		FROM org_changes WHERE operation IS NOT NULL`).Scan(&rows))
+	assert.Equal(t, []string{"createOrgSkill skills grn:someone " + made.ID}, rows)
 }
 
 // Every write a request makes of an organization names the caller, over

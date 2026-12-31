@@ -357,8 +357,6 @@ CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON bots
     FOR EACH ROW EXECUTE FUNCTION org_change_of_row('grn');
 CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON contact_intros
     FOR EACH ROW EXECUTE FUNCTION org_change_of_row('entry_grn');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON cowork_nodes
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('id');
 CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON group_grants
     FOR EACH ROW EXECUTE FUNCTION org_change_of_row('group_grn');
 CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON group_members

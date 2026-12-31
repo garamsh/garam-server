@@ -263,6 +263,19 @@ func (q *Queries) HoldSkillOwner(ctx context.Context, arg HoldSkillOwnerParams) 
 	return suspended, err
 }
 
+const insertSkillCreated = `-- name: InsertSkillCreated :exec
+INSERT INTO org_changes (org_grn, kind, item, after)
+SELECT n.org_grn, 'skills', n.id::text, nullif(org_change_values(to_jsonb(n)), '{}')
+FROM cowork_nodes n
+WHERE n.id = $1
+`
+
+// The line of a skill a request made: its page, as it was made.
+func (q *Queries) InsertSkillCreated(ctx context.Context, pageID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, insertSkillCreated, pageID)
+	return err
+}
+
 const insertSkillEvent = `-- name: InsertSkillEvent :exec
 INSERT INTO org_changes (org_grn, event, kind, item, after)
 VALUES ($1, 'skill_' || $2::text, 'skills', $3::uuid::text, jsonb_build_object('version', $4::integer))
