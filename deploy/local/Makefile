@@ -36,6 +36,12 @@ stack-delete:
 	@test -n '$(WORKTREE)' || { echo 'stack-delete: not a linked worktree — the main checkout'"'"'s stack is removed by hand (docker compose down -v)' >&2; exit 1; }
 	$(COMPOSE_LOCAL) --profile '*' down -v --rmi local --remove-orphans
 
+# FAILED_LOGS prints the last lines of each container that failed or is
+# unhealthy, since compose names it and not why.
+FAILED_LOGS = for service in $$($(COMPOSE_LOCAL) ps -a --format '{{.Service}} {{.ExitCode}} {{.Health}}' \
+	| awk '$$2 != 0 || $$3 == "unhealthy" { print $$1 }'); do \
+	$(COMPOSE_LOCAL) logs --no-color --tail 40 $$service; done
+
 # backend-up starts what the browser suites drive — postgres, the
 # one-shot migration, the policy service with its feed, and
 # api — and returns once api answers; the profile-gated `web` service
@@ -47,7 +53,8 @@ stack-delete:
 # POLICY_LOCAL_DIR for a suite on the host (see stack.mk), made here at
 # mode 700 so the copies are owned by the caller and not by Docker.
 backend-up:
-	$(COMPOSE_LOCAL) up -d --build --wait api policy
+	$(COMPOSE_LOCAL) up -d --build --wait api policy \
+		|| { $(FAILED_LOGS); exit 1; }
 	@mkdir -p -m 700 '$(POLICY_LOCAL_DIR)'
 	$(COMPOSE_LOCAL) up -d policy-host
 	@$(COMPOSE_LOCAL) wait policy-host >/dev/null 2>&1; \
@@ -62,7 +69,8 @@ backend-up:
 # started: one more api, which signs people up by email, and the mailbox
 # its mail lands in.
 mailing-up:
-	$(COMPOSE_LOCAL) up -d --build --wait api-mailing
+	$(COMPOSE_LOCAL) up -d --build --wait api-mailing \
+		|| { $(FAILED_LOGS); exit 1; }
 
 # ---------------------------------------------------------------------
 # deploy/local/minikube — the whole stack on a local Kubernetes cluster.
