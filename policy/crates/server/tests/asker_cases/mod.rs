@@ -9,6 +9,8 @@ use super::permission_cases::of;
 use super::trial_cases::watching;
 use super::*;
 
+/// A bot of the organization, with no owner.
+const OTHER_BOT: Named = ("Iam::Bot", "grn:acme/iam/bot/other-bot");
 const OWEN_BOT: Named = ("Iam::Bot", "grn:acme/iam/bot/owen-bot");
 /// Hides the bot from ada alone, who may still write rules.
 const ADA_READS_NO_BOT: &str = r#"forbid (
@@ -106,6 +108,7 @@ async fn every_call_is_refused_where_one_party_is_denied_and_no_asker_is_named(p
     bot_of(&pool, ADA_BOT, Some(ADA), Some(Role::Admin)).await;
     bot_of(&pool, OWEN_BOT, Some(OWEN), None).await;
     bot_of(&pool, LEE_BOT, Some(LEE), Some(Role::Admin)).await;
+    bot_of(&pool, OTHER_BOT, None, Some(Role::Admin)).await;
     let mut service = platform(pool).await;
     service
         .create(Some(OWEN), "stands", guardrail(NO_ONE_WATCHES_BOT))
@@ -119,6 +122,7 @@ async fn every_call_is_refused_where_one_party_is_denied_and_no_asker_is_named(p
         (ADA, ADA_BOT, vec![KIM, OWEN], "ASKER_DENIED"),
         (ADA, ADA_BOT, vec![OWEN, LEE], "ASKER_DENIED"),
         (ADA, ADA_BOT, vec![OWEN, OWEN_BOT], "ASKER_DENIED"),
+        (ORG, OTHER_BOT, vec![OWEN, KIM], "ASKER_DENIED"),
     ] {
         service.behind = Some((bot, askers.clone()));
         for (call, refusal) in every_call(&mut service, writer).await {
@@ -138,9 +142,22 @@ async fn every_call_is_refused_where_one_party_is_denied_and_no_asker_is_named(p
         }
     }
 
-    service.behind = Some((ADA_BOT, vec![OWEN, ADA]));
-    for (call, refusal) in every_call(&mut service, ADA).await {
-        assert!(refusal.is_none(), "{call}: {refusal:?}");
+    for (writer, bot, askers) in [
+        (ADA, ADA_BOT, vec![OWEN, ADA]),
+        (ORG, OTHER_BOT, vec![OWEN]),
+    ] {
+        service.behind = Some((bot, askers));
+        for (call, refusal) in every_call(&mut service, writer).await {
+            assert!(refusal.is_none(), "{call} by {writer:?}: {refusal:?}");
+        }
+        service.behind = None;
+        for slug in ["stands", "more"] {
+            let _ = service.delete(Some(OWEN), slug).await;
+        }
+        service
+            .create(Some(OWEN), "stands", guardrail(NO_ONE_WATCHES_BOT))
+            .await
+            .unwrap();
     }
 }
 
@@ -238,6 +255,7 @@ async fn an_organizations_bot_is_asked_with_who_asked_it_and_the_organization_is
     seed(&pool).await;
     bot_of(&pool, BOT, None, Some(Role::Admin)).await;
     bot_of(&pool, ADA_BOT, Some(ADA), Some(Role::Admin)).await;
+    bot_of(&pool, OTHER_BOT, None, Some(Role::Admin)).await;
     let mut service = platform(pool).await;
     let admin = || role_link(Role::Admin, KIM);
 
@@ -249,7 +267,12 @@ async fn an_organizations_bot_is_asked_with_who_asked_it_and_the_organization_is
         Code::PermissionDenied,
     );
 
-    // It is nobody's word alone: who asked is stated.
+    // It is nobody's word alone: a person who asked is stated.
+    service.behind = Some((BOT, vec![OTHER_BOT]));
+    refused(
+        service.create(Some(ORG), "none", admin()).await,
+        Code::InvalidArgument,
+    );
     service.behind = Some((BOT, Vec::new()));
     refused(
         service.create(Some(ORG), "none", admin()).await,
@@ -280,6 +303,8 @@ async fn an_organizations_bot_is_asked_with_who_asked_it_and_the_organization_is
 async fn who_asked_is_stated_of_a_bot_that_acts_and_is_twenty_at_the_most(pool: PgPool) {
     seed(&pool).await;
     bot_of(&pool, ADA_BOT, Some(ADA), Some(Role::Admin)).await;
+    bot_of(&pool, OWEN_BOT, Some(OWEN), Some(Role::Admin)).await;
+    bot_of(&pool, BOT, None, Some(Role::Admin)).await;
     let mut service = platform(pool).await;
     let asked = |service: &Platform, writer, actor: bool, askers: Vec<Subject>| {
         service.request(pb::ListPoliciesRequest {
@@ -321,14 +346,41 @@ async fn who_asked_is_stated_of_a_bot_that_acts_and_is_twenty_at_the_most(pool: 
             }],
             Code::InvalidArgument,
         ),
+        // The bot that acts is behind no call of its own, and another is
+        // named with whom it acts for.
+        (
+            ada(),
+            true,
+            vec![ada().unwrap(), subject(ADA_BOT).unwrap()],
+            Code::InvalidArgument,
+        ),
+        (
+            ada(),
+            true,
+            vec![ada().unwrap(), subject(OWEN_BOT).unwrap()],
+            Code::InvalidArgument,
+        ),
+        (
+            ada(),
+            true,
+            vec![ada().unwrap(), subject(LEE_BOT).unwrap()],
+            Code::InvalidArgument,
+        ),
         (None, true, Vec::new(), Code::PermissionDenied),
     ] {
         let request = asked(&service, writer, actor, askers.clone());
         let answered = service.grpc.list_policies(request).await;
         refused(answered.map(|_| askers.len()), code);
     }
-    let request = asked(&service, ada(), true, vec![ada().unwrap(); 20]);
-    service.grpc.list_policies(request).await.unwrap();
+    for askers in [
+        vec![ada().unwrap(); 20],
+        vec![subject(OWEN).unwrap(), subject(OWEN_BOT).unwrap()],
+        // An organization's own bot acts for no person.
+        vec![ada().unwrap(), subject(BOT).unwrap()],
+    ] {
+        let request = asked(&service, ada(), true, askers);
+        service.grpc.list_policies(request).await.unwrap();
+    }
 }
 
 #[sqlx::test(migrator = "MIGRATIONS")]

@@ -101,9 +101,9 @@ impl<'a> Parties<'a> {
 impl<P, E> Service<P, E> {
     /// Who makes a call on `org`'s policies, none where it names no
     /// writer. A bot is one this service can name, those it was asked by
-    /// are at most [`MAX_ASKERS`] people and bots, and an organization
-    /// writes only for its bot that somebody asked. Nothing is read:
-    /// [`Self::is_the_writers`] holds the bot to its owner.
+    /// are at most [`MAX_ASKERS`] people and other bots, and an
+    /// organization writes only for its bot that a person asked. Nothing
+    /// is read: [`Self::whose_bots`] holds each bot to its owner.
     pub(crate) fn parties<'a>(
         &self,
         org: &OrgGrn,
@@ -126,6 +126,9 @@ impl<P, E> Service<P, E> {
             if asker.id.len() > audit::MAX_FIELD_BYTES {
                 return Err(malformed("an asker's GRN is too long"));
             }
+            if asker.r#type == BOT && bot == Some(asker.id.as_str()) {
+                return Err(malformed("the bot that acts is named as an asker"));
+            }
         }
         let Some(writer) = writer else {
             if bot.is_some() {
@@ -138,9 +141,9 @@ impl<P, E> Service<P, E> {
                 return Err(ServiceError::OutOfScope("another organization's bot"));
             }
             // Askers are named only beside an actor, as above.
-            if askers.is_empty() {
+            if !askers.iter().any(|asker| asker.r#type == USER) {
                 return Err(malformed(
-                    "an organization writes only for its bot, named as the actor, with its askers",
+                    "an organization writes only for its bot, named as the actor, with a person among its askers",
                 ));
             }
         }
@@ -167,20 +170,38 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
         let parties = self
             .parties(org, writer, actor, askers)?
             .ok_or(ServiceError::NoWriter)?;
-        Self::is_the_writers(&parties, &self.entities).await?;
+        Self::whose_bots(&parties, &self.entities).await?;
         Ok(parties)
     }
 
     /// Refuses a call whose bot is not its writer's, as a question whose
-    /// actor is not its subject's is refused.
-    pub(crate) async fn is_the_writers(
+    /// actor is not its subject's is refused, and one that names a bot
+    /// among the askers and not whom that bot acts for (ADR-0475 decision
+    /// 6). An organization's own bot acts for no person.
+    pub(crate) async fn whose_bots(
         parties: &Parties<'_>,
         entities: &impl EntitySource,
     ) -> Result<(), ServiceError> {
-        match parties.bot {
-            Some(bot) => Self::check_owner(entities, &named(parties.writer), bot).await,
-            None => Ok(()),
+        let writer = named(parties.writer);
+        if let Some(bot) = parties.bot {
+            Self::check_owner(entities, &writer, bot).await?;
         }
+        for asker in parties.askers.iter().filter(|asker| asker.r#type == BOT) {
+            let acts_for = Self::acts_for(entities, &writer, &asker.id).await?;
+            let stated = acts_for.is_some_and(|(of, id)| {
+                of == ORG
+                    || parties
+                        .askers
+                        .iter()
+                        .any(|asker| asker.r#type == of && asker.id == id)
+            });
+            if !stated {
+                return Err(ServiceError::Malformed(
+                    "a bot among the askers is named without whom it acts for".to_owned(),
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// Asks `action` on the organization of each of the parties, and

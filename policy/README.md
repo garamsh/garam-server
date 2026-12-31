@@ -150,16 +150,21 @@ it through `garam policy-feed` (#1689, #1888).
   link names, the right to write a `permit` and what a trial shows are
   asked of the writer, the bot and each asker, and one denied refuses
   the call.
-  - The bot must be the writer's own, as a question's actor must.
+  - The bot must be the writer's own, as a question's actor must, and is
+    no asker. A bot among the askers is named with whom it acts for,
+    but for an organization's own (ADR-0475 decision 6).
   - Where the organization itself is the writer, its bot and at least
-    one asker are named. It is held to its own policies and holds no
+    one person who asked are named. It is held to its own policies and holds no
     role to be asked of; the bot and the askers are.
   - The refusal carries the reason `BOT_DENIED` or `ASKER_DENIED`, and
     neither where the writer is denied. It never says which asker.
   - The record of a write, a purge or a denial holds the bot and the
     askers, and a trial's is the bot's.
-  - A release from before these fields ignores them and asks the writer
-    alone, so the platform sends them only to a service that has them.
+  - **The order of releases.** A release from before these fields
+    ignores them and asks the writer alone, and nothing in its answer
+    says so. So the change that has the platform send them first asks
+    the bot's side with `Evaluate` and its `actor`, or sends nothing
+    until the service is known to have them.
 - **An uninstall's purge is the platform's alone and evaluates
   nothing.** `PurgePolicies` deletes every policy of the organization
   any version of which names one of the request's entities: a role

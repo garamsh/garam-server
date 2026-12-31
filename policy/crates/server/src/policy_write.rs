@@ -7,8 +7,8 @@ use std::str::FromStr;
 
 use cedar_policy::{EntityId, EntityTypeName, EntityUid};
 use decision::{
-    Cause, Engine, EntityRef, EntitySource, Error, OrgGrn, OrgPolicies, PolicySource, Role,
-    RoleScope, entity_uid,
+    Cause, Engine, EntityRef, EntitySource, Error, OnePass, OrgGrn, OrgPolicies, PolicySource,
+    Role, RoleScope, entity_uid,
 };
 use entity::{EntityStore, Held};
 use grant::{
@@ -124,9 +124,10 @@ type Stated<'a> = (
     &'a [proto::Subject],
 );
 
-/// What a write's parties are asked by, read under the organization's lock.
+/// What a write's parties are asked by, read under the organization's
+/// lock. The parties are many, and the policies are joined for them once.
 struct Grounds {
-    policies: ActiveOf,
+    policies: OnePass<ActiveOf>,
     entities: Held,
 }
 
@@ -211,12 +212,12 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
                     .hold_on(write.connection(), &named)
                     .await
                     .map_err(|error| Error::EntityRead(error.into()))?;
-                Self::is_the_writers(parties, &entities).await?;
+                Self::whose_bots(parties, &entities).await?;
                 Some(Grounds {
-                    policies: ActiveOf {
+                    policies: OnePass::new(ActiveOf {
                         org: org.clone(),
                         policies,
-                    },
+                    }),
                     entities,
                 })
             }
@@ -265,6 +266,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
             refuse();
             return Err(ServiceError::Reserved(policy.to_owned()));
         }
+        let roles_only = OnePass::new(RolesOnly(&grounds.policies));
         for role in roles {
             let without = self
                 .denied(
@@ -272,7 +274,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
                     org,
                     parties,
                     evidence_of(*role),
-                    (&RolesOnly(&grounds.policies), &grounds.entities),
+                    (&roles_only, &grounds.entities),
                 )
                 .await?;
             if let Some(writer) = without {
