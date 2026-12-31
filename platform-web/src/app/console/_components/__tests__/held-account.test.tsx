@@ -31,8 +31,7 @@ vi.mock("@/app/console/_components/chosen-org", () => ({
 
 // The layout's own parts that ask for a request are not what is read here.
 vi.mock("@/app/console/_components/shell-sidebar", () => ({
-  ShellSidebar: () => null,
-  ShellTopBar: () => null,
+  ShellChrome: () => null,
   ShellSidebarFallback: () => null,
 }));
 vi.mock("@/app/console/_components/terms-line", () => ({

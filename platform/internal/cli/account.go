@@ -16,6 +16,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/account"
 	accountpg "github.com/garamsh/garam-server/platform/internal/account/postgres"
+	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/photo"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -89,6 +90,7 @@ func newAccountDeletionCommand() *cobra.Command {
 			if len(from.erased) > 0 && !from.lost {
 				return errorx.New(errorx.KindInvalidArgument, "--erased is for --lost: what was saved names who was erased")
 			}
+			cmd.SetContext(orgchange.ByGaram(cmd.Context()))
 			pool, err := openPool(cmd.Context())
 			if err != nil {
 				return err
@@ -106,6 +108,7 @@ func newAccountDeletionCommand() *cobra.Command {
 		Short: "Write what a database says of the deletions to a new file, before a backup replaces it",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			cmd.SetContext(orgchange.ByGaram(cmd.Context()))
 			pool, err := openPool(cmd.Context())
 			if err != nil {
 				return err

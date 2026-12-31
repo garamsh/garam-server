@@ -9,8 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/garamsh/garam-server/platform/internal/blob"
 	"github.com/garamsh/garam-server/platform/internal/document"
-	"github.com/garamsh/garam-server/platform/internal/document/blob"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/photo"
 )

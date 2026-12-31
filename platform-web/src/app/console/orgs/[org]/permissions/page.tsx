@@ -1,15 +1,10 @@
-import type { Metadata } from "next";
-
+import { CONSOLE_METADATA } from "@/lib/console-metadata";
 import { getOrg } from "@/features/orgs";
-import { readLocale } from "@/lib/locale-server";
-import { translator } from "@/lib/messages";
 
 import { ConsoleRules } from "../../../_components/permissions/screens";
 
 /** Head metadata for the permissions route, in the request's language. */
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: translator(await readLocale())("permissions.pageTitle") };
-}
+export const metadata = CONSOLE_METADATA;
 
 type Params = { params: Promise<{ org: string }> };
 

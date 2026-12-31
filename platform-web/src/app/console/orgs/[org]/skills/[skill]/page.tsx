@@ -1,14 +1,8 @@
-import type { Metadata } from "next";
-
-import { readLocale } from "@/lib/locale-server";
-import { translator } from "@/lib/messages";
-
 import { SkillsScreen } from "../skills-screen";
+import { CONSOLE_METADATA } from "@/lib/console-metadata";
 
 /** Head metadata for one skill's route; Next.js reads it by name. */
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: translator(await readLocale())("skills.pageTitle") };
-}
+export const metadata = CONSOLE_METADATA;
 
 /** One skill of the organization, by the ID of its page. */
 export default async function SkillPage({

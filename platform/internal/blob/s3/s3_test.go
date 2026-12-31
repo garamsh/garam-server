@@ -1,19 +1,21 @@
 package s3_test
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/garam-server/platform/internal/document/blob"
-	"github.com/garamsh/garam-server/platform/internal/document/blob/s3"
+	"github.com/garamsh/garam-server/platform/internal/blob"
+	"github.com/garamsh/garam-server/platform/internal/blob/s3"
 	"github.com/garamsh/garam/lib/errorx"
 )
 
@@ -36,6 +38,7 @@ func store(t *testing.T, endpoint string, timeout time.Duration) *s3.Store {
 func calls(s blob.Store) map[string]error {
 	ctx := context.Background()
 	_, got := s.Get(ctx, "name")
+	_, streamed := s.Stream(ctx, "name", 1)
 	var listed error
 	for _, err := range s.List(ctx) {
 		listed = err
@@ -43,6 +46,7 @@ func calls(s blob.Store) map[string]error {
 	return map[string]error{
 		"put":    s.Put(ctx, "name", []byte("x")),
 		"get":    got,
+		"stream": streamed,
 		"delete": s.Delete(ctx, []string{"name"}),
 		"list":   listed,
 	}
@@ -76,6 +80,17 @@ func TestStore_FailsInTimeWhenTheStoreStops(t *testing.T) {
 			assert.Less(t, time.Since(started), 10*limit)
 		})
 	}
+	t.Run("a stream that stops midway", func(t *testing.T) {
+		started := time.Now()
+		r, err := store(t, halfway.URL, limit).Stream(context.Background(), "name", 1000)
+		require.NoError(t, err)
+		defer func() { _ = r.Close() }()
+		got, err := io.ReadAll(r)
+		assert.ErrorIs(t, err, context.DeadlineExceeded)
+		assert.Equal(t, errorx.KindUnavailable, errorx.KindOf(err))
+		assert.Equal(t, "part of it", string(got))
+		assert.Less(t, time.Since(started), 10*limit)
+	})
 	t.Run("every call", func(t *testing.T) {
 		started := time.Now()
 		for op, err := range calls(store(t, silent.URL, limit)) {
@@ -174,4 +189,27 @@ func TestStore_NamesWhatADeletionLeft(t *testing.T) {
 	assert.Equal(t, []string{"two"}, left.Names)
 	assert.Equal(t, errorx.KindUnavailable, errorx.KindOf(err))
 	assert.Contains(t, err.Error(), "AccessDenied")
+}
+
+func TestStore_StreamsAnObjectLargerThanItPutsAndGivesTheCallerTheirOwnTime(t *testing.T) {
+	large := bytes.Repeat([]byte{0x5a}, blob.MaxObjectSize+1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", strconv.Itoa(len(large)))
+		_, _ = w.Write(large)
+	}))
+	defer server.Close()
+	const limit = 200 * time.Millisecond
+
+	r, err := store(t, server.URL, limit).Stream(context.Background(), "name", int64(len(large)))
+	require.NoError(t, err)
+	defer func() { _ = r.Close() }()
+	first := make([]byte, 1)
+	_, err = io.ReadFull(r, first)
+	require.NoError(t, err)
+	// Longer than the limit of a call, between two reads.
+	time.Sleep(2 * limit)
+	rest, err := io.ReadAll(r)
+
+	require.NoError(t, err)
+	assert.Len(t, rest, len(large)-1)
 }

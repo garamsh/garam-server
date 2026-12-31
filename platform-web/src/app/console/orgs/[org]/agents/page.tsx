@@ -1,5 +1,4 @@
 import { Bot } from "lucide-react";
-import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Button } from "@garam/design/ui/button";
@@ -17,6 +16,7 @@ import {
   type RegisteredBot,
 } from "@/features/orgs";
 import { Banner } from "@garam/design/components/banner";
+import { CONSOLE_METADATA } from "@/lib/console-metadata";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 
@@ -46,9 +46,7 @@ import {
 } from "../../../_components/bot-states";
 
 /** Head metadata for the agents route; Next.js reads it by name. */
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: translator(await readLocale())("agentPage.list.pageTitle") };
-}
+export const metadata = CONSOLE_METADATA;
 
 type Params = {
   params: Promise<{ org: string }>;

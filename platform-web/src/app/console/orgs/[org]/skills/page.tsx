@@ -1,17 +1,11 @@
-import type { Metadata } from "next";
-
-import { readLocale } from "@/lib/locale-server";
-import { translator } from "@/lib/messages";
-
 import { SkillsScreen } from "./skills-screen";
 import { answered } from "../../../_components/answered";
 import { Remembered } from "../../../_components/remembered";
 import { stamp } from "../../../_components/stamp";
+import { CONSOLE_METADATA } from "@/lib/console-metadata";
 
 /** Head metadata for the skills route; Next.js reads it by name. */
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: translator(await readLocale())("skills.pageTitle") };
-}
+export const metadata = CONSOLE_METADATA;
 
 /** How long the browser may draw the screen again from memory. */
 export const unstable_dynamicStaleTime = 1800;

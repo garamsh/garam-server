@@ -104,7 +104,7 @@ func (s *EventStore) ListChanges(ctx context.Context, org grn.GRN, f listfilter.
 		if err != nil {
 			return nil, errorx.Wrap(err, "stored change event subject", errorx.KindInternal)
 		}
-		e, err := audit.ReconstructChange(subject, audit.Change(row.Change), row.RoleBefore.String, row.RoleAfter.String,
+		e, err := audit.ReconstructChange(subject, audit.Change(row.Change), row.RoleBefore, row.RoleAfter,
 			row.RecordedAt.Time)
 		if err != nil {
 			return nil, err

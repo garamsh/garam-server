@@ -54,10 +54,12 @@ LIMIT sqlc.narg('row_limit');
 -- ListChanges pages an organization's change events, newest first
 -- (ADR-0201).
 -- name: ListChanges :many
-SELECT id, subject_grn, change, role_before, role_after, recorded_at
-FROM audit_change_events
+SELECT old_id::bigint AS id, item::text AS subject_grn, event::text AS change,
+    coalesce(before ->> 'role', '')::text AS role_before, coalesce(after ->> 'role', '')::text AS role_after, at AS recorded_at
+FROM org_changes
 WHERE org_grn = sqlc.arg('org_grn')
+  AND event IN ('org_created', 'member_added', 'member_removed', 'member_role_changed', 'member_suspended', 'member_resumed')
   AND (sqlc.narg('after_at')::timestamptz IS NULL
-       OR (recorded_at, id) < (sqlc.narg('after_at')::timestamptz, sqlc.arg('after_id')::bigint))
-ORDER BY recorded_at DESC, id DESC
+       OR (at, old_id) < (sqlc.narg('after_at')::timestamptz, sqlc.arg('after_id')::bigint))
+ORDER BY at DESC, old_id DESC
 LIMIT sqlc.narg('row_limit');

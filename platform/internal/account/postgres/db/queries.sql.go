@@ -285,6 +285,15 @@ func (q *Queries) EraseBotRunners(ctx context.Context, ownerGrn string) error {
 	return err
 }
 
+const eraseChangeSessions = `-- name: EraseChangeSessions :exec
+UPDATE org_changes SET session_id = NULL WHERE actor_grn = $1::text AND session_id IS NOT NULL
+`
+
+func (q *Queries) EraseChangeSessions(ctx context.Context, userGrn string) error {
+	_, err := q.db.Exec(ctx, eraseChangeSessions, userGrn)
+	return err
+}
+
 const eraseChatMarksOf = `-- name: EraseChatMarksOf :exec
 DELETE FROM org_chat_reads WHERE reader_grn = $1
 `
@@ -794,6 +803,19 @@ func (q *Queries) TryErasing(ctx context.Context, userGrn string) (bool, error) 
 	var pg_try_advisory_lock bool
 	err := row.Scan(&pg_try_advisory_lock)
 	return pg_try_advisory_lock, err
+}
+
+const unnameChangedBots = `-- name: UnnameChangedBots :exec
+UPDATE org_changes c SET item_name = NULL, before = nullif(c.before - 'name', '{}'), after = nullif(c.after - 'name', '{}')
+FROM registered_bots b
+WHERE b.owner_grn = $1 AND c.org_grn = b.org_grn AND c.item = b.grn
+`
+
+// The log of changes stays the organization's. It loses the names of the
+// person's own bots, and the sign-in each line of theirs was made with.
+func (q *Queries) UnnameChangedBots(ctx context.Context, ownerGrn string) error {
+	_, err := q.db.Exec(ctx, unnameChangedBots, ownerGrn)
+	return err
 }
 
 const unnameErrandBots = `-- name: UnnameErrandBots :exec

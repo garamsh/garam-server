@@ -371,7 +371,9 @@ func TestMigrationPublicSkillSource_GoesDownAndUp(t *testing.T) {
 	m, err := migrate.New("file://"+migrationsDir(t), databaseURL)
 	require.NoError(t, err)
 	t.Cleanup(func() { _, _ = m.Close() })
-	require.NoError(t, m.Migrate(publicSourceMigration))
+	// Added by this release's schema, then gone back to the one that
+	// made the columns.
+	require.NoError(t, m.Up())
 	p := connect(t, databaseURL, nil)
 	acme := orgRootGRN("acme")
 	execSQL(t, p, `INSERT INTO orgs (grn, name, created_at, updated_at) VALUES ($1, 'acme', now(), now())`, acme.String())
@@ -383,6 +385,7 @@ func TestMigrationPublicSkillSource_GoesDownAndUp(t *testing.T) {
 	})
 	require.NoError(t, err)
 
+	require.NoError(t, m.Migrate(publicSourceMigration))
 	require.NoError(t, m.Steps(-1), "down")
 	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM org_skill_versions`))
 

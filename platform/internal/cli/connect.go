@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam/lib/errorx"
 )
 
@@ -37,6 +38,9 @@ func PoolConfig(databaseURL string) (*pgxpool.Config, error) {
 		cfg.ConnConfig.RuntimeParams[idleInTransactionParam] =
 			strconv.FormatInt(IdleInTransactionTimeout.Milliseconds(), 10)
 	}
+	// Every connection is told whose writes it carries before it is
+	// used (ADR-0473).
+	cfg.PrepareConn = orgchange.Prepare
 	return cfg, nil
 }
 

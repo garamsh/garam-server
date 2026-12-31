@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 
 import { DescriptionList } from "@/components/description-list";
@@ -16,6 +15,7 @@ import {
   personNames,
   slugFromGrn,
 } from "@/features/orgs";
+import { CONSOLE_METADATA } from "@/lib/console-metadata";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 
@@ -37,9 +37,7 @@ import { InstanceTable, type InstanceRow } from "./_components/instance-table";
 import { UninstallForm } from "./_components/uninstall-form";
 
 /** Head metadata for an installation's route; Next.js reads it by name. */
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: translator(await readLocale())("apps.page.title") };
-}
+export const metadata = CONSOLE_METADATA;
 
 type Params = {
   params: Promise<{ org: string; app: string }>;

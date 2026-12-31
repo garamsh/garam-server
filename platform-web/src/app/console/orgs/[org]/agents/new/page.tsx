@@ -1,5 +1,4 @@
 import { Laptop } from "lucide-react";
-import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Button } from "@garam/design/ui/button";
@@ -18,6 +17,7 @@ import {
   lookupPlaceReport,
   type HostedOperator,
 } from "@/features/orgs";
+import { CONSOLE_METADATA } from "@/lib/console-metadata";
 import { checkPermissions } from "@/lib/permission-check";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
@@ -33,9 +33,7 @@ import { DeclareBotForm } from "./_components/declare-bot-form";
 import { NewAgentWizard } from "./_components/new-agent-wizard";
 
 /** Head metadata for the create-agent route; Next.js reads it by name. */
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: translator(await readLocale())("agentPage.new.pageTitle") };
-}
+export const metadata = CONSOLE_METADATA;
 
 type Params = { params: Promise<{ org: string }> };
 

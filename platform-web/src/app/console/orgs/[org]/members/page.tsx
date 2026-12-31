@@ -1,5 +1,3 @@
-import type { Metadata } from "next";
-
 import { getSession } from "@/features/auth";
 import {
   getOrg,
@@ -11,6 +9,7 @@ import {
   type PendingInvitationList,
   type RefusableRead,
 } from "@/features/orgs";
+import { CONSOLE_METADATA } from "@/lib/console-metadata";
 import { formatTime } from "@/lib/format-time";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
@@ -43,9 +42,7 @@ import { ProjectList } from "./_components/project-list";
 import { readProjectRows } from "./_components/read-project-rows";
 
 /** Head metadata for the members route, in the request's language. */
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: translator(await readLocale())("admin.members.pageTitle") };
-}
+export const metadata = CONSOLE_METADATA;
 
 type Params = {
   params: Promise<{ org: string }>;

@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import { CONSOLE_METADATA } from "@/lib/console-metadata";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 import { roleLabel } from "../../../../_components/role-label";
@@ -36,9 +36,7 @@ import {
 } from "./_components/member-controls";
 
 /** Head metadata for a person's route; Next.js reads it by name. */
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: translator(await readLocale())("people.member.pageTitle") };
-}
+export const metadata = CONSOLE_METADATA;
 
 type Params = { params: Promise<{ org: string; person: string }> };
 
