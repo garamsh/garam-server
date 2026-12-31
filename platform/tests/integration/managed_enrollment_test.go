@@ -178,7 +178,7 @@ func (s *executionStack) racing(t *testing.T, lock string, args []any, send func
 			answers[i] = r
 		}()
 	}
-	awaitLockWaiters(t, s.pool, len(answers))
+	awaitLockWaiters(t, s.pool, tx, len(answers))
 	require.NoError(t, tx.Commit(ctx))
 	wg.Wait()
 	return answers

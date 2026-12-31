@@ -1,6 +1,11 @@
 "use client";
 
-import { unstable_rethrow, useRouter } from "next/navigation";
+import {
+  unstable_rethrow,
+  usePathname,
+  useRouter,
+  useSearchParams,
+} from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 
 import { Rows } from "@garam/design/components/rows-loading";
@@ -10,11 +15,16 @@ import type { Tab } from "@garam/design/permissions/head.tsx";
 import { RuleList } from "@garam/design/permissions/list.tsx";
 import type { RuleDraft } from "@garam/design/permissions/editor.tsx";
 import type { Effect } from "@garam/design/permissions/port.ts";
-import { RuleView } from "@garam/design/permissions/rule.tsx";
+import {
+  RULE_TABS,
+  RuleView,
+  type RuleTab,
+} from "@garam/design/permissions/rule.tsx";
 import { TryRules } from "@garam/design/permissions/try-rules.tsx";
 import { useRead } from "@garam/design/skills/env.tsx";
 import type { TrialQuestion } from "@garam/design/permissions/trial.tsx";
 
+import { useAddressChoice } from "@/hooks/use-address";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { NEW_ITEM, orgHref } from "../navigation";
@@ -66,8 +76,23 @@ export function ConsoleRules({ org }: { org: string }) {
   );
 }
 
+// The rule's open tab is in the address (`?tab=`), as every detail's is.
+function useRuleTabs() {
+  const [shown, show] = useAddressChoice("tab", RULE_TABS, "permissions");
+  const path = usePathname();
+  const query = useSearchParams();
+  const href = (tab: RuleTab) => {
+    const next = new URLSearchParams(query?.toString());
+    if (tab === "permissions") next.delete("tab");
+    else next.set("tab", tab);
+    return next.size ? `${path}?${next}` : (path ?? "");
+  };
+  return { shown, href, show };
+}
+
 export function ConsoleRule({ org, rule }: { org: string; rule: string }) {
   const to = useAddresses(org);
+  const tabs = useRuleTabs();
   return (
     <Frame>
       <RuleView
@@ -77,6 +102,7 @@ export function ConsoleRule({ org, rule }: { org: string; rule: string }) {
         back={to.list}
         edit={() => to.edit(rule)}
         test={() => to.test(rule)}
+        tabs={tabs}
       />
     </Frame>
   );

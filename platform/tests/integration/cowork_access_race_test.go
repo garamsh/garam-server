@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -34,13 +35,11 @@ func (f *accessFeed) restrict(id string, managers ...string) {
 	require.NoError(f.t, err)
 }
 
-// waiting waits until a backend of the case's database waits on a lock.
-func (f *accessFeed) waiting() {
+// waiting waits until a write queues behind held.
+func (f *accessFeed) waiting(held pgx.Tx) {
 	f.t.Helper()
-	require.Eventually(f.t, func() bool {
-		return countRows(f.t, f.pool, `SELECT count(*) FROM pg_stat_activity
-			WHERE datname = current_database() AND wait_event_type = 'Lock'`) > 0
-	}, 10*time.Second, 5*time.Millisecond, "the second write waits for the first")
+	require.Eventually(f.t, func() bool { return queuedCount(f.t, f.pool, held) > 0 },
+		10*time.Second, 5*time.Millisecond, "the second write waits for the first")
 }
 
 // TestCoworkAccess_ATeamAndAMemberLeavingTogetherLeaveAManager holds
@@ -82,7 +81,7 @@ func TestCoworkAccess_ATeamAndAMemberLeavingTogetherLeaveAManager(t *testing.T) 
 	require.NoError(t, err)
 	deleted := make(chan error, 1)
 	go func() { deleted <- orgs.DeleteGroup(ctx, team) }()
-	f.waiting()
+	f.waiting(leaving)
 	require.NoError(t, leaving.Commit(ctx))
 	require.ErrorIs(t, <-deleted, org.ErrGroupManagesPage, "the team is by then the only manager")
 	assert.Equal(t, 1, managed())
@@ -134,7 +133,7 @@ func TestCoworkAccess_ADeleteTakesOnlyTheSubtreeItWasAskedAbout(t *testing.T) {
 		require.NoError(t, err)
 		removed := make(chan error, 1)
 		go func() { removed <- remove() }()
-		f.waiting()
+		f.waiting(restricting)
 		require.NoError(t, restricting.Commit(ctx))
 		return <-removed
 	}
@@ -238,7 +237,7 @@ func TestCoworkAccess_AMemberChangeTakesThePagesLockBeforeARow(t *testing.T) {
 			require.NoError(t, err)
 			done := make(chan error, 1)
 			go func() { done <- f.memberChanges()[name](ctx) }()
-			f.waiting()
+			f.waiting(held)
 			_, err = held.Exec(ctx, `SELECT policy_outbox_mark(t, i) FROM (VALUES ('Iam::Bot', $1::text), ('Iam::User', $2),
 				('Iam::Team', $3), ('Iam::Org', $4)) v (t, i)`, raceBot, raceOther, raceTeam, outboxOrg)
 			require.NoError(t, err, "the list marks whom it names")

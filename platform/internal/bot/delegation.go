@@ -329,9 +329,11 @@ func (s *service) placedServices(ctx context.Context, device, bot grn.GRN) ([]de
 // name: another iam action is refused until it is added here.
 // Commenting on a page is one of its own beside writing it (ADR-0388),
 // and the reads of the organization are those its contacts take
-// (ADR-0394 decision 4).
+// (ADR-0394 decision 4), and a task's two its tasks' (ADR-0467 decision
+// 8).
 var garamActions = []string{
 	message.ActionSend, document.ActionRead, document.ActionComment, document.ActionWrite,
+	org.ActionTaskRead, org.ActionTaskWrite,
 	org.ActionOrgMemberList, org.ActionBotRead, org.ActionGroupRead, org.ActionGroupMemberList, org.ActionPresenceRead,
 }
 

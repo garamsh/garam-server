@@ -146,7 +146,7 @@ func TestOperatorLockOrder_AKeyWithdrawalAndAnExchangeSweepingItsTokensBothCompl
 	parked := parkOn(t, p, "park-withdrawal", "park-exchange")
 	withdrawn := make(chan error, 1)
 	go func() { withdrawn <- store.RevokeKey(ctx, subject, key.KID) }()
-	awaitLockWaiters(t, p, 1)
+	awaitLockWaiters(t, p, parked, 1)
 	type exchange struct {
 		token *operator.Token
 		err   error
@@ -156,7 +156,7 @@ func TestOperatorLockOrder_AKeyWithdrawalAndAnExchangeSweepingItsTokensBothCompl
 		token, err := svc.ExchangeAssertion(ctx, testSource, subject, freshAssertion(t, successorKey, subject), nil)
 		exchanged <- exchange{token, err}
 	}()
-	awaitLockWaiters(t, p, 2)
+	awaitLockWaiters(t, p, parked, 2)
 	require.NoError(t, parked.Rollback(ctx))
 
 	require.NoError(t, receive(t, withdrawn), "the withdrawal completes")
@@ -168,17 +168,13 @@ func TestOperatorLockOrder_AKeyWithdrawalAndAnExchangeSweepingItsTokensBothCompl
 }
 
 // awaitSettled returns once n of the calls under test have each
-// returned or are waiting on a lock. A call the order under test keeps
-// from waiting returns rather than queueing, so the same steps drive
-// the interleaving with that order and without it.
-func awaitSettled(t *testing.T, p *pgxpool.Pool, n int, returned ...func() bool) {
+// returned or queue behind the transactions held. A call the order
+// under test keeps from waiting returns rather than queueing, so the
+// same steps drive the interleaving with that order and without it.
+func awaitSettled(t *testing.T, p *pgxpool.Pool, held []pgx.Tx, n int, returned ...func() bool) {
 	t.Helper()
 	require.Eventually(t, func() bool {
-		var settled int
-		if err := p.QueryRow(context.Background(),
-			`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&settled); err != nil {
-			return false
-		}
+		settled := queuedCount(t, p, held...)
 		for _, r := range returned {
 			if r() {
 				settled++
@@ -247,13 +243,13 @@ func TestOperatorLockOrder_AnAudiencesDeletionAndAnExchangeSweepingTokensNamingI
 	parked := parkOn(t, p, "park-deletion", "park-exchange")
 	deleted := make(chan error, 1)
 	go func() { deleted <- store.Delete(ctx, audience) }()
-	awaitSettled(t, p, 1, returned(deleted))
+	awaitSettled(t, p, []pgx.Tx{parked}, 1, returned(deleted))
 	exchanged := make(chan exchange, 1)
 	go func() {
 		token, err := svc.ExchangeAssertion(ctx, testSource, subject, freshAssertion(t, private, subject), nil)
 		exchanged <- exchange{token, err}
 	}()
-	awaitSettled(t, p, 2, returned(deleted), returned(exchanged))
+	awaitSettled(t, p, []pgx.Tx{parked}, 2, returned(deleted), returned(exchanged))
 	require.NoError(t, parked.Rollback(ctx))
 
 	require.NoError(t, receive(t, deleted), "the audience's deletion completes")
@@ -299,10 +295,10 @@ func TestOperatorLockOrder_TheDeletionsOfAClientAndOfItsAudienceBothComplete(t *
 	parked := parkOn(t, p, "park-audience", "park-client")
 	audienceDeleted := make(chan error, 1)
 	go func() { audienceDeleted <- store.Delete(ctx, audience) }()
-	awaitSettled(t, p, 1, returned(audienceDeleted))
+	awaitSettled(t, p, []pgx.Tx{parked}, 1, returned(audienceDeleted))
 	clientDeleted := make(chan error, 1)
 	go func() { clientDeleted <- store.Delete(ctx, subject) }()
-	awaitSettled(t, p, 2, returned(audienceDeleted), returned(clientDeleted))
+	awaitSettled(t, p, []pgx.Tx{parked}, 2, returned(audienceDeleted), returned(clientDeleted))
 	require.NoError(t, parked.Rollback(ctx))
 
 	require.NoError(t, receive(t, audienceDeleted), "the audience's deletion completes")
@@ -397,7 +393,7 @@ func TestOperatorLockOrder_TwoExchangesOfOneOperatorTrimmingAndSweepingTheSameTo
 		token, err := svc.ExchangeAssertion(ctx, testSource, subject, freshAssertion(t, sweepingPrivate, subject), nil)
 		sweepExchanged <- exchange{token, err}
 	}()
-	awaitSettled(t, p, 2, returned(sweepExchanged))
+	awaitSettled(t, p, []pgx.Tx{issuanceHolder, parked}, 2, returned(sweepExchanged))
 	require.NoError(t, issuanceHolder.Rollback(ctx))
 	require.Eventually(t, func() bool {
 		for _, pid := range blockedBy(t, p, backendPID(t, parked)) {
@@ -466,13 +462,13 @@ func TestOperatorLockOrder_AnOrganizationDeletionAndAnExchangeNamingAnAudienceBo
 			require.NoError(t, err)
 			deleted := make(chan error, 1)
 			go func() { deleted <- deleteOrg(ctx, orgs, orgRootGRN("acme")) }()
-			awaitSettled(t, p, 1, returned(deleted))
+			awaitSettled(t, p, []pgx.Tx{parked}, 1, returned(deleted))
 			exchanged := make(chan exchange, 1)
 			go func() {
 				token, err := svc.ExchangeAssertion(ctx, testSource, client, freshAssertion(t, private, client), &audience)
 				exchanged <- exchange{token, err}
 			}()
-			awaitSettled(t, p, 2, returned(deleted), returned(exchanged))
+			awaitSettled(t, p, []pgx.Tx{parked}, 2, returned(deleted), returned(exchanged))
 			require.NoError(t, parked.Rollback(ctx))
 
 			require.NoError(t, receive(t, deleted), "the organization's deletion completes rather than deadlocking")
@@ -545,12 +541,12 @@ func TestOperatorLockOrder_AnAudiencesDeletionAndAWriterOfTheClientsTokensBothCo
 			parked := parkOn(t, p, "hold-deletion", "park-writer")
 			deleted := make(chan error, 1)
 			go func() { deleted <- store.Delete(ctx, audience) }()
-			awaitSettled(t, p, 1, returned(deleted))
+			awaitSettled(t, p, []pgx.Tx{parked}, 1, returned(deleted))
 			written := make(chan error, 1)
 			go func() {
 				written <- write(ctx, t, subject{store: store, client: client, private: private, key: key})
 			}()
-			awaitSettled(t, p, 2, returned(deleted), returned(written))
+			awaitSettled(t, p, []pgx.Tx{parked}, 2, returned(deleted), returned(written))
 			require.NoError(t, parked.Rollback(ctx))
 
 			require.NoError(t, receive(t, deleted), "the audience's deletion completes")
@@ -626,13 +622,13 @@ func TestOperatorLockOrder_AnAudiencesDeletionAndAnExchangeHoldingNoTokenItWaits
 			parked := parkOn(t, p, "b-park")
 			deleted := make(chan error, 1)
 			go func() { deleted <- store.Delete(ctx, audience) }()
-			awaitSettled(t, p, 1, returned(deleted))
+			awaitSettled(t, p, []pgx.Tx{parked}, 1, returned(deleted))
 			exchanged := make(chan exchange, 1)
 			go func() {
 				token, err := keyService(store).ExchangeAssertion(ctx, testSource, client, freshAssertion(t, private, client), nil)
 				exchanged <- exchange{token, err}
 			}()
-			awaitSettled(t, p, 2, returned(deleted), returned(exchanged))
+			awaitSettled(t, p, []pgx.Tx{parked}, 2, returned(deleted), returned(exchanged))
 			require.NoError(t, parked.Rollback(ctx))
 
 			require.NoError(t, receive(t, deleted), "the audience's deletion completes")
