@@ -450,6 +450,11 @@ conversation and no other
   completed with `chat.NoticeNotAllowed` and the poll claims the next.
   A decision that cannot be had gives the turn back with its attempt
   (`UnclaimTurn`).
+- **An answer ends its turn.** The transaction that keeps the bot's
+  reply completes the turn, so one that has its answer is not handed out
+  again to a process that stopped before its next poll
+  ([ADR-0486](./adr/0486-a-bots-answer-ends-its-chat-turn.md)). That
+  poll's cursor still acknowledges a turn that got no answer.
 - **No turn ends in silence.** A turn acknowledged with no reply, or
   one that spent its three attempts (`EndSpentTurns`, run by each poll
   before it claims), is answered with `chat.NoticeUnanswered`. A notice

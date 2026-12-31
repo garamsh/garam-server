@@ -549,7 +549,8 @@ The rest of the shell, and where each part is decided:
 - **A failure below the shell** renders
   `platform-web/src/app/console/error.tsx`, which says what happened in
   words and offers the error's digest as a reference, never the thrown
-  message. `notFound()` and any console address no route serves render
+  message. A screen whose connection was lost says that, and is read
+  again by itself once the connection is back. `notFound()` and any console address no route serves render
   `platform-web/src/app/console/not-found.tsx` inside the shell.
 
 What a section can do differs, and the difference is the state of the

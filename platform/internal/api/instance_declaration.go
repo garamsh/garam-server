@@ -202,7 +202,7 @@ func (s *Server) GetInstanceDeclaration(w http.ResponseWriter, r *http.Request, 
 
 // DeleteInstanceDeclaration tombstones a declaration, which has the
 // connector delete its object.
-func (s *Server) DeleteInstanceDeclaration(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug, instanceSlug apigen.InstanceSlug, id apigen.DeclarationID) {
+func (s *Server) DeleteInstanceDeclaration(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug, instanceSlug apigen.InstanceSlug, id apigen.DeclarationID, _ apigen.DeleteInstanceDeclarationParams) {
 	g, declarations, err := s.declarationCall(r, orgSlug, installationSlug, instanceSlug, true)
 	if err != nil {
 		writeError(w, err)

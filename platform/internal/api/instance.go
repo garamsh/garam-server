@@ -241,6 +241,26 @@ func (s *Server) DeleteInstance(w http.ResponseWriter, r *http.Request, orgSlug 
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// ForgetInstanceBotRuns has the instance be one that never named the runs
+// of its bots, for an earlier connector put back in its place (ADR-0475
+// decision 3). No bot asks it: it takes a person's session alone.
+func (s *Server) ForgetInstanceBotRuns(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug, instanceSlug apigen.InstanceSlug) {
+	if s.runs == nil {
+		writeError(w, errNoBotRuns)
+		return
+	}
+	_, i, _, err := s.instanceInstallationCall(r, orgSlug, installationSlug, instanceSlug, org.ActionInstanceUpdate)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.runs.ForgetInstance(r.Context(), i.Organization, i.GRN); err != nil {
+		writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // namesRunsSince answers since when each of the instances names the runs
 // of its bots (ADR-0475 decision 3).
 func (s *Server) namesRunsSince(ctx context.Context, instances ...*app.Instance) (map[grn.GRN]time.Time, error) {

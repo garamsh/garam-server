@@ -10,35 +10,72 @@ output-options:
   # until each one's handler lands.
   exclude-operation-ids:
     - allowStaffAccess
+    - answerBotEmailSend
+    - answerConnectionCall
+    - askForEmailDomain
+    - callBotConnectionTool
     - changeStaffAccess
+    - checkEmailDomain
+    - confirmEmailAddress
     - confirmTask
+    - connectEmailDomain
     - createBotAutomation
     - createBotWait
     - deleteBotAutomation
+    - deleteBotEmail
+    - deleteBotEmailThread
     - deleteBotWait
     - endStaffAccess
-    - forgetInstanceBotRuns
+    - forwardEmailAddress
+    - getBotAnswerer
     - getBotAutomation
+    - getBotAutomationPages
+    - getBotEmail
+    - getBotEmailAttachment
+    - getBotEmailRunPage
+    - getBotEmailSend
+    - getBotEmailSendAttachment
+    - getBotEmailThread
     - getBotRun
     - getBotWork
+    - getConnectionCall
+    - getEmailAddress
+    - getEmailDomain
     - getOrgBotWork
+    - giveEmailAddress
     - giveTaskToMyBot
     - linkTask
     - listBotAutomations
+    - listBotConnectionTools
+    - listBotConnections
+    - listBotEmailRunPages
+    - listBotEmailSends
+    - listBotEmailThreads
     - listBotInbox
     - listBotRuns
-    - listBotTasks
     - listBotWaits
+    - listEmailAddresses
+    - listEmailDomains
     - listMyInbox
-    - listMyTasks
     - listOrgServices
     - listStaffGrants
-    - listTasks
+    - listUnownedEmail
     - markBotInbox
     - markMyInbox
+    - nameBotEmailResponsible
     - previewLinks
     - previewMyLinks
+    - readConnectionCall
+    - removeBotConnection
+    - removeEmailDomain
+    - removeEmailReturn
     - restartBotRun
+    - restoreBotEmail
+    - sendBotEmail
+    - setBotAnswerer
+    - setBotAutomationPages
+    - setBotConnection
+    - setBotEmail
     - setOrgService
     - stopBotRun
     - takeTaskFromMyBot
