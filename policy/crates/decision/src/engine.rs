@@ -201,11 +201,10 @@ impl Engine {
         }
         let add = |set: &mut PolicySet, own: &[Policy]| {
             own.iter().try_for_each(|policy| {
-                set.add(policy.clone())
-                    .map_err(|error| Error::Composition {
-                        policy: policy.id().to_string(),
-                        source: error.into(),
-                    })
+                set.add(policy.clone()).map_err(|error| Error::Composition {
+                    policy: policy.id().to_string(),
+                    source: error.into(),
+                })
             })
         };
         let before = if earlier.is_empty() {

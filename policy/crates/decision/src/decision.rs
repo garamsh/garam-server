@@ -68,14 +68,13 @@ impl Decision {
         // A deny with a reason is a `forbid` that matched, one without
         // is that nothing permits.
         let forbidden = |side: &Self| side.outcome == Outcome::Deny && !side.reasons.is_empty();
-        let outcome =
-            if forbidden(&before) || forbidden(&now) || failed(&before) || failed(&now) {
-                Outcome::Deny
-            } else if before.outcome == Outcome::Allow || now.outcome == Outcome::Allow {
-                Outcome::Allow
-            } else {
-                Outcome::Deny
-            };
+        let outcome = if forbidden(&before) || forbidden(&now) || failed(&before) || failed(&now) {
+            Outcome::Deny
+        } else if before.outcome == Outcome::Allow || now.outcome == Outcome::Allow {
+            Outcome::Allow
+        } else {
+            Outcome::Deny
+        };
         let mut reasons: Vec<Reason> = Vec::new();
         for side in [before, now] {
             if side.outcome == outcome {

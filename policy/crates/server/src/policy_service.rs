@@ -343,11 +343,11 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
         question: &Question<'_>,
     ) -> Result<Gathered, ServiceError> {
         match question.action {
-            Some(action) if !question.asked_before.is_empty() => Ok(self.engine.asked_before(
-                gathered,
-                &action.name,
-                question.asked_before,
-            )?),
+            Some(action) if !question.asked_before.is_empty() => {
+                Ok(self
+                    .engine
+                    .asked_before(gathered, &action.name, question.asked_before)?)
+            }
             _ => Ok(gathered),
         }
     }
