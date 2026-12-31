@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -214,7 +215,7 @@ func TestPollBotChat_HandsTheTokensBotItsTurnAfterAcknowledgingTheCursor(t *test
 	c.turns.ready = []chat.Turn{{
 		ID: "turn-1", Cursor: "cursor-1", Attempt: 1, Sender: ada.String(), Message: "message-1",
 		Body: "ping", SentAt: time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC),
-		Context: "context-of-ada-and-a", Continued: true,
+		Context: "context-of-ada-and-a", Continued: true, Run: "0192d1f0-7c3e-7a51-9d6c-1b1c2b0f7a10",
 	}}
 
 	status, _ := c.call(t, chatOf(other, ""), "", "")
@@ -225,10 +226,11 @@ func TestPollBotChat_HandsTheTokensBotItsTurnAfterAcknowledgingTheCursor(t *test
 	require.Equal(t, http.StatusOK, status, string(body))
 	var delivery machinegen.BotChatDelivery
 	require.NoError(t, json.Unmarshal(body, &delivery))
-	named, continued := "context-of-ada-and-a", true
+	named, continued, message := "context-of-ada-and-a", true, "message-1"
+	from, run := "grn:acme/iam/user/ada", uuid.MustParse("0192d1f0-7c3e-7a51-9d6c-1b1c2b0f7a10")
 	claim := "cursor-1"
 	assert.Equal(t, machinegen.BotChatDelivery{Cursor: "cursor-1", ClaimId: &claim, Attempt: 1, Turn: machinegen.BotChatTurn{
-		Id: "turn-1", Conversation: "grn:acme/iam/user/ada", Sender: "grn:acme/iam/user/ada", Message: "message-1",
+		Id: "turn-1", Conversation: &from, Sender: &from, Message: &message, Run: &run,
 		Body: "ping", SentAt: time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC),
 		ContextId: &named, Continued: &continued,
 	}}, delivery)

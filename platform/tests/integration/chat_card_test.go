@@ -27,6 +27,7 @@ import (
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/cli"
@@ -99,7 +100,7 @@ func newCardWorld(t *testing.T, name string) cardWorld {
 	w.issuer, err = identity.NewIssuer(cardAudience, key, sessions, nil,
 		identity.WithDPoP(dpop.NewVerifier(dpoptest.NewStore(nil), nil)),
 		identity.WithBotOwners(registrationpg.New(w.pool, w.docs), orgpg.New(w.pool), botrecordpg.New(w.pool)),
-		identity.WithDevices(apppg.New(w.pool)), identity.WithPlacedBots(botpg.New(w.pool)))
+		identity.WithDevices(apppg.New(w.pool)), identity.WithPlacedBots(botpg.New(w.pool)), identity.WithRuns(botrunpg.New(w.pool)))
 	require.NoError(t, err)
 	for _, who := range []grn.GRN{w.owner, w.sender, w.admin} {
 		token, err := authn.NewToken()

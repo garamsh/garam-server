@@ -64,6 +64,9 @@ type User struct {
 	DelegationDevice   string
 	DelegationSession  string
 	DelegationIssuedAt time.Time
+	// BotRun is the ID of the run that delegated token is for (ADR-0475
+	// decision 3), empty where it names none and for everyone else.
+	BotRun string
 	// Errand is the errand the request is made under, and nil for
 	// everyone else. GRN is then the errand's owner, whose rights are
 	// the most the request may do, and the request is no person's: a

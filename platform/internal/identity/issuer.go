@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/garamsh/garam-server/platform/internal/authn"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/signer"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -111,7 +112,7 @@ func ParseIssuer(raw string) (string, error) {
 // ClaimsSupported are the claims a token of the issuer may carry, as
 // the discovery document lists them (ADR-0334).
 var ClaimsSupported = []string{"iss", "sub", "aud", "iat", "exp", "jti", "sid", "org", "act",
-	"client_id", "scope", "cnf", "auth_time", "nonce", "name"}
+	"client_id", "scope", "cnf", "bot_run", "auth_time", "nonce", "name"}
 
 // ErrSameKey is a second key that is the signing key itself.
 var ErrSameKey = errorx.New(errorx.KindInvalidArgument,
@@ -147,6 +148,9 @@ type Issuer struct {
 	instances Instances
 	// errands reads the run a token is asked for of an errand.
 	errands Errands
+	// runs reads the runs of the bots of organizations, nil where the
+	// issuer is given none.
+	runs botrun.Runs
 	// placed reads whether an organization's declared bot is still
 	// declared, nil where the issuer is given none.
 	placed PlacedBots
@@ -487,8 +491,8 @@ func (i *Issuer) Introspect(ctx context.Context, audience, token, proofKey strin
 		if i.botOwners == nil {
 			return signer.Claims{}, false, nil
 		}
-		claims, _, err := i.acceptBound(ctx, token, proofKey, audience)
-		if errors.Is(err, ErrDelegationRefused) {
+		claims, _, err := i.acceptBound(ctx, token, proofKey, audience, false)
+		if errors.Is(err, ErrDelegationRefused) || errors.Is(err, botrun.ErrOver) || errors.Is(err, botrun.ErrNone) {
 			return signer.Claims{}, false, nil
 		}
 		return claims, err == nil, err

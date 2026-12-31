@@ -46,6 +46,8 @@ type botAssertion struct {
 	Key string
 	// JTI is the assertion's identifier, not yet spent.
 	JTI string
+	// BotRun is the run it is for, empty where it names none.
+	BotRun string
 }
 
 // assertionClaims is an assertion's body.
@@ -55,6 +57,7 @@ type assertionClaims struct {
 	IssuedAt *float64 `json:"iat"`
 	Expires  *float64 `json:"exp"`
 	JTI      string   `json:"jti"`
+	BotRun   *string  `json:"bot_run"`
 	Cnf      struct {
 		JWK json.RawMessage `json:"jwk"`
 	} `json:"cnf"`
@@ -101,6 +104,12 @@ func verifyAssertion(token, audience string, now time.Time) (botAssertion, error
 	if err != nil {
 		return botAssertion{}, ErrInvalidGrant
 	}
+	run := ""
+	if c.BotRun != nil {
+		if run = *c.BotRun; run == "" {
+			return botAssertion{}, ErrInvalidGrant
+		}
+	}
 	var bound jose.JSONWebKey
 	if err := bound.UnmarshalJSON(c.Cnf.JWK); err != nil || !bound.IsPublic() {
 		return botAssertion{}, ErrInvalidGrant
@@ -117,7 +126,7 @@ func verifyAssertion(token, audience string, now time.Time) (botAssertion, error
 	if err != nil {
 		return botAssertion{}, ErrInvalidGrant
 	}
-	return botAssertion{Bot: bot, Bound: boundJKT, Key: signerJKT, JTI: c.JTI}, nil
+	return botAssertion{Bot: bot, Bound: boundJKT, Key: signerJKT, JTI: c.JTI, BotRun: run}, nil
 }
 
 // errNoProofs is an issuer built without [WithDPoP] asked for a
@@ -152,6 +161,9 @@ func (i *Issuer) exchangeForBot(ctx context.Context, req ExchangeRequest, sessio
 		(asserted.Bot.Organization == grn.RootOwner) != (req.Errand != "") {
 		return Exchanged{}, ErrInvalidGrant
 	}
+	if req.Errand != "" && asserted.BotRun != "" {
+		return Exchanged{}, ErrInvalidRequest
+	}
 	lifetime := min(signer.MaxDelegationLifetime, session.ExpiresAt.Sub(now)).Truncate(time.Second)
 	if lifetime < time.Second {
 		return Exchanged{}, ErrInvalidGrant
@@ -173,7 +185,7 @@ func (i *Issuer) exchangeForBot(ctx context.Context, req ExchangeRequest, sessio
 	issued, err := i.IssueDelegation(ctx, Delegation{
 		Owner: session.User, Bot: asserted.Bot, Audience: req.Audience, Scope: scope,
 		ClientID: session.Name, SessionID: session.ID, KeyThumbprint: asserted.Bound, Lifetime: lifetime,
-		Errand: req.Errand, Run: run,
+		Errand: req.Errand, Run: run, BotRun: asserted.BotRun,
 	})
 	return issued, refuseNotDelegable(err)
 }

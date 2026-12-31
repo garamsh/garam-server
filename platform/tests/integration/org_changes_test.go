@@ -28,6 +28,7 @@ import (
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	"github.com/garamsh/garam-server/platform/internal/cli"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
@@ -449,13 +450,13 @@ func TestOrgChanges_ABotsRequestNamesTheBotAndItsOwner(t *testing.T) {
 		deskOrStored{deskSessions{owner: w.owner}, authnpg.NewSessionStore(fixtures)}, nil,
 		identity.WithDPoP(dpop.NewVerifier(dpoptest.NewStore(nil), nil)),
 		identity.WithBotOwners(regs, orgs, records), identity.WithDevices(apppg.New(fixtures)),
-		identity.WithPlacedBots(botpg.New(fixtures)))
+		identity.WithPlacedBots(botpg.New(fixtures)), identity.WithRuns(botrunpg.New(fixtures)))
 	require.NoError(t, err)
 	srv := api.NewServer(userpg.New(strict), orgs, botpg.NewExecutionStore(strict), operatorpg.New(strict), nil,
 		authnpg.NewSessionStore(strict), nil, nil, nil, nil, decisions,
 		cli.NewAuthorityService(strict, decisions),
 		api.Config{SessionTTL: time.Hour, TokenURL: "https://machine.garam.test/oauth/token"}).
-		WithRegistrations(regs).
+		WithRegistrations(regs).WithBotRuns(botrunpg.New(strict)).
 		WithBotRecords(records, botpg.New(strict)).
 		WithIdentity(issuer).
 		WithProducts(productpg.New(strict))
@@ -485,7 +486,7 @@ func TestOrgChanges_ABotsRequestNamesTheBotAndItsOwner(t *testing.T) {
 		key := dpoptest.NewKey(t)
 		issued, err := issuer.IssueDelegation(ctx, identity.Delegation{
 			Owner: w.owner, Bot: b.GRN, Scope: []string{org.ActionProductManage},
-			ClientID: "grn:botchange/iam/instance/one", SessionID: "sid-desk",
+			ClientID: "grn:botchange/iam/instance/one", SessionID: deskSessionID,
 			Audience: delegatedIdentifier, KeyThumbprint: key.Thumbprint(t), Lifetime: signer.MaxDelegationLifetime,
 		})
 		require.NoError(t, err)

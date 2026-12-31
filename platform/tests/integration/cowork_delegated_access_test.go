@@ -38,7 +38,7 @@ func (w *accessWorld) asBot(method, path string, body any, scope ...string) (int
 // ada's desktop.
 func (w *accessWorld) toBot(scope ...string) identity.Delegation {
 	return identity.Delegation{
-		Owner: w.user("ada"), Bot: w.bot.GRN, Scope: scope, ClientID: "grn:acme/iam/instance/one", SessionID: "sid-desk",
+		Owner: w.user("ada"), Bot: w.bot.GRN, Scope: scope, ClientID: "grn:acme/iam/instance/one", SessionID: deskSessionID,
 	}
 }
 

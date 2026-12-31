@@ -18,6 +18,7 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
@@ -263,17 +264,18 @@ func (r switchedRecords) SwitchedOff(ctx context.Context, organization, bot grn.
 // TestCoworkLive_ADelegatedStreamIsClosedOnceATokensSwitchIsOff holds
 // that a stream a bot opened with its delegated token, still allowed by
 // the policy, ends at the next keep-alive once the bot is switched off,
-// its owner suspended, or the session or the key of its device taken,
-// and goes on while none is.
+// its owner suspended, its run ended, or the session or the key of its
+// device taken, and goes on while none is.
 func TestCoworkLive_ADelegatedStreamIsClosedOnceATokensSwitchIsOff(t *testing.T) {
 	prev := api.SetLiveKeepAlive(20 * time.Millisecond)
 	t.Cleanup(func() { api.SetLiveKeepAlive(prev) })
-	const clusterKeyWithdrawn = "the cluster's key is withdrawn"
+	const clusterKeyWithdrawn, runEnded = "the cluster's key is withdrawn", "the run it is for ended"
 	for name, turn := range map[string]func(t *testing.T, d delegatedRead, off, cut, unkeyed *atomic.Bool){
 		"the bot is switched off":     func(_ *testing.T, _ delegatedRead, off, _, _ *atomic.Bool) { off.Store(true) },
 		"the device's session is cut": func(_ *testing.T, _ delegatedRead, _, cut, _ *atomic.Bool) { cut.Store(true) },
 		"the desktop's key is taken":  func(_ *testing.T, _ delegatedRead, _, _, unkeyed *atomic.Bool) { unkeyed.Store(true) },
 		clusterKeyWithdrawn:           func(_ *testing.T, _ delegatedRead, _, _, unkeyed *atomic.Bool) { unkeyed.Store(true) },
+		runEnded:                      func(_ *testing.T, d delegatedRead, _, _, _ *atomic.Bool) { d.runs.end("one") },
 		"the owner is suspended": func(t *testing.T, d delegatedRead, _, _, _ *atomic.Bool) {
 			_, err := d.f.orgs.SuspendMember(testCtx(t), orgGRNOf(d.f.slug), userGRNOf("member-sub"), "")
 			require.NoError(t, err)
@@ -291,7 +293,11 @@ func TestCoworkLive_ADelegatedStreamIsClosedOnceATokensSwitchIsOff(t *testing.T)
 			path := versioned(d.f.path("/cowork/nodes/" + planID + "/live/stream"))
 			req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+path, nil)
 			require.NoError(t, err)
+			d.runs.standing["one"] = botrun.Standing{ID: "one", Kind: botrun.KindOwner}
 			token := d.issue(t)
+			if name == runEnded {
+				token = d.issueRun(t, "one", "iam:document.read")
+			}
 			if name == clusterKeyWithdrawn {
 				d.declared.live = true
 				d.f.allowed[permission{orgGRNOf(d.f.slug), org.ActionDocumentRead}] = true
