@@ -543,6 +543,17 @@ func (s *Store) make(ctx context.Context, org grn.GRN, id uuid.UUID, by task.Act
 				return task.ErrOrg
 			}
 		}
+		if d.Asker != "" {
+			// One who left or was suspended since they asked asks for
+			// nothing: the bot is itself.
+			p, err := t.party(ctx, d.Asker)
+			switch {
+			case errors.Is(err, task.ErrOrg) || err == nil && p.Bot:
+				d.Asker = ""
+			case err != nil:
+				return err
+			}
+		}
 		c, err := task.Make(d, by, assignee, accountable)
 		if err != nil {
 			return err
