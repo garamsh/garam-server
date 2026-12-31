@@ -275,6 +275,8 @@ var feedClassification = map[string]string{
 	"beginBotRun":                      "writes bot_runs, which no trigger watches (ADR-0475)",
 	"renewBotRun":                      "writes bot_runs, which no trigger watches (ADR-0475)",
 	"endBotRun":                        "writes bot_runs, which no trigger watches (ADR-0475)",
+	"forgetInstanceBotRuns":            "deletes from bot_run_places, which no trigger watches (ADR-0475)",
+	"forgetRegisteredBotRuns":          "deletes from bot_run_places, which no trigger watches (ADR-0475)",
 	"reportRegisteredBotPresence":      "writes presence_states, which no trigger watches (ADR-0279)",
 	"recordRegisteredBotAccess":        "writes registered_bot_access_traces, which no trigger watches (ADR-0255)",
 	"checkPermissions":                 "reads", "checkBotPermissions": "reads", "checkCoworkBotRead": "reads", "renameBot": "writes bots.name, which no trigger watches",
