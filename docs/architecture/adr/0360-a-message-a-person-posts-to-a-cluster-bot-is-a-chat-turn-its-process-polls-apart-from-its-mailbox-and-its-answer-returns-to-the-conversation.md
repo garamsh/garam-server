@@ -3,6 +3,8 @@
 > Status: accepted; supersedes ADR-0303 decision 6; amended by
 > [ADR-0475](./0475-a-bots-run-is-a-row-garam-makes-that-says-who-asked-and-whether-outside-words-are-in-it-and-one-rule-over-the-inbox-starts-a-clusters-bot.md)
 > (`pollBotChat` hands out given work and an automation too; not built)
+> and [ADR-0486](./0486-a-bots-answer-ends-its-chat-turn.md) (decision 3:
+> the answer acknowledges the turn)
 > Date: 2026-12-21
 
 Decided by Theo on 2026-12-21, Cupa's confirmation pending. Drafted for
