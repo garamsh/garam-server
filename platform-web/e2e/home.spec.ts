@@ -93,7 +93,7 @@ test.describe("Home", () => {
       settings.getByRole("link", { name: "Permissions" }),
     ).toBeVisible();
     await expect(
-      settings.getByRole("link", { name: "Access log" }),
+      settings.getByRole("link", { name: "Audit log" }),
     ).toBeVisible();
   });
 

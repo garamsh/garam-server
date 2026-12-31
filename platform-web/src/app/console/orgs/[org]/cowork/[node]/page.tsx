@@ -11,8 +11,8 @@ import {
   lookupCoworkSharing,
   lookupCoworkTeams,
   servesPageComments,
+  tasksServed,
 } from "@/features/orgs";
-import { tasksServed } from "@/features/orgs/actions";
 import { readLocale } from "@/lib/locale-server";
 import {
   GaramApiError,

@@ -8,7 +8,7 @@ import { seedMember } from "./seed";
 async function inviteMember(page: Page) {
   await expectHydrated(page);
   await page
-    .getByRole("button", { name: "Invite a member", exact: true })
+    .getByRole("button", { name: "Invite members", exact: true })
     .click();
   const dialog = page.getByRole("dialog", { name: "Invite a member" });
   await dialog.getByRole("combobox", { name: "Role", exact: true }).click();
@@ -26,11 +26,9 @@ test.describe("people", () => {
   }) => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}/members`);
 
-    const members = page.getByRole("group", { name: "Members" });
+    const members = page.getByRole("table", { name: "Members" });
     await expect(
-      members
-        .locator('[data-slot="settings-row"]')
-        .filter({ hasText: signedIn.nickname }),
+      members.locator("tbody tr").filter({ hasText: signedIn.nickname }),
     ).toContainText("Owner");
     // The seeded agent is Agents' to list (ADR-0116).
     await expect(members.getByText(signedIn.agentIdentifier)).toHaveCount(0);
@@ -116,7 +114,7 @@ test.describe("people", () => {
     // by every member, so the page reads the caller's role itself.
     const members = `/console/orgs/${signedIn.orgSlug}/members`;
     const invite = page.getByRole("button", {
-      name: "Invite a member",
+      name: "Invite members",
       exact: true,
     });
 
@@ -146,7 +144,7 @@ test.describe("people", () => {
       expect(await axeViolations(page)).toEqual([]);
 
       await page
-        .getByRole("button", { name: "Invite a member", exact: true })
+        .getByRole("button", { name: "Invite members", exact: true })
         .click();
       await expect(
         page.getByRole("dialog", { name: "Invite a member" }),

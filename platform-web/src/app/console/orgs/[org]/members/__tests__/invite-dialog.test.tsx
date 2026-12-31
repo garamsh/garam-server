@@ -36,7 +36,7 @@ function refused() {
 }
 
 async function open(user: UserEvent) {
-  await user.click(screen.getByRole("button", { name: "Invite a member" }));
+  await user.click(screen.getByRole("button", { name: "Invite members" }));
   return screen.getByRole("dialog", { name: "Invite a member" });
 }
 
