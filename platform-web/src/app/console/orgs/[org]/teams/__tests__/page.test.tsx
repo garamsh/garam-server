@@ -10,6 +10,7 @@ import {
   alice,
   answerPermissionChecks,
   API_URL,
+  engineering,
 } from "@/testing/mocks/handlers";
 import { problem } from "@/testing/mocks/problem";
 import { renderServerComponent } from "@/testing/render";
@@ -298,11 +299,59 @@ describe("teams screen", () => {
     expect(offered[0]).toHaveTextContent(alice.nickname ?? "");
   });
 
+  it("says of a team's block its subteams and its seats, open ones apart", async () => {
+    const seat = (id: string, state: string) => ({
+      id: `grn:acme/iam/seat/${id}`,
+      state,
+      version: 1,
+      name: id,
+      job: "",
+      instructionsShown: false,
+      teams: [{ id: engineering.grn, name: "Engineering" }],
+    });
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/groups`, () =>
+        HttpResponse.json({
+          groups: [
+            engineering,
+            {
+              ...engineering,
+              grn: "grn:acme/iam/group/web",
+              name: "Web",
+              parent: engineering.grn,
+            },
+          ],
+        }),
+      ),
+      http.get(`${API_URL}/v1/orgs/acme/seats`, () =>
+        HttpResponse.json({
+          seats: [seat("n1", "open"), seat("n2", "filled")],
+        }),
+      ),
+    );
+
+    await show();
+
+    const block = await card("Engineering");
+    expect(await within(block).findByText("2 (1 open)")).toBeInTheDocument();
+    expect(within(block).getByText("Web")).toBeInTheDocument();
+    // A subteam has no block of its own until it is looked for.
+    expect(screen.queryByRole("heading", { level: 2, name: "Web" })).toBeNull();
+    await userEvent.type(
+      screen.getByRole("searchbox", { name: "Find teams" }),
+      "web",
+    );
+    expect(await card("Web")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { level: 2, name: "Engineering" }),
+    ).toBeNull();
+  });
+
   it("keeps the view in the address", async () => {
     await show();
     await card("Engineering");
 
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "List" }));
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
 
     expect(push).toHaveBeenCalledWith("/console/orgs/acme/teams?view=list");
   });
@@ -623,7 +672,7 @@ describe("teams screen", () => {
 
     await card("Engineering");
     await waitFor(() =>
-      expect(screen.queryByRole("button", { name: "New team" })).toBeNull(),
+      expect(screen.queryByRole("button", { name: "Create team" })).toBeNull(),
     );
     fireEvent.contextMenu(await card("Engineering"));
 

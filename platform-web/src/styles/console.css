@@ -718,6 +718,17 @@
   tr:last-child {
   border-bottom: 0;
 }
+@media (max-width: 47.99rem) {
+  [data-console-root]:has([data-console-frame]) [data-console-rules] tbody tr {
+    padding-inline: 12px;
+  }
+  /* The date stands at the row's end, off the box's edge as well. */
+  [data-console-root]:has([data-console-frame])
+    [data-console-rules]
+    td[class*="max-md:absolute"] {
+    right: 12px;
+  }
+}
 /* A box in a cell stands on the row's middle, not on the words' baseline. */
 [data-console-root]:has([data-console-frame])
   [data-console-rules]
@@ -761,6 +772,9 @@
     font-size: 13px;
     font-weight: 600;
   }
+  [data-console-root]:has([data-console-frame]) [data-console-rules] thead tr {
+    height: 32px;
+  }
   [data-console-root]:has([data-console-frame])
     [data-console-rules]
     :is(th, td) {
@@ -775,5 +789,229 @@
     > div
     :is(input[type="search"], button[data-slot="dropdown-menu-trigger"]) {
     height: 30px;
+  }
+  [data-console-root]:has([data-console-frame])
+    [data-console-rules]
+    section
+    > div
+    > :has(> input[type="search"]) {
+    flex: 0 1 340px;
+  }
+}
+
+/*
+ * The Teams screen's blocks: every column as wide as the next and every
+ * block of a row as tall, with each row of a block at its own height.
+ */
+[data-console-teams] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+[data-console-teams-head] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+}
+[data-console-teams-head] h1 {
+  margin-right: auto;
+  font-size: 21px;
+  font-weight: 650;
+  line-height: 28px;
+}
+[data-console-teams-head] > button {
+  height: 44px;
+  padding: 0 15px;
+  border-radius: 5px;
+  background: var(--console-act);
+  color: white;
+  font-size: 15px;
+  font-weight: 600;
+}
+[data-console-teams-head] [role="group"] {
+  display: flex;
+  height: 44px;
+  order: 3;
+  margin-top: 12px;
+}
+[data-console-teams-head] [role="group"] button {
+  padding: 0 12px;
+  border: 1px solid var(--console-line);
+  background: var(--console-panel);
+  color: var(--muted-foreground);
+}
+[data-console-teams-head] [role="group"] button + button {
+  margin-left: -1px;
+}
+[data-console-teams-head] [role="group"] button:first-child {
+  border-radius: 5px 0 0 5px;
+}
+[data-console-teams-head] [role="group"] button:last-child {
+  border-radius: 0 5px 5px 0;
+}
+[data-console-teams-head] [role="group"] button[aria-pressed="true"] {
+  position: relative;
+  border-color: var(--console-act);
+  background: color-mix(in oklab, var(--console-act) 8%, var(--console-panel));
+  color: var(--console-link);
+  font-weight: 600;
+}
+/* The break between the head's row and the search's. */
+[data-console-teams-head] > span {
+  order: 1;
+  width: 100%;
+}
+[data-console-teams-head] [data-console-find] {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+  order: 2;
+  margin-top: 12px;
+}
+[data-console-teams-head] [data-console-find] input {
+  height: 44px;
+  padding-left: 36px;
+  border-radius: 4px;
+  background: var(--console-panel);
+  font-size: 15px;
+}
+[data-console-teams-list],
+[data-console-teams] > section {
+  overflow: hidden;
+  border: 1px solid var(--console-line);
+  border-radius: 5px;
+  background: var(--console-panel);
+  --status-surface: var(--console-panel);
+}
+[data-console-teams] > section {
+  padding: 8px 10px 0;
+}
+[data-console-blocks] {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+[data-console-blocks] > li {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  grid-template-rows: 26px 22px 34px auto;
+  padding: 14px 16px 10px;
+  border: 1px solid var(--console-line);
+  border-radius: 5px;
+  background: var(--console-panel);
+  --status-surface: var(--console-panel);
+}
+[data-console-blocks] > li > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+[data-console-blocks] h2 {
+  min-width: 0;
+  flex: 1;
+  font-size: 16px;
+  font-weight: 600;
+}
+[data-console-blocks] h2 button {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--console-link);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-console-blocks] h2 button:focus-visible {
+  border-radius: 3px;
+  outline: none;
+  box-shadow: 0 0 0 2px var(--console-act);
+}
+/* The whole block opens its team; its menu stays above that. */
+[data-console-blocks] h2 button::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+[data-console-blocks] h2 + span {
+  position: relative;
+}
+[data-console-blocks] p {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 14.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-console-faces] {
+  display: flex;
+  height: 28px;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  color: var(--muted-foreground);
+}
+[data-console-blocks] dl {
+  margin: 24px -16px 0;
+  padding: 6px 16px 0;
+  border-top: 1px solid var(--console-line);
+}
+[data-console-blocks] dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  font-size: 14.5px;
+  line-height: 28px;
+}
+[data-console-blocks] dt,
+[data-console-blocks] dd[data-none] {
+  color: var(--muted-foreground);
+}
+[data-console-blocks] dd {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (min-width: 48rem) {
+  [data-console-teams-head] > button {
+    height: 32px;
+    padding: 0 13px;
+    font-size: 13.5px;
+  }
+  [data-console-teams-head] [role="group"] {
+    height: 32px;
+    order: 0;
+    margin-top: 0;
+  }
+  [data-console-teams-head] [data-console-find] {
+    flex: 0 1 340px;
+  }
+  [data-console-teams-head] [data-console-find] input {
+    height: 30px;
+    font-size: 13.5px;
+  }
+  [data-console-blocks] {
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  }
+  [data-console-blocks] > li {
+    grid-template-rows: 22px 20px 30px auto;
+    padding: 12px 14px 8px;
+  }
+  [data-console-blocks] h2 {
+    font-size: 14.5px;
+  }
+  [data-console-blocks] p {
+    font-size: 13px;
+  }
+  [data-console-blocks] dl {
+    margin: 20px -14px 0;
+    padding: 6px 14px 0;
+  }
+  [data-console-blocks] dl > div {
+    font-size: 13px;
+    line-height: 26px;
   }
 }
