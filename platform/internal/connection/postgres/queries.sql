@@ -61,7 +61,7 @@ SET scopes = EXCLUDED.scopes, connected_by = EXCLUDED.connected_by,
     sealed_access_token = EXCLUDED.sealed_access_token,
     access_expires_at = EXCLUDED.access_expires_at,
     sealed_refresh_token = EXCLUDED.sealed_refresh_token, account = EXCLUDED.account,
-    called = EXCLUDED.called, number = connections.number + 1, updated_at = now();
+    called = EXCLUDED.called, number = nextval('connection_numbers'), updated_at = now();
 
 -- name: UpdateConnectionTokens :exec
 UPDATE connections
@@ -172,3 +172,7 @@ SET tools = @tools, read_at = @read_at::timestamptz, claimed_at = NULL
 FROM connections c
 WHERE t.org_grn = @org_grn AND t.name = @name
   AND c.org_grn = t.org_grn AND c.name = t.name AND c.number = @number;
+
+-- name: ReleaseConnectionTools :exec
+UPDATE connection_tools SET claimed_at = @released_to::timestamptz
+WHERE org_grn = @org_grn AND name = @name AND claimed_at = @claimed::timestamptz;

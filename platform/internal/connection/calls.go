@@ -1,12 +1,15 @@
 package connection
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"regexp"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -19,6 +22,9 @@ const (
 	DefaultCallsPerMinute = 120
 	// toolsStale is how old a tools' list is when it is read again.
 	toolsStale = 10 * time.Minute
+	// toolsSoonest is how soon a list is read again at the earliest,
+	// after it was read or after a reading of it failed.
+	toolsSoonest = 30 * time.Second
 	// toolsClaim is how long one replica's reading keeps the others from
 	// reading the same list: longer than a listing lasts.
 	toolsClaim = 2 * time.Minute
@@ -29,6 +35,12 @@ const (
 	// 5 cuts one.
 	maxTools      = 128
 	maxToolsBytes = 1 << 20
+	// keepWithin bounds keeping what a renewal was answered.
+	keepWithin = 5 * time.Second
+	// callWithin bounds a call, the wait for the connection's lock
+	// included. A renewal begun at its end outlasts it, so the whole is
+	// two minutes at most.
+	callWithin = 2*time.Minute - providerTimeout - keepWithin
 )
 
 // toolNamePattern is a tool's name as bot interface 12's TOOLS-1 takes
@@ -44,7 +56,8 @@ type ToolList struct {
 
 // Tools answers the tools of a connection whose service garam calls,
 // reading them again where the list is 10 minutes old. A list that
-// cannot be read again is answered as it was.
+// cannot be read again is answered as it was, and one never read is an
+// error.
 func (s *Service) Tools(ctx context.Context, org grn.GRN, name string) ([]Tool, error) {
 	r, p, err := s.called(ctx, org, name)
 	if err != nil {
@@ -58,11 +71,20 @@ func (s *Service) Tools(ctx context.Context, org grn.GRN, name string) ([]Tool, 
 		return list.Tools, nil
 	}
 	read, ok, err := s.readTools(ctx, r, p, s.now().Add(-toolsStale))
-	switch {
-	case ok:
+	if ok {
 		return read, nil
-	case err != nil && list.ReadAt.IsZero():
+	}
+	if err == nil {
+		// Another is reading it, or has just done so.
+		if list, err = s.store.ToolList(ctx, org, name); err != nil {
+			return nil, err
+		}
+	}
+	switch {
+	case list.ReadAt.IsZero() && err != nil:
 		return nil, err
+	case list.ReadAt.IsZero():
+		return nil, ErrProviderUnavailable
 	case err != nil:
 		s.logger.WarnContext(ctx, "app connection tools were not read again", slog.String("org", org.String()),
 			slog.String("connection", name), slog.String("reason", reasonOf(err)))
@@ -71,7 +93,8 @@ func (s *Service) Tools(ctx context.Context, org grn.GRN, name string) ([]Tool, 
 }
 
 // Tool answers the connection's tool of that name. One that is not in
-// the list is looked for once more in a list read again.
+// the list is looked for once more in a list read again, where the list
+// is not too new for that.
 func (s *Service) Tool(ctx context.Context, org grn.GRN, name, tool string) (Tool, bool, error) {
 	tools, err := s.Tools(ctx, org, name)
 	if err != nil {
@@ -84,7 +107,7 @@ func (s *Service) Tool(ctx context.Context, org grn.GRN, name, tool string) (Too
 	if err != nil {
 		return Tool{}, false, err
 	}
-	read, _, err := s.readTools(ctx, r, p, s.now())
+	read, _, err := s.readTools(ctx, r, p, s.now().Add(-toolsSoonest))
 	if err != nil {
 		return Tool{}, false, err
 	}
@@ -105,18 +128,20 @@ func toolNamed(tools []Tool, name string) (Tool, bool) {
 // once the caller has decided that bot may make it. An error means that
 // nothing was asked of the service; past the bot's calls a minute it is
 // *operator.Exceeded. A token the service refuses is renewed once and
-// the call made again.
+// the call made again, unless the connection was made again meanwhile.
 func (s *Service) Call(ctx context.Context, org grn.GRN, name string, bot grn.GRN, tool string,
 	arguments json.RawMessage) (Answer, error) {
 	never := Answer{Outcome: CallNeverHandedOver}
-	_, p, err := s.called(ctx, org, name)
+	ctx, cancel := context.WithTimeout(ctx, callWithin)
+	defer cancel()
+	r, p, err := s.called(ctx, org, name)
 	if err != nil {
 		return never, err
 	}
 	if err := s.callLimit.Check(org.String() + "\x00" + name + "\x00" + bot.String()); err != nil {
 		return never, err
 	}
-	token, err := s.AccessToken(ctx, org, name)
+	token, err := s.tokenFor(ctx, r, "")
 	if err != nil {
 		return never, err
 	}
@@ -124,7 +149,7 @@ func (s *Service) Call(ctx context.Context, org grn.GRN, name string, bot grn.GR
 	if !answer.TokenRefused {
 		return answer, nil
 	}
-	renewed, err := s.renewRefused(ctx, org, name, token.AccessToken)
+	renewed, err := s.tokenFor(ctx, r, token.AccessToken)
 	if err != nil {
 		// The service refused the call, so it did nothing, whatever came
 		// of the renewal.
@@ -150,7 +175,7 @@ func (s *Service) called(ctx context.Context, org grn.GRN, name string) (Record,
 		return Record{}, Provider{}, err
 	}
 	p, ok := s.providers[r.Provider]
-	if !ok || p.MCP == nil {
+	if !ok || p.MCP == nil || !r.Called {
 		return Record{}, Provider{}, ErrNotFound
 	}
 	if s.caller == nil {
@@ -160,20 +185,32 @@ func (s *Service) called(ctx context.Context, org grn.GRN, name string) (Record,
 }
 
 // readTools reads r's tools where the list was last read before since
-// and no other replica is reading it, and answers whether it did.
-func (s *Service) readTools(ctx context.Context, r Record, p Provider, since time.Time) ([]Tool, bool, error) {
+// and no other replica is reading it, and answers whether it did. A
+// reading that fails lets go of its claim.
+func (s *Service) readTools(ctx context.Context, r Record, p Provider, since time.Time) (_ []Tool, _ bool, err error) {
 	now := s.now()
 	claimed, err := s.store.ClaimToolRead(ctx, r.Org, r.Name, since, now.Add(-toolsClaim), now)
 	if err != nil || !claimed {
 		return nil, false, err
 	}
-	token, err := s.AccessToken(ctx, r.Org, r.Name)
+	defer func() {
+		if err == nil {
+			return
+		}
+		kept, cancel := context.WithTimeout(context.WithoutCancel(ctx), keepWithin)
+		defer cancel()
+		// Held as a claim that lapses once it may be tried again.
+		if e := s.store.ReleaseToolRead(kept, r.Org, r.Name, now, now.Add(toolsSoonest-toolsClaim)); e != nil {
+			err = errors.Join(err, e)
+		}
+	}()
+	token, err := s.tokenFor(ctx, r, "")
 	if err != nil {
 		return nil, false, err
 	}
 	tools, err := s.caller.Tools(ctx, endpointOf(p, token.AccessToken))
 	if errors.Is(err, ErrTokenRefused) {
-		if token, err = s.renewRefused(ctx, r.Org, r.Name, token.AccessToken); err != nil {
+		if token, err = s.tokenFor(ctx, r, token.AccessToken); err != nil {
 			return nil, false, err
 		}
 		tools, err = s.caller.Tools(ctx, endpointOf(p, token.AccessToken))
@@ -204,7 +241,8 @@ func (s *Service) readAsConnected(ctx context.Context, org grn.GRN, name string)
 }
 
 // cutTools keeps tools in order up to 128 and 1 MiB, leaving out each
-// that TOOLS-1 refuses.
+// that TOOLS-1 refuses or whose schema holds a NUL, which the database
+// does not take. Control and direction characters leave descriptions.
 func cutTools(tools []Tool) []Tool {
 	out := []Tool{}
 	seen := map[string]bool{}
@@ -217,9 +255,10 @@ func cutTools(tools []Tool) []Tool {
 			Type string `json:"type"`
 		}
 		if !toolNamePattern.MatchString(t.Name) || seen[t.Name] ||
-			json.Unmarshal(t.InputSchema, &schema) != nil || schema.Type != "object" {
+			json.Unmarshal(t.InputSchema, &schema) != nil || schema.Type != "object" || holdsNUL(t.InputSchema) {
 			continue
 		}
+		t.Description = strings.Map(printed, t.Description)
 		n := len(t.Name) + len(t.Description) + len(t.InputSchema)
 		if size+n > maxToolsBytes {
 			break
@@ -229,6 +268,29 @@ func cutTools(tools []Tool) []Tool {
 		out = append(out, t)
 	}
 	return out
+}
+
+// holdsNUL reports whether a key or a text of document holds a NUL.
+func holdsNUL(document json.RawMessage) bool {
+	d := json.NewDecoder(bytes.NewReader(document))
+	for {
+		token, err := d.Token()
+		if err != nil {
+			return false
+		}
+		if text, ok := token.(string); ok && strings.ContainsRune(text, 0) {
+			return true
+		}
+	}
+}
+
+// printed drops a control or direction character, and keeps the line
+// break and the tab.
+func printed(r rune) rune {
+	if r != '\n' && r != '\t' && (unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r)) {
+		return -1
+	}
+	return r
 }
 
 // CheckForms refuses providers that changed, while a connection of

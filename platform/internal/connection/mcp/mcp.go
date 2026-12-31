@@ -204,7 +204,11 @@ func (w *wire) RoundTrip(req *http.Request) (*http.Response, error) {
 	if call {
 		w.mu.Lock()
 		again := w.sent
-		w.sent, w.id = true, id
+		if !again {
+			// A second send would have another id: the answer had is
+			// still the first's.
+			w.sent, w.id = true, id
+		}
 		w.mu.Unlock()
 		if again {
 			return nil, errSentTwice
@@ -346,13 +350,16 @@ func (w *wire) answer() connection.Answer {
 		}
 		return out
 	}
-	var result struct {
-		IsError bool `json:"isError"`
+	var result *struct {
+		// Type is empty or "complete" where the tool is through.
+		Type    string `json:"resultType"`
+		IsError bool   `json:"isError"`
 		Content []struct {
 			Text string `json:"text"`
 		} `json:"content"`
 	}
-	if err := json.Unmarshal(r.Result, &result); err != nil {
+	if err := json.Unmarshal(r.Result, &result); err != nil || result == nil ||
+		result.Type != "" && result.Type != "complete" {
 		return connection.Answer{Outcome: connection.CallNotKnown}
 	}
 	if result.IsError {

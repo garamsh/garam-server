@@ -331,12 +331,15 @@ instance, first met here.
   adapter dials the server's origin alone, follows no redirect, declares
   no capability of a client, and ends at a minute and 8 MiB. A call
   answers done, never run, never handed over or not known; a refused
-  token is renewed once. `connection_tools` holds each such connection's
-  list, read as it is made and again when 10 minutes old, by one replica
-  at a time. One bot makes 120 calls a minute of one connection
+  token is renewed once, and a call ends within two minutes.
+  `connection_tools` holds each such connection's list, read as it is
+  made and again when 10 minutes old, by one replica at a time, and never
+  sooner than 30 seconds after a reading. A server process takes 120
+  calls a minute of one bot on one connection
   (`GARAM_CONNECTION_CALL_LIMIT`). The connection keeps the account the
-  service named and a number that goes up with each connecting. No route
-  asks for a tool or a call yet.
+  service named and a number drawn from one sequence at each connecting:
+  a token is read for the provider and the number decided on, and for no
+  other. No route asks for a tool or a call yet.
 - **Decided, not built: who calls such a connection, and how a call is
   decided**
   ([ADR-0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)).

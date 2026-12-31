@@ -42,6 +42,10 @@ type fakeCaller struct {
 	calls    []string // the tokens of the calls it did
 	reading  chan struct{}
 	release  chan struct{}
+	during   func()             // run while a call is away
+	answer   *connection.Answer // what every call is answered
+	sent     []string           // the token of every call handed over
+	deadline time.Time          // the last call's context's
 }
 
 func newFakeCaller() *fakeCaller {
@@ -72,8 +76,21 @@ func (f *fakeCaller) Tools(_ context.Context, at connection.Endpoint) ([]connect
 	return tools, nil
 }
 
-func (f *fakeCaller) Call(_ context.Context, at connection.Endpoint, _ string, _ json.RawMessage) connection.Answer {
+func (f *fakeCaller) Call(ctx context.Context, at connection.Endpoint, _ string, _ json.RawMessage) connection.Answer {
 	f.mu.Lock()
+	during := f.during
+	f.during = nil
+	f.sent = append(f.sent, at.Token)
+	f.deadline, _ = ctx.Deadline()
+	f.mu.Unlock()
+	if during != nil {
+		during()
+	}
+	f.mu.Lock()
+	if f.answer != nil {
+		defer f.mu.Unlock()
+		return *f.answer
+	}
 	if f.refused[at.Token] {
 		f.held--
 		if f.held == 0 {
@@ -163,10 +180,13 @@ func TestConnection_ACalledServicesTokenIsHandedToNoGateway(t *testing.T) {
 	assert.ErrorIs(t, err, connection.ErrNotFound, "a gateway's connection has no tools")
 
 	s.caller.tools = []connection.Tool{tool("other", true)}
+	before, _, err := connectionpg.New(s.pool).Get(ctx, s.acme, "called")
+	require.NoError(t, err)
 	s.connect(t, "called", "called")
 	listed, err := s.service.List(ctx, s.acme)
 	require.NoError(t, err)
-	assert.Equal(t, 2, listed[0].Number)
+	assert.Equal(t, "called", listed[0].Name)
+	assert.Greater(t, listed[0].Number, before.Number)
 	tools, err := s.service.Tools(ctx, s.acme, "called")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"other"}, toolNames(tools), "nothing is left of what it listed before")
@@ -232,21 +252,27 @@ func TestConnection_KeepsNothingListedBeforeItWasConnectedAgain(t *testing.T) {
 	ctx := context.Background()
 	s := newCalledStack(t)
 	s.connect(t, "called", "called")
+	store := connectionpg.New(s.pool)
+	first, _, err := store.Get(ctx, s.acme, "called")
+	require.NoError(t, err)
+	// Disconnected and made again, it repeats no number.
+	require.NoError(t, s.service.Disconnect(ctx, s.acme, "called", s.ada))
 	s.caller.down = true
 	s.connect(t, "called", "called")
-	s.now = s.now.Add(3 * time.Minute)
-	_, err := s.service.Tools(ctx, s.acme, "called")
+	_, err = s.service.Tools(ctx, s.acme, "called")
 	assert.ErrorIs(t, err, connection.ErrProviderUnavailable)
+	second, _, err := store.Get(ctx, s.acme, "called")
+	require.NoError(t, err)
+	require.Greater(t, second.Number, first.Number)
 
-	store := connectionpg.New(s.pool)
 	_, err = store.ClaimToolRead(ctx, s.acme, "called", s.now, s.now.Add(time.Hour), s.now)
 	require.NoError(t, err)
-	require.NoError(t, store.PutToolList(ctx, s.acme, "called", 1,
+	require.NoError(t, store.PutToolList(ctx, s.acme, "called", first.Number,
 		connection.ToolList{Tools: []connection.Tool{tool("stale", true)}, ReadAt: s.now}))
 	list, err := store.ToolList(ctx, s.acme, "called")
 	require.NoError(t, err)
 	assert.Empty(t, list.Tools, "a list read as connected the first time")
-	require.NoError(t, store.PutToolList(ctx, s.acme, "called", 2,
+	require.NoError(t, store.PutToolList(ctx, s.acme, "called", second.Number,
 		connection.ToolList{Tools: []connection.Tool{tool("current", true)}, ReadAt: s.now}))
 	list, err = store.ToolList(ctx, s.acme, "called")
 	require.NoError(t, err)
@@ -254,7 +280,8 @@ func TestConnection_KeepsNothingListedBeforeItWasConnectedAgain(t *testing.T) {
 }
 
 // TestConnection_LooksAgainForAToolItDoesNotKnow holds that a tool that
-// is not in the list is looked for in one read again, once.
+// is not in the list is looked for in one read again, and that names
+// nobody knows do not have it read again and again.
 func TestConnection_LooksAgainForAToolItDoesNotKnow(t *testing.T) {
 	ctx := context.Background()
 	s := newCalledStack(t)
@@ -273,6 +300,37 @@ func TestConnection_LooksAgainForAToolItDoesNotKnow(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, ok)
 	assert.Equal(t, 3, s.caller.listings())
+
+	for i := range 20 {
+		s.now = s.now.Add(time.Second)
+		_, ok, err = s.service.Tool(ctx, s.acme, "called", fmt.Sprint("absent-", i))
+		require.NoError(t, err)
+		assert.False(t, ok)
+	}
+	assert.Equal(t, 3, s.caller.listings(), "a list this new is not read again")
+}
+
+// TestConnection_SaysAListCouldNotBeRead holds that a list never read
+// is not answered as empty, and that a failed reading holds nobody off
+// for long.
+func TestConnection_SaysAListCouldNotBeRead(t *testing.T) {
+	ctx := context.Background()
+	s := newCalledStack(t)
+	s.caller.down = true
+	s.connect(t, "called", "called")
+
+	_, err := s.service.Tools(ctx, s.acme, "called")
+	assert.ErrorIs(t, err, connection.ErrProviderUnavailable)
+	_, ok, err := s.service.Tool(ctx, s.acme, "called", "search")
+	assert.ErrorIs(t, err, connection.ErrProviderUnavailable)
+	assert.False(t, ok)
+	assert.Equal(t, 1, s.caller.listings(), "a failed reading is not tried at once")
+
+	s.caller.down = false
+	s.now = s.now.Add(31 * time.Second)
+	tools, err := s.service.Tools(ctx, s.acme, "called")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"search", "create"}, toolNames(tools))
 }
 
 // TestConnection_KeepsNoMoreOfAListThanABotTakes holds garam ADR 0223
@@ -295,6 +353,17 @@ func TestConnection_KeepsNoMoreOfAListThanABotTakes(t *testing.T) {
 	assert.Equal(t, "kept", tools[0].Name)
 	assert.True(t, tools[0].Reads)
 	assert.Equal(t, "t0", tools[1].Name)
+
+	nul := tool("nul", false)
+	nul.InputSchema = json.RawMessage(`{"type":"object","description":"a\u0000b"}`)
+	marked := tool("marked", false)
+	marked.Description = "a\x00b\x1b\u202ec\n\td"
+	s.caller.tools = []connection.Tool{nul, marked}
+	s.connect(t, "called", "called")
+	tools, err = s.service.Tools(ctx, s.acme, "called")
+	require.NoError(t, err)
+	require.Equal(t, []string{"marked"}, toolNames(tools), "the database takes no NUL")
+	assert.Equal(t, "abc\n\td", tools[0].Description)
 
 	big := tool("big", false)
 	big.Description = strings.Repeat("a", 1<<20)
@@ -371,7 +440,10 @@ func TestConnection_BoundsABotsCallsOfAConnection(t *testing.T) {
 	var exceeded *operator.Exceeded
 	assert.ErrorAs(t, call(one), &exceeded)
 	assert.NoError(t, call(two), "another bot has its own count")
-	assert.Len(t, s.caller.calls, 3)
+	s.connect(t, "second", "called")
+	_, err := s.service.Call(ctx, s.acme, "second", one, "search", nil)
+	assert.NoError(t, err, "another connection has its own count")
+	assert.Len(t, s.caller.calls, 4)
 }
 
 // TestConnection_AProviderKeepsItsFormWhileConnected holds that hosts
@@ -443,4 +515,146 @@ func TestConnection_AsksTheProvidersEndpointsForItsResourceAndIssuer(t *testing.
 	_, err = s.service.Finish(ctx, flow, state, code, "")
 	assert.ErrorIs(t, err, connection.ErrProviderUnavailable)
 	assert.Zero(t, reached)
+}
+
+// reconnectAs disconnects the connection and makes one of that name of
+// provider, as an administrator may while a call is away.
+func (s *calledStack) reconnectAs(t *testing.T, name, provider string) {
+	t.Helper()
+	require.NoError(t, s.service.Disconnect(context.Background(), s.acme, name, s.ada))
+	s.connect(t, name, provider)
+}
+
+// TestConnection_SendsNoTokenOfAnotherConnecting holds ADR 0477
+// decision 9: a call, decided on one connecting, gets no token of a
+// later one, whether of another service or of another account.
+func TestConnection_SendsNoTokenOfAnotherConnecting(t *testing.T) {
+	for _, provider := range []string{"tracker", "called"} {
+		t.Run(provider, func(t *testing.T) {
+			ctx := context.Background()
+			s := newCalledStack(t)
+			bot := seedBot(t, botpg.NewExecutionStore(s.pool), s.acme)
+			s.connect(t, "called", "called")
+			first, err := s.service.AccessToken(ctx, s.acme, "called")
+			require.NoError(t, err)
+			s.caller.refused[first.AccessToken], s.caller.held = true, 1
+			s.caller.during = func() { s.reconnectAs(t, "called", provider) }
+
+			answer, err := s.service.Call(ctx, s.acme, "called", bot, "search", nil)
+
+			require.NoError(t, err)
+			assert.Equal(t, connection.CallNeverRun, answer.Outcome)
+			assert.Equal(t, []string{first.AccessToken}, s.caller.sent)
+		})
+	}
+}
+
+// swapping runs swap after the first read of a connection, between the
+// decision made on it and the reading of its token.
+type swapping struct {
+	connection.Store
+	swap func()
+}
+
+func (s *swapping) Get(ctx context.Context, org grn.GRN, name string) (connection.Record, connection.Sealed, error) {
+	r, sealed, err := s.Store.Get(ctx, org, name)
+	if swap := s.swap; swap != nil {
+		s.swap = nil
+		swap()
+	}
+	return r, sealed, err
+}
+
+// TestConnection_IssuesNoTokenOfAnotherConnecting holds that a gateway
+// allowed a connection is not handed the token of what took its name.
+func TestConnection_IssuesNoTokenOfAnotherConnecting(t *testing.T) {
+	ctx := context.Background()
+	s := newCalledStack(t)
+	bot := seedBot(t, botpg.NewExecutionStore(s.pool), s.acme)
+	s.connect(t, "app", "tracker")
+	_, err := s.service.SetAllowList(ctx, s.acme, "app", connection.AllowList{All: true}, s.ada)
+	require.NoError(t, err)
+	store := &swapping{Store: connectionpg.New(s.pool)}
+	issuing := connection.NewService(store, s.cfg)
+	store.swap = func() { s.reconnectAs(t, "app", "called") }
+
+	token, err := issuing.AccessTokenFor(ctx, s.acme, "app", bot)
+
+	assert.ErrorIs(t, err, connection.ErrNotFound)
+	assert.Empty(t, token.AccessToken)
+}
+
+// TestConnection_RefusesAGatewayByTheRowToo holds that a process whose
+// providers file still names hosts hands out no token of a connection
+// garam calls, and calls none that was made for a gateway.
+func TestConnection_RefusesAGatewayByTheRowToo(t *testing.T) {
+	ctx := context.Background()
+	s := newCalledStack(t)
+	bot := seedBot(t, botpg.NewExecutionStore(s.pool), s.acme)
+	s.connect(t, "called", "called")
+	s.connect(t, "tracker", "tracker")
+	for _, name := range []string{"called", "tracker"} {
+		_, err := s.service.SetAllowList(ctx, s.acme, name, connection.AllowList{All: true}, s.ada)
+		require.NoError(t, err)
+	}
+	other := s.cfg
+	other.Providers.List = slices.Clone(s.providers)
+	other.Providers.List[0].MCP, other.Providers.List[0].Hosts = nil, []string{"api.tracker.example"}
+	other.Providers.List[1].MCP, other.Providers.List[1].Hosts = s.providers[0].MCP, nil
+	stale := connection.NewService(connectionpg.New(s.pool), other)
+
+	_, err := stale.AccessTokenFor(ctx, s.acme, "called", bot)
+	assert.ErrorIs(t, err, connection.ErrNotAllowed)
+	answer, err := stale.Call(ctx, s.acme, "tracker", bot, "search", nil)
+	assert.ErrorIs(t, err, connection.ErrNotFound)
+	assert.Equal(t, connection.CallNeverHandedOver, answer.Outcome)
+}
+
+// TestConnection_SendsNoCallAgainWhoseOutcomeIsNotKnown holds ADR 0477
+// decision 7.
+func TestConnection_SendsNoCallAgainWhoseOutcomeIsNotKnown(t *testing.T) {
+	ctx := context.Background()
+	s := newCalledStack(t)
+	bot := seedBot(t, botpg.NewExecutionStore(s.pool), s.acme)
+	s.connect(t, "called", "called")
+	s.caller.answer = &connection.Answer{Outcome: connection.CallNotKnown}
+
+	answer, err := s.service.Call(ctx, s.acme, "called", bot, "create", nil)
+
+	require.NoError(t, err)
+	assert.Equal(t, connection.CallNotKnown, answer.Outcome)
+	assert.Len(t, s.caller.sent, 1)
+	assert.Zero(t, s.provider.renewals)
+	require.False(t, s.caller.deadline.IsZero())
+	assert.LessOrEqual(t, time.Until(s.caller.deadline), 100*time.Second, "a call ends within two minutes")
+}
+
+// TestConnection_KeepsARenewalWhoseCallerLeft holds that new tokens are
+// kept though who asked for them is gone, for the old ones are spent.
+func TestConnection_KeepsARenewalWhoseCallerLeft(t *testing.T) {
+	s := newCalledStack(t)
+	s.connect(t, "called", "called")
+	s.now = s.now.Add(time.Hour)
+	ctx, leave := context.WithCancel(context.Background())
+	s.provider.renewing = leave
+
+	_, _ = s.service.AccessToken(ctx, s.acme, "called")
+
+	s.provider.renewing = nil
+	_, err := s.service.AccessToken(context.Background(), s.acme, "called")
+	require.NoError(t, err)
+	assert.Equal(t, 1, s.provider.renewals)
+	s.now = s.now.Add(time.Hour)
+	_, err = s.service.AccessToken(context.Background(), s.acme, "called")
+	require.NoError(t, err, "the refresh token kept is the newest")
+}
+
+// TestConnection_KeepsNoOddNameOfAnAccount holds the bounds on the name
+// a service answers.
+func TestConnection_KeepsNoOddNameOfAnAccount(t *testing.T) {
+	s := newCalledStack(t)
+	for _, name := range []string{strings.Repeat("a", 4096), "ada\u202e", "ada\x00"} {
+		s.provider.extra = map[string]any{"account": map[string]any{"email": name}}
+		assert.Empty(t, s.connect(t, "called", "called").Account, "%q", name)
+	}
 }

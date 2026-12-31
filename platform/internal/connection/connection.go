@@ -116,7 +116,8 @@ type Record struct {
 	// Account is the account the service named, empty where it named
 	// none.
 	Account string
-	// Number goes up each time the connection is connected.
+	// Number goes up each time the connection is connected, and no two
+	// connectings share one, disconnected and made again included.
 	Number int
 	// Called is set where garam calls the service itself.
 	Called bool
@@ -209,6 +210,9 @@ type Store interface {
 	// PutToolList keeps the list read of the connection as connected for
 	// the number'th time, and drops it where it was connected again.
 	PutToolList(ctx context.Context, org grn.GRN, name string, number int, list ToolList) error
+	// ReleaseToolRead moves the claim taken at claimed to to, so another
+	// may claim the reading sooner; a claim taken since stays.
+	ReleaseToolRead(ctx context.Context, org grn.GRN, name string, claimed, to time.Time) error
 	// Forms answers each provider there are connections of, and whether
 	// garam calls their service.
 	Forms(ctx context.Context) ([]Form, error)

@@ -584,6 +584,28 @@ func (q *Queries) PutConnectionTools(ctx context.Context, arg PutConnectionTools
 	return err
 }
 
+const releaseConnectionTools = `-- name: ReleaseConnectionTools :exec
+UPDATE connection_tools SET claimed_at = $1::timestamptz
+WHERE org_grn = $2 AND name = $3 AND claimed_at = $4::timestamptz
+`
+
+type ReleaseConnectionToolsParams struct {
+	ReleasedTo pgtype.Timestamptz
+	OrgGrn     string
+	Name       string
+	Claimed    pgtype.Timestamptz
+}
+
+func (q *Queries) ReleaseConnectionTools(ctx context.Context, arg ReleaseConnectionToolsParams) error {
+	_, err := q.db.Exec(ctx, releaseConnectionTools,
+		arg.ReleasedTo,
+		arg.OrgGrn,
+		arg.Name,
+		arg.Claimed,
+	)
+	return err
+}
+
 const setConnectionAllowAll = `-- name: SetConnectionAllowAll :execrows
 UPDATE connections
 SET allow_all_bots = $1, updated_at = now()
@@ -779,7 +801,7 @@ SET scopes = EXCLUDED.scopes, connected_by = EXCLUDED.connected_by,
     sealed_access_token = EXCLUDED.sealed_access_token,
     access_expires_at = EXCLUDED.access_expires_at,
     sealed_refresh_token = EXCLUDED.sealed_refresh_token, account = EXCLUDED.account,
-    called = EXCLUDED.called, number = connections.number + 1, updated_at = now()
+    called = EXCLUDED.called, number = nextval('connection_numbers'), updated_at = now()
 `
 
 type UpsertConnectionParams struct {

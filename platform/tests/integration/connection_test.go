@@ -55,6 +55,7 @@ type oauthProvider struct {
 	expiresIn int
 	resources []string       // the `resource` of each token request
 	extra     map[string]any // further members of each token answer
+	renewing  func()         // run as a renewal is asked for
 }
 
 func newOAuthProvider(t *testing.T) *oauthProvider {
@@ -149,6 +150,9 @@ func (p *oauthProvider) token(w http.ResponseWriter, r *http.Request) {
 		p.secrets = append(p.secrets, r.PostFormValue("code_verifier"))
 		delete(p.codes, r.PostFormValue("code"))
 	case "refresh_token":
+		if p.renewing != nil {
+			p.renewing()
+		}
 		switch {
 		case p.down:
 			w.WriteHeader(http.StatusServiceUnavailable)

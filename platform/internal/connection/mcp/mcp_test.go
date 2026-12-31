@@ -31,6 +31,8 @@ type service struct {
 	reheader func()
 
 	call func(w http.ResponseWriter, r *http.Request, id json.RawMessage)
+	// list answers tools/list where it is set.
+	list func(w http.ResponseWriter, r *http.Request, id json.RawMessage)
 
 	mu     sync.Mutex
 	tokens []string
@@ -77,6 +79,10 @@ func newService(t *testing.T) *service {
 		s.mu.Unlock()
 		if message.Method == "tools/call" && s.call != nil {
 			s.call(w, r, message.ID)
+			return
+		}
+		if message.Method == "tools/list" && s.list != nil {
+			s.list(w, r, message.ID)
 			return
 		}
 		handler.ServeHTTP(w, r)
@@ -341,4 +347,147 @@ func TestCall_SendsTheHeadersAToolAsksFor(t *testing.T) {
 
 	assert.Equal(t, connection.CallDone, got.Outcome, got.Words)
 	assert.Equal(t, 1, s.calls)
+}
+
+func TestCall_IsDoneOnlyWhereTheToolIsThrough(t *testing.T) {
+	asked := `"inputRequests":{"a":{"method":"elicitation/create","params":{"mode":"form","message":"sure?",` +
+		`"requestedSchema":{"type":"object","properties":{}}}}}`
+	cases := map[string]string{
+		"asks for input":       `"result":{"resultType":"input_required",` + asked + `}`,
+		"asks to be sent back": `"result":{"resultType":"input_required","requestState":"x"}`,
+		"asks for nothing":     `"result":{"resultType":"input_required"}`,
+		"a task":               `"result":{"resultType":"task"}`,
+		"no result":            `"result":null`,
+	}
+	for name, member := range cases {
+		t.Run(name, func(t *testing.T) {
+			s := newService(t)
+			s.call = rpc(member)
+
+			got := s.search(caller(s))
+
+			assert.Equal(t, connection.CallNotKnown, got.Outcome)
+			assert.Equal(t, 1, s.calls)
+		})
+	}
+	s := newService(t)
+	s.call = rpc(`"result":{"resultType":"complete","content":[]}`)
+	assert.Equal(t, connection.CallDone, s.search(caller(s)).Outcome)
+}
+
+func TestCall_TakesTheAnswerToItsOwnRequestAlone(t *testing.T) {
+	s := newService(t)
+	s.call = func(w http.ResponseWriter, _ *http.Request, _ json.RawMessage) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"jsonrpc":"2.0","id":987654,"result":{"content":[]}}`)
+	}
+
+	assert.Equal(t, connection.CallNotKnown, s.search(caller(s, mcp.WithBounds(time.Second, 1<<20))).Outcome)
+}
+
+func TestCall_AsksForNoStreamOfItsOwn(t *testing.T) {
+	s := newService(t)
+	server := sdk.NewServer(&sdk.Implementation{Name: "tracker", Version: "1"}, nil)
+	server.AddTool(&sdk.Tool{Name: "search", InputSchema: map[string]any{"type": "object"}},
+		func(context.Context, *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
+			return &sdk.CallToolResult{}, nil
+		})
+	// A server that keeps sessions, and offers a stream on GET.
+	handler := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return server }, nil)
+	var mu sync.Mutex
+	gets := 0
+	s.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			mu.Lock()
+			gets++
+			mu.Unlock()
+		}
+		body, _ := io.ReadAll(r.Body)
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		if strings.Contains(string(body), `"tools/call"`) {
+			// A stream that ends before it answers, with an event to
+			// resume after.
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = io.WriteString(w, "id: 1\nevent: message\n"+
+				`data: {"jsonrpc":"2.0","method":"notifications/message","params":{"level":"info","data":"x"}}`+"\n\n")
+			return
+		}
+		handler.ServeHTTP(w, r)
+	})
+
+	got := s.search(caller(s, mcp.WithBounds(2*time.Second, 1<<20)))
+
+	assert.Equal(t, connection.CallNotKnown, got.Outcome)
+	mu.Lock()
+	defer mu.Unlock()
+	assert.Zero(t, gets)
+}
+
+func TestCall_FollowsNoRedirectWithinItsOwnOrigin(t *testing.T) {
+	s := newService(t)
+	var mu sync.Mutex
+	followed := 0
+	s.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/elsewhere" {
+			mu.Lock()
+			followed++
+			mu.Unlock()
+			return
+		}
+		http.Redirect(w, r, "/elsewhere", http.StatusTemporaryRedirect)
+	})
+
+	_, err := caller(s).Tools(context.Background(), s.endpoint())
+
+	assert.ErrorIs(t, err, connection.ErrProviderUnavailable)
+	mu.Lock()
+	defer mu.Unlock()
+	assert.Zero(t, followed)
+}
+
+func TestCall_BoundsWhatAllItsAnswersHold(t *testing.T) {
+	s := newService(t)
+	s.call = rpc(`"result":{"content":[{"type":"text","text":"` + strings.Repeat("a", 30<<10) + `"}]}`)
+
+	got := s.search(caller(s, mcp.WithBounds(5*time.Second, 30<<10+600)))
+
+	assert.Equal(t, connection.CallNotKnown, got.Outcome, "each answer is under the bound, not all of them")
+}
+
+func TestCall_KeepsFourKiBOfAServicesWords(t *testing.T) {
+	long := strings.Repeat("a", 10<<10)
+	cases := map[string]func(http.ResponseWriter, *http.Request, json.RawMessage){
+		"of a refusal":      func(w http.ResponseWriter, _ *http.Request, _ json.RawMessage) { http.Error(w, long, 400) },
+		"of an error":       rpc(`"error":{"code":-32000,"message":"` + long + `"}`),
+		"of a tool's error": rpc(`"result":{"isError":true,"content":[{"type":"text","text":"` + long + `"}]}`),
+	}
+	for name, call := range cases {
+		t.Run(name, func(t *testing.T) {
+			s := newService(t)
+			s.call = call
+
+			assert.Len(t, s.search(caller(s)).Words, 4<<10)
+		})
+	}
+}
+
+func TestTools_EndAListThatNeverEnds(t *testing.T) {
+	s := newService(t)
+	pages := 0
+	s.list = func(w http.ResponseWriter, _ *http.Request, id json.RawMessage) {
+		pages++
+		tools := make([]string, 500)
+		for i := range tools {
+			tools[i] = `{"name":"t` + strconv.Itoa(pages*1000+i) + `","inputSchema":{"type":"object"}}`
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"jsonrpc":"2.0","id":`+string(id)+`,"result":{"resultType":"complete","tools":[`+
+			strings.Join(tools, ",")+`],"nextCursor":"`+strconv.Itoa(pages)+`"}}`)
+	}
+
+	tools, err := caller(s).Tools(context.Background(), s.endpoint())
+
+	require.NoError(t, err)
+	assert.Len(t, tools, 1000)
+	assert.Equal(t, 2, pages)
 }

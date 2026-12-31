@@ -275,6 +275,9 @@ func (s *Store) SetAllowList(ctx context.Context, org grn.GRN, name string, list
 	return r, err
 }
 
+// keepWithin bounds keeping what a renewal decided.
+const keepWithin = 5 * time.Second
+
 // Renew implements connection.Store: decide runs with the
 // connection's row locked, so two replicas never renew one grant at
 // once, and what it decided is kept before the lock is let go.
@@ -282,7 +285,11 @@ func (s *Store) Renew(ctx context.Context, org grn.GRN, name string,
 	decide func(connection.Record, connection.Sealed) (connection.Renewal, error)) (connection.Record, connection.Sealed, error) {
 	var r connection.Record
 	var sealed connection.Sealed
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	// Waiting for the lock ends with the caller. What was decided under
+	// it is kept though the caller has left: a provider asked for new
+	// tokens may have ended the old ones.
+	keep := context.WithoutCancel(ctx)
+	err := pgx.BeginFunc(keep, s.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		row, err := q.LockConnection(ctx, db.LockConnectionParams{OrgGrn: org.String(), Name: name})
 		if err != nil {
@@ -293,6 +300,8 @@ func (s *Store) Renew(ctx context.Context, org grn.GRN, name string,
 		if err != nil {
 			return err
 		}
+		ctx, cancel := context.WithTimeout(keep, keepWithin)
+		defer cancel()
 		switch {
 		case renewal.ReconnectNeeded:
 			if err := q.MarkConnectionReconnectNeeded(ctx, db.MarkConnectionReconnectNeededParams{
@@ -386,6 +395,13 @@ func (s *Store) PutToolList(ctx context.Context, org grn.GRN, name string, numbe
 	err = db.New(s.pool).PutConnectionTools(ctx, db.PutConnectionToolsParams{Tools: tools, ReadAt: timestamp(list.ReadAt),
 		OrgGrn: org.String(), Name: name, Number: int32(number)})
 	return pgxerr.Classify(err, op, nil, nil)
+}
+
+// ReleaseToolRead implements connection.Store.
+func (s *Store) ReleaseToolRead(ctx context.Context, org grn.GRN, name string, claimed, to time.Time) error {
+	err := db.New(s.pool).ReleaseConnectionTools(ctx, db.ReleaseConnectionToolsParams{OrgGrn: org.String(), Name: name,
+		Claimed: timestamp(claimed), ReleasedTo: timestamp(to)})
+	return pgxerr.Classify(err, "release connection tools", nil, nil)
 }
 
 // Forms implements connection.Store.

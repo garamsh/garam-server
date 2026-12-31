@@ -408,14 +408,15 @@ func (s *Service) AccessTokenFor(ctx context.Context, org grn.GRN, name string, 
 		return Token{}, err
 	}
 	// The token of a service garam calls leaves it for that service
-	// alone, so this refuses before the allow list is read.
-	if p, ok := s.providers[r.Provider]; ok && p.MCP != nil {
+	// alone, whatever the allow list says.
+	// The row says so too, for this process's file may be an older one.
+	if p, ok := s.providers[r.Provider]; r.Called || ok && p.MCP != nil {
 		return Token{}, ErrNotAllowed
 	}
 	if !Allows(r, bot) {
 		return Token{}, ErrNotAllowed
 	}
-	return s.AccessToken(ctx, org, name)
+	return s.tokenFor(ctx, r, "")
 }
 
 // Allows reports whether r's allow list lets bot use it.
@@ -435,24 +436,36 @@ func (s *Service) AccessToken(ctx context.Context, org grn.GRN, name string) (To
 	if err := s.configured(); err != nil {
 		return Token{}, err
 	}
-	r, sealed, err := s.store.Get(ctx, org, name)
+	r, _, err := s.store.Get(ctx, org, name)
 	if err != nil {
 		return Token{}, err
 	}
-	if r.Status == StatusConnected && s.fresh(sealed) {
+	return s.tokenFor(ctx, r, "")
+}
+
+// tokenFor answers the access token of the connecting decided, on which
+// the caller chose where the token goes: ErrNotFound where the name is
+// another provider's by now or was connected again. With refused, the
+// token a service refused, it answers one newer than that, renewed
+// where refused is still the one kept.
+func (s *Service) tokenFor(ctx context.Context, decided Record, refused string) (Token, error) {
+	if err := s.configured(); err != nil {
+		return Token{}, err
+	}
+	r, sealed, err := s.store.Get(ctx, decided.Org, decided.Name)
+	if err != nil {
+		return Token{}, err
+	}
+	if !sameConnecting(decided, r) {
+		return Token{}, ErrNotFound
+	}
+	if refused == "" && r.Status == StatusConnected && s.fresh(sealed) {
 		return s.tokenOf(ctx, r, sealed)
 	}
-	return s.renewUnderLock(ctx, org, name, "")
-}
-
-// renewRefused answers a token newer than refused, which a service
-// refused: renewed where refused is still the one kept.
-func (s *Service) renewRefused(ctx context.Context, org grn.GRN, name, refused string) (Token, error) {
-	return s.renewUnderLock(ctx, org, name, refused)
-}
-
-func (s *Service) renewUnderLock(ctx context.Context, org grn.GRN, name, refused string) (Token, error) {
-	r, sealed, err := s.store.Renew(ctx, org, name, func(r Record, sealed Sealed) (Renewal, error) {
+	r, sealed, err = s.store.Renew(ctx, r.Org, r.Name, func(r Record, sealed Sealed) (Renewal, error) {
+		if !sameConnecting(decided, r) {
+			return Renewal{}, ErrNotFound
+		}
 		return s.renew(ctx, r, sealed, refused)
 	})
 	if err != nil {
@@ -463,6 +476,8 @@ func (s *Service) renewUnderLock(ctx context.Context, org grn.GRN, name, refused
 	}
 	return s.tokenOf(ctx, r, sealed)
 }
+
+func sameConnecting(a, b Record) bool { return a.Provider == b.Provider && a.Number == b.Number }
 
 // renew decides, under the connection's lock, what its renewal keeps.
 // With refused, the token a service refused, it renews where that is
@@ -496,7 +511,9 @@ func (s *Service) renew(ctx context.Context, r Record, sealed Sealed, refused st
 	if err != nil {
 		return Renewal{}, err
 	}
-	t, err := s.oauth.refresh(ctx, p, c, string(refreshToken))
+	// The provider may have replaced the refresh token by the time a
+	// caller leaves, so the renewal does not leave with it.
+	t, err := s.oauth.refresh(context.WithoutCancel(ctx), p, c, string(refreshToken))
 	switch {
 	case errors.Is(err, ErrProviderRefused):
 		s.logger.WarnContext(ctx, "app connection renewal refused; it needs connecting again",
@@ -508,7 +525,7 @@ func (s *Service) renew(ctx context.Context, r Record, sealed Sealed, refused st
 		return Renewal{}, err
 	}
 	renewed := Sealed{ClientID: sealed.ClientID, ClientSecret: sealed.ClientSecret, RefreshToken: sealed.RefreshToken}
-	if err := s.sealTokens(ctx, r.Org, r.Name, t, &renewed); err != nil {
+	if err := s.sealTokens(context.WithoutCancel(ctx), r.Org, r.Name, t, &renewed); err != nil {
 		return Renewal{}, err
 	}
 	return Renewal{Sealed: &renewed}, nil

@@ -670,10 +670,15 @@ one), a server garam calls itself, whose token no gateway is given
 (ADR-0477). One with `mcpServer` names its `issuer`, and may name in
 `accountField` the dotted path of the token endpoint's answer that says
 which account was connected. Entries of one service name each other in
-`sameServiceAs`. A provider keeps `hosts` or `mcpServer` while a
-connection of it is there: both processes refuse to start on a change.
+`sameServiceAs`. A provider that changes between `hosts` and
+`mcpServer`, or whose service changes its address, is given a new `id`
+and connected again. Both processes refuse to start on a change of form
+while a connection of the id is there, but a change of address they do
+not see, and a replica still on the older file cannot. The tokens kept
+would go to the new address.
 `api.connections.callsPerMinute` bounds one bot's calls of one such
-connection, 120 where empty.
+connection that one server process takes, 120 where empty; the bound
+over the deployment is that times its replicas.
 The SMTP password Secret, named by `api.mail.password.secretName`,
 holds the mail service's SMTP password under
 `api.mail.password.secretKey`, produced by whoever holds the mail
