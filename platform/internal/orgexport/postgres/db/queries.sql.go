@@ -477,6 +477,19 @@ func (q *Queries) LockHeld(ctx context.Context, arg LockHeldParams) (string, err
 	return org_grn, err
 }
 
+const lockOpen = `-- name: LockOpen :exec
+SELECT id FROM org_exports
+WHERE org_grn = (SELECT e.org_grn FROM org_exports e WHERE e.id = $1) AND state IN ('preparing', 'ready')
+ORDER BY id FOR NO KEY UPDATE
+`
+
+// LockOpen holds what an export's organization has preparing and ready,
+// in the order in which an owner who left ends them.
+func (q *Queries) LockOpen(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, lockOpen, id)
+	return err
+}
+
 const namePiece = `-- name: NamePiece :execrows
 WITH mine AS (
     SELECT id FROM org_exports WHERE id = $1 AND holder = $2::uuid FOR SHARE

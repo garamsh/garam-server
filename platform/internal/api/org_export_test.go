@@ -1,7 +1,6 @@
 package api_test
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -26,6 +25,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/orgexport"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
+	"github.com/garamsh/garam-server/platform/internal/task"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -92,10 +92,10 @@ func (s *heldExports) Delete(_ context.Context, _ grn.GRN, id string) error {
 	return nil
 }
 
-func (s *heldExports) Download(ctx context.Context, _, _ grn.GRN, id string, live func(context.Context) error) (int64, iter.Seq2[[]byte, error], error) {
+func (s *heldExports) Download(ctx context.Context, _, _ grn.GRN, id string, live func(context.Context) error) (iter.Seq2[[]byte, error], error) {
 	s.did = append(s.did, "download "+id)
 	s.recorded = orgchange.Requested(ctx)
-	return int64(len(bytes.Join(s.pieces, nil))), func(yield func([]byte, error) bool) {
+	return func(yield func([]byte, error) bool) {
 		for i, piece := range s.pieces {
 			if i > 0 && s.between != nil {
 				s.between(i)
@@ -127,6 +127,23 @@ func (s readTitles) Trail(_ context.Context, _ grn.GRN, id string) ([]document.C
 		return nil, errors.New("the page does not open")
 	}
 	return []document.Crumb{{ID: "above", Title: "Above"}, {ID: id, Title: s.titles[id]}}, nil
+}
+
+// readTasks are tasks of the titles a test names, which Bea is in.
+type readTasks struct {
+	task.Repository
+	titles map[string]string
+}
+
+func (readTasks) Open(context.Context, grn.GRN) error { return nil }
+
+func (s readTasks) Read(_ context.Context, _ grn.GRN, viewer, id string) (task.State, error) {
+	if viewer != userGRNOf("bea").String() || s.titles[id] == "" {
+		return task.State{}, errors.New("no such task")
+	}
+	var t task.State
+	t.Head.Title = s.titles[id]
+	return t, nil
 }
 
 // exportsFixture is an organization of the owners Ada and Bea, whose
@@ -317,6 +334,19 @@ func TestOrgExports_ADownloadIsAnAttachmentAndIsRecorded(t *testing.T) {
 	assert.Empty(t, h.Get("Accept-Ranges"))
 	assert.Equal(t, "attachment; filename=garam-company-data-"+time.Now().Add(-time.Hour).UTC().Format(time.DateOnly)+".zip", h.Get("Content-Disposition"))
 
+	x.exports.did = nil
+	head := x.do(t, "HEAD", x.path("/"+readyExport+"/file"), "", x.ada)
+	assert.Equal(t, http.StatusOK, head.Code)
+	assert.Equal(t, "21", head.Header().Get("Content-Length"))
+	linked := httptest.NewRequest("GET", versioned(x.path("/"+readyExport+"/file")), nil)
+	linked.AddCookie(x.ada)
+	linked.Header.Set("Sec-Fetch-Site", "cross-site")
+	refused := httptest.NewRecorder()
+	x.handler.ServeHTTP(refused, linked)
+	assert.Equal(t, http.StatusForbidden, refused.Code)
+	assert.Equal(t, "other_site", reasonOf(t, refused))
+	assert.Empty(t, x.exports.did, "neither is a download")
+
 	for id, want := range map[string]int{"0190c0de-0000-7000-8000-00000000ffff": http.StatusNotFound, oldExport: http.StatusForbidden} {
 		assert.Equal(t, want, x.do(t, "GET", x.path("/"+id+"/file"), "", x.ada).Code)
 	}
@@ -398,7 +428,9 @@ func TestOrgExports_NameWhatIsMissingByItsReadersRight(t *testing.T) {
 		{Kind: orgexport.KindDocument, ID: "damaged"},
 		{Kind: orgexport.KindFile, ID: "a"},
 		{Kind: orgexport.KindTask, ID: "a"},
+		{Kind: orgexport.KindTask, ID: "z"},
 	}
+	x.server.WithTasks(readTasks{titles: map[string]string{"a": "Pay rent"}})
 	got := decodeBody[apigen.OrgExportPassedPage](t, x.do(t, "GET", x.path("/"+readyExport+"/passed"), "", x.bea))
 	type said struct{ kind, link, title string }
 	var all []said
@@ -411,8 +443,8 @@ func TestOrgExports_NameWhatIsMissingByItsReadersRight(t *testing.T) {
 	}
 	in := func(rest string) string { return strings.TrimSuffix(page.String(), "document/a") + rest }
 	assert.Equal(t, []said{
-		{"comment", in("document/a#comment=c"), "Budget"}, {"comment", in("task/a#comment=d"), ""},
+		{"comment", in("document/a#comment=c"), "Budget"}, {"comment", in("task/a#comment=d"), "Pay rent"},
 		{"document", in("document/b"), ""}, {"document", in("document/damaged"), ""},
-		{"file", in("document/a"), "Budget"}, {"task", in("task/a"), ""},
+		{"file", in("document/a"), "Budget"}, {"task", in("task/a"), "Pay rent"}, {"task", in("task/z"), ""},
 	}, all)
 }

@@ -454,9 +454,10 @@ WHERE q.id = @id AND s.org_grn = @org_grn AND q.member_grn = @member_grn;
 -- each row as the JSON it is there. Programs read these names
 -- (orgexport.FormatVersion).
 -- name: ExportSeats :many
+-- The PC a seat's bot is on is its member's own, and is not said.
 SELECT s.grn AS key, json_strip_nulls(json_build_object('id', s.grn, 'state', s.state, 'version', s.version, 'keeper', s.keeper_grn,
     'instructionsShown', s.instructions_shown, 'provisional', s.provisional, 'bot', s.bot_grn, 'acceptedVersion', s.accepted_version,
-    'declinedVersion', s.declined_version, 'pc', s.pc_id, 'pcName', s.pc_name, 'filledAt', s.filled_at, 'createdAt', s.created_at,
+    'declinedVersion', s.declined_version, 'filledAt', s.filled_at, 'createdAt', s.created_at,
     'teams', ARRAY(SELECT t.group_grn FROM bot_seat_teams t WHERE t.seat_grn = s.grn ORDER BY t.group_grn),
     'rights', (SELECT coalesce(json_agg(json_build_object('kind', r.kind, 'on', r.resource, 'role', r.role, 'fromBot', r.from_bot) ORDER BY r.id), '[]')
         FROM bot_seat_rights r WHERE r.seat_grn = s.grn),

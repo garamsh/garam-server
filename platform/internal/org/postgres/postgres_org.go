@@ -23,6 +23,9 @@ import (
 // CreateOrg persists a new Organization with the members it begins with.
 func (s *Store) CreateOrg(ctx context.Context, o *org.Organization, members ...*org.Membership) error {
 	return s.inTx(ctx, "create org", func(tx pgx.Tx) error {
+		if err := hold(ctx, tx, o.GRN); err != nil {
+			return err
+		}
 		for _, m := range members {
 			if err := userpg.HoldOpen(ctx, tx, m.User); err != nil {
 				return err
@@ -99,11 +102,16 @@ func (s *Store) UpdateOrg(ctx context.Context, g grn.GRN, p org.Patch) (*org.Org
 	if p.BotInternet != nil || p.BotHosts != nil {
 		return s.updateBotReach(ctx, g, p.By, params)
 	}
-	row, err := s.q.UpdateOrg(ctx, params)
-	if err != nil {
-		return nil, pgxerr.Classify(err, "update org", org.ErrOrgNotFound, nil)
-	}
-	return rowToOrg(row)
+	var out *org.Organization
+	err := s.holding(ctx, "update org", g, func(q *db.Queries) error {
+		row, err := q.UpdateOrg(ctx, params)
+		if err != nil {
+			return pgxerr.Classify(err, "update org", org.ErrOrgNotFound, nil)
+		}
+		out, err = rowToOrg(row)
+		return err
+	})
+	return out, err
 }
 
 // updateBotReach is UpdateOrg where the Patch says how far the bots

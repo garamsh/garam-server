@@ -306,6 +306,15 @@ is and stays if the person keeps the account. An
 organization is made with its owner in one transaction, so none is ever
 without one.
 
+**A change of who is in an organization, or of what they may do there,
+holds the organization's lock** (`LockPages`), which its transaction
+takes before any row
+([ADR-0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
+decision 7): of a member, an invitation, a team, a project, a place in
+one of them, and a grant. So of two changes the second reads what the
+first left. The tests' database refuses such a write by a transaction
+that does not hold the lock.
+
 **A team may stand under one other team of its organization**
 ([ADR-0394](./adr/0394-garam-answers-an-organizations-contacts-from-its-own-rows-matches-them-by-letter-pairs-in-the-platform-shows-only-what-the-policy-service-permits-and-keeps-a-teams-mail-in-one-table.md)
 decisions 15 to 17). `groups.parent_grn` names it, null at the top, and
@@ -315,9 +324,8 @@ team goes under beside what each asks already. A move, to the top too,
 also asks `iam:group.member-add` on the team, since it says who reads
 what others wrote to it
 ([ADR-0412](./adr/0412-who-may-add-a-teams-members-says-who-reads-its-mail-and-mail-with-no-contact-stays-with-who-received-it.md)).
-Every write that sets a
-parent and every deletion of a team holds the organization's lock
-(`LockPages`), so two moves cannot close a circle together. A move
+Two moves cannot close a circle together, as each holds the
+organization's lock. A move
 writes the one row, and a deletion puts the teams directly beneath where
 the deleted one stood. A role, a grant or a share given to a team
 reaches its own members and nobody beneath it, and the policy service is
@@ -527,9 +535,8 @@ deployment has a store of objects. Without one the routes answer
   What all of a deployment hold together is `GARAM_ORG_EXPORTS_LIMIT` at
   most, one that is being prepared counted as what its organization
   keeps, and `garam_org_exports_held_bytes` is what they hold.
-- **What could not be put in is listed** with what opens each. A page's
-  title is answered where the owner may read it, and a task has none
-  there.
+- **What could not be put in is listed** with what opens each, and with
+  the title of a page or task where the owner may read it.
 
 How the file is made:
 

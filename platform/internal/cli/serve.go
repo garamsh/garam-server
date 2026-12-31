@@ -65,6 +65,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	seatpg "github.com/garamsh/garam-server/platform/internal/seat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/skill"
+	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	teammailpg "github.com/garamsh/garam-server/platform/internal/teammail/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -407,6 +408,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithTeamMail(teammail.NewService(teammailpg.New(pool, documents))).
 		WithPresenceStream(presenceBoard, presence.Beat, presence.Recheck).
 		WithCowork(documents).
+		WithTasks(taskpg.New(documents.Scoped(seal.Tasks))).
 		WithDraftKeys(documents).
 		WithSkills(documents).
 		WithLive(documents, liveFeed).

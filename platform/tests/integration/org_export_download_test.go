@@ -144,7 +144,7 @@ func TestOrgExport_EverybodyWhoRunsTheOrganizationIsTold(t *testing.T) {
 	w.becomes(t, e.ID, orgexport.Ready)
 
 	for range 2 {
-		_, pieces, err := service.Download(ctx, w.org, w.owner, e.ID, alive)
+		pieces, err := service.Download(ctx, w.org, w.owner, e.ID, alive)
 		require.NoError(t, err)
 		for _, err := range pieces {
 			require.NoError(t, err)
@@ -155,10 +155,10 @@ func TestOrgExport_EverybodyWhoRunsTheOrganizationIsTold(t *testing.T) {
 	assert.Equal(t, map[string][]string{w.owner.String(): each, admin.String(): each}, w.told(t, e.ID))
 	assert.Equal(t, 2, countRows(t, w.pool, `SELECT count(*) FROM org_changes WHERE operation = 'downloadOrgExport' AND kind = 'organization' AND item = $1`, e.ID))
 
-	_, _, err := service.Download(ctx, w.org, admin, e.ID, alive)
+	_, err := service.Download(ctx, w.org, admin, e.ID, alive)
 	require.ErrorIs(t, err, orgexport.ErrNotAsker)
 	require.NoError(t, w.rows.Delete(ctx, w.org, e.ID))
-	_, _, err = service.Download(ctx, w.org, w.owner, e.ID, alive)
+	_, err = service.Download(ctx, w.org, w.owner, e.ID, alive)
 	require.ErrorIs(t, err, orgexport.ErrState)
 }
 
@@ -202,7 +202,7 @@ func TestOrgExport_ADownloadNobodyCanBeToldOfSendsNothing(t *testing.T) {
 			w.becomes(t, e.ID, orgexport.Ready)
 			w.run(t, `ALTER TABLE `+refuse[0]+` ADD CONSTRAINT refused_by_a_test CHECK (`+refuse[1]+`) NOT VALID`)
 			defer w.run(t, `ALTER TABLE `+refuse[0]+` DROP CONSTRAINT refused_by_a_test`)
-			_, pieces, err := orgexport.NewService(w.rows, store, nil, exportRoom, exportPace).Download(ctx, w.org, w.owner, e.ID, alive)
+			pieces, err := orgexport.NewService(w.rows, store, nil, exportRoom, exportPace).Download(ctx, w.org, w.owner, e.ID, alive)
 			require.NoError(t, err)
 			answers := 0
 			for piece, err := range pieces {
@@ -258,7 +258,7 @@ func TestOrgExport_ADownloadIsCutWithinOnePiece(t *testing.T) {
 			w.becomes(t, e.ID, orgexport.Ready)
 			stop()
 			var ended error
-			size, pieces, err := orgexport.NewService(w.rows, store, nil, exportRoom, exportPace).Download(ctx, w.org, w.owner, e.ID,
+			pieces, err := orgexport.NewService(w.rows, store, nil, exportRoom, exportPace).Download(ctx, w.org, w.owner, e.ID,
 				func(context.Context) error { return ended })
 			require.NoError(t, err)
 			var got bytes.Buffer
@@ -276,7 +276,7 @@ func TestOrgExport_ADownloadIsCutWithinOnePiece(t *testing.T) {
 			}
 			if name == "nothing" {
 				require.NoError(t, cut)
-				assert.EqualValues(t, size, got.Len())
+				assert.EqualValues(t, w.state(t, e.ID).Size, got.Len())
 				assert.Equal(t, "PK\x03\x04", got.String()[:4])
 				return
 			}

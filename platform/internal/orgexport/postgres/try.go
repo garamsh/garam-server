@@ -147,6 +147,9 @@ func (s *Store) Finish(ctx context.Context, t orgexport.Try, size int64, pieces,
 		return err
 	}
 	return s.transact(ctx, op, func(q *db.Queries) error {
+		if err := q.LockOpen(ctx, id); err != nil {
+			return pgxerr.Classify(err, op, nil, nil)
+		}
 		org, err := q.LockHeld(ctx, db.LockHeldParams{ID: id, Holder: holder})
 		if err != nil {
 			return pgxerr.Classify(err, op, orgexport.ErrEnded, nil)

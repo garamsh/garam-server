@@ -48,15 +48,16 @@ func TestFileName_KeepsTheEndThatSaysWhatItIs(t *testing.T) {
 	for name, want := range map[string]string{
 		"report.pdf":            "report " + id + ".pdf",
 		"a.tar.gz":              "a.tar " + id + ".gz",
-		"no end":                "no end " + id,
-		".env":                  "env " + id,
-		"v1. a long sentence":   "v1. a long sentence " + id,
+		"no end":                "no end " + id + ".file",
+		".env":                  "env " + id + ".file",
+		"v1. a long sentence":   "v1. a long sentence " + id + ".file",
 		"x." + "a/../b":         "x.a- " + id + ".-b",
 		"nul.png":               "_nul " + id + ".png",
 		"trick\u202efdp.exe":    "trickfdp " + id + ".exe",
-		strings.Repeat("가", 99): strings.Repeat("가", 27) + " " + id,
+		strings.Repeat("가", 99): strings.Repeat("가", 25) + " " + id + ".file",
 	} {
 		assert.Equal(t, want, orgexport.FileName(name, id), name)
+		assert.NotEqual(t, orgexport.Name(name, id, ""), orgexport.FileName(name, id), "a folder of its page has another name")
 	}
 }
 

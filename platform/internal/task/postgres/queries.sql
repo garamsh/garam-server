@@ -92,6 +92,9 @@ ON CONFLICT (org_grn, task_id, who_grn) DO UPDATE SET asked = true;
 INSERT INTO task_moves (org_grn, task_id, id, by_grn, said, key_version)
 VALUES (@org_grn, @task_id, @id, @by_grn, @said, @key_version);
 
+-- name: HasMove :one
+SELECT EXISTS (SELECT 1 FROM task_moves WHERE org_grn = @org_grn AND task_id = @task_id AND id = @id);
+
 -- name: ListMoves :many
 -- The latest first, from before the move after names where it names one.
 SELECT m.id, m.by_grn, m.at, m.said, m.key_version FROM task_moves m
@@ -214,3 +217,6 @@ ON CONFLICT (owner_grn, org_grn, task_id, of_type, of_id) DO NOTHING;
 
 -- name: ExportTasks :many
 SELECT id FROM tasks WHERE org_grn = @org_grn AND id > @after ORDER BY id LIMIT @most;
+
+-- name: TasksMoved :one
+SELECT moved_at IS NOT NULL FROM task_moving WHERE org_grn = @org_grn;

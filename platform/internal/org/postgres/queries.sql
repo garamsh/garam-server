@@ -245,14 +245,6 @@ WITH RECURSIVE deep AS (
 )
 SELECT 1 FROM cowork_nodes n JOIN deep d ON d.id = n.id ORDER BY d.depth, n.id FOR UPDATE OF n;
 
--- name: LockGroupPages :exec
--- LockPages of the organization a group is in.
-SELECT pg_advisory_xact_lock(hashtextextended(g.org_grn, 0)) FROM groups g WHERE g.grn = @group_grn::text;
-
--- name: LockProjectPages :exec
--- LockPages of the organization a project is in.
-SELECT pg_advisory_xact_lock(hashtextextended(p.org_grn, 0)) FROM projects p WHERE p.grn = @project_grn::text;
-
 -- name: UnmanagedPages :many
 -- The pages of the group's organization that are shared only to those
 -- listed and that nobody manages (cowork.no_manager).

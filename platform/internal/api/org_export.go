@@ -4,6 +4,7 @@ import (
 	"context"
 	"mime"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -170,8 +171,8 @@ func (s *Server) askersOf(ctx context.Context, exports []orgexport.Export) (map[
 	return names, nil
 }
 
-// ListOrgExportPassed lists what could not be put in a download. The
-// title of a page is answered where the caller may read it.
+// ListOrgExportPassed lists what could not be put in a download. A title
+// is answered where the caller may read the page or the task.
 func (s *Server) ListOrgExportPassed(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.OrgExportId, params apigen.ListOrgExportPassedParams) {
 	c, err := s.exportsOwner(r, orgSlug)
 	if err != nil {
@@ -197,45 +198,68 @@ func (s *Server) ListOrgExportPassed(w http.ResponseWriter, r *http.Request, org
 	writeJSON(w, http.StatusOK, out)
 }
 
-// passedTitles answers the titles of the pages items are or are on, of
-// those that c may read. One that does not open has none, and a task has
-// none, since who runs a company reads no task by that.
+// passedTitles answers the titles of the pages and the tasks items are or
+// are on, of those that c may read. One that does not open has none.
 func (s *Server) passedTitles(r *http.Request, c *caller, items []orgexport.Item) map[orgexport.Item]string {
-	pages := map[string][]orgexport.Item{}
-	var ids []string
+	var pages, tasks []string
+	of := make(map[orgexport.Item]string, len(items))
 	for _, item := range items {
-		page := item.ID
-		switch {
-		case item.Kind == orgexport.KindTask:
+		link, err := grn.Parse(item.Link(c.org))
+		if err != nil {
 			continue
-		case item.Kind == orgexport.KindComment && item.On.ServiceType != serviceTypeDocument:
-			continue
-		case item.Kind == orgexport.KindComment:
-			page = item.On.Identifier
 		}
-		if pages[page] == nil {
-			ids = append(ids, page)
+		link.Locator = ""
+		of[item] = link.String()
+		if link.ServiceType == serviceTypeDocument {
+			pages = append(pages, link.Identifier)
+		} else {
+			tasks = append(tasks, link.Identifier)
 		}
-		pages[page] = append(pages[page], item)
 	}
-	out := map[orgexport.Item]string{}
-	if s.cowork == nil {
-		return out
+	titles := map[string]string{}
+	s.pageTitles(r, c, once(pages), titles)
+	s.taskTitles(r, c, once(tasks), titles)
+	for item, link := range of {
+		of[item] = titles[link]
+	}
+	return of
+}
+
+func once(ids []string) []string {
+	slices.Sort(ids)
+	return slices.Compact(ids)
+}
+
+// pageTitles writes the title of each of ids that c may read to titles,
+// by its GRN.
+func (s *Server) pageTitles(r *http.Request, c *caller, ids []string, titles map[string]string) {
+	if s.cowork == nil || len(ids) == 0 {
+		return
 	}
 	readable, err := visible(s, r, c, org.ActionDocumentRead, ids, func(id string) grn.GRN { return docOf(c.org, id) })
 	if err != nil {
-		return out
+		return
 	}
 	for _, id := range readable {
-		trail, err := s.cowork.Trail(r.Context(), c.org, id)
-		if err != nil || len(trail) == 0 {
-			continue
-		}
-		for _, item := range pages[id] {
-			out[item] = trail[len(trail)-1].Title
+		if trail, err := s.cowork.Trail(r.Context(), c.org, id); err == nil && len(trail) > 0 {
+			titles[docOf(c.org, id).String()] = trail[len(trail)-1].Title
 		}
 	}
-	return out
+}
+
+// taskTitles is pageTitles of tasks, which nobody reads by their role.
+func (s *Server) taskTitles(r *http.Request, c *caller, ids []string, titles map[string]string) {
+	if s.tasks == nil || len(ids) == 0 || s.tasks.Open(r.Context(), c.org) != nil {
+		return
+	}
+	if may, err := s.allows(r, c, c.org, org.ActionTaskRead); err != nil || !may {
+		return
+	}
+	for _, id := range ids {
+		if t, err := s.tasks.Read(r.Context(), c.org, c.user.GRN.String(), id); err == nil {
+			titles[grn.New(c.org.Identifier, "task", id).String()] = t.Head.Title
+		}
+	}
 }
 
 // CancelOrgExport ends a download that is being prepared.
@@ -271,9 +295,25 @@ func (s *Server) DownloadOrgExport(w http.ResponseWriter, r *http.Request, orgSl
 	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	h.Set("Cache-Control", "private, no-store")
 
+	if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
+		// A link on another site brings the cookie along, and everybody
+		// would be told of a download nobody asked for.
+		writeError(w, errOtherSite)
+		return
+	}
 	c, e, err := s.downloadable(r, orgSlug, id)
 	if err != nil {
 		writeError(w, err)
+		return
+	}
+	begin := func() {
+		h.Set("Content-Type", "application/zip")
+		h.Set("Content-Length", strconv.FormatInt(e.Size, 10))
+		h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": orgExportName(e)}))
+	}
+	if r.Method == http.MethodHead {
+		// It is told what the file would be, and that is no download.
+		begin()
 		return
 	}
 	// One piece of it is in memory at a time, as of a page's file.
@@ -284,7 +324,7 @@ func (s *Server) DownloadOrgExport(w http.ResponseWriter, r *http.Request, orgSl
 	}
 	defer release()
 	token, _, _ := presentedSession(r)
-	size, pieces, err := s.orgExports.Download(r.Context(), c.org, c.user.GRN, id, func(ctx context.Context) error {
+	pieces, err := s.orgExports.Download(r.Context(), c.org, c.user.GRN, id, func(ctx context.Context) error {
 		_, err := s.sessions.Get(ctx, token)
 		if err != nil && !errorx.IsKind(err, errorx.KindUnavailable) {
 			return errorx.Wrap(err, "session", errorx.KindUnauthenticated)
@@ -295,11 +335,7 @@ func (s *Server) DownloadOrgExport(w http.ResponseWriter, r *http.Request, orgSl
 		writeError(w, err)
 		return
 	}
-	sendPieces(w, size, func() {
-		h.Set("Content-Type", "application/zip")
-		h.Set("Content-Length", strconv.FormatInt(size, 10))
-		h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": orgExportName(e)}))
-	}, pieces)
+	sendPieces(w, e.Size, begin, pieces)
 }
 
 // downloadable answers the download id where the caller may begin to

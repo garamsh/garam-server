@@ -257,6 +257,15 @@ func TestService_AFilePastTheLimitFailsForGood(t *testing.T) {
 	}
 }
 
+func TestService_APartThatPanicsFailsTheTryAlone(t *testing.T) {
+	how := makeOne(newOneRow(), memory.New(), 1<<30, func(context.Context, orgexport.Writer) error {
+		var none map[string]int
+		none["a"]++
+		return nil
+	})
+	assert.Equal(t, "failed once", how)
+}
+
 func TestService_WaitsAMinuteForAKeyAndNotForEver(t *testing.T) {
 	for away, want := range map[time.Duration]string{time.Minute: "ready", time.Hour: "failed once"} {
 		synctest.Test(t, func(t *testing.T) {

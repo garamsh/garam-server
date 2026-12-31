@@ -196,7 +196,7 @@ var companyAwaited = map[string]string{
 
 // companyUnsaid are the columns of the tables in a company's file that
 // the file has nothing of, though they are no secret: each is garam's
-// own bookkeeping of the row.
+// own bookkeeping of the row, or a member's own computer.
 var companyUnsaid = map[string]string{
 	"audit_bot_reach_changes.id":            "org_changes has the row",
 	"audit_bot_reach_changes.org_change_id": "org_changes has the row",
@@ -212,6 +212,8 @@ var companyUnsaid = map[string]string{
 	"bot_seat_rights.id":                    "names the row to a request, which is out",
 	"bot_seat_roles.request_id":             "of a request, which is out",
 	"bot_seat_roles.right_id":               "of a request, which is out",
+	"bot_seats.pc_id":                       "the member's own computer, which the API tells them alone",
+	"bot_seats.pc_name":                     "the member's own computer, which the API tells them alone",
 	"bot_seats.unread_bot":                  "what a person has read",
 	"bots.provisioning_since":               "the state of a process",
 	"bots.runtime_since":                    "the state of a process",
@@ -473,6 +475,12 @@ func TestOrgExport_HasOneOfEachKindAndNothingElse(t *testing.T) {
 	}
 	for _, words := range companyUntold {
 		assert.NotContains(t, file, w.word+words, "the file has what is left out")
+	}
+	for _, at := range []string{"bot_seats.pc_id", "bot_seats.pc_name"} {
+		require.NotEmpty(t, mine[at], "the test writes nothing in %s", at)
+		for _, v := range mine[at] {
+			assert.False(t, says(file, v), "the file has a member's computer: %s", v)
+		}
 	}
 	assert.Contains(t, file, `"listedOnly": true`, "the file says who does not reach a page")
 	assert.Empty(t, seededWords.FindString(file), "the file has a value of a table that is out")

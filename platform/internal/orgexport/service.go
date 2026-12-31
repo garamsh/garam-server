@@ -26,12 +26,11 @@ type Service interface {
 	Passed(ctx context.Context, org grn.GRN, id string, f listfilter.Filter) ([]Item, error)
 	Cancel(ctx context.Context, org grn.GRN, id string) error
 	Delete(ctx context.Context, org grn.GRN, id string) error
-	// Download answers the size of the file id and its bytes, a piece at
-	// a time, to by, who asked for it. It is recorded and told before
+	// Download answers the bytes of the file id, a piece at a time, to by, who asked for it. It is recorded and told before
 	// the first piece is answered. Before each piece live is asked, and
 	// whether the file is there and by an active owner: what one of them
 	// refuses ends the pieces with an error.
-	Download(ctx context.Context, org, by grn.GRN, id string, live func(ctx context.Context) error) (int64, iter.Seq2[[]byte, error], error)
+	Download(ctx context.Context, org, by grn.GRN, id string, live func(ctx context.Context) error) (iter.Seq2[[]byte, error], error)
 	// Run makes them one at a time and clears away what has ended, until
 	// ctx is done. It answers once what it was making is given back.
 	Run(ctx context.Context)
@@ -125,15 +124,15 @@ func (s *service) Delete(ctx context.Context, org grn.GRN, id string) error {
 	return s.rows.Delete(ctx, org, id)
 }
 
-func (s *service) Download(ctx context.Context, org, by grn.GRN, id string, live func(ctx context.Context) error) (int64, iter.Seq2[[]byte, error], error) {
+func (s *service) Download(ctx context.Context, org, by grn.GRN, id string, live func(ctx context.Context) error) (iter.Seq2[[]byte, error], error) {
 	f, err := s.rows.File(ctx, org, id)
 	if err != nil {
-		return 0, nil, err
+		return nil, err
 	}
 	if f.AskedBy != by {
-		return 0, nil, ErrNotAsker
+		return nil, ErrNotAsker
 	}
-	return f.Size, func(yield func([]byte, error) bool) {
+	return func(yield func([]byte, error) bool) {
 		for number := range f.Objects {
 			piece, err := s.piece(ctx, org, f, number, live)
 			if number == 0 {

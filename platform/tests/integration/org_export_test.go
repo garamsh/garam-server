@@ -574,6 +574,33 @@ func TestOrgExport_ARotationKeepsItsKey(t *testing.T) {
 	assert.Contains(t, w.unpack(t, store, e.ID), "organization/members.json")
 }
 
+// TestOrgExport_AnOwnerLeavesAsAFileBecomesReady has one end what the
+// other makes ready, with a file there already, and neither is refused
+// for the other.
+func TestOrgExport_AnOwnerLeavesAsAFileBecomesReady(t *testing.T) {
+	ctx := context.Background()
+	w := newExportWorld(t, "exportleaves")
+	made := func(try orgexport.Try) error { return w.rows.Finish(ctx, try, 0, 0, 0, nil) }
+	for range 40 {
+		w.run(t, `DELETE FROM org_exports`)
+		w.setRole(t, w.owner, org.RoleOwner)
+		w.prepare(t)
+		first, _, err := w.rows.Take(ctx, time.Minute)
+		require.NoError(t, err)
+		require.NoError(t, made(first))
+		w.prepare(t)
+		second, _, err := w.rows.Take(ctx, time.Minute)
+		require.NoError(t, err)
+		finished := make(chan error, 1)
+		go func() { finished <- made(second) }()
+		w.setRole(t, w.owner, org.RoleAdmin)
+		if err := <-finished; err != nil {
+			require.ErrorIs(t, err, orgexport.ErrEnded)
+		}
+		assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM org_exports WHERE ended_at IS NULL`), "nothing of one who left stays")
+	}
+}
+
 // TestOrgExport_ACancelLeavesNoPieceBehind ends exports while pieces are
 // being named, and finds each object in one place alone.
 func TestOrgExport_ACancelLeavesNoPieceBehind(t *testing.T) {

@@ -116,11 +116,16 @@ CREATE TRIGGER org_export_ended BEFORE UPDATE OF state ON org_exports
 -- suspended, whichever way that came about.
 CREATE FUNCTION org_export_owner_left() RETURNS trigger LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
 BEGIN
+    IF EXISTS (
+        SELECT 1 FROM org_members m
+        WHERE m.org_grn = OLD.org_grn AND m.user_grn = OLD.user_grn AND m.role = 'owner' AND m.suspended_at IS NULL) THEN
+        RETURN NULL;
+    END IF;
+    -- In the order in which one that becomes ready takes them.
+    PERFORM 1 FROM org_exports WHERE org_grn = OLD.org_grn AND state IN ('preparing', 'ready')
+    ORDER BY id FOR NO KEY UPDATE;
     UPDATE org_exports SET state = CASE state WHEN 'preparing' THEN 'canceled' ELSE 'deleted' END
-    WHERE org_grn = OLD.org_grn AND asked_by = OLD.user_grn AND state IN ('preparing', 'ready')
-        AND NOT EXISTS (
-            SELECT 1 FROM org_members m
-            WHERE m.org_grn = OLD.org_grn AND m.user_grn = OLD.user_grn AND m.role = 'owner' AND m.suspended_at IS NULL);
+    WHERE org_grn = OLD.org_grn AND asked_by = OLD.user_grn AND state IN ('preparing', 'ready');
     RETURN NULL;
 END
 $$;

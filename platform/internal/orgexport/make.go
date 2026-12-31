@@ -3,8 +3,10 @@ package orgexport
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
+	"runtime/debug"
 	"slices"
 	"time"
 
@@ -91,8 +93,15 @@ func (s *service) keepHeld(ctx context.Context, t Try, leave context.CancelCause
 	}
 }
 
-// write writes the file of t and makes it ready.
-func (s *service) write(ctx context.Context, t Try) error {
+// write writes the file of t and makes it ready. A part that panics on
+// what it reads fails the try and not the process.
+func (s *service) write(ctx context.Context, t Try) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			slog.ErrorContext(ctx, "a part of a company's file panicked", slog.String("stack", string(debug.Stack())))
+			err = errorx.New(errorx.KindInternal, fmt.Sprintf("a part panicked: %v", r))
+		}
+	}()
 	m := &making{service: s, try: t}
 	sealed := blob.NewUnsizedWriter(ctx, waitingStore{s.store, m}, t.Key, t.ID, t.Number, m.object)
 	m.archive = newArchive(sealed, time.Now())
