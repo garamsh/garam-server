@@ -163,7 +163,7 @@ func (s *Server) mayConfirm(r *http.Request, c *caller, address grn.GRN, ids []s
 			return seat.ErrPolicyRight
 		}
 	}
-	if err := s.restsOn(r, givenOn(named)...); err != nil {
+	if err := s.restsOnRights(r, named); err != nil {
 		return err
 	}
 	may, err := s.givable(r.Context(), c.org, c.user.GRN, named)
@@ -180,6 +180,21 @@ func (s *Server) mayConfirm(r *http.Request, c *caller, address grn.GRN, ids []s
 		return seat.ErrRightsRefused(refused)
 	}
 	return nil
+}
+
+// restsOnRights says that what is asked next rests on what rights are of
+// and on others.
+func (s *Server) restsOnRights(r *http.Request, rights []seat.Right, others ...grn.GRN) error {
+	if err := s.restsOn(r, append(givenOn(rights), others...)...); err != nil {
+		return err
+	}
+	var pages []string
+	for _, right := range rights {
+		if right.Kind == seat.RightPage {
+			pages = append(pages, right.Resource)
+		}
+	}
+	return s.restsOnPages(r, pages...)
 }
 
 // givenOn are the teams and the projects rights are of.

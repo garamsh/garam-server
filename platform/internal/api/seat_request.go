@@ -215,7 +215,7 @@ func (s *Server) AcceptBotSeat(w http.ResponseWriter, r *http.Request, orgSlug a
 		return
 	}
 	if len(confirmed) > 0 {
-		if err := s.restsOn(r, append(givenOn(confirmed), by)...); err != nil {
+		if err := s.restsOnRights(r, confirmed, by); err != nil {
 			writeError(w, err)
 			return
 		}

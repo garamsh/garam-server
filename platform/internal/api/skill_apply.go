@@ -393,6 +393,9 @@ func (s *Server) applySkill(r *http.Request, orgSlug apigen.Org, id string) (api
 	if len(entries) == 0 {
 		return none, skill.ErrUnknown
 	}
+	if err := s.restsOnPages(r, entries[0].ID); err != nil {
+		return none, err
+	}
 	readable, err := s.readableSkills(r, c, entries)
 	if err != nil {
 		return none, err

@@ -11,6 +11,7 @@ import (
 	"math/rand/v2"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/garamsh/garam/lib/errorx"
@@ -58,6 +59,9 @@ type Standing struct {
 // Store reads how an organization stands.
 type Store interface {
 	Read(ctx context.Context, org grn.GRN, of []grn.GRN) (Standing, error)
+	// Reach answers for each page whom it and those above it are shared
+	// with, as a value that is another once that changes.
+	Reach(ctx context.Context, pages []uuid.UUID) ([]string, error)
 	// Hold has the Change of ctx find, under the organization's lock,
 	// whether it moved, and writes nothing.
 	Hold(ctx context.Context, org grn.GRN) error
@@ -110,6 +114,11 @@ type Change struct {
 	// Askers are who asks, with a bot's owner. Of are those the
 	// questions rest on, who asks among them.
 	Askers, Of []grn.GRN
+
+	// Pages are the pages the questions rest on, and Reach whom each was
+	// shared with then.
+	Pages []uuid.UUID
+	Reach []string
 
 	fence *Fence
 	// counted is what the request counted, over all its attempts.
@@ -301,6 +310,25 @@ func (f *Fence) Hold(ctx context.Context) error {
 		return errorx.New(errorx.KindInternal, "a request that manages an organization and is not run as one")
 	}
 	return f.store.Hold(ctx, c.Org)
+}
+
+// RestsOnPages adds the pages the next question rests on, whose sharing
+// the write then finds as it is now. It waits for nothing: whom a page is
+// shared with is in no mark of the organization's.
+func (f *Fence) RestsOnPages(ctx context.Context, pages ...uuid.UUID) error {
+	c := In(ctx)
+	if c == nil || !c.asked {
+		return errorx.New(errorx.KindInternal, "a request that manages an organization and noted nothing")
+	}
+	if c.TakesAway || len(pages) == 0 {
+		return nil
+	}
+	reach, err := f.store.Reach(ctx, pages)
+	if err != nil {
+		return err
+	}
+	c.Pages, c.Reach = append(c.Pages, pages...), append(c.Reach, reach...)
+	return nil
 }
 
 // settled waits until the policy service has all it was told of those

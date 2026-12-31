@@ -397,8 +397,13 @@ is asked before the lock is taken, so none is held over a call.
 - What a machine writes of itself is held to nothing: an instance that
   registers or rotates its key, and an operator's exchange of one.
 - **What a seat's acceptance gives rests on who confirmed it**, and on
-  the teams and projects it is of. They are asked for again where they
-  changed before the bot was in its seat.
+  the teams, the projects and the pages it is of. They are asked for
+  again where they changed before the bot was in its seat. So is what
+  somebody confirms.
+- **A page is compared by whom it is shared with**, itself and those
+  above it (`cowork_reach`): one that a seat gives, and the one of a
+  skill that is applied. No mark says it, so a request does not wait for
+  the policy service to be told of it.
 - What a member does about their own bot is held to nothing: offering
   it, applying, declining, and accepting terms or skills. No question is
   asked for it, and the store reads their membership or that the bot is

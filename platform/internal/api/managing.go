@@ -7,6 +7,8 @@ import (
 	"maps"
 	"net/http"
 
+	"github.com/google/uuid"
+
 	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
@@ -266,4 +268,19 @@ func (s *Server) hold(r *http.Request) error {
 		return nil
 	}
 	return s.fence.Hold(r.Context())
+}
+
+// restsOnPages says which pages what is asked next rests on, by their
+// identifiers. One that names no page is nobody's to give.
+func (s *Server) restsOnPages(r *http.Request, ids ...string) error {
+	if s.fence == nil {
+		return nil
+	}
+	pages := make([]uuid.UUID, 0, len(ids))
+	for _, id := range ids {
+		if page, err := uuid.Parse(id); err == nil {
+			pages = append(pages, page)
+		}
+	}
+	return s.fence.RestsOnPages(r.Context(), pages...)
 }

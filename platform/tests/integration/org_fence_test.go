@@ -55,6 +55,8 @@ type askedThen struct {
 	counting sync.Mutex
 	asked    int
 	then     func(asked int)
+	// told is what happens after some were answered together.
+	told func(qs []policydecision.Question)
 }
 
 // Evaluations answers several questions, of which those about putting a
@@ -63,6 +65,9 @@ func (a *askedThen) Evaluations(ctx context.Context, qs []policydecision.Questio
 	out, err := a.currentDecisions.Evaluations(ctx, qs)
 	if slices.ContainsFunc(qs, func(q policydecision.Question) bool { return q.Action == org.ActionProjectMemberAdd }) {
 		a.answered()
+	}
+	if a.told != nil {
+		a.told(qs)
 	}
 	return out, err
 }
