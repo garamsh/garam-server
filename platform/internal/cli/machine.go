@@ -24,6 +24,8 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
@@ -144,7 +146,7 @@ func serveMachine(cmd *cobra.Command) error {
 	idIssuer, err := identityIssuer(authnpg.NewSessionStore(pool), obs.logger,
 		identity.WithBotOwners(registrationpg.New(pool, nil), orgpg.New(pool), botrecordpg.New(pool)),
 		identity.WithDPoP(dpop.NewVerifier(dpoppg.New(pool), nil)), identity.WithDevices(apppg.New(pool)),
-		identity.WithPlacedBots(botpg.New(pool)))
+		identity.WithPlacedBots(botpg.New(pool)), identity.WithRuns(botrunpg.New(pool)))
 	if err != nil {
 		return err
 	}
@@ -195,6 +197,12 @@ func serveMachine(cmd *cobra.Command) error {
 	// turns are ended with a notice by a sweep instead (ADR-0364).
 	go chat.SweepOrphanedTurns(ctx, chatpg.New(pool, spaceKeys), chat.OrphanSweep, func(err error) {
 		obs.logger.Warn("orphaned chat turn sweep failed", slog.String("error", err.Error()))
+	})
+
+	// The runs of a computer that went quiet are ended, and the old ones
+	// deleted (ADR-0475 decisions 1 and 2).
+	go botrun.RunSweep(ctx, botrunpg.New(pool), botrun.Sweep, func(err error) {
+		obs.logger.Warn("bot run sweep failed", slog.String("error", err.Error()))
 	})
 
 	// A connector asks this listener for an app connection's token, so
@@ -491,7 +499,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 	bots := bot.NewService(appStore, botStore, botStore, botStore, bot.Config{Now: cfg.Now,
 		TokenEndpoint: endpoint, Wakes: cfg.DeclarationWakes, Decisions: cfg.Decisions,
 		Availability: cfg.Availability, Deployments: cfg.Deployments, Installations: appStore,
-		ServiceTokens: serviceTokens(cfg.Identity), Delegations: delegations(cfg.Identity),
+		ServiceTokens: serviceTokens(cfg.Identity), Delegations: delegations(cfg.Identity), Runs: botrunpg.New(pool),
 		GaramAudience: issuerID, TrustPolicies: botStore, Switches: botrecordpg.New(pool)})
 	// One mux carries both specifications' routes: the machine
 	// specification's, and cluster-connection's under its own prefix
@@ -504,6 +512,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 		WithCredentialAudit(auditpg.NewCredentialStore(pool)).
 		WithSendPolicy(cfg.Decisions, recordStore, registrationpg.New(pool, nil)).
 		WithBotAvailability(cfg.Availability).
+		WithBotRuns(botrunpg.New(pool)).
 		WithChatTurns(chatpg.New(pool, cfg.SpaceKeys)).
 		WithChatCards(chatpg.NewCards(cfg.SpaceKeys)).
 		WithSuggestions(cfg.Suggestions).

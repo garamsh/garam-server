@@ -28,6 +28,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
 	botpluginpg "github.com/garamsh/garam-server/platform/internal/botplugin/postgres"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
@@ -240,7 +241,7 @@ func serveAPI(cmd *cobra.Command) error {
 		append(clients, identity.WithBotOwners(registrationpg.New(pool, nil), orgpg.New(pool), botrecordpg.New(pool)),
 			identity.WithDPoP(dpop.NewVerifier(dpoppg.New(pool), nil)),
 			identity.WithDevices(apppg.New(pool)), identity.WithPlacedBots(botpg.New(pool)),
-			identity.WithErrands(documents))...)
+			identity.WithErrands(documents), identity.WithRuns(botrunpg.New(pool)))...)
 	if err != nil {
 		return err
 	}
@@ -383,6 +384,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithEventAudit(auditpg.NewEventStore(pool)).
 		WithDeviceGrant(authnpg.NewDeviceStore(pool)).
 		WithIdentity(issuer).
+		WithBotRuns(botrunpg.New(pool)).
 		WithPolicyRelay(relay).
 		WithApps(apps, apps, bots, bots, bots).
 		WithBotAvailability(bot.NewAvailabilityService(bots, apps, bot.AvailabilityConfig{Wakes: availabilityWakes})).

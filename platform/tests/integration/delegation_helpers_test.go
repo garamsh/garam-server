@@ -31,6 +31,9 @@ func delegatedKey(t *testing.T) *signer.Key {
 	return key
 }
 
+// deskSessionID is that session, by a UUID as garam names each.
+const deskSessionID = "5e551011-0000-4000-8000-000000000001"
+
 // deskSessions holds the one session a desktop's delegated tokens
 // stand behind.
 type deskSessions struct{ owner grn.GRN }
@@ -40,7 +43,7 @@ func (deskSessions) Get(context.Context, string) (*authn.Session, error) {
 }
 
 func (s deskSessions) GetByID(_ context.Context, id string) (*authn.Session, error) {
-	if id != "sid-desk" {
+	if id != deskSessionID {
 		return nil, authn.ErrSessionNotFound
 	}
 	return &authn.Session{User: s.owner, ID: id, Kind: authn.SessionCLI, Key: "device-key", ExpiresAt: time.Now().Add(time.Hour)}, nil
@@ -57,7 +60,7 @@ func (s deskOrStored) Get(ctx context.Context, token string) (*authn.Session, er
 }
 
 func (s deskOrStored) GetByID(ctx context.Context, id string) (*authn.Session, error) {
-	if id == "sid-desk" {
+	if id == deskSessionID {
 		return s.deskSessions.GetByID(ctx, id)
 	}
 	return s.stored.GetByID(ctx, id)

@@ -254,7 +254,7 @@ describe("command palette", () => {
     renderPaletteAs("owner");
 
     await openPalette(user);
-    await user.type(screen.getByRole("combobox"), "access log");
+    await user.type(screen.getByRole("combobox"), "audit log");
     await user.keyboard("{Enter}");
 
     expect(route.push).toHaveBeenCalledWith("/console/orgs/acme/audit");
@@ -278,10 +278,10 @@ describe("command palette", () => {
     ]);
     // The organization's screens, by the names and in the order of the
     // garam console's menu.
-    expect(listed("garam console")).toEqual([
+    expect(listed("Garam Console")).toEqual([
       "Members",
       "Permissions",
-      "Access log",
+      "Audit log",
       "Connectors",
       "Skills",
       "Products",
@@ -308,7 +308,7 @@ describe("command palette", () => {
       "Products",
       "Trash",
     ]);
-    expect(screen.queryByRole("group", { name: "garam console" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Garam Console" })).toBeNull();
   });
 
   it("finds a section by its address as well as its name", async () => {
@@ -317,7 +317,7 @@ describe("command palette", () => {
 
     await openPalette(user);
     await user.type(screen.getByRole("combobox"), "audit");
-    expect(screen.getByRole("option", { name: "Access log" })).toBeVisible();
+    expect(screen.getByRole("option", { name: "Audit log" })).toBeVisible();
   });
 
   it("finds a section by what a person does there", async () => {
@@ -342,13 +342,13 @@ describe("command palette", () => {
     renderPaletteAs("owner");
 
     await openPalette(user);
-    await user.type(screen.getByRole("combobox"), "ccess");
-    expect(screen.getByRole("option", { name: "Access log" })).toBeVisible();
+    await user.type(screen.getByRole("combobox"), "udit");
+    expect(screen.getByRole("option", { name: "Audit log" })).toBeVisible();
 
     await user.clear(screen.getByRole("combobox"));
-    await user.type(screen.getByRole("combobox"), "ac lg");
+    await user.type(screen.getByRole("combobox"), "au lg");
     expect(
-      screen.queryByRole("option", { name: "Access log" }),
+      screen.queryByRole("option", { name: "Audit log" }),
     ).not.toBeInTheDocument();
     // The organization's objects are searched too, so the answer waits
     // on that search.

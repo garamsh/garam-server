@@ -84,6 +84,11 @@ var tableOwners = map[string]map[string]companyData{
 		"bot_switch_offs": in(partOrganization),
 		"personal_bots":   out(outOwn),
 	},
+	"botrun": {
+		"bot_run_askers": out(outRunning),
+		"bot_run_places": out(outRunning),
+		"bot_runs":       out(outRunning),
+	},
 	"botwork": {
 		"bot_work_names": out("what a bot on a member's computer keeps or does there"),
 		"bot_work_pcs":   out("what a bot on a member's computer keeps or does there"),

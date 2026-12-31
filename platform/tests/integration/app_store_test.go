@@ -45,6 +45,7 @@ func TestAppStore_TheSeededConnectorIsPublicAndReachesTheConnectionRoutes(t *tes
 		"POST /cluster-connection/v1alpha1/clusters/self/reports",
 		"POST /cluster-connection/v1alpha1/connections/token",
 		"GET /cluster-connection/v1alpha2/clusters/self/channel",
+		"GET /bots/{bot}/runs/{run}",
 	}, connector.MachineOperations)
 	assert.True(t, connector.InstallableIn(orgRootGRN("acme")))
 

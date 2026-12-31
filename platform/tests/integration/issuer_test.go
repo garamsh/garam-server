@@ -3,10 +3,8 @@ package integration_test
 import (
 	"crypto/rand"
 	"crypto/rsa"
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
-	"encoding/pem"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -62,13 +60,7 @@ type issuerStack struct {
 
 func newIssuerStack(t *testing.T) *issuerStack {
 	t.Helper()
-	private, err := rsa.GenerateKey(rand.Reader, 2048)
-	require.NoError(t, err)
-	der, err := x509.MarshalPKCS8PrivateKey(private)
-	require.NoError(t, err)
-	key, err := signer.ParseKey(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
-	require.NoError(t, err)
-
+	key := delegatedKey(t)
 	s := &issuerStack{key: key, globex: "globex"}
 	s.deviceStack = newDeviceStack(t, func(p *pgxpool.Pool, srv *api.Server) {
 		var err error

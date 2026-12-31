@@ -41,8 +41,8 @@ it through `garam policy-feed` (#1689, #1888).
   keeps at most 10,000 live ones, and a denial is removed 90 days after
   it was last made, by an hourly sweep and by the read. A denial is
   queued and recorded off the answering path. `grant` records
-  its writes through it, and `ListAuditRecords` reads them for the
-  platform on `iam:audit.read`.
+  its writes through it, and `ListAuditRecords` and `ListAccess` read
+  them for the platform on `iam:audit.read`.
 - `crates/entity/` — the containment and membership decisions read, and
   the sequenced write owners reach it by.
 - `crates/access-report/` — the policies naming a subject or a resource.

@@ -3,6 +3,8 @@ package machineapi
 import (
 	"net/http"
 
+	"github.com/google/uuid"
+
 	machinegen "github.com/garamsh/garam-server/platform/api/machine"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/operator"
@@ -92,6 +94,9 @@ func (s *Server) IntrospectIssuedToken(w http.ResponseWriter, r *http.Request) {
 			Sub string `json:"sub"`
 		}{Sub: claims.Actor}
 		answer.ClientId, answer.Scope = &claims.ClientID, &claims.Scope
+		if run, err := uuid.Parse(claims.BotRun); err == nil {
+			answer.BotRun = &run
+		}
 	}
 	writeJSON(w, http.StatusOK, answer)
 }

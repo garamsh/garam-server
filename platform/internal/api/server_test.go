@@ -131,7 +131,7 @@ func newFixtureConfigured(t *testing.T, cfg api.Config, extra ...authn.Provider)
 	// Every route is served, so that the walks over them reach those of a
 	// person's devices too.
 	srv.WithRemoteDevices(device.NewService(nil, time.Now), api.RemoteStreams{})
-	f.server = srv
+	f.server = srv.WithBotRuns(&heldRuns{})
 	f.handler = apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
 	})
