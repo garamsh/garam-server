@@ -40,6 +40,7 @@ export type SeatAnswer<T> =
 type Schemas = components["schemas"];
 
 const WHY: Record<string, MessageKey> = {
+  "org.busy": "console.refusal.reason.org_busy",
   "bot_seat.changed": "seat.why.changed",
   "bot_seat.state": "seat.why.changed",
   "bot_seat.right_refused": "seat.why.rightRefused",

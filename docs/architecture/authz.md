@@ -1077,6 +1077,15 @@ puts what a bot garam declares may do under one Cedar policy:
   ([ADR-0192](./adr/0192-every-system-that-connects-to-garam-is-an-app-installed-in-an-organization-and-each-running-copy-is-an-instance-with-its-own-key.md)
   decision 1).
 
+**Decided, not built: three actions for the email of bots**
+([ADR-0476](./adr/0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md)).
+`email.send` and `email.read` are asked of the bot, its owner and who
+asked, and each role holds them. Holding `email.read` opens nothing by
+itself: a person reads a bot's email only as the one responsible for it
+or as one added by name, and a bot reads it only for them.
+`email-domain.manage` is asked of the organization, is the owner's and
+the administrator's, and takes a session.
+
 ## Policy document
 
 Removed. The earlier engine read IAM-style documents of `Effect`,
@@ -1412,6 +1421,12 @@ decides where each part is read.
   holding `iam:bot.permit` and the switch's own actions, and a chat with
   a bot that has one on, or a task given to it, asks the person for
   `iam:bot.permit` and all that its switches' acts ask.
+
+**Decided, not built**
+([ADR-0475](./adr/0475-a-bots-run-is-a-row-garam-makes-that-says-who-asked-and-whether-outside-words-are-in-it-and-one-rule-over-the-inbox-starts-a-clusters-bot.md)):
+in work that somebody gave the bot, an automation or a wait, each who
+asked is asked beside the owner and the bot, at every operation that
+takes a bot's token. Who asked is read from the run the token names.
 
 ## A bot on the browser-facing listener
 
