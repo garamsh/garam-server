@@ -1,7 +1,7 @@
 package task
 
 import (
-	"strconv"
+	"slices"
 	"time"
 
 	"github.com/garamsh/garam/lib/errorx"
@@ -34,10 +34,14 @@ var (
 	// ErrOwnerQuestion is a question on a task a bot gives for somebody
 	// else: the bot is not in that task, so it could neither take the
 	// question back nor read its answer.
-	ErrOwnerQuestion = errorx.NewWithCode(errorx.KindInvalidArgument, "task.question",
+	ErrOwnerQuestion = errorx.NewWithCode(errorx.KindInvalidArgument, "task.owner_question",
 		"a task a bot gives for somebody else carries no question", nil)
+	// ErrMoving is an organization whose tasks are being moved here.
+	ErrMoving = errorx.NewWithCode(errorx.KindUnavailable, "cowork.tasks_moving",
+		"the organization's tasks are being moved", nil)
 	// errUnreadable is a write to a task that does not open.
-	errUnreadable = errorx.New(errorx.KindDataLoss, "task: the task does not open")
+	errUnreadable = errorx.NewWithCode(errorx.KindFailedPrecondition, "task.unreadable",
+		"the task does not open, so nothing is written over it", nil)
 )
 
 // Head is what a task says of itself apart from its text, which is all
@@ -169,10 +173,11 @@ type Comment struct {
 	Draft string
 	// Seq is its place among the task's comments.
 	Seq int64
+	// Next names the comments after this one in a list of them, though it
+	// is deleted since, and tells nothing of how many there are. Empty
+	// outside a list.
+	Next string
 }
-
-// Token names the comments after this one, though it is deleted since.
-func (c Comment) Token() string { return strconv.FormatInt(c.Seq, 10) }
 
 // Party is somebody a task may name.
 type Party struct {
@@ -193,23 +198,44 @@ type Actor struct {
 	Owner string
 	// Messages is that the policy service lets a bot message people.
 	Messages bool
+	// Admit counts those a bot brings in by one write against its hourly
+	// bound, and refuses them all where they pass it. One it counted for
+	// this caller is not counted again. Nil counts nothing.
+	Admit func(who []string) error
 }
 
 // orgRun reports whether a is a bot its organization runs.
 func (a Actor) orgRun() bool { return a.Bot && a.Owner == "" }
 
-// mayBring refuses a bot that names who, somebody people does not hold,
-// without the right to message them. Its owner and itself are no news.
-func (a Actor) mayBring(who string, people []string) error {
-	if !a.Bot || a.Messages || who == a.ID || who == a.Owner {
-		return nil
+// brings reports whether a, a bot, brings who into a task that holds
+// people. Its owner and itself are no news.
+func (a Actor) brings(who string, people []string) bool {
+	return a.Bot && who != a.ID && who != a.Owner && !slices.Contains(people, who)
+}
+
+// MayBring refuses a bot that names who, somebody people does not hold,
+// without the right to message them.
+func (a Actor) MayBring(who string, people []string) error {
+	if a.brings(who, people) && !a.Messages {
+		return ErrMessage
 	}
-	for _, p := range people {
-		if p == who {
-			return nil
+	return nil
+}
+
+// admit counts whom of named the write brings in. It is called once every
+// other check of the write has passed, so that a refused write counts
+// nothing.
+func (a Actor) admit(people []string, named ...string) error {
+	var in []string
+	for _, who := range named {
+		if who != "" && a.brings(who, people) && !slices.Contains(in, who) {
+			in = append(in, who)
 		}
 	}
-	return ErrMessage
+	if len(in) == 0 || a.Admit == nil {
+		return nil
+	}
+	return a.Admit(in)
 }
 
 // The parts of a task a write changes, as its change row names them

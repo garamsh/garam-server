@@ -131,6 +131,16 @@ var unrecordedOperations = map[string]string{
 	"endBotRun":                         "a bot's work, which its own row of bot_runs keeps",
 	"giveWork":                          "the organization's pages and tasks, which keep their own history",
 	"changeWorkItem":                    "the organization's pages and tasks, which keep their own history",
+	"createTask":                        "the organization's pages and tasks, which keep their own history",
+	"changeTask":                        "the organization's pages and tasks, which keep their own history",
+	"deleteTask":                        "the organization's pages and tasks, which keep their own history",
+	"setTaskReaders":                    "the organization's pages and tasks, which keep their own history",
+	"moveTask":                          "the organization's pages and tasks, which keep their own history",
+	"answerTaskQuestion":                "the organization's pages and tasks, which keep their own history",
+	"withdrawTaskQuestion":              "the organization's pages and tasks, which keep their own history",
+	"commentTask":                       "the organization's pages and tasks, which keep their own history",
+	"changeTaskComment":                 "the organization's pages and tasks, which keep their own history",
+	"deleteTaskComment":                 "the organization's pages and tasks, which keep their own history",
 }
 
 // Every write of an organization says whether it is a row of

@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/garamsh/garam-server/platform/internal/contact"
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/task"
@@ -424,6 +425,23 @@ func (t onTask) party(ctx context.Context, who string) (task.Party, error) {
 	return task.Party{ID: row.Grn, Bot: row.Bot, Owner: row.OwnerGrn}, nil
 }
 
+// brought is party for whom a bot may be bringing into a task that
+// holds people: one without the right to is refused alike whether who
+// names anybody, so that the refusal does not tell who is in the
+// organization.
+func (t onTask) brought(ctx context.Context, by task.Actor, who string, people []string) (task.Party, error) {
+	p, err := t.party(ctx, who)
+	if err == nil {
+		who = p.ID
+	}
+	if err == nil || errors.Is(err, task.ErrOrg) {
+		if refused := by.MayBring(who, people); refused != nil {
+			return task.Party{}, refused
+		}
+	}
+	return p, err
+}
+
 // active refuses who is no longer a member or an active bot of the
 // organization, whatever a task's people say (ADR-0467 decision 8). It
 // is read in the transaction that reads or writes the task.
@@ -494,13 +512,13 @@ func (s *Store) make(ctx context.Context, org grn.GRN, id uuid.UUID, by task.Act
 		if d.Assignee == "" {
 			d.Assignee = by.ID
 		}
-		assignee, err := t.party(ctx, d.Assignee)
+		assignee, err := t.brought(ctx, by, d.Assignee, nil)
 		if err != nil {
 			return err
 		}
 		var accountable *task.Party
 		if d.Accountable != "" {
-			p, err := t.party(ctx, d.Accountable)
+			p, err := t.brought(ctx, by, d.Accountable, nil)
 			if err != nil {
 				return err
 			}
@@ -663,7 +681,7 @@ func (s *Store) Move(ctx context.Context, org grn.GRN, by task.Actor, id string,
 		}
 		var to *task.Party
 		if step.To != "" {
-			p, err := t.party(ctx, step.To)
+			p, err := t.brought(ctx, by, step.To, cur.People)
 			if err != nil {
 				return task.Change{}, err
 			}
@@ -693,7 +711,7 @@ func (s *Store) Moves(ctx context.Context, org grn.GRN, viewer, id, after string
 	if after != "" {
 		parsed, err := uuid.Parse(after)
 		if err != nil {
-			return nil, errorx.New(errorx.KindInvalidArgument, "that is no page of a task's moves")
+			return nil, listfilter.ErrToken
 		}
 		from = uid(parsed)
 	}
@@ -701,6 +719,15 @@ func (s *Store) Moves(ctx context.Context, org grn.GRN, viewer, id, after string
 	err := s.on(ctx, org, id, "read a task's moves", func(t onTask) error {
 		if _, err := t.in(ctx, viewer, false); err != nil {
 			return err
+		}
+		if from.Valid {
+			there, err := t.q.HasMove(ctx, db.HasMoveParams{OrgGrn: t.org(), TaskID: t.id(), ID: from})
+			if err != nil {
+				return pgxerr.Classify(err, "read a task's moves", nil, nil)
+			}
+			if !there {
+				return listfilter.ErrToken
+			}
 		}
 		var err error
 		out, err = t.moves(ctx, from, int32(max))
@@ -795,7 +822,7 @@ func (s *Store) Edit(ctx context.Context, org grn.GRN, by task.Actor, id string,
 		}
 		var accountable *task.Party
 		if e.Accountable != nil && *e.Accountable != "" && *e.Accountable != cur.Head.Accountable {
-			p, err := t.party(ctx, *e.Accountable)
+			p, err := t.brought(ctx, by, *e.Accountable, cur.People)
 			if err != nil {
 				return task.Change{}, err
 			}
@@ -846,8 +873,11 @@ func (s *Store) SetReaders(ctx context.Context, org grn.GRN, by task.Actor, id s
 		if err != nil {
 			return task.Change{}, err
 		}
-		// Who may not write is refused before anybody is looked up.
-		if _, err := cur.SetReaders(by, readers, since); err != nil {
+		// Who may not write is refused before anybody is looked up. What
+		// is named is not yet whom it names, so nothing is counted.
+		unbound := by
+		unbound.Admit = nil
+		if _, err := cur.SetReaders(unbound, readers, since); err != nil {
 			return task.Change{}, err
 		}
 		named = []string{}
@@ -893,5 +923,21 @@ func (s *Store) Delete(ctx context.Context, org grn.GRN, by task.Actor, id strin
 			return err
 		}
 		return pgxerr.Classify(t.q.DeleteTask(ctx, db.DeleteTaskParams{OrgGrn: t.org(), ID: t.id()}), "delete a task", nil, nil)
+	})
+}
+
+// Open implements task.Repository.
+func (s *Store) Open(ctx context.Context, org grn.GRN) error {
+	return s.keys.WithPages(ctx, "read whether tasks are moved", func(tx pgx.Tx, _ seal.PageKeys) error {
+		moved, err := db.New(tx).TasksMoved(ctx, org.String())
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			return task.ErrNotFound
+		case err != nil:
+			return pgxerr.Classify(err, "read whether tasks are moved", nil, nil)
+		case moved != true:
+			return task.ErrMoving
+		}
+		return nil
 	})
 }

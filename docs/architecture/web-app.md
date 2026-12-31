@@ -401,12 +401,15 @@ sidebar and top bar above
 `_components/frame/`, `src/styles/console.css`): a dark bar with the
 company's mark, the organization, the search and the account; a menu in
 words in three groups, declared in `frame/sections.ts`; and the
-breadcrumb above the page. The bar's search lists members, teams, rules,
+breadcrumb above the page, which on a permission rule's page ends with
+the rule's name, as that page reads it. The bar's search lists members, teams, rules,
 bots and projects, and `/` goes to it. A section with no row of its own
 marks another's: People, Projects and Registered bots mark Members. A
 pressed row is marked at once and a screen's loading skeleton shows
 after 300 ms. Below 768 pixels the menu, with the organization at its
-head, is a sheet the bar opens.
+head, is a sheet the bar opens. An organization's screens drawn with the
+shared settings boxes take the frame's whole width there; a person's own
+settings keep their column.
 A member who manages nothing is offered no console and finds the
 organization's products in the settings. The
 org-scoped sections are declared in one place,
@@ -546,7 +549,8 @@ The rest of the shell, and where each part is decided:
 - **A failure below the shell** renders
   `platform-web/src/app/console/error.tsx`, which says what happened in
   words and offers the error's digest as a reference, never the thrown
-  message. `notFound()` and any console address no route serves render
+  message. A screen whose connection was lost says that, and is read
+  again by itself once the connection is back. `notFound()` and any console address no route serves render
   `platform-web/src/app/console/not-found.tsx` inside the shell.
 
 What a section can do differs, and the difference is the state of the

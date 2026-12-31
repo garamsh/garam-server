@@ -102,13 +102,16 @@ func (s State) Edit(by Actor, e Edit, accountable *Party, since []string) (Chang
 		return out, nil
 	}
 	if to != "" {
-		if err := by.mayBring(to, s.People); err != nil {
+		if err := by.MayBring(to, s.People); err != nil {
 			return Change{}, err
 		}
 	}
 	out.Head.Accountable, out.Parts = to, append(out.Parts, PartAccountable)
 	if by.Bot && !s.keepsPerson(out.Head.Task, accountable) {
 		return Change{}, ErrNoPerson
+	}
+	if err := by.admit(s.People, to); err != nil {
+		return Change{}, err
 	}
 	return out, nil
 }
@@ -187,7 +190,7 @@ func (s State) SetReaders(by Actor, readers []string, since []string) (Change, e
 	}
 	for _, r := range readers {
 		if !slices.Contains(s.Readers, r) {
-			if err := by.mayBring(r, s.People); err != nil {
+			if err := by.MayBring(r, s.People); err != nil {
 				return Change{}, err
 			}
 		}
@@ -196,6 +199,9 @@ func (s State) SetReaders(by Actor, readers []string, since []string) (Change, e
 	added := slices.ContainsFunc(readers, func(r string) bool { return !slices.Contains(s.Readers, r) })
 	if added || len(readers) != len(s.Readers) {
 		out.Parts = []string{PartReaders}
+	}
+	if err := by.admit(s.People, readers...); err != nil {
+		return Change{}, err
 	}
 	return out, nil
 }

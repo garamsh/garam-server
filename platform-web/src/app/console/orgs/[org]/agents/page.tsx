@@ -97,14 +97,14 @@ export default async function AgentsPage({ params, searchParams }: Params) {
   const create =
     choices.may.get("create") === "denied" ? (
       <InactiveButton variant="outline" reason={t("agentPage.list.noCreate")}>
-        {t("agentPage.list.newBot")}
+        {t("agentPage.list.create")}
       </InactiveButton>
     ) : (
       // One button (ADR-0354): New bot asks what the organization's
       // setup leaves open.
-      <Button asChild variant="outline">
+      <Button asChild>
         <Link href={orgHref(org, "agents/new")}>
-          {t("agentPage.list.newBot")}
+          {t("agentPage.list.create")}
         </Link>
       </Button>
     );
@@ -230,41 +230,48 @@ export default async function AgentsPage({ params, searchParams }: Params) {
           </RefusedRead>
         )}
         <SeatList />
-        <MemberList
-          key={org}
-          org={org}
-          rows={rows}
-          filters={{
-            team: query.team ?? "",
-            runs: query.runs ?? "",
-            teams: choices.teams,
-            runsOn:
-              places > 1 || query.runs
-                ? [
-                    ...operatorList.map((operator) => ({
-                      value: slugFromGrn(operator.grn),
-                      label: operator.name,
-                    })),
-                    ...placesOf(declared),
-                    ...(owned.some((bot) => bot.state === "active")
-                      ? [{ value: "owner-pc", label: t("botProfile.place.pc") }]
-                      : []),
-                    { value: NOWHERE, label: t("agentPage.list.nowhere") },
-                  ]
-                : [],
-          }}
-          teamChoices={choices.teamChoices}
-          empty={
-            <EmptyState
-              icon={Bot}
-              title={
-                all.length === 0
-                  ? t("agentPage.list.empty")
-                  : t("agentPage.list.noMatch")
-              }
-            />
-          }
-        />
+        <div data-console-panel="" data-console-bots="">
+          <MemberList
+            key={org}
+            org={org}
+            rows={rows}
+            filters={{
+              team: query.team ?? "",
+              runs: query.runs ?? "",
+              teams: choices.teams,
+              runsOn:
+                places > 1 || query.runs
+                  ? [
+                      ...operatorList.map((operator) => ({
+                        value: slugFromGrn(operator.grn),
+                        label: operator.name,
+                      })),
+                      ...placesOf(declared),
+                      ...(owned.some((bot) => bot.state === "active")
+                        ? [
+                            {
+                              value: "owner-pc",
+                              label: t("botProfile.place.pc"),
+                            },
+                          ]
+                        : []),
+                      { value: NOWHERE, label: t("agentPage.list.nowhere") },
+                    ]
+                  : [],
+            }}
+            teamChoices={choices.teamChoices}
+            empty={
+              <EmptyState
+                icon={Bot}
+                title={
+                  all.length === 0
+                    ? t("agentPage.list.empty")
+                    : t("agentPage.list.noMatch")
+                }
+              />
+            }
+          />
+        </div>
       </ListPage>
     </OrgSeats>
   );
