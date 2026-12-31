@@ -236,12 +236,13 @@ func (s *Server) StreamCoworkLive(w http.ResponseWriter, r *http.Request, orgSlu
 // suspension. A delegated token's proof is spent and
 // cannot be asked again, so its three switches are: the bot is on, its
 // owner is not suspended and the device that asked still stands, with
-// the key it proved itself by.
+// the key it proved itself by. The bot's run is read with them.
 func (s *Server) stillCalls(r *http.Request, c *caller) bool {
 	if !c.user.OnBehalfOf.IsZero() {
 		return s.issuer != nil && s.issuer.StillAccepted(r.Context(), identity.Accepted{
 			Owner: c.user.OnBehalfOf, Bot: c.user.GRN, ClientID: c.user.DelegationDevice,
-			SessionID: c.user.DelegationSession, IssuedAt: c.user.DelegationIssuedAt}) == nil
+			SessionID: c.user.DelegationSession, IssuedAt: c.user.DelegationIssuedAt,
+			BotRun: c.user.BotRun}) == nil
 	}
 	again, err := s.actor(r)
 	return err == nil && again.GRN == c.user.GRN

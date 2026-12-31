@@ -75,6 +75,9 @@ type Turn struct {
 	Quoted      *Quote
 	SentAt      time.Time
 	Traceparent string
+	// Run is the run garam made for this hand-out (ADR-0475), which ends
+	// with the turn or as it is handed out again.
+	Run string
 	// Context is garam's name of the conversation the sender has with
 	// the bot, which the bot's process continues (ADR-0403), and
 	// Continued whether the bot answered a turn of it before.

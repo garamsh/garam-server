@@ -97,8 +97,8 @@ test.describe("organization mutations", () => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}/members`);
     await expect(
       page
-        .getByRole("group", { name: "Members" })
-        .locator('[data-slot="settings-row"]')
+        .getByRole("table", { name: "Members" })
+        .locator("tbody tr")
         .filter({ hasText: invitee.nickname }),
     ).toContainText("Member");
 
@@ -306,7 +306,7 @@ test.describe("organization mutations", () => {
 async function createInvitationLink(page: Page, orgSlug: string) {
   await page.goto(`/console/orgs/${orgSlug}/members`);
   await expectHydrated(page);
-  await page.getByRole("button", { name: "Invite a member" }).click();
+  await page.getByRole("button", { name: "Invite members" }).click();
   const dialog = page.getByRole("dialog", { name: "Invite a member" });
   await dialog.getByRole("combobox", { name: "Role" }).click();
   await page.getByRole("option", { name: "Member", exact: true }).click();

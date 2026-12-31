@@ -25,6 +25,7 @@ import (
 	machinegen "github.com/garamsh/garam-server/platform/api/machine"
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/identity"
@@ -105,6 +106,9 @@ type Server struct {
 	works       chat.Works
 	turnWakes   *chat.TurnWakes
 	suggestions chat.Announcer
+	// runs are the runs of the bots placed on clusters (ADR-0475); nil
+	// answers their route unavailable.
+	runs botrun.Runs
 }
 
 // Rechecker reads again, for one decision, what admitted the caller's

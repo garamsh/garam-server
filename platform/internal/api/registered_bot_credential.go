@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -9,6 +8,7 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/audit"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/message"
@@ -92,7 +92,7 @@ func (s *Server) botWithCredential(r *http.Request, orgSlug apigen.Org, slug api
 	if !found || !strings.EqualFold(scheme, "Bearer") || !strings.HasPrefix(token, registration.CredentialPrefix) {
 		return grn.GRN{}, registration.ErrCredentialInvalid
 	}
-	held, err := s.credentialBot(r.Context(), token)
+	held, err := s.credentialBot(r, token)
 	if err != nil {
 		return grn.GRN{}, err
 	}
@@ -365,14 +365,27 @@ func (s *Server) actingBot(r *http.Request) (grn.GRN, error) {
 		return grn.GRN{}, errorx.New(errorx.KindUnavailable, "registered bots are not configured")
 	}
 	_, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
-	return s.credentialBot(r.Context(), token)
+	return s.credentialBot(r, token)
+}
+
+// betweenRuns are the routes that a registered bot's own credential opens
+// whether or not its owner began a run of it: those its hub asks while the
+// bot is at no work (garam ADR-0481 decision 17). What is read there says
+// its mark, which the hub says of the run it puts it into.
+var betweenRuns = map[string]bool{
+	"PUT /v1/orgs/{org}/registered-bots/{bot}/presence":            true,
+	"GET /v1/orgs/{org}/registered-bots/{bot}/mail":                true,
+	"POST /v1/orgs/{org}/registered-bots/{bot}/mail/{mail}/taking": true,
+	"POST /v1/orgs/{org}/registered-bots/{bot}/access":             true,
 }
 
 // credentialBot is the bot whose credential token is, held to what a
 // bot's token is (ADR-0362 decision 9): a bot whose owner may not act,
 // or that is switched off, is refused as a credential that is not
-// valid.
-func (s *Server) credentialBot(ctx context.Context, token string) (grn.GRN, error) {
+// valid, and one whose owner began a run of it with [botrun.ErrNone] but
+// at the routes of [betweenRuns].
+func (s *Server) credentialBot(r *http.Request, token string) (grn.GRN, error) {
+	ctx := r.Context()
 	bot, err := s.registrations.Authenticate(ctx, registration.HashCredential(token))
 	if err != nil {
 		return grn.GRN{}, err
@@ -386,6 +399,18 @@ func (s *Server) credentialBot(ctx context.Context, token string) (grn.GRN, erro
 		return grn.GRN{}, registration.ErrCredentialInvalid
 	case err != nil:
 		return grn.GRN{}, err
+	}
+	if s.runs == nil {
+		return grn.GRN{}, errNoBotRuns
+	}
+	if !betweenRuns[r.Pattern] {
+		begun, err := s.runs.Begun(ctx, bot)
+		if err == nil && begun {
+			err = botrun.ErrNone
+		}
+		if err != nil {
+			return grn.GRN{}, err
+		}
 	}
 	orgchange.ByBot(ctx, bot.String(), owner.String())
 	return bot, nil

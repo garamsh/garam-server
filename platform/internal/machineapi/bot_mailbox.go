@@ -1,12 +1,14 @@
 package machineapi
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
 
 	machinegen "github.com/garamsh/garam-server/platform/api/machine"
 	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/message"
@@ -106,7 +108,18 @@ func (s *Server) AckBotMailbox(w http.ResponseWriter, r *http.Request, botGRN ma
 // challenge RFC 9449 §7.1 names, where it does not. The token is a
 // bot's delegated one (ADR-0374) unless it is a connector's opaque
 // one, which the old credential keeps until it is deleted.
+//
+// It is for the routes of a bot's process, which has a token before it
+// has a run, so one that names no run is taken from any place (ADR-0475
+// decision 3).
 func (s *Server) botCaller(w http.ResponseWriter, r *http.Request, action string) (heldCaller, bool) {
+	return s.callerBy(w, r, action, (*identity.Issuer).AcceptBotProcess)
+}
+
+// accepting is one of the ways the issuer accepts a bot's token.
+type accepting func(i *identity.Issuer, ctx context.Context, r *http.Request, served, token string) (identity.Accepted, error)
+
+func (s *Server) callerBy(w http.ResponseWriter, r *http.Request, action string, accept accepting) (heldCaller, bool) {
 	token, err := dpop.Presented(r.Header.Get("Authorization"))
 	if err == nil && len(r.Header.Values("Authorization")) > 1 {
 		err = dpop.ErrSchemeRefused
@@ -120,7 +133,7 @@ func (s *Server) botCaller(w http.ResponseWriter, r *http.Request, action string
 		return heldCaller{}, false
 	}
 	if !strings.HasPrefix(token, bot.BotTokenPrefix) {
-		accepted, ok := s.acceptDelegated(w, r, token, action)
+		accepted, ok := s.acceptDelegated(w, r, token, action, accept)
 		return heldCaller{HeldBotToken: bot.HeldBotToken{Bot: accepted.Bot, KeyThumbprint: accepted.KeyThumbprint},
 			Delegated: &accepted}, ok
 	}
@@ -151,6 +164,11 @@ func refuseBotToken(w http.ResponseWriter, err error) {
 	if errors.Is(err, identity.ErrInsufficientScope) {
 		w.Header().Set("WWW-Authenticate", dpop.TokenType+` error="insufficient_scope"`)
 		writeError(w, err)
+		return
+	}
+	if errors.Is(err, botrun.ErrOver) || errors.Is(err, botrun.ErrNone) {
+		reason, _ := errorx.ReasonOf(err)
+		writeErrorReason(w, http.StatusForbidden, err, reason.Code)
 		return
 	}
 	challenge := dpop.Challenge(err)

@@ -22,6 +22,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/blob/memory"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/contact"
@@ -95,7 +96,7 @@ func newDesktopWorld(t *testing.T) *desktopWorld {
 		identity.WithDPoP(dpop.NewVerifier(dpoppg.New(p), nil)),
 		identity.WithBotOwners(registrationpg.New(p, keySpace(t, p)), orgpg.New(p), botrecordpg.New(p)),
 		identity.WithErrands(documentpg.New(p, yjsEngine(t), spaceKeys(t)).WithFiles(filesIn(memory.New()))),
-		identity.WithDevices(apppg.New(p)), identity.WithPlacedBots(botpg.New(p)))
+		identity.WithDevices(apppg.New(p)), identity.WithPlacedBots(botpg.New(p)), identity.WithRuns(botrunpg.New(p)))
 	require.NoError(t, err)
 	w.srv.WithIdentity(w.issuer).
 		WithBotRecords(botrecordpg.New(p), botpg.New(p)).

@@ -1,0 +1,141 @@
+package integration_test
+
+import (
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
+	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
+	"github.com/garamsh/garam-server/platform/internal/bot"
+	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
+	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
+	"github.com/garamsh/garam-server/platform/internal/dpop"
+	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
+	"github.com/garamsh/garam-server/platform/internal/identity"
+	"github.com/garamsh/garam-server/platform/internal/operator"
+	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	"github.com/garamsh/garam-server/platform/internal/registration"
+	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
+)
+
+// asked sends a request with authorization, and with key's proof of it for
+// the origin the server is reached at where key is not nil.
+func asked(t *testing.T, client *http.Client, method, base, origin, path, body, authorization string, key *dpoptest.Key) (int, string) {
+	t.Helper()
+	req, err := http.NewRequest(method, base+path, strings.NewReader(body))
+	require.NoError(t, err)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", authorization)
+	if key != nil {
+		req.Header.Set(dpop.Header, key.Proof(t, method, origin+path, "", strings.TrimPrefix(authorization, "DPoP ")))
+	}
+	resp, err := client.Do(req)
+	require.NoError(t, err)
+	defer func() { _ = resp.Body.Close() }()
+	read, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	return resp.StatusCode, string(read)
+}
+
+// TestServeAPI_HoldsAPlaceToTheRunsItNames holds ADR-0475 decision 3 over
+// the server `serve api` builds: what names no run opens a route until its
+// place began one, and not after.
+func TestServeAPI_HoldsAPlaceToTheRunsItNames(t *testing.T) {
+	w := newBotRunWorld(t, "serveruns")
+	keys := newServeKeys(t)
+	addr, _ := serving(t, "api", keys)
+	regs := registrationpg.New(w.pool, keySpace(t, w.pool))
+	credential, err := registration.NewCredential()
+	require.NoError(t, err)
+	require.NoError(t, regs.IssueCredential(t.Context(), w.bot, credential.Hash))
+	issuer, err := identity.NewIssuer(issuerURL, keys.signing, authnpg.NewSessionStore(w.pool), nil,
+		identity.WithBotOwners(regs, orgpg.New(w.pool), botrecordpg.New(w.pool)), identity.WithRuns(w.runs))
+	require.NoError(t, err)
+	key := dpoptest.NewKey(t)
+	token := func(run string) string {
+		issued, err := issuer.IssueDelegation(t.Context(), identity.Delegation{
+			Owner: w.owner, Bot: w.bot, Audience: issuerURL, Scope: []string{"iam:message.send"},
+			ClientID: "desktop", SessionID: w.session, KeyThumbprint: key.Thumbprint(t), Lifetime: time.Minute, BotRun: run,
+		})
+		require.NoError(t, err)
+		return "DPoP " + issued.Token
+	}
+	mailbox := "/v1/orgs/" + w.org.Identifier + "/registered-bots/" + w.bot.Identifier
+	unnamed := token("")
+	status, body := asked(t, http.DefaultClient, http.MethodGet, "http://"+addr, issuerURL, mailbox+"/mail", "", unnamed, key)
+	require.Equal(t, http.StatusOK, status, body)
+	reply := func() (int, string) {
+		return asked(t, http.DefaultClient, http.MethodPost, "http://"+addr, "", mailbox+"/mail/"+uuid.NewString()+"/reply",
+			`{"body":"x"}`, "Bearer "+credential.Token, nil)
+	}
+	status, body = reply()
+	require.Equal(t, http.StatusNotFound, status, "it holds no such mail: %s", body)
+
+	run := w.begin(w.beginning())
+	status, body = asked(t, http.DefaultClient, http.MethodGet, "http://"+addr, issuerURL, mailbox+"/mail", "", unnamed, key)
+	assert.Equal(t, http.StatusForbidden, status, body)
+	assert.Contains(t, body, "bot.no_run")
+	status, body = reply()
+	assert.Equal(t, http.StatusForbidden, status, body)
+	assert.Contains(t, body, "bot.no_run")
+
+	status, body = asked(t, http.DefaultClient, http.MethodGet, "http://"+addr, issuerURL, mailbox+"/mail", "", token(run.ID), key)
+	assert.Equal(t, http.StatusOK, status, body)
+}
+
+// TestServeMachine_HoldsAPlaceToTheRunsItNames is the same over the server
+// `serve machine` builds: at a route a bot's token opens and at the
+// route that tells of a run.
+func TestServeMachine_HoldsAPlaceToTheRunsItNames(t *testing.T) {
+	w := newRegistrationWorld(t, "machineruns")
+	keys := newServeKeys(t)
+	addr, _ := serving(t, "machine", keys)
+	base := "https://" + addr
+	d := registeredDevice(t, w, base)
+	const id = "decl-machineruns-reviewer"
+	_, _, err := botpg.New(w.pool).Declare(t.Context(), d.instance, id, object(t, "reviewer"))
+	require.NoError(t, err)
+	placed, key := bot.BotGRN(w.org.Identifier, id), dpoptest.NewKey(t)
+	issuer, err := identity.NewIssuer(issuerURL, keys.signing, authnpg.NewSessionStore(w.pool), nil,
+		identity.WithBotOwners(registrationpg.New(w.pool, nil), orgpg.New(w.pool), botrecordpg.New(w.pool)),
+		identity.WithDevices(apppg.New(w.pool)), identity.WithPlacedBots(botpg.New(w.pool)), identity.WithRuns(botrunpg.New(w.pool)))
+	require.NoError(t, err)
+	issued, err := issuer.IssueDelegation(t.Context(), identity.Delegation{
+		Owner: w.org, Bot: placed, Audience: issuerURL, Scope: []string{"iam:message.send"},
+		ClientID: d.instance.String(), KeyThumbprint: key.Thumbprint(t), Lifetime: time.Minute,
+	})
+	require.NoError(t, err)
+	unnamed := "DPoP " + issued.Token
+	post := func() (int, string) {
+		return asked(t, d.client, http.MethodPost, base, string(testIssuer), "/messages",
+			`{"recipient":"`+w.owner.String()+`","idempotencyKey":"k-1","body":"hello"}`, unnamed, key)
+	}
+	status, body := post()
+	require.NotEqual(t, http.StatusForbidden, status, body)
+	require.NotContains(t, body, "the runs of bots")
+
+	status, own := d.token(t, url.Values{
+		"grant_type": {"client_credentials"}, "client_id": {d.instance.String()},
+		"client_assertion_type": {operator.ClientAssertionTypeJWT},
+		"client_assertion":      {assertion(t, d.key, d.instance, testTokenURL, freshJTI(t), time.Now())},
+	})
+	require.Equal(t, http.StatusOK, status, "%v", own)
+	status, body = asked(t, d.client, http.MethodGet, base, "", "/bots/"+url.PathEscape(placed.String())+"/runs/"+uuid.NewString(), "",
+		"Bearer "+own["access_token"].(string), nil)
+	assert.Equal(t, http.StatusNotFound, status, "there is no such run: %s", body)
+
+	require.NoError(t, botrunpg.New(w.pool).Named(t.Context(), botrun.Place{Instance: d.instance}))
+	status, body = post()
+	assert.Equal(t, http.StatusForbidden, status, body)
+	assert.Contains(t, body, "bot.no_run")
+}

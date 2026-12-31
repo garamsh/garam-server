@@ -140,7 +140,9 @@ listener, so every route is held
 A registered bot's own credential is refused while its owner is suspended
 or the bot is switched off, on every route that takes it
 ([ADR-0362](./adr/0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md)
-decision 9). The CLI
+decision 9), and once its owner began a run of it, since it names none
+([machine-identity.md](./machine-identity.md) §The run a bot's token is
+for). The CLI
 obtains its session by the device grant: requesting a device code and
 polling the token endpoint carry no credential, and approving a code is
 done on a session. Issuing is bounded at the store as a login state is,

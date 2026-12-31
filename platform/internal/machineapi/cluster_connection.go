@@ -12,6 +12,7 @@ import (
 	connectiongen "github.com/garamsh/garam-server/platform/api/cluster-connection/v1alpha1"
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/machine"
@@ -275,6 +276,10 @@ var connectionCodes = []struct {
 	{connection.ErrNotAllowed, "connection_not_allowed", 0},
 	{connection.ErrNotFound, "connection_not_found", 0},
 	{connection.ErrReconnectNeeded, "connection_unusable", 0},
+	// The run a bot's token names, or that it names none (ADR-0475
+	// decision 3).
+	{botrun.ErrOver, "bot.run_over", 0},
+	{botrun.ErrNone, "bot.no_run", 0},
 }
 
 // connectionStatus is the status a refusal is answered at.

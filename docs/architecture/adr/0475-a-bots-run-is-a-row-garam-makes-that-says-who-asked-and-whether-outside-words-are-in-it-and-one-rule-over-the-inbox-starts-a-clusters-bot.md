@@ -30,6 +30,7 @@ cluster's bot from the Inbox, and keeps its automations and waits.
 - Rejected alternatives
 - Consequences
 - Signs the decision was wrong
+- Errata
 
 ## Context
 
@@ -413,3 +414,21 @@ a process that takes it.
 - The reads of runs or the questions for askers show in the time of a
   request.
 - A bot is started twice for one row.
+
+## Errata
+
+- 2027-01-01 — Decision 3 names the routes a cluster bot's process keeps
+  with no run and names none of a desktop's. A registered bot's own
+  credential keeps four, for that bot alone: its presence, reading its
+  mail, taking it, and recording who opened its mailbox. A hub asks them
+  while the bot is at no work, and what is read there keeps its mark.
+- 2027-01-01 — A server that reads no runs cannot tell a place that
+  names its runs from one that does not, so it answers a bot of an
+  organization `unavailable`.
+- 2027-01-01 — No bound was said of the runs a desktop holds open. It is
+  100 for one session and bot, well above the turns and tasks a hub has
+  open at once, so that a hub that ends none of its runs is found. The
+  next is refused with 429.
+- 2027-01-01 — A run that goes on in place of another that is still open
+  ends that one as `cut_off` in the same transaction and takes its mark.
+  A turn that is given back before it began keeps no run.
