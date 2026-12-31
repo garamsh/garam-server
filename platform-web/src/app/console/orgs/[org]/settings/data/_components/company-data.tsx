@@ -104,6 +104,8 @@ export function CompanyData({
   // A press that waited for a sign-in goes on here, once. It is one this
   // tab remembers: an address alone, which anybody may send an owner,
   // prepares and downloads nothing.
+  // It waits out the hydration: until then the router doesn't follow the
+  // history, and would write the address it opened with back.
   const resumed = useAddressValue(RESUME_QUERY);
   const go = useRef(prepare);
   useEffect(() => {
@@ -111,12 +113,12 @@ export function CompanyData({
   });
   useEffect(() => {
     const press = resumedPress(resumed);
-    if (press === null) return;
+    if (!hydrated || press === null) return;
     writeAddress({ [RESUME_QUERY]: null }, "replace");
     if (!takePress(org, press)) return;
     if (press.act === "prepare") go.current();
     else follow(companyFileHref(org, press.id));
-  }, [org, resumed]);
+  }, [hydrated, org, resumed]);
 
   useEffect(() => {
     if (!preparing) return;

@@ -1,10 +1,16 @@
 import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
+import { useEffect, type ReactNode } from "react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import CompanyDataPage from "@/app/console/orgs/[org]/settings/data/page";
-import { PREPARING_MS } from "@/app/console/orgs/[org]/settings/data/_components/company-data";
+import {
+  CompanyData,
+  PREPARING_MS,
+} from "@/app/console/orgs/[org]/settings/data/_components/company-data";
 import type { OrgExport } from "@/features/orgs";
 import { prepareOrgExport } from "@/features/orgs/actions";
 import type { Locale } from "@/lib/locale";
@@ -370,6 +376,36 @@ describe("a press", () => {
 
     await draw({ resume: "prepare" });
     expect(asked).toHaveBeenCalledTimes(2);
+  });
+
+  // The router follows the history from its own effect, which runs after
+  // those of what it holds. An address changed before that comes back.
+  it("takes the press out of the address once the router follows it", async () => {
+    const followed: unknown[] = [];
+    function Router({ children }: { children: ReactNode }) {
+      useEffect(() => {
+        const replace = vi.spyOn(window.history, "replaceState");
+        replace.mockImplementation((_state, _unused, url) => {
+          followed.push(url);
+        });
+      }, []);
+      return children;
+    }
+    window.history.replaceState(null, "", `${PAGE}?resume=prepare`);
+    const tree = (
+      <Router>
+        <LocaleProvider locale="en">
+          <CompanyData org="acme" rows={[]} />
+        </LocaleProvider>
+      </Router>
+    );
+    const host = document.createElement("div");
+    host.innerHTML = renderToString(tree);
+
+    const root = await act(async () => hydrateRoot(host, tree));
+
+    expect(followed).toEqual([PAGE]);
+    act(() => root.unmount());
   });
 
   it("with an old sign-in is sent to sign in and back to the page", async () => {
