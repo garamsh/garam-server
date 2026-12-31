@@ -15,6 +15,8 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
   "console.error.title": "이 페이지를 불러오지 못했습니다",
   "console.error.body":
     "페이지를 불러오는 동안 저희 쪽에서 문제가 생겼습니다. 다시 시도하고, 계속 같은 일이 생기면 아래 참조 값을 관리자에게 알려 주세요.",
+  "console.error.lost":
+    "페이지를 불러오는 동안 인터넷 연결이 끊겼습니다. 연결이 돌아오면 저절로 다시 불러옵니다.",
   "console.error.reference": "참조 값",
   "console.loading": "불러오는 중",
 

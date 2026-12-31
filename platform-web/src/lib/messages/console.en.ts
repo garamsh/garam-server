@@ -13,6 +13,8 @@ export const consoleEn = {
   "console.error.title": "This page didn’t load",
   "console.error.body":
     "Something went wrong on our side while loading it. Try again, and if it keeps happening, share the reference below with your administrator.",
+  "console.error.lost":
+    "The connection was lost while it was loading. It loads again by itself once you are back online.",
   "console.error.reference": "Reference",
   "console.loading": "Loading",
 
