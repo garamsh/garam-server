@@ -17,6 +17,7 @@ import { server } from "@/testing/setup";
 vi.mock("@/lib/locale-server", () => ({ readLocale: async () => "en" }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/navigation", async () => ({
+  useRouter: () => ({ refresh: () => {}, replace: () => {} }),
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
@@ -118,11 +119,12 @@ function serveOutcome(outcome: string, generation = 1) {
   );
 }
 
-function renderAgent(tab?: string, agent = BOT) {
+function renderAgent(tab?: string, agent = BOT, given?: object) {
   window.history.replaceState(null, "", tab ? `?tab=${tab}` : "?");
   return renderServerComponent(
     AgentPage({
       params: Promise.resolve({ org: "acme", agent }),
+      searchParams: given && Promise.resolve(given),
     }),
     { wrapper: TooltipProvider },
   );
@@ -134,6 +136,38 @@ function header() {
 }
 
 describe("the page of a declared bot no report names", () => {
+  it("says what the bot was to be given and was not, naming the team", async () => {
+    serveDeclared();
+    server.use(
+      http.get(`${ORG}/groups`, () =>
+        HttpResponse.json({
+          groups: [
+            {
+              grn: "grn:acme/iam/group/support",
+              name: "Support",
+              orgGrn: "grn:root/iam/org/acme",
+              parent: null,
+              path: [],
+              roles: [],
+              grants: [],
+            },
+          ],
+        }),
+      ),
+    );
+
+    await renderAgent(undefined, BOT, {
+      missing: "team-notion",
+      team: "support",
+    });
+
+    expect(
+      screen.getByText(
+        "The bot is created, but it did not get team-notion, Support.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("opens on its settings tab, with its state and place and nothing a report would say", async () => {
     serveDeclared();
     await renderAgent("settings");

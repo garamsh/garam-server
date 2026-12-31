@@ -11,6 +11,7 @@ import {
   listModelRoutes,
   lookupAgentEvents,
   lookupAgents,
+  lookupGroups,
   lookupChatBots,
   lookupOperators,
   lookupStatuses,
@@ -71,6 +72,7 @@ import { BotLookSetting } from "./_components/bot-look-setting";
 import { BotModelUsageCard } from "./_components/bot-model-usage-card";
 import { OverviewRow } from "./_components/overview-row";
 import { BotMenu } from "./_components/bot-menu";
+import { BotPartsMissing } from "./_components/bot-parts-missing";
 import { BotPlugins } from "./_components/bot-plugins";
 import { BotPorts } from "./_components/bot-ports";
 import { BotScreen } from "./_components/bot-screen";
@@ -83,6 +85,8 @@ export const metadata = CONSOLE_METADATA;
 
 type Params = {
   params: Promise<{ org: string; agent: string }>;
+  /** What the bot was to be given on creation and was not. */
+  searchParams?: Promise<{ missing?: string | string[]; team?: string }>;
 };
 
 /**
@@ -98,13 +102,25 @@ type Params = {
  * control service that is missing or unavailable disables only the
  * Execution tab.
  */
-export default async function AgentPage({ params }: Params) {
+export default async function AgentPage({ params, searchParams }: Params) {
   const { org, agent } = await params;
   // Not an identifier at all, a whole GRN say: no read takes it.
   if (!isGrnSegment(agent)) notFound();
   const locale = await readLocale();
   const t = translator(locale);
   const self = { type: "bot", id: agent } as const;
+  const given = (await searchParams) ?? {};
+  const missing = [given.missing ?? []].flat();
+  const groups = given.team ? await lookupGroups(org) : null;
+  const missingTeam = given.team
+    ? {
+        value: given.team,
+        name:
+          (groups?.status === "ok" &&
+            groups.data.find((g) => slugFromGrn(g.grn) === given.team)?.name) ||
+          given.team,
+      }
+    : undefined;
   // Started before the page's own reads, so it runs beside them.
   const access = readAccess(org, [
     {
@@ -513,43 +529,53 @@ export default async function AgentPage({ params }: Params) {
           </>
         }
         summary={
-          reported
-            ? reportedUnwell && (
-                <BotStatusCard
-                  presence={presence}
-                  agent={reported}
-                  holder={holder ?? null}
-                  placeHref={placeHref}
-                  t={t}
-                />
-              )
-            : state &&
-              (state.tone !== "ok" || noRoute) && (
-                <section
-                  aria-label={t("agentPage.status.label")}
-                  className="flex flex-col gap-1 rounded-xl border bg-card p-4"
-                >
-                  {state.sentence && <p>{state.sentence}</p>}
-                  {state.clusterMessage && (
-                    <details>
-                      <summary className="cursor-pointer rounded-md text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
-                        {t("agentPage.clusterMessage")}
-                      </summary>
-                      <p className="mt-1 wrap-anywhere whitespace-pre-wrap">
-                        {state.clusterMessage}
+          <>
+            {(missing.length > 0 || missingTeam) && (
+              <BotPartsMissing
+                org={org}
+                bot={agent}
+                connections={missing}
+                team={missingTeam}
+              />
+            )}
+            {reported
+              ? reportedUnwell && (
+                  <BotStatusCard
+                    presence={presence}
+                    agent={reported}
+                    holder={holder ?? null}
+                    placeHref={placeHref}
+                    t={t}
+                  />
+                )
+              : state &&
+                (state.tone !== "ok" || noRoute) && (
+                  <section
+                    aria-label={t("agentPage.status.label")}
+                    className="flex flex-col gap-1 rounded-xl border bg-card p-4"
+                  >
+                    {state.sentence && <p>{state.sentence}</p>}
+                    {state.clusterMessage && (
+                      <details>
+                        <summary className="cursor-pointer rounded-md text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+                          {t("agentPage.clusterMessage")}
+                        </summary>
+                        <p className="mt-1 wrap-anywhere whitespace-pre-wrap">
+                          {state.clusterMessage}
+                        </p>
+                      </details>
+                    )}
+                    {noRoute && (
+                      <p className="text-muted-foreground">
+                        {t("agentPage.noModelRoute", {
+                          harness: noRoute,
+                          place: declared!.instanceName,
+                        })}
                       </p>
-                    </details>
-                  )}
-                  {noRoute && (
-                    <p className="text-muted-foreground">
-                      {t("agentPage.noModelRoute", {
-                        harness: noRoute,
-                        place: declared!.instanceName,
-                      })}
-                    </p>
-                  )}
-                </section>
-              )
+                    )}
+                  </section>
+                )}
+          </>
         }
         tabs={tabs}
       />

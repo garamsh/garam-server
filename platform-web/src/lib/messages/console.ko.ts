@@ -165,7 +165,6 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
   "console.memberList.makeRole": "{role}(으)로 바꾸기",
   "console.memberList.sentBy": "보낸 사람",
   "console.memberList.cancelInvitation": "초대 취소",
-  "console.memberList.invite": "구성원 초대",
   "console.memberList.invitations": "초대",
   "console.memberList.columnStatus": "하는 일",
   "console.memberList.columnRunsOn": "실행 위치",
