@@ -356,3 +356,10 @@ SELECT instance_grn::text FROM placed_bots WHERE org_grn = @org_grn::text AND gr
 -- name: PutDeclaredBotLook :exec
 INSERT INTO bot_looks (grn, org_grn, look) VALUES (@grn, @org_grn, @look)
 ON CONFLICT (grn) DO UPDATE SET look = EXCLUDED.look;
+
+-- name: GetAnswerer :one
+SELECT person_grn FROM bot_answerers WHERE org_grn = $1 AND bot_grn = $2;
+
+-- name: SetAnswerer :exec
+INSERT INTO bot_answerers (org_grn, bot_grn, person_grn) VALUES ($1, $2, $3)
+ON CONFLICT (org_grn, bot_grn) DO UPDATE SET person_grn = excluded.person_grn;

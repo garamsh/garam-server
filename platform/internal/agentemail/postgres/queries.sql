@@ -70,3 +70,116 @@ SELECT EXISTS (SELECT 1 FROM email_domains WHERE name = $1 AND state <> 'ended')
 
 -- name: ForgetMade :exec
 UPDATE email_domains SET made_at_service = false WHERE name = $1;
+
+-- HoldMailboxes has what changes an organization's addresses and settings
+-- run one after the other.
+-- name: HoldMailboxes :exec
+SELECT pg_advisory_xact_lock(hashtextextended('email mailboxes ' || @org_grn::text, 0));
+
+-- name: RegistrationOf :one
+SELECT owner_grn, state FROM registered_bots WHERE grn = @bot_grn AND org_grn = @org_grn;
+
+-- ClusterBot answers whether the identifier is an organization's bot that
+-- no member registered.
+-- name: ClusterBot :one
+SELECT EXISTS (SELECT 1 FROM bot_identifiers
+    WHERE grn = @bot_grn::text AND kind <> 'registered' AND 'grn:root/iam/org/' || grn_org(grn) = @org_grn::text);
+
+-- name: GetSettings :one
+SELECT * FROM email_settings WHERE org_grn = $1 AND bot_grn = $2;
+
+-- name: SetSettings :exec
+INSERT INTO email_settings (org_grn, bot_grn, enabled, value, version)
+VALUES (@org_grn, @bot_grn, @enabled, @value, 1)
+ON CONFLICT (org_grn, bot_grn) DO UPDATE
+SET enabled = excluded.enabled, value = excluded.value, version = email_settings.version + 1;
+
+-- name: GetDigestKey :one
+SELECT digest_key_sealed, key_version FROM email_org_states WHERE org_grn = $1;
+
+-- name: InsertDigestKey :exec
+INSERT INTO email_org_states (org_grn, digest_key_sealed, key_version) VALUES ($1, $2, $3);
+
+-- HeldAddresses are those the bot holds, with what became of each one's
+-- domain.
+-- name: HeldAddresses :many
+SELECT a.id, a.kind, a.name_sealed, a.key_version, d.state AS domain_state
+FROM email_address_holders h
+JOIN email_addresses a ON a.id = h.address_id
+JOIN email_domains d ON d.id = a.domain_id
+WHERE h.org_grn = $1 AND h.bot_grn = $2 AND h.held_until IS NULL
+ORDER BY h.held_from, a.id;
+
+-- name: AddressByDigest :one
+SELECT id FROM email_addresses WHERE org_grn = $1 AND name_digest = $2;
+
+-- name: HadByAnother :one
+SELECT EXISTS (SELECT 1 FROM email_address_holders WHERE address_id = $1 AND bot_grn <> $2);
+
+-- name: InsertAddress :exec
+INSERT INTO email_addresses (id, org_grn, domain_id, kind, name_sealed, name_digest, key_version, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
+
+-- name: HoldAddress :exec
+INSERT INTO email_address_holders (address_id, org_grn, bot_grn, held_from) VALUES ($1, $2, $3, $4)
+ON CONFLICT (address_id) WHERE held_until IS NULL DO NOTHING;
+
+-- ActiveMember answers the person where they are an active member, and
+-- holds the row, so that they cannot leave before what names them is
+-- written.
+-- name: ActiveMember :one
+SELECT user_grn FROM org_members
+WHERE org_grn = $1 AND user_grn = $2 AND suspended_at IS NULL FOR SHARE;
+
+-- name: Team :one
+SELECT grn FROM groups WHERE org_grn = $1 AND grn = $2 FOR SHARE;
+
+-- name: ListReaders :many
+SELECT reader_grn FROM email_readers WHERE org_grn = $1 AND bot_grn = $2 ORDER BY reader_grn;
+
+-- name: ClearReaders :exec
+DELETE FROM email_readers WHERE org_grn = $1 AND bot_grn = $2;
+
+-- name: AddReader :exec
+INSERT INTO email_readers (org_grn, bot_grn, reader_grn) VALUES ($1, $2, $3);
+
+-- MayRead is by rows alone: who answers for the bot, the owner of an
+-- active registration standing for it with no row, and its readers, each
+-- while an active member.
+-- name: MayRead :one
+SELECT EXISTS (
+    SELECT 1 FROM org_members m
+    WHERE m.org_grn = @org_grn AND m.user_grn = @person_grn::text AND m.suspended_at IS NULL AND (
+        EXISTS (SELECT 1 FROM bot_answerers a
+            WHERE a.org_grn = m.org_grn AND a.bot_grn = @bot_grn::text AND a.person_grn = m.user_grn)
+        OR EXISTS (SELECT 1 FROM registered_bots r
+            WHERE r.grn = @bot_grn::text AND r.org_grn = m.org_grn AND r.state = 'active' AND r.owner_grn = m.user_grn)
+        OR EXISTS (SELECT 1 FROM email_readers e
+            WHERE e.org_grn = m.org_grn AND e.bot_grn = @bot_grn::text AND (e.reader_grn = m.user_grn
+                OR e.reader_grn IN (SELECT g.group_grn FROM group_members g WHERE g.member_grn = m.user_grn)))));
+
+-- name: BotsOnDomain :many
+SELECT DISTINCT h.bot_grn FROM email_address_holders h
+JOIN email_addresses a ON a.id = h.address_id
+WHERE h.org_grn = $1 AND a.domain_id = $2 AND h.held_until IS NULL
+ORDER BY h.bot_grn;
+
+-- UnownedBots are those that hold an address and have nobody who answers:
+-- no name in bot_answerers and no active registration.
+-- name: UnownedBots :many
+SELECT DISTINCT h.bot_grn FROM email_address_holders h
+WHERE h.org_grn = @org_grn AND h.held_until IS NULL AND h.bot_grn > @after::text
+    AND NOT EXISTS (SELECT 1 FROM bot_answerers a WHERE a.org_grn = h.org_grn AND a.bot_grn = h.bot_grn)
+    AND NOT EXISTS (SELECT 1 FROM registered_bots r WHERE r.org_grn = h.org_grn AND r.grn = h.bot_grn AND r.state = 'active')
+ORDER BY h.bot_grn LIMIT @most::int;
+
+-- PartyNames are what people, teams and registered bots of an
+-- organization are called.
+-- name: PartyNames :many
+SELECT u.grn, u.nickname AS name FROM users u
+JOIN org_members m ON m.user_grn = u.grn AND m.org_grn = @org_grn
+WHERE u.grn = ANY(@grns::text[])
+UNION ALL
+SELECT g.grn, g.name FROM groups g WHERE g.org_grn = @org_grn AND g.grn = ANY(@grns::text[])
+UNION ALL
+SELECT r.grn, r.name FROM registered_bots r WHERE r.org_grn = @org_grn AND r.grn = ANY(@grns::text[]);

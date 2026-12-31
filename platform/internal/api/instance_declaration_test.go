@@ -138,6 +138,8 @@ func TestInstanceDeclaration_EachWriteIsTheNextGenerationAndATombstoneIsFinal(t 
 	}
 	assert.Equal(t, []string{created.Id, "chosen-id"}, ids, "in the order each was last written")
 
+	rec = f.do(t, "DELETE", path+"/"+created.Id+"?deleteEmail=true", "", owner)
+	assert.Equal(t, http.StatusConflict, rec.Code, "garam cannot delete a bot's email yet, so it deletes neither")
 	rec = f.do(t, "DELETE", path+"/"+created.Id, "", owner)
 	require.Equal(t, http.StatusNoContent, rec.Code)
 	rec = f.do(t, "GET", path+"/"+created.Id, "", owner)

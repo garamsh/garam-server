@@ -11,14 +11,25 @@ This document follows
 garam-server's part of garam's ADR-0482, which says what a person sees
 and decides.
 
-**Built, and run by nothing yet:** the rows of a connecting, the port
-`Domains` with its adapter in memory, what a look finds in the DNS, the
-one function that judges it, and what connects, looks at, disconnects
-and releases a domain, in `platform/internal/agentemail`. No route
-reaches it, `serve api` does not look, and a deployment has no adapter
-of a mail service. **Decided, not built:** those three, the Inbox rows
-and `org_changes` rows of a stop and an end, and everything under
-§Addresses and after.
+**Built:** the rows of a connecting, the port `Domains` with its adapter
+in memory, what a look finds in the DNS, the one function that judges it,
+and what connects, looks at, disconnects and releases a domain. The rows
+of an own address, who had it, the settings, the readers and
+`bot_answerers`, sealed, with what gives a bot its address, sets who it is
+for and answers by those rows who may read; a member who leaves or is
+suspended, a deleted team and an ended registration are taken off by the
+database. All of it is in `platform/internal/agentemail`. The routes of a
+domain, of a bot's email and of who is responsible for email left behind
+are served, with `iam:email-domain.manage` asked of a person's session.
+**Built, and run by nothing yet:** what looks at domains, since `serve
+api` does not sweep and a deployment has no adapter of a mail service; it
+connects no domain, and answers `email_unconfigured` to what needs one.
+**Decided, not built:** those two; asking an administrator for a domain;
+the permission check after the rows, and the actions `iam:email.send` and
+`iam:email.read`; the Inbox rows and `org_changes` rows of a stop and an
+end; deleting a bot's email, with the bot or without it, so a deletion
+that asks for it is refused; forwarded addresses; threads and what comes,
+is sent and is kept of them.
 
 ## Current decisions
 

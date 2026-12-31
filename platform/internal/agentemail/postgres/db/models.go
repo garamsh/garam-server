@@ -29,3 +29,11 @@ type EmailDomain struct {
 	RivalSince      pgtype.Timestamptz
 	MadeAtService   bool
 }
+
+type EmailSetting struct {
+	OrgGrn  string
+	BotGrn  string
+	Enabled bool
+	Value   string
+	Version int64
+}

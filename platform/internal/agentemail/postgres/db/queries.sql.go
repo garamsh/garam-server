@@ -11,6 +11,122 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const activeMember = `-- name: ActiveMember :one
+SELECT user_grn FROM org_members
+WHERE org_grn = $1 AND user_grn = $2 AND suspended_at IS NULL FOR SHARE
+`
+
+type ActiveMemberParams struct {
+	OrgGrn  string
+	UserGrn string
+}
+
+// ActiveMember answers the person where they are an active member, and
+// holds the row, so that they cannot leave before what names them is
+// written.
+func (q *Queries) ActiveMember(ctx context.Context, arg ActiveMemberParams) (string, error) {
+	row := q.db.QueryRow(ctx, activeMember, arg.OrgGrn, arg.UserGrn)
+	var user_grn string
+	err := row.Scan(&user_grn)
+	return user_grn, err
+}
+
+const addReader = `-- name: AddReader :exec
+INSERT INTO email_readers (org_grn, bot_grn, reader_grn) VALUES ($1, $2, $3)
+`
+
+type AddReaderParams struct {
+	OrgGrn    string
+	BotGrn    string
+	ReaderGrn string
+}
+
+func (q *Queries) AddReader(ctx context.Context, arg AddReaderParams) error {
+	_, err := q.db.Exec(ctx, addReader, arg.OrgGrn, arg.BotGrn, arg.ReaderGrn)
+	return err
+}
+
+const addressByDigest = `-- name: AddressByDigest :one
+SELECT id FROM email_addresses WHERE org_grn = $1 AND name_digest = $2
+`
+
+type AddressByDigestParams struct {
+	OrgGrn     string
+	NameDigest []byte
+}
+
+func (q *Queries) AddressByDigest(ctx context.Context, arg AddressByDigestParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, addressByDigest, arg.OrgGrn, arg.NameDigest)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const botsOnDomain = `-- name: BotsOnDomain :many
+SELECT DISTINCT h.bot_grn FROM email_address_holders h
+JOIN email_addresses a ON a.id = h.address_id
+WHERE h.org_grn = $1 AND a.domain_id = $2 AND h.held_until IS NULL
+ORDER BY h.bot_grn
+`
+
+type BotsOnDomainParams struct {
+	OrgGrn   string
+	DomainID pgtype.UUID
+}
+
+func (q *Queries) BotsOnDomain(ctx context.Context, arg BotsOnDomainParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, botsOnDomain, arg.OrgGrn, arg.DomainID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var bot_grn string
+		if err := rows.Scan(&bot_grn); err != nil {
+			return nil, err
+		}
+		items = append(items, bot_grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const clearReaders = `-- name: ClearReaders :exec
+DELETE FROM email_readers WHERE org_grn = $1 AND bot_grn = $2
+`
+
+type ClearReadersParams struct {
+	OrgGrn string
+	BotGrn string
+}
+
+func (q *Queries) ClearReaders(ctx context.Context, arg ClearReadersParams) error {
+	_, err := q.db.Exec(ctx, clearReaders, arg.OrgGrn, arg.BotGrn)
+	return err
+}
+
+const clusterBot = `-- name: ClusterBot :one
+SELECT EXISTS (SELECT 1 FROM bot_identifiers
+    WHERE grn = $1::text AND kind <> 'registered' AND 'grn:root/iam/org/' || grn_org(grn) = $2::text)
+`
+
+type ClusterBotParams struct {
+	BotGrn string
+	OrgGrn string
+}
+
+// ClusterBot answers whether the identifier is an organization's bot that
+// no member registered.
+func (q *Queries) ClusterBot(ctx context.Context, arg ClusterBotParams) (bool, error) {
+	row := q.db.QueryRow(ctx, clusterBot, arg.BotGrn, arg.OrgGrn)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const countAllPending = `-- name: CountAllPending :one
 SELECT count(*) FROM email_domains WHERE state = 'pending'
 `
@@ -110,6 +226,22 @@ func (q *Queries) ForgetMade(ctx context.Context, name string) error {
 	return err
 }
 
+const getDigestKey = `-- name: GetDigestKey :one
+SELECT digest_key_sealed, key_version FROM email_org_states WHERE org_grn = $1
+`
+
+type GetDigestKeyRow struct {
+	DigestKeySealed []byte
+	KeyVersion      int32
+}
+
+func (q *Queries) GetDigestKey(ctx context.Context, orgGrn string) (GetDigestKeyRow, error) {
+	row := q.db.QueryRow(ctx, getDigestKey, orgGrn)
+	var i GetDigestKeyRow
+	err := row.Scan(&i.DigestKeySealed, &i.KeyVersion)
+	return i, err
+}
+
 const getDomain = `-- name: GetDomain :one
 SELECT id, org_grn, name, proof, receives, records, state, changes, found, created_at, next_look_at, looked_at, pressed_at, lost_since, gone_since, unanswered_since, rival_id, rival_since, made_at_service FROM email_domains WHERE id = $1 AND org_grn = $2
 `
@@ -146,6 +278,94 @@ func (q *Queries) GetDomain(ctx context.Context, arg GetDomainParams) (EmailDoma
 	return i, err
 }
 
+const getSettings = `-- name: GetSettings :one
+SELECT org_grn, bot_grn, enabled, value, version FROM email_settings WHERE org_grn = $1 AND bot_grn = $2
+`
+
+type GetSettingsParams struct {
+	OrgGrn string
+	BotGrn string
+}
+
+func (q *Queries) GetSettings(ctx context.Context, arg GetSettingsParams) (EmailSetting, error) {
+	row := q.db.QueryRow(ctx, getSettings, arg.OrgGrn, arg.BotGrn)
+	var i EmailSetting
+	err := row.Scan(
+		&i.OrgGrn,
+		&i.BotGrn,
+		&i.Enabled,
+		&i.Value,
+		&i.Version,
+	)
+	return i, err
+}
+
+const hadByAnother = `-- name: HadByAnother :one
+SELECT EXISTS (SELECT 1 FROM email_address_holders WHERE address_id = $1 AND bot_grn <> $2)
+`
+
+type HadByAnotherParams struct {
+	AddressID pgtype.UUID
+	BotGrn    string
+}
+
+func (q *Queries) HadByAnother(ctx context.Context, arg HadByAnotherParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hadByAnother, arg.AddressID, arg.BotGrn)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const heldAddresses = `-- name: HeldAddresses :many
+SELECT a.id, a.kind, a.name_sealed, a.key_version, d.state AS domain_state
+FROM email_address_holders h
+JOIN email_addresses a ON a.id = h.address_id
+JOIN email_domains d ON d.id = a.domain_id
+WHERE h.org_grn = $1 AND h.bot_grn = $2 AND h.held_until IS NULL
+ORDER BY h.held_from, a.id
+`
+
+type HeldAddressesParams struct {
+	OrgGrn string
+	BotGrn string
+}
+
+type HeldAddressesRow struct {
+	ID          pgtype.UUID
+	Kind        string
+	NameSealed  []byte
+	KeyVersion  int32
+	DomainState string
+}
+
+// HeldAddresses are those the bot holds, with what became of each one's
+// domain.
+func (q *Queries) HeldAddresses(ctx context.Context, arg HeldAddressesParams) ([]HeldAddressesRow, error) {
+	rows, err := q.db.Query(ctx, heldAddresses, arg.OrgGrn, arg.BotGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []HeldAddressesRow
+	for rows.Next() {
+		var i HeldAddressesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.NameSealed,
+			&i.KeyVersion,
+			&i.DomainState,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const heldByOther = `-- name: HeldByOther :one
 SELECT EXISTS (SELECT 1 FROM email_domains
     WHERE name = $1 AND id <> $2 AND state IN ('connected', 'doubted', 'stopped'))
@@ -163,6 +383,28 @@ func (q *Queries) HeldByOther(ctx context.Context, arg HeldByOtherParams) (bool,
 	return exists, err
 }
 
+const holdAddress = `-- name: HoldAddress :exec
+INSERT INTO email_address_holders (address_id, org_grn, bot_grn, held_from) VALUES ($1, $2, $3, $4)
+ON CONFLICT (address_id) WHERE held_until IS NULL DO NOTHING
+`
+
+type HoldAddressParams struct {
+	AddressID pgtype.UUID
+	OrgGrn    string
+	BotGrn    string
+	HeldFrom  pgtype.Timestamptz
+}
+
+func (q *Queries) HoldAddress(ctx context.Context, arg HoldAddressParams) error {
+	_, err := q.db.Exec(ctx, holdAddress,
+		arg.AddressID,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.HeldFrom,
+	)
+	return err
+}
+
 const holdConnecting = `-- name: HoldConnecting :exec
 SELECT pg_advisory_xact_lock(hashtextextended('email domains', 0))
 `
@@ -174,6 +416,17 @@ func (q *Queries) HoldConnecting(ctx context.Context) error {
 	return err
 }
 
+const holdMailboxes = `-- name: HoldMailboxes :exec
+SELECT pg_advisory_xact_lock(hashtextextended('email mailboxes ' || $1::text, 0))
+`
+
+// HoldMailboxes has what changes an organization's addresses and settings
+// run one after the other.
+func (q *Queries) HoldMailboxes(ctx context.Context, orgGrn string) error {
+	_, err := q.db.Exec(ctx, holdMailboxes, orgGrn)
+	return err
+}
+
 const holdName = `-- name: HoldName :exec
 SELECT pg_advisory_xact_lock(hashtextextended('email domain ' || $1::text, 0))
 `
@@ -181,6 +434,51 @@ SELECT pg_advisory_xact_lock(hashtextextended('email domain ' || $1::text, 0))
 // HoldName has what changes who has a name run one after the other.
 func (q *Queries) HoldName(ctx context.Context, name string) error {
 	_, err := q.db.Exec(ctx, holdName, name)
+	return err
+}
+
+const insertAddress = `-- name: InsertAddress :exec
+INSERT INTO email_addresses (id, org_grn, domain_id, kind, name_sealed, name_digest, key_version, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+`
+
+type InsertAddressParams struct {
+	ID         pgtype.UUID
+	OrgGrn     string
+	DomainID   pgtype.UUID
+	Kind       string
+	NameSealed []byte
+	NameDigest []byte
+	KeyVersion int32
+	CreatedAt  pgtype.Timestamptz
+}
+
+func (q *Queries) InsertAddress(ctx context.Context, arg InsertAddressParams) error {
+	_, err := q.db.Exec(ctx, insertAddress,
+		arg.ID,
+		arg.OrgGrn,
+		arg.DomainID,
+		arg.Kind,
+		arg.NameSealed,
+		arg.NameDigest,
+		arg.KeyVersion,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const insertDigestKey = `-- name: InsertDigestKey :exec
+INSERT INTO email_org_states (org_grn, digest_key_sealed, key_version) VALUES ($1, $2, $3)
+`
+
+type InsertDigestKeyParams struct {
+	OrgGrn          string
+	DigestKeySealed []byte
+	KeyVersion      int32
+}
+
+func (q *Queries) InsertDigestKey(ctx context.Context, arg InsertDigestKeyParams) error {
+	_, err := q.db.Exec(ctx, insertDigestKey, arg.OrgGrn, arg.DigestKeySealed, arg.KeyVersion)
 	return err
 }
 
@@ -265,6 +563,35 @@ func (q *Queries) ListDomains(ctx context.Context, orgGrn string) ([]EmailDomain
 	return items, nil
 }
 
+const listReaders = `-- name: ListReaders :many
+SELECT reader_grn FROM email_readers WHERE org_grn = $1 AND bot_grn = $2 ORDER BY reader_grn
+`
+
+type ListReadersParams struct {
+	OrgGrn string
+	BotGrn string
+}
+
+func (q *Queries) ListReaders(ctx context.Context, arg ListReadersParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listReaders, arg.OrgGrn, arg.BotGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var reader_grn string
+		if err := rows.Scan(&reader_grn); err != nil {
+			return nil, err
+		}
+		items = append(items, reader_grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockDomain = `-- name: LockDomain :one
 SELECT id, org_grn, name, proof, receives, records, state, changes, found, created_at, next_look_at, looked_at, pressed_at, lost_since, gone_since, unanswered_since, rival_id, rival_since, made_at_service FROM email_domains WHERE id = $1 FOR UPDATE
 `
@@ -309,6 +636,35 @@ func (q *Queries) MadeByGaram(ctx context.Context, name string) (bool, error) {
 	return exists, err
 }
 
+const mayRead = `-- name: MayRead :one
+SELECT EXISTS (
+    SELECT 1 FROM org_members m
+    WHERE m.org_grn = $1 AND m.user_grn = $2::text AND m.suspended_at IS NULL AND (
+        EXISTS (SELECT 1 FROM bot_answerers a
+            WHERE a.org_grn = m.org_grn AND a.bot_grn = $3::text AND a.person_grn = m.user_grn)
+        OR EXISTS (SELECT 1 FROM registered_bots r
+            WHERE r.grn = $3::text AND r.org_grn = m.org_grn AND r.state = 'active' AND r.owner_grn = m.user_grn)
+        OR EXISTS (SELECT 1 FROM email_readers e
+            WHERE e.org_grn = m.org_grn AND e.bot_grn = $3::text AND (e.reader_grn = m.user_grn
+                OR e.reader_grn IN (SELECT g.group_grn FROM group_members g WHERE g.member_grn = m.user_grn)))))
+`
+
+type MayReadParams struct {
+	OrgGrn    string
+	PersonGrn string
+	BotGrn    string
+}
+
+// MayRead is by rows alone: who answers for the bot, the owner of an
+// active registration standing for it with no row, and its readers, each
+// while an active member.
+func (q *Queries) MayRead(ctx context.Context, arg MayReadParams) (bool, error) {
+	row := q.db.QueryRow(ctx, mayRead, arg.OrgGrn, arg.PersonGrn, arg.BotGrn)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const nameLive = `-- name: NameLive :one
 SELECT EXISTS (SELECT 1 FROM email_domains WHERE name = $1 AND state <> 'ended')
 `
@@ -330,6 +686,48 @@ func (q *Queries) NameUnused(ctx context.Context, name string) (bool, error) {
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const partyNames = `-- name: PartyNames :many
+SELECT u.grn, u.nickname AS name FROM users u
+JOIN org_members m ON m.user_grn = u.grn AND m.org_grn = $1
+WHERE u.grn = ANY($2::text[])
+UNION ALL
+SELECT g.grn, g.name FROM groups g WHERE g.org_grn = $1 AND g.grn = ANY($2::text[])
+UNION ALL
+SELECT r.grn, r.name FROM registered_bots r WHERE r.org_grn = $1 AND r.grn = ANY($2::text[])
+`
+
+type PartyNamesParams struct {
+	OrgGrn string
+	Grns   []string
+}
+
+type PartyNamesRow struct {
+	Grn  string
+	Name string
+}
+
+// PartyNames are what people, teams and registered bots of an
+// organization are called.
+func (q *Queries) PartyNames(ctx context.Context, arg PartyNamesParams) ([]PartyNamesRow, error) {
+	rows, err := q.db.Query(ctx, partyNames, arg.OrgGrn, arg.Grns)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PartyNamesRow
+	for rows.Next() {
+		var i PartyNamesRow
+		if err := rows.Scan(&i.Grn, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const pendingDomains = `-- name: PendingDomains :many
@@ -393,6 +791,103 @@ func (q *Queries) PressDomain(ctx context.Context, arg PressDomainParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const registrationOf = `-- name: RegistrationOf :one
+SELECT owner_grn, state FROM registered_bots WHERE grn = $1 AND org_grn = $2
+`
+
+type RegistrationOfParams struct {
+	BotGrn string
+	OrgGrn string
+}
+
+type RegistrationOfRow struct {
+	OwnerGrn string
+	State    string
+}
+
+func (q *Queries) RegistrationOf(ctx context.Context, arg RegistrationOfParams) (RegistrationOfRow, error) {
+	row := q.db.QueryRow(ctx, registrationOf, arg.BotGrn, arg.OrgGrn)
+	var i RegistrationOfRow
+	err := row.Scan(&i.OwnerGrn, &i.State)
+	return i, err
+}
+
+const setSettings = `-- name: SetSettings :exec
+INSERT INTO email_settings (org_grn, bot_grn, enabled, value, version)
+VALUES ($1, $2, $3, $4, 1)
+ON CONFLICT (org_grn, bot_grn) DO UPDATE
+SET enabled = excluded.enabled, value = excluded.value, version = email_settings.version + 1
+`
+
+type SetSettingsParams struct {
+	OrgGrn  string
+	BotGrn  string
+	Enabled bool
+	Value   string
+}
+
+func (q *Queries) SetSettings(ctx context.Context, arg SetSettingsParams) error {
+	_, err := q.db.Exec(ctx, setSettings,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.Enabled,
+		arg.Value,
+	)
+	return err
+}
+
+const team = `-- name: Team :one
+SELECT grn FROM groups WHERE org_grn = $1 AND grn = $2 FOR SHARE
+`
+
+type TeamParams struct {
+	OrgGrn string
+	Grn    string
+}
+
+func (q *Queries) Team(ctx context.Context, arg TeamParams) (string, error) {
+	row := q.db.QueryRow(ctx, team, arg.OrgGrn, arg.Grn)
+	var grn string
+	err := row.Scan(&grn)
+	return grn, err
+}
+
+const unownedBots = `-- name: UnownedBots :many
+SELECT DISTINCT h.bot_grn FROM email_address_holders h
+WHERE h.org_grn = $1 AND h.held_until IS NULL AND h.bot_grn > $2::text
+    AND NOT EXISTS (SELECT 1 FROM bot_answerers a WHERE a.org_grn = h.org_grn AND a.bot_grn = h.bot_grn)
+    AND NOT EXISTS (SELECT 1 FROM registered_bots r WHERE r.org_grn = h.org_grn AND r.grn = h.bot_grn AND r.state = 'active')
+ORDER BY h.bot_grn LIMIT $3::int
+`
+
+type UnownedBotsParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+// UnownedBots are those that hold an address and have nobody who answers:
+// no name in bot_answerers and no active registration.
+func (q *Queries) UnownedBots(ctx context.Context, arg UnownedBotsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, unownedBots, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var bot_grn string
+		if err := rows.Scan(&bot_grn); err != nil {
+			return nil, err
+		}
+		items = append(items, bot_grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const unusedNames = `-- name: UnusedNames :many

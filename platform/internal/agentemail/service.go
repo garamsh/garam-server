@@ -170,3 +170,19 @@ func (s *Service) look(ctx context.Context, d Domain) (Domain, error) {
 	f.Seen = err == nil && seen
 	return s.repo.Apply(ctx, d.ID, d.LookedAt, f, s.now())
 }
+
+// Get answers one of an organization's domains.
+func (s *Service) Get(ctx context.Context, org grn.GRN, id uuid.UUID) (Domain, error) {
+	return s.repo.Get(ctx, org, id)
+}
+
+// List answers an organization's domains, the ended ones too, the newest
+// first.
+func (s *Service) List(ctx context.Context, org grn.GRN) ([]Domain, error) {
+	return s.repo.List(ctx, org)
+}
+
+// BotsOn answers the bots that hold an address on a domain.
+func (s *Service) BotsOn(ctx context.Context, org grn.GRN, id uuid.UUID) ([]grn.GRN, error) {
+	return s.repo.BotsOn(ctx, org, id)
+}

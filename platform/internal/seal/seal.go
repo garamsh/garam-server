@@ -65,6 +65,9 @@ var (
 	// Tasks are an organization's tasks and what is said of them, whose
 	// rows are sealed under a key of each task (ADR-0467 decision 5).
 	Tasks = Scope{Info: "garam task 1", Value: "garam task value 1"}
+	// Emails are an organization's email: the addresses of its bots, and
+	// the value its digests are keyed by (ADR-0476 decision 11).
+	Emails = Scope{Info: "garam email 1", Value: "garam email value 1"}
 	// Photos are the keys people's photos are sealed with, each under a
 	// key of its own (ADR-0457).
 	Photos = Scope{Info: "garam user photo key 1", Value: "garam user photo key value 1"}
