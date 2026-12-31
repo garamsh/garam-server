@@ -54,6 +54,14 @@ output-options:
     - listBotRuns
     - listBotWaits
     - listEmailAddresses
+    - getMySlackLink
+    - startSlackLink
+    - endSlackLink
+    - completeSlackLink
+    - listSlackChannels
+    - giveBotSlackChannel
+    - takeBotSlackChannel
+    - setSlackChannelUnnamed
     - listKeptSecrets
     - listMyInbox
     - listOrgExportPassed
