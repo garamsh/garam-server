@@ -50,4 +50,9 @@ type Sender interface {
 	// refusals and the rest are still sent: one page's refusal stops
 	// no other page's, and no suspension or removal.
 	SendDocumentAccess(ctx context.Context, access []DocumentAccess) ([]DocumentAccessRefusal, error)
+	// SendCarried says up to which of its numbers the policy service was
+	// told of each organization's changes of who is in what (ADR-0473
+	// decision 7). A number said again, or a lower one, changes nothing.
+	// A policy service of before answers KindUnimplemented.
+	SendCarried(ctx context.Context, orgs []OrgCarried) error
 }

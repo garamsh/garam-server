@@ -29,6 +29,12 @@ service PolicyService {
   // and the rest are written.
   rpc ApplyEntityChanges(ApplyEntityChangesRequest) returns (ApplyEntityChangesResponse);
 
+  // RecordCarried says up to which of its numbers the service was told
+  // of each organization's changes of who is in what (ADR-0473 decision
+  // 7). It is the platform's alone. A number under the one that is kept
+  // changes nothing.
+  rpc RecordCarried(RecordCarriedRequest) returns (RecordCarriedResponse);
+
   // CreatePolicy stores an organization's policy as a draft holding
   // version 1 (ADR-0146 item 3). The platform alone calls the write
   // RPCs, and every one names the writer whose action the service
@@ -343,6 +349,22 @@ message ApplyEntityChangesResponse {
   repeated EntityChangeRefusal refusals = 3;
 }
 
+// OrgCarried is how much of an organization the service was told.
+message OrgCarried {
+  // org is the organization's GRN.
+  string org = 1;
+  // number is above zero. Every change up to it was told, or was refused
+  // for good.
+  int64 number = 2;
+}
+
+message RecordCarriedRequest {
+  // orgs holds at most 1000.
+  repeated OrgCarried orgs = 1;
+}
+
+message RecordCarriedResponse {}
+
 // Role is a role an organization's role link grants.
 enum Role {
   ROLE_UNSPECIFIED = 0;
@@ -453,6 +475,8 @@ message RenamePolicyRequest {
   // actor and askers are as CreatePolicyRequest's.
   Actor actor = 5;
   repeated Subject askers = 6;
+  // needs_carried is as CreatePolicyRequest's.
+  int64 needs_carried = 7;
 }
 
 message RenamePolicyResponse {}
@@ -465,6 +489,8 @@ message DeactivatePolicyRequest {
   // actor and askers are as CreatePolicyRequest's.
   Actor actor = 4;
   repeated Subject askers = 5;
+  // needs_carried is as CreatePolicyRequest's.
+  int64 needs_carried = 6;
 }
 
 message DeactivatePolicyResponse {}
@@ -562,6 +588,12 @@ message CreatePolicyRequest {
   // refused where there is no actor. A refusal says that one who asked is
   // denied, and not which.
   repeated Subject askers = 8;
+  // needs_carried is the number of the last change of who is in what that
+  // the write rests on and the service may not have been told of, and 0
+  // for none. Where RecordCarried has not said that number, the write is
+  // refused at once with FAILED_PRECONDITION and the reason BEHIND, and
+  // nothing is decided from what the service holds (ADR-0473 decision 7).
+  int64 needs_carried = 9;
 }
 
 message CreatePolicyResponse {}
@@ -699,6 +731,8 @@ message AppendPolicyVersionRequest {
   // actor and askers are as CreatePolicyRequest's.
   Actor actor = 5;
   repeated Subject askers = 6;
+  // needs_carried is as CreatePolicyRequest's.
+  int64 needs_carried = 7;
 }
 
 message AppendPolicyVersionResponse {
@@ -715,6 +749,8 @@ message ActivatePolicyRequest {
   // actor and askers are as CreatePolicyRequest's.
   Actor actor = 5;
   repeated Subject askers = 6;
+  // needs_carried is as CreatePolicyRequest's.
+  int64 needs_carried = 7;
 }
 
 message ActivatePolicyResponse {}
@@ -727,6 +763,8 @@ message RollBackPolicyRequest {
   // actor and askers are as CreatePolicyRequest's.
   Actor actor = 5;
   repeated Subject askers = 6;
+  // needs_carried is as CreatePolicyRequest's.
+  int64 needs_carried = 7;
 }
 
 message RollBackPolicyResponse {}
@@ -740,6 +778,8 @@ message DeletePolicyRequest {
   // actor and askers are as CreatePolicyRequest's.
   Actor actor = 5;
   repeated Subject askers = 6;
+  // needs_carried is as CreatePolicyRequest's.
+  int64 needs_carried = 7;
 }
 
 message DeletePolicyResponse {}

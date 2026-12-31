@@ -43,6 +43,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/user"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	wire "github.com/garamsh/garam/bot/api/cluster-connection/v1alpha1"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 	"github.com/garamsh/garam/lib/skilltext"
 )
@@ -233,7 +234,7 @@ func (r *relayed) Purge(context.Context, policyrelay.Purge) ([]string, error) {
 // answered.
 func (w *fencedOrg) writePolicy(t *testing.T) {
 	t.Helper()
-	done, err := w.writes.Begin(context.Background(), w.org)
+	_, done, err := w.writes.Begin(context.Background(), w.org)
 	require.NoError(t, err)
 	done()
 }
@@ -270,6 +271,8 @@ func (carries) SendTeamLinks(context.Context, []policyfeed.TeamLink) ([]policyfe
 func (carries) SendDocumentAccess(context.Context, []policyfeed.DocumentAccess) ([]policyfeed.DocumentAccessRefusal, error) {
 	return nil, nil
 }
+
+func (carries) SendCarried(context.Context, []policyfeed.OrgCarried) error { return nil }
 
 // managingRequests is one request of each operation that manages an organization,
 // by its route.
@@ -601,6 +604,106 @@ func TestOrgFence_APassSettlesTheMarksItCarried(t *testing.T) {
 	_, err = feed.Deliver(ctx, policyfeed.BatchLimit, carries{})
 	require.NoError(t, err)
 	assert.Equal(t, map[string]bool{link: true}, w.orgMarks(t))
+}
+
+// tells keeps what the policy service is told of how far each organization
+// was carried, or fails with err.
+type tells struct {
+	carries
+	told *[]policyfeed.OrgCarried
+	err  error
+}
+
+func (s tells) SendCarried(_ context.Context, orgs []policyfeed.OrgCarried) error {
+	if s.err != nil {
+		return s.err
+	}
+	*s.told = append(*s.told, orgs...)
+	return nil
+}
+
+// The policy service is told up to which number every change was carried,
+// after the pass that carried the last of them, and not of one that is
+// carried before an earlier one.
+func TestOrgFence_ThePolicyServiceIsToldHowFarItWasCarried(t *testing.T) {
+	ctx := context.Background()
+	w := newFencedOrg(t)
+	feed := policyfeedpg.NewStore(w.pool)
+	marks := func() (n int64) {
+		require.NoError(t, w.pool.QueryRow(ctx, `SELECT marks FROM org_fences WHERE org_grn = $1`, w.org.String()).Scan(&n))
+		return n
+	}
+	change := func(g grn.GRN, role org.Role) {
+		_, err := w.store.SetMemberRole(ctx, w.org, g, role, "")
+		require.NoError(t, err)
+	}
+	pass := func(limit int, err error) []policyfeed.OrgCarried {
+		var told []policyfeed.OrgCarried
+		_, failed := feed.Deliver(ctx, limit, tells{told: &told, err: err})
+		require.NoError(t, failed, "a number that is not told fails no pass")
+		return told
+	}
+	upTo := func(n int64) []policyfeed.OrgCarried {
+		return []policyfeed.OrgCarried{{Org: w.org.String(), Number: n}}
+	}
+	first, second := w.apart, w.member // as a pass orders their marks
+	if first.String() > second.String() {
+		first, second = second, first
+	}
+	change(first, org.RoleOwner)
+	pass(policyfeed.BatchLimit, nil)
+	before := marks()
+
+	change(second, org.RoleAdmin)
+	change(first, org.RoleAdmin)
+	require.Equal(t, before+2, marks())
+	assert.Empty(t, pass(1, nil), "the later change was carried and the earlier one not")
+	change(second, org.RoleMember)
+	assert.Empty(t, pass(1, errorx.New(errorx.KindUnavailable, "x")), "the policy service did not answer")
+	assert.Equal(t, upTo(before+3), pass(policyfeed.BatchLimit, nil))
+	assert.Empty(t, pass(policyfeed.BatchLimit, nil), "told a second time")
+
+	change(second, org.RoleAdmin)
+	change(first, org.RoleMember)
+	change(second, org.RoleMember)
+	require.Equal(t, before+6, marks())
+	assert.Empty(t, pass(1, nil), "of a thing that changed twice the first change was not carried")
+	assert.Empty(t, pass(policyfeed.BatchLimit, errorx.New(errorx.KindUnimplemented, "x")), "a policy service of before")
+	assert.Equal(t, upTo(before+6), pass(policyfeed.BatchLimit, nil))
+}
+
+// A write names the last change of its writer, or of a team or a project
+// they are in, that is on its way. That of nobody else holds it up.
+func TestOrgFence_AWriteNamesTheChangeOfItsWriterThatIsOnItsWay(t *testing.T) {
+	ctx := context.Background()
+	w := newFencedOrg(t)
+	needs := func(who ...grn.GRN) bool {
+		n, done, err := w.writes.Begin(ctx, w.org, who...)
+		require.NoError(t, err)
+		done()
+		if n == 0 {
+			return false
+		}
+		var marks int64
+		require.NoError(t, w.pool.QueryRow(ctx, `SELECT marks FROM org_fences WHERE org_grn = $1`, w.org.String()).Scan(&marks))
+		assert.Equal(t, marks, n)
+		return true
+	}
+	require.False(t, needs(w.member))
+
+	_, err := w.store.SetMemberRole(ctx, w.org, w.apart, org.RoleAdmin, "")
+	require.NoError(t, err)
+	assert.True(t, needs(w.apart))
+	assert.False(t, needs(w.member), "another's change holds a write up")
+	assert.False(t, needs(), "a write of nobody's rests on a change")
+	require.NoError(t, w.store.PutGroupGrant(ctx, &org.GroupGrant{Group: w.team, Resource: w.project, Role: org.RoleAdmin,
+		GrantedBy: w.owner, GrantedAt: time.Now().UTC()}))
+	assert.True(t, needs(w.member), "a change of their team")
+
+	_, err = policyfeedpg.NewStore(w.pool).Deliver(ctx, policyfeed.BatchLimit, carries{refuse: map[string]bool{w.apart.String(): true}})
+	require.NoError(t, err)
+	assert.False(t, needs(w.member))
+	assert.False(t, needs(w.apart), "a change that was refused for good is waited for")
 }
 
 // changing has something happen while the roles are carried.

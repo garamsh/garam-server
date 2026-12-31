@@ -12,8 +12,10 @@ use sqlx::{PgConnection, PgExecutor, PgPool, Postgres, Row, Transaction};
 use crate::change::{EntityChange, Parsed};
 use crate::error::Error;
 
+mod org_carried;
 mod org_lock;
 
+pub use org_carried::carried_on;
 pub use org_lock::hold_orgs;
 
 /// How many changes of a batch took effect.
