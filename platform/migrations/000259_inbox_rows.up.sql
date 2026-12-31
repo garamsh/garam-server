@@ -27,7 +27,7 @@ CREATE TABLE inbox_rows (
     read_at   timestamptz,
     done_at   timestamptz,
     later     timestamptz,
-    UNIQUE (owner_grn, of_type, of_id),
+    UNIQUE (owner_grn, org_grn, task_id, of_type, of_id),
     FOREIGN KEY (org_grn, task_id) REFERENCES tasks (org_grn, id) ON DELETE CASCADE
 );
 CREATE INDEX inbox_rows_of_owner ON inbox_rows (owner_grn, seq DESC);

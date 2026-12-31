@@ -310,7 +310,8 @@ func (t onTask) keep(ctx context.Context, by task.Actor, c task.Change, told []s
 			return pgxerr.Classify(err, "take back questions", nil, nil)
 		}
 	}
-	if err := t.keepParties(ctx, c.Head.Parties()); err != nil {
+	parts, err := t.keepPeople(ctx, c)
+	if err != nil {
 		return err
 	}
 	id := uuid.New()
@@ -329,7 +330,7 @@ func (t onTask) keep(ctx context.Context, by task.Actor, c task.Change, told []s
 	if err := t.tell(ctx, "move", id, told); err != nil {
 		return err
 	}
-	return t.changed(ctx, by, c.Parts)
+	return t.changed(ctx, by, parts)
 }
 
 // changed keeps who wrote which parts to make the task's version.
@@ -365,6 +366,24 @@ func (t onTask) tell(ctx context.Context, ofType string, of uuid.UUID, whom []st
 	return pgxerr.Classify(t.q.AddInboxRows(ctx, db.AddInboxRowsParams{
 		OrgGrn: t.org(), Link: link.String(), TaskID: t.id(), OfType: ofType, OfID: uid(of), Whom: whom,
 	}), "tell of a task", nil, nil)
+}
+
+// keepPeople writes who is in the task once c is made, takes back the
+// open questions of those it leaves out, and answers the parts c changes
+// with that. Who is out of the task is told nothing of it, and an answer
+// to their question would give it back to them.
+func (t onTask) keepPeople(ctx context.Context, c task.Change) ([]string, error) {
+	if err := t.keepParties(ctx, c.Head.Parties()); err != nil {
+		return nil, err
+	}
+	gone, err := t.q.WithdrawQuestionsOfGone(ctx, db.WithdrawQuestionsOfGoneParams{OrgGrn: t.org(), TaskID: t.id()})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "take back questions", nil, nil)
+	}
+	if gone == 0 || slices.Contains(c.Parts, task.PartQuestion) {
+		return c.Parts, nil
+	}
+	return append(slices.Clone(c.Parts), task.PartQuestion), nil
 }
 
 // keepParties writes who the task names now. Those asked and the readers
@@ -751,10 +770,11 @@ func (s *Store) edit(ctx context.Context, org grn.GRN, by task.Actor, id, what s
 				return err
 			}
 		}
-		if err := t.keepParties(ctx, c.Head.Parties()); err != nil {
+		parts, err := t.keepPeople(ctx, c)
+		if err != nil {
 			return err
 		}
-		if err := t.changed(ctx, by, c.Parts); err != nil {
+		if err := t.changed(ctx, by, parts); err != nil {
 			return err
 		}
 		out, err = t.load(ctx, true, "")
