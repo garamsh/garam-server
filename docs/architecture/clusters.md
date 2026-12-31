@@ -318,8 +318,9 @@ instance, first met here.
   called by garam-server, and no gateway is given its token**
   ([ADR-0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md),
   for garam's ADR-0483). `connection_bots` says which bot was given one
-  and whether it asks first, `bot_answerers` who is asked for a
-  cluster's bot. One function decides each call, and one that is no read
+  and whether it asks first, `bot_answerers` who answers for a
+  bot, for its email too. What a service answers is outside words and
+  marks the run. One function decides each call, and one that is no read
   is a row of `connection_calls`, handed over once by one press. The two
   routes above then answer for connections with `hosts` alone.
 - **A PC is no place, and the PC places the desktop registered are
