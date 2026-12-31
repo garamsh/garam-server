@@ -103,22 +103,24 @@ test("a screen whose connection is lost while it opens says so, and opens once t
   signedIn,
 }) => {
   const people = `/console/orgs/${signedIn.orgSlug}/members`;
-  // The server's own answer to the opening of one screen, broken just
-  // before its end, as a change of network breaks it, and a browser that
-  // knows it is offline from then on.
+  // The server's own answers to the opening of one screen, each broken
+  // just before its end, as a change of network breaks them, and a browser
+  // that knows it is offline from the first on. The link reads the screen
+  // once as the pointer comes and may read it again as it is clicked.
   await page.addInitScript((path) => {
     let connected = true;
+    let back = false;
     Object.defineProperty(Navigator.prototype, "onLine", {
       get: () => connected,
     });
-    window.addEventListener("online", () => (connected = true), true);
+    window.addEventListener("online", () => (connected = back = true), true);
     const send = window.fetch.bind(window);
     window.fetch = async (input, init) => {
       const answer = await send(input, init);
       const asked = new URL(answer.url);
       const headers = new Headers(init?.headers);
       if (
-        !connected ||
+        back ||
         asked.pathname !== path ||
         !headers.has("rsc") ||
         headers.has("next-router-prefetch")
