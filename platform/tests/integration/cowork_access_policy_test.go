@@ -5,7 +5,6 @@ package integration_test
 import (
 	"context"
 	"encoding/json"
-	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -26,6 +25,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/blob/memory"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	"github.com/garamsh/garam-server/platform/internal/cli"
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	contactpg "github.com/garamsh/garam-server/platform/internal/contact/postgres"
