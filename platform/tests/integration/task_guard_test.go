@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/task"
 	rules "github.com/garamsh/garam/lib/task"
 )
@@ -46,6 +47,25 @@ func TestTaskStore_WhoIsAccountableIsNotTheAssigneesToSay(t *testing.T) {
 	cleared, err := set(w.cara, answered, "")
 	require.NoError(t, err)
 	assert.Empty(t, cleared.Head.Accountable)
+}
+
+func TestTaskStore_WhoMayNotMoveATaskLearnsNothingOfWhomTheyName(t *testing.T) {
+	ctx := context.Background()
+	w := newRowWorld(t, "taskprobe")
+	made := w.given(t, w.bob.ID)
+	read, err := w.tasks.SetReaders(ctx, w.org, w.ada, made.ID, []string{w.cara.ID}, made.Version)
+	require.NoError(t, err)
+
+	outsider := grnOf("user", "taskprobe-nobody").String()
+	for name, to := range map[string]string{"a member": w.bob.ID, "no member": outsider} {
+		for _, step := range []task.Step{
+			{Move: rules.MoveAssign, Over: read.Last.ID, To: to},
+			{Move: rules.MoveAsk, Over: read.Last.ID, To: to, Ask: &rules.Question{Text: "Where?"}},
+		} {
+			_, err := w.tasks.Move(ctx, w.org, w.cara, made.ID, step)
+			assert.ErrorIs(t, err, rules.ErrParty, "%s, %s", step.Move, name)
+		}
+	}
 }
 
 func TestTaskStore_AVersionTheTaskHasNotReachedIsRefused(t *testing.T) {
@@ -152,12 +172,12 @@ func TestTaskStore_CommentsGoOnAfterTheOneAPageEndedAtIsDeleted(t *testing.T) {
 	require.Len(t, first, 2)
 	require.NoError(t, w.tasks.DeleteComment(ctx, w.org, w.bob, made.ID, first[1].ID))
 
-	rest, err := w.tasks.Comments(ctx, w.org, w.bob.ID, made.ID, first[1].Token(), 10)
+	rest, err := w.tasks.Comments(ctx, w.org, w.bob.ID, made.ID, first[1].Next, 10)
 	require.NoError(t, err)
 	require.Len(t, rest, 2)
 	assert.Equal(t, []string{"three", "four"}, []string{rest[0].Body, rest[1].Body})
 	_, err = w.tasks.Comments(ctx, w.org, w.bob.ID, made.ID, first[0].ID, 10)
-	assert.ErrorContains(t, err, "no page")
+	assert.ErrorIs(t, err, listfilter.ErrToken)
 }
 
 func TestTaskStore_ATaskThatDoesNotOpenIsDeletedByItsAskerAlone(t *testing.T) {

@@ -545,7 +545,7 @@ Responsibility documents:
   the signature on every message garam hands out
 - [agent-email.md](./agent-email.md) — an organization's email domain,
   and how the email of its bots is received, kept, judged and sent;
-  decided, not built
+  the domains built and run by nothing, the rest decided, not built
 - [audit.md](./audit.md) — the record garam keeps of what it decided,
   which holds message sends alone
 - [grn-model.md](./grn-model.md) — the GRN resource naming model
@@ -3474,7 +3474,7 @@ ADRs:
   from its line; `listAccessLog` merges it with the policy service's
   writes and denials, by who, kind, result and period; supersedes 0471;
   amends 0201, 0241, 0382, 0392, 0393 and 0436; amended by 0475;
-  accepted, not built
+  accepted, built in part
 - [0474](./adr/0474-the-garam-console-has-a-frame-of-its-own-and-is-in-english-until-a-person-chooses.md)
   — a console screen is drawn in a frame of its own, with a bar, a menu
   in three groups and a breadcrumb, and no way back to the app; it is in

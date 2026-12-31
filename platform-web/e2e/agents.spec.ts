@@ -174,7 +174,7 @@ test.describe("agents accessibility", () => {
     {
       name: "the agent list",
       href: (a) => a.agents,
-      heading: "Bots",
+      heading: "Cluster bots",
     },
     {
       name: "an agent",

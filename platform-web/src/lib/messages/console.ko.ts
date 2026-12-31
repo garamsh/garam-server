@@ -2,10 +2,21 @@
 import type { consoleEn } from "./console.en";
 
 export const consoleKo: Record<keyof typeof consoleEn, string> = {
+  // The Teams screen's blocks (teams-home.tsx).
+  "console.teamsHome.create": "팀 만들기",
+  "console.teamsHome.find": "팀 찾기",
+  "console.teamsHome.subteams": "하위 팀",
+  "console.teamsHome.seats": "봇 자리",
+  "console.teamsHome.seatCount": "{total} (빈자리 {open})",
+  "console.teamsHome.empty": "구성원 없음",
+  "console.teamsHome.none": "없음",
+
   // The console's error boundary (error.tsx).
   "console.error.title": "이 페이지를 불러오지 못했습니다",
   "console.error.body":
     "페이지를 불러오는 동안 저희 쪽에서 문제가 생겼습니다. 다시 시도하고, 계속 같은 일이 생기면 아래 참조 값을 관리자에게 알려 주세요.",
+  "console.error.lost":
+    "페이지를 불러오는 동안 인터넷 연결이 끊겼습니다. 연결이 돌아오면 저절로 다시 불러옵니다.",
   "console.error.reference": "참조 값",
   "console.loading": "불러오는 중",
 

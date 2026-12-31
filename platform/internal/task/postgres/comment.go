@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"strconv"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -109,6 +108,9 @@ func (s *Store) Comment(ctx context.Context, org grn.GRN, by task.Actor, id, com
 		}); err != nil {
 			return errorx.Wrap(err, "keep a comment")
 		}
+		if err := t.tell(ctx, "comment", cid, cur.ToldOfComment(by, body)); err != nil {
+			return err
+		}
 		out, err = t.find(ctx, uid(cid))
 		return err
 	})
@@ -121,18 +123,17 @@ func (s *Store) Comment(ctx context.Context, org grn.GRN, by task.Actor, id, com
 
 // Comments implements task.Repository.
 func (s *Store) Comments(ctx context.Context, org grn.GRN, viewer, id, after string, max int) ([]task.Comment, error) {
-	var from int64
-	if after != "" {
-		parsed, err := strconv.ParseInt(after, 10, 64)
-		if err != nil || parsed < 1 {
-			return nil, errorx.New(errorx.KindInvalidArgument, "that is no page of a task's comments")
-		}
-		from = parsed
-	}
 	var out []task.Comment
 	err := s.on(ctx, org, id, "read a task's comments", func(t onTask) error {
 		if _, err := t.in(ctx, viewer, false); err != nil {
 			return err
+		}
+		var from int64
+		if after != "" {
+			var err error
+			if from, err = t.key.placeOf(ctx, after); err != nil {
+				return err
+			}
 		}
 		rows, err := t.q.ListComments(ctx, db.ListCommentsParams{OrgGrn: t.org(), TaskID: t.id(), After: from, Most: int32(max)})
 		if err != nil {
@@ -142,6 +143,9 @@ func (s *Store) Comments(ctx context.Context, org grn.GRN, viewer, id, after str
 		for _, r := range rows {
 			c, err := t.comment(ctx, db.GetCommentRow(r))
 			if err != nil {
+				return err
+			}
+			if c.Next, err = t.key.pageAfter(ctx, r.KeyVersion, c.Seq); err != nil {
 				return err
 			}
 			out = append(out, c)
@@ -204,6 +208,9 @@ func (s *Store) ChangeComment(ctx context.Context, org grn.GRN, by task.Actor, i
 				OrgGrn: t.org(), TaskID: t.id(), ID: uid(cid), Said: held, KeyVersion: version,
 			}); err != nil {
 				return pgxerr.Classify(err, "change a comment", nil, nil)
+			}
+			if err := t.tell(ctx, "comment", cid, task.ToldOfChange(by, body)); err != nil {
+				return err
 			}
 			out, err = t.find(ctx, uid(cid))
 			return err

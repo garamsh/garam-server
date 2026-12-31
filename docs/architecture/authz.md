@@ -362,6 +362,11 @@ true of the platform.
   forbid
   ([ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md),
   [ADR-0295](./adr/0295-a-bot-finds-acts-wakes-and-remembers-in-cowork-through-typed-tools.md)).
+  A personal bot is asked about there together with its owner, the
+  owner as subject and the bot as actor, so a page its owner may not
+  open the bot does not open either, a page shared with the bot alone
+  among them
+  ([ADR-0374](./adr/0374-garams-own-routes-accept-a-bots-delegated-token-beside-a-proof-of-its-key-read-the-three-switches-on-every-request-and-ask-the-policy-service-with-the-owner-and-the-bot.md)).
 - **A Cowork page is an `Iam::Document`, and every page route asks the
   policy service on the page.** `document.read`, `document.comment`,
   `document.write` and `document.manage` apply to a page as to the
@@ -1454,7 +1459,10 @@ alone**
 - What is the owner's (`iam:org.delete`) is asked with the permits left
   out and takes a session alone.
 - The question and the write are one step under the organization's lock,
-  with the count of ADR-0392 decision 5. It waits for the marks of the
+  with the count of ADR-0392 decision 5. The lock is built for members,
+  teams, projects and invitations
+  ([organizations.md](./organizations.md)), and the count is not. It
+  waits for the marks of the
   memberships it rests on and for no page's, and what takes a right away
   waits for none.
 

@@ -81,6 +81,7 @@ func TestOrgSkills_ARegisteredBotIsRefused(t *testing.T) {
 	f.server.WithSkills(&madeSkills{})
 	for _, action := range []string{org.ActionBotConfigure, org.ActionDocumentRead} {
 		f.allowed[permission{mustGRN(t, bot.Grn), action}] = true
+		f.allowed[permission{userGRNOf("member-sub"), action}] = true
 	}
 	one := "/skills/3f0c1a52-9d1e-4a7b-8f37-2c1e5b6a9d10"
 	for _, call := range []struct{ method, path, body string }{

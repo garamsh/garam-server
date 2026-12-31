@@ -1,9 +1,20 @@
 // The console shell's words, in English. Merged into `en` in en.ts.
 export const consoleEn = {
+  // The Teams screen's blocks (teams-home.tsx).
+  "console.teamsHome.create": "Create team",
+  "console.teamsHome.find": "Find teams",
+  "console.teamsHome.subteams": "Subteams",
+  "console.teamsHome.seats": "Bot seats",
+  "console.teamsHome.seatCount": "{total} ({open} open)",
+  "console.teamsHome.empty": "No members",
+  "console.teamsHome.none": "None",
+
   // The console's error boundary (error.tsx).
   "console.error.title": "This page didn’t load",
   "console.error.body":
     "Something went wrong on our side while loading it. Try again, and if it keeps happening, share the reference below with your administrator.",
+  "console.error.lost":
+    "The connection was lost while it was loading. It loads again by itself once you are back online.",
   "console.error.reference": "Reference",
   "console.loading": "Loading",
 

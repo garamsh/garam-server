@@ -19,6 +19,9 @@ import (
 // AddMember persists a new org Membership.
 func (s *Store) AddMember(ctx context.Context, m *org.Membership) error {
 	return s.inTx(ctx, "add member", func(tx pgx.Tx) error {
+		if err := hold(ctx, tx, m.Organization); err != nil {
+			return err
+		}
 		if err := userpg.HoldOpen(ctx, tx, m.User, m.Organization); err != nil {
 			return err
 		}

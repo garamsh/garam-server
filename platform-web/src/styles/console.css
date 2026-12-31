@@ -679,3 +679,619 @@
 [data-console-search] [data-console-found][hidden] {
   display: none;
 }
+
+/*
+ * The permission rules are drawn by the app's parts: inside the frame their
+ * head and tabs stand where every screen's stand, and the row that narrows
+ * the rules and the table are one box.
+ */
+[data-console-root]:has([data-console-frame]) [data-console-rules] section {
+  gap: 12px;
+}
+[data-console-root]:has([data-console-frame])
+  [data-console-rules]
+  section
+  > div:has(input[type="search"]) {
+  padding: 8px 10px;
+  border: 1px solid var(--console-line);
+  border-radius: 5px 5px 0 0;
+  background: var(--console-panel);
+}
+[data-console-root]:has([data-console-frame])
+  [data-console-rules]
+  section
+  > div:has(input[type="search"])
+  + * {
+  margin-top: -12px;
+  overflow: hidden;
+  border: 1px solid var(--console-line);
+  border-top: 0;
+  border-radius: 0 0 5px 5px;
+  background: var(--console-panel);
+}
+[data-console-root]:has([data-console-frame]) [data-console-rules] table {
+  border: 0;
+}
+[data-console-root]:has([data-console-frame])
+  [data-console-rules]
+  tbody
+  tr:last-child {
+  border-bottom: 0;
+}
+@media (max-width: 47.99rem) {
+  [data-console-root]:has([data-console-frame]) [data-console-rules] tbody tr {
+    padding-inline: 12px;
+  }
+  /* The date stands at the row's end, off the box's edge as well. */
+  [data-console-root]:has([data-console-frame])
+    [data-console-rules]
+    td[class*="max-md:absolute"] {
+    right: 12px;
+  }
+}
+/* A box in a cell stands on the row's middle, not on the words' baseline. */
+[data-console-root]:has([data-console-frame])
+  [data-console-rules]
+  table
+  input[type="checkbox"] {
+  display: block;
+}
+@media (min-width: 48rem) {
+  [data-console-root]:has([data-console-frame])
+    #main
+    [data-console-rules]
+    header {
+    gap: 10px;
+  }
+  [data-console-root]:has([data-console-frame])
+    #main
+    [data-console-rules]
+    header
+    > nav[aria-label] {
+    gap: 22px;
+    margin-top: 0;
+  }
+  [data-console-root]:has([data-console-frame])
+    [data-console-rules]
+    header
+    > nav
+    > button {
+    height: 34px;
+    gap: 5px;
+  }
+  [data-console-root]:has([data-console-frame])
+    [data-console-rules]
+    header
+    > nav
+    > button[aria-current="page"] {
+    border-color: var(--console-act);
+    color: var(--console-link);
+  }
+  [data-console-root]:has([data-console-frame]) [data-console-rules] th {
+    height: 32px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  [data-console-root]:has([data-console-frame]) [data-console-rules] thead tr {
+    height: 32px;
+  }
+  [data-console-root]:has([data-console-frame])
+    [data-console-rules]
+    :is(th, td) {
+    padding-inline: 14px;
+  }
+  [data-console-root]:has([data-console-frame]) [data-console-rules] tbody tr {
+    height: 36px;
+  }
+  [data-console-root]:has([data-console-frame])
+    [data-console-rules]
+    section
+    > div
+    :is(input[type="search"], button[data-slot="dropdown-menu-trigger"]) {
+    height: 30px;
+  }
+  [data-console-root]:has([data-console-frame])
+    [data-console-rules]
+    section
+    > div
+    > :has(> input[type="search"]) {
+    flex: 0 1 340px;
+  }
+}
+
+/*
+ * The Teams screen's blocks: every column as wide as the next and every
+ * block of a row as tall, with each row of a block at its own height.
+ */
+[data-console-teams] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+[data-console-teams-head] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+}
+[data-console-teams-head] h1 {
+  margin-right: auto;
+  font-size: 21px;
+  font-weight: 650;
+  line-height: 28px;
+}
+[data-console-teams-head] > button {
+  height: 44px;
+  padding: 0 15px;
+  border-radius: 5px;
+  background: var(--console-act);
+  color: white;
+  font-size: 15px;
+  font-weight: 600;
+}
+[data-console-teams-head] [role="group"] {
+  display: flex;
+  height: 44px;
+  order: 3;
+  margin-top: 12px;
+}
+[data-console-teams-head] [role="group"] button {
+  padding: 0 12px;
+  border: 1px solid var(--console-line);
+  background: var(--console-panel);
+  color: var(--muted-foreground);
+}
+[data-console-teams-head] [role="group"] button + button {
+  margin-left: -1px;
+}
+[data-console-teams-head] [role="group"] button:first-child {
+  border-radius: 5px 0 0 5px;
+}
+[data-console-teams-head] [role="group"] button:last-child {
+  border-radius: 0 5px 5px 0;
+}
+[data-console-teams-head] [role="group"] button[aria-pressed="true"] {
+  position: relative;
+  border-color: var(--console-act);
+  background: color-mix(in oklab, var(--console-act) 8%, var(--console-panel));
+  color: var(--console-link);
+  font-weight: 600;
+}
+/* The break between the head's row and the search's. */
+[data-console-teams-head] > span {
+  order: 1;
+  width: 100%;
+}
+[data-console-teams-head] [data-console-find] {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+  order: 2;
+  margin-top: 12px;
+}
+[data-console-teams-head] [data-console-find] input {
+  height: 44px;
+  padding-left: 36px;
+  border-radius: 4px;
+  background: var(--console-panel);
+  font-size: 15px;
+}
+[data-console-teams-list],
+[data-console-teams] > section {
+  overflow: hidden;
+  border: 1px solid var(--console-line);
+  border-radius: 5px;
+  background: var(--console-panel);
+  --status-surface: var(--console-panel);
+}
+[data-console-teams] > section {
+  padding: 8px 10px 0;
+}
+[data-console-blocks] {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+[data-console-blocks] > li {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  grid-template-rows: 26px 22px 34px auto;
+  padding: 14px 16px 10px;
+  border: 1px solid var(--console-line);
+  border-radius: 5px;
+  background: var(--console-panel);
+  --status-surface: var(--console-panel);
+}
+[data-console-blocks] > li > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+[data-console-blocks] h2 {
+  min-width: 0;
+  flex: 1;
+  font-size: 16px;
+  font-weight: 600;
+}
+[data-console-blocks] h2 button {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--console-link);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-console-blocks] h2 button:focus-visible {
+  border-radius: 3px;
+  outline: none;
+  box-shadow: 0 0 0 2px var(--console-act);
+}
+/* The whole block opens its team; its menu stays above that. */
+[data-console-blocks] h2 button::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+[data-console-blocks] h2 + span {
+  position: relative;
+}
+[data-console-blocks] p {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 14.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-console-faces] {
+  display: flex;
+  height: 28px;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  color: var(--muted-foreground);
+}
+[data-console-blocks] dl {
+  margin: 24px -16px 0;
+  padding: 6px 16px 0;
+  border-top: 1px solid var(--console-line);
+}
+[data-console-blocks] dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  font-size: 14.5px;
+  line-height: 28px;
+}
+[data-console-blocks] dt,
+[data-console-blocks] dd[data-none] {
+  color: var(--muted-foreground);
+}
+[data-console-blocks] dd {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (min-width: 48rem) {
+  [data-console-teams-head] > button {
+    height: 32px;
+    padding: 0 13px;
+    font-size: 13.5px;
+  }
+  [data-console-teams-head] [role="group"] {
+    height: 32px;
+    order: 0;
+    margin-top: 0;
+  }
+  [data-console-teams-head] [data-console-find] {
+    flex: 0 1 340px;
+  }
+  [data-console-teams-head] [data-console-find] input {
+    height: 30px;
+    font-size: 13.5px;
+  }
+  [data-console-blocks] {
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  }
+  [data-console-blocks] > li {
+    grid-template-rows: 22px 20px 30px auto;
+    padding: 12px 14px 8px;
+  }
+  [data-console-blocks] h2 {
+    font-size: 14.5px;
+  }
+  [data-console-blocks] p {
+    font-size: 13px;
+  }
+  [data-console-blocks] dl {
+    margin: 20px -14px 0;
+    padding: 6px 14px 0;
+  }
+  [data-console-blocks] dl > div {
+    font-size: 13px;
+    line-height: 26px;
+  }
+}
+
+/*
+ * One permission rule, drawn by the app's parts: its head, what it says of
+ * whom and where, its tabs, and its permissions in one box.
+ */
+#main [data-console-rule] section {
+  gap: 12px;
+}
+/* The frame's own crumbs lead back to the list. */
+#main [data-console-rule] header > button:first-child {
+  display: none;
+}
+#main [data-console-rule] dl {
+  border-color: var(--console-line);
+  border-radius: 5px;
+  background: var(--console-panel);
+}
+#main [data-console-rule] dl > div {
+  gap: 3px;
+  border-color: var(--console-line);
+  padding: 10px 16px 12px;
+}
+#main [data-console-rule] dt {
+  font-size: 13px;
+  line-height: 20px;
+}
+#main [data-console-rule] dd {
+  line-height: 24px;
+}
+#main [data-console-rule] section > nav[aria-label] {
+  gap: 22px;
+  border-color: var(--console-line);
+}
+#main [data-console-rule] section > nav > * {
+  height: 34px;
+  gap: 5px;
+}
+#main [data-console-rule] section > nav > [aria-current="page"] {
+  border-color: var(--console-act);
+  color: var(--console-link);
+}
+#main [data-console-rule] section > div:has(> table) {
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--console-line);
+  border-radius: 5px;
+  background: var(--console-panel);
+}
+#main [data-console-rule] section > div:has(> table) > div:first-child {
+  padding: 8px 10px;
+}
+#main [data-console-rule] input[type="search"] {
+  padding-left: 34px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23808289' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-4-4'/%3E%3C/svg%3E")
+    no-repeat 11px center;
+}
+#main [data-console-rule] header button[aria-haspopup="menu"] {
+  border: 1px solid var(--console-line);
+  background: var(--console-panel);
+}
+#main [data-console-rule] table {
+  border-bottom: 0;
+  border-color: var(--console-line);
+}
+#main [data-console-rule] tbody:last-child {
+  border-bottom: 0;
+}
+#main [data-console-rule] th {
+  height: 32px;
+  font-size: 13px;
+  font-weight: 600;
+}
+#main [data-console-rule] thead tr {
+  height: 32px;
+}
+#main [data-console-rule] :is(th, td) {
+  padding-inline: 14px;
+}
+#main [data-console-rule] tbody tr {
+  height: 36px;
+}
+#main [data-console-rule] tbody tr + tr {
+  height: 32px;
+}
+/* An action stands in from its kind. */
+#main [data-console-rule] tbody tr + tr > td:first-child {
+  padding-left: 38px;
+}
+/* The choice of showing what the rule leaves out is a switch. */
+#main [data-console-rule] label:has(> input[type="checkbox"]) {
+  flex-direction: row-reverse;
+  gap: 10px;
+}
+#main [data-console-rule] label > input[type="checkbox"] {
+  position: relative;
+  width: 30px;
+  height: 18px;
+  flex: none;
+  appearance: none;
+  border-radius: 9px;
+  background: var(--input);
+  cursor: pointer;
+}
+#main [data-console-rule] label > input[type="checkbox"]::after {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: white;
+  content: "";
+}
+#main [data-console-rule] label > input[type="checkbox"]:checked {
+  background: var(--console-act);
+}
+#main [data-console-rule] label > input[type="checkbox"]:checked::after {
+  left: 14px;
+}
+/* Table or code, as one control. */
+#main [data-console-rule] div:has(> button[aria-pressed]) {
+  padding: 0;
+  border: 0;
+}
+#main [data-console-rule] button[aria-pressed] {
+  height: 32px;
+  border: 1px solid var(--console-line);
+  border-radius: 0;
+  background: var(--console-panel);
+  color: var(--muted-foreground);
+}
+#main [data-console-rule] button[aria-pressed] + button[aria-pressed] {
+  margin-left: -1px;
+}
+#main [data-console-rule] button[aria-pressed]:first-child {
+  border-radius: 5px 0 0 5px;
+}
+#main [data-console-rule] button[aria-pressed]:last-child {
+  border-radius: 0 5px 5px 0;
+}
+#main [data-console-rule] button[aria-pressed="true"] {
+  position: relative;
+  border-color: var(--console-act);
+  background: color-mix(in oklab, var(--console-act) 8%, var(--console-panel));
+  color: var(--console-link);
+  font-weight: 600;
+}
+/* A long name is cut, and the crumbs stay on one line. */
+[data-console-crumbs] li:not([aria-hidden]) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (min-width: 48rem) {
+  #main [data-console-rule] input[type="search"] {
+    width: 340px;
+    height: 30px;
+  }
+  /* The drawing's columns: the kind, its permissions, how many. */
+  #main [data-console-rule] th:first-child {
+    width: 28.6%;
+  }
+}
+
+/*
+ * An organization's screens drawn as named boxes of rows: the frame's
+ * width, and its lines and corners.
+ */
+[data-console-root]:has([data-console-frame])
+  #main
+  [data-console-sheet]
+  section[aria-label]:has(h1) {
+  max-width: none;
+  gap: 16px;
+}
+/* The title stands as far from what follows as on every screen. */
+[data-console-root]:has([data-console-frame])
+  #main
+  [data-console-sheet]
+  section[aria-label]
+  > div:has(> h1) {
+  margin-bottom: 16px;
+}
+[data-console-root]:has([data-console-frame])
+  #main
+  [data-console-sheet]
+  .rounded-xl.border {
+  border-color: var(--console-line);
+  border-radius: 5px;
+  background: var(--console-panel);
+}
+/* Rows are ruled from side to side. */
+[data-console-root]:has([data-console-frame])
+  #main
+  [data-console-sheet]
+  .rounded-xl.border
+  > *
+  + *::before {
+  inset-inline: 0;
+  background: var(--console-line);
+}
+@media (min-width: 48rem) {
+  /* General's rows: what each is in one column, and its value beside. */
+  [data-console-root]:has([data-console-frame])
+    #main
+    [data-console-general]
+    [data-slot="settings-row"] {
+    min-height: 53px;
+  }
+  [data-console-root]:has([data-console-frame])
+    #main
+    [data-console-general]
+    section[aria-label]
+    section[aria-label] {
+    gap: 8px;
+  }
+  [data-console-root]:has([data-console-frame])
+    #main
+    [data-console-general]
+    [data-slot="settings-row"]
+    button:not([role="switch"]) {
+    height: 32px;
+  }
+  [data-console-root]:has([data-console-frame])
+    #main
+    [data-console-general]
+    [data-slot="settings-row"]
+    > div:first-child {
+    display: grid;
+    grid-template-columns: 180px minmax(0, 1fr);
+    align-items: center;
+  }
+  [data-console-root]:has([data-console-frame])
+    #main
+    [data-console-general]
+    [data-slot="settings-row"]
+    > div:first-child
+    > :first-child {
+    font-weight: 400;
+    color: var(--muted-foreground);
+  }
+  [data-console-root]:has([data-console-frame])
+    #main
+    [data-console-general]
+    [data-slot="settings-row"]
+    > div:first-child
+    > :nth-child(2) {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--foreground);
+  }
+}
+
+/* Cluster bots: what narrows the list and the list in one box. */
+[data-console-bots] table {
+  border: 0;
+}
+[data-console-bots] > div > div > div > div:first-child {
+  padding-inline: 10px;
+}
+[data-console-bots] > div > div > div {
+  padding-block: 8px 0;
+}
+[data-console-root]:has([data-console-frame])
+  #main
+  div[data-page-head]
+  + div[data-console-bots][data-console-panel] {
+  margin-top: -14px;
+}
+
+/* A list with nothing yet: its words and one action, in the list's box. */
+[data-console-panel] > [data-slot="empty"] {
+  min-height: 0;
+  padding: 70px 16px 78px;
+}
+[data-console-panel] > [data-slot="empty"] [data-slot="empty-header"] {
+  max-width: none;
+}

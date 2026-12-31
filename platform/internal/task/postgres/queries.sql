@@ -92,6 +92,9 @@ ON CONFLICT (org_grn, task_id, who_grn) DO UPDATE SET asked = true;
 INSERT INTO task_moves (org_grn, task_id, id, by_grn, said, key_version)
 VALUES (@org_grn, @task_id, @id, @by_grn, @said, @key_version);
 
+-- name: HasMove :one
+SELECT EXISTS (SELECT 1 FROM task_moves WHERE org_grn = @org_grn AND task_id = @task_id AND id = @id);
+
 -- name: ListMoves :many
 -- The latest first, from before the move after names where it names one.
 SELECT m.id, m.by_grn, m.at, m.said, m.key_version FROM task_moves m
@@ -117,6 +120,18 @@ ORDER BY q.seq;
 -- name: WithdrawQuestions :exec
 UPDATE task_questions SET withdrawn_at = now()
 WHERE org_grn = @org_grn AND task_id = @task_id AND id = ANY(@ids::uuid[]);
+
+-- name: WithdrawQuestionsOfGone :execrows
+-- Takes back the open questions of those who are no longer in the task,
+-- an owner of a bot in it being in it too.
+UPDATE task_questions q SET withdrawn_at = now()
+WHERE q.org_grn = @org_grn AND q.task_id = @task_id AND q.withdrawn_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM task_answers a WHERE a.question_id = q.id)
+  AND NOT EXISTS (
+    SELECT 1 FROM task_people p
+    LEFT JOIN registered_bots b ON b.grn = p.who_grn AND b.org_grn = p.org_grn AND b.state = 'active'
+    WHERE p.org_grn = q.org_grn AND p.task_id = q.task_id
+      AND (p.who_grn = q.by_grn OR b.owner_grn = q.by_grn));
 
 -- name: InsertAnswer :exec
 INSERT INTO task_answers (org_grn, task_id, question_id, by_grn, said, key_version)
@@ -190,3 +205,15 @@ WHERE org_grn = @org_grn AND task_id = @task_id AND id = @id;
 
 -- name: DeleteComment :exec
 DELETE FROM task_comments WHERE org_grn = @org_grn AND task_id = @task_id AND id = @id;
+
+-- name: AddInboxRows :exec
+-- A row of the Inbox for each of whom that is a member or an active bot
+-- of the organization. One who has a row of the thing keeps it.
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, task_id, of_type, of_id)
+SELECT w.who, @org_grn::text, 'task', @link::text, @task_id::uuid, @of_type::text, @of_id::uuid
+FROM unnest(@whom::text[]) AS w (who)
+WHERE EXISTS (SELECT 1 FROM cowork_parties p WHERE p.org_grn = @org_grn::text AND p.grn = w.who AND p.active)
+ON CONFLICT (owner_grn, org_grn, task_id, of_type, of_id) DO NOTHING;
+
+-- name: TasksMoved :one
+SELECT moved_at IS NOT NULL FROM task_moving WHERE org_grn = @org_grn;

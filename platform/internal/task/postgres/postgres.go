@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/garamsh/garam-server/platform/internal/contact"
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/task"
@@ -260,7 +261,7 @@ func (t onTask) sealTask(ctx context.Context, head task.Head, text string, kept 
 
 // keep writes what c does beside the task's own row, which the caller
 // wrote.
-func (t onTask) keep(ctx context.Context, by task.Actor, c task.Change) error {
+func (t onTask) keep(ctx context.Context, by task.Actor, c task.Change, told []string) error {
 	move := *c.Move
 	if c.Ask != nil {
 		id := uuid.New()
@@ -310,7 +311,8 @@ func (t onTask) keep(ctx context.Context, by task.Actor, c task.Change) error {
 			return pgxerr.Classify(err, "take back questions", nil, nil)
 		}
 	}
-	if err := t.keepParties(ctx, c.Head.Parties()); err != nil {
+	parts, err := t.keepPeople(ctx, c)
+	if err != nil {
 		return err
 	}
 	id := uuid.New()
@@ -326,7 +328,10 @@ func (t onTask) keep(ctx context.Context, by task.Actor, c task.Change) error {
 	}); err != nil {
 		return pgxerr.Classify(err, "keep a move", nil, nil)
 	}
-	return t.changed(ctx, by, c.Parts)
+	if err := t.tell(ctx, "move", id, told); err != nil {
+		return err
+	}
+	return t.changed(ctx, by, parts)
 }
 
 // changed keeps who wrote which parts to make the task's version.
@@ -348,6 +353,38 @@ func (t onTask) changed(ctx context.Context, by task.Actor, parts []string) erro
 	return pgxerr.Classify(t.q.InsertChange(ctx, db.InsertChangeParams{
 		OrgGrn: t.org(), ID: t.id(), ByGrn: writer, Via: via, Parts: parts,
 	}), "keep who changed a task", nil, nil)
+}
+
+// tell writes a row of the Inbox of each of whom for the move or the
+// comment of, in the transaction that keeps it.
+func (t onTask) tell(ctx context.Context, ofType string, of uuid.UUID, whom []string) error {
+	if len(whom) == 0 {
+		return nil
+	}
+	// The one link all rows of a task are of; an organization's ID is
+	// the organization segment of what is beneath it.
+	link := grn.New(t.key.org.Identifier, "task", t.key.task.String())
+	return pgxerr.Classify(t.q.AddInboxRows(ctx, db.AddInboxRowsParams{
+		OrgGrn: t.org(), Link: link.String(), TaskID: t.id(), OfType: ofType, OfID: uid(of), Whom: whom,
+	}), "tell of a task", nil, nil)
+}
+
+// keepPeople writes who is in the task once c is made, takes back the
+// open questions of those it leaves out, and answers the parts c changes
+// with that. Who is out of the task is told nothing of it, and an answer
+// to their question would give it back to them.
+func (t onTask) keepPeople(ctx context.Context, c task.Change) ([]string, error) {
+	if err := t.keepParties(ctx, c.Head.Parties()); err != nil {
+		return nil, err
+	}
+	gone, err := t.q.WithdrawQuestionsOfGone(ctx, db.WithdrawQuestionsOfGoneParams{OrgGrn: t.org(), TaskID: t.id()})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "take back questions", nil, nil)
+	}
+	if gone == 0 || slices.Contains(c.Parts, task.PartQuestion) {
+		return c.Parts, nil
+	}
+	return append(slices.Clone(c.Parts), task.PartQuestion), nil
 }
 
 // keepParties writes who the task names now. Those asked and the readers
@@ -386,6 +423,23 @@ func (t onTask) party(ctx context.Context, who string) (task.Party, error) {
 		return task.Party{}, pgxerr.Classify(err, "read whom a task may name", task.ErrOrg, nil)
 	}
 	return task.Party{ID: row.Grn, Bot: row.Bot, Owner: row.OwnerGrn}, nil
+}
+
+// brought is party for whom a bot may be bringing into a task that
+// holds people: one without the right to is refused alike whether who
+// names anybody, so that the refusal does not tell who is in the
+// organization.
+func (t onTask) brought(ctx context.Context, by task.Actor, who string, people []string) (task.Party, error) {
+	p, err := t.party(ctx, who)
+	if err == nil {
+		who = p.ID
+	}
+	if err == nil || errors.Is(err, task.ErrOrg) {
+		if refused := by.MayBring(who, people); refused != nil {
+			return task.Party{}, refused
+		}
+	}
+	return p, err
 }
 
 // active refuses who is no longer a member or an active bot of the
@@ -458,13 +512,13 @@ func (s *Store) make(ctx context.Context, org grn.GRN, id uuid.UUID, by task.Act
 		if d.Assignee == "" {
 			d.Assignee = by.ID
 		}
-		assignee, err := t.party(ctx, d.Assignee)
+		assignee, err := t.brought(ctx, by, d.Assignee, nil)
 		if err != nil {
 			return err
 		}
 		var accountable *task.Party
 		if d.Accountable != "" {
-			p, err := t.party(ctx, d.Accountable)
+			p, err := t.brought(ctx, by, d.Accountable, nil)
 			if err != nil {
 				return err
 			}
@@ -492,7 +546,7 @@ func (s *Store) make(ctx context.Context, org grn.GRN, id uuid.UUID, by task.Act
 		}); err != nil {
 			return errorx.Wrap(err, "make a task")
 		}
-		if err := t.keep(ctx, by, c); err != nil {
+		if err := t.keep(ctx, by, c, (task.State{}).Told(by, c)); err != nil {
 			return err
 		}
 		for _, l := range d.Links {
@@ -605,7 +659,7 @@ func (s *Store) write(ctx context.Context, org grn.GRN, by task.Actor, id, what 
 		}); err != nil {
 			return pgxerr.Classify(err, what, nil, nil)
 		}
-		if err := t.keep(ctx, by, c); err != nil {
+		if err := t.keep(ctx, by, c, cur.Told(by, c)); err != nil {
 			return err
 		}
 		out, err = t.load(ctx, true, "")
@@ -621,9 +675,13 @@ func (s *Store) write(ctx context.Context, org grn.GRN, by task.Actor, id, what 
 func (s *Store) Move(ctx context.Context, org grn.GRN, by task.Actor, id string, step task.Step) (task.State, error) {
 	return s.write(ctx, org, by, id, "move a task", step.To != "", func(t onTask, cur task.State) (task.Change, error) {
 		step := step
+		// Who may not move it so is refused before anybody is looked up.
+		if err := cur.CheckMove(by, step); err != nil {
+			return task.Change{}, err
+		}
 		var to *task.Party
 		if step.To != "" {
-			p, err := t.party(ctx, step.To)
+			p, err := t.brought(ctx, by, step.To, cur.People)
 			if err != nil {
 				return task.Change{}, err
 			}
@@ -653,7 +711,7 @@ func (s *Store) Moves(ctx context.Context, org grn.GRN, viewer, id, after string
 	if after != "" {
 		parsed, err := uuid.Parse(after)
 		if err != nil {
-			return nil, errorx.New(errorx.KindInvalidArgument, "that is no page of a task's moves")
+			return nil, listfilter.ErrToken
 		}
 		from = uid(parsed)
 	}
@@ -661,6 +719,15 @@ func (s *Store) Moves(ctx context.Context, org grn.GRN, viewer, id, after string
 	err := s.on(ctx, org, id, "read a task's moves", func(t onTask) error {
 		if _, err := t.in(ctx, viewer, false); err != nil {
 			return err
+		}
+		if from.Valid {
+			there, err := t.q.HasMove(ctx, db.HasMoveParams{OrgGrn: t.org(), TaskID: t.id(), ID: from})
+			if err != nil {
+				return pgxerr.Classify(err, "read a task's moves", nil, nil)
+			}
+			if !there {
+				return listfilter.ErrToken
+			}
 		}
 		var err error
 		out, err = t.moves(ctx, from, int32(max))
@@ -730,10 +797,11 @@ func (s *Store) edit(ctx context.Context, org grn.GRN, by task.Actor, id, what s
 				return err
 			}
 		}
-		if err := t.keepParties(ctx, c.Head.Parties()); err != nil {
+		parts, err := t.keepPeople(ctx, c)
+		if err != nil {
 			return err
 		}
-		if err := t.changed(ctx, by, c.Parts); err != nil {
+		if err := t.changed(ctx, by, parts); err != nil {
 			return err
 		}
 		out, err = t.load(ctx, true, "")
@@ -754,7 +822,7 @@ func (s *Store) Edit(ctx context.Context, org grn.GRN, by task.Actor, id string,
 		}
 		var accountable *task.Party
 		if e.Accountable != nil && *e.Accountable != "" && *e.Accountable != cur.Head.Accountable {
-			p, err := t.party(ctx, *e.Accountable)
+			p, err := t.brought(ctx, by, *e.Accountable, cur.People)
 			if err != nil {
 				return task.Change{}, err
 			}
@@ -805,8 +873,11 @@ func (s *Store) SetReaders(ctx context.Context, org grn.GRN, by task.Actor, id s
 		if err != nil {
 			return task.Change{}, err
 		}
-		// Who may not write is refused before anybody is looked up.
-		if _, err := cur.SetReaders(by, readers, since); err != nil {
+		// Who may not write is refused before anybody is looked up. What
+		// is named is not yet whom it names, so nothing is counted.
+		unbound := by
+		unbound.Admit = nil
+		if _, err := cur.SetReaders(unbound, readers, since); err != nil {
 			return task.Change{}, err
 		}
 		named = []string{}
@@ -852,5 +923,21 @@ func (s *Store) Delete(ctx context.Context, org grn.GRN, by task.Actor, id strin
 			return err
 		}
 		return pgxerr.Classify(t.q.DeleteTask(ctx, db.DeleteTaskParams{OrgGrn: t.org(), ID: t.id()}), "delete a task", nil, nil)
+	})
+}
+
+// Open implements task.Repository.
+func (s *Store) Open(ctx context.Context, org grn.GRN) error {
+	return s.keys.WithPages(ctx, "read whether tasks are moved", func(tx pgx.Tx, _ seal.PageKeys) error {
+		moved, err := db.New(tx).TasksMoved(ctx, org.String())
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			return task.ErrNotFound
+		case err != nil:
+			return pgxerr.Classify(err, "read whether tasks are moved", nil, nil)
+		case moved != true:
+			return task.ErrMoving
+		}
+		return nil
 	})
 }

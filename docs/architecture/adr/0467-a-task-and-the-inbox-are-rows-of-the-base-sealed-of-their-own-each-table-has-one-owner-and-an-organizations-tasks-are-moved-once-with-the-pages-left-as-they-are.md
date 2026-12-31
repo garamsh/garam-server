@@ -545,3 +545,10 @@ with the old tables ([messaging.md](../messaging.md) §A bot's cards).
 - Events are set aside, or the oldest that waits is older than a minute.
 - The base has to end a service's erasing itself.
 - The heads opened for the menu's number show in the time of a request.
+
+## Errata
+
+- **2027-01-01, decision 12.** The list of moves that make a row, "a
+  task given, a question, an answer, a return and a finish", was wrong
+  when written: it left out reopening. A reopened task goes back to its
+  assignee as a task given does, and the assignee has a row of it.

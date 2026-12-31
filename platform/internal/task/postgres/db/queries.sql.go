@@ -27,6 +27,37 @@ func (q *Queries) AddAsked(ctx context.Context, arg AddAskedParams) error {
 	return err
 }
 
+const addInboxRows = `-- name: AddInboxRows :exec
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, task_id, of_type, of_id)
+SELECT w.who, $1::text, 'task', $2::text, $3::uuid, $4::text, $5::uuid
+FROM unnest($6::text[]) AS w (who)
+WHERE EXISTS (SELECT 1 FROM cowork_parties p WHERE p.org_grn = $1::text AND p.grn = w.who AND p.active)
+ON CONFLICT (owner_grn, org_grn, task_id, of_type, of_id) DO NOTHING
+`
+
+type AddInboxRowsParams struct {
+	OrgGrn string
+	Link   string
+	TaskID pgtype.UUID
+	OfType string
+	OfID   pgtype.UUID
+	Whom   []string
+}
+
+// A row of the Inbox for each of whom that is a member or an active bot
+// of the organization. One who has a row of the thing keeps it.
+func (q *Queries) AddInboxRows(ctx context.Context, arg AddInboxRowsParams) error {
+	_, err := q.db.Exec(ctx, addInboxRows,
+		arg.OrgGrn,
+		arg.Link,
+		arg.TaskID,
+		arg.OfType,
+		arg.OfID,
+		arg.Whom,
+	)
+	return err
+}
+
 const addParties = `-- name: AddParties :exec
 INSERT INTO task_people (org_grn, task_id, who_grn, party)
 SELECT $1, $2, who, true FROM unnest($3::text[]) AS who
@@ -225,6 +256,23 @@ func (q *Queries) GetComment(ctx context.Context, arg GetCommentParams) (GetComm
 		&i.Seq,
 	)
 	return i, err
+}
+
+const hasMove = `-- name: HasMove :one
+SELECT EXISTS (SELECT 1 FROM task_moves WHERE org_grn = $1 AND task_id = $2 AND id = $3)
+`
+
+type HasMoveParams struct {
+	OrgGrn string
+	TaskID pgtype.UUID
+	ID     pgtype.UUID
+}
+
+func (q *Queries) HasMove(ctx context.Context, arg HasMoveParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasMove, arg.OrgGrn, arg.TaskID, arg.ID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const holdTaskOrg = `-- name: HoldTaskOrg :exec
@@ -931,6 +979,17 @@ func (q *Queries) TaskPeople(ctx context.Context, arg TaskPeopleParams) ([]TaskP
 	return items, nil
 }
 
+const tasksMoved = `-- name: TasksMoved :one
+SELECT moved_at IS NOT NULL FROM task_moving WHERE org_grn = $1
+`
+
+func (q *Queries) TasksMoved(ctx context.Context, orgGrn string) (any, error) {
+	row := q.db.QueryRow(ctx, tasksMoved, orgGrn)
+	var column_1 any
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const updateComment = `-- name: UpdateComment :exec
 UPDATE task_comments SET said = $1, key_version = $2, edited_at = now()
 WHERE org_grn = $3 AND task_id = $4 AND id = $5
@@ -1000,4 +1059,30 @@ type WithdrawQuestionsParams struct {
 func (q *Queries) WithdrawQuestions(ctx context.Context, arg WithdrawQuestionsParams) error {
 	_, err := q.db.Exec(ctx, withdrawQuestions, arg.OrgGrn, arg.TaskID, arg.Ids)
 	return err
+}
+
+const withdrawQuestionsOfGone = `-- name: WithdrawQuestionsOfGone :execrows
+UPDATE task_questions q SET withdrawn_at = now()
+WHERE q.org_grn = $1 AND q.task_id = $2 AND q.withdrawn_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM task_answers a WHERE a.question_id = q.id)
+  AND NOT EXISTS (
+    SELECT 1 FROM task_people p
+    LEFT JOIN registered_bots b ON b.grn = p.who_grn AND b.org_grn = p.org_grn AND b.state = 'active'
+    WHERE p.org_grn = q.org_grn AND p.task_id = q.task_id
+      AND (p.who_grn = q.by_grn OR b.owner_grn = q.by_grn))
+`
+
+type WithdrawQuestionsOfGoneParams struct {
+	OrgGrn string
+	TaskID pgtype.UUID
+}
+
+// Takes back the open questions of those who are no longer in the task,
+// an owner of a bot in it being in it too.
+func (q *Queries) WithdrawQuestionsOfGone(ctx context.Context, arg WithdrawQuestionsOfGoneParams) (int64, error) {
+	result, err := q.db.Exec(ctx, withdrawQuestionsOfGone, arg.OrgGrn, arg.TaskID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
