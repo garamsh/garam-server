@@ -36,8 +36,8 @@ type Repository interface {
 	// Comment adds a comment under an ID its writer draws. The same one
 	// sent again by its writer answers the comment there is.
 	Comment(ctx context.Context, org grn.GRN, by Actor, id, comment, body string) (Comment, error)
-	// Comments answers at most max comments of the task, the first first,
-	// from the one after the comment after names.
+	// Comments answers at most max comments of the task, the first first:
+	// where after is a comment's token, those after it.
 	Comments(ctx context.Context, org grn.GRN, viewer, id, after string, max int) ([]Comment, error)
 	ChangeComment(ctx context.Context, org grn.GRN, by Actor, id, comment, body string) (Comment, error)
 	DeleteComment(ctx context.Context, org grn.GRN, by Actor, id, comment string) error

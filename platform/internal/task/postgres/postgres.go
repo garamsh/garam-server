@@ -675,8 +675,12 @@ func (t onTask) addLink(ctx context.Context, l task.Link) error {
 	}), "link to a task", nil, nil)
 }
 
-// since answers the parts written after version.
-func (t onTask) since(ctx context.Context, version int64) ([]string, error) {
+// since answers the parts written after version, which the task has
+// reached: a later one would pass every conflict.
+func (t onTask) since(ctx context.Context, cur task.State, version int64) ([]string, error) {
+	if version > cur.Version {
+		return nil, rules.ErrChanged
+	}
 	parts, err := t.q.PartsSince(ctx, db.PartsSinceParams{OrgGrn: t.org(), TaskID: t.id(), Version: version})
 	return parts, pgxerr.Classify(err, "read what changed of a task", nil, nil)
 }
@@ -744,6 +748,10 @@ func (s *Store) edit(ctx context.Context, org grn.GRN, by task.Actor, id, what s
 // Edit implements task.Repository.
 func (s *Store) Edit(ctx context.Context, org grn.GRN, by task.Actor, id string, e task.Edit) (task.State, error) {
 	return s.edit(ctx, org, by, id, "change a task", e.Accountable != nil && *e.Accountable != "", func(t onTask, cur task.State) (task.Change, error) {
+		// Who may not make the edit is refused before anybody is looked up.
+		if err := cur.CheckEdit(by, e); err != nil {
+			return task.Change{}, err
+		}
 		var accountable *task.Party
 		if e.Accountable != nil && *e.Accountable != "" && *e.Accountable != cur.Head.Accountable {
 			p, err := t.party(ctx, *e.Accountable)
@@ -754,7 +762,7 @@ func (s *Store) Edit(ctx context.Context, org grn.GRN, by task.Actor, id string,
 		} else if e.Accountable != nil && *e.Accountable != "" {
 			accountable = &task.Party{ID: cur.Head.Accountable}
 		}
-		since, err := t.since(ctx, e.Version)
+		since, err := t.since(ctx, cur, e.Version)
 		if err != nil {
 			return task.Change{}, err
 		}
@@ -765,7 +773,7 @@ func (s *Store) Edit(ctx context.Context, org grn.GRN, by task.Actor, id string,
 // Link implements task.Repository.
 func (s *Store) Link(ctx context.Context, org grn.GRN, by task.Actor, id string, link task.Link, version int64) (task.State, error) {
 	return s.edit(ctx, org, by, id, "link to a task", false, func(t onTask, cur task.State) (task.Change, error) {
-		since, err := t.since(ctx, version)
+		since, err := t.since(ctx, cur, version)
 		if err != nil {
 			return task.Change{}, err
 		}
@@ -776,7 +784,7 @@ func (s *Store) Link(ctx context.Context, org grn.GRN, by task.Actor, id string,
 // Unlink implements task.Repository.
 func (s *Store) Unlink(ctx context.Context, org grn.GRN, by task.Actor, id string, link task.Link, version int64) (task.State, error) {
 	return s.edit(ctx, org, by, id, "take a link off a task", false, func(t onTask, cur task.State) (task.Change, error) {
-		since, err := t.since(ctx, version)
+		since, err := t.since(ctx, cur, version)
 		if err != nil {
 			return task.Change{}, err
 		}
@@ -793,7 +801,7 @@ func (s *Store) SetReaders(ctx context.Context, org grn.GRN, by task.Actor, id s
 	// named are the readers by the GRN each is kept as.
 	var named []string
 	return s.edit(ctx, org, by, id, "say who reads a task", true, func(t onTask, cur task.State) (task.Change, error) {
-		since, err := t.since(ctx, version)
+		since, err := t.since(ctx, cur, version)
 		if err != nil {
 			return task.Change{}, err
 		}
@@ -836,7 +844,11 @@ func (s *Store) Delete(ctx context.Context, org grn.GRN, by task.Actor, id strin
 		if err != nil {
 			return err
 		}
-		if err := cur.MayDelete(by); err != nil {
+		asker, err := t.q.TaskAskedBy(ctx, db.TaskAskedByParams{OrgGrn: t.org(), TaskID: t.id()})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return pgxerr.Classify(err, "read who asked for a task", nil, nil)
+		}
+		if err := cur.MayDelete(by, asker); err != nil {
 			return err
 		}
 		return pgxerr.Classify(t.q.DeleteTask(ctx, db.DeleteTaskParams{OrgGrn: t.org(), ID: t.id()}), "delete a task", nil, nil)

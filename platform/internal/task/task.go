@@ -1,6 +1,7 @@
 package task
 
 import (
+	"strconv"
 	"time"
 
 	"github.com/garamsh/garam/lib/errorx"
@@ -141,6 +142,10 @@ type Link struct {
 	Locator string
 }
 
+// same reports whether o is this link. A task holds one link to a
+// place, whatever service is said to keep it.
+func (l Link) same(o Link) bool { return l.String() == o.String() }
+
 // String is the link as it is sent.
 func (l Link) String() string {
 	if l.Locator == "" {
@@ -157,7 +162,17 @@ type Comment struct {
 	EditedAt *time.Time
 	// Body is empty where it does not open.
 	Body string
+	// Unreadable is a comment that does not open. Nothing is written over
+	// it.
+	Unreadable bool
+	// Draft is the digest of the body it was first sent with.
+	Draft string
+	// Seq is its place among the task's comments.
+	Seq int64
 }
+
+// Token names the comments after this one, though it is deleted since.
+func (c Comment) Token() string { return strconv.FormatInt(c.Seq, 10) }
 
 // Party is somebody a task may name.
 type Party struct {

@@ -87,7 +87,8 @@ func TestEdit_ABotBringsSomebodyInOnlyWhereItMayMessageThem(t *testing.T) {
 	quiet := task.Actor{ID: "grn:o/iam/bot/mine", Bot: true, Owner: ada.ID}
 	s := task.State{
 		Record: task.Record{Version: 1, Head: task.Head{Title: "Count", Task: rules.Task{
-			Status: rules.StatusPlanned, Assignee: quiet.ID, RequestedBy: ada.ID,
+			// The bot asked for it, so it says who is accountable.
+			Status: rules.StatusPlanned, Assignee: ada.ID, RequestedBy: quiet.ID,
 		}}},
 		People: []string{ada.ID, quiet.ID},
 	}
@@ -115,5 +116,12 @@ func TestAnswer_NobodyAnswersTheirOwnQuestionWhileAnotherWaitsOnThem(t *testing.
 		People:    []string{ada.ID, bob.ID},
 	}
 	_, err := s.Answer(task.Actor{ID: bob.ID}, "own", nil, "me")
+	assert.ErrorIs(t, err, rules.ErrParty)
+}
+
+func TestMake_APersonAsksForTheirOwnTask(t *testing.T) {
+	d := draft()
+	d.RequestedBy = bob.ID
+	_, err := task.Make(d, ada, bob, nil)
 	assert.ErrorIs(t, err, rules.ErrParty)
 }

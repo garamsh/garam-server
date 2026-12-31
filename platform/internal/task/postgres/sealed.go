@@ -49,6 +49,8 @@ type (
 	}
 	commentSaid struct {
 		Body string `json:"body"`
+		// Draft is the digest of the body it was first sent with.
+		Draft string `json:"draft,omitempty"`
 	}
 	answerSaid struct {
 		Button *int   `json:"button,omitempty"`
@@ -57,8 +59,8 @@ type (
 )
 
 // keeping is said with the fields of kept that this build does not know,
-// so that a write does not drop what a newer one put in a head.
-func keeping(said headSaid, kept map[string]json.RawMessage) (any, error) {
+// so that a write does not drop what a newer one put there.
+func keeping[T headSaid | commentSaid](said T, kept map[string]json.RawMessage) (any, error) {
 	raw, err := json.Marshal(said)
 	if err != nil {
 		return nil, errorx.Wrap(err, "keep what a task says", errorx.KindInternal)
@@ -67,7 +69,7 @@ func keeping(said headSaid, kept map[string]json.RawMessage) (any, error) {
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return nil, errorx.Wrap(err, "keep what a task says", errorx.KindInternal)
 	}
-	known := reflect.TypeFor[headSaid]()
+	known := reflect.TypeFor[T]()
 	for i := range known.NumField() {
 		name, _, _ := strings.Cut(known.Field(i).Tag.Get("json"), ",")
 		delete(kept, name)

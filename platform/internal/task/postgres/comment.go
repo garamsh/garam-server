@@ -2,7 +2,9 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strconv"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -32,7 +34,11 @@ func (t onTask) comment(ctx context.Context, r db.GetCommentRow) (task.Comment, 
 	if err := t.key.open(ctx, task.ColumnComment, r.ID.Bytes, r.KeyVersion, r.Said, &said); err != nil {
 		return task.Comment{}, err
 	}
-	out := task.Comment{ID: uuid.UUID(r.ID.Bytes).String(), By: r.ByGrn, At: r.At.Time, Body: said.Body}
+	// A body is never empty, so one that is did not open.
+	out := task.Comment{
+		ID: uuid.UUID(r.ID.Bytes).String(), By: r.ByGrn, At: r.At.Time, Seq: r.Seq.Int64,
+		Body: said.Body, Draft: said.Draft, Unreadable: said.Body == "",
+	}
 	if r.EditedAt.Valid {
 		out.EditedAt = &r.EditedAt.Time
 	}
@@ -49,6 +55,16 @@ func (t onTask) find(ctx context.Context, id pgtype.UUID) (task.Comment, error) 
 		return task.Comment{}, pgxerr.Classify(err, "read a comment", nil, nil)
 	}
 	return t.comment(ctx, row)
+}
+
+// commentKept is what the comment id holds, field by field.
+func (t onTask) commentKept(ctx context.Context, id uuid.UUID) (map[string]json.RawMessage, error) {
+	r, err := t.q.GetComment(ctx, db.GetCommentParams{OrgGrn: t.org(), TaskID: t.id(), ID: uid(id)})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read a comment", errNoComment, nil)
+	}
+	var kept map[string]json.RawMessage
+	return kept, t.key.open(ctx, task.ColumnComment, id, r.KeyVersion, r.Said, &kept)
 }
 
 // Comment implements task.Repository.
@@ -70,7 +86,7 @@ func (s *Store) Comment(ctx context.Context, org grn.GRN, by task.Actor, id, com
 		switch {
 		case err == nil:
 			// A comment changed since no longer says what was sent.
-			if there.By != by.ID || there.EditedAt == nil && there.Body != body {
+			if there.By != by.ID || there.Draft != task.CommentDigest(body) {
 				return task.ErrID
 			}
 			out = there
@@ -84,7 +100,7 @@ func (s *Store) Comment(ctx context.Context, org grn.GRN, by task.Actor, id, com
 		if cur.Comments >= rules.MaxComments {
 			return rules.ErrComments
 		}
-		version, held, err := t.key.seal(ctx, task.ColumnComment, cid, commentSaid{Body: body})
+		version, held, err := t.key.seal(ctx, task.ColumnComment, cid, commentSaid{Body: body, Draft: task.CommentDigest(body)})
 		if err != nil {
 			return err
 		}
@@ -105,13 +121,13 @@ func (s *Store) Comment(ctx context.Context, org grn.GRN, by task.Actor, id, com
 
 // Comments implements task.Repository.
 func (s *Store) Comments(ctx context.Context, org grn.GRN, viewer, id, after string, max int) ([]task.Comment, error) {
-	var from pgtype.UUID
+	var from int64
 	if after != "" {
-		parsed, err := uuid.Parse(after)
-		if err != nil {
+		parsed, err := strconv.ParseInt(after, 10, 64)
+		if err != nil || parsed < 1 {
 			return nil, errorx.New(errorx.KindInvalidArgument, "that is no page of a task's comments")
 		}
-		from = uid(parsed)
+		from = parsed
 	}
 	var out []task.Comment
 	err := s.on(ctx, org, id, "read a task's comments", func(t onTask) error {
@@ -165,17 +181,22 @@ func (s *Store) ChangeComment(ctx context.Context, org grn.GRN, by task.Actor, i
 	var out task.Comment
 	err := s.onComment(ctx, org, by.ID, id, comment, "change a comment",
 		func(t onTask, cur task.State, there task.Comment, cid uuid.UUID) error {
-			if there.By != by.ID {
-				return rules.ErrCommentAuthor
-			}
-			if err := cur.CheckComment(by, body); err != nil {
+			if err := cur.CheckChange(by, there, body); err != nil {
 				return err
 			}
 			if there.Body == body {
 				out = there
 				return nil
 			}
-			version, held, err := t.key.seal(ctx, task.ColumnComment, cid, commentSaid{Body: body})
+			kept, err := t.commentKept(ctx, cid)
+			if err != nil {
+				return err
+			}
+			said, err := keeping(commentSaid{Body: body, Draft: there.Draft}, kept)
+			if err != nil {
+				return err
+			}
+			version, held, err := t.key.seal(ctx, task.ColumnComment, cid, said)
 			if err != nil {
 				return err
 			}

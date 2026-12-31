@@ -135,6 +135,11 @@ func Make(d Draft, by Actor, assignee Party, accountable *Party) (Change, error)
 	if d.Ask != nil && by.Bot && d.RequestedBy != "" && d.RequestedBy != by.ID {
 		return Change{}, ErrOwnerQuestion
 	}
+	// A person asks for their own task. Who made it is kept unsealed, so
+	// its asker shows where the task does not open.
+	if !by.Bot && d.RequestedBy != "" && d.RequestedBy != by.ID {
+		return Change{}, rules.ErrParty
+	}
 	requested := d.RequestedBy
 	if requested == "" {
 		requested = by.ID

@@ -192,7 +192,7 @@ func (q *Queries) FirstMove(ctx context.Context, arg FirstMoveParams) (FirstMove
 }
 
 const getComment = `-- name: GetComment :one
-SELECT id, by_grn, at, edited_at, said, key_version FROM task_comments
+SELECT id, by_grn, at, edited_at, said, key_version, seq FROM task_comments
 WHERE org_grn = $1 AND task_id = $2 AND id = $3
 `
 
@@ -209,6 +209,7 @@ type GetCommentRow struct {
 	EditedAt   pgtype.Timestamptz
 	Said       []byte
 	KeyVersion int32
+	Seq        pgtype.Int8
 }
 
 func (q *Queries) GetComment(ctx context.Context, arg GetCommentParams) (GetCommentRow, error) {
@@ -221,6 +222,7 @@ func (q *Queries) GetComment(ctx context.Context, arg GetCommentParams) (GetComm
 		&i.EditedAt,
 		&i.Said,
 		&i.KeyVersion,
+		&i.Seq,
 	)
 	return i, err
 }
@@ -413,19 +415,16 @@ func (q *Queries) InsertTask(ctx context.Context, arg InsertTaskParams) error {
 }
 
 const listComments = `-- name: ListComments :many
-SELECT c.id, c.by_grn, c.at, c.edited_at, c.said, c.key_version FROM task_comments c
-WHERE c.org_grn = $1 AND c.task_id = $2
-  AND ($3::uuid IS NULL OR c.seq > (
-      SELECT a.seq FROM task_comments a
-      WHERE a.org_grn = $1 AND a.task_id = $2 AND a.id = $3::uuid))
-ORDER BY c.seq
+SELECT id, by_grn, at, edited_at, said, key_version, seq FROM task_comments
+WHERE org_grn = $1 AND task_id = $2 AND seq > $3::bigint
+ORDER BY seq
 LIMIT $4
 `
 
 type ListCommentsParams struct {
 	OrgGrn string
 	TaskID pgtype.UUID
-	After  pgtype.UUID
+	After  int64
 	Most   int32
 }
 
@@ -436,9 +435,11 @@ type ListCommentsRow struct {
 	EditedAt   pgtype.Timestamptz
 	Said       []byte
 	KeyVersion int32
+	Seq        pgtype.Int8
 }
 
-// The first first, from after the comment after names where it names one.
+// The first first, from those after the place after, which holds once
+// the comment at it is deleted.
 func (q *Queries) ListComments(ctx context.Context, arg ListCommentsParams) ([]ListCommentsRow, error) {
 	rows, err := q.db.Query(ctx, listComments,
 		arg.OrgGrn,
@@ -460,6 +461,7 @@ func (q *Queries) ListComments(ctx context.Context, arg ListCommentsParams) ([]L
 			&i.EditedAt,
 			&i.Said,
 			&i.KeyVersion,
+			&i.Seq,
 		); err != nil {
 			return nil, err
 		}
@@ -852,6 +854,25 @@ func (q *Queries) ShareTask(ctx context.Context, arg ShareTaskParams) (ShareTask
 		&i.KeyVersion,
 	)
 	return i, err
+}
+
+const taskAskedBy = `-- name: TaskAskedBy :one
+SELECT coalesce(by_grn, '')::text FROM task_changes
+WHERE org_grn = $1 AND task_id = $2 AND version = 1 AND via = 'person'
+`
+
+type TaskAskedByParams struct {
+	OrgGrn string
+	TaskID pgtype.UUID
+}
+
+// Whoever asked for a task, where that shows without opening it: a
+// person asks for their own. A bot's asker is in the sealed head alone.
+func (q *Queries) TaskAskedBy(ctx context.Context, arg TaskAskedByParams) (string, error) {
+	row := q.db.QueryRow(ctx, taskAskedBy, arg.OrgGrn, arg.TaskID)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const taskMadeBy = `-- name: TaskMadeBy :one

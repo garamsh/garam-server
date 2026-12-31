@@ -2,6 +2,7 @@ package task
 
 import (
 	"slices"
+	"strings"
 
 	rules "github.com/garamsh/garam/lib/task"
 )
@@ -42,11 +43,25 @@ func (s State) writable(by Actor) error {
 	return nil
 }
 
+// CheckEdit refuses who may not make e, before anybody it names is
+// looked up. Who is accountable is changed by whoever asked for the task
+// or is accountable now, and nobody else: either may delete it, so one
+// who could name themselves could delete what they may not.
+func (s State) CheckEdit(by Actor, e Edit) error {
+	if err := s.writable(by); err != nil {
+		return err
+	}
+	if e.Accountable != nil && *e.Accountable != s.Head.Accountable && !s.Head.Deletes(by.ID) {
+		return rules.ErrParty
+	}
+	return nil
+}
+
 // Edit is what by makes of the task by e. accountable is who
 // e.Accountable names, nil where it names nobody, and since are the
 // parts written after e.Version.
 func (s State) Edit(by Actor, e Edit, accountable *Party, since []string) (Change, error) {
-	if err := s.writable(by); err != nil {
+	if err := s.CheckEdit(by, e); err != nil {
 		return Change{}, err
 	}
 	if err := unchangedSince(since, worded); err != nil {
@@ -98,8 +113,17 @@ func (s State) Edit(by Actor, e Edit, accountable *Party, since []string) (Chang
 	return out, nil
 }
 
-// MayDelete refuses who may not delete the task.
-func (s State) MayDelete(by Actor) error {
+// MayDelete refuses who may not delete the task. asker is whoever asked
+// for it as far as that shows without opening it, empty where it does
+// not. A task that does not open names nobody else, so it is deleted by
+// its asker alone, and another is answered that it does not open.
+func (s State) MayDelete(by Actor, asker string) error {
+	if s.Unreadable {
+		if by.ID != asker {
+			return errUnreadable
+		}
+		return nil
+	}
 	if !s.Head.Deletes(by.ID) {
 		return rules.ErrParty
 	}
@@ -109,6 +133,9 @@ func (s State) MayDelete(by Actor) error {
 func checkLinks(links []Link) error {
 	sent := make([]string, len(links))
 	for i, l := range links {
+		if l.Service == "" || l.Target == "" || strings.Contains(l.Target, "#") {
+			return rules.ErrLinks
+		}
 		sent[i] = l.String()
 	}
 	return rules.CheckLinks(sent)
@@ -119,7 +146,7 @@ func (s State) Link(by Actor, link Link, since []string) (Change, error) {
 	if err := s.writable(by); err != nil {
 		return Change{}, err
 	}
-	if slices.Contains(s.Links, link) {
+	if slices.ContainsFunc(s.Links, link.same) {
 		return Change{Head: s.Head}, nil
 	}
 	if err := unchangedSince(since, worded); err != nil {
@@ -137,7 +164,7 @@ func (s State) Unlink(by Actor, link Link, since []string) (Change, error) {
 	if err := s.writable(by); err != nil {
 		return Change{}, err
 	}
-	if !slices.Contains(s.Links, link) {
+	if !slices.ContainsFunc(s.Links, link.same) {
 		return Change{Head: s.Head}, nil
 	}
 	if err := unchangedSince(since, worded); err != nil {

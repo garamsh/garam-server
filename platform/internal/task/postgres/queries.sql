@@ -41,6 +41,12 @@ WHERE org_grn = @org_grn AND id = @id;
 -- name: TaskMadeBy :one
 SELECT coalesce(by_grn, '')::text FROM task_changes WHERE org_grn = @org_grn AND task_id = @task_id AND version = 1;
 
+-- name: TaskAskedBy :one
+-- Whoever asked for a task, where that shows without opening it: a
+-- person asks for their own. A bot's asker is in the sealed head alone.
+SELECT coalesce(by_grn, '')::text FROM task_changes
+WHERE org_grn = @org_grn AND task_id = @task_id AND version = 1 AND via = 'person';
+
 -- name: InsertChange :exec
 INSERT INTO task_changes (org_grn, task_id, version, by_grn, via, parts)
 SELECT t.org_grn, t.id, t.version, @by_grn, @via, @parts::text[] FROM tasks t WHERE t.org_grn = @org_grn AND t.id = @id;
@@ -163,17 +169,15 @@ ON CONFLICT (org_grn, task_id, who_grn) DO UPDATE SET reader = true;
 SELECT count(*) FROM task_comments WHERE org_grn = @org_grn AND task_id = @task_id;
 
 -- name: GetComment :one
-SELECT id, by_grn, at, edited_at, said, key_version FROM task_comments
+SELECT id, by_grn, at, edited_at, said, key_version, seq FROM task_comments
 WHERE org_grn = @org_grn AND task_id = @task_id AND id = @id;
 
 -- name: ListComments :many
--- The first first, from after the comment after names where it names one.
-SELECT c.id, c.by_grn, c.at, c.edited_at, c.said, c.key_version FROM task_comments c
-WHERE c.org_grn = @org_grn AND c.task_id = @task_id
-  AND (sqlc.narg(after)::uuid IS NULL OR c.seq > (
-      SELECT a.seq FROM task_comments a
-      WHERE a.org_grn = @org_grn AND a.task_id = @task_id AND a.id = sqlc.narg(after)::uuid))
-ORDER BY c.seq
+-- The first first, from those after the place after, which holds once
+-- the comment at it is deleted.
+SELECT id, by_grn, at, edited_at, said, key_version, seq FROM task_comments
+WHERE org_grn = @org_grn AND task_id = @task_id AND seq > @after::bigint
+ORDER BY seq
 LIMIT @most;
 
 -- name: InsertComment :exec
