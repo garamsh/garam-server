@@ -70,9 +70,12 @@ var companyRows = map[string]map[string]string{
 	"registered_bots": {"grn": "grn:NAME/iam/bot/WORD-registered", "state": "ended", "isolation": "isolated"},
 }
 
-// writeCompanyRow writes a row of table whose every column has a value of
-// its own, with triggers and foreign keys off. n numbers it.
-func writeCompanyRow(t *testing.T, w sealedWorld, kind string, n int) {
+func companyKinds() []string { return slices.Sorted(maps.Keys(companyRows)) }
+
+// writeCompanyRows writes copies rows of table whose every column has a
+// value of its own, with triggers and foreign keys off. The rows of one
+// number lean on each other, and n tells the tables' numbers apart.
+func writeCompanyRows(t *testing.T, w sealedWorld, kind string, n, copies int) {
 	t.Helper()
 	table, _, _ := strings.Cut(kind, " ")
 	ctx := t.Context()
@@ -86,20 +89,23 @@ func writeCompanyRow(t *testing.T, w sealedWorld, kind string, n int) {
 	var names, values []string
 	for i, c := range columns {
 		given, ok := companyRows[kind][c.Name]
-		own := strings.ReplaceAll(w.word+"-"+table+"-"+c.Name, "_", "-")
+		own := "'" + companyWord(w, table, c.Name) + "-' || g"
+		number := fmt.Sprintf("%d + g", writtenNumbers+1000*(100*n+i))
 		value := "'" + named.Replace(given) + "'"
 		switch {
 		case ok && given == "":
 			value = "NULL"
+		case ok && strings.Contains(given, "WORD"):
+			value += " || '-' || g"
 		case ok:
 		case c.Name == "org_grn":
 			value = "'" + w.org.String() + "'"
 		default:
 			value = map[string]string{
-				"text": "'" + own + "'", "_text": "ARRAY['" + own + "']", "jsonb": `'{"said": "` + own + `"}'`,
-				"bytea": "'" + own + "'::bytea", "uuid": "'" + uuid.NewString() + "'", "bool": "true",
-				"int4": fmt.Sprint(writtenNumbers + 100*n + i), "int8": fmt.Sprint(writtenNumbers + 100*n + i),
-				"timestamptz": "now() - make_interval(secs => " + fmt.Sprint(100*n+i) + ")",
+				"text": own, "_text": "ARRAY[" + own + "]", "jsonb": "jsonb_build_object('said', " + own + ")",
+				"bytea": "convert_to(" + own + ", 'UTF8')", "uuid": "gen_random_uuid()", "bool": "true",
+				"int4": number, "int8": number,
+				"timestamptz": fmt.Sprintf("now() - make_interval(secs => %d + g)", 1000*(100*n+i)),
 			}[c.Type]
 			require.NotEmpty(t, value, "a %s for %s.%s", c.Type, table, c.Name)
 		}
@@ -109,9 +115,15 @@ func writeCompanyRow(t *testing.T, w sealedWorld, kind string, n int) {
 		if _, err := tx.Exec(ctx, `SET LOCAL session_replication_role = replica`); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, fmt.Sprintf(`INSERT INTO %s (%s) VALUES (%s)`, table, strings.Join(names, ", "), strings.Join(values, ", ")))
+		_, err := tx.Exec(ctx, fmt.Sprintf(`INSERT INTO %s (%s) SELECT %s FROM generate_series(1, %d) AS g`,
+			table, strings.Join(names, ", "), strings.Join(values, ", "), copies))
 		return err
 	}), table)
+}
+
+// companyWord begins what writeCompanyRows says in a column.
+func companyWord(w sealedWorld, table, column string) string {
+	return strings.ReplaceAll(w.word+"-"+table+"-"+column, "_", "-")
 }
 
 // newCompany is an organization with a row in every table that is in a
@@ -169,10 +181,8 @@ func newCompany(t *testing.T, p *pgxpool.Pool, name, word string) sealedWorld {
 	execSQL(t, w.pool, `INSERT INTO audit_bot_reach_changes (org_grn, actor_grn, bot_internet, bot_hosts) VALUES ($1, $2, 'listed', ARRAY[$3])`,
 		name, by, word+"-reached")
 
-	n := 0
-	for _, table := range slices.Sorted(maps.Keys(companyRows)) {
-		n++
-		writeCompanyRow(t, w, table, n)
+	for n, kind := range companyKinds() {
+		writeCompanyRows(t, w, kind, n, 1)
 	}
 	return w
 }
@@ -433,8 +443,7 @@ func TestOrgExport_HasOneOfEachKindAndNothingElse(t *testing.T) {
 					assert.Contains(t, file, w.word+words, "the file lacks what %s holds", at)
 				}
 			case left:
-				hidden := strings.ReplaceAll(w.word+"-"+table+"-"+c.name, "_", "-")
-				assert.NotContains(t, file, hidden, "the file has the column %s, which is left out", at)
+				assert.NotContains(t, file, companyWord(w, table, c.name), "the file has the column %s, which is left out", at)
 			case unsaid:
 			default:
 				if !counted[at] {
@@ -463,5 +472,58 @@ func TestOrgExport_HasOneOfEachKindAndNothingElse(t *testing.T) {
 		table, name, _ := strings.Cut(at, ".")
 		assert.True(t, slices.ContainsFunc(columns[table], func(c column) bool { return c.name == name }), "%s is gone", at)
 		assert.NotEmpty(t, why, at)
+	}
+}
+
+// TestOrgExport_GoesOnPastEachPageOfRows writes more rows into each table
+// of a company's file than one read takes, and finds each of them.
+func TestOrgExport_GoesOnPastEachPageOfRows(t *testing.T) {
+	const copies = 2*orgexport.PageSize + 1
+	columns := columnsOf(t)
+	w := newSealedWorld(t, "exportmany")
+	execSQL(t, w.pool, `DELETE FROM tasks`)
+	w.word = "row"
+	for n, kind := range companyKinds() {
+		writeCompanyRows(t, w, kind, n, copies)
+	}
+	execSQL(t, w.pool, `INSERT INTO cowork_nodes (id, org_grn, position, kind, author_grn, editor_grn, size, title, body)
+		SELECT gen_random_uuid(), $1, g, 'page', $2, $2, 1, 'row-cowork-nodes-title-' || g, 'row-cowork-nodes-body-' || g FROM generate_series(1, $3::int) AS g`,
+		w.org.String(), w.owner.String(), copies)
+	execSQL(t, w.pool, `INSERT INTO cowork_comments (id, thread_id, node_id, author_grn, body)
+		SELECT i, i, $1, $2, 'row-cowork-comments-body-' || g FROM (SELECT gen_random_uuid() AS i, g FROM generate_series(1, $3::int) AS g) AS r`,
+		w.task, w.owner.String(), copies)
+	execSQL(t, w.pool, `INSERT INTO cowork_task_moves (id, node_id, by_grn, said)
+		SELECT gen_random_uuid(), $1, $2, convert_to('{"move": "progress", "note": "row-cowork-task-moves-note-' || g || '"}', 'UTF8') FROM generate_series(1, $3::int) AS g`,
+		w.task, w.owner.String(), copies)
+
+	e := exportWorldOf(t, w.registrationWorld)
+	store := memory.New()
+	export := e.prepare(t)
+	e.serve(t, store, cli.CompanyParts(w.pool, w.store)...)
+	e.becomes(t, export.ID, orgexport.Ready)
+	found := map[string]map[string]bool{}
+	numbered := regexp.MustCompile(`\b(row-[a-z0-9-]*[a-z])-([0-9]+)\b`)
+	for _, body := range e.unpack(t, store, export.ID) {
+		for _, m := range numbered.FindAllStringSubmatch(body, -1) {
+			if found[m[1]] == nil {
+				found[m[1]] = map[string]bool{}
+			}
+			found[m[1]][m[2]] = true
+		}
+	}
+	for _, words := range []string{"row-cowork-nodes-body", "row-cowork-comments-body", "row-cowork-task-moves-note"} {
+		assert.Len(t, found[words], copies, words)
+	}
+	for _, kind := range companyKinds() {
+		table, _, _ := strings.Cut(kind, " ")
+		for _, c := range columns[table] {
+			if all := found[companyWord(w, table, c.name)]; all != nil {
+				assert.Len(t, all, copies, "%s.%s", table, c.name)
+			}
+		}
+	}
+	// The rows of these stand under what the test gives them.
+	for _, words := range []string{"row-bot-seats-keeper-grn", "row-connections-provider", "row-org-changes-item", "row-bot-declarations-name"} {
+		assert.Len(t, found[words], copies, words)
 	}
 }

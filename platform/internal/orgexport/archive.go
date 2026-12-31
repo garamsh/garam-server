@@ -168,11 +168,11 @@ func (a *archive) close(org grn.GRN, until time.Time, passed int, named []Item) 
 
 // readmeOf says what each folder holds, in English and in Korean.
 var readmeOf = []struct{ folder, english, korean string }{
-	{FolderDocuments, "documents of the organization and of its teams and projects, in Markdown, with their comments and files",
-		"조직, 팀, 프로젝트의 문서(Markdown)와 그 댓글과 파일"},
-	{FolderTrash, "documents in the trash", "휴지통에 있는 문서"},
+	{FolderDocuments, "documents of the organization and of its teams and projects, in Markdown. Beside each are its values (.page.json) and its comments (.comments.json), and a folder of its name holds the documents and files under it",
+		"조직, 팀, 프로젝트의 문서(Markdown). 문서마다 속성(.page.json)과 댓글(.comments.json)이 옆에 있고, 같은 이름의 폴더에 그 아래의 문서와 파일이 있습니다"},
+	{FolderTrash, "documents in the trash, in the same form", "휴지통에 있는 문서, 같은 형식"},
 	{FolderTasks, "tasks, with their comments, questions and answers", "태스크와 그 댓글, 질문, 답"},
-	{FolderOrganization, "members, teams, projects, roles, bots and connections", "구성원, 팀, 프로젝트, 역할, 봇, 연결"},
+	{FolderOrganization, "members, teams, projects, roles, bots, skills and connections", "구성원, 팀, 프로젝트, 역할, 봇, 스킬, 연결"},
 	{FolderRecords, "records of access and of changes, one JSON value a line", "접근과 변경의 기록, 한 줄에 JSON 값 하나"},
 }
 

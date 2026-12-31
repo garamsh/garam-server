@@ -499,14 +499,44 @@ service's list of the same kind is in
 `policy/crates/grant/tests/company_data.rs`. A test of each fails for a
 table that has no line.
 
-**Decided, not built: an owner downloads the company's data, and allows
-garam's staff to read** (ADR-0479). `org_exports` has a row for each
-sealed file, which `serve api` makes from the parts each package writes.
-An owner who signed in within 10 minutes, in a browser, prepares it and
-downloads it, for 3 days, and there is one for an organization.
-`staff_grants` has what an owner allowed garam's staff to read, teams'
-documents and bots and single tasks, and until when, 7 days at most.
-Without one the staff routes answer 404. A bot's instructions,
+**An owner's company data is made into one sealed file, and nothing asks
+for one yet** (ADR-0479). `platform/internal/orgexport` keeps a row of
+`org_exports` for each and makes it in `serve api`, one at a time in a
+process, where the deployment has a store of objects.
+
+- **Each package that owns `in` tables writes its own part**
+  (`orgexport.Part`), and `CompanyParts` in
+  `platform/internal/cli/org_exports.go` lists them. The connections' part
+  is in `orgexport`'s own store. A test fills an organization with a value
+  in every column of every `in` table and looks for each in the file, and
+  for none of what is out or of another organization.
+- **Two parts are not in it yet**: email, which comes with its tables
+  (ADR-0476), and the permission rules and records the policy service
+  keeps, which need an operation of its own.
+- The file is a ZIP that a person opens and a program reads. A page is
+  Markdown, with `.page.json` beside it for its values and
+  `.comments.json` for its comments, and a folder of its name holds what
+  is under it. Its form has a version, and a test compares a made file
+  with one that is kept.
+- **A page's file is in whole or left out.** Every piece of it is opened
+  before the first is written, so one larger than 64 MiB is read from the
+  store twice.
+- What does not open under a key that did is left out, counted, and named
+  by kind and ID in `org_export_passed` and in `manifest.json`. A key, a
+  store or a database out of reach is waited for, and after three tries
+  the file has failed.
+- An organization has one file, for 3 days. It goes at once where another
+  is ready, where it is deleted, and where who asked is no active owner
+  any more. Its key goes in that transaction.
+- What one may hold is what an organization's files and pages may hold
+  together, and it counts towards neither.
+
+**Decided, not built: an owner downloads it, and allows garam's staff to
+read** (ADR-0479). An owner who signed in within 10 minutes, in a browser,
+prepares the file and downloads it, and every owner and administrator is
+told. `staff_grants` has what an owner allowed garam's staff to read,
+teams' documents and bots and single tasks, and until when, 7 days at
+most. Without one the staff routes answer 404. A bot's instructions,
 declarations and the messages of orders, in plaintext today, are sealed
 before staff access is offered.
 
