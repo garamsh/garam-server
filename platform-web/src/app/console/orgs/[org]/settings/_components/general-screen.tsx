@@ -1,7 +1,5 @@
 "use client";
 
-import Link from "next/link";
-
 import { ClosingSection } from "@garam/design/settings/closing.tsx";
 import {
   SettingsButton,
@@ -14,6 +12,7 @@ import { setOrgErrands, updateOrg } from "@/features/orgs/actions";
 import { companyDataHref } from "@/lib/company-data-address";
 import { useTranslator } from "@/lib/messages/locale-context";
 
+import { IntentLink } from "../../../../_components/intent-link";
 import { BotReach } from "./bot-reach";
 
 /**
@@ -77,12 +76,12 @@ export function GeneralScreen({
             <SettingsGroup>
               <SettingsRow title={t("settings.data.line")}>
                 <SettingsButton asChild>
-                  <Link
+                  <IntentLink
                     href={companyDataHref(org)}
                     aria-label={t("settings.data.openNamed")}
                   >
                     {t("settings.data.open")}
-                  </Link>
+                  </IntentLink>
                 </SettingsButton>
               </SettingsRow>
             </SettingsGroup>

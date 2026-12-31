@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import {
@@ -17,6 +16,7 @@ import {
   conversationHref,
   coworkHref,
 } from "../../../../../_components/cowork/links";
+import { IntentLink } from "../../../../../_components/intent-link";
 import {
   SettingsEmpty,
   SettingsList,
@@ -85,12 +85,12 @@ export default async function LeftOutPage({ params, searchParams }: Props) {
   return (
     <SettingsScreen>
       <SettingsPage title={t("settings.data.leftOut")}>
-        <Link
+        <IntentLink
           href={companyDataHref(org)}
           className={`self-start text-sm ${LINK}`}
         >
           {t("settings.data.title")}
-        </Link>
+        </IntentLink>
         {read.status !== "ok" ? (
           <ApiUnreachable subject={t("settings.data.leftOut")} />
         ) : read.data.passed.length === 0 ? (
@@ -108,9 +108,9 @@ export default async function LeftOutPage({ params, searchParams }: Props) {
                       href === undefined ? (
                         name
                       ) : (
-                        <Link href={href} className={LINK}>
+                        <IntentLink href={href} className={LINK}>
                           {name}
-                        </Link>
+                        </IntentLink>
                       )
                     }
                     detail={kind}
@@ -121,12 +121,12 @@ export default async function LeftOutPage({ params, searchParams }: Props) {
           </SettingsList>
         )}
         {next && (
-          <Link
+          <IntentLink
             href={`${companyDataHref(org, id)}?${new URLSearchParams({ after: next })}`}
             className={`self-start text-sm ${LINK}`}
           >
             {t("shared.next")}
-          </Link>
+          </IntentLink>
         )}
       </SettingsPage>
     </SettingsScreen>

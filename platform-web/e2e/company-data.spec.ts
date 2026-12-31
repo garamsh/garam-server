@@ -42,7 +42,7 @@ test("an owner prepares and downloads the company's data, signing in again for e
   const id = (await download.getAttribute("href"))?.split("/").at(-2);
   await signedInAgo(signedIn.sessionToken, 11);
   await download.click();
-  await expect(page).toHaveURL(/\/login\?continue=/);
+  await expectSignInContinuing(page, `${data}?resume=${id}`);
   await signedInAgo(signedIn.sessionToken, 0);
   const downloading = page.waitForEvent("download");
   await page.goto(`${data}?resume=${id}`);

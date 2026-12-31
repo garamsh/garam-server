@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 
@@ -34,6 +33,7 @@ import { useTranslator } from "@/lib/messages/locale-context";
 import { orRefusal } from "@/lib/unsent-action";
 
 import { ActionDialog } from "../../../../../_components/action-dialog";
+import { IntentLink } from "../../../../../_components/intent-link";
 import { rememberPress, takePress } from "./remembered-press";
 
 /** One download as the list shows it, its times and size in words. */
@@ -175,9 +175,9 @@ export function CompanyData({
           </SettingsList>
         )}
         {next && (
-          <Link href={next} className={`self-start text-sm ${LINK}`}>
+          <IntentLink href={next} className={`self-start text-sm ${LINK}`}>
             {t("settings.data.older")}
-          </Link>
+          </IntentLink>
         )}
       </SettingsSection>
     </SettingsPage>
@@ -210,13 +210,13 @@ function Facts({ org, row }: { org: string; row: ExportRow }) {
               : "settings.data.missed",
             { n: row.missed },
           )}{" "}
-          <Link
+          <IntentLink
             href={companyDataHref(org, row.id)}
             className={LINK}
             aria-label={t("settings.data.whichOf", { asked: row.asked })}
           >
             {t("settings.data.which")}
-          </Link>
+          </IntentLink>
         </span>
       )}
     </span>
