@@ -101,6 +101,7 @@ func pool(t testing.TB) *pgxpool.Pool {
 		if err != nil && !errors.Is(err, migrate.ErrNoChange) {
 			require.NoError(t, err)
 		}
+		requireHeldOrgs(t, url)
 	})
 	p := connect(t, url, nil)
 	truncate(t, p)
