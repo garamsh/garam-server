@@ -3,8 +3,10 @@ package integration_test
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
+	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -65,10 +67,7 @@ var companyRows = map[string]map[string]string{
 	"plugin_references":       {},
 	"project_members":         {"project_grn": "grn:NAME/iam/project/WORD"},
 	"projects":                {"grn": "grn:NAME/iam/project/WORD"},
-	"registered_bot_access_traces": {
-		"bot_grn": "grn:NAME/iam/bot/WORD-registered", "actor": "owner", "target": "mailbox",
-	},
-	"registered_bots": {"grn": "grn:NAME/iam/bot/WORD-registered", "state": "ended", "isolation": "isolated"},
+	"registered_bots":         {"grn": "grn:NAME/iam/bot/WORD-registered", "state": "ended", "isolation": "isolated"},
 }
 
 func companyKinds() []string { return slices.Sorted(maps.Keys(companyRows)) }
@@ -434,8 +433,10 @@ func TestOrgExport_HasOneOfEachKindAndNothingElse(t *testing.T) {
 	seedWhatIsOut(t, w, outside, columns)
 	e.serve(t, store, cli.CompanyParts(w.pool, w.store)...)
 	e.becomes(t, export.ID, orgexport.Ready)
+	unpacked := e.unpack(t, store, export.ID)
+	keepsCompanyForm(t, unpacked)
 	var whole strings.Builder
-	for name, body := range e.unpack(t, store, export.ID) {
+	for name, body := range unpacked {
 		fmt.Fprintf(&whole, "%s\n%s\n", name, body)
 	}
 	file := whole.String()
@@ -491,6 +492,69 @@ func TestOrgExport_HasOneOfEachKindAndNothingElse(t *testing.T) {
 		table, name, _ := strings.Cut(at, ".")
 		assert.True(t, slices.ContainsFunc(columns[table], func(c column) bool { return c.name == name }), "%s is gone", at)
 		assert.NotEmpty(t, why, at)
+	}
+}
+
+// keptCompanyForm is the files of version 1 and the fields of each, as
+// the parts write them. Programs outside garam read them.
+const keptCompanyForm = "testdata/company-form-1.txt"
+
+// keepsCompanyForm holds the names of files and the paths of JSON fields
+// that the parts wrote to the kept list. GARAM_KEEP_FORM writes the list.
+func keepsCompanyForm(t *testing.T, files map[string]string) {
+	t.Helper()
+	form := companyForm(t, files)
+	if os.Getenv("GARAM_KEEP_FORM") != "" {
+		require.NoError(t, os.WriteFile(keptCompanyForm, []byte(strings.Join(form, "\n")+"\n"), 0o644))
+	}
+	text, err := os.ReadFile(keptCompanyForm)
+	require.NoError(t, err)
+	kept := strings.Split(strings.TrimSpace(string(text)), "\n")
+	gone := slices.DeleteFunc(slices.Clone(kept), func(line string) bool { return slices.Contains(form, line) })
+	added := slices.DeleteFunc(form, func(line string) bool { return slices.Contains(kept, line) })
+	assert.Empty(t, gone, "programs read these names: raise orgexport.FormatVersion and keep the list of the new version beside this one")
+	assert.Empty(t, added, "add these to %s", keptCompanyForm)
+}
+
+// companyForm is a line for each kind of file and for each field in it.
+// What a page or a task is called stands as "*".
+func companyForm(t *testing.T, files map[string]string) []string {
+	t.Helper()
+	lines := map[string]bool{}
+	for name, body := range files {
+		name = titledIn.ReplaceAllString(name, "$1/*")
+		lines[name] = true
+		var values []string
+		switch {
+		case strings.HasSuffix(name, ".jsonl"):
+			values = strings.Split(strings.TrimSpace(body), "\n")
+		case strings.HasSuffix(name, ".json"):
+			values = []string{body}
+		}
+		for _, value := range values {
+			var v any
+			require.NoError(t, json.Unmarshal([]byte(value), &v), name)
+			formOf(name+" ", v, lines)
+		}
+	}
+	return slices.Sorted(maps.Keys(lines))
+}
+
+// titledIn is a name in the file up to the last ID in it.
+var titledIn = regexp.MustCompile(`^([a-z]+)/.*[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}`)
+
+// formOf puts the path of each field of v, behind at, into lines.
+func formOf(at string, v any, lines map[string]bool) {
+	switch v := v.(type) {
+	case []any:
+		for _, one := range v {
+			formOf(at+"[]", one, lines)
+		}
+	case map[string]any:
+		for name, one := range v {
+			lines[at+"."+name] = true
+			formOf(at+"."+name, one, lines)
+		}
 	}
 }
 

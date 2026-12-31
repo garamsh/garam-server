@@ -73,7 +73,8 @@ var (
 	// ErrEnded is what a try is told once its export is no longer its
 	// own: canceled, deleted, or taken by another process.
 	ErrEnded = errorx.New(errorx.KindAborted, "the file is no longer being prepared here")
-	// errTooLarge is a file past the most one holds.
+	// errTooLarge is a file past the most one holds, in bytes or in how
+	// many files are in it.
 	errTooLarge = errorx.New(errorx.KindResourceExhausted, "the company's data is larger than one file holds")
 	errLimit    = errorx.NewWithReason(errorx.KindResourceExhausted, errorx.Reason{Code: ReasonLimit},
 		"three downloads were begun in the last 24 hours")

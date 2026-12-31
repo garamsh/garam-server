@@ -554,8 +554,12 @@ How the file is made:
 - The file is a ZIP that a person opens and a program reads. A page is
   Markdown, with `.page.json` beside it for its values and
   `.comments.json` for its comments, and a folder of its name holds what
-  is under it. Its form has a version, and a test compares a made file
-  with one that is kept.
+  is under it. Its form has a version, and tests compare a made file, and
+  the names of the files and fields that the parts write, with what is
+  kept. Its `README.txt` says what is not built yet.
+- It holds at most 100,000 files whose names have 32 MiB together, as
+  the names are in memory until the last is written. One past that fails
+  and is not tried again.
 - **A page's file is in whole or left out.** Every piece of it is opened
   before the first is written, so one larger than 64 MiB is read from the
   store twice.

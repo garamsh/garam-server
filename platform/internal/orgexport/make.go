@@ -161,7 +161,7 @@ func (p Pace) waiting(ctx context.Context, patience time.Duration, do func(ctx c
 
 // Create implements Writer.
 func (m *making) Create(name string, packed bool) (io.Writer, error) {
-	return m.archive.create(name, packed)
+	return m.archive.add(name, packed)
 }
 
 // Pass implements Writer.
