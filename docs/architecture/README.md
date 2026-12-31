@@ -3483,7 +3483,7 @@ ADRs:
   every operation; one function over the Inbox's rows starts a cluster's
   bot, handed out by `pollBotChat`; limits counted in the database,
   switches and stops; automations and waits of a cluster's bot; amends
-  0360, 0467 and 0473; accepted, not built
+  0360, 0467 and 0473; amended by 0477; accepted, not built
 - [0476](./adr/0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md)
   — garam's side of garam ADR-0482: an organization's domain is proved
   by a random value of garam's in its DNS, a row for each connecting,
@@ -3495,8 +3495,18 @@ ADRs:
   reads is a row and not a role; one function judges each send from its
   run, and the port that sends takes the row of an address and no text
   for it; limits both ways, and a stop for one organization; the email
-  stays the organization's; amends 0359, 0385, 0393 and 0467; accepted,
-  not built
+  stays the organization's; amends 0359, 0385, 0393 and 0467; amended by
+  0477 (its Errata); accepted, not built
+- [0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)
+  — garam's side of garam ADR-0483: a provider has an MCP server or
+  hosts, and one with a server is called by garam-server alone, its token
+  handed to no gateway; a row says which bot was given a connection and
+  whether it asks, and one table who answers for a bot, for its email too;
+  one function decides each call, and a rule on the connection holds for
+  each of its tools; a call that is no read is a row, handed over once by
+  one press and never again by itself; what a service answers is outside
+  words, and marks; arguments and answers are sealed and go after 30 days;
+  amends 0475 and 0476; accepted, not built
 - [0479](./adr/0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)
   — garam's side of garam ADR-0484: an owner who just signed in, in a
   browser, prepares and downloads one sealed file of the organization,

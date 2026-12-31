@@ -11,7 +11,9 @@
 > [ADR-0393](./0393-a-bot-seat-is-a-row-of-its-own-whose-terms-are-kept-by-version-and-whose-bot-is-a-registration-and-leaving-ends-a-registration-instead-of-deleting-it.md)
 > (decision 7: deleting an account deletes the registration's rows and
 > not its email, and decision 8: a seat's forwarded address goes to its
-> next bot)
+> next bot); decisions 1, 19, 20 and 22 amended by
+> [ADR-0477](./0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)
+> (who is responsible is a row of `bot_answerers`; see Errata)
 > Date: 2026-12-31
 
 garam's ADR-0482 says how an organization connects its domain, what a
@@ -27,6 +29,7 @@ is what garam's bots and members send each other.
 - Rejected alternatives
 - Consequences
 - Signs the decision was wrong
+- Errata
 
 ## Context
 
@@ -558,3 +561,14 @@ together before a deployment turns email on, and 6 and 7 each by itself.
 - An email goes out from an address no row has.
 - A domain is `connected` whose value is not in its DNS.
 - One bot's email is found in another's thread.
+
+## Errata
+
+- 2026-12-31 — decisions 1, 19, 20 and 22 name `email_settings` as the
+  place of the one person who is responsible. A bot's connectors have the
+  same person, and a bot without email has connectors, so it is ADR-0477's
+  table `bot_answerers`
+  ([ADR-0477](./0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)
+  decision 5). `email_settings` holds whether email is on and its value.
+  What those decisions say happens as that person changes or leaves is
+  unchanged.
