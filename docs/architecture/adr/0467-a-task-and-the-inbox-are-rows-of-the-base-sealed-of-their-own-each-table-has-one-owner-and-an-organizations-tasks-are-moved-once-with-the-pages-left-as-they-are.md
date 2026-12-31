@@ -5,6 +5,8 @@
 > 16), ADR-0434 (decisions 1, 3 and 4), ADR-0422 (decisions 5 and 9)
 > and ADR-0383 (its notices); a table is added by
 > [ADR-0470](./0470-a-task-keeps-a-row-for-each-change-that-says-who-made-it-when-and-to-which-parts-and-no-word-of-it.md)
+> and the tables of a bot's email by
+> [ADR-0476](./0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md)
 > Date: 2026-12-28
 
 garam's ADR-0475 says what a task, a question, the Inbox and a service

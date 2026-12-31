@@ -543,6 +543,9 @@ Responsibility documents:
   a bot through, the mark of where its sender stands and
   the public contact that lets one cross an organization boundary, and
   the signature on every message garam hands out
+- [agent-email.md](./agent-email.md) — an organization's email domain,
+  and how the email of its bots is received, kept, judged and sent;
+  decided, not built
 - [audit.md](./audit.md) — the record garam keeps of what it decided,
   which holds message sends alone
 - [grn-model.md](./grn-model.md) — the GRN resource naming model
@@ -2870,7 +2873,8 @@ ADRs:
   hour, and a mail the service refuses leave no invitation; bounces and
   complaints arrive signed by Amazon SNS at `POST /mail/sns`; where
   mail is on, the invitation link moves under ⋯; amends 0357; where the
-  hash of a verified address is kept is superseded by 0453; accepted
+  hash of a verified address is kept is superseded by 0453; amended by
+  0476; accepted
 - [0360](./adr/0360-a-message-a-person-posts-to-a-cluster-bot-is-a-chat-turn-its-process-polls-apart-from-its-mailbox-and-its-answer-returns-to-the-conversation.md)
   — a message a person posts to a bot placed on a cluster is that bot's
   chat turn, written with the message in a queue of its own and never
@@ -3069,7 +3073,7 @@ ADRs:
   files in
   `cowork_files` move one at a time and are read from either place;
   pairs with garam's 0387; supersedes 0287, 0356 and 0379 in part;
-  accepted, not built
+  amended by 0476; accepted, not built
 - [0386](./adr/0386-the-report-garam-keeps-of-a-connected-cluster-is-the-one-it-accepted-last-whatever-its-observed-at.md)
   — the report kept of a connected cluster is the one accepted last,
   whatever its `observedAt`, so one sent again renews its arrival;
@@ -3432,7 +3436,7 @@ ADRs:
   an organization's tasks are moved once, with the page's ID and only
   the people who could read the page, the page untouched and a way back
   until a task changes; supersedes 0381, and 0383, 0395, 0422 and 0434
-  in part; accepted, not built
+  in part; amended by 0476; accepted, not built
 - [0468](./adr/0468-employees-reach-their-bots-from-the-desktop-and-phone-apps-and-no-browser-is-a-device.md)
   — employees use the desktop and phone apps: the web chat is removed
   and no browser becomes a device; supersedes 0460; accepted, built
@@ -3470,3 +3474,14 @@ ADRs:
   from its line; `listAccessLog` merges it with the policy service's
   writes and denials, by who, kind, result and period; supersedes 0471;
   amends 0201, 0241, 0382, 0392, 0393 and 0436; accepted, not built
+- [0476](./adr/0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md)
+  — garam's side of garam ADR-0482: an organization's domain is proved
+  by a random value of garam's in its DNS, a row for each connecting,
+  looked at every hour, and what the mail service says of it opens
+  nothing; raw email comes from one port, whose first adapter is Amazon
+  SES with a bucket and a queue, is sealed under the organization's
+  space key and then deleted there; the sender is known by a signature
+  of its domain alone; one function judges each send from its run, and
+  the port that sends takes the row of an address and no text for it;
+  limits, and a stop for one organization; amends 0359, 0385 and 0467;
+  accepted, not built

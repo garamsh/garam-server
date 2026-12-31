@@ -1077,6 +1077,14 @@ puts what a bot garam declares may do under one Cedar policy:
   ([ADR-0192](./adr/0192-every-system-that-connects-to-garam-is-an-app-installed-in-an-organization-and-each-running-copy-is-an-instance-with-its-own-key.md)
   decision 1).
 
+**Decided, not built: three actions for the email of bots**
+([ADR-0476](./adr/0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md)).
+`email.send` and `email.read` are asked of the bot, its owner and who
+asked, and each role holds them. A person reads only as the one
+responsible for that bot's email. `email-domain.manage` is asked of the
+organization, is the owner's and the administrator's, and takes a
+session.
+
 ## Policy document
 
 Removed. The earlier engine read IAM-style documents of `Effect`,

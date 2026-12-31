@@ -1,0 +1,90 @@
+# A bot's email
+
+How garam-server connects an organization's email domain, and receives,
+keeps, judges and sends the email of its bots. **Email** is with the
+internet. What bots, teams and members send each other in garam is mail
+([messaging.md](./messaging.md)), and the invitations and codes garam
+itself sends are ADR-0359's.
+
+**Decided, not built: all of this document**
+([ADR-0476](./adr/0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md),
+for garam's ADR-0482, which says what a person sees and decides). It
+will be `platform/internal/agentemail`.
+
+## Current decisions
+
+### The domain
+
+- An organization connects an exact name, such as `agents.company.com`.
+  garam has no domain to lend. A TXT record with a random value of
+  garam's proves it. The mail service's records are needed too and prove
+  nothing.
+- Each connecting is a row of `email_domains`. One organization has a
+  name at a time, and a pending one keeps nobody back.
+- `serve api` looks every hour. The value or the signing record gone in
+  two looks stops sending and holds what comes, unseen. Seven days, or
+  another organization's value in its place, end the connection. The
+  next organization begins with rows of its own.
+- `iam:email-domain.manage` is asked, with a session.
+
+### Addresses
+
+- An address is a row of `email_addresses`: an own one on the connected
+  domain, or one in use already whose email is forwarded to a random
+  address of garam's and that a returned email confirmed.
+- An organization gives an address to no second bot.
+- **A signing record would let garam sign for a whole domain.** The port
+  that sends takes the row of an address and no text, and checks the
+  finished email against it.
+
+### Receiving
+
+- `Source` gives an email as it came, with the addresses it was
+  delivered to and what the service judged. The first adapter reads a
+  queue and a bucket of Amazon SES. Nothing else names a service.
+- One at a time in each `serve api`, it is read within bounds, sealed
+  and stored in one transaction with its Inbox rows, and then deleted at
+  the source.
+- **The sender is known only where a signature of the From's domain
+  holds.** A server the domain names does not count, since forwarding
+  would vouch for a stranger.
+- An email joins a thread by an ID garam or the service gave, and by a
+  known sender who took part in it.
+
+### Keeping
+
+- Addresses, names, subjects, texts and attachments are sealed under the
+  organization's space key. Threads and addresses are found by keyed
+  digests.
+- Email goes with its bot and its organization. The one responsible
+  person reads it. No log holds an address or a word.
+
+### Sending
+
+- One function judges a send from the run it is made in: go, wait for
+  the responsible person, or refuse. What waits is pressed as it was
+  shown. An email is handed to the service once at the most.
+- Addresses are counted in the last 24 hours for a bot, an organization
+  and the deployment. An organization whose email comes back or is
+  reported too often is stopped alone, and `garam email resume` lifts
+  it.
+
+### What an email starts
+
+- A run of the kind `email` for one thread, where an automation on new
+  email is on. Its token opens a closed list of routes: the thread, an
+  answer, a task given and the pages a person picked.
+
+## Rationale
+
+- Why the mail service's verification is not the proof, why a send is
+  judged by a row and not by an address in words, and why the bucket
+  alone would not do: ADR-0476 §Rejected alternatives.
+
+## Open questions
+
+- Whether a list of forwarding servers is trusted for what they say of a
+  sender (ARC).
+- Whether the mail service's own division by customer is used beside
+  garam's stop.
+- An organization that has no domain.
