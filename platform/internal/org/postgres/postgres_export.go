@@ -12,7 +12,8 @@ import (
 
 var _ orgexport.Part = (*Store)(nil)
 
-// WriteExport implements orgexport.Part: the organization, who is in it, its teams and its projects.
+// WriteExport implements orgexport.Part: the organization, who is in
+// it, its teams and its projects.
 func (s *Store) WriteExport(ctx context.Context, org grn.GRN, w orgexport.Writer) error {
 	const op = "read an organization for its file"
 	var o []byte

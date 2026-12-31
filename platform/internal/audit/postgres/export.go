@@ -11,8 +11,9 @@ import (
 
 var _ orgexport.Part = (*EventStore)(nil)
 
-// WriteExport implements orgexport.Part: what was changed in an organization, what its connections
-// were used for and what its bots were given to sign in with.
+// WriteExport implements orgexport.Part: what was changed in an
+// organization, what its connections were used for and what its bots
+// were given to sign in with.
 func (s *EventStore) WriteExport(ctx context.Context, org grn.GRN, w orgexport.Writer) error {
 	const op = "read an organization's records for its file"
 	if err := orgexport.LineRows(ctx, w, orgexport.FolderRecords+"/changes.jsonl", func(ctx context.Context, after string) ([]orgexport.Row, error) {

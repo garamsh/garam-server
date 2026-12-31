@@ -11,8 +11,8 @@ import (
 
 var _ orgexport.Part = (*Store)(nil)
 
-// WriteExport implements orgexport.Part: the bots of an organization, how they look and what is
-// declared for them.
+// WriteExport implements orgexport.Part: the bots of an organization,
+// how they look and what is declared for them.
 func (s *Store) WriteExport(ctx context.Context, org grn.GRN, w orgexport.Writer) error {
 	const op = "read an organization's bots for its file"
 	if err := orgexport.ListRows(ctx, w, orgexport.FolderOrganization+"/bots.json", func(ctx context.Context, after string) ([]orgexport.Row, error) {

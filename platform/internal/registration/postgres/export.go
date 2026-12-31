@@ -11,8 +11,8 @@ import (
 
 var _ orgexport.Part = (*Store)(nil)
 
-// WriteExport implements orgexport.Part: the bots its members registered, and when their owners
-// opened what others wrote to them.
+// WriteExport implements orgexport.Part: the bots its members
+// registered, and when their owners opened what others wrote to them.
 func (s *Store) WriteExport(ctx context.Context, org grn.GRN, w orgexport.Writer) error {
 	const op = "read an organization's registered bots for its file"
 	if err := orgexport.ListRows(ctx, w, orgexport.FolderOrganization+"/registered-bots.json", func(ctx context.Context, after string) ([]orgexport.Row, error) {

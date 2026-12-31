@@ -19,8 +19,8 @@ import (
 
 var _ orgexport.Part = (*Store)(nil)
 
-// WriteExport implements orgexport.Part: each task with what was said of
-// it.
+// WriteExport implements orgexport.Part: each task with what was said
+// of it.
 func (s *Store) WriteExport(ctx context.Context, org grn.GRN, w orgexport.Writer) error {
 	page := func(ctx context.Context, after string) (ids []uuid.UUID, err error) {
 		from := uuid.Nil

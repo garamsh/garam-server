@@ -11,7 +11,8 @@ import (
 
 var _ orgexport.Part = (*Store)(nil)
 
-// WriteExport implements orgexport.Part: what is written about who is in an organization.
+// WriteExport implements orgexport.Part: what is written about who is
+// in an organization.
 func (s *Store) WriteExport(ctx context.Context, org grn.GRN, w orgexport.Writer) error {
 	const op = "read an organization's introductions for its file"
 	return orgexport.ListRows(ctx, w, orgexport.FolderOrganization+"/introductions.json", func(ctx context.Context, after string) ([]orgexport.Row, error) {

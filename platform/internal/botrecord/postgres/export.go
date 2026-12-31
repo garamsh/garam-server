@@ -11,7 +11,8 @@ import (
 
 var _ orgexport.Part = (*Store)(nil)
 
-// WriteExport implements orgexport.Part: the bots an organization has switched off.
+// WriteExport implements orgexport.Part: the bots an organization has
+// switched off.
 func (s *Store) WriteExport(ctx context.Context, org grn.GRN, w orgexport.Writer) error {
 	const op = "read which bots are off for an organization's file"
 	return orgexport.ListRows(ctx, w, orgexport.FolderOrganization+"/bot-switch-offs.json", func(ctx context.Context, after string) ([]orgexport.Row, error) {

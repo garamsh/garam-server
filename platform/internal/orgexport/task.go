@@ -12,6 +12,7 @@ const (
 	KindTaskQuestion = "task_question"
 	KindTaskAnswer   = "task_answer"
 	KindTaskComment  = "task_comment"
+	KindTaskRun      = "task_run"
 )
 
 // Task is a task as the file has it. Programs read these names
@@ -36,6 +37,10 @@ type Task struct {
 	Moves       []TaskMove     `json:"moves"`
 	Questions   []TaskQuestion `json:"questions"`
 	Comments    []TaskComment  `json:"comments"`
+	Runs        []TaskRun      `json:"runs,omitempty"`
+	// Document is the page of documents/ or trash/ that is the task, for
+	// one kept as a page. Its comments are beside that page.
+	Document string `json:"document,omitempty"`
 }
 
 // TaskMove is one thing that happened to a task. By is empty where garam
@@ -86,6 +91,14 @@ type TaskComment struct {
 	At       time.Time  `json:"at"`
 	EditedAt *time.Time `json:"editedAt,omitempty"`
 	Body     string     `json:"body"`
+}
+
+// TaskRun is what a bot did of a task it was given.
+type TaskRun struct {
+	Bot     string    `json:"bot"`
+	At      time.Time `json:"at"`
+	Outcome string    `json:"outcome"`
+	Note    string    `json:"note,omitempty"`
 }
 
 // WriteTask writes t as a file of its own.
