@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
+
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -117,6 +119,7 @@ func newCardWorld(t *testing.T, name string) cardWorld {
 		WithChat(w.chats).
 		WithChatCards(w.cards).
 		WithCowork(w.docs).
+		WithTasks(taskpg.New(keySpace(t, w.pool).Scoped(seal.Tasks))).
 		WithContacts(contact.NewService(contactpg.New(w.pool)), nil)
 	w.server = httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,

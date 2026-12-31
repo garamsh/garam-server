@@ -94,6 +94,20 @@ func (q *Queries) BotsOnDomain(ctx context.Context, arg BotsOnDomainParams) ([]s
 	return items, nil
 }
 
+const bumpSettings = `-- name: BumpSettings :exec
+UPDATE email_settings SET version = version + 1 WHERE org_grn = $1 AND bot_grn = $2
+`
+
+type BumpSettingsParams struct {
+	OrgGrn string
+	BotGrn string
+}
+
+func (q *Queries) BumpSettings(ctx context.Context, arg BumpSettingsParams) error {
+	_, err := q.db.Exec(ctx, bumpSettings, arg.OrgGrn, arg.BotGrn)
+	return err
+}
+
 const clearReaders = `-- name: ClearReaders :exec
 DELETE FROM email_readers WHERE org_grn = $1 AND bot_grn = $2
 `
@@ -168,7 +182,7 @@ func (q *Queries) DomainName(ctx context.Context, id pgtype.UUID) (string, error
 }
 
 const dueDomains = `-- name: DueDomains :many
-SELECT id, org_grn, name, proof, receives, records, state, changes, found, created_at, next_look_at, looked_at, pressed_at, lost_since, gone_since, unanswered_since, rival_id, rival_since, made_at_service FROM email_domains WHERE state <> 'ended' AND next_look_at <= $1
+SELECT id, org_grn, name, proof, receives, records, state, changes, found, created_at, next_look_at, looked_at, pressed_at, lost_since, gone_since, unanswered_since, rival_id, rival_since, made_at_service, org_gone FROM email_domains WHERE state <> 'ended' AND next_look_at <= $1
 ORDER BY next_look_at, id LIMIT $2
 `
 
@@ -206,6 +220,7 @@ func (q *Queries) DueDomains(ctx context.Context, arg DueDomainsParams) ([]Email
 			&i.RivalID,
 			&i.RivalSince,
 			&i.MadeAtService,
+			&i.OrgGone,
 		); err != nil {
 			return nil, err
 		}
@@ -243,7 +258,7 @@ func (q *Queries) GetDigestKey(ctx context.Context, orgGrn string) (GetDigestKey
 }
 
 const getDomain = `-- name: GetDomain :one
-SELECT id, org_grn, name, proof, receives, records, state, changes, found, created_at, next_look_at, looked_at, pressed_at, lost_since, gone_since, unanswered_since, rival_id, rival_since, made_at_service FROM email_domains WHERE id = $1 AND org_grn = $2
+SELECT id, org_grn, name, proof, receives, records, state, changes, found, created_at, next_look_at, looked_at, pressed_at, lost_since, gone_since, unanswered_since, rival_id, rival_since, made_at_service, org_gone FROM email_domains WHERE id = $1 AND org_grn = $2 AND NOT org_gone
 `
 
 type GetDomainParams struct {
@@ -274,6 +289,7 @@ func (q *Queries) GetDomain(ctx context.Context, arg GetDomainParams) (EmailDoma
 		&i.RivalID,
 		&i.RivalSince,
 		&i.MadeAtService,
+		&i.OrgGone,
 	)
 	return i, err
 }
@@ -520,7 +536,7 @@ func (q *Queries) InsertDomain(ctx context.Context, arg InsertDomainParams) erro
 }
 
 const listDomains = `-- name: ListDomains :many
-SELECT id, org_grn, name, proof, receives, records, state, changes, found, created_at, next_look_at, looked_at, pressed_at, lost_since, gone_since, unanswered_since, rival_id, rival_since, made_at_service FROM email_domains WHERE org_grn = $1 ORDER BY created_at DESC, id
+SELECT id, org_grn, name, proof, receives, records, state, changes, found, created_at, next_look_at, looked_at, pressed_at, lost_since, gone_since, unanswered_since, rival_id, rival_since, made_at_service, org_gone FROM email_domains WHERE org_grn = $1 AND NOT org_gone ORDER BY created_at DESC, id
 `
 
 func (q *Queries) ListDomains(ctx context.Context, orgGrn string) ([]EmailDomain, error) {
@@ -552,6 +568,7 @@ func (q *Queries) ListDomains(ctx context.Context, orgGrn string) ([]EmailDomain
 			&i.RivalID,
 			&i.RivalSince,
 			&i.MadeAtService,
+			&i.OrgGone,
 		); err != nil {
 			return nil, err
 		}
@@ -592,8 +609,43 @@ func (q *Queries) ListReaders(ctx context.Context, arg ListReadersParams) ([]str
 	return items, nil
 }
 
+const liveBot = `-- name: LiveBot :one
+SELECT (EXISTS (SELECT 1 FROM placed_bots p WHERE p.grn = $1::text AND p.org_grn = $2::text)
+    OR EXISTS (SELECT 1 FROM bots b WHERE b.grn = $1::text AND b.org_grn = $2::text))::boolean
+`
+
+type LiveBotParams struct {
+	BotGrn string
+	OrgGrn string
+}
+
+// LiveBot answers whether an organization's bot that no member registered
+// is there now.
+func (q *Queries) LiveBot(ctx context.Context, arg LiveBotParams) (bool, error) {
+	row := q.db.QueryRow(ctx, liveBot, arg.BotGrn, arg.OrgGrn)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const liveName = `-- name: LiveName :one
+SELECT EXISTS (SELECT 1 FROM email_domains WHERE org_grn = $1 AND name = $2 AND state <> 'ended')
+`
+
+type LiveNameParams struct {
+	OrgGrn string
+	Name   string
+}
+
+func (q *Queries) LiveName(ctx context.Context, arg LiveNameParams) (bool, error) {
+	row := q.db.QueryRow(ctx, liveName, arg.OrgGrn, arg.Name)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const lockDomain = `-- name: LockDomain :one
-SELECT id, org_grn, name, proof, receives, records, state, changes, found, created_at, next_look_at, looked_at, pressed_at, lost_since, gone_since, unanswered_since, rival_id, rival_since, made_at_service FROM email_domains WHERE id = $1 FOR UPDATE
+SELECT id, org_grn, name, proof, receives, records, state, changes, found, created_at, next_look_at, looked_at, pressed_at, lost_since, gone_since, unanswered_since, rival_id, rival_since, made_at_service, org_gone FROM email_domains WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockDomain(ctx context.Context, id pgtype.UUID) (EmailDomain, error) {
@@ -619,6 +671,7 @@ func (q *Queries) LockDomain(ctx context.Context, id pgtype.UUID) (EmailDomain, 
 		&i.RivalID,
 		&i.RivalSince,
 		&i.MadeAtService,
+		&i.OrgGone,
 	)
 	return i, err
 }
@@ -663,6 +716,21 @@ func (q *Queries) MayRead(ctx context.Context, arg MayReadParams) (bool, error) 
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const moveAddress = `-- name: MoveAddress :exec
+UPDATE email_addresses SET domain_id = $2 WHERE id = $1 AND org_grn = $3
+`
+
+type MoveAddressParams struct {
+	ID       pgtype.UUID
+	DomainID pgtype.UUID
+	OrgGrn   string
+}
+
+func (q *Queries) MoveAddress(ctx context.Context, arg MoveAddressParams) error {
+	_, err := q.db.Exec(ctx, moveAddress, arg.ID, arg.DomainID, arg.OrgGrn)
+	return err
 }
 
 const nameLive = `-- name: NameLive :one
@@ -731,7 +799,7 @@ func (q *Queries) PartyNames(ctx context.Context, arg PartyNamesParams) ([]Party
 }
 
 const pendingDomains = `-- name: PendingDomains :many
-SELECT id, org_grn, name, proof, receives, records, state, changes, found, created_at, next_look_at, looked_at, pressed_at, lost_since, gone_since, unanswered_since, rival_id, rival_since, made_at_service FROM email_domains WHERE name = $1 AND state = 'pending' ORDER BY created_at, id
+SELECT id, org_grn, name, proof, receives, records, state, changes, found, created_at, next_look_at, looked_at, pressed_at, lost_since, gone_since, unanswered_since, rival_id, rival_since, made_at_service, org_gone FROM email_domains WHERE name = $1 AND state = 'pending' ORDER BY created_at, id
 `
 
 func (q *Queries) PendingDomains(ctx context.Context, name string) ([]EmailDomain, error) {
@@ -763,6 +831,7 @@ func (q *Queries) PendingDomains(ctx context.Context, name string) ([]EmailDomai
 			&i.RivalID,
 			&i.RivalSince,
 			&i.MadeAtService,
+			&i.OrgGone,
 		); err != nil {
 			return nil, err
 		}
@@ -793,8 +862,33 @@ func (q *Queries) PressDomain(ctx context.Context, arg PressDomainParams) (int64
 	return result.RowsAffected(), nil
 }
 
+const recordEmailChange = `-- name: RecordEmailChange :exec
+INSERT INTO org_changes (org_grn, kind, item, before, after)
+VALUES ($1::text, 'organization', $2::text, $3::jsonb, $4::jsonb)
+`
+
+type RecordEmailChangeParams struct {
+	OrgGrn string
+	BotGrn string
+	Before []byte
+	After  []byte
+}
+
+// RecordEmailChange is the access log's line of a change of a bot's
+// email, in the change's transaction. Who made it is the connection's
+// garam.change.
+func (q *Queries) RecordEmailChange(ctx context.Context, arg RecordEmailChangeParams) error {
+	_, err := q.db.Exec(ctx, recordEmailChange,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.Before,
+		arg.After,
+	)
+	return err
+}
+
 const registrationOf = `-- name: RegistrationOf :one
-SELECT owner_grn, state FROM registered_bots WHERE grn = $1 AND org_grn = $2
+SELECT owner_grn, state FROM registered_bots WHERE grn = $1 AND org_grn = $2 FOR SHARE
 `
 
 type RegistrationOfParams struct {
@@ -838,6 +932,45 @@ func (q *Queries) SetSettings(ctx context.Context, arg SetSettingsParams) error 
 	return err
 }
 
+const shareDomain = `-- name: ShareDomain :one
+SELECT id, org_grn, name, proof, receives, records, state, changes, found, created_at, next_look_at, looked_at, pressed_at, lost_since, gone_since, unanswered_since, rival_id, rival_since, made_at_service, org_gone FROM email_domains WHERE id = $1 AND org_grn = $2 AND NOT org_gone FOR SHARE
+`
+
+type ShareDomainParams struct {
+	ID     pgtype.UUID
+	OrgGrn string
+}
+
+// ShareDomain is GetDomain that holds the row, so that the domain does
+// not end before an address on it is written.
+func (q *Queries) ShareDomain(ctx context.Context, arg ShareDomainParams) (EmailDomain, error) {
+	row := q.db.QueryRow(ctx, shareDomain, arg.ID, arg.OrgGrn)
+	var i EmailDomain
+	err := row.Scan(
+		&i.ID,
+		&i.OrgGrn,
+		&i.Name,
+		&i.Proof,
+		&i.Receives,
+		&i.Records,
+		&i.State,
+		&i.Changes,
+		&i.Found,
+		&i.CreatedAt,
+		&i.NextLookAt,
+		&i.LookedAt,
+		&i.PressedAt,
+		&i.LostSince,
+		&i.GoneSince,
+		&i.UnansweredSince,
+		&i.RivalID,
+		&i.RivalSince,
+		&i.MadeAtService,
+		&i.OrgGone,
+	)
+	return i, err
+}
+
 const team = `-- name: Team :one
 SELECT grn FROM groups WHERE org_grn = $1 AND grn = $2 FOR SHARE
 `
@@ -858,7 +991,9 @@ const unownedBots = `-- name: UnownedBots :many
 SELECT DISTINCT h.bot_grn FROM email_address_holders h
 WHERE h.org_grn = $1 AND h.held_until IS NULL AND h.bot_grn > $2::text
     AND NOT EXISTS (SELECT 1 FROM bot_answerers a WHERE a.org_grn = h.org_grn AND a.bot_grn = h.bot_grn)
-    AND NOT EXISTS (SELECT 1 FROM registered_bots r WHERE r.org_grn = h.org_grn AND r.grn = h.bot_grn AND r.state = 'active')
+    AND NOT EXISTS (SELECT 1 FROM registered_bots r
+        JOIN org_members m ON m.org_grn = r.org_grn AND m.user_grn = r.owner_grn AND m.suspended_at IS NULL
+        WHERE r.org_grn = h.org_grn AND r.grn = h.bot_grn AND r.state = 'active')
 ORDER BY h.bot_grn LIMIT $3::int
 `
 
@@ -869,7 +1004,8 @@ type UnownedBotsParams struct {
 }
 
 // UnownedBots are those that hold an address and have nobody who answers:
-// no name in bot_answerers and no active registration.
+// no name in bot_answerers and no active registration whose owner is
+// not suspended.
 func (q *Queries) UnownedBots(ctx context.Context, arg UnownedBotsParams) ([]string, error) {
 	rows, err := q.db.Query(ctx, unownedBots, arg.OrgGrn, arg.After, arg.Most)
 	if err != nil {

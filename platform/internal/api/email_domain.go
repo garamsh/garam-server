@@ -200,7 +200,20 @@ func emailDomainToAPI(d agentemail.Domain) apigen.EmailDomain {
 	records := []apigen.EmailRecord{}
 	add := func(purpose apigen.EmailRecordPurpose, list ...agentemail.Record) {
 		for _, record := range list {
-			records = append(records, apigen.EmailRecord{Type: record.Type, Name: record.Name, Value: record.Value, Purpose: &purpose})
+			one := apigen.EmailRecord{Type: record.Type, Name: record.Name, Value: record.Value, Purpose: &purpose}
+			if record.Priority != 0 {
+				one.Priority = &record.Priority
+			}
+			if d.Found != nil {
+				if found, seen := d.Found.Look(record); found != "" {
+					how := apigen.EmailRecordFound(found)
+					one.Found = &how
+					if len(seen) > 0 {
+						one.Seen = &seen
+					}
+				}
+			}
+			records = append(records, one)
 		}
 	}
 	add(apigen.EmailRecordProof, d.ProofRecord())

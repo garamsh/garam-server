@@ -232,7 +232,8 @@ func TestAgentEmail_TakesANameOffTheServiceWhenNobodyHasIt(t *testing.T) {
 	assert.True(t, w.domains.Has("agents.example"), "another row of the name is not ended")
 
 	require.NoError(t, deleteOrg(t.Context(), orgpg.New(w.pool), w.b))
-	assert.Equal(t, agentemail.StateEnded, w.state(second), "a deleted organization's domains end")
+	assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM email_domains WHERE id = $1 AND state = 'ended'`, second.ID),
+		"a deleted organization's domains end")
 	w.sweep(0)
 	assert.False(t, w.domains.Has("agents.example"))
 }

@@ -1,6 +1,7 @@
 package agentemail_test
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -77,4 +78,20 @@ func TestDecide(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, agentemail.Plan{Give: true}, plan)
+}
+
+func TestRecipients_RefusesTooManyReadersBeforeTheStore(t *testing.T) {
+	// A store that is asked would panic: there is none.
+	_, err := agentemail.NewRecipients(nil).Configure(t.Context(), grn.GRN{}, grn.GRN{}, agentemail.Request{Readers: readers(101)})
+
+	require.ErrorIs(t, err, agentemail.ErrReader)
+}
+
+// readers are n people.
+func readers(n int) []grn.GRN {
+	out := make([]grn.GRN, n)
+	for i := range out {
+		out[i] = grn.New(grn.RootOwner, "user", strconv.Itoa(i))
+	}
+	return out
 }

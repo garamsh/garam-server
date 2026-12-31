@@ -222,6 +222,11 @@ func (s *Recipients) Configure(ctx context.Context, org, bot grn.GRN, r Request)
 	}
 	slices.SortFunc(r.Readers, func(a, b grn.GRN) int { return strings.Compare(a.String(), b.String()) })
 	r.Readers = slices.Compact(r.Readers)
+	// Before the store, which asks after each under the organization's
+	// lock.
+	if len(r.Readers) > maxReaders {
+		return Settings{}, ErrReader
+	}
 	return s.repo.Configure(ctx, org, bot, r)
 }
 

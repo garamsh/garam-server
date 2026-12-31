@@ -46,6 +46,17 @@ func (s *Store) Connect(
 		if err := q.HoldConnecting(ctx); err != nil {
 			return err
 		}
+		// Before the limits, so that a retry is told why it is refused.
+		if err := q.HoldName(ctx, d.Name); err != nil {
+			return err
+		}
+		live, err := q.LiveName(ctx, db.LiveNameParams{OrgGrn: d.Org.String(), Name: d.Name})
+		if err != nil {
+			return err
+		}
+		if live {
+			return agentemail.ErrConnecting
+		}
 		of, err := q.CountLive(ctx, d.Org.String())
 		if err != nil {
 			return err
@@ -56,9 +67,6 @@ func (s *Store) Connect(
 		}
 		if of.Live >= agentemail.MaxLivePerOrg || of.Pending >= agentemail.MaxPendingPerOrg || all >= int64(maxPending) {
 			return agentemail.ErrLimit
-		}
-		if err := q.HoldName(ctx, d.Name); err != nil {
-			return err
 		}
 		made, err := q.MadeByGaram(ctx, d.Name)
 		if err != nil {

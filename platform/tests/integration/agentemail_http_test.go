@@ -3,6 +3,7 @@ package integration_test
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"testing"
 	"time"
@@ -11,12 +12,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
 	"github.com/garamsh/garam-server/platform/internal/agentemail/memory"
 	agentemailpg "github.com/garamsh/garam-server/platform/internal/agentemail/postgres"
+	"github.com/garamsh/garam-server/platform/internal/api"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
 	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
+	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 )
@@ -44,7 +48,7 @@ func newEmailHTTP(t *testing.T) *emailHTTP {
 		coworkHTTP: newCoworkHTTP(t), domains: memory.New(), now: time.Now(),
 		dns: &dns{txt: map[string][]string{}, cnames: map[string]string{}, mx: map[string]string{}},
 	}
-	p := connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), nil)
+	p := connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), func(cfg *pgxpool.Config) { cfg.PrepareConn = orgchange.Prepare })
 	h.p = p
 	h.service = agentemail.NewService(agentemailpg.New(p), h.domains, h.dns,
 		agentemail.Config{Own: "garam.test", MaxPending: 5}, func() time.Time { return h.now })
@@ -53,7 +57,15 @@ func newEmailHTTP(t *testing.T) *emailHTTP {
 		WithBotRuns(botrunpg.New(p)).
 		WithBotRecords(botrecordpg.New(p), botpg.New(p))
 	execSQL(t, p, `UPDATE org_members SET role = 'member' WHERE user_grn = 'grn:root/iam/user/bob'`)
-	execSQL(t, p, `INSERT INTO bot_identifiers (grn, kind) VALUES ('grn:acme/iam/bot/support', 'declared')`)
+	execSQL(t, p, `INSERT INTO bots (grn, org_grn, provisioning_state, runtime_state, created_at, updated_at)
+		VALUES ('grn:acme/iam/bot/support', $1, 'ready', 'unknown', now(), now())`, h.acme.String())
+	// As the server serves them, with the request's operation recorded.
+	served := httptest.NewServer(apigen.HandlerWithOptions(h.api, apigen.StdHTTPServerOptions{
+		ErrorHandlerFunc: api.BindingError,
+		Middlewares:      []apigen.MiddlewareFunc{api.Deprecations, api.RecordChanges},
+	}))
+	t.Cleanup(served.Close)
+	h.server = served
 	return h
 }
 

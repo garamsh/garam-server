@@ -120,6 +120,19 @@ func (s *Server) writeBotEmail(w http.ResponseWriter, r *http.Request, u *user.U
 		return
 	}
 	full := mayRead || mayConfigure
+	if !full {
+		// Who has no part in the email is told of the bot only where
+		// they may read bots at all.
+		may, err := s.allows(r, c, bot, org.ActionBotRead)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		if !may {
+			writeError(w, agentemail.ErrNoBot)
+			return
+		}
+	}
 	parties := slices.Clone(set.Readers)
 	if !set.Responsible.IsZero() {
 		parties = append(parties, set.Responsible)
@@ -187,7 +200,6 @@ func (s *Server) SetBotEmail(w http.ResponseWriter, r *http.Request, orgSlug api
 		writeError(w, err)
 		return
 	}
-	s.recordChange(r, o.String(), "bots", bot.String())
 	s.writeBotEmail(w, r, u, c, bot, set)
 }
 
@@ -248,7 +260,6 @@ func (s *Server) NameBotEmailResponsible(w http.ResponseWriter, r *http.Request,
 		writeError(w, err)
 		return
 	}
-	s.recordChange(r, o.String(), "bots", bot.String())
 	s.writeBotEmail(w, r, u, c, bot, set)
 }
 

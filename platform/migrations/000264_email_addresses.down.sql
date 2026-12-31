@@ -17,3 +17,13 @@ DROP TABLE email_settings;
 DROP TABLE email_address_holders;
 DROP TABLE email_addresses;
 DROP TABLE email_org_states;
+
+CREATE OR REPLACE FUNCTION email_domains_end_with_org() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE email_domains SET state = 'ended',
+        changes = changes || jsonb_build_array(jsonb_build_object('state', 'ended', 'at', now()))
+    WHERE org_grn = OLD.grn AND state <> 'ended';
+    RETURN OLD;
+END $$;
+
+ALTER TABLE email_domains DROP COLUMN org_gone;
