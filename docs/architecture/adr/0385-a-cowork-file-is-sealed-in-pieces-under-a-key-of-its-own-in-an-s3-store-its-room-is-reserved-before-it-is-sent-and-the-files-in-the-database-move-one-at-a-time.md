@@ -8,7 +8,9 @@
 > (decision 7: a file's bytes are sealed under a key of the file, which
 > the page's key seals) and
 > [ADR-0379](./0379-the-cowork-is-sealed-in-its-storage-layer-under-space-keys-openbao-wraps-an-outage-refuses-rather-than-stores-plaintext-and-a-worker-in-every-api-process-seals-the-rows-before-it.md)
-> (decisions 3 and 6, for a file's bytes)
+> (decisions 3 and 6, for a file's bytes); decision 3 amended by
+> [ADR-0479](./0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)
+> (a piece of a file whose size is not known yet)
 > Date: 2026-12-22
 
 garam's ADR 0387 has Cowork take any file, in parts, and says what a

@@ -36,6 +36,7 @@ ADR-0379, which follows the change that added it.
 - Secrets and key material
 - Cowork root key
 - Cowork file store
+- Garam staff access
 - Not established
 
 ## What it is
@@ -1159,6 +1160,26 @@ rest of the Cowork is untouched.
   newer release has sealed the files again. 000194 is taken back only
   while the store holds nothing, and neither is any migration before it.
   `garam cowork unseal` leaves the files as they are.
+
+## Garam staff access
+
+Decided, not built ([ADR-0479](./adr/0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)).
+An operator sets `GARAM_STAFF_READERS`, the accounts that are staff, only
+where each of these holds. With none set the routes do not exist and the
+console shows no such page.
+
+- [ ] Only the server's own identity may have the root key open
+      something. No person's identity and no other program's may.
+- [ ] Who may change that, or run a program as the server, does so by a
+      change another person approved. Its record is kept where neither
+      of the two can alter it.
+- [ ] Copies of the database hold sealed rows, and the root key is not
+      among them.
+- [ ] No log and no trace has a word of an organization's content.
+- [ ] Who went through this list, and when, is written down. It is gone
+      through again when one of these changes.
+
+`garam cowork unseal` is refused while the setting is there.
 
 ## Not established
 

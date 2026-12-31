@@ -487,6 +487,14 @@ GRNs carry the owning org in the organization segment, so a group or
 project role is scoped to that resource alone ([authz.md](./authz.md)
 §Role-derived statements).
 
+**Decided, not built: an owner downloads the company's data, and allows
+garam's staff to read** ([ADR-0479](./adr/0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)).
+`org_exports` has a row for each sealed file, which `serve api` makes
+from the parts each package writes. An owner who signed in within 10
+minutes prepares it and downloads it, for 3 days. `staff_grants` has what
+an owner allowed garam's staff to read and until when, 7 days at most.
+Without one the staff routes answer 404.
+
 ## Products
 
 An organization keeps the products it makes in `platform/internal/product`

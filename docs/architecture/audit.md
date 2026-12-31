@@ -87,6 +87,13 @@ credential events through `listCredentialEvents`
   changed instruction replaced is kept apart, for who may change the
   bot. `listBotChanges` reads it on `iam:audit.read`.
 
+- **Decided, not built: what garam's staff read is a line**
+  ([ADR-0479](./adr/0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)).
+  `staff_reads` has who, what and when for each answer of the staff
+  routes, committed before the answer and never changed or deleted but
+  with its organization. `listAccessLog` answers it. Preparing and
+  downloading the company's data are rows of `org_changes`.
+
 A message a bot posts by its delegated token records the owner it acted
 for beside the sender in the send event (`owner_grn`,
 [ADR-0374](./adr/0374-garams-own-routes-accept-a-bots-delegated-token-beside-a-proof-of-its-key-read-the-three-switches-on-every-request-and-ask-the-policy-service-with-the-owner-and-the-bot.md)).
