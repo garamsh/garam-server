@@ -407,7 +407,9 @@ bots and projects, and `/` goes to it. A section with no row of its own
 marks another's: People, Projects and Registered bots mark Members. A
 pressed row is marked at once and a screen's loading skeleton shows
 after 300 ms. Below 768 pixels the menu, with the organization at its
-head, is a sheet the bar opens.
+head, is a sheet the bar opens. An organization's screens drawn with the
+shared settings boxes take the frame's whole width there; a person's own
+settings keep their column.
 A member who manages nothing is offered no console and finds the
 organization's products in the settings. The
 org-scoped sections are declared in one place,

@@ -689,7 +689,7 @@ describe("agents", () => {
 
     await renderAgents();
 
-    const create = screen.getByRole("button", { name: "New bot" });
+    const create = screen.getByRole("button", { name: "Create bot" });
     expect(create).toHaveAttribute("aria-disabled", "true");
     expect(create).toHaveAccessibleDescription(
       "No policy lets you create bots.",
@@ -700,7 +700,7 @@ describe("agents", () => {
     // The control for the case above.
     await renderAgents();
 
-    expect(screen.getByRole("link", { name: "New bot" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Create bot" })).toHaveAttribute(
       "href",
       "/console/orgs/acme/agents/new",
     );
@@ -717,7 +717,7 @@ describe("agents", () => {
 
     expect(screen.getByText("No bots yet.")).toBeInTheDocument();
     // Once, in the empty state, and no filter or search over nothing.
-    expect(screen.getAllByRole("link", { name: "New bot" })).toHaveLength(1);
+    expect(screen.getAllByRole("link", { name: "Create bot" })).toHaveLength(1);
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
   });

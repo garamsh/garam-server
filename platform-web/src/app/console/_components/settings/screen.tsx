@@ -26,7 +26,14 @@ export function SettingsScreen({ children }: { children: React.ReactNode }) {
   const root = useShownRow(row, shown);
   return (
     <SettingsProvider env={env}>
-      <div ref={root}>{children}</div>
+      {/* An organization's screens take the frame's whole width
+        (console.css); a person's own settings keep their column. */}
+      <div
+        ref={root}
+        data-console-sheet={path.startsWith("/console/orgs/") ? "" : undefined}
+      >
+        {children}
+      </div>
     </SettingsProvider>
   );
 }
