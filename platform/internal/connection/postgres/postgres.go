@@ -263,6 +263,16 @@ func (s *Store) SetAllowList(ctx context.Context, org grn.GRN, name string, list
 				return err
 			}
 		}
+		if !list.All {
+			listed := make([]string, len(list.Bots))
+			for i, b := range list.Bots {
+				listed[i] = b.String()
+			}
+			if err := q.DeleteBotsOffTheList(ctx, db.DeleteBotsOffTheListParams{
+				OrgGrn: org.String(), Name: name, Listed: listed}); err != nil {
+				return err
+			}
+		}
 		return record(ctx, q, org, name, connection.EventAllowListChanged, actor.String())
 	})
 	if errors.Is(err, connection.ErrNotFound) || errors.Is(err, connection.ErrAllowList) {

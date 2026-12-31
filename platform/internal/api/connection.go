@@ -3,11 +3,14 @@ package api
 import (
 	"net/http"
 	"net/url"
+	"slices"
 	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -79,9 +82,26 @@ func (s *Server) ListConnections(w http.ResponseWriter, r *http.Request, orgSlug
 		writeError(w, err)
 		return
 	}
+	detail, err := s.connectionDetail(r, orgSlug, u)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var given map[string][]connection.GivenBot
+	if detail {
+		if given, err = s.connections.GivenBots(r.Context(), orgGRN(orgSlug)); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
 	out := apigen.ConnectionList{Connections: make([]apigen.Connection, 0, len(records))}
 	for _, rec := range records {
-		out.Connections = append(out.Connections, connectionToAPI(rec))
+		c := connectionToAPI(rec)
+		if detail {
+			c.Account = optional(rec.Account)
+			c.GivenBots = givenToAPI(rec, given[rec.Name])
+		}
+		out.Connections = append(out.Connections, c)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -205,8 +225,48 @@ func connectionToAPI(rec connection.Record) apigen.Connection {
 	for _, b := range rec.AllowList.Bots {
 		bots = append(bots, b.String())
 	}
-	return apigen.Connection{Name: rec.Name, Provider: rec.Provider, Scopes: nonNil(rec.Scopes),
+	var tools *bool
+	if rec.Called {
+		tools = &rec.Called
+	}
+	return apigen.Connection{Tools: tools, Name: rec.Name, Provider: rec.Provider, Scopes: nonNil(rec.Scopes),
 		ConnectedBy: rec.ConnectedBy, ConnectedAt: rec.ConnectedAt.UTC().Truncate(time.Microsecond),
 		Status:    apigen.ConnectionStatus(rec.Status),
 		AllowList: apigen.ConnectionAllowList{AllBots: rec.AllowList.All, Bots: bots}}
+}
+
+// connectionDetail reports whether u is told which account a connection
+// acts as and which bots were given it: who holds iam:org.update or
+// iam:bot.configure on the organization.
+func (s *Server) connectionDetail(r *http.Request, orgSlug apigen.Org, u *user.User) (bool, error) {
+	c, err := s.callerIn(r, orgGRN(orgSlug), u)
+	if err != nil {
+		return false, err
+	}
+	for _, action := range []string{org.ActionOrgUpdate, org.ActionBotConfigure} {
+		if !u.OnBehalfOf.IsZero() && !slices.Contains(u.Scope, action) {
+			continue
+		}
+		allowed, err := s.allows(r.WithContext(policydecision.AsProbe(r.Context())), c, orgGRN(orgSlug), action)
+		if err != nil || allowed {
+			return allowed, err
+		}
+	}
+	return false, nil
+}
+
+// givenToAPI is the bots given rec of those its list allows.
+func givenToAPI(rec connection.Record, given []connection.GivenBot) *[]apigen.GivenBot {
+	out := []apigen.GivenBot{}
+	for _, g := range given {
+		if !connection.Allows(rec, g.Bot) {
+			continue
+		}
+		b := apigen.GivenBot{Bot: g.Bot.String()}
+		if rec.Called {
+			b.Value = optional(string(g.Value))
+		}
+		out = append(out, b)
+	}
+	return &out
 }

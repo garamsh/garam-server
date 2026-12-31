@@ -28,6 +28,9 @@ import (
 // store keeps them, and the issuances recorded, without the audit
 // record of changes or a cluster's placements.
 type memConnections struct {
+	// The bots' connections and answerers are the Postgres store's to
+	// test; a route here that reached one would panic.
+	connection.Store
 	mu      sync.Mutex
 	flows   map[string]connection.Flow
 	records map[string]connection.Record
@@ -38,6 +41,16 @@ type memConnections struct {
 func newMemConnections() *memConnections {
 	return &memConnections{flows: map[string]connection.Flow{}, records: map[string]connection.Record{},
 		sealed: map[string]connection.Sealed{}}
+}
+
+func (m *memConnections) GivenBots(context.Context, grn.GRN) (map[string][]connection.GivenBot, error) {
+	return nil, nil
+}
+
+// Given answers as though every listed bot was given the connection, as
+// the migration leaves those there were.
+func (m *memConnections) Given(context.Context, grn.GRN, string, grn.GRN) (bool, error) {
+	return true, nil
 }
 
 func connectionKey(org grn.GRN, name string) string { return org.String() + "/" + name }

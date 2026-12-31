@@ -401,7 +401,8 @@ func (s *Service) SetAllowList(ctx context.Context, org grn.GRN, name string, li
 // the issuing call has decided from the caller's credential that bot
 // is the one asking: ErrNotFound where the organization holds no such
 // connection, ErrNotAllowed where its allow list does not name bot,
-// and as AccessToken otherwise.
+// and as AccessToken otherwise. ErrNotAllowed too where bot was not
+// given the connection.
 func (s *Service) AccessTokenFor(ctx context.Context, org grn.GRN, name string, bot grn.GRN) (Token, error) {
 	r, _, err := s.store.Get(ctx, org, name)
 	if err != nil {
@@ -414,6 +415,14 @@ func (s *Service) AccessTokenFor(ctx context.Context, org grn.GRN, name string, 
 		return Token{}, ErrNotAllowed
 	}
 	if !Allows(r, bot) {
+		return Token{}, ErrNotAllowed
+	}
+	// The list says the bot may have it, and this row that it does.
+	given, err := s.store.Given(ctx, org, name, bot)
+	if err != nil {
+		return Token{}, err
+	}
+	if !given {
 		return Token{}, ErrNotAllowed
 	}
 	return s.tokenFor(ctx, r, "")

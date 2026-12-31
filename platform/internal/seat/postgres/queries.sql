@@ -277,6 +277,14 @@ INSERT INTO connection_allowed_bots (org_grn, name, bot_grn)
 SELECT c.org_grn, c.name, @bot_grn::text FROM connections c WHERE c.org_grn = @org_grn AND c.name = @name
 ON CONFLICT DO NOTHING;
 
+-- name: GiveBotConnection :exec
+INSERT INTO connection_bots (org_grn, name, bot_grn, value)
+SELECT c.org_grn, c.name, @bot_grn::text,
+    coalesce((SELECT r.value FROM bot_seat_rights r
+              WHERE r.seat_grn = @seat_grn AND r.kind = 'app_connection' AND r.resource = c.name), 'allow')
+FROM connections c WHERE c.org_grn = @org_grn AND c.name = @name
+ON CONFLICT DO NOTHING;
+
 -- name: GiveRole :exec
 INSERT INTO bot_seat_roles (policy_id, request_id, right_id, org_grn, bot_grn, resource, role, by_grn)
 VALUES (@policy_id, @request_id, @right_id, @org_grn, @bot_grn, @resource, @role, @by_grn);

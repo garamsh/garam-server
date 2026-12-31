@@ -233,6 +233,12 @@ func (t step) giveOne(ctx context.Context, q db.BotSeatRequest, bot, by grn.GRN,
 		_, err = t.q.GiveProject(ctx, db.GiveProjectParams{OrgGrn: t.org.String(), Grn: r.Resource, BotGrn: bot.String()})
 	case seat.RightAppConnection:
 		_, err = t.q.GiveConnection(ctx, db.GiveConnectionParams{OrgGrn: t.org.String(), Name: r.Resource, BotGrn: bot.String()})
+		if err == nil {
+			// The allow list says the bot may have it, and this row that
+			// it does (ADR-0477 decision 4).
+			err = t.q.GiveBotConnection(ctx, db.GiveBotConnectionParams{
+				OrgGrn: t.org.String(), Name: r.Resource, BotGrn: bot.String(), SeatGrn: q.SeatGrn})
+		}
 	case seat.RightPage:
 		return documentpg.GivePage(ctx, t.tx, t.org, by, bot, r.Resource, document.ShareRole(r.Role))
 	case seat.RightRole:

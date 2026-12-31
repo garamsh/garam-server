@@ -249,6 +249,15 @@ func (s *connectionStack) connect(t *testing.T, name, provider string) connectio
 	return rec
 }
 
+// give gives each bot the connection, which its allow list must have.
+func (s *connectionStack) give(t *testing.T, name string, bots ...grn.GRN) {
+	t.Helper()
+	for _, b := range bots {
+		_, err := s.service.SetBotConnection(context.Background(), s.acme, name, b, connection.ValueAllow, s.ada)
+		require.NoError(t, err)
+	}
+}
+
 // TestConnection_ConnectsRenewsAndIssuesOnlyToAnAllowedBot holds ADR
 // 0342 against Postgres and a provider: a connection is made by the
 // code with PKCE, by the deployment's client and by one registered for
@@ -291,6 +300,10 @@ func TestConnection_ConnectsRenewsAndIssuesOnlyToAnAllowedBot(t *testing.T) {
 	_, err = s.service.SetAllowList(ctx, s.acme, "tracker", connection.AllowList{Bots: []grn.GRN{allowed}}, s.ada)
 	require.NoError(t, err)
 
+	_, err = s.service.AccessTokenFor(ctx, s.acme, "tracker", allowed)
+	assert.ErrorIs(t, err, connection.ErrNotAllowed, "a listed bot that was not given the connection is refused")
+	s.give(t, "tracker", allowed)
+
 	first, err := s.service.AccessTokenFor(ctx, s.acme, "tracker", allowed)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"api.tracker.example"}, first.Hosts)
@@ -319,6 +332,7 @@ func TestConnection_ConnectsRenewsAndIssuesOnlyToAnAllowedBot(t *testing.T) {
 
 	_, err = s.service.SetAllowList(ctx, s.acme, "tracker", connection.AllowList{All: true}, s.ada)
 	require.NoError(t, err)
+	s.give(t, "tracker", other)
 	_, err = s.service.AccessTokenFor(ctx, s.acme, "tracker", other)
 	assert.NoError(t, err, "every bot of the organization, where the list says all")
 

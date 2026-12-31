@@ -5,11 +5,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -35,6 +39,8 @@ const (
 	// 5 cuts one.
 	maxTools      = 128
 	maxToolsBytes = 1 << 20
+	// maxDigits bounds how long a number of a schema is.
+	maxDigits = 100
 	// keepWithin bounds keeping what a renewal was answered.
 	keepWithin = 5 * time.Second
 	// callWithin bounds a call, the wait for the connection's lock
@@ -241,8 +247,8 @@ func (s *Service) readAsConnected(ctx context.Context, org grn.GRN, name string)
 }
 
 // cutTools keeps tools in order up to 128 and 1 MiB, leaving out each
-// that TOOLS-1 refuses or whose schema holds a NUL, which the database
-// does not take. Control and direction characters leave descriptions.
+// that TOOLS-1 refuses or whose schema the database does not take.
+// Control and direction characters leave descriptions.
 func cutTools(tools []Tool) []Tool {
 	out := []Tool{}
 	seen := map[string]bool{}
@@ -255,7 +261,7 @@ func cutTools(tools []Tool) []Tool {
 			Type string `json:"type"`
 		}
 		if !toolNamePattern.MatchString(t.Name) || seen[t.Name] ||
-			json.Unmarshal(t.InputSchema, &schema) != nil || schema.Type != "object" || holdsNUL(t.InputSchema) {
+			json.Unmarshal(t.InputSchema, &schema) != nil || schema.Type != "object" || !storable(t.InputSchema) {
 			continue
 		}
 		t.Description = strings.Map(printed, t.Description)
@@ -270,18 +276,75 @@ func cutTools(tools []Tool) []Tool {
 	return out
 }
 
-// holdsNUL reports whether a key or a text of document holds a NUL.
-func holdsNUL(document json.RawMessage) bool {
+// storable reports whether the database takes document as it is: it
+// refuses a NUL, half of a surrogate pair, a number past its range and
+// bytes that are no UTF-8, and one such value would keep a whole list
+// from being stored.
+func storable(document json.RawMessage) bool {
+	if !utf8.Valid(document) || halfSurrogate(document) {
+		return false
+	}
 	d := json.NewDecoder(bytes.NewReader(document))
+	d.UseNumber()
 	for {
 		token, err := d.Token()
 		if err != nil {
-			return false
+			return errors.Is(err, io.EOF)
 		}
-		if text, ok := token.(string); ok && strings.ContainsRune(text, 0) {
-			return true
+		switch v := token.(type) {
+		case string:
+			if strings.ContainsRune(v, 0) {
+				return false
+			}
+		case json.Number:
+			if !inRange(string(v)) {
+				return false
+			}
 		}
 	}
+}
+
+// inRange holds a number to what a float holds, well inside what the
+// database does.
+func inRange(number string) bool {
+	f, err := strconv.ParseFloat(number, 64)
+	// A zero with a digit of its own elsewhere underflowed, or has an
+	// exponent the database refuses even for a zero.
+	return err == nil && len(number) <= maxDigits && (f != 0 || !strings.ContainsAny(number, "123456789"))
+}
+
+// halfSurrogate reports whether document escapes one half of a surrogate
+// pair alone. A backslash is only inside a text of a JSON document.
+func halfSurrogate(document []byte) bool {
+	for i := 0; i < len(document)-1; i++ {
+		if document[i] != '\\' {
+			continue
+		}
+		r := escaped(document[i:])
+		switch {
+		case r < 0:
+			i++
+		case !utf16.IsSurrogate(r):
+			i += 5
+		case utf16.DecodeRune(r, escaped(document[i+6:])) == unicode.ReplacementChar:
+			return true
+		default:
+			i += 11
+		}
+	}
+	return false
+}
+
+// escaped is the code unit of the \uXXXX at the start of b, or -1.
+func escaped(b []byte) rune {
+	if len(b) < 6 || b[0] != '\\' || b[1] != 'u' {
+		return -1
+	}
+	n, err := strconv.ParseUint(string(b[2:6]), 16, 16)
+	if err != nil {
+		return -1
+	}
+	return rune(n)
 }
 
 // printed drops a control or direction character, and keeps the line

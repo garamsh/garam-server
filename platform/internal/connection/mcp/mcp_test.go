@@ -491,3 +491,32 @@ func TestTools_EndAListThatNeverEnds(t *testing.T) {
 	assert.Len(t, tools, 1000)
 	assert.Equal(t, 2, pages)
 }
+
+// TestTools_ReadEachSchemaAsTheServiceSentIt: a number no float holds
+// does not cost the rest of the list, and a schema is not rewritten.
+func TestTools_ReadEachSchemaAsTheServiceSentIt(t *testing.T) {
+	s := newService(t)
+	s.list = func(w http.ResponseWriter, _ *http.Request, id json.RawMessage) {
+		s.mu.Lock()
+		first := !strings.Contains(s.bodies[len(s.bodies)-1], `"cursor":"2"`)
+		s.mu.Unlock()
+		page := `[{"name":"last","inputSchema":{"type":"object"}}]`
+		if first {
+			page = `[{"name":"huge","inputSchema":{"type":"object","maximum":1e200000}},` +
+				`{"name":"half","inputSchema":{"type":"object","title":"\ud800"},"annotations":{"readOnlyHint":true}}],` +
+				`"nextCursor":"2"`
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"jsonrpc":"2.0","id":`+string(id)+`,"result":{"resultType":"complete","tools":`+
+			page+`}}`)
+	}
+
+	tools, err := caller(s).Tools(context.Background(), s.endpoint())
+
+	require.NoError(t, err)
+	require.Len(t, tools, 3)
+	assert.Equal(t, `{"type":"object","maximum":1e200000}`, string(tools[0].InputSchema))
+	assert.Equal(t, `{"type":"object","title":"\ud800"}`, string(tools[1].InputSchema))
+	assert.True(t, tools[1].Reads)
+	assert.Equal(t, "last", tools[2].Name)
+}

@@ -176,3 +176,67 @@ WHERE t.org_grn = @org_grn AND t.name = @name
 -- name: ReleaseConnectionTools :exec
 UPDATE connection_tools SET claimed_at = @released_to::timestamptz
 WHERE org_grn = @org_grn AND name = @name AND claimed_at = @claimed::timestamptz;
+
+-- The connections of a bot's organization whose list has the bot, and
+-- what it was given of each, by name.
+-- name: ListBotConnections :many
+SELECT c.name, c.provider, c.status, c.account, c.called, b.value
+FROM connections c
+LEFT JOIN connection_bots b ON b.org_grn = c.org_grn AND b.name = c.name AND b.bot_grn = @bot_grn::text
+WHERE c.org_grn = @org_grn
+  AND (c.allow_all_bots OR EXISTS (SELECT 1 FROM connection_allowed_bots a
+                                   WHERE a.org_grn = c.org_grn AND a.name = c.name AND a.bot_grn = @bot_grn::text))
+ORDER BY c.name;
+
+-- Every bot given a connection of the organization, of those a bots
+-- row, a live Bot declaration or an active registration still holds.
+-- name: ListGivenBots :many
+SELECT g.name, g.bot_grn, g.value
+FROM connection_bots g
+WHERE g.org_grn = @org_grn
+  AND (EXISTS (SELECT 1 FROM bots b WHERE b.grn = g.bot_grn AND b.org_grn = g.org_grn)
+       OR EXISTS (SELECT 1 FROM placed_bots p
+                  WHERE p.grn = g.bot_grn AND p.id = grn_id(g.bot_grn) AND p.org_grn = g.org_grn)
+       OR EXISTS (SELECT 1 FROM registered_bots r
+                  WHERE r.grn = g.bot_grn AND r.org_grn = g.org_grn AND r.state = 'active'))
+ORDER BY g.name, g.bot_grn;
+
+-- name: IsBotGiven :one
+SELECT EXISTS (SELECT 1 FROM connection_bots
+    WHERE org_grn = @org_grn AND name = @name AND bot_grn = @bot_grn);
+
+-- Held until the transaction ends, so that two connections of one
+-- service are not given to a bot at once.
+-- name: LockBotConnections :exec
+SELECT pg_advisory_xact_lock(hashtextextended('connection_bots ' || @bot_grn::text, 0));
+
+-- name: PutBotConnection :exec
+INSERT INTO connection_bots (org_grn, name, bot_grn, value, set_by)
+VALUES (@org_grn, @name, @bot_grn, @value, @set_by)
+ON CONFLICT (org_grn, name, bot_grn) DO UPDATE
+SET value = excluded.value, set_by = excluded.set_by, set_at = now()
+WHERE connection_bots.value <> excluded.value;
+
+-- name: DeleteBotConnection :exec
+DELETE FROM connection_bots WHERE org_grn = @org_grn AND name = @name AND bot_grn = @bot_grn;
+
+-- Takes the connection from the bots its list no longer has.
+-- name: DeleteBotsOffTheList :exec
+DELETE FROM connection_bots b
+WHERE b.org_grn = @org_grn AND b.name = @name AND NOT b.bot_grn = ANY(@listed::text[]);
+
+-- The owner of the bot's active registration with the organization,
+-- where it has one.
+-- name: RegistrationOwner :one
+SELECT owner_grn FROM registered_bots WHERE grn = @bot_grn AND org_grn = @org_grn::text AND state = 'active';
+
+-- An active member, held until the transaction ends so that a
+-- suspension or removal waits for what names them.
+-- name: LockActiveMember :one
+SELECT u.nickname FROM org_members m JOIN users u ON u.grn = m.user_grn
+WHERE m.org_grn = @org_grn AND m.user_grn = @user_grn AND m.suspended_at IS NULL
+FOR SHARE OF m;
+
+-- name: GetMemberNickname :one
+SELECT u.nickname FROM org_members m JOIN users u ON u.grn = m.user_grn
+WHERE m.org_grn = @org_grn AND m.user_grn = @user_grn AND m.suspended_at IS NULL;

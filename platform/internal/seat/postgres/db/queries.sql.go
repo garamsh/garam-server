@@ -398,6 +398,32 @@ func (q *Queries) Fill(ctx context.Context, arg FillParams) error {
 	return err
 }
 
+const giveBotConnection = `-- name: GiveBotConnection :exec
+INSERT INTO connection_bots (org_grn, name, bot_grn, value)
+SELECT c.org_grn, c.name, $1::text,
+    coalesce((SELECT r.value FROM bot_seat_rights r
+              WHERE r.seat_grn = $2 AND r.kind = 'app_connection' AND r.resource = c.name), 'allow')
+FROM connections c WHERE c.org_grn = $3 AND c.name = $4
+ON CONFLICT DO NOTHING
+`
+
+type GiveBotConnectionParams struct {
+	BotGrn  string
+	SeatGrn string
+	OrgGrn  string
+	Name    string
+}
+
+func (q *Queries) GiveBotConnection(ctx context.Context, arg GiveBotConnectionParams) error {
+	_, err := q.db.Exec(ctx, giveBotConnection,
+		arg.BotGrn,
+		arg.SeatGrn,
+		arg.OrgGrn,
+		arg.Name,
+	)
+	return err
+}
+
 const giveConnection = `-- name: GiveConnection :execrows
 INSERT INTO connection_allowed_bots (org_grn, name, bot_grn)
 SELECT c.org_grn, c.name, $1::text FROM connections c WHERE c.org_grn = $2 AND c.name = $3

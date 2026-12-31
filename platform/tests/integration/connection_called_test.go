@@ -172,6 +172,10 @@ func TestConnection_ACalledServicesTokenIsHandedToNoGateway(t *testing.T) {
 		require.NoError(t, err)
 	}
 
+	for _, name := range []string{"called", "tracker"} {
+		_, err := s.service.SetBotConnection(ctx, s.acme, name, bot, connection.ValueAllow, s.ada)
+		require.NoError(t, err)
+	}
 	_, err := s.service.AccessTokenFor(ctx, s.acme, "called", bot)
 	assert.ErrorIs(t, err, connection.ErrNotAllowed)
 	_, err = s.service.AccessTokenFor(ctx, s.acme, "tracker", bot)
@@ -354,15 +358,13 @@ func TestConnection_KeepsNoMoreOfAListThanABotTakes(t *testing.T) {
 	assert.True(t, tools[0].Reads)
 	assert.Equal(t, "t0", tools[1].Name)
 
-	nul := tool("nul", false)
-	nul.InputSchema = json.RawMessage(`{"type":"object","description":"a\u0000b"}`)
 	marked := tool("marked", false)
 	marked.Description = "a\x00b\x1b\u202ec\n\td"
-	s.caller.tools = []connection.Tool{nul, marked}
+	s.caller.tools = []connection.Tool{marked}
 	s.connect(t, "called", "called")
 	tools, err = s.service.Tools(ctx, s.acme, "called")
 	require.NoError(t, err)
-	require.Equal(t, []string{"marked"}, toolNames(tools), "the database takes no NUL")
+	require.Equal(t, []string{"marked"}, toolNames(tools))
 	assert.Equal(t, "abc\n\td", tools[0].Description)
 
 	big := tool("big", false)
@@ -372,6 +374,54 @@ func TestConnection_KeepsNoMoreOfAListThanABotTakes(t *testing.T) {
 	tools, err = s.service.Tools(ctx, s.acme, "called")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"first"}, toolNames(tools), "a list ends at 1 MiB")
+}
+
+// TestConnection_LeavesOutOnlyTheToolTheDatabaseRefuses: one value the
+// database does not take would keep the whole list from being stored.
+func TestConnection_LeavesOutOnlyTheToolTheDatabaseRefuses(t *testing.T) {
+	ctx := context.Background()
+	s := newCalledStack(t)
+	for name, value := range map[string]string{
+		"a NUL":                     `"a\u0000b"`,
+		"a high surrogate alone":    `"\ud800"`,
+		"a low surrogate alone":     `"a\udc00"`,
+		"two high surrogates":       `"\ud800\ud800"`,
+		"a number past the range":   `1e200000`,
+		"a number below the range":  `1e-200000`,
+		"a zero of a huge exponent": `0.0e-200000`,
+		"a number of many digits":   strings.Repeat("9", 200000),
+		"bytes that are no UTF-8":   "\"\xff\"",
+	} {
+		t.Run(name, func(t *testing.T) {
+			unstorable := tool("unstorable", false)
+			unstorable.InputSchema = json.RawMessage(`{"type":"object","default":` + value + `}`)
+			s.caller.tools = []connection.Tool{unstorable, tool("kept", false)}
+			s.connect(t, "called", "called")
+
+			tools, err := s.service.Tools(ctx, s.acme, "called")
+
+			require.NoError(t, err)
+			assert.Equal(t, []string{"kept"}, toolNames(tools))
+		})
+	}
+	for name, value := range map[string]string{
+		"a surrogate pair": `"\ud83d\ude00"`,
+		"an escaped slash": `"\\ud800 \n"`,
+		"a large number":   `1.7e308`,
+		"a zero":           `0.0`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			storable := tool("storable", false)
+			storable.InputSchema = json.RawMessage(`{"type":"object","default":` + value + `}`)
+			s.caller.tools = []connection.Tool{storable}
+			s.connect(t, "called", "called")
+
+			tools, err := s.service.Tools(ctx, s.acme, "called")
+
+			require.NoError(t, err)
+			assert.Equal(t, []string{"storable"}, toolNames(tools))
+		})
+	}
 }
 
 // TestConnection_RenewsOnceForCallsRefusedTogether holds ADR 0477
@@ -549,20 +599,20 @@ func TestConnection_SendsNoTokenOfAnotherConnecting(t *testing.T) {
 	}
 }
 
-// swapping runs swap after the first read of a connection, between the
-// decision made on it and the reading of its token.
+// swapping runs swap once a bot is read as given a connection, between
+// the decision made on it and the reading of its token.
 type swapping struct {
 	connection.Store
 	swap func()
 }
 
-func (s *swapping) Get(ctx context.Context, org grn.GRN, name string) (connection.Record, connection.Sealed, error) {
-	r, sealed, err := s.Store.Get(ctx, org, name)
+func (s *swapping) Given(ctx context.Context, org grn.GRN, name string, bot grn.GRN) (bool, error) {
+	given, err := s.Store.Given(ctx, org, name, bot)
 	if swap := s.swap; swap != nil {
 		s.swap = nil
 		swap()
 	}
-	return r, sealed, err
+	return given, err
 }
 
 // TestConnection_IssuesNoTokenOfAnotherConnecting holds that a gateway
@@ -574,6 +624,7 @@ func TestConnection_IssuesNoTokenOfAnotherConnecting(t *testing.T) {
 	s.connect(t, "app", "tracker")
 	_, err := s.service.SetAllowList(ctx, s.acme, "app", connection.AllowList{All: true}, s.ada)
 	require.NoError(t, err)
+	s.give(t, "app", bot)
 	store := &swapping{Store: connectionpg.New(s.pool)}
 	issuing := connection.NewService(store, s.cfg)
 	store.swap = func() { s.reconnectAs(t, "app", "called") }

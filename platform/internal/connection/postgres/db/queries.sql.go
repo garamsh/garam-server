@@ -68,6 +68,38 @@ func (q *Queries) CountConnections(ctx context.Context, orgGrn string) (int64, e
 	return count, err
 }
 
+const deleteBotConnection = `-- name: DeleteBotConnection :exec
+DELETE FROM connection_bots WHERE org_grn = $1 AND name = $2 AND bot_grn = $3
+`
+
+type DeleteBotConnectionParams struct {
+	OrgGrn string
+	Name   string
+	BotGrn string
+}
+
+func (q *Queries) DeleteBotConnection(ctx context.Context, arg DeleteBotConnectionParams) error {
+	_, err := q.db.Exec(ctx, deleteBotConnection, arg.OrgGrn, arg.Name, arg.BotGrn)
+	return err
+}
+
+const deleteBotsOffTheList = `-- name: DeleteBotsOffTheList :exec
+DELETE FROM connection_bots b
+WHERE b.org_grn = $1 AND b.name = $2 AND NOT b.bot_grn = ANY($3::text[])
+`
+
+type DeleteBotsOffTheListParams struct {
+	OrgGrn string
+	Name   string
+	Listed []string
+}
+
+// Takes the connection from the bots its list no longer has.
+func (q *Queries) DeleteBotsOffTheList(ctx context.Context, arg DeleteBotsOffTheListParams) error {
+	_, err := q.db.Exec(ctx, deleteBotsOffTheList, arg.OrgGrn, arg.Name, arg.Listed)
+	return err
+}
+
 const deleteConnection = `-- name: DeleteConnection :execrows
 DELETE FROM connections
 WHERE org_grn = $1 AND name = $2
@@ -208,6 +240,23 @@ func (q *Queries) GetConnectionTools(ctx context.Context, arg GetConnectionTools
 	return i, err
 }
 
+const getMemberNickname = `-- name: GetMemberNickname :one
+SELECT u.nickname FROM org_members m JOIN users u ON u.grn = m.user_grn
+WHERE m.org_grn = $1 AND m.user_grn = $2 AND m.suspended_at IS NULL
+`
+
+type GetMemberNicknameParams struct {
+	OrgGrn  string
+	UserGrn string
+}
+
+func (q *Queries) GetMemberNickname(ctx context.Context, arg GetMemberNicknameParams) (string, error) {
+	row := q.db.QueryRow(ctx, getMemberNickname, arg.OrgGrn, arg.UserGrn)
+	var nickname string
+	err := row.Scan(&nickname)
+	return nickname, err
+}
+
 const getTokenPlacement = `-- name: GetTokenPlacement :one
 SELECT i.org_grn,
        EXISTS (SELECT 1 FROM placed_bots p
@@ -342,6 +391,77 @@ func (q *Queries) InsertConnectionTokenEvent(ctx context.Context, arg InsertConn
 	return err
 }
 
+const isBotGiven = `-- name: IsBotGiven :one
+SELECT EXISTS (SELECT 1 FROM connection_bots
+    WHERE org_grn = $1 AND name = $2 AND bot_grn = $3)
+`
+
+type IsBotGivenParams struct {
+	OrgGrn string
+	Name   string
+	BotGrn string
+}
+
+func (q *Queries) IsBotGiven(ctx context.Context, arg IsBotGivenParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isBotGiven, arg.OrgGrn, arg.Name, arg.BotGrn)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const listBotConnections = `-- name: ListBotConnections :many
+SELECT c.name, c.provider, c.status, c.account, c.called, b.value
+FROM connections c
+LEFT JOIN connection_bots b ON b.org_grn = c.org_grn AND b.name = c.name AND b.bot_grn = $1::text
+WHERE c.org_grn = $2
+  AND (c.allow_all_bots OR EXISTS (SELECT 1 FROM connection_allowed_bots a
+                                   WHERE a.org_grn = c.org_grn AND a.name = c.name AND a.bot_grn = $1::text))
+ORDER BY c.name
+`
+
+type ListBotConnectionsParams struct {
+	BotGrn string
+	OrgGrn string
+}
+
+type ListBotConnectionsRow struct {
+	Name     string
+	Provider string
+	Status   string
+	Account  pgtype.Text
+	Called   bool
+	Value    pgtype.Text
+}
+
+// The connections of a bot's organization whose list has the bot, and
+// what it was given of each, by name.
+func (q *Queries) ListBotConnections(ctx context.Context, arg ListBotConnectionsParams) ([]ListBotConnectionsRow, error) {
+	rows, err := q.db.Query(ctx, listBotConnections, arg.BotGrn, arg.OrgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListBotConnectionsRow
+	for rows.Next() {
+		var i ListBotConnectionsRow
+		if err := rows.Scan(
+			&i.Name,
+			&i.Provider,
+			&i.Status,
+			&i.Account,
+			&i.Called,
+			&i.Value,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listConnectionAllowedBots = `-- name: ListConnectionAllowedBots :many
 SELECT a.name, a.bot_grn
 FROM connection_allowed_bots a
@@ -462,6 +582,77 @@ func (q *Queries) ListConnections(ctx context.Context, orgGrn string) ([]ListCon
 	return items, nil
 }
 
+const listGivenBots = `-- name: ListGivenBots :many
+SELECT g.name, g.bot_grn, g.value
+FROM connection_bots g
+WHERE g.org_grn = $1
+  AND (EXISTS (SELECT 1 FROM bots b WHERE b.grn = g.bot_grn AND b.org_grn = g.org_grn)
+       OR EXISTS (SELECT 1 FROM placed_bots p
+                  WHERE p.grn = g.bot_grn AND p.id = grn_id(g.bot_grn) AND p.org_grn = g.org_grn)
+       OR EXISTS (SELECT 1 FROM registered_bots r
+                  WHERE r.grn = g.bot_grn AND r.org_grn = g.org_grn AND r.state = 'active'))
+ORDER BY g.name, g.bot_grn
+`
+
+type ListGivenBotsRow struct {
+	Name   string
+	BotGrn string
+	Value  string
+}
+
+// Every bot given a connection of the organization, of those a bots
+// row, a live Bot declaration or an active registration still holds.
+func (q *Queries) ListGivenBots(ctx context.Context, orgGrn string) ([]ListGivenBotsRow, error) {
+	rows, err := q.db.Query(ctx, listGivenBots, orgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListGivenBotsRow
+	for rows.Next() {
+		var i ListGivenBotsRow
+		if err := rows.Scan(&i.Name, &i.BotGrn, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockActiveMember = `-- name: LockActiveMember :one
+SELECT u.nickname FROM org_members m JOIN users u ON u.grn = m.user_grn
+WHERE m.org_grn = $1 AND m.user_grn = $2 AND m.suspended_at IS NULL
+FOR SHARE OF m
+`
+
+type LockActiveMemberParams struct {
+	OrgGrn  string
+	UserGrn string
+}
+
+// An active member, held until the transaction ends so that a
+// suspension or removal waits for what names them.
+func (q *Queries) LockActiveMember(ctx context.Context, arg LockActiveMemberParams) (string, error) {
+	row := q.db.QueryRow(ctx, lockActiveMember, arg.OrgGrn, arg.UserGrn)
+	var nickname string
+	err := row.Scan(&nickname)
+	return nickname, err
+}
+
+const lockBotConnections = `-- name: LockBotConnections :exec
+SELECT pg_advisory_xact_lock(hashtextextended('connection_bots ' || $1::text, 0))
+`
+
+// Held until the transaction ends, so that two connections of one
+// service are not given to a bot at once.
+func (q *Queries) LockBotConnections(ctx context.Context, botGrn string) error {
+	_, err := q.db.Exec(ctx, lockBotConnections, botGrn)
+	return err
+}
+
 const lockConnection = `-- name: LockConnection :one
 SELECT org_grn, name, provider, scopes, connected_by, connected_at, status, client_id,
     sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots,
@@ -557,6 +748,33 @@ func (q *Queries) OrgHoldsBot(ctx context.Context, arg OrgHoldsBotParams) (bool,
 	return held, err
 }
 
+const putBotConnection = `-- name: PutBotConnection :exec
+INSERT INTO connection_bots (org_grn, name, bot_grn, value, set_by)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (org_grn, name, bot_grn) DO UPDATE
+SET value = excluded.value, set_by = excluded.set_by, set_at = now()
+WHERE connection_bots.value <> excluded.value
+`
+
+type PutBotConnectionParams struct {
+	OrgGrn string
+	Name   string
+	BotGrn string
+	Value  string
+	SetBy  pgtype.Text
+}
+
+func (q *Queries) PutBotConnection(ctx context.Context, arg PutBotConnectionParams) error {
+	_, err := q.db.Exec(ctx, putBotConnection,
+		arg.OrgGrn,
+		arg.Name,
+		arg.BotGrn,
+		arg.Value,
+		arg.SetBy,
+	)
+	return err
+}
+
 const putConnectionTools = `-- name: PutConnectionTools :exec
 UPDATE connection_tools t
 SET tools = $1, read_at = $2::timestamptz, claimed_at = NULL
@@ -582,6 +800,24 @@ func (q *Queries) PutConnectionTools(ctx context.Context, arg PutConnectionTools
 		arg.Number,
 	)
 	return err
+}
+
+const registrationOwner = `-- name: RegistrationOwner :one
+SELECT owner_grn FROM registered_bots WHERE grn = $1 AND org_grn = $2::text AND state = 'active'
+`
+
+type RegistrationOwnerParams struct {
+	BotGrn string
+	OrgGrn string
+}
+
+// The owner of the bot's active registration with the organization,
+// where it has one.
+func (q *Queries) RegistrationOwner(ctx context.Context, arg RegistrationOwnerParams) (string, error) {
+	row := q.db.QueryRow(ctx, registrationOwner, arg.BotGrn, arg.OrgGrn)
+	var owner_grn string
+	err := row.Scan(&owner_grn)
+	return owner_grn, err
 }
 
 const releaseConnectionTools = `-- name: ReleaseConnectionTools :exec
