@@ -208,6 +208,12 @@ var tableOwners = map[string]map[string]companyData{
 		"org_mail":            out(outChat),
 		"org_mail_recipients": out(outChat),
 	},
+	"orgexport": {
+		"org_export_object_deletions": out(outBook),
+		"org_export_passed":           out(outExport),
+		"org_export_pieces":           out(outExport),
+		"org_exports":                 out(outExport),
+	},
 	"photo": {
 		"user_photos": out(outOwn),
 	},
@@ -291,6 +297,7 @@ var tableOwners = map[string]map[string]companyData{
 // The reasons more than one table is out for.
 const (
 	outChat    = "chats and messages are left out"
+	outExport  = "the file itself, and how it is made"
 	outRunning = "the state of a process or a delivery, not something the company made"
 	outDevice  = "of a person's own devices"
 	outErrand  = "what an errand's bot asked its owner alone, and the run that asked"

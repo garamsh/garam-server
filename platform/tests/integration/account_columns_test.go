@@ -154,6 +154,7 @@ operators: registered_by
 org_chat_reads: conversation
 org_chat_settings: conversation
 org_deletions: member_grns
+org_exports: asked_by
 org_mail: sender_grn subject body subject_sealed body_sealed
 org_messages: sender_grn recipient_grn body body_sealed request_id
 org_work_items: assignee_grn given_by_grn title context
@@ -311,6 +312,8 @@ operators: grn org_grn name description control_endpoint manager_grn
 org_chat_reads: org_grn
 org_chat_settings: org_grn
 org_deletions: org_grn confirmation
+org_export_passed: kind item_id
+org_exports: org_grn state file_key
 org_mail: org_grn
 org_members: org_grn
 org_messages: org_grn

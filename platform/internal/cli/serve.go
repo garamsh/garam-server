@@ -455,6 +455,7 @@ func serveAPI(cmd *cobra.Command) error {
 	// The objects of replaced, removed and erased photos are deleted
 	// (ADR-0457).
 	photos := photo.NewService(photopg.New(pool, documents), files.Store)
+	defer makeOrgExports(ctx, pool, documents.Scoped(seal.Exports), files, orgpg.New(pool))()
 	srv.WithPhotos(photos).WithPhotoUploads(photoUploads && files.Store != nil)
 	go photo.SweepEvery(ctx, photos, photo.Cleared, func(err error) {
 		obs.logger.Warn("old photos were not removed", slog.String("error", err.Error()))

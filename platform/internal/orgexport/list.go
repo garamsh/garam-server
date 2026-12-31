@@ -1,6 +1,7 @@
 package orgexport
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 
@@ -60,9 +61,9 @@ func WriteObject(w Writer, name string, v any) error {
 
 // WriteLine writes v as one line to to.
 func WriteLine(to io.Writer, v any) error {
-	line, err := json.Marshal(v)
+	line, err := encode(v, "", "")
 	if err != nil {
-		return errorx.Wrap(err, "write a value of an export", errorx.KindInternal)
+		return err
 	}
 	_, err = to.Write(append(line, '\n'))
 	return err
@@ -70,10 +71,22 @@ func WriteLine(to io.Writer, v any) error {
 
 // writeJSON writes v indented, every line but the first behind prefix.
 func writeJSON(to io.Writer, v any, prefix string) error {
-	out, err := json.MarshalIndent(v, prefix, "  ")
+	out, err := encode(v, prefix, "  ")
 	if err != nil {
-		return errorx.Wrap(err, "write a value of an export", errorx.KindInternal)
+		return err
 	}
 	_, err = to.Write(out)
 	return err
+}
+
+// encode is v as JSON with its text as it was written.
+func encode(v any, prefix, indent string) ([]byte, error) {
+	var out bytes.Buffer
+	to := json.NewEncoder(&out)
+	to.SetEscapeHTML(false)
+	to.SetIndent(prefix, indent)
+	if err := to.Encode(v); err != nil {
+		return nil, errorx.Wrap(err, "write a value of an export", errorx.KindInternal)
+	}
+	return bytes.TrimSuffix(out.Bytes(), []byte("\n")), nil
 }

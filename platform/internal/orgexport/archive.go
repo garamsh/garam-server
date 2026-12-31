@@ -187,8 +187,12 @@ func readme(parts []string, from, to time.Time, passed int) string {
 	}
 	leftOut, leftOutKorean := "", ""
 	if passed > 0 {
-		leftOut = fmt.Sprintf("%d items could not be included. %s names the first %d of them.\n\n", passed, manifestName, min(passed, MaxPassed))
-		leftOutKorean = fmt.Sprintf("%d개를 넣지 못했습니다. 그 가운데 처음 %d개가 %s에 적혀 있습니다.\n\n", passed, min(passed, MaxPassed), manifestName)
+		items := "items"
+		if passed == 1 {
+			items = "item"
+		}
+		leftOut = fmt.Sprintf("%d %s could not be included. See \"leftOutItems\" in %s, which names at most %d.\n\n", passed, items, manifestName, MaxPassed)
+		leftOutKorean = fmt.Sprintf("%d개를 넣지 못했습니다. %s의 \"leftOutItems\"에 최대 %d개까지 적혀 있습니다.\n\n", passed, manifestName, MaxPassed)
 	}
 	between := [2]string{from.Format(time.RFC3339), to.Format(time.RFC3339)}
 	return fmt.Sprintf(`Company data

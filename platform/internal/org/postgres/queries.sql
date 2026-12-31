@@ -598,3 +598,34 @@ WHERE user_grn = $1 AND address_hash IS NOT NULL AND NOT address_relayed;
 UPDATE invitations SET accepted_at = NULL
 WHERE token_hash = sqlc.arg('token_hash') AND accepted_by IS NULL
   AND accepted_at = sqlc.arg('claimed_at');
+
+-- The rows of an organization's own file (ADR-0479 decision 4), a page
+-- at a time.
+-- name: ExportOrg :one
+SELECT name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month,
+    cowork_default_role, errands, bot_internet, bot_hosts
+FROM orgs WHERE grn = @org_grn;
+
+-- name: ExportMembers :many
+SELECT m.user_grn, u.nickname, m.role, m.created_at, m.suspended_at
+FROM org_members m JOIN users u ON u.grn = m.user_grn
+WHERE m.org_grn = @org_grn AND m.user_grn > @after::text
+ORDER BY m.user_grn LIMIT @most;
+
+-- name: ExportGroups :many
+SELECT g.grn, g.name, g.parent_grn, g.contact_grn, g.roles, g.policies, g.created_at, g.updated_at,
+    (SELECT coalesce(jsonb_agg(jsonb_build_object('id', m.member_grn, 'joinedAt', m.joined_at) ORDER BY m.member_grn), '[]')
+     FROM group_members m WHERE m.group_grn = g.grn)::jsonb AS members,
+    (SELECT coalesce(jsonb_agg(jsonb_build_object('on', a.resource_grn, 'role', a.role, 'grantedBy', a.granted_by,
+        'grantedAt', a.granted_at) ORDER BY a.resource_grn), '[]')
+     FROM group_grants a WHERE a.group_grn = g.grn)::jsonb AS grants
+FROM groups g
+WHERE g.org_grn = @org_grn AND g.grn > @after::text
+ORDER BY g.grn LIMIT @most;
+
+-- name: ExportProjects :many
+SELECT p.grn, p.name, p.roles, p.policies, p.created_at, p.updated_at,
+    ARRAY(SELECT m.member_grn FROM project_members m WHERE m.project_grn = p.grn ORDER BY m.member_grn)::text[] AS members
+FROM projects p
+WHERE p.org_grn = @org_grn AND p.grn > @after::text
+ORDER BY p.grn LIMIT @most;
