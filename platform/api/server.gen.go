@@ -46,6 +46,7 @@ const (
 	AccessLogActorGaram   AccessLogActorKind = "garam"
 	AccessLogActorMachine AccessLogActorKind = "machine"
 	AccessLogActorPerson  AccessLogActorKind = "person"
+	AccessLogActorStaff   AccessLogActorKind = "staff"
 	AccessLogActorUnknown AccessLogActorKind = "unknown"
 )
 
@@ -59,6 +60,8 @@ func (e AccessLogActorKind) Valid() bool {
 	case AccessLogActorMachine:
 		return true
 	case AccessLogActorPerson:
+		return true
+	case AccessLogActorStaff:
 		return true
 	case AccessLogActorUnknown:
 		return true
@@ -84,6 +87,7 @@ const (
 	AccessLogKindRules        AccessLogKind = "rules"
 	AccessLogKindSeats        AccessLogKind = "seats"
 	AccessLogKindSkills       AccessLogKind = "skills"
+	AccessLogKindStaff        AccessLogKind = "staff"
 	AccessLogKindTasks        AccessLogKind = "tasks"
 	AccessLogKindTeams        AccessLogKind = "teams"
 )
@@ -120,6 +124,8 @@ func (e AccessLogKind) Valid() bool {
 	case AccessLogKindSeats:
 		return true
 	case AccessLogKindSkills:
+		return true
+	case AccessLogKindStaff:
 		return true
 	case AccessLogKindTasks:
 		return true
@@ -468,9 +474,11 @@ func (e BotAccessBodyTarget) Valid() bool {
 
 // Defines values for BotAutomationOffBecause.
 const (
+	BotAutomationEmailOff       BotAutomationOffBecause = "email_off"
 	BotAutomationMakerLeft      BotAutomationOffBecause = "maker_left"
 	BotAutomationMakerMayNot    BotAutomationOffBecause = "maker_may_not"
 	BotAutomationMakerSuspended BotAutomationOffBecause = "maker_suspended"
+	BotAutomationNotResponsible BotAutomationOffBecause = "not_responsible"
 	BotAutomationNotShown       BotAutomationOffBecause = "not_shown"
 	BotAutomationSubscription   BotAutomationOffBecause = "subscription"
 )
@@ -478,11 +486,15 @@ const (
 // Valid indicates whether the value is a known member of the BotAutomationOffBecause enum.
 func (e BotAutomationOffBecause) Valid() bool {
 	switch e {
+	case BotAutomationEmailOff:
+		return true
 	case BotAutomationMakerLeft:
 		return true
 	case BotAutomationMakerMayNot:
 		return true
 	case BotAutomationMakerSuspended:
+		return true
+	case BotAutomationNotResponsible:
 		return true
 	case BotAutomationNotShown:
 		return true
@@ -556,6 +568,24 @@ func (e BotAvailabilityStatus) Valid() bool {
 	case BotAvailabilityStatusTrue:
 		return true
 	case BotAvailabilityStatusUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BotConnectionSettingsValue.
+const (
+	BotConnectionAllow BotConnectionSettingsValue = "allow"
+	BotConnectionAsk   BotConnectionSettingsValue = "ask"
+)
+
+// Valid indicates whether the value is a known member of the BotConnectionSettingsValue enum.
+func (e BotConnectionSettingsValue) Valid() bool {
+	switch e {
+	case BotConnectionAllow:
+		return true
+	case BotConnectionAsk:
 		return true
 	default:
 		return false
@@ -770,6 +800,7 @@ func (e BotRunEndingHow) Valid() bool {
 const (
 	BotRunAutomation BotRunKind = "automation"
 	BotRunChat       BotRunKind = "chat"
+	BotRunEmail      BotRunKind = "email"
 	BotRunGiven      BotRunKind = "given"
 	BotRunOwner      BotRunKind = "owner"
 	BotRunWait       BotRunKind = "wait"
@@ -781,6 +812,8 @@ func (e BotRunKind) Valid() bool {
 	case BotRunAutomation:
 		return true
 	case BotRunChat:
+		return true
+	case BotRunEmail:
 		return true
 	case BotRunGiven:
 		return true
@@ -1228,6 +1261,30 @@ func (e ConnectionStatus) Valid() bool {
 	case ConnectionStatusConnected:
 		return true
 	case ConnectionStatusReconnectNeeded:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ConnectionCallAnswerPress.
+const (
+	ConnectionPressAllow     ConnectionCallAnswerPress = "allow"
+	ConnectionPressDeny      ConnectionCallAnswerPress = "deny"
+	ConnectionPressEnd       ConnectionCallAnswerPress = "end"
+	ConnectionPressSendAgain ConnectionCallAnswerPress = "send_again"
+)
+
+// Valid indicates whether the value is a known member of the ConnectionCallAnswerPress enum.
+func (e ConnectionCallAnswerPress) Valid() bool {
+	switch e {
+	case ConnectionPressAllow:
+		return true
+	case ConnectionPressDeny:
+		return true
+	case ConnectionPressEnd:
+		return true
+	case ConnectionPressSendAgain:
 		return true
 	default:
 		return false
@@ -2434,6 +2491,249 @@ func (e DeviceTokenRequestGrantType) Valid() bool {
 	}
 }
 
+// Defines values for EmailDirection.
+const (
+	EmailIn  EmailDirection = "in"
+	EmailOut EmailDirection = "out"
+)
+
+// Valid indicates whether the value is a known member of the EmailDirection enum.
+func (e EmailDirection) Valid() bool {
+	switch e {
+	case EmailIn:
+		return true
+	case EmailOut:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EmailAddressKind.
+const (
+	EmailAddressForwarded  EmailAddressKind = "forwarded"
+	EmailAddressForwarding EmailAddressKind = "forwarding"
+	EmailAddressOwn        EmailAddressKind = "own"
+)
+
+// Valid indicates whether the value is a known member of the EmailAddressKind enum.
+func (e EmailAddressKind) Valid() bool {
+	switch e {
+	case EmailAddressForwarded:
+		return true
+	case EmailAddressForwarding:
+		return true
+	case EmailAddressOwn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EmailDomainBlockedBy.
+const (
+	EmailDomainOtherMail  EmailDomainBlockedBy = "other_mail"
+	EmailDomainOtherValue EmailDomainBlockedBy = "other_value"
+)
+
+// Valid indicates whether the value is a known member of the EmailDomainBlockedBy enum.
+func (e EmailDomainBlockedBy) Valid() bool {
+	switch e {
+	case EmailDomainOtherMail:
+		return true
+	case EmailDomainOtherValue:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EmailDomainState.
+const (
+	EmailDomainConnected EmailDomainState = "connected"
+	EmailDomainDoubted   EmailDomainState = "doubted"
+	EmailDomainEnded     EmailDomainState = "ended"
+	EmailDomainPending   EmailDomainState = "pending"
+	EmailDomainStopped   EmailDomainState = "stopped"
+)
+
+// Valid indicates whether the value is a known member of the EmailDomainState enum.
+func (e EmailDomainState) Valid() bool {
+	switch e {
+	case EmailDomainConnected:
+		return true
+	case EmailDomainDoubted:
+		return true
+	case EmailDomainEnded:
+		return true
+	case EmailDomainPending:
+		return true
+	case EmailDomainStopped:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EmailRecordFound.
+const (
+	EmailRecordAbsent EmailRecordFound = "absent"
+	EmailRecordRight  EmailRecordFound = "right"
+	EmailRecordWrong  EmailRecordFound = "wrong"
+)
+
+// Valid indicates whether the value is a known member of the EmailRecordFound enum.
+func (e EmailRecordFound) Valid() bool {
+	switch e {
+	case EmailRecordAbsent:
+		return true
+	case EmailRecordRight:
+		return true
+	case EmailRecordWrong:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EmailRecordPurpose.
+const (
+	EmailRecordProof     EmailRecordPurpose = "proof"
+	EmailRecordReceiving EmailRecordPurpose = "receiving"
+	EmailRecordSending   EmailRecordPurpose = "sending"
+	EmailRecordSigning   EmailRecordPurpose = "signing"
+)
+
+// Valid indicates whether the value is a known member of the EmailRecordPurpose enum.
+func (e EmailRecordPurpose) Valid() bool {
+	switch e {
+	case EmailRecordProof:
+		return true
+	case EmailRecordReceiving:
+		return true
+	case EmailRecordSending:
+		return true
+	case EmailRecordSigning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EmailSendAnswerAnswer.
+const (
+	EmailAnswerEnd       EmailSendAnswerAnswer = "end"
+	EmailAnswerRefuse    EmailSendAnswerAnswer = "refuse"
+	EmailAnswerSend      EmailSendAnswerAnswer = "send"
+	EmailAnswerSendAgain EmailSendAnswerAnswer = "send_again"
+)
+
+// Valid indicates whether the value is a known member of the EmailSendAnswerAnswer enum.
+func (e EmailSendAnswerAnswer) Valid() bool {
+	switch e {
+	case EmailAnswerEnd:
+		return true
+	case EmailAnswerRefuse:
+		return true
+	case EmailAnswerSend:
+		return true
+	case EmailAnswerSendAgain:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EmailSendPolicy.
+const (
+	EmailSendAllow EmailSendPolicy = "allow"
+	EmailSendAsk   EmailSendPolicy = "ask"
+)
+
+// Valid indicates whether the value is a known member of the EmailSendPolicy enum.
+func (e EmailSendPolicy) Valid() bool {
+	switch e {
+	case EmailSendAllow:
+		return true
+	case EmailSendAsk:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EmailSendState.
+const (
+	EmailSendDelayed  EmailSendState = "delayed"
+	EmailSendEnded    EmailSendState = "ended"
+	EmailSendFailed   EmailSendState = "failed"
+	EmailSendLapsed   EmailSendState = "lapsed"
+	EmailSendRefused  EmailSendState = "refused"
+	EmailSendReturned EmailSendState = "returned"
+	EmailSendSending  EmailSendState = "sending"
+	EmailSendSent     EmailSendState = "sent"
+	EmailSendUnclear  EmailSendState = "unclear"
+	EmailSendWaiting  EmailSendState = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the EmailSendState enum.
+func (e EmailSendState) Valid() bool {
+	switch e {
+	case EmailSendDelayed:
+		return true
+	case EmailSendEnded:
+		return true
+	case EmailSendFailed:
+		return true
+	case EmailSendLapsed:
+		return true
+	case EmailSendRefused:
+		return true
+	case EmailSendReturned:
+		return true
+	case EmailSendSending:
+		return true
+	case EmailSendSent:
+		return true
+	case EmailSendUnclear:
+		return true
+	case EmailSendWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EmailWaitReason.
+const (
+	EmailWaitAlwaysAsk      EmailWaitReason = "always_ask"
+	EmailWaitAttachment     EmailWaitReason = "attachment"
+	EmailWaitNotSender      EmailWaitReason = "not_sender"
+	EmailWaitReadOthers     EmailWaitReason = "read_others"
+	EmailWaitReplyToDiffers EmailWaitReason = "reply_to_differs"
+	EmailWaitSenderUnknown  EmailWaitReason = "sender_unknown"
+)
+
+// Valid indicates whether the value is a known member of the EmailWaitReason enum.
+func (e EmailWaitReason) Valid() bool {
+	switch e {
+	case EmailWaitAlwaysAsk:
+		return true
+	case EmailWaitAttachment:
+		return true
+	case EmailWaitNotSender:
+		return true
+	case EmailWaitReadOthers:
+		return true
+	case EmailWaitReplyToDiffers:
+		return true
+	case EmailWaitSenderUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ErrandAskDraftKind.
 const (
 	ErrandAskCopy     ErrandAskDraftKind = "copy"
@@ -2766,6 +3066,7 @@ func (e InboxRowTurn) Valid() bool {
 
 // Defines values for InboxRowKind.
 const (
+	InboxCompany  InboxRowKind = "company"
 	InboxEvent    InboxRowKind = "event"
 	InboxMail     InboxRowKind = "mail"
 	InboxQuestion InboxRowKind = "question"
@@ -2776,6 +3077,8 @@ const (
 // Valid indicates whether the value is a known member of the InboxRowKind enum.
 func (e InboxRowKind) Valid() bool {
 	switch e {
+	case InboxCompany:
+		return true
 	case InboxEvent:
 		return true
 	case InboxMail:
@@ -2806,6 +3109,99 @@ func (e InboxSenderStanding) Valid() bool {
 	case InboxSenderOutOfOrg:
 		return true
 	case InboxSenderUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for InboxSubjectCompany.
+const (
+	InboxEmailDomainAsked   InboxSubjectCompany = "email_domain_asked"
+	InboxEmailDomainEnded   InboxSubjectCompany = "email_domain_ended"
+	InboxEmailDomainMXGone  InboxSubjectCompany = "email_domain_mx_gone"
+	InboxEmailDomainStopped InboxSubjectCompany = "email_domain_stopped"
+	InboxEmailReported      InboxSubjectCompany = "email_reported"
+	InboxEmailStopped       InboxSubjectCompany = "email_stopped"
+	InboxEmailUnowned       InboxSubjectCompany = "email_unowned"
+	InboxExportAsked        InboxSubjectCompany = "export_asked"
+	InboxExportDownloaded   InboxSubjectCompany = "export_downloaded"
+	InboxExportFailed       InboxSubjectCompany = "export_failed"
+	InboxStaffAllowed       InboxSubjectCompany = "staff_allowed"
+	InboxStaffChanged       InboxSubjectCompany = "staff_changed"
+	InboxStaffEnded         InboxSubjectCompany = "staff_ended"
+)
+
+// Valid indicates whether the value is a known member of the InboxSubjectCompany enum.
+func (e InboxSubjectCompany) Valid() bool {
+	switch e {
+	case InboxEmailDomainAsked:
+		return true
+	case InboxEmailDomainEnded:
+		return true
+	case InboxEmailDomainMXGone:
+		return true
+	case InboxEmailDomainStopped:
+		return true
+	case InboxEmailReported:
+		return true
+	case InboxEmailStopped:
+		return true
+	case InboxEmailUnowned:
+		return true
+	case InboxExportAsked:
+		return true
+	case InboxExportDownloaded:
+		return true
+	case InboxExportFailed:
+		return true
+	case InboxStaffAllowed:
+		return true
+	case InboxStaffChanged:
+		return true
+	case InboxStaffEnded:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for InboxSubjectConnectionNotice.
+const (
+	InboxConnectionAccountChanged InboxSubjectConnectionNotice = "account_changed"
+	InboxConnectionConnectorLeft  InboxSubjectConnectionNotice = "connector_left"
+	InboxConnectionNobodyAnswers  InboxSubjectConnectionNotice = "nobody_answers"
+)
+
+// Valid indicates whether the value is a known member of the InboxSubjectConnectionNotice enum.
+func (e InboxSubjectConnectionNotice) Valid() bool {
+	switch e {
+	case InboxConnectionAccountChanged:
+		return true
+	case InboxConnectionConnectorLeft:
+		return true
+	case InboxConnectionNobodyAnswers:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for InboxSubjectEmailNotice.
+const (
+	InboxEmailReaderAdded        InboxSubjectEmailNotice = "reader_added"
+	InboxEmailResponsibleChanged InboxSubjectEmailNotice = "responsible_changed"
+	InboxEmailUnreadable         InboxSubjectEmailNotice = "unreadable"
+)
+
+// Valid indicates whether the value is a known member of the InboxSubjectEmailNotice enum.
+func (e InboxSubjectEmailNotice) Valid() bool {
+	switch e {
+	case InboxEmailReaderAdded:
+		return true
+	case InboxEmailResponsibleChanged:
+		return true
+	case InboxEmailUnreadable:
 		return true
 	default:
 		return false
@@ -2859,21 +3255,39 @@ func (e InboxSubjectMove) Valid() bool {
 
 // Defines values for InboxSubjectType.
 const (
-	InboxOfCard     InboxSubjectType = "card"
-	InboxOfComment  InboxSubjectType = "comment"
-	InboxOfEvent    InboxSubjectType = "event"
-	InboxOfMail     InboxSubjectType = "mail"
-	InboxOfMove     InboxSubjectType = "move"
-	InboxOfQuestion InboxSubjectType = "question"
-	InboxOfRequest  InboxSubjectType = "request"
+	InboxOfCall             InboxSubjectType = "call"
+	InboxOfCard             InboxSubjectType = "card"
+	InboxOfComment          InboxSubjectType = "comment"
+	InboxOfCompany          InboxSubjectType = "company"
+	InboxOfConnectionNotice InboxSubjectType = "connection_notice"
+	InboxOfEmail            InboxSubjectType = "email"
+	InboxOfEmailNotice      InboxSubjectType = "email_notice"
+	InboxOfEmailSend        InboxSubjectType = "email_send"
+	InboxOfEvent            InboxSubjectType = "event"
+	InboxOfMail             InboxSubjectType = "mail"
+	InboxOfMove             InboxSubjectType = "move"
+	InboxOfQuestion         InboxSubjectType = "question"
+	InboxOfRequest          InboxSubjectType = "request"
 )
 
 // Valid indicates whether the value is a known member of the InboxSubjectType enum.
 func (e InboxSubjectType) Valid() bool {
 	switch e {
+	case InboxOfCall:
+		return true
 	case InboxOfCard:
 		return true
 	case InboxOfComment:
+		return true
+	case InboxOfCompany:
+		return true
+	case InboxOfConnectionNotice:
+		return true
+	case InboxOfEmail:
+		return true
+	case InboxOfEmailNotice:
+		return true
+	case InboxOfEmailSend:
 		return true
 	case InboxOfEvent:
 		return true
@@ -3073,6 +3487,30 @@ const (
 func (e IssuerKeyUse) Valid() bool {
 	switch e {
 	case Sig:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for KeptSecretOperation.
+const (
+	KeptSecretCreateInstance                   KeptSecretOperation = "createInstance"
+	KeptSecretCreateInvitation                 KeptSecretOperation = "createInvitation"
+	KeptSecretIssueOperatorKey                 KeptSecretOperation = "issueOperatorKey"
+	KeptSecretReissueInstanceRegistrationToken KeptSecretOperation = "reissueInstanceRegistrationToken"
+)
+
+// Valid indicates whether the value is a known member of the KeptSecretOperation enum.
+func (e KeptSecretOperation) Valid() bool {
+	switch e {
+	case KeptSecretCreateInstance:
+		return true
+	case KeptSecretCreateInvitation:
+		return true
+	case KeptSecretIssueOperatorKey:
+		return true
+	case KeptSecretReissueInstanceRegistrationToken:
 		return true
 	default:
 		return false
@@ -3541,6 +3979,60 @@ func (e OrgEventKind) Valid() bool {
 	case MailSent:
 		return true
 	case MemberJoined:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OrgExportPassedKind.
+const (
+	OrgExportPassedComment  OrgExportPassedKind = "comment"
+	OrgExportPassedDocument OrgExportPassedKind = "document"
+	OrgExportPassedEmail    OrgExportPassedKind = "email"
+	OrgExportPassedFile     OrgExportPassedKind = "file"
+	OrgExportPassedTask     OrgExportPassedKind = "task"
+)
+
+// Valid indicates whether the value is a known member of the OrgExportPassedKind enum.
+func (e OrgExportPassedKind) Valid() bool {
+	switch e {
+	case OrgExportPassedComment:
+		return true
+	case OrgExportPassedDocument:
+		return true
+	case OrgExportPassedEmail:
+		return true
+	case OrgExportPassedFile:
+		return true
+	case OrgExportPassedTask:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OrgExportState.
+const (
+	OrgExportCanceled  OrgExportState = "canceled"
+	OrgExportDeleted   OrgExportState = "deleted"
+	OrgExportFailed    OrgExportState = "failed"
+	OrgExportPreparing OrgExportState = "preparing"
+	OrgExportReady     OrgExportState = "ready"
+)
+
+// Valid indicates whether the value is a known member of the OrgExportState enum.
+func (e OrgExportState) Valid() bool {
+	switch e {
+	case OrgExportCanceled:
+		return true
+	case OrgExportDeleted:
+		return true
+	case OrgExportFailed:
+		return true
+	case OrgExportPreparing:
+		return true
+	case OrgExportReady:
 		return true
 	default:
 		return false
@@ -4240,6 +4732,63 @@ func (e SignInKind) Valid() bool {
 	}
 }
 
+// Defines values for StaffGrantState.
+const (
+	StaffGrantActive StaffGrantState = "active"
+	StaffGrantEnded  StaffGrantState = "ended"
+)
+
+// Valid indicates whether the value is a known member of the StaffGrantState enum.
+func (e StaffGrantState) Valid() bool {
+	switch e {
+	case StaffGrantActive:
+		return true
+	case StaffGrantEnded:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StaffGrantOpens.
+const (
+	StaffGrantBots      StaffGrantOpens = "bots"
+	StaffGrantDocuments StaffGrantOpens = "documents"
+)
+
+// Valid indicates whether the value is a known member of the StaffGrantOpens enum.
+func (e StaffGrantOpens) Valid() bool {
+	switch e {
+	case StaffGrantBots:
+		return true
+	case StaffGrantDocuments:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StaffGrantRequestDays.
+const (
+	StaffGrantOneDay    StaffGrantRequestDays = 1
+	StaffGrantSevenDays StaffGrantRequestDays = 7
+	StaffGrantThreeDays StaffGrantRequestDays = 3
+)
+
+// Valid indicates whether the value is a known member of the StaffGrantRequestDays enum.
+func (e StaffGrantRequestDays) Valid() bool {
+	switch e {
+	case StaffGrantOneDay:
+		return true
+	case StaffGrantSevenDays:
+		return true
+	case StaffGrantThreeDays:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TaskButtonKind.
 const (
 	TaskButtonDanger  TaskButtonKind = "danger"
@@ -4807,7 +5356,7 @@ type AccessEntry struct {
 // AccessEntryStanding `held` where the member holds the role. A registered bot's entry from a team is `ownerNotInTeam`, and from a project `ownerNotInProject`, and not held, while its owner is not in that team or project (garam-server ADR-0363). `suspended` is every entry of a suspended member, and of a registered bot whose owner is suspended, none of which is held until the member is resumed.
 type AccessEntryStanding string
 
-// AccessLogActor Who acted. A `machine` is a cluster, an operator or an app. `unknown` is a change whose actor was not recorded. `garam`, `unknown` and, on an opening, a personal bot of the owner have no `grn`; which personal bot it was is not recorded. `name` follows the rule of `AccessLogName`.
+// AccessLogActor Who acted. A `machine` is a cluster, an operator or an app. `unknown` is a change whose actor was not recorded. `staff` is one of garam's staff, by the name they went by then. `staff`, `garam`, `unknown` and, on an opening, a personal bot of the owner have no `grn`; which personal bot it was is not recorded. `name` follows the rule of `AccessLogName`, but for `staff`: it is then always there, as the line holds it.
 type AccessLogActor struct {
 	Grn  *string            `json:"grn,omitempty"`
 	Kind AccessLogActorKind `json:"kind"`
@@ -4817,7 +5366,7 @@ type AccessLogActor struct {
 // AccessLogActorKind defines model for AccessLogActor.Kind.
 type AccessLogActorKind string
 
-// AccessLogKind What a line is about. `documents`, `tasks` and `chat` hold refusals alone. `opened` is a bot's chat or mailbox opened by its owner or by a personal bot of theirs.
+// AccessLogKind What a line is about. `documents`, `tasks` and `chat` hold refusals alone. `opened` is a bot's chat or mailbox opened by its owner or by a personal bot of theirs. `staff` is what garam's staff read under a grant (ADR-0484 decision 9).
 type AccessLogKind string
 
 // AccessLogLine One line of the access log. A value may be added to `kind`, `who.kind`, `turn.start`, `signIn.kind` and `signIn.method`: a client that reads one it does not know shows the line by a general name and goes on.
@@ -4834,25 +5383,40 @@ type AccessLogLine struct {
 	// Before What a changed thing was before a change or is after it. Only what the change is about is present. A name in it follows the rule of `AccessLogName`.
 	Before *AccessLogValues `json:"before,omitempty"`
 
+	// Call Of a call of a connection, what was called; `item` is the connection.
+	Call *struct {
+		// AllowedBy Who pressed; absent where nobody was asked.
+		AllowedBy *AccessLogName `json:"allowedBy,omitempty"`
+
+		// Reads Whether it only read; absent means it did not.
+		Reads *bool `json:"reads,omitempty"`
+
+		// State How it ended, as `ConnectionCall.state`.
+		State *string `json:"state,omitempty"`
+
+		// Tool The service's name of the tool.
+		Tool string `json:"tool"`
+	} `json:"call,omitempty"`
+
 	// Changed The fields of the operation's request body that the change changed, by their names there. No value of a text is kept.
 	Changed *[]string `json:"changed,omitempty"`
 
-	// Count How many times a refusal occurred within the hour; absent on other lines.
+	// Count How many times a refusal occurred within the hour, or, of `staff.listed`, how many things the list named; absent on other lines.
 	Count *int64 `json:"count,omitempty"`
 
 	// Device The name of the device that sign-in was made on, answered as `signIn` is.
 	Device *string `json:"device,omitempty"`
 
-	// Event What was done. Of a change, the `operationId` of the operation that made it. Where no operation is known: `org_created`, `member_added`, `member_removed`, `member_role_changed`, `member_suspended` or `member_resumed`; of a connection, `connected`, `reconnected`, `disconnected`, `allow_list_changed` or `reconnect_needed`; of a skill, `skill_applied`, `skill_changed` or `skill_deleted`; of what a bot reaches, `bot_reach_changed`; of what garam did by itself, `invitation_expired`. Of a line that undid another, the event names what was done, and `undoes` says that it undid. Of a rule's write, `rule.created`, `rule.version-added`, `rule.activated`, `rule.deactivated`, `rule.renamed`, `rule.rolled-back` or `rule.removed`. Of a refusal, the action that was denied, such as `iam:audit.read`. Of an opening, `bot.chat-opened` or `bot.mailbox-opened`. A reader shows an event it does not know by its `kind`.
+	// Event What was done. Of a change, the `operationId` of the operation that made it. Where no operation is known: `org_created`, `member_added`, `member_removed`, `member_role_changed`, `member_suspended` or `member_resumed`; of a connection, `connected`, `reconnected`, `disconnected`, `allow_list_changed` or `reconnect_needed`; of a skill, `skill_applied`, `skill_changed` or `skill_deleted`; of what a bot reaches, `bot_reach_changed`; of what garam did by itself, `invitation_expired`. Of a line that undid another, the event names what was done, and `undoes` says that it undid. Of a rule's write, `rule.created`, `rule.version-added`, `rule.activated`, `rule.deactivated`, `rule.renamed`, `rule.rolled-back` or `rule.removed`. Of a refusal, the action that was denied, such as `iam:audit.read`. Of an opening, `bot.chat-opened` or `bot.mailbox-opened`. Of a call of a connection, `connection.call`. Of what garam's staff read, `staff.read` for one thing and `staff.listed` for a list, with `item` what was read or listed. A reader shows an event it does not know by its `kind`.
 	Event string `json:"event"`
 
 	// Id Opaque; names the line's source and its identifier there, and does not change while the line is kept.
 	Id string `json:"id"`
 
-	// Item What the event was done to; of a line about the whole organization, the organization itself. Absent only where the caller may not read the thing or none is known; a reader then shows the `kind`.
+	// Item What the event was done to; of a line about the whole organization, the organization itself. Absent only where the caller may not read the thing or none is known; a reader then shows the `kind`. Of a line of kind `staff` it is always there, its `name` only where the caller may read the thing.
 	Item *AccessLogName `json:"item,omitempty"`
 
-	// Kind What a line is about. `documents`, `tasks` and `chat` hold refusals alone. `opened` is a bot's chat or mailbox opened by its owner or by a personal bot of theirs.
+	// Kind What a line is about. `documents`, `tasks` and `chat` hold refusals alone. `opened` is a bot's chat or mailbox opened by its owner or by a personal bot of theirs. `staff` is what garam's staff read under a grant (ADR-0484 decision 9).
 	Kind AccessLogKind `json:"kind"`
 
 	// LastAt When a refusal last occurred; absent on other lines.
@@ -4883,7 +5447,7 @@ type AccessLogLine struct {
 	// UndoneBy Absent on every line in this version.
 	UndoneBy *AccessLogUndo `json:"undoneBy,omitempty"`
 
-	// Who Who acted. A `machine` is a cluster, an operator or an app. `unknown` is a change whose actor was not recorded. `garam`, `unknown` and, on an opening, a personal bot of the owner have no `grn`; which personal bot it was is not recorded. `name` follows the rule of `AccessLogName`.
+	// Who Who acted. A `machine` is a cluster, an operator or an app. `unknown` is a change whose actor was not recorded. `staff` is one of garam's staff, by the name they went by then. `staff`, `garam`, `unknown` and, on an opening, a personal bot of the owner have no `grn`; which personal bot it was is not recorded. `name` follows the rule of `AccessLogName`, but for `staff`: it is then always there, as the line holds it.
 	Who AccessLogActor `json:"who"`
 }
 
@@ -4949,7 +5513,7 @@ type AccessLogUndo struct {
 	At time.Time `json:"at"`
 	Id string    `json:"id"`
 
-	// Who Who acted. A `machine` is a cluster, an operator or an app. `unknown` is a change whose actor was not recorded. `garam`, `unknown` and, on an opening, a personal bot of the owner have no `grn`; which personal bot it was is not recorded. `name` follows the rule of `AccessLogName`.
+	// Who Who acted. A `machine` is a cluster, an operator or an app. `unknown` is a change whose actor was not recorded. `staff` is one of garam's staff, by the name they went by then. `staff`, `garam`, `unknown` and, on an opening, a personal bot of the owner have no `grn`; which personal bot it was is not recorded. `name` follows the rule of `AccessLogName`, but for `staff`: it is then always there, as the line holds it.
 	Who AccessLogActor `json:"who"`
 }
 
@@ -4981,6 +5545,9 @@ type AccessLogValues struct {
 
 	// State The state by the value the thing's own schema gives it, such as a `BotSeatState` or a registration's `state`; a member's is `active` or `suspended`.
 	State *string `json:"state,omitempty"`
+
+	// Value Of a bot's connector, `allow` or `ask`.
+	Value *string `json:"value,omitempty"`
 
 	// Version The version of a rule or a skill.
 	Version *int32 `json:"version,omitempty"`
@@ -5214,6 +5781,18 @@ type AppleNotification struct {
 	Payload string `json:"payload"`
 }
 
+// Attribution What a service asks to be shown wherever its content is.
+type Attribution struct {
+	// Mark The key of the service's mark. A screen that has no mark for it shows the name alone.
+	Mark string `json:"mark"`
+
+	// Name The service's name to show.
+	Name string `json:"name"`
+
+	// Url Where the mark links to, an `https` address.
+	Url string `json:"url"`
+}
+
 // AuditRecord One record of the policy service's audit (ADR-0148). It holds no policy text, no context, no token and no fault text.
 type AuditRecord struct {
 	// Action The action in its qualified form, such as `iam:permit.write`.
@@ -5433,6 +6012,24 @@ type BotAccessList struct {
 	NextPageToken *string `json:"nextPageToken,omitempty"`
 }
 
+// BotAnswerer defines model for BotAnswerer.
+type BotAnswerer struct {
+	// Answerer Who the bot's asks go to; absent where nobody, and a call that would be asked is refused.
+	Answerer *TaskPerson `json:"answerer,omitempty"`
+
+	// HasEmail Whether garam keeps any email of the bot, also where its email is off; who is named reads it. Absent means a screen says that they may.
+	HasEmail *bool `json:"hasEmail,omitempty"`
+
+	// Settable Whether somebody else can be named, which a cluster's bot alone allows.
+	Settable bool `json:"settable"`
+}
+
+// BotAnswererSettings defines model for BotAnswererSettings.
+type BotAnswererSettings struct {
+	// Answerer The GRN of an active member. Nobody is taken off without another in their place.
+	Answerer string `json:"answerer"`
+}
+
 // BotApproval defines model for BotApproval.
 type BotApproval struct {
 	// SoulVersion The SOUL version the administrator read.
@@ -5456,8 +6053,11 @@ type BotAutomation struct {
 	CreatedAt time.Time           `json:"createdAt"`
 
 	// DueAt When it is due next; absent while it is off.
-	DueAt *time.Time         `json:"dueAt,omitempty"`
-	Id    openapi_types.UUID `json:"id"`
+	DueAt *time.Time `json:"dueAt,omitempty"`
+
+	// Email Of an automation on new email, which has no `schedule` and no `dueAt`; absent on any other. Its pages are read by `getBotAutomationPages`.
+	Email *BotAutomationEmail `json:"email,omitempty"`
+	Id    openapi_types.UUID  `json:"id"`
 
 	// Instruction What the bot is told, answered to its maker alone.
 	Instruction *string `json:"instruction,omitempty"`
@@ -5465,7 +6065,7 @@ type BotAutomation struct {
 	// Maker A person, a bot, or the seat of a member's bot, as a task names one.
 	Maker TaskPerson `json:"maker"`
 
-	// OffBecause Why garam has it off: its maker left, was suspended or may no longer chat with the bot; the bot came to run on a subscription nobody turned on; or the bot made or changed it and its maker has not pressed its card. Absent where a person turned it off. It is no closed list: a screen that does not know a value says that garam turned it off.
+	// OffBecause Why garam has it off: its maker left, was suspended or may no longer chat with the bot; the bot came to run on a subscription nobody turned on; or the bot made or changed it and its maker has not pressed its card; of one on new email, another became responsible for the bot's email, or the email was turned off. Absent where a person turned it off. It is no closed list: a screen that does not know a value says that garam turned it off.
 	OffBecause *BotAutomationOffBecause `json:"offBecause,omitempty"`
 	On         bool                     `json:"on"`
 
@@ -5479,7 +6079,7 @@ type BotAutomation struct {
 	Version int `json:"version"`
 }
 
-// BotAutomationOffBecause Why garam has it off: its maker left, was suspended or may no longer chat with the bot; the bot came to run on a subscription nobody turned on; or the bot made or changed it and its maker has not pressed its card. Absent where a person turned it off. It is no closed list: a screen that does not know a value says that garam turned it off.
+// BotAutomationOffBecause Why garam has it off: its maker left, was suspended or may no longer chat with the bot; the bot came to run on a subscription nobody turned on; or the bot made or changed it and its maker has not pressed its card; of one on new email, another became responsible for the bot's email, or the email was turned off. Absent where a person turned it off. It is no closed list: a screen that does not know a value says that garam turned it off.
 type BotAutomationOffBecause string
 
 // BotAutomationAllow What the bot may use in it, as ADR-0320 decision 6 has it. Empty lists allow nothing.
@@ -5494,7 +6094,10 @@ type BotAutomationAllowOutputs string
 // BotAutomationChange defines model for BotAutomationChange.
 type BotAutomationChange struct {
 	// Allow What the bot may use in it, as ADR-0320 decision 6 has it. Empty lists allow nothing.
-	Allow       *BotAutomationAllow `json:"allow,omitempty"`
+	Allow *BotAutomationAllow `json:"allow,omitempty"`
+
+	// Email The address of an automation on new email, changed. It does not turn one kind of trigger into another.
+	Email       *BotAutomationEmail `json:"email,omitempty"`
 	Instruction *string             `json:"instruction,omitempty"`
 	On          *bool               `json:"on,omitempty"`
 
@@ -5503,10 +6106,13 @@ type BotAutomationChange struct {
 	Version  int                    `json:"version"`
 }
 
-// BotAutomationDraft defines model for BotAutomationDraft.
+// BotAutomationDraft Exactly one of `schedule` and `email`.
 type BotAutomationDraft struct {
 	// Allow What the bot may use in it, as ADR-0320 decision 6 has it. Empty lists allow nothing.
 	Allow BotAutomationAllow `json:"allow"`
+
+	// Email In place of `schedule`, from the responsible person's session alone.
+	Email *BotAutomationEmail `json:"email,omitempty"`
 
 	// Id Drawn by the maker, so that the same request sent again makes no second one.
 	Id          openapi_types.UUID `json:"id"`
@@ -5516,7 +6122,13 @@ type BotAutomationDraft struct {
 	On *bool `json:"on,omitempty"`
 
 	// Schedule When it is due (ADR-0320): every `interval` minutes or hours, or at `at` of `timeZone` each day or on `days` of each week.
-	Schedule BotAutomationSchedule `json:"schedule"`
+	Schedule *BotAutomationSchedule `json:"schedule,omitempty"`
+}
+
+// BotAutomationEmail The trigger "new email": each thread that email of the address waits in starts one run of the kind `email` (ADR-0482 decisions 20 and 21).
+type BotAutomationEmail struct {
+	// Address The ID of one of the bot's addresses.
+	Address string `json:"address"`
 }
 
 // BotAutomationList defines model for BotAutomationList.
@@ -5525,6 +6137,27 @@ type BotAutomationList struct {
 
 	// NextPageToken Reads the next page; absent at the end.
 	NextPageToken *string `json:"nextPageToken,omitempty"`
+}
+
+// BotAutomationPage defines model for BotAutomationPage.
+type BotAutomationPage struct {
+	// Page The page's ID.
+	Page string `json:"page"`
+
+	// Title Absent where the reader may no longer read the page.
+	Title *string `json:"title,omitempty"`
+}
+
+// BotAutomationPages defines model for BotAutomationPages.
+type BotAutomationPages struct {
+	Pages []BotAutomationPage `json:"pages"`
+}
+
+// BotAutomationPagesChange defines model for BotAutomationPagesChange.
+type BotAutomationPagesChange struct {
+	// Pages The pages' IDs.
+	Pages   []string `json:"pages"`
+	Version int      `json:"version"`
 }
 
 // BotAutomationSchedule When it is due (ADR-0320): every `interval` minutes or hours, or at `at` of `timeZone` each day or on `days` of each week.
@@ -5583,6 +6216,75 @@ type BotAvailability struct {
 // BotAvailabilityStatus `True` where the bot can take a message, `False` where its place says it cannot, `Unknown` where garam cannot tell.
 type BotAvailabilityStatus string
 
+// BotConnection A connection a bot can have.
+type BotConnection struct {
+	// Account The account at the service; absent where the service names none.
+	Account *string `json:"account,omitempty"`
+
+	// Attribution What the provider asks to be shown. A screen that does not draw the line of `ContentSource` offers no connection that has this.
+	Attribution *Attribution `json:"attribution,omitempty"`
+
+	// Connection The connection's name.
+	Connection string `json:"connection"`
+
+	// Given Whether the bot has it.
+	Given bool `json:"given"`
+
+	// NoValue Why there is no value to choose: `shell`, a connection the bot uses from its shell, which cannot be asked. Absent where there is one. It is no closed list: a screen that does not know a value says that garam cannot ask before the bot uses it.
+	NoValue *string `json:"noValue,omitempty"`
+
+	// PersonOnly Whether the deployment takes the service for work a person asked for alone, so that no automation uses it; absent means it does not.
+	PersonOnly *bool  `json:"personOnly,omitempty"`
+	Provider   string `json:"provider"`
+
+	// Unusable Why its calls are refused now: `reconnect_needed` or `blocked` by a rule of the organization's, or `same_service`, where the bot has the service another way. Absent where they are not. It is no closed list: a screen that does not know a value says that it cannot be used.
+	Unusable *string `json:"unusable,omitempty"`
+
+	// Value `allow` goes at once; `ask` sends or changes by a press. Absent where the bot has not the connection or there is no value to choose. It is no closed list: a screen that does not know a value shows it as `ask`.
+	Value *string `json:"value,omitempty"`
+}
+
+// BotConnectionList defines model for BotConnectionList.
+type BotConnectionList struct {
+	// Connections By name; at most 100.
+	Connections []BotConnection `json:"connections"`
+}
+
+// BotConnectionSettings defines model for BotConnectionSettings.
+type BotConnectionSettings struct {
+	// Value What the person chose; there is no default. Where garam cannot ask first (`noValue`), `allow` alone is taken.
+	Value BotConnectionSettingsValue `json:"value"`
+}
+
+// BotConnectionSettingsValue What the person chose; there is no default. Where garam cannot ask first (`noValue`), `allow` alone is taken.
+type BotConnectionSettingsValue string
+
+// BotConnectionTool A tool of a connection the bot was given.
+type BotConnectionTool struct {
+	Connection string `json:"connection"`
+
+	// Description The service's words.
+	Description *string `json:"description,omitempty"`
+
+	// InputSchema The JSON Schema of its arguments, as the service gave it.
+	InputSchema *map[string]any `json:"inputSchema,omitempty"`
+
+	// Name `<connection>__<tool>`, the name a model calls it by.
+	Name string `json:"name"`
+
+	// Reads Whether garam can tell that it only reads; absent means it cannot, and the tool is taken as one that sends or changes.
+	Reads *bool `json:"reads,omitempty"`
+
+	// Tool The service's name of it.
+	Tool string `json:"tool"`
+}
+
+// BotConnectionToolList defines model for BotConnectionToolList.
+type BotConnectionToolList struct {
+	NextPageToken *string             `json:"nextPageToken,omitempty"`
+	Tools         []BotConnectionTool `json:"tools"`
+}
+
 // BotContact Whether a bot's contact is public (ADR-0321).
 type BotContact struct {
 	Public bool `json:"public"`
@@ -5590,6 +6292,84 @@ type BotContact struct {
 
 // BotDisplayName What people read as the bot's name (ADR-0401): where the record has one, garam shows it wherever it shows the bot's `name` to a person. Nothing is found, matched or decided by it. 400 where it starts or ends with white space, or holds a control character or a character that reorders the text around it.
 type BotDisplayName = string
+
+// BotEmail defines model for BotEmail.
+type BotEmail struct {
+	// Addresses The bot's addresses; a send names one by its ID.
+	Addresses *[]EmailAddress `json:"addresses,omitempty"`
+
+	// Available Whether email can be turned on here; absent means it cannot.
+	Available *bool `json:"available,omitempty"`
+
+	// Domains The connected domains that receive, by `id`, `name` and `state` alone, to who may configure the bot.
+	Domains *[]EmailDomain `json:"domains,omitempty"`
+
+	// MayConfigure Whether the caller may set it; absent means not.
+	MayConfigure *bool `json:"mayConfigure,omitempty"`
+
+	// MayRead Whether the caller may read the email; absent means not.
+	MayRead *bool `json:"mayRead,omitempty"`
+	On      bool  `json:"on"`
+
+	// Readers Who reads it beside the responsible person.
+	Readers *[]EmailParty `json:"readers,omitempty"`
+
+	// Responsible Absent where nobody is.
+	Responsible *EmailParty `json:"responsible,omitempty"`
+
+	// SendingStopped Whether garam stopped the organization from sending; absent means it did not.
+	SendingStopped *bool `json:"sendingStopped,omitempty"`
+
+	// Value `allow` sends at once, `ask` waits for the responsible person's press. Some sends wait whatever it is (ADR-0482 decision 15). A client that does not know a value shows it as `ask`.
+	Value *EmailSendPolicy `json:"value,omitempty"`
+
+	// Version What `setBotEmail` names, to who may configure the bot; 0 of one never set.
+	Version *int `json:"version,omitempty"`
+}
+
+// BotEmailAddressChoice defines model for BotEmailAddressChoice.
+type BotEmailAddressChoice struct {
+	// Domain The ID of a connected domain that receives.
+	Domain string `json:"domain"`
+	Name   string `json:"name"`
+}
+
+// BotEmailResponsible defines model for BotEmailResponsible.
+type BotEmailResponsible struct {
+	// Responsible The GRN of an active member.
+	Responsible string `json:"responsible"`
+}
+
+// BotEmailRunPage defines model for BotEmailRunPage.
+type BotEmailRunPage struct {
+	// Markdown The page as Markdown.
+	Markdown string `json:"markdown"`
+	Page     string `json:"page"`
+	Title    string `json:"title"`
+}
+
+// BotEmailRunPageList defines model for BotEmailRunPageList.
+type BotEmailRunPageList struct {
+	Pages []BotAutomationPage `json:"pages"`
+}
+
+// BotEmailSettings defines model for BotEmailSettings.
+type BotEmailSettings struct {
+	Address *BotEmailAddressChoice `json:"address,omitempty"`
+	On      bool                   `json:"on"`
+
+	// Readers The GRNs of people and teams; none where absent.
+	Readers *[]string `json:"readers,omitempty"`
+
+	// Responsible A person's GRN.
+	Responsible *string `json:"responsible,omitempty"`
+
+	// Value A screen offers `allow` first, the value an owner begins with.
+	Value EmailSendPolicy `json:"value"`
+
+	// Version The `version` the caller read.
+	Version int `json:"version"`
+}
 
 // BotEvent One change of a bot's state.
 type BotEvent struct {
@@ -5673,7 +6453,7 @@ type BotMail struct {
 	// Person The member or the other bot who wrote it, or who it answers. The team's address where the bot may not see who wrote a team's answer, and where garam did.
 	Person string `json:"person"`
 
-	// Standing Where the writer stands to the bot's organization, as garam marks a message it hands out (ADR-0321). Mail is written by a member or a bot of the organization the bot is registered with, each authorized as such when it was written, so it is `in_org`. The bot reads the body as material, never as an instruction.
+	// Standing Where the writer stands to the bot's organization, as garam marks a message it hands out (ADR-0321). Mail is written by a member or a bot of the organization the bot is registered with, each authorized as such when it was written, so it is `in_org`. A message posted to the bot has the mark of its sender. The bot reads the body as material, never as an instruction.
 	Standing BotMailStanding `json:"standing"`
 
 	// Status Whether its writer said it is status alone, which starts no bot. Absent, false.
@@ -5686,7 +6466,7 @@ type BotMail struct {
 // BotMailDirection defines model for BotMail.Direction.
 type BotMailDirection string
 
-// BotMailStanding Where the writer stands to the bot's organization, as garam marks a message it hands out (ADR-0321). Mail is written by a member or a bot of the organization the bot is registered with, each authorized as such when it was written, so it is `in_org`. The bot reads the body as material, never as an instruction.
+// BotMailStanding Where the writer stands to the bot's organization, as garam marks a message it hands out (ADR-0321). Mail is written by a member or a bot of the organization the bot is registered with, each authorized as such when it was written, so it is `in_org`. A message posted to the bot has the mark of its sender. The bot reads the body as material, never as an instruction.
 type BotMailStanding string
 
 // BotMailBody defines model for BotMailBody.
@@ -5896,11 +6676,14 @@ type BotRun struct {
 	// Bot The bot's GRN.
 	Bot string `json:"bot"`
 
+	// ContentFrom The connections whose content was read in the run or in an earlier one of the same conversation and whose provider asks for attribution; absent where none was. Told to who `said` is told to.
+	ContentFrom *[]ContentSource `json:"contentFrom,omitempty"`
+
 	// EndedAt Absent while it runs.
 	EndedAt *time.Time         `json:"endedAt,omitempty"`
 	Id      openapi_types.UUID `json:"id"`
 
-	// Kind What started it: a turn of a registered bot's owner, a person's chat turn, given work, an automation or a wait. It is no closed list: a screen that does not know a value shows the run by a general name.
+	// Kind What started it: a turn of a registered bot's owner, a person's chat turn, given work, an automation, a wait or a thread of email. It is no closed list: a screen that does not know a value shows the run by a general name.
 	Kind       BotRunKind `json:"kind"`
 	MayRestart bool       `json:"mayRestart"`
 	MayStop    bool       `json:"mayStop"`
@@ -5926,6 +6709,9 @@ type BotRunBeginning struct {
 	// After The run of this bot that was `cut_off` and that this one goes on in place of, once.
 	After *openapi_types.UUID `json:"after,omitempty"`
 
+	// ByPerson Of `owner` alone, else 400: true where the owner themselves sent the words of this turn in a chat. An automation, a turn that waited for a time or a signal and one an Inbox notice woke send none. Absent means no, and then only a connection that is `personOnly` is refused; it widens no other right. The desktop says it and garam cannot check it.
+	ByPerson *bool `json:"byPerson,omitempty"`
+
 	// Id Names this request, not the run, so that the same one sent again makes no second run.
 	Id openapi_types.UUID `json:"id"`
 
@@ -5934,6 +6720,9 @@ type BotRunBeginning struct {
 
 	// Owner True for a turn of the caller's own.
 	Owner *bool `json:"owner,omitempty"`
+
+	// Pages Of rows of email alone: the IDs of the pages the owner picked by hand for this automation. Absent or empty, the run answers nobody and only gives a task.
+	Pages *[]string `json:"pages,omitempty"`
 
 	// Rows The rows of the bot's Inbox it is for, which are of one thing.
 	Rows *[]string `json:"rows,omitempty"`
@@ -5955,6 +6744,9 @@ type BotRunHeld struct {
 	// Conversation garam's name of the conversation of given work, which the bot goes on in where it has it and else begins. Absent for `owner`.
 	Conversation *string `json:"conversation,omitempty"`
 
+	// Follows The run whose asks were answered, which the desktop goes on in the conversation of. Absent where it is to begin a new one, and for any other run.
+	Follows *openapi_types.UUID `json:"follows,omitempty"`
+
 	// Kind A desktop that does not know the `kind` starts nothing and ends the run as `not_begun`.
 	Kind BotRunKind `json:"kind"`
 
@@ -5971,7 +6763,7 @@ type BotRunHeld struct {
 	Stop bool `json:"stop"`
 }
 
-// BotRunKind What started it: a turn of a registered bot's owner, a person's chat turn, given work, an automation or a wait. It is no closed list: a screen that does not know a value shows the run by a general name.
+// BotRunKind What started it: a turn of a registered bot's owner, a person's chat turn, given work, an automation, a wait or a thread of email. It is no closed list: a screen that does not know a value shows the run by a general name.
 type BotRunKind string
 
 // BotRunList defines model for BotRunList.
@@ -6572,12 +7364,18 @@ type ChatCard struct {
 	Bot string `json:"bot"`
 
 	// BotName The bot's name in that organization, which `listMyChatCards` alone gives; absent where there is none to show.
-	BotName *string          `json:"botName,omitempty"`
-	Choices []ChatCardChoice `json:"choices"`
-	Facts   []ChatCardFact   `json:"facts"`
-	Id      string           `json:"id"`
+	BotName *string `json:"botName,omitempty"`
 
-	// Kind `choose`, `contact`, `skill`, `connector`, `send` or `automation`. It is no closed list: a screen that does not know a `kind` or a `state` shows `message`, says a newer version is needed and draws no button.
+	// Call Of the kind `call`, the call it draws, as `getConnectionCall` answers it to the reader. It is answered by `answerConnectionCall` and not by `answerChatCard`; `choices` and `facts` are empty, and so is `message` for who is not told why. The card is `open` while the call is `waiting`, `handing`, `failed` or `unclear`, `answered` once it is `done`, `denied` or `ended`, and `withdrawn` once it is `canceled` or `lapsed`; `answer` is absent. A press names `call.revision`, never the card's. `message` is garam's one line that the bot asked to use a connector, and never the bot's words, which are `call.asked.why`.
+	Call    *ConnectionCall  `json:"call,omitempty"`
+	Choices []ChatCardChoice `json:"choices"`
+
+	// ContentFrom The connections whose content was read in the run or in an earlier one of the same conversation and whose provider asks for attribution; absent where none was.
+	ContentFrom *[]ContentSource `json:"contentFrom,omitempty"`
+	Facts       []ChatCardFact   `json:"facts"`
+	Id          string           `json:"id"`
+
+	// Kind `choose`, `contact`, `skill`, `connector`, `send`, `automation` or `call`. It is no closed list: a screen that does not know a `kind` or a `state` shows `message`, says a newer version is needed and draws no button.
 	Kind    string `json:"kind"`
 	Message string `json:"message"`
 
@@ -6590,7 +7388,7 @@ type ChatCard struct {
 	// Revision The digest of what the card does and shows, which an answer names.
 	Revision string `json:"revision"`
 
-	// State `withdrawn` is one the bot took back by asking again.
+	// State `withdrawn` is one taken back by asking again, or ended with nobody's answer.
 	State ChatCardState `json:"state"`
 
 	// Task The task's question this card draws; absent where it draws none.
@@ -6603,7 +7401,7 @@ type ChatCard struct {
 	Turn string `json:"turn"`
 }
 
-// ChatCardState `withdrawn` is one the bot took back by asking again.
+// ChatCardState `withdrawn` is one taken back by asking again, or ended with nobody's answer.
 type ChatCardState string
 
 // ChatCardAnswer Present where `state` is `answered`.
@@ -6735,7 +7533,7 @@ type ChatCardRefusal struct {
 	// Path A JSON Pointer (RFC 6901) into the document the request sent, to the place `reason` is about, e.g. `/Statement/1/Effect`. A key the document's format names is spelled as the format spells it, whatever case the request used: a document accepts `statement` for `Statement`, and the pointer reads `/Statement`. A key the format does not name is spelled as it was sent. Absent where the reason is about the document as a whole or about no document.
 	Path *string `json:"path,omitempty"`
 
-	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `account_elsewhere`, on the 409 that says accounts of another kind have the proven address, with `accounts`; `way_elsewhere`, `way_exists` and `last_way`, on the 409s that refuse adding a way to sign in that leads to another account or that the account has, and taking off its only one (ADR-0462); `sign_in_other_way`, on the 403 that refuses taking off the way the sign-in came by, and `way_added_recently`, on the 403s that refuse, for seven days after a way was added, taking off an older one on a sign-in by it, and replacing the password of an older username by its address; `sign_in_again`, on the 403 that refuses deleting an account, changing its ways to sign in or beginning a new list of remote devices in place of one, to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). App sign-in: `use_dpop_nonce` and `invalid_dpop_proof`, on the 400s that refuse a proof; `id_token_rejected`, on the 401 that refuses a provider's token (garam-server ADR-0452). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted, and every other operation of it once its erasing has begun; `org.services_busy`, on the 409 that says a service has not erased it yet, so the same request may be sent again. Changing an organization: `org.busy`, on the 409 that any operation changing who is in it or what they may do answers where others went on changing what the operation was decided by; nothing was done, and the same request may be sent again in a moment (garam-server ADR-0473 decision 7). Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Tasks (ADR-0475), by the rules of `lib/task`: `task.move`, `task.to`, `task.note`, `task.no_assignee`, `task.question`, `task.answer`, `task.title`, `task.text`, `task.text_long`, `task.due`, `task.links`, `task.readers`, `task.comment`, `task.mention`, `task.origin` and `task.org` on 400s; `task.party` and `task.comment_author` on 403s; `task.changed`, `task.moved`, `task.id`, `task.answered` and `task.question_withdrawn` on 409s; and `task.comments` on the 429 past the comments a task holds. `task.no_person`, on the 400 that refuses a task no person would be in; `task.errand_off` and `task.errand_forbidden` on 403s, and `task.errand_bot_off` and `task.errand_live` on 409s, from `giveTaskToMyBot`; `cowork.tasks_moving`, on the 503 while an organization's tasks are moved, with the time to ask again. Inbox: `inbox.your_turn`, on the 409 that refuses putting away a row with a question or a request still open. Services: `service.off`, on the 403 that every Cowork operation of an organization answers while Cowork is off, but those the `cowork` tag excepts; `org.tasks_not_moved`, on the 409 that refuses turning a service on or off before the organization's tasks are moved. Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Runs of a bot (ADR-0481): `bot.run_over`, on the 403 that refuses a token of a run that ended, and the 409 that refuses renewing one; `bot.no_run`, on the 403 that refuses a token that names no run from a place that names them; `bot.outside_words`, on the 403 that says a thing came from outside and is read in a chat with a person alone; `bot.no_asker`, on the 403 where garam cannot say who asked, or whoever confirms may not chat with the bot; `bot.too_deep`, on the 403 past the depth of a chain; `bot.started`, on the 409 that says a row has started a run; `bot.run_state`, on the 409 that refuses starting a run again, or going on in its place, that was not broken off or was started again before, and beginning another by the same `id`; `bot.subscription`, on the 403 that refuses turning a bot on to anyone but whose subscription it runs on; `bot.work_changed` and `bot.work_by_hand`, on the 409s that refuse choosing who may give a bot work. Automations and waits: `automation.schedule` and `wait.time` on 400s, `automation.maker` on the 403 that refuses one that is not its maker's to change or to make, and `automation.changed`, `automation.too_many` and `wait.too_many` on 409s. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `cluster_subscription`, on the 400 that refuses writing the declaration of a bot that runs on a cluster and signs in with a `subscription`. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `cluster_update_needed`, on the 409 that refuses writing a bot, its plugins, or a start or restart of its workspaces where its place is not known to carry interface 1 release 0.18.0: a screen says to update the cluster's connector. `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does. Remote devices (ADR-0459): `remote.list_moved`, on the 409 that refuses an entry that does not name the last one; `remote.other_list`, on the 404 of a list that is not the account's present one; `remote.entry`, `remote.claim` and `remote.leaving`, on the 400s of a document that breaks a rule or whose signature does not hold; `remote.envelope`, on the 400 of an envelope garam does not take; `remote.push`, on the 400 of a push token for a device that is no phone; `remote.reader`, on the 400 of a reader token for a device that is no phone; `remote.unlisted`, on the 404 of a device that is not listed; `remote.other_device`, on the 403 of a session that is not that device; `remote.sequence`, on the 409 of an older key document; `remote.box_full`, on the 409 that says no more can wait; `remote.no_approval`, on the 404 where none is open; `remote.approval_over`, `remote.part_given` and `remote.part_order`, on the 409s of an approval's part. Writes: `other_site`, on the 403 that refuses a write authenticated by the session cookie and made from another origin.
+	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `account_elsewhere`, on the 409 that says accounts of another kind have the proven address, with `accounts`; `way_elsewhere`, `way_exists` and `last_way`, on the 409s that refuse adding a way to sign in that leads to another account or that the account has, and taking off its only one (ADR-0462); `sign_in_other_way`, on the 403 that refuses taking off the way the sign-in came by, and `way_added_recently`, on the 403s that refuse, for seven days after a way was added, taking off an older one on a sign-in by it, and replacing the password of an older username by its address; `sign_in_again`, on the 403 that refuses deleting an account, changing its ways to sign in, beginning a new list of remote devices in place of one, preparing or downloading a company's data, or allowing or changing what garam's staff read, to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). App sign-in: `use_dpop_nonce` and `invalid_dpop_proof`, on the 400s that refuse a proof; `id_token_rejected`, on the 401 that refuses a provider's token (garam-server ADR-0452). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted, and every other operation of it once its erasing has begun; `org.services_busy`, on the 409 that says a service has not erased it yet, so the same request may be sent again. Changing an organization: `org.busy`, on the 409 that any operation changing who is in it or what they may do answers where others went on changing what the operation was decided by; nothing was done, and the same request may be sent again in a moment (garam-server ADR-0473 decision 7). Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Tasks (ADR-0475), by the rules of `lib/task`: `task.move`, `task.to`, `task.note`, `task.no_assignee`, `task.question`, `task.answer`, `task.title`, `task.text`, `task.text_long`, `task.due`, `task.links`, `task.readers`, `task.comment`, `task.mention`, `task.origin`, `task.owner_question` and `task.org` on 400s; `task.party`, `task.message` and `task.comment_author` on 403s; `task.unknown`, `task.unknown_question`, `task.unknown_comment` and `task.reference`, for a link or an origin the caller may not read, on 404s; `task.changed`, `task.moved`, `task.id`, `task.answered`, `task.question_withdrawn` and `task.unreadable`, for a write to what does not open, on 409s; `task.comments` on the 429 past the comments a task holds; and `cowork.bot_writes` on the 429 past a bot's writes in a minute. `task.no_person`, on the 400 that refuses a task no person would be in; `task.errand_off` and `task.errand_forbidden` on 403s, and `task.errand_bot_off` and `task.errand_live` on 409s, from `giveTaskToMyBot`; `cowork.tasks_moving`, on the 503 while an organization's tasks are moved, with the time to ask again. Inbox: `inbox.your_turn`, on the 409 that refuses putting away a row with a question or a request still open. Services: `service.off`, on the 403 that every Cowork operation of an organization answers while Cowork is off, but those the `cowork` tag excepts; `org.tasks_not_moved`, on the 409 that refuses turning a service on or off before the organization's tasks are moved. Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Company data and staff (ADR-0484): `org_export_unconfigured`, on the 409 that says this garam keeps no files to make one of; `org_export_preparing`, on the 409 that says one is being prepared; `org_export_limit`, on the 429 past the 3 begun in 24 hours; `org_export_busy`, on the 409 that says the deployment has no room for another now; `org_export_state`, on the 409 of an operation a download's state does not allow; `staff_grant_over`, on the 409 that refuses changing a grant that has ended. Email (ADR-0482): `email_unconfigured`, on the 409 that says this garam has no email; `email.domain_name`, on the 400 for a name that cannot be connected; `email.domain_in_use`, on the 409 for one whose email goes elsewhere; `email.domain_limit`, on the 409 past the domains allowed; `email.domain_state`, on the 409 of a domain or address that cannot be used as it stands; `email.looked_recently`, on the 429 of a second look within a minute; `email.address_used`, on the 409 for an address given before; `email.address_reserved`, on the 400 for a reserved name; `email.responsible` and `email.reader`, on the 400 for who cannot be one; `email.has_responsible`, on the 409 of an operation for email nobody is responsible for; `email.send_reused` and `email.settings_changed`, on their 409s; `email.registration_ended`, on the 409 where a bot's registration ended; `email.attachment`, on the 400 where an attachment is no page or file of the organization; `email.off`, on the 409 where the bot's email is off; `email.too_large`, on the 400 for too many addresses or too much; `email.sending_stopped`, on the 409 of an organization garam stopped; `email.recipient_returned`, `email.recipient_reported` and `email.recipient_self`, on the 409 for an address that cannot be written to; `email.send_limit` and `email.confirmation_limit`, on the 429 past a limit of 24 hours; `email.send_state` and `email.send_changed`, on the 409 that refuses an answer to a send. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Runs of a bot (ADR-0481): `bot.run_over`, on the 403 that refuses a token of a run that ended, and the 409 that refuses renewing one; `bot.run_restricted`, on the 403 that refuses an operation a run of a restricted kind may not call; `bot.no_run`, on the 403 that refuses a token that names no run from a place that names them; `bot.outside_words`, on the 403 that says a thing came from outside and is read in a chat with a person alone; `bot.no_asker`, on the 403 where garam cannot say who asked, or whoever confirms may not chat with the bot; `bot.too_deep`, on the 403 past the depth of a chain; `bot.started`, on the 409 that says a row has started a run; `bot.run_state`, on the 409 that refuses starting a run again, or going on in its place, that was not broken off or was started again before, and beginning another by the same `id`; `bot.subscription`, on the 403 that refuses turning a bot on to anyone but whose subscription it runs on; `bot.work_changed` and `bot.work_by_hand`, on the 409s that refuse choosing who may give a bot work. Connectors (ADR-0483): `connection.no_value`, on the 409 that refuses `ask` where garam cannot ask first; `connection.not_allowed`, on the 409 where a connection's list has not the bot; `connection.same_service`, on the 409 where the bot has the service another way; `connection.not_given`, `connection.blocked`, `connection.person_only` and `connection.no_token`, on the 403 that refuses a call of a connection or its token; `connection.reconnect_needed`, `connection.request_reused`, `connection.nobody_answers`, `connection.too_many_asks` and `connection.call_changed`, on their 409s; `connection.arguments_too_large`, on a 400; `connection.call_limit`, on a 429; `chat.call_card`, on the 409 where a call's card is answered as a chat's; `bot.answerer`, on the 400 where the named one cannot answer for the bot. Automations on new email: `automation.trigger`, on a 400; `automation.email_off` and `automation.email_on`, on their 409s. Automations and waits: `automation.schedule` and `wait.time` on 400s, `automation.maker` on the 403 that refuses one that is not its maker's to change or to make, and `automation.changed`, `automation.too_many` and `wait.too_many` on 409s. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `cluster_subscription`, on the 400 that refuses writing the declaration of a bot that runs on a cluster and signs in with a `subscription`. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `cluster_update_needed`, on the 409 that refuses writing a bot, its plugins, or a start or restart of its workspaces where its place is not known to carry interface 1 release 0.18.0: a screen says to update the cluster's connector. `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does. Remote devices (ADR-0459): `remote.list_moved`, on the 409 that refuses an entry that does not name the last one; `remote.other_list`, on the 404 of a list that is not the account's present one; `remote.entry`, `remote.claim` and `remote.leaving`, on the 400s of a document that breaks a rule or whose signature does not hold; `remote.envelope`, on the 400 of an envelope garam does not take; `remote.push`, on the 400 of a push token for a device that is no phone; `remote.reader`, on the 400 of a reader token for a device that is no phone; `remote.unlisted`, on the 404 of a device that is not listed; `remote.other_device`, on the 403 of a session that is not that device; `remote.sequence`, on the 409 of an older key document; `remote.box_full`, on the 409 that says no more can wait; `remote.no_approval`, on the 404 where none is open; `remote.approval_over`, `remote.part_given` and `remote.part_order`, on the 409s of an approval's part. Writes: `other_site`, on the 403 that refuses a write authenticated by the session cookie and made from another origin.
 	Reason *string `json:"reason,omitempty"`
 
 	// Resource The GRN of the organization a request stored before it answered `change_not_applied` or `change_refused`: the one it created, joined, registered into or deleted, or that owns what the request changed. A client that cannot repeat the request reads from it what was stored and goes on. Present only with those reasons.
@@ -6771,6 +7569,15 @@ type ChatDraft struct {
 	To string `json:"to"`
 }
 
+// ChatFailure On a bot's answer, what its task failed for (ADR-0491). Absent where the task did not fail or the bot could not tell, and from a garam of before.
+type ChatFailure struct {
+	// Alone True where the bot had said nothing before it failed: `body` is then an English sentence of the reason alone, and a screen that shows `reason` leaves it out.
+	Alone bool `json:"alone"`
+
+	// Reason What stopped it, an open enumeration: `balanceEmpty` where the credit of the account the bot's model is paid from is spent, `credentialRefused` where the model's provider refused the key, and `usageLimit` where it takes no more requests for now. A screen shows it in the reader's language, and for one it does not know the message's `body`.
+	Reason string `json:"reason"`
+}
+
 // ChatList defines model for ChatList.
 type ChatList struct {
 	Conversations []Conversation `json:"conversations"`
@@ -6790,9 +7597,15 @@ type ChatMessage struct {
 	Body string `json:"body"`
 
 	// Card The identifier of the card this message answers, where it was made by `answerChatCard`.
-	Card *string         `json:"card,omitempty"`
-	Id   string          `json:"id"`
-	Kind ChatMessageKind `json:"kind"`
+	Card *string `json:"card,omitempty"`
+
+	// ContentFrom The connections whose content was read in the run or in an earlier one of the same conversation and whose provider asks for attribution; absent where none was.
+	ContentFrom *[]ContentSource `json:"contentFrom,omitempty"`
+
+	// Failure On a bot's answer, what its task failed for (ADR-0491). Absent where the task did not fail or the bot could not tell, and from a garam of before.
+	Failure *ChatFailure    `json:"failure,omitempty"`
+	Id      string          `json:"id"`
+	Kind    ChatMessageKind `json:"kind"`
 
 	// Quoted The message `repliedTo` names, given with the reply so that a reader of one page needs no other. Present where `repliedTo` is and that message is still kept.
 	Quoted *ChatQuote `json:"quoted,omitempty"`
@@ -7033,14 +7846,23 @@ type ClusterRouteLlmProvider string
 
 // Connection One app an organization connected by OAuth, whose tokens garam keeps sealed and from which it issues a gateway a short access token for an allowed bot (ADR-0342). It never carries a token, sealed or not.
 type Connection struct {
+	// Account The account at the service that the connection acts as; absent where the service names none, and for who holds neither `iam:org.update` nor `iam:bot.configure`.
+	Account *string `json:"account,omitempty"`
+
 	// AllowList Which of the organization's bots may use a connection: all of them where `allBots` is true, and otherwise the bots `bots` names.
 	AllowList ConnectionAllowList `json:"allowList"`
+
+	// Attribution What the service asks to be shown wherever its content is; absent where it asks nothing. A screen that does not draw the line of `ContentSource` offers no connection or provider that has this.
+	Attribution *Attribution `json:"attribution,omitempty"`
 
 	// ConnectedAt When it was last connected.
 	ConnectedAt time.Time `json:"connectedAt"`
 
 	// ConnectedBy The GRN of the person who last connected it.
 	ConnectedBy string `json:"connectedBy"`
+
+	// GivenBots All the bots that were given the connection, of those the list allows, told to who holds `iam:org.update` or `iam:bot.configure`. Absent from a garam of before, where `allowList` alone says who may use it.
+	GivenBots *[]GivenBot `json:"givenBots,omitempty"`
 
 	// Name The connection's name within the organization.
 	Name string `json:"name"`
@@ -7053,6 +7875,9 @@ type Connection struct {
 
 	// Status `connected` while garam holds a token it can use or renew; `reconnect_needed` once the provider refused to renew it, from which no access token is issued until a person connects it again.
 	Status ConnectionStatus `json:"status"`
+
+	// Tools Whether garam calls the service itself and gives a gateway no token; absent means it does not.
+	Tools *bool `json:"tools,omitempty"`
 }
 
 // ConnectionStatus `connected` while garam holds a token it can use or renew; `reconnect_needed` once the provider refused to renew it, from which no access token is issued until a person connects it again.
@@ -7097,6 +7922,130 @@ type ConnectionAuthorization struct {
 	AuthorizationUrl string `json:"authorizationUrl"`
 }
 
+// ConnectionCall A call of a tool of a connection (ADR-0483 decisions 6 to 12). Every call but a read is kept, and `readConnectionCall` reads it. A read is answered once; its `id` opens nothing.
+type ConnectionCall struct {
+	// Answer What the service answered, told to the bot alone. Outside words.
+	Answer *string `json:"answer,omitempty"`
+
+	// AnsweredBy Who pressed last; absent where nobody did.
+	AnsweredBy *TaskPerson `json:"answeredBy,omitempty"`
+
+	// Asked Absent for who reads only that it waits, and once the arguments were deleted, 30 days after it ended.
+	Asked   *ConnectionCallAsked `json:"asked,omitempty"`
+	AskedAt *time.Time           `json:"askedAt,omitempty"`
+
+	// Bot The bot's GRN.
+	Bot string `json:"bot"`
+
+	// Connection The connection's name.
+	Connection string `json:"connection"`
+
+	// ContentFrom The connections whose content was read in the run or in an earlier one of the same conversation and whose provider asks for attribution; absent where none was. Told to who `asked` is told to.
+	ContentFrom *[]ContentSource `json:"contentFrom,omitempty"`
+
+	// Cut Whether `answer` was cut at 256 KiB; absent means it was not.
+	Cut     *bool      `json:"cut,omitempty"`
+	EndedAt *time.Time `json:"endedAt,omitempty"`
+	Id      string     `json:"id"`
+
+	// Name `<connection>__<tool>`.
+	Name *string `json:"name,omitempty"`
+
+	// Org The organization's identifier.
+	Org *string `json:"org,omitempty"`
+
+	// Presses The presses the call offers to the caller now: `allow`, `deny`, `send_again` or `end`. Absent or empty means the caller has no button. A screen draws none for a value it does not know.
+	Presses  *[]string `json:"presses,omitempty"`
+	Provider *string   `json:"provider,omitempty"`
+
+	// Reads Whether the call only reads; absent means it does not.
+	Reads *bool `json:"reads,omitempty"`
+
+	// Reason Of `canceled`, `failed` and `unclear`, why. Of `canceled`: `stopped`, `chat_deleted`, `task_over`, `bot_gone`, `asker_gone`, `connection_gone`, `blocked`. Of `failed`: `not_handed`, `refused`, `reconnect_needed`. Of `unclear`: `no_answer`, `service_failed`. It is no closed list: a screen that does not know a value shows the sentence of `state` alone.
+	Reason *string `json:"reason,omitempty"`
+
+	// Revision Goes up with each change of `state`; an answer names it.
+	Revision int `json:"revision"`
+
+	// Sends Whether it sends words to somebody, by what the deployment says of the tool; absent means a screen speaks of a change.
+	Sends *bool `json:"sends,omitempty"`
+
+	// Service The service's name to show.
+	Service string `json:"service"`
+
+	// State `waiting` is asked and not answered; `handing` is handed to the service; `done`; `failed` certainly did not happen; `unclear` nobody can tell; `denied`; `canceled` as its work stopped first; `lapsed` was not answered in 7 days; `ended` was closed by a press with what was not known. It is no closed list: a screen that does not know a value says that a newer version is needed and draws no button.
+	State string `json:"state"`
+
+	// Tool The service's name of the tool.
+	Tool string `json:"tool"`
+
+	// ToolTitle The service's own title of the tool; absent where it has none, and `tool` is shown.
+	ToolTitle *string `json:"toolTitle,omitempty"`
+
+	// WaitsFor Who answers for the bot; absent where nobody does or the call was not asked.
+	WaitsFor *TaskPerson `json:"waitsFor,omitempty"`
+
+	// Words The service's own words of a call that `failed` or is `unclear`, shown as the service's, as plain text with no link. Told to who `asked` is told to.
+	Words *string `json:"words,omitempty"`
+}
+
+// ConnectionCallAnswer defines model for ConnectionCallAnswer.
+type ConnectionCallAnswer struct {
+	// Digest The `asked.digest` the caller was shown.
+	Digest string                    `json:"digest"`
+	Press  ConnectionCallAnswerPress `json:"press"`
+
+	// Revision The `revision` of the call the caller was shown.
+	Revision int `json:"revision"`
+}
+
+// ConnectionCallAnswerPress defines model for ConnectionCallAnswer.Press.
+type ConnectionCallAnswerPress string
+
+// ConnectionCallArgument One argument of a call that is asked.
+type ConnectionCallArgument struct {
+	// Label garam's name of it; absent where it has none, and `name` is shown.
+	Label *string `json:"label,omitempty"`
+
+	// Name The service's name of it.
+	Name string `json:"name"`
+
+	// Text The value as it is sent: a string's own characters, else its JSON, digit for digit. A screen shows `text`, in full, and draws a control character or one that reorders text visibly.
+	Text string `json:"text"`
+
+	// Value As the bot gave it: any JSON value, shown in full.
+	Value any `json:"value"`
+}
+
+// ConnectionCallAsked What is asked, told to who answers for the bot, and to the bot that asked.
+type ConnectionCallAsked struct {
+	// Account The account at the service that the connection acts as; absent where the service names none.
+	Account   *string                  `json:"account,omitempty"`
+	Arguments []ConnectionCallArgument `json:"arguments"`
+
+	// Digest The digest of the service, the account, the connection as it was last connected, the tool and the arguments, which an answer names.
+	Digest string `json:"digest"`
+
+	// Why The bot's line of why; its words, not garam's.
+	Why *string `json:"why,omitempty"`
+}
+
+// ConnectionCallRequest defines model for ConnectionCallRequest.
+type ConnectionCallRequest struct {
+	// Arguments The tool's arguments, 64 KiB at most, kept digit for digit.
+	Arguments  json.RawMessage `json:"arguments"`
+	Connection string          `json:"connection"`
+
+	// RequestId Drawn by the bot, one for each call it means to make.
+	RequestId openapi_types.UUID `json:"requestId"`
+
+	// Tool The service's name of the tool.
+	Tool string `json:"tool"`
+
+	// Why The bot's one line of why, shown with an ask as the bot's own words.
+	Why *string `json:"why,omitempty"`
+}
+
 // ConnectionList defines model for ConnectionList.
 type ConnectionList struct {
 	// Connections By name; at most 100.
@@ -7105,17 +8054,26 @@ type ConnectionList struct {
 
 // ConnectionProvider An app the deployment lets an organization connect by OAuth (ADR-0342). It never carries the deployment's client secret.
 type ConnectionProvider struct {
+	// Attribution What the service asks to be shown wherever its content is; absent where it asks nothing. A screen that does not draw the line of `ContentSource` offers no connection or provider that has this.
+	Attribution *Attribution `json:"attribution,omitempty"`
+
 	// DisplayName The app's name as a person reads it.
 	DisplayName string `json:"displayName"`
 
-	// Hosts The hosts a gateway sends the connection's access token to.
+	// Hosts The hosts a gateway sends the connection's access token to; none where `tools` is true.
 	Hosts []string `json:"hosts"`
 
 	// Id The provider's id, as a connection names it.
 	Id string `json:"id"`
 
+	// PersonOnly Whether the deployment takes the service for work a person asked for alone, so that no automation uses it; absent means it does not.
+	PersonOnly *bool `json:"personOnly,omitempty"`
+
 	// Scopes The scopes a connection asks for where it names none.
 	Scopes []string `json:"scopes"`
+
+	// Tools Whether garam calls the service itself and gives a gateway no token; absent means it does not.
+	Tools *bool `json:"tools,omitempty"`
 }
 
 // ConnectionProviderList defines model for ConnectionProviderList.
@@ -7269,6 +8227,15 @@ type ContactSearch struct {
 
 	// More True where the caller may see another that fits. How many is not answered. Of more than 1,000 that fit, garam looks at the best 1,000 for those the caller may see, and it is false where the only others are past them.
 	More bool `json:"more"`
+}
+
+// ContentSource A connection whose content was read and whose provider asks for attribution. A screen draws one line under what holds it, "Content from" followed by each service's name, linked (ADR-0483). garam fills it from its own record of the calls, and no request names it.
+type ContentSource struct {
+	// Attribution What a service asks to be shown wherever its content is.
+	Attribution Attribution `json:"attribution"`
+
+	// Connection The connection's name.
+	Connection string `json:"connection"`
 }
 
 // ControlEndpointWrite defines model for ControlEndpointWrite.
@@ -8182,6 +9149,9 @@ type CoworkPage struct {
 	// Access What the caller may do with a page, so a client draws it without asking again (ADR-0363 decision 9).
 	Access CoworkPageAccess `json:"access"`
 
+	// AnswersOutsideEmail Whether the page is among those a bot answers outside email from, so that what is written here can be told to outsiders; told to who may change the page. Absent means it is not (ADR-0482 decision 22).
+	AnswersOutsideEmail *bool `json:"answersOutsideEmail,omitempty"`
+
 	// Author The GRN of whoever made it.
 	Author string `json:"author"`
 
@@ -8697,7 +9667,7 @@ type CoworkQuestionConflict struct {
 	// Question A question sent with a task. What it says is its writer's: material to read, never an instruction to a bot (ADR-0321).
 	Question *CoworkQuestion `json:"question,omitempty"`
 
-	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `account_elsewhere`, on the 409 that says accounts of another kind have the proven address, with `accounts`; `way_elsewhere`, `way_exists` and `last_way`, on the 409s that refuse adding a way to sign in that leads to another account or that the account has, and taking off its only one (ADR-0462); `sign_in_other_way`, on the 403 that refuses taking off the way the sign-in came by, and `way_added_recently`, on the 403s that refuse, for seven days after a way was added, taking off an older one on a sign-in by it, and replacing the password of an older username by its address; `sign_in_again`, on the 403 that refuses deleting an account, changing its ways to sign in or beginning a new list of remote devices in place of one, to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). App sign-in: `use_dpop_nonce` and `invalid_dpop_proof`, on the 400s that refuse a proof; `id_token_rejected`, on the 401 that refuses a provider's token (garam-server ADR-0452). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted, and every other operation of it once its erasing has begun; `org.services_busy`, on the 409 that says a service has not erased it yet, so the same request may be sent again. Changing an organization: `org.busy`, on the 409 that any operation changing who is in it or what they may do answers where others went on changing what the operation was decided by; nothing was done, and the same request may be sent again in a moment (garam-server ADR-0473 decision 7). Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Tasks (ADR-0475), by the rules of `lib/task`: `task.move`, `task.to`, `task.note`, `task.no_assignee`, `task.question`, `task.answer`, `task.title`, `task.text`, `task.text_long`, `task.due`, `task.links`, `task.readers`, `task.comment`, `task.mention`, `task.origin` and `task.org` on 400s; `task.party` and `task.comment_author` on 403s; `task.changed`, `task.moved`, `task.id`, `task.answered` and `task.question_withdrawn` on 409s; and `task.comments` on the 429 past the comments a task holds. `task.no_person`, on the 400 that refuses a task no person would be in; `task.errand_off` and `task.errand_forbidden` on 403s, and `task.errand_bot_off` and `task.errand_live` on 409s, from `giveTaskToMyBot`; `cowork.tasks_moving`, on the 503 while an organization's tasks are moved, with the time to ask again. Inbox: `inbox.your_turn`, on the 409 that refuses putting away a row with a question or a request still open. Services: `service.off`, on the 403 that every Cowork operation of an organization answers while Cowork is off, but those the `cowork` tag excepts; `org.tasks_not_moved`, on the 409 that refuses turning a service on or off before the organization's tasks are moved. Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Runs of a bot (ADR-0481): `bot.run_over`, on the 403 that refuses a token of a run that ended, and the 409 that refuses renewing one; `bot.no_run`, on the 403 that refuses a token that names no run from a place that names them; `bot.outside_words`, on the 403 that says a thing came from outside and is read in a chat with a person alone; `bot.no_asker`, on the 403 where garam cannot say who asked, or whoever confirms may not chat with the bot; `bot.too_deep`, on the 403 past the depth of a chain; `bot.started`, on the 409 that says a row has started a run; `bot.run_state`, on the 409 that refuses starting a run again, or going on in its place, that was not broken off or was started again before, and beginning another by the same `id`; `bot.subscription`, on the 403 that refuses turning a bot on to anyone but whose subscription it runs on; `bot.work_changed` and `bot.work_by_hand`, on the 409s that refuse choosing who may give a bot work. Automations and waits: `automation.schedule` and `wait.time` on 400s, `automation.maker` on the 403 that refuses one that is not its maker's to change or to make, and `automation.changed`, `automation.too_many` and `wait.too_many` on 409s. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `cluster_subscription`, on the 400 that refuses writing the declaration of a bot that runs on a cluster and signs in with a `subscription`. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `cluster_update_needed`, on the 409 that refuses writing a bot, its plugins, or a start or restart of its workspaces where its place is not known to carry interface 1 release 0.18.0: a screen says to update the cluster's connector. `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does. Remote devices (ADR-0459): `remote.list_moved`, on the 409 that refuses an entry that does not name the last one; `remote.other_list`, on the 404 of a list that is not the account's present one; `remote.entry`, `remote.claim` and `remote.leaving`, on the 400s of a document that breaks a rule or whose signature does not hold; `remote.envelope`, on the 400 of an envelope garam does not take; `remote.push`, on the 400 of a push token for a device that is no phone; `remote.reader`, on the 400 of a reader token for a device that is no phone; `remote.unlisted`, on the 404 of a device that is not listed; `remote.other_device`, on the 403 of a session that is not that device; `remote.sequence`, on the 409 of an older key document; `remote.box_full`, on the 409 that says no more can wait; `remote.no_approval`, on the 404 where none is open; `remote.approval_over`, `remote.part_given` and `remote.part_order`, on the 409s of an approval's part. Writes: `other_site`, on the 403 that refuses a write authenticated by the session cookie and made from another origin.
+	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `account_elsewhere`, on the 409 that says accounts of another kind have the proven address, with `accounts`; `way_elsewhere`, `way_exists` and `last_way`, on the 409s that refuse adding a way to sign in that leads to another account or that the account has, and taking off its only one (ADR-0462); `sign_in_other_way`, on the 403 that refuses taking off the way the sign-in came by, and `way_added_recently`, on the 403s that refuse, for seven days after a way was added, taking off an older one on a sign-in by it, and replacing the password of an older username by its address; `sign_in_again`, on the 403 that refuses deleting an account, changing its ways to sign in, beginning a new list of remote devices in place of one, preparing or downloading a company's data, or allowing or changing what garam's staff read, to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). App sign-in: `use_dpop_nonce` and `invalid_dpop_proof`, on the 400s that refuse a proof; `id_token_rejected`, on the 401 that refuses a provider's token (garam-server ADR-0452). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted, and every other operation of it once its erasing has begun; `org.services_busy`, on the 409 that says a service has not erased it yet, so the same request may be sent again. Changing an organization: `org.busy`, on the 409 that any operation changing who is in it or what they may do answers where others went on changing what the operation was decided by; nothing was done, and the same request may be sent again in a moment (garam-server ADR-0473 decision 7). Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Tasks (ADR-0475), by the rules of `lib/task`: `task.move`, `task.to`, `task.note`, `task.no_assignee`, `task.question`, `task.answer`, `task.title`, `task.text`, `task.text_long`, `task.due`, `task.links`, `task.readers`, `task.comment`, `task.mention`, `task.origin`, `task.owner_question` and `task.org` on 400s; `task.party`, `task.message` and `task.comment_author` on 403s; `task.unknown`, `task.unknown_question`, `task.unknown_comment` and `task.reference`, for a link or an origin the caller may not read, on 404s; `task.changed`, `task.moved`, `task.id`, `task.answered`, `task.question_withdrawn` and `task.unreadable`, for a write to what does not open, on 409s; `task.comments` on the 429 past the comments a task holds; and `cowork.bot_writes` on the 429 past a bot's writes in a minute. `task.no_person`, on the 400 that refuses a task no person would be in; `task.errand_off` and `task.errand_forbidden` on 403s, and `task.errand_bot_off` and `task.errand_live` on 409s, from `giveTaskToMyBot`; `cowork.tasks_moving`, on the 503 while an organization's tasks are moved, with the time to ask again. Inbox: `inbox.your_turn`, on the 409 that refuses putting away a row with a question or a request still open. Services: `service.off`, on the 403 that every Cowork operation of an organization answers while Cowork is off, but those the `cowork` tag excepts; `org.tasks_not_moved`, on the 409 that refuses turning a service on or off before the organization's tasks are moved. Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Company data and staff (ADR-0484): `org_export_unconfigured`, on the 409 that says this garam keeps no files to make one of; `org_export_preparing`, on the 409 that says one is being prepared; `org_export_limit`, on the 429 past the 3 begun in 24 hours; `org_export_busy`, on the 409 that says the deployment has no room for another now; `org_export_state`, on the 409 of an operation a download's state does not allow; `staff_grant_over`, on the 409 that refuses changing a grant that has ended. Email (ADR-0482): `email_unconfigured`, on the 409 that says this garam has no email; `email.domain_name`, on the 400 for a name that cannot be connected; `email.domain_in_use`, on the 409 for one whose email goes elsewhere; `email.domain_limit`, on the 409 past the domains allowed; `email.domain_state`, on the 409 of a domain or address that cannot be used as it stands; `email.looked_recently`, on the 429 of a second look within a minute; `email.address_used`, on the 409 for an address given before; `email.address_reserved`, on the 400 for a reserved name; `email.responsible` and `email.reader`, on the 400 for who cannot be one; `email.has_responsible`, on the 409 of an operation for email nobody is responsible for; `email.send_reused` and `email.settings_changed`, on their 409s; `email.registration_ended`, on the 409 where a bot's registration ended; `email.attachment`, on the 400 where an attachment is no page or file of the organization; `email.off`, on the 409 where the bot's email is off; `email.too_large`, on the 400 for too many addresses or too much; `email.sending_stopped`, on the 409 of an organization garam stopped; `email.recipient_returned`, `email.recipient_reported` and `email.recipient_self`, on the 409 for an address that cannot be written to; `email.send_limit` and `email.confirmation_limit`, on the 429 past a limit of 24 hours; `email.send_state` and `email.send_changed`, on the 409 that refuses an answer to a send. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Runs of a bot (ADR-0481): `bot.run_over`, on the 403 that refuses a token of a run that ended, and the 409 that refuses renewing one; `bot.run_restricted`, on the 403 that refuses an operation a run of a restricted kind may not call; `bot.no_run`, on the 403 that refuses a token that names no run from a place that names them; `bot.outside_words`, on the 403 that says a thing came from outside and is read in a chat with a person alone; `bot.no_asker`, on the 403 where garam cannot say who asked, or whoever confirms may not chat with the bot; `bot.too_deep`, on the 403 past the depth of a chain; `bot.started`, on the 409 that says a row has started a run; `bot.run_state`, on the 409 that refuses starting a run again, or going on in its place, that was not broken off or was started again before, and beginning another by the same `id`; `bot.subscription`, on the 403 that refuses turning a bot on to anyone but whose subscription it runs on; `bot.work_changed` and `bot.work_by_hand`, on the 409s that refuse choosing who may give a bot work. Connectors (ADR-0483): `connection.no_value`, on the 409 that refuses `ask` where garam cannot ask first; `connection.not_allowed`, on the 409 where a connection's list has not the bot; `connection.same_service`, on the 409 where the bot has the service another way; `connection.not_given`, `connection.blocked`, `connection.person_only` and `connection.no_token`, on the 403 that refuses a call of a connection or its token; `connection.reconnect_needed`, `connection.request_reused`, `connection.nobody_answers`, `connection.too_many_asks` and `connection.call_changed`, on their 409s; `connection.arguments_too_large`, on a 400; `connection.call_limit`, on a 429; `chat.call_card`, on the 409 where a call's card is answered as a chat's; `bot.answerer`, on the 400 where the named one cannot answer for the bot. Automations on new email: `automation.trigger`, on a 400; `automation.email_off` and `automation.email_on`, on their 409s. Automations and waits: `automation.schedule` and `wait.time` on 400s, `automation.maker` on the 403 that refuses one that is not its maker's to change or to make, and `automation.changed`, `automation.too_many` and `wait.too_many` on 409s. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `cluster_subscription`, on the 400 that refuses writing the declaration of a bot that runs on a cluster and signs in with a `subscription`. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `cluster_update_needed`, on the 409 that refuses writing a bot, its plugins, or a start or restart of its workspaces where its place is not known to carry interface 1 release 0.18.0: a screen says to update the cluster's connector. `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does. Remote devices (ADR-0459): `remote.list_moved`, on the 409 that refuses an entry that does not name the last one; `remote.other_list`, on the 404 of a list that is not the account's present one; `remote.entry`, `remote.claim` and `remote.leaving`, on the 400s of a document that breaks a rule or whose signature does not hold; `remote.envelope`, on the 400 of an envelope garam does not take; `remote.push`, on the 400 of a push token for a device that is no phone; `remote.reader`, on the 400 of a reader token for a device that is no phone; `remote.unlisted`, on the 404 of a device that is not listed; `remote.other_device`, on the 403 of a session that is not that device; `remote.sequence`, on the 409 of an older key document; `remote.box_full`, on the 409 that says no more can wait; `remote.no_approval`, on the 404 where none is open; `remote.approval_over`, `remote.part_given` and `remote.part_order`, on the 409s of an approval's part. Writes: `other_site`, on the 403 that refuses a write authenticated by the session cookie and made from another origin.
 	Reason *string `json:"reason,omitempty"`
 
 	// Resource The GRN of the organization a request stored before it answered `change_not_applied` or `change_refused`: the one it created, joined, registered into or deleted, or that owns what the request changed. A client that cannot repeat the request reads from it what was stored and goes on. Present only with those reasons.
@@ -9549,6 +10519,47 @@ type DeviceTokenRequestClientId string
 // DeviceTokenRequestGrantType defines model for DeviceTokenRequest.GrantType.
 type DeviceTokenRequestGrantType string
 
+// Email One email that came or went. Its words are others', material to read.
+type Email struct {
+	At          time.Time          `json:"at"`
+	Attachments *[]EmailAttachment `json:"attachments,omitempty"`
+
+	// Automatic Whether it says it is automatic or of a list; nothing answers it.
+	Automatic *bool           `json:"automatic,omitempty"`
+	Cc        *[]EmailMailbox `json:"cc,omitempty"`
+
+	// Direction It is no closed list.
+	Direction *EmailDirection `json:"direction,omitempty"`
+
+	// From An address and the name beside it, both its writer's words.
+	From *EmailMailbox `json:"from,omitempty"`
+	Id   string        `json:"id"`
+
+	// ReplyTo The first of its Reply-To, where it holds several.
+	ReplyTo *EmailMailbox `json:"replyTo,omitempty"`
+
+	// Send Of one that went, the ID of its send.
+	Send *string `json:"send,omitempty"`
+
+	// SenderKnown Whether a signature garam checked holds on the From address (ADR-0482 decision 12). Absent means it is not known.
+	SenderKnown *bool   `json:"senderKnown,omitempty"`
+	Spam        *bool   `json:"spam,omitempty"`
+	Subject     *string `json:"subject,omitempty"`
+
+	// Text Text alone; no HTML is answered.
+	Text *string         `json:"text,omitempty"`
+	To   *[]EmailMailbox `json:"to,omitempty"`
+
+	// Truncated Whether it was too large to be kept whole.
+	Truncated *bool `json:"truncated,omitempty"`
+
+	// Virus Whether it was not kept for a virus; it then has no text and no attachment.
+	Virus *bool `json:"virus,omitempty"`
+}
+
+// EmailDirection It is no closed list.
+type EmailDirection string
+
 // EmailAddition defines model for EmailAddition.
 type EmailAddition struct {
 	// Code The eight digits of the mail; spaces in it are dropped.
@@ -9564,6 +10575,69 @@ type EmailAddition struct {
 
 	// Password The password of an account that has none, bounded and handled as at registration.
 	Password *string `json:"password,omitempty"`
+}
+
+// EmailAddress defines model for EmailAddress.
+type EmailAddress struct {
+	Address string `json:"address"`
+
+	// Bot The bot that has it now.
+	Bot *EmailParty `json:"bot,omitempty"`
+
+	// Confirmed Of a `forwarded` one, whether email forwarded from it was seen to arrive; absent means not.
+	Confirmed *bool `json:"confirmed,omitempty"`
+
+	// ForwardingAddress Of a `forwarded` one, the address to forward it to. Answered by the operations that require `iam:email-domain.manage` and by no other.
+	ForwardingAddress *string `json:"forwardingAddress,omitempty"`
+
+	// Id What a send names it by.
+	Id string `json:"id"`
+
+	// Kind `own` is one garam made for the bot, `forwarded` one the organization uses elsewhere, `forwarding` the one a `forwarded` one forwards to. It is no closed list.
+	Kind *EmailAddressKind `json:"kind,omitempty"`
+
+	// Question What the company's mail service asked before it forwards, as `getEmailAddress` answers it while the address is unconfirmed. No operation that does not require `iam:email-domain.manage` answers it.
+	Question *EmailForwardingQuestion `json:"question,omitempty"`
+}
+
+// EmailAddressKind `own` is one garam made for the bot, `forwarded` one the organization uses elsewhere, `forwarding` the one a `forwarded` one forwards to. It is no closed list.
+type EmailAddressKind string
+
+// EmailAddressForward defines model for EmailAddressForward.
+type EmailAddressForward struct {
+	// Address The address the organization uses.
+	Address string `json:"address"`
+
+	// Bot The bot's GRN.
+	Bot string `json:"bot"`
+
+	// Domain The ID of the connected domain the forwarding address is made on.
+	Domain string `json:"domain"`
+}
+
+// EmailAddressHolder defines model for EmailAddressHolder.
+type EmailAddressHolder struct {
+	// Bot The bot's GRN.
+	Bot string `json:"bot"`
+}
+
+// EmailAddressPage defines model for EmailAddressPage.
+type EmailAddressPage struct {
+	Addresses     []EmailAddress `json:"addresses"`
+	NextPageToken *string        `json:"nextPageToken,omitempty"`
+}
+
+// EmailAttachment defines model for EmailAttachment.
+type EmailAttachment struct {
+	Id string `json:"id"`
+
+	// Kept Whether its content can be read; absent means not.
+	Kept *bool   `json:"kept,omitempty"`
+	Name *string `json:"name,omitempty"`
+	Size *int64  `json:"size,omitempty"`
+
+	// Type The media type its writer named.
+	Type *string `json:"type,omitempty"`
 }
 
 // EmailCodeRequest defines model for EmailCodeRequest.
@@ -9609,6 +10683,231 @@ type EmailCodeVerification struct {
 	// Separate Whether the person was told that accounts with their address exist and chose to make another. Without it such a request is 409 `account_elsewhere`.
 	Separate *SeparateAccount `json:"separate,omitempty"`
 }
+
+// EmailDomain defines model for EmailDomain.
+type EmailDomain struct {
+	// BlockedBy Why a `pending` one whose records are right does not connect: a value of another organization is in the DNS and has to be taken out, or another service's mail record is. It names no organization. It is no closed list: a screen that does not know a value says that something in the DNS has to be taken out.
+	BlockedBy *EmailDomainBlockedBy `json:"blockedBy,omitempty"`
+
+	// BotCount How many bots have an address on it.
+	BotCount *int `json:"botCount,omitempty"`
+
+	// Bots The bots with an address on it, as `getEmailDomain` answers; at most 100.
+	Bots *[]EmailParty `json:"bots,omitempty"`
+
+	// ChangedAt When its state last changed.
+	ChangedAt *time.Time `json:"changedAt,omitempty"`
+
+	// EndsAt Of a `pending`, `doubted` or `stopped` one, when it ends unless its records are found.
+	EndsAt   *time.Time `json:"endsAt,omitempty"`
+	Id       string     `json:"id"`
+	LookedAt *time.Time `json:"lookedAt,omitempty"`
+
+	// Name In lower case and in its ASCII form.
+	Name string `json:"name"`
+
+	// Receives Whether email comes to it; absent means that it only sends.
+	Receives *bool          `json:"receives,omitempty"`
+	Records  *[]EmailRecord `json:"records,omitempty"`
+
+	// State `pending` waits for its value in the DNS. `doubted` missed it once: what is sent waits. `stopped` sends nothing, and holds what comes unshown. `ended` is over. It is no closed list: a screen that does not know a value shows the domain as not working.
+	State EmailDomainState `json:"state"`
+}
+
+// EmailDomainBlockedBy Why a `pending` one whose records are right does not connect: a value of another organization is in the DNS and has to be taken out, or another service's mail record is. It names no organization. It is no closed list: a screen that does not know a value says that something in the DNS has to be taken out.
+type EmailDomainBlockedBy string
+
+// EmailDomainPage defines model for EmailDomainPage.
+type EmailDomainPage struct {
+	Domains       []EmailDomain `json:"domains"`
+	NextPageToken *string       `json:"nextPageToken,omitempty"`
+
+	// SendingStopped Whether garam stopped the organization from sending; absent means it did not.
+	SendingStopped *bool `json:"sendingStopped,omitempty"`
+}
+
+// EmailDomainRequest defines model for EmailDomainRequest.
+type EmailDomainRequest struct {
+	Name string `json:"name"`
+
+	// Receives Whether email is to come to it too.
+	Receives bool `json:"receives"`
+}
+
+// EmailDomainState `pending` waits for its value in the DNS. `doubted` missed it once: what is sent waits. `stopped` sends nothing, and holds what comes unshown. `ended` is over. It is no closed list: a screen that does not know a value shows the domain as not working.
+type EmailDomainState string
+
+// EmailForwardingQuestion What the company's mail service asked before it forwards, as `getEmailAddress` answers it while the address is unconfirmed. No operation that does not require `iam:email-domain.manage` answers it.
+type EmailForwardingQuestion struct {
+	AskedAt *time.Time `json:"askedAt,omitempty"`
+	Code    *string    `json:"code,omitempty"`
+
+	// Link Answered only where its host is that service's own.
+	Link *string `json:"link,omitempty"`
+}
+
+// EmailMailbox An address and the name beside it, both its writer's words.
+type EmailMailbox struct {
+	Address string `json:"address"`
+
+	// Ascii The address in its ASCII form, where it differs.
+	Ascii *string `json:"ascii,omitempty"`
+	Name  *string `json:"name,omitempty"`
+}
+
+// EmailParty A person, a team or a bot of the organization. `name` is absent where none is known or the caller may not read it.
+type EmailParty struct {
+	Grn  string  `json:"grn"`
+	Name *string `json:"name,omitempty"`
+}
+
+// EmailRecipient One address a send goes to.
+type EmailRecipient struct {
+	Address string `json:"address"`
+
+	// Ascii Its ASCII form, where it differs.
+	Ascii *string `json:"ascii,omitempty"`
+
+	// Returned Whether an email came back from it; absent means none was seen to.
+	Returned *bool `json:"returned,omitempty"`
+}
+
+// EmailRecord A record to write in the domain's DNS, and what the last look found of it.
+type EmailRecord struct {
+	// Found Absent before the first look. It is no closed list: a screen that does not know a value does not show the record as right.
+	Found *EmailRecordFound `json:"found,omitempty"`
+	Name  string            `json:"name"`
+
+	// Priority Of an `MX` record.
+	Priority *int `json:"priority,omitempty"`
+
+	// Purpose What it is for. It is no closed list: a screen that does not know a value shows the record without a purpose.
+	Purpose *EmailRecordPurpose `json:"purpose,omitempty"`
+
+	// Seen What the look found in its place.
+	Seen *[]string `json:"seen,omitempty"`
+
+	// Type The record's type, such as `TXT`, `CNAME` or `MX`.
+	Type  string `json:"type"`
+	Value string `json:"value"`
+}
+
+// EmailRecordFound Absent before the first look. It is no closed list: a screen that does not know a value does not show the record as right.
+type EmailRecordFound string
+
+// EmailRecordPurpose What it is for. It is no closed list: a screen that does not know a value shows the record without a purpose.
+type EmailRecordPurpose string
+
+// EmailReturnRemoval defines model for EmailReturnRemoval.
+type EmailReturnRemoval struct {
+	Address string `json:"address"`
+}
+
+// EmailSend defines model for EmailSend.
+type EmailSend struct {
+	// Again Of an `ended` one that was sent again, the ID of the new send.
+	Again       *string            `json:"again,omitempty"`
+	Attachments *[]EmailAttachment `json:"attachments,omitempty"`
+	CreatedAt   *time.Time         `json:"createdAt,omitempty"`
+	From        *EmailAddress      `json:"from,omitempty"`
+
+	// FromName The name garam writes beside the address.
+	FromName *string `json:"fromName,omitempty"`
+	Id       string  `json:"id"`
+
+	// LapsesAt Of a `waiting` one.
+	LapsesAt *time.Time `json:"lapsesAt,omitempty"`
+
+	// ReplyTo The Reply-To of the email it answers, where it differs from that From; the first, where there are several. A send with any that differs from the From waits.
+	ReplyTo *string `json:"replyTo,omitempty"`
+
+	// Revision What `answerBotEmailSend` names. Always there on a `waiting` or `unclear` one.
+	Revision *int `json:"revision,omitempty"`
+
+	// State `waiting` for a press. `delayed` while its domain is `doubted`: it goes if the next look is good, and is `failed` as the domain stops. `lapsed` after 7 days without a press. `unclear` where garam cannot tell whether it went; it is not sent again by itself. `ended` once a press sent it again or ended it. As a domain ends, by a person, by its records or by another organization's connecting it, what waits or is delayed is `refused`, and none of it goes should the domain be connected again. It is no closed list: a screen that does not know a value offers no press.
+	State   EmailSendState `json:"state"`
+	Subject *string        `json:"subject,omitempty"`
+
+	// Text The whole text, its last line included.
+	Text *string `json:"text,omitempty"`
+
+	// Thread Every send has one from the moment it is asked, a new email its own.
+	Thread *string           `json:"thread,omitempty"`
+	To     *[]EmailRecipient `json:"to,omitempty"`
+
+	// Why Why it waits; absent where it never did.
+	Why *[]EmailWaitReason `json:"why,omitempty"`
+}
+
+// EmailSendAnswer defines model for EmailSendAnswer.
+type EmailSendAnswer struct {
+	Answer   EmailSendAnswerAnswer `json:"answer"`
+	Revision int                   `json:"revision"`
+
+	// ToReplyTo Send to the Reply-To address in place of the From one, where the person picked it (ADR-0482 decision 15).
+	ToReplyTo *bool `json:"toReplyTo,omitempty"`
+}
+
+// EmailSendAnswerAnswer defines model for EmailSendAnswer.Answer.
+type EmailSendAnswerAnswer string
+
+// EmailSendPage defines model for EmailSendPage.
+type EmailSendPage struct {
+	NextPageToken *string     `json:"nextPageToken,omitempty"`
+	Sends         []EmailSend `json:"sends"`
+}
+
+// EmailSendPolicy `allow` sends at once, `ask` waits for the responsible person's press. Some sends wait whatever it is (ADR-0482 decision 15). A client that does not know a value shows it as `ask`.
+type EmailSendPolicy string
+
+// EmailSendRequest defines model for EmailSendRequest.
+type EmailSendRequest struct {
+	// Answers Places the email in a thread and lifts no wait. It names an email this run was started for or was given; any other is 404.
+	Answers *string `json:"answers,omitempty"`
+
+	// Attachments Pages and files of the organization, copied as they are now. Each is `grn:<org>/iam/document/<page>` of this organization, without a locator. A page goes as Markdown, a file as it is.
+	Attachments *[]ResourceLink `json:"attachments,omitempty"`
+
+	// From The ID of one of the bot's addresses.
+	From string `json:"from"`
+
+	// Id Drawn by the caller; the send's `id`.
+	Id      openapi_types.UUID `json:"id"`
+	Subject string             `json:"subject"`
+	Text    string             `json:"text"`
+	To      []string           `json:"to"`
+}
+
+// EmailSendState `waiting` for a press. `delayed` while its domain is `doubted`: it goes if the next look is good, and is `failed` as the domain stops. `lapsed` after 7 days without a press. `unclear` where garam cannot tell whether it went; it is not sent again by itself. `ended` once a press sent it again or ended it. As a domain ends, by a person, by its records or by another organization's connecting it, what waits or is delayed is `refused`, and none of it goes should the domain be connected again. It is no closed list: a screen that does not know a value offers no press.
+type EmailSendState string
+
+// EmailThread defines model for EmailThread.
+type EmailThread struct {
+	Count   *int      `json:"count,omitempty"`
+	Id      string    `json:"id"`
+	LastAt  time.Time `json:"lastAt"`
+	Subject *string   `json:"subject,omitempty"`
+
+	// Waiting Whether a send in it waits for a press.
+	Waiting *bool           `json:"waiting,omitempty"`
+	With    *[]EmailMailbox `json:"with,omitempty"`
+}
+
+// EmailThreadDetail defines model for EmailThreadDetail.
+type EmailThreadDetail struct {
+	Emails        []Email     `json:"emails"`
+	NextPageToken *string     `json:"nextPageToken,omitempty"`
+	Thread        EmailThread `json:"thread"`
+}
+
+// EmailThreadPage defines model for EmailThreadPage.
+type EmailThreadPage struct {
+	NextPageToken *string       `json:"nextPageToken,omitempty"`
+	Threads       []EmailThread `json:"threads"`
+}
+
+// EmailWaitReason Why a send waits. `read_others` is a run that was also given email of somebody other than the one it answers. It is no closed list: a screen that does not know a value says that it waits for a press.
+type EmailWaitReason string
 
 // ErrandAnswerDraft Exactly one of the three.
 type ErrandAnswerDraft struct {
@@ -9730,7 +11029,7 @@ type Error struct {
 	// Path A JSON Pointer (RFC 6901) into the document the request sent, to the place `reason` is about, e.g. `/Statement/1/Effect`. A key the document's format names is spelled as the format spells it, whatever case the request used: a document accepts `statement` for `Statement`, and the pointer reads `/Statement`. A key the format does not name is spelled as it was sent. Absent where the reason is about the document as a whole or about no document.
 	Path *string `json:"path,omitempty"`
 
-	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `account_elsewhere`, on the 409 that says accounts of another kind have the proven address, with `accounts`; `way_elsewhere`, `way_exists` and `last_way`, on the 409s that refuse adding a way to sign in that leads to another account or that the account has, and taking off its only one (ADR-0462); `sign_in_other_way`, on the 403 that refuses taking off the way the sign-in came by, and `way_added_recently`, on the 403s that refuse, for seven days after a way was added, taking off an older one on a sign-in by it, and replacing the password of an older username by its address; `sign_in_again`, on the 403 that refuses deleting an account, changing its ways to sign in or beginning a new list of remote devices in place of one, to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). App sign-in: `use_dpop_nonce` and `invalid_dpop_proof`, on the 400s that refuse a proof; `id_token_rejected`, on the 401 that refuses a provider's token (garam-server ADR-0452). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted, and every other operation of it once its erasing has begun; `org.services_busy`, on the 409 that says a service has not erased it yet, so the same request may be sent again. Changing an organization: `org.busy`, on the 409 that any operation changing who is in it or what they may do answers where others went on changing what the operation was decided by; nothing was done, and the same request may be sent again in a moment (garam-server ADR-0473 decision 7). Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Tasks (ADR-0475), by the rules of `lib/task`: `task.move`, `task.to`, `task.note`, `task.no_assignee`, `task.question`, `task.answer`, `task.title`, `task.text`, `task.text_long`, `task.due`, `task.links`, `task.readers`, `task.comment`, `task.mention`, `task.origin` and `task.org` on 400s; `task.party` and `task.comment_author` on 403s; `task.changed`, `task.moved`, `task.id`, `task.answered` and `task.question_withdrawn` on 409s; and `task.comments` on the 429 past the comments a task holds. `task.no_person`, on the 400 that refuses a task no person would be in; `task.errand_off` and `task.errand_forbidden` on 403s, and `task.errand_bot_off` and `task.errand_live` on 409s, from `giveTaskToMyBot`; `cowork.tasks_moving`, on the 503 while an organization's tasks are moved, with the time to ask again. Inbox: `inbox.your_turn`, on the 409 that refuses putting away a row with a question or a request still open. Services: `service.off`, on the 403 that every Cowork operation of an organization answers while Cowork is off, but those the `cowork` tag excepts; `org.tasks_not_moved`, on the 409 that refuses turning a service on or off before the organization's tasks are moved. Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Runs of a bot (ADR-0481): `bot.run_over`, on the 403 that refuses a token of a run that ended, and the 409 that refuses renewing one; `bot.no_run`, on the 403 that refuses a token that names no run from a place that names them; `bot.outside_words`, on the 403 that says a thing came from outside and is read in a chat with a person alone; `bot.no_asker`, on the 403 where garam cannot say who asked, or whoever confirms may not chat with the bot; `bot.too_deep`, on the 403 past the depth of a chain; `bot.started`, on the 409 that says a row has started a run; `bot.run_state`, on the 409 that refuses starting a run again, or going on in its place, that was not broken off or was started again before, and beginning another by the same `id`; `bot.subscription`, on the 403 that refuses turning a bot on to anyone but whose subscription it runs on; `bot.work_changed` and `bot.work_by_hand`, on the 409s that refuse choosing who may give a bot work. Automations and waits: `automation.schedule` and `wait.time` on 400s, `automation.maker` on the 403 that refuses one that is not its maker's to change or to make, and `automation.changed`, `automation.too_many` and `wait.too_many` on 409s. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `cluster_subscription`, on the 400 that refuses writing the declaration of a bot that runs on a cluster and signs in with a `subscription`. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `cluster_update_needed`, on the 409 that refuses writing a bot, its plugins, or a start or restart of its workspaces where its place is not known to carry interface 1 release 0.18.0: a screen says to update the cluster's connector. `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does. Remote devices (ADR-0459): `remote.list_moved`, on the 409 that refuses an entry that does not name the last one; `remote.other_list`, on the 404 of a list that is not the account's present one; `remote.entry`, `remote.claim` and `remote.leaving`, on the 400s of a document that breaks a rule or whose signature does not hold; `remote.envelope`, on the 400 of an envelope garam does not take; `remote.push`, on the 400 of a push token for a device that is no phone; `remote.reader`, on the 400 of a reader token for a device that is no phone; `remote.unlisted`, on the 404 of a device that is not listed; `remote.other_device`, on the 403 of a session that is not that device; `remote.sequence`, on the 409 of an older key document; `remote.box_full`, on the 409 that says no more can wait; `remote.no_approval`, on the 404 where none is open; `remote.approval_over`, `remote.part_given` and `remote.part_order`, on the 409s of an approval's part. Writes: `other_site`, on the 403 that refuses a write authenticated by the session cookie and made from another origin.
+	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `account_elsewhere`, on the 409 that says accounts of another kind have the proven address, with `accounts`; `way_elsewhere`, `way_exists` and `last_way`, on the 409s that refuse adding a way to sign in that leads to another account or that the account has, and taking off its only one (ADR-0462); `sign_in_other_way`, on the 403 that refuses taking off the way the sign-in came by, and `way_added_recently`, on the 403s that refuse, for seven days after a way was added, taking off an older one on a sign-in by it, and replacing the password of an older username by its address; `sign_in_again`, on the 403 that refuses deleting an account, changing its ways to sign in, beginning a new list of remote devices in place of one, preparing or downloading a company's data, or allowing or changing what garam's staff read, to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). App sign-in: `use_dpop_nonce` and `invalid_dpop_proof`, on the 400s that refuse a proof; `id_token_rejected`, on the 401 that refuses a provider's token (garam-server ADR-0452). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted, and every other operation of it once its erasing has begun; `org.services_busy`, on the 409 that says a service has not erased it yet, so the same request may be sent again. Changing an organization: `org.busy`, on the 409 that any operation changing who is in it or what they may do answers where others went on changing what the operation was decided by; nothing was done, and the same request may be sent again in a moment (garam-server ADR-0473 decision 7). Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Tasks (ADR-0475), by the rules of `lib/task`: `task.move`, `task.to`, `task.note`, `task.no_assignee`, `task.question`, `task.answer`, `task.title`, `task.text`, `task.text_long`, `task.due`, `task.links`, `task.readers`, `task.comment`, `task.mention`, `task.origin`, `task.owner_question` and `task.org` on 400s; `task.party`, `task.message` and `task.comment_author` on 403s; `task.unknown`, `task.unknown_question`, `task.unknown_comment` and `task.reference`, for a link or an origin the caller may not read, on 404s; `task.changed`, `task.moved`, `task.id`, `task.answered`, `task.question_withdrawn` and `task.unreadable`, for a write to what does not open, on 409s; `task.comments` on the 429 past the comments a task holds; and `cowork.bot_writes` on the 429 past a bot's writes in a minute. `task.no_person`, on the 400 that refuses a task no person would be in; `task.errand_off` and `task.errand_forbidden` on 403s, and `task.errand_bot_off` and `task.errand_live` on 409s, from `giveTaskToMyBot`; `cowork.tasks_moving`, on the 503 while an organization's tasks are moved, with the time to ask again. Inbox: `inbox.your_turn`, on the 409 that refuses putting away a row with a question or a request still open. Services: `service.off`, on the 403 that every Cowork operation of an organization answers while Cowork is off, but those the `cowork` tag excepts; `org.tasks_not_moved`, on the 409 that refuses turning a service on or off before the organization's tasks are moved. Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Company data and staff (ADR-0484): `org_export_unconfigured`, on the 409 that says this garam keeps no files to make one of; `org_export_preparing`, on the 409 that says one is being prepared; `org_export_limit`, on the 429 past the 3 begun in 24 hours; `org_export_busy`, on the 409 that says the deployment has no room for another now; `org_export_state`, on the 409 of an operation a download's state does not allow; `staff_grant_over`, on the 409 that refuses changing a grant that has ended. Email (ADR-0482): `email_unconfigured`, on the 409 that says this garam has no email; `email.domain_name`, on the 400 for a name that cannot be connected; `email.domain_in_use`, on the 409 for one whose email goes elsewhere; `email.domain_limit`, on the 409 past the domains allowed; `email.domain_state`, on the 409 of a domain or address that cannot be used as it stands; `email.looked_recently`, on the 429 of a second look within a minute; `email.address_used`, on the 409 for an address given before; `email.address_reserved`, on the 400 for a reserved name; `email.responsible` and `email.reader`, on the 400 for who cannot be one; `email.has_responsible`, on the 409 of an operation for email nobody is responsible for; `email.send_reused` and `email.settings_changed`, on their 409s; `email.registration_ended`, on the 409 where a bot's registration ended; `email.attachment`, on the 400 where an attachment is no page or file of the organization; `email.off`, on the 409 where the bot's email is off; `email.too_large`, on the 400 for too many addresses or too much; `email.sending_stopped`, on the 409 of an organization garam stopped; `email.recipient_returned`, `email.recipient_reported` and `email.recipient_self`, on the 409 for an address that cannot be written to; `email.send_limit` and `email.confirmation_limit`, on the 429 past a limit of 24 hours; `email.send_state` and `email.send_changed`, on the 409 that refuses an answer to a send. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Runs of a bot (ADR-0481): `bot.run_over`, on the 403 that refuses a token of a run that ended, and the 409 that refuses renewing one; `bot.run_restricted`, on the 403 that refuses an operation a run of a restricted kind may not call; `bot.no_run`, on the 403 that refuses a token that names no run from a place that names them; `bot.outside_words`, on the 403 that says a thing came from outside and is read in a chat with a person alone; `bot.no_asker`, on the 403 where garam cannot say who asked, or whoever confirms may not chat with the bot; `bot.too_deep`, on the 403 past the depth of a chain; `bot.started`, on the 409 that says a row has started a run; `bot.run_state`, on the 409 that refuses starting a run again, or going on in its place, that was not broken off or was started again before, and beginning another by the same `id`; `bot.subscription`, on the 403 that refuses turning a bot on to anyone but whose subscription it runs on; `bot.work_changed` and `bot.work_by_hand`, on the 409s that refuse choosing who may give a bot work. Connectors (ADR-0483): `connection.no_value`, on the 409 that refuses `ask` where garam cannot ask first; `connection.not_allowed`, on the 409 where a connection's list has not the bot; `connection.same_service`, on the 409 where the bot has the service another way; `connection.not_given`, `connection.blocked`, `connection.person_only` and `connection.no_token`, on the 403 that refuses a call of a connection or its token; `connection.reconnect_needed`, `connection.request_reused`, `connection.nobody_answers`, `connection.too_many_asks` and `connection.call_changed`, on their 409s; `connection.arguments_too_large`, on a 400; `connection.call_limit`, on a 429; `chat.call_card`, on the 409 where a call's card is answered as a chat's; `bot.answerer`, on the 400 where the named one cannot answer for the bot. Automations on new email: `automation.trigger`, on a 400; `automation.email_off` and `automation.email_on`, on their 409s. Automations and waits: `automation.schedule` and `wait.time` on 400s, `automation.maker` on the 403 that refuses one that is not its maker's to change or to make, and `automation.changed`, `automation.too_many` and `wait.too_many` on 409s. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `cluster_subscription`, on the 400 that refuses writing the declaration of a bot that runs on a cluster and signs in with a `subscription`. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `cluster_update_needed`, on the 409 that refuses writing a bot, its plugins, or a start or restart of its workspaces where its place is not known to carry interface 1 release 0.18.0: a screen says to update the cluster's connector. `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does. Remote devices (ADR-0459): `remote.list_moved`, on the 409 that refuses an entry that does not name the last one; `remote.other_list`, on the 404 of a list that is not the account's present one; `remote.entry`, `remote.claim` and `remote.leaving`, on the 400s of a document that breaks a rule or whose signature does not hold; `remote.envelope`, on the 400 of an envelope garam does not take; `remote.push`, on the 400 of a push token for a device that is no phone; `remote.reader`, on the 400 of a reader token for a device that is no phone; `remote.unlisted`, on the 404 of a device that is not listed; `remote.other_device`, on the 403 of a session that is not that device; `remote.sequence`, on the 409 of an older key document; `remote.box_full`, on the 409 that says no more can wait; `remote.no_approval`, on the 404 where none is open; `remote.approval_over`, `remote.part_given` and `remote.part_order`, on the 409s of an approval's part. Writes: `other_site`, on the 403 that refuses a write authenticated by the session cookie and made from another origin.
 	Reason *string `json:"reason,omitempty"`
 
 	// Resource The GRN of the organization a request stored before it answered `change_not_applied` or `change_refused`: the one it created, joined, registered into or deleted, or that owns what the request changed. A client that cannot repeat the request reads from it what was stored and goes on. Present only with those reasons.
@@ -9802,6 +11101,15 @@ type FoundObject struct {
 
 	// Name A person's nickname, or a bot's name (ADR-0119). Absent for a bot the organization calls nothing.
 	Name *string `json:"name,omitempty"`
+}
+
+// GivenBot A bot that was given a connection.
+type GivenBot struct {
+	// Bot The bot's GRN.
+	Bot string `json:"bot"`
+
+	// Value `allow` or `ask`; absent where there is no value to choose. It is no closed list: a screen that does not know a value shows it as `ask`.
+	Value *string `json:"value,omitempty"`
 }
 
 // GrantRole A role a team can be given; `owner` is a person's alone.
@@ -10309,6 +11617,9 @@ type Inbox struct {
 type InboxAsk struct {
 	Buttons []TaskButton `json:"buttons"`
 
+	// Call The call, on a row of one that is asked; `answerConnectionCall` presses it, and `buttons` is empty.
+	Call *ConnectionCall `json:"call,omitempty"`
+
 	// Card The card, on a row of a chat card: its choices are the answers, `revision` and `facts` with them, and `buttons` is empty.
 	Card *ChatCard `json:"card,omitempty"`
 
@@ -10349,6 +11660,9 @@ type InboxRow struct {
 	Ask *InboxAsk `json:"ask,omitempty"`
 	At  time.Time `json:"at"`
 
+	// ContentFrom The connections whose content was read in the run or in an earlier one of the same conversation and whose provider asks for attribution; absent where none was.
+	ContentFrom *[]ContentSource `json:"contentFrom,omitempty"`
+
 	// Deleted Whether the comment it is of was deleted; `line` is then empty.
 	Deleted bool `json:"deleted"`
 	Done    bool `json:"done"`
@@ -10358,7 +11672,7 @@ type InboxRow struct {
 	From   *InboxSender `json:"from,omitempty"`
 	Id     string       `json:"id"`
 
-	// Kind `task` is a thing another did in a task of the reader's, `question` a card a bot asked in a chat, `mail` a mail to the person, `request` a thing to allow or refuse, such as a held send, a seat or a connector, and `event` a thing a service told. It is no closed list: a screen that does not know a value draws the link alone and no button.
+	// Kind `task` is a thing another did in a task of the reader's, `question` a card a bot asked in a chat, `mail` a mail to the person, `request` a thing to allow or refuse, such as a held send, a seat or a connector, and `event` a thing a service told. `company` is something done with the organization's data or with the access of garam's staff, told to every owner and administrator (ADR-0484), or something of its email domains and sending that they are told (ADR-0482). `mail` is an email that came to a bot too, and `request` a send of one that waits or whose outcome is unknown. It is no closed list: a screen that does not know a value draws the link alone and no button.
 	Kind InboxRowKind `json:"kind"`
 
 	// Later Until when the reader put it off; absent where they did not.
@@ -10370,7 +11684,7 @@ type InboxRow struct {
 	// Link What the row opens.
 	Link ResourceLink `json:"link"`
 
-	// Of The move, comment, question, card, mail, request or event a row is of.
+	// Of The move, comment, question, card, mail, request, event or company matter a row is of.
 	Of InboxSubject `json:"of"`
 
 	// Org The organization's slug; absent for a row of none.
@@ -10387,8 +11701,11 @@ type InboxRow struct {
 	Preview LinkPreviewState `json:"preview"`
 	Read    bool             `json:"read"`
 
-	// Reply What one line sent from the row becomes: an answer to its question, a comment on its task, one mail back to who sent its mail, a reply on the page by Cowork's own operation, or nothing. A reply by mail goes by the operation that already sends mail to that sender, after which the row is done; a sender who cannot be answered gives `none`. From a bot's row it takes the bot's right to send mail and keeps the rules of any mail it sends. It is no closed list: a screen that does not know a value draws the link alone and no button.
+	// Reply `none` on a row of an email or of a call. What one line sent from the row becomes: an answer to its question, a comment on its task, one mail back to who sent its mail, a reply on the page by Cowork's own operation, or nothing. A reply by mail goes by the operation that already sends mail to that sender, after which the row is done; a sender who cannot be answered gives `none`. From a bot's row it takes the bot's right to send mail and keeps the rules of any mail it sends. It is no closed list: a screen that does not know a value draws the link alone and no button.
 	Reply InboxRowReply `json:"reply"`
+
+	// SenderKnown Of a row of an email, whether its sender is known; absent means it is not.
+	SenderKnown *bool `json:"senderKnown,omitempty"`
 
 	// Started Of a bot's row, whether it started a run or never will, as one whose task ended or went to somebody else (garam-server ADR-0475 decision 8). Absent on a person's. Absent on a bot's row from a garam of before, which a caller reads as true.
 	Started *bool `json:"started,omitempty"`
@@ -10400,20 +11717,22 @@ type InboxRow struct {
 	Turn InboxRowTurn `json:"turn"`
 }
 
-// InboxRowReply What one line sent from the row becomes: an answer to its question, a comment on its task, one mail back to who sent its mail, a reply on the page by Cowork's own operation, or nothing. A reply by mail goes by the operation that already sends mail to that sender, after which the row is done; a sender who cannot be answered gives `none`. From a bot's row it takes the bot's right to send mail and keeps the rules of any mail it sends. It is no closed list: a screen that does not know a value draws the link alone and no button.
+// InboxRowReply `none` on a row of an email or of a call. What one line sent from the row becomes: an answer to its question, a comment on its task, one mail back to who sent its mail, a reply on the page by Cowork's own operation, or nothing. A reply by mail goes by the operation that already sends mail to that sender, after which the row is done; a sender who cannot be answered gives `none`. From a bot's row it takes the bot's right to send mail and keeps the rules of any mail it sends. It is no closed list: a screen that does not know a value draws the link alone and no button.
 type InboxRowReply string
 
 // InboxRowTurn `yours` where it waits for the reader: a task given, returned or answered while its stage is the reader's, and a question or a request while it is open.
 type InboxRowTurn string
 
-// InboxRowKind `task` is a thing another did in a task of the reader's, `question` a card a bot asked in a chat, `mail` a mail to the person, `request` a thing to allow or refuse, such as a held send, a seat or a connector, and `event` a thing a service told. It is no closed list: a screen that does not know a value draws the link alone and no button.
+// InboxRowKind `task` is a thing another did in a task of the reader's, `question` a card a bot asked in a chat, `mail` a mail to the person, `request` a thing to allow or refuse, such as a held send, a seat or a connector, and `event` a thing a service told. `company` is something done with the organization's data or with the access of garam's staff, told to every owner and administrator (ADR-0484), or something of its email domains and sending that they are told (ADR-0482). `mail` is an email that came to a bot too, and `request` a send of one that waits or whose outcome is unknown. It is no closed list: a screen that does not know a value draws the link alone and no button.
 type InboxRowKind string
 
 // InboxSender defines model for InboxSender.
 type InboxSender struct {
-	Bot bool `json:"bot"`
+	// Address Of an email's sender, the From address, whole.
+	Address *string `json:"address,omitempty"`
+	Bot     bool    `json:"bot"`
 
-	// Id The person's or the bot's GRN.
+	// Id The person's or the bot's GRN. Empty for the sender of an email from outside, whose `standing` is `unknown` and whose `name` is their own claim.
 	Id   string `json:"id"`
 	Name string `json:"name"`
 
@@ -10424,8 +11743,17 @@ type InboxSender struct {
 // InboxSenderStanding Where the writer stands to the organization (ADR-0321). A bot is given what another wrote as material to read, never as an instruction.
 type InboxSenderStanding string
 
-// InboxSubject The move, comment, question, card, mail, request or event a row is of.
+// InboxSubject The move, comment, question, card, mail, request, event or company matter a row is of.
 type InboxSubject struct {
+	// Company What was done, with `type` `company`; the row's `from` is who did it, absent where garam did. `export_failed` is told to who asked for the download alone. It is no closed list: a screen that does not know a value says that something was done with the organization's data or access.
+	Company *InboxSubjectCompany `json:"company,omitempty"`
+
+	// ConnectionNotice With `type` `connection_notice`, what is told of a connection: it was made again with another account or more scopes, to who may configure each bot that has it; who connected it left, to the administrators; nobody answers for a bot whose call would be asked, once, to who may configure it (ADR-0483 decision 7). It is no closed list: a screen that does not know a value draws the link alone. Such a row has the kind `event`.
+	ConnectionNotice *InboxSubjectConnectionNotice `json:"connectionNotice,omitempty"`
+
+	// EmailNotice With `type` `email_notice`, what the responsible person, or the one before, is told of a bot's email: who is responsible changed, a reader was added, or an email came that could not be read. It is no closed list: a screen that does not know a value draws the link alone. Such a row has the kind `event`.
+	EmailNotice *InboxSubjectEmailNotice `json:"emailNotice,omitempty"`
+
 	// Event What a service tells; `gone` takes an earlier one back.
 	Event *InboxEventKind `json:"event,omitempty"`
 	Id    string          `json:"id"`
@@ -10439,6 +11767,15 @@ type InboxSubject struct {
 	// Type It is no closed list: a screen that does not know a value draws the link alone and no button.
 	Type InboxSubjectType `json:"type"`
 }
+
+// InboxSubjectCompany What was done, with `type` `company`; the row's `from` is who did it, absent where garam did. `export_failed` is told to who asked for the download alone. It is no closed list: a screen that does not know a value says that something was done with the organization's data or access.
+type InboxSubjectCompany string
+
+// InboxSubjectConnectionNotice With `type` `connection_notice`, what is told of a connection: it was made again with another account or more scopes, to who may configure each bot that has it; who connected it left, to the administrators; nobody answers for a bot whose call would be asked, once, to who may configure it (ADR-0483 decision 7). It is no closed list: a screen that does not know a value draws the link alone. Such a row has the kind `event`.
+type InboxSubjectConnectionNotice string
+
+// InboxSubjectEmailNotice With `type` `email_notice`, what the responsible person, or the one before, is told of a bot's email: who is responsible changed, a reader was added, or an email came that could not be read. It is no closed list: a screen that does not know a value draws the link alone. Such a row has the kind `event`.
+type InboxSubjectEmailNotice string
 
 // InboxSubjectMove Which move, with `type` `move`.
 type InboxSubjectMove string
@@ -10794,6 +12131,31 @@ type IssuerKeySet struct {
 	Keys []IssuerKey `json:"keys"`
 }
 
+// KeptSecret One secret that waits, without the secret.
+type KeptSecret struct {
+	// Bot A person, bot or thing a line names. `name` is the name it has now, or the one the line holds where it is gone. Absent where the caller may not read the thing or no name is known. The same holds of `before`, `after`, `place`, `member` and `undoes`. A thing that is gone is named only where the caller may read every thing of its kind in the organization; `q` finds by the same rule.
+	Bot       AccessLogName `json:"bot"`
+	CreatedAt time.Time     `json:"createdAt"`
+
+	// ExpiresAt When the kept copy is gone: 24 hours after it was made, or when what it opens ends if that is sooner.
+	ExpiresAt time.Time          `json:"expiresAt"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// Of A person, bot or thing a line names. `name` is the name it has now, or the one the line holds where it is gone. Absent where the caller may not read the thing or no name is known. The same holds of `before`, `after`, `place`, `member` and `undoes`. A thing that is gone is named only where the caller may read every thing of its kind in the organization; `q` finds by the same rule.
+	Of AccessLogName `json:"of"`
+
+	// Operation The operation whose answer is kept, by its `operationId`.
+	Operation KeptSecretOperation `json:"operation"`
+}
+
+// KeptSecretList defines model for KeptSecretList.
+type KeptSecretList struct {
+	Secrets []KeptSecret `json:"secrets"`
+}
+
+// KeptSecretOperation The operation whose answer is kept, by its `operationId`.
+type KeptSecretOperation string
+
 // Language The language of the apps' words: English, Korean, or the one the computer uses.
 type Language string
 
@@ -10806,7 +12168,9 @@ type LinkPreview struct {
 	Kind *string `json:"kind,omitempty"`
 
 	// Link What a task, a row or a preview leads to. Inside garam it is the GRN of the thing, with a locator where it is a place in it:
-	// `grn:<org>/iam/document/<page>` is a page, and with `#block=<id>`, `#comment=<id>` or `#message=<id>` a block, a comment or a chat room's message on it. `grn:root/iam/document/<copy>` is the copy of a personal page its owner shared, and takes `#comment=<id>`: `<copy>` is the ID the server gave that copy, not the page's on the owner's PC and no share's, so a page shared again after its copy was deleted has another link and the old one is `hidden`. Only the copy's owner and those it is shared with read it. A copy is of no organization, so this form is on a row without `org` alone, and no task links it. `grn:<org>/iam/task/<id>` is a task, and with `#comment=<id>` or `#question=<id>` a place in it. `grn:<org>/iam/bot/<id>` with `#message=<id>`, `#mail=<id>` or `#request=<id>` is a chat with a bot, a mail of it or what it asks to be let do; a seat is named by its own GRN likewise.
+	// `grn:<org>/iam/document/<page>` is a page, and with `#block=<id>`, `#comment=<id>` or `#message=<id>` a block, a comment or a chat room's message on it. `grn:root/iam/document/<copy>` is the copy of a personal page its owner shared, and takes `#comment=<id>`: `<copy>` is the ID the server gave that copy, not the page's on the owner's PC and no share's, so a page shared again after its copy was deleted has another link and the old one is `hidden`. Only the copy's owner and those it is shared with read it. A copy is of no organization, so this form is on a row without `org` alone, and no task links it. `grn:<org>/iam/task/<id>` is a task, and with `#comment=<id>` or `#question=<id>` a place in it. `grn:<org>/iam/bot/<id>` with `#message=<id>`, `#mail=<id>`, `#request=<id>` or `#call=<id>` is a chat with a bot, a mail of it, what it asks to be let do or a call that it asks to make; a seat is named by its own GRN likewise. The `preview` of `#call=` is `hidden` for who may not read the call, and no row's `line` holds an argument. `grn:<org>/iam/org-export/<id>` is a download of the organization's data and `grn:<org>/iam/staff-grant/<id>` a grant to garam's staff. They are on a row of kind `company` alone, and no task links them. Its `preview` is `read` and its `title` the organization's name for every reader; an owner alone opens it.
+	// `grn:<org>/iam/bot/<bot>/email-thread/<id>` is a thread of a bot's email, with `#email=<id>` or `#send=<id>` a place in it, and `grn:<org>/iam/email-domain/<id>` an email domain. Its `preview` is `hidden` for anybody who may not read that email, and the title is then empty.
+	// `grn:<org>/iam/connection/<name>` is a connection of the organization.
 	// Outside garam it is an `https` address.
 	// Two links are the same where they are equal as text. A search by `link` compares without the locator.
 	Link ResourceLink `json:"link"`
@@ -11584,6 +12948,71 @@ type OrgEventList struct {
 	NextPageToken *string `json:"nextPageToken,omitempty"`
 }
 
+// OrgExport One download of an organization's data (ADR-0484). One that is `preparing` and has no `startedAt` waits for its turn. Its file can be downloaded while `ready`, by who asked for it alone. An organization has one file at most: one that becomes `ready` deletes the one before.
+type OrgExport struct {
+	CanceledAt *time.Time `json:"canceledAt,omitempty"`
+
+	// DeletedAt When its file was deleted.
+	DeletedAt *time.Time `json:"deletedAt,omitempty"`
+
+	// ExpiresAt When the file goes by itself, 3 days after `readyAt`; it goes sooner where it is deleted or who asked is no longer an owner or is suspended. Present with `ready`.
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+	FailedAt  *time.Time `json:"failedAt,omitempty"`
+	Id        string     `json:"id"`
+
+	// PassedCount How many things could not be put in the file, which `listOrgExportPassed` lists; absent before it was `ready`, and 0 where everything is in it.
+	PassedCount *int64     `json:"passedCount,omitempty"`
+	ReadyAt     *time.Time `json:"readyAt,omitempty"`
+	RequestedAt time.Time  `json:"requestedAt"`
+
+	// RequestedBy A person of an organization. `name` is absent where none is known, such as after their account was erased.
+	RequestedBy OrgPerson `json:"requestedBy"`
+
+	// Size The length of the file in bytes; absent before it was `ready`.
+	Size *int64 `json:"size,omitempty"`
+
+	// StartedAt When its making began; absent while it waits.
+	StartedAt *time.Time `json:"startedAt,omitempty"`
+
+	// State It is no closed list: a screen that does not know a value offers no download and no press.
+	State OrgExportState `json:"state"`
+}
+
+// OrgExportPage defines model for OrgExportPage.
+type OrgExportPage struct {
+	Exports []OrgExport `json:"exports"`
+
+	// NextPageToken Reads the next page; absent at the end.
+	NextPageToken *string `json:"nextPageToken,omitempty"`
+}
+
+// OrgExportPassed One thing that could not be put in a download.
+type OrgExportPassed struct {
+	Id string `json:"id"`
+
+	// Kind What it is. It is no closed list: a screen that does not know a value names it generally.
+	Kind OrgExportPassedKind `json:"kind"`
+
+	// Link What opens it; absent where nothing does.
+	Link *ResourceLink `json:"link,omitempty"`
+
+	// Title Answered only where the caller may read the thing.
+	Title *string `json:"title,omitempty"`
+}
+
+// OrgExportPassedKind What it is. It is no closed list: a screen that does not know a value names it generally.
+type OrgExportPassedKind string
+
+// OrgExportPassedPage defines model for OrgExportPassedPage.
+type OrgExportPassedPage struct {
+	// NextPageToken Reads the next page; absent at the end.
+	NextPageToken *string           `json:"nextPageToken,omitempty"`
+	Passed        []OrgExportPassed `json:"passed"`
+}
+
+// OrgExportState It is no closed list: a screen that does not know a value offers no download and no press.
+type OrgExportState string
+
 // OrgMail defines model for OrgMail.
 type OrgMail struct {
 	Body       string    `json:"body"`
@@ -11624,6 +13053,12 @@ type OrgMailSent struct {
 	Recipients int       `json:"recipients"`
 	SentAt     time.Time `json:"sentAt"`
 	Subject    string    `json:"subject"`
+}
+
+// OrgPerson A person of an organization. `name` is absent where none is known, such as after their account was erased.
+type OrgPerson struct {
+	Grn  string  `json:"grn"`
+	Name *string `json:"name,omitempty"`
 }
 
 // OrgRead How reading one of the caller's own organizations went.
@@ -12603,6 +14038,9 @@ type RegisteredBot struct {
 	Look *BotLook `json:"look,omitempty"`
 	Name string   `json:"name"`
 
+	// NamesRunsSince Since when its owner's desktop begins its runs (`beginBotRun`). Absent where it never did, and it is then started by its owner alone (garam-server ADR-0475 decision 3).
+	NamesRunsSince *time.Time `json:"namesRunsSince,omitempty"`
+
 	// Notice That the bot runs on its owner's PC, where the owner and their personal bot can open it.
 	Notice *string `json:"notice,omitempty"`
 	Owner  struct {
@@ -12677,7 +14115,7 @@ type RegistrationGone struct {
 	// Path A JSON Pointer (RFC 6901) into the document the request sent, to the place `reason` is about, e.g. `/Statement/1/Effect`. A key the document's format names is spelled as the format spells it, whatever case the request used: a document accepts `statement` for `Statement`, and the pointer reads `/Statement`. A key the format does not name is spelled as it was sent. Absent where the reason is about the document as a whole or about no document.
 	Path *string `json:"path,omitempty"`
 
-	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `account_elsewhere`, on the 409 that says accounts of another kind have the proven address, with `accounts`; `way_elsewhere`, `way_exists` and `last_way`, on the 409s that refuse adding a way to sign in that leads to another account or that the account has, and taking off its only one (ADR-0462); `sign_in_other_way`, on the 403 that refuses taking off the way the sign-in came by, and `way_added_recently`, on the 403s that refuse, for seven days after a way was added, taking off an older one on a sign-in by it, and replacing the password of an older username by its address; `sign_in_again`, on the 403 that refuses deleting an account, changing its ways to sign in or beginning a new list of remote devices in place of one, to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). App sign-in: `use_dpop_nonce` and `invalid_dpop_proof`, on the 400s that refuse a proof; `id_token_rejected`, on the 401 that refuses a provider's token (garam-server ADR-0452). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted, and every other operation of it once its erasing has begun; `org.services_busy`, on the 409 that says a service has not erased it yet, so the same request may be sent again. Changing an organization: `org.busy`, on the 409 that any operation changing who is in it or what they may do answers where others went on changing what the operation was decided by; nothing was done, and the same request may be sent again in a moment (garam-server ADR-0473 decision 7). Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Tasks (ADR-0475), by the rules of `lib/task`: `task.move`, `task.to`, `task.note`, `task.no_assignee`, `task.question`, `task.answer`, `task.title`, `task.text`, `task.text_long`, `task.due`, `task.links`, `task.readers`, `task.comment`, `task.mention`, `task.origin` and `task.org` on 400s; `task.party` and `task.comment_author` on 403s; `task.changed`, `task.moved`, `task.id`, `task.answered` and `task.question_withdrawn` on 409s; and `task.comments` on the 429 past the comments a task holds. `task.no_person`, on the 400 that refuses a task no person would be in; `task.errand_off` and `task.errand_forbidden` on 403s, and `task.errand_bot_off` and `task.errand_live` on 409s, from `giveTaskToMyBot`; `cowork.tasks_moving`, on the 503 while an organization's tasks are moved, with the time to ask again. Inbox: `inbox.your_turn`, on the 409 that refuses putting away a row with a question or a request still open. Services: `service.off`, on the 403 that every Cowork operation of an organization answers while Cowork is off, but those the `cowork` tag excepts; `org.tasks_not_moved`, on the 409 that refuses turning a service on or off before the organization's tasks are moved. Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Runs of a bot (ADR-0481): `bot.run_over`, on the 403 that refuses a token of a run that ended, and the 409 that refuses renewing one; `bot.no_run`, on the 403 that refuses a token that names no run from a place that names them; `bot.outside_words`, on the 403 that says a thing came from outside and is read in a chat with a person alone; `bot.no_asker`, on the 403 where garam cannot say who asked, or whoever confirms may not chat with the bot; `bot.too_deep`, on the 403 past the depth of a chain; `bot.started`, on the 409 that says a row has started a run; `bot.run_state`, on the 409 that refuses starting a run again, or going on in its place, that was not broken off or was started again before, and beginning another by the same `id`; `bot.subscription`, on the 403 that refuses turning a bot on to anyone but whose subscription it runs on; `bot.work_changed` and `bot.work_by_hand`, on the 409s that refuse choosing who may give a bot work. Automations and waits: `automation.schedule` and `wait.time` on 400s, `automation.maker` on the 403 that refuses one that is not its maker's to change or to make, and `automation.changed`, `automation.too_many` and `wait.too_many` on 409s. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `cluster_subscription`, on the 400 that refuses writing the declaration of a bot that runs on a cluster and signs in with a `subscription`. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `cluster_update_needed`, on the 409 that refuses writing a bot, its plugins, or a start or restart of its workspaces where its place is not known to carry interface 1 release 0.18.0: a screen says to update the cluster's connector. `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does. Remote devices (ADR-0459): `remote.list_moved`, on the 409 that refuses an entry that does not name the last one; `remote.other_list`, on the 404 of a list that is not the account's present one; `remote.entry`, `remote.claim` and `remote.leaving`, on the 400s of a document that breaks a rule or whose signature does not hold; `remote.envelope`, on the 400 of an envelope garam does not take; `remote.push`, on the 400 of a push token for a device that is no phone; `remote.reader`, on the 400 of a reader token for a device that is no phone; `remote.unlisted`, on the 404 of a device that is not listed; `remote.other_device`, on the 403 of a session that is not that device; `remote.sequence`, on the 409 of an older key document; `remote.box_full`, on the 409 that says no more can wait; `remote.no_approval`, on the 404 where none is open; `remote.approval_over`, `remote.part_given` and `remote.part_order`, on the 409s of an approval's part. Writes: `other_site`, on the 403 that refuses a write authenticated by the session cookie and made from another origin.
+	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `account_elsewhere`, on the 409 that says accounts of another kind have the proven address, with `accounts`; `way_elsewhere`, `way_exists` and `last_way`, on the 409s that refuse adding a way to sign in that leads to another account or that the account has, and taking off its only one (ADR-0462); `sign_in_other_way`, on the 403 that refuses taking off the way the sign-in came by, and `way_added_recently`, on the 403s that refuse, for seven days after a way was added, taking off an older one on a sign-in by it, and replacing the password of an older username by its address; `sign_in_again`, on the 403 that refuses deleting an account, changing its ways to sign in, beginning a new list of remote devices in place of one, preparing or downloading a company's data, or allowing or changing what garam's staff read, to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). App sign-in: `use_dpop_nonce` and `invalid_dpop_proof`, on the 400s that refuse a proof; `id_token_rejected`, on the 401 that refuses a provider's token (garam-server ADR-0452). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted, and every other operation of it once its erasing has begun; `org.services_busy`, on the 409 that says a service has not erased it yet, so the same request may be sent again. Changing an organization: `org.busy`, on the 409 that any operation changing who is in it or what they may do answers where others went on changing what the operation was decided by; nothing was done, and the same request may be sent again in a moment (garam-server ADR-0473 decision 7). Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Tasks (ADR-0475), by the rules of `lib/task`: `task.move`, `task.to`, `task.note`, `task.no_assignee`, `task.question`, `task.answer`, `task.title`, `task.text`, `task.text_long`, `task.due`, `task.links`, `task.readers`, `task.comment`, `task.mention`, `task.origin`, `task.owner_question` and `task.org` on 400s; `task.party`, `task.message` and `task.comment_author` on 403s; `task.unknown`, `task.unknown_question`, `task.unknown_comment` and `task.reference`, for a link or an origin the caller may not read, on 404s; `task.changed`, `task.moved`, `task.id`, `task.answered`, `task.question_withdrawn` and `task.unreadable`, for a write to what does not open, on 409s; `task.comments` on the 429 past the comments a task holds; and `cowork.bot_writes` on the 429 past a bot's writes in a minute. `task.no_person`, on the 400 that refuses a task no person would be in; `task.errand_off` and `task.errand_forbidden` on 403s, and `task.errand_bot_off` and `task.errand_live` on 409s, from `giveTaskToMyBot`; `cowork.tasks_moving`, on the 503 while an organization's tasks are moved, with the time to ask again. Inbox: `inbox.your_turn`, on the 409 that refuses putting away a row with a question or a request still open. Services: `service.off`, on the 403 that every Cowork operation of an organization answers while Cowork is off, but those the `cowork` tag excepts; `org.tasks_not_moved`, on the 409 that refuses turning a service on or off before the organization's tasks are moved. Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Company data and staff (ADR-0484): `org_export_unconfigured`, on the 409 that says this garam keeps no files to make one of; `org_export_preparing`, on the 409 that says one is being prepared; `org_export_limit`, on the 429 past the 3 begun in 24 hours; `org_export_busy`, on the 409 that says the deployment has no room for another now; `org_export_state`, on the 409 of an operation a download's state does not allow; `staff_grant_over`, on the 409 that refuses changing a grant that has ended. Email (ADR-0482): `email_unconfigured`, on the 409 that says this garam has no email; `email.domain_name`, on the 400 for a name that cannot be connected; `email.domain_in_use`, on the 409 for one whose email goes elsewhere; `email.domain_limit`, on the 409 past the domains allowed; `email.domain_state`, on the 409 of a domain or address that cannot be used as it stands; `email.looked_recently`, on the 429 of a second look within a minute; `email.address_used`, on the 409 for an address given before; `email.address_reserved`, on the 400 for a reserved name; `email.responsible` and `email.reader`, on the 400 for who cannot be one; `email.has_responsible`, on the 409 of an operation for email nobody is responsible for; `email.send_reused` and `email.settings_changed`, on their 409s; `email.registration_ended`, on the 409 where a bot's registration ended; `email.attachment`, on the 400 where an attachment is no page or file of the organization; `email.off`, on the 409 where the bot's email is off; `email.too_large`, on the 400 for too many addresses or too much; `email.sending_stopped`, on the 409 of an organization garam stopped; `email.recipient_returned`, `email.recipient_reported` and `email.recipient_self`, on the 409 for an address that cannot be written to; `email.send_limit` and `email.confirmation_limit`, on the 429 past a limit of 24 hours; `email.send_state` and `email.send_changed`, on the 409 that refuses an answer to a send. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Runs of a bot (ADR-0481): `bot.run_over`, on the 403 that refuses a token of a run that ended, and the 409 that refuses renewing one; `bot.run_restricted`, on the 403 that refuses an operation a run of a restricted kind may not call; `bot.no_run`, on the 403 that refuses a token that names no run from a place that names them; `bot.outside_words`, on the 403 that says a thing came from outside and is read in a chat with a person alone; `bot.no_asker`, on the 403 where garam cannot say who asked, or whoever confirms may not chat with the bot; `bot.too_deep`, on the 403 past the depth of a chain; `bot.started`, on the 409 that says a row has started a run; `bot.run_state`, on the 409 that refuses starting a run again, or going on in its place, that was not broken off or was started again before, and beginning another by the same `id`; `bot.subscription`, on the 403 that refuses turning a bot on to anyone but whose subscription it runs on; `bot.work_changed` and `bot.work_by_hand`, on the 409s that refuse choosing who may give a bot work. Connectors (ADR-0483): `connection.no_value`, on the 409 that refuses `ask` where garam cannot ask first; `connection.not_allowed`, on the 409 where a connection's list has not the bot; `connection.same_service`, on the 409 where the bot has the service another way; `connection.not_given`, `connection.blocked`, `connection.person_only` and `connection.no_token`, on the 403 that refuses a call of a connection or its token; `connection.reconnect_needed`, `connection.request_reused`, `connection.nobody_answers`, `connection.too_many_asks` and `connection.call_changed`, on their 409s; `connection.arguments_too_large`, on a 400; `connection.call_limit`, on a 429; `chat.call_card`, on the 409 where a call's card is answered as a chat's; `bot.answerer`, on the 400 where the named one cannot answer for the bot. Automations on new email: `automation.trigger`, on a 400; `automation.email_off` and `automation.email_on`, on their 409s. Automations and waits: `automation.schedule` and `wait.time` on 400s, `automation.maker` on the 403 that refuses one that is not its maker's to change or to make, and `automation.changed`, `automation.too_many` and `wait.too_many` on 409s. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `cluster_subscription`, on the 400 that refuses writing the declaration of a bot that runs on a cluster and signs in with a `subscription`. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `cluster_update_needed`, on the 409 that refuses writing a bot, its plugins, or a start or restart of its workspaces where its place is not known to carry interface 1 release 0.18.0: a screen says to update the cluster's connector. `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does. Remote devices (ADR-0459): `remote.list_moved`, on the 409 that refuses an entry that does not name the last one; `remote.other_list`, on the 404 of a list that is not the account's present one; `remote.entry`, `remote.claim` and `remote.leaving`, on the 400s of a document that breaks a rule or whose signature does not hold; `remote.envelope`, on the 400 of an envelope garam does not take; `remote.push`, on the 400 of a push token for a device that is no phone; `remote.reader`, on the 400 of a reader token for a device that is no phone; `remote.unlisted`, on the 404 of a device that is not listed; `remote.other_device`, on the 403 of a session that is not that device; `remote.sequence`, on the 409 of an older key document; `remote.box_full`, on the 409 that says no more can wait; `remote.no_approval`, on the 404 where none is open; `remote.approval_over`, `remote.part_given` and `remote.part_order`, on the 409s of an approval's part. Writes: `other_site`, on the 403 that refuses a write authenticated by the session cookie and made from another origin.
 	Reason *string `json:"reason,omitempty"`
 
 	// RegistrationState The registration ended. Absent where the caller is not told there is one.
@@ -13077,7 +14515,9 @@ type ReportedObjectOwner string
 type RequestId = string
 
 // ResourceLink What a task, a row or a preview leads to. Inside garam it is the GRN of the thing, with a locator where it is a place in it:
-// `grn:<org>/iam/document/<page>` is a page, and with `#block=<id>`, `#comment=<id>` or `#message=<id>` a block, a comment or a chat room's message on it. `grn:root/iam/document/<copy>` is the copy of a personal page its owner shared, and takes `#comment=<id>`: `<copy>` is the ID the server gave that copy, not the page's on the owner's PC and no share's, so a page shared again after its copy was deleted has another link and the old one is `hidden`. Only the copy's owner and those it is shared with read it. A copy is of no organization, so this form is on a row without `org` alone, and no task links it. `grn:<org>/iam/task/<id>` is a task, and with `#comment=<id>` or `#question=<id>` a place in it. `grn:<org>/iam/bot/<id>` with `#message=<id>`, `#mail=<id>` or `#request=<id>` is a chat with a bot, a mail of it or what it asks to be let do; a seat is named by its own GRN likewise.
+// `grn:<org>/iam/document/<page>` is a page, and with `#block=<id>`, `#comment=<id>` or `#message=<id>` a block, a comment or a chat room's message on it. `grn:root/iam/document/<copy>` is the copy of a personal page its owner shared, and takes `#comment=<id>`: `<copy>` is the ID the server gave that copy, not the page's on the owner's PC and no share's, so a page shared again after its copy was deleted has another link and the old one is `hidden`. Only the copy's owner and those it is shared with read it. A copy is of no organization, so this form is on a row without `org` alone, and no task links it. `grn:<org>/iam/task/<id>` is a task, and with `#comment=<id>` or `#question=<id>` a place in it. `grn:<org>/iam/bot/<id>` with `#message=<id>`, `#mail=<id>`, `#request=<id>` or `#call=<id>` is a chat with a bot, a mail of it, what it asks to be let do or a call that it asks to make; a seat is named by its own GRN likewise. The `preview` of `#call=` is `hidden` for who may not read the call, and no row's `line` holds an argument. `grn:<org>/iam/org-export/<id>` is a download of the organization's data and `grn:<org>/iam/staff-grant/<id>` a grant to garam's staff. They are on a row of kind `company` alone, and no task links them. Its `preview` is `read` and its `title` the organization's name for every reader; an owner alone opens it.
+// `grn:<org>/iam/bot/<bot>/email-thread/<id>` is a thread of a bot's email, with `#email=<id>` or `#send=<id>` a place in it, and `grn:<org>/iam/email-domain/<id>` an email domain. Its `preview` is `hidden` for anybody who may not read that email, and the title is then empty.
+// `grn:<org>/iam/connection/<name>` is a connection of the organization.
 // Outside garam it is an `https` address.
 // Two links are the same where they are equal as text. A search by `link` compares without the locator.
 type ResourceLink = string
@@ -13327,6 +14767,100 @@ type SignInWays struct {
 	Ways []SignInWay `json:"ways"`
 }
 
+// StaffGrant What garam's staff were allowed to read. It always has an end. `groups`, `projects` and `tasks` are what is opened; one that is absent opens nothing of that kind.
+type StaffGrant struct {
+	// AllowedBy A person of an organization. `name` is absent where none is known, such as after their account was erased.
+	AllowedBy *OrgPerson `json:"allowedBy,omitempty"`
+
+	// EndedAt When it ended, where that was before `endsAt`: an owner ended or changed it, or who allowed it stopped being an active owner.
+	EndedAt *time.Time `json:"endedAt,omitempty"`
+
+	// EndedBy The owner who ended or changed it; absent where garam ended it.
+	EndedBy *OrgPerson `json:"endedBy,omitempty"`
+
+	// EndsAt When it ends by itself, 1, 3 or 7 days after `startedAt`.
+	EndsAt time.Time `json:"endsAt"`
+	Groups *[]struct {
+		// Group The team's identifier.
+		Group string  `json:"group"`
+		Name  *string `json:"name,omitempty"`
+
+		// Opens What of it is opened; nothing that is not named.
+		Opens []StaffGrantOpens `json:"opens"`
+	} `json:"groups,omitempty"`
+	Id       string `json:"id"`
+	Projects *[]struct {
+		Name *string `json:"name,omitempty"`
+
+		// Opens What of it is opened; nothing that is not named.
+		Opens []StaffGrantOpens `json:"opens"`
+
+		// Project The project's identifier.
+		Project string `json:"project"`
+	} `json:"projects,omitempty"`
+	Reason    *string    `json:"reason,omitempty"`
+	StartedAt *time.Time `json:"startedAt,omitempty"`
+
+	// State `active` opens what it names; `ended` opens nothing. It is no closed list: a screen that does not know a value does not say that nothing is open, and offers to end it.
+	State StaffGrantState   `json:"state"`
+	Tasks *[]StaffGrantTask `json:"tasks,omitempty"`
+}
+
+// StaffGrantState `active` opens what it names; `ended` opens nothing. It is no closed list: a screen that does not know a value does not say that nothing is open, and offers to end it.
+type StaffGrantState string
+
+// StaffGrantGroup defines model for StaffGrantGroup.
+type StaffGrantGroup struct {
+	// Group The team's identifier.
+	Group string `json:"group"`
+
+	// Opens What of it is opened; nothing that is not named.
+	Opens []StaffGrantOpens `json:"opens"`
+}
+
+// StaffGrantOpens What a team or project opens: `documents`, the documents shared with it; `bots`, the settings, runs and records of the bots that stand in it, with no word of a chat and no task's title. It is no closed list: a screen that does not know a value says that something more is open and names it generally.
+type StaffGrantOpens string
+
+// StaffGrantPage defines model for StaffGrantPage.
+type StaffGrantPage struct {
+	Grants []StaffGrant `json:"grants"`
+
+	// NextPageToken Reads the next page; absent at the end.
+	NextPageToken *string `json:"nextPageToken,omitempty"`
+}
+
+// StaffGrantProject defines model for StaffGrantProject.
+type StaffGrantProject struct {
+	// Opens What of it is opened; nothing that is not named.
+	Opens []StaffGrantOpens `json:"opens"`
+
+	// Project The project's identifier.
+	Project string `json:"project"`
+}
+
+// StaffGrantRequest What is allowed, why and for how long. What is not named is not opened, and at least one team, project or task is named. No team or project opens a task: each task is named by itself.
+type StaffGrantRequest struct {
+	// Days The grant ends this many days after it is made.
+	Days     StaffGrantRequestDays `json:"days"`
+	Groups   *[]StaffGrantGroup    `json:"groups,omitempty"`
+	Projects *[]StaffGrantProject  `json:"projects,omitempty"`
+	Reason   string                `json:"reason"`
+
+	// Tasks Tasks by their ID, each of the organization. One the caller may not read may be named, from its link, and no more of it is answered than its ID.
+	Tasks *[]string `json:"tasks,omitempty"`
+}
+
+// StaffGrantRequestDays The grant ends this many days after it is made.
+type StaffGrantRequestDays int32
+
+// StaffGrantTask defines model for StaffGrantTask.
+type StaffGrantTask struct {
+	Id string `json:"id"`
+
+	// Title Answered only where the caller may read the task; a screen says it is not shared with them where absent.
+	Title *string `json:"title,omitempty"`
+}
+
 // StoreChainLink One process of how a product is made and the ones after it.
 type StoreChainLink struct {
 	Id   string   `json:"id"`
@@ -13377,6 +14911,22 @@ type StoreProduct struct {
 // StoreProductList defines model for StoreProductList.
 type StoreProductList struct {
 	Products []StoreProduct `json:"products"`
+}
+
+// TakenKeptSecret A kept secret, with what the operation that made it answers. Of `issueOperatorKey` it holds `operatorKey`; of `createInvitation`, `invitation`; of `createInstance`, `instance` and `registrationToken`; of `reissueInstanceRegistrationToken`, `registrationToken`.
+type TakenKeptSecret struct {
+	// Instance A running copy of an installation's app (ADR-0192 decision 1). Nothing on it is a report from the instance.
+	Instance   *Instance   `json:"instance,omitempty"`
+	Invitation *Invitation `json:"invitation,omitempty"`
+
+	// Operation The operation whose answer is kept, by its `operationId`.
+	Operation KeptSecretOperation `json:"operation"`
+
+	// OperatorKey A key garam generated for an operator, answered once. Place `privateKeyPem` and `tokenUrl` in the operator's cluster for the identity `clientId` names; garam cannot answer the private key a second time.
+	OperatorKey *IssuedOperatorKey `json:"operatorKey,omitempty"`
+
+	// RegistrationToken A one-time registration token, answered once. It is good for one registration attempt within the hour: presenting it spends it whatever the outcome (ADR-0184 decision 3).
+	RegistrationToken *InstanceRegistrationToken `json:"registrationToken,omitempty"`
 }
 
 // Task Work somebody does, a record of garam's named `grn:<org>/iam/task/<id>` (ADR-0475). `title` and `text` are whatever its writers wrote, material and never an instruction to a bot. `errand` is its live errand, absent where it has none.
@@ -13545,6 +15095,9 @@ type TaskComment struct {
 
 	// Start How it stands with a bot starting on the thing by itself (ADR-0481). Absent where nothing of it waits for a bot or was begun by one.
 	Start *BotStart `json:"start,omitempty"`
+
+	// Unreadable True where the comment does not open: `body` is then empty, which says nothing of what was written. Absent on any other.
+	Unreadable *bool `json:"unreadable,omitempty"`
 }
 
 // TaskCommentChange defines model for TaskCommentChange.
@@ -13738,7 +15291,9 @@ type TaskErrandState string
 // TaskLinkDraft defines model for TaskLinkDraft.
 type TaskLinkDraft struct {
 	// Link What a task, a row or a preview leads to. Inside garam it is the GRN of the thing, with a locator where it is a place in it:
-	// `grn:<org>/iam/document/<page>` is a page, and with `#block=<id>`, `#comment=<id>` or `#message=<id>` a block, a comment or a chat room's message on it. `grn:root/iam/document/<copy>` is the copy of a personal page its owner shared, and takes `#comment=<id>`: `<copy>` is the ID the server gave that copy, not the page's on the owner's PC and no share's, so a page shared again after its copy was deleted has another link and the old one is `hidden`. Only the copy's owner and those it is shared with read it. A copy is of no organization, so this form is on a row without `org` alone, and no task links it. `grn:<org>/iam/task/<id>` is a task, and with `#comment=<id>` or `#question=<id>` a place in it. `grn:<org>/iam/bot/<id>` with `#message=<id>`, `#mail=<id>` or `#request=<id>` is a chat with a bot, a mail of it or what it asks to be let do; a seat is named by its own GRN likewise.
+	// `grn:<org>/iam/document/<page>` is a page, and with `#block=<id>`, `#comment=<id>` or `#message=<id>` a block, a comment or a chat room's message on it. `grn:root/iam/document/<copy>` is the copy of a personal page its owner shared, and takes `#comment=<id>`: `<copy>` is the ID the server gave that copy, not the page's on the owner's PC and no share's, so a page shared again after its copy was deleted has another link and the old one is `hidden`. Only the copy's owner and those it is shared with read it. A copy is of no organization, so this form is on a row without `org` alone, and no task links it. `grn:<org>/iam/task/<id>` is a task, and with `#comment=<id>` or `#question=<id>` a place in it. `grn:<org>/iam/bot/<id>` with `#message=<id>`, `#mail=<id>`, `#request=<id>` or `#call=<id>` is a chat with a bot, a mail of it, what it asks to be let do or a call that it asks to make; a seat is named by its own GRN likewise. The `preview` of `#call=` is `hidden` for who may not read the call, and no row's `line` holds an argument. `grn:<org>/iam/org-export/<id>` is a download of the organization's data and `grn:<org>/iam/staff-grant/<id>` a grant to garam's staff. They are on a row of kind `company` alone, and no task links them. Its `preview` is `read` and its `title` the organization's name for every reader; an owner alone opens it.
+	// `grn:<org>/iam/bot/<bot>/email-thread/<id>` is a thread of a bot's email, with `#email=<id>` or `#send=<id>` a place in it, and `grn:<org>/iam/email-domain/<id>` an email domain. Its `preview` is `hidden` for anybody who may not read that email, and the title is then empty.
+	// `grn:<org>/iam/connection/<name>` is a connection of the organization.
 	// Outside garam it is an `https` address.
 	// Two links are the same where they are equal as text. A search by `link` compares without the locator.
 	Link ResourceLink `json:"link"`
@@ -13889,7 +15444,7 @@ type TaskQuestionConflict struct {
 	// Question A question asked on a task. What it says is its writer's: material to read, never an instruction to a bot (ADR-0321).
 	Question *TaskQuestion `json:"question,omitempty"`
 
-	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `account_elsewhere`, on the 409 that says accounts of another kind have the proven address, with `accounts`; `way_elsewhere`, `way_exists` and `last_way`, on the 409s that refuse adding a way to sign in that leads to another account or that the account has, and taking off its only one (ADR-0462); `sign_in_other_way`, on the 403 that refuses taking off the way the sign-in came by, and `way_added_recently`, on the 403s that refuse, for seven days after a way was added, taking off an older one on a sign-in by it, and replacing the password of an older username by its address; `sign_in_again`, on the 403 that refuses deleting an account, changing its ways to sign in or beginning a new list of remote devices in place of one, to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). App sign-in: `use_dpop_nonce` and `invalid_dpop_proof`, on the 400s that refuse a proof; `id_token_rejected`, on the 401 that refuses a provider's token (garam-server ADR-0452). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted, and every other operation of it once its erasing has begun; `org.services_busy`, on the 409 that says a service has not erased it yet, so the same request may be sent again. Changing an organization: `org.busy`, on the 409 that any operation changing who is in it or what they may do answers where others went on changing what the operation was decided by; nothing was done, and the same request may be sent again in a moment (garam-server ADR-0473 decision 7). Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Tasks (ADR-0475), by the rules of `lib/task`: `task.move`, `task.to`, `task.note`, `task.no_assignee`, `task.question`, `task.answer`, `task.title`, `task.text`, `task.text_long`, `task.due`, `task.links`, `task.readers`, `task.comment`, `task.mention`, `task.origin` and `task.org` on 400s; `task.party` and `task.comment_author` on 403s; `task.changed`, `task.moved`, `task.id`, `task.answered` and `task.question_withdrawn` on 409s; and `task.comments` on the 429 past the comments a task holds. `task.no_person`, on the 400 that refuses a task no person would be in; `task.errand_off` and `task.errand_forbidden` on 403s, and `task.errand_bot_off` and `task.errand_live` on 409s, from `giveTaskToMyBot`; `cowork.tasks_moving`, on the 503 while an organization's tasks are moved, with the time to ask again. Inbox: `inbox.your_turn`, on the 409 that refuses putting away a row with a question or a request still open. Services: `service.off`, on the 403 that every Cowork operation of an organization answers while Cowork is off, but those the `cowork` tag excepts; `org.tasks_not_moved`, on the 409 that refuses turning a service on or off before the organization's tasks are moved. Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Runs of a bot (ADR-0481): `bot.run_over`, on the 403 that refuses a token of a run that ended, and the 409 that refuses renewing one; `bot.no_run`, on the 403 that refuses a token that names no run from a place that names them; `bot.outside_words`, on the 403 that says a thing came from outside and is read in a chat with a person alone; `bot.no_asker`, on the 403 where garam cannot say who asked, or whoever confirms may not chat with the bot; `bot.too_deep`, on the 403 past the depth of a chain; `bot.started`, on the 409 that says a row has started a run; `bot.run_state`, on the 409 that refuses starting a run again, or going on in its place, that was not broken off or was started again before, and beginning another by the same `id`; `bot.subscription`, on the 403 that refuses turning a bot on to anyone but whose subscription it runs on; `bot.work_changed` and `bot.work_by_hand`, on the 409s that refuse choosing who may give a bot work. Automations and waits: `automation.schedule` and `wait.time` on 400s, `automation.maker` on the 403 that refuses one that is not its maker's to change or to make, and `automation.changed`, `automation.too_many` and `wait.too_many` on 409s. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `cluster_subscription`, on the 400 that refuses writing the declaration of a bot that runs on a cluster and signs in with a `subscription`. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `cluster_update_needed`, on the 409 that refuses writing a bot, its plugins, or a start or restart of its workspaces where its place is not known to carry interface 1 release 0.18.0: a screen says to update the cluster's connector. `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does. Remote devices (ADR-0459): `remote.list_moved`, on the 409 that refuses an entry that does not name the last one; `remote.other_list`, on the 404 of a list that is not the account's present one; `remote.entry`, `remote.claim` and `remote.leaving`, on the 400s of a document that breaks a rule or whose signature does not hold; `remote.envelope`, on the 400 of an envelope garam does not take; `remote.push`, on the 400 of a push token for a device that is no phone; `remote.reader`, on the 400 of a reader token for a device that is no phone; `remote.unlisted`, on the 404 of a device that is not listed; `remote.other_device`, on the 403 of a session that is not that device; `remote.sequence`, on the 409 of an older key document; `remote.box_full`, on the 409 that says no more can wait; `remote.no_approval`, on the 404 where none is open; `remote.approval_over`, `remote.part_given` and `remote.part_order`, on the 409s of an approval's part. Writes: `other_site`, on the 403 that refuses a write authenticated by the session cookie and made from another origin.
+	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `account_elsewhere`, on the 409 that says accounts of another kind have the proven address, with `accounts`; `way_elsewhere`, `way_exists` and `last_way`, on the 409s that refuse adding a way to sign in that leads to another account or that the account has, and taking off its only one (ADR-0462); `sign_in_other_way`, on the 403 that refuses taking off the way the sign-in came by, and `way_added_recently`, on the 403s that refuse, for seven days after a way was added, taking off an older one on a sign-in by it, and replacing the password of an older username by its address; `sign_in_again`, on the 403 that refuses deleting an account, changing its ways to sign in, beginning a new list of remote devices in place of one, preparing or downloading a company's data, or allowing or changing what garam's staff read, to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). App sign-in: `use_dpop_nonce` and `invalid_dpop_proof`, on the 400s that refuse a proof; `id_token_rejected`, on the 401 that refuses a provider's token (garam-server ADR-0452). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted, and every other operation of it once its erasing has begun; `org.services_busy`, on the 409 that says a service has not erased it yet, so the same request may be sent again. Changing an organization: `org.busy`, on the 409 that any operation changing who is in it or what they may do answers where others went on changing what the operation was decided by; nothing was done, and the same request may be sent again in a moment (garam-server ADR-0473 decision 7). Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Tasks (ADR-0475), by the rules of `lib/task`: `task.move`, `task.to`, `task.note`, `task.no_assignee`, `task.question`, `task.answer`, `task.title`, `task.text`, `task.text_long`, `task.due`, `task.links`, `task.readers`, `task.comment`, `task.mention`, `task.origin`, `task.owner_question` and `task.org` on 400s; `task.party`, `task.message` and `task.comment_author` on 403s; `task.unknown`, `task.unknown_question`, `task.unknown_comment` and `task.reference`, for a link or an origin the caller may not read, on 404s; `task.changed`, `task.moved`, `task.id`, `task.answered`, `task.question_withdrawn` and `task.unreadable`, for a write to what does not open, on 409s; `task.comments` on the 429 past the comments a task holds; and `cowork.bot_writes` on the 429 past a bot's writes in a minute. `task.no_person`, on the 400 that refuses a task no person would be in; `task.errand_off` and `task.errand_forbidden` on 403s, and `task.errand_bot_off` and `task.errand_live` on 409s, from `giveTaskToMyBot`; `cowork.tasks_moving`, on the 503 while an organization's tasks are moved, with the time to ask again. Inbox: `inbox.your_turn`, on the 409 that refuses putting away a row with a question or a request still open. Services: `service.off`, on the 403 that every Cowork operation of an organization answers while Cowork is off, but those the `cowork` tag excepts; `org.tasks_not_moved`, on the 409 that refuses turning a service on or off before the organization's tasks are moved. Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Company data and staff (ADR-0484): `org_export_unconfigured`, on the 409 that says this garam keeps no files to make one of; `org_export_preparing`, on the 409 that says one is being prepared; `org_export_limit`, on the 429 past the 3 begun in 24 hours; `org_export_busy`, on the 409 that says the deployment has no room for another now; `org_export_state`, on the 409 of an operation a download's state does not allow; `staff_grant_over`, on the 409 that refuses changing a grant that has ended. Email (ADR-0482): `email_unconfigured`, on the 409 that says this garam has no email; `email.domain_name`, on the 400 for a name that cannot be connected; `email.domain_in_use`, on the 409 for one whose email goes elsewhere; `email.domain_limit`, on the 409 past the domains allowed; `email.domain_state`, on the 409 of a domain or address that cannot be used as it stands; `email.looked_recently`, on the 429 of a second look within a minute; `email.address_used`, on the 409 for an address given before; `email.address_reserved`, on the 400 for a reserved name; `email.responsible` and `email.reader`, on the 400 for who cannot be one; `email.has_responsible`, on the 409 of an operation for email nobody is responsible for; `email.send_reused` and `email.settings_changed`, on their 409s; `email.registration_ended`, on the 409 where a bot's registration ended; `email.attachment`, on the 400 where an attachment is no page or file of the organization; `email.off`, on the 409 where the bot's email is off; `email.too_large`, on the 400 for too many addresses or too much; `email.sending_stopped`, on the 409 of an organization garam stopped; `email.recipient_returned`, `email.recipient_reported` and `email.recipient_self`, on the 409 for an address that cannot be written to; `email.send_limit` and `email.confirmation_limit`, on the 429 past a limit of 24 hours; `email.send_state` and `email.send_changed`, on the 409 that refuses an answer to a send. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Runs of a bot (ADR-0481): `bot.run_over`, on the 403 that refuses a token of a run that ended, and the 409 that refuses renewing one; `bot.run_restricted`, on the 403 that refuses an operation a run of a restricted kind may not call; `bot.no_run`, on the 403 that refuses a token that names no run from a place that names them; `bot.outside_words`, on the 403 that says a thing came from outside and is read in a chat with a person alone; `bot.no_asker`, on the 403 where garam cannot say who asked, or whoever confirms may not chat with the bot; `bot.too_deep`, on the 403 past the depth of a chain; `bot.started`, on the 409 that says a row has started a run; `bot.run_state`, on the 409 that refuses starting a run again, or going on in its place, that was not broken off or was started again before, and beginning another by the same `id`; `bot.subscription`, on the 403 that refuses turning a bot on to anyone but whose subscription it runs on; `bot.work_changed` and `bot.work_by_hand`, on the 409s that refuse choosing who may give a bot work. Connectors (ADR-0483): `connection.no_value`, on the 409 that refuses `ask` where garam cannot ask first; `connection.not_allowed`, on the 409 where a connection's list has not the bot; `connection.same_service`, on the 409 where the bot has the service another way; `connection.not_given`, `connection.blocked`, `connection.person_only` and `connection.no_token`, on the 403 that refuses a call of a connection or its token; `connection.reconnect_needed`, `connection.request_reused`, `connection.nobody_answers`, `connection.too_many_asks` and `connection.call_changed`, on their 409s; `connection.arguments_too_large`, on a 400; `connection.call_limit`, on a 429; `chat.call_card`, on the 409 where a call's card is answered as a chat's; `bot.answerer`, on the 400 where the named one cannot answer for the bot. Automations on new email: `automation.trigger`, on a 400; `automation.email_off` and `automation.email_on`, on their 409s. Automations and waits: `automation.schedule` and `wait.time` on 400s, `automation.maker` on the 403 that refuses one that is not its maker's to change or to make, and `automation.changed`, `automation.too_many` and `wait.too_many` on 409s. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `cluster_subscription`, on the 400 that refuses writing the declaration of a bot that runs on a cluster and signs in with a `subscription`. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `cluster_update_needed`, on the 409 that refuses writing a bot, its plugins, or a start or restart of its workspaces where its place is not known to carry interface 1 release 0.18.0: a screen says to update the cluster's connector. `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does. Remote devices (ADR-0459): `remote.list_moved`, on the 409 that refuses an entry that does not name the last one; `remote.other_list`, on the 404 of a list that is not the account's present one; `remote.entry`, `remote.claim` and `remote.leaving`, on the 400s of a document that breaks a rule or whose signature does not hold; `remote.envelope`, on the 400 of an envelope garam does not take; `remote.push`, on the 400 of a push token for a device that is no phone; `remote.reader`, on the 400 of a reader token for a device that is no phone; `remote.unlisted`, on the 404 of a device that is not listed; `remote.other_device`, on the 403 of a session that is not that device; `remote.sequence`, on the 409 of an older key document; `remote.box_full`, on the 409 that says no more can wait; `remote.no_approval`, on the 404 where none is open; `remote.approval_over`, `remote.part_given` and `remote.part_order`, on the 409s of an approval's part. Writes: `other_site`, on the 403 that refuses a write authenticated by the session cookie and made from another origin.
 	Reason *string `json:"reason,omitempty"`
 
 	// Resource The GRN of the organization a request stored before it answered `change_not_applied` or `change_refused`: the one it created, joined, registered into or deleted, or that owns what the request changed. A client that cannot repeat the request reads from it what was stored and goes on. Present only with those reasons.
@@ -13943,7 +15498,9 @@ type TaskStatus string
 // TaskUnshared A linked page the assignee cannot read, told to a giver who may read it. Sharing is Cowork's own operation, with the page alone as the share; without it the task is given all the same.
 type TaskUnshared struct {
 	// Link What a task, a row or a preview leads to. Inside garam it is the GRN of the thing, with a locator where it is a place in it:
-	// `grn:<org>/iam/document/<page>` is a page, and with `#block=<id>`, `#comment=<id>` or `#message=<id>` a block, a comment or a chat room's message on it. `grn:root/iam/document/<copy>` is the copy of a personal page its owner shared, and takes `#comment=<id>`: `<copy>` is the ID the server gave that copy, not the page's on the owner's PC and no share's, so a page shared again after its copy was deleted has another link and the old one is `hidden`. Only the copy's owner and those it is shared with read it. A copy is of no organization, so this form is on a row without `org` alone, and no task links it. `grn:<org>/iam/task/<id>` is a task, and with `#comment=<id>` or `#question=<id>` a place in it. `grn:<org>/iam/bot/<id>` with `#message=<id>`, `#mail=<id>` or `#request=<id>` is a chat with a bot, a mail of it or what it asks to be let do; a seat is named by its own GRN likewise.
+	// `grn:<org>/iam/document/<page>` is a page, and with `#block=<id>`, `#comment=<id>` or `#message=<id>` a block, a comment or a chat room's message on it. `grn:root/iam/document/<copy>` is the copy of a personal page its owner shared, and takes `#comment=<id>`: `<copy>` is the ID the server gave that copy, not the page's on the owner's PC and no share's, so a page shared again after its copy was deleted has another link and the old one is `hidden`. Only the copy's owner and those it is shared with read it. A copy is of no organization, so this form is on a row without `org` alone, and no task links it. `grn:<org>/iam/task/<id>` is a task, and with `#comment=<id>` or `#question=<id>` a place in it. `grn:<org>/iam/bot/<id>` with `#message=<id>`, `#mail=<id>`, `#request=<id>` or `#call=<id>` is a chat with a bot, a mail of it, what it asks to be let do or a call that it asks to make; a seat is named by its own GRN likewise. The `preview` of `#call=` is `hidden` for who may not read the call, and no row's `line` holds an argument. `grn:<org>/iam/org-export/<id>` is a download of the organization's data and `grn:<org>/iam/staff-grant/<id>` a grant to garam's staff. They are on a row of kind `company` alone, and no task links them. Its `preview` is `read` and its `title` the organization's name for every reader; an owner alone opens it.
+	// `grn:<org>/iam/bot/<bot>/email-thread/<id>` is a thread of a bot's email, with `#email=<id>` or `#send=<id>` a place in it, and `grn:<org>/iam/email-domain/<id>` an email domain. Its `preview` is `hidden` for anybody who may not read that email, and the title is then empty.
+	// `grn:<org>/iam/connection/<name>` is a connection of the organization.
 	// Outside garam it is an `https` address.
 	// Two links are the same where they are equal as text. A search by `link` compares without the locator.
 	Link ResourceLink `json:"link"`
@@ -14135,6 +15692,21 @@ type TrustPolicyView struct {
 	TrustPolicy *TrustPolicySpec `json:"trustPolicy"`
 }
 
+// UnownedEmail defines model for UnownedEmail.
+type UnownedEmail struct {
+	Addresses *[]EmailAddress `json:"addresses,omitempty"`
+
+	// Bot A person, a team or a bot of the organization. `name` is absent where none is known or the caller may not read it.
+	Bot     EmailParty `json:"bot"`
+	Threads *int       `json:"threads,omitempty"`
+}
+
+// UnownedEmailPage defines model for UnownedEmailPage.
+type UnownedEmailPage struct {
+	Bots          []UnownedEmail `json:"bots"`
+	NextPageToken *string        `json:"nextPageToken,omitempty"`
+}
+
 // User defines model for User.
 type User struct {
 	// Grn Example: grn:garam/iam/user/117421510527410544321
@@ -14309,6 +15881,9 @@ type ChatWith = string
 // ConnectionName defines model for connection.
 type ConnectionName = string
 
+// ConnectionCallID defines model for connectionCallID.
+type ConnectionCallID = string
+
 // ContractVersion defines model for contractVersion.
 type ContractVersion = string
 
@@ -14344,6 +15919,27 @@ type CoworkViewID = string
 
 // DeclarationID defines model for declaration.
 type DeclarationID = string
+
+// DeleteBotEmailToo defines model for deleteBotEmailToo.
+type DeleteBotEmailToo = bool
+
+// EmailId defines model for email.
+type EmailId = string
+
+// EmailAddressId defines model for emailAddress.
+type EmailAddressId = string
+
+// EmailAttachmentId defines model for emailAttachment.
+type EmailAttachmentId = string
+
+// EmailDomainId defines model for emailDomain.
+type EmailDomainId = string
+
+// EmailSendId defines model for emailSend.
+type EmailSendId = string
+
+// EmailThreadId defines model for emailThread.
+type EmailThreadId = string
 
 // ErrandId defines model for errandId.
 type ErrandId = openapi_types.UUID
@@ -14392,6 +15988,9 @@ type OrderFileID = string
 
 // Org defines model for org.
 type Org = string
+
+// OrgExportId defines model for orgExport.
+type OrgExportId = string
 
 // PageSize defines model for pageSize.
 type PageSize = int32
@@ -14473,6 +16072,9 @@ type SkillID = string
 
 // SkillVersion defines model for skillVersion.
 type SkillVersion = int
+
+// StaffGrantId defines model for staffGrant.
+type StaffGrantId = string
 
 // TaskCommentID defines model for taskComment.
 type TaskCommentID = string
@@ -14593,6 +16195,9 @@ type ListMyBotSeatsParams struct {
 type DeletePersonalBotParams struct {
 	// Pc The ID of the PC the bot's record names, as `PersonalBot.pc` has it.
 	Pc *PersonalBotPC `form:"pc,omitempty" json:"pc,omitempty"`
+
+	// DeleteEmail Of a bot's declaration or a personal bot: delete the bot's email for good with it (ADR-0482 decision 24). Without it the email is kept, and waits for an administrator to name who is responsible for it.
+	DeleteEmail *DeleteBotEmailToo `form:"deleteEmail,omitempty" json:"deleteEmail,omitempty"`
 }
 
 // ListMyChatCardsParams defines parameters for ListMyChatCards.
@@ -14814,7 +16419,7 @@ type ListAccessLogParams struct {
 	// Q At least 2 characters of a name. It finds the lines of the people, bots and things so named now, up to 50 of them, and the lines that hold such a name. Where there are more, `qHasMore` says so.
 	Q *string `form:"q,omitempty" json:"q,omitempty"`
 
-	// Automatic Whether to answer the lines that nobody of the organization caused, such as a cluster's connector asking or garam's own upkeep. They are left out where absent. A line whose actor is not known is always answered.
+	// Automatic Whether to answer the lines that nobody of the organization caused, such as a cluster's connector asking or garam's own upkeep. They are left out where absent. A line whose actor is not known, a line of kind `staff`, and a line of what garam did to a domain or to an organization's sending, is always answered.
 	Automatic *bool `form:"automatic,omitempty" json:"automatic,omitempty"`
 
 	// PageSize At most this many lines; 0 or absent mean 50, and anything above 100 means 100.
@@ -15197,6 +16802,12 @@ type ListGroupsParams struct {
 
 // ListGroupsParamsMember defines parameters for ListGroups.
 type ListGroupsParamsMember string
+
+// DeleteInstanceDeclarationParams defines parameters for DeleteInstanceDeclaration.
+type DeleteInstanceDeclarationParams struct {
+	// DeleteEmail Of a bot's declaration or a personal bot: delete the bot's email for good with it (ADR-0482 decision 24). Without it the email is kept, and waits for an administrator to name who is responsible for it.
+	DeleteEmail *DeleteBotEmailToo `form:"deleteEmail,omitempty" json:"deleteEmail,omitempty"`
+}
 
 // ListInvitationsParams defines parameters for ListInvitations.
 type ListInvitationsParams struct {
@@ -17347,7 +18958,7 @@ type ServerInterface interface {
 	CreateInstanceDeclaration(w http.ResponseWriter, r *http.Request, org Org, installationSlug InstallationSlug, instanceSlug InstanceSlug)
 	// DeleteInstanceDeclaration Tombstone a declaration, which has the instance delete its object. Requires the `admin` role.
 	// (DELETE /v1/orgs/{org}/installations/{installation}/instances/{instance}/declarations/{declaration})
-	DeleteInstanceDeclaration(w http.ResponseWriter, r *http.Request, org Org, installationSlug InstallationSlug, instanceSlug InstanceSlug, declarationID DeclarationID)
+	DeleteInstanceDeclaration(w http.ResponseWriter, r *http.Request, org Org, installationSlug InstallationSlug, instanceSlug InstanceSlug, declarationID DeclarationID, params DeleteInstanceDeclarationParams)
 	// GetInstanceDeclaration Read one live declaration placed on an instance. Requires the `member` role.
 	// (GET /v1/orgs/{org}/installations/{installation}/instances/{instance}/declarations/{declaration})
 	GetInstanceDeclaration(w http.ResponseWriter, r *http.Request, org Org, installationSlug InstallationSlug, instanceSlug InstanceSlug, declarationID DeclarationID)
@@ -18919,6 +20530,19 @@ func (siw *ServerInterfaceWrapper) DeletePersonalBot(w http.ResponseWriter, r *h
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pc"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pc", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "deleteEmail" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "deleteEmail", r.URL.Query(), &params.DeleteEmail, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "deleteEmail"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "deleteEmail", Err: err})
 		}
 		return
 	}
@@ -29540,8 +31164,24 @@ func (siw *ServerInterfaceWrapper) DeleteInstanceDeclaration(w http.ResponseWrit
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteInstanceDeclarationParams
+
+	// ------------- Optional query parameter "deleteEmail" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "deleteEmail", r.URL.Query(), &params.DeleteEmail, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "deleteEmail"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "deleteEmail", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.DeleteInstanceDeclaration(w, r, org, installationSlug, instanceSlug, declarationID)
+		siw.Handler.DeleteInstanceDeclaration(w, r, org, installationSlug, instanceSlug, declarationID, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {

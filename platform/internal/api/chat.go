@@ -138,6 +138,9 @@ func chatMessageToAPI(m chat.Message) apigen.ChatMessage {
 	if m.RequestID != "" {
 		out.RequestId = &m.RequestID
 	}
+	if f := m.Failure; f != nil {
+		out.Failure = &apigen.ChatFailure{Reason: f.Reason, Alone: f.Alone}
+	}
 	if q := m.Quoted; q != nil {
 		out.Quoted = &apigen.ChatQuote{Sender: q.Sender, Body: q.Body, Again: q.Again}
 		if said := q.Quoted; said != nil {
