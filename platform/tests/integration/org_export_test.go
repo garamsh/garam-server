@@ -402,7 +402,7 @@ func TestOrgExport_AServerToldToStopGivesItBackUncounted(t *testing.T) {
 		}))
 		<-reached
 		stop()
-		assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM org_exports WHERE state = 'preparing' AND holder IS NULL AND failures = 0`))
+		require.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM org_exports WHERE state = 'preparing' AND holder IS NULL AND failures = 0`))
 	}
 	w.serve(t, store, w.orgs)
 	w.becomes(t, e.ID, orgexport.Ready)
