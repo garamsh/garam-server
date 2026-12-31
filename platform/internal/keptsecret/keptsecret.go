@@ -4,6 +4,7 @@ package keptsecret
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/garamsh/garam/lib/errorx"
@@ -26,6 +27,48 @@ const (
 	CreateInstance                   Operation = "createInstance"
 	ReissueInstanceRegistrationToken Operation = "reissueInstanceRegistrationToken"
 )
+
+// ErrShape is an answer without the secret of its operation.
+var ErrShape = errorx.New(errorx.KindInternal, "a kept answer holds no secret of its operation")
+
+// Check holds answer to what takeKeptSecret answers of op, so that none
+// is kept, or deleted by a take, without its secret.
+func Check(op Operation, answer []byte) error {
+	var a struct {
+		OperatorKey *struct {
+			Key struct {
+				Kid string `json:"kid"`
+			} `json:"key"`
+			PrivateKeyPem string `json:"privateKeyPem"`
+		} `json:"operatorKey"`
+		Invitation *struct {
+			Token string `json:"token"`
+		} `json:"invitation"`
+		Instance          *struct{} `json:"instance"`
+		RegistrationToken *struct {
+			RegistrationToken string `json:"registrationToken"`
+		} `json:"registrationToken"`
+	}
+	if err := json.Unmarshal(answer, &a); err != nil {
+		return ErrShape
+	}
+	token := a.RegistrationToken != nil && a.RegistrationToken.RegistrationToken != ""
+	var whole bool
+	switch op {
+	case IssueOperatorKey:
+		whole = a.OperatorKey != nil && a.OperatorKey.PrivateKeyPem != "" && a.OperatorKey.Key.Kid != ""
+	case CreateInvitation:
+		whole = a.Invitation != nil && a.Invitation.Token != ""
+	case CreateInstance:
+		whole = a.Instance != nil && token
+	case ReissueInstanceRegistrationToken:
+		whole = token
+	}
+	if !whole {
+		return ErrShape
+	}
+	return nil
+}
 
 // ErrNotFound is a secret that was taken, has expired, waits for another
 // person or never was.

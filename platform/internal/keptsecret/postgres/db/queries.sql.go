@@ -11,6 +11,25 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const expiry = `-- name: Expiry :one
+SELECT least(now() + make_interval(secs => $1),
+    $2::timestamptz)::timestamptz AS expires_at
+`
+
+type ExpiryParams struct {
+	LongestSeconds float64
+	Until          pgtype.Timestamptz
+}
+
+// When a secret kept now is gone. now() is the transaction's, so it
+// counts from the created_at the row is given.
+func (q *Queries) Expiry(ctx context.Context, arg ExpiryParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, expiry, arg.LongestSeconds, arg.Until)
+	var expires_at pgtype.Timestamptz
+	err := row.Scan(&expires_at)
+	return expires_at, err
+}
+
 const find = `-- name: Find :one
 SELECT id, bot_grn, operation, of_grn, created_at, expires_at
 FROM kept_secrets
@@ -60,31 +79,23 @@ const keep = `-- name: Keep :one
 INSERT INTO kept_secrets (id, org_grn, for_grn, bot_grn, operation, of_grn,
     answer, key_version, expires_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
-    $8,
-    least(now() + make_interval(secs => $9),
-        $10::timestamptz))
-RETURNING created_at, expires_at
+    $8, $9)
+RETURNING created_at
 `
 
 type KeepParams struct {
-	ID             pgtype.UUID
-	OrgGrn         string
-	ForGrn         string
-	BotGrn         string
-	Operation      string
-	OfGrn          string
-	Answer         []byte
-	KeyVersion     int32
-	LongestSeconds float64
-	Until          pgtype.Timestamptz
+	ID         pgtype.UUID
+	OrgGrn     string
+	ForGrn     string
+	BotGrn     string
+	Operation  string
+	OfGrn      string
+	Answer     []byte
+	KeyVersion int32
+	ExpiresAt  pgtype.Timestamptz
 }
 
-type KeepRow struct {
-	CreatedAt pgtype.Timestamptz
-	ExpiresAt pgtype.Timestamptz
-}
-
-func (q *Queries) Keep(ctx context.Context, arg KeepParams) (KeepRow, error) {
+func (q *Queries) Keep(ctx context.Context, arg KeepParams) (pgtype.Timestamptz, error) {
 	row := q.db.QueryRow(ctx, keep,
 		arg.ID,
 		arg.OrgGrn,
@@ -94,16 +105,15 @@ func (q *Queries) Keep(ctx context.Context, arg KeepParams) (KeepRow, error) {
 		arg.OfGrn,
 		arg.Answer,
 		arg.KeyVersion,
-		arg.LongestSeconds,
-		arg.Until,
+		arg.ExpiresAt,
 	)
-	var i KeepRow
-	err := row.Scan(&i.CreatedAt, &i.ExpiresAt)
-	return i, err
+	var created_at pgtype.Timestamptz
+	err := row.Scan(&created_at)
+	return created_at, err
 }
 
 const open = `-- name: Open :one
-SELECT answer, key_version
+SELECT operation, of_grn, expires_at, answer, key_version
 FROM kept_secrets
 WHERE id = $1 AND org_grn = $2 AND for_grn = $3
   AND expires_at > now()
@@ -116,6 +126,9 @@ type OpenParams struct {
 }
 
 type OpenRow struct {
+	Operation  string
+	OfGrn      string
+	ExpiresAt  pgtype.Timestamptz
 	Answer     []byte
 	KeyVersion int32
 }
@@ -123,7 +136,13 @@ type OpenRow struct {
 func (q *Queries) Open(ctx context.Context, arg OpenParams) (OpenRow, error) {
 	row := q.db.QueryRow(ctx, open, arg.ID, arg.OrgGrn, arg.ForGrn)
 	var i OpenRow
-	err := row.Scan(&i.Answer, &i.KeyVersion)
+	err := row.Scan(
+		&i.Operation,
+		&i.OfGrn,
+		&i.ExpiresAt,
+		&i.Answer,
+		&i.KeyVersion,
+	)
 	return i, err
 }
 
@@ -131,7 +150,7 @@ const take = `-- name: Take :one
 DELETE FROM kept_secrets
 WHERE id = $1 AND org_grn = $2 AND for_grn = $3
   AND expires_at > now()
-RETURNING answer, key_version
+RETURNING operation, of_grn, expires_at, answer, key_version
 `
 
 type TakeParams struct {
@@ -141,6 +160,9 @@ type TakeParams struct {
 }
 
 type TakeRow struct {
+	Operation  string
+	OfGrn      string
+	ExpiresAt  pgtype.Timestamptz
 	Answer     []byte
 	KeyVersion int32
 }
@@ -149,7 +171,13 @@ type TakeRow struct {
 func (q *Queries) Take(ctx context.Context, arg TakeParams) (TakeRow, error) {
 	row := q.db.QueryRow(ctx, take, arg.ID, arg.OrgGrn, arg.ForGrn)
 	var i TakeRow
-	err := row.Scan(&i.Answer, &i.KeyVersion)
+	err := row.Scan(
+		&i.Operation,
+		&i.OfGrn,
+		&i.ExpiresAt,
+		&i.Answer,
+		&i.KeyVersion,
+	)
 	return i, err
 }
 

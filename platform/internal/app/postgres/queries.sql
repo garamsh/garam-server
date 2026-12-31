@@ -184,6 +184,13 @@ RETURNING expires_at;
 DELETE FROM instance_registration_tokens WHERE token_hash = $1
 RETURNING instance_grn, expires_at > now() AS live;
 
+-- name: RegistrationTokenLive :one
+SELECT EXISTS (
+    SELECT 1 FROM instance_registration_tokens
+    WHERE instance_grn = sqlc.arg('instance_grn') AND token_hash = sqlc.arg('token_hash')
+      AND expires_at > now()
+);
+
 -- name: RevokeAllInstanceKeys :exec
 UPDATE instance_keys SET revoked_at = now() WHERE instance_grn = $1 AND revoked_at IS NULL;
 

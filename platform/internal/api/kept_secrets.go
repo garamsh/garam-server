@@ -1,8 +1,11 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
+	"time"
 
 	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -25,7 +28,7 @@ func (s *Server) WithKeptSecrets(store keptsecret.Store) *Server {
 }
 
 // keptCaller is a member of the organization asking by their session,
-// which is all currentUser reads.
+// which is all currentUser reads. A suspended one is refused.
 func (s *Server) keptCaller(r *http.Request, orgGRN grn.GRN) (*caller, error) {
 	u, err := s.currentUser(r)
 	if err != nil {
@@ -35,14 +38,21 @@ func (s *Server) keptCaller(r *http.Request, orgGRN grn.GRN) (*caller, error) {
 	if err != nil {
 		return nil, err
 	}
+	m, err := s.orgs.GetMember(r.Context(), orgGRN, u.GRN)
+	if err != nil {
+		return nil, err
+	}
+	if m.SuspendedAt != nil {
+		return nil, errorx.New(errorx.KindPermissionDenied, "your membership is suspended")
+	}
 	if s.keptSecrets == nil {
 		return nil, errorx.New(errorx.KindUnavailable, "kept secrets are not configured")
 	}
 	return c, nil
 }
 
-// ListKeptSecrets answers what waits for the caller, without the
-// secrets.
+// ListKeptSecrets answers what waits for the caller and still opens
+// something, without the secrets.
 func (s *Server) ListKeptSecrets(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
 	c, err := s.keptCaller(r, orgGRN(orgSlug))
 	if err != nil {
@@ -54,6 +64,19 @@ func (s *Server) ListKeptSecrets(w http.ResponseWriter, r *http.Request, orgSlug
 		writeError(w, err)
 		return
 	}
+	open := waiting[:0]
+	for _, one := range waiting {
+		_, err := s.keptAnswer(r.Context(), one)
+		if errorx.IsKind(err, errorx.KindNotFound) {
+			continue
+		}
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		open = append(open, one)
+	}
+	waiting = open
 	// What follows decides what a line is named: the reader is refused
 	// nothing by being told less.
 	r = r.WithContext(policydecision.AsProbe(r.Context()))
@@ -101,31 +124,92 @@ func (s *Server) TakeKeptSecret(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
-	if err := s.mayStill(r, c, one); err != nil {
-		writeError(w, err)
-		return
-	}
-	answer, err := s.keptSecrets.Take(ctx, c.org, c.user.GRN, id)
+	// The answer is read whole before anything is deleted.
+	out, err := s.keptAnswer(ctx, one)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	var out apigen.TakenKeptSecret
-	if err := json.Unmarshal(answer, &out); err != nil {
-		writeError(w, errorx.Wrap(err, "read a kept secret", errorx.KindInternal))
+	if err := s.mayStill(r, c, one, out); err != nil {
+		writeError(w, err)
 		return
 	}
-	out.Operation = apigen.KeptSecretOperation(one.Operation)
+	if _, err := s.keptSecrets.Take(ctx, c.org, c.user.GRN, id); err != nil {
+		writeError(w, err)
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, out)
 }
 
-// mayStill asks whether the caller may now do the operation that made
-// one, as that operation's own route asks.
-func (s *Server) mayStill(r *http.Request, c *caller, one keptsecret.Secret) error {
+// keptAnswer reads one's answer, or keptsecret.ErrNotFound where it is
+// no longer kept or what it opens has ended.
+func (s *Server) keptAnswer(ctx context.Context, one keptsecret.Secret) (apigen.TakenKeptSecret, error) {
+	var out apigen.TakenKeptSecret
+	answer, err := s.keptSecrets.Read(ctx, one.Org, one.For, one.ID)
+	if err != nil {
+		return out, err
+	}
+	if err := keptsecret.Check(one.Operation, answer); err != nil {
+		return out, errorx.Wrap(err, "read a kept secret", errorx.KindInternal)
+	}
+	if err := json.Unmarshal(answer, &out); err != nil {
+		return out, errorx.Wrap(err, "read a kept secret", errorx.KindInternal)
+	}
+	out.Operation = apigen.KeptSecretOperation(one.Operation)
+	open, err := s.stillOpens(ctx, one, out)
+	if errorx.IsKind(err, errorx.KindNotFound) || (err == nil && !open) {
+		return out, keptsecret.ErrNotFound
+	}
+	return out, err
+}
+
+// stillOpens asks whether the invitation, key or token kept is one that
+// would still be accepted. A NotFound error says it would not.
+func (s *Server) stillOpens(ctx context.Context, one keptsecret.Secret, kept apigen.TakenKeptSecret) (bool, error) {
 	switch one.Operation {
 	case keptsecret.CreateInvitation:
-		return s.mayStillInvite(r, c, one)
+		if kept.Invitation.Token == nil {
+			return false, nil
+		}
+		inv, err := s.orgs.GetInvitation(ctx, *kept.Invitation.Token)
+		if err != nil {
+			return false, err
+		}
+		return inv.Organization == one.Org && inv.AcceptedAt.IsZero() && time.Now().Before(inv.ExpiresAt), nil
+	case keptsecret.IssueOperatorKey:
+		g, err := grn.Parse(one.Of)
+		if err != nil {
+			return false, errorx.Wrap(err, "a kept operator key names no operator", errorx.KindInternal)
+		}
+		keys, err := s.operators.ListKeys(ctx, g)
+		if err != nil {
+			return false, err
+		}
+		return slices.ContainsFunc(keys, func(k operator.Key) bool {
+			return k.KID == kept.OperatorKey.Key.Kid && k.State != operator.KeyStateRevoked &&
+				(k.RetiresAt == nil || time.Now().Before(*k.RetiresAt))
+		}), nil
+	case keptsecret.CreateInstance, keptsecret.ReissueInstanceRegistrationToken:
+		if s.apps == nil {
+			return false, errorx.New(errorx.KindUnavailable, "apps are not configured")
+		}
+		g, err := grn.Parse(one.Of)
+		if err != nil {
+			return false, errorx.Wrap(err, "a kept token names no instance", errorx.KindInternal)
+		}
+		return s.apps.credentials.RegistrationTokenLive(ctx, g,
+			app.HashSecret(kept.RegistrationToken.RegistrationToken))
+	}
+	return false, nil
+}
+
+// mayStill asks whether the caller may now do the operation that made
+// one, as that operation's own route asks.
+func (s *Server) mayStill(r *http.Request, c *caller, one keptsecret.Secret, kept apigen.TakenKeptSecret) error {
+	switch one.Operation {
+	case keptsecret.CreateInvitation:
+		return s.mayStillInvite(r, c, org.Role(kept.Invitation.Role))
 	case keptsecret.IssueOperatorKey:
 		return s.mayStillIssueKey(r, c, one)
 	case keptsecret.CreateInstance:
@@ -136,24 +220,12 @@ func (s *Server) mayStill(r *http.Request, c *caller, one keptsecret.Secret) err
 	return errorx.New(errorx.KindPermissionDenied, "insufficient role")
 }
 
-// mayStillInvite asks for the right to invite, and over members where
-// the kept invitation is to more than a member.
-func (s *Server) mayStillInvite(r *http.Request, c *caller, one keptsecret.Secret) error {
+// mayStillInvite asks what creating an invitation to role asks.
+func (s *Server) mayStillInvite(r *http.Request, c *caller, role org.Role) error {
 	if err := s.authorize(r, c.org, c.user, org.ActionOrgInvite); err != nil {
 		return err
 	}
-	answer, err := s.keptSecrets.Read(r.Context(), c.org, c.user.GRN, one.ID)
-	if err != nil {
-		return err
-	}
-	var kept apigen.TakenKeptSecret
-	if err := json.Unmarshal(answer, &kept); err != nil || kept.Invitation == nil {
-		return errorx.New(errorx.KindInternal, "a kept invitation does not read")
-	}
-	if org.Role(kept.Invitation.Role) == org.RoleMember {
-		return nil
-	}
-	return s.authorizeOverMember(r, c.org, c.user)
+	return s.authorizeInvitationTo(r, c.org, c.user, role)
 }
 
 // mayStillIssueKey asks for the right to reissue. The right to register

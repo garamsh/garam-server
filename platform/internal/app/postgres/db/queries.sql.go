@@ -1043,6 +1043,26 @@ func (q *Queries) RecordInstanceToken(ctx context.Context, arg RecordInstanceTok
 	return err
 }
 
+const registrationTokenLive = `-- name: RegistrationTokenLive :one
+SELECT EXISTS (
+    SELECT 1 FROM instance_registration_tokens
+    WHERE instance_grn = $1 AND token_hash = $2
+      AND expires_at > now()
+)
+`
+
+type RegistrationTokenLiveParams struct {
+	InstanceGrn string
+	TokenHash   string
+}
+
+func (q *Queries) RegistrationTokenLive(ctx context.Context, arg RegistrationTokenLiveParams) (bool, error) {
+	row := q.db.QueryRow(ctx, registrationTokenLive, arg.InstanceGrn, arg.TokenHash)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const resolveInstanceToken = `-- name: ResolveInstanceToken :one
 WITH resolved AS (
     SELECT t.instance_grn, i.installation_grn, t.expires_at, a.machine_operations, a.requests_bot_hosting

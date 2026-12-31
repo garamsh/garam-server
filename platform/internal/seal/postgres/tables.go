@@ -76,7 +76,10 @@ func baseTables() []Table {
 		// never in plaintext.
 		{
 			Name: "kept_secrets", From: "kept_secrets t", Lock: "t", Stays: true,
-			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0", Row: "t.id::text",
+			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0",
+			// An answer is bound to what of the row says who takes it,
+			// as what and until when.
+			Row:     "concat_ws(' ', t.id, t.operation, t.for_grn, t.of_grn, (extract(epoch FROM t.expires_at) * 1000000)::bigint)",
 			Columns: []Column{{"answer", keptsecret.ColumnAnswer, AsGiven}}, Scope: &seal.KeptSecrets,
 			NeverPlain: true,
 		},

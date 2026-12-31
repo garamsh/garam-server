@@ -4,6 +4,9 @@ package postgres
 
 import (
 	"context"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -33,30 +36,37 @@ func New(pool *pgxpool.Pool, keys sealedtext.KeySpace) *Store {
 
 // Keep implements keptsecret.Store.
 func (s *Store) Keep(ctx context.Context, n keptsecret.New) (keptsecret.Secret, error) {
+	if err := keptsecret.Check(n.Operation, n.Answer); err != nil {
+		return keptsecret.Secret{}, err
+	}
 	id := uuid.New()
 	out := keptsecret.Secret{
 		ID: id.String(), Org: n.Org, For: n.For, Bot: n.Bot, Operation: n.Operation, Of: n.Of,
 	}
 	until := pgtype.Timestamptz{Time: n.Until, Valid: !n.Until.IsZero()}
 	err := s.keys.WithSpaceKeys(ctx, "keep a secret", func(t pgx.Tx, keys seal.Keys) error {
+		q := db.New(t)
+		expires, err := q.Expiry(ctx, db.ExpiryParams{LongestSeconds: keptsecret.Longest.Seconds(), Until: until})
+		if err != nil {
+			return pgxerr.Classify(err, "keep a secret", nil, nil)
+		}
 		page, err := writing(ctx, keys, n.Org, out.ID)
 		if err != nil {
 			return err
 		}
-		answer, err := page.Seal(answerOf(out.ID), n.Answer)
+		answer, err := page.Seal(answerOf(bound{out.ID, string(n.Operation), n.For, n.Of, expires.Time}), n.Answer)
 		if err != nil {
 			return err
 		}
-		row, err := db.New(t).Keep(ctx, db.KeepParams{
+		created, err := q.Keep(ctx, db.KeepParams{
 			ID: pgtype.UUID{Bytes: id, Valid: true}, OrgGrn: n.Org.String(), ForGrn: n.For.String(),
 			BotGrn: n.Bot.String(), Operation: string(n.Operation), OfGrn: n.Of,
-			Answer: answer, KeyVersion: page.Version(),
-			LongestSeconds: keptsecret.Longest.Seconds(), Until: until,
+			Answer: answer, KeyVersion: page.Version(), ExpiresAt: expires,
 		})
 		if err != nil {
 			return pgxerr.Classify(err, "keep a secret", nil, nil)
 		}
-		out.CreatedAt, out.ExpiresAt = row.CreatedAt.Time, row.ExpiresAt.Time
+		out.CreatedAt, out.ExpiresAt = created.Time, expires.Time
 		return nil
 	})
 	return out, err
@@ -94,7 +104,7 @@ func (s *Store) Find(ctx context.Context, org, person grn.GRN, id string) (kepts
 
 // Read implements keptsecret.Store.
 func (s *Store) Read(ctx context.Context, org, person grn.GRN, id string) ([]byte, error) {
-	return s.open(ctx, org, id, "read a kept secret", func(q *db.Queries, key pgtype.UUID) (db.OpenRow, error) {
+	return s.open(ctx, org, person, id, "read a kept secret", func(q *db.Queries, key pgtype.UUID) (db.OpenRow, error) {
 		return q.Open(ctx, db.OpenParams{ID: key, OrgGrn: org.String(), ForGrn: person.String()})
 	})
 }
@@ -102,14 +112,14 @@ func (s *Store) Read(ctx context.Context, org, person grn.GRN, id string) ([]byt
 // Take implements keptsecret.Store. The row is deleted in the
 // transaction that opens it, so one that does not open is kept.
 func (s *Store) Take(ctx context.Context, org, person grn.GRN, id string) ([]byte, error) {
-	return s.open(ctx, org, id, "take a secret", func(q *db.Queries, key pgtype.UUID) (db.OpenRow, error) {
+	return s.open(ctx, org, person, id, "take a secret", func(q *db.Queries, key pgtype.UUID) (db.OpenRow, error) {
 		row, err := q.Take(ctx, db.TakeParams{ID: key, OrgGrn: org.String(), ForGrn: person.String()})
 		return db.OpenRow(row), err
 	})
 }
 
 // open answers the answer of the row get reads, opened.
-func (s *Store) open(ctx context.Context, org grn.GRN, id, op string,
+func (s *Store) open(ctx context.Context, org, person grn.GRN, id, op string,
 	get func(*db.Queries, pgtype.UUID) (db.OpenRow, error)) ([]byte, error) {
 	key, ok := rowID(id)
 	if !ok {
@@ -130,7 +140,7 @@ func (s *Store) open(ctx context.Context, org grn.GRN, id, op string,
 		if err != nil {
 			return err
 		}
-		out, err = page.Open(answerOf(name), row.Answer)
+		out, err = page.Open(answerOf(bound{name, row.Operation, person, row.OfGrn, row.ExpiresAt.Time}), row.Answer)
 		return err
 	})
 	if err != nil {
@@ -153,9 +163,21 @@ func writing(ctx context.Context, keys seal.Keys, org grn.GRN, id string) (*seal
 	return space.Derive(seal.KeptSecrets, id)
 }
 
+// bound is what of a row its answer is sealed to: under another of any,
+// it does not open.
+type bound struct {
+	id, operation string
+	person        grn.GRN
+	of            string
+	expires       time.Time
+}
+
 // answerOf is where a row's answer stands.
-func answerOf(id string) seal.Place {
-	return seal.Place{Column: keptsecret.ColumnAnswer, Row: id}
+func answerOf(b bound) seal.Place {
+	// seal/postgres states the same in SQL, for a key's renewal.
+	row := strings.Join([]string{b.id, b.operation, b.person.String(), b.of,
+		strconv.FormatInt(b.expires.UnixMicro(), 10)}, " ")
+	return seal.Place{Column: keptsecret.ColumnAnswer, Row: row}
 }
 
 // rowID reads an ID a caller sent.
