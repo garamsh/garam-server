@@ -2748,7 +2748,9 @@ type CreatePolicyRequest struct {
 	// askers to the rest (ADR-0473 decisions 2 and 17).
 	Actor *Actor `protobuf:"bytes,7,opt,name=actor,proto3" json:"actor,omitempty"`
 	// askers are the people and the bots the actor was asked by, 20 at the
-	// most. They are required where the writer is an organization, and are
+	// most, and never the actor itself. A bot among them is named with the
+	// person it acts for, but for an organization's own. Where the writer
+	// is an organization a person among them is required, and all are
 	// refused where there is no actor. A refusal says that one who asked is
 	// denied, and not which.
 	Askers        []*Subject `protobuf:"bytes,8,rep,name=askers,proto3" json:"askers,omitempty"`
