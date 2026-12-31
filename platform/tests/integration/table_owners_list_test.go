@@ -9,6 +9,9 @@ var tableOwners = map[string]map[string]companyData{
 		"account_deletion_ledgers": out(outBook),
 		"org_presence":             out(outRunning),
 	},
+	"agentemail": {
+		"email_domains": in(partOrganization),
+	},
 	"app": {
 		"app_keys":                     out(outKey),
 		"app_slugs":                    out(outBook),
