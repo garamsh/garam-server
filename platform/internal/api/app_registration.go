@@ -16,7 +16,11 @@ import (
 )
 
 func (s *Server) lifecycle(stores *appStores) app.Lifecycle {
-	l := app.Lifecycle{Store: stores.records, Policies: s.policyRelay}
+	l := app.Lifecycle{Store: stores.records, Policies: s.policyRelay,
+		ChangeNumber: s.standingChange, DrawNumber: s.takenChange,
+		Unfinished: func(ctx context.Context, i *app.Installation) {
+			s.writeChange(ctx, i.Organization.String(), "apps", i.GRN.String())
+		}}
 	if stores.botTokens != nil {
 		l.BotTokens = stores.botTokens
 	}
