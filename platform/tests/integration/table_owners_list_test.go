@@ -266,6 +266,7 @@ var tableOwners = map[string]map[string]companyData{
 		"org_skills":            in(partOrganization),
 	},
 	"task": {
+		"inbox_rows":         out(outRunning),
 		"task_answers":       in(partTasks).keeping("said"),
 		"task_changes":       out("a task's history of edits; the file has each task as it is"),
 		"task_comments":      in(partTasks).keeping("said"),

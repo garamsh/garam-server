@@ -260,7 +260,7 @@ func (t onTask) sealTask(ctx context.Context, head task.Head, text string, kept 
 
 // keep writes what c does beside the task's own row, which the caller
 // wrote.
-func (t onTask) keep(ctx context.Context, by task.Actor, c task.Change) error {
+func (t onTask) keep(ctx context.Context, by task.Actor, c task.Change, told []string) error {
 	move := *c.Move
 	if c.Ask != nil {
 		id := uuid.New()
@@ -326,6 +326,9 @@ func (t onTask) keep(ctx context.Context, by task.Actor, c task.Change) error {
 	}); err != nil {
 		return pgxerr.Classify(err, "keep a move", nil, nil)
 	}
+	if err := t.tell(ctx, "move", id, told); err != nil {
+		return err
+	}
 	return t.changed(ctx, by, c.Parts)
 }
 
@@ -348,6 +351,20 @@ func (t onTask) changed(ctx context.Context, by task.Actor, parts []string) erro
 	return pgxerr.Classify(t.q.InsertChange(ctx, db.InsertChangeParams{
 		OrgGrn: t.org(), ID: t.id(), ByGrn: writer, Via: via, Parts: parts,
 	}), "keep who changed a task", nil, nil)
+}
+
+// tell writes a row of the Inbox of each of whom for the move or the
+// comment of, in the transaction that keeps it.
+func (t onTask) tell(ctx context.Context, ofType string, of uuid.UUID, whom []string) error {
+	if len(whom) == 0 {
+		return nil
+	}
+	// The one link all rows of a task are of; an organization's ID is
+	// the organization segment of what is beneath it.
+	link := grn.New(t.key.org.Identifier, "task", t.key.task.String())
+	return pgxerr.Classify(t.q.AddInboxRows(ctx, db.AddInboxRowsParams{
+		OrgGrn: t.org(), Link: link.String(), TaskID: t.id(), OfType: ofType, OfID: uid(of), Whom: whom,
+	}), "tell of a task", nil, nil)
 }
 
 // keepParties writes who the task names now. Those asked and the readers
@@ -492,7 +509,7 @@ func (s *Store) make(ctx context.Context, org grn.GRN, id uuid.UUID, by task.Act
 		}); err != nil {
 			return errorx.Wrap(err, "make a task")
 		}
-		if err := t.keep(ctx, by, c); err != nil {
+		if err := t.keep(ctx, by, c, (task.State{}).Told(by, c)); err != nil {
 			return err
 		}
 		for _, l := range d.Links {
@@ -605,7 +622,7 @@ func (s *Store) write(ctx context.Context, org grn.GRN, by task.Actor, id, what 
 		}); err != nil {
 			return pgxerr.Classify(err, what, nil, nil)
 		}
-		if err := t.keep(ctx, by, c); err != nil {
+		if err := t.keep(ctx, by, c, cur.Told(by, c)); err != nil {
 			return err
 		}
 		out, err = t.load(ctx, true, "")

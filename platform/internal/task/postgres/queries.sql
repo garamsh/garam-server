@@ -190,3 +190,12 @@ WHERE org_grn = @org_grn AND task_id = @task_id AND id = @id;
 
 -- name: DeleteComment :exec
 DELETE FROM task_comments WHERE org_grn = @org_grn AND task_id = @task_id AND id = @id;
+
+-- name: AddInboxRows :exec
+-- A row of the Inbox for each of whom that is a member or an active bot
+-- of the organization. One who has a row of the thing keeps it.
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, task_id, of_type, of_id)
+SELECT w.who, @org_grn::text, 'task', @link::text, @task_id::uuid, @of_type::text, @of_id::uuid
+FROM unnest(@whom::text[]) AS w (who)
+WHERE EXISTS (SELECT 1 FROM cowork_parties p WHERE p.org_grn = @org_grn::text AND p.grn = w.who AND p.active)
+ON CONFLICT (owner_grn, of_type, of_id) DO NOTHING;
