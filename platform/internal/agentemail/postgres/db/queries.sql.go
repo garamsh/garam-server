@@ -633,20 +633,6 @@ func (q *Queries) MayRead(ctx context.Context, arg MayReadParams) (bool, error) 
 	return exists, err
 }
 
-const moveAddress = `-- name: MoveAddress :exec
-UPDATE email_addresses SET domain_id = $2 WHERE id = $1
-`
-
-type MoveAddressParams struct {
-	ID       pgtype.UUID
-	DomainID pgtype.UUID
-}
-
-func (q *Queries) MoveAddress(ctx context.Context, arg MoveAddressParams) error {
-	_, err := q.db.Exec(ctx, moveAddress, arg.ID, arg.DomainID)
-	return err
-}
-
 const nameLive = `-- name: NameLive :one
 SELECT EXISTS (SELECT 1 FROM email_domains WHERE name = $1 AND state <> 'ended')
 `

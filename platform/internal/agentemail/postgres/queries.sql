@@ -120,9 +120,6 @@ SELECT EXISTS (SELECT 1 FROM email_address_holders WHERE address_id = $1 AND bot
 INSERT INTO email_addresses (id, org_grn, domain_id, kind, name_sealed, name_digest, key_version, created_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
 
--- name: MoveAddress :exec
-UPDATE email_addresses SET domain_id = $2 WHERE id = $1;
-
 -- name: HoldAddress :exec
 INSERT INTO email_address_holders (address_id, org_grn, bot_grn, held_from) VALUES ($1, $2, $3, $4)
 ON CONFLICT (address_id) WHERE held_until IS NULL DO NOTHING;

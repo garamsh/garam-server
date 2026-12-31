@@ -130,7 +130,8 @@ func TestAgentEmail_GivesAnAddressAgainOnceItsDomainIsConnectedAgain(t *testing.
 	require.NoError(t, w.service.Disconnect(t.Context(), w.a, w.domain.ID))
 
 	w.domain = w.connected("acme.example")
-	got, err := w.set(w.cluster, agentemail.Request{On: true, Version: 1, Address: w.address("support")})
+	// The address is there again with nobody naming it.
+	got, err := w.set(w.cluster, agentemail.Request{On: true, Version: 1})
 
 	require.NoError(t, err)
 	assert.Equal(t, first.Addresses, got.Addresses)

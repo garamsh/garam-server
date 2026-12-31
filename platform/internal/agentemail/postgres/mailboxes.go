@@ -319,11 +319,7 @@ func (m mailbox) digestKey(ctx context.Context) ([]byte, error) {
 // had one.
 func (m mailbox) give(ctx context.Context, c chosenAddress) error {
 	now := time.Now()
-	if c.row != uuid.Nil {
-		if err := m.q.MoveAddress(ctx, db.MoveAddressParams{ID: id(c.row), DomainID: id(c.domain)}); err != nil {
-			return err
-		}
-	} else {
+	if c.row == uuid.Nil {
 		c.row = uuid.New()
 		key, err := m.keys.Write(ctx, seal.Owner{GRN: m.org.String()})
 		if err != nil {
