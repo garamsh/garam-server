@@ -343,6 +343,8 @@ describe("a press", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "3 files were already started in the last 24 hours.",
     );
+    // Nothing is left for a later visit to go on with.
+    await vi.waitFor(() => expect(window.sessionStorage).toHaveLength(0));
     unmount();
 
     await draw({ resume: "prepare" });
