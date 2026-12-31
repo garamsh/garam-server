@@ -120,6 +120,10 @@ WHERE b.owner_grn = $1 AND m.from_bot_grn = b.grn;
 -- name: EraseSkillAcceptances :exec
 DELETE FROM org_skill_acceptances WHERE accepted_by = $1;
 
+-- name: EraseInboxRows :exec
+DELETE FROM inbox_rows WHERE owner_grn = sqlc.arg(user_grn)::text
+    OR owner_grn IN (SELECT b.grn FROM registered_bots b WHERE b.owner_grn = sqlc.arg(user_grn)::text);
+
 -- name: EraseChatMarksOf :exec
 DELETE FROM org_chat_reads WHERE reader_grn = $1;
 

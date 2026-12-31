@@ -109,6 +109,9 @@ func (s *Store) Comment(ctx context.Context, org grn.GRN, by task.Actor, id, com
 		}); err != nil {
 			return errorx.Wrap(err, "keep a comment")
 		}
+		if err := t.tell(ctx, "comment", cid, cur.ToldOfComment(by, body)); err != nil {
+			return err
+		}
 		out, err = t.find(ctx, uid(cid))
 		return err
 	})
@@ -204,6 +207,9 @@ func (s *Store) ChangeComment(ctx context.Context, org grn.GRN, by task.Actor, i
 				OrgGrn: t.org(), TaskID: t.id(), ID: uid(cid), Said: held, KeyVersion: version,
 			}); err != nil {
 				return pgxerr.Classify(err, "change a comment", nil, nil)
+			}
+			if err := t.tell(ctx, "comment", cid, task.ToldOfChange(by, body)); err != nil {
+				return err
 			}
 			out, err = t.find(ctx, uid(cid))
 			return err
