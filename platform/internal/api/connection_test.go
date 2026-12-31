@@ -18,9 +18,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -319,4 +321,43 @@ func TestConnections_ListNoneWhereTheDeploymentOffersNone(t *testing.T) {
 	// Making one still needs the deployment to offer connections.
 	assert.Equal(t, http.StatusServiceUnavailable,
 		f.do(t, "POST", path, `{"name":"tracker","provider":"tracker"}`, owner).Code)
+}
+
+// TestBotConnections_AreSetByAPersonWhoMayConfigureTheBot holds
+// ADR-0477 decision 4: a person asks, and only one who may configure the
+// bot; a bot gives itself nothing, whatever it is permitted.
+func TestBotConnections_AreSetByAPersonWhoMayConfigureTheBot(t *testing.T) {
+	f := newFixture(t)
+	f.server.WithConnections(connection.NewService(newMemConnections(), connection.Config{}))
+	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
+	slug := createOrg(t, f, owner, "acme")
+	self := grn.New(slug, "bot", "b1")
+	// Stubbed once: the bot is permitted as much as the owner is.
+	f.permit(permission{userGRNOf("owner-sub"), org.ActionBotConfigure}, permission{self, org.ActionBotConfigure})
+	other := f.sessionCookieFor(t, "other-sub", "Other")
+
+	require.NoError(t, f.users.Create(testCtx(t), user.New(self, "B1")))
+	token, err := authn.NewToken()
+	require.NoError(t, err)
+	require.NoError(t, f.sessions.Create(testCtx(t), token, authn.NewSession(self, time.Hour)))
+	bot := &http.Cookie{Name: "garam_session", Value: token}
+
+	base := "/orgs/" + slug + "/bots/b1"
+	for _, route := range []struct{ method, path, body string }{
+		{"GET", "/connections", ""},
+		{"PUT", "/connections/tracker", `{"value":"allow"}`},
+		{"DELETE", "/connections/tracker", ""},
+		{"GET", "/answerer", ""},
+		{"PUT", "/answerer", `{"answerer":"grn:root/iam/user/owner-sub"}`},
+	} {
+		name := route.method + " " + route.path
+		assert.Equal(t, http.StatusUnauthorized, f.do(t, route.method, base+route.path, route.body).Code, name)
+		assert.Equal(t, http.StatusForbidden, f.do(t, route.method, base+route.path, route.body, other).Code, name)
+		rec := f.do(t, route.method, base+route.path, route.body, bot)
+		assert.Equal(t, http.StatusForbidden, rec.Code, name)
+		assert.Contains(t, rec.Body.String(), "only a person", name)
+	}
+
+	rec := f.do(t, "PUT", base+"/connections/tracker", `{"value":"sometimes"}`, owner)
+	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
 }

@@ -520,3 +520,21 @@ func TestTools_ReadEachSchemaAsTheServiceSentIt(t *testing.T) {
 	assert.True(t, tools[1].Reads)
 	assert.Equal(t, "last", tools[2].Name)
 }
+
+// TestTools_LeaveOutOneWhoseHeadersCannotBeSent: a tool that asks for a
+// header no call can carry is one the SDK drops, and stays dropped.
+func TestTools_LeaveOutOneWhoseHeadersCannotBeSent(t *testing.T) {
+	s := newService(t)
+	s.list = func(w http.ResponseWriter, _ *http.Request, id json.RawMessage) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"jsonrpc":"2.0","id":`+string(id)+`,"result":{"resultType":"complete","tools":[`+
+			`{"name":"rooted","inputSchema":{"type":"object","x-mcp-header":"Q"}},`+
+			`{"name":"kept","inputSchema":{"type":"object"}}]}}`)
+	}
+
+	tools, err := caller(s).Tools(context.Background(), s.endpoint())
+
+	require.NoError(t, err)
+	require.Len(t, tools, 1)
+	assert.Equal(t, "kept", tools[0].Name)
+}

@@ -389,7 +389,7 @@ func TestConnection_LeavesOutOnlyTheToolTheDatabaseRefuses(t *testing.T) {
 		"a number past the range":   `1e200000`,
 		"a number below the range":  `1e-200000`,
 		"a zero of a huge exponent": `0.0e-200000`,
-		"a number of many digits":   strings.Repeat("9", 200000),
+		"a number of many digits":   "0." + strings.Repeat("9", 200000),
 		"bytes that are no UTF-8":   "\"\xff\"",
 	} {
 		t.Run(name, func(t *testing.T) {

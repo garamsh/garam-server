@@ -21,6 +21,10 @@ const (
 	unusableSameService = "same_service"
 )
 
+// errBotSettingByPerson refuses a route of what a bot is given to a
+// caller that is not a person: a bot widens nothing of its own.
+var errBotSettingByPerson = errorx.New(errorx.KindPermissionDenied, "only a person sets what a bot is given")
+
 // botSetting admits a person who may configure the bot: what the routes
 // of a bot's connections and answerer take. No bot's token does.
 func (s *Server) botSetting(r *http.Request, orgSlug apigen.Org, botSlug apigen.BotSlug) (bot, person grn.GRN, err error) {
@@ -32,7 +36,7 @@ func (s *Server) botSetting(r *http.Request, orgSlug apigen.Org, botSlug apigen.
 		return grn.GRN{}, grn.GRN{}, err
 	}
 	if !u.InPerson() {
-		return grn.GRN{}, grn.GRN{}, errNotAPerson
+		return grn.GRN{}, grn.GRN{}, errBotSettingByPerson
 	}
 	bot = botGRN(orgSlug, botSlug)
 	if err := s.authorizeOn(r, orgGRN(orgSlug), bot, u, org.ActionBotConfigure); err != nil {

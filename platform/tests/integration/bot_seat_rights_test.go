@@ -217,6 +217,31 @@ func (w seatWorld) kept(t testing.TB, s grn.GRN) seat.Kept {
 	return kept[s]
 }
 
+// TestBotSeatRights_TheNextBotAsksWhereTheLastOneDid holds ADR-0477
+// decision 4: a seat's list keeps the value of each connection.
+func TestBotSeatRights_TheNextBotAsksWhereTheLastOneDid(t *testing.T) {
+	ctx := t.Context()
+	w := newSeatWorld(t, "seatvalue")
+	w.things(t)
+	made := w.make(t)
+	slack, err := w.seats.AddRight(ctx, w.org, made.GRN, seat.Right{Kind: seat.RightAppConnection, Resource: "slack"})
+	require.NoError(t, err)
+	ids := []string{slack.ID}
+	value := func(bot grn.GRN) (out string) {
+		require.NoError(t, w.pool.QueryRow(ctx, `SELECT value FROM connection_bots WHERE bot_grn = $1`, bot.String()).Scan(&out))
+		return out
+	}
+
+	first := w.fillWith(t, w.askWith(t, made.GRN, ids), ids)
+	assert.Equal(t, "allow", value(first), "one nobody set goes at once")
+	execSQL(t, w.pool, `UPDATE connection_bots SET value = 'ask' WHERE bot_grn = $1`, first.String())
+	require.NoError(t, w.seats.Remove(ctx, w.org, made.GRN, w.admin, first))
+	require.NoError(t, w.seats.ReadLeft(ctx, w.org, made.GRN, first, nil))
+
+	next := w.fillWith(t, w.askWith(t, made.GRN, ids), ids)
+	assert.Equal(t, "ask", value(next))
+}
+
 // TestBotSeatRights_AMemberWhoLeavesLeavesTheList holds that the list is
 // written where a member's leaving ends the registration.
 func TestBotSeatRights_AMemberWhoLeavesLeavesTheList(t *testing.T) {

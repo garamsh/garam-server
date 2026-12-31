@@ -339,7 +339,19 @@ instance, first met here.
   (`GARAM_CONNECTION_CALL_LIMIT`). The connection keeps the account the
   service named and a number drawn from one sequence at each connecting:
   a token is read for the provider and the number decided on, and for no
-  other. No route asks for a tool or a call yet.
+  other. No route asks for a tool or a call yet. A tool whose schema
+  the database does not take is left out of the list alone.
+- **A bot holds the connections it was given**
+  ([ADR-0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)
+  decisions 4 and 5). The allow list says which bots may have one, and
+  `connection_bots` which have it, each `allow` or `ask`; a gateway's
+  token needs both. Migration 000271 gave each bot what a list gave it
+  then, and a bot listed afterwards has none until a person who may
+  configure it gives it one. `ask` is taken only for a connection
+  garam-server calls, and a bot has a service one way at most. A seat's
+  list keeps each value for its next bot. The owner of an active
+  registration answers for that bot; for any other, the active member
+  `bot_answerers` names. Nothing asks them yet.
 - **Decided, not built: who calls such a connection, and how a call is
   decided**
   ([ADR-0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)).
