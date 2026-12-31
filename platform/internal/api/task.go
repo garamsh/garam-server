@@ -204,38 +204,84 @@ func (s *Server) taskViewing(r *http.Request, c *caller, ids []string) (taskView
 
 // taskToAPI answers the task as it stands for c.
 func (s *Server) taskToAPI(r *http.Request, c *caller, t task.State) (apigen.Task, error) {
-	o, err := s.orgs.GetOrg(r.Context(), c.org)
+	out, err := s.tasksViewed(r, c, []task.State{t})
 	if err != nil {
 		return apigen.Task{}, err
+	}
+	out[0].Text = &t.Text
+	return out[0], nil
+}
+
+// answeredLast is the question of t answered last, nil where none was.
+func answeredLast(t task.State) *task.Asked {
+	var out *task.Asked
+	for i, q := range t.Questions {
+		if q.Answer != nil && (out == nil || q.Answer.At.After(out.Answer.At)) {
+			out = &t.Questions[i]
+		}
+	}
+	return out
+}
+
+// tasksAsAPI is tasksViewed as a list answers it, which says of no task
+// who is in it.
+func (s *Server) tasksAsAPI(r *http.Request, c *caller, tasks []task.State) ([]apigen.Task, error) {
+	out, err := s.tasksViewed(r, c, tasks)
+	for i := range out {
+		out[i].People = nil
+	}
+	return out, err
+}
+
+// tasksViewed answers tasks of c's organization as they stand for c,
+// without their text, asking once what they all take.
+func (s *Server) tasksViewed(r *http.Request, c *caller, tasks []task.State) ([]apigen.Task, error) {
+	if len(tasks) == 0 {
+		return []apigen.Task{}, nil
+	}
+	o, err := s.orgs.GetOrg(r.Context(), c.org)
+	if err != nil {
+		return nil, err
 	}
 	// Whoever reads a task but may not write any is told of no move.
 	mayWrite, err := s.allows(r.WithContext(policydecision.AsProbe(r.Context())), c, c.org, org.ActionTaskWrite)
 	if err != nil {
-		return apigen.Task{}, err
+		return nil, err
 	}
-	head := t.Head
-	var answered *task.Asked
-	var open int
-	for i, q := range t.Questions {
-		if q.Open() {
-			open++
+	var ids []string
+	for _, t := range tasks {
+		ids = append(ids, t.People...)
+		ids = append(ids, t.Readers...)
+		ids = append(ids, t.Head.Assignee, t.Head.RequestedBy, t.Head.Accountable, t.Head.Next, t.Last.By, t.Last.To)
+		if answered := answeredLast(t); answered != nil {
+			ids = append(ids, answered.By, answered.Answer.By)
 		}
-		if q.Answer != nil && (answered == nil || q.Answer.At.After(answered.Answer.At)) {
-			answered = &t.Questions[i]
-		}
-	}
-	ids := slices.Concat(t.People, t.Readers, []string{head.Assignee, head.RequestedBy, head.Accountable, head.Next, t.Last.By, t.Last.To})
-	if answered != nil {
-		ids = append(ids, answered.By, answered.Answer.By)
 	}
 	v, err := s.taskViewing(r, c, ids)
 	if err != nil {
-		return apigen.Task{}, err
+		return nil, err
+	}
+	out := make([]apigen.Task, 0, len(tasks))
+	for _, t := range tasks {
+		out = append(out, v.task(t, c.org.Identifier, o.Name, mayWrite))
+	}
+	return out, nil
+}
+
+// task is t without its text. mayWrite is that the policy service lets
+// the reader write a task of the organization.
+func (v taskViewing) task(t task.State, orgSlug, orgName string, mayWrite bool) apigen.Task {
+	head := t.Head
+	var open int
+	for _, q := range t.Questions {
+		if q.Open() {
+			open++
+		}
 	}
 	readers, people := v.people(t.Readers), v.people(t.People)
 	out := apigen.Task{
-		Org: c.org.Identifier, OrgName: o.Name, Id: t.ID, Version: int(t.Version),
-		Title: head.Title, Text: &t.Text, Unreadable: optional(t.Unreadable),
+		Org: orgSlug, OrgName: orgName, Id: t.ID, Version: int(t.Version),
+		Title: head.Title, Unreadable: optional(t.Unreadable),
 		Status: apigen.TaskStatus(head.Status), Stage: apigen.TaskStage(head.StageFor(v.who)),
 		Assignee: v.person(head.Assignee), RequestedBy: v.person(head.RequestedBy),
 		Accountable: v.optional(head.Accountable), Next: v.optional(head.Next),
@@ -248,7 +294,7 @@ func (s *Server) taskToAPI(r *http.Request, c *caller, t task.State) (apigen.Tas
 	for _, l := range t.Links {
 		out.Links = append(out.Links, l.String())
 	}
-	if answered != nil {
+	if answered := answeredLast(t); answered != nil {
 		q := v.question(head.Task, *answered)
 		out.Answered = &q
 	}
@@ -261,7 +307,7 @@ func (s *Server) taskToAPI(r *http.Request, c *caller, t task.State) (apigen.Tas
 			out.Moves = append(out.Moves, apigen.TaskMoveKind(m))
 		}
 	}
-	return out, nil
+	return out
 }
 
 func (s *Server) writeTaskState(w http.ResponseWriter, r *http.Request, c *caller, status int, t task.State, err error) {
@@ -338,12 +384,31 @@ func (s *Server) CreateTask(w http.ResponseWriter, r *http.Request, orgSlug apig
 		}
 		d.RequestedBy = by.Owner
 	}
+	if d.Asker, err = s.taskAsker(r, c, by); err != nil {
+		writeError(w, err)
+		return
+	}
 	if err := s.taskPageFree(r, c.org, d.ID); err != nil {
 		writeError(w, err)
 		return
 	}
 	t, err := s.tasks.Make(r.Context(), c.org, by, d)
 	s.writeTaskState(w, r, c, http.StatusCreated, t, err)
+}
+
+// taskAsker is who asked a bot its organization runs for the task it
+// makes: the one person of the turns it holds, read from the turns and
+// never from the request. With none or with two there is none (ADR-0467
+// decision 10).
+func (s *Server) taskAsker(r *http.Request, c *caller, by task.Actor) (string, error) {
+	if !by.Bot || by.Owner != "" || s.cards == nil {
+		return "", nil
+	}
+	senders, err := s.cards.Askers(r.Context(), c.org, c.user.GRN)
+	if err != nil || len(senders) != 1 {
+		return "", err
+	}
+	return senders[0], nil
 }
 
 // GetTask implements apigen.ServerInterface.

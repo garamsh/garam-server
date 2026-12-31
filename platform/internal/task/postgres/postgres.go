@@ -76,6 +76,11 @@ func (t onTask) load(ctx context.Context, write bool, who string) (task.State, e
 	if err != nil {
 		return task.State{}, pgxerr.Classify(err, "read a task", task.ErrNotFound, nil)
 	}
+	return t.read(ctx, row, who)
+}
+
+// read answers the task whose row is given, as load does.
+func (t onTask) read(ctx context.Context, row db.LockTaskRow, who string) (task.State, error) {
 	out := task.State{Record: task.Record{
 		Org: t.key.org, ID: t.key.task.String(), Version: row.Version, MadeAt: row.MadeAt.Time, MovedAt: row.MovedAt.Time,
 	}}
@@ -132,11 +137,16 @@ func (t onTask) words(ctx context.Context, s *task.State, row db.LockTaskRow) er
 		s.Unreadable, s.Text = true, ""
 		return nil
 	}
-	s.Head = task.Head{Title: head.Title, Due: head.Due, Origin: head.Origin, Task: rules.Task{
-		Status: head.Status, Assignee: head.Assignee, Accountable: head.Accountable,
-		Next: head.Next, RequestedBy: head.RequestedBy,
-	}}
+	s.Head = head.head()
 	return nil
+}
+
+// head is what a sealed head says of a task.
+func (h headSaid) head() task.Head {
+	return task.Head{Title: h.Title, Due: h.Due, Origin: h.Origin, Task: rules.Task{
+		Status: h.Status, Assignee: h.Assignee, Accountable: h.Accountable,
+		Next: h.Next, RequestedBy: h.RequestedBy,
+	}}
 }
 
 // people reads who is in the task into s.
@@ -531,6 +541,17 @@ func (s *Store) make(ctx context.Context, org grn.GRN, id uuid.UUID, by task.Act
 			}
 			if p.Bot {
 				return task.ErrOrg
+			}
+		}
+		if d.Asker != "" {
+			// One who left or was suspended since they asked asks for
+			// nothing: the bot is itself.
+			p, err := t.party(ctx, d.Asker)
+			switch {
+			case errors.Is(err, task.ErrOrg) || err == nil && p.Bot:
+				d.Asker = ""
+			case err != nil:
+				return err
 			}
 		}
 		c, err := task.Make(d, by, assignee, accountable)

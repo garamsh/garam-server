@@ -130,6 +130,7 @@ type Turns interface {
 	// is the hand-out the reply is of, and another than the turn's is
 	// ErrStaleTurn. Once the time a stopped turn is given has passed it
 	// is ErrStopped.
+	// Its answer completes the turn, which is not handed out again.
 	ReplyTurn(ctx context.Context, bot grn.GRN, turn, claim, body string) (Reply, bool, error)
 	// Forgets answers a page of the names of the bot's deleted
 	// conversations it has not acknowledged, the oldest first, and the
