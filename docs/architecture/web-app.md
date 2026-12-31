@@ -909,6 +909,14 @@ declines a seat request or changed instructions in the Inbox, which
 accepts neither and leads to the desktop app, and a keeper's Inbox
 lists the applications to approve or refuse.
 
+**With no team open, the console draws the Teams screen itself**
+(`teams/_components/teams-home.tsx`), from the shared screen's parts:
+each team at the top as a block of what is managed of it (its line, its
+members, its subteams and its bot seats), or the shared list of the
+teams. Blocks are one width, as tall as the others of their row, and
+keep the height of a row that has nothing to say. A team's page and the
+lists of people and of bots stay the shared screen.
+
 Unbuilt:
 
 - a denied action kept visible as an inactive control everywhere:

@@ -2,6 +2,15 @@
 import type { consoleEn } from "./console.en";
 
 export const consoleKo: Record<keyof typeof consoleEn, string> = {
+  // The Teams screen's blocks (teams-home.tsx).
+  "console.teamsHome.create": "팀 만들기",
+  "console.teamsHome.find": "팀 찾기",
+  "console.teamsHome.subteams": "하위 팀",
+  "console.teamsHome.seats": "봇 자리",
+  "console.teamsHome.seatCount": "{total} (빈자리 {open})",
+  "console.teamsHome.empty": "구성원 없음",
+  "console.teamsHome.none": "없음",
+
   // The console's error boundary (error.tsx).
   "console.error.title": "이 페이지를 불러오지 못했습니다",
   "console.error.body":
