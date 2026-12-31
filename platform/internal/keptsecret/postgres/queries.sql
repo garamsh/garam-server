@@ -1,0 +1,30 @@
+-- name: Keep :one
+INSERT INTO kept_secrets (id, org_grn, for_grn, bot_grn, operation, of_grn,
+    answer, key_version, expires_at)
+VALUES (@id, @org_grn, @for_grn, @bot_grn, @operation, @of_grn, @answer,
+    @key_version,
+    least(now() + make_interval(secs => @longest_seconds),
+        sqlc.narg(until)::timestamptz))
+RETURNING created_at, expires_at;
+
+-- name: Waiting :many
+SELECT id, bot_grn, operation, of_grn, created_at, expires_at
+FROM kept_secrets
+WHERE org_grn = @org_grn AND for_grn = @for_grn AND expires_at > now()
+ORDER BY created_at DESC, id;
+
+-- name: Find :one
+SELECT id, bot_grn, operation, of_grn, created_at, expires_at
+FROM kept_secrets
+WHERE id = @id AND org_grn = @org_grn AND for_grn = @for_grn
+  AND expires_at > now();
+
+-- Of two that take one at once, one deletes it.
+-- name: Take :one
+DELETE FROM kept_secrets
+WHERE id = @id AND org_grn = @org_grn AND for_grn = @for_grn
+  AND expires_at > now()
+RETURNING answer, key_version;
+
+-- name: Forget :exec
+DELETE FROM kept_secrets WHERE expires_at <= now();

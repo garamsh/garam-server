@@ -120,6 +120,10 @@ WHERE b.owner_grn = $1 AND m.from_bot_grn = b.grn;
 -- name: EraseSkillAcceptances :exec
 DELETE FROM org_skill_acceptances WHERE accepted_by = $1;
 
+-- What waits for them to take (ADR-0473), which nobody else can.
+-- name: EraseKeptSecrets :exec
+DELETE FROM kept_secrets WHERE for_grn = $1;
+
 -- name: EraseChatMarksOf :exec
 DELETE FROM org_chat_reads WHERE reader_grn = $1;
 

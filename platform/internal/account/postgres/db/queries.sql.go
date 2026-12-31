@@ -330,6 +330,16 @@ func (q *Queries) EraseIntro(ctx context.Context, entryGrn string) error {
 	return err
 }
 
+const eraseKeptSecrets = `-- name: EraseKeptSecrets :exec
+DELETE FROM kept_secrets WHERE for_grn = $1
+`
+
+// What waits for them to take (ADR-0473), which nobody else can.
+func (q *Queries) EraseKeptSecrets(ctx context.Context, forGrn string) error {
+	_, err := q.db.Exec(ctx, eraseKeptSecrets, forGrn)
+	return err
+}
+
 const erasePresence = `-- name: ErasePresence :exec
 DELETE FROM org_presence WHERE participant_grn = $1
     OR participant_grn IN (SELECT b.grn FROM registered_bots b WHERE b.owner_grn = $1)

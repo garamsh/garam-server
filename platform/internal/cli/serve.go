@@ -10,6 +10,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/garamsh/garam-server/platform/internal/keptsecret"
+	keptsecretpg "github.com/garamsh/garam-server/platform/internal/keptsecret/postgres"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/spf13/cobra"
@@ -454,6 +457,11 @@ func serveAPI(cmd *cobra.Command) error {
 	go webhook.Sweep(ctx, hooks, webhooksForgottenEvery, func(err error) {
 		obs.logger.Warn("old webhook requests were not forgotten", slog.String("error", err.Error()))
 	})
+	// What was kept for a person to take is gone once it expires
+	// (ADR-0473).
+	go keptsecret.Sweep(ctx, keptsecretpg.New(pool, documents), keptSecretsForgottenEvery, func(err error) {
+		obs.logger.Warn("expired secrets were not forgotten", slog.String("error", err.Error()))
+	})
 	// The objects of replaced, removed and erased photos are deleted
 	// (ADR-0457).
 	photos := photo.NewService(photopg.New(pool, documents), files.Store)
@@ -631,6 +639,10 @@ const historyForgottenEvery = time.Hour
 // webhooksForgottenEvery is how often `serve api` forgets what is past
 // the time a webhook's request is kept.
 const webhooksForgottenEvery = time.Hour
+
+// keptSecretsForgottenEvery is how often expired secrets are deleted.
+// One that has expired is answered to nobody in the meantime.
+const keptSecretsForgottenEvery = 10 * time.Minute
 
 // attemptsForgottenEvery is how often `serve api` deletes the codes and
 // the attempts that bound nothing any more.

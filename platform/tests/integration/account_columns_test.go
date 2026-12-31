@@ -35,6 +35,7 @@ cowork_task_laters: user_grn
 device_authorizations: user_grn device_code_hash user_code_hash
     client_name decision
 group_members: member_grn
+kept_secrets: for_grn bot_grn of_grn answer
 chat_sign_outs: user_grn value_hash session_hash
 held_sign_ins: token_hash kind value_hash former_grn nickname address_hash
     return_path
@@ -188,6 +189,7 @@ org_changes: actor_grn owner_grn asked_by item member_grn made
 // columnsOfNobody say nothing of a person: they name an organization, a
 // cluster, an app or another object, or are of a fixed set of words.
 const columnsOfNobody = `
+kept_secrets: id org_grn operation key_version created_at expires_at
 app_keys: app_grn kid public_jwk
 app_slugs: slug
 apps: grn slug org_grn name description visibility requested_actions

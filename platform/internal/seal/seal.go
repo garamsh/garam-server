@@ -65,6 +65,9 @@ var (
 	// Tasks are an organization's tasks and what is said of them, whose
 	// rows are sealed under a key of each task (ADR-0467 decision 5).
 	Tasks = Scope{Info: "garam task 1", Value: "garam task value 1"}
+	// KeptSecrets are the answers kept for a person to take, each row
+	// under a key of its own (ADR-0473 decision 8).
+	KeptSecrets = Scope{Info: "garam kept secret 1", Value: "garam kept secret value 1"}
 	// Photos are the keys people's photos are sealed with, each under a
 	// key of its own (ADR-0457).
 	Photos = Scope{Info: "garam user photo key 1", Value: "garam user photo key value 1"}

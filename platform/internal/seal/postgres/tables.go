@@ -3,6 +3,7 @@ package postgres
 import (
 	"github.com/garamsh/garam-server/platform/internal/botwork"
 	"github.com/garamsh/garam-server/platform/internal/chat"
+	"github.com/garamsh/garam-server/platform/internal/keptsecret"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
 	"github.com/garamsh/garam-server/platform/internal/photo"
@@ -70,6 +71,14 @@ func baseTables() []Table {
 			Row:     "t.user_grn || ' ' || t.id",
 			Match:   "t.id = replace($1::uuid::text, '-', '')",
 			Columns: []Column{{"photo_key", photo.ColumnKey, AsGiven}}, Scope: &seal.Photos, Unnamed: true,
+		},
+		// The answers kept for a person to take (ADR-0473), which were
+		// never in plaintext.
+		{
+			Name: "kept_secrets", From: "kept_secrets t", Lock: "t", Stays: true,
+			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0", Row: "t.id::text",
+			Columns: []Column{{"answer", keptsecret.ColumnAnswer, AsGiven}}, Scope: &seal.KeptSecrets,
+			NeverPlain: true,
 		},
 		// An organization's tasks, which were never in plaintext.
 		{

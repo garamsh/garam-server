@@ -1,0 +1,92 @@
+// Package keptsecret keeps what an operation that answers a secret would
+// have answered a bot, for a person to take once (ADR-0473 decision 8).
+package keptsecret
+
+import (
+	"context"
+	"time"
+
+	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+// ColumnAnswer is what a kept answer is bound to where it is sealed.
+const ColumnAnswer = "kept_secrets.answer"
+
+// Longest is how long a secret is kept at most.
+const Longest = 24 * time.Hour
+
+// Operation is the operationId that made a secret.
+type Operation string
+
+// The operations that answer a secret once.
+const (
+	IssueOperatorKey                 Operation = "issueOperatorKey"
+	CreateInvitation                 Operation = "createInvitation"
+	CreateInstance                   Operation = "createInstance"
+	ReissueInstanceRegistrationToken Operation = "reissueInstanceRegistrationToken"
+)
+
+// ErrNotFound is a secret that was taken, has expired, waits for another
+// person or never was.
+var ErrNotFound = errorx.New(errorx.KindNotFound, "no such secret waits for you")
+
+// Secret is one secret that waits, without the secret.
+type Secret struct {
+	ID        string
+	Org       grn.GRN
+	For       grn.GRN
+	Bot       grn.GRN
+	Operation Operation
+	// Of is what the secret is of.
+	Of        grn.GRN
+	CreatedAt time.Time
+	ExpiresAt time.Time
+}
+
+// New is a secret to keep.
+type New struct {
+	Org       grn.GRN
+	For       grn.GRN
+	Bot       grn.GRN
+	Operation Operation
+	Of        grn.GRN
+	// Until is when what the secret opens ends, zero where it does not.
+	Until time.Time
+	// Answer is what the operation answers.
+	Answer []byte
+}
+
+// Store keeps the secrets.
+type Store interface {
+	// Keep keeps a secret until Longest has passed, or Until where that
+	// is sooner.
+	Keep(ctx context.Context, n New) (Secret, error)
+	// Waiting answers what waits for a person in an organization, newest
+	// first.
+	Waiting(ctx context.Context, org, person grn.GRN) ([]Secret, error)
+	// Find answers one that waits for the person, or ErrNotFound.
+	Find(ctx context.Context, org, person grn.GRN, id string) (Secret, error)
+	// Take answers the kept answer of one that waits for the person and
+	// deletes it, so it is answered once, or ErrNotFound.
+	Take(ctx context.Context, org, person grn.GRN, id string) ([]byte, error)
+	// Forget deletes what has expired.
+	Forget(ctx context.Context) error
+}
+
+// Sweep has store forget what has expired, now and then every interval,
+// until ctx ends.
+func Sweep(ctx context.Context, store Store, every time.Duration, warn func(error)) {
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	for {
+		if err := store.Forget(ctx); err != nil && ctx.Err() == nil {
+			warn(err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
