@@ -4,6 +4,7 @@ import Link from "next/link";
 import { RotateCw } from "lucide-react";
 import { useEffect } from "react";
 
+import { isLostConnection, retryOnceBack } from "@/lib/lost-connection";
 import { useTranslator } from "@/lib/messages/locale-context";
 import { Button } from "@garam/design/ui/button";
 
@@ -15,17 +16,24 @@ import { dropNewFolder } from "./_components/cowork/new-page";
  * happened in words and never the thrown message, which is for the
  * server log; the digest is what matches that log, so it is offered as
  * a reference (stack-nextjs.md §Errors — returned, thrown, or caught).
+ * A page whose connection was lost says that, and is read again by
+ * itself as the connection is back.
  */
 export default function ConsoleError({
   error,
-  reset,
+  retry,
 }: {
   error: Error & { digest?: string };
-  reset: () => void;
+  retry: () => void;
 }) {
   const t = useTranslator();
+  const lost = isLostConnection(error);
   // A screen that failed to read answers no request made of it.
   useEffect(dropNewFolder, []);
+  useEffect(
+    () => (lost ? retryOnceBack(retry) : undefined),
+    [lost, error, retry],
+  );
   return (
     <section
       role="alert"
@@ -36,7 +44,9 @@ export default function ConsoleError({
         <h1 id="console-error-title" className="text-2xl tracking-tight">
           {t("console.error.title")}
         </h1>
-        <p className="text-muted-foreground">{t("console.error.body")}</p>
+        <p className="text-muted-foreground">
+          {t(lost ? "console.error.lost" : "console.error.body")}
+        </p>
       </div>
       {error.digest && (
         <p className="text-muted-foreground">
@@ -47,7 +57,7 @@ export default function ConsoleError({
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button type="button" onClick={reset}>
+        <Button type="button" onClick={retry}>
           <RotateCw />
           {t("shared.tryAgain")}
         </Button>
