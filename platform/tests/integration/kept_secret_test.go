@@ -39,7 +39,7 @@ func (w keptWorld) keep(t *testing.T, person grn.GRN, words string, until time.T
 	t.Helper()
 	kept, err := w.store.Keep(context.Background(), keptsecret.New{
 		Org: w.org, For: person, Bot: scopedGRN("acme", "bot", "helper"),
-		Operation: keptsecret.CreateInvitation, Of: scopedGRN("acme", "invitation", "one"),
+		Operation: keptsecret.CreateInvitation, Of: "grn:acme//invitation/one",
 		Until: until, Answer: []byte(words),
 	})
 	require.NoError(t, err)
@@ -114,6 +114,8 @@ func TestKeptSecret_GoesWithTheAccountItWaitsFor(t *testing.T) {
 	accounts := accountpg.New(w.pool)
 	_, _, err := accounts.Request(ctx, w.ada)
 	require.NoError(t, err)
+	execSQL(t, w.pool, `UPDATE users SET deletion_requested_at = deletion_requested_at - interval '7 days',
+		deletion_due_at = deletion_due_at - interval '7 days' WHERE grn = $1`, w.ada.String())
 	require.NoError(t, accounts.Erase(ctx, w.ada))
 
 	var left []string

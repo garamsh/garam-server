@@ -38,8 +38,9 @@ type Secret struct {
 	For       grn.GRN
 	Bot       grn.GRN
 	Operation Operation
-	// Of is what the secret is of.
-	Of        grn.GRN
+	// Of names what the secret is of. Not every such thing has a type a
+	// GRN is declared for, so it is held as written.
+	Of        string
 	CreatedAt time.Time
 	ExpiresAt time.Time
 }
@@ -50,7 +51,7 @@ type New struct {
 	For       grn.GRN
 	Bot       grn.GRN
 	Operation Operation
-	Of        grn.GRN
+	Of        string
 	// Until is when what the secret opens ends, zero where it does not.
 	Until time.Time
 	// Answer is what the operation answers.

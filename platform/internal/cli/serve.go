@@ -10,9 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/garamsh/garam-server/platform/internal/keptsecret"
-	keptsecretpg "github.com/garamsh/garam-server/platform/internal/keptsecret/postgres"
-
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/spf13/cobra"
@@ -48,6 +45,8 @@ import (
 	dpoppg "github.com/garamsh/garam-server/platform/internal/dpop/postgres"
 	"github.com/garamsh/garam-server/platform/internal/health"
 	"github.com/garamsh/garam-server/platform/internal/identity"
+	"github.com/garamsh/garam-server/platform/internal/keptsecret"
+	keptsecretpg "github.com/garamsh/garam-server/platform/internal/keptsecret/postgres"
 	"github.com/garamsh/garam-server/platform/internal/keyfile"
 	"github.com/garamsh/garam-server/platform/internal/machine"
 	"github.com/garamsh/garam-server/platform/internal/mail/sns"

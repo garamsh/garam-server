@@ -49,7 +49,7 @@ func (s *Store) Keep(ctx context.Context, n keptsecret.New) (keptsecret.Secret, 
 		}
 		row, err := db.New(t).Keep(ctx, db.KeepParams{
 			ID: pgtype.UUID{Bytes: id, Valid: true}, OrgGrn: n.Org.String(), ForGrn: n.For.String(),
-			BotGrn: n.Bot.String(), Operation: string(n.Operation), OfGrn: n.Of.String(),
+			BotGrn: n.Bot.String(), Operation: string(n.Operation), OfGrn: n.Of,
 			Answer: answer, KeyVersion: page.Version(),
 			LongestSeconds: keptsecret.Longest.Seconds(), Until: until,
 		})
@@ -156,13 +156,9 @@ func secret(org, person grn.GRN, r db.FindRow) (keptsecret.Secret, error) {
 	if err != nil {
 		return keptsecret.Secret{}, err
 	}
-	of, err := grn.Parse(r.OfGrn)
-	if err != nil {
-		return keptsecret.Secret{}, err
-	}
 	return keptsecret.Secret{
 		ID: uuid.UUID(r.ID.Bytes).String(), Org: org, For: person, Bot: bot,
-		Operation: keptsecret.Operation(r.Operation), Of: of,
+		Operation: keptsecret.Operation(r.Operation), Of: r.OfGrn,
 		CreatedAt: r.CreatedAt.Time, ExpiresAt: r.ExpiresAt.Time,
 	}, nil
 }
