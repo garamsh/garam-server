@@ -838,6 +838,17 @@ where
         Ok(Response::new(tried))
     }
 
+    async fn list_access(
+        &self,
+        request: Request<proto::ListAccessRequest>,
+    ) -> Result<Response<proto::ListAccessResponse>, Status> {
+        let principal = principal_of(&request).map_err(|e| to_status(&e))?;
+        let done = Service::list_access(self, &principal, request.get_ref())
+            .await
+            .map_err(|e| to_status(&e))?;
+        Ok(Response::new(done))
+    }
+
     async fn list_audit_records(
         &self,
         request: Request<proto::ListAuditRecordsRequest>,

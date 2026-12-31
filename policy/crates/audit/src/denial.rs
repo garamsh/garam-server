@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use sqlx::{PgExecutor, PgPool, Postgres, Transaction};
 
+use crate::access::{self, Access, Accessed};
 use crate::error::Error;
 use crate::queue::{Counters, Counts, Queue};
 use crate::read::{self, Page, RETENTION_DAYS};
@@ -205,6 +206,11 @@ impl Recorder {
         policy: Option<&str>,
     ) -> Result<Page, Error> {
         read::list(&self.store.pool, org, after, limit, policy).await
+    }
+
+    /// An organization's records as its access log asks for them.
+    pub async fn access(&self, asked: &Access<'_>) -> Result<Accessed, Error> {
+        access::access(&self.store.pool, asked).await
     }
 
     /// Writes a trial's record within the recorder's bound, and fails

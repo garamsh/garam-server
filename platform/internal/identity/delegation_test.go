@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/registration"
@@ -84,6 +85,11 @@ func (p placedBots) BotPlace(_ context.Context, bot grn.GRN) (grn.GRN, error) {
 	return place, nil
 }
 
+// quietPlaces is the runs of places that never named one.
+type quietPlaces struct{ botrun.Runs }
+
+func (quietPlaces) Names(context.Context, botrun.Place) (bool, error) { return false, nil }
+
 // withBots has the issuer read a person's bots from the records given
 // and orgBot as declared on instance.
 func withBots(r identity.Registrations, m identity.Members, b identity.BotRecords) identity.Option {
@@ -91,6 +97,7 @@ func withBots(r identity.Registrations, m identity.Members, b identity.BotRecord
 	return func(i *identity.Issuer) {
 		owners(i)
 		placed(i)
+		identity.WithRuns(quietPlaces{})(i)
 	}
 }
 

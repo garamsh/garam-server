@@ -2,6 +2,15 @@
 import type { consoleEn } from "./console.en";
 
 export const consoleKo: Record<keyof typeof consoleEn, string> = {
+  // The Teams screen's blocks (teams-home.tsx).
+  "console.teamsHome.create": "팀 만들기",
+  "console.teamsHome.find": "팀 찾기",
+  "console.teamsHome.subteams": "하위 팀",
+  "console.teamsHome.seats": "봇 자리",
+  "console.teamsHome.seatCount": "{total} (빈자리 {open})",
+  "console.teamsHome.empty": "구성원 없음",
+  "console.teamsHome.none": "없음",
+
   // The console's error boundary (error.tsx).
   "console.error.title": "이 페이지를 불러오지 못했습니다",
   "console.error.body":
@@ -143,6 +152,21 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
   // The member list (_components/member-list.tsx): the people and the
   // agents tables, their filters and the add-to-a-group dialog.
   "console.memberList.columnName": "이름",
+  "console.list.range": "{total}개 중 {from}–{to}",
+  "console.list.previous": "이전 쪽",
+  "console.list.next": "다음 쪽",
+  "console.memberList.find": "구성원 찾기",
+  "console.memberList.status": "상태",
+  "console.memberList.anyStatus": "모든 상태",
+  "console.memberList.active": "활성",
+  "console.memberList.joined": "가입일",
+  "console.memberList.teams": "팀",
+  "console.memberList.noTeam": "없음",
+  "console.memberList.makeRole": "{role}(으)로 바꾸기",
+  "console.memberList.sentBy": "보낸 사람",
+  "console.memberList.cancelInvitation": "초대 취소",
+  "console.memberList.invite": "구성원 초대",
+  "console.memberList.invitations": "초대",
   "console.memberList.columnStatus": "하는 일",
   "console.memberList.columnRunsOn": "실행 위치",
   "console.memberList.columnLastReport": "마지막 보고",

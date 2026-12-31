@@ -98,6 +98,7 @@ bot_declaration_changes: object
 bot_declarations: object
 bot_identifiers: grn
 bot_managed_creations: controller_grn
+bot_run_askers: who_grn
 bot_seat_moves: by_grn about_grn bot_grn
 bot_seat_requests: member_grn by_grn bot_grn pc_id
 bot_seat_roles: by_grn bot_grn
@@ -233,6 +234,8 @@ bot_model_usage: instance_grn source event_id org_grn bot_id route model
     limit_kind
 bot_recoveries: bot_grn request_id operation_ref body_sha256
 bot_reports: instance_grn report
+bot_run_places: instance_grn bot_grn
+bot_runs: org_grn bot_grn kind instance_grn ended
 bot_seat_mail: id seat_grn
 bot_seat_moves: seat_grn org_grn what request_id
 bot_seat_request_rights: request_id right_id kind resource role

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/garamsh/garam-server/platform/internal/app"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam/lib/grn"
@@ -53,6 +54,11 @@ type Config struct {
 	// token is minted for; nil refuses every such exchange as
 	// unavailable.
 	Switches Switches
+	// Runs says whether an instance names which run of a bot each token
+	// is for, from which no service token is minted, since that names
+	// none (ADR-0475 decision 3); nil refuses every such exchange as
+	// unavailable.
+	Runs botrun.Runs
 	// Delegations signs a bot's token for its owner (ADR-0362); nil
 	// refuses every cluster exchange for one as unavailable.
 	Delegations DelegationIssuer

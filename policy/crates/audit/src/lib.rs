@@ -6,6 +6,7 @@
 //! no column for them. A policy tried without being stored is recorded
 //! too, before it is answered, in a table of its own (ADR-0430).
 
+mod access;
 mod denial;
 mod error;
 mod queue;
@@ -13,6 +14,7 @@ mod read;
 mod trial;
 mod write;
 
+pub use access::{Access, Accessed, MAX_AUTOMATIC_COUNT, Position, Search, WhoKind};
 pub use denial::{
     Denial, FAULT, MAX_FIELD_BYTES, MAX_LIVE_DENIALS, Noted, QUEUE_CAPACITY, RECORD_BOUND,
     Recorded, Recorder, organization_of,

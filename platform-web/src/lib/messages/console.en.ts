@@ -1,5 +1,14 @@
 // The console shell's words, in English. Merged into `en` in en.ts.
 export const consoleEn = {
+  // The Teams screen's blocks (teams-home.tsx).
+  "console.teamsHome.create": "Create team",
+  "console.teamsHome.find": "Find teams",
+  "console.teamsHome.subteams": "Subteams",
+  "console.teamsHome.seats": "Bot seats",
+  "console.teamsHome.seatCount": "{total} ({open} open)",
+  "console.teamsHome.empty": "No members",
+  "console.teamsHome.none": "None",
+
   // The console's error boundary (error.tsx).
   "console.error.title": "This page didn’t load",
   "console.error.body":
@@ -143,6 +152,21 @@ export const consoleEn = {
   // The member list (_components/member-list.tsx): the people and the
   // agents tables, their filters and the add-to-a-group dialog.
   "console.memberList.columnName": "Name",
+  "console.list.range": "{from}–{to} of {total}",
+  "console.list.previous": "Previous page",
+  "console.list.next": "Next page",
+  "console.memberList.find": "Find members",
+  "console.memberList.status": "Status",
+  "console.memberList.anyStatus": "Any status",
+  "console.memberList.active": "Active",
+  "console.memberList.joined": "Joined",
+  "console.memberList.teams": "Teams",
+  "console.memberList.noTeam": "None",
+  "console.memberList.makeRole": "Make {role}",
+  "console.memberList.sentBy": "Sent by",
+  "console.memberList.cancelInvitation": "Cancel invitation",
+  "console.memberList.invite": "Invite members",
+  "console.memberList.invitations": "Invitations",
   "console.memberList.columnStatus": "Doing",
   "console.memberList.columnRunsOn": "Runs on",
   "console.memberList.columnLastReport": "Last report",
@@ -297,7 +321,7 @@ export const consoleEn = {
   "console.menu.members": "Members",
   "console.menu.teams": "Teams",
   "console.menu.permissions": "Permissions",
-  "console.menu.access": "Access log",
+  "console.menu.access": "Audit log",
   "console.menu.clusterBots": "Cluster bots",
   "console.menu.skills": "Skills",
   "console.menu.connectors": "Connectors",
