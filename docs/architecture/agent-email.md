@@ -63,8 +63,12 @@ will be `platform/internal/agentemail`.
   organization's space key. Threads and addresses are found by keyed
   digests.
 - **One person is responsible for a bot's email, and people and teams can
-  be added who read it.** One function asks those rows and then the
-  policy, for a person and for everybody who asked in a bot's run.
+  be added who read it.** That person is the one who answers for the bot's
+  connectors too, in `bot_answerers`
+  ([ADR-0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)
+  decision 5), and the others are in `email_readers`. One function asks
+  those rows and then the policy, for a person and for everybody who asked
+  in a bot's run.
 - Email is the organization's. It stays, read by nobody, where a
   registration, a member or an account ends, until an administrator names
   who is responsible or deletes it. No log holds an address or a word.

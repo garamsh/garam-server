@@ -8,7 +8,10 @@
 > (decision 12: a message to a bot has a row) and
 > [ADR-0473](./0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
 > (decision 17: what names who asked is the run, and it reaches every
-> operation)
+> operation); decisions 5 and 8 amended by
+> [ADR-0477](./0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)
+> (what a connected service answers is given and marks, and a person's
+> confirmation starts a marked task that no restricted run wrote)
 > Date: 2026-12-31
 
 garam's ADR-0481 says which work starts a bot of an organization, with
