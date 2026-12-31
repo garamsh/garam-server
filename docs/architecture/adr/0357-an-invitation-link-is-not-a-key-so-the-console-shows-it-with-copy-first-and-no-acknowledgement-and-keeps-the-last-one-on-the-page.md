@@ -1,6 +1,8 @@
 # ADR 0357: An invitation link is not a key, so the console shows it with Copy first and no acknowledgement, and keeps the last one on the page
 
-> Status: accepted
+> Status: accepted; superseded in part by
+> [ADR-0487](./0487-a-member-is-added-on-one-page-which-shows-the-invitation-link-it-made-until-the-page-is-left.md)
+> (where the link is shown, closed and kept)
 > Date: 2026-12-21
 
 Drafted for garam#3189, the UI and UX review of the console, whose

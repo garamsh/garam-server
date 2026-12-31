@@ -52,7 +52,7 @@ export type PersonSetup = {
  * address a mail went to, whose link goes to that mailbox alone
  * (ADR-0359).
  */
-type Sent =
+export type Sent =
   { url: string; role: InvitedRole } | { email: string; role: InvitedRole };
 
 /**
@@ -67,18 +67,22 @@ export function PersonForm({
   setup,
   kinds,
   cancel,
+  sent,
+  onSent,
 }: {
   org: string;
   setup: PersonSetup;
   kinds: ReactNode;
   cancel: ReactNode;
+  /** Held above this form, so it outlasts a look at the other kind. */
+  sent: Sent | undefined;
+  onSent: (sent: Sent) => void;
 }) {
   const t = useTranslator();
   const id = useId();
   const hydrated = useHydrated();
   const { mails, admins } = setup;
   const [role, setRole] = useState<InvitedRole>("member");
-  const [sent, setSent] = useState<Sent>();
   // The link, or the address a mail went to, is kept from the action
   // itself, once per answer, so nothing replays it on a later render.
   const [state, formAction, pending] = useActionState(
@@ -90,11 +94,11 @@ export function PersonForm({
         // A browser may refuse a copy this long after the press; the
         // link is shown with its own Copy either way.
         void navigator.clipboard?.writeText(url).catch(() => undefined);
-        setSent({ url, role: as });
+        onSent({ url, role: as });
       }
       const email = form.get("email");
       if (next.status === "mailed" && typeof email === "string") {
-        setSent({ email: email.trim(), role: as });
+        onSent({ email: email.trim(), role: as });
       }
       return next;
     },

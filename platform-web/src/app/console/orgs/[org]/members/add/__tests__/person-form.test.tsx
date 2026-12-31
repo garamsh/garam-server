@@ -1,11 +1,15 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { type ReactNode, useState } from "react";
 import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { AddMember } from "@/app/console/orgs/[org]/members/add/_components/add-member";
+import type { BotSetup } from "@/app/console/orgs/[org]/members/add/_components/bot-form";
 import {
   PersonForm,
   type PersonSetup,
+  type Sent,
 } from "@/app/console/orgs/[org]/members/add/_components/person-form";
 import { enter } from "@/testing/enter";
 import { API_URL } from "@/testing/mocks/handlers";
@@ -17,6 +21,11 @@ vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
+}));
+
+// The other kind's form, of which only the switch back matters here.
+vi.mock("@/app/console/orgs/[org]/members/add/_components/bot-form", () => ({
+  BotForm: ({ kinds }: { kinds: ReactNode }) => kinds,
 }));
 
 const INVITATIONS = `${API_URL}/v1/orgs/acme/invitations`;
@@ -47,15 +56,22 @@ function record(answer: () => Response) {
   return sent;
 }
 
-function open(setup: Partial<PersonSetup> = {}) {
-  render(
+function Held({ setup }: { setup: PersonSetup }) {
+  const [sent, setSent] = useState<Sent>();
+  return (
     <PersonForm
       org="acme"
-      setup={{ mails: false, admins: true, ...setup }}
+      setup={setup}
       kinds={null}
       cancel={null}
-    />,
+      sent={sent}
+      onSent={setSent}
+    />
   );
+}
+
+function open(setup: Partial<PersonSetup> = {}) {
+  render(<Held setup={{ mails: false, admins: true, ...setup }} />);
 }
 
 const create = () =>
@@ -79,6 +95,27 @@ describe("inviting a person", () => {
     ).toBeInTheDocument();
     expect(await navigator.clipboard.readText()).toBe(LINK);
     expect(sent).toEqual([{ role: "admin" }]);
+  });
+
+  it("keeps the link while the other kind is looked at", async () => {
+    record(() => invited("secret-token"));
+    const user = userEvent.setup();
+    render(
+      <AddMember
+        org="acme"
+        kind="person"
+        person={{ mails: false, admins: true }}
+        bot={{} as BotSetup}
+      />,
+    );
+    await user.click(create());
+    expect(await screen.findByText(LINK)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("radio", { name: "Bot" }));
+    expect(screen.queryByText(LINK)).toBeNull();
+    await user.click(screen.getByRole("radio", { name: "Person" }));
+
+    expect(screen.getByText(LINK)).toBeInTheDocument();
   });
 
   it("offers Member alone to one who cannot give admin", () => {

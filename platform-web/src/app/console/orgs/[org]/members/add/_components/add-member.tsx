@@ -10,7 +10,7 @@ import { useTranslator } from "@/lib/messages/locale-context";
 import { setCrumbLeaf } from "../../../../../_components/frame/crumbs";
 import { orgHref } from "../../../../../_components/navigation";
 import { BotForm, type BotSetup } from "./bot-form";
-import { PersonForm, type PersonSetup } from "./person-form";
+import { PersonForm, type PersonSetup, type Sent } from "./person-form";
 
 export type MemberKind = "person" | "bot";
 
@@ -33,6 +33,7 @@ export function AddMember({
 }) {
   const t = useTranslator();
   const [chosen, setChosen] = useState(kind);
+  const [sent, setSent] = useState<Sent>();
   const shown = (chosen === "bot" && bot) || !person ? "bot" : "person";
   useEffect(() => {
     setCrumbLeaf(orgHref(org, "members/add"), t("addMember.title"));
@@ -68,7 +69,14 @@ export function AddMember({
     <BotForm org={org} setup={bot} kinds={kinds} cancel={cancel} />
   ) : (
     person && (
-      <PersonForm org={org} setup={person} kinds={kinds} cancel={cancel} />
+      <PersonForm
+        org={org}
+        setup={person}
+        kinds={kinds}
+        cancel={cancel}
+        sent={sent}
+        onSent={setSent}
+      />
     )
   );
 }
