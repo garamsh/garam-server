@@ -1,6 +1,8 @@
 # ADR 0360: A message a person posts to a cluster bot is a chat turn its process polls apart from its mailbox, and its answer returns to the conversation
 
-> Status: accepted; supersedes ADR-0303 decision 6
+> Status: accepted; supersedes ADR-0303 decision 6; amended by
+> [ADR-0475](./0475-a-bots-run-is-a-row-garam-makes-that-says-who-asked-and-whether-outside-words-are-in-it-and-one-rule-over-the-inbox-starts-a-clusters-bot.md)
+> (`pollBotChat` hands out given work and an automation too; not built)
 > Date: 2026-12-21
 
 Decided by Theo on 2026-12-21, Cupa's confirmation pending. Drafted for

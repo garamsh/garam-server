@@ -1,11 +1,18 @@
 package org_test
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam/lib/grn"
@@ -60,9 +67,10 @@ func TestActions_AreDeclaredByTheManifests(t *testing.T) {
 	}
 }
 
-// TestActions_OmitNoActionTheIamManifestDeclaresButSix holds that
+// TestActions_OmitNoActionTheIamManifestDeclaresButThese holds that
 // the actions of the `iam` service role.go does not define are the
-// six named here and no other. `iam:message.send` is the platform's
+// ones named here, those nothing asks yet, and no other.
+// `iam:message.send` is the platform's
 // own and belongs to no role; `iam:bot.activate` is a delegated
 // operation the operator package names and no role holds;
 // `iam:bot.host` is an installation's, by its owner's grant; the
@@ -70,10 +78,10 @@ func TestActions_AreDeclaredByTheManifests(t *testing.T) {
 // `iam:bot.site-reach` and `iam:bot.tool-call`, are asked of the
 // organization's policy with the bot as principal and belong to no
 // role (ADR-0248).
-func TestActions_OmitNoActionTheIamManifestDeclaresButSix(t *testing.T) {
+func TestActions_OmitNoActionTheIamManifestDeclaresButThese(t *testing.T) {
 	var omitted []string
 	for _, name := range declared() {
-		if strings.HasPrefix(name, "iam:") && !org.IsAction(name) {
+		if strings.HasPrefix(name, "iam:") && !org.IsAction(name) && !org.IsUnasked(name) {
 			omitted = append(omitted, name)
 		}
 	}
@@ -81,4 +89,42 @@ func TestActions_OmitNoActionTheIamManifestDeclaresButSix(t *testing.T) {
 		"iam:bot.activate", "iam:bot.host", "iam:bot.secret-use", "iam:bot.site-reach", "iam:bot.tool-call",
 		"iam:message.send",
 	}, omitted)
+}
+
+// notAsking are the files that name an unasked action and ask none: the
+// list itself, and the grant that lets an operation of a later release
+// ask it.
+var notAsking = []string{"internal/org/unasked.go", "internal/app/grants.go"}
+
+// TestUnasked_HoldsNoActionTheServerAsks reads the server's own source: a
+// name on the list that an operation has come to ask would stay hidden
+// from the rule editors, and be said to block nothing while it blocks.
+func TestUnasked_HoldsNoActionTheServerAsks(t *testing.T) {
+	assert.Empty(t, slices.DeleteFunc(org.Actions(), func(a string) bool { return !org.IsUnasked(a) }))
+
+	var read int
+	root := filepath.Join("..", "..")
+	require.NoError(t, filepath.WalkDir(filepath.Join(root, "internal"), func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return err
+		}
+		name, err := filepath.Rel(root, path)
+		if err != nil || slices.Contains(notAsking, filepath.ToSlash(name)) {
+			return err
+		}
+		read++
+		file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+		if err != nil {
+			return err
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+				value, _ := strconv.Unquote(lit.Value)
+				assert.False(t, org.IsUnasked(value), "%s names %s: take it out of org's unasked list", name, value)
+			}
+			return true
+		})
+		return nil
+	}))
+	assert.NotZero(t, read)
 }

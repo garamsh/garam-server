@@ -81,6 +81,7 @@ export const teamsScreenKo: typeof teamsScreenEn = {
   "teams.w.team.view": "보기",
   "teams.w.team.view.dashboard": "대시보드",
   "teams.w.team.view.list": "리스트",
+  "teams.w.why.busy": "조직이 바뀌는 중입니다. 잠시 뒤 다시 해 주세요",
   "teams.w.why.conflict":
     "이미 있거나 방금 바뀌었어요. 새로 읽고 다시 해 주세요",
   "teams.w.why.failed": "잠시 뒤 다시 해 주세요",

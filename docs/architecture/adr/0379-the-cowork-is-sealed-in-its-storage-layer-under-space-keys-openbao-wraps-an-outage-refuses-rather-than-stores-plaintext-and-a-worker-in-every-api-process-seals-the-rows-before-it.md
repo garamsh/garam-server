@@ -7,7 +7,9 @@
 > in part (its item 5 and version-skew rule, for one upgrade; decision
 > 12 below); superseded in part by
 > [ADR-0385](./0385-a-cowork-file-is-sealed-in-pieces-under-a-key-of-its-own-in-an-s3-store-its-room-is-reserved-before-it-is-sent-and-the-files-in-the-database-move-one-at-a-time.md)
-> (decisions 3 and 6, for a file's bytes)
+> (decisions 3 and 6, for a file's bytes); decision 9 amended by
+> [ADR-0479](./0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)
+> (`unseal` is refused where garam's staff can be allowed to read)
 > Date: 2026-12-22
 
 Drafted by the worker building S4 of the Cowork pages plan. ADR-0356

@@ -82,6 +82,8 @@ export const teamsScreenEn = {
   "teams.w.team.view": "View",
   "teams.w.team.view.dashboard": "Dashboard",
   "teams.w.team.view.list": "List",
+  "teams.w.why.busy":
+    "the organization is being changed. Try again in a moment",
   "teams.w.why.conflict":
     "it already exists or has just changed. Read again and retry",
   "teams.w.why.failed": "try again in a moment",

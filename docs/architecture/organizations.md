@@ -487,6 +487,17 @@ GRNs carry the owning org in the organization segment, so a group or
 project role is scoped to that resource alone ([authz.md](./authz.md)
 §Role-derived statements).
 
+**Decided, not built: an owner downloads the company's data, and allows
+garam's staff to read** ([ADR-0479](./adr/0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)).
+`org_exports` has a row for each sealed file, which `serve api` makes
+from the parts each package writes. An owner who signed in within 10
+minutes, in a browser, prepares it and downloads it, for 3 days, and
+there is one for an organization. `staff_grants` has what an owner allowed
+garam's staff to read, teams' documents and bots and single tasks, and
+until when, 7 days at most. Without one the staff routes answer 404. A
+bot's instructions, declarations and the messages of orders, in plaintext
+today, are sealed before staff access is offered.
+
 ## Products
 
 An organization keeps the products it makes in `platform/internal/product`
@@ -764,6 +775,12 @@ page nothing narrows, and that what a page says is sealed
   garam's ADR 0387). What pages say, and the files kept in the database
   before there was a store, take at most 1 GiB beside that. Without a
   store no file is taken, and those in the database are read as before.
+  The store's port is `platform/internal/blob`, below Cowork, so the
+  base may use it too. Beside reading an object whole it streams one
+  under a limit the caller gives, and fails past the limit rather than
+  answer a part
+  ([ADR-0476](./adr/0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md)
+  decision 7). The sealing of a piece is garam's `lib/cowork`.
 - A file is sent as an upload of numbered parts. Its room is held from
   the start, and a part is kept as it arrives, so one that broke off
   goes on from `getCoworkUpload`. It lapses 24 hours after its last

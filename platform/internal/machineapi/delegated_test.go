@@ -164,7 +164,7 @@ func serveDelegatedWith(t *testing.T, sessions deskSessions, off bool, scope ...
 	srv := machineapi.NewServer(records, nil, messages, unwatched(t), nil, nil, nil, nil, nil, stubKeyring{}).
 		WithInstances(nil, bots, proofs, operator.TokenEndpoint{}, mailboxOrigin).
 		WithIdentity(issuer, nil).
-		WithSendPolicy(policy, holding(recipient, deskOtherPeer, clusterPeer)).
+		WithSendPolicy(policy, holding(recipient, deskOtherPeer, clusterPeer), mailing()).
 		WithCredentialAudit(events)
 	base, client := serveTLS(t, srv, connectedGRN)
 	return delegatedServer{base: base, client: client, key: key, token: issued.Token, clusterToken: cluster.Token, declared: declared,

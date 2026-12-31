@@ -15,8 +15,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/garam-server/platform/internal/document/blob"
-	"github.com/garamsh/garam-server/platform/internal/document/blob/memory"
+	"github.com/garamsh/garam-server/platform/internal/blob"
+	"github.com/garamsh/garam-server/platform/internal/blob/memory"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/photo"

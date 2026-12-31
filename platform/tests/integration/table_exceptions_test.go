@@ -59,8 +59,6 @@ var importExceptions = map[string][]string{
 	"identity": {"document"},
 	// An organization's roles name the actions on pages.
 	"org": {"document"},
-	// A photo is kept in the store the files are.
-	"photo": {"document/blob"},
 	// A seat's permissions name pages, and giving one shares the page.
 	"seat":          {"document"},
 	"seat/postgres": {"document", "document/postgres"},

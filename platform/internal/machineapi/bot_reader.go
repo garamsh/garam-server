@@ -15,3 +15,11 @@ import (
 type BotReader interface {
 	Get(ctx context.Context, g grn.GRN) (*bot.Bot, error)
 }
+
+// MailedBots says whether g is a bot that may have mail now: an active
+// registered bot, or a declared one. A send inside the sender's
+// organization asks the policy service for such a recipient as for one
+// [BotReader] answers.
+type MailedBots interface {
+	HoldsMail(ctx context.Context, g grn.GRN) (bool, error)
+}

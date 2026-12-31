@@ -16,9 +16,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/blob"
+	"github.com/garamsh/garam-server/platform/internal/blob/memory"
 	"github.com/garamsh/garam-server/platform/internal/document"
-	"github.com/garamsh/garam-server/platform/internal/document/blob"
-	"github.com/garamsh/garam-server/platform/internal/document/blob/memory"
 )
 
 // got is what a download answered. Err is set where its body ended

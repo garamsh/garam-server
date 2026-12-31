@@ -3,6 +3,7 @@ import type { RuleSays } from "@garam/design/permissions/port.ts";
 
 import { slugFromGrn, parseGrn } from "@/lib/grn";
 import type { MessageKey, Translate } from "@/lib/messages";
+import { actionsNamed } from "@/lib/policy-text";
 
 import { isPerson, personNames } from "../person-name";
 import { lookupApps } from "./apps";
@@ -59,9 +60,8 @@ const MEMBER_DEFAULT = "document default ";
 // A grant of an install is stored as `<app slug> <action>`.
 const GRANT = /^(\S+) ([a-z-]+:\S+)$/;
 
-// The things a rule's text names, and the actions it names.
+// The things a rule's text names.
 const TEXT_GRN = /"(grn:[^"\\]+)"/g;
-const TEXT_ACTION = /\b(\w+)::Action::"([^"\\]+)"/g;
 
 /** What names the people and things a list of rules is about. */
 export interface Named {
@@ -242,9 +242,7 @@ function textTerms(text: string, resource: string[], named: Named): string[] {
       isPerson(grn) ? named.person(grn) : named.thing(grn),
     ),
   ];
-  const actions = [...text.matchAll(TEXT_ACTION)].map(([, namespace, id]) =>
-    actionWord(`${namespace.toLowerCase()}:${id}`, named.t),
-  );
+  const actions = actionsNamed(text).map((id) => actionWord(id, named.t));
   return [...new Set([...things, ...actions])].filter(
     (term): term is string => !!term,
   );

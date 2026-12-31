@@ -12,15 +12,16 @@ import (
 )
 
 // WithSendPolicy makes the policy service the decision of every send
-// inside the sender's organization, and reads the bots garam holds
-// through held: inside, to tell a recipient that names no bot from
-// one the service can decide, and across the boundary, to read whether
-// the recipient's contact is public (ADR-0321). Without them a send is
-// answered as unavailable rather than admitted: nothing else decides
-// one.
-func (s *Server) WithSendPolicy(decisions policydecision.Service, held BotReader) *Server {
+// inside the sender's organization, and reads bots through held and
+// mailed: inside, to tell a recipient that names no bot from one the
+// service can decide, and across the boundary, through held alone, to
+// read whether the recipient's contact is public (ADR-0321). Without
+// them a send is answered as unavailable rather than admitted: nothing
+// else decides one.
+func (s *Server) WithSendPolicy(decisions policydecision.Service, held BotReader, mailed MailedBots) *Server {
 	s.decisions = decisions
 	s.held = held
+	s.mailed = mailed
 	return s
 }
 
@@ -56,10 +57,10 @@ func crossingRefusal(sender, recipient grn.GRN, key string) (from, to grn.GRN, r
 // to the queue (ADR-0321). Being of one organization admits nothing by
 // itself:
 //
-//   - inside the sender's organization, a recipient that names no bot
-//     garam holds is admitted unasked and stored as a routing failure
-//     (ADR-0013), and every other recipient is the policy service's
-//     decision;
+//   - inside the sender's organization, a recipient that names no bot,
+//     neither one garam holds nor a registered or declared one, is
+//     admitted unasked and stored as a routing failure (ADR-0013), and
+//     every bot is the policy service's decision;
 //   - across the boundary, a recipient is admitted where it is a bot
 //     garam holds whose contact is public, and refused otherwise. The
 //     service is not asked, since tenant isolation denies every
@@ -85,11 +86,11 @@ func (s *Server) authorizeSend(ctx context.Context, sender, recipient grn.GRN, f
 	if sender.Organization != recipient.Organization {
 		return s.publicContact(ctx, recipient)
 	}
-	held, err := s.heldBot(ctx, recipient)
+	named, err := s.namesBot(ctx, recipient)
 	if err != nil {
 		return false, err
 	}
-	if held == nil {
+	if !named {
 		return true, nil
 	}
 	allowed, err := s.decide(ctx, sender, recipient, delegated)
@@ -114,6 +115,22 @@ func (s *Server) publicContact(ctx context.Context, recipient grn.GRN) (bool, er
 		return false, err
 	}
 	return held.ContactPublic, nil
+}
+
+// namesBot reports whether recipient names a bot: one garam holds, or a
+// registered or declared one, which may have mail.
+func (s *Server) namesBot(ctx context.Context, recipient grn.GRN) (bool, error) {
+	held, err := s.heldBot(ctx, recipient)
+	if err != nil || held != nil {
+		return held != nil, err
+	}
+	if recipient.ServiceType != bot.ServiceType {
+		return false, nil
+	}
+	if s.mailed == nil {
+		return false, errNoSendPolicy
+	}
+	return s.mailed.HoldsMail(ctx, recipient)
 }
 
 // heldBot answers the bot recipient names, or nil where garam holds

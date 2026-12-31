@@ -277,6 +277,13 @@ instance, first met here.
   (`/console/orgs/{org}/connectors`, under Admin → Running) connects,
   lists, allows and disconnects them
   ([ADR-0387](./adr/0387-clusters-apps-and-connections-are-one-connectors-screen-in-two-groups.md)).
+- **Decided, not built: garam's own Slack app is one such connection**
+  ([ADR-0478](./adr/0478-garams-slack-app-commits-a-signed-event-before-it-answers-links-a-member-by-slacks-own-sign-in-posts-through-the-one-function-of-calls-and-deletes-what-it-read.md)).
+  Its token goes to no gateway. `POST /slack/events` takes what Slack
+  sends by its signature, a member links their Slack account by signing
+  in there from garam, and a bot's posts are calls of the connection. A
+  private channel's name is shown to who is in it alone, and garam keeps
+  none.
 - **A cluster's connector is handed a connection's access token for one
   of its workspaces**
   ([garam ADR-0344](https://github.com/garamsh/garam/blob/878f7a2d8b5945eab36c8c63c5de0c4c091a5d55/docs/architecture/adr/0344-a-clusters-connector-is-its-egress-gateways-token-broker-and-asks-garam-for-each-app-connection-token-by-interface-4-not-the-live-channel.md)).
@@ -314,6 +321,15 @@ instance, first met here.
   record or Sandbox (migration 000163 lets those four columns be null
   together), and never the token. A bot asks at most `IssuesPerCluster`
   times a minute, the same limiter keyed by the bot's GRN.
+- **Decided, not built: a connection whose service has an MCP server is
+  called by garam-server, and no gateway is given its token**
+  ([ADR-0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md),
+  for garam's ADR-0483). `connection_bots` says which bot was given one
+  and whether it asks first, `bot_answerers` who answers for a
+  bot, for its email too. What a service answers is outside words and
+  marks the run. One function decides each call, and one that is no read
+  is a row of `connection_calls`, handed over once by one press. The two
+  routes above then answer for connections with `hosts` alone.
 - **A PC is no place, and the PC places the desktop registered are
   deleted**
   ([ADR-0349](./adr/0349-the-platform-deletes-the-pc-places-the-desktop-registered-and-keeps-every-instance-route-for-clusters.md),

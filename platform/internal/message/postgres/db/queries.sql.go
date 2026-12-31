@@ -347,6 +347,26 @@ func (q *Queries) LockSigningKeys(ctx context.Context) error {
 	return err
 }
 
+const mailboxFull = `-- name: MailboxFull :one
+SELECT (EXISTS (SELECT 1 FROM placed_bots p WHERE p.id = grn_id($1) AND p.grn = $1)
+    AND (SELECT count(*) FROM messages w
+         WHERE w.recipient_grn = $1 AND w.completed_at IS NULL) >= $2::bigint)::boolean AS is_full
+`
+
+type MailboxFullParams struct {
+	RecipientGrn string
+	MaxWaiting   int64
+}
+
+// MailboxFull reports whether the recipient has a mailbox, which a
+// declared bot alone has, and as many messages wait in it as may.
+func (q *Queries) MailboxFull(ctx context.Context, arg MailboxFullParams) (bool, error) {
+	row := q.db.QueryRow(ctx, mailboxFull, arg.RecipientGrn, arg.MaxWaiting)
+	var is_full bool
+	err := row.Scan(&is_full)
+	return is_full, err
+}
+
 const messageByKey = `-- name: MessageByKey :one
 SELECT id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent, body_sealed, key_version FROM messages
 WHERE sender_grn = $1 AND idempotency_key = $2
@@ -437,6 +457,43 @@ func (q *Queries) MessageStatus(ctx context.Context, arg MessageStatusParams) (M
 		&i.Attempts,
 		&i.CreatedAt,
 		&i.State,
+	)
+	return i, err
+}
+
+const messageTo = `-- name: MessageTo :one
+SELECT id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent, body_sealed, key_version FROM messages
+WHERE messages.id = $1 AND recipient_grn = $2
+  AND EXISTS (SELECT 1 FROM placed_bots p WHERE p.id = grn_id($2) AND p.grn = $2)
+`
+
+type MessageToParams struct {
+	ID           string
+	RecipientGrn string
+}
+
+// MessageTo reads one of the recipient's messages, completed or not,
+// where the recipient has a mailbox.
+func (q *Queries) MessageTo(ctx context.Context, arg MessageToParams) (Message, error) {
+	row := q.db.QueryRow(ctx, messageTo, arg.ID, arg.RecipientGrn)
+	var i Message
+	err := row.Scan(
+		&i.ID,
+		&i.RecipientGrn,
+		&i.SenderGrn,
+		&i.IdempotencyKey,
+		&i.Body,
+		&i.CreatedAt,
+		&i.ClaimID,
+		&i.ClaimExpiresAt,
+		&i.CompletedAt,
+		&i.Attempts,
+		&i.ClaimedAt,
+		&i.Author,
+		&i.ClaimHolder,
+		&i.Traceparent,
+		&i.BodySealed,
+		&i.KeyVersion,
 	)
 	return i, err
 }
@@ -545,6 +602,100 @@ func (q *Queries) SigningKeys(ctx context.Context) ([]MessageSigningKey, error) 
 			&i.TransitMount,
 			&i.TransitKey,
 			&i.TransitVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const takeMessage = `-- name: TakeMessage :execrows
+UPDATE messages SET
+    completed_at     = coalesce(completed_at, now()),
+    claim_id         = coalesce(messages.claim_id, $1::text),
+    claimed_at       = coalesce(claimed_at, now()),
+    claim_expires_at = coalesce(claim_expires_at, now()),
+    body             = NULL,
+    body_sealed      = NULL,
+    key_version      = 0
+WHERE messages.id = $2 AND recipient_grn = $3
+  AND EXISTS (SELECT 1 FROM placed_bots p WHERE p.id = grn_id($3) AND p.grn = $3)
+`
+
+type TakeMessageParams struct {
+	ClaimID      string
+	ID           string
+	RecipientGrn string
+}
+
+// TakeMessage completes a message its recipient read from the list. A
+// completed row names a claim, so one that was never handed out is given
+// claim_id. It drops the body as CompleteMessage does, and taking one
+// that is completed changes nothing.
+func (q *Queries) TakeMessage(ctx context.Context, arg TakeMessageParams) (int64, error) {
+	result, err := q.db.Exec(ctx, takeMessage, arg.ClaimID, arg.ID, arg.RecipientGrn)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const waitingMessages = `-- name: WaitingMessages :many
+SELECT id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent, body_sealed, key_version FROM messages
+WHERE recipient_grn = $1
+  AND completed_at IS NULL
+  AND EXISTS (SELECT 1 FROM placed_bots p WHERE p.id = grn_id($1) AND p.grn = $1)
+  AND ($2::timestamptz IS NULL
+    OR (created_at, id) > ($2::timestamptz, $3::text))
+ORDER BY created_at, id
+LIMIT $4
+`
+
+type WaitingMessagesParams struct {
+	RecipientGrn string
+	After        pgtype.Timestamptz
+	AfterID      string
+	Max          int32
+}
+
+// WaitingMessages lists the recipient's messages that nobody completed,
+// the oldest first. It claims none, and one that spent its attempts or
+// that another reader holds is among them: a list is no hand-out.
+func (q *Queries) WaitingMessages(ctx context.Context, arg WaitingMessagesParams) ([]Message, error) {
+	rows, err := q.db.Query(ctx, waitingMessages,
+		arg.RecipientGrn,
+		arg.After,
+		arg.AfterID,
+		arg.Max,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Message
+	for rows.Next() {
+		var i Message
+		if err := rows.Scan(
+			&i.ID,
+			&i.RecipientGrn,
+			&i.SenderGrn,
+			&i.IdempotencyKey,
+			&i.Body,
+			&i.CreatedAt,
+			&i.ClaimID,
+			&i.ClaimExpiresAt,
+			&i.CompletedAt,
+			&i.Attempts,
+			&i.ClaimedAt,
+			&i.Author,
+			&i.ClaimHolder,
+			&i.Traceparent,
+			&i.BodySealed,
+			&i.KeyVersion,
 		); err != nil {
 			return nil, err
 		}

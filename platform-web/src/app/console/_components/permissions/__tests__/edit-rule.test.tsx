@@ -24,7 +24,7 @@ const written = (text: string) =>
     rule: { id: "r1", name: "Rule", effect: "allow" },
     current: 1,
     versions: [{ version: 1, author: "u1", body: { kind: "text", text } }],
-    names: {},
+    names: { actions: [] },
     mayWrite: true,
   }) as never;
 
