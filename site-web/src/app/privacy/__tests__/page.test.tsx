@@ -13,7 +13,8 @@ import PrivacyPreviousPage from "@/app/privacy/previous/page";
 import PrivacyUpcomingPage from "@/app/privacy/upcoming/page";
 
 vi.mock("@/app/_components/legal-dates", () => ({
-  EFFECTIVE_DATE: "2030-03-08",
+  EFFECTIVE_DATE: "2000-01-01",
+  PRIVACY_EFFECTIVE_DATE: "2030-03-08",
 }));
 
 // 00:00 on 8 March in Korea is 15:00 on 7 March in UTC.
@@ -36,7 +37,10 @@ describe("privacy page until the effective date", () => {
       "href",
       "/privacy/upcoming",
     );
-    expect(screen.getByText(/Signing in with Apple/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/sign in with Google, Google handles/),
+    ).toBeInTheDocument();
+    expect(link("terms")).toHaveAttribute("href", "/terms");
   });
 
   it("shows the new text at upcoming, linked in its own edition", () => {
@@ -70,10 +74,10 @@ describe("privacy page from the effective date", () => {
     render(<PrivacyKoPreviousPage />);
 
     expect(
-      screen.getByText(/Apple로 로그인하면 Apple 계정/),
+      screen.getByText(/그 로그인은 Google이 처리합니다/),
     ).toBeInTheDocument();
     expect(link("지금의 판 보기")).toHaveAttribute("href", "/privacy/ko");
-    expect(link("서비스 약관")).toHaveAttribute("href", "/terms/ko/previous");
+    expect(link("서비스 약관")).toHaveAttribute("href", "/terms/ko");
   });
 
   it("has nothing upcoming any more", () => {

@@ -6,7 +6,7 @@ import {
   List,
   Part,
 } from "../../_components/legal-page";
-import { EFFECTIVE_DATE } from "../../_components/legal-dates";
+import { PRIVACY_EFFECTIVE_DATE } from "../../_components/legal-dates";
 
 /**
  * What garam keeps about a person and an organization: what the server
@@ -25,13 +25,13 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
     >
       {upcoming ? (
         <p>
-          Takes effect: {EFFECTIVE_DATE}.{" "}
+          Takes effect: {PRIVACY_EFFECTIVE_DATE}.{" "}
           <Link className="underline" href="/privacy">
             See the current version
           </Link>
         </p>
       ) : (
-        <p>Effective: {EFFECTIVE_DATE}</p>
+        <p>Effective: {PRIVACY_EFFECTIVE_DATE}</p>
       )}
       <p>
         garam is run by garam (가람), a sole proprietorship in Korea. This page
@@ -624,7 +624,7 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
       <Part title="History">
         <List>
           <li>
-            {EFFECTIVE_DATE}:{" "}
+            {PRIVACY_EFFECTIVE_DATE}:{" "}
             {upcoming ? "the version to come." : "the current version."}
           </li>
           <li>

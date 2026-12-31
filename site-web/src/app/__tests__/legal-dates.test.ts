@@ -1,16 +1,21 @@
 import { describe, expect, it } from "vitest";
 
-import { EFFECTIVE_DATE } from "@/app/_components/legal-dates";
+import {
+  EFFECTIVE_DATE,
+  PRIVACY_EFFECTIVE_DATE,
+} from "@/app/_components/legal-dates";
 import { isDay } from "@/app/_components/legal-edition";
 
 describe("effective date of the legal pages", () => {
   // Fails until the day is chosen, so that the pages are not released
   // without one.
-  it("is set to a day", () => {
-    expect(
-      isDay(EFFECTIVE_DATE),
-      "set EFFECTIVE_DATE in app/_components/legal-dates.ts",
-    ).toBe(true);
+  it.each([
+    ["EFFECTIVE_DATE", EFFECTIVE_DATE],
+    ["PRIVACY_EFFECTIVE_DATE", PRIVACY_EFFECTIVE_DATE],
+  ])("has %s set to a day", (name, day) => {
+    expect(isDay(day), `set ${name} in app/_components/legal-dates.ts`).toBe(
+      true,
+    );
   });
 
   it("takes only a day of the calendar", () => {

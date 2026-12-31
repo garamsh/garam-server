@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { pageMetadata } from "@/lib/page-metadata";
 
+import { PRIVACY_EFFECTIVE_DATE } from "../../../_components/legal-dates";
 import { inEffect } from "../../../_components/legal-edition";
 import { OldPrivacyKo } from "../../_components/old-ko";
 
@@ -17,6 +18,6 @@ export const dynamic = "force-dynamic";
 
 /** The old text once the new one is in effect; before that it is at the page's own address. */
 export default function PrivacyKoPreviousPage() {
-  if (!inEffect()) redirect("/privacy/ko");
+  if (!inEffect(PRIVACY_EFFECTIVE_DATE)) redirect("/privacy/ko");
   return <OldPrivacyKo at="/previous" />;
 }

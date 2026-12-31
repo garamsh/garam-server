@@ -6,7 +6,7 @@ import {
   List,
   Part,
 } from "../../_components/legal-page";
-import { EFFECTIVE_DATE } from "../../_components/legal-dates";
+import { PRIVACY_EFFECTIVE_DATE } from "../../_components/legal-dates";
 
 /** `/privacy` in Korean: the same facts, part for part. */
 export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
@@ -20,13 +20,13 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
     >
       {upcoming ? (
         <p>
-          시행 예정: {EFFECTIVE_DATE}.{" "}
+          시행 예정: {PRIVACY_EFFECTIVE_DATE}.{" "}
           <Link className="underline" href="/privacy/ko">
             지금의 판 보기
           </Link>
         </p>
       ) : (
-        <p>시행일: {EFFECTIVE_DATE}</p>
+        <p>시행일: {PRIVACY_EFFECTIVE_DATE}</p>
       )}
       <p>
         garam은 가람(개인사업자)이 운영합니다. 이 글은 garam이 여러분에 대해
@@ -551,7 +551,8 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
       <Part title="바뀐 이력">
         <List>
           <li>
-            {EFFECTIVE_DATE}: {upcoming ? "시행 예정인 판." : "지금의 판."}
+            {PRIVACY_EFFECTIVE_DATE}:{" "}
+            {upcoming ? "시행 예정인 판." : "지금의 판."}
           </li>
           <li>
             {upcoming ? "지금은: " : "그 전: "}

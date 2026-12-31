@@ -1,17 +1,17 @@
 /**
- * The day the new terms and privacy policy take effect, as
- * `YYYY-MM-DD`, from 00:00 Korean time. The site states the same day in
+ * The day the new privacy policy takes effect, as `YYYY-MM-DD`, from
+ * 00:00 Korean time. The site states the same day in
  * `site-web/src/app/_components/legal-dates.ts`; the two apps share no
  * package, so a test holds them equal.
  */
-export const TERMS_EFFECTIVE_DATE: string = "2027-01-04";
+export const PRIVACY_EFFECTIVE_DATE: string = "2027-01-11";
 
 /**
  * The notice a browser closes: the day, and after it the number of
- * times the texts to come have changed since they were first announced,
- * so that whoever closed an earlier one sees the notice once more.
+ * times the text to come has changed since it was first announced, so
+ * that whoever closed an earlier one sees the notice once more.
  */
-export const TERMS_NOTICE = `${TERMS_EFFECTIVE_DATE}.2`;
+export const TERMS_NOTICE = `${PRIVACY_EFFECTIVE_DATE}.1`;
 
 /** Holds the notice this browser closed. */
 export const TERMS_CLOSED_COOKIE = "garam-terms-closed";

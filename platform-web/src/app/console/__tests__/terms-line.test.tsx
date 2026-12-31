@@ -4,10 +4,10 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TermsLine } from "@/app/console/_components/terms-line";
-import { TERMS_EFFECTIVE_DATE } from "@/lib/terms-change";
+import { PRIVACY_EFFECTIVE_DATE } from "@/lib/terms-change";
 import { requestHeaders } from "@/testing/setup";
 
-import { EFFECTIVE_DATE } from "../../../../../site-web/src/app/_components/legal-dates";
+import { PRIVACY_EFFECTIVE_DATE as SITE_DATE } from "../../../../../site-web/src/app/_components/legal-dates";
 
 // The cookies the browser holds are the ones the next request carries.
 vi.mock("next/headers", async () => {
@@ -47,22 +47,18 @@ afterEach(() => {
   document.cookie = "garam-terms-closed=; Path=/console; Max-Age=0";
 });
 
-describe("the line about new terms", () => {
+describe("the line about a new privacy policy", () => {
   it("states the day the site's pages state", () => {
-    expect(TERMS_EFFECTIVE_DATE).toBe(EFFECTIVE_DATE);
+    expect(PRIVACY_EFFECTIVE_DATE).toBe(SITE_DATE);
   });
 
-  it("says the day and links the texts to come, in Korean", async () => {
+  it("says the day and links the text to come, in Korean", async () => {
     render(await draw());
 
     // The month and the day, and no year.
     expect(
-      screen.getByText("약관과 개인정보 처리방침이 1월 4일에 바뀝니다."),
+      screen.getByText("개인정보 처리방침이 1월 11일에 바뀝니다."),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "새 약관" })).toHaveAttribute(
-      "href",
-      "http://garam.localhost:3001/terms/ko/upcoming",
-    );
     expect(
       screen.getByRole("link", { name: "새 개인정보 처리방침" }),
     ).toHaveAttribute(
@@ -77,12 +73,11 @@ describe("the line about new terms", () => {
     render(await draw());
 
     expect(
-      screen.getByText("The terms and the privacy policy change on January 4."),
+      screen.getByText("The privacy policy changes on January 11."),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "New terms" })).toHaveAttribute(
-      "href",
-      "http://garam.localhost:3001/terms/upcoming",
-    );
+    expect(
+      screen.getByRole("link", { name: "New privacy policy" }),
+    ).toHaveAttribute("href", "http://garam.localhost:3001/privacy/upcoming");
   });
 
   it("stays closed in this browser once closed", async () => {
@@ -96,8 +91,8 @@ describe("the line about new terms", () => {
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
-  it("returns once to a browser that closed the first one", async () => {
-    document.cookie = "garam-terms-closed=2027-01-04; Path=/console";
+  it("returns once to a browser that closed an earlier one", async () => {
+    document.cookie = "garam-terms-closed=2027-01-04.2; Path=/console";
 
     const { unmount } = render(await draw());
     act(() => screen.getByRole("button", { name: "닫기" }).click());
@@ -113,16 +108,20 @@ describe("the line about new terms", () => {
 
     render(await draw());
 
-    expect(screen.getByRole("link", { name: "새 약관" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "새 개인정보 처리방침" }),
+    ).toBeInTheDocument();
   });
 
   it("is there until the day begins in Korea and not from then", async () => {
-    vi.setSystemTime(new Date("2027-01-03T23:59:59+09:00"));
+    vi.setSystemTime(new Date("2027-01-10T23:59:59+09:00"));
     const { unmount } = render(await draw());
-    expect(screen.getByRole("link", { name: "새 약관" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "새 개인정보 처리방침" }),
+    ).toBeInTheDocument();
     unmount();
 
-    vi.setSystemTime(new Date("2027-01-04T00:00:00+09:00"));
+    vi.setSystemTime(new Date("2027-01-11T00:00:00+09:00"));
     render(await draw());
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
@@ -134,7 +133,9 @@ describe("the line about new terms", () => {
 
       render(await draw());
 
-      expect(screen.getByRole("link", { name: "새 약관" })).toBeInTheDocument();
+      expect(
+        screen.getByRole("link", { name: "새 개인정보 처리방침" }),
+      ).toBeInTheDocument();
     },
   );
 
@@ -146,7 +147,9 @@ describe("the line about new terms", () => {
     top.unmount();
 
     render(await draw("menu"));
-    expect(screen.getByRole("link", { name: "새 약관" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "새 개인정보 처리방침" }),
+    ).toBeInTheDocument();
   });
 
   it("is drawn the same by the server and the browser's first render", async () => {

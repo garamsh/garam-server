@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { pageMetadata } from "@/lib/page-metadata";
 
+import { PRIVACY_EFFECTIVE_DATE } from "../_components/legal-dates";
 import { inEffect } from "../_components/legal-edition";
 import { NewPrivacy } from "./_components/new-en";
 import { OldPrivacy } from "./_components/old-en";
@@ -17,5 +18,9 @@ export const dynamic = "force-dynamic";
 
 /** Which text is served depends on the day of the request. */
 export default function PrivacyPage() {
-  return inEffect() ? <NewPrivacy at="" /> : <OldPrivacy at="" />;
+  return inEffect(PRIVACY_EFFECTIVE_DATE) ? (
+    <NewPrivacy at="" />
+  ) : (
+    <OldPrivacy at="" />
+  );
 }
