@@ -10,7 +10,7 @@ var tableOwners = map[string]map[string]companyData{
 		"org_presence":             out(outRunning),
 	},
 	"agentemail": {
-		"email_domains",
+		"email_domains": in(partOrganization),
 	},
 	"app": {
 		"app_keys":                     out(outKey),
