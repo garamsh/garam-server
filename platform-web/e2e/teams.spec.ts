@@ -100,7 +100,9 @@ test.describe("teams", () => {
     await expect(
       page.getByRole("link", { name: signedIn.nickname }),
     ).toBeVisible();
-    await expect(page.getByRole("heading", { name: "People" })).toHaveCount(0);
+    await expect(
+      page.getByRole("heading", { name: "People", exact: true }),
+    ).toHaveCount(0);
 
     await page.goto(`${teams}?view=list&kind=bot`);
     await expectHydrated(page);

@@ -1,13 +1,10 @@
-import type { Metadata } from "next";
-
+import { CONSOLE_METADATA } from "@/lib/console-metadata";
 import {
   getOrg,
   listAuditRecords,
   lookupBotAccess,
   lookupOrgEvents,
 } from "@/features/orgs";
-import { readLocale } from "@/lib/locale-server";
-import { translator } from "@/lib/messages";
 
 import { SettingsScreen } from "../../../_components/settings/screen";
 import {
@@ -22,9 +19,7 @@ import type { Side } from "./_components/entry";
 import { sideFailure } from "./_components/side-failure";
 
 /** Head metadata for the audit route, in the request's language. */
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: translator(await readLocale())("audit.pageTitle") };
-}
+export const metadata = CONSOLE_METADATA;
 
 type Params = { params: Promise<{ org: string }> };
 

@@ -1,16 +1,13 @@
-import type { Metadata } from "next";
-
 import { Banner } from "@garam/design/components/banner";
 import { creatableKinds, getOrg } from "@/features/orgs";
+import { CONSOLE_METADATA } from "@/lib/console-metadata";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 
 import { ConsoleNewRule } from "../../../../_components/permissions/screens";
 
 /** Head metadata for the create route, in the request's language. */
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: translator(await readLocale())("permissions.new.pageTitle") };
-}
+export const metadata = CONSOLE_METADATA;
 
 type Params = { params: Promise<{ org: string }> };
 

@@ -16,7 +16,7 @@ test.describe("console navigation prefetch", () => {
     });
 
     await page.goto(`${base}/settings`);
-    const sections = page.getByRole("navigation", { name: "garam console" });
+    const sections = page.getByRole("navigation", { name: "Console" });
     await expect(
       sections.getByRole("link", { name: "Permissions", exact: true }),
     ).toBeVisible();
@@ -45,7 +45,8 @@ test.describe("console navigation prefetch", () => {
     page,
     signedIn,
   }) => {
-    await page.goto(`/console/orgs/${signedIn.orgSlug}/teams`);
+    // A page of the app's shell, which holds the way to the Inbox.
+    await page.goto(`/console/orgs/${signedIn.orgSlug}`);
     await page.waitForLoadState("networkidle");
     const read: string[] = [];
     page.on("request", (request) => {

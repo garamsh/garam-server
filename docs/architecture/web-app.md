@@ -391,16 +391,22 @@ starts a chat and, while folded, a dot where any conversation is unread
 [ADR-0389](./adr/0389-an-unread-chat-is-a-dot-and-a-new-chat-is-chosen-in-a-dialog.md);
 below 768 pixels the sidebar is a sheet behind a button in a top bar). `shell-menu.ts` places
 each section in an entry: Bots holds Bots and Registered bots, People
-holds Members and Products holds Products. The screens that manage the
-organization are the garam console's, a menu apart from the work app's
-([ADR-0466](./adr/0466-the-screens-that-manage-an-organization-are-the-garam-console-a-menu-apart-from-the-work-apps.md)):
-Members, Permissions, Access log, Connectors, Skills, Products and
-General, with the organization chosen at its top and the way back to the
-app at its foot (`_components/console-menu.tsx`). A section that is a view of another
-has no row of its own and marks its parent's: Registered bots is
-Members' Bots chip and Projects is Permissions'. A pressed row is marked
-at once and a screen's loading skeleton
-shows after 300 ms.
+holds Members and Products holds Products.
+
+The screens that manage the organization are the garam console's
+([ADR-0466](./adr/0466-the-screens-that-manage-an-organization-are-the-garam-console-a-menu-apart-from-the-work-apps.md)),
+drawn for who manages it in a frame of their own instead of the
+sidebar and top bar above
+([ADR-0474](./adr/0474-the-garam-console-has-a-frame-of-its-own-and-is-in-english-until-a-person-chooses.md);
+`_components/frame/`, `src/styles/console.css`): a dark bar with the
+company's mark, the organization, the search and the account; a menu in
+words in three groups, declared in `frame/sections.ts`; and the
+breadcrumb above the page. The bar's search lists members, teams, rules,
+bots and projects, and `/` goes to it. A section with no row of its own
+marks another's: People, Projects and Registered bots mark Members. A
+pressed row is marked at once and a screen's loading skeleton shows
+after 300 ms. Below 768 pixels the menu, with the organization at its
+head, is a sheet the bar opens.
 A member who manages nothing is offered no console and finds the
 organization's products in the settings. The
 org-scoped sections are declared in one place,
@@ -519,8 +525,8 @@ The rest of the shell, and where each part is decided:
   members list behind `<Suspense>`
   (`platform-web/src/app/console/_components/org-shell-read.tsx`), so no
   page waits on it, and a refused or unanswered read shows no role.
-- **The command palette** has no control on screen, and there is no top
-  bar; it opens on ⌘K, Ctrl+K or `/`
+- **The command palette** has no control on screen; it opens on ⌘K,
+  Ctrl+K or, outside the console's frame, `/`
   (`platform-web/src/app/console/_components/command-palette.tsx`). It
   finds the organization's people, bots, teams and projects
   by name once something is typed and typing rests, through a Server
@@ -924,6 +930,13 @@ it is under Roster.
   identifiers that are never a title, friction only for secrets and
   destruction, keyboard first, Korean and English equally first-class,
   and no raw server string on screen.
+- **Language.** A screen is in the language of the `garam-locale`
+  cookie, which the account menu sets. Where nothing was chosen, the
+  console's screens are in English
+  ([ADR-0474](./adr/0474-the-garam-console-has-a-frame-of-its-own-and-is-in-english-until-a-person-chooses.md))
+  and every other screen follows `Accept-Language`
+  ([ADR-0256](./adr/0256-platform-web-takes-its-language-from-one-cookie-then-the-browser-and-words-its-screens-from-one-catalogue.md);
+  `platform-web/src/lib/locale.ts`).
 - **Tokens.** These are oklch tokens on `@theme`, in light and dark:
   - cool-grey neutrals;
   - one indigo accent, on the focus ring and the brand; a screen's

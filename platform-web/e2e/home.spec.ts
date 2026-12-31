@@ -87,7 +87,7 @@ test.describe("Home", () => {
   test("lists the owner's settings in full", async ({ page, signedIn }) => {
     // The control for the member above: the same list, an owner.
     await page.goto(`/console/orgs/${signedIn.orgSlug}/settings`);
-    const settings = page.getByRole("navigation", { name: "garam console" });
+    const settings = page.getByRole("navigation", { name: "Console" });
 
     await expect(
       settings.getByRole("link", { name: "Permissions" }),

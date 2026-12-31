@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 
 import { MemberMark } from "@/components/member-mark";
@@ -15,6 +14,7 @@ import {
   lookupRegisteredBots,
   slugFromGrn,
 } from "@/features/orgs";
+import { CONSOLE_METADATA } from "@/lib/console-metadata";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
@@ -28,9 +28,7 @@ import { PresenceDot } from "../../../_components/presence-dot";
 import { RefusedRead } from "../../../_components/refused-read";
 
 /** Head metadata for the people route, in the request's language. */
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: translator(await readLocale())("people.pageTitle") };
-}
+export const metadata = CONSOLE_METADATA;
 
 type Params = {
   params: Promise<{ org: string }>;

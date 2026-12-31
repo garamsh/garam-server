@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import {
   KIND_LABEL,
   getOrg,
@@ -12,6 +11,7 @@ import {
   resolveTeamMembers,
   teamCandidates,
 } from "@/features/orgs";
+import { CONSOLE_METADATA } from "@/lib/console-metadata";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 
@@ -33,9 +33,7 @@ import { RenameProjectForm } from "./_components/rename-project-form";
 import { MemberTable } from "../../../../_components/membership/member-table";
 
 /** Head metadata for a project's route, in the request's language. */
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: translator(await readLocale())("projects.page.pageTitle") };
-}
+export const metadata = CONSOLE_METADATA;
 
 type Params = { params: Promise<{ org: string; project: string }> };
 

@@ -34,6 +34,7 @@ const SAME = new Set([
   "audit.versionTo",
   // Only the two slots and the mark between them.
   "audit.action",
+  "console.roleOf",
   // The CLI is named as its program is.
   "sessions.cli",
   // The bots table heads the column as its mockup does.
