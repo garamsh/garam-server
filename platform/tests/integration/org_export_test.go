@@ -40,7 +40,12 @@ type exportWorld struct {
 
 func newExportWorld(t *testing.T, name string) exportWorld {
 	t.Helper()
-	w := exportWorld{registrationWorld: newRegistrationWorld(t, name)}
+	return exportWorldOf(t, newRegistrationWorld(t, name))
+}
+
+func exportWorldOf(t *testing.T, r registrationWorld) exportWorld {
+	t.Helper()
+	w := exportWorld{registrationWorld: r}
 	w.setRole(t, w.owner, org.RoleOwner)
 	w.rows = orgexportpg.New(w.pool, keySpace(t, w.pool).Scoped(seal.Exports))
 	return w

@@ -21,9 +21,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/blob/memory"
 	"github.com/garamsh/garam-server/platform/internal/cli"
 	"github.com/garamsh/garam-server/platform/internal/document"
-	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/orgexport"
-	orgexportpg "github.com/garamsh/garam-server/platform/internal/orgexport/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/task"
 	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
@@ -122,7 +120,6 @@ func newCompany(t *testing.T, p *pgxpool.Pool, name, word string) sealedWorld {
 	t.Helper()
 	ctx := context.Background()
 	w := sealedWorldSaying(t, p, name, word)
-	execSQL(t, w.pool, `UPDATE org_members SET role = $3 WHERE org_grn = $1 AND user_grn = $2`, w.org.String(), w.owner.String(), string(org.RoleOwner))
 	// The world's task says what is no task's.
 	execSQL(t, w.pool, `DELETE FROM tasks WHERE org_grn = $1`, w.org.String())
 	tasks := taskpg.New(w.store.Scoped(seal.Tasks))
@@ -154,7 +151,7 @@ func newCompany(t *testing.T, p *pgxpool.Pool, name, word string) sealedWorld {
 		`UPDATE tasks SET done_at = now() - interval '5 hours' WHERE org_grn = $1`,
 		`UPDATE task_questions SET withdrawn_at = now() - interval '6 hours' WHERE org_grn = $1`,
 		`UPDATE task_comments SET edited_at = now() - interval '7 hours' WHERE org_grn = $1`,
-		`UPDATE org_members SET suspended_at = now() - interval '8 hours' WHERE org_grn = $1 AND role <> 'owner'`,
+		`UPDATE org_members SET suspended_at = now() - interval '8 hours' WHERE org_grn = $1 AND user_grn <> '` + w.owner.String() + `'`,
 		`UPDATE org_skills SET teams = ARRAY['` + word + `-taught'] WHERE org_grn = $1`,
 	} {
 		execSQL(t, w.pool, statement, name)
@@ -412,7 +409,7 @@ func TestOrgExport_HasOneOfEachKindAndNothingElse(t *testing.T) {
 	mine := companyValues(t, w, in)
 	other := newCompany(t, p, "exportother", "quarry")
 
-	e := exportWorld{registrationWorld: w.registrationWorld, rows: orgexportpg.New(w.pool, keySpace(t, w.pool).Scoped(seal.Exports))}
+	e := exportWorldOf(t, w.registrationWorld)
 	store := memory.New()
 	export := e.prepare(t)
 	seedWhatIsOut(t, w, outside, columns)
