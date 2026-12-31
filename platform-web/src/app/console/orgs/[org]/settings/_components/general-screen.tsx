@@ -46,27 +46,29 @@ export function GeneralScreen({
   }
 
   return (
-    <GeneralSettings
-      name={name}
-      rename={mayRename ? rename : undefined}
-      address={org}
-      copy={(text) => navigator.clipboard.writeText(text)}
-      errands={
-        mayRename && errands !== undefined
-          ? { on: errands, choose: chooseErrands }
-          : undefined
-      }
-    >
-      {mayRename && reach && <BotReach org={org} {...reach} />}
-      {deletion && (
-        <ClosingSection
-          title={t("settings.delete.button")}
-          name={t("settings.delete.row", { name })}
-          detail={t("settings.delete.line")}
-          action={t("settings.delete.short")}
-          more={deletion}
-        />
-      )}
-    </GeneralSettings>
+    <div data-console-general="">
+      <GeneralSettings
+        name={name}
+        rename={mayRename ? rename : undefined}
+        address={org}
+        copy={(text) => navigator.clipboard.writeText(text)}
+        errands={
+          mayRename && errands !== undefined
+            ? { on: errands, choose: chooseErrands }
+            : undefined
+        }
+      >
+        {mayRename && reach && <BotReach org={org} {...reach} />}
+        {deletion && (
+          <ClosingSection
+            title={t("settings.delete.button")}
+            name={t("settings.delete.row", { name })}
+            detail={t("settings.delete.line")}
+            action={t("settings.delete.short")}
+            more={deletion}
+          />
+        )}
+      </GeneralSettings>
+    </div>
   );
 }

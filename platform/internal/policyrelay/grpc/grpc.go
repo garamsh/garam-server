@@ -42,6 +42,7 @@ func (c *Client) Create(ctx context.Context, w policyrelay.Write, name string, b
 	defer cancel()
 	_, err = c.client.CreatePolicy(ctx, &policyv1.CreatePolicyRequest{
 		Writer: writer, Org: w.Org.String(), Policy: policyGRN(w), Name: name, Body: pb,
+		PartOfChange: w.Change,
 	})
 	return relayed(err)
 }
@@ -72,7 +73,7 @@ func (c *Client) Activate(ctx context.Context, w policyrelay.Write) error {
 	ctx, cancel := context.WithTimeout(ctx, feedgrpc.CallTimeout)
 	defer cancel()
 	_, err = c.client.ActivatePolicy(ctx, &policyv1.ActivatePolicyRequest{
-		Writer: writer, Org: w.Org.String(), Policy: policyGRN(w),
+		Writer: writer, Org: w.Org.String(), Policy: policyGRN(w), PartOfChange: w.Change,
 	})
 	return relayed(err)
 }
@@ -100,7 +101,7 @@ func (c *Client) Delete(ctx context.Context, w policyrelay.Write) error {
 	ctx, cancel := context.WithTimeout(ctx, feedgrpc.CallTimeout)
 	defer cancel()
 	_, err = c.client.DeletePolicy(ctx, &policyv1.DeletePolicyRequest{
-		Writer: writer, Org: w.Org.String(), Policy: policyGRN(w),
+		Writer: writer, Org: w.Org.String(), Policy: policyGRN(w), PartOfChange: w.Change,
 	})
 	return relayed(err)
 }
@@ -125,6 +126,7 @@ func (c *Client) Purge(ctx context.Context, p policyrelay.Purge) ([]string, erro
 	defer cancel()
 	resp, err := c.client.PurgePolicies(ctx, &policyv1.PurgePoliciesRequest{
 		Actor: who, Org: p.Org.String(), Entities: refs, IdPrefix: p.Within,
+		PartOfChange: p.Change,
 	})
 	if err != nil {
 		return nil, relayed(err)
@@ -325,30 +327,40 @@ func (c *Client) ListAudit(
 		if err != nil {
 			return policyrelay.AuditPage{}, err
 		}
-		record := policyrelay.AuditRecord{
-			ID: r.GetId(), Kind: kind,
-			FirstAt: r.GetFirstAt().AsTime(), LastAt: r.GetLastAt().AsTime(),
-			Count: r.GetCount(), Service: r.GetService(), Subject: r.GetSubject(),
-			Action: r.GetAction(), Resource: r.GetResource(), Outcome: r.GetOutcome(),
-			PolicyIDs: r.GetPolicyIds(), VersionFrom: r.GetVersionFrom(), VersionTo: r.GetVersionTo(),
-			NameFrom: r.GetNameFrom(), NameTo: r.GetNameTo(),
-		}
-		if t := r.GetTrial(); t != nil {
-			trial := policyrelay.AuditTrial{By: t.GetBy()}
-			if trial.Now, err = triedOf(t.GetNow()); err != nil {
-				return policyrelay.AuditPage{}, err
-			}
-			if trial.Applied, err = triedOf(t.GetApplied()); err != nil {
-				return policyrelay.AuditPage{}, err
-			}
-			record.Trial = &trial
-		}
-		if r.GetDay() != nil {
-			record.Day = r.GetDay().AsTime()
+		record, err := auditRecordOf(r, kind)
+		if err != nil {
+			return policyrelay.AuditPage{}, err
 		}
 		page.Records = append(page.Records, record)
 	}
 	return page, nil
+}
+
+// auditRecordOf is r, of the kind it was read as.
+func auditRecordOf(r *policyv1.AuditRecord, kind policyrelay.AuditKind) (policyrelay.AuditRecord, error) {
+	record := policyrelay.AuditRecord{
+		ID: r.GetId(), Kind: kind,
+		FirstAt: r.GetFirstAt().AsTime(), LastAt: r.GetLastAt().AsTime(),
+		Count: r.GetCount(), Service: r.GetService(), Subject: r.GetSubject(),
+		Action: r.GetAction(), Resource: r.GetResource(), Outcome: r.GetOutcome(),
+		PolicyIDs: r.GetPolicyIds(), VersionFrom: r.GetVersionFrom(), VersionTo: r.GetVersionTo(),
+		NameFrom: r.GetNameFrom(), NameTo: r.GetNameTo(), Actor: r.GetActor(), Askers: r.GetAskers(),
+	}
+	if t := r.GetTrial(); t != nil {
+		trial := policyrelay.AuditTrial{By: t.GetBy()}
+		var err error
+		if trial.Now, err = triedOf(t.GetNow()); err != nil {
+			return policyrelay.AuditRecord{}, err
+		}
+		if trial.Applied, err = triedOf(t.GetApplied()); err != nil {
+			return policyrelay.AuditRecord{}, err
+		}
+		record.Trial = &trial
+	}
+	if r.GetDay() != nil {
+		record.Day = r.GetDay().AsTime()
+	}
+	return record, nil
 }
 
 func auditKindOf(k policyv1.AuditRecordKind) (policyrelay.AuditKind, error) {

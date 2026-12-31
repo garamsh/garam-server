@@ -71,6 +71,10 @@ var (
 	// Photos are the keys people's photos are sealed with, each under a
 	// key of its own (ADR-0457).
 	Photos = Scope{Info: "garam user photo key 1", Value: "garam user photo key value 1"}
+	// AccessPages are the tokens of the pages of an organization's
+	// access log, sealed under a key of the organization (ADR-0473
+	// decision 15).
+	AccessPages = Scope{Info: "garam access log page 1", Value: "garam access log page value 1"}
 )
 
 // ErrSealed is a value that does not open where it stands: it was
