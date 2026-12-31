@@ -68,6 +68,9 @@ var (
 	// Photos are the keys people's photos are sealed with, each under a
 	// key of its own (ADR-0457).
 	Photos = Scope{Info: "garam user photo key 1", Value: "garam user photo key value 1"}
+	// Exports are the keys the files of a company's data are sealed with,
+	// each under a key of its own (ADR-0479 decision 7).
+	Exports = Scope{Info: "garam org export key 1", Value: "garam org export key value 1"}
 )
 
 // ErrSealed is a value that does not open where it stands: it was
