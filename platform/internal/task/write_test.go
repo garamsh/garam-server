@@ -82,3 +82,23 @@ func TestCheckComment_ABotMentionsAnotherThanAPartyOnlyWhereItMayMessageThem(t *
 	assert.NoError(t, s.CheckComment(quiet, "[@Ada](person:"+ada.ID+")"))
 	assert.NoError(t, s.CheckComment(hand, asked))
 }
+
+func TestEdit_ABotBringsSomebodyInOnlyWhereItMayMessageThem(t *testing.T) {
+	quiet := task.Actor{ID: "grn:o/iam/bot/mine", Bot: true, Owner: ada.ID}
+	s := task.State{
+		Record: task.Record{Version: 1, Head: task.Head{Title: "Count", Task: rules.Task{
+			Status: rules.StatusPlanned, Assignee: quiet.ID, RequestedBy: ada.ID,
+		}}},
+		People: []string{ada.ID, quiet.ID},
+	}
+	_, err := s.Edit(quiet, task.Edit{Version: 1, Accountable: &bob.ID}, &bob, nil)
+	assert.ErrorIs(t, err, task.ErrMessage)
+	_, err = s.SetReaders(quiet, []string{bob.ID}, nil)
+	assert.ErrorIs(t, err, task.ErrMessage)
+
+	quiet.Messages = true
+	_, err = s.Edit(quiet, task.Edit{Version: 1, Accountable: &bob.ID}, &bob, nil)
+	require.NoError(t, err)
+	_, err = s.SetReaders(quiet, []string{bob.ID}, nil)
+	require.NoError(t, err)
+}
