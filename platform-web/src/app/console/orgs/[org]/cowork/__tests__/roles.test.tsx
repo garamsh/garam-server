@@ -1,4 +1,5 @@
 import { screen } from "@testing-library/react";
+import { delay, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { dropPorts } from "@/app/console/_components/cowork/ports";
@@ -28,7 +29,12 @@ async function open(role: "edit" | "comment") {
       access: { role, own: false },
     }),
   ]);
-  server.use(answerPermissionChecks(() => "deny"));
+  server.use(
+    answerPermissionChecks(() => "deny"),
+    // Nothing here reads the comments, and an answer arriving after the
+    // file's last test would set state once the document is gone.
+    http.get("*/nodes/:id/comments", () => delay("infinite")),
+  );
   await renderServerComponent(
     CoworkNodePage({
       params: Promise.resolve({ org: "acme", node: "p-plan" }),
