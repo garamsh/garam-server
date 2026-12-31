@@ -2,7 +2,10 @@
 
 > Status: accepted; superseded in part by
 > [ADR-0453](./0453-an-accounts-ways-to-sign-in-change-under-a-lock-of-its-row-and-a-session-is-made-only-while-the-way-it-came-by-is-there.md)
-> (the hash of a verified address is kept with each way to sign in)
+> (the hash of a verified address is kept with each way to sign in);
+> decision 3 amended by
+> [ADR-0476](./0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md)
+> (the addresses of a bot's email are kept, sealed)
 > Date: 2026-12-21
 
 The owner decided that garam sends its email through Amazon SES and that

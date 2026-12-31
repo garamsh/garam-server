@@ -36,6 +36,7 @@ ADR-0379, which follows the change that added it.
 - Secrets and key material
 - Cowork root key
 - Cowork file store
+- The email of bots
 - Not established
 
 ## What it is
@@ -1159,6 +1160,31 @@ rest of the Cowork is untouched.
   newer release has sealed the files again. 000194 is taken back only
   while the store holds nothing, and neither is any migration before it.
   `garam cowork unseal` leaves the files as they are.
+
+## The email of bots
+
+**Decided, not built**
+([ADR-0476](./adr/0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md),
+[agent-email.md](./agent-email.md)). All of it is optional: with none of
+it set no bot has email. `serve api` will need:
+
+- **A mail service that an organization's domain is told to**, with a
+  credential that makes, reads and deletes names there and does nothing
+  else, and one for sending by SMTP, apart from the one for invitations.
+  The deployment says how many addresses the service lets it write to in
+  a day.
+- **A place where raw email waits**, for the first adapter a bucket of
+  its own and a queue. Both are private, delete what was never taken
+  after 14 days, and are reached by a credential of their own. The bucket
+  encrypts what it keeps and keeps no former version. The queue is given
+  whole announcements and not raw messages, so that their signature can
+  be checked.
+- **A mail service that keeps each organization's standing apart**, where
+  it has such a division, and whose own list of closed addresses for the
+  whole account is off.
+- **A resolver** that answers TXT, CNAME and MX records of any domain and
+  keeps no answer longer than 10 minutes.
+- **An alarm on reports of spam**, which are counted one by one.
 
 ## Not established
 
