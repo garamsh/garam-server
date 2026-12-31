@@ -11,7 +11,9 @@
 > (decisions 3 and 6, for a file's bytes); amended by
 > [ADR-0476](./0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md)
 > (the store's port is below Cowork and has a read that streams; not
-> built)
+> built) and, in decision 3, by
+> [ADR-0479](./0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)
+> (a piece of a file whose size is not known yet)
 > Date: 2026-12-22
 
 garam's ADR 0387 has Cowork take any file, in parts, and says what a
