@@ -29,7 +29,6 @@ output-options:
     - getTask
     - giveTaskToMyBot
     - linkTask
-    - listAccessLog
     - listBotAutomations
     - listBotInbox
     - listBotRuns
