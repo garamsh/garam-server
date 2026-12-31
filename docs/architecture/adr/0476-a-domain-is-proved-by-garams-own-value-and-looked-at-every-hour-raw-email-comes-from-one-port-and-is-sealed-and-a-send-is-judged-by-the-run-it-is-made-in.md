@@ -323,10 +323,12 @@ Read at `e1941b5632845bdf37123ff669691d702a91b8d9`.
 19. **A run may be of the kind `email`**, one more of ADR-0475's
     `bot_runs`. It bears the mark as it is made, and names the Inbox
     rows of one thread.
-    - `startable` gives them where an automation of the bot's on new
-      email is on. For a cluster's bot that is a row of
-      `bot_automations` with no schedule. For a registered bot the
-      desktop asks by `beginBotRun`.
+    - Its conversation is the thread. `startable` gives the rows that
+      were never started, where an automation of the bot's on new email
+      is on. One that was cut short is started again by a person alone.
+    - For a cluster's bot the automation is a row of `bot_automations`
+      with no schedule. For a registered bot the desktop asks by
+      `beginBotRun`.
     - **Its token opens a closed list of routes, by name**: its thread
       and the text of its attachments, an answer, a task given, and the
       picked pages. Every other route answers `bot.run_restricted`, and
