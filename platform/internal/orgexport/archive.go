@@ -155,7 +155,7 @@ func (a *archive) close(org grn.GRN, until time.Time, passed int, named []Item) 
 		m.Files[i] = manifestFile{Name: f.name, Size: f.size, SHA256: hex.EncodeToString(f.sum[:])}
 	}
 	for i, item := range named {
-		m.LeftOutItems[i] = manifestItem(item)
+		m.LeftOutItems[i] = manifestItem{Kind: item.Kind, ID: item.ID}
 	}
 	if err := writeJSON(to, m, ""); err != nil {
 		return err

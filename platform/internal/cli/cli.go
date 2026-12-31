@@ -338,6 +338,7 @@ const (
 	envCoworkFileLimit           envName = "GARAM_COWORK_FILE_LIMIT"
 	envCoworkFilesLimit          envName = "GARAM_COWORK_FILES_LIMIT"
 	envCoworkFileKeep            envName = "GARAM_COWORK_FILE_KEEP"
+	envOrgExportsLimit           envName = "GARAM_ORG_EXPORTS_LIMIT"
 	envBotAccessTokenLifetime    envName = "GARAM_BOT_ACCESS_TOKEN_LIFETIME"
 	envInstanceRegistrationLimit envName = "GARAM_INSTANCE_REGISTRATION_LIMIT"
 	envPluginRegistryPrefix      envName = "GARAM_PLUGIN_REGISTRY_PREFIX"

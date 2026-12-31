@@ -9,7 +9,9 @@ output-options:
   # Described by the contract and not built yet: left out of the server
   # until each one's handler lands.
   exclude-operation-ids:
+    - allowStaffAccess
     - answerTaskQuestion
+    - changeStaffAccess
     - changeTask
     - changeTaskComment
     - commentTask
@@ -21,6 +23,7 @@ output-options:
     - deleteBotWait
     - deleteTask
     - deleteTaskComment
+    - endStaffAccess
     - forgetInstanceBotRuns
     - getBotAutomation
     - getBotRun
@@ -38,6 +41,7 @@ output-options:
     - listMyInbox
     - listMyTasks
     - listOrgServices
+    - listStaffGrants
     - listTaskComments
     - listTaskMoves
     - listTaskQuestions

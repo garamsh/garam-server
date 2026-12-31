@@ -50,7 +50,7 @@ func (s *Store) take(ctx context.Context, lease time.Duration) (t orgexport.Try,
 		}
 		if failures >= orgexport.MaxFailures {
 			failed = true
-			return pgxerr.Classify(q.Fail(ctx, db.FailParams{ID: next.ID, Failures: failures}), op, nil, nil)
+			return fail(ctx, q, next.OrgGrn, next.ID, failures)
 		}
 		org, err := grn.Parse(next.OrgGrn)
 		if err != nil {
@@ -172,11 +172,14 @@ func (s *Store) Finish(ctx context.Context, t orgexport.Try, size int64, pieces,
 }
 
 func pass(ctx context.Context, q *db.Queries, id pgtype.UUID, named []orgexport.Item) error {
-	kinds, items := make([]string, len(named)), make([]string, len(named))
+	kinds, items, on := make([]string, len(named)), make([]string, len(named)), make([]string, len(named))
 	for i, item := range named {
 		kinds[i], items[i] = item.Kind, item.ID
+		if !item.On.IsZero() {
+			on[i] = item.On.String()
+		}
 	}
-	return q.Pass(ctx, db.PassParams{ExportID: id, Kinds: kinds, ItemIds: items})
+	return q.Pass(ctx, db.PassParams{ExportID: id, Kinds: kinds, ItemIds: items, OnGrns: on})
 }
 
 // GiveBack implements orgexport.Repository.
@@ -201,9 +204,10 @@ func (s *Store) Abandon(ctx context.Context, t orgexport.Try) error {
 	}
 	const op = "fail a company's file"
 	return s.transact(ctx, op, func(q *db.Queries) error {
-		if _, err := q.LockHeld(ctx, db.LockHeldParams{ID: id, Holder: holder}); err != nil {
+		org, err := q.LockHeld(ctx, db.LockHeldParams{ID: id, Holder: holder})
+		if err != nil {
 			return pgxerr.Classify(err, op, orgexport.ErrEnded, nil)
 		}
-		return pgxerr.Classify(q.Fail(ctx, db.FailParams{ID: id, Failures: orgexport.MaxFailures}), op, nil, nil)
+		return fail(ctx, q, org, id, orgexport.MaxFailures)
 	})
 }
