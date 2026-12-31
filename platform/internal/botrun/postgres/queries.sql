@@ -20,9 +20,23 @@ SELECT (r.ended_at IS NULL AND r.stop_at IS NULL)::boolean FROM bot_runs r
 JOIN placed_bots p ON p.grn = r.bot_grn AND p.id = grn_id(r.bot_grn) AND p.instance_grn = r.instance_grn
 WHERE r.id = @id AND r.bot_grn = @bot_grn AND r.instance_grn = @instance_grn::text;
 
--- name: InstancesNameSince :many
-SELECT instance_grn::text AS instance_grn, since FROM bot_run_places
-WHERE instance_grn = ANY (@instances::text[]);
+-- name: NameSince :many
+SELECT coalesce(instance_grn, bot_grn)::text AS grn, since FROM bot_run_places
+WHERE instance_grn = ANY (@of::text[]) OR bot_grn = ANY (@of::text[]);
+
+-- name: ForgetInstance :execrows
+DELETE FROM bot_run_places WHERE instance_grn = @instance_grn::text;
+
+-- name: ForgetBot :execrows
+-- A session holds the runs of every bot of its user, so all of the
+-- owner's are forgotten: none says which computer is put back.
+DELETE FROM bot_run_places p
+WHERE p.bot_grn = @bot_grn::text
+   OR p.session_id IN (SELECT s.id FROM sessions s WHERE s.user_grn = @owner_grn);
+
+-- name: RecordForgotten :exec
+-- Who asked and by which operation are the transaction's setting.
+INSERT INTO org_changes (org_grn, kind, item) VALUES (@org_grn, @kind, @item::text);
 
 -- name: BotNames :one
 SELECT EXISTS (SELECT 1 FROM bot_run_places WHERE bot_grn = @bot_grn::text)::boolean;

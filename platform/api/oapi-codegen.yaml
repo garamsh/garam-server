@@ -9,45 +9,95 @@ output-options:
   # Described by the contract and not built yet: left out of the server
   # until each one's handler lands.
   exclude-operation-ids:
+    - allowStaffAccess
+    - answerBotEmailSend
+    - answerConnectionCall
     - answerTaskQuestion
+    - askForEmailDomain
+    - callBotConnectionTool
+    - cancelOrgExport
+    - changeStaffAccess
     - changeTask
     - changeTaskComment
+    - checkEmailDomain
     - commentTask
+    - confirmEmailAddress
     - confirmTask
+    - connectEmailDomain
     - createBotAutomation
     - createBotWait
     - createTask
     - deleteBotAutomation
+    - deleteBotEmail
+    - deleteBotEmailThread
     - deleteBotWait
+    - deleteOrgExport
     - deleteTask
     - deleteTaskComment
-    - forgetInstanceBotRuns
+    - downloadOrgExport
+    - endStaffAccess
+    - forwardEmailAddress
+    - getBotAnswerer
     - getBotAutomation
+    - getBotAutomationPages
+    - getBotEmail
+    - getBotEmailAttachment
+    - getBotEmailRunPage
+    - getBotEmailSend
+    - getBotEmailSendAttachment
+    - getBotEmailThread
     - getBotRun
     - getBotWork
+    - getConnectionCall
+    - getEmailAddress
+    - getEmailDomain
     - getOrgBotWork
     - getTask
+    - giveEmailAddress
     - giveTaskToMyBot
     - linkTask
     - listAccessLog
     - listBotAutomations
+    - listBotConnectionTools
+    - listBotConnections
+    - listBotEmailRunPages
+    - listBotEmailSends
+    - listBotEmailThreads
     - listBotInbox
     - listBotRuns
     - listBotTasks
     - listBotWaits
+    - listEmailAddresses
+    - listEmailDomains
     - listMyInbox
     - listMyTasks
+    - listOrgExportPassed
+    - listOrgExports
     - listOrgServices
+    - listStaffGrants
     - listTaskComments
     - listTaskMoves
     - listTaskQuestions
     - listTasks
+    - listUnownedEmail
     - markBotInbox
     - markMyInbox
     - moveTask
+    - nameBotEmailResponsible
+    - prepareOrgExport
     - previewLinks
     - previewMyLinks
+    - readConnectionCall
+    - removeBotConnection
+    - removeEmailDomain
+    - removeEmailReturn
     - restartBotRun
+    - restoreBotEmail
+    - sendBotEmail
+    - setBotAnswerer
+    - setBotAutomationPages
+    - setBotConnection
+    - setBotEmail
     - setOrgService
     - setTaskReaders
     - stopBotRun
