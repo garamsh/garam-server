@@ -4699,6 +4699,24 @@ func (e PutMyRemoteApprovalPartParamsPart) Valid() bool {
 	}
 }
 
+// Defines values for ListAccessLogParamsWhoKind.
+const (
+	ListAccessLogWhoKindBot    ListAccessLogParamsWhoKind = "bot"
+	ListAccessLogWhoKindPerson ListAccessLogParamsWhoKind = "person"
+)
+
+// Valid indicates whether the value is a known member of the ListAccessLogParamsWhoKind enum.
+func (e ListAccessLogParamsWhoKind) Valid() bool {
+	switch e {
+	case ListAccessLogWhoKindBot:
+		return true
+	case ListAccessLogWhoKindPerson:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListContactsParamsStates.
 const (
 	ListContactsParamsStatesContactPresenceWorking ListContactsParamsStates = "working"
@@ -14775,6 +14793,40 @@ type DeleteOrgParams struct {
 	Confirmation *string `form:"confirmation,omitempty" json:"confirmation,omitempty"`
 }
 
+// ListAccessLogParams defines parameters for ListAccessLog.
+type ListAccessLogParams struct {
+	// Who The GRNs whose lines to read. A person's GRN also answers what their bots did for them and what an organization's bot did as they asked; a bot's answers that bot's lines alone.
+	Who *[]string `form:"who,omitempty" json:"who,omitempty"`
+
+	// WhoKind With `who`, `person` leaves a person's own acts alone and `bot` their bots' acts alone. Without `who`, all people's or all bots' lines.
+	WhoKind *ListAccessLogParamsWhoKind `form:"whoKind,omitempty" json:"whoKind,omitempty"`
+
+	// Kind The kinds of line to read; every kind where absent.
+	Kind   *[]AccessLogKind `form:"kind,omitempty" json:"kind,omitempty"`
+	Result *AccessLogResult `form:"result,omitempty" json:"result,omitempty"`
+
+	// From Lines at this time and later. `from` and `to` may each be given alone: `from` alone reads from it until now, `to` alone all that is kept before it. Where both are absent, the last 7 days are read. A `from` later than `to` is refused with 400.
+	From *time.Time `form:"from,omitempty" json:"from,omitempty"`
+
+	// To Lines before this time.
+	To *time.Time `form:"to,omitempty" json:"to,omitempty"`
+
+	// Q At least 2 characters of a name. It finds the lines of the people, bots and things so named now, up to 50 of them, and the lines that hold such a name. Where there are more, `qHasMore` says so.
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+
+	// Automatic Whether to answer the lines that nobody of the organization caused, such as a cluster's connector asking or garam's own upkeep. They are left out where absent. A line whose actor is not known is always answered.
+	Automatic *bool `form:"automatic,omitempty" json:"automatic,omitempty"`
+
+	// PageSize At most this many lines; 0 or absent mean 50, and anything above 100 means 100.
+	PageSize *int32 `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. The other parameters are sent as they were for the first page, except `pageSize`, which may differ from page to page. A token that was altered, is sent with other conditions or was signed with a key since replaced is refused with 400: the reader starts again from the first page.
+	PageToken *string `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
+// ListAccessLogParamsWhoKind defines parameters for ListAccessLog.
+type ListAccessLogParamsWhoKind string
+
 // ListAuditRecordsParams defines parameters for ListAuditRecords.
 type ListAuditRecordsParams struct {
 	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
@@ -16645,6 +16697,9 @@ type ServerInterface interface {
 	// UpdateOrg Update an organization. Requires the `admin` role.
 	// (PATCH /v1/orgs/{org})
 	UpdateOrg(w http.ResponseWriter, r *http.Request, org Org)
+	// ListAccessLog Read an organization's access log, newest first. Requires `iam:audit.read`.
+	// (GET /v1/orgs/{org}/access-log)
+	ListAccessLog(w http.ResponseWriter, r *http.Request, org Org, params ListAccessLogParams)
 	// ListApps List the apps an organization may install. Requires the `member` role.
 	// (GET /v1/orgs/{org}/apps)
 	ListApps(w http.ResponseWriter, r *http.Request, org Org)
@@ -21304,6 +21359,165 @@ func (siw *ServerInterfaceWrapper) UpdateOrg(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateOrg(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAccessLog operation middleware
+func (siw *ServerInterfaceWrapper) ListAccessLog(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListAccessLogParams
+
+	// ------------- Optional query parameter "who" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "who", r.URL.Query(), &params.Who, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "who"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "who", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "whoKind" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "whoKind", r.URL.Query(), &params.WhoKind, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "whoKind"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "whoKind", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "kind" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "kind", r.URL.Query(), &params.Kind, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "kind"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "result" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "result", r.URL.Query(), &params.Result, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "result"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "result", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "automatic" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "automatic", r.URL.Query(), &params.Automatic, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "automatic"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "automatic", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAccessLog(w, r, org, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -37376,6 +37590,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/credential-events", wrapper.ListCredentialEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/send-events", wrapper.ListSendEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/change-events", wrapper.ListChangeEvents)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/access-log", wrapper.ListAccessLog)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/apps", wrapper.ListApps)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/apps", wrapper.CreateApp)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/apps/{app}", wrapper.DeleteApp)

@@ -7,7 +7,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	policydecisiongrpc "github.com/garamsh/garam-server/platform/internal/policydecision/grpc"
 	policyfeedgrpc "github.com/garamsh/garam-server/platform/internal/policyfeed/grpc"
-	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	policyrelaygrpc "github.com/garamsh/garam-server/platform/internal/policyrelay/grpc"
 	"github.com/garamsh/garam-server/platform/internal/signer"
 	"github.com/garamsh/garam/lib/errorx"
@@ -32,7 +31,7 @@ func dialPolicyDecisions() (policydecision.Service, func(), error) {
 // and the client that relays an organization's role links, guardrails
 // and permits to the policy service (ADR-0169). The returned function
 // closes the connection.
-func dialPolicyClients() (policydecision.Service, policyrelay.Service, func(), error) {
+func dialPolicyClients() (policydecision.Service, *policyrelaygrpc.Client, func(), error) {
 	conn, err := dialPolicyConn()
 	if err != nil {
 		return nil, nil, nil, err

@@ -17,6 +17,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	garamapi "github.com/garamsh/garam/api"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 type recordedOperation struct {
@@ -154,20 +155,44 @@ type contractBody struct {
 }
 
 // WithChanges sets where a change that writes no table of the
-// platform's is recorded.
-func (s *Server) WithChanges(record orgchange.Record) *Server {
-	s.changes = record
+// platform's is recorded, and where a change's number is read.
+func (s *Server) WithChanges(record orgchange.Record, numbers orgchange.Numbering) *Server {
+	s.changes, s.numbers = record, numbers
 	return s
+}
+
+// standingChange is [orgchange.Numbering.Standing], and none where
+// changes are not recorded.
+func (s *Server) standingChange(ctx context.Context, org grn.GRN) (string, error) {
+	if s.numbers == nil {
+		return "", nil
+	}
+	return s.numbers.Standing(ctx, org.String())
+}
+
+// takenChange is [orgchange.Numbering.Taken], and none where changes
+// are not recorded.
+func (s *Server) takenChange(ctx context.Context, org grn.GRN) (string, error) {
+	if s.numbers == nil {
+		return "", nil
+	}
+	return s.numbers.Taken(ctx, org.String())
 }
 
 // recordChange records a change r made outside the platform's tables.
 // The change stands, so a row that cannot be written fails nothing and
 // is logged.
 func (s *Server) recordChange(r *http.Request, org, kind, item string) {
+	s.writeChange(r.Context(), org, kind, item)
+}
+
+// writeChange is recordChange for the request ctx serves, and writes
+// the row though the request has ended.
+func (s *Server) writeChange(ctx context.Context, org, kind, item string) {
 	if s.changes == nil {
 		return
 	}
-	if err := s.changes(context.WithoutCancel(r.Context()), org, kind, item); err != nil {
-		slog.ErrorContext(r.Context(), "change not recorded", slog.String("org", org), slog.String("error", err.Error()))
+	if err := s.changes(context.WithoutCancel(ctx), org, kind, item); err != nil {
+		slog.ErrorContext(ctx, "change not recorded", slog.String("org", org), slog.String("error", err.Error()))
 	}
 }
