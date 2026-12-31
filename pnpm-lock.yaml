@@ -37,8 +37,8 @@ importers:
         specifier: github:garamsh/garam#7a816cbbd1d3c0512313fff94dfea0a14d2a0164&path:/lib/design
         version: https://codeload.github.com/garamsh/garam/tar.gz/7a816cbbd1d3c0512313fff94dfea0a14d2a0164#path:/lib/design(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(next@16.5.3(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.62.1)(@types/node@24.13.3)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(tailwindcss@4.3.3)
       '@garam/platform-sdk-ts':
-        specifier: github:garamsh/garam#7a816cbbd1d3c0512313fff94dfea0a14d2a0164&path:/lib/platform-sdk-ts
-        version: https://codeload.github.com/garamsh/garam/tar.gz/7a816cbbd1d3c0512313fff94dfea0a14d2a0164#path:/lib/platform-sdk-ts(next@16.5.3(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.62.1)(@types/node@24.13.3)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))
+        specifier: github:garamsh/garam#3c6931bf4aaddc64a926223b9d826b280625d70d&path:/lib/platform-sdk-ts
+        version: https://codeload.github.com/garamsh/garam/tar.gz/3c6931bf4aaddc64a926223b9d826b280625d70d#path:/lib/platform-sdk-ts(next@16.5.3(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.62.1)(@types/node@24.13.3)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))
       '@lezer/highlight':
         specifier: 1.2.5
         version: 1.2.5
@@ -803,8 +803,8 @@ packages:
       next:
         optional: true
 
-  '@garam/platform-sdk-ts@https://codeload.github.com/garamsh/garam/tar.gz/7a816cbbd1d3c0512313fff94dfea0a14d2a0164#path:/lib/platform-sdk-ts':
-    resolution: {gitHosted: true, integrity: sha512-hDAwbLIQNWO/+6X0KIyA8PH/4UPjSYGc97ooinho008FMn9czjXf3bAyXWL+lpQqL1rb/twd+onnD1aIXU2Ncw==, path: /lib/platform-sdk-ts, tarball: https://codeload.github.com/garamsh/garam/tar.gz/7a816cbbd1d3c0512313fff94dfea0a14d2a0164}
+  '@garam/platform-sdk-ts@https://codeload.github.com/garamsh/garam/tar.gz/3c6931bf4aaddc64a926223b9d826b280625d70d#path:/lib/platform-sdk-ts':
+    resolution: {gitHosted: true, integrity: sha512-r1BdIaRgaIf5N+7QRDg2Akf/PdL9BKn9yPhChUs7eRX7Gv2+MgUNRSCx+trsSQ4LtI9B6omWG9ZDhrpmzNEeFw==, path: /lib/platform-sdk-ts, tarball: https://codeload.github.com/garamsh/garam/tar.gz/3c6931bf4aaddc64a926223b9d826b280625d70d}
     version: 0.0.0
     peerDependencies:
       next: 16.5.3
@@ -4843,6 +4843,7 @@ packages:
 
   openapi-typescript@7.13.0:
     resolution: {integrity: sha512-EFP392gcqXS7ntPvbhBzbF8TyBA+baIYEm791Hy5YkjDYKTnk/Tn5OQeKm5BIZvJihpp8Zzr4hzx0Irde1LNGQ==}
+    deprecated: openapi-typescript is in maintenance mode, and will not be getting any new updates or security fixes. please move to an alternative package.
     hasBin: true
     peerDependencies:
       typescript: ^5.x
@@ -6569,7 +6570,7 @@ snapshots:
       - babel-plugin-macros
       - supports-color
 
-  '@garam/platform-sdk-ts@https://codeload.github.com/garamsh/garam/tar.gz/7a816cbbd1d3c0512313fff94dfea0a14d2a0164#path:/lib/platform-sdk-ts(next@16.5.3(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.62.1)(@types/node@24.13.3)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))':
+  '@garam/platform-sdk-ts@https://codeload.github.com/garamsh/garam/tar.gz/3c6931bf4aaddc64a926223b9d826b280625d70d#path:/lib/platform-sdk-ts(next@16.5.3(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.62.1)(@types/node@24.13.3)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))':
     dependencies:
       next: 16.5.3(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.62.1)(@types/node@24.13.3)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
       server-only: 0.0.1

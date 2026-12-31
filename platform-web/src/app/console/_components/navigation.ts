@@ -159,6 +159,8 @@ export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
     label: "nav.settings",
     icon: Settings,
     reads: ["iam:org.read"],
+    // The company's data and, below it, what one file of it lacks.
+    items: { children: true },
   },
   {
     // What the organization's bots are told to follow (garam ADR-0429),
