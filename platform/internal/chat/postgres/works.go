@@ -14,8 +14,8 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/chat/postgres/db"
-	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )

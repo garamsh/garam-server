@@ -426,3 +426,49 @@ func TestList_SaysASharingSettingsRuleAndKeepsItsTextBack(t *testing.T) {
 	assert.Nil(t, got[1].DocumentRule)
 	assert.Nil(t, got[1].Body)
 }
+
+// One rule read alone says what the list says of it and no more: of the
+// same stored policy, for the same text, and nothing where the list
+// says nothing.
+func TestGet_SaysOfASharingSettingsRuleWhatTheListSays(t *testing.T) {
+	const page = "grn:acme/iam/document/plan"
+	home := `forbid (principal, action, resource in Iam::Document::"` + page + `")
+  unless { principal == Iam::Bot::"grn:acme/iam/bot/jin" };`
+	other := "forbid (principal, action, resource);"
+	for name, tc := range map[string]struct {
+		id, text, earlier string
+		said              bool
+	}{
+		"a sharing setting's rule":          {id: "doc-home-1", text: home, earlier: other, said: true},
+		"a text the setting does not write": {id: "doc-home-1", text: other, earlier: home},
+		"a person's rule of the same words": {id: "p-1", text: home, earlier: other},
+	} {
+		t.Run(name, func(t *testing.T) {
+			body := func(text string) *policyv1.PolicyBody {
+				return &policyv1.PolicyBody{Body: &policyv1.PolicyBody_Guardrail{Guardrail: text}}
+			}
+			stored := func() *policyv1.PolicySummary {
+				s := summary(policyv1.PolicyKind_POLICY_KIND_GUARDRAIL, policyv1.PolicyStatus_POLICY_STATUS_ACTIVE)
+				s.Policy, s.Name, s.Resource = "grn:acme/iam/policy/"+tc.id, "document bot home", page
+				return s
+			}
+			listed := stored()
+			listed.Body = body(tc.text)
+			client := relaygrpc.New(stubClient{
+				list: &policyv1.ListPoliciesResponse{Policies: []*policyv1.PolicySummary{listed}},
+				get: &policyv1.GetPolicyResponse{Policy: stored(), Versions: []*policyv1.PolicyVersion{
+					{Version: 1, Body: body(tc.earlier)},
+					{Version: 2, Body: body(tc.text)},
+				}},
+			})
+
+			list, err := client.ListWithBodies(context.Background(), reader, grn.Org("acme"))
+			require.NoError(t, err)
+			got, err := client.Get(context.Background(), write)
+			require.NoError(t, err)
+
+			assert.Equal(t, tc.said, got.Policy.DocumentRule != nil)
+			assert.Equal(t, list[0].DocumentRule, got.Policy.DocumentRule)
+		})
+	}
+}

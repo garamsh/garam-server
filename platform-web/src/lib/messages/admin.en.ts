@@ -11,7 +11,7 @@ export const adminEn = {
   "admin.overview.mailRefused":
     "The mail wasn't sent. Check the subject and the message.",
   "admin.overview.mailSent": "Members mailed: {count}",
-  "admin.members.pageTitle": "Members — garam",
+  "admin.members.pageTitle": "Members — garam console",
   "admin.members.invite": "Invite a member",
   "admin.members.inviteReason": "No policy lets you invite members.",
   "admin.members.noName": "No name on record",

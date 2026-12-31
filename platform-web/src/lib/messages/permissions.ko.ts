@@ -3,11 +3,11 @@
 import type { permissionsEn } from "./permissions.en";
 
 export const permissionsKo: Record<keyof typeof permissionsEn, string> = {
-  "permissions.pageTitle": "권한 — garam",
-  "permissions.new.pageTitle": "규칙 만들기 — garam",
+  "permissions.pageTitle": "권한 — 가람 콘솔",
+  "permissions.new.pageTitle": "규칙 만들기 — 가람 콘솔",
   "permissions.new.denied": "규칙을 만들 권한이 없습니다",
-  "permissions.page.pageTitle": "규칙 — garam",
-  "permissions.newVersion.pageTitle": "규칙 편집 — garam",
+  "permissions.page.pageTitle": "규칙 — 가람 콘솔",
+  "permissions.newVersion.pageTitle": "규칙 편집 — 가람 콘솔",
   "permissions.link.role.owner": "소유자",
   "permissions.link.role.botOwner": "봇 소유자",
   "permissions.link.role.admin": "관리자",
@@ -373,6 +373,9 @@ export const permissionsKo: Record<keyof typeof permissionsEn, string> = {
   "permissions.action.iam:project.member-remove": "프로젝트 구성원 빼기",
   "permissions.action.iam:project.read": "프로젝트 보기",
   "permissions.action.iam:project.update": "프로젝트 수정",
+  "permissions.action.iam:task.errand": "봇에게 태스크 맡기기",
+  "permissions.action.iam:task.read": "태스크 보기",
+  "permissions.action.iam:task.write": "태스크 만들고 바꾸기",
   "permissions.action.iam:work.give": "작업 맡기기",
   "permissions.action.iam:work.read": "작업 보기",
   "permissions.action.iam:work.update": "작업 수정",

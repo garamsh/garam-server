@@ -12,7 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/garamsh/garam-server/platform/internal/document/seal"
+	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam/lib/errorx"
 )
 

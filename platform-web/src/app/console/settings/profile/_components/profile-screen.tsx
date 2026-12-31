@@ -9,7 +9,7 @@ import { useTranslator } from "@/lib/messages/locale-context";
 import { ApiUnreachable } from "../../../_components/api-unreachable";
 import { signOut } from "../../../_components/sign-out";
 import { SessionDevices } from "./session-devices";
-import { SignInWays } from "./sign-in-ways";
+import { SignInWays } from "../../../_components/account/sign-in-ways";
 import { usePhoto } from "./use-photo";
 
 async function rename(name: string) {
@@ -31,6 +31,7 @@ export function ProfileScreen({
   methods,
   sessions,
   hasPassword,
+  shown,
   photo,
   photoUploads = false,
   closing,
@@ -49,6 +50,8 @@ export function ProfileScreen({
   /** Null where garam did not answer them. */
   sessions: Session[] | null;
   hasPassword: boolean;
+  /** The account the screen is drawn for. */
+  shown?: string;
   /** The path of the person's photo, where they have one. */
   photo?: string;
   photoUploads?: boolean;
@@ -85,6 +88,7 @@ export function ProfileScreen({
             providers={providers}
             methods={methods}
             hasPassword={hasPassword}
+            shown={shown}
           />
         )
       }

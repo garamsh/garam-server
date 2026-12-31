@@ -104,7 +104,6 @@ var feedClassification = map[string]string{
 
 	// openapi.yaml, what raises no mark.
 	"loginWithReturnPath": "stores a login state", "logout": "ends a session",
-	"beginChatSignOut": "keeps a sign-out's value", "spendChatSignOut": "spends a sign-out's value",
 	"oauthFormCallback": "sets a cookie and redirects to oauthCallback",
 	"loginPassword":     "opens a session of a user that exists", "requestDeviceCode": "stores a device grant",
 	"requestMyDeletion": waitsForDelivery + ", and answers as stored where the wait ends first", "cancelMyDeletion": waitsForDelivery + ", and answers as stored where the wait ends first",
@@ -231,7 +230,6 @@ var feedClassification = map[string]string{
 	"deleteChat":                       "writes the chat tables, which no trigger watches (ADR-0413)",
 	"reportPresence":                   "writes the presence table, which no trigger watches (ADR-0278)",
 	"reportMyRunner":                   "writes the presence tables, which no trigger watches (ADR-0395)",
-	"reportMyWorkNames":                "writes the work name tables, which no trigger watches (ADR-0418)",
 	"giveWork":                         "writes the work item table, which no trigger watches (ADR-0278)",
 	"changeWorkItem":                   "writes the work item table, which no trigger watches (ADR-0278)",
 	"postBotChatMessage":               "writes the chat tables, which no trigger watches (ADR-0276)",

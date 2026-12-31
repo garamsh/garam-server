@@ -2,7 +2,9 @@
 
 > Status: accepted, built; supersedes in part
 > [ADR-0413](./0413-a-deleted-chat-goes-in-one-transaction-and-the-name-of-its-conversation-is-kept-until-the-bot-says-it-forgot.md)
-> (a turn being answered is not stopped)
+> (a turn being answered is not stopped); superseded in part by
+> [ADR-0472](./0472-the-server-takes-and-answers-no-name-of-a-pc-bots-work.md)
+> (decision 11)
 > Date: 2026-12-24
 
 The server's side of garam ADR-0417. The bot's process is bot

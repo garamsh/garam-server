@@ -16,9 +16,9 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/document/blob"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
-	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/document/yjs"
 	"github.com/garamsh/garam-server/platform/internal/message/transit"
+	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam/lib/errorx"
 )
 
@@ -58,7 +58,7 @@ func newCoworkCommand() *cobra.Command {
 			if err := store.Unseal(ctx); err != nil {
 				return err
 			}
-			_, err := fmt.Fprintln(out, "every cowork row but those of files in the store is in plaintext")
+			_, err := fmt.Fprintln(out, "every cowork row but those of files in the store is in plaintext; tasks have no plaintext form and are left sealed")
 			return err
 		}),
 	}

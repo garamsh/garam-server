@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -33,6 +34,15 @@ const (
 	remoteDevicesPerPage = 100
 )
 
+// errNoRoute is answered as a path that does not exist is, so that the
+// account cannot tell the two apart.
+var errNoRoute = errors.New("no such route")
+
+// errNotAnApps refuses a browser's session what only an app's does: an
+// app's is bound to a key.
+var errNotAnApps = errorx.New(errorx.KindPermissionDenied,
+	"only an app signed in on a computer or a phone does this")
+
 var errNotRemoteSession = errorx.New(errorx.KindPermissionDenied,
 	"a person's devices are reached from their browser or one of their apps")
 
@@ -47,6 +57,25 @@ type remoteDevices struct {
 	open     openStreams
 	// wakes is nil where no phone is woken.
 	wakes RemoteWakes
+	// accounts are those alone the routes are served to; nil is
+	// everyone, and an empty one no one.
+	accounts map[grn.GRN]bool
+}
+
+// opensTo is whether owner is served the routes of their devices.
+func (d *remoteDevices) opensTo(owner grn.GRN) bool {
+	return d.accounts == nil || d.accounts[owner]
+}
+
+// opensToLeaving is whether the account a leaving names is served. One
+// that names none is left to the service, which takes nothing of it.
+func (d *remoteDevices) opensToLeaving(leaving remote.Signed) bool {
+	var said remote.Leaving
+	if json.Unmarshal(leaving.Document, &said) != nil {
+		return true
+	}
+	owner, err := grn.Parse(said.Account)
+	return err != nil || d.opensTo(owner)
 }
 
 // RemoteStreams is what a device's stream is served from.
@@ -66,6 +95,17 @@ func (s *Server) WithRemoteDevices(service *device.Service, streams RemoteStream
 	s.remote = &remoteDevices{service: service, streams: streams, open: openStreams{of: map[grn.GRN]int{}},
 		leavings: boundsPerClient(
 			LeavingsAMinute, LeavingsAMinuteANetwork, time.Minute, leavingAddressesKept, time.Now)}
+	return s
+}
+
+// WithRemoteAccounts serves the routes of a person's devices to
+// accounts alone, and to no one where there are none. It follows
+// WithRemoteDevices.
+func (s *Server) WithRemoteAccounts(accounts []grn.GRN) *Server {
+	s.remote.accounts = map[grn.GRN]bool{}
+	for _, account := range accounts {
+		s.remote.accounts[account] = true
+	}
 	return s
 }
 
@@ -102,16 +142,32 @@ func (m withoutRemote) HandleFunc(pattern string, handler func(http.ResponseWrit
 	m.ServeMux.HandleFunc(pattern, handler)
 }
 
+// RouteBindingError is BindingError for s. On a route of a person's own
+// devices it answers only a session they are served to, so that a query
+// that cannot be read tells an account not named nothing.
+func (s *Server) RouteBindingError(w http.ResponseWriter, r *http.Request, err error) {
+	_, path, _ := strings.Cut(r.Pattern, " ")
+	if s.remote != nil && (path == "/v1/me/remote" || strings.HasPrefix(path, "/v1/me/remote/")) {
+		if _, refused := s.remoteSession(r); refused != nil {
+			writeError(w, refused)
+			return
+		}
+	}
+	BindingError(w, r, err)
+}
+
 // remoteSession is the person and the session a route of their devices
-// acts for: a browser's session, the chat's, or one of an app, which is
-// bound to a key. A CLI's is none of them.
+// acts for: a browser's session, or one of an app, which is bound to a
+// key. A CLI's is neither.
 func (s *Server) remoteSession(r *http.Request) (signedIn, error) {
-	current, err := s.sessionBy(r, s.sessions.GetWithChat)
+	current, err := s.currentSession(r)
 	if err != nil {
 		return signedIn{}, err
 	}
-	if current.session.Kind != authn.SessionBrowser && current.session.Kind != authn.SessionChat &&
-		current.session.Key == "" {
+	if !s.remote.opensTo(current.user.GRN) {
+		return signedIn{}, errNoRoute
+	}
+	if current.session.Kind != authn.SessionBrowser && current.session.Key == "" {
 		return signedIn{}, errNotRemoteSession
 	}
 	return current, nil
@@ -242,7 +298,7 @@ func (s *Server) BeginMyRemoteList(w http.ResponseWriter, r *http.Request) {
 	}
 	// A list's first device is an app's.
 	if current.session.Key == "" {
-		writeError(w, device.ErrNotAnApps)
+		writeError(w, errNotAnApps)
 		return
 	}
 	var body apigen.RemoteListBegin

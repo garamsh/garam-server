@@ -17,8 +17,9 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
-	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/seal"
+	sealpg "github.com/garamsh/garam-server/platform/internal/seal/postgres"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -212,7 +213,7 @@ func TestChatSealing_WithoutItsKeyNothingIsStoredAndATurnWaits(t *testing.T) {
 	asked := w.says(false, "ping", "")
 	root := &watchedRoot{Root: fileRoot(t)}
 	root.down.Store(true)
-	closed := chatpg.New(w.pool, documentpg.NewKeySpace(w.pool, seal.NewKeyring(root)))
+	closed := chatpg.New(w.pool, sealpg.NewKeySpace(w.pool, seal.NewKeyring(root)))
 	bot := w.bot.String()
 	answered := w.says(false, "earlier", "")
 	var turn string
@@ -257,7 +258,7 @@ func TestChatSealing_WithoutItsKeyNothingIsStoredAndATurnWaits(t *testing.T) {
 	assert.Equal(t, 1, got.Attempt)
 
 	root.down.Store(true)
-	require.NoError(t, chatpg.New(w.pool, documentpg.NewKeySpace(w.pool, seal.NewKeyring(root))).Delete(ctx, w.org, w.ada, bot),
+	require.NoError(t, chatpg.New(w.pool, sealpg.NewKeySpace(w.pool, seal.NewKeyring(root))).Delete(ctx, w.org, w.ada, bot),
 		"and neither does the deletion")
 	assert.Empty(t, w.bodies())
 }
@@ -273,7 +274,7 @@ func TestChatSealing_AnotherRootKeyEndsNoTurn(t *testing.T) {
 	w.says(false, "ping again", "")
 	wrong, err := ca.NewAESGCMSealer(bytes.Repeat([]byte{8}, ca.KeySize))
 	require.NoError(t, err)
-	store := chatpg.New(w.pool, documentpg.NewKeySpace(w.pool, seal.NewKeyring(seal.NewFileRoot(wrong))))
+	store := chatpg.New(w.pool, sealpg.NewKeySpace(w.pool, seal.NewKeyring(seal.NewFileRoot(wrong))))
 	for range 3 {
 		_, err := chat.PollTurn(ctx, store, w.bot, "key-1", "", 0, time.Millisecond, admitAll)
 		assert.True(t, errorx.IsKind(err, errorx.KindUnavailable), "%v", err)

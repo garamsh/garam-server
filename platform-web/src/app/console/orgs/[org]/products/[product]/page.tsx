@@ -22,9 +22,15 @@ import { AddProcess } from "./_components/add-process";
 import { MoveItem } from "./_components/move-item";
 import { fromLabel } from "./_components/order-from";
 
+import { productsMetadata } from "../_components/title";
+
 /** Head metadata for a product's route, in the request's language. */
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: translator(await readLocale())("products.pageTitle") };
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ org: string }>;
+}): Promise<Metadata> {
+  return productsMetadata((await params).org);
 }
 
 type Params = {
@@ -70,6 +76,7 @@ export default async function ProductPage({ params, searchParams }: Params) {
       <nav aria-label={t("products.tabs")} className="flex gap-4">
         <Link
           href={base}
+          scroll={false}
           aria-current={about ? undefined : "page"}
           className={about ? "text-muted-foreground" : "font-medium"}
         >
@@ -77,6 +84,7 @@ export default async function ProductPage({ params, searchParams }: Params) {
         </Link>
         <Link
           href={`${base}?tab=orders`}
+          scroll={false}
           aria-current={tab === "orders" ? "page" : undefined}
           className={tab === "orders" ? "font-medium" : "text-muted-foreground"}
         >
@@ -87,6 +95,7 @@ export default async function ProductPage({ params, searchParams }: Params) {
         </Link>
         <Link
           href={`${base}?tab=about`}
+          scroll={false}
           aria-current={about ? "page" : undefined}
           className={about ? "font-medium" : "text-muted-foreground"}
         >

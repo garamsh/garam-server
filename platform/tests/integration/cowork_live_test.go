@@ -10,8 +10,9 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/document"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
-	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/document/yjs"
+	"github.com/garamsh/garam-server/platform/internal/seal"
+	sealpg "github.com/garamsh/garam-server/platform/internal/seal/postgres"
 )
 
 // spaceKeys opens the space keys under one key-encryption key, so every
@@ -22,9 +23,9 @@ func spaceKeys(t testing.TB) *seal.Keyring {
 }
 
 // keySpace is the space keys as a store of another domain takes them.
-func keySpace(t testing.TB, p *pgxpool.Pool) *documentpg.KeySpace {
+func keySpace(t testing.TB, p *pgxpool.Pool) *sealpg.KeySpace {
 	t.Helper()
-	return documentpg.NewKeySpace(p, spaceKeys(t))
+	return sealpg.NewKeySpace(p, spaceKeys(t))
 }
 
 // yjsEngine is the engine the platform runs pages' Yjs state on.

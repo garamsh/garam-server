@@ -4,7 +4,6 @@
 # at one pinned commit, by git with a path, not from this workspace or
 # a registry (ADR-0333).
 packages:
-  - chat-web
   - platform-web
   - platform/yjs
   - site-web

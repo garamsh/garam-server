@@ -119,6 +119,8 @@ func (w *Waker) Run(ctx context.Context) {
 	claimers.Wait()
 	done()
 	senders.Wait()
+	// The drop that ctx's end started may still be running.
+	w.drop()
 }
 
 // drain does what comes from queue, and once ending is over what is left

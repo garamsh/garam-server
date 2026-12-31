@@ -22,6 +22,7 @@ vi.mock("next/navigation", () => ({
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
   usePathname: () => "/console/orgs/acme/connectors/clusters/field-one/connect",
+  useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ refresh: () => {} }),
 }));
 

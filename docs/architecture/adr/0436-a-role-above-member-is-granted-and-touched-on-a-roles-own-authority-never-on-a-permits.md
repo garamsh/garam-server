@@ -1,7 +1,9 @@
 # ADR 0436: A role above member is granted and touched on a role's own authority, never on a permit's
 
 > Status: accepted; supersedes in part ADR-0241 (decision 2, what
-> changing a member's role or removing a member asks)
+> changing a member's role or removing a member asks); added to by
+> [ADR-0473](./0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
+> (decision 1 holds for every way a role is given), not built
 > Date: 2026-12-27
 
 ## Context

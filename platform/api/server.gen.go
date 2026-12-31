@@ -2587,30 +2587,6 @@ func (e MyErrandState) Valid() bool {
 	}
 }
 
-// Defines values for MyWorkNameState.
-const (
-	MyWorkNameDone    MyWorkNameState = "done"
-	MyWorkNameFailed  MyWorkNameState = "failed"
-	MyWorkNameRunning MyWorkNameState = "running"
-	MyWorkNameStopped MyWorkNameState = "stopped"
-)
-
-// Valid indicates whether the value is a known member of the MyWorkNameState enum.
-func (e MyWorkNameState) Valid() bool {
-	switch e {
-	case MyWorkNameDone:
-		return true
-	case MyWorkNameFailed:
-		return true
-	case MyWorkNameRunning:
-		return true
-	case MyWorkNameStopped:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for OAuthErrorError.
 const (
 	AccessDenied         OAuthErrorError = "access_denied"
@@ -3715,30 +3691,6 @@ const (
 func (e TokenExchangeResponseIssuedTokenType) Valid() bool {
 	switch e {
 	case TokenExchangeResponseIssuedTokenTypeUrnIetfParamsOauthTokenTypeAccessToken:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for WorkNameState.
-const (
-	WorkNameDone    WorkNameState = "done"
-	WorkNameFailed  WorkNameState = "failed"
-	WorkNameRunning WorkNameState = "running"
-	WorkNameStopped WorkNameState = "stopped"
-)
-
-// Valid indicates whether the value is a known member of the WorkNameState enum.
-func (e WorkNameState) Valid() bool {
-	switch e {
-	case WorkNameDone:
-		return true
-	case WorkNameFailed:
-		return true
-	case WorkNameRunning:
-		return true
-	case WorkNameStopped:
 		return true
 	default:
 		return false
@@ -5464,19 +5416,6 @@ type ChatSettings struct {
 
 	// Suggest Whether the bot's answers to the caller come with what they might say next; on until turned off (ADR-0424).
 	Suggest *bool `json:"suggest,omitempty"`
-}
-
-// ChatSignOut defines model for ChatSignOut.
-type ChatSignOut struct {
-	// Address Where the browser goes once it signed out: the sign-out of the chat's origin, with the value in it.
-	Address string `json:"address"`
-}
-
-// ChatSignOutSpend defines model for ChatSignOutSpend.
-type ChatSignOutSpend struct {
-	// Token The token of the chat's session, as its cookie holds it.
-	Token string `json:"token"`
-	Value string `json:"value"`
 }
 
 // ChatStep One tool call of a work.
@@ -8665,7 +8604,7 @@ type IamPolicy struct {
 	Choices        *IamPolicyChoices `json:"choices,omitempty"`
 	DefaultVersion int32             `json:"defaultVersion"`
 
-	// DocumentRule What a sharing setting's rule says, for one that `choices` cannot say (garam-server ADR-0427): a share of one page alone, a page shared only to those listed, and a bot's home. It is answered only where the rule's name and text are exactly what the platform writes for that setting, and to whoever is answered the rule's text. It is for reading: the rule is still written as code, and nothing sends it back. `listIamPolicies` answers it.
+	// DocumentRule What a sharing setting's rule says, for one that `choices` cannot say (garam-server ADR-0427): a share of one page alone, a page shared only to those listed, and a bot's home. It is answered only where the rule's name and text are exactly what the platform writes for that setting, and to whoever is answered the rule's text. It is for reading: the rule is still written as code, and nothing sends it back. `listIamPolicies` and `getIamPolicy` answer it.
 	DocumentRule *IamPolicyDocumentRule `json:"documentRule,omitempty"`
 	Id           string                 `json:"id"`
 	Kind         IamPolicyKind          `json:"kind"`
@@ -9499,26 +9438,6 @@ type MyErrandState string
 // MyErrandList defines model for MyErrandList.
 type MyErrandList struct {
 	Errands []MyErrand `json:"errands"`
-}
-
-// MyWorkName defines model for MyWorkName.
-type MyWorkName struct {
-	Bot       string          `json:"bot"`
-	EndedAt   *time.Time      `json:"endedAt,omitempty"`
-	Id        string          `json:"id"`
-	Name      string          `json:"name"`
-	StartedAt time.Time       `json:"startedAt"`
-	State     MyWorkNameState `json:"state"`
-}
-
-// MyWorkNameState defines model for MyWorkName.State.
-type MyWorkNameState string
-
-// MyWorkNames defines model for MyWorkNames.
-type MyWorkNames struct {
-	// Now garam's present time, which the times beside it are of.
-	Now   time.Time    `json:"now"`
-	Works []MyWorkName `json:"works"`
 }
 
 // Notifications Which desktop notifications are raised.
@@ -12051,52 +11970,6 @@ type WorkItemList struct {
 	Items []WorkItem `json:"items"`
 }
 
-// WorkName One named work of a bot of the PC. A work with no name is not sent.
-type WorkName struct {
-	// Bot The bot's GRN.
-	Bot string `json:"bot"`
-
-	// EndedSecondsAgo How long before this request it ended; absent while it runs.
-	EndedSecondsAgo *int64 `json:"endedSecondsAgo,omitempty"`
-
-	// Id Drawn at random by the PC, and derived from nothing.
-	Id string `json:"id"`
-
-	// Name The name the bot gave the work, one line. garam leaves out every character that draws nothing (a control or format character, a private or unassigned code point, a variation selector, a filler drawn as a blank, U+2800), and keeps no entry of a name with nothing left.
-	Name string `json:"name"`
-
-	// StartedSecondsAgo How long before this request the work began.
-	StartedSecondsAgo int64         `json:"startedSecondsAgo"`
-	State             WorkNameState `json:"state"`
-}
-
-// WorkNameState defines model for WorkName.State.
-type WorkNameState string
-
-// WorkNamesReport defines model for WorkNamesReport.
-type WorkNamesReport struct {
-	// All True where `changes` replaces all that garam holds of the PC.
-	All *bool `json:"all,omitempty"`
-
-	// Changes The works that came, changed or ended. With `all`, those the PC has, up to 200: the running ones first, then the latest ended.
-	Changes *[]WorkName `json:"changes,omitempty"`
-
-	// Removed The `id`s of works to take back, as those of a deleted chat are.
-	Removed *[]string `json:"removed,omitempty"`
-
-	// Revision The PC's count of its changes: with `changes` or `removed`, the count these make it; with `all`, the one it is at.
-	Revision int64 `json:"revision"`
-}
-
-// WorkNamesState defines model for WorkNamesState.
-type WorkNamesState struct {
-	// Refused The GRNs of the bots the caller does not own, whose entries were not kept.
-	Refused []string `json:"refused"`
-
-	// Revision The revision garam holds of the PC; 0 where it holds none.
-	Revision int64 `json:"revision"`
-}
-
 // WorkState defines model for WorkState.
 type WorkState string
 
@@ -12588,12 +12461,6 @@ type ListMyWebhookRequestsParams struct {
 type ListMyWebhooksParams struct {
 	// Pc The PC's own ID, as `declarePersonalBot` gave it.
 	Pc ErrandPC `form:"pc" json:"pc"`
-}
-
-// ListMyWorkNamesParams defines parameters for ListMyWorkNames.
-type ListMyWorkNamesParams struct {
-	// Bot The GRN of one bot; absent is every bot of the caller's.
-	Bot *string `form:"bot,omitempty" json:"bot,omitempty"`
 }
 
 // ListOrgsParams defines parameters for ListOrgs.
@@ -13330,9 +13197,6 @@ type ReceiveAppleNotificationJSONRequestBody = AppleNotification
 // OauthFormCallbackFormdataRequestBody defines body for OauthFormCallback for application/x-www-form-urlencoded ContentType.
 type OauthFormCallbackFormdataRequestBody = OAuthFormCallback
 
-// SpendChatSignOutJSONRequestBody defines body for SpendChatSignOut for application/json ContentType.
-type SpendChatSignOutJSONRequestBody = ChatSignOutSpend
-
 // RequestDeviceCodeFormdataRequestBody defines body for RequestDeviceCode for application/x-www-form-urlencoded ContentType.
 type RequestDeviceCodeFormdataRequestBody = DeviceCodeRequest
 
@@ -13452,9 +13316,6 @@ type AddMySignInJSONRequestBody = SignInAddition
 
 // PutMyWebhookJSONRequestBody defines body for PutMyWebhook for application/json ContentType.
 type PutMyWebhookJSONRequestBody = WebhookPut
-
-// ReportMyWorkNamesJSONRequestBody defines body for ReportMyWorkNames for application/json ContentType.
-type ReportMyWorkNamesJSONRequestBody = WorkNamesReport
 
 // CreateOrgJSONRequestBody defines body for CreateOrg for application/json ContentType.
 type CreateOrgJSONRequestBody = OrganizationCreate
@@ -14112,12 +13973,6 @@ type ServerInterface interface {
 	// OauthFormCallback Take a provider's answer posted by form and continue it as the `GET` callback.
 	// (POST /v1/auth/callback/{provider})
 	OauthFormCallback(w http.ResponseWriter, r *http.Request, provider Provider)
-	// BeginChatSignOut Ask for the way a sign-out reaches the chat's origin.
-	// (POST /v1/auth/chat-sign-out)
-	BeginChatSignOut(w http.ResponseWriter, r *http.Request)
-	// SpendChatSignOut Spend the value of a sign-out for one session of the chat.
-	// (POST /v1/auth/chat-sign-out/spend)
-	SpendChatSignOut(w http.ResponseWriter, r *http.Request)
 	// RequestDeviceCode Start a device sign-in for the CLI.
 	// (POST /v1/auth/device)
 	RequestDeviceCode(w http.ResponseWriter, r *http.Request)
@@ -14421,12 +14276,6 @@ type ServerInterface interface {
 	// ReplaceMyWebhookSecret Put a new secret in the place of a webhook's.
 	// (POST /v1/me/webhooks/{automation}/secret)
 	ReplaceMyWebhookSecret(w http.ResponseWriter, r *http.Request, automation WebhookAutomation)
-	// ListMyWorkNames List the names the works of the caller's own bots have.
-	// (GET /v1/me/work-names)
-	ListMyWorkNames(w http.ResponseWriter, r *http.Request, params ListMyWorkNamesParams)
-	// ReportMyWorkNames Tell the names the bots of the caller's PC gave their works.
-	// (PUT /v1/me/work-names)
-	ReportMyWorkNames(w http.ResponseWriter, r *http.Request)
 	// ListOrgs List organizations the caller belongs to.
 	// (GET /v1/orgs)
 	ListOrgs(w http.ResponseWriter, r *http.Request, params ListOrgsParams)
@@ -16024,34 +15873,6 @@ func (siw *ServerInterfaceWrapper) OauthFormCallback(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.OauthFormCallback(w, r, provider)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// BeginChatSignOut operation middleware
-func (siw *ServerInterfaceWrapper) BeginChatSignOut(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.BeginChatSignOut(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// SpendChatSignOut operation middleware
-func (siw *ServerInterfaceWrapper) SpendChatSignOut(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.SpendChatSignOut(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -18924,53 +18745,6 @@ func (siw *ServerInterfaceWrapper) ReplaceMyWebhookSecret(w http.ResponseWriter,
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ReplaceMyWebhookSecret(w, r, automation)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ListMyWorkNames operation middleware
-func (siw *ServerInterfaceWrapper) ListMyWorkNames(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params ListMyWorkNamesParams
-
-	// ------------- Optional query parameter "bot" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "bot", r.URL.Query(), &params.Bot, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "bot"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
-		}
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListMyWorkNames(w, r, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ReportMyWorkNames operation middleware
-func (siw *ServerInterfaceWrapper) ReportMyWorkNames(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ReportMyWorkNames(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -34339,8 +34113,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/callback/{provider}", wrapper.OauthFormCallback)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/apple/notifications", wrapper.ReceiveAppleNotification)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/logout", wrapper.Logout)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/chat-sign-out", wrapper.BeginChatSignOut)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/chat-sign-out/spend", wrapper.SpendChatSignOut)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/providers", wrapper.ListProviders)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/password/register", wrapper.RegisterPassword)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/password/login", wrapper.LoginPassword)
@@ -34511,8 +34283,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/switch-off", wrapper.GetBotSwitch)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/switch-off", wrapper.SwitchOffBot)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/runner", wrapper.ReportMyRunner)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/work-names", wrapper.ListMyWorkNames)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/work-names", wrapper.ReportMyWorkNames)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/remote", wrapper.GetMyRemote)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/remote/lists", wrapper.BeginMyRemoteList)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/remote/lists/{list}/entries", wrapper.ListMyRemoteEntries)

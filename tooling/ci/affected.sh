@@ -31,6 +31,11 @@
 # the slow checks do not run, theirs and every suite on this repository's
 # images are left out, to run on `dev` after the merge (ci.md §What runs
 # before and after a merge).
+# AFFECTED_SCREENS names the modules that draw screens in a browser.
+# Where a file one of them ships or its browser suite changes, or
+# pnpm-lock.yaml, which moves what they draw with, their suites do not
+# wait for dev: a screen that breaks them breaks them for every pull
+# request after it.
 # AFFECTED_OUTPUT, when set, names a file the selection is appended to
 # in the form GitHub Actions reads from $GITHUB_OUTPUT, each a JSON list:
 #   ci            the jobs that run the selected modules' gates, each the
@@ -79,6 +84,7 @@ test -f "$table" || { echo "affected: $table not found — run from the reposito
 own_job=${AFFECTED_OWN_JOB:-platform policy platform-web}
 image_group=${AFFECTED_IMAGE_GROUP:-console site}
 joined=${AFFECTED_JOINED:-site-web}
+screen_modules=${AFFECTED_SCREENS:-platform-web site-web}
 scratch_output=$(mktemp)
 trap 'rm -f "$scratch_output"' EXIT INT TERM
 
@@ -107,6 +113,9 @@ for m in $own_job; do
 	listed "$m" || fail "AFFECTED_OWN_JOB names $m, and $table lists no such module"
 done
 listed "$joined" || fail "AFFECTED_JOINED names $joined, and $table lists no such module"
+for m in $screen_modules; do
+	listed "$m" || fail "AFFECTED_SCREENS names $m, and $table lists no such module"
+done
 for path in $(printf '%s\n' "$rows" | awk '{for (i = 2; i <= NF; i++) print $i}'); do
 	test -e "$path" || fail "$table names $path, which does not exist"
 done
@@ -231,6 +240,8 @@ ROWS
 # fast gate. locked is set where pnpm-lock.yaml changed, and unlocked
 # then holds the modules selected without it.
 changed='' locked='' unlocked=''
+# screens is set once what a screen is drawn from changed.
+screens=''
 
 every=${AFFECTED_EVERY:-}
 full=${every:-${AFFECTED_FULL:-}}
@@ -249,6 +260,11 @@ if test -z "$every"; then
 		m="$(module_of "$f")"
 		if test -n "$m" && test "$(test_kind "$f" "$m")" = unit; then continue; fi
 		test -n "$m" && test "$(test_kind "$f" "$m")" = suite || built=1
+		case $f in
+		*.md) ;;
+		pnpm-lock.yaml) screens="$f" ;;
+		*) case " $screen_modules " in *" ${m:-none} "*) screens="$f" ;; esac ;;
+		esac
 		if test "$f" = pnpm-lock.yaml; then
 			locked=1
 		elif root_file "$f"; then
@@ -280,6 +296,8 @@ if test -n "$every"; then
 	locked=''
 fi
 test -z "$full" || echo "affected: the slow checks run — $full"
+test -z "$screens" || test -n "$full" \
+	|| echo "affected: the browser suites run before the merge — screen changed ($screens)"
 
 # A module selected whole needs no line for its gate.
 for m in $modules; do
@@ -316,6 +334,9 @@ for m in $modules; do
 			slow=''
 			case " $stack " in *' backend-up '*) slow=1 ;; esac
 			case " $AFFECTED_DEFER " in *" $m "*) slow=1 ;; esac
+			if test -n "$screens"; then
+				case " $screen_modules " in *" $m "*) slow='' ;; esac
+			fi
 			if test -n "$slow"; then
 				echo "affected: $target of $m waits for dev"
 				continue

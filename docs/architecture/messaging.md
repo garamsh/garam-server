@@ -324,11 +324,12 @@ for its identifier and bound to its place.
   (`org_messages.request_id`): the sender's app makes it up for the one
   message, and it holds none of what was written.
 - Which columns are sealed, and what each is bound to, is stated by the
-  list `sealedTables`
-  (`platform/internal/document/postgres/resealing.go`), which the pass
-  that seals, the rotation, `garam cowork unseal --messages` and `garam
-  cowork check` go over. A test reads the schema and fails for a sealed
-  column that is not in it.
+  list each owner gives the passes
+  (`platform/internal/seal/postgres/tables.go` for the base,
+  `platform/internal/document/postgres/sealed_tables.go` for the
+  Cowork), which the pass that seals, the rotation, `garam cowork unseal
+  --messages` and `garam cowork check` go over. A test reads the schema
+  and fails for a sealed column that is not in them.
 
 ## A bot's mailbox
 
@@ -529,6 +530,9 @@ garam's `lib/card`.
   it is answered on the task, and `TaskAnswered`
   (`platform/internal/chat/postgres/cards.go`) says the answer in the
   chat in that transaction.
+  Decided, not built: a card is about no task, and a task's question is
+  shown with its task
+  ([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)).
 
 ## Enrollment does not confer message trust
 

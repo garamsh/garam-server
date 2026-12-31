@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import {
+  AUTH_WORDS,
   AuthCard,
+  AuthTitle,
   LAPSED,
   SignInMethods,
   getSession,
@@ -54,6 +56,9 @@ type Params = Record<string, string | string[] | undefined>;
  * the host a person signs in on. `add` and `remove` name the way the page
  * opens on, coming back from a provider or from signing in again, and
  * change nothing. Somebody signed out signs in first and comes back.
+ * `shown` names the account the screen that led here was drawn for: where
+ * the browser is signed in as another, the page stops at saying so.
+ * `account` is the one the app named, to go back to the console with.
  */
 export default async function SignInMethodsPage({
   searchParams,
@@ -69,6 +74,16 @@ export default async function SignInMethodsPage({
     );
   }
   const { user, signIns, providers, held } = read;
+  const kept = keptOf(params);
+  if (kept.shown !== undefined && kept.shown !== user.grn) {
+    return (
+      <OtherAccount
+        nickname={user.nickname}
+        app={kept.account}
+        locale={locale}
+      />
+    );
+  }
   return (
     <AuthCard>
       <SignInMethods
@@ -84,10 +99,58 @@ export default async function SignInMethodsPage({
           providers,
           held,
         )}
+        kept={kept}
         locale={locale}
       />
     </AuthCard>
   );
+}
+
+function OtherAccount({
+  nickname,
+  app,
+  locale,
+}: {
+  nickname: string;
+  app?: string;
+  locale: Locale;
+}) {
+  const words = AUTH_WORDS[locale];
+  const query =
+    app === undefined ? "" : `?${new URLSearchParams({ account: app })}`;
+  return (
+    <AuthCard>
+      <AuthTitle>{words.otherAccount}</AuthTitle>
+      <p className="mt-2 text-muted-foreground wrap-anywhere">
+        {words.account(nickname)}
+      </p>
+      <p className="mt-5 text-center">
+        {/* The console's own page, which the proxy sends it on to. */}
+        <a
+          href={`/console/account${query}`}
+          className="underline underline-offset-4"
+        >
+          {words.backToAccount}
+        </a>
+      </p>
+    </AuthCard>
+  );
+}
+
+/** A user's GRN, as `GET /v1/me` answers it. */
+const USER_GRN = /^grn:root\/iam\/user\/[a-z0-9-]{1,64}$/;
+
+/** The accounts the address names; a value that is not one is dropped. */
+function keptOf({ shown, account }: Params): {
+  shown?: string;
+  account?: string;
+} {
+  const grn = (value: Params[string]) =>
+    typeof value === "string" && USER_GRN.test(value) ? value : undefined;
+  return {
+    ...(grn(shown) !== undefined && { shown: grn(shown) }),
+    ...(grn(account) !== undefined && { account: grn(account) }),
+  };
 }
 
 async function readMethods() {
@@ -110,13 +173,18 @@ async function readMethods() {
 }
 
 /** Signing in, and back to this page as `params` opened it. */
-function signingIn({ add, remove }: Params): string {
-  const query = isKnown(add)
-    ? `?add=${add}`
-    : isKnown(remove)
-      ? `?remove=${remove}`
-      : "";
-  return withReturnPath("/login", SIGN_IN_METHODS_PATH + query);
+function signingIn(params: Params): string {
+  const { add, remove } = params;
+  const query = String(
+    new URLSearchParams({
+      ...(isKnown(add) ? { add } : isKnown(remove) ? { remove } : {}),
+      ...keptOf(params),
+    }),
+  );
+  return withReturnPath(
+    "/login",
+    query === "" ? SIGN_IN_METHODS_PATH : `${SIGN_IN_METHODS_PATH}?${query}`,
+  );
 }
 
 /** What the page's address opens it on. */

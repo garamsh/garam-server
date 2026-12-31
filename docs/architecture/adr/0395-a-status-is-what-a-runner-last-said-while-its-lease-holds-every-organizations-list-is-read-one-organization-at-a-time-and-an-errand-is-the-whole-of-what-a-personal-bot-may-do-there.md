@@ -4,7 +4,11 @@
 > one participant at a time) and ADR-0280 (its three statuses); adds to ADR-0374, to
 > ADR-0381, and to ADR-0368, whose personal bot acts for no question
 > here; superseded in part by ADR-0396 (decision 3's one report for a
-> process that hosts several bots)
+> process that hosts several bots); decisions 7, 9, 11 to 14 and 16
+> superseded in part by
+> [ADR-0467](./0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
+> (the task is no page, and the lists of tasks and notices are one
+> Inbox; not built)
 > Date: 2026-12-23
 
 The server's side of garam ADR-0398, which holds what the owner decided:

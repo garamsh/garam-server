@@ -1,11 +1,11 @@
 // The words of the permissions screens (rules, their versions and
 // trials), in English. Merged into `en` in en.ts.
 export const permissionsEn = {
-  "permissions.pageTitle": "Permissions — garam",
-  "permissions.new.pageTitle": "New rule — garam",
+  "permissions.pageTitle": "Permissions — garam console",
+  "permissions.new.pageTitle": "New rule — garam console",
   "permissions.new.denied": "You do not have permission to create rules",
-  "permissions.page.pageTitle": "Rule — garam",
-  "permissions.newVersion.pageTitle": "Edit rule — garam",
+  "permissions.page.pageTitle": "Rule — garam console",
+  "permissions.newVersion.pageTitle": "Edit rule — garam console",
   "permissions.link.role.owner": "Owner",
   "permissions.link.role.botOwner": "Bot owner",
   "permissions.link.role.admin": "Admin",
@@ -371,6 +371,9 @@ export const permissionsEn = {
   "permissions.action.iam:project.member-remove": "Remove project members",
   "permissions.action.iam:project.read": "See projects",
   "permissions.action.iam:project.update": "Change projects",
+  "permissions.action.iam:task.errand": "Ask a bot to do a task",
+  "permissions.action.iam:task.read": "See tasks",
+  "permissions.action.iam:task.write": "Give and change tasks",
   "permissions.action.iam:work.give": "Give work",
   "permissions.action.iam:work.read": "See work",
   "permissions.action.iam:work.update": "Change work",

@@ -1,0 +1,5 @@
+# The remote devices turned on by a string, which says neither everyone
+# nor which accounts.
+# expects: a list of account GRNs
+api:
+  remoteDevices: grn:root/iam/user/usr-0

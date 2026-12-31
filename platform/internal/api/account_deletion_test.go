@@ -355,7 +355,7 @@ func TestAccountErasing_IsNotSignedInTo(t *testing.T) {
 // TestAccountClosing_ReachesNoOtherRoute calls every operation of the
 // specification with the session of an account being deleted: each that
 // takes a session refuses it as closing, but the three on the deletion and
-// the two of signing out. What a bot alone calls finds no credential of a bot, and
+// signing out. What a bot alone calls finds no credential of a bot, and
 // a phone's notification extension no reader token. The
 // two of userinfo are the issuer's, whose tests hold them.
 func TestAccountClosing_ReachesNoOtherRoute(t *testing.T) {
@@ -364,7 +364,7 @@ func TestAccountClosing_ReachesNoOtherRoute(t *testing.T) {
 	f.deletable()
 	cookie := f.sessionCookieFor(t, "ada", "Ada")
 	f.erase(t, userGRNOf("ada"))
-	open := []string{"getMyDeletion", "requestMyDeletion", "cancelMyDeletion", "logout", "beginChatSignOut", "getUserInfo", "postUserInfo"}
+	open := []string{"getMyDeletion", "requestMyDeletion", "cancelMyDeletion", "logout", "getUserInfo", "postUserInfo"}
 	bodies := map[string]string{"setOperatorControlEndpoint": `{"url":"https://control.example"}`}
 	unbuilt := unbuiltOperations(t)
 	for _, op := range spectest.Operations(t, garamapi.OpenAPI, map[string]string{

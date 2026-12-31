@@ -229,7 +229,7 @@ func TestAppStore_ACreationWaitingOnTheInstallationCountsTheInstanceCommittedMea
 		}()
 	}
 	require.Eventually(t, func() bool {
-		return countRows(t, p, `SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'`) >= racers
+		return queuedCount(t, p, held) >= racers
 	}, 10*time.Second, 20*time.Millisecond, "every racer waits on the held row")
 	first, err := app.NewInstance(installation, scopedGRN("acme", "user", "ada"), app.DetailsPatch{})
 	require.NoError(t, err)

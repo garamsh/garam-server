@@ -272,9 +272,20 @@ spec:
             - name: GARAM_ACCOUNT_DELETION
               value: "true"
             {{- end }}
-            {{- if .Values.api.remoteDevices }}
+            {{- with .Values.api.remoteDevices }}
             - name: GARAM_REMOTE_DEVICES
+              {{- if kindIs "bool" . }}
               value: "true"
+              {{- else if kindIs "slice" . }}
+              {{- range . }}
+              {{- if not (hasPrefix "grn:root/iam/user/" (toString .)) }}
+              {{- fail "api.remoteDevices lists accounts by their grn:root/iam/user/ GRNs alone" }}
+              {{- end }}
+              {{- end }}
+              value: {{ join "," . | quote }}
+              {{- else }}
+              {{- fail "api.remoteDevices is false, true or a list of account GRNs" }}
+              {{- end }}
             {{- end }}
             {{- if .Values.api.photoUploads }}
             - name: GARAM_PHOTO_UPLOADS

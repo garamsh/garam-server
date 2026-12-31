@@ -1212,6 +1212,9 @@ is not carries its body, which the platform reads and does not relay: it
 answers `documentRule` where writing that sharing setting again gives the
 same text
 ([ADR-0464](./adr/0464-a-list-says-what-a-sharing-settings-rule-covers-where-choices-cannot.md)).
+`getIamPolicy` answers the same `documentRule`, read from the default
+version by the same code, to a reader the service answers that version
+to.
 It and `GetPolicy` also
 answer a guardrail or a permit as choices, a document's included, and
 the one resource its head names, read once per process for each text
@@ -1379,6 +1382,15 @@ decides where each part is read.
   and where there are more no page is covered. It learns of one by
   `AnyPolicyDecides`, a yes or a no that the policy service gives the
   platform alone and that no route passes on.
+- **Decided, not built: a task has actions of its own**
+  ([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
+  decisions 8 to 10). `iam:task.read`, `iam:task.write` and
+  `iam:task.errand` are asked of the organization, and who is in the task
+  decides the rest, an administrator like anybody. The four roles hold
+  the first two, and the worker not the third. A forbid of a
+  document action that reaches every page is written again for tasks
+  before they open, and one on a page or a folder is not. An errand's
+  token takes the first two for its own task alone.
 - **What a bot's seat gives the next bot is asked of who confirms it**
   ([ADR-0393](./adr/0393-a-bot-seat-is-a-row-of-its-own-whose-terms-are-kept-by-version-and-whose-bot-is-a-registration-and-leaving-ends-a-registration-instead-of-deleting-it.md)
   decision 5). Each entry is asked by the question its own route asks,
@@ -1402,6 +1414,37 @@ decides where each part is read.
   `iam:bot.permit` and all that its switches' acts ask.
 
 ## A bot on the browser-facing listener
+
+**Decided, not built: a bot manages its organization by permission
+alone**
+([ADR-0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)).
+
+- The managing routes read their caller by one function: a person's
+  session, or a bot with its owner from a delegated token. An errand's
+  token and a registered bot's own credential are refused.
+- Every question is asked of the owner and the bot, the writes of the
+  policy service and the evidence of a role among them.
+- Who gives a role, a place in a team or project that holds one, or a
+  permit, is asked for it by role, a person as a bot. Where a permit
+  names the team, or a machine's identity holds something, it is enough
+  to be permitted that already. Who a guardrail is on, by its conditions
+  as by its names, does not loosen it but by the owner's role.
+- For an organization's bot who asked is a third the question is asked
+  of, in a chat, on a task and in an automation, for a read as for a
+  change. garam finds them by the turn or task it handed out.
+- `iam:org.invite`, `iam:policy.attach` and `iam:org.update` are divided
+  so that inviting, a member's role, suspending, removing, a team's
+  grant, a role link, connections, the trust policy and plugins are
+  given apart. A version of a policy stored before is asked as before.
+- What is the owner's (`iam:org.delete`) is asked with the permits left
+  out and takes a session alone.
+- The question and the write are one step under the organization's lock,
+  with the count of ADR-0392 decision 5. It waits for the marks of the
+  memberships it rests on and for no page's, and what takes a right away
+  waits for none.
+
+This replaces, for what manages an organization, what ADR-0123 decided
+below.
 
 **Unbuilt.** The api server admits a session alone today and refuses
 a non-member before it asks.

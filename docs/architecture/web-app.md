@@ -391,14 +391,18 @@ starts a chat and, while folded, a dot where any conversation is unread
 [ADR-0389](./adr/0389-an-unread-chat-is-a-dot-and-a-new-chat-is-chosen-in-a-dialog.md);
 below 768 pixels the sidebar is a sheet behind a button in a top bar). `shell-menu.ts` places
 each section in an entry: Bots holds Bots and Registered bots, People
-holds Members, Products holds Products, and Admin, one level deep, lists Overview, then under four headings People
-(Members, Teams), Access (Permissions, Access log), Running (Connectors)
-and Organization (Settings). A section that is a view of another
+holds Members and Products holds Products. The screens that manage the
+organization are the garam console's, a menu apart from the work app's
+([ADR-0466](./adr/0466-the-screens-that-manage-an-organization-are-the-garam-console-a-menu-apart-from-the-work-apps.md)):
+Members, Permissions, Access log, Connectors, Skills, Products and
+General, with the organization chosen at its top and the way back to the
+app at its foot (`_components/console-menu.tsx`). A section that is a view of another
 has no row of its own and marks its parent's: Registered bots is
 Members' Bots chip and Projects is Permissions'. A pressed row is marked
 at once and a screen's loading skeleton
 shows after 300 ms.
-Admin is shown only once the caller's role reads owner or admin. The
+A member who manages nothing is offered no console and finds the
+organization's products in the settings. The
 org-scoped sections are declared in one place,
 `platform-web/src/app/console/_components/navigation.ts`, where
 `CONSOLE_SECTIONS` names the
@@ -407,6 +411,14 @@ there, a place in `shell-menu.ts` and a route folder. Chat,
 Products and the Store are not entries: the platform has no API for them
 (§Not established). Overview's Recent lists the audit's records with the organization's
 events, and its header mails every member ([ADR-0282](./adr/0282-an-organization-lists-what-happened-in-it-beyond-the-audit-an-administrator-mails-every-member-and-reads-every-registered-bots-access-log-in-one-call.md)). A member reads that mail on the Mail screen below People, which asks for no permission of its own ([ADR-0308](./adr/0308-a-member-reads-the-mail-an-administrator-sent-to-every-member-in-the-desktop-inbox-as-a-notification-and-in-a-console-screen-under-people.md)).
+
+**Decided, not built: the web draws no task and no Inbox**
+([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
+decision 21, garam ADR-0475). Both screens, the menu's number and what
+Cowork's pages draw of tasks go in the release that moves the tasks,
+and nothing takes their place here: they are the desktop's and the
+phone's. The garam console stays and has the switch that turns Cowork
+off. The rest of this section is what there is until then.
 
 A task is a Cowork page with an assignee and a state (garam ADR-0377),
 read and written over the server's task routes in
@@ -441,6 +453,10 @@ their loading boundaries draw it while the server is asked, so it is
 there even after a refresh dropped the router's screens. A read that
 failed is not held. Where garam did not answer, what was held is shown
 under a line that says so; where it refused, nothing held is shown.
+What was held and the screen the server then answers are drawn in one
+place under the section's layout (`_components/screen-host.tsx`), so
+the second updates the first: a box being written in keeps its focus,
+its words and a syllable still being composed.
 
 A list is left out of the menu and the palette where the server
 denies the caller every one of its reads. The organization's layout
@@ -618,12 +634,34 @@ the CLI in as. Approve, its one primary action, or Deny sends
 `POST /v1/auth/device/approval` on the person's session (ADR-0120), and
 a code garam holds nothing pending for is said beside it. No read
 answers a pending code's client name, so the page names none.
-`/console/sessions`, reached from the user menu, lists the person's
-browser and CLI sessions (`GET /v1/me/sessions`) with when each signed in
-and expires, marks the one the page was opened on, and revokes any
-after a confirmation (`DELETE /v1/me/sessions/{session}`). Revoking the
-current one signs that browser out. garam records no last use, so none
-is shown. The page ends with deleting the account (garam ADR-0420): its
+`/console/settings/profile`, reached from the user menu, lists the
+person's browser and CLI sessions (`GET /v1/me/sessions`) with when each
+signed in and expires, marks the one the page was opened on, and revokes
+any after a confirmation (`DELETE /v1/me/sessions/{session}`). Revoking
+the current one signs that browser out. garam records no last use, so
+none is shown.
+
+`/console/account` is the account screen that stays when the web's
+screens for members go
+([garam ADR-0476](https://github.com/garamsh/garam/blob/14262b7b13e8b6a7aab2d59ebd480da72b5fe7a0/docs/architecture/adr/0476-the-web-keeps-the-console-alone-of-its-screens-for-work-and-an-organization-is-managed-there-alone.md)):
+the ways to sign in, the password and deleting the account. The app
+opens `/console/sessions`, which leads there with its query. `?account=`
+is the app's user GRN: where the browser is signed in as another user,
+the screen says so, names the account it is signed in as, holds every
+change and offers signing in again, which comes back with the value. A
+value that is not a user's GRN is as none, and no value decides what a
+person may do.
+
+A change is made to no other account than the one its screen was drawn
+for, since another tab may sign the browser in to another. The deletion
+and the password forms post that account, and nothing is done where the
+session is another's or cannot be read. The links to `/sign-in-methods`
+name it as `shown`, where that page stops at saying whose the browser
+is; `account` rides along for the way back to `/console/account`. What
+the screen could not read it says where it would stand. `/console/in-app` says a removed screen's work is done in
+the app and links the download; no address leads to it yet.
+
+Both screens end with deleting the account (garam ADR-0420): its
 button signs the person in again, `/auth/sign-in?again=1`, which asks
 the issuer for `prompt=login`, and the dialog opens on the page they
 come back to. It says what happens to what, or names the organizations
@@ -1075,9 +1113,9 @@ server. The console takes no such call for a screen:
 
 The boundary is as much of the responsibility as the contents.
 
-- **Not the chat with a PC's bots.** Decided and not built: it has an
-  origin, a build and a server of its own
-  ([ADR-0460](./adr/0460-the-chat-with-a-pcs-bots-is-served-by-a-server-of-its-own-and-its-session-is-a-kind-that-only-the-remote-routes-read.md)).
+- **Not the chat with a PC's bots.** It is used from the desktop and
+  phone apps, and there is no screen for it in a browser
+  ([ADR-0468](./adr/0468-employees-reach-their-bots-from-the-desktop-and-phone-apps-and-no-browser-is-a-device.md)).
 
 - **No authorization decision; it asks the server instead.**
   `platform-web/src/proxy.ts` sends a request to `/console/*` carrying

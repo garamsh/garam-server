@@ -74,7 +74,7 @@ export const prefsEn = {
   "prefs.notifyChats": "Chats",
   "prefs.notifyFaults": "Bot problems",
   "prefs.older": "Show older records",
-  "prefs.organization": "Organization settings",
+  "prefs.organization": "Organization",
   "prefs.organizationName": "Name",
   "prefs.organizationSection": "Organization",
   "prefs.organizations": "Organizations",

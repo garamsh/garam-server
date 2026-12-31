@@ -24,13 +24,10 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
-	botworkpg "github.com/garamsh/garam-server/platform/internal/botwork/postgres"
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	appconn "github.com/garamsh/garam-server/platform/internal/connection"
-	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
-	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	dpoppg "github.com/garamsh/garam-server/platform/internal/dpop/postgres"
 	"github.com/garamsh/garam-server/platform/internal/health"
@@ -52,6 +49,8 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
+	"github.com/garamsh/garam-server/platform/internal/seal"
+	sealpg "github.com/garamsh/garam-server/platform/internal/seal/postgres"
 	"github.com/garamsh/garam-server/platform/internal/watch"
 	watchpg "github.com/garamsh/garam-server/platform/internal/watch/postgres"
 	connectionspec "github.com/garamsh/garam/bot/api/cluster-connection/v1alpha1"
@@ -190,7 +189,7 @@ func serveMachine(cmd *cobra.Command) error {
 		obs.logger.Warn("availability sweep failed", slog.String("error", err.Error()))
 	})
 
-	spaceKeys := documentpg.NewKeySpace(pool, keyring)
+	spaceKeys := sealpg.NewKeySpace(pool, keyring)
 
 	// A bot whose declaration went polls its chat no more, so its open
 	// turns are ended with a notice by a sweep instead (ADR-0364).
@@ -312,7 +311,7 @@ type MachineConfig struct {
 	Delivery message.Config
 	// SpaceKeys are the organizations' keys, which seal and open what
 	// people and bots write to bots. It is required.
-	SpaceKeys *documentpg.KeySpace
+	SpaceKeys *sealpg.KeySpace
 	// Decisions is the policy service, which decides every message
 	// the listener accepts inside an organization (ADR-0321), and, read
 	// current, the operations a hosted operator reads back and the
@@ -544,15 +543,6 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 	}
 	handler := http.Handler(mux)
 	return obs.machineServer(identityTokens{operators: operatorStore, bots: recordStore, instances: appStore}, evidence, cfg.Certificate, handler), nil
-}
-
-// workNameKeys seals the names PC bots gave their works, or refuses
-// every call where no root key is named.
-func workNameKeys(pool *pgxpool.Pool, keys *seal.Keyring) botworkpg.KeySpace {
-	if keys == nil {
-		return botworkpg.Keyless()
-	}
-	return documentpg.New(pool, nil, keys).Scoped(seal.WorkNames)
 }
 
 // serviceTokens is issuer as what signs a bot's token for an app's

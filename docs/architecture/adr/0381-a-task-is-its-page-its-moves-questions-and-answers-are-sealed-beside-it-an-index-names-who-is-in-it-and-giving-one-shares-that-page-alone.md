@@ -1,6 +1,10 @@
 # ADR 0381: A task is its page, its moves, questions and answers are sealed beside it, an index names who is in it, and giving one shares that page alone
 
-> Status: accepted, decision 6 superseded in part by ADR-0434; builds garam's ADR-0377 on the platform, supersedes
+> Status: superseded by
+> [ADR-0467](./0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
+> (not built; until it is, a task is as here); before that decision 6
+> superseded in part by ADR-0434; builds garam's ADR-0377 on the
+> platform, supersedes
 > ADR-0380 decision 10 in part;
 > added to by
 > [ADR-0395](./0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)

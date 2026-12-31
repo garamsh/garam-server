@@ -648,13 +648,13 @@ func TestOperatorKey_AnImmediateRotationWaitsForAnExchangeAlreadyHoldingTheKey(t
 		token, err := svc.ExchangeAssertion(ctx, testSource, subject, signed, nil)
 		exchanged <- exchange{token, err}
 	}()
-	awaitLockWaiters(t, p, 1)
+	awaitLockWaiters(t, p, replica, 1)
 	rotated := make(chan error, 1)
 	go func() {
 		_, err := store.IssueKey(ctx, successor, operator.KeyRotationImmediate)
 		rotated <- err
 	}()
-	awaitLockWaiters(t, p, 2)
+	awaitLockWaiters(t, p, replica, 2)
 	require.NoError(t, replica.Rollback(ctx))
 
 	done := receive(t, exchanged)

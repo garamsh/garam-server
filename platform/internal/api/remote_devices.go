@@ -6,7 +6,6 @@ import (
 	"net/http"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
-	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/device"
 	"github.com/garamsh/garam/lib/remote"
 )
@@ -93,9 +92,12 @@ func (s *Server) ClaimMyRemoteDevice(w http.ResponseWriter, r *http.Request, pat
 		writeError(w, remoteRefused(remote.ErrClaim, "remote.claim"))
 		return
 	}
-	by := device.Claimant{Session: current.session.ID,
-		App: current.session.Key != "", Chat: current.session.Kind == authn.SessionChat}
-	_, err = s.remote.service.Claim(r.Context(), current.user.GRN, by, claim)
+	// A claim is an app's: no browser is a device (ADR-0468).
+	if current.session.Key == "" {
+		writeError(w, errNotAnApps)
+		return
+	}
+	_, err = s.remote.service.Claim(r.Context(), current.user.GRN, current.session.ID, claim)
 	if errors.Is(err, remote.ErrDeviceUnknown) || errors.Is(err, device.ErrNoList) {
 		err = device.ErrUnknownDevice
 	}
@@ -159,7 +161,7 @@ func (s *Server) LeaveRemote(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if leaving, err := signedOf(body); err == nil {
+	if leaving, err := signedOf(body); err == nil && s.remote.opensToLeaving(leaving) {
 		if _, _, _, err := s.remote.service.Leave(r.Context(), leaving); err != nil {
 			writeError(w, err)
 			return

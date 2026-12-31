@@ -1,6 +1,6 @@
 # What a deployment must give each garam process
 
-For each of the five images, what any deployment must provide and what
+For each of the four images, what any deployment must provide and what
 the process does with it, read off the source, so that a deployment that
 is not the Helm chart is written from this document.
 
@@ -29,7 +29,6 @@ ADR-0379, which follows the change that added it.
 - garam/server: migrate
 - garam/console
 - garam/site
-- garam/chat
 - garam/policy: serve and migrate
 - Public names
 - codehub as a caller
@@ -58,8 +57,7 @@ none of this onto any deployment kind.
   §What the binary enforces about key material, §Termination, §The
   migrate job and §Not established.
 - The chart deploys `garam/server`, `garam/console`, `garam/site` and
-  `garam/policy`, and `garam/chat` where `chat.enabled` is true: the
-  five images a release publishes
+  `garam/policy`: the four images a release publishes
   ([deployment-contract.md](./deployment-contract.md) §What it is).
 - Where a state of the code is unbuilt it is said so before it is
   described; nothing below describes a mechanism the source does not
@@ -88,13 +86,12 @@ none of this onto any deployment kind.
 | `garam migrate` | 2 | 0 | 0 |
 | `garam/console` | 2 (+3 image) | 0 | 1 |
 | `garam/site` | 4 (+3 image) | 0 | 1 |
-| `garam/chat` | 5 (+2 listeners) | 0 | 2 |
 | `policy serve` | 7 | 3 | 2 |
 | `policy migrate` | 1 | 0 | 0 |
 
 ## The images
 
-Five repositories, one tag per release
+Four repositories, one tag per release
 (`.github/workflows/release.yml`). Each is built from one
 Dockerfile under `deploy/local/`.
 
@@ -103,7 +100,6 @@ Dockerfile under `deploy/local/`.
 | `garam/server` | `Dockerfile` | `garam`, uid 10001 | `ENTRYPOINT ["garam"]` |
 | `garam/console` | `Dockerfile.web`, `APP=platform-web` | `node`, uid 1000 | `CMD ["node", "server.js"]` |
 | `garam/site` | `Dockerfile.web`, `APP=site-web` | `node`, uid 1000 | as the console |
-| `garam/chat` | `Dockerfile.chat`, on `garam/server`'s image | `garam`, uid 10001 | `CMD ["chat"]` |
 | `garam/policy` | `Dockerfile.policy` | `policy`, uid 10001 | `ENTRYPOINT ["policy"]` |
 
 - Sources: `deploy/local/Dockerfile:51-77`,
@@ -195,7 +191,7 @@ specification on one plaintext HTTP port, and `GET /metrics`,
 | `GARAM_MAIL_REPLY_TO` | no | no Reply-To header |
 | `GARAM_EMAIL_SIGN_UP` | no | off: no code is mailed and accounts are made with a username or a provider; true is refused at start without `GARAM_MAIL_SMTP_HOST` or `GARAM_API_TRUSTED_PROXIES` (`platform/internal/cli/mail.go`; §Turning on sign-up with an address) |
 | `GARAM_ACCOUNT_DELETION` | no | off: `PUT /v1/me/deletion` answers 403 and nothing is asked for; a deletion asked for before is read, taken back and carried out (§The release that deletes accounts) |
-| `GARAM_REMOTE_DEVICES` | no | off: the routes of a person's remote devices do not exist ([remote-devices.md](./remote-devices.md)). The chart sets it from `api.remoteDevices` |
+| `GARAM_REMOTE_DEVICES` | no | off: the routes of a person's remote devices do not exist ([remote-devices.md](./remote-devices.md)). `true` serves them to everyone, `false` to none, and the GRNs of accounts with commas between them to those alone; anything else stops the start. The chart sets it from `api.remoteDevices` |
 | `GARAM_REMOTE_PUSH_APNS_KEY_FILE`, `_KEY_ID`, `_TEAM_ID`, `_TOPIC`, `_ENVIRONMENT` | no | off: no iPhone is woken. All five or none: otherwise, or where one does not hold, the server logs an error and starts with no iPhone woken. The key file is owner-only, the environment `production` or `development`, and the api pods reach Apple's push service. The chart's `api.remotePush.apns` reads the key, its ID and the team's from one Secret (ADR-0450) |
 | `GARAM_REMOTE_PUSH_FCM_CREDENTIALS_FILE`, `_CREDENTIALS_TYPE`, `_PROJECT_ID` | no | off: no Android phone is woken. All three or none, and otherwise as for APNs: an error and no Android phone woken. The type is `external_account` or `service_account`, the file of that one and owner-only, and the api pods reach googleapis.com. The chart's `api.remotePush.fcm`, which takes a `tokenAudience` with an `external_account` (ADR-0450) |
 | `GARAM_DEFAULT_BOT_ENGINE` | no | `claude-code`: the engine a new bot is made with where its maker names none; a DNS label, refused at start otherwise. The chart sets it from `api.defaultBotEngine` (ADR-0437) |
@@ -641,20 +637,6 @@ image shape on port 3000.
   api is healthy (`deploy/local/docker-compose.yml:234-236`), which is
   that stack's choice. **Stop.** Not established.
 
-## garam/chat
-
-`garam chat` serves the chat's origin (ADR-0460). Its settings, what
-each is and which are required are in
-[deployment-contract.md](./deployment-contract.md), at `GARAM_CHAT_ORIGIN`;
-the image sets `GARAM_CHAT_FILES`.
-
-- **Files.** None beside the image's own. **Listeners, 2.**
-  `GARAM_HTTP_ADDR` (`:8080`), HTTP, plaintext, behind a TLS-terminating
-  proxy on a hostname of its own; `GARAM_METRICS_ADDR` (`:9090`),
-  `/healthz`, `/readyz` and `/metrics`.
-- **Calls.** The api at `GARAM_CHAT_API_URL`. No database and no store.
-- **Before start.** Nothing is read: the api is first asked at a sign-in.
-
 ## garam/policy: serve and migrate
 
 `policy serve` serves the policy contract over gRPC and HTTP on one
@@ -1061,7 +1043,8 @@ after which what they hold does not open.
 While a deployment is gone back to a release that has no
 `org_skill_versions` (before migration 000230), no space key is rotated
 either: that release seals none of its rows again, and the database
-refuses to delete the key they are under.
+refuses to delete the key they are under. The same holds of a release
+that has no `tasks` (before migration 000254).
 
 **A key that does not open.** `garam cowork status` ends its line with
 `does not open: data_loss`, and `serve api` logs `the sealing goes past

@@ -410,11 +410,7 @@ func (i *Issuer) RedeemCode(ctx context.Context, req CodeRequest) (ClientTokens,
 		if err != nil {
 			return ClientTokens{}, err
 		}
-		kind := authn.SessionBrowser
-		if client.Kind == ClientChat {
-			kind = authn.SessionChat
-		}
-		session, err = i.flow.codes.OpenOfSignIn(ctx, spent.SignIn, token, kind)
+		session, err = i.flow.codes.OpenOfSignIn(ctx, spent.SignIn, token)
 		switch {
 		case errors.Is(err, authn.ErrSessionNotFound):
 			return ClientTokens{}, ErrInvalidGrant

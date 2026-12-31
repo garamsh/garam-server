@@ -4,7 +4,7 @@ import { Check, Copy } from "lucide-react";
 import { useId } from "react";
 
 import { Button } from "@garam/design/ui/button";
-import { useCopy } from "@/hooks/use-copy";
+import { useCopy } from "@garam/design/hooks/use-copy";
 import { useTranslator } from "@/lib/messages/locale-context";
 import { cn } from "@garam/design/lib/class-names";
 

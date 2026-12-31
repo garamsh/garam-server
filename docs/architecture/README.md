@@ -320,7 +320,11 @@ on hosted runners.
   selected for it. The slow suites wait for `dev`: the platform's
   `integration` and `policy-service` and every suite on this
   repository's images (`AFFECTED_DEFER` in `ci.yml`, and the
-  `backend-up` stack). A pull request runs those it reaches when it
+  `backend-up` stack). The browser suites do not wait where a screen
+  changed: a file of `platform-web` or `site-web` other than a unit test
+  or a Markdown file, or `pnpm-lock.yaml`
+  ([ADR-0469](./adr/0469-a-change-to-a-screen-runs-the-browser-suites-before-the-merge.md)).
+  A pull request runs every slow suite it reaches when it
   carries the `full-ci` label or changes a path `affected.sh` names as
   sensitive: logins, permissions, secrets, data removed or moved, shapes
   hard to take back, isolation, and the pipeline itself. A draft runs
@@ -3033,7 +3037,7 @@ ADRs:
   a page and never manages one; no page change wakes a bot; the notices
   leave `listMyOrgMail`; builds garam's 0377; supersedes 0380 decision
   10 in part; superseded in part by ADR-0434 (a task under no page by a
-  bot its organization runs); accepted
+  bot its organization runs); superseded by 0467, not built
 - [0382](./adr/0382-a-clusters-bot-is-signed-a-token-for-garams-own-routes-by-the-issuers-identifier-and-a-listed-action-with-no-deployment-or-declared-service.md)
   — a cluster's bot asks a token for garam's own routes by the issuer's
   identifier, compared whole, with no app's deployment and no service
@@ -3244,7 +3248,8 @@ ADRs:
   under the organization's space key, streamed to the person of the
   conversation alone, and is stopped by them; the names a PC's bots give
   their works are sealed for their owner alone; the server's side of
-  garam ADR-0417; supersedes in part 0413; accepted, built
+  garam ADR-0417; supersedes in part 0413; superseded in part by 0472;
+  accepted, built
 - [0419](./adr/0419-the-server-gives-a-reply-the-message-it-quotes-and-gives-a-cluster-bot-the-quote-with-its-turn.md)
   — a page of chat messages gives a reply the message it quotes, and a
   cluster bot's turn carries it; the server's side of garam ADR-0418;
@@ -3300,6 +3305,7 @@ ADRs:
   — a task under no page by a bot its organization runs is managed by
   the one person whose chat turns it holds, who may make a page, and is
   refused with none or with two; supersedes 0381 decision 6 in part;
+  superseded in part by 0467;
   accepted, built
 - [0435](./adr/0435-a-write-a-session-cookie-authenticates-is-taken-from-its-own-origin-alone.md)
   — a write the session cookie authenticates is taken from its own origin
@@ -3355,6 +3361,7 @@ ADRs:
   — a pull request waits for the fast checks over what it reaches and
   `dev` runs the whole set; sensitive changes run it before the merge,
   and a release needs a commit it passed on; accepted, amended by 0459
+  and 0469
 - [0454](./adr/0454-the-landing-shows-the-desktops-work-in-steps-and-says-where-everything-is-kept.md)
   — the landing is the sentence and Download, the desktop's work in four
   steps drawn in HTML over the browser's own scroll, where everything is
@@ -3392,7 +3399,7 @@ ADRs:
 - [0460](./adr/0460-the-chat-with-a-pcs-bots-is-served-by-a-server-of-its-own-and-its-session-is-a-kind-that-only-the-remote-routes-read.md)
   — the chat with a PC's bots is served by `garam chat`, its session is a
   kind that only the remote routes read, and a sign-out elsewhere reaches
-  it by a value given for one use; accepted, not built
+  it by a value given for one use; superseded by 0468
 - [0461](./adr/0461-the-phone-apps-session-asks-for-the-deletion-of-its-account.md)
   — `/v1/me/deletion` takes the phone app's device session beside a
   browser's, its sign-in's ten minutes not renewed by a refresh; amends
@@ -3410,3 +3417,56 @@ ADRs:
   — a list says who a page-only share, a listed-only page and a bot's
   home cover, read by writing the setting again; amends 0462 decision 2;
   accepted, built
+- [0466](./adr/0466-the-screens-that-manage-an-organization-are-the-garam-console-a-menu-apart-from-the-work-apps.md)
+  — the screens that manage an organization are the garam console, a
+  menu apart from the work app's, offered to whoever manages it;
+  supersedes in part garam ADR-0427 (decision 1, the web) and amends
+  0387 decision 6; accepted, built
+- [0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
+  — garam's side of garam ADR-0475: every table has one owner in a list
+  a test reads, and a service imports the base and never the other way;
+  a task's head and text are sealed apart under the organization's space
+  key, and its people decide who reads it; one table of Inbox rows, each
+  what came and never changed, and a service's events taken once each; a
+  switch for each service; an erasure ends with every service's answer;
+  an organization's tasks are moved once, with the page's ID and only
+  the people who could read the page, the page untouched and a way back
+  until a task changes; supersedes 0381, and 0383, 0395, 0422 and 0434
+  in part; accepted, not built
+- [0468](./adr/0468-employees-reach-their-bots-from-the-desktop-and-phone-apps-and-no-browser-is-a-device.md)
+  — employees use the desktop and phone apps: the web chat is removed
+  and no browser becomes a device; supersedes 0460; accepted, built
+- [0469](./adr/0469-a-change-to-a-screen-runs-the-browser-suites-before-the-merge.md)
+  — a change to a screen of the console or the site runs the browser
+  suites before the merge; amends 0448; accepted, built
+- [0470](./adr/0470-a-task-keeps-a-row-for-each-change-that-says-who-made-it-when-and-to-which-parts-and-no-word-of-it.md)
+  — `task_changes`: a row for each write that raises a task's version,
+  with who, when and which parts and no word of it; it goes with the
+  task, is for who may read that task, and has no operation yet; a task
+  moved out of a page begins with a writer that is not known; adds to
+  0467; accepted, not built
+- [0471](./adr/0471-a-bots-read-of-its-organization-is-a-row-for-one-message-that-its-token-names-and-opens-two-reads-of-names-roles-and-teams.md)
+  — garam's side of the first step of garam ADR-0478: a bot's read is a
+  row for one message of its owner's, where the owner turned it on, and
+  its token names the row, as an errand's does; two reads made for it
+  answer names, roles and teams, and no other route that manages takes a
+  bot's token; the owner and the bot are asked at each; each request is
+  recorded and goes after 90 days; superseded by 0473, never built
+- [0472](./adr/0472-the-server-takes-and-answers-no-name-of-a-pc-bots-work.md)
+  — no name of a PC bot's work is taken or answered; its two tables stay
+  one release, sealed again and deleted as before; supersedes 0418 in
+  part; accepted, built
+- [0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
+  — garam's side of garam ADR-0480: the managing routes read a session
+  or a bot's delegated token by one function; who gives a role, a place
+  in a team or a permit is asked for it, with a bot's owner, and nobody
+  loosens a guardrail that is on them; for an organization's bot who
+  asked is asked too; actions that opened several things are divided,
+  and what is stored is asked as before; past 30 changes an hour a
+  person is asked; the question and the write are one step under the
+  organization's lock, and taking a right away does not wait; a secret
+  is kept 24 hours for a person to fetch; `org_changes` is one table of
+  every change, put in place in two releases, and a change is undone
+  from its line; `listAccessLog` merges it with the policy service's
+  writes and denials, by who, kind, result and period; supersedes 0471;
+  amends 0201, 0241, 0382, 0392, 0393 and 0436; accepted, not built

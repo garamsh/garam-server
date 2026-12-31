@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -28,8 +27,7 @@ import (
 // Only token hashes are persisted; the raw bearer token never touches
 // the database.
 type SessionStore struct {
-	pool *pgxpool.Pool
-	q    *db.Queries
+	q *db.Queries
 	// native is the registered native clients' ids, the names a
 	// session refreshed without a key never carries (ADR-0370).
 	native []string
@@ -40,7 +38,7 @@ type SessionStore struct {
 // client's session made before it was bound to a key is signed out,
 // not refreshed as the CLI's.
 func (s *SessionStore) WithNativeClients(ids []string) *SessionStore {
-	return &SessionStore{pool: s.pool, q: s.q, native: append([]string{}, ids...)}
+	return &SessionStore{q: s.q, native: append([]string{}, ids...)}
 }
 
 // Compile-time check that SessionStore satisfies SessionStore.
@@ -48,7 +46,7 @@ var _ authn.SessionStore = (*SessionStore)(nil)
 
 // NewSessionStore constructs a Postgres-backed SessionStore.
 func NewSessionStore(pool *pgxpool.Pool) *SessionStore {
-	return &SessionStore{pool: pool, q: db.New(pool), native: []string{}}
+	return &SessionStore{q: db.New(pool), native: []string{}}
 }
 
 // Create persists a new session for the raw token, and deletes the
@@ -163,16 +161,7 @@ func createDeviceSession(ctx context.Context, q *db.Queries, user grn.GRN, d aut
 // Get returns the live session for the raw token, or
 // ErrSessionNotFound.
 func (s *SessionStore) Get(ctx context.Context, token string) (*authn.Session, error) {
-	return s.getOpen(ctx, token, false)
-}
-
-// GetWithChat implements authn.SessionStore.
-func (s *SessionStore) GetWithChat(ctx context.Context, token string) (*authn.Session, error) {
-	return s.getOpen(ctx, token, true)
-}
-
-func (s *SessionStore) getOpen(ctx context.Context, token string, chat bool) (*authn.Session, error) {
-	sess, closing, err := s.get(ctx, token, chat)
+	sess, closing, err := s.get(ctx, token)
 	if err == nil && closing {
 		return nil, user.ErrAccountClosing
 	}
@@ -181,14 +170,14 @@ func (s *SessionStore) getOpen(ctx context.Context, token string, chat bool) (*a
 
 // GetClosing implements authn.SessionStore.
 func (s *SessionStore) GetClosing(ctx context.Context, token string) (*authn.Session, error) {
-	sess, _, err := s.get(ctx, token, false)
+	sess, _, err := s.get(ctx, token)
 	return sess, err
 }
 
 // get answers the live session of token and whether its account is being
 // deleted.
-func (s *SessionStore) get(ctx context.Context, token string, chat bool) (*authn.Session, bool, error) {
-	row, err := s.q.GetSession(ctx, db.GetSessionParams{TokenHash: authn.HashToken(token), Chat: chat})
+func (s *SessionStore) get(ctx context.Context, token string) (*authn.Session, bool, error) {
+	row, err := s.q.GetSession(ctx, authn.HashToken(token))
 	if err != nil {
 		return nil, false, pgxerr.Classify(err, "get session", authn.ErrSessionNotFound, nil)
 	}
@@ -324,47 +313,6 @@ func (s *SessionStore) Revoke(ctx context.Context, user grn.GRN, id string) erro
 func (s *SessionStore) Delete(ctx context.Context, token string) error {
 	err := again(ctx, func() error { return s.q.DeleteSession(ctx, authn.HashToken(token)) })
 	return pgxerr.Classify(err, "delete session", nil, nil)
-}
-
-// MakeChatSignOut implements authn.SessionStore.
-func (s *SessionStore) MakeChatSignOut(ctx context.Context, token, value string) (bool, error) {
-	if err := s.q.PruneChatSignOuts(ctx); err != nil {
-		return false, pgxerr.Classify(err, "prune chat sign-outs", nil, nil)
-	}
-	var made int64
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		q := s.q.WithTx(tx)
-		if err := q.LockChatSessionsOfSignIn(ctx, authn.HashToken(token)); err != nil {
-			return err
-		}
-		var err error
-		made, err = q.MakeChatSignOut(ctx, db.MakeChatSignOutParams{
-			ValueHash:  authn.HashToken(value),
-			TtlSeconds: authn.ChatSignOutTTL.Seconds(),
-			TokenHash:  authn.HashToken(token),
-			Most:       authn.ChatSignOutsPerSession,
-		})
-		return err
-	})
-	if err != nil {
-		return false, pgxerr.Classify(err, "make chat sign-out", nil, nil)
-	}
-	return made > 0, nil
-}
-
-// SpendChatSignOut implements authn.SessionStore.
-func (s *SessionStore) SpendChatSignOut(ctx context.Context, token, value string) error {
-	spent, err := s.q.SpendChatSignOut(ctx, db.SpendChatSignOutParams{
-		ValueHash:   authn.HashToken(value),
-		SessionHash: authn.HashToken(token),
-	})
-	if err != nil {
-		return pgxerr.Classify(err, "spend chat sign-out", nil, nil)
-	}
-	if spent == 0 {
-		return authn.ErrChatSignOutNotLive
-	}
-	return nil
 }
 
 // deadlockTries is how often what ends sessions is run before a deadlock
@@ -918,10 +866,8 @@ func (s *AuthorizationCodeStore) Spend(ctx context.Context, code string) (*authn
 	}, nil
 }
 
-// OpenOfSignIn stores a session of that kind ending with the sign-in.
-func (s *AuthorizationCodeStore) OpenOfSignIn(
-	ctx context.Context, signIn, token string, kind authn.SessionKind,
-) (*authn.Session, error) {
+// OpenOfSignIn stores a browser session ending with the sign-in.
+func (s *AuthorizationCodeStore) OpenOfSignIn(ctx context.Context, signIn, token string) (*authn.Session, error) {
 	parsed, err := uuid.Parse(signIn)
 	if err != nil {
 		return nil, authn.ErrSessionNotFound
@@ -930,7 +876,6 @@ func (s *AuthorizationCodeStore) OpenOfSignIn(
 		TokenHash: authn.HashToken(token),
 		CreatedAt: pgxtype.Timestamptz(time.Now()),
 		SignIn:    pgtype.UUID{Bytes: parsed, Valid: true},
-		Kind:      string(kind),
 	})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "open session of sign-in", authn.ErrSessionNotFound, nil)
@@ -946,7 +891,7 @@ func (s *AuthorizationCodeStore) OpenDevice(ctx context.Context, user grn.GRN, c
 	if err := createDeviceSession(ctx, s.q, user, d, signedIn); err != nil {
 		return nil, err
 	}
-	row, err := s.q.GetSession(ctx, db.GetSessionParams{TokenHash: authn.HashToken(tokens.Access)})
+	row, err := s.q.GetSession(ctx, authn.HashToken(tokens.Access))
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read device session", authn.ErrSessionNotFound, nil)
 	}

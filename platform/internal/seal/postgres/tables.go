@@ -1,0 +1,121 @@
+package postgres
+
+import (
+	"github.com/garamsh/garam-server/platform/internal/botwork"
+	"github.com/garamsh/garam-server/platform/internal/chat"
+	"github.com/garamsh/garam-server/platform/internal/message"
+	"github.com/garamsh/garam-server/platform/internal/orgevent"
+	"github.com/garamsh/garam-server/platform/internal/photo"
+	"github.com/garamsh/garam-server/platform/internal/seal"
+	"github.com/garamsh/garam-server/platform/internal/skill"
+	"github.com/garamsh/garam-server/platform/internal/task"
+	"github.com/garamsh/garam-server/platform/internal/teammail"
+	"github.com/garamsh/garam-server/platform/internal/webhook"
+)
+
+// baseTables are the base's sealed tables.
+func baseTables() []Table {
+	return []Table{
+		// A chat turn's work (ADR-0418), sealed under its conversation's key.
+		// These rows stay: nothing before the sealing reads them.
+		{
+			Name: "bot_chat_works", From: "bot_chat_works t" + ofConversation, Lock: "t", Stays: true,
+			Owner: "c.org_grn", Page: "x.id", Key: "t.turn_id", Sub: "0", Row: "t.turn_id::text",
+			Columns: []Column{{"name", chat.ColumnWorkName, AsGiven}}, Scope: &seal.Conversations,
+		},
+		{
+			Name: "bot_chat_cards", From: "bot_chat_cards t" + ofConversation, Lock: "t", Stays: true,
+			Owner: "c.org_grn", Page: "x.id", Key: "t.id", Sub: "0", Row: "t.id::text",
+			Columns: []Column{{"sealed", chat.ColumnCard, AsGiven}}, Scope: &seal.Conversations,
+		},
+		{
+			Name: "bot_chat_steps", From: "bot_chat_steps t" + ofConversation, Lock: "t", Stays: true,
+			Owner: "c.org_grn", Page: "x.id", Key: "t.turn_id", Sub: "t.seq", Row: "t.turn_id::text || '/' || t.step_id",
+			Columns: []Column{{"words", chat.ColumnStepWords, AsGiven}, {"output", chat.ColumnStepOutput, AsGiven}},
+			Scope:   &seal.Conversations,
+		},
+		// What an organization applied of its skills, which was never in
+		// plaintext. A row names its organization, so it is reached when
+		// its page is gone.
+		{
+			Name: "org_skill_versions", From: "org_skill_versions t", Lock: "t", Stays: true,
+			Owner: "t.org_grn", Page: "t.page_id", Key: "t.page_id", Sub: "t.version", Row: "t.version::text",
+			Columns: []Column{{"name", skill.ColumnVersionName, AsGiven}, {"summary", skill.ColumnVersionSummary, AsGiven}, {"body", skill.ColumnVersionBody, AsGiven}},
+		},
+		// A person's webhooks and the requests that wait at them, which were
+		// never in plaintext.
+		{
+			Name: "webhooks", From: "webhooks t JOIN personal_bots b ON b.grn = t.bot_grn", Lock: "t", Stays: true,
+			Owner: "b.owner_grn", Person: true, Page: "t.id", Key: "t.id", Sub: "0", Row: "t.id::text",
+			Columns: []Column{{"secret_sealed", webhook.ColumnSecret, AsGiven}}, Scope: &seal.Webhooks, Unnamed: true,
+		},
+		{
+			Name: "webhook_requests", From: "webhook_requests t JOIN webhooks w ON w.id = t.webhook_id JOIN personal_bots b ON b.grn = w.bot_grn", Lock: "t", Stays: true,
+			Owner: "b.owner_grn", Person: true, Page: "t.webhook_id", Key: "t.id", Sub: "0", Row: "t.id::text",
+			Columns: []Column{{"event_sealed", webhook.ColumnEvent, AsGiven}, {"body_sealed", webhook.ColumnBody, AsGiven}},
+			Scope:   &seal.Webhooks,
+		},
+		{
+			Name: "bot_work_names", From: "bot_work_names t", Lock: "t", Stays: true,
+			Owner: "t.owner_grn", Person: true, Page: "t.row_id", Key: "t.row_id", Sub: "0",
+			// A name is bound to the owner, the bot and the row.
+			Row:     "t.owner_grn || ' ' || t.bot_grn || ' ' || t.row_id::text",
+			Columns: []Column{{"name_sealed", botwork.ColumnName, AsGiven}}, Scope: &seal.WorkNames, Unnamed: true,
+		},
+		// The keys people's photos are sealed with (ADR-0457), which were
+		// never in plaintext.
+		{
+			Name: "user_photos", From: "user_photos t", Lock: "t", Stays: true,
+			Owner: "t.user_grn", Person: true, Page: "t.id::uuid", Key: "t.id::uuid", Sub: "0",
+			Row:     "t.user_grn || ' ' || t.id",
+			Match:   "t.id = replace($1::uuid::text, '-', '')",
+			Columns: []Column{{"photo_key", photo.ColumnKey, AsGiven}}, Scope: &seal.Photos, Unnamed: true,
+		},
+		// An organization's tasks, which were never in plaintext.
+		{
+			Name: "tasks", From: "tasks t", Lock: "t", Stays: true,
+			Owner: "t.org_grn", Page: "t.id", Sub: "0", Row: "t.org_grn || ' ' || t.id",
+			// An ID is one organization's name for a task, so a row is
+			// told by both.
+			Key: "t.org_grn || ' ' || t.id", TextKey: true, NeverPlain: true,
+			Match:   "(t.org_grn, t.id) = (split_part($1, ' ', 1), split_part($1, ' ', 2)::uuid)",
+			Columns: []Column{{"head", task.ColumnHead, AsGiven}, {"text", task.ColumnText, AsGiven}}, Scope: &seal.Tasks,
+		},
+		ofTask("task_moves", "id", task.ColumnMove),
+		ofTask("task_questions", "id", task.ColumnQuestion),
+		ofTask("task_answers", "question_id", task.ColumnAnswer),
+		ofTask("task_comments", "id", task.ColumnComment),
+		ofMessages("org_messages", "t.sender_grn || ' ' || t.recipient_grn", Col("body", chat.ColumnMessage, AsText)),
+		ofMessages("org_chat_settings", "''", Col("name", chat.ColumnChatName, AsText)),
+		ofMail("registered_bot_mail", "bot_grn"),
+		ofMail("bot_seat_mail", "seat_grn"),
+		{
+			Name: "team_mail", From: "team_mail t", Lock: "t", Message: true,
+			Owner: "t.org_grn", Page: "t.id::uuid", Key: "t.id::uuid", Sub: "0", Row: "''",
+			Match:   "t.id = $1::uuid::text",
+			Columns: []Column{{"body", teammail.ColumnBody, AsText}}, Scope: &seal.Messages,
+		},
+		ofMessages("org_mail", "''", Col("subject", orgevent.ColumnSubject, AsText), Col("body", orgevent.ColumnBody, AsText)),
+		{
+			// A completed message has no body and is at version 0.
+			Name: "messages", From: "(SELECT * FROM messages WHERE completed_at IS NULL) t", Lock: "t", Message: true,
+			Owner: "'grn:root/iam/org/' || grn_org(t.recipient_grn)", Page: "t.id::uuid", Key: "t.id::uuid", Sub: "0", Row: "''",
+			Match:   "t.id = replace($1::uuid::text, '-', '')",
+			Columns: []Column{{"body", message.ColumnBody, AsText}}, Scope: &seal.Messages,
+		},
+	}
+}
+
+// ofTask answers the description of a table of what was said of a task:
+// each row is told by its task and the ID in the column id, and is sealed
+// under its task's key.
+func ofTask(name, id, bound string) Table {
+	return Table{
+		Name: name, From: name + " t", Lock: "t", Stays: true, NeverPlain: true,
+		Owner: "t.org_grn", Page: "t.task_id", Sub: "0", Row: "t.org_grn || ' ' || t." + id + "::text",
+		Key: "t.org_grn || ' ' || t.task_id::text || ' ' || t." + id + "::text", TextKey: true,
+		Match: "(t.org_grn, t.task_id, t." + id + ") = " +
+			"(split_part($1, ' ', 1), split_part($1, ' ', 2)::uuid, split_part($1, ' ', 3)::uuid)",
+		Columns: []Column{{"said", bound, AsGiven}}, Scope: &seal.Tasks,
+	}
+}

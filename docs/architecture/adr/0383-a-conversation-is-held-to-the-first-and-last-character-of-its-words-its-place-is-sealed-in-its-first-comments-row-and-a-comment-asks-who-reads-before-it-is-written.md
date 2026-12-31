@@ -1,6 +1,8 @@
 # ADR 0383: A conversation is held to the first and last character of its words, its place is sealed in its first comment's row, and a comment asks who reads before it is written
 
-> Status: accepted; builds ADR-0379 of garam
+> Status: accepted; builds ADR-0379 of garam; superseded in part by
+> [ADR-0467](./0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
+> (a notice is an event a service tells; not built)
 > Date: 2026-12-22
 
 Drafted by the worker building #169. ADR-0379 of garam says what a

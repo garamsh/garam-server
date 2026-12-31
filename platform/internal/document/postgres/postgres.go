@@ -4,8 +4,6 @@ package postgres
 
 import (
 	"context"
-	"sync"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -14,15 +12,18 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
-	"github.com/garamsh/garam-server/platform/internal/document/seal"
-	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/seal"
+	sealpg "github.com/garamsh/garam-server/platform/internal/seal/postgres"
 )
 
 // Store keeps the organizations' Cowork nodes. Its engine holds the
 // Yjs state of pages and canvases (ADR-0338), and what a page says is
 // sealed under the keys of its keyring (ADR-0356 decision 7).
 type Store struct {
-	*KeySpace
+	*sealpg.KeySpace
+	// Passes go over every sealed table, Cowork's and the base's.
+	*sealpg.Passes
+	pool   *pgxpool.Pool
 	engine document.Engine
 	files  Files
 	held   *document.Holder
@@ -36,138 +37,34 @@ type Store struct {
 	// answered runs in the transaction that keeps the answer of a
 	// task's question (Store.OnAnswered).
 	answered Answered
-
-	*shared
-}
-
-// shared is what the store of an errand's write shares with the one it
-// is made of.
-type shared struct {
-	mu sync.Mutex
-	// resting is until when this process leaves an older space key be
-	// (resealing.go).
-	resting map[keyNeed]time.Time
-}
-
-// KeySpace runs transactions with the space keys, which is all a store
-// of another domain needs of this one (ADR-0418).
-type KeySpace struct {
-	pool *pgxpool.Pool
-	keys *seal.Keyring
-}
-
-// NewKeySpace constructs a KeySpace over the keys of keyring.
-func NewKeySpace(pool *pgxpool.Pool, keyring *seal.Keyring) *KeySpace {
-	return &KeySpace{pool: pool, keys: keyring}
 }
 
 // New constructs a Postgres-backed store whose live editing runs on
 // engine and which seals with keys.
 func New(pool *pgxpool.Pool, engine document.Engine, keys *seal.Keyring) *Store {
-	return &Store{KeySpace: NewKeySpace(pool, keys), engine: engine, held: document.NewHolder(document.MaxPiecesHeld), opened: &pieceCache{}, shared: &shared{resting: map[keyNeed]time.Time{}}}
+	space := sealpg.NewKeySpace(pool, keys)
+	passes, err := sealpg.NewPasses(space, sealedTables)
+	if err != nil {
+		panic(err) // sealedTables is a literal of this package.
+	}
+	return &Store{
+		KeySpace: space, Passes: passes, pool: pool,
+		engine: engine, held: document.NewHolder(document.MaxPiecesHeld), opened: &pieceCache{},
+	}
 }
 
 // reads answers the store's statements for one operation that runs
 // outside a transaction.
-func (s *KeySpace) reads() *queries { return newQueries(db.New(s.pool), s.keys) }
+func (s *Store) reads() *queries { return newQueries(db.New(s.pool), s.Reads()) }
 
-// transact runs fn in one transaction. Nothing calls the root key while
-// the transaction holds its connection and its locks: where fn needs a
-// space key this process has not opened, or one its owner does not have
-// yet, the transaction is given up, the key is fetched, and fn runs
-// again from the start. What fn leaves outside it is therefore what its
-// last run set.
-func (s *KeySpace) transact(ctx context.Context, what string, fn func(t pgx.Tx, q *queries) error) error {
-	got := map[keyNeed]fetchedKey{}
-	for {
-		q := newQueries(nil, s.keys)
-		q.fetched = got
-		err := s.attempt(ctx, what, q, fn)
-		if len(q.missing) == 0 {
-			return err
-		}
-		for _, need := range q.missing {
-			if _, ok := got[need]; !ok {
-				got[need] = s.reads().fetch(ctx, need)
-			}
-		}
-		if err := ctx.Err(); err != nil {
-			return pgxerr.Classify(err, what, nil, nil)
-		}
-	}
-}
-
-// WithSpaceKeys runs fn in one transaction with the space keys, for a
-// store of another domain that seals under them (ADR-0418). As in
-// transact, fn runs again where a key had to be fetched first, and the
-// run that needed it is rolled back whatever fn answered.
-func (s *KeySpace) WithSpaceKeys(ctx context.Context, what string, fn func(t pgx.Tx, keys seal.Keys) error) error {
-	return s.transact(ctx, what, func(t pgx.Tx, q *queries) error { return fn(t, spaceKeys{q}) })
-}
-
-// spaceKeys are a transaction's keys as another domain's store asks them.
-type spaceKeys struct{ q *queries }
-
-func (k spaceKeys) Write(ctx context.Context, owner seal.Owner) (seal.SpaceKey, error) {
-	return k.q.writeKey(ctx, owner)
-}
-
-func (k spaceKeys) Version(ctx context.Context, owner seal.Owner, version int32) (seal.SpaceKey, error) {
-	return k.q.spaceKey(ctx, owner, version)
-}
-
-// Scoped answers the keys of scope alone, for a store of another
-// domain that seals under them (ADR-0418).
-func (s *KeySpace) Scoped(scope seal.Scope) *ScopedKeys { return &ScopedKeys{space: s, scope: scope} }
-
-// ScopedKeys are the space keys as one scope derives from them.
-type ScopedKeys struct {
-	space *KeySpace
-	scope seal.Scope
-}
-
-// WithPages runs fn in one transaction with the scope's keys. As in
-// transact, fn runs again where a key had to be fetched first, and the
-// run that needed it is rolled back whatever fn answered.
-func (k *ScopedKeys) WithPages(ctx context.Context, what string, fn func(t pgx.Tx, keys seal.PageKeys) error) error {
-	return k.space.transact(ctx, what, func(t pgx.Tx, q *queries) error { return fn(t, pageKeys{q, k.scope}) })
-}
-
-// pageKeys are a transaction's keys of one scope.
-type pageKeys struct {
-	q     *queries
-	scope seal.Scope
-}
-
-func (k pageKeys) Write(ctx context.Context, owner seal.Owner, id string) (*seal.Page, error) {
-	key, err := k.q.writeKey(ctx, owner)
-	if err != nil {
-		return nil, err
-	}
-	return key.Derive(k.scope, id)
-}
-
-func (k pageKeys) Version(ctx context.Context, owner seal.Owner, version int32, id string) (*seal.Page, error) {
-	key, err := k.q.spaceKey(ctx, owner, version)
-	if err != nil {
-		return nil, err
-	}
-	return key.Derive(k.scope, id)
-}
-
-// attempt is one run of fn, which is committed where it needs no key it
-// did not have.
-func (s *KeySpace) attempt(ctx context.Context, what string, q *queries, fn func(t pgx.Tx, q *queries) error) error {
-	t, err := s.pool.Begin(ctx)
-	if err != nil {
-		return pgxerr.Classify(err, "begin "+what, nil, nil)
-	}
-	defer func() { _ = t.Rollback(ctx) }()
-	q.Queries, q.t = db.New(t), t
-	if err := fn(t, q); err != nil || len(q.missing) > 0 {
-		return err
-	}
-	return pgxerr.Classify(t.Commit(ctx), "commit "+what, nil, nil)
+// transact runs fn in one transaction with the space keys, which runs it
+// again where a key had to be fetched first (sealpg.KeySpace.Transact).
+func (s *Store) transact(ctx context.Context, what string, fn func(t pgx.Tx, q *queries) error) error {
+	return s.Transact(ctx, what, func(t pgx.Tx, keys *sealpg.Keys) error {
+		q := newQueries(db.New(t), keys)
+		q.t = t
+		return fn(t, q)
+	})
 }
 
 func uuidString(u pgtype.UUID) string {

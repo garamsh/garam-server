@@ -181,7 +181,7 @@ func TestCoworkTasks_AWriteThatSharesTakesThePagesLockBeforeARow(t *testing.T) {
 			require.NoError(t, err)
 			done := make(chan error, 1)
 			go func() { done <- write(w, id, given) }()
-			(&accessFeed{t: t, pool: w.w.pool}).waiting()
+			(&accessFeed{t: t, pool: w.w.pool}).waiting(held)
 			_, err = held.Exec(ctx, `SELECT 1 FROM cowork_nodes WHERE id = $1 FOR UPDATE NOWAIT`, id)
 			require.NoError(t, err, "the page is not held")
 			_, err = held.Exec(ctx, `SELECT policy_outbox_mark('Iam::User', $1::text)`, w.bob)

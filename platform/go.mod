@@ -10,14 +10,14 @@ require (
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/dop251/goja v0.0.0-20261027145915-d535508610d2
 	github.com/garamsh/garam-server/lib/policy-sdk-go v0.0.0-00010101000000-000000000000
-	github.com/garamsh/garam/api v0.0.0-20261227231111-8ee6b8f0eb7d
+	github.com/garamsh/garam/api v0.0.0-20261228050301-16d3b819710a
 	github.com/garamsh/garam/bot/api v0.24.1-0.20261227021900-d3d7c2b309a5
 	github.com/garamsh/garam/lib/card v0.0.0-20261226095057-d8e4b76e2a14
 	github.com/garamsh/garam/lib/contacts v0.0.0-20261223072006-66523b132939
 	github.com/garamsh/garam/lib/cowork v0.0.0-20261226162050-8048398090eb
 	github.com/garamsh/garam/lib/errorx v0.0.0-20261223015059-d0850eb053fd
-	github.com/garamsh/garam/lib/grn v0.0.0-20261225132426-1eadc1ce947b
-	github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261227231111-8ee6b8f0eb7d
+	github.com/garamsh/garam/lib/grn v0.0.0-20261228052511-25c7dab07d56
+	github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261228050301-16d3b819710a
 	github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261223015059-d0850eb053fd
 	github.com/garamsh/garam/lib/remote v0.0.0-20261227185136-9c9ffff2c7cd
 	github.com/garamsh/garam/lib/session v0.0.0-20261226095057-d8e4b76e2a14
@@ -27,7 +27,7 @@ require (
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/golang-migrate/migrate/v4 v4.20.1
 	github.com/google/uuid v1.6.0
-	github.com/jackc/pgx/v5 v5.13.0
+	github.com/jackc/pgx/v5 v5.14.0
 	github.com/microcosm-cc/bluemonday v1.0.27
 	github.com/oapi-codegen/runtime v1.10.0
 	github.com/pires/go-proxyproto v0.16.0
@@ -45,7 +45,7 @@ require (
 	go.opentelemetry.io/proto/otlp v1.12.0
 	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/crypto v0.62.0
-	golang.org/x/image v0.45.0
+	golang.org/x/image v0.49.0
 	golang.org/x/mod v0.44.0
 	golang.org/x/net v0.65.0
 	golang.org/x/oauth2 v0.38.0
@@ -122,7 +122,7 @@ require (
 	github.com/fxamacker/cbor/v2 v2.9.1 // indirect
 	github.com/garamsh/garam/garam-cli v0.0.0-20261225155511-1c641a97ef41 // indirect
 	github.com/getkin/kin-openapi v0.153.0 // indirect
-	github.com/go-gremlins/gremlins v0.10.1 // indirect
+	github.com/go-gremlins/gremlins v0.10.2 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/go-openapi/jsonpointer v1.0.2 // indirect

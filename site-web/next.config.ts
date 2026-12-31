@@ -50,6 +50,10 @@ function publicPages(): string[] {
 
 const nextConfig: NextConfig = {
   reactCompiler: true,
+  // Metadata is not streamed, to any browser: a page read again with
+  // its metadata still on the way is left without a <title> until it
+  // arrives.
+  htmlLimitedBots: /.*/,
   // `/en`, `/ko` and the same below them are answered by the page
   // without the prefix, in the language `src/proxy.ts` read off the
   // address (ADR-0443). The rewrite is here and not in the proxy: with

@@ -28,8 +28,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
 	botpluginpg "github.com/garamsh/garam-server/platform/internal/botplugin/postgres"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
-	"github.com/garamsh/garam-server/platform/internal/botwork"
-	botworkpg "github.com/garamsh/garam-server/platform/internal/botwork/postgres"
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
@@ -41,7 +39,6 @@ import (
 	devicepg "github.com/garamsh/garam-server/platform/internal/device/postgres"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
-	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/document/yjs"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	dpoppg "github.com/garamsh/garam-server/platform/internal/dpop/postgres"
@@ -62,10 +59,12 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/product"
 	productpg "github.com/garamsh/garam-server/platform/internal/product/postgres"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
+	"github.com/garamsh/garam-server/platform/internal/seal"
 	seatpg "github.com/garamsh/garam-server/platform/internal/seat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/skill"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	teammailpg "github.com/garamsh/garam-server/platform/internal/teammail/postgres"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam-server/platform/internal/watch"
 	watchpg "github.com/garamsh/garam-server/platform/internal/watch/postgres"
@@ -73,6 +72,7 @@ import (
 	webhookpg "github.com/garamsh/garam-server/platform/internal/webhook/postgres"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
 	"github.com/garamsh/garam/lib/pluginregistry"
 )
 
@@ -168,13 +168,6 @@ func serveAPI(cmd *cobra.Command) error {
 	ttl, err := time.ParseDuration(envOr(envSessionTTL, "168h"))
 	if err != nil {
 		return errorx.Wrap(err, string(envSessionTTL), errorx.KindInvalidArgument)
-	}
-	chatSignOut, err := chatSignOutAddress()
-	if err != nil {
-		return err
-	}
-	if err := checkChatSessionTTL(ttl); err != nil {
-		return err
 	}
 	sealing, err := envBool(envCoworkSealing, "true")
 	if err != nil {
@@ -355,7 +348,6 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return errorx.Wrap(err, string(envAppDeployments))
 	}
-	names := botworkpg.New(pool, workNameKeys(pool, keys), obs.logger)
 	srv := api.NewServer(
 		userpg.New(pool),
 		orgpg.New(pool).WithKeys(documents),
@@ -370,13 +362,12 @@ func serveAPI(cmd *cobra.Command) error {
 		decisions,
 		NewAuthorityService(pool, decisions),
 		api.Config{
-			SessionTTL:         ttl,
-			CookieSecure:       cookieSecure,
-			ChatSignOutAddress: chatSignOut,
-			TokenURL:           tokenURL,
-			OwnHosts:           own,
-			Deployments:        deployments,
-			DefaultEngine:      defaultEngine,
+			SessionTTL:    ttl,
+			CookieSecure:  cookieSecure,
+			TokenURL:      tokenURL,
+			OwnHosts:      own,
+			Deployments:   deployments,
+			DefaultEngine: defaultEngine,
 			// The app store below, which WithApps takes too.
 			Installations: apps,
 			Connection:    connection,
@@ -403,7 +394,6 @@ func serveAPI(cmd *cobra.Command) error {
 		WithChatCards(chatpg.NewCards(documents)).
 		WithSuggestions(suggested, suggestions).
 		WithChatWorks(chatpg.NewWorks(documents.Scoped(seal.Conversations), obs.logger), presence.Gather*2, presence.Beat, presence.Recheck).
-		WithWorkNames(names).
 		WithOrgEvents(orgeventpg.New(pool, documents)).
 		WithPresence(presences).
 		WithContacts(contact.NewService(contactpg.New(pool)), operator.NewLimiter(operator.LimiterConfig{
@@ -459,10 +449,6 @@ func serveAPI(cmd *cobra.Command) error {
 	go webhook.Sweep(ctx, hooks, webhooksForgottenEvery, func(err error) {
 		obs.logger.Warn("old webhook requests were not forgotten", slog.String("error", err.Error()))
 	})
-	// A PC's work names are kept an hour past their end (ADR-0418).
-	go botwork.SweepNames(ctx, names, botwork.Sweep, func(err error) {
-		obs.logger.Warn("old work names were not removed", slog.String("error", err.Error()))
-	})
 	// The objects of replaced, removed and erased photos are deleted
 	// (ADR-0457).
 	photos := photo.NewService(photopg.New(pool, documents), files.Store)
@@ -476,7 +462,7 @@ func serveAPI(cmd *cobra.Command) error {
 	go devices.SweepEvery(ctx, device.Swept, func(err error) {
 		obs.logger.Warn("what ended of the remote devices was not removed", slog.String("error", err.Error()))
 	})
-	remoteOn, err := envBool(envRemoteDevices, "false")
+	remoteOn, remoteAccounts, err := remoteAccess(envOr(envRemoteDevices, "false"))
 	if err != nil {
 		return err
 	}
@@ -501,6 +487,9 @@ func serveAPI(cmd *cobra.Command) error {
 		}()
 		srv.WithRemoteDevices(devices, api.RemoteStreams{Changes: deviceFeed, Beat: api.RemoteBeat, Stopping: ctx.Done()}).
 			WithRemoteWakes(waker)
+		if remoteAccounts != nil {
+			srv.WithRemoteAccounts(remoteAccounts)
+		}
 	}
 	// Where codes, sign-ups and sign-ins came from (garam ADR-0421).
 	go authnpg.ForgetLapsed(ctx, pool, attemptsForgottenEvery)
@@ -695,7 +684,7 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.H
 		// A parameter the router cannot bind is refused before any
 		// handler runs, so this is the only place the surface's own
 		// error body reaches that refusal.
-		ErrorHandlerFunc: api.BindingError,
+		ErrorHandlerFunc: bindingErrorOf(srv),
 	})
 	return o.recoverPanics(boundedAPIBodies(otelhttp.NewHandler(nameWebhookPaths(api.RefuseOtherSites(handler)), serviceAPI)))
 }
@@ -707,6 +696,14 @@ func routerOf(srv apigen.ServerInterface, mux *http.ServeMux) apigen.ServeMux {
 		return s.Router(mux)
 	}
 	return mux
+}
+
+// bindingErrorOf is how srv answers a parameter it cannot bind.
+func bindingErrorOf(srv apigen.ServerInterface) func(http.ResponseWriter, *http.Request, error) {
+	if s, ok := srv.(*api.Server); ok {
+		return s.RouteBindingError
+	}
+	return api.BindingError
 }
 
 // apiOpsHandler is what `serve api` answers on its second port, which
@@ -759,6 +756,28 @@ func envBool(key envName, fallback string) (bool, error) {
 		return false, errorx.Wrap(err, string(key), errorx.KindInvalidArgument)
 	}
 	return b, nil
+}
+
+// remoteAccess reads GARAM_REMOTE_DEVICES: true, false, or the GRNs,
+// with commas between them, of the accounts alone the routes are served
+// to, which accounts then holds. What is none of them is refused, and
+// the refusal does not say what was set.
+func remoteAccess(value string) (on bool, accounts []grn.GRN, err error) {
+	// Those two words alone: whatever else reads as a boolean could be
+	// an element of a list that was meant to name accounts.
+	if value == "true" || value == "false" {
+		return value == "true", nil, nil
+	}
+	for _, part := range strings.Split(value, ",") {
+		account, err := grn.Parse(strings.TrimSpace(part))
+		if err != nil || account.Organization != grn.RootOwner || account.ServiceType != user.ServiceType ||
+			account.Ancestors != "" || account.Locator != "" {
+			return false, nil, errorx.New(errorx.KindInvalidArgument,
+				string(envRemoteDevices)+" is true, false or the GRNs of accounts")
+		}
+		accounts = append(accounts, account)
+	}
+	return true, accounts, nil
 }
 
 // appleSettings is Sign in with Apple's configuration as the

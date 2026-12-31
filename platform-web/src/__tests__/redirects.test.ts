@@ -87,8 +87,18 @@ describe("old console addresses", () => {
     ]);
     // A project keeps its own page.
     expect(await redirectOf("/console/orgs/acme/projects/frontend")).toBeNull();
-    expect(await redirectOf("/console/sessions")).toBe(
-      "/console/settings/profile",
+    expect(await redirectOf("/console/sessions")).toBe("/console/account");
+  });
+
+  it("carry the app's account to the account screen", async () => {
+    const account = new URLSearchParams({ account: "grn:root/iam/user/ada" });
+    const response = await unstable_getResponseFromNextConfig({
+      url: `http://console.test/console/sessions?${account}`,
+      nextConfig,
+    });
+
+    expect(response.headers.get("location")).toBe(
+      `http://console.test/console/account?${account}`,
     );
   });
 

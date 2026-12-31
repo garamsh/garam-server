@@ -10,7 +10,7 @@ import { stamp } from "../../../_components/stamp";
 
 /** Head metadata for the skills route; Next.js reads it by name. */
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: translator(await readLocale())("skills.title") };
+  return { title: translator(await readLocale())("skills.pageTitle") };
 }
 
 /** How long the browser may draw the screen again from memory. */

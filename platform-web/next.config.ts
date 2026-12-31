@@ -31,6 +31,10 @@ function apiPaths(): string[] {
 
 const nextConfig: NextConfig = {
   reactCompiler: true,
+  // Metadata is not streamed, to any browser: a page read again with
+  // its metadata still on the way is left without a <title> until it
+  // arrives.
+  htmlLimitedBots: /.*/,
   // lib/design/ and lib/platform-sdk-ts/ ship TypeScript source, which
   // this app compiles.
   transpilePackages: ["@garam/design", "@garam/platform-sdk-ts"],
@@ -170,7 +174,7 @@ const nextConfig: NextConfig = {
       }))
       .concat({
         source: "/console/sessions",
-        destination: "/console/settings/profile",
+        destination: "/console/account",
         permanent: false,
       });
   },

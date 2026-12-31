@@ -424,6 +424,11 @@ directory alone changes, and bots outside SCIM.
   (`connection.Service.DisconnectAll`).
 - An organization event says why an app of another organization is gone
   and how many bots that left on its clusters.
+- Decided, not built: Cowork erases its own rows and says when it is
+  done, before the last statement, `org.services_busy` until then. From
+  that question on the deletion does not lapse
+  ([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
+  decision 15).
 
 **Deleting an organization reaches past this domain, and the schema is
 what performs it.** `DeleteOrg` ends with one statement against `orgs`;
@@ -576,7 +581,7 @@ policy service ([ADR-0373](./adr/0373-a-page-is-an-iam-document-the-platform-fee
 organization's `coworkDefaultRole` is the role its members hold on a
 page nothing narrows, and that what a page says is sealed
 ([ADR-0379](./adr/0379-the-cowork-is-sealed-in-its-storage-layer-under-space-keys-openbao-wraps-an-outage-refuses-rather-than-stores-plaintext-and-a-worker-in-every-api-process-seals-the-rows-before-it.md),
-`platform/internal/document/seal`). What it decides:
+`platform/internal/seal`). What it decides:
 
 - Every node is a page under a parent, any depth, named by its ID; a
   parent defines its children's properties beside the built-in ones,
@@ -705,6 +710,19 @@ page nothing narrows, and that what a page says is sealed
     read, and count without it. No change of a page wakes a bot, which
     reads its own lists, and a task is no meeting whatever its `when`
     holds.
+- **Decided, not built: a task is a row of the base and no page**
+  ([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md),
+  garam ADR-0475). It is sealed under the organization's space key, read
+  by who is in it, and links pages. A page's assignee and status then
+  give nobody work, giving a task shares no page, and a page tells a
+  person by an event the Inbox takes. Each organization's tasks are
+  moved once, and the pages stay as they are. Nobody who could not read
+  a page is in its task. The errand below goes with the task, and Cowork
+  keeps what its bot read. Each change of a task leaves who made it,
+  when and to which parts, without its words
+  ([ADR-0470](./adr/0470-a-task-keeps-a-row-for-each-change-that-says-who-made-it-when-and-to-which-parts-and-no-word-of-it.md)).
+- **Decided, not built: an organization turns Cowork off and on.** Off,
+  every Cowork route answers 403 `service.off` and nothing is deleted.
 - A page's and a canvas's content is also Yjs state, kept beside the
   node and folded after 500 updates or ten minutes without one, the
   updates kept; the body stays its text. People
@@ -953,6 +971,10 @@ reason, then `off`, then `forbidden`.
 
 A person writes a skill as a Cowork page, an administrator applies its
 text, and a bot is served the applied text alone (garam ADR-0429).
+Decided, not built: a bot makes, applies and switches a skill too, where
+it and its owner may, and applying asks an administrator's role beside
+`iam:bot.configure`, of a person as well
+([ADR-0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)).
 
 - `createOrgSkill` is a person's, on `iam:document.write` of the skills
   page, or of the organization where the first skill is still to make

@@ -39,6 +39,7 @@ type deviceStack struct {
 	acme     grn.GRN
 	ada, eve *http.Cookie
 	adaGRN   grn.GRN
+	eveGRN   grn.GRN
 }
 
 func newDeviceStack(t *testing.T, options ...func(*pgxpool.Pool, *api.Server)) *deviceStack {
@@ -62,7 +63,7 @@ func newDeviceStack(t *testing.T, options ...func(*pgxpool.Pool, *api.Server)) *
 	}
 	s := &deviceStack{pool: p, acme: acme}
 	s.ada, s.adaGRN = session("ada")
-	s.eve, _ = session("eve")
+	s.eve, s.eveGRN = session("eve")
 
 	srv := api.NewServer(users, orgs, botpg.NewExecutionStore(p), operatorpg.New(p), nil,
 		sessions, nil, authnpg.NewPasswordCredentialStore(p), nil, nil, newCurrentDecisions(p), cli.NewAuthorityService(p, newCurrentDecisions(p)),
@@ -71,7 +72,7 @@ func newDeviceStack(t *testing.T, options ...func(*pgxpool.Pool, *api.Server)) *
 		option(p, srv)
 	}
 	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
-		BaseRouter: srv.Router(http.NewServeMux()), ErrorHandlerFunc: api.BindingError})
+		BaseRouter: srv.Router(http.NewServeMux()), ErrorHandlerFunc: srv.RouteBindingError})
 	// The CLI reaches the API behind the console's /api rewrite, so the
 	// server answers there as the deployed one does.
 	browser := httptest.NewServer(http.StripPrefix("/api", handler))

@@ -6,6 +6,7 @@ import type { productsEn } from "./products.en";
 export const productsKo: Record<keyof typeof productsEn, string> = {
   "products.title": "제품",
   "products.pageTitle": "제품 — garam",
+  "products.consolePageTitle": "제품 — 가람 콘솔",
   "products.new": "새 제품",
   "products.newTitle": "제품 만들기",
   "products.name": "이름",

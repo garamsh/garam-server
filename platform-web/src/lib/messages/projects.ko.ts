@@ -14,7 +14,7 @@ export const projectsKo: Record<keyof typeof projectsEn, string> = {
   "projects.field.name": "프로젝트 이름",
   "projects.create.placeholder": "프런트엔드",
   "projects.create.creating": "만드는 중…",
-  "projects.page.pageTitle": "프로젝트 — garam",
+  "projects.page.pageTitle": "프로젝트 — 가람 콘솔",
   "projects.page.title": "프로젝트",
   "projects.page.description": "이 조직의 프로젝트입니다.",
   "projects.page.subject": "이 프로젝트",

@@ -1,0 +1,5 @@
+# A list of accounts that holds what is no account, which joined would
+# read as everyone.
+# expects: api.remoteDevices lists accounts by their
+api:
+  remoteDevices: [true]

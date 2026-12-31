@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { LocalTime } from "@/components/local-time";
-import { Markdown } from "@/components/markdown";
+import { Markdown } from "@garam/design/components/markdown";
 import Link from "next/link";
 import { Fragment, Suspense } from "react";
 
@@ -91,7 +91,7 @@ async function view(org: string, query: Awaited<Params["searchParams"]>) {
   if (inbox) {
     // The mail is not waited for: the Inbox shows its own lists first.
     return (
-      <KeptScreen about={inboxAbout(org, older, only)}>
+      <KeptScreen whole about={inboxAbout(org, older, only)}>
         <Inbox
           org={org}
           download={siteUrl("/download")}
@@ -288,7 +288,7 @@ async function mail({
                   mail={one}
                   time={<LocalTime value={one.sentAt} locale={locale} />}
                 />
-                <Markdown text={one.body} />
+                <Markdown copyLabel={t("shared.copyCode")} text={one.body} />
               </article>
             </li>
           ))}

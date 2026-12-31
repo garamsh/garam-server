@@ -55,10 +55,10 @@ and the hook phase the migration Job runs in.
 
 Each image has one repository, named `<publishing repository>/<image>`
 ([ADR-0134](./adr/0134-an-image-lives-at-its-publishing-repository-and-its-tag-says-what-a-build-is.md)):
-`garam/server`, `garam/console`, `garam/site`, `garam/policy` and
-`garam/chat`, which the chart's `image.*.repository` names. A release
-publishes all five, and the chart itself as an OCI artifact under the release's
-version, pinned by digest
+`garam/server`, `garam/console`, `garam/site` and `garam/policy`,
+which the chart's `image.*.repository` names. A release
+publishes all four, and the chart itself as an OCI artifact under the
+release's version, pinned by digest
 ([ADR-0181](./adr/0181-a-release-publishes-the-chart-as-an-oci-artifact-under-the-release-version-and-a-consumer-pins-it-by-digest.md)).
 No image holds an address chosen when it was built
 ([ADR-0150](./adr/0150-a-web-image-reads-the-api-address-when-it-starts-and-a-published-image-is-bound-to-no-release-name.md)).
@@ -633,48 +633,16 @@ both to the same value.
 
 **`GARAM_IDENTITY_CLIENTS` registers the clients that sign in by the
 authorization code** (garam ADR 0340). `serve api` reads it: a JSON
-list of `{"id", "kind", "redirectUris"}`, where `kind` is `web`,
-`native` or `chat`. Every client is public, so the list holds no secret and
+list of `{"id", "kind", "redirectUris"}`, where `kind` is `web` or
+`native`. Every client is public, so the list holds no secret and
 none is ever added. A web client's redirect URIs are https, or http
 on a `localhost` name for a development deployment, and match byte for
 byte; a native client's are http on `127.0.0.1` or `[::1]` with a
-path, and match on any port (RFC 8252). A `chat` client registers as a
-web client does, and is refused at start where `SESSION_TTL` is 30 days
-or more
-([ADR-0460](./adr/0460-the-chat-with-a-pcs-bots-is-served-by-a-server-of-its-own-and-its-session-is-a-kind-that-only-the-remote-routes-read.md)),
-and no chat session is opened from a sign-in that lasts that long. A
-sign-out elsewhere is sent to `/auth/sign-out` at the origin of its
-first redirect URI, and since a session does not say which client opened
-it nor on which origin, a second `chat` client is refused at start, and
-so is one whose redirect URIs have more than one origin. A
-build from before the `chat` kind reads a chat session as a browser's,
-so register a chat client in a deployment made after every instance
-runs a build with the kind, and before going back to an earlier one run
-the down migration, which ends the chat sessions.
+path, and match on any port (RFC 8252).
 An id twice, an unknown kind
 or field, or a URI its kind cannot register is refused at start.
 Unset registers none, and `/oauth/authorize` then refuses every
 request as an unknown client.
-
-**`garam chat` serves the chat's origin and opens no database**
-(`platform/internal/chatweb`). It reads these, and is refused at start
-without one it requires:
-
-| Name | What it is |
-|---|---|
-| `GARAM_CHAT_ORIGIN` | the origin browsers reach it at, https but on a loopback host; required |
-| `GARAM_CHAT_API_URL` | where it calls the API and the issuer; required |
-| `GARAM_CHAT_CLIENT_ID` | its client of `GARAM_IDENTITY_CLIENTS`, of kind `chat`; `chat` where unset |
-| `GARAM_CHAT_SIGN_IN_URL` | where a browser is sent after a sign-out, or a sign-in that did not hold; required |
-| `GARAM_CHAT_FILES` | the directory of the chat's build, which holds an `index.html`; required |
-
-It listens on `GARAM_HTTP_ADDR` and answers the probes and metrics on
-`GARAM_METRICS_ADDR`, as `serve api` does. The client's redirect URI is
-`GARAM_CHAT_ORIGIN` followed by `/auth/callback`. The API reads the
-address of a person from `X-Forwarded-For`, which the server adds to,
-so it is among the API's trusted proxies. The image `garam/chat` is the
-server image holding the chat's build, and the chart runs it only where
-`chat.enabled` is true, registering the chat's client with it.
 
 **`GARAM_IDENTITY_SERVICE_KEYS_FILE` is the keys of the platform
 apps.** It is a JSON object from an app slug (`codehub`) to

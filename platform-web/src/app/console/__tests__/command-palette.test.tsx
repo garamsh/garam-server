@@ -84,10 +84,12 @@ function renderPaletteAs(role: "owner" | "member", hidden: string[] = []) {
   );
 }
 
-const goTo = () =>
-  within(screen.getByRole("group", { name: "Go to" }))
+const listed = (name: string) =>
+  within(screen.getByRole("group", { name }))
     .getAllByRole("option")
     .map((option) => option.textContent);
+
+const goTo = () => listed("Go to");
 
 async function openPalette(user: ReturnType<typeof userEvent.setup>) {
   await user.keyboard("{Control>}k{/Control}");
@@ -272,15 +274,18 @@ describe("command palette", () => {
       "Skills",
       "Teams",
       "Cowork",
-      // The organization's settings, by the names their menu has.
-      "General",
-      "Products",
+      "Trash",
+    ]);
+    // The organization's screens, by the names and in the order of the
+    // garam console's menu.
+    expect(listed("garam console")).toEqual([
       "Members",
       "Permissions",
       "Access log",
-      "Skills",
       "Connectors",
-      "Trash",
+      "Skills",
+      "Products",
+      "General",
     ]);
 
     await user.click(screen.getByRole("option", { name: "My bots" }));
@@ -303,6 +308,7 @@ describe("command palette", () => {
       "Products",
       "Trash",
     ]);
+    expect(screen.queryByRole("group", { name: "garam console" })).toBeNull();
   });
 
   it("finds a section by its address as well as its name", async () => {

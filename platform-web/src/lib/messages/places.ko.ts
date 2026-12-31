@@ -81,7 +81,7 @@ export const placesKo: Record<keyof typeof placesEn, string> = {
   "places.report.reported": "{when}에 보고",
   "places.report.imageRef": "{name} 이미지의 참조",
   "places.report.imageDigest": "{name} 이미지의 다이제스트",
-  "places.op.title": "클러스터 — garam",
+  "places.op.title": "클러스터 — 가람 콘솔",
   "places.op.header": "오퍼레이터",
   "places.op.subject": "이 오퍼레이터",
   "places.op.keysSubject": "이 오퍼레이터의 키",
@@ -178,7 +178,7 @@ export const placesKo: Record<keyof typeof placesEn, string> = {
   "delegation.op.executionRead": "봇의 실행 읽기",
   "delegation.op.operatorRead": "오퍼레이터 상태 읽기",
   "delegation.op.botReplace": "봇을 다른 컨트롤러로 옮기기",
-  "places.connect.pageTitle": "클러스터 연결 — garam",
+  "places.connect.pageTitle": "클러스터 연결 — 가람 콘솔",
   "places.connect.header": "클러스터 연결",
   "places.connect.noPolicy":
     "이 신원에 키를 발급할 수 있게 하는 정책이 없습니다",

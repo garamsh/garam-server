@@ -43,7 +43,7 @@ func openWebClient(t *testing.T, ctx context.Context, codes *authnpg.Authorizati
 	require.NoError(t, err)
 	opened, err := authn.NewToken()
 	require.NoError(t, err)
-	_, err = codes.OpenOfSignIn(ctx, spent.SignIn, opened, authn.SessionBrowser)
+	_, err = codes.OpenOfSignIn(ctx, spent.SignIn, opened)
 	require.NoError(t, err)
 	return opened
 }

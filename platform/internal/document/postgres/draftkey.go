@@ -10,8 +10,8 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
-	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -58,7 +58,7 @@ func (q *queries) draftKey(ctx context.Context, org, person grn.GRN) ([]byte, er
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read a draft key", nil, nil)
 	}
-	space, err := q.spaceKey(ctx, ofOrg(org), row.KeyVersion)
+	space, err := q.keys.Version(ctx, ofOrg(org), row.KeyVersion)
 	if err != nil {
 		return nil, err
 	}
@@ -71,7 +71,7 @@ func (q *queries) draftKey(ctx context.Context, org, person grn.GRN) ([]byte, er
 }
 
 func (q *queries) makeDraftKey(ctx context.Context, org, person grn.GRN) error {
-	space, err := q.writeKey(ctx, ofOrg(org))
+	space, err := q.keys.Write(ctx, ofOrg(org))
 	if err != nil {
 		return err
 	}

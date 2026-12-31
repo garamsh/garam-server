@@ -276,4 +276,16 @@ export const consoleEn = {
   "undo.cancelling": "The invitation will be cancelled.",
   "undo.cancelled": "The invitation was cancelled.",
   "console.memberList.removeItem": "Remove from organization",
+
+  // The account screen and the page of a removed address (garam
+  // ADR-0476).
+  "console.account.title": "My account",
+  "console.account.other":
+    "This browser is signed in to a different account than the app.",
+  "console.account.current": "Signed in as {name}",
+  "console.account.switch": "Sign in with another account",
+  "console.account.changed":
+    "This browser’s sign-in changed, so nothing was done. Reload the page.",
+  "console.inApp.title": "This is done in the app",
+  "console.inApp.download": "Get the app",
 } as const;

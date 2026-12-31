@@ -55,18 +55,11 @@ connector is `garamsh/garam-bot-operator`'s interface
   read when it was pressed
   ([ADR-0404](./adr/0404-a-personal-bot-is-named-to-people-by-its-display-name-and-an-errand-keeps-the-name-read-when-it-was-pressed.md),
   [garam ADR-0401](https://github.com/garamsh/garam/blob/082ac962ff16986c8827012a25f0257502dc38fd/docs/architecture/adr/0401-a-personal-bots-record-holds-a-display-name-which-is-what-people-read-as-the-bots-name-and-decides-nothing.md)).
-  What a PC's bot works on is kept by the name the bot gave it, sealed
-  under the owner's space key and answered to the owner alone, for an
-  hour after the work ends
-  ([ADR-0418](./adr/0418-a-chat-turn-keeps-its-works-name-steps-and-output-sealed-and-is-stopped-through-a-request-its-bot-holds.md)
-  decision 11). The PC is its session, which sends the names with
-  `reportMyWorkNames` and reads them with `listMyWorkNames`
-  (`platform/internal/api/work_names.go`, `platform/internal/botwork/`).
-  The body is read strictly, so no message, step or output is taken. The
-  rows carry no organization, and go with the session, the bot and the
-  person in the statement that removes it (migration 000227). Nothing
-  else reads them but the resealing. Where the key cannot be had no row
-  is written.
+  No name of a PC bot's work is taken or answered. The rows the release
+  before kept (`bot_work_names`, `bot_work_pcs`) stay for one release,
+  are sealed again as a space key changes and go with the session, the
+  bot and the person (migration 000227)
+  ([ADR-0472](./adr/0472-the-server-takes-and-answers-no-name-of-a-pc-bots-work.md)).
   `look` names the parts the bot is drawn with, set and kept in the same
   way ([garam ADR-0403](https://github.com/garamsh/garam/blob/b412706d0890142373ec8ea2e8835b325ff1f660/docs/architecture/adr/0403-a-personal-bots-record-holds-the-look-it-is-drawn-with-as-names-of-parts-and-an-errand-keeps-it-as-picked.md)).
   `ai` is the engine and the model the bot runs on as its PC said
@@ -109,6 +102,14 @@ connector is `garamsh/garam-bot-operator`'s interface
   bot is the organization's, copies its maker's place and engine and
   none of its tools, and keeps `made_by`. Thirty changes an hour count
   for a line of bots. Until it is built no bot changes another.
+- **Decided, not built: a bot with the right manages its organization**
+  ([ADR-0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)).
+  A registered bot is bounded by its owner's rights. An organization's
+  bot has the organization as its owner, so each request asks who asked
+  it as well. It is let in when garam ADR-0450's rules are built for a
+  cluster. Neither has a switch for it. After 30 changes in an hour the
+  owner, or who asked an organization's bot, is asked once in the Inbox
+  whether it goes on.
 - **A registered bot and the chat's cluster bots say which AI runs
   each**
   ([ADR-0393](./adr/0393-a-bot-seat-is-a-row-of-its-own-whose-terms-are-kept-by-version-and-whose-bot-is-a-registration-and-leaving-ends-a-registration-instead-of-deleting-it.md) decision 11):
@@ -426,6 +427,9 @@ connector is `garamsh/garam-bot-operator`'s interface
   among them, sends it no message: it reads what is its turn from
   `listBotCoworkTasks` and what mentions it from `listBotCoworkNotices`
   ([ADR-0381](./adr/0381-a-task-is-its-page-its-moves-questions-and-answers-are-sealed-beside-it-an-index-names-who-is-in-it-and-giving-one-shares-that-page-alone.md)).
+  Decided, not built: it reads both from `listBotInbox`, and works a task
+  by `iam:task.*` and not by a page
+  ([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)).
   A meeting, a page with a time and no assignee, mails whom it names
   when it starts, from `cowork_wakes`
   swept every 30 seconds. The PC's side is

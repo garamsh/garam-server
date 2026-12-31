@@ -380,13 +380,6 @@ credential, so the answer is served where none is needed
 names the dependency and nothing more, because an error's own text
 would otherwise reach a caller that proved nothing.
 
-**The chat's origin.** `garam chat` forwards to this listener the routes
-of a person's devices and of the leavings, `GET /v1/me` and the
-sign-out, with a bearer made of its own cookie
-(`platform/internal/chatweb/forward.go`), for a session of kind `chat`
-that no other route reads
-([ADR-0460](./adr/0460-the-chat-with-a-pcs-bots-is-served-by-a-server-of-its-own-and-its-session-is-a-kind-that-only-the-remote-routes-read.md)).
-
 ## What decides the rest
 
 Admission says who is calling. What they may do is decided after it,
@@ -495,11 +488,17 @@ and not in the same place on every surface.
   `listOrgRegisteredBotAccess` (`GET /v1/orgs/{org}/registered-bot-access`,
   `iam:bot.register`) answers every registered bot's access log in one
   call ([ADR-0282](./adr/0282-an-organization-lists-what-happened-in-it-beyond-the-audit-an-administrator-mails-every-member-and-reads-every-registered-bots-access-log-in-one-call.md)).
+  Decided, not built: `listMyInbox` answers both and the person's tasks
+  in one shape, and the task and notice operations of Cowork answer 410
+  `app.update_needed` once an organization's tasks are moved
+  ([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
+  decision 21).
 - **The public skills and a current skill are a person's alone.**
   `listPublicSkills` asks no action, `addPublicSkill` and
   `getCurrentOrgSkill` ask theirs on the organization and its pages, and
   a bot and a delegated token are refused all three
-  ([organizations.md](./organizations.md) §Organization skills).
+  ([organizations.md](./organizations.md) §Organization skills). Decided,
+  not built: a bot with the right is taken for them (ADR-0473).
 - **A Cowork write answers a token that may not read only what it
   sent.** A bot's token without `iam:document.read` is answered those
   values, the ID and the version
@@ -1182,3 +1181,9 @@ document owes an update.
 - [ADR-0383](./adr/0383-a-conversation-is-held-to-the-first-and-last-character-of-its-words-its-place-is-sealed-in-its-first-comments-row-and-a-comment-asks-who-reads-before-it-is-written.md)
   — a comment on a Cowork page asks the policy service who reads the
   page before it is written
+- [ADR-0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
+  — not built: the managing routes take a bot's delegated token, but for
+  those that are a person's; `listAccessLog` and `undoOrgChange`; and
+  `listKeptSecrets`, `takeKeptSecret`, `answerPermissionRequest` and
+  `resumeBotChanges`, which take a person's session; and
+  `askForPermission`, which takes a bot's token

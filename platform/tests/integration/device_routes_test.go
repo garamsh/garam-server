@@ -18,10 +18,10 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/api"
-	"github.com/garamsh/garam-server/platform/internal/authn"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	"github.com/garamsh/garam-server/platform/internal/device"
 	devicepg "github.com/garamsh/garam-server/platform/internal/device/postgres"
+	"github.com/garamsh/garam/lib/grn"
 	"github.com/garamsh/garam/lib/remote"
 )
 
@@ -79,6 +79,15 @@ func (p person) session() string {
 
 func (p person) claim(d remoteDevice) {
 	p.t.Helper()
+	// No route takes a browser's claim (ADR-0468): one is kept as a
+	// release before did.
+	if d.object.Kind == remote.KindBrowser {
+		session := p.session()
+		_, err := device.NewService(devicepg.New(p.s.pool), time.Now).
+			Claim(p.t.Context(), d.owner, session, d.claim(p.t, session))
+		require.NoError(p.t, err)
+		return
+	}
 	p.do(http.StatusNoContent, "PUT", "/v1/me/remote/devices/"+d.object.ID().String()+"/session",
 		wireDocument(d.claim(p.t, p.session())), nil)
 }
@@ -98,12 +107,18 @@ func wireEnvelope(e remote.Envelope) apigen.RemoteEnvelopeSend {
 // who presents its access token, and that token.
 func (s *deviceStack) app(t *testing.T) (person, string) {
 	t.Helper()
+	return s.appOf(t, s.adaGRN)
+}
+
+// appOf is app for a session of who's.
+func (s *deviceStack) appOf(t *testing.T, who grn.GRN) (person, string) {
+	t.Helper()
 	token := "app-" + uuid.NewString()
 	_, err := s.pool.Exec(t.Context(), `INSERT INTO sessions (token_hash, user_grn, created_at, expires_at, kind, name,
 			refresh_hash, refresh_expires_at, cnf_jkt, last_used_at, authenticated_at)
 		VALUES (encode(sha256($1::bytea), 'hex'), $2, now(), now() + interval '1 day', 'cli', 'desktop',
 			encode(sha256(('refresh ' || $1)::bytea), 'hex'), now() + interval '30 days', repeat('k', 43), now(), now())`,
-		token, s.adaGRN.String())
+		token, who.String())
 	require.NoError(t, err)
 	return person{t: t, s: s, present: sessionBearer(token)}, token
 }
@@ -111,21 +126,9 @@ func (s *deviceStack) app(t *testing.T) (person, string) {
 // another is a second browser session of ada's.
 func (s *deviceStack) another(t *testing.T) person {
 	t.Helper()
-	return s.signedIn(t, authn.SessionBrowser)
-}
-
-// chat is a session of ada's chat, as the chat server presents it.
-func (s *deviceStack) chat(t *testing.T) person {
-	t.Helper()
-	return s.signedIn(t, authn.SessionChat)
-}
-
-func (s *deviceStack) signedIn(t *testing.T, kind authn.SessionKind) person {
-	t.Helper()
 	token := "another-" + time.Now().Format("150405.000000000")
-	_, err := s.pool.Exec(t.Context(), `INSERT INTO sessions (token_hash, user_grn, created_at, expires_at, kind)
-		VALUES (encode(sha256($1::bytea), 'hex'), $2, now(), now() + interval '1 day', $3)`,
-		token, s.adaGRN.String(), string(kind))
+	_, err := s.pool.Exec(t.Context(), `INSERT INTO sessions (token_hash, user_grn, created_at, expires_at)
+		VALUES (encode(sha256($1::bytea), 'hex'), $2, now(), now() + interval '1 day')`, token, s.adaGRN.String())
 	require.NoError(t, err)
 	cookie := *s.ada
 	cookie.Value = token
@@ -161,17 +164,14 @@ func newRemoteStackWith(t *testing.T, served func(*pgxpool.Pool, *api.Server)) r
 	}
 	r.browser.object.ApprovalKey = nil
 	r.atPC, _ = s.app(t)
-	r.atWeb = s.chat(t)
+	r.atWeb = s.another(t)
 	list, first := beganBy(t, r.pc)
 	r.list = list
 	var head apigen.RemoteList
 	r.atPC.do(http.StatusCreated, "POST", "/v1/me/remote/lists",
 		apigen.RemoteListBegin{Entry: wireDocument(first)}, &head)
 	assert.Equal(t, list.ID().String(), head.Id)
-	adds := addedBy(t, list, r.pc, r.browser)
-	r.atPC.do(http.StatusCreated, "POST", r.entries(), wireDocument(adds), &head)
-	require.NoError(t, list.Take(adds))
-	assert.EqualValues(t, 2, head.Sequence)
+	keepBrowser(t, s.pool, list, addedBy(t, list, r.pc, r.browser), r.browser)
 	r.atWeb.claim(r.browser)
 	return r
 }
@@ -225,12 +225,8 @@ func TestDeviceRoutes_ADevicesWordIsItsOwnSessions(t *testing.T) {
 	assert.Contains(t, got, "remote.claim")
 	// A session that is one device's claims no other, which its app
 	// answers by signing in again.
-	phone := newRemoteDevice(t, r.s.adaGRN, remote.KindPhone, remote.RoleViewer)
-	adds := addedBy(t, r.list, r.pc, phone)
-	r.atPC.do(http.StatusCreated, "POST", r.entries(), wireDocument(adds), nil)
-	require.NoError(t, r.list.Take(adds))
-	got = r.atPC.do(http.StatusForbidden, "PUT", devices+phone.object.ID().String()+"/session",
-		wireDocument(phone.claim(t, r.atPC.session())), nil)
+	got = r.atPC.do(http.StatusForbidden, "PUT", devices+browser+"/session",
+		wireDocument(r.browser.claim(t, r.atPC.session())), nil)
 	assert.Contains(t, got, "remote.other_device")
 	forged := r.pc.claim(t, r.atPC.session())
 	forged.Signature = r.browser.claim(t, r.atPC.session()).Signature
@@ -277,8 +273,9 @@ func TestDeviceRoutes_AnotherPersonReadsAndCountsNothing(t *testing.T) {
 	pc := r.pc.object.ID().String()
 	r.eve.do(http.StatusForbidden, "PUT", "/v1/me/remote/devices/"+pc+"/key-document",
 		wireDocument(r.pc.keys(t, 2)), nil)
-	got = r.eve.do(http.StatusNotFound, "PUT", "/v1/me/remote/devices/"+pc+"/session",
-		wireDocument(r.pc.claim(t, r.eve.session())), nil)
+	eveApp, _ := r.s.appOf(t, r.s.eveGRN)
+	got = eveApp.do(http.StatusNotFound, "PUT", "/v1/me/remote/devices/"+pc+"/session",
+		wireDocument(r.pc.claim(t, eveApp.session())), nil)
 	assert.Contains(t, got, "remote.unlisted")
 	r.eve.do(http.StatusNotFound, "GET", "/v1/me/remote/approvals", nil, nil)
 }
@@ -444,17 +441,21 @@ func TestDeviceRoutes_ABrowsersSessionIsNoAppsDevice(t *testing.T) {
 	got = web.do(http.StatusForbidden, "PUT", "/v1/me/remote/devices/"+r.pc.object.ID().String()+"/session",
 		wireDocument(r.pc.claim(t, web.session())), nil)
 	assert.Contains(t, got, "only an app")
+	// A listed browser's claim is not taken either (ADR-0468).
+	got = web.do(http.StatusForbidden, "PUT", "/v1/me/remote/devices/"+r.browser.object.ID().String()+"/session",
+		wireDocument(r.browser.claim(t, web.session())), nil)
+	assert.Contains(t, got, "only an app")
 }
 
 func TestDeviceRoutes_ARemovalEndsEverySessionThatClaimedTheDevice(t *testing.T) {
 	r := newRemoteStack(t)
 	// A web client's session, which the sign-in opened.
 	parent := r.s.another(t)
-	opened := r.s.chat(t)
+	opened := r.s.another(t)
 	execSQL(t, r.s.pool, `UPDATE sessions SET signed_in_from = (
 			SELECT id FROM sessions ORDER BY created_at DESC OFFSET 1 LIMIT 1)
 		WHERE id = (SELECT id FROM sessions ORDER BY created_at DESC LIMIT 1)`)
-	newer := r.s.chat(t)
+	newer := r.s.another(t)
 	opened.claim(r.browser)
 	newer.claim(r.browser)
 	removes, err := r.list.SignRemove(r.browser.object.ID(), 1_800_000_000_002, r.pc.object.ID(), r.pc.approval)
@@ -571,7 +572,7 @@ func TestDeviceRoutes_ASignOutIsRunAgainAfterADeadlock(t *testing.T) {
 }
 
 // A page that holds no keys asks what its session claimed, to say that it
-// signs out before it is approved again (ADR-0460).
+// signs out before it is approved again.
 func TestDeviceRoutes_ASessionIsToldTheDeviceItClaimedAndNoOthers(t *testing.T) {
 	r := newRemoteStack(t)
 	claimed := func(p person) *string {
@@ -603,17 +604,17 @@ func TestDeviceRoutes_AnApprovalSaysTheKindItAdds(t *testing.T) {
 		return apigen.RemoteApprovalBegin{Approval: b64(bytes.Repeat([]byte{id}, 16)),
 			Way: apigen.RemoteApprovalBeginWay(remote.WayQR), Adds: adds}
 	}
-	browser, phone := apigen.RemoteApprovalBeginAddsBrowser, apigen.RemoteApprovalBeginAddsPhone
+	pc, phone := apigen.RemoteApprovalBeginAddsPc, apigen.RemoteApprovalBeginAddsPhone
 	var held apigen.RemoteApproval
-	r.atPC.do(http.StatusCreated, "POST", approvals, begin(1, &browser), &held)
+	r.atPC.do(http.StatusCreated, "POST", approvals, begin(1, &pc), &held)
 	require.NotNil(t, held.Adds)
-	assert.Equal(t, apigen.RemoteApprovalAddsBrowser, *held.Adds)
+	assert.Equal(t, apigen.RemoteApprovalAddsPc, *held.Adds)
 	r.atWeb.do(http.StatusOK, "GET", approvals, nil, &held)
 	require.NotNil(t, held.Adds)
-	assert.Equal(t, apigen.RemoteApprovalAddsBrowser, *held.Adds)
+	assert.Equal(t, apigen.RemoteApprovalAddsPc, *held.Adds)
 
 	// Begun again it is the same one, and for another kind it is refused.
-	r.atPC.do(http.StatusCreated, "POST", approvals, begin(1, &browser), nil)
+	r.atPC.do(http.StatusCreated, "POST", approvals, begin(1, &pc), nil)
 	got := r.atPC.do(http.StatusConflict, "POST", approvals, begin(1, &phone), nil)
 	assert.Contains(t, got, "remote.part_given")
 	r.atPC.do(http.StatusConflict, "POST", approvals, begin(1, nil), nil)
@@ -625,6 +626,9 @@ func TestDeviceRoutes_AnApprovalSaysTheKindItAdds(t *testing.T) {
 	for _, other := range []apigen.RemoteApprovalBeginAdds{"", "watch"} {
 		r.atPC.do(http.StatusBadRequest, "POST", approvals, begin(3, &other), nil)
 	}
+	browser := apigen.RemoteApprovalBeginAddsBrowser
+	got = r.atPC.do(http.StatusBadRequest, "POST", approvals, begin(3, &browser), nil)
+	assert.Contains(t, got, "remote.browser")
 	held = apigen.RemoteApproval{}
 	r.atPC.do(http.StatusOK, "GET", approvals, nil, &held)
 	assert.Equal(t, b64(bytes.Repeat([]byte{2}, 16)), held.Approval)
@@ -634,10 +638,10 @@ func TestDeviceRoutes_AnApprovalSaysTheKindItAdds(t *testing.T) {
 // while both run. It leaves the column as it was.
 func TestDeviceRoutes_ABuildThatSaysNoKindStillBeginsApprovals(t *testing.T) {
 	r := newRemoteStack(t)
-	browser := apigen.RemoteApprovalBeginAddsBrowser
+	pc := apigen.RemoteApprovalBeginAddsPc
 	r.atPC.do(http.StatusCreated, "POST", "/v1/me/remote/approvals", apigen.RemoteApprovalBegin{
 		Approval: b64(bytes.Repeat([]byte{1}, 16)),
-		Way:      apigen.RemoteApprovalBeginWay(remote.WayQR), Adds: &browser}, nil)
+		Way:      apigen.RemoteApprovalBeginWay(remote.WayQR), Adds: &pc}, nil)
 	execSQL(t, r.s.pool, `INSERT INTO remote_approvals (owner_grn, approval_id, way, expires_at)
 			VALUES ($1, $2, $3, now() + interval '2 minutes')
 			ON CONFLICT (owner_grn) DO UPDATE SET approval_id = excluded.approval_id, way = excluded.way,
@@ -651,5 +655,5 @@ func TestDeviceRoutes_ABuildThatSaysNoKindStillBeginsApprovals(t *testing.T) {
 	// The kind of the approval before stays: the signed offer is what a
 	// page goes by.
 	require.NotNil(t, held.Adds)
-	assert.Equal(t, apigen.RemoteApprovalAddsBrowser, *held.Adds)
+	assert.Equal(t, apigen.RemoteApprovalAddsPc, *held.Adds)
 }

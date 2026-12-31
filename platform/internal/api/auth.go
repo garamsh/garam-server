@@ -465,7 +465,7 @@ func (s *Server) Logout(w http.ResponseWriter, r *http.Request) {
 // Me returns the signed-in user, whether the account has a password to
 // change (ADR-0378), and what changed lately of how it is signed in to.
 func (s *Server) Me(w http.ResponseWriter, r *http.Request) {
-	current, err := s.sessionBy(r, s.sessions.GetWithChat)
+	current, err := s.currentSession(r)
 	if err != nil {
 		writeError(w, err)
 		return

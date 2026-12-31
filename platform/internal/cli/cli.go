@@ -231,16 +231,6 @@
 //	                       its public keys, a JSON object from its slug
 //	                       to an https URL; a slug named here is read
 //	                       from the URL and not the file (serve machine)
-//	GARAM_CHAT_ORIGIN      the origin browsers reach the chat at (chat,
-//	                       required)
-//	GARAM_CHAT_API_URL     where the chat server calls the API and the
-//	                       issuer (chat, required)
-//	GARAM_CHAT_CLIENT_ID   the chat's client of GARAM_IDENTITY_CLIENTS
-//	                       (chat, default "chat")
-//	GARAM_CHAT_SIGN_IN_URL where a browser is sent after a sign-out or a
-//	                       sign-in that did not hold (chat, required)
-//	GARAM_CHAT_FILES       the directory of the chat's build (chat,
-//	                       required)
 package cli
 
 import (
@@ -269,7 +259,7 @@ func NewRootCommand() *cobra.Command {
 		newInstallationCommand(),
 		newPolicyFeedCommand(), newBootstrapOwnerCommand(), newMailCommand(),
 		newAccountDeletionCommand(),
-		newAppCommand(), newCoworkCommand(), newChatCommand())
+		newAppCommand(), newCoworkCommand())
 	silenceUsageOnRun(root)
 	return root
 }
@@ -366,7 +356,8 @@ const (
 	envMailEventTopics           envName = "GARAM_MAIL_EVENT_TOPICS"
 	envEmailSignUp               envName = "GARAM_EMAIL_SIGN_UP"
 	envAccountDeletion           envName = "GARAM_ACCOUNT_DELETION"
-	// envRemoteDevices serves the routes of a person's devices (ADR-0447).
+	// envRemoteDevices serves the routes of a person's devices
+	// (ADR-0447), to everyone or to the accounts it names.
 	envRemoteDevices envName = "GARAM_REMOTE_DEVICES"
 	// envPhotoUploads takes a person's new photo (ADR-0457).
 	envPhotoUploads            envName = "GARAM_PHOTO_UPLOADS"
@@ -420,11 +411,6 @@ const (
 	envIdentityClients         envName = "GARAM_IDENTITY_CLIENTS"
 	envAppDeployments          envName = "GARAM_APP_DEPLOYMENTS"
 	envIdentityServiceJWKSURLs envName = "GARAM_IDENTITY_SERVICE_JWKS_URLS"
-	envChatOrigin              envName = "GARAM_CHAT_ORIGIN"
-	envChatAPIURL              envName = "GARAM_CHAT_API_URL"
-	envChatClientID            envName = "GARAM_CHAT_CLIENT_ID"
-	envChatSignInURL           envName = "GARAM_CHAT_SIGN_IN_URL"
-	envChatFiles               envName = "GARAM_CHAT_FILES"
 )
 
 // envOr reads a declared name, or the fallback when it is unset or
