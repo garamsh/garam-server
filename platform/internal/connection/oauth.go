@@ -74,7 +74,8 @@ func authorizationURL(p Provider, c client, redirect, state, verifier string, sc
 	return u.String(), nil
 }
 
-// resourceOf is the resource p's token is for, empty where it names none.
+// resourceOf is the resource p's token is for, empty where it names
+// none.
 func resourceOf(p Provider) string {
 	if p.MCP == nil {
 		return ""

@@ -1,7 +1,7 @@
 // Package mcp implements connection.Caller over MCP's streamable HTTP
-// transport. The protocol is the official SDK's; what ADR-0477 decision 2
-// bounds is held by the transport under it, and what became of a call is
-// read off the wire rather than off the SDK's errors.
+// transport. The protocol is the official SDK's; what ADR-0477 decision
+// 2 bounds is held by the transport under it, and what became of a call
+// is read off the wire rather than off the SDK's errors.
 package mcp
 
 import (
@@ -12,7 +12,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -34,7 +33,6 @@ const (
 	maxListed = 1000
 
 	methodCall = "tools/call"
-	methodPing = "ping"
 )
 
 // neverRunStatuses and neverRunCodes are the answers that can only come
@@ -48,10 +46,8 @@ var (
 )
 
 var (
-	errElsewhere = errorx.New(errorx.KindInternal, "a request to another origin than the service's")
 	errSentTwice = errorx.New(errorx.KindInternal, "a call is sent once")
 	errTooLarge  = errorx.New(errorx.KindResourceExhausted, "the app answered more than is read of it")
-	errNotServed = errorx.New(errorx.KindUnimplemented, "no request of a server is served")
 )
 
 // Caller calls MCP servers.
@@ -128,23 +124,46 @@ func (c *Caller) Call(ctx context.Context, at connection.Endpoint, tool string, 
 	if len(arguments) == 0 {
 		arguments = json.RawMessage("{}")
 	}
+	findTool(ctx, session, tool)
 	// The SDK's answer is not read: the wire holds what the service said.
 	_, _ = session.CallTool(ctx, &sdk.CallToolParams{Name: tool, Arguments: arguments})
 	return w.answer()
 }
 
+// headersSince is the protocol under which a tool may ask for its
+// arguments in headers too, and a call without them is refused.
+const headersSince = "2026-07-28"
+
+// findTool lists the session's tools until it meets tool, so the SDK
+// knows which headers a call of it carries. A list that cannot be read
+// leaves the call to be answered by the service.
+func findTool(ctx context.Context, session *sdk.ClientSession, tool string) {
+	if session.InitializeResult().ProtocolVersion < headersSince {
+		return
+	}
+	params := &sdk.ListToolsParams{}
+	for listed := 0; listed < maxListed; {
+		page, err := session.ListTools(ctx, params)
+		if err != nil {
+			return
+		}
+		for _, t := range page.Tools {
+			if t.Name == tool {
+				return
+			}
+		}
+		if page.NextCursor == "" || page.NextCursor == params.Cursor {
+			return
+		}
+		params.Cursor, listed = page.NextCursor, listed+len(page.Tools)+1
+	}
+}
+
 func (c *Caller) connect(ctx context.Context, w *wire) (*sdk.ClientSession, error) {
+	// With no capability declared and no handler set, the SDK refuses a
+	// server's roots, sampling and elicitation requests.
 	client := sdk.NewClient(&sdk.Implementation{Name: "garam", Version: "1"},
 		&sdk.ClientOptions{Capabilities: &sdk.ClientCapabilities{}})
-	// A server's request is refused: no sampling, elicitation or roots.
-	client.AddReceivingMiddleware(func(next sdk.MethodHandler) sdk.MethodHandler {
-		return func(ctx context.Context, method string, req sdk.Request) (sdk.Result, error) {
-			if method != methodPing && !strings.HasPrefix(method, "notifications/") {
-				return nil, errNotServed
-			}
-			return next(ctx, method, req)
-		}
-	})
 	return client.Connect(ctx, &sdk.StreamableClientTransport{
 		Endpoint: w.at.URL,
 		HTTPClient: &http.Client{Transport: w, Timeout: c.within,
@@ -156,8 +175,9 @@ func (c *Caller) connect(ctx context.Context, w *wire) (*sdk.ClientSession, erro
 }
 
 // wire is the transport of one operation. It puts the token on each
-// request to the service's origin and on no other, bounds what is read,
-// sends a call once and keeps what the service answered it.
+// request, bounds what is read, sends a call once and keeps what the
+// service answered it. No request leaves for another address than the
+// endpoint's: the client follows no redirect.
 type wire struct {
 	caller *Caller
 	at     connection.Endpoint
@@ -176,10 +196,6 @@ type wire struct {
 
 // RoundTrip implements http.RoundTripper.
 func (w *wire) RoundTrip(req *http.Request) (*http.Response, error) {
-	endpoint, err := url.Parse(w.at.URL)
-	if err != nil || req.URL.Scheme != endpoint.Scheme || req.URL.Host != endpoint.Host {
-		return nil, errElsewhere
-	}
 	method, id, err := sentMessage(req)
 	if err != nil {
 		return nil, err

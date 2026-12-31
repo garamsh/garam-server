@@ -186,12 +186,12 @@ func TestConnection_ReadsToolsAgainWhenTenMinutesOld(t *testing.T) {
 
 	s.caller.tools = []connection.Tool{tool("later", false)}
 	s.now = s.now.Add(9 * time.Minute)
-	assert.Equal(t, []string{"search", "create"}, read())
+	require.Equal(t, []string{"search", "create"}, read())
 	assert.Equal(t, 1, s.caller.listings())
 
 	s.now = s.now.Add(2 * time.Minute)
-	assert.Equal(t, []string{"later"}, read())
-	assert.Equal(t, 2, s.caller.listings())
+	require.Equal(t, []string{"later"}, read())
+	require.Equal(t, 2, s.caller.listings())
 
 	s.caller.down = true
 	s.now = s.now.Add(11 * time.Minute)
@@ -219,11 +219,38 @@ func TestConnection_ReadsToolsAgainWhenTenMinutesOld(t *testing.T) {
 	case <-done:
 	case <-s.caller.reading:
 		t.Error("a second replica read the list being read")
-		s.caller.release <- struct{}{}
-		<-done
 	}
-	s.caller.release <- struct{}{}
+	close(s.caller.release)
+	<-done
 	assert.Equal(t, []string{"later"}, <-first)
+}
+
+// TestConnection_KeepsNothingListedBeforeItWasConnectedAgain holds that
+// a list is of one connecting: connected again, the connection has none
+// until one is read, and a reading that began before is not kept.
+func TestConnection_KeepsNothingListedBeforeItWasConnectedAgain(t *testing.T) {
+	ctx := context.Background()
+	s := newCalledStack(t)
+	s.connect(t, "called", "called")
+	s.caller.down = true
+	s.connect(t, "called", "called")
+	s.now = s.now.Add(3 * time.Minute)
+	_, err := s.service.Tools(ctx, s.acme, "called")
+	assert.ErrorIs(t, err, connection.ErrProviderUnavailable)
+
+	store := connectionpg.New(s.pool)
+	_, err = store.ClaimToolRead(ctx, s.acme, "called", s.now, s.now.Add(time.Hour), s.now)
+	require.NoError(t, err)
+	require.NoError(t, store.PutToolList(ctx, s.acme, "called", 1,
+		connection.ToolList{Tools: []connection.Tool{tool("stale", true)}, ReadAt: s.now}))
+	list, err := store.ToolList(ctx, s.acme, "called")
+	require.NoError(t, err)
+	assert.Empty(t, list.Tools, "a list read as connected the first time")
+	require.NoError(t, store.PutToolList(ctx, s.acme, "called", 2,
+		connection.ToolList{Tools: []connection.Tool{tool("current", true)}, ReadAt: s.now}))
+	list, err = store.ToolList(ctx, s.acme, "called")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"current"}, toolNames(list.Tools))
 }
 
 // TestConnection_LooksAgainForAToolItDoesNotKnow holds that a tool that

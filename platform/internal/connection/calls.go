@@ -43,8 +43,8 @@ type ToolList struct {
 }
 
 // Tools answers the tools of a connection whose service garam calls,
-// reading them again where the list is 10 minutes old. A list that cannot
-// be read again is answered as it was.
+// reading them again where the list is 10 minutes old. A list that
+// cannot be read again is answered as it was.
 func (s *Service) Tools(ctx context.Context, org grn.GRN, name string) ([]Tool, error) {
 	r, p, err := s.called(ctx, org, name)
 	if err != nil {
@@ -63,12 +63,15 @@ func (s *Service) Tools(ctx context.Context, org grn.GRN, name string) ([]Tool, 
 		return read, nil
 	case err != nil && list.ReadAt.IsZero():
 		return nil, err
+	case err != nil:
+		s.logger.WarnContext(ctx, "app connection tools were not read again", slog.String("org", org.String()),
+			slog.String("connection", name), slog.String("reason", reasonOf(err)))
 	}
 	return list.Tools, nil
 }
 
-// Tool answers the connection's tool of that name. One that is not in the
-// list is looked for once more in a list read again.
+// Tool answers the connection's tool of that name. One that is not in
+// the list is looked for once more in a list read again.
 func (s *Service) Tool(ctx context.Context, org grn.GRN, name, tool string) (Tool, bool, error) {
 	tools, err := s.Tools(ctx, org, name)
 	if err != nil {
@@ -101,8 +104,8 @@ func toolNamed(tools []Tool, name string) (Tool, bool) {
 // Call hands one call of the connection's tool to its service for bot,
 // once the caller has decided that bot may make it. An error means that
 // nothing was asked of the service; past the bot's calls a minute it is
-// *operator.Exceeded. A token the service refuses is renewed once and the
-// call made again.
+// *operator.Exceeded. A token the service refuses is renewed once and
+// the call made again.
 func (s *Service) Call(ctx context.Context, org grn.GRN, name string, bot grn.GRN, tool string,
 	arguments json.RawMessage) (Answer, error) {
 	never := Answer{Outcome: CallNeverHandedOver}
@@ -156,8 +159,8 @@ func (s *Service) called(ctx context.Context, org grn.GRN, name string) (Record,
 	return r, p, nil
 }
 
-// readTools reads r's tools where the list was last read before since and
-// no other replica is reading it, and answers whether it did.
+// readTools reads r's tools where the list was last read before since
+// and no other replica is reading it, and answers whether it did.
 func (s *Service) readTools(ctx context.Context, r Record, p Provider, since time.Time) ([]Tool, bool, error) {
 	now := s.now()
 	claimed, err := s.store.ClaimToolRead(ctx, r.Org, r.Name, since, now.Add(-toolsClaim), now)
@@ -228,8 +231,8 @@ func cutTools(tools []Tool) []Tool {
 	return out
 }
 
-// CheckForms refuses providers that changed, while a connection of theirs
-// is there, from having hosts to having an MCP server or back.
+// CheckForms refuses providers that changed, while a connection of
+// theirs is there, from having hosts to having an MCP server or back.
 func (s *Service) CheckForms(ctx context.Context) error {
 	forms, err := s.store.Forms(ctx)
 	if err != nil {
@@ -243,11 +246,4 @@ func (s *Service) CheckForms(ctx context.Context) error {
 		}
 	}
 	return nil
-}
-
-// Form is how connections of a provider were made: whether garam calls
-// their service.
-type Form struct {
-	Provider string
-	Called   bool
 }

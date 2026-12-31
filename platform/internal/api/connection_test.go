@@ -202,7 +202,7 @@ func TestConnections_AreMadeByAnAdministratorAndNeverAnswerAToken(t *testing.T) 
 	require.NoError(t, err)
 	provider := tokenProvider(t, "provider-access-token")
 	providers := connection.Providers{RedirectURL: "https://garam.example/api/v1/connections/callback",
-		List: []connection.Provider{{ID: "tracker", DisplayName: "Tracker", Authorization: provider.URL + "/authorize",
+		List: []connection.Provider{{ID: "tracker", DisplayName: "Tracker", Issuer: "https://issuer.example", Authorization: provider.URL + "/authorize",
 			Token: provider.URL + "/token", ClientID: "garam", ClientSecret: "deployment-secret",
 			Scopes: []string{"issues:read"}, Hosts: []string{"api.tracker.example"},
 			Header: connection.Header{Name: "Authorization", Scheme: "Bearer"}}}}
@@ -268,6 +268,16 @@ func TestConnections_AreMadeByAnAdministratorAndNeverAnswerAToken(t *testing.T) 
 	rec = f.do(t, "GET", "/connections/callback?state="+url.QueryEscape(location.Query().Get("state"))+"&error=access_denied", "", owner)
 	require.Equal(t, http.StatusFound, rec.Code)
 	assert.Equal(t, "/console/orgs/"+slug+"/connections?connection=tracker&result=denied", rec.Header().Get("Location"))
+
+	rec = f.do(t, "POST", path, start, owner)
+	require.Equal(t, http.StatusOK, rec.Code)
+	location, err = url.Parse(decodeBody[apigen.ConnectionAuthorization](t, rec).AuthorizationUrl)
+	require.NoError(t, err)
+	rec = f.do(t, "GET", "/connections/callback?state="+url.QueryEscape(location.Query().Get("state"))+
+		"&code=the-code&iss="+url.QueryEscape("https://another.example"), "", owner)
+	require.Equal(t, http.StatusFound, rec.Code)
+	assert.Equal(t, "/console/orgs/"+slug+"/connections?connection=tracker&result=failed", rec.Header().Get("Location"),
+		"a redirect of another issuer connects nothing")
 
 	f.server.WithConnections(connection.NewService(newMemConnections(), connection.Config{Providers: providers}))
 	assert.Equal(t, http.StatusServiceUnavailable, f.do(t, "POST", path, start, owner).Code)

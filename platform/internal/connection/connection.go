@@ -250,3 +250,10 @@ func CheckName(name string) error {
 	}
 	return nil
 }
+
+// Form is how connections of a provider were made: whether garam calls
+// their service.
+type Form struct {
+	Provider string
+	Called   bool
+}

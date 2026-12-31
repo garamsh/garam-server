@@ -8,9 +8,9 @@ import (
 )
 
 // Caller reaches a connected service's tools (ADR-0477 decision 2). An
-// implementation dials the endpoint's origin alone, follows no redirect,
-// declares no capability of a client, ends an operation after a minute
-// and after 8 MiB, and tries no request again by itself.
+// implementation dials the endpoint's origin alone, follows no
+// redirect, declares no capability of a client, ends an operation after
+// a minute and after 8 MiB, and tries no request again by itself.
 type Caller interface {
 	// Tools answers the tools the service has, ErrTokenRefused where it
 	// refused the token, and otherwise ErrProviderUnavailable.

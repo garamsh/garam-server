@@ -52,8 +52,8 @@ type Provider struct {
 	SameServiceAs []string
 }
 
-// MCPServer is a service's MCP server, and the resource its token is for
-// where the service asks for one (RFC 8707).
+// MCPServer is a service's MCP server, and the resource its token is
+// for where the service asks for one (RFC 8707).
 type MCPServer struct {
 	URL      string `json:"url"`
 	Resource string `json:"resource,omitempty"`
@@ -90,8 +90,8 @@ type Providers struct {
 // LoadProviders reads the providers file at path, JSON of the form
 // {"redirectUrl": "...", "providers": [providerConfig, ...]}. Every
 // endpoint is https; a provider has a client id or a registration
-// endpoint, and either an MCP server with an issuer or at least one host,
-// never both; entries of one service name each other; the header
+// endpoint, and either an MCP server with an issuer or at least one
+// host, never both; entries of one service name each other; the header
 // defaults to `Authorization: Bearer`.
 func LoadProviders(path string) (Providers, error) {
 	refuse := func(what string) error {

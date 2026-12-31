@@ -464,10 +464,10 @@ func instanceRegistrationLimit() (int, error) {
 	return limit, nil
 }
 
-// connectionCallLimit reads how many calls a minute one bot makes of one
-// app connection; unset is zero, which the connection service takes as
-// its default. A positive integer is required, so a deployment cannot
-// turn the bound off.
+// connectionCallLimit reads how many calls a minute one bot makes of
+// one app connection; unset is zero, which the connection service takes
+// as its default. A positive integer is required, so a deployment
+// cannot turn the bound off.
 func connectionCallLimit() (int, error) {
 	raw := envOr(envConnectionCallLimit, "")
 	if raw == "" {
