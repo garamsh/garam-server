@@ -378,13 +378,15 @@ func (s *Server) actingBot(r *http.Request) (grn.GRN, error) {
 
 // betweenRuns are the routes that a registered bot's own credential opens
 // whether or not its owner began a run of it: those its hub asks while the
-// bot is at no work (garam ADR-0481 decision 17). What is read there says
+// bot is at no work, and an app connection's token for its gateway, which
+// knows no run (garam ADR-0481 decision 17). What is read there says
 // its mark, which the hub says of the run it puts it into.
 var betweenRuns = map[string]bool{
 	"PUT /v1/orgs/{org}/registered-bots/{bot}/presence":            true,
 	"GET /v1/orgs/{org}/registered-bots/{bot}/mail":                true,
 	"POST /v1/orgs/{org}/registered-bots/{bot}/mail/{mail}/taking": true,
 	"POST /v1/orgs/{org}/registered-bots/{bot}/access":             true,
+	"POST /v1/orgs/{org}/registered-bots/{bot}/connections/token":  true,
 }
 
 // credentialBot is the bot whose credential token is, held to what a

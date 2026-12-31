@@ -152,9 +152,18 @@ type Holder interface {
 	// run of it. From then on the bot's own credential, which names
 	// none, is refused.
 	Begun(ctx context.Context, bot grn.GRN) (bool, error)
-	// Since answers since when each of the instances names its runs. One
-	// that never did is not among them.
-	Since(ctx context.Context, instances []grn.GRN) (map[grn.GRN]time.Time, error)
+	// Since answers since when each of the instances names its runs, and
+	// since when each of the registered bots had one begun. One that
+	// never did is not among them.
+	Since(ctx context.Context, of []grn.GRN) (map[grn.GRN]time.Time, error)
+	// ForgetInstance has the instance be one that never named its runs,
+	// for an earlier connector put back in its place, and records that
+	// it was, where it did.
+	ForgetInstance(ctx context.Context, org, instance grn.GRN) error
+	// ForgetBot has the registered bot be one whose owner never began a
+	// run of it, and each session of the owner one that never named one,
+	// for an earlier desktop put back, and records that where either did.
+	ForgetBot(ctx context.Context, org, bot, owner grn.GRN) error
 	// Begin makes the run b asks for, or answers the one it made, told to
 	// stop where that is over, and keeps that the session names its runs
 	// and that the bot's were begun. ErrNotFound is an After that is no

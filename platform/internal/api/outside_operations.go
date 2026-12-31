@@ -60,6 +60,8 @@ var botOperations = map[string]gives{
 	"POST /v1/orgs/{org}/registered-bots/{bot}/cowork/nodes/{node}/runs": givesRows,
 
 	// Tasks, their questions and comments have the mark.
+	"GET /v1/orgs/{org}/tasks":                                       givesRows,
+	"GET /v1/orgs/{org}/bots/{bot}/tasks":                            givesRows,
 	"GET /v1/orgs/{org}/tasks/{task}":                                givesRows,
 	"PATCH /v1/orgs/{org}/tasks/{task}":                              givesRows,
 	"POST /v1/orgs/{org}/tasks":                                      givesRows,

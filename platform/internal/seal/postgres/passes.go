@@ -435,6 +435,9 @@ const (
 	unsealPause  = time.Second
 )
 
+// giveBack is how long Unseal takes at most to give its lock back.
+const giveBack = 5 * time.Second
+
 // Unseal writes every sealed row but a file's back in plaintext, so
 // that the server before the sealing can read them (ADR-0356 decision
 // 11), and answers
@@ -456,9 +459,16 @@ func (s *Passes) unseal(ctx context.Context, tables []Table) error {
 		return pgxerr.Classify(err, "unseal", nil, nil)
 	}
 	// The lock is the connection's, so closing it gives the lock back
-	// whatever this ends with.
+	// whatever this ends with. The database sees a closed connection a
+	// moment later, so the lock is given back first: a sealing that
+	// follows this would else find it taken.
 	held := conn.Hijack()
-	defer func() { _ = held.Close(context.WithoutCancel(ctx)) }()
+	defer func() {
+		ending, done := context.WithTimeout(context.WithoutCancel(ctx), giveBack)
+		defer done()
+		_, _ = held.Exec(ending, `SELECT pg_advisory_unlock($1)`, sealingLock)
+		_ = held.Close(ending)
+	}()
 	if _, err := held.Exec(ctx, `SELECT pg_advisory_lock($1)`, sealingLock); err != nil {
 		return pgxerr.Classify(err, "unseal", nil, nil)
 	}

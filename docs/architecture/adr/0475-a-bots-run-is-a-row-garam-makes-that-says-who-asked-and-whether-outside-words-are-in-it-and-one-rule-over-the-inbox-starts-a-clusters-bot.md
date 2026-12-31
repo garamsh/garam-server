@@ -434,3 +434,11 @@ a process that takes it.
 - 2027-01-01 — A run that goes on in place of another that is still open
   ends that one as `cut_off` in the same transaction and takes its mark.
   A turn that is given back before it began keeps no run.
+- 2027-01-01 — A registered bot's own credential keeps a fifth route with
+  no run: the token of an app connection for its egress gateway, which
+  asks for the bot's workspace and knows no run.
+- 2027-01-01 — Decision 3 says how an instance goes back to an earlier
+  connector, and not how a desktop does. The owner of a registered bot
+  has it go back to an earlier one, by their session alone: the record
+  of the bot and that of each session of the owner are cleared, and it
+  is recorded.

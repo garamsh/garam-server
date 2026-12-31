@@ -218,3 +218,61 @@ ON CONFLICT (owner_grn, org_grn, task_id, of_type, of_id) DO NOTHING;
 
 -- name: TasksMoved :one
 SELECT moved_at IS NOT NULL FROM task_moving WHERE org_grn = @org_grn;
+
+-- name: GetTask :one
+-- One task of a list, which is read at one instant and holds no lock.
+SELECT version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside FROM tasks
+WHERE org_grn = @org_grn AND id = @id;
+
+-- name: ListOpenHeads :many
+-- The open tasks that name who, or with reader those who was added to
+-- read and is no party of.
+SELECT t.id, t.moved_at, t.head, t.key_version FROM task_people p
+JOIN tasks t ON t.org_grn = p.org_grn AND t.id = p.task_id
+WHERE p.who_grn = @who AND p.org_grn = @org_grn AND t.done_at IS NULL
+    AND CASE WHEN @reader::boolean THEN p.reader AND NOT p.party ELSE p.party END;
+
+-- name: OpenAskers :many
+-- Who asked each open question of the tasks given.
+SELECT q.task_id, q.by_grn FROM task_questions q
+WHERE q.org_grn = @org_grn AND q.task_id = ANY(@ids::uuid[]) AND q.withdrawn_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM task_answers a WHERE a.question_id = q.id);
+
+-- name: ListDone :many
+-- The done tasks of the same, the latest done first, from after the one
+-- the place names.
+SELECT t.id FROM task_people p
+JOIN tasks t ON t.org_grn = p.org_grn AND t.id = p.task_id
+WHERE p.who_grn = @who AND p.org_grn = @org_grn AND t.done_at IS NOT NULL
+    AND CASE WHEN @reader::boolean THEN p.reader AND NOT p.party ELSE p.party END
+    AND (sqlc.narg('from_at')::timestamptz IS NULL OR t.done_at >= sqlc.narg('from_at')::timestamptz)
+    AND (sqlc.narg('to_at')::timestamptz IS NULL OR t.done_at < sqlc.narg('to_at')::timestamptz)
+    AND (sqlc.narg('after_at')::timestamptz IS NULL OR t.done_at < sqlc.narg('after_at')::timestamptz
+        OR (t.done_at = sqlc.narg('after_at')::timestamptz AND t.id > sqlc.narg('after_id')::uuid))
+ORDER BY t.done_at DESC, t.id
+LIMIT @most;
+
+-- name: CountDone :one
+SELECT count(*) FROM (
+    SELECT 1 FROM task_people p
+    JOIN tasks t ON t.org_grn = p.org_grn AND t.id = p.task_id
+    WHERE p.who_grn = @who AND p.org_grn = @org_grn AND t.done_at IS NOT NULL
+        AND CASE WHEN @reader::boolean THEN p.reader AND NOT p.party ELSE p.party END
+        AND (sqlc.narg('from_at')::timestamptz IS NULL OR t.done_at >= sqlc.narg('from_at')::timestamptz)
+        AND (sqlc.narg('to_at')::timestamptz IS NULL OR t.done_at < sqlc.narg('to_at')::timestamptz)
+    LIMIT @most
+) AS done;
+
+-- name: ListLinking :many
+-- The tasks that link target and that who is in: by a row of their own,
+-- or as the owner of a bot that has one.
+SELECT t.id FROM tasks t
+WHERE t.org_grn = @org_grn
+    AND EXISTS (SELECT 1 FROM task_links l WHERE l.org_grn = t.org_grn AND l.task_id = t.id AND l.target = @target)
+    AND EXISTS (SELECT 1 FROM task_people p
+        LEFT JOIN registered_bots b ON b.grn = p.who_grn AND b.org_grn = p.org_grn AND b.state = 'active'
+        WHERE p.org_grn = t.org_grn AND p.task_id = t.id AND (p.who_grn = @who OR b.owner_grn = @who))
+    AND (sqlc.narg('after_at')::timestamptz IS NULL OR t.moved_at < sqlc.narg('after_at')::timestamptz
+        OR (t.moved_at = sqlc.narg('after_at')::timestamptz AND t.id > sqlc.narg('after_id')::uuid))
+ORDER BY t.moved_at DESC, t.id
+LIMIT @most;

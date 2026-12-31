@@ -187,3 +187,19 @@ func writeRunHeld(w http.ResponseWriter, run botrun.Standing) {
 		Run: id, Kind: apigen.BotRunKind(run.Kind), Outside: run.Outside, Stop: run.Stopping,
 	})
 }
+
+// ForgetRegisteredBotRuns has the caller's own bot be one whose owner
+// never began a run of it, for an earlier desktop put back (ADR-0475
+// decision 3).
+func (s *Server) ForgetRegisteredBotRuns(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug) {
+	own, err := s.ownBotOf(r, orgSlug, slug)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.runs.ForgetBot(r.Context(), orgGRN(orgSlug), own.bot.GRN, own.bot.Owner); err != nil {
+		writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

@@ -29,12 +29,13 @@ output-options:
     - deleteOrgExport
     - downloadOrgExport
     - endStaffAccess
-    - forgetInstanceBotRuns
     - forwardEmailAddress
     - getBotAnswerer
     - getBotAutomation
+    - getBotAutomationPages
     - getBotEmail
     - getBotEmailAttachment
+    - getBotEmailRunPage
     - getBotEmailSend
     - getBotEmailSendAttachment
     - getBotEmailThread
@@ -50,21 +51,19 @@ output-options:
     - listBotAutomations
     - listBotConnectionTools
     - listBotConnections
+    - listBotEmailRunPages
     - listBotEmailSends
     - listBotEmailThreads
     - listBotInbox
     - listBotRuns
-    - listBotTasks
     - listBotWaits
     - listEmailAddresses
     - listEmailDomains
     - listMyInbox
-    - listMyTasks
     - listOrgExportPassed
     - listOrgExports
     - listOrgServices
     - listStaffGrants
-    - listTasks
     - listUnownedEmail
     - markBotInbox
     - markMyInbox
@@ -80,6 +79,7 @@ output-options:
     - restoreBotEmail
     - sendBotEmail
     - setBotAnswerer
+    - setBotAutomationPages
     - setBotConnection
     - setBotEmail
     - setOrgService

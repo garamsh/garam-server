@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -497,6 +498,7 @@ type runTasks struct {
 	task.Repository
 	now, written task.State
 	refuses      error
+	listed       []task.State
 	comments     []task.Comment
 	moves        []task.Moved
 	writes       int
@@ -506,6 +508,18 @@ func (*runTasks) Open(context.Context, grn.GRN) error { return nil }
 
 func (s *runTasks) Read(context.Context, grn.GRN, string, string) (task.State, error) {
 	return s.now, nil
+}
+
+func (s *runTasks) Those(context.Context, grn.GRN, string, []string) ([]task.State, error) {
+	return s.listed, nil
+}
+
+func (s *runTasks) Linking(context.Context, grn.GRN, string, string, *task.Place, int) ([]task.State, error) {
+	return s.listed, nil
+}
+
+func (s *runTasks) List(context.Context, grn.GRN, task.Listing) (task.Listed, error) {
+	return task.Listed{Tasks: s.listed}, nil
 }
 
 func (s *runTasks) write() (task.State, error) {
@@ -609,6 +623,29 @@ func TestRun_ATaskIsHeldByItsMark(t *testing.T) {
 			assert.False(t, *decodeBody[apigen.Task](t, rec).Outside, name)
 			assert.Empty(t, d.held.marked, name)
 		}
+	}
+}
+
+// TestRun_AListOfTasksLeavesOutWhatBearsTheMark: those named by ID, those
+// that link one thing, and the bot's own.
+func TestRun_AListOfTasksLeavesOutWhatBearsTheMark(t *testing.T) {
+	d, tasks := newRunTasks(t)
+	ours, theirs := taskOf(4, false), taskOf(4, true)
+	ours.Head.Title = "Our title"
+	tasks.listed = []task.State{ours, theirs}
+	link := url.QueryEscape(userGRNOf("member-sub").String())
+	for _, path := range []string{"/tasks?id=" + uuid.NewString(), "/tasks?link=" + link, "/bots/" + d.slug + "/tasks"} {
+		rec := d.as(t, byItself, http.MethodGet, path, "")
+		require.Equal(t, http.StatusOK, rec.Code, "%s: %s", path, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), "Our title", path)
+		assert.NotContains(t, rec.Body.String(), "Their title", path)
+		assert.Equal(t, "1", rec.Header().Get("Garam-Outside-Left-Out"), path)
+		assert.Empty(t, d.held.marked, path)
+
+		rec = d.as(t, byPerson, http.MethodGet, path, "")
+		require.Equal(t, http.StatusOK, rec.Code, "%s: %s", path, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), "Their title", path)
+		assert.Len(t, d.held.marked, 1, path)
 	}
 }
 

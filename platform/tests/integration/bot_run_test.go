@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -21,12 +23,14 @@ import (
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
 	"github.com/garamsh/garam-server/platform/internal/botrun"
 	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
+	"github.com/garamsh/garam-server/platform/internal/cli"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
 	dpoppg "github.com/garamsh/garam-server/platform/internal/dpop/postgres"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -460,6 +464,70 @@ func TestBotRun_ThePlaceAndTheBotNameTheirRunsFromTheFirstOn(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, since, 1)
 	assert.WithinDuration(t, time.Now(), since[instance], time.Minute)
+}
+
+// A place put back to a release that names no runs is one that never
+// named one, once the person who may has it be so, and a line of the
+// organization's log says it where anything was forgotten.
+func TestBotRun_AnEarlierReleaseIsPutBack(t *testing.T) {
+	w := newBotRunWorld(t, "runforget")
+	second := w.signIn("runforget-2")
+	theirs := activeRegistration(t, w.registrationWorld, w.sender).GRN
+	instances := instancesOf(t, w.pool, installConnector(t, w.registrationWorld), 2)
+	w.begin(w.beginning())
+	execSQL(t, w.pool, `INSERT INTO bot_run_places (bot_grn) VALUES ($1)`, theirs.String())
+	sessions := authnpg.NewSessionStore(w.pool)
+	require.NoError(t, sessions.Create(t.Context(), "runforget-3", &authn.Session{
+		User: w.sender, CreatedAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour), Kind: authn.SessionBrowser,
+	}))
+	another, err := sessions.Get(t.Context(), "runforget-3")
+	require.NoError(t, err)
+	places := []botrun.Place{{Session: w.session}, {Session: second}, {Session: another.ID}, {Instance: instances[0]}, {Instance: instances[1]}}
+	for _, at := range places {
+		require.NoError(t, w.runs.Named(t.Context(), at))
+	}
+	left := func() []bool {
+		var held []bool
+		for _, at := range places {
+			names, err := w.runs.Names(t.Context(), at)
+			require.NoError(t, err)
+			held = append(held, names)
+		}
+		for _, b := range []grn.GRN{w.bot, theirs} {
+			begun, err := w.runs.Begun(t.Context(), b)
+			require.NoError(t, err)
+			held = append(held, begun)
+		}
+		return held
+	}
+	since, err := w.runs.Since(t.Context(), []grn.GRN{w.bot, instances[0], w.org})
+	require.NoError(t, err)
+	assert.Len(t, since, 2)
+	recorded := func() (lines []string) {
+		require.NoError(t, w.pool.QueryRow(t.Context(),
+			`SELECT coalesce(array_agg(kind || ' ' || item ORDER BY id), '{}') FROM org_changes
+			WHERE org_grn = $1 AND operation LIKE 'forget%'`, w.org.String()).Scan(&lines))
+		return lines
+	}
+	as := func(operation string) context.Context {
+		return orgchange.With(t.Context(), orgchange.Act{Operation: operation, ActorKind: orgchange.Person, Actor: w.owner.String()})
+	}
+
+	shipped, err := cli.PoolConfig(os.Getenv("GARAM_TEST_DATABASE_URL"))
+	require.NoError(t, err)
+	runs := botrunpg.New(connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), func(cfg *pgxpool.Config) { cfg.PrepareConn = shipped.PrepareConn }))
+	require.NoError(t, runs.ForgetBot(as("forgetRegisteredBotRuns"), w.org, w.bot, w.owner))
+	assert.Equal(t, []bool{false, false, true, true, true, false, true}, left())
+	require.NoError(t, runs.ForgetInstance(as("forgetInstanceBotRuns"), w.org, instances[0]))
+	assert.Equal(t, []bool{false, false, true, false, true, false, true}, left())
+	want := []string{"bots " + w.bot.String(), "apps " + instances[0].String()}
+	assert.Equal(t, want, recorded())
+	require.NoError(t, runs.ForgetBot(as("forgetRegisteredBotRuns"), w.org, w.bot, w.owner))
+	require.NoError(t, runs.ForgetInstance(as("forgetInstanceBotRuns"), w.org, instances[0]))
+	assert.Equal(t, want, recorded(), "nothing was forgotten")
+
+	w.begin(w.beginning())
+	assert.Equal(t, []bool{true, false, true, false, true, true, true}, left(), "the next run names both again")
 }
 
 func TestBotRun_TheSweepEndsWhatNobodyHolds(t *testing.T) {
