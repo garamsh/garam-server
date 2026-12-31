@@ -14,11 +14,20 @@ and decides.
 **Built, and run by nothing yet:** the rows of a connecting, the port
 `Domains` with its adapter in memory, what a look finds in the DNS, the
 one function that judges it, and what connects, looks at, disconnects
-and releases a domain, in `platform/internal/agentemail`. No route
-reaches it, `serve api` does not look, and a deployment has no adapter
-of a mail service. **Decided, not built:** those three, the Inbox rows
-and `org_changes` rows of a stop and an end, and everything under
-§Addresses and after.
+and releases a domain. The rows of an own address, who had it, the
+settings, the readers and `bot_answerers`, sealed, with what gives a bot
+its address, sets who it is for and answers by those rows who may read;
+a member who leaves or is suspended, a deleted team and an ended
+registration are taken off by the database. All of it is in
+`platform/internal/agentemail`. No route reaches it, `serve api` does not
+look, and a deployment has no adapter of a mail service. **Decided, not
+built:** those three; the permission check after the rows, and the
+actions `iam:email.send`, `iam:email.read` and
+`iam:email-domain.manage`; the Inbox rows and `org_changes` rows of a
+stop, an end and a change of who is responsible; naming who is
+responsible for email left behind; deleting a bot's email with the bot;
+forwarded addresses; threads and what comes, is sent and is kept of
+them.
 
 ## Current decisions
 
