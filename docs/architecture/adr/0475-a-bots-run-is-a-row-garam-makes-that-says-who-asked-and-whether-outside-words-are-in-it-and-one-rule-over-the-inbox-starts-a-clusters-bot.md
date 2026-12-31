@@ -168,10 +168,10 @@ Read at `e1941b5632845bdf37123ff669691d702a91b8d9`.
      ADR-0360's.
    - At each hand-out garam asks again, in this order: the
      organization's switch, the bot's, the askers (decision 7),
-     `iam:bot.chat` on the bot of each person among them and `iam:message.send` of each bot,
-     the depth, the limits. What does not pass stays where it is. The
-     first of these that held it is shown to who asked, with no more
-     than that.
+     `iam:bot.chat` on the bot of each person among them and
+     `iam:message.send` of each bot, the depth, the limits. What does
+     not pass stays where it is. The first of these that held it is
+     shown to who asked, with no more than that.
    - After three attempts its rows are set aside, and who asked is told.
    - What the bot says at the end is posted into no conversation. It is
      kept sealed as the work's last words (ADR-0418), for who asked to
