@@ -270,7 +270,9 @@ api:
   # the Secret and its keys holding the access key and the secret key.
   # fileLimit and filesLimit are bytes, of one file and of an
   # organization's files, and keep is how long a deleted file's objects
-  # stay; empty takes 500 MiB, 10 GiB and 168h.
+  # stay; empty takes 500 MiB, 10 GiB and 168h. exportsLimit is bytes, of
+  # every download of a company's data the store has room for together
+  # (ADR-0479); empty takes 100 GiB.
   coworkFiles:
     endpoint: ""
     region: ""
@@ -283,6 +285,7 @@ api:
     fileLimit: ""
     filesLimit: ""
     keep: ""
+    exportsLimit: ""
   # Delivers the policy feed to the policy service (ADR-0140), which is
   # a required part of every deployment (ADR-0146), so the rest are
   # required and the render refuses a partial setting. None of these

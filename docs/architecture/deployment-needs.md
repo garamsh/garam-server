@@ -166,6 +166,7 @@ specification on one plaintext HTTP port, and `GET /metrics`,
 | `GARAM_COWORK_S3_ENDPOINT`, `GARAM_COWORK_S3_REGION`, `GARAM_COWORK_S3_BUCKET`, `GARAM_COWORK_S3_PREFIX`, `GARAM_COWORK_S3_ACCESS_KEY_FILE`, `GARAM_COWORK_S3_SECRET_KEY_FILE` | no | no Cowork file store; set all six or none, and a part of them is refused at start (`platform/internal/cli/cowork_files.go`; ADR-0385). A store that is not reached is logged and does not stop the start |
 | `GARAM_COWORK_FILE_LIMIT`, `GARAM_COWORK_FILES_LIMIT` | no | 500 MiB for one file and 10 GiB for an organization's; a positive number of bytes |
 | `GARAM_COWORK_FILE_KEEP` | no | `168h`; a positive duration |
+| `GARAM_ORG_EXPORTS_LIMIT` | no | 100 GiB for the files of companies' data together (ADR-0479); a positive number of bytes. They are in the Cowork file store and count toward no organization's limit. Past it an owner is told to ask again later |
 | `GARAM_SESSION_TTL` | no | `168h`; an unparsable value is refused (`serve.go:81-83`) |
 | `GARAM_COOKIE_SECURE` | no | `true`; an unparsable value is refused (`serve.go:85`) |
 | `GARAM_API_TRUSTED_PROXIES` | no | the connection's peer is the client a password sign-up and a failed password sign-in are counted against, and a request to a webhook, so behind the site everybody shares one address's bounds: list the site before it takes sign-ins, and only addresses nobody else sends from; an entry that is neither an address nor a range is refused (`serve.go`; ADR-0353, ADR-0415) |
