@@ -25,7 +25,7 @@ vi.mock("next/navigation", () => ({
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
   usePathname: () => "/console/orgs/acme/members",
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(window.location.search),
   useRouter: () => ({ push: route.push, refresh: () => {} }),
 }));
 
@@ -209,6 +209,38 @@ describe("members", () => {
     );
 
     expect(names()).toEqual(["Bob"]);
+  });
+
+  it("lists those suspended alone where the address asks for them", async () => {
+    server.use(withBob({ suspendedAt: "2026-02-03T03:04:05Z" }));
+
+    await renderPeople({ status: "suspended" });
+
+    expect(names()).toEqual(["Bob"]);
+  });
+
+  it("shows fifty members a page and steps to the rest", async () => {
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/members`, () =>
+        HttpResponse.json([
+          aliceMembership,
+          ...Array.from({ length: 50 }, (_, n) => ({
+            userGrn: `grn:root/iam/user/u${n}`,
+            nickname: `User ${n}`,
+            role: "member",
+            since: "2026-01-03T03:04:05Z",
+          })),
+        ]),
+      ),
+    );
+    const user = userEvent.setup();
+    await renderPeople();
+    expect(names()).toHaveLength(50);
+
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+
+    expect(names()).toHaveLength(1);
+    expect(screen.getByText("51–51 of 51")).toBeInTheDocument();
   });
 
   describe("pending invitations", () => {
