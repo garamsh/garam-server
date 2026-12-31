@@ -8,6 +8,8 @@ import type { components } from "@garam/platform-sdk-ts/api";
 
 import { parseGrn } from "@/lib/grn";
 
+import { orgBusy } from "./org-busy";
+
 /** What the add form has to show: nothing yet, or a refusal. */
 export type AddGroupMemberState =
   { status: "idle" } | { status: "error"; message: string };
@@ -50,6 +52,8 @@ export async function addGroupMember(
       },
     );
   } catch (error) {
+    const busy = await orgBusy(error);
+    if (busy !== undefined) return { status: "error", message: busy };
     // A conflict is a member added since the page was read: the list
     // is refreshed so it shows the member the refusal names.
     if (error instanceof GaramApiError && error.status === 409) {

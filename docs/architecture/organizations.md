@@ -491,9 +491,12 @@ project role is scoped to that resource alone ([authz.md](./authz.md)
 garam's staff to read** ([ADR-0479](./adr/0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)).
 `org_exports` has a row for each sealed file, which `serve api` makes
 from the parts each package writes. An owner who signed in within 10
-minutes prepares it and downloads it, for 3 days. `staff_grants` has what
-an owner allowed garam's staff to read and until when, 7 days at most.
-Without one the staff routes answer 404.
+minutes, in a browser, prepares it and downloads it, for 3 days, and
+there is one for an organization. `staff_grants` has what an owner allowed
+garam's staff to read, teams' documents and bots and single tasks, and
+until when, 7 days at most. Without one the staff routes answer 404. A
+bot's instructions, declarations and the messages of orders, in plaintext
+today, are sealed before staff access is offered.
 
 ## Products
 

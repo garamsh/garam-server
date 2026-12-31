@@ -9,7 +9,10 @@
 > 2, and ADR-0351 on who reads a bot's memory; amended by
 > [ADR-0473](./0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
 > (decision 4: the organization's side of a seat takes a bot's token),
-> not built
+> not built, and by
+> [ADR-0476](./0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md)
+> (decisions 7 and 8: a registered bot's email stays the organization's,
+> and a seat's forwarded address goes to its next bot), not built
 > Date: 2026-12-22
 
 The server's side of garam ADR-0394, which holds what the owner decided:

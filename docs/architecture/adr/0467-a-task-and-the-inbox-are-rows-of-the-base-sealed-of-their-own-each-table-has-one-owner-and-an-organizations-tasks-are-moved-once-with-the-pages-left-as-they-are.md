@@ -7,7 +7,10 @@
 > [ADR-0470](./0470-a-task-keeps-a-row-for-each-change-that-says-who-made-it-when-and-to-which-parts-and-no-word-of-it.md);
 > decision 12 is amended by
 > [ADR-0475](./0475-a-bots-run-is-a-row-garam-makes-that-says-who-asked-and-whether-outside-words-are-in-it-and-one-rule-over-the-inbox-starts-a-clusters-bot.md)
-> (a message to a bot has a row), and decision 1 by
+> (a message to a bot has a row);
+> the tables of a bot's email are of the base by
+> [ADR-0476](./0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md);
+> decision 1 amended by
 > [ADR-0479](./0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)
 > (the list says what a company's data has of each table)
 > Date: 2026-12-28

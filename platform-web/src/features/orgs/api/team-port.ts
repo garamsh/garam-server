@@ -43,10 +43,12 @@ export type Answer<T> = { ok: true; data: T } | { ok: false; message: string };
 // The refusals with a reason of their own to say.
 const WHY: Record<
   string,
+  | "teams.w.why.busy"
   | "teams.w.why.mailTeamFull"
   | "teams.w.why.mailSenderFull"
   | "teams.w.why.mailSelf"
 > = {
+  "org.busy": "teams.w.why.busy",
   "mail.team_full": "teams.w.why.mailTeamFull",
   "mail.sender_full": "teams.w.why.mailSenderFull",
   "message.self": "teams.w.why.mailSelf",
