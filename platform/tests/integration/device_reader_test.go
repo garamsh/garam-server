@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -204,6 +205,19 @@ func (r *readerStack) answered(
 		handler.ServeHTTP(w, req)
 	}()
 	return w.Code, w.Header(), w.Body.String()
+}
+
+var pathMember = regexp.MustCompile(`\{[^}]*\}`)
+
+// routes keeps the patterns a handler registers.
+type routes struct {
+	*http.ServeMux
+	patterns []string
+}
+
+func (r *routes) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request)) {
+	r.patterns = append(r.patterns, pattern)
+	r.ServeMux.HandleFunc(pattern, h)
 }
 
 func TestDeviceReader_TheTokenOpensNoOtherRoute(t *testing.T) {
