@@ -195,3 +195,11 @@ is recorded, and what the policy service is asked.
   stream too, 401 at its opening, so its caller asks for a new one once
   they are past. A key whose rotation's rollover ended counts as
   withdrawn.
+- 2027-01-01 — §Decision 4 asks a bot with its own credential as itself
+  with no actor. On a Cowork route a personal bot with its own
+  credential is now asked about with its owner as subject and itself as
+  actor, as
+  [ADR-0473](./0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
+  has the owner asked with their bot: a page its owner may not open, the
+  bot does not open either. A bot its organization owns, and every
+  route outside Cowork, are asked as before.
