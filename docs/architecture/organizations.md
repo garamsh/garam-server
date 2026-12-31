@@ -487,16 +487,28 @@ GRNs carry the owning org in the organization segment, so a group or
 project role is scoped to that resource alone ([authz.md](./authz.md)
 §Role-derived statements).
 
+**Every table says whether a company's download has it**
+([ADR-0479](./adr/0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)
+decision 3). The list is `tableOwners` in
+`platform/tests/integration/table_owners_list_test.go`: each table is in,
+with its part of the file (`documents`, `tasks`, `organization` or
+`records`) and what tells its rows apart where it holds both, or out, with
+the reason. A column of an `in` table that is out is named too, and every
+`bytea` column and every column named as a secret has to be. The policy
+service's list of the same kind is in
+`policy/crates/grant/tests/company_data.rs`. A test of each fails for a
+table that has no line.
+
 **Decided, not built: an owner downloads the company's data, and allows
-garam's staff to read** ([ADR-0479](./adr/0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)).
-`org_exports` has a row for each sealed file, which `serve api` makes
-from the parts each package writes. An owner who signed in within 10
-minutes, in a browser, prepares it and downloads it, for 3 days, and
-there is one for an organization. `staff_grants` has what an owner allowed
-garam's staff to read, teams' documents and bots and single tasks, and
-until when, 7 days at most. Without one the staff routes answer 404. A
-bot's instructions, declarations and the messages of orders, in plaintext
-today, are sealed before staff access is offered.
+garam's staff to read** (ADR-0479). `org_exports` has a row for each
+sealed file, which `serve api` makes from the parts each package writes.
+An owner who signed in within 10 minutes, in a browser, prepares it and
+downloads it, for 3 days, and there is one for an organization.
+`staff_grants` has what an owner allowed garam's staff to read, teams'
+documents and bots and single tasks, and until when, 7 days at most.
+Without one the staff routes answer 404. A bot's instructions,
+declarations and the messages of orders, in plaintext today, are sealed
+before staff access is offered.
 
 ## Products
 
@@ -1107,9 +1119,8 @@ internet or the hosts it lists alone
 
 - `botInternet` is `open`, the default, or `listed`, and `botHosts`
   holds at most 64 DNS names. Both are read with the organization and
-  set on it under `iam:org.update`. Each change is kept in
-  `audit_bot_reach_changes` with who made it
-  (`000237_org_bot_reach.up.sql`). The console has no screen for them
+  set on it under `iam:org.update`. Each change is a row of
+  `org_changes` with who made it ([audit.md](./audit.md)). The console has no screen for them
   yet.
 - The setting is laid over a declaration as it is handed to a
   connector, never over what is stored, so the hosts a bot's own

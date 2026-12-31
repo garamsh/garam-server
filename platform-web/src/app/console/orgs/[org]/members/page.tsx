@@ -148,7 +148,7 @@ export default async function MembersPage({ params, searchParams }: Params) {
         <section
           aria-label={t("prefs.members")}
           data-wide=""
-          className="flex w-full flex-col gap-3"
+          className="flex w-full flex-col gap-8"
         >
           <div data-page-head="" className="flex items-center gap-3">
             <h1 className="screen-title">{t("prefs.members")}</h1>

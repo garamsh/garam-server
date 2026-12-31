@@ -7,6 +7,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/audit"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
+	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -60,6 +61,7 @@ func (s *Server) delegated(r *http.Request) (*user.User, error) {
 		}
 		return nil, err
 	}
+	orgchange.ByBot(r.Context(), accepted.Bot.String(), accepted.Owner.String())
 	if on != nil {
 		return &user.User{GRN: accepted.Owner, Scope: accepted.Scope, Errand: on}, nil
 	}

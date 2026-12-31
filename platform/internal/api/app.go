@@ -349,6 +349,7 @@ func (s *Server) GrantInstallationBotHosting(w http.ResponseWriter, r *http.Requ
 		writeError(w, err)
 		return
 	}
+	s.recordChange(r, installation.Organization.String(), "apps", installation.GRN.String())
 	writeJSON(w, http.StatusOK, installationToAPI(installation, true))
 }
 
@@ -375,6 +376,8 @@ func (s *Server) WithdrawInstallationBotHosting(w http.ResponseWriter, r *http.R
 		writeError(w, err)
 		return
 	}
+	// The rule is gone from here on, whatever becomes of the tokens.
+	s.recordChange(r, installation.Organization.String(), "apps", installation.GRN.String())
 	if err := stores.botTokens.RevokeInstallationBotTokens(r.Context(), installation.GRN); err != nil {
 		writeError(w, err)
 		return
