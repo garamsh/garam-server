@@ -10,6 +10,7 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
@@ -207,6 +208,8 @@ func (s *Server) registerClaimed(r *http.Request, inv *org.Invitation, signIn au
 		return nil, nil, err
 	}
 	g := u.GRN
+	// The membership is the new account's own act.
+	orgchange.By(ctx, orgchange.Person, g.String(), "")
 	m := org.NewMembership(inv.Organization, g, inv.Role)
 	err = s.orgs.AddMember(ctx, m)
 	if err == nil {

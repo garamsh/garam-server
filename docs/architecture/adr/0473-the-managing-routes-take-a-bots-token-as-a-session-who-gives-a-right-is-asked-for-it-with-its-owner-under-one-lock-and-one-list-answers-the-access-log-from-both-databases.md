@@ -698,3 +698,18 @@ before a cluster's bot has one.
 - Rules written since the division name the old actions, so that nobody
   gives the parts.
 - `bot.no_asker` is answered to work that a person did ask for.
+
+## Errata
+
+- 2026-12-28 — §Decision 11 says an opening is the chat or mailbox of a
+  member's bot opened by its owner. `registered_bot_access_traces`
+  holds openings by the owner and by a personal bot of the owner, and
+  does not keep which bot. A line of a bot's opening says that a bot
+  opened it, without a GRN, with the owner.
+- 2026-12-28 — §Decision 12 says which names are answered and does not
+  say it of a thing that is gone, of which no one can be asked, or of
+  the names inside `before`, `after`, a place, a member and `undoes`.
+  The same rule holds of all of them: a name is answered, and found by
+  `q`, only where the reader may read the thing, and a thing that is
+  gone is named only to a reader who may read every thing of its kind
+  in the organization.

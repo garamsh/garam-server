@@ -174,22 +174,23 @@ func (q *Queries) InsertConnectionAllowedBot(ctx context.Context, arg InsertConn
 }
 
 const insertConnectionEvent = `-- name: InsertConnectionEvent :exec
-INSERT INTO audit_connection_events (org_grn, connection, event, actor)
-VALUES ($1, $2, $3, $4)
+INSERT INTO org_changes (org_grn, event, kind, item, actor_kind, actor_grn)
+VALUES ($1, $2::text, 'connectors', $3::text,
+    CASE WHEN $4::text IS NULL THEN 'garam' ELSE 'person' END, $4::text)
 `
 
 type InsertConnectionEventParams struct {
 	OrgGrn     string
-	Connection string
 	Event      string
+	Connection string
 	Actor      pgtype.Text
 }
 
 func (q *Queries) InsertConnectionEvent(ctx context.Context, arg InsertConnectionEventParams) error {
 	_, err := q.db.Exec(ctx, insertConnectionEvent,
 		arg.OrgGrn,
-		arg.Connection,
 		arg.Event,
+		arg.Connection,
 		arg.Actor,
 	)
 	return err
