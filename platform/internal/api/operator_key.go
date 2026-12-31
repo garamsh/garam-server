@@ -6,6 +6,7 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -60,13 +61,16 @@ func (s *Server) IssueOperatorKey(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, operator.ErrKeyIssuanceUnconfigured)
 		return
 	}
-	if err := s.keysPerProcess.Check(""); err != nil {
-		writeError(w, err)
-		return
-	}
-	if err := s.keysPerOperator.Check(g.String()); err != nil {
-		writeError(w, err)
-		return
+	// A request that is run again issues one key, and is counted once.
+	if orgfence.In(r.Context()).Once("operator key") {
+		if err := s.keysPerProcess.Check(""); err != nil {
+			writeError(w, err)
+			return
+		}
+		if err := s.keysPerOperator.Check(g.String()); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	issued, err := operator.NewIssuedKey(g, u.GRN)
 	if err != nil {

@@ -29,10 +29,6 @@ func (s *Server) WriteOperatorDelegation(w http.ResponseWriter, r *http.Request,
 		writeError(w, err)
 		return
 	}
-	if err := s.restsOn(r, hosted); err != nil {
-		writeError(w, err)
-		return
-	}
 	var body apigen.DelegationWrite
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)
@@ -51,6 +47,18 @@ func (s *Server) WriteOperatorDelegation(w http.ResponseWriter, r *http.Request,
 	if err != nil {
 		writeError(w, err)
 		return
+	}
+	if s.fence != nil {
+		// Whether the operator is being changed is told to who may delegate
+		// alone. WriteGrant asks the same once it was waited for.
+		if err := s.authority.AuthorizeDelegation(r.Context(), u.GRN, orgG); err != nil {
+			writeError(w, err)
+			return
+		}
+		if err := s.restsOn(r, hosted); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	grant, created, err := s.authority.WriteGrant(r.Context(), operator.GrantWrite{
 		Org: orgG, Operator: hosted, RequestID: requestID,

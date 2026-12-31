@@ -10,6 +10,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
@@ -230,7 +231,7 @@ func (s *Server) grantInstallation(ctx context.Context, stores *appStores, a *ap
 	if err == nil {
 		return nil
 	}
-	undo, cancel := context.WithTimeout(context.WithoutCancel(ctx), undoTimeout)
+	undo, cancel := context.WithTimeout(orgfence.TakingBack(context.WithoutCancel(ctx)), undoTimeout)
 	defer cancel()
 	if _, failed := s.lifecycle(stores).Uninstall(undo, owner, installation); failed != nil {
 		return errors.Join(err, errorx.Wrap(failed, "undo the installation", errorx.KindInternal))

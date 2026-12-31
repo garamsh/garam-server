@@ -386,7 +386,12 @@ is asked before the lock is taken, so none is held over a call.
 - **An operation whose first write is one of the policy service is held
   before it** (`orgfence.Fence.Hold`), as uninstalling an app, accepting
   its actions and letting it host bots are. Such a write counts as a
-  change itself, and could not be told from somebody else's after.
+  change itself, and could not be told from somebody else's after. What
+  is written to the platform's own rows after it, as the installation
+  deleted or the registration token of an instance just made, is held to
+  who asks. Not held are the further rules such an operation writes,
+  which the policy service judges by itself, and the bot tokens revoked
+  where hosting is taken back.
 - What a machine writes of itself is held to nothing: an instance that
   registers or rotates its key, and an operator's exchange of one.
 - Skills, products, seats, registered bots and the rules a person writes

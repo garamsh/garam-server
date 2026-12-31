@@ -80,6 +80,7 @@ type fencedOrg struct {
 	decisions              *askedThen
 	writes                 *orgfencepg.Store
 	relayed                *relayed
+	beforeToken            func()
 	connections            *connectionStack
 	admin, apart, resting  grn.GRN
 	ownerCookie, adminOnes *http.Cookie
@@ -138,7 +139,7 @@ func newFencedOrg(t *testing.T) *fencedOrg {
 	w.srv = api.NewServer(userpg.New(w.pool), w.store, nil, operatorpg.New(w.pool), nil, sessions, nil, nil, nil, nil, w.decisions,
 		cli.NewAuthorityService(w.pool, w.decisions), api.Config{SessionTTL: time.Hour, TokenURL: testTokenURL}).
 		WithPolicyRelay(orgfence.Counted(w.relayed, w.writes)).
-		WithApps(apppg.New(w.pool), apppg.New(w.pool), bots, bots, bots).
+		WithApps(apppg.New(w.pool), overtakenTokens{apppg.New(w.pool), w}, bots, bots, bots).
 		WithTrustPolicies(bots).
 		WithRegistrations(registrationpg.New(w.pool, keySpace(t, w.pool))).
 		WithBotRecords(botrecordpg.New(w.pool), bots).
@@ -173,26 +174,34 @@ func (w *fencedOrg) carry(t *testing.T) {
 }
 
 // relayed is a policy service that takes each write of an installation's
-// permits, and counts them.
+// permits, and counts them. then happens at each, before it is answered.
 type relayed struct {
 	policyrelay.Service
 	writes int
+	then   func(write int)
+}
+
+func (r *relayed) wrote() {
+	r.writes++
+	if r.then != nil {
+		r.then(r.writes)
+	}
 }
 
 func (r *relayed) Create(context.Context, policyrelay.Write, string, policyrelay.Body) error {
-	r.writes++
+	r.wrote()
 	return nil
 }
 
 func (r *relayed) Activate(context.Context, policyrelay.Write) error { return nil }
 
 func (r *relayed) Delete(context.Context, policyrelay.Write) error {
-	r.writes++
+	r.wrote()
 	return nil
 }
 
 func (r *relayed) Purge(context.Context, policyrelay.Purge) ([]string, error) {
-	r.writes++
+	r.wrote()
 	return nil, nil
 }
 

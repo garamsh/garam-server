@@ -21,6 +21,8 @@ func (s stands) Read(context.Context, grn.GRN, []grn.GRN) (orgfence.Standing, er
 	return orgfence.Standing(s), nil
 }
 
+func (stands) Hold(context.Context, grn.GRN) error { return nil }
+
 // counters reads what a fence counted.
 func counters(t *testing.T, r *prometheus.Registry) map[string]float64 {
 	t.Helper()
@@ -126,6 +128,8 @@ func (b behindOn) Read(_ context.Context, _ grn.GRN, of []grn.GRN) (orgfence.Sta
 	*b.reads++
 	return orgfence.Standing{Behind: *b.reads <= 2}, nil
 }
+
+func (behindOn) Hold(context.Context, grn.GRN) error { return nil }
 
 // A write after the first is held to who asks alone, and ends the
 // request where it is refused. One that takes back is held to nothing.
