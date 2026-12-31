@@ -2,18 +2,17 @@
 //! permit or a guardrail, and the policy as choices. It stores nothing,
 //! and records neither a write nor a denial.
 
-use decision::{EntityRef, EntitySource, PolicySource};
-use grant::{
-    Checked, Choices, Condition, Draft, Named, PermitRight, Problem, Report, Target, check,
-};
+use decision::{EntitySource, PolicySource};
+use grant::{Checked, Choices, Condition, Draft, Named, Problem, Report, Target, check};
 
 use crate::caller::Principal;
+use crate::parties::PERMIT_WRITE;
 use crate::policy_service::Service;
 use crate::policy_write::org_of;
 use crate::proto;
 use crate::status::ServiceError;
 
-impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
+impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
     pub(crate) async fn check_policy(
         &self,
         principal: &Principal,
@@ -22,7 +21,14 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         use proto::check_policy_request::Draft as Wire;
         self.reachable(principal)?;
         let org = org_of(&request.org)?;
-        let writer = request.writer.as_ref().ok_or(ServiceError::NoWriter)?;
+        let parties = self
+            .readers(
+                &org,
+                request.writer.as_ref(),
+                request.actor.as_ref(),
+                &request.askers,
+            )
+            .await?;
         let choices;
         let draft = match request
             .draft
@@ -40,25 +46,14 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         let report = match proto::PolicyKind::try_from(request.kind) {
             Ok(proto::PolicyKind::Guardrail) => {
                 let action = "iam:policy.create";
-                if !self
-                    .allowed(None, &org, writer, action, (&self.policies, &self.entities))
-                    .await?
-                {
-                    return Err(ServiceError::WriterDenied {
-                        writer: writer.id.clone(),
-                        action,
-                    });
-                }
+                self.holds(&org, &parties, action).await?;
                 check(&self.engine, Checked::Guardrail(&org), draft)?
             }
             Ok(proto::PolicyKind::Permit) => {
-                let subject = EntityRef {
-                    entity_type: &writer.r#type,
-                    id: &writer.id,
-                };
-                let right =
-                    PermitRight::ask(&self.engine, &self.policies, &self.entities, &org, subject)
-                        .await?;
+                let sources = (&self.policies, &self.entities);
+                let right = self
+                    .permit_right(None, &org, &parties, PERMIT_WRITE, sources)
+                    .await?;
                 check(&self.engine, Checked::Permit(&right), draft)?
             }
             _ => {
