@@ -71,6 +71,10 @@ var (
 	// Exports are the keys the files of a company's data are sealed with,
 	// each under a key of its own (ADR-0479 decision 7).
 	Exports = Scope{Info: "garam org export key 1", Value: "garam org export key value 1"}
+	// AccessPages are the tokens of the pages of an organization's
+	// access log, sealed under a key of the organization (ADR-0473
+	// decision 15).
+	AccessPages = Scope{Info: "garam access log page 1", Value: "garam access log page value 1"}
 )
 
 // ErrSealed is a value that does not open where it stands: it was

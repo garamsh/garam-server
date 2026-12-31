@@ -21,7 +21,6 @@ output-options:
     - getOrgBotWork
     - giveTaskToMyBot
     - linkTask
-    - listAccessLog
     - listBotAutomations
     - listBotInbox
     - listBotRuns
