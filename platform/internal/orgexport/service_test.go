@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"runtime"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -196,12 +197,14 @@ func TestService_TheFormOfTheFileIsTheOneThatIsKept(t *testing.T) {
 // sink keeps the names of objects and none of their bytes.
 type sink struct {
 	blob.Store
-	most uint64
-	puts int
+	// every is how many objects come between two looks at the memory.
+	every int
+	most  uint64
+	puts  int
 }
 
 func (s *sink) Put(_ context.Context, _ string, _ []byte) error {
-	if s.puts++; s.puts%64 == 0 {
+	if s.puts++; s.puts%s.every == 0 {
 		var m runtime.MemStats
 		runtime.GC()
 		runtime.ReadMemStats(&m)
@@ -212,7 +215,7 @@ func (s *sink) Put(_ context.Context, _ string, _ []byte) error {
 
 func TestService_TenGibibytesTakeNoMoreMemoryThanAFewPieces(t *testing.T) {
 	const size, large = 10 << 30, 5 << 30
-	rows, store := newOneRow(), &sink{}
+	rows, store := newOneRow(), &sink{every: 64}
 	var before runtime.MemStats
 	runtime.GC()
 	runtime.ReadMemStats(&before)
@@ -241,6 +244,43 @@ func TestService_TenGibibytesTakeNoMoreMemoryThanAFewPieces(t *testing.T) {
 	assert.Greater(t, rows.size, int64(size))
 	require.Greater(t, store.puts, 2*64)
 	assert.Less(t, int64(store.most)-int64(before.HeapAlloc), int64(8*blob.UnsizedPieceSize))
+}
+
+// smallFiles writes count files, each with a name of length bytes in the
+// deepest folder.
+func smallFiles(count, length int) partFunc {
+	return func(_ context.Context, w orgexport.Writer) error {
+		folder := "documents/" + strings.Repeat(strings.Repeat("a", 24)+"/", 8)
+		for i := range count {
+			name := fmt.Sprintf("%s%0*d", folder, length-len(folder), i)
+			if err := orgexport.WriteObject(w, name, i); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+}
+
+func TestService_AHundredThousandSmallFilesInDeepFoldersTakeALittleMemory(t *testing.T) {
+	rows, store := newOneRow(), &sink{every: 1}
+	var before runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	how := makeOne(rows, store, 1<<30, smallFiles(100_000, 320))
+	require.Equal(t, "ready", how)
+	// 32 MB of names, and what the ZIP and its list say of each file.
+	assert.Less(t, int64(store.most)-int64(before.HeapAlloc), int64(96<<20))
+}
+
+func TestService_MoreFilesOrLongerNamesThanItKeepsInMindFailForGood(t *testing.T) {
+	for name, part := range map[string]partFunc{
+		"files": smallFiles(100_001, 240),
+		"names": smallFiles(60_000, 600),
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, "failed", makeOne(newOneRow(), &sink{every: 1 << 30}, 1<<30, part))
+		})
+	}
 }
 
 func TestService_AFilePastTheLimitFailsForGood(t *testing.T) {

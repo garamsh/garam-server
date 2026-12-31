@@ -2,6 +2,7 @@ package orgexport
 
 import (
 	"archive/zip"
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -16,8 +17,18 @@ import (
 )
 
 // FormatVersion is the version of the file's form, which programs read.
-// A change of the form raises it.
+// Taking a file or a field out, giving one another name or changing what
+// it means raises it. A reader passes over the folders, files and fields
+// that it does not know, so adding one does not.
 const FormatVersion = 1
+
+// What is kept in memory of every file until the last is written is its
+// name, length and digest, so both are bounded. A page is two files, or
+// three with comments.
+const (
+	maxFiles     = 100_000
+	maxNameBytes = 32 << 20
+)
 
 const (
 	manifestName = "manifest.json"
@@ -35,13 +46,14 @@ const (
 
 // manifest is what the file says of itself to a program.
 type manifest struct {
-	Format       string         `json:"format"`
-	Version      int            `json:"version"`
-	Organization string         `json:"organization"`
-	ReadFrom     time.Time      `json:"readFrom"`
-	ReadTo       time.Time      `json:"readTo"`
-	Parts        []string       `json:"parts"`
-	Files        []manifestFile `json:"files"`
+	Format       string    `json:"format"`
+	Version      int       `json:"version"`
+	Organization string    `json:"organization"`
+	ReadFrom     time.Time `json:"readFrom"`
+	ReadTo       time.Time `json:"readTo"`
+	Parts        []string  `json:"parts"`
+	// Files is written one at a time ([archive.manifest]).
+	Files []manifestFile `json:"files"`
 	// LeftOut counts what did not open, and LeftOutItems names the first
 	// of it.
 	LeftOut      int            `json:"leftOut"`
@@ -59,13 +71,14 @@ type manifestItem struct {
 	ID   string `json:"id"`
 }
 
-// archive writes the ZIP as a stream. What it keeps in memory is the
-// name, length and digest of each file.
+// archive writes the ZIP as a stream.
 type archive struct {
 	zip   *zip.Writer
 	began time.Time
 	files []archived
-	open  *archiving
+	// nameBytes is how many bytes the names of all files have.
+	nameBytes int
+	open      *archiving
 }
 
 type archived struct {
@@ -92,6 +105,15 @@ func (f *archiving) Write(p []byte) (int, error) {
 	f.size += int64(n)
 	_, _ = f.sum.Write(p[:n])
 	return n, err
+}
+
+// add begins a file of a part, where there is room for one more.
+func (a *archive) add(name string, packed bool) (io.Writer, error) {
+	a.end()
+	if a.nameBytes += len(name); len(a.files) >= maxFiles || a.nameBytes > maxNameBytes {
+		return nil, errTooLarge
+	}
+	return a.create(name, packed)
 }
 
 func (a *archive) create(name string, packed bool) (io.Writer, error) {
@@ -149,21 +171,40 @@ func (a *archive) close(org grn.GRN, until time.Time, passed int, named []Item) 
 	m := manifest{
 		Format: "garam-company-data", Version: FormatVersion, Organization: org.String(),
 		ReadFrom: a.began, ReadTo: until, Parts: parts,
-		Files: make([]manifestFile, len(a.files)), LeftOut: passed, LeftOutItems: make([]manifestItem, len(named)),
-	}
-	for i, f := range a.files {
-		m.Files[i] = manifestFile{Name: f.name, Size: f.size, SHA256: hex.EncodeToString(f.sum[:])}
+		Files: []manifestFile{}, LeftOut: passed, LeftOutItems: make([]manifestItem, len(named)),
 	}
 	for i, item := range named {
 		m.LeftOutItems[i] = manifestItem(item)
 	}
-	if err := writeJSON(to, m, ""); err != nil {
-		return err
-	}
-	if _, err := io.WriteString(to, "\n"); err != nil {
+	if err := a.manifest(to, m); err != nil {
 		return err
 	}
 	return errorx.Wrap(a.zip.Close(), "end an export")
+}
+
+// manifest writes m with the files so far where its empty list is. No
+// text of m reads as that list, as a quote in one is written \".
+func (a *archive) manifest(to io.Writer, m manifest) error {
+	whole, err := encode(m, "", "  ")
+	if err != nil {
+		return err
+	}
+	const none = `"files": []`
+	before, after, _ := bytes.Cut(append(whole, '\n'), []byte(none))
+	if _, err := to.Write(append(before, strings.TrimSuffix(none, "[]")...)); err != nil {
+		return err
+	}
+	files := List{to: to, prefix: "  "}
+	for _, f := range a.files {
+		if err := files.Add(manifestFile{Name: f.name, Size: f.size, SHA256: hex.EncodeToString(f.sum[:])}); err != nil {
+			return err
+		}
+	}
+	if err := files.end(); err != nil {
+		return err
+	}
+	_, err = to.Write(after)
+	return err
 }
 
 // readmeOf says what each folder holds, in English and in Korean.
@@ -201,7 +242,9 @@ This file was read from garam between %[1]s and %[2]s, so it is not a picture of
 
 In it:
 %[3]s
-%[4]sNot included: chats and messages, personal documents, records of bots on members' computers, and bot keys and passwords.
+%[4]sNot in it yet: permission rules, which say who may use what beyond a role, and email.
+
+Not included: chats and messages, personal documents, records of bots on members' computers, and bot keys and passwords.
 
 Files that people uploaded are as they uploaded them, and may hold a program. Open one only where you trust who made it.
 
@@ -215,7 +258,9 @@ Files that people uploaded are as they uploaded them, and may hold a program. Op
 
 들어 있는 것:
 %[5]s
-%[6]s채팅과 메시지, 개인 문서, 구성원의 컴퓨터에 있는 봇의 기록, 봇의 열쇠와 비밀번호는 들어가지 않습니다.
+%[6]s아직 들어가지 않는 것: 권한 규칙(역할 밖에서 누가 무엇을 쓸 수 있는지)과 메일.
+
+채팅과 메시지, 개인 문서, 구성원의 컴퓨터에 있는 봇의 기록, 봇의 열쇠와 비밀번호는 들어가지 않습니다.
 
 사람들이 올린 파일은 올린 그대로이고 프로그램이 들어 있을 수 있습니다. 만든 사람을 믿을 때만 여세요.
 

@@ -11,8 +11,10 @@ import (
 // List writes a JSON array to a file one value at a time, so that no
 // more than one is in memory.
 type List struct {
-	to    io.Writer
-	begun bool
+	to io.Writer
+	// prefix is before each of its lines but the first.
+	prefix string
+	begun  bool
 }
 
 // NewList begins the file name of w as a list.
@@ -26,21 +28,29 @@ func NewList(w Writer, name string) (*List, error) {
 
 // Add writes v as the next value.
 func (l *List) Add(v any) error {
-	before := ",\n  "
+	before := ","
 	if !l.begun {
-		l.begun, before = true, "[\n  "
+		l.begun, before = true, "["
 	}
-	if _, err := io.WriteString(l.to, before); err != nil {
+	if _, err := io.WriteString(l.to, before+"\n"+l.prefix+"  "); err != nil {
 		return err
 	}
-	return writeJSON(l.to, v, "  ")
+	return writeJSON(l.to, v, l.prefix+"  ")
 }
 
-// Close ends the list.
+// Close ends the list and its file.
 func (l *List) Close() error {
-	end := "\n]\n"
+	if err := l.end(); err != nil {
+		return err
+	}
+	_, err := io.WriteString(l.to, "\n")
+	return err
+}
+
+func (l *List) end() error {
+	end := "\n" + l.prefix + "]"
 	if !l.begun {
-		end = "[]\n"
+		end = "[]"
 	}
 	_, err := io.WriteString(l.to, end)
 	return err

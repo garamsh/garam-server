@@ -111,55 +111,11 @@ func (q *Queries) EndRegisteredBot(ctx context.Context, grn string) error {
 	return err
 }
 
-const exportOpenings = `-- name: ExportOpenings :many
-SELECT t.id AS key, json_strip_nulls(json_build_object('id', 'opening-' || t.id, 'at', t.recorded_at,
-    'who', CASE WHEN t.actor = 'owner' THEN json_build_object('kind', 'person', 'grn', b.owner_grn, 'name', u.nickname)
-        ELSE json_build_object('kind', 'bot') END,
-    'owner', CASE WHEN t.actor <> 'owner' THEN json_build_object('grn', b.owner_grn, 'name', u.nickname) END,
-    'kind', 'opened', 'event', 'bot.' || t.target || '-opened',
-    'item', json_build_object('grn', b.grn, 'name', b.name), 'result', 'allowed', 'openedAt', t.opened_at, 'undoable', false)) AS value
-FROM registered_bot_access_traces t JOIN registered_bots b ON b.grn = t.bot_grn LEFT JOIN users u ON u.grn = b.owner_grn
-WHERE b.org_grn = $1 AND t.id > $2::text
-ORDER BY t.id LIMIT $3
-`
-
-type ExportOpeningsParams struct {
-	OrgGrn string
-	After  string
-	Most   int32
-}
-
-type ExportOpeningsRow struct {
-	Key   string
-	Value []byte
-}
-
-// An opening is a line of the access log (garam's AccessLogLine).
-func (q *Queries) ExportOpenings(ctx context.Context, arg ExportOpeningsParams) ([]ExportOpeningsRow, error) {
-	rows, err := q.db.Query(ctx, exportOpenings, arg.OrgGrn, arg.After, arg.Most)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ExportOpeningsRow
-	for rows.Next() {
-		var i ExportOpeningsRow
-		if err := rows.Scan(&i.Key, &i.Value); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const exportRegistered = `-- name: ExportRegistered :many
 SELECT b.grn AS key, json_strip_nulls(json_build_object('id', b.grn, 'name', b.name, 'owner', b.owner_grn, 'seat', b.seat_grn,
     'state', b.state, 'isolation', b.isolation, 'job', b.job, 'soul', b.soul, 'soulVersion', b.soul_version, 'look', b.look,
     'engine', b.engine, 'company', b.company, 'model', b.model, 'aiToldAt', b.ai_told_at, 'createdAt', b.created_at,
-    'decidedAt', b.decided_at, 'placeChangedAt', b.place_changed_at, 'endedAt', b.ended_at, 'openingsFullAt', b.trace_full_at)) AS value
+    'decidedAt', b.decided_at, 'placeChangedAt', b.place_changed_at, 'endedAt', b.ended_at)) AS value
 FROM registered_bots b
 WHERE b.org_grn = $1 AND b.grn > $2::text
 ORDER BY b.grn LIMIT $3

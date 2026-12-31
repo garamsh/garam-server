@@ -161,7 +161,7 @@ func (m *making) waiting(ctx context.Context, do func(ctx context.Context) error
 
 // Create implements Writer.
 func (m *making) Create(name string, packed bool) (io.Writer, error) {
-	return m.archive.create(name, packed)
+	return m.archive.add(name, packed)
 }
 
 // Pass implements Writer.

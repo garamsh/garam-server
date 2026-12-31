@@ -231,19 +231,7 @@ SELECT grn FROM registered_bots WHERE seat_grn = @seat_grn::text AND state = 'ac
 SELECT b.grn AS key, json_strip_nulls(json_build_object('id', b.grn, 'name', b.name, 'owner', b.owner_grn, 'seat', b.seat_grn,
     'state', b.state, 'isolation', b.isolation, 'job', b.job, 'soul', b.soul, 'soulVersion', b.soul_version, 'look', b.look,
     'engine', b.engine, 'company', b.company, 'model', b.model, 'aiToldAt', b.ai_told_at, 'createdAt', b.created_at,
-    'decidedAt', b.decided_at, 'placeChangedAt', b.place_changed_at, 'endedAt', b.ended_at, 'openingsFullAt', b.trace_full_at)) AS value
+    'decidedAt', b.decided_at, 'placeChangedAt', b.place_changed_at, 'endedAt', b.ended_at)) AS value
 FROM registered_bots b
 WHERE b.org_grn = @org_grn AND b.grn > @after::text
 ORDER BY b.grn LIMIT @most;
-
--- An opening is a line of the access log (garam's AccessLogLine).
--- name: ExportOpenings :many
-SELECT t.id AS key, json_strip_nulls(json_build_object('id', 'opening-' || t.id, 'at', t.recorded_at,
-    'who', CASE WHEN t.actor = 'owner' THEN json_build_object('kind', 'person', 'grn', b.owner_grn, 'name', u.nickname)
-        ELSE json_build_object('kind', 'bot') END,
-    'owner', CASE WHEN t.actor <> 'owner' THEN json_build_object('grn', b.owner_grn, 'name', u.nickname) END,
-    'kind', 'opened', 'event', 'bot.' || t.target || '-opened',
-    'item', json_build_object('grn', b.grn, 'name', b.name), 'result', 'allowed', 'openedAt', t.opened_at, 'undoable', false)) AS value
-FROM registered_bot_access_traces t JOIN registered_bots b ON b.grn = t.bot_grn LEFT JOIN users u ON u.grn = b.owner_grn
-WHERE b.org_grn = @org_grn AND t.id > @after::text
-ORDER BY t.id LIMIT @most;

@@ -248,10 +248,12 @@ var tableOwners = map[string]map[string]companyData{
 		"store_orders":         out(outShop),
 	},
 	"registration": {
-		"registered_bot_access_traces": in(partRecords),
+		"registered_bot_access_traces": out("what a member's own computer told of its bot"),
 		"registered_bot_credentials":   out("a credential of a bot"),
 		"registered_bot_mail":          out(outChat),
-		"registered_bots":              in(partOrganization),
+		"registered_bots": in(partOrganization).leaving(map[string]string{
+			"trace_full_at": "of what a member's own computer told, which is out",
+		}),
 	},
 	"seal": {
 		"cowork_space_keys": out(outKey),
