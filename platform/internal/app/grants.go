@@ -33,11 +33,13 @@ var ErrUnrequestable = errorx.New(errorx.KindInternal, "the app requests an acti
 // manifest declares yet stands for the action that will.
 var Floor = []string{
 	"iam:org.update", "iam:org.delete", "iam:org.invite",
+	"iam:org.edit", "iam:org.invitation-manage",
+	"iam:org.member-role", "iam:org.member-suspend", "iam:org.member-remove",
 	"iam:group.create", "iam:group.update", "iam:group.delete",
-	"iam:group.member-add", "iam:group.member-remove",
+	"iam:group.member-add", "iam:group.member-remove", "iam:group.grant",
 	"iam:project.create", "iam:project.update", "iam:project.delete",
-	"iam:project.member-add", "iam:project.member-remove",
-	"iam:policy.create", "iam:policy.update", "iam:policy.attach",
+	"iam:project.member-add", "iam:project.member-remove", "iam:project.grant",
+	"iam:policy.create", "iam:policy.update", "iam:policy.attach", "iam:policy.link",
 	"iam:policy.detach", "iam:policy.delete", "iam:permit.write",
 	"iam:operator.register", "iam:operator.update", "iam:operator.delete",
 	"iam:operator.reissue", "iam:operator.delegate",
@@ -48,6 +50,7 @@ var Floor = []string{
 	"iam:instance.register", "iam:instance.update", "iam:instance.reissue",
 	"iam:instance.delete",
 	"iam:bot.host", "iam:bot.place",
+	"iam:connection.manage", "iam:trust-policy.manage", "iam:plugin.manage",
 }
 
 // Requestable refuses an action an installation may not be granted:

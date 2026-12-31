@@ -81,10 +81,10 @@ func baseTables() []Table {
 			Match:   "(t.org_grn, t.id) = (split_part($1, ' ', 1), split_part($1, ' ', 2)::uuid)",
 			Columns: []Column{{"head", task.ColumnHead, AsGiven}, {"text", task.ColumnText, AsGiven}}, Scope: &seal.Tasks,
 		},
-		ofTask("task_moves", "t.id", task.ColumnMove),
-		ofTask("task_questions", "t.id", task.ColumnQuestion),
-		ofTask("task_answers", "t.question_id", task.ColumnAnswer),
-		ofTask("task_comments", "t.id", task.ColumnComment),
+		ofTask("task_moves", "id", task.ColumnMove),
+		ofTask("task_questions", "id", task.ColumnQuestion),
+		ofTask("task_answers", "question_id", task.ColumnAnswer),
+		ofTask("task_comments", "id", task.ColumnComment),
 		ofMessages("org_messages", "t.sender_grn || ' ' || t.recipient_grn", Col("body", chat.ColumnMessage, AsText)),
 		ofMessages("org_chat_settings", "''", Col("name", chat.ColumnChatName, AsText)),
 		ofMail("registered_bot_mail", "bot_grn"),
@@ -107,11 +107,15 @@ func baseTables() []Table {
 }
 
 // ofTask answers the description of a table of what was said of a task:
-// each row, told by key, is sealed under its task's key.
-func ofTask(name, key, bound string) Table {
+// each row is told by its task and the ID in the column id, and is sealed
+// under its task's key.
+func ofTask(name, id, bound string) Table {
 	return Table{
 		Name: name, From: name + " t", Lock: "t", Stays: true, NeverPlain: true,
-		Owner: "t.org_grn", Page: "t.task_id", Key: key, Sub: "0", Row: "t.org_grn || ' ' || " + key + "::text",
+		Owner: "t.org_grn", Page: "t.task_id", Sub: "0", Row: "t.org_grn || ' ' || t." + id + "::text",
+		Key: "t.org_grn || ' ' || t.task_id::text || ' ' || t." + id + "::text", TextKey: true,
+		Match: "(t.org_grn, t.task_id, t." + id + ") = " +
+			"(split_part($1, ' ', 1), split_part($1, ' ', 2)::uuid, split_part($1, ' ', 3)::uuid)",
 		Columns: []Column{{"said", bound, AsGiven}}, Scope: &seal.Tasks,
 	}
 }

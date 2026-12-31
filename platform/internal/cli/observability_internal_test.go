@@ -385,7 +385,7 @@ func (deniedService) Evaluate(context.Context, policydecision.Question) (policyd
 // decisions over a roster that holds every bot.
 func sendServer(messages message.Service, decisions policydecision.Service) *machineapi.Server {
 	return machineapi.NewServer(nil, nil, messages, nil, nil, nil, nil, nil, nil, nil).
-		WithSendPolicy(decisions, everyoneHeld{})
+		WithSendPolicy(decisions, everyoneHeld{}, nil)
 }
 
 // allowedService is a policydecision.Service that allows every send.

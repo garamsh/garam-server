@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/garamsh/garam-server/platform/internal/document/blob"
-	"github.com/garamsh/garam-server/platform/internal/document/blob/s3"
+	"github.com/garamsh/garam-server/platform/internal/blob"
+	"github.com/garamsh/garam-server/platform/internal/blob/s3"
 	"github.com/garamsh/garam-server/platform/internal/keyfile"
 	"github.com/garamsh/garam/lib/errorx"
 )

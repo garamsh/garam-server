@@ -502,7 +502,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 		newExecutionService(pool, cfg.Decisions, authority, cfg.Now),
 		newAdmissionService(pool, authority, cfg.Now), keyring).
 		WithCredentialAudit(auditpg.NewCredentialStore(pool)).
-		WithSendPolicy(cfg.Decisions, recordStore).
+		WithSendPolicy(cfg.Decisions, recordStore, registrationpg.New(pool, nil)).
 		WithBotAvailability(cfg.Availability).
 		WithChatTurns(chatpg.New(pool, cfg.SpaceKeys)).
 		WithChatCards(chatpg.NewCards(cfg.SpaceKeys)).

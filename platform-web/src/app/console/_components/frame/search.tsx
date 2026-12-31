@@ -128,45 +128,49 @@ export function ConsoleSearch({ org }: { org: string }) {
         >
           <X aria-hidden />
         </button>
-        {listed && (
+        {/* Kept when closed: the field names it as what it controls. */}
+        <Command.List
+          data-console-found=""
+          hidden={!listed}
           // Keeps the focus in the field while a row is pressed.
-          <Command.List
-            data-console-found=""
-            onMouseDown={(event) => event.preventDefault()}
-          >
-            {found.map(({ kind, heading, objects }) => (
-              <Command.Group key={kind} heading={t(heading)}>
-                {objects.map((object) => (
-                  <Command.Item
-                    key={object.grn}
-                    value={object.grn}
-                    onSelect={() =>
-                      go(OBJECT_KIND[kind].open(object.identifier))
-                    }
-                  >
-                    {kind === "person" && (
-                      <span aria-hidden data-console-face="">
-                        {personInitials(object.name)}
-                      </span>
-                    )}
-                    <span>{object.name}</span>
-                  </Command.Item>
-                ))}
-              </Command.Group>
-            ))}
-            {found.length === 0 && (
-              <p role="status">
-                {t(
-                  searching
-                    ? "console.search.reading"
-                    : search?.status === "unanswered"
-                      ? "console.search.failed"
-                      : "console.search.none",
-                )}
-              </p>
-            )}
-          </Command.List>
-        )}
+          onMouseDown={(event) => event.preventDefault()}
+        >
+          {listed && (
+            <>
+              {found.map(({ kind, heading, objects }) => (
+                <Command.Group key={kind} heading={t(heading)}>
+                  {objects.map((object) => (
+                    <Command.Item
+                      key={object.grn}
+                      value={object.grn}
+                      onSelect={() =>
+                        go(OBJECT_KIND[kind].open(object.identifier))
+                      }
+                    >
+                      {kind === "person" && (
+                        <span aria-hidden data-console-face="">
+                          {personInitials(object.name)}
+                        </span>
+                      )}
+                      <span>{object.name}</span>
+                    </Command.Item>
+                  ))}
+                </Command.Group>
+              ))}
+              {found.length === 0 && (
+                <p role="status">
+                  {t(
+                    searching
+                      ? "console.search.reading"
+                      : search?.status === "unanswered"
+                        ? "console.search.failed"
+                        : "console.search.none",
+                  )}
+                </p>
+              )}
+            </>
+          )}
+        </Command.List>
       </Command>
     </>
   );

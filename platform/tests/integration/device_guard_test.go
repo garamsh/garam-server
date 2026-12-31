@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -37,7 +38,7 @@ func (w talk) removal(t *testing.T, d remoteDevice) remote.Signed {
 }
 
 // held locks what statement does until the answer is called.
-func held(t *testing.T, p *pgxpool.Pool, statement string) func() {
+func held(t *testing.T, p *pgxpool.Pool, statement string) (pgx.Tx, func()) {
 	t.Helper()
 	holder, err := p.Begin(t.Context())
 	require.NoError(t, err)
@@ -45,14 +46,7 @@ func held(t *testing.T, p *pgxpool.Pool, statement string) func() {
 	t.Cleanup(release)
 	_, err = holder.Exec(t.Context(), statement)
 	require.NoError(t, err)
-	return release
-}
-
-// lockWaiters is how many wait for a lock.
-func lockWaiters(t *testing.T, p *pgxpool.Pool) int {
-	t.Helper()
-	return countRows(t, p, `SELECT count(*) FROM pg_stat_activity
-		WHERE datname = current_database() AND wait_event_type = 'Lock'`)
+	return holder, release
 }
 
 func TestDeviceBox_IsOneAccounts(t *testing.T) {
@@ -196,7 +190,7 @@ func TestDeviceApproval_OfTwoWhoGiveAPartAtOnceOneDoes(t *testing.T) {
 	id := remote.RandomID{1}
 	_, err := service.BeginApproval(ctx, ada, id, remote.WayQR, "")
 	require.NoError(t, err)
-	release := held(t, p, `LOCK TABLE remote_approvals IN SHARE MODE`)
+	holder, release := held(t, p, `LOCK TABLE remote_approvals IN SHARE MODE`)
 
 	given := make(chan error, 2)
 	for _, value := range []byte{1, 2} {
@@ -205,7 +199,7 @@ func TestDeviceApproval_OfTwoWhoGiveAPartAtOnceOneDoes(t *testing.T) {
 			given <- err
 		}()
 	}
-	require.Eventually(t, func() bool { return lockWaiters(t, p) == 2 }, 10*time.Second, 20*time.Millisecond)
+	require.Eventually(t, func() bool { return queuedCount(t, p, holder) == 2 }, 10*time.Second, 20*time.Millisecond)
 	release()
 
 	first, second := <-given, <-given
@@ -268,14 +262,14 @@ func TestDeviceRemoval_WhatComesMeanwhileWaitsForIt(t *testing.T) {
 // end, and requires that op waited for it.
 func during(t *testing.T, w talk, removal remote.Signed, op func() error) {
 	t.Helper()
-	release := held(t, w.pool, `LOCK TABLE remote_key_documents IN SHARE MODE`)
+	holder, release := held(t, w.pool, `LOCK TABLE remote_key_documents IN SHARE MODE`)
 	removed := make(chan error, 1)
 	go func() { removed <- w.service.Append(context.Background(), w.ada, w.list.ID(), removal) }()
-	require.Eventually(t, func() bool { return lockWaiters(t, w.pool) == 1 }, 10*time.Second, 20*time.Millisecond)
+	require.Eventually(t, func() bool { return queuedCount(t, w.pool, holder) == 1 }, 10*time.Second, 20*time.Millisecond)
 
 	done := make(chan error, 1)
 	go func() { done <- op() }()
-	require.Eventually(t, func() bool { return len(done) == 1 || lockWaiters(t, w.pool) == 2 },
+	require.Eventually(t, func() bool { return len(done) == 1 || queuedCount(t, w.pool, holder) == 2 },
 		10*time.Second, 20*time.Millisecond)
 	assert.Empty(t, done, "it waits for the removal")
 	release()
@@ -307,7 +301,7 @@ func TestDeviceSweep_PassesOverWhatAnotherWriteHolds(t *testing.T) {
 	require.NoError(t, err)
 	execSQL(t, w.pool, `UPDATE remote_envelopes SET ends_at = now()`)
 	execSQL(t, w.pool, `UPDATE remote_approvals SET expires_at = now()`)
-	release := held(t, w.pool, `WITH e AS (SELECT 1 FROM remote_envelopes WHERE number = 1 FOR UPDATE),
+	_, release := held(t, w.pool, `WITH e AS (SELECT 1 FROM remote_envelopes WHERE number = 1 FOR UPDATE),
 		a AS (SELECT 1 FROM remote_approvals FOR UPDATE) SELECT count(*) FROM e, a`)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)

@@ -37,6 +37,10 @@ test.describe("console shell", () => {
     ).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("list", { name: "My space" })).toHaveCount(0);
 
+    // The app's own screens keep the app's shell, which scrolls inside.
+    await page.goto(`/console/chat?org=${signedIn.orgSlug}`);
+    await expect(page.getByRole("list", { name: "My space" })).toBeVisible();
+    await expect(settings).toHaveCount(0);
     const overflow = await page.evaluate(
       () => document.documentElement.scrollHeight - window.innerHeight,
     );

@@ -688,7 +688,9 @@ both answered from `lib/grn`'s generated catalogue and neither reading
 an entity.
 
 - **`getRegistry`** (`GET /v1/registry`) lists each service with its types
-  and its actions.
+  and its actions. An action declared before any operation asks it is
+  left out: a rule editor offers what it reads here, and a rule naming
+  such an action would block nothing.
 - **`describeGrn`** (`GET /v1/registry/grn?grn=<name>`) answers a name's
   service, type, entity type, parent, locator and the actions that
   apply to its type. The name is a query parameter, never a path

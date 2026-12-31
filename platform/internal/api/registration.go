@@ -551,6 +551,14 @@ func mailToAPI(m registration.Mail) apigen.BotMail {
 	return out
 }
 
+// mailboxToAPI renders a message of a bot's mailbox as its mail.
+func mailboxToAPI(m *message.Message) apigen.BotMail {
+	return apigen.BotMail{
+		Id: string(m.ID), Bot: m.Recipient.String(), Person: m.Sender.String(), Direction: apigen.BotMailDirection(registration.DirectionIn),
+		Body: m.Body, CreatedAt: m.CreatedAt, Standing: apigen.BotMailStanding(m.Standing()),
+	}
+}
+
 func mailListToAPI(mail []registration.Mail) apigen.BotMailList {
 	out := apigen.BotMailList{Mail: make([]apigen.BotMail, 0, len(mail))}
 	for _, m := range mail {

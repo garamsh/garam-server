@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -24,7 +25,8 @@ func describePath(name string) string {
 // TestGetRegistry_AnswersWhatTheCatalogueHolds reads the answer against
 // lib/grn's generated catalogue both ways: a service, type or action
 // the answer holds and the catalogue does not fails it, and so does
-// one the catalogue holds and the answer omits.
+// one the catalogue holds and the answer omits, but for the actions
+// nothing asks yet, which the answer must omit.
 func TestGetRegistry_AnswersWhatTheCatalogueHolds(t *testing.T) {
 	f := newFixture(t)
 	cookie := f.sessionCookieFor(t, "alice", "Alice")
@@ -56,6 +58,10 @@ func TestGetRegistry_AnswersWhatTheCatalogueHolds(t *testing.T) {
 
 	var want []string
 	for _, action := range grn.Actions() {
+		if org.IsUnasked(action.Name) {
+			assert.NotContains(t, actions, action.Name)
+			continue
+		}
 		want = append(want, action.Name)
 		assert.Equal(t, action.Principals, answered[action.Name].Principals, action.Name)
 		assert.Equal(t, action.Resources, answered[action.Name].Resources, action.Name)

@@ -44,6 +44,10 @@ namespace Iam {
   // decision names one and nothing feeds it.
   @grn("app") @caller("none")
   entity App;
+  // A task, `grn:<org>/iam/task/<id>`, for its name alone: no decision
+  // names one and nothing feeds it (ADR-0467 decision 8).
+  @grn("task") @caller("none")
+  entity Task;
   // An app installed in an organization (ADR-0192). It sits in its
   // organization's OrgMembers, as a bot does, which is what tenant
   // isolation reads of a principal, and an instance holds what it
@@ -110,7 +114,9 @@ namespace Iam {
   action "org.member-list"
     in ["org.*", "role-admin", "role-member", "role-worker"]
     appliesTo { principal: [User, Bot], resource: [Org] };
-  action "org.update", "org.invite" in ["org.*", "role-admin"]
+  action "org.update", "org.invite", "org.edit", "org.invitation-manage",
+    "org.member-role", "org.member-suspend", "org.member-remove"
+    in ["org.*", "role-admin"]
     appliesTo { principal: [User, Bot], resource: [Org] };
   action "org.delete" in ["org.*"]
     appliesTo { principal: [User, Bot], resource: [Org] };
@@ -119,19 +125,25 @@ namespace Iam {
     in ["group.*", "role-member", "role-worker"]
     appliesTo { principal: [User, Bot], resource: [Org, Team] };
   action "group.create", "group.update", "group.delete",
-    "group.member-add", "group.member-remove" in ["group.*"]
+    "group.member-add", "group.member-remove", "group.grant" in ["group.*"]
     appliesTo { principal: [User, Bot], resource: [Org, Team] };
 
   action "project.read", "project.member-list"
     in ["project.*", "role-member"]
     appliesTo { principal: [User, Bot], resource: [Org, Project] };
   action "project.create", "project.update", "project.delete",
-    "project.member-add", "project.member-remove" in ["project.*"]
+    "project.member-add", "project.member-remove", "project.grant"
+    in ["project.*"]
     appliesTo { principal: [User, Bot], resource: [Org, Project] };
 
   action "policy.create", "policy.read", "policy.update",
-    "policy.attach", "policy.detach", "policy.delete" in ["policy.*"]
+    "policy.attach", "policy.link", "policy.detach", "policy.delete"
+    in ["policy.*"]
     appliesTo { principal: [User, Bot], resource: [Org, Policy] };
+
+  action "connection.manage", "trust-policy.manage", "plugin.manage"
+    in ["role-owner", "role-admin"]
+    appliesTo { principal: [User, Bot], resource: [Org] };
 
   // Writing a `permit` is held by `role-owner` and by no group a lesser
   // role holds: its type is `permit`, so `policy.*` does not name it
@@ -251,6 +263,18 @@ namespace Iam {
   action "work.give" in ["role-owner", "role-admin", "role-member"]
     appliesTo { principal: [User], resource: [Org] };
   action "work.update" in ["role-owner", "role-admin", "role-member"]
+    appliesTo { principal: [User], resource: [Org] };
+
+  // An organization's tasks (ADR-0467 decision 8). Both are asked of
+  // the organization, and the task's people decide the rest, so no
+  // task is told to the policy service. A registered bot reads and
+  // writes them as it does documents.
+  action "task.read", "task.write"
+    in ["role-owner", "role-admin", "role-member", "role-worker"]
+    appliesTo { principal: [User, Bot], resource: [Org] };
+  // Having a personal bot of one's own do a task, which is a person's
+  // alone.
+  action "task.errand" in ["role-owner", "role-admin", "role-member"]
     appliesTo { principal: [User], resource: [Org] };
 
   // An organization's documents (ADR-0277): reading them, writing one or

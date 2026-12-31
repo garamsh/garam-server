@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -112,13 +113,13 @@ func TestBotAccessTokenLockOrder_AnAudiencesDeletionAndAMintSweepingTokensNaming
 	require.NoError(t, err)
 	deleted := make(chan error, 1)
 	go func() { deleted <- operatorpg.New(p).Delete(ctx, audience) }()
-	awaitSettled(t, f.p, 1, returned(deleted))
+	awaitSettled(t, f.p, []pgx.Tx{parked}, 1, returned(deleted))
 	mints := make(chan minted, 1)
 	go func() {
 		token, err := mintFor(ctx, bots, f, nil)
 		mints <- minted{token, err}
 	}()
-	awaitSettled(t, f.p, 2, returned(deleted), returned(mints))
+	awaitSettled(t, f.p, []pgx.Tx{parked}, 2, returned(deleted), returned(mints))
 	require.NoError(t, parked.Rollback(ctx))
 
 	require.NoError(t, receive(t, deleted), "the audience's deletion completes")
@@ -157,13 +158,13 @@ func TestBotAccessTokenLockOrder_AnAudiencesDeletionAndAMintNamingItBothComplete
 	require.NoError(t, err)
 	deleted := make(chan error, 1)
 	go func() { deleted <- operatorpg.New(f.p).Delete(ctx, audience) }()
-	awaitSettled(t, f.p, 1, returned(deleted))
+	awaitSettled(t, f.p, []pgx.Tx{parked}, 1, returned(deleted))
 	mints := make(chan minted, 1)
 	go func() {
 		token, err := mintFor(ctx, f.bots, f, &audience)
 		mints <- minted{token, err}
 	}()
-	awaitSettled(t, f.p, 2, returned(deleted), returned(mints))
+	awaitSettled(t, f.p, []pgx.Tx{parked}, 2, returned(deleted), returned(mints))
 	require.NoError(t, parked.Rollback(ctx))
 
 	require.NoError(t, receive(t, deleted), "the audience's deletion completes rather than deadlocking")
@@ -192,13 +193,13 @@ func TestBotAccessTokenLockOrder_AnOrganizationDeletionAndAMintNamingAnAudienceB
 	require.NoError(t, err)
 	deleted := make(chan error, 1)
 	go func() { deleted <- deleteOrg(ctx, orgpg.New(f.p), orgRootGRN("acme")) }()
-	awaitSettled(t, f.p, 1, returned(deleted))
+	awaitSettled(t, f.p, []pgx.Tx{parked}, 1, returned(deleted))
 	mints := make(chan minted, 1)
 	go func() {
 		token, err := mintFor(ctx, f.bots, f, &audience)
 		mints <- minted{token, err}
 	}()
-	awaitSettled(t, f.p, 2, returned(deleted), returned(mints))
+	awaitSettled(t, f.p, []pgx.Tx{parked}, 2, returned(deleted), returned(mints))
 	require.NoError(t, parked.Rollback(ctx))
 
 	require.NoError(t, receive(t, deleted), "the organization's deletion completes rather than deadlocking")
@@ -241,13 +242,13 @@ func TestBotAccessTokenLockOrder_AnAudiencesDeletionAndAMintTrimmingTokensNaming
 	require.NoError(t, err)
 	deleted := make(chan error, 1)
 	go func() { deleted <- operatorpg.New(f.p).Delete(ctx, audience) }()
-	awaitSettled(t, f.p, 1, returned(deleted))
+	awaitSettled(t, f.p, []pgx.Tx{parked}, 1, returned(deleted))
 	mints := make(chan minted, 1)
 	go func() {
 		token, err := mintFor(ctx, bots, f, nil)
 		mints <- minted{token, err}
 	}()
-	awaitSettled(t, f.p, 2, returned(deleted), returned(mints))
+	awaitSettled(t, f.p, []pgx.Tx{parked}, 2, returned(deleted), returned(mints))
 	require.NoError(t, parked.Rollback(ctx))
 
 	require.NoError(t, receive(t, deleted), "the audience's deletion completes")

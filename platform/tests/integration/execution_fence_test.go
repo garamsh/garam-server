@@ -717,27 +717,15 @@ func (s *executionStack) queuedBehind(t *testing.T, lock string, arg any, first,
 		return done
 	}
 	firstDone := start(first)
-	awaitLockWaiters(t, s.pool, 1)
+	awaitLockWaiters(t, s.pool, tx, 1)
 	secondDone := start(second)
-	awaitLockWaiters(t, s.pool, 2)
+	awaitLockWaiters(t, s.pool, tx, 2)
 	require.NoError(t, tx.Rollback(ctx))
 
 	a, b := <-firstDone, <-secondDone
 	require.NoError(t, a.err)
 	require.NoError(t, b.err)
 	return a.r, b.r
-}
-
-// awaitLockWaiters returns once n sessions of this database wait on a
-// lock: each queued request is waiting on the held row.
-func awaitLockWaiters(t *testing.T, p *pgxpool.Pool, n int) {
-	t.Helper()
-	require.Eventually(t, func() bool {
-		var waiting int
-		err := p.QueryRow(context.Background(),
-			`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting)
-		return err == nil && waiting >= n
-	}, 10*time.Second, 10*time.Millisecond)
 }
 
 // stored counts the bot's messages under key.

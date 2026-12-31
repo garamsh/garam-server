@@ -40,9 +40,14 @@ func keepTask(t *testing.T, w registrationWorld) keptTask {
 // caller's.
 func keepTaskNamed(t *testing.T, w registrationWorld, org, id string) keptTask {
 	t.Helper()
+	return keepTaskOf(t, w, org, keptTask{id, uuid.NewString(), uuid.NewString(), uuid.NewString()})
+}
+
+// keepTaskOf is keepTask with every ID the caller's.
+func keepTaskOf(t *testing.T, w registrationWorld, org string, k keptTask) keptTask {
+	t.Helper()
 	ctx := context.Background()
 	by := w.owner.String()
-	k := keptTask{id, uuid.NewString(), uuid.NewString(), uuid.NewString()}
 	require.NoError(t, keySpace(t, w.pool).Scoped(seal.Tasks).WithPages(ctx, "keep a task", func(tx pgx.Tx, keys seal.PageKeys) error {
 		page, err := keys.Write(ctx, seal.Owner{GRN: org}, k.id)
 		if err != nil {
@@ -232,6 +237,59 @@ func TestTaskTables_RefuseWhatNoWriteMayKeep(t *testing.T) {
 	for _, table := range append([]string{"task_changes", "task_people", "task_links", "task_moving"}, taskTables...) {
 		assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM `+table), "%s goes with the organization", table)
 	}
+}
+
+// The IDs of a task's moves, questions and comments are the task's own.
+func TestTaskSealing_TwoTasksHoldTheSameIDsAndARotationMovesEach(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "tasksameids")
+	store := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))
+	first, second := keepTask(t, w), uuid.NewString()
+	keepTaskOf(t, w, w.org.String(), keptTask{second, first.move, first.question, first.comment})
+	keys, err := store.SpaceKeys(ctx)
+	require.NoError(t, err)
+	for _, k := range keys {
+		_, err := store.Rotate(ctx, k)
+		require.NoError(t, err)
+	}
+
+	require.NoError(t, store.Seal(ctx))
+
+	for _, table := range taskTables {
+		assert.Equal(t, 2, underVersion(t, w.pool, table, 2), table)
+		assert.Zero(t, unopened(t, store)[table], table)
+	}
+}
+
+func TestTaskTables_TheIDOfADeletedTaskOrCommentIsNotUsedAgain(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "taskgone")
+	org := w.org.String()
+	k := keepTask(t, w)
+	refusedBy := func(constraint, statement string, args ...any) {
+		t.Helper()
+		_, err := w.pool.Exec(ctx, statement, args...)
+		var got *pgconn.PgError
+		if assert.ErrorAs(t, err, &got) {
+			assert.Equal(t, constraint, got.ConstraintName)
+		}
+	}
+	// A row as it was, to make it again with.
+	execSQL(t, w.pool, `CREATE TABLE task_kept_comment AS SELECT id, org_grn, task_id, by_grn, said, key_version FROM task_comments`)
+	execSQL(t, w.pool, `CREATE TABLE task_kept AS SELECT id, org_grn, head, text, key_version FROM tasks`)
+	t.Cleanup(func() { execSQL(t, w.pool, `DROP TABLE IF EXISTS task_kept, task_kept_comment`) })
+	again := `INSERT INTO task_comments (id, org_grn, task_id, by_grn, said, key_version) SELECT * FROM task_kept_comment`
+
+	execSQL(t, w.pool, `DELETE FROM task_comments WHERE id = $1`, k.comment)
+	refusedBy("task_gone_comments_pkey", again)
+
+	execSQL(t, w.pool, `DELETE FROM tasks WHERE id = $1`, k.id)
+	refusedBy("task_gone_pkey", `INSERT INTO tasks (id, org_grn, head, text, key_version) SELECT * FROM task_kept`)
+	assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM task_gone`))
+	assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM task_gone_comments`), "they go with their task")
+
+	execSQL(t, w.pool, deleteOrgSQL(org))
+	assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM task_gone`), "it goes with the organization")
 }
 
 func TestTaskTables_GoingBackIsRefusedWhileATaskIsKept(t *testing.T) {

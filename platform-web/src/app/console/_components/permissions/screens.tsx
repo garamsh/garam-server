@@ -1,6 +1,11 @@
 "use client";
 
-import { unstable_rethrow, useRouter } from "next/navigation";
+import {
+  unstable_rethrow,
+  usePathname,
+  useRouter,
+  useSearchParams,
+} from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 
 import { Rows } from "@garam/design/components/rows-loading";
@@ -10,12 +15,18 @@ import type { Tab } from "@garam/design/permissions/head.tsx";
 import { RuleList } from "@garam/design/permissions/list.tsx";
 import type { RuleDraft } from "@garam/design/permissions/editor.tsx";
 import type { Effect } from "@garam/design/permissions/port.ts";
-import { RuleView } from "@garam/design/permissions/rule.tsx";
+import {
+  RULE_TABS,
+  RuleView,
+  type RuleTab,
+} from "@garam/design/permissions/rule.tsx";
 import { TryRules } from "@garam/design/permissions/try-rules.tsx";
 import { useRead } from "@garam/design/skills/env.tsx";
 import type { TrialQuestion } from "@garam/design/permissions/trial.tsx";
 
+import { useAddressChoice } from "@/hooks/use-address";
 import { useTranslator } from "@/lib/messages/locale-context";
+import { unaskedIn } from "@/lib/policy-text";
 
 import { NEW_ITEM, orgHref } from "../navigation";
 import { permissionsPort, ruleWrites, usePermissionsEnv } from "./port";
@@ -51,6 +62,40 @@ function Frame({ children }: { children: React.ReactNode }) {
   );
 }
 
+// Says which actions a rule names that no operation asks yet.
+function Unasked({ actions }: { actions: readonly string[] }) {
+  const translate = useTranslator();
+  const { label } = usePermissionsEnv();
+  // The region stands before it has words, so a reader is told of them.
+  return (
+    <p role="status" className="text-sm text-warn empty:hidden">
+      {actions.length > 0 &&
+        translate("permissions.unasked", {
+          actions: actions.map((id) => label("action", id)).join(", "),
+        })}
+    </p>
+  );
+}
+
+// The editor's check, and what the text last found sound names that
+// nothing asks: what is typed as code leaves the editor by its checks
+// alone.
+function useChecked(org: string, asked: readonly string[] | undefined) {
+  const [sound, setSound] = useState("");
+  const check = useMemo(() => {
+    const ask = ruleWrites.check(org);
+    return async (...[kind, draft]: Parameters<typeof ask>) => {
+      const answer = await ask(kind, draft);
+      if (answer.status === "ok") {
+        const text = "text" in draft ? String(draft.text) : answer.text;
+        setSound(answer.problems.length === 0 ? (text ?? "") : "");
+      }
+      return answer;
+    };
+  }, [org]);
+  return { check, unasked: unaskedIn(sound, asked ?? []) };
+}
+
 export function ConsoleRules({ org }: { org: string }) {
   const to = useAddresses(org);
   return (
@@ -66,17 +111,53 @@ export function ConsoleRules({ org }: { org: string }) {
   );
 }
 
+// The rule's open tab is in the address (`?tab=`), as every detail's is.
+function useRuleTabs() {
+  const [shown, show] = useAddressChoice("tab", RULE_TABS, "permissions");
+  const path = usePathname();
+  const query = useSearchParams();
+  const href = (tab: RuleTab) => {
+    const next = new URLSearchParams(query?.toString());
+    if (tab === "permissions") next.delete("tab");
+    else next.set("tab", tab);
+    return next.size ? `${path}?${next}` : (path ?? "");
+  };
+  return { shown, href, show };
+}
+
 export function ConsoleRule({ org, rule }: { org: string; rule: string }) {
   const to = useAddresses(org);
+  const tabs = useRuleTabs();
+  const [unasked, setUnasked] = useState<string[]>([]);
+  const port = useMemo(
+    () => ({
+      ...permissionsPort,
+      rule: async (...of: Parameters<typeof permissionsPort.rule>) => {
+        const detail = await permissionsPort.rule(...of);
+        const body = detail.versions.find(
+          (one) => one.version === detail.current,
+        )?.body;
+        setUnasked(
+          body?.kind === "text"
+            ? unaskedIn(body.text, detail.names.actions)
+            : [],
+        );
+        return detail;
+      },
+    }),
+    [],
+  );
   return (
     <Frame>
+      <Unasked actions={unasked} />
       <RuleView
-        port={permissionsPort}
+        port={port}
         org={org}
         rule={rule}
         back={to.list}
         edit={() => to.edit(rule)}
         test={() => to.test(rule)}
+        tabs={tabs}
       />
     </Frame>
   );
@@ -151,22 +232,25 @@ function NewRule({
   const to = useAddresses(org);
   const load = useCallback(() => permissionsPort.names(org), [org]);
   const names = useRead(load, undefined, { org, screen: "permissions" });
-  const check = useMemo(() => ruleWrites.check(org), [org]);
+  const { check, unasked } = useChecked(org, names.data?.actions);
   const ask = useAsk(org);
   const saving = useSaving(async (draft) => {
     const { id } = await ruleWrites.create(org, draft);
     to.rule(id);
   });
   return names.data ? (
-    <RuleEditor
-      names={names.data}
-      check={check}
-      ask={ask}
-      mayAllow={mayAllow}
-      mayBlock={mayBlock}
-      onCancel={to.list}
-      {...saving}
-    />
+    <>
+      <RuleEditor
+        names={names.data}
+        check={check}
+        ask={ask}
+        mayAllow={mayAllow}
+        mayBlock={mayBlock}
+        onCancel={to.list}
+        {...saving}
+      />
+      <Unasked actions={unasked} />
+    </>
   ) : (
     <Unread failure={names.failure} />
   );
@@ -186,7 +270,7 @@ function EditRule({ org, rule }: { org: string; rule: string }) {
   // Not held: the editor starts with the text it is given, and a save
   // over a text read earlier would undo a version saved since.
   const read = useRead(load);
-  const check = useMemo(() => ruleWrites.check(org), [org]);
+  const { check, unasked } = useChecked(org, read.data?.names.actions);
   const ask = useAsk(org, rule);
   const saving = useSaving(async (draft) => {
     const detail = read.data;
@@ -213,20 +297,23 @@ function EditRule({ org, rule }: { org: string; rule: string }) {
     return <p>{translate("permissions.why.notEditable")}</p>;
   }
   return (
-    <RuleEditor
-      names={detail.names}
-      check={check}
-      ask={ask}
-      renamable
-      rule={{
-        name: detail.rule.name,
-        effect: detail.rule.effect,
-        text: current.text,
-      }}
-      next={Math.max(...detail.versions.map((one) => one.version)) + 1}
-      onCancel={() => to.rule(rule)}
-      {...saving}
-    />
+    <>
+      <RuleEditor
+        names={detail.names}
+        check={check}
+        ask={ask}
+        renamable
+        rule={{
+          name: detail.rule.name,
+          effect: detail.rule.effect,
+          text: current.text,
+        }}
+        next={Math.max(...detail.versions.map((one) => one.version)) + 1}
+        onCancel={() => to.rule(rule)}
+        {...saving}
+      />
+      <Unasked actions={unasked} />
+    </>
   );
 }
 

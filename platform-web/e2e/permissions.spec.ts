@@ -11,7 +11,7 @@ import { formatGrn } from "../src/lib/grn";
  * click taken before React hydrated the page is dropped, not queued.
  */
 async function openTab(page: Page, name: string | RegExp): Promise<void> {
-  const tab = page.getByRole("button", { name, exact: true });
+  const tab = page.getByRole("link", { name, exact: true });
   await expect(async () => {
     await tab.click();
     await expect(tab).toHaveAttribute("aria-current", "page", {

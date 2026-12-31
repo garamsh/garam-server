@@ -543,6 +543,9 @@ Responsibility documents:
   a bot through, the mark of where its sender stands and
   the public contact that lets one cross an organization boundary, and
   the signature on every message garam hands out
+- [agent-email.md](./agent-email.md) — an organization's email domain,
+  and how the email of its bots is received, kept, judged and sent;
+  decided, not built
 - [audit.md](./audit.md) — the record garam keeps of what it decided,
   which holds message sends alone
 - [grn-model.md](./grn-model.md) — the GRN resource naming model
@@ -2870,7 +2873,8 @@ ADRs:
   hour, and a mail the service refuses leave no invitation; bounces and
   complaints arrive signed by Amazon SNS at `POST /mail/sns`; where
   mail is on, the invitation link moves under ⋯; amends 0357; where the
-  hash of a verified address is kept is superseded by 0453; accepted
+  hash of a verified address is kept is superseded by 0453; amended by
+  0476; accepted
 - [0360](./adr/0360-a-message-a-person-posts-to-a-cluster-bot-is-a-chat-turn-its-process-polls-apart-from-its-mailbox-and-its-answer-returns-to-the-conversation.md)
   — a message a person posts to a bot placed on a cluster is that bot's
   chat turn, written with the message in a queue of its own and never
@@ -2987,7 +2991,7 @@ ADRs:
   operator's; the chart has garam log in to OpenBao with its pod's
   service account token, in a namespace where one is named; the upgrade
   to it stops every older api pod first; builds 0356 decisions 7 and 11;
-  supersedes 0152 and 0178 in part; accepted
+  supersedes 0152 and 0178 in part; amended by 0479; accepted
 - [0368](./adr/0368-a-persons-bot-is-a-record-under-root-whose-identifier-garam-draws-one-bot-is-switched-off-by-who-may-register-it-and-the-exchange-refuses-a-bot-switched-off.md)
   — a person's bot is a record under `root`, `pb-` and 32 hex digits
   garam draws, at most 50 a person, read and changed by that person
@@ -3069,7 +3073,7 @@ ADRs:
   files in
   `cowork_files` move one at a time and are read from either place;
   pairs with garam's 0387; supersedes 0287, 0356 and 0379 in part;
-  accepted, not built
+  amended by 0476 and 0479; accepted, not built
 - [0386](./adr/0386-the-report-garam-keeps-of-a-connected-cluster-is-the-one-it-accepted-last-whatever-its-observed-at.md)
   — the report kept of a connected cluster is the one accepted last,
   whatever its `observedAt`, so one sent again renews its arrival;
@@ -3118,7 +3122,7 @@ ADRs:
   shown in every list; the old registration routes answer 410, never
   404, for the installed 0.1.0, and the one that reads does so for an
   end or a 404 a release before; amends 0251, 0276, 0309 and 0351 in
-  part; accepted; built but for the 410
+  part; amended by 0476; accepted; built but for the 410
 - [0394](./adr/0394-garam-answers-an-organizations-contacts-from-its-own-rows-matches-them-by-letter-pairs-in-the-platform-shows-only-what-the-policy-service-permits-and-keeps-a-teams-mail-in-one-table.md)
   — garam's side of garam ADR-0396: contacts are read from the rows
   there are, matched in the platform by pairs of syllables and stems
@@ -3432,7 +3436,7 @@ ADRs:
   an organization's tasks are moved once, with the page's ID and only
   the people who could read the page, the page untouched and a way back
   until a task changes; supersedes 0381, and 0383, 0395, 0422 and 0434
-  in part; accepted, not built
+  in part; amended by 0475, 0476 and 0479; accepted, not built
 - [0468](./adr/0468-employees-reach-their-bots-from-the-desktop-and-phone-apps-and-no-browser-is-a-device.md)
   — employees use the desktop and phone apps: the web chat is removed
   and no browser becomes a device; supersedes 0460; accepted, built
@@ -3469,9 +3473,63 @@ ADRs:
   every change, put in place in two releases, and a change is undone
   from its line; `listAccessLog` merges it with the policy service's
   writes and denials, by who, kind, result and period; supersedes 0471;
-  amends 0201, 0241, 0382, 0392, 0393 and 0436; accepted, not built
+  amends 0201, 0241, 0382, 0392, 0393 and 0436; amended by 0475;
+  accepted, not built
 - [0474](./adr/0474-the-garam-console-has-a-frame-of-its-own-and-is-in-english-until-a-person-chooses.md)
   — a console screen is drawn in a frame of its own, with a bar, a menu
   in three groups and a breadcrumb, and no way back to the app; it is in
   English until the person chooses, whatever the browser says; amends
   0256 and 0466; accepted, built
+- [0475](./adr/0475-a-bots-run-is-a-row-garam-makes-that-says-who-asked-and-whether-outside-words-are-in-it-and-one-rule-over-the-inbox-starts-a-clusters-bot.md)
+  — garam's side of garam ADR-0481: a bot's run is a row that says who
+  asked, whether outside words are in it and what it is on, named by the
+  claim `bot_run` and read at every request; the mark on tasks,
+  comments, messages, pages and memory only rises; who asked is asked at
+  every operation; one function over the Inbox's rows starts a cluster's
+  bot, handed out by `pollBotChat`; limits counted in the database,
+  switches and stops; automations and waits of a cluster's bot; amends
+  0360, 0467 and 0473; amended by 0477 and 0478; accepted, not built
+- [0476](./adr/0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md)
+  — garam's side of garam ADR-0482: an organization's domain is proved
+  by a random value of garam's in its DNS, a row for each connecting,
+  looked at every hour, and what the mail service says of it opens
+  nothing; raw email comes from one port, whose first adapter is Amazon
+  SES with a bucket and a queue, is sealed under the organization's
+  space key and then deleted there, and is filed by who had the address
+  as it arrived; the sender is known by a signature garam checked; who
+  reads is a row and not a role; one function judges each send from its
+  run, and the port that sends takes the row of an address and no text
+  for it; limits both ways, and a stop for one organization; the email
+  stays the organization's; amends 0359, 0385, 0393 and 0467; amended by
+  0477 (its Errata); accepted, not built
+- [0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)
+  — garam's side of garam ADR-0483: a provider has an MCP server or
+  hosts, and one with a server is called by garam-server alone, its token
+  handed to no gateway; a row says which bot was given a connection and
+  whether it asks, and one table who answers for a bot, for its email too;
+  one function decides each call, and a rule on the connection holds for
+  each of its tools; a call that is no read is a row, handed over once by
+  one press and never again by itself; what a service answers is outside
+  words, and marks; arguments and answers are sealed and go after 30 days;
+  amends 0475 and 0476; amended by 0478; accepted, not built
+- [0478](./adr/0478-garams-slack-app-commits-a-signed-event-before-it-answers-links-a-member-by-slacks-own-sign-in-posts-through-the-one-function-of-calls-and-deletes-what-it-read.md)
+  — garam's side of garam ADR-0485: an event of the Slack app is taken by
+  its signature, committed before the 200 and kept once; a member is
+  linked by Slack's own sign-in from their session; one function says
+  what a message is, and a member's call is a row of the bot's Inbox;
+  posts go through ADR-0477's function, as plain letters; one function
+  gives a channel's name, a private one's to who is in it alone; every
+  kept word has a time to go from the start, 3 days at most, and the
+  conversation goes with the first of them; the app's permissions are one
+  table; amends 0413, 0475 and 0477; accepted, not built
+- [0479](./adr/0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)
+  — garam's side of garam ADR-0484: an owner who just signed in, in a
+  browser, prepares and downloads one sealed file of the organization,
+  for 3 days, made from the list of tables, which says of each whether it
+  is in it; each package writes its own part, and every owner and
+  administrator is told in the transaction of the act; each piece asks
+  anew; garam's staff read by `GET` routes of their own, refused without
+  an owner's grant that has an end, with a line committed before each
+  answer, and offered only where no person can open the root key or write
+  to a database; what is in plaintext today is sealed first; amends 0379,
+  0385 and 0467; accepted, not built

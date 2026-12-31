@@ -107,7 +107,7 @@ func TestDeviceList_TwoEntriesAreJudgedOneAfterTheOther(t *testing.T) {
 	}()
 	require.Eventually(t, func() bool {
 		return countRows(t, p, `SELECT count(*) FROM pg_stat_activity
-			WHERE datname = current_database() AND wait_event_type = 'Lock'`) > 0
+			WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%LockHead %'`) > 0
 	}, 10*time.Second, 10*time.Millisecond)
 	release()
 

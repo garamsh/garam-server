@@ -19,6 +19,17 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
+// errNoAnswer refuses an answer to a message whose writer has no mail
+// of this organization's.
+var errNoAnswer = errorx.New(errorx.KindFailedPrecondition, "who wrote this message takes no answer here")
+
+// WithMailbox gives the server the queue of the messages addressed to
+// bots, which a cluster's bot reads and takes beside its mail.
+func (s *Server) WithMailbox(mailbox message.Mailbox) *Server {
+	s.mailbox = mailbox
+	return s
+}
+
 // botCall is what a route a registered bot calls reads before it acts:
 // the credential in the Authorization header, and that it stands for the
 // bot the path names. Only that credential opens the bot's mail and its
@@ -119,8 +130,9 @@ func (s *Server) IssueRegisteredBotCredential(w http.ResponseWriter, r *http.Req
 }
 
 // ListRegisteredBotMail answers a page of the mail waiting for the bot
-// that presents its credential, the oldest first: its own, what teams
-// answered it, and with teamMail what it receives for a team.
+// that presents its credential, the oldest first: its own, the messages
+// of its mailbox, what teams answered it, and with teamMail what it
+// receives for a team.
 func (s *Server) ListRegisteredBotMail(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, params apigen.ListRegisteredBotMailParams) {
 	who, err := s.botActor(r, orgSlug, bot, message.ActionSend)
 	if err != nil {
@@ -138,6 +150,16 @@ func (s *Server) ListRegisteredBotMail(w http.ResponseWriter, r *http.Request, o
 		return
 	}
 	out := mailListToAPI(mail)
+	if s.mailbox != nil {
+		messages, err := s.mailbox.Waiting(r.Context(), who.GRN, p.Filter())
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		for _, m := range messages {
+			out.Mail = append(out.Mail, mailboxToAPI(m))
+		}
+	}
 	var stopped *listfilter.Cursor
 	if s.teamMail != nil {
 		c := &caller{org: orgGRN(orgSlug), user: who}
@@ -152,8 +174,9 @@ func (s *Server) ListRegisteredBotMail(w http.ResponseWriter, r *http.Request, o
 	writeJSON(w, http.StatusOK, out)
 }
 
-// TakeRegisteredBotMail marks mail the bot read as taken, and has it
-// hold a piece it receives for a team.
+// TakeRegisteredBotMail marks mail the bot read as taken, completes a
+// message of its mailbox, and has it hold a piece it receives for a
+// team.
 func (s *Server) TakeRegisteredBotMail(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, mail apigen.RegisteredBotMailId) {
 	who, err := s.botActor(r, orgSlug, bot, message.ActionSend)
 	if err != nil {
@@ -161,6 +184,9 @@ func (s *Server) TakeRegisteredBotMail(w http.ResponseWriter, r *http.Request, o
 		return
 	}
 	err = s.registrations.Take(r.Context(), who.GRN, mail)
+	if errorx.IsKind(err, errorx.KindNotFound) && s.mailbox != nil {
+		err = s.mailbox.Take(r.Context(), who.GRN, message.ID(mail))
+	}
 	if errorx.IsKind(err, errorx.KindNotFound) && s.teamMail != nil {
 		if err = s.teamMail.TakeAnswer(r.Context(), orgGRN(orgSlug), who.GRN, mail); errorx.IsKind(err, errorx.KindNotFound) {
 			_, err = s.teamMail.Hold(r.Context(), orgGRN(orgSlug), mail, partyIn(who), s.maySend)
@@ -175,7 +201,8 @@ func (s *Server) TakeRegisteredBotMail(w http.ResponseWriter, r *http.Request, o
 
 // ReplyRegisteredBotMail stores the bot's answer to mail it holds. An
 // answer to another bot reaches it as mail does, so it asks what mail to
-// that bot asks (ADR-0388).
+// that bot asks (ADR-0388). So does an answer to a message of its
+// mailbox.
 func (s *Server) ReplyRegisteredBotMail(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, mail apigen.RegisteredBotMailId) {
 	who, err := s.botActor(r, orgSlug, bot, message.ActionSend)
 	if err != nil {
@@ -192,6 +219,22 @@ func (s *Server) ReplyRegisteredBotMail(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	held, err := s.registrations.Held(r.Context(), who.GRN, mail)
+	if errorx.IsKind(err, errorx.KindNotFound) && s.mailbox != nil {
+		received, err := s.mailbox.Received(r.Context(), who.GRN, message.ID(mail))
+		if err == nil {
+			m, err := s.answerMessage(r, orgGRN(orgSlug), who, received, req.Body)
+			if err != nil {
+				writeError(w, err)
+				return
+			}
+			writeJSON(w, http.StatusCreated, mailToAPI(m))
+			return
+		}
+		if !errorx.IsKind(err, errorx.KindNotFound) {
+			writeError(w, err)
+			return
+		}
+	}
 	if errorx.IsKind(err, errorx.KindNotFound) && s.teamMail != nil {
 		out, err := s.answerAsTeam(r, &caller{org: orgGRN(orgSlug), user: who}, mail, req.Body)
 		if err != nil {
@@ -217,6 +260,19 @@ func (s *Server) ReplyRegisteredBotMail(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	writeJSON(w, http.StatusCreated, mailToAPI(m))
+}
+
+// answerMessage stores the bot's answer to a message of its mailbox as
+// mail to the bot that wrote it. A writer of another organization, one
+// garam cannot vouch for and one that is no bot hold no mail here.
+func (s *Server) answerMessage(r *http.Request, orgOf grn.GRN, who *user.User, m *message.Message, body string) (registration.Mail, error) {
+	if m.Standing() != message.StandingInOrg || m.Sender.ServiceType != registration.ServiceType {
+		return registration.Mail{}, errNoAnswer
+	}
+	if err := s.authorizeOn(r, orgOf, m.Sender, who, message.ActionSend); err != nil {
+		return registration.Mail{}, err
+	}
+	return s.registrations.Send(audit.OnBehalfOf(r.Context(), who.OnBehalfOf), m.Sender, who.GRN, body)
 }
 
 // RecordRegisteredBotAccess stores that the PC's owner or a personal bot
