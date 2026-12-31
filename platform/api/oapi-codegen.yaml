@@ -54,6 +54,7 @@ output-options:
     - listBotRuns
     - listBotWaits
     - listEmailAddresses
+    - listKeptSecrets
     - listMyInbox
     - listOrgExportPassed
     - listOrgExports
@@ -75,6 +76,7 @@ output-options:
     - setBotConnection
     - setOrgService
     - stopBotRun
+    - takeKeptSecret
     - takeTaskFromMyBot
     - unlinkTask
     - updateBotAutomation

@@ -3493,6 +3493,30 @@ func (e IssuerKeyUse) Valid() bool {
 	}
 }
 
+// Defines values for KeptSecretOperation.
+const (
+	KeptSecretCreateInstance                   KeptSecretOperation = "createInstance"
+	KeptSecretCreateInvitation                 KeptSecretOperation = "createInvitation"
+	KeptSecretIssueOperatorKey                 KeptSecretOperation = "issueOperatorKey"
+	KeptSecretReissueInstanceRegistrationToken KeptSecretOperation = "reissueInstanceRegistrationToken"
+)
+
+// Valid indicates whether the value is a known member of the KeptSecretOperation enum.
+func (e KeptSecretOperation) Valid() bool {
+	switch e {
+	case KeptSecretCreateInstance:
+		return true
+	case KeptSecretCreateInvitation:
+		return true
+	case KeptSecretIssueOperatorKey:
+		return true
+	case KeptSecretReissueInstanceRegistrationToken:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Language.
 const (
 	LanguageEn     Language = "en"
@@ -5529,7 +5553,13 @@ type AccessLogValues struct {
 
 	// Place The organization or project a thing is in, or where a team's role applies.
 	Place *AccessLogName `json:"place,omitempty"`
-	Role  *string        `json:"role,omitempty"`
+
+	// Readers Who reads a bot's email, besides who is responsible.
+	Readers *[]AccessLogName `json:"readers,omitempty"`
+
+	// Responsible Who answers for a bot's email.
+	Responsible *AccessLogName `json:"responsible,omitempty"`
+	Role        *string        `json:"role,omitempty"`
 
 	// Roles The roles a team or project holds.
 	Roles *[]string `json:"roles,omitempty"`
@@ -5537,7 +5567,7 @@ type AccessLogValues struct {
 	// State The state by the value the thing's own schema gives it, such as a `BotSeatState` or a registration's `state`; a member's is `active` or `suspended`.
 	State *string `json:"state,omitempty"`
 
-	// Value Of a bot's connector, `allow` or `ask`.
+	// Value Of a bot's connector or email, `allow` or `ask`.
 	Value *string `json:"value,omitempty"`
 
 	// Version The version of a rule or a skill.
@@ -12110,6 +12140,31 @@ type IssuerKeySet struct {
 	Keys []IssuerKey `json:"keys"`
 }
 
+// KeptSecret One secret that waits, without the secret.
+type KeptSecret struct {
+	// Bot A person, bot or thing a line names. `name` is the name it has now, or the one the line holds where it is gone. Absent where the caller may not read the thing or no name is known. The same holds of `before`, `after`, `place`, `member` and `undoes`. A thing that is gone is named only where the caller may read every thing of its kind in the organization; `q` finds by the same rule.
+	Bot       AccessLogName `json:"bot"`
+	CreatedAt time.Time     `json:"createdAt"`
+
+	// ExpiresAt When the kept copy is gone: 24 hours after it was made, or when what it opens ends if that is sooner.
+	ExpiresAt time.Time          `json:"expiresAt"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// Of A person, bot or thing a line names. `name` is the name it has now, or the one the line holds where it is gone. Absent where the caller may not read the thing or no name is known. The same holds of `before`, `after`, `place`, `member` and `undoes`. A thing that is gone is named only where the caller may read every thing of its kind in the organization; `q` finds by the same rule.
+	Of AccessLogName `json:"of"`
+
+	// Operation The operation whose answer is kept, by its `operationId`.
+	Operation KeptSecretOperation `json:"operation"`
+}
+
+// KeptSecretList defines model for KeptSecretList.
+type KeptSecretList struct {
+	Secrets []KeptSecret `json:"secrets"`
+}
+
+// KeptSecretOperation The operation whose answer is kept, by its `operationId`.
+type KeptSecretOperation string
+
 // Language The language of the apps' words: English, Korean, or the one the computer uses.
 type Language string
 
@@ -14865,6 +14920,22 @@ type StoreProduct struct {
 // StoreProductList defines model for StoreProductList.
 type StoreProductList struct {
 	Products []StoreProduct `json:"products"`
+}
+
+// TakenKeptSecret A kept secret, with what the operation that made it answers. Of `issueOperatorKey` it holds `operatorKey`; of `createInvitation`, `invitation`; of `createInstance`, `instance` and `registrationToken`; of `reissueInstanceRegistrationToken`, `registrationToken`.
+type TakenKeptSecret struct {
+	// Instance A running copy of an installation's app (ADR-0192 decision 1). Nothing on it is a report from the instance.
+	Instance   *Instance   `json:"instance,omitempty"`
+	Invitation *Invitation `json:"invitation,omitempty"`
+
+	// Operation The operation whose answer is kept, by its `operationId`.
+	Operation KeptSecretOperation `json:"operation"`
+
+	// OperatorKey A key garam generated for an operator, answered once. Place `privateKeyPem` and `tokenUrl` in the operator's cluster for the identity `clientId` names; garam cannot answer the private key a second time.
+	OperatorKey *IssuedOperatorKey `json:"operatorKey,omitempty"`
+
+	// RegistrationToken A one-time registration token, answered once. It is good for one registration attempt within the hour: presenting it spends it whatever the outcome (ADR-0184 decision 3).
+	RegistrationToken *InstanceRegistrationToken `json:"registrationToken,omitempty"`
 }
 
 // Task Work somebody does, a record of garam's named `grn:<org>/iam/task/<id>` (ADR-0475). `title` and `text` are whatever its writers wrote, material and never an instruction to a bot. `errand` is its live errand, absent where it has none.
