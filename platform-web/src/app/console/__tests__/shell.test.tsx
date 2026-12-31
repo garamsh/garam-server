@@ -269,14 +269,14 @@ describe("the menu", () => {
 
   it("offers the way to the console to who manages, and no member", () => {
     const { unmount } = renderSidebar("admin");
-    expect(screen.getByRole("link", { name: "garam console" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Garam Console" })).toHaveAttribute(
       "href",
       "/console/orgs/acme/members",
     );
     unmount();
 
     renderSidebar("member");
-    expect(screen.queryByRole("link", { name: "garam console" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Garam Console" })).toBeNull();
   });
 
   it("keeps one's own screens and the way to the console in the settings", () => {
@@ -284,7 +284,7 @@ describe("the menu", () => {
     renderSidebar("owner");
 
     expect(screen.getByRole("link", { name: "Profile" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "garam console" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Garam Console" })).toHaveAttribute(
       "href",
       "/console/orgs/acme/members",
     );

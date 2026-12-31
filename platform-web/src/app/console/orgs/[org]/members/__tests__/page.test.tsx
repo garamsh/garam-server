@@ -204,7 +204,7 @@ describe("members", () => {
     await renderPeople();
 
     await user.type(
-      screen.getByRole("searchbox", { name: "Find by name" }),
+      screen.getByRole("searchbox", { name: "Find members" }),
       "bo",
     );
 

@@ -312,7 +312,7 @@ export const consoleEn = {
   "console.menu.members": "Members",
   "console.menu.teams": "Teams",
   "console.menu.permissions": "Permissions",
-  "console.menu.access": "Access log",
+  "console.menu.access": "Audit log",
   "console.menu.clusterBots": "Cluster bots",
   "console.menu.skills": "Skills",
   "console.menu.connectors": "Connectors",

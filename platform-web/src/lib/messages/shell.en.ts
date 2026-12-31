@@ -31,7 +31,7 @@ export const shellEn = {
   "shell.unsaved.copy": "Copy",
   "shell.unsaved.discard": "Discard this",
   "shell.unsaved.signOut": "Sign out anyway",
-  "shell.console": "garam console",
+  "shell.console": "Garam Console",
   "shell.group.mine": "My space",
   "shell.group.org": "Organization",
   "shell.menu.mybots": "My bots",

@@ -33,7 +33,7 @@ test.describe("console shell", () => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}/audit`);
     const settings = page.getByRole("navigation", { name: "Console" });
     await expect(
-      settings.getByRole("link", { name: "Access log", exact: true }),
+      settings.getByRole("link", { name: "Audit log", exact: true }),
     ).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("list", { name: "My space" })).toHaveCount(0);
 

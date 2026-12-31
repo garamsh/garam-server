@@ -76,7 +76,7 @@ export const teamsScreenEn = {
   "teams.w.team.unassigned.reading": "Reading members…",
   "teams.w.team.unassigned.unread":
     "Couldn’t read every team, so who is in none isn’t known.",
-  "teams.w.team.under": "Teams under this one",
+  "teams.w.team.under": "Teams",
   "teams.w.team.under.all": "Show all",
   "teams.w.team.under.fewer": "Show fewer",
   "teams.w.team.view": "View",
