@@ -729,7 +729,14 @@ type EvaluateRequest struct {
 	// is read when asked either way, so read does not change it.
 	WithoutPermits bool `protobuf:"varint,7,opt,name=without_permits,json=withoutPermits,proto3" json:"without_permits,omitempty"`
 	// actor, where set, is the bot acting for the subject.
-	Actor         *Actor `protobuf:"bytes,8,opt,name=actor,proto3" json:"actor,omitempty"`
+	Actor *Actor `protobuf:"bytes,8,opt,name=actor,proto3" json:"actor,omitempty"`
+	// asked_before, where set, is the action the asking operation asked
+	// before the actions were divided, where that was not the one the
+	// asked part was taken from (ADR-0473 decision 18): group.create or
+	// group.update beside group.grant, and project.create or
+	// project.update beside project.grant. A version stored before the
+	// division answers by it. Any other pair is refused.
+	AskedBefore   string `protobuf:"bytes,9,opt,name=asked_before,json=askedBefore,proto3" json:"asked_before,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -818,6 +825,13 @@ func (x *EvaluateRequest) GetActor() *Actor {
 		return x.Actor
 	}
 	return nil
+}
+
+func (x *EvaluateRequest) GetAskedBefore() string {
+	if x != nil {
+		return x.AskedBefore
+	}
+	return ""
 }
 
 // Reason names one ground of a decision. An allow names every policy
@@ -5414,7 +5428,7 @@ const file_garam_policy_v1_policy_proto_rawDesc = "" +
 	"\x05Actor\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x10\n" +
-	"\x03iss\x18\x03 \x01(\tR\x03iss\"\xf8\x02\n" +
+	"\x03iss\x18\x03 \x01(\tR\x03iss\"\x9b\x03\n" +
 	"\x0fEvaluateRequest\x122\n" +
 	"\asubject\x18\x01 \x01(\v2\x18.garam.policy.v1.SubjectR\asubject\x12/\n" +
 	"\x06action\x18\x02 \x01(\v2\x17.garam.policy.v1.ActionR\x06action\x125\n" +
@@ -5423,7 +5437,8 @@ const file_garam_policy_v1_policy_proto_rawDesc = "" +
 	"\x04read\x18\x05 \x01(\x0e2\x15.garam.policy.v1.ReadR\x04read\x12\x14\n" +
 	"\x05probe\x18\x06 \x01(\bR\x05probe\x12'\n" +
 	"\x0fwithout_permits\x18\a \x01(\bR\x0ewithoutPermits\x12,\n" +
-	"\x05actor\x18\b \x01(\v2\x16.garam.policy.v1.ActorR\x05actor\";\n" +
+	"\x05actor\x18\b \x01(\v2\x16.garam.policy.v1.ActorR\x05actor\x12!\n" +
+	"\fasked_before\x18\t \x01(\tR\vaskedBefore\";\n" +
 	"\x06Reason\x12\x1b\n" +
 	"\tpolicy_id\x18\x01 \x01(\tR\bpolicyId\x12\x14\n" +
 	"\x05error\x18\x02 \x01(\tR\x05error\"D\n" +

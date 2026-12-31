@@ -484,6 +484,7 @@ impl Platform {
             probe: false,
             without_permits: false,
             actor: None,
+            asked_before: String::new(),
         });
         self.grpc
             .evaluate(request)

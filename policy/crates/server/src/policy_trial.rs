@@ -140,6 +140,8 @@ impl<P: PolicySource + Sync> PolicySource for InForce<'_, P> {
             let kept = |policy: &Policy| policy.id() != self.tried.id();
             policies.guardrails.retain(kept);
             policies.permits.retain(kept);
+            // The tried text is stored now, whatever it replaces.
+            policies.earlier.remove(self.tried.id());
             match self.tried.effect() {
                 Effect::Forbid => policies.guardrails.push(self.tried.clone()),
                 Effect::Permit => policies.permits.push(self.tried.clone()),
@@ -218,6 +220,7 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
             probe: true,
             without_permits: false,
             actor: None,
+            asked_before: "",
         };
         // Every side reads the policies once, so that they differ by the
         // tried policy and by who asks alone.

@@ -55,6 +55,40 @@ impl Decision {
         }
     }
 
+    /// Joins the two answers to one question asked twice: of the
+    /// versions stored before the actions were divided by the earlier
+    /// action, and of those stored since by the part. A `forbid` or an
+    /// error in either denies, and else a `permit` in either allows.
+    pub(crate) fn either(before: Self, now: Self) -> Self {
+        let failed = |side: &Self| {
+            side.reasons
+                .iter()
+                .any(|reason| matches!(reason, Reason::Error { .. }))
+        };
+        // A deny with a reason is a `forbid` that matched, one without
+        // is that nothing permits.
+        let forbidden = |side: &Self| side.outcome == Outcome::Deny && !side.reasons.is_empty();
+        let outcome =
+            if forbidden(&before) || forbidden(&now) || failed(&before) || failed(&now) {
+                Outcome::Deny
+            } else if before.outcome == Outcome::Allow || now.outcome == Outcome::Allow {
+                Outcome::Allow
+            } else {
+                Outcome::Deny
+            };
+        let mut reasons: Vec<Reason> = Vec::new();
+        for side in [before, now] {
+            if side.outcome == outcome {
+                for reason in side.reasons {
+                    if !reasons.contains(&reason) {
+                        reasons.push(reason);
+                    }
+                }
+            }
+        }
+        Self { outcome, reasons }
+    }
+
     /// Reads Cedar's response, failing closed: Cedar skips a policy
     /// that errors, so a `forbid` that errored would leave its permit
     /// standing.

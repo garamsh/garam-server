@@ -499,6 +499,7 @@ async fn an_undeclared_context_is_refused_on_both_transports(pool: PgPool) {
             probe: false,
             without_permits: false,
             actor: None,
+            asked_before: String::new(),
         });
         request
             .metadata_mut()

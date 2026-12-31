@@ -6,7 +6,7 @@ use cedar_policy_formatter::{Config, policies_str_to_pretty};
 use decision::{Engine, OrgGrn};
 use miette::Diagnostic;
 
-use crate::body::{Body, BodyKind};
+use crate::body::{Body, BodyKind, StoredPolicy};
 use crate::choices::{self, Choices};
 use crate::error::Error;
 use crate::permit_right::PermitRight;
@@ -80,9 +80,13 @@ pub fn compiled(
     source: &str,
     grn: &str,
 ) -> Result<Policy, Error> {
-    build(engine, checked, source)?;
-    Policy::parse(Some(PolicyId::new(grn)), source)
-        .map_err(|error| Error::PermitSyntax(error.into()))
+    match build(engine, checked, source)?.into_policy(grn)? {
+        StoredPolicy::Guardrail(policy) | StoredPolicy::Permit(policy) => Ok(policy),
+        StoredPolicy::Link(link) => Err(Error::StoredBody {
+            policy: link.id.to_string(),
+            source: "a text built a role link".into(),
+        }),
+    }
 }
 
 /// Parses a text [`build`] took.

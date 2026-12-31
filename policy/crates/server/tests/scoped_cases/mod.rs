@@ -329,7 +329,7 @@ async fn a_writers_refusal_under_a_scoped_identifier_is_a_denial_and_the_platfor
     let recorded = denials(service.audit(Some(OWEN), ACME).await.unwrap());
     let [denial] = recorded
         .iter()
-        .filter(|r| r.action == "iam:policy.attach")
+        .filter(|r| r.action == "iam:policy.link")
         .collect::<Vec<_>>()
         .try_into()
         .unwrap();

@@ -87,6 +87,7 @@ impl<P: PolicySource + Sync> PolicySource for RolesOnly<'_, P> {
         let policies = self.0.active(org).await?;
         Ok(OrgPolicies {
             guardrails: Vec::new(),
+            earlier: Default::default(),
             permits: Vec::new(),
             ..policies
         })

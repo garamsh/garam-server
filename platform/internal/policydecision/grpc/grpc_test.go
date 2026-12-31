@@ -198,6 +198,23 @@ func TestClient_StatesProbeWhereItsCallerSaysSo(t *testing.T) {
 	assert.False(t, *asked[1].Probe, "an attempt asked as a probe")
 }
 
+func TestClient_StatesTheActionAskedBeforeWhereItsCallerNamesIt(t *testing.T) {
+	f := &fakeService{answers: []*policyv1.EvaluateResponse{{}, {}}}
+	c := start(t, f)
+	q := policydecision.Question{Subject: ada, Action: "iam:group.grant", Resource: acme}
+	beside := q
+	beside.AskedBefore = "iam:group.create"
+
+	_, err := c.Evaluate(context.Background(), beside)
+	require.NoError(t, err)
+	_, err = c.Evaluate(context.Background(), q)
+	require.NoError(t, err)
+
+	require.Len(t, f.evals, 2)
+	assert.Equal(t, "iam:group.create", f.evals[0].GetAskedBefore())
+	assert.Empty(t, f.evals[1].GetAskedBefore())
+}
+
 func TestClient_AsksWithoutPermitsOnlyWhereItsCallerSaysSo(t *testing.T) {
 	f := &fakeService{answers: []*policyv1.EvaluateResponse{{}, {}}}
 	c := start(t, f)

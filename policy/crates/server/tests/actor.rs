@@ -143,6 +143,7 @@ impl Memory {
             ],
             guardrails: vec![no_shell()],
             permits: [sandbox_permits(), vec![noa_reads()]].concat(),
+            earlier: Default::default(),
         };
         let globex = OrgPolicies {
             links: vec![link(
@@ -299,6 +300,7 @@ fn question(who: Named, action: &str, what: Named, actor: Option<Actor>) -> Eval
         probe: false,
         without_permits: false,
         actor,
+        asked_before: String::new(),
     }
 }
 

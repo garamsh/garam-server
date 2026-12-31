@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use audit::{NAME_MAX, Origin, Outcome, Write, Written, record_write};
-use cedar_policy::EntityUid;
+use cedar_policy::{EntityUid, PolicyId};
 use decision::{Cause, OrgGrn, OrgPolicies, PolicySource};
 use sqlx::postgres::PgRow;
 use sqlx::types::Json;
@@ -845,7 +845,7 @@ impl PolicyStore {
     /// The organization's active policies at their default versions.
     pub async fn active_policies(&self, org: &OrgGrn) -> Result<OrgPolicies, Error> {
         let rows = sqlx::query(
-            "SELECT policies.grn, policy_versions.body
+            "SELECT policies.grn, policy_versions.body, policy_versions.divided
              FROM policies
              JOIN policy_versions
                ON policy_versions.policy_grn = policies.grn
@@ -857,12 +857,16 @@ impl PolicyStore {
         .await
         .map_err(Error::Store)?;
         let mut stored = Vec::with_capacity(rows.len());
+        let mut policies = OrgPolicies::default();
         for row in rows {
             let grn: String = row.try_get("grn").map_err(Error::Store)?;
             let body: Json<Stored> = row.try_get("body").map_err(Error::Store)?;
+            let divided: bool = row.try_get("divided").map_err(Error::Store)?;
+            if !divided {
+                policies.earlier.insert(PolicyId::new(&grn));
+            }
             stored.push((grn, body.0));
         }
-        let mut policies = OrgPolicies::default();
         for policy in self.parsed.policies(org, stored)? {
             match policy {
                 StoredPolicy::Link(link) => policies.links.push(link),
@@ -948,8 +952,8 @@ async fn insert_version(
     created_by: &str,
 ) -> Result<(), Error> {
     sqlx::query(
-        "INSERT INTO policy_versions (policy_grn, version, body, created_by)
-         VALUES ($1, $2, $3, $4)",
+        "INSERT INTO policy_versions (policy_grn, version, body, created_by, divided)
+         VALUES ($1, $2, $3, $4, true)",
     )
     .bind(grn)
     .bind(version)

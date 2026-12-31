@@ -75,6 +75,20 @@ var actionRules = map[string]actionRule{
 	org.ActionOrgMemberList: {on: []apigen.PermissionResourceType{onOrg}},
 	org.ActionOrgInvite:     {on: []apigen.PermissionResourceType{onOrg}},
 
+	// The parts of the divided actions (ADR-0473 decision 18). A pair
+	// naming a divided one is answered by its parts (partsAsked).
+	org.ActionOrgEdit:             {on: []apigen.PermissionResourceType{onOrg}},
+	org.ActionOrgInvitationManage: {on: []apigen.PermissionResourceType{onOrg}},
+	org.ActionOrgMemberRole:       {on: []apigen.PermissionResourceType{onOrg}},
+	org.ActionOrgMemberSuspend:    {on: []apigen.PermissionResourceType{onOrg}},
+	org.ActionOrgMemberRemove:     {on: []apigen.PermissionResourceType{onOrg}},
+	org.ActionConnectionManage:    {on: []apigen.PermissionResourceType{onOrg}},
+	org.ActionTrustPolicyManage:   {on: []apigen.PermissionResourceType{onOrg}},
+	org.ActionPluginManage:        {on: []apigen.PermissionResourceType{onOrg}},
+	org.ActionPolicyLink:          {on: []apigen.PermissionResourceType{onOrg, kindPolicy}},
+	org.ActionGroupGrant:          {on: []apigen.PermissionResourceType{onOrg, kindGroup}},
+	org.ActionProjectGrant:        {on: []apigen.PermissionResourceType{onOrg, kindProject}},
+
 	org.ActionGroupCreate:       {on: []apigen.PermissionResourceType{onOrg}},
 	org.ActionGroupRead:         {on: []apigen.PermissionResourceType{onOrg, kindGroup}},
 	org.ActionGroupUpdate:       {on: []apigen.PermissionResourceType{kindGroup}},
@@ -222,12 +236,62 @@ func byCheckAlone(action string, resource *apigen.PermissionResource) bool {
 	return rule.decidedBy == decidedByCheck || rule.checkedOnOrg && resource == nil
 }
 
-// decideAll answers the pairs in order. Those Check alone decides are
+// partsAsked is what answers a pair naming action on resource: for a
+// divided action (ADR-0473 decision 18) each part an operation asks on
+// that kind of resource, and action itself for any other.
+func partsAsked(action string, resource *apigen.PermissionResource) []string {
+	kind := onOrg
+	if resource != nil {
+		kind = resource.Type
+	}
+	parts := slices.DeleteFunc(org.Parts(action), func(part string) bool {
+		return !slices.Contains(actionRules[part].on, kind)
+	})
+	if len(parts) == 0 {
+		return []string{action}
+	}
+	return parts
+}
+
+// decideAll answers the pairs in order. A pair naming a divided action
+// is allowed where every part of it is, until no supported program sends
+// the old name (ADR-0473 decision 18).
+func (s *Server) decideAll(
+	r *http.Request, c *caller, checks []apigen.PermissionCheck, targets []grn.GRN,
+) ([]apigen.PermissionCheckResult, error) {
+	results := make([]apigen.PermissionCheckResult, len(checks))
+	var asked []apigen.PermissionCheck
+	var on []grn.GRN
+	var of []int
+	for i, check := range checks {
+		results[i] = apigen.PermissionCheckResult{
+			Action: check.Action, Resource: check.Resource, Decision: apigen.DecisionAllow,
+		}
+		for _, action := range partsAsked(check.Action, check.Resource) {
+			asked = append(asked, apigen.PermissionCheck{Action: action, Resource: check.Resource})
+			on, of = append(on, targets[i]), append(of, i)
+		}
+	}
+	decided, err := s.decideEach(r, c, asked, on)
+	if err != nil {
+		return nil, err
+	}
+	for j, d := range decided {
+		// The first answer that is not allow stands, and a denial
+		// stands over an unknown.
+		if i := of[j]; d.Decision != apigen.DecisionAllow && results[i].Decision != apigen.DecisionDeny {
+			results[i].Decision = d.Decision
+		}
+	}
+	return results, nil
+}
+
+// decideEach answers the pairs in order. Those Check alone decides are
 // asked in one batch, so the service reads the caller once for them
 // all; each is still its own question, as `decide` would put it. One
 // pair that cannot be decided fails the whole: a partial answer would
 // read its missing pairs as decided.
-func (s *Server) decideAll(
+func (s *Server) decideEach(
 	r *http.Request, c *caller, checks []apigen.PermissionCheck, targets []grn.GRN,
 ) ([]apigen.PermissionCheckResult, error) {
 	results := make([]apigen.PermissionCheckResult, len(checks))

@@ -195,7 +195,7 @@ func TestConnections_AreMadeByAnAdministratorAndNeverAnswerAToken(t *testing.T) 
 		connection.Config{Providers: providers, Sealer: sealer, HTTPClient: provider.Client()}))
 	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
 	slug := createOrg(t, f, owner, "acme")
-	f.permit(permission{userGRNOf("owner-sub"), org.ActionOrgUpdate}, permission{userGRNOf("owner-sub"), org.ActionOrgRead})
+	f.permit(permission{userGRNOf("owner-sub"), org.ActionConnectionManage}, permission{userGRNOf("owner-sub"), org.ActionOrgRead})
 	path := "/orgs/" + slug + "/connections"
 
 	rec := f.do(t, "GET", "/orgs/"+slug+"/connection-providers", "", owner)

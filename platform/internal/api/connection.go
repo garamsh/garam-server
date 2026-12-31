@@ -30,7 +30,7 @@ func (s *Server) connectionManager(r *http.Request, orgSlug apigen.Org) (grn.GRN
 	if err != nil {
 		return grn.GRN{}, err
 	}
-	return u.GRN, s.authorize(r, orgGRN(orgSlug), u, org.ActionOrgUpdate)
+	return u.GRN, s.authorize(r, orgGRN(orgSlug), u, org.ActionConnectionManage)
 }
 
 // ListConnectionProviders answers the apps the deployment offers: none
@@ -92,7 +92,7 @@ func (s *Server) StartConnection(w http.ResponseWriter, r *http.Request, orgSlug
 	}
 	u, err := s.currentUser(r)
 	if err == nil {
-		err = s.authorize(r, orgGRN(orgSlug), u, org.ActionOrgUpdate)
+		err = s.authorize(r, orgGRN(orgSlug), u, org.ActionConnectionManage)
 	}
 	if err != nil {
 		writeError(w, err)
@@ -142,7 +142,7 @@ func (s *Server) CompleteConnection(w http.ResponseWriter, r *http.Request, para
 	case params.Code == nil || *params.Code == "":
 		result = "failed"
 	default:
-		if err := s.authorizeOn(r, flow.Org, flow.Org, u, org.ActionOrgUpdate); err != nil {
+		if err := s.authorizeOn(r, flow.Org, flow.Org, u, org.ActionConnectionManage); err != nil {
 			result = "failed"
 		} else if err := s.finishConnection(r, flow, params.State, *params.Code); err != nil {
 			// A provider's refusal or absence, or a refusal of the
@@ -170,7 +170,7 @@ func (s *Server) finishConnection(r *http.Request, flow connection.Flow, state, 
 	err = s.heldTo(r, flow.Org, func(r *http.Request) error {
 		u, err := s.manager(r)
 		if err == nil {
-			err = s.authorizeOn(r, flow.Org, flow.Org, u, org.ActionOrgUpdate)
+			err = s.authorizeOn(r, flow.Org, flow.Org, u, org.ActionConnectionManage)
 		}
 		if err == nil {
 			_, err = s.connections.Keep(r.Context(), exchanged)

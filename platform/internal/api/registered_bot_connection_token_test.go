@@ -88,7 +88,7 @@ func connectTracker(t *testing.T, f *registrationFixture) *memConnections {
 	store := newMemConnections()
 	f.server.WithConnections(connection.NewService(store,
 		connection.Config{Providers: providers, Sealer: sealer, HTTPClient: provider.Client()}))
-	f.allowed[permission{userGRNOf("admin-sub"), org.ActionOrgUpdate}] = true
+	f.allowed[permission{userGRNOf("admin-sub"), org.ActionConnectionManage}] = true
 
 	rec := f.do(t, "POST", f.path("/connections"), `{"name":"tracker","provider":"tracker"}`, f.admin)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())

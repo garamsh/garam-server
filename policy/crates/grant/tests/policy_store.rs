@@ -4,7 +4,7 @@
 
 use std::str::FromStr;
 
-use cedar_policy::{EntityId, EntityTypeName, EntityUid};
+use cedar_policy::{EntityId, EntityTypeName, EntityUid, PolicyId};
 use decision::{Engine, OrgGrn, OrgPolicies, PolicySource, Role, RoleLink, RoleScope};
 use grant::{Body, Error, NewPolicy, PolicyStore};
 use sqlx::PgPool;
@@ -381,11 +381,11 @@ async fn a_write_is_answered_by_the_next_read_of_a_store_that_has_parsed(pool: P
     };
     let read = || async { squeezed(texts(&active(&store, &org).await)) };
     store
-        .create(draft(forbid(&org, "org.invite"), &org))
+        .create(draft(forbid(&org, "org.delete"), &org))
         .await
         .unwrap();
     store.activate(&org, GRANT).await.unwrap();
-    assert_eq!(read().await, squeezed(only("org.invite")));
+    assert_eq!(read().await, squeezed(only("org.delete")));
 
     let changed = forbid(&org, "org.member-list");
     store
@@ -419,4 +419,32 @@ async fn a_write_is_answered_by_the_next_read_of_a_store_that_has_parsed(pool: P
         read_of_theirs.len() == 1 && read_of_theirs[0].starts_with(theirs),
         "{read_of_theirs:?}"
     );
+}
+
+/// ADR-0473 decision 18. A row written without the column, as a release
+/// that does not name it writes one, is read as stored before the
+/// actions were divided, and one the store writes is not. A rollback
+/// keeps what its version was stored as.
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn a_version_is_read_as_the_release_that_stored_it_wrote_it(pool: PgPool) {
+    let store = PolicyStore::new(pool.clone());
+    let org = OrgGrn::new(ACME);
+    store.create(draft(role(Role::Member), &org)).await.unwrap();
+    store.activate(&org, GRANT).await.unwrap();
+    assert!(active(&store, &org).await.earlier.is_empty());
+
+    sqlx::query(
+        "INSERT INTO policy_versions (policy_grn, version, body, created_by)
+         SELECT policy_grn, 2, body, created_by FROM policy_versions WHERE version = 1",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    store.roll_back(&org, GRANT, 2).await.unwrap();
+    let earlier = active(&store, &org).await.earlier;
+    assert_eq!(earlier, [PolicyId::new(GRANT)].into());
+
+    store.roll_back(&org, GRANT, 1).await.unwrap();
+    assert!(active(&store, &org).await.earlier.is_empty());
 }
