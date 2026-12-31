@@ -500,12 +500,12 @@ conversation and no other
   `bot_run`, and every request reads the row
   ([machine-identity.md](./machine-identity.md) §A declared bot's
   token).
-- **One function reads the bot's Inbox rows that stand in no run**, and
+- **One function reads the bot's Inbox rows that have not started**, and
   only what the organization itself gave starts the bot. `pollBotChat`
   hands it out beside the chat's turns, to a process that says it takes
   it, as one line with no word of anybody's.
 - **Limits are counted in the database**, and an organization, a bot and
-  a run each have a stop.
+  a run each have a stop. A run that began is not handed out again.
 - **An automation is a chat turn of who made it**, written at its time.
 
 ## A bot's cards
