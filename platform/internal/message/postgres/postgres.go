@@ -16,6 +16,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/audit"
 	auditpg "github.com/garamsh/garam-server/platform/internal/audit/postgres"
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/message/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
@@ -36,8 +37,12 @@ type Store struct {
 	keys sealedtext.KeySpace
 }
 
-// Compile-time check that Store satisfies message.Store.
-var _ message.Store = (*Store)(nil)
+// Compile-time check that Store satisfies message.Store and
+// message.Mailbox.
+var (
+	_ message.Store   = (*Store)(nil)
+	_ message.Mailbox = (*Store)(nil)
+)
 
 // New constructs a Postgres-backed message store that seals and opens
 // with keys. One used for the signing keys alone asks none and may be
@@ -493,6 +498,67 @@ func (s *Store) Status(ctx context.Context, sender grn.GRN, id message.ID, maxAt
 		return nil, err
 	}
 	return &message.Status{ID: message.ID(row.ID), State: state, Attempts: int(row.Attempts), CreatedAt: row.CreatedAt.Time}, nil
+}
+
+// Waiting lists the recipient's messages nobody completed. The body of
+// one that does not open is empty, as a mail's is.
+func (s *Store) Waiting(ctx context.Context, recipient grn.GRN, f listfilter.Filter) ([]*message.Message, error) {
+	after, err := pgxtype.AfterTime(f.After)
+	if err != nil {
+		return nil, err
+	}
+	var out []*message.Message
+	err = s.sealing(ctx, "list waiting messages", nil, func(q *db.Queries, keys seal.Keys, _ pgx.Tx) error {
+		rows, err := q.WaitingMessages(ctx, db.WaitingMessagesParams{
+			RecipientGrn: recipient.String(), After: after, AfterID: f.After.ID, Max: pgxtype.Rows(f.Limit),
+		})
+		if err != nil {
+			return pgxerr.Classify(err, "list waiting messages", nil, nil)
+		}
+		out = make([]*message.Message, len(rows))
+		for i, row := range rows {
+			text, err := said(ctx, keys, row)
+			if err != nil {
+				return err
+			}
+			if out[i], err = rowToMessage(row, text.Text); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Received returns one of the recipient's messages without its body.
+func (s *Store) Received(ctx context.Context, recipient grn.GRN, id message.ID) (*message.Message, error) {
+	row, err := s.q.MessageTo(ctx, db.MessageToParams{ID: string(id), RecipientGrn: recipient.String()})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "get message", message.ErrNoSuchMessage, nil)
+	}
+	return rowToMessage(row, "")
+}
+
+// Take completes one of the recipient's messages without a claim of the
+// caller's.
+func (s *Store) Take(ctx context.Context, recipient grn.GRN, id message.ID) error {
+	claim, err := message.NewClaimID()
+	if err != nil {
+		return err
+	}
+	rows, err := s.q.TakeMessage(ctx, db.TakeMessageParams{
+		ClaimID: string(claim), ID: string(id), RecipientGrn: recipient.String(),
+	})
+	if err != nil {
+		return pgxerr.Classify(err, "take message", nil, nil)
+	}
+	if rows == 0 {
+		return message.ErrNoSuchMessage
+	}
+	return nil
 }
 
 // parseState reads the state the query decided. The set is closed and

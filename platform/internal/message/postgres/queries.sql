@@ -135,6 +135,38 @@ WHERE recipient_grn = sqlc.arg('recipient_grn')
   AND completed_at IS NULL
   AND claim_expires_at > now();
 
+-- WaitingMessages lists the recipient's messages that nobody completed,
+-- the oldest first. It claims none, and one that spent its attempts or
+-- that another reader holds is among them: a list is no hand-out.
+-- name: WaitingMessages :many
+SELECT * FROM messages
+WHERE recipient_grn = sqlc.arg('recipient_grn')
+  AND completed_at IS NULL
+  AND (sqlc.narg('after')::timestamptz IS NULL
+    OR (created_at, id) > (sqlc.narg('after')::timestamptz, sqlc.arg('after_id')::text))
+ORDER BY created_at, id
+LIMIT sqlc.arg('max');
+
+-- MessageTo reads one of the recipient's messages, completed or not.
+-- name: MessageTo :one
+SELECT * FROM messages
+WHERE id = sqlc.arg('id') AND recipient_grn = sqlc.arg('recipient_grn');
+
+-- TakeMessage completes a message its recipient read from the list. A
+-- completed row names a claim, so one that was never handed out is given
+-- claim_id. It drops the body as CompleteMessage does, and taking one
+-- that is completed changes nothing.
+-- name: TakeMessage :execrows
+UPDATE messages SET
+    completed_at     = coalesce(completed_at, now()),
+    claim_id         = coalesce(messages.claim_id, sqlc.arg('claim_id')::text),
+    claimed_at       = coalesce(claimed_at, now()),
+    claim_expires_at = coalesce(claim_expires_at, now()),
+    body             = NULL,
+    body_sealed      = NULL,
+    key_version      = 0
+WHERE id = sqlc.arg('id') AND recipient_grn = sqlc.arg('recipient_grn');
+
 -- MessageStatus reads how far one sender's message has got (ADR-0055).
 -- The sender is matched beside the identifier, so the identifier alone
 -- reaches nothing and a message another identity sent is answered like

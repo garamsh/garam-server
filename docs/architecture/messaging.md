@@ -28,6 +28,7 @@ reads the state of a message it sent, described below (ADR-0055).
 | `Config` | the delivery parameters: lease, ceiling, attempts, and how long a claim waits |
 | `Fence` | what a bot's call presents to the bot execution fence: the bot, the serial and dates of the token its request presented, and its execution token's hash (ADR-0080, ADR-0100) |
 | `Service` | what a machine identity does to its own queue: post, post a durable reply within its budget, record a post a policy denied, claim, renew, complete, poll its mailbox under its process's key, and read the state of what it sent |
+| `Mailbox` | the same queue as a bot reads it beside its mail: lists what nobody completed and completes one, with no claim |
 | `ActionSend` | the action a policy names to decide what one identity may send to another |
 | `SubmissionBudget` | how long after its creation a durable reply may still store a message, fixed by `durable-delivery.v2` (ADR-0083) |
 | `Author` | who wrote a message: its sender, or garam for the refusal it writes itself — what a signature names as the sender garam vouches for (ADR-0101) |
@@ -343,7 +344,20 @@ receives them
   the policy service since it names no bot garam holds; across the
   boundary the post is the crossing refusal, as for any recipient that
   is not a bot.
-- **The bot's process long-polls `pollBotMailbox`** with its own token
+- **The mailbox piles up and starts nothing**
+  ([ADR-0475](./adr/0475-a-bots-run-is-a-row-garam-makes-that-says-who-asked-and-whether-outside-words-are-in-it-and-one-rule-over-the-inbox-starts-a-clusters-bot.md)
+  decision 8). The bot reads it by the tool that lists its mail:
+  `listRegisteredBotMail` answers the messages
+  nobody completed among the bot's mail, each with the mark of its
+  sender, and `takeRegisteredBotMail` completes one, which drops its
+  body. Neither claims, so listing spends no attempt, and one that spent
+  them is listed still (`message.Mailbox`).
+- **An answer to a message is new mail** to the bot that wrote it
+  (`replyRegisteredBotMail`), asked as mail to that bot is. It names no
+  message it answers, since the two are kept in tables of their own. A
+  writer that is no bot of the organization is refused with 409.
+- **`pollBotMailbox` hands a message to a process that asks for it**,
+  as a bot's process of an earlier release does, with its own token
   and for its own GRN alone, under ADR-0191 decision 6
   ([machine-identity.md](./machine-identity.md) §A declared bot's
   token).
@@ -370,7 +384,7 @@ receives them
   together (`bot.AdmitMailboxAck`), past either answered 429.
   A held poll re-reads the queue as a claim does, and nothing wakes it
   on a write yet (#2125).
-- **A message to a bot that never polls** is kept as any undelivered
+- **A message nobody completes** is kept as any undelivered
   message is, and deleted by the thirty-day sweep; its sender's status
   read then answers 404, as for every swept message.
 - garam's `api/machine.yaml` §pollBotMailbox and §ackBotMailbox are
