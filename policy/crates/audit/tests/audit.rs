@@ -41,7 +41,7 @@ async fn write(pool: &PgPool) -> Written {
             service: "platform".into(),
             subject: None,
             actor: None,
-            part_of_change: false,
+            part_of_change: None,
         },
         &Write {
             org: ACME,
@@ -269,7 +269,7 @@ async fn a_denial_past_the_retention_is_unread_and_swept_and_a_write_of_the_same
             service: "platform".into(),
             subject: None,
             actor: None,
-            part_of_change: false,
+            part_of_change: None,
         },
         &Write {
             org: ACME,
@@ -751,7 +751,7 @@ async fn a_writes_record_names_the_bot_that_made_it(pool: PgPool) {
             service: "platform".into(),
             subject: Some(LEE.into()),
             actor: Some(BOT.into()),
-            part_of_change: false,
+            part_of_change: None,
         },
         &Write {
             org: ACME,

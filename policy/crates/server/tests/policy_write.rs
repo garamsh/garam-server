@@ -5,6 +5,7 @@
 
 #![cfg(test)]
 
+mod access_cases;
 mod audit_cases;
 mod caller_tokens;
 mod change_cases;
@@ -319,7 +320,7 @@ impl Platform {
             policy: policy_of(slug),
             name: slug.into(),
             body: Some(body),
-            part_of_change: false,
+            part_of_change: String::new(),
         });
         self.grpc.create_policy(request).await.map(|_| ())
     }
@@ -345,7 +346,7 @@ impl Platform {
             writer: writer.and_then(subject),
             org: ACME.into(),
             policy: policy_of(slug),
-            part_of_change: false,
+            part_of_change: String::new(),
         });
         self.grpc.activate_policy(request).await.map(|_| ())
     }
@@ -370,6 +371,7 @@ impl Platform {
             writer: writer.and_then(subject),
             org: ACME.into(),
             policy: policy_of(slug),
+            part_of_change: String::new(),
         });
         self.grpc.delete_policy(request).await.map(|_| ())
     }
@@ -395,7 +397,7 @@ impl Platform {
             org: org.into(),
             entities: entities.iter().copied().filter_map(entity).collect(),
             id_prefix: id_prefix.into(),
-            part_of_change: false,
+            part_of_change: String::new(),
         });
         Ok(self
             .grpc
@@ -760,7 +762,7 @@ async fn a_writer_of_another_organization_changes_no_policy_of_this_one(pool: Pg
         writer: writer.clone(),
         org: org.clone(),
         policy: grn.clone(),
-        part_of_change: false,
+        part_of_change: String::new(),
     };
     let request = service.request(activate);
     refused(
@@ -782,6 +784,7 @@ async fn a_writer_of_another_organization_changes_no_policy_of_this_one(pool: Pg
         writer,
         org,
         policy: grn,
+        part_of_change: String::new(),
     };
     let request = service.request(delete);
     refused(
@@ -1456,61 +1459,4 @@ async fn the_access_log_is_read_by_who_holds_the_audit_read_alone(pool: PgPool) 
 
     let mut other = as_caller(pool, "grn:acme/iam/service/other").await;
     refused(other.access(ADA, None, 101).await, Code::PermissionDenied);
-}
-
-/// A write marked as part of a change is stored and left out of the
-/// access log, and every write stays in the audit record.
-#[sqlx::test(migrator = "MIGRATIONS")]
-#[ignore = "needs Postgres: make -C policy stack-up suites"]
-async fn a_write_marked_part_of_a_change_is_no_line_of_the_access_log(pool: PgPool) {
-    seed(&pool).await;
-    let mut service = platform(pool.clone()).await;
-    let guard = guardrail(NO_ONE_WATCHES_BOT);
-    for (slug, part_of_change) in [("marked", true), ("plain", false)] {
-        let request = service.request(pb::CreatePolicyRequest {
-            writer: subject(ADA),
-            org: ACME.into(),
-            policy: policy_of(slug),
-            name: slug.into(),
-            body: Some(guard.clone()),
-            part_of_change,
-        });
-        service.grpc.create_policy(request).await.unwrap();
-        let request = service.request(pb::ActivatePolicyRequest {
-            writer: subject(ADA),
-            org: ACME.into(),
-            policy: policy_of(slug),
-            part_of_change,
-        });
-        service.grpc.activate_policy(request).await.unwrap();
-    }
-    let request = service.request(pb::PurgePoliciesRequest {
-        actor: subject(ADA),
-        org: ACME.into(),
-        entities: entity(BOT).into_iter().collect(),
-        id_prefix: String::new(),
-        part_of_change: true,
-    });
-    let purged = service.grpc.purge_policies(request).await.unwrap();
-    assert_eq!(purged.into_inner().policies.len(), 2);
-
-    // Beside these the log holds the seed's own records.
-    let lines = service.access(ADA, None, 101).await.unwrap();
-    let of = |slug| {
-        let resource = policy_of(slug);
-        lines
-            .iter()
-            .filter(|line| line.resource == resource)
-            .count()
-    };
-    assert_eq!((of("marked"), of("plain")), (0, 2), "{lines:?}");
-    let kept: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM audit_records WHERE kind = 'write' AND resource IN ($1, $2)",
-    )
-    .bind(policy_of("marked"))
-    .bind(policy_of("plain"))
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!(kept, 6);
 }

@@ -77,6 +77,8 @@ pub struct Record {
     pub name_to: Option<String>,
     /// The people a bot of the organization was asked by.
     pub askers: Vec<String>,
+    /// The number of the platform's change a write was part of.
+    pub part_of_change: Option<i64>,
     /// The UTC day an overflow record holds, as its first second.
     pub day: Option<i64>,
     /// Who tried and what was decided, on a trial alone.
@@ -120,7 +122,8 @@ pub(crate) async fn list(
                 (extract(epoch FROM last_at) * 1000000)::bigint AS last_at,
                 count, service, subject, actor, action, resource, outcome,
                 policy_ids, version_from, version_to, day,
-                asker, decided_now, decided_applied, name_from, name_to, askers
+                asker, decided_now, decided_applied, name_from, name_to, askers,
+                part_of_change
          FROM (
              (SELECT id, kind, first_at, last_at, count, service, subject,
                      actor, action, resource, outcome, policy_ids,
@@ -129,7 +132,7 @@ pub(crate) async fn list(
                          AS day,
                      NULL::text AS asker, NULL::text AS decided_now,
                      NULL::text AS decided_applied, name_from, name_to,
-                     askers
+                     askers, part_of_change
               FROM audit_records
               WHERE org_grn = $1
                 AND ($2::bigint IS NULL OR id < $2)
@@ -143,7 +146,7 @@ pub(crate) async fn list(
                      CASE WHEN replaced IS NULL THEN '{}'::text[]
                           ELSE ARRAY[replaced] END,
                      NULL, NULL, NULL, asker, decided_now, decided_applied,
-                     NULL, NULL, '{}'::text[]
+                     NULL, NULL, '{}'::text[], NULL::bigint
               FROM audit_trials
               WHERE org_grn = $1
                 AND ($2::bigint IS NULL OR id < $2)
@@ -217,6 +220,7 @@ pub(crate) fn record(row: &sqlx::postgres::PgRow) -> Result<Record, Error> {
         name_from: row.try_get("name_from").map_err(Error::Store)?,
         name_to: row.try_get("name_to").map_err(Error::Store)?,
         askers: row.try_get("askers").map_err(Error::Store)?,
+        part_of_change: row.try_get("part_of_change").map_err(Error::Store)?,
         day: row.try_get("day").map_err(Error::Store)?,
         trial: match kind {
             Kind::Trial => Some(Trialled {

@@ -138,7 +138,7 @@ impl PolicyStore {
                 service: "policy".to_owned(),
                 subject: None,
                 actor: None,
-                part_of_change: false,
+                part_of_change: None,
             },
             unrecorded: Arc::default(),
             parsed: Arc::default(),
@@ -657,6 +657,13 @@ impl PolicyStore {
         .fetch_all(&mut *transaction)
         .await
         .map_err(Error::Store)?;
+        // The mark says the platform's change stands for the removal, which
+        // it does of what the platform wrote and of nothing else: a rule a
+        // person wrote keeps its own line in the access log.
+        let unmarked = self.acting(Origin {
+            part_of_change: None,
+            ..self.origin.clone()
+        });
         let mut purged = Vec::new();
         for row in rows {
             let grn: String = row.try_get("grn").map_err(Error::Store)?;
@@ -686,14 +693,16 @@ impl PolicyStore {
                 .execute(&mut *transaction)
                 .await
                 .map_err(Error::Store)?;
-            self.record(
-                &mut transaction,
-                org,
-                &grn,
-                (kind, Step::Remove),
-                (Outcome::Removed, None, None),
-            )
-            .await?;
+            let writing = if reserved(org, &grn) { self } else { &unmarked };
+            writing
+                .record(
+                    &mut transaction,
+                    org,
+                    &grn,
+                    (kind, Step::Remove),
+                    (Outcome::Removed, None, None),
+                )
+                .await?;
             purged.push(grn);
         }
         transaction.commit().await.map_err(Error::Store)?;

@@ -2684,9 +2684,11 @@ type CreatePolicyRequest struct {
 	Policy string      `protobuf:"bytes,3,opt,name=policy,proto3" json:"policy,omitempty"`
 	Name   string      `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
 	Body   *PolicyBody `protobuf:"bytes,5,opt,name=body,proto3" json:"body,omitempty"`
-	// part_of_change marks a write the platform makes as part of a change
-	// it records itself. ListAccess leaves a marked write out.
-	PartOfChange  bool `protobuf:"varint,6,opt,name=part_of_change,json=partOfChange,proto3" json:"part_of_change,omitempty"`
+	// part_of_change is the number of the change the platform records
+	// itself, where this write is part of one: a positive integer in
+	// decimal with no leading zero, or empty for none. ListAccess leaves
+	// a write that has one out.
+	PartOfChange  string `protobuf:"bytes,6,opt,name=part_of_change,json=partOfChange,proto3" json:"part_of_change,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2756,11 +2758,11 @@ func (x *CreatePolicyRequest) GetBody() *PolicyBody {
 	return nil
 }
 
-func (x *CreatePolicyRequest) GetPartOfChange() bool {
+func (x *CreatePolicyRequest) GetPartOfChange() string {
 	if x != nil {
 		return x.PartOfChange
 	}
-	return false
+	return ""
 }
 
 type CreatePolicyResponse struct {
@@ -3702,7 +3704,7 @@ type ActivatePolicyRequest struct {
 	Org    string                 `protobuf:"bytes,2,opt,name=org,proto3" json:"org,omitempty"`
 	Policy string                 `protobuf:"bytes,3,opt,name=policy,proto3" json:"policy,omitempty"`
 	// part_of_change is as CreatePolicyRequest's.
-	PartOfChange  bool `protobuf:"varint,4,opt,name=part_of_change,json=partOfChange,proto3" json:"part_of_change,omitempty"`
+	PartOfChange  string `protobuf:"bytes,4,opt,name=part_of_change,json=partOfChange,proto3" json:"part_of_change,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3758,11 +3760,11 @@ func (x *ActivatePolicyRequest) GetPolicy() string {
 	return ""
 }
 
-func (x *ActivatePolicyRequest) GetPartOfChange() bool {
+func (x *ActivatePolicyRequest) GetPartOfChange() string {
 	if x != nil {
 		return x.PartOfChange
 	}
-	return false
+	return ""
 }
 
 type ActivatePolicyResponse struct {
@@ -3906,10 +3908,12 @@ func (*RollBackPolicyResponse) Descriptor() ([]byte, []int) {
 }
 
 type DeletePolicyRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Writer        *Subject               `protobuf:"bytes,1,opt,name=writer,proto3" json:"writer,omitempty"`
-	Org           string                 `protobuf:"bytes,2,opt,name=org,proto3" json:"org,omitempty"`
-	Policy        string                 `protobuf:"bytes,3,opt,name=policy,proto3" json:"policy,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Writer *Subject               `protobuf:"bytes,1,opt,name=writer,proto3" json:"writer,omitempty"`
+	Org    string                 `protobuf:"bytes,2,opt,name=org,proto3" json:"org,omitempty"`
+	Policy string                 `protobuf:"bytes,3,opt,name=policy,proto3" json:"policy,omitempty"`
+	// part_of_change is as CreatePolicyRequest's.
+	PartOfChange  string `protobuf:"bytes,4,opt,name=part_of_change,json=partOfChange,proto3" json:"part_of_change,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3965,6 +3969,13 @@ func (x *DeletePolicyRequest) GetPolicy() string {
 	return ""
 }
 
+func (x *DeletePolicyRequest) GetPartOfChange() string {
+	if x != nil {
+		return x.PartOfChange
+	}
+	return ""
+}
+
 type DeletePolicyResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -4014,8 +4025,11 @@ type PurgePoliciesRequest struct {
 	// identifier, the last segment of their GRN, opens with it. It is a
 	// slug's characters and nothing else.
 	IdPrefix string `protobuf:"bytes,4,opt,name=id_prefix,json=idPrefix,proto3" json:"id_prefix,omitempty"`
-	// part_of_change is as CreatePolicyRequest's, of each removal.
-	PartOfChange  bool `protobuf:"varint,5,opt,name=part_of_change,json=partOfChange,proto3" json:"part_of_change,omitempty"`
+	// part_of_change is as CreatePolicyRequest's, and is kept on the
+	// removals of policies under a reserved identifier alone, which the
+	// platform wrote. A purge takes a policy whoever wrote it, so the
+	// removal of any other keeps its own line in the access log.
+	PartOfChange  string `protobuf:"bytes,5,opt,name=part_of_change,json=partOfChange,proto3" json:"part_of_change,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4078,11 +4092,11 @@ func (x *PurgePoliciesRequest) GetIdPrefix() string {
 	return ""
 }
 
-func (x *PurgePoliciesRequest) GetPartOfChange() bool {
+func (x *PurgePoliciesRequest) GetPartOfChange() string {
 	if x != nil {
 		return x.PartOfChange
 	}
-	return false
+	return ""
 }
 
 type PurgePoliciesResponse struct {
@@ -4653,7 +4667,10 @@ type AuditRecord struct {
 	NameTo   string `protobuf:"bytes,18,opt,name=name_to,json=nameTo,proto3" json:"name_to,omitempty"`
 	// askers are the GRNs of the people a bot of the organization was
 	// asked by, and empty where no record of them was kept.
-	Askers        []string `protobuf:"bytes,19,rep,name=askers,proto3" json:"askers,omitempty"`
+	Askers []string `protobuf:"bytes,19,rep,name=askers,proto3" json:"askers,omitempty"`
+	// part_of_change is the number of the platform's change a write was
+	// part of, and empty for every other record.
+	PartOfChange  string `protobuf:"bytes,20,opt,name=part_of_change,json=partOfChange,proto3" json:"part_of_change,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4819,6 +4836,13 @@ func (x *AuditRecord) GetAskers() []string {
 		return x.Askers
 	}
 	return nil
+}
+
+func (x *AuditRecord) GetPartOfChange() string {
+	if x != nil {
+		return x.PartOfChange
+	}
+	return ""
 }
 
 // AuditTrial is who tried and what was decided.
@@ -5025,7 +5049,7 @@ func (x *ListAuditRecordsResponse) GetNextPageToken() string {
 type AccessSearch struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// grns are matched against a record's subject, actor, askers and
-	// resource.
+	// resource. It holds 50 at the most, and name 100 characters.
 	Grns []string `protobuf:"bytes,1,rep,name=grns,proto3" json:"grns,omitempty"`
 	// name is matched, in any case, against the names a rename holds, and
 	// is empty where the reader may not read them.
@@ -5141,7 +5165,7 @@ type ListAccessRequest struct {
 	Actor *Actor `protobuf:"bytes,2,opt,name=actor,proto3" json:"actor,omitempty"`
 	Org   string `protobuf:"bytes,3,opt,name=org,proto3" json:"org,omitempty"`
 	// who keeps the records whose subject, actor or askers name one of
-	// them, and every record where empty.
+	// them, and every record where empty. It holds 20 at the most.
 	Who     []string      `protobuf:"bytes,4,rep,name=who,proto3" json:"who,omitempty"`
 	WhoKind AccessWhoKind `protobuf:"varint,5,opt,name=who_kind,json=whoKind,proto3,enum=garam.policy.v1.AccessWhoKind" json:"who_kind,omitempty"`
 	// search, where set, keeps what it matches.
@@ -5150,7 +5174,7 @@ type ListAccessRequest struct {
 	Writes  bool `protobuf:"varint,7,opt,name=writes,proto3" json:"writes,omitempty"`
 	Denials bool `protobuf:"varint,8,opt,name=denials,proto3" json:"denials,omitempty"`
 	// actions keeps the denials of these actions, and every denial where
-	// empty.
+	// empty. It holds 500 at the most.
 	Actions []string `protobuf:"bytes,9,rep,name=actions,proto3" json:"actions,omitempty"`
 	// from and to bound first_at: from is included and to is not.
 	From *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=from,proto3" json:"from,omitempty"`
@@ -5160,7 +5184,8 @@ type ListAccessRequest struct {
 	Automatic bool `protobuf:"varint,12,opt,name=automatic,proto3" json:"automatic,omitempty"`
 	// count_automatic asks how many such records the conditions hold.
 	CountAutomatic bool `protobuf:"varint,13,opt,name=count_automatic,json=countAutomatic,proto3" json:"count_automatic,omitempty"`
-	// before is where the page begins, and the newest where unset.
+	// before is where the page begins, and the newest where unset. Its id
+	// is above 0.
 	Before *AccessPosition `protobuf:"bytes,14,opt,name=before,proto3" json:"before,omitempty"`
 	// limit is the most records read, from 1 to 101.
 	Limit         int32 `protobuf:"varint,15,opt,name=limit,proto3" json:"limit,omitempty"`
@@ -5307,9 +5332,11 @@ type ListAccessResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// records are newest first by (first_at, id). A record past its
 	// retention is in none, and neither is a trial or a day's overflow.
+	// A record holds names as they were written: leaving out of an answer
+	// a name its reader may not read is the platform's work.
 	Records []*AuditRecord `protobuf:"bytes,1,rep,name=records,proto3" json:"records,omitempty"`
 	// denials_incomplete says that denials of the time asked were counted
-	// and not kept.
+	// and not kept, or were still being recorded when the page was read.
 	DenialsIncomplete bool `protobuf:"varint,2,opt,name=denials_incomplete,json=denialsIncomplete,proto3" json:"denials_incomplete,omitempty"`
 	// automatic_count is set where count_automatic was asked, to 1000.
 	AutomaticCount int64 `protobuf:"varint,3,opt,name=automatic_count,json=automaticCount,proto3" json:"automatic_count,omitempty"`
@@ -5534,7 +5561,7 @@ const file_garam_policy_v1_policy_proto_rawDesc = "" +
 	"\x06policy\x18\x03 \x01(\tR\x06policy\x12\x12\n" +
 	"\x04name\x18\x04 \x01(\tR\x04name\x12/\n" +
 	"\x04body\x18\x05 \x01(\v2\x1b.garam.policy.v1.PolicyBodyR\x04body\x12$\n" +
-	"\x0epart_of_change\x18\x06 \x01(\bR\fpartOfChange\"\x16\n" +
+	"\x0epart_of_change\x18\x06 \x01(\tR\fpartOfChange\"\x16\n" +
 	"\x14CreatePolicyResponse\"\xe4\x01\n" +
 	"\x12CheckPolicyRequest\x120\n" +
 	"\x06writer\x18\x01 \x01(\v2\x18.garam.policy.v1.SubjectR\x06writer\x12\x10\n" +
@@ -5603,25 +5630,26 @@ const file_garam_policy_v1_policy_proto_rawDesc = "" +
 	"\x06writer\x18\x01 \x01(\v2\x18.garam.policy.v1.SubjectR\x06writer\x12\x10\n" +
 	"\x03org\x18\x02 \x01(\tR\x03org\x12\x16\n" +
 	"\x06policy\x18\x03 \x01(\tR\x06policy\x12$\n" +
-	"\x0epart_of_change\x18\x04 \x01(\bR\fpartOfChange\"\x18\n" +
+	"\x0epart_of_change\x18\x04 \x01(\tR\fpartOfChange\"\x18\n" +
 	"\x16ActivatePolicyResponse\"\x8d\x01\n" +
 	"\x15RollBackPolicyRequest\x120\n" +
 	"\x06writer\x18\x01 \x01(\v2\x18.garam.policy.v1.SubjectR\x06writer\x12\x10\n" +
 	"\x03org\x18\x02 \x01(\tR\x03org\x12\x16\n" +
 	"\x06policy\x18\x03 \x01(\tR\x06policy\x12\x18\n" +
 	"\aversion\x18\x04 \x01(\x05R\aversion\"\x18\n" +
-	"\x16RollBackPolicyResponse\"q\n" +
+	"\x16RollBackPolicyResponse\"\x97\x01\n" +
 	"\x13DeletePolicyRequest\x120\n" +
 	"\x06writer\x18\x01 \x01(\v2\x18.garam.policy.v1.SubjectR\x06writer\x12\x10\n" +
 	"\x03org\x18\x02 \x01(\tR\x03org\x12\x16\n" +
-	"\x06policy\x18\x03 \x01(\tR\x06policy\"\x16\n" +
+	"\x06policy\x18\x03 \x01(\tR\x06policy\x12$\n" +
+	"\x0epart_of_change\x18\x04 \x01(\tR\fpartOfChange\"\x16\n" +
 	"\x14DeletePolicyResponse\"\xd3\x01\n" +
 	"\x14PurgePoliciesRequest\x12.\n" +
 	"\x05actor\x18\x01 \x01(\v2\x18.garam.policy.v1.SubjectR\x05actor\x12\x10\n" +
 	"\x03org\x18\x02 \x01(\tR\x03org\x126\n" +
 	"\bentities\x18\x03 \x03(\v2\x1a.garam.policy.v1.EntityRefR\bentities\x12\x1b\n" +
 	"\tid_prefix\x18\x04 \x01(\tR\bidPrefix\x12$\n" +
-	"\x0epart_of_change\x18\x05 \x01(\bR\fpartOfChange\"3\n" +
+	"\x0epart_of_change\x18\x05 \x01(\tR\fpartOfChange\"3\n" +
 	"\x15PurgePoliciesResponse\x12\x1a\n" +
 	"\bpolicies\x18\x01 \x03(\tR\bpolicies\"n\n" +
 	"\x10GetPolicyRequest\x120\n" +
@@ -5649,7 +5677,7 @@ const file_garam_policy_v1_policy_proto_rawDesc = "" +
 	"\bpolicies\x18\x01 \x03(\v2\x1d.garam.policy.v1.NamingPolicyR\bpolicies\"w\n" +
 	"\fNamingPolicy\x126\n" +
 	"\x06policy\x18\x01 \x01(\v2\x1e.garam.policy.v1.PolicySummaryR\x06policy\x12/\n" +
-	"\x04body\x18\x02 \x01(\v2\x1b.garam.policy.v1.PolicyBodyR\x04body\"\xfd\x04\n" +
+	"\x04body\x18\x02 \x01(\v2\x1b.garam.policy.v1.PolicyBodyR\x04body\"\xa3\x05\n" +
 	"\vAuditRecord\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x124\n" +
 	"\x04kind\x18\x02 \x01(\x0e2 .garam.policy.v1.AuditRecordKindR\x04kind\x125\n" +
@@ -5672,7 +5700,8 @@ const file_garam_policy_v1_policy_proto_rawDesc = "" +
 	"\x05trial\x18\x10 \x01(\v2\x1b.garam.policy.v1.AuditTrialR\x05trial\x12\x1b\n" +
 	"\tname_from\x18\x11 \x01(\tR\bnameFrom\x12\x17\n" +
 	"\aname_to\x18\x12 \x01(\tR\x06nameTo\x12\x16\n" +
-	"\x06askers\x18\x13 \x03(\tR\x06askers\"\x88\x01\n" +
+	"\x06askers\x18\x13 \x03(\tR\x06askers\x12$\n" +
+	"\x0epart_of_change\x18\x14 \x01(\tR\fpartOfChange\"\x88\x01\n" +
 	"\n" +
 	"AuditTrial\x12\x0e\n" +
 	"\x02by\x18\x01 \x01(\tR\x02by\x120\n" +

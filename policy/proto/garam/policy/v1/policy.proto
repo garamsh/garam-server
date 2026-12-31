@@ -534,9 +534,11 @@ message CreatePolicyRequest {
   string policy = 3;
   string name = 4;
   PolicyBody body = 5;
-  // part_of_change marks a write the platform makes as part of a change
-  // it records itself. ListAccess leaves a marked write out.
-  bool part_of_change = 6;
+  // part_of_change is the number of the change the platform records
+  // itself, where this write is part of one: a positive integer in
+  // decimal with no leading zero, or empty for none. ListAccess leaves
+  // a write that has one out.
+  string part_of_change = 6;
 }
 
 message CreatePolicyResponse {}
@@ -677,7 +679,7 @@ message ActivatePolicyRequest {
   string org = 2;
   string policy = 3;
   // part_of_change is as CreatePolicyRequest's.
-  bool part_of_change = 4;
+  string part_of_change = 4;
 }
 
 message ActivatePolicyResponse {}
@@ -695,6 +697,8 @@ message DeletePolicyRequest {
   Subject writer = 1;
   string org = 2;
   string policy = 3;
+  // part_of_change is as CreatePolicyRequest's.
+  string part_of_change = 4;
 }
 
 message DeletePolicyResponse {}
@@ -711,8 +715,11 @@ message PurgePoliciesRequest {
   // identifier, the last segment of their GRN, opens with it. It is a
   // slug's characters and nothing else.
   string id_prefix = 4;
-  // part_of_change is as CreatePolicyRequest's, of each removal.
-  bool part_of_change = 5;
+  // part_of_change is as CreatePolicyRequest's, and is kept on the
+  // removals of policies under a reserved identifier alone, which the
+  // platform wrote. A purge takes a policy whoever wrote it, so the
+  // removal of any other keeps its own line in the access log.
+  string part_of_change = 5;
 }
 
 message PurgePoliciesResponse {
@@ -844,6 +851,9 @@ message AuditRecord {
   // askers are the GRNs of the people a bot of the organization was
   // asked by, and empty where no record of them was kept.
   repeated string askers = 19;
+  // part_of_change is the number of the platform's change a write was
+  // part of, and empty for every other record.
+  string part_of_change = 20;
 }
 
 // AuditTrial is who tried and what was decided.
@@ -891,7 +901,7 @@ enum AccessWhoKind {
 // neither passes no record.
 message AccessSearch {
   // grns are matched against a record's subject, actor, askers and
-  // resource.
+  // resource. It holds 50 at the most, and name 100 characters.
   repeated string grns = 1;
   // name is matched, in any case, against the names a rename holds, and
   // is empty where the reader may not read them.
@@ -913,7 +923,7 @@ message ListAccessRequest {
   Actor actor = 2;
   string org = 3;
   // who keeps the records whose subject, actor or askers name one of
-  // them, and every record where empty.
+  // them, and every record where empty. It holds 20 at the most.
   repeated string who = 4;
   AccessWhoKind who_kind = 5;
   // search, where set, keeps what it matches.
@@ -922,7 +932,7 @@ message ListAccessRequest {
   bool writes = 7;
   bool denials = 8;
   // actions keeps the denials of these actions, and every denial where
-  // empty.
+  // empty. It holds 500 at the most.
   repeated string actions = 9;
   // from and to bound first_at: from is included and to is not.
   google.protobuf.Timestamp from = 10;
@@ -932,7 +942,8 @@ message ListAccessRequest {
   bool automatic = 12;
   // count_automatic asks how many such records the conditions hold.
   bool count_automatic = 13;
-  // before is where the page begins, and the newest where unset.
+  // before is where the page begins, and the newest where unset. Its id
+  // is above 0.
   AccessPosition before = 14;
   // limit is the most records read, from 1 to 101.
   int32 limit = 15;
@@ -941,9 +952,11 @@ message ListAccessRequest {
 message ListAccessResponse {
   // records are newest first by (first_at, id). A record past its
   // retention is in none, and neither is a trial or a day's overflow.
+  // A record holds names as they were written: leaving out of an answer
+  // a name its reader may not read is the platform's work.
   repeated AuditRecord records = 1;
   // denials_incomplete says that denials of the time asked were counted
-  // and not kept.
+  // and not kept, or were still being recorded when the page was read.
   bool denials_incomplete = 2;
   // automatic_count is set where count_automatic was asked, to 1000.
   int64 automatic_count = 3;

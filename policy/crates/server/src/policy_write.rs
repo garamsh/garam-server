@@ -44,8 +44,25 @@ fn origin_of(principal: &Principal, writer: Option<&proto::Subject>) -> audit::O
         subject: writer.map(|writer| writer.id.clone()),
         // No write is made by a bot: a write request names none.
         actor: None,
-        part_of_change: false,
+        part_of_change: None,
     }
+}
+
+/// The number of the platform's change a write states it is part of:
+/// empty for none, and otherwise a positive integer written in decimal
+/// with no sign and no leading zero.
+fn change_of(stated: &str) -> Result<Option<i64>, ServiceError> {
+    if stated.is_empty() {
+        return Ok(None);
+    }
+    stated
+        .parse::<i64>()
+        .ok()
+        .filter(|number| *number > 0 && number.to_string() == stated)
+        .map(Some)
+        .ok_or_else(|| {
+            ServiceError::Malformed("part_of_change is not a change's number".to_owned())
+        })
 }
 
 /// An action only the role holds, the evidence a writer holds it: the
@@ -253,7 +270,7 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         request: &proto::CreatePolicyRequest,
     ) -> Result<proto::CreatePolicyResponse, ServiceError> {
         let origin = audit::Origin {
-            part_of_change: request.part_of_change,
+            part_of_change: change_of(&request.part_of_change)?,
             ..origin_of(principal, request.writer.as_ref())
         };
         let store = self.reachable(principal)?.acting(origin.clone());
@@ -333,8 +350,9 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         principal: &Principal,
         request: &proto::ActivatePolicyRequest,
     ) -> Result<proto::ActivatePolicyResponse, ServiceError> {
-        let store = &self.reachable(principal)?.acting(audit::Origin {
-            part_of_change: request.part_of_change,
+        let store = self.reachable(principal)?;
+        let store = &store.acting(audit::Origin {
+            part_of_change: change_of(&request.part_of_change)?,
             ..origin_of(principal, request.writer.as_ref())
         });
         let org = org_of(&request.org)?;
@@ -492,9 +510,11 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         principal: &Principal,
         request: &proto::DeletePolicyRequest,
     ) -> Result<proto::DeletePolicyResponse, ServiceError> {
-        let store = &self
-            .reachable(principal)?
-            .acting(origin_of(principal, request.writer.as_ref()));
+        let store = self.reachable(principal)?;
+        let store = &store.acting(audit::Origin {
+            part_of_change: change_of(&request.part_of_change)?,
+            ..origin_of(principal, request.writer.as_ref())
+        });
         let org = org_of(&request.org)?;
         let existing = self
             .lookup(
@@ -538,7 +558,7 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
             .as_ref()
             .ok_or(ServiceError::Missing("actor"))?;
         let store = self.store()?.acting(audit::Origin {
-            part_of_change: request.part_of_change,
+            part_of_change: change_of(&request.part_of_change)?,
             ..origin_of(principal, Some(actor))
         });
         let org = org_of(&request.org)?;
@@ -828,16 +848,27 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
                 return Err(ServiceError::Malformed("who_kind is no kind".to_owned()));
             }
         };
+        bounded_by_access_limits(request)?;
         let before = match &request.before {
             None => None,
-            Some(position) => Some(audit::Position {
-                at: micros_of(position.at.as_ref()).ok_or(ServiceError::Missing("before.at"))?,
-                id: position.id,
-            }),
+            Some(position) => {
+                if position.id <= 0 {
+                    return Err(ServiceError::Malformed(
+                        "before.id is not a record's ID".to_owned(),
+                    ));
+                }
+                Some(audit::Position {
+                    at: instant_of("before.at", position.at.as_ref())?
+                        .ok_or(ServiceError::Missing("before.at"))?,
+                    id: position.id,
+                })
+            }
         };
-        if !recorder.settled(SETTLE_WITHIN).await {
-            tracing::warn!("an access read did not wait out the queue of denials");
-        }
+        let from = instant_of("from", request.from.as_ref())?;
+        let to = instant_of("to", request.to.as_ref())?;
+        // A denial still queued is in no page, so a read that did not
+        // wait them out does not pass for a whole one.
+        let settled = recorder.settled(SETTLE_WITHIN).await;
         let read = recorder
             .access(&audit::Access {
                 org: org.as_str(),
@@ -850,8 +881,8 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
                 writes: request.writes,
                 denials: request.denials,
                 actions: &request.actions,
-                from: micros_of(request.from.as_ref()),
-                to: micros_of(request.to.as_ref()),
+                from,
+                to,
                 automatic: request.automatic,
                 count_automatic: request.count_automatic,
                 before,
@@ -861,7 +892,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
             .await?;
         Ok(proto::ListAccessResponse {
             records: read.records.iter().map(audit_record_of).collect(),
-            denials_incomplete: read.denials_incomplete,
+            denials_incomplete: read.denials_incomplete || (request.denials && !settled),
             automatic_count: read.automatic.unwrap_or_default(),
         })
     }
@@ -899,6 +930,59 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
         })
     }
 }
+
+/// The values of an access read that are bounded: the people and bots
+/// asked for, what a search found and the actions.
+fn bounded_by_access_limits(request: &proto::ListAccessRequest) -> Result<(), ServiceError> {
+    let search = request.search.as_ref();
+    let found = search.map_or(&[][..], |search| &search.grns);
+    let grns = || request.who.iter().chain(found);
+    let over = if request.who.len() > MAX_ACCESS_WHO {
+        "who holds too many"
+    } else if found.len() > MAX_ACCESS_FOUND {
+        "search.grns holds too many"
+    } else if request.actions.len() > MAX_ACCESS_ACTIONS {
+        "actions holds too many"
+    } else if search.is_some_and(|search| search.name.chars().count() > MAX_ACCESS_NAME) {
+        "search.name is too long"
+    } else if grns()
+        .chain(&request.actions)
+        .any(|value| value.len() > audit::MAX_FIELD_BYTES)
+    {
+        "a GRN or an action is too long"
+    } else {
+        return Ok(());
+    };
+    Err(ServiceError::Malformed(over.to_owned()))
+}
+
+/// A `Timestamp` as microseconds since the epoch, refused outside the
+/// years 1 to 9999 a `Timestamp` holds.
+fn instant_of(
+    field: &str,
+    time: Option<&prost_types::Timestamp>,
+) -> Result<Option<i64>, ServiceError> {
+    if let Some(time) = time
+        && !((-62_135_596_800..=253_402_300_799).contains(&time.seconds)
+            && (0..1_000_000_000).contains(&time.nanos))
+    {
+        return Err(ServiceError::Malformed(format!("{field} is no time")));
+    }
+    Ok(micros_of(time))
+}
+
+/// The most people and bots one access read asks for.
+const MAX_ACCESS_WHO: usize = 20;
+
+/// The most GRNs a search of the access log gives.
+const MAX_ACCESS_FOUND: usize = 50;
+
+/// The most actions one access read asks for, above the number the
+/// schema has.
+const MAX_ACCESS_ACTIONS: usize = 500;
+
+/// The most characters of a name an access read searches for.
+const MAX_ACCESS_NAME: usize = 100;
 
 /// The most records one page of the audit read holds.
 const MAX_AUDIT_PAGE: i64 = 100;
@@ -959,6 +1043,10 @@ fn audit_record_of(record: &audit::Record) -> proto::AuditRecord {
         name_from: record.name_from.clone().unwrap_or_default(),
         name_to: record.name_to.clone().unwrap_or_default(),
         askers: record.askers.clone(),
+        part_of_change: record
+            .part_of_change
+            .map(|number| number.to_string())
+            .unwrap_or_default(),
         day: record
             .day
             .map(|seconds| prost_types::Timestamp { seconds, nanos: 0 }),

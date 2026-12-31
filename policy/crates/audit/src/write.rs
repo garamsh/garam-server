@@ -13,9 +13,9 @@ pub struct Origin {
     pub subject: Option<String>,
     /// The bot's GRN, where one made the write for the subject.
     pub actor: Option<String>,
-    /// Whether the platform made the write as part of a change, which
-    /// stands in the access log in the write's place.
-    pub part_of_change: bool,
+    /// The number of the change the platform records itself, where the
+    /// write is part of one. The access log leaves such a write out.
+    pub part_of_change: Option<i64>,
 }
 
 /// What a write did to its policy.

@@ -50,7 +50,7 @@ fn store(pool: PgPool) -> PolicyStore {
         service: "platform".into(),
         subject: Some("grn:acme/iam/user/kim".into()),
         actor: None,
-        part_of_change: false,
+        part_of_change: None,
     })
 }
 

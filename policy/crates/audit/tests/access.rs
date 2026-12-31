@@ -10,6 +10,7 @@ use sqlx::migrate::Migrator;
 static MIGRATIONS: Migrator = sqlx::migrate!("../../migrations");
 
 const ACME: &str = "grn:root/iam/org/acme";
+const GLOBEX: &str = "grn:root/iam/org/globex";
 const LEE: &str = "grn:root/iam/user/lee";
 const KIM: &str = "grn:root/iam/user/kim";
 const BOT: &str = "grn:acme/iam/bot/bot";
@@ -32,6 +33,7 @@ async fn noon(pool: &PgPool) -> i64 {
 
 /// One row, written as the service writes one, at a chosen time.
 struct Row<'a> {
+    org: &'a str,
     kind: &'a str,
     at: i64,
     subject: Option<&'a str>,
@@ -40,12 +42,13 @@ struct Row<'a> {
     action: &'a str,
     resource: &'a str,
     renamed: Option<(&'a str, &'a str)>,
-    part_of_change: bool,
+    part_of_change: Option<i64>,
 }
 
 impl<'a> Row<'a> {
     fn write(at: i64, subject: Option<&'a str>, resource: &'a str) -> Self {
         Self {
+            org: ACME,
             kind: "write",
             at,
             subject,
@@ -54,7 +57,7 @@ impl<'a> Row<'a> {
             action: "iam:policy.create",
             resource,
             renamed: None,
-            part_of_change: false,
+            part_of_change: None,
         }
     }
 
@@ -78,7 +81,7 @@ impl<'a> Row<'a> {
                      $4, $5, $6, $7, $8, $9, '{}', $10, $11, $12, $13, $14)
              RETURNING id",
         )
-        .bind(ACME)
+        .bind(self.org)
         .bind(self.kind)
         .bind(self.at)
         .bind(self.subject)
@@ -213,7 +216,7 @@ async fn from_is_included_and_to_is_not(pool: PgPool) {
 async fn a_write_that_stands_in_the_log_as_its_change_is_left_out(pool: PgPool) {
     let at = noon(&pool).await;
     Row {
-        part_of_change: true,
+        part_of_change: Some(7),
         ..Row::write(at, Some(LEE), "grn:acme/iam/policy/grant")
     }
     .insert(&pool)
@@ -359,6 +362,127 @@ async fn an_operators_own_questions_are_left_out_and_counted(pool: PgPool) {
     };
     assert_eq!(ids(&pool, all).await, [connector, lee]);
     assert_eq!(read(&pool, asking()).await.automatic, None);
+}
+
+/// A page, its count and its gap are the organization's alone.
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn another_organizations_records_are_neither_read_nor_counted(pool: PgPool) {
+    let at = noon(&pool).await;
+    let own = Row::write(at, Some(LEE), "grn:acme/iam/policy/a")
+        .insert(&pool)
+        .await;
+    for row in [
+        Row::write(at, Some(LEE), "grn:globex/iam/policy/a"),
+        Row::denial(at, LEE, BOT),
+        Row::denial(at + 1, CONNECTOR, BOT),
+    ] {
+        Row { org: GLOBEX, ..row }.insert(&pool).await;
+    }
+    sqlx::query(
+        "INSERT INTO audit_records (org_grn, kind, bucket)
+         VALUES ($1, 'denial-overflow', $2 / 86400000000)",
+    )
+    .bind(GLOBEX)
+    .bind(at)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let page = read(
+        &pool,
+        Access {
+            count_automatic: true,
+            ..asking()
+        },
+    )
+    .await;
+    assert_eq!(
+        page.records
+            .iter()
+            .map(|record| record.id)
+            .collect::<Vec<_>>(),
+        [own]
+    );
+    assert_eq!(page.automatic, Some(0));
+    assert!(!page.denials_incomplete);
+}
+
+/// What a bot did is not an operator's own question, whoever it did it
+/// for.
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn what_a_bot_did_is_never_automatic(pool: PgPool) {
+    let at = noon(&pool).await;
+    let by_a_bot = Row {
+        actor: Some(BOT),
+        ..Row::denial(at, CONNECTOR, BOT)
+    }
+    .insert(&pool)
+    .await;
+
+    let page = read(
+        &pool,
+        Access {
+            count_automatic: true,
+            ..asking()
+        },
+    )
+    .await;
+    assert_eq!(page.records.len(), 1);
+    assert_eq!(page.records[0].id, by_a_bot);
+    assert_eq!(page.automatic, Some(0));
+}
+
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn the_count_of_automatic_lines_stops_at_its_bound(pool: PgPool) {
+    sqlx::query(
+        "INSERT INTO audit_records (org_grn, kind, service, subject, action, resource, outcome)
+         SELECT $1, 'write', 'platform', $2, 'iam:policy.create', 'grn:acme/iam/policy/a',
+                'created'
+         FROM generate_series(1, $3)",
+    )
+    .bind(ACME)
+    .bind(CONNECTOR)
+    .bind(audit::MAX_AUTOMATIC_COUNT + 1)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let page = read(
+        &pool,
+        Access {
+            count_automatic: true,
+            ..asking()
+        },
+    )
+    .await;
+    assert_eq!(page.automatic, Some(audit::MAX_AUTOMATIC_COUNT));
+}
+
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn a_record_names_20_people_who_asked_at_the_most(pool: PgPool) {
+    let named = |count: i32| {
+        sqlx::query(
+            "INSERT INTO audit_records (org_grn, kind, service, subject, askers, action,
+                                        resource, outcome)
+             SELECT $1, 'write', 'platform', $2, array_agg($2 || n), 'iam:policy.create',
+                    'grn:acme/iam/policy/a', 'created'
+             FROM generate_series(1, $3) AS n",
+        )
+        .bind(ACME)
+        .bind(LEE)
+        .bind(count)
+    };
+
+    named(20).execute(&pool).await.unwrap();
+    let refused = named(21).execute(&pool).await.unwrap_err();
+    assert_eq!(
+        refused.as_database_error().and_then(|e| e.constraint()),
+        Some("audit_records_askers")
+    );
 }
 
 /// A denial past its retention is in no page, and a write of the same

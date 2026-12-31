@@ -42,7 +42,7 @@ fn store(pool: PgPool) -> PolicyStore {
         service: "platform".into(),
         subject: Some(ADMIN.1.into()),
         actor: None,
-        part_of_change: false,
+        part_of_change: None,
     })
 }
 

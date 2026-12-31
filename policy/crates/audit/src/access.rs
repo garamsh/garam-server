@@ -97,7 +97,7 @@ pub struct Accessed {
 /// has a reserved identifier.
 const CONDITIONS: &str = "
     org_grn = $1
-    AND ((kind = 'write' AND $2 AND NOT part_of_change
+    AND ((kind = 'write' AND $2 AND part_of_change IS NULL
           AND NOT (subject IS NULL AND EXISTS (
               SELECT 1 FROM unnest($3::text[]) AS prefix
               WHERE starts_with(regexp_replace(resource, '^.*/', ''), prefix))))
@@ -154,14 +154,15 @@ pub(crate) async fn access(pool: &PgPool, asked: &Access<'_>) -> Result<Accessed
                 count, service, subject, actor, action, resource, outcome,
                 policy_ids, version_from, version_to, NULL::bigint AS day,
                 NULL::text AS asker, NULL::text AS decided_now,
-                NULL::text AS decided_applied, name_from, name_to, askers
+                NULL::text AS decided_applied, name_from, name_to, askers,
+                part_of_change
          FROM audit_records
          WHERE {CONDITIONS}
            AND ($13 OR NOT {AUTOMATIC})
            AND ($14::bigint IS NULL
                 OR (first_at, id)
                    < (timestamptz 'epoch' + $14 * interval '1 microsecond', $15))
-         ORDER BY first_at DESC, id DESC
+         ORDER BY audit_records.first_at DESC, audit_records.id DESC
          LIMIT $16"
     );
     let rows = conditions(sqlx::query(sqlx::AssertSqlSafe(page)), asked)
