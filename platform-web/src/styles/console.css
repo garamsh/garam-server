@@ -1180,3 +1180,118 @@
     width: 28.6%;
   }
 }
+
+/*
+ * An organization's screens drawn as named boxes of rows: the frame's
+ * width, and its lines and corners.
+ */
+[data-console-root]:has([data-console-frame])
+  #main
+  [data-console-sheet]
+  section[aria-label]:has(h1) {
+  max-width: none;
+  gap: 16px;
+}
+/* The title stands as far from what follows as on every screen. */
+[data-console-root]:has([data-console-frame])
+  #main
+  [data-console-sheet]
+  section[aria-label]
+  > div:has(> h1) {
+  margin-bottom: 16px;
+}
+[data-console-root]:has([data-console-frame])
+  #main
+  [data-console-sheet]
+  .rounded-xl.border {
+  border-color: var(--console-line);
+  border-radius: 5px;
+  background: var(--console-panel);
+}
+/* Rows are ruled from side to side. */
+[data-console-root]:has([data-console-frame])
+  #main
+  [data-console-sheet]
+  .rounded-xl.border
+  > *
+  + *::before {
+  inset-inline: 0;
+  background: var(--console-line);
+}
+@media (min-width: 48rem) {
+  /* General's rows: what each is in one column, and its value beside. */
+  [data-console-root]:has([data-console-frame])
+    #main
+    [data-console-general]
+    [data-slot="settings-row"] {
+    min-height: 53px;
+  }
+  [data-console-root]:has([data-console-frame])
+    #main
+    [data-console-general]
+    section[aria-label]
+    section[aria-label] {
+    gap: 8px;
+  }
+  [data-console-root]:has([data-console-frame])
+    #main
+    [data-console-general]
+    [data-slot="settings-row"]
+    button:not([role="switch"]) {
+    height: 32px;
+  }
+  [data-console-root]:has([data-console-frame])
+    #main
+    [data-console-general]
+    [data-slot="settings-row"]
+    > div:first-child {
+    display: grid;
+    grid-template-columns: 180px minmax(0, 1fr);
+    align-items: center;
+  }
+  [data-console-root]:has([data-console-frame])
+    #main
+    [data-console-general]
+    [data-slot="settings-row"]
+    > div:first-child
+    > :first-child {
+    font-weight: 400;
+    color: var(--muted-foreground);
+  }
+  [data-console-root]:has([data-console-frame])
+    #main
+    [data-console-general]
+    [data-slot="settings-row"]
+    > div:first-child
+    > :nth-child(2) {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--foreground);
+  }
+}
+
+/* Cluster bots: what narrows the list and the list in one box. */
+[data-console-bots] table {
+  border: 0;
+}
+[data-console-bots] > div > div > div > div:first-child {
+  padding-inline: 10px;
+}
+[data-console-bots] > div > div > div {
+  padding-block: 8px 0;
+}
+[data-console-root]:has([data-console-frame])
+  #main
+  div[data-page-head]
+  + div[data-console-bots][data-console-panel] {
+  margin-top: -14px;
+}
+
+/* A list with nothing yet: its words and one action, in the list's box. */
+[data-console-panel] > [data-slot="empty"] {
+  min-height: 0;
+  padding: 70px 16px 78px;
+}
+[data-console-panel] > [data-slot="empty"] [data-slot="empty-header"] {
+  max-width: none;
+}
