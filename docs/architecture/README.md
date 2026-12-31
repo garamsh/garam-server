@@ -3480,3 +3480,12 @@ ADRs:
   bot, handed out by `pollBotChat`; limits counted in the database,
   switches and stops; automations and waits of a cluster's bot; amends
   0360, 0467 and 0473; accepted, not built
+- [0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)
+  — garam's side of garam ADR-0483: a provider has an MCP server or
+  hosts, and one with a server is called by garam-server alone, its token
+  handed to no gateway; a row says which bot was given a connection and
+  whether it asks, and another who answers for a cluster's bot; one
+  function decides each call; a call that is no read is a row, handed
+  over once by one press and never again by itself; what follows a press
+  may do no more than what asked; arguments and answers are sealed and
+  go after 30 days; accepted, not built

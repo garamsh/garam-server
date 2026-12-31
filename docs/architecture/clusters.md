@@ -314,6 +314,14 @@ instance, first met here.
   record or Sandbox (migration 000163 lets those four columns be null
   together), and never the token. A bot asks at most `IssuesPerCluster`
   times a minute, the same limiter keyed by the bot's GRN.
+- **Decided, not built: a connection whose service has an MCP server is
+  called by garam-server, and no gateway is given its token**
+  ([ADR-0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md),
+  for garam's ADR-0483). `connection_bots` says which bot was given one
+  and whether it asks first, `bot_answerers` who is asked for a
+  cluster's bot. One function decides each call, and one that is no read
+  is a row of `connection_calls`, handed over once by one press. The two
+  routes above then answer for connections with `hosts` alone.
 - **A PC is no place, and the PC places the desktop registered are
   deleted**
   ([ADR-0349](./adr/0349-the-platform-deletes-the-pc-places-the-desktop-registered-and-keeps-every-instance-route-for-clusters.md),
