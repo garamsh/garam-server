@@ -38,6 +38,8 @@ export const permissionsEn = {
   "permissions.why.unreachable": "Could not reach the server. Try again.",
   "permissions.why.failed": "That did not work. Try again.",
   "permissions.why.notEditable": "This rule cannot be edited.",
+  "permissions.unasked":
+    "Not used yet, so this rule allows and blocks nothing by it: {actions}",
   "permissions.key.tool": "Tool",
   "permissions.key.site": "Site",
   "permissions.key.secret": "Secret",

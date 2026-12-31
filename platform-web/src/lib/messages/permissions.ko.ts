@@ -40,6 +40,8 @@ export const permissionsKo: Record<keyof typeof permissionsEn, string> = {
     "서버에 연결하지 못했습니다. 다시 시도해 주세요.",
   "permissions.why.failed": "처리하지 못했습니다. 다시 시도해 주세요.",
   "permissions.why.notEditable": "이 규칙은 편집할 수 없습니다.",
+  "permissions.unasked":
+    "아직 쓰이지 않는 동작입니다. 규칙에 적어도 허용하거나 막지 않습니다: {actions}",
   "permissions.key.tool": "도구",
   "permissions.key.site": "사이트",
   "permissions.key.secret": "비밀 값",
