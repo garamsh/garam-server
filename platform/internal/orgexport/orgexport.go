@@ -134,8 +134,9 @@ const (
 	ActFailed     Act = "export_failed"
 )
 
-// Link answers what opens the export id of org.
-func Link(org grn.GRN, id string) string { return grn.New(org.Identifier, "org-export", id).String() }
+// Link answers what opens the export id of org. Its type names no
+// resource that a rule can, so its service is said.
+func Link(org grn.GRN, id string) string { return grn.NewIn(org.Identifier, "iam", "org-export", id).String() }
 
 // Item names a thing that could not be put in, or not whole: a move or a
 // question of a task that does not open names the task, a version of a
