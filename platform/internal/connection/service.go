@@ -233,7 +233,7 @@ func (s *Service) Keep(ctx context.Context, e Exchanged) (Record, error) {
 		}
 	}
 	if _, err := s.store.Connect(ctx, r, sealed); err != nil {
-		if errors.Is(err, pgxerr.ErrOrgDeleting) || errors.Is(err, user.ErrAccountClosing) {
+		if closing(err) {
 			s.giveBack(ctx, p, c, r, t)
 		}
 		return Record{}, err
@@ -258,6 +258,33 @@ func (s *Service) giveBack(ctx context.Context, p Provider, c client, r Record, 
 	defer cancel()
 	if err := s.oauth.revoke(ctx, p, c, token, hint); err != nil {
 		s.revocationFailed(ctx, p, r, err)
+	}
+}
+
+// closing is whether a connection was refused since its organization, or
+// the account that made it, is being deleted.
+func closing(err error) bool {
+	return errors.Is(err, pgxerr.ErrOrgDeleting) || errors.Is(err, user.ErrAccountClosing)
+}
+
+// Discard asks the provider to revoke the tokens of an exchange that was
+// refused for why and that nobody keeps. Keep did it already for one
+// that is closing. Where the organization has a connection with the
+// provider, it asks nothing: the revocation may end that one too. A
+// failure is logged.
+func (s *Service) Discard(ctx context.Context, e Exchanged, why error) {
+	if closing(why) {
+		return
+	}
+	ctx = context.WithoutCancel(ctx)
+	r := Record{Org: e.flow.Org, Name: e.flow.Name, Provider: e.provider.ID}
+	held, err := s.store.List(ctx, r.Org)
+	if err != nil {
+		s.revocationFailed(ctx, e.provider, r, err)
+		return
+	}
+	if !slices.ContainsFunc(held, func(c Record) bool { return c.Provider == r.Provider }) {
+		s.giveBack(ctx, e.provider, e.client, r, e.tokens)
 	}
 }
 

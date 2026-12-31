@@ -35,6 +35,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
+	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
@@ -123,6 +124,7 @@ func newFencedOrg(t *testing.T) *fencedOrg {
 	require.NoError(t, fence.RegisterMetrics(w.metrics))
 	w.srv = api.NewServer(userpg.New(w.pool), w.store, nil, nil, nil, sessions, nil, nil, nil, nil, w.decisions, nil,
 		api.Config{SessionTTL: time.Hour}).
+		WithPolicyRelay(&relayed{}).
 		WithApps(apppg.New(w.pool), apppg.New(w.pool), bots, bots, bots).
 		WithTrustPolicies(bots).
 		WithRegistrations(registrationpg.New(w.pool, keySpace(t, w.pool))).
@@ -155,6 +157,30 @@ func (w *fencedOrg) carry(t *testing.T) {
 	_, err := policyfeedpg.NewStore(w.pool).Deliver(context.Background(), policyfeed.BatchLimit, carries{})
 	require.NoError(t, err)
 	require.Empty(t, outboxMarks(t, w.pool))
+}
+
+// relayed is a policy service that takes each write of an installation's
+// permits, and counts them.
+type relayed struct {
+	policyrelay.Service
+	writes int
+}
+
+func (r *relayed) Create(context.Context, policyrelay.Write, string, policyrelay.Body) error {
+	r.writes++
+	return nil
+}
+
+func (r *relayed) Activate(context.Context, policyrelay.Write) error { return nil }
+
+func (r *relayed) Delete(context.Context, policyrelay.Write) error {
+	r.writes++
+	return nil
+}
+
+func (r *relayed) Purge(context.Context, policyrelay.Purge) ([]string, error) {
+	r.writes++
+	return nil, nil
 }
 
 // writePolicy is a write of the policy service that was asked for and
@@ -566,7 +592,25 @@ func TestOrgFence_AConnectionIsAskedAboutAfterItsProviderAnswered(t *testing.T) 
 		}
 		assert.Contains(t, connect(t, w, w.adminOnes, w.admin), "result=failed")
 		assert.Zero(t, held(t, w))
+		assert.Empty(t, w.connections.provider.revoked, "the organization's other connection may end with it")
 	})
+	for name, meanwhile := range map[string]func(w *fencedOrg){
+		"nobody keeps the tokens of who may not": func(w *fencedOrg) { w.decisions.forbid(w.admin, org.ActionOrgUpdate) },
+		"nobody keeps the tokens of a busy organization": func(w *fencedOrg) {
+			w.decisions.then = func(int) { w.writePolicy(t) }
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newFencedOrg(t)
+			require.NoError(t, w.connections.service.Disconnect(ctx, w.org, "tracker", w.owner))
+			w.connections.provider.revoked = nil
+			w.connections.provider.meanwhile = func() { meanwhile(w) }
+			assert.Contains(t, connect(t, w, w.adminOnes, w.admin), "result=failed")
+			assert.Zero(t, held(t, w))
+			secrets := w.connections.provider.secrets
+			assert.Equal(t, []string{secrets[len(secrets)-1]}, w.connections.provider.revoked)
+		})
+	}
 	t.Run("overtaken", func(t *testing.T) {
 		w := newFencedOrg(t)
 		exchanges := 0

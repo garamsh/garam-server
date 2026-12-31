@@ -167,7 +167,7 @@ func (s *Server) finishConnection(r *http.Request, flow connection.Flow, state, 
 	if err != nil {
 		return err
 	}
-	return s.heldTo(r, flow.Org, func(r *http.Request) error {
+	err = s.heldTo(r, flow.Org, func(r *http.Request) error {
 		u, err := s.manager(r)
 		if err == nil {
 			err = s.authorizeOn(r, flow.Org, flow.Org, u, org.ActionOrgUpdate)
@@ -177,6 +177,10 @@ func (s *Server) finishConnection(r *http.Request, flow connection.Flow, state, 
 		}
 		return err
 	})
+	if err != nil {
+		s.connections.Discard(r.Context(), exchanged, err)
+	}
+	return err
 }
 
 // DeleteConnection disconnects an app and forgets its tokens.
