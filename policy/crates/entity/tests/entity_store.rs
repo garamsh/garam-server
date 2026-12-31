@@ -465,6 +465,36 @@ async fn waiting(pool: &PgPool) {
         .expect("a session waits for the lock");
 }
 
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn a_holder_that_goes_quiet_loses_the_lock(pool: PgPool) {
+    let mut quiet = pool.begin().await.unwrap();
+    entity::hold_orgs(&mut quiet, [&OrgGrn::new(ORG.1)])
+        .await
+        .unwrap();
+
+    let mut next = pool.begin().await.unwrap();
+    let early = entity::hold_orgs(&mut next, [&OrgGrn::new(ORG.1)]).await;
+    assert!(early.is_err(), "the holder has the lock for now");
+    next.rollback().await.unwrap();
+
+    let taken = async {
+        loop {
+            let mut next = pool.begin().await.unwrap();
+            if entity::hold_orgs(&mut next, [&OrgGrn::new(ORG.1)])
+                .await
+                .is_ok()
+            {
+                return;
+            }
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(20), taken)
+        .await
+        .expect("the lock is free while its holder says nothing");
+    assert!(sqlx::query("SELECT 1").execute(&mut *quiet).await.is_err());
+}
+
 /// A user names no organization itself. One that joins is of the
 /// organization its change names, and one that is deleted of the one
 /// its stored entity did.
