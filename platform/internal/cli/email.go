@@ -1,0 +1,211 @@
+package cli
+
+import (
+	"context"
+	"log/slog"
+	"net"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/service/sqs"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/spf13/cobra"
+
+	"github.com/garamsh/garam-server/platform/internal/agentemail"
+	agentemailpg "github.com/garamsh/garam-server/platform/internal/agentemail/postgres"
+	"github.com/garamsh/garam-server/platform/internal/agentemail/source/ses"
+	"github.com/garamsh/garam-server/platform/internal/blob/s3"
+	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/mail/sns"
+	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+const (
+	// An email taken is hidden from the other replicas this long, which
+	// is past what reading and keeping one takes.
+	emailHidden = 5 * time.Minute
+	emailWait   = 20 * time.Second
+	// emailIdle is how long a replica waits after a take that found none
+	// or failed.
+	emailIdle         = 5 * time.Second
+	emailClearedEvery = 10 * time.Minute
+	emailLookup       = 10 * time.Second
+)
+
+// incomingEmailEnv is what a garam that receives bots' email sets whole.
+var incomingEmailEnv = []envName{
+	envEmailInQueueURL, envEmailInRegion, envEmailInTopic, envEmailInS3Endpoint,
+	envEmailInBucket, envEmailInPrefix, envEmailInAccessKeyFile, envEmailInSecretKeyFile,
+}
+
+type incomingEmail struct {
+	// source is nil where this garam receives no email.
+	source         *ses.Source
+	limits         agentemail.Limits
+	storagePercent int
+}
+
+// incomingEmailSettings reads where bots' email comes from (ADR-0476
+// decision 6) and its bounds (decision 8).
+func incomingEmailSettings() (incomingEmail, error) {
+	out := incomingEmail{}
+	var err error
+	if out.limits.PerAddress, err = positive(envEmailInAddressHourly, 200); err != nil {
+		return out, err
+	}
+	if out.limits.PerOrg, err = positive(envEmailInOrgHourly, 1000); err != nil {
+		return out, err
+	}
+	if out.storagePercent, err = positive(envEmailStoragePercent, 20); err != nil {
+		return out, err
+	}
+	if out.storagePercent > 100 {
+		return out, errorx.New(errorx.KindInvalidArgument, string(envEmailStoragePercent)+" is at most 100")
+	}
+	var set, unset []string
+	for _, e := range incomingEmailEnv {
+		if envOr(e, "") == "" {
+			unset = append(unset, string(e))
+		} else {
+			set = append(set, string(e))
+		}
+	}
+	if len(set) == 0 {
+		return out, nil
+	}
+	if len(unset) > 0 {
+		return out, errorx.New(errorx.KindInvalidArgument,
+			"bots' email is set in part: "+strings.Join(unset, ", ")+" missing beside "+strings.Join(set, ", "))
+	}
+	accessKey, err := credentialFile(envEmailInAccessKeyFile)
+	if err != nil {
+		return out, err
+	}
+	secretKey, err := credentialFile(envEmailInSecretKeyFile)
+	if err != nil {
+		return out, err
+	}
+	bucket, prefix, region := envOr(envEmailInBucket, ""), envOr(envEmailInPrefix, ""), envOr(envEmailInRegion, "")
+	objects, err := s3.New(s3.Config{
+		Endpoint: envOr(envEmailInS3Endpoint, ""), Region: region, Bucket: bucket, Prefix: prefix,
+		AccessKey: accessKey, SecretKey: secretKey,
+	})
+	if err != nil {
+		return out, errorx.Wrap(err, string(envEmailInS3Endpoint))
+	}
+	announcements, err := sns.NewVerifier([]string{envOr(envEmailInTopic, "")}, nil)
+	if err != nil {
+		return out, errorx.Wrap(err, string(envEmailInTopic))
+	}
+	// The options are written here rather than loaded, as the store's are.
+	queue := sqs.New(sqs.Options{
+		Region:      region,
+		Credentials: aws.NewCredentialsCache(credentials.NewStaticCredentialsProvider(accessKey, secretKey, "")),
+	})
+	out.source, err = ses.New(ses.Config{
+		Queue: queue, QueueURL: envOr(envEmailInQueueURL, ""), Objects: objects, Announcements: announcements,
+		Bucket: bucket, Prefix: prefix, Hidden: emailHidden, Wait: emailWait,
+	})
+	return out, err
+}
+
+func positive(name envName, fallback int) (int, error) {
+	raw := envOr(name, "")
+	if raw == "" {
+		return fallback, nil
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n <= 0 {
+		return 0, errorx.New(errorx.KindInvalidArgument, string(name)+" is a positive whole number")
+	}
+	return n, nil
+}
+
+// emailRoom answers an organization's storage as Cowork counts it.
+type emailRoom struct{ files document.FileStore }
+
+// Room implements agentemail.Room.
+func (r emailRoom) Room(ctx context.Context, org grn.GRN) (int64, int64, error) {
+	u, err := r.files.FilesUsage(ctx, org)
+	if err != nil {
+		return 0, 0, err
+	}
+	return u.Left(), u.Limit, nil
+}
+
+// receiveEmail clears what email left in the store, and takes email where
+// this garam receives it.
+func receiveEmail(ctx context.Context, in incomingEmail, inbox *agentemailpg.Inbox, obs *observability) error {
+	go func() {
+		tick := time.NewTicker(emailClearedEvery)
+		defer tick.Stop()
+		for {
+			if err := inbox.ClearObjects(ctx); err != nil && ctx.Err() == nil {
+				obs.logger.Warn("attachments of deleted email were not removed", slog.String("error", err.Error()))
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+			}
+		}
+	}()
+	if in.source == nil {
+		return nil
+	}
+	unaddressed := prometheus.NewCounter(prometheus.CounterOpts{
+		Name: "garam_email_unaddressed_total", Help: "Email to an address no bot had, which was deleted.",
+	})
+	setAside := prometheus.NewCounter(prometheus.CounterOpts{
+		Name: "garam_email_set_aside_total", Help: "Email that could not be read and is tried no more.",
+	})
+	for _, c := range []prometheus.Collector{unaddressed, setAside} {
+		if err := obs.registry.Register(c); err != nil {
+			return errorx.Wrap(err, "register an email counter", errorx.KindInternal)
+		}
+	}
+	taker := &agentemail.Taker{
+		Source: in.source, Inbox: inbox, Limits: in.limits, Now: time.Now, Logger: obs.logger,
+		Unaddressed: unaddressed.Inc, SetAside: setAside.Inc,
+		Lookup: func(name string) ([]string, error) {
+			bounded, cancel := context.WithTimeout(ctx, emailLookup)
+			defer cancel()
+			return net.DefaultResolver.LookupTXT(bounded, name)
+		},
+	}
+	go taker.Run(ctx, emailIdle, func(err error) {
+		obs.logger.Warn("an email was not taken", slog.String("kind", errorx.KindOf(err).String()))
+	})
+	return nil
+}
+
+// newEmailCommand constructs `garam email`, what an operator does about
+// bots' email.
+func newEmailCommand() *cobra.Command {
+	cmd := &cobra.Command{Use: "email", Short: "Manage bots' email"}
+	cmd.AddCommand(&cobra.Command{
+		Use:   "retry",
+		Short: "Read again the email that was set aside",
+		Long: "Try again every email that could not be read and was set aside, " +
+			"which still waits at the mail service as long as its queue keeps it.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			pool, err := openPool(cmd.Context())
+			if err != nil {
+				return err
+			}
+			defer pool.Close()
+			n, err := agentemailpg.NewInbox(pool, nil, nil, nil, 0).Retry(cmd.Context())
+			if err != nil {
+				return err
+			}
+			cmd.Printf("%d set aside are tried again\n", n)
+			return nil
+		},
+	})
+	return cmd
+}

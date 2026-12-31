@@ -213,3 +213,103 @@ UNION ALL
 SELECT g.grn, g.name FROM groups g WHERE g.org_grn = @org_grn AND g.grn = ANY(@grns::text[])
 UNION ALL
 SELECT r.grn, r.name FROM registered_bots r WHERE r.org_grn = @org_grn AND r.grn = ANY(@grns::text[]);
+
+-- The email that comes.
+
+-- NameRows are the rows that had a domain name to receive, of any
+-- organization that is still there.
+-- name: NameRows :many
+SELECT org_grn, changes FROM email_domains WHERE name = @name AND receives AND NOT org_gone;
+
+-- name: DigestKeyOf :one
+SELECT digest_key_sealed, key_version FROM email_org_states WHERE org_grn = $1;
+
+-- name: HolderAt :one
+SELECT a.id AS address_id, h.bot_grn
+FROM email_addresses a
+JOIN email_address_holders h ON h.address_id = a.id
+JOIN email_settings s ON s.org_grn = h.org_grn AND s.bot_grn = h.bot_grn AND s.enabled
+WHERE a.org_grn = @org_grn AND a.name_digest = @name_digest
+  AND h.held_from <= @received AND (h.held_until IS NULL OR h.held_until > @received);
+
+-- name: EmailKept :one
+SELECT EXISTS (SELECT 1 FROM emails WHERE source_id = $1 AND address_id = $2);
+
+-- name: EmailSetAside :one
+SELECT EXISTS (SELECT 1 FROM email_take_failures WHERE source_id = $1 AND address_id = $2 AND set_aside_at IS NOT NULL);
+
+-- name: ReceivedSince :one
+SELECT count(*) FILTER (WHERE address_id = @address_id)::integer AS of_address, count(*)::integer AS of_org
+FROM emails WHERE org_grn = @org_grn AND received_at >= @since;
+
+-- name: CountFailure :one
+INSERT INTO email_take_failures (source_id, address_id, org_grn, bot_grn, attempts, set_aside_at)
+VALUES (@source_id, @address_id, @org_grn, @bot_grn, 1, CASE WHEN @bound::integer <= 1 THEN now() END)
+ON CONFLICT (source_id, address_id) DO UPDATE SET attempts = email_take_failures.attempts + 1,
+    set_aside_at = CASE WHEN email_take_failures.attempts + 1 >= @bound THEN now() END
+RETURNING (set_aside_at IS NOT NULL)::boolean AS set_aside;
+
+-- name: ForgetFailures :exec
+DELETE FROM email_take_failures WHERE source_id = $1 AND address_id = $2;
+
+-- name: RetrySetAside :execrows
+DELETE FROM email_take_failures WHERE set_aside_at IS NOT NULL;
+
+-- name: AttachmentBytes :one
+SELECT coalesce(sum(size), 0)::bigint FROM email_attachments WHERE org_grn = $1;
+
+-- name: KeepThreadID :exec
+INSERT INTO email_thread_ids (org_grn, bot_grn, id_digest, thread_id) VALUES ($1, $2, $3, $4)
+ON CONFLICT DO NOTHING;
+
+-- ThreadOfID is the thread of an ID garam kept for the bot, of which
+-- the address wrote or was sent an email.
+-- name: ThreadOfID :one
+SELECT i.thread_id FROM email_thread_ids i
+JOIN email_thread_parties p ON p.thread_id = i.thread_id AND p.address_digest = @address_digest
+WHERE i.org_grn = @org_grn AND i.bot_grn = @bot_grn AND i.id_digest = @id_digest;
+
+-- name: InsertThread :exec
+INSERT INTO email_threads (id, org_grn, bot_grn, created_at, last_at) VALUES ($1, $2, $3, $4, $4);
+
+-- name: TouchThread :exec
+UPDATE email_threads SET last_at = greatest(last_at, @at) WHERE id = @id;
+
+-- name: AddParty :exec
+INSERT INTO email_thread_parties (org_grn, thread_id, address_digest) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING;
+
+-- name: MessageSeen :one
+SELECT EXISTS (SELECT 1 FROM emails WHERE org_grn = $1 AND bot_grn = $2 AND message_digest = $3);
+
+-- name: InsertEmail :exec
+INSERT INTO emails (id, org_grn, bot_grn, thread_id, address_id, source_id, received_at, size, attachments,
+    spam, virus, sender_known, automatic, cut, attachments_dropped, repeated, held, message_digest,
+    content_sealed, key_version)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20);
+
+-- name: InsertAttachment :exec
+INSERT INTO email_attachments (email_id, number, org_grn, size, file_key_sealed, key_version)
+VALUES ($1, $2, $3, $4, $5, $6);
+
+-- name: InsertEmailRow :exec
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, thread_id, of_type, of_id)
+VALUES ($1, $2, 'mail', $3, $4, 'email', $5) ON CONFLICT DO NOTHING;
+
+-- name: InsertUnreadRow :exec
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
+VALUES ($1, $2, 'mail', $3, 'unread', $4) ON CONFLICT DO NOTHING;
+
+-- name: DeleteUnreadRows :exec
+DELETE FROM inbox_rows WHERE org_grn = $1 AND of_type = 'unread' AND of_id = $2;
+
+-- ListForDeletion names objects to delete from a time on.
+-- name: ListForDeletion :exec
+INSERT INTO email_object_deletions (object, org_grn, due_from)
+SELECT unnest(@objects::text[]), @org_grn, @due_from
+ON CONFLICT (object) DO UPDATE SET due_from = excluded.due_from;
+
+-- name: UnlistDeletions :exec
+DELETE FROM email_object_deletions WHERE object = ANY(@objects::text[]);
+
+-- name: DueDeletions :many
+SELECT object FROM email_object_deletions WHERE due_from <= now() ORDER BY due_from, object LIMIT $1;

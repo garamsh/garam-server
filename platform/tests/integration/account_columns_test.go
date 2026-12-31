@@ -91,6 +91,7 @@ bot_answerers: person_grn
 // name them. They stay with the organization, or for as long as the
 // record they are in, and nothing beside the GRN says whose it is.
 const columnsKept = `
+emails: content_sealed
 audit_account_events: subject_grn
 audit_bot_reach_changes: actor_grn
 audit_change_events: subject_grn
@@ -367,6 +368,13 @@ tasks: org_grn
 org_changes: org_grn actor_kind operation event kind changed turn_start
     request_id
 email_domains: org_grn name proof records state changes found
+email_threads: org_grn bot_grn
+email_thread_ids: org_grn bot_grn id_digest
+email_thread_parties: org_grn address_digest
+emails: org_grn bot_grn source_id message_digest
+email_attachments: org_grn file_key_sealed
+email_object_deletions: object org_grn
+email_take_failures: source_id org_grn bot_grn
 email_org_states: org_grn digest_key_sealed
 email_addresses: org_grn kind name_sealed name_digest
 email_address_holders: org_grn bot_grn

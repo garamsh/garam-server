@@ -645,6 +645,15 @@ deleting and listing objects under `api.coworkFiles.prefix` of the
 bucket. `api.coworkFiles.endpoint`, `region`, `bucket`, `prefix` and the
 Secret are set together or not at all, and the render refuses a part of
 them (ADR-0385).
+The email Secret, named by
+`api.botEmail.receive.credentials.secretName`, holds an access key under
+`credentials.accessKeyKey` (`access-key` by default) and its secret key
+under `credentials.secretKeyKey` (`secret-key`). It is limited to
+receiving and deleting the messages of `api.botEmail.receive.queueUrl`
+and to getting and deleting objects under `prefix` of `bucket`.
+`queueUrl`, `region`, `topic`, `s3Endpoint`, `bucket`, `prefix` and the
+Secret are set together or not at all, and the render refuses a part of
+them (ADR-0476).
 The plugin registry credential key Secret, named by
 `api.pluginRegistryCredentialKey.secretName`, holds a hex-encoded
 32-byte key under `api.pluginRegistryCredentialKey.key`

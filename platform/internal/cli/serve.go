@@ -241,9 +241,17 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	// What bots' email takes is part of an organization's storage.
+	var inbox *agentemailpg.Inbox
 	documents := documentpg.New(pool, yjsEngine, keys).WithFiles(documentpg.Files{
 		Store: files.Store, FileLimit: files.FileLimit, FilesLimit: files.FilesLimit, Keep: files.Keep,
+		Beside: func(ctx context.Context, org grn.GRN) (int64, error) { return inbox.AttachmentBytes(ctx, org) },
 	}).OnAnswered(chatpg.TaskAnswered)
+	incoming, err := incomingEmailSettings()
+	if err != nil {
+		return err
+	}
+	inbox = agentemailpg.NewInbox(pool, documents, files.Store, emailRoom{documents}, incoming.storagePercent)
 	issuer, err := identityIssuer(sessions, obs.logger,
 		append(clients, identity.WithBotOwners(registrationpg.New(pool, nil), orgpg.New(pool), botrecordpg.New(pool)),
 			identity.WithDPoP(dpop.NewVerifier(dpoppg.New(pool), nil)),
@@ -457,6 +465,9 @@ func serveAPI(cmd *cobra.Command) error {
 		srv.WithEmailSignUp(*emailCodes)
 	}
 
+	if err := receiveEmail(ctx, incoming, inbox, obs); err != nil {
+		return err
+	}
 	// A meeting's start wakes the registered bots it names (ADR-0295).
 	go srv.WakeMeetings(ctx, meetingWakeEvery)
 	// A page's updates are kept for thirty days (ADR-0380).

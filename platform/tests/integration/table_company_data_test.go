@@ -18,6 +18,7 @@ const (
 	partTasks        = "tasks"
 	partOrganization = "organization"
 	partRecords      = "records"
+	partEmail        = "email"
 )
 
 // companyData is what an organization's download has of a table: the part
@@ -88,7 +89,7 @@ func unsaid(table string, d companyData, columns []column) []string {
 		say("write in(part) or out(reason)")
 	case d.part == "" && (d.only != "" || d.kept != nil || d.left != nil):
 		say("an out table has no of, keeping or leaving")
-	case d.part != "" && !slices.Contains([]string{partDocuments, partTasks, partOrganization, partRecords}, d.part):
+	case d.part != "" && !slices.Contains([]string{partDocuments, partTasks, partOrganization, partRecords, partEmail}, d.part):
 		say(d.part + " is no part of the file")
 	}
 	if d.part == "" {
@@ -156,8 +157,8 @@ func TestCompanyData_SaysWhatToWrite(t *testing.T) {
 			in(partTasks).keeping("said").leaving(map[string]string{"token_hash": ""}),
 			[]string{"leaving gives token_hash no reason"},
 		},
-		"no such part": {in("email"), []string{
-			"email is no part of the file", "name the bytea column said", "the column token_hash reads as a secret",
+		"no such part": {in("chats"), []string{
+			"chats is no part of the file", "name the bytea column said", "the column token_hash reads as a secret",
 		}},
 	} {
 		got := unsaid("t", test.line, columns)

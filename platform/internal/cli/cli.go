@@ -258,7 +258,7 @@ func NewRootCommand() *cobra.Command {
 		newAdapterCommand(), newRetireMessageSigningKeyCommand(),
 		newInstallationCommand(),
 		newPolicyFeedCommand(), newBootstrapOwnerCommand(), newMailCommand(),
-		newAccountDeletionCommand(),
+		newAccountDeletionCommand(), newEmailCommand(),
 		newAppCommand(), newCoworkCommand())
 	silenceUsageOnRun(root)
 	return root
@@ -354,6 +354,17 @@ const (
 	envMailReplyTo               envName = "GARAM_MAIL_REPLY_TO"
 	envMailConsoleURL            envName = "GARAM_MAIL_CONSOLE_URL"
 	envMailEventTopics           envName = "GARAM_MAIL_EVENT_TOPICS"
+	envEmailInQueueURL           envName = "GARAM_EMAIL_IN_QUEUE_URL"
+	envEmailInRegion             envName = "GARAM_EMAIL_IN_REGION"
+	envEmailInTopic              envName = "GARAM_EMAIL_IN_TOPIC"
+	envEmailInS3Endpoint         envName = "GARAM_EMAIL_IN_S3_ENDPOINT"
+	envEmailInBucket             envName = "GARAM_EMAIL_IN_BUCKET"
+	envEmailInPrefix             envName = "GARAM_EMAIL_IN_PREFIX"
+	envEmailInAccessKeyFile      envName = "GARAM_EMAIL_IN_ACCESS_KEY_FILE"
+	envEmailInSecretKeyFile      envName = "GARAM_EMAIL_IN_SECRET_KEY_FILE"
+	envEmailInAddressHourly      envName = "GARAM_EMAIL_IN_ADDRESS_HOURLY"
+	envEmailInOrgHourly          envName = "GARAM_EMAIL_IN_ORG_HOURLY"
+	envEmailStoragePercent       envName = "GARAM_EMAIL_STORAGE_PERCENT"
 	envEmailSignUp               envName = "GARAM_EMAIL_SIGN_UP"
 	envAccountDeletion           envName = "GARAM_ACCOUNT_DELETION"
 	// envRemoteDevices serves the routes of a person's devices

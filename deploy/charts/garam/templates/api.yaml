@@ -40,6 +40,13 @@ spec:
 {{- $connections := include "garam.connections" . | fromYaml }}
 {{- $files := .Values.api.coworkFiles }}
 {{- $filesSet := or $files.endpoint $files.region $files.bucket $files.prefix $files.credentials.secretName }}
+{{- $incoming := .Values.api.botEmail.receive }}
+{{- $incomingSet := or $incoming.queueUrl $incoming.region $incoming.topic $incoming.s3Endpoint $incoming.bucket $incoming.prefix $incoming.credentials.secretName }}
+{{- $incomingKeys := dict "name" "bot-email" "source" "/etc/garam/bot-email-secret" "dest" "/run/garam/bot-email" "mode" "0400" "sources" list }}
+{{- if $incomingSet }}
+{{- $secret := required "api.botEmail.receive.credentials.secretName is required once any of receiving email is set: the credential is a Secret reference, never a value" $incoming.credentials.secretName }}
+{{- $_ := set $incomingKeys "sources" (list (dict "secretName" $secret "key" (required "api.botEmail.receive.credentials.accessKeyKey is required once receiving email is set" $incoming.credentials.accessKeyKey)) (dict "secretName" $secret "key" (required "api.botEmail.receive.credentials.secretKeyKey is required once receiving email is set" $incoming.credentials.secretKeyKey))) }}
+{{- end }}
 {{- $filesKeys := dict "name" "cowork-files" "source" "/etc/garam/cowork-files-secret" "dest" "/run/garam/cowork-files" "mode" "0400" "sources" list }}
 {{- if $filesSet }}
 {{- $secret := required "api.coworkFiles.credentials.secretName is required once any of the Cowork file store is set: the credential is a Secret reference, never a value" $files.credentials.secretName }}
@@ -72,7 +79,7 @@ spec:
 {{- include "garam.podSecurityContext" (dict "root" $ "name" "server" "fsGroup" .Values.image.server.runAsGroup) }}
       # The Sign in with Apple key, where api.apple is set, is copied
       # the same way.
-{{- if or $signing.sources $appleKey.sources $registryKey.sources $connections.sources $svid.sources $filesKeys.sources $apnsKey.sources $fcmFile.sources }}
+{{- if or $signing.sources $appleKey.sources $registryKey.sources $connections.sources $svid.sources $filesKeys.sources $incomingKeys.sources $apnsKey.sources $fcmFile.sources }}
       initContainers:
 {{- end }}
 {{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $signing) }}
@@ -80,6 +87,7 @@ spec:
 {{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $registryKey) }}
 {{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $connections) }}
 {{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $filesKeys) }}
+{{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $incomingKeys) }}
 {{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $apnsKey) }}
 {{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $fcmFile) }}
 {{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $svid) }}
@@ -219,6 +227,38 @@ spec:
 {{- with $files.keep }}
             - name: GARAM_COWORK_FILE_KEEP
               value: {{ . | quote }}
+{{- end }}
+{{- if $incomingSet }}
+            # Where bots' email is received from (ADR-0476). All of it is
+            # set or none.
+            - name: GARAM_EMAIL_IN_QUEUE_URL
+              value: {{ required "api.botEmail.receive.queueUrl is required once any of receiving email is set" $incoming.queueUrl | quote }}
+            - name: GARAM_EMAIL_IN_REGION
+              value: {{ required "api.botEmail.receive.region is required once any of receiving email is set" $incoming.region | quote }}
+            - name: GARAM_EMAIL_IN_TOPIC
+              value: {{ required "api.botEmail.receive.topic is required once any of receiving email is set" $incoming.topic | quote }}
+            - name: GARAM_EMAIL_IN_S3_ENDPOINT
+              value: {{ required "api.botEmail.receive.s3Endpoint is required once any of receiving email is set" $incoming.s3Endpoint | quote }}
+            - name: GARAM_EMAIL_IN_BUCKET
+              value: {{ required "api.botEmail.receive.bucket is required once any of receiving email is set" $incoming.bucket | quote }}
+            - name: GARAM_EMAIL_IN_PREFIX
+              value: {{ required "api.botEmail.receive.prefix is required once any of receiving email is set" $incoming.prefix | quote }}
+            - name: GARAM_EMAIL_IN_ACCESS_KEY_FILE
+              value: {{ printf "%s/%s" $incomingKeys.dest $incoming.credentials.accessKeyKey | quote }}
+            - name: GARAM_EMAIL_IN_SECRET_KEY_FILE
+              value: {{ printf "%s/%s" $incomingKeys.dest $incoming.credentials.secretKeyKey | quote }}
+{{- end }}
+{{- with $incoming.addressHourly }}
+            - name: GARAM_EMAIL_IN_ADDRESS_HOURLY
+              value: {{ . | int64 | quote }}
+{{- end }}
+{{- with $incoming.orgHourly }}
+            - name: GARAM_EMAIL_IN_ORG_HOURLY
+              value: {{ . | int64 | quote }}
+{{- end }}
+{{- with .Values.api.botEmail.storagePercent }}
+            - name: GARAM_EMAIL_STORAGE_PERCENT
+              value: {{ . | int64 | quote }}
 {{- end }}
             {{- $mail := .Values.api.mail }}
             {{- with $mail.consoleUrl }}
@@ -371,6 +411,7 @@ either leaves out is refused as missing. */}}
 {{- include "garam.ownerOnlyMount" $registryKey }}
 {{- include "garam.ownerOnlyMount" $connections }}
 {{- include "garam.ownerOnlyMount" $filesKeys }}
+{{- include "garam.ownerOnlyMount" $incomingKeys }}
 {{- include "garam.ownerOnlyMount" $apnsKey }}
 {{- include "garam.ownerOnlyMount" $fcmFile }}
 {{- include "garam.ownerOnlyMount" $svid }}
@@ -394,6 +435,7 @@ either leaves out is refused as missing. */}}
 {{- include "garam.ownerOnlyVolumes" $registryKey }}
 {{- include "garam.ownerOnlyVolumes" $connections }}
 {{- include "garam.ownerOnlyVolumes" $filesKeys }}
+{{- include "garam.ownerOnlyVolumes" $incomingKeys }}
 {{- include "garam.ownerOnlyVolumes" $apnsKey }}
 {{- include "garam.ownerOnlyVolumes" $fcmFile }}
 {{- include "garam.ownerOnlyVolumes" $svid }}

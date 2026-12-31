@@ -23,16 +23,26 @@ domain, of a bot's email and of who is responsible for email left behind
 are served, with `iam:email-domain.manage` asked of a person's session,
 and what is set of a bot's email or of who answers for it is a line of the
 access log, written in the change's transaction, with no address.
+**Also built: what comes.** The port `Source` with its adapters in memory
+and for Amazon SES, the parser, garam's own check of DKIM, and the taking
+of an email into its thread, sealed, with an Inbox row of the bot and of
+its responsible person, its attachments counted in the organization's
+storage. `serve api` takes where `GARAM_EMAIL_IN_*` says where from, and
+`garam email retry` takes again what was set aside.
 **Built, and run by nothing yet:** what looks at domains, since `serve
-api` does not sweep and a deployment has no adapter of a mail service; it
-connects no domain, and answers `email_unconfigured` to what needs one.
+api` does not sweep and a deployment has no adapter of a mail service's
+domains; it connects no domain, and answers `email_unconfigured` to what
+needs one. So no email is taken for a domain yet.
 **Decided, not built:** those two; asking an administrator for a domain;
 the permission check after the rows, and the actions `iam:email.send` and
 `iam:email.read`; the Inbox rows and `org_changes` rows of a stop and an
-end; deleting a bot's email, with the bot or without it, so a deletion
-that asks for it is refused; forwarded addresses; threads and what comes,
-is sent and is kept of them; telling the responsible person that a reader
-was added or that another now answers.
+end; reading what was kept, and leaving a bot's list without the rows its
+askers may not read, since no operation lists an Inbox or a thread;
+deleting a bot's email, with the bot or without it, so a deletion that
+asks for it is refused; forwarded addresses; sending, and what is kept of
+a sent email; how many emails wait at the source and how old the oldest
+is, which the queue's own measures say; telling the responsible person
+that a reader was added or that another now answers.
 
 **Before an adapter of a mail service is wired**, as the first change of
 the one that adds it: the mail service and the DNS are asked outside the
