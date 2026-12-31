@@ -5,16 +5,6 @@ import (
 	"time"
 )
 
-// The kinds of the things of a task that can be left out.
-const (
-	KindTask         = "task"
-	KindTaskMove     = "task_move"
-	KindTaskQuestion = "task_question"
-	KindTaskAnswer   = "task_answer"
-	KindTaskComment  = "task_comment"
-	KindTaskRun      = "task_run"
-)
-
 // Task is a task as the file has it. Programs read these names
 // ([FormatVersion]).
 type Task struct {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/garamsh/garam-server/platform/internal/blob"
@@ -156,6 +157,10 @@ func (m *making) Create(name string, packed bool) (io.Writer, error) {
 
 // Pass implements Writer.
 func (m *making) Pass(item Item) {
+	// A thing of which more than one part does not open counts once.
+	if slices.Contains(m.named, item) {
+		return
+	}
 	m.passed++
 	if len(m.named) < MaxPassed {
 		m.named = append(m.named, item)

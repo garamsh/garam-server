@@ -102,7 +102,7 @@ func (s *Store) exportSkillVersion(ctx context.Context, org grn.GRN, r db.Export
 	case errors.Is(err, skill.ErrUnknown):
 		return nil
 	case shut(err):
-		w.Pass(orgexport.Item{Kind: exportedSkillVersion, ID: page + "/" + rowOf(r.Version)})
+		w.Pass(orgexport.Item{Kind: orgexport.KindSkill, ID: page})
 		return nil
 	case err != nil:
 		return err

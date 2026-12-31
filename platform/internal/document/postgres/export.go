@@ -26,14 +26,6 @@ import (
 
 var _ orgexport.Part = (*Store)(nil)
 
-// The kinds of the things of a page that can be left out.
-const (
-	exportedPage         = "document"
-	exportedFile         = "document_file"
-	exportedComment      = "document_comment"
-	exportedSkillVersion = "skill_version"
-)
-
 // exportedFolders is how deep the folders go. A page deeper stands at
 // that level.
 const exportedFolders = 8
@@ -222,7 +214,7 @@ func (s *Store) exportedNode(ctx context.Context, org grn.GRN, p exportedPlace, 
 	case errors.Is(err, document.ErrUnknownNode):
 		return document.Node{}, false, nil
 	case shut(err):
-		w.Pass(orgexport.Item{Kind: exportedPage, ID: p.id})
+		w.Pass(orgexport.Item{Kind: orgexport.KindDocument, ID: p.id})
 		return document.Node{}, true, nil
 	}
 	return n, true, err
@@ -271,7 +263,7 @@ func (s *Store) exportText(ctx context.Context, org grn.GRN, p exportedPlace, n 
 // answers nil where it does not open.
 func (s *Store) exportFile(ctx context.Context, org grn.GRN, p exportedPlace, n document.Node, w orgexport.Writer) (*fileSaid, error) {
 	pass := func() (*fileSaid, error) {
-		w.Pass(orgexport.Item{Kind: exportedFile, ID: n.ID})
+		w.Pass(orgexport.Item{Kind: orgexport.KindFile, ID: n.ID})
 		return nil, nil
 	}
 	var f document.File
@@ -375,7 +367,7 @@ func (s *Store) exportComments(ctx context.Context, org grn.GRN, p exportedPlace
 					ResolvedBy: r.ResolvedBy, ResolvedAt: r.ResolvedAt,
 				})
 				if shut(err) {
-					left.add(exportedComment, r.ID)
+					left.add(orgexport.KindComment, r.ID)
 					continue
 				}
 				if err != nil {

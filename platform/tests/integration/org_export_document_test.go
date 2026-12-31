@@ -110,7 +110,7 @@ func TestOrgExport_AFileOfAPageIsWholeOrLeftOut(t *testing.T) {
 	assert.Equal(t, string(whole), files["documents/whole "+sent.ID+".zip"])
 	assert.NotContains(t, files, "documents/broken "+cut.ID+".zip")
 	assert.Contains(t, files["documents/broken.zip "+cut.ID+".page.json"], `"title": "broken.zip"`, "the page itself is there")
-	assert.Equal(t, []orgexport.Item{{Kind: "document_file", ID: cut.ID}}, leftOut(t, files))
+	assert.Equal(t, []orgexport.Item{{Kind: "file", ID: cut.ID}}, leftOut(t, files))
 	assert.Equal(t, 1, ready.Passed)
 }
 
@@ -132,12 +132,13 @@ func TestOrgExport_WhatDoesNotOpenKeepsNothingElseBack(t *testing.T) {
 	}
 	page := flip("cowork_nodes", "body_sealed", "id = $1", w.page)
 	comment := flip("cowork_comments", "body_sealed", "node_id = $1 AND id <> $2", w.page, kept.ID)
-	move := flip("cowork_task_moves", "said", "id = (SELECT id FROM cowork_task_moves WHERE node_id = $1 ORDER BY seq LIMIT 1)", w.task)
+	flip("cowork_task_moves", "said", "id = (SELECT id FROM cowork_task_moves WHERE node_id = $1 ORDER BY seq LIMIT 1)", w.task)
+	flip("cowork_questions", "said", "node_id = $1", w.task)
 	skill := flip("org_skill_versions", "body", "org_grn = $1", w.org.String())
 
 	files, _ := e.file(t)
 	assert.ElementsMatch(t, []orgexport.Item{
-		{Kind: "document", ID: page}, {Kind: "document_comment", ID: comment}, {Kind: "task_move", ID: move}, {Kind: "skill_version", ID: skill + "/1"},
+		{Kind: "document", ID: page}, {Kind: "comment", ID: comment}, {Kind: "task", ID: w.task}, {Kind: "skill", ID: skill},
 	}, leftOut(t, files))
 	assert.Contains(t, files["documents/"+page+".comments.json"], "still here", "a page that does not open keeps no comment back")
 	var beside int

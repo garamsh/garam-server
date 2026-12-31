@@ -384,11 +384,11 @@ func seedWhatIsOut(t *testing.T, w sealedWorld, tables []string, columns map[str
 		if table == "org_deletions" || countRows(t, w.pool, `SELECT count(*) FROM `+pgx.Identifier{table}.Sanitize()) > 0 {
 			continue
 		}
+		if slices.ContainsFunc(columns[table], func(c column) bool { return c.name == "org_grn" }) {
+			e.seed(t, table, "org_grn", w.org)
+			continue
+		}
 		for _, c := range columns[table] {
-			if c.name == "org_grn" {
-				e.seed(t, table, c.name, w.org)
-				break
-			}
 			if _, given := seededWith[table][c.name]; !given && strings.HasSuffix(c.name, "_grn") && namesAPerson(c.name) {
 				e.seed(t, table, c.name, w.owner)
 				break

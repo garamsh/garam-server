@@ -65,7 +65,7 @@ func columnsOf(t *testing.T) map[string][]column {
 	t.Helper()
 	rows, err := pool(t).Query(context.Background(), `
 		SELECT table_name::text, column_name::text, data_type = 'bytea'
-		FROM information_schema.columns WHERE table_schema = 'public'`)
+		FROM information_schema.columns WHERE table_schema = 'public' ORDER BY table_name, ordinal_position`)
 	require.NoError(t, err)
 	out := map[string][]column{}
 	var table string

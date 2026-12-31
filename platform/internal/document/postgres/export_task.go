@@ -87,7 +87,7 @@ func (s *Store) exportedMoves(ctx context.Context, org grn.GRN, id string, w org
 			for _, r := range rows {
 				var said moveSaid
 				if err := q.openSaid(ctx, org, pid, colMoveSaid, r.ID, r.KeyVersion, r.Said, &said); shut(err) {
-					left.add(orgexport.KindTaskMove, r.ID)
+					left.add(orgexport.KindTask, pid)
 					continue
 				} else if err != nil {
 					return err
@@ -129,7 +129,7 @@ func (s *Store) exportedQuestions(ctx context.Context, org grn.GRN, id string, w
 			asked := orgexport.TaskQuestion{ID: uuidString(r.ID), By: r.ByGrn, At: r.At.Time}
 			switch err := q.openSaid(ctx, org, pid, colQuestionSaid, r.ID, r.KeyVersion, r.Said, &said); {
 			case shut(err):
-				left.add(orgexport.KindTaskQuestion, r.ID)
+				left.add(orgexport.KindTask, pid)
 				continue
 			case err != nil:
 				return err
@@ -145,7 +145,7 @@ func (s *Store) exportedQuestions(ctx context.Context, org grn.GRN, id string, w
 				var answer answerSaid
 				switch err := q.openSaid(ctx, org, pid, colAnswerSaid, r.ID, r.AnswerKeyVersion.Int32, r.AnswerSaid, &answer); {
 				case shut(err):
-					left.add(orgexport.KindTaskAnswer, r.ID)
+					left.add(orgexport.KindTask, pid)
 				case err != nil:
 					return err
 				default:
@@ -177,7 +177,7 @@ func (s *Store) exportedRuns(ctx context.Context, org grn.GRN, id string, w orge
 		for _, r := range rows {
 			note, err := q.openText(ctx, ofOrg(org), id, r.KeyVersion, seal.Place{Column: colRunNote, Row: uuidString(r.ID)}, r.Note, r.NoteSealed)
 			if shut(err) {
-				left.add(orgexport.KindTaskRun, r.ID)
+				left.add(orgexport.KindTask, pid)
 				continue
 			}
 			if err != nil {

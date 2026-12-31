@@ -78,7 +78,20 @@ func (e Export) GoesAt() (time.Time, bool) {
 	return e.ReadyAt.Add(Keep), true
 }
 
-// Item names a thing that could not be put in. It has no title.
+// The kinds of the things that could not be put in, as the API names them
+// (garam's OrgExportPassed) and one of a skill, which it has none for.
+const (
+	KindDocument = "document"
+	KindComment  = "comment"
+	KindFile     = "file"
+	KindTask     = "task"
+	KindSkill    = "skill"
+)
+
+// Item names a thing that could not be put in, or not whole: a move or a
+// question of a task that does not open names the task, a version of a
+// skill the skill's page, and a file the page it is of, since those are
+// what a person can open. It has no title.
 type Item struct {
 	Kind string
 	ID   string

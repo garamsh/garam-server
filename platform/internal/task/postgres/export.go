@@ -111,11 +111,11 @@ func (s *Store) exportTask(ctx context.Context, org grn.GRN, id uuid.UUID, w org
 // exported is a task as the file has it. What of it does not open is
 // passed.
 func exported(w orgexport.Writer, s task.State, moves []task.Moved, comments []task.Comment) orgexport.Task {
-	moves = orgexport.PassWhere(w, orgexport.KindTaskMove, moves,
-		func(m task.Moved) bool { return m.Kind == "" }, func(m task.Moved) string { return m.ID })
-	questions := orgexport.PassWhere(w, orgexport.KindTaskQuestion, s.Questions,
-		func(q task.Asked) bool { return q.Question.Text == "" }, func(q task.Asked) string { return q.ID })
-	comments = orgexport.PassWhere(w, orgexport.KindTaskComment, comments,
+	moves = orgexport.PassWhere(w, orgexport.KindTask, moves,
+		func(m task.Moved) bool { return m.Kind == "" }, func(task.Moved) string { return s.ID })
+	questions := orgexport.PassWhere(w, orgexport.KindTask, s.Questions,
+		func(q task.Asked) bool { return q.Question.Text == "" }, func(task.Asked) string { return s.ID })
+	comments = orgexport.PassWhere(w, orgexport.KindComment, comments,
 		func(c task.Comment) bool { return c.Unreadable }, func(c task.Comment) string { return c.ID })
 	out := orgexport.Task{
 		ID: s.ID, Title: s.Head.Title, Status: string(s.Head.Status), Due: s.Head.Due, Assignee: s.Head.Assignee,
@@ -136,7 +136,7 @@ func exported(w orgexport.Writer, s task.State, moves []task.Moved, comments []t
 			asked.Buttons = append(asked.Buttons, orgexport.TaskButton{Label: b.Label, Kind: string(b.Kind), Note: b.Note})
 		}
 		if a := q.Answer; a != nil && a.Button == nil && a.Words == "" {
-			w.Pass(orgexport.Item{Kind: orgexport.KindTaskAnswer, ID: q.ID})
+			w.Pass(orgexport.Item{Kind: orgexport.KindTask, ID: s.ID})
 		} else if a != nil {
 			asked.Answer = &orgexport.TaskAnswer{By: a.By, At: a.At, Words: a.Words}
 			if a.Button != nil && *a.Button >= 0 && *a.Button < len(asked.Buttons) {
