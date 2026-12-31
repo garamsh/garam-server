@@ -96,15 +96,16 @@ func (m *memConnections) Get(_ context.Context, org grn.GRN, name string) (conne
 	return r, m.sealed[connectionKey(org, name)], nil
 }
 
-func (m *memConnections) Delete(_ context.Context, org grn.GRN, name string, _ grn.GRN) error {
+func (m *memConnections) Delete(_ context.Context, org grn.GRN, name string, _ grn.GRN) (connection.Taken, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	taken := connection.Taken{Record: m.records[connectionKey(org, name)], Sealed: m.sealed[connectionKey(org, name)]}
 	if _, ok := m.records[connectionKey(org, name)]; !ok {
-		return connection.ErrNotFound
+		return connection.Taken{}, connection.ErrNotFound
 	}
 	delete(m.records, connectionKey(org, name))
 	delete(m.sealed, connectionKey(org, name))
-	return nil
+	return taken, nil
 }
 
 func (m *memConnections) SetAllowList(_ context.Context, org grn.GRN, name string, list connection.AllowList, _ grn.GRN) (connection.Record, error) {

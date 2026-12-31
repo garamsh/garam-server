@@ -70,15 +70,26 @@ UPDATE connections
 SET status = 'reconnect_needed', updated_at = now()
 WHERE org_grn = @org_grn AND name = @name;
 
--- name: DeleteConnection :execrows
+-- name: DeleteConnection :one
 DELETE FROM connections
-WHERE org_grn = @org_grn AND name = @name;
+WHERE org_grn = @org_grn AND name = @name
+RETURNING org_grn, name, provider, scopes, connected_by, connected_at, status, client_id,
+    sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots;
 
 -- name: TakeConnectionsOf :many
 DELETE FROM connections
 WHERE connected_by = @user_grn
 RETURNING org_grn, name, provider, scopes, connected_by, connected_at, status, client_id,
     sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots;
+
+-- name: LockOrgsWithConnections :exec
+-- LockPages in internal/org for every organization that has a
+-- connection, in the order a user's deletion takes them.
+SELECT pg_advisory_xact_lock(hashtextextended(o.org_grn, 0))
+FROM (SELECT DISTINCT org_grn FROM connections ORDER BY org_grn) o;
+
+-- name: BoundLockWait :exec
+SELECT set_config('lock_timeout', @wait::text, true);
 
 -- name: TakeEveryConnection :many
 DELETE FROM connections RETURNING org_grn, name;

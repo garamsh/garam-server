@@ -1020,24 +1020,12 @@ func (q *Queries) ListReportArrivals(ctx context.Context, instanceGrns []string)
 	return items, nil
 }
 
-const lockInstancePages = `-- name: LockInstancePages :exec
-SELECT pg_advisory_xact_lock(hashtextextended(i.org_grn, 0)) FROM instances i WHERE i.grn = $1::text AND i.org_grn IS NOT NULL
-`
-
-// LockPages in internal/org for the organization of an instance: what is
-// shared with a bot declared on it goes with the declaration, under this
-// lock, which is taken before the instance's row.
-func (q *Queries) LockInstancePages(ctx context.Context, grn string) error {
-	_, err := q.db.Exec(ctx, lockInstancePages, grn)
-	return err
-}
-
 const lockOrgPages = `-- name: LockOrgPages :exec
 SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
 `
 
-// LockInstancePages by the organization, for a write of all its
-// instances.
+// LockPages in internal/org, for a write of all the instances of the
+// organization. It is taken before their rows.
 func (q *Queries) LockOrgPages(ctx context.Context, orgGrn string) error {
 	_, err := q.db.Exec(ctx, lockOrgPages, orgGrn)
 	return err

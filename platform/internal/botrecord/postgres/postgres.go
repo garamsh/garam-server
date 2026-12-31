@@ -14,6 +14,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	"github.com/garamsh/garam-server/platform/internal/botrecord/postgres/db"
+	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	"github.com/garamsh/garam/lib/errorx"
@@ -198,12 +199,16 @@ func (s *Store) SetSwitch(ctx context.Context, organization, bot grn.GRN, off bo
 	if err := underOrganization(organization, bot); err != nil {
 		return botrecord.Switch{}, err
 	}
-	var err error
-	if off {
-		err = s.q.SwitchOffBot(ctx, db.SwitchOffBotParams{BotGrn: bot.String(), OrgGrn: organization.String()})
-	} else {
-		err = s.q.SwitchOnBot(ctx, db.SwitchOnBotParams{BotGrn: bot.String(), OrgGrn: organization.String()})
-	}
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := orgfencepg.Hold(ctx, tx, organization); err != nil {
+			return err
+		}
+		q := s.q.WithTx(tx)
+		if off {
+			return q.SwitchOffBot(ctx, db.SwitchOffBotParams{BotGrn: bot.String(), OrgGrn: organization.String()})
+		}
+		return q.SwitchOnBot(ctx, db.SwitchOnBotParams{BotGrn: bot.String(), OrgGrn: organization.String()})
+	})
 	if err != nil {
 		return botrecord.Switch{}, pgxerr.Classify(err, "set bot switch", nil, nil)
 	}

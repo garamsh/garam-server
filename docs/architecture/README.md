@@ -2882,7 +2882,7 @@ ADRs:
   its mailbox and takes a turn as the person's instruction, and its
   `replyBotChat` answer is its message in the same conversation, one
   per turn, which is no turn of any bot; supersedes 0303 decision 6;
-  accepted, Cupa's confirmation pending
+  amended by 0475 and 0486; accepted, Cupa's confirmation pending
 - [0361](./adr/0361-a-screens-one-filled-button-takes-no-colour-and-the-site-speaks-the-browsers-language.md)
   — a screen's one filled button takes no colour, near-black on light
   and near-white on dark, the indigo accent kept for the focus ring
@@ -3534,3 +3534,7 @@ ADRs:
   answer, and offered only where no person can open the root key or write
   to a database; what is in plaintext today is sealed first; amends 0379,
   0385 and 0467; accepted, not built
+- [0486](./adr/0486-a-bots-answer-ends-its-chat-turn.md)
+  — `replyBotChat` completes the turn it answers, so one that has its
+  answer is not handed out again to a bot that stopped or was cut off;
+  amends 0360; accepted, built

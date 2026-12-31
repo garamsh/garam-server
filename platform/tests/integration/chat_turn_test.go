@@ -79,9 +79,9 @@ func turnCount(t *testing.T, w registrationWorld) int {
 // TestChatTurns_APersonsMessageToAClusterBotIsOneTurnAndItsReplyReturnsToTheConversation
 // holds ADR-0360 against the schema: a person's message to a bot
 // placed on a cluster is one turn of that bot, handed out with the
-// person's words and acknowledged by the next poll's cursor, and the
-// bot's reply is its message in the conversation, answering the
-// person's, once however often it is sent, and no turn of any bot.
+// person's words until it is answered, and the bot's reply is its
+// message in the conversation, answering the person's, once however
+// often it is sent, and no turn of any bot.
 func TestChatTurns_APersonsMessageToAClusterBotIsOneTurnAndItsReplyReturnsToTheConversation(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "chatturns")
@@ -128,8 +128,12 @@ func TestChatTurns_APersonsMessageToAClusterBotIsOneTurnAndItsReplyReturnsToTheC
 	assert.Equal(t, asked.ID, answer.RepliedTo, "the answer replies to the person's message")
 	assert.Equal(t, 1, turnCount(t, w), "the bot's answer is no turn, so it never comes back to the bot")
 
+	// A bot that stops after its answer polls no more, and its next
+	// process holds no cursor.
+	_, err = chat.PollTurn(ctx, store, bot, "key-1", "", 0, time.Millisecond, admitAll)
+	assert.ErrorIs(t, err, chat.ErrNoTurn, "a turn that has its answer is not handed out again")
 	_, err = chat.PollTurn(ctx, store, bot, "key-1", turn.Cursor, 0, time.Millisecond, admitAll)
-	assert.ErrorIs(t, err, chat.ErrNoTurn, "the cursor acknowledged the turn")
+	assert.ErrorIs(t, err, chat.ErrNoTurn, "the cursor of an answered turn is not refused")
 	assert.NoError(t, store.CompleteTurn(ctx, bot, turn.Cursor), "a turn acknowledged before is not refused")
 }
 

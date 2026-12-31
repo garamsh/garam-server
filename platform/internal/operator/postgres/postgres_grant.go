@@ -9,6 +9,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/operator/postgres/db"
+	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -22,9 +23,9 @@ var _ operator.GrantStore = (*Store)(nil)
 // and writing its successor. Two first writes racing past an empty view
 // meet the unique index on the current grant, and the loser is stale.
 func (s *Store) WriteGrant(ctx context.Context, w operator.GrantWrite, id operator.GrantID) (*operator.Grant, bool, error) {
-	tx, err := s.pool.Begin(ctx)
+	tx, err := orgfencepg.BeginHeld(ctx, s.pool, w.Org)
 	if err != nil {
-		return nil, false, errorx.Wrap(err, "begin", errorx.KindUnavailable)
+		return nil, false, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := s.q.WithTx(tx)
@@ -105,16 +106,22 @@ func replay(ctx context.Context, q *db.Queries, row db.OperatorDelegation, w ope
 
 // EndGrant ends the named grant, and answers nil for one already ended.
 func (s *Store) EndGrant(ctx context.Context, org, hosted grn.GRN, id operator.GrantID, now time.Time) error {
-	n, err := s.q.EndDelegation(ctx, db.EndDelegationParams{
+	tx, err := orgfencepg.BeginHeld(ctx, s.pool, org)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := s.q.WithTx(tx)
+	n, err := q.EndDelegation(ctx, db.EndDelegationParams{
 		EndedAt: pgxtype.Timestamptz(now), ID: string(id), OrgGrn: org.String(), OperatorGrn: hosted.String(),
 	})
 	if err != nil {
 		return storageError(err, "end delegation", nil, nil)
 	}
 	if n == 1 {
-		return nil
+		return storageError(tx.Commit(ctx), "commit the end of a delegation", nil, nil)
 	}
-	row, err := s.q.GetDelegation(ctx, string(id))
+	row, err := q.GetDelegation(ctx, string(id))
 	if err != nil {
 		return storageError(err, "get delegation", operator.ErrGrantNotFound, nil)
 	}

@@ -100,17 +100,36 @@ func documentedReasons(t *testing.T) []string {
 	return codes
 }
 
+// unbuiltReasons is each code that operations not built yet alone raise,
+// and one of those. The line goes as that is built.
+var unbuiltReasons = map[string]string{
+	"email_unconfigured":      "setBotEmail",
+	"org_export_busy":         "prepareOrgExport",
+	"org_export_limit":        "prepareOrgExport",
+	"org_export_preparing":    "prepareOrgExport",
+	"org_export_state":        "cancelOrgExport",
+	"org_export_unconfigured": "prepareOrgExport",
+	"staff_grant_over":        "changeStaffAccess",
+}
+
 // TestReasonCodes_AreTheOnesTheSpecificationLists holds the reason
 // constants the server raises and the codes api/openapi.yaml documents
 // to one set, in both directions: a constant added without its line in
 // the specification fails, and so does a documented code nothing
-// raises. Each side is read non-empty first, so an empty pair cannot
-// pass as agreeing.
+// raises but those of [unbuiltReasons]. Each side is read non-empty
+// first, so an empty pair cannot pass as agreeing.
 func TestReasonCodes_AreTheOnesTheSpecificationLists(t *testing.T) {
 	constants := reasonConstants(t)
 	documented := documentedReasons(t)
 	require.NotEmpty(t, constants)
 	require.NotEmpty(t, documented)
 
+	unbuilt := unbuiltOperations(t)
+	for code, operation := range unbuiltReasons {
+		assert.Contains(t, unbuilt, operation, "%s is raised by an operation that is built", code)
+		assert.NotContains(t, constants, code)
+		constants = append(constants, code)
+	}
+	slices.Sort(constants)
 	assert.Equal(t, constants, documented)
 }

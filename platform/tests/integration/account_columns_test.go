@@ -161,6 +161,7 @@ org_mail: sender_grn subject body subject_sealed body_sealed
 org_messages: sender_grn recipient_grn body body_sealed request_id
 org_work_items: assignee_grn given_by_grn title context
 password_attempts: client network holder name
+org_marks: entity_id
 policy_outbox: entity_id
 product_items: title content
 product_moves: actor_grn
@@ -319,7 +320,10 @@ org_chat_settings: org_grn
 org_deletions: org_grn confirmation
 org_export_passed: kind item_id
 org_exports: org_grn state file_key
+org_fences: org_grn
 org_mail: org_grn
+org_marks: org_grn entity_type
+org_policy_writes: org_grn
 org_members: org_grn
 org_messages: org_grn
 org_presence: org_grn

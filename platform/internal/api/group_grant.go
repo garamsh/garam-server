@@ -21,7 +21,7 @@ import (
 // iam:policy.attach on the organization, the action that activates a
 // role link.
 func (s *Server) PutGroupGrant(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, groupSlug apigen.GroupSlug) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r, groupGRN(orgSlug, groupSlug))
 	if err != nil {
 		writeError(w, err)
 		return
@@ -43,6 +43,10 @@ func (s *Server) PutGroupGrant(w http.ResponseWriter, r *http.Request, orgSlug a
 	}
 	resource, err := grn.Parse(body.ResourceGrn)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.restsOn(r, resource); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -75,7 +79,7 @@ func (s *Server) PutGroupGrant(w http.ResponseWriter, r *http.Request, orgSlug a
 // DeleteGroupGrant takes a team's role on a resource away. Requires
 // iam:policy.attach on the organization.
 func (s *Server) DeleteGroupGrant(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, groupSlug apigen.GroupSlug, resourceGRN apigen.GrantResourceGrn) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r, groupGRN(orgSlug, groupSlug))
 	if err != nil {
 		writeError(w, err)
 		return

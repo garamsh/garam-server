@@ -90,6 +90,9 @@ var (
 		"the connection does not allow this bot", nil)
 	ErrReconnectNeeded = errorx.NewWithCode(errorx.KindFailedPrecondition, "connection.reconnect_needed",
 		"the app refused to renew this connection; connect it again", nil)
+	// ErrRenewing refuses a change of a connection that a renewal keeps.
+	ErrRenewing = errorx.New(errorx.KindUnavailable,
+		"the connection is being renewed; ask again in a moment")
 	ErrProviderUnavailable = errorx.NewWithCode(errorx.KindUnavailable, "connection.provider_unavailable",
 		"the app could not be reached", nil)
 	ErrProviderRefused = errorx.NewWithCode(errorx.KindFailedPrecondition, "connection.provider_refused",
@@ -176,9 +179,9 @@ type Store interface {
 	// Get answers one connection and what it keeps sealed, or
 	// ErrNotFound.
 	Get(ctx context.Context, org grn.GRN, name string) (Record, Sealed, error)
-	// Delete removes the connection and records who did, or answers
-	// ErrNotFound.
-	Delete(ctx context.Context, org grn.GRN, name string, actor grn.GRN) error
+	// Delete removes the connection, records who did and answers what is
+	// left to revoke, or answers ErrNotFound.
+	Delete(ctx context.Context, org grn.GRN, name string, actor grn.GRN) (Taken, error)
 	// SetAllowList replaces the connection's allow list, records who
 	// did, and answers the connection; ErrNotFound where there is none
 	// and ErrAllowList where a bot is not the organization's.

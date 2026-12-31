@@ -12,6 +12,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/app/postgres/db"
+	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	"github.com/garamsh/garam/lib/errorx"
@@ -63,9 +64,9 @@ func (s *Store) CreateInstallation(ctx context.Context, i *app.Installation) (*a
 			projects = append(projects, p.String())
 		}
 	}
-	tx, err := s.pool.Begin(ctx)
+	tx, err := orgfencepg.BeginHeld(ctx, s.pool, i.Organization)
 	if err != nil {
-		return nil, errorx.Wrap(err, "begin", errorx.KindUnavailable)
+		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := s.q.WithTx(tx)
@@ -138,29 +139,31 @@ func (s *Store) IsInstallationLive(ctx context.Context, g grn.GRN) (bool, error)
 // no port a route reads declares it. Any other installation is
 // app.ErrInstallationNotFound.
 func (s *Store) SetInstallationRevoked(ctx context.Context, g grn.GRN, revoked bool) error {
-	n, err := s.q.SetInstallationRevoked(ctx, db.SetInstallationRevokedParams{Revoked: revoked, Grn: g.String()})
+	tx, err := orgfencepg.BeginHeld(ctx, s.pool, grn.Org(g.Organization))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	n, err := s.q.WithTx(tx).SetInstallationRevoked(ctx, db.SetInstallationRevokedParams{Revoked: revoked, Grn: g.String()})
 	if err != nil {
 		return pgxerr.Classify(err, "set installation revoked", nil, nil)
 	}
 	if n == 0 {
 		return app.ErrInstallationNotFound
 	}
-	return nil
+	return pgxerr.Classify(tx.Commit(ctx), "commit", nil, nil)
 }
 
 // DeleteInstallation removes the installation under g, and its
 // instances with it, in one transaction holding the installation's
 // row, and answers the instances it removed.
 func (s *Store) DeleteInstallation(ctx context.Context, g grn.GRN, why app.Ending) ([]grn.GRN, error) {
-	tx, err := s.pool.Begin(ctx)
+	tx, err := orgfencepg.BeginHeld(ctx, s.pool, grn.Org(g.Organization))
 	if err != nil {
-		return nil, errorx.Wrap(err, "begin", errorx.KindUnavailable)
+		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := s.q.WithTx(tx)
-	if err := q.LockInstancePages(ctx, g.String()); err != nil {
-		return nil, pgxerr.Classify(err, "lock pages", nil, nil)
-	}
 	n, err := q.LockInstallation(ctx, g.String())
 	if err != nil {
 		return nil, pgxerr.Classify(err, "lock installation", nil, nil)
@@ -193,20 +196,17 @@ func (s *Store) DeleteInstallation(ctx context.Context, g grn.GRN, why app.Endin
 }
 
 // CreateInstance inserts the instance where its app's instance setting
-// admits one more, in one transaction holding the installation's row.
+// admits one more, in one transaction holding the organization and then
+// the installation's row. A change of what is handed out to all the
+// organization's instances holds the organization too, so it sees this
+// one or the one after it sees the change (ADR-0431 decision 4).
 func (s *Store) CreateInstance(ctx context.Context, i *app.Instance) (*app.Instance, error) {
-	tx, err := s.pool.Begin(ctx)
+	tx, err := orgfencepg.BeginHeld(ctx, s.pool, i.Organization)
 	if err != nil {
-		return nil, errorx.Wrap(err, "begin", errorx.KindUnavailable)
+		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := s.q.WithTx(tx)
-	// A change of what is handed out to all the organization's
-	// instances holds this lock, so it sees this one or the one after
-	// it sees the change (ADR-0431 decision 4).
-	if err := q.LockOrgInstances(ctx, i.Organization.String()); err != nil {
-		return nil, pgxerr.Classify(err, "lock instances", nil, nil)
-	}
 	held, err := q.HoldInstallation(ctx, i.Installation.String())
 	if err != nil {
 		return nil, pgxerr.Classify(err, "hold installation", app.ErrInstallationNotFound, nil)
@@ -289,7 +289,12 @@ func (s *Store) LastContacts(ctx context.Context, gs []grn.GRN) (map[grn.GRN]tim
 
 // UpdateInstance writes the name, description and kind patch sets.
 func (s *Store) UpdateInstance(ctx context.Context, g grn.GRN, patch app.DetailsPatch) (*app.Instance, error) {
-	row, err := s.q.UpdateInstance(ctx, db.UpdateInstanceParams{
+	tx, err := orgfencepg.BeginHeld(ctx, s.pool, grn.Org(g.Organization))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	row, err := s.q.WithTx(tx).UpdateInstance(ctx, db.UpdateInstanceParams{
 		Name:        optionalText(patch.Name()),
 		Description: optionalText(patch.Description()),
 		Kind:        optionalText(patch.Kind()),
@@ -298,20 +303,20 @@ func (s *Store) UpdateInstance(ctx context.Context, g grn.GRN, patch app.Details
 	if err != nil {
 		return nil, pgxerr.Classify(err, "update instance", app.ErrInstanceNotFound, nil)
 	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, errorx.Wrap(err, "commit", errorx.KindUnavailable)
+	}
 	return rowToInstance(row)
 }
 
 // DeleteInstance removes the record under g.
 func (s *Store) DeleteInstance(ctx context.Context, g grn.GRN) error {
-	tx, err := s.pool.Begin(ctx)
+	tx, err := orgfencepg.BeginHeld(ctx, s.pool, grn.Org(g.Organization))
 	if err != nil {
-		return errorx.Wrap(err, "begin", errorx.KindUnavailable)
+		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := s.q.WithTx(tx)
-	if err := q.LockInstancePages(ctx, g.String()); err != nil {
-		return pgxerr.Classify(err, "lock pages", nil, nil)
-	}
 	n, err := q.DeleteInstance(ctx, g.String())
 	if err != nil {
 		return pgxerr.Classify(err, "delete instance", nil, nil)

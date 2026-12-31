@@ -7,11 +7,13 @@ import (
 	"context"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/bot/postgres/db"
+	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -48,20 +50,27 @@ func (s *Store) WithOwnHosts(hosts []string) *Store {
 // the database's time, and commits what fn wrote. An instance no row
 // holds is missing.
 func (s *Store) inTx(ctx context.Context, g grn.GRN, missing error, fn func(q *db.Queries, now time.Time) error) error {
-	return s.inTxAfter(ctx, g, missing, func(*db.Queries) error { return nil }, fn)
+	return s.inTxAfter(ctx, g, missing, func(pgx.Tx) error { return nil }, fn)
+}
+
+// declaring is inTx for a change of what is declared on g, which holds
+// the organization's lock before the instance's row (ADR-0473 decision
+// 7): what a declared bot has goes with its declaration.
+func (s *Store) declaring(ctx context.Context, g grn.GRN, missing error, fn func(q *db.Queries, now time.Time) error) error {
+	return s.inTxAfter(ctx, g, missing, func(tx pgx.Tx) error { return orgfencepg.Hold(ctx, tx, grn.Org(g.Organization)) }, fn)
 }
 
 // inTxAfter is inTx with first run before the instance's row is held.
-func (s *Store) inTxAfter(ctx context.Context, g grn.GRN, missing error, first func(q *db.Queries) error, fn func(q *db.Queries, now time.Time) error) error {
+func (s *Store) inTxAfter(ctx context.Context, g grn.GRN, missing error, first func(tx pgx.Tx) error, fn func(q *db.Queries, now time.Time) error) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return errorx.Wrap(err, "begin", errorx.KindUnavailable)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	q := s.q.WithTx(tx)
-	if err := first(q); err != nil {
+	if err := first(tx); err != nil {
 		return err
 	}
+	q := s.q.WithTx(tx)
 	decided, err := q.HoldInstance(ctx, g.String())
 	if err != nil {
 		return pgxerr.Classify(err, "hold instance", missing, nil)

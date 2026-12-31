@@ -1,6 +1,7 @@
 package task
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -24,7 +25,12 @@ type Draft struct {
 	// gives it for, or the one person of the turns an organization's bot
 	// holds. Empty is the maker.
 	RequestedBy string
-	Ask         *rules.Question
+	// Asker is the one person whose turns an organization's bot holds,
+	// who asked for the task where RequestedBy is empty (ADR-0467
+	// decision 10). It is read by the server and never sent, so it is no
+	// part of the digest.
+	Asker string
+	Ask   *rules.Question
 	// Links are what it links, which the caller has checked that the
 	// maker may read.
 	Links []Link
@@ -84,13 +90,13 @@ func (d Draft) Digest() string {
 // maker is answered once they are no longer in it: what they sent, and
 // nothing written since.
 func AsMade(made Record, move Moved, by Actor, d Draft) (State, error) {
-	assignee, requested := d.Assignee, d.RequestedBy
+	assignee := d.Assignee
 	if assignee == "" {
 		assignee = by.ID
 	}
-	if requested == "" {
-		requested = by.ID
-	}
+	// Who asked is what was kept where the draft names nobody: the turn
+	// it was read from may be over.
+	requested := cmp.Or(d.RequestedBy, made.Head.RequestedBy, by.ID)
 	t, err := rules.New(requested, assignee)
 	if err != nil {
 		return State{}, err
@@ -132,17 +138,20 @@ func Make(d Draft, by Actor, assignee Party, accountable *Party) (Change, error)
 	if d.Ask != nil && assignee.ID == by.ID {
 		return Change{}, rules.ErrTo
 	}
-	if d.Ask != nil && by.Bot && d.RequestedBy != "" && d.RequestedBy != by.ID {
-		return Change{}, ErrOwnerQuestion
-	}
 	// A person asks for their own task. Who made it is kept unsealed, so
 	// its asker shows where the task does not open.
 	if !by.Bot && d.RequestedBy != "" && d.RequestedBy != by.ID {
 		return Change{}, rules.ErrParty
 	}
 	requested := d.RequestedBy
+	if requested == "" && by.orgRun() {
+		requested = d.Asker
+	}
 	if requested == "" {
 		requested = by.ID
+	}
+	if d.Ask != nil && by.Bot && requested != by.ID {
+		return Change{}, ErrOwnerQuestion
 	}
 	t, err := rules.New(requested, assignee.ID)
 	if err != nil {
@@ -151,7 +160,7 @@ func Make(d Draft, by Actor, assignee Party, accountable *Party) (Change, error)
 	if accountable != nil {
 		t.Accountable = accountable.ID
 	}
-	if by.orgRun() && d.RequestedBy == "" && !assignee.person() && (accountable == nil || !accountable.person()) {
+	if by.orgRun() && requested == by.ID && !assignee.person() && (accountable == nil || !accountable.person()) {
 		return Change{}, ErrNoPerson
 	}
 	// Making a task for oneself or one's owner brings nobody in.

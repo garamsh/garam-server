@@ -108,6 +108,41 @@ func (q *Queries) CountComments(ctx context.Context, arg CountCommentsParams) (i
 	return count, err
 }
 
+const countDone = `-- name: CountDone :one
+SELECT count(*) FROM (
+    SELECT 1 FROM task_people p
+    JOIN tasks t ON t.org_grn = p.org_grn AND t.id = p.task_id
+    WHERE p.who_grn = $1 AND p.org_grn = $2 AND t.done_at IS NOT NULL
+        AND CASE WHEN $3::boolean THEN p.reader AND NOT p.party ELSE p.party END
+        AND ($4::timestamptz IS NULL OR t.done_at >= $4::timestamptz)
+        AND ($5::timestamptz IS NULL OR t.done_at < $5::timestamptz)
+    LIMIT $6
+) AS done
+`
+
+type CountDoneParams struct {
+	Who    string
+	OrgGrn string
+	Reader bool
+	FromAt pgtype.Timestamptz
+	ToAt   pgtype.Timestamptz
+	Most   int32
+}
+
+func (q *Queries) CountDone(ctx context.Context, arg CountDoneParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countDone,
+		arg.Who,
+		arg.OrgGrn,
+		arg.Reader,
+		arg.FromAt,
+		arg.ToAt,
+		arg.Most,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteComment = `-- name: DeleteComment :exec
 DELETE FROM task_comments WHERE org_grn = $1 AND task_id = $2 AND id = $3
 `
@@ -284,6 +319,42 @@ func (q *Queries) GetComment(ctx context.Context, arg GetCommentParams) (GetComm
 		&i.Said,
 		&i.KeyVersion,
 		&i.Seq,
+	)
+	return i, err
+}
+
+const getTask = `-- name: GetTask :one
+SELECT version, made_at, moved_at, done_at, head, text, key_version FROM tasks
+WHERE org_grn = $1 AND id = $2
+`
+
+type GetTaskParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+type GetTaskRow struct {
+	Version    int64
+	MadeAt     pgtype.Timestamptz
+	MovedAt    pgtype.Timestamptz
+	DoneAt     pgtype.Timestamptz
+	Head       []byte
+	Text       []byte
+	KeyVersion int32
+}
+
+// One task of a list, which is read at one instant and holds no lock.
+func (q *Queries) GetTask(ctx context.Context, arg GetTaskParams) (GetTaskRow, error) {
+	row := q.db.QueryRow(ctx, getTask, arg.OrgGrn, arg.ID)
+	var i GetTaskRow
+	err := row.Scan(
+		&i.Version,
+		&i.MadeAt,
+		&i.MovedAt,
+		&i.DoneAt,
+		&i.Head,
+		&i.Text,
+		&i.KeyVersion,
 	)
 	return i, err
 }
@@ -551,6 +622,112 @@ func (q *Queries) ListComments(ctx context.Context, arg ListCommentsParams) ([]L
 	return items, nil
 }
 
+const listDone = `-- name: ListDone :many
+SELECT t.id FROM task_people p
+JOIN tasks t ON t.org_grn = p.org_grn AND t.id = p.task_id
+WHERE p.who_grn = $1 AND p.org_grn = $2 AND t.done_at IS NOT NULL
+    AND CASE WHEN $3::boolean THEN p.reader AND NOT p.party ELSE p.party END
+    AND ($4::timestamptz IS NULL OR t.done_at >= $4::timestamptz)
+    AND ($5::timestamptz IS NULL OR t.done_at < $5::timestamptz)
+    AND ($6::timestamptz IS NULL OR t.done_at < $6::timestamptz
+        OR (t.done_at = $6::timestamptz AND t.id > $7::uuid))
+ORDER BY t.done_at DESC, t.id
+LIMIT $8
+`
+
+type ListDoneParams struct {
+	Who     string
+	OrgGrn  string
+	Reader  bool
+	FromAt  pgtype.Timestamptz
+	ToAt    pgtype.Timestamptz
+	AfterAt pgtype.Timestamptz
+	AfterID pgtype.UUID
+	Most    int32
+}
+
+// The done tasks of the same, the latest done first, from after the one
+// the place names.
+func (q *Queries) ListDone(ctx context.Context, arg ListDoneParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listDone,
+		arg.Who,
+		arg.OrgGrn,
+		arg.Reader,
+		arg.FromAt,
+		arg.ToAt,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLinking = `-- name: ListLinking :many
+SELECT t.id FROM tasks t
+WHERE t.org_grn = $1
+    AND EXISTS (SELECT 1 FROM task_links l WHERE l.org_grn = t.org_grn AND l.task_id = t.id AND l.target = $2)
+    AND EXISTS (SELECT 1 FROM task_people p
+        LEFT JOIN registered_bots b ON b.grn = p.who_grn AND b.org_grn = p.org_grn AND b.state = 'active'
+        WHERE p.org_grn = t.org_grn AND p.task_id = t.id AND (p.who_grn = $3 OR b.owner_grn = $3))
+    AND ($4::timestamptz IS NULL OR t.moved_at < $4::timestamptz
+        OR (t.moved_at = $4::timestamptz AND t.id > $5::uuid))
+ORDER BY t.moved_at DESC, t.id
+LIMIT $6
+`
+
+type ListLinkingParams struct {
+	OrgGrn  string
+	Target  string
+	Who     string
+	AfterAt pgtype.Timestamptz
+	AfterID pgtype.UUID
+	Most    int32
+}
+
+// The tasks that link target and that who is in: by a row of their own,
+// or as the owner of a bot that has one.
+func (q *Queries) ListLinking(ctx context.Context, arg ListLinkingParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listLinking,
+		arg.OrgGrn,
+		arg.Target,
+		arg.Who,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLinks = `-- name: ListLinks :many
 SELECT service, target, locator FROM task_links
 WHERE org_grn = $1 AND task_id = $2 ORDER BY seq
@@ -632,6 +809,53 @@ func (q *Queries) ListMoves(ctx context.Context, arg ListMovesParams) ([]ListMov
 			&i.ByGrn,
 			&i.At,
 			&i.Said,
+			&i.KeyVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOpenHeads = `-- name: ListOpenHeads :many
+SELECT t.id, t.moved_at, t.head, t.key_version FROM task_people p
+JOIN tasks t ON t.org_grn = p.org_grn AND t.id = p.task_id
+WHERE p.who_grn = $1 AND p.org_grn = $2 AND t.done_at IS NULL
+    AND CASE WHEN $3::boolean THEN p.reader AND NOT p.party ELSE p.party END
+`
+
+type ListOpenHeadsParams struct {
+	Who    string
+	OrgGrn string
+	Reader bool
+}
+
+type ListOpenHeadsRow struct {
+	ID         pgtype.UUID
+	MovedAt    pgtype.Timestamptz
+	Head       []byte
+	KeyVersion int32
+}
+
+// The open tasks that name who, or with reader those who was added to
+// read and is no party of.
+func (q *Queries) ListOpenHeads(ctx context.Context, arg ListOpenHeadsParams) ([]ListOpenHeadsRow, error) {
+	rows, err := q.db.Query(ctx, listOpenHeads, arg.Who, arg.OrgGrn, arg.Reader)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOpenHeadsRow
+	for rows.Next() {
+		var i ListOpenHeadsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.MovedAt,
+			&i.Head,
 			&i.KeyVersion,
 		); err != nil {
 			return nil, err
@@ -815,6 +1039,43 @@ func (q *Queries) MergeChange(ctx context.Context, arg MergeChangeParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const openAskers = `-- name: OpenAskers :many
+SELECT q.task_id, q.by_grn FROM task_questions q
+WHERE q.org_grn = $1 AND q.task_id = ANY($2::uuid[]) AND q.withdrawn_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM task_answers a WHERE a.question_id = q.id)
+`
+
+type OpenAskersParams struct {
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+type OpenAskersRow struct {
+	TaskID pgtype.UUID
+	ByGrn  string
+}
+
+// Who asked each open question of the tasks given.
+func (q *Queries) OpenAskers(ctx context.Context, arg OpenAskersParams) ([]OpenAskersRow, error) {
+	rows, err := q.db.Query(ctx, openAskers, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OpenAskersRow
+	for rows.Next() {
+		var i OpenAskersRow
+		if err := rows.Scan(&i.TaskID, &i.ByGrn); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const partsSince = `-- name: PartsSince :many

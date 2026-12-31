@@ -20,20 +20,17 @@ func (s *Server) WithConnections(connections *connection.Service) *Server {
 	return s
 }
 
-// connectionCall authorizes the caller for action on the organization
-// and answers who they are.
-func (s *Server) connectionCall(r *http.Request, orgSlug apigen.Org, action string) (grn.GRN, error) {
+// connectionManager authorizes who changes a connection the
+// organization has, and answers who they are.
+func (s *Server) connectionManager(r *http.Request, orgSlug apigen.Org) (grn.GRN, error) {
 	if s.connections == nil {
 		return grn.GRN{}, connection.ErrNotConfigured
 	}
-	u, err := s.currentUser(r)
+	u, err := s.manager(r)
 	if err != nil {
 		return grn.GRN{}, err
 	}
-	if err := s.authorize(r, orgGRN(orgSlug), u, action); err != nil {
-		return grn.GRN{}, err
-	}
-	return u.GRN, nil
+	return u.GRN, s.authorize(r, orgGRN(orgSlug), u, org.ActionOrgUpdate)
 }
 
 // ListConnectionProviders answers the apps the deployment offers: none
@@ -86,9 +83,17 @@ func (s *Server) ListConnections(w http.ResponseWriter, r *http.Request, orgSlug
 	writeJSON(w, http.StatusOK, out)
 }
 
-// StartConnection answers where the person signs in to the app.
+// StartConnection answers where the person signs in to the app. It
+// connects nothing: CompleteConnection asks again and does.
 func (s *Server) StartConnection(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	user, err := s.connectionCall(r, orgSlug, org.ActionOrgUpdate)
+	if s.connections == nil {
+		writeError(w, connection.ErrNotConfigured)
+		return
+	}
+	u, err := s.currentUser(r)
+	if err == nil {
+		err = s.authorize(r, orgGRN(orgSlug), u, org.ActionOrgUpdate)
+	}
 	if err != nil {
 		writeError(w, err)
 		return
@@ -102,7 +107,7 @@ func (s *Server) StartConnection(w http.ResponseWriter, r *http.Request, orgSlug
 	if body.Scopes != nil {
 		scopes = *body.Scopes
 	}
-	location, err := s.connections.Start(r.Context(), orgGRN(orgSlug), user, body.Name, body.Provider, scopes)
+	location, err := s.connections.Start(r.Context(), orgGRN(orgSlug), u.GRN, body.Name, body.Provider, scopes)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -139,7 +144,7 @@ func (s *Server) CompleteConnection(w http.ResponseWriter, r *http.Request, para
 	default:
 		if err := s.authorizeOn(r, flow.Org, flow.Org, u, org.ActionOrgUpdate); err != nil {
 			result = "failed"
-		} else if _, err := s.connections.Finish(r.Context(), flow, params.State, *params.Code); err != nil {
+		} else if err := s.finishConnection(r, flow, params.State, *params.Code); err != nil {
 			// A provider's refusal or absence, or a refusal of the
 			// connection, is the person's to see on the console; anything
 			// else is garam's own failure.
@@ -154,9 +159,33 @@ func (s *Server) CompleteConnection(w http.ResponseWriter, r *http.Request, para
 	http.Redirect(w, r, "/console/orgs/"+url.PathEscape(flow.Org.Identifier)+"/connections?"+q.Encode(), http.StatusFound)
 }
 
+// finishConnection exchanges the code and keeps what it gave. A provider
+// may take long and takes a code once, so whether who connects may still
+// is asked again after it, and the write alone is held to that.
+func (s *Server) finishConnection(r *http.Request, flow connection.Flow, state, code string) error {
+	exchanged, err := s.connections.Exchange(r.Context(), flow, state, code)
+	if err != nil {
+		return err
+	}
+	err = s.heldTo(r, flow.Org, func(r *http.Request) error {
+		u, err := s.manager(r)
+		if err == nil {
+			err = s.authorizeOn(r, flow.Org, flow.Org, u, org.ActionOrgUpdate)
+		}
+		if err == nil {
+			_, err = s.connections.Keep(r.Context(), exchanged)
+		}
+		return err
+	})
+	if err != nil {
+		s.connections.Discard(r.Context(), exchanged, err)
+	}
+	return err
+}
+
 // DeleteConnection disconnects an app and forgets its tokens.
 func (s *Server) DeleteConnection(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, name apigen.ConnectionName) {
-	user, err := s.connectionCall(r, orgSlug, org.ActionOrgUpdate)
+	user, err := s.connectionManager(r, orgSlug)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -171,7 +200,7 @@ func (s *Server) DeleteConnection(w http.ResponseWriter, r *http.Request, orgSlu
 // PutConnectionAllowList sets which of the organization's bots may use
 // a connection.
 func (s *Server) PutConnectionAllowList(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, name apigen.ConnectionName) {
-	user, err := s.connectionCall(r, orgSlug, org.ActionOrgUpdate)
+	user, err := s.connectionManager(r, orgSlug)
 	if err != nil {
 		writeError(w, err)
 		return
