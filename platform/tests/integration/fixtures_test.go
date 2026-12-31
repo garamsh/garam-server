@@ -433,6 +433,8 @@ type currentDecisions struct {
 	held      chan struct{}
 	asked     []policydecision.Question
 	enforced  []policydecision.Question
+	// unprobed is the actions of the questions no probe asked.
+	unprobed []string
 }
 
 func newCurrentDecisions(p *pgxpool.Pool) *currentDecisions {
@@ -548,6 +550,9 @@ func (c *currentDecisions) Evaluate(ctx context.Context, q policydecision.Questi
 			c.asked = append(c.asked, q)
 		}
 		c.enforced = append(c.enforced, q)
+		if !policydecision.IsProbe(ctx) {
+			c.unprobed = append(c.unprobed, q.Action)
+		}
 	}
 	c.mu.Unlock()
 	if delegated {

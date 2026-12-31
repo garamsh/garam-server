@@ -6,14 +6,15 @@ import type { productsEn } from "./products.en";
 export const productsKo: Record<keyof typeof productsEn, string> = {
   "products.title": "제품",
   "products.pageTitle": "제품 — garam",
-  "products.new": "새 제품",
+  "products.new": "제품 만들기",
   "products.newTitle": "제품 만들기",
   "products.name": "이름",
   "products.manager": "담당",
   "products.create": "만들기",
   "products.dismiss": "취소",
   "products.pending": "만드는 중…",
-  "products.empty": "아직 제품이 없습니다.",
+  "products.empty": "제품 없음",
+  "products.emptyLine": "제품은 조직이 만들어 다른 사람에게 내놓는 것입니다.",
   "products.subject": "이 조직의 제품",
   "products.refused": "저장하지 못했습니다. 쓴 내용을 확인해 주세요.",
   "products.coverRefused":

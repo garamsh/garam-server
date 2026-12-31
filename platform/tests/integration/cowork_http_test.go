@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -28,6 +29,7 @@ import (
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	seatpg "github.com/garamsh/garam-server/platform/internal/seat/postgres"
+	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/grn"
@@ -49,6 +51,8 @@ type coworkHTTP struct {
 	orgs      *orgpg.Store
 	// api is the server, for a route a test configures.
 	api *api.Server
+	// db is the database, for a row no route writes.
+	db *pgxpool.Pool
 }
 
 func newCoworkHTTP(t *testing.T) *coworkHTTP {
@@ -77,7 +81,7 @@ func newCoworkHTTPOver(t *testing.T, keys *seal.Keyring) *coworkHTTP {
 		require.NoError(t, sessions.Create(ctx, token, authn.NewSession(who, time.Hour)))
 		h.tokens[name] = token
 	}
-	h.decisions, h.orgs = newCurrentDecisions(p), orgs
+	h.decisions, h.orgs, h.db = newCurrentDecisions(p), orgs, p
 	h.api = api.NewServer(users, orgs, botpg.NewExecutionStore(p), operatorpg.New(p), nil,
 		sessions, nil, nil, nil, nil, h.decisions,
 		cli.NewAuthorityService(p, newCurrentDecisions(p)),
@@ -85,7 +89,8 @@ func newCoworkHTTPOver(t *testing.T, keys *seal.Keyring) *coworkHTTP {
 		WithPolicyRelay(&listedPolicies{}).
 		WithCowork(h.store).
 		WithSkills(h.store).
-		WithSeats(seatpg.New(p, keySpace(t, p)))
+		WithSeats(seatpg.New(p, keySpace(t, p))).
+		WithTasks(taskpg.New(keySpace(t, p).Scoped(seal.Tasks)))
 	handler := apigen.HandlerWithOptions(h.api, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
 		Middlewares:      []apigen.MiddlewareFunc{api.Deprecations},

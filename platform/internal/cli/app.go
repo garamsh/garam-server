@@ -116,7 +116,7 @@ func withRegisteredApp(cmd *cobra.Command, raw string, do func(app.Lifecycle, *a
 		return err
 	}
 	defer pool.Close()
-	_, policies, closePolicies, err := dialPolicyClients(pool)
+	_, policies, closePolicies, err := dialPolicyClients()
 	if err != nil {
 		return err
 	}
@@ -126,5 +126,5 @@ func withRegisteredApp(cmd *cobra.Command, raw string, do func(app.Lifecycle, *a
 	if err != nil {
 		return err
 	}
-	return do(app.Lifecycle{Store: records, Policies: policies, BotTokens: botpg.New(pool)}, a)
+	return do(app.Lifecycle{Store: records, Policies: countedRelay(policies, pool), BotTokens: botpg.New(pool)}, a)
 }

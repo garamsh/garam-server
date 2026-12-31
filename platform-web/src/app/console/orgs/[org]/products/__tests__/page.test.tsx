@@ -121,7 +121,9 @@ describe("products section", () => {
     const row = link.closest('[data-slot="settings-row"]');
     expect(row).toHaveTextContent("1 open");
     expect(row).toHaveTextContent("Not in Store");
-    expect(screen.getByRole("button", { name: "New product" })).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Create product" }),
+    ).toBeVisible();
   });
 
   it.each([
@@ -229,7 +231,30 @@ describe("products section", () => {
       ProductsPage({ params: Promise.resolve({ org: "acme" }) }),
     );
 
-    expect(screen.queryByText("No product yet.")).not.toBeInTheDocument();
+    expect(screen.queryByText("No products")).not.toBeInTheDocument();
+  });
+
+  it("says what a product is, and offers making the first one alone", async () => {
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/products`, () =>
+        HttpResponse.json({ products: [] }),
+      ),
+      answerPermissionChecks(() => "allow"),
+    );
+    await renderServerComponent(
+      ProductsPage({ params: Promise.resolve({ org: "acme" }) }),
+    );
+
+    expect(screen.getByText("No products")).toBeVisible();
+    expect(
+      screen.getByText(
+        "A product is something your organization makes and offers to others.",
+      ),
+    ).toBeVisible();
+    expect(
+      screen.getAllByRole("button", { name: "Create product" }),
+    ).toHaveLength(1);
+    expect(screen.queryByText("0")).toBeNull();
   });
 
   it("lays the board out as a column per process", async () => {

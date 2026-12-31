@@ -16,7 +16,11 @@ owner=${1:?the user that owns the signing key}
 # files are whole.
 [ ! -e /keys/jwks.json ] || exit 0
 
-apk add --no-cache --quiet openssl
+# A mirror that does not answer is asked again.
+for wait in 2 5 10 0; do
+	apk add --no-cache --quiet openssl && break
+	sleep "$wait"
+done
 
 rm -f /keys/signing.pem
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 \

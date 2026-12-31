@@ -227,7 +227,7 @@ func rowToSession(row db.Session) (*authn.Session, error) {
 	return &authn.Session{User: g, CreatedAt: row.CreatedAt.Time, ExpiresAt: row.ExpiresAt.Time,
 		ID: uuid.UUID(row.ID.Bytes).String(), SignIn: uuid.UUID(signIn.Bytes).String(), Kind: authn.SessionKind(row.Kind), Name: row.Name.String,
 		RefreshExpiresAt: row.RefreshExpiresAt.Time, Key: row.CnfJkt.String, DeviceName: row.DeviceName.String,
-		LastUsedAt: row.LastUsedAt.Time}, nil
+		LastUsedAt: row.LastUsedAt.Time, SignedInBy: authn.SignInKind(row.SignedInBy.String)}, nil
 }
 
 // RefreshDevice spends a device session's refresh token for next, for

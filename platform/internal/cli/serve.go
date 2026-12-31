@@ -16,6 +16,7 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	accesslogpg "github.com/garamsh/garam-server/platform/internal/accesslog/postgres"
 	accountpg "github.com/garamsh/garam-server/platform/internal/account/postgres"
 	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/app"
@@ -65,8 +66,10 @@ import (
 	productpg "github.com/garamsh/garam-server/platform/internal/product/postgres"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seal"
+	sealpg "github.com/garamsh/garam-server/platform/internal/seal/postgres"
 	seatpg "github.com/garamsh/garam-server/platform/internal/seat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/skill"
+	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	teammailpg "github.com/garamsh/garam-server/platform/internal/teammail/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -79,6 +82,7 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 	"github.com/garamsh/garam/lib/pluginregistry"
+	"github.com/jackc/pgx/v5"
 )
 
 // newServeAPICommand constructs `garam serve api`: the OpenAPI HTTP
@@ -145,7 +149,7 @@ func serveAPI(cmd *cobra.Command) error {
 
 	// A user's delegated authority is the policy service's decision
 	// (ADR-0146), so a process without one does not start.
-	decisions, relay, closePolicy, err := dialPolicyClients(pool)
+	decisions, relay, closePolicy, err := dialPolicyClients()
 	if err != nil {
 		return err
 	}
@@ -390,7 +394,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithDeviceGrant(authnpg.NewDeviceStore(pool)).
 		WithIdentity(issuer).
 		WithBotRuns(botrunpg.New(pool)).
-		WithPolicyRelay(relay).
+		WithPolicyRelay(countedRelay(relay, pool)).
 		WithFence(fence).
 		WithApps(apps, apps, bots, bots, bots).
 		WithBotAvailability(bot.NewAvailabilityService(bots, apps, bot.AvailabilityConfig{Wakes: availabilityWakes})).
@@ -414,6 +418,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithTeamMail(teammail.NewService(teammailpg.New(pool, documents))).
 		WithPresenceStream(presenceBoard, presence.Beat, presence.Recheck).
 		WithCowork(documents).
+		WithTasks(taskpg.New(documents.Scoped(seal.Tasks))).
 		WithDraftKeys(documents).
 		WithSkills(documents).
 		WithLive(documents, liveFeed).
@@ -512,7 +517,8 @@ func serveAPI(cmd *cobra.Command) error {
 	}
 	defer stopDelivery()
 	srv.WithFeed(gate)
-	srv.WithChanges(orgchange.Recorder(pool))
+	srv.WithChanges(orgchange.Recorder(pool), orgchange.Numbers(pool))
+	srv.WithAccessLog(api.AccessLog{Store: accesslogpg.New(pool), Records: relay, Key: accessLogKey(documents.Scoped(seal.AccessPages))})
 	if err := countStartsRefusedFull(obs.registry, srv); err != nil {
 		return err
 	}
@@ -948,4 +954,17 @@ func googleProvider(ctx context.Context, cfg authn.GoogleConfig) (authn.Provider
 		return nil, errorx.Wrap(err, "google provider")
 	}
 	return p, nil
+}
+
+// accessLogKey answers the key an organization's access log seals its
+// page tokens by.
+func accessLogKey(keys *sealpg.ScopedKeys) func(context.Context, grn.GRN) (*seal.Page, error) {
+	return func(ctx context.Context, org grn.GRN) (*seal.Page, error) {
+		var page *seal.Page
+		err := keys.WithPages(ctx, "seal access log page", func(_ pgx.Tx, pages seal.PageKeys) (err error) {
+			page, err = pages.Write(ctx, seal.Owner{GRN: org.String()}, org.String())
+			return err
+		})
+		return page, err
+	}
 }

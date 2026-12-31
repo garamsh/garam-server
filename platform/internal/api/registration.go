@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/botlook"
@@ -119,7 +120,7 @@ func (s *Server) RequestBotRegistration(w http.ResponseWriter, r *http.Request, 
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, registeredBotToAPI(b, true))
+	s.writeRegisteredBot(w, r, http.StatusCreated, b)
 }
 
 // ListRegisteredBots answers the organization's active registered bots
@@ -143,7 +144,7 @@ func (s *Server) ListRegisteredBots(w http.ResponseWriter, r *http.Request, orgS
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, registeredBotsToAPI(bots))
+	s.writeRegisteredBots(w, r, bots)
 }
 
 // ListBotRegistrations answers the registrations whose bot the caller
@@ -166,7 +167,7 @@ func (s *Server) ListBotRegistrations(w http.ResponseWriter, r *http.Request, or
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, registeredBotsToAPI(bots))
+	s.writeRegisteredBots(w, r, bots)
 }
 
 // reasonUpdateNeeded is the reason of an answer this version of the app
@@ -203,7 +204,7 @@ func (s *Server) GetBotRegistration(w http.ResponseWriter, r *http.Request, orgS
 		writeRegistrationGone(w, registration.StateEnded)
 		return
 	}
-	writeJSON(w, http.StatusOK, registeredBotToAPI(*b, true))
+	s.writeRegisteredBot(w, r, http.StatusOK, *b)
 }
 
 // writeRegistrationReadError answers err as every route does, except
@@ -264,7 +265,7 @@ func (s *Server) ReviseBotSoul(w http.ResponseWriter, r *http.Request, orgSlug a
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, registeredBotToAPI(updated, true))
+	s.writeRegisteredBot(w, r, http.StatusOK, updated)
 }
 
 // ApproveBotRegistration accepts a member's offer, as the SOUL
@@ -302,7 +303,7 @@ func (s *Server) ApproveBotRegistration(w http.ResponseWriter, r *http.Request, 
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, registeredBotToAPI(approved, true))
+	s.writeRegisteredBot(w, r, http.StatusOK, approved)
 }
 
 // EndBotRegistration ends a registration, which the organization keeps
@@ -358,7 +359,7 @@ func (s *Server) SetBotIsolation(w http.ResponseWriter, r *http.Request, orgSlug
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, registeredBotToAPI(updated, true))
+	s.writeRegisteredBot(w, r, http.StatusOK, updated)
 }
 
 // SetBotAI records which AI the owner's desktop says runs the bot,
@@ -389,7 +390,7 @@ func (s *Server) SetBotAI(w http.ResponseWriter, r *http.Request, orgSlug apigen
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, registeredBotToAPI(updated, true))
+	s.writeRegisteredBot(w, r, http.StatusOK, updated)
 }
 
 // SetBotLook records how the owner's desktop draws the bot, for a
@@ -427,7 +428,7 @@ func (s *Server) SetBotLook(w http.ResponseWriter, r *http.Request, orgSlug apig
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, registeredBotToAPI(updated, true))
+	s.writeRegisteredBot(w, r, http.StatusOK, updated)
 }
 
 // aiOf reads which AI a PC says runs a bot. A member sent empty is
@@ -496,7 +497,39 @@ func (s *Server) ListMyBotReplies(w http.ResponseWriter, r *http.Request, params
 	writeJSON(w, http.StatusOK, out)
 }
 
-func registeredBotToAPI(b registration.Bot, withSoul bool) apigen.RegisteredBot {
+// writeRegisteredBot answers b with its soul.
+func (s *Server) writeRegisteredBot(w http.ResponseWriter, r *http.Request, status int, b registration.Bot) {
+	since, err := s.runsBegunSince(r.Context(), b)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, status, registeredBotToAPI(b, true, since))
+}
+
+func (s *Server) writeRegisteredBots(w http.ResponseWriter, r *http.Request, bots []registration.Bot) {
+	since, err := s.runsBegunSince(r.Context(), bots...)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, registeredBotsToAPI(bots, since))
+}
+
+// runsBegunSince answers since when each of the bots had a run begun by
+// its owner (ADR-0475 decision 3).
+func (s *Server) runsBegunSince(ctx context.Context, bots ...registration.Bot) (map[grn.GRN]time.Time, error) {
+	if s.runs == nil || len(bots) == 0 {
+		return nil, nil
+	}
+	names := make([]grn.GRN, 0, len(bots))
+	for _, b := range bots {
+		names = append(names, b.GRN)
+	}
+	return s.runs.Since(ctx, names)
+}
+
+func registeredBotToAPI(b registration.Bot, withSoul bool, since map[grn.GRN]time.Time) apigen.RegisteredBot {
 	out := apigen.RegisteredBot{
 		Grn: b.GRN.String(), Name: b.Name,
 		State:     apigen.RegisteredBotState(b.State),
@@ -512,6 +545,9 @@ func registeredBotToAPI(b registration.Bot, withSoul bool) apigen.RegisteredBot 
 	if b.Isolation != "" {
 		isolation := apigen.BotIsolation(b.Isolation)
 		out.Isolation = &isolation
+	}
+	if at, ok := since[b.GRN]; ok {
+		out.NamesRunsSince = &at
 	}
 	if !b.DecidedAt.IsZero() {
 		out.DecidedAt = &b.DecidedAt
@@ -532,10 +568,10 @@ func registeredBotToAPI(b registration.Bot, withSoul bool) apigen.RegisteredBot 
 	return out
 }
 
-func registeredBotsToAPI(bots []registration.Bot) apigen.RegisteredBotList {
+func registeredBotsToAPI(bots []registration.Bot, since map[grn.GRN]time.Time) apigen.RegisteredBotList {
 	out := apigen.RegisteredBotList{Bots: make([]apigen.RegisteredBot, 0, len(bots))}
 	for _, b := range bots {
-		out.Bots = append(out.Bots, registeredBotToAPI(b, false))
+		out.Bots = append(out.Bots, registeredBotToAPI(b, false, since))
 	}
 	return out
 }

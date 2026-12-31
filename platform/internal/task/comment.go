@@ -35,10 +35,11 @@ func (s State) CheckComment(by Actor, body string) error {
 		return err
 	}
 	parties := s.Head.Parties()
-	for _, who := range rules.Mentions(body) {
-		if err := by.mayBring(who, parties); err != nil {
+	mentioned := rules.Mentions(body)
+	for _, who := range mentioned {
+		if err := by.MayBring(who, parties); err != nil {
 			return err
 		}
 	}
-	return nil
+	return by.admit(parties, mentioned...)
 }

@@ -35,16 +35,21 @@ func dialPolicyDecisions() (policydecision.Service, func(), error) {
 
 // dialPolicyClients connects, over one connection, the decision client
 // and the client that relays an organization's role links, guardrails
-// and permits to the policy service (ADR-0169), each write counted in
-// pool (ADR-0473). The returned function closes the connection.
-func dialPolicyClients(pool *pgxpool.Pool) (policydecision.Service, policyrelay.Service, func(), error) {
+// and permits to the policy service (ADR-0169). The returned function
+// closes the connection.
+func dialPolicyClients() (policydecision.Service, *policyrelaygrpc.Client, func(), error) {
 	conn, err := dialPolicyConn()
 	if err != nil {
 		return nil, nil, nil, err
 	}
 	client := policyv1.NewPolicyServiceClient(conn)
-	return policydecisiongrpc.New(client), orgfence.Counted(policyrelaygrpc.New(client), newOrgFences(pool)),
+	return policydecisiongrpc.New(client), policyrelaygrpc.New(client),
 		func() { _ = conn.Close() }, nil
+}
+
+// countedRelay is relay with every write counted in pool (ADR-0473).
+func countedRelay(relay policyrelay.Service, pool *pgxpool.Pool) policyrelay.Service {
+	return orgfence.Counted(relay, newOrgFences(pool))
 }
 
 // newOrgFences keeps how often each organization was changed. A write of
