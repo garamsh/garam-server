@@ -229,6 +229,23 @@ func TestOrgSkills_TheTextIsRefusedAtTheApplication(t *testing.T) {
 	assert.Equal(t, http.StatusCreated, status, out)
 }
 
+// The log says what a skill's switch was and became, at its
+// application and at each change of it (ADR-0473 decision 9).
+func TestOrgSkills_TheLogSaysHowTheSwitchWas(t *testing.T) {
+	h := newCoworkHTTP(t)
+	id, at := h.written("Refunds", "When money is asked back.\n")
+	status, out := h.apply("ada", id, at, 0, skillsAll)
+	require.Equal(t, http.StatusCreated, status, out)
+	status, out = h.change("ada", id, map[string]any{"on": false})
+	require.Equal(t, http.StatusOK, status, out)
+
+	var lines []string
+	require.NoError(t, connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), nil).QueryRow(context.Background(), `
+		SELECT array_agg(concat_ws(' ', event, coalesce(before ->> 'on', '-'), after ->> 'on') ORDER BY id)
+		FROM org_changes WHERE item = $1 AND event IN ('skill_applied', 'skill_changed')`, id).Scan(&lines))
+	assert.Equal(t, []string{"skill_applied - true", "skill_changed true false"}, lines)
+}
+
 // on makes count skills that are on, and more that are applied to
 // nothing yet, each on a page written once.
 func (h *coworkHTTP) on(count, more int) (on, others []string) {

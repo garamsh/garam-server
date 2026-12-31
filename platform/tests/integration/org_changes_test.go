@@ -23,15 +23,23 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/api"
+	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
+	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
 	"github.com/garamsh/garam-server/platform/internal/cli"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
+	"github.com/garamsh/garam-server/platform/internal/dpop"
+	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
+	"github.com/garamsh/garam-server/platform/internal/identity"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
+	productpg "github.com/garamsh/garam-server/platform/internal/product/postgres"
+	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
+	"github.com/garamsh/garam-server/platform/internal/signer"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/grn"
@@ -192,6 +200,127 @@ func TestOrgChanges_ASkillMadeIsALine(t *testing.T) {
 	assert.Equal(t, []string{"createOrgSkill skills grn:someone " + made.ID}, rows)
 }
 
+// Of rows a write deletes and inserts again, a line says what came and
+// what went, and there is none of what stayed.
+func TestOrgChanges_ASetSaysWhatCameAndWent(t *testing.T) {
+	ctx := context.Background()
+	pool(t)
+	p := connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), func(cfg *pgxpool.Config) { cfg.PrepareConn = orgchange.Prepare })
+	execSQL(t, p, `INSERT INTO orgs (grn, name, created_at, updated_at) VALUES ('grn:acme', 'acme', now(), now())`)
+	replace := func(request string, repositories ...string) {
+		t.Helper()
+		rctx := orgchange.With(ctx, orgchange.Act{Operation: "putPlugins", Kind: "organization",
+			Tables: []string{"plugin_references"}, Request: request})
+		orgchange.By(rctx, orgchange.Person, "grn:someone", "")
+		tx, err := p.Begin(rctx)
+		require.NoError(t, err)
+		defer func() { _ = tx.Rollback(rctx) }()
+		_, err = tx.Exec(rctx, `DELETE FROM plugin_references WHERE org_grn = 'grn:acme'`)
+		require.NoError(t, err)
+		for i, repository := range repositories {
+			_, err = tx.Exec(rctx, `INSERT INTO plugin_references (org_grn, repository, position) VALUES ('grn:acme', $1, $2)`,
+				repository, i)
+			require.NoError(t, err)
+		}
+		require.NoError(t, tx.Commit(rctx))
+	}
+	replace("r1", "kept", "removed")
+	replace("r2", "kept", "added")
+
+	var lines []string
+	require.NoError(t, p.QueryRow(ctx, `SELECT array_agg(concat_ws(' ', request_id, item,
+			coalesce(before ->> 'state', '-'), coalesce(after ->> 'state', '-')) ORDER BY request_id, item)
+		FROM org_changes WHERE kind = 'organization' AND request_id IN ('r1', 'r2')`).Scan(&lines))
+	assert.Equal(t, []string{"r1 kept - present", "r1 removed - present", "r2 added - present", "r2 removed present -"}, lines)
+}
+
+// An invitation a request makes and takes back leaves no line, and one
+// a person revokes is that person's act, though it had expired.
+func TestOrgChanges_InvitationsSayWhatHappened(t *testing.T) {
+	ctx := context.Background()
+	pool(t)
+	p := connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), func(cfg *pgxpool.Config) { cfg.PrepareConn = orgchange.Prepare })
+	execSQL(t, p, `INSERT INTO orgs (grn, name, created_at, updated_at) VALUES ('grn:acme', 'acme', now(), now())`)
+	require.NoError(t, userpg.New(p).Create(ctx, user.New(grn.New(grn.RootOwner, user.ServiceType, "ada"), "Ada")))
+	invite := func(ctx context.Context, token, lasts string) {
+		t.Helper()
+		_, err := p.Exec(ctx, `INSERT INTO invitations (token_hash, org_grn, role, created_by, created_at, expires_at)
+			VALUES ($1, 'grn:acme', 'member', $2, now(), now() + $3::interval)`,
+			token, grn.New(grn.RootOwner, user.ServiceType, "ada").String(), lasts)
+		require.NoError(t, err)
+	}
+	remove := func(ctx context.Context, token string) {
+		t.Helper()
+		_, err := p.Exec(ctx, `DELETE FROM invitations WHERE token_hash = $1`, token)
+		require.NoError(t, err)
+	}
+	as := func(operation, request string) context.Context {
+		rctx := orgchange.With(ctx, orgchange.Act{Operation: operation, Kind: "members",
+			Tables: []string{"invitations"}, Request: request})
+		orgchange.By(rctx, orgchange.Person, "grn:someone", "")
+		return rctx
+	}
+	create := as("createInvitation", "r1")
+	invite(create, "taken-back", "1 hour")
+	remove(create, "taken-back")
+	invite(ctx, "lapsed", "-1 hour")
+	remove(as("revokeInvitation", "r2"), "lapsed")
+
+	var lines []string
+	require.NoError(t, p.QueryRow(ctx, `SELECT array_agg(concat_ws(' ', coalesce(operation, event), actor_kind) ORDER BY id)
+		FROM org_changes WHERE kind = 'members' AND (request_id IN ('r1', 'r2') OR event = 'invitation_expired')`).Scan(&lines))
+	assert.Equal(t, []string{"revokeInvitation person"}, lines)
+}
+
+// An organization is deleted with its lines, and each deleted line is
+// looked for among those that name it as its undoing: without an index
+// that reads the whole table once a line.
+func TestOrgChanges_AReferenceToALineIsIndexed(t *testing.T) {
+	var unindexed []string
+	require.NoError(t, pool(t).QueryRow(context.Background(), `
+		SELECT coalesce(array_agg(c.conname::text), '{}') FROM pg_constraint c
+		WHERE c.contype = 'f' AND c.confrelid = 'org_changes'::regclass
+			AND NOT EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = c.conrelid AND i.indkey[0] = c.conkey[1])`).Scan(&unindexed))
+	assert.Empty(t, unindexed)
+}
+
+// An invitation accepted by the release before while the migration runs
+// does not deadlock with it: the two take their locks in one order.
+func TestMigrate_OrgChangesWaitsForAnInvitationBeingAccepted(t *testing.T) {
+	const schema = "migrate_org_changes_lock_test"
+	ctx := context.Background()
+	databaseURL := isolatedSchema(t, pool(t), schema)
+	m, err := migrate.New("file://"+migrationsDir(t), databaseURL)
+	require.NoError(t, err)
+	t.Cleanup(func() { _, _ = m.Close() })
+	require.NoError(t, m.Migrate(orgChangesMigration))
+	require.NoError(t, m.Steps(-1))
+	p := connect(t, databaseURL, nil)
+	execSQL(t, p, `INSERT INTO orgs (grn, name, created_at, updated_at) VALUES ('grn:old', 'old', now(), now())`)
+	ada := grn.New(grn.RootOwner, user.ServiceType, "ada").String()
+	require.NoError(t, userpg.New(p).Create(ctx, user.New(grn.New(grn.RootOwner, user.ServiceType, "ada"), "Ada")))
+	execSQL(t, p, `INSERT INTO invitations (token_hash, org_grn, role, created_by, created_at, expires_at)
+		VALUES ('t', 'grn:old', 'member', $1, now(), now() + interval '1 hour')`, ada)
+
+	accept, err := p.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = accept.Rollback(ctx) }()
+	_, err = accept.Exec(ctx, `UPDATE invitations SET accepted_by = $1, accepted_at = now() WHERE token_hash = 't'`, ada)
+	require.NoError(t, err)
+	migrated := make(chan error, 1)
+	go func() { migrated <- m.Steps(1) }()
+	require.Eventually(t, func() bool {
+		var waiting bool
+		require.NoError(t, p.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
+			JOIN pg_namespace n ON n.oid = c.relnamespace WHERE NOT l.granted AND n.nspname = $1)`, schema).Scan(&waiting))
+		return waiting
+	}, 4*time.Second, 10*time.Millisecond, "the migration waits for the acceptance")
+	_, err = accept.Exec(ctx, `INSERT INTO org_members (org_grn, user_grn, role, created_at) VALUES ('grn:old', $1, 'member', now())`, ada)
+	require.NoError(t, err)
+	require.NoError(t, accept.Commit(ctx))
+	require.NoError(t, <-migrated)
+}
+
 // Every write a request makes of an organization names the caller, over
 // the server's own routes, on a database that refuses a write nobody is
 // named for. A route that changes what it is asked to is one line, with
@@ -251,7 +380,8 @@ func TestOrgChanges_ARequestNamesItsCaller(t *testing.T) {
 	ops := "/v1/orgs/acme/groups/" + group.Grn[strings.LastIndex(group.Grn, "/")+1:]
 	do("POST", ops+"/members", `{"memberGrn": "`+bob.String()+`"}`)
 	do("DELETE", ops+"/members/"+url.PathEscape(bob.String()), "")
-	do("POST", "/v1/orgs/acme/projects", `{"name": "site"}`)
+	// A field the contract does not name is not kept, and fails nothing.
+	do("POST", "/v1/orgs/acme/projects", `{"name": "site", "x\u0000": 1, "아무": 2}`)
 	do("PATCH", "/v1/orgs/acme/members/"+url.PathEscape(bob.String()), `{"role": "admin"}`)
 	do("DELETE", "/v1/orgs/acme/members/"+url.PathEscape(bob.String()), "")
 
@@ -265,6 +395,9 @@ func TestOrgChanges_ARequestNamesItsCaller(t *testing.T) {
 		require.NoError(t, rows.Scan(&operation, &kind, &actor, &changed))
 		assert.Equal(t, []string{"person", ada.String()}, []string{kind, actor}, operation)
 		operations = append(operations, operation)
+		if operation == "createProject" {
+			assert.Equal(t, []string{"name"}, changed)
+		}
 		if operation == "updateOrgMember" {
 			assert.Equal(t, []string{"role"}, changed)
 		}
@@ -275,14 +408,96 @@ func TestOrgChanges_ARequestNamesItsCaller(t *testing.T) {
 		"createProject", "updateOrgMember", "removeOrgMember",
 	}, operations)
 
-	// What no one is named for is counted.
+	// What no one is named for is counted, but not what was carried
+	// from the tables before org_changes, which never named them.
+	_, err = fixtures.Exec(ctx, `INSERT INTO org_changes (org_grn, actor_kind, event, kind, old_id)
+		VALUES ($1, 'unknown', 'changed', 'groups', -1)`, acme.String())
+	require.NoError(t, err)
 	registry := prometheus.NewRegistry()
 	require.NoError(t, orgchange.RegisterMetrics(registry, fixtures))
 	var unknown int
-	require.NoError(t, fixtures.QueryRow(ctx, `SELECT count(*) FROM org_changes WHERE actor_kind = 'unknown'`).Scan(&unknown))
+	require.NoError(t, fixtures.QueryRow(ctx, `SELECT count(*) FROM org_changes WHERE actor_kind = 'unknown' AND NOT carried`).Scan(&unknown))
 	require.Positive(t, unknown)
 	assert.NoError(t, testutil.GatherAndCompare(registry, strings.NewReader(
 		"# HELP "+orgchange.UnknownActorMetric+" Rows of org_changes that name nobody as having made the change.\n"+
 			"# TYPE "+orgchange.UnknownActorMetric+" gauge\n"+
 			orgchange.UnknownActorMetric+" "+strconv.Itoa(unknown)+"\n"), orgchange.UnknownActorMetric))
+}
+
+// A write made with a registered bot's credential or its delegated
+// token is the bot's, and the line says whose bot it is (ADR-0473
+// decision 9).
+func TestOrgChanges_ABotsRequestNamesTheBotAndItsOwner(t *testing.T) {
+	ctx := context.Background()
+	fixtures := pool(t)
+	shipped, err := cli.PoolConfig(os.Getenv("GARAM_TEST_DATABASE_URL"))
+	require.NoError(t, err)
+	strict := connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), func(cfg *pgxpool.Config) {
+		cfg.PrepareConn = shipped.PrepareConn
+		cfg.ConnConfig.RuntimeParams["garam.require_actor"] = "on"
+	})
+	w := newRegistrationWorld(t, "botchange")
+	b := activeRegistration(t, w, w.owner)
+	credential := issue(t, w, b)
+
+	decisions := newCurrentDecisions(strict)
+	decisions.permit(b.GRN, org.ActionProductManage)
+	decisions.permit(w.owner, org.ActionProductManage)
+	regs := registrationpg.New(strict, keySpace(t, fixtures))
+	orgs, records := orgpg.New(strict), botrecordpg.New(strict)
+	issuer, err := identity.NewIssuer(delegatedIdentifier, delegatedKey(t),
+		deskOrStored{deskSessions{owner: w.owner}, authnpg.NewSessionStore(fixtures)}, nil,
+		identity.WithDPoP(dpop.NewVerifier(dpoptest.NewStore(nil), nil)),
+		identity.WithBotOwners(regs, orgs, records), identity.WithDevices(apppg.New(fixtures)),
+		identity.WithPlacedBots(botpg.New(fixtures)))
+	require.NoError(t, err)
+	srv := api.NewServer(userpg.New(strict), orgs, botpg.NewExecutionStore(strict), operatorpg.New(strict), nil,
+		authnpg.NewSessionStore(strict), nil, nil, nil, nil, decisions,
+		cli.NewAuthorityService(strict, decisions),
+		api.Config{SessionTTL: time.Hour, TokenURL: "https://machine.garam.test/oauth/token"}).
+		WithRegistrations(regs).
+		WithBotRecords(records, botpg.New(strict)).
+		WithIdentity(issuer).
+		WithProducts(productpg.New(strict))
+	server := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
+		ErrorHandlerFunc: api.BindingError,
+		Middlewares:      cli.APIMiddlewares(func(next http.Handler) http.Handler { return next }),
+	}))
+	t.Cleanup(server.Close)
+
+	const path = "/v1/orgs/botchange/products"
+	create := func(name string, authenticate func(*http.Request)) {
+		t.Helper()
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, server.URL+path,
+			strings.NewReader(`{"name": "`+name+`", "manager": "`+w.owner.String()+`"}`))
+		require.NoError(t, err)
+		req.Header.Set("Content-Type", "application/json")
+		authenticate(req)
+		res, err := server.Client().Do(req)
+		require.NoError(t, err)
+		defer func() { _ = res.Body.Close() }()
+		answer, err := io.ReadAll(res.Body)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusCreated, res.StatusCode, "%s", answer)
+	}
+	create("Widget", func(req *http.Request) { req.Header.Set("Authorization", "Bearer "+credential.Token) })
+	create("Gadget", func(req *http.Request) {
+		key := dpoptest.NewKey(t)
+		issued, err := issuer.IssueDelegation(ctx, identity.Delegation{
+			Owner: w.owner, Bot: b.GRN, Scope: []string{org.ActionProductManage},
+			ClientID: "grn:botchange/iam/instance/one", SessionID: "sid-desk",
+			Audience: delegatedIdentifier, KeyThumbprint: key.Thumbprint(t), Lifetime: signer.MaxDelegationLifetime,
+		})
+		require.NoError(t, err)
+		req.Header.Set("Authorization", dpop.TokenType+" "+issued.Token)
+		claims := dpoptest.Claims(http.MethodPost, delegatedIdentifier+path, time.Now())
+		claims["ath"] = dpop.TokenHash(issued.Token)
+		req.Header.Set(dpop.Header, key.Sign(t, key.Header(t), claims))
+	})
+
+	var rows []string
+	require.NoError(t, fixtures.QueryRow(ctx, `SELECT array_agg(concat_ws(' ', item_name, actor_kind, actor_grn, owner_grn) ORDER BY id)
+		FROM org_changes WHERE org_grn = $1 AND operation = 'createProduct'`, w.org.String()).Scan(&rows))
+	by := " bot " + b.GRN.String() + " " + w.owner.String()
+	assert.Equal(t, []string{"Widget" + by, "Gadget" + by}, rows)
 }

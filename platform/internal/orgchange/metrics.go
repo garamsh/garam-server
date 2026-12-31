@@ -11,7 +11,8 @@ import (
 )
 
 // UnknownActorMetric is how many rows of org_changes name nobody as
-// having made the change.
+// having made the change, those brought from the earlier tables left
+// out.
 const UnknownActorMetric = "garam_org_changes_unknown_actor_rows"
 
 // scrapeTimeout bounds the count of one scrape.
@@ -43,7 +44,7 @@ func (c *collector) Collect(ch chan<- prometheus.Metric) {
 	ctx, cancel := context.WithTimeout(context.Background(), scrapeTimeout)
 	defer cancel()
 	var n int64
-	if err := c.pool.QueryRow(ctx, "SELECT count(*) FROM org_changes WHERE actor_kind = 'unknown'").Scan(&n); err != nil {
+	if err := c.pool.QueryRow(ctx, "SELECT count(*) FROM org_changes WHERE actor_kind = 'unknown' AND NOT carried").Scan(&n); err != nil {
 		ch <- prometheus.NewInvalidMetric(c.rows, err)
 		return
 	}

@@ -10,9 +10,13 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
+
+	"go.yaml.in/yaml/v3"
 
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
+	garamapi "github.com/garamsh/garam/api"
 )
 
 type recordedOperation struct {
@@ -38,7 +42,7 @@ func RecordChanges(next http.Handler) http.Handler {
 				writeError(w, err)
 				return
 			}
-			act = orgchange.Act{Operation: op.id, Kind: op.kind, Tables: op.tables, Request: id, Changed: bodyFields(r)}
+			act = orgchange.Act{Operation: op.id, Kind: op.kind, Tables: op.tables, Request: id, Changed: bodyFields(r, op.id)}
 			if org := r.PathValue("org"); org != "" {
 				act.Org = orgGRN(org).String()
 				if id := r.PathValue("bot"); id != "" && slices.Contains(op.tables, "bot_declarations") {
@@ -50,14 +54,20 @@ func RecordChanges(next http.Handler) http.Handler {
 	})
 }
 
-// bodyFields is the names of the fields of the JSON object r carries,
-// and nothing of their values; r's body reads as it did. A body that
-// is not one object names none.
-func bodyFields(r *http.Request) []string {
-	if r.Body == nil || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+// mostBody is the most of a body that is read for its fields' names.
+const mostBody = 1 << 20
+
+// bodyFields is the fields of the contract's request body for operation
+// that r's JSON object carries, and nothing of their values; r's body
+// reads as it did. A name the contract does not give, which is whatever
+// the sender made up, is left out, and so is a body that is not one
+// object.
+func bodyFields(r *http.Request, operation string) []string {
+	known := requestFields()[operation]
+	if len(known) == 0 || r.Body == nil || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
 		return nil
 	}
-	body, err := io.ReadAll(r.Body)
+	body, err := io.ReadAll(io.LimitReader(r.Body, mostBody))
 	rest := r.Body
 	r.Body = struct {
 		io.Reader
@@ -70,7 +80,77 @@ func bodyFields(r *http.Request) []string {
 	if json.Unmarshal(body, &fields) != nil {
 		return nil
 	}
-	return slices.Sorted(maps.Keys(fields))
+	return slices.DeleteFunc(slices.Sorted(maps.Keys(fields)), func(name string) bool { return !known[name] })
+}
+
+// contractSchema is as much of a schema of the contract as names the
+// fields of an object.
+type contractSchema struct {
+	Ref        string               `yaml:"$ref"`
+	Properties map[string]yaml.Node `yaml:"properties"`
+	AllOf      []contractSchema     `yaml:"allOf"`
+	OneOf      []contractSchema     `yaml:"oneOf"`
+	AnyOf      []contractSchema     `yaml:"anyOf"`
+}
+
+// requestFields is, for each operation of the contract, the fields of
+// its JSON request body.
+var requestFields = sync.OnceValue(func() map[string]map[string]bool {
+	var spec struct {
+		Paths      map[string]map[string]yaml.Node `yaml:"paths"`
+		Components struct {
+			Schemas       map[string]contractSchema `yaml:"schemas"`
+			RequestBodies map[string]contractBody   `yaml:"requestBodies"`
+		} `yaml:"components"`
+	}
+	if err := yaml.Unmarshal(garamapi.OpenAPI, &spec); err != nil {
+		slog.Error("the contract's request fields are not read", slog.String("error", err.Error()))
+		return nil
+	}
+	var add func(into map[string]bool, s contractSchema, depth int)
+	add = func(into map[string]bool, s contractSchema, depth int) {
+		if depth > 8 {
+			return
+		}
+		if name, ok := strings.CutPrefix(s.Ref, "#/components/schemas/"); ok {
+			add(into, spec.Components.Schemas[name], depth+1)
+		}
+		for name := range s.Properties {
+			into[name] = true
+		}
+		for _, part := range slices.Concat(s.AllOf, s.OneOf, s.AnyOf) {
+			add(into, part, depth+1)
+		}
+	}
+	out := map[string]map[string]bool{}
+	for _, path := range spec.Paths {
+		for _, node := range path {
+			var op struct {
+				OperationID string       `yaml:"operationId"`
+				RequestBody contractBody `yaml:"requestBody"`
+			}
+			// A path's parameters stand beside its operations and are
+			// none.
+			if node.Decode(&op) != nil || op.OperationID == "" {
+				continue
+			}
+			body := op.RequestBody
+			if name, ok := strings.CutPrefix(body.Ref, "#/components/requestBodies/"); ok {
+				body = spec.Components.RequestBodies[name]
+			}
+			fields := map[string]bool{}
+			add(fields, body.Content["application/json"].Schema, 0)
+			out[op.OperationID] = fields
+		}
+	}
+	return out
+})
+
+type contractBody struct {
+	Ref     string `yaml:"$ref"`
+	Content map[string]struct {
+		Schema contractSchema `yaml:"schema"`
+	} `yaml:"content"`
 }
 
 // WithChanges sets where a change that writes no table of the

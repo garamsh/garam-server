@@ -18,6 +18,7 @@ import (
 // recorded as unknown.
 const (
 	Person = "person"
+	Bot    = "bot"
 	Garam  = "garam"
 )
 
@@ -38,6 +39,7 @@ type Act struct {
 	Item      string   `json:"item,omitempty"`
 	Actor     string   `json:"actor,omitempty"`
 	ActorKind string   `json:"actorKind,omitempty"`
+	Owner     string   `json:"owner,omitempty"`
 	Session   string   `json:"session,omitempty"`
 	Request   string   `json:"request,omitempty"`
 	Changed   []string `json:"changed,omitempty"`
@@ -67,7 +69,7 @@ func By(ctx context.Context, kind, actor, session string) {
 	if c, ok := ctx.Value(key{}).(*cell); ok {
 		c.mu.Lock()
 		defer c.mu.Unlock()
-		c.act.ActorKind, c.act.Actor, c.act.Session = kind, actor, session
+		c.act.ActorKind, c.act.Actor, c.act.Owner, c.act.Session = kind, actor, "", session
 	}
 }
 
@@ -81,6 +83,15 @@ func Requested(ctx context.Context) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.act.Operation != ""
+}
+
+// ByBot names a bot as who is acting under ctx, and its owner.
+func ByBot(ctx context.Context, bot, owner string) {
+	if c, ok := ctx.Value(key{}).(*cell); ok {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.act.ActorKind, c.act.Actor, c.act.Owner, c.act.Session = Bot, bot, owner, ""
+	}
 }
 
 // setting is the value of the database setting for ctx, empty where

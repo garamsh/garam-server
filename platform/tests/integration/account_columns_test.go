@@ -181,7 +181,7 @@ task_moves: by_grn said
 task_people: who_grn
 task_questions: by_grn said
 tasks: head text
-org_changes: actor_grn owner_grn asked_by item member_grn
+org_changes: actor_grn owner_grn asked_by item member_grn made
 `
 
 // columnsOfNobody say nothing of a person: they name an organization, a

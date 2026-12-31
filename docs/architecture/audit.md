@@ -112,9 +112,14 @@ that every record of it names the bot's GRN and never a person's:
 
 - **`org_changes` holds a row for each managing write, in its
   transaction:** who acted, the operation or the event, the thing, the
-  names of the fields sent, and a role, a place, a state and a switch
-  before and after. No secret, e-mail address or text is in it. It is
-  kept as long as the organization.
+  names of the fields sent that the contract's request has, and a role,
+  a place, a state and a switch before and after. No secret, e-mail
+  address or text is in it. It is kept as long as the organization. Of
+  what a write deletes and inserts again, the plugin references and a
+  seat's teams and rights, a row says what came and what went. What one
+  request makes and takes back leaves no row.
+- **A bot's write names the bot and its owner**, by its credential and
+  by its delegated token.
 - **Erasing an account takes its person's names out of the rows.** A
   row of a bot they owned loses the bot's name, and a row of a change
   they made loses the sign-in it was made with. The GRNs stay.
@@ -128,15 +133,15 @@ that every record of it names the bot's GRN and never a person's:
   fails on a write of an organization that says neither that it is
   recorded nor why not.
 - **A change whose actor no one set is written as not known** and does
-  not fail for it. `garam_org_changes_unknown_actor_rows` counts them.
-  A database set with `garam.require_actor = on`, as a test's is,
+  not fail for it. `garam_org_changes_unknown_actor_rows` counts them,
+  without the rows carried from the four earlier tables. A database set with `garam.require_actor = on`, as a test's is,
   refuses the write.
 - **The four earlier tables are kept in step for one release**
   (`000256_org_changes.up.sql`): servers write and read `org_changes`
   alone, a row the release before writes to one of the four is carried
   over, and a row of a kind the four hold is written to them as well.
-- **Decided, not built:** a bot as the actor, with its owner and who
-  asked it. `listAccessLog` answers the table with the policy
+- **Decided, not built:** who asked a bot to make a change.
+  `listAccessLog` answers the table with the policy
   service's writes and denials and with the openings of members' bots,
   newest first, by who, kind, result and period. It asks
   `iam:audit.read`, and `iam:bot.register` for the openings; a name the

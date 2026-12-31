@@ -277,15 +277,19 @@ func (q *Queries) InsertSkillCreated(ctx context.Context, pageID pgtype.UUID) er
 }
 
 const insertSkillEvent = `-- name: InsertSkillEvent :exec
-INSERT INTO org_changes (org_grn, event, kind, item, after)
-VALUES ($1, 'skill_' || $2::text, 'skills', $3::uuid::text, jsonb_build_object('version', $4::integer))
+INSERT INTO org_changes (org_grn, event, kind, item, before, after)
+VALUES ($1, 'skill_' || $2::text, 'skills', $3::uuid::text,
+    nullif(jsonb_strip_nulls(jsonb_build_object('on', $4::boolean)), '{}'),
+    jsonb_strip_nulls(jsonb_build_object('version', $5::integer, 'on', $6::boolean)))
 `
 
 type InsertSkillEventParams struct {
 	OrgGrn  string
 	Event   string
 	PageID  pgtype.UUID
+	WasOn   pgtype.Bool
 	Version int32
+	IsOn    pgtype.Bool
 }
 
 func (q *Queries) InsertSkillEvent(ctx context.Context, arg InsertSkillEventParams) error {
@@ -293,7 +297,9 @@ func (q *Queries) InsertSkillEvent(ctx context.Context, arg InsertSkillEventPara
 		arg.OrgGrn,
 		arg.Event,
 		arg.PageID,
+		arg.WasOn,
 		arg.Version,
+		arg.IsOn,
 	)
 	return err
 }

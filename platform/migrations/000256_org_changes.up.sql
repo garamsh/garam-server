@@ -11,6 +11,11 @@
 -- gains the copy's ID.
 SET LOCAL lock_timeout = '5s';
 
+-- Accepting an invitation writes its row and then the membership, which
+-- the release before records in audit_change_events. This takes the
+-- locks in that order, so that the two cannot wait for each other.
+LOCK TABLE invitations IN SHARE ROW EXCLUSIVE MODE;
+
 CREATE TABLE org_changes (
     id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     org_grn      text NOT NULL REFERENCES orgs (grn) ON DELETE CASCADE,
@@ -42,17 +47,19 @@ CREATE TABLE org_changes (
     request_id   text,
     -- The row's ID in the one of the four tables its event names.
     old_id       bigint,
+    -- Whether the row was brought from one of the four.
+    carried      boolean NOT NULL DEFAULT false,
+    -- The row a request made this line by inserting, while it is the
+    -- one row the line is of.
+    made         text,
     CONSTRAINT org_changes_says_what CHECK (operation IS NOT NULL OR event IS NOT NULL)
 );
 CREATE INDEX org_changes_org_idx ON org_changes (org_grn, at DESC, id DESC);
 CREATE UNIQUE INDEX org_changes_request_idx ON org_changes (request_id, kind, item, member_grn)
     NULLS NOT DISTINCT WHERE request_id IS NOT NULL AND event IS NULL;
-CREATE INDEX org_changes_unknown_idx ON org_changes (actor_kind) WHERE actor_kind = 'unknown';
-
-ALTER TABLE audit_change_events ADD COLUMN org_change_id bigint;
-ALTER TABLE audit_connection_events ADD COLUMN org_change_id bigint;
-ALTER TABLE audit_skill_events ADD COLUMN org_change_id bigint;
-ALTER TABLE audit_bot_reach_changes ADD COLUMN org_change_id bigint;
+CREATE INDEX org_changes_unknown_idx ON org_changes (actor_kind) WHERE actor_kind = 'unknown' AND NOT carried;
+-- Deleting an organization's rows asks of each which row names it.
+CREATE INDEX org_changes_undone_idx ON org_changes (undone_by) WHERE undone_by IS NOT NULL;
 
 -- What the server says of the request the transaction serves, or NULL.
 CREATE FUNCTION org_change_setting() RETURNS jsonb LANGUAGE sql STABLE AS $$
@@ -67,10 +74,12 @@ CREATE FUNCTION org_change_written() RETURNS trigger LANGUAGE plpgsql SET search
 DECLARE
     s jsonb := org_change_setting();
 BEGIN
+    NEW.carried := NEW.old_id IS NOT NULL;
     IF NEW.old_id IS NULL THEN
         IF NEW.actor_kind IS NULL THEN
             NEW.actor_kind := coalesce(s ->> 'actorKind', 'unknown');
             NEW.actor_grn := s ->> 'actor';
+            NEW.owner_grn := s ->> 'owner';
         END IF;
         -- What garam does by itself while a request is served is no
         -- part of what that request did.
@@ -117,6 +126,223 @@ $$;
 
 CREATE TRIGGER org_change_written BEFORE INSERT ON org_changes
     FOR EACH ROW EXECUTE FUNCTION org_change_written();
+
+-- What a row held of the thing before or after a write: the columns a
+-- reader of the log is told of, under the names the API answers.
+CREATE FUNCTION org_change_values(r jsonb) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
+    SELECT jsonb_strip_nulls(jsonb_build_object(
+        'role', r -> 'role',
+        'roles', r -> 'roles',
+        'state', coalesce(r -> 'state', r -> 'status'),
+        'on', r -> 'switched_on',
+        'version', r -> 'version',
+        'name', r -> 'name',
+        'place', coalesce(r -> 'parent_grn', r -> 'resource_grn')))
+$$;
+
+-- One row for each thing a request writes, of the tables the server
+-- names for its operation. TG_ARGV[0] is the column the thing is
+-- identified by and TG_ARGV[1], where there is one, the columns of what
+-- of it the row is, such as who was put into or taken out of it.
+-- TG_ARGV[2] is 'set' where a write may delete rows and insert them
+-- again: there a line says what came and went, and nothing of a row
+-- that stayed. A write of the row's bookkeeping alone is none, and what
+-- a bot reaches is written by the server.
+CREATE FUNCTION org_change_of_row() RETURNS trigger LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
+DECLARE
+    s jsonb := org_change_setting();
+    was jsonb;
+    now_is jsonb;
+    r jsonb;
+    org text;
+    thing text;
+    part text;
+    row_key text;
+    is_set boolean := coalesce(TG_ARGV[2] = 'set', false);
+    before_values jsonb;
+    after_values jsonb;
+BEGIN
+    IF s IS NULL OR NOT coalesce(s -> 'tables' ? TG_TABLE_NAME, false) THEN
+        RETURN NULL;
+    END IF;
+    IF TG_OP <> 'INSERT' THEN
+        was := to_jsonb(OLD) - '{updated_at,bot_internet,bot_hosts}'::text[];
+    END IF;
+    IF TG_OP <> 'DELETE' THEN
+        now_is := to_jsonb(NEW) - '{updated_at,bot_internet,bot_hosts}'::text[];
+    END IF;
+    IF was = now_is THEN
+        RETURN NULL;
+    END IF;
+    r := coalesce(now_is, was);
+    org := coalesce(r ->> 'org_grn', s ->> 'org');
+    IF org IS NULL OR NOT EXISTS (SELECT 1 FROM orgs WHERE grn = org) THEN
+        RETURN NULL;
+    END IF;
+    thing := coalesce(s ->> 'item', r ->> TG_ARGV[0]);
+    SELECT string_agg(r ->> name, ' ' ORDER BY ord) INTO part
+    FROM unnest(string_to_array(TG_ARGV[1], ',')) WITH ORDINALITY AS u(name, ord);
+    row_key := concat_ws(' ', TG_TABLE_NAME, coalesce(r ->> 'id', r ->> 'grn', r ->> TG_ARGV[0]), part);
+    before_values := org_change_values(was);
+    after_values := org_change_values(now_is);
+    IF TG_OP = 'UPDATE' THEN
+        SELECT coalesce(jsonb_object_agg(key, value), '{}') INTO before_values
+        FROM jsonb_each(org_change_values(was))
+        WHERE value IS DISTINCT FROM org_change_values(now_is) -> key;
+        SELECT coalesce(jsonb_object_agg(key, value), '{}') INTO after_values
+        FROM jsonb_each(org_change_values(now_is))
+        WHERE value IS DISTINCT FROM org_change_values(was) -> key;
+        IF is_set AND before_values = '{}' AND after_values = '{}' THEN
+            RETURN NULL;
+        END IF;
+    ELSIF is_set THEN
+        -- A row with no value of its own says that it was there.
+        IF TG_OP = 'INSERT' AND after_values = '{}' THEN
+            after_values := '{"state": "present"}';
+        ELSIF TG_OP = 'DELETE' AND before_values = '{}' THEN
+            before_values := '{"state": "present"}';
+        END IF;
+    END IF;
+
+    IF TG_OP = 'DELETE' THEN
+        -- What the request made and took away again did not happen.
+        DELETE FROM org_changes c WHERE c.request_id = s ->> 'request' AND c.kind = s ->> 'kind'
+            AND c.item = thing AND c.member_grn IS NOT DISTINCT FROM part AND c.made = row_key;
+        IF FOUND THEN
+            RETURN NULL;
+        END IF;
+        -- What it changed and then took away is left as it was first,
+        -- with nothing after.
+        UPDATE org_changes c SET after = NULL,
+            before = nullif(before_values || coalesce(c.before, '{}'), '{}')
+        WHERE c.request_id = s ->> 'request' AND c.kind = s ->> 'kind' AND c.event IS NULL
+            AND c.item = thing AND c.member_grn IS NOT DISTINCT FROM part;
+        IF FOUND THEN
+            RETURN NULL;
+        END IF;
+    END IF;
+
+    INSERT INTO org_changes AS c (org_grn, kind, item, item_name, member_grn, before, after, made)
+    VALUES (org, s ->> 'kind', thing, r ->> 'name', part,
+        nullif(before_values, '{}'), nullif(after_values, '{}'),
+        CASE WHEN TG_OP = 'INSERT' THEN row_key END)
+    ON CONFLICT (request_id, kind, item, member_grn) WHERE request_id IS NOT NULL AND event IS NULL
+    DO UPDATE SET
+        item_name = coalesce(excluded.item_name, c.item_name),
+        before = nullif(coalesce(excluded.before, '{}') || coalesce(c.before, '{}'), '{}'),
+        after = nullif(coalesce(c.after, '{}') || coalesce(excluded.after, '{}'), '{}'),
+        made = CASE WHEN excluded.made IS NULL OR c.made = excluded.made THEN c.made END;
+    IF is_set THEN
+        DELETE FROM org_changes c WHERE c.request_id = s ->> 'request' AND c.kind = s ->> 'kind'
+            AND c.item = thing AND c.member_grn IS NOT DISTINCT FROM part AND c.before = c.after;
+    END IF;
+    RETURN NULL;
+END
+$$;
+
+-- An expired invitation that is cleared away is garam's own act,
+-- whichever request's statement clears it, except the request that
+-- revokes it.
+CREATE FUNCTION org_change_invitation_expired() RETURNS trigger LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
+BEGIN
+    INSERT INTO org_changes (org_grn, event, kind, item, actor_kind)
+    SELECT OLD.org_grn, 'invitation_expired', 'members', OLD.id::text, 'garam'
+    WHERE EXISTS (SELECT 1 FROM orgs WHERE grn = OLD.org_grn);
+    RETURN NULL;
+END
+$$;
+
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE ON invitations
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('id');
+CREATE TRIGGER org_change_invitation_expired AFTER DELETE ON invitations
+    FOR EACH ROW WHEN (OLD.expires_at <= now() AND OLD.accepted_at IS NULL
+        AND org_change_setting() ->> 'operation' IS DISTINCT FROM 'revokeInvitation')
+    EXECUTE FUNCTION org_change_invitation_expired();
+
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON app_keys
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('app_grn');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON apps
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('grn');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON bot_declarations
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('instance_grn');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON bot_looks
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('grn');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON bot_seat_requests
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('seat_grn');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON bot_seat_rights
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('seat_grn', 'kind,resource,role', 'set');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON bot_seat_teams
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('seat_grn', 'group_grn', 'set');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON bot_seat_terms
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('seat_grn');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON bot_seats
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('grn');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON bot_switch_offs
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('bot_grn');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON bots
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('grn');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON contact_intros
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('entry_grn');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON group_grants
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('group_grn');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON group_members
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('group_grn', 'member_grn');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON groups
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('grn');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON installations
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('grn');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON instance_keys
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('instance_grn');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON instance_registration_tokens
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('instance_grn');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON instances
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('grn');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON operator_delegations
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('operator_grn');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON operator_keys
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('operator_grn');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON operators
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('grn');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON org_mail
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('id');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON org_skill_acceptances
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('bot_grn');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON org_trust_policies
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('org_grn');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON orgs
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('grn');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON plugin_references
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('repository', NULL, 'set');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON plugin_registry_credentials
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('host');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON product_items
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('id');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON product_processes
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('id');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON products
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('id');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON project_members
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('project_grn', 'member_grn');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON projects
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('grn');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON registered_bots
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('grn');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON store_files
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('id');
+CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON store_order_messages
+    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('id');
+-- A revoked invitation is one deleted before it expired, or one a
+-- request revokes.
+CREATE TRIGGER org_change_of_revocation AFTER DELETE ON invitations
+    FOR EACH ROW WHEN (OLD.expires_at > now() OR org_change_setting() ->> 'operation' = 'revokeInvitation')
+    EXECUTE FUNCTION org_change_of_row('id');
+
+-- The four tables are locked from here, after every recorded table has
+-- its trigger.
+ALTER TABLE audit_change_events ADD COLUMN org_change_id bigint;
+ALTER TABLE audit_connection_events ADD COLUMN org_change_id bigint;
+ALTER TABLE audit_skill_events ADD COLUMN org_change_id bigint;
+ALTER TABLE audit_bot_reach_changes ADD COLUMN org_change_id bigint;
 
 -- A row a server of the release before writes to one of the four is
 -- carried over. org_change_id is set where the row was written from
@@ -250,163 +476,3 @@ BEGIN
     RETURN NULL;
 END
 $$;
-
--- What a row held of the thing before or after a write: the columns a
--- reader of the log is told of, under the names the API answers.
-CREATE FUNCTION org_change_values(r jsonb) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
-    SELECT jsonb_strip_nulls(jsonb_build_object(
-        'role', r -> 'role',
-        'roles', r -> 'roles',
-        'state', coalesce(r -> 'state', r -> 'status'),
-        'on', r -> 'switched_on',
-        'version', r -> 'version',
-        'name', r -> 'name',
-        'place', coalesce(r -> 'parent_grn', r -> 'resource_grn')))
-$$;
-
--- One row for each thing a request writes, of the tables the server
--- names for its operation. TG_ARGV[0] is the column the thing is
--- identified by and TG_ARGV[1], where there is one, the column of who
--- was put into or taken out of it. A write of the row's bookkeeping
--- alone is none, and what a bot reaches is written by the server.
-CREATE FUNCTION org_change_of_row() RETURNS trigger LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
-DECLARE
-    s jsonb := org_change_setting();
-    was jsonb;
-    now_is jsonb;
-    r jsonb;
-    org text;
-    before_values jsonb;
-    after_values jsonb;
-BEGIN
-    IF s IS NULL OR NOT coalesce(s -> 'tables' ? TG_TABLE_NAME, false) THEN
-        RETURN NULL;
-    END IF;
-    IF TG_OP <> 'INSERT' THEN
-        was := to_jsonb(OLD) - '{updated_at,bot_internet,bot_hosts}'::text[];
-    END IF;
-    IF TG_OP <> 'DELETE' THEN
-        now_is := to_jsonb(NEW) - '{updated_at,bot_internet,bot_hosts}'::text[];
-    END IF;
-    IF was = now_is THEN
-        RETURN NULL;
-    END IF;
-    r := coalesce(now_is, was);
-    org := coalesce(r ->> 'org_grn', s ->> 'org');
-    IF org IS NULL OR NOT EXISTS (SELECT 1 FROM orgs WHERE grn = org) THEN
-        RETURN NULL;
-    END IF;
-    before_values := org_change_values(was);
-    after_values := org_change_values(now_is);
-    IF TG_OP = 'UPDATE' THEN
-        SELECT coalesce(jsonb_object_agg(key, value), '{}') INTO before_values
-        FROM jsonb_each(org_change_values(was))
-        WHERE value IS DISTINCT FROM org_change_values(now_is) -> key;
-        SELECT coalesce(jsonb_object_agg(key, value), '{}') INTO after_values
-        FROM jsonb_each(org_change_values(now_is))
-        WHERE value IS DISTINCT FROM org_change_values(was) -> key;
-    END IF;
-    INSERT INTO org_changes AS c (org_grn, kind, item, item_name, member_grn, before, after)
-    VALUES (org, s ->> 'kind', coalesce(s ->> 'item', r ->> TG_ARGV[0]), r ->> 'name', r ->> TG_ARGV[1],
-        nullif(before_values, '{}'), nullif(after_values, '{}'))
-    ON CONFLICT (request_id, kind, item, member_grn) WHERE request_id IS NOT NULL AND event IS NULL
-    DO UPDATE SET
-        item_name = coalesce(excluded.item_name, c.item_name),
-        before = nullif(coalesce(excluded.before, '{}') || coalesce(c.before, '{}'), '{}'),
-        after = nullif(coalesce(c.after, '{}') || coalesce(excluded.after, '{}'), '{}');
-    RETURN NULL;
-END
-$$;
-
--- An expired invitation that is cleared away is garam's own act,
--- whichever request's statement clears it.
-CREATE FUNCTION org_change_invitation_expired() RETURNS trigger LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
-BEGIN
-    INSERT INTO org_changes (org_grn, event, kind, item, actor_kind)
-    SELECT OLD.org_grn, 'invitation_expired', 'members', OLD.id::text, 'garam'
-    WHERE EXISTS (SELECT 1 FROM orgs WHERE grn = OLD.org_grn);
-    RETURN NULL;
-END
-$$;
-
-CREATE TRIGGER org_change_invitation_expired AFTER DELETE ON invitations
-    FOR EACH ROW WHEN (OLD.expires_at <= now() AND OLD.accepted_at IS NULL)
-    EXECUTE FUNCTION org_change_invitation_expired();
-
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON app_keys
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('app_grn');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON apps
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('grn');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON bot_declarations
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('instance_grn');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON bot_looks
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('grn');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON bot_seat_requests
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('seat_grn');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON bot_seat_rights
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('seat_grn');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON bot_seat_teams
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('seat_grn');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON bot_seat_terms
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('seat_grn');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON bot_seats
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('grn');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON bot_switch_offs
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('bot_grn');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON bots
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('grn');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON contact_intros
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('entry_grn');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON group_grants
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('group_grn');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON group_members
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('group_grn', 'member_grn');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON groups
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('grn');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON installations
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('grn');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON instance_keys
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('instance_grn');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON instance_registration_tokens
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('instance_grn');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON instances
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('grn');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE ON invitations
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('id');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON operator_delegations
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('operator_grn');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON operator_keys
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('operator_grn');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON operators
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('grn');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON org_mail
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('id');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON org_skill_acceptances
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('bot_grn');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON org_trust_policies
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('org_grn');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON orgs
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('grn');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON plugin_references
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('repository');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON plugin_registry_credentials
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('host');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON product_items
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('id');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON product_processes
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('id');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON products
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('id');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON project_members
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('project_grn', 'member_grn');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON projects
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('grn');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON registered_bots
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('grn');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON store_files
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('id');
-CREATE TRIGGER org_change_of_row AFTER INSERT OR UPDATE OR DELETE ON store_order_messages
-    FOR EACH ROW EXECUTE FUNCTION org_change_of_row('id');
--- A revoked invitation is one deleted before it expired.
-CREATE TRIGGER org_change_of_revocation AFTER DELETE ON invitations
-    FOR EACH ROW WHEN (OLD.expires_at > now()) EXECUTE FUNCTION org_change_of_row('id');
