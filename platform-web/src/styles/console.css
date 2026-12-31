@@ -1224,7 +1224,21 @@
     #main
     [data-console-general]
     [data-slot="settings-row"] {
-    min-height: 48px;
+    min-height: 53px;
+  }
+  [data-console-root]:has([data-console-frame])
+    #main
+    [data-console-general]
+    section[aria-label]
+    section[aria-label] {
+    gap: 8px;
+  }
+  [data-console-root]:has([data-console-frame])
+    #main
+    [data-console-general]
+    [data-slot="settings-row"]
+    button:not([role="switch"]) {
+    height: 32px;
   }
   [data-console-root]:has([data-console-frame])
     #main
@@ -1276,7 +1290,7 @@
 /* A list with nothing yet: its words and one action, in the list's box. */
 [data-console-panel] > [data-slot="empty"] {
   min-height: 0;
-  padding: 74px 16px;
+  padding: 70px 16px 78px;
 }
 [data-console-panel] > [data-slot="empty"] [data-slot="empty-header"] {
   max-width: none;
