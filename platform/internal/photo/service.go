@@ -7,7 +7,7 @@ import (
 	"errors"
 	"log/slog"
 
-	"github.com/garamsh/garam-server/platform/internal/document/blob"
+	"github.com/garamsh/garam-server/platform/internal/blob"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"

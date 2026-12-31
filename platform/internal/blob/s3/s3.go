@@ -23,7 +23,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/aws/smithy-go"
 
-	"github.com/garamsh/garam-server/platform/internal/document/blob"
+	"github.com/garamsh/garam-server/platform/internal/blob"
 	"github.com/garamsh/garam/lib/errorx"
 )
 
@@ -134,6 +134,58 @@ func (s *Store) Get(ctx context.Context, name string) (data []byte, err error) {
 		return nil, errorx.New(errorx.KindDataLoss, "s3: get: the object is larger than any that was stored")
 	}
 	return data, nil
+}
+
+// Stream reads what name holds as it arrives. The time limit is on the
+// answer and on each read, not on the whole: what the caller does between
+// two reads is not the store's time.
+func (s *Store) Stream(ctx context.Context, name string, limit int64) (io.ReadCloser, error) {
+	ctx, cancel := context.WithCancelCause(ctx)
+	stall := time.AfterFunc(s.timeout, func() { cancel(context.DeadlineExceeded) })
+	out, err := s.client.GetObject(ctx, &awss3.GetObjectInput{
+		Bucket: aws.String(s.bucket),
+		Key:    aws.String(s.prefix + name),
+	})
+	stall.Stop()
+	if err != nil {
+		defer cancel(nil)
+		var missing *types.NoSuchKey
+		if errors.As(err, &missing) {
+			return nil, blob.ErrNotFound
+		}
+		return nil, failed("stream", errors.Join(context.Cause(ctx), err))
+	}
+	body := &stream{ctx: ctx, cancel: cancel, stall: stall, timeout: s.timeout, body: out.Body}
+	return blob.Limit(body, limit), nil
+}
+
+// stream is the body of an object being read, each read under the time
+// limit of a call.
+type stream struct {
+	ctx     context.Context
+	cancel  context.CancelCauseFunc
+	stall   *time.Timer
+	timeout time.Duration
+	body    io.ReadCloser
+}
+
+func (s *stream) Read(p []byte) (int, error) {
+	s.stall.Reset(s.timeout)
+	n, err := s.body.Read(p)
+	s.stall.Stop()
+	if err != nil && err != io.EOF {
+		return n, errorx.Wrap(errors.Join(context.Cause(s.ctx), err), "s3: stream", errorx.KindUnavailable)
+	}
+	return n, err
+}
+
+func (s *stream) Close() error {
+	s.stall.Stop()
+	defer s.cancel(nil)
+	if err := s.body.Close(); err != nil {
+		return failed("stream", err)
+	}
+	return nil
 }
 
 // Delete removes the objects names name, a batch a request.
