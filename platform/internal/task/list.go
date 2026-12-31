@@ -74,17 +74,10 @@ func (c *Counts) Count(h Head, who string, asked bool) {
 // Listed is a page of a list, in its order.
 type Listed struct {
 	Tasks []State
+	// Places is where each of Tasks stands, by its ID, as the page was
+	// put in order. A task whose words do not open shows no head to
+	// work its place out of again.
+	Places map[string]Place
 	// Counts is of the whole list, and of a list of done tasks only Done.
 	Counts Counts
-}
-
-// Place is where s stands in the list l asks for.
-func (s State) Place(l Listing) Place {
-	switch {
-	case !l.Done:
-		return s.Head.OpenPlace(l.Who, s.MovedAt, s.ID)
-	case s.DoneAt != nil:
-		return Place{At: *s.DoneAt, ID: s.ID}
-	}
-	return Place{ID: s.ID}
 }

@@ -25,6 +25,10 @@ const taskIDsAtOnce = 100
 
 var errTaskListBy = errorx.New(errorx.KindInvalidArgument, "give either id or link, not both")
 
+// errTasksNotMoved leaves an organization whose tasks are not moved yet
+// out of a list of them all.
+var errTasksNotMoved = errorx.New(errorx.KindUnavailable, "this organization's tasks are not moved yet")
+
 // taskPlaceCursor and taskPlaceOf carry where a page of tasks ended.
 func taskPlaceCursor(p task.Place) listfilter.Cursor {
 	return placeCursor(document.TaskPlace{Stage: p.Stage, At: p.At, Page: p.ID})
@@ -160,7 +164,7 @@ func (s *Server) botTasks(r *http.Request, orgSlug apigen.Org, slug apigen.BotSl
 		return out, err
 	}
 	var read []task.State
-	read, out.NextPageToken = cutTasks(listed.Tasks, p.Size, func(t task.State) task.Place { return t.Place(l) })
+	read, out.NextPageToken = cutTasks(listed.Tasks, p.Size, func(t task.State) task.Place { return listed.Places[t.ID] })
 	counts := taskCounts(listed.Counts)
 	out.Counts = &counts
 	out.Tasks, err = s.tasksAsAPI(r, c, read)
@@ -282,7 +286,7 @@ func (s *Server) myTasksIn(r *http.Request, c *caller, l task.Listing) (myTaskPa
 	var part myTaskPart
 	switch err := s.tasks.Open(r.Context(), c.org); {
 	case errorx.IsKind(err, errorx.KindNotFound):
-		return part, errorx.New(errorx.KindUnavailable, "this organization's tasks are not moved yet")
+		return part, errTasksNotMoved
 	case err != nil:
 		return part, err
 	}
@@ -300,7 +304,7 @@ func (s *Server) myTasksIn(r *http.Request, c *caller, l task.Listing) (myTaskPa
 	}
 	part.counts = listed.Counts
 	for i, t := range listed.Tasks {
-		part.tasks = append(part.tasks, myTask{place: t.Place(l), task: tasks[i]})
+		part.tasks = append(part.tasks, myTask{place: listed.Places[t.ID], task: tasks[i]})
 	}
 	return part, nil
 }

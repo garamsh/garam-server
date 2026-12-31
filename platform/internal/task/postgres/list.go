@@ -154,17 +154,28 @@ func (s *Store) List(ctx context.Context, org grn.GRN, l task.Listing) (task.Lis
 	var out task.Listed
 	err = s.reading(ctx, org, l.Who, "list tasks", func(o ofOrg) error {
 		var page []uuid.UUID
+		var sorted map[string]task.Place
 		var err error
 		if l.Done {
 			page, out.Counts.Done, err = o.done(ctx, l, afterAt, afterID)
 		} else {
-			page, out.Counts, err = o.open(ctx, l)
+			page, sorted, out.Counts, err = o.open(ctx, l)
 		}
 		if err != nil {
 			return err
 		}
-		out.Tasks, err = o.tasks(ctx, l.Who, page)
-		return err
+		if out.Tasks, err = o.tasks(ctx, l.Who, page); err != nil {
+			return err
+		}
+		// A done task stands by when it was done, which its row says.
+		if l.Done {
+			sorted = make(map[string]task.Place, len(out.Tasks))
+			for _, t := range out.Tasks {
+				sorted[t.ID] = task.Place{At: *t.DoneAt, ID: t.ID}
+			}
+		}
+		out.Places = sorted
+		return nil
 	})
 	if err != nil {
 		return task.Listed{}, err
@@ -200,24 +211,24 @@ func (o ofOrg) done(ctx context.Context, l task.Listing, afterAt pgtype.Timestam
 // open answers the IDs of a page of open tasks, and the counts of the
 // whole list. Where a task stands is in its sealed head, so every open
 // head is opened.
-func (o ofOrg) open(ctx context.Context, l task.Listing) ([]uuid.UUID, task.Counts, error) {
+func (o ofOrg) open(ctx context.Context, l task.Listing) ([]uuid.UUID, map[string]task.Place, task.Counts, error) {
 	var counts task.Counts
 	rows, err := o.q.ListOpenHeads(ctx, db.ListOpenHeadsParams{OrgGrn: o.org.String(), Who: l.Who, Reader: l.Reader})
 	if err != nil {
-		return nil, counts, pgxerr.Classify(err, "list open tasks", nil, nil)
+		return nil, nil, counts, pgxerr.Classify(err, "list open tasks", nil, nil)
 	}
 	heads := make([]task.Head, len(rows))
 	all := make([]pgtype.UUID, len(rows))
 	for i, r := range rows {
 		var said headSaid
 		if err := o.on(r.ID.Bytes).key.open(ctx, task.ColumnHead, r.ID.Bytes, r.KeyVersion, r.Head, &said); err != nil {
-			return nil, counts, err
+			return nil, nil, counts, err
 		}
 		heads[i], all[i] = said.head(), r.ID
 	}
 	askers, err := o.q.OpenAskers(ctx, db.OpenAskersParams{OrgGrn: o.org.String(), Ids: all})
 	if err != nil {
-		return nil, counts, pgxerr.Classify(err, "read open questions", nil, nil)
+		return nil, nil, counts, pgxerr.Classify(err, "read open questions", nil, nil)
 	}
 	places := make([]task.Place, len(rows))
 	for i, r := range rows {
@@ -228,15 +239,17 @@ func (o ofOrg) open(ctx context.Context, l task.Listing) ([]uuid.UUID, task.Coun
 		places[i] = heads[i].OpenPlace(l.Who, r.MovedAt.Time, uuid.UUID(r.ID.Bytes).String())
 	}
 	if counts.Done, err = o.countDone(ctx, task.Listing{Who: l.Who, Reader: l.Reader}); err != nil {
-		return nil, counts, err
+		return nil, nil, counts, err
 	}
 	slices.SortFunc(places, task.Place.Compare)
 	if l.After != nil {
 		places = slices.DeleteFunc(places, func(p task.Place) bool { return p.Compare(*l.After) <= 0 })
 	}
 	page := make([]uuid.UUID, 0, min(len(places), l.Max))
+	sorted := make(map[string]task.Place, cap(page))
 	for _, p := range places[:min(len(places), l.Max)] {
 		page = append(page, uuid.MustParse(p.ID))
+		sorted[p.ID] = p
 	}
-	return page, counts, nil
+	return page, sorted, counts, nil
 }

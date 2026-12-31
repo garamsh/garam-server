@@ -204,7 +204,7 @@ func (s *Server) taskViewing(r *http.Request, c *caller, ids []string) (taskView
 
 // taskToAPI answers the task as it stands for c.
 func (s *Server) taskToAPI(r *http.Request, c *caller, t task.State) (apigen.Task, error) {
-	out, err := s.tasksAsAPI(r, c, []task.State{t})
+	out, err := s.tasksViewed(r, c, []task.State{t})
 	if err != nil {
 		return apigen.Task{}, err
 	}
@@ -223,9 +223,19 @@ func answeredLast(t task.State) *task.Asked {
 	return out
 }
 
-// tasksAsAPI answers tasks of c's organization as they stand for c,
-// without their text, asking once what they all take.
+// tasksAsAPI is tasksViewed as a list answers it, which says of no task
+// who is in it.
 func (s *Server) tasksAsAPI(r *http.Request, c *caller, tasks []task.State) ([]apigen.Task, error) {
+	out, err := s.tasksViewed(r, c, tasks)
+	for i := range out {
+		out[i].People = nil
+	}
+	return out, err
+}
+
+// tasksViewed answers tasks of c's organization as they stand for c,
+// without their text, asking once what they all take.
+func (s *Server) tasksViewed(r *http.Request, c *caller, tasks []task.State) ([]apigen.Task, error) {
 	if len(tasks) == 0 {
 		return []apigen.Task{}, nil
 	}
