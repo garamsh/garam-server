@@ -19,6 +19,7 @@ import (
 	machinegen "github.com/garamsh/garam-server/platform/api/machine"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
+	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
@@ -39,6 +40,7 @@ func browse(t *testing.T, method, url string, cookie *http.Cookie, body string) 
 	req, err := http.NewRequest(method, url, strings.NewReader(body))
 	require.NoError(t, err)
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(operator.ContractVersionHeader, operator.ContractVersion)
 	req.AddCookie(cookie)
 	resp, err := http.DefaultClient.Do(req)
 	require.NoError(t, err)

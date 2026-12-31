@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -146,34 +145,22 @@ const (
 	// joined an organization, or a deadlock ended it, while it took its
 	// locks.
 	changeTries = 5
-	// connectionWait bounds the wait for the person's connections. A
-	// renewal keeps one locked while it asks the app's provider, and
-	// nobody waits for that in the person's organizations.
-	connectionWait = "500ms"
-	// connectionPause is how long nothing is held between two tries for the
-	// connections, and connectionTries is how many are made: with the waits
-	// they outlast the 15 seconds a provider is given.
-	connectionPause = time.Second
-	connectionTries = 14
 )
 
 // errJoined ends a try whose person is in an organization it does not
 // hold.
 var errJoined = errors.New("the account joined an organization meanwhile")
 
-// errRenewing ends a try that found one of the person's connections held.
-var errRenewing = errors.New("an app connection of the account is being renewed")
-
-// takeConnections is connectionpg.TakeOf, or errRenewing where one of them
-// is held longer than connectionWait.
+// takeConnections is connectionpg.TakeOf, or connection.ErrRenewing where
+// one of them is held longer than connectionpg.RenewalWait.
 func takeConnections(ctx context.Context, tx pgx.Tx, who grn.GRN) ([]connection.Taken, error) {
 	q := db.New(tx)
-	if err := q.BoundLockWait(ctx, connectionWait); err != nil {
+	if err := q.BoundLockWait(ctx, connectionpg.RenewalWait.String()); err != nil {
 		return nil, err
 	}
 	taken, err := connectionpg.TakeOf(ctx, tx, who)
 	if pgxerr.IsLockTimeout(err) {
-		return nil, errRenewing
+		return nil, connection.ErrRenewing
 	}
 	if err != nil {
 		return nil, err
@@ -184,22 +171,16 @@ func takeConnections(ctx context.Context, tx pgx.Tx, who grn.GRN) ([]connection.
 // outlastRenewal runs try, a transaction with takeConnections in it, until
 // none of the connections is held, or answers account.ErrBusy.
 func outlastRenewal(ctx context.Context, try func() error) error {
-	for range connectionTries {
-		if err := try(); !errors.Is(err, errRenewing) {
-			return err
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(connectionPause):
-		}
+	err := connectionpg.OutlastRenewal(ctx, try)
+	if errors.Is(err, connection.ErrRenewing) {
+		return account.ErrBusy
 	}
-	return account.ErrBusy
+	return err
 }
 
 // change runs do in a transaction that holds every organization who is in
-// and then who's account, unless erasing it has begun. The policy marks it
-// raised are recorded before the commit.
+// or has a connection in, and then who's account, unless erasing it has
+// begun. The policy marks it raised are recorded before the commit.
 func (s *Store) change(ctx context.Context, op string, who grn.GRN, do func(tx pgx.Tx, held user.Deletion) error) error {
 	return s.hold(ctx, op, who, func(tx pgx.Tx, held user.Deletion) error {
 		if held.Started() {
@@ -236,7 +217,7 @@ func (s *Store) try(ctx context.Context, who grn.GRN, do func(tx pgx.Tx, held us
 	if err := q.BoundLockWait(ctx, lockWait); err != nil {
 		return err
 	}
-	orgs, err := q.OrgsOf(ctx, who.String())
+	orgs, err := q.OrgsToHold(ctx, who.String())
 	if err != nil {
 		return err
 	}
@@ -251,7 +232,7 @@ func (s *Store) try(ctx context.Context, who grn.GRN, do func(tx pgx.Tx, held us
 		return err
 	}
 	// The account is held, so nobody joins from here (userpg.HoldOpen).
-	now, err := q.OrgsOf(ctx, who.String())
+	now, err := q.OrgsToHold(ctx, who.String())
 	if err != nil {
 		return err
 	}

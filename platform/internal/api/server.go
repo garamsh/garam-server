@@ -11,6 +11,7 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/account"
+	"github.com/garamsh/garam-server/platform/internal/agentemail"
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/bot"
@@ -28,6 +29,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
+	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	"github.com/garamsh/garam-server/platform/internal/photo"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
@@ -235,6 +237,11 @@ type Server struct {
 	// eventAudit reads the send and change events (ADR-0201); nil
 	// answers those reads unavailable.
 	eventAudit EventAudit
+	// emailRecipients keeps who has which address of bots' email, and
+	// emailDomains connects domains at the mail service, nil where the
+	// deployment has none (ADR-0476).
+	emailRecipients *agentemail.Recipients
+	emailDomains    *agentemail.Service
 	// devices keeps device sign-ins (ADR-0120); nil answers the device
 	// grant unavailable.
 	devices authn.DeviceStore
@@ -248,6 +255,9 @@ type Server struct {
 	// feed holds a membership change's answer until the policy service
 	// has applied its role links (ADR-0146); nil waits for nothing.
 	feed policyfeed.Gate
+	// fence holds a change of an organization to what was asked about it
+	// (ADR-0473); nil holds it to nothing but the lock.
+	fence *orgfence.Fence
 	// policyRelay relays role links, guardrails and permits to the
 	// policy service (ADR-0169). Nil answers those endpoints as
 	// unavailable.

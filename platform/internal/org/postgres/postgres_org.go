@@ -120,6 +120,9 @@ func (s *Store) UpdateOrg(ctx context.Context, g grn.GRN, p org.Patch) (*org.Org
 func (s *Store) updateBotReach(ctx context.Context, g grn.GRN, by grn.GRN, params db.UpdateOrgParams) (*org.Organization, error) {
 	var out *org.Organization
 	err := s.inTx(ctx, "update org", func(tx pgx.Tx) error {
+		if err := hold(ctx, tx, g); err != nil {
+			return err
+		}
 		places, err := botpg.HoldPlaces(ctx, tx, g)
 		if err != nil {
 			return err
@@ -156,11 +159,8 @@ func reachOf(internet string, hosts []string) bot.Reach {
 // Groups, Projects, Memberships, and Invitations. An order others placed
 // with it stays (migration 000216).
 func (s *Store) DeleteOrg(ctx context.Context, g grn.GRN) error {
-	return s.deleteRecording(ctx, "delete org", org.ErrOrgNotFound,
+	return s.deleteRecording(ctx, "delete org", g, org.ErrOrgNotFound,
 		func(q *db.Queries) (int64, error) {
-			if err := q.LockPages(ctx, g.String()); err != nil {
-				return 0, err
-			}
 			if err := q.LockPageRows(ctx, g.String()); err != nil {
 				return 0, err
 			}
@@ -226,8 +226,8 @@ func (s *Store) BeginDeletion(ctx context.Context, g grn.GRN, confirmed org.Conf
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	q := s.q.WithTx(tx)
-	if err := q.LockPages(ctx, g.String()); err != nil {
-		return pgxerr.Classify(err, op, nil, nil)
+	if err := hold(ctx, tx, g); err != nil {
+		return err
 	}
 	held, err := q.HoldOrg(ctx, g.String())
 	if err := classifyRows(held, err, op, org.ErrOrgNotFound); err != nil {

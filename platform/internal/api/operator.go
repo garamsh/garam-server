@@ -17,7 +17,7 @@ import (
 // enters by a key, which IssueOperatorKey issues on its registration
 // (ADR-0102, ADR-0117).
 func (s *Server) RegisterOperator(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -106,7 +106,7 @@ func controlServiceOf(manager *operator.Operator, identifier string, name, descr
 // operator runs on, so a member who may add one does not thereby hold
 // the power to stop one.
 func (s *Server) DeleteOperator(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, operatorSlug apigen.OperatorSlug) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -164,7 +164,7 @@ func (s *Server) GetOperator(w http.ResponseWriter, r *http.Request, orgSlug api
 // registration does and withdraws nothing a delete does, so neither of
 // those actions is the right one to carry it.
 func (s *Server) UpdateOperator(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, operatorSlug apigen.OperatorSlug) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r)
 	if err != nil {
 		writeError(w, err)
 		return
