@@ -91,6 +91,27 @@ func TestServeAPI_HoldsAPlaceToTheRunsItNames(t *testing.T) {
 
 	status, body = asked(t, http.DefaultClient, http.MethodGet, "http://"+addr, issuerURL, mailbox+"/mail", "", token(run.ID), key)
 	assert.Equal(t, http.StatusOK, status, body)
+
+	status, body = asked(t, http.DefaultClient, http.MethodDelete, "http://"+addr, "", mailbox+"/bot-runs", "", "Bearer serveruns", nil)
+	require.Equal(t, http.StatusNoContent, status, body)
+	status, body = asked(t, http.DefaultClient, http.MethodGet, "http://"+addr, issuerURL, mailbox+"/mail", "", unnamed, key)
+	assert.Equal(t, http.StatusOK, status, "an earlier desktop goes on: %s", body)
+	status, body = reply()
+	assert.Equal(t, http.StatusNotFound, status, body)
+	var who []string
+	require.NoError(t, w.pool.QueryRow(t.Context(), `SELECT ARRAY[operation, actor_kind, actor_grn, item] FROM org_changes
+		WHERE org_grn = $1 AND operation = 'forgetRegisteredBotRuns'`, w.org.String()).Scan(&who))
+	assert.Equal(t, []string{"forgetRegisteredBotRuns", "person", w.owner.String(), w.bot.String()}, who)
+}
+
+// TestServeMachine_EndsTheRunsNobodyHolds holds that `serve machine`
+// starts the sweep of the runs.
+func TestServeMachine_EndsTheRunsNobodyHolds(t *testing.T) {
+	w := newBotRunWorld(t, "machinesweep")
+	run := w.begin(w.beginning())
+	w.quiet(run.ID)
+	serving(t, "machine", newServeKeys(t))
+	assert.Eventually(t, func() bool { return runEnded(t, w.registrationWorld, run.ID) == "cut_off" }, 10*time.Second, 50*time.Millisecond)
 }
 
 // TestServeMachine_HoldsAPlaceToTheRunsItNames is the same over the server

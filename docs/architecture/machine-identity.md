@@ -577,8 +577,7 @@ decides the target and garam ADR-0367 the client's side.
 ## The run a bot's token is for
 
 **Built in part: a run of a chat turn or of the owner's own, the claim
-and its checks. A run for a row of the Inbox is not built, and neither is
-`forgetInstanceBotRuns`** ([ADR-0475](./adr/0475-a-bots-run-is-a-row-garam-makes-that-says-who-asked-and-whether-outside-words-are-in-it-and-one-rule-over-the-inbox-starts-a-clusters-bot.md) decisions 1 to 3 and 11).
+and its checks. A run for a row of the Inbox is not built** ([ADR-0475](./adr/0475-a-bots-run-is-a-row-garam-makes-that-says-who-asked-and-whether-outside-words-are-in-it-and-one-rule-over-the-inbox-starts-a-clusters-bot.md) decisions 1 to 3 and 11).
 `platform/internal/botrun` holds the rows, and `identity.Issuer` reads
 them.
 
@@ -616,9 +615,19 @@ them.
   is the one the bot's process polls, reports and replies with, and it
   opens those routes alone.
 - **A registered bot's own credential is refused alike** once its owner
-  began a run of that bot, but for four routes a hub asks while the bot
-  is at no work (`betweenRuns` in `platform/internal/api`): its
-  presence, its mail, taking it, and who opened its mailbox.
+  began a run of that bot, but for five routes (`betweenRuns` in
+  `platform/internal/api`). A hub asks four while the bot is at no work:
+  its presence, its mail, taking it, and who opened its mailbox. The
+  fifth is an app connection's token for its gateway.
+- **A person has a place go back to an earlier release**, after which
+  what names no run is answered as before its first. Who may change an
+  instance does so for its connector (`forgetInstanceBotRuns`), and the
+  owner of a registered bot for their desktop
+  (`forgetRegisteredBotRuns`), which forgets the bot and each session of
+  the owner. Both take a person's session alone and are a line of
+  `org_changes` where anything was forgotten. The next run names the
+  place again. A registered bot's record says since when
+  (`namesRunsSince`).
 - **A server that reads no runs answers no bot of an organization**, but
   `unavailable`: it could not tell a place that names its runs.
 - **A connector asks whether a run stands** (`getBotRunState`), of the
