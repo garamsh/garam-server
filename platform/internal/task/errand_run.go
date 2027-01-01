@@ -33,13 +33,18 @@ type OwnErrand struct {
 	Errand
 	Org  grn.GRN
 	Task string
+	// Clean is whether the errand's last run holds no outside words
+	// (ADR-0481).
+	Clean bool
 }
 
 // ErrandTaker is the PC that takes an errand: its ID as its bots'
 // records name it, the session it is signed in with, and the thumbprint
-// of the key the run's tokens are bound to.
+// of the key the run's tokens are bound to. Clean is that the PC holds
+// no outside words are in what the run begins with.
 type ErrandTaker struct {
 	PC, Session, Key string
+	Clean            bool
 }
 
 // ErrandRun is a run an errand's PC took.
@@ -130,6 +135,9 @@ type ErrandRuns interface {
 	// ErrandWaits reports whether an errand of owner's waits for a bot
 	// that the PC reporting as runner has.
 	ErrandWaits(ctx context.Context, owner, runner string) (bool, error)
+	// MarkErrand has outside words be in the errand's run from now on
+	// (ADR-0481). Nothing takes that back.
+	MarkErrand(ctx context.Context, owner, id string) error
 	// EndErrand ends one errand of owner's, where it is live.
 	EndErrand(ctx context.Context, owner, id string, why ErrandEnd) error
 }

@@ -34,7 +34,10 @@ func ownErrandFrom(r db.TaskErrand) (task.OwnErrand, error) {
 	if err != nil {
 		return task.OwnErrand{}, err
 	}
-	return task.OwnErrand{Errand: *e, Org: org, Task: uuid.UUID(r.TaskID.Bytes).String()}, nil
+	return task.OwnErrand{
+		Errand: *e, Org: org, Task: uuid.UUID(r.TaskID.Bytes).String(),
+		Clean: r.CleanRun.Valid && r.CleanRun.Int32 == r.Runs,
+	}, nil
 }
 
 // plain runs fn in one transaction that opens nothing.
@@ -162,6 +165,23 @@ func (t onTask) mayRunOn(ctx context.Context, owner, bot string) (db.HoldErrandB
 	return held, nil, err
 }
 
+func (t onTask) markErrand(ctx context.Context, owner string, id pgtype.UUID) error {
+	err := t.q.MarkTaskErrand(ctx, db.MarkTaskErrandParams{OwnerGrn: owner, ID: id})
+	return pgxerr.Classify(err, "mark the run", nil, nil)
+}
+
+// MarkErrand implements task.ErrandRuns.
+func (s *Store) MarkErrand(ctx context.Context, owner, id string) error {
+	parsed, err := uuid.Parse(id)
+	if err != nil {
+		return task.ErrUnknownErrand
+	}
+	return s.plain(ctx, "mark the run", func(q *db.Queries) error {
+		err := q.MarkTaskErrand(ctx, db.MarkTaskErrandParams{OwnerGrn: owner, ID: uid(parsed)})
+		return pgxerr.Classify(err, "mark the run", nil, nil)
+	})
+}
+
 // TakeErrand implements task.ErrandRuns. Every run begins a new
 // conversation, which has read nothing. The session is held before the
 // errands, as where it ends, and after the organization's lock, as
@@ -199,7 +219,10 @@ func (s *Store) TakeErrand(ctx context.Context, owner string, e task.OwnErrand, 
 		}
 		switch {
 		case run.Errand.State == rules.ErrandWorking && row.SessionID == uid(session) && row.RunKey.String == by.Key:
-			return nil
+			if by.Clean {
+				return nil
+			}
+			return t.markErrand(ctx, owner, uid(id))
 		case run.Errand.State != rules.ErrandWaiting:
 			return task.ErrErrandState
 		case botErr != nil:
@@ -219,7 +242,7 @@ func (s *Store) TakeErrand(ctx context.Context, owner string, e task.OwnErrand, 
 			return pgxerr.Classify(err, "read the conversation", nil, nil)
 		}
 		if row, err = t.q.TakeTaskErrand(ctx, db.TakeTaskErrandParams{
-			OwnerGrn: owner, ID: uid(id), SessionID: uid(session), RunKey: by.Key, Conversation: was + 1, Fresh: true,
+			OwnerGrn: owner, ID: uid(id), SessionID: uid(session), RunKey: by.Key, Conversation: was + 1, Fresh: true, Clean: by.Clean,
 		}); err != nil {
 			return pgxerr.Classify(err, "begin the run", nil, nil)
 		}
@@ -348,8 +371,12 @@ func (s *Store) HearErrand(ctx context.Context, w task.ErrandWord) (task.OwnErra
 			UnheardSeconds: unheard,
 		})
 		if err == nil {
-			out, err = ownErrandFrom(row)
-			return err
+			if out, err = ownErrandFrom(row); err != nil {
+				return err
+			}
+			marked, err := q.MarkErrandOfMarkedTask(ctx, db.MarkErrandOfMarkedTaskParams{OwnerGrn: w.Owner, ID: uid(id)})
+			out.Clean = out.Clean && marked == 0
+			return pgxerr.Classify(err, "mark the run", nil, nil)
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return pgxerr.Classify(err, "hear the run", nil, nil)

@@ -1200,8 +1200,11 @@ run reads the task, its comments and moves, and moves and comments on it
 as its bot, by the errand's closed list. An errand whose owner reads
 the organization's tasks no more ends as `unreadable`: at its run's next
 request, as they try to take it back or act on it, and as they give
-another past the 50. Not yet: asking the owner,
-handing back, and reading or writing a page under it, so a run of it is
+another past the 50. Its bot asks its owner and hands back, and the
+owner answers. What a run writes bears the mark of outside words (garam
+ADR-0481 decision 17) unless its PC said at the take that none are in
+it, no later word of the run raised that, and nothing of the task bears
+the mark. Not yet: reading or writing a page under it, so a run of it is
 refused each. What was read and let have stays the Cowork's
 ([ADR-0492](./adr/0492-the-errands-read-and-let-rows-lose-their-two-foreign-keys-with-the-tasks-errands-and-triggers-hold-what-the-keys-held.md)).
 

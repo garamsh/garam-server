@@ -926,6 +926,14 @@ func (s *Server) ListTaskComments(w http.ResponseWriter, r *http.Request, orgSlu
 		next := said[size-1].Next
 		out.NextPageToken = &next
 	}
+	// A comment marked since the run was heard is read here, and may be
+	// deleted before its next request, so it marks the run now.
+	if on := c.user.Errand; on != nil && on.Task != "" && slices.ContainsFunc(said, func(m task.Comment) bool { return m.Outside }) {
+		if err := s.tasks.MarkErrand(r.Context(), c.user.GRN.String(), on.ID); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
 	if said, err = asGiven(s, r, said, func(m task.Comment) bool { return m.Outside }); err != nil {
 		writeError(w, err)
 		return
