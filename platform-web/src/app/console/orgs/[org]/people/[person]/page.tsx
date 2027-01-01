@@ -125,8 +125,7 @@ export default async function PersonPage({ params }: Params) {
   const mayTouch = (act: "role" | "suspend" | "remove") =>
     member.role === "owner"
       ? mayOwn
-      : may.get(act) !== "denied" &&
-        (member.role === "member" || administers);
+      : may.get(act) !== "denied" && (member.role === "member" || administers);
   const roles = (["member", "admin", "owner"] as const).filter(
     (candidate) =>
       candidate !== member.role &&
