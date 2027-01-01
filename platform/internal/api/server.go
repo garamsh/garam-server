@@ -23,6 +23,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/identity"
+	"github.com/garamsh/garam-server/platform/internal/keptsecret"
 	"github.com/garamsh/garam-server/platform/internal/lapsing"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/operator"
@@ -268,6 +269,8 @@ type Server struct {
 	// accessLog is what an organization's access log is read from; nil
 	// answers its route unavailable.
 	accessLog *AccessLog
+	// keptSecrets holds what waits for a person to take.
+	keptSecrets keptsecret.Store
 	// apps keeps the app system's records (ADR-0192); nil answers its
 	// routes unavailable.
 	apps *appStores
