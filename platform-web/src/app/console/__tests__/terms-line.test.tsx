@@ -4,10 +4,16 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TermsLine } from "@/app/console/_components/terms-line";
-import { PRIVACY_EFFECTIVE_DATE } from "@/lib/terms-change";
+import {
+  PRIVACY_EFFECTIVE_DATE,
+  TERMS_EFFECTIVE_DATE,
+} from "@/lib/terms-change";
 import { requestHeaders } from "@/testing/setup";
 
-import { PRIVACY_EFFECTIVE_DATE as SITE_DATE } from "../../../../../site-web/src/app/_components/legal-dates";
+import {
+  EFFECTIVE_DATE as SITE_TERMS_DATE,
+  PRIVACY_EFFECTIVE_DATE as SITE_DATE,
+} from "../../../../../site-web/src/app/_components/legal-dates";
 
 // The cookies the browser holds are the ones the next request carries.
 vi.mock("next/headers", async () => {
@@ -47,25 +53,63 @@ afterEach(() => {
   document.cookie = "garam-terms-closed=; Path=/console; Max-Age=0";
 });
 
-describe("the line about a new privacy policy", () => {
-  it("states the day the site's pages state", () => {
+describe("the line about the texts to come", () => {
+  it("states the days the site's pages state", () => {
+    expect(TERMS_EFFECTIVE_DATE).toBe(SITE_TERMS_DATE);
     expect(PRIVACY_EFFECTIVE_DATE).toBe(SITE_DATE);
   });
 
-  it("says the day and links the text to come, in Korean", async () => {
-    render(await draw());
+  const site = "http://garam.localhost:3001";
+  const both = "약관과 개인정보 처리방침이 1월 4일에 바뀝니다.";
+  const later = "개인정보 처리방침이 1월 9일에 바뀝니다.";
+  const links = () =>
+    screen
+      .queryAllByRole("link")
+      .map((one) => [one.textContent, one.getAttribute("href")]);
 
-    // The month and the day, and no year.
-    expect(
-      screen.getByText("개인정보 처리방침이 1월 9일에 바뀝니다."),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "새 개인정보 처리방침" }),
-    ).toHaveAttribute(
-      "href",
-      "http://garam.localhost:3001/privacy/ko/2027-01-09",
-    );
-  });
+  it.each(["2027-01-02T12:00:00", "2027-01-03T23:59:59"])(
+    "announces both changes at %s in Korea",
+    async (time) => {
+      vi.setSystemTime(new Date(`${time}+09:00`));
+
+      render(await draw());
+
+      // The month and the day, and no year.
+      expect(screen.getByText(both)).toBeInTheDocument();
+      expect(screen.getByText(later)).toBeInTheDocument();
+      expect(links()).toEqual([
+        ["새 약관", `${site}/terms/ko/upcoming`],
+        ["1월 4일 개인정보 처리방침", `${site}/privacy/ko/2027-01-04`],
+        ["1월 9일 개인정보 처리방침", `${site}/privacy/ko/2027-01-09`],
+      ]);
+    },
+  );
+
+  it.each(["2027-01-04T00:00:00", "2027-01-08T23:59:59"])(
+    "announces the later one alone at %s in Korea",
+    async (time) => {
+      vi.setSystemTime(new Date(`${time}+09:00`));
+
+      render(await draw());
+
+      expect(screen.queryByText(both)).not.toBeInTheDocument();
+      expect(screen.getByText(later)).toBeInTheDocument();
+      expect(links()).toEqual([
+        ["새 개인정보 처리방침", `${site}/privacy/ko/2027-01-09`],
+      ]);
+    },
+  );
+
+  it.each(["2027-01-09T00:00:00", "2027-03-01T12:00:00"])(
+    "says nothing at %s in Korea",
+    async (time) => {
+      vi.setSystemTime(new Date(`${time}+09:00`));
+
+      render(await draw());
+
+      expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    },
+  );
 
   it("says the same in English", async () => {
     requestHeaders.set("accept-language", "en");
@@ -73,11 +117,16 @@ describe("the line about a new privacy policy", () => {
     render(await draw());
 
     expect(
-      screen.getByText("The privacy policy changes on January 9."),
+      screen.getByText("The terms and the privacy policy change on January 4."),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "New privacy policy" }),
-    ).toHaveAttribute("href", "http://garam.localhost:3001/privacy/2027-01-09");
+      screen.getByText("The privacy policy changes on January 9."),
+    ).toBeInTheDocument();
+    expect(links()).toEqual([
+      ["New terms", `${site}/terms/upcoming`],
+      ["Privacy policy of January 4", `${site}/privacy/2027-01-04`],
+      ["Privacy policy of January 9", `${site}/privacy/2027-01-09`],
+    ]);
   });
 
   it("stays closed in this browser once closed", async () => {
@@ -109,21 +158,8 @@ describe("the line about a new privacy policy", () => {
     render(await draw());
 
     expect(
-      screen.getByRole("link", { name: "새 개인정보 처리방침" }),
+      screen.getByRole("link", { name: "1월 9일 개인정보 처리방침" }),
     ).toBeInTheDocument();
-  });
-
-  it("is there until the day begins in Korea and not from then", async () => {
-    vi.setSystemTime(new Date("2027-01-08T23:59:59+09:00"));
-    const { unmount } = render(await draw());
-    expect(
-      screen.getByRole("link", { name: "새 개인정보 처리방침" }),
-    ).toBeInTheDocument();
-    unmount();
-
-    vi.setSystemTime(new Date("2027-01-09T00:00:00+09:00"));
-    render(await draw());
-    expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
   it.each(["/console/orgs/acme", "/console/orgs/acme/chat", "/console/chat"])(
@@ -134,7 +170,7 @@ describe("the line about a new privacy policy", () => {
       render(await draw());
 
       expect(
-        screen.getByRole("link", { name: "새 개인정보 처리방침" }),
+        screen.getByRole("link", { name: "1월 9일 개인정보 처리방침" }),
       ).toBeInTheDocument();
     },
   );
@@ -148,7 +184,7 @@ describe("the line about a new privacy policy", () => {
 
     render(await draw("menu"));
     expect(
-      screen.getByRole("link", { name: "새 개인정보 처리방침" }),
+      screen.getByRole("link", { name: "1월 9일 개인정보 처리방침" }),
     ).toBeInTheDocument();
   });
 

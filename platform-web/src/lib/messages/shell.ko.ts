@@ -70,6 +70,9 @@ export const shellKo: Record<keyof typeof shellEn, string> = {
   "shell.chat.chat": "채팅",
   "shell.terms.change": "개인정보 처리방침이 {date}에 바뀝니다.",
   "shell.terms.privacy": "새 개인정보 처리방침",
+  "shell.terms.both": "약관과 개인정보 처리방침이 {date}에 바뀝니다.",
+  "shell.terms.terms": "새 약관",
+  "shell.terms.privacyOf": "{date} 개인정보 처리방침",
   "shell.terms.close": "닫기",
   // The ways to sign in, and the line about a changed one (garam ADR-0462).
   "shell.ways.title": "로그인 방법",

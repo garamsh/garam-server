@@ -237,7 +237,11 @@ export function NewPrivacy({ at }: { at: string }) {
             days after it ends. The latest state of a PC: until the next one
             replaces it or the device is removed. A push token: until the phone
             stops asking for notices, the device is removed, or Apple or Google
-            answers that it no longer knows the token.
+            answers that it no longer knows the token. The token a phone reads
+            what its notices are about with works for 30 days: garam keeps only
+            a hash of it, one for each phone, never the token itself, and
+            deletes the hash when a new token takes its place, when you sign out
+            on that phone or when the device is removed.
           </li>
           <li>Backups: see below.</li>
         </List>

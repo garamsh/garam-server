@@ -1,9 +1,11 @@
 /**
- * The day the new privacy policy takes effect, as `YYYY-MM-DD`, from
- * 00:00 Korean time. The site states the same day in
+ * The days the texts to come take effect, as `YYYY-MM-DD`, from 00:00
+ * Korean time: the new terms and privacy policy, and then the privacy
+ * policy once more. The site states the same days in
  * `site-web/src/app/_components/legal-dates.ts`; the two apps share no
  * package, so a test holds them equal.
  */
+export const TERMS_EFFECTIVE_DATE: string = "2027-01-04";
 export const PRIVACY_EFFECTIVE_DATE: string = "2027-01-09";
 
 /**
