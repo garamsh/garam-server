@@ -329,6 +329,7 @@ export const consoleEn = {
   "console.menu.connectors": "Connectors",
   "console.menu.products": "Products",
   "console.menu.settings": "Settings",
+  "console.help": "Help",
   "console.menu": "Console",
   "console.menu.open": "Open the menu",
   "console.menu.close": "Close the menu",

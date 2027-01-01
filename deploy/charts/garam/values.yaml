@@ -312,6 +312,30 @@ api:
     filesLimit: ""
     keep: ""
     exportsLimit: ""
+  # Bots' email (ADR-0476). receive is where it comes from: the queue of
+  # the mail service's announcements, the SNS topic that signs them, and
+  # the bucket and prefix the raw email is put in. Set queueUrl, region,
+  # topic, s3Endpoint, bucket, prefix and credentials.secretName, or none
+  # of them; with none no email is taken. One credential reaches the
+  # queue and the bucket. addressHourly and orgHourly are how many emails
+  # an hour an address and an organization take, and storagePercent the
+  # part of an organization's storage email takes at most; empty takes
+  # 200, 1000 and 20.
+  botEmail:
+    receive:
+      queueUrl: ""
+      region: ""
+      topic: ""
+      s3Endpoint: ""
+      bucket: ""
+      prefix: ""
+      credentials:
+        secretName: ""
+        accessKeyKey: access-key
+        secretKeyKey: secret-key
+      addressHourly: ""
+      orgHourly: ""
+    storagePercent: ""
   # Delivers the policy feed to the policy service (ADR-0140), which is
   # a required part of every deployment (ADR-0146), so the rest are
   # required and the render refuses a partial setting. None of these
@@ -726,6 +750,10 @@ site:
   # Where the console is served. Every address under `/console`, and
   # a signed-in visitor, is sent there.
   consoleUrl: ""
+  # The help page, `/help` and `/help/ko`, and the console's link to it.
+  # Off, both addresses answer 404 and the console has no link. Turn it
+  # on with the release of the app that opens the page.
+  helpPage: false
   # Where the release storage is served (ADR-0231): the download page
   # reads `index.json` under it. Empty, the page says it cannot read
   # the release list.

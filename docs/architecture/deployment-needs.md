@@ -594,8 +594,9 @@ has one: both compare it, so a file of another environment is refused.
 | `GARAM_SITE_URL` | yes | the same (`env.ts:17-20`) |
 | `GARAM_CONSOLE_URL` | yes | the same; the console's own public origin, under which its sign-in's redirect URI is (`src/lib/oidc.ts`, garam ADR-0340) |
 | `GARAM_ACCOUNT_DELETION` | no | off: the Sign-ins page offers no deletion; the api has the same variable, and the chart sets both from `api.accountDeletion` |
+| `GARAM_HELP_PAGE` | no | off: the console's bar has no Help link; the site has the same variable, and the chart sets both from `site.helpPage` |
 
-- All three are read when a request arrives and not at build
+- All of them are read when a request arrives and not at build
   (`env.ts:13-16`, `deploy/local/Dockerfile.web:31-37`). `GARAM_API_URL`
   is the address the api answers at from inside the deployment; the
   browser never sees it (`env.ts:6-8`).
@@ -632,6 +633,7 @@ image shape on port 3000.
 | `GARAM_SIGNING_KEY_FINGERPRINT` | no | the download page links garamsh/mvmd#952 instead of a value |
 | `GARAM_APPLE_TEAM_ID` | no | `/.well-known/apple-app-site-association` answers 404, and an iPhone does not offer the site's passwords to the app (ADR-0452) |
 | `GARAM_ANDROID_CERT_SHA256` | no | `/.well-known/assetlinks.json` answers 404, and an Android phone does not offer the site's passwords to the app; comma-separated SHA-256 fingerprints |
+| `GARAM_HELP_PAGE` | no | off: `/help` and `/help/ko` answer 404 and `sitemap.xml` leaves them out |
 
 - **Files.** None. **Listener.** One, port 3000, HTTP, plaintext.
 - **Probes.** As the console (`src/app/healthz/route.ts`,
@@ -1254,25 +1256,50 @@ have the organizations disconnect, or delete the old identities by hand
 after it; after it, each organization connects its domain again and
 writes the new records.
 
-**The rest is decided, not built**
-([ADR-0476](./adr/0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md),
-[agent-email.md](./agent-email.md)). All of it is optional: with none of
-it set no bot has email. `serve api` will need, beside that:
+**Receiving is built**, and `serve api` takes email once these eight are
+set, which the chart does from `api.botEmail.receive`:
 
-- **A credential for sending by SMTP**, apart from the one for
-  invitations. The deployment says how many addresses the service lets it write to in
-  a day.
-- **A place where raw email waits**, for the first adapter a bucket of
-  its own and a queue. Both are private, delete what was never taken
-  after 14 days, and are reached by a credential of their own. The bucket
+| Variable | What it is |
+|---|---|
+| `GARAM_EMAIL_IN_QUEUE_URL` | the queue of the mail service's announcements |
+| `GARAM_EMAIL_IN_REGION` | the region of the queue and the bucket |
+| `GARAM_EMAIL_IN_TOPIC` | the SNS topic whose signature an announcement has to bear |
+| `GARAM_EMAIL_IN_S3_ENDPOINT`, `GARAM_EMAIL_IN_BUCKET`, `GARAM_EMAIL_IN_PREFIX` | where the raw email waits |
+| `GARAM_EMAIL_IN_ACCESS_KEY_FILE`, `GARAM_EMAIL_IN_SECRET_KEY_FILE` | one credential for the queue and the bucket |
+
+- **The bucket is its own and the queue too.** Both are private and are
+  reached by a credential that receives and deletes there and does
+  nothing else. Both delete what was never taken after 14 days, so an
+  email that was set aside and not retried by then is gone. The bucket
   encrypts what it keeps and keeps no former version. The queue is given
   whole announcements and not raw messages, so that their signature can
   be checked.
+- **A resolver** that answers TXT records of any domain, for DKIM.
+- **Memory.** Four emails are read at once (ADR-0490), and one of the
+  largest can take about 400 MiB. Give a replica 2 GiB above what it
+  uses without email.
+- Attachments are kept in the Cowork file store. Without one, an email
+  keeps its text and says its attachments were not kept.
+- `GARAM_EMAIL_IN_ADDRESS_HOURLY`, `GARAM_EMAIL_IN_ORG_HOURLY` and
+  `GARAM_EMAIL_STORAGE_PERCENT` move the bounds: 200, 1000 and 20.
+- **Alarms** on the age of the oldest message in the queue, on
+  `garam_email_set_aside_total` and on
+  `garam_email_unfit_announcements_total`, which counts announcements
+  that do not fit the topic, bucket or prefix that are set.
+
+**The rest is decided, not built**
+([ADR-0476](./adr/0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md),
+[agent-email.md](./agent-email.md)). All of it is optional: with none of
+it set no bot has email. For sending, `serve api` will need:
+
+- **A credential for sending by SMTP**, apart from the one for
+  invitations. The deployment says how many addresses the service lets
+  it write to in a day.
+- **A resolver** that answers CNAME and MX records too and keeps no
+  answer longer than 10 minutes.
 - **A mail service that keeps each organization's standing apart**, where
   it has such a division, and whose own list of closed addresses for the
   whole account is off.
-- **A resolver** that answers TXT, CNAME and MX records of any domain and
-  keeps no answer longer than 10 minutes.
 - **An alarm on reports of spam**, which are counted one by one.
 
 ## Garam staff access

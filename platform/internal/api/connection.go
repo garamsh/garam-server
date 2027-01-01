@@ -52,7 +52,8 @@ func (s *Server) ListConnectionProviders(w http.ResponseWriter, r *http.Request,
 		for _, p := range s.connections.Providers() {
 			out.Providers = append(out.Providers, apigen.ConnectionProvider{Id: p.ID, DisplayName: p.DisplayName,
 				Scopes: nonNil(p.Scopes), Hosts: nonNil(p.Hosts), SlackApp: isTrue(p.SlackApp != nil),
-				PersonOnly: isTrue(p.PersonOnly), EveryScope: isTrue(p.EveryScope)})
+				PersonOnly: isTrue(p.PersonOnly), EveryScope: isTrue(p.EveryScope),
+				ChosenThereForEveryone: isTrue(p.ChosenThereForEveryone)})
 		}
 	}
 	writeJSON(w, http.StatusOK, out)

@@ -108,6 +108,19 @@ api:
     filesLimit: "1073741824"
     keep: 240h
     exportsLimit: "10737418240"
+  botEmail:
+    receive:
+      queueUrl: https://sqs.us-east-1.amazonaws.com/000000000000/garam-email
+      region: us-east-1
+      topic: arn:aws:sns:us-east-1:000000000000:garam-email
+      s3Endpoint: https://s3.us-east-1.amazonaws.com
+      bucket: garam-email
+      prefix: in/
+      credentials:
+        secretName: garam-email
+      addressHourly: "100"
+      orgHourly: "500"
+    storagePercent: "10"
   apple:
     clientId: sh.garam.example.signin
     appClientId: sh.garam.example.app
@@ -271,6 +284,7 @@ site:
       example.com/workload-identity: ci/garam-ci-site
   apiUrl: https://garam.example/api
   consoleUrl: https://console.garam.example
+  helpPage: true
 migrate:
   serviceAccount:
     name: garam-migrate

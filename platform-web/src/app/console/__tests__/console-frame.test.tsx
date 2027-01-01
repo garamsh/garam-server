@@ -32,6 +32,7 @@ function renderFrame(
   role: OrgRole | null,
   hidden: readonly string[] = [],
   locale: "en" | "ko" = "en",
+  help: string | null = null,
 ) {
   return render(
     <LocaleProvider locale={locale}>
@@ -42,7 +43,7 @@ function renderFrame(
         role={role}
         hidden={hidden}
       />
-      <ShellChrome orgs={orgs} nickname="sauce" />
+      <ShellChrome orgs={orgs} nickname="sauce" help={help} />
     </LocaleProvider>,
   );
 }
@@ -157,6 +158,35 @@ describe("the console's frame", () => {
     );
 
     expect(push).toHaveBeenCalledWith("/console/orgs/acme/teams/eng");
+  });
+
+  it.each([
+    ["en", "Help", "https://garam.example/help"],
+    ["ko", "도움말", "https://garam.example/help/ko"],
+  ] as const)(
+    "links the help page in %s from the bar and the menu's sheet",
+    async (locale, name, href) => {
+      const user = userEvent.setup();
+      renderFrame("owner", [], locale, "https://garam.example/help");
+
+      expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
+      await user.click(
+        screen.getByRole("button", {
+          name: locale === "en" ? "Open the menu" : "메뉴 열기",
+        }),
+      );
+      expect(
+        within(screen.getByRole("dialog")).getByRole("link", { name }),
+      ).toHaveAttribute("href", href);
+    },
+  );
+
+  it("has no Help link where the site serves no help page", () => {
+    renderFrame("owner");
+
+    expect(
+      screen.queryByRole("link", { name: "Help" }),
+    ).not.toBeInTheDocument();
   });
 
   it("is worded in Korean where that was chosen", () => {

@@ -56,6 +56,10 @@ export const connectionsKo: Record<keyof typeof connectionsEn, string> = {
   "connections.result.failedHint":
     "서비스의 응답을 마무리하지 못했거나 요청 시간이 지났습니다. 다시 시작하세요.",
   "connections.personOnly": "자동화는 쓸 수 없습니다.",
+  "connections.everyScope":
+    "{name}에서는 봇이 무엇을 쓰든, 본인이 그곳에서 할 수 있는 모든 일의 권한을 요청합니다. 이후 garam이 이 연결의 목록에 따라 도구마다 제한합니다.",
+  "connections.chosenThere":
+    "권한은 {name} 화면에서 고르며, 그 선택은 그곳을 쓰는 회사 전체에 적용됩니다.",
   "connections.bot.unread":
     "이 봇의 커넥터를 읽지 못했습니다. 다시 시도해 주세요.",
   "connections.bot.none": "이 봇에는 커넥터가 없습니다.",
