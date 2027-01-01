@@ -17732,6 +17732,15 @@ type GetCurrentOrgSkillParams struct {
 	Accepted *int `form:"accepted,omitempty" json:"accepted,omitempty"`
 }
 
+// ListStaffGrantsParams defines parameters for ListStaffGrants.
+type ListStaffGrantsParams struct {
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
 // ListTasksParams defines parameters for ListTasks.
 type ListTasksParams struct {
 	// Id The IDs to read, at most 100.
@@ -18487,6 +18496,12 @@ type ChangeOrgSkillJSONRequestBody = OrgSkillChange
 
 // ApplyOrgSkillJSONRequestBody defines body for ApplyOrgSkill for application/json ContentType.
 type ApplyOrgSkillJSONRequestBody = OrgSkillApplication
+
+// AllowStaffAccessJSONRequestBody defines body for AllowStaffAccess for application/json ContentType.
+type AllowStaffAccessJSONRequestBody = StaffGrantRequest
+
+// ChangeStaffAccessJSONRequestBody defines body for ChangeStaffAccess for application/json ContentType.
+type ChangeStaffAccessJSONRequestBody = StaffGrantRequest
 
 // CreateTaskJSONRequestBody defines body for CreateTask for application/json ContentType.
 type CreateTaskJSONRequestBody = TaskDraft
@@ -20329,6 +20344,18 @@ type ServerInterface interface {
 	// StartSlackLink Start linking the caller's own Slack account, and answer where to sign in to Slack. Requires the `member` role in a browser.
 	// (POST /v1/orgs/{org}/slack/link)
 	StartSlackLink(w http.ResponseWriter, r *http.Request, org Org)
+	// ListStaffGrants List what garam's staff were allowed to read, newest first. Requires an owner.
+	// (GET /v1/orgs/{org}/staff-grants)
+	ListStaffGrants(w http.ResponseWriter, r *http.Request, org Org, params ListStaffGrantsParams)
+	// AllowStaffAccess Allow garam's staff to read what is chosen, for 1, 3 or 7 days. Requires an owner in a browser, signed in within ten minutes.
+	// (POST /v1/orgs/{org}/staff-grants)
+	AllowStaffAccess(w http.ResponseWriter, r *http.Request, org Org)
+	// EndStaffAccess End what garam's staff are allowed to read, at once. Requires an owner.
+	// (DELETE /v1/orgs/{org}/staff-grants/{grant})
+	EndStaffAccess(w http.ResponseWriter, r *http.Request, org Org, staffGrantId StaffGrantId)
+	// ChangeStaffAccess Change what garam's staff are allowed to read. Requires an owner in a browser, signed in within ten minutes.
+	// (PUT /v1/orgs/{org}/staff-grants/{grant})
+	ChangeStaffAccess(w http.ResponseWriter, r *http.Request, org Org, staffGrantId StaffGrantId)
 	// ListTasks Read tasks by their IDs, or those that link something. Requires `iam:task.read`.
 	// (GET /v1/orgs/{org}/tasks)
 	ListTasks(w http.ResponseWriter, r *http.Request, org Org, params ListTasksParams)
@@ -40583,6 +40610,157 @@ func (siw *ServerInterfaceWrapper) StartSlackLink(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListStaffGrants operation middleware
+func (siw *ServerInterfaceWrapper) ListStaffGrants(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListStaffGrantsParams
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListStaffGrants(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AllowStaffAccess operation middleware
+func (siw *ServerInterfaceWrapper) AllowStaffAccess(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AllowStaffAccess(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// EndStaffAccess operation middleware
+func (siw *ServerInterfaceWrapper) EndStaffAccess(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "grant" -------------
+	var staffGrantId StaffGrantId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "grant", r.PathValue("grant"), &staffGrantId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "grant", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EndStaffAccess(w, r, org, staffGrantId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeStaffAccess operation middleware
+func (siw *ServerInterfaceWrapper) ChangeStaffAccess(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "grant" -------------
+	var staffGrantId StaffGrantId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "grant", r.PathValue("grant"), &staffGrantId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "grant", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeStaffAccess(w, r, org, staffGrantId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListTasks operation middleware
 func (siw *ServerInterfaceWrapper) ListTasks(w http.ResponseWriter, r *http.Request) {
 
@@ -42759,6 +42937,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/exports/{export}/cancellation", wrapper.CancelOrgExport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/exports/{export}/file", wrapper.DownloadOrgExport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/exports/{export}/passed", wrapper.ListOrgExportPassed)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/staff-grants", wrapper.ListStaffGrants)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/staff-grants", wrapper.AllowStaffAccess)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/staff-grants/{grant}", wrapper.EndStaffAccess)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/staff-grants/{grant}", wrapper.ChangeStaffAccess)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/apps", wrapper.ListApps)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/apps", wrapper.CreateApp)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/apps/{app}", wrapper.DeleteApp)

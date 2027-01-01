@@ -1162,8 +1162,8 @@ WHERE what IN ('accepted', 'terms_accepted') AND at >= '<when the setting was on
 Write the terms of each such seat once more as they are, and its owner
 accepts them; a member's own application is made anew.
 
-The rows written before stay in plaintext until the release that moves
-them. To go back to a release that does not know migration 000294, set it
+The rows written before stay in plaintext: no release moves them, and they
+are deleted or written anew before garam's first full release. To go back to a release that does not know migration 000294, set it
 off and deploy, scale both processes to 0, run `garam cowork unseal --words` to
 its end, and go on from step 3 below: 000279 and 000293 refuse while such
 a row is sealed. `helm rollback` comes after that, never before. An older
@@ -1371,7 +1371,9 @@ it set no bot has email. For sending, `serve api` will need:
 Decided, not built ([ADR-0479](./adr/0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)).
 An operator sets `GARAM_STAFF_READERS`, the accounts that are staff, only
 where each of these holds. With none set the routes do not exist and the
-console shows no such page.
+console shows no such page. No release reads the setting yet: owners'
+grants are kept and ended by `platform/internal/staffaccess`, whose routes
+answer 404 in every deployment until staff have routes to read by.
 
 - [ ] Only the server's own identity may have the root key open
       something. No person's identity and no other program's may.
