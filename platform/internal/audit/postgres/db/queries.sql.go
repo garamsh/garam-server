@@ -11,6 +11,52 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const exportBotConnectionCalls = `-- name: ExportBotConnectionCalls :many
+SELECT t.call_id::text AS key, json_strip_nulls(json_build_object('id', t.call_id, 'at', t.at, 'bot', t.bot_grn,
+    'connection', t.connection, 'tool', t.tool, 'reads', t.reads,
+    'askedBy', (SELECT json_agg(json_build_object('grn', a.who, 'name', u.nickname) ORDER BY a.place)
+        FROM unnest(t.askers) WITH ORDINALITY AS a (who, place) LEFT JOIN users u ON u.grn = a.who),
+    'allowedBy', CASE WHEN t.allowed_by IS NOT NULL THEN json_build_object('grn', t.allowed_by, 'name', allower.nickname) END,
+    'outcome', t.outcome, 'reason', t.reason)) AS value
+FROM audit_connection_calls t
+LEFT JOIN users allower ON allower.grn = t.allowed_by
+WHERE t.org_grn = $1
+    AND t.call_id > coalesce(nullif($2::text, ''), '00000000-0000-0000-0000-000000000000')::uuid
+ORDER BY t.call_id LIMIT $3
+`
+
+type ExportBotConnectionCallsParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+type ExportBotConnectionCallsRow struct {
+	Key   string
+	Value []byte
+}
+
+// What a bot called of a connection, with no argument and no answer.
+func (q *Queries) ExportBotConnectionCalls(ctx context.Context, arg ExportBotConnectionCallsParams) ([]ExportBotConnectionCallsRow, error) {
+	rows, err := q.db.Query(ctx, exportBotConnectionCalls, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportBotConnectionCallsRow
+	for rows.Next() {
+		var i ExportBotConnectionCallsRow
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const exportChanges = `-- name: ExportChanges :many
 
 SELECT c.id::text AS key, json_strip_nulls(json_build_object('id', 'change-' || c.id, 'at', c.at,

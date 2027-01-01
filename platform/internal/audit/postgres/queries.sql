@@ -102,6 +102,20 @@ FROM audit_connection_tokens t
 WHERE t.org_grn = @org_grn AND t.id > coalesce(nullif(@after::text, ''), '0')::bigint
 ORDER BY t.id LIMIT @most;
 
+-- What a bot called of a connection, with no argument and no answer.
+-- name: ExportBotConnectionCalls :many
+SELECT t.call_id::text AS key, json_strip_nulls(json_build_object('id', t.call_id, 'at', t.at, 'bot', t.bot_grn,
+    'connection', t.connection, 'tool', t.tool, 'reads', t.reads,
+    'askedBy', (SELECT json_agg(json_build_object('grn', a.who, 'name', u.nickname) ORDER BY a.place)
+        FROM unnest(t.askers) WITH ORDINALITY AS a (who, place) LEFT JOIN users u ON u.grn = a.who),
+    'allowedBy', CASE WHEN t.allowed_by IS NOT NULL THEN json_build_object('grn', t.allowed_by, 'name', allower.nickname) END,
+    'outcome', t.outcome, 'reason', t.reason)) AS value
+FROM audit_connection_calls t
+LEFT JOIN users allower ON allower.grn = t.allowed_by
+WHERE t.org_grn = @org_grn
+    AND t.call_id > coalesce(nullif(@after::text, ''), '00000000-0000-0000-0000-000000000000')::uuid
+ORDER BY t.call_id LIMIT @most;
+
 -- name: ExportCredentials :many
 SELECT e.id::text AS key, json_strip_nulls(json_build_object('id', e.id, 'at', e.recorded_at, 'subject', e.subject_grn, 'owner', e.owner_grn,
     'credential', e.credential, 'action', e.action, 'outcome', e.outcome, 'replay', e.replay, 'reason', e.reason, 'serial', e.serial,
