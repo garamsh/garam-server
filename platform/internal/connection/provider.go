@@ -61,6 +61,9 @@ type Provider struct {
 	// EveryScope is a service that is asked for every permission it has,
 	// whatever a bot goes on to use.
 	EveryScope bool
+	// ChosenThereForEveryone is a service whose own page is where a
+	// person chooses the permissions, for everyone of the account there.
+	ChosenThereForEveryone bool
 }
 
 // Called reports whether garam alone uses p's token, and no gateway.
@@ -136,6 +139,8 @@ type providerConfig struct {
 	SameServiceAs         []string        `json:"sameServiceAs,omitempty"`
 	PersonOnly            bool            `json:"personOnly,omitempty"`
 	EveryScope            bool            `json:"everyScope,omitempty"`
+
+	ChosenThereForEveryone bool `json:"chosenThereForEveryone,omitempty"`
 }
 
 // Providers is what the providers file names: where a provider sends
@@ -204,7 +209,8 @@ func LoadProviders(path string) (Providers, error) {
 			Token: c.TokenEndpoint, Revocation: c.RevocationEndpoint, Registration: c.RegistrationEndpoint,
 			ClientID: c.ClientID, Scopes: c.Scopes, Hosts: c.Hosts, Header: Header{Name: "Authorization", Scheme: "Bearer"},
 			MCP: c.MCPServer, Issuer: c.Issuer, AccountField: c.AccountField, SameServiceAs: c.SameServiceAs,
-			PersonOnly: c.PersonOnly, EveryScope: c.EveryScope}
+			PersonOnly: c.PersonOnly, EveryScope: c.EveryScope,
+			ChosenThereForEveryone: c.ChosenThereForEveryone}
 		if p.DisplayName == "" {
 			p.DisplayName = p.ID
 		}

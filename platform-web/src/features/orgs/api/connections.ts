@@ -32,6 +32,8 @@ const ConnectionProviderListParser = parserFor<
           .object({ name: z.string(), url: z.string(), mark: z.string() })
           .optional(),
         personOnly: z.boolean().optional(),
+        everyScope: z.boolean().optional(),
+        chosenThereForEveryone: z.boolean().optional(),
       }),
     ),
   }),

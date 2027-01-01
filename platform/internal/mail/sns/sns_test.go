@@ -362,3 +362,33 @@ func addressHash(t *testing.T, s string) mail.Hash {
 	require.NoError(t, err)
 	return mail.HashOf(a)
 }
+
+func TestVerifier_AnswersTheMessageOfASignedNotificationOfItsTopicAlone(t *testing.T) {
+	s := newSigner(t)
+	v, err := sns.NewVerifier([]string{topic}, &http.Client{Transport: &snsHost{cert: s.certPEM}})
+	require.NoError(t, err)
+	envelope := func(kind, of, message string) []byte {
+		raw, err := json.Marshal(s.sign(t, map[string]string{
+			"Type": kind, "MessageId": "m", "TopicArn": of, "Message": message,
+			"Timestamp": "2027-01-01T00:00:00Z", "Token": "t", "SubscribeURL": certURL,
+		}, "2"))
+		require.NoError(t, err)
+		return raw
+	}
+
+	got, err := v.Notification(context.Background(), envelope("Notification", topic, "hello"))
+	require.NoError(t, err)
+	assert.Equal(t, "hello", got)
+
+	for name, raw := range map[string][]byte{
+		"of another topic":   envelope("Notification", topic+"-other", "hello"),
+		"no notification":    envelope("SubscriptionConfirmation", topic, "hello"),
+		"changed on the way": bytes.Replace(envelope("Notification", topic, "hello"), []byte("hello"), []byte("other"), 1),
+		"not an envelope":    []byte("{"),
+	} {
+		got, err := v.Notification(context.Background(), raw)
+
+		assert.Error(t, err, name)
+		assert.Empty(t, got, name)
+	}
+}

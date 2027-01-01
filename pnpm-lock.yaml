@@ -804,7 +804,7 @@ packages:
         optional: true
 
   '@garam/platform-sdk-ts@https://codeload.github.com/garamsh/garam/tar.gz/89e7f2aa05504a59a8f80c3ed6d13e0fa03232b9#path:/lib/platform-sdk-ts':
-    resolution: {gitHosted: true, integrity: sha512-FY07SyssWXd7WnIlcbDmKc5ajqGetT9zUrDMcVbdSebvmgZI6Z2gEs8zCGh3u+PzXLLhboOHkA/f3GOUARZ1Yw==, path: /lib/platform-sdk-ts, tarball: https://codeload.github.com/garamsh/garam/tar.gz/89e7f2aa05504a59a8f80c3ed6d13e0fa03232b9}
+    resolution: {gitHosted: true, path: /lib/platform-sdk-ts, tarball: https://codeload.github.com/garamsh/garam/tar.gz/89e7f2aa05504a59a8f80c3ed6d13e0fa03232b9}
     version: 0.0.0
     peerDependencies:
       next: 16.5.3
