@@ -40,11 +40,15 @@ type slackItself struct {
 	asked     []url.Values
 	revoked   []string
 	revokeSay string
+	// ended are the tokens that are good no more, by the word Slack refuses
+	// each with, and away is that Slack does not answer about one.
+	ended map[string]string
+	away  bool
 }
 
 func newSlackItself(t *testing.T) *slackItself {
 	t.Helper()
-	s := &slackItself{installs: map[string]map[string]any{}, revokeSay: `{"ok":true,"revoked":true}`}
+	s := &slackItself{installs: map[string]map[string]any{}, ended: map[string]string{}, revokeSay: `{"ok":true,"revoked":true}`}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /access", func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
@@ -64,7 +68,18 @@ func newSlackItself(t *testing.T) *slackItself {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.revoked = append(s.revoked, r.PostFormValue("token"))
+		s.ended[r.PostFormValue("token")] = "token_revoked"
 		_, _ = w.Write([]byte(s.revokeSay))
+	})
+	mux.HandleFunc("POST /auth.test", func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.away {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		why := s.ended[r.PostFormValue("token")]
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": why == "", "error": why})
 	})
 	s.srv = httptest.NewTLSServer(mux)
 	t.Cleanup(s.srv.Close)
@@ -139,7 +154,64 @@ func (s *slackStack) install(t *testing.T, org grn.GRN, name, code string) (conn
 		return exchanged, connection.Record{}, err
 	}
 	kept, err := s.connections.Keep(ctx, exchanged)
+	if err == nil {
+		err = s.connections.Stands(ctx, exchanged, kept)
+	}
 	return exchanged, kept, err
+}
+
+// A token that ended before there was a connection for the event of it to
+// end leaves none that reads as connected.
+func TestSlack_ATokenThatEndedMeanwhileIsNoConnection(t *testing.T) {
+	t.Run("the app was removed", func(t *testing.T) {
+		s := newSlackStack(t)
+		code := s.slack.installed("T1", "token-1", nil)
+		s.slack.ended["token-1"] = "account_inactive"
+		_, _, err := s.install(t, s.acme, "slack", code)
+		require.ErrorIs(t, err, connection.ErrProviderRefused)
+		assert.Empty(t, s.names(t, s.acme))
+		assert.Equal(t, []string{"garam"}, texts(t, s.pool, `SELECT actor_kind FROM org_changes ORDER BY id DESC LIMIT 1`), "its end is garam's own act")
+	})
+	t.Run("another connection's was revoked", func(t *testing.T) {
+		s := newSlackStack(t)
+		ctx := t.Context()
+		// Slack gives one workspace one token, whoever installs the app.
+		_, _, err := s.install(t, s.globex, "slack", s.slack.installed("T1", "token-of-T1", nil))
+		require.NoError(t, err)
+		location, err := s.connections.Start(ctx, s.acme, s.ada, "slack", "slack", nil)
+		require.NoError(t, err)
+		u, err := url.Parse(location)
+		require.NoError(t, err)
+		flow, err := s.connections.Take(ctx, s.ada, u.Query().Get("state"))
+		require.NoError(t, err)
+		exchanged, err := s.connections.Exchange(ctx, flow, u.Query().Get("state"), s.slack.installed("T1", "token-of-T1", nil), "")
+		require.NoError(t, err)
+
+		require.NoError(t, s.connections.Disconnect(ctx, s.globex, "slack", s.ada))
+		require.Equal(t, []string{"token-of-T1"}, s.slack.revoked)
+		kept, err := s.connections.Keep(ctx, exchanged)
+		require.NoError(t, err)
+		require.ErrorIs(t, s.connections.Stands(ctx, exchanged, kept), connection.ErrProviderRefused)
+		assert.Empty(t, s.names(t, s.acme))
+	})
+	t.Run("one installed again since stands", func(t *testing.T) {
+		s := newSlackStack(t)
+		first, kept, err := s.install(t, s.acme, "slack", s.slack.installed("T1", "token-1", nil))
+		require.NoError(t, err)
+		s.now = s.now.Add(time.Minute)
+		_, _, err = s.install(t, s.acme, "slack", s.slack.installed("T1", "token-2", nil))
+		require.NoError(t, err)
+		s.slack.ended["token-1"] = "token_revoked"
+		require.ErrorIs(t, s.connections.Stands(t.Context(), first, kept), connection.ErrProviderRefused)
+		assert.Equal(t, []string{"slack"}, s.names(t, s.acme))
+	})
+	t.Run("where Slack does not answer it stands", func(t *testing.T) {
+		s := newSlackStack(t)
+		s.slack.away = true
+		_, _, err := s.install(t, s.acme, "slack", s.slack.installed("T1", "token-1", nil))
+		require.NoError(t, err)
+		assert.Equal(t, []string{"slack"}, s.names(t, s.acme))
+	})
 }
 
 func (s *slackStack) names(t *testing.T, org grn.GRN) []string {
@@ -247,6 +319,11 @@ func TestSlack_WhatSlackAnswersThatIsNoConnection(t *testing.T) {
 		require.ErrorIs(t, err, c.want, name)
 		assert.Empty(t, s.names(t, s.acme), name)
 		assert.Empty(t, s.slack.revoked, name)
+	}
+	for name, more := range map[string]map[string]any{"a token that ends by itself": {"expires_in": 43200}, "one that is renewed": {"refresh_token": "xoxe-1"}} {
+		_, _, err := s.install(t, s.acme, "slack", s.slack.installed("T1", "token", more))
+		require.ErrorContains(t, err, "set to rotate its tokens", name)
+		assert.Empty(t, s.names(t, s.acme), name)
 	}
 }
 

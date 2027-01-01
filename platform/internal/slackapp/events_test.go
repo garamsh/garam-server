@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -129,6 +130,10 @@ func TestService_Take(t *testing.T) {
 		"a person's token was revoked":                 {body: end(`{"type":"tokens_revoked","tokens":{"oauth":["U1","U2"]}}`, "2000"), cameTo: slackapp.CameToUnlink, unlinked: []string{"U1", "U2"}},
 		"another app's user's token was revoked":       {body: end(`{"type":"tokens_revoked","tokens":{"bot":["UOLD"]}}`, "2000"), cameTo: slackapp.CameToNothing},
 		"an event the app is not registered for":       {body: end(`{"type":"team_join"}`, "2000"), cameTo: slackapp.CameToNothing},
+		"one whose person is a whole object":           {body: end(`{"type":"user_change","user":{"id":"U1"}}`, "2000"), cameTo: slackapp.CameToNothing},
+		"a message whose person is one":                {body: strings.Replace(message(ours, "T1", notShared), `"user":"U1"`, `"user":{"id":"U1"}`, 1), cameTo: slackapp.CameToNothing},
+		"a revocation that lists nobody by name":       {body: end(`{"type":"tokens_revoked","tokens":[]}`, "2000"), cameTo: slackapp.CameToNothing},
+		"an envelope of another form":                  {body: `{"type":"event_callback","api_app_id":"A1","event_id":7}`, cameTo: slackapp.CameToNothing},
 	} {
 		t.Run(name, func(t *testing.T) {
 			store, came := &rows{}, ""

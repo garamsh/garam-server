@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -41,6 +42,19 @@ func (r *slackRows) EndLinks(context.Context, string, string, []string, time.Tim
 	return false, r.err
 }
 
+// readBody says whether it was read.
+type readBody struct {
+	io.Reader
+	read bool
+}
+
+func (b *readBody) Read(p []byte) (int, error) {
+	b.read = true
+	return b.Reader.Read(p)
+}
+
+func (*readBody) Close() error { return nil }
+
 // Nothing Slack did not sign, now and for this app, reaches the database,
 // and it is not told what was wrong (ADR-0478 decision 2).
 func TestSlackEvents(t *testing.T) {
@@ -50,6 +64,7 @@ func TestSlackEvents(t *testing.T) {
 		body, signed string
 		ago          time.Duration
 		unsigned     bool
+		unread       bool
 		err          error
 		want         int
 		answer       string
@@ -57,20 +72,23 @@ func TestSlackEvents(t *testing.T) {
 	}{
 		"an event":                           {body: uninstalled, want: 200, asked: 1},
 		"a changed body":                     {body: uninstalled + " ", signed: uninstalled, want: 401},
-		"six minutes old":                    {body: uninstalled, ago: 6 * time.Minute, want: 401},
+		"six minutes old":                    {body: uninstalled, ago: 6 * time.Minute, unread: true, want: 401},
 		"another app's":                      {body: strings.Replace(uninstalled, "A1", "A2", 1), want: 401},
-		"no signature":                       {body: uninstalled, unsigned: true, want: 401},
+		"no signature":                       {body: uninstalled, unsigned: true, unread: true, want: 401},
 		"Slack's question, signed":           {body: question, want: 200, answer: `{"challenge":"c1"}`},
-		"Slack's question, unsigned":         {body: question, unsigned: true, want: 401},
+		"Slack's question, unsigned":         {body: question, unsigned: true, unread: true, want: 401},
 		"more than Slack sends":              {body: strings.Repeat(" ", 1<<20) + uninstalled, want: 401},
 		"one the database could not keep":    {body: uninstalled, err: errorx.New(errorx.KindUnavailable, "away"), want: 503, asked: 1},
+		"one whose person is an object":      {body: strings.Replace(uninstalled, `"app_uninstalled"`, `"user_change","user":{"id":"U1"}`, 1), want: 200},
 		"one of a type garam did not ask of": {body: strings.Replace(uninstalled, "app_uninstalled", "team_join", 1), want: 200},
 	} {
 		t.Run(name, func(t *testing.T) {
 			rows := &slackRows{err: c.err}
 			h := api.SlackEvents(slackapp.NewService(slackapp.Config{Store: rows,
 				App: slackapp.App{ID: "A1", SigningSecrets: [][]byte{[]byte("signing")}}}))
-			r := httptest.NewRequest(http.MethodPost, "/slack/events", strings.NewReader(c.body))
+			r := httptest.NewRequest(http.MethodPost, "/slack/events", nil)
+			body := &readBody{Reader: strings.NewReader(c.body)}
+			r.Body = body
 			if !c.unsigned {
 				signed := c.signed
 				if signed == "" {
@@ -89,6 +107,7 @@ func TestSlackEvents(t *testing.T) {
 			assert.Equal(t, c.want, w.Code)
 			assert.Equal(t, c.answer, strings.TrimSpace(w.Body.String()))
 			assert.Equal(t, c.asked, rows.asked)
+			assert.Equal(t, c.unread, !body.read, "what cannot be Slack's is refused before its body is read")
 		})
 	}
 }

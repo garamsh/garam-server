@@ -77,7 +77,7 @@ sessions: user_grn token_hash kind name refresh_hash cnf_jkt device_name
 sign_in_addresses: user_grn address_hash
 sign_in_grants: sealed_token
 slack_link_tries: user_grn session_id state_hash nonce_hash
-slack_people: slack_user user_grn
+slack_people: slack_user user_grn name
 team_mail: writer_grn for_grn holder_grn via_contact
 user_photos: user_grn photo_key
 user_sign_ins: user_grn kind value_hash address_hash

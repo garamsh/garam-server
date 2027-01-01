@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -23,16 +25,20 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
+	"github.com/garamsh/garam-server/platform/internal/blob/memory"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/cli"
 	connectionpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
+	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
+	"github.com/garamsh/garam-server/platform/internal/orgexport"
 	"github.com/garamsh/garam-server/platform/internal/slackapp"
 	slackpg "github.com/garamsh/garam-server/platform/internal/slackapp/postgres"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/grn"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // slackSignIn is Slack's sign-in: it answers a code with the word of who
@@ -72,11 +78,22 @@ func newSlackSignIn(t *testing.T) *slackSignIn {
 		if other, ok := claims["signedBy"].(*rsa.PrivateKey); ok {
 			by = other
 		}
-		signer, _ := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: by},
-			(&jose.SignerOptions{}).WithHeader("kid", "k1"))
+		kid := "k1"
+		if other, ok := claims["kid"].(string); ok {
+			kid = other
+		}
+		signing := jose.SigningKey{Algorithm: jose.RS256, Key: by}
+		if claims["alg"] == "HS256" {
+			// The key everybody can read, taken for a shared secret.
+			signing = jose.SigningKey{Algorithm: jose.HS256, Key: x509.MarshalPKCS1PublicKey(&key.PublicKey)}
+		}
+		signer, _ := jose.NewSigner(signing, (&jose.SignerOptions{}).WithHeader("kid", kid))
 		payload, _ := json.Marshal(claims)
 		signed, _ := signer.Sign(payload)
 		word, _ := signed.CompactSerialize()
+		if claims["alg"] == "none" {
+			word = base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"none"}`)) + "." + base64.RawURLEncoding.EncodeToString(payload) + "."
+		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "access_token": "xoxp-of-the-person", "token_type": "Bearer", "id_token": word})
 	})
 	mux.HandleFunc("GET /keys", func(w http.ResponseWriter, _ *http.Request) {
@@ -270,6 +287,9 @@ func TestSlackLink_WhatLinksNobody(t *testing.T) {
 		"a word of another issuer":     {"T1", map[string]any{"iss": "https://slack.example"}, "slack_no_answer"},
 		"a word that is over":          {"T1", map[string]any{"exp": w.linking.Add(-time.Minute).Unix()}, "slack_no_answer"},
 		"a word another key signed":    {"T1", map[string]any{"signedBy": other}, "slack_no_answer"},
+		"a word nobody signed":         {"T1", map[string]any{"alg": "none"}, "slack_no_answer"},
+		"a word signed as a secret":    {"T1", map[string]any{"alg": "HS256"}, "slack_no_answer"},
+		"a word of an unknown key":     {"T1", map[string]any{"kid": "k9"}, "slack_no_answer"},
 		"a word that names no person":  {"T1", map[string]any{"https://slack.com/user_id": ""}, "slack_no_answer"},
 		"a word that names no company": {"", nil, "slack_no_answer"},
 	} {
@@ -339,6 +359,52 @@ func TestSlackLink_WhatLinksNobody(t *testing.T) {
 	})
 }
 
+// linksSomebody writes a workspace of org's and who's link in it, and its end.
+func linksSomebody(t *testing.T, p *pgxpool.Pool, org, who grn.GRN) {
+	t.Helper()
+	execSQL(t, p, `INSERT INTO connections (org_grn, name, provider, connected_by, status, sealed_access_token)
+		VALUES ($1, 'slack', 'slack', $2, 'connected', 'x')`, org.String(), who.String())
+	execSQL(t, p, `INSERT INTO slack_workspaces (team_id, org_grn, name, bot_user, installed_at) VALUES ('T77', $1, 'slack', 'UBOT', now())`, org.String())
+	execSQL(t, p, `INSERT INTO slack_people (team_id, slack_user, org_grn, user_grn, linked_at) VALUES ('T77', 'USECRET', $1, $2, now())`,
+		org.String(), who.String())
+	execSQL(t, p, `DELETE FROM slack_people`)
+}
+
+// That a member linked an account, and that the link ended, is in the
+// access log and in the company's file. Which account it was is in neither.
+func TestSlackLink_IsInTheAccessLogAndTheCompanysFile(t *testing.T) {
+	t.Run("the access log", func(t *testing.T) {
+		w := newAccessLogWorld(t)
+		linksSomebody(t, w.p, w.org, w.bob)
+		status, page := w.get(t, w.ada, url.Values{})
+		require.Equal(t, http.StatusOK, status)
+		said := map[string]string{}
+		for _, line := range page.Lines {
+			raw, err := json.Marshal(line)
+			require.NoError(t, err)
+			said[line.Event] = string(raw)
+		}
+		for _, event := range []string{"slack_linked", "slack_unlinked"} {
+			assert.Contains(t, said[event], w.bob.String(), event)
+			assert.NotContains(t, said[event], "USECRET", event)
+		}
+	})
+	t.Run("the company's file", func(t *testing.T) {
+		w, store := newExportWorld(t, "slackfile"), memory.New()
+		linksSomebody(t, w.pool, w.org, w.sender)
+		e := w.prepare(t)
+		w.serve(t, store, cli.CompanyParts(w.pool, documentpg.New(w.pool, yjsEngine(t), spaceKeys(t)))...)
+		w.becomes(t, e.ID, orgexport.Ready)
+		files := w.unpack(t, store, e.ID)
+		for _, event := range []string{"slack_linked", "slack_unlinked"} {
+			assert.Contains(t, files["records/changes.jsonl"], event)
+		}
+		for name, body := range files {
+			assert.NotContains(t, body, "USECRET", name)
+		}
+	})
+}
+
 // A link is begun by a browser's session alone, and only where there is a
 // workspace.
 func TestSlackLink_WhoMayBegin(t *testing.T) {
@@ -392,6 +458,25 @@ func TestSlackLink_ANameSlackDoesNotAnswer(t *testing.T) {
 	require.NotNil(t, link.Linked)
 	assert.Empty(t, link.Linked.Name)
 	assert.Equal(t, []string{"U1"}, w.linked(t))
+
+	// What Slack answers is taken for a minute, and kept no longer.
+	asked := 0
+	w.signIn.say = func(string, string) map[string]any {
+		asked++
+		return map[string]any{"ok": true, "user": map[string]any{"real_name": fmt.Sprint("Bob ", asked)}}
+	}
+	for range 2 {
+		assert.Equal(t, "Bob 1", w.mine(t, bob).Linked.Name)
+	}
+	w.linking = w.linking.Add(slackapp.NameKept)
+	assert.Equal(t, "Bob 2", w.mine(t, bob).Linked.Name)
+	assert.Equal(t, 2, asked)
+	cho := w.browsers["cho"]
+	w.linking = w.linking.Add(slackapp.NameKept + time.Second)
+	sent = w.start(t, cho)
+	require.Equal(t, "linked", w.back(t, cho, url.Values{"state": {sent.Get("state")}, "code": {w.signedIn(sent, "T1", "U2", nil)}}))
+	assert.Equal(t, "Bob 3", w.mine(t, cho).Linked.Name)
+	assert.Equal(t, []string{"U2 Bob 3"}, texts(t, w.pool, `SELECT slack_user || ' ' || name FROM slack_people WHERE name IS NOT NULL`))
 
 	w.signIn.say = func(string, string) map[string]any { return map[string]any{"ok": false, "error": "account_inactive"} }
 	w.mine(t, bob)

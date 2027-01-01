@@ -291,7 +291,7 @@ var tableOwners = map[string]map[string]companyData{
 	"slackapp": {
 		"slack_events":     out(outBook),
 		"slack_link_tries": out(outToken),
-		"slack_people":     out("which Slack account a member linked, which that member alone is told"),
+		"slack_people":     out("which Slack account a member linked, which that member alone is told; that one was linked is in org_changes"),
 		"slack_workspaces": in(partOrganization),
 	},
 

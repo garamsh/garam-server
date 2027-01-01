@@ -291,7 +291,10 @@ instance, first met here.
     (`slack_workspaces`, which goes with its connection). A second
     organization's installation, another workspace under the same name
     and one over a whole Slack Enterprise organization are refused, and a
-    token is revoked only where no connection is of its workspace.
+    token is revoked only where no connection is of its workspace. Once a
+    connection is kept, garam asks Slack by `auth.test` whether its token
+    is good still, and ends one whose app was removed meanwhile. An app
+    that rotates its tokens is refused.
   - **`POST /slack/events`**, on the api's listener beside the contract's
     routes, takes what Slack signed in the last five minutes, and
     answers 401 to anything else and 503 to what the database did not
@@ -310,7 +313,8 @@ instance, first met here.
     verifies Slack's ID token and holds its workspace to the
     organization's. `slack_people` keeps Slack's ID of the person and the
     member, and no token. The member, their leaving and their suspension
-    end it. Its name is read from Slack each time it is shown.
+    end it. Its name is read from Slack as it is shown, and what Slack
+    answered is taken for a minute, in `slack_people` for every replica.
 - **Decided, not built:** a bot's posts are calls of that connection, and
   a linked member's call in a channel starts a bot. A private channel's
   name is then shown to who is in it alone, and garam keeps none
