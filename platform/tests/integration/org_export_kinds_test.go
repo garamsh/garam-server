@@ -563,6 +563,10 @@ func formOf(at string, v any, lines map[string]bool) {
 	case map[string]any:
 		for name, one := range v {
 			lines[at+"."+name] = true
+			// What is declared for a bot has garam's form for it.
+			if at == "organization/bot-declarations.json []" && name == "object" {
+				continue
+			}
 			formOf(at+"."+name, one, lines)
 		}
 	}

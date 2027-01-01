@@ -120,7 +120,7 @@ func (w *sealedWorld) saysWords() {
 		"metadata":{"namespace":"team-a","name":"reviewer"},
 		"spec":{"persona":{"role":"` + w.word + ` role"},"agent":{"harness":"claude-code"}}}`))
 	require.NoError(w.t, err)
-	_, _, err = botpg.New(w.pool, w.store).Declare(ctx, w.cluster, "says-"+w.org.Identifier, declared)
+	_, _, err = botpg.New(w.pool, w.store).Declare(ctx, w.cluster, w.mailed.Identifier, declared)
 	require.NoError(w.t, err)
 
 	shop, maker := productpg.New(w.pool, w.store), w.owner.String()
@@ -290,7 +290,7 @@ func sealedWorldSaying(t *testing.T, p *pgxpool.Pool, name, secret string) seale
 	_, err = seats.Leave(ctx, w.org, desk.GRN, w.sender, secret+" left")
 	require.NoError(t, err)
 	w.desk, w.cluster = desk.GRN, instancesOf(t, w.pool, connectorIn(t, w.pool, name), 1)[0]
-	w.mailed = declareClusterBot(t, w.registrationWorld, w.cluster, "decl-"+name)
+	w.mailed = bot.BotGRN(w.org.Identifier, "decl-"+name)
 	w.saysWords()
 	_, err = w.registrationWorld.store.Send(ctx, w.mailed, w.sender, secret+" mail")
 	require.NoError(t, err)
@@ -411,8 +411,9 @@ func (w sealedWorld) everything(store *documentpg.Store) string {
 		keep("declared "+d.ID, d.Object.JSON(), nil)
 	}
 	keep("declarations", len(declared), err)
-	for name, after := range map[string]string{"everything declared": "", "every change declared": "c.0"} {
-		page, err := handed.DeclarationPage(ctx, w.cluster, &after, 100)
+	start := "c.0"
+	for name, after := range map[string]*string{"everything declared": nil, "every change declared": &start} {
+		page, err := handed.DeclarationPage(ctx, w.cluster, after, 100)
 		keep(name, page, err)
 	}
 	shelf, err := contactpg.New(w.pool, store).Entries(ctx, w.org, contact.Selection{Every: true})
@@ -623,7 +624,7 @@ func TestCoworkSealing_PlaintextRowsAreSealedOnceByEveryProcessTogether(t *testi
 	left, err = w.store.Unsealed(ctx)
 	require.NoError(t, err)
 	assert.Zero(t, total(left))
-	assert.Empty(t, found(t, w.pool, secret))
+	assert.ElementsMatch(t, wordTables, found(t, w.pool, secret), "all but the words, which no pass seals yet")
 	assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM cowork_space_keys WHERE owner_grn = $1`, w.org.String()),
 		"the processes made one key")
 
@@ -670,7 +671,7 @@ func TestCoworkSealing_NoPassSealsWhatIsBeingUnsealed(t *testing.T) {
 	require.Error(t, pass)
 	assert.True(t, errorx.IsKind(pass, errorx.KindFailedPrecondition), "%v", pass)
 	require.NoError(t, w.store.Seal(ctx), "the next pass seals again")
-	assert.Empty(t, found(t, w.pool, secret))
+	assert.ElementsMatch(t, wordTables, found(t, w.pool, secret), "all but the words, which no pass seals yet")
 }
 
 // beforeStatement calls do before each statement that begins so.
@@ -706,7 +707,7 @@ func TestCoworkSealing_ARotatedKeySealsEveryRowAgainAndIsThenDeleted(t *testing.
 	before := w.everything(w.store)
 	keys, err := w.store.SpaceKeys(ctx)
 	require.NoError(t, err)
-	require.Len(t, keys, 2, "the organization's and the person's")
+	require.Len(t, keys, 3, "the organization's and both people's")
 	for _, k := range keys {
 		version, err := w.store.Rotate(ctx, k)
 		require.NoError(t, err)
@@ -723,9 +724,9 @@ func TestCoworkSealing_ARotatedKeySealsEveryRowAgainAndIsThenDeleted(t *testing.
 	}
 	assert.JSONEq(t, before, w.everything(documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))))
 	versions := func() int { return countRows(t, w.pool, `SELECT count(*) FROM cowork_space_keys`) }
-	assert.Equal(t, 4, versions(), "an old version stays for the reads that began before")
+	assert.Equal(t, 6, versions(), "an old version stays for the reads that began before")
 	require.NoError(t, w.store.Seal(ctx))
-	assert.Equal(t, 4, versions())
+	assert.Equal(t, 6, versions())
 
 	execSQL(t, w.pool, `UPDATE cowork_space_keys SET emptied_at = emptied_at - interval '11 minutes' WHERE version = 1`)
 	// A writer that took the old version before the rotation holds it,
@@ -756,7 +757,7 @@ func TestCoworkSealing_ARotatedKeySealsEveryRowAgainAndIsThenDeleted(t *testing.
 	require.NoError(t, w.store.Seal(ctx))
 	execSQL(t, w.pool, `UPDATE cowork_space_keys SET emptied_at = emptied_at - interval '11 minutes' WHERE version = 1`)
 	require.NoError(t, w.store.Seal(ctx))
-	assert.Equal(t, 2, versions(), "one version each is left")
+	assert.Equal(t, 3, versions(), "one version each is left")
 	assert.Equal(t, 1, strings.Count(w.everything(w.store), secret+" note"), "and everything reads")
 }
 
@@ -1001,7 +1002,7 @@ func TestCoworkSealing_NoLogOrErrorNamesTextOrAKey(t *testing.T) {
 	require.NoError(t, err)
 	all, err := pgx.CollectRows(wrapped, pgx.RowTo[string])
 	require.NoError(t, err)
-	require.Len(t, all, 4)
+	require.Len(t, all, 6)
 	for _, one := range all {
 		opened, err := fileRoot(t).Unwrap(ctx, one)
 		require.NoError(t, err)
@@ -1022,6 +1023,10 @@ func TestCoworkCommand_ShowsRotatesRewrapsAndUnsealsAsADeploymentDoes(t *testing
 	out, err := run("status")
 	require.NoError(t, err)
 	for _, table := range plainTables() {
+		if slices.Contains(wordTables, table) {
+			assert.NotContains(t, out, table+": ", "no pass seals the words yet, so none is missed")
+			continue
+		}
 		assert.Contains(t, out, table+": 0 rows in plaintext\n")
 	}
 	assert.Contains(t, out, w.org.String()+": version 1 seals new writes\n")

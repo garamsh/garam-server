@@ -76,7 +76,6 @@ organization/bot-declarations.json [].kind
 organization/bot-declarations.json [].name
 organization/bot-declarations.json [].namespace
 organization/bot-declarations.json [].object
-organization/bot-declarations.json [].object.said
 organization/bot-declarations.json [].updatedAt
 organization/bot-looks.json
 organization/bot-looks.json [].id
