@@ -135,7 +135,7 @@ var seededWith = map[string]map[string]string{
 	"email_org_states":            {"digest_key_sealed": sealedAtOne, "key_version": "1"},
 	"device_authorizations":       {"decision": "'approved'", "decided_at": "now()"},
 	"installations":               {"grn": "'grn:acme/iam/installation/UUID'", "app_grn": "'grn:root/iam/app/UUID'", "scope": "'organization'"},
-	"inbox_rows":                  {"kind": "'task'", "of_type": "'move'", "task_id": "gen_random_uuid()"},
+	"inbox_rows":                  {"kind": "'company'", "of_type": "'company'", "company": "'export_asked'"},
 	"instances":                   {"grn": "'grn:acme/iam/instance/' || gen_random_uuid()", "installation_grn": "'grn:acme/iam/installation/x'"},
 	"messages":                    {"body": "'x'"},
 	"operation_authorities":       {"operation": "'iam:bot.create'", "body_sha256": "repeat('0', 64)"},

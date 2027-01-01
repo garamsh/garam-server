@@ -105,18 +105,21 @@ func (s *Store) exportTask(ctx context.Context, org grn.GRN, id uuid.UUID, w org
 		}
 		after = some[len(some)-1].Seq
 	}
-	return orgexport.WriteTask(w, exported(w, state, moves, comments))
+	return orgexport.WriteTask(w, exported(org, w, state, moves, comments))
 }
 
 // exported is a task as the file has it. What of it does not open is
 // passed.
-func exported(w orgexport.Writer, s task.State, moves []task.Moved, comments []task.Comment) orgexport.Task {
-	moves = orgexport.PassWhere(w, orgexport.KindTask, moves,
-		func(m task.Moved) bool { return m.Kind == "" }, func(task.Moved) string { return s.ID })
-	questions := orgexport.PassWhere(w, orgexport.KindTask, s.Questions,
-		func(q task.Asked) bool { return q.Question.Text == "" }, func(task.Asked) string { return s.ID })
-	comments = orgexport.PassWhere(w, orgexport.KindComment, comments,
-		func(c task.Comment) bool { return c.Unreadable }, func(c task.Comment) string { return c.ID })
+func exported(org grn.GRN, w orgexport.Writer, s task.State, moves []task.Moved, comments []task.Comment) orgexport.Task {
+	itself := orgexport.Item{Kind: orgexport.KindTask, ID: s.ID}
+	moves = orgexport.PassWhere(w, moves,
+		func(m task.Moved) bool { return m.Kind == "" }, func(task.Moved) orgexport.Item { return itself })
+	questions := orgexport.PassWhere(w, s.Questions,
+		func(q task.Asked) bool { return q.Question.Text == "" }, func(task.Asked) orgexport.Item { return itself })
+	comments = orgexport.PassWhere(w, comments,
+		func(c task.Comment) bool { return c.Unreadable }, func(c task.Comment) orgexport.Item {
+			return orgexport.Item{Kind: orgexport.KindComment, ID: c.ID, On: grn.New(org.Identifier, "task", s.ID)}
+		})
 	out := orgexport.Task{
 		ID: s.ID, Title: s.Head.Title, Status: string(s.Head.Status), Due: s.Head.Due, Assignee: s.Head.Assignee,
 		Accountable: s.Head.Accountable, Next: s.Head.Next, RequestedBy: s.Head.RequestedBy, Origin: s.Head.Origin,
@@ -136,7 +139,7 @@ func exported(w orgexport.Writer, s task.State, moves []task.Moved, comments []t
 			asked.Buttons = append(asked.Buttons, orgexport.TaskButton{Label: b.Label, Kind: string(b.Kind), Note: b.Note})
 		}
 		if a := q.Answer; a != nil && a.Button == nil && a.Words == "" {
-			w.Pass(orgexport.Item{Kind: orgexport.KindTask, ID: s.ID})
+			w.Pass(itself)
 		} else if a != nil {
 			asked.Answer = &orgexport.TaskAnswer{By: a.By, At: a.At, Words: a.Words}
 			if a.Button != nil && *a.Button >= 0 && *a.Button < len(asked.Buttons) {

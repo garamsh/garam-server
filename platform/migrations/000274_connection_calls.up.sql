@@ -179,17 +179,19 @@ $$;
 CREATE TRIGGER connection_calls_of_turn_canceled AFTER DELETE ON bot_chat_turns
     FOR EACH ROW EXECUTE FUNCTION connection_calls_of_turn_canceled();
 
--- A row of the Inbox is of a task, or of a call that asks.
-ALTER TABLE inbox_rows ALTER COLUMN task_id DROP NOT NULL;
+-- A row of the Inbox is of a task, of the company, of a call that asks,
+-- or a notice of a connection.
 -- What a notice tells, and the connection it is of where it is of one.
 ALTER TABLE inbox_rows ADD COLUMN notice text, ADD COLUMN subject text;
 ALTER TABLE inbox_rows DROP CONSTRAINT inbox_rows_kind_check;
 ALTER TABLE inbox_rows DROP CONSTRAINT inbox_rows_of_type_check;
+ALTER TABLE inbox_rows DROP CONSTRAINT inbox_rows_of_kind;
 ALTER TABLE inbox_rows ADD CONSTRAINT inbox_rows_of_check CHECK (
-    (kind = 'task' AND of_type IN ('move', 'comment') AND task_id IS NOT NULL)
-    OR (kind = 'request' AND of_type = 'call' AND task_id IS NULL)
+    (kind = 'task' AND of_type IN ('move', 'comment') AND task_id IS NOT NULL AND company IS NULL)
+    OR (kind = 'company' AND of_type = 'company' AND task_id IS NULL AND company IS NOT NULL)
+    OR (kind = 'request' AND of_type = 'call' AND task_id IS NULL AND company IS NULL)
     OR (kind = 'event' AND of_type = 'connection_notice' AND task_id IS NULL
-        AND notice IS NOT NULL)) NOT VALID;
+        AND notice IS NOT NULL AND company IS NULL)) NOT VALID;
 ALTER TABLE inbox_rows VALIDATE CONSTRAINT inbox_rows_of_check;
 CREATE UNIQUE INDEX inbox_rows_of_call ON inbox_rows (owner_grn, of_id) WHERE of_type = 'call';
 

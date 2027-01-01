@@ -29,6 +29,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
+	"github.com/garamsh/garam-server/platform/internal/orgexport"
 	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	"github.com/garamsh/garam-server/platform/internal/photo"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
@@ -104,6 +105,8 @@ type Server struct {
 	// where garam does not sign in with Apple.
 	appleNotices *authn.AppleNotices
 	accounts     account.Store
+	// orgExports is nil where the server keeps no files.
+	orgExports orgexport.Service
 	// photos is nil where the server keeps none.
 	photos photo.Service
 	// photoUploads takes new photos; false refuses one.

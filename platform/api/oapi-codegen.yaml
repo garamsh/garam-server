@@ -12,7 +12,6 @@ output-options:
     - allowStaffAccess
     - answerBotEmailSend
     - askForEmailDomain
-    - cancelOrgExport
     - changeStaffAccess
     - completeSlackLink
     - confirmEmailAddress
@@ -23,8 +22,6 @@ output-options:
     - deleteBotEmail
     - deleteBotEmailThread
     - deleteBotWait
-    - deleteOrgExport
-    - downloadOrgExport
     - endSlackLink
     - endStaffAccess
     - forwardEmailAddress
@@ -55,12 +52,9 @@ output-options:
     - listBotWaits
     - listEmailAddresses
     - listKeptSecrets
-    - listOrgExportPassed
-    - listOrgExports
     - listOrgServices
     - listSlackChannels
     - listStaffGrants
-    - prepareOrgExport
     - previewLinks
     - previewMyLinks
     - removeEmailReturn
