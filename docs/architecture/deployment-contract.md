@@ -717,7 +717,7 @@ earlier API asks.
 
 | Moved first | Until the other is moved |
 |---|---|
-| the policy service, in an upgrade | nothing changes |
+| the policy service, in an upgrade | nothing changes, except across a division of actions (below) |
 | the API, in an upgrade | a bot's mail to another bot is answered 404, and a bot's contacts leave out who it may send to |
 | the API, in a rollback | nothing changes |
 | the policy service, in a rollback | as the API first in an upgrade |
@@ -725,6 +725,17 @@ earlier API asks.
 The chart rolls both out at once, so a deployment that cannot take that
 answer for the length of a rollout moves the policy service's image in
 an upgrade of its own.
+
+**Across the division of actions into parts**
+([ADR-0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
+decision 18), upgrade the policy service first.
+
+| Running together | What decides until both are moved |
+|---|---|
+| a new API and a policy service from before the parts | the service knows no part and refuses the question, so nothing opens |
+| a new API and a policy service that knows the parts and not the old names as groups of them | a stored `forbid` of `iam:org.update`, `iam:org.invite` or `iam:policy.attach` does not reach the parts, and a `permit` granted by one allows none of them |
+| an earlier API and a new policy service | the API asks the old names, which the rules stored before answer as they did; a rule that names only parts does not apply |
+| both rolled back | what was saved stays saved and read; a text that says `action in` an old name still matches that name, and a rule that names only parts rests |
 
 **The platform is not rolled back past the trial's audit kind while
 trials are held**
