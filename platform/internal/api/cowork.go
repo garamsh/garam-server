@@ -57,7 +57,10 @@ func (s *Server) coworkIn(r *http.Request, orgSlug apigen.Org, who func(*http.Re
 	if err != nil {
 		return nil, err
 	}
-	return c, s.askWithOwner(r, c)
+	if err := s.askWithOwner(r, c); err != nil {
+		return nil, err
+	}
+	return c, s.gone(r, c.org)
 }
 
 // askWithOwner has a personal bot that presents its own credential
@@ -89,7 +92,11 @@ func (s *Server) coworkAs(r *http.Request, orgSlug apigen.Org, action string, wh
 		return nil, err
 	}
 	// The membership and the service are read once, with the action.
-	return s.authorizedCaller(r, orgGRN(orgSlug), orgGRN(orgSlug), u, action)
+	c, err := s.authorizedCaller(r, orgGRN(orgSlug), orgGRN(orgSlug), u, action)
+	if err != nil {
+		return nil, err
+	}
+	return c, s.gone(r, c.org)
 }
 
 // serviceTypeDocument is the GRN type of a Cowork page as the policy

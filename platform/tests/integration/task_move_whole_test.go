@@ -254,3 +254,33 @@ func TestTaskMove_ThePolicyServiceSaysWhoReads(t *testing.T) {
 	assert.Contains(t, managers, h.user("ada"))
 	assert.NotContains(t, managers, eve)
 }
+
+// From the organization's mark on, every old operation on tasks answers
+// that the app is to be updated, and the old lists of every organization
+// say so once the tasks left each of the caller's (garam-server ADR-0467
+// decision 21).
+func TestTaskMove_TheOldOperationsAreGone(t *testing.T) {
+	h := newServiceHTTP(t)
+	page := h.oldTask(map[string]any{"title": "Sweep"})
+	const cowork = "/v1/orgs/acme/cowork"
+	old := []struct{ method, path string }{
+		{http.MethodPost, cowork + "/tasks"},
+		{http.MethodGet, cowork + "/pages/" + page + "/task"},
+		{http.MethodGet, cowork + "/pages/" + page + "/tasks"},
+		{http.MethodGet, cowork + "/pages/" + page + "/task/moves"},
+		{http.MethodGet, cowork + "/pages/" + page + "/questions"},
+		{http.MethodPut, cowork + "/pages/" + page + "/task/later"},
+		{http.MethodPut, cowork + "/tasks/" + page + "/errand"},
+		{http.MethodGet, "/v1/me/cowork/tasks"},
+		{http.MethodGet, "/v1/me/cowork/tasks/done"},
+		{http.MethodGet, "/v1/me/cowork/notices"},
+	}
+	h.moveTasks(true)
+	for _, op := range old {
+		status, _, out := h.do("ada", op.method, op.path, map[string]any{"title": "Mop"})
+		assert.Equal(t, http.StatusGone, status, "%s %s: %v", op.method, op.path, out)
+		assert.Equal(t, "app.update_needed", out["reason"], "%s %s", op.method, op.path)
+	}
+	status, _, out := h.do("eve", http.MethodGet, cowork+"/pages/"+page+"/task", nil)
+	assert.NotEqual(t, http.StatusGone, status, "who may not ask is told nothing of the move: %v", out)
+}

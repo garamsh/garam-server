@@ -40,6 +40,14 @@ func (s *Server) inboxPerson(r *http.Request) (*user.User, error) {
 // owner, so what either may not read is left out. The bot presents its
 // credential, and its owner a session; to anyone else it is not there.
 func (s *Server) inboxBot(r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug, action string) (*user.User, error) {
+	who, err := s.inboxBotOf(r, orgSlug, slug, action)
+	if err != nil {
+		return nil, err
+	}
+	return who, s.gone(r, orgGRN(orgSlug))
+}
+
+func (s *Server) inboxBotOf(r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug, action string) (*user.User, error) {
 	if s.cowork == nil {
 		return nil, errorx.New(errorx.KindUnavailable, "Cowork is not configured")
 	}
@@ -222,6 +230,10 @@ func (s *Server) everyNotices(r *http.Request, who *user.User, only *string, siz
 		return out, err
 	}
 	defer cancel()
+	left, err := s.orgsLeft(r.Context(), ownGRNs(orgs))
+	if err != nil {
+		return out, err
+	}
 	part := func(r *http.Request, of string, q document.NoticeQuery) (noticePart, error) {
 		ns, unread, err := s.noticesAfter(r, who, q, at.after(of), size+1)
 		return noticePart{notices: ns, unread: unread}, err
@@ -235,6 +247,9 @@ func (s *Server) everyNotices(r *http.Request, who *user.User, only *string, siz
 	read, err := eachOrg(s, r, orgs, only != nil, func(r *http.Request, o ownOrg) (noticePart, error) {
 		if off, err := s.coworkOff(r.Context(), o.grn); err != nil || off {
 			return noticePart{}, err
+		}
+		if left[o.grn] {
+			return noticePart{}, errTasksLeft
 		}
 		return part(r, o.grn.String(), document.NoticeQuery{Who: who.GRN, Org: o.grn})
 	}, copies)
@@ -359,6 +374,9 @@ func (s *Server) ReadBotCoworkNotices(w http.ResponseWriter, r *http.Request, or
 		return
 	}
 	who, err := s.botActor(r, orgSlug, slug, org.ActionDocumentRead)
+	if err == nil {
+		err = s.gone(r, orgGRN(orgSlug))
+	}
 	if err != nil {
 		writeError(w, err)
 		return
@@ -390,6 +408,27 @@ func (s *Server) readNotices(w http.ResponseWriter, r *http.Request, who *user.U
 			return
 		}
 		read.Except = shut
+	}
+	// The notices of an organization whose tasks have left are rows of the
+	// Inbox now, and are left as they were.
+	if who.GRN.ServiceType == user.ServiceType {
+		held, err := s.orgs.ListActiveOrgsByMember(r.Context(), who.GRN)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		of := make([]grn.GRN, len(held))
+		for i, o := range held {
+			of[i] = o.GRN
+		}
+		left, err := s.orgsLeft(r.Context(), of)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		for o := range left {
+			read.Except = append(read.Except, o.String())
+		}
 	}
 	if err := s.cowork.ReadNotices(r.Context(), who.GRN, read); err != nil {
 		writeError(w, err)
