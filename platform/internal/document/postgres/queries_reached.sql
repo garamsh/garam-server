@@ -28,7 +28,7 @@ WITH RECURSIVE down AS (
     WHERE s.recipient_grn = @thing AND n.org_grn = @org_grn
     GROUP BY n.id
     UNION
-    SELECT c.id, true FROM down JOIN cowork_nodes c ON c.parent_id = down.id WHERE down.under
+    SELECT c.id, true FROM down JOIN cowork_nodes c ON c.org_grn = @org_grn AND c.parent_id = down.id WHERE down.under
 ), found AS (
     SELECT DISTINCT w.id FROM down w WHERE w.id > @after::uuid
 ), up AS (

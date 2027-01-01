@@ -66,7 +66,7 @@ WITH RECURSIVE down AS (
     WHERE s.recipient_grn = $1 AND n.org_grn = $2
     GROUP BY n.id
     UNION
-    SELECT c.id, true FROM down JOIN cowork_nodes c ON c.parent_id = down.id WHERE down.under
+    SELECT c.id, true FROM down JOIN cowork_nodes c ON c.org_grn = $2 AND c.parent_id = down.id WHERE down.under
 ), found AS (
     SELECT DISTINCT w.id FROM down w WHERE w.id > $3::uuid
 ), up AS (

@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/garamsh/garam-server/platform/internal/accesslog"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
@@ -90,7 +92,9 @@ func (s *Server) MountStaff(mux *http.ServeMux, middlewares ...func(http.Handler
 		for _, m := range middlewares {
 			h = m(h)
 		}
-		mux.Handle(http.MethodGet+" "+route.path, h)
+		// Under every method: [Server.staffMay] answers any but GET as a
+		// path that is not there, where the mux would say which are.
+		mux.Handle(route.path, h)
 	}
 }
 
@@ -263,15 +267,22 @@ func (s *Server) serveStaff(w http.ResponseWriter, r *http.Request, route staffR
 		h.Set("Content-Type", servedType(f.MediaType))
 		h.Set("Content-Length", strconv.FormatInt(f.Size, 10))
 		h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": f.Name}))
-	}, s.staffPieces(r, route, f))
+	}, s.staffPieces(r, route, may.by.Grant, f))
 }
 
 // staffPieces are the pieces of f, before each of which the request is
-// decided again: one of a grant that ended is cut within a piece.
-func (s *Server) staffPieces(r *http.Request, route staffRoute, f *document.File) iter.Seq2[[]byte, error] {
+// decided again: one of a grant that ended is cut within a piece. Where
+// another grant than the one named by the last line lets it go on, that
+// has a line of its own first.
+func (s *Server) staffPieces(r *http.Request, route staffRoute, grant string, f *document.File) iter.Seq2[[]byte, error] {
 	return func(yield func([]byte, error) bool) {
 		for from := int64(0); from < f.Size; from += cowork.PieceSize {
-			if _, err := s.staffMay(r, route); err != nil {
+			may, err := s.staffMay(r, route)
+			if err == nil && may.by.Grant != grant {
+				grant = may.by.Grant
+				err = s.staffReading.Readings.Keep(r.Context(), may.line(grant, may.document(r), staffaccess.KindFile, nil))
+			}
+			if err != nil {
 				yield(nil, err)
 				return
 			}
@@ -328,6 +339,10 @@ func through(open []staffaccess.Opened, what staffaccess.Opens, of func(things [
 }
 
 func wantDocument(s *Server, r *http.Request, orgGRN grn.GRN, open []staffaccess.Opened) (*staffaccess.Opened, error) {
+	// A page has one name, by which its line is found again.
+	if id, err := uuid.Parse(r.PathValue("document")); err != nil || id.String() != r.PathValue("document") {
+		return nil, nil
+	}
 	return through(open, staffaccess.Documents, func(things []string) ([]string, error) {
 		return s.staffReading.Documents.ReachedBy(r.Context(), orgGRN, r.PathValue("document"), things)
 	})

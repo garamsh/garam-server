@@ -22,8 +22,9 @@ import (
 // Internal: the routes are mounted from a table of this package, which a
 // path that is refused as if it were not there does not show.
 
-// The routes staff read by are those of staffRoutes, each a GET, and
-// there only where staff are served.
+// The routes staff read by are those of staffRoutes, and there only where
+// staff are served. Each takes every method, so that one that is not GET
+// is refused by staffMay and not told which are.
 func TestMountStaff_TheTableIsEveryRoute(t *testing.T) {
 	pattern := func(srv *Server, method, path string) string {
 		mux := http.NewServeMux()
@@ -34,9 +35,8 @@ func TestMountStaff_TheTableIsEveryRoute(t *testing.T) {
 	for _, route := range staffRoutes {
 		assert.Empty(t, pattern(&Server{}, http.MethodGet, route.path), "no staff, no route")
 		served := (&Server{}).WithStaffReading(StaffReading{})
-		assert.Equal(t, "GET "+route.path, pattern(served, http.MethodGet, route.path))
-		for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
-			assert.Empty(t, pattern(served, method, route.path), method)
+		for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
+			assert.Equal(t, route.path, pattern(served, method, route.path), method)
 		}
 		assert.NotNil(t, route.want, route.path)
 		assert.NotNil(t, route.read, route.path)

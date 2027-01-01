@@ -22,15 +22,20 @@ var _ staffaccess.Readings = (*Readings)(nil)
 // NewReadings constructs it over pool, which writes the lines.
 func NewReadings(pool *pgxpool.Pool) *Readings { return &Readings{q: db.New(pool)} }
 
-// readingConns is how many connections staff read by.
-const readingConns = 4
+const (
+	// readingConns is how many connections staff read by.
+	readingConns = 4
+	// readingWithin is the longest that one statement of theirs runs.
+	readingWithin = "30s"
+)
 
 // PoolToRead answers a pool on the database of cfg whose every
 // transaction the database holds to reading, for what staff read
-// (ADR-0479 decision 11).
+// (ADR-0479 decision 11), and which ends a statement that runs on.
 func PoolToRead(ctx context.Context, cfg *pgxpool.Config) (*pgxpool.Pool, error) {
 	cfg = cfg.Copy()
 	cfg.ConnConfig.RuntimeParams["default_transaction_read_only"] = "on"
+	cfg.ConnConfig.RuntimeParams["statement_timeout"] = readingWithin
 	cfg.MaxConns, cfg.MinConns = readingConns, 0
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {

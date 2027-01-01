@@ -43,9 +43,10 @@ FOR NO KEY UPDATE;
 UPDATE staff_grants SET ended_at = least(clock_timestamp(), ends_at), ended_by = @ended_by::text
 WHERE org_grn = @org_grn AND id = @id AND ended_at IS NULL;
 
--- name: EndEvery :exec
-UPDATE staff_grants SET ended_at = clock_timestamp()
-WHERE ended_at IS NULL AND ends_at > clock_timestamp();
+-- name: EndEvery :many
+UPDATE staff_grants SET ended_at = least(clock_timestamp(), ends_at)
+WHERE ended_at IS NULL AND ends_at > clock_timestamp()
+RETURNING id, org_grn;
 
 -- name: List :many
 SELECT id, allowed_by, ended_by, started_at, ends_at, ended_at, reason, key_version,
@@ -110,8 +111,8 @@ WHERE g.org_grn = @org_grn AND g.id = @grant_id AND g.ended_at IS NULL AND g.end
 FOR SHARE OF g;
 
 -- BotsOf answers the bots that stand in teams and projects, or only one,
--- by GRN. A registered one stands where its owner does too, as the
--- policy has it (policy_entity_state).
+-- by GRN. A registered one stands where its owner does too and is not
+-- suspended, as the policy has it (policy_entity_state).
 -- name: BotsOf :many
 SELECT m.member_grn AS grn, m.of_grn, coalesce(r.name, p.name, b.name, '')::text AS name
 FROM (SELECT g.member_grn, g.group_grn AS of_grn FROM group_members g WHERE g.group_grn = ANY(@things::text[])
@@ -121,6 +122,6 @@ LEFT JOIN placed_bots p ON p.grn = m.member_grn AND p.org_grn = @org_grn::text
 LEFT JOIN bots b ON b.grn = m.member_grn AND b.org_grn = @org_grn::text
 WHERE m.member_grn > @after::text AND (@only::text = '' OR m.member_grn = @only)
   AND (p.grn IS NOT NULL OR b.grn IS NOT NULL
-       OR r.grn IS NOT NULL AND (EXISTS (SELECT 1 FROM group_members o WHERE o.group_grn = m.of_grn AND o.member_grn = r.owner_grn)
+       OR r.grn IS NOT NULL AND NOT principal_suspended(@org_grn::text, r.grn) AND (EXISTS (SELECT 1 FROM group_members o WHERE o.group_grn = m.of_grn AND o.member_grn = r.owner_grn)
            OR EXISTS (SELECT 1 FROM project_members o WHERE o.project_grn = m.of_grn AND o.member_grn = r.owner_grn)))
 ORDER BY m.member_grn, m.of_grn LIMIT @most;

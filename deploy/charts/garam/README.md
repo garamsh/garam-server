@@ -134,7 +134,8 @@ second pod of a workload stays Pending under `DoNotSchedule`. And a
 of `serve api` and `serve machine` is at the pgx default (ADR-0178 item
 7), the policy service's is 16 connections, each holds its own pool
 against each of its replicas, and the figure is the deployment's, not
-measured here.
+measured here. Where `api.staffReaders` is set, each `serve api` process
+holds up to 4 connections more.
 
 ## Choosing a release name
 

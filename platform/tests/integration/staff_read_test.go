@@ -8,6 +8,7 @@ import (
 	"iter"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -301,6 +302,15 @@ func TestStaffRead_EveryRefusalIsAPathThatIsNotThere(t *testing.T) {
 	})
 	none("another site's link", func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "cross-site") })
 	none("a question of what there is", func(r *http.Request) { r.Method = http.MethodHead })
+	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions} {
+		none("a "+method, func(r *http.Request) { r.Method = method })
+	}
+	// One page has one name, and its line that name.
+	for _, name := range []string{strings.ToUpper(runbook), strings.ReplaceAll(runbook, "-", ""), "{" + runbook + "}", "urn:uuid:" + runbook} {
+		for _, of := range []string{"", "/comments", "/file"} {
+			w.refused(t, "gina", "/documents/"+url.PathEscape(name)+of, "another form of its name "+name+of)
+		}
+	}
 	sessionIs := func(sql string) func() {
 		execSQL(t, w.pool, sql, w.gina.String())
 		return func() { w.tokens["gina"] = w.session(t, w.gina) }
@@ -543,6 +553,25 @@ func TestStaffRead_AFileIsCutWithinAPiece(t *testing.T) {
 	assert.Equal(t, 1, lines, "its line is there before the first of it is read")
 	assert.Equal(t, []string{"Gina file grn:" + w.org.Identifier + "/iam/document/" + file.ID}, w.lines(t))
 
+	// Another grant that opens it lets it go on, under a line of its own.
+	second := w.allowed(t, staffaccess.Scope{Thing: w.team, Opens: staffaccess.Documents})
+	w.held.before = func(n int) {
+		if n == 2 {
+			require.NoError(t, w.grants.End(ctx, w.org, w.owner, g.ID))
+		}
+	}
+	res, got, err = w.ask(t, "gina", path)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, res.StatusCode)
+	assert.True(t, bytes.Equal(data, got))
+	rows, err := w.pool.Query(ctx, `SELECT grant_id::text FROM staff_reads WHERE org_grn = $1 ORDER BY id`, w.org.String())
+	require.NoError(t, err)
+	under, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	require.NoError(t, err)
+	assert.Equal(t, []string{g.ID, g.ID, second.ID}, under)
+	assert.Equal(t, w.lines(t)[0], w.lines(t)[2])
+	g = second
+
 	for why, end := range map[string]func(){
 		"the grant is ended": func() {
 			require.NoError(t, w.grants.End(ctx, w.org, w.owner, g.ID))
@@ -578,5 +607,8 @@ func TestStaffRead_ItsConnectionsOnlyRead(t *testing.T) {
 	t.Cleanup(reads.Close)
 	_, err = reads.Exec(t.Context(), `DELETE FROM users`)
 	assert.ErrorContains(t, err, "read-only transaction")
+	var within string
+	require.NoError(t, reads.QueryRow(t.Context(), `SHOW statement_timeout`).Scan(&within))
+	assert.Equal(t, "30s", within, "and none of their statements runs on")
 	assert.NotContains(t, p.Config().ConnConfig.RuntimeParams, "default_transaction_read_only", "the server's own go on writing")
 }

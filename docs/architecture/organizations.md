@@ -808,7 +808,8 @@ decides each:
   itself.
 - A list answers 100 things and a `next`, which `after` takes.
 - A file is answered in pieces, and the request is decided again before
-  each. One whose grant ends is cut within a piece.
+  each. One whose grant ends is cut within a piece, or goes on under a
+  line of its own where another grant opens the file.
 - They read over four connections of their own, whose every transaction
   the database holds to reading. The line is written beside them.
 

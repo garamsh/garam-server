@@ -136,6 +136,8 @@ func TestAccountLedger_CarriesTheDeletionsOverToABackup(t *testing.T) {
 		assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM connections`), "every app is connected again")
 		assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM staff_grants WHERE ended_at IS NULL`), "staff read nothing until an owner allows it again")
 		assert.Equal(t, 1, countRows(t, w.p, `SELECT count(*) FROM staff_grants WHERE ended_by IS NULL`), "which nobody ended")
+		assert.Equal(t, 1, countRows(t, w.p, `SELECT count(DISTINCT i.of_id) FROM inbox_rows i JOIN staff_grants g ON g.id::text = i.of_id::text
+			WHERE i.company = 'staff_ended' AND g.ended_by IS NULL AND i.org_grn = g.org_grn`), "and who runs the organization is told")
 		assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM users WHERE grn = $1`, sol.String()))
 		assert.Equal(t, 1, countRows(t, w.p, `SELECT count(*) FROM org_members WHERE org_grn = $1 AND user_grn = $2 AND role = 'owner'`,
 			theirs.String(), w.ina.String()))

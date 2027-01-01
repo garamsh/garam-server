@@ -31,7 +31,7 @@ LEFT JOIN placed_bots p ON p.grn = m.member_grn AND p.org_grn = $2::text
 LEFT JOIN bots b ON b.grn = m.member_grn AND b.org_grn = $2::text
 WHERE m.member_grn > $3::text AND ($4::text = '' OR m.member_grn = $4)
   AND (p.grn IS NOT NULL OR b.grn IS NOT NULL
-       OR r.grn IS NOT NULL AND (EXISTS (SELECT 1 FROM group_members o WHERE o.group_grn = m.of_grn AND o.member_grn = r.owner_grn)
+       OR r.grn IS NOT NULL AND NOT principal_suspended($2::text, r.grn) AND (EXISTS (SELECT 1 FROM group_members o WHERE o.group_grn = m.of_grn AND o.member_grn = r.owner_grn)
            OR EXISTS (SELECT 1 FROM project_members o WHERE o.project_grn = m.of_grn AND o.member_grn = r.owner_grn)))
 ORDER BY m.member_grn, m.of_grn LIMIT $5
 `
@@ -51,8 +51,8 @@ type BotsOfRow struct {
 }
 
 // BotsOf answers the bots that stand in teams and projects, or only one,
-// by GRN. A registered one stands where its owner does too, as the
-// policy has it (policy_entity_state).
+// by GRN. A registered one stands where its owner does too and is not
+// suspended, as the policy has it (policy_entity_state).
 func (q *Queries) BotsOf(ctx context.Context, arg BotsOfParams) ([]BotsOfRow, error) {
 	rows, err := q.db.Query(ctx, botsOf,
 		arg.Things,
@@ -95,14 +95,35 @@ func (q *Queries) End(ctx context.Context, arg EndParams) error {
 	return err
 }
 
-const endEvery = `-- name: EndEvery :exec
-UPDATE staff_grants SET ended_at = clock_timestamp()
+const endEvery = `-- name: EndEvery :many
+UPDATE staff_grants SET ended_at = least(clock_timestamp(), ends_at)
 WHERE ended_at IS NULL AND ends_at > clock_timestamp()
+RETURNING id, org_grn
 `
 
-func (q *Queries) EndEvery(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, endEvery)
-	return err
+type EndEveryRow struct {
+	ID     pgtype.UUID
+	OrgGrn string
+}
+
+func (q *Queries) EndEvery(ctx context.Context) ([]EndEveryRow, error) {
+	rows, err := q.db.Query(ctx, endEvery)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EndEveryRow
+	for rows.Next() {
+		var i EndEveryRow
+		if err := rows.Scan(&i.ID, &i.OrgGrn); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const exportGrants = `-- name: ExportGrants :many

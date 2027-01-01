@@ -160,6 +160,12 @@ func TestStaffRead_ARegisteredBotStandsWhereItsOwnerDoes(t *testing.T) {
 	w.read(t, "/bots/mine", &bot)
 	assert.Contains(t, string(bot.Settings["registered-bots"]), mine.String())
 
+	execSQL(t, w.pool, `UPDATE org_members SET suspended_at = now() WHERE org_grn = $1 AND user_grn = $2`, w.org.String(), w.sender.String())
+	w.refused(t, "gina", "/bots/mine", "a bot of a suspended member")
+	assert.Empty(t, listed())
+	execSQL(t, w.pool, `UPDATE org_members SET suspended_at = NULL WHERE org_grn = $1 AND user_grn = $2`, w.org.String(), w.sender.String())
+	assert.Len(t, listed(), 1)
+
 	execSQL(t, w.pool, `UPDATE registered_bots SET state = 'ended', ended_at = now() WHERE grn = $1`, mine.String())
 	execSQL(t, w.pool, `INSERT INTO project_members (project_grn, member_grn) VALUES ($1, $2) ON CONFLICT DO NOTHING`, w.project.String(), mine.String())
 	w.refused(t, "gina", "/bots/mine", "a bot that was removed")

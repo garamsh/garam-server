@@ -125,9 +125,25 @@ func (s *Store) End(ctx context.Context, org, by grn.GRN, id string) error {
 	})
 }
 
-// EndAll ends in tx every grant there is, as garam's own act.
+// EndAll ends in tx every grant there is, as garam's own act, and tells
+// who runs each organization.
 func EndAll(ctx context.Context, tx pgx.Tx) error {
-	return pgxerr.Classify(db.New(tx).EndEvery(ctx), "end every staff grant", nil, nil)
+	const op = "end every staff grant"
+	q := db.New(tx)
+	ended, err := q.EndEvery(ctx)
+	if err != nil {
+		return pgxerr.Classify(err, op, nil, nil)
+	}
+	for _, g := range ended {
+		org, err := grn.Parse(g.OrgGrn)
+		if err != nil {
+			return errorx.Wrap(err, op, errorx.KindInternal)
+		}
+		if err := tell(ctx, q, org, uuid.UUID(g.ID.Bytes).String(), staffaccess.ActEnded); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // hold answers whether the grant is active, which it stays until the
