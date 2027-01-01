@@ -19,6 +19,8 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
+	"github.com/garamsh/garam-server/platform/internal/chat"
+	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/cli"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
@@ -29,6 +31,7 @@ import (
 	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
+	"github.com/garamsh/garam/lib/card"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -53,6 +56,8 @@ func (w *callsWorld) http(t *testing.T) *coworkHTTP {
 		cli.NewAuthorityService(p, newCurrentDecisions(p)),
 		api.Config{SessionTTL: time.Hour, TokenURL: "https://machine.garam.test/oauth/token"}).
 		WithPolicyRelay(&listedPolicies{}).
+		WithChat(chatpg.New(p, documentpg.New(p, yjsEngine(t), spaceKeys(t)))).
+		WithChatCards(chatpg.NewCards(documentpg.New(p, yjsEngine(t), spaceKeys(t)))).
 		WithCowork(documentpg.New(p, yjsEngine(t), spaceKeys(t))).
 		WithTasks(taskpg.New(keySpace(t, p).Scoped(seal.Tasks))).
 		WithConnectionAsks(connection.NewAsks(w.service, w.store, w.rules))
@@ -226,4 +231,120 @@ func (w *callsWorld) latestCall(t *testing.T) uuid.UUID {
 	require.NoError(t, w.pool.QueryRow(context.Background(),
 		`SELECT id FROM connection_calls ORDER BY asked_at DESC LIMIT 1`).Scan(&id))
 	return id
+}
+
+// cards answers who's cards at path.
+func (h *coworkHTTP) cards(who, path string) (map[string]any, []map[string]any) {
+	h.t.Helper()
+	status, _, body := h.do(who, http.MethodGet, path, nil)
+	require.Equal(h.t, http.StatusOK, status, body)
+	var out []map[string]any
+	for _, c := range body["cards"].([]any) {
+		out = append(out, c.(map[string]any))
+	}
+	return body, out
+}
+
+func (w *callsWorld) chatCards() string {
+	return "/v1/orgs/" + w.acme.Identifier + "/chat/cards?with=" + url.QueryEscape(w.bot.String())
+}
+
+const myCards = "/v1/me/chat-cards"
+
+// TestConnectionCallCard_ThoseInTheChatReadWhatTheyMay holds ADR-0477
+// decision 8: a call asked in a chat has its card there, whole for who
+// answers and with no argument for anybody else.
+func TestConnectionCallCard_ThoseInTheChatReadWhatTheyMay(t *testing.T) {
+	w := newCallsWorld(t, connection.ValueAsk)
+	w.runOfAChatTurn(t)
+	h := w.http(t)
+	made := w.make(t, "create", `{"title":"the-argument"}`)
+
+	_, cards := h.cards("cal", w.chatCards())
+	require.Len(t, cards, 1)
+	c := cards[0]
+	assert.Equal(t, "call", c["kind"])
+	assert.Equal(t, made.ID.String(), c["id"])
+	assert.Equal(t, "open", c["state"])
+	assert.Empty(t, c["message"])
+	assert.Empty(t, c["choices"])
+	call := c["call"].(map[string]any)
+	assert.Equal(t, "waiting", call["state"])
+	assert.Equal(t, w.bea.String(), call["waitsFor"].(map[string]any)["id"])
+	assert.NotContains(t, call, "asked")
+	assert.NotContains(t, call, "presses")
+	var message string
+	require.NoError(t, w.pool.QueryRow(context.Background(),
+		`SELECT message_id::text FROM bot_chat_turns WHERE org_grn = $1`, w.acme.String()).Scan(&message))
+	assert.Equal(t, message, c["turn"])
+	_, mine := h.cards("cal", myCards)
+	assert.Empty(t, mine, "it waits for somebody else")
+
+	_, err := w.service.NameAnswerer(context.Background(), w.acme, w.bot, w.cal)
+	require.NoError(t, err)
+	_, cards = h.cards("cal", w.chatCards())
+	require.Len(t, cards, 1)
+	assert.NotEmpty(t, cards[0]["message"])
+	assert.Contains(t, cards[0]["call"].(map[string]any), "asked")
+	_, mine = h.cards("cal", myCards)
+	require.Len(t, mine, 1)
+	assert.Equal(t, made.ID.String(), mine[0]["id"])
+	assert.Contains(t, mine[0], "orgName")
+
+	shown, err := w.calls.Get(context.Background(), w.acme, w.cal, made.ID)
+	require.NoError(t, err)
+	_, err = w.calls.Press(context.Background(), w.acme, w.cal, made.ID, shown.Revision, shown.Digest,
+		connection.PressDeny)
+	require.NoError(t, err)
+	_, cards = h.cards("cal", w.chatCards())
+	require.Len(t, cards, 1)
+	assert.Equal(t, "answered", cards[0]["state"])
+	_, mine = h.cards("cal", myCards)
+	assert.Empty(t, mine)
+}
+
+// TestConnectionCallCard_IsPagedAmongTheCards: calls' cards and the
+// others of a chat are one list, the latest first.
+func TestConnectionCallCard_IsPagedAmongTheCards(t *testing.T) {
+	ctx := context.Background()
+	w := newCallsWorld(t, connection.ValueAsk)
+	w.runOfAChatTurn(t)
+	h := w.http(t)
+	first := w.make(t, "create", `{}`)
+	// A card of the turn the bot has in hand.
+	execSQL(t, w.pool, `INSERT INTO bot_chat_contexts (org_grn, bot_grn, person_grn) VALUES ($1, $2, $3)`,
+		w.acme.String(), w.bot.String(), w.cal.String())
+	execSQL(t, w.pool, `UPDATE bot_chat_turns SET claim_id = gen_random_uuid() WHERE org_grn = $1`, w.acme.String())
+	cards := chatpg.NewCards(documentpg.New(w.pool, yjsEngine(t), spaceKeys(t)))
+	turn, err := cards.Turn(ctx, w.bot)
+	require.NoError(t, err)
+	between := uuid.NewString()
+	require.NoError(t, cards.Ask(ctx, turn, chat.Card{
+		Card: card.Card{ID: between, Kind: card.Kind("choose"), Message: "Which?", Revision: "r",
+			Choices: []card.Choice{{Const: "0", Title: "A"}}, State: card.StateOpen},
+		Org: w.acme, Bot: w.bot.String(), Person: w.cal.String(), Turn: turn.Message,
+	}))
+	second := w.make(t, "create", `{}`)
+	want := []string{second.ID.String(), between, first.ID.String()}
+	_, err = w.service.NameAnswerer(ctx, w.acme, w.bot, w.cal)
+	require.NoError(t, err)
+
+	for _, path := range []string{w.chatCards() + "&pageSize=", myCards + "?pageSize="} {
+		for _, size := range []string{"1", "2", "3"} {
+			var got []string
+			next := path + size
+			for range len(want) + 1 {
+				body, page := h.cards("cal", next)
+				for _, c := range page {
+					got = append(got, c["id"].(string))
+				}
+				token, _ := body["nextPageToken"].(string)
+				if token == "" {
+					break
+				}
+				next = path + size + "&pageToken=" + url.QueryEscape(token)
+			}
+			assert.Equal(t, want, got, path+size)
+		}
+	}
 }

@@ -740,6 +740,65 @@ func (q *Queries) ListBotConnections(ctx context.Context, arg ListBotConnections
 	return items, nil
 }
 
+const listCallCards = `-- name: ListCallCards :many
+SELECT c.id, t.message_id FROM connection_calls c
+JOIN bot_chat_turns t ON t.id = c.turn_id
+JOIN org_messages m ON m.id = t.message_id
+WHERE c.org_grn = $1 AND m.sender_grn = $2 AND c.was_asked
+    AND ($3::text = '' OR c.bot_grn = $3::text)
+    AND (NOT $4::boolean
+        OR (c.state IN ('waiting', 'handing', 'failed', 'unclear') AND c.ended_at IS NULL))
+    AND ($5::timestamptz IS NULL
+        OR (c.asked_at, c.id::text) < ($5::timestamptz, $6::text))
+ORDER BY c.asked_at DESC, c.id DESC
+LIMIT $7
+`
+
+type ListCallCardsParams struct {
+	OrgGrn    string
+	PersonGrn string
+	BotGrn    string
+	OpenOnly  bool
+	BeforeAt  pgtype.Timestamptz
+	BeforeID  string
+	Most      int32
+}
+
+type ListCallCardsRow struct {
+	ID        pgtype.UUID
+	MessageID pgtype.UUID
+}
+
+// The asked calls of one person's chats, the latest first: those of the
+// chat with one bot, or of all where bot_grn is empty.
+func (q *Queries) ListCallCards(ctx context.Context, arg ListCallCardsParams) ([]ListCallCardsRow, error) {
+	rows, err := q.db.Query(ctx, listCallCards,
+		arg.OrgGrn,
+		arg.PersonGrn,
+		arg.BotGrn,
+		arg.OpenOnly,
+		arg.BeforeAt,
+		arg.BeforeID,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCallCardsRow
+	for rows.Next() {
+		var i ListCallCardsRow
+		if err := rows.Scan(&i.ID, &i.MessageID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCallInboxLatest = `-- name: ListCallInboxLatest :many
 WITH mine AS (
     SELECT i.id, i.of_id, i.at, i.read_at, i.done_at, i.later, c.bot_grn,

@@ -310,14 +310,19 @@ func (s *Server) chatCards(r *http.Request, orgSlug apigen.Org, params apigen.Li
 	if err != nil {
 		return out, err
 	}
-	kept, out.NextPageToken = listfilter.Cut(kept, p, chat.CardCursor)
-	out.Cards = make([]apigen.ChatCard, 0, len(kept))
+	calls, err := s.callCards(r.Context(), c.org, c.user, with, false, p.After, p.Size+1)
+	if err != nil {
+		return out, err
+	}
+	drawn := make([]apigen.ChatCard, 0, len(kept))
 	for _, one := range kept {
 		if err := s.asItStands(r.Context(), &one); err != nil {
 			return out, err
 		}
-		out.Cards = append(out.Cards, cardToAPI(one))
+		drawn = append(drawn, cardToAPI(one))
 	}
+	drawn, out.NextPageToken = listfilter.Cut(mergedCards(drawn, calls, p.Size+1), p, apiCardCursor)
+	out.Cards = append([]apigen.ChatCard{}, drawn...)
 	return out, nil
 }
 
@@ -371,7 +376,7 @@ func (s *Server) ListMyChatCards(w http.ResponseWriter, r *http.Request, params 
 
 // listedCard is one of the caller's cards with its names.
 type listedCard struct {
-	card             chat.Card
+	card             apigen.ChatCard
 	orgName, botName string
 }
 
@@ -397,16 +402,13 @@ func (s *Server) myCards(r *http.Request, u *user.User, params apigen.ListMyChat
 		return out, err
 	}
 	out.Orgs = read.orgs
-	listed, next := mergeParts(read.values, p.Size, at, func(a, b listedCard) int {
-		if c := b.card.AskedAt.Compare(a.card.AskedAt); c != 0 {
-			return c
-		}
-		return strings.Compare(b.card.ID, a.card.ID)
-	}, func(c listedCard) listfilter.Cursor { return chat.CardCursor(c.card) })
+	listed, next := mergeParts(read.values, p.Size, at,
+		func(a, b listedCard) int { return byAsked(a.card, b.card) },
+		func(c listedCard) listfilter.Cursor { return apiCardCursor(c.card) })
 	out.NextPageToken = next
 	out.Cards = make([]apigen.ChatCard, 0, len(listed))
 	for _, l := range listed {
-		one := cardToAPI(l.card)
+		one := l.card
 		one.OrgName, one.BotName = &l.orgName, &l.botName
 		out.Cards = append(out.Cards, one)
 	}
@@ -425,26 +427,34 @@ func (s *Server) openCards(r *http.Request, u *user.User, o ownOrg, after listfi
 	if err != nil {
 		return nil, err
 	}
-	var out []listedCard
-	var bots []string
-	for len(out) < n {
-		kept, err := s.cards.Of(r.Context(), o.grn, u.GRN.String(), "", true, after, n)
+	var open []apigen.ChatCard
+	for at := after; len(open) < n; {
+		kept, err := s.cards.Of(r.Context(), o.grn, u.GRN.String(), "", true, at, n)
 		if err != nil {
 			return nil, err
 		}
 		for _, one := range kept {
-			after = chat.CardCursor(one)
+			at = chat.CardCursor(one)
 			// A task's question may have been answered on the task.
 			if err := s.asItStands(r.Context(), &one); err != nil {
 				return nil, err
 			}
-			if one.State == card.StateOpen && len(out) < n {
-				out, bots = append(out, listedCard{card: one, orgName: o.name}), append(bots, one.Bot)
+			if one.State == card.StateOpen && len(open) < n {
+				open = append(open, cardToAPI(one))
 			}
 		}
 		if len(kept) < n {
 			break
 		}
+	}
+	calls, err := s.yourCallCards(r.Context(), o.grn, u, after, n)
+	if err != nil {
+		return nil, err
+	}
+	var out []listedCard
+	var bots []string
+	for _, one := range mergedCards(open, calls, n) {
+		out, bots = append(out, listedCard{card: one, orgName: o.name}), append(bots, one.Bot)
 	}
 	if len(out) == 0 {
 		return nil, nil

@@ -28,7 +28,9 @@ type botCalls struct {
 
 // listedCalls are the rows of calls c's reader has, as a asks for them.
 func (s *Server) listedCalls(r *http.Request, c *caller, a inboxAsk, after *task.Place) ([]botCalls, error) {
-	if s.connectionAsks == nil {
+	// What is asked is read by a person in person, as getConnectionCall
+	// has it.
+	if s.connectionAsks == nil || !c.user.InPerson() {
 		return nil, nil
 	}
 	l := connection.InboxListing{Done: a.done, Unread: a.unread, Max: a.size + 1, PerBot: inboxPerLink + 1}
@@ -85,7 +87,7 @@ func (s *Server) listedCalls(r *http.Request, c *caller, a inboxAsk, after *task
 // yourCalls counts the bots with a call that waits for c's reader,
 // neither put away nor put off: the menu's number is one for a link.
 func (s *Server) yourCalls(r *http.Request, c *caller) (int, error) {
-	if s.connectionAsks == nil {
+	if s.connectionAsks == nil || !c.user.InPerson() {
 		return 0, nil
 	}
 	open, err := s.connectionAsks.Yours(r.Context(), c.org, c.user.GRN)

@@ -386,6 +386,27 @@ func when(t pgtype.Timestamptz) *time.Time {
 	return &t.Time
 }
 
+// Cards implements connection.CallStore.
+func (s *Calls) Cards(ctx context.Context, org, person grn.GRN, l connection.CardListing) ([]connection.CardTurn, error) {
+	var bot string
+	if !l.Bot.IsZero() {
+		bot = l.Bot.String()
+	}
+	found, err := db.New(s.pool).ListCallCards(ctx, db.ListCallCardsParams{
+		OrgGrn: org.String(), PersonGrn: person.String(), BotGrn: bot, OpenOnly: l.Open,
+		BeforeAt: pgtype.Timestamptz{Time: l.Before, Valid: !l.Before.IsZero()}, BeforeID: l.BeforeID,
+		Most: int32(l.Max), //nolint:gosec // a page's size
+	})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list the cards of calls", nil, nil)
+	}
+	out := make([]connection.CardTurn, len(found))
+	for i, f := range found {
+		out[i] = connection.CardTurn{Call: f.ID.Bytes, Message: f.MessageID.Bytes}
+	}
+	return out, nil
+}
+
 // Name implements connection.CallStore.
 func (s *Calls) Name(ctx context.Context, org, person grn.GRN) (string, error) {
 	name, err := db.New(s.pool).GetMemberNickname(ctx, db.GetMemberNicknameParams{OrgGrn: org.String(), UserGrn: person.String()})

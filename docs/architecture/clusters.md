@@ -377,14 +377,18 @@ instance, first met here.
   row, and counted once among what waits. Each is read as
   `getConnectionCall` reads it, so a person who answers no more is shown
   that something came and nothing of it. A row whose call waits for that
-  person's press is not put away.
+  person's press is not put away. A call asked in a chat turn is a card
+  of the kind `call` under that turn's message, which `listChatCards`
+  and `listMyChatCards` read from the row itself: the person of the chat
+  reads that it waits and for whom, who also answers for the bot reads
+  it whole, and only theirs is among one's own cards. Both lists answer
+  these to a person in person alone.
 - **Decided, not built: the bot's side of a call**
   ([ADR-0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)).
   No route takes a bot's call, because what a service answers is outside
   words and marks the run before it goes out, and no run keeps that mark
-  yet. Nor is the chat's card of an ask, the run that follows an answer,
-  or the notice to those who may configure the organization that the
-  account changed.
+  yet. Nor is the run that follows an answer, or the notice to those
+  who may configure the organization that the account changed.
 - **A PC is no place, and the PC places the desktop registered are
   deleted**
   ([ADR-0349](./adr/0349-the-platform-deletes-the-pc-places-the-desktop-registered-and-keeps-every-instance-route-for-clusters.md),

@@ -200,6 +200,8 @@ type CallStore interface {
 	InboxRows(ctx context.Context, org, owner grn.GRN, l InboxListing) ([]InboxRow, error)
 	// OpenRows are owner's rows of the calls that offer a press.
 	OpenRows(ctx context.Context, org, owner grn.GRN) ([]InboxRow, error)
+	// Cards are the asked calls of person's chats, as l asks for them.
+	Cards(ctx context.Context, org, person grn.GRN, l CardListing) ([]CardTurn, error)
 	// Name is the nickname of a member, and empty for anybody else.
 	Name(ctx context.Context, org, person grn.GRN) (string, error)
 	// Sweep ends what stood too long and deletes what was kept long

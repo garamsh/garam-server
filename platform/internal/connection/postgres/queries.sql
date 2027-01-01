@@ -416,3 +416,18 @@ SELECT i.id, i.done_at, i.later, c.bot_grn FROM inbox_rows i
 JOIN connection_calls c ON c.org_grn = i.org_grn AND c.id = i.of_id
 WHERE i.owner_grn = @who AND i.org_grn = @org_grn AND i.of_type = 'call'
     AND c.was_asked AND c.state IN ('waiting', 'failed', 'unclear') AND c.ended_at IS NULL;
+
+-- name: ListCallCards :many
+-- The asked calls of one person's chats, the latest first: those of the
+-- chat with one bot, or of all where bot_grn is empty.
+SELECT c.id, t.message_id FROM connection_calls c
+JOIN bot_chat_turns t ON t.id = c.turn_id
+JOIN org_messages m ON m.id = t.message_id
+WHERE c.org_grn = @org_grn AND m.sender_grn = @person_grn AND c.was_asked
+    AND (@bot_grn::text = '' OR c.bot_grn = @bot_grn::text)
+    AND (NOT @open_only::boolean
+        OR (c.state IN ('waiting', 'handing', 'failed', 'unclear') AND c.ended_at IS NULL))
+    AND (sqlc.narg('before_at')::timestamptz IS NULL
+        OR (c.asked_at, c.id::text) < (sqlc.narg('before_at')::timestamptz, @before_id::text))
+ORDER BY c.asked_at DESC, c.id DESC
+LIMIT @most;
