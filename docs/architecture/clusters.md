@@ -460,8 +460,15 @@ instance, first met here.
   opens the bot, is written where a connection is made again with
   another account or more scopes, for each member who may configure a
   bot that has it, and where another comes to answer for a bot while an
-  ask is open, for who answered before. It is listed with the bot's
-  rows of calls, to a person in person alone.
+  ask is open, for who answered before. Where a call would be asked and
+  nobody answers for the bot, each member who may configure it is told
+  once, until somebody answers
+  ([garam ADR-0483](https://github.com/garamsh/garam/blob/67c11df3b1d31ade9d589d36edab74fc36f9a2e6/docs/architecture/adr/0483-a-bot-uses-a-connector-at-once-or-by-a-persons-press-for-the-one-call-shown-and-an-organizations-connection-is-called-by-garam-itself.md)
+  decision 7). These are listed with the bot's rows of calls. Where who
+  connected one leaves the organization, its owners and administrators
+  are told by the same kind of row, which the database writes as the
+  membership ends; it opens who left. Each is listed to a person in
+  person alone.
 - **Decided, not built: what follows an answer**
   ([ADR-0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)).
   No run follows an answer, so only the run that asked reads the result.

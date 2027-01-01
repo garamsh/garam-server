@@ -616,3 +616,16 @@ func nonNil(s []string) []string {
 	}
 	return s
 }
+
+// NobodyAnswers implements connection.Store.
+func (s *Store) NobodyAnswers(ctx context.Context, org grn.GRN, name string, told []connection.Told) error {
+	q := db.New(s.pool)
+	for _, t := range told {
+		if err := q.AddConnectionNotice(ctx, db.AddConnectionNoticeParams{OwnerGrn: t.Person.String(),
+			OrgGrn: org.String(), Link: t.Bot.String(), Notice: string(connection.NoticeNobodyAnswers),
+			Subject: name}); err != nil {
+			return err
+		}
+	}
+	return nil
+}

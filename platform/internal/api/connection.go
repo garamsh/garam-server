@@ -238,8 +238,17 @@ func (s *Server) finishConnection(r *http.Request, flow connection.Flow, state, 
 // it (ADR-0477 decision 4).
 func (s *Server) toldOfConnection(r *http.Request, of grn.GRN, exchanged connection.Exchanged) ([]connection.Told, error) {
 	bots, err := s.connections.ReachedBots(r.Context(), exchanged)
-	if err != nil || len(bots) == 0 {
+	if err != nil {
 		return nil, err
+	}
+	return s.mayConfigure(r, of, bots...)
+}
+
+// mayConfigure are the members of of, each with a bot of bots they may
+// configure.
+func (s *Server) mayConfigure(r *http.Request, of grn.GRN, bots ...grn.GRN) ([]connection.Told, error) {
+	if len(bots) == 0 {
+		return nil, nil
 	}
 	members, err := s.orgs.ListMembers(r.Context(), of)
 	if err != nil {

@@ -45,6 +45,10 @@ type memConnections struct {
 	// that one reaches more.
 	given map[string][]connection.GivenBot
 	told  []connection.Told
+	// unanswered are who was told that nobody answers, and telling what
+	// telling them fails with.
+	unanswered []connection.Told
+	telling    error
 }
 
 func newMemConnections() *memConnections {
@@ -95,6 +99,13 @@ func (m *memConnections) Connect(_ context.Context, r connection.Record, s conne
 	}
 	m.records[connectionKey(r.Org, r.Name)], m.sealed[connectionKey(r.Org, r.Name)] = r, s
 	return ok, nil
+}
+
+func (m *memConnections) NobodyAnswers(_ context.Context, _ grn.GRN, _ string, told []connection.Told) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.unanswered = append(m.unanswered, told...)
+	return m.telling
 }
 
 func (m *memConnections) List(_ context.Context, org grn.GRN) ([]connection.Record, error) {

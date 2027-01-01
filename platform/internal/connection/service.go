@@ -808,3 +808,9 @@ func reasonOf(err error) string {
 	code, _, _ := errorx.CodeOf(err)
 	return code
 }
+
+// NobodyAnswers tells told that a call of their bot through the
+// connection name would be asked and nobody answers for the bot.
+func (s *Service) NobodyAnswers(ctx context.Context, org grn.GRN, name string, told []Told) error {
+	return s.store.NobodyAnswers(ctx, org, name, told)
+}

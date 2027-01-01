@@ -29,14 +29,15 @@ SELECT org_grn, name, provider, scopes, connected_by, connected_at, status, clie
 FROM connections
 WHERE org_grn = @org_grn AND name = @name;
 
--- A notice that a connection was made again, for one who is in the
--- organization.
+-- A notice of a connection, for one who is in the organization. That
+-- nobody answers for a bot is told once.
 -- name: AddConnectionNotice :exec
 INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id, notice, subject)
 SELECT @owner_grn::text, @org_grn::text, 'event', @link::text, 'connection_notice', gen_random_uuid(),
     @notice::text, @subject::text
 WHERE EXISTS (SELECT 1 FROM cowork_parties p
-    WHERE p.org_grn = @org_grn::text AND p.grn = @owner_grn::text AND p.active);
+    WHERE p.org_grn = @org_grn::text AND p.grn = @owner_grn::text AND p.active)
+ON CONFLICT (owner_grn, link) WHERE notice = 'nobody_answers' DO NOTHING;
 
 -- name: LockConnection :one
 SELECT org_grn, name, provider, scopes, connected_by, connected_at, status, client_id,

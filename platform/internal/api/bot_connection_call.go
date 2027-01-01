@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"slices"
@@ -205,10 +206,28 @@ func (s *Server) callBotConnectionTool(w http.ResponseWriter, r *http.Request, o
 		err = errorx.WrapWithCode(past, "connection.call_limit",
 			"the bot made as many calls of this connection as it may in a minute", nil)
 	}
+	if errors.Is(err, connection.ErrNobody) {
+		s.tellNobodyAnswers(r, of, body.Connection)
+	}
 	if err != nil {
 		return connection.Shown{}, err
 	}
 	return s.connectionCalls.Shown(r.Context(), call)
+}
+
+// tellNobodyAnswers tells who may configure the bot of a run that a call
+// of its through the connection name would be asked and nobody answers
+// for it (ADR-0483 decision 7). The call is refused whether or not they
+// could be told, so a failure is logged and not answered.
+func (s *Server) tellNobodyAnswers(r *http.Request, of botRun, name string) {
+	told, err := s.mayConfigure(r, of.org, of.bot)
+	if err == nil {
+		err = s.connections.NobodyAnswers(r.Context(), of.org, name, told)
+	}
+	if err != nil {
+		slog.ErrorContext(r.Context(), "could not tell that nobody answers for a bot",
+			slog.String("bot", of.bot.String()), slog.String("error", err.Error()))
+	}
 }
 
 // ReadConnectionCall implements apigen.ServerInterface.

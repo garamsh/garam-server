@@ -93,6 +93,7 @@ SELECT $1::text, $2::text, 'event', $3::text, 'connection_notice', gen_random_uu
     $4::text, $5::text
 WHERE EXISTS (SELECT 1 FROM cowork_parties p
     WHERE p.org_grn = $2::text AND p.grn = $1::text AND p.active)
+ON CONFLICT (owner_grn, link) WHERE notice = 'nobody_answers' DO NOTHING
 `
 
 type AddConnectionNoticeParams struct {
@@ -103,8 +104,8 @@ type AddConnectionNoticeParams struct {
 	Subject  string
 }
 
-// A notice that a connection was made again, for one who is in the
-// organization.
+// A notice of a connection, for one who is in the organization. That
+// nobody answers for a bot is told once.
 func (q *Queries) AddConnectionNotice(ctx context.Context, arg AddConnectionNoticeParams) error {
 	_, err := q.db.Exec(ctx, addConnectionNotice,
 		arg.OwnerGrn,
