@@ -16,8 +16,8 @@ import (
 
 var errServicesUnconfigured = errorx.New(errorx.KindUnavailable, "services are not configured")
 
-// WithServices turns on the switches of the services. Without them every
-// service of every organization is on.
+// WithServices turns on the switches of the services. Without them
+// every service of every organization is on.
 func (s *Server) WithServices(store orgservice.Store) *Server {
 	s.services = store
 	return s
@@ -39,7 +39,8 @@ func ofCowork(pattern string) bool {
 	return ok && !strings.HasPrefix(rest, "memory/") && !strings.HasPrefix(rest, "memory-pages/")
 }
 
-// requireCowork refuses with [orgservice.ErrOff] while of has Cowork off.
+// requireCowork refuses with [orgservice.ErrOff] while of has Cowork
+// off.
 func (s *Server) requireCowork(ctx context.Context, of grn.GRN) error {
 	if s.services == nil {
 		return nil

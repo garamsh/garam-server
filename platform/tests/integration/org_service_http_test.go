@@ -39,7 +39,8 @@ func newServiceHTTP(t *testing.T) *coworkHTTP {
 	acting := connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), func(cfg *pgxpool.Config) { cfg.PrepareConn = orgchange.Prepare })
 	h.api.WithServices(orgservicepg.New(acting)).
 		WithLive(h.store, documentpg.NewFeed(h.db, spaceKeys(t)))
-	// What changes an organization is recorded, as the served API has it.
+	// What changes an organization is recorded, as the served API has
+	// it.
 	h.server.Config.Handler = apigen.HandlerWithOptions(h.api, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
 		Middlewares:      []apigen.MiddlewareFunc{api.RecordChanges},

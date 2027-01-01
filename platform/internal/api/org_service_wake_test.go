@@ -34,8 +34,8 @@ type oneSwitch struct {
 
 func (s oneSwitch) On(context.Context, grn.GRN, string) (bool, error) { return s.on, nil }
 
-// A meeting that comes due while Cowork is off calls nobody: its page is
-// not looked at, though its wake is taken.
+// A meeting that comes due while Cowork is off calls nobody: its page
+// is not looked at, though its wake is taken.
 func TestOrgService_AMeetingDueWithCoworkOffCallsNobody(t *testing.T) {
 	for _, on := range []bool{true, false} {
 		store := &dueWakes{}
