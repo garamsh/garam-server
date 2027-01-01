@@ -214,6 +214,29 @@ func TestWordSealing_ServersWithAndWithoutItReadEachOther(t *testing.T) {
 	assert.Equal(t, strings.ReplaceAll(string(plain), "bytes-plain", "bytes"), string(sealed))
 }
 
+// TestWordSealing_ABotInItsSeatIsToldUnderItsOwnPlace seats a bot and has
+// its owner accept new terms: each writes the bot's own copy of them,
+// sealed, and the bot is told it.
+func TestWordSealing_ABotInItsSeatIsToldUnderItsOwnPlace(t *testing.T) {
+	w := newSeatWorld(t, "wordsseated")
+	made := w.make(t)
+	bot := w.fill(t, w.ask(t, made, w.owner), w.owner).Bot
+	told := func(want string) {
+		t.Helper()
+		held, err := w.store.Get(t.Context(), bot)
+		require.NoError(t, err)
+		assert.Equal(t, want, held.Soul)
+		assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM registered_bots WHERE grn = $1 AND key_version > 0 AND coalesce(soul, '') = ''`, bot.String()))
+	}
+	told(seatTerms.Instructions)
+
+	_, err := w.seats.ChangeTerms(t.Context(), w.org, made.GRN, w.admin, 1, seat.Terms{Name: "Reader", Job: "Reads", Instructions: secret})
+	require.NoError(t, err)
+	_, err = w.seats.AnswerTerms(t.Context(), w.org, made.GRN, w.owner, 2, true)
+	require.NoError(t, err)
+	told(secret)
+}
+
 func seatOfBot(t *testing.T, p *pgxpool.Pool, g grn.GRN) grn.GRN {
 	t.Helper()
 	var address string
@@ -361,16 +384,20 @@ func rowsSaying(t *testing.T, p *pgxpool.Pool) string {
 // the maker is deleted too. A message written in plaintext stays so.
 func TestWordSealing_AnOrdersMessagesStayWithItsMaker(t *testing.T) {
 	ctx := context.Background()
+	on := func(w wordWorld) wordServer { return w.on }
+	off := func(w wordWorld) wordServer { return w.off }
 	for name, s := range map[string]struct {
-		seals func(w wordWorld) wordServer
-		keys  bool
+		says, erases func(w wordWorld) wordServer
+		keys         bool
 	}{
-		"sealed": {func(w wordWorld) wordServer { return w.on }, true},
-		"plain":  {func(w wordWorld) wordServer { return w.off }, false},
+		"sealed": {on, on, true},
+		"plain":  {off, off, false},
+		// As on the way back to a release that seals none.
+		"switchedoff": {on, off, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWordWorld(t, "wordsleft"+name)
-			by := s.seals(w)
+			by := s.says(w)
 			order := w.order()
 			said := make([]string, 0, 130)
 			for range 130 {
@@ -384,7 +411,7 @@ func TestWordSealing_AnOrdersMessagesStayWithItsMaker(t *testing.T) {
 				require.Equal(t, 1, owners(w.buys))
 			}
 			execSQL(t, w.pool, `UPDATE users SET deletion_requested_at = now() - interval '8 days', deletion_due_at = now() - interval '1 day' WHERE grn = $1`, w.buys)
-			require.NoError(t, accountpg.New(w.pool, by.docs).Erase(ctx, w.sender))
+			require.NoError(t, accountpg.New(w.pool, s.erases(w).docs).Erase(ctx, w.sender))
 			require.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM users WHERE grn = $1`, w.buys))
 			assert.Zero(t, owners(w.buys))
 			assert.Equal(t, said, w.bodies(w.on, order))
