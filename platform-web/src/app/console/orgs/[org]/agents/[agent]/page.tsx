@@ -38,6 +38,8 @@ import { botStatus } from "@/lib/bot-status-words";
 import { translator, type Translate } from "@/lib/messages";
 
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
+import { BotConnectors } from "../../../../_components/bot-connectors/bot-connectors";
+import { readBotConnectors } from "../../../../_components/bot-connectors/read";
 import {
   clusterBotState,
   shownState,
@@ -206,6 +208,7 @@ export default async function AgentPage({ params }: Params) {
     ? await readSettings(org, agent, declared.instance)
     : recordSettings;
   const agentGrn = bot.grn;
+  const connectors = await readBotConnectors(org, agent);
   // Whether its cluster says it gives every bot the garam tools.
   const garamTools =
     settings !== null && "declaration" in settings
@@ -319,7 +322,7 @@ export default async function AgentPage({ params }: Params) {
       content: facts,
     });
   }
-  if (settings !== null) {
+  if (settings !== null || connectors?.status === "ok") {
     tabs.push({
       value: "settings",
       label: t("orgBots.editTitle"),
@@ -329,7 +332,7 @@ export default async function AgentPage({ params }: Params) {
           aria-label={t("orgBots.editTitle")}
           className="rounded-xl border bg-card p-4"
         >
-          {"declaration" in settings ? (
+          {settings === null ? null : "declaration" in settings ? (
             <div className="flex flex-col gap-4">
               {declared && (
                 <BotLookSetting
@@ -356,6 +359,11 @@ export default async function AgentPage({ params }: Params) {
             <RefusedRead subject={t("agentPage.settingsSubject")} />
           ) : (
             <ApiUnreachable subject={t("agentPage.settingsSubject")} />
+          )}
+          {connectors !== null && (
+            <div className={settings === null ? undefined : "mt-6"}>
+              <BotConnectors org={org} bot={agent} read={connectors} />
+            </div>
           )}
         </section>
       ),

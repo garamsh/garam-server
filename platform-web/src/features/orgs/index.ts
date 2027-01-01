@@ -52,6 +52,12 @@ export {
   type WorkspaceSize,
 } from "./api/declaration";
 export {
+  getBotAnswerer,
+  listBotConnections,
+  type BotAnswerer,
+  type BotConnection,
+} from "./api/bot-connections";
+export {
   listConnectionProviders,
   listConnections,
   type Connection,

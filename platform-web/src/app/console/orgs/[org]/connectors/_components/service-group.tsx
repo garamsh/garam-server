@@ -22,6 +22,7 @@ import {
   SettingsEmpty,
   SettingsSection,
 } from "../../../../_components/settings/frame";
+import { SayConnectEnd } from "./say-connect-end";
 import { ServiceList } from "./service-list";
 
 // What garam's callback says of a connect it finished (ADR-0342).
@@ -125,6 +126,9 @@ export async function ServiceGroup({
       ) : apps.status === "forbidden" ? (
         <RefusedRead subject={t("apps.subject")} />
       ) : null}
+      {ended && connection && (
+        <SayConnectEnd org={org} name={connection} result={ended} />
+      )}
       {connected && ended && connection && (
         <Banner
           tone={

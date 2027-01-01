@@ -3509,7 +3509,8 @@ ADRs:
   words, and marks; arguments and answers are sealed and go after 30 days;
   amends 0475 and 0476; amended by 0478; accepted, built in part (#611:
   a provider with an MCP server, the port that calls it, its adapter,
-  the tools' list and the call limit)
+  the tools' list and the call limit; #613: the console's connecting
+  and a bot's connectors)
 - [0478](./adr/0478-garams-slack-app-commits-a-signed-event-before-it-answers-links-a-member-by-slacks-own-sign-in-posts-through-the-one-function-of-calls-and-deletes-what-it-read.md)
   — garam's side of garam ADR-0485: an event of the Slack app is taken by
   its signature, committed before the 200 and kept once; a member is
