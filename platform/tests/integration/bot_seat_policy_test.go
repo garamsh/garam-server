@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	relaygrpc "github.com/garamsh/garam-server/platform/internal/policyrelay/grpc"
 	seatpg "github.com/garamsh/garam-server/platform/internal/seat/postgres"
@@ -244,6 +246,45 @@ func TestBotSeatAPI_ARoleOfABotThatLeftWhileItWasLinkedIsGone(t *testing.T) {
 		require.NoError(t, ctx.Err())
 	}
 	assert.Eventually(t, func() bool { return len(w.linked(bot)) == 0 }, 10*time.Second, 20*time.Millisecond)
+}
+
+// busyAtFirst answers a link once as where who writes it is being changed.
+type busyAtFirst struct {
+	policyrelay.Service
+	asked *atomic.Int64
+}
+
+func (b busyAtFirst) Create(ctx context.Context, w policyrelay.Write, name string, body policyrelay.Body) error {
+	if b.asked.Add(1) == 1 {
+		return orgfence.ErrBusy
+	}
+	return b.Service.Create(ctx, w, name, body)
+}
+
+// TestBotSeatAPI_ARoleWhoseGiverIsBeingChangedIsLinkedLater holds that a
+// role the policy service could not decide yet stays due, and is not left
+// out as one it refused.
+func TestBotSeatAPI_ARoleWhoseGiverIsBeingChangedIsLinkedLater(t *testing.T) {
+	w := newSeatHTTP(t)
+	acme := orgRootGRN("acme")
+	address, seat := w.make("ada", nil)
+	role := w.add("ada", seat, map[string]any{"kind": "role", "resource": acme.String(), "role": "member"})
+	bot := w.accept("bob", w.ask("ada", address, "bob", role))
+	relay := relaygrpc.New(w.rp.client)
+	_, err := relay.Purge(t.Context(), policyrelay.Purge{Actor: w.user("ada"), Org: acme, Entities: []grn.GRN{bot}})
+	require.NoError(t, err)
+	require.Empty(t, w.linked(bot))
+	execSQL(t, w.pool, `INSERT INTO bot_seat_roles (policy_id, request_id, right_id, org_grn, bot_grn, resource, role, by_grn, made_at)
+		SELECT 'busy-first', request_id, right_id, $1, $2, $1, 'member', $3, now() - interval '1 hour' FROM bot_seat_request_rights WHERE right_id = $4`,
+		acme.String(), bot.String(), w.user("ada").String(), role)
+
+	var asked atomic.Int64
+	srv := new(api.Server).WithSeats(seatpg.New(w.pool, keySpace(t, w.pool))).WithPolicyRelay(busyAtFirst{relay, &asked})
+	ctx, stop := context.WithTimeout(t.Context(), 20*time.Second)
+	defer stop()
+	go srv.TellSeatRoles(ctx, 10*time.Millisecond)
+	assert.Eventually(t, func() bool { return len(w.linked(bot)) == 1 }, 10*time.Second, 20*time.Millisecond)
+	assert.Equal(t, int64(2), asked.Load())
 }
 
 // TestBotSeatAPI_WhatTheLastBotWasLinkedByHandIsRead has an organization

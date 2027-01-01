@@ -165,6 +165,19 @@ it through `garam policy-feed` (#1689, #1888).
     says so. So the change that has the platform send them first asks
     the bot's side with `Evaluate` and its `actor`, or sends nothing
     until the service is known to have them.
+- **A write is refused at once where the service is behind.** The
+  platform numbers an organization's changes of who is in what, and says
+  by `RecordCarried` up to which of them it told the service, which keeps
+  the highest (`org_carried`, migration 000094). A write names the last
+  one it rests on in `needs_carried`. Where that is over what is kept,
+  the answer is `FAILED_PRECONDITION` with the reason `BEHIND`, under the
+  organization's lock and before anything is asked, so no denial is
+  recorded and nothing waits (ADR-0473 decision 7).
+  - **The order of releases.** A release from before the field ignores it
+    and decides on what it holds, as it always did, and it has no
+    `RecordCarried`. A platform from before names no change. So the two
+    beside each other give nothing more than each did, and close the gap
+    once both are new.
 - **An uninstall's purge is the platform's alone and evaluates
   nothing.** `PurgePolicies` deletes every policy of the organization
   any version of which names one of the request's entities: a role
