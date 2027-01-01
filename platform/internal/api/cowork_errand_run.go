@@ -4,6 +4,8 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
+	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
@@ -194,6 +196,13 @@ func (s *Server) writeErrand(w http.ResponseWriter, r *http.Request, owner, id s
 	writeJSON(w, http.StatusOK, out)
 }
 
+// waitingErrand is an errand as the list answers it, and since when it
+// waits.
+type waitingErrand struct {
+	since time.Time
+	as    apigen.MyErrand
+}
+
 // ListMyErrands lists the errands a PC of the caller's is to do or has
 // in hand. None is over, so none is asked whether it is closed. One
 // on a page the caller may not read, or that the policy service does
@@ -209,13 +218,11 @@ func (s *Server) ListMyErrands(w http.ResponseWriter, r *http.Request, params ap
 		writeError(w, err)
 		return
 	}
-	out := apigen.MyErrandList{Errands: []apigen.MyErrand{}}
-	ofTasks, err := s.taskErrandsOf(r, current.user.GRN.String(), params.Pc, current.session.ID)
+	waiting, err := s.taskErrandsOf(r, current.user.GRN.String(), params.Pc, current.session.ID)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	out.Errands = append(out.Errands, ofTasks...)
 	for _, e := range errands {
 		moved, err := s.tasksMoved(r.Context(), e.Org)
 		if err != nil {
@@ -233,9 +240,15 @@ func (s *Server) ListMyErrands(w http.ResponseWriter, r *http.Request, params ap
 		if !reads {
 			continue
 		}
-		out.Errands = append(out.Errands, apigen.MyErrand{
+		waiting = append(waiting, waitingErrand{e.Since, apigen.MyErrand{
 			Id: e.ID, Org: e.Org.Identifier, Page: e.Page, Bot: e.Bot, State: apigen.MyErrandState(e.State), Run: e.Runs,
-		})
+		}})
+	}
+	// The longest waiting first, whichever kind each is.
+	slices.SortStableFunc(waiting, func(a, b waitingErrand) int { return a.since.Compare(b.since) })
+	out := apigen.MyErrandList{Errands: []apigen.MyErrand{}}
+	for _, e := range waiting {
+		out.Errands = append(out.Errands, e.as)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

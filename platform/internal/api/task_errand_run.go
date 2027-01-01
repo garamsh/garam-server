@@ -115,6 +115,9 @@ func (s *Server) writeTaskErrand(w http.ResponseWriter, r *http.Request, owner, 
 func (s *Server) taskErrandOwner(r *http.Request, e task.OwnErrand) (*caller, error) {
 	c, err := s.errandCaller(r, e.Org.Identifier, org.ActionTaskWrite)
 	if err != nil {
+		if _, failed := s.endUnreadTaskErrands(r, func(live task.OwnErrand) bool { return live.ID == e.ID }); failed != nil {
+			return nil, failed
+		}
 		return nil, err
 	}
 	may, err := s.allows(r, c, c.org, org.ActionTaskErrand)
@@ -127,7 +130,7 @@ func (s *Server) taskErrandOwner(r *http.Request, e task.OwnErrand) (*caller, er
 // taskErrandsOf answers the errands of tasks a PC is to do or has in
 // hand. One whose organization's tasks the caller may not read, or that
 // the policy service does not answer for, is left out and stands.
-func (s *Server) taskErrandsOf(r *http.Request, owner, pc, session string) ([]apigen.MyErrand, error) {
+func (s *Server) taskErrandsOf(r *http.Request, owner, pc, session string) ([]waitingErrand, error) {
 	if s.tasks == nil {
 		return nil, nil
 	}
@@ -136,7 +139,7 @@ func (s *Server) taskErrandsOf(r *http.Request, owner, pc, session string) ([]ap
 		return nil, meErrandError(err)
 	}
 	reads := map[grn.GRN]bool{}
-	var out []apigen.MyErrand
+	var out []waitingErrand
 	for _, e := range errands {
 		may, asked := reads[e.Org]
 		if !asked {
@@ -149,7 +152,7 @@ func (s *Server) taskErrandsOf(r *http.Request, owner, pc, session string) ([]ap
 			reads[e.Org] = may
 		}
 		if may {
-			out = append(out, taskErrandToAPI(e))
+			out = append(out, waitingErrand{e.Since, taskErrandToAPI(e)})
 		}
 	}
 	return out, nil

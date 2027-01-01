@@ -1875,6 +1875,52 @@ func (q *Queries) LiveTaskErrands(ctx context.Context, arg LiveTaskErrandsParams
 	return items, nil
 }
 
+const liveTaskErrandsOfOwner = `-- name: LiveTaskErrandsOfOwner :many
+SELECT owner_grn, id, org_grn, task_id, bot_grn, bot_name, bot_look, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, start_over, gone_at, left_at FROM task_errands WHERE owner_grn = $1 AND state <> 'over' ORDER BY made_at, id
+`
+
+func (q *Queries) LiveTaskErrandsOfOwner(ctx context.Context, ownerGrn string) ([]TaskErrand, error) {
+	rows, err := q.db.Query(ctx, liveTaskErrandsOfOwner, ownerGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TaskErrand
+	for rows.Next() {
+		var i TaskErrand
+		if err := rows.Scan(
+			&i.OwnerGrn,
+			&i.ID,
+			&i.OrgGrn,
+			&i.TaskID,
+			&i.BotGrn,
+			&i.BotName,
+			&i.BotLook,
+			&i.State,
+			&i.Since,
+			&i.Runs,
+			&i.MadeAt,
+			&i.OverWhy,
+			&i.SessionID,
+			&i.RunKey,
+			&i.HeardAt,
+			&i.Conversation,
+			&i.Fresh,
+			&i.StoppedWhy,
+			&i.StartOver,
+			&i.GoneAt,
+			&i.LeftAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockInboxRows = `-- name: LockInboxRows :many
 SELECT id, org_grn, task_id, of_type, of_id FROM inbox_rows
 WHERE owner_grn = $1 AND id = ANY($2::uuid[]) AND ($3::text = '' OR org_grn = $3::text)
@@ -2411,6 +2457,45 @@ func (q *Queries) TaskDoneAt(ctx context.Context, arg TaskDoneAtParams) (pgtype.
 	var done_at pgtype.Timestamptz
 	err := row.Scan(&done_at)
 	return done_at, err
+}
+
+const taskErrandBots = `-- name: TaskErrandBots :many
+SELECT DISTINCT ON (bot_grn) bot_grn, bot_name, bot_look FROM task_errands
+WHERE bot_grn = ANY($1::text[]) AND org_grn = $2 AND bot_name <> ''
+ORDER BY bot_grn, made_at DESC, id
+`
+
+type TaskErrandBotsParams struct {
+	Ids    []string
+	OrgGrn string
+}
+
+type TaskErrandBotsRow struct {
+	BotGrn  string
+	BotName string
+	BotLook []byte
+}
+
+// Of the bots among ids, the name and look each was picked with last. A
+// row whose owner was erased names nothing.
+func (q *Queries) TaskErrandBots(ctx context.Context, arg TaskErrandBotsParams) ([]TaskErrandBotsRow, error) {
+	rows, err := q.db.Query(ctx, taskErrandBots, arg.Ids, arg.OrgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TaskErrandBotsRow
+	for rows.Next() {
+		var i TaskErrandBotsRow
+		if err := rows.Scan(&i.BotGrn, &i.BotName, &i.BotLook); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const taskErrandOwnerIn = `-- name: TaskErrandOwnerIn :one

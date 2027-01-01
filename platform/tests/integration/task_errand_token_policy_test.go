@@ -11,9 +11,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
 	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/task"
 	rules "github.com/garamsh/garam/lib/task"
 )
@@ -45,7 +48,8 @@ func newTaskRun(t *testing.T) taskRun {
 	w.moveTasks(true)
 	execSQL(t, w.pool, `DELETE FROM task_errands`)
 	bot, _, err := botrecord.DeclarePersonal(context.Background(), botrecordpg.New(w.pool), w.user("bob"),
-		botrecord.Declaration{Name: "Scout", PC: errandDesk})
+		botrecord.Declaration{Name: "Scout", PC: errandDesk,
+			Look: botlook.Look{Color: "mint", Head: "beret"}})
 	require.NoError(t, err)
 	r := taskRun{deskRun: deskRun{accessWorld: w, errand: uuid.NewString(), bot: bot.GRN.String()}}
 	made := w.task("ada", "Count the parcels", "bob")
@@ -153,6 +157,35 @@ func TestTaskErrandToken_ARunReachesItsTaskAloneAndWritesAsItsBot(t *testing.T) 
 		WHERE task_id = $1 ORDER BY version DESC LIMIT 1`, r.task).Scan(&via, &by, &errand))
 	assert.Equal(t, []string{"errand", r.bot, r.errand}, []string{via, by, errand})
 
+	// Whoever reads what the run did is told the bot's name and look, and
+	// whom it did it for.
+	named := func(where string, row map[string]any) {
+		t.Helper()
+		by, of := row["by"].(map[string]any), row["for"].(map[string]any)
+		assert.Equal(t, "Scout", by["name"], where)
+		assert.Equal(t, "mint", by["look"].(map[string]any)["color"], where)
+		assert.Equal(t, "bob", of["name"], where)
+	}
+	named("a move", last)
+	status, out = r.as("ada", http.MethodGet, r.of(r.task)+"/comments", nil)
+	require.Equal(t, http.StatusOK, status, out)
+	named("a comment", out["comments"].([]any)[0].(map[string]any))
+	status, out = r.as("ada", http.MethodGet, r.of(r.task), nil)
+	require.Equal(t, http.StatusOK, status, out)
+	named("the last move", out["last"].(map[string]any))
+	assert.Equal(t, "mint", out["errand"].(map[string]any)["bot"].(map[string]any)["look"].(map[string]any)["color"])
+	status, out = r.as("ada", http.MethodGet, myInbox, nil)
+	require.Equal(t, http.StatusOK, status, out)
+	var told int
+	for _, row := range out["rows"].([]any) {
+		from, ok := row.(map[string]any)["from"].(map[string]any)
+		if ok && from["id"] == r.bot {
+			assert.Equal(t, "Scout", from["name"], "the inbox")
+			told++
+		}
+	}
+	assert.Positive(t, told, "control: the inbox names the bot: %v", out["rows"])
+
 	status, out = r.asRun(http.MethodPost, r.of(r.task)+"/moves", map[string]any{"move": "finish", "over": r.last()})
 	require.Equal(t, http.StatusOK, status, "finishing ends the errand itself: %v", out)
 	status, out = r.asRun(http.MethodGet, r.of(r.task), nil)
@@ -234,6 +267,49 @@ func TestTaskErrandToken_ARunIsRefusedOnceItsErrandOrItsRightIsGone(t *testing.T
 		assert.ErrorIs(t, err, task.ErrErrandOver)
 		_, err = r.tasks.Comment(ctx, r.acme, by, r.task, uuid.NewString(), "late")
 		assert.ErrorIs(t, err, task.ErrErrandOver)
+	})
+}
+
+// TestTaskErrandToken_AnErrandItsOwnerReadsNoMoreIsEnded holds that an
+// owner who lost the tasks keeps no errand they can neither take back
+// nor have done.
+func TestTaskErrandToken_AnErrandItsOwnerReadsNoMoreIsEnded(t *testing.T) {
+	const blind = `forbid (principal, action == Iam::Action::"task.read", resource == Iam::Org::"grn:root/iam/org/acme");`
+	over := func(r taskRun, org string) int {
+		return countRows(r.t, r.pool, `SELECT count(*) FROM task_errands
+			WHERE org_grn = $1 AND state = 'over' AND over_why = 'unreadable'`, org)
+	}
+	t.Run("as it is taken back", func(t *testing.T) {
+		r := newTaskRun(t)
+		r.guards("no-reading", blind)
+		status, out := r.as("bob", http.MethodDelete, r.of(r.task)+"/errand", nil)
+		assert.Equal(t, http.StatusForbidden, status, out)
+		assert.Equal(t, 1, over(r, r.acme.String()))
+	})
+	t.Run("as another is given", func(t *testing.T) {
+		r := newTaskRun(t)
+		ctx := context.Background()
+		// An organization the policy service was told nothing of, so it
+		// lets bob read nothing there.
+		other := orgRootGRN("other")
+		orgs := orgpg.New(r.pool).WithKeys(keySpace(t, r.pool))
+		require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(other, "other")))
+		require.NoError(t, orgs.AddMember(ctx, org.NewMembership(other, r.user("bob"), org.RoleMember)))
+		execSQL(t, r.pool, `INSERT INTO task_errands (owner_grn, id, org_grn, task_id, bot_grn, bot_name)
+			SELECT $1, gen_random_uuid(), $2, gen_random_uuid(), $3, 'Scout' FROM generate_series(1, 49)`,
+			r.user("bob").String(), r.acme.String(), r.bot)
+		give := func() (int, map[string]any) {
+			return r.as("bob", http.MethodPut, r.of(r.other)+"/errand",
+				map[string]any{"id": uuid.NewString(), "bot": r.bot, "over": r.lastAs("bob", r.other)})
+		}
+		status, out := give()
+		require.Equal(t, http.StatusConflict, status, "control: 50 that their owner reads: %v", out)
+		require.Zero(t, over(r, r.acme.String()))
+
+		execSQL(t, r.pool, `UPDATE task_errands SET org_grn = $1 WHERE task_id <> $2`, other.String(), r.task)
+		status, out = give()
+		assert.Equal(t, http.StatusOK, status, out)
+		assert.Equal(t, []int{49, 0}, []int{over(r, other.String()), over(r, r.acme.String())})
 	})
 }
 

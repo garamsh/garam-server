@@ -1,13 +1,17 @@
 package api
 
 import (
+	"errors"
+	"log/slog"
 	"net/http"
+	"strings"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/task"
 	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
 	rules "github.com/garamsh/garam/lib/task"
 )
 
@@ -54,6 +58,16 @@ func (s *Server) GiveTaskToMyBot(w http.ResponseWriter, r *http.Request, orgSlug
 	}
 	d := task.ErrandDraft{ID: body.Id.String(), Bot: body.Bot, Over: body.Over, Replaces: chatQuery(body.Replaces)}
 	t, err := s.tasks.GiveErrand(r.Context(), c.org, c.user.GRN.String(), id, d)
+	if errors.Is(err, task.ErrErrands) {
+		// Those its owner reads no more end, and it is counted again.
+		ended, failed := s.endUnreadTaskErrands(r, func(task.OwnErrand) bool { return true })
+		switch {
+		case failed != nil:
+			err = failed
+		case ended:
+			t, err = s.tasks.GiveErrand(r.Context(), c.org, c.user.GRN.String(), id, d)
+		}
+	}
 	s.writeTaskState(w, r, c, http.StatusOK, taskAny, t, err)
 }
 
@@ -63,12 +77,64 @@ func (s *Server) TakeTaskFromMyBot(w http.ResponseWriter, r *http.Request, orgSl
 	c, err := s.errandCaller(r, orgSlug, org.ActionTaskRead)
 	if err == nil {
 		err = s.tasks.TakeBackErrand(r.Context(), c.org, c.user.GRN.String(), id)
+	} else if _, failed := s.endUnreadTaskErrands(r, func(e task.OwnErrand) bool {
+		return e.Org == orgGRN(orgSlug) && strings.EqualFold(e.Task, id)
+	}); failed != nil {
+		err = failed
 	}
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// endUnreadTaskErrands ends the errands of tasks, among those which
+// picks of the caller's live ones, of an organization whose tasks they
+// read no more, and reports whether it ended any. Nobody could take
+// such a task back or start it, and it counts among their 50. Where
+// membership or the policy service answers no read either way, the
+// errand stands.
+func (s *Server) endUnreadTaskErrands(r *http.Request, which func(task.OwnErrand) bool) (bool, error) {
+	u, err := s.currentUser(r)
+	if err != nil || s.tasks == nil {
+		// Whoever is not signed in has no errands to end.
+		return false, nil
+	}
+	live, err := s.tasks.LiveErrands(r.Context(), u.GRN.String())
+	if err != nil {
+		return false, err
+	}
+	probe := r.WithContext(policydecision.AsProbe(r.Context()))
+	refused := map[grn.GRN]bool{}
+	var ended bool
+	for _, e := range live {
+		if !which(e) {
+			continue
+		}
+		no, asked := refused[e.Org]
+		if !asked {
+			c, err := s.coworkIn(r, e.Org.Identifier, s.currentUser)
+			if err == nil {
+				var may bool
+				may, err = s.allows(probe, c, c.org, org.ActionTaskRead)
+				no = err == nil && !may
+			}
+			if err != nil {
+				slog.WarnContext(r.Context(), "an errand is left as it is",
+					slog.String("errand", e.ID), slog.String("error", err.Error()))
+			}
+			refused[e.Org] = no
+		}
+		if !no {
+			continue
+		}
+		if err := s.tasks.EndErrand(r.Context(), u.GRN.String(), e.ID, task.ErrandUnreadable); err != nil {
+			return ended, err
+		}
+		ended = true
+	}
+	return ended, nil
 }
 
 // errandViewing is what the reader may know and do of errands, asked
@@ -123,9 +189,9 @@ func (s *Server) errandsViewed(r *http.Request, c *caller, tasks []task.State, o
 // bot waits or works is a status, and since when is its owner's alone.
 func (v taskViewing) errand(e task.Errand) *apigen.TaskErrand {
 	bot := v.person(e.Bot)
-	// The name it had when it was picked, which is kept though the bot
-	// is renamed or gone.
-	bot.Name = e.BotName
+	// The name and look it had when it was picked, which are kept though
+	// the bot is changed or gone.
+	bot.Name, bot.Look = e.BotName, lookToAPI(e.BotLook)
 	out := &apigen.TaskErrand{Id: e.ID, Bot: bot, Owner: v.person(e.Owner), State: apigen.TaskErrandState(e.State)}
 	if !v.errands.statuses && (e.State == rules.ErrandWaiting || e.State == rules.ErrandWorking) {
 		out.State = apigen.TaskErrandGiven

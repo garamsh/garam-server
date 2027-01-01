@@ -525,6 +525,10 @@ type runTasks struct {
 
 func (*runTasks) Open(context.Context, grn.GRN) error { return nil }
 
+func (*runTasks) ErrandBots(context.Context, grn.GRN, []string) (map[string]task.ErrandBot, error) {
+	return nil, nil
+}
+
 func (s *runTasks) Read(context.Context, grn.GRN, string, string) (task.State, error) {
 	return s.now, nil
 }

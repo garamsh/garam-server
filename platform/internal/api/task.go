@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/message"
@@ -167,15 +168,17 @@ func newTaskBound() *operator.Limiter {
 // taskViewing turns tasks into what the API answers one reader.
 type taskViewing struct {
 	// run is that the viewer is a run of an errand of who.
-	run     bool
-	who     string
-	names   map[string]string
+	run   bool
+	who   string
+	names map[string]string
+	// looks is of the bots that had errands.
+	looks   map[string]botlook.Look
 	errands errandViewing
 }
 
 func (v taskViewing) person(id string) apigen.TaskPerson {
 	p := coworkPerson(id, v.names[id])
-	return apigen.TaskPerson{Id: p.Id, Name: p.Name, Bot: p.Bot}
+	return apigen.TaskPerson{Id: p.Id, Name: p.Name, Bot: p.Bot, Look: lookToAPI(v.looks[id])}
 }
 
 func (v taskViewing) optional(id string) *apigen.TaskPerson {
@@ -220,8 +223,18 @@ func (v taskViewing) question(t rules.Task, q task.Asked) apigen.TaskQuestion {
 
 func (s *Server) taskViewing(r *http.Request, c *caller, ids []string) (taskViewing, error) {
 	ids = slices.DeleteFunc(slices.Compact(slices.Sorted(slices.Values(ids))), func(id string) bool { return id == "" })
-	names, err := s.cowork.Names(r.Context(), ids)
-	return taskViewing{who: c.user.GRN.String(), run: c.user.Errand != nil, names: names}, err
+	out := taskViewing{who: c.user.GRN.String(), run: c.user.Errand != nil, looks: map[string]botlook.Look{}}
+	var err error
+	if out.names, err = s.cowork.Names(r.Context(), ids); err != nil {
+		return out, err
+	}
+	// A personal bot's name is kept on its errands and nowhere a name is
+	// read from.
+	bots, err := s.tasks.ErrandBots(r.Context(), c.org, ids)
+	for id, b := range bots {
+		out.names[id], out.looks[id] = b.Name, b.Look
+	}
+	return out, err
 }
 
 // taskToAPI answers the task as it stands for c.
@@ -277,7 +290,7 @@ func (s *Server) tasksViewed(r *http.Request, c *caller, tasks []task.State) ([]
 		}
 		ids = append(ids, t.People...)
 		ids = append(ids, t.Readers...)
-		ids = append(ids, t.Head.Assignee, t.Head.RequestedBy, t.Head.Accountable, t.Head.Next, t.Last.By, t.Last.To)
+		ids = append(ids, t.Head.Assignee, t.Head.RequestedBy, t.Head.Accountable, t.Head.Next, t.Last.By, t.Last.For, t.Last.To)
 		if answered := answeredLast(t); answered != nil {
 			ids = append(ids, answered.By, answered.Answer.By)
 		}
@@ -611,7 +624,7 @@ func (s *Server) ListTaskMoves(w http.ResponseWriter, r *http.Request, orgSlug a
 	}
 	var ids []string
 	for _, m := range moves {
-		ids = append(ids, m.By, m.To)
+		ids = append(ids, m.By, m.For, m.To)
 	}
 	if moves, err = asGiven(s, r, moves, func(m task.Moved) bool { return m.Outside }); err != nil {
 		writeError(w, err)
@@ -782,7 +795,7 @@ func (s *Server) writeTaskComment(w http.ResponseWriter, r *http.Request, c *cal
 		writeError(w, err)
 		return
 	}
-	v, err := s.taskViewing(r, c, []string{said.By})
+	v, err := s.taskViewing(r, c, []string{said.By, said.For})
 	if err != nil {
 		writeError(w, err)
 		return
@@ -820,7 +833,7 @@ func (s *Server) ListTaskComments(w http.ResponseWriter, r *http.Request, orgSlu
 	}
 	ids := make([]string, 0, len(said))
 	for _, m := range said {
-		ids = append(ids, m.By)
+		ids = append(ids, m.By, m.For)
 	}
 	v, err := s.taskViewing(r, c, ids)
 	if err != nil {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -86,11 +87,23 @@ const (
 // task no more.
 const ErrandUnreadable ErrandEnd = "unreadable"
 
+// ErrandBot is a bot as an errand's row keeps it, which is there
+// though the bot is gone.
+type ErrandBot struct {
+	Name string
+	Look botlook.Look
+}
+
 // ErrandRuns keeps the runs. Whether the policy service lets the owner
 // have a bot on the task, the caller asks first.
 type ErrandRuns interface {
 	// OwnErrand answers one of owner's errands, one that is over too.
 	OwnErrand(ctx context.Context, owner, id string) (OwnErrand, error)
+	// LiveErrands answers every live errand of owner's, the oldest first.
+	LiveErrands(ctx context.Context, owner string) ([]OwnErrand, error)
+	// ErrandBots answers, of the bots among ids that had an errand over
+	// a task of org, the name and look each was picked with last.
+	ErrandBots(ctx context.Context, org grn.GRN, ids []string) (map[string]ErrandBot, error)
 	// ErrandsOfPC answers the errands of owner's that wait for a bot of
 	// the PC pc or are at work in session, the longest waiting first.
 	ErrandsOfPC(ctx context.Context, owner, pc, session string) ([]OwnErrand, error)

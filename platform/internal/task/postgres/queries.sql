@@ -470,6 +470,16 @@ SET state = 'waiting', since = now(), session_id = NULL, run_key = NULL, heard_a
     start_over = @start_over
 WHERE owner_grn = @owner_grn AND id = @id;
 
+-- name: LiveTaskErrandsOfOwner :many
+SELECT * FROM task_errands WHERE owner_grn = @owner_grn AND state <> 'over' ORDER BY made_at, id;
+
+-- name: TaskErrandBots :many
+-- Of the bots among ids, the name and look each was picked with last. A
+-- row whose owner was erased names nothing.
+SELECT DISTINCT ON (bot_grn) bot_grn, bot_name, bot_look FROM task_errands
+WHERE bot_grn = ANY(@ids::text[]) AND org_grn = @org_grn AND bot_name <> ''
+ORDER BY bot_grn, made_at DESC, id;
+
 -- name: TaskErrandsOfPC :many
 -- What waits for a bot of the PC, and what the session has in hand.
 SELECT e.* FROM task_errands e

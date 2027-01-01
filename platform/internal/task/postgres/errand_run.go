@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/task"
@@ -60,6 +61,46 @@ func (s *Store) OwnErrand(ctx context.Context, owner, id string) (task.OwnErrand
 		}
 		out, err = ownErrandFrom(row)
 		return err
+	})
+	return out, err
+}
+
+// LiveErrands implements task.ErrandRuns.
+func (s *Store) LiveErrands(ctx context.Context, owner string) ([]task.OwnErrand, error) {
+	var out []task.OwnErrand
+	err := s.plain(ctx, "list the errands", func(q *db.Queries) error {
+		rows, err := q.LiveTaskErrandsOfOwner(ctx, owner)
+		if err != nil {
+			return pgxerr.Classify(err, "list the errands", nil, nil)
+		}
+		for _, r := range rows {
+			e, err := ownErrandFrom(r)
+			if err != nil {
+				return err
+			}
+			out = append(out, e)
+		}
+		return nil
+	})
+	return out, err
+}
+
+// ErrandBots implements task.ErrandRuns.
+func (s *Store) ErrandBots(ctx context.Context, org grn.GRN, ids []string) (map[string]task.ErrandBot, error) {
+	out := map[string]task.ErrandBot{}
+	err := s.plain(ctx, "read the bots of errands", func(q *db.Queries) error {
+		rows, err := q.TaskErrandBots(ctx, db.TaskErrandBotsParams{OrgGrn: org.String(), Ids: ids})
+		if err != nil {
+			return pgxerr.Classify(err, "read the bots of errands", nil, nil)
+		}
+		for _, r := range rows {
+			look, err := botlook.FromColumn(r.BotLook)
+			if err != nil {
+				return err
+			}
+			out[r.BotGrn] = task.ErrandBot{Name: r.BotName, Look: look}
+		}
+		return nil
 	})
 	return out, err
 }
