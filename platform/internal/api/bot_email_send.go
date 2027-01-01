@@ -69,7 +69,14 @@ func (s *Server) SendBotEmail(w http.ResponseWriter, r *http.Request, orgSlug ap
 		writeError(w, err)
 		return
 	}
-	send, err := s.emailOutbound.Ask(r.Context(), o, bot, agentemail.Making{Asked: asked, Asking: asking, Files: files})
+	named, err := s.namedLines(r, o)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	send, err := s.emailOutbound.Ask(r.Context(), o, bot, agentemail.Making{
+		Asked: asked, Asking: asking, Files: files, Named: named,
+	})
 	if err != nil {
 		writeEmailSendError(w, err)
 		return
