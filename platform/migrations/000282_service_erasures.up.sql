@@ -22,3 +22,7 @@ CREATE TABLE service_erasures (
 ALTER TABLE org_deletions
     ADD COLUMN erasing_at timestamptz,
     ADD COLUMN erasing_by text;
+
+-- A row of the Inbox is deleted a year after it came (ADR-0467 decision
+-- 12).
+CREATE INDEX inbox_rows_at ON inbox_rows (at);

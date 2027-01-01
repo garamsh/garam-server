@@ -128,14 +128,23 @@ they cannot be counted.
 3. **The person leaves each organization** the way a removed member
    does, so their registered bots, seats, places in teams and projects
    and the sharing with them end as they do there.
-4. **One transaction erases the rest**, the user row last, and leaves
-   one record, `deleted`.
+4. **Every service is asked to erase the person** and their registered
+   bots (`orgservice.Erasure`; `platform/internal/cli/erasing.go` lists
+   the services). `service_erasures` holds when each was asked and when
+   it was done, and one that says done is not asked again. A try is over
+   in a minute and one that fails is logged. Until each has said done the
+   user row stands and the next look asks again.
+5. **One transaction erases the rest**, the user row last, and leaves
+   one record, `deleted`. A service that has not said done half an hour
+   after the date has its declaration run here by the base
+   (`EraseDeclared`), which `service_erasures.declared` records
+   ([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
+   decision 15). A program that finds a row of a service it does not
+   know erases nothing.
 
-Decided, not built: a step before the last asks every service to erase
-the person, and the user row goes once each has said it did, or once
-the base ended it by what the service declared of its rows
-([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
-decision 15).
+Cowork's declaration is `platform/internal/document/postgres/erase.go`,
+and is also all its own step does. The rows others hold in their Inbox
+of the person's copies of pages are told gone by the event it writes.
 
 What stays is the organization's: pages, comments, messages between
 people, orders and the records of who did what. They name the person by

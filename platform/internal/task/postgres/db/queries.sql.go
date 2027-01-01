@@ -2179,6 +2179,23 @@ func (q *Queries) SweepGoneRows(ctx context.Context) error {
 	return err
 }
 
+const sweepOldRows = `-- name: SweepOldRows :exec
+DELETE FROM inbox_rows r
+WHERE r.at < now() - interval '1 year' AND NOT (r.of_type = 'move' AND EXISTS (
+    SELECT 1 FROM task_questions q
+    WHERE q.org_grn = r.org_grn AND q.task_id = r.task_id AND q.withdrawn_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM task_answers a
+            WHERE a.org_grn = q.org_grn AND a.task_id = q.task_id AND a.question_id = q.id)))
+`
+
+// A year after it came a row goes, but for a move's while its task has
+// a question nobody answered or took back. Which move sent it is sealed,
+// so every move's row of the task is kept.
+func (q *Queries) SweepOldRows(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, sweepOldRows)
+	return err
+}
+
 const takeBackEventRows = `-- name: TakeBackEventRows :exec
 UPDATE inbox_rows SET gone_at = now()
 WHERE ($1::text = '' OR owner_grn = $1) AND of_type = 'event' AND link = $2 AND gone_at IS NULL

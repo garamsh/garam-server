@@ -558,11 +558,18 @@ directory alone changes, and bots outside SCIM.
   (`connection.Service.DisconnectAll`).
 - An organization event says why an app of another organization is gone
   and how many bots that left on its clusters.
-- Decided, not built: Cowork erases its own rows and says when it is
-  done, before the last statement, `org.services_busy` until then. From
-  that question on the deletion does not lapse
+- Every service is asked to erase the organization before the last
+  statement, and the request waits 20 seconds, answering
+  `org.services_busy` past that. From the first question
+  (`Store.BeginErasing`, `org_deletions.erasing_at`) nothing takes the
+  deletion back and it does not lapse: every other route of the
+  organization answers `org.deleting`, its bots' tokens are refused,
+  and every `serve api` goes on with it once a minute
+  (`Server.FinishErasing`). A service that has not said done half an
+  hour after it was first asked has its declaration run by the base in
+  the deleting transaction
   ([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
-  decision 15).
+  decision 15; [users.md](./users.md) §Erasing it).
 
 **Deleting an organization reaches past this domain, and the schema is
 what performs it.** `DeleteOrg` ends with one statement against `orgs`;
@@ -981,6 +988,8 @@ page nothing narrows, and that what a page says is sealed
   it writes. A mention in a page's body and a share are asked about as
   the Inbox takes them, and a share tells those it names and no team
   ([ADR-0495](./adr/0495-a-mention-in-a-pages-body-is-asked-about-as-the-inbox-takes-it-and-a-share-tells-those-named-alone.md)).
+  A row of the Inbox is deleted a year after it came, but for a move's
+  while its task has a question still open.
 - **An organization turns Cowork off and on** (ADR-0467 decision 14,
   garam ADR-0475 decision 16). `org_services` keeps who changed it and
   when, and one nobody changed is on. `iam:org.update` changes it by

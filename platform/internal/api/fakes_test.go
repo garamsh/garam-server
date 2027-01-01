@@ -575,6 +575,20 @@ func (s *fakeOrgStore) BeginErasing(_ context.Context, g, _ grn.GRN) error {
 	return nil
 }
 
+func (s *fakeOrgStore) ErasingOrgs(context.Context) ([]org.Erasing, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []org.Erasing
+	for g := range s.erasing {
+		of, err := grn.Parse(g)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, org.Erasing{Org: of, By: grn.New(grn.RootOwner, user.ServiceType, "owner")})
+	}
+	return out, nil
+}
+
 func (s *fakeOrgStore) ListOrgsByMember(_ context.Context, userGRN grn.GRN, _ listfilter.Filter) ([]*org.Organization, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

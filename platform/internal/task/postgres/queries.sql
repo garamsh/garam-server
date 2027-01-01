@@ -458,6 +458,17 @@ SELECT EXISTS (SELECT 1 FROM users u WHERE u.grn = @who::text)
 -- name: SweepGoneRows :exec
 DELETE FROM inbox_rows WHERE gone_at < now() - interval '30 days';
 
+-- name: SweepOldRows :exec
+-- A year after it came a row goes, but for a move's while its task has
+-- a question nobody answered or took back. Which move sent it is sealed,
+-- so every move's row of the task is kept.
+DELETE FROM inbox_rows r
+WHERE r.at < now() - interval '1 year' AND NOT (r.of_type = 'move' AND EXISTS (
+    SELECT 1 FROM task_questions q
+    WHERE q.org_grn = r.org_grn AND q.task_id = r.task_id AND q.withdrawn_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM task_answers a
+            WHERE a.org_grn = q.org_grn AND a.task_id = q.task_id AND a.question_id = q.id)));
+
 -- name: HoldNoticeMove :one
 -- Whether the notices of no organization have moved, held until the end
 -- of the transaction: the move locks the row to be changed.
