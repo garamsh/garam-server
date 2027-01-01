@@ -29,7 +29,6 @@ output-options:
     - getBotEmailSend
     - getBotEmailSendAttachment
     - getBotEmailThread
-    - getBotRun
     - getEmailAddress
     - giveBotSlackChannel
     - giveEmailAddress
@@ -37,7 +36,6 @@ output-options:
     - listBotEmailRunPages
     - listBotEmailSends
     - listBotEmailThreads
-    - listBotRuns
     - listBotWaits
     - listDirectMessages
     - listEmailAddresses
@@ -51,7 +49,6 @@ output-options:
     - sendDirectMessage
     - setBotAutomationPages
     - setSlackChannelUnnamed
-    - stopBotRun
     - takeBotSlackChannel
     - undoOrgChange
     - updateBotAutomation

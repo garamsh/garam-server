@@ -20,6 +20,13 @@ export {
   deleteInstance,
   type DeleteInstanceState,
 } from "./api/delete-instance";
+export {
+  checkEmailDomain,
+  connectEmailDomain,
+  removeEmailDomain,
+  type ConnectEmailDomainState,
+  type EmailDomainWriteState,
+} from "./api/email-domain-writes";
 export { installApp, type InstallAppState } from "./api/install-app";
 export {
   cancelOrgExport,
