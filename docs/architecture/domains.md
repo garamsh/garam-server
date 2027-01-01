@@ -482,9 +482,9 @@ listed there, and the Cowork's part is handed to the passes by
 organization (ADR-0467 decision 14), which the API asks before every
 operation of Cowork. It also declares what the base reads a service by,
 one interface a service that the composition root passes in by the
-service's name (ADR-0467 decision 3). Its one part so far is the previews
-of links, which `platform/internal/document/postgres` answers for the
-Cowork.
+service's name (ADR-0467 decision 3). Its parts so far are the previews
+of links and whether a part of a page a task is made from is there,
+which `platform/internal/document/postgres` answers for the Cowork.
 
 `platform/internal/task` is the base's tasks (ADR-0467). It names the
 sealed columns of their tables, which have no plaintext form. Decided,

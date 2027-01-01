@@ -72,6 +72,8 @@ var botOperations = map[string]gives{
 	"PUT /v1/orgs/{org}/tasks/{task}/readers":                        givesRows,
 	"GET /v1/orgs/{org}/tasks/{task}/moves":                          givesRows,
 	"POST /v1/orgs/{org}/tasks/{task}/moves":                         givesRows,
+	"POST /v1/orgs/{org}/tasks/{task}/links":                         givesRows,
+	"DELETE /v1/orgs/{org}/tasks/{task}/links":                       givesRows,
 	"GET /v1/orgs/{org}/tasks/{task}/questions":                      givesRows,
 	"POST /v1/orgs/{org}/tasks/{task}/questions/{question}/answer":   givesRows,
 	"POST /v1/orgs/{org}/tasks/{task}/questions/{question}/withdraw": givesRows,

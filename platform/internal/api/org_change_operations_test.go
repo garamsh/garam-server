@@ -141,6 +141,8 @@ var unrecordedOperations = map[string]string{
 	"deleteTask":                        "the organization's pages and tasks, which keep their own history",
 	"setTaskReaders":                    "the organization's pages and tasks, which keep their own history",
 	"moveTask":                          "the organization's pages and tasks, which keep their own history",
+	"linkTask":                          "the organization's pages and tasks, which keep their own history",
+	"unlinkTask":                        "the organization's pages and tasks, which keep their own history",
 	"answerTaskQuestion":                "the organization's pages and tasks, which keep their own history",
 	"withdrawTaskQuestion":              "the organization's pages and tasks, which keep their own history",
 	"commentTask":                       "the organization's pages and tasks, which keep their own history",
