@@ -56,6 +56,12 @@ func TestTaskErrandWrites_TheTaskCountsAsReadForAPagesReaders(t *testing.T) {
 	for _, field := range []string{"for", "name", "look", "bot"} {
 		assert.Equal(t, said[field], comments[0].(map[string]any)[field], "%s, as it is read later", field)
 	}
+	_, inbox := r.as("ada", http.MethodGet, "/v1/me/cowork/notices", nil)
+	told := inbox["notices"].([]any)
+	require.NotEmpty(t, told)
+	by := told[0].(map[string]any)["by"].(map[string]any)
+	assert.Equal(t, "Scout", by["name"], "%v", by)
+	assert.Equal(t, said["look"], by["look"], "%v", by)
 	assert.Equal(t, 1, countRows(t, r.pool, `SELECT count(*) FROM cowork_comments WHERE errand_id = $1`, r.errand))
 
 	// An edit and a new page are the bot's too, and say whose.
