@@ -14,6 +14,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/skill"
+	"github.com/garamsh/garam-server/platform/internal/staffaccess"
 	"github.com/garamsh/garam-server/platform/internal/task"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	"github.com/garamsh/garam-server/platform/internal/webhook"
@@ -94,6 +95,13 @@ func baseTables() []Table {
 			Name: "org_exports", From: "org_exports t", Lock: "t", Stays: true, NeverPlain: true,
 			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0", Row: "t.org_grn || ' ' || t.id",
 			Columns: []Column{{"file_key", orgexport.ColumnKey, AsGiven}}, Scope: &seal.Exports,
+		},
+		// Why an owner let garam's staff read, which was never in
+		// plaintext.
+		{
+			Name: "staff_grants", From: "staff_grants t", Lock: "t", Stays: true, NeverPlain: true,
+			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0", Row: "t.org_grn || ' ' || t.id",
+			Columns: []Column{{"reason", staffaccess.ColumnReason, AsGiven}}, Scope: &seal.StaffGrants,
 		},
 		// An organization's tasks, which were never in plaintext.
 		{

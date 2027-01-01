@@ -9,6 +9,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/staffaccess"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -85,6 +86,9 @@ func (s *Server) Closed(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if of := r.PathValue("org"); of != "" && r.Pattern != deletionRoute {
 			if err := s.refuseErased(r.Context(), orgGRN(of)); err != nil {
+				if errors.Is(err, pgxerr.ErrOrgDeleting) && ofStaffGrants(r.Pattern) {
+					err = staffaccess.ErrNotFound
+				}
 				writeError(w, err)
 				return
 			}

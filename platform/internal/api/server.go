@@ -44,6 +44,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/seat"
 	"github.com/garamsh/garam-server/platform/internal/skill"
 	"github.com/garamsh/garam-server/platform/internal/slackapp"
+	"github.com/garamsh/garam-server/platform/internal/staffaccess"
 	"github.com/garamsh/garam-server/platform/internal/task"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -110,6 +111,8 @@ type Server struct {
 	accounts     account.Store
 	// orgExports is nil where the server keeps no files.
 	orgExports orgexport.Service
+	// staffGrants is nil where this garam offers its staff no access.
+	staffGrants staffaccess.Grants
 	// photos is nil where the server keeps none.
 	photos photo.Service
 	// photoUploads takes new photos; false refuses one.

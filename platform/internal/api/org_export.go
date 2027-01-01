@@ -56,7 +56,7 @@ func (s *Server) ownersSession(r *http.Request, orgGRN grn.GRN) (signedIn, *call
 func freshlySignedIn(current signedIn) error {
 	if time.Since(current.session.SignedInAt) > user.FreshSignIn {
 		return errorx.NewWithReason(errorx.KindPermissionDenied, errorx.Reason{Code: user.ReasonSignInAgain},
-			"sign in again to prepare or download the company's data")
+			"sign in again: an owner does this in person")
 	}
 	return nil
 }

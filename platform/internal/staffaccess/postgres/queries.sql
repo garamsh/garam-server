@@ -1,0 +1,59 @@
+-- name: BeingDeleted :one
+SELECT EXISTS (SELECT 1 FROM org_deletions d WHERE d.org_grn = @org_grn AND d.expires_at > now());
+
+-- HoldOwner answers a row where who is an owner of the organization who
+-- is not suspended, and holds them one until the transaction ends.
+-- name: HoldOwner :one
+SELECT role FROM org_members
+WHERE org_grn = @org_grn AND user_grn = @user_grn AND role = 'owner' AND suspended_at IS NULL
+FOR SHARE;
+
+-- Insert makes a grant that ends its hours later, by the database's
+-- clock.
+-- name: Insert :one
+INSERT INTO staff_grants (id, org_grn, allowed_by, started_at, ends_at, reason, key_version)
+SELECT @id, @org_grn, @allowed_by, n.at, n.at + make_interval(hours => sqlc.arg('hours')::int), @reason, @key_version
+FROM (SELECT clock_timestamp() AS at) n
+RETURNING started_at, ends_at;
+
+-- InsertScopes writes what a grant opens, of what the organization has,
+-- and answers how many it wrote.
+-- name: InsertScopes :execrows
+INSERT INTO staff_grant_scopes (grant_id, thing_grn, opens)
+SELECT @grant_id, s.thing, s.opens
+FROM (SELECT unnest(@things::text[]) AS thing, unnest(@opens::text[]) AS opens) s
+WHERE CASE WHEN s.opens = 'task' THEN EXISTS (
+        SELECT 1 FROM tasks t WHERE t.org_grn = @org_grn AND t.id::text = grn_id(s.thing))
+    ELSE EXISTS (SELECT 1 FROM groups g WHERE g.org_grn = @org_grn AND g.grn = s.thing)
+        OR EXISTS (SELECT 1 FROM projects p WHERE p.org_grn = @org_grn AND p.grn = s.thing) END;
+
+-- Hold answers whether the grant is active, and holds it so until the
+-- transaction ends.
+-- name: Hold :one
+SELECT (ended_at IS NULL AND ends_at > clock_timestamp())::boolean AS active FROM staff_grants
+WHERE org_grn = @org_grn AND id = @id
+FOR NO KEY UPDATE;
+
+-- name: End :exec
+UPDATE staff_grants SET ended_at = least(clock_timestamp(), ends_at), ended_by = @ended_by::text
+WHERE org_grn = @org_grn AND id = @id AND ended_at IS NULL;
+
+-- name: List :many
+SELECT id, allowed_by, ended_by, started_at, ends_at, ended_at, reason, key_version,
+    (ended_at IS NULL AND ends_at > clock_timestamp())::boolean AS active
+FROM staff_grants
+WHERE org_grn = @org_grn AND (sqlc.narg('before_at')::timestamptz IS NULL
+    OR (started_at, id) < (sqlc.narg('before_at')::timestamptz, sqlc.narg('before_id')::uuid))
+ORDER BY started_at DESC, id DESC LIMIT sqlc.narg('most')::int;
+
+-- name: Scopes :many
+SELECT grant_id, thing_grn, opens FROM staff_grant_scopes WHERE grant_id = ANY(@grant_ids::uuid[])
+ORDER BY grant_id, thing_grn, opens;
+
+-- TellCompany writes a row of the Inbox for every owner and
+-- administrator who is not suspended, who did it among them.
+-- name: TellCompany :exec
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id, company)
+SELECT m.user_grn, m.org_grn, 'company', @link::text, 'company', @grant_id::uuid, @company::text
+FROM org_members m
+WHERE m.org_grn = @org_grn AND m.role IN ('owner', 'admin') AND m.suspended_at IS NULL;
