@@ -876,6 +876,28 @@ where
         Ok(Response::new(done))
     }
 
+    async fn export_policies(
+        &self,
+        request: Request<proto::ExportPoliciesRequest>,
+    ) -> Result<Response<proto::ExportPoliciesResponse>, Status> {
+        let principal = principal_of(&request).map_err(|e| to_status(&e))?;
+        let done = Service::export_policies(self, &principal, request.get_ref())
+            .await
+            .map_err(|e| to_status(&e))?;
+        Ok(Response::new(done))
+    }
+
+    async fn export_audit_records(
+        &self,
+        request: Request<proto::ExportAuditRecordsRequest>,
+    ) -> Result<Response<proto::ExportAuditRecordsResponse>, Status> {
+        let principal = principal_of(&request).map_err(|e| to_status(&e))?;
+        let done = Service::export_audit_records(self, &principal, request.get_ref())
+            .await
+            .map_err(|e| to_status(&e))?;
+        Ok(Response::new(done))
+    }
+
     async fn list_audit_records(
         &self,
         request: Request<proto::ListAuditRecordsRequest>,

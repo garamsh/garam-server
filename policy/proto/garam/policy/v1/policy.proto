@@ -119,6 +119,17 @@ service PolicyService {
   // organization, which the service evaluates itself, of a bot reading
   // for the reader too.
   rpc ListAccess(ListAccessRequest) returns (ListAccessResponse);
+
+  // ExportPolicies answers every version of every policy the
+  // organization holds, a page at a time, for the file of the company's
+  // data (ADR-0479 decision 4). The platform alone calls it, for itself,
+  // once it has decided that who asked for the file is an owner. So it
+  // names no reader and no rule of the organization leaves a policy out.
+  rpc ExportPolicies(ExportPoliciesRequest) returns (ExportPoliciesResponse);
+
+  // ExportAuditRecords answers every record the organization has of a
+  // policy's writes and of denials, as ExportPolicies answers policies.
+  rpc ExportAuditRecords(ExportAuditRecordsRequest) returns (ExportAuditRecordsResponse);
 }
 
 // Subject is who asks. It carries no properties, unlike AuthZEN's: a
@@ -427,6 +438,7 @@ message PolicySummary {
   // the answer has no room for; GetPolicy reads it.
   PolicyBody body = 6;
   // updated_at is when the policy or its versions last changed.
+  // ExportPolicies sets it too.
   google.protobuf.Timestamp updated_at = 7;
   // updated_by is the default version's created_by.
   string updated_by = 8;
@@ -1018,4 +1030,49 @@ message ListAccessResponse {
   bool denials_incomplete = 2;
   // automatic_count is set where count_automatic was asked, to 1000.
   int64 automatic_count = 3;
+}
+
+// ExportPoliciesRequest asks for a page.
+message ExportPoliciesRequest {
+  // org is the organization's GRN.
+  string org = 1;
+  // after_policy and after_version are the last version of the page
+  // before, and empty and 0 for the first page.
+  string after_policy = 2;
+  int32 after_version = 3;
+  // limit is the most versions answered, from 1 to 100.
+  int32 limit = 4;
+}
+
+message ExportPoliciesResponse {
+  // versions are in the order of their policy's GRN and their number.
+  // Fewer than the limit are the last.
+  repeated ExportedVersion versions = 1;
+}
+
+// ExportedVersion is a version and the policy it is of.
+message ExportedVersion {
+  // policy has the fields of a summary without a body, and updated_at.
+  PolicySummary policy = 1;
+  // policy_created_at is when the policy was created.
+  google.protobuf.Timestamp policy_created_at = 2;
+  PolicyVersion version = 3;
+}
+
+// ExportAuditRecordsRequest asks for a page.
+message ExportAuditRecordsRequest {
+  // org is the organization's GRN.
+  string org = 1;
+  // after is the ID of the last record of the page before, and 0 for the
+  // first page.
+  int64 after = 2;
+  // limit is the most records answered, from 1 to 100.
+  int32 limit = 3;
+}
+
+message ExportAuditRecordsResponse {
+  // records are by ID, lowest first. Fewer than the limit are the last. A
+  // record past its retention is in none, and neither is a trial, which
+  // is what would have been decided and not what was done.
+  repeated AuditRecord records = 1;
 }

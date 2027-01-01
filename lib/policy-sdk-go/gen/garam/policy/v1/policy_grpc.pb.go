@@ -40,6 +40,8 @@ const (
 	PolicyService_PoliciesNaming_FullMethodName      = "/garam.policy.v1.PolicyService/PoliciesNaming"
 	PolicyService_ListAuditRecords_FullMethodName    = "/garam.policy.v1.PolicyService/ListAuditRecords"
 	PolicyService_ListAccess_FullMethodName          = "/garam.policy.v1.PolicyService/ListAccess"
+	PolicyService_ExportPolicies_FullMethodName      = "/garam.policy.v1.PolicyService/ExportPolicies"
+	PolicyService_ExportAuditRecords_FullMethodName  = "/garam.policy.v1.PolicyService/ExportAuditRecords"
 )
 
 // PolicyServiceClient is the client API for PolicyService service.
@@ -141,6 +143,15 @@ type PolicyServiceClient interface {
 	// organization, which the service evaluates itself, of a bot reading
 	// for the reader too.
 	ListAccess(ctx context.Context, in *ListAccessRequest, opts ...grpc.CallOption) (*ListAccessResponse, error)
+	// ExportPolicies answers every version of every policy the
+	// organization holds, a page at a time, for the file of the company's
+	// data (ADR-0479 decision 4). The platform alone calls it, for itself,
+	// once it has decided that who asked for the file is an owner. So it
+	// names no reader and no rule of the organization leaves a policy out.
+	ExportPolicies(ctx context.Context, in *ExportPoliciesRequest, opts ...grpc.CallOption) (*ExportPoliciesResponse, error)
+	// ExportAuditRecords answers every record the organization has of a
+	// policy's writes and of denials, as ExportPolicies answers policies.
+	ExportAuditRecords(ctx context.Context, in *ExportAuditRecordsRequest, opts ...grpc.CallOption) (*ExportAuditRecordsResponse, error)
 }
 
 type policyServiceClient struct {
@@ -351,6 +362,26 @@ func (c *policyServiceClient) ListAccess(ctx context.Context, in *ListAccessRequ
 	return out, nil
 }
 
+func (c *policyServiceClient) ExportPolicies(ctx context.Context, in *ExportPoliciesRequest, opts ...grpc.CallOption) (*ExportPoliciesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ExportPoliciesResponse)
+	err := c.cc.Invoke(ctx, PolicyService_ExportPolicies_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *policyServiceClient) ExportAuditRecords(ctx context.Context, in *ExportAuditRecordsRequest, opts ...grpc.CallOption) (*ExportAuditRecordsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ExportAuditRecordsResponse)
+	err := c.cc.Invoke(ctx, PolicyService_ExportAuditRecords_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // PolicyServiceServer is the server API for PolicyService service.
 // All implementations must embed UnimplementedPolicyServiceServer
 // for forward compatibility.
@@ -450,6 +481,15 @@ type PolicyServiceServer interface {
 	// organization, which the service evaluates itself, of a bot reading
 	// for the reader too.
 	ListAccess(context.Context, *ListAccessRequest) (*ListAccessResponse, error)
+	// ExportPolicies answers every version of every policy the
+	// organization holds, a page at a time, for the file of the company's
+	// data (ADR-0479 decision 4). The platform alone calls it, for itself,
+	// once it has decided that who asked for the file is an owner. So it
+	// names no reader and no rule of the organization leaves a policy out.
+	ExportPolicies(context.Context, *ExportPoliciesRequest) (*ExportPoliciesResponse, error)
+	// ExportAuditRecords answers every record the organization has of a
+	// policy's writes and of denials, as ExportPolicies answers policies.
+	ExportAuditRecords(context.Context, *ExportAuditRecordsRequest) (*ExportAuditRecordsResponse, error)
 	mustEmbedUnimplementedPolicyServiceServer()
 }
 
@@ -519,6 +559,12 @@ func (UnimplementedPolicyServiceServer) ListAuditRecords(context.Context, *ListA
 }
 func (UnimplementedPolicyServiceServer) ListAccess(context.Context, *ListAccessRequest) (*ListAccessResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListAccess not implemented")
+}
+func (UnimplementedPolicyServiceServer) ExportPolicies(context.Context, *ExportPoliciesRequest) (*ExportPoliciesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ExportPolicies not implemented")
+}
+func (UnimplementedPolicyServiceServer) ExportAuditRecords(context.Context, *ExportAuditRecordsRequest) (*ExportAuditRecordsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ExportAuditRecords not implemented")
 }
 func (UnimplementedPolicyServiceServer) mustEmbedUnimplementedPolicyServiceServer() {}
 func (UnimplementedPolicyServiceServer) testEmbeddedByValue()                       {}
@@ -901,6 +947,42 @@ func _PolicyService_ListAccess_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PolicyService_ExportPolicies_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ExportPoliciesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PolicyServiceServer).ExportPolicies(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PolicyService_ExportPolicies_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PolicyServiceServer).ExportPolicies(ctx, req.(*ExportPoliciesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PolicyService_ExportAuditRecords_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ExportAuditRecordsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PolicyServiceServer).ExportAuditRecords(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PolicyService_ExportAuditRecords_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PolicyServiceServer).ExportAuditRecords(ctx, req.(*ExportAuditRecordsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // PolicyService_ServiceDesc is the grpc.ServiceDesc for PolicyService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -987,6 +1069,14 @@ var PolicyService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListAccess",
 			Handler:    _PolicyService_ListAccess_Handler,
+		},
+		{
+			MethodName: "ExportPolicies",
+			Handler:    _PolicyService_ExportPolicies_Handler,
+		},
+		{
+			MethodName: "ExportAuditRecords",
+			Handler:    _PolicyService_ExportAuditRecords_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
