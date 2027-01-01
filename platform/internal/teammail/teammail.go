@@ -123,6 +123,9 @@ type Piece struct {
 	HolderName string
 	HeldAt     time.Time
 	AnsweredAt time.Time
+	// Outside is whether outside words are in it, true where garam
+	// cannot tell.
+	Outside bool
 }
 
 // Answer is what a team answered, or garam for one that was deleted.
@@ -141,6 +144,8 @@ type Answer struct {
 	InReplyTo string
 	Body      string
 	CreatedAt time.Time
+	// Outside is as [Piece]'s.
+	Outside bool
 }
 
 // Draft is a piece to be stored.
@@ -183,6 +188,12 @@ type (
 	SettleHeld func(Chart, Piece) error
 )
 
+// Said is the body of a piece, and whether outside words are in it.
+type Said struct {
+	Body    string
+	Outside bool
+}
+
 // Store keeps the mail. What writes holds the organization's lock in
 // its shared form, which a change of a contact, a team or who is in one
 // takes whole.
@@ -196,8 +207,9 @@ type Store interface {
 	// Waiting answers the pieces sel names, the oldest first, without
 	// their bodies.
 	Waiting(ctx context.Context, org grn.GRN, sel Selection, f listfilter.Filter) ([]Piece, error)
-	// Bodies answers the body of each piece of ids there is.
-	Bodies(ctx context.Context, org grn.GRN, ids []string) (map[string]string, error)
+	// Bodies answers the body of each piece of ids there is, and whether
+	// outside words are in it.
+	Bodies(ctx context.Context, org grn.GRN, ids []string) (map[string]Said, error)
 	// Piece answers one, answered or not, or ErrNotFound.
 	Piece(ctx context.Context, org grn.GRN, id string) (Piece, error)
 	// Take has holder hold the piece where settle allows it.

@@ -214,6 +214,9 @@ type Message struct {
 	// ADR-0339), and empty where that request was in no trace. It is
 	// telemetry: nothing is decided by it, and no signature covers it.
 	Traceparent string
+	// Outside is whether outside words are in it, true where garam
+	// cannot tell.
+	Outside bool
 }
 
 // New builds a message from what a sender supplied. The recipient is

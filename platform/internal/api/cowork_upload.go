@@ -269,7 +269,12 @@ func (s *Server) FinishCoworkUpload(w http.ResponseWriter, r *http.Request, orgS
 		writeError(w, err)
 		return
 	}
-	if !tells(c.user) {
+	told, err := s.tellsOf(r, c.user, n.Outside)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if !told {
 		// The name is what the caller sent, unless the page has another
 		// file by now.
 		x := said{parent: u.Parent}

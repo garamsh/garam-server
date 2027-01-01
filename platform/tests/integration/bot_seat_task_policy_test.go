@@ -125,8 +125,15 @@ func TestBotSeatAPI_ItsTasksGoToTheBotThatComes(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, status, out)
 	assert.Equal(t, "cowork.task_org", reason(out), "nobody is there to answer")
 
+	outside := func() (mark *bool) {
+		t.Helper()
+		require.NoError(t, w.pool.QueryRow(t.Context(), `SELECT outside FROM cowork_nodes WHERE id = $1`, open).Scan(&mark))
+		return mark
+	}
+	require.Equal(t, new(false), outside(), "a person's page")
 	first := w.accept("bob", w.ask("max", address, "bob"))
 	w.moved()
+	assert.Equal(t, new(false), outside(), "garam moves the task and writes no words")
 	task := w.task("ada", open)
 	assert.Equal(t, first.String(), assigneeIn(task))
 	last := task["last"].(map[string]any)

@@ -1036,7 +1036,7 @@ func TestMigration000186_GoesBackOnlyOnceEveryRowIsUnsealed(t *testing.T) {
 	execSQL(t, p, `INSERT INTO cowork_nodes (id, org_grn, title, body, kind, author_grn, editor_grn, size, position)
 		VALUES ($1, $2, 'Written before', 'as it was', 'page', $3, $3, 0, 'a')`, old, acme.String(), ada)
 	execSQL(t, p, `INSERT INTO cowork_files (node_id, media_type, data) VALUES ($1, 'text/plain', 'kept')`, old)
-	require.NoError(t, m.Migrate(errandWritesMigration), "the store is that of the last migration")
+	require.NoError(t, m.Migrate(lastPageMigration(t)), "the store is that of the last migration")
 
 	store := documentpg.New(p, yjsEngine(t), spaceKeys(t))
 	page, err := store.Node(ctx, acme, old)
@@ -1049,7 +1049,7 @@ func TestMigration000186_GoesBackOnlyOnceEveryRowIsUnsealed(t *testing.T) {
 	require.Error(t, err, "the way back stops while a row is sealed")
 	assert.Contains(t, err.Error(), "garam cowork unseal")
 	require.NoError(t, m.Force(186))
-	require.NoError(t, m.Migrate(errandWritesMigration), "back to the server that unseals")
+	require.NoError(t, m.Migrate(lastPageMigration(t)), "back to the server that unseals")
 	require.NoError(t, store.Unseal(ctx))
 	require.NoError(t, m.Migrate(185))
 	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM cowork_nodes n JOIN cowork_files f ON f.node_id = n.id

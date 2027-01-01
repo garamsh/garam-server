@@ -51,8 +51,13 @@ type pageFacts struct {
 // never says less than a change of the page would be let do. The
 // answers are asked in batches. A page the caller may no longer read
 // has no role to answer and is not in the map: its access may be
-// withdrawn between the question that listed it and this one.
+// withdrawn between the question that listed it and this one. Nor is one
+// a run of a bot is not given for its mark ([asGiven]).
 func (s *Server) accessOf(r *http.Request, c *caller, nodes []document.Node) (map[string]pageFacts, error) {
+	nodes, err := asGiven(s, r, nodes, markedNode)
+	if err != nil {
+		return nil, err
+	}
 	out := make(map[string]pageFacts, len(nodes))
 	if len(nodes) == 0 {
 		return out, nil
@@ -159,7 +164,7 @@ func (s *Server) mayList(r *http.Request, c *caller) document.Visible {
 			return docOf(c.org, n.ID)
 		})
 		if err != nil || c.user.Errand == nil {
-			return shown, err
+			return notMarked(r, shown), err
 		}
 		return s.ofErrand(r.WithContext(ctx), c, shown)
 	}
@@ -258,7 +263,7 @@ func pageToAPI(n document.Node, a pageFacts, withBody bool) apigen.CoworkPage {
 		Id: n.ID, Parent: optional(n.Parent), Position: n.Position, Title: n.Title, Kind: apigen.CoworkPageKind(n.Kind),
 		Properties: propertyValues(document.Shown(a.parent, n.Sheet, n.Properties)), Sheet: sheetToAPI(n.SheetOf()), Access: a.access, TrashedAt: n.TrashedAt,
 		Author: n.Author, Editor: n.Editor, Version: n.Version, Size: n.Size, CreatedAt: n.CreatedAt, ChangedAt: n.ChangedAt,
-		CommentsState: commentsStateToAPI(a.said),
+		CommentsState: commentsStateToAPI(a.said), Outside: &n.Outside,
 	}
 	if n.Reserved != "" {
 		r := apigen.CoworkPageReserved(n.Reserved)
@@ -528,7 +533,12 @@ func (s *Server) createPage(ctx context.Context, r *http.Request, c *caller, d d
 // writePage answers a page with its body and the caller's access, or
 // what was sent of it to a caller who is told no more.
 func (s *Server) writePage(w http.ResponseWriter, r *http.Request, c *caller, status int, n document.Node, x said) {
-	if !tells(c.user) {
+	told, err := s.tellsOf(r, c.user, n.Outside)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if !told {
 		writeJSON(w, status, x.page(n))
 		return
 	}
@@ -551,6 +561,9 @@ func (s *Server) GetCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug a
 		return
 	}
 	n, err := s.cowork.Node(r.Context(), c.org, id)
+	if err == nil {
+		err = s.givenOne(r, n.Outside)
+	}
 	if err != nil {
 		writeError(w, err)
 		return
@@ -1151,7 +1164,12 @@ func (s *Server) RecordCoworkPageRun(w http.ResponseWriter, r *http.Request, org
 		writeError(w, err)
 		return
 	}
-	if !tells(held) {
+	told, err := s.tellsOf(r, held, n.Outside)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if !told {
 		writeJSON(w, http.StatusOK, said{}.page(n))
 		return
 	}
