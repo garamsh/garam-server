@@ -347,6 +347,10 @@ func (s *Store) exportComments(ctx context.Context, org grn.GRN, p exportedPlace
 		return err
 	}
 	pid := mustID(p.id)
+	on := grn.New(org.Identifier, "document", p.id)
+	if p.tasked {
+		on.ServiceType = "task"
+	}
 	for after := int64(0); ; {
 		var some []commentSaid
 		var left passed
@@ -367,7 +371,7 @@ func (s *Store) exportComments(ctx context.Context, org grn.GRN, p exportedPlace
 					ResolvedBy: r.ResolvedBy, ResolvedAt: r.ResolvedAt,
 				})
 				if shut(err) {
-					left.add(orgexport.KindComment, r.ID)
+					left = append(left, orgexport.Item{Kind: orgexport.KindComment, ID: uuidString(r.ID), On: on})
 					continue
 				}
 				if err != nil {

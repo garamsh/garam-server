@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"iter"
 	"math"
 	"mime"
 	"net/http"
@@ -94,14 +95,20 @@ func (s *Server) GetCoworkFile(w http.ResponseWriter, r *http.Request, orgSlug a
 		begin()
 		return
 	}
+	sendPieces(w, asked.to-asked.from+1, begin, f.Read(r.Context(), asked.from, asked.to))
+}
+
+// sendPieces answers size bytes, a piece at a time, after begin writes
+// the headers.
+func sendPieces(w http.ResponseWriter, size int64, begin func(), pieces iter.Seq2[[]byte, error]) {
 	// The headers wait for the first piece, so a file that is not read
 	// at all is refused.
 	rc := http.NewResponseController(w)
 	_ = rc.SetReadDeadline(time.Time{})
 	defer func() { _ = rc.SetWriteDeadline(time.Time{}) }()
 	begun := false
-	end := time.Now().Add(pieceTime + time.Duration((asked.to-asked.from+1)/slowestTaken)*time.Second)
-	for data, err := range f.Read(r.Context(), asked.from, asked.to) {
+	end := time.Now().Add(pieceTime + time.Duration(size/slowestTaken)*time.Second)
+	for data, err := range pieces {
 		if err != nil {
 			if !begun {
 				writeError(w, err)
