@@ -174,6 +174,28 @@ describe("the access log", () => {
     expect(table()).not.toHaveTextContent(/Vault|vaults|kiosk/);
   });
 
+  it("says what garam's staff read, by what it is where it has no name", async () => {
+    answer(
+      page({
+        lines: [
+          line({
+            who: { kind: "staff", name: "Kim Garam" },
+            kind: "staff",
+            event: "staff.read",
+            item: {
+              grn: "grn:acme/iam/task/0190f3a1-0000-7000-8000-000000c0ffee",
+            },
+          }),
+        ],
+      }),
+    );
+    await renderAudit();
+
+    const read = row("Task (…c0ffee)");
+    expect(read).toHaveTextContent("Kim Garam");
+    expect(read).toHaveTextContent("Read as garam staff");
+  });
+
   it("draws a connector call and an undone line", async () => {
     answer(
       page({

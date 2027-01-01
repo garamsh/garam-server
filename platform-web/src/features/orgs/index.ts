@@ -37,6 +37,11 @@ export {
   type OrgExportPassed,
 } from "./api/org-exports";
 export {
+  lookupStaffGrants,
+  type StaffGrant,
+  type StaffGrantOpens,
+} from "./api/staff-grants";
+export {
   getApp,
   getInstallation,
   getInstance,
