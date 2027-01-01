@@ -4,6 +4,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
 	"github.com/garamsh/garam-server/platform/internal/botwork"
 	"github.com/garamsh/garam-server/platform/internal/chat"
+	"github.com/garamsh/garam-server/platform/internal/keptsecret"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
 	"github.com/garamsh/garam-server/platform/internal/orgexport"
@@ -72,6 +73,17 @@ func baseTables() []Table {
 			Row:     "t.user_grn || ' ' || t.id",
 			Match:   "t.id = replace($1::uuid::text, '-', '')",
 			Columns: []Column{{"photo_key", photo.ColumnKey, AsGiven}}, Scope: &seal.Photos, Unnamed: true,
+		},
+		// The answers kept for a person to take (ADR-0473), which were
+		// never in plaintext.
+		{
+			Name: "kept_secrets", From: "kept_secrets t", Lock: "t", Stays: true,
+			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0",
+			// An answer is bound to what of the row says who takes it,
+			// as what and until when.
+			Row:     "concat_ws(' ', t.id, t.operation, t.for_grn, t.of_grn, (extract(epoch FROM t.expires_at) * 1000000)::bigint)",
+			Columns: []Column{{"answer", keptsecret.ColumnAnswer, AsGiven}}, Scope: &seal.KeptSecrets,
+			NeverPlain: true,
 		},
 		// The key of a company's data as one file. One that ended has
 		// none.

@@ -169,10 +169,10 @@ jobs:
         images: ${{ fromJSON(needs.changes.outputs.images) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Read the layers from the GitHub Actions cache (#1519), which
-      # cache.yml writes on `dev` for every run to read. The runtime
-      # action hands the build the cache's URL and token, which a `run:`
-      # step is not given.
+      # Read the layers cache.yml writes on `dev` (#1519): the web images'
+      # from the GitHub Actions cache, whose URL and token the runtime
+      # action hands the build, and the others' from the registry. A
+      # cache it cannot read costs the build time and no verdict.
       - run: tooling/enable-containerd-image-store.sh
       - if: contains(matrix.images, 'console') || contains(matrix.images, 'site')
         uses: ./.github/actions/setup
@@ -180,8 +180,11 @@ jobs:
           module: platform-web
       - uses: crazy-max/ghaction-github-runtime@878d8b7a6623bf7103d29f99dc61bf060c1253a5 # v4.1.0
       - env:
+          GH_TOKEN: ${{ github.token }}
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - env:
           IMAGES: ${{ matrix.images }}
-          IMAGE_BUILD_CACHE: gha
+          IMAGE_BUILD_CACHE: read
         run: make images-check IMAGES="$IMAGES"
       - env:
           IMAGES: ${{ matrix.images }}
