@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
@@ -24,10 +25,13 @@ import (
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	"github.com/garamsh/garam-server/platform/internal/orgfence"
+	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	relaygrpc "github.com/garamsh/garam-server/platform/internal/policyrelay/grpc"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -350,4 +354,43 @@ func TestPolicyRelay_Check(t *testing.T) {
 
 	status, got := s.create(t, s.owner, textBody("permit", *written.Text))
 	assert.Equal(t, http.StatusCreated, status, got)
+}
+
+// countOnFromNow has an organization count from what no earlier test had
+// told the policy service of one with its name.
+func countOnFromNow(t *testing.T, p *pgxpool.Pool, org grn.GRN) {
+	t.Helper()
+	execSQL(t, p, `UPDATE org_fences SET marks = (extract(epoch FROM clock_timestamp()) * 1000)::bigint WHERE org_grn = $1`, org.String())
+}
+
+// A write of who lost the right a moment ago is refused as one to be asked
+// for again until the service was told of it, and then as one they may not
+// make. Nobody else's write is held up by it (ADR-0473 decision 7).
+func TestPolicyRelay_ARightThatEndedAndIsNotCarriedWritesNothing(t *testing.T) {
+	ctx := context.Background()
+	s := newRelayStack(t, realRelay)
+	p := s.rp.pool
+	countOnFromNow(t, p, s.acme)
+	s.rp.deliver(t)
+	bea := grn.New(grn.RootOwner, user.ServiceType, "bea")
+	relay := orgfence.Counted(realRelay(s.rp), orgfencepg.New(p, time.Minute))
+	create := func(relay policyrelay.Service, writer grn.GRN, needs int64) error {
+		id, err := policyrelay.NewID()
+		require.NoError(t, err)
+		return relay.Create(ctx, policyrelay.Write{Writer: writer, Org: s.acme, ID: id, NeedsCarried: needs}, id,
+			policyrelay.Body{Kind: policyrelay.KindGuardrail, Text: relayGuardrail})
+	}
+	require.NoError(t, create(relay, bea, 0))
+
+	_, err := orgpg.New(p).SetMemberRole(ctx, s.acme, bea, org.RoleMember, "")
+	require.NoError(t, err)
+	assert.Equal(t, orgfence.ErrBusy, create(relay, bea, 0))
+	require.NoError(t, create(relay, s.ownerGRN, 0))
+	s.rp.deliver(t)
+	assert.True(t, errorx.IsKind(create(relay, bea, 0), errorx.KindPermissionDenied))
+
+	var marks int64
+	require.NoError(t, p.QueryRow(ctx, `SELECT marks FROM org_fences WHERE org_grn = $1 AND told = marks`, s.acme.String()).Scan(&marks))
+	require.NoError(t, create(realRelay(s.rp), s.ownerGRN, marks))
+	require.ErrorIs(t, create(realRelay(s.rp), s.ownerGRN, marks+1), policyrelay.ErrBehind)
 }
