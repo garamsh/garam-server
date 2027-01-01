@@ -332,18 +332,15 @@ for its identifier and bound to its place.
   --messages` and `garam cowork check` go over. A test reads the schema
   and fails for a sealed column that is not in them.
 
-The words a bot is given and those of an order are kept the same way
+What a bot is told is kept the same way
 ([ADR-0479](./adr/0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)
-decision 14), once `GARAM_SEAL_WORDS` is on:
+decision 14), once `GARAM_SEAL_WORDS` is on: what a registered bot and a
+bot in a seat are told to be and do, and what is declared for a cluster's
+bot, in `bot_declarations` and in the log its connector reads
+([ADR-0480](./adr/0480-an-orders-words-stay-with-its-maker-as-who-placed-it-is-erased-and-every-copy-of-a-sealed-word-is-sealed.md)).
 
-- **What a registered bot and a bot in a seat are told** and **what is
-  declared for a cluster's bot** are under the organization's key. Of a
-  declaration its words are sealed, and what a cluster reads of it
-  besides is not.
-- **An order's messages are under the key of who placed it.** As that
-  person's account or that organization goes, those of an order that
-  stays are sealed again under the maker's key in the same transaction,
-  and are gone where nobody is left who may read them.
+- Of a declaration its object is sealed. Its name, its kind and its
+  namespace are not.
 - **One that does not open fails what asked for it**, rather than being
   answered as empty: a bot would otherwise run without its instructions.
 - `content_columns_test.go` says of each column that can hold text

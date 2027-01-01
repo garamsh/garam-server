@@ -3539,7 +3539,13 @@ ADRs:
   an owner's grant that has an end, with a line committed before each
   answer, and offered only where no person can open the root key or write
   to a database; what is in plaintext today is sealed first; amends 0379,
-  0385 and 0467; accepted, not built
+  0385 and 0467; added to by 0480; accepted, not built
+- [0480](./adr/0480-an-orders-words-stay-with-its-maker-as-who-placed-it-is-erased-and-every-copy-of-a-sealed-word-is-sealed.md)
+  — as an account is erased, what stays of its orders is sealed again
+  under the maker's key; the log of what is declared for clusters' bots is
+  sealed with the declarations, and an order's request and result, and the
+  item that carries them, with its messages; names and an order's files
+  are not; adds to 0479; accepted, built in part
 - [0486](./adr/0486-a-bots-answer-ends-its-chat-turn.md)
   — `replyBotChat` completes the turn it answers, so one that has its
   answer is not handed out again to a bot that stopped or was cut off;
