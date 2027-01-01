@@ -591,6 +591,18 @@ opens its site in a new tab: the Connectors screen that tab comes back
 to tells the screen that waits, over a broadcast channel of the
 console's origin, how it ended.
 
+A bot's mail is under its connectors on the same two pages
+([ADR-0476](./adr/0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md),
+garam ADR-0482;
+`platform-web/src/app/console/_components/bot-mail/`): whether it has
+any, its address, whether a send asks first, and who reads it beside the
+person its questions go to. One save sends all of it with the version it
+was first read at, so a change another person made in between is refused
+and said, and is not written over. Who may not set it reads it, and a
+member with no part in it sees it only while it is on. It is not drawn
+where garam has no mail service. Under the mail domains in Connectors, an
+administrator chooses who is responsible for mail whose person left.
+
 `/console/orgs/{org}/members`, the one list People and Bots were
 until ADR-0116, and a person's page under it redirect to People, and
 `…/operators`, everything under it, and `…/hosts` redirect to

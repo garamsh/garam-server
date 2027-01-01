@@ -58,9 +58,11 @@ export function botPath(org: string, bot: string): string {
   return `/orgs/${orgPath(org)}/bots/${encodeURIComponent(bot)}`;
 }
 
-// garam answers 404 for a bot it holds no record of, which takes the
-// connectors off the page and not the page down.
-async function held<T>(
+/**
+ * A read of what a bot has. garam answers 404 for a bot it holds no
+ * record of, which takes that part off the page and not the page down.
+ */
+export async function held<T>(
   read: Promise<T>,
 ): Promise<RefusableRead<T> | { status: "absent" }> {
   try {

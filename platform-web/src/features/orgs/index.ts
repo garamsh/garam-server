@@ -25,6 +25,12 @@ export {
   type EmailRecord,
 } from "./api/email-domains";
 export {
+  getBotEmail,
+  lookupUnownedEmail,
+  type BotEmail,
+  type UnownedEmail,
+} from "./api/bot-email";
+export {
   lookupOrgExportPassed,
   lookupOrgExports,
   type OrgExport,

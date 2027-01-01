@@ -36,6 +36,12 @@ func (s *Server) GetBotEmail(w http.ResponseWriter, r *http.Request, orgSlug api
 		writeError(w, err)
 		return
 	}
+	// A deployment with no mail service is told apart from an organization
+	// with no domain.
+	if s.emailDomains == nil {
+		writeError(w, agentemail.ErrUnconfigured)
+		return
+	}
 	set, err := s.emailRecipients.Read(r.Context(), o, bot)
 	if err != nil {
 		writeError(w, err)

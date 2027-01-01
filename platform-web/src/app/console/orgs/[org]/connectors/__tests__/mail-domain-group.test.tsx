@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -206,5 +206,142 @@ describe("the mail domains group", () => {
     await renderGroup();
 
     expect(await offered()).toBe("");
+  });
+});
+
+describe("mail nobody is responsible for", () => {
+  const UNOWNED = `${API_URL}/v1/orgs/acme/unowned-email`;
+  const DESK = {
+    bot: { grn: "grn:root/iam/org/acme/bot/desk", name: "Desk" },
+    addresses: [
+      { id: "a-1", address: "desk@agents.seum.example", kind: "own" },
+      { id: "a-2", address: "front@agents.seum.example", kind: "own" },
+    ],
+  };
+  const GONE = {
+    bot: { grn: "grn:root/iam/org/acme/bot/gone" },
+    addresses: [
+      { id: "a-3", address: "gone@agents.seum.example", kind: "own" },
+    ],
+  };
+
+  const unowned = (body: object) =>
+    server.use(http.get(UNOWNED, () => HttpResponse.json(body)));
+
+  beforeEach(() => answer({ domains: [mailDomain()] }));
+
+  it.each([
+    ["en" as const, "Mail nobody is responsible for"],
+    ["ko" as const, "맡은 사람이 없는 메일"],
+  ])("is not drawn where there is none (%s)", async (locale, title) => {
+    language.value = locale;
+    await renderGroup();
+    expect(screen.queryByRole("region", { name: title })).toBeNull();
+
+    unowned({ bots: [DESK] });
+    await renderGroup();
+    expect(screen.getByRole("region", { name: title })).toBeVisible();
+  });
+
+  it("lists every page, and a bot that is gone by its address", async () => {
+    server.use(
+      http.get(UNOWNED, ({ request }) =>
+        HttpResponse.json(
+          new URL(request.url).searchParams.get("pageToken") === "next"
+            ? { bots: [GONE] }
+            : { bots: [DESK], nextPageToken: "next" },
+        ),
+      ),
+    );
+    await renderGroup();
+
+    const list = screen.getByRole("list", {
+      name: "Mail nobody is responsible for",
+    });
+    const [desk, gone] = within(list).getAllByRole("listitem");
+    expect(desk).toHaveTextContent("Desk");
+    expect(desk).toHaveTextContent(
+      "desk@agents.seum.example, front@agents.seum.example",
+    );
+    expect(within(gone!).getAllByText("gone@agents.seum.example")).toHaveLength(
+      1,
+    );
+  });
+
+  it("is given to a person once they are told what they will read", async () => {
+    const sent: unknown[] = [];
+    server.use(
+      http.put(
+        `${API_URL}/v1/orgs/acme/bots/desk/email/responsible`,
+        async ({ request }) => {
+          sent.push(await request.json());
+          return HttpResponse.json({ on: false });
+        },
+      ),
+    );
+    unowned({ bots: [DESK] });
+    await renderGroup();
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole("combobox", {
+        name: "Who is responsible for Desk’s mail",
+      }),
+    );
+    await user.click(screen.getByRole("option", { name: "Alice" }));
+    expect(sent).toEqual([]);
+    const dialog = screen.getByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Change" }));
+
+    await waitFor(() =>
+      expect(sent).toEqual([{ responsible: "grn:root/iam/user/alice" }]),
+    );
+  });
+
+  it("says what garam refused", async () => {
+    server.use(
+      http.put(`${API_URL}/v1/orgs/acme/bots/desk/email/responsible`, () =>
+        problem(503, "unavailable", "down"),
+      ),
+    );
+    unowned({ bots: [DESK] });
+    await renderGroup();
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole("combobox", {
+        name: "Who is responsible for Desk’s mail",
+      }),
+    );
+    await user.click(screen.getByRole("option", { name: "Alice" }));
+    await user.click(screen.getByRole("button", { name: "Change" }));
+
+    expect(await screen.findByRole("alert")).toBeVisible();
+  });
+
+  it("says a list or the people that could not be read", async () => {
+    server.use(http.get(UNOWNED, () => problem(503, "unavailable", "down")));
+    await renderGroup();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "the mail nobody is responsible for",
+    );
+    cleanup();
+
+    // An outage of both is said once.
+    server.use(http.get(LIST, () => problem(503, "unavailable", "down")));
+    await renderGroup();
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    cleanup();
+    answer({ domains: [mailDomain()] });
+
+    unowned({ bots: [DESK] });
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/members`, () =>
+        problem(503, "unavailable", "down"),
+      ),
+    );
+    await renderGroup();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "garam could not read who can be added. Try again.",
+    );
+    expect(screen.queryByRole("combobox")).toBeNull();
   });
 });
