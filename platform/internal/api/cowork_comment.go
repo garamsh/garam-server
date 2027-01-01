@@ -67,7 +67,10 @@ func (s *Server) onShare(r *http.Request, recipient sharee, share, action string
 	w := commenter{on: on, who: recipient.who}
 	if on.Node != "" {
 		w.c = &caller{org: on.Org, user: recipient.who}
-		return w, s.mayOn(r, w.c, on.Node, action)
+		if err := s.mayOn(r, w.c, on.Node, action); err != nil {
+			return w, err
+		}
+		return w, s.requireCowork(r.Context(), on.Org)
 	}
 	if isRegisteredBot(recipient.who) {
 		w.c = &caller{org: orgGRN(recipient.who.GRN.Organization), user: recipient.who}

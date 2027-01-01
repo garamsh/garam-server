@@ -232,6 +232,11 @@ func (s *Server) wakeMeetings(ctx context.Context) {
 		return
 	}
 	for _, w := range due {
+		// A meeting that comes due while Cowork is off calls nobody,
+		// then or later: its wake is taken all the same.
+		if err := s.requireCowork(ctx, w.Org); err != nil {
+			continue
+		}
 		n, err := s.cowork.Node(ctx, w.Org, w.Node)
 		if err != nil || n.TrashedAt != nil {
 			continue

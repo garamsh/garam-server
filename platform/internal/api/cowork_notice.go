@@ -233,6 +233,9 @@ func (s *Server) everyNotices(r *http.Request, who *user.User, only *string, siz
 		}
 	}
 	read, err := eachOrg(s, r, orgs, only != nil, func(r *http.Request, o ownOrg) (noticePart, error) {
+		if off, err := s.coworkOff(r.Context(), o.grn); err != nil || off {
+			return noticePart{}, err
+		}
 		return part(r, o.grn.String(), document.NoticeQuery{Who: who.GRN, Org: o.grn})
 	}, copies)
 	if err != nil {

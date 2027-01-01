@@ -8,6 +8,7 @@ package api
 // policy service, through [Server.recordChange].
 var recordedOperations = map[string]recordedOperation{
 	"POST /v1/orgs":                                                                                      {id: "createOrg", kind: "organization"},
+	"PUT /v1/orgs/{org}/services":                                                                        {id: "setOrgService", kind: "organization", tables: []string{"org_services"}},
 	"PATCH /v1/orgs/{org}":                                                                               {id: "updateOrg", kind: "organization", tables: []string{"orgs"}},
 	"PATCH /v1/orgs/{org}/members/{member}":                                                              {id: "updateOrgMember", kind: "members"},
 	"DELETE /v1/orgs/{org}/members/{member}":                                                             {id: "removeOrgMember", kind: "members"},

@@ -478,6 +478,10 @@ rows and the passes over sealed rows. The base's sealed columns are
 listed there, and the Cowork's part is handed to the passes by
 `platform/internal/document/postgres`.
 
+`platform/internal/orgservice` is the base's switch of a service for an
+organization (ADR-0467 decision 14), which the API asks before every
+operation of Cowork.
+
 `platform/internal/task` is the base's tasks (ADR-0467). It names the
 sealed columns of their tables, which have no plaintext form. Decided,
 not built: nothing keeps or reads a task in them yet
@@ -517,6 +521,7 @@ it; the composition root does.
 | watch | yes (`store.go`) | yes (`postgres/postgres.go`) | not planned | — |
 | audit | no — the writer takes the caller's transaction (ADR-0106) | yes (`postgres/postgres.go`) | not planned | — |
 | botrun | yes (`botrun.go`) | yes (`postgres/postgres.go`) | not planned | — |
+| orgservice | yes (`orgservice.go`) | yes (`postgres/postgres.go`) | not planned | — |
 | machine.Recorder | yes (`recorder.go`) | yes (`postgres/postgres.go`) | not planned | — |
 
 The rows are keyed by the Go package, because a store is named for the
