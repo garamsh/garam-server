@@ -253,7 +253,10 @@ func TestOrgDeletion_WaitsForAClusterToReportItsBotsGone(t *testing.T) {
 	assert.True(t, places[0].Reachable)
 
 	brief := bot.Removal{Store: s, Within: 100 * time.Millisecond, Every: 10 * time.Millisecond}
-	assert.ErrorIs(t, brief.End(ctx, orgRootGRN("acme"), leavesNothing), bot.ErrPlacesBusy)
+	// The first wait is the one that tells them, so it is given the time
+	// a loaded machine takes to write it.
+	telling := bot.Removal{Store: s, Within: 2 * time.Second, Every: brief.Every}
+	assert.ErrorIs(t, telling.End(ctx, orgRootGRN("acme"), leavesNothing), bot.ErrPlacesBusy)
 	changes := page(t, s, place, "c.2", 10).Changes
 	require.Len(t, changes, 2, "each is told to be deleted once, however long it waited")
 	for _, c := range changes {

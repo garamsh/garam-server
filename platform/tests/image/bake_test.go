@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -88,7 +89,7 @@ func TestBake_Registry_IsAHostAloneAndATagNeedsIt(t *testing.T) {
 		"names the registry it is for": {"IMAGE_TAG=1.2.3-wip.1"},
 		"is not a host[:port]":         {"IMAGE_REGISTRY=" + registry + "/garam", "IMAGE_REVISION=" + revision},
 		"needs IMAGE_REVISION":         {"IMAGE_REGISTRY=" + registry},
-		"takes gha or gha-write":       {"IMAGE_BUILD_CACHE=local"},
+		"takes read or write":          {"IMAGE_BUILD_CACHE=gha"},
 	} {
 		_, stderr, err := printBake(t, env...)
 		require.Error(t, err, "%v was accepted", env)
@@ -125,5 +126,47 @@ func TestBake_EveryImage_IsPushedByReleaseAndBuiltOnAPullRequest(t *testing.T) {
 		assert.Equal(t, []string{ref[1] + ":ci"}, check[name].Tags)
 		assert.NotContains(t, check[name].Args, "IMAGE_REVISION")
 		assert.Regexp(t, `(?m)^IMAGE_CHECK_`+name+` := .*IMAGE_ONLY=`+ref[1]+`$`, string(makefile))
+	}
+}
+
+// The registry's layer cache is public to whoever reads the package: the
+// web images, whose layers hold the keys Next.js makes, stay out of it,
+// a release reads no layer cache, and cache.yml alone writes one.
+func TestBake_LayerCache_KeepsTheWebImagesAndReleasesOutOfTheRegistry(t *testing.T) {
+	cmd := exec.Command("docker", "buildx", "bake", "--print", "default", "test")
+	cmd.Dir = root
+	cmd.Env = append(os.Environ(), "IMAGE_BUILD_CACHE=write", "IMAGE_REVISION="+revision)
+	out, err := cmd.Output()
+	require.NoError(t, err)
+	var file struct {
+		Target map[string]struct {
+			CacheFrom json.RawMessage `json:"cache-from"`
+			CacheTo   json.RawMessage `json:"cache-to"`
+		} `json:"target"`
+	}
+	require.NoError(t, json.Unmarshal(out, &file))
+
+	inRegistry := map[string]bool{"server": true, "policy": true, "test": true, "console": false, "site": false}
+	require.Len(t, file.Target, len(inRegistry))
+	for name, want := range inRegistry {
+		for _, cache := range []json.RawMessage{file.Target[name].CacheFrom, file.Target[name].CacheTo} {
+			require.NotEmpty(t, cache, name)
+			assert.Equal(t, want, strings.Contains(string(cache), "ghcr.io"), "%s: %s", name, cache)
+		}
+	}
+
+	workflows, err := filepath.Glob(root + "/.github/workflows/*.yml")
+	require.NoError(t, err)
+	require.NotEmpty(t, workflows)
+	for _, path := range workflows {
+		workflow, err := os.ReadFile(path)
+		require.NoError(t, err)
+		name := filepath.Base(path)
+		if name == "release.yml" {
+			assert.NotContains(t, string(workflow), "IMAGE_BUILD_CACHE", name)
+		}
+		if name != "cache.yml" {
+			assert.NotRegexp(t, `IMAGE_BUILD_CACHE(=|: *)write`, string(workflow), name)
+		}
 	}
 }
