@@ -268,7 +268,8 @@ LIMIT @most;
 -- The tasks one has rows of, that of the newest row first, from after
 -- the place given.
 SELECT task_id, max(at)::timestamptz AS last_at FROM inbox_rows
-WHERE owner_grn = @who AND org_grn = @org_grn AND (done_at IS NOT NULL) = @done::boolean
+WHERE owner_grn = @who AND org_grn = @org_grn AND task_id IS NOT NULL
+    AND (done_at IS NOT NULL) = @done::boolean
     AND (NOT @unread::boolean OR read_at IS NULL)
 GROUP BY task_id
 HAVING sqlc.narg('after_at')::timestamptz IS NULL OR max(at) < sqlc.narg('after_at')::timestamptz

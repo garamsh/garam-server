@@ -11,6 +11,7 @@ mod jwks;
 mod outside;
 mod parties;
 mod policy_check;
+mod policy_export;
 mod policy_permissions;
 mod policy_service;
 mod policy_trial;

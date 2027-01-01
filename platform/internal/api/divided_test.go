@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -148,4 +149,31 @@ func TestDividedName_IsAllowedWhereEveryPartIs(t *testing.T) {
 			})
 		}
 	}
+}
+
+// Turning a service off is a setting of the organization, and what a
+// connection acts as is the concern of who manages connections: each
+// asks its part and never the name that was divided (ADR-0473 decision
+// 18).
+func TestServicesAndConnections_AskTheirPart(t *testing.T) {
+	f := newFixture(t)
+	f.server.WithConnections(connection.NewService(newMemConnections(), connection.Config{}))
+	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
+	slug := createOrg(t, f, owner, "acme")
+	var asked []string
+	f.answers(func(q policydecision.Question) (bool, error) {
+		asked = append(asked, q.Action)
+		return q.Action == org.ActionOrgRead, nil
+	})
+
+	rec := f.do(t, "PUT", "/orgs/"+slug+"/services", `{"cowork":false}`, owner)
+	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Contains(t, asked, org.ActionOrgEdit)
+	assert.NotContains(t, asked, org.ActionOrgUpdate)
+
+	asked = nil
+	rec = f.do(t, "GET", "/orgs/"+slug+"/connections", "", owner)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, asked, org.ActionConnectionManage)
+	assert.NotContains(t, asked, org.ActionOrgUpdate)
 }
