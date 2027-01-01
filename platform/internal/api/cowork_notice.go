@@ -233,6 +233,9 @@ func (s *Server) everyNotices(r *http.Request, who *user.User, only *string, siz
 		}
 	}
 	read, err := eachOrg(s, r, orgs, only != nil, func(r *http.Request, o ownOrg) (noticePart, error) {
+		if off, err := s.coworkOff(r.Context(), o.grn); err != nil || off {
+			return noticePart{}, err
+		}
 		return part(r, o.grn.String(), document.NoticeQuery{Who: who.GRN, Org: o.grn})
 	}, copies)
 	if err != nil {
@@ -328,6 +331,9 @@ func (s *Server) listNotices(w http.ResponseWriter, r *http.Request, who *user.U
 		return
 	}
 	out, err := s.notices(r, who, p, unread)
+	if err == nil {
+		out.Notices, err = asGiven(s, r, out.Notices, unkept)
+	}
 	if err != nil {
 		writeError(w, err)
 		return
@@ -376,6 +382,14 @@ func (s *Server) readNotices(w http.ResponseWriter, r *http.Request, who *user.U
 	if err := read.Check(); err != nil {
 		writeError(w, err)
 		return
+	}
+	if read.UpTo != "" {
+		shut, err := s.coworkShut(r.Context(), who.GRN)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		read.Except = shut
 	}
 	if err := s.cowork.ReadNotices(r.Context(), who.GRN, read); err != nil {
 		writeError(w, err)

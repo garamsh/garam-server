@@ -95,3 +95,25 @@ func SetLiveRecheck(d time.Duration) time.Duration {
 	liveRecheck = d
 	return prev
 }
+
+// BotOperations names the operations of the table of what a run is given,
+// for its test.
+func BotOperations() []string {
+	out := make([]string, 0, len(botOperations))
+	for route := range botOperations {
+		out = append(out, route)
+	}
+	return out
+}
+
+// RowOperations names those of the table that say themselves which of what
+// they answer is marked.
+func RowOperations() []string {
+	var out []string
+	for route, does := range botOperations {
+		if does == givesRows {
+			out = append(out, route)
+		}
+	}
+	return out
+}

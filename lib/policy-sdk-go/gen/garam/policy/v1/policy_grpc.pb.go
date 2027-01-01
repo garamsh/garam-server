@@ -23,6 +23,7 @@ const (
 	PolicyService_Evaluate_FullMethodName            = "/garam.policy.v1.PolicyService/Evaluate"
 	PolicyService_Evaluations_FullMethodName         = "/garam.policy.v1.PolicyService/Evaluations"
 	PolicyService_ApplyEntityChanges_FullMethodName  = "/garam.policy.v1.PolicyService/ApplyEntityChanges"
+	PolicyService_RecordCarried_FullMethodName       = "/garam.policy.v1.PolicyService/RecordCarried"
 	PolicyService_CreatePolicy_FullMethodName        = "/garam.policy.v1.PolicyService/CreatePolicy"
 	PolicyService_CheckPolicy_FullMethodName         = "/garam.policy.v1.PolicyService/CheckPolicy"
 	PolicyService_TryPolicy_FullMethodName           = "/garam.policy.v1.PolicyService/TryPolicy"
@@ -67,6 +68,11 @@ type PolicyServiceClient interface {
 	// nothing. A change at fault otherwise is refused in the response
 	// and the rest are written.
 	ApplyEntityChanges(ctx context.Context, in *ApplyEntityChangesRequest, opts ...grpc.CallOption) (*ApplyEntityChangesResponse, error)
+	// RecordCarried says up to which of its numbers the service was told
+	// of each organization's changes of who is in what (ADR-0473 decision
+	// 7). It is the platform's alone. A number under the one that is kept
+	// changes nothing.
+	RecordCarried(ctx context.Context, in *RecordCarriedRequest, opts ...grpc.CallOption) (*RecordCarriedResponse, error)
 	// CreatePolicy stores an organization's policy as a draft holding
 	// version 1 (ADR-0146 item 3). The platform alone calls the write
 	// RPCs, and every one names the writer whose action the service
@@ -175,6 +181,16 @@ func (c *policyServiceClient) ApplyEntityChanges(ctx context.Context, in *ApplyE
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ApplyEntityChangesResponse)
 	err := c.cc.Invoke(ctx, PolicyService_ApplyEntityChanges_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *policyServiceClient) RecordCarried(ctx context.Context, in *RecordCarriedRequest, opts ...grpc.CallOption) (*RecordCarriedResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RecordCarriedResponse)
+	err := c.cc.Invoke(ctx, PolicyService_RecordCarried_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -376,6 +392,11 @@ type PolicyServiceServer interface {
 	// nothing. A change at fault otherwise is refused in the response
 	// and the rest are written.
 	ApplyEntityChanges(context.Context, *ApplyEntityChangesRequest) (*ApplyEntityChangesResponse, error)
+	// RecordCarried says up to which of its numbers the service was told
+	// of each organization's changes of who is in what (ADR-0473 decision
+	// 7). It is the platform's alone. A number under the one that is kept
+	// changes nothing.
+	RecordCarried(context.Context, *RecordCarriedRequest) (*RecordCarriedResponse, error)
 	// CreatePolicy stores an organization's policy as a draft holding
 	// version 1 (ADR-0146 item 3). The platform alone calls the write
 	// RPCs, and every one names the writer whose action the service
@@ -468,6 +489,9 @@ func (UnimplementedPolicyServiceServer) Evaluations(context.Context, *Evaluation
 }
 func (UnimplementedPolicyServiceServer) ApplyEntityChanges(context.Context, *ApplyEntityChangesRequest) (*ApplyEntityChangesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ApplyEntityChanges not implemented")
+}
+func (UnimplementedPolicyServiceServer) RecordCarried(context.Context, *RecordCarriedRequest) (*RecordCarriedResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RecordCarried not implemented")
 }
 func (UnimplementedPolicyServiceServer) CreatePolicy(context.Context, *CreatePolicyRequest) (*CreatePolicyResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreatePolicy not implemented")
@@ -591,6 +615,24 @@ func _PolicyService_ApplyEntityChanges_Handler(srv interface{}, ctx context.Cont
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(PolicyServiceServer).ApplyEntityChanges(ctx, req.(*ApplyEntityChangesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PolicyService_RecordCarried_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RecordCarriedRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PolicyServiceServer).RecordCarried(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PolicyService_RecordCarried_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PolicyServiceServer).RecordCarried(ctx, req.(*RecordCarriedRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -919,6 +961,10 @@ var PolicyService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ApplyEntityChanges",
 			Handler:    _PolicyService_ApplyEntityChanges_Handler,
+		},
+		{
+			MethodName: "RecordCarried",
+			Handler:    _PolicyService_RecordCarried_Handler,
 		},
 		{
 			MethodName: "CreatePolicy",

@@ -2,6 +2,7 @@ package connection
 
 import (
 	"context"
+	"slices"
 
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam/lib/errorx"
@@ -19,9 +20,18 @@ type Evaluator interface {
 // PolicyRules are the Rules of a policy service.
 type PolicyRules struct{ Policy Evaluator }
 
-// Allowed implements Rules. A bot with an owner is asked about as its
-// owner's delegate, which the policy holds to both.
+// Allowed implements Rules.
 func (p PolicyRules) Allowed(ctx context.Context, bot, owner grn.GRN, targets []string) (bool, error) {
+	each, err := p.Each(ctx, bot, owner, targets)
+	if err != nil {
+		return false, err
+	}
+	return !slices.Contains(each, false), nil
+}
+
+// Each implements Rules. A bot with an owner is asked about as its
+// owner's delegate, which the policy holds to both.
+func (p PolicyRules) Each(ctx context.Context, bot, owner grn.GRN, targets []string) ([]bool, error) {
 	questions := make([]policydecision.Question, len(targets))
 	for i, target := range targets {
 		q := policydecision.Question{Subject: bot, Action: actionToolCall, Resource: bot,
@@ -33,15 +43,14 @@ func (p PolicyRules) Allowed(ctx context.Context, bot, owner grn.GRN, targets []
 	}
 	decisions, err := p.Policy.Evaluations(ctx, questions)
 	if err != nil {
-		return false, errorx.Wrap(err, "policy decision", errorx.KindUnavailable)
+		return nil, errorx.Wrap(err, "policy decision", errorx.KindUnavailable)
 	}
 	if len(decisions) != len(questions) {
-		return false, errorx.New(errorx.KindUnavailable, "policy decision")
+		return nil, errorx.New(errorx.KindUnavailable, "policy decision")
 	}
-	for _, d := range decisions {
-		if !d.Allowed {
-			return false, nil
-		}
+	out := make([]bool, len(decisions))
+	for i, d := range decisions {
+		out[i] = d.Allowed
 	}
-	return true, nil
+	return out, nil
 }

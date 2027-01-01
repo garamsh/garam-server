@@ -69,6 +69,9 @@ type Record struct {
 	Readers []string
 	// Comments is how many it holds.
 	Comments int
+	// Outside is whether outside words are in it, its moves and questions
+	// among it: each write of one is a write of the task.
+	Outside bool
 	// Unreadable is a task whose words do not open. Its head and text are
 	// then empty, and nothing is written over them.
 	Unreadable bool
@@ -97,6 +100,9 @@ type Moved struct {
 	Note   string
 	// Question is the one the move sent, answered or took back.
 	Question string
+	// Outside is the mark of its task in a list of them, as a move has
+	// none of its own.
+	Outside bool
 }
 
 // Asked is a question as it was sent, which never changes, and what
@@ -108,7 +114,13 @@ type Asked struct {
 	Question    rules.Question
 	WithdrawnAt *time.Time
 	Answer      *Answered
+	// Outside is whether outside words are in the question, whatever its
+	// answer says.
+	Outside bool
 }
+
+// Marked reports whether outside words are in it or in its answer.
+func (a Asked) Marked() bool { return a.Outside || a.Answer != nil && a.Answer.Outside }
 
 // Open reports whether nobody answered it or took it back.
 func (a Asked) Open() bool { return a.Answer == nil && a.WithdrawnAt == nil }
@@ -120,6 +132,8 @@ type Answered struct {
 	Words  string
 	By     string
 	At     time.Time
+	// Outside is whether outside words are in it.
+	Outside bool
 }
 
 // State is a task with what the rules of a write read of it.
@@ -166,6 +180,8 @@ type Comment struct {
 	EditedAt *time.Time
 	// Body is empty where it does not open.
 	Body string
+	// Outside is whether outside words are in it.
+	Outside bool
 	// Unreadable is a comment that does not open. Nothing is written over
 	// it.
 	Unreadable bool

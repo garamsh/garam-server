@@ -691,6 +691,7 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.pro
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
        coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes,
+       coalesce(n.outside, true)::boolean AS outside,
        n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
        coalesce(b.size, 0)::bigint AS blob_size
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
@@ -731,6 +732,7 @@ type GetNodeRow struct {
 	MediaTypeSealed  []byte
 	FileKeyVersion   int32
 	FileBytes        int32
+	Outside          bool
 	FileID           pgtype.UUID
 	BlobKeyVersion   int32
 	BlobName         []byte
@@ -770,6 +772,7 @@ func (q *Queries) GetNode(ctx context.Context, arg GetNodeParams) (GetNodeRow, e
 		&i.MediaTypeSealed,
 		&i.FileKeyVersion,
 		&i.FileBytes,
+		&i.Outside,
 		&i.FileID,
 		&i.BlobKeyVersion,
 		&i.BlobName,
@@ -987,7 +990,7 @@ WITH RECURSIVE up AS (
     UNION ALL
     SELECT up.page, p.parent_id, coalesce(p.reserved = $3::text, false) FROM up JOIN cowork_nodes p ON p.id = up.parent_id
 )
-SELECT n.id, n.title, n.title_sealed, n.key_version
+SELECT n.id, n.title, n.title_sealed, n.key_version, n.kind, n.changed_at
 FROM cowork_nodes n
 WHERE n.org_grn = $1 AND n.id = ANY($2::uuid[]) AND n.trashed_at IS NULL
   AND (n.reserved IS NOT NULL OR NOT EXISTS (SELECT 1 FROM up WHERE up.page = n.id AND up.in_memory))
@@ -1004,6 +1007,8 @@ type HeldPageTitlesRow struct {
 	Title       string
 	TitleSealed []byte
 	KeyVersion  int32
+	Kind        string
+	ChangedAt   pgtype.Timestamptz
 }
 
 // The titles of those of the pages a member reaches that are outside the
@@ -1023,6 +1028,8 @@ func (q *Queries) HeldPageTitles(ctx context.Context, arg HeldPageTitlesParams) 
 			&i.Title,
 			&i.TitleSealed,
 			&i.KeyVersion,
+			&i.Kind,
+			&i.ChangedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1309,11 +1316,11 @@ func (q *Queries) InsertMemoryPage(ctx context.Context, arg InsertMemoryPagePara
 }
 
 const insertNode = `-- name: InsertNode :one
-INSERT INTO cowork_nodes (id, org_grn, parent_id, position, title, kind, author_grn, editor_grn, size, file_id,
+INSERT INTO cowork_nodes (id, org_grn, parent_id, position, title, kind, author_grn, editor_grn, size, file_id, outside,
                           key_version, title_sealed, body_sealed, properties_sealed, sheet_sealed, links_sealed)
-VALUES ($1, $2, $3, $4, '', $5, $6, $6, 0, $7,
-        $8, $9, $10, $11, $12, $13)
-RETURNING id, created_at, changed_at
+VALUES ($1, $2, $3, $4, '', $5, $6, $6, 0, $7, $8::boolean,
+        $9, $10, $11, $12, $13, $14)
+RETURNING id, created_at, changed_at, coalesce(outside, true)::boolean AS outside
 `
 
 type InsertNodeParams struct {
@@ -1324,6 +1331,7 @@ type InsertNodeParams struct {
 	Kind             string
 	AuthorGrn        string
 	FileID           pgtype.UUID
+	Outside          bool
 	KeyVersion       int32
 	TitleSealed      []byte
 	BodySealed       []byte
@@ -1336,8 +1344,11 @@ type InsertNodeRow struct {
 	ID        pgtype.UUID
 	CreatedAt pgtype.Timestamptz
 	ChangedAt pgtype.Timestamptz
+	Outside   bool
 }
 
+// outside says that what it is made from bears the mark of outside words.
+// What it bears then is by who writes too.
 func (q *Queries) InsertNode(ctx context.Context, arg InsertNodeParams) (InsertNodeRow, error) {
 	row := q.db.QueryRow(ctx, insertNode,
 		arg.ID,
@@ -1347,6 +1358,7 @@ func (q *Queries) InsertNode(ctx context.Context, arg InsertNodeParams) (InsertN
 		arg.Kind,
 		arg.AuthorGrn,
 		arg.FileID,
+		arg.Outside,
 		arg.KeyVersion,
 		arg.TitleSealed,
 		arg.BodySealed,
@@ -1355,7 +1367,12 @@ func (q *Queries) InsertNode(ctx context.Context, arg InsertNodeParams) (InsertN
 		arg.LinksSealed,
 	)
 	var i InsertNodeRow
-	err := row.Scan(&i.ID, &i.CreatedAt, &i.ChangedAt)
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.ChangedAt,
+		&i.Outside,
+	)
 	return i, err
 }
 
@@ -1878,6 +1895,7 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS b
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
        coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes,
+       coalesce(n.outside, true)::boolean AS outside,
        n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
        coalesce(b.size, 0)::bigint AS blob_size
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
@@ -1925,6 +1943,7 @@ type ListFilePagesRow struct {
 	MediaTypeSealed  []byte
 	FileKeyVersion   int32
 	FileBytes        int32
+	Outside          bool
 	FileID           pgtype.UUID
 	BlobKeyVersion   int32
 	BlobName         []byte
@@ -1978,6 +1997,7 @@ func (q *Queries) ListFilePages(ctx context.Context, arg ListFilePagesParams) ([
 			&i.MediaTypeSealed,
 			&i.FileKeyVersion,
 			&i.FileBytes,
+			&i.Outside,
 			&i.FileID,
 			&i.BlobKeyVersion,
 			&i.BlobName,
@@ -2063,6 +2083,7 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.pro
        n.links, n.key_version, n.title_sealed, n.body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, true::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        ''::text AS media_type, NULL::bytea AS media_type_sealed, 0::integer AS file_key_version, 0::integer AS file_bytes,
+       coalesce(n.outside, true)::boolean AS outside,
        NULL::uuid AS file_id, 0::integer AS blob_key_version, NULL::bytea AS blob_name, NULL::bytea AS blob_type, 0::bigint AS blob_size
 FROM cowork_nodes n JOIN sub ON sub.id = n.id
 WHERE n.trashed_at IS NULL
@@ -2105,6 +2126,7 @@ type ListMemoryPagesRow struct {
 	MediaTypeSealed  []byte
 	FileKeyVersion   int32
 	FileBytes        int32
+	Outside          bool
 	FileID           pgtype.UUID
 	BlobKeyVersion   int32
 	BlobName         []byte
@@ -2152,6 +2174,7 @@ func (q *Queries) ListMemoryPages(ctx context.Context, arg ListMemoryPagesParams
 			&i.MediaTypeSealed,
 			&i.FileKeyVersion,
 			&i.FileBytes,
+			&i.Outside,
 			&i.FileID,
 			&i.BlobKeyVersion,
 			&i.BlobName,
@@ -2174,6 +2197,7 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS b
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
        coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes,
+       coalesce(n.outside, true)::boolean AS outside,
        n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
        coalesce(b.size, 0)::bigint AS blob_size
 FROM cowork_pins p JOIN cowork_nodes n ON n.id = p.node_id LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
@@ -2210,6 +2234,7 @@ type ListNodePinsRow struct {
 	MediaTypeSealed  []byte
 	FileKeyVersion   int32
 	FileBytes        int32
+	Outside          bool
 	FileID           pgtype.UUID
 	BlobKeyVersion   int32
 	BlobName         []byte
@@ -2255,6 +2280,7 @@ func (q *Queries) ListNodePins(ctx context.Context, orgGrn string) ([]ListNodePi
 			&i.MediaTypeSealed,
 			&i.FileKeyVersion,
 			&i.FileBytes,
+			&i.Outside,
 			&i.FileID,
 			&i.BlobKeyVersion,
 			&i.BlobName,
@@ -2408,6 +2434,7 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS b
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
        coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes,
+       coalesce(n.outside, true)::boolean AS outside,
        n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
        coalesce(b.size, 0)::bigint AS blob_size
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
@@ -2460,6 +2487,7 @@ type ListPageChildrenRow struct {
 	MediaTypeSealed  []byte
 	FileKeyVersion   int32
 	FileBytes        int32
+	Outside          bool
 	FileID           pgtype.UUID
 	BlobKeyVersion   int32
 	BlobName         []byte
@@ -2518,6 +2546,7 @@ func (q *Queries) ListPageChildren(ctx context.Context, arg ListPageChildrenPara
 			&i.MediaTypeSealed,
 			&i.FileKeyVersion,
 			&i.FileBytes,
+			&i.Outside,
 			&i.FileID,
 			&i.BlobKeyVersion,
 			&i.BlobName,
@@ -2581,6 +2610,7 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS b
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
        coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes,
+       coalesce(n.outside, true)::boolean AS outside,
        n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
        coalesce(b.size, 0)::bigint AS blob_size
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
@@ -2624,6 +2654,7 @@ type ListPageTrashRow struct {
 	MediaTypeSealed  []byte
 	FileKeyVersion   int32
 	FileBytes        int32
+	Outside          bool
 	FileID           pgtype.UUID
 	BlobKeyVersion   int32
 	BlobName         []byte
@@ -2672,6 +2703,7 @@ func (q *Queries) ListPageTrash(ctx context.Context, arg ListPageTrashParams) ([
 			&i.MediaTypeSealed,
 			&i.FileKeyVersion,
 			&i.FileBytes,
+			&i.Outside,
 			&i.FileID,
 			&i.BlobKeyVersion,
 			&i.BlobName,
@@ -2704,6 +2736,7 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS b
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
        coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes,
+       coalesce(n.outside, true)::boolean AS outside,
        n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
        coalesce(b.size, 0)::bigint AS blob_size
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
@@ -2751,6 +2784,7 @@ type ListPageTreeRow struct {
 	MediaTypeSealed  []byte
 	FileKeyVersion   int32
 	FileBytes        int32
+	Outside          bool
 	FileID           pgtype.UUID
 	BlobKeyVersion   int32
 	BlobName         []byte
@@ -2805,6 +2839,7 @@ func (q *Queries) ListPageTree(ctx context.Context, arg ListPageTreeParams) ([]L
 			&i.MediaTypeSealed,
 			&i.FileKeyVersion,
 			&i.FileBytes,
+			&i.Outside,
 			&i.FileID,
 			&i.BlobKeyVersion,
 			&i.BlobName,
@@ -2834,6 +2869,7 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS b
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
        coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes,
+       coalesce(n.outside, true)::boolean AS outside,
        n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
        coalesce(b.size, 0)::bigint AS blob_size
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
@@ -2884,6 +2920,7 @@ type ListRecentPagesRow struct {
 	MediaTypeSealed  []byte
 	FileKeyVersion   int32
 	FileBytes        int32
+	Outside          bool
 	FileID           pgtype.UUID
 	BlobKeyVersion   int32
 	BlobName         []byte
@@ -2939,6 +2976,7 @@ func (q *Queries) ListRecentPages(ctx context.Context, arg ListRecentPagesParams
 			&i.MediaTypeSealed,
 			&i.FileKeyVersion,
 			&i.FileBytes,
+			&i.Outside,
 			&i.FileID,
 			&i.BlobKeyVersion,
 			&i.BlobName,
@@ -3662,6 +3700,7 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.pro
        n.links, n.key_version, n.title_sealed, n.body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, true::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        ''::text AS media_type, NULL::bytea AS media_type_sealed, 0::integer AS file_key_version, 0::integer AS file_bytes,
+       coalesce(n.outside, true)::boolean AS outside,
        NULL::uuid AS file_id, 0::integer AS blob_key_version, NULL::bytea AS blob_name, NULL::bytea AS blob_type, 0::bigint AS blob_size
 FROM cowork_nodes n
 WHERE n.org_grn = $1 AND n.id = $2
@@ -3702,6 +3741,7 @@ type LockNodeRow struct {
 	MediaTypeSealed  []byte
 	FileKeyVersion   int32
 	FileBytes        int32
+	Outside          bool
 	FileID           pgtype.UUID
 	BlobKeyVersion   int32
 	BlobName         []byte
@@ -3744,6 +3784,7 @@ func (q *Queries) LockNode(ctx context.Context, arg LockNodeParams) (LockNodeRow
 		&i.MediaTypeSealed,
 		&i.FileKeyVersion,
 		&i.FileBytes,
+		&i.Outside,
 		&i.FileID,
 		&i.BlobKeyVersion,
 		&i.BlobName,
@@ -3884,6 +3925,41 @@ type MarkTrashedParams struct {
 func (q *Queries) MarkTrashed(ctx context.Context, arg MarkTrashedParams) error {
 	_, err := q.db.Exec(ctx, markTrashed, arg.EditorGrn, arg.OrgGrn, arg.ID)
 	return err
+}
+
+const markedPages = `-- name: MarkedPages :many
+SELECT id, coalesce(outside, true)::boolean AS outside FROM cowork_nodes WHERE org_grn = $1 AND id = ANY($2::uuid[])
+`
+
+type MarkedPagesParams struct {
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+type MarkedPagesRow struct {
+	ID      pgtype.UUID
+	Outside bool
+}
+
+// Which of the pages bear the mark of outside words.
+func (q *Queries) MarkedPages(ctx context.Context, arg MarkedPagesParams) ([]MarkedPagesRow, error) {
+	rows, err := q.db.Query(ctx, markedPages, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MarkedPagesRow
+	for rows.Next() {
+		var i MarkedPagesRow
+		if err := rows.Scan(&i.ID, &i.Outside); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const memoryPageID = `-- name: MemoryPageID :one
@@ -4585,6 +4661,57 @@ func (q *Queries) ReadChildProperties(ctx context.Context, arg ReadChildProperti
 	return items, nil
 }
 
+const readableCopies = `-- name: ReadableCopies :many
+SELECT c.id, c.owner_grn, c.name, c.name_sealed, c.key_version, c.changed_at
+FROM cowork_copies c
+WHERE c.id = ANY($1::uuid[]) AND (c.owner_grn = $2::text
+  OR (cowork_shares_an_org(c.owner_grn, $2::text)
+    AND EXISTS (SELECT 1 FROM cowork_shares s WHERE s.copy_id = c.id AND s.recipient_grn = $2::text)))
+`
+
+type ReadableCopiesParams struct {
+	Ids       []pgtype.UUID
+	ReaderGrn string
+}
+
+type ReadableCopiesRow struct {
+	ID         pgtype.UUID
+	OwnerGrn   string
+	Name       string
+	NameSealed []byte
+	KeyVersion int32
+	ChangedAt  pgtype.Timestamptz
+}
+
+// Those of the copies that the reader owns, or was shared while its
+// owner and they are both active in one organization.
+func (q *Queries) ReadableCopies(ctx context.Context, arg ReadableCopiesParams) ([]ReadableCopiesRow, error) {
+	rows, err := q.db.Query(ctx, readableCopies, arg.Ids, arg.ReaderGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReadableCopiesRow
+	for rows.Next() {
+		var i ReadableCopiesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerGrn,
+			&i.Name,
+			&i.NameSealed,
+			&i.KeyVersion,
+			&i.ChangedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const refreshCopySize = `-- name: RefreshCopySize :one
 UPDATE cowork_copies
 SET size = coalesce(octet_length(name_sealed), octet_length(name)) + coalesce(octet_length(body_sealed), octet_length(body))
@@ -4908,6 +5035,7 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.pro
        n.links, n.key_version, n.title_sealed, n.body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, true::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        ''::text AS media_type, NULL::bytea AS media_type_sealed, 0::integer AS file_key_version, 0::integer AS file_bytes,
+       coalesce(n.outside, true)::boolean AS outside,
        NULL::uuid AS file_id, 0::integer AS blob_key_version, NULL::bytea AS blob_name, NULL::bytea AS blob_type, 0::bigint AS blob_size
 FROM cowork_nodes n
 WHERE n.org_grn = $1 AND n.trashed_at IS NULL AND n.reserved IS NULL AND n.id NOT IN (SELECT id FROM mem)
@@ -4953,6 +5081,7 @@ type ScanPagesRow struct {
 	MediaTypeSealed  []byte
 	FileKeyVersion   int32
 	FileBytes        int32
+	Outside          bool
 	FileID           pgtype.UUID
 	BlobKeyVersion   int32
 	BlobName         []byte
@@ -5007,6 +5136,7 @@ func (q *Queries) ScanPages(ctx context.Context, arg ScanPagesParams) ([]ScanPag
 			&i.MediaTypeSealed,
 			&i.FileKeyVersion,
 			&i.FileBytes,
+			&i.Outside,
 			&i.FileID,
 			&i.BlobKeyVersion,
 			&i.BlobName,
@@ -5579,7 +5709,7 @@ SET title = '', body = '', properties = '{}', sheet = NULL, links = '{}',
     sheet_sealed = $5, links_sealed = $6,
     editor_grn = $7, version = $8, changed_at = now()
 WHERE org_grn = $9 AND id = $10
-RETURNING changed_at
+RETURNING changed_at, coalesce(outside, true)::boolean AS outside
 `
 
 type UpdateNodeParams struct {
@@ -5595,7 +5725,12 @@ type UpdateNodeParams struct {
 	ID               pgtype.UUID
 }
 
-func (q *Queries) UpdateNode(ctx context.Context, arg UpdateNodeParams) (pgtype.Timestamptz, error) {
+type UpdateNodeRow struct {
+	ChangedAt pgtype.Timestamptz
+	Outside   bool
+}
+
+func (q *Queries) UpdateNode(ctx context.Context, arg UpdateNodeParams) (UpdateNodeRow, error) {
 	row := q.db.QueryRow(ctx, updateNode,
 		arg.KeyVersion,
 		arg.TitleSealed,
@@ -5608,9 +5743,9 @@ func (q *Queries) UpdateNode(ctx context.Context, arg UpdateNodeParams) (pgtype.
 		arg.OrgGrn,
 		arg.ID,
 	)
-	var changed_at pgtype.Timestamptz
-	err := row.Scan(&changed_at)
-	return changed_at, err
+	var i UpdateNodeRow
+	err := row.Scan(&i.ChangedAt, &i.Outside)
+	return i, err
 }
 
 const versionAtMoment = `-- name: VersionAtMoment :one

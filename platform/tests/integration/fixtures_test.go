@@ -27,6 +27,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -35,6 +36,7 @@ import (
 	"github.com/golang-migrate/migrate/v4"
 	_ "github.com/golang-migrate/migrate/v4/database/postgres"
 	_ "github.com/golang-migrate/migrate/v4/source/file"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -74,6 +76,26 @@ func migrationsDir(t testing.TB) string {
 	}
 }
 
+// downOf is the file that takes the migration name back, whatever number
+// it has.
+func downOf(t testing.TB, name string) string {
+	t.Helper()
+	found, err := filepath.Glob(filepath.Join(migrationsDir(t), "[0-9]*_"+name+".down.sql"))
+	require.NoError(t, err)
+	require.Len(t, found, 1, name)
+	return found[0]
+}
+
+// lastPageMigration is the last migration the page store reads and writes
+// the columns of. A test that takes a schema there names it.
+func lastPageMigration(t testing.TB) uint {
+	t.Helper()
+	number, _, _ := strings.Cut(filepath.Base(downOf(t, "outside_words")), "_")
+	version, err := strconv.ParseUint(number, 10, 32)
+	require.NoError(t, err)
+	return uint(version)
+}
+
 // TestMain requires the test database before any test runs. The suite
 // is written against Postgres rather than a substitute, and skipping
 // instead left `go test` printing the same `ok` for a run that touched
@@ -102,10 +124,27 @@ func pool(t testing.TB) *pgxpool.Pool {
 			require.NoError(t, err)
 		}
 		requireHeldOrgs(t, url)
+		commitWithoutWaiting(t, url)
 	})
 	p := connect(t, url, nil)
 	truncate(t, p)
 	return p
+}
+
+// commitWithoutWaiting has sessions the suite database opens from here on
+// answer a commit before it reaches the disk. A setup commits hundreds of
+// times and waited for the disk at each, and what a crashed test database
+// loses nobody reads. A commit is seen by other sessions as before.
+func commitWithoutWaiting(t testing.TB, url string) {
+	t.Helper()
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, url)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, conn.Close(ctx)) }()
+	_, err = conn.Exec(ctx, `DO $$ BEGIN
+		EXECUTE format('ALTER DATABASE %I SET synchronous_commit = off', current_database());
+	END $$`)
+	require.NoError(t, err)
 }
 
 // poolConns is every suite pool's MaxConns. pgxpool's default is
@@ -133,31 +172,54 @@ func connect(t testing.TB, url string, tune func(*pgxpool.Config)) *pgxpool.Pool
 // truncate resets every table so tests are independent.
 func truncate(t testing.TB, p *pgxpool.Pool) {
 	t.Helper()
-	// email_domains keeps no key to orgs, so it is named too.
-	// bot_declaration_ids outlives every organization by design
-	// (ADR-0187), so no cascade from orgs empties it. The cascade from
-	// orgs empties apps whole, its platform rows with it, so those are
-	// put back as migration 000088 seeded them.
-	_, err := p.Exec(context.Background(), `CREATE TEMP TABLE platform_apps AS
-		SELECT * FROM apps WHERE org_grn IS NULL;
-		TRUNCATE users, orgs, groups, projects,
-		group_members, project_members, org_members, invitations, sessions,
-		oauth_states, password_credentials, password_attempts, sign_up_attempts, email_codes, audit_account_events,
-		mail_suppressions,
-		bots, bot_assignments, operators,
-		operator_assertions,
-		messages, message_signing_keys, bot_watches,
-		audit_send_events, policy_outbox, org_fences, org_marks, org_policy_writes,
-		bot_declaration_ids, bot_identifiers, operator_identifiers, app_slugs, cowork_object_deletions,
-		email_domains CASCADE;
-		INSERT INTO apps SELECT * FROM platform_apps;
-		DROP TABLE platform_apps`)
+	_, err := p.Exec(context.Background(), resetTables)
 	require.NoError(t, err)
 	// A suite that turned the feed on and died before it turned it off
 	// would otherwise leave every later test writing marks.
 	_, err = p.Exec(context.Background(), `UPDATE policy_feed SET enabled = false`)
 	require.NoError(t, err)
 }
+
+// resetTables empties the tables it names and every table that refers to
+// one of them, which the catalog says: what TRUNCATE ... CASCADE would
+// empty. It deletes rather than truncates because TRUNCATE writes a new
+// file for each of those tables and their indexes, over two hundred of
+// them, empty or not, and a suite resets thousands of times. The replica
+// role holds back the foreign keys and triggers, as TRUNCATE passes them.
+//
+// email_domains and cowork_errands keep no key to orgs, so they are
+// named too.
+// bot_declaration_ids outlives every organization by design (ADR-0187),
+// so no cascade from orgs empties it. The platform's apps, whose rows
+// have no organization, stay as migration 000088 seeded them.
+const resetTables = `DO $$
+DECLARE t regclass;
+BEGIN
+	SET LOCAL session_replication_role = replica;
+	FOR t IN
+		WITH RECURSIVE reset(id) AS (
+			SELECT unnest(ARRAY['users', 'orgs', 'groups', 'projects',
+				'group_members', 'project_members', 'org_members', 'invitations', 'sessions',
+				'oauth_states', 'password_credentials', 'password_attempts', 'sign_up_attempts', 'email_codes', 'audit_account_events',
+				'mail_suppressions',
+				'bots', 'bot_assignments', 'operators',
+				'operator_assertions',
+				'messages', 'message_signing_keys', 'bot_watches',
+				'audit_send_events', 'policy_outbox', 'org_fences', 'org_marks', 'org_policy_writes',
+				'bot_declaration_ids', 'bot_identifiers', 'operator_identifiers', 'app_slugs', 'cowork_object_deletions', 'org_export_object_deletions',
+				'email_domains', 'cowork_errands']::regclass[])::oid
+			UNION
+			SELECT c.conrelid FROM pg_constraint c JOIN reset r ON c.confrelid = r.id WHERE c.contype = 'f'
+		)
+		SELECT id::regclass FROM reset
+	LOOP
+		IF t = 'apps'::regclass THEN
+			DELETE FROM apps WHERE org_grn IS NOT NULL;
+		ELSE
+			EXECUTE format('DELETE FROM %s', t);
+		END IF;
+	END LOOP;
+END $$`
 
 // countRows answers a count query against the test database. A store
 // that removes a row is asserted on the table: a getter that filters by

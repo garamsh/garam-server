@@ -301,6 +301,15 @@ true of the platform.
   a role it holds, so an admin cannot link `role-owner`. A write with
   no writer is accepted for a role link alone, written or removed from
   a membership. A policy keeps the kind of its first version.
+  Built in the service, and sent by no caller yet: each of these calls
+  names the bot acting for its writer and who asked that bot, and what
+  it asks is asked of all of them (decisions 2 and 17). A refusal says
+  whether the writer, the bot or an asker is denied, and not which
+  asker.
+  A write also names the number of the last change of the organization
+  that it rests on (`needs_carried`), and is refused with the reason
+  `BEHIND` where the service was not told so far
+  ([organizations.md](./organizations.md), decision 7).
 - **A member's role is a role link.** The platform writes it from the
   membership, as the caller `platform` and with no writer, and the
   outbox carries it, so a rebuild rewrites it. Built for an
@@ -568,6 +577,11 @@ A pass is one transaction (`platform/internal/policyfeed/postgres`):
 4. Delete each mark still at the generation read, and commit. A write
    landing mid-pass raised its mark's generation, so the mark
    survives and goes out at a higher sequence.
+5. After the commit, tell the service by `RecordCarried` up to which of
+   its numbers each organization was carried
+   ([ADR-0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
+   decision 7). A failure there fails no pass, and a service of before,
+   which has no such call, is left alone.
 
 A failed call rolls the pass back and leaves every mark. The loop
 polls every second, goes straight on after a full batch, and after a

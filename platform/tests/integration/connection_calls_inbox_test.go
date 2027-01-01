@@ -38,6 +38,14 @@ import (
 // http serves the world's organization to its members, its tasks moved.
 func (w *callsWorld) http(t *testing.T) *coworkHTTP {
 	t.Helper()
+	h := w.httpServing(t, w.service, connection.NewAsks(w.service, w.store, w.rules))
+	h.moveTasks(true)
+	return h
+}
+
+// httpServing serves the world with the connections and the asks given.
+func (w *callsWorld) httpServing(t *testing.T, service *connection.Service, asks *connection.Asks) *coworkHTTP {
+	t.Helper()
 	p := w.pool
 	sessions := authnpg.NewSessionStore(p)
 	// The connection stack's ada has no record of their own.
@@ -60,13 +68,12 @@ func (w *callsWorld) http(t *testing.T) *coworkHTTP {
 		WithChatCards(chatpg.NewCards(documentpg.New(p, yjsEngine(t), spaceKeys(t)))).
 		WithCowork(documentpg.New(p, yjsEngine(t), spaceKeys(t))).
 		WithTasks(taskpg.New(keySpace(t, p).Scoped(seal.Tasks))).
-		WithConnectionAsks(connection.NewAsks(w.service, w.store, w.rules)).
-		WithConnections(w.service)
+		WithConnectionAsks(asks).
+		WithConnections(service)
 	h.server = httptest.NewServer(apigen.HandlerWithOptions(server, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
 	}))
 	t.Cleanup(h.server.Close)
-	h.moveTasks(true)
 	return h
 }
 
@@ -159,7 +166,9 @@ func TestConnectionCallInbox_ARowSaysNothingToWhoAnswersNoMore(t *testing.T) {
 	require.NoError(t, err)
 
 	body, rows := h.inbox("bea", myInbox)
-	require.Len(t, rows, 1)
+	require.Len(t, rows, 2, "the notice that somebody else answers, and the ask")
+	assert.Equal(t, "event", rows[0]["kind"])
+	rows = rows[1:]
 	assert.Equal(t, "hidden", rows[0]["preview"])
 	assert.Equal(t, "none", rows[0]["turn"])
 	assert.NotContains(t, rows[0], "ask")

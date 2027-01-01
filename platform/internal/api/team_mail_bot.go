@@ -96,6 +96,7 @@ func teamAnswerToBot(u *user.User, a teammail.Answer, seen map[contact.Question]
 		Id: a.ID, Bot: u.GRN.String(), Person: a.Team, Direction: apigen.BotMailDirection(registration.DirectionIn),
 		Team: botMailTeam(a.Team, a.TeamName, apigen.BotMailFromTeam, a.ByGaram || seen[readingTeam(a.Team)]),
 		Body: a.Body, InReplyTo: given(a.InReplyTo), CreatedAt: a.CreatedAt, Standing: apigen.BotMailStanding(message.StandingInOrg),
+		Outside: &a.Outside,
 	}
 	if a.ByGaram {
 		out.Team.ByGaram = &a.ByGaram
@@ -112,6 +113,7 @@ func (s *Server) teamPieceToBot(c *caller, p teammail.Piece, seen map[contact.Qu
 		Id: p.ID, Bot: c.user.GRN.String(), Person: p.Writer.GRN, Direction: apigen.BotMailDirection(registration.DirectionIn),
 		Team: botMailTeam(p.Team, p.TeamName, apigen.BotMailToTeam, seen[readingTeam(p.Team)]),
 		Body: p.Body, InReplyTo: given(p.InReplyTo), CreatedAt: p.CreatedAt, Standing: apigen.BotMailStanding(message.StandingInOrg),
+		Outside: &p.Outside,
 	}
 	if p.Holder != "" {
 		out.HeldAt, out.Holder = &p.HeldAt, s.holderSeen(c, p, seen)

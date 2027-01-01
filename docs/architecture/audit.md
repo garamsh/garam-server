@@ -85,8 +85,7 @@ credential events through `listCredentialEvents`
   ([ADR-0479](./adr/0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)).
   `staff_reads` has who, what and when for each answer of the staff
   routes, committed before the answer and never changed or deleted but
-  with its organization. `listAccessLog` answers it. Preparing and
-  downloading the company's data are rows of `org_changes`.
+  with its organization. `listAccessLog` answers it.
 
 A message a bot posts by its delegated token records the owner it acted
 for beside the sender in the send event (`owner_grn`,
@@ -119,6 +118,9 @@ that every record of it names the bot's GRN and never a person's:
   what a write deletes and inserts again, the plugin references and a
   seat's teams and rights, a row says what came and what went. What one
   request makes and takes back leaves no row.
+- **A download of the company's data is a row, though it is a read**
+  (`downloadOrgExport`), one for each, committed before the first byte.
+  Preparing, canceling and deleting one are rows as every write is.
 - **A bot's write names the bot and its owner**, by its credential and
   by its delegated token.
 - **Erasing an account takes its person's names out of the rows.** A
@@ -160,6 +162,9 @@ that every record of it names the bot's GRN and never a person's:
     reading alone.
   - **Counted on the first page:** the lines nobody of the organization
     caused, which the list leaves out unless asked.
+- **The console's Access log screen shows that list** and nothing it
+  joins itself. An event is said in words from the operation or the
+  action a line states, one it does not know by the line's kind.
 - **A rule the platform writes is part of its change.** Where the
   platform writes or removes a rule for a change it records itself, the
   write carries that change's number, and the log shows the change
@@ -209,7 +214,7 @@ decides it. The platform's database holds none of it, and
   the action, the resource, the outcome and the ids of the policies in
   the reasons, and for a denial asked for a bot the bot's GRN as its
   actor (ADR-0367); a denial with an actor is a record apart from the
-  same denial without one. It holds no policy text beyond an id and a
+  same denial without one, and so is one of others who asked. It holds no policy text beyond an id and a
   version, no request context and no token.
 - **A policy tried without being stored is recorded before it is
   answered** ([ADR-0430](./adr/0430-the-policy-service-tries-an-unstored-policy-with-its-own-decision-path-and-records-the-trial-apart-from-denials.md)),
@@ -220,7 +225,8 @@ decides it. The platform's database holds none of it, and
   go after 90 days or with the organization. A platform leaves out a
   record of a kind it does not know. Each action `TestPermissions`
   answers is one such record, both decisions today's where it was asked
-  with no draft (ADR-0456).
+  with no draft (ADR-0456). The console's Access log does not show a
+  trial (ADR-0473 decision 11): it is read through the API alone.
 - **Recording a denial does not decide it.** The answer stands when
   the record cannot be written, and the failure is logged and counted.
 - **A caller denying in a loop is bounded.** Identical denials in an
@@ -236,13 +242,9 @@ decides it. The platform's database holds none of it, and
   `listAuditRecords` names the signed-in user as the reader, so the
   service decides the read, current, and its refusal is the answer.
   Records come newest first by their id and paged by the service's
-  token. The console's Audit section shows a record as the service
-  makes it: who asked, the action and the resource, the outcome, the
-  policies by id, a write's version step, a collapsed denial's count
-  and the time. A trial reads
-  as one, with who tried and both decisions. `garam audit-records list` prints a table of the
-  record's own columns; the policies and the next page's token are in
-  `-o json`.
+  token. The console reads it on a rule's page, kept to that rule.
+  `garam audit-records list` prints a table of the record's own
+  columns; the policies and the next page's token are in `-o json`.
 - **`ListAccess` reads the records as the access log asks for them**
   (ADR-0473 decisions 9, 13 and 15); no route calls it yet. It asks
   `iam:audit.read` of the reader and of the bot reading for them, and
@@ -266,8 +268,9 @@ decides it. The platform's database holds none of it, and
 - **A write's record names the bot that made it** as its actor, and one
   that is part of a change of the platform's holds the change's number.
   A purge keeps the number on the removals of what the platform wrote
-  alone, since it takes a rule whoever wrote it. A record has a place
-  for who asked, at most 20 people, which nothing fills yet.
+  alone, since it takes a rule whoever wrote it. A record of a write or
+  a denial also holds who asked that bot, at most 20 people and bots,
+  where the call names them. No caller names them yet.
 
 ## A person's own account
 

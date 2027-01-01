@@ -91,7 +91,12 @@ func (s *Server) PushCoworkPageLive(w http.ResponseWriter, r *http.Request, orgS
 		writeError(w, err)
 		return
 	}
-	if !tells(c.user) {
+	told, err := s.tellsOf(r, c.user, pushed.Node.Outside)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if !told {
 		writeJSON(w, http.StatusOK, apigen.CoworkPageLivePush{Page: said{}.page(pushed.Node), Revision: pushed.Revision})
 		return
 	}
@@ -181,7 +186,7 @@ func (s *Server) StreamCoworkLive(w http.ResponseWriter, r *http.Request, orgSlu
 			return true
 		}
 		asked = time.Now()
-		return mayRead(id) && s.stillCalls(r, c)
+		return mayRead(id) && s.stillCalls(r, c) && s.requireCowork(r.Context(), c.org) == nil
 	}
 	keepAlive := time.NewTicker(liveKeepAlive)
 	defer keepAlive.Stop()
@@ -212,13 +217,13 @@ func (s *Server) StreamCoworkLive(w http.ResponseWriter, r *http.Request, orgSlu
 			flusher.Flush()
 		case <-recheck.C:
 			asked = time.Now()
-			if !mayRead(id) || !s.stillCalls(r, c) {
+			if !mayRead(id) || !s.stillCalls(r, c) || s.requireCowork(r.Context(), c.org) != nil {
 				return
 			}
 		case <-keepAlive.C:
 			// A stream that is no longer allowed is closed.
 			asked = time.Now()
-			if !mayRead(id) || !s.stillCalls(r, c) {
+			if !mayRead(id) || !s.stillCalls(r, c) || s.requireCowork(r.Context(), c.org) != nil {
 				return
 			}
 			if _, err := io.WriteString(w, keepAliveComment); err != nil {

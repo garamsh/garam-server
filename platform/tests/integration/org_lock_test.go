@@ -3,6 +3,7 @@ package integration_test
 import (
 	"context"
 	"maps"
+	"sync"
 	"testing"
 	"time"
 
@@ -146,7 +147,7 @@ func newLockedOrg(t *testing.T) lockedOrg {
 	w.appKey = key.KID()
 	operators := operatorpg.New(p)
 	w.hosted, w.manager = register(t, operators, "hosted"), register(t, operators, "manager")
-	w.operatorKey, err = operators.IssueKey(ctx, issuedKey(t, w.hosted, w.owner), operator.KeyRotationFirst)
+	w.operatorKey, err = operators.IssueKey(ctx, firstKey(t, w.hosted, w.owner), operator.KeyRotationFirst)
 	require.NoError(t, err)
 	w.delegation, _, err = operators.WriteGrant(ctx, w.delegate(t, "first", nil), "grant-1")
 	require.NoError(t, err)
@@ -155,6 +156,22 @@ func newLockedOrg(t *testing.T) lockedOrg {
 }
 
 // issuedKey is a new key of an operator, which somebody issues.
+// firstKeys keeps the key newLockedOrg gives its operator, by whose it is
+// and who asked. Making an RSA pair of the issued size was most of what
+// building the organization cost, and one pair serves them all: each
+// test starts from emptied tables.
+var firstKeys sync.Map
+
+func firstKey(t *testing.T, of, by grn.GRN) *operator.IssuedKey {
+	t.Helper()
+	whose := of.String() + " " + by.String()
+	if k, ok := firstKeys.Load(whose); ok {
+		return k.(*operator.IssuedKey)
+	}
+	k, _ := firstKeys.LoadOrStore(whose, issuedKey(t, of, by))
+	return k.(*operator.IssuedKey)
+}
+
 func issuedKey(t *testing.T, of, by grn.GRN) *operator.IssuedKey {
 	t.Helper()
 	k, err := operator.NewIssuedKey(of, by)

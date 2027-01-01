@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
@@ -36,13 +37,17 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
+	orgservicepg "github.com/garamsh/garam-server/platform/internal/orgservice/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
+	"github.com/garamsh/garam-server/platform/internal/seal"
+	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	wire "github.com/garamsh/garam/bot/api/cluster-connection/v1alpha1"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 	"github.com/garamsh/garam/lib/skilltext"
 )
@@ -147,8 +152,11 @@ func newFencedOrg(t *testing.T) *fencedOrg {
 	require.NoError(t, err)
 	w.newKey, err = connectorKeys(t)[1].JWK()
 	require.NoError(t, err)
+	// The switch of a service is set once the tasks are moved.
+	execSQL(t, w.pool, `INSERT INTO task_moving (org_grn, moved_at) VALUES ($1, now())`, w.org.String())
 	startFeed(t, w.pool)
 	w.carry(t)
+	execSQL(t, w.pool, `DELETE FROM org_marks`) // as of marks that were carried long ago
 
 	w.decisions = &askedThen{currentDecisions: newCurrentDecisions(w.pool)}
 	w.writes, w.relayed = orgfencepg.New(w.pool, time.Minute), &relayed{}
@@ -167,6 +175,8 @@ func newFencedOrg(t *testing.T) *fencedOrg {
 		WithSeats(w.seats).
 		WithCowork(w.skills).
 		WithSkills(w.skills).
+		WithServices(orgservicepg.New(w.pool)).
+		WithTasks(taskpg.New(keySpace(t, w.pool).Scoped(seal.Tasks))).
 		WithPublicSkills(publicSkills(t, publicEntry("refunds", publicBody))).
 		WithFence(fence).
 		WithChanges(orgchange.Recorder(w.pool), orgchange.Numbers(w.pool))
@@ -233,7 +243,7 @@ func (r *relayed) Purge(context.Context, policyrelay.Purge) ([]string, error) {
 // answered.
 func (w *fencedOrg) writePolicy(t *testing.T) {
 	t.Helper()
-	done, err := w.writes.Begin(context.Background(), w.org)
+	_, done, err := w.writes.Begin(context.Background(), w.org)
 	require.NoError(t, err)
 	done()
 }
@@ -268,6 +278,10 @@ func (carries) SendTeamLinks(context.Context, []policyfeed.TeamLink) ([]policyfe
 }
 
 func (carries) SendDocumentAccess(context.Context, []policyfeed.DocumentAccess) ([]policyfeed.DocumentAccessRefusal, error) {
+	return nil, nil
+}
+
+func (carries) SendCarried(context.Context, []policyfeed.OrgCarried) ([]policyfeed.OrgCarried, error) {
 	return nil, nil
 }
 
@@ -316,6 +330,7 @@ func managingRequests(w *fencedOrg) map[string]struct{ path, body string } {
 		"DELETE /v1/orgs/{org}/connections/{connection}":         {"/connections/tracker", ""},
 		"PUT /v1/orgs/{org}/trust-policy":                        {"/trust-policy", `{"requireSignature":true,"cosign":{"publicKeys":["-----BEGIN PUBLIC KEY-----\nk\n-----END PUBLIC KEY-----\n"]}}`},
 		"DELETE /v1/orgs/{org}/trust-policy":                     {"/trust-policy", ""},
+		"PUT /v1/orgs/{org}/services":                            {"/services", `{"name":"cowork","on":false}`},
 
 		"POST /v1/orgs/{org}/apps":                    {"/apps", `{"slug":"charts","name":"Charts","instances":"one"}`},
 		"PATCH /v1/orgs/{org}/apps/{app}":             {"/apps/reports", `{"requestedActions":[]}`},
@@ -601,6 +616,282 @@ func TestOrgFence_APassSettlesTheMarksItCarried(t *testing.T) {
 	_, err = feed.Deliver(ctx, policyfeed.BatchLimit, carries{})
 	require.NoError(t, err)
 	assert.Equal(t, map[string]bool{link: true}, w.orgMarks(t))
+}
+
+// tells keeps what the policy service is told of how far each organization
+// was carried, or fails with err. It has the number kept of each from
+// before, where that is over 0.
+type tells struct {
+	carries
+	told *[]policyfeed.OrgCarried
+	err  error
+	kept int64
+}
+
+func (s tells) SendCarried(_ context.Context, orgs []policyfeed.OrgCarried) (ahead []policyfeed.OrgCarried, err error) {
+	if s.err != nil {
+		return nil, s.err
+	}
+	*s.told = append(*s.told, orgs...)
+	for _, o := range orgs {
+		if s.kept > o.Number {
+			ahead = append(ahead, policyfeed.OrgCarried{Org: o.Org, Number: s.kept})
+		}
+	}
+	return ahead, nil
+}
+
+// The policy service is told up to which number every change was carried,
+// after the pass that carried the last of them, and not of one that is
+// carried before an earlier one.
+func TestOrgFence_ThePolicyServiceIsToldHowFarItWasCarried(t *testing.T) {
+	ctx := context.Background()
+	w := newFencedOrg(t)
+	feed := policyfeedpg.NewStore(w.pool)
+	marks := func() (n int64) {
+		require.NoError(t, w.pool.QueryRow(ctx, `SELECT marks FROM org_fences WHERE org_grn = $1`, w.org.String()).Scan(&n))
+		return n
+	}
+	change := func(g grn.GRN, role org.Role) {
+		_, err := w.store.SetMemberRole(ctx, w.org, g, role, "")
+		require.NoError(t, err)
+	}
+	pass := func(limit int, err error) []policyfeed.OrgCarried {
+		var told []policyfeed.OrgCarried
+		_, failed := feed.Deliver(ctx, limit, tells{told: &told, err: err})
+		require.NoError(t, failed, "a number that is not told fails no pass")
+		return told
+	}
+	upTo := func(n int64) []policyfeed.OrgCarried {
+		return []policyfeed.OrgCarried{{Org: w.org.String(), Number: n}}
+	}
+	first, second := w.apart, w.member // as a pass orders their marks
+	if first.String() > second.String() {
+		first, second = second, first
+	}
+	change(first, org.RoleOwner)
+	pass(policyfeed.BatchLimit, nil)
+	before := marks()
+
+	change(second, org.RoleAdmin)
+	change(first, org.RoleAdmin)
+	require.Equal(t, before+2, marks())
+	assert.Empty(t, pass(1, nil), "the later change was carried and the earlier one not")
+	change(second, org.RoleMember)
+	assert.Empty(t, pass(1, errorx.New(errorx.KindUnavailable, "x")), "the policy service did not answer")
+	assert.Equal(t, upTo(before+3), pass(policyfeed.BatchLimit, nil))
+	assert.Empty(t, pass(policyfeed.BatchLimit, nil), "told a second time")
+
+	change(second, org.RoleAdmin)
+	change(first, org.RoleMember)
+	change(second, org.RoleMember)
+	require.Equal(t, before+6, marks())
+	assert.Empty(t, pass(1, nil), "of a thing that changed twice the first change was not carried")
+	assert.Empty(t, pass(policyfeed.BatchLimit, errorx.New(errorx.KindUnimplemented, "x")), "a policy service of before")
+	assert.Equal(t, upTo(before+6), pass(policyfeed.BatchLimit, nil))
+}
+
+// A write names the last change of its writer, or of a team or a project
+// they are in, that is on its way. That of nobody else holds it up.
+func TestOrgFence_AWriteNamesTheChangeOfItsWriterThatIsOnItsWay(t *testing.T) {
+	ctx := context.Background()
+	w := newFencedOrg(t)
+	needs := func(who ...grn.GRN) bool {
+		n, done, err := w.writes.Begin(ctx, w.org, who...)
+		require.NoError(t, err)
+		done()
+		if n == 0 {
+			return false
+		}
+		var marks int64
+		require.NoError(t, w.pool.QueryRow(ctx, `SELECT marks FROM org_fences WHERE org_grn = $1`, w.org.String()).Scan(&marks))
+		assert.Equal(t, marks, n)
+		return true
+	}
+	require.False(t, needs(w.member))
+
+	_, err := w.store.SetMemberRole(ctx, w.org, w.apart, org.RoleAdmin, "")
+	require.NoError(t, err)
+	assert.True(t, needs(w.apart))
+	assert.False(t, needs(w.member), "another's change holds a write up")
+	assert.False(t, needs(), "a write of nobody's rests on a change")
+	require.NoError(t, w.store.PutGroupGrant(ctx, &org.GroupGrant{Group: w.team, Resource: w.project, Role: org.RoleAdmin,
+		GrantedBy: w.owner, GrantedAt: time.Now().UTC()}))
+	assert.True(t, needs(w.member), "a change of their team")
+
+	_, err = policyfeedpg.NewStore(w.pool).Deliver(ctx, policyfeed.BatchLimit, carries{refuse: map[string]bool{w.apart.String(): true}})
+	require.NoError(t, err)
+	assert.False(t, needs(w.member))
+	assert.False(t, needs(w.apart), "a change that was refused for good is waited for")
+}
+
+// What a writer has lost is named by their write until the policy service was
+// told of it, however they lost it.
+func TestOrgFence_AWriteNamesWhatItsWriterLost(t *testing.T) {
+	ctx := context.Background()
+	for name, lose := range map[string]func(w *fencedOrg) error{
+		"they are removed from the organization": func(w *fencedOrg) error { return w.store.RemoveMember(ctx, w.org, w.member, "") },
+		"they are suspended": func(w *fencedOrg) error {
+			_, err := w.store.SuspendMember(ctx, w.org, w.member, "")
+			return err
+		},
+		"they are taken out of a team":    func(w *fencedOrg) error { return w.store.RemoveGroupMember(ctx, w.team, w.member) },
+		"they are taken out of a project": func(w *fencedOrg) error { return w.store.RemoveProjectMember(ctx, w.project, w.member) },
+		"their team is deleted":           func(w *fencedOrg) error { return w.store.DeleteGroup(ctx, w.team) },
+		"their team's grant is taken":     func(w *fencedOrg) error { return w.store.DeleteGroupGrant(ctx, w.team, w.project) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newFencedOrg(t)
+			needs := func(who grn.GRN) int64 {
+				n, done, err := w.writes.Begin(ctx, w.org, who)
+				require.NoError(t, err)
+				done()
+				return n
+			}
+			require.Zero(t, needs(w.member))
+			before := w.count(t, "marks")
+			require.NoError(t, lose(w))
+			assert.Greater(t, needs(w.member), before)
+			assert.Zero(t, needs(w.apart), "another's loss holds a write up")
+			w.carry(t)
+			assert.Zero(t, needs(w.member))
+		})
+	}
+}
+
+// count is a number org_fences keeps of the organization.
+func (w *fencedOrg) count(t *testing.T, column string) (n int64) {
+	t.Helper()
+	require.NoError(t, w.pool.QueryRow(context.Background(),
+		`SELECT `+column+` FROM org_fences WHERE org_grn = $1`, w.org.String()).Scan(&n))
+	return n
+}
+
+// A feed that is stopped throws away what it had not carried, and tells
+// nobody it was. Once it starts, every right waits to be told again.
+func TestOrgFence_AFeedThatStartsAgainTellsNothingItThrewAway(t *testing.T) {
+	ctx := context.Background()
+	w := newFencedOrg(t)
+	feed, turn := policyfeedpg.NewStore(w.pool), policyfeedpg.New(w.pool)
+	var told []policyfeed.OrgCarried
+	pass := func(limit int) []policyfeed.OrgCarried {
+		told = nil
+		_, err := feed.Deliver(ctx, limit, tells{told: &told})
+		require.NoError(t, err)
+		return told
+	}
+	before := w.count(t, "told")
+	_, err := w.store.SetMemberRole(ctx, w.org, w.member, org.RoleAdmin, "")
+	require.NoError(t, err)
+	lost := w.count(t, "marks")
+	require.Greater(t, lost, before)
+
+	_, err = turn.Stop(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, pass(policyfeed.BatchLimit), "a feed that is off told how far it was")
+	_, err = turn.Start(ctx)
+	require.NoError(t, err)
+
+	rows, err := w.pool.Query(ctx, `SELECT DISTINCT replace(entity_type, 'Iam::', '') FROM org_marks WHERE generation IS NOT NULL ORDER BY 1`)
+	require.NoError(t, err)
+	kinds, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	require.NoError(t, err)
+	assert.Equal(t, []string{"Bot", "BotLink", "Installation", "Instance", "Operator", "Project", "RoleLink", "ScopedRoleLink", "Team", "TeamLink", "User"}, kinds)
+	for _, who := range []grn.GRN{w.member, w.apart, w.admin} {
+		n, done, err := w.writes.Begin(ctx, w.org, who)
+		require.NoError(t, err)
+		done()
+		assert.Greater(t, n, lost, "%s", who)
+	}
+	assert.Empty(t, pass(1), "told before the rights were carried again")
+	assert.Equal(t, before, w.count(t, "told"))
+	assert.Equal(t, []policyfeed.OrgCarried{{Org: w.org.String(), Number: w.count(t, "marks")}}, pass(policyfeed.BatchLimit))
+}
+
+// A platform whose database was set back counts on from what the policy
+// service was told before, and takes no change as carried by that.
+func TestOrgFence_ACountThatWasSetBackGoesOnFromWhatWasTold(t *testing.T) {
+	ctx := context.Background()
+	w := newFencedOrg(t)
+	feed := policyfeedpg.NewStore(w.pool)
+	const kept = 5000
+	var told []policyfeed.OrgCarried
+	pass := func(limit int) {
+		told = nil
+		_, err := feed.Deliver(ctx, limit, tells{told: &told, kept: kept})
+		require.NoError(t, err)
+	}
+	needs := func(who grn.GRN) int64 {
+		n, done, err := w.writes.Begin(ctx, w.org, who)
+		require.NoError(t, err)
+		done()
+		return n
+	}
+	// The first is carried, and tells the number; the second still waits.
+	first, second := w.apart, w.member
+	if first.String() > second.String() {
+		first, second = second, first
+	}
+	for _, g := range []grn.GRN{first, second} {
+		_, err := w.store.SetMemberRole(ctx, w.org, g, org.RoleAdmin, "")
+		require.NoError(t, err)
+	}
+	waiting := needs(second)
+	require.Less(t, waiting, int64(kept))
+
+	pass(1)
+	require.Equal(t, []policyfeed.OrgCarried{{Org: w.org.String(), Number: waiting - 1}}, told)
+	assert.Equal(t, int64(kept+1), w.count(t, "marks"))
+	assert.Equal(t, waiting-1, w.count(t, "told"), "what was raised is taken for what was told")
+	assert.Equal(t, int64(kept+1), needs(second), "a write names a number the service was told before its change was carried")
+	assert.Zero(t, needs(first))
+
+	_, err := w.store.SetMemberRole(ctx, w.org, first, org.RoleMember, "")
+	require.NoError(t, err)
+	assert.Equal(t, int64(kept+2), needs(first))
+	pass(1)
+	assert.Empty(t, told, "told over a change that still waits")
+
+	pass(policyfeed.BatchLimit)
+	assert.Equal(t, []policyfeed.OrgCarried{{Org: w.org.String(), Number: kept + 2}}, told)
+	assert.Equal(t, int64(kept+2), w.count(t, "marks"))
+	assert.Equal(t, int64(kept+2), w.count(t, "told"))
+}
+
+// slowToTell has something happen while the policy service is told how far
+// the organizations were carried.
+type slowToTell struct {
+	tells
+	meanwhile func()
+}
+
+func (s slowToTell) SendCarried(ctx context.Context, orgs []policyfeed.OrgCarried) ([]policyfeed.OrgCarried, error) {
+	s.meanwhile()
+	return s.tells.SendCarried(ctx, orgs)
+}
+
+// Of two passes at once, the one that told less ends last, and what was
+// told stays the higher number.
+func TestOrgFence_OfTwoPassesAtOnceTheHigherNumberStays(t *testing.T) {
+	ctx := context.Background()
+	w := newFencedOrg(t)
+	feed := policyfeedpg.NewStore(w.pool)
+	change := func(role org.Role) {
+		_, err := w.store.SetMemberRole(ctx, w.org, w.member, role, "")
+		require.NoError(t, err)
+	}
+	change(org.RoleAdmin)
+	lower := w.count(t, "marks")
+	var late, early []policyfeed.OrgCarried
+	_, err := feed.Deliver(ctx, policyfeed.BatchLimit, slowToTell{tells{told: &late}, func() {
+		change(org.RoleMember)
+		_, err := feed.Deliver(ctx, policyfeed.BatchLimit, tells{told: &early})
+		require.NoError(t, err)
+	}})
+	require.NoError(t, err)
+	require.Equal(t, []policyfeed.OrgCarried{{Org: w.org.String(), Number: lower}}, late)
+	require.Equal(t, []policyfeed.OrgCarried{{Org: w.org.String(), Number: lower + 1}}, early)
+	assert.Equal(t, lower+1, w.count(t, "told"))
 }
 
 // changing has something happen while the roles are carried.

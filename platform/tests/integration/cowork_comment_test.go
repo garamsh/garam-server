@@ -220,10 +220,10 @@ func TestCoworkComments_TheSameWordsAreNeverPickedBetween(t *testing.T) {
 		return got[0].Place.Span.Start
 	}
 	assert.Equal(t, third+len("first\n"), start(s.add(ada, draft(&third, shown.Version, ""))), "the one that was shown")
-	_, blocks, err := l.store.Blocks(context.Background(), l.w.org, id, "")
+	page, err := l.store.Blocks(context.Background(), l.w.org, id, "")
 	require.NoError(t, err)
 	second := len("first\na\n") + len(line) + len("the ")
-	assert.Equal(t, second, start(s.add(ada, draft(nil, 0, blocks[3].ID))), "the one in the block")
+	assert.Equal(t, second, start(s.add(ada, draft(nil, 0, page.Blocks[3].ID))), "the one in the block")
 
 	// The one shown is deleted: the ones left are not it.
 	l.write(t, ada, id, "first\na\n"+line+line+"b\n")

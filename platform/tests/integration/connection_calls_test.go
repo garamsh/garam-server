@@ -40,6 +40,17 @@ func (r *testRules) Allowed(_ context.Context, _, _ grn.GRN, targets []string) (
 	return !slices.ContainsFunc(targets, func(t string) bool { return slices.Contains(r.blocked, t) }), nil
 }
 
+func (r *testRules) Each(_ context.Context, _, _ grn.GRN, targets []string) ([]bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.asked = append(r.asked, targets)
+	out := make([]bool, len(targets))
+	for i, t := range targets {
+		out[i] = !slices.Contains(r.blocked, t)
+	}
+	return out, nil
+}
+
 // testMarker keeps the runs it marked, and marks none while broken.
 type testMarker struct {
 	broken bool
@@ -409,4 +420,17 @@ func TestConnectionCall_OnlyAPressHandsOverAgain(t *testing.T) {
 	gone := w.shown(t, lapsing.ID)
 	assert.Nil(t, gone.Contents)
 	assert.NotNil(t, w.shown(t, late.ID).Contents, "what ended lately is kept")
+}
+
+// TestConnectionCall_TheRecordKeepsTheTimeItWasFirstWritten holds a line
+// of the log to its place while its call goes on.
+func TestConnectionCall_TheRecordKeepsTheTimeItWasFirstWritten(t *testing.T) {
+	w := newCallsWorld(t, connection.ValueAsk)
+	made := w.make(t, "create", `{}`)
+	execSQL(t, w.pool, `UPDATE audit_connection_calls SET at = at - interval '1 hour',
+		changed_at = changed_at - interval '1 hour' WHERE call_id = $1`, made.ID)
+	w.press(t, w.shown(t, made.ID), connection.PressDeny)
+
+	assert.Equal(t, 1, w.count(t, `SELECT count(*) FROM audit_connection_calls
+		WHERE call_id = $1 AND outcome = 'denied' AND changed_at > at + interval '59 minutes'`, made.ID))
 }

@@ -46,6 +46,9 @@ type Rules interface {
 	// and for its owner where it has one, with each of targets as
 	// context.tool, all asked in one batch.
 	Allowed(ctx context.Context, bot, owner grn.GRN, targets []string) (bool, error)
+	// Each answers the same of each target apart, in their order, all
+	// asked in one batch.
+	Each(ctx context.Context, bot, owner grn.GRN, targets []string) ([]bool, error)
 }
 
 // ToolTargets are the two names a rule may forbid a tool by: the

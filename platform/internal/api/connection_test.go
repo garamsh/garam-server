@@ -22,6 +22,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -40,6 +41,10 @@ type memConnections struct {
 	issued  []connection.IssueEvent
 	// toolReads are the connections a reading of tools was claimed for.
 	toolReads []string
+	// given are the bots given each connection, and told who was told
+	// that one reaches more.
+	given map[string][]connection.GivenBot
+	told  []connection.Told
 }
 
 func newMemConnections() *memConnections {
@@ -48,7 +53,7 @@ func newMemConnections() *memConnections {
 }
 
 func (m *memConnections) GivenBots(context.Context, grn.GRN) (map[string][]connection.GivenBot, error) {
-	return nil, nil
+	return m.given, nil
 }
 
 // Given answers as though every listed bot was given the connection, as
@@ -77,9 +82,10 @@ func (m *memConnections) TakeFlow(_ context.Context, hash []byte, user grn.GRN) 
 	return f, nil
 }
 
-func (m *memConnections) Connect(_ context.Context, r connection.Record, s connection.Sealed) (bool, error) {
+func (m *memConnections) Connect(_ context.Context, r connection.Record, s connection.Sealed, told ...connection.Told) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.told = append(m.told, told...)
 	held, ok := m.records[connectionKey(r.Org, r.Name)]
 	if ok {
 		if held.Provider != r.Provider {
@@ -366,6 +372,52 @@ func TestBotConnections_AreSetByAPersonWhoMayConfigureTheBot(t *testing.T) {
 
 	rec := f.do(t, "PUT", base+"/connections/tracker", `{"value":"sometimes"}`, owner)
 	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+}
+
+// TestConnections_MadeAgainWithMoreScopesTellWhoMayConfigureABot holds
+// ADR-0477 decision 4 at the callback: who may configure a bot that has
+// the connection is told, and of no other bot.
+func TestConnections_MadeAgainWithMoreScopesTellWhoMayConfigureABot(t *testing.T) {
+	f := newFixture(t)
+	key := make([]byte, ca.KeySize)
+	_, err := rand.Read(key)
+	require.NoError(t, err)
+	sealer, err := ca.NewAESGCMSealer(key)
+	require.NoError(t, err)
+	provider := tokenProvider(t, "provider-access-token")
+	providers := connection.Providers{RedirectURL: "https://garam.example/api/v1/connections/callback",
+		List: []connection.Provider{{ID: "tracker", DisplayName: "Tracker", Issuer: "https://issuer.example",
+			Authorization: provider.URL + "/authorize", Token: provider.URL + "/token", ClientID: "garam",
+			ClientSecret: "deployment-secret", Scopes: []string{"issues:read", "issues:write"}}}}
+	store := newMemConnections()
+	f.server.WithConnections(connection.NewService(store, connection.Config{Providers: providers, Sealer: sealer,
+		HTTPClient: provider.Client()}))
+	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
+	slug := createOrg(t, f, owner, "acme")
+	had, other := grn.New(slug, "bot", "b1"), grn.New(slug, "bot", "b2")
+	store.given = map[string][]connection.GivenBot{"tracker": {{Bot: had}, {Bot: other}}}
+	f.answers(func(q policydecision.Question) (bool, error) {
+		return q.Action != org.ActionBotConfigure || q.Resource == had, nil
+	})
+	connect := func(scopes string) {
+		t.Helper()
+		rec := f.do(t, "POST", "/orgs/"+slug+"/connections",
+			`{"name":"tracker","provider":"tracker","scopes":`+scopes+`}`, owner)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		location, err := url.Parse(decodeBody[apigen.ConnectionAuthorization](t, rec).AuthorizationUrl)
+		require.NoError(t, err)
+		rec = f.do(t, "GET", "/connections/callback?state="+url.QueryEscape(location.Query().Get("state"))+
+			"&code=the-code", "", owner)
+		require.Contains(t, rec.Header().Get("Location"), "result=connected")
+	}
+
+	connect(`["issues:read"]`)
+	rec := f.do(t, "PUT", "/orgs/"+slug+"/connections/tracker/allow-list", `{"allBots":true,"bots":[]}`, owner)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	connect(`["issues:read"]`)
+	assert.Empty(t, store.told, "a new connection and the same reach tell nobody")
+	connect(`["issues:read","issues:write"]`)
+	assert.Equal(t, []connection.Told{{Person: userGRNOf("owner-sub"), Bot: had}}, store.told)
 }
 
 // TestConnections_ReadTheToolsOfAServiceAsTheCallbackConnectsIt holds

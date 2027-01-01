@@ -25,6 +25,7 @@ type Message struct {
 	Traceparent    pgtype.Text
 	BodySealed     []byte
 	KeyVersion     int32
+	Outside        pgtype.Bool
 }
 
 type MessageSigningKey struct {

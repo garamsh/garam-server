@@ -698,7 +698,9 @@ what comes before turning it on is in
 `docs/architecture/deployment-needs.md` §Turning on sign-up with an
 address. `api.accountDeletion` lets a person ask for their account to be
 deleted (garam ADR-0420), in the api and the console, and is off until
-the privacy policy is published. `api.remoteDevices` serves the routes of
+the privacy policy is published. `api.orgExports` lets an owner prepare
+and download the company's data (ADR-0479), and is off until what its
+page says is built. `api.remoteDevices` serves the routes of
 a person's remote devices, which do not exist while it is off, as it is by
 default. Given a list of account GRNs in place of `true`, it serves them to
 those accounts alone, and to any other they do not exist; an empty list is

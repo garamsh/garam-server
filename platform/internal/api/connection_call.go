@@ -125,6 +125,15 @@ func connectionCallToAPI(orgSlug apigen.Org, c connection.Shown) (apigen.Connect
 		Id: c.ID.String(), Org: &orgName, Bot: c.Bot.String(), Connection: c.Connection, Provider: &c.Provider,
 		Service: c.Service, Tool: c.Tool, Name: &name, State: string(c.State), Revision: c.Revision,
 	}
+	if c.Reads {
+		out.Reads = &c.Reads
+	}
+	if c.Result.Answer != "" {
+		out.Answer = &c.Result.Answer
+	}
+	if c.Result.Cut {
+		out.Cut = &c.Result.Cut
+	}
 	if !c.AskedAt.IsZero() {
 		out.AskedAt = &c.AskedAt
 	}

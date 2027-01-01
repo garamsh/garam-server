@@ -196,6 +196,9 @@ type Mail struct {
 	Body      string
 	InReplyTo string
 	CreatedAt time.Time
+	// Outside is whether outside words are in it, true where garam
+	// cannot tell.
+	Outside bool
 }
 
 // Store keeps the registrations and their mail.

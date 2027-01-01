@@ -84,6 +84,44 @@ ON CONFLICT (entity_type, entity_id)
 DO UPDATE SET generation = policy_outbox.generation + 1,
 	set_aside_code = NULL, set_aside_reason = NULL, set_aside_at = NULL`
 
+// countLive has each organization count one change more, which is what
+// numberLive gives each mark of its own.
+const countLive = `
+INSERT INTO org_fences AS f (org_grn, marks) SELECT grn, 1 FROM orgs
+ON CONFLICT (org_grn) DO UPDATE SET marks = f.marks + 1`
+
+// numberLive keeps in org_marks, of what backfill marked, what the triggers
+// number: what rights in an organization rest on. So a write names it, and
+// waits for it, until the policy service has it again. It is one statement
+// and not policy_outbox_mark of each, which would write an organization's
+// row once for each of its members. Each waits since what was told last, as
+// Stop threw away what had not been carried by then.
+const numberLive = `
+INSERT INTO org_marks (org_grn, entity_type, entity_id, number, generation, since)
+SELECT live.org, live.t, live.id, f.marks, o.generation, f.told + 1
+FROM (
+	SELECT org_grn AS org, 'Iam::Team' AS t, grn AS id FROM groups
+	UNION SELECT org_grn, 'Iam::ScopedRoleLink', grn FROM groups
+	UNION SELECT org_grn, 'Iam::Project', grn FROM projects
+	UNION SELECT org_grn, 'Iam::ScopedRoleLink', grn FROM projects
+	UNION SELECT org_grn, 'Iam::RoleLink', org_grn || ' ' || user_grn FROM org_members
+	UNION SELECT org_grn, 'Iam::User', user_grn FROM org_members
+	UNION SELECT org_grn, 'Iam::Bot', grn FROM registered_bots
+	UNION SELECT org_grn, 'Iam::BotLink', grn FROM registered_bots
+	UNION SELECT org_grn, 'Iam::Bot', grn FROM bots
+	UNION SELECT org_of_grn(grn), 'Iam::Bot', grn FROM placed_bots
+	UNION SELECT org_of_grn(grn), 'Iam::BotLink', grn FROM placed_bots
+	UNION SELECT org_of_grn(grn), 'Iam::Operator', grn FROM operators
+	UNION SELECT org_of_grn(grn), 'Iam::Installation', grn FROM installations
+	UNION SELECT org_of_grn(grn), 'Iam::Instance', grn FROM instances
+	UNION SELECT org_of_grn(group_grn), 'Iam::TeamLink', group_grn || ' ' || resource_grn FROM group_grants
+) live
+JOIN org_fences f ON f.org_grn = live.org
+JOIN policy_outbox o ON o.entity_type = live.t AND o.entity_id = live.id
+ON CONFLICT (org_grn, entity_type, entity_id)
+DO UPDATE SET number = EXCLUDED.number, generation = EXCLUDED.generation, settled_at = NULL,
+	since = EXCLUDED.since`
+
 // Start enables the feed and marks every live entity.
 func (s *Switch) Start(ctx context.Context) (int64, error) {
 	var marked int64
@@ -96,6 +134,11 @@ func (s *Switch) Start(ctx context.Context) (int64, error) {
 		}
 		if _, err := tx.Exec(ctx, backfill); err != nil {
 			return pgxerr.Classify(err, "mark live entities", nil, nil)
+		}
+		for _, statement := range []string{countLive, numberLive} {
+			if _, err := tx.Exec(ctx, statement); err != nil {
+				return pgxerr.Classify(err, "number the organizations' live entities", nil, nil)
+			}
 		}
 		err := tx.QueryRow(ctx, `SELECT count(*) FROM policy_outbox`).Scan(&marked)
 		return pgxerr.Classify(err, "count marks", nil, nil)

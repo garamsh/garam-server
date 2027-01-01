@@ -222,6 +222,10 @@ spec:
             - name: GARAM_COWORK_FILE_KEEP
               value: {{ . | quote }}
 {{- end }}
+{{- with $files.exportsLimit }}
+            - name: GARAM_ORG_EXPORTS_LIMIT
+              value: {{ . | int64 | quote }}
+{{- end }}
             {{- $mail := .Values.api.mail }}
             {{- with $mail.consoleUrl }}
             # What a mailed link opens and a webhook's address begins
@@ -272,6 +276,10 @@ spec:
             {{- end }}
             {{- if .Values.api.accountDeletion }}
             - name: GARAM_ACCOUNT_DELETION
+              value: "true"
+            {{- end }}
+            {{- if .Values.api.orgExports }}
+            - name: GARAM_ORG_EXPORTS
               value: "true"
             {{- end }}
             {{- with .Values.api.remoteDevices }}

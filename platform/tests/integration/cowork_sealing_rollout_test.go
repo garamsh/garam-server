@@ -242,7 +242,7 @@ func TestCoworkSealing_TheRootKeyIsAskedOutsideEveryTransaction(t *testing.T) {
 		},
 		"due wakes": func(s *documentpg.Store) error {
 			execSQL(t, w.pool, `UPDATE cowork_wakes SET at = now() - interval '1 second'`)
-			due, err := s.TakeWakes(ctx, 10)
+			due, err := s.TakeWakes(ctx, 10, everyWake)
 			assert.Len(t, due, 2, "each is taken once")
 			return err
 		},

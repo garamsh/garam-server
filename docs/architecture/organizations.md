@@ -357,6 +357,30 @@ is asked before the lock is taken, so none is held over a call.
   since the service may still write it. A mark the service refused for
   good is not waited for, and neither is one that a server of before
   carried, which a pass settles.
+- **A write of a rule names the last change its writer's rights rest on**
+  that is on its way, and the policy service answers at once where it was
+  not told of it, so nothing is decided on what it held before and nobody
+  waits (migration 000272, decision 7). `orgfence.Counted` reads the
+  number as it counts the write: the highest in `org_marks` of the writer
+  and the teams and projects they are in, so another's change holds
+  nobody up. The answer is 409 `org.busy`. A role that comes with a seat,
+  which garam links later as whoever confirmed it, stays due and is tried
+  again. A purge names none, since the service decides nothing of it.
+- **After each pass the platform tells the service up to which number
+  everything was carried** (`RecordCarried`), of each organization whose
+  number grew. `org_marks.since` is a thing's first mark that waits, so
+  one that was changed twice, or a later change that went first, is not
+  taken for the whole. `org_fences.told` keeps what the service was told.
+  What could not be told is told by the next pass. Nothing is told while
+  the feed is off, and `garam policy-feed start` numbers every thing a
+  right rests on anew, so each is waited for until the service has it.
+- **A database that was set back from a copy counts on from what the
+  service was told.** `RecordCarried` answers the number of each
+  organization it was told more of before. `org_fences.marks` goes on over
+  it, and the marks that wait take the new number, as the service has
+  their own already. `told` stays what was told, and grows once they are
+  carried. Until the first pass after such a restore the service may take
+  a write that rests on a change it was not told of.
 - **How long it takes tells nobody what is being changed.** Who is not in
   the organization is refused before anything is waited for. A team or a
   project that the address names is waited for once a question was
@@ -609,16 +633,111 @@ service's list of the same kind is in
 `policy/crates/grant/tests/company_data.rs`. A test of each fails for a
 table that has no line.
 
-**Decided, not built: an owner downloads the company's data, and allows
-garam's staff to read** (ADR-0479). `org_exports` has a row for each
-sealed file, which `serve api` makes from the parts each package writes.
-An owner who signed in within 10 minutes, in a browser, prepares it and
-downloads it, for 3 days, and there is one for an organization.
-`staff_grants` has what an owner allowed garam's staff to read, teams'
-documents and bots and single tasks, and until when, 7 days at most.
-Without one the staff routes answer 404. A bot's instructions,
+**An owner downloads what the company made as one sealed file**
+(ADR-0479). `platform/internal/orgexport` keeps a row of `org_exports`
+for each and makes it in `serve api`, one at a time in a process, where
+the deployment has a store of objects. The routes answer
+`org_export_unconfigured` without one, and while `GARAM_ORG_EXPORTS` is
+not set, as it is until what the page says is true: that the permission
+rules and email are in the file, and that every owner and administrator
+is told ([deployment-needs.md](./deployment-needs.md)). The console then
+shows nothing of it. Its page is "Company data" in an organization's
+settings, for an owner alone ([web-app.md](./web-app.md)).
+
+- **Preparing and downloading are an owner's in person.** `ownersSession`
+  (`platform/internal/api/org_export.go`) takes a browser's session alone,
+  in its cookie: a bearer is refused whatever it names, and so is a
+  program's session put in the cookie. The person signed in within 10
+  minutes, or is asked to with `sign_in_again`. Only who prepared a file
+  downloads it. Any owner lists, cancels and deletes, in any session.
+- **The owner's role is asked for with the permits left out**, so no rule
+  gives it to anybody.
+- **Every owner and administrator who is not suspended is told**, who did
+  it among them, by an Inbox row of the kind `company` in the transaction
+  that asks for a file and in the one that records a download. That one
+  is committed before the first byte, and where it cannot be written
+  nothing is sent. Who asked is told where the file failed. No route
+  answers these rows yet (`listMyInbox`).
+- **A download is cut within one piece of 4 MiB**, short of its length,
+  where the file has ended or its reader is no owner any more, is
+  suspended or has signed out. The 10 minutes are asked at its beginning
+  alone. `Range` is not taken.
+- **3 are begun in 24 hours** by an organization, and one at a time.
+  What all of a deployment hold together is `GARAM_ORG_EXPORTS_LIMIT` at
+  most, one that is being prepared counted as what its organization
+  keeps, and `garam_org_exports_held_bytes` is what they hold.
+- **What could not be put in is listed** with what opens each, and with
+  the title of a page or task where the owner may read it.
+
+How the file is made:
+
+- **Each package that owns `in` tables writes its own part**
+  (`orgexport.Part`), and `CompanyParts` in
+  `platform/internal/cli/org_exports.go` lists them. The connections' part
+  is in `orgexport`'s own store. A test fills an organization with a value
+  in every column of every `in` table and looks for each in the file, and
+  for none of what is out or of another organization.
+- **Two parts are not in it yet**: email, which comes with its tables
+  (ADR-0476), and the permission rules and records the policy service
+  keeps, which need an operation of its own.
+- The file is a ZIP that a person opens and a program reads. A page is
+  Markdown, with `.page.json` beside it for its values and
+  `.comments.json` for its comments, and a folder of its name holds what
+  is under it. Its form has a version, and tests compare a made file, and
+  the names of the files and fields that the parts write, with what is
+  kept. Its `README.txt` says what is not built yet.
+- It holds at most 100,000 files whose names have 32 MiB together, as
+  the names are in memory until the last is written. One past that fails
+  and is not tried again.
+- **A page's file is in whole or left out.** Every piece of it is opened
+  before the first is written, so one larger than 64 MiB is read from the
+  store twice.
+- What does not open under a key that did is left out, counted, and named
+  by kind and ID in `org_export_passed` and in `manifest.json`. A key, a
+  store or a database out of reach is waited for, and after three tries
+  the file has failed.
+- An organization has one file, for 3 days. It goes at once where another
+  is ready, where it is deleted, and where who asked is no active owner
+  any more. Its key goes in that transaction.
+- What one may hold is what an organization's files and pages may hold
+  together, and it counts towards neither.
+
+**Decided, not built: an owner allows garam's staff to read** (ADR-0479).
+`staff_grants` has what an owner allowed garam's staff to read,
+teams' documents and bots and single tasks, and until when, 7 days at
+most. Without one the staff routes answer 404. A bot's instructions,
 declarations and the messages of orders, in plaintext today, are sealed
 before staff access is offered.
+
+## Kept secrets
+
+An operation that answers a secret answers a bot none: what it would
+have answered waits in `kept_secrets` for a person to take
+([ADR-0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
+decision 8). Nothing keeps one yet: no bot reaches those operations.
+
+- The answer is sealed under the organization's space key, bound to the
+  operation, the person it waits for, `of` and the expiry, so a row
+  changed in any of them opens nothing. `of` is held as written, since
+  not every thing has a type a GRN is declared for, and it never names a
+  person.
+- An answer is kept, and taken, only where it holds what its operation
+  answers; one of another shape is refused and not deleted.
+- `listKeptSecrets` answers what waits for the caller, without the
+  secrets. `takeKeptSecret` answers one once, with `no-store`, and
+  deletes it. Another person's, an expired one and a taken one are 404.
+  So is one that opens nothing any more, and the list leaves it out: a
+  revoked, accepted or expired invitation, a withdrawn or retired key, a
+  spent, replaced or expired registration token.
+- A suspended member is refused both routes.
+- A take asks what the operation's own route asks, now: inviting, and
+  whatever an invitation to that role asks beside it;
+  `iam:instance.register` or `.reissue` on the installation; for an
+  operator's key `iam:operator.reissue`, or `iam:operator.register`
+  while the operator has had one key only. A refused take leaves the
+  secret waiting.
+- It is gone after 24 hours, or when what it opens ends if that is
+  sooner, with its organization and with the account it waits for.
 
 ## Products
 
@@ -854,8 +973,31 @@ page nothing narrows, and that what a page says is sealed
   keeps what its bot read. Each change of a task leaves who made it,
   when and to which parts, without its words
   ([ADR-0470](./adr/0470-a-task-keeps-a-row-for-each-change-that-says-who-made-it-when-and-to-which-parts-and-no-word-of-it.md)).
-- **Decided, not built: an organization turns Cowork off and on.** Off,
-  every Cowork route answers 403 `service.off` and nothing is deleted.
+- **An organization turns Cowork off and on** (ADR-0467 decision 14,
+  garam ADR-0475 decision 16). `org_services` keeps who changed it and
+  when, and one nobody changed is on. `iam:org.update` changes it by
+  `PUT /v1/orgs/{org}/services`, which the organization's changes record
+  and which is refused until its tasks are moved. While it is off every
+  operation of the organization's Cowork answers 403 `service.off`, a
+  bot's too, a public link 404, the lists under `/v1/me` leave the
+  organization out, the live connections of its pages end, and a meeting
+  that comes due calls nobody. A bot's memory with the past of its
+  pages, the skills the organization applied, its sealing key, the
+  routes under `/v1/me/errands`, tasks and the Inbox go on, and nothing
+  is deleted. A page's title stays on the access log's lines and among a
+  seat's rights, each shown only to who may read the page.
+- **Links are previewed as they are now** (garam ADR-0475 decision 14).
+  `POST /v1/orgs/{org}/links/preview` answers a page of the
+  organization to who may read it and a task to who is in it, and
+  `POST /v1/me/links/preview` a copy of a personal page to its owner and
+  who it is shared with. What may not be read and what is not there both
+  answer `hidden`. A page answers `off` while Cowork is. A link of
+  another kind, an `https` one, and a page whose service does not answer
+  in two seconds or whose title does not open answer `unavailable`.
+  A run a person began is marked by a marked page or task before it is
+  answered; one nobody wrote the turn of gets `hidden` for it, counted
+  by link in `Garam-Outside-Left-Out`, as a preview stands for the link
+  asked and none is left out of the answer.
 - A page's and a canvas's content is also Yjs state, kept beside the
   node and folded after 500 updates or ten minutes without one, the
   updates kept; the body stays its text. People

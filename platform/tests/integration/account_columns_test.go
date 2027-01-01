@@ -36,6 +36,7 @@ cowork_task_laters: user_grn
 device_authorizations: user_grn device_code_hash user_code_hash
     client_name decision
 group_members: member_grn
+kept_secrets: for_grn bot_grn answer
 chat_sign_outs: user_grn value_hash session_hash
 held_sign_ins: token_hash kind value_hash former_grn nickname address_hash
     return_path
@@ -161,8 +162,10 @@ operators: registered_by
 org_chat_reads: conversation
 org_chat_settings: conversation
 org_deletions: member_grns
+org_exports: asked_by
 org_mail: sender_grn subject body subject_sealed body_sealed
 org_messages: sender_grn recipient_grn body body_sealed request_id
+org_services: changed_by
 org_work_items: assignee_grn given_by_grn title context
 password_attempts: client network holder name
 org_marks: entity_id
@@ -196,6 +199,7 @@ connections: account
 // columnsOfNobody say nothing of a person: they name an organization, a
 // cluster, an app or another object, or are of a fixed set of words.
 const columnsOfNobody = `
+kept_secrets: org_grn operation of_grn
 app_keys: app_grn kid public_jwk
 app_slugs: slug
 apps: grn slug org_grn name description visibility requested_actions
@@ -292,7 +296,7 @@ dpop_nonces: nonce
 group_grants: group_grn resource_grn project_grn role
 group_members: group_grn
 groups: grn org_grn name roles policies parent_grn
-inbox_rows: org_grn kind link of_type
+inbox_rows: org_grn kind link of_type notice subject company
 installation_endings: org_grn kind app_name owner_grn owner_name
 installation_tokens: token_hash installation_grn
 installations: grn org_grn app_grn scope project_grns accepted_actions
@@ -326,6 +330,8 @@ operators: grn org_grn name description control_endpoint manager_grn
 org_chat_reads: org_grn
 org_chat_settings: org_grn
 org_deletions: org_grn confirmation
+org_export_passed: kind item_id on_grn
+org_exports: org_grn state file_key
 org_fences: org_grn
 org_mail: org_grn
 org_marks: org_grn entity_type
@@ -333,6 +339,7 @@ org_policy_writes: org_grn
 org_members: org_grn
 org_messages: org_grn
 org_presence: org_grn
+org_services: org_grn name
 org_trust_policies: org_grn policy
 org_work_items: org_grn state
 org_skill_versions: org_grn source_skill source_sha256 source_author source_repository source_commit source_license source_license_text

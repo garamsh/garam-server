@@ -403,6 +403,7 @@ func (s *Calls) InboxRows(ctx context.Context, org, owner grn.GRN, l connection.
 		out[i] = connection.InboxRow{
 			ID: f.ID.Bytes, Call: f.OfID.Bytes, Bot: bot, At: f.At.Time,
 			Read: f.ReadAt.Valid, Done: f.DoneAt.Valid, Later: when(f.Later), BotThere: f.BotThere,
+			Notice: connection.Notice(f.Notice.String), Connection: f.Subject.String,
 		}
 	}
 	return out, nil

@@ -2,12 +2,16 @@ package grpc_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	policyv1 "github.com/garamsh/garam-server/lib/policy-sdk-go/gen/garam/policy/v1"
@@ -184,5 +188,49 @@ func TestClient_Test_RefusesAnswersToAnythingButWhatWasAsked(t *testing.T) {
 		})
 
 		assert.Equal(t, errorx.KindInternal, errorx.KindOf(err), name)
+	}
+}
+
+// behindClient is a policy service that answers each creation as err.
+type behindClient struct {
+	policyv1.PolicyServiceClient
+	err    error
+	needed *int64
+}
+
+func (c behindClient) CreatePolicy(
+	_ context.Context, in *policyv1.CreatePolicyRequest, _ ...grpc.CallOption,
+) (*policyv1.CreatePolicyResponse, error) {
+	*c.needed = in.GetNeedsCarried()
+	return nil, c.err
+}
+
+func TestClient_TellsAServiceThatIsBehindFromEveryOtherRefusal(t *testing.T) {
+	refusal := func(code codes.Code, reason, domain string) error {
+		st, err := status.New(code, "refused").WithDetails(&errdetails.ErrorInfo{Reason: reason, Domain: domain})
+		require.NoError(t, err)
+		return st.Err()
+	}
+	for name, c := range map[string]struct {
+		err    error
+		behind bool
+	}{
+		"behind":              {refusal(codes.FailedPrecondition, "BEHIND", "garam.policy.v1"), true},
+		"another reason":      {refusal(codes.FailedPrecondition, "OTHER", "garam.policy.v1"), false},
+		"another's reason":    {refusal(codes.FailedPrecondition, "BEHIND", "garam.sh"), false},
+		"another code":        {refusal(codes.PermissionDenied, "BEHIND", "garam.policy.v1"), false},
+		"no reason":           {status.Error(codes.FailedPrecondition, "refused"), false},
+		"no status of a call": {context.Canceled, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var needed int64
+			w := write
+			w.NeedsCarried = 9
+			err := relaygrpc.New(behindClient{err: c.err, needed: &needed}).
+				Create(context.Background(), w, "n", policyrelay.Body{Kind: policyrelay.KindGuardrail, Text: "x"})
+			require.Error(t, err)
+			assert.Equal(t, c.behind, errors.Is(err, policyrelay.ErrBehind))
+			assert.Equal(t, int64(9), needed)
+		})
 	}
 }

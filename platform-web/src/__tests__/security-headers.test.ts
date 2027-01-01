@@ -96,6 +96,7 @@ const ROUTES: Record<string, [address: string, policy: string] | null> = {
   ],
   "console/orgs/[org]/products/[product]/orders/[order]/files": null,
   "console/orgs/[org]/products/[product]/orders/[order]/files/[file]": null,
+  "console/orgs/[org]/settings/data/[export]/file": null,
   "console/shared/[share]/export": [
     "/console/shared/a-share/export?format=html",
     EXPORTED,

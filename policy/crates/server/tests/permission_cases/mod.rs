@@ -17,7 +17,7 @@ const LEE_NOT_READS_BOT: &str = r#"forbid (
     resource == Iam::Bot::"grn:acme/iam/bot/bot"
 );"#;
 
-struct Asking {
+pub(super) struct Asking {
     subject: Named,
     resource: Named,
     actions: Vec<&'static str>,
@@ -25,7 +25,7 @@ struct Asking {
     draft: Option<pb::PermissionDraft>,
 }
 
-fn of(subject: Named, resource: Named, actions: &[&'static str]) -> Asking {
+pub(super) fn of(subject: Named, resource: Named, actions: &[&'static str]) -> Asking {
     Asking {
         subject,
         resource,
@@ -44,12 +44,14 @@ fn drafting(kind: pb::PolicyKind, text: &str) -> Option<pb::PermissionDraft> {
 }
 
 impl Platform {
-    async fn test(
+    pub(super) async fn test(
         &mut self,
         writer: Named,
         asking: Asking,
     ) -> Result<pb::TestPermissionsResponse, Status> {
         let request = self.request(pb::TestPermissionsRequest {
+            actor: self.bot(),
+            askers: self.askers(),
             writer: subject(writer),
             org: ACME.to_owned(),
             subject: subject(asking.subject),

@@ -39,6 +39,9 @@ type Card struct {
 // latest first. Who does not answer for the bot reads that it waits and
 // for whom, and no argument (ADR-0477 decision 8).
 func (a *Asks) Cards(ctx context.Context, org, person grn.GRN, l CardListing) ([]Card, error) {
+	if a.conns == nil {
+		return nil, nil
+	}
 	turns, err := a.store.Cards(ctx, org, person, l)
 	if err != nil {
 		return nil, err
