@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam-server/platform/internal/bot"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -117,7 +116,7 @@ func TestBotAccessToken_DeletingTheBotTakesItsTokens(t *testing.T) {
 	_, err := f.bots.ResolveAccessToken(ctx, token.Hash())
 	require.NoError(t, err)
 
-	require.NoError(t, deleteOrg(ctx, orgpg.New(f.p), orgRootGRN("acme")))
+	require.NoError(t, deleteOrg(ctx, orgsOn(f.p), orgRootGRN("acme")))
 
 	_, err = f.bots.ResolveAccessToken(ctx, token.Hash())
 	assert.ErrorIs(t, err, bot.ErrAccessTokenInvalid)

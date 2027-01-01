@@ -16,7 +16,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/operator"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -197,7 +196,7 @@ func (s *executionStack) botRows(t *testing.T) map[string]int {
 func (s *executionStack) removeMember(t *testing.T, id string) {
 	t.Helper()
 	g := grn.New(grn.RootOwner, user.ServiceType, id)
-	require.NoError(t, orgpg.New(s.pool).RemoveMember(context.Background(), s.acme, g, ""))
+	require.NoError(t, orgsOn(s.pool).RemoveMember(context.Background(), s.acme, g, ""))
 }
 
 // failing makes every insert into table fail until the returned func

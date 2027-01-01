@@ -20,7 +20,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/message"
 	messagepg "github.com/garamsh/garam-server/platform/internal/message/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -314,7 +313,7 @@ func entryTo(recipient grn.GRN, key, createdAt string) string {
 func TestOutbox_TheRouteRefusesWithoutItsContractOrCreationInstantBeforeAnyWrite(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	key := make([]byte, ca.KeySize)
 	_, err := rand.Read(key)
 	require.NoError(t, err)

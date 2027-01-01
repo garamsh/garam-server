@@ -115,7 +115,7 @@ func newLockedOrg(t *testing.T) lockedOrg {
 	t.Helper()
 	ctx := context.Background()
 	p := pool(t)
-	w := lockedOrg{pool: p, store: orgpg.New(p), org: grn.Org("acme")}
+	w := lockedOrg{pool: p, store: orgsOn(p), org: grn.Org("acme")}
 	for name, g := range map[string]*grn.GRN{"ada": &w.owner, "ben": &w.member, "cho": &w.newcomer} {
 		*g = grn.New(grn.RootOwner, user.ServiceType, name)
 		require.NoError(t, userpg.New(p).Create(ctx, user.New(*g, name)))

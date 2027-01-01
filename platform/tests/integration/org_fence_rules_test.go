@@ -17,7 +17,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/mail"
 	mailpg "github.com/garamsh/garam-server/platform/internal/mail/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
@@ -157,7 +156,7 @@ func TestOrgFence_ATeamIsNotDeletedByWhoLostTheRightWhileAKeyWasFetched(t *testi
 			if demoted {
 				keys.then = func() {
 					keys.then = nil
-					_, err := orgpg.New(w.pool).SetMemberRole(ctx, w.org, w.admin, org.RoleMember, "")
+					_, err := orgsOn(w.pool).SetMemberRole(ctx, w.org, w.admin, org.RoleMember, "")
 					require.NoError(t, err)
 					w.carry(t)
 				}

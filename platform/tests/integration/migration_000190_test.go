@@ -16,7 +16,6 @@ import (
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
 	orgeventpg "github.com/garamsh/garam-server/platform/internal/orgevent/postgres"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
@@ -108,7 +107,7 @@ func TestMigration000190_AnIdentifierIsOneBots(t *testing.T) {
 	s, regs := botpg.New(p, plainKeySpace(t, p)), registrationpg.New(p, plainKeySpace(t, p))
 	signing, _ := newKey(t)
 	issuer, err := identity.NewIssuer(issuerURL, signing, nil, time.Now,
-		identity.WithBotOwners(regs, orgpg.New(p), postgres.New(p)), identity.WithPlacedBots(s), identity.WithRuns(botrunpg.New(p)))
+		identity.WithBotOwners(regs, orgsOn(p), postgres.New(p)), identity.WithPlacedBots(s), identity.WithRuns(botrunpg.New(p)))
 	require.NoError(t, err)
 	for _, id := range []string{registered, drawn} {
 		_, err = s.BotPlace(ctx, botOf(id))

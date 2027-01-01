@@ -17,7 +17,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -100,7 +99,7 @@ func TestPlatformApp_ExchangeRefusesWhatIsNotTheInstallationsOwnAssertion(t *tes
 
 	status, body = ask(s.machine, "", identity.AudiencePolicy)
 	require.Equal(t, http.StatusOK, status, "the control: the installation is live before its organization goes: "+body)
-	require.NoError(t, deleteOrg(t.Context(), orgpg.New(s.pool), orgRootGRN(s.globex)))
+	require.NoError(t, deleteOrg(t.Context(), orgsOn(s.pool), orgRootGRN(s.globex)))
 	assert.Equal(t, 0, countRows(t, s.pool, "SELECT count(*) FROM installations WHERE grn = $1", s.testAppID.String()),
 		"the organization's deletion removes its installations")
 	status, body = ask(s.machine, "", identity.AudiencePolicy)
@@ -188,7 +187,7 @@ func TestPlatformApp_CreateOrgWritesTheAutomaticInstallations(t *testing.T) {
 	p := pool(t)
 	addTestApp(t, p)
 	created := orgRootGRN("fresh")
-	require.NoError(t, orgpg.New(p).CreateOrg(t.Context(), org.NewOrganization(created, "fresh")))
+	require.NoError(t, orgsOn(p).CreateOrg(t.Context(), org.NewOrganization(created, "fresh")))
 
 	for _, slug := range []string{testAppSlug, codehubSlug} {
 		assert.Equal(t, 1, countRows(t, p, "SELECT count(*) FROM installations WHERE grn = $1 AND org_grn = $2",
@@ -207,7 +206,7 @@ func TestPlatformApp_ARevokedInstallationExchangesNothingUntilReissued(t *testin
 	s := newIssuerStack(t)
 	ctx := t.Context()
 	records := apppg.New(s.pool)
-	require.NoError(t, orgpg.New(s.pool).CreateOrg(ctx, org.NewOrganization(orgRootGRN("initech"), "initech")))
+	require.NoError(t, orgsOn(s.pool).CreateOrg(ctx, org.NewOrganization(orgRootGRN("initech"), "initech")))
 	held := func(id grn.GRN) int {
 		return countRows(t, s.pool,
 			"SELECT count(*) FROM policy_entity_state('Iam::Installation', $1), unnest(operations) AS o WHERE o = 'iam:message.send'",

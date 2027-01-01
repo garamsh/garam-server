@@ -41,7 +41,7 @@ func mailSetup(t *testing.T) (*pgxpool.Pool, *orgpg.Store, grn.GRN, func(string)
 	p := pool(t)
 	ctx := context.Background()
 	users := userpg.New(p)
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	newUser := func(id string) grn.GRN {
 		g := grn.New(grn.RootOwner, user.ServiceType, id)
 		require.NoError(t, users.Create(ctx, user.New(g, id)))

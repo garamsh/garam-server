@@ -33,7 +33,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
@@ -119,7 +118,7 @@ func newFencedOrg(t *testing.T) *fencedOrg {
 	w := &fencedOrg{lockedOrg: newLockedOrg(t)}
 	// The connections say who acts, as the server's do.
 	w.pool = connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), func(cfg *pgxpool.Config) { cfg.PrepareConn = orgchange.Prepare })
-	w.store = orgpg.New(w.pool)
+	w.store = orgsOn(w.pool)
 	for name, g := range map[string]*grn.GRN{"bea": &w.admin, "dee": &w.apart, "eve": &w.resting} {
 		*g = grn.New(grn.RootOwner, user.ServiceType, name)
 		require.NoError(t, userpg.New(w.pool).Create(ctx, user.New(*g, name)))
@@ -175,6 +174,7 @@ func newFencedOrg(t *testing.T) *fencedOrg {
 		WithConnections(w.connections.service).
 		WithSeats(w.seats).
 		WithCowork(w.skills).
+		WithErasing(erasuresOn(w.pool)).
 		WithSkills(w.skills).
 		WithServices(orgservicepg.New(w.pool)).
 		WithTasks(taskpg.New(keySpace(t, w.pool).Scoped(seal.Tasks))).

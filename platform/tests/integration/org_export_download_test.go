@@ -28,7 +28,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgexport"
 	orgexportpg "github.com/garamsh/garam-server/platform/internal/orgexport/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seal"
@@ -358,7 +357,7 @@ func TestOrgExport_OverItsRoutes(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, authnpg.NewSessionStore(w.pool).Create(ctx, token, authn.NewSession(w.owner, time.Hour)))
 	exports := orgexport.NewService(orgexportpg.New(strict, keySpace(t, strict).Scoped(seal.Exports)), store, nil, exportRoom, exportPace)
-	srv := api.NewServer(userpg.New(strict), orgpg.New(strict), botpg.NewExecutionStore(strict), operatorpg.New(strict), nil,
+	srv := api.NewServer(userpg.New(strict), orgsOn(strict), botpg.NewExecutionStore(strict), operatorpg.New(strict), nil,
 		authnpg.NewSessionStore(strict), nil, nil, nil, nil, newCurrentDecisions(strict),
 		cli.NewAuthorityService(strict, newCurrentDecisions(strict)),
 		api.Config{SessionTTL: time.Hour, TokenURL: "https://machine.garam.test/oauth/token"}).

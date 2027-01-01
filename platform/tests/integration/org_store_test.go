@@ -12,7 +12,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/errorx"
@@ -22,7 +21,7 @@ import (
 func TestOrgStore_RoundTripWithCascade(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := orgpg.New(p)
+	s := orgsOn(p)
 	orgGRN := grnOf("org", "acme")
 
 	require.NoError(t, s.CreateOrg(ctx, org.NewOrganization(orgGRN, "acme")))
@@ -106,7 +105,7 @@ func TestOrgStore_RoundTripWithCascade(t *testing.T) {
 func TestOrgStore_GroupAndProjectSurrenderTheirPolicies(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := orgpg.New(p)
+	s := orgsOn(p)
 	orgGRN := grnOf("org", "acme")
 	require.NoError(t, s.CreateOrg(ctx, org.NewOrganization(orgGRN, "acme")))
 
@@ -145,7 +144,7 @@ func TestOrgStore_GroupAndProjectSurrenderTheirPolicies(t *testing.T) {
 // read back by the same store.
 func TestOrgStore_OrgGroupAndProjectSurrenderTheirTimestamps(t *testing.T) {
 	ctx := context.Background()
-	s := orgpg.New(pool(t))
+	s := orgsOn(pool(t))
 
 	orgGRN := grnOf("org", "acme")
 	groupGRN := grnOf("group", "eng")
@@ -188,7 +187,7 @@ func TestOrgStore_OrgGroupAndProjectSurrenderTheirTimestamps(t *testing.T) {
 func TestOrgStore_Membership(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := orgpg.New(p)
+	s := orgsOn(p)
 	orgGRN := grnOf("org", "acme")
 	userGRN := grnOf("user", "ada")
 
@@ -228,7 +227,7 @@ func TestOrgStore_Membership(t *testing.T) {
 func TestOrgStore_InvitationLifecycle(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := orgpg.New(p)
+	s := orgsOn(p)
 	orgGRN := grnOf("org", "acme")
 	owner := grnOf("user", "ada")
 	invitee := grnOf("user", "bob")
@@ -289,7 +288,7 @@ func TestOrgStore_InvitationLifecycle(t *testing.T) {
 func TestOrgStore_AcceptInvitationSpendsNothingItCannotJoin(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := orgpg.New(p)
+	s := orgsOn(p)
 	orgGRN := grnOf("org", "acme")
 	owner := grnOf("user", "ada")
 	member := grnOf("user", "bob")
@@ -334,7 +333,7 @@ func TestOrgStore_AcceptInvitationSpendsNothingItCannotJoin(t *testing.T) {
 func TestOrgStore_InvitationClaimIsReleasedOrCompletedOnlyByItsHolder(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := orgpg.New(p)
+	s := orgsOn(p)
 	orgGRN := grnOf("org", "acme")
 	owner := grnOf("user", "ada")
 	invitee := grnOf("user", "bob")
@@ -414,7 +413,7 @@ func TestOrgStore_InvitationClaimIsReleasedOrCompletedOnlyByItsHolder(t *testing
 func TestOrgStore_AClaimThatLosesARaceIsRefusedAsSpent(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := orgpg.New(p)
+	s := orgsOn(p)
 	orgGRN := grnOf("org", "acme")
 	owner := grnOf("user", "ada")
 	require.NoError(t, userpg.New(p).Create(ctx, user.New(owner, "ada")))
@@ -486,7 +485,7 @@ func TestOrgStore_AClaimThatLosesARaceIsRefusedAsSpent(t *testing.T) {
 func TestOrgStore_CreateInvitationPrunesExpiredPending(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := orgpg.New(p)
+	s := orgsOn(p)
 	orgGRN := grnOf("org", "acme")
 	owner := grnOf("user", "ada")
 	invitee := grnOf("user", "bob")
@@ -540,7 +539,7 @@ func TestOrgStore_CreateInvitationPrunesExpiredPending(t *testing.T) {
 // decide the result instead of the fixture's size.
 func TestOrgStore_ListOrgsPagesEveryOrg(t *testing.T) {
 	ctx := context.Background()
-	s := orgpg.New(pool(t))
+	s := orgsOn(pool(t))
 	acme, globex := orgRootGRN("acme"), orgRootGRN("globex")
 
 	acmeOrg := org.NewOrganization(acme, "acme")
@@ -575,7 +574,7 @@ func TestOrgStore_ListOrgsPagesEveryOrg(t *testing.T) {
 func TestOrgStore_GroupQueriesStayInsideTheirGroupAndOrg(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := orgpg.New(p).WithKeys(keySpace(t, p))
+	s := orgsOn(p).WithKeys(keySpace(t, p))
 
 	acme, globex := orgRootGRN("acme"), orgRootGRN("globex")
 	require.NoError(t, s.CreateOrg(ctx, org.NewOrganization(acme, "acme")))
@@ -670,7 +669,7 @@ func TestOrgStore_GroupQueriesStayInsideTheirGroupAndOrg(t *testing.T) {
 func TestOrgStore_ProjectQueriesStayInsideTheirProjectAndOrg(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := orgpg.New(p)
+	s := orgsOn(p)
 
 	acme, globex := orgRootGRN("acme"), orgRootGRN("globex")
 	require.NoError(t, s.CreateOrg(ctx, org.NewOrganization(acme, "acme")))
@@ -804,7 +803,7 @@ func grnsOf[T *org.Organization | *org.Group | *org.Project](items []T) []grn.GR
 func TestOrgStore_MembersStayInsideTheirOrg(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := orgpg.New(p)
+	s := orgsOn(p)
 
 	acme, globex := orgRootGRN("acme"), orgRootGRN("globex")
 	require.NoError(t, s.CreateOrg(ctx, org.NewOrganization(acme, "acme")))
