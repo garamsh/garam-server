@@ -3479,6 +3479,7 @@ ADRs:
   from its line; `listAccessLog` merges it with the policy service's
   writes and denials, by who, kind, result and period; supersedes 0471;
   amends 0201, 0241, 0382, 0392, 0393 and 0436; amended by 0475;
+  superseded in part by 0497;
   accepted, built in part
 - [0474](./adr/0474-the-garam-console-has-a-frame-of-its-own-and-is-in-english-until-a-person-chooses.md)
   — a console screen is drawn in a frame of its own, with a bar, a menu
@@ -3544,7 +3545,13 @@ ADRs:
   an owner's grant that has an end, with a line committed before each
   answer, and offered only where no person can open the root key or write
   to a database; what is in plaintext today is sealed first; amends 0379,
-  0385 and 0467; accepted, not built
+  0385 and 0467; added to by 0480; accepted, not built
+- [0480](./adr/0480-an-orders-words-stay-with-its-maker-as-who-placed-it-is-erased-and-every-copy-of-a-sealed-word-is-sealed.md)
+  — as an account is erased, what stays of its orders is sealed again
+  under the maker's key; the log of what is declared for clusters' bots is
+  sealed with the declarations, and an order's request and result, and the
+  item that carries them, with its messages; names and an order's files
+  are not; adds to 0479; accepted, built in part
 - [0485](./adr/0485-garams-slack-app-is-turned-on-for-a-company-once-a-workspace-of-garams-own-has-answered-what-slacks-documents-leave-out.md)
   — the Slack app's code merges before the answers of a real workspace;
   `slackApp` is for garam's own test organization until each is written,
@@ -3578,6 +3585,9 @@ ADRs:
   — `cowork_errand_reads` and `cowork_errand_pages` lose their foreign
   keys in the migration that adds the errands of tasks, and triggers
   delete and refuse what the keys did; amends 0467 decision 16;
+- [0497](./adr/0497-a-membership-change-passes-only-where-every-guardrail-is-on-its-parties-just-as-before.md)
+  — a change of who is in what passes only where each `forbid` that may
+  match a party is on them just as before; supersedes in part 0473;
   accepted, built
 - [0495](./adr/0495-a-mention-in-a-pages-body-is-asked-about-as-the-inbox-takes-it-and-a-share-tells-those-named-alone.md)
   — the reader of a body mention or a share is asked about as the event

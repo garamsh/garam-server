@@ -161,7 +161,7 @@ async fn a_write_takes_the_organization_before_its_policy(pool: PgPool) {
                             .begin(&org)
                             .await
                             .unwrap()
-                            .purge(&[], None)
+                            .purge(&[], None, &[])
                             .await
                             .unwrap();
                         assert!(left.is_empty(), "{left:?}");

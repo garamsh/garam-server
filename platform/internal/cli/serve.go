@@ -67,6 +67,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/photo"
 	photopg "github.com/garamsh/garam-server/platform/internal/photo/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
+	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	"github.com/garamsh/garam-server/platform/internal/presence"
 	presencepg "github.com/garamsh/garam-server/platform/internal/presence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/product"
@@ -256,7 +257,7 @@ func serveAPI(cmd *cobra.Command) error {
 	issuer, err := identityIssuer(sessions, obs.logger,
 		append(clients, identity.WithBotOwners(registrationpg.New(pool, nil), orgpg.New(pool), botrecordpg.New(pool)),
 			identity.WithDPoP(dpop.NewVerifier(dpoppg.New(pool), nil)),
-			identity.WithDevices(apppg.New(pool)), identity.WithPlacedBots(botpg.New(pool)),
+			identity.WithDevices(apppg.New(pool)), identity.WithPlacedBots(botpg.New(pool, documents)),
 			identity.WithErrands(documents), identity.WithTaskErrands(tasks), identity.WithRuns(botrunpg.New(pool)))...)
 	if err != nil {
 		return err
@@ -265,7 +266,7 @@ func serveAPI(cmd *cobra.Command) error {
 	// credentials, another what is declared on an instance and what it
 	// reports.
 	apps := apppg.New(pool)
-	bots := botpg.New(pool)
+	bots := botpg.New(pool, documents)
 	// A change of a bot's availability, written by the machine process,
 	// wakes the polls this one holds (ADR-0197).
 	availabilityWakes := bot.NewWakes()
@@ -438,6 +439,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithIdentity(issuer).
 		WithBotRuns(botrunpg.New(pool)).
 		WithPolicyRelay(countedRelay(relay, pool)).
+		WithMemberships(policyfeedpg.NewStore(pool)).
 		WithFence(fence).
 		WithApps(apps, apps, bots, bots, bots).
 		WithBotAvailability(bot.NewAvailabilityService(bots, apps, bot.AvailabilityConfig{Wakes: availabilityWakes})).
@@ -454,7 +456,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithChatWorks(chatpg.NewWorks(documents.Scoped(seal.Conversations), obs.logger), presence.Gather*2, presence.Beat, presence.Recheck).
 		WithOrgEvents(orgeventpg.New(pool, documents)).
 		WithPresence(presences).
-		WithContacts(contact.NewService(contactpg.New(pool)), operator.NewLimiter(operator.LimiterConfig{
+		WithContacts(contact.NewService(contactpg.New(pool, documents)), operator.NewLimiter(operator.LimiterConfig{
 			Limit: contact.SearchesAMinute, Window: time.Minute, MaxKeys: contactSearchersKept,
 		})).
 		WithMailbox(messagepg.New(pool, documents)).

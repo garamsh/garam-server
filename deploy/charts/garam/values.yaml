@@ -348,6 +348,13 @@ api:
   # docs/architecture/deployment-needs.md §Cowork root key, once no api
   # from before the sealing is left, and keeps it so.
   coworkSealing: false
+  # Whether what bots are told is written sealed (ADR-0479), by the api
+  # and the machine listener alike. It is read either way. Turn it on once
+  # no pod of a release that has no such value is left
+  # (docs/architecture/deployment-needs.md §Cowork root key, "What bots
+  # are told"). Before a `helm rollback` to such a release, set it to
+  # false and run `garam cowork unseal --words` to its end.
+  sealWords: false
   # The OpenBao or Vault Transit key every Cowork space key is wrapped
   # under (ADR-0379). Required: what a page says is always sealed, and
   # garam does not start without a root key. None of these carries a

@@ -383,6 +383,8 @@ either leaves out is refused as missing. */}}
             {{- end }}
             - name: GARAM_COWORK_SEALING
               value: {{ .Values.api.coworkSealing | quote }}
+            - name: GARAM_SEAL_WORDS
+              value: {{ .Values.api.sealWords | quote }}
           ports:
             - name: http
               containerPort: 8080

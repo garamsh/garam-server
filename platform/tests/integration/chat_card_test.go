@@ -102,7 +102,7 @@ func newCardWorld(t *testing.T, name string) cardWorld {
 	w.issuer, err = identity.NewIssuer(cardAudience, key, sessions, nil,
 		identity.WithDPoP(dpop.NewVerifier(dpoptest.NewStore(nil), nil)),
 		identity.WithBotOwners(registrationpg.New(w.pool, w.docs), orgpg.New(w.pool), botrecordpg.New(w.pool)),
-		identity.WithDevices(apppg.New(w.pool)), identity.WithPlacedBots(botpg.New(w.pool)), identity.WithRuns(botrunpg.New(w.pool)))
+		identity.WithDevices(apppg.New(w.pool)), identity.WithPlacedBots(botpg.New(w.pool, keySpace(t, w.pool))), identity.WithRuns(botrunpg.New(w.pool)))
 	require.NoError(t, err)
 	for _, who := range []grn.GRN{w.owner, w.sender, w.admin} {
 		token, err := authn.NewToken()
@@ -120,7 +120,7 @@ func newCardWorld(t *testing.T, name string) cardWorld {
 		WithChatCards(w.cards).
 		WithCowork(w.docs).
 		WithTasks(taskpg.New(keySpace(t, w.pool).Scoped(seal.Tasks))).
-		WithContacts(contact.NewService(contactpg.New(w.pool)), nil)
+		WithContacts(contact.NewService(contactpg.New(w.pool, keySpace(t, w.pool))), nil)
 	w.server = httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
 	}))
@@ -549,6 +549,8 @@ func (k noCardKeys) WithSpaceKeys(ctx context.Context, _ string, fn func(t pgx.T
 }
 
 type noKey struct{}
+
+func (noKey) SealsWords() bool { return true }
 
 var errNoCardKey = errorx.New(errorx.KindUnavailable, "no space key")
 

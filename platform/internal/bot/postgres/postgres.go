@@ -15,15 +15,19 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/bot/postgres/db"
 	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/seal"
+	"github.com/garamsh/garam-server/platform/internal/sealedtext"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// Store implements what is declared on an instance, what it reports
-// and the tokens its connector exchanges for its bots.
+// Store implements what is declared on an instance, which is sealed
+// under the space key of its organization, what it reports and the
+// tokens its connector exchanges for its bots.
 type Store struct {
 	pool     *pgxpool.Pool
 	q        *db.Queries
+	keys     sealedtext.KeySpace
 	ownHosts []string
 }
 
@@ -34,9 +38,10 @@ var (
 	_ bot.BotTokenStore    = (*Store)(nil)
 )
 
-// New constructs a Postgres-backed store.
-func New(pool *pgxpool.Pool) *Store {
-	return &Store{pool: pool, q: db.New(pool)}
+// New constructs a Postgres-backed store that seals and opens what is
+// declared with keys.
+func New(pool *pgxpool.Pool, keys sealedtext.KeySpace) *Store {
+	return &Store{pool: pool, q: db.New(pool), keys: keys}
 }
 
 // WithOwnHosts names garam's own hosts, which a Listed organization's
@@ -50,38 +55,43 @@ func (s *Store) WithOwnHosts(hosts []string) *Store {
 // the database's time, and commits what fn wrote. An instance no row
 // holds is missing.
 func (s *Store) inTx(ctx context.Context, g grn.GRN, missing error, fn func(q *db.Queries, now time.Time) error) error {
-	return s.inTxAfter(ctx, g, missing, func(pgx.Tx) error { return nil }, fn)
-}
-
-// declaring is inTx for a change of what is declared on g, which holds
-// the organization's lock before the instance's row (ADR-0473 decision
-// 7): what a declared bot has goes with its declaration.
-func (s *Store) declaring(ctx context.Context, g grn.GRN, missing error, fn func(q *db.Queries, now time.Time) error) error {
-	return s.inTxAfter(ctx, g, missing, func(tx pgx.Tx) error { return orgfencepg.Hold(ctx, tx, grn.Org(g.Organization)) }, fn)
-}
-
-// inTxAfter is inTx with first run before the instance's row is held.
-func (s *Store) inTxAfter(ctx context.Context, g grn.GRN, missing error, first func(tx pgx.Tx) error, fn func(q *db.Queries, now time.Time) error) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return errorx.Wrap(err, "begin", errorx.KindUnavailable)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if err := first(tx); err != nil {
-		return err
-	}
-	q := s.q.WithTx(tx)
-	decided, err := q.HoldInstance(ctx, g.String())
-	if err != nil {
-		return pgxerr.Classify(err, "hold instance", missing, nil)
-	}
-	if err := fn(q, decided.Time.UTC()); err != nil {
+	if err := s.holding(ctx, tx, g, missing, fn); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return errorx.Wrap(err, "commit", errorx.KindUnavailable)
 	}
 	return nil
+}
+
+// holding runs fn in tx with g's row held.
+func (s *Store) holding(ctx context.Context, tx pgx.Tx, g grn.GRN, missing error, fn func(q *db.Queries, now time.Time) error) error {
+	q := s.q.WithTx(tx)
+	decided, err := q.HoldInstance(ctx, g.String())
+	if err != nil {
+		return pgxerr.Classify(err, "hold instance", missing, nil)
+	}
+	return fn(q, decided.Time.UTC())
+}
+
+// declaring is inTx for a change of what is declared on g, which holds
+// the organization's lock before the instance's row (ADR-0473 decision
+// 7): what a declared bot has goes with its declaration. It runs fn with
+// the space keys, and again where a key had to be fetched, so fn sets
+// what it leaves outside it anew.
+func (s *Store) declaring(ctx context.Context, g grn.GRN, missing error, fn func(q *db.Queries, keys seal.Keys, now time.Time) error) error {
+	hold := orgfencepg.Holding(grn.Org(g.Organization))
+	return s.keys.WithSpaceKeys(ctx, "declare", func(tx pgx.Tx, keys seal.Keys) error {
+		if err := hold(ctx, tx); err != nil {
+			return err
+		}
+		return s.holding(ctx, tx, g, missing, func(q *db.Queries, now time.Time) error { return fn(q, keys, now) })
+	})
 }
 
 // storedGRN parses an instance's GRN the database holds, which its

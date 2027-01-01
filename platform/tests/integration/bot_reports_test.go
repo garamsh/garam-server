@@ -47,7 +47,7 @@ func objectNames(t *testing.T, s *botpg.Store, g grn.GRN) []string {
 func TestBotReports_TheReportAcceptedLastIsKept(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := botpg.New(p)
+	s := botpg.New(p, keySpace(t, p))
 	g := declarationRecords(t, p, 1)[0]
 	kept, err := s.LatestReport(ctx, g)
 	require.NoError(t, err)
@@ -76,7 +76,7 @@ func TestBotReports_TheReportAcceptedLastIsKept(t *testing.T) {
 func TestBotReports_AnIdentifierIsPlacedOnTheRecordHoldingIt(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := botpg.New(p)
+	s := botpg.New(p, keySpace(t, p))
 	records := declarationRecords(t, p, 2)
 	g, other := records[0], records[1]
 	for _, d := range []struct {
@@ -142,7 +142,7 @@ func TestInstanceContact_ATokenThatResolvesRecordsTheContact(t *testing.T) {
 func TestBotReports_ADeclarationOnANameTheReportShowsClusterOwnedIsRefused(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := botpg.New(p)
+	s := botpg.New(p, keySpace(t, p))
 	g := declarationRecords(t, p, 1)[0]
 	at := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 	require.NoError(t, s.KeepReport(ctx, g, clusterReport(at, "Bot", "mira")))

@@ -335,7 +335,7 @@ func TestDocumentAccess_AClustersBotIsHeldToThePageForItsOrganization(t *testing
 	ctx := context.Background()
 	device := instancesOf(t, w.pool, connectorIn(t, w.pool, "acme"), 1)[0]
 	const id = "decl-acme-reviewer"
-	_, _, err := botpg.New(w.pool).Declare(ctx, device, id, object(t, "reviewer"))
+	_, _, err := botpg.New(w.pool, keySpace(t, w.pool)).Declare(ctx, device, id, object(t, "reviewer"))
 	require.NoError(t, err)
 	placed := grn.New("acme", "bot", id)
 	// The world's own loop delivers the bot to the policy service.
@@ -392,7 +392,7 @@ func TestDocumentAccess_AClustersBotIsHeldToThePageForItsOrganization(t *testing
 	unmarked := connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), func(cfg *pgxpool.Config) {
 		cfg.ConnConfig.RuntimeParams["session_replication_role"] = "replica"
 	})
-	_, _, err = botpg.New(unmarked).Declare(ctx, device, "decl-acme-unheard", object(t, "unheard"))
+	_, _, err = botpg.New(unmarked, keySpace(t, unmarked)).Declare(ctx, device, "decl-acme-unheard", object(t, "unheard"))
 	require.NoError(t, err)
 	execSQL(t, w.pool, `INSERT INTO bot_identifiers (grn, kind) VALUES ('grn:acme/iam/bot/decl-acme-unheard', 'declared')`)
 	status, raw = w.asDelegated(identity.Delegation{
@@ -409,7 +409,7 @@ func TestDocumentAccess_AClustersBotIsHeldToThePageForItsOrganization(t *testing
 	require.NoError(t, err)
 	status, raw = w.asHolding(before, http.MethodGet, path, nil)
 	require.Equal(t, http.StatusOK, status, raw)
-	_, err = botpg.New(w.pool).Tombstone(ctx, device, id)
+	_, err = botpg.New(w.pool, keySpace(t, w.pool)).Tombstone(ctx, device, id)
 	require.NoError(t, err)
 	status, raw = w.asHolding(before, http.MethodGet, path, nil)
 	assert.Equal(t, http.StatusUnauthorized, status, raw)

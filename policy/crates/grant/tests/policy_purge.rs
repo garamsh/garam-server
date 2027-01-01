@@ -150,7 +150,7 @@ async fn a_purge_takes_every_policy_naming_the_entities_and_no_other(pool: PgPoo
         .begin(&org)
         .await
         .unwrap()
-        .purge(&[uid(INSTALLATION), uid(INSTANCE)], None)
+        .purge(&[uid(INSTALLATION), uid(INSTANCE)], None, &[])
         .await
         .unwrap();
 
@@ -184,7 +184,7 @@ async fn a_purge_takes_every_policy_naming_the_entities_and_no_other(pool: PgPoo
             .begin(&org)
             .await
             .unwrap()
-            .purge(&[uid(INSTALLATION)], None)
+            .purge(&[uid(INSTALLATION)], None, &[])
             .await
             .unwrap()
             .is_empty(),
@@ -220,7 +220,7 @@ async fn a_purge_reads_only_its_organizations_policies(pool: PgPool) {
         .begin(&OrgGrn::new(ACME))
         .await
         .unwrap()
-        .purge(&[uid(globex_installation)], None)
+        .purge(&[uid(globex_installation)], None, &[])
         .await
         .unwrap();
     assert!(purged.is_empty());
@@ -259,7 +259,7 @@ async fn a_purge_within_a_prefix_judges_only_the_policies_under_it(pool: PgPool)
         .begin(&org)
         .await
         .unwrap()
-        .purge(&[uid(INSTALLATION)], Some("install-"))
+        .purge(&[uid(INSTALLATION)], Some("install-"), &[])
         .await
         .unwrap();
     assert_eq!(purged, [earlier]);
@@ -268,8 +268,51 @@ async fn a_purge_within_a_prefix_judges_only_the_policies_under_it(pool: PgPool)
         .begin(&org)
         .await
         .unwrap()
-        .purge(&[uid(INSTALLATION)], None)
+        .purge(&[uid(INSTALLATION)], None, &[])
         .await
         .unwrap();
     assert_eq!(purged, [persons], "the control: without the prefix it goes");
+}
+
+/// What a purge may not take in passing: a guardrail that names what is
+/// deleted and is on somebody else. One on what is deleted goes with it,
+/// and so does every `permit`.
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn the_guardrails_that_only_name_what_is_deleted_are_told_apart(pool: PgPool) {
+    let world = World::new();
+    let store = store(pool);
+    let org = OrgGrn::new(ACME);
+    let guardrail = |source: &str| Body::guardrail(&world.engine, &org, source).unwrap();
+    let named = "grn:acme/iam/policy/named";
+    let on_it = "grn:acme/iam/policy/on-it";
+    let on_it_too = format!(
+        r#"forbid (principal == Iam::Installation::"{}", action == Iam::Action::"org.read", resource);"#,
+        INSTALLATION.1
+    );
+    for (grn, body) in [
+        (named, guardrail(&no_reading(INSTALLATION))),
+        (on_it, guardrail(&on_it_too)),
+    ] {
+        store
+            .begin(&org)
+            .await
+            .unwrap()
+            .create(policy(grn, body))
+            .await
+            .unwrap();
+    }
+
+    let mut write = store.begin(&org).await.unwrap();
+    let naming = write
+        .naming_forbids(&[uid(INSTALLATION)], None)
+        .await
+        .unwrap();
+    let told: Vec<&str> = naming.iter().map(|summary| summary.grn.as_str()).collect();
+    assert_eq!(told, [named]);
+    let purged = write
+        .purge(&[uid(INSTALLATION)], None, &naming)
+        .await
+        .unwrap();
+    assert_eq!(purged, [on_it], "the spared one stays");
 }

@@ -388,6 +388,9 @@ func (s *Server) GetOrgDeletionPreview(w http.ResponseWriter, r *http.Request, o
 			Operators:   operators,
 			Documents:   contents.Documents,
 			Files:       contents.Files,
+
+			Installations: &contents.Installations,
+			Instances:     &contents.Instances,
 		},
 	})
 }

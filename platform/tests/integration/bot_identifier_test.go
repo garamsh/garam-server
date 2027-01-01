@@ -22,7 +22,7 @@ import (
 func TestBotIdentifier_NamesOneBotOfItsOrganization(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "identone")
-	s := botpg.New(w.pool)
+	s := botpg.New(w.pool, keySpace(t, w.pool))
 	instance := instancesOf(t, w.pool, connectorIn(t, w.pool, w.org.Identifier), 1)[0]
 	registered, err := w.store.Request(ctx, w.org, w.owner, offer)
 	require.NoError(t, err)
@@ -87,7 +87,7 @@ func TestBotIdentifier_IsHeldByTheSchema(t *testing.T) {
 func TestBotIdentifier_IsTakenOnceByTwoWritesAtOnce(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "identtwice")
-	s := botpg.New(w.pool)
+	s := botpg.New(w.pool, keySpace(t, w.pool))
 	instances := instancesOf(t, w.pool, connectorIn(t, w.pool, w.org.Identifier), 2)
 	for round := range 20 {
 		id := "shared-" + string(rune('a'+round))
@@ -128,7 +128,7 @@ func TestBotIdentifier_IsTakenOnceByTwoWritesAtOnce(t *testing.T) {
 func TestBotIdentifier_LeavesADeclaredBotsLifeAsItWas(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "identlife")
-	s := botpg.New(w.pool)
+	s := botpg.New(w.pool, keySpace(t, w.pool))
 	instance := instancesOf(t, w.pool, connectorIn(t, w.pool, w.org.Identifier), 1)[0]
 	_, created, err := s.Declare(ctx, instance, "decl-first", object(t, "reviewer"))
 	require.NoError(t, err)
