@@ -21,9 +21,6 @@ func (s *Server) ConfirmTask(w http.ResponseWriter, r *http.Request, orgSlug api
 		return
 	}
 	c, by, err := s.taskWrite(r, orgSlug, org.ActionTaskWrite)
-	if err == nil && (by.Bot || delegatedPresented(r)) {
-		err = errorx.New(errorx.KindPermissionDenied, "a task is confirmed by a person's session alone")
-	}
 	if err != nil {
 		writeError(w, err)
 		return

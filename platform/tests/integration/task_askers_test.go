@@ -193,10 +193,29 @@ func TestTaskAskers_ABotsWriteIsForWhoAskedInItsRun(t *testing.T) {
 	assert.Equal(t, 2, rows)
 }
 
+// What an errand writes is asked for by its owner and its bot, whose
+// words they are.
+func TestTaskAskers_AnErrandsWriteIsForItsOwnerAndItsBot(t *testing.T) {
+	w := newAskedWorld(t, "askederrand")
+	on := w.run(w.made.ID, w.bob.ID)
+	errand := grnOf("registered-bot", "askederrand-desk").String()
+	writing := w.ada
+	writing.Under = &task.ErrandWord{Owner: w.ada.ID, Bot: errand, ID: uuid.NewString()}
+
+	w.retitle(writing, "Count the boxes")
+
+	assert.Equal(t, sorted(w.ada.ID, errand), w.kept())
+	who, _, _ := w.askers(on)
+	assert.Equal(t, sorted(w.ada.ID, w.bob.ID, errand), who)
+}
+
 func TestTaskAskers_AWriterWhoAskedIsNotKnownEndsTheRunsAtOnce(t *testing.T) {
 	w := newAskedWorld(t, "askedunknown")
 	w.made = w.move(t, w.ada, w.made, task.Step{Move: rules.MoveAssign, To: w.bot.ID})
-	for _, named := range []string{"", w.run("")} {
+	// A run of another bot says nothing of who asked this one.
+	others := w.run("", w.bob.ID)
+	execSQL(t, w.pool, `UPDATE bot_runs SET bot_grn = bot_grn || '-other' WHERE id = $1`, others)
+	for _, named := range []string{"", w.run(""), others} {
 		on := w.run(w.made.ID, w.ada.ID)
 		writing := w.bot
 		writing.Run = named
