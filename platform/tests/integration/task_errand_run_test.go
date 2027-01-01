@@ -174,3 +174,59 @@ func TestTaskErrandRuns_APagesErrandIsNoneOnceTheTasksAreTheBases(t *testing.T) 
 	status, out = h.mine("bob", http.MethodGet, "/"+copied, nil)
 	assert.Equal(t, http.StatusNotFound, status, "a task's errand before the move: %v, %s", out, task)
 }
+
+// errandState is the errand as bob reads it.
+func (h taskErrandHTTP) errandState(errand string) any {
+	h.t.Helper()
+	status, out := h.mine("bob", http.MethodGet, "/"+errand, nil)
+	require.Equal(h.t, http.StatusOK, status, out)
+	return out["state"]
+}
+
+func TestTaskErrandRuns_OnlyTheRunAtWorkEndsAndOnlyItsStoppedErrandBeginsAgain(t *testing.T) {
+	h := newTaskErrandHTTP(t)
+	_, errand := h.waiting()
+	status, out := h.mine("bob", http.MethodPost, "/"+errand+"/take", take(errandDesk, "a"))
+	require.Equal(t, http.StatusOK, status, out)
+	h.mine("bob", http.MethodPost, "/"+errand+"/end", map[string]any{"run": 2, "why": "failed"})
+	assert.Equal(t, "working", h.errandState(errand), "the end of another run")
+	h.mine("bob", http.MethodPost, "/"+errand+"/restart", map[string]any{"run": 1})
+	assert.Equal(t, "working", h.errandState(errand), "a run at work does not begin again")
+
+	var held string
+	require.NoError(t, h.db.QueryRow(context.Background(),
+		`SELECT session_id::text FROM task_errands WHERE id = $1`, errand).Scan(&held))
+	execSQL(t, h.db, `UPDATE task_errands SET session_id = $2 WHERE id = $1`, errand, uuid.NewString())
+	h.mine("bob", http.MethodPost, "/"+errand+"/end", map[string]any{"run": 1, "why": "failed"})
+	assert.Equal(t, "working", h.errandState(errand), "the end of another session's run")
+	execSQL(t, h.db, `UPDATE task_errands SET session_id = $2 WHERE id = $1`, errand, held)
+
+	status, out = h.mine("bob", http.MethodPost, "/"+errand+"/end", map[string]any{"run": 1, "why": "failed"})
+	require.Equal(t, http.StatusOK, status, out)
+	h.mine("bob", http.MethodPost, "/"+errand+"/restart", map[string]any{"run": 0})
+	assert.Equal(t, "stopped", h.errandState(errand), "a press made of an earlier run")
+
+	execSQL(t, h.db, `UPDATE personal_bots SET switched_off_at = now() WHERE grn = $1`, h.scout)
+	// Switching off ends an errand by itself; the press is refused too
+	// where that has not reached the row.
+	execSQL(t, h.db, `UPDATE task_errands SET state = 'stopped', over_why = NULL, stopped_why = 'failed'
+		WHERE id = $1`, errand)
+	status, out = h.mine("bob", http.MethodPost, "/"+errand+"/restart", map[string]any{"run": 1})
+	assert.Equal(t, http.StatusConflict, status, out)
+	assert.Equal(t, "stopped", h.errandState(errand))
+}
+
+func TestTaskErrandRuns_ABotSwitchedOffOrAnOwnerWhoMayNotWriteBeginsNoRun(t *testing.T) {
+	h := newTaskErrandHTTP(t)
+	_, errand := h.waiting()
+	execSQL(t, h.db, `UPDATE personal_bots SET switched_off_at = now() WHERE grn = $1`, h.scout)
+	execSQL(t, h.db, `UPDATE task_errands SET state = 'waiting', over_why = NULL WHERE id = $1`, errand)
+	status, out := h.mine("bob", http.MethodPost, "/"+errand+"/take", take(errandDesk, "a"))
+	assert.Equal(t, http.StatusConflict, status, out)
+	assert.Equal(t, "waiting", h.errandState(errand))
+	execSQL(t, h.db, `UPDATE personal_bots SET switched_off_at = NULL WHERE grn = $1`, h.scout)
+	h.decisions.forbid(h.bob, org.ActionTaskWrite)
+	status, out = h.mine("bob", http.MethodPost, "/"+errand+"/take", take(errandDesk, "a"))
+	assert.Equal(t, http.StatusForbidden, status, out)
+	assert.Equal(t, "waiting", h.errandState(errand))
+}
