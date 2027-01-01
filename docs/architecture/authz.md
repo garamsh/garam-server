@@ -885,6 +885,11 @@ of a project one of them holds a grant on, and the role links that name
 any of these. A worker's link takes the administrator's evidence. A
 seat's right that is a team or a project is givable only with the same.
 
+**Writing a skill's text or its switch asks the administrator's
+evidence** (ADR-0473 decision 4). Bots follow the text, so
+`applyOrgSkill`, `changeOrgSkill` and `addPublicSkill` ask it by role
+alone beside `iam:bot.configure`.
+
 **Repeating a request that waited out the bound is safe.** At the
 bound `Gate.AwaitMarks` answers 503 `change_not_applied` with the
 change stored. `putGroupGrant` stores the same row again and changes
@@ -1488,8 +1493,9 @@ alone**
 - Who gives a role, a place in a team or project that holds one, or a
   permit, is asked for it by role, a person as a bot. A role given to a
   team or project by a grant or by its `roles`, a place in one, and a
-  seat's right of a role, a team or a project ask those roles' evidence;
-  the rest is not built. Where a permit
+  seat's right of a role, a team or a project ask those roles' evidence,
+  and a skill's text or switch asks the administrator's; the rest is not
+  built. Where a permit
   names the team, or a machine's identity holds something, it is enough
   to be permitted that already. Who a guardrail is on, by its conditions
   as by its names, does not loosen it but by the owner's role.

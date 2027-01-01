@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
@@ -214,4 +215,44 @@ func TestSeatRights_ARightIsGivableByWhoHoldsItsEvidence(t *testing.T) {
 	assert.Equal(t, map[string]bool{
 		"admin-role": false, "member-role": true, "admin-team": false, "plain-team": true,
 	}, givable)
+}
+
+// ADR-0473 decision 4: bots follow a skill's text, so writing it or its
+// switch asks the evidence of the administrator's role beside the action
+// of configuring a bot.
+func TestSkills_ATextIsGivenByWhoHoldsTheAdministratorsRole(t *testing.T) {
+	m := newMemberFixture(t)
+	admin := grn.New("root", user.ServiceType, "admin-sub")
+	actions := []string{org.ActionBotConfigure, org.ActionDocumentRead, org.ActionDocumentWrite}
+	var perms []permission
+	for _, action := range actions {
+		perms = append(perms, permission{admin, action}, permission{m.memberG, action})
+	}
+	m.permitMore(perms...)
+	byRole := slices.Clone(m.perms)
+	m.decisions.ExpectedCalls = nil
+	// The member holds the administrator's evidence by a permit alone.
+	m.answers(func(q policydecision.Question) (bool, error) {
+		return slices.Contains(byRole, permission{q.Subject, q.Action}) ||
+			!q.WithoutPermits && q.Subject == m.memberG && q.Action == org.ActionOrgUpdate, nil
+	})
+	m.server.WithCowork(struct{ document.NodeStore }{}).WithSkills(&madeSkills{}).WithPublicSkills(neverRead())
+	base := "/orgs/" + m.slug + "/skills"
+	const id = "3f0c1a52-9d1e-4a7b-8f37-2c1e5b6a9d10"
+
+	// A body each route refuses past its gate, so nothing is written.
+	for _, call := range []struct{ method, path, body string }{
+		{"POST", base + "/" + id + "/versions", `{"pageVersion":0,"seen":0}`},
+		{"PATCH", base + "/" + id, `{}`},
+	} {
+		refused := m.do(t, call.method, call.path, call.body, m.member)
+		assert.Equal(t, http.StatusForbidden, refused.Code, "%s %s", call.method, refused.Body.String())
+		past := m.do(t, call.method, call.path, call.body, m.admin)
+		assert.Equal(t, http.StatusBadRequest, past.Code, "%s %s", call.method, past.Body.String())
+	}
+	public := publicSkillCalls[1]
+	refused := m.do(t, public.method, "/orgs/"+m.slug+public.path, public.body, m.member)
+	assert.Equal(t, http.StatusForbidden, refused.Code, refused.Body.String())
+	past := m.do(t, public.method, "/orgs/"+m.slug+public.path, public.body, m.admin)
+	assert.NotEqual(t, http.StatusForbidden, past.Code, past.Body.String())
 }
