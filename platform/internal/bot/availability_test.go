@@ -96,6 +96,7 @@ func TestJudge_TakesOnlyTheValuesSTA2Names(t *testing.T) {
 		{"the stop of a workspace for its egress, which release 0.11.0 names", available("EgressLimit", "False"), bot.AvailabilityFalse, bot.ReasonEgressLimit},
 		{"a bot its place queues for room on its cluster, which release 0.12.0 names", available("Queued", "False"), bot.AvailabilityFalse, bot.ReasonQueued},
 		{"a bot its place runs none of, which release 0.18.0 names", available("NotFromGaram", "False"), bot.AvailabilityFalse, bot.ReasonNotFromGaram},
+		{"a bot someone stopped, which release 0.20.0 names", available("Paused", "False"), bot.AvailabilityFalse, bot.ReasonPaused},
 		{"the stop of a workspace that filled its disk, which release 0.12.0 names", available("DiskFull", "False"), bot.AvailabilityFalse, bot.ReasonDiskFull},
 		{"a condition that is not an object", `{"conditions":[{"type":"Available","status":true}]}`, bot.AvailabilityUnknown, bot.ReasonUnrecognized},
 	} {
