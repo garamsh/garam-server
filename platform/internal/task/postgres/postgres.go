@@ -26,6 +26,9 @@ import (
 // Keys runs a transaction with the keys tasks are sealed under.
 type Keys interface {
 	WithPages(ctx context.Context, what string, fn func(t pgx.Tx, keys seal.PageKeys) error) error
+	// SnapshotPages is WithPages in a transaction that only reads, all
+	// of it at one instant.
+	SnapshotPages(ctx context.Context, what string, fn func(t pgx.Tx, keys seal.PageKeys) error) error
 }
 
 // Store implements task.Repository.
