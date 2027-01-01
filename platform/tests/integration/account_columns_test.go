@@ -194,6 +194,8 @@ task_questions: by_grn said
 tasks: head text
 org_changes: actor_grn owner_grn asked_by item member_grn made
 connections: account
+email_domains: connected_by
+email_connects: by_grn
 `
 
 // columnsOfNobody say nothing of a person: they name an organization, a
@@ -337,7 +339,7 @@ org_mail: org_grn
 org_marks: org_grn entity_type
 org_policy_writes: org_grn
 org_members: org_grn
-org_messages: org_grn
+org_messages: org_grn failure
 org_presence: org_grn
 org_services: org_grn name
 org_trust_policies: org_grn policy
@@ -382,6 +384,7 @@ org_changes: org_grn actor_kind operation event kind changed turn_start
     request_id
 connection_tools: org_grn name tools
 email_domains: org_grn name proof records state changes found
+email_connects: org_grn name
 email_org_states: org_grn digest_key_sealed
 email_addresses: org_grn kind name_sealed name_digest
 email_address_holders: org_grn bot_grn

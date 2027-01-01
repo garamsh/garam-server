@@ -70,7 +70,7 @@ func TestDecodeJSON_RefusesABodyThatDoesNotParse(t *testing.T) {
 	f := newFixture(t)
 	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
 	slug := createOrg(t, f, owner, "acme")
-	f.permit(permission{grn.New("root", user.ServiceType, "owner-sub"), org.ActionOrgUpdate})
+	f.permit(permission{grn.New("root", user.ServiceType, "owner-sub"), org.ActionOrgEdit})
 
 	rec := f.do(t, "PATCH", "/orgs/"+slug, `{"name":`, owner)
 	require.Equal(t, http.StatusBadRequest, rec.Code)
@@ -110,7 +110,7 @@ func TestDecodeJSON_AnswersABodyPastTheBoundWith413(t *testing.T) {
 	f := newFixture(t)
 	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
 	slug := createOrg(t, f, owner, "acme")
-	f.permit(permission{grn.New("root", user.ServiceType, "owner-sub"), org.ActionOrgUpdate})
+	f.permit(permission{grn.New("root", user.ServiceType, "owner-sub"), org.ActionOrgEdit})
 	const bound = 1024
 	handler := http.MaxBytesHandler(f.handler, bound)
 	send := func(body *countingReader) *httptest.ResponseRecorder {

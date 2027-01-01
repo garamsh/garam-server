@@ -187,7 +187,7 @@ func (s *Server) SetOrgService(w http.ResponseWriter, r *http.Request, orgSlug a
 		return
 	}
 	of := orgGRN(orgSlug)
-	if err := s.authorize(r, of, u, org.ActionOrgUpdate); err != nil {
+	if err := s.authorize(r, of, u, org.ActionOrgEdit); err != nil {
 		writeError(w, err)
 		return
 	}

@@ -754,6 +754,15 @@ type BotChatDelivery struct {
 	Turn BotChatTurn `json:"turn"`
 }
 
+// BotChatFailure What a turn's task failed for, where the bot can tell by the kind of its engine's error or its status, and never by its words. garam keeps it with the message, and refuses no reply for a reason it does not know. That of a `given` turn, which has no message, is not kept. A garam of before does not read it.
+type BotChatFailure struct {
+	// Alone True where the bot had said nothing before it failed: `body` is then an English sentence of the reason alone.
+	Alone bool `json:"alone"`
+
+	// Reason What stopped it, an open enumeration: `balanceEmpty` where the credit of the account the bot's model is paid from is spent, `credentialRefused` where the model's provider refused the key, and `usageLimit` where it takes no more requests for now.
+	Reason string `json:"reason"`
+}
+
 // BotChatForgetList defines model for BotChatForgetList.
 type BotChatForgetList struct {
 	Conversations []string `json:"conversations"`
@@ -794,6 +803,9 @@ type BotChatReplySubmission struct {
 
 	// ClaimId The `claim_id` the turn was handed out with.
 	ClaimId *string `json:"claim_id,omitempty"`
+
+	// Failure What a turn's task failed for, where the bot can tell by the kind of its engine's error or its status, and never by its words. garam keeps it with the message, and refuses no reply for a reason it does not know. That of a `given` turn, which has no message, is not kept. A garam of before does not read it.
+	Failure *BotChatFailure `json:"failure,omitempty"`
 
 	// Suggestion What the bot's harness suggests the person says next, one line of at most 500 bytes, of a turn that asked with `suggest`. It is what was said in a conversation: garam stores it nowhere, logs it nowhere and shows it to that person alone. A reply that names one no turn asked for is taken and the suggestion dropped.
 	Suggestion *string `json:"suggestion,omitempty"`

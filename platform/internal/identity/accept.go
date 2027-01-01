@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
+	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/signer"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -30,10 +30,10 @@ var ErrDelegationRefused = errorx.New(errorx.KindUnauthenticated, "identity: the
 var ErrInsufficientScope = errorx.NewWithCode(errorx.KindPermissionDenied, "insufficient_scope",
 	"identity: the token's scope does not name the action this route needs", nil)
 
-// RequireScope answers [ErrInsufficientScope] where scope does not name
-// action, and nil where it does.
+// RequireScope answers [ErrInsufficientScope] where scope does not
+// cover action ([org.Holds]), and nil where it does.
 func RequireScope(scope []string, action string) error {
-	if slices.Contains(scope, action) {
+	if org.Holds(scope, action) {
 		return nil
 	}
 	return ErrInsufficientScope

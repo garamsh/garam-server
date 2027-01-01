@@ -121,7 +121,9 @@ func TestExport_ARuleHasEachOfItsVersions(t *testing.T) {
 		Role: policyrelay.RoleAdmin, Scope: policyrelay.ScopeOrganization, Principal: grn.New("acme", "group", "eng"), Resource: grn.Org("acme"),
 	}}
 
-	rules, _ := export(t, &holding{versions: []policyrelay.ExportedVersion{versionOf("a", 1, link), versionOf("b", 1, permit), versionOf("b", 2, permit)}}, nil)
+	since := versionOf("b", 2, permit)
+	since.DividedActions = true
+	rules, _ := export(t, &holding{versions: []policyrelay.ExportedVersion{versionOf("a", 1, link), versionOf("b", 1, permit), since}}, nil)
 
 	require.Len(t, rules, 2)
 	assert.Equal(t, map[string]any{
@@ -129,10 +131,12 @@ func TestExport_ARuleHasEachOfItsVersions(t *testing.T) {
 		"createdAt": "2027-01-01T12:00:00Z", "updatedAt": "2027-01-01T13:00:00Z",
 		"versions": []any{map[string]any{
 			"version": 1.0, "createdAt": "2027-01-01T12:01:00Z", "createdBy": "grn:root/iam/user/ada",
-			"roleLink": map[string]any{"role": "admin", "scope": "organization", "principal": "grn:acme/iam/group/eng", "resource": "grn:root/iam/org/acme"},
+			"roleLink":       map[string]any{"role": "admin", "scope": "organization", "principal": "grn:acme/iam/group/eng", "resource": "grn:root/iam/org/acme"},
+			"dividedActions": false,
 		}},
 	}, rules[0])
-	assert.Len(t, rules[1]["versions"], 2)
+	require.Len(t, rules[1]["versions"], 2)
+	assert.Equal(t, true, rules[1]["versions"].([]any)[1].(map[string]any)["dividedActions"])
 }
 
 // TestExport_AnEmptyOrganizationHasBothFiles: a reader tells none from

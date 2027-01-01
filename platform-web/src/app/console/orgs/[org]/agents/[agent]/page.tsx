@@ -12,6 +12,7 @@ import {
   lookupAgentEvents,
   lookupAgents,
   lookupChatBots,
+  lookupFinishedTasks,
   lookupOperators,
   lookupStatuses,
   type FaceStatus,
@@ -66,6 +67,7 @@ import {
   accessDecisions,
   readAccess,
 } from "../../../../_components/your-access";
+import { workRead } from "../../work/_components/work-rows";
 import { ExecutionPanel } from "../_components/execution-panel";
 import { usableRoutes } from "../_components/harness-routes";
 import { BotEventsCard } from "./_components/bot-events-card";
@@ -80,6 +82,7 @@ import { BotScreen } from "./_components/bot-screen";
 import { BotSettings } from "./_components/bot-settings";
 import { BotStatusCard } from "./_components/bot-status-card";
 import { BotTools } from "./_components/bot-tools";
+import { FinishedTasks } from "./_components/finished-tasks";
 
 /** Head metadata for an agent's route; Next.js reads it by name. */
 export const metadata = CONSOLE_METADATA;
@@ -145,6 +148,7 @@ export default async function AgentPage({ params }: Params) {
     recordSettings,
     skills,
     may,
+    finished,
   ] = await Promise.all([
     getOrg(org),
     agentsRead,
@@ -158,6 +162,7 @@ export default async function AgentPage({ params }: Params) {
     recordSettingsRead,
     readSkills(org),
     checkPermissions(org, { post: { action: "iam:chat.post" } }),
+    lookupFinishedTasks(org, agent),
   ]);
 
   const fallback = <PageHeader title={t("agentPage.title")} />;
@@ -269,6 +274,10 @@ export default async function AgentPage({ params }: Params) {
     </div>
   );
 
+  const work = finished.status !== "missing" && (
+    <FinishedTasks org={org} bot={agent} read={workRead(org, finished)} t={t} />
+  );
+
   const tabs: DetailTab[] = [];
   if (reported) {
     tabs.push(
@@ -279,6 +288,7 @@ export default async function AgentPage({ params }: Params) {
           <div className="flex flex-col gap-4">
             <p className="text-muted-foreground">{origin(holder ?? null, t)}</p>
             {facts}
+            {work}
             <BotEventsCard
               events={events?.status === "ok" ? events.data : null}
               t={t}
@@ -315,11 +325,16 @@ export default async function AgentPage({ params }: Params) {
         ),
       },
     );
-  } else if (facts) {
+  } else if (facts || work) {
     tabs.push({
       value: "overview",
       label: t("agentPage.overview"),
-      content: facts,
+      content: (
+        <div className="flex flex-col gap-4">
+          {facts}
+          {work}
+        </div>
+      ),
     });
   }
   if (settings !== null || connectors?.status === "ok") {

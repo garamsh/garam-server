@@ -35,6 +35,7 @@ func TestGroupFlow_RoleEnforcement(t *testing.T) {
 		permission{ownerGRN, org.ActionGroupCreate},
 		permission{ownerGRN, org.ActionGroupRead},
 		permission{ownerGRN, org.ActionGroupUpdate},
+		permission{ownerGRN, org.ActionGroupGrant},
 		permission{ownerGRN, org.ActionGroupDelete},
 		permission{memberGRN, org.ActionGroupRead},
 	)
@@ -84,6 +85,7 @@ func TestNames_RefuseWhatNobodySees(t *testing.T) {
 	ownerGRN := grn.New("root", user.ServiceType, "owner-sub")
 	f.permit(
 		permission{ownerGRN, org.ActionGroupCreate}, permission{ownerGRN, org.ActionGroupUpdate},
+		permission{ownerGRN, org.ActionGroupGrant},
 		permission{ownerGRN, org.ActionProjectCreate}, permission{ownerGRN, org.ActionProjectUpdate},
 	)
 	group := createGroup(t, f, owner, slug, "eng")
@@ -187,6 +189,7 @@ func TestGroupRoles_AssignedOverHTTP(t *testing.T) {
 	f.permit(
 		permission{ownerGRN, org.ActionGroupCreate},
 		permission{ownerGRN, org.ActionGroupUpdate},
+		permission{ownerGRN, org.ActionGroupGrant},
 	)
 
 	rec := f.do(t, "POST", "/orgs/"+slug+"/groups", `{"name":"eng","roles":["admin"]}`, owner)
@@ -221,6 +224,7 @@ func TestGroupRoles_RejectUnknownRole(t *testing.T) {
 	f.permit(
 		permission{ownerGRN, org.ActionGroupCreate},
 		permission{ownerGRN, org.ActionGroupUpdate},
+		permission{ownerGRN, org.ActionGroupGrant},
 	)
 
 	// Each refusal is read against the same route taking a name

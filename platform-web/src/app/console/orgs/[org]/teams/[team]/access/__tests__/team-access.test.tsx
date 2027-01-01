@@ -133,7 +133,7 @@ describe("team permissions page (ADR-0363)", () => {
     recordGrantWrites();
     server.use(
       answerPermissionChecks((action) =>
-        action === "iam:policy.attach" ? "deny" : "allow",
+        action === "iam:group.grant" ? "deny" : "allow",
       ),
     );
     await openAccess();
