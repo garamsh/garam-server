@@ -1,0 +1,25 @@
+# Which accounts the api lets read as garam's staff.
+suite: garam's staff
+templates: ["*.yaml"]
+tests:
+  - it: names nobody by itself
+    values: [../ci/minimal-values.yaml]
+    template: api.yaml
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: GARAM_STAFF_READERS}
+          any: true
+  - it: names the accounts
+    values: [../ci/full-values.yaml]
+    set:
+      api.staffReaders: [grn:root/iam/user/usr-0, grn:root/iam/user/usr-1]
+    template: api.yaml
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GARAM_STAFF_READERS
+            value: "grn:root/iam/user/usr-0,grn:root/iam/user/usr-1"

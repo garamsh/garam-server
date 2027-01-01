@@ -1,0 +1,5 @@
+# Staff named by a string, which is no list of accounts.
+# expects: a list of account GRNs
+api:
+  sealWords: true
+  staffReaders: grn:root/iam/user/usr-0

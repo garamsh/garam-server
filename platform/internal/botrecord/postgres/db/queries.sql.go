@@ -115,13 +115,14 @@ func (q *Queries) DeletePersonalBot(ctx context.Context, arg DeletePersonalBotPa
 const exportSwitchOffs = `-- name: ExportSwitchOffs :many
 SELECT s.bot_grn AS key, json_build_object('bot', s.bot_grn, 'switchedOffAt', s.switched_off_at) AS value
 FROM bot_switch_offs s
-WHERE s.org_grn = $1 AND s.bot_grn > $2::text
-ORDER BY s.bot_grn LIMIT $3
+WHERE s.org_grn = $1 AND s.bot_grn > $2::text AND ($3::text = '' OR s.bot_grn = $3)
+ORDER BY s.bot_grn LIMIT $4
 `
 
 type ExportSwitchOffsParams struct {
 	OrgGrn string
 	After  string
+	Only   string
 	Most   int32
 }
 
@@ -134,7 +135,12 @@ type ExportSwitchOffsRow struct {
 // each row as the JSON it is there. Programs read these names
 // (orgexport.FormatVersion).
 func (q *Queries) ExportSwitchOffs(ctx context.Context, arg ExportSwitchOffsParams) ([]ExportSwitchOffsRow, error) {
-	rows, err := q.db.Query(ctx, exportSwitchOffs, arg.OrgGrn, arg.After, arg.Most)
+	rows, err := q.db.Query(ctx, exportSwitchOffs,
+		arg.OrgGrn,
+		arg.After,
+		arg.Only,
+		arg.Most,
+	)
 	if err != nil {
 		return nil, err
 	}

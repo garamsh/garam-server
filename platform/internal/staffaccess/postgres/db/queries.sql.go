@@ -22,6 +22,63 @@ func (q *Queries) BeingDeleted(ctx context.Context, orgGrn string) (bool, error)
 	return exists, err
 }
 
+const botsOf = `-- name: BotsOf :many
+SELECT m.member_grn AS grn, m.of_grn, coalesce(r.name, p.name, b.name, '')::text AS name
+FROM (SELECT g.member_grn, g.group_grn AS of_grn FROM group_members g WHERE g.group_grn = ANY($1::text[])
+      UNION ALL SELECT j.member_grn, j.project_grn FROM project_members j WHERE j.project_grn = ANY($1::text[])) m
+LEFT JOIN registered_bots r ON r.grn = m.member_grn AND r.org_grn = $2::text AND r.state = 'active'
+LEFT JOIN placed_bots p ON p.grn = m.member_grn AND p.org_grn = $2::text
+LEFT JOIN bots b ON b.grn = m.member_grn AND b.org_grn = $2::text
+WHERE m.member_grn > $3::text AND ($4::text = '' OR m.member_grn = $4)
+  AND (p.grn IS NOT NULL OR b.grn IS NOT NULL
+       OR r.grn IS NOT NULL AND NOT principal_suspended($2::text, r.grn) AND (EXISTS (SELECT 1 FROM group_members o WHERE o.group_grn = m.of_grn AND o.member_grn = r.owner_grn)
+           OR EXISTS (SELECT 1 FROM project_members o WHERE o.project_grn = m.of_grn AND o.member_grn = r.owner_grn)))
+ORDER BY m.member_grn, m.of_grn LIMIT $5
+`
+
+type BotsOfParams struct {
+	Things []string
+	OrgGrn string
+	After  string
+	Only   string
+	Most   int32
+}
+
+type BotsOfRow struct {
+	Grn   string
+	OfGrn string
+	Name  string
+}
+
+// BotsOf answers the bots that stand in teams and projects, or only one,
+// by GRN. A registered one stands where its owner does too and is not
+// suspended, as the policy has it (policy_entity_state).
+func (q *Queries) BotsOf(ctx context.Context, arg BotsOfParams) ([]BotsOfRow, error) {
+	rows, err := q.db.Query(ctx, botsOf,
+		arg.Things,
+		arg.OrgGrn,
+		arg.After,
+		arg.Only,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BotsOfRow
+	for rows.Next() {
+		var i BotsOfRow
+		if err := rows.Scan(&i.Grn, &i.OfGrn, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const end = `-- name: End :exec
 UPDATE staff_grants SET ended_at = least(clock_timestamp(), ends_at), ended_by = $1::text
 WHERE org_grn = $2 AND id = $3 AND ended_at IS NULL
@@ -36,6 +93,37 @@ type EndParams struct {
 func (q *Queries) End(ctx context.Context, arg EndParams) error {
 	_, err := q.db.Exec(ctx, end, arg.EndedBy, arg.OrgGrn, arg.ID)
 	return err
+}
+
+const endEvery = `-- name: EndEvery :many
+UPDATE staff_grants SET ended_at = least(clock_timestamp(), ends_at)
+WHERE ended_at IS NULL AND ends_at > clock_timestamp()
+RETURNING id, org_grn
+`
+
+type EndEveryRow struct {
+	ID     pgtype.UUID
+	OrgGrn string
+}
+
+func (q *Queries) EndEvery(ctx context.Context) ([]EndEveryRow, error) {
+	rows, err := q.db.Query(ctx, endEvery)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EndEveryRow
+	for rows.Next() {
+		var i EndEveryRow
+		if err := rows.Scan(&i.ID, &i.OrgGrn); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const exportGrants = `-- name: ExportGrants :many
@@ -253,6 +341,41 @@ func (q *Queries) InsertScopes(ctx context.Context, arg InsertScopesParams) (int
 	return result.RowsAffected(), nil
 }
 
+const keep = `-- name: Keep :execrows
+INSERT INTO staff_reads (org_grn, grant_id, staff_grn, staff_name, item_grn, kind, listed)
+SELECT g.org_grn, g.id, $1, $2, $3, $4, $5::int
+FROM staff_grants g
+WHERE g.org_grn = $6 AND g.id = $7 AND g.ended_at IS NULL AND g.ends_at > clock_timestamp()
+FOR SHARE OF g
+`
+
+type KeepParams struct {
+	StaffGrn  string
+	StaffName string
+	ItemGrn   string
+	Kind      string
+	Listed    pgtype.Int4
+	OrgGrn    string
+	GrantID   pgtype.UUID
+}
+
+// Keep writes a line while its grant stands, which it holds as it is.
+func (q *Queries) Keep(ctx context.Context, arg KeepParams) (int64, error) {
+	result, err := q.db.Exec(ctx, keep,
+		arg.StaffGrn,
+		arg.StaffName,
+		arg.ItemGrn,
+		arg.Kind,
+		arg.Listed,
+		arg.OrgGrn,
+		arg.GrantID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const list = `-- name: List :many
 SELECT id, allowed_by, ended_by, started_at, ends_at, ended_at, reason, key_version,
     (ended_at IS NULL AND ends_at > clock_timestamp())::boolean AS active
@@ -305,6 +428,53 @@ func (q *Queries) List(ctx context.Context, arg ListParams) ([]ListRow, error) {
 			&i.Reason,
 			&i.KeyVersion,
 			&i.Active,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const opened = `-- name: Opened :many
+SELECT g.id, g.ends_at, s.thing_grn, s.opens, coalesce(t.name, p.name, '')::text AS name
+FROM staff_grants g JOIN staff_grant_scopes s ON s.grant_id = g.id
+LEFT JOIN groups t ON t.grn = s.thing_grn AND t.org_grn = g.org_grn AND t.created_at <= g.started_at
+LEFT JOIN projects p ON p.grn = s.thing_grn AND p.org_grn = g.org_grn AND p.created_at <= g.started_at
+WHERE g.org_grn = $1 AND g.ended_at IS NULL AND g.ends_at > clock_timestamp()
+  AND NOT EXISTS (SELECT 1 FROM org_deletions d WHERE d.org_grn = g.org_grn AND d.expires_at > now())
+  AND (s.opens = 'task' OR t.grn IS NOT NULL OR p.grn IS NOT NULL)
+ORDER BY g.started_at, g.id, s.thing_grn, s.opens
+`
+
+type OpenedRow struct {
+	ID       pgtype.UUID
+	EndsAt   pgtype.Timestamptz
+	ThingGrn string
+	Opens    string
+	Name     string
+}
+
+// Opened answers what the grants of an organization open now. A team or
+// a project that was made after the grant is another one by its name.
+func (q *Queries) Opened(ctx context.Context, orgGrn string) ([]OpenedRow, error) {
+	rows, err := q.db.Query(ctx, opened, orgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OpenedRow
+	for rows.Next() {
+		var i OpenedRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EndsAt,
+			&i.ThingGrn,
+			&i.Opens,
+			&i.Name,
 		); err != nil {
 			return nil, err
 		}

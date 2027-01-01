@@ -134,7 +134,8 @@ second pod of a workload stays Pending under `DoNotSchedule`. And a
 of `serve api` and `serve machine` is at the pgx default (ADR-0178 item
 7), the policy service's is 16 connections, each holds its own pool
 against each of its replicas, and the figure is the deployment's, not
-measured here.
+measured here. Where `api.staffReaders` is set, each `serve api` process
+holds up to 4 connections more.
 
 ## Choosing a release name
 
@@ -994,6 +995,13 @@ pod of an earlier one, which may have the value too, reads a sealed order
 as missing. Both are read either way, and turning it on is a rolling
 deploy. Once it was on, `garam cowork unseal --words` runs to its end
 before any `helm rollback` to such a release.
+
+`api.staffReaders` lists the accounts that are garam's staff, who read
+what an owner allows (ADR-0479). Empty, there is none. It is refused at
+render without `api.sealWords`, and the api does not start with it while a
+row is in plaintext. Nobody is named before the list of
+`docs/architecture/deployment-needs.md` §Garam staff access is gone
+through.
 
 What the operator creates in OpenBao, the policy text and the auth role
 among them, and how the root key is rotated and the pages unsealed, are

@@ -299,9 +299,10 @@ type Restorer interface {
 	// Restored reads the database for a Plan.
 	Restored(ctx context.Context, environment string) (Restored, error)
 	// Restore does what p says short of erasing: the accounts of Erase are
-	// due with no way back. It then ends every sign-in, of bots too, and
-	// takes every app connection, since one ended after the backup would
-	// be good again. No account may be in use meanwhile.
+	// due with no way back. It then ends every sign-in, of bots too, takes
+	// every app connection and ends what garam's staff are allowed to
+	// read, since one ended after the backup would be good again. No
+	// account may be in use meanwhile.
 	Restore(ctx context.Context, p Plan) error
 	// Carried has the database keep that l was restored into it to the end.
 	Carried(ctx context.Context, l Ledger) error

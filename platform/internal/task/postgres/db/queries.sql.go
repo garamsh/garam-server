@@ -3375,6 +3375,45 @@ func (q *Queries) SeatParty(ctx context.Context, arg SeatPartyParams) (SeatParty
 	return i, err
 }
 
+const seeTask = `-- name: SeeTask :one
+SELECT version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside FROM tasks
+WHERE org_grn = $1 AND id = $2
+`
+
+type SeeTaskParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+type SeeTaskRow struct {
+	Version    int64
+	MadeAt     pgtype.Timestamptz
+	MovedAt    pgtype.Timestamptz
+	DoneAt     pgtype.Timestamptz
+	Head       []byte
+	Text       []byte
+	KeyVersion int32
+	Outside    bool
+}
+
+// ShareTask where the transaction reads at one instant, which needs no
+// hold.
+func (q *Queries) SeeTask(ctx context.Context, arg SeeTaskParams) (SeeTaskRow, error) {
+	row := q.db.QueryRow(ctx, seeTask, arg.OrgGrn, arg.ID)
+	var i SeeTaskRow
+	err := row.Scan(
+		&i.Version,
+		&i.MadeAt,
+		&i.MovedAt,
+		&i.DoneAt,
+		&i.Head,
+		&i.Text,
+		&i.KeyVersion,
+		&i.Outside,
+	)
+	return i, err
+}
+
 const shareTask = `-- name: ShareTask :one
 SELECT version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside FROM tasks
 WHERE org_grn = $1 AND id = $2 FOR SHARE

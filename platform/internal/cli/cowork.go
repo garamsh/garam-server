@@ -51,7 +51,7 @@ func newCoworkCommand() *cobra.Command {
 			"server runs with GARAM_SEAL_WORDS off from then on, and every " +
 			"`garam serve machine` is stopped too while this runs.",
 		Args: cobra.NoArgs,
-		RunE: withCowork(func(ctx context.Context, out io.Writer, store *documentpg.Store) error {
+		RunE: refusedWithStaff(withCowork(func(ctx context.Context, out io.Writer, store *documentpg.Store) error {
 			if messages {
 				if err := store.UnsealMessages(ctx); err != nil {
 					return err
@@ -71,7 +71,7 @@ func newCoworkCommand() *cobra.Command {
 			}
 			_, err := fmt.Fprintln(out, "every cowork row but those of files in the store is in plaintext; tasks have no plaintext form and are left sealed")
 			return err
-		}),
+		})),
 	}
 	unseal.Flags().BoolVar(&messages, "messages", false, "write back only what people and bots write to one another")
 	unseal.Flags().BoolVar(&words, "words", false, "write back only what bots are told and the words of an order")

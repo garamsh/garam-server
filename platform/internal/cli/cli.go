@@ -110,6 +110,13 @@
 //	                       company's data (default false, ADR-0479).
 //	                       What was prepared is deleted at its time
 //	                       either way
+//	GARAM_STAFF_READERS    the GRNs, with commas between them, of the
+//	                       accounts that are garam's staff, who read what
+//	                       an owner allowed (optional for serve api, and
+//	                       read by garam cowork; ADR-0479). Unset, they
+//	                       have no route and no owner is offered it. serve
+//	                       api does not start with it while a row is in
+//	                       plaintext, and garam cowork unseal is refused
 //	GARAM_PLUGIN_REGISTRY_CREDENTIAL_KEY_FILE  hex-encoded key the
 //	                       organizations' plugin registry credentials
 //	                       are sealed under, readable by its owner alone
@@ -394,6 +401,9 @@ const (
 	// envRemoteDevices serves the routes of a person's devices
 	// (ADR-0447), to everyone or to the accounts it names.
 	envRemoteDevices envName = "GARAM_REMOTE_DEVICES"
+	// envStaffReaders names the accounts that are garam's staff (ADR-0479
+	// decision 9).
+	envStaffReaders envName = "GARAM_STAFF_READERS"
 	// envPhotoUploads takes a person's new photo (ADR-0457).
 	envPhotoUploads            envName = "GARAM_PHOTO_UPLOADS"
 	envDefaultBotEngine        envName = "GARAM_DEFAULT_BOT_ENGINE"
