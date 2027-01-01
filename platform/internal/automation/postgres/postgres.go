@@ -82,7 +82,7 @@ func (s *Store) Make(ctx context.Context, d automation.Draft) (out automation.Au
 			SwitchedOn: d.On && !run.Valid, DraftedIn: run,
 		}
 		p.Every, p.IntervalN, p.AtTime, p.Days, p.TimeZone = columnsOf(d.Schedule)
-		if p.Words, p.KeyVersion, err = sealed(ctx, keys, d.Org, rowOf(d.Org, d.ID, d.Bot, d.Maker), id.String(), d.Words); err != nil {
+		if p.Words, p.KeyVersion, err = sealed(ctx, keys, d.Org, rowOf(d.Org, id.String(), d.Bot, d.Maker), id.String(), d.Words); err != nil {
 			return err
 		}
 		if run.Valid {

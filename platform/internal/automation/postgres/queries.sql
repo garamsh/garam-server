@@ -19,9 +19,9 @@ SELECT now()::timestamptz;
 
 -- name: HoldMakersTurn :one
 -- Whether the run of the bot is at a turn that the maker alone wrote with
--- no outside words in it. It is held, so that no words of anybody else's
+-- no outside words in it, and was not told to stop. It is held, so that no words of anybody else's
 -- come into it until the transaction ends.
-SELECT (r.kind = 'chat' AND NOT r.outside AND r.ended_at IS NULL
+SELECT (r.kind = 'chat' AND NOT r.outside AND r.ended_at IS NULL AND r.stop_at IS NULL
     AND (SELECT array_agg(a.who_grn) FROM bot_run_askers a WHERE a.run_id = r.id) = ARRAY[@maker_grn::text])::boolean
 FROM bot_runs r WHERE r.id = @id AND r.bot_grn = @bot_grn
 FOR SHARE OF r;

@@ -3,7 +3,9 @@
 --
 -- What this adds:
 --   bot_automations: one row an automation, whose words are sealed.
---   A trigger that deletes a bot's rows as its declaration goes.
+--   bot_chat_cards.automation_id: the automation a card shows.
+--   Triggers that delete a bot's rows as its declaration goes, and take
+--   back the card of one that waits for its maker no more.
 --
 -- What this does to stored rows: nothing.
 SET LOCAL lock_timeout = '5s';
@@ -38,10 +40,10 @@ CREATE TABLE bot_automations (
     CONSTRAINT bot_automations_sealed_check CHECK (
         octet_length(words) >= 33 AND substring(words FOR 5) = '\x01'::bytea || int4send(key_version)),
     CONSTRAINT bot_automations_schedule_check CHECK (CASE
-        WHEN every = 'minutes' THEN interval_n BETWEEN 5 AND 999 AND num_nonnulls(at_time, days, time_zone) = 0
-        WHEN every = 'hours' THEN interval_n BETWEEN 1 AND 999 AND num_nonnulls(at_time, days, time_zone) = 0
+        WHEN every = 'minutes' THEN interval_n IS NOT NULL AND interval_n BETWEEN 5 AND 999 AND num_nonnulls(at_time, days, time_zone) = 0
+        WHEN every = 'hours' THEN interval_n IS NOT NULL AND interval_n BETWEEN 1 AND 999 AND num_nonnulls(at_time, days, time_zone) = 0
         WHEN every = 'day' THEN num_nonnulls(at_time, time_zone) = 2 AND num_nonnulls(interval_n, days) = 0
-        WHEN every = 'week' THEN num_nonnulls(at_time, time_zone) = 2 AND interval_n IS NULL AND cardinality(days) BETWEEN 1 AND 7
+        WHEN every = 'week' THEN num_nonnulls(at_time, time_zone, days) = 3 AND interval_n IS NULL AND cardinality(days) BETWEEN 1 AND 7
         ELSE false END),
     CONSTRAINT bot_automations_off_because_check CHECK (
         off_because IN ('maker_left', 'maker_suspended', 'maker_may_not', 'subscription', 'not_shown')),
@@ -90,3 +92,20 @@ $$;
 CREATE TRIGGER bot_automations_clear_declaration
     AFTER DELETE OR UPDATE OF tombstoned ON bot_declarations
     FOR EACH ROW EXECUTE FUNCTION bot_automations_clear_declaration();
+
+ALTER TABLE bot_chat_cards ADD COLUMN automation_id uuid;
+CREATE INDEX bot_chat_cards_automation_idx ON bot_chat_cards (automation_id) WHERE automation_id IS NOT NULL AND state = 'open';
+
+-- The card of an automation that its maker turned on, or that is gone,
+-- is taken back with it. The press of the card keeps its answer after.
+CREATE FUNCTION bot_automations_take_card_back() RETURNS trigger LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
+BEGIN
+    IF TG_OP = 'DELETE' OR NEW.drafted_in IS NULL THEN
+        UPDATE bot_chat_cards SET state = 'withdrawn' WHERE automation_id = OLD.id AND state = 'open';
+    END IF;
+    RETURN NULL;
+END
+$$;
+CREATE TRIGGER bot_automations_take_card_back
+    AFTER DELETE OR UPDATE OF drafted_in ON bot_automations
+    FOR EACH ROW WHEN (OLD.drafted_in IS NOT NULL) EXECUTE FUNCTION bot_automations_take_card_back();

@@ -187,7 +187,7 @@ func (q *Queries) HoldDraft(ctx context.Context, arg HoldDraftParams) (BotAutoma
 }
 
 const holdMakersTurn = `-- name: HoldMakersTurn :one
-SELECT (r.kind = 'chat' AND NOT r.outside AND r.ended_at IS NULL
+SELECT (r.kind = 'chat' AND NOT r.outside AND r.ended_at IS NULL AND r.stop_at IS NULL
     AND (SELECT array_agg(a.who_grn) FROM bot_run_askers a WHERE a.run_id = r.id) = ARRAY[$1::text])::boolean
 FROM bot_runs r WHERE r.id = $2 AND r.bot_grn = $3
 FOR SHARE OF r
@@ -200,7 +200,7 @@ type HoldMakersTurnParams struct {
 }
 
 // Whether the run of the bot is at a turn that the maker alone wrote with
-// no outside words in it. It is held, so that no words of anybody else's
+// no outside words in it, and was not told to stop. It is held, so that no words of anybody else's
 // come into it until the transaction ends.
 func (q *Queries) HoldMakersTurn(ctx context.Context, arg HoldMakersTurnParams) (bool, error) {
 	row := q.db.QueryRow(ctx, holdMakersTurn, arg.MakerGrn, arg.ID, arg.BotGrn)

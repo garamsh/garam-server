@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/garamsh/garam-server/platform/internal/automation"
 	automationpg "github.com/garamsh/garam-server/platform/internal/automation/postgres"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/chat/postgres/db"
@@ -172,7 +173,9 @@ func (w *Cards) Ask(ctx context.Context, turn chat.CardTurn, c chat.Card) error 
 		return errorx.Wrap(err, "read a card's ID", errorx.KindInternal)
 	}
 	org, bot := turn.Org.String(), c.Bot
-	return w.run(ctx, "ask with a card", func(q *db.Queries, keys seal.Keys) error {
+	c.Org, c.Person = turn.Org, turn.Person
+	return w.keys.WithSpaceKeys(ctx, "ask with a card", func(t pgx.Tx, keys seal.Keys) error {
+		q := db.New(t)
 		tid := pgtype.UUID{Bytes: turnID, Valid: true}
 		if _, err := q.LockCardTurn(ctx, db.LockCardTurnParams{BotGrn: bot, ID: tid}); err != nil {
 			return pgxerr.Classify(err, "lock the turn of a card", chat.ErrNoCardTurn, nil)
@@ -190,6 +193,10 @@ func (w *Cards) Ask(ctx context.Context, turn chat.CardTurn, c chat.Card) error 
 		if err := admitCard(ctx, q, bot); err != nil {
 			return err
 		}
+		shows, err := holdShown(ctx, t, c)
+		if err != nil {
+			return err
+		}
 		if err := q.WithdrawOpenCards(ctx, db.WithdrawOpenCardsParams{OrgGrn: org, BotGrn: bot, PersonGrn: turn.Person}); err != nil {
 			return pgxerr.Classify(err, "take back the open card", nil, nil)
 		}
@@ -204,10 +211,28 @@ func (w *Cards) Ask(ctx context.Context, turn chat.CardTurn, c chat.Card) error 
 		err = q.InsertCard(ctx, db.InsertCardParams{
 			ID: pgtype.UUID{Bytes: id, Valid: true}, OrgGrn: org, BotGrn: bot, PersonGrn: turn.Person, TurnID: tid,
 			Kind: string(c.Kind), Revision: c.Revision, Sealed: sealed, KeyVersion: version,
-			QuestionID: pgtype.Text{String: c.Question, Valid: c.Question != ""},
+			QuestionID: pgtype.Text{String: c.Question, Valid: c.Question != ""}, AutomationID: shows,
 		})
 		return pgxerr.Classify(err, "keep a card", nil, chat.ErrCardAsked)
 	})
+}
+
+// holdShown holds the automation that c shows until the transaction
+// ends, and answers it. One that its maker turned on or deleted since it
+// was named is automation.ErrNotFound.
+func holdShown(ctx context.Context, t pgx.Tx, c chat.Card) (pgtype.UUID, error) {
+	if c.Kind != chat.KindAutomation {
+		return pgtype.UUID{}, nil
+	}
+	id, err := uuid.Parse(c.Automation)
+	if err != nil {
+		return pgtype.UUID{}, automation.ErrNotFound
+	}
+	waits, err := automationpg.HoldDraft(ctx, t, draftOf(c))
+	if err == nil && !waits {
+		err = automation.ErrNotFound
+	}
+	return pgtype.UUID{Bytes: id, Valid: err == nil}, err
 }
 
 func sealCard(ctx context.Context, keys seal.Keys, org, conversation string, c chat.Card) ([]byte, int32, error) {
@@ -333,9 +358,22 @@ func (w *Cards) Answer(ctx context.Context, a chat.CardAnswer) (chat.Card, *chat
 			return err
 		}
 		// The organization's chat is locked before the card, as the
-		// deletion of a chat takes them.
+		// deletion of a chat takes them, and between the two the
+		// automation the card shows, so that what is pressed is the one
+		// that was seen.
 		if err := q.LockOrgChat(ctx, org); err != nil {
 			return pgxerr.Classify(err, "lock the organization's chat", nil, nil)
+		}
+		shows, err := q.CardShows(ctx, db.CardShowsParams{OrgGrn: org, PersonGrn: a.Person, ID: id})
+		if err != nil {
+			return pgxerr.Classify(err, "read what a card shows", chat.ErrNoCard, nil)
+		}
+		if shows.AutomationID.Valid {
+			if _, err := automationpg.HoldDraft(ctx, t, automationpg.Draft{
+				ID: uuidString(shows.AutomationID), Org: org, Bot: shows.BotGrn, Maker: a.Person,
+			}); err != nil {
+				return err
+			}
 		}
 		if _, err := q.LockCard(ctx, db.LockCardParams{OrgGrn: org, PersonGrn: a.Person, ID: id}); err != nil {
 			return pgxerr.Classify(err, "lock a card", chat.ErrNoCard, nil)
