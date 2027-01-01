@@ -83,6 +83,8 @@ users: grn nickname preferences policies
 webhook_requests: signature event_sealed body_sealed
 webhooks: bot_grn secret_sealed
 org_changes: session_id item_name before after
+email_readers: reader_grn
+bot_answerers: person_grn
 `
 
 // columnsKept may hold the person's GRN, or words somebody wrote that
@@ -186,6 +188,7 @@ task_people: who_grn
 task_questions: by_grn said
 tasks: head text
 org_changes: actor_grn owner_grn asked_by item member_grn made
+connections: account
 `
 
 // columnsOfNobody say nothing of a person: they name an organization, a
@@ -367,5 +370,12 @@ task_questions: org_grn
 tasks: org_grn
 org_changes: org_grn actor_kind operation event kind changed turn_start
     request_id
+connection_tools: org_grn name tools
 email_domains: org_grn name proof records state changes found
+email_org_states: org_grn digest_key_sealed
+email_addresses: org_grn kind name_sealed name_digest
+email_address_holders: org_grn bot_grn
+email_settings: org_grn bot_grn value
+email_readers: org_grn bot_grn
+bot_answerers: org_grn bot_grn
 `

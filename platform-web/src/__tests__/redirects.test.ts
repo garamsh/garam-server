@@ -78,6 +78,10 @@ describe("old console addresses", () => {
       "/console/orgs/acme/people/alice",
     );
     expect(await redirectOf("/console/orgs/acme/members")).toBeNull();
+    expect(await redirectOf("/console/orgs/acme/members/add")).toBeNull();
+    expect(await redirectOf("/console/orgs/acme/members/alice/access")).toBe(
+      "/console/orgs/acme/people/alice/access",
+    );
   });
 
   it("send the screens the settings took over to where they are drawn", async () => {

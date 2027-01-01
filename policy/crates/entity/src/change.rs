@@ -1,5 +1,5 @@
 use cedar_policy::EntityUid;
-use decision::Engine;
+use decision::{Engine, OrgGrn};
 use serde_json::{Map, Value, json};
 
 use crate::error::Error;
@@ -114,6 +114,19 @@ impl EntityChange {
                 references,
             },
         })
+    }
+
+    /// The organizations the change is of: the entity's own, and those
+    /// of what it names.
+    pub(crate) fn orgs(&self) -> Vec<OrgGrn> {
+        let named: &[EntityUid] = match &self.operation {
+            Parsed::Upsert { references, .. } => references,
+            Parsed::Delete => &[],
+        };
+        std::iter::once(&self.uid)
+            .chain(named)
+            .filter_map(OrgGrn::of)
+            .collect()
     }
 
     /// The owner no longer has the entity.

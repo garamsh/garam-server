@@ -221,7 +221,9 @@ test.describe("permissions", () => {
     ).toBeVisible();
 
     // The version in use says when it was written.
-    await expect(page.getByText(/^v2, today \d\d:\d\d, /)).toBeVisible();
+    await expect(
+      page.getByText(/^v2, today \d{1,2}:\d\d\s[AP]M, /),
+    ).toBeVisible();
 
     // The history is the audit record kept to this one rule.
     await openTab(page, "History");

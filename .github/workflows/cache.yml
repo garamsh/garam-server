@@ -9,9 +9,11 @@ name: cache
 # 2026-12-22). `dev` is the default branch and every pull request's
 # base, a promotion's head included, so its run is the one that writes.
 #
+# The merge queue's run reads them as well and writes none: a cache it
+# wrote would belong to the queue's own ref, which no other run reads.
+#
 # It checks nothing, and a failure here costs the next runs time and no
-# verdict. The images' layers are ci.yml's to write, whose run on `dev`
-# builds every image to check it.
+# verdict.
 on:
   push:
     branches: [dev]
@@ -87,3 +89,13 @@ jobs:
           key: pnpm-${{ hashFiles('pnpm-lock.yaml') }}
       - if: steps.cache.outputs.cache-hit != 'true'
         run: pnpm install --frozen-lockfile
+
+  # Every image's layers (#1519). The runtime action hands the build the
+  # cache's URL and token, which a `run:` step is not given.
+  images:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: tooling/enable-containerd-image-store.sh
+      - uses: crazy-max/ghaction-github-runtime@878d8b7a6623bf7103d29f99dc61bf060c1253a5 # v4.1.0
+      - run: make image-build test-image IMAGE_BUILD_CACHE=gha-write

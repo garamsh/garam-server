@@ -27,6 +27,8 @@ type Repository interface {
 	Get(ctx context.Context, org grn.GRN, id uuid.UUID) (Domain, error)
 	// List answers an organization's rows, the newest first.
 	List(ctx context.Context, org grn.GRN) ([]Domain, error)
+	// BotsOn answers the bots that hold an address on the domain.
+	BotsOn(ctx context.Context, org grn.GRN, id uuid.UUID) ([]grn.GRN, error)
 	// Due answers rows not ended whose look is due at now.
 	Due(ctx context.Context, now time.Time, limit int) ([]Domain, error)
 	// Pending answers the pending rows of a name.

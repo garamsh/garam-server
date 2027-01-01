@@ -1,6 +1,7 @@
 package agentemail
 
 import (
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -26,6 +27,41 @@ type Finding struct {
 	Rival uuid.UUID `json:"rival,omitzero"`
 	// Seen says that the mail service sees its records.
 	Seen bool `json:"seen"`
+	// Stood is what was at the names of the records that were answered.
+	Stood []Stood `json:"stood,omitempty"`
+}
+
+// Stood is what a look found at one record's name, of its type; none
+// where there was nothing.
+type Stood struct {
+	Type   string   `json:"type"`
+	Name   string   `json:"name"`
+	Values []string `json:"values,omitempty"`
+}
+
+// How a record stood at a look.
+const (
+	LookRight  = "right"
+	LookWrong  = "wrong"
+	LookAbsent = "absent"
+)
+
+// Look answers how a record stood at the look, and what was there in its
+// place; empty where the look got no answer for it.
+func (f Finding) Look(r Record) (string, []string) {
+	for _, s := range f.Stood {
+		if s.Type != r.Type || s.Name != r.Name {
+			continue
+		}
+		switch {
+		case len(s.Values) == 0:
+			return LookAbsent, nil
+		case slices.Contains(s.Values, wanted(r)):
+			return LookRight, nil
+		}
+		return LookWrong, s.Values
+	}
+	return "", nil
 }
 
 // The times of garam's ADR-0482 decision 3.
@@ -150,4 +186,22 @@ func since(first, now time.Time) time.Time {
 		return now
 	}
 	return first
+}
+
+// EndsAt is when d ends unless its records are found, or zero where
+// nothing ends it.
+func (d Domain) EndsAt() time.Time {
+	switch {
+	case d.State == StatePending:
+		return d.CreatedAt.Add(endAfter)
+	case d.State != StateEnded && !d.LostSince.IsZero():
+		return d.LostSince.Add(endAfter)
+	}
+	return time.Time{}
+}
+
+// Held says that d's records are right and another organization has its
+// name, so that it stays pending.
+func (d Domain) Held() bool {
+	return d.State == StatePending && d.Found != nil && d.Found.Value == Present && d.Found.Seen
 }

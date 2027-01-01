@@ -7,6 +7,8 @@ import { renderServerComponent } from "@/testing/render";
 import {
   API_URL,
   answerPermissionChecks,
+  botConnectorInstallation,
+  fieldBot,
   fieldOne,
 } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
@@ -65,6 +67,22 @@ function hostedWith(operations: string[]) {
 }
 
 describe("new agent page", () => {
+  it("sends on to the add member form where a cluster hosts bots", async () => {
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/installations`, () =>
+        HttpResponse.json([{ ...botConnectorInstallation, botHosting: true }]),
+      ),
+      http.get(
+        `${API_URL}/v1/orgs/acme/installations/garam-bot-connector/instances`,
+        () => HttpResponse.json([fieldBot]),
+      ),
+    );
+
+    await expect(page()).rejects.toThrow(
+      "NEXT_REDIRECT:/console/orgs/acme/members/add?kind=bot",
+    );
+  });
+
   it("offers no form that sends garam a definition or a template", async () => {
     // garam accepts no desired value (ADR-0090) and its templates left
     // the console (ADR-0116): the page reads neither and offers no

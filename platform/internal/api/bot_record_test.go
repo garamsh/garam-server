@@ -195,6 +195,8 @@ func TestPersonalBots_APersonDeclaresListsSwitchesAndDeletesTheirOwn(t *testing.
 		"a person lists only their own")
 
 	path := "/me/bots/" + g.Identifier
+	assert.Equal(t, http.StatusConflict, f.do(t, "DELETE", path+"?deleteEmail=true", "", f.member).Code,
+		"a deletion that would keep the email it was asked to delete")
 	for name, req := range map[string][2]string{
 		"switch off": {"PUT", path + "/switch-off"}, "switch on": {"DELETE", path + "/switch-off"},
 		"delete": {"DELETE", path},

@@ -116,6 +116,14 @@ type Record struct {
 	ConnectedAt time.Time
 	Status      Status
 	AllowList   AllowList
+	// Account is the account the service named, empty where it named
+	// none.
+	Account string
+	// Number goes up each time the connection is connected, and no two
+	// connectings share one, disconnected and made again included.
+	Number int
+	// Called is set where garam calls the service itself.
+	Called bool
 }
 
 // Sealed is what a connection keeps sealed, with the registered client
@@ -195,6 +203,22 @@ type Store interface {
 	// whether a live declaration places the bot declared as botID on
 	// it, or operator.ErrClientInvalid where the record is gone.
 	Placement(ctx context.Context, cluster grn.GRN, botID string) (grn.GRN, bool, error)
+	// ToolList answers the connection's tools as last read, zero where
+	// none were.
+	ToolList(ctx context.Context, org grn.GRN, name string) (ToolList, error)
+	// ClaimToolRead takes the reading of the connection's tools for this
+	// replica at now, and answers false where they were read at since or
+	// later, or another claimed them after claimedBefore.
+	ClaimToolRead(ctx context.Context, org grn.GRN, name string, since, claimedBefore, now time.Time) (bool, error)
+	// PutToolList keeps the list read of the connection as connected for
+	// the number'th time, and drops it where it was connected again.
+	PutToolList(ctx context.Context, org grn.GRN, name string, number int, list ToolList) error
+	// ReleaseToolRead moves the claim taken at claimed to to, so another
+	// may claim the reading sooner; a claim taken since stays.
+	ReleaseToolRead(ctx context.Context, org grn.GRN, name string, claimed, to time.Time) error
+	// Forms answers each provider there are connections of, and whether
+	// garam calls their service.
+	Forms(ctx context.Context) ([]Form, error)
 	// RecordIssue keeps what one issuance came to, with no token.
 	RecordIssue(ctx context.Context, e IssueEvent) error
 }
@@ -232,4 +256,11 @@ func CheckName(name string) error {
 		return ErrName
 	}
 	return nil
+}
+
+// Form is how connections of a provider were made: whether garam calls
+// their service.
+type Form struct {
+	Provider string
+	Called   bool
 }

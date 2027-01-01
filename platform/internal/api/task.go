@@ -669,7 +669,9 @@ func (s *Server) WithdrawTaskQuestion(w http.ResponseWriter, r *http.Request, or
 }
 
 func (v taskViewing) comment(c task.Comment) apigen.TaskComment {
-	return apigen.TaskComment{Id: c.ID, By: v.person(c.By), Body: c.Body, At: c.At, EditedAt: c.EditedAt}
+	return apigen.TaskComment{
+		Id: c.ID, By: v.person(c.By), Body: c.Body, Unreadable: optional(c.Unreadable), At: c.At, EditedAt: c.EditedAt,
+	}
 }
 
 func (s *Server) writeTaskComment(w http.ResponseWriter, r *http.Request, c *caller, status int, said task.Comment, err error) {

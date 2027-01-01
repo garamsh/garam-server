@@ -18,6 +18,8 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	accesslogpg "github.com/garamsh/garam-server/platform/internal/accesslog/postgres"
 	accountpg "github.com/garamsh/garam-server/platform/internal/account/postgres"
+	"github.com/garamsh/garam-server/platform/internal/agentemail"
+	agentemailpg "github.com/garamsh/garam-server/platform/internal/agentemail/postgres"
 	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/app"
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
@@ -34,6 +36,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	appconn "github.com/garamsh/garam-server/platform/internal/connection"
+	appconnmcp "github.com/garamsh/garam-server/platform/internal/connection/mcp"
 	appconnpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	contactpg "github.com/garamsh/garam-server/platform/internal/contact/postgres"
@@ -308,7 +311,7 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	connections, err := connectionService(pool, connectionKey, obs.logger)
+	connections, err := connectionService(ctx, pool, connectionKey, obs.logger)
 	if err != nil {
 		return err
 	}
@@ -425,6 +428,8 @@ func serveAPI(cmd *cobra.Command) error {
 		WithMarket(productpg.New(pool)).
 		WithPlugins(plugins).
 		WithConnections(connections).
+		// No adapter of a mail service yet, so no domain connects.
+		WithAgentEmail(agentemail.NewRecipients(agentemailpg.NewMailboxes(pool, documents)), nil).
 		WithAccounts(accountpg.New(pool)).
 		WithAccountDeletion(accountDeletion).
 		WithSignIns(authnpg.NewSignInStore(pool)).
@@ -581,7 +586,8 @@ func pluginService(pool *pgxpool.Pool) (*botplugin.Service, error) {
 // registry credentials'. Without the providers file there is no
 // service and the routes answer unavailable; without the key a
 // connection is listed and none is made or used.
-func connectionService(pool *pgxpool.Pool, sealer ca.Sealer, logger *slog.Logger) (*appconn.Service, error) {
+func connectionService(ctx context.Context, pool *pgxpool.Pool, sealer ca.Sealer,
+	logger *slog.Logger) (*appconn.Service, error) {
 	path := envOr(envConnectionProvidersFile, "")
 	if path == "" {
 		return nil, nil
@@ -590,11 +596,20 @@ func connectionService(pool *pgxpool.Pool, sealer ca.Sealer, logger *slog.Logger
 	if err != nil {
 		return nil, errorx.Wrap(err, string(envConnectionProvidersFile))
 	}
-	cfg := appconn.Config{Providers: providers, Logger: logger, Switches: botrecordpg.New(pool)}
+	calls, err := connectionCallLimit()
+	if err != nil {
+		return nil, err
+	}
+	cfg := appconn.Config{Providers: providers, Logger: logger, Switches: botrecordpg.New(pool),
+		Caller: appconnmcp.New(), CallsPerMinute: calls}
 	if sealer != nil {
 		cfg.Sealer = sealer
 	}
-	return appconn.NewService(appconnpg.New(pool), cfg), nil
+	service := appconn.NewService(appconnpg.New(pool), cfg)
+	if err := service.CheckForms(ctx); err != nil {
+		return nil, errorx.Wrap(err, string(envConnectionProvidersFile))
+	}
+	return service, nil
 }
 
 // connectionSealer seals what garam keeps to reach other services as a
