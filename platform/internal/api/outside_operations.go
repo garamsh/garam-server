@@ -21,6 +21,9 @@ const (
 // botOperations is what each operation that takes the token of a bot
 // does, by its route. A test fails for one that is not here.
 var botOperations = map[string]gives{
+	// A link to what is marked is answered without its words to a run
+	// nobody wrote the turn of, and marks any other.
+	"POST /v1/orgs/{org}/links/preview": givesRows,
 	// Pages, their comments and the bot's memory have the mark.
 	"GET /v1/orgs/{org}/cowork/pages":                                    givesRows,
 	"POST /v1/orgs/{org}/cowork/pages":                                   givesRows,

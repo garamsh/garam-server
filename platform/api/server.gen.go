@@ -17651,6 +17651,9 @@ type TakeMyErrandJSONRequestBody = ErrandTake
 // MarkMyInboxJSONRequestBody defines body for MarkMyInbox for application/json ContentType.
 type MarkMyInboxJSONRequestBody = InboxMarks
 
+// PreviewMyLinksJSONRequestBody defines body for PreviewMyLinks for application/json ContentType.
+type PreviewMyLinksJSONRequestBody = LinkPreviewRequest
+
 // ChangeMyPasswordJSONRequestBody defines body for ChangeMyPassword for application/json ContentType.
 type ChangeMyPasswordJSONRequestBody = PasswordChange
 
@@ -17960,6 +17963,9 @@ type PutInstanceDeclarationJSONRequestBody = DeclarationWrite
 
 // CreateInvitationJSONRequestBody defines body for CreateInvitation for application/json ContentType.
 type CreateInvitationJSONRequestBody = InvitationCreate
+
+// PreviewLinksJSONRequestBody defines body for PreviewLinks for application/json ContentType.
+type PreviewLinksJSONRequestBody = LinkPreviewRequest
 
 // SendOrgMailJSONRequestBody defines body for SendOrgMail for application/json ContentType.
 type SendOrgMailJSONRequestBody = OrgMailBody
@@ -18604,6 +18610,9 @@ type ServerInterface interface {
 	// MarkMyInbox Mark rows of the caller's Inbox.
 	// (POST /v1/me/inbox)
 	MarkMyInbox(w http.ResponseWriter, r *http.Request)
+	// PreviewMyLinks Read what links of no organization lead to.
+	// (POST /v1/me/links/preview)
+	PreviewMyLinks(w http.ResponseWriter, r *http.Request)
 	// ListMyOrgMail Read the mail organizations sent to every member that reached the caller.
 	// (GET /v1/me/org-mail)
 	ListMyOrgMail(w http.ResponseWriter, r *http.Request, params ListMyOrgMailParams)
@@ -19507,6 +19516,9 @@ type ServerInterface interface {
 	// LeaveOrg Leave the organization. Requires membership.
 	// (POST /v1/orgs/{org}/leave)
 	LeaveOrg(w http.ResponseWriter, r *http.Request, org Org)
+	// PreviewLinks Read what links of an organization lead to. Is a member or a bot of it.
+	// (POST /v1/orgs/{org}/links/preview)
+	PreviewLinks(w http.ResponseWriter, r *http.Request, org Org)
 	// SendOrgMail Send one mail to every member of an organization. Requires the `admin` role.
 	// (POST /v1/orgs/{org}/mail)
 	SendOrgMail(w http.ResponseWriter, r *http.Request, org Org)
@@ -22483,6 +22495,20 @@ func (siw *ServerInterfaceWrapper) MarkMyInbox(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.MarkMyInbox(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PreviewMyLinks operation middleware
+func (siw *ServerInterfaceWrapper) PreviewMyLinks(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewMyLinks(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -33660,6 +33686,32 @@ func (siw *ServerInterfaceWrapper) LeaveOrg(w http.ResponseWriter, r *http.Reque
 	handler.ServeHTTP(w, r)
 }
 
+// PreviewLinks operation middleware
+func (siw *ServerInterfaceWrapper) PreviewLinks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewLinks(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SendOrgMail operation middleware
 func (siw *ServerInterfaceWrapper) SendOrgMail(w http.ResponseWriter, r *http.Request) {
 
@@ -41902,6 +41954,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/unowned-email", wrapper.ListUnownedEmail)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/inbox", wrapper.ListBotInbox)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/inbox", wrapper.MarkBotInbox)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/links/preview", wrapper.PreviewLinks)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/links/preview", wrapper.PreviewMyLinks)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/services", wrapper.ListOrgServices)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/services", wrapper.SetOrgService)
 
