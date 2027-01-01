@@ -654,6 +654,30 @@ func (q *Queries) OrgsOf(ctx context.Context, userGrn string) ([]string, error) 
 	return items, nil
 }
 
+const orgsOfMember = `-- name: OrgsOfMember :many
+SELECT org_grn FROM org_members WHERE user_grn = $1 ORDER BY org_grn
+`
+
+func (q *Queries) OrgsOfMember(ctx context.Context, userGrn string) ([]string, error) {
+	rows, err := q.db.Query(ctx, orgsOfMember, userGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var org_grn string
+		if err := rows.Scan(&org_grn); err != nil {
+			return nil, err
+		}
+		items = append(items, org_grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const orgsToClear = `-- name: OrgsToClear :many
 SELECT b.org_grn FROM bot_memory_owners b WHERE b.owner_grn = $1
 UNION

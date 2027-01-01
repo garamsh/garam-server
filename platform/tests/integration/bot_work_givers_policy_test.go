@@ -20,9 +20,11 @@ import (
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	"github.com/garamsh/garam-server/platform/internal/botswitch"
 	botswitchpg "github.com/garamsh/garam-server/platform/internal/botswitch/postgres"
+	"github.com/garamsh/garam-server/platform/internal/givenwork"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	feedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
@@ -441,4 +443,38 @@ func (b *brokenRelay) RollBack(ctx context.Context, w policyrelay.Write, version
 		return errBroken
 	}
 	return b.Service.RollBack(ctx, w, version)
+}
+
+// One taken out of the choice, and one who left a chosen team, have
+// their runs stopped, and no other's.
+func TestBotWorkGivers_ARunOfOneNoLongerChosenStops(t *testing.T) {
+	w := newGiversWorld(t, "acme")
+	status, body := w.give(w.owner, apigen.BotWorkGiveChosen, []grn.GRN{w.owner, w.admin}, []grn.GRN{w.team})
+	require.Equal(t, http.StatusOK, status, body)
+	require.Eventually(t, func() bool { return w.may() == [3]bool{true, true, true} }, 10*time.Second, 50*time.Millisecond)
+
+	execSQL(t, w.pool, `DELETE FROM bot_runs WHERE bot_grn = $1`, w.bot.String())
+	chosen, inTeam, stays := w.run("given", w.bot), w.run("given", w.bot), w.run("given", w.bot)
+	w.asked(chosen, w.admin)
+	w.asked(inTeam, w.sender)
+	w.asked(stays, w.owner)
+	recheck := func() {
+		require.NoError(t, botrun.Recheck(t.Context(), botrunpg.New(w.pool), givenwork.MayStill(w.rp.asked)))
+	}
+	recheck()
+	require.Equal(t, [3]bool{}, [3]bool{w.told(chosen), w.told(inTeam), w.told(stays)})
+
+	status, body = w.give(w.owner, apigen.BotWorkGiveChosen, []grn.GRN{w.owner}, []grn.GRN{w.team})
+	require.Equal(t, http.StatusOK, status, body)
+	require.Eventually(t, func() bool { return !w.may()[2] }, 10*time.Second, 50*time.Millisecond)
+	recheck()
+	assert.True(t, w.told(chosen))
+	assert.False(t, w.told(inTeam))
+	assert.False(t, w.told(stays))
+
+	require.NoError(t, w.orgs.RemoveGroupMember(t.Context(), w.team, w.sender))
+	require.Eventually(t, func() bool { return !w.may()[1] }, 10*time.Second, 50*time.Millisecond)
+	recheck()
+	assert.True(t, w.told(inTeam))
+	assert.False(t, w.told(stays))
 }

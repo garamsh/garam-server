@@ -523,3 +523,9 @@ WITH RECURSIVE keys AS (
 SELECT key::uuid AS key, connection, provider::text AS provider FROM read
 WHERE provider = ANY(@providers::text[])
 ORDER BY key, connection, provider;
+
+-- What waits in a run that is stopped for who asked in it ends saying
+-- so, and not as a stop a person pressed.
+-- name: CancelCallsOfRunAskerGone :exec
+UPDATE connection_calls SET revision = revision + 1, ended_at = now(), state = 'canceled', reason = 'asker_gone'
+WHERE run_id = @run_id AND state = 'waiting' AND ended_at IS NULL;
