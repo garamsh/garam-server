@@ -738,7 +738,7 @@ them.
   `automation`, asked for by its maker. It begins with the mark of every
   run there was of that chat, and counts toward the limits of an hour.
   `getBotRunState` says of it what the automation allows as it stands
-  then, and nothing where it was deleted.
+  then, and nothing where it was deleted or is off.
 - **A bot may wait for a time** (ADR-0475 decision 14):
   `platform/internal/botwait`, served by
   `platform/internal/api/bot_wait.go` to the bot alone, at a run of it.

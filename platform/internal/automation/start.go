@@ -33,6 +33,8 @@ type Due struct {
 	At       time.Time
 	// Instruction is empty where its words do not open any more.
 	Instruction string
+	// Err is why it could not be read, which says nothing of the others.
+	Err error
 }
 
 // Starts are the automations that are due, and what starts them.
@@ -77,12 +79,7 @@ func StartDue(ctx context.Context, s Starts, may func(ctx context.Context, who, 
 			return errors.Join(append(failed, err)...)
 		}
 		for _, d := range due {
-			// The policy service is asked before anything is held.
-			allowed, err := may(ctx, d.Maker, d.Bot)
-			if err == nil {
-				err = s.Start(ctx, d, allowed)
-			}
-			if err != nil {
+			if err := start(ctx, s, may, d); err != nil {
 				failed = append(failed, errorx.Wrap(err, "start the automation "+d.ID))
 			}
 			if ctx.Err() != nil {
@@ -94,4 +91,16 @@ func StartDue(ctx context.Context, s Starts, may func(ctx context.Context, who, 
 		}
 		last = &due[len(due)-1]
 	}
+}
+
+func start(ctx context.Context, s Starts, may func(ctx context.Context, who, bot grn.GRN) (bool, error), d Due) error {
+	if d.Err != nil {
+		return d.Err
+	}
+	// The policy service is asked before anything is held.
+	allowed, err := may(ctx, d.Maker, d.Bot)
+	if err != nil {
+		return err
+	}
+	return s.Start(ctx, d, allowed)
 }

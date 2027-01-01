@@ -35,37 +35,34 @@ func (s *Store) Due(ctx context.Context, after *automation.Due, most int) (out [
 		}
 		out = make([]automation.Due, len(rows))
 		for i, row := range rows {
-			if out[i], err = dueOf(ctx, keys, row); err != nil {
-				return err
-			}
+			out[i] = dueOf(ctx, keys, row)
 		}
 		return nil
 	})
 	return out, pgxerr.Classify(err, op, nil, nil)
 }
 
-func dueOf(ctx context.Context, keys seal.PageKeys, row db.BotAutomation) (automation.Due, error) {
+func dueOf(ctx context.Context, keys seal.PageKeys, row db.BotAutomation) automation.Due {
 	d := automation.Due{ID: uuid.UUID(row.ID.Bytes).String(), Version: int(row.Version), At: row.DueAt.Time}
 	for _, one := range []struct {
 		into *grn.GRN
 		from string
 	}{{&d.Org, row.OrgGrn}, {&d.Bot, row.BotGrn}, {&d.Maker, row.MakerGrn}} {
-		var err error
-		if *one.into, err = grn.Parse(one.from); err != nil {
-			return d, errorx.Wrap(err, "read whose an automation is", errorx.KindInternal)
+		if *one.into, d.Err = grn.Parse(one.from); d.Err != nil {
+			d.Err = errorx.Wrap(d.Err, "read whose an automation is", errorx.KindInternal)
+			return d
 		}
 	}
 	words, err := wordsOf(ctx, keys, row)
-	if errors.Is(err, seal.ErrSealed) {
-		return d, nil
+	if !errors.Is(err, seal.ErrSealed) {
+		d.Instruction, d.Err = words.Instruction, err
 	}
-	d.Instruction = words.Instruction
-	return d, err
+	return d
 }
 
 // AllowOfRun answers what the automation that began the run of bot
-// allows as it stands now: nothing where it is gone, and nil where none
-// began the run.
+// allows as it stands now: nothing where it is gone or off, as what a
+// bot changed is until its maker saw it, and nil where none began the run.
 func (s *Store) AllowOfRun(ctx context.Context, bot grn.GRN, run string) (out *automation.Allow, err error) {
 	const op = "read what an automation allows"
 	id, err := uuid.Parse(run)
@@ -89,6 +86,9 @@ func (s *Store) AllowOfRun(ctx context.Context, bot grn.GRN, run string) (out *a
 		}
 		if err != nil {
 			return pgxerr.Classify(err, op, nil, nil)
+		}
+		if !row.SwitchedOn {
+			return nil
 		}
 		words, err := wordsOf(ctx, keys, row)
 		if errors.Is(err, seal.ErrSealed) {

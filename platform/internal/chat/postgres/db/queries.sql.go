@@ -105,6 +105,7 @@ SELECT t.id, t.org_grn, t.message_id, m.sender_grn
 FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
 WHERE t.bot_grn = $1 AND t.claim_id IS NOT NULL
   AND t.completed_at IS NULL AND t.reply_id IS NULL AND t.stopped_at IS NULL
+  AND (t.kind <> 'automation' OR t.begun_at IS NOT NULL)
 LIMIT 2
 `
 
@@ -118,7 +119,8 @@ type CardTurnsRow struct {
 // The chat turns the bot holds and has not answered: the ones a card may
 // be asked under, of which there is meant to be one. A turn is in hand
 // once handed out, past its lease too, as a report and a reply take it:
-// nothing renews the lease while the bot works.
+// nothing renews the lease while the bot works. An automation's that no
+// process began is in nobody's hands.
 func (q *Queries) CardTurns(ctx context.Context, botGrn string) ([]CardTurnsRow, error) {
 	rows, err := q.db.Query(ctx, cardTurns, botGrn)
 	if err != nil {
@@ -1000,6 +1002,17 @@ func (q *Queries) HasDirectChat(ctx context.Context, arg HasDirectChatParams) (b
 	return found, err
 }
 
+const holdBriefly = `-- name: HoldBriefly :exec
+SELECT set_config('lock_timeout', '2s', true)
+`
+
+// Has a lock that is not had soon refuse, so that what one organization
+// holds keeps no other waiting.
+func (q *Queries) HoldBriefly(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, holdBriefly)
+	return err
+}
+
 const holdChatTurn = `-- name: HoldChatTurn :exec
 SELECT 1 FROM bot_chat_turns WHERE bot_grn = $1 AND id = $2 FOR UPDATE
 `
@@ -1625,6 +1638,7 @@ const lockCardTurn = `-- name: LockCardTurn :one
 SELECT t.id FROM bot_chat_turns t
 WHERE t.bot_grn = $1 AND t.id = $2 AND t.claim_id IS NOT NULL
   AND t.completed_at IS NULL AND t.reply_id IS NULL AND t.stopped_at IS NULL
+  AND (t.kind <> 'automation' OR t.begun_at IS NOT NULL)
 FOR UPDATE OF t
 `
 
@@ -2649,6 +2663,7 @@ SELECT DISTINCT m.sender_grn
 FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
 WHERE t.bot_grn = $1 AND t.org_grn = $2 AND t.claim_id IS NOT NULL
   AND t.completed_at IS NULL AND t.reply_id IS NULL AND t.stopped_at IS NULL
+  AND (t.kind <> 'automation' OR t.begun_at IS NOT NULL)
 LIMIT 2
 `
 

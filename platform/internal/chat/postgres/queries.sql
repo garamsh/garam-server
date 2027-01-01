@@ -53,6 +53,11 @@ SELECT EXISTS (
     )
 )::boolean AS found;
 
+-- name: HoldBriefly :exec
+-- Has a lock that is not had soon refuse, so that what one organization
+-- holds keeps no other waiting.
+SELECT set_config('lock_timeout', '2s', true);
+
 -- name: LockOrgChat :exec
 SELECT pg_advisory_xact_lock(hashtextextended(@org_grn::text, 0));
 
@@ -747,11 +752,13 @@ UPDATE bot_chat_turns SET completed_at = now() WHERE id IN (
 -- The chat turns the bot holds and has not answered: the ones a card may
 -- be asked under, of which there is meant to be one. A turn is in hand
 -- once handed out, past its lease too, as a report and a reply take it:
--- nothing renews the lease while the bot works.
+-- nothing renews the lease while the bot works. An automation's that no
+-- process began is in nobody's hands.
 SELECT t.id, t.org_grn, t.message_id, m.sender_grn
 FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
 WHERE t.bot_grn = @bot_grn AND t.claim_id IS NOT NULL
   AND t.completed_at IS NULL AND t.reply_id IS NULL AND t.stopped_at IS NULL
+  AND (t.kind <> 'automation' OR t.begun_at IS NOT NULL)
 LIMIT 2;
 
 -- name: TurnAskers :many
@@ -761,6 +768,7 @@ SELECT DISTINCT m.sender_grn
 FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
 WHERE t.bot_grn = @bot_grn AND t.org_grn = @org_grn AND t.claim_id IS NOT NULL
   AND t.completed_at IS NULL AND t.reply_id IS NULL AND t.stopped_at IS NULL
+  AND (t.kind <> 'automation' OR t.begun_at IS NOT NULL)
 LIMIT 2;
 
 -- name: LockCardTurn :one
@@ -769,6 +777,7 @@ LIMIT 2;
 SELECT t.id FROM bot_chat_turns t
 WHERE t.bot_grn = @bot_grn AND t.id = @id AND t.claim_id IS NOT NULL
   AND t.completed_at IS NULL AND t.reply_id IS NULL AND t.stopped_at IS NULL
+  AND (t.kind <> 'automation' OR t.begun_at IS NOT NULL)
 FOR UPDATE OF t;
 
 -- name: TurnHasCard :one
