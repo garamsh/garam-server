@@ -40,7 +40,7 @@ func (s *Server) IssueOperatorKey(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
-	if err := s.restsOn(r, g); err != nil {
+	if err := s.authorizeOperatorKey(r, orgGRN(orgSlug), u, g); err != nil {
 		writeError(w, err)
 		return
 	}

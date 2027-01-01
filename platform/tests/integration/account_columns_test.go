@@ -171,11 +171,13 @@ org_exports: asked_by
 org_mail: sender_grn subject body subject_sealed body_sealed
 org_messages: sender_grn recipient_grn body body_sealed request_id
 org_services: changed_by
+org_deletions: erasing_by
+service_erasures: subject_grn
 org_work_items: assignee_grn given_by_grn title context
 password_attempts: client network holder name
 org_marks: entity_id
 policy_outbox: entity_id
-product_items: title content
+product_items: title content content_sealed
 product_moves: actor_grn
 product_processes: owner_grn
 products: manager_grn promotion_title promotion_summary promotion_intro
@@ -187,8 +189,8 @@ sign_up_attempts: client network
 org_skill_versions: applied_by name summary body
 org_skills: changed_by
 store_files: owner_grn name data
-store_order_messages: author_grn body
-store_orders: placed_by_grn for_grn title request result
+store_order_messages: author_grn body body_sealed
+store_orders: placed_by_grn for_grn title request result request_sealed result_sealed
 team_mail: team_name body body_sealed
 task_answers: by_grn said
 task_changes: by_grn asked_for
@@ -276,7 +278,7 @@ bot_watches: id bot_grn
 bots: grn org_grn provisioning_state runtime_state name
 connection_allowed_bots: org_grn name
 connection_bots: org_grn name value
-audit_connection_calls: org_grn connection tool outcome reason
+audit_connection_calls: org_grn connection tool outcome reason provider
 connection_calls: org_grn connection provider tool state reason digest
 connection_flows: org_grn name provider scopes client_id
 connections: org_grn name provider scopes status client_id
@@ -352,6 +354,7 @@ org_members: org_grn
 org_messages: org_grn failure
 org_presence: org_grn
 org_services: org_grn name
+service_erasures: service
 org_trust_policies: org_grn policy
 org_work_items: org_grn state
 org_skill_versions: org_grn source_skill source_sha256 source_author source_repository source_commit source_license source_license_text
@@ -395,6 +398,10 @@ cowork_errand_pages: org_grn
 cowork_errand_reads: org_grn
 task_gone: org_grn
 task_gone_comments: org_grn
+cowork_task_page_changes: org_grn
+task_held: org_grn
+task_move_unopened: org_grn
+task_move_forbidden: org_grn rules
 task_moves: org_grn
 task_moving: org_grn
 task_people: org_grn

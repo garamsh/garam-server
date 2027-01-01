@@ -3551,7 +3551,7 @@ ADRs:
   under the maker's key; the log of what is declared for clusters' bots is
   sealed with the declarations, and an order's request and result, and the
   item that carries them, with its messages; names and an order's files
-  are not; adds to 0479; accepted, built in part
+  are not; adds to 0479; accepted, built
 - [0485](./adr/0485-garams-slack-app-is-turned-on-for-a-company-once-a-workspace-of-garams-own-has-answered-what-slacks-documents-leave-out.md)
   — the Slack app's code merges before the answers of a real workspace;
   `slackApp` is for garam's own test organization until each is written,
@@ -3593,6 +3593,11 @@ ADRs:
   — a change of who is in what passes only where each `forbid` that may
   match a party is on them just as before; supersedes in part 0473;
   accepted, built
+- [0494](./adr/0494-an-organization-made-from-the-release-that-moves-tasks-is-marked-moved-and-one-whose-rules-no-rule-of-tasks-says-is-not-moved.md)
+  — an organization is marked moved in the statement that makes it, and
+  one whose rules forbid documents widely is not moved until an operator
+  passes it, and one that holds tasks of before only where an operator
+  turns it on; amends 0467; accepted, built
 - [0495](./adr/0495-a-mention-in-a-pages-body-is-asked-about-as-the-inbox-takes-it-and-a-share-tells-those-named-alone.md)
   — the reader of a body mention or a share is asked about as the event
   is taken, a share tells those it names alone, an event that got no

@@ -689,6 +689,10 @@ func (s *Server) CreateCoworkNode(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
+	if err := s.namedDraft(r, c.org, &d); err != nil {
+		writeError(w, err)
+		return
+	}
 	ctx, raised := s.recording(r.Context())
 	n, err := s.createPage(ctx, r, c, d)
 	if err != nil {
@@ -768,6 +772,12 @@ func (s *Server) ChangeCoworkNode(w http.ResponseWriter, r *http.Request, orgSlu
 		version = *body.Version
 	}
 	change := document.LegacyChange{Body: asWritten(c.user, body.Body), Version: version, Patch: patch}
+	if before.Kind == document.NodePage {
+		if change.Body, err = s.namedText(r, c.org, change.Body); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
 	if body.Drawer != nil {
 		drawer := body.Drawer
 		change.Sheet = func(cur *cowork.Sheet) cowork.Sheet { return legacySheet(drawer, cur) }
@@ -1116,14 +1126,12 @@ func (s *Server) ListMyCoworkTodos(w http.ResponseWriter, r *http.Request, orgSl
 		writeError(w, err)
 		return
 	}
-	me := c.user.GRN.String()
-	found, err := document.Find(r.Context(), s.cowork, c.org, s.visible(r, c),
-		func(n document.Node) bool { return document.Names(n, me) }, document.MaxScan)
+	assigned, err := s.assignedPages(r, c, c.user.GRN.String())
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	s.writeLegacyList(w, r, c, entryNodes(document.Assigned(found, me), document.MyItems))
+	s.writeLegacyList(w, r, c, entryNodes(assigned, document.MyItems))
 }
 
 func entryNodes(entries []document.AgendaEntry, max int) []document.Node {
@@ -1335,6 +1343,19 @@ func (s *Server) ChangeCoworkMemory(w http.ResponseWriter, r *http.Request, orgS
 	ch := document.NodeChange{Body: body.Body}
 	if body.Version != nil {
 		ch.Version = *body.Version
+	}
+	// The memory is read for its kind only where there is a line to add.
+	lines, err := s.namedLines(r, c.org)
+	if err == nil && len(lines) > 0 && ch.Body != nil {
+		var before document.Node
+		if before, err = s.cowork.MemoryNode(r.Context(), c.org, bot, id); before.Kind == document.NodePage {
+			named := document.WithLines(*ch.Body, lines)
+			ch.Body = &named
+		}
+	}
+	if err != nil {
+		writeError(w, err)
+		return
 	}
 	n, err := s.cowork.ChangeMemory(r.Context(), c.org, bot, id, ch)
 	if err != nil {

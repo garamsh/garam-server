@@ -29,7 +29,6 @@ import (
 	dpoppg "github.com/garamsh/garam-server/platform/internal/dpop/postgres"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/operator"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam/lib/errorx"
@@ -132,7 +131,7 @@ func TestBotRun_AServiceIsToldTheRunOfAToken(t *testing.T) {
 	key := dpoptest.NewKey(t).Thumbprint(t)
 	issuer, err := identity.NewIssuer(issuerURL, delegatedKey(t), authnpg.NewSessionStore(w.pool), nil,
 		identity.WithDPoP(dpop.NewVerifier(dpoppg.New(w.pool), nil)), identity.WithRuns(w.runs),
-		identity.WithBotOwners(registrationpg.New(w.pool, keySpace(t, w.pool)), orgpg.New(w.pool), botrecordpg.New(w.pool)))
+		identity.WithBotOwners(registrationpg.New(w.pool, keySpace(t, w.pool)), orgsOn(w.pool), botrecordpg.New(w.pool)))
 	require.NoError(t, err)
 	run := w.begin(w.beginning())
 	issued, err := issuer.IssueDelegation(t.Context(), identity.Delegation{

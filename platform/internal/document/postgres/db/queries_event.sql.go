@@ -105,6 +105,16 @@ func (q *Queries) DeferEvent(ctx context.Context, number int64) error {
 	return err
 }
 
+const dropEvents = `-- name: DropEvents :exec
+DELETE FROM cowork_events
+`
+
+// Every event, for a move of tasks that is taken back.
+func (q *Queries) DropEvents(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, dropEvents)
+	return err
+}
+
 const dropLinkEvents = `-- name: DropLinkEvents :exec
 DELETE FROM cowork_events WHERE link = $1::text AND taken_at IS NULL
 `
@@ -112,16 +122,6 @@ DELETE FROM cowork_events WHERE link = $1::text AND taken_at IS NULL
 // What waits to be told of a link that is no longer.
 func (q *Queries) DropLinkEvents(ctx context.Context, link string) error {
 	_, err := q.db.Exec(ctx, dropLinkEvents, link)
-	return err
-}
-
-const eraseEventsTo = `-- name: EraseEventsTo :exec
-DELETE FROM cowork_events WHERE reader_grn = ANY($1::text[])
-`
-
-// The events not yet swept that tell one who is erased.
-func (q *Queries) EraseEventsTo(ctx context.Context, readers []string) error {
-	_, err := q.db.Exec(ctx, eraseEventsTo, readers)
 	return err
 }
 
@@ -345,17 +345,5 @@ DELETE FROM cowork_events WHERE taken_at < now() - interval '7 days'
 
 func (q *Queries) SweepEvents(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, sweepEvents)
-	return err
-}
-
-const takeBackCopiesOf = `-- name: TakeBackCopiesOf :exec
-INSERT INTO cowork_events (kind, reader_grn, link, locator)
-SELECT 'gone', '', 'grn:root/iam/document/' || c.id::text, '*' FROM cowork_copies c WHERE c.owner_grn = $1::text
-`
-
-// The rows others hold of a person's own copies of pages, which go with
-// the account: the base takes them back by the link.
-func (q *Queries) TakeBackCopiesOf(ctx context.Context, ownerGrn string) error {
-	_, err := q.db.Exec(ctx, takeBackCopiesOf, ownerGrn)
 	return err
 }

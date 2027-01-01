@@ -14,6 +14,7 @@ import (
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	connectionpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
@@ -242,6 +243,13 @@ func (s *Store) deleteOrg(ctx context.Context, organization string) error {
 				return err
 			}
 		}
+	}
+	if err := s.orgs.BeginErasing(ctx, g, g); err != nil {
+		return err
+	}
+	// A service not done fails this, and the command is run again.
+	if _, err := s.services.Ask(ctx, orgservice.Subject{GRN: g, Org: true}); err != nil {
+		return err
 	}
 	return s.orgs.DeleteOrg(ctx, g)
 }

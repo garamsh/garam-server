@@ -552,6 +552,12 @@ func (s *Server) CreateTask(w http.ResponseWriter, r *http.Request, orgSlug apig
 		writeError(w, err)
 		return
 	}
+	lines, err := s.namedLines(r, c.org)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	d.Text = document.WithLines(d.Text, lines)
 	t, err := s.tasks.Make(r.Context(), c.org, by, d)
 	s.writeTaskGiven(w, r, c, http.StatusCreated, 0, t, err)
 }
@@ -600,6 +606,10 @@ func (s *Server) ChangeTask(w http.ResponseWriter, r *http.Request, orgSlug apig
 	}
 	seen, err := s.taskSeen(r, c, by, id)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if body.Text, err = s.namedText(r, c.org, body.Text); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -1026,6 +1036,14 @@ func (s *Server) CommentTask(w http.ResponseWriter, r *http.Request, orgSlug api
 		writeError(w, errTaskID)
 		return
 	}
+	if strings.TrimSpace(body.Body) != "" {
+		words, err := s.namedText(r, c.org, &body.Body)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		body.Body = *words
+	}
 	said, err := s.tasks.Comment(r.Context(), c.org, by, id, body.Id.String(), body.Body)
 	s.writeTaskComment(w, r, c, http.StatusCreated, said, err)
 }
@@ -1041,6 +1059,14 @@ func (s *Server) ChangeTaskComment(w http.ResponseWriter, r *http.Request, orgSl
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)
 		return
+	}
+	if strings.TrimSpace(body.Body) != "" {
+		words, err := s.namedText(r, c.org, &body.Body)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		body.Body = *words
 	}
 	said, err := s.tasks.ChangeComment(r.Context(), c.org, by, id, comment, body.Body)
 	s.writeTaskComment(w, r, c, http.StatusOK, said, err)

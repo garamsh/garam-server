@@ -8,7 +8,7 @@ use std::str::FromStr;
 use cedar_policy::{EntityId, EntityTypeName, EntityUid, Policy};
 use decision::{
     Cause, Engine, EntityRef, EntitySource, Error, Hold, OnePass, OrgGrn, OrgPolicies,
-    PolicySource, Role, RoleScope, entity_uid, hold, on_everybody,
+    PolicySource, Role, RoleScope, entity_uid, hold, names_principal, on_everybody,
 };
 use entity::{EntityStore, Held, carried_on};
 use grant::{
@@ -36,7 +36,7 @@ async fn held_on(
     guardrail: &Policy,
     party: &EntityUid,
     org: &OrgGrn,
-    entities: &Held,
+    entities: &impl EntitySource,
 ) -> Result<Option<Hold>, ServiceError> {
     let on = entity_uid(EntityRef {
         entity_type: "Iam::Org",
@@ -887,16 +887,88 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
         platform_only(principal, "which policies name an entity")?;
         let org = org_of(&request.org)?;
         let entity = entity_of(&org, request.entity.as_ref())?;
-        let policies = self.store()?.naming(&org, &entity).await?;
-        Ok(proto::PoliciesNamingResponse {
-            policies: policies
-                .iter()
-                .map(|(summary, body)| proto::NamingPolicy {
-                    policy: Some(summary_of(summary)),
-                    body: Some(body_to_proto(&body.content())),
+        let mut policies = Vec::new();
+        for (summary, body) in self.store()?.naming(&org, &entity).await? {
+            let content = body.content();
+            let resource_only = match &content {
+                Content::Permit(source) => {
+                    let permit = Policy::parse(None, source)
+                        .map_err(|cause| Error::Evaluation(cause.into()))?;
+                    !names_principal(&permit, &entity)?
+                }
+                Content::Guardrail(_) | Content::RoleLink { .. } => false,
+            };
+            policies.push(proto::NamingPolicy {
+                policy: Some(summary_of(&summary)),
+                body: Some(body_to_proto(&content)),
+                gives: self.given(&org, &content),
+                resource_only,
+            });
+        }
+        let guarded = self.guarded(&org, &request.parties).await?;
+        Ok(proto::PoliciesNamingResponse { policies, guarded })
+    }
+
+    /// Whether an active guardrail somebody wrote, that is not on
+    /// everybody, may be on one of `parties`.
+    async fn guarded(
+        &self,
+        org: &OrgGrn,
+        parties: &[proto::Subject],
+    ) -> Result<bool, ServiceError> {
+        if parties.is_empty() {
+            return Ok(false);
+        }
+        let active = self.policies.active(org).await.map_err(Error::PolicyRead)?;
+        for guardrail in &active.guardrails {
+            let id: &str = guardrail.id().as_ref();
+            if grant::reserved(org, id) || on_everybody(guardrail, org)? {
+                continue;
+            }
+            for party in parties {
+                let party = entity_uid(EntityRef {
+                    entity_type: &party.r#type,
+                    id: &party.id,
                 })
-                .collect(),
-        })
+                .map_err(Error::Evaluation)?;
+                if held_on(guardrail, &party, org, &self.entities)
+                    .await?
+                    .is_some()
+                {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    }
+
+    /// What a permit gives, as [`grant::gives`] tells it.
+    fn given(&self, org: &OrgGrn, content: &Content) -> Vec<proto::Given> {
+        if !matches!(content, Content::Permit(_)) {
+            return Vec::new();
+        }
+        self.readings
+            .of(&self.engine, org, content)
+            .choices
+            .as_ref()
+            .and_then(|choices| grant::gives(&self.engine, choices))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|gift| proto::Given {
+                action: gift.action,
+                resource: Some(proto::EntityRef {
+                    r#type: gift
+                        .on
+                        .r#type
+                        .rsplit("::")
+                        .next()
+                        .unwrap_or_default()
+                        .to_owned(),
+                    id: gift.on.id,
+                }),
+                within: gift.within,
+            })
+            .collect()
     }
 
     pub(crate) async fn get_policy(

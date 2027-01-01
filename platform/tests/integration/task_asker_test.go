@@ -31,7 +31,8 @@ import (
 func newTaskAskerWorld(t *testing.T, name string) cardWorld {
 	t.Helper()
 	w := newCardWorld(t, name)
-	execSQL(t, w.pool, `INSERT INTO task_moving (org_grn, moved_at) VALUES ($1, now())`, w.org.String())
+	execSQL(t, w.pool, `INSERT INTO task_moving (org_grn, moved_at) VALUES ($1, now())
+		ON CONFLICT (org_grn) DO UPDATE SET moved_at = now()`, w.org.String())
 	return w
 }
 

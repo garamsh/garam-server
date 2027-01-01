@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 
 // The screens that read themselves again (`Remembered`).
 const REMEMBERED =
-  /^\/console\/(?:inbox|chat|orgs\/[^/]+\/(?:chat|mail|teams|skills|cowork(?:\/(?!(?:trash|files|skills)$)[^/]+)?))$/;
+  /^\/console\/(?:chat|orgs\/[^/]+\/(?:chat|teams|skills|cowork(?:\/(?!(?:trash|files|skills)$)[^/]+)?))$/;
 
 /** How long the shell around a remembered screen may be left as it is. */
 export const SHELL_KEPT_MS = 60_000;

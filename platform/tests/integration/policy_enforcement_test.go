@@ -64,7 +64,7 @@ func newEnforcementStack(t *testing.T, decide func(*realPolicy) policydecision.S
 	ctx := context.Background()
 	p := pool(t)
 	rp := startRealPolicy(t, p)
-	orgs, users := orgpg.New(p), userpg.New(p)
+	orgs, users := orgsOn(p), userpg.New(p)
 	acme := orgRootGRN("acme")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(acme, "acme")))
 	session := func(id string, role org.Role) (*http.Cookie, grn.GRN) {

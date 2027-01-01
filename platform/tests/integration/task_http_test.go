@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -23,6 +24,14 @@ func (h *coworkHTTP) moveTasks(moved bool) {
 		VALUES ($1, CASE WHEN $2::boolean THEN now() END)
 		ON CONFLICT (org_grn) DO UPDATE SET moved_at = excluded.moved_at`, h.acme.String(), moved)
 	require.NoError(h.t, err)
+}
+
+// asBeforeTheMove takes the mark every new organization is made with
+// off the ones there are, so that they are as one made before the move.
+func asBeforeTheMove(t testing.TB, db *pgxpool.Pool) {
+	t.Helper()
+	_, err := db.Exec(context.Background(), `DELETE FROM task_moving`)
+	require.NoError(t, err)
 }
 
 func TestTaskHTTP_IsShutUntilTheOrganizationsTasksAreMoved(t *testing.T) {

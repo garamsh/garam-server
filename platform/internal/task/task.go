@@ -99,8 +99,10 @@ type Moved struct {
 	Kind MoveKind
 	// By is who made it, empty where garam did.
 	By string
-	// For is the assignee whose errand the bot in By made it on.
+	// For is the assignee whose errand the bot in By made it on, and
+	// Errand that errand's ID, both as a move is taken in.
 	For    string
+	Errand string
 	At     time.Time
 	Status rules.Status
 	To     string

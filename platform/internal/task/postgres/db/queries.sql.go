@@ -215,6 +215,15 @@ func (q *Queries) AwaitTaskErrand(ctx context.Context, arg AwaitTaskErrandParams
 	return err
 }
 
+const clearForbidden = `-- name: ClearForbidden :exec
+DELETE FROM task_move_forbidden WHERE org_grn = $1 AND passed_at IS NULL
+`
+
+func (q *Queries) ClearForbidden(ctx context.Context, orgGrn string) error {
+	_, err := q.db.Exec(ctx, clearForbidden, orgGrn)
+	return err
+}
+
 const confirmTask = `-- name: ConfirmTask :exec
 UPDATE tasks SET confirmed_by = $1::text, confirmed_version = version
 WHERE org_grn = $2 AND id = $3
@@ -229,6 +238,30 @@ type ConfirmTaskParams struct {
 func (q *Queries) ConfirmTask(ctx context.Context, arg ConfirmTaskParams) error {
 	_, err := q.db.Exec(ctx, confirmTask, arg.ByGrn, arg.OrgGrn, arg.ID)
 	return err
+}
+
+const countChangedSinceMove = `-- name: CountChangedSinceMove :one
+WITH moved AS (SELECT org_grn, moved_at FROM task_moving WHERE moved_at IS NOT NULL)
+SELECT count(*) FROM (
+    SELECT t.org_grn, t.id FROM tasks t JOIN moved m USING (org_grn) WHERE t.made_at > m.moved_at
+    UNION SELECT c.org_grn, c.task_id FROM task_changes c JOIN moved m USING (org_grn) WHERE c.at > m.moved_at
+    UNION SELECT v.org_grn, v.task_id FROM task_moves v JOIN moved m USING (org_grn) WHERE v.at > m.moved_at
+    UNION SELECT k.org_grn, k.task_id FROM task_comments k JOIN moved m USING (org_grn)
+        WHERE k.at > m.moved_at OR k.edited_at > m.moved_at
+    UNION SELECT e.org_grn, e.task_id FROM task_errands e JOIN moved m USING (org_grn) WHERE e.made_at > m.moved_at
+    UNION SELECT q.org_grn, q.task_id FROM task_errand_questions q JOIN moved m USING (org_grn) WHERE q.at > m.moved_at
+    UNION SELECT a.org_grn, a.task_id FROM task_errand_answers a JOIN moved m USING (org_grn) WHERE a.at > m.moved_at
+    UNION SELECT g.org_grn, g.task_id FROM task_gone g JOIN moved m USING (org_grn)
+    UNION SELECT g.org_grn, g.task_id FROM task_gone_comments g JOIN moved m USING (org_grn)
+) AS changed
+`
+
+// The tasks of moved organizations made, changed or deleted since.
+func (q *Queries) CountChangedSinceMove(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countChangedSinceMove)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const countComments = `-- name: CountComments :many
@@ -305,16 +338,17 @@ func (q *Queries) CountDone(ctx context.Context, arg CountDoneParams) (int64, er
 const countInboxUnread = `-- name: CountInboxUnread :one
 SELECT count(*) FROM inbox_rows
 WHERE owner_grn = $1 AND org_grn IS NOT DISTINCT FROM NULLIF($2::text, '') AND gone_at IS NULL AND kind <> 'mail' AND read_at IS NULL AND done_at IS NULL
-    AND (later IS NULL OR later <= now())
+    AND ($3::boolean OR kind <> 'company') AND (later IS NULL OR later <= now())
 `
 
 type CountInboxUnreadParams struct {
-	Who    string
-	OrgGrn string
+	Who     string
+	OrgGrn  string
+	Company bool
 }
 
 func (q *Queries) CountInboxUnread(ctx context.Context, arg CountInboxUnreadParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countInboxUnread, arg.Who, arg.OrgGrn)
+	row := q.db.QueryRow(ctx, countInboxUnread, arg.Who, arg.OrgGrn, arg.Company)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -382,6 +416,22 @@ func (q *Queries) DeleteTask(ctx context.Context, arg DeleteTaskParams) error {
 	return err
 }
 
+const dropErrandEvents = `-- name: DropErrandEvents :exec
+DELETE FROM task_errand_events WHERE org_grn = $1 AND task_id = $2
+`
+
+type DropErrandEventsParams struct {
+	OrgGrn string
+	TaskID pgtype.UUID
+}
+
+// Takes back what the inserts of a move recorded, which the events there
+// were stand in place of.
+func (q *Queries) DropErrandEvents(ctx context.Context, arg DropErrandEventsParams) error {
+	_, err := q.db.Exec(ctx, dropErrandEvents, arg.OrgGrn, arg.TaskID)
+	return err
+}
+
 const dropFormerParties = `-- name: DropFormerParties :exec
 DELETE FROM task_people
 WHERE org_grn = $1 AND task_id = $2 AND NOT asked AND NOT reader AND NOT (who_grn = ANY($3::text[]))
@@ -414,6 +464,121 @@ func (q *Queries) DropFormerReaders(ctx context.Context, arg DropFormerReadersPa
 	return err
 }
 
+const dropHeld = `-- name: DropHeld :execrows
+DELETE FROM tasks t WHERE t.org_grn = $1 AND t.id = $2
+  AND EXISTS (SELECT 1 FROM task_held h WHERE h.org_grn = t.org_grn AND h.task_id = t.id)
+`
+
+type DropHeldParams struct {
+	OrgGrn string
+	TaskID pgtype.UUID
+}
+
+// Only a task still held.
+func (q *Queries) DropHeld(ctx context.Context, arg DropHeldParams) (int64, error) {
+	result, err := q.db.Exec(ctx, dropHeld, arg.OrgGrn, arg.TaskID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const dropHeldErrandEvents = `-- name: DropHeldErrandEvents :exec
+DELETE FROM task_errand_events e WHERE e.org_grn = $1 AND e.task_id = $2
+  AND EXISTS (SELECT 1 FROM task_held h WHERE h.org_grn = e.org_grn AND h.task_id = e.task_id)
+`
+
+type DropHeldErrandEventsParams struct {
+	OrgGrn string
+	TaskID pgtype.UUID
+}
+
+func (q *Queries) DropHeldErrandEvents(ctx context.Context, arg DropHeldErrandEventsParams) error {
+	_, err := q.db.Exec(ctx, dropHeldErrandEvents, arg.OrgGrn, arg.TaskID)
+	return err
+}
+
+const dropHeldErrands = `-- name: DropHeldErrands :exec
+DELETE FROM task_errands e WHERE e.org_grn = $1 AND e.task_id = $2
+  AND EXISTS (SELECT 1 FROM task_held h WHERE h.org_grn = e.org_grn AND h.task_id = e.task_id)
+`
+
+type DropHeldErrandsParams struct {
+	OrgGrn string
+	TaskID pgtype.UUID
+}
+
+// Before their task is moved anew, with what was asked and said of them.
+func (q *Queries) DropHeldErrands(ctx context.Context, arg DropHeldErrandsParams) error {
+	_, err := q.db.Exec(ctx, dropHeldErrands, arg.OrgGrn, arg.TaskID)
+	return err
+}
+
+const dropMovedErrandRecords = `-- name: DropMovedErrandRecords :exec
+DELETE FROM task_errand_events
+`
+
+func (q *Queries) DropMovedErrandRecords(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, dropMovedErrandRecords)
+	return err
+}
+
+const dropMovedErrands = `-- name: DropMovedErrands :exec
+DELETE FROM task_errands
+`
+
+func (q *Queries) DropMovedErrands(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, dropMovedErrands)
+	return err
+}
+
+const dropMovedGone = `-- name: DropMovedGone :exec
+DELETE FROM task_gone
+`
+
+func (q *Queries) DropMovedGone(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, dropMovedGone)
+	return err
+}
+
+const dropMovedInboxRows = `-- name: DropMovedInboxRows :exec
+DELETE FROM inbox_rows WHERE of_type IN ('move', 'comment', 'event')
+`
+
+// Those of tasks and of what Cowork told. A call's and an export's rows
+// are not the move's.
+func (q *Queries) DropMovedInboxRows(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, dropMovedInboxRows)
+	return err
+}
+
+const dropMovedTasks = `-- name: DropMovedTasks :exec
+DELETE FROM tasks
+`
+
+func (q *Queries) DropMovedTasks(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, dropMovedTasks)
+	return err
+}
+
+const dropMovedUnopened = `-- name: DropMovedUnopened :exec
+DELETE FROM task_move_unopened
+`
+
+func (q *Queries) DropMovedUnopened(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, dropMovedUnopened)
+	return err
+}
+
+const endNoticeMove = `-- name: EndNoticeMove :exec
+UPDATE notice_moving SET moved_at = now()
+`
+
+func (q *Queries) EndNoticeMove(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, endNoticeMove)
+	return err
+}
+
 const endOwnTaskErrand = `-- name: EndOwnTaskErrand :exec
 UPDATE task_errands SET state = 'over', since = now(), over_why = $1::text
 WHERE owner_grn = $2 AND id = $3 AND state <> 'over'
@@ -443,6 +608,15 @@ type EndTaskErrandParams struct {
 
 func (q *Queries) EndTaskErrand(ctx context.Context, arg EndTaskErrandParams) error {
 	_, err := q.db.Exec(ctx, endTaskErrand, arg.Why, arg.OrgGrn, arg.TaskID)
+	return err
+}
+
+const endTasksMove = `-- name: EndTasksMove :exec
+UPDATE task_moving SET moved_at = now() WHERE org_grn = $1 AND moved_at IS NULL
+`
+
+func (q *Queries) EndTasksMove(ctx context.Context, orgGrn string) error {
+	_, err := q.db.Exec(ctx, endTasksMove, orgGrn)
 	return err
 }
 
@@ -521,6 +695,59 @@ func (q *Queries) FirstMove(ctx context.Context, arg FirstMoveParams) (FirstMove
 		&i.KeyVersion,
 	)
 	return i, err
+}
+
+const forbidden = `-- name: Forbidden :many
+SELECT org_grn, rules FROM task_move_forbidden WHERE passed_at IS NULL ORDER BY org_grn
+`
+
+type ForbiddenRow struct {
+	OrgGrn string
+	Rules  []string
+}
+
+func (q *Queries) Forbidden(ctx context.Context) ([]ForbiddenRow, error) {
+	rows, err := q.db.Query(ctx, forbidden)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ForbiddenRow
+	for rows.Next() {
+		var i ForbiddenRow
+		if err := rows.Scan(&i.OrgGrn, &i.Rules); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const forgetForbidden = `-- name: ForgetForbidden :exec
+DELETE FROM task_move_forbidden
+`
+
+func (q *Queries) ForgetForbidden(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, forgetForbidden)
+	return err
+}
+
+const forgetGone = `-- name: ForgetGone :exec
+DELETE FROM task_gone WHERE org_grn = $1 AND task_id = $2
+`
+
+type ForgetGoneParams struct {
+	OrgGrn string
+	TaskID pgtype.UUID
+}
+
+// Nobody saw a held task, so nobody is told that it went.
+func (q *Queries) ForgetGone(ctx context.Context, arg ForgetGoneParams) error {
+	_, err := q.db.Exec(ctx, forgetGone, arg.OrgGrn, arg.TaskID)
+	return err
 }
 
 const getComment = `-- name: GetComment :one
@@ -926,6 +1153,54 @@ func (q *Queries) HearTaskErrand(ctx context.Context, arg HearTaskErrandParams) 
 	return i, err
 }
 
+const heldOrgs = `-- name: HeldOrgs :many
+SELECT DISTINCT org_grn FROM task_held ORDER BY org_grn
+`
+
+func (q *Queries) HeldOrgs(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, heldOrgs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var org_grn string
+		if err := rows.Scan(&org_grn); err != nil {
+			return nil, err
+		}
+		items = append(items, org_grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const heldTasks = `-- name: HeldTasks :many
+SELECT task_id FROM task_held WHERE org_grn = $1 ORDER BY task_id
+`
+
+func (q *Queries) HeldTasks(ctx context.Context, orgGrn string) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, heldTasks, orgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var task_id pgtype.UUID
+		if err := rows.Scan(&task_id); err != nil {
+			return nil, err
+		}
+		items = append(items, task_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const holdErrandBot = `-- name: HoldErrandBot :one
 SELECT coalesce(display_name, name)::text AS name, look, switched_off_at FROM personal_bots
 WHERE grn = $1 AND owner_grn = $2
@@ -1024,6 +1299,20 @@ func (q *Queries) HoldOrgNotices(ctx context.Context, orgGrn string) error {
 	return err
 }
 
+const holdTask = `-- name: HoldTask :exec
+INSERT INTO task_held (org_grn, task_id) VALUES ($1, $2)
+`
+
+type HoldTaskParams struct {
+	OrgGrn string
+	TaskID pgtype.UUID
+}
+
+func (q *Queries) HoldTask(ctx context.Context, arg HoldTaskParams) error {
+	_, err := q.db.Exec(ctx, holdTask, arg.OrgGrn, arg.TaskID)
+	return err
+}
+
 const holdTaskErrand = `-- name: HoldTaskErrand :one
 SELECT owner_grn, id, org_grn, task_id, bot_grn, bot_name, bot_look, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, start_over, clean_run, gone_at, left_at FROM task_errands WHERE owner_grn = $1 AND id = $2 FOR UPDATE
 `
@@ -1072,6 +1361,16 @@ SELECT 1 FROM orgs WHERE grn = $1 FOR KEY SHARE
 // write instead of meeting it in a circle.
 func (q *Queries) HoldTaskOrg(ctx context.Context, orgGrn string) error {
 	_, err := q.db.Exec(ctx, holdTaskOrg, orgGrn)
+	return err
+}
+
+const holdTaskWrites = `-- name: HoldTaskWrites :exec
+SELECT pg_advisory_xact_lock_shared(hashtextextended('tasks moving ' || $1::text, 0))
+`
+
+// Holds the start of a move off until the transaction of a write ends.
+func (q *Queries) HoldTaskWrites(ctx context.Context, orgGrn string) error {
+	_, err := q.db.Exec(ctx, holdTaskWrites, orgGrn)
 	return err
 }
 
@@ -1413,6 +1712,16 @@ func (q *Queries) InsertTaskErrandQuestion(ctx context.Context, arg InsertTaskEr
 	return err
 }
 
+const keepMarks = `-- name: KeepMarks :exec
+SELECT set_config('garam.writer', 'kept', true)
+`
+
+// Rows are written with the mark they are given, not the writer's.
+func (q *Queries) KeepMarks(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, keepMarks)
+	return err
+}
+
 const lapseTaskErrand = `-- name: LapseTaskErrand :execrows
 UPDATE task_errands
 SET state = 'stopped', since = heard_at + make_interval(secs => $1::int), stopped_why = 'unheard'
@@ -1562,6 +1871,23 @@ func (q *Queries) LastTaskErrandQuestions(ctx context.Context, arg LastTaskErran
 	return items, nil
 }
 
+const leaveUnopened = `-- name: LeaveUnopened :execrows
+DELETE FROM task_move_unopened WHERE org_grn = $1 AND page_id = $2
+`
+
+type LeaveUnopenedParams struct {
+	OrgGrn string
+	PageID pgtype.UUID
+}
+
+func (q *Queries) LeaveUnopened(ctx context.Context, arg LeaveUnopenedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, leaveUnopened, arg.OrgGrn, arg.PageID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const listComments = `-- name: ListComments :many
 SELECT id, by_grn, at, edited_at, said, key_version, seq, coalesce(outside, true)::boolean AS outside FROM task_comments
 WHERE org_grn = $1 AND task_id = $2 AND seq > $3::bigint
@@ -1678,136 +2004,6 @@ func (q *Queries) ListDone(ctx context.Context, arg ListDoneParams) ([]pgtype.UU
 	return items, nil
 }
 
-const listInboxEventLatest = `-- name: ListInboxEventLatest :many
-SELECT id, link, locator, event, event_kind, at, read_at, done_at, later FROM (
-    SELECT i.id, i.link, i.locator, i.event, i.event_kind, i.at, i.read_at, i.done_at, i.later,
-        row_number() OVER (PARTITION BY i.link ORDER BY i.at DESC, i.id) AS nth
-    FROM inbox_rows i
-    WHERE i.owner_grn = $1 AND i.org_grn IS NOT DISTINCT FROM NULLIF($2::text, '') AND i.of_type = 'event'
-        AND i.gone_at IS NULL AND i.link = ANY($3::text[])
-        AND (i.done_at IS NOT NULL) = $4::boolean AND (NOT $5::boolean OR i.read_at IS NULL)
-) latest
-WHERE nth <= $6::bigint
-ORDER BY at DESC, id
-`
-
-type ListInboxEventLatestParams struct {
-	Who    string
-	OrgGrn string
-	Links  []string
-	Done   bool
-	Unread bool
-	Most   int64
-}
-
-type ListInboxEventLatestRow struct {
-	ID        pgtype.UUID
-	Link      string
-	Locator   pgtype.Text
-	Event     pgtype.Int8
-	EventKind pgtype.Text
-	At        pgtype.Timestamptz
-	ReadAt    pgtype.Timestamptz
-	DoneAt    pgtype.Timestamptz
-	Later     pgtype.Timestamptz
-}
-
-// The latest most rows of each of the links, the newest first.
-func (q *Queries) ListInboxEventLatest(ctx context.Context, arg ListInboxEventLatestParams) ([]ListInboxEventLatestRow, error) {
-	rows, err := q.db.Query(ctx, listInboxEventLatest,
-		arg.Who,
-		arg.OrgGrn,
-		arg.Links,
-		arg.Done,
-		arg.Unread,
-		arg.Most,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListInboxEventLatestRow
-	for rows.Next() {
-		var i ListInboxEventLatestRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Link,
-			&i.Locator,
-			&i.Event,
-			&i.EventKind,
-			&i.At,
-			&i.ReadAt,
-			&i.DoneAt,
-			&i.Later,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listInboxEventLinks = `-- name: ListInboxEventLinks :many
-
-SELECT link, max(at)::timestamptz AS last_at FROM inbox_rows
-WHERE owner_grn = $1 AND org_grn IS NOT DISTINCT FROM NULLIF($2::text, '') AND of_type = 'event'
-    AND gone_at IS NULL AND (done_at IS NOT NULL) = $3::boolean AND (NOT $4::boolean OR read_at IS NULL)
-GROUP BY link
-HAVING $5::timestamptz IS NULL OR max(at) < $5::timestamptz
-    OR (max(at) = $5::timestamptz AND right(link, 36) > $6::text)
-ORDER BY max(at) DESC, right(link, 36)
-LIMIT $7
-`
-
-type ListInboxEventLinksParams struct {
-	Who     string
-	OrgGrn  string
-	Done    bool
-	Unread  bool
-	AfterAt pgtype.Timestamptz
-	AfterID pgtype.Text
-	Most    int32
-}
-
-type ListInboxEventLinksRow struct {
-	Link   string
-	LastAt pgtype.Timestamptz
-}
-
-// The rows of what a service told (garam-server ADR-0467 decision 13).
-// One of no organization has no org_grn. A link is ordered, among the
-// links of one instant, by the ID its last 36 characters are.
-func (q *Queries) ListInboxEventLinks(ctx context.Context, arg ListInboxEventLinksParams) ([]ListInboxEventLinksRow, error) {
-	rows, err := q.db.Query(ctx, listInboxEventLinks,
-		arg.Who,
-		arg.OrgGrn,
-		arg.Done,
-		arg.Unread,
-		arg.AfterAt,
-		arg.AfterID,
-		arg.Most,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListInboxEventLinksRow
-	for rows.Next() {
-		var i ListInboxEventLinksRow
-		if err := rows.Scan(&i.Link, &i.LastAt); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listInboxLatest = `-- name: ListInboxLatest :many
 SELECT id, task_id, of_type, of_id, at, read_at, done_at, later FROM (
     SELECT i.id, i.task_id, i.of_type, i.of_id, i.at, i.read_at, i.done_at, i.later,
@@ -1877,20 +2073,174 @@ func (q *Queries) ListInboxLatest(ctx context.Context, arg ListInboxLatestParams
 	return items, nil
 }
 
-const listInboxOfLink = `-- name: ListInboxOfLink :many
-SELECT id, link, locator, event, event_kind, at, read_at, done_at, later FROM inbox_rows
-WHERE owner_grn = $1 AND org_grn IS NOT DISTINCT FROM NULLIF($2::text, '') AND of_type = 'event'
-    AND gone_at IS NULL AND link = $3
-    AND (done_at IS NOT NULL) = $4::boolean AND (NOT $5::boolean OR read_at IS NULL)
-    AND ($6::timestamptz IS NULL OR at < $6::timestamptz
-        OR (at = $6::timestamptz AND id > $7::uuid))
-ORDER BY at DESC, id
+const listInboxLinkLatest = `-- name: ListInboxLinkLatest :many
+SELECT l.id, l.link, l.of_type, l.of_id, l.locator, l.event, l.event_kind, l.company,
+    coalesce(e.asked_by, '')::text AS company_by, l.at, l.read_at, l.done_at, l.later FROM (
+    SELECT i.id, i.seq, i.owner_grn, i.org_grn, i.kind, i.link, i.task_id, i.of_type, i.of_id, i.at, i.read_at, i.done_at, i.later, i.company, i.notice, i.subject, i.service, i.event, i.event_kind, i.locator, i.gone_at, i.thread_id, row_number() OVER (PARTITION BY i.link ORDER BY i.at DESC, i.id) AS nth
+    FROM inbox_rows i
+    WHERE i.owner_grn = $1 AND i.org_grn IS NOT DISTINCT FROM NULLIF($2::text, '')
+        AND (i.of_type = 'event' OR $3::boolean AND i.of_type = 'company')
+        AND i.gone_at IS NULL AND i.link = ANY($4::text[])
+        AND (i.done_at IS NOT NULL) = $5::boolean AND (NOT $6::boolean OR i.read_at IS NULL)
+) l
+LEFT JOIN org_exports e ON e.id = l.of_id AND e.org_grn = l.org_grn AND l.company IN ('export_asked', 'export_downloaded')
+WHERE l.nth <= $7::bigint
+ORDER BY l.at DESC, l.id
+`
+
+type ListInboxLinkLatestParams struct {
+	Who     string
+	OrgGrn  string
+	Company bool
+	Links   []string
+	Done    bool
+	Unread  bool
+	Most    int64
+}
+
+type ListInboxLinkLatestRow struct {
+	ID        pgtype.UUID
+	Link      string
+	OfType    string
+	OfID      pgtype.UUID
+	Locator   pgtype.Text
+	Event     pgtype.Int8
+	EventKind pgtype.Text
+	Company   pgtype.Text
+	CompanyBy string
+	At        pgtype.Timestamptz
+	ReadAt    pgtype.Timestamptz
+	DoneAt    pgtype.Timestamptz
+	Later     pgtype.Timestamptz
+}
+
+// The latest most rows of each of the links, the newest first. Who did
+// something with the organization's file is who asked for it: nobody
+// else downloads it, and garam alone fails one.
+func (q *Queries) ListInboxLinkLatest(ctx context.Context, arg ListInboxLinkLatestParams) ([]ListInboxLinkLatestRow, error) {
+	rows, err := q.db.Query(ctx, listInboxLinkLatest,
+		arg.Who,
+		arg.OrgGrn,
+		arg.Company,
+		arg.Links,
+		arg.Done,
+		arg.Unread,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListInboxLinkLatestRow
+	for rows.Next() {
+		var i ListInboxLinkLatestRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Link,
+			&i.OfType,
+			&i.OfID,
+			&i.Locator,
+			&i.Event,
+			&i.EventKind,
+			&i.Company,
+			&i.CompanyBy,
+			&i.At,
+			&i.ReadAt,
+			&i.DoneAt,
+			&i.Later,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listInboxLinks = `-- name: ListInboxLinks :many
+
+SELECT link, max(at)::timestamptz AS last_at FROM inbox_rows
+WHERE owner_grn = $1 AND org_grn IS NOT DISTINCT FROM NULLIF($2::text, '')
+    AND (of_type = 'event' OR $3::boolean AND of_type = 'company')
+    AND gone_at IS NULL AND (done_at IS NOT NULL) = $4::boolean AND (NOT $5::boolean OR read_at IS NULL)
+GROUP BY link
+HAVING $6::timestamptz IS NULL OR max(at) < $6::timestamptz
+    OR (max(at) = $6::timestamptz AND right(link, 36) > $7::text)
+ORDER BY max(at) DESC, right(link, 36)
 LIMIT $8
+`
+
+type ListInboxLinksParams struct {
+	Who     string
+	OrgGrn  string
+	Company bool
+	Done    bool
+	Unread  bool
+	AfterAt pgtype.Timestamptz
+	AfterID pgtype.Text
+	Most    int32
+}
+
+type ListInboxLinksRow struct {
+	Link   string
+	LastAt pgtype.Timestamptz
+}
+
+// The rows that are of a link and of no task: what a service told
+// (garam-server ADR-0467 decision 13), and what was done with the
+// organization's data (ADR-0479 decision 8), which is asked for by
+// company. An event of no organization has no org_grn. A link is
+// ordered, among the links of one instant, by the ID its last 36
+// characters are.
+func (q *Queries) ListInboxLinks(ctx context.Context, arg ListInboxLinksParams) ([]ListInboxLinksRow, error) {
+	rows, err := q.db.Query(ctx, listInboxLinks,
+		arg.Who,
+		arg.OrgGrn,
+		arg.Company,
+		arg.Done,
+		arg.Unread,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListInboxLinksRow
+	for rows.Next() {
+		var i ListInboxLinksRow
+		if err := rows.Scan(&i.Link, &i.LastAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listInboxOfLink = `-- name: ListInboxOfLink :many
+SELECT i.id, i.link, i.of_type, i.of_id, i.locator, i.event, i.event_kind, i.company,
+    coalesce(e.asked_by, '')::text AS company_by, i.at, i.read_at, i.done_at, i.later FROM inbox_rows i
+LEFT JOIN org_exports e ON e.id = i.of_id AND e.org_grn = i.org_grn AND i.company IN ('export_asked', 'export_downloaded')
+WHERE i.owner_grn = $1 AND i.org_grn IS NOT DISTINCT FROM NULLIF($2::text, '')
+    AND (i.of_type = 'event' OR $3::boolean AND i.of_type = 'company')
+    AND i.gone_at IS NULL AND i.link = $4
+    AND (i.done_at IS NOT NULL) = $5::boolean AND (NOT $6::boolean OR i.read_at IS NULL)
+    AND ($7::timestamptz IS NULL OR i.at < $7::timestamptz
+        OR (i.at = $7::timestamptz AND i.id > $8::uuid))
+ORDER BY i.at DESC, i.id
+LIMIT $9
 `
 
 type ListInboxOfLinkParams struct {
 	Who     string
 	OrgGrn  string
+	Company bool
 	Link    string
 	Done    bool
 	Unread  bool
@@ -1902,9 +2252,13 @@ type ListInboxOfLinkParams struct {
 type ListInboxOfLinkRow struct {
 	ID        pgtype.UUID
 	Link      string
+	OfType    string
+	OfID      pgtype.UUID
 	Locator   pgtype.Text
 	Event     pgtype.Int8
 	EventKind pgtype.Text
+	Company   pgtype.Text
+	CompanyBy string
 	At        pgtype.Timestamptz
 	ReadAt    pgtype.Timestamptz
 	DoneAt    pgtype.Timestamptz
@@ -1916,6 +2270,7 @@ func (q *Queries) ListInboxOfLink(ctx context.Context, arg ListInboxOfLinkParams
 	rows, err := q.db.Query(ctx, listInboxOfLink,
 		arg.Who,
 		arg.OrgGrn,
+		arg.Company,
 		arg.Link,
 		arg.Done,
 		arg.Unread,
@@ -1933,9 +2288,13 @@ func (q *Queries) ListInboxOfLink(ctx context.Context, arg ListInboxOfLinkParams
 		if err := rows.Scan(
 			&i.ID,
 			&i.Link,
+			&i.OfType,
+			&i.OfID,
 			&i.Locator,
 			&i.Event,
 			&i.EventKind,
+			&i.Company,
+			&i.CompanyBy,
 			&i.At,
 			&i.ReadAt,
 			&i.DoneAt,
@@ -2776,6 +3135,62 @@ func (q *Queries) MergeChange(ctx context.Context, arg MergeChangeParams) (int64
 	return result.RowsAffected(), nil
 }
 
+const moveChecked = `-- name: MoveChecked :one
+SELECT (EXISTS (SELECT 1 FROM task_moving m WHERE m.org_grn = $1)
+    OR EXISTS (SELECT 1 FROM task_move_forbidden f WHERE f.org_grn = $1 AND f.passed_at IS NOT NULL))::boolean
+`
+
+// Whether the move of org may go on without reading its rules: it is
+// begun, or an operator passed it.
+func (q *Queries) MoveChecked(ctx context.Context, orgGrn string) (bool, error) {
+	row := q.db.QueryRow(ctx, moveChecked, orgGrn)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const noteForbidden = `-- name: NoteForbidden :exec
+INSERT INTO task_move_forbidden (org_grn, rules) VALUES ($1, $2)
+ON CONFLICT (org_grn) DO UPDATE SET rules = excluded.rules
+`
+
+type NoteForbiddenParams struct {
+	OrgGrn string
+	Rules  []string
+}
+
+func (q *Queries) NoteForbidden(ctx context.Context, arg NoteForbiddenParams) error {
+	_, err := q.db.Exec(ctx, noteForbidden, arg.OrgGrn, arg.Rules)
+	return err
+}
+
+const noteUnopened = `-- name: NoteUnopened :exec
+INSERT INTO task_move_unopened (org_grn, page_id) VALUES ($1, $2) ON CONFLICT DO NOTHING
+`
+
+type NoteUnopenedParams struct {
+	OrgGrn string
+	PageID pgtype.UUID
+}
+
+func (q *Queries) NoteUnopened(ctx context.Context, arg NoteUnopenedParams) error {
+	_, err := q.db.Exec(ctx, noteUnopened, arg.OrgGrn, arg.PageID)
+	return err
+}
+
+const oldestOwner = `-- name: OldestOwner :one
+SELECT user_grn FROM org_members
+WHERE org_grn = $1 AND role = 'owner' AND suspended_at IS NULL
+ORDER BY created_at, user_grn LIMIT 1
+`
+
+func (q *Queries) OldestOwner(ctx context.Context, orgGrn string) (string, error) {
+	row := q.db.QueryRow(ctx, oldestOwner, orgGrn)
+	var user_grn string
+	err := row.Scan(&user_grn)
+	return user_grn, err
+}
+
 const openAskers = `-- name: OpenAskers :many
 SELECT q.task_id, q.by_grn FROM task_questions q
 WHERE q.org_grn = $1 AND q.task_id = ANY($2::uuid[]) AND q.withdrawn_at IS NULL
@@ -2923,6 +3338,20 @@ func (q *Queries) Party(ctx context.Context, arg PartyParams) (PartyRow, error) 
 	return i, err
 }
 
+const passForbidden = `-- name: PassForbidden :execrows
+UPDATE task_move_forbidden f SET passed_at = now()
+WHERE f.org_grn = $1 AND f.passed_at IS NULL
+`
+
+// Only an organization held for its rules and not moved yet.
+func (q *Queries) PassForbidden(ctx context.Context, orgGrn string) (int64, error) {
+	result, err := q.db.Exec(ctx, passForbidden, orgGrn)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const readerExists = `-- name: ReaderExists :one
 SELECT EXISTS (SELECT 1 FROM users u WHERE u.grn = $1::text)
     OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = $1::text AND b.state = 'active') AS there
@@ -3010,6 +3439,25 @@ func (q *Queries) ReplaceEventRows(ctx context.Context, arg ReplaceEventRowsPara
 	return err
 }
 
+const runsOrg = `-- name: RunsOrg :one
+SELECT EXISTS (SELECT 1 FROM org_members m
+    WHERE m.org_grn = $1::text AND m.user_grn = $2::text AND m.role IN ('owner', 'admin') AND m.suspended_at IS NULL)
+`
+
+type RunsOrgParams struct {
+	OrgGrn string
+	Who    string
+}
+
+// Whether one is an owner or administrator of the organization who is
+// not suspended, whom alone the rows of its data are shown to.
+func (q *Queries) RunsOrg(ctx context.Context, arg RunsOrgParams) (bool, error) {
+	row := q.db.QueryRow(ctx, runsOrg, arg.OrgGrn, arg.Who)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const seatParty = `-- name: SeatParty :one
 SELECT coalesce(b.grn, '')::text AS bot_grn, coalesce(b.owner_grn, '')::text AS owner_grn
 FROM bot_seats s LEFT JOIN registered_bots b ON b.grn = s.bot_grn
@@ -3072,6 +3520,48 @@ func (q *Queries) ShareTask(ctx context.Context, arg ShareTaskParams) (ShareTask
 	return i, err
 }
 
+const shutMovedTasks = `-- name: ShutMovedTasks :exec
+LOCK TABLE task_moving, notice_moving IN EXCLUSIVE MODE
+`
+
+func (q *Queries) ShutMovedTasks(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, shutMovedTasks)
+	return err
+}
+
+const shutNoticeMove = `-- name: ShutNoticeMove :one
+SELECT moved_at IS NOT NULL FROM notice_moving FOR UPDATE
+`
+
+// As ShutOrgNotices for the notices of no organization.
+func (q *Queries) ShutNoticeMove(ctx context.Context) (any, error) {
+	row := q.db.QueryRow(ctx, shutNoticeMove)
+	var column_1 any
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const shutOrgNotices = `-- name: ShutOrgNotices :exec
+SELECT pg_advisory_xact_lock(hashtextextended('garam:notices:' || $1::text, 0))
+`
+
+// Waits for who writes a notice of the organization, and holds off the
+// next until the end of the transaction.
+func (q *Queries) ShutOrgNotices(ctx context.Context, orgGrn string) error {
+	_, err := q.db.Exec(ctx, shutOrgNotices, orgGrn)
+	return err
+}
+
+const shutTaskWrites = `-- name: ShutTaskWrites :exec
+SELECT pg_advisory_xact_lock(hashtextextended('tasks moving ' || $1::text, 0))
+`
+
+// Waits for the writes that read that there is no move.
+func (q *Queries) ShutTaskWrites(ctx context.Context, orgGrn string) error {
+	_, err := q.db.Exec(ctx, shutTaskWrites, orgGrn)
+	return err
+}
+
 const signedTaskErrands = `-- name: SignedTaskErrands :many
 SELECT id, owner_grn, bot_grn, bot_name, bot_look FROM task_errands
 WHERE org_grn = $1 AND id = ANY($2::uuid[])
@@ -3115,6 +3605,19 @@ func (q *Queries) SignedTaskErrands(ctx context.Context, arg SignedTaskErrandsPa
 		return nil, err
 	}
 	return items, nil
+}
+
+const startTasksMove = `-- name: StartTasksMove :exec
+
+INSERT INTO task_moving (org_grn) VALUES ($1) ON CONFLICT (org_grn) DO NOTHING
+`
+
+// The statements of the move from where tasks were kept before
+// (ADR-0467 decisions 17 and 18): they take the times there were, and
+// the mark of outside words with them.
+func (q *Queries) StartTasksMove(ctx context.Context, orgGrn string) error {
+	_, err := q.db.Exec(ctx, startTasksMove, orgGrn)
+	return err
 }
 
 const stopTaskErrand = `-- name: StopTaskErrand :execrows
@@ -3173,6 +3676,23 @@ func (q *Queries) SweepGoneRows(ctx context.Context) error {
 	return err
 }
 
+const sweepOldRows = `-- name: SweepOldRows :exec
+DELETE FROM inbox_rows r
+WHERE r.at < now() - interval '1 year' AND NOT (r.of_type = 'move' AND EXISTS (
+    SELECT 1 FROM task_questions q
+    WHERE q.org_grn = r.org_grn AND q.task_id = r.task_id AND q.withdrawn_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM task_answers a
+            WHERE a.org_grn = q.org_grn AND a.task_id = q.task_id AND a.question_id = q.id)))
+`
+
+// A year after it came a row goes, but for a move's while its task has
+// a question nobody answered or took back. Which move sent it is sealed,
+// so every move's row of the task is kept.
+func (q *Queries) SweepOldRows(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, sweepOldRows)
+	return err
+}
+
 const takeBackEventRows = `-- name: TakeBackEventRows :exec
 UPDATE inbox_rows SET gone_at = now()
 WHERE ($1::text = '' OR owner_grn = $1) AND of_type = 'event' AND link = $2 AND gone_at IS NULL
@@ -3198,6 +3718,381 @@ func (q *Queries) TakeBackEventRows(ctx context.Context, arg TakeBackEventRowsPa
 		arg.Locator,
 	)
 	return err
+}
+
+const takeInAnswer = `-- name: TakeInAnswer :exec
+INSERT INTO task_answers (org_grn, task_id, question_id, by_grn, at, said, key_version, outside)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+`
+
+type TakeInAnswerParams struct {
+	OrgGrn     string
+	TaskID     pgtype.UUID
+	QuestionID pgtype.UUID
+	ByGrn      string
+	At         pgtype.Timestamptz
+	Said       []byte
+	KeyVersion int32
+	Outside    pgtype.Bool
+}
+
+func (q *Queries) TakeInAnswer(ctx context.Context, arg TakeInAnswerParams) error {
+	_, err := q.db.Exec(ctx, takeInAnswer,
+		arg.OrgGrn,
+		arg.TaskID,
+		arg.QuestionID,
+		arg.ByGrn,
+		arg.At,
+		arg.Said,
+		arg.KeyVersion,
+		arg.Outside,
+	)
+	return err
+}
+
+const takeInErrand = `-- name: TakeInErrand :exec
+INSERT INTO task_errands (owner_grn, id, org_grn, task_id, bot_grn, bot_name, bot_look, state, since, runs, made_at,
+    over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, start_over, gone_at, left_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
+    $12, $13, $14, $15,
+    $16, $17, $18, $19, $20, $21)
+`
+
+type TakeInErrandParams struct {
+	OwnerGrn     string
+	ID           pgtype.UUID
+	OrgGrn       string
+	TaskID       pgtype.UUID
+	BotGrn       string
+	BotName      string
+	BotLook      []byte
+	State        string
+	Since        pgtype.Timestamptz
+	Runs         int32
+	MadeAt       pgtype.Timestamptz
+	OverWhy      pgtype.Text
+	SessionID    pgtype.UUID
+	RunKey       pgtype.Text
+	HeardAt      pgtype.Timestamptz
+	Conversation pgtype.Int4
+	Fresh        bool
+	StoppedWhy   pgtype.Text
+	StartOver    bool
+	GoneAt       pgtype.Timestamptz
+	LeftAt       pgtype.Timestamptz
+}
+
+func (q *Queries) TakeInErrand(ctx context.Context, arg TakeInErrandParams) error {
+	_, err := q.db.Exec(ctx, takeInErrand,
+		arg.OwnerGrn,
+		arg.ID,
+		arg.OrgGrn,
+		arg.TaskID,
+		arg.BotGrn,
+		arg.BotName,
+		arg.BotLook,
+		arg.State,
+		arg.Since,
+		arg.Runs,
+		arg.MadeAt,
+		arg.OverWhy,
+		arg.SessionID,
+		arg.RunKey,
+		arg.HeardAt,
+		arg.Conversation,
+		arg.Fresh,
+		arg.StoppedWhy,
+		arg.StartOver,
+		arg.GoneAt,
+		arg.LeftAt,
+	)
+	return err
+}
+
+const takeInErrandAnswer = `-- name: TakeInErrandAnswer :exec
+INSERT INTO task_errand_answers (question_id, org_grn, task_id, at, said, key_version, outside)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+`
+
+type TakeInErrandAnswerParams struct {
+	QuestionID pgtype.UUID
+	OrgGrn     string
+	TaskID     pgtype.UUID
+	At         pgtype.Timestamptz
+	Said       []byte
+	KeyVersion int32
+	Outside    pgtype.Bool
+}
+
+func (q *Queries) TakeInErrandAnswer(ctx context.Context, arg TakeInErrandAnswerParams) error {
+	_, err := q.db.Exec(ctx, takeInErrandAnswer,
+		arg.QuestionID,
+		arg.OrgGrn,
+		arg.TaskID,
+		arg.At,
+		arg.Said,
+		arg.KeyVersion,
+		arg.Outside,
+	)
+	return err
+}
+
+const takeInErrandEvent = `-- name: TakeInErrandEvent :exec
+INSERT INTO task_errand_events (org_grn, owner_grn, errand_id, task_id, bot_grn, state, why, at, run, session_id,
+    let_page, let_opens, let_readers)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+    $10, $11, $12, $13)
+`
+
+type TakeInErrandEventParams struct {
+	OrgGrn     string
+	OwnerGrn   string
+	ErrandID   pgtype.UUID
+	TaskID     pgtype.UUID
+	BotGrn     string
+	State      string
+	Why        pgtype.Text
+	At         pgtype.Timestamptz
+	Run        pgtype.Int4
+	SessionID  pgtype.UUID
+	LetPage    pgtype.UUID
+	LetOpens   pgtype.Bool
+	LetReaders []string
+}
+
+func (q *Queries) TakeInErrandEvent(ctx context.Context, arg TakeInErrandEventParams) error {
+	_, err := q.db.Exec(ctx, takeInErrandEvent,
+		arg.OrgGrn,
+		arg.OwnerGrn,
+		arg.ErrandID,
+		arg.TaskID,
+		arg.BotGrn,
+		arg.State,
+		arg.Why,
+		arg.At,
+		arg.Run,
+		arg.SessionID,
+		arg.LetPage,
+		arg.LetOpens,
+		arg.LetReaders,
+	)
+	return err
+}
+
+const takeInErrandQuestion = `-- name: TakeInErrandQuestion :exec
+INSERT INTO task_errand_questions (id, org_grn, task_id, owner_grn, errand_id, conversation, at, said, key_version)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+`
+
+type TakeInErrandQuestionParams struct {
+	ID           pgtype.UUID
+	OrgGrn       string
+	TaskID       pgtype.UUID
+	OwnerGrn     string
+	ErrandID     pgtype.UUID
+	Conversation int32
+	At           pgtype.Timestamptz
+	Said         []byte
+	KeyVersion   int32
+}
+
+func (q *Queries) TakeInErrandQuestion(ctx context.Context, arg TakeInErrandQuestionParams) error {
+	_, err := q.db.Exec(ctx, takeInErrandQuestion,
+		arg.ID,
+		arg.OrgGrn,
+		arg.TaskID,
+		arg.OwnerGrn,
+		arg.ErrandID,
+		arg.Conversation,
+		arg.At,
+		arg.Said,
+		arg.KeyVersion,
+	)
+	return err
+}
+
+const takeInEventRow = `-- name: TakeInEventRow :exec
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, service, event, event_kind, locator, at, read_at)
+SELECT $1::text, NULLIF($2::text, ''), 'event', $3, 'event', $4::text, $5::bigint, $6::text,
+    $7::text, $8, $9
+WHERE EXISTS (SELECT 1 FROM users u WHERE u.grn = $1::text)
+    OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = $1::text AND b.state = 'active')
+ON CONFLICT (service, event) DO NOTHING
+`
+
+type TakeInEventRowParams struct {
+	Who       string
+	OrgGrn    string
+	Link      string
+	Service   string
+	Event     int64
+	EventKind string
+	Locator   string
+	At        pgtype.Timestamptz
+	ReadAt    pgtype.Timestamptz
+}
+
+// As AddEventRow, with whether it was read.
+func (q *Queries) TakeInEventRow(ctx context.Context, arg TakeInEventRowParams) error {
+	_, err := q.db.Exec(ctx, takeInEventRow,
+		arg.Who,
+		arg.OrgGrn,
+		arg.Link,
+		arg.Service,
+		arg.Event,
+		arg.EventKind,
+		arg.Locator,
+		arg.At,
+		arg.ReadAt,
+	)
+	return err
+}
+
+const takeInInboxRow = `-- name: TakeInInboxRow :exec
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, task_id, of_type, of_id, at, read_at, later)
+SELECT $1, $2::text, 'task', $3, $4, 'move', $5, $6, $7, $8
+WHERE EXISTS (SELECT 1 FROM cowork_parties p WHERE p.org_grn = $2::text AND p.grn = $1 AND p.active)
+ON CONFLICT (owner_grn, org_grn, task_id, of_type, of_id) DO NOTHING
+`
+
+type TakeInInboxRowParams struct {
+	OwnerGrn string
+	OrgGrn   string
+	Link     string
+	TaskID   pgtype.UUID
+	OfID     pgtype.UUID
+	At       pgtype.Timestamptz
+	ReadAt   pgtype.Timestamptz
+	Later    pgtype.Timestamptz
+}
+
+// As AddInboxRows, with the time it came and the marks it had.
+func (q *Queries) TakeInInboxRow(ctx context.Context, arg TakeInInboxRowParams) error {
+	_, err := q.db.Exec(ctx, takeInInboxRow,
+		arg.OwnerGrn,
+		arg.OrgGrn,
+		arg.Link,
+		arg.TaskID,
+		arg.OfID,
+		arg.At,
+		arg.ReadAt,
+		arg.Later,
+	)
+	return err
+}
+
+const takeInMade = `-- name: TakeInMade :exec
+INSERT INTO task_changes (org_grn, task_id, version, via, parts, at)
+VALUES ($1, $2, 1, 'garam', ARRAY['made'], $3)
+`
+
+type TakeInMadeParams struct {
+	OrgGrn string
+	TaskID pgtype.UUID
+	At     pgtype.Timestamptz
+}
+
+func (q *Queries) TakeInMade(ctx context.Context, arg TakeInMadeParams) error {
+	_, err := q.db.Exec(ctx, takeInMade, arg.OrgGrn, arg.TaskID, arg.At)
+	return err
+}
+
+const takeInMove = `-- name: TakeInMove :exec
+INSERT INTO task_moves (org_grn, task_id, id, by_grn, errand_id, at, said, key_version)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+`
+
+type TakeInMoveParams struct {
+	OrgGrn     string
+	TaskID     pgtype.UUID
+	ID         pgtype.UUID
+	ByGrn      pgtype.Text
+	ErrandID   pgtype.UUID
+	At         pgtype.Timestamptz
+	Said       []byte
+	KeyVersion int32
+}
+
+func (q *Queries) TakeInMove(ctx context.Context, arg TakeInMoveParams) error {
+	_, err := q.db.Exec(ctx, takeInMove,
+		arg.OrgGrn,
+		arg.TaskID,
+		arg.ID,
+		arg.ByGrn,
+		arg.ErrandID,
+		arg.At,
+		arg.Said,
+		arg.KeyVersion,
+	)
+	return err
+}
+
+const takeInQuestion = `-- name: TakeInQuestion :exec
+INSERT INTO task_questions (org_grn, task_id, id, by_grn, at, withdrawn_at, said, key_version, outside)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+`
+
+type TakeInQuestionParams struct {
+	OrgGrn      string
+	TaskID      pgtype.UUID
+	ID          pgtype.UUID
+	ByGrn       string
+	At          pgtype.Timestamptz
+	WithdrawnAt pgtype.Timestamptz
+	Said        []byte
+	KeyVersion  int32
+	Outside     pgtype.Bool
+}
+
+func (q *Queries) TakeInQuestion(ctx context.Context, arg TakeInQuestionParams) error {
+	_, err := q.db.Exec(ctx, takeInQuestion,
+		arg.OrgGrn,
+		arg.TaskID,
+		arg.ID,
+		arg.ByGrn,
+		arg.At,
+		arg.WithdrawnAt,
+		arg.Said,
+		arg.KeyVersion,
+		arg.Outside,
+	)
+	return err
+}
+
+const takeInTask = `-- name: TakeInTask :execrows
+INSERT INTO tasks (org_grn, id, made_at, moved_at, done_at, head, text, key_version, outside)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+ON CONFLICT (org_grn, id) DO NOTHING
+`
+
+type TakeInTaskParams struct {
+	OrgGrn     string
+	ID         pgtype.UUID
+	MadeAt     pgtype.Timestamptz
+	MovedAt    pgtype.Timestamptz
+	DoneAt     pgtype.Timestamptz
+	Head       []byte
+	Text       []byte
+	KeyVersion int32
+	Outside    pgtype.Bool
+}
+
+func (q *Queries) TakeInTask(ctx context.Context, arg TakeInTaskParams) (int64, error) {
+	result, err := q.db.Exec(ctx, takeInTask,
+		arg.OrgGrn,
+		arg.ID,
+		arg.MadeAt,
+		arg.MovedAt,
+		arg.DoneAt,
+		arg.Head,
+		arg.Text,
+		arg.KeyVersion,
+		arg.Outside,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const takeTaskErrand = `-- name: TakeTaskErrand :one
@@ -3607,6 +4502,79 @@ func (q *Queries) TasksPeople(ctx context.Context, arg TasksPeopleParams) ([]Tas
 			&i.Reader,
 			&i.OwnerGrn,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const unmarkNotices = `-- name: UnmarkNotices :exec
+UPDATE notice_moving SET moved_at = NULL
+`
+
+func (q *Queries) UnmarkNotices(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, unmarkNotices)
+	return err
+}
+
+const unmarkTasks = `-- name: UnmarkTasks :exec
+DELETE FROM task_moving
+`
+
+func (q *Queries) UnmarkTasks(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, unmarkTasks)
+	return err
+}
+
+const unmovedOrgs = `-- name: UnmovedOrgs :many
+SELECT o.grn FROM orgs o
+WHERE NOT EXISTS (SELECT 1 FROM org_deletions d WHERE d.org_grn = o.grn AND d.erasing_at IS NOT NULL)
+    AND NOT EXISTS (SELECT 1 FROM task_moving m WHERE m.org_grn = o.grn AND m.moved_at IS NOT NULL)
+ORDER BY o.grn
+`
+
+func (q *Queries) UnmovedOrgs(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, unmovedOrgs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var grn string
+		if err := rows.Scan(&grn); err != nil {
+			return nil, err
+		}
+		items = append(items, grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const unopenedPages = `-- name: UnopenedPages :many
+
+SELECT org_grn, page_id FROM task_move_unopened ORDER BY org_grn, page_id
+`
+
+// The way back from the move, and what the operator reads of it
+// (ADR-0467 decisions 18 to 20). Statements of the whole database, run
+// with every `serve api` stopped.
+func (q *Queries) UnopenedPages(ctx context.Context) ([]TaskMoveUnopened, error) {
+	rows, err := q.db.Query(ctx, unopenedPages)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TaskMoveUnopened
+	for rows.Next() {
+		var i TaskMoveUnopened
+		if err := rows.Scan(&i.OrgGrn, &i.PageID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -292,6 +292,7 @@ records/bot-connection-calls.jsonl .changedAt
 records/bot-connection-calls.jsonl .connection
 records/bot-connection-calls.jsonl .id
 records/bot-connection-calls.jsonl .outcome
+records/bot-connection-calls.jsonl .provider
 records/bot-connection-calls.jsonl .reads
 records/bot-connection-calls.jsonl .reason
 records/bot-connection-calls.jsonl .tool

@@ -560,11 +560,26 @@ directory alone changes, and bots outside SCIM.
   (`connection.Service.DisconnectAll`).
 - An organization event says why an app of another organization is gone
   and how many bots that left on its clusters.
-- Decided, not built: Cowork erases its own rows and says when it is
-  done, before the last statement, `org.services_busy` until then. From
-  that question on the deletion does not lapse
+- Every service is asked to erase the organization before the last
+  statement, and the request waits 20 seconds, answering
+  `org.services_busy` past that, which the console words. Cowork erases
+  2,000 pages of an organization a try, the deepest first, and is not
+  done while more are left. From the first question
+  (`Store.BeginErasing`, `org_deletions.erasing_at`) nothing takes the
+  deletion back and it does not lapse: every other route of the
+  organization answers `org.deleting`, its bots' tokens are refused and
+  no new one is issued to them (`identity`, `refuseErasing`), and every
+  `serve api` goes on with it once a minute (`Server.FinishErasing`,
+  five minutes at most for one organization). What names no
+  organization in its path stays open until the end: the `/v1/me` reads
+  and the public links, until Cowork has erased them. A service that has
+  not said done half an hour after the erasing began is not asked again
+  and has its declaration run by the base in the deleting transaction.
+  One a process finishes while another waits for it is a success to
+  both. The gauge `garam_org_deletions_stuck` counts those an hour or
+  more into being erased
   ([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
-  decision 15).
+  decision 15; [users.md](./users.md) §Erasing it).
 
 **Deleting an organization reaches past this domain, and the schema is
 what performs it.** `DeleteOrg` ends with one statement against `orgs`;
@@ -661,8 +676,11 @@ organization's settings, for an owner alone ([web-app.md](./web-app.md)).
   it among them, by an Inbox row of the kind `company` in the transaction
   that asks for a file and in the one that records a download. That one
   is committed before the first byte, and where it cannot be written
-  nothing is sent. Who asked is told where the file failed. No route
-  answers these rows yet (`listMyInbox`).
+  nothing is sent. Who asked is told where the file failed.
+  `listMyInbox` lists these rows among those of tasks and events, each
+  with who asked for the file, to a reader who is an owner or
+  administrator at that moment and not suspended. Nobody else is shown,
+  counted or marks one.
 - **A download is cut within one piece of 4 MiB**, short of its length,
   where the file has ended or its reader is no owner any more, is
   suspended or has signed out. The 10 minutes are asked at its beginning
@@ -978,25 +996,38 @@ page nothing narrows, and that what a page says is sealed
     read, and count without it. No change of a page wakes a bot, which
     reads its own lists, and a task is no meeting whatever its `when`
     holds.
-- **Decided, not built: a task is a row of the base and no page**
+- **A task is a row of the base and no page**
   ([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md),
   garam ADR-0475). It is sealed under the organization's space key, read
   by who is in it, and links pages. A page's assignee and status then
   give nobody work, giving a task shares no page, and a page tells a
-  person by an event the Inbox takes. Each organization's tasks are
-  moved once, and the pages stay as they are. Nobody who could not read
-  a page is in its task. The errand below goes with the task, and Cowork
-  keeps what its bot read. Each change of a task leaves who made it,
-  when and to which parts, without its words
+  person by an event the Inbox takes. The errand below goes with the
+  task, and Cowork keeps what its bot read. Each change of a task leaves
+  who made it, when and to which parts, without its words
   ([ADR-0470](./adr/0470-a-task-keeps-a-row-for-each-change-that-says-who-made-it-when-and-to-which-parts-and-no-word-of-it.md)).
+- **`serve api` moves each organization's tasks once**
+  (ADR-0467 decisions 17 to 19), and the pages stay as they are. Nobody
+  who could not read a page is in its task. A task of a page in the
+  trash, or of one nobody may read, is held: it opens when the page is
+  taken out of the trash or somebody may read it, and goes when the page
+  is deleted for good. An organization made from that release on is
+  marked moved as it is made. One that holds tasks of before is moved
+  only where the server is set to, and stays on the old operations until
+  then. One whose rules, drafts too, forbid
+  documents on more than a page is not moved until an operator passes it
+  with `garam tasks pass`
+  ([ADR-0494](./adr/0494-an-organization-made-from-the-release-that-moves-tasks-is-marked-moved-and-one-whose-rules-no-rule-of-tasks-says-is-not-moved.md)).
+  The old rows are frozen, and `garam tasks back` takes the move away.
 - **Cowork tells the Inbox by events** (ADR-0467 decision 13), once an
-  organization's tasks are moved; nothing moves them yet, and until then
-  the old notices are written. A mention, a reply or a share is an event
+  organization's tasks are moved; until then the old notices are
+  written. A mention, a reply or a share is an event
   of one reader and a link, and a comment deleted or a share taken back
   sends one that takes the row back. A comment asks who may read before
   it writes. A mention in a page's body and a share are asked about as
   the Inbox takes them, and a share tells those it names and no team
   ([ADR-0495](./adr/0495-a-mention-in-a-pages-body-is-asked-about-as-the-inbox-takes-it-and-a-share-tells-those-named-alone.md)).
+  A row of the Inbox is deleted a year after it came, but for a move's
+  while its task has a question still open.
 - **An organization turns Cowork off and on** (ADR-0467 decision 14,
   garam ADR-0475 decision 16). `org_services` keeps who changed it and
   when, and one nobody changed is on. `iam:org.edit` changes it by
@@ -1571,8 +1602,9 @@ to do ([ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-
   outbound email. A member who joins later does not read it, one who
   leaves or is suspended keeps what they were sent, and a member reads their own mail from every organization
   without a permission, beside what Cowork pages tell them, in the
-  desktop Inbox and in the console's Mail screen
-([ADR-0308](./adr/0308-a-member-reads-the-mail-an-administrator-sent-to-every-member-in-the-desktop-inbox-as-a-notification-and-in-a-console-screen-under-people.md)). The access log of every registered bot of the
+  desktop Inbox
+([ADR-0308](./adr/0308-a-member-reads-the-mail-an-administrator-sent-to-every-member-in-the-desktop-inbox-as-a-notification-and-in-a-console-screen-under-people.md),
+garam ADR-0475 decision 23). The access log of every registered bot of the
   organization is one read under `iam:bot.register`, newest first with a
   limit of 100 at most
   ([ADR-0282](./adr/0282-an-organization-lists-what-happened-in-it-beyond-the-audit-an-administrator-mails-every-member-and-reads-every-registered-bots-access-log-in-one-call.md)). Owners and administrators hold the two actions; a member is
@@ -1613,6 +1645,16 @@ an order against it is an item at its first process plus a record
   413 and one of a type the platform does not take with a 415; the
   waiting files of a person are counted under a lock, so two uploads at
   once cannot pass the cap.
+- **What an order asks for, its messages and its result are sealed** once
+  `GARAM_SEAL_WORDS` is on, with the text of the item that carries it on
+  the maker's board
+  ([ADR-0480](./adr/0480-an-orders-words-stay-with-its-maker-as-who-placed-it-is-erased-and-every-copy-of-a-sealed-word-is-sealed.md)):
+  an order under the space key of who placed it, a bot's under its
+  organization's, and an item under the maker's. `order_key_owner` in the
+  database and `keyOf` in `product/postgres` say whose it is. As that
+  account or organization is deleted, `LeaveOrders` seals what stays again
+  under the maker's key in the same transaction. An order is deleted once
+  nobody is left to read it. Titles, names and files are not sealed.
 - A registered bot works products and orders as itself, with the bearer
   of its own credential: a system policy permits it `iam:product.read`
   and `iam:product.work` and not `iam:product.manage`, an organization

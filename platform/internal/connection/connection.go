@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/garamsh/garam-server/platform/internal/slackapp"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -233,6 +235,16 @@ type Store interface {
 	// to be deleted. One of a workspace is bound to it, or refused
 	// ErrSlackConnected, ErrWorkspaceTaken or ErrOtherWorkspace.
 	Connect(ctx context.Context, r Record, s Sealed, told ...Told) (bool, error)
+	// NobodyAnswersTold says whether a notice that nobody answers for the
+	// bot stands.
+	NobodyAnswersTold(ctx context.Context, org, bot grn.GRN) (bool, error)
+	// NobodyAnswers writes, for each of told that has none, the notice
+	// that nobody answers for their bot, naming the connection called.
+	NobodyAnswers(ctx context.Context, org grn.GRN, name string, told []Told) error
+	// ContentRead answers, for each of ids, the connections of providers
+	// that answered a call in it or in an earlier one of its
+	// conversation.
+	ContentRead(ctx context.Context, org grn.GRN, ids []uuid.UUID, providers []string) (map[uuid.UUID][]Read, error)
 	// List answers the organization's connections by name.
 	List(ctx context.Context, org grn.GRN) ([]Record, error)
 	// Get answers one connection and what it keeps sealed, or

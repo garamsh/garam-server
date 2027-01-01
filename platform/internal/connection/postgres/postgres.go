@@ -8,6 +8,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -615,4 +616,41 @@ func nonNil(s []string) []string {
 		return []string{}
 	}
 	return s
+}
+
+// NobodyAnswersTold implements connection.Store.
+func (s *Store) NobodyAnswersTold(ctx context.Context, org, bot grn.GRN) (bool, error) {
+	return db.New(s.pool).NobodyAnswersTold(ctx, db.NobodyAnswersToldParams{OrgGrn: org.String(), Link: bot.String()})
+}
+
+// NobodyAnswers implements connection.Store.
+func (s *Store) NobodyAnswers(ctx context.Context, org grn.GRN, name string, told []connection.Told) error {
+	q := db.New(s.pool)
+	for _, t := range told {
+		if err := q.AddConnectionNotice(ctx, db.AddConnectionNoticeParams{OwnerGrn: t.Person.String(),
+			OrgGrn: org.String(), Link: t.Bot.String(), Notice: string(connection.NoticeNobodyAnswers),
+			Subject: name}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ContentRead implements connection.Store.
+func (s *Store) ContentRead(ctx context.Context, org grn.GRN, ids []uuid.UUID,
+	providers []string) (map[uuid.UUID][]connection.Read, error) {
+	keys := make([]pgtype.UUID, len(ids))
+	for i, id := range ids {
+		keys[i] = uid(id)
+	}
+	rows, err := db.New(s.pool).ListContentRead(ctx, db.ListContentReadParams{
+		OrgGrn: org.String(), Ids: keys, Providers: providers})
+	if err != nil {
+		return nil, err
+	}
+	out := map[uuid.UUID][]connection.Read{}
+	for _, r := range rows {
+		out[r.Key.Bytes] = append(out[r.Key.Bytes], connection.Read{Connection: r.Connection, Provider: r.Provider})
+	}
+	return out, nil
 }

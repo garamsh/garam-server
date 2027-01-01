@@ -84,7 +84,7 @@ func newErasingWorld(t *testing.T) erasingWorld {
 	t.Helper()
 	ctx := context.Background()
 	p := pool(t)
-	w := erasingWorld{p: p, orgs: orgpg.New(p), accounts: accountsOn(p), acme: grn.Org("acme"),
+	w := erasingWorld{p: p, orgs: orgsOn(p), accounts: accountsOn(p), acme: grn.Org("acme"),
 		ina: grnOf("user", "ina"), ada: grnOf("user", "ada"), bob: grnOf("user", "bob")}
 	for _, who := range []grn.GRN{w.ina, w.ada, w.bob} {
 		require.NoError(t, userpg.New(p).Create(ctx, user.New(who, "The name of "+who.Identifier)))
@@ -148,7 +148,8 @@ var seededWith = map[string]map[string]string{
 	"org_services":                {"org_grn": "'grn:UUID'", "name": "'cowork'"},
 	"personal_bots":               {"grn": "'grn:root/iam/bot/' || gen_random_uuid()"},
 	"preview_sessions":            {"sandbox": "repeat('0', 32)"},
-	"registered_bots":             {"isolation": "'isolated'", "soul": "'x'", "soul_version": "1"},
+	"registered_bots":             {"grn": "'grn:root/iam/bot/' || gen_random_uuid()", "isolation": "'isolated'", "soul": "'x'", "soul_version": "1"},
+	"service_erasures":            {"service": "'cowork'"},
 	"remote_approvals":            {"approval_id": bytesOf16},
 	"remote_claims":               {"device_id": bytesOf32},
 	"remote_devices":              {"device_id": bytesOf32, "identity_key": bytesOf65, "approval_key": bytesOf65},
@@ -161,20 +162,21 @@ var seededWith = map[string]map[string]string{
 	"remote_list_entries":         {"signature": bytesOf64},
 	"remote_streams":              {"device_id": bytesOf32},
 	"store_files":                 {"data": "'x'", "size": "1", "order_id": "gen_random_uuid()"},
-	"store_orders":                {"deleted_maker": "'x'"},
-	"task_answers":                {"said": sealedAtOne, "key_version": "1"},
-	"task_changes":                {"parts": "ARRAY['made']"},
-	"tasks.confirmed_by":          {"confirmed_version": "1", "head": sealedAtOne, "text": sealedAtOne, "key_version": "1"},
-	"task_comments":               {"said": sealedAtOne, "key_version": "1"},
-	"task_errand_answers":         {"said": sealedAtOne, "key_version": "1"},
-	"task_errand_questions":       {"said": sealedAtOne, "key_version": "1"},
-	"task_people":                 {"reader": "true"},
-	"task_moves":                  {"said": sealedAtOne, "key_version": "1"},
-	"task_questions":              {"said": sealedAtOne, "key_version": "1"},
-	"team_mail":                   {"direction": "'in'", "received": "'team'", "writer_grn": "'somebody'", "held_at": "NULL"},
-	"team_mail.holder_grn":        {"held_at": "now()"},
-	"team_mail.for_grn":           {"direction": "'out'", "received": "NULL", "in_reply_to": "gen_random_uuid()"},
-	"user_photos":                 {"id": "replace(gen_random_uuid()::text, '-', '')", "photo_key": sealedAtOne, "key_version": "1", "size": "1"},
+	// One with no maker left either goes with the account.
+	"store_orders":          {"maker_org_grn": "'grn:root/iam/org/acme'"},
+	"task_answers":          {"said": sealedAtOne, "key_version": "1"},
+	"task_changes":          {"parts": "ARRAY['made']"},
+	"tasks.confirmed_by":    {"confirmed_version": "1", "head": sealedAtOne, "text": sealedAtOne, "key_version": "1"},
+	"task_comments":         {"said": sealedAtOne, "key_version": "1"},
+	"task_errand_answers":   {"said": sealedAtOne, "key_version": "1"},
+	"task_errand_questions": {"said": sealedAtOne, "key_version": "1"},
+	"task_people":           {"reader": "true"},
+	"task_moves":            {"said": sealedAtOne, "key_version": "1"},
+	"task_questions":        {"said": sealedAtOne, "key_version": "1"},
+	"team_mail":             {"direction": "'in'", "received": "'team'", "writer_grn": "'somebody'", "held_at": "NULL"},
+	"team_mail.holder_grn":  {"held_at": "now()"},
+	"team_mail.for_grn":     {"direction": "'out'", "received": "NULL", "in_reply_to": "gen_random_uuid()"},
+	"user_photos":           {"id": "replace(gen_random_uuid()::text, '-', '')", "photo_key": sealedAtOne, "key_version": "1", "size": "1"},
 
 	// What org_export_kinds_test.go seeds beside those.
 	"apps":                            {"grn": "'grn:acme/iam/app/UUID'", "slug": "'UUID'", "delivery": "'pull'"},
@@ -190,7 +192,6 @@ var seededWith = map[string]map[string]string{
 	"bot_usage_notices":               {"bot_id": "'x'", "period": "now()"},
 	"machine_authentication_evidence": {"caller_grn": "'grn:acme/iam/bot/UUID'"},
 	"org_exports":                     {"state": "'canceled'", "ended_at": "now()"},
-	"store_orders.maker_org_grn":      {"deleted_maker": "NULL"},
 }
 
 // Bytes of the lengths the checks of the remote devices' tables ask for.
@@ -658,7 +659,7 @@ func TestAccountErasing_TakesTheWorksOfThePersonsTurns(t *testing.T) {
 	assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM bot_chat_cards`))
 }
 
-func TestAccountErasing_NoAccountIsErasedWithoutCowork(t *testing.T) {
+func TestAccountErasing_NoAccountIsErasedWithoutServicesToAsk(t *testing.T) {
 	w := newErasingWorld(t)
-	require.ErrorContains(t, accountpg.New(w.p).Erase(t.Context(), w.ada), "no Cowork to erase from")
+	require.ErrorContains(t, accountpg.New(w.p, keySpace(t, w.p)).Erase(t.Context(), w.ada), "no services to ask")
 }

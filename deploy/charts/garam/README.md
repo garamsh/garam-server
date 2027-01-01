@@ -711,8 +711,16 @@ service asks for every permission it has whatever a bot uses; garam
 answers it to the screens and does nothing else by it.
 `chosenThereForEveryone` says that a person chooses the permissions on
 the service's own page, and that the choice holds for everyone of the
-account there (HubSpot); it too is answered to the screens alone. A
-provider that changes between `hosts` and
+account there (HubSpot); it too is answered to the screens alone.
+`attribution` (`name`, an https `url`, and `mark`, a logo the apps hold)
+says that the service asks to be named wherever its content is (garam
+ADR-0483). It is taken on an entry with `mcpServer` alone. garam answers
+what was read as `contentFrom`, and adds the line
+`Content from <name> (<url>)` to what a bot's run writes as pages, tasks
+and comments. Mail and Slack messages get no line yet, and the apps draw
+none: do not add a provider that requires attribution to a deployment
+until the paths that send by email and to Slack add it and the apps draw
+it. A provider that changes between `hosts` and
 `mcpServer`, or whose service changes its address, is given a new `id`
 and connected again. Both processes refuse to start on a change of form
 while a connection of the id is there, but a change of address they do
@@ -975,16 +983,22 @@ sets it, as the last step once no such pod is left, and until then those
 rows stay in plaintext, which `garam_cowork_unsealed_rows` and
 `garam cowork status` count.
 
-`api.sealWords` is whether what bots are told is written sealed
-(ADR-0479), by the api and the machine listener together. It is false
-until no pod is left of a release without the value: such a pod reads a
-sealed one as missing. It is read either way, and turning it on is a
-rolling deploy. Once it was on, `garam cowork unseal --words` runs to its
-end before any `helm rollback` to such a release.
+`api.sealWords` is whether what bots are told and the words of orders are
+written sealed (ADR-0479), by the api and the machine listener together.
+It is false until only releases that know migration 000294 are left: a
+pod of an earlier one, which may have the value too, reads a sealed order
+as missing. Both are read either way, and turning it on is a rolling
+deploy. Once it was on, `garam cowork unseal --words` runs to its end
+before any `helm rollback` to such a release.
 
 What the operator creates in OpenBao, the policy text and the auth role
 among them, and how the root key is rotated and the pages unsealed, are
 `docs/architecture/deployment-needs.md` §Cowork root key.
+
+An organization that holds no task of before moves to the base by
+itself. `api.moveTasks` moves those that hold some, and is turned on once
+no pod is left of a release without the value
+(`docs/architecture/deployment-needs.md` §The move of tasks).
 
 ## The policy service
 

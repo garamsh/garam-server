@@ -12,7 +12,6 @@ import (
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 )
 
 // TestBotStateHistory_RecordsEachChangeAndWhenItBegan holds the
@@ -24,7 +23,7 @@ func TestBotStateHistory_RecordsEachChangeAndWhenItBegan(t *testing.T) {
 	p := pool(t)
 	s := botpg.NewExecutionStore(p)
 	orgGRN := grnOf("org", "acme")
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgGRN, "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgGRN, "acme")))
 	g, err := bot.NewGRN(orgGRN)
 	require.NoError(t, err)
 	a, err := bot.New(g, orgGRN)
@@ -83,7 +82,7 @@ func TestBotStateHistory_AWriterThatLeavesUpdatedAtAloneStillMovesTheSince(t *te
 	p := pool(t)
 	s := botpg.NewExecutionStore(p)
 	orgGRN := grnOf("org", "acme")
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgGRN, "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgGRN, "acme")))
 	g, err := bot.NewGRN(orgGRN)
 	require.NoError(t, err)
 	a, err := bot.New(g, orgGRN)
@@ -113,7 +112,7 @@ func TestBotStateHistory_KeepsTheNewestHundredEventsOfABot(t *testing.T) {
 	p := pool(t)
 	s := botpg.NewExecutionStore(p)
 	orgGRN := grnOf("org", "acme")
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgGRN, "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgGRN, "acme")))
 	var grns [2]string
 	for i := range grns {
 		g, err := bot.NewGRN(orgGRN)

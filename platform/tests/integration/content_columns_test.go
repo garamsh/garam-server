@@ -31,18 +31,17 @@ var sealedOfTheirOwn = []string{"webhooks", "webhook_requests", "bot_work_names"
 // contentInPlaintext are the columns of content that are not sealed, by
 // why each is not.
 var contentInPlaintext = map[string][]string{
-	"what an order asks, says and answers, and the item that carries it, which garam-server#677 seals next": {"store_orders.request", "store_orders.result", "store_order_messages.body", "product_items.content"},
-	"a name, which ADR-0479 decision 14 leaves readable":                                                    {"store_orders.title", "product_items.title", "products.name", "product_processes.name"},
-	"what a product says of itself to whoever may buy it":                                                   {"products.promotion_title", "products.promotion_summary", "products.promotion_intro", "products.image"},
-	"a file of an order or a product, a limit of ADR-0480":                                                  {"store_files.name", "store_files.data"},
-	"a work item, which the Cowork's tasks took the place of":                                               {"org_work_items.title", "org_work_items.context"},
-	"what a person says of themselves or a seat to every member":                                            {"contact_intros.about"},
-	"a description that whoever may see the thing reads beside its name":                                    {"apps.description", "instances.description", "operators.description"},
-	"why garam's staff refused an app, for its maker":                                                       {"apps.rejection_reason"},
-	"what an app says its tools do, which the app publishes to whoever connects":                            {"connection_tools.tools"},
-	"a deployment's own objects of before release 0.18.0, kept to go back by":                               {"bot_declarations_before_018.spec_class", "bot_declarations_before_018.spec_pool", "bot_declarations_before_018.template_classes"},
-	"what a cluster runs, as its connector reports it":                                                      {"bot_reports.report", "bot_availability.reported"},
-	"who changed which name or role, which the organization's record of changes is for":                     {"org_changes.item_name", "org_changes.before", "org_changes.after", "org_changes.changed"},
+	"a name, which ADR-0479 decision 14 leaves readable":                                {"products.name", "product_processes.name"},
+	"what a product says of itself to whoever may buy it":                               {"products.promotion_title", "products.promotion_summary", "products.promotion_intro", "products.image"},
+	"a file of an order or a product, a limit of ADR-0480":                              {"store_files.name", "store_files.data"},
+	"a work item, which the Cowork's tasks took the place of":                           {"org_work_items.title", "org_work_items.context"},
+	"what a person says of themselves or a seat to every member":                        {"contact_intros.about"},
+	"a description that whoever may see the thing reads beside its name":                {"apps.description", "instances.description", "operators.description"},
+	"why garam's staff refused an app, for its maker":                                   {"apps.rejection_reason"},
+	"what an app says its tools do, which the app publishes to whoever connects":        {"connection_tools.tools"},
+	"a deployment's own objects of before release 0.18.0, kept to go back by":           {"bot_declarations_before_018.spec_class", "bot_declarations_before_018.spec_pool", "bot_declarations_before_018.template_classes"},
+	"what a cluster runs, as its connector reports it":                                  {"bot_reports.report", "bot_availability.reported"},
+	"who changed which name or role, which the organization's record of changes is for": {"org_changes.item_name", "org_changes.before", "org_changes.after", "org_changes.changed"},
 }
 
 // noContent are the columns that hold none, beside those that
@@ -56,7 +55,7 @@ apps: grn slug org_grn name visibility requested_actions instances delivery mach
 audit_account_events: subject_grn change sign_in_kind
 audit_bot_reach_changes: org_grn actor_grn bot_internet bot_hosts
 audit_change_events: org_grn subject_grn change role_before role_after
-audit_connection_calls: org_grn bot_grn askers connection tool allowed_by outcome reason
+audit_connection_calls: org_grn bot_grn askers connection tool allowed_by outcome reason provider
 audit_connection_events: org_grn connection event actor
 audit_connection_tokens: org_grn instance_grn bot_grn sandbox_namespace sandbox_name sandbox_uid connection outcome
 audit_credential_events: subject_grn org_grn credential action outcome reason serial owner_grn device_grn audience
@@ -168,7 +167,7 @@ operator_tokens: token_hash operator_grn audience_grn
 operators: grn org_grn registered_by name control_endpoint manager_grn
 org_changes: org_grn actor_kind actor_grn owner_grn asked_by session_id operation event kind item member_grn turn_start request_id made
 org_chat_reads: org_grn reader_grn conversation
-org_deletions: org_grn confirmation member_grns
+org_deletions: org_grn confirmation member_grns erasing_by
 org_export_passed: kind item_id on_grn
 org_exports: org_grn asked_by state
 org_fences: org_grn
@@ -190,7 +189,6 @@ policy_outbox: entity_type entity_id set_aside_code set_aside_reason
 presence_runners: runner owner_grn
 presence_states: runner participant_grn org_grn status
 preview_sessions: token_hash code_hash user_grn org_grn bot_id workspace sandbox
-product_items: state
 product_moves: actor_grn
 product_processes: owner_grn
 products: org_grn manager_grn image_type kind
@@ -210,6 +208,7 @@ remote_lists: owner_grn list_id hash
 remote_push_tokens: owner_grn device_id platform token token_hash language
 remote_reader_tokens: owner_grn device_id token_hash
 remote_streams: owner_grn device_id
+service_erasures: subject_grn service
 sessions: token_hash user_grn kind name refresh_hash cnf_jkt device_name signed_in_by previous_refresh_hash
 sign_in_addresses: user_grn address_hash
 sign_in_grants: sealed_token
@@ -219,8 +218,6 @@ slack_link_tries: org_grn user_grn session_id state_hash nonce_hash ended
 slack_people: team_id slack_user org_grn user_grn name
 slack_workspaces: team_id org_grn name bot_user
 store_files: owner_grn role media_type
-store_order_messages: author_grn side kind
-store_orders: maker_org_grn product_name placed_by_grn for_kind for_grn state deleted_maker
 user_photos: id user_grn
 user_sign_ins: kind value_hash user_grn address_hash
 users: grn nickname policies preferences

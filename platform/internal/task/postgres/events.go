@@ -107,9 +107,14 @@ func (s *Store) AddEvent(ctx context.Context, tx pgx.Tx, e orgservice.Event) err
 	}), "add a row of the Inbox", nil, nil)
 }
 
-// SweepGone implements orgservice.Inbox.
-func (s *Store) SweepGone(ctx context.Context) error {
-	return s.keys.WithPages(ctx, "sweep the Inbox", func(tx pgx.Tx, _ seal.PageKeys) error {
-		return pgxerr.Classify(db.New(tx).SweepGoneRows(ctx), "sweep the Inbox", nil, nil)
+// SweepRows implements orgservice.Inbox.
+func (s *Store) SweepRows(ctx context.Context) error {
+	const op = "sweep the Inbox"
+	return s.keys.WithPages(ctx, op, func(tx pgx.Tx, _ seal.PageKeys) error {
+		q := db.New(tx)
+		if err := q.SweepGoneRows(ctx); err != nil {
+			return pgxerr.Classify(err, op, nil, nil)
+		}
+		return pgxerr.Classify(q.SweepOldRows(ctx), op, nil, nil)
 	})
 }

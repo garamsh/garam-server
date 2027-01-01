@@ -10,12 +10,10 @@ import { unsentCopy } from "@/lib/unsent-action";
 import type * as auth from "@/features/auth/actions";
 
 import type * as ports from "./bot-workspace-ports";
-import type * as cards from "./chat-cards";
 import type * as comments from "./cowork-comment-actions";
 import { afterWrites, shared } from "./cowork-order";
 import type * as pages from "./cowork-pages";
 import type { CoworkReadName } from "./cowork-read-table";
-import type * as tasks from "./cowork-tasks-reads";
 import type * as agenda from "./my-cowork-agenda";
 import type * as newest from "./newest-message";
 import type * as rules from "./permission-port";
@@ -43,13 +41,6 @@ const SAYS_IT: ReadonlySet<CoworkReadName> = new Set<CoworkReadName>([
   "listPageBlocks",
   "getSharing",
   "getManagers",
-  "getTask",
-  "listPageTasks",
-  "listQuestions",
-  "listMyTasks",
-  "listMyDoneTasks",
-  "listMyNotices",
-  "listMyChatCards",
   "readComments",
   "readSharedPage",
   "readRules",
@@ -118,15 +109,6 @@ export const listPageBlocks =
   over<typeof pages.listPageBlocks>("listPageBlocks");
 export const getSharing = over<typeof pages.getSharing>("getSharing");
 export const getManagers = over<typeof pages.getManagers>("getManagers");
-export const getTask = over<typeof tasks.getTask>("getTask");
-export const listPageTasks = over<typeof tasks.listPageTasks>("listPageTasks");
-export const listQuestions = over<typeof tasks.listQuestions>("listQuestions");
-export const listMyTasks = over<typeof tasks.listMyTasks>("listMyTasks");
-export const listMyDoneTasks =
-  over<typeof tasks.listMyDoneTasks>("listMyDoneTasks");
-export const listMyNotices = over<typeof tasks.listMyNotices>("listMyNotices");
-export const listMyChatCards =
-  over<typeof cards.listMyChatCards>("listMyChatCards");
 export const readComments = over<typeof comments.readComments>("readComments");
 export const commentsServedOn =
   over<typeof comments.commentsServedOn>("commentsServedOn");
@@ -144,11 +126,6 @@ export const readSeatTeams = over<typeof seats.readSeatTeams>("readSeatTeams");
 export const mayKeepSeats = over<typeof seats.mayKeepSeats>("mayKeepSeats");
 export const readOlderApplication = over<typeof seats.readOlderApplication>(
   "readOlderApplication",
-);
-export const readSeatLetters =
-  over<typeof seats.readSeatLetters>("readSeatLetters");
-export const readSeatApplications = over<typeof seats.readSeatApplications>(
-  "readSeatApplications",
 );
 export const offersNewFolder =
   over<typeof folder.offersNewFolder>("offersNewFolder");

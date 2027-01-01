@@ -460,8 +460,27 @@ instance, first met here.
   opens the bot, is written where a connection is made again with
   another account or more scopes, for each member who may configure a
   bot that has it, and where another comes to answer for a bot while an
-  ask is open, for who answered before. It is listed with the bot's
-  rows of calls, to a person in person alone.
+  ask is open, for who answered before. Where a call would be asked and
+  nobody answers for the bot, each member who may configure it is told
+  once, until somebody answers
+  ([garam ADR-0483](https://github.com/garamsh/garam/blob/67c11df3b1d31ade9d589d36edab74fc36f9a2e6/docs/architecture/adr/0483-a-bot-uses-a-connector-at-once-or-by-a-persons-press-for-the-one-call-shown-and-an-organizations-connection-is-called-by-garam-itself.md)
+  decision 7). These are listed with the bot's rows of calls. Where who
+  connected one leaves the organization, its owners and administrators
+  are told by the same kind of row, which the database writes as the
+  membership ends; it opens who left. Each is listed to a person in
+  person alone.
+- **A service that asks to be named** (`attribution` of its provider)
+  is named where what a bot read of it may be
+  ([garam ADR-0483](https://github.com/garamsh/garam/blob/67c11df3b1d31ade9d589d36edab74fc36f9a2e6/docs/architecture/adr/0483-a-bot-uses-a-connector-at-once-or-by-a-persons-press-for-the-one-call-shown-and-an-organizations-connection-is-called-by-garam-itself.md)).
+  `connection.Service.ContentFrom` reads it from the record of the calls,
+  which keeps each one's provider and turn: what the run, or the ones it
+  went on in place of, read and was answered, and what the earlier turns
+  of the same person's chat with that bot did. The answers that hold a
+  bot's words carry it as `contentFrom`. The words a bot's run writes as
+  a page, a task or a comment get a line naming the service at their end,
+  once; an edit of a title or a property gets none. No line is added to a
+  page written over its live connection, to an uploaded file or to a page
+  shared with the bot from outside its organization.
 - **Decided, not built: what follows an answer**
   ([ADR-0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)).
   No run follows an answer, so only the run that asked reads the result.
