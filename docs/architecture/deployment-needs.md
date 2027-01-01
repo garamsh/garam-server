@@ -1140,7 +1140,7 @@ they are gone ([ADR-0480](./adr/0480-an-orders-words-stay-with-its-maker-as-who-
 They are written sealed only while `GARAM_SEAL_WORDS` is `true`. In this
 order:
 
-1. Deploy a release that knows migration 000291, with the setting off. It
+1. Deploy a release that knows migration 000294, with the setting off. It
    rolls: what it writes, the release before it reads.
 2. Once no pod is left of a release that does not know that migration, set
    `api.sealWords: true` and deploy again. A release may have the setting
@@ -1161,9 +1161,9 @@ Write the terms of each such seat once more as they are, and its owner
 accepts them; a member's own application is made anew.
 
 The rows written before stay in plaintext until the release that moves
-them. To go back to a release that does not know migration 000291, set it
+them. To go back to a release that does not know migration 000294, set it
 off and deploy, scale both processes to 0, run `garam cowork unseal --words` to
-its end, and go on from step 3 below: 000279 and 000290 refuse while such
+its end, and go on from step 3 below: 000279 and 000293 refuse while such
 a row is sealed. `helm rollback` comes after that, never before. An older
 pod beside a sealed row reads it as missing: a bot is handed no
 instructions, and an order says nothing.

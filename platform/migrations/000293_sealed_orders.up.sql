@@ -16,7 +16,7 @@
 -- What this does to stored rows: nothing. Each keeps its text and is at
 -- version 0, which is a default the tables are not written again for. The
 -- checks are NOT VALID, so no row is read while the tables are held, and
--- migration 000291 reads them and sets with_maker where who placed an
+-- migration 000294 reads them and sets with_maker where who placed an
 -- order is gone.
 SET LOCAL lock_timeout = '5s';
 

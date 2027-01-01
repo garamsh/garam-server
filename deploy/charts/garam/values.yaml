@@ -380,7 +380,7 @@ api:
   coworkSealing: false
   # Whether what bots are told and the words of orders are written sealed
   # (ADR-0479), by the api and the machine listener alike. They are read
-  # either way. Turn it on once only releases that know migration 000291
+  # either way. Turn it on once only releases that know migration 000294
   # are left, which not every release with this value does
   # (docs/architecture/deployment-needs.md §Cowork root key, "What bots are
   # told and the words of orders"). Before a `helm rollback` to an earlier
