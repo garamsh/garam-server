@@ -42,8 +42,8 @@ async function save(
   formData: FormData,
 ): Promise<BotEmailState> {
   const sent = Number(formData.get("version"));
-  const next = await refuseUnsent(setBotEmail)(state, formData);
-  return { version: sent, ...next };
+  const next: BotEmailState = await refuseUnsent(setBotEmail)(state, formData);
+  return { ...next, version: next.version ?? sent };
 }
 
 // The problems said under the address, where the person mends them.
@@ -114,9 +114,7 @@ export function MailForm({
   const [readVersion] = useState(mail.version ?? 0);
   const version = state.version ?? readVersion;
   const [value, setValue] = useState<"allow" | "ask">(
-    mail.value === "ask" || (mail.value !== undefined && mail.value !== "allow")
-      ? "ask"
-      : "allow",
+    mail.value === undefined || mail.value === "allow" ? "allow" : "ask",
   );
   const [readers, setReaders] = useState(() => partiesOf(mail.readers, t));
   const { domains, connects, people, teams, unread, answerer } = choices;
@@ -125,7 +123,8 @@ export function MailForm({
   const closed = !mail.on && !mail.available;
   const problem = state.status === "error" ? state.problem : undefined;
   const failure = pending ? undefined : problemText(state, held, t);
-  const ofAddress = OF_ADDRESS.has(problem) && works === undefined;
+  const choosing = on && works === undefined && domains.length > 0;
+  const ofAddress = choosing && OF_ADDRESS.has(problem);
   return (
     <>
       <MailHead>
@@ -137,7 +136,7 @@ export function MailForm({
         />
       </MailHead>
       {closed && <NoDomain org={org} connects={connects} />}
-      {!closed && (on || mail.on || state.status !== "idle") && (
+      {(on || mail.on || state.status !== "idle") && (
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -163,7 +162,7 @@ export function MailForm({
                       {t("botMail.addressDown", { address: held })}
                     </p>
                   )}
-                  {domains.length > 0 && (
+                  {choosing && (
                     <AddressFields
                       domains={domains}
                       error={ofAddress ? failure : undefined}
@@ -257,7 +256,7 @@ export function MailForm({
             <Button type="submit" disabled={!hydrated || pending}>
               {pending ? t("orgBots.editSaving") : t("orgBots.editSave")}
             </Button>
-            {failure && problem !== "changed" && !(on && ofAddress) && (
+            {failure && problem !== "changed" && !ofAddress && (
               <span role="alert" className="text-destructive">
                 {failure}
               </span>

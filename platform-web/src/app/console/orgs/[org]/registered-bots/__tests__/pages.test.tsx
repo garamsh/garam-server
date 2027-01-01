@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
@@ -171,7 +171,7 @@ describe("one registration", () => {
     );
     await renderOne("rex");
     expect(screen.getByRole("region", { name: "Mail" })).toBeVisible();
-    document.body.replaceChildren();
+    cleanup();
 
     await renderOne("ivy");
     expect(screen.queryByRole("region", { name: "Mail" })).toBeNull();

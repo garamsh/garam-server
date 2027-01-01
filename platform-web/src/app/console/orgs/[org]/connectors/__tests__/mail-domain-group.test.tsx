@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -323,7 +323,14 @@ describe("mail nobody is responsible for", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "the mail nobody is responsible for",
     );
-    document.body.replaceChildren();
+    cleanup();
+
+    // An outage of both is said once.
+    server.use(http.get(LIST, () => problem(503, "unavailable", "down")));
+    await renderGroup();
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    cleanup();
+    answer({ domains: [mailDomain()] });
 
     unowned({ bots: [DESK] });
     server.use(

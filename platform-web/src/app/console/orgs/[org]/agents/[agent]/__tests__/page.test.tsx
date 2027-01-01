@@ -476,8 +476,29 @@ describe("a bot's mail on its page", () => {
     expect(screen.getByRole("switch", { name: "Mail" })).toBeVisible();
   });
 
-  it("offers who is asked once on the page", async () => {
+  it.each([
+    ["with its connectors", true],
+    ["with no connector to give", false],
+  ])("offers who is asked once on the page, %s", async (_, connects) => {
     server.use(
+      http.get(`${API_URL}/v1/orgs/acme/connection-providers`, () =>
+        HttpResponse.json({
+          providers: connects
+            ? [
+                {
+                  id: "chat",
+                  displayName: "Chat",
+                  configured: true,
+                  scopes: [],
+                  hosts: [],
+                },
+              ]
+            : [],
+        }),
+      ),
+      http.get(`${API_URL}/v1/orgs/acme/bots/:bot/connections`, () =>
+        HttpResponse.json({ connections: [] }),
+      ),
       http.get(EMAIL, () => HttpResponse.json({ ...mail, on: true })),
       http.get(`${API_URL}/v1/orgs/acme/bots/:bot/answerer`, () =>
         HttpResponse.json({ settable: true }),
@@ -485,6 +506,9 @@ describe("a bot's mail on its page", () => {
     );
     await renderSettings();
 
+    expect(
+      screen.queryAllByRole("region", { name: "Connectors" }),
+    ).toHaveLength(connects ? 1 : 0);
     expect(
       screen.getAllByRole("combobox", { name: "Asks go to" }),
     ).toHaveLength(1);

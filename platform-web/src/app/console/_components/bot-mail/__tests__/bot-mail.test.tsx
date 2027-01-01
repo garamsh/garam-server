@@ -9,6 +9,7 @@ import type {
   MailChoices,
 } from "@/app/console/_components/bot-mail/read";
 import type { BotEmail } from "@/features/orgs";
+import { setBotEmail } from "@/features/orgs/actions";
 import { LocaleProvider } from "@/lib/messages/locale-context";
 import { API_URL } from "@/testing/mocks/handlers";
 import { problem } from "@/testing/mocks/problem";
@@ -16,6 +17,10 @@ import { server } from "@/testing/setup";
 
 vi.mock("@/lib/locale-server", () => ({ readLocale: async () => "en" }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+vi.mock("@/features/orgs/actions", async (load) => {
+  const actions = await load<typeof import("@/features/orgs/actions")>();
+  return { ...actions, setBotEmail: vi.fn(actions.setBotEmail) };
+});
 
 const EMAIL = `${API_URL}/v1/orgs/acme/bots/desk/email`;
 const JIMIN = { grn: "grn:root/iam/user/jimin", name: "Jimin Lee" };
@@ -154,6 +159,20 @@ describe("turning a bot's mail on", () => {
     );
   });
 
+  it("names it again after a save that did not reach the console", async () => {
+    show(on);
+    await save();
+    await screen.findByRole("status");
+    vi.mocked(setBotEmail).mockRejectedValueOnce(new Error("offline"));
+    await save();
+    expect(await screen.findByRole("alert")).toBeVisible();
+    await save();
+
+    await waitFor(() =>
+      expect(sent).toMatchObject([{ version: 4 }, { version: 5 }]),
+    );
+  });
+
   it("keeps to the version it was read at when the page is read again", async () => {
     const { reread } = show(on);
     reread({ ...on, version: 9 });
@@ -177,9 +196,9 @@ describe("the address of a bot that had one", () => {
     show({
       ...on,
       addresses: [
+        { id: "a-2", address: `desk+x@${AT}`, kind: "a kind from later" },
         { id: "a-0", address: "old@gone.example", kind: "own" },
         ...on.addresses!,
-        { id: "a-2", address: `desk+x@${AT}`, kind: "a kind from later" },
       ] as BotEmail["addresses"],
     });
 
@@ -474,13 +493,40 @@ describe("a bot's mail that cannot be turned on", () => {
   });
 
   it("can still be turned off once its domain is gone", async () => {
-    show({ ...on, available: false }, { domains: [], connects: false });
+    const { reread } = show(
+      { ...on, available: false },
+      { domains: [], connects: false },
+    );
 
     expect(mailSwitch()).toBeEnabled();
     expect(screen.queryByRole("combobox", { name: "Domain" })).toBeNull();
     await userEvent.click(mailSwitch());
     await save();
-    await waitFor(() => expect(sent).toMatchObject([{ on: false }]));
+    expect(await screen.findByRole("status")).toHaveTextContent("Saved.");
+    expect(sent).toMatchObject([{ on: false }]);
+
+    reread({ ...on, on: false, available: false });
+    expect(screen.getByRole("status")).toHaveTextContent("Saved.");
+    expect(mailSwitch()).toBeDisabled();
+  });
+});
+
+describe("a refusal about the address where none can be chosen", () => {
+  it("is said beside Save", async () => {
+    refuse(409, "email.domain_state");
+    show(
+      {
+        ...on,
+        available: false,
+        addresses: [{ id: "a-0", address: "desk@gone.example", kind: "own" }],
+      },
+      { domains: [] },
+    );
+    await save();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This domain can’t receive mail now.",
+    );
   });
 });
 
