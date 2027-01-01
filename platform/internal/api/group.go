@@ -2,7 +2,6 @@ package api
 
 import (
 	"net/http"
-	"slices"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
@@ -47,6 +46,10 @@ func (s *Server) CreateGroup(w http.ResponseWriter, r *http.Request, orgSlug api
 	if len(roles) > 0 {
 		if err := s.authorizeBeside(r, orgGRN(orgSlug), orgGRN(orgSlug), u,
 			org.ActionGroupGrant, org.ActionGroupCreate); err != nil {
+			writeError(w, err)
+			return
+		}
+		if err := s.authorizeRoles(r, orgGRN(orgSlug), u, roles...); err != nil {
 			writeError(w, err)
 			return
 		}
@@ -207,6 +210,10 @@ func (s *Server) UpdateGroup(w http.ResponseWriter, r *http.Request, orgSlug api
 			writeError(w, err)
 			return
 		}
+		if err := s.authorizeRoles(r, orgGRN(orgSlug), u, roles...); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	parent, err := parentPatch(body)
 	if err != nil {
@@ -343,8 +350,7 @@ func (s *Server) AddGroupMember(w http.ResponseWriter, r *http.Request, orgSlug 
 	// A member holds every grant the team holds, so adding one to a
 	// team that holds a grant gives those grants: it asks the action
 	// that gives a grant, for the caller adding themself too
-	// (ADR-0363 item 4). An admin grant is a role above member, which
-	// a permit does not reach (ADR-0436).
+	// (ADR-0363 item 4).
 	grants, err := s.orgs.ListGroupGrants(r.Context(), groupGRN(orgSlug, groupSlug))
 	if err != nil {
 		writeError(w, err)
@@ -356,11 +362,9 @@ func (s *Server) AddGroupMember(w http.ResponseWriter, r *http.Request, orgSlug 
 			return
 		}
 	}
-	if slices.ContainsFunc(grants, func(g *org.GroupGrant) bool { return g.Role == org.RoleAdmin }) {
-		if err := s.authorizeOverMember(r, orgGRN(orgSlug), u); err != nil {
-			writeError(w, err)
-			return
-		}
+	if err := s.authorizePlace(r, orgGRN(orgSlug), u, groupGRN(orgSlug, groupSlug)); err != nil {
+		writeError(w, err)
+		return
 	}
 	if err := s.orgs.AddGroupMember(r.Context(), groupGRN(orgSlug, groupSlug), member); err != nil {
 		writeError(w, err)
