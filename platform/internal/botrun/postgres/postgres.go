@@ -210,6 +210,11 @@ func begin(ctx context.Context, q *db.Queries, b botrun.Beginning, session, requ
 		if after, ok = parse(b.After); !ok {
 			return botrun.ErrNotFound
 		}
+		// No write of the task falls between reading who asked in the
+		// run before and keeping them for this one.
+		if err := q.LockTaskOfRun(ctx, after); err != nil {
+			return pgxerr.Classify(err, "lock the task of the run before", nil, nil)
+		}
 		before, err := q.RunBefore(ctx, db.RunBeforeParams{
 			ID: after, BotGrn: b.Bot.String(), SessionID: session, RenewWithin: interval(botrun.RenewWithin),
 		})
@@ -244,6 +249,13 @@ func begin(ctx context.Context, q *db.Queries, b botrun.Beginning, session, requ
 	if after.Valid {
 		if err := q.CopyAskers(ctx, db.CopyAskersParams{FromRun: after, ToRun: run}); err != nil {
 			return pgxerr.Classify(err, "keep who asked for the run before", nil, nil)
+		}
+		who, err := q.RunAskers(ctx, run)
+		if err != nil {
+			return pgxerr.Classify(err, "count who asked in a bot run", nil, nil)
+		}
+		if len(who) > botrun.MaxAskers {
+			return botrun.ErrState
 		}
 	}
 	if err := q.KeepBot(ctx, b.Bot.String()); err != nil {

@@ -45,6 +45,13 @@ made before it is kept cannot be attributed afterwards.
    of a confirmation. Erasing an account keeps who confirmed and who
    asked, as it keeps who wrote.
 
+10. **Who reopens the task, or asks in it, writes to it**, and is added
+    as one who words it (garam ADR-0481 decision 8).
+11. **A run cut off that may be gone on from is on its task too**: a
+    write adds to it and stops it as it does an open one. The going on
+    locks the task before it reads who asked, and is refused where they
+    come to more than 20.
+
 ## Rejected alternatives
 
 - **Add the writers when a run is next asked about**, from the change
@@ -56,7 +63,12 @@ made before it is kept cannot be attributed afterwards.
 
 ## Consequences
 
-- A write that words a task asks the policy service once for each writer
-  added to each run on the task, while the write's transaction is open.
+- A write that words a task asks the policy service once for each run on
+  the task, about every writer added to it, while the write's transaction
+  is open.
+- Two runs that each write the other's task at once, where both are to be
+  stopped, can each wait for the other's row. The database ends one, whose
+  write fails and may be sent again: no right widens. Locking every run in
+  one order before a write's own run is read is not done for this.
 - Decision 7's refusal where the bot has outside words to take comes with
   the restricted runs, which are not built.

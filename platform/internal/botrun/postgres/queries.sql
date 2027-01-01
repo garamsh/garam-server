@@ -72,6 +72,13 @@ WHERE session_id = @session_id::uuid AND bot_grn = @bot_grn AND request_id = @re
 -- name: AddAsker :exec
 INSERT INTO bot_run_askers (run_id, who_grn) VALUES (@run_id, @who_grn) ON CONFLICT DO NOTHING;
 
+-- name: LockTaskOfRun :exec
+-- Holds off the writes of the task the run is on until the transaction
+-- ends. It comes before the run's row, as it does in a write.
+SELECT t.id FROM tasks t JOIN bot_runs r ON r.org_grn = t.org_grn AND r.task_id = t.id
+WHERE r.id = @id
+FOR SHARE OF t;
+
 -- name: RunBefore :one
 -- A run of the session, for another to go on in place of, and whether it
 -- may: one that was cut off, or went quiet and is to be, was not told to
@@ -164,12 +171,16 @@ ON CONFLICT DO NOTHING;
 
 -- name: RunsOnTask :many
 -- The runs in hand on a task. One told to stop still stands for a while,
--- so it is among them.
-SELECT id, bot_grn FROM bot_runs
-WHERE org_grn = @org_grn AND task_id = @task_id::uuid AND ended_at IS NULL
-ORDER BY id;
+-- so it is among them, and so is one cut off that another may yet go on
+-- in place of.
+SELECT id, bot_grn FROM bot_runs r
+WHERE r.org_grn = @org_grn AND r.task_id = @task_id::uuid
+    AND (r.ended_at IS NULL OR r.ended = 'cut_off' AND r.stop_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id))
+ORDER BY r.id;
 
 -- name: StopRun :exec
--- Tells the run to stop as of since, unless it was told before then.
+-- Tells the run to stop as of since, unless it was told before then. One
+-- cut off is told too, so that nothing goes on in its place.
 UPDATE bot_runs SET stop_at = least(coalesce(stop_at, now() - @since::interval), now() - @since::interval)
-WHERE id = @id AND ended_at IS NULL;
+WHERE id = @id AND (ended_at IS NULL OR ended = 'cut_off');
