@@ -152,6 +152,17 @@ func (q *Queries) CountAllPending(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const countConnects = `-- name: CountConnects :one
+SELECT count(*) FROM email_connects WHERE org_grn = $1
+`
+
+func (q *Queries) CountConnects(ctx context.Context, orgGrn string) (int64, error) {
+	row := q.db.QueryRow(ctx, countConnects, orgGrn)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countLive = `-- name: CountLive :one
 SELECT count(*) FILTER (WHERE state <> 'ended') AS live,
     count(*) FILTER (WHERE state = 'pending') AS pending
@@ -432,6 +443,16 @@ func (q *Queries) HoldConnecting(ctx context.Context) error {
 	return err
 }
 
+const holdConnects = `-- name: HoldConnects :exec
+SELECT pg_advisory_xact_lock(hashtextextended('email connects ' || $1::text, 0))
+`
+
+// HoldConnects has one organization's connectings counted one at a time.
+func (q *Queries) HoldConnects(ctx context.Context, orgGrn string) error {
+	_, err := q.db.Exec(ctx, holdConnects, orgGrn)
+	return err
+}
+
 const holdMailboxes = `-- name: HoldMailboxes :exec
 SELECT pg_advisory_xact_lock(hashtextextended('email mailboxes ' || $1::text, 0))
 `
@@ -480,6 +501,20 @@ func (q *Queries) InsertAddress(ctx context.Context, arg InsertAddressParams) er
 		arg.KeyVersion,
 		arg.CreatedAt,
 	)
+	return err
+}
+
+const insertConnect = `-- name: InsertConnect :exec
+INSERT INTO email_connects (org_grn, at) VALUES ($1, $2)
+`
+
+type InsertConnectParams struct {
+	OrgGrn string
+	At     pgtype.Timestamptz
+}
+
+func (q *Queries) InsertConnect(ctx context.Context, arg InsertConnectParams) error {
+	_, err := q.db.Exec(ctx, insertConnect, arg.OrgGrn, arg.At)
 	return err
 }
 
@@ -536,11 +571,26 @@ func (q *Queries) InsertDomain(ctx context.Context, arg InsertDomainParams) erro
 }
 
 const listDomains = `-- name: ListDomains :many
-SELECT id, org_grn, name, proof, receives, records, state, changes, found, created_at, next_look_at, looked_at, pressed_at, lost_since, gone_since, unanswered_since, rival_id, rival_since, made_at_service, org_gone FROM email_domains WHERE org_grn = $1 AND NOT org_gone ORDER BY created_at DESC, id
+SELECT id, org_grn, name, proof, receives, records, state, changes, found, created_at, next_look_at, looked_at, pressed_at, lost_since, gone_since, unanswered_since, rival_id, rival_since, made_at_service, org_gone FROM email_domains WHERE org_grn = $1 AND NOT org_gone
+    AND ($2::timestamptz IS NULL OR created_at < $2
+        OR (created_at = $2 AND id > $3::uuid))
+ORDER BY created_at DESC, id LIMIT $4::integer
 `
 
-func (q *Queries) ListDomains(ctx context.Context, orgGrn string) ([]EmailDomain, error) {
-	rows, err := q.db.Query(ctx, listDomains, orgGrn)
+type ListDomainsParams struct {
+	OrgGrn  string
+	AfterAt pgtype.Timestamptz
+	AfterID pgtype.UUID
+	Most    int32
+}
+
+func (q *Queries) ListDomains(ctx context.Context, arg ListDomainsParams) ([]EmailDomain, error) {
+	rows, err := q.db.Query(ctx, listDomains,
+		arg.OrgGrn,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.Most,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -626,6 +676,51 @@ func (q *Queries) LiveBot(ctx context.Context, arg LiveBotParams) (bool, error) 
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const liveDomains = `-- name: LiveDomains :many
+SELECT id, org_grn, name, proof, receives, records, state, changes, found, created_at, next_look_at, looked_at, pressed_at, lost_since, gone_since, unanswered_since, rival_id, rival_since, made_at_service, org_gone FROM email_domains WHERE org_grn = $1 AND NOT org_gone AND state <> 'ended' ORDER BY created_at DESC, id
+`
+
+func (q *Queries) LiveDomains(ctx context.Context, orgGrn string) ([]EmailDomain, error) {
+	rows, err := q.db.Query(ctx, liveDomains, orgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EmailDomain
+	for rows.Next() {
+		var i EmailDomain
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgGrn,
+			&i.Name,
+			&i.Proof,
+			&i.Receives,
+			&i.Records,
+			&i.State,
+			&i.Changes,
+			&i.Found,
+			&i.CreatedAt,
+			&i.NextLookAt,
+			&i.LookedAt,
+			&i.PressedAt,
+			&i.LostSince,
+			&i.GoneSince,
+			&i.UnansweredSince,
+			&i.RivalID,
+			&i.RivalSince,
+			&i.MadeAtService,
+			&i.OrgGone,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const liveName = `-- name: LiveName :one
@@ -860,6 +955,20 @@ func (q *Queries) PressDomain(ctx context.Context, arg PressDomainParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const pruneConnects = `-- name: PruneConnects :exec
+DELETE FROM email_connects WHERE org_grn = $1 AND at <= $2
+`
+
+type PruneConnectsParams struct {
+	OrgGrn string
+	At     pgtype.Timestamptz
+}
+
+func (q *Queries) PruneConnects(ctx context.Context, arg PruneConnectsParams) error {
+	_, err := q.db.Exec(ctx, pruneConnects, arg.OrgGrn, arg.At)
+	return err
 }
 
 const recordEmailChange = `-- name: RecordEmailChange :exec

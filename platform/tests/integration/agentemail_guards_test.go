@@ -5,9 +5,11 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -25,7 +27,7 @@ func TestAgentEmail_AnOrganizationMadeAgainReadsNoneOfTheFormerOnesDomains(t *te
 	require.NoError(t, deleteOrg(t.Context(), orgpg.New(w.pool), w.a))
 	createOrgs(t, w.pool, "acme")
 
-	listed, err := w.service.List(t.Context(), w.a)
+	listed, err := w.service.List(t.Context(), w.a, uuid.Nil, 50)
 	require.NoError(t, err)
 	assert.Empty(t, listed)
 	_, err = w.service.Get(t.Context(), w.a, d.ID)
@@ -188,7 +190,7 @@ func TestAgentEmail_EndsADomainWhoseNameTheServiceKeeps(t *testing.T) {
 func TestAgentEmailHTTP_ShowsWhatALookFound(t *testing.T) {
 	h := newEmailHTTP(t)
 	id := h.connected("acme.example")
-	listed, err := h.service.List(t.Context(), h.acme)
+	listed, err := h.service.List(t.Context(), h.acme, uuid.Nil, 50)
 	require.NoError(t, err)
 	signing := listed[0].Records.Signing[0]
 	h.dns.cnames[signing.Name] = "elsewhere.test"
@@ -260,4 +262,94 @@ func TestAccessLog_AnswersTheValueALineHolds(t *testing.T) {
 	require.NotNil(t, page.Lines[0].After.Value)
 	assert.Equal(t, "allow", *page.Lines[0].Before.Value)
 	assert.Equal(t, "ask", *page.Lines[0].After.Value)
+}
+
+func TestAgentEmail_CountsEveryConnectingOfAnHourTheRefusedOnesToo(t *testing.T) {
+	w := newEmailWorld(t)
+	w.dns.mx["taken.example"] = "mail.elsewhere.test"
+	for range agentemail.MaxConnectsHourly {
+		_, err := w.service.Connect(t.Context(), w.a, "taken.example", true)
+		require.ErrorIs(t, err, agentemail.ErrInUse)
+	}
+
+	_, err := w.service.Connect(t.Context(), w.a, "agents.example", true)
+	require.ErrorIs(t, err, agentemail.ErrLimit)
+	assert.False(t, w.domains.Has("agents.example"), "the service is not asked")
+	w.connect(w.b, "other.example")
+
+	w.now = w.now.Add(time.Hour)
+	w.connect(w.a, "agents.example")
+}
+
+// meeting holds each name being added until as many as are expected are
+// at it.
+type meeting struct {
+	*memory.Domains
+	expected *sync.WaitGroup
+}
+
+func (m meeting) Add(ctx context.Context, name string) (bool, error) {
+	m.expected.Done()
+	all := make(chan struct{})
+	go func() { m.expected.Wait(); close(all) }()
+	select {
+	case <-all:
+	case <-ctx.Done():
+		return false, ctx.Err()
+	}
+	return m.Domains.Add(ctx, name)
+}
+
+// The mail service is asked of two organizations' names at once, and the
+// limit on the deployment holds for them still.
+func TestAgentEmail_AsksTheServiceOutsideTheDeploymentsLock(t *testing.T) {
+	w := newEmailWorld(t)
+	var expected sync.WaitGroup
+	expected.Add(2)
+	service := agentemail.NewService(w.store, meeting{w.domains, &expected}, w.dns,
+		agentemail.Config{MaxPending: 1}, func() time.Time { return w.now })
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	answers := make(chan error, 2)
+	for name, of := range map[string]grn.GRN{"a.example": w.a, "b.example": w.b} {
+		go func() {
+			_, err := service.Connect(ctx, of, name, false)
+			answers <- err
+		}()
+	}
+	first, second := <-answers, <-answers
+
+	if first != nil {
+		first, second = second, first
+	}
+	require.NoError(t, first)
+	assert.ErrorIs(t, second, agentemail.ErrLimit)
+	assert.NotEqual(t, w.domains.Has("a.example"), w.domains.Has("b.example"), "the refused name is taken off")
+}
+
+func TestAgentEmail_ListsDomainsAPageAtATime(t *testing.T) {
+	w := newEmailWorld(t)
+	first := w.connect(w.a, "one.example")
+	// Two of one time, which their IDs order.
+	w.now = w.now.Add(time.Minute)
+	w.connect(w.a, "two.example")
+	w.connect(w.a, "three.example")
+
+	var names []string
+	var after uuid.UUID
+	for {
+		page, err := w.service.List(t.Context(), w.a, after, 1)
+		require.NoError(t, err)
+		if len(page) == 0 {
+			break
+		}
+		require.Len(t, page, 1)
+		names, after = append(names, page[0].Name), page[0].ID
+	}
+
+	assert.ElementsMatch(t, []string{"one.example", "two.example", "three.example"}, names)
+	assert.Equal(t, "one.example", names[2], "the newest first")
+	_, err := w.service.List(t.Context(), w.b, first.ID, 1)
+	assert.ErrorIs(t, err, agentemail.ErrNotFound, "another organization's row")
 }

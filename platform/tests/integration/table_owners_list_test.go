@@ -16,6 +16,7 @@ var tableOwners = map[string]map[string]companyData{
 		"email_org_states":      out(outKey),
 		"email_readers":         in(partOrganization),
 		"email_settings":        in(partOrganization),
+		"email_connects":        out(outRunning),
 	},
 	"app": {
 		"app_keys":                     out(outKey),

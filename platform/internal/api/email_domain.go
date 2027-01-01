@@ -4,7 +4,6 @@ import (
 	"errors"
 	"math"
 	"net/http"
-	"slices"
 	"strconv"
 	"time"
 
@@ -78,20 +77,24 @@ func (s *Server) ListEmailDomains(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
-	var domains []agentemail.Domain
-	if s.emailDomains != nil {
-		if domains, err = s.emailDomains.List(r.Context(), o); err != nil {
-			writeError(w, err)
-			return
-		}
-	}
+	var after uuid.UUID
 	if page.After.ID != "" {
-		at := slices.IndexFunc(domains, func(d agentemail.Domain) bool { return d.ID.String() == page.After.ID })
-		if at < 0 {
+		if after, err = uuid.Parse(page.After.ID); err != nil {
 			writeError(w, listfilter.ErrToken)
 			return
 		}
-		domains = domains[at+1:]
+	}
+	var domains []agentemail.Domain
+	if s.emailDomains != nil {
+		// One more than the page says whether another follows.
+		domains, err = s.emailDomains.List(r.Context(), o, after, page.Size+1)
+		if errors.Is(err, agentemail.ErrNotFound) {
+			err = listfilter.ErrToken
+		}
+		if err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	out := apigen.EmailDomainPage{Domains: []apigen.EmailDomain{}}
 	if len(domains) > page.Size {

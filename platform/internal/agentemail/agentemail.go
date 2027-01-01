@@ -100,6 +100,10 @@ const (
 const (
 	MaxLivePerOrg    = 5
 	MaxPendingPerOrg = 3
+	// MaxConnectsHourly is how many connectings an organization begins
+	// in an hour, the refused ones too, each of which asks the mail
+	// service and the DNS.
+	MaxConnectsHourly = 20
 )
 
 // The 400, 404, 409 and 429 reasons of the domain operations.

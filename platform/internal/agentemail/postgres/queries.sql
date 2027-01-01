@@ -43,7 +43,26 @@ SELECT name FROM email_domains WHERE id = $1;
 SELECT * FROM email_domains WHERE id = $1 FOR UPDATE;
 
 -- name: ListDomains :many
-SELECT * FROM email_domains WHERE org_grn = $1 AND NOT org_gone ORDER BY created_at DESC, id;
+SELECT * FROM email_domains WHERE org_grn = @org_grn AND NOT org_gone
+    AND (sqlc.narg(after_at)::timestamptz IS NULL OR created_at < sqlc.narg(after_at)
+        OR (created_at = sqlc.narg(after_at) AND id > sqlc.narg(after_id)::uuid))
+ORDER BY created_at DESC, id LIMIT @most::integer;
+
+-- name: LiveDomains :many
+SELECT * FROM email_domains WHERE org_grn = $1 AND NOT org_gone AND state <> 'ended' ORDER BY created_at DESC, id;
+
+-- HoldConnects has one organization's connectings counted one at a time.
+-- name: HoldConnects :exec
+SELECT pg_advisory_xact_lock(hashtextextended('email connects ' || @org_grn::text, 0));
+
+-- name: PruneConnects :exec
+DELETE FROM email_connects WHERE org_grn = $1 AND at <= $2;
+
+-- name: CountConnects :one
+SELECT count(*) FROM email_connects WHERE org_grn = $1;
+
+-- name: InsertConnect :exec
+INSERT INTO email_connects (org_grn, at) VALUES ($1, $2);
 
 -- name: DueDomains :many
 SELECT * FROM email_domains WHERE state <> 'ended' AND next_look_at <= $1

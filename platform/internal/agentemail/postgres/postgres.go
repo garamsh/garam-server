@@ -42,14 +42,15 @@ func (s *Store) Connect(
 	ctx context.Context, d agentemail.Domain, maxPending int,
 	attach func(context.Context) (agentemail.Attached, error),
 ) (agentemail.Domain, error) {
+	// Counted by itself, so that a refused connecting counts too.
+	if err := s.countConnect(ctx, d.Org, d.CreatedAt); err != nil {
+		return agentemail.Domain{}, err
+	}
 	err := s.transact(ctx, "connect an email domain", func(q *db.Queries) error {
-		if err := q.HoldConnecting(ctx); err != nil {
-			return err
-		}
-		// Before the limits, so that a retry is told why it is refused.
 		if err := q.HoldName(ctx, d.Name); err != nil {
 			return err
 		}
+		// Before the limits, so that a retry is told why it is refused.
 		live, err := q.LiveName(ctx, db.LiveNameParams{OrgGrn: d.Org.String(), Name: d.Name})
 		if err != nil {
 			return err
@@ -57,16 +58,9 @@ func (s *Store) Connect(
 		if live {
 			return agentemail.ErrConnecting
 		}
-		of, err := q.CountLive(ctx, d.Org.String())
-		if err != nil {
+		// Before the service is asked, and again under the lock.
+		if err := within(ctx, q, d.Org, maxPending); err != nil {
 			return err
-		}
-		all, err := q.CountAllPending(ctx)
-		if err != nil {
-			return err
-		}
-		if of.Live >= agentemail.MaxLivePerOrg || of.Pending >= agentemail.MaxPendingPerOrg || all >= int64(maxPending) {
-			return agentemail.ErrLimit
 		}
 		made, err := q.MadeByGaram(ctx, d.Name)
 		if err != nil {
@@ -85,6 +79,12 @@ func (s *Store) Connect(
 		if err != nil {
 			return err
 		}
+		if err := q.HoldConnecting(ctx); err != nil {
+			return err
+		}
+		if err := within(ctx, q, d.Org, maxPending); err != nil {
+			return err
+		}
 		return q.InsertDomain(ctx, db.InsertDomainParams{
 			ID: id(d.ID), OrgGrn: d.Org.String(), Name: d.Name, Proof: d.Proof, Receives: d.Receives,
 			Records: records, State: string(d.State), Changes: changes,
@@ -96,6 +96,43 @@ func (s *Store) Connect(
 		return agentemail.Domain{}, err
 	}
 	return d, nil
+}
+
+// countConnect counts one connecting of org at now, or answers ErrLimit
+// where it has begun as many in the hour before.
+func (s *Store) countConnect(ctx context.Context, org grn.GRN, now time.Time) error {
+	return s.transact(ctx, "count an email domain connecting", func(q *db.Queries) error {
+		if err := q.HoldConnects(ctx, org.String()); err != nil {
+			return err
+		}
+		if err := q.PruneConnects(ctx, db.PruneConnectsParams{OrgGrn: org.String(), At: at(now.Add(-time.Hour))}); err != nil {
+			return err
+		}
+		n, err := q.CountConnects(ctx, org.String())
+		if err != nil {
+			return err
+		}
+		if n >= agentemail.MaxConnectsHourly {
+			return agentemail.ErrLimit
+		}
+		return q.InsertConnect(ctx, db.InsertConnectParams{OrgGrn: org.String(), At: at(now)})
+	})
+}
+
+// within answers ErrLimit where one more domain of org passes a limit.
+func within(ctx context.Context, q *db.Queries, org grn.GRN, maxPending int) error {
+	of, err := q.CountLive(ctx, org.String())
+	if err != nil {
+		return err
+	}
+	all, err := q.CountAllPending(ctx)
+	if err != nil {
+		return err
+	}
+	if of.Live >= agentemail.MaxLivePerOrg || of.Pending >= agentemail.MaxPendingPerOrg || all >= int64(maxPending) {
+		return agentemail.ErrLimit
+	}
+	return nil
 }
 
 // Get implements agentemail.Repository.
@@ -111,8 +148,25 @@ func (s *Store) Get(ctx context.Context, org grn.GRN, domain uuid.UUID) (agentem
 }
 
 // List implements agentemail.Repository.
-func (s *Store) List(ctx context.Context, org grn.GRN) ([]agentemail.Domain, error) {
-	rows, err := db.New(s.pool).ListDomains(ctx, org.String())
+func (s *Store) List(ctx context.Context, org grn.GRN, after uuid.UUID, limit int) ([]agentemail.Domain, error) {
+	params := db.ListDomainsParams{OrgGrn: org.String(), Most: int32(limit)}
+	if after != uuid.Nil {
+		last, err := s.Get(ctx, org, after)
+		if err != nil {
+			return nil, err
+		}
+		params.AfterAt, params.AfterID = at(last.CreatedAt), id(after)
+	}
+	rows, err := db.New(s.pool).ListDomains(ctx, params)
+	if err != nil {
+		return nil, errorx.Wrap(err, "list email domains")
+	}
+	return all(rows)
+}
+
+// Live implements agentemail.Repository.
+func (s *Store) Live(ctx context.Context, org grn.GRN) ([]agentemail.Domain, error) {
+	rows, err := db.New(s.pool).LiveDomains(ctx, org.String())
 	if err != nil {
 		return nil, errorx.Wrap(err, "list email domains")
 	}

@@ -17,16 +17,21 @@ type Attached struct {
 
 // Repository keeps the rows of email_domains.
 type Repository interface {
-	// Connect writes a pending row, under a lock that lets no two
-	// connectings pass a limit at once, with what attach answered. It
-	// answers ErrLimit past MaxLivePerOrg, MaxPendingPerOrg, or
-	// maxPending of the deployment, without asking attach.
+	// Connect writes a pending row with what attach answered. It answers
+	// ErrLimit past MaxConnectsHourly, MaxLivePerOrg, MaxPendingPerOrg
+	// or maxPending of the deployment. attach runs under a lock of the
+	// name alone, and the limits are read again under the deployment's
+	// lock once it has answered.
 	Connect(ctx context.Context, d Domain, maxPending int,
 		attach func(context.Context) (Attached, error)) (Domain, error)
 	// Get answers an organization's row, or ErrNotFound.
 	Get(ctx context.Context, org grn.GRN, id uuid.UUID) (Domain, error)
-	// List answers an organization's rows, the newest first.
-	List(ctx context.Context, org grn.GRN) ([]Domain, error)
+	// List answers at most limit of an organization's rows, the newest
+	// first, from the one after the row after, or from the newest where
+	// after is zero. It answers ErrNotFound where after is no row of it.
+	List(ctx context.Context, org grn.GRN, after uuid.UUID, limit int) ([]Domain, error)
+	// Live answers an organization's rows that have not ended.
+	Live(ctx context.Context, org grn.GRN) ([]Domain, error)
 	// BotsOn answers the bots that hold an address on the domain.
 	BotsOn(ctx context.Context, org grn.GRN, id uuid.UUID) ([]grn.GRN, error)
 	// Due answers rows not ended whose look is due at now.

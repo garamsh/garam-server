@@ -41,6 +41,9 @@ func NewService(repo Repository, domains Domains, resolver Resolver, config Conf
 // sweepBatch bounds the rows one Sweep looks at.
 const sweepBatch = 100
 
+// attachWithin bounds what connecting asks of the mail service and the DNS.
+const attachWithin = 20 * time.Second
+
 // Connect begins a connecting of a name, pending until a look finds
 // its value.
 func (s *Service) Connect(ctx context.Context, org grn.GRN, given string, receives bool) (Domain, error) {
@@ -74,6 +77,9 @@ func (s *Service) Connect(ctx context.Context, org grn.GRN, given string, receiv
 // attach tells the service of a name, and takes it off again where the
 // connecting cannot go on.
 func (s *Service) attach(ctx context.Context, name string, receives bool) (_ Attached, err error) {
+	// The name's lock and a database connection are held meanwhile.
+	ctx, cancel := context.WithTimeout(ctx, attachWithin)
+	defer cancel()
 	made, err := s.domains.Add(ctx, name)
 	if err != nil {
 		return Attached{}, errorx.Wrap(err, "add the name at the mail service")
@@ -182,10 +188,15 @@ func (s *Service) Get(ctx context.Context, org grn.GRN, id uuid.UUID) (Domain, e
 	return s.repo.Get(ctx, org, id)
 }
 
-// List answers an organization's domains, the ended ones too, the newest
-// first.
-func (s *Service) List(ctx context.Context, org grn.GRN) ([]Domain, error) {
-	return s.repo.List(ctx, org)
+// List answers a page of an organization's domains, the ended ones too,
+// as Repository.List does.
+func (s *Service) List(ctx context.Context, org grn.GRN, after uuid.UUID, limit int) ([]Domain, error) {
+	return s.repo.List(ctx, org, after, limit)
+}
+
+// Live answers an organization's domains that have not ended.
+func (s *Service) Live(ctx context.Context, org grn.GRN) ([]Domain, error) {
+	return s.repo.Live(ctx, org)
 }
 
 // BotsOn answers the bots that hold an address on a domain.
