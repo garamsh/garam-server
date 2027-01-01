@@ -60,7 +60,7 @@ var (
 	// under a key of its own.
 	Messages = Scope{Info: "garam message 1", Value: "garam message value 1"}
 	// Words are what bots are told to be and do, what is declared for a
-	// cluster's bot and the messages of an order, each row under a key of
+	// cluster's bot and the words of an order, each row under a key of
 	// its own (ADR-0479 decision 14).
 	Words = Scope{Info: "garam words 1", Value: "garam words value 1"}
 	// Drafts are the keys a person's browser seals unsaved writing with,

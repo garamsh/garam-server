@@ -96,7 +96,7 @@
 //	                       key (default true). False until no release
 //	                       from before the sealing is left; what is
 //	                       written is sealed either way (ADR-0379)
-//	GARAM_SEAL_WORDS       whether what bots are told and the messages
+//	GARAM_SEAL_WORDS       whether what bots are told and the words
 //	                       of an order are written sealed (serve api,
 //	                       serve machine and garam cowork, default
 //	                       false). True once every server reads the

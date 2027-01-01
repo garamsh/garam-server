@@ -46,7 +46,7 @@ func newCoworkCommand() *cobra.Command {
 			"With --messages only what people and bots write to one another " +
 			"is written back, for the release that seals the Cowork and not " +
 			"it. Stop every `garam serve machine` too then.\n\n" +
-			"With --words only what bots are told and the messages of an " +
+			"With --words only what bots are told and the words of an " +
 			"order are, for the release that keeps them in plaintext. Every " +
 			"server runs with GARAM_SEAL_WORDS off from then on, and every " +
 			"`garam serve machine` is stopped too while this runs.",
@@ -63,7 +63,7 @@ func newCoworkCommand() *cobra.Command {
 				if err := store.UnsealWords(ctx); err != nil {
 					return err
 				}
-				_, err := fmt.Fprintln(out, "what bots are told and every order's messages are in plaintext")
+				_, err := fmt.Fprintln(out, "what bots are told and every order's words are in plaintext")
 				return err
 			}
 			if err := store.Unseal(ctx); err != nil {
@@ -74,7 +74,7 @@ func newCoworkCommand() *cobra.Command {
 		}),
 	}
 	unseal.Flags().BoolVar(&messages, "messages", false, "write back only what people and bots write to one another")
-	unseal.Flags().BoolVar(&words, "words", false, "write back only what bots are told and the messages of an order")
+	unseal.Flags().BoolVar(&words, "words", false, "write back only what bots are told and the words of an order")
 	unseal.MarkFlagsMutuallyExclusive("messages", "words")
 	sealAll := &cobra.Command{
 		Use:   "seal",
