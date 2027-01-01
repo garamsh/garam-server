@@ -49,9 +49,17 @@ func moveTasks(ctx context.Context, documents *documentpg.Store, tasks *taskpg.S
 		if err != nil {
 			failed("the tasks to move are not read", "", err)
 		}
+		moved := 0
 		for _, org := range orgs {
 			if err := documents.MoveTasks(ctx, org, tasks, may); err != nil {
 				failed("the tasks of an organization are not moved", org.String(), err)
+				continue
+			}
+			moved++
+		}
+		if moved > 0 {
+			if err := tasks.Analyze(ctx); err != nil {
+				failed("the task tables are not analyzed", "", err)
 			}
 		}
 		if time.Since(asked) >= heldAskedEvery {

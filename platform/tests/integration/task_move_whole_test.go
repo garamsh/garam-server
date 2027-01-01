@@ -318,11 +318,26 @@ func TestTaskMove_APagesValuesMakeNoTaskAfterwards(t *testing.T) {
 			+ (SELECT count(*) FROM cowork_questions)`).Scan(&n))
 		return n
 	}
+	mine := func() (n int) {
+		t.Helper()
+		for _, list := range []string{"/my-todos", "/agenda/assigned"} {
+			got := h.seen("ada", "/v1/orgs/acme/cowork"+list)
+			of := map[string]string{"/my-todos": "nodes", "/agenda/assigned": "entries"}[list]
+			n += len(got[of].([]any))
+		}
+		return n
+	}
+	status, _, out := h.do("ada", http.MethodPost, pages,
+		map[string]any{"title": "Mine", "properties": map[string]any{"assignee": h.user("ada")}})
+	require.Equal(t, http.StatusCreated, status, out)
+	require.NotZero(t, mine())
 	before := kept()
 	h.moveTasks(true)
+	// A page that was a task is no to-do of anybody's any more.
+	assert.Zero(t, mine())
 
 	values := map[string]any{"assignee": h.user("bob"), "status": "done"}
-	status, _, out := h.do("ada", http.MethodPost, pages, map[string]any{"title": "Mop", "properties": values})
+	status, _, out = h.do("ada", http.MethodPost, pages, map[string]any{"title": "Mop", "properties": values})
 	require.Equal(t, http.StatusCreated, status, out)
 	// No rule of tasks fills in who asked.
 	status, _, out = h.do("ada", http.MethodPost, pages,
