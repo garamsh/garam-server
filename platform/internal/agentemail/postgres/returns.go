@@ -137,7 +137,7 @@ func (m mailbox) stop(ctx context.Context, now pgtype.Timestamptz) (bool, error)
 
 // Stop implements agentemail.Standing.
 func (s *Sends) Stop(ctx context.Context, org grn.GRN) error {
-	return s.inOrg(ctx, org, "stop an organization's sending", func(box mailbox) error {
+	return s.byOperator(ctx, org, "stop an organization's sending", func(box mailbox) error {
 		_, err := box.stop(ctx, at(s.now()))
 		return err
 	})
@@ -145,7 +145,7 @@ func (s *Sends) Stop(ctx context.Context, org grn.GRN) error {
 
 // Resume implements agentemail.Standing.
 func (s *Sends) Resume(ctx context.Context, org grn.GRN) error {
-	return s.inOrg(ctx, org, "resume an organization's sending", func(box mailbox) error {
+	return s.byOperator(ctx, org, "resume an organization's sending", func(box mailbox) error {
 		n, err := box.q.ResumeSending(ctx, db.ResumeSendingParams{OrgGrn: org.String(), At: at(s.now())})
 		if err != nil || n == 0 {
 			return err
@@ -156,10 +156,45 @@ func (s *Sends) Resume(ctx context.Context, org grn.GRN) error {
 	})
 }
 
+// byOperator runs fn for an organization there is, after every send that
+// is being asked for. It reads no sealed text, so it needs no key.
+func (s *Sends) byOperator(ctx context.Context, org grn.GRN, op string, fn func(mailbox) error) error {
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		box := mailbox{q: db.New(tx), tx: tx, org: org}
+		if err := known(ctx, box.q, org); err != nil {
+			return err
+		}
+		if err := box.q.HoldSending(ctx); err != nil {
+			return err
+		}
+		return fn(box)
+	})
+	if err != nil && errorx.KindOf(err) == errorx.KindUnknown {
+		return pgxerr.Classify(err, op, nil, nil)
+	}
+	return err
+}
+
+// known refuses an organization there is none of, so that a slug typed
+// wrong is not answered as done.
+func known(ctx context.Context, q *db.Queries, org grn.GRN) error {
+	there, err := q.OrgExists(ctx, org.String())
+	if err != nil {
+		return pgxerr.Classify(err, "find the organization", nil, nil)
+	}
+	if !there {
+		return errorx.New(errorx.KindNotFound, "no such organization")
+	}
+	return nil
+}
+
 // Status implements agentemail.Standing.
 func (s *Sends) Status(ctx context.Context, org grn.GRN) (agentemail.Sending, error) {
 	q := db.New(s.pool)
 	var out agentemail.Sending
+	if err := known(ctx, q, org); err != nil {
+		return out, err
+	}
 	state, err := q.SendingState(ctx, org.String())
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return out, pgxerr.Classify(err, "read an organization's sending", nil, nil)

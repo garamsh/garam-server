@@ -1658,6 +1658,17 @@ func (q *Queries) NthOfOrg(ctx context.Context, arg NthOfOrgParams) (pgtype.Time
 	return counted_at, err
 }
 
+const orgExists = `-- name: OrgExists :one
+SELECT EXISTS (SELECT 1 FROM orgs WHERE grn = $1)
+`
+
+func (q *Queries) OrgExists(ctx context.Context, grn string) (bool, error) {
+	row := q.db.QueryRow(ctx, orgExists, grn)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const partyNames = `-- name: PartyNames :many
 SELECT u.grn, u.nickname AS name FROM users u
 JOIN org_members m ON m.user_grn = u.grn AND m.org_grn = $1

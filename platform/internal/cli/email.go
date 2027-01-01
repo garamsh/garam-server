@@ -325,5 +325,52 @@ func newEmailCommand() *cobra.Command {
 			return nil
 		},
 	})
+	cmd.AddCommand(
+		sendingCommand("status", "Say whether an organization is stopped from sending",
+			func(cmd *cobra.Command, sends agentemail.Standing, org grn.GRN) error {
+				got, err := sends.Status(cmd.Context(), org)
+				if err != nil {
+					return err
+				}
+				state := "sending"
+				if got.Stopped {
+					state = "stopped since " + got.StoppedAt.UTC().Format(time.RFC3339)
+				}
+				cmd.Printf("%s; of what it last sent, %d came back and %d reported\n", state, got.Returns, got.Reports)
+				return nil
+			}),
+		sendingCommand("stop", "Stop an organization's bots from sending",
+			func(cmd *cobra.Command, sends agentemail.Standing, org grn.GRN) error {
+				return sends.Stop(cmd.Context(), org)
+			}),
+		sendingCommand("resume", "Let a stopped organization send again",
+			func(cmd *cobra.Command, sends agentemail.Standing, org grn.GRN) error {
+				return sends.Resume(cmd.Context(), org)
+			}),
+	)
 	return cmd
+}
+
+// sendingCommand is a command about one organization's sending, named by
+// its slug.
+func sendingCommand(name, short string,
+	run func(*cobra.Command, agentemail.Standing, grn.GRN) error,
+) *cobra.Command {
+	return &cobra.Command{
+		Use: name + " <organization>", Short: short, Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			org, err := grn.Parse("grn:root/iam/org/" + args[0])
+			if err != nil {
+				return err
+			}
+			pool, err := openPool(cmd.Context())
+			if err != nil {
+				return err
+			}
+			defer pool.Close()
+			// None of these sends or reads sealed text.
+			return run(cmd, agentemailpg.NewSends(pool, nil, agentemail.SendLimits{},
+				agentemail.StopThresholds{}, time.Now), org)
+		},
+	}
 }

@@ -10,6 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
+	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 // handedOver is a send to the address the service took.
@@ -120,5 +122,17 @@ func TestAgentEmailReturns_StopsAnOrganizationAtEitherCount(t *testing.T) {
 			require.NoError(t, w.sends.Stop(t.Context(), w.a))
 			assert.Equal(t, 2, w.count(`org_changes WHERE event = 'email.stopped'`))
 		})
+	}
+}
+
+func TestAgentEmailReturns_AnswersNoOrganizationThereIsNoneOf(t *testing.T) {
+	w := newSendWorld(t, roomy)
+	none, err := grn.Parse("grn:root/iam/org/nobody")
+	require.NoError(t, err)
+	for _, got := range []error{
+		w.sends.Stop(t.Context(), none), w.sends.Resume(t.Context(), none),
+		func() error { _, err := w.sends.Status(t.Context(), none); return err }(),
+	} {
+		assert.Equal(t, errorx.KindNotFound, errorx.KindOf(got), got)
 	}
 }

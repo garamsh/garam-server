@@ -507,3 +507,6 @@ SELECT kind FROM email_returns WHERE org_grn = $1 AND address_digest = $2;
 
 -- name: DeleteBounce :exec
 DELETE FROM email_returns WHERE org_grn = $1 AND address_digest = $2 AND kind = 'bounce';
+
+-- name: OrgExists :one
+SELECT EXISTS (SELECT 1 FROM orgs WHERE grn = $1);
