@@ -163,6 +163,11 @@ func (t Table) write(ctx context.Context, tx pgx.Tx, key seal.SpaceKey, r sealed
 			args = append(args, sealed)
 		}
 	}
+	// Says that the write seals and changes nothing, which a table that
+	// is otherwise held as it was lets through.
+	if _, err := tx.Exec(ctx, `SELECT set_config('garam.resealing', 'on', true)`); err != nil {
+		return pgxerr.Classify(err, "write a row of "+t.Name, nil, nil)
+	}
 	_, err := tx.Exec(ctx, t.change(key.Version()), args...)
 	return pgxerr.Classify(err, "write a row of "+t.Name, nil, nil)
 }

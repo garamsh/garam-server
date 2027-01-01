@@ -22,7 +22,6 @@ import {
   type Answer,
   type ScreenBot,
 } from "@/features/orgs/actions";
-import type { CoworkPerson } from "@/features/orgs";
 import { slugFromGrn } from "@/lib/grn";
 import type { Translate } from "@/lib/messages";
 import { writeAddress } from "@/hooks/use-address";
@@ -31,14 +30,13 @@ import { useTranslator } from "@/lib/messages/locale-context";
 import { seatsEnv, seatsPort } from "../../../../_components/seats/seats-port";
 import { SeatsProvider } from "../../../../_components/seats/seat-list";
 import { orgHref } from "../../../../_components/navigation";
-import { OpenMenu } from "../../../../_components/tasks/open-menu";
+import { OpenMenu } from "../../../../_components/open-menu";
 import { useSkills } from "../../../../_components/skills/skills-port";
 import { ConsoleTeamSkills } from "../../../../_components/skills/team";
 import {
   isClusterBot,
   readStatuses,
 } from "../../../../_components/use-statuses";
-import { giveTaskFrom } from "./give-task";
 import { TeamsHome } from "./teams-home";
 
 async function taken<T>(answer: Promise<Answer<T>>): Promise<T> {
@@ -174,7 +172,6 @@ function useTeamTab(team: string | undefined, asked: string | null) {
  */
 export function TeamScreen({
   org,
-  assignees,
   orgName,
   opensSkills = false,
   children,
@@ -184,8 +181,6 @@ export function TeamScreen({
   orgName?: string;
   // Whether a skill's own page is the person's to open.
   opensSkills?: boolean;
-  // Whom a task may be written for; absent where none may be made.
-  assignees?: CoworkPerson[];
   // The list of the people or of the bots, where one is shown.
   children?: React.ReactNode;
 }) {
@@ -200,10 +195,6 @@ export function TeamScreen({
   useTeamTab(team, query.get("tab"));
   const bots = useMemo(() => new Map<string, ScreenBot>(), []);
   const port = useMemo(() => teamsPort(translate, bots), [translate, bots]);
-  const giveTask = useMemo(
-    () => (assignees ? giveTaskFrom(org, assignees) : undefined),
-    [org, assignees],
-  );
   // The view chosen last is the one the menu comes back to.
   const kept = `garam.teams.view.${org}`;
   const bare = path === base && !query.toString();
@@ -248,7 +239,6 @@ export function TeamScreen({
       why,
       looks: new Map(),
       menu: <OpenMenu />,
-      giveTask,
       seats,
       skills: hasSkills
         ? (team, counted) => (
@@ -265,17 +255,7 @@ export function TeamScreen({
       access: (to) =>
         router.push(`${base}/${encodeURIComponent(to.id)}/access`),
     }),
-    [
-      translate,
-      router,
-      base,
-      giveTask,
-      seats,
-      hasSkills,
-      org,
-      orgName,
-      opensSkills,
-    ],
+    [translate, router, base, seats, hasSkills, org, orgName, opensSkills],
   );
   // A team's permissions are a page of the console's own under this
   // layout.

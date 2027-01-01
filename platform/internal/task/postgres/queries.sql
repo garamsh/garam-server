@@ -207,6 +207,14 @@ SELECT id FROM tasks WHERE org_grn = @org_grn AND id > @after ORDER BY id LIMIT 
 -- name: TasksMoved :one
 SELECT moved_at IS NOT NULL FROM task_moving WHERE org_grn = @org_grn;
 
+-- name: HoldTaskWrites :exec
+-- Holds the start of a move off until the transaction of a write ends.
+SELECT pg_advisory_xact_lock_shared(hashtextextended('tasks moving ' || @org_grn::text, 0));
+
+-- name: ShutTaskWrites :exec
+-- Waits for the writes that read that there is no move.
+SELECT pg_advisory_xact_lock(hashtextextended('tasks moving ' || @org_grn::text, 0));
+
 -- name: GetTask :one
 -- One task of a list, which is read at one instant and holds no lock.
 SELECT version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside FROM tasks
@@ -752,3 +760,212 @@ WHERE t.org_grn = @org_grn
         ELSE t.done_at >= sqlc.narg('done_since')::timestamptz END
     AND t.id IN (SELECT p.task_id FROM task_people p
         WHERE p.org_grn = @org_grn AND p.who_grn = ANY(@bots::text[]) AND p.party);
+
+-- The statements of the move from where tasks were kept before
+-- (ADR-0467 decisions 17 and 18): they take the times there were, and
+-- the mark of outside words with them.
+
+-- name: StartTasksMove :exec
+INSERT INTO task_moving (org_grn) VALUES (@org_grn) ON CONFLICT (org_grn) DO NOTHING;
+
+-- name: EndTasksMove :exec
+UPDATE task_moving SET moved_at = now() WHERE org_grn = @org_grn AND moved_at IS NULL;
+
+-- name: KeepMarks :exec
+-- Rows are written with the mark they are given, not the writer's.
+SELECT set_config('garam.writer', 'kept', true);
+
+-- name: TakeInTask :execrows
+INSERT INTO tasks (org_grn, id, made_at, moved_at, done_at, head, text, key_version, outside)
+VALUES (@org_grn, @id, @made_at, @moved_at, sqlc.narg('done_at'), @head, @text, @key_version, sqlc.narg('outside'))
+ON CONFLICT (org_grn, id) DO NOTHING;
+
+-- name: TakeInMade :exec
+INSERT INTO task_changes (org_grn, task_id, version, via, parts, at)
+VALUES (@org_grn, @task_id, 1, 'garam', ARRAY['made'], @at);
+
+-- name: HoldTask :exec
+INSERT INTO task_held (org_grn, task_id) VALUES (@org_grn, @task_id);
+
+-- name: TakeInMove :exec
+INSERT INTO task_moves (org_grn, task_id, id, by_grn, errand_id, at, said, key_version)
+VALUES (@org_grn, @task_id, @id, sqlc.narg('by_grn'), sqlc.narg('errand_id'), @at, @said, @key_version);
+
+-- name: TakeInQuestion :exec
+INSERT INTO task_questions (org_grn, task_id, id, by_grn, at, withdrawn_at, said, key_version, outside)
+VALUES (@org_grn, @task_id, @id, @by_grn, @at, sqlc.narg('withdrawn_at'), @said, @key_version, sqlc.narg('outside'));
+
+-- name: TakeInAnswer :exec
+INSERT INTO task_answers (org_grn, task_id, question_id, by_grn, at, said, key_version, outside)
+VALUES (@org_grn, @task_id, @question_id, @by_grn, @at, @said, @key_version, sqlc.narg('outside'));
+
+-- name: TakeInErrandQuestion :exec
+INSERT INTO task_errand_questions (id, org_grn, task_id, owner_grn, errand_id, conversation, at, said, key_version)
+VALUES (@id, @org_grn, @task_id, @owner_grn, @errand_id, @conversation, @at, @said, @key_version);
+
+-- name: TakeInErrandAnswer :exec
+INSERT INTO task_errand_answers (question_id, org_grn, task_id, at, said, key_version, outside)
+VALUES (@question_id, @org_grn, @task_id, @at, @said, @key_version, sqlc.narg('outside'));
+
+-- name: TakeInInboxRow :exec
+-- As AddInboxRows, with the time it came and the marks it had.
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, task_id, of_type, of_id, at, read_at, later)
+SELECT @owner_grn, @org_grn::text, 'task', @link, @task_id, 'move', @of_id, @at, sqlc.narg('read_at'), sqlc.narg('later')
+WHERE EXISTS (SELECT 1 FROM cowork_parties p WHERE p.org_grn = @org_grn::text AND p.grn = @owner_grn AND p.active)
+ON CONFLICT (owner_grn, org_grn, task_id, of_type, of_id) DO NOTHING;
+
+-- name: NoteUnopened :exec
+INSERT INTO task_move_unopened (org_grn, page_id) VALUES (@org_grn, @page_id) ON CONFLICT DO NOTHING;
+
+-- name: TakeInErrand :exec
+INSERT INTO task_errands (owner_grn, id, org_grn, task_id, bot_grn, bot_name, bot_look, state, since, runs, made_at,
+    over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, start_over, gone_at, left_at)
+VALUES (@owner_grn, @id, @org_grn, @task_id, @bot_grn, @bot_name, sqlc.narg('bot_look'), @state, @since, @runs, @made_at,
+    sqlc.narg('over_why'), sqlc.narg('session_id'), sqlc.narg('run_key'), sqlc.narg('heard_at'),
+    sqlc.narg('conversation'), @fresh, sqlc.narg('stopped_why'), @start_over, sqlc.narg('gone_at'), sqlc.narg('left_at'));
+
+-- name: DropErrandEvents :exec
+-- Takes back what the inserts of a move recorded, which the events there
+-- were stand in place of.
+DELETE FROM task_errand_events WHERE org_grn = @org_grn AND task_id = @task_id;
+
+-- name: TakeInErrandEvent :exec
+INSERT INTO task_errand_events (org_grn, owner_grn, errand_id, task_id, bot_grn, state, why, at, run, session_id,
+    let_page, let_opens, let_readers)
+VALUES (@org_grn, @owner_grn, @errand_id, @task_id, @bot_grn, @state, sqlc.narg('why'), @at, sqlc.narg('run'),
+    sqlc.narg('session_id'), sqlc.narg('let_page'), sqlc.narg('let_opens'), sqlc.narg('let_readers'));
+
+-- name: ShutOrgNotices :exec
+-- Waits for who writes a notice of the organization, and holds off the
+-- next until the end of the transaction.
+SELECT pg_advisory_xact_lock(hashtextextended('garam:notices:' || @org_grn::text, 0));
+
+-- name: ShutNoticeMove :one
+-- As ShutOrgNotices for the notices of no organization.
+SELECT moved_at IS NOT NULL FROM notice_moving FOR UPDATE;
+
+-- name: EndNoticeMove :exec
+UPDATE notice_moving SET moved_at = now();
+
+-- name: TakeInEventRow :exec
+-- As AddEventRow, with whether it was read.
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, service, event, event_kind, locator, at, read_at)
+SELECT @who::text, NULLIF(@org_grn::text, ''), 'event', @link, 'event', @service::text, @event::bigint, @event_kind::text,
+    @locator::text, @at, sqlc.narg('read_at')
+WHERE EXISTS (SELECT 1 FROM users u WHERE u.grn = @who::text)
+    OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = @who::text AND b.state = 'active')
+ON CONFLICT (service, event) DO NOTHING;
+
+-- name: UnmovedOrgs :many
+SELECT o.grn FROM orgs o
+WHERE NOT EXISTS (SELECT 1 FROM org_deletions d WHERE d.org_grn = o.grn AND d.erasing_at IS NOT NULL)
+    AND NOT EXISTS (SELECT 1 FROM task_moving m WHERE m.org_grn = o.grn AND m.moved_at IS NOT NULL)
+ORDER BY o.grn;
+
+-- The way back from the move, and what the operator reads of it
+-- (ADR-0467 decisions 18 to 20). Statements of the whole database, run
+-- with every `serve api` stopped.
+
+-- name: UnopenedPages :many
+SELECT org_grn, page_id FROM task_move_unopened ORDER BY org_grn, page_id;
+
+-- name: LeaveUnopened :execrows
+DELETE FROM task_move_unopened WHERE org_grn = @org_grn AND page_id = @page_id;
+
+-- name: ShutMovedTasks :exec
+LOCK TABLE task_moving, notice_moving IN EXCLUSIVE MODE;
+
+-- name: CountChangedSinceMove :one
+-- The tasks of moved organizations made, changed or deleted since.
+WITH moved AS (SELECT org_grn, moved_at FROM task_moving WHERE moved_at IS NOT NULL)
+SELECT count(*) FROM (
+    SELECT t.org_grn, t.id FROM tasks t JOIN moved m USING (org_grn) WHERE t.made_at > m.moved_at
+    UNION SELECT c.org_grn, c.task_id FROM task_changes c JOIN moved m USING (org_grn) WHERE c.at > m.moved_at
+    UNION SELECT v.org_grn, v.task_id FROM task_moves v JOIN moved m USING (org_grn) WHERE v.at > m.moved_at
+    UNION SELECT k.org_grn, k.task_id FROM task_comments k JOIN moved m USING (org_grn)
+        WHERE k.at > m.moved_at OR k.edited_at > m.moved_at
+    UNION SELECT e.org_grn, e.task_id FROM task_errands e JOIN moved m USING (org_grn) WHERE e.made_at > m.moved_at
+    UNION SELECT q.org_grn, q.task_id FROM task_errand_questions q JOIN moved m USING (org_grn) WHERE q.at > m.moved_at
+    UNION SELECT a.org_grn, a.task_id FROM task_errand_answers a JOIN moved m USING (org_grn) WHERE a.at > m.moved_at
+    UNION SELECT g.org_grn, g.task_id FROM task_gone g JOIN moved m USING (org_grn)
+    UNION SELECT g.org_grn, g.task_id FROM task_gone_comments g JOIN moved m USING (org_grn)
+) AS changed;
+
+-- name: DropMovedInboxRows :exec
+-- Those of tasks and of what Cowork told. A call's and an export's rows
+-- are not the move's.
+DELETE FROM inbox_rows WHERE of_type IN ('move', 'comment', 'event');
+
+-- name: DropMovedErrands :exec
+DELETE FROM task_errands;
+
+-- name: DropMovedErrandRecords :exec
+DELETE FROM task_errand_events;
+
+-- name: DropMovedTasks :exec
+DELETE FROM tasks;
+
+-- name: DropMovedGone :exec
+DELETE FROM task_gone;
+
+-- name: DropMovedUnopened :exec
+DELETE FROM task_move_unopened;
+
+-- name: UnmarkNotices :exec
+UPDATE notice_moving SET moved_at = NULL;
+
+-- name: UnmarkTasks :exec
+DELETE FROM task_moving;
+
+-- name: HeldTasks :many
+SELECT task_id FROM task_held WHERE org_grn = @org_grn ORDER BY task_id;
+
+-- name: HeldOrgs :many
+SELECT DISTINCT org_grn FROM task_held ORDER BY org_grn;
+
+-- name: DropHeldErrands :exec
+-- Before their task is moved anew, with what was asked and said of them.
+DELETE FROM task_errands e WHERE e.org_grn = @org_grn AND e.task_id = @task_id
+  AND EXISTS (SELECT 1 FROM task_held h WHERE h.org_grn = e.org_grn AND h.task_id = e.task_id);
+
+-- name: DropHeldErrandEvents :exec
+DELETE FROM task_errand_events e WHERE e.org_grn = @org_grn AND e.task_id = @task_id
+  AND EXISTS (SELECT 1 FROM task_held h WHERE h.org_grn = e.org_grn AND h.task_id = e.task_id);
+
+-- name: DropHeld :execrows
+-- Only a task still held.
+DELETE FROM tasks t WHERE t.org_grn = @org_grn AND t.id = @task_id
+  AND EXISTS (SELECT 1 FROM task_held h WHERE h.org_grn = t.org_grn AND h.task_id = t.id);
+
+-- name: ForgetGone :exec
+-- Nobody saw a held task, so nobody is told that it went.
+DELETE FROM task_gone WHERE org_grn = @org_grn AND task_id = @task_id;
+
+-- name: MoveChecked :one
+-- Whether the move of org may go on without reading its rules: it is
+-- begun, or an operator passed it.
+SELECT (EXISTS (SELECT 1 FROM task_moving m WHERE m.org_grn = @org_grn)
+    OR EXISTS (SELECT 1 FROM task_move_forbidden f WHERE f.org_grn = @org_grn AND f.passed_at IS NOT NULL))::boolean;
+
+-- name: NoteForbidden :exec
+INSERT INTO task_move_forbidden (org_grn, rules) VALUES (@org_grn, @rules)
+ON CONFLICT (org_grn) DO UPDATE SET rules = excluded.rules;
+
+-- name: ClearForbidden :exec
+DELETE FROM task_move_forbidden WHERE org_grn = @org_grn AND passed_at IS NULL;
+
+-- name: Forbidden :many
+SELECT org_grn, rules FROM task_move_forbidden WHERE passed_at IS NULL ORDER BY org_grn;
+
+-- name: PassForbidden :execrows
+-- Only an organization held for its rules and not moved yet.
+UPDATE task_move_forbidden f SET passed_at = now()
+WHERE f.org_grn = @org_grn AND f.passed_at IS NULL;
+
+-- name: ForgetForbidden :exec
+DELETE FROM task_move_forbidden;
+
+-- name: OldestOwner :one
+SELECT user_grn FROM org_members
+WHERE org_grn = @org_grn AND role = 'owner' AND suspended_at IS NULL
+ORDER BY created_at, user_grn LIMIT 1;

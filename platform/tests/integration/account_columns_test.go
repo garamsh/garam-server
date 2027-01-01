@@ -398,6 +398,10 @@ cowork_errand_pages: org_grn
 cowork_errand_reads: org_grn
 task_gone: org_grn
 task_gone_comments: org_grn
+cowork_task_page_changes: org_grn
+task_held: org_grn
+task_move_unopened: org_grn
+task_move_forbidden: org_grn rules
 task_moves: org_grn
 task_moving: org_grn
 task_people: org_grn

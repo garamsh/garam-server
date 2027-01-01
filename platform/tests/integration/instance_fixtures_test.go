@@ -25,6 +25,14 @@ func connectorInstallation(t *testing.T, p *pgxpool.Pool, slug string) *app.Inst
 	return connectorIn(t, p, slug)
 }
 
+// orgRow writes the organization slug as a row alone, which a database
+// migrated only part of the way takes: creating one writes tables a
+// later migration adds.
+func orgRow(t *testing.T, p *pgxpool.Pool, g grn.GRN, slug string) {
+	t.Helper()
+	execSQL(t, p, `INSERT INTO orgs (grn, name, created_at, updated_at) VALUES ($1, $2, now(), now())`, g.String(), slug)
+}
+
 // connectorIn installs garam-bot-connector in the organization slug.
 func connectorIn(t *testing.T, p *pgxpool.Pool, slug string) *app.Installation {
 	t.Helper()

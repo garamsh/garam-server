@@ -111,7 +111,6 @@ function open(
         messages={null}
         backlinks={[]}
         pinned={false}
-        tasks={false}
       />
       <Toasts />
     </LocaleProvider>

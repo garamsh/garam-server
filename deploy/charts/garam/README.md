@@ -995,6 +995,11 @@ What the operator creates in OpenBao, the policy text and the auth role
 among them, and how the root key is rotated and the pages unsealed, are
 `docs/architecture/deployment-needs.md` §Cowork root key.
 
+An organization that holds no task of before moves to the base by
+itself. `api.moveTasks` moves those that hold some, and is turned on once
+no pod is left of a release without the value
+(`docs/architecture/deployment-needs.md` §The move of tasks).
+
 ## The policy service
 
 `templates/policy.yaml` deploys `policy serve` (ADR-0146), and

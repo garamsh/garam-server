@@ -267,6 +267,8 @@ func TestOrgService_APublicLinkLeadsNowhereWhileCoworkIsOff(t *testing.T) {
 
 func TestOrgService_WhatIsSharedAndListedUnderMeLeavesAnOffOrganizationOut(t *testing.T) {
 	h := newServiceHTTP(t)
+	// Cowork goes off only where tasks have moved, which lists no task
+	// and tells in the Inbox of the base.
 	h.moveTasks(true)
 	page := h.page("Menu", "page")["id"].(string)
 	node := "/v1/orgs/acme/cowork/nodes/" + page
@@ -274,14 +276,8 @@ func TestOrgService_WhatIsSharedAndListedUnderMeLeavesAnOffOrganizationOut(t *te
 		"shares": []map[string]any{{"recipient": h.user("bob"), "role": "edit"}},
 	})
 	require.Equal(t, http.StatusOK, status, body)
-	status, _, body = h.do("ada", http.MethodPost, "/v1/orgs/acme/cowork/tasks", map[string]any{
-		"title": "Sweep", "assignee": h.user("bob"),
-	})
-	require.Equal(t, http.StatusCreated, status, body)
 	status, _, said := h.do("bob", http.MethodPost, node+"/comments", map[string]any{"body": "when?"})
 	require.Equal(t, http.StatusCreated, status, said)
-	status, _, body = h.do("ada", http.MethodPost, node+"/comments", map[string]any{"body": "now", "thread": said["id"]})
-	require.Equal(t, http.StatusCreated, status, body)
 
 	listed := func(path, key string) int {
 		t.Helper()
@@ -289,14 +285,7 @@ func TestOrgService_WhatIsSharedAndListedUnderMeLeavesAnOffOrganizationOut(t *te
 		require.Equal(t, http.StatusOK, status, body)
 		return len(body[key].([]any))
 	}
-	lists := [][2]string{
-		{"/v1/me/cowork/shared", "pages"},
-		{"/v1/me/cowork/tasks", "tasks"},
-		{"/v1/me/cowork/notices", "notices"},
-	}
-	for _, l := range lists {
-		require.NotZero(t, listed(l[0], l[1]), l[0])
-	}
+	require.NotZero(t, listed("/v1/me/cowork/shared", "pages"))
 	_, _, body = h.do("bob", http.MethodGet, "/v1/me/cowork/shared", nil)
 	shared := "/v1/me/cowork/shared/" + body["pages"].([]any)[0].(map[string]any)["share"].(string)
 	opens := []struct {
@@ -310,24 +299,8 @@ func TestOrgService_WhatIsSharedAndListedUnderMeLeavesAnOffOrganizationOut(t *te
 		{http.MethodPost, shared + "/comments", map[string]any{"body": "noted"}},
 	}
 
-	_, _, body = h.do("bob", http.MethodGet, "/v1/me/cowork/notices", nil)
-	newest := body["notices"].([]any)[0].(map[string]any)["id"].(string)
-	unread := func() float64 {
-		t.Helper()
-		status, _, body := h.do("bob", http.MethodGet, "/v1/me/cowork/notices", nil)
-		require.Equal(t, http.StatusOK, status, body)
-		return body["unread"].(float64)
-	}
-	require.NotZero(t, unread())
-	before := unread()
-
 	h.turnCowork(false)
-	for _, l := range lists {
-		assert.Zero(t, listed(l[0], l[1]), l[0])
-	}
-	// A mark up to a notice reads nothing bob is not shown.
-	status, _, body = h.do("bob", http.MethodPost, "/v1/me/cowork/notices/read", map[string]any{"upTo": newest})
-	require.Less(t, status, 300, body)
+	assert.Zero(t, listed("/v1/me/cowork/shared", "pages"))
 	for _, o := range opens {
 		status, _, body := h.do("bob", o.method, o.path, o.body)
 		assert.Equal(t, http.StatusForbidden, status, "%s %s", o.method, o.path)
@@ -335,11 +308,5 @@ func TestOrgService_WhatIsSharedAndListedUnderMeLeavesAnOffOrganizationOut(t *te
 	}
 
 	h.turnCowork(true)
-	for _, l := range lists {
-		assert.NotZero(t, listed(l[0], l[1]), l[0])
-	}
-	assert.Equal(t, before, unread())
-	status, _, body = h.do("bob", http.MethodPost, "/v1/me/cowork/notices/read", map[string]any{"upTo": newest})
-	require.Less(t, status, 300, body)
-	assert.Zero(t, unread(), "the control: it reads them where Cowork is on")
+	assert.NotZero(t, listed("/v1/me/cowork/shared", "pages"))
 }

@@ -164,6 +164,11 @@ func (s *Store) tx(ctx context.Context, org grn.GRN, what string, fn func(q *que
 		if _, err := memoryPage(ctx, q, org); err != nil {
 			return err
 		}
+		// Before any row is held, as the move waits for every write that
+		// read that there is none.
+		if err := q.holdTaskMove(ctx, org); err != nil {
+			return err
+		}
 		if s.under != nil {
 			if err := holdErrandWrite(ctx, q, org, *s.under, &past); err != nil {
 				return err
@@ -833,6 +838,9 @@ func (s *Store) createAs(ctx context.Context, q *queries, org grn.GRN, id pgtype
 		task, err = written(ctx, q, org, parent, nil, &made, true)
 	}
 	if err != nil {
+		return document.Node{}, err
+	}
+	if err := q.keepsTask(document.Node{}, made); err != nil {
 		return document.Node{}, err
 	}
 	bytes, err := weight(made)
@@ -1573,6 +1581,9 @@ func (s *Store) TrashNode(ctx context.Context, org grn.GRN, editor, id string, c
 			return document.ErrTrashed
 		}
 		pid, _ := nodeID(cur.ID)
+		if err := q.keepsTasksUnder(ctx, org, pid); err != nil {
+			return err
+		}
 		if err := sameListed(ctx, q, org, pid, checked); err != nil {
 			return err
 		}
@@ -1596,8 +1607,17 @@ func (s *Store) TrashNode(ctx context.Context, org grn.GRN, editor, id string, c
 // RestoreNode implements document.NodeStore. A page whose parent is in
 // the trash too comes back at the top, last.
 func (s *Store) RestoreNode(ctx context.Context, org grn.GRN, editor, id string, asked document.NodeRestore) (document.Node, error) {
+	// Who may read a held task is asked before the pages are held.
+	held, err := s.heldBelow(ctx, org, id)
+	if err != nil {
+		return document.Node{}, err
+	}
+	readers, err := s.askHeld(ctx, org, held)
+	if err != nil {
+		return document.Node{}, err
+	}
 	var restored document.Node
-	err := s.tx(ctx, org, "restore page", func(q *queries) error {
+	err = s.tx(ctx, org, "restore page", func(q *queries) error {
 		if err := q.LockMoves(ctx, org.String()); err != nil {
 			return pgxerr.Classify(err, "lock moves", nil, nil)
 		}
@@ -1610,6 +1630,9 @@ func (s *Store) RestoreNode(ctx context.Context, org grn.GRN, editor, id string,
 		}
 		pid, _ := nodeID(cur.ID)
 		if err := lockSubtree(ctx, q, org, pid); err != nil {
+			return err
+		}
+		if err := q.keepsTasksUnder(ctx, org, pid); err != nil {
 			return err
 		}
 		// A page that went to the trash before its links were taken back
@@ -1630,7 +1653,10 @@ func (s *Store) RestoreNode(ctx context.Context, org grn.GRN, editor, id string,
 				if err := sameChain(ctx, q, org, mustID(cur.Parent), asked.Left); err != nil {
 					return err
 				}
-				return s.restoreAtTop(ctx, q, org, editor, cur, &restored)
+				if err := s.restoreAtTop(ctx, q, org, editor, cur, &restored); err != nil {
+					return err
+				}
+				return s.openRows(ctx, q, org, held, readers)
 			}
 		}
 		if _, err := q.SetSubtreeTrashed(ctx, db.SetSubtreeTrashedParams{Trashed: false, OrgGrn: org.String(), ID: pid}); err != nil {
@@ -1639,8 +1665,10 @@ func (s *Store) RestoreNode(ctx context.Context, org grn.GRN, editor, id string,
 		if err := q.MarkTrashed(ctx, db.MarkTrashedParams{OrgGrn: org.String(), ID: pid, EditorGrn: editor}); err != nil {
 			return pgxerr.Classify(err, "restore page", nil, nil)
 		}
-		restored, err = s.recordHeld(ctx, q, org, cur, kindRestore)
-		return err
+		if restored, err = s.recordHeld(ctx, q, org, cur, kindRestore); err != nil {
+			return err
+		}
+		return s.openRows(ctx, q, org, held, readers)
 	})
 	return restored, err
 }
@@ -1707,8 +1735,14 @@ func (s *Store) PurgeNode(ctx context.Context, org grn.GRN, editor, id string, p
 		if err := sameListed(ctx, q, org, pid, checked); err != nil {
 			return err
 		}
+		if err := q.keepsTasksUnder(ctx, org, pid); err != nil {
+			return err
+		}
 		if _, err := q.LockNodeToDelete(ctx, db.LockNodeToDeleteParams{OrgGrn: org.String(), ID: pid}); err != nil {
 			return pgxerr.Classify(err, "lock page", document.ErrUnknownNode, nil)
+		}
+		if err := s.dropHeldUnder(ctx, q, org, pid); err != nil {
+			return err
 		}
 		_, err = q.DeleteNode(ctx, db.DeleteNodeParams{OrgGrn: org.String(), ID: pid})
 		return pgxerr.Classify(err, "purge page", nil, nil)
