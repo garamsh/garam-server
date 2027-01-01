@@ -5,7 +5,10 @@
 > (the hash of a verified address is kept with each way to sign in);
 > decision 3 amended by
 > [ADR-0476](./0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md)
-> (the addresses of a bot's email are kept, sealed)
+> (the addresses of a bot's email are kept, sealed); decision 9 amended
+> by
+> [ADR-0487](./0487-a-member-is-added-on-one-page-which-shows-the-invitation-link-it-made-until-the-page-is-left.md)
+> (the form is the add member page's, not a dialog's)
 > Date: 2026-12-21
 
 The owner decided that garam sends its email through Amazon SES and that

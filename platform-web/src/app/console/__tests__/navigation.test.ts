@@ -74,6 +74,14 @@ describe("parseConsolePath", () => {
     });
   });
 
+  it("places the add member form under Members", () => {
+    expect(parseConsolePath("/console/orgs/acme/members/add")).toMatchObject({
+      kind: "org",
+      section: { segment: "members" },
+      item: "add",
+    });
+  });
+
   it("reads an agent's page, and no retired template page below Agents", () => {
     expect(
       parseConsolePath("/console/orgs/acme/agents/9f2ac1b40d8e7a35"),
