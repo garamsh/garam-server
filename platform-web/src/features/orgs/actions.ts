@@ -61,6 +61,10 @@ export {
   type StartConnectionState,
 } from "./api/connection-writes";
 export {
+  startSlackLink,
+  type StartSlackLinkState,
+} from "./api/slack-link-writes";
+export {
   grantInstallationBotHosting,
   withdrawInstallationBotHosting,
   type InstallationBotHostingState,
