@@ -258,11 +258,33 @@ func (s *Server) listComments(w http.ResponseWriter, r *http.Request, who commen
 		writeError(w, err)
 		return
 	}
+	if err := s.markComments(r, who, out); err != nil {
+		writeError(w, err)
+		return
+	}
 	if err := s.commentsGiven(r, who, &out); err != nil {
 		writeError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, commentListToAPI(out))
+}
+
+// markComments marks the run of a task's errand where a comment of l
+// has outside words, or the page's words it is on do.
+func (s *Server) markComments(r *http.Request, who commenter, l document.CommentList) error {
+	if who.who.Errand == nil || who.who.Errand.Task == "" {
+		return nil
+	}
+	marked := slices.ContainsFunc(l.Comments, func(c document.Comment) bool { return c.Outside }) ||
+		slices.ContainsFunc(l.Threads, func(t document.Thread) bool { return t.First.Outside })
+	if !marked && who.on.Node != "" && slices.ContainsFunc(l.Threads, func(t document.Thread) bool { return t.Place != nil }) {
+		n, err := s.cowork.Node(r.Context(), who.on.Org, who.on.Node)
+		if err != nil {
+			return err
+		}
+		marked = n.Outside
+	}
+	return s.markLoaded(r, who.who, marked)
 }
 
 // commentsGiven leaves out of l the comments a run of a bot is not given,

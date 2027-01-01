@@ -63,6 +63,9 @@ const (
 type ErrandPage struct {
 	Page    string
 	Readers []string
+	// Task is that the entry is of a task's own words, and Page the
+	// task's ID, which may be a page's too.
+	Task bool
 }
 
 // ErrandHandBack is what a bot did, what is left and why.
@@ -70,10 +73,12 @@ type ErrandHandBack struct{ Done, Left, Why string }
 
 // ErrandQuestion is what an errand's owner is asked, as it was then.
 type ErrandQuestion struct {
-	ID    string
-	Kind  ErrandAsk
-	Asks  cowork.Question
-	Pages []ErrandPage
+	// NoStartOver is that a new conversation would be refused the same.
+	NoStartOver bool
+	ID          string
+	Kind        ErrandAsk
+	Asks        cowork.Question
+	Pages       []ErrandPage
 	// Skill is the skill that is copied, empty for the bot's
 	// instructions, and Length how many characters are.
 	Skill      string
@@ -96,13 +101,17 @@ func (q ErrandQuestion) Bound() ErrandQuestion {
 	for _, p := range q.Pages {
 		names += len(p.Readers)
 		q.Many = q.Many || slices.Contains(p.Readers, readersUncounted)
+		// A task's words are there in every conversation, so beginning
+		// anew gets round none of their readers.
+		q.NoStartOver = q.NoStartOver || p.Task &&
+			(len(p.Readers) > MaxErrandReaders || slices.Contains(p.Readers, readersUncounted))
 	}
 	if q.Many = q.Many || names > MaxErrandReaders || len(q.Pages) > MaxErrandPages; !q.Many {
 		return q
 	}
 	pages := make([]ErrandPage, 0, min(len(q.Pages), MaxErrandPages))
 	for _, p := range q.Pages[:cap(pages)] {
-		pages = append(pages, ErrandPage{Page: p.Page})
+		pages = append(pages, ErrandPage{Page: p.Page, Task: p.Task})
 	}
 	q.Pages = pages
 	return q

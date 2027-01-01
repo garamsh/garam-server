@@ -249,10 +249,19 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	// What bots' email takes is part of an organization's storage.
+	var inbox *agentemailpg.Inbox
 	documents := documentpg.New(pool, yjsEngine, keys).WithFiles(documentpg.Files{
 		Store: files.Store, FileLimit: files.FileLimit, FilesLimit: files.FilesLimit, Keep: files.Keep,
+		Beside: func(ctx context.Context, org grn.GRN) (int64, error) { return inbox.Bytes(ctx, org) },
 	}).OnAnswered(chatpg.TaskAnswered)
+	incoming, err := incomingEmailSettings()
+	if err != nil {
+		return err
+	}
+	inbox = agentemailpg.NewInbox(pool, documents, files.Store, emailRoom{documents}, incoming.storagePercent)
 	tasks := taskpg.New(documents.Scoped(seal.Tasks))
+	documents.NameTaskErrands(tasks)
 	documents.WithNotices(tasks)
 	issuer, err := identityIssuer(sessions, obs.logger,
 		append(clients, identity.WithBotOwners(registrationpg.New(pool, nil), orgpg.New(pool), botrecordpg.New(pool)),
@@ -512,6 +521,9 @@ func serveAPI(cmd *cobra.Command) error {
 		srv.WithEmailSignUp(*emailCodes)
 	}
 
+	if err := receiveEmail(ctx, incoming, inbox, obs); err != nil {
+		return err
+	}
 	// It asks the server whether a mention's reader may read the page, so
 	// it runs once the server is made.
 	taker.Admit = srv.AdmitEvent
