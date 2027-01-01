@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 
 	machinegen "github.com/garamsh/garam-server/platform/api/machine"
 	"github.com/garamsh/garam-server/platform/internal/botrun"
@@ -16,9 +17,12 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// takesGiven is what a process names in its poll to be handed given
-// work.
-const takesGiven = "given"
+// takesGiven and takesAutomation are what a process names in its poll to
+// be handed given work, and what automations began.
+const (
+	takesGiven      = "given"
+	takesAutomation = "automation"
+)
 
 // WithGivenWork starts the bots on what was given to them (ADR-0475
 // decision 9). A server without it hands out none.
@@ -27,18 +31,21 @@ func (s *Server) WithGivenWork(work *givenwork.Service) *Server {
 	return s
 }
 
-// givenTo is the given work of the poll, for a process that says it
-// takes it.
+// givenTo is what starts by itself for the poll, of the kinds the
+// process says it takes, the given work first.
 func (s *Server) givenTo(bot grn.GRN, holder string, takes *[]string) []chat.Given {
 	if s.given == nil || takes == nil {
 		return nil
 	}
-	for _, kind := range *takes {
-		if kind == takesGiven {
-			return []chat.Given{s.given.Of(grn.Org(bot.Organization), bot, holder, s.mayGive)}
-		}
+	var out []chat.Given
+	at := grn.Org(bot.Organization)
+	if slices.Contains(*takes, takesGiven) {
+		out = append(out, s.given.Of(at, bot, holder, s.mayGive))
 	}
-	return nil
+	if slices.Contains(*takes, takesAutomation) {
+		out = append(out, s.given.AutomationsOf(at, bot, holder, s.mayGive))
+	}
+	return out
 }
 
 // mayGive asks the policy service whether who may now give bot work: a

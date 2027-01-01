@@ -184,8 +184,8 @@ DELETE FROM bot_runs WHERE turn_id = @turn_id::uuid AND ended_at IS NULL;
 
 -- name: BeginTurnRun :one
 -- No row for a bot that is placed on no instance any more.
-INSERT INTO bot_runs (org_grn, bot_grn, kind, instance_grn, turn_id)
-SELECT p.org_grn, p.grn, @kind, p.instance_grn, @turn_id::uuid
+INSERT INTO bot_runs (org_grn, bot_grn, kind, instance_grn, turn_id, outside)
+SELECT p.org_grn, p.grn, @kind, p.instance_grn, @turn_id::uuid, @outside::boolean
 FROM placed_bots p WHERE p.org_grn = @org_grn AND p.grn = @bot_grn AND p.id = grn_id(@bot_grn)
 RETURNING id;
 
@@ -349,13 +349,13 @@ WHERE r.bot_grn = @bot_grn AND a.who_grn = @who_grn
   AND r.kind IN ('given', 'automation', 'wait') AND r.begun_at > now() - interval '1 hour';
 
 -- name: ClaimGivenTurn :one
--- Hands the oldest turn nobody typed that waited since before and did
+-- Hands the oldest turn of given work that waited since before and did
 -- not begin, spending one of its attempts.
 UPDATE bot_chat_turns t SET
     claim_id = @claim_id, claim_holder = @holder, claim_expires_at = now() + @lease::interval, attempts = t.attempts + 1
 WHERE t.id = (
     SELECT r.id FROM bot_chat_turns r
-    WHERE r.bot_grn = @bot_grn AND r.kind <> 'chat' AND r.completed_at IS NULL AND r.stopped_at IS NULL
+    WHERE r.bot_grn = @bot_grn AND r.kind = 'given' AND r.completed_at IS NULL AND r.stopped_at IS NULL
       AND r.begun_at IS NULL AND r.attempts < @max_attempts
       AND (r.claim_expires_at IS NULL OR r.claim_expires_at <= now())
       AND r.created_at <= now() - @waited::interval
@@ -397,17 +397,23 @@ WHERE r.id = @id;
 -- name: HasUnbegunTurn :one
 SELECT EXISTS (
     SELECT 1 FROM bot_chat_turns
-    WHERE bot_grn = @bot_grn AND kind <> 'chat' AND completed_at IS NULL AND begun_at IS NULL
+    WHERE bot_grn = @bot_grn AND kind = 'given' AND completed_at IS NULL AND begun_at IS NULL
 )::boolean;
 
 -- name: LockUnbegunByThemselves :many
 -- The turns nobody typed that no process began and no person stopped:
 -- of one bot, or with none of every bot of the organization.
-SELECT id, bot_grn FROM bot_chat_turns
+SELECT id, kind FROM bot_chat_turns
 WHERE org_grn = @org_grn AND (sqlc.narg('bot_grn')::text IS NULL OR bot_grn = sqlc.narg('bot_grn')::text)
   AND kind <> 'chat' AND begun_at IS NULL AND completed_at IS NULL AND stopped_at IS NULL
 ORDER BY id
 FOR UPDATE;
+
+-- name: UnclaimTurn :exec
+-- Has a turn wait as though it was not handed out the last time.
+UPDATE bot_chat_turns SET claim_id = NULL, claim_holder = NULL, claim_expires_at = NULL,
+    attempts = greatest(attempts - CASE WHEN claim_id IS NULL THEN 0 ELSE 1 END, 0)
+WHERE id = @id;
 
 -- name: RunRowKinds :many
 SELECT i.of_type, count(*) AS many FROM bot_run_rows w JOIN inbox_rows i ON i.id = w.row_id
@@ -424,7 +430,7 @@ UPDATE inbox_rows SET started = false WHERE id IN (
 DELETE FROM bot_runs WHERE turn_id = @turn_id::uuid;
 
 -- name: DeleteGivenTurn :exec
-DELETE FROM bot_chat_turns WHERE id = @id AND kind <> 'chat' AND begun_at IS NULL;
+DELETE FROM bot_chat_turns WHERE id = @id AND kind = 'given' AND begun_at IS NULL;
 
 -- name: LockGivenTurn :one
 -- Any turn of the bot that was handed out, a person's among them, which
@@ -445,14 +451,14 @@ UPDATE bot_chat_turns SET completed_at = coalesce(completed_at, now()) WHERE id 
 -- not done as it polls was cut off. Its run is ended first.
 WITH cut AS (
     SELECT id FROM bot_chat_turns
-    WHERE bot_grn = @bot_grn AND kind <> 'chat' AND begun_at IS NOT NULL AND completed_at IS NULL
+    WHERE bot_grn = @bot_grn AND kind = 'given' AND begun_at IS NOT NULL AND completed_at IS NULL
     FOR UPDATE SKIP LOCKED
 )
 SELECT id FROM cut;
 
 -- name: SpentGivenTurns :many
 SELECT id FROM bot_chat_turns
-WHERE bot_grn = @bot_grn AND kind <> 'chat' AND begun_at IS NULL AND completed_at IS NULL
+WHERE bot_grn = @bot_grn AND kind = 'given' AND begun_at IS NULL AND completed_at IS NULL
   AND attempts >= @max_attempts AND (claim_expires_at IS NULL OR claim_expires_at <= now())
 FOR UPDATE SKIP LOCKED;
 
@@ -483,11 +489,11 @@ SELECT EXISTS (
 )::boolean;
 
 -- name: ShareWaitingTasks :exec
--- The tasks of the turns nobody typed that did not begin.
+-- The tasks of the turns of given work that did not begin.
 SELECT 1 FROM tasks t
 WHERE (t.org_grn, t.id) IN (
     SELECT r.org_grn, r.task_id FROM bot_chat_turns c JOIN bot_runs r ON r.turn_id = c.id
-    WHERE c.bot_grn = @bot_grn AND c.kind <> 'chat' AND c.completed_at IS NULL AND c.begun_at IS NULL
+    WHERE c.bot_grn = @bot_grn AND c.kind = 'given' AND c.completed_at IS NULL AND c.begun_at IS NULL
 )
 ORDER BY t.id
 FOR SHARE;

@@ -1,5 +1,6 @@
 // Package givenwork starts a bot of a cluster on what was given to it
-// (garam ADR-0481, ADR-0475 decisions 8 and 9).
+// (garam ADR-0481, ADR-0475 decisions 8 and 9), and hands it what an
+// automation began (decision 13).
 package givenwork
 
 import (
@@ -42,9 +43,11 @@ type May func(ctx context.Context, who, bot grn.GRN) (bool, error)
 
 // Service hands the bots their given work.
 type Service struct {
-	turns  Turns
-	work   Work
-	limits botrun.Limits
+	turns       Turns
+	work        Work
+	automations Automations
+	chats       Chats
+	limits      botrun.Limits
 }
 
 // New constructs the service. A zero limit is the ADR's.

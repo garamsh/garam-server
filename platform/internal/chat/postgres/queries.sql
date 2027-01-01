@@ -188,6 +188,29 @@ DO UPDATE SET read_seq = GREATEST(org_chat_reads.read_seq, EXCLUDED.read_seq);
 INSERT INTO bot_chat_turns (org_grn, bot_grn, message_id, message_seq, traceparent)
 VALUES (@org_grn, @bot_grn, @message_id, @message_seq, sqlc.narg('traceparent'));
 
+-- name: InsertAutomationTurn :exec
+-- The turn of an automation that came due, of the message its maker's
+-- chat shows it by.
+INSERT INTO bot_chat_turns (org_grn, bot_grn, kind, automation_id, message_id, message_seq)
+VALUES (@org_grn, @bot_grn, 'automation', @automation_id, @message_id, @message_seq);
+
+-- name: AutomationTurnWaits :one
+-- Whether a turn of an automation waits for the bot to begin it.
+SELECT EXISTS (
+    SELECT 1 FROM bot_chat_turns
+    WHERE bot_grn = @bot_grn AND kind = 'automation' AND completed_at IS NULL AND begun_at IS NULL
+)::boolean;
+
+-- name: ChatMarked :one
+-- Whether outside words came into a run of the person's conversation
+-- with the bot.
+SELECT EXISTS (
+    SELECT 1 FROM org_messages m
+    JOIN bot_chat_turns t ON t.message_id = m.id
+    JOIN bot_runs r ON r.turn_id = t.id
+    WHERE m.org_grn = @org_grn AND m.sender_grn = @person_grn AND m.recipient_grn = @bot_grn AND r.outside
+)::boolean;
+
 -- name: CompleteChatTurn :one
 -- Fenced by the claim, as the mailbox's completion is: a cursor whose
 -- turn was handed on matches no row, and completing twice keeps the
@@ -200,7 +223,7 @@ WITH target AS (
 )
 UPDATE bot_chat_turns t SET completed_at = coalesce(t.completed_at, now())
 FROM target WHERE t.id = target.id
-RETURNING t.id, t.org_grn, (target.opening AND t.kind = 'chat' AND t.reply_id IS NULL AND t.stopped_at IS NULL)::boolean AS unanswered;
+RETURNING t.id, t.org_grn, (target.opening AND t.kind IN ('chat', 'automation') AND t.reply_id IS NULL AND t.stopped_at IS NULL)::boolean AS unanswered;
 
 -- name: HoldChatTurn :exec
 -- Locks the turn before its run is written, the order every other way a
@@ -217,14 +240,16 @@ WITH target AS (
 )
 UPDATE bot_chat_turns t SET completed_at = coalesce(t.completed_at, now())
 FROM target WHERE t.id = target.id
-RETURNING t.id, t.org_grn, (target.opening AND t.kind = 'chat' AND t.reply_id IS NULL AND t.stopped_at IS NULL)::boolean AS unanswered;
+RETURNING t.id, t.org_grn, (target.opening AND t.kind IN ('chat', 'automation') AND t.reply_id IS NULL AND t.stopped_at IS NULL)::boolean AS unanswered;
 
 -- name: SpentChatTurns :many
 -- The bot's turns that spent their attempts, their last hand-out lapsed
--- and none acknowledged: no poll hands them out again.
+-- and none acknowledged: no poll hands them out again. An automation's
+-- that began is not handed out again either. The bot's process polls
+-- between its turns, so one that is not done as it polls was cut off.
 SELECT id FROM bot_chat_turns
-WHERE bot_grn = @bot_grn AND kind = 'chat' AND completed_at IS NULL AND stopped_at IS NULL
-  AND attempts >= @max_attempts AND claim_expires_at <= now()
+WHERE bot_grn = @bot_grn AND kind IN ('chat', 'automation') AND completed_at IS NULL AND stopped_at IS NULL
+  AND (begun_at IS NOT NULL OR attempts >= @max_attempts AND claim_expires_at <= now())
 ORDER BY message_seq;
 
 -- name: ChatTurnAsked :one
@@ -255,7 +280,8 @@ SELECT pg_notify('garam_bot_chat_turns', @bot_grn::text);
 -- committed, to holder, spending one of its attempts, with the message
 -- it is. A turn whose message went is gone with it, one that spent its
 -- attempts is not picked again, and none is handed to a bot whose
--- declaration went.
+-- declaration went. An automation's goes once it waited so long, and not
+-- again once the bot began on it.
 UPDATE bot_chat_turns t SET
     claim_id         = @claim_id,
     claim_holder     = @holder,
@@ -266,7 +292,9 @@ LEFT JOIN org_messages q ON q.id = m.replied_to AND q.org_grn = m.org_grn
 WHERE m.id = t.message_id AND t.id = (
     SELECT r.id FROM bot_chat_turns r
     WHERE r.bot_grn = @bot_grn
-      AND r.kind = 'chat'
+      AND r.kind = @kind::text
+      AND (@waited::interval = interval '0' OR r.created_at <= now() - @waited::interval)
+      AND r.begun_at IS NULL
       AND r.completed_at IS NULL
       AND r.stopped_at IS NULL
       AND r.attempts < @max_attempts
@@ -280,7 +308,7 @@ WHERE m.id = t.message_id AND t.id = (
     LIMIT 1
     FOR UPDATE SKIP LOCKED
 )
-RETURNING t.id, t.org_grn, t.message_seq, t.attempts, t.traceparent, m.id AS message_id, m.sender_grn, m.recipient_grn,
+RETURNING t.id, t.org_grn, t.message_seq, t.attempts, t.traceparent, t.automation_id, m.id AS message_id, m.sender_grn, m.recipient_grn,
     m.body, m.body_sealed, m.key_version, m.sent_at, m.replied_to,
     COALESCE(q.sender_grn, '')::text AS quoted_sender, COALESCE(q.recipient_grn, '')::text AS quoted_recipient,
     COALESCE(q.body, '')::text AS quoted_body, q.body_sealed AS quoted_sealed, COALESCE(q.key_version, 0)::integer AS quoted_version;

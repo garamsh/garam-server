@@ -80,3 +80,42 @@ WHERE id = @id AND org_grn = @org_grn AND bot_grn = @bot_grn AND maker_grn = @ma
 UPDATE bot_automations SET switched_on = true, off_because = NULL, due_at = @due_at,
     drafted_in = NULL, drafted_new = false, version = version + 1
 WHERE id = @id;
+
+-- name: Due :many
+-- Those that are due and that no switch holds, the longest due first,
+-- past the mark. One that is held stays due, so that the times it missed
+-- are one.
+SELECT a.* FROM bot_automations a
+JOIN orgs o ON o.grn = a.org_grn
+LEFT JOIN bot_work_settings s ON s.org_grn = a.org_grn AND s.bot_grn = a.bot_grn
+WHERE a.switched_on AND a.due_at <= now() AND NOT o.bot_work_stopped AND coalesce(s.switched_on, true)
+  AND NOT EXISTS (SELECT 1 FROM org_deletions d WHERE d.org_grn = a.org_grn AND d.erasing_at IS NOT NULL)
+  AND (sqlc.narg('after_at')::timestamptz IS NULL OR (a.due_at, a.id) > (sqlc.narg('after_at')::timestamptz, sqlc.narg('after_id')::uuid))
+ORDER BY a.due_at, a.id
+LIMIT @most::integer;
+
+-- name: HoldDue :one
+-- One that is due as it was read. Another process that is at it has it.
+SELECT * FROM bot_automations
+WHERE id = @id AND version = @version AND switched_on AND due_at <= now()
+FOR UPDATE SKIP LOCKED;
+
+-- name: HoldMaker :one
+-- Holds how the maker stands in the organization until the transaction ends.
+SELECT (suspended_at IS NOT NULL)::boolean AS suspended FROM org_members
+WHERE org_grn = @org_grn AND user_grn = @maker_grn
+FOR SHARE;
+
+-- name: LastWaits :one
+-- Whether a turn of it waits that no process began.
+SELECT EXISTS (
+    SELECT 1 FROM bot_chat_turns
+    WHERE automation_id = @id::uuid AND completed_at IS NULL AND stopped_at IS NULL AND begun_at IS NULL
+)::boolean;
+
+-- name: NextDue :exec
+-- Its version stays: nobody changed what it is.
+UPDATE bot_automations SET due_at = @due_at, ran_at = CASE WHEN @ran::boolean THEN now() ELSE ran_at END WHERE id = @id;
+
+-- name: TurnOff :exec
+UPDATE bot_automations SET switched_on = false, off_because = @off_because, due_at = NULL, version = version + 1 WHERE id = @id;

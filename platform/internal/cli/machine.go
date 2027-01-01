@@ -23,6 +23,8 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/asking"
 	auditpg "github.com/garamsh/garam-server/platform/internal/audit/postgres"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
+	"github.com/garamsh/garam-server/platform/internal/automation"
+	automationpg "github.com/garamsh/garam-server/platform/internal/automation/postgres"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
@@ -50,6 +52,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/message/transit"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
+	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pglisten"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
@@ -285,6 +288,14 @@ func serveMachine(cmd *cobra.Command) error {
 		return err
 	}
 	defer stopOps()
+
+	// The automations that are due begin in the chats of those who made
+	// them, once however many processes look (ADR-0475 decision 13).
+	if decisions != nil {
+		go automation.RunDue(ctx, automations(pool, spaceKeys), mayChat(decisions), automation.LookEvery, func(err error) {
+			obs.logger.Warn("automations that are due were not started", slog.String("error", err.Error()))
+		})
+	}
 
 	// A probe holds no certificate and reaches no route on the TLS
 	// listener, and losing this one must not take that one down.
@@ -780,5 +791,31 @@ func givenWork(pool *pgxpool.Pool, cfg MachineConfig) *givenwork.Service {
 	return givenwork.New(
 		botrunpg.New(pool).WithHolds(cfg.SpaceKeys, holds),
 		taskpg.New(cfg.SpaceKeys.Scoped(seal.Tasks)).WithHolds(holds),
-		cfg.GivenLimits)
+		cfg.GivenLimits).
+		WithAutomations(automations(pool, cfg.SpaceKeys), chatpg.New(pool, cfg.SpaceKeys))
+}
+
+// automations are those of the clusters' bots, with the switches that
+// hold them.
+func automations(pool *pgxpool.Pool, keys *sealpg.KeySpace) *chatpg.Automations {
+	return chatpg.NewAutomations(chatpg.New(pool, keys), automationpg.New(keys.Scoped(seal.Words)), chatSwitches{botswitchpg.New(pool)})
+}
+
+// mayChat asks the policy service whether a person may chat with a bot.
+func mayChat(decisions policydecision.Service) func(ctx context.Context, who, bot grn.GRN) (bool, error) {
+	return func(ctx context.Context, who, bot grn.GRN) (bool, error) {
+		d, err := decisions.Evaluate(ctx, policydecision.Question{Subject: who, Action: org.ActionBotChat, Resource: bot})
+		if err != nil {
+			return false, errorx.Wrap(err, "policy decision", errorx.KindUnavailable)
+		}
+		return d.Allowed, nil
+	}
+}
+
+// chatSwitches are the switches, with whether a bot is on a
+// subscription, which holds it as one that is off.
+type chatSwitches struct{ *botswitchpg.Store }
+
+func (chatSwitches) OnSubscription(ctx context.Context, tx pgx.Tx, keys seal.Keys, org, bot grn.GRN) (bool, error) {
+	return botpg.OnSubscriptionIn(ctx, tx, keys, org, bot)
 }
