@@ -16,6 +16,8 @@ import (
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	"github.com/garamsh/garam-server/platform/internal/cli"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/product"
+	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/grn"
@@ -170,6 +172,41 @@ func TestAccountLedger_DeletesWhatWasDeletedSince(t *testing.T) {
 	assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM installations WHERE app_grn = 'grn:sols/iam/app/tool'`))
 	assert.Equal(t, 1, countRows(t, w.p, `SELECT count(*) FROM installation_endings WHERE org_grn = $1 AND kind = 'app_owner_deleted'`, w.acme.String()))
 	assert.Equal(t, 1, countRows(t, w.p, `SELECT count(*) FROM orgs WHERE grn = $1`, w.acme.String()))
+}
+
+// TestAccountLedger_LeavesOrdersToTheirMakers deletes again an
+// organization whose bot had ordered something. Sealed, the order is
+// sealed again for its maker, for which the command is given the key
+// settings; in plaintext it needs none.
+func TestAccountLedger_LeavesOrdersToTheirMakers(t *testing.T) {
+	for name, sealed := range map[string]bool{"sealed": true, "plain": false} {
+		t.Run(name, func(t *testing.T) {
+			w, _, theirs := restoredWorld(t)
+			w.backup(t)
+			require.NoError(t, deleteOrg(t.Context(), w.orgs, theirs))
+			file := savedLedger(t)
+
+			w, _, _ = restoredWorld(t)
+			w.backup(t)
+			s := wordServerOver(t, w.p, seal.NewKeyring(fileRoot(t)).SealingWords(sealed))
+			by := grn.New(theirs.Identifier, "bot", "reg-sols").String()
+			o, err := s.shop.Place(t.Context(), s.sells(t, w.acme, w.ina.String()), by, product.OrderDraft{Title: "A mug", Request: secret, For: product.ForMe}, by)
+			require.NoError(t, err)
+
+			_, err = accountDeletion(t, "restore", file, "--confirm")
+			if sealed {
+				require.ErrorContains(t, err, "GARAM_TRANSIT_ADDR")
+				assert.Equal(t, 1, countRows(t, w.p, `SELECT count(*) FROM orgs WHERE grn = $1`, theirs.String()))
+				coworkCommand(t, os.Getenv("GARAM_TEST_DATABASE_URL"))
+				_, err = accountDeletion(t, "restore", file, "--confirm")
+			}
+			require.NoError(t, err)
+			assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM orgs WHERE grn = $1`, theirs.String()))
+			got, err := s.shop.Order(t.Context(), o.ID)
+			require.NoError(t, err)
+			assert.Equal(t, secret, got.Request)
+		})
+	}
 }
 
 // TestAccountLedger_RefusesTheDatabaseItWasSavedFrom: saved after the

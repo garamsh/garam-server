@@ -11,6 +11,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
 	"github.com/garamsh/garam-server/platform/internal/orgexport"
 	"github.com/garamsh/garam-server/platform/internal/photo"
+	"github.com/garamsh/garam-server/platform/internal/product"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/skill"
@@ -187,6 +188,15 @@ func baseTables() []Table {
 		},
 		ofDeclarations("bot_declarations", "t.id", "t.id", "0", "NOT tombstoned"),
 		ofDeclarations("bot_declaration_changes", "t.declaration_id", "t.instance_grn", "t.seq", "op = 'apply'"),
+		ofOrders("store_orders", "store_orders o", "o.*", "''", true, Col("request", product.ColumnRequest, AsText), Col("result", product.ColumnResult, AsText)),
+		ofOrders("store_orders", "store_orders o", "o.*", "''", false, Col("request", product.ColumnRequest, AsText), Col("result", product.ColumnResult, AsText)),
+		ofOrders("store_order_messages", "store_order_messages m JOIN store_orders o ON o.id = m.order_id", "m.*", "t.order_id::text", true, Col("body", product.ColumnMessage, AsText)),
+		ofOrders("store_order_messages", "store_order_messages m JOIN store_orders o ON o.id = m.order_id", "m.*", "t.order_id::text", false, Col("body", product.ColumnMessage, AsText)),
+		{
+			Name: "product_items", From: "product_items t JOIN products p ON p.id = t.product_id", Lock: "t", Word: true,
+			Owner: "p.org_grn", Page: "t.id", Key: "t.id", Sub: "0", Row: "''",
+			Columns: []Column{{"content", product.ColumnContent, AsText}}, Scope: &seal.Words,
+		},
 	}
 }
 
@@ -197,6 +207,20 @@ func ofDeclarations(name, page, key, sub, held string) Table {
 		Name: name, From: "(SELECT * FROM " + name + " WHERE " + held + ") t JOIN instances i ON i.grn = t.instance_grn", Lock: "t", Word: true,
 		Owner: "i.org_grn", Page: page, Key: key, TextKey: true, Sub: sub, Row: "t.instance_grn",
 		Columns: []Column{{"object", bot.ColumnDeclared, AsObject}}, Scope: &seal.Words,
+	}
+}
+
+// ofOrders answers the description of a table of the words of orders, o
+// in from: of the rows under a person's key, or under an organization's.
+func ofOrders(name, from, kept, row string, person bool, columns ...Column) Table {
+	const owner = "order_key_owner(o.placed_by_grn, o.maker_org_grn, o.with_maker)"
+	whose := "grn_type(" + owner + ") = 'user'"
+	if !person {
+		whose = "NOT (" + whose + ")"
+	}
+	return Table{
+		Name: name, From: "(SELECT " + kept + ", " + owner + " AS key_owner FROM " + from + " WHERE " + whose + ") t", Lock: "t", Word: true,
+		Owner: "t.key_owner", Person: person, Page: "t.id", Key: "t.id", Sub: "0", Row: row, Columns: columns, Scope: &seal.Words,
 	}
 }
 

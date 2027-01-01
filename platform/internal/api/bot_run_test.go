@@ -84,6 +84,8 @@ type standingRuns struct {
 	botrun.Runs
 	mu       sync.Mutex
 	standing map[string]botrun.Standing
+	// names has every place be one that names its runs.
+	names bool
 }
 
 func (r *standingRuns) Standing(_ context.Context, id string, _ grn.GRN, _ botrun.Place) (botrun.Standing, error) {
@@ -103,7 +105,7 @@ func (r *standingRuns) end(id string) {
 	delete(r.standing, id)
 }
 
-func (r *standingRuns) Names(context.Context, botrun.Place) (bool, error) { return false, nil }
+func (r *standingRuns) Names(context.Context, botrun.Place) (bool, error) { return r.names, nil }
 func (r *standingRuns) Named(context.Context, botrun.Place) error         { return nil }
 
 // runFixture is a registered bot whose owner is the member, and the

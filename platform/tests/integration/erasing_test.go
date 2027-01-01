@@ -127,7 +127,7 @@ func slowErasures(p *pgxpool.Pool) *orgservicepg.Erasures {
 func TestErasing_PastTheHalfHourCoworksDeclarationEndsAnOrganization(t *testing.T) {
 	ctx := t.Context()
 	w := newErasingWorld(t)
-	store := orgpg.New(w.p).WithServices(slowErasures(w.p))
+	store := orgpg.New(w.p).WithKeys(keysOn(w.p)).WithServices(slowErasures(w.p))
 	w.seed(t, "cowork_nodes", "org_grn", w.acme)
 	erasing(t, w, store)
 	assert.ErrorIs(t, store.DeleteOrg(ctx, w.acme), orgservice.ErrStillErasing)
@@ -154,7 +154,7 @@ func TestErasing_PastTheHalfHourCoworksDeclarationEndsAnOrganization(t *testing.
 func TestErasing_ADateAnOlderReleaseShortenedLeavesNothingClosedForGood(t *testing.T) {
 	ctx := t.Context()
 	w := newErasingWorld(t)
-	store := orgpg.New(w.p).WithServices(slowErasures(w.p))
+	store := orgpg.New(w.p).WithKeys(keysOn(w.p)).WithServices(slowErasures(w.p))
 	erasing(t, w, store)
 	longAgo(t, w)
 	execSQL(t, w.p, `UPDATE org_deletions SET expires_at = now() - interval '1 minute'`)
@@ -177,7 +177,7 @@ func TestErasing_PastTheHalfHourAnAccountIsErasedAndItsServicesNotAsked(t *testi
 		func(string, grn.GRN, error) { t.Error("a service was asked") })
 	execSQL(t, w.p, `UPDATE users SET deletion_due_at = now() - interval '31 minutes' WHERE grn = $1`, w.ada.String())
 
-	require.NoError(t, accountpg.New(w.p).WithServices(erasures).Erase(t.Context(), w.ada))
+	require.NoError(t, accountpg.New(w.p, keysOn(w.p)).WithServices(erasures).Erase(t.Context(), w.ada))
 
 	assert.Equal(t, 1, declared)
 	assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM users WHERE grn = $1`, w.ada.String()))
@@ -419,7 +419,7 @@ func TestErasing_AnAccountWaitsForAServiceUntilTheHalfHour(t *testing.T) {
 	erasures := orgservicepg.NewErasures(w.p, map[string]orgservice.Erasure{orgservice.Cowork: brokenService{&declared}},
 		func(string, grn.GRN, error) {})
 
-	err := accountpg.New(w.p).WithServices(erasures).Erase(t.Context(), w.ada)
+	err := accountpg.New(w.p, keysOn(w.p)).WithServices(erasures).Erase(t.Context(), w.ada)
 
 	assert.ErrorIs(t, err, account.ErrServicesBusy)
 	assert.Equal(t, 1, countRows(t, w.p, `SELECT count(*) FROM users WHERE grn = $1`, w.ada.String()))

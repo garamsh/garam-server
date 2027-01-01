@@ -1,7 +1,6 @@
 # ADR 0480: An order's words stay with its maker as who placed it is erased, and every copy of a sealed word is sealed
 
-> Status: accepted; what is declared for a cluster's bot is built, the
-> orders are not; adds to
+> Status: accepted, built; adds to
 > [ADR-0479](./0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)
 > (decision 14)
 > Date: 2027-01-01
@@ -27,8 +26,11 @@ three things it does not say.
 
 1. **As an account is erased, what stays of its orders is sealed again
    under the maker's key**, in the transaction that erases the account.
-   What nobody is left to read, as the maker is deleted too, is deleted.
-   Neither deletion waits for the other's key.
+   An order nobody is left to read, as the maker is deleted too, is
+   deleted. The deletion of the maker does not wait for the key of who
+   placed the order; theirs seals under the maker's. A bot has no key:
+   the order it places is under its organization's, and is the maker's
+   once that organization is deleted.
 2. **`bot_declaration_changes` is sealed with `bot_declarations`**, one
    value in both. What a connector is handed is the same as before.
 3. **An order's request and result are sealed with its messages**, under

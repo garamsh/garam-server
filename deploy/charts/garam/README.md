@@ -983,12 +983,13 @@ sets it, as the last step once no such pod is left, and until then those
 rows stay in plaintext, which `garam_cowork_unsealed_rows` and
 `garam cowork status` count.
 
-`api.sealWords` is whether what bots are told is written sealed
-(ADR-0479), by the api and the machine listener together. It is false
-until no pod is left of a release without the value: such a pod reads a
-sealed one as missing. It is read either way, and turning it on is a
-rolling deploy. Once it was on, `garam cowork unseal --words` runs to its
-end before any `helm rollback` to such a release.
+`api.sealWords` is whether what bots are told and the words of orders are
+written sealed (ADR-0479), by the api and the machine listener together.
+It is false until only releases that know migration 000294 are left: a
+pod of an earlier one, which may have the value too, reads a sealed order
+as missing. Both are read either way, and turning it on is a rolling
+deploy. Once it was on, `garam cowork unseal --words` runs to its end
+before any `helm rollback` to such a release.
 
 What the operator creates in OpenBao, the policy text and the auth role
 among them, and how the root key is rotated and the pages unsealed, are
