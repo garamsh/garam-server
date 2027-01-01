@@ -16770,8 +16770,26 @@ type GetBotAvailabilityParams struct {
 	Wait *AvailabilityWait `form:"wait,omitempty" json:"wait,omitempty"`
 }
 
+// ListBotConnectionToolsParams defines parameters for ListBotConnectionTools.
+type ListBotConnectionToolsParams struct {
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
 // ListBotEventsParams defines parameters for ListBotEvents.
 type ListBotEventsParams struct {
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
+// ListBotFinishedTasksParams defines parameters for ListBotFinishedTasks.
+type ListBotFinishedTasksParams struct {
 	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
 	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
 
@@ -17501,6 +17519,15 @@ type ListTaskCommentsParams struct {
 	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
 }
 
+// UnlinkTaskParams defines parameters for UnlinkTask.
+type UnlinkTaskParams struct {
+	// Link The link to take off, as `Task.links` has it.
+	Link ResourceLink `form:"link" json:"link"`
+
+	// Version The task's version as the caller read it.
+	Version int `form:"version" json:"version"`
+}
+
 // ListTaskMovesParams defines parameters for ListTaskMoves.
 type ListTaskMovesParams struct {
 	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
@@ -17532,6 +17559,24 @@ type ListUnownedEmailParams struct {
 type ListWorkItemsParams struct {
 	// Assignee The GRN of the member or bot.
 	Assignee string `form:"assignee" json:"assignee"`
+}
+
+// ListWorkBotsParams defines parameters for ListWorkBots.
+type ListWorkBotsParams struct {
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
+// ListWorkWaitingParams defines parameters for ListWorkWaiting.
+type ListWorkWaitingParams struct {
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
 }
 
 // DescribeGrnParams defines parameters for DescribeGrn.
@@ -17723,6 +17768,15 @@ type AskInBotChatJSONRequestBody = ChatCardDraft
 // RenameBotJSONRequestBody defines body for RenameBot for application/json ContentType.
 type RenameBotJSONRequestBody = BotPatch
 
+// SetBotAnswererJSONRequestBody defines body for SetBotAnswerer for application/json ContentType.
+type SetBotAnswererJSONRequestBody = BotAnswererSettings
+
+// CallBotConnectionToolJSONRequestBody defines body for CallBotConnectionTool for application/json ContentType.
+type CallBotConnectionToolJSONRequestBody = ConnectionCallRequest
+
+// SetBotConnectionJSONRequestBody defines body for SetBotConnection for application/json ContentType.
+type SetBotConnectionJSONRequestBody = BotConnectionSettings
+
 // SetBotContactJSONRequestBody defines body for SetBotContact for application/json ContentType.
 type SetBotContactJSONRequestBody = BotContact
 
@@ -17752,6 +17806,9 @@ type PostChatMessageJSONRequestBody = ChatDraft
 
 // SetChatSettingsJSONRequestBody defines body for SetChatSettings for application/json ContentType.
 type SetChatSettingsJSONRequestBody = ChatSettings
+
+// AnswerConnectionCallJSONRequestBody defines body for AnswerConnectionCall for application/json ContentType.
+type AnswerConnectionCallJSONRequestBody = ConnectionCallAnswer
 
 // StartConnectionJSONRequestBody defines body for StartConnection for application/json ContentType.
 type StartConnectionJSONRequestBody = ConnectionStart
@@ -18187,6 +18244,9 @@ type CommentTaskJSONRequestBody = TaskCommentDraft
 
 // ChangeTaskCommentJSONRequestBody defines body for ChangeTaskComment for application/json ContentType.
 type ChangeTaskCommentJSONRequestBody = TaskCommentChange
+
+// LinkTaskJSONRequestBody defines body for LinkTask for application/json ContentType.
+type LinkTaskJSONRequestBody = TaskLinkDraft
 
 // MoveTaskJSONRequestBody defines body for MoveTask for application/json ContentType.
 type MoveTaskJSONRequestBody = TaskMoveDraft
@@ -18795,9 +18855,33 @@ type ServerInterface interface {
 	// RenameBot Rename a bot. Requires `iam:bot.rename`.
 	// (PATCH /v1/orgs/{org}/bots/{bot})
 	RenameBot(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug)
+	// GetBotAnswerer Read who a bot's asks go to. Requires `iam:bot.configure`.
+	// (GET /v1/orgs/{org}/bots/{bot}/answerer)
+	GetBotAnswerer(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug)
+	// SetBotAnswerer Name who a bot's asks go to. Requires `iam:bot.configure`.
+	// (PUT /v1/orgs/{org}/bots/{bot}/answerer)
+	SetBotAnswerer(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug)
 	// GetBotAvailability Read whether a bot can take a message, optionally holding for a change. Requires the `member` role.
 	// (GET /v1/orgs/{org}/bots/{bot}/availability)
 	GetBotAvailability(w http.ResponseWriter, r *http.Request, org Org, botDeclaration BotDeclaration, params GetBotAvailabilityParams)
+	// CallBotConnectionTool Call a tool of a connection, or ask to. Requires `iam:bot.tool-call`.
+	// (POST /v1/orgs/{org}/bots/{bot}/connection-calls)
+	CallBotConnectionTool(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug)
+	// ReadConnectionCall Read a call the bot made. Requires `iam:bot.tool-call`.
+	// (GET /v1/orgs/{org}/bots/{bot}/connection-calls/{call})
+	ReadConnectionCall(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug, call ConnectionCallID)
+	// ListBotConnectionTools List the tools of the connections a bot was given. Requires `iam:bot.tool-call`.
+	// (GET /v1/orgs/{org}/bots/{bot}/connection-tools)
+	ListBotConnectionTools(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug, params ListBotConnectionToolsParams)
+	// ListBotConnections List the connections a bot can have, and which it has. Requires `iam:bot.configure`.
+	// (GET /v1/orgs/{org}/bots/{bot}/connections)
+	ListBotConnections(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug)
+	// RemoveBotConnection Take a connection from a bot. Requires `iam:bot.configure`.
+	// (DELETE /v1/orgs/{org}/bots/{bot}/connections/{connection})
+	RemoveBotConnection(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug, connectionName ConnectionName)
+	// SetBotConnection Give a bot a connection, or set whether it asks first. Requires `iam:bot.configure`.
+	// (PUT /v1/orgs/{org}/bots/{bot}/connections/{connection})
+	SetBotConnection(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug, connectionName ConnectionName)
 	// SetBotContact Make a bot's contact public or private. Requires `iam:bot.configure`.
 	// (PUT /v1/orgs/{org}/bots/{bot}/contact)
 	SetBotContact(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug)
@@ -18813,6 +18897,9 @@ type ServerInterface interface {
 	// ListBotEvents List a bot's recent changes of state. Requires the `member` role.
 	// (GET /v1/orgs/{org}/bots/{bot}/events)
 	ListBotEvents(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug, params ListBotEventsParams)
+	// ListBotFinishedTasks List the tasks a bot of the organization finished. Requires `iam:bot.read` on the bot.
+	// (GET /v1/orgs/{org}/bots/{bot}/finished-tasks)
+	ListBotFinishedTasks(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug, params ListBotFinishedTasksParams)
 	// ListBotInbox List a bot's Inbox. Requires `iam:task.read`.
 	// (GET /v1/orgs/{org}/bots/{bot}/inbox)
 	ListBotInbox(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug, params ListBotInboxParams)
@@ -18906,6 +18993,12 @@ type ServerInterface interface {
 	// StopChatWork Stop the work of one message. Requires `iam:chat.read`.
 	// (POST /v1/orgs/{org}/chat/works/{message}/stop)
 	StopChatWork(w http.ResponseWriter, r *http.Request, org Org, message string)
+	// GetConnectionCall Read an ask of a call. Requires the `member` role.
+	// (GET /v1/orgs/{org}/connection-calls/{call})
+	GetConnectionCall(w http.ResponseWriter, r *http.Request, org Org, call ConnectionCallID)
+	// AnswerConnectionCall Allow or deny a call that waits, send it again or end it. Requires that the caller answers for the bot.
+	// (POST /v1/orgs/{org}/connection-calls/{call}/answer)
+	AnswerConnectionCall(w http.ResponseWriter, r *http.Request, org Org, call ConnectionCallID)
 	// ListConnectionProviders List the apps the organization can connect, as this deployment offers them. Requires the `member` role.
 	// (GET /v1/orgs/{org}/connection-providers)
 	ListConnectionProviders(w http.ResponseWriter, r *http.Request, org Org)
@@ -19969,6 +20062,12 @@ type ServerInterface interface {
 	// ChangeTaskComment Change a comment the caller wrote. Requires `iam:task.read`.
 	// (PATCH /v1/orgs/{org}/tasks/{task}/comments/{comment})
 	ChangeTaskComment(w http.ResponseWriter, r *http.Request, org Org, taskID TaskID, taskCommentID TaskCommentID)
+	// UnlinkTask Take a link off a task. Requires `iam:task.write`.
+	// (DELETE /v1/orgs/{org}/tasks/{task}/links)
+	UnlinkTask(w http.ResponseWriter, r *http.Request, org Org, taskID TaskID, params UnlinkTaskParams)
+	// LinkTask Link something to a task. Requires `iam:task.write`.
+	// (POST /v1/orgs/{org}/tasks/{task}/links)
+	LinkTask(w http.ResponseWriter, r *http.Request, org Org, taskID TaskID)
 	// ListTaskMoves List what happened to a task. Requires `iam:task.read`.
 	// (GET /v1/orgs/{org}/tasks/{task}/moves)
 	ListTaskMoves(w http.ResponseWriter, r *http.Request, org Org, taskID TaskID, params ListTaskMovesParams)
@@ -20017,6 +20116,12 @@ type ServerInterface interface {
 	// ChangeWorkItem Move a work item. Requires `iam:work.update`.
 	// (PATCH /v1/orgs/{org}/work-items/{item})
 	ChangeWorkItem(w http.ResponseWriter, r *http.Request, org Org, item string)
+	// ListWorkBots List the organization's bots with their state and how much each finished. Requires `iam:bot.read`.
+	// (GET /v1/orgs/{org}/work/bots)
+	ListWorkBots(w http.ResponseWriter, r *http.Request, org Org, params ListWorkBotsParams)
+	// ListWorkWaiting List the tasks of the organization's bots that wait for a person. Requires `iam:bot.read`.
+	// (GET /v1/orgs/{org}/work/waiting)
+	ListWorkWaiting(w http.ResponseWriter, r *http.Request, org Org, params ListWorkWaitingParams)
 	// GetPhoto Read a person's photo.
 	// (GET /v1/photos/{photo})
 	GetPhoto(w http.ResponseWriter, r *http.Request, photo string)
@@ -24523,6 +24628,76 @@ func (siw *ServerInterfaceWrapper) RenameBot(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// GetBotAnswerer operation middleware
+func (siw *ServerInterfaceWrapper) GetBotAnswerer(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBotAnswerer(w, r, org, botSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetBotAnswerer operation middleware
+func (siw *ServerInterfaceWrapper) SetBotAnswerer(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetBotAnswerer(w, r, org, botSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetBotAvailability operation middleware
 func (siw *ServerInterfaceWrapper) GetBotAvailability(w http.ResponseWriter, r *http.Request) {
 
@@ -24578,6 +24753,272 @@ func (siw *ServerInterfaceWrapper) GetBotAvailability(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetBotAvailability(w, r, org, botDeclaration, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CallBotConnectionTool operation middleware
+func (siw *ServerInterfaceWrapper) CallBotConnectionTool(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CallBotConnectionTool(w, r, org, botSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReadConnectionCall operation middleware
+func (siw *ServerInterfaceWrapper) ReadConnectionCall(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "call" -------------
+	var call ConnectionCallID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "call", r.PathValue("call"), &call, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "call", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReadConnectionCall(w, r, org, botSlug, call)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBotConnectionTools operation middleware
+func (siw *ServerInterfaceWrapper) ListBotConnectionTools(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListBotConnectionToolsParams
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBotConnectionTools(w, r, org, botSlug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBotConnections operation middleware
+func (siw *ServerInterfaceWrapper) ListBotConnections(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBotConnections(w, r, org, botSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveBotConnection operation middleware
+func (siw *ServerInterfaceWrapper) RemoveBotConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "connection" -------------
+	var connectionName ConnectionName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "connection", r.PathValue("connection"), &connectionName, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "connection", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveBotConnection(w, r, org, botSlug, connectionName)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetBotConnection operation middleware
+func (siw *ServerInterfaceWrapper) SetBotConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "connection" -------------
+	var connectionName ConnectionName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "connection", r.PathValue("connection"), &connectionName, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "connection", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetBotConnection(w, r, org, botSlug, connectionName)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -24782,6 +25223,70 @@ func (siw *ServerInterfaceWrapper) ListBotEvents(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListBotEvents(w, r, org, botSlug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBotFinishedTasks operation middleware
+func (siw *ServerInterfaceWrapper) ListBotFinishedTasks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListBotFinishedTasksParams
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBotFinishedTasks(w, r, org, botSlug, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -26215,6 +26720,76 @@ func (siw *ServerInterfaceWrapper) StopChatWork(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.StopChatWork(w, r, org, message)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetConnectionCall operation middleware
+func (siw *ServerInterfaceWrapper) GetConnectionCall(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "call" -------------
+	var call ConnectionCallID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "call", r.PathValue("call"), &call, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "call", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetConnectionCall(w, r, org, call)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AnswerConnectionCall operation middleware
+func (siw *ServerInterfaceWrapper) AnswerConnectionCall(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "call" -------------
+	var call ConnectionCallID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "call", r.PathValue("call"), &call, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "call", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AnswerConnectionCall(w, r, org, call)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -39701,6 +40276,105 @@ func (siw *ServerInterfaceWrapper) ChangeTaskComment(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// UnlinkTask operation middleware
+func (siw *ServerInterfaceWrapper) UnlinkTask(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "task" -------------
+	var taskID TaskID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "task", r.PathValue("task"), &taskID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "task", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UnlinkTaskParams
+
+	// ------------- Required query parameter "link" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "link", r.URL.Query(), &params.Link, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "link"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "link", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "version" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "version", r.URL.Query(), &params.Version, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "version"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnlinkTask(w, r, org, taskID, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// LinkTask operation middleware
+func (siw *ServerInterfaceWrapper) LinkTask(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "task" -------------
+	var taskID TaskID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "task", r.PathValue("task"), &taskID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "task", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LinkTask(w, r, org, taskID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListTaskMoves operation middleware
 func (siw *ServerInterfaceWrapper) ListTaskMoves(w http.ResponseWriter, r *http.Request) {
 
@@ -40310,6 +40984,116 @@ func (siw *ServerInterfaceWrapper) ChangeWorkItem(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ChangeWorkItem(w, r, org, item)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListWorkBots operation middleware
+func (siw *ServerInterfaceWrapper) ListWorkBots(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListWorkBotsParams
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWorkBots(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListWorkWaiting operation middleware
+func (siw *ServerInterfaceWrapper) ListWorkWaiting(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListWorkWaitingParams
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWorkWaiting(w, r, org, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -41207,6 +41991,16 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/connection-providers", wrapper.ListConnectionProviders)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/connections", wrapper.ListConnections)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/connections", wrapper.StartConnection)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/connection-tools", wrapper.ListBotConnectionTools)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/connection-calls", wrapper.CallBotConnectionTool)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/connection-calls/{call}", wrapper.ReadConnectionCall)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/connections", wrapper.ListBotConnections)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/connections/{connection}", wrapper.RemoveBotConnection)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/connections/{connection}", wrapper.SetBotConnection)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/answerer", wrapper.GetBotAnswerer)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/answerer", wrapper.SetBotAnswerer)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/connection-calls/{call}", wrapper.GetConnectionCall)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/connection-calls/{call}/answer", wrapper.AnswerConnectionCall)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/connections/{connection}", wrapper.DeleteConnection)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/connections/{connection}/allow-list", wrapper.PutConnectionAllowList)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/connections/callback", wrapper.CompleteConnection)
@@ -41479,7 +42273,12 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/comments", wrapper.CommentTask)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/comments/{comment}", wrapper.DeleteTaskComment)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/comments/{comment}", wrapper.ChangeTaskComment)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/links", wrapper.UnlinkTask)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/links", wrapper.LinkTask)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/readers", wrapper.SetTaskReaders)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/work/bots", wrapper.ListWorkBots)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/work/waiting", wrapper.ListWorkWaiting)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/finished-tasks", wrapper.ListBotFinishedTasks)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/tasks", wrapper.ListMyTasks)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/tasks", wrapper.ListBotTasks)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/bot-runs", wrapper.ForgetRegisteredBotRuns)

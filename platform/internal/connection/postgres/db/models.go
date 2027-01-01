@@ -3,3 +3,35 @@
 //   sqlc v1.32.0
 
 package db
+
+import (
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+type ConnectionCall struct {
+	ID               pgtype.UUID
+	OrgGrn           string
+	BotGrn           string
+	Connection       string
+	Provider         string
+	ConnectionNumber int64
+	Tool             string
+	RunID            pgtype.UUID
+	TurnID           pgtype.UUID
+	RequestID        pgtype.UUID
+	Askers           []string
+	WasAsked         bool
+	State            string
+	Reason           pgtype.Text
+	Revision         int64
+	Handovers        int32
+	Digest           string
+	AnsweredBy       pgtype.Text
+	AllowedBy        pgtype.Text
+	Asked            []byte
+	Answered         []byte
+	KeyVersion       pgtype.Int4
+	AskedAt          pgtype.Timestamptz
+	HandedAt         pgtype.Timestamptz
+	EndedAt          pgtype.Timestamptz
+}

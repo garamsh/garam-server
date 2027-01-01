@@ -471,7 +471,9 @@ describe("the page of a declared bot no report names", () => {
         "aria-selected",
         "true",
       );
-      expect(screen.getByRole("tabpanel")).toHaveTextContent(said);
+      expect(
+        screen.getByRole("tabpanel", { name: "Settings" }),
+      ).toHaveTextContent(said);
     },
   );
 });

@@ -2,8 +2,10 @@ package task
 
 import (
 	"context"
+	"time"
 
 	"github.com/garamsh/garam/lib/grn"
+	rules "github.com/garamsh/garam/lib/task"
 )
 
 // Repository keeps the tasks of organizations. Each call is one
@@ -41,6 +43,12 @@ type Repository interface {
 	// Linking answers at most max tasks viewer is in that link target,
 	// the latest move first, from after the place given.
 	Linking(ctx context.Context, org grn.GRN, viewer, target string, after *Place, max int) ([]State, error)
+	// Work answers a page of what the bots of l have in hand or finished.
+	// A token that is of no such page is listfilter.ErrToken.
+	Work(ctx context.Context, org grn.GRN, l WorkListing) (WorkListed, error)
+	// Finished counts for who the tasks each of bots was the assignee of
+	// as they were done, since a time.
+	Finished(ctx context.Context, org grn.GRN, who string, bots []string, since time.Time) (map[string]int, error)
 	// Inbox answers l.Who's rows of the organization's tasks, which are
 	// none for whoever is no longer a member or an active bot of it.
 	Inbox(ctx context.Context, org grn.GRN, l InboxListing) (InboxPage, error)
@@ -54,6 +62,9 @@ type Repository interface {
 	Edit(ctx context.Context, org grn.GRN, by Actor, id string, e Edit) (State, error)
 	Delete(ctx context.Context, org grn.GRN, by Actor, id string) error
 	Link(ctx context.Context, org grn.GRN, by Actor, id string, link Link, version int64) (State, error)
+	// HoldsOrigin reports whether origin is a message or a mail of org
+	// that who wrote or was sent. It answers for no other kind.
+	HoldsOrigin(ctx context.Context, org grn.GRN, who string, origin rules.Origin) (bool, error)
 	Unlink(ctx context.Context, org grn.GRN, by Actor, id string, link Link, version int64) (State, error)
 	SetReaders(ctx context.Context, org grn.GRN, by Actor, id string, readers []string, version int64) (State, error)
 	// Comment adds a comment under an ID its writer draws. The same one
