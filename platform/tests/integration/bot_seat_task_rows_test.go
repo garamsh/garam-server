@@ -352,9 +352,21 @@ func TestSeatRows_ATaskThatMayNotGoStaysAndTellsWhoAsked(t *testing.T) {
 	gone := grn.New(w.org.Identifier, "registered-bot", uuid.NewString()).String()
 	made := w.given(t, w.bob.ID)
 
+	// A run on it takes nobody in when garam passes the task on, and is
+	// not stopped: nobody worded or asked anything.
+	var run string
+	require.NoError(t, w.pool.QueryRow(ctx, `INSERT INTO bot_runs (org_grn, bot_grn, kind, task_id)
+		VALUES ($1, $2, 'given', $3) RETURNING id`, w.org.String(), gone, made.ID).Scan(&run))
+
 	got, err := w.tasks.Reseat(ctx, w.org, made.ID, task.Reseat{From: []string{w.bob.ID}, To: gone})
 	require.NoError(t, err)
 	assert.Equal(t, w.ada.ID, got)
+	var stopped bool
+	var askers int
+	require.NoError(t, w.pool.QueryRow(ctx, `SELECT stop_at IS NOT NULL OR ended_at IS NOT NULL,
+		(SELECT count(*) FROM bot_run_askers WHERE run_id = r.id) FROM bot_runs r WHERE id = $1`, run).Scan(&stopped, &askers))
+	assert.False(t, stopped)
+	assert.Zero(t, askers)
 
 	got, err = w.tasks.Reseat(ctx, w.org, made.ID, task.Reseat{From: []string{w.cara.ID}, To: w.cara.ID})
 	require.NoError(t, err)
