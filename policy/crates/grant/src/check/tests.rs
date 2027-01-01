@@ -415,7 +415,10 @@ fn a_permit_gives_each_action_on_each_entity_it_names() {
     let gives = |text: &str| {
         let content = crate::Content::Permit(text.to_owned());
         let reading = readings.of(&fixture.engine, &fixture.org, &content);
-        reading.choices.as_ref().and_then(crate::gives)
+        reading
+            .choices
+            .as_ref()
+            .and_then(|choices| crate::gives(&fixture.engine, choices))
     };
     let team = format!("principal in Iam::Team::\"{TEAM}\"");
     let read = "action == Iam::Action::\"document.read\"";
@@ -440,6 +443,11 @@ fn a_permit_gives_each_action_on_each_entity_it_names() {
         Some(vec![true])
     );
     assert_eq!(within(&format!("Iam::Org::\"{ORG}\"")), Some(vec![true]));
+    // The organization's members bear the organization's own id.
+    assert_eq!(
+        within(&format!("Iam::OrgMembers::\"{ORG}\"")),
+        Some(vec![true])
+    );
     assert_eq!(
         within("Iam::Bot::\"grn:acme/iam/bot/b\""),
         Some(vec![false])

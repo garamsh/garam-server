@@ -951,7 +951,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
             .of(&self.engine, org, content)
             .choices
             .as_ref()
-            .and_then(grant::gives)
+            .and_then(|choices| grant::gives(&self.engine, choices))
             .unwrap_or_default()
             .into_iter()
             .map(|gift| proto::Given {

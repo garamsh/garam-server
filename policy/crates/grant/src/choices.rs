@@ -256,16 +256,6 @@ impl Readings {
     }
 }
 
-/// The types an entity of the schema may stand in.
-const HOLDERS: [&str; 6] = [
-    "Iam::Org",
-    "Iam::Team",
-    "Iam::Project",
-    "Iam::Installation",
-    "Iam::Document",
-    "Iam::Listing",
-];
-
 /// One action a permit gives on one entity.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Gift {
@@ -280,7 +270,7 @@ pub struct Gift {
 /// the request's context, or whose actions or resources are open or a
 /// kind.
 #[must_use]
-pub fn gives(choices: &Choices) -> Option<Vec<Gift>> {
+pub fn gives(engine: &Engine, choices: &Choices) -> Option<Vec<Gift>> {
     if !choices.when.is_empty() || choices.actions.is_empty() || choices.r#where.is_empty() {
         return None;
     }
@@ -288,7 +278,7 @@ pub fn gives(choices: &Choices) -> Option<Vec<Gift>> {
     for target in &choices.r#where {
         let (on, within) = match target {
             Target::One(on) => (on, false),
-            Target::Within(on) => (on, HOLDERS.contains(&on.r#type.as_str())),
+            Target::Within(on) => (on, holds(engine, &on.r#type)),
             _ => return None,
         };
         for action in &choices.actions {
@@ -300,6 +290,19 @@ pub fn gives(choices: &Choices) -> Option<Vec<Gift>> {
         }
     }
     Some(given)
+}
+
+/// Whether the schema lets an entity of some type stand in one of `kind`.
+fn holds(engine: &Engine, kind: &str) -> bool {
+    let Ok(kind) = kind.parse::<EntityTypeName>() else {
+        return false;
+    };
+    let schema = engine.schema();
+    schema.entity_types().any(|member| {
+        schema
+            .ancestors(member)
+            .is_some_and(|mut holders| holders.any(|holder| *holder == kind))
+    })
 }
 
 fn reading(engine: &Engine, org: &OrgGrn, kind: BodyKind, source: &str) -> Reading {
