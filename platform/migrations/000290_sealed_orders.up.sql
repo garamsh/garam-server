@@ -16,7 +16,7 @@
 -- What this does to stored rows: nothing. Each keeps its text and is at
 -- version 0, which is a default the tables are not written again for. The
 -- checks are NOT VALID, so no row is read while the tables are held, and
--- migration 000297 reads them and sets with_maker where who placed an
+-- migration 000291 reads them and sets with_maker where who placed an
 -- order is gone.
 SET LOCAL lock_timeout = '5s';
 
@@ -57,6 +57,10 @@ LANGUAGE sql IMMUTABLE
 RETURN CASE WHEN with_maker THEN maker
     WHEN grn_type(placed_by) = 'user' THEN placed_by
     ELSE 'grn:root/iam/org/' || grn_org(placed_by) END;
+
+-- For the orders a deletion holds, the moving of a key's rows and the
+-- trigger below, all of which name the owner.
+CREATE INDEX store_orders_key_owner_idx ON store_orders (order_key_owner(placed_by_grn, maker_org_grn, with_maker));
 
 -- Whether who placed an order is gone: the person's account, or the
 -- organization of the bot.

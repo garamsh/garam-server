@@ -94,7 +94,7 @@ func newAccountDeletionCommand() *cobra.Command {
 			"and take every app connection. It prints what it would do and does it with --confirm alone. " +
 			"Run it after the migrations and before any api. It ends with an error while an " +
 			"account that is due is left, and may be run again until it does not. " +
-			"Once messages are sealed it takes the root key `serve api` takes too.",
+			"Once messages or orders are sealed it takes the root key `serve api` takes too, and GARAM_SEAL_WORDS as it is set there.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if from.lost == (len(args) == 1) {

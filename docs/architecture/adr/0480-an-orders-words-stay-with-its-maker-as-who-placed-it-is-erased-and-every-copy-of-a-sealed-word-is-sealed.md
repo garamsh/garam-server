@@ -27,7 +27,8 @@ three things it does not say.
 1. **As an account is erased, what stays of its orders is sealed again
    under the maker's key**, in the transaction that erases the account.
    An order nobody is left to read, as the maker is deleted too, is
-   deleted. Neither deletion waits for the other's key. A bot has no key:
+   deleted. The deletion of the maker does not wait for the key of who
+   placed the order; theirs seals under the maker's. A bot has no key:
    the order it places is under its organization's, and is the maker's
    once that organization is deleted.
 2. **`bot_declaration_changes` is sealed with `bot_declarations`**, one

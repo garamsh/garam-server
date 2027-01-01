@@ -27,6 +27,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -86,14 +87,30 @@ func downOf(t testing.TB, name string) string {
 	return found[0]
 }
 
+// beforeMigration is the migration before the one that name names.
+func beforeMigration(t testing.TB, name string) uint {
+	t.Helper()
+	found, err := filepath.Glob(filepath.Join(migrationsDir(t), "[0-9]*.down.sql"))
+	require.NoError(t, err)
+	slices.Sort(found)
+	at := slices.Index(found, downOf(t, name))
+	require.Positive(t, at)
+	return migrationOf(t, found[at-1])
+}
+
+func migrationOf(t testing.TB, file string) uint {
+	t.Helper()
+	number, _, _ := strings.Cut(filepath.Base(file), "_")
+	version, err := strconv.ParseUint(number, 10, 32)
+	require.NoError(t, err)
+	return uint(version)
+}
+
 // lastPageMigration is the last migration the page store reads and writes
 // the columns of. A test that takes a schema there names it.
 func lastPageMigration(t testing.TB) uint {
 	t.Helper()
-	number, _, _ := strings.Cut(filepath.Base(downOf(t, "sealed_orders_checked")), "_")
-	version, err := strconv.ParseUint(number, 10, 32)
-	require.NoError(t, err)
-	return uint(version)
+	return migrationOf(t, downOf(t, "sealed_orders_checked"))
 }
 
 // TestMain requires the test database before any test runs. The suite

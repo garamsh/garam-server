@@ -1,4 +1,4 @@
--- Reads the rows that migration 000296 left unread, beside what is
+-- Reads the rows that migration 000290 left unread, beside what is
 -- written meanwhile, and says of the orders whose orderer is gone already
 -- that they are the maker's.
 --

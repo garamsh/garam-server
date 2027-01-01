@@ -531,8 +531,9 @@ has one: both compare it, so a file of another environment is refused.
 4. **The backup is restored and `garam migrate up` runs**, since a
    backup may be older than what step 5 writes.
 5. **The deletions are carried over**:
-   `garam account-deletion restore deletions.json` prints what it would
-   do, with how many accounts and organizations the database holds and
+   `garam account-deletion restore deletions.json`, with the
+   `GARAM_TRANSIT_*` and `GARAM_SEAL_WORDS` settings of the api, prints
+   what it would do, with how many accounts and organizations the database holds and
    which are erased, deleted and handed over. A person reads that, and
    the same command with `--confirm` does it:
    - An organization that is not in the file is deleted again, with what
@@ -1103,13 +1104,14 @@ they are gone ([ADR-0480](./adr/0480-an-orders-words-stay-with-its-maker-as-who-
 They are written sealed only while `GARAM_SEAL_WORDS` is `true`. In this
 order:
 
-1. Deploy the release that has the setting, with it off. It rolls: what
-   it writes, the release before it reads.
-2. Once no pod of the release before is left, set `api.sealWords: true`
-   and deploy again. That deploy rolls too, as both read both forms.
+1. Deploy a release that knows migration 000291, with the setting off. It
+   rolls: what it writes, the release before it reads.
+2. Once no pod is left of a release that does not know that migration, set
+   `api.sealWords: true` and deploy again. A release may have the setting
+   and not know it, and reads no sealed order. That deploy rolls too, as both read both forms.
    `garam cowork status` counts the rows that are still in plaintext.
 
-Where a pod of the release before did run beside sealed rows, look at the
+Where a pod of such an earlier release did run beside sealed rows, look at the
 terms that were accepted meanwhile. Such a pod takes sealed instructions
 for empty ones and writes the new version's number over the bot's older
 text, which the database does not refuse:
@@ -1123,21 +1125,25 @@ Write the terms of each such seat once more as they are, and its owner
 accepts them; a member's own application is made anew.
 
 The rows written before stay in plaintext until the release that moves
-them. To go back to a release without the setting, set it off and
-deploy, scale both processes to 0, run `garam cowork unseal --words` to
-its end, and go on from step 3 below: 000279 and 000296 refuse while such
+them. To go back to a release that does not know migration 000291, set it
+off and deploy, scale both processes to 0, run `garam cowork unseal --words` to
+its end, and go on from step 3 below: 000279 and 000290 refuse while such
 a row is sealed. `helm rollback` comes after that, never before. An older
 pod beside a sealed row reads it as missing: a bot is handed no
 instructions, and an order says nothing.
 
-`garam account-deletion restore` takes the `GARAM_TRANSIT_*` settings once
-an order is sealed, as an account it erases leaves its orders to their
-makers. Without them it ends with an error at such an account.
+`garam account-deletion restore` takes the `GARAM_TRANSIT_*` settings and
+`GARAM_SEAL_WORDS` as the api has them once an order is sealed: an account
+that it erases and an organization that it deletes again leave the orders
+they placed to the makers, sealed under the makers' keys. Without them it
+ends with an error at such an organization or account.
 
 **What does not open.** The log says `a sealed text does not open` with its
 column and its row. A list goes on without the text, a file of the
 organization names it as left out, and what reads the one answers an
-error. A connector that asks for every declaration of its instance gets
+error. An order is the exception: what it asks for, its result or a
+message that does not open is an empty text in an answer that is no error,
+in a list and alone, and its maker delivers it all the same. A connector that asks for every declaration of its instance gets
 an error as long as one of them does not open, since it takes down what is
 left out. What it already runs goes on. To mend a declaration:
 
@@ -1160,6 +1166,20 @@ left out. What it already runs goes on. To mend a declaration:
 While it does not open, a change of what the organization's bots reach
 goes to every other bot, and to this one once it is mended and declared
 again.
+
+**A space key that does not open** is logged as `a space key does not
+open`, with its owner. Where it is that of who placed an order, their
+account or organization is deleted all the same: nobody could read the
+words under it, and they go. Where it is the maker's, the deletion of who
+placed the order ends with an error that names the maker, and is done
+once the key opens or has a newer version:
+
+1. Take `wrapped` of the owner's rows in `cowork_space_keys` from a backup
+   in which it opens, by `owner_grn` and `version`.
+2. Where none has it, `garam cowork rotate --owner <GRN>` makes a new
+   version. What is written from then on opens, and what is under the
+   broken one stays lost.
+3. Run the deletion again. The erasing of an account runs again by itself.
 
 **Going back a release.** No older pod starts before the last row is in
 plaintext. In this order:

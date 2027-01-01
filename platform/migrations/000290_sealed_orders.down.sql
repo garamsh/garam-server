@@ -48,6 +48,7 @@ BEGIN
 END;
 $$;
 
+DROP INDEX store_orders_key_owner_idx;
 DROP FUNCTION orderer_is_gone(text);
 DROP FUNCTION order_key_owner(text, text, boolean);
 

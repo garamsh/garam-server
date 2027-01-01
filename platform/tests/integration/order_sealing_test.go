@@ -2,8 +2,10 @@ package integration_test
 
 import (
 	"context"
+	"os"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -13,6 +15,8 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/product"
+	"github.com/garamsh/garam-server/platform/internal/seal"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -21,6 +25,25 @@ func (w wordWorld) erased(s wordServer) error {
 	w.t.Helper()
 	execSQL(w.t, w.pool, `UPDATE users SET deletion_requested_at = now() - interval '8 days', deletion_due_at = now() - interval '1 day' WHERE grn = $1`, w.buys)
 	return accountpg.New(w.pool, s.docs).WithCowork(documentpg.EraseEventsOf).Erase(context.Background(), w.sender)
+}
+
+// buyer is another organization, and a bot of it that orders.
+func (w wordWorld) buyer() (grn.GRN, string) {
+	w.t.Helper()
+	theirs := grn.Org("wordsbuyer")
+	require.NoError(w.t, w.orgs.CreateOrg(context.Background(), org.NewOrganization(theirs, "Buyer"), org.NewMembership(theirs, w.owner, org.RoleOwner)))
+	return theirs, grn.New(theirs.Identifier, "bot", "reg-buyer").String()
+}
+
+// brokenKey has the space key of owner open under no root key.
+func (w wordWorld) brokenKey(owner string) {
+	w.t.Helper()
+	execSQL(w.t, w.pool, `UPDATE cowork_space_keys SET wrapped = 'v1.broken' WHERE owner_grn = $1`, owner)
+}
+
+// afresh is a server that has opened no key yet.
+func (w wordWorld) afresh() wordServer {
+	return wordServerOver(w.t, w.pool, seal.NewKeyring(fileRoot(w.t)).SealingWords(true))
 }
 
 // TestOrderSealing_AnOrderStaysWithItsMaker erases who placed an
@@ -102,9 +125,7 @@ func TestOrderSealing_AnOrderOfADeletedMakerStaysWithWhoPlacedIt(t *testing.T) {
 func TestOrderSealing_ABotsOrderIsUnderTheKeyOfItsOrganization(t *testing.T) {
 	ctx := context.Background()
 	w := newWordWorld(t, "wordsbot")
-	theirs := grn.Org("wordsbuyer")
-	require.NoError(t, w.orgs.CreateOrg(ctx, org.NewOrganization(theirs, "Buyer"), org.NewMembership(theirs, w.owner, org.RoleOwner)))
-	by := grn.New(theirs.Identifier, "bot", "reg-buyer").String()
+	theirs, by := w.buyer()
 	o, err := w.on.shop.Place(ctx, w.pid, by, product.OrderDraft{Title: "A mug", Request: secret, For: product.ForMe}, by)
 	require.NoError(t, err)
 	w.says(w.on, o.ID, secret)
@@ -162,4 +183,205 @@ func TestOrderSealing_BothSidesAreDeletedAtOnce(t *testing.T) {
 		assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM store_orders`))
 		assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM store_order_messages`))
 	}
+}
+
+// TestOrderSealing_AnOrderPlacedAsItsOrganizationGoes deletes an
+// organization while an order of its bot is on its way in. The deletion
+// waits for it and leaves it to its maker, and once the organization is
+// gone an order of its bot is refused.
+func TestOrderSealing_AnOrderPlacedAsItsOrganizationGoes(t *testing.T) {
+	ctx := context.Background()
+	w := newWordWorld(t, "wordsrace")
+	theirs, by := w.buyer()
+	draft := product.OrderDraft{Title: "A mug", Request: secret, For: product.ForMe}
+	// The key is made and open by then, so that the order is placed in one run.
+	first, err := w.on.shop.Place(ctx, w.pid, by, draft, by)
+	require.NoError(t, err)
+	holding, err := w.pool.Begin(ctx)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = holding.Rollback(context.Background()) })
+	_, err = holding.Exec(ctx, `SELECT 1 FROM products WHERE id = $1 FOR UPDATE`, w.pid)
+	require.NoError(t, err)
+	waits := func(query string) {
+		t.Helper()
+		require.Eventually(t, func() bool {
+			return countRows(t, w.pool, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%'||$1||' %'`, query) > 0
+		}, 10*time.Second, 10*time.Millisecond, query)
+	}
+
+	var both sync.WaitGroup
+	var placed product.Order
+	both.Go(func() {
+		var err error
+		placed, err = w.on.shop.Place(ctx, w.pid, by, draft, by)
+		assert.NoError(t, err)
+	})
+	waits("LockPublished")
+	both.Go(func() { assert.NoError(t, deleteOrg(ctx, w.orgs, theirs)) })
+	waits("HoldOrg")
+	require.NoError(t, holding.Rollback(ctx))
+	both.Wait()
+
+	for _, id := range []string{first.ID, placed.ID} {
+		got, err := w.on.shop.Order(ctx, id)
+		require.NoError(t, err)
+		assert.Equal(t, secret, got.Request)
+	}
+	assert.Equal(t, 2, countRows(t, w.pool, `SELECT count(*) FROM store_orders WHERE with_maker AND key_version > 0`))
+	assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM cowork_space_keys WHERE owner_grn = $1`, theirs.String()))
+
+	_, err = w.on.shop.Place(ctx, w.pid, by, draft, by)
+	assert.ErrorIs(t, err, product.ErrOrdererGone)
+	require.NoError(t, w.erased(w.on))
+	_, err = w.on.shop.Place(ctx, w.pid, w.buys, draft, w.buys)
+	assert.ErrorIs(t, err, product.ErrOrdererGone)
+}
+
+// TestOrderSealing_TwoThatOrderedOfEachOtherAreDeletedAtOnce holds that
+// neither of the two waits for the other with some of its orders in hand,
+// whether words are sealed or not.
+func TestOrderSealing_TwoThatOrderedOfEachOtherAreDeletedAtOnce(t *testing.T) {
+	ctx := context.Background()
+	for i := range 6 {
+		w := newWordWorld(t, "wordsmutual")
+		s, orgs := w.on, orgpg.New(w.pool).WithKeys(w.on.docs)
+		if i%2 == 1 {
+			s, orgs = w.off, orgpg.New(w.pool).WithKeys(w.off.docs)
+		}
+		theirs, theirBot := w.buyer()
+		theirPid := s.sells(t, theirs, w.maker)
+		ours := grn.New(w.org.Identifier, "bot", "reg-seller").String()
+		draft := product.OrderDraft{Title: "A mug", Request: secret, For: product.ForMe}
+		for range 15 {
+			_, err := s.shop.Place(ctx, w.pid, theirBot, draft, theirBot)
+			require.NoError(t, err)
+			_, err = s.shop.Place(ctx, theirPid, ours, draft, ours)
+			require.NoError(t, err)
+		}
+		for _, g := range []grn.GRN{w.org, theirs} {
+			reach, err := orgs.DeletionReach(ctx, g)
+			require.NoError(t, err)
+			require.NoError(t, orgs.BeginDeletion(ctx, g, org.Confirm(reach, nil)))
+		}
+		var both sync.WaitGroup
+		both.Go(func() { assert.NoError(t, orgs.DeleteOrg(ctx, w.org)) })
+		both.Go(func() { assert.NoError(t, orgs.DeleteOrg(ctx, theirs)) })
+		both.Wait()
+		assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM store_orders`))
+	}
+}
+
+// lostRoot is a root key that is gone: it opens nothing and wraps nothing.
+type lostRoot struct{ seal.Root }
+
+func (lostRoot) Wrap(context.Context, []byte) (string, error) {
+	return "", errorx.New(errorx.KindUnavailable, "there is no root key")
+}
+
+func (lostRoot) Unwrap(context.Context, string) ([]byte, error) {
+	return nil, errorx.New(errorx.KindDataLoss, "it does not open")
+}
+
+// TestOrderSealing_TheErasingWaitsForTheRootKey erases an account while
+// the root key is out of reach, and while it is gone, which is told from a
+// key that is broken. Nothing of the account goes, and it does once the
+// root key is back.
+func TestOrderSealing_TheErasingWaitsForTheRootKey(t *testing.T) {
+	away := &watchedRoot{Root: fileRoot(t)}
+	away.down.Store(true)
+	for name, root := range map[string]seal.Root{"away": away, "lost": lostRoot{}} {
+		t.Run(name, func(t *testing.T) {
+			w := newWordWorld(t, "wordswait")
+			order := w.order(w.on, secret)
+			w.says(w.on, order, secret+" said")
+
+			without := wordServerOver(t, w.pool, seal.NewKeyring(root))
+			_, err := without.shop.Order(context.Background(), order)
+			assert.True(t, errorx.IsKind(err, errorx.KindUnavailable), "no order says nothing: %v", err)
+			err = w.erased(without)
+			assert.True(t, errorx.IsKind(err, errorx.KindUnavailable), "%v", err)
+			assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM users WHERE grn = $1`, w.buys))
+			assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM cowork_space_keys WHERE owner_grn = $1`, w.buys))
+			assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM store_orders WHERE with_maker`))
+			assert.Equal(t, []string{secret + " said"}, w.bodies(w.on, order))
+
+			require.NoError(t, w.erased(w.afresh()))
+			assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM users WHERE grn = $1`, w.buys))
+			assert.Equal(t, []string{secret + " said"}, w.bodies(w.on, order))
+		})
+	}
+}
+
+// TestOrderSealing_AKeyThatDoesNotOpen breaks the key of one side. Whoever
+// placed an order is erased all the same, and what of it nobody could read
+// goes; the maker's has to open for the deletion to end, and a new version
+// of it does.
+func TestOrderSealing_AKeyThatDoesNotOpen(t *testing.T) {
+	ctx := context.Background()
+	t.Run("of who placed it", func(t *testing.T) {
+		w := newWordWorld(t, "wordsbroken")
+		order, delivered := w.order(w.on, secret), w.order(w.on, secret)
+		w.says(w.on, order, secret)
+		w.brokenKey(w.buys)
+		cold := w.afresh()
+		assert.Equal(t, []string{""}, w.bodies(cold, order))
+		placed, err := cold.shop.Order(ctx, order)
+		require.NoError(t, err)
+		assert.Empty(t, placed.Request)
+
+		require.NoError(t, w.erased(cold))
+		assert.Empty(t, w.bodies(cold, order), "what nobody could read is not left")
+		w.says(cold, order, secret+" after")
+		assert.Equal(t, []string{secret + " after"}, w.bodies(cold, order))
+		w.finishes(cold, delivered, secret+" result")
+		placed, err = cold.shop.Order(ctx, delivered)
+		require.NoError(t, err)
+		assert.Equal(t, [2]string{"", secret + " result"}, [2]string{placed.Request, placed.Result})
+	})
+	t.Run("of its maker", func(t *testing.T) {
+		w := newWordWorld(t, "wordsbroken")
+		order := w.order(w.on, secret)
+		w.brokenKey(w.org.String())
+		cold := w.afresh()
+		err := w.erased(cold)
+		require.True(t, errorx.IsKind(err, errorx.KindUnavailable), "%v", err)
+		assert.ErrorContains(t, err, w.org.String(), "it names whose key")
+		assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM users WHERE grn = $1`, w.buys))
+
+		out, err := coworkCommand(t, os.Getenv("GARAM_TEST_DATABASE_URL"))("rotate", "--owner", w.org.String())
+		require.NoError(t, err, out)
+		require.NoError(t, w.erased(cold))
+		placed, err := cold.shop.Order(ctx, order)
+		require.NoError(t, err)
+		assert.Equal(t, secret, placed.Request)
+	})
+}
+
+// TestOrderSealing_WhatDoesNotOpenIsNotLeft breaks one message and the
+// request of an order. The maker delivers, and what was asked stays as it
+// is in the row; as who placed it is erased, what does not open goes and
+// the rest stays.
+func TestOrderSealing_WhatDoesNotOpenIsNotLeft(t *testing.T) {
+	ctx := context.Background()
+	w := newWordWorld(t, "wordstorn")
+	order := w.order(w.on, secret)
+	w.says(w.on, order, secret+" one")
+	w.says(w.on, order, secret+" two")
+	w.breaks("store_orders", "request", `id = $1`, order)
+	w.breaks("store_order_messages", "body", `id = (SELECT id FROM store_order_messages ORDER BY at LIMIT 1)`)
+	asked := func() (kept []byte) {
+		require.NoError(t, w.pool.QueryRow(ctx, `SELECT request_sealed FROM store_orders WHERE id = $1`, order).Scan(&kept))
+		return kept
+	}
+	before := asked()
+
+	w.finishes(w.on, order, secret+" result")
+	assert.Equal(t, before, asked())
+	assert.Equal(t, []string{"", secret + " two"}, w.bodies(w.on, order))
+
+	require.NoError(t, w.erased(w.on))
+	assert.Equal(t, []string{secret + " two"}, w.bodies(w.on, order))
+	placed, err := w.on.shop.Order(ctx, order)
+	require.NoError(t, err)
+	assert.Equal(t, [2]string{"", secret + " result"}, [2]string{placed.Request, placed.Result})
 }

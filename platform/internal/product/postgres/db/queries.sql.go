@@ -501,19 +501,54 @@ func (q *Queries) GetProduct(ctx context.Context, arg GetProductParams) (GetProd
 	return i, err
 }
 
+const holdOrderer = `-- name: HoldOrderer :execrows
+SELECT 1 FROM users WHERE grn = $1 FOR KEY SHARE
+`
+
+// Whose key an order's words are written under, held until the order is
+// in. The deleting of them holds the row before it looks for their
+// orders, so an order that is in by then is found, and a later one finds
+// nobody here.
+func (q *Queries) HoldOrderer(ctx context.Context, owner string) (int64, error) {
+	result, err := q.db.Exec(ctx, holdOrderer, owner)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const holdOrderingOrg = `-- name: HoldOrderingOrg :execrows
+SELECT 1 FROM orgs WHERE grn = $1 FOR KEY SHARE
+`
+
+// As HoldOrderer, of the organization whose bot orders.
+func (q *Queries) HoldOrderingOrg(ctx context.Context, owner string) (int64, error) {
+	result, err := q.db.Exec(ctx, holdOrderingOrg, owner)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const holdOrdersOf = `-- name: HoldOrdersOf :many
-SELECT id, maker_org_grn FROM store_orders
-WHERE order_key_owner(placed_by_grn, maker_org_grn, with_maker) = $1::text AND NOT with_maker
+SELECT id, maker_org_grn, with_maker,
+    (key_version > 0 OR EXISTS (SELECT 1 FROM store_order_messages m WHERE m.order_id = store_orders.id AND m.key_version > 0))::boolean AS sealed
+FROM store_orders
+WHERE order_key_owner(placed_by_grn, maker_org_grn, with_maker) = $1::text OR maker_org_grn = $1::text
 ORDER BY id FOR UPDATE
 `
 
 type HoldOrdersOfRow struct {
 	ID          pgtype.UUID
 	MakerOrgGrn pgtype.Text
+	WithMaker   bool
+	Sealed      bool
 }
 
-// The orders whose words are under owner's key, each held, in the order
-// the deleting of a maker holds them in.
+// Every order the deleting of owner touches, held in one order: those
+// whose words are under its key, and those it is the maker of, which its
+// row's trigger holds again. Held apart, two that ordered of each other
+// would each wait for the other. sealed is that a word of it is.
 func (q *Queries) HoldOrdersOf(ctx context.Context, owner string) ([]HoldOrdersOfRow, error) {
 	rows, err := q.db.Query(ctx, holdOrdersOf, owner)
 	if err != nil {
@@ -523,7 +558,12 @@ func (q *Queries) HoldOrdersOf(ctx context.Context, owner string) ([]HoldOrdersO
 	var items []HoldOrdersOfRow
 	for rows.Next() {
 		var i HoldOrdersOfRow
-		if err := rows.Scan(&i.ID, &i.MakerOrgGrn); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.MakerOrgGrn,
+			&i.WithMaker,
+			&i.Sealed,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
