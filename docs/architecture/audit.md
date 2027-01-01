@@ -224,7 +224,8 @@ decides it. The platform's database holds none of it, and
   go after 90 days or with the organization. A platform leaves out a
   record of a kind it does not know. Each action `TestPermissions`
   answers is one such record, both decisions today's where it was asked
-  with no draft (ADR-0456).
+  with no draft (ADR-0456). The console's Access log does not show a
+  trial (ADR-0473 decision 11): it is read through the API alone.
 - **Recording a denial does not decide it.** The answer stands when
   the record cannot be written, and the failure is logged and counted.
 - **A caller denying in a loop is bounded.** Identical denials in an

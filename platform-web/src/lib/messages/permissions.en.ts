@@ -188,7 +188,7 @@ export const permissionsEn = {
   "permissions.rules.try.ask": "Test",
   "permissions.rules.try.asking": "Testing…",
   "permissions.rules.try.note":
-    "Nothing is saved. The audit log records this as a test.",
+    "Nothing is saved. The test itself is recorded.",
   "permissions.rules.try.noChoice": "There is nothing here to choose.",
   "permissions.rules.try.otherSubject":
     "Who this rule names cannot be tested, so the test starts with another.",
