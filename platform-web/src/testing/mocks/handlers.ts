@@ -856,6 +856,11 @@ export const handlers = [
   http.get(`${API_URL}/v1/me/cowork/tasks`, () =>
     problem(404, "not_found", "no such route"),
   ),
+  // A server that offers garam's staff no access, until a test says one
+  // does.
+  http.get(`${API_URL}/v1/orgs/:org/staff-grants`, () =>
+    problem(404, "not_found", "there is no such access"),
+  ),
   ...routes.map(({ path, body }) =>
     http.get(`${API_URL}/v1${path}`, () => HttpResponse.json(body)),
   ),
