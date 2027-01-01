@@ -12,6 +12,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	sealpg "github.com/garamsh/garam-server/platform/internal/seal/postgres"
 )
@@ -41,6 +42,9 @@ type Store struct {
 	// tasks signs what runs of tasks' errands wrote
 	// (Store.NameTaskErrands).
 	tasks document.TaskErrands
+
+	// notices says whether notices are events (Store.WithNotices).
+	notices orgservice.Notices
 }
 
 // NameTaskErrands has tasks sign what the runs of its errands wrote on
@@ -77,7 +81,7 @@ func (s *Store) reads() *queries {
 func (s *Store) transact(ctx context.Context, what string, fn func(t pgx.Tx, q *queries) error) error {
 	return s.Transact(ctx, what, func(t pgx.Tx, keys *sealpg.Keys) error {
 		q := newQueries(db.New(t), keys)
-		q.t, q.tasks = t, s.tasks
+		q.t, q.tasks, q.notices = t, s.tasks, s.notices
 		return fn(t, q)
 	})
 }

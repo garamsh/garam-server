@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"slices"
@@ -198,7 +199,7 @@ func (s *Server) askReaders(r *http.Request, w commenter, whom []string, readers
 	var questions []policydecision.Question
 	for _, who := range whom {
 		readers[who] = false
-		q, ok, err := s.readerQuestion(r, who)
+		q, ok, err := s.readerQuestion(r.Context(), who)
 		if err != nil {
 			return err
 		}
@@ -220,7 +221,7 @@ func (s *Server) askReaders(r *http.Request, w commenter, whom []string, readers
 	return nil
 }
 
-func (s *Server) readerQuestion(r *http.Request, who string) (policydecision.Question, bool, error) {
+func (s *Server) readerQuestion(ctx context.Context, who string) (policydecision.Question, bool, error) {
 	g, err := grn.Parse(who)
 	if err != nil {
 		return policydecision.Question{}, false, nil
@@ -231,7 +232,7 @@ func (s *Server) readerQuestion(r *http.Request, who string) (policydecision.Que
 	case g.ServiceType != registration.ServiceType || s.registrations == nil:
 		return policydecision.Question{}, false, nil
 	}
-	held, err := s.registrations.Get(r.Context(), g)
+	held, err := s.registrations.Get(ctx, g)
 	if errorx.IsKind(err, errorx.KindNotFound) {
 		// A bot the organization runs itself has no owner to ask with.
 		return policydecision.Question{Subject: g}, true, nil

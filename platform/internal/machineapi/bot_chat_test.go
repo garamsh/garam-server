@@ -62,6 +62,8 @@ func (a *toldSuggestions) Announce(_ context.Context, s chat.Suggestion) error {
 	return nil
 }
 
+func (c *chatTurns) Arrivals(grn.GRN) (<-chan struct{}, func()) { return nil, func() {} }
+
 func (c *chatTurns) Forgets(_ context.Context, b grn.GRN, _ listfilter.Page) ([]string, *string, error) {
 	c.record("forgets " + b.String())
 	c.mu.Lock()

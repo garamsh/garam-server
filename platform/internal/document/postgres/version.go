@@ -12,6 +12,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
@@ -279,6 +280,23 @@ func tell(ctx context.Context, q *queries, org grn.GRN, before *document.Node, n
 	memory, err := underMemory(ctx, q, org, pid)
 	if err != nil || memory {
 		return err
+	}
+	moved, err := q.moved(ctx, org)
+	if err != nil {
+		return err
+	}
+	if moved {
+		// A page's properties tell nobody once the tasks are rows of the
+		// base (garam ADR-0475 decision 15).
+		for _, t := range tells {
+			if t.Kind != document.NoticeMentioned {
+				continue
+			}
+			if err := addEvents(ctx, q, org, orgservice.Mentioned, eventLink(org, pid), "", next.Editor, t.Whom); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 	for _, t := range tells {
 		if err := q.PutNotices(ctx, db.PutNoticesParams{
