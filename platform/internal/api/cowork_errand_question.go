@@ -71,6 +71,10 @@ func (s *Server) askOwner(w http.ResponseWriter, r *http.Request, body any, ques
 		writeError(w, err)
 		return
 	}
+	if c.user.Errand.Task != "" {
+		s.askTaskOwner(w, r, c, q)
+		return
+	}
 	page := c.user.Errand.Page
 	if err := s.mayOn(r, c, page, org.ActionDocumentWrite); err != nil {
 		writeError(w, err)
@@ -131,12 +135,12 @@ func (s *Server) runCaller(r *http.Request) (*caller, error) {
 // asked.
 func (s *Server) AnswerErrandQuestion(w http.ResponseWriter, r *http.Request, id apigen.ErrandId, question apigen.QuestionId) {
 	current, page, ofTask, err := s.myErrand(r, id)
-	// A task's errand has asked nothing.
-	if err == nil && ofTask != nil {
-		err = document.ErrUnknownErrandQuestion
-	}
 	if err != nil {
 		writeError(w, err)
+		return
+	}
+	if ofTask != nil {
+		s.answerTaskErrand(w, r, *ofTask, string(question))
 		return
 	}
 	e := *page

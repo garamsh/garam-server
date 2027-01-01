@@ -199,8 +199,47 @@ func (v taskViewing) errand(e task.Errand) *apigen.TaskErrand {
 	if v.who == e.Owner {
 		out.Since, out.Run = &e.Since, &e.Runs
 	}
+	out.Question = v.errandAsked(e, bot)
 	return out
 }
+
+// errandAsked is what the errand's owner was asked last. Only they, in
+// their own session, are told it is theirs to answer.
+func (v taskViewing) errandAsked(e task.Errand, bot apigen.TaskPerson) *apigen.TaskErrandQuestion {
+	q := e.Question
+	if q == nil {
+		return nil
+	}
+	out := &apigen.TaskErrandQuestion{
+		Id: q.ID, Kind: apigen.TaskErrandQuestionKind(q.Kind), Text: optional(q.Asks.Text), By: bot, At: q.At,
+		Yours: v.who == e.Owner && q.Answer == nil && e.State == rules.ErrandAsking && v.errands.may == apigen.TaskMayErrandYes,
+	}
+	if q.Kind == task.ErrandAsksQuestion {
+		buttons := make([]apigen.TaskButton, 0, len(q.Asks.Buttons))
+		for _, b := range q.Asks.Buttons {
+			buttons = append(buttons, apigen.TaskButton{Label: b.Label, Kind: apigen.TaskButtonKind(b.Kind), Note: optional(b.Note)})
+		}
+		out.Buttons = &buttons
+	}
+	if b := q.HandedBack; b != nil {
+		out.HandedBack = &apigen.ErrandHandBack{Done: b.Done, Left: b.Left, Why: b.Why}
+	}
+	if out.Yours {
+		out.Presses = &[]apigen.TaskErrandQuestionPresses{}
+	}
+	if a := q.Answer; a != nil {
+		out.Answer = zeroed(out.Answer)
+		out.Answer.By, out.Answer.At, out.Answer.Button, out.Answer.Words = v.person(e.Owner), a.At, a.Button, optional(a.Words)
+		if a.Button != nil && *a.Button < len(q.Asks.Buttons) {
+			out.Answer.Label = &q.Asks.Buttons[*a.Button].Label
+		}
+	}
+	return out
+}
+
+// zeroed is a new value of the type of p, which the generated code
+// leaves without a name.
+func zeroed[T any](*T) *T { return new(T) }
 
 // mayErrand is whether the reader may have a bot of theirs do a task
 // whose assignee is given.
