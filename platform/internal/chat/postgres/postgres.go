@@ -911,7 +911,7 @@ func (s *Store) claim(ctx context.Context, bot grn.GRN, c claiming) (chat.Turn, 
 			return err
 		}
 		turn = chat.Turn{
-			Run: run, Outside: marked, Automation: uuidString(row.AutomationID), Context: uuidString(named.ID), Continued: named.Continued,
+			Run: run, Outside: marked, Context: uuidString(named.ID), Continued: named.Continued,
 			ID: uuidString(row.ID), Cursor: claim.String(), Attempt: int(row.Attempts),
 			Sender: row.SenderGrn, Message: uuidString(row.MessageID), Body: said.Text,
 			SentAt: row.SentAt.Time, Traceparent: row.Traceparent.String,

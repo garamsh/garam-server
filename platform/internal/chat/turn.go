@@ -68,10 +68,6 @@ type Turn struct {
 	// Kind is empty for a person's turn, and On the link of what given
 	// work is on.
 	Kind, On string
-	// Automation is the one a turn of the kind automation is of, and
-	// Allow what it lets the bot use there.
-	Automation string
-	Allow      Allow
 	// Cursor is what the bot's next poll names to acknowledge the turn.
 	Cursor  string
 	Attempt int
@@ -108,9 +104,6 @@ const (
 	KindGiven          = "given"
 	KindAutomationTurn = "automation"
 )
-
-// Allow is the tools a bot may use in a turn, and what it may make.
-type Allow struct{ Tools, Outputs []string }
 
 // Given hands a bot's poll what starts by itself, which nobody typed.
 type Given interface {

@@ -85,9 +85,6 @@ func (s *Server) PollBotChat(w http.ResponseWriter, r *http.Request, botGRN mach
 		kind := machinegen.BotChatTurnKind(t.Kind)
 		turn.Kind, turn.Outside = &kind, &t.Outside
 	}
-	if t.Kind == chat.KindAutomationTurn {
-		turn.Allow = allowOf(t.Allow)
-	}
 	if t.Kind == chat.KindGiven {
 		turn.On = &t.On
 	} else {
@@ -116,16 +113,6 @@ func (s *Server) PollBotChat(w http.ResponseWriter, r *http.Request, botGRN mach
 		// request and the reply name apart from acknowledging.
 		Cursor: t.Cursor, ClaimId: &t.Cursor, Attempt: t.Attempt, Turn: turn,
 	})
-}
-
-// allowOf is a as the contract has it, whose lists are never left out:
-// an empty one allows nothing.
-func allowOf(a chat.Allow) *machinegen.BotChatTurnAllow {
-	out := &machinegen.BotChatTurnAllow{Tools: append([]string{}, a.Tools...), Outputs: []machinegen.BotChatTurnAllowOutputs{}}
-	for _, o := range a.Outputs {
-		out.Outputs = append(out.Outputs, machinegen.BotChatTurnAllowOutputs(o))
-	}
-	return out
 }
 
 // withCardNote is t's body with garam's line about a card: what was

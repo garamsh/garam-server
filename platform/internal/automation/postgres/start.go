@@ -10,6 +10,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/automation"
 	"github.com/garamsh/garam-server/platform/internal/automation/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam/lib/errorx"
@@ -62,17 +63,27 @@ func dueOf(ctx context.Context, keys seal.PageKeys, row db.BotAutomation) (autom
 	return d, err
 }
 
-// Allow answers what an automation allows as it stands now, and nothing
-// where it is gone or its words do not open.
-func (s *Store) Allow(ctx context.Context, org, bot grn.GRN, id string) (out automation.Allow, err error) {
+// AllowOfRun answers what the automation that began the run of bot
+// allows as it stands now: nothing where it is gone, and nil where none
+// began the run.
+func (s *Store) AllowOfRun(ctx context.Context, bot grn.GRN, run string) (out *automation.Allow, err error) {
 	const op = "read what an automation allows"
-	at, err := uuid.Parse(id)
+	id, err := uuid.Parse(run)
 	if err != nil {
-		return out, nil
+		return nil, botrun.ErrNotFound
 	}
 	err = s.keys.SnapshotPages(ctx, op, func(tx pgx.Tx, keys seal.PageKeys) error {
-		out = automation.Allow{}
-		row, err := db.New(tx).Find(ctx, db.FindParams{ID: uid(at), OrgGrn: org.String(), BotGrn: bot.String()})
+		out = nil
+		q := db.New(tx)
+		of, err := q.AutomationOfRun(ctx, db.AutomationOfRunParams{ID: uid(id), BotGrn: bot.String()})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return pgxerr.Classify(err, op, nil, nil)
+		}
+		out = &automation.Allow{}
+		row, err := q.Find(ctx, db.FindParams{ID: of.AutomationID, OrgGrn: of.OrgGrn, BotGrn: bot.String()})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -83,10 +94,13 @@ func (s *Store) Allow(ctx context.Context, org, bot grn.GRN, id string) (out aut
 		if errors.Is(err, seal.ErrSealed) {
 			return nil
 		}
-		out = words.Allow
+		out.Tools, out.Outputs = words.Allow.Tools, words.Allow.Outputs
 		return err
 	})
-	return out, pgxerr.Classify(err, op, nil, nil)
+	if err != nil {
+		return nil, pgxerr.Classify(err, op, nil, nil)
+	}
+	return out, nil
 }
 
 // MakerStands answers why what d's maker made may not run, in tx, which

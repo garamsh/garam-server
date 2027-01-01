@@ -129,30 +129,6 @@ func (e BotChatTurnKind) Valid() bool {
 	}
 }
 
-// Defines values for BotChatTurnAllowOutputs.
-const (
-	BotChatTurnAllowChat     BotChatTurnAllowOutputs = "chat"
-	BotChatTurnAllowDocument BotChatTurnAllowOutputs = "document"
-	BotChatTurnAllowMail     BotChatTurnAllowOutputs = "mail"
-	BotChatTurnAllowTodo     BotChatTurnAllowOutputs = "todo"
-)
-
-// Valid indicates whether the value is a known member of the BotChatTurnAllowOutputs enum.
-func (e BotChatTurnAllowOutputs) Valid() bool {
-	switch e {
-	case BotChatTurnAllowChat:
-		return true
-	case BotChatTurnAllowDocument:
-		return true
-	case BotChatTurnAllowMail:
-		return true
-	case BotChatTurnAllowTodo:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for BotEnrollmentApprovalPlacement.
 const (
 	BotEnrollmentApprovalPlacementManaged BotEnrollmentApprovalPlacement = "managed"
@@ -204,6 +180,30 @@ func (e BotPresenceReportStatus) Valid() bool {
 	case Offline:
 		return true
 	case Online:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BotRunAllowOutputs.
+const (
+	BotRunAllowChat     BotRunAllowOutputs = "chat"
+	BotRunAllowDocument BotRunAllowOutputs = "document"
+	BotRunAllowMail     BotRunAllowOutputs = "mail"
+	BotRunAllowTodo     BotRunAllowOutputs = "todo"
+)
+
+// Valid indicates whether the value is a known member of the BotRunAllowOutputs enum.
+func (e BotRunAllowOutputs) Valid() bool {
+	switch e {
+	case BotRunAllowChat:
+		return true
+	case BotRunAllowDocument:
+		return true
+	case BotRunAllowMail:
+		return true
+	case BotRunAllowTodo:
 		return true
 	default:
 		return false
@@ -888,9 +888,6 @@ type BotChatStepState string
 
 // BotChatTurn A message a person posted to the bot in the organization's chat, which the bot takes as that person's instruction. One whose `kind` is `given` or `wait` is no person's: its `body` is garam's own line and says what came, how many and on what by its ID, and nothing anybody wrote. `conversation`, `sender` and `message` are on every turn but a `given` one, and but a `wait` made in given work.
 type BotChatTurn struct {
-	// Allow Of an `automation` turn, which always has it: what its maker lets the bot use in it (ADR-0320 decision 6). A call in that turn of a tool that is neither named here nor makes an output named here is answered as failed, before any other check, and one that is allowed still goes through the checks each call has. Empty lists allow nothing. The bot's answer to the turn is no output and needs none. Absent from an `automation` turn, it is read as empty lists.
-	Allow *BotChatTurnAllow `json:"allow,omitempty"`
-
 	// Body What the person wrote.
 	Body string `json:"body"`
 
@@ -937,18 +934,6 @@ type BotChatTurn struct {
 
 // BotChatTurnKind What started it (ADR-0481). Absent is `chat`. `automation` is the instruction of who made the automation, in their chat.
 type BotChatTurnKind string
-
-// BotChatTurnAllow Of an `automation` turn, which always has it: what its maker lets the bot use in it (ADR-0320 decision 6). A call in that turn of a tool that is neither named here nor makes an output named here is answered as failed, before any other check, and one that is allowed still goes through the checks each call has. Empty lists allow nothing. The bot's answer to the turn is no output and needs none. Absent from an `automation` turn, it is read as empty lists.
-type BotChatTurnAllow struct {
-	// Outputs What the bot may make, each of them every tool that makes it. It is no closed list, and a value that is not known allows nothing.
-	Outputs []BotChatTurnAllowOutputs `json:"outputs"`
-
-	// Tools The names of tools, as the bot's model reads them.
-	Tools []string `json:"tools"`
-}
-
-// BotChatTurnAllowOutputs defines model for BotChatTurnAllow.Outputs.
-type BotChatTurnAllowOutputs string
 
 // BotChatTurnBeginning defines model for BotChatTurnBeginning.
 type BotChatTurnBeginning struct {
@@ -1080,8 +1065,23 @@ type BotPresenceReport struct {
 // BotPresenceReportStatus `working` is a bot that has a turn or a run in hand and waits for no person; one that waits is `online`.
 type BotPresenceReportStatus string
 
+// BotRunAllow Of a run that an automation began, which always has it: what its maker lets the bot use in the run (ADR-0320 decision 6), as the automation stands now. The connector answers a call in that run of a tool that is neither named here nor of an output named here as failed, before any other check, and one that is allowed still goes through the checks each call has. Empty lists allow nothing, as where the automation is gone. The bot's answer in the chat is no call and needs none. Absent of any other run, which nothing here bounds, and from a garam of before.
+type BotRunAllow struct {
+	// Outputs What the bot may make, each of them every tool that makes it. It is no closed list, and a value that is not known allows nothing.
+	Outputs []BotRunAllowOutputs `json:"outputs"`
+
+	// Tools The names of tools, as the bot's model reads them.
+	Tools []string `json:"tools"`
+}
+
+// BotRunAllowOutputs defines model for BotRunAllow.Outputs.
+type BotRunAllowOutputs string
+
 // BotRunState defines model for BotRunState.
 type BotRunState struct {
+	// Allow Of a run that an automation began, which always has it: what its maker lets the bot use in the run (ADR-0320 decision 6), as the automation stands now. The connector answers a call in that run of a tool that is neither named here nor of an output named here as failed, before any other check, and one that is allowed still goes through the checks each call has. Empty lists allow nothing, as where the automation is gone. The bot's answer in the chat is no call and needs none. Absent of any other run, which nothing here bounds, and from a garam of before.
+	Allow *BotRunAllow `json:"allow,omitempty"`
+
 	// Stands False once the run ended or was told to stop.
 	Stands bool `json:"stands"`
 }

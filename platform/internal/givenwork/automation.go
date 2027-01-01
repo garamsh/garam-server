@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/garamsh/garam-server/platform/internal/automation"
 	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam/lib/errorx"
@@ -19,8 +18,6 @@ type Automations interface {
 	// ClaimAutomation answers chat.ErrNoTurn where none waits that long,
 	// and where a switch or a limit holds it.
 	ClaimAutomation(ctx context.Context, bot grn.GRN, holder string, waited time.Duration, l botrun.Limits) (chat.Turn, error)
-	// Allow answers what an automation allows as it stands now.
-	Allow(ctx context.Context, org, bot grn.GRN, id string) (automation.Allow, error)
 }
 
 // Chats end the turn of an automation that is not given to its bot.
@@ -77,11 +74,6 @@ func (a *automations) Next(ctx context.Context, waited time.Duration) (chat.Turn
 			return chat.Turn{}, chat.ErrNoTurn
 		}
 		allowed, err := a.s.allowed(ctx, a.org, a.bot, []string{t.Sender}, a.may)
-		if err == nil && allowed {
-			var allow automation.Allow
-			allow, err = a.s.automations.Allow(ctx, a.org, a.bot, t.Automation)
-			t.Allow = chat.Allow{Tools: allow.Tools, Outputs: allow.Outputs}
-		}
 		if err != nil {
 			// What was not answered costs the turn no attempt.
 			return chat.Turn{}, errors.Join(err, a.s.chats.UnclaimTurn(context.WithoutCancel(ctx), a.bot, t.Cursor))

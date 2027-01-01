@@ -107,6 +107,14 @@ func (w dueWorld) namedOf() (out []string) {
 	return out
 }
 
+// allows is what the automation that began the run allows.
+func (w dueWorld) allows(run string) *automations.Allow {
+	w.t.Helper()
+	got, err := w.store().AllowOfRun(w.t.Context(), w.bot, run)
+	require.NoError(w.t, err)
+	return got
+}
+
 // polled is a poll of a process that takes automations and given work.
 func (w dueWorld) polled(cursor string) (chat.Turn, bool) {
 	w.t.Helper()
@@ -148,8 +156,7 @@ func TestAutomationStart_ItIsATurnOfItsMakersChatWrittenOnce(t *testing.T) {
 	turn := w.turn()
 	assert.Equal(t, "Read the news", turn.Body)
 	assert.Equal(t, w.maker.String(), turn.Sender)
-	assert.Equal(t, id, turn.Automation)
-	assert.Equal(t, chat.Allow{Tools: []string{"Read"}, Outputs: []string{"chat", "todo"}}, turn.Allow)
+	assert.Equal(t, &automations.Allow{Tools: []string{"Read"}, Outputs: []string{"chat", "todo"}}, w.allows(turn.Run))
 	assert.False(t, turn.Outside)
 	assert.NotEmpty(t, turn.Context)
 	assert.Equal(t, 1, w.count(`SELECT count(*) FROM bot_runs r JOIN bot_run_askers a ON a.run_id = r.id
@@ -474,9 +481,31 @@ func TestAutomationTurn_OneDeletedSinceAllowsNothing(t *testing.T) {
 	id := w.due("Read the news", time.Minute)
 	w.look()
 	require.NoError(t, w.store().Delete(w.by(w.cara), w.org, w.bot, id, automations.Viewer{Who: w.maker, Own: true}))
-	turn := w.turn()
-	assert.Empty(t, turn.Allow.Tools)
-	assert.Empty(t, turn.Allow.Outputs)
+	assert.Equal(t, &automations.Allow{}, w.allows(w.turn().Run))
+}
+
+func TestAutomationTurn_ItsListIsItsOwnRunsAlone(t *testing.T) {
+	w := newDueWorld(t, "dueallow", botrun.Limits{})
+	id := w.due("Read the news", time.Minute)
+	w.look()
+	automated := w.turn()
+	only := automations.Allow{Tools: []string{"Write"}, Outputs: []string{}}
+	_, err := w.store().Change(w.by(w.cara), automations.Change{
+		ID: id, Org: w.org, Bot: w.bot, By: automations.Viewer{Who: w.maker, Own: true}, Version: w.find(id).Version, Allow: &only,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, &only, w.allows(automated.Run), "it is the automation's as it stands now")
+	other, err := w.store().AllowOfRun(t.Context(), w.maker, automated.Run)
+	require.NoError(t, err)
+	assert.Nil(t, other, "the run is another's")
+
+	require.NoError(t, w.chats().Delete(t.Context(), w.org, w.maker.String(), w.bot.String()))
+	assert.Equal(t, &automations.Allow{}, w.allows(automated.Run), "its chat is gone")
+
+	w.post()
+	typed, ok := w.polled("")
+	require.True(t, ok)
+	assert.Nil(t, w.allows(typed.Run), "nothing bounds a run that a person began")
 }
 
 func TestAutomationTurn_OneForbiddenSinceTheHandOutStopsTheBeginning(t *testing.T) {

@@ -724,6 +724,8 @@ them.
 - **Its run is made as its turn is handed out**, of the kind
   `automation`, asked for by its maker. It begins with the mark of every
   run there was of that chat, and counts toward the limits of an hour.
+  `getBotRunState` says of it what the automation allows as it stands
+  then, and nothing where it was deleted.
 - **A connector asks whether a run stands** (`getBotRunState`), of the
   bots placed on its own instance. One told to stop does not.
 - **`serve machine` ends every 30 seconds** what is not renewed, whose

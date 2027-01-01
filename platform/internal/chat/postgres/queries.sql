@@ -309,7 +309,7 @@ WHERE m.id = t.message_id AND t.id = (
     LIMIT 1
     FOR UPDATE SKIP LOCKED
 )
-RETURNING t.id, t.org_grn, t.message_seq, t.attempts, t.traceparent, t.automation_id, m.id AS message_id, m.sender_grn, m.recipient_grn,
+RETURNING t.id, t.org_grn, t.message_seq, t.attempts, t.traceparent, m.id AS message_id, m.sender_grn, m.recipient_grn,
     m.body, m.body_sealed, m.key_version, m.sent_at, m.replied_to,
     COALESCE(q.sender_grn, '')::text AS quoted_sender, COALESCE(q.recipient_grn, '')::text AS quoted_recipient,
     COALESCE(q.body, '')::text AS quoted_body, q.body_sealed AS quoted_sealed, COALESCE(q.key_version, 0)::integer AS quoted_version;

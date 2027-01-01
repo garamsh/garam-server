@@ -546,7 +546,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 		WithCredentialAudit(auditpg.NewCredentialStore(pool)).
 		WithSendPolicy(cfg.Decisions, recordStore, registrationpg.New(pool, cfg.SpaceKeys)).
 		WithBotAvailability(cfg.Availability).
-		WithBotRuns(botrunpg.New(pool)).
+		WithBotRuns(botrunpg.New(pool), automationpg.New(cfg.SpaceKeys.Scoped(seal.Words))).
 		WithGivenWork(givenWork(pool, cfg)).
 		WithChatTurns(chatpg.New(pool, cfg.SpaceKeys).WithArrivals(cfg.TurnArrivals)).
 		WithChatCards(chatpg.NewCards(cfg.SpaceKeys)).

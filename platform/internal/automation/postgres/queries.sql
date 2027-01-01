@@ -119,3 +119,9 @@ UPDATE bot_automations SET due_at = @due_at, ran_at = CASE WHEN @ran::boolean TH
 
 -- name: TurnOff :exec
 UPDATE bot_automations SET switched_on = false, off_because = @off_because, due_at = NULL, version = version + 1 WHERE id = @id;
+
+-- name: AutomationOfRun :one
+-- The automation that began a run of the bot, which may be gone since,
+-- with the turn it was of. No row where none began it.
+SELECT r.org_grn, t.automation_id FROM bot_runs r LEFT JOIN bot_chat_turns t ON t.id = r.turn_id
+WHERE r.id = @id AND r.bot_grn = @bot_grn AND r.kind = 'automation';

@@ -11,6 +11,30 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const automationOfRun = `-- name: AutomationOfRun :one
+SELECT r.org_grn, t.automation_id FROM bot_runs r LEFT JOIN bot_chat_turns t ON t.id = r.turn_id
+WHERE r.id = $1 AND r.bot_grn = $2 AND r.kind = 'automation'
+`
+
+type AutomationOfRunParams struct {
+	ID     pgtype.UUID
+	BotGrn string
+}
+
+type AutomationOfRunRow struct {
+	OrgGrn       string
+	AutomationID pgtype.UUID
+}
+
+// The automation that began a run of the bot, which may be gone since,
+// with the turn it was of. No row where none began it.
+func (q *Queries) AutomationOfRun(ctx context.Context, arg AutomationOfRunParams) (AutomationOfRunRow, error) {
+	row := q.db.QueryRow(ctx, automationOfRun, arg.ID, arg.BotGrn)
+	var i AutomationOfRunRow
+	err := row.Scan(&i.OrgGrn, &i.AutomationID)
+	return i, err
+}
+
 const delete = `-- name: Delete :exec
 DELETE FROM bot_automations WHERE id = $1
 `
