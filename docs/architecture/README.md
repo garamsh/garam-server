@@ -3551,7 +3551,7 @@ ADRs:
   under the maker's key; the log of what is declared for clusters' bots is
   sealed with the declarations, and an order's request and result, and the
   item that carries them, with its messages; names and an order's files
-  are not; adds to 0479; accepted, built in part
+  are not; adds to 0479; accepted, built
 - [0485](./adr/0485-garams-slack-app-is-turned-on-for-a-company-once-a-workspace-of-garams-own-has-answered-what-slacks-documents-leave-out.md)
   — the Slack app's code merges before the answers of a real workspace;
   `slackApp` is for garam's own test organization until each is written,
