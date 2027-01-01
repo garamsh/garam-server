@@ -1070,22 +1070,13 @@ page nothing narrows, and that what a page says is sealed
   task, and Cowork keeps what its bot read. Each change of a task leaves
   who made it, when and to which parts, without its words
   ([ADR-0470](./adr/0470-a-task-keeps-a-row-for-each-change-that-says-who-made-it-when-and-to-which-parts-and-no-word-of-it.md)).
-- **`serve api` moves each organization's tasks once**
-  (ADR-0467 decisions 17 to 19), and the pages stay as they are. Nobody
-  who could not read a page is in its task. A task of a page in the
-  trash, or of one nobody may read, is held: it opens when the page is
-  taken out of the trash or somebody may read it, and goes when the page
-  is deleted for good. An organization made from that release on is
-  marked moved as it is made. One that holds tasks of before is moved
-  only where the server is set to, and stays on the old operations until
-  then. One whose rules, drafts too, forbid
-  documents on more than a page is not moved until an operator passes it
-  with `garam tasks pass`
-  ([ADR-0494](./adr/0494-an-organization-made-from-the-release-that-moves-tasks-is-marked-moved-and-one-whose-rules-no-rule-of-tasks-says-is-not-moved.md)).
-  The old rows are frozen, and `garam tasks back` takes the move away.
-- **Cowork tells the Inbox by events** (ADR-0467 decision 13), once an
-  organization's tasks are moved; until then the old notices are
-  written. A mention, a reply or a share is an event
+- **No task of before is moved**
+  ([ADR-0499](./adr/0499-no-task-of-before-is-moved-and-every-organization-is-marked-moved.md)). A page that was
+  one stays a page. Every organization is marked moved, by a migration
+  or as it is made. The old operations answer 410, and they and their
+  tables, whose rows are frozen, are still to be removed.
+- **Cowork tells the Inbox by events** (ADR-0467 decision 13).
+  A mention, a reply or a share is an event
   of one reader and a link, and a comment deleted or a share taken back
   sends one that takes the row back. A comment asks who may read before
   it writes. A mention in a page's body and a share are asked about as

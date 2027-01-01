@@ -13,11 +13,13 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/account"
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
 	"github.com/garamsh/garam-server/platform/internal/app"
+	"github.com/garamsh/garam-server/platform/internal/asking"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	"github.com/garamsh/garam-server/platform/internal/botrun"
+	"github.com/garamsh/garam-server/platform/internal/botswitch"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/contact"
@@ -270,6 +272,8 @@ type Server struct {
 	// answers their routes unavailable and keeps a registered bot's own
 	// credential accepted, as before there were runs.
 	runs botrun.Holder
+	// switches turn off what clusters' bots start by themselves.
+	switches botswitch.Store
 	// feed holds a membership change's answer until the policy service
 	// has applied its role links (ADR-0146); nil waits for nothing.
 	feed policyfeed.Gate
@@ -298,6 +302,8 @@ type Server struct {
 	// slackLinks links members to their accounts in Slack (ADR-0478); nil
 	// is a garam with no Slack app.
 	slackLinks *slackapp.Links
+	// slackChannels names the channels a call is for; nil as slackLinks.
+	slackChannels *slackapp.Channels
 	// liveCalls sends a workspace call on a bot's live channel (ADR
 	// 0347); nil answers the workspace routes 503 bot_not_connected.
 	liveCalls preview.Sender
@@ -328,7 +334,7 @@ func NewServer(users user.Store, orgs org.Store, bots bot.Store, operators opera
 		byName[p.Name()] = p
 	}
 	return &Server{
-		policyChecks: newPolicyCheckLimiter(), taskBrings: newTaskBound(), users: users, orgs: orgs, bots: bots, operators: operators, watches: watches, sessions: sessions, states: states, credentials: credentials, attempts: attempts, providers: byName, decisions: decisions, authority: authority, cfg: cfg,
+		policyChecks: newPolicyCheckLimiter(), taskBrings: newTaskBound(), users: users, orgs: orgs, bots: bots, operators: operators, watches: watches, sessions: sessions, states: states, credentials: credentials, attempts: attempts, providers: byName, decisions: asking.Service(decisions), authority: authority, cfg: cfg,
 		orgReads:    make(chan struct{}, cmp.Or(cfg.OrgReadsAtOnce, orgsAtOnce)),
 		loginStarts: newStartBounds(time.Now), deviceStarts: newStartBounds(time.Now),
 		keysPerOperator: operator.NewLimiter(operator.LimiterConfig{Limit: operator.KeyIssuancesPerOperator,

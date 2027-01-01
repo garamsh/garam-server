@@ -58,9 +58,9 @@ const (
 	LinkTTL = 10 * time.Minute
 	// TryKept is how long after its start a try is told of.
 	TryKept = time.Hour
-	// NameKept is how long a name Slack answered is taken for what it
+	// AnswerKept is how long what Slack answered is taken for what it
 	// answers now (ADR-0478 decision 15).
-	NameKept = time.Minute
+	AnswerKept = time.Minute
 )
 
 // Link is a member's own account in their organization's workspace.
@@ -103,7 +103,7 @@ type LinkStore interface {
 	// LinkOf answers the member's link, or false where they have none.
 	LinkOf(ctx context.Context, org, user grn.GRN) (Link, bool, error)
 	// KeepName keeps what Slack named an account at, and forgets the names
-	// kept for longer than NameKept.
+	// kept for longer than AnswerKept.
 	KeepName(ctx context.Context, w Workspace, slackUser, name string, at time.Time) error
 	// LastTry answers the member's last try begun after since.
 	LastTry(ctx context.Context, org, user grn.GRN, since time.Time) (Try, bool, error)
@@ -212,7 +212,7 @@ func (l *Links) Mine(ctx context.Context, org, user grn.GRN) (Mine, error) {
 // say.
 func (l *Links) name(ctx context.Context, w Workspace, of Link) string {
 	now := l.now()
-	if now.Before(of.NamedAt.Add(NameKept)) {
+	if now.Before(of.NamedAt.Add(AnswerKept)) {
 		return of.Name
 	}
 	token, err := l.token(ctx, w)

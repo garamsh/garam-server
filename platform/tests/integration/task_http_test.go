@@ -40,10 +40,6 @@ func TestTaskHTTP_IsShutUntilTheOrganizationsTasksAreMoved(t *testing.T) {
 
 	status, _, body := h.do("ada", http.MethodPost, orgTasks, draft)
 	assert.Equal(t, http.StatusNotFound, status, body)
-	h.moveTasks(false)
-	status, _, body = h.do("ada", http.MethodPost, orgTasks, draft)
-	assert.Equal(t, http.StatusServiceUnavailable, status, body)
-	assert.Equal(t, "cowork.tasks_moving", body["reason"], body)
 	h.moveTasks(true)
 	status, _, body = h.do("ada", http.MethodPost, orgTasks, draft)
 	assert.Equal(t, http.StatusCreated, status, body)

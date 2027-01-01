@@ -209,7 +209,7 @@ func (s *Server) SetOrgService(w http.ResponseWriter, r *http.Request, orgSlug a
 	// Any other failure to read that is an error, and says nothing of
 	// the tasks.
 	switch err := s.tasks.Open(r.Context(), of); {
-	case errors.Is(err, task.ErrNotFound), errors.Is(err, task.ErrMoving):
+	case errors.Is(err, task.ErrNotFound):
 		writeError(w, orgservice.ErrTasksNotMoved)
 		return
 	case err != nil:

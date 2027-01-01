@@ -135,6 +135,14 @@ organization/organization.json
 organization/organization.json .botHosts
 organization/organization.json .botHoursPerMonth
 organization/organization.json .botInternet
+organization/organization.json .botWork
+organization/organization.json .botWork[].bot
+organization/organization.json .botWork[].changedAt
+organization/organization.json .botWork[].changedBy
+organization/organization.json .botWork[].on
+organization/organization.json .botWorkChangedAt
+organization/organization.json .botWorkChangedBy
+organization/organization.json .botWorkStopped
 organization/organization.json .createdAt
 organization/organization.json .documentsDefaultRole
 organization/organization.json .errands

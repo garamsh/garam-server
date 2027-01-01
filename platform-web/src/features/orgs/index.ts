@@ -19,6 +19,12 @@ export {
 } from "./agent-directory";
 export { CONNECTOR } from "./connector-app";
 export {
+  getEmailDomain,
+  lookupEmailDomains,
+  type EmailDomain,
+  type EmailRecord,
+} from "./api/email-domains";
+export {
   lookupOrgExportPassed,
   lookupOrgExports,
   type OrgExport,

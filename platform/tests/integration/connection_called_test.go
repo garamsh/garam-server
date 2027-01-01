@@ -76,7 +76,7 @@ func (f *fakeCaller) Tools(_ context.Context, at connection.Endpoint) ([]connect
 	return tools, nil
 }
 
-func (f *fakeCaller) Call(ctx context.Context, at connection.Endpoint, _ string, _ json.RawMessage) connection.Answer {
+func (f *fakeCaller) Call(ctx context.Context, at connection.Endpoint, _ connection.Work, _ string, _ json.RawMessage) connection.Answer {
 	f.mu.Lock()
 	during := f.during
 	f.during = nil

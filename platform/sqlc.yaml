@@ -365,6 +365,15 @@ sql:
         omit_unused_structs: true
   - engine: postgresql
     schema: migrations
+    queries: internal/botswitch/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/botswitch/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
     queries: internal/accesslog/postgres/queries.sql
     gen:
       go:

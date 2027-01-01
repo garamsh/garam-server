@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 
 	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 // Caller reaches a connected service's tools (ADR-0477 decision 2). An
@@ -15,9 +16,33 @@ type Caller interface {
 	// Tools answers the tools the service has, ErrTokenRefused where it
 	// refused the token, and otherwise ErrProviderUnavailable.
 	Tools(ctx context.Context, at Endpoint) ([]Tool, error)
-	// Call hands one call of tool to the service and answers what came
-	// of it.
-	Call(ctx context.Context, at Endpoint, tool string, arguments json.RawMessage) Answer
+	// Call hands one call of tool, made for work, to the service and
+	// answers what came of it.
+	Call(ctx context.Context, at Endpoint, work Work, tool string, arguments json.RawMessage) Answer
+}
+
+// Poster is the Caller of garam's own Slack app. Its tools are garam's, so
+// it says of a call what a service's server cannot (ADR-0478 decisions 7
+// and 10).
+type Poster interface {
+	Caller
+	// Given refuses a call of what the bot was not given, before Slack is
+	// asked anything.
+	Given(ctx context.Context, work Work, tool string, arguments json.RawMessage) error
+	// Judge refuses a call Slack says the bot may not make now, and answers
+	// whether a person is asked for it whatever the bot's value.
+	Judge(ctx context.Context, work Work, tool string, arguments json.RawMessage) (asks bool, err error)
+}
+
+// Work is what a call is made for.
+type Work struct {
+	Org, Bot grn.GRN
+	// Askers are who asked in the run.
+	Askers []grn.GRN
+	// Asked is that a person allowed this call.
+	Asked bool
+	// counted is that the call was counted among the bot's already.
+	counted bool
 }
 
 // Endpoint is a service's server with the token it is called with.
@@ -53,7 +78,7 @@ const (
 )
 
 // Answer is what came of a call. Both members that hold bytes are the
-// service's words and so outside words, and neither is logged.
+// service's words and so outside words, but for Own. Neither is logged.
 type Answer struct {
 	Outcome CallOutcome
 	// Result is the tool's result, of CallDone.
@@ -63,6 +88,9 @@ type Answer struct {
 	// TokenRefused is set where the service refused the token, so
 	// nothing ran.
 	TokenRefused bool
+	// Own is that Result and Words are garam's own, so they are no outside
+	// words.
+	Own bool
 }
 
 // ErrTokenRefused is a service that refused a connection's token.

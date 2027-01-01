@@ -24,7 +24,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/product"
 	"github.com/garamsh/garam-server/platform/internal/skill"
-	"github.com/garamsh/garam-server/platform/internal/task"
 	"github.com/garamsh/garam-server/platform/internal/wire"
 	"github.com/garamsh/garam/lib/errorx"
 )
@@ -135,10 +134,6 @@ type requestPather interface {
 // is minted for a page that does not exist (ADR-0327).
 const problemType = "about:blank"
 
-// tasksMovingRetry is the seconds a caller waits before asking again
-// while an organization's tasks are moved.
-const tasksMovingRetry = "60"
-
 // writeError renders an errorx error as the spec's Error body, an RFC
 // 9457 problem whose extension members are garam's kind, reason, path
 // and resource (ADR-0327). The HTTP status is the wire mapping of the
@@ -225,8 +220,7 @@ func problemOf(w http.ResponseWriter, err error) apigen.Error {
 	// (garam root ADR-0343). A mail the mail service refused is told
 	// from garam down by its own code too, since no invitation stands
 	// after it (ADR-0359), and a store of files that does not answer from
-	// the rest of the Cowork being down by its own (ADR-0385), and tasks
-	// being moved from that too (ADR-0467). No other 503 is built with a
+	// the rest of the Cowork being down by its own (ADR-0385). No other 503 is built with a
 	// reason, and these six name no other.
 	reason, ok := errorx.ReasonOf(err)
 	notApplied := status == http.StatusServiceUnavailable &&
@@ -235,10 +229,6 @@ func problemOf(w http.ResponseWriter, err error) apigen.Error {
 	notConnected := status == http.StatusServiceUnavailable && reason.Code == livechannel.ReasonNotConnected
 	mailFailed := status == http.StatusServiceUnavailable && reason.Code == mail.ReasonFailed
 	filesDown := status == http.StatusServiceUnavailable && reason.Code == document.ReasonFilesUnavailable
-	tasksMoving := errors.Is(err, task.ErrMoving)
-	if tasksMoving {
-		w.Header().Set("Retry-After", tasksMovingRetry)
-	}
 	if ok && (status < http.StatusInternalServerError || notApplied || notConnected || mailFailed || filesDown) {
 		body.Reason = &reason.Code
 		if reason.Path != "" {
@@ -254,7 +244,7 @@ func problemOf(w http.ResponseWriter, err error) apigen.Error {
 	// An error of lib's own carries a code instead, which is as much the
 	// client's to branch on: garam's pages name theirs in a reason (garam
 	// ADR-0377).
-	if code, _, coded := errorx.CodeOf(err); !ok && coded && (status < http.StatusInternalServerError || tasksMoving) {
+	if code, _, coded := errorx.CodeOf(err); !ok && coded && status < http.StatusInternalServerError {
 		body.Reason = &code
 	}
 	if size != nil {

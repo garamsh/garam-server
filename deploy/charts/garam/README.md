@@ -741,7 +741,8 @@ place, `nextSigningSecretFile` names the other, and both are taken.
 registered at Slack with three addresses, where `<api>` is what comes
 before `/v1` in `redirectUrl`: `redirectUrl` itself and
 `<api>/v1/slack/link/callback` to return to, and `<api>/slack/events`
-for its events. Slack asks the last one a signed question as it is
+for its events. Slack's servers read a bot's picture at
+`<api>/slack/pictures/`, without signing in. Slack asks the last one a signed question as it is
 saved, so this release runs first. Until the answers ADR-0485 names are
 written, `slackApp` is for garam's own test organization alone.
 Take `slackApp` out of the file before going back to a release that does
@@ -1001,11 +1002,6 @@ through.
 What the operator creates in OpenBao, the policy text and the auth role
 among them, and how the root key is rotated and the pages unsealed, are
 `docs/architecture/deployment-needs.md` §Cowork root key.
-
-An organization that holds no task of before moves to the base by
-itself. `api.moveTasks` moves those that hold some, and is turned on once
-no pod is left of a release without the value
-(`docs/architecture/deployment-needs.md` §The move of tasks).
 
 ## The policy service
 
