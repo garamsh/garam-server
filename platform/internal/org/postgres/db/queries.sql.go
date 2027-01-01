@@ -1837,14 +1837,17 @@ func (q *Queries) PutGroupGrant(ctx context.Context, arg PutGroupGrantParams) (i
 }
 
 const recordBotReachChange = `-- name: RecordBotReachChange :exec
-INSERT INTO org_changes (org_grn, event, kind, item, after, actor_kind, actor_grn)
+INSERT INTO org_changes (org_grn, event, kind, item, before, after, actor_kind, actor_grn)
 VALUES ($1::text, 'bot_reach_changed', 'organization', $1::text,
     jsonb_build_object('botInternet', $2::text, 'botHosts', $3::text[]),
-    'person', $4::text)
+    jsonb_build_object('botInternet', $4::text, 'botHosts', $5::text[]),
+    'person', $6::text)
 `
 
 type RecordBotReachChangeParams struct {
 	OrgGrn      string
+	WasInternet string
+	WasHosts    []string
 	BotInternet string
 	BotHosts    []string
 	ActorGrn    string
@@ -1853,6 +1856,8 @@ type RecordBotReachChangeParams struct {
 func (q *Queries) RecordBotReachChange(ctx context.Context, arg RecordBotReachChangeParams) error {
 	_, err := q.db.Exec(ctx, recordBotReachChange,
 		arg.OrgGrn,
+		arg.WasInternet,
+		arg.WasHosts,
 		arg.BotInternet,
 		arg.BotHosts,
 		arg.ActorGrn,
