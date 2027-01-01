@@ -228,6 +228,15 @@ JOIN tasks t ON t.org_grn = p.org_grn AND t.id = p.task_id
 WHERE p.who_grn = @who AND p.org_grn = @org_grn AND t.done_at IS NULL
     AND CASE WHEN @reader::boolean THEN p.reader AND NOT p.party ELSE p.party END;
 
+-- name: ListSeatedHeads :many
+-- The open tasks that name one of whom as a party, each once, in the
+-- order of their IDs.
+SELECT t.id, t.moved_at, t.head, t.key_version FROM tasks t
+WHERE t.org_grn = @org_grn AND t.done_at IS NULL AND EXISTS (
+    SELECT 1 FROM task_people p
+    WHERE p.org_grn = t.org_grn AND p.task_id = t.id AND p.party AND p.who_grn = ANY(@whom::text[]))
+ORDER BY t.id;
+
 -- name: OpenAskers :many
 -- Who asked each open question of the tasks given.
 SELECT q.task_id, q.by_grn FROM task_questions q

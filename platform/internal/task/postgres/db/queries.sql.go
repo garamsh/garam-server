@@ -2736,6 +2736,53 @@ func (q *Queries) ListQuestions(ctx context.Context, arg ListQuestionsParams) ([
 	return items, nil
 }
 
+const listSeatedHeads = `-- name: ListSeatedHeads :many
+SELECT t.id, t.moved_at, t.head, t.key_version FROM tasks t
+WHERE t.org_grn = $1 AND t.done_at IS NULL AND EXISTS (
+    SELECT 1 FROM task_people p
+    WHERE p.org_grn = t.org_grn AND p.task_id = t.id AND p.party AND p.who_grn = ANY($2::text[]))
+ORDER BY t.id
+`
+
+type ListSeatedHeadsParams struct {
+	OrgGrn string
+	Whom   []string
+}
+
+type ListSeatedHeadsRow struct {
+	ID         pgtype.UUID
+	MovedAt    pgtype.Timestamptz
+	Head       []byte
+	KeyVersion int32
+}
+
+// The open tasks that name one of whom as a party, each once, in the
+// order of their IDs.
+func (q *Queries) ListSeatedHeads(ctx context.Context, arg ListSeatedHeadsParams) ([]ListSeatedHeadsRow, error) {
+	rows, err := q.db.Query(ctx, listSeatedHeads, arg.OrgGrn, arg.Whom)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSeatedHeadsRow
+	for rows.Next() {
+		var i ListSeatedHeadsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.MovedAt,
+			&i.Head,
+			&i.KeyVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const liveTaskErrands = `-- name: LiveTaskErrands :many
 SELECT owner_grn, id, org_grn, task_id, bot_grn, bot_name, bot_look, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, start_over, clean_run, gone_at, left_at FROM task_errands
 WHERE org_grn = $1 AND task_id = ANY($2::uuid[]) AND state <> 'over'

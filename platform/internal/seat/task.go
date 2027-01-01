@@ -23,20 +23,18 @@ type Tasks struct {
 	// Of are whose tasks they are: the seat's address, and every bot that
 	// was in it but To.
 	Of []string
-	// After is the last page that was passed.
+	// After is the last task that was passed. A task is recorded as a page,
+	// by its ID.
 	After string
-	// Walked says that every page was passed, and Again are those of them
+	// Walked says that every task was passed, and Again are those of them
 	// that failed and are to be looked at again. Last says that this is
-	// the last look at any page.
+	// the last look at any.
 	Walked bool
 	Again  []string
 	Last   bool
 	// PassedAt is when a page was last passed, or when they were first
 	// due.
 	PassedAt time.Time
-	// Leaving are, by page, who gave the tasks that were about to be
-	// taken from a deleted seat when a process stopped.
-	Leaving map[string]grn.GRN
 }
 
 // MaxTaskLooks is how often a page that fails is looked at, which takes
@@ -53,31 +51,24 @@ type Past struct {
 	Again bool
 }
 
-// maxPagesTold is how many pages one message names.
-const maxPagesTold = 100
+// maxTasksTold is how many tasks one message names.
+const maxTasksTold = 100
 
 const (
-	tasksStayed = "Tasks that you or a bot of yours gave stay with this seat. A bot came to the seat, but whoever " +
-		"confirmed it may not share their pages with it, or the pages could not be changed. Share each page with the bot, or give its task to somebody else."
-	tasksLeft = "Tasks that you or a bot of yours gave are with nobody now. The seat they were given to was deleted, " +
-		"and whoever deleted it may not share their pages with you, or the pages could not be changed."
+	tasksStayed = "Tasks that you or a bot of yours gave stay with this seat. A bot came to the seat, but they " +
+		"could not be given to it. Give each to somebody else."
 )
 
-// Told is what a member is told of the tasks of pages, theirs or their
-// bot's, that did not go where t has them go. A page is named by its ID,
-// as its reader may not read it any more (ADR-0379).
-func (t *Tasks) Told(pages []string) string {
+// Told is what a member is told of the tasks of ids, theirs or their
+// bot's, that a bot that came to the seat was not given. A task is named
+// by its ID, as its reader may not read it any more (ADR-0379).
+func (t *Tasks) Told(ids []string) string {
 	var out strings.Builder
-	out.WriteString(tasksStayed)
-	if t.To.IsZero() {
-		out.Reset()
-		out.WriteString(tasksLeft)
+	out.WriteString(tasksStayed + "\n\nThe tasks:")
+	for _, id := range ids[:min(len(ids), maxTasksTold)] {
+		out.WriteString("\n- " + id)
 	}
-	out.WriteString("\n\nThe Cowork pages:")
-	for _, page := range pages[:min(len(pages), maxPagesTold)] {
-		out.WriteString("\n- " + page)
-	}
-	if more := len(pages) - maxPagesTold; more > 0 {
+	if more := len(ids) - maxTasksTold; more > 0 {
 		fmt.Fprintf(&out, "\nand %d more.", more)
 	}
 	return out.String()
@@ -89,10 +80,6 @@ type TaskStore interface {
 	// another process goes on where one stopped, or returns nil where
 	// none are due.
 	TakeTasks(ctx context.Context) (*Tasks, error)
-	// TaskLeaving records who gave the task of a page before it is taken
-	// from a deleted seat, for the process that goes on where this one
-	// stops before TaskPast. It returns ErrChanged as TaskPast does.
-	TaskLeaving(ctx context.Context, t *Tasks, page string, giver grn.GRN) error
 	// TaskPast records a page as p has it. It returns ErrChanged where
 	// the tasks are another process's by now, or go elsewhere.
 	TaskPast(ctx context.Context, t *Tasks, p Past) error

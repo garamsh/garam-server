@@ -1873,27 +1873,22 @@ func (q *Queries) TaskPast(ctx context.Context, arg TaskPastParams) (pgtype.UUID
 }
 
 const tasksAgain = `-- name: TasksAgain :many
-SELECT l.page, coalesce(l.giver_grn, '')::text AS giver_grn FROM bot_seat_task_left l WHERE l.seat_grn = $1 AND l.again ORDER BY l.page
+SELECT l.page FROM bot_seat_task_left l WHERE l.seat_grn = $1 AND l.again ORDER BY l.page
 `
 
-type TasksAgainRow struct {
-	Page     pgtype.UUID
-	GiverGrn string
-}
-
-func (q *Queries) TasksAgain(ctx context.Context, seatGrn string) ([]TasksAgainRow, error) {
+func (q *Queries) TasksAgain(ctx context.Context, seatGrn string) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, tasksAgain, seatGrn)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []TasksAgainRow
+	var items []pgtype.UUID
 	for rows.Next() {
-		var i TasksAgainRow
-		if err := rows.Scan(&i.Page, &i.GiverGrn); err != nil {
+		var page pgtype.UUID
+		if err := rows.Scan(&page); err != nil {
 			return nil, err
 		}
-		items = append(items, i)
+		items = append(items, page)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

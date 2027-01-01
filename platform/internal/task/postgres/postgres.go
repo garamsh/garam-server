@@ -436,7 +436,7 @@ func (t onTask) keep(ctx context.Context, by task.Actor, c task.Change, told []s
 		return err
 	}
 	if err := t.q.InsertMove(ctx, db.InsertMoveParams{
-		OrgGrn: t.org(), TaskID: t.id(), ID: uid(id), ByGrn: pgtype.Text{String: by.Writer(), Valid: true},
+		OrgGrn: t.org(), TaskID: t.id(), ID: uid(id), ByGrn: writerOf(by),
 		ErrandID: errandID(by), Said: held, KeyVersion: version,
 	}); err != nil {
 		return pgxerr.Classify(err, "keep a move", nil, nil)
@@ -445,6 +445,11 @@ func (t onTask) keep(ctx context.Context, by task.Actor, c task.Change, told []s
 		return err
 	}
 	return t.changed(ctx, by, parts)
+}
+
+// writerOf is who a write of by's is kept as made by, none for garam.
+func writerOf(by task.Actor) pgtype.Text {
+	return pgtype.Text{String: by.Writer(), Valid: by.Writer() != ""}
 }
 
 // errandID is the errand a write is made in, none for any other.
@@ -465,7 +470,10 @@ func (t onTask) changed(ctx context.Context, by task.Actor, parts []string) erro
 	if by.Under != nil {
 		via = "errand"
 	}
-	writer := pgtype.Text{String: by.Writer(), Valid: true}
+	writer := writerOf(by)
+	if !writer.Valid {
+		via = "garam"
+	}
 	words := []string{task.PartTitle, task.PartText, task.PartDue, task.PartLinks}
 	if !slices.ContainsFunc(parts, func(p string) bool { return !slices.Contains(words, p) }) {
 		merged, err := t.q.MergeChange(ctx, db.MergeChangeParams{

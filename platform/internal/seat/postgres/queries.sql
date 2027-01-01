@@ -344,7 +344,7 @@ WHERE m.seat_grn = (SELECT d.seat_grn FROM bot_seat_task_moves d WHERE d.due_at 
 RETURNING *;
 
 -- name: TasksAgain :many
-SELECT l.page, coalesce(l.giver_grn, '')::text AS giver_grn FROM bot_seat_task_left l WHERE l.seat_grn = @seat_grn AND l.again ORDER BY l.page;
+SELECT l.page FROM bot_seat_task_left l WHERE l.seat_grn = @seat_grn AND l.again ORDER BY l.page;
 
 -- name: TaskPast :one
 UPDATE bot_seat_task_moves SET after_page = CASE WHEN walked THEN after_page ELSE @page END, due_at = now() + @hold::interval, passed_at = now()
