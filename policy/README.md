@@ -168,8 +168,10 @@ it through `garam policy-feed` (#1689, #1888).
 - **A write is refused at once where the service is behind.** The
   platform numbers an organization's changes of who is in what, and says
   by `RecordCarried` up to which of them it told the service, which keeps
-  the highest (`org_carried`, migration 000094). A write names the last
-  one it rests on in `needs_carried`. Where that is over what is kept,
+  the highest (`org_carried`, migration 000015) and answers it where it is
+  over what it is told, for a platform whose database was set back. A
+  write names the last one it rests on in `needs_carried`. Where that is
+  over what is kept,
   the answer is `FAILED_PRECONDITION` with the reason `BEHIND`, under the
   organization's lock and before anything is asked, so no denial is
   recorded and nothing waits (ADR-0473 decision 7).

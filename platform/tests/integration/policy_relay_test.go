@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
@@ -355,6 +356,13 @@ func TestPolicyRelay_Check(t *testing.T) {
 	assert.Equal(t, http.StatusCreated, status, got)
 }
 
+// countOnFromNow has an organization count from what no earlier test had
+// told the policy service of one with its name.
+func countOnFromNow(t *testing.T, p *pgxpool.Pool, org grn.GRN) {
+	t.Helper()
+	execSQL(t, p, `UPDATE org_fences SET marks = (extract(epoch FROM clock_timestamp()) * 1000)::bigint WHERE org_grn = $1`, org.String())
+}
+
 // A write of who lost the right a moment ago is refused as one to be asked
 // for again until the service was told of it, and then as one they may not
 // make. Nobody else's write is held up by it (ADR-0473 decision 7).
@@ -362,9 +370,7 @@ func TestPolicyRelay_ARightThatEndedAndIsNotCarriedWritesNothing(t *testing.T) {
 	ctx := context.Background()
 	s := newRelayStack(t, realRelay)
 	p := s.rp.pool
-	// The service keeps what an earlier test told it of an organization of
-	// this name, whose count began again since.
-	execSQL(t, p, `UPDATE org_fences SET marks = (extract(epoch FROM clock_timestamp()) * 1000)::bigint WHERE org_grn = '`+s.acme.String()+`'`)
+	countOnFromNow(t, p, s.acme)
 	s.rp.deliver(t)
 	bea := grn.New(grn.RootOwner, user.ServiceType, "bea")
 	relay := orgfence.Counted(realRelay(s.rp), orgfencepg.New(p, time.Minute))

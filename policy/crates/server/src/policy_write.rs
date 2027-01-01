@@ -204,12 +204,16 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
                 Ok((org_of(&told.org)?, told.number))
             })
             .collect::<Result<Vec<_>, _>>()?;
-        self.stores()?
+        let ahead = self
+            .stores()?
             .entities
             .record_carried(&orgs)
             .await
-            .map_err(ServiceError::EntityWrite)?;
-        Ok(proto::RecordCarriedResponse {})
+            .map_err(ServiceError::EntityWrite)?
+            .into_iter()
+            .map(|(org, number)| proto::OrgCarried { org, number })
+            .collect();
+        Ok(proto::RecordCarriedResponse { ahead })
     }
 
     /// Takes the organization's lock for a write, and reads what its

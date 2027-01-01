@@ -1,10 +1,11 @@
 -- How far the policy service was told of each organization (ADR-0473
 -- decision 7).
 --
--- What this does to stored rows: a mark that waits to be carried is
--- given since 1, as nobody knows how long it has, so the organization's
--- number is not told until it was carried. The api of before leaves
--- told as it is and settles marks as it did.
+-- What this does to stored rows: each mark is since 1, as nobody knows
+-- how long it has waited, so the organization's number is not told until
+-- it was carried. A call of the function of before that waited for this
+-- migration says no since either, and has the same. The api of before
+-- leaves told as it is and settles marks as it did.
 SET LOCAL lock_timeout = '5s';
 
 -- told is the last number the policy service was told for the
@@ -15,9 +16,7 @@ CREATE INDEX org_fences_untold_idx ON org_fences (org_grn) WHERE told < marks;
 -- since is the number of the first mark of the thing that is not carried
 -- yet, where number is that of the last. It says nothing once the row is
 -- settled.
-ALTER TABLE org_marks ADD COLUMN since bigint;
-UPDATE org_marks SET since = 1 WHERE generation IS NOT NULL;
-ALTER TABLE org_marks ADD CONSTRAINT org_marks_since_check CHECK (generation IS NULL OR since IS NOT NULL);
+ALTER TABLE org_marks ADD COLUMN since bigint NOT NULL DEFAULT 1;
 
 CREATE OR REPLACE FUNCTION policy_outbox_mark(p_type text, p_id text, p_org text) RETURNS void
 LANGUAGE plpgsql VOLATILE AS $$

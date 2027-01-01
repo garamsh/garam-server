@@ -18,27 +18,37 @@ pub async fn carried_on(connection: &mut PgConnection, org: &OrgGrn) -> Result<i
 
 impl EntityStore {
     /// Keeps the number of each organization that is over the one it
-    /// has. It holds no organization's lock: a write that began before
-    /// is refused as behind, and is asked for again.
-    pub async fn record_carried(&self, orgs: &[(OrgGrn, i64)]) -> Result<(), Error> {
+    /// has, and answers those that have a higher one, with it. It holds no
+    /// organization's lock: a write that began before is refused as
+    /// behind, and is asked for again.
+    pub async fn record_carried(
+        &self,
+        orgs: &[(OrgGrn, i64)],
+    ) -> Result<Vec<(String, i64)>, Error> {
         let (names, numbers): (Vec<&str>, Vec<i64>) = orgs
             .iter()
             .map(|(org, number)| (org.as_str(), *number))
             .unzip();
         // Rows are taken in one order, so that two calls do not wait for
         // each other.
-        sqlx::query(
-            "INSERT INTO org_carried AS held (org_grn, number)
-             SELECT org, max(number) FROM unnest($1::text[], $2::bigint[]) AS told (org, number)
-             GROUP BY org ORDER BY org
-             ON CONFLICT (org_grn) DO UPDATE
-             SET number = GREATEST(held.number, EXCLUDED.number)",
+        sqlx::query_as(
+            "WITH told AS (
+                 SELECT org, max(number) AS number
+                 FROM unnest($1::text[], $2::bigint[]) AS told (org, number) GROUP BY org
+             ), kept AS (
+                 INSERT INTO org_carried AS held (org_grn, number)
+                 SELECT org, number FROM told ORDER BY org
+                 ON CONFLICT (org_grn) DO UPDATE
+                 SET number = GREATEST(held.number, EXCLUDED.number)
+                 RETURNING org_grn, number
+             )
+             SELECT kept.org_grn, kept.number FROM kept JOIN told ON told.org = kept.org_grn
+             WHERE kept.number > told.number ORDER BY kept.org_grn",
         )
         .bind(&names)
         .bind(&numbers)
-        .execute(&self.pool)
+        .fetch_all(&self.pool)
         .await
-        .map_err(Error::Store)?;
-        Ok(())
+        .map_err(Error::Store)
     }
 }

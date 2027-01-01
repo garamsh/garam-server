@@ -53,6 +53,8 @@ type Sender interface {
 	// SendCarried says up to which of its numbers the policy service was
 	// told of each organization's changes of who is in what (ADR-0473
 	// decision 7). A number said again, or a lower one, changes nothing.
-	// A policy service of before answers KindUnimplemented.
-	SendCarried(ctx context.Context, orgs []OrgCarried) error
+	// It answers each of them that the service was told a higher number of
+	// before, with that one. A policy service of before answers
+	// KindUnimplemented.
+	SendCarried(ctx context.Context, orgs []OrgCarried) (ahead []OrgCarried, err error)
 }

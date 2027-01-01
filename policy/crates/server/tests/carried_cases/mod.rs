@@ -5,8 +5,9 @@
 use super::*;
 
 impl Platform {
-    /// Says how far the service was told of each organization.
-    async fn carried(&mut self, orgs: &[(&str, i64)]) -> Result<(), Code> {
+    /// Says how far the service was told of each organization, and answers
+    /// those it was told more of before.
+    async fn carried(&mut self, orgs: &[(&str, i64)]) -> Result<Vec<(String, i64)>, Code> {
         let orgs = orgs
             .iter()
             .map(|(org, number)| pb::OrgCarried {
@@ -16,7 +17,11 @@ impl Platform {
             .collect();
         let request = self.request(pb::RecordCarriedRequest { orgs });
         let done = self.grpc.record_carried(request).await;
-        done.map(|_| ()).map_err(|status| status.code())
+        done.map(|answer| {
+            let ahead = answer.into_inner().ahead.into_iter();
+            ahead.map(|held| (held.org, held.number)).collect()
+        })
+        .map_err(|status| status.code())
     }
 
     /// Whether a write of ada's that rests on the change numbered
@@ -120,8 +125,10 @@ async fn how_far_the_service_was_told_never_goes_back_and_is_each_organizations_
     seed(&pool).await;
     let mut service = platform(pool).await;
 
-    service.carried(&[(ACME, 5), (GLOBEX, 9)]).await.unwrap();
-    service.carried(&[(ACME, 3), (ACME, 4)]).await.unwrap();
+    let fresh = service.carried(&[(ACME, 5), (GLOBEX, 9)]).await;
+    assert_eq!(fresh, Ok(Vec::new()));
+    let behind = service.carried(&[(ACME, 3), (GLOBEX, 9), (ACME, 4)]).await;
+    assert_eq!(behind, Ok(vec![(ACME.to_owned(), 5)]));
 
     assert!(service.stores(5, "at-5").await);
     assert!(!service.stores(6, "at-6").await);

@@ -143,18 +143,24 @@ func (s *Sender) Send(
 	return refused, nil
 }
 
-// SendCarried says how far each organization was carried.
-func (s *Sender) SendCarried(ctx context.Context, orgs []policyfeed.OrgCarried) error {
+// SendCarried says how far each organization was carried, and answers those
+// the service has a higher number of.
+func (s *Sender) SendCarried(ctx context.Context, orgs []policyfeed.OrgCarried) ([]policyfeed.OrgCarried, error) {
 	carried := make([]*policyv1.OrgCarried, len(orgs))
 	for i, o := range orgs {
 		carried[i] = &policyv1.OrgCarried{Org: o.Org, Number: o.Number}
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
-	if _, err := s.client.RecordCarried(ctx, &policyv1.RecordCarriedRequest{Orgs: carried}); err != nil {
-		return wrapCall(err, "RecordCarried")
+	answer, err := s.client.RecordCarried(ctx, &policyv1.RecordCarriedRequest{Orgs: carried})
+	if err != nil {
+		return nil, wrapCall(err, "RecordCarried")
 	}
-	return nil
+	ahead := make([]policyfeed.OrgCarried, len(answer.GetAhead()))
+	for i, o := range answer.GetAhead() {
+		ahead[i] = policyfeed.OrgCarried{Org: o.GetOrg(), Number: o.GetNumber()}
+	}
+	return ahead, nil
 }
 
 func change(e policyfeed.Entry, sequence int64) *policyv1.EntityChange {

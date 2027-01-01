@@ -363,7 +363,12 @@ message RecordCarriedRequest {
   repeated OrgCarried orgs = 1;
 }
 
-message RecordCarriedResponse {}
+message RecordCarriedResponse {
+  // ahead names each of those organizations the service was told a higher
+  // number of before, with that number. The platform's count is behind it
+  // where its database was set back, and goes on from there.
+  repeated OrgCarried ahead = 1;
+}
 
 // Role is a role an organization's role link grants.
 enum Role {
