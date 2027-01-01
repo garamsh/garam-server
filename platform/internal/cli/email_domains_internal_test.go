@@ -34,12 +34,13 @@ func TestEmailDomains_IsOffWhereNothingIsSetAndRefusesAPartOfIt(t *testing.T) {
 		set     map[envName]string
 		on      bool
 		refused bool
+		says    string
 	}{
 		"nothing set":            {set: map[envName]string{}},
 		"all set":                {set: whole, on: true},
-		"no region":              {set: with(map[envName]string{envEmailDomainsRegion: ""}), refused: true},
-		"no access key":          {set: with(map[envName]string{envEmailDomainsAccessKeyFile: ""}), refused: true},
-		"no secret key":          {set: with(map[envName]string{envEmailDomainsSecretKeyFile: ""}), refused: true},
+		"no region":              {set: with(map[envName]string{envEmailDomainsRegion: ""}), refused: true, says: "set in part"},
+		"no access key":          {set: with(map[envName]string{envEmailDomainsAccessKeyFile: ""}), refused: true, says: "set in part"},
+		"no secret key":          {set: with(map[envName]string{envEmailDomainsSecretKeyFile: ""}), refused: true, says: "set in part"},
 		"an empty key file":      {set: with(map[envName]string{envEmailDomainsSecretKeyFile: empty}), refused: true},
 		"a limit of none":        {set: with(map[envName]string{envEmailDomainsMaxPending: "0"}), refused: true},
 		"a limit alone":          {set: map[envName]string{envEmailDomainsMaxPending: "5"}, refused: true},
@@ -55,6 +56,9 @@ func TestEmailDomains_IsOffWhereNothingIsSetAndRefusesAPartOfIt(t *testing.T) {
 
 			assert.Equal(t, c.refused, err != nil, "%v", err)
 			assert.Equal(t, c.on, got != nil)
+			if c.says != "" {
+				assert.ErrorContains(t, err, c.says)
+			}
 		})
 	}
 }

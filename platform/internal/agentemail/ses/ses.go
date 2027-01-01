@@ -1,6 +1,6 @@
 // Package ses is the mail service's names over Amazon SES (ADR-0476
-// decision 3). It creates, reads and deletes a domain identity and makes
-// no other call, so its credential needs those three alone.
+// decision 3). It creates, reads and deletes a domain identity and
+// makes no other call, so its credential needs those three alone.
 package ses
 
 import (
@@ -62,14 +62,14 @@ func New(cfg Config) (*Domains, error) {
 	return &Domains{client: sesv2.New(options), receiving: "inbound-smtp." + cfg.Region + ".amazonaws.com"}, nil
 }
 
-// region reports whether given can be a region's name, which becomes part
-// of a host name a person is told to point their email at.
+// region reports whether given can be a region's name, which becomes
+// part of a host name a person is told to point their email at.
 func region(given string) bool {
 	return given != "" && strings.Trim(given, "abcdefghijklmnopqrstuvwxyz0123456789-") == ""
 }
 
-// identity refuses an address: the service would take one for an identity
-// of its own and write to it.
+// identity refuses an address: the service would take one for an
+// identity of its own and write to it.
 func identity(name string) (*string, error) {
 	if name == "" || strings.Contains(name, "@") {
 		return nil, errorx.New(errorx.KindInvalidArgument, "ses: a domain name is required")

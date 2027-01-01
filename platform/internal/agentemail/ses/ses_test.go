@@ -12,19 +12,21 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
-	"github.com/garamsh/garam-server/platform/internal/agentemail/domains/ses"
+	"github.com/garamsh/garam-server/platform/internal/agentemail/ses"
 	"github.com/garamsh/garam-server/platform/tests/emaildomains"
 	"github.com/garamsh/garam/lib/errorx"
 )
 
-// fake is the service's three operations on identities. Anything else is
-// refused, as a credential of those three would have it.
+// fake is the service's three operations on identities. Anything else
+// is refused, as a credential of those three would have it.
 type fake struct {
 	mu     sync.Mutex
 	names  map[string]bool // whether its keys were seen
 	zone   string
 	broken bool
-	signed []string // what each request was signed with
+	// unsigned leaves a verified name's keys unseen.
+	unsigned bool
+	signed   []string // what each request was signed with
 }
 
 func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -71,7 +73,7 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			refuse(http.StatusNotFound, "NotFoundException")
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"VerifiedForSendingStatus": seen, "DkimAttributes": dkim(name, seen)})
+		_ = json.NewEncoder(w).Encode(map[string]any{"VerifiedForSendingStatus": seen, "DkimAttributes": dkim(name, seen && !f.unsigned)})
 	case r.Method == http.MethodDelete && one:
 		if _, there := f.names[name]; !there {
 			refuse(http.StatusNotFound, "NotFoundException")
@@ -111,6 +113,18 @@ func TestDomains_SeesANameWhenTheServiceSaysItDoes(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.True(t, seen)
+}
+
+func TestDomains_SeesNoNameWhoseKeysTheServiceHasNot(t *testing.T) {
+	d, f := served(t)
+	_, err := d.Add(t.Context(), "acme.example")
+	require.NoError(t, err)
+	f.names["acme.example"], f.unsigned = true, true
+
+	seen, err := d.Seen(t.Context(), "acme.example")
+
+	require.NoError(t, err)
+	assert.False(t, seen)
 }
 
 func TestDomains_TellsWhatToPointAtTheService(t *testing.T) {
@@ -173,4 +187,14 @@ func TestNew_WantsARegionAndACredential(t *testing.T) {
 		_, err := ses.New(cfg)
 		assert.Error(t, err, "%+v", cfg.Region)
 	}
+}
+
+func TestDomains_SaysItWasNotToldOfAName(t *testing.T) {
+	d, _ := served(t)
+
+	_, read := d.Records(t.Context(), "acme.example")
+	_, looked := d.Seen(t.Context(), "acme.example")
+
+	assert.True(t, errorx.IsKind(read, errorx.KindNotFound), "%v", read)
+	assert.True(t, errorx.IsKind(looked, errorx.KindNotFound), "%v", looked)
 }

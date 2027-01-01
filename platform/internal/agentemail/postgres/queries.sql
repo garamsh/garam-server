@@ -51,8 +51,8 @@ ORDER BY created_at DESC, id LIMIT @most::integer;
 -- name: LiveDomains :many
 SELECT * FROM email_domains WHERE org_grn = $1 AND NOT org_gone AND state <> 'ended' ORDER BY created_at DESC, id;
 
--- HoldConnects has one organization's connectings counted one at a time.
--- name: HoldConnects :exec
+-- HoldConnects has one organization's connectings counted one at a
+-- time. name: HoldConnects :exec
 SELECT pg_advisory_xact_lock(hashtextextended('email connects ' || @org_grn::text, 0));
 
 -- name: PruneConnects :exec

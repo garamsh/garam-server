@@ -41,7 +41,8 @@ func NewService(repo Repository, domains Domains, resolver Resolver, config Conf
 // sweepBatch bounds the rows one Sweep looks at.
 const sweepBatch = 100
 
-// attachWithin bounds what connecting asks of the mail service and the DNS.
+// attachWithin bounds what connecting asks of the mail service and the
+// DNS.
 const attachWithin = 20 * time.Second
 
 // Connect begins a connecting of a name, pending until a look finds

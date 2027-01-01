@@ -12,8 +12,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
-	"github.com/garamsh/garam-server/platform/internal/agentemail/domains/ses"
 	agentemailpg "github.com/garamsh/garam-server/platform/internal/agentemail/postgres"
+	"github.com/garamsh/garam-server/platform/internal/agentemail/ses"
 	"github.com/garamsh/garam/lib/errorx"
 )
 

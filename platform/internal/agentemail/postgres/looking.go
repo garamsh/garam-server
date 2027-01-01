@@ -11,7 +11,8 @@ import (
 const looking = `hashtextextended('email domains look', 0)`
 
 // Looking runs look unless another server of the deployment is looking,
-// so that each domain that is due is looked at once (ADR-0476 decision 4).
+// so that each domain that is due is looked at once (ADR-0476 decision
+// 4).
 func (s *Store) Looking(ctx context.Context, look func(context.Context) error) (err error) {
 	const op = "hold the look at the email domains"
 	conn, err := s.pool.Acquire(ctx)

@@ -300,8 +300,8 @@ func (m meeting) Add(ctx context.Context, name string) (bool, error) {
 	return m.Domains.Add(ctx, name)
 }
 
-// The mail service is asked of two organizations' names at once, and the
-// limit on the deployment holds for them still.
+// The mail service is asked of two organizations' names at once, and
+// the limit on the deployment holds for them still.
 func TestAgentEmail_AsksTheServiceOutsideTheDeploymentsLock(t *testing.T) {
 	w := newEmailWorld(t)
 	var expected sync.WaitGroup
@@ -352,4 +352,32 @@ func TestAgentEmail_ListsDomainsAPageAtATime(t *testing.T) {
 	assert.Equal(t, "one.example", names[2], "the newest first")
 	_, err := w.service.List(t.Context(), w.b, first.ID, 1)
 	assert.ErrorIs(t, err, agentemail.ErrNotFound, "another organization's row")
+}
+
+// bounded keeps how long the last name being added was given.
+type bounded struct {
+	*memory.Domains
+	given *time.Duration
+}
+
+func (b bounded) Add(ctx context.Context, name string) (bool, error) {
+	if until, ok := ctx.Deadline(); ok {
+		*b.given = time.Until(until)
+	}
+	return b.Domains.Add(ctx, name)
+}
+
+// A name's lock and a connection are held while the service is asked,
+// so a caller that waits without end does not hold them so.
+func TestAgentEmail_BoundsWhatItAsksOfTheMailService(t *testing.T) {
+	w := newEmailWorld(t)
+	var given time.Duration
+	service := agentemail.NewService(w.store, bounded{w.domains, &given}, w.dns,
+		agentemail.Config{MaxPending: 1}, func() time.Time { return w.now })
+
+	_, err := service.Connect(context.WithoutCancel(t.Context()), w.a, "a.example", false)
+
+	require.NoError(t, err)
+	assert.Positive(t, given)
+	assert.LessOrEqual(t, given, time.Minute)
 }
