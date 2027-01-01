@@ -118,6 +118,8 @@ fn links(links: Vec<RoleLink>) -> Held {
         links,
         guardrails: vec![],
         permits: vec![],
+        earlier: Default::default(),
+        both: Default::default(),
     })
 }
 
@@ -202,12 +204,16 @@ async fn a_guardrail_scoped_past_what_is_asked_is_left_out() {
             guardrail("eng-alone", ON_ENG_ALONE),
             guardrail("bots", ON_BOTS),
         ],
+        earlier: Default::default(),
+        both: Default::default(),
     });
 
     let in_eng = Held(OrgPolicies {
         links: vec![],
         permits: vec![],
         guardrails: vec![guardrail("in-eng", ON_ENG)],
+        earlier: Default::default(),
+        both: Default::default(),
     });
     let entries = subject_report(&in_eng, LEE).await;
     assert!(entries.is_empty(), "{entries:?}");
@@ -231,6 +237,8 @@ async fn a_guardrail_is_listed_where_it_names_or_reaches_what_is_asked() {
             guardrail("everyone", EVERYONE),
             guardrail("on-lee", ON_LEE),
         ],
+        earlier: Default::default(),
+        both: Default::default(),
     });
 
     let entries = subject_report(&policies, KIM).await;
@@ -246,6 +254,8 @@ async fn a_permit_is_listed_by_its_id_where_its_scope_reaches_what_is_asked() {
         links: vec![],
         guardrails: vec![],
         permits: vec![guardrail("watch-bot", ENG_WATCHES_BOT)],
+        earlier: Default::default(),
+        both: Default::default(),
     });
     let directory = Directory(Engine::load().unwrap());
     let org = OrgGrn::new(ACME);

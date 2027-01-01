@@ -1,7 +1,8 @@
 "use client";
 
-import { Check } from "lucide-react";
-import { useActionState, useState } from "react";
+import { Check, Loader2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useActionState, useEffect, useRef, useState } from "react";
 
 import { FormField } from "@garam/design/components/form-field";
 import { Button } from "@garam/design/ui/button";
@@ -16,9 +17,11 @@ import {
 import { Input } from "@garam/design/ui/input";
 import { LocalTime } from "@/components/local-time";
 import {
+  beginConnection,
   deleteConnection,
   putConnectionAllowList,
   startConnection,
+  type BeginConnectionState,
   type ConnectionWriteState,
   type StartConnectionState,
 } from "@/features/orgs/actions";
@@ -28,6 +31,8 @@ import type { Locale } from "@/lib/locale";
 import { slugFromGrn } from "@/lib/grn";
 import { useTranslator } from "@/lib/messages/locale-context";
 import { refuseUnsent } from "@/lib/unsent-action";
+
+import { onConnectEnd } from "./connect-result";
 
 const idleStart: StartConnectionState = { status: "idle" };
 const idleWrite: ConnectionWriteState = { status: "idle" };
@@ -78,6 +83,9 @@ export function ConnectionDetails({
           {provider && <ConnectDialog org={org} provider={provider} another />}
           <Disconnect org={org} name={connection.name} />
         </div>
+      )}
+      {provider?.personOnly && (
+        <p className="text-muted-foreground">{t("connections.personOnly")}</p>
       )}
       {lapsed && (
         <p className="text-muted-foreground">
@@ -308,9 +316,10 @@ function Disconnect({ org, name }: { org: string; name: string }) {
 }
 
 /**
- * Connects a service under a name, through the service's consent. The
- * name offered is the service's own, save for another account of one
- * already connected.
+ * Connects a service under a name, through the service's consent, in a
+ * tab of its own so that this one says how it goes. The name offered is
+ * the service's own, save for another account of one already
+ * connected.
  */
 export function ConnectDialog({
   org,
@@ -345,30 +354,83 @@ export function ConnectDialog({
           org={org}
           provider={provider}
           defaultName={another ? "" : provider.id}
-          onCancel={() => setOpen(false)}
+          onClose={() => setOpen(false)}
         />
       </DialogContent>
     </Dialog>
   );
 }
 
+const idleBegin: BeginConnectionState = { status: "idle" };
+
+// The tab a consent page opens in. A tab the browser did not open leaves
+// nothing to follow: the waiting dialog offers a press of its own.
+function openBeside(url = ""): Window | null {
+  const beside = window.open(url, "_blank");
+  // The service's page gets no handle on this one.
+  if (beside) beside.opener = null;
+  return beside;
+}
+
 function ConnectForm({
   org,
   provider,
   defaultName,
-  onCancel,
+  onClose,
 }: {
   org: string;
   provider: ConnectionProvider;
   defaultName: string;
-  onCancel: () => void;
+  onClose: () => void;
 }) {
   const t = useTranslator();
+  const router = useRouter();
+  const beside = useRef<Window | null>(null);
   const [state, formAction, pending] = useActionState(
-    refuseUnsent(startConnection),
-    idleStart,
+    refuseUnsent(beginConnection),
+    idleBegin,
   );
   const hydrated = useHydrated();
+  const [name, setName] = useState(defaultName);
+  const [ended, setEnded] = useState<"denied" | "failed">();
+  const waiting = state.status === "consent" && ended === undefined;
+  const asked = name.trim();
+
+  // The tab the press opened goes to the consent page, or is closed
+  // where garam answered none.
+  useEffect(() => {
+    if (state.status === "consent") {
+      if (beside.current) beside.current.location.href = state.url;
+    } else if (state.status !== "idle") {
+      beside.current?.close();
+    }
+  }, [state]);
+
+  useEffect(() => {
+    if (state.status !== "consent") return;
+    return onConnectEnd((said) => {
+      if (said.org !== org || said.name !== asked) return;
+      if (said.result === "connected") {
+        onClose();
+        router.refresh();
+      } else {
+        setEnded(said.result);
+      }
+    });
+  }, [state.status, org, asked, onClose, router]);
+
+  const submit = () => {
+    // Opened on the press itself, which a browser asks of a new tab.
+    beside.current = openBeside();
+    setEnded(undefined);
+  };
+  const title = (
+    <DialogHeader>
+      <DialogTitle>
+        {t("connections.connectNamed", { name: provider.displayName })}
+      </DialogTitle>
+    </DialogHeader>
+  );
   const error =
     state.status === "invalid"
       ? t("connections.invalid")
@@ -376,37 +438,65 @@ function ConnectForm({
         ? state.message
         : undefined;
   return (
-    <form action={formAction} className="flex flex-col gap-4">
-      <DialogHeader>
-        <DialogTitle>
-          {t("connections.connectNamed", { name: provider.displayName })}
-        </DialogTitle>
-      </DialogHeader>
+    <form action={formAction} onSubmit={submit} className="flex flex-col gap-4">
+      {title}
       <input type="hidden" name="org" value={org} />
       <input type="hidden" name="provider" value={provider.id} />
-      <FormField
-        label={t("connections.name")}
-        hint={t("connections.nameHint")}
-        error={error}
-      >
-        {(control) => (
-          <Input
-            {...control}
-            name="name"
-            defaultValue={defaultName}
-            autoComplete="off"
-            required
-            disabled={!hydrated}
-          />
-        )}
-      </FormField>
+      {state.status === "consent" ? (
+        <input type="hidden" name="name" value={asked} />
+      ) : (
+        <FormField
+          label={t("connections.name")}
+          hint={t("connections.nameHint")}
+          error={error}
+        >
+          {(control) => (
+            <Input
+              {...control}
+              name="name"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              autoComplete="off"
+              required
+              disabled={!hydrated}
+            />
+          )}
+        </FormField>
+      )}
+      {state.status === "consent" &&
+        (ended ? (
+          <p role="alert">
+            {t(`connections.ended.${ended}`, { name: provider.displayName })}
+          </p>
+        ) : (
+          <>
+            <p>{t("connections.signIn", { name: provider.displayName })}</p>
+            <p
+              role="status"
+              className="flex items-center gap-2 text-muted-foreground"
+            >
+              <Loader2 aria-hidden className="size-4 animate-spin" />
+              {t("connections.waiting", { name: provider.displayName })}
+            </p>
+          </>
+        ))}
       <DialogFooter>
-        <Button type="button" variant="outline" onClick={onCancel}>
-          {t("shared.cancel")}
+        <Button type="button" variant="outline" onClick={onClose}>
+          {ended ? t("connections.close") : t("shared.cancel")}
         </Button>
-        <Button type="submit" disabled={!hydrated || pending}>
-          {pending ? t("connections.connecting") : t("connections.connect")}
-        </Button>
+        {waiting ? (
+          <Button type="button" onClick={() => openBeside(state.url)}>
+            {t("connections.openAgain", { name: provider.displayName })}
+          </Button>
+        ) : (
+          <Button type="submit" disabled={!hydrated || pending}>
+            {pending
+              ? t("connections.connecting")
+              : ended
+                ? t("connections.tryAgain")
+                : t("connections.connect")}
+          </Button>
+        )}
       </DialogFooter>
     </form>
   );

@@ -17,6 +17,7 @@ type Params = {
     register?: string;
     connection?: string;
     result?: string;
+    reason?: string;
   }>;
 };
 
@@ -27,11 +28,11 @@ type Params = {
  * The groups' identifiers are what an old address points at.
  */
 export default async function ConnectorsPage({ params, searchParams }: Params) {
-  const [{ org }, { connect, register, connection, result }] =
+  const [{ org }, { connect, register, connection, result, reason }] =
     await Promise.all([params, searchParams]);
   const t = translator(await readLocale());
   const [services, clusters] = await Promise.all([
-    ServiceGroup({ org, connection, result }),
+    ServiceGroup({ org, connection, result, reason }),
     ClusterGroup({ org, connect, register }),
   ]);
   return (

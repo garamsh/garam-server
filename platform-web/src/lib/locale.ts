@@ -16,7 +16,7 @@ export function isLocale(value: string | null | undefined): value is Locale {
 // The garam console's screens: what an organization's administrator
 // manages. Every other screen is the app's.
 const CONSOLE_SCREEN =
-  /^\/console\/orgs\/[^/?]+\/(members|people|permissions|audit|teams|agents|registered-bots|projects|connectors|skills|products|settings)(?=$|[/?])/;
+  /^\/console\/orgs\/[^/?]+\/(members|people|permissions|audit|teams|work|agents|registered-bots|projects|connectors|skills|products|settings)(?=$|[/?])/;
 
 /** Whether an address is one of the garam console's screens. */
 export function isConsoleScreen(path: string | null | undefined): boolean {

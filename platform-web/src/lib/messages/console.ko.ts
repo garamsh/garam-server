@@ -318,6 +318,7 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
   "console.menu.teams": "팀",
   "console.menu.permissions": "권한",
   "console.menu.access": "접근 기록",
+  "console.menu.work": "일",
   "console.menu.clusterBots": "클러스터 봇",
   "console.menu.skills": "스킬",
   "console.menu.connectors": "커넥터",

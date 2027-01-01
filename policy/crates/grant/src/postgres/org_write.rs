@@ -589,8 +589,8 @@ async fn insert_version(
     created_by: &str,
 ) -> Result<(), Error> {
     sqlx::query(
-        "INSERT INTO policy_versions (policy_grn, version, body, created_by)
-         VALUES ($1, $2, $3, $4)",
+        "INSERT INTO policy_versions (policy_grn, version, body, created_by, divided)
+         VALUES ($1, $2, $3, $4, true)",
     )
     .bind(grn)
     .bind(version)

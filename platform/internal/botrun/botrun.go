@@ -172,6 +172,8 @@ type Holder interface {
 	// run. An After that is still open is ended as cut off. ErrTooMany
 	// is one past MaxOpen.
 	Begin(ctx context.Context, b Beginning) (Standing, error)
+	// Askers answers who asked in the run id, in no order.
+	Askers(ctx context.Context, id string) ([]string, error)
 	// Mark raises the mark of the run id, which outside words are about
 	// to come into. ErrOver is a run that ended.
 	Mark(ctx context.Context, id string) error

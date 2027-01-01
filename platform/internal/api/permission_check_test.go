@@ -60,11 +60,11 @@ func TestCheckPermissions_DeniesAnActionGaramDoesNotDefine(t *testing.T) {
 	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
 	slug := createOrg(t, f, owner, "acme")
 	subject := grn.New("root", user.ServiceType, "owner-sub")
-	f.permit(permission{subject, "iam:org.frobnicate"}, permission{subject, org.ActionOrgUpdate})
+	f.permit(permission{subject, "iam:org.frobnicate"}, permission{subject, org.ActionOrgEdit})
 
 	rec := f.do(t, "POST", "/orgs/"+slug+"/permission-checks", checksBody(t,
 		apigen.PermissionCheck{Action: "iam:org.frobnicate"},
-		apigen.PermissionCheck{Action: org.ActionOrgUpdate},
+		apigen.PermissionCheck{Action: org.ActionOrgEdit},
 	), owner)
 
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -365,7 +365,7 @@ func TestCheckPermissions_AsksWhatCheckDecidesInOneBatch(t *testing.T) {
 	assert.Equal(t, int64(1), int64(f.batches.Load()-before), "one batch")
 	subject := userGRNOf("owner-sub")
 	assert.Equal(t, []policydecision.Question{
-		{Subject: subject, Action: org.ActionOrgDelete, Resource: orgGRNOf(slug), Probe: true},
+		{Subject: subject, Action: org.ActionOrgDelete, Resource: orgGRNOf(slug), Probe: true, WithoutPermits: true},
 		{Subject: subject, Action: org.ActionPermitWrite, Resource: orgGRNOf(slug), Probe: true, WithoutPermits: true},
 		{Subject: subject, Action: org.ActionGroupUpdate, Resource: grn.New(slug, org.ServiceTypeGroup, "eng"), Probe: true},
 	}, asked)
@@ -510,7 +510,7 @@ func TestCheckPermissions_FailsWholeWhenTheEngineCannotDecide(t *testing.T) {
 	slug := createOrg(t, f, owner, "acme")
 	failing := true
 	f.answers(func(q policydecision.Question) (bool, error) {
-		if failing && q.Action == org.ActionOrgUpdate {
+		if failing && q.Action == org.ActionPluginManage {
 			return false, errorx.New(errorx.KindUnavailable, "engine unreachable")
 		}
 		return true, nil

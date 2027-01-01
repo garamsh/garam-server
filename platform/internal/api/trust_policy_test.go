@@ -61,7 +61,7 @@ func TestTrustPolicy_IsKeptByAnAdministratorAndShownWithWhatClustersReport(t *te
 
 	store := &memTrustPolicies{kept: map[string]bot.TrustPolicy{}}
 	f.server.WithTrustPolicies(store)
-	f.permit(permission{userGRNOf("owner-sub"), org.ActionOrgUpdate}, permission{userGRNOf("owner-sub"), org.ActionOrgRead})
+	f.permit(permission{userGRNOf("owner-sub"), org.ActionTrustPolicyManage}, permission{userGRNOf("owner-sub"), org.ActionOrgRead})
 	other := f.sessionCookieFor(t, "other-sub", "Other")
 
 	rec := f.do(t, "GET", path, "", owner)

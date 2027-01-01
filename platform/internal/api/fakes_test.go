@@ -1263,6 +1263,18 @@ func (s *fakeBotStore) Create(_ context.Context, a *bot.Bot) error {
 	return nil
 }
 
+// ListOwn answers the bots a test created, as an operator's.
+func (s *fakeBotStore) ListOwn(ctx context.Context, orgGRN grn.GRN, only string, f listfilter.Filter) ([]bot.Own, error) {
+	all, err := s.ListByOrg(ctx, orgGRN, f)
+	var out []bot.Own
+	for _, b := range all {
+		if only == "" || only == b.GRN.String() {
+			out = append(out, bot.Own{GRN: b.GRN, ProvisioningState: b.ProvisioningState, RuntimeState: b.RuntimeState})
+		}
+	}
+	return out, err
+}
+
 func (s *fakeBotStore) Get(_ context.Context, g grn.GRN) (*bot.Bot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -2487,6 +2499,8 @@ func newFakeReports(records *fakeAppStore) *fakeReports {
 type fakePolicies struct {
 	policyrelay.Service
 	mu sync.Mutex
+	// naming is what Naming answers, whoever is asked about.
+	naming []policyrelay.Named
 	// created holds each policy's write and body; active the
 	// identifiers activated.
 	created map[string]policyrelay.Body
@@ -2501,6 +2515,15 @@ type fakePolicies struct {
 	purgeFailAt int
 	// named is each write and purge with the change it was part of.
 	named []string
+	// guardrail is what CheckMembership answers.
+	guardrail error
+}
+
+// CheckMembership implements policyrelay.Service.
+func (p *fakePolicies) CheckMembership(context.Context, policyrelay.Write, []policyfeed.Entry) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.guardrail
 }
 
 func (p *fakePolicies) Create(ctx context.Context, w policyrelay.Write, _ string, body policyrelay.Body) error {
@@ -2593,6 +2616,12 @@ func (p *fakePolicies) List(context.Context, grn.GRN, grn.GRN) ([]policyrelay.Po
 
 // isActive reports whether the policy id names stands and was
 // activated.
+func (p *fakePolicies) Naming(context.Context, grn.GRN, grn.GRN) ([]policyrelay.Named, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.naming, nil
+}
+
 func (p *fakePolicies) isActive(id string) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()

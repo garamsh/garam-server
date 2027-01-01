@@ -44,7 +44,9 @@ import (
 	relaygrpc "github.com/garamsh/garam-server/platform/internal/policyrelay/grpc"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
+	"github.com/garamsh/garam-server/platform/internal/seal"
 	seatpg "github.com/garamsh/garam-server/platform/internal/seat/postgres"
+	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	teammailpg "github.com/garamsh/garam-server/platform/internal/teammail/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -68,12 +70,18 @@ type accessWorld struct {
 	rp   *realPolicy
 	eng  grn.GRN
 	bot  registration.Bot
+	// tasks is the server's store of tasks.
+	tasks *taskpg.Store
 	// issuer signs the delegated tokens of ada's desktop, which asks as
 	// the bot ada registered.
 	issuer *identity.Issuer
 	// srv answers the calls, and does what a server does on its own only
 	// where a test starts it.
 	srv *api.Server
+	// stopDelivery stops the loop that delivers to the policy service,
+	// for a test of what holds before a change is delivered. From then
+	// on rp.deliver alone delivers.
+	stopDelivery func()
 }
 
 func newAccessWorld(t *testing.T) *accessWorld {
@@ -114,14 +122,17 @@ func newAccessWorld(t *testing.T) *accessWorld {
 	loop, stop := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() { defer close(done); _ = svc.Run(loop) }()
-	t.Cleanup(func() { stop(); <-done })
+	w.stopDelivery = func() { stop(); <-done }
+	t.Cleanup(w.stopDelivery)
 	gate := policyfeed.NewGate(rp.store, svc, 10*time.Second)
 
 	documents := documentpg.New(p, yjsEngine(t), spaceKeys(t)).WithFiles(filesIn(memory.New()))
 	w.store, w.acme = documents, acme
+	tasks := taskpg.New(documents.Scoped(seal.Tasks))
+	w.tasks = tasks
 	issuer, err := identity.NewIssuer(delegatedIdentifier, delegatedKey(t), deskOrStored{deskSessions{owner: w.user("ada")}, sessions}, nil,
 		identity.WithDPoP(dpop.NewVerifier(dpoptest.NewStore(nil), nil)),
-		identity.WithBotOwners(regs, orgs, botrecordpg.New(p)), identity.WithErrands(documents), identity.WithDevices(apppg.New(p)),
+		identity.WithBotOwners(regs, orgs, botrecordpg.New(p)), identity.WithErrands(documents), identity.WithTaskErrands(tasks), identity.WithDevices(apppg.New(p)),
 		identity.WithPlacedBots(botpg.New(p)), identity.WithRuns(botrunpg.New(p)))
 	require.NoError(t, err)
 	w.issuer = issuer
@@ -138,6 +149,7 @@ func newAccessWorld(t *testing.T) *accessWorld {
 		WithMemberships(feedpg.NewStore(p)).
 		WithOrgEvents(orgeventpg.New(p, keySpace(t, p))).
 		WithCowork(documents).
+		WithTasks(tasks).
 		WithSkills(documents).
 		WithContacts(contact.NewService(contactpg.New(p)), nil).
 		WithTeamMail(teammail.NewService(teammailpg.New(p, keySpace(t, p)))).

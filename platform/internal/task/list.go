@@ -25,9 +25,9 @@ func (a Place) Compare(b Place) int {
 }
 
 // OpenPlace is where an open task that last moved at moved stands in
-// who's list.
-func (h Head) OpenPlace(who string, moved time.Time, id string) Place {
-	return Place{Stage: slices.Index(rules.Stages, h.StageFor(who)), At: moved, ID: id}
+// who's list, with its errand in the state e.
+func (h Head) OpenPlace(who string, e rules.ErrandState, moved time.Time, id string) Place {
+	return Place{Stage: slices.Index(rules.Stages, h.ErrandStage(e, who)), At: moved, ID: id}
 }
 
 // Listing is which tasks of an organization are asked for: those that
@@ -55,11 +55,11 @@ type Counts struct {
 }
 
 // Count adds one open task to the counts of who's list, asked where it
-// has an open question who is to answer.
-func (c *Counts) Count(h Head, who string, asked bool) {
-	switch h.StageFor(who) {
+// has an open question who is to answer, with its errand in the state e.
+func (c *Counts) Count(h Head, e rules.ErrandState, who string, asked bool) {
+	switch h.ErrandStage(e, who) {
 	case rules.StageYours:
-		if h.Calls(who, asked) {
+		if h.ErrandCalls(e, who, asked) {
 			c.Yours++
 		}
 	case rules.StageDelivered:
