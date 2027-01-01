@@ -10,9 +10,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/givenwork"
-	"github.com/garamsh/garam-server/platform/internal/message"
-	"github.com/garamsh/garam-server/platform/internal/org"
-	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -52,18 +49,9 @@ func (s *Server) givenTo(bot grn.GRN, holder string, takes *[]string) []chat.Giv
 	return out
 }
 
-// mayGive asks the policy service whether who may now give bot work: a
-// person who may chat with it, and a bot that may message it.
+// mayGive is [givenwork.MayGive] of the server's policy service.
 func (s *Server) mayGive(ctx context.Context, who, bot grn.GRN) (bool, error) {
-	action := org.ActionBotChat
-	if who.ServiceType == "bot" {
-		action = message.ActionSend
-	}
-	d, err := s.decisions.Evaluate(ctx, policydecision.Question{Subject: who, Action: action, Resource: bot})
-	if err != nil {
-		return false, errorx.Wrap(err, "policy decision", errorx.KindUnavailable)
-	}
-	return d.Allowed, nil
+	return givenwork.MayGive(s.decisions)(ctx, who, bot)
 }
 
 // BeginBotChatTurn keeps that a bot's process is about to start on a

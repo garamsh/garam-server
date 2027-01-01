@@ -223,6 +223,12 @@ func serveMachine(cmd *cobra.Command) error {
 		obs.logger.Warn("bot run sweep failed", slog.String("error", err.Error()))
 	})
 
+	// A run is stopped once somebody who asked in it may no longer give
+	// its bot work (ADR-0475 decision 11).
+	go botrun.RunRecheck(ctx, botrunpg.New(pool), givenwork.MayStill(decisions), botrun.Sweep, func(err error) {
+		obs.logger.Warn("asking again who asked for bot runs failed", slog.String("error", err.Error()))
+	})
+
 	// A connector asks this listener for an app connection's token, so
 	// it reads the connections as `serve api` does (garam ADR-0344).
 	connectionKey, err := connectionSealer()

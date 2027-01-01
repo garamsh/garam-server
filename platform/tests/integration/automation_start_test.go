@@ -16,6 +16,7 @@ import (
 	automationpg "github.com/garamsh/garam-server/platform/internal/automation/postgres"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/botrun"
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	botswitchpg "github.com/garamsh/garam-server/platform/internal/botswitch/postgres"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
@@ -298,6 +299,26 @@ func TestAutomationStart_WhatASwitchStopsBeforeItBeginsWaits(t *testing.T) {
 	require.False(t, w.begin(second).Stop)
 	require.NoError(t, w.switches.SetBot(t.Context(), w.org, w.bot, false, w.adaGRN()))
 	assert.Equal(t, 1, w.count(`SELECT count(*) FROM bot_chat_turns WHERE stopped_at IS NOT NULL`), "what began is stopped")
+}
+
+// Who asked is asked about again while it runs, as of every run.
+func TestAutomationTurn_WhatItsMakerMayNoLongerAskForIsEndedAsItBegins(t *testing.T) {
+	w := newDueWorld(t, "duerecheck", botrun.Limits{})
+	w.due("Read the news", time.Minute)
+	w.look()
+	first := w.turn()
+	runs := botrunpg.New(w.pool)
+	require.NoError(t, runs.StopAsked(t.Context(), first.Run))
+	assert.Equal(t, 1, w.count(`SELECT count(*) FROM bot_chat_turns WHERE id = $1 AND completed_at IS NULL AND stopped_at IS NULL AND attempts = 0`, first.ID),
+		"it waits to be weighed as it is handed out")
+	assert.Zero(t, w.count(`SELECT count(*) FROM bot_runs WHERE id = $1`, first.Run))
+
+	second := w.turn()
+	assert.Equal(t, first.ID, second.ID)
+	require.False(t, w.begin(second).Stop)
+	require.NoError(t, runs.StopAsked(t.Context(), second.Run))
+	assert.Equal(t, 1, w.count(`SELECT count(*) FROM bot_chat_turns WHERE id = $1 AND stopped_at IS NOT NULL`, first.ID))
+	assert.Equal(t, 1, w.count(`SELECT count(*) FROM bot_runs WHERE id = $1 AND stop_at IS NOT NULL`, second.Run))
 }
 
 func TestAutomationStart_OneChangedSinceItWasReadIsNotStarted(t *testing.T) {

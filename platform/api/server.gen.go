@@ -19253,6 +19253,9 @@ type ServerInterface interface {
 	// GetBotRun Read one run of a bot. Requires `iam:bot.chat` or `iam:bot.configure` on the bot.
 	// (GET /v1/orgs/{org}/bots/{bot}/runs/{run})
 	GetBotRun(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug, botRunID BotRunID)
+	// RestartBotRun Start work again that was cut off or set aside. Is who asked for it, and requires `iam:bot.chat` on the bot.
+	// (POST /v1/orgs/{org}/bots/{bot}/runs/{run}/restart)
+	RestartBotRun(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug, botRunID BotRunID)
 	// StopBotRun Stop one run of a bot. Is who asked for it, or requires `iam:bot.configure` on the bot.
 	// (POST /v1/orgs/{org}/bots/{bot}/runs/{run}/stop)
 	StopBotRun(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug, botRunID BotRunID)
@@ -26403,6 +26406,50 @@ func (siw *ServerInterfaceWrapper) GetBotRun(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetBotRun(w, r, org, botSlug, botRunID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RestartBotRun operation middleware
+func (siw *ServerInterfaceWrapper) RestartBotRun(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "run" -------------
+	var botRunID BotRunID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "run", r.PathValue("run"), &botRunID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "run", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RestartBotRun(w, r, org, botSlug, botRunID)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -43775,6 +43822,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/runs", wrapper.ListBotRuns)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/runs/{run}", wrapper.GetBotRun)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/runs/{run}/stop", wrapper.StopBotRun)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/runs/{run}/restart", wrapper.RestartBotRun)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/work", wrapper.GetBotWork)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/work", wrapper.UpdateBotWork)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bot-work", wrapper.GetOrgBotWork)

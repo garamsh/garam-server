@@ -14,6 +14,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/account"
 	"github.com/garamsh/garam-server/platform/internal/account/postgres/db"
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	connectionpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
@@ -114,14 +115,37 @@ func (s *Store) Request(ctx context.Context, who grn.GRN) (user.Deletion, []conn
 }
 
 // cutOff suspends who in every organization, ends every sign-in of theirs
-// and of their bots, and takes the connections they made.
+// and of their bots, stops the runs they asked in, and takes the
+// connections they made.
 func cutOff(ctx context.Context, tx pgx.Tx, who grn.GRN) ([]connection.Taken, error) {
 	q := db.New(tx)
 	if err := each(ctx, who.String(), q.SuspendMemberships, q.EndSessionsOf, q.EndDeviceApprovalsOf, q.EndPreviewsOf,
 		q.EndConnectionFlowsOf, q.EndPresenceOf, q.EndBotCredentialsOf); err != nil {
 		return nil, err
 	}
+	if err := stopRunsAskedBy(ctx, tx, who); err != nil {
+		return nil, err
+	}
 	return takeConnections(ctx, tx, who)
+}
+
+// stopRunsAskedBy stops in tx the runs who asked in, in each organization
+// they are a member of (ADR-0475 decision 11).
+func stopRunsAskedBy(ctx context.Context, tx pgx.Tx, who grn.GRN) error {
+	orgs, err := db.New(tx).OrgsOfMember(ctx, who.String())
+	if err != nil {
+		return err
+	}
+	for _, org := range orgs {
+		of, err := grn.Parse(org)
+		if err != nil {
+			return errorx.Wrap(err, "org_members row grn", errorx.KindInternal)
+		}
+		if err := botrunpg.StopAskedBy(ctx, tx, of, who); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Cancel implements account.Store.

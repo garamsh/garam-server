@@ -24,13 +24,7 @@ func StopByThemselves(ctx context.Context, tx pgx.Tx, org, bot grn.GRN) error {
 		return pgxerr.Classify(err, "read the turns that did not begin", nil, nil)
 	}
 	for _, turn := range unbegun {
-		if botrun.Kind(turn.Kind) != botrun.KindGiven {
-			if err := unclaim(ctx, q, turn.ID); err != nil {
-				return err
-			}
-			continue
-		}
-		if err := takeBack(ctx, q, turn.ID); err != nil {
+		if err := waitAgain(ctx, q, botrun.Kind(turn.Kind), turn.ID); err != nil {
 			return err
 		}
 	}
@@ -39,6 +33,16 @@ func StopByThemselves(ctx context.Context, tx pgx.Tx, org, bot grn.GRN) error {
 	}
 	err = q.StopRunsByThemselves(ctx, db.StopRunsByThemselvesParams{OrgGrn: org.String(), BotGrn: oneBot(bot)})
 	return pgxerr.Classify(err, "stop the runs of bots", nil, nil)
+}
+
+// waitAgain has what the turn id of kind is for wait again, which the
+// transaction of q has locked and no process began: the rows of given
+// work, and any other turn itself.
+func waitAgain(ctx context.Context, q *db.Queries, kind botrun.Kind, id pgtype.UUID) error {
+	if kind == botrun.KindGiven {
+		return takeBack(ctx, q, id)
+	}
+	return unclaim(ctx, q, id)
 }
 
 // unclaim has the turn id, which the transaction of q has locked and no

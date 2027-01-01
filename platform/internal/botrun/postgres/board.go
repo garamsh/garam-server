@@ -62,6 +62,7 @@ func shown(row db.ShownRunRow) botrun.Shown {
 	out := botrun.Shown{
 		ID: row.ID.String(), Kind: botrun.Kind(row.Kind), State: botrun.Running, Outside: row.Outside,
 		BegunAt: row.BegunAt.Time, EndedAt: row.EndedAt.Time, Askers: row.Askers, Asked: row.Asked,
+		Restartable: row.Restartable,
 	}
 	if row.Ended.Valid {
 		out.State = row.Ended.String
@@ -99,5 +100,23 @@ func (s *Store) Stop(ctx context.Context, id string) error {
 			return pgxerr.Classify(err, "stop the turn of a bot run", nil, nil)
 		}
 		return pgxerr.Classify(q.TellRunToStop(ctx, run), "stop a bot run", nil, nil)
+	})
+}
+
+// Restart implements botrun.Board.
+func (s *Store) Restart(ctx context.Context, id string) error {
+	run, ok := parse(id)
+	if !ok {
+		return botrun.ErrNotFound
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := Restart(ctx, tx, id); err != nil {
+			return err
+		}
+		has, err := s.q.WithTx(tx).RunHasRows(ctx, run)
+		if err == nil && !has {
+			err = botrun.ErrState
+		}
+		return pgxerr.Classify(err, "start a bot run again", nil, nil)
 	})
 }

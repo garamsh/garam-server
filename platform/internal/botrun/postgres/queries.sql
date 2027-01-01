@@ -217,7 +217,9 @@ WHERE org_grn = @org_grn AND (sqlc.narg('bot_grn')::text IS NULL OR bot_grn = sq
 -- and, of a run nobody's turn began, to who may configure the bot.
 SELECT r.id, r.kind, r.outside, r.begun_at, r.ended_at, r.ended, r.task_id,
     ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = r.id ORDER BY a.who_grn)::text[] AS askers,
-    EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = @who_grn) AS asked
+    EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = @who_grn) AS asked,
+    (r.ended IS NOT NULL AND r.ended IN ('cut_off', 'set_aside') AND r.restarted_at IS NULL
+        AND EXISTS (SELECT 1 FROM bot_run_rows w WHERE w.run_id = r.id))::boolean AS restartable
 FROM bot_runs r
 WHERE r.org_grn = @org_grn AND r.bot_grn = @bot_grn
     AND (r.ended_at IS NULL OR r.ended_at > now() - @kept::interval AND r.ended NOT IN ('not_begun', 'not_chosen'))
@@ -234,7 +236,9 @@ LIMIT @most;
 -- One run as ShownRuns would list it, found by its ID.
 SELECT r.id, r.kind, r.outside, r.begun_at, r.ended_at, r.ended, r.task_id,
     ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = r.id ORDER BY a.who_grn)::text[] AS askers,
-    EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = @who_grn) AS asked
+    EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = @who_grn) AS asked,
+    (r.ended IS NOT NULL AND r.ended IN ('cut_off', 'set_aside') AND r.restarted_at IS NULL
+        AND EXISTS (SELECT 1 FROM bot_run_rows w WHERE w.run_id = r.id))::boolean AS restartable
 FROM bot_runs r
 WHERE r.id = @id AND r.org_grn = @org_grn AND r.bot_grn = @bot_grn
     AND (r.ended_at IS NULL OR r.ended_at > now() - @kept::interval AND r.ended NOT IN ('not_begun', 'not_chosen'))
@@ -284,7 +288,7 @@ WHERE id = @id AND (ended_at IS NULL OR ended = 'cut_off');
 
 -- name: RunForRestart :one
 -- The run, locked, so that two presses start it once.
-SELECT (ended IN ('cut_off', 'set_aside'))::boolean AS may, (restarted_at IS NOT NULL)::boolean AS again
+SELECT coalesce(ended IN ('cut_off', 'set_aside'), false)::boolean AS may, (restarted_at IS NOT NULL)::boolean AS again
 FROM bot_runs WHERE id = @id FOR UPDATE;
 
 -- name: RestartRun :exec
@@ -521,3 +525,34 @@ WHERE (t.org_grn, t.id) IN (
 )
 ORDER BY t.id
 FOR SHARE;
+
+-- name: RunsToRecheck :many
+-- The runs whose askers are asked again: every one that runs and was not
+-- told to stop, but an owner's own, whose bot is on their computer.
+SELECT id, org_grn, bot_grn FROM bot_runs
+WHERE ended_at IS NULL AND stop_at IS NULL AND kind <> 'owner' AND id > @after
+ORDER BY id
+LIMIT @most;
+
+-- name: RunsAskedBy :many
+-- The runs of an organization that who_grn asked in and that were not
+-- told to stop, but an owner's own.
+SELECT r.id FROM bot_runs r JOIN bot_run_askers a ON a.run_id = r.id
+WHERE r.org_grn = @org_grn AND a.who_grn = @who_grn AND r.ended_at IS NULL AND r.stop_at IS NULL AND r.kind <> 'owner'
+ORDER BY r.id;
+
+-- name: TurnToStop :one
+SELECT turn_id FROM bot_runs WHERE id = @id AND ended_at IS NULL AND stop_at IS NULL;
+
+-- name: LockRunToStop :one
+SELECT id FROM bot_runs WHERE id = @id AND ended_at IS NULL AND stop_at IS NULL FOR UPDATE;
+
+-- name: LockTurnToStop :one
+-- The turn of a run, handed out or not.
+SELECT kind, (begun_at IS NOT NULL)::boolean AS begun, (completed_at IS NOT NULL)::boolean AS completed,
+    (stopped_at IS NOT NULL)::boolean AS stopped
+FROM bot_chat_turns WHERE id = @id
+FOR UPDATE;
+
+-- name: RunHasRows :one
+SELECT EXISTS (SELECT 1 FROM bot_run_rows WHERE run_id = @id);

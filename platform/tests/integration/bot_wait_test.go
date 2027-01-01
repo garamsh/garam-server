@@ -14,6 +14,7 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/botrun"
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	"github.com/garamsh/garam-server/platform/internal/botwait"
 	botwaitpg "github.com/garamsh/garam-server/platform/internal/botwait/postgres"
 	"github.com/garamsh/garam-server/platform/internal/chat"
@@ -309,6 +310,16 @@ func TestBotWait_ItIsHeldOrEndedAsWhatStartsByItselfIs(t *testing.T) {
 		second, ok := w.next("")
 		require.True(t, ok)
 		assert.Equal(t, first.ID, second.ID, "what did not begin waits")
+		assert.Equal(t, 1, second.Attempt)
+	})
+	t.Run("who asked is asked about again", func(t *testing.T) {
+		w, _ := due(t, "waitrecheck")
+		first, ok := w.next("")
+		require.True(t, ok)
+		require.NoError(t, botrunpg.New(w.pool).StopAsked(t.Context(), first.Run))
+		second, ok := w.next("")
+		require.True(t, ok)
+		assert.Equal(t, first.ID, second.ID, "it waits to be weighed as it is handed out")
 		assert.Equal(t, 1, second.Attempt)
 	})
 	t.Run("who asked may not", func(t *testing.T) {

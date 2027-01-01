@@ -14,6 +14,9 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/chat"
+	"github.com/garamsh/garam-server/platform/internal/message"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -37,9 +40,36 @@ type Work interface {
 	Active(ctx context.Context, org grn.GRN, who []string) (bool, error)
 }
 
-// May answers whether who may now give bot work: a person who may chat
-// with it, and a bot that may message it.
-type May func(ctx context.Context, who, bot grn.GRN) (bool, error)
+// May answers whether who may now give bot work.
+type May = botrun.May
+
+// MayGive asks the policy service decisions whether who may now give bot
+// work: a person who may chat with it, and a bot that may message it.
+func MayGive(decisions policydecision.Service) May {
+	return mayGive(decisions, false)
+}
+
+// MayStill is MayGive of who asked before, asked again by garam itself:
+// a denial is recorded as nobody's attempt.
+func MayStill(decisions policydecision.Service) May {
+	return mayGive(decisions, true)
+}
+
+func mayGive(decisions policydecision.Service, probe bool) May {
+	return func(ctx context.Context, who, bot grn.GRN) (bool, error) {
+		action := org.ActionBotChat
+		if who.ServiceType == "bot" {
+			action = message.ActionSend
+		}
+		d, err := decisions.Evaluate(ctx, policydecision.Question{
+			Subject: who, Action: action, Resource: bot, Probe: probe,
+		})
+		if err != nil {
+			return false, errorx.Wrap(err, "policy decision", errorx.KindUnavailable)
+		}
+		return d.Allowed, nil
+	}
+}
 
 // Service hands the bots their given work.
 type Service struct {
