@@ -12,7 +12,6 @@ output-options:
     - answerBotEmailSend
     - askForEmailDomain
     - confirmEmailAddress
-    - confirmTask
     - createBotAutomation
     - createBotWait
     - deleteBotAutomation

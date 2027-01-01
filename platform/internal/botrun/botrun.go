@@ -75,6 +75,9 @@ const (
 	// computer runs a turn for each conversation and task its bot is at,
 	// a few at once.
 	MaxOpen = 100
+	// MaxAskers is how many may have asked for one run (garam ADR-0481
+	// decision 8).
+	MaxAskers = 20
 	// StopGrace is how long after it was told to stop a run is over,
 	// whatever its place does (decision 11).
 	StopGrace = 30 * time.Second
