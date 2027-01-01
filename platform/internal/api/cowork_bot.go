@@ -11,6 +11,7 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/outside"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -144,6 +145,9 @@ func (s *Server) GetCoworkMemoryPage(w http.ResponseWriter, r *http.Request, org
 		return
 	}
 	n, err := s.cowork.MemoryNode(r.Context(), c.org, bot, id)
+	if err == nil {
+		err = s.givenOne(r, n.Outside)
+	}
 	if err != nil {
 		writeError(w, err)
 		return
@@ -199,7 +203,7 @@ func (s *Server) wakeForMeeting(ctx context.Context, orgGRN, from grn.GRN, n doc
 		bot.String() == from.String() {
 		return
 	}
-	if _, err := s.registrations.Send(ctx, bot, from, fmt.Sprintf("The meeting, Cowork page %s, starts now.", n.ID)); err != nil {
+	if _, err := s.registrations.Send(outside.ByGaram(ctx), bot, from, fmt.Sprintf("The meeting, Cowork page %s, starts now.", n.ID)); err != nil {
 		slog.WarnContext(ctx, "a bot a meeting calls on was not woken",
 			slog.String("node", n.ID), slog.String("bot", bot.String()), slog.String("error", err.Error()))
 	}

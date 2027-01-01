@@ -26,7 +26,6 @@ const NOT_DRAWN: ReadonlySet<SettingsRowId> = new Set([
   "secrets",
   "updates",
   "daemon",
-  "developer",
   "workspace",
   "automations",
   "stop-switch",

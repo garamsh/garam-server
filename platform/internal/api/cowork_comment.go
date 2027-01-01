@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"slices"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
@@ -256,7 +257,48 @@ func (s *Server) listComments(w http.ResponseWriter, r *http.Request, who commen
 		writeError(w, err)
 		return
 	}
+	if err := s.commentsGiven(r, who, &out); err != nil {
+		writeError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, commentListToAPI(out))
+}
+
+// commentsGiven leaves out of l the comments a run of a bot is not given,
+// and the conversations on words of a page it is not ([asGiven]).
+func (s *Server) commentsGiven(r *http.Request, who commenter, l *document.CommentList) error {
+	if forRun(r) == nil {
+		return nil
+	}
+	marked := map[string]bool{}
+	page := true
+	if who.on.Node != "" {
+		n, err := s.cowork.Node(r.Context(), who.on.Org, who.on.Node)
+		if err != nil {
+			return err
+		}
+		page = n.Outside
+	}
+	ids := []string{}
+	add := func(id string, outside bool) {
+		if _, there := marked[id]; !there {
+			ids = append(ids, id)
+		}
+		marked[id] = marked[id] || outside
+	}
+	for _, c := range l.Comments {
+		add(c.ID, c.Outside)
+	}
+	for _, t := range l.Threads {
+		add(t.First.ID, t.First.Outside || t.Place != nil && page)
+	}
+	kept, err := asGiven(s, r, ids, func(id string) bool { return marked[id] })
+	if err != nil {
+		return err
+	}
+	l.Comments = slices.DeleteFunc(l.Comments, func(c document.Comment) bool { return !slices.Contains(kept, c.ID) })
+	l.Threads = slices.DeleteFunc(l.Threads, func(t document.Thread) bool { return !slices.Contains(kept, t.First.ID) })
+	return nil
 }
 
 // comment asks to read too where the comment is on some words: whether
@@ -292,6 +334,7 @@ func (s *Server) comment(w http.ResponseWriter, r *http.Request, who commenter) 
 		writeError(w, err)
 		return
 	}
+	saysOwn(r)
 	writeJSON(w, http.StatusCreated, commentToAPI(out))
 }
 
@@ -322,6 +365,14 @@ func (s *Server) changeComment(w http.ResponseWriter, r *http.Request, who comme
 	if err != nil {
 		writeError(w, err)
 		return
+	}
+	told, err := s.tellsOf(r, who.who, out.Outside)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if !told {
+		out = document.Comment{ID: out.ID, Thread: out.Thread, Body: words, At: out.At, EditedAt: out.EditedAt, Outside: out.Outside}
 	}
 	writeJSON(w, http.StatusOK, commentToAPI(out))
 }
@@ -367,6 +418,7 @@ func commentDraftFromAPI(in apigen.CoworkCommentDraft) document.CommentDraft {
 func commentToAPI(c document.Comment) apigen.CoworkComment {
 	out := apigen.CoworkComment{
 		Id: c.ID, Thread: optional(c.Thread), Author: c.Author, Name: c.Name, Bot: c.Bot, Body: c.Body, At: c.At, EditedAt: c.EditedAt,
+		Outside: &c.Outside,
 	}
 	if c.On != nil {
 		owner := coworkPerson(c.On.Owner, c.On.OwnerName)

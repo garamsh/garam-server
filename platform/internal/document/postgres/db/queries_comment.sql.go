@@ -92,7 +92,7 @@ func (q *Queries) DeleteComment(ctx context.Context, id pgtype.UUID) error {
 const insertComment = `-- name: InsertComment :one
 INSERT INTO cowork_comments (id, node_id, copy_id, thread_id, author_grn, body, key_version, body_sealed, place, errand_id)
 VALUES ($1, $2, $3, $4, $5, '', $6, $7, $8, $9)
-RETURNING created_at
+RETURNING created_at, coalesce(outside, true)::boolean AS outside
 `
 
 type InsertCommentParams struct {
@@ -107,7 +107,12 @@ type InsertCommentParams struct {
 	ErrandID   pgtype.UUID
 }
 
-func (q *Queries) InsertComment(ctx context.Context, arg InsertCommentParams) (pgtype.Timestamptz, error) {
+type InsertCommentRow struct {
+	CreatedAt pgtype.Timestamptz
+	Outside   bool
+}
+
+func (q *Queries) InsertComment(ctx context.Context, arg InsertCommentParams) (InsertCommentRow, error) {
 	row := q.db.QueryRow(ctx, insertComment,
 		arg.ID,
 		arg.NodeID,
@@ -119,15 +124,15 @@ func (q *Queries) InsertComment(ctx context.Context, arg InsertCommentParams) (p
 		arg.Place,
 		arg.ErrandID,
 	)
-	var created_at pgtype.Timestamptz
-	err := row.Scan(&created_at)
-	return created_at, err
+	var i InsertCommentRow
+	err := row.Scan(&i.CreatedAt, &i.Outside)
+	return i, err
 }
 
 const latestComments = `-- name: LatestComments :many
 SELECT k.id, k.thread_id, k.seq, k.author_grn, coalesce(u.nickname, b.name, e.bot_name, '')::text AS name,
        (b.grn IS NOT NULL OR e.id IS NOT NULL)::boolean AS bot, e.bot_look, coalesce(e.owner_grn, '')::text AS for_grn, coalesce(f.nickname, '')::text AS for_name,
-       k.body, k.body_sealed, NULL::bytea AS place, k.key_version, k.created_at, k.edited_at, k.deleted, k.resolved_by, k.resolved_at,
+       k.body, k.body_sealed, NULL::bytea AS place, k.key_version, coalesce(k.outside, true)::boolean AS outside, k.created_at, k.edited_at, k.deleted, k.resolved_by, k.resolved_at,
        coalesce(ru.nickname, rb.name, '')::text AS resolved_name
 FROM cowork_comments k
 LEFT JOIN users u ON u.grn = k.author_grn
@@ -159,6 +164,7 @@ type LatestCommentsRow struct {
 	BodySealed   []byte
 	Place        []byte
 	KeyVersion   int32
+	Outside      bool
 	CreatedAt    pgtype.Timestamptz
 	EditedAt     pgtype.Timestamptz
 	Deleted      bool
@@ -191,6 +197,7 @@ func (q *Queries) LatestComments(ctx context.Context, arg LatestCommentsParams) 
 			&i.BodySealed,
 			&i.Place,
 			&i.KeyVersion,
+			&i.Outside,
 			&i.CreatedAt,
 			&i.EditedAt,
 			&i.Deleted,
@@ -211,7 +218,7 @@ func (q *Queries) LatestComments(ctx context.Context, arg LatestCommentsParams) 
 const listThreads = `-- name: ListThreads :many
 SELECT k.id, k.thread_id, k.seq, k.author_grn, coalesce(u.nickname, b.name, e.bot_name, '')::text AS name,
        (b.grn IS NOT NULL OR e.id IS NOT NULL)::boolean AS bot, e.bot_look, coalesce(e.owner_grn, '')::text AS for_grn, coalesce(f.nickname, '')::text AS for_name,
-       k.body, k.body_sealed, k.place AS place, k.key_version, k.created_at, k.edited_at, k.deleted, k.resolved_by, k.resolved_at,
+       k.body, k.body_sealed, k.place AS place, k.key_version, coalesce(k.outside, true)::boolean AS outside, k.created_at, k.edited_at, k.deleted, k.resolved_by, k.resolved_at,
        coalesce(ru.nickname, rb.name, '')::text AS resolved_name,
        l.count, l.last_seq, l.last_at
 FROM cowork_comments k
@@ -253,6 +260,7 @@ type ListThreadsRow struct {
 	BodySealed   []byte
 	Place        []byte
 	KeyVersion   int32
+	Outside      bool
 	CreatedAt    pgtype.Timestamptz
 	EditedAt     pgtype.Timestamptz
 	Deleted      bool
@@ -295,6 +303,7 @@ func (q *Queries) ListThreads(ctx context.Context, arg ListThreadsParams) ([]Lis
 			&i.BodySealed,
 			&i.Place,
 			&i.KeyVersion,
+			&i.Outside,
 			&i.CreatedAt,
 			&i.EditedAt,
 			&i.Deleted,
@@ -319,7 +328,7 @@ const lockComment = `-- name: LockComment :one
 
 SELECT k.id, k.thread_id, k.seq, k.author_grn, coalesce(u.nickname, b.name, e.bot_name, '')::text AS name,
        (b.grn IS NOT NULL OR e.id IS NOT NULL)::boolean AS bot, e.bot_look, coalesce(e.owner_grn, '')::text AS for_grn, coalesce(f.nickname, '')::text AS for_name,
-       k.body, k.body_sealed, k.place AS place, k.key_version, k.created_at, k.edited_at, k.deleted, k.resolved_by, k.resolved_at,
+       k.body, k.body_sealed, k.place AS place, k.key_version, coalesce(k.outside, true)::boolean AS outside, k.created_at, k.edited_at, k.deleted, k.resolved_by, k.resolved_at,
        coalesce(ru.nickname, rb.name, '')::text AS resolved_name
 FROM cowork_comments k
 LEFT JOIN users u ON u.grn = k.author_grn
@@ -351,6 +360,7 @@ type LockCommentRow struct {
 	BodySealed   []byte
 	Place        []byte
 	KeyVersion   int32
+	Outside      bool
 	CreatedAt    pgtype.Timestamptz
 	EditedAt     pgtype.Timestamptz
 	Deleted      bool
@@ -378,6 +388,7 @@ func (q *Queries) LockComment(ctx context.Context, arg LockCommentParams) (LockC
 		&i.BodySealed,
 		&i.Place,
 		&i.KeyVersion,
+		&i.Outside,
 		&i.CreatedAt,
 		&i.EditedAt,
 		&i.Deleted,
@@ -409,7 +420,7 @@ func (q *Queries) MoveNodeComments(ctx context.Context, id pgtype.UUID) error {
 const placedComments = `-- name: PlacedComments :many
 SELECT k.id, k.thread_id, k.seq, k.author_grn, coalesce(u.nickname, b.name, e.bot_name, '')::text AS name,
        (b.grn IS NOT NULL OR e.id IS NOT NULL)::boolean AS bot, e.bot_look, coalesce(e.owner_grn, '')::text AS for_grn, coalesce(f.nickname, '')::text AS for_name,
-       k.body, k.body_sealed, k.place AS place, k.key_version, k.created_at, k.edited_at, k.deleted, k.resolved_by, k.resolved_at,
+       k.body, k.body_sealed, k.place AS place, k.key_version, coalesce(k.outside, true)::boolean AS outside, k.created_at, k.edited_at, k.deleted, k.resolved_by, k.resolved_at,
        coalesce(ru.nickname, rb.name, '')::text AS resolved_name
 FROM cowork_comments k
 LEFT JOIN users u ON u.grn = k.author_grn
@@ -436,6 +447,7 @@ type PlacedCommentsRow struct {
 	BodySealed   []byte
 	Place        []byte
 	KeyVersion   int32
+	Outside      bool
 	CreatedAt    pgtype.Timestamptz
 	EditedAt     pgtype.Timestamptz
 	Deleted      bool
@@ -468,6 +480,7 @@ func (q *Queries) PlacedComments(ctx context.Context, page pgtype.UUID) ([]Place
 			&i.BodySealed,
 			&i.Place,
 			&i.KeyVersion,
+			&i.Outside,
 			&i.CreatedAt,
 			&i.EditedAt,
 			&i.Deleted,
@@ -510,7 +523,7 @@ UPDATE cowork_comments
 SET body = '', key_version = $1, body_sealed = $2, place = $3,
     edited_at = CASE WHEN $4::boolean THEN now() ELSE edited_at END, deleted = deleted OR $5::boolean
 WHERE id = $6
-RETURNING edited_at
+RETURNING edited_at, coalesce(outside, true)::boolean AS outside
 `
 
 type SetCommentParams struct {
@@ -522,9 +535,14 @@ type SetCommentParams struct {
 	ID         pgtype.UUID
 }
 
+type SetCommentRow struct {
+	EditedAt pgtype.Timestamptz
+	Outside  bool
+}
+
 // Writes what a comment's row keeps sealed; edited is set where its
 // writer changed it, and deleted where nothing is left but its replies.
-func (q *Queries) SetComment(ctx context.Context, arg SetCommentParams) (pgtype.Timestamptz, error) {
+func (q *Queries) SetComment(ctx context.Context, arg SetCommentParams) (SetCommentRow, error) {
 	row := q.db.QueryRow(ctx, setComment,
 		arg.KeyVersion,
 		arg.BodySealed,
@@ -533,9 +551,9 @@ func (q *Queries) SetComment(ctx context.Context, arg SetCommentParams) (pgtype.
 		arg.Deleted,
 		arg.ID,
 	)
-	var edited_at pgtype.Timestamptz
-	err := row.Scan(&edited_at)
-	return edited_at, err
+	var i SetCommentRow
+	err := row.Scan(&i.EditedAt, &i.Outside)
+	return i, err
 }
 
 const threadAuthors = `-- name: ThreadAuthors :many
@@ -566,7 +584,7 @@ func (q *Queries) ThreadAuthors(ctx context.Context, threadID pgtype.UUID) ([]st
 const threadComments = `-- name: ThreadComments :many
 SELECT k.id, k.thread_id, k.seq, k.author_grn, coalesce(u.nickname, b.name, e.bot_name, '')::text AS name,
        (b.grn IS NOT NULL OR e.id IS NOT NULL)::boolean AS bot, e.bot_look, coalesce(e.owner_grn, '')::text AS for_grn, coalesce(f.nickname, '')::text AS for_name,
-       k.body, k.body_sealed, NULL::bytea AS place, k.key_version, k.created_at, k.edited_at, k.deleted, k.resolved_by, k.resolved_at,
+       k.body, k.body_sealed, NULL::bytea AS place, k.key_version, coalesce(k.outside, true)::boolean AS outside, k.created_at, k.edited_at, k.deleted, k.resolved_by, k.resolved_at,
        coalesce(ru.nickname, rb.name, '')::text AS resolved_name
 FROM cowork_comments k
 LEFT JOIN users u ON u.grn = k.author_grn
@@ -598,6 +616,7 @@ type ThreadCommentsRow struct {
 	BodySealed   []byte
 	Place        []byte
 	KeyVersion   int32
+	Outside      bool
 	CreatedAt    pgtype.Timestamptz
 	EditedAt     pgtype.Timestamptz
 	Deleted      bool
@@ -630,6 +649,7 @@ func (q *Queries) ThreadComments(ctx context.Context, arg ThreadCommentsParams) 
 			&i.BodySealed,
 			&i.Place,
 			&i.KeyVersion,
+			&i.Outside,
 			&i.CreatedAt,
 			&i.EditedAt,
 			&i.Deleted,

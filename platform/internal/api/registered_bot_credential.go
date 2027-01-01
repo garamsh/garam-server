@@ -186,8 +186,16 @@ func (s *Server) ListRegisteredBotMail(w http.ResponseWriter, r *http.Request, o
 		out.Mail, stopped = append(out.Mail, teams...), at
 	}
 	out.Mail, out.NextPageToken = pageOfBotMail(out.Mail, p.Size, stopped)
+	if out.Mail, err = asGiven(s, r, out.Mail, markedMail); err != nil {
+		writeError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, out)
 }
+
+// markedMail reads the mark of mail as it is answered, and none as not
+// known.
+func markedMail(m apigen.BotMail) bool { return m.Outside == nil || *m.Outside }
 
 // TakeRegisteredBotMail marks mail the bot read as taken, completes a
 // message of its mailbox, and has it hold a piece it receives for a

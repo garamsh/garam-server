@@ -147,6 +147,22 @@ pub trait PolicySource: Sync {
     }
 }
 
+impl<P: PolicySource> PolicySource for &P {
+    fn active(&self, org: &OrgGrn) -> impl Future<Output = Result<OrgPolicies, Cause>> + Send {
+        (**self).active(org)
+    }
+
+    fn composed(
+        &self,
+        engine: &Engine,
+        principal: &EntityUid,
+        org: Option<&OrgGrn>,
+        sender: Option<&OrgGrn>,
+    ) -> impl Future<Output = Result<Arc<Policies>, Error>> + Send {
+        (**self).composed(engine, principal, org, sender)
+    }
+}
+
 /// Joins what was read of the organization, and the guardrails of the
 /// sender's, to the system tier.
 fn assemble(
@@ -215,15 +231,15 @@ impl<K: std::hash::Hash + Eq, V: Clone> Read<K, V> {
 /// request, so the next one reads every write answered since. It is made
 /// once every question of the request is gathered: one gathered later
 /// could hold entities newer than these policies.
-pub struct OnePass<'a, P> {
-    source: &'a P,
+pub struct OnePass<P> {
+    source: P,
     active: Read<OrgGrn, OrgPolicies>,
     composed: Read<(Option<OrgGrn>, Option<OrgGrn>, bool), Arc<Policies>>,
 }
 
-impl<'a, P> OnePass<'a, P> {
+impl<P> OnePass<P> {
     /// Reads from `source`.
-    pub fn new(source: &'a P) -> Self {
+    pub fn new(source: P) -> Self {
         Self {
             source,
             active: Read(Mutex::default()),
@@ -232,7 +248,7 @@ impl<'a, P> OnePass<'a, P> {
     }
 }
 
-impl<P: PolicySource> PolicySource for OnePass<'_, P> {
+impl<P: PolicySource> PolicySource for OnePass<P> {
     async fn active(&self, org: &OrgGrn) -> Result<OrgPolicies, Cause> {
         let cell = self.active.cell(org.clone());
         cell.get_or_try_init(|| self.source.active(org))
@@ -255,8 +271,8 @@ impl<P: PolicySource> PolicySource for OnePass<'_, P> {
         self.composed
             .cell(key)
             .get_or_try_init(|| async {
-                let own = Read::held(&self.active, self.source, org).await?;
-                let from = Read::held(&self.active, self.source, sender).await?;
+                let own = Read::held(&self.active, &self.source, org).await?;
+                let from = Read::held(&self.active, &self.source, sender).await?;
                 assemble(engine, principal, own, sender, from)
             })
             .await

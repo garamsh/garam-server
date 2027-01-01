@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/garamsh/garam-server/platform/internal/keyfile"
@@ -35,25 +36,48 @@ type Provider struct {
 	ClientID      string
 	ClientSecret  string
 	Scopes        []string
-	Hosts         []string
-	Header        Header
+	// Hosts are where a gateway sends the token; empty where MCP is set.
+	Hosts  []string
+	Header Header
+	// MCP is the service's MCP server where garam calls it itself, and
+	// then its token is handed to no gateway (ADR-0477 decision 1).
+	MCP *MCPServer
+	// Issuer is what an answer's `iss` is compared with.
+	Issuer string
+	// AccountField names, dot by dot, the member of the token endpoint's
+	// answer that says which account was connected; empty where the
+	// service names none.
+	AccountField string
+	// SameServiceAs are the other entries of the same service.
+	SameServiceAs []string
+}
+
+// MCPServer is a service's MCP server, and the resource its token is
+// for where the service asks for one (RFC 8707).
+type MCPServer struct {
+	URL      string `json:"url"`
+	Resource string `json:"resource,omitempty"`
 }
 
 // providerConfig is a provider as the providers file writes it. The
 // client secret is read from a file of its own, readable by its owner
 // alone, so the providers file holds no secret.
 type providerConfig struct {
-	ID                    string   `json:"id"`
-	DisplayName           string   `json:"displayName"`
-	AuthorizationEndpoint string   `json:"authorizationEndpoint"`
-	TokenEndpoint         string   `json:"tokenEndpoint"`
-	RevocationEndpoint    string   `json:"revocationEndpoint,omitempty"`
-	RegistrationEndpoint  string   `json:"registrationEndpoint,omitempty"`
-	ClientID              string   `json:"clientId,omitempty"`
-	ClientSecretFile      string   `json:"clientSecretFile,omitempty"`
-	Scopes                []string `json:"scopes,omitempty"`
-	Hosts                 []string `json:"hosts"`
-	Header                *Header  `json:"header,omitempty"`
+	ID                    string     `json:"id"`
+	DisplayName           string     `json:"displayName"`
+	AuthorizationEndpoint string     `json:"authorizationEndpoint"`
+	TokenEndpoint         string     `json:"tokenEndpoint"`
+	RevocationEndpoint    string     `json:"revocationEndpoint,omitempty"`
+	RegistrationEndpoint  string     `json:"registrationEndpoint,omitempty"`
+	ClientID              string     `json:"clientId,omitempty"`
+	ClientSecretFile      string     `json:"clientSecretFile,omitempty"`
+	Scopes                []string   `json:"scopes,omitempty"`
+	Hosts                 []string   `json:"hosts,omitempty"`
+	MCPServer             *MCPServer `json:"mcpServer,omitempty"`
+	Header                *Header    `json:"header,omitempty"`
+	Issuer                string     `json:"issuer,omitempty"`
+	AccountField          string     `json:"accountField,omitempty"`
+	SameServiceAs         []string   `json:"sameServiceAs,omitempty"`
 }
 
 // Providers is what the providers file names: where a provider sends
@@ -66,8 +90,9 @@ type Providers struct {
 // LoadProviders reads the providers file at path, JSON of the form
 // {"redirectUrl": "...", "providers": [providerConfig, ...]}. Every
 // endpoint is https; a provider has a client id or a registration
-// endpoint, and at least one host; the header defaults to
-// `Authorization: Bearer`.
+// endpoint, and either an MCP server with an issuer or at least one
+// host, never both; entries of one service name each other; the header
+// defaults to `Authorization: Bearer`.
 func LoadProviders(path string) (Providers, error) {
 	refuse := func(what string) error {
 		return errorx.New(errorx.KindInvalidArgument, "the connection providers file: "+what)
@@ -97,7 +122,8 @@ func LoadProviders(path string) (Providers, error) {
 		seen[c.ID] = true
 		p := Provider{ID: c.ID, DisplayName: c.DisplayName, Authorization: c.AuthorizationEndpoint,
 			Token: c.TokenEndpoint, Revocation: c.RevocationEndpoint, Registration: c.RegistrationEndpoint,
-			ClientID: c.ClientID, Scopes: c.Scopes, Hosts: c.Hosts, Header: Header{Name: "Authorization", Scheme: "Bearer"}}
+			ClientID: c.ClientID, Scopes: c.Scopes, Hosts: c.Hosts, Header: Header{Name: "Authorization", Scheme: "Bearer"},
+			MCP: c.MCPServer, Issuer: c.Issuer, AccountField: c.AccountField, SameServiceAs: c.SameServiceAs}
 		if p.DisplayName == "" {
 			p.DisplayName = p.ID
 		}
@@ -111,8 +137,15 @@ func LoadProviders(path string) (Providers, error) {
 		if p.ClientID == "" && p.Registration == "" {
 			return Providers{}, refuse("the provider " + c.ID + " names neither a clientId nor a registrationEndpoint")
 		}
-		if len(p.Hosts) == 0 || p.Header.Name == "" {
-			return Providers{}, refuse("the provider " + c.ID + " names no host its token is sent to, or a header with no name")
+		if (len(p.Hosts) == 0) == (p.MCP == nil) {
+			return Providers{}, refuse("the provider " + c.ID + " names either hosts its token is sent to or an mcpServer")
+		}
+		if p.Header.Name == "" {
+			return Providers{}, refuse("the provider " + c.ID + " names a header with no name")
+		}
+		if p.MCP != nil && (!isHTTPS(p.MCP.URL) || (p.MCP.Resource != "" && !isResource(p.MCP.Resource)) || p.Issuer == "") {
+			return Providers{}, refuse("the provider " + c.ID + " has an mcpServer, so its url is an absolute https URL, " +
+				"its resource an absolute URI with no fragment, and it names its issuer")
 		}
 		if c.ClientSecretFile != "" {
 			secret, err := keyfile.Read(c.ClientSecretFile)
@@ -123,7 +156,33 @@ func LoadProviders(path string) (Providers, error) {
 		}
 		out.List = append(out.List, p)
 	}
+	if !namedBothWays(out.List) {
+		return Providers{}, refuse("each sameServiceAs names another provider that names it back")
+	}
 	return out, nil
+}
+
+// namedBothWays reports whether every sameServiceAs names another
+// provider of list that names it back.
+func namedBothWays(list []Provider) bool {
+	byID := map[string]Provider{}
+	for _, p := range list {
+		byID[p.ID] = p
+	}
+	for _, p := range list {
+		for _, id := range p.SameServiceAs {
+			if id == p.ID || !slices.Contains(byID[id].SameServiceAs, p.ID) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// isResource reports whether s can name a resource (RFC 8707 §2).
+func isResource(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && u.IsAbs() && u.Fragment == ""
 }
 
 // isHTTPS reports whether s is an absolute https URL with a host.

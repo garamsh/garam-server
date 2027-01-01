@@ -112,6 +112,47 @@ func (q *Queries) DeletePersonalBot(ctx context.Context, arg DeletePersonalBotPa
 	return result.RowsAffected(), nil
 }
 
+const exportSwitchOffs = `-- name: ExportSwitchOffs :many
+SELECT s.bot_grn AS key, json_build_object('bot', s.bot_grn, 'switchedOffAt', s.switched_off_at) AS value
+FROM bot_switch_offs s
+WHERE s.org_grn = $1 AND s.bot_grn > $2::text
+ORDER BY s.bot_grn LIMIT $3
+`
+
+type ExportSwitchOffsParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+type ExportSwitchOffsRow struct {
+	Key   string
+	Value []byte
+}
+
+// What an organization's own file has of these tables, a page at a time:
+// each row as the JSON it is there. Programs read these names
+// (orgexport.FormatVersion).
+func (q *Queries) ExportSwitchOffs(ctx context.Context, arg ExportSwitchOffsParams) ([]ExportSwitchOffsRow, error) {
+	rows, err := q.db.Query(ctx, exportSwitchOffs, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportSwitchOffsRow
+	for rows.Next() {
+		var i ExportSwitchOffsRow
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getBotSwitchOff = `-- name: GetBotSwitchOff :one
 SELECT switched_off_at FROM bot_switch_offs WHERE bot_grn = $1 AND org_grn = $2
 `

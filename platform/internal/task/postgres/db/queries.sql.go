@@ -293,6 +293,36 @@ func (q *Queries) DropFormerReaders(ctx context.Context, arg DropFormerReadersPa
 	return err
 }
 
+const exportTasks = `-- name: ExportTasks :many
+SELECT id FROM tasks WHERE org_grn = $1 AND id > $2 ORDER BY id LIMIT $3
+`
+
+type ExportTasksParams struct {
+	OrgGrn string
+	After  pgtype.UUID
+	Most   int32
+}
+
+func (q *Queries) ExportTasks(ctx context.Context, arg ExportTasksParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, exportTasks, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const firstMove = `-- name: FirstMove :one
 SELECT m.id, m.at, m.said, m.key_version FROM task_moves m
 WHERE m.org_grn = $1 AND m.task_id = $2
@@ -325,7 +355,7 @@ func (q *Queries) FirstMove(ctx context.Context, arg FirstMoveParams) (FirstMove
 }
 
 const getComment = `-- name: GetComment :one
-SELECT id, by_grn, at, edited_at, said, key_version, seq FROM task_comments
+SELECT id, by_grn, at, edited_at, said, key_version, seq, coalesce(outside, true)::boolean AS outside FROM task_comments
 WHERE org_grn = $1 AND task_id = $2 AND id = $3
 `
 
@@ -343,6 +373,7 @@ type GetCommentRow struct {
 	Said       []byte
 	KeyVersion int32
 	Seq        pgtype.Int8
+	Outside    bool
 }
 
 func (q *Queries) GetComment(ctx context.Context, arg GetCommentParams) (GetCommentRow, error) {
@@ -356,12 +387,13 @@ func (q *Queries) GetComment(ctx context.Context, arg GetCommentParams) (GetComm
 		&i.Said,
 		&i.KeyVersion,
 		&i.Seq,
+		&i.Outside,
 	)
 	return i, err
 }
 
 const getComments = `-- name: GetComments :many
-SELECT task_id, id, by_grn, at, edited_at, said, key_version, seq FROM task_comments
+SELECT task_id, id, by_grn, at, edited_at, said, key_version, seq, coalesce(outside, true)::boolean AS outside FROM task_comments
 WHERE org_grn = $1 AND task_id = ANY($2::uuid[]) AND id = ANY($3::uuid[])
 `
 
@@ -380,6 +412,7 @@ type GetCommentsRow struct {
 	Said       []byte
 	KeyVersion int32
 	Seq        pgtype.Int8
+	Outside    bool
 }
 
 func (q *Queries) GetComments(ctx context.Context, arg GetCommentsParams) ([]GetCommentsRow, error) {
@@ -400,6 +433,7 @@ func (q *Queries) GetComments(ctx context.Context, arg GetCommentsParams) ([]Get
 			&i.Said,
 			&i.KeyVersion,
 			&i.Seq,
+			&i.Outside,
 		); err != nil {
 			return nil, err
 		}
@@ -460,7 +494,7 @@ func (q *Queries) GetMoves(ctx context.Context, arg GetMovesParams) ([]GetMovesR
 }
 
 const getTask = `-- name: GetTask :one
-SELECT version, made_at, moved_at, done_at, head, text, key_version FROM tasks
+SELECT version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside FROM tasks
 WHERE org_grn = $1 AND id = $2
 `
 
@@ -477,6 +511,7 @@ type GetTaskRow struct {
 	Head       []byte
 	Text       []byte
 	KeyVersion int32
+	Outside    bool
 }
 
 // One task of a list, which is read at one instant and holds no lock.
@@ -491,13 +526,14 @@ func (q *Queries) GetTask(ctx context.Context, arg GetTaskParams) (GetTaskRow, e
 		&i.Head,
 		&i.Text,
 		&i.KeyVersion,
+		&i.Outside,
 	)
 	return i, err
 }
 
 const getTasks = `-- name: GetTasks :many
 
-SELECT id, version, made_at, moved_at, done_at, head, text, key_version FROM tasks
+SELECT id, version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside FROM tasks
 WHERE org_grn = $1 AND id = ANY($2::uuid[])
 `
 
@@ -515,6 +551,7 @@ type GetTasksRow struct {
 	Head       []byte
 	Text       []byte
 	KeyVersion int32
+	Outside    bool
 }
 
 // The reads of many tasks at once, so that a list asks no more queries
@@ -537,6 +574,7 @@ func (q *Queries) GetTasks(ctx context.Context, arg GetTasksParams) ([]GetTasksR
 			&i.Head,
 			&i.Text,
 			&i.KeyVersion,
+			&i.Outside,
 		); err != nil {
 			return nil, err
 		}
@@ -831,7 +869,7 @@ func (q *Queries) LastMoves(ctx context.Context, arg LastMovesParams) ([]LastMov
 }
 
 const listComments = `-- name: ListComments :many
-SELECT id, by_grn, at, edited_at, said, key_version, seq FROM task_comments
+SELECT id, by_grn, at, edited_at, said, key_version, seq, coalesce(outside, true)::boolean AS outside FROM task_comments
 WHERE org_grn = $1 AND task_id = $2 AND seq > $3::bigint
 ORDER BY seq
 LIMIT $4
@@ -852,6 +890,7 @@ type ListCommentsRow struct {
 	Said       []byte
 	KeyVersion int32
 	Seq        pgtype.Int8
+	Outside    bool
 }
 
 // The first first, from those after the place after, which holds once
@@ -878,6 +917,7 @@ func (q *Queries) ListComments(ctx context.Context, arg ListCommentsParams) ([]L
 			&i.Said,
 			&i.KeyVersion,
 			&i.Seq,
+			&i.Outside,
 		); err != nil {
 			return nil, err
 		}
@@ -1394,7 +1434,8 @@ func (q *Queries) ListOpenHeads(ctx context.Context, arg ListOpenHeadsParams) ([
 
 const listQuestions = `-- name: ListQuestions :many
 SELECT q.task_id, q.id, q.by_grn, q.at, q.withdrawn_at, q.said, q.key_version,
-    a.by_grn AS answer_by, a.at AS answer_at, a.said AS answer_said, a.key_version AS answer_key_version
+    a.by_grn AS answer_by, a.at AS answer_at, a.said AS answer_said, a.key_version AS answer_key_version,
+    coalesce(q.outside, true)::boolean AS outside, coalesce(a.outside, true)::boolean AS answer_outside
 FROM task_questions q
 LEFT JOIN task_answers a ON a.org_grn = q.org_grn AND a.task_id = q.task_id AND a.question_id = q.id
 WHERE q.org_grn = $1 AND q.task_id = ANY($2::uuid[])
@@ -1418,6 +1459,8 @@ type ListQuestionsRow struct {
 	AnswerAt         pgtype.Timestamptz
 	AnswerSaid       []byte
 	AnswerKeyVersion pgtype.Int4
+	Outside          bool
+	AnswerOutside    bool
 }
 
 // Every question of each of the tasks given, the first first.
@@ -1442,6 +1485,8 @@ func (q *Queries) ListQuestions(ctx context.Context, arg ListQuestionsParams) ([
 			&i.AnswerAt,
 			&i.AnswerSaid,
 			&i.AnswerKeyVersion,
+			&i.Outside,
+			&i.AnswerOutside,
 		); err != nil {
 			return nil, err
 		}
@@ -1503,7 +1548,7 @@ func (q *Queries) LockInboxRows(ctx context.Context, arg LockInboxRowsParams) ([
 }
 
 const lockTask = `-- name: LockTask :one
-SELECT version, made_at, moved_at, done_at, head, text, key_version FROM tasks
+SELECT version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside FROM tasks
 WHERE org_grn = $1 AND id = $2 FOR UPDATE
 `
 
@@ -1520,6 +1565,7 @@ type LockTaskRow struct {
 	Head       []byte
 	Text       []byte
 	KeyVersion int32
+	Outside    bool
 }
 
 func (q *Queries) LockTask(ctx context.Context, arg LockTaskParams) (LockTaskRow, error) {
@@ -1533,6 +1579,7 @@ func (q *Queries) LockTask(ctx context.Context, arg LockTaskParams) (LockTaskRow
 		&i.Head,
 		&i.Text,
 		&i.KeyVersion,
+		&i.Outside,
 	)
 	return i, err
 }
@@ -1765,7 +1812,7 @@ func (q *Queries) SeatParty(ctx context.Context, arg SeatPartyParams) (SeatParty
 }
 
 const shareTask = `-- name: ShareTask :one
-SELECT version, made_at, moved_at, done_at, head, text, key_version FROM tasks
+SELECT version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside FROM tasks
 WHERE org_grn = $1 AND id = $2 FOR SHARE
 `
 
@@ -1782,6 +1829,7 @@ type ShareTaskRow struct {
 	Head       []byte
 	Text       []byte
 	KeyVersion int32
+	Outside    bool
 }
 
 // Holds a task as it is while it is read.
@@ -1796,6 +1844,7 @@ func (q *Queries) ShareTask(ctx context.Context, arg ShareTaskParams) (ShareTask
 		&i.Head,
 		&i.Text,
 		&i.KeyVersion,
+		&i.Outside,
 	)
 	return i, err
 }
