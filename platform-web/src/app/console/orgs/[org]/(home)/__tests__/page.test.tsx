@@ -41,35 +41,6 @@ function rows(container: HTMLElement, group: string) {
   return [...container.querySelectorAll(`ul[aria-label="${group}"] a`)];
 }
 
-const PRIYA = { id: "grn:root/iam/user/priya", name: "Priya", bot: false };
-const ME = { id: alice.grn, name: alice.nickname, bot: false };
-const BOT = { id: reportedAgent.grn, name: "Jin", bot: true };
-
-function task(page: string, title: string, over: object = {}) {
-  return {
-    org: "acme",
-    orgName: "Acme",
-    page,
-    title,
-    status: "planned",
-    stage: "yours",
-    assignee: ME,
-    requestedBy: PRIYA,
-    last: {
-      id: "mv",
-      move: "assign",
-      by: PRIYA,
-      at: "2026-12-21T02:00:00Z",
-      status: "planned",
-    },
-    questions: 0,
-    moves: [],
-    ...over,
-  };
-}
-
-const COUNTS = { yours: 0, delivered: 0, doing: 0, waiting: 0, done: 0 };
-
 const NOTES = coworkPage({
   id: "n-notes",
   title: "Read release notes",
@@ -84,6 +55,16 @@ const MEETING = coworkPage({
   },
 });
 
+/** Pages the caller is the assignee of, each due today. */
+const due = (count: number) =>
+  Array.from({ length: count }, (_, i) =>
+    coworkPage({
+      id: `d${i}`,
+      title: `Due ${i}`,
+      properties: { due: "2026-12-21" },
+    }),
+  );
+
 const entries = (pages: unknown[], role: string) => ({
   entries: pages.map((page) => ({ page, roles: [role] })),
 });
@@ -91,7 +72,6 @@ const entries = (pages: unknown[], role: string) => ({
 const BASE = `${API_URL}/v1/orgs/acme`;
 
 function answer({
-  tasks = [] as unknown[],
   cards = [] as unknown[],
   todos = [] as unknown[],
   schedule = [] as unknown[],
@@ -99,9 +79,6 @@ function answer({
   recent = [] as unknown[],
 } = {}) {
   server.use(
-    http.get(`${API_URL}/v1/me/cowork/tasks`, () =>
-      HttpResponse.json({ tasks, counts: COUNTS }),
-    ),
     http.get(`${API_URL}/v1/me/chat-cards`, () => HttpResponse.json({ cards })),
     http.get(`${BASE}/cowork/agenda/assigned`, () =>
       HttpResponse.json(entries(todos, "assignee")),
@@ -155,78 +132,24 @@ describe("Home", () => {
     expect(container.textContent).not.toContain("grn:");
   });
 
-  it("shows what waits for the caller: asked, given, due and met today", async () => {
-    answer({
-      tasks: [
-        task("t-ask", "Fix payment retries", {
-          assignee: ME,
-          requestedBy: ME,
-          questions: 1,
-          last: {
-            id: "mv",
-            move: "ask",
-            by: BOT,
-            at: "2026-12-21T02:00:00Z",
-            status: "waiting",
-          },
-        }),
-        task("t-given", "Check the price list", {
-          due: { start: "2026-12-21" },
-        }),
-      ],
-      todos: [NOTES],
-      schedule: [MEETING],
-    });
-    server.use(
-      http.get(`${BASE}/cowork/pages/t-ask/questions`, () =>
-        HttpResponse.json({
-          questions: [
-            {
-              id: "q1",
-              text: "Which retry interval?",
-              buttons: [],
-              by: BOT,
-              at: "2026-12-21T02:00:00Z",
-              yours: true,
-            },
-          ],
-        }),
-      ),
-    );
+  it("shows what waits for the caller: due and met today", async () => {
+    answer({ todos: [NOTES], schedule: [MEETING] });
     const { container } = await shown();
 
     const turn = rows(container, "Your turn");
-    expect(turn).toHaveLength(4);
-    expect(turn[0]).toHaveTextContent("Which retry interval?");
-    expect(turn[0]).toHaveTextContent("Jin, Fix payment retries");
-    expect(turn[0]).toHaveTextContent("Answer");
-    expect(turn[0]).toHaveAttribute(
-      "href",
-      "/console/inbox?in=acme&open=acme%2Ft-ask",
-    );
-    expect(turn[1]).toHaveTextContent("Check the price list");
-    expect(turn[1]).toHaveTextContent("From Priya, due today");
-    expect(turn[2]).toHaveTextContent("Read release notes");
-    expect(turn[2]).toHaveTextContent("due today");
-    expect(turn[3]).toHaveTextContent("Release meeting");
-    expect(turn[3]).toHaveTextContent("Today 03:20, ");
-    expect(turn[3]).toHaveTextContent("Alice");
-    expect(turn[3]).toHaveTextContent("in 20 minutes");
-    expect(container.querySelector("h2")).toHaveTextContent("Your turn4");
+    expect(turn).toHaveLength(2);
+    expect(turn[0]).toHaveTextContent("Read release notes");
+    expect(turn[0]).toHaveTextContent("due today");
+    expect(turn[1]).toHaveTextContent("Release meeting");
+    expect(turn[1]).toHaveTextContent("Today 03:20, ");
+    expect(turn[1]).toHaveTextContent("Alice");
+    expect(turn[1]).toHaveTextContent("in 20 minutes");
+    expect(container.querySelector("h2")).toHaveTextContent("Your turn2");
   });
 
-  it("leaves out what is another organization's, put off or not the caller's turn", async () => {
+  it("leaves out a question of another organization", async () => {
     answer({
-      tasks: [
-        task("t-other", "Elsewhere", { org: "beta" }),
-        task("n-notes", "Read release notes", {
-          later: "2026-12-30T00:00:00Z",
-        }),
-        task("t-doing", "Under way", { stage: "doing" }),
-        task("t-own", "My own plan", { requestedBy: ME }),
-      ],
       cards: [card("c1", "beta", "Elsewhere too")],
-      todos: [NOTES],
       conversations: [said("Done.", "2026-12-21T02:50:00Z")],
     });
     const { container } = await shown();
@@ -247,9 +170,9 @@ describe("Home", () => {
     );
   });
 
-  it("puts a question before the tasks given, and keeps its row", async () => {
+  it("puts a question before the pages due, and keeps its row", async () => {
     answer({
-      tasks: Array.from({ length: 6 }, (_, i) => task(`t${i}`, `Task ${i}`)),
+      todos: due(6),
       cards: [card("c1", "acme", "May I send this?")],
     });
     const { container } = await shown();
@@ -257,13 +180,11 @@ describe("Home", () => {
     const turn = rows(container, "Your turn");
     expect(turn).toHaveLength(5);
     expect(turn[0]).toHaveTextContent("May I send this?");
-    expect(turn[1]).toHaveTextContent("Task 0");
+    expect(turn[1]).toHaveTextContent("Due 0");
   });
 
   it("counts everything that waits while drawing five", async () => {
-    answer({
-      tasks: Array.from({ length: 7 }, (_, i) => task(`t${i}`, `Task ${i}`)),
-    });
+    answer({ todos: due(7) });
     const { container } = await shown();
 
     expect(rows(container, "Your turn")).toHaveLength(5);
@@ -296,7 +217,7 @@ describe("Home", () => {
 
   it("gives meetings two rows where enough else waits", async () => {
     answer({
-      tasks: Array.from({ length: 4 }, (_, i) => task(`t${i}`, `Task ${i}`)),
+      todos: due(4),
       schedule: [3, 4, 5].map((hour) =>
         coworkPage({
           id: `n-${hour}`,
@@ -309,9 +230,9 @@ describe("Home", () => {
 
     const turn = rows(container, "Your turn");
     expect(turn.map((row) => row.textContent)).toEqual([
-      expect.stringContaining("Task 0"),
-      expect.stringContaining("Task 1"),
-      expect.stringContaining("Task 2"),
+      expect.stringContaining("Due 0"),
+      expect.stringContaining("Due 1"),
+      expect.stringContaining("Due 2"),
       expect.stringContaining("Meeting at 3"),
       expect.stringContaining("Meeting at 4"),
     ]);
@@ -422,9 +343,6 @@ describe("Home", () => {
     answer();
     server.use(
       http.get(`${BASE}/chat`, () => problem(403, "permission_denied", "no")),
-      http.get(`${API_URL}/v1/me/cowork/tasks`, () =>
-        problem(404, "not_found", "no such route"),
-      ),
       http.get(`${API_URL}/v1/me/chat-cards`, () =>
         problem(403, "permission_denied", "no"),
       ),

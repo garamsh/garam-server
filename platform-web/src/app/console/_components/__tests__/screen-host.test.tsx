@@ -8,15 +8,11 @@ import {
   HeldConsole,
 } from "@/app/console/_components/held-account";
 import { KeptScreen } from "@/app/console/_components/last-read";
-import {
-  chatAbout,
-  inboxAbout,
-} from "@/app/console/_components/last-read-about";
+import { chatAbout } from "@/app/console/_components/last-read-about";
 import { loseScreens } from "@/app/console/_components/remembered";
 import { Hosted, ScreenHost } from "@/app/console/_components/screen-host";
 
 import ChatLoading from "../../orgs/[org]/chat/loading";
-import MailLoading from "../../orgs/[org]/mail/loading";
 
 vi.mock("@/features/auth/actions", () => ({ logOut: vi.fn() }));
 vi.mock("@/features/orgs/actions", () => ({
@@ -59,10 +55,8 @@ function Page({
   );
 }
 
-describe.each([
-  ["chat", ChatLoading, chatAbout("acme", undefined, undefined)],
-  ["Inbox", MailLoading, inboxAbout("acme", undefined, undefined)],
-])("the %s screen", (_, Loading, about) => {
+describe("the chat screen", () => {
+  const about = chatAbout("acme", undefined, undefined);
   beforeEach(() => act(() => loseScreens()));
 
   function tree(answer: Promise<string> | null) {
@@ -72,7 +66,7 @@ describe.each([
         <HeldConsole>
           <ScreenHost>
             {answer && (
-              <Suspense fallback={<Loading />}>
+              <Suspense fallback={<ChatLoading />}>
                 <Page answer={answer} about={about} />
               </Suspense>
             )}

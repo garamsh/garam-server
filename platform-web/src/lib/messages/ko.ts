@@ -26,7 +26,6 @@ import { consoleKo } from "./console.ko";
 import { controlKo } from "./control.ko";
 import type { MessageKey } from "./en";
 import { navigationKo } from "./navigation.ko";
-import { orgMailKo } from "./org-mail.ko";
 import { peopleKo } from "./people.ko";
 import { botProfileKo } from "./bot-profile.ko";
 import { chatKo } from "./chat.ko";
@@ -57,7 +56,6 @@ export const ko: Record<MessageKey, string> = {
   ...storeKo,
   ...shellKo,
   ...navigationKo,
-  ...orgMailKo,
   ...botPluginsKo,
   ...botPortsKo,
   ...botScreenKo,
