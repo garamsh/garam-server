@@ -58,7 +58,7 @@ CREATE TABLE connection_calls (
         ('waiting', 'handing', 'done', 'failed', 'unclear', 'denied', 'canceled', 'lapsed', 'ended')),
     reason            text CHECK (reason IN ('stopped', 'chat_deleted', 'task_over', 'bot_gone',
         'asker_gone', 'connection_gone', 'blocked', 'not_handed', 'refused', 'reconnect_needed',
-        'no_answer', 'service_failed')),
+        'no_answer', 'service_failed', 'person_only')),
     -- Goes up with each change of the state, and names what was shown.
     revision          bigint NOT NULL DEFAULT 1,
     -- How often the row was handed to the service, by which an answer
@@ -102,7 +102,9 @@ CREATE TABLE audit_connection_calls (
     allowed_by text,
     outcome    text NOT NULL,
     reason     text,
-    at         timestamptz NOT NULL DEFAULT now()
+    -- When the row was first written, which places it in the log.
+    at         timestamptz NOT NULL DEFAULT now(),
+    changed_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX audit_connection_calls_of_org ON audit_connection_calls (org_grn, at DESC, call_id DESC);
 
@@ -114,7 +116,7 @@ BEGIN
     VALUES (NEW.id, NEW.org_grn, NEW.bot_grn, NEW.run_id, NEW.askers, NEW.connection, NEW.tool,
         false, NEW.allowed_by, NEW.state, NEW.reason)
     ON CONFLICT (call_id) DO UPDATE SET askers = EXCLUDED.askers, allowed_by = EXCLUDED.allowed_by,
-        outcome = EXCLUDED.outcome, reason = EXCLUDED.reason, at = now();
+        outcome = EXCLUDED.outcome, reason = EXCLUDED.reason, changed_at = now();
     RETURN NULL;
 END
 $$;
