@@ -382,6 +382,10 @@ The environment naming the app connections' files in the copy
   value: {{ printf "%s/%s" .connections.dest .root.Values.api.connections.providers | quote }}
 - name: GARAM_CONNECTION_KEY_FILE
   value: {{ printf "%s/%s" .connections.dest .root.Values.api.connections.key | quote }}
+{{- with .root.Values.api.connections.callsPerMinute }}
+- name: GARAM_CONNECTION_CALL_LIMIT
+  value: {{ . | quote }}
+{{- end }}
 {{- end -}}
 
 {{/*

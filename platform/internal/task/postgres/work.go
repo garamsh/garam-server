@@ -93,10 +93,12 @@ func (o ofOrg) named(ctx context.Context, who []string, page []worked) (map[stri
 	for i, w := range page {
 		ids[i] = uuid.MustParse(w.ID)
 	}
-	tasks, err := o.tasks(ctx, who, ids)
+	tasks, err := o.tasks(ctx, who[0], ids)
 	out := make(map[string]*task.State, len(tasks))
 	for _, t := range tasks {
-		out[t.ID] = &t
+		if !slices.ContainsFunc(who, func(one string) bool { return !slices.Contains(t.People, one) }) {
+			out[t.ID] = &t
+		}
 	}
 	return out, err
 }

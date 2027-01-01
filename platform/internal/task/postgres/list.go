@@ -3,7 +3,6 @@ package postgres
 import (
 	"context"
 	"errors"
-	"maps"
 	"slices"
 	"time"
 
@@ -26,6 +25,8 @@ type ofOrg struct {
 	keys seal.PageKeys
 	org  grn.GRN
 }
+
+func (t onTask) of() ofOrg { return ofOrg{q: t.q, keys: t.key.keys, org: t.key.org} }
 
 func (o ofOrg) on(id uuid.UUID) onTask {
 	return onTask{q: o.q, key: taskKey{keys: o.keys, owner: seal.Owner{GRN: o.org.String()}, org: o.org, task: id}}
@@ -50,123 +51,47 @@ func (s *Store) reading(ctx context.Context, org grn.GRN, viewer, what string, f
 }
 
 // tasks reads the tasks of ids, in their order, leaving out those that
-// are not there and those one of viewers is not in. It makes as many
-// statements for one as for a hundred.
-func (o ofOrg) tasks(ctx context.Context, viewers []string, ids []uuid.UUID) ([]task.State, error) {
-	found, err := o.in(ctx, viewers, ids)
-	if err != nil || len(found) == 0 {
-		return []task.State{}, err
+// are not there and those viewer is not in. It asks as many queries for
+// many tasks as for one.
+func (o ofOrg) tasks(ctx context.Context, viewer string, ids []uuid.UUID) ([]task.State, error) {
+	out := make([]task.State, 0, len(ids))
+	if len(ids) == 0 {
+		return out, nil
 	}
-	if err := o.words(ctx, found); err != nil {
-		return nil, err
-	}
-	if err := o.around(ctx, found); err != nil {
-		return nil, err
-	}
-	out := make([]task.State, 0, len(found))
-	for _, id := range ids {
-		if s := found[id]; s != nil {
-			out = append(out, *s)
-		}
-	}
-	return out, nil
-}
-
-// in answers the tasks of ids that all of viewers are in, with who is.
-func (o ofOrg) in(ctx context.Context, viewers []string, ids []uuid.UUID) (map[uuid.UUID]*task.State, error) {
-	rows, err := o.q.PeopleOf(ctx, db.PeopleOfParams{OrgGrn: o.org.String(), Ids: uids(ids)})
+	parts, err := o.parts(ctx, ids)
 	if err != nil {
-		return nil, pgxerr.Classify(err, "read who is in tasks", nil, nil)
+		return nil, err
 	}
-	out := map[uuid.UUID]*task.State{}
-	for _, r := range rows {
-		s := out[r.TaskID.Bytes]
-		if s == nil {
-			s = &task.State{Record: task.Record{Org: o.org, ID: uuid.UUID(r.TaskID.Bytes).String()}}
-			out[r.TaskID.Bytes] = s
+	of := make([]pgtype.UUID, len(ids))
+	for i, id := range ids {
+		of[i] = uid(id)
+	}
+	found, err := o.q.GetTasks(ctx, db.GetTasksParams{OrgGrn: o.org.String(), Ids: of})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read a task", nil, nil)
+	}
+	rows := make(map[uuid.UUID]db.LockTaskRow, len(found))
+	for _, r := range found {
+		rows[r.ID.Bytes] = db.LockTaskRow{
+			Version: r.Version, MadeAt: r.MadeAt, MovedAt: r.MovedAt, DoneAt: r.DoneAt,
+			Head: r.Head, Text: r.Text, KeyVersion: r.KeyVersion, Outside: r.Outside,
 		}
-		if err := addPerson(s, db.TaskPeopleRow{WhoGrn: r.WhoGrn, Reader: r.Reader, OwnerGrn: r.OwnerGrn}); err != nil {
+	}
+	for _, id := range ids {
+		row, there := rows[id]
+		if !there {
+			continue
+		}
+		state, err := o.on(id).assemble(ctx, row, parts[id], viewer)
+		if errors.Is(err, task.ErrNotFound) {
+			continue
+		}
+		if err != nil {
 			return nil, err
 		}
+		out = append(out, state)
 	}
-	maps.DeleteFunc(out, func(_ uuid.UUID, s *task.State) bool {
-		return slices.ContainsFunc(viewers, func(who string) bool { return !slices.Contains(s.People, who) })
-	})
 	return out, nil
-}
-
-// words reads what each of tasks itself says.
-func (o ofOrg) words(ctx context.Context, tasks map[uuid.UUID]*task.State) error {
-	rows, err := o.q.TasksOf(ctx, db.TasksOfParams{OrgGrn: o.org.String(), Ids: uids(slices.Collect(maps.Keys(tasks)))})
-	if err != nil {
-		return pgxerr.Classify(err, "read tasks", nil, nil)
-	}
-	for _, r := range rows {
-		s := tasks[r.ID.Bytes]
-		s.Version, s.MadeAt, s.MovedAt, s.Outside = r.Version, r.MadeAt.Time, r.MovedAt.Time, r.Outside
-		if r.DoneAt.Valid {
-			s.DoneAt = &r.DoneAt.Time
-		}
-		if err := o.on(r.ID.Bytes).words(ctx, s, db.LockTaskRow{KeyVersion: r.KeyVersion, Head: r.Head, Text: r.Text}); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// around reads what stands beside each of tasks: its last move, its
-// questions, its links and how many comments it has.
-func (o ofOrg) around(ctx context.Context, tasks map[uuid.UUID]*task.State) error {
-	org, ids := o.org.String(), uids(slices.Collect(maps.Keys(tasks)))
-	moves, err := o.q.LastMovesOf(ctx, db.LastMovesOfParams{OrgGrn: org, Ids: ids})
-	if err != nil {
-		return pgxerr.Classify(err, "read the last moves of tasks", nil, nil)
-	}
-	for _, r := range moves {
-		last, err := o.on(r.TaskID.Bytes).moved(ctx, db.ListMovesRow{ID: r.ID, ByGrn: r.ByGrn, At: r.At, Said: r.Said, KeyVersion: r.KeyVersion})
-		if err != nil {
-			return err
-		}
-		tasks[r.TaskID.Bytes].Last = last
-	}
-	questions, err := o.q.QuestionsOf(ctx, db.QuestionsOfParams{OrgGrn: org, Ids: ids})
-	if err != nil {
-		return pgxerr.Classify(err, "read the questions of tasks", nil, nil)
-	}
-	for _, r := range questions {
-		asked, err := o.on(r.TaskID.Bytes).asked(ctx, db.ListQuestionsRow{
-			ID: r.ID, ByGrn: r.ByGrn, At: r.At, WithdrawnAt: r.WithdrawnAt, Said: r.Said, KeyVersion: r.KeyVersion,
-			AnswerBy: r.AnswerBy, AnswerAt: r.AnswerAt, AnswerSaid: r.AnswerSaid, AnswerKeyVersion: r.AnswerKeyVersion,
-			Outside: r.Outside, AnswerOutside: r.AnswerOutside,
-		})
-		if err != nil {
-			return err
-		}
-		tasks[r.TaskID.Bytes].Questions = append(tasks[r.TaskID.Bytes].Questions, asked)
-	}
-	links, err := o.q.LinksOf(ctx, db.LinksOfParams{OrgGrn: org, Ids: ids})
-	if err != nil {
-		return pgxerr.Classify(err, "read the links of tasks", nil, nil)
-	}
-	for _, r := range links {
-		tasks[r.TaskID.Bytes].Links = append(tasks[r.TaskID.Bytes].Links, task.Link{Service: r.Service, Target: r.Target, Locator: r.Locator})
-	}
-	comments, err := o.q.CommentsOf(ctx, db.CommentsOfParams{OrgGrn: org, Ids: ids})
-	if err != nil {
-		return pgxerr.Classify(err, "count the comments of tasks", nil, nil)
-	}
-	for _, r := range comments {
-		tasks[r.TaskID.Bytes].Comments = int(r.Comments)
-	}
-	return nil
-}
-
-func uids(ids []uuid.UUID) []pgtype.UUID {
-	out := make([]pgtype.UUID, len(ids))
-	for i, id := range ids {
-		out[i] = uid(id)
-	}
-	return out
 }
 
 // Those implements task.Repository.
@@ -180,7 +105,7 @@ func (s *Store) Those(ctx context.Context, org grn.GRN, viewer string, ids []str
 	var out []task.State
 	err := s.reading(ctx, org, viewer, "read tasks", func(o ofOrg) error {
 		var err error
-		out, err = o.tasks(ctx, []string{viewer}, asked)
+		out, err = o.tasks(ctx, viewer, asked)
 		return err
 	})
 	if err != nil {
@@ -228,7 +153,7 @@ func (s *Store) Linking(ctx context.Context, org grn.GRN, viewer, target string,
 		if err != nil {
 			return pgxerr.Classify(err, "read the tasks that link a thing", nil, nil)
 		}
-		out, err = o.tasks(ctx, []string{viewer}, ids(rows))
+		out, err = o.tasks(ctx, viewer, ids(rows))
 		return err
 	})
 	if err != nil {
@@ -256,7 +181,7 @@ func (s *Store) List(ctx context.Context, org grn.GRN, l task.Listing) (task.Lis
 		if err != nil {
 			return err
 		}
-		if out.Tasks, err = o.tasks(ctx, []string{l.Who}, page); err != nil {
+		if out.Tasks, err = o.tasks(ctx, l.Who, page); err != nil {
 			return err
 		}
 		// A done task stands by when it was done, which its row says.

@@ -109,15 +109,6 @@ LIMIT @most;
 INSERT INTO task_questions (org_grn, task_id, id, by_grn, said, key_version)
 VALUES (@org_grn, @task_id, @id, @by_grn, @said, @key_version);
 
--- name: ListQuestions :many
-SELECT q.id, q.by_grn, q.at, q.withdrawn_at, q.said, q.key_version,
-    a.by_grn AS answer_by, a.at AS answer_at, a.said AS answer_said, a.key_version AS answer_key_version,
-    coalesce(q.outside, true)::boolean AS outside, coalesce(a.outside, true)::boolean AS answer_outside
-FROM task_questions q
-LEFT JOIN task_answers a ON a.org_grn = q.org_grn AND a.task_id = q.task_id AND a.question_id = q.id
-WHERE q.org_grn = @org_grn AND q.task_id = @task_id
-ORDER BY q.seq;
-
 -- name: WithdrawQuestions :exec
 UPDATE task_questions SET withdrawn_at = now()
 WHERE org_grn = @org_grn AND task_id = @task_id AND id = ANY(@ids::uuid[]);
@@ -156,10 +147,6 @@ WHERE t.org_grn = @org_grn AND t.id = @id AND c.org_grn = t.org_grn AND c.task_i
   AND c.version = t.version - 1 AND c.by_grn = @by_grn AND c.via = @via
   AND c.parts <@ ARRAY['title', 'text', 'due', 'links']::text[];
 
--- name: ListLinks :many
-SELECT service, target, locator FROM task_links
-WHERE org_grn = @org_grn AND task_id = @task_id ORDER BY seq;
-
 -- name: InsertLink :exec
 INSERT INTO task_links (org_grn, task_id, service, target, locator)
 VALUES (@org_grn, @task_id, @service, @target, @locator);
@@ -180,9 +167,6 @@ WHERE org_grn = @org_grn AND task_id = @task_id;
 INSERT INTO task_people (org_grn, task_id, who_grn, reader)
 SELECT @org_grn, @task_id, who, true FROM unnest(@readers::text[]) AS who
 ON CONFLICT (org_grn, task_id, who_grn) DO UPDATE SET reader = true;
-
--- name: CountComments :one
-SELECT count(*) FROM task_comments WHERE org_grn = @org_grn AND task_id = @task_id;
 
 -- name: GetComment :one
 SELECT id, by_grn, at, edited_at, said, key_version, seq, coalesce(outside, true)::boolean AS outside FROM task_comments
@@ -219,52 +203,10 @@ ON CONFLICT (owner_grn, org_grn, task_id, of_type, of_id) DO NOTHING;
 -- name: TasksMoved :one
 SELECT moved_at IS NOT NULL FROM task_moving WHERE org_grn = @org_grn;
 
--- name: TasksOf :many
--- The tasks given, read at one instant and holding no lock, as every
--- statement here that takes many.
-SELECT id, version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside FROM tasks
-WHERE org_grn = @org_grn AND id = ANY(@ids::uuid[]);
-
--- name: PeopleOf :many
--- TaskPeople of each.
-SELECT p.task_id, p.who_grn, p.reader, coalesce(b.owner_grn, '')::text AS owner_grn
-FROM task_people p
-LEFT JOIN registered_bots b ON b.grn = p.who_grn AND b.org_grn = p.org_grn AND b.state = 'active'
-WHERE p.org_grn = @org_grn AND p.task_id = ANY(@ids::uuid[])
-ORDER BY p.task_id, p.who_grn;
-
--- name: LastMovesOf :many
-SELECT DISTINCT ON (m.task_id) m.task_id, m.id, m.by_grn, m.at, m.said, m.key_version FROM task_moves m
-WHERE m.org_grn = @org_grn AND m.task_id = ANY(@ids::uuid[])
-ORDER BY m.task_id, m.seq DESC;
-
--- name: QuestionsOf :many
--- ListQuestions of each.
-SELECT q.task_id, q.id, q.by_grn, q.at, q.withdrawn_at, q.said, q.key_version,
-    a.by_grn AS answer_by, a.at AS answer_at, a.said AS answer_said, a.key_version AS answer_key_version,
-    coalesce(q.outside, true)::boolean AS outside, coalesce(a.outside, true)::boolean AS answer_outside
-FROM task_questions q
-LEFT JOIN task_answers a ON a.org_grn = q.org_grn AND a.task_id = q.task_id AND a.question_id = q.id
-WHERE q.org_grn = @org_grn AND q.task_id = ANY(@ids::uuid[])
-ORDER BY q.task_id, q.seq;
-
--- name: LinksOf :many
-SELECT task_id, service, target, locator FROM task_links
-WHERE org_grn = @org_grn AND task_id = ANY(@ids::uuid[]) ORDER BY task_id, seq;
-
--- name: CommentsOf :many
-SELECT task_id, count(*) AS comments FROM task_comments
-WHERE org_grn = @org_grn AND task_id = ANY(@ids::uuid[]) GROUP BY task_id;
-
--- name: HeadsOfBots :many
--- The open tasks a bot of bots is a party of, or those done since a time.
--- Whether it is the assignee is in the head.
-SELECT t.id, t.moved_at, t.done_at, t.head, t.key_version FROM tasks t
-WHERE t.org_grn = @org_grn
-    AND CASE WHEN sqlc.narg('done_since')::timestamptz IS NULL THEN t.done_at IS NULL
-        ELSE t.done_at >= sqlc.narg('done_since')::timestamptz END
-    AND t.id IN (SELECT p.task_id FROM task_people p
-        WHERE p.org_grn = @org_grn AND p.who_grn = ANY(@bots::text[]) AND p.party);
+-- name: GetTask :one
+-- One task of a list, which is read at one instant and holds no lock.
+SELECT version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside FROM tasks
+WHERE org_grn = @org_grn AND id = @id;
 
 -- name: ListOpenHeads :many
 -- The open tasks that name who, or with reader those who was added to
@@ -318,3 +260,134 @@ WHERE t.org_grn = @org_grn
         OR (t.moved_at = sqlc.narg('after_at')::timestamptz AND t.id > sqlc.narg('after_id')::uuid))
 ORDER BY t.moved_at DESC, t.id
 LIMIT @most;
+
+-- name: ListInboxTasks :many
+-- The tasks one has rows of, that of the newest row first, from after
+-- the place given.
+SELECT task_id, max(at)::timestamptz AS last_at FROM inbox_rows
+WHERE owner_grn = @who AND org_grn = @org_grn AND (done_at IS NOT NULL) = @done::boolean
+    AND (NOT @unread::boolean OR read_at IS NULL)
+GROUP BY task_id
+HAVING sqlc.narg('after_at')::timestamptz IS NULL OR max(at) < sqlc.narg('after_at')::timestamptz
+    OR (max(at) = sqlc.narg('after_at')::timestamptz AND task_id > sqlc.narg('after_id')::uuid)
+ORDER BY max(at) DESC, task_id
+LIMIT @most;
+
+-- name: ListInboxLatest :many
+-- The latest most rows of each of the tasks, the newest first.
+SELECT id, task_id, of_type, of_id, at, read_at, done_at, later FROM (
+    SELECT i.id, i.task_id, i.of_type, i.of_id, i.at, i.read_at, i.done_at, i.later,
+        row_number() OVER (PARTITION BY i.task_id ORDER BY i.at DESC, i.id) AS nth
+    FROM inbox_rows i
+    WHERE i.owner_grn = @who AND i.org_grn = @org_grn AND i.task_id = ANY(@tasks::uuid[])
+        AND (i.done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR i.read_at IS NULL)
+) latest
+WHERE nth <= @most::bigint
+ORDER BY at DESC, id;
+
+-- name: ListInboxOfTask :many
+-- The rows of one task, the newest first, from after the place given.
+SELECT id, task_id, of_type, of_id, at, read_at, done_at, later FROM inbox_rows
+WHERE owner_grn = @who AND org_grn = @org_grn AND task_id = @task_id
+    AND (done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR read_at IS NULL)
+    AND (sqlc.narg('after_at')::timestamptz IS NULL OR at < sqlc.narg('after_at')::timestamptz
+        OR (at = sqlc.narg('after_at')::timestamptz AND id > sqlc.narg('after_id')::uuid))
+ORDER BY at DESC, id
+LIMIT @most;
+
+-- name: ListInboxWaiting :many
+-- The rows of moves that may wait for their reader: of an open task,
+-- neither put away nor put off.
+SELECT i.id, i.task_id, i.of_type, i.of_id, i.at, i.read_at, i.done_at, i.later FROM inbox_rows i
+JOIN tasks t ON t.org_grn = i.org_grn AND t.id = i.task_id
+WHERE i.owner_grn = @who AND i.org_grn = @org_grn AND i.of_type = 'move' AND i.done_at IS NULL
+    AND (i.later IS NULL OR i.later <= now()) AND t.done_at IS NULL
+ORDER BY i.task_id;
+
+-- name: CountInboxUnread :one
+SELECT count(*) FROM inbox_rows
+WHERE owner_grn = @who AND org_grn = @org_grn AND read_at IS NULL AND done_at IS NULL
+    AND (later IS NULL OR later <= now());
+
+-- name: ActiveParties :many
+SELECT grn FROM cowork_parties WHERE org_grn = @org_grn AND grn = ANY(@whom::text[]) AND active;
+
+-- name: LockInboxRows :many
+-- The rows of one's own among ids, of the organization where one is
+-- named.
+SELECT id, org_grn, task_id, of_type, of_id FROM inbox_rows
+WHERE owner_grn = @who AND id = ANY(@ids::uuid[]) AND (@org_grn::text = '' OR org_grn = @org_grn::text)
+ORDER BY id
+FOR UPDATE;
+
+-- name: MarkInboxRows :exec
+UPDATE inbox_rows SET
+    read_at = CASE WHEN sqlc.narg('read')::boolean IS NULL THEN read_at
+        WHEN sqlc.narg('read')::boolean THEN COALESCE(read_at, now()) END,
+    done_at = CASE WHEN sqlc.narg('done')::boolean IS NULL THEN done_at
+        WHEN sqlc.narg('done')::boolean THEN COALESCE(done_at, now()) END,
+    later = CASE WHEN @put_off::boolean THEN sqlc.narg('later')::timestamptz ELSE later END
+WHERE id = ANY(@ids::uuid[]);
+
+-- The reads of many tasks at once, so that a list asks no more queries
+-- for holding more of them.
+
+-- name: GetTasks :many
+SELECT id, version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside FROM tasks
+WHERE org_grn = @org_grn AND id = ANY(@ids::uuid[]);
+
+-- name: TasksPeople :many
+-- TaskPeople of each of the tasks given.
+SELECT p.task_id, p.who_grn, p.reader, coalesce(b.owner_grn, '')::text AS owner_grn
+FROM task_people p
+LEFT JOIN registered_bots b ON b.grn = p.who_grn AND b.org_grn = p.org_grn AND b.state = 'active'
+WHERE p.org_grn = @org_grn AND p.task_id = ANY(@ids::uuid[])
+ORDER BY p.task_id, p.who_grn;
+
+-- name: LastMoves :many
+-- The latest move of each of the tasks given.
+SELECT DISTINCT ON (task_id) task_id, id, by_grn, at, said, key_version FROM task_moves
+WHERE org_grn = @org_grn AND task_id = ANY(@ids::uuid[])
+ORDER BY task_id, seq DESC;
+
+-- name: ListQuestions :many
+-- Every question of each of the tasks given, the first first.
+SELECT q.task_id, q.id, q.by_grn, q.at, q.withdrawn_at, q.said, q.key_version,
+    a.by_grn AS answer_by, a.at AS answer_at, a.said AS answer_said, a.key_version AS answer_key_version,
+    coalesce(q.outside, true)::boolean AS outside, coalesce(a.outside, true)::boolean AS answer_outside
+FROM task_questions q
+LEFT JOIN task_answers a ON a.org_grn = q.org_grn AND a.task_id = q.task_id AND a.question_id = q.id
+WHERE q.org_grn = @org_grn AND q.task_id = ANY(@ids::uuid[])
+ORDER BY q.task_id, q.seq;
+
+-- name: ListLinks :many
+SELECT task_id, service, target, locator FROM task_links
+WHERE org_grn = @org_grn AND task_id = ANY(@ids::uuid[]) ORDER BY task_id, seq;
+
+-- name: CountComments :many
+SELECT task_id, count(*) AS comments FROM task_comments
+WHERE org_grn = @org_grn AND task_id = ANY(@ids::uuid[])
+GROUP BY task_id;
+
+-- name: GetMoves :many
+-- The moves of ids among those of the tasks.
+SELECT task_id, id, by_grn, at, said, key_version FROM task_moves
+WHERE org_grn = @org_grn AND task_id = ANY(@tasks::uuid[]) AND id = ANY(@ids::uuid[]);
+
+-- name: GetComments :many
+SELECT task_id, id, by_grn, at, edited_at, said, key_version, seq, coalesce(outside, true)::boolean AS outside FROM task_comments
+WHERE org_grn = @org_grn AND task_id = ANY(@tasks::uuid[]) AND id = ANY(@ids::uuid[]);
+
+-- name: InboxOrgs :many
+-- The organizations of one's own rows among ids.
+SELECT DISTINCT org_grn FROM inbox_rows WHERE owner_grn = @who AND id = ANY(@ids::uuid[]);
+
+-- name: HeadsOfBots :many
+-- The open tasks a bot of bots is a party of, or those done since a time.
+-- Whether it is the assignee is in the head.
+SELECT t.id, t.moved_at, t.done_at, t.head, t.key_version FROM tasks t
+WHERE t.org_grn = @org_grn
+    AND CASE WHEN sqlc.narg('done_since')::timestamptz IS NULL THEN t.done_at IS NULL
+        ELSE t.done_at >= sqlc.narg('done_since')::timestamptz END
+    AND t.id IN (SELECT p.task_id FROM task_people p
+        WHERE p.org_grn = @org_grn AND p.who_grn = ANY(@bots::text[]) AND p.party);

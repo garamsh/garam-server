@@ -128,6 +128,7 @@ var rowsAsked = map[string]string{
 	"GET /bots/{bot}/tasks":                                                 ``,
 	"GET /work/waiting":                                                     ``,
 	"GET /bots/{bot}/finished-tasks":                                        ``,
+	"GET /bots/{bot}/inbox":                                                 ``,
 	"GET /tasks/{task}":                                                     ``,
 	"PATCH /tasks/{task}":                                                   `{"version":1,"title":"Count"}`,
 	"POST /tasks":                                                           `{"id":"NEW","title":"Count","assignee":"PERSON"}`,

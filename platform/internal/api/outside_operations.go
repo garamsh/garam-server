@@ -62,6 +62,7 @@ var botOperations = map[string]gives{
 	// Tasks, their questions and comments have the mark.
 	"GET /v1/orgs/{org}/tasks":                                       givesRows,
 	"GET /v1/orgs/{org}/bots/{bot}/tasks":                            givesRows,
+	"GET /v1/orgs/{org}/bots/{bot}/inbox":                            givesRows,
 	"GET /v1/orgs/{org}/tasks/{task}":                                givesRows,
 	"PATCH /v1/orgs/{org}/tasks/{task}":                              givesRows,
 	"POST /v1/orgs/{org}/tasks":                                      givesRows,
@@ -194,6 +195,9 @@ var botOperations = map[string]gives{
 	// The organization's bots, where each stands and how many tasks it
 	// finished.
 	"GET /v1/orgs/{org}/work/bots": givesNone,
+
+	// The bot marks its own rows of the Inbox, and is answered nothing.
+	"POST /v1/orgs/{org}/bots/{bot}/inbox": givesNone,
 
 	// A bot is answered its own addresses and no email.
 	"GET /v1/orgs/{org}/bots/{bot}/email": givesNone,
