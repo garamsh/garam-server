@@ -638,11 +638,11 @@ table that has no line.
 for each and makes it in `serve api`, one at a time in a process, where
 the deployment has a store of objects. The routes answer
 `org_export_unconfigured` without one, and while `GARAM_ORG_EXPORTS` is
-not set, as it is until what the page says is true: that the permission
-rules and email are in the file, and that every owner and administrator
-is told ([deployment-needs.md](./deployment-needs.md)). The console then
-shows nothing of it. Its page is "Company data" in an organization's
-settings, for an owner alone ([web-app.md](./web-app.md)).
+not set, as it is until what the page says is true: that email and the
+mark of how a stored rule is read are in the file, and that every owner
+and administrator is told ([deployment-needs.md](./deployment-needs.md)).
+The console then shows nothing of it. Its page is "Company data" in an
+organization's settings, for an owner alone ([web-app.md](./web-app.md)).
 
 - **Preparing and downloading are an owner's in person.** `ownersSession`
   (`platform/internal/api/org_export.go`) takes a browser's session alone,
@@ -677,9 +677,20 @@ How the file is made:
   is in `orgexport`'s own store. A test fills an organization with a value
   in every column of every `in` table and looks for each in the file, and
   for none of what is out or of another organization.
-- **Two parts are not in it yet**: email, which comes with its tables
-  (ADR-0476), and the permission rules and records the policy service
-  keeps, which need an operation of its own.
+- **The policy service's part is asked for by two operations of its
+  own**, `ExportPolicies` and `ExportAuditRecords`, which the platform
+  alone may call ([audit.md](./audit.md)). `policyrelay.Export` writes
+  `organization/rules.json`, each rule with all of its versions whoever
+  wrote it, and `records/rules-and-refusals.jsonl`. A record there has the
+  shape of `listAccessLog`'s line with three fields beside it: `service`,
+  which asked or wrote, `rules`, by which something was refused, and
+  `partOfChange`, the line of `records/changes.jsonl` a write was part
+  of, as the log shows that change alone. A guardrail of another
+  organization, which decides on what its member asks here, is
+  `another-organization`, and a message that was refused does not say
+  whom it was to. The refusals of a day that were counted and not kept are
+  one line, `refusals-not-kept`.
+- **Email is not in it yet**: it comes with its tables (ADR-0476).
 - The file is a ZIP that a person opens and a program reads. A page is
   Markdown, with `.page.json` beside it for its values and
   `.comments.json` for its comments, and a folder of its name holds what
@@ -694,8 +705,8 @@ How the file is made:
   store twice.
 - What does not open under a key that did is left out, counted, and named
   by kind and ID in `org_export_passed` and in `manifest.json`. A key, a
-  store or a database out of reach is waited for, and after three tries
-  the file has failed.
+  store, a database or the policy service out of reach is waited for, and
+  after three tries the file has failed.
 - An organization has one file, for 3 days. It goes at once where another
   is ready, where it is deleted, and where who asked is no active owner
   any more. Its key goes in that transaction.
@@ -998,6 +1009,21 @@ page nothing narrows, and that what a page says is sealed
   answered; one nobody wrote the turn of gets `hidden` for it, counted
   by link in `Garam-Outside-Left-Out`, as a preview stands for the link
   asked and none is left out of the answer.
+- **A task names only what its writer may read** (garam ADR-0475
+  decision 14). `createTask` and `linkTask` take a link to a page of the
+  organization its writer may read, with the scope to read pages where
+  the token names scopes, or to a task they are in. One they may not
+  read and one that is not there answer the same 404, a service that
+  does not answer is 503, and a page while Cowork is off 403
+  `service.off`. A copy of a personal page is no link of an
+  organization's task. A locator is a kind of place and its ID and is
+  not looked up. Taking a link off checks nothing, and a link the task
+  has, said again by who writes it, is answered as it is. An origin
+  names a message or a mail of the writer's own, which is checked and
+  never read into the task, or a page or a part of one they may read.
+  Making, linking and giving a task answer `unshared`: the linked pages
+  its assignee may not read, each with whether the writer may share it,
+  of those the writer reads.
 - A page's and a canvas's content is also Yjs state, kept beside the
   node and folded after 500 updates or ten minutes without one, the
   updates kept; the body stays its text. People

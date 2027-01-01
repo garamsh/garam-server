@@ -378,10 +378,12 @@ func TestTaskErrandToken_AnErrandItsOwnerReadsNoMoreIsEnded(t *testing.T) {
 		r := newTaskRun(t)
 		ctx := context.Background()
 		// An organization the policy service was told nothing of, so it
-		// lets bob read nothing there.
-		other := orgRootGRN("other")
+		// lets bob read nothing there. The service keeps what other
+		// tests told it, so the name is this test's alone.
+		name := "unread-" + uuid.NewString()[:8]
+		other := orgRootGRN(name)
 		orgs := orgpg.New(r.pool).WithKeys(keySpace(t, r.pool))
-		require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(other, "other")))
+		require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(other, name)))
 		require.NoError(t, orgs.AddMember(ctx, org.NewMembership(other, r.user("bob"), org.RoleMember)))
 		execSQL(t, r.pool, `INSERT INTO task_errands (owner_grn, id, org_grn, task_id, bot_grn, bot_name)
 			SELECT $1, gen_random_uuid(), $2, gen_random_uuid(), $3, 'Scout' FROM generate_series(1, 49)`,

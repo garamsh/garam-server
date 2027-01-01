@@ -1,6 +1,7 @@
 # ADR 0408: a pod goes on serving while what sends to it drops it, and a policy client resolves again within seconds
 
-> Status: accepted; built in the chart and the platform
+> Status: accepted; built in the chart and the platform; superseded in
+> part by ADR-0489 (decision 1's grace period, for the api pod)
 > Date: 2026-12-23
 
 Append-only: once merged, the body below is not rewritten. A fact later
