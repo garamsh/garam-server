@@ -9,14 +9,16 @@ import { photoAddress } from "@/lib/photo-address";
 /**
  * The signed-in person's photo as the profile changes it. The browser
  * sends the square itself: it is more than a Server Action takes.
- * Nothing is offered where the deployment takes no photo.
+ * Where the deployment takes no photo, one that is there can be taken
+ * away, and nothing else is offered.
  */
 export function usePhoto(
   uploads: boolean,
   path: string | undefined,
 ): ProfilePhotoPort | undefined {
   const router = useRouter();
-  if (!uploads) return undefined;
+  const url = photoAddress(path);
+  if (!uploads && !url) return undefined;
   const send = async (init: RequestInit) => {
     const answer = await fetch("/api/v1/me/photo", init);
     if (!answer.ok) throw new Error(`the photo: ${answer.status}`);
@@ -24,13 +26,15 @@ export function usePhoto(
     router.refresh();
   };
   return {
-    url: photoAddress(path),
-    save: (square) =>
-      send({
-        method: "PUT",
-        headers: { "content-type": square.type },
-        body: square,
-      }),
+    url,
+    save: uploads
+      ? (square) =>
+          send({
+            method: "PUT",
+            headers: { "content-type": square.type },
+            body: square,
+          })
+      : undefined,
     remove: () => send({ method: "DELETE" }),
   };
 }
