@@ -81,12 +81,8 @@ func (s *Server) GetMySlackLink(w http.ResponseWriter, r *http.Request, orgSlug 
 // browser's own session alone: an address it gave any other client could be
 // handed to somebody else, whose account would then be the member's.
 func (s *Server) StartSlackLink(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	if _, bearer, _ := presentedSession(r); bearer {
-		writeError(w, errLinkByBrowser)
-		return
-	}
 	current, err := s.slackMember(r, orgSlug)
-	if err == nil && current.session.Kind != authn.SessionBrowser {
+	if _, bearer, _ := presentedSession(r); err == nil && (bearer || current.session.Kind != authn.SessionBrowser) {
 		err = errLinkByBrowser
 	}
 	if err == nil && s.slackLinks == nil {

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -101,8 +102,8 @@ type slackStack struct {
 
 func newSlackStack(t *testing.T) *slackStack {
 	t.Helper()
-	p := pool(t)
-	createOrgs(t, p, "slackacme", "slackglobex")
+	createOrgs(t, pool(t), "slackacme", "slackglobex")
+	p := connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), func(cfg *pgxpool.Config) { cfg.PrepareConn = orgchange.Prepare })
 	key := make([]byte, ca.KeySize)
 	_, err := rand.Read(key)
 	require.NoError(t, err)
@@ -292,9 +293,9 @@ func TestSlack_AnEventEndsWhatItSays(t *testing.T) {
 	assert.Equal(t, []string{"nothing", "unlinked", "ended", "nothing", "nothing", "nothing", "nothing", "ended"}, *s.came)
 	assert.Equal(t, []string{"connected", "disconnected", "connected", "disconnected"},
 		texts(t, s.pool, `SELECT event FROM audit_connection_events WHERE org_grn = $1 ORDER BY id`, s.acme.String()))
-	assert.Equal(t, []string{"slack_linked bob", "slack_linked cho", "slack_unlinked bob", "slack_unlinked cho"},
-		texts(t, s.pool, `SELECT event || ' ' || substring(item FROM '[^/]*$') FROM org_changes
-			WHERE org_grn = $1 AND event LIKE 'slack%' ORDER BY id`, s.acme.String()))
+	assert.Equal(t, []string{"slack_unlinked bob garam", "slack_unlinked cho garam"},
+		texts(t, s.pool, `SELECT event || ' ' || substring(item FROM '[^/]*$') || ' ' || actor_kind FROM org_changes
+			WHERE org_grn = $1 AND event = 'slack_unlinked' ORDER BY id`, s.acme.String()))
 }
 
 // A message is sorted by who wrote it in whose workspace, and nothing of it

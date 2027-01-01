@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"time"
 
+	"github.com/garamsh/garam-server/platform/internal/slackapp"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -63,6 +64,14 @@ const (
 	EventReconnectNeeded  Event = "reconnect_needed"
 )
 
+// The reasons garam's Slack app is not connected for, beside
+// slackapp.ReasonOtherWorkspace.
+const (
+	ReasonSlackConnected = "slack_connected"
+	ReasonWorkspaceTaken = "slack_workspace_taken"
+	ReasonEnterprise     = "slack_enterprise"
+)
+
 // The refusals of a connection. None quotes a token or what a provider
 // answered.
 var (
@@ -99,15 +108,15 @@ var (
 		"the app refused the sign-in", nil)
 	// ErrSlackConnected refuses an organization a second connection of
 	// garam's Slack app.
-	ErrSlackConnected = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: "slack_connected"},
+	ErrSlackConnected = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: ReasonSlackConnected},
 		"the organization connected a Slack workspace already; disconnect it first")
 	// ErrWorkspaceTaken, ErrEnterprise and ErrOtherWorkspace refuse what
 	// Slack installed. None says whose a workspace is.
-	ErrWorkspaceTaken = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: "slack_workspace_taken"},
+	ErrWorkspaceTaken = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: ReasonWorkspaceTaken},
 		"another organization connected this Slack workspace")
-	ErrEnterprise = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: "slack_enterprise"},
+	ErrEnterprise = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: ReasonEnterprise},
 		"the app was installed over a whole Slack Enterprise organization, and garam takes one workspace")
-	ErrOtherWorkspace = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: "slack_other_workspace"},
+	ErrOtherWorkspace = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: slackapp.ReasonOtherWorkspace},
 		"this connection is of another Slack workspace")
 )
 
