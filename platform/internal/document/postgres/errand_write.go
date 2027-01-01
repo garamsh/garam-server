@@ -465,13 +465,13 @@ func holdTaskErrandWrite(ctx context.Context, q *queries, org grn.GRN, w documen
 		if _, was := w.Asked.Lets[page]; !was {
 			return document.ErrErrandReadMore
 		}
-		if m := document.ErrandMisses(page, held, to, w.Asked, let[page]); len(m) > 0 {
+		if m := document.ErrandMisses(page, held, to, w.Asked, let.to[page]); len(m) > 0 {
 			misses[page] = m
 		}
 	}
 	// The task's words are the run's too. Its own bot reads them.
 	known := map[string]bool{w.Word.Bot: true}
-	maps.Copy(known, let[of.Task])
+	maps.Copy(known, let.to[of.Task])
 	if m := of.Readers.Misses(to, known); len(m) > 0 {
 		both := append(misses[of.Task], m...)
 		slices.Sort(both)

@@ -1019,7 +1019,7 @@ func (q *Queries) LetErrandPage(ctx context.Context, arg LetErrandPageParams) er
 
 const letTaskErrandPage = `-- name: LetTaskErrandPage :exec
 INSERT INTO cowork_errand_pages (org_grn, owner_grn, errand_id, question_id, page_id, conversation, opens, readers)
-VALUES ($1::text, $2, $3, $4, $5, $6, false, $7::text[])
+VALUES ($1::text, $2, $3, $4, $5, $6, $7, $8::text[])
 `
 
 type LetTaskErrandPageParams struct {
@@ -1029,11 +1029,12 @@ type LetTaskErrandPageParams struct {
 	QuestionID   pgtype.UUID
 	PageID       pgtype.UUID
 	Conversation int32
+	Opens        bool
 	Readers      []string
 }
 
-// A page the owner of an errand of a task let it tell the task's readers
-// of. It opens nothing to the bot, and the press is the base's record.
+// A page the owner of an errand of a task let it read, or tell the
+// task's readers of. The press is the base's record.
 func (q *Queries) LetTaskErrandPage(ctx context.Context, arg LetTaskErrandPageParams) error {
 	_, err := q.db.Exec(ctx, letTaskErrandPage,
 		arg.OrgGrn,
@@ -1042,6 +1043,7 @@ func (q *Queries) LetTaskErrandPage(ctx context.Context, arg LetTaskErrandPagePa
 		arg.QuestionID,
 		arg.PageID,
 		arg.Conversation,
+		arg.Opens,
 		arg.Readers,
 	)
 	return err
@@ -1382,8 +1384,9 @@ func (q *Queries) TakeErrand(ctx context.Context, arg TakeErrandParams) (CoworkE
 }
 
 const taskErrandLets = `-- name: TaskErrandLets :many
-SELECT page_id, readers FROM cowork_errand_pages
-WHERE org_grn = $1::text AND owner_grn = $2 AND errand_id = $3 AND conversation = $4::int
+SELECT page_id, opens, readers FROM cowork_errand_pages
+WHERE org_grn = $1::text AND owner_grn = $2 AND errand_id = $3
+  AND (opens OR conversation = $4::int)
 `
 
 type TaskErrandLetsParams struct {
@@ -1395,11 +1398,13 @@ type TaskErrandLetsParams struct {
 
 type TaskErrandLetsRow struct {
 	PageID  pgtype.UUID
+	Opens   bool
 	Readers []string
 }
 
-// What the owner let an errand of a task have, in the conversation. The
-// caller holds that the errand is live.
+// What the owner let an errand of a task have: in the conversation, and
+// of a page it may read in every one. The caller holds that the errand
+// is live.
 func (q *Queries) TaskErrandLets(ctx context.Context, arg TaskErrandLetsParams) ([]TaskErrandLetsRow, error) {
 	rows, err := q.db.Query(ctx, taskErrandLets,
 		arg.OrgGrn,
@@ -1414,7 +1419,7 @@ func (q *Queries) TaskErrandLets(ctx context.Context, arg TaskErrandLetsParams) 
 	var items []TaskErrandLetsRow
 	for rows.Next() {
 		var i TaskErrandLetsRow
-		if err := rows.Scan(&i.PageID, &i.Readers); err != nil {
+		if err := rows.Scan(&i.PageID, &i.Opens, &i.Readers); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

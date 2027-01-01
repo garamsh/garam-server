@@ -20,6 +20,9 @@ type TaskReading struct {
 	// under.
 	Task, Bot    string
 	Conversation int
+	// Owner and Errand are the run's, by which its owner let it read a
+	// page. They are empty where nothing is read by a let.
+	Owner, Errand string
 	// Linked are the pages the task links.
 	Linked []string
 	// Readers is everybody in the task, as a page's readers are.

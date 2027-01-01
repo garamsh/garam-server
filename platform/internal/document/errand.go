@@ -278,7 +278,12 @@ type ErrandStore interface {
 	TaskReads(ctx context.Context, t TaskReading) ([]string, error)
 	// LetTaskPages keeps, in the transaction tx of the owner's answer,
 	// the pages asked named as let, for the readers it named.
-	LetTaskPages(ctx context.Context, tx any, t TaskReading, owner, errand, question string, pages []ErrandPage) error
+	LetTaskPages(ctx context.Context, tx any, t TaskReading, owner, errand, question string, opens bool, pages []ErrandPage) error
+	// CountTaskReaders names who of t's readers would come to read what
+	// is copied from page, and reports whether it is known: of a page that
+	// is not there, or one the policy service has yet to be told of, it is
+	// not.
+	CountTaskReaders(ctx context.Context, t TaskReading, page string, asked ErrandAsked) (ErrandPage, bool, error)
 	// ReadersAmong is OrgReaders of those of ids alone.
 	ReadersAmong(ctx context.Context, org grn.GRN, ids []string) ([]ErrandReader, error)
 	// ErrandsOf answers the errands of owner's that wait for a bot of the

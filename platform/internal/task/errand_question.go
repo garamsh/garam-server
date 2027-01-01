@@ -28,6 +28,10 @@ const (
 	// ErrandAsksReaders is garam's own question, and no bot's.
 	ErrandAsksReaders ErrandAsk = "readers"
 	ErrandHandedBack  ErrandAsk = "handed_back"
+	// ErrandAsksRead asks to read a page, and ErrandAsksCopy to copy a
+	// skill or the bot's instructions to where it works.
+	ErrandAsksRead ErrandAsk = "read"
+	ErrandAsksCopy ErrandAsk = "copy"
 )
 
 // The buttons of garam's own: the bot goes on with what it read told
@@ -70,6 +74,10 @@ type ErrandQuestion struct {
 	Kind       ErrandAsk
 	Asks       rules.Question
 	HandedBack *ErrandHandBack
+	// Skill and Length are of a copy: the skill, empty for the bot's
+	// instructions, and how many characters it is.
+	Skill  string
+	Length int
 	// Pages and Many are of readers: see [ReadersError].
 	Pages []ErrandPage
 	Many  bool
@@ -89,7 +97,8 @@ type ErrandAnswer struct {
 }
 
 // Takes refuses an answer that is not one q takes. Garam's own
-// question is answered by its own buttons, and a bot's by none.
+// question is answered by its own buttons alone, a read or a copy is
+// let by one or answered in words, and a bot's own takes none.
 func (q ErrandQuestion) Takes(a ErrandAnswer) error {
 	if a.Press == "" {
 		if q.Kind == ErrandAsksReaders || q.Asks.CheckAnswer(a.Button, a.Words) != nil {
@@ -97,8 +106,9 @@ func (q ErrandQuestion) Takes(a ErrandAnswer) error {
 		}
 		return nil
 	}
-	if q.Kind != ErrandAsksReaders || a.Button != nil || a.Words != "" ||
-		(a.Press != ErrandLet || q.Many) && a.Press != ErrandStartOver {
+	lets := !q.Many && (q.Kind == ErrandAsksRead || q.Kind == ErrandAsksReaders || q.Kind == ErrandAsksCopy)
+	if a.Button != nil || a.Words != "" ||
+		(a.Press != ErrandLet || !lets) && (a.Press != ErrandStartOver || q.Kind != ErrandAsksReaders) {
 		return ErrErrandAnswer
 	}
 	return nil

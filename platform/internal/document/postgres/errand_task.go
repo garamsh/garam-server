@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	"github.com/jackc/pgx/v5"
@@ -31,9 +32,17 @@ func (s *Store) MayReadForTask(ctx context.Context, t document.TaskReading, ids 
 	if err != nil {
 		return nil, err
 	}
+	// A page its owner let it read is read whoever reads the task: what
+	// is written after is held to those the owner was told of.
+	let := errandLets{}
+	if t.Errand != "" {
+		if let, err = taskLets(ctx, s.reads(), t, t.Owner, t.Errand); err != nil {
+			return nil, err
+		}
+	}
 	var may []string
 	for id, page := range held {
-		if page.Beneath && page.Covers(t.Readers) {
+		if !let.opens[id] && page.Beneath && page.Covers(t.Readers) {
 			may = append(may, id)
 		}
 	}
@@ -43,8 +52,8 @@ func (s *Store) MayReadForTask(ctx context.Context, t document.TaskReading, ids 
 		return nil, err
 	}
 	out := map[string]bool{}
-	for _, id := range may {
-		if lets[id] {
+	for id := range held {
+		if lets[id] || let.opens[id] {
 			out[id] = true
 		}
 	}
@@ -138,37 +147,38 @@ func (s *Store) CheckTaskReads(ctx context.Context, tx any, t document.TaskReadi
 		if _, was := asked.Lets[page]; !was {
 			return nil, document.ErrErrandReadMore
 		}
-		if past := document.ErrandMisses(page, held, t.Readers, asked, let[page]); len(past) > 0 {
+		if past := document.ErrandMisses(page, held, t.Readers, asked, let.to[page]); len(past) > 0 {
 			out = append(out, document.ErrandPage{Page: page, Readers: past})
 		}
 	}
 	return out, nil
 }
 
-// taskLets answers, of each page, whom the owner let the errand tell it
-// to in the conversation of t.
-func taskLets(ctx context.Context, q *queries, t document.TaskReading, owner, errand string) (map[string]map[string]bool, error) {
+// taskLets is what the owner of an errand of a task let it have, in the
+// conversation of t: a page it was let read is so in every one.
+func taskLets(ctx context.Context, q *queries, t document.TaskReading, owner, errand string) (errandLets, error) {
 	rows, err := q.TaskErrandLets(ctx, db.TaskErrandLetsParams{
 		OrgGrn: t.Org.String(), OwnerGrn: owner, ErrandID: mustID(errand), Conversation: int32(t.Conversation),
 	})
 	if err != nil {
-		return nil, pgxerr.Classify(err, "read what the owner let the bot have", nil, nil)
+		return errandLets{}, pgxerr.Classify(err, "read what the owner let the bot have", nil, nil)
 	}
-	let := map[string]map[string]bool{}
+	out := errandLets{to: map[string]map[string]bool{}, opens: map[string]bool{}}
 	for _, r := range rows {
 		page := uuidString(r.PageID)
-		if let[page] == nil {
-			let[page] = map[string]bool{}
+		if out.to[page] == nil {
+			out.to[page] = map[string]bool{}
 		}
 		for _, who := range r.Readers {
-			let[page][who] = true
+			out.to[page][who] = true
 		}
+		out.opens[page] = out.opens[page] || r.Opens
 	}
-	return let, nil
+	return out, nil
 }
 
 // LetTaskPages implements document.ErrandStore.
-func (s *Store) LetTaskPages(ctx context.Context, tx any, t document.TaskReading, owner, errand, question string, pages []document.ErrandPage) error {
+func (s *Store) LetTaskPages(ctx context.Context, tx any, t document.TaskReading, owner, errand, question string, opens bool, pages []document.ErrandPage) error {
 	q, err := s.inWrite(tx)
 	if err != nil {
 		return err
@@ -180,10 +190,36 @@ func (s *Store) LetTaskPages(ctx context.Context, tx any, t document.TaskReading
 		}
 		if err := q.LetTaskErrandPage(ctx, db.LetTaskErrandPageParams{
 			OrgGrn: t.Org.String(), OwnerGrn: owner, ErrandID: mustID(errand), QuestionID: mustID(question), PageID: page,
-			Conversation: int32(t.Conversation), Readers: append([]string{}, p.Readers...),
+			Conversation: int32(t.Conversation), Opens: opens, Readers: append([]string{}, p.Readers...),
 		}); err != nil {
 			return pgxerr.Classify(err, "let the bot have a page", nil, nil)
 		}
 	}
 	return nil
+}
+
+// CountTaskReaders implements document.ErrandStore.
+func (s *Store) CountTaskReaders(ctx context.Context, t document.TaskReading, page string, asked document.ErrandAsked) (document.ErrandPage, bool, error) {
+	about := document.ErrandPage{Page: page}
+	id, err := nodeID(page)
+	if err != nil {
+		return about, false, nil
+	}
+	q := s.reads()
+	switch err := settled(ctx, q, t.Org, []pgtype.UUID{id}, asked); {
+	case errors.Is(err, document.ErrErrandReadMore):
+		asked = document.ErrandAsked{}
+	case err != nil:
+		return about, false, err
+	}
+	held, err := errandPages(ctx, q, t.Org, pageIDs(t.Linked), []pgtype.UUID{id})
+	if err != nil {
+		return about, false, err
+	}
+	about.Page = uuidString(id)
+	if _, there := held[about.Page]; !there {
+		return about, false, nil
+	}
+	about.Readers = document.ErrandMisses(about.Page, held, t.Readers, asked, nil)
+	return about, true, nil
 }

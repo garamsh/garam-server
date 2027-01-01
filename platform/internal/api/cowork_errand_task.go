@@ -23,7 +23,10 @@ import (
 // keptUnder is what the reads of the caller's run are kept under.
 func keptUnder(c *caller) document.TaskReading {
 	on := c.user.Errand
-	return document.TaskReading{Org: on.Org, Task: on.Task, Bot: on.Bot.String(), Conversation: on.Conversation}
+	return document.TaskReading{
+		Org: on.Org, Task: on.Task, Bot: on.Bot.String(), Conversation: on.Conversation,
+		Owner: c.user.GRN.String(), Errand: on.ID,
+	}
 }
 
 // taskReading is the caller's run with what its task links and who is
@@ -173,7 +176,7 @@ func (s *Server) letTaskPages(e task.OwnErrand, may []task.ErrandPage) task.Erra
 			pages = append(pages, document.ErrandPage(p))
 		}
 		on := document.TaskReading{Org: e.Org, Task: e.Task, Bot: e.Bot, Conversation: q.Conversation}
-		return s.cowork.LetTaskPages(ctx, tx, on, e.Owner, e.ID, q.ID, pages)
+		return s.cowork.LetTaskPages(ctx, tx, on, e.Owner, e.ID, q.ID, q.Kind == task.ErrandAsksRead, pages)
 	}
 }
 
@@ -202,6 +205,11 @@ func (s *Server) mayLetTask(r *http.Request, c *caller, e task.OwnErrand, questi
 	reads, err := visible(s, r, c, org.ActionDocumentRead, of, func(p task.ErrandPage) grn.GRN { return docOf(c.org, p.Page) })
 	if err == nil && len(reads) < len(of) {
 		err = document.ErrUnknownNode
+	}
+	// A page the bot is let read is one its owner may have it read. One
+	// that is not known of is let by nothing.
+	if q := t.Errand.Question; err == nil && q.Kind == task.ErrandAsksRead && !q.Many {
+		err = s.mayErrand(r, c, pages[0].Page)
 	}
 	return pages, err
 }

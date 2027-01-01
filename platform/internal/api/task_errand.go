@@ -226,6 +226,9 @@ func (v taskViewing) errandAsked(e task.Errand, bot apigen.TaskPerson) *apigen.T
 		}
 		out.Buttons = &buttons
 	}
+	if q.Kind == task.ErrandAsksCopy {
+		out.Length, out.Skill = &q.Length, optional(q.Skill)
+	}
 	if b := q.HandedBack; b != nil {
 		out.HandedBack = &apigen.ErrandHandBack{Done: b.Done, Left: b.Left, Why: b.Why}
 	}

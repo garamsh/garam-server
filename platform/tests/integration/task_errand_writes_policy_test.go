@@ -75,6 +75,7 @@ func TestTaskErrandWrites_TheTaskCountsAsReadForAPagesReaders(t *testing.T) {
 	status, made := r.as("ada", http.MethodPost, pages, map[string]any{"parent": page, "title": "Narrow"})
 	require.Equal(t, http.StatusCreated, status, made)
 	narrow := made["id"].(string)
+	r.adds("cy")
 	status, out = r.as("ada", http.MethodPut, nodes+"/"+narrow+"/sharing", map[string]any{"listedOnly": true, "shares": []map[string]any{
 		{"recipient": r.user("ada").String(), "role": "manage"}, {"recipient": r.user("bob").String(), "role": "edit"},
 	}})

@@ -54,8 +54,6 @@ func TestTaskErrandQuestion_TheBotAsksAndItsOwnerAnswersOnce(t *testing.T) {
 	r := newTaskRun(t)
 	for name, body := range map[string]map[string]any{
 		"no text":         {"kind": "question"},
-		"a page":          {"kind": "read", "page": uuid.NewString(), "text": "may I?"},
-		"a copy":          {"kind": "copy", "length": 3},
 		"garam's own":     {"kind": "readers"},
 		"a kind of later": {"kind": "vote", "text": "?"},
 	} {

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"log/slog"
 	"net/http"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
@@ -11,13 +12,11 @@ import (
 	rules "github.com/garamsh/garam/lib/task"
 )
 
-// askTaskOwner asks the owner what a run of a task's errand asks. A
-// page is asked for by no run of a task yet.
+// askTaskOwner asks the owner what a run of a task's errand asks.
 func (s *Server) askTaskOwner(w http.ResponseWriter, r *http.Request, c *caller, q document.ErrandQuestion) {
-	asked := task.ErrandQuestion{Kind: task.ErrandAsk(q.Kind), Asks: taskQuestionOf(q.Asks), HandedBack: (*task.ErrandHandBack)(q.HandedBack)}
-	if asked.Kind != task.ErrandAsksQuestion && asked.Kind != task.ErrandHandedBack {
-		writeError(w, document.ErrErrandAsk)
-		return
+	asked := task.ErrandQuestion{
+		Kind: task.ErrandAsk(q.Kind), Asks: taskQuestionOf(q.Asks), HandedBack: (*task.ErrandHandBack)(q.HandedBack),
+		Skill: q.Skill, Length: q.Length,
 	}
 	if err := s.mayOnTaskErrand(r, c, org.ActionTaskWrite); err != nil {
 		writeError(w, err)
@@ -31,6 +30,11 @@ func (s *Server) askTaskOwner(w http.ResponseWriter, r *http.Request, c *caller,
 	if err == nil {
 		err = s.holdToReads(r, c, by)
 	}
+	if err == nil && q.Kind == document.ErrandAsksRead {
+		var about task.ErrandPage
+		about, asked.Many, err = s.askedToRead(r, c, q.Pages[0].Page)
+		asked.Pages = []task.ErrandPage{about}
+	}
 	if err == nil {
 		var e task.OwnErrand
 		if e, err = s.tasks.OwnErrand(r.Context(), by.ID, by.Under.ID); err == nil {
@@ -42,6 +46,42 @@ func (s *Server) askTaskOwner(w http.ResponseWriter, r *http.Request, c *caller,
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// askedToRead is the page a run asks to read and who of the task's
+// readers would come to read what it copies from there. many is that it
+// is not known, and the owner is given no button to let it. That the
+// page is not there, or not its owner's to read, is told to the owner
+// alone: an error here would tell the bot.
+func (s *Server) askedToRead(r *http.Request, c *caller, page string) (about task.ErrandPage, many bool, err error) {
+	about.Page = page
+	if s.cowork == nil {
+		return about, true, nil
+	}
+	g, err := documentGRN(c.org, page)
+	if err != nil {
+		return about, true, nil
+	}
+	reads, err := s.reads(r.Context(), c.user.GRN, g)
+	if err != nil || !reads {
+		return about, true, err
+	}
+	reading, people, err := s.taskReading(r, c)
+	if err != nil {
+		return about, true, err
+	}
+	covered, err := s.coveredFor(r, c.org, "", people, []string{page})
+	if err != nil {
+		slog.WarnContext(r.Context(), "who would read a page an errand asks for is not known",
+			slog.String("errand", c.user.Errand.ID), slog.String("error", err.Error()))
+		return about, true, nil
+	}
+	of, counted, err := s.cowork.CountTaskReaders(r.Context(), reading, page, covered)
+	if err != nil || !counted {
+		return about, true, err
+	}
+	bound := document.ErrandQuestion{Kind: document.ErrandAsksRead, Pages: []document.ErrandPage{of}}.Bound()
+	return task.ErrandPage(bound.Pages[0]), bound.Many, nil
 }
 
 // taskQuestionOf is q as a task keeps one.
