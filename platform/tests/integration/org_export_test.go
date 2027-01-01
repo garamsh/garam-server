@@ -16,6 +16,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/blob"
 	"github.com/garamsh/garam-server/platform/internal/blob/memory"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/orgexport"
 	orgexportpg "github.com/garamsh/garam-server/platform/internal/orgexport/postgres"
@@ -30,6 +31,11 @@ import (
 var exportPace = orgexport.Pace{
 	Look: 10 * time.Millisecond, Clear: 10 * time.Millisecond, Lease: 2 * time.Second,
 	Patience: 5 * time.Second, Again: 5 * time.Millisecond, Slowest: 20 * time.Millisecond, GiveUp: time.Hour,
+}
+
+// exportRoom is room for what a test makes.
+var exportRoom = orgexport.Room{
+	File: 1 << 30, Together: 1 << 40, Kept: func(context.Context, grn.GRN) (int64, error) { return 0, nil },
 }
 
 // exportWorld is an organization whose owner asks for its data.
@@ -64,15 +70,20 @@ func (w exportWorld) run(t *testing.T, statement string, args ...any) {
 
 func (w exportWorld) prepare(t *testing.T) orgexport.Export {
 	t.Helper()
-	e, err := w.rows.Prepare(context.Background(), w.org, w.owner, 0)
+	e, err := w.ask(w.owner)
 	require.NoError(t, err)
 	return e
+}
+
+// ask has who ask for a file, in a deployment with room for it.
+func (w exportWorld) ask(who grn.GRN) (orgexport.Export, error) {
+	return w.rows.Prepare(context.Background(), w.org, who, 0, 1<<40)
 }
 
 // state reads the export id as an owner's list has it.
 func (w exportWorld) state(t *testing.T, id string) orgexport.Export {
 	t.Helper()
-	list, err := w.rows.List(context.Background(), w.org, 100)
+	list, err := w.rows.List(context.Background(), w.org, listfilter.Filter{})
 	require.NoError(t, err)
 	for _, e := range list {
 		if e.ID == id {
@@ -91,7 +102,7 @@ func (w exportWorld) serve(t *testing.T, store blob.Store, parts ...orgexport.Pa
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		orgexport.NewService(w.rows, store, parts, 1<<30, exportPace).Run(ctx)
+		orgexport.NewService(w.rows, store, parts, exportRoom, exportPace).Run(ctx)
 	}()
 	stop = func() {
 		cancel()
@@ -213,21 +224,22 @@ func TestOrgExport_HoldsTheOrganizationAndNoOther(t *testing.T) {
 func TestOrgExport_OneIsPreparedAtATimeAndByAnOwnerAlone(t *testing.T) {
 	ctx := context.Background()
 	w := newExportWorld(t, "exportone")
-	_, err := w.rows.Prepare(ctx, w.org, w.sender, 0)
+	_, err := w.ask(w.sender)
 	require.ErrorIs(t, err, orgexport.ErrNotOwner)
 	w.setRole(t, w.sender, org.RoleOwner)
 	w.run(t, `UPDATE org_members SET suspended_at = now() WHERE user_grn = $1`, w.sender.String())
-	_, err = w.rows.Prepare(ctx, w.org, w.sender, 0)
+	_, err = w.ask(w.sender)
 	require.ErrorIs(t, err, orgexport.ErrNotOwner, "a suspended owner")
 	w.run(t, `UPDATE org_members SET suspended_at = NULL WHERE user_grn = $1`, w.sender.String())
 
 	first := w.prepare(t)
-	_, err = w.rows.Prepare(ctx, w.org, w.sender, 0)
+	_, err = w.ask(w.sender)
 	require.ErrorIs(t, err, orgexport.ErrPreparing)
 	require.NoError(t, w.rows.Cancel(ctx, w.org, first.ID))
-	_, err = w.rows.Prepare(ctx, w.org, w.sender, 0)
+	_, err = w.ask(w.sender)
 	require.NoError(t, err)
-	assert.ErrorIs(t, w.rows.Cancel(ctx, w.org, first.ID), orgexport.ErrNotFound, "what has ended ends once")
+	assert.NoError(t, w.rows.Cancel(ctx, w.org, first.ID), "canceling again does nothing")
+	assert.ErrorIs(t, w.rows.Delete(ctx, w.org, first.ID), orgexport.ErrState, "what was canceled is not deleted")
 	assert.ErrorIs(t, w.rows.Delete(ctx, grnOf("org", "another"), first.ID), orgexport.ErrNotFound)
 }
 
@@ -242,12 +254,14 @@ func TestOrgExport_ANewFileTakesThePlaceOfTheOneBefore(t *testing.T) {
 	w.becomes(t, second.ID, orgexport.Ready)
 	assert.Equal(t, orgexport.Deleted, w.state(t, first.ID).State)
 	_, err := w.rows.File(ctx, w.org, first.ID)
-	require.ErrorIs(t, err, orgexport.ErrNotFound)
+	require.ErrorIs(t, err, orgexport.ErrState)
 	w.unpack(t, store, second.ID)
 	require.Eventually(t, func() bool { return len(objectsIn(t, store)) == 1 }, 10*time.Second, 5*time.Millisecond)
 	assert.NotContains(t, objectsIn(t, store), before[0], "the objects go at once")
 
+	assert.ErrorIs(t, w.rows.Cancel(ctx, w.org, second.ID), orgexport.ErrState, "what is ready is not canceled")
 	require.NoError(t, w.rows.Delete(ctx, w.org, second.ID))
+	assert.NoError(t, w.rows.Delete(ctx, w.org, second.ID), "deleting again does nothing")
 	assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM org_exports WHERE file_key IS NOT NULL`))
 	require.Eventually(t, func() bool { return len(objectsIn(t, store)) == 0 }, 10*time.Second, 5*time.Millisecond)
 	assert.Eventually(t, func() bool {
@@ -479,7 +493,7 @@ func TestOrgExport_NamesTheFirstThousandOfWhatDidNotOpen(t *testing.T) {
 	}))
 	ready := w.becomes(t, e.ID, orgexport.Ready)
 	assert.Equal(t, orgexport.MaxPassed+5, ready.Passed)
-	named, err := w.rows.Passed(ctx, w.org, e.ID)
+	named, err := w.rows.Passed(ctx, w.org, e.ID, listfilter.Filter{})
 	require.NoError(t, err)
 	assert.Len(t, named, orgexport.MaxPassed)
 	files := w.unpack(t, store, e.ID)
@@ -504,7 +518,7 @@ func TestOrgExport_TakesTheSmallestAndBeforeItOneThatWaitedAnHour(t *testing.T) 
 		of := grnOf("org", name)
 		require.NoError(t, w.orgs.CreateOrg(ctx, org.NewOrganization(of, name)))
 		require.NoError(t, w.orgs.AddMember(ctx, org.NewMembership(of, w.owner, org.RoleOwner)))
-		_, err := w.rows.Prepare(ctx, of, w.owner, weight)
+		_, err := w.rows.Prepare(ctx, of, w.owner, weight, 1<<40)
 		require.NoError(t, err)
 	}
 	w.run(t, `UPDATE org_exports SET asked_at = asked_at - interval '61 minutes' WHERE weight = 8000`)
@@ -594,6 +608,7 @@ func TestOrgExport_ACancelLeavesNoPieceBehind(t *testing.T) {
 	w := newExportWorld(t, "exportrace")
 	named := 0
 	for range 30 {
+		w.run(t, `UPDATE org_exports SET asked_at = asked_at - interval '1 day'`)
 		e := w.prepare(t)
 		try, ok, err := w.rows.Take(ctx, time.Minute)
 		require.NoError(t, err)

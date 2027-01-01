@@ -479,6 +479,7 @@ const routes: { path: string; guarded: boolean; body: JsonBodyType }[] = [
     guarded: true,
     body: acmeDeletionPreview,
   },
+  { path: "/orgs/acme/exports", guarded: true, body: { exports: [] } },
   {
     path: "/orgs/acme/groups",
     guarded: true,

@@ -19,6 +19,12 @@ export {
 } from "./agent-directory";
 export { CONNECTOR } from "./connector-app";
 export {
+  lookupOrgExportPassed,
+  lookupOrgExports,
+  type OrgExport,
+  type OrgExportPassed,
+} from "./api/org-exports";
+export {
   getApp,
   getInstallation,
   getInstance,

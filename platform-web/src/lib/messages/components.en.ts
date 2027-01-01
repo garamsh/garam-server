@@ -4,6 +4,7 @@ export const componentsEn = {
   "shared.size.bytes": "{n} B",
   "shared.size.kib": "{n} KiB",
   "shared.size.mib": "{n} MiB",
+  "shared.size.gib": "{n} GiB",
   "shared.upload.tooLarge": "A file is at most 8 MiB.",
   "shared.upload.nameless": "Choose a file to send.",
   "shared.upload.failed": "The file was not sent. Try again.",
