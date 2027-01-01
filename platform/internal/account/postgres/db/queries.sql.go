@@ -746,6 +746,32 @@ func (q *Queries) OwnedAlone(ctx context.Context, userGrn string) ([]OwnedAloneR
 	return items, nil
 }
 
+const readersOf = `-- name: ReadersOf :many
+SELECT $1::text
+UNION ALL SELECT b.grn FROM registered_bots b WHERE b.owner_grn = $1::text
+`
+
+// Who reads as them: the person and each bot of theirs.
+func (q *Queries) ReadersOf(ctx context.Context, userGrn string) ([]string, error) {
+	rows, err := q.db.Query(ctx, readersOf, userGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var column_1 string
+		if err := rows.Scan(&column_1); err != nil {
+			return nil, err
+		}
+		items = append(items, column_1)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const recordDeletion = `-- name: RecordDeletion :exec
 INSERT INTO audit_account_events (subject_grn, change) VALUES ($1, $2)
 `

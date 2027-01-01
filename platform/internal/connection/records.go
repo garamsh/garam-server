@@ -45,8 +45,11 @@ const (
 	ReasonNotHanded       Reason = "not_handed"
 	ReasonRefused         Reason = "refused"
 	ReasonReconnectNeeded Reason = "reconnect_needed"
-	ReasonNoAnswer        Reason = "no_answer"
-	ReasonServiceFailed   Reason = "service_failed"
+	// ReasonPersonOnly is a connection that serves a person's work
+	// alone, asked of work no person asked for.
+	ReasonPersonOnly    Reason = "person_only"
+	ReasonNoAnswer      Reason = "no_answer"
+	ReasonServiceFailed Reason = "service_failed"
 )
 
 // Press is what the person who answers does with a call (decision 9).
@@ -146,6 +149,9 @@ type Call struct {
 	Result   Result
 	AskedAt  time.Time
 	EndedAt  time.Time
+	// ForPerson is what was judged of the run, which is read again as the
+	// row is written. It is not stored.
+	ForPerson bool
 }
 
 // CallRun is the run a call is made in.
@@ -154,6 +160,9 @@ type CallRun struct {
 	// Turn is zero for work of no chat.
 	Turn   uuid.UUID
 	Askers []grn.GRN
+	// ForPerson is that a person asked for the run
+	// (botrun.Kind.ForPerson).
+	ForPerson bool
 }
 
 // Pressing is what a press makes of the row it was shown.
@@ -170,6 +179,9 @@ type CallStore interface {
 	// Run answers the run of the bot, and botrun's ErrOver where it has
 	// ended or was told to stop.
 	Run(ctx context.Context, org, bot grn.GRN, run uuid.UUID) (CallRun, error)
+	// ForPerson reports whether a person asked for the run, whether it
+	// still stands or not, and false where it is kept no longer.
+	ForPerson(ctx context.Context, org, bot grn.GRN, run uuid.UUID) (bool, error)
 	// Owner is the owner of a registered bot, and zero for another.
 	Owner(ctx context.Context, org, bot grn.GRN) (grn.GRN, error)
 	// ByRequest answers the row the bot's key made, whatever connection
@@ -201,6 +213,9 @@ type CallStore interface {
 	// Read records a call that only reads, or one refused after it was
 	// decided.
 	Read(ctx context.Context, c Call) error
+	// Refused records a call that was refused before it was decided,
+	// once for its ID.
+	Refused(ctx context.Context, c Call) error
 	// InboxRows are owner's rows of calls, as l asks for them.
 	InboxRows(ctx context.Context, org, owner grn.GRN, l InboxListing) ([]InboxRow, error)
 	// OpenRows are owner's rows of the calls that offer a press.

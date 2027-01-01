@@ -115,6 +115,23 @@ func TestBotConnectionCall_PastItsCallsABotIsToldSo(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), "connection.call_limit")
 }
 
+// personsAlone refuses every request as a connection for a person's work.
+type personsAlone struct{ answeredCalls }
+
+func (s *personsAlone) ByRequest(context.Context, grn.GRN, grn.GRN, uuid.UUID) (connection.Call, bool, error) {
+	return connection.Call{}, false, connection.ErrPersonOnly
+}
+
+func TestBotConnectionCall_AConnectionForAPersonsWorkIsForbidden(t *testing.T) {
+	d := newBotCalling(t)
+	d.f.server.WithConnectionCalls(callsOver(&personsAlone{}, d.held))
+
+	rec := d.as(t, byPerson, http.MethodPost, d.route("/connection-calls"), aCall(""))
+
+	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "connection.person_only")
+}
+
 // brokenMarker marks no run.
 type brokenMarker struct{}
 

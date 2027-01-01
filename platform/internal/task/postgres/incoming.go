@@ -55,7 +55,7 @@ func (s *Store) Import(ctx context.Context, t pgx.Tx, keys seal.PageKeys, org gr
 		return err
 	}
 	made, err := on.q.TakeInTask(ctx, db.TakeInTaskParams{
-		OrgGrn: on.org(), ID: on.id(), MadeAt: at(in.MadeAt), MovedAt: at(in.MovedAt), DoneAt: atOr(in.DoneAt),
+		OrgGrn: on.org(), ID: on.id(), MadeAt: tsOf(in.MadeAt), MovedAt: tsOf(in.MovedAt), DoneAt: tsOr(in.DoneAt),
 		Head: head, Text: text, KeyVersion: version, Outside: mark(in.Outside),
 	})
 	if err != nil {
@@ -64,7 +64,7 @@ func (s *Store) Import(ctx context.Context, t pgx.Tx, keys seal.PageKeys, org gr
 	if made == 0 {
 		return nil
 	}
-	if err := on.q.TakeInMade(ctx, db.TakeInMadeParams{OrgGrn: on.org(), TaskID: on.id(), At: at(in.MadeAt)}); err != nil {
+	if err := on.q.TakeInMade(ctx, db.TakeInMadeParams{OrgGrn: on.org(), TaskID: on.id(), At: tsOf(in.MadeAt)}); err != nil {
 		return pgxerr.Classify(err, "move a task", nil, nil)
 	}
 	for _, l := range in.Links {
@@ -101,7 +101,7 @@ func (t onTask) takeInSaid(ctx context.Context, in task.Incoming) error {
 			return err
 		}
 		if err := t.q.TakeInQuestion(ctx, db.TakeInQuestionParams{
-			OrgGrn: t.org(), TaskID: t.id(), ID: uid(id), ByGrn: q.By, At: at(q.At), WithdrawnAt: atOr(q.WithdrawnAt),
+			OrgGrn: t.org(), TaskID: t.id(), ID: uid(id), ByGrn: q.By, At: tsOf(q.At), WithdrawnAt: tsOr(q.WithdrawnAt),
 			Said: held, KeyVersion: version, Outside: ownWords(q.By),
 		}); err != nil {
 			return pgxerr.Classify(err, "move a question", nil, nil)
@@ -114,7 +114,7 @@ func (t onTask) takeInSaid(ctx context.Context, in task.Incoming) error {
 			return err
 		}
 		if err := t.q.TakeInAnswer(ctx, db.TakeInAnswerParams{
-			OrgGrn: t.org(), TaskID: t.id(), QuestionID: uid(id), ByGrn: q.Answer.By, At: at(q.Answer.At),
+			OrgGrn: t.org(), TaskID: t.id(), QuestionID: uid(id), ByGrn: q.Answer.By, At: tsOf(q.Answer.At),
 			Said: held, KeyVersion: version, Outside: ownWords(q.Answer.By),
 		}); err != nil {
 			return pgxerr.Classify(err, "move an answer", nil, nil)
@@ -134,7 +134,7 @@ func (t onTask) takeInSaid(ctx context.Context, in task.Incoming) error {
 		errand, err := uuid.Parse(m.Errand)
 		if err := t.q.TakeInMove(ctx, db.TakeInMoveParams{
 			OrgGrn: t.org(), TaskID: t.id(), ID: uid(id), ByGrn: pgtype.Text{String: m.By, Valid: m.By != ""},
-			ErrandID: pgtype.UUID{Bytes: errand, Valid: err == nil}, At: at(m.At), Said: held, KeyVersion: version,
+			ErrandID: pgtype.UUID{Bytes: errand, Valid: err == nil}, At: tsOf(m.At), Said: held, KeyVersion: version,
 		}); err != nil {
 			return pgxerr.Classify(err, "move a task's move", nil, nil)
 		}
@@ -160,8 +160,8 @@ func (t onTask) takeInPeople(ctx context.Context, in task.Incoming) error {
 			return errorx.Wrap(err, "stored move", errorx.KindInternal)
 		}
 		if err := t.q.TakeInInboxRow(ctx, db.TakeInInboxRowParams{
-			OwnerGrn: r.Owner, OrgGrn: t.org(), Link: link.String(), TaskID: t.id(), OfID: uid(of), At: at(r.At),
-			ReadAt: atOr(r.ReadAt), Later: atOr(r.Later),
+			OwnerGrn: r.Owner, OrgGrn: t.org(), Link: link.String(), TaskID: t.id(), OfID: uid(of), At: tsOf(r.At),
+			ReadAt: tsOr(r.ReadAt), Later: tsOr(r.Later),
 		}); err != nil {
 			return pgxerr.Classify(err, "move a row of the Inbox", nil, nil)
 		}
@@ -169,13 +169,13 @@ func (t onTask) takeInPeople(ctx context.Context, in task.Incoming) error {
 	return nil
 }
 
-func at(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
+func tsOf(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
 
-func atOr(t *time.Time) pgtype.Timestamptz {
+func tsOr(t *time.Time) pgtype.Timestamptz {
 	if t == nil {
 		return pgtype.Timestamptz{}
 	}
-	return at(*t)
+	return tsOf(*t)
 }
 
 func mark(outside *bool) pgtype.Bool {
@@ -189,5 +189,5 @@ func mark(outside *bool) pgtype.Bool {
 // theirs, and any other writer's is not known (ADR-0481).
 func ownWords(by string) pgtype.Bool {
 	g, err := grn.Parse(by)
-	return pgtype.Bool{Valid: err == nil && g.Type == "user"}
+	return pgtype.Bool{Valid: err == nil && g.ServiceType == "user"}
 }

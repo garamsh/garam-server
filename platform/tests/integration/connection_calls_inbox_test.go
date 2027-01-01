@@ -235,6 +235,41 @@ func TestConnectionCallInbox_IsPagedAmongTheTasks(t *testing.T) {
 	assert.Equal(t, []any{w.bot.String()}, body["more"])
 }
 
+// TestConnectionCallInbox_ACallANoticeAndAnEventAreEachListedOnce holds
+// that a notice of a connection, whose kind is event too, is not listed
+// as an event of a service as well, and that pages hold each row once.
+func TestConnectionCallInbox_ACallANoticeAndAnEventAreEachListedOnce(t *testing.T) {
+	w := newCallsWorld(t, connection.ValueAsk)
+	h := w.http(t)
+	w.make(t, "create", `{}`)
+	_, err := w.service.NameAnswerer(context.Background(), w.acme, w.bot, w.ada)
+	require.NoError(t, err)
+	page := grn.New(w.acme.Identifier, "document", uuid.NewString()).String()
+	execSQL(t, w.pool, `INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, service, event, event_kind, locator)
+		VALUES ($1, $2, 'event', $3, 'event', 'cowork', 1, 'shared', '')`, w.bea.String(), w.acme.String(), page)
+
+	_, all := h.inbox("bea", myInbox)
+	require.Len(t, all, 3)
+	var want, got []string
+	for _, r := range all {
+		want = append(want, r["id"].(string))
+	}
+	assert.ElementsMatch(t, slices.Compact(slices.Sorted(slices.Values(want))), want)
+	path := myInbox + "?pageSize=1"
+	for range 5 {
+		body, rows := h.inbox("bea", path)
+		for _, r := range rows {
+			got = append(got, r["id"].(string))
+		}
+		next, _ := body["nextPageToken"].(string)
+		if next == "" {
+			break
+		}
+		path = myInbox + "?pageSize=1&pageToken=" + url.QueryEscape(next)
+	}
+	assert.Equal(t, want, got)
+}
+
 func (w *callsWorld) latestCall(t *testing.T) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID

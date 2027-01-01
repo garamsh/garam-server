@@ -217,7 +217,7 @@ func (q *queries) incoming(ctx context.Context, org grn.GRN, r db.MovingTasksRow
 	in := task.Incoming{
 		ID: id, MadeAt: n.CreatedAt, MovedAt: r.MovedAt.Time, Text: text,
 		Head: task.Head{
-			Title: cut(n.Title, rules.MaxTitle), Due: n.Built()[cowork.PropertyDue].String(),
+			Title: cut(n.Title, rules.MaxTitleRunes), Due: n.Built()[cowork.PropertyDue].String(),
 			Origin: n.Built()[cowork.PropertyOrigin].String(),
 			Task: rules.Task{
 				Status: rules.Status(of.Status), Assignee: of.Assignee, Accountable: of.Accountable, Next: of.Next,

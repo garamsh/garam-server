@@ -1,6 +1,8 @@
 # ADR 0194: A bot's process long-polls the messages addressed to its GRN with its own token, and acknowledges each by its next poll's cursor
 
-> Status: accepted
+> Status: accepted; amended by
+> [ADR-0491](./0491-a-message-or-a-chat-turn-wakes-its-bots-held-poll-as-it-is-stored-and-the-poll-reads-again-every-five-seconds-besides.md)
+> (a stored message wakes the poll)
 > Date: 2026-11-28
 
 Append-only: once merged, the body below is not rewritten. A fact later
