@@ -70,8 +70,12 @@ var companyRows = map[string]map[string]string{
 	"plugin_references":       {},
 	"project_members":         {"project_grn": "grn:NAME/iam/project/WORD"},
 	"projects":                {"grn": "grn:NAME/iam/project/WORD"},
+	"slack_workspaces":        {"name": "WORD"},
 	"registered_bots":         {"grn": "grn:NAME/iam/bot/WORD-registered", "state": "ended", "isolation": "isolated"},
 }
+
+// onceInCompany are the tables that hold one row of an organization at most.
+var onceInCompany = []string{"org_services", "slack_workspaces"}
 
 func companyKinds() []string { return slices.Sorted(maps.Keys(companyRows)) }
 
@@ -378,8 +382,14 @@ func says(file, v string) bool {
 		return true
 	}
 	at, err := time.Parse(time.RFC3339Nano, v)
-	return err == nil && strings.Contains(file, at.UTC().Format(time.RFC3339Nano))
+	// A time is written with the offset of the zone its writer is in.
+	return err == nil && slices.ContainsFunc(writtenTimes.FindAllString(file, -1), func(w string) bool {
+		written, err := time.Parse(time.RFC3339Nano, w)
+		return err == nil && written.Equal(at)
+	})
 }
+
+var writtenTimes = regexp.MustCompile(`\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)`)
 
 // seededWords are the texts erasingWorld.seed draws for a row.
 var seededWords = regexp.MustCompile(`\bx-[0-9a-f]{8}\b`)
@@ -581,11 +591,10 @@ func TestOrgExport_GoesOnPastEachPageOfRows(t *testing.T) {
 	execSQL(t, w.pool, `DELETE FROM tasks`)
 	w.word = "row"
 	for n, kind := range companyKinds() {
-		// An organization has one row for each service there is, and
-		// there is one.
-		if kind != "org_services" {
-			writeCompanyRows(t, w, kind, n, copies)
+		if slices.Contains(onceInCompany, kind) {
+			continue
 		}
+		writeCompanyRows(t, w, kind, n, copies)
 	}
 	execSQL(t, w.pool, `INSERT INTO cowork_nodes (id, org_grn, position, kind, author_grn, editor_grn, size, title, body)
 		SELECT gen_random_uuid(), $1, g, 'page', $2, $2, 1, 'row-cowork-nodes-title-' || g, 'row-cowork-nodes-body-' || g FROM generate_series(1, $3::int) AS g`,

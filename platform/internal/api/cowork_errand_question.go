@@ -130,11 +130,16 @@ func (s *Server) runCaller(r *http.Request) (*caller, error) {
 // AnswerErrandQuestion keeps the caller's answer to what their bot
 // asked.
 func (s *Server) AnswerErrandQuestion(w http.ResponseWriter, r *http.Request, id apigen.ErrandId, question apigen.QuestionId) {
-	current, e, err := s.myErrand(r, id)
+	current, page, ofTask, err := s.myErrand(r, id)
+	// A task's errand has asked nothing.
+	if err == nil && ofTask != nil {
+		err = document.ErrUnknownErrandQuestion
+	}
 	if err != nil {
 		writeError(w, err)
 		return
 	}
+	e := *page
 	var body apigen.ErrandAnswerDraft
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)

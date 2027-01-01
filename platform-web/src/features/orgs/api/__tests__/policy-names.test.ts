@@ -50,6 +50,28 @@ describe("the lists a rule is written from", () => {
     expect((await names()).unread).toEqual([]);
   });
 
+  it("offers the parts of a divided action and not its old name", async () => {
+    const action = (name: string) => ({ name, principals: [], resources: [] });
+    server.use(
+      http.get(`${API_URL}/v1/registry`, () =>
+        HttpResponse.json({
+          services: [
+            {
+              name: "iam",
+              types: [],
+              actions: ["iam:org.update", "iam:org.edit"].map(action),
+            },
+          ],
+        }),
+      ),
+    );
+
+    const found = await names();
+
+    expect(found.actions).toEqual(["iam:org.edit"]);
+    expect(found.catalogue.map((one) => one.name)).toEqual(["iam:org.edit"]);
+  });
+
   it("names each list that was not answered, so none passes for empty", async () => {
     for (const one of ["members", "registered", "installations"])
       answers.refused.add(one);

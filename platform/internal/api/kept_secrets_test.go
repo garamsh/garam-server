@@ -183,7 +183,7 @@ func TestKeptSecrets_AnInvitationIsTakenByWhoMayStillMakeIt(t *testing.T) {
 	plain, _ := k.invite(t, org.RoleMember)
 	above, _ := k.invite(t, org.RoleAdmin)
 
-	k.refused[org.ActionOrgInvite] = true
+	k.refused[org.ActionOrgInvitationManage] = true
 	assert.Equal(t, http.StatusForbidden, k.take(t, plain, k.owner))
 	k.refused = map[string]bool{org.ActionOrgUpdate: true}
 	assert.Equal(t, http.StatusForbidden, k.take(t, above, k.owner), "to more than a member")

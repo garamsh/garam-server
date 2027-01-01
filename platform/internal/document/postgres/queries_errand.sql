@@ -130,11 +130,11 @@ RETURNING *;
 -- The pages the run's conversation reads. runs is 0 where the run is
 -- not the errand's last.
 WITH e AS (
-    SELECT node_id, bot_grn, conversation FROM cowork_errands
+    SELECT node_id, org_grn, bot_grn, conversation FROM cowork_errands
     WHERE owner_grn = @owner_grn AND id = @id AND runs = @run::int AND conversation IS NOT NULL
 ), kept AS (
-    INSERT INTO cowork_errand_reads (node_id, bot_grn, conversation, page_id)
-    SELECT e.node_id, e.bot_grn, e.conversation, p.id FROM e, unnest(@pages::uuid[]) AS p(id)
+    INSERT INTO cowork_errand_reads (node_id, org_grn, bot_grn, conversation, page_id)
+    SELECT e.node_id, e.org_grn, e.bot_grn, e.conversation, p.id FROM e, unnest(@pages::uuid[]) AS p(id)
     ON CONFLICT DO NOTHING
 )
 SELECT count(*)::int AS runs FROM e;
@@ -142,7 +142,7 @@ SELECT count(*)::int AS runs FROM e;
 -- name: ErrandReads :many
 -- What a conversation of the task and the bot has read.
 SELECT page_id FROM cowork_errand_reads
-WHERE node_id = @node_id AND bot_grn = @bot_grn AND conversation = @conversation
+WHERE node_id = @node_id AND org_grn = @org_grn::text AND bot_grn = @bot_grn AND conversation = @conversation
 ORDER BY page_id;
 
 -- name: ErrandPages :many
@@ -271,17 +271,17 @@ VALUES (@node_id, @question_id, @said, @key_version);
 -- name: LetErrandPage :exec
 -- The session is the owner's that let it, and the audit's alone.
 WITH let AS (
-    INSERT INTO cowork_errand_pages (owner_grn, errand_id, question_id, page_id, conversation, opens, readers)
-    VALUES (@owner_grn, @errand_id, @question_id, @page_id, @conversation, @opens, @readers::text[])
+    INSERT INTO cowork_errand_pages (org_grn, owner_grn, errand_id, question_id, page_id, conversation, opens, readers)
+    VALUES (@org_grn::text, @owner_grn, @errand_id, @question_id, @page_id, @conversation, @opens, @readers::text[])
     RETURNING *
 )
 INSERT INTO cowork_errand_events (org_grn, owner_grn, errand_id, node_id, bot_grn, state, run, session_id, let_page, let_opens, let_readers)
 SELECT e.org_grn, e.owner_grn, e.id, e.node_id, e.bot_grn, e.state, e.runs, @session_id::uuid, let.page_id, let.opens, let.readers
-FROM let JOIN cowork_errands e ON e.owner_grn = let.owner_grn AND e.id = let.errand_id;
+FROM let JOIN cowork_errands e ON e.owner_grn = let.owner_grn AND e.id = let.errand_id AND e.org_grn = let.org_grn;
 
 -- name: ErrandLets :many
 -- What the owner let a live errand have, in the conversation.
 SELECT p.page_id, p.opens, p.readers FROM cowork_errand_pages p
-JOIN cowork_errands e ON e.owner_grn = p.owner_grn AND e.id = p.errand_id AND e.state <> 'over'
+JOIN cowork_errands e ON e.owner_grn = p.owner_grn AND e.id = p.errand_id AND e.org_grn = p.org_grn AND e.state <> 'over'
 WHERE p.owner_grn = @owner_grn AND p.errand_id = @errand_id
   AND (p.opens OR p.conversation = @conversation::int);

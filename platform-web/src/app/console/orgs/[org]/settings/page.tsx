@@ -40,7 +40,7 @@ export default async function OrgSettingsPage({ params }: Params) {
     await Promise.all([
       getOrg(org),
       checkPermissions(org, {
-        rename: { action: "iam:org.update" },
+        rename: { action: "iam:org.edit" },
         delete: { action: "iam:org.delete" },
       }),
       getOrgDeletionPreview(org),

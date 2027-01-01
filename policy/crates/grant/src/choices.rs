@@ -281,7 +281,7 @@ fn named_resource(org: &OrgGrn, policy: &Policy) -> Option<String> {
 /// The stack a syntax tree is read on. Cedar recurses over the tree of a
 /// `+` or `.` chain as it gives it out, and the longest a write takes
 /// overflows 1 MiB, half of what a request runs on.
-const TREE_STACK: usize = 16 * 1024 * 1024;
+pub(crate) const TREE_STACK: usize = 16 * 1024 * 1024;
 
 /// The choices `policy`'s tree suggests, where writing them gives it.
 fn compared(engine: &Engine, org: &OrgGrn, kind: BodyKind, policy: &Policy) -> Option<Choices> {

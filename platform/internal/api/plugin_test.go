@@ -109,7 +109,7 @@ func TestPluginRegistryCredentials_AreSetByAnAdministratorAndNeverAnswered(t *te
 		botplugin.Config{Credentials: held, Sealer: sealer}))
 	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
 	slug := createOrg(t, f, owner, "acme")
-	f.permit(permission{userGRNOf("owner-sub"), org.ActionOrgUpdate}, permission{userGRNOf("owner-sub"), org.ActionOrgRead})
+	f.permit(permission{userGRNOf("owner-sub"), org.ActionPluginManage}, permission{userGRNOf("owner-sub"), org.ActionOrgRead})
 	path := "/orgs/" + slug + "/plugin-registry-credentials"
 	body := `{"username":"acme-bot","password":"ghp_acme-secret"}`
 
