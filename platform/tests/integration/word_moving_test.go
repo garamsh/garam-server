@@ -280,7 +280,9 @@ func TestWordMoving_AnAccountIsErasedMeanwhile(t *testing.T) {
 		})
 	}
 	for _, b := range buyers {
-		erasing.Go(func() error { return accountpg.New(w.pool, w.on.docs).WithCowork(documentpg.EraseEventsOf).Erase(ctx, b.who) })
+		erasing.Go(func() error {
+			return accountpg.New(w.pool, w.on.docs).WithCowork(documentpg.EraseEventsOf).Erase(ctx, b.who)
+		})
 	}
 	require.NoError(t, erasing.Wait())
 	stop()
