@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -38,7 +39,7 @@ func (s *Sends) Due(ctx context.Context) ([]agentemail.DueSend, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, agentemail.DueSend{Org: org, Bot: bot, ID: uuid.UUID(row.ID.Bytes)})
+		out = append(out, agentemail.DueSend{Org: org, Bot: bot, ID: uuid.UUID(row.ID.Bytes), Delayed: row.Delayed})
 	}
 	return out, nil
 }
@@ -50,7 +51,7 @@ func (s *Sends) Advance(ctx context.Context, of agentemail.DueSend) (agentemail.
 	err := s.keys.WithSpaceKeys(ctx, "move a send on", func(tx pgx.Tx, keys seal.Keys) error {
 		box := mailbox{q: db.New(tx), tx: tx, keys: keys, org: of.Org, bot: of.Bot}
 		var err error
-		out, handOver, err = s.advance(ctx, box, of.ID)
+		out, handOver, err = s.advance(ctx, box, of)
 		return err
 	})
 	if err != nil {
@@ -62,9 +63,37 @@ func (s *Sends) Advance(ctx context.Context, of agentemail.DueSend) (agentemail.
 	return out, handOver, nil
 }
 
+// closeEnded refuses what has not gone from the addresses of a domain
+// that ends, in the transaction that ends it: a domain connected again
+// sends none of it.
+func closeEnded(ctx context.Context, q *db.Queries, domain uuid.UUID, now time.Time) error {
+	rows, err := q.CloseSendsOfDomain(ctx, db.CloseSendsOfDomainParams{DomainID: id(domain), StateAt: at(now)})
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		box := mailbox{q: q}
+		if box.org, err = grn.Parse(row.OrgGrn); err != nil {
+			return err
+		}
+		if box.bot, err = grn.Parse(row.BotGrn); err != nil {
+			return err
+		}
+		if err := q.DeleteSendRows(ctx, db.DeleteSendRowsParams{OrgGrn: row.OrgGrn, OfID: row.Key}); err != nil {
+			return err
+		}
+		if len(row.Why) > 0 {
+			if err := box.tellBot(ctx, row.Key.Bytes, row.ThreadID.Bytes); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // advance reads the send again under the locks: what was due of it may be
 // done already.
-func (s *Sends) advance(ctx context.Context, box mailbox, of uuid.UUID) (agentemail.Send, bool, error) {
+func (s *Sends) advance(ctx context.Context, box mailbox, of agentemail.DueSend) (agentemail.Send, bool, error) {
 	var none agentemail.Send
 	if err := box.q.HoldSending(ctx); err != nil {
 		return none, false, err
@@ -72,7 +101,7 @@ func (s *Sends) advance(ctx context.Context, box mailbox, of uuid.UUID) (agentem
 	if err := box.q.HoldMailboxes(ctx, box.org.String()); err != nil {
 		return none, false, err
 	}
-	row, err := box.q.SendByID(ctx, db.SendByIDParams{OrgGrn: box.org.String(), BotGrn: box.bot.String(), ID: id(of)})
+	row, err := box.q.SendByID(ctx, db.SendByIDParams{OrgGrn: box.org.String(), BotGrn: box.bot.String(), ID: id(of.ID)})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return none, false, nil
 	}
@@ -118,11 +147,16 @@ func (s *Sends) advance(ctx context.Context, box mailbox, of uuid.UUID) (agentem
 		}
 	case agentemail.SendDelayed:
 		if gone {
-			out, err := box.closeSend(ctx, send, agentemail.SendFailed, uuid.Nil, now)
+			out, err := box.closeSend(ctx, send, agentemail.SendRefused, uuid.Nil, now)
 			return out, false, err
 		}
-		if facts.Domain != agentemail.StateConnected {
+		// One the policy was not asked about waits for the next pass.
+		if facts.Domain != agentemail.StateConnected || of.Permit == agentemail.PermitUnasked {
 			break
+		}
+		if of.Permit == agentemail.PermitRefused {
+			out, err := box.closeSend(ctx, send, agentemail.SendFailed, uuid.Nil, now)
+			return out, false, err
 		}
 		state, _, _, err := s.judgePressed(ctx, box, send, now, false)
 		if err != nil {

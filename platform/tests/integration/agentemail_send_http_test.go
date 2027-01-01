@@ -243,6 +243,9 @@ func TestAgentEmailHTTP_TheSweepDoesWhatIsDueOfSends(t *testing.T) {
 		due, err := out.Sends.Due(context.Background())
 		require.NoError(t, err)
 		for _, one := range due {
+			if one.Delayed {
+				one.Permit = agentemail.PermitAllowed
+			}
 			send, handOver, err := out.Sends.Advance(context.Background(), one)
 			require.NoError(t, err)
 			if handOver {
@@ -277,13 +280,13 @@ func TestAgentEmailHTTP_TheSweepDoesWhatIsDueOfSends(t *testing.T) {
 	sweep()
 	assert.Len(t, outbox.Sent(), 1)
 
-	// A domain that stops refuses what waits and fails what is delayed.
+	// A domain that stops refuses what waits and what is delayed.
 	domain("doubted")
 	held, waiting := ask(), ask()
 	press(held)
 	domain("stopped")
 	sweep()
-	assert.Equal(t, "failed", state(held))
+	assert.Equal(t, "refused", state(held))
 	assert.Equal(t, "refused", state(waiting))
 	assert.Zero(t, rows("request"))
 	assert.Len(t, outbox.Sent(), 1)

@@ -21,7 +21,18 @@ type Return struct {
 	ServiceID string
 	Kind      ReturnKind
 	Addresses []string
+	// Report is the service's ID of the notification.
+	Report string
+	// Estimated says that a report names several addresses, of which the
+	// service does not know which reported.
+	Estimated bool
+	// Suppressed says that the service did not try the addresses, which
+	// it holds on a list of its own: they are not counted towards a stop.
+	Suppressed bool
 }
+
+// onSuppressionList is how SES says it did not try an address.
+const onSuppressionList = "OnAccountSuppressionList"
 
 // ParseReturn reads an SES event. ok is false for what is no return: a
 // bounce that may pass, a delivery, or a message of another shape.
@@ -29,11 +40,12 @@ func ParseReturn(message []byte) (r Return, ok bool) {
 	var e struct {
 		NotificationType, EventType string
 		Bounce                      *struct {
-			BounceType        string
-			BouncedRecipients []struct{ EmailAddress string }
+			BounceType, BounceSubType, FeedbackID string
+			BouncedRecipients                     []struct{ EmailAddress string }
 		}
 		Complaint *struct {
-			ComplainedRecipients []struct{ EmailAddress string }
+			ComplaintSubType, ComplaintFeedbackType, FeedbackID string
+			ComplainedRecipients                                []struct{ EmailAddress string }
 		}
 		Mail struct {
 			MessageID string `json:"messageId"`
@@ -49,14 +61,23 @@ func ParseReturn(message []byte) (r Return, ok bool) {
 	}
 	switch {
 	case kind == "Bounce" && e.Bounce != nil && e.Bounce.BounceType == "Permanent":
-		r.Kind = ReturnBounce
+		r.Kind, r.Report = ReturnBounce, e.Bounce.FeedbackID
+		r.Suppressed = e.Bounce.BounceSubType == "Suppressed" || e.Bounce.BounceSubType == onSuppressionList
 		for _, one := range e.Bounce.BouncedRecipients {
 			r.Addresses = append(r.Addresses, one.EmailAddress)
 		}
-	case kind == "Complaint" && e.Complaint != nil:
-		r.Kind = ReturnComplaint
+	// A mail company also says of an email that it is no spam, which is
+	// no report.
+	case kind == "Complaint" && e.Complaint != nil && e.Complaint.ComplaintFeedbackType != "not-spam":
+		r.Kind, r.Report = ReturnComplaint, e.Complaint.FeedbackID
 		for _, one := range e.Complaint.ComplainedRecipients {
 			r.Addresses = append(r.Addresses, one.EmailAddress)
+		}
+		r.Estimated = len(r.Addresses) > 1
+		// One the service did not try is a bounce, which a person may
+		// take off.
+		if e.Complaint.ComplaintSubType == onSuppressionList {
+			r.Kind, r.Suppressed, r.Estimated = ReturnBounce, true, false
 		}
 	default:
 		return Return{}, false
@@ -133,7 +154,8 @@ type Standing interface {
 	// not yet settled.
 	TakeReturn(ctx context.Context, r Return) (taken bool, err error)
 	// RemoveReturn lets an organization write again to an address that
-	// came back. One that reported stays: ErrRecipientReported.
+	// came back. One that reported stays, ErrRecipientReported, unless
+	// the report was an estimated one.
 	RemoveReturn(ctx context.Context, org grn.GRN, address string) error
 	// Stop and Resume are for who runs the deployment.
 	Stop(ctx context.Context, org grn.GRN) error

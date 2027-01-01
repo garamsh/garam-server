@@ -166,6 +166,8 @@ func TestAgentEmailSend_CountsSendsByTheStateEachStandsIn(t *testing.T) {
 	w := newSendWorld(t, roomy)
 	w.sent(w.making("kim@elsewhere.test"))
 	w.sent(w.making("lee@elsewhere.test"))
+	settled := w.sent(w.making("sam@elsewhere.test"))
+	require.NoError(t, w.sends.Settle(t.Context(), w.a, settled.Key, agentemail.SendSent, "service-1"))
 
 	got, err := w.sends.CountByState(t.Context())
 

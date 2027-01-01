@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -58,12 +59,17 @@ func (s *Sends) takeReturn(ctx context.Context, box mailbox, row db.EmailSend, r
 		return false, err
 	}
 	now := s.now()
+	kind := string(r.Kind)
+	if r.Suppressed {
+		kind = "suppressed"
+	}
 	var marked int64
 	for _, address := range r.Addresses {
 		digest := partyDigest(digestKey, agentemail.Normal(address))
 		// An address the send did not go to is not the service's to name.
 		n, err := box.q.MarkReturned(ctx, db.MarkReturnedParams{
-			OrgGrn: box.org.String(), SendKey: row.Key, AddressDigest: digest, Kind: string(r.Kind),
+			OrgGrn: box.org.String(), SendKey: row.Key, AddressDigest: digest, Kind: kind,
+			Report: pgtype.Text{String: r.Report, Valid: r.Report != ""},
 		})
 		if err != nil {
 			return false, err
@@ -73,7 +79,7 @@ func (s *Sends) takeReturn(ctx context.Context, box mailbox, row db.EmailSend, r
 		}
 		marked += n
 		if err := box.q.KeepReturn(ctx, db.KeepReturnParams{
-			OrgGrn: box.org.String(), AddressDigest: digest, Kind: string(r.Kind), At: at(now),
+			OrgGrn: box.org.String(), AddressDigest: digest, Kind: string(r.Kind), At: at(now), Estimated: r.Estimated,
 		}); err != nil {
 			return false, err
 		}
@@ -107,7 +113,25 @@ func (s *Sends) takeReturn(ctx context.Context, box mailbox, row db.EmailSend, r
 	if err != nil || !stopped {
 		return true, err
 	}
-	return true, box.tellAdministrators(ctx, row)
+	return true, box.tellStopped(ctx)
+}
+
+// tellStopped puts a row that says sending stopped in each
+// administrator's Inbox, which is not the row of any send.
+func (m mailbox) tellStopped(ctx context.Context) error {
+	administrators, err := m.q.Administrators(ctx, m.org.String())
+	if err != nil {
+		return err
+	}
+	of := uuid.New()
+	for _, one := range administrators {
+		if err := m.q.InsertStopRow(ctx, db.InsertStopRowParams{
+			OwnerGrn: one, OrgGrn: m.org.String(), Link: m.org.String(), OfID: id(of),
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (m mailbox) tellAdministrators(ctx context.Context, row db.EmailSend) error {
@@ -218,13 +242,13 @@ func (s *Sends) RemoveReturn(ctx context.Context, org grn.GRN, address string) e
 			return err
 		}
 		digest := partyDigest(digestKey, agentemail.Normal(address))
-		kind, err := box.q.ReturnKindOf(ctx, db.ReturnKindOfParams{OrgGrn: org.String(), AddressDigest: digest})
+		of, err := box.q.ReturnKindOf(ctx, db.ReturnKindOfParams{OrgGrn: org.String(), AddressDigest: digest})
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			return nil
 		case err != nil:
 			return err
-		case agentemail.ReturnKind(kind) == agentemail.ReturnComplaint:
+		case agentemail.ReturnKind(of.Kind) == agentemail.ReturnComplaint && !of.Estimated:
 			return agentemail.ErrRecipientReported
 		}
 		return box.q.DeleteBounce(ctx, db.DeleteBounceParams{OrgGrn: org.String(), AddressDigest: digest})

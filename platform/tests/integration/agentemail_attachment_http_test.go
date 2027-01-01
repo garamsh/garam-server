@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -15,6 +16,9 @@ import (
 	outboxmemory "github.com/garamsh/garam-server/platform/internal/agentemail/outbox/memory"
 	agentemailpg "github.com/garamsh/garam-server/platform/internal/agentemail/postgres"
 	blobmemory "github.com/garamsh/garam-server/platform/internal/blob/memory"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
+	"github.com/garamsh/garam-server/platform/internal/registration"
 )
 
 func TestAgentEmailHTTP_ABotSendsCopiesOfWhatItMayRead(t *testing.T) {
@@ -59,6 +63,26 @@ func TestAgentEmailHTTP_ABotSendsCopiesOfWhatItMayRead(t *testing.T) {
 		status, got := ask(with(refused.link))
 		assert.Equal(t, refused.want, status, "%s: %v", what, got)
 	}
+	// A page the owner may not read is not sent, and the bot is asked of it
+	// with its owner.
+	owner := mustGRN(t, adaGRN)
+	resource := mustGRN(t, link(page))
+	h.decisions.forbidOn(owner, org.ActionDocumentRead, resource)
+	status, unread := ask(with(link(page)))
+	assert.Equal(t, http.StatusNotFound, status, "the owner may not read it: %v", unread)
+	assert.True(t, slices.ContainsFunc(h.decisions.questions(), func(q policydecision.Question) bool {
+		return q.Subject == owner && q.Actor == registration.NewBotGRN(h.acme, "private") &&
+			q.Action == org.ActionDocumentRead && q.Resource == resource
+	}), "the bot is asked with its owner")
+	h.decisions.forbidOns = nil
+
+	// What the email would be refused for anyway is answered before what
+	// is attached is read.
+	execSQL(t, h.p, `INSERT INTO email_sending_states (org_grn, stopped_at) VALUES ($1, now())`, h.acme.String())
+	status, early := ask(with(link("00000000-0000-0000-0000-000000000000")))
+	assert.Equal(t, "email.sending_stopped", early["reason"], "%d %v", status, early)
+	execSQL(t, h.p, `DELETE FROM email_sending_states`)
+
 	space.left = 1
 	status, got := ask(with(link(page)))
 	assert.Equal(t, http.StatusConflict, status, "no storage for it: %v", got)

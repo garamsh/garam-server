@@ -58,7 +58,7 @@ func TestAgentEmailReturns_KeepsAnAddressThatCameBackFromBeingWrittenTo(t *testi
 	again := w.handedOver("kim@elsewhere.test")
 
 	assert.True(t, w.came(again, agentemail.ReturnComplaint, "kim@elsewhere.test"))
-	assert.True(t, w.came(again, agentemail.ReturnBounce, "kim@elsewhere.test") || true)
+	w.came(again, agentemail.ReturnBounce, "kim@elsewhere.test")
 	assert.Equal(t, 1, w.count(`email_returns WHERE kind = 'complaint'`), "a bounce does not make less of a report")
 	assert.ErrorIs(t, w.sends.RemoveReturn(t.Context(), w.a, "kim@elsewhere.test"), agentemail.ErrRecipientReported)
 	assert.Equal(t, 1, w.count(`inbox_rows WHERE kind = 'event' AND of_type = 'email_send' AND owner_grn = '`+w.ada.String()+`'`),
@@ -135,4 +135,42 @@ func TestAgentEmailReturns_AnswersNoOrganizationThereIsNoneOf(t *testing.T) {
 	} {
 		assert.Equal(t, errorx.KindNotFound, errorx.KindOf(got), got)
 	}
+}
+
+func TestAgentEmailReturns_CountsEachNoticeOnceAndNothingTheServiceDidNotTry(t *testing.T) {
+	w := newSendWorld(t, roomy)
+	stops := func() int { return w.count(`org_changes WHERE event = 'email.stopped'`) }
+	notice := func(s agentemail.Send, r agentemail.Return) {
+		t.Helper()
+		r.Keys = []uuid.UUID{s.Key}
+		_, err := w.sends.TakeReturn(t.Context(), r)
+		require.NoError(t, err)
+	}
+
+	// One report that names two addresses is one report, and a guess.
+	two := w.making("one@elsewhere.test", "two@elsewhere.test")
+	both := w.sent(two)
+	require.NoError(t, w.sends.Settle(t.Context(), w.a, both.Key, agentemail.SendSent, "service-two"))
+	report := agentemail.Return{Kind: agentemail.ReturnComplaint, Report: "f-1", Estimated: true,
+		Addresses: []string{"one@elsewhere.test", "two@elsewhere.test"}}
+	notice(both, report)
+	notice(both, report)
+	assert.Zero(t, stops())
+	require.NoError(t, w.sends.RemoveReturn(t.Context(), w.a, "one@elsewhere.test"), "a guess is taken off")
+
+	// What the service did not try counts towards no stop.
+	for n := range stopAt.Returns + 1 {
+		to := fmt.Sprintf("s%d@elsewhere.test", n)
+		notice(w.handedOver(to), agentemail.Return{Kind: agentemail.ReturnBounce, Suppressed: true, Addresses: []string{to}})
+	}
+	assert.Zero(t, stops())
+	assert.Equal(t, stopAt.Returns+1, w.count(`email_send_addresses WHERE returned = 'suppressed'`))
+	require.NoError(t, w.sends.RemoveReturn(t.Context(), w.a, "s0@elsewhere.test"))
+
+	notice(w.handedOver("three@elsewhere.test"), agentemail.Return{
+		Kind: agentemail.ReturnComplaint, Report: "f-2", Addresses: []string{"three@elsewhere.test"},
+	})
+	assert.Equal(t, 1, stops(), "the second report")
+	assert.Equal(t, 1, w.count(`inbox_rows WHERE of_type = 'email_stop' AND kind = 'event'
+		AND owner_grn = '`+w.ada.String()+`' AND link = '`+w.a.String()+`'`))
 }

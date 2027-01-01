@@ -6,9 +6,11 @@ import (
 	"errors"
 	"io"
 	"strconv"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
@@ -30,11 +32,16 @@ type Export struct {
 	pool  *pgxpool.Pool
 	keys  sealedtext.KeySpace
 	files blob.Store
+	// Most is the most emails a file holds: the oldest are left out.
+	Most int
 }
+
+// mostEmails is the Most of an Export unless a test says otherwise.
+const mostEmails = 1_000_000
 
 // NewExport answers the Part, which reads attachments from files.
 func NewExport(pool *pgxpool.Pool, keys sealedtext.KeySpace, files blob.Store) *Export {
-	return &Export{pool: pool, keys: keys, files: files}
+	return &Export{pool: pool, keys: keys, files: files, Most: mostEmails}
 }
 
 var _ orgexport.Part = (*Export)(nil)
@@ -43,14 +50,15 @@ const readOp = "read an organization's email for its file"
 
 // WriteExport implements orgexport.Part.
 func (e *Export) WriteExport(ctx context.Context, org grn.GRN, w orgexport.Writer) error {
-	q := db.New(e.pool)
 	of := org.String()
 	list := func(name string, page orgexport.Page[orgexport.Row]) error {
 		return orgexport.ListRows(ctx, w, orgexport.FolderOrganization+"/"+name, page)
 	}
 	if err := list("email-domains.json", func(ctx context.Context, after string) ([]orgexport.Row, error) {
-		rows, err := q.ExportDomains(ctx, db.ExportDomainsParams{OrgGrn: of, After: after, Most: orgexport.PageSize})
-		return orgexport.AsRows(rows), pgxerr.Classify(err, readOp, nil, nil)
+		return e.rows(ctx, func(q *db.Queries) ([]orgexport.Row, error) {
+			rows, err := q.ExportDomains(ctx, db.ExportDomainsParams{OrgGrn: of, After: after, Most: orgexport.PageSize})
+			return orgexport.AsRows(rows), err
+		})
 	}); err != nil {
 		return err
 	}
@@ -58,51 +66,118 @@ func (e *Export) WriteExport(ctx context.Context, org grn.GRN, w orgexport.Write
 		return err
 	}
 	if err := list("email-address-holders.json", func(ctx context.Context, after string) ([]orgexport.Row, error) {
-		rows, err := q.ExportHolders(ctx, db.ExportHoldersParams{OrgGrn: of, After: after, Most: orgexport.PageSize})
-		return orgexport.AsRows(rows), pgxerr.Classify(err, readOp, nil, nil)
+		return e.rows(ctx, func(q *db.Queries) ([]orgexport.Row, error) {
+			rows, err := q.ExportHolders(ctx, db.ExportHoldersParams{OrgGrn: of, After: after, Most: orgexport.PageSize})
+			return orgexport.AsRows(rows), err
+		})
 	}); err != nil {
 		return err
 	}
 	if err := list("email-settings.json", func(ctx context.Context, after string) ([]orgexport.Row, error) {
-		rows, err := q.ExportSettings(ctx, db.ExportSettingsParams{OrgGrn: of, After: after, Most: orgexport.PageSize})
-		return orgexport.AsRows(rows), pgxerr.Classify(err, readOp, nil, nil)
+		return e.rows(ctx, func(q *db.Queries) ([]orgexport.Row, error) {
+			rows, err := q.ExportSettings(ctx, db.ExportSettingsParams{OrgGrn: of, After: after, Most: orgexport.PageSize})
+			return orgexport.AsRows(rows), err
+		})
 	}); err != nil {
 		return err
 	}
 	if err := list("email-readers.json", func(ctx context.Context, after string) ([]orgexport.Row, error) {
-		rows, err := q.ExportReaders(ctx, db.ExportReadersParams{OrgGrn: of, After: after, Most: orgexport.PageSize})
-		return orgexport.AsRows(rows), pgxerr.Classify(err, readOp, nil, nil)
+		return e.rows(ctx, func(q *db.Queries) ([]orgexport.Row, error) {
+			rows, err := q.ExportReaders(ctx, db.ExportReadersParams{OrgGrn: of, After: after, Most: orgexport.PageSize})
+			return orgexport.AsRows(rows), err
+		})
 	}); err != nil {
 		return err
 	}
 	if err := list("email-sending.json", func(ctx context.Context, after string) ([]orgexport.Row, error) {
-		rows, err := q.ExportSendingState(ctx, db.ExportSendingStateParams{OrgGrn: of, After: after, Most: orgexport.PageSize})
-		return orgexport.AsRows(rows), pgxerr.Classify(err, readOp, nil, nil)
+		return e.rows(ctx, func(q *db.Queries) ([]orgexport.Row, error) {
+			rows, err := q.ExportSendingState(ctx, db.ExportSendingStateParams{OrgGrn: of, After: after, Most: orgexport.PageSize})
+			return orgexport.AsRows(rows), err
+		})
 	}); err != nil {
 		return err
 	}
 	if err := orgexport.ListRows(ctx, w, orgexport.FolderEmail+"/threads.json", func(ctx context.Context, after string) ([]orgexport.Row, error) {
-		rows, err := q.ExportThreads(ctx, db.ExportThreadsParams{OrgGrn: of, After: after, Most: orgexport.PageSize})
-		return orgexport.AsRows(rows), pgxerr.Classify(err, readOp, nil, nil)
+		return e.rows(ctx, func(q *db.Queries) ([]orgexport.Row, error) {
+			rows, err := q.ExportThreads(ctx, db.ExportThreadsParams{OrgGrn: of, After: after, Most: orgexport.PageSize})
+			return orgexport.AsRows(rows), err
+		})
 	}); err != nil {
 		return err
 	}
 	if err := orgexport.LineRows(ctx, w, orgexport.FolderEmail+"/received.jsonl", func(ctx context.Context, after string) ([]orgexport.Row, error) {
-		rows, err := q.ExportEmailRecords(ctx, db.ExportEmailRecordsParams{OrgGrn: of, After: after, Most: orgexport.PageSize})
-		return orgexport.AsRows(rows), pgxerr.Classify(err, readOp, nil, nil)
+		return e.rows(ctx, func(q *db.Queries) ([]orgexport.Row, error) {
+			rows, err := q.ExportEmailRecords(ctx, db.ExportEmailRecordsParams{OrgGrn: of, After: after, Most: orgexport.PageSize})
+			return orgexport.AsRows(rows), err
+		})
 	}); err != nil {
 		return err
 	}
 	if err := orgexport.LineRows(ctx, w, orgexport.FolderEmail+"/sent.jsonl", func(ctx context.Context, after string) ([]orgexport.Row, error) {
-		rows, err := q.ExportSendRecords(ctx, db.ExportSendRecordsParams{OrgGrn: of, After: after, Most: orgexport.PageSize})
-		return orgexport.AsRows(rows), pgxerr.Classify(err, readOp, nil, nil)
+		return e.rows(ctx, func(q *db.Queries) ([]orgexport.Row, error) {
+			rows, err := q.ExportSendRecords(ctx, db.ExportSendRecordsParams{OrgGrn: of, After: after, Most: orgexport.PageSize})
+			return orgexport.AsRows(rows), err
+		})
 	}); err != nil {
 		return err
 	}
-	if err := e.received(ctx, org, w); err != nil {
+	from, err := e.from(ctx, org, w)
+	if err != nil {
 		return err
 	}
-	return e.sent(ctx, org, w)
+	if err := e.received(ctx, org, from, w); err != nil {
+		return err
+	}
+	return e.sent(ctx, org, from, w)
+}
+
+// rows reads one page of a list, its times written in UTC.
+func (e *Export) rows(ctx context.Context, read func(*db.Queries) ([]orgexport.Row, error)) (out []orgexport.Row, err error) {
+	err = pgx.BeginFunc(ctx, e.pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		if err := q.SayUTC(ctx); err != nil {
+			return err
+		}
+		out, err = read(q)
+		return err
+	})
+	return out, pgxerr.Classify(err, readOp, nil, nil)
+}
+
+// beginning is the oldest email a file holds, and zero for one that holds
+// every email.
+type beginning struct {
+	at time.Time
+	id uuid.UUID
+}
+
+// since is the beginning as a query compares to it, which the zero time
+// is a value of too.
+func (b beginning) since() pgtype.Timestamptz { return pgtype.Timestamptz{Time: b.at, Valid: true} }
+
+// from answers where the emails of a file begin, and says in the file how
+// many are left out before it.
+func (e *Export) from(ctx context.Context, org grn.GRN, w orgexport.Writer) (beginning, error) {
+	var out beginning
+	var older int64
+	err := w.Read(ctx, func(ctx context.Context) error {
+		out, older = beginning{}, 0
+		q := db.New(e.pool)
+		count, err := q.ExportEmailCount(ctx, org.String())
+		if err != nil || count <= int64(e.Most) {
+			return pgxerr.Classify(err, readOp, nil, nil)
+		}
+		row, err := q.ExportOldestKept(ctx, db.ExportOldestKeptParams{OrgGrn: org.String(), Skip: int32(e.Most - 1)})
+		if err != nil {
+			return pgxerr.Classify(err, readOp, nil, nil)
+		}
+		out, older = beginning{at: row.At.Time, id: row.ID.Bytes}, count-int64(e.Most)
+		return nil
+	})
+	if err == nil && older > 0 {
+		w.LeaveOutOlder(int(older))
+	}
+	return out, err
 }
 
 // opened runs fn where the organization's sealed values can be opened.
@@ -197,10 +272,12 @@ type exportedFile struct {
 	key    cowork.FileKey
 }
 
-func (e *Export) received(ctx context.Context, org grn.GRN, w orgexport.Writer) error {
+func (e *Export) received(ctx context.Context, org grn.GRN, from beginning, w orgexport.Writer) error {
 	page := func(ctx context.Context, after string) (all []exportedEmail, err error) {
 		err = e.opened(ctx, org, func(m mailbox) error {
-			rows, err := m.q.ExportEmails(ctx, db.ExportEmailsParams{OrgGrn: org.String(), After: after, Most: orgexport.PageSize})
+			rows, err := m.q.ExportEmails(ctx, db.ExportEmailsParams{
+				OrgGrn: org.String(), After: after, SinceAt: from.since(), SinceID: id(from.id), Most: orgexport.PageSize,
+			})
 			if err != nil {
 				return err
 			}
@@ -286,10 +363,12 @@ type exportedSend struct {
 	exportedEmail
 }
 
-func (e *Export) sent(ctx context.Context, org grn.GRN, w orgexport.Writer) error {
+func (e *Export) sent(ctx context.Context, org grn.GRN, from beginning, w orgexport.Writer) error {
 	page := func(ctx context.Context, after string) (all []exportedSend, err error) {
 		err = e.opened(ctx, org, func(m mailbox) error {
-			rows, err := m.q.ExportSends(ctx, db.ExportSendsParams{OrgGrn: org.String(), After: after, Most: orgexport.PageSize})
+			rows, err := m.q.ExportSends(ctx, db.ExportSendsParams{
+				OrgGrn: org.String(), After: after, SinceAt: from.since(), SinceID: id(from.id), Most: orgexport.PageSize,
+			})
 			if err != nil {
 				return err
 			}
@@ -327,7 +406,7 @@ func (m mailbox) sendEmail(ctx context.Context, r db.EmailSend, out *exportedEma
 	out.email = agentemail.KeptEmail{
 		From: []agentemail.Person{{Name: content.FromName, Address: from}}, Subject: content.Subject, Text: content.Text,
 		MessageID: out.id.String() + "@" + a.Domain, InReplyTo: []string{content.InReplyTo}, References: content.References,
-		Date: r.CreatedAt.Time,
+		Date: r.CreatedAt.Time, State: r.State,
 	}
 	for _, to := range content.To {
 		out.email.To = append(out.email.To, agentemail.Person{Address: to})

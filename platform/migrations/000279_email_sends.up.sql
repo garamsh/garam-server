@@ -14,7 +14,8 @@
 --   email_returns: the addresses an organization gets no more to.
 --   email_sending_states: which organization is stopped, and from when
 --       its returns are counted again.
---   inbox_rows takes the kinds request and event for a send.
+--   inbox_rows takes the kinds request and event for a send, and the
+--       event that an organization's sending is stopped.
 --
 -- What this does to stored rows: nothing; inbox_rows' checks are
 -- widened and hold for every row there is.
@@ -56,7 +57,7 @@ CREATE TABLE email_sends (
 CREATE INDEX email_sends_of_org ON email_sends (org_grn, key_version);
 CREATE INDEX email_sends_of_bot ON email_sends (org_grn, bot_grn, created_at DESC, key DESC);
 CREATE INDEX email_sends_of_thread ON email_sends (thread_id);
-CREATE INDEX email_sends_open ON email_sends (state, state_at) WHERE state IN ('waiting', 'delayed', 'sending');
+CREATE INDEX email_sends_open ON email_sends (state, state_at) WHERE state IN ('waiting', 'delayed', 'sending', 'unclear');
 CREATE INDEX email_sends_of_service ON email_sends (service_id) WHERE service_id IS NOT NULL;
 
 CREATE TABLE email_send_attachments (
@@ -100,7 +101,12 @@ CREATE TABLE email_send_addresses (
     address_digest bytea NOT NULL CHECK (octet_length(address_digest) = 32),
     -- When it was counted in the limits; what waits is not yet.
     counted_at     timestamptz,
-    returned       text CHECK (returned IN ('bounce', 'complaint')),
+    -- suppressed is what the service did not try to send: it is not
+    -- counted towards a stop.
+    returned       text CHECK (returned IN ('bounce', 'complaint', 'suppressed')),
+    -- The service's ID of the notification that said it, by which one
+    -- report of several addresses counts once.
+    report         text,
     PRIMARY KEY (send_key, number)
 );
 CREATE INDEX email_send_addresses_counted ON email_send_addresses (org_grn, counted_at DESC) WHERE counted_at IS NOT NULL;
@@ -111,6 +117,9 @@ CREATE TABLE email_returns (
     address_digest bytea NOT NULL CHECK (octet_length(address_digest) = 32),
     kind           text NOT NULL CHECK (kind IN ('bounce', 'complaint')),
     at             timestamptz NOT NULL,
+    -- A report that named several addresses, of which the service does
+    -- not know which reported: an administrator may take it off.
+    estimated      boolean NOT NULL DEFAULT false,
     PRIMARY KEY (org_grn, address_digest)
 );
 
@@ -124,12 +133,12 @@ ALTER TABLE inbox_rows
     DROP CONSTRAINT inbox_rows_kind_check,
     ADD CONSTRAINT inbox_rows_kind_check CHECK (kind IN ('task', 'mail', 'request', 'event')),
     DROP CONSTRAINT inbox_rows_of_type_check,
-    ADD CONSTRAINT inbox_rows_of_type_check CHECK (of_type IN ('move', 'comment', 'email', 'unread', 'email_send')),
+    ADD CONSTRAINT inbox_rows_of_type_check CHECK (of_type IN ('move', 'comment', 'email', 'unread', 'email_send', 'email_stop')),
     DROP CONSTRAINT inbox_rows_of_what,
     ADD CONSTRAINT inbox_rows_of_what CHECK (
         (kind = 'task') = (task_id IS NOT NULL) AND (of_type IN ('email', 'email_send')) = (thread_id IS NOT NULL)
         AND (kind = 'mail') = (of_type IN ('email', 'unread'))
-        AND (kind IN ('request', 'event')) = (of_type = 'email_send'));
+        AND (kind IN ('request', 'event')) = (of_type IN ('email_send', 'email_stop')));
 -- One row of a kind for a send on one list.
 CREATE UNIQUE INDEX inbox_rows_of_email_send ON inbox_rows (owner_grn, org_grn, of_id, kind)
     WHERE of_type = 'email_send';

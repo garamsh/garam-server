@@ -195,6 +195,15 @@ func (s *Store) Apply(
 		if err := update(ctx, q, next); err != nil {
 			return err
 		}
+		if next.State == agentemail.StateEnded && d.State != agentemail.StateEnded {
+			// No send is recorded or pressed while its domain ends.
+			if err := q.HoldSending(ctx); err != nil {
+				return err
+			}
+			if err := closeEnded(ctx, q, d.ID, now); err != nil {
+				return err
+			}
+		}
 		out = next
 		if heir == uuid.Nil {
 			return nil
@@ -262,7 +271,13 @@ func (s *Store) End(
 		}
 		out.State = agentemail.StateEnded
 		out.Changes = append(out.Changes, agentemail.Change{State: agentemail.StateEnded, At: now})
-		return update(ctx, q, out)
+		if err := update(ctx, q, out); err != nil {
+			return err
+		}
+		if err := q.HoldSending(ctx); err != nil {
+			return err
+		}
+		return closeEnded(ctx, q, d.ID, now)
 	})
 	if err != nil {
 		return agentemail.Domain{}, err

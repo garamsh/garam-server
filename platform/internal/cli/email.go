@@ -221,12 +221,11 @@ func countReturns(registry prometheus.Registerer) (func(agentemail.ReturnKind, b
 	}, nil
 }
 
-// sendStates are all a send can be in, so that a state none is in is
-// scraped as zero rather than as a series that went away.
+// sendStates are those a send is not settled in, so that a state none is
+// in is scraped as zero rather than as a series that went away. The
+// settled ones are not counted: that would read every send ever kept.
 var sendStates = []agentemail.SendState{
-	agentemail.SendWaiting, agentemail.SendDelayed, agentemail.SendSending, agentemail.SendSent,
-	agentemail.SendReturned, agentemail.SendRefused, agentemail.SendLapsed, agentemail.SendFailed,
-	agentemail.SendUnclear, agentemail.SendEnded,
+	agentemail.SendWaiting, agentemail.SendDelayed, agentemail.SendSending, agentemail.SendUnclear,
 }
 
 const sendsScrapeTimeout = 5 * time.Second
@@ -242,7 +241,7 @@ type sendsByState struct {
 
 func countSends(registry prometheus.Registerer, sends sendCounts) error {
 	collector := sendsByState{sends: sends, desc: prometheus.NewDesc("garam_email_sends",
-		"Bots' sends, by the state each stands in.", []string{"state"}, nil)}
+		"Bots' sends that are not settled, by the state each stands in.", []string{"state"}, nil)}
 	if err := registry.Register(collector); err != nil {
 		return errorx.Wrap(err, "register the email sends collector", errorx.KindInternal)
 	}

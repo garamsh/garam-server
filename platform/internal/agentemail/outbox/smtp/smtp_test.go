@@ -8,6 +8,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/base64"
 	"io"
 	"math/big"
 	"mime"
@@ -180,7 +181,8 @@ func read(t *testing.T, m took) outboxtest.Received {
 			out.Text = decode(p)
 			continue
 		}
-		out.Attachments[p.FileName()] = decode(p)
+		require.Equal(t, "base64", p.Header.Get("Content-Transfer-Encoding"), "an attachment")
+		out.Attachments[p.FileName()] = decode(base64.NewDecoder(base64.StdEncoding, p))
 	}
 	return out
 }
@@ -250,6 +252,33 @@ func TestSend_WritesTheHeadersOfTheSendAndTheSettings(t *testing.T) {
 		"Auto-Submitted": "auto-replied", "X-Fixed": "yes", "X-Tag": "send=" + id.String(), "X-Division": "org-7",
 	} {
 		assert.Equal(t, want, msg.Header.Get(header), header)
+	}
+}
+
+// Every line of an email stays within what SMTP takes, its subject reads
+// as it was written, and an attachment grows by a third.
+func TestSend_FoldsTheSubjectAndBoundsWhatAnAttachmentBecomes(t *testing.T) {
+	for _, subject := range []string{
+		strings.Repeat("견적", 400), strings.Repeat("a", 998), "=?utf-8?q?another?= words", "plain",
+	} {
+		s, server := serve(t)
+		o, err := smtp.New(smtp.Config{Server: server})
+		require.NoError(t, err)
+		content := make([]byte, 100_000)
+		_, err = o.Send(t.Context(), from, agentemail.Outgoing{ID: uuid.New(), To: []string{"kim@elsewhere.test"},
+			Subject: subject, Text: "t",
+			Attachments: []agentemail.OutFile{{Name: "a.bin", Type: "application/octet-stream", Content: content}}})
+		require.NoError(t, err)
+		data := s.messages()[0].data
+		for _, line := range strings.Split(data, "\r\n") {
+			require.LessOrEqual(t, len(line), 78, line)
+		}
+		assert.Less(t, len(data), len(content)*3/2)
+		msg, err := mail.ReadMessage(strings.NewReader(data))
+		require.NoError(t, err)
+		decoded, err := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject"))
+		require.NoError(t, err)
+		assert.Equal(t, subject, decoded)
 	}
 }
 

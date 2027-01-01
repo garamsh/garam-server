@@ -69,16 +69,10 @@ func TestCountSends_NamesEveryStateAndFailsTheScrapeOfAReadThatFailed(t *testing
 	})))
 
 	assert.NoError(t, testutil.GatherAndCompare(registry, strings.NewReader(`
-# HELP garam_email_sends Bots' sends, by the state each stands in.
+# HELP garam_email_sends Bots' sends that are not settled, by the state each stands in.
 # TYPE garam_email_sends gauge
 garam_email_sends{state="delayed"} 0
-garam_email_sends{state="ended"} 0
-garam_email_sends{state="failed"} 0
-garam_email_sends{state="lapsed"} 0
-garam_email_sends{state="refused"} 0
-garam_email_sends{state="returned"} 0
 garam_email_sends{state="sending"} 0
-garam_email_sends{state="sent"} 0
 garam_email_sends{state="unclear"} 0
 garam_email_sends{state="waiting"} 2
 `), "garam_email_sends"))

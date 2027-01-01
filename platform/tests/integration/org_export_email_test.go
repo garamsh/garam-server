@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"github.com/emersion/go-message/mail"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -133,12 +135,14 @@ func keepCompanyEmail(t *testing.T, w sealedWorld) companyEmail {
 
 // written is an export's Writer that keeps what a part writes.
 type written struct {
+	older  int
 	files  map[string]*bytes.Buffer
 	passed []orgexport.Item
 }
 
 func (w *written) Read(ctx context.Context, read func(context.Context) error) error { return read(ctx) }
 func (w *written) Pass(item orgexport.Item)                                         { w.passed = append(w.passed, item) }
+func (w *written) LeaveOutOlder(n int)                                              { w.older += n }
 func (w *written) Create(name string, _ bool) (io.Writer, error) {
 	w.files[name] = &bytes.Buffer{}
 	return w.files[name], nil
@@ -171,6 +175,65 @@ func exportedEmail(t *testing.T, w sealedWorld) *written {
 	out := &written{files: map[string]*bytes.Buffer{}}
 	require.NoError(t, agentemailpg.NewExport(w.pool, w.store, w.files.Store).WriteExport(t.Context(), w.org, out))
 	return out
+}
+
+func TestOrgExport_HoldsTheNewestEmailsAndSaysHowManyItLeavesOut(t *testing.T) {
+	w := newSealedWorld(t, "exportmost")
+	writeCompanyRows(t, w, "email_domains", 0, 1)
+	k := keepCompanyEmail(t, w)
+	execSQL(t, w.pool, `UPDATE email_sends SET created_at = now() - interval '1 day'`)
+	export := agentemailpg.NewExport(w.pool, w.store, w.files.Store)
+	export.Most = 1
+	out := &written{files: map[string]*bytes.Buffer{}}
+	require.NoError(t, export.WriteExport(t.Context(), w.org, out))
+
+	assert.Equal(t, 1, out.older)
+	out.emlOf(t, k.email)
+	var records string
+	for name, body := range out.files {
+		assert.False(t, strings.HasSuffix(name, k.send.String()+".eml"), "the older one has no file")
+		if name == orgexport.FolderEmail+"/sent.jsonl" {
+			records = body.String()
+		}
+	}
+	assert.Contains(t, records, k.send.String(), "its record stays")
+}
+
+// A send's file says that it was made again and how the send stood.
+func TestOrgExport_AnEmlSaysItWasMadeAgain(t *testing.T) {
+	w := newSealedWorld(t, "exportremade")
+	writeCompanyRows(t, w, "email_domains", 0, 1)
+	k := keepCompanyEmail(t, w)
+	out := exportedEmail(t, w)
+
+	for id, state := range map[uuid.UUID]string{k.email: "", k.send: "sent"} {
+		r, err := mail.CreateReader(bytes.NewReader(out.emlOf(t, id)))
+		require.NoError(t, err)
+		assert.Equal(t, "yes", r.Header.Get("X-Garam-Remade"))
+		assert.Equal(t, state, r.Header.Get("X-Garam-State"))
+	}
+}
+
+// The times of a file are in UTC whatever zone the database's session is
+// in.
+func TestOrgExport_EmailSaysItsTimesInUTC(t *testing.T) {
+	w := newSealedWorld(t, "exportzone")
+	writeCompanyRows(t, w, "email_domains", 0, 1)
+	keepCompanyEmail(t, w)
+	zoned := connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), func(c *pgxpool.Config) {
+		c.ConnConfig.RuntimeParams["timezone"] = "Asia/Seoul"
+	})
+	out := &written{files: map[string]*bytes.Buffer{}}
+	require.NoError(t, agentemailpg.NewExport(zoned, w.store, w.files.Store).WriteExport(t.Context(), w.org, out))
+
+	var records strings.Builder
+	for name, body := range out.files {
+		if strings.HasSuffix(name, ".jsonl") {
+			records.WriteString(body.String())
+		}
+	}
+	assert.Contains(t, records.String(), "+00:00")
+	assert.NotContains(t, records.String(), "+09:00")
 }
 
 // emlOf is the .eml whose name ends with the ID.

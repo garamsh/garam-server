@@ -164,6 +164,9 @@ func (m *making) Create(name string, packed bool) (io.Writer, error) {
 	return m.archive.add(name, packed)
 }
 
+// LeaveOutOlder implements Writer.
+func (m *making) LeaveOutOlder(n int) { m.archive.olderEmails += n }
+
 // Pass implements Writer.
 func (m *making) Pass(item Item) {
 	// A thing of which more than one part does not open counts once.

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"math"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
@@ -27,6 +29,9 @@ const EmailSendBody = 7 << 20
 // WithEmailSends gives the server what takes bots' sends (ADR-0476
 // decisions 14 to 18). A server without it answers them unavailable.
 func (s *Server) WithEmailSends(out *agentemail.Outbound) *Server {
+	if out.May == nil {
+		out.May = s.mayBotSend
+	}
 	s.emailOutbound = out
 	return s
 }
@@ -53,6 +58,10 @@ func (s *Server) SendBotEmail(w http.ResponseWriter, r *http.Request, orgSlug ap
 	asked, err := askedSend(body)
 	if err != nil {
 		writeError(w, err)
+		return
+	}
+	if err := s.emailOutbound.Admit(r.Context(), o, bot, asked); err != nil {
+		writeEmailSendError(w, err)
 		return
 	}
 	files, err := s.emailCopies(r, orgSlug, bot, asked.Attachments)
@@ -204,10 +213,36 @@ func (s *Server) emailSender(r *http.Request, bot grn.GRN) (agentemail.Asking, e
 		if err := identity.RequireScope(u.Scope, org.ActionEmailSend); err != nil {
 			return agentemail.Asking{}, err
 		}
-		return agentemail.Asking{PersonBegan: u.BotRunByPerson, Outside: u.BotRunOutside}, nil
+		return agentemail.Asking{Run: u.BotRun, PersonBegan: u.BotRunByPerson, Outside: u.BotRunOutside}, nil
 	}
 	_, err := s.botWithCredential(r, apigen.Org(bot.Organization), apigen.RegisteredBotSlug(bot.Identifier))
 	return agentemail.Asking{}, err
+}
+
+// mayBotSend asks the policy for iam:email.send on the bot, of the bot
+// and, where a person owns it, of them with it (ADR-0476 decision 14). It
+// is asked as a send is taken, pressed and let go after a delay, the last
+// two with no request of the bot's.
+func (s *Server) mayBotSend(ctx context.Context, o, bot grn.GRN) error {
+	q := policydecision.Question{Subject: bot, Action: org.ActionEmailSend, Resource: bot}
+	if s.registrations != nil {
+		b, err := s.registrations.Get(ctx, bot)
+		switch {
+		case errorx.IsKind(err, errorx.KindNotFound):
+		case err != nil:
+			return err
+		case b.Owner.ServiceType == user.ServiceType:
+			q.Subject, q.Actor = b.Owner, bot
+		}
+	}
+	d, err := s.decisions.Evaluate(ctx, q)
+	if err != nil {
+		return s.issuer.Undecided(ctx, q, err)
+	}
+	if !d.Allowed {
+		return errorx.New(errorx.KindPermissionDenied, "the policy does not let this bot send email")
+	}
+	return nil
 }
 
 // askedSend reads a request. No run is yet given an email by garam, so

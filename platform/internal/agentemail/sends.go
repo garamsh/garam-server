@@ -116,10 +116,24 @@ type Press struct {
 // be unknown: what handed it over is gone.
 const LostAfter = 10 * time.Minute
 
+// Permit is what the policy said of a delayed send that is to go.
+type Permit int
+
+// The answers of the policy, and none where it was not asked.
+const (
+	PermitUnasked Permit = iota
+	PermitAllowed
+	PermitRefused
+)
+
 // DueSend is a send that time or its domain has something to do to.
 type DueSend struct {
 	Org, Bot grn.GRN
 	ID       uuid.UUID
+	// Delayed says that it was delayed when listed, and Permit what the
+	// policy says of the bot sending it now.
+	Delayed bool
+	Permit  Permit
 }
 
 // Sends keeps what bots send.
@@ -129,6 +143,12 @@ type Sends interface {
 	// File reads one of the copies of the bot's send, or answers
 	// ErrSendNotFound.
 	File(ctx context.Context, org, bot grn.GRN, send uuid.UUID, number int) (OutFile, error)
+	// Admit answers the refusal Ask would answer of what can be told
+	// before the attachments are read, and nil for a request made before.
+	Admit(ctx context.Context, org, bot grn.GRN, asked Asked) error
+	// Division answers the name an organization's email goes under at the
+	// mail service, which does not tell the organization.
+	Division(ctx context.Context, org grn.GRN) (string, error)
 	// Ask reads the facts of a send, asks DecideSend, and writes what it
 	// answers, in one transaction under the locks of the organization
 	// and of the deployment. created is false where the same request was

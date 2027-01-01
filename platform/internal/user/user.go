@@ -73,7 +73,7 @@ type User struct {
 	// BotRun is the ID of the run that delegated token is for (ADR-0475
 	// decision 3), empty where it names none and for everyone else.
 	BotRun string
-	// BotRunByPerson says that a person's chat turn began that run, and
+	// BotRunByPerson says that a person's own words began that run, and
 	// BotRunOutside that words from outside the organization are in it,
 	// both as read on this request. False and false where there is none.
 	BotRunByPerson bool

@@ -1,8 +1,14 @@
 package agentemail
 
 import (
+	"net"
+	"net/mail"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"golang.org/x/net/idna"
 )
 
 // The columns of the sealed texts of a send.
@@ -28,7 +34,11 @@ const (
 // Asking is what is known of the run a send is asked in. The zero value
 // is a request that names no run.
 type Asking struct {
-	// PersonBegan says that a person's chat turn began the run.
+	// Run is the bot's run the send is asked in, and empty for a request
+	// that names none. PersonBegan and Outside are read of it again as the
+	// send is recorded.
+	Run string
+	// PersonBegan says that a person's own words began the run.
 	PersonBegan bool
 	// Outside says that words from outside the organization are in it.
 	Outside bool
@@ -59,9 +69,52 @@ type Draft struct {
 	Answers *Answered
 }
 
-// Normal answers an address in the form addresses are compared in.
+// Normal answers an address in the form addresses are compared, shown
+// and sent in: lowercase, with its domain in ASCII, so that no letter of
+// another script reads as one of Latin.
 func Normal(address string) string {
-	return strings.ToLower(strings.TrimSpace(address))
+	address = strings.ToLower(strings.TrimSpace(address))
+	at := strings.LastIndexByte(address, '@')
+	if at < 0 {
+		return address
+	}
+	domain, err := idna.Lookup.ToASCII(address[at+1:])
+	if err != nil {
+		return address
+	}
+	return address[:at+1] + domain
+}
+
+// recipient answers a written address in the form it is sent to, and
+// false for one that is not a mailbox of a named domain or that holds a
+// character a reader does not see.
+func recipient(written string) (string, bool) {
+	written = strings.TrimSpace(written)
+	if utf8.RuneCountInString(written) > MaxAddressRunes || strings.ContainsFunc(written, unseen) {
+		return "", false
+	}
+	one := Normal(written)
+	parsed, err := mail.ParseAddress(one)
+	if err != nil || parsed.Name != "" || parsed.Address != one {
+		return "", false
+	}
+	domain := one[strings.LastIndexByte(one, '@')+1:]
+	if net.ParseIP(domain) != nil {
+		return "", false
+	}
+	if _, err := idna.Lookup.ToASCII(domain); err != nil {
+		return "", false
+	}
+	return one, true
+}
+
+// unseen is a control or formatting character, which shows as nothing.
+func unseen(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) }
+
+// reorders is a character that changes the order the text around it is
+// shown in, by which what a person reads is not what is written.
+func reorders(r rune) bool {
+	return unicode.Is(unicode.Bidi_Control, r)
 }
 
 // Judgment answers why the draft waits, or nothing where it goes at once.

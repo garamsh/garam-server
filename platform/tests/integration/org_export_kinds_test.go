@@ -386,13 +386,15 @@ func leaves(v any) []string {
 }
 
 // says reports whether a file of JSON and Markdown holds v, a time in
-// either of the forms a server writes.
+// any of the forms a server writes: as its database says it, in UTC, or
+// in the zone the server runs in.
 func says(file, v string) bool {
 	if strings.Contains(file, v) {
 		return true
 	}
 	at, err := time.Parse(time.RFC3339Nano, v)
-	return err == nil && strings.Contains(file, at.UTC().Format(time.RFC3339Nano))
+	return err == nil && (strings.Contains(file, at.UTC().Format(time.RFC3339Nano)) ||
+		strings.Contains(file, at.Local().Format(time.RFC3339Nano)))
 }
 
 // seededWords are the texts erasingWorld.seed draws for a row.

@@ -30,6 +30,8 @@ type KeptEmail struct {
 	InReplyTo, References []string
 	Date                  time.Time
 	Files                 []KeptFile
+	// State is how a send stood, and empty for an email that came.
+	State string
 }
 
 // WriteEML writes m as an email. Much of m is what a sender chose, so no
@@ -38,6 +40,12 @@ func WriteEML(to io.Writer, m KeptEmail) error {
 	var h mail.Header
 	h.SetDate(m.Date.UTC())
 	h.SetSubject(oneLine(m.Subject))
+	// The file is made from what was kept: it is not the email as it went
+	// over the wire, and a send in it may not have gone.
+	h.Set("X-Garam-Remade", "yes")
+	if m.State != "" {
+		h.Set("X-Garam-State", oneLine(m.State))
+	}
 	for name, people := range map[string][]Person{"From": m.From, "To": m.To, "Cc": m.Cc, "Reply-To": m.ReplyTo} {
 		var all []*mail.Address
 		for _, p := range people {

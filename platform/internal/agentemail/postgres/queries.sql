@@ -278,7 +278,8 @@ DELETE FROM email_take_failures WHERE tried_at < @before;
 SELECT ((SELECT coalesce(sum(size), 0) FROM email_attachments a WHERE a.org_grn = @org_grn)
     + (SELECT coalesce(sum(size), 0) FROM (
         SELECT DISTINCT copy, number, size FROM email_send_attachments c WHERE c.org_grn = @org_grn) copies)
-    + (SELECT coalesce(sum(octet_length(content_sealed)), 0) FROM emails e WHERE e.org_grn = @org_grn))::bigint;
+    + (SELECT coalesce(sum(octet_length(content_sealed)), 0) FROM emails e WHERE e.org_grn = @org_grn)
+    + (SELECT coalesce(sum(octet_length(content_sealed)), 0) FROM email_sends s WHERE s.org_grn = @org_grn))::bigint;
 
 -- name: KeepThreadID :exec
 INSERT INTO email_thread_ids (org_grn, bot_grn, id_digest, thread_id) VALUES ($1, $2, $3, $4)
@@ -406,24 +407,42 @@ UPDATE email_sends SET state = @state, state_at = now(), service_id = sqlc.narg(
 WHERE org_grn = @org_grn AND key = @key AND state = 'sending'
 RETURNING bot_grn, thread_id, why;
 
+-- The sends that are not at their end, by the index of them: the ended
+-- ones grow without bound.
 -- name: CountSendsByState :many
-SELECT state, count(*) AS sends FROM email_sends GROUP BY state;
+SELECT state, count(*) AS sends FROM email_sends
+WHERE state IN ('waiting', 'delayed', 'sending', 'unclear') GROUP BY state;
 
--- DueSends are those time or their domain has something to do to.
+-- CountWaiting is what waits of a bot and of its organization, and since
+-- when the oldest of each.
+-- name: CountWaiting :one
+SELECT count(*) FILTER (WHERE bot_grn = @bot_grn) AS bot,
+    count(*) AS org,
+    coalesce(min(created_at) FILTER (WHERE bot_grn = @bot_grn), now())::timestamptz AS bot_since,
+    coalesce(min(created_at), now())::timestamptz AS org_since
+FROM email_sends WHERE org_grn = @org_grn AND state = 'waiting';
+
+-- DueSends are those time or their domain has something to do to. Each
+-- organization's first comes before any's second, so that what fails of
+-- one keeps no other waiting.
 -- name: DueSends :many
-SELECT s.org_grn, s.bot_grn, s.id FROM email_sends s
-LEFT JOIN (
-    SELECT h.org_grn, h.bot_grn, h.address_id, d.state FROM email_address_holders h
-    JOIN email_addresses a ON a.id = h.address_id
-    JOIN email_domains d ON d.id = a.domain_id
-    WHERE h.held_until IS NULL
-) f ON f.org_grn = s.org_grn AND f.bot_grn = s.bot_grn AND f.address_id = s.address_id
-WHERE s.state IN ('waiting', 'delayed', 'sending') AND (
-    (s.state = 'waiting' AND s.created_at <= @lapsed_before)
-    OR (s.state = 'sending' AND s.state_at <= @lost_before)
-    OR (s.state <> 'sending' AND coalesce(f.state, 'ended') NOT IN ('connected', 'doubted'))
-    OR (s.state = 'delayed' AND f.state = 'connected'))
-ORDER BY s.state_at, s.key
+SELECT org_grn, bot_grn, id, (state = 'delayed')::boolean AS delayed FROM (
+    SELECT s.org_grn, s.bot_grn, s.id, s.state, s.state_at, s.key,
+        row_number() OVER (PARTITION BY s.org_grn ORDER BY s.state_at, s.key) AS turn
+    FROM email_sends s
+    LEFT JOIN (
+        SELECT h.org_grn, h.bot_grn, h.address_id, d.state FROM email_address_holders h
+        JOIN email_addresses a ON a.id = h.address_id
+        JOIN email_domains d ON d.id = a.domain_id
+        WHERE h.held_until IS NULL
+    ) f ON f.org_grn = s.org_grn AND f.bot_grn = s.bot_grn AND f.address_id = s.address_id
+    WHERE s.state IN ('waiting', 'delayed', 'sending') AND (
+        (s.state = 'waiting' AND s.created_at <= @lapsed_before)
+        OR (s.state = 'sending' AND s.state_at <= @lost_before)
+        OR (s.state <> 'sending' AND coalesce(f.state, 'ended') NOT IN ('connected', 'doubted'))
+        OR (s.state = 'delayed' AND f.state = 'connected'))
+) due
+ORDER BY turn, state_at, key
 LIMIT @most::integer;
 
 -- name: SendsOfBot :many
@@ -460,30 +479,43 @@ LIMIT 1;
 SELECT * FROM email_sends WHERE org_grn = $1 AND key = $2;
 
 -- name: MarkReturned :execrows
-UPDATE email_send_addresses SET returned = @kind::text
+UPDATE email_send_addresses SET returned = @kind::text, report = sqlc.narg(report)
 WHERE org_grn = @org_grn AND send_key = @send_key AND address_digest = @address_digest
-    AND returned IS DISTINCT FROM 'complaint';
+    AND returned IS DISTINCT FROM 'complaint'
+    AND NOT (returned IS NOT DISTINCT FROM 'bounce' AND @kind::text = 'suppressed');
 
--- A report is never made less of by a bounce that follows it.
+-- A report is never made less of by a bounce that follows it, and one
+-- that is certain takes the place of an estimated one.
 -- name: KeepReturn :exec
-INSERT INTO email_returns (org_grn, address_digest, kind, at) VALUES (@org_grn, @address_digest, @kind, @at)
-ON CONFLICT (org_grn, address_digest) DO UPDATE SET kind = excluded.kind, at = excluded.at
-WHERE email_returns.kind <> 'complaint';
+INSERT INTO email_returns (org_grn, address_digest, kind, at, estimated)
+VALUES (@org_grn, @address_digest, @kind, @at, @estimated)
+ON CONFLICT (org_grn, address_digest) DO UPDATE SET kind = excluded.kind, at = excluded.at, estimated = excluded.estimated
+WHERE email_returns.kind <> 'complaint'
+    OR (email_returns.estimated AND excluded.kind = 'complaint' AND NOT excluded.estimated);
 
 -- name: ReturnSend :exec
 UPDATE email_sends SET state = 'returned', state_at = @state_at
 WHERE org_grn = @org_grn AND key = @key AND state IN ('sent', 'unclear');
 
--- What came back counts towards a stop from when sending was last resumed.
+-- What came back counts towards a stop from when sending was last
+-- resumed. A report of several addresses is one. Only the latest rows
+-- the counts are over are read.
 -- name: CountReturned :one
-SELECT count(*) FILTER (WHERE returned IS NOT NULL AND n <= @returns_over::integer) AS returns,
-    count(*) FILTER (WHERE returned = 'complaint' AND n <= @reports_over::integer) AS reports
+SELECT count(*) FILTER (WHERE returned IN ('bounce', 'complaint') AND n <= @returns_over::integer) AS returns,
+    count(DISTINCT coalesce(report, send_key::text))
+        FILTER (WHERE returned = 'complaint' AND n <= @reports_over::integer) AS reports
 FROM (
-    SELECT a.returned, row_number() OVER (ORDER BY a.counted_at DESC, a.send_key, a.number) AS n
-    FROM email_send_addresses a
-    WHERE a.org_grn = @org_grn AND a.counted_at IS NOT NULL
-        AND a.counted_at > coalesce((SELECT s.resumed_at FROM email_sending_states s WHERE s.org_grn = @org_grn),
-            '-infinity'::timestamptz)
+    SELECT latest.returned, latest.report, latest.send_key,
+        row_number() OVER (ORDER BY latest.counted_at DESC, latest.send_key, latest.number) AS n
+    FROM (
+        SELECT a.returned, a.report, a.send_key, a.number, a.counted_at
+        FROM email_send_addresses a
+        WHERE a.org_grn = @org_grn AND a.counted_at IS NOT NULL
+            AND a.counted_at > coalesce((SELECT s.resumed_at FROM email_sending_states s WHERE s.org_grn = @org_grn),
+                '-infinity'::timestamptz)
+        ORDER BY a.counted_at DESC, a.send_key, a.number
+        LIMIT greatest(@returns_over::integer, @reports_over::integer)
+    ) latest
 ) last;
 
 -- name: StopSending :execrows
@@ -508,10 +540,10 @@ WHERE org_grn = $1 AND role IN ('owner', 'admin') AND suspended_at IS NULL
 ORDER BY user_grn;
 
 -- name: ReturnKindOf :one
-SELECT kind FROM email_returns WHERE org_grn = $1 AND address_digest = $2;
+SELECT kind, estimated FROM email_returns WHERE org_grn = $1 AND address_digest = $2;
 
 -- name: DeleteBounce :exec
-DELETE FROM email_returns WHERE org_grn = $1 AND address_digest = $2 AND kind = 'bounce';
+DELETE FROM email_returns WHERE org_grn = $1 AND address_digest = $2 AND (kind = 'bounce' OR estimated);
 
 -- name: OrgExists :one
 SELECT EXISTS (SELECT 1 FROM orgs WHERE grn = $1);
@@ -572,6 +604,7 @@ SELECT id, org_grn, bot_grn, thread_id, address_id, received_at, spam, virus, se
     attachments_dropped, repeated, content_sealed, key_version
 FROM emails
 WHERE org_grn = @org_grn AND NOT spam AND NOT held AND id::text > @after::text
+    AND (received_at, id) >= (@since_at::timestamptz, @since_id::uuid)
 ORDER BY id::text LIMIT @most;
 
 -- name: ExportEmailAttachments :many
@@ -582,6 +615,7 @@ ORDER BY number;
 -- name: ExportSends :many
 SELECT * FROM email_sends
 WHERE org_grn = @org_grn AND key::text > @after::text
+    AND (created_at, key) >= (@since_at::timestamptz, @since_id::uuid)
 ORDER BY key::text LIMIT @most;
 
 -- name: ExportEmailRecords :many
@@ -600,6 +634,25 @@ FROM email_sends
 WHERE org_grn = @org_grn AND key::text > @after::text
 ORDER BY key::text LIMIT @most;
 
+-- The times the lists of a file write are in UTC, whatever zone the
+-- server keeps.
+-- name: SayUTC :exec
+SET LOCAL TIME ZONE 'UTC';
+
+-- ExportOldestKept answers the oldest email of the newest @skip + 1, which
+-- is where a file that holds no more begins.
+-- name: ExportOldestKept :one
+SELECT at::timestamptz AS at, id::uuid AS id FROM (
+    SELECT e.received_at AS at, e.id FROM emails e WHERE e.org_grn = @org_grn AND NOT e.spam AND NOT e.held
+    UNION ALL
+    SELECT s.created_at AS at, s.key AS id FROM email_sends s WHERE s.org_grn = @org_grn
+) m
+ORDER BY at DESC, id DESC OFFSET @skip LIMIT 1;
+
+-- name: ExportEmailCount :one
+SELECT ((SELECT count(*) FROM emails e WHERE e.org_grn = @org_grn AND NOT e.spam AND NOT e.held)
+    + (SELECT count(*) FROM email_sends s WHERE s.org_grn = @org_grn))::bigint AS emails;
+
 -- name: ExportAddress :one
 SELECT a.id, d.name AS domain, a.name_sealed, a.key_version
 FROM email_addresses a JOIN email_domains d ON d.id = a.domain_id
@@ -608,3 +661,16 @@ WHERE a.org_grn = @org_grn AND a.id = @id;
 -- name: CompanysDomain :one
 SELECT EXISTS (SELECT 1 FROM email_domains
 WHERE name = @name AND NOT org_gone AND state IN ('connected', 'doubted', 'stopped'));
+
+-- A stop has a row of its own, which names the organization.
+-- name: InsertStopRow :exec
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
+VALUES (@owner_grn, @org_grn, 'event', @link, 'email_stop', @of_id);
+
+-- CloseSendsOfDomain refuses what has not gone from the addresses of a
+-- domain that ends.
+-- name: CloseSendsOfDomain :many
+UPDATE email_sends s SET state = 'refused', state_at = @state_at
+FROM email_addresses a
+WHERE a.id = s.address_id AND a.domain_id = @domain_id AND s.state IN ('waiting', 'delayed')
+RETURNING s.org_grn, s.bot_grn, s.key, s.thread_id, s.why;

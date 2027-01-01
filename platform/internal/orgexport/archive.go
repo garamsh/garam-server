@@ -28,6 +28,9 @@ const FormatVersion = 1
 const (
 	maxFiles     = 100_000
 	maxNameBytes = 32 << 20
+	// maxEmails is over what a Part of email writes, which also has those
+	// that came while it wrote.
+	maxEmails = 1_100_000
 )
 
 const (
@@ -59,6 +62,8 @@ type manifest struct {
 	// of it.
 	LeftOut      int            `json:"leftOut"`
 	LeftOutItems []manifestItem `json:"leftOutItems"`
+	// EmailsLeftOut counts the oldest emails a file does not hold.
+	EmailsLeftOut int `json:"emailsLeftOut,omitempty"`
 }
 
 type manifestFile struct {
@@ -79,7 +84,10 @@ type archive struct {
 	files []archived
 	// nameBytes is how many bytes the names of all files have.
 	nameBytes int
-	open      *archiving
+	// emails is how many emails there are, which the other files' bounds
+	// do not count, and olderEmails how many are left out.
+	emails, olderEmails int
+	open                *archiving
 }
 
 type archived struct {
@@ -111,7 +119,15 @@ func (f *archiving) Write(p []byte) (int, error) {
 // add begins a file of a part, where there is room for one more.
 func (a *archive) add(name string, packed bool) (io.Writer, error) {
 	a.end()
-	if a.nameBytes += len(name); len(a.files) >= maxFiles || a.nameBytes > maxNameBytes {
+	// Emails have a bound of their own, so that however many there are the
+	// rest of what a company has is in its file.
+	if strings.HasPrefix(name, FolderEmail+"/") && strings.HasSuffix(name, ".eml") {
+		if a.emails++; a.emails > maxEmails {
+			return nil, errTooLarge
+		}
+		return a.create(name, packed)
+	}
+	if a.nameBytes += len(name); len(a.files)-a.emails >= maxFiles || a.nameBytes > maxNameBytes {
 		return nil, errTooLarge
 	}
 	return a.create(name, packed)
@@ -160,7 +176,7 @@ func (a *archive) close(org grn.GRN, until time.Time, passed int, named []Item) 
 	if err != nil {
 		return err
 	}
-	if _, err := io.WriteString(to, readme(parts, a.began, until, passed)); err != nil {
+	if _, err := io.WriteString(to, readme(parts, a.began, until, passed, a.olderEmails)); err != nil {
 		return err
 	}
 	a.end()
@@ -172,7 +188,7 @@ func (a *archive) close(org grn.GRN, until time.Time, passed int, named []Item) 
 	m := manifest{
 		Format: "garam-company-data", Version: FormatVersion, Organization: org.String(),
 		ReadFrom: a.began, ReadTo: until, Parts: parts,
-		Files: []manifestFile{}, LeftOut: passed, LeftOutItems: make([]manifestItem, len(named)),
+		Files: []manifestFile{}, LeftOut: passed, LeftOutItems: make([]manifestItem, len(named)), EmailsLeftOut: a.olderEmails,
 	}
 	for i, item := range named {
 		m.LeftOutItems[i] = manifestItem(item)
@@ -221,7 +237,7 @@ var readmeOf = []struct{ folder, english, korean string }{
 }
 
 // readme is the text for the person who opens the file.
-func readme(parts []string, from, to time.Time, passed int) string {
+func readme(parts []string, from, to time.Time, passed, olderEmails int) string {
 	var english, korean strings.Builder
 	for _, r := range readmeOf {
 		if slices.Contains(parts, r.folder) {
@@ -237,6 +253,10 @@ func readme(parts []string, from, to time.Time, passed int) string {
 		}
 		leftOut = fmt.Sprintf("%d %s could not be included, or not whole. See \"leftOutItems\" in %s, which names at most %d.\n\n", passed, items, manifestName, MaxPassed)
 		leftOutKorean = fmt.Sprintf("%d개를 넣지 못했거나 일부만 넣었습니다. %s의 \"leftOutItems\"에 최대 %d개까지 적혀 있습니다.\n\n", passed, manifestName, MaxPassed)
+	}
+	if olderEmails > 0 {
+		leftOut += fmt.Sprintf("This file holds the newest emails only: %d older ones are not in %s/ as files. Their records are.\n\n", olderEmails, FolderEmail)
+		leftOutKorean += fmt.Sprintf("메일은 최근 것만 파일로 담았습니다. 더 오래된 %d통은 %s/에 파일이 없고 기록만 있습니다.\n\n", olderEmails, FolderEmail)
 	}
 	between := [2]string{from.Format(time.RFC3339), to.Format(time.RFC3339)}
 	return fmt.Sprintf(`Company data

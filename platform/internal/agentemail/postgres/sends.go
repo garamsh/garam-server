@@ -2,7 +2,8 @@ package postgres
 
 import (
 	"context"
-	"crypto/sha256"
+	"crypto/hmac"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"path"
@@ -17,6 +18,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
 	"github.com/garamsh/garam-server/platform/internal/agentemail/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/blob"
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/seal"
@@ -66,18 +68,42 @@ func (s *Sends) Ask(ctx context.Context, org, bot grn.GRN, m agentemail.Making) 
 	if err != nil {
 		return out, false, err
 	}
+	// Read before the locks: it is another connection's work.
+	var left int64
+	if s.rooms != nil {
+		if left, _, err = s.rooms.Room(ctx, org); err != nil {
+			return out, false, err
+		}
+	}
 	err = s.keys.WithSpaceKeys(ctx, "ask for a send", func(tx pgx.Tx, keys seal.Keys) error {
 		box := mailbox{q: db.New(tx), tx: tx, keys: keys, org: org, bot: bot}
 		var err error
 		out, created, err = s.ask(ctx, box, m, files)
 		// The pieces of one not made stay listed, and are deleted.
-		if err != nil || !created || len(files) == 0 {
+		if err != nil || !created {
 			return err
 		}
-		if err := box.keepCopies(ctx, out.Key, files); err != nil {
+		if len(files) > 0 {
+			if err := box.keepCopies(ctx, out.Key, files); err != nil {
+				return err
+			}
+			if err := box.q.UnlistDeletions(ctx, objects); err != nil {
+				return err
+			}
+		}
+		// Counted again under the lock, with this send in it: sends asked
+		// at once do not pass the storage together.
+		if s.rooms == nil {
+			return nil
+		}
+		held, err := box.q.EmailBytes(ctx, org.String())
+		if err != nil {
 			return err
 		}
-		return box.q.UnlistDeletions(ctx, objects)
+		if held > left {
+			return agentemail.ErrNoRoom
+		}
+		return nil
 	})
 	if err != nil {
 		// A refusal is answered as it is, and a fault of the database
@@ -104,13 +130,18 @@ func (s *Sends) ask(ctx context.Context, box mailbox, m agentemail.Making,
 	if err != nil {
 		return none, false, err
 	}
-	digestOf := sha256.Sum256(asked)
+	digestKey, err := box.digestKey(ctx)
+	if err != nil {
+		return none, false, err
+	}
+	// Keyed, so that a short email is not guessed from what is stored.
+	requestDigest := digest(digestKey, "send request", string(asked))
 	before, err := box.q.SendByID(ctx, db.SendByIDParams{
 		OrgGrn: box.org.String(), BotGrn: box.bot.String(), ID: id(m.Asked.ID),
 	})
 	switch {
 	case err == nil:
-		if string(before.RequestDigest) != string(digestOf[:]) {
+		if !hmac.Equal(before.RequestDigest, requestDigest) {
 			return none, false, agentemail.ErrSendReused
 		}
 		_, all, err := box.held(ctx)
@@ -123,20 +154,18 @@ func (s *Sends) ask(ctx context.Context, box mailbox, m agentemail.Making,
 		return none, false, err
 	}
 
+	// The run as it stands now, and not as it stood when the request
+	// began: words from outside may have reached it since.
+	if m.Asking.Run != "" {
+		run, err := botrunpg.Held(ctx, box.tx, m.Asking.Run, box.bot)
+		if err != nil {
+			return none, false, err
+		}
+		m.Asking.PersonBegan, m.Asking.Outside = run.ByAPerson(), run.Outside
+		m.Automatic = !m.Asking.PersonBegan
+	}
+
 	now := s.now()
-	facts := agentemail.SendFacts{SendLimits: s.limits}
-	set, err := box.q.GetSettings(ctx, db.GetSettingsParams{OrgGrn: box.org.String(), BotGrn: box.bot.String()})
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return none, false, err
-	}
-	facts.On, facts.Value = set.Enabled, agentemail.Policy(set.Value)
-	from, err := box.from(ctx, m.Asked.From, &facts)
-	if err != nil {
-		return none, false, err
-	}
-	if facts.Stopped, err = box.q.SendingStopped(ctx, box.org.String()); err != nil {
-		return none, false, err
-	}
 	answered, err := box.answered(ctx, m.Asked.Answers)
 	if err != nil {
 		return none, false, err
@@ -151,27 +180,18 @@ func (s *Sends) ask(ctx context.Context, box mailbox, m agentemail.Making,
 	content := agentemail.Compose(m.Asked, answered.original, names.BotName, names.OrgName)
 	draft := agentemail.Draft{To: content.To, Attachments: len(m.Asked.Attachments) > 0, Answers: answered.judged}
 
-	digestKey, err := box.digestKey(ctx)
+	facts, from, digests, err := s.facts(ctx, box, m.Asked.From, content.To, digestKey, now, true)
 	if err != nil {
-		return none, false, err
-	}
-	digests := make([][]byte, len(content.To))
-	for i, to := range content.To {
-		digests[i] = partyDigest(digestKey, to)
-	}
-	returned, err := box.q.ReturnsOf(ctx, db.ReturnsOfParams{OrgGrn: box.org.String(), Digests: digests})
-	if err != nil {
-		return none, false, err
-	}
-	for _, kind := range returned {
-		facts.Returned = append(facts.Returned, agentemail.ReturnKind(kind))
-	}
-	if facts.Counted, err = box.counted(ctx, s.limits, len(content.To), now); err != nil {
 		return none, false, err
 	}
 	state, why, err := agentemail.DecideSend(facts, m.Asking, draft, false)
 	if err != nil {
 		return none, false, err
+	}
+	if state == agentemail.SendWaiting {
+		if err := box.roomToWait(ctx, now); err != nil {
+			return none, false, err
+		}
 	}
 	out := agentemail.Send{
 		Key: uuid.New(), ID: m.Asked.ID, Thread: answered.thread, State: state, Revision: 1, Why: why,
@@ -180,10 +200,110 @@ func (s *Sends) ask(ctx context.Context, box mailbox, m agentemail.Making,
 	for _, k := range files {
 		out.Files = append(out.Files, agentemail.SendFile{Number: k.number, Name: k.what.Name, Type: k.what.Type, Size: k.size})
 	}
-	if err := box.insertSend(ctx, &out, m.Asked, digestOf[:], digestKey, digests, m.Asked.Answers == uuid.Nil); err != nil {
+	if err := box.insertSend(ctx, &out, m.Asked, requestDigest, digestKey, digests, m.Asked.Answers == uuid.Nil); err != nil {
 		return none, false, err
 	}
 	return out, true, nil
+}
+
+// facts reads what DecideSend is told of a bot and of where a send goes,
+// and answers the address it goes from and the digests of where it goes.
+// count is false for a send whose addresses are counted already.
+func (s *Sends) facts(ctx context.Context, box mailbox, address uuid.UUID, to []string, digestKey []byte,
+	now time.Time, count bool) (agentemail.SendFacts, string, [][]byte, error) {
+	facts := agentemail.SendFacts{SendLimits: s.limits}
+	none := func(err error) (agentemail.SendFacts, string, [][]byte, error) { return facts, "", nil, err }
+	set, err := box.q.GetSettings(ctx, db.GetSettingsParams{OrgGrn: box.org.String(), BotGrn: box.bot.String()})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return none(err)
+	}
+	facts.On, facts.Value = set.Enabled, agentemail.Policy(set.Value)
+	from, err := box.from(ctx, address, &facts)
+	if err != nil {
+		return none(err)
+	}
+	if facts.Stopped, err = box.q.SendingStopped(ctx, box.org.String()); err != nil {
+		return none(err)
+	}
+	digests := make([][]byte, len(to))
+	for i, one := range to {
+		digests[i] = partyDigest(digestKey, one)
+	}
+	returned, err := box.q.ReturnsOf(ctx, db.ReturnsOfParams{OrgGrn: box.org.String(), Digests: digests})
+	if err != nil {
+		return none(err)
+	}
+	for _, kind := range returned {
+		facts.Returned = append(facts.Returned, agentemail.ReturnKind(kind))
+	}
+	if count {
+		if facts.Counted, err = box.counted(ctx, s.limits, len(to), now); err != nil {
+			return none(err)
+		}
+	}
+	return facts, from, digests, nil
+}
+
+// roomToWait refuses one more send that waits where as many wait as may,
+// until the oldest of them lapses.
+func (m mailbox) roomToWait(ctx context.Context, now time.Time) error {
+	waiting, err := m.q.CountWaiting(ctx, db.CountWaitingParams{OrgGrn: m.org.String(), BotGrn: m.bot.String()})
+	if err != nil {
+		return err
+	}
+	var since time.Time
+	switch {
+	case waiting.Bot >= agentemail.MaxWaitingPerBot:
+		since = waiting.BotSince.Time
+	case waiting.Org >= agentemail.MaxWaitingPerOrg:
+		since = waiting.OrgSince.Time
+	default:
+		return nil
+	}
+	return &agentemail.SendLimited{RetryAfter: max(since.Add(agentemail.LapsesAfter).Sub(now), 0)}
+}
+
+// Admit implements agentemail.Sends.
+func (s *Sends) Admit(ctx context.Context, org, bot grn.GRN, asked agentemail.Asked) error {
+	err := s.keys.WithSpaceKeys(ctx, "admit a send", func(tx pgx.Tx, keys seal.Keys) error {
+		box := mailbox{q: db.New(tx), tx: tx, keys: keys, org: org, bot: bot}
+		// A request made before is answered as it stands, whatever has
+		// changed since.
+		_, err := box.q.SendByID(ctx, db.SendByIDParams{OrgGrn: org.String(), BotGrn: bot.String(), ID: id(asked.ID)})
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		digestKey, err := box.digestKey(ctx)
+		if err != nil {
+			return err
+		}
+		to := agentemail.Compose(asked, nil, "", "").To
+		facts, _, _, err := s.facts(ctx, box, asked.From, to, digestKey, s.now(), true)
+		if err != nil {
+			return err
+		}
+		_, _, err = agentemail.DecideSend(facts, agentemail.Asking{}, agentemail.Draft{To: to}, true)
+		return err
+	})
+	if err != nil && errorx.KindOf(err) == errorx.KindUnknown {
+		return pgxerr.Classify(err, "admit a send", nil, nil)
+	}
+	return err
+}
+
+// Division implements agentemail.Sends: the organization's own key makes
+// it, so the service learns nothing of which organization it is.
+func (s *Sends) Division(ctx context.Context, org grn.GRN) (string, error) {
+	var out string
+	err := s.inSpace(ctx, org, "name an organization's division", func(box mailbox) error {
+		key, err := box.digestKey(ctx)
+		if err != nil {
+			return err
+		}
+		out = "garam-" + hex.EncodeToString(digest(key, "division", "")[:16])
+		return nil
+	})
+	return out, err
 }
 
 // from answers the address of the row a send goes from, and says in facts

@@ -30,6 +30,9 @@ type Writer interface {
 	// Pass says that a thing is left out since it does not open under a
 	// key that did.
 	Pass(item Item)
+	// LeaveOutOlder says that n older emails are left out for the file
+	// holds no more.
+	LeaveOutOlder(n int)
 }
 
 // PageSize is how many rows one [Writer.Read] reads at most.

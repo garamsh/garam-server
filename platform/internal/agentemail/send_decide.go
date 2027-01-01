@@ -35,6 +35,16 @@ const (
 const (
 	// MaxRecipients is the most addresses one send goes to.
 	MaxRecipients = 10
+	// MaxSubjectRunes, MaxTextBytes, MaxAttachments and MaxAddressRunes
+	// bound a request, as the contract says.
+	MaxSubjectRunes = 998
+	MaxTextBytes    = 1 << 20
+	MaxAttachments  = 20
+	MaxAddressRunes = 320
+	// MaxWaitingPerBot and MaxWaitingPerOrg are the most sends that wait
+	// for a press at once.
+	MaxWaitingPerBot = 100
+	MaxWaitingPerOrg = 1000
 	// MaxSendBytes is the most a send is with its attachments.
 	MaxSendBytes = 10 << 20
 	// LimitWindow is what the limits are counted over.
@@ -83,12 +93,13 @@ var (
 	ErrNoReplyTo   = errorx.New(errorx.KindInvalidArgument, "this send has no Reply-To to go to")
 	ErrSendChanged = errorx.NewWithReason(errorx.KindFailedPrecondition,
 		errorx.Reason{Code: ReasonSendChanged}, "the send was changed since it was read")
-	// ErrNoRoom is an attachment the organization has no storage for.
-	ErrNoRoom     = errorx.New(errorx.KindFailedPrecondition, "the organization has no storage for the attachments")
+	// ErrNoRoom is an email the organization has no storage for.
+	ErrNoRoom     = errorx.New(errorx.KindFailedPrecondition, "the organization has no storage for the email")
 	ErrAttachment = errorx.NewWithReason(errorx.KindInvalidArgument,
 		errorx.Reason{Code: ReasonAttachment}, "an attachment is a page or a file of this organization")
 	ErrTooLarge = errorx.NewWithReason(errorx.KindInvalidArgument,
-		errorx.Reason{Code: ReasonTooLarge}, "an email is to 10 addresses and of 10 MB at the most")
+		errorx.Reason{Code: ReasonTooLarge},
+		"an email is to 10 addresses and of 10 MB, with a subject of 998 characters, a text of 1 MiB and 20 attachments at the most")
 )
 
 // SendLimited refuses a send past a limit, until RetryAfter.

@@ -109,6 +109,14 @@ type Standing struct {
 	Stopping bool
 }
 
+// ByAPerson reports whether a person's own words began the run: a chat
+// turn, or a turn of a computer's that the desktop says its owner sent.
+// An owner's turn with no such word may be an automation, a wait or a
+// notice of the Inbox.
+func (s Standing) ByAPerson() bool {
+	return s.Kind == KindChat || s.Kind == KindOwner && s.ByPerson
+}
+
 // Beginning is a desktop's request for a run of its owner's bot.
 type Beginning struct {
 	Org     grn.GRN

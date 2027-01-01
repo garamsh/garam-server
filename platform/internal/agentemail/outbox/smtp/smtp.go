@@ -7,8 +7,10 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"io"
 	"mime"
 	"mime/multipart"
 	"mime/quotedprintable"
@@ -16,6 +18,7 @@ import (
 	"net/textproto"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
 	mailsmtp "github.com/garamsh/garam-server/platform/internal/mail/smtp"
@@ -111,7 +114,7 @@ func (o *Outbox) compose(sender, name string, to []string, m agentemail.Outgoing
 	headers := []string{
 		"From: " + (&mail.Address{Name: name, Address: sender}).String(),
 		"To: " + strings.Join(to, ",\r\n "),
-		"Subject: " + mime.QEncoding.Encode("utf-8", m.Subject),
+		"Subject: " + subject(m.Subject),
 		"Date: " + time.Now().UTC().Format(time.RFC1123Z),
 		"Message-ID: <" + m.ID.String() + "@" + domain + ">",
 		"MIME-Version: 1.0",
@@ -162,20 +165,46 @@ func (o *Outbox) compose(sender, name string, to []string, m agentemail.Outgoing
 	return append([]byte(strings.Join(headers, "\r\n")+"\r\n\r\n"), body.Bytes()...), nil
 }
 
+// wordBytes is the most of a subject one encoded word holds, by which a
+// line of one stays within the 76 characters RFC 2047 gives it.
+const wordBytes = 39
+
+// subject writes a subject as a header value. It is encoded where it is
+// not printable ASCII, would not stay on one line, or holds what a reader
+// would take for an encoded word, which is then shown as it was written.
+func subject(s string) string {
+	plain := len(s) <= 66 && !strings.Contains(s, "=?") &&
+		!strings.ContainsFunc(s, func(r rune) bool { return r < ' ' || r > '~' })
+	if plain {
+		return s
+	}
+	var words []string
+	for len(s) > 0 {
+		n := min(wordBytes, len(s))
+		for n < len(s) && n > 0 && !utf8.RuneStart(s[n]) {
+			n--
+		}
+		words = append(words, "=?utf-8?b?"+base64.StdEncoding.EncodeToString([]byte(s[:n]))+"?=")
+		s = s[n:]
+	}
+	return strings.Join(words, "\r\n ")
+}
+
 func mixed(body *bytes.Buffer, boundary string, m agentemail.Outgoing) error {
 	mw := multipart.NewWriter(body)
 	if err := mw.SetBoundary(boundary); err != nil {
 		return errorx.Wrap(err, "compose email", errorx.KindInternal)
 	}
-	part := func(header textproto.MIMEHeader, content []byte) error {
-		header.Set("Content-Transfer-Encoding", "quoted-printable")
+	part := func(header textproto.MIMEHeader, encoding string, write func(io.Writer, []byte) error, content []byte) error {
+		header.Set("Content-Transfer-Encoding", encoding)
 		w, err := mw.CreatePart(header)
 		if err != nil {
 			return errorx.Wrap(err, "compose email", errorx.KindInternal)
 		}
-		return quoted(w, content)
+		return write(w, content)
 	}
-	if err := part(textproto.MIMEHeader{"Content-Type": {"text/plain; charset=utf-8"}}, []byte(m.Text)); err != nil {
+	if err := part(textproto.MIMEHeader{"Content-Type": {"text/plain; charset=utf-8"}},
+		"quoted-printable", quoted, []byte(m.Text)); err != nil {
 		return err
 	}
 	for _, a := range m.Attachments {
@@ -187,7 +216,8 @@ func mixed(body *bytes.Buffer, boundary string, m agentemail.Outgoing) error {
 		if disposition == "" {
 			return errorx.New(errorx.KindInvalidArgument, "an attachment's name cannot be written")
 		}
-		if err := part(textproto.MIMEHeader{"Content-Type": {kind}, "Content-Disposition": {disposition}}, a.Content); err != nil {
+		if err := part(textproto.MIMEHeader{"Content-Type": {kind}, "Content-Disposition": {disposition}},
+			"base64", lines, a.Content); err != nil {
 			return err
 		}
 	}
@@ -197,9 +227,23 @@ func mixed(body *bytes.Buffer, boundary string, m agentemail.Outgoing) error {
 	return nil
 }
 
+// lines writes content base64 in lines of 76 characters, which keeps an
+// attachment a third over its size whatever it holds.
+func lines(w io.Writer, content []byte) error {
+	encoded := base64.StdEncoding.EncodeToString(content)
+	for len(encoded) > 0 {
+		n := min(76, len(encoded))
+		if _, err := io.WriteString(w, encoded[:n]+"\r\n"); err != nil {
+			return errorx.Wrap(err, "compose email", errorx.KindInternal)
+		}
+		encoded = encoded[n:]
+	}
+	return nil
+}
+
 // quoted writes content quoted-printable, every byte as it is: a line
-// break of an attachment's own is encoded and not rewritten.
-func quoted(w interface{ Write([]byte) (int, error) }, content []byte) error {
+// break of the text's own is encoded and not rewritten.
+func quoted(w io.Writer, content []byte) error {
 	q := quotedprintable.NewWriter(w)
 	q.Binary = true
 	if _, err := q.Write(content); err != nil {

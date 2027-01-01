@@ -147,3 +147,10 @@ INSERT INTO bot_runs (org_grn, bot_grn, kind, instance_grn, turn_id)
 SELECT p.org_grn, p.grn, @kind, p.instance_grn, @turn_id::uuid
 FROM placed_bots p WHERE p.org_grn = @org_grn AND p.grn = @bot_grn AND p.id = grn_id(@bot_grn)
 RETURNING id;
+
+-- The run a write is made in, held so that its mark does not change
+-- before that write is committed.
+-- name: HeldRun :one
+SELECT kind, outside, by_person FROM bot_runs
+WHERE id = @id AND bot_grn = @bot_grn AND ended_at IS NULL
+FOR SHARE;

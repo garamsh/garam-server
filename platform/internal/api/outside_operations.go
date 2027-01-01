@@ -173,6 +173,7 @@ var botOperations = map[string]gives{
 	"PUT /v1/orgs/{org}/cowork/uploads/{upload}/parts/{part}":                              givesNone,
 	"POST /v1/orgs/{org}/groups/{group}/mail":                                              givesNone,
 	"POST /v1/orgs/{org}/seats/{seat}/mail":                                                givesNone,
+	"POST /v1/orgs/{org}/bots/{bot}/email/sends":                                           givesNone,
 	"POST /v1/orgs/{org}/registered-bots/{bot}/mail":                                       givesNone,
 	"POST /v1/orgs/{org}/registered-bots/{bot}/mail/{mail}/reply":                          givesNone,
 	"POST /v1/orgs/{org}/registered-bots/{bot}/mail/{mail}/taking":                         givesNone,

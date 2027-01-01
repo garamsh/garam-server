@@ -159,37 +159,13 @@ func (m mailbox) closeSend(ctx context.Context, send agentemail.Send, state agen
 // counted already.
 func (s *Sends) judgePressed(ctx context.Context, box mailbox, send agentemail.Send,
 	now time.Time, count bool) (agentemail.SendState, []byte, [][]byte, error) {
-	facts := agentemail.SendFacts{SendLimits: s.limits}
-	set, err := box.q.GetSettings(ctx, db.GetSettingsParams{OrgGrn: box.org.String(), BotGrn: box.bot.String()})
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return "", nil, nil, err
-	}
-	facts.On, facts.Value = set.Enabled, agentemail.Policy(set.Value)
-	if _, err := box.from(ctx, send.AddressID, &facts); err != nil {
-		return "", nil, nil, err
-	}
-	if facts.Stopped, err = box.q.SendingStopped(ctx, box.org.String()); err != nil {
-		return "", nil, nil, err
-	}
 	digestKey, err := box.digestKey(ctx)
 	if err != nil {
 		return "", nil, nil, err
 	}
-	digests := make([][]byte, len(send.Content.To))
-	for i, to := range send.Content.To {
-		digests[i] = partyDigest(digestKey, to)
-	}
-	returned, err := box.q.ReturnsOf(ctx, db.ReturnsOfParams{OrgGrn: box.org.String(), Digests: digests})
+	facts, _, digests, err := s.facts(ctx, box, send.AddressID, send.Content.To, digestKey, now, count)
 	if err != nil {
 		return "", nil, nil, err
-	}
-	for _, kind := range returned {
-		facts.Returned = append(facts.Returned, agentemail.ReturnKind(kind))
-	}
-	if count {
-		if facts.Counted, err = box.counted(ctx, s.limits, len(send.Content.To), now); err != nil {
-			return "", nil, nil, err
-		}
 	}
 	state, _, err := agentemail.DecideSend(facts, agentemail.Asking{}, agentemail.Draft{To: send.Content.To}, true)
 	return state, digestKey, digests, err
@@ -267,13 +243,13 @@ func (s *Sends) again(ctx context.Context, box mailbox, row db.EmailSend, old ag
 	out.Key, out.ID, out.State, out.Revision = uuid.New(), uuid.New(), state, 1
 	out.Why, out.Automatic, out.CreatedAt, out.Again = nil, false, now, uuid.Nil
 	// No request asked for it, so no request may name its id.
-	digest := sha256.Sum256(out.Key[:])
+	requestDigest := sha256.Sum256(out.Key[:])
 	asked := agentemail.Asked{Answers: row.AnswersEmail.Bytes}
 	copies, err := box.copies(ctx, old.Key)
 	if err != nil {
 		return none, err
 	}
-	if err := box.insertSend(ctx, &out, asked, digest[:], digestKey, digests, false); err != nil {
+	if err := box.insertSend(ctx, &out, asked, requestDigest[:], digestKey, digests, false); err != nil {
 		return none, err
 	}
 	// Both sends name the one content in the store.
