@@ -237,10 +237,10 @@ function SharedLines({
       saved: async () => latest.current.page,
       reread: async () => void (await read()),
       openAt,
-      // No task is made of a comment on a personal page's copy.
-      makesTasks: wire.kind !== "copy",
+      // The web draws no task (garam ADR-0475 decision 23).
+      makesTasks: false,
     }),
-    [latest, read, openAt, wire.kind],
+    [latest, read, openAt],
   );
   // A page of the organization the share is of; a personal page's other
   // pages are not on the web.

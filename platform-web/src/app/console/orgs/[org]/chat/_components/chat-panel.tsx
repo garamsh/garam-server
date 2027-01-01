@@ -24,7 +24,7 @@ import { Button } from "@garam/design/ui/button";
 import type { ReadAt } from "../../../../_components/chat-rows";
 import { orgHref } from "../../../../_components/navigation";
 import { usePanelKeys } from "../../../../_components/panel-keys";
-import { RowsLoading } from "../../../../_components/tasks/rows-loading";
+import { RowsLoading } from "../../../../_components/rows-loading";
 import { earlierMessages } from "./earlier-messages";
 
 /** What the panel shows: the chat's overview, or a page the bot made. */

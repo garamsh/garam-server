@@ -11,16 +11,13 @@ import {
   lookupChatBots,
   lookupChatMessages,
   lookupMyChats,
-  lookupCoworkPeople,
   lookupGroups,
   lookupOrgMembers,
   lookupRegisteredBots,
   slugFromGrn,
-  tasksServed,
   type ChatCard,
   type ChatMessages,
   type MyChatList,
-  type CoworkPerson,
   type RefusableRead,
 } from "@/features/orgs";
 import { GaramApiError, GaramUnreachableError } from "@/lib/garam";
@@ -48,7 +45,6 @@ import { readable, settle, shellChats } from "../../../_components/read-chats";
 import { RefusedRead } from "../../../_components/refused-read";
 import { ScreenPage } from "../../../_components/screen-page";
 import { SearchButton } from "../../../_components/search-button";
-import { ChatTasks } from "../../../_components/tasks/chat-tasks";
 import { ANSWER_MS } from "./_components/answer-wait";
 import { ChatNotRead } from "./_components/chat-not-read";
 import { Composer } from "./_components/composer";
@@ -190,7 +186,6 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
     groups,
     session,
     thread,
-    people,
   ] = await Promise.all([
     chatsRead,
     chatsRead.then((read) => readable(shellChats(listOf(read), timeZone))),
@@ -210,13 +205,6 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
     open
       ? lookupChatMessages(org, open, query.page)
       : Promise.resolve(undefined),
-    // Who a task made from a message may be given to, where the server
-    // holds tasks.
-    open
-      ? tasksServed().then((served) =>
-          served ? lookupCoworkPeople(org).catch(nullInOutage) : null,
-        )
-      : null,
   ]);
   const {
     nameOf,
@@ -459,7 +447,6 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
           }
           nameOf={(grn) => (grn === open ? name : nameOf(grn))}
           me={me}
-          people={people}
           read={read}
           t={t}
         />
@@ -599,7 +586,6 @@ function Thread({
   settingsHref,
   nameOf,
   me,
-  people,
   read,
   t,
 }: {
@@ -632,8 +618,6 @@ function Thread({
   settingsHref: string | null;
   nameOf: (grn: string) => string;
   me: string | null;
-  /** Null where messages are given no tasks. */
-  people: CoworkPerson[] | null;
   read: ReadAt;
   t: Translate;
 }) {
@@ -841,10 +825,6 @@ function Thread({
           <p className="m-auto text-sm text-muted-foreground">
             {t("chat.noMessages")}
           </p>
-        ) : people && me ? (
-          <ChatTasks org={org} person={me} withGrn={grn} people={people}>
-            {transcript}
-          </ChatTasks>
         ) : (
           transcript
         )}

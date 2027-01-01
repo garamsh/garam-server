@@ -2,11 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { TASK_CHANGED } from "@/features/orgs/actions";
-
 /**
- * What a read answered last, read again on a clock, as the window is
- * come back to and as a task changes. A read that failed leaves what
+ * What a read answered last, read again on a clock and as the window is
+ * come back to. A read that failed leaves what
  * was read before; no second one starts while one is out. The read is
  * started over where its identity changes.
  */
@@ -57,12 +55,10 @@ export function usePolled<T>(
     now();
     const timer = setInterval(shown, every);
     window.addEventListener("focus", shown);
-    window.addEventListener(TASK_CHANGED, now);
     return () => {
       current = false;
       clearInterval(timer);
       window.removeEventListener("focus", shown);
-      window.removeEventListener(TASK_CHANGED, now);
     };
   }, [read, every]);
   const refresh = useCallback(() => again.current(), []);
