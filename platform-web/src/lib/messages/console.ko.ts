@@ -324,6 +324,7 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
   "console.menu.connectors": "커넥터",
   "console.menu.products": "제품",
   "console.menu.settings": "설정",
+  "console.help": "도움말",
   "console.menu": "콘솔",
   "console.menu.open": "메뉴 열기",
   "console.menu.close": "메뉴 닫기",

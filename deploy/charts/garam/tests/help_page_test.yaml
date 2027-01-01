@@ -1,0 +1,16 @@
+# The help page and the console's link to it come on together, and are
+# off unless a deployment turns them on.
+suite: help page
+templates: [site.yaml, web.yaml]
+tests:
+  - it: sets the switch on neither web app by default
+    values: [../ci/minimal-values.yaml]
+    documentSelector: {path: kind, value: Deployment, matchMany: true}
+    asserts:
+      - notContains: {path: "spec.template.spec.containers[0].env", content: {name: GARAM_HELP_PAGE}, any: true}
+  - it: sets the switch on both web apps
+    values: [../ci/minimal-values.yaml]
+    set: {site.helpPage: true}
+    documentSelector: {path: kind, value: Deployment, matchMany: true}
+    asserts:
+      - contains: {path: "spec.template.spec.containers[0].env", content: {name: GARAM_HELP_PAGE, value: "true"}}

@@ -249,17 +249,27 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	// What bots' email takes is part of an organization's storage.
+	// What bots' email and the kept answers of their calls take is part of
+	// an organization's storage.
 	var inbox *agentemailpg.Inbox
+	var calls *appconnpg.Calls
 	documents := documentpg.New(pool, yjsEngine, keys).WithFiles(documentpg.Files{
 		Store: files.Store, FileLimit: files.FileLimit, FilesLimit: files.FilesLimit, Keep: files.Keep,
-		Beside: func(ctx context.Context, org grn.GRN) (int64, error) { return inbox.Bytes(ctx, org) },
+		Beside: func(ctx context.Context, org grn.GRN) (int64, error) {
+			email, err := inbox.Bytes(ctx, org)
+			if err != nil {
+				return 0, err
+			}
+			answers, err := calls.Bytes(ctx, org)
+			return email + answers, err
+		},
 	}).OnAnswered(chatpg.TaskAnswered)
 	incoming, err := incomingEmailSettings()
 	if err != nil {
 		return err
 	}
 	inbox = agentemailpg.NewInbox(pool, documents, files.Store, emailRoom{documents}, incoming.storagePercent)
+	calls = appconnpg.NewCalls(pool, documents)
 	tasks := taskpg.New(documents.Scoped(seal.Tasks))
 	documents.NameTaskErrands(tasks)
 	documents.WithNotices(tasks)
@@ -346,7 +356,7 @@ func serveAPI(cmd *cobra.Command) error {
 	if slackNotices != nil {
 		notices[api.SlackEventsRoute] = slackNotices
 	}
-	asks := appconn.NewAsks(connections, appconnpg.NewCalls(pool, documents),
+	asks := appconn.NewAsks(connections, calls,
 		appconn.PolicyRules{Policy: decisions})
 	publicSkills, err := skillCatalog()
 	if err != nil {

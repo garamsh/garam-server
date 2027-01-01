@@ -180,6 +180,13 @@ asked by the server and kept five minutes; otherwise the page is the
 file list, the newest release first, a button per package format, and
 the earlier ones folded.
 
+The help page, `/help` in English and `/help/ko` in Korean, says what
+to try when a sign-in to an AI or a bot's answer fails, and where to
+write. It is served only where the deployment turns it on
+(`GARAM_HELP_PAGE`), and the console's bar links it on the same
+setting, so the two appear together. The app opens it at a heading, so
+a heading's id is not renamed (`site-web/src/app/help/`).
+
 A signed-in visitor belonging to no organization, as a new account
 does, meets on `/console/orgs` the two ways into one side by side:
 create one (`/console/orgs/new`), or paste the invitation link someone
