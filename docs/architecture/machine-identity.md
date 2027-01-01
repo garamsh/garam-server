@@ -704,8 +704,7 @@ them.
 - **An automation of a cluster's bot is its maker's**
   ([ADR-0500](./adr/0500-an-automation-of-a-clusters-bot-is-one-sealed-row-that-the-bot-makes-off-and-its-maker-turns-on-in-the-press-of-its-card.md)):
   `platform/internal/automation`, served by
-  `platform/internal/api/bot_automation.go`. Nothing starts one at its
-  time yet. Its words are sealed and answered to its maker alone. Who may
+  `platform/internal/api/bot_automation.go`. Its words are sealed and answered to its maker alone. Who may
   configure the bot is told that it is there, and turns it off or deletes
   it, which is a line of the access log. The bot makes and changes one
   only at a chat turn that one person wrote with no outside words in it,
@@ -713,6 +712,18 @@ them.
   its bot, its maker's account and the organization, and is not in the
   file of the organization's data. Its maker deletes it also once they
   may chat with the bot no more.
+- **`serve machine` starts an automation at its time**
+  (`platform/internal/automation/start.go`, every 10 seconds). The
+  policy service is asked of its maker first, and then one transaction
+  holds the row, writes the instruction into the maker's chat with the
+  bot and sets the next time, so that any number of processes start it
+  once. Times it missed are one. It is turned off in place of started,
+  with why, where its maker left, is suspended or may not chat with the
+  bot, or the bot is on a subscription. A switch that is off leaves it
+  due. Where no process began its last turn, none is written.
+- **Its run is made as its turn is handed out**, of the kind
+  `automation`, asked for by its maker. It begins with the mark of every
+  run there was of that chat, and counts toward the limits of an hour.
 - **A connector asks whether a run stands** (`getBotRunState`), of the
   bots placed on its own instance. One told to stop does not.
 - **`serve machine` ends every 30 seconds** what is not renewed, whose

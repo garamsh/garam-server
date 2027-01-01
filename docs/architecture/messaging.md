@@ -590,7 +590,12 @@ waits, the switches and a desktop's bot are not built.
 - **Limits are counted in the database** from the turns begun within an
   hour ([deployment-needs.md](./deployment-needs.md)). Past one, the work
   waits.
-- **An automation is a chat turn of who made it**, written at its time.
+- **An automation is a chat turn of who made it**, written at its time
+  and handed out as given work is, to a process that says it takes it
+  and after both of the others. The hand-out says what the automation
+  allows as it is then, and nothing where it was deleted. Its answer goes
+  into the chat, which garam answers where the bot does not. While a
+  switch is off or past a limit it waits.
 
 ## A bot's cards
 
