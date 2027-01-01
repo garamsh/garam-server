@@ -149,3 +149,16 @@ func (q *Queries) SetOrgSwitch(ctx context.Context, arg SetOrgSwitchParams) erro
 	_, err := q.db.Exec(ctx, setOrgSwitch, arg.Stopped, arg.ChangedBy, arg.OrgGrn)
 	return err
 }
+
+const tryLockChoosing = `-- name: TryLockChoosing :one
+SELECT pg_try_advisory_xact_lock(hashtextextended('bot_work_givers ' || $1::text, 0))
+`
+
+// Holds the choice of who may give one bot work until the transaction
+// ends, and answers false where another holds it.
+func (q *Queries) TryLockChoosing(ctx context.Context, botGrn string) (bool, error) {
+	row := q.db.QueryRow(ctx, tryLockChoosing, botGrn)
+	var pg_try_advisory_xact_lock bool
+	err := row.Scan(&pg_try_advisory_xact_lock)
+	return pg_try_advisory_xact_lock, err
+}

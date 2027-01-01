@@ -904,7 +904,7 @@ func (q *Queries) ShownRuns(ctx context.Context, arg ShownRunsParams) ([]ShownRu
 }
 
 const standingRun = `-- name: StandingRun :one
-SELECT id, kind, outside, by_person, (stop_at IS NOT NULL)::boolean AS stopping FROM bot_runs
+SELECT id, kind, outside, by_person, task_id, (stop_at IS NOT NULL)::boolean AS stopping FROM bot_runs
 WHERE id = $1 AND bot_grn = $2 AND ended_at IS NULL
   AND (stop_at IS NULL OR stop_at > now() - $3::interval)
   AND (instance_grn = $4::text
@@ -925,6 +925,7 @@ type StandingRunRow struct {
 	Kind     string
 	Outside  bool
 	ByPerson bool
+	TaskID   pgtype.UUID
 	Stopping bool
 }
 
@@ -946,6 +947,7 @@ func (q *Queries) StandingRun(ctx context.Context, arg StandingRunParams) (Stand
 		&i.Kind,
 		&i.Outside,
 		&i.ByPerson,
+		&i.TaskID,
 		&i.Stopping,
 	)
 	return i, err

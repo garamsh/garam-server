@@ -72,6 +72,22 @@ LEFT JOIN registered_bots b ON b.grn = p.who_grn AND b.org_grn = p.org_grn AND b
 WHERE p.org_grn = @org_grn AND p.task_id = @task_id
 ORDER BY p.who_grn;
 
+-- name: TasksAllAreIn :many
+-- The tasks each of whom is in, by a row of their own or as the owner of
+-- a bot that has one. whom names each once; there are none for nobody.
+-- The rows to look for are read first, so that the tasks' people are
+-- read by who they are.
+WITH stands AS (
+    SELECT w.who AS who_grn, w.who FROM unnest(@whom::text[]) AS w (who)
+    UNION ALL
+    SELECT b.grn, b.owner_grn FROM registered_bots b
+    WHERE b.org_grn = @org_grn AND b.owner_grn = ANY(@whom::text[]) AND b.state = 'active'
+)
+SELECT p.task_id FROM stands s
+JOIN task_people p ON p.who_grn = s.who_grn AND p.org_grn = @org_grn
+GROUP BY p.task_id
+HAVING count(DISTINCT s.who) = cardinality(@whom::text[]);
+
 -- name: DropFormerParties :exec
 DELETE FROM task_people
 WHERE org_grn = @org_grn AND task_id = @task_id AND NOT asked AND NOT reader AND NOT (who_grn = ANY(@parties::text[]));
@@ -214,7 +230,8 @@ SELECT moved_at IS NOT NULL FROM task_moving WHERE org_grn = @org_grn;
 SELECT t.id, t.moved_at, t.head, t.key_version FROM task_people p
 JOIN tasks t ON t.org_grn = p.org_grn AND t.id = p.task_id
 WHERE p.who_grn = @who AND p.org_grn = @org_grn AND t.done_at IS NULL
-    AND CASE WHEN @reader::boolean THEN p.reader AND NOT p.party ELSE p.party END;
+    AND CASE WHEN @reader::boolean THEN p.reader AND NOT p.party ELSE p.party END
+    AND (NOT @held::boolean OR t.id = ANY(@among::uuid[]));
 
 -- name: ListSeatedHeads :many
 -- The open tasks that name one of whom as a party, each once, in the
@@ -269,6 +286,7 @@ WHERE p.who_grn = @who AND p.org_grn = @org_grn AND t.done_at IS NOT NULL
     AND (sqlc.narg('to_at')::timestamptz IS NULL OR t.done_at < sqlc.narg('to_at')::timestamptz)
     AND (sqlc.narg('after_at')::timestamptz IS NULL OR t.done_at < sqlc.narg('after_at')::timestamptz
         OR (t.done_at = sqlc.narg('after_at')::timestamptz AND t.id > sqlc.narg('after_id')::uuid))
+    AND (NOT @held::boolean OR t.id = ANY(@among::uuid[]))
 ORDER BY t.done_at DESC, t.id
 LIMIT @most;
 
@@ -280,6 +298,7 @@ SELECT count(*) FROM (
         AND CASE WHEN @reader::boolean THEN p.reader AND NOT p.party ELSE p.party END
         AND (sqlc.narg('from_at')::timestamptz IS NULL OR t.done_at >= sqlc.narg('from_at')::timestamptz)
         AND (sqlc.narg('to_at')::timestamptz IS NULL OR t.done_at < sqlc.narg('to_at')::timestamptz)
+        AND (NOT @held::boolean OR t.id = ANY(@among::uuid[]))
     LIMIT @most
 ) AS done;
 
@@ -294,6 +313,7 @@ WHERE t.org_grn = @org_grn
         WHERE p.org_grn = t.org_grn AND p.task_id = t.id AND (p.who_grn = @who OR b.owner_grn = @who))
     AND (sqlc.narg('after_at')::timestamptz IS NULL OR t.moved_at < sqlc.narg('after_at')::timestamptz
         OR (t.moved_at = sqlc.narg('after_at')::timestamptz AND t.id > sqlc.narg('after_id')::uuid))
+    AND (NOT @held::boolean OR t.id = ANY(@among::uuid[]))
 ORDER BY t.moved_at DESC, t.id
 LIMIT @most;
 
@@ -304,6 +324,7 @@ SELECT task_id, max(at)::timestamptz AS last_at FROM inbox_rows
 WHERE owner_grn = @who AND org_grn = @org_grn::text AND task_id IS NOT NULL
     AND (done_at IS NOT NULL) = @done::boolean
     AND (NOT @unread::boolean OR read_at IS NULL)
+    AND (NOT @held::boolean OR task_id = ANY(@among::uuid[]))
 GROUP BY task_id
 HAVING sqlc.narg('after_at')::timestamptz IS NULL OR max(at) < sqlc.narg('after_at')::timestamptz
     OR (max(at) = sqlc.narg('after_at')::timestamptz AND task_id > sqlc.narg('after_id')::uuid)
@@ -329,6 +350,7 @@ WHERE owner_grn = @who AND org_grn = @org_grn::text AND task_id = @task_id
     AND (done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR read_at IS NULL)
     AND (sqlc.narg('after_at')::timestamptz IS NULL OR at < sqlc.narg('after_at')::timestamptz
         OR (at = sqlc.narg('after_at')::timestamptz AND id > sqlc.narg('after_id')::uuid))
+    AND (NOT @held::boolean OR task_id = ANY(@among::uuid[]))
 ORDER BY at DESC, id
 LIMIT @most;
 
@@ -339,6 +361,7 @@ SELECT i.id, i.task_id, i.of_type, i.of_id, i.at, i.read_at, i.done_at, i.later 
 JOIN tasks t ON t.org_grn = i.org_grn AND t.id = i.task_id
 WHERE i.owner_grn = @who AND i.org_grn = @org_grn::text AND i.of_type = 'move' AND i.done_at IS NULL
     AND (i.later IS NULL OR i.later <= now()) AND t.done_at IS NULL
+    AND (NOT @held::boolean OR t.id = ANY(@among::uuid[]))
 ORDER BY i.task_id;
 
 -- name: ListInboxPutOff :many
@@ -350,7 +373,8 @@ WHERE owner_grn = @who AND org_grn = @org_grn::text AND task_id IS NOT NULL AND 
 -- name: CountInboxUnread :one
 SELECT count(*) FROM inbox_rows
 WHERE owner_grn = @who AND org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '') AND gone_at IS NULL AND kind <> 'mail' AND read_at IS NULL AND done_at IS NULL
-    AND (@company::boolean OR kind <> 'company') AND (later IS NULL OR later <= now());
+    AND (@company::boolean OR kind <> 'company') AND (later IS NULL OR later <= now())
+    AND (NOT @held::boolean OR task_id = ANY(@among::uuid[]) OR task_id IS NULL AND @links::boolean);
 
 -- name: ActiveParties :many
 SELECT grn FROM cowork_parties WHERE org_grn = @org_grn AND grn = ANY(@whom::text[]) AND active;
@@ -786,7 +810,8 @@ WHERE t.org_grn = @org_grn
     AND CASE WHEN sqlc.narg('done_since')::timestamptz IS NULL THEN t.done_at IS NULL
         ELSE t.done_at >= sqlc.narg('done_since')::timestamptz END
     AND t.id IN (SELECT p.task_id FROM task_people p
-        WHERE p.org_grn = @org_grn AND p.who_grn = ANY(@bots::text[]) AND p.party);
+        WHERE p.org_grn = @org_grn AND p.who_grn = ANY(@bots::text[]) AND p.party)
+    AND (NOT @held::boolean OR t.id = ANY(@among::uuid[]));
 
 -- name: ConfirmTask :exec
 UPDATE tasks SET confirmed_by = @by_grn::text, confirmed_version = version

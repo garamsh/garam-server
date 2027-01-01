@@ -41,6 +41,11 @@ type run struct {
 	// organization alone.
 	byItself bool
 	parties  []party
+	// task is the one the run is on, empty for none.
+	task string
+	// outsider is that somebody beside the bot and its owner asked, or may
+	// have.
+	outsider bool
 	// nobody is a run whose askers cannot all be named, which is allowed
 	// nothing they would bound.
 	nobody bool
@@ -63,6 +68,39 @@ func (r *run) load(ctx context.Context) error {
 type request struct {
 	run     *run
 	manages bool
+	memory  *Memory
+}
+
+// Memory is a bot's own memory as one request reaches it. What is asked
+// of it is the bot's and its owner's alone (garam ADR-0475 decision 6),
+// so it is not put to who asked in the run: the organization's question
+// of Action, and each question about a page Holds answers for. Whatever
+// else the request asks, as of a page a body links to, is.
+type Memory struct {
+	Bot, Org grn.GRN
+	Action   string
+	// Holds reports whether the page is in the memory.
+	Holds func(ctx context.Context, page grn.GRN) (bool, error)
+}
+
+// Remembering says that the request is of m.
+func Remembering(ctx context.Context, m Memory) {
+	if at := of(ctx); at != nil {
+		at.memory = &m
+	}
+}
+
+// remembered reports whether q, of a run of bot, is of the memory the
+// request is of.
+func remembered(ctx context.Context, bot grn.GRN, q policydecision.Question) (bool, error) {
+	m := of(ctx).memory
+	if m == nil || m.Bot != bot {
+		return false, nil
+	}
+	if q.Resource == m.Org {
+		return q.Action == m.Action, nil
+	}
+	return m.Holds(ctx, q.Resource)
 }
 
 type key struct{}
@@ -117,6 +155,39 @@ func Askers(ctx context.Context) []grn.GRN {
 	return who
 }
 
+// Bound is who a run's request is bounded by where no question to the
+// policy service decides: a task's party rule and the bot's own things.
+type Bound struct {
+	// Askers are as [Askers] answers them, none where they cannot all be
+	// named.
+	Askers []string
+	// Task is the one the run is on, empty for none. It and what is on it
+	// are the bot's to read without asking who asked.
+	Task string
+	// Outsider is that somebody beside the bot and its owner asked, or may
+	// have: what is the bot's own is not theirs.
+	Outsider bool
+}
+
+// Among reports whether each who asked is among people. Nobody is where
+// they cannot all be named.
+func (b Bound) Among(people []string) bool {
+	return len(b.Askers) > 0 && !slices.ContainsFunc(b.Askers, func(a string) bool { return !slices.Contains(people, a) })
+}
+
+// Bounded is the bound of the request, and whether it has one.
+func Bounded(ctx context.Context) (Bound, bool) {
+	at := bounding(ctx)
+	if at == nil {
+		return Bound{}, false
+	}
+	b := Bound{Task: at.task, Outsider: at.nobody || at.outsider}
+	for _, g := range Askers(ctx) {
+		b.Askers = append(b.Askers, g.String())
+	}
+	return b, true
+}
+
 // Service is inner with each question about a bot at work in a run asked
 // of who asked in it too. It is allowed only where all of them are.
 func Service(inner policydecision.Service) policydecision.Service {
@@ -130,13 +201,16 @@ type service struct{ inner policydecision.Service }
 
 // others is q put to each who asked beside q's own parties. ok is false
 // where who asked cannot be named.
-func others(ctx context.Context, q policydecision.Question) (qs []policydecision.Question, ok bool) {
+func others(ctx context.Context, q policydecision.Question) (qs []policydecision.Question, ok bool, err error) {
 	at := bounding(ctx)
 	if at == nil || q.Action == toolCall || q.Actor != at.bot && (!q.Actor.IsZero() || q.Subject != at.bot) {
-		return nil, true
+		return nil, true, nil
+	}
+	if own, err := remembered(ctx, at.bot, q); own || err != nil {
+		return nil, true, err
 	}
 	if at.nobody {
-		return nil, false
+		return nil, false, nil
 	}
 	for _, p := range at.parties {
 		if p.subject == q.Subject && p.actor == q.Actor {
@@ -148,7 +222,7 @@ func others(ctx context.Context, q policydecision.Question) (qs []policydecision
 		c.Probe = true
 		qs = append(qs, c)
 	}
-	return qs, true
+	return qs, true, nil
 }
 
 // Evaluate asks q, and of who asked in one more call where q is allowed.
@@ -157,7 +231,10 @@ func (s service) Evaluate(ctx context.Context, q policydecision.Question) (polic
 	if err != nil || !d.Allowed {
 		return d, err
 	}
-	qs, ok := others(ctx, q)
+	qs, ok, err := others(ctx, q)
+	if err != nil {
+		return policydecision.Decision{}, err
+	}
 	if !ok {
 		return policydecision.Decision{}, nil
 	}
@@ -192,7 +269,10 @@ func (s service) Evaluations(ctx context.Context, qs []policydecision.Question) 
 		if !out[i].Allowed {
 			continue
 		}
-		more, ok := others(ctx, q)
+		more, ok, err := others(ctx, q)
+		if err != nil {
+			return nil, err
+		}
 		if !ok {
 			out[i] = policydecision.Decision{}
 			continue
