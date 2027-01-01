@@ -691,6 +691,9 @@ them.
   and `updateBotWork` leaves it. A choice names at most forty members
   and teams together, and one is made for a bot at a time, from what was
   last read of it.
+- **A bot's Inbox says what may still start it** (`listBotInbox`): each
+  row says `started` and `outside`, and `started=false` is read before
+  the list is paged. A row whose words garam cannot read is `outside`.
 - **A person sees and stops a bot's runs** (ADR-0475 decision 11):
   `listBotRuns`, `getBotRun` and `stopBotRun` take a session alone. Who
   asked for a run, and who may configure the bot of one nobody's turn

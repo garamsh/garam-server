@@ -150,7 +150,7 @@ func (v inboxViewing) calls(g botCalls) (inboxEntry, error) {
 		if err != nil {
 			return entry, err
 		}
-		entry.rows = append(entry.rows, inboxDrawn{InboxRow: row})
+		entry.rows = append(entry.rows, inboxDrawn{InboxRow: row, untold: true})
 	}
 	return entry, nil
 }
