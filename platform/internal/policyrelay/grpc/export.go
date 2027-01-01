@@ -38,6 +38,7 @@ func (c *Client) ExportPolicies(ctx context.Context, org grn.GRN, after policyre
 				Number: v.GetVersion().GetVersion(), Body: body,
 				CreatedBy: v.GetVersion().GetCreatedBy(), CreatedAt: v.GetVersion().GetCreatedAt().AsTime(),
 			},
+			DividedActions: v.GetDividedActions(),
 		})
 	}
 	return out, nil

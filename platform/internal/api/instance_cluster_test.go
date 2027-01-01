@@ -36,7 +36,7 @@ func ownClusterOrg(t *testing.T, f *fixture) (owner *http.Cookie, slug, instance
 		permission{userGRNOf("owner-sub"), org.ActionPolicyCreate},
 		permission{userGRNOf("owner-sub"), org.ActionBotRead},
 		permission{userGRNOf("owner-sub"), org.ActionOrgRead},
-		permission{userGRNOf("owner-sub"), org.ActionOrgUpdate},
+		permission{userGRNOf("owner-sub"), org.ActionPluginManage},
 		hosting(slug),
 	)
 	installConnector(t, f, slug, owner)

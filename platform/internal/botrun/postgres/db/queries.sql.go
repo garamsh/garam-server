@@ -25,17 +25,6 @@ func (q *Queries) AddAsker(ctx context.Context, arg AddAskerParams) error {
 	return err
 }
 
-const askerCount = `-- name: AskerCount :one
-SELECT count(*) FROM bot_run_askers WHERE run_id = $1
-`
-
-func (q *Queries) AskerCount(ctx context.Context, runID pgtype.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, askerCount, runID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const beginRun = `-- name: BeginRun :one
 INSERT INTO bot_runs (org_grn, bot_grn, kind, session_id, request_id, after_id, outside, by_person, task_id, renewed_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now())

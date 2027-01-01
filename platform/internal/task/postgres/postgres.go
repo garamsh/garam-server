@@ -100,6 +100,7 @@ type taskParts struct {
 	questions []db.ListQuestionsRow
 	links     []task.Link
 	comments  int
+	errand    *task.Errand
 }
 
 // parts reads what is beside the rows of the tasks of ids, one query for
@@ -148,6 +149,13 @@ func (o ofOrg) parts(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]*taskP
 	for _, c := range comments {
 		out[c.TaskID.Bytes].comments = int(c.Comments)
 	}
+	errands, err := o.errands(ctx, of)
+	if err != nil {
+		return nil, err
+	}
+	for id, e := range errands {
+		out[id].errand = e
+	}
 	return out, nil
 }
 
@@ -180,7 +188,7 @@ func (t onTask) assemble(ctx context.Context, row db.LockTaskRow, parts *taskPar
 	if out.Questions, err = t.questions(ctx, parts.questions); err != nil {
 		return task.State{}, err
 	}
-	out.Links, out.Comments = parts.links, parts.comments
+	out.Links, out.Comments, out.Errand = parts.links, parts.comments, parts.errand
 	return out, nil
 }
 
@@ -278,7 +286,7 @@ func (t onTask) moved(ctx context.Context, r db.ListMovesRow) (task.Moved, error
 		return task.Moved{}, err
 	}
 	return task.Moved{
-		ID: uuid.UUID(r.ID.Bytes).String(), Kind: task.MoveKind(said.Move), By: r.ByGrn.String, At: r.At.Time,
+		ID: uuid.UUID(r.ID.Bytes).String(), Kind: task.MoveKind(said.Move), By: r.ByGrn.String, For: said.For, At: r.At.Time,
 		Status: said.Status, To: said.To, Note: said.Note, Question: said.Question,
 	}, nil
 }
@@ -404,13 +412,14 @@ func (t onTask) keep(ctx context.Context, by task.Actor, c task.Change, told []s
 	id := uuid.New()
 	version, held, err := t.key.seal(ctx, task.ColumnMove, id, moveSaid{
 		Move: string(move.Kind), Status: move.Status, To: move.To, Note: move.Note, Question: move.Question, Draft: c.Draft,
+		For: by.For(),
 	})
 	if err != nil {
 		return err
 	}
 	if err := t.q.InsertMove(ctx, db.InsertMoveParams{
-		OrgGrn: t.org(), TaskID: t.id(), ID: uid(id), ByGrn: pgtype.Text{String: by.ID, Valid: true},
-		Said: held, KeyVersion: version,
+		OrgGrn: t.org(), TaskID: t.id(), ID: uid(id), ByGrn: pgtype.Text{String: by.Writer(), Valid: true},
+		ErrandID: errandID(by), Said: held, KeyVersion: version,
 	}); err != nil {
 		return pgxerr.Classify(err, "keep a move", nil, nil)
 	}
@@ -418,6 +427,15 @@ func (t onTask) keep(ctx context.Context, by task.Actor, c task.Change, told []s
 		return err
 	}
 	return t.changed(ctx, by, parts, move.Kind == task.MovedAssign)
+}
+
+// errandID is the errand a write is made in, none for any other.
+func errandID(by task.Actor) pgtype.UUID {
+	if by.Under == nil {
+		return pgtype.UUID{}
+	}
+	id, err := uuid.Parse(by.Under.ID)
+	return pgtype.UUID{Bytes: id, Valid: err == nil}
 }
 
 // changed keeps who wrote which parts to make the task's version, and
@@ -428,7 +446,10 @@ func (t onTask) changed(ctx context.Context, by task.Actor, parts []string, give
 	if by.Bot {
 		via = "bot"
 	}
-	writer := pgtype.Text{String: by.ID, Valid: true}
+	if by.Under != nil {
+		via = "errand"
+	}
+	writer := pgtype.Text{String: by.Writer(), Valid: true}
 	askers, askedFor, err := t.askedFor(ctx, by)
 	if err != nil {
 		return err
@@ -451,7 +472,7 @@ func (t onTask) changed(ctx context.Context, by task.Actor, parts []string, give
 		}
 	}
 	return pgxerr.Classify(t.q.InsertChange(ctx, db.InsertChangeParams{
-		OrgGrn: t.org(), ID: t.id(), ByGrn: writer, Via: via, Parts: parts, AskedFor: askedFor,
+		OrgGrn: t.org(), ID: t.id(), ByGrn: writer, Via: via, ErrandID: errandID(by), Parts: parts, AskedFor: askedFor,
 	}), "keep who changed a task", nil, nil)
 }
 
@@ -462,6 +483,12 @@ func (t onTask) changed(ctx context.Context, by task.Actor, parts []string, give
 // not known: a bot that names no run, or one nobody is known to have
 // asked in.
 func (t onTask) askedFor(ctx context.Context, by task.Actor) (askers, kept []string, err error) {
+	// A run of an errand is its owner's asking, and its bot writes.
+	if by.Under != nil {
+		askers = []string{by.ID, by.Under.Bot}
+		slices.Sort(askers)
+		return askers, askers, nil
+	}
 	if !by.Bot {
 		return []string{by.ID}, nil, nil
 	}
@@ -771,6 +798,9 @@ func (s *Store) write(ctx context.Context, org grn.GRN, by task.Actor, id, what 
 		if err != nil {
 			return err
 		}
+		if err := t.underRun(ctx, by); err != nil {
+			return err
+		}
 		c, err := fn(t, cur)
 		if err != nil {
 			return err
@@ -779,21 +809,7 @@ func (s *Store) write(ctx context.Context, org grn.GRN, by task.Actor, id, what 
 			out = cur
 			return nil
 		}
-		kept, err := t.headKept(ctx)
-		if err != nil {
-			return err
-		}
-		version, head, text, err := t.sealTask(ctx, c.Head, cur.Text, kept)
-		if err != nil {
-			return err
-		}
-		if err := t.q.UpdateTask(ctx, db.UpdateTaskParams{
-			OrgGrn: t.org(), ID: t.id(), Head: head, Text: text, KeyVersion: version,
-			Done: c.Head.Status == rules.StatusDone, Moved: true,
-		}); err != nil {
-			return pgxerr.Classify(err, what, nil, nil)
-		}
-		if err := t.keep(ctx, by, c, cur.Told(by, c)); err != nil {
+		if err := t.apply(ctx, by, cur, c, what); err != nil {
 			return err
 		}
 		out, err = t.load(ctx, true, "")
@@ -805,10 +821,38 @@ func (s *Store) write(ctx context.Context, org grn.GRN, by task.Actor, id, what 
 	return out, nil
 }
 
+// apply keeps the move c makes of cur's task, and ends the errand the
+// move leaves nothing to do.
+func (t onTask) apply(ctx context.Context, by task.Actor, cur task.State, c task.Change, what string) error {
+	kept, err := t.headKept(ctx)
+	if err != nil {
+		return err
+	}
+	version, head, text, err := t.sealTask(ctx, c.Head, cur.Text, kept)
+	if err != nil {
+		return err
+	}
+	if err := t.q.UpdateTask(ctx, db.UpdateTaskParams{
+		OrgGrn: t.org(), ID: t.id(), Head: head, Text: text, KeyVersion: version,
+		Done: c.Head.Status == rules.StatusDone, Moved: true,
+	}); err != nil {
+		return pgxerr.Classify(err, what, nil, nil)
+	}
+	if why := errandEnd(cur, c); why != "" {
+		if err := t.endErrand(ctx, why); err != nil {
+			return err
+		}
+	}
+	return t.keep(ctx, by, c, cur.Told(by, c))
+}
+
 // Move implements task.Repository.
 func (s *Store) Move(ctx context.Context, org grn.GRN, by task.Actor, id string, step task.Step) (task.State, error) {
 	return s.write(ctx, org, by, id, "move a task", step.To != "", func(t onTask, cur task.State) (task.Change, error) {
 		step := step
+		if by.Under != nil && (!task.ErrandMoves(step.Move) || step.To != "" || step.Ask != nil) {
+			return task.Change{}, task.ErrRunStep
+		}
 		// Who may not move it so is refused before anybody is looked up.
 		if err := cur.CheckMove(by, step); err != nil {
 			return task.Change{}, err

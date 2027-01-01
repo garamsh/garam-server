@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/garamsh/garam-server/platform/internal/botlook"
+	"github.com/garamsh/garam-server/platform/internal/task"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -16,13 +17,13 @@ import (
 
 const (
 	// MaxErrands is how many live errands a person holds.
-	MaxErrands = 50
+	MaxErrands = task.MaxErrands
 	// MaxErrandWait is how long an errand waits for its bot's PC. One
 	// that waited longer is stopped, by the clock.
-	MaxErrandWait = 7 * 24 * time.Hour
+	MaxErrandWait = task.MaxErrandWait
 	// MaxErrandSilence is how long a run goes on with no word of its
 	// key. One that was silent longer is stopped, by the clock.
-	MaxErrandSilence = 10 * time.Minute
+	MaxErrandSilence = task.MaxErrandSilence
 )
 
 // Sentinel errors of errands.
@@ -249,8 +250,8 @@ type ErrandStore interface {
 	// told of a change to any of that.
 	ErrandStamp(ctx context.Context, org grn.GRN, ids []string) (string, error)
 	// ErrandRead answers the pages the last conversation of the bot on
-	// the task has read.
-	ErrandRead(ctx context.Context, task, bot string) ([]string, error)
+	// the task of org has read.
+	ErrandRead(ctx context.Context, org grn.GRN, task, bot string) ([]string, error)
 	// OrgReaders answers the active members and bots of the
 	// organization, max at most.
 	OrgReaders(ctx context.Context, org grn.GRN, max int) ([]ErrandReader, error)

@@ -299,8 +299,10 @@ garam's retired templates and the browser's `operatorGrn`
   [bot-records.md](./bot-records.md) §Separated execution carries the target.
 - Chat channels. ADR-0013 makes garam a message API and leaves Slack,
   LINE and the rest to consumers of it; none is built, and whether any
-  ships first-party is undecided. Slack and LINE are not built now
-  either, by the 2026-11-27 decision above.
+  ships first-party is undecided. LINE is not built now either, by the
+  2026-11-27 decision above. garam's own Slack app is
+  ([ADR-0478](./adr/0478-garams-slack-app-commits-a-signed-event-before-it-answers-links-a-member-by-slacks-own-sign-in-posts-through-the-one-function-of-calls-and-deletes-what-it-read.md)):
+  [clusters.md](./clusters.md) says how much of it there is.
 - Resource-based policies: a statement names no `Principal`, so a
   policy reaches subjects through an identity attachment only
   (ADR-0008).

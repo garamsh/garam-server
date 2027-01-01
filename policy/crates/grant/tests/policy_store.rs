@@ -4,7 +4,7 @@
 
 use std::str::FromStr;
 
-use cedar_policy::{EntityId, EntityTypeName, EntityUid};
+use cedar_policy::{EntityId, EntityTypeName, EntityUid, PolicyId};
 use decision::{Engine, OrgGrn, OrgPolicies, PolicySource, Role, RoleLink, RoleScope};
 use grant::{Body, Error, NewPolicy, PolicyStore};
 use sqlx::PgPool;
@@ -542,6 +542,75 @@ async fn waiting(pool: &PgPool) {
         .expect("a session waits for the lock");
 }
 
+/// A version stored before the actions were divided that names a part
+/// was written knowing the division: it is read as one stored since.
+/// One that also names an old name where its parts cannot be read is
+/// asked both ways, and refuses nobody else's questions.
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn a_version_stored_before_that_names_a_part_is_asked_by_it(pool: PgPool) {
+    let store = PolicyStore::new(pool.clone());
+    let org = OrgGrn::new(ACME);
+    store
+        .begin(&org)
+        .await
+        .unwrap()
+        .create(draft(forbid(&org, "org.member-remove")))
+        .await
+        .unwrap();
+    store
+        .begin(&org)
+        .await
+        .unwrap()
+        .activate(GRANT)
+        .await
+        .unwrap();
+    // Version `version` as a release that does not name the column
+    // writes it, made the one that decides.
+    let stored_before = async |version: i32, source: &str| {
+        sqlx::query(
+            "INSERT INTO policy_versions (policy_grn, version, body, created_by)
+             SELECT policy_grn, $1, jsonb_set(body, '{source}', to_jsonb($2::text)), created_by
+             FROM policy_versions WHERE version = 1",
+        )
+        .bind(version)
+        .bind(source)
+        .execute(&pool)
+        .await
+        .unwrap();
+        store
+            .begin(&org)
+            .await
+            .unwrap()
+            .roll_back(GRANT, version)
+            .await
+            .unwrap();
+        active(&store, &org).await
+    };
+    let only = [PolicyId::new(GRANT)].into();
+
+    let part = r#"forbid (principal, action == Iam::Action::"org.member-remove", resource);"#;
+    let read = stored_before(2, part).await;
+    assert!(read.earlier.is_empty() && read.both.is_empty(), "{read:?}");
+
+    let grouped = r#"forbid (principal, action, resource) when {
+        action == Iam::Action::"org.invite" || action == Iam::Action::"org.member-remove" };"#;
+    let read = stored_before(3, grouped).await;
+    assert!(read.earlier.is_empty() && read.both.is_empty(), "{read:?}");
+    let text = texts(&read).concat();
+    assert!(
+        text.contains(r#"action in Iam::Action::"org.invite""#),
+        "{text}"
+    );
+
+    let odd = r#"forbid (principal, action, resource) when {
+        (action) == Iam::Action::"org.invite" || action == Iam::Action::"org.member-remove" };"#;
+    let read = stored_before(4, odd).await;
+    assert_eq!(read.earlier, only);
+    assert_eq!(read.both, only);
+    assert_eq!(read.guardrails.len(), 1);
+}
+
 fn forbid(org: &OrgGrn, action: &str) -> Body {
     let source = format!(r#"forbid (principal, action == Iam::Action::"{action}", resource);"#);
     Body::guardrail(&Engine::load().unwrap(), org, &source).unwrap()
@@ -579,7 +648,7 @@ async fn a_write_is_answered_by_the_next_read_of_a_store_that_has_parsed(pool: P
         .begin(&org)
         .await
         .unwrap()
-        .create(draft(forbid(&org, "org.invite")))
+        .create(draft(forbid(&org, "org.delete")))
         .await
         .unwrap();
     store
@@ -589,7 +658,7 @@ async fn a_write_is_answered_by_the_next_read_of_a_store_that_has_parsed(pool: P
         .activate(GRANT)
         .await
         .unwrap();
-    assert_eq!(read().await, squeezed(only("org.invite")));
+    assert_eq!(read().await, squeezed(only("org.delete")));
 
     let changed = forbid(&org, "org.member-list");
     store
@@ -665,4 +734,56 @@ async fn a_write_is_answered_by_the_next_read_of_a_store_that_has_parsed(pool: P
         read_of_theirs.len() == 1 && read_of_theirs[0].starts_with(theirs),
         "{read_of_theirs:?}"
     );
+}
+
+/// ADR-0473 decision 18. A row written without the column, as a release
+/// that does not name it writes one, is read as stored before the
+/// actions were divided, and one the store writes is not. A rollback
+/// keeps what its version was stored as.
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn a_version_is_read_as_the_release_that_stored_it_wrote_it(pool: PgPool) {
+    let store = PolicyStore::new(pool.clone());
+    let org = OrgGrn::new(ACME);
+    store
+        .begin(&org)
+        .await
+        .unwrap()
+        .create(draft(role(Role::Member)))
+        .await
+        .unwrap();
+    store
+        .begin(&org)
+        .await
+        .unwrap()
+        .activate(GRANT)
+        .await
+        .unwrap();
+    assert!(active(&store, &org).await.earlier.is_empty());
+
+    sqlx::query(
+        "INSERT INTO policy_versions (policy_grn, version, body, created_by)
+         SELECT policy_grn, 2, body, created_by FROM policy_versions WHERE version = 1",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    store
+        .begin(&org)
+        .await
+        .unwrap()
+        .roll_back(GRANT, 2)
+        .await
+        .unwrap();
+    let earlier = active(&store, &org).await.earlier;
+    assert_eq!(earlier, [PolicyId::new(GRANT)].into());
+
+    store
+        .begin(&org)
+        .await
+        .unwrap()
+        .roll_back(GRANT, 1)
+        .await
+        .unwrap();
+    assert!(active(&store, &org).await.earlier.is_empty());
 }

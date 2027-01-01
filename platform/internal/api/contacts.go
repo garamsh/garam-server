@@ -100,7 +100,7 @@ func (s *Server) answersTo(ctx context.Context, c *caller, questions []contact.Q
 	var asked []policydecision.Question
 	var at []int
 	for i, on := range questions {
-		if !c.user.OnBehalfOf.IsZero() && !slices.Contains(c.user.Scope, on.Action) {
+		if !c.user.OnBehalfOf.IsZero() && !org.Holds(c.user.Scope, on.Action) {
 			continue
 		}
 		target, err := grn.Parse(on.On)

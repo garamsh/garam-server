@@ -17585,6 +17585,15 @@ type DescribeGrnParams struct {
 	Grn string `form:"grn" json:"grn"`
 }
 
+// CompleteSlackLinkParams defines parameters for CompleteSlackLink.
+type CompleteSlackLinkParams struct {
+	State string  `form:"state" json:"state"`
+	Code  *string `form:"code,omitempty" json:"code,omitempty"`
+
+	// Error Slack's error code, such as `access_denied`.
+	Error *string `form:"error,omitempty" json:"error,omitempty"`
+}
+
 // UploadOrderFileParams defines parameters for UploadOrderFile.
 type UploadOrderFileParams struct {
 	// Name The file's name, without a path.
@@ -18247,6 +18256,9 @@ type ChangeTaskCommentJSONRequestBody = TaskCommentChange
 
 // ConfirmTaskJSONRequestBody defines body for ConfirmTask for application/json ContentType.
 type ConfirmTaskJSONRequestBody = TaskConfirmation
+
+// GiveTaskToMyBotJSONRequestBody defines body for GiveTaskToMyBot for application/json ContentType.
+type GiveTaskToMyBotJSONRequestBody = TaskErrandDraft
 
 // LinkTaskJSONRequestBody defines body for LinkTask for application/json ContentType.
 type LinkTaskJSONRequestBody = TaskLinkDraft
@@ -20038,6 +20050,15 @@ type ServerInterface interface {
 	// GetOrgSkillVersion Read an applied version. Requires `iam:bot.configure` on the organization; takes a person's session alone.
 	// (GET /v1/orgs/{org}/skills/{skill}/versions/{version})
 	GetOrgSkillVersion(w http.ResponseWriter, r *http.Request, org Org, skillID SkillID, skillVersion SkillVersion)
+	// EndSlackLink End the caller's own link. Requires the `member` role.
+	// (DELETE /v1/orgs/{org}/slack/link)
+	EndSlackLink(w http.ResponseWriter, r *http.Request, org Org)
+	// GetMySlackLink Read the caller's own Slack account in the organization's workspace. Requires the `member` role.
+	// (GET /v1/orgs/{org}/slack/link)
+	GetMySlackLink(w http.ResponseWriter, r *http.Request, org Org)
+	// StartSlackLink Start linking the caller's own Slack account, and answer where to sign in to Slack. Requires the `member` role in a browser.
+	// (POST /v1/orgs/{org}/slack/link)
+	StartSlackLink(w http.ResponseWriter, r *http.Request, org Org)
 	// ListTasks Read tasks by their IDs, or those that link something. Requires `iam:task.read`.
 	// (GET /v1/orgs/{org}/tasks)
 	ListTasks(w http.ResponseWriter, r *http.Request, org Org, params ListTasksParams)
@@ -20068,6 +20089,12 @@ type ServerInterface interface {
 	// ConfirmTask Confirm a task as it stands, so that its bot may start on it. Requires `iam:task.write`; takes a person's session alone.
 	// (POST /v1/orgs/{org}/tasks/{task}/confirm)
 	ConfirmTask(w http.ResponseWriter, r *http.Request, org Org, taskID TaskID)
+	// TakeTaskFromMyBot Take a task back from the caller's bot. Requires `iam:task.read`.
+	// (DELETE /v1/orgs/{org}/tasks/{task}/errand)
+	TakeTaskFromMyBot(w http.ResponseWriter, r *http.Request, org Org, taskID TaskID)
+	// GiveTaskToMyBot Have one of the caller's own personal bots do a task assigned to them. Requires `iam:task.write` and `iam:task.errand`.
+	// (PUT /v1/orgs/{org}/tasks/{task}/errand)
+	GiveTaskToMyBot(w http.ResponseWriter, r *http.Request, org Org, taskID TaskID)
 	// UnlinkTask Take a link off a task. Requires `iam:task.write`.
 	// (DELETE /v1/orgs/{org}/tasks/{task}/links)
 	UnlinkTask(w http.ResponseWriter, r *http.Request, org Org, taskID TaskID, params UnlinkTaskParams)
@@ -20149,6 +20176,9 @@ type ServerInterface interface {
 	// ListRemoteWaiting Read what a phone was woken for.
 	// (GET /v1/remote/waiting)
 	ListRemoteWaiting(w http.ResponseWriter, r *http.Request)
+	// CompleteSlackLink Complete linking a member's Slack account, as Slack redirects back to it.
+	// (GET /v1/slack/link/callback)
+	CompleteSlackLink(w http.ResponseWriter, r *http.Request, params CompleteSlackLinkParams)
 	// UploadOrderFile Upload a document to attach to an order. Requires a signed-in person.
 	// (POST /v1/store/files)
 	UploadOrderFile(w http.ResponseWriter, r *http.Request, params UploadOrderFileParams)
@@ -39883,6 +39913,84 @@ func (siw *ServerInterfaceWrapper) GetOrgSkillVersion(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// EndSlackLink operation middleware
+func (siw *ServerInterfaceWrapper) EndSlackLink(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EndSlackLink(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMySlackLink operation middleware
+func (siw *ServerInterfaceWrapper) GetMySlackLink(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMySlackLink(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartSlackLink operation middleware
+func (siw *ServerInterfaceWrapper) StartSlackLink(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartSlackLink(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListTasks operation middleware
 func (siw *ServerInterfaceWrapper) ListTasks(w http.ResponseWriter, r *http.Request) {
 
@@ -40308,6 +40416,76 @@ func (siw *ServerInterfaceWrapper) ConfirmTask(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ConfirmTask(w, r, org, taskID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TakeTaskFromMyBot operation middleware
+func (siw *ServerInterfaceWrapper) TakeTaskFromMyBot(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "task" -------------
+	var taskID TaskID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "task", r.PathValue("task"), &taskID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "task", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TakeTaskFromMyBot(w, r, org, taskID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GiveTaskToMyBot operation middleware
+func (siw *ServerInterfaceWrapper) GiveTaskToMyBot(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "task" -------------
+	var taskID TaskID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "task", r.PathValue("task"), &taskID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "task", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GiveTaskToMyBot(w, r, org, taskID)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -41285,6 +41463,65 @@ func (siw *ServerInterfaceWrapper) ListRemoteWaiting(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// CompleteSlackLink operation middleware
+func (siw *ServerInterfaceWrapper) CompleteSlackLink(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CompleteSlackLinkParams
+
+	// ------------- Required query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "code" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "code", r.URL.Query(), &params.Code, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "code"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "code", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "error" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "error", r.URL.Query(), &params.Error, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "error"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "error", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CompleteSlackLink(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // UploadOrderFile operation middleware
 func (siw *ServerInterfaceWrapper) UploadOrderFile(w http.ResponseWriter, r *http.Request) {
 
@@ -42045,6 +42282,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/connections/{connection}", wrapper.DeleteConnection)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/connections/{connection}/allow-list", wrapper.PutConnectionAllowList)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/connections/callback", wrapper.CompleteConnection)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/slack/link", wrapper.EndSlackLink)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/slack/link", wrapper.GetMySlackLink)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/slack/link", wrapper.StartSlackLink)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/slack/link/callback", wrapper.CompleteSlackLink)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/trust-policy", wrapper.DeleteTrustPolicy)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/trust-policy", wrapper.GetTrustPolicy)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/trust-policy", wrapper.PutTrustPolicy)
@@ -42318,6 +42559,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/links", wrapper.UnlinkTask)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/links", wrapper.LinkTask)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/readers", wrapper.SetTaskReaders)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/errand", wrapper.TakeTaskFromMyBot)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/errand", wrapper.GiveTaskToMyBot)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/work/bots", wrapper.ListWorkBots)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/work/waiting", wrapper.ListWorkWaiting)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/finished-tasks", wrapper.ListBotFinishedTasks)

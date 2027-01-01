@@ -164,9 +164,6 @@ SELECT id, bot_grn FROM bot_runs
 WHERE org_grn = @org_grn AND task_id = @task_id::uuid AND ended_at IS NULL
 ORDER BY id;
 
--- name: AskerCount :one
-SELECT count(*) FROM bot_run_askers WHERE run_id = @run_id;
-
 -- name: StopRun :exec
 -- Tells the run to stop as of since, unless it was told before then.
 UPDATE bot_runs SET stop_at = least(coalesce(stop_at, now() - @since::interval), now() - @since::interval)
