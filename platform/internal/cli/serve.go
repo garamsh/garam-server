@@ -404,6 +404,10 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	staff, err := staffReaders()
+	if err != nil {
+		return err
+	}
 	tasksMoveAll, err := envBool(envTasksMove, "false")
 	if err != nil {
 		return err
@@ -581,6 +585,11 @@ func serveAPI(cmd *cobra.Command) error {
 	if exportsServed {
 		srv.WithOrgExports(exports)
 	}
+	staffReads, err := serveStaff(ctx, srv, staff, pool, documents, yjsEngine, keys, files)
+	if err != nil {
+		return err
+	}
+	defer staffReads()
 	srv.WithPhotos(photos).WithPhotoUploads(photoUploads && files.Store != nil)
 	go photo.SweepEvery(ctx, photos, photo.Cleared, func(err error) {
 		obs.logger.Warn("old photos were not removed", slog.String("error", err.Error()))
@@ -881,6 +890,9 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, notices map[strin
 			mux.Handle(route, notice)
 		}
 	}
+	if s, ok := srv.(*api.Server); ok {
+		s.MountStaff(mux, staffMiddlewares(o.logRequests)...)
+	}
 	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		BaseRouter:  routerOf(srv, mux),
 		Middlewares: append([]apigen.MiddlewareFunc{managingOf(srv), closedOf(srv)}, APIMiddlewares(o.logRequests)...),
@@ -896,6 +908,12 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, notices map[strin
 // logged by logged.
 func APIMiddlewares(logged apigen.MiddlewareFunc) []apigen.MiddlewareFunc {
 	return []apigen.MiddlewareFunc{api.WithOutsideWords, api.Deprecations, api.RecordChanges, api.RecoverPanics, logged}
+}
+
+// staffMiddlewares is what the routes garam's staff read by run under.
+// They change nothing, and no outside words are marked of a person.
+func staffMiddlewares(logged func(http.Handler) http.Handler) []func(http.Handler) http.Handler {
+	return []func(http.Handler) http.Handler{api.RecoverPanics, logged}
 }
 
 // routerOf is the router srv's routes are kept in: api.Server leaves
@@ -993,16 +1011,26 @@ func remoteAccess(value string) (on bool, accounts []grn.GRN, err error) {
 	if value == "true" || value == "false" {
 		return value == "true", nil, nil
 	}
+	accounts, ok := accountsOf(value)
+	if !ok {
+		return false, nil, errorx.New(errorx.KindInvalidArgument, string(envRemoteDevices)+" is true, false or the GRNs of accounts")
+	}
+	return true, accounts, nil
+}
+
+// accountsOf reads the GRNs of accounts with commas between them, and
+// answers false where one of them is none.
+func accountsOf(value string) ([]grn.GRN, bool) {
+	var accounts []grn.GRN
 	for _, part := range strings.Split(value, ",") {
 		account, err := grn.Parse(strings.TrimSpace(part))
 		if err != nil || account.Organization != grn.RootOwner || account.ServiceType != user.ServiceType ||
 			account.Ancestors != "" || account.Locator != "" {
-			return false, nil, errorx.New(errorx.KindInvalidArgument,
-				string(envRemoteDevices)+" is true, false or the GRNs of accounts")
+			return nil, false
 		}
 		accounts = append(accounts, account)
 	}
-	return true, accounts, nil
+	return accounts, true
 }
 
 // appleSettings is Sign in with Apple's configuration as the

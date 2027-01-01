@@ -28,6 +28,12 @@ WHERE org_grn = @org_grn AND id = @id FOR UPDATE;
 SELECT version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside FROM tasks
 WHERE org_grn = @org_grn AND id = @id FOR SHARE;
 
+-- name: SeeTask :one
+-- ShareTask where the transaction reads at one instant, which needs no
+-- hold.
+SELECT version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside FROM tasks
+WHERE org_grn = @org_grn AND id = @id;
+
 -- name: InsertTask :exec
 INSERT INTO tasks (org_grn, id, head, text, key_version) VALUES (@org_grn, @id, @head, @text, @key_version);
 

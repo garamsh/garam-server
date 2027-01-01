@@ -240,6 +240,41 @@ func (q *Queries) InsertScopes(ctx context.Context, arg InsertScopesParams) (int
 	return result.RowsAffected(), nil
 }
 
+const keep = `-- name: Keep :execrows
+INSERT INTO staff_reads (org_grn, grant_id, staff_grn, staff_name, item_grn, kind, listed)
+SELECT g.org_grn, g.id, $1, $2, $3, $4, $5::int
+FROM staff_grants g
+WHERE g.org_grn = $6 AND g.id = $7 AND g.ended_at IS NULL AND g.ends_at > clock_timestamp()
+FOR SHARE OF g
+`
+
+type KeepParams struct {
+	StaffGrn  string
+	StaffName string
+	ItemGrn   string
+	Kind      string
+	Listed    pgtype.Int4
+	OrgGrn    string
+	GrantID   pgtype.UUID
+}
+
+// Keep writes a line while its grant stands, which it holds as it is.
+func (q *Queries) Keep(ctx context.Context, arg KeepParams) (int64, error) {
+	result, err := q.db.Exec(ctx, keep,
+		arg.StaffGrn,
+		arg.StaffName,
+		arg.ItemGrn,
+		arg.Kind,
+		arg.Listed,
+		arg.OrgGrn,
+		arg.GrantID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const list = `-- name: List :many
 SELECT id, allowed_by, ended_by, started_at, ends_at, ended_at, reason, key_version,
     (ended_at IS NULL AND ends_at > clock_timestamp())::boolean AS active
@@ -292,6 +327,53 @@ func (q *Queries) List(ctx context.Context, arg ListParams) ([]ListRow, error) {
 			&i.Reason,
 			&i.KeyVersion,
 			&i.Active,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const opened = `-- name: Opened :many
+SELECT g.id, g.ends_at, s.thing_grn, s.opens, coalesce(t.name, p.name, '')::text AS name
+FROM staff_grants g JOIN staff_grant_scopes s ON s.grant_id = g.id
+LEFT JOIN groups t ON t.grn = s.thing_grn AND t.org_grn = g.org_grn AND t.created_at <= g.started_at
+LEFT JOIN projects p ON p.grn = s.thing_grn AND p.org_grn = g.org_grn AND p.created_at <= g.started_at
+WHERE g.org_grn = $1 AND g.ended_at IS NULL AND g.ends_at > clock_timestamp()
+  AND NOT EXISTS (SELECT 1 FROM org_deletions d WHERE d.org_grn = g.org_grn AND d.expires_at > now())
+  AND (s.opens = 'task' OR t.grn IS NOT NULL OR p.grn IS NOT NULL)
+ORDER BY g.started_at, g.id, s.thing_grn, s.opens
+`
+
+type OpenedRow struct {
+	ID       pgtype.UUID
+	EndsAt   pgtype.Timestamptz
+	ThingGrn string
+	Opens    string
+	Name     string
+}
+
+// Opened answers what the grants of an organization open now. A team or
+// a project that was made after the grant is another one by its name.
+func (q *Queries) Opened(ctx context.Context, orgGrn string) ([]OpenedRow, error) {
+	rows, err := q.db.Query(ctx, opened, orgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OpenedRow
+	for rows.Next() {
+		var i OpenedRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EndsAt,
+			&i.ThingGrn,
+			&i.Opens,
+			&i.Name,
 		); err != nil {
 			return nil, err
 		}

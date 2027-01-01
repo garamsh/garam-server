@@ -61,8 +61,12 @@ func (t onTask) id() pgtype.UUID { return uid(t.key.task) }
 
 func (s *Store) within(ctx context.Context, org grn.GRN, id uuid.UUID, what string, fn func(onTask) error) error {
 	return s.keys.WithPages(ctx, what, func(tx pgx.Tx, keys seal.PageKeys) error {
-		return fn(onTask{tx: tx, q: db.New(tx), key: taskKey{keys: keys, owner: seal.Owner{GRN: org.String()}, org: org, task: id}})
+		return fn(on(tx, keys, org, id))
 	})
+}
+
+func on(tx pgx.Tx, keys seal.PageKeys, org grn.GRN, id uuid.UUID) onTask {
+	return onTask{tx: tx, q: db.New(tx), key: taskKey{keys: keys, owner: seal.Owner{GRN: org.String()}, org: org, task: id}}
 }
 
 // load reads the task under a lock: the writer's where write is set, and

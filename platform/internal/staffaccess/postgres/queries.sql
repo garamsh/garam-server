@@ -79,3 +79,23 @@ SELECT r.id::text AS key, json_strip_nulls(json_build_object('id', 'staff-' || r
 FROM staff_reads r
 WHERE r.org_grn = @org_grn AND r.id > coalesce(nullif(@after::text, ''), '0')::bigint
 ORDER BY r.id LIMIT @most;
+
+-- Opened answers what the grants of an organization open now. A team or
+-- a project that was made after the grant is another one by its name.
+-- name: Opened :many
+SELECT g.id, g.ends_at, s.thing_grn, s.opens, coalesce(t.name, p.name, '')::text AS name
+FROM staff_grants g JOIN staff_grant_scopes s ON s.grant_id = g.id
+LEFT JOIN groups t ON t.grn = s.thing_grn AND t.org_grn = g.org_grn AND t.created_at <= g.started_at
+LEFT JOIN projects p ON p.grn = s.thing_grn AND p.org_grn = g.org_grn AND p.created_at <= g.started_at
+WHERE g.org_grn = @org_grn AND g.ended_at IS NULL AND g.ends_at > clock_timestamp()
+  AND NOT EXISTS (SELECT 1 FROM org_deletions d WHERE d.org_grn = g.org_grn AND d.expires_at > now())
+  AND (s.opens = 'task' OR t.grn IS NOT NULL OR p.grn IS NOT NULL)
+ORDER BY g.started_at, g.id, s.thing_grn, s.opens;
+
+-- Keep writes a line while its grant stands, which it holds as it is.
+-- name: Keep :execrows
+INSERT INTO staff_reads (org_grn, grant_id, staff_grn, staff_name, item_grn, kind, listed)
+SELECT g.org_grn, g.id, @staff_grn, @staff_name, @item_grn, @kind, sqlc.narg('listed')::int
+FROM staff_grants g
+WHERE g.org_grn = @org_grn AND g.id = @grant_id AND g.ended_at IS NULL AND g.ends_at > clock_timestamp()
+FOR SHARE OF g;

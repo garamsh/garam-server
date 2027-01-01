@@ -52,6 +52,9 @@ func newCoworkCommand() *cobra.Command {
 			"`garam serve machine` is stopped too while this runs.",
 		Args: cobra.NoArgs,
 		RunE: withCowork(func(ctx context.Context, out io.Writer, store *documentpg.Store) error {
+			if err := refusedWithStaff(); err != nil {
+				return err
+			}
 			if messages {
 				if err := store.UnsealMessages(ctx); err != nil {
 					return err

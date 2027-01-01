@@ -236,6 +236,7 @@ sql:
       - internal/document/postgres/queries_event.sql
       - internal/document/postgres/queries_export.sql
       - internal/document/postgres/queries_notice.sql
+      - internal/document/postgres/queries_reached.sql
       - internal/document/postgres/queries_skill.sql
       - internal/document/postgres/queries_task.sql
       - internal/document/postgres/queries_upload.sql
