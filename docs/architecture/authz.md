@@ -885,6 +885,27 @@ of a project one of them holds a grant on, and the role links that name
 any of these. A worker's link takes the administrator's evidence. A
 seat's right that is a team or a project is givable only with the same.
 
+**A permit that names the place asks what it gives.** `PoliciesNaming`
+says of each permit the actions it gives and on what. Where the giver
+and who asked may already do all of it, by the policies as they are,
+nothing more is asked; otherwise, and for a permit the service cannot
+tell that of, the place takes `iam:permit.write` by role. One that asks
+the request's context, leaves its actions or resources open, or names
+them by a group or a kind cannot be told. What is given on everything
+inside an entity is asked by role alone, and cannot be told where a role
+does not reach each thing below or a guardrail may be on who gives. A
+permit that names the place as a resource alone is not counted. The
+actions no role gives a person who names no bot, as `iam:bot.host` and
+`iam:message.send`, are asked as `iam:org.update`.
+
+**A machine's identity asks what it holds.** Adding an app's key,
+issuing an instance's registration token or an operator's key, and
+writing an operator's delegation ask the same of what the identity holds
+here: what a permit that names it gives, the actions an installation's
+owner accepted, and the operations of the operator's current grant, or
+of the one being written. An app's key holds what the app holds in the
+organization, by itself and by its installation there.
+
 **Writing a skill's text or its switch asks the administrator's
 evidence** (ADR-0473 decision 4). Bots follow the text, so
 `applyOrgSkill`, `changeOrgSkill` and `addPublicSkill` ask it by role
@@ -1531,8 +1552,8 @@ alone**
   permit, is asked for it by role, a person as a bot. A role given to a
   team or project by a grant or by its `roles`, a place in one, and a
   seat's right of a role, a team or a project ask those roles' evidence,
-  and a skill's text or switch asks the administrator's; the rest is not
-  built. Where a permit
+  and a skill's text or switch asks the administrator's; a place that a
+  permit names asks what the permit gives; the rest is not built. Where a permit
   names the team, or a machine's identity holds something, it is enough
   to be permitted that already. Who a guardrail is on, by its conditions
   as by its names, does not loosen it but by the owner's role.

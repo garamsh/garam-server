@@ -67,8 +67,8 @@ func (l *listedPolicies) CheckMembership(context.Context, policyrelay.Write, []p
 
 // Naming implements policyrelay.Service: no stored rule names anything
 // here.
-func (l *listedPolicies) Naming(context.Context, grn.GRN, grn.GRN) ([]policyrelay.Named, error) {
-	return nil, nil
+func (l *listedPolicies) Naming(context.Context, grn.GRN, grn.GRN, ...grn.GRN) ([]policyrelay.Named, bool, error) {
+	return nil, false, nil
 }
 
 func (l *listedPolicies) List(context.Context, grn.GRN, grn.GRN) ([]policyrelay.Policy, error) {
