@@ -366,6 +366,12 @@ func TestBotAutomation_ItsMakerChangesIt(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, status, body)
 	status, body = w.send(w.sender, http.MethodDelete, at, nil, nil)
 	assert.Equal(t, http.StatusNoContent, status, body)
+
+	// To configure the bot is not to have it work in one's own chat.
+	w.decisions.forbid(w.admin, org.ActionBotChat)
+	status, body = w.send(w.admin, http.MethodPost, w.automations(), hourly(), nil)
+	assert.Equal(t, http.StatusForbidden, status, body)
+	assert.Empty(t, w.ids(w.admin))
 }
 
 func TestBotAutomation_TheBotMakesOneForWhoWroteItsTurn(t *testing.T) {

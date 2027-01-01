@@ -81,6 +81,8 @@ func TestSchedule_Next(t *testing.T) {
 		"a week on":               {monday, "", "2027-01-04T00:00:00Z", "2027-01-11T00:00:00Z"},
 		"a time as the clocks go forward": {berlin("02:30"), "", "2027-03-27T12:00:00Z",
 			"2027-03-28T01:30:00Z"}, // 03:30, the clocks having gone from 2 to 3
+		"as the clocks of New York go forward": {automation.Schedule{Every: automation.EveryDay, At: "02:30", TimeZone: "America/New_York"}, "",
+			"2027-03-13T12:00:00Z", "2027-03-14T07:30:00Z"}, // 03:30
 		"the day after they went forward": {berlin("02:30"), "", "2027-03-28T01:30:00Z", "2027-03-29T00:30:00Z"},
 		"later on the day they go forward": {berlin("09:00"), "", "2027-03-27T12:00:00Z",
 			"2027-03-28T07:00:00Z"},
