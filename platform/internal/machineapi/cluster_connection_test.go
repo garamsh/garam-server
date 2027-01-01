@@ -19,8 +19,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	connectiongen "github.com/garamsh/garam-server/platform/api/cluster-connection/v1alpha1"
-	"github.com/garamsh/garam-server/platform/internal/asking"
 	"github.com/garamsh/garam-server/platform/internal/app"
+	"github.com/garamsh/garam-server/platform/internal/asking"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/machine"
 	"github.com/garamsh/garam-server/platform/internal/machineapi"

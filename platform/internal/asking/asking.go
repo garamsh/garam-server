@@ -179,9 +179,6 @@ func (s service) Evaluations(ctx context.Context, qs []policydecision.Question) 
 
 // ask puts qs in as few calls as the service takes.
 func (s service) ask(ctx context.Context, qs []policydecision.Question) ([]policydecision.Decision, error) {
-	if len(qs) <= most {
-		return s.inner.Evaluations(ctx, qs)
-	}
 	out := make([]policydecision.Decision, 0, len(qs))
 	for part := range slices.Chunk(qs, most) {
 		answers, err := s.inner.Evaluations(ctx, part)
