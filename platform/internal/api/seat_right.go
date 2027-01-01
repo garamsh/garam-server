@@ -221,6 +221,22 @@ func (s *Server) givable(ctx context.Context, orgGRN, giver grn.GRN, rights []se
 	ask := func(i int, action string, on grn.GRN) {
 		asked, of = append(asked, policydecision.Question{Subject: giver, Action: action, Resource: on}), append(of, i)
 	}
+	// A role's evidence is asked with the permits left out.
+	askRoles := func(i int, roles ...string) {
+		for _, role := range roles {
+			ask(i, evidenceOf(role), orgGRN)
+			asked[len(asked)-1].WithoutPermits = true
+		}
+	}
+	// What the rights are of is already rested on.
+	askPlace := func(i int, place grn.GRN) error {
+		roles, err := s.rolesAt(ctx, orgGRN, place, func(...grn.GRN) error { return nil })
+		if err != nil {
+			return err
+		}
+		askRoles(i, roles...)
+		return nil
+	}
 	for i, right := range rights {
 		if right.Gone {
 			continue
@@ -241,15 +257,21 @@ func (s *Server) givable(ctx context.Context, orgGRN, giver grn.GRN, rights []se
 			if len(grants) > 0 {
 				ask(i, org.ActionGroupGrant, orgGRN)
 			}
+			if err := askPlace(i, team); err != nil {
+				return nil, err
+			}
 		case seat.RightProject:
 			project, err := grn.Parse(right.Resource)
 			if err != nil {
 				return nil, errorx.Wrap(err, "parse project", errorx.KindInternal)
 			}
 			ask(i, org.ActionProjectMemberAdd, project)
+			if err := askPlace(i, project); err != nil {
+				return nil, err
+			}
 		case seat.RightRole:
 			ask(i, org.ActionPolicyLink, orgGRN)
-			ask(i, roleHeldBy[org.Role(right.Role)], orgGRN)
+			askRoles(i, right.Role)
 		case seat.RightPage:
 			ask(i, org.ActionDocumentManage, docOf(orgGRN, right.Resource))
 		case seat.RightAppConnection:

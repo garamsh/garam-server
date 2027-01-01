@@ -8,6 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/app"
+	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
@@ -110,6 +112,19 @@ func TestOrgDeletionPreview_CountsMatchWhatTheCascadeTakes(t *testing.T) {
 			orgGRN.String(), kind, ownerGRN.String(), n)
 	}
 
+	// An installed app with two instances, beside the one garam installs in
+	// every organization, and the other organization's with three.
+	apps := apppg.New(p)
+	connector, err := apps.GetApp(ctx, grn.New(grn.RootOwner, app.AppType, connectorSlug))
+	require.NoError(t, err)
+	for installer, n := range map[grn.GRN]int{orgGRN: 2, otherGRN: 3} {
+		installation, err := app.NewInstallation(installer, connector, ownerGRN, app.Scope{})
+		require.NoError(t, err)
+		installed, err := apps.CreateInstallation(ctx, installation)
+		require.NoError(t, err)
+		instancesOf(t, p, installed, n)
+	}
+
 	// Before. Taken while the rows exist, because the delete below
 	// leaves nothing to compare against.
 	contents, err := orgs.CountOrgContents(ctx, orgGRN)
@@ -120,6 +135,8 @@ func TestOrgDeletionPreview_CountsMatchWhatTheCascadeTakes(t *testing.T) {
 	assert.Equal(t, 1, contents.Invitations)
 	assert.Equal(t, 3, contents.Documents)
 	assert.Equal(t, 4, contents.Files)
+	assert.Equal(t, 2, contents.Installations)
+	assert.Equal(t, 2, contents.Instances, "the other organization's are not its")
 
 	botCounts, err := bots.CountByOrg(ctx, orgGRN)
 	require.NoError(t, err)
@@ -143,6 +160,7 @@ func TestOrgDeletionPreview_CountsMatchWhatTheCascadeTakes(t *testing.T) {
 	assert.True(t, errorx.IsKind(err, errorx.KindNotFound), "operators go")
 	_, err = bots.Get(ctx, botGRN)
 	assert.True(t, errorx.IsKind(err, errorx.KindNotFound), "bots go")
+	assert.Zero(t, countRows(t, p, `SELECT (SELECT count(*) FROM installations WHERE org_grn = $1) + (SELECT count(*) FROM instances WHERE org_grn = $1)`, orgGRN.String()), "installed apps and their instances go")
 
 	// The other organization survives, so the cascade took one org's
 	// rows rather than every row.

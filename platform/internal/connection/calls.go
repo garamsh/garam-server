@@ -155,7 +155,7 @@ func (s *Service) callAs(ctx context.Context, org grn.GRN, name string, number i
 	if number != 0 && r.Number != number {
 		return never, ErrNotFound
 	}
-	if err := s.callLimit.Check(org.String() + "\x00" + name + "\x00" + bot.String()); err != nil {
+	if err := s.countCall(org, name, bot); err != nil {
 		return never, err
 	}
 	token, err := s.tokenFor(ctx, r, "")
@@ -175,6 +175,12 @@ func (s *Service) callAs(ctx context.Context, org grn.GRN, name string, number i
 		return answer, nil
 	}
 	return s.caller.Call(ctx, endpointOf(p, renewed.AccessToken), tool, arguments), nil
+}
+
+// countCall counts one call of bot of the connection against its calls
+// a minute.
+func (s *Service) countCall(org grn.GRN, name string, bot grn.GRN) error {
+	return s.callLimit.Check(org.String() + "\x00" + name + "\x00" + bot.String())
 }
 
 func endpointOf(p Provider, token string) Endpoint {

@@ -239,6 +239,12 @@ func (r *relayed) Purge(context.Context, policyrelay.Purge) ([]string, error) {
 	return nil, nil
 }
 
+// Naming implements policyrelay.Service: no stored rule names anything
+// here.
+func (r *relayed) Naming(context.Context, grn.GRN, grn.GRN) ([]policyrelay.Named, error) {
+	return nil, nil
+}
+
 // writePolicy is a write of the policy service that was asked for and
 // answered.
 func (w *fencedOrg) writePolicy(t *testing.T) {
