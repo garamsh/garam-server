@@ -3554,3 +3554,7 @@ ADRs:
   — a pull request runs every fast gate and nothing slower, `dev`'s
   merge queue runs the whole set on the commit that lands, and the push
   after it runs nothing again; supersedes 0448 and 0469; accepted, built
+- [0495](./adr/0495-a-mention-in-a-pages-body-is-asked-about-as-the-inbox-takes-it-and-a-share-tells-those-named-alone.md)
+  — a body mention's reader is asked about as the event is taken and not
+  as it is written, a share tells those it names alone, and the move's
+  mark is stated; amends 0467; accepted, built

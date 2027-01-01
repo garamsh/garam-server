@@ -484,7 +484,13 @@ operation of Cowork. It also declares what the base reads a service by,
 one interface a service that the composition root passes in by the
 service's name (ADR-0467 decision 3). Its one part so far is the previews
 of links, which `platform/internal/document/postgres` answers for the
-Cowork.
+Cowork. Its others are what an event of the Inbox says as its row is
+shown, and the events themselves: a service writes one in the
+transaction of its change, and the base's taker, run by `serve api`,
+makes the row, once a number
+([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
+decision 13,
+[ADR-0495](./adr/0495-a-mention-in-a-pages-body-is-asked-about-as-the-inbox-takes-it-and-a-share-tells-those-named-alone.md)).
 
 `platform/internal/task` is the base's tasks (ADR-0467). It names the
 sealed columns of their tables, which have no plaintext form. Decided,

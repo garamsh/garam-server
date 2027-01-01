@@ -973,6 +973,14 @@ page nothing narrows, and that what a page says is sealed
   keeps what its bot read. Each change of a task leaves who made it,
   when and to which parts, without its words
   ([ADR-0470](./adr/0470-a-task-keeps-a-row-for-each-change-that-says-who-made-it-when-and-to-which-parts-and-no-word-of-it.md)).
+- **Cowork tells the Inbox by events** (ADR-0467 decision 13), once an
+  organization's tasks are moved; nothing moves them yet, and until then
+  the old notices are written. A mention, a reply or a share is an event
+  of one reader and a link, and a comment deleted or a share taken back
+  sends one that takes the row back. A comment and a share ask who may
+  read before they write. A mention in a page's body is asked about as
+  the Inbox takes it, and a share tells those it names and no team
+  ([ADR-0495](./adr/0495-a-mention-in-a-pages-body-is-asked-about-as-the-inbox-takes-it-and-a-share-tells-those-named-alone.md)).
 - **An organization turns Cowork off and on** (ADR-0467 decision 14,
   garam ADR-0475 decision 16). `org_services` keeps who changed it and
   when, and one nobody changed is on. `iam:org.update` changes it by
