@@ -51,3 +51,26 @@ export async function listMySignIns(): Promise<SignInWay[] | null> {
     throw error;
   }
 }
+
+/**
+ * The address the signed-in person signed in with, which garam holds for
+ * ten minutes of this browser; null past them, and where garam did not
+ * answer. A form fills it in and never needs it.
+ */
+export async function lookupSignInAddress(): Promise<string | null> {
+  try {
+    const { address } = await garamFetchAuthenticated(
+      "/me/sign-ins",
+      WaysParser,
+    );
+    return address ?? null;
+  } catch (error) {
+    if (
+      error instanceof GaramUnreachableError ||
+      error instanceof GaramApiError
+    ) {
+      return null;
+    }
+    throw error;
+  }
+}
