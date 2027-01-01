@@ -206,6 +206,24 @@ func (q *Queries) CopyAskers(ctx context.Context, arg CopyAskersParams) error {
 	return err
 }
 
+const countRunsByThemselves = `-- name: CountRunsByThemselves :one
+SELECT count(*) FROM bot_runs
+WHERE org_grn = $1 AND ($2::text IS NULL OR bot_grn = $2::text)
+  AND kind NOT IN ('chat', 'owner') AND ended_at IS NULL AND stop_at IS NULL
+`
+
+type CountRunsByThemselvesParams struct {
+	OrgGrn string
+	BotGrn pgtype.Text
+}
+
+func (q *Queries) CountRunsByThemselves(ctx context.Context, arg CountRunsByThemselvesParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countRunsByThemselves, arg.OrgGrn, arg.BotGrn)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const cutOffRun = `-- name: CutOffRun :exec
 UPDATE bot_runs SET ended_at = now(), ended = 'cut_off' WHERE id = $1 AND ended_at IS NULL
 `
@@ -769,5 +787,44 @@ type StopRunParams struct {
 // cut off is told too, so that nothing goes on in its place.
 func (q *Queries) StopRun(ctx context.Context, arg StopRunParams) error {
 	_, err := q.db.Exec(ctx, stopRun, arg.Since, arg.ID)
+	return err
+}
+
+const stopRunsByThemselves = `-- name: StopRunsByThemselves :exec
+UPDATE bot_runs SET stop_at = now()
+WHERE org_grn = $1 AND ($2::text IS NULL OR bot_grn = $2::text)
+  AND kind NOT IN ('chat', 'owner') AND ended_at IS NULL AND stop_at IS NULL
+`
+
+type StopRunsByThemselvesParams struct {
+	OrgGrn string
+	BotGrn pgtype.Text
+}
+
+// Tells the runs of clusters' bots that nobody's turn began to stop: of
+// one bot, or with none of every bot of the organization.
+func (q *Queries) StopRunsByThemselves(ctx context.Context, arg StopRunsByThemselvesParams) error {
+	_, err := q.db.Exec(ctx, stopRunsByThemselves, arg.OrgGrn, arg.BotGrn)
+	return err
+}
+
+const stopTurnsByThemselves = `-- name: StopTurnsByThemselves :exec
+UPDATE bot_chat_turns SET stopped_at = now()
+WHERE id IN (SELECT r.turn_id FROM bot_runs r
+    WHERE r.org_grn = $1 AND ($2::text IS NULL OR r.bot_grn = $2::text)
+      AND r.kind NOT IN ('chat', 'owner') AND r.ended_at IS NULL AND r.stop_at IS NULL)
+  AND stopped_at IS NULL AND completed_at IS NULL
+`
+
+type StopTurnsByThemselvesParams struct {
+	OrgGrn string
+	BotGrn pgtype.Text
+}
+
+// Writes the stop on the turn of each run StopRunsByThemselves would
+// tell, which is where the process hears of it. It goes first, so that
+// a turn is locked before its run, as every other stop locks them.
+func (q *Queries) StopTurnsByThemselves(ctx context.Context, arg StopTurnsByThemselvesParams) error {
+	_, err := q.db.Exec(ctx, stopTurnsByThemselves, arg.OrgGrn, arg.BotGrn)
 	return err
 }

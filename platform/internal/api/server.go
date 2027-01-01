@@ -19,6 +19,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	"github.com/garamsh/garam-server/platform/internal/botrun"
+	"github.com/garamsh/garam-server/platform/internal/botswitch"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/contact"
@@ -266,6 +267,8 @@ type Server struct {
 	// answers their routes unavailable and keeps a registered bot's own
 	// credential accepted, as before there were runs.
 	runs botrun.Holder
+	// switches turn off what clusters' bots start by themselves.
+	switches botswitch.Store
 	// feed holds a membership change's answer until the policy service
 	// has applied its role links (ADR-0146); nil waits for nothing.
 	feed policyfeed.Gate
