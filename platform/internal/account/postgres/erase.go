@@ -10,6 +10,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/account"
 	"github.com/garamsh/garam-server/platform/internal/account/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	productpg "github.com/garamsh/garam-server/platform/internal/product/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seal"
@@ -48,9 +49,6 @@ func (s *Store) Overdue(ctx context.Context, past time.Duration) (int, error) {
 // left is taken up from the first.
 func (s *Store) Erase(ctx context.Context, who grn.GRN) error {
 	const op = "erase account"
-	if s.cowork == nil {
-		return errorx.New(errorx.KindInternal, "erasing has no Cowork to erase from")
-	}
 	conn, err := s.pool.Acquire(ctx)
 	if err != nil {
 		return pgxerr.Classify(err, op, nil, nil)
@@ -72,6 +70,9 @@ func (s *Store) Erase(ctx context.Context, who grn.GRN) error {
 		}
 	}()
 
+	if s.services == nil {
+		return errorx.New(errorx.KindInternal, "erasing has no services to ask")
+	}
 	due, err := s.begin(ctx, who)
 	if err != nil || !due {
 		return err
@@ -93,7 +94,46 @@ func (s *Store) Erase(ctx context.Context, who grn.GRN) error {
 			return err
 		}
 	}
-	return s.finish(ctx, who)
+	subject, date, err := s.subject(ctx, who)
+	if err != nil {
+		return err
+	}
+	// Past the wait the base runs what each service declared, so a service
+	// that hangs is not asked again first.
+	if time.Since(date) < orgservice.DeclaredAfter {
+		done, err := s.services.Ask(ctx, subject)
+		if err != nil {
+			return err
+		}
+		if !done {
+			return account.ErrServicesBusy
+		}
+	}
+	return s.finish(ctx, subject, date)
+}
+
+// subject is who as the services are asked about them, and the date they
+// are erased on.
+func (s *Store) subject(ctx context.Context, who grn.GRN) (orgservice.Subject, time.Time, error) {
+	const op = "read who is erased"
+	sub := orgservice.Subject{GRN: who}
+	q := db.New(s.pool)
+	due, err := q.ErasedAt(ctx, who.String())
+	if err != nil {
+		return sub, time.Time{}, pgxerr.Classify(err, op, nil, nil)
+	}
+	bots, err := q.BotsOf(ctx, who.String())
+	if err != nil {
+		return sub, time.Time{}, pgxerr.Classify(err, op, nil, nil)
+	}
+	for _, b := range bots {
+		bot, err := grn.Parse(b)
+		if err != nil {
+			return sub, time.Time{}, errorx.Wrap(err, op, errorx.KindInternal)
+		}
+		sub.Bots = append(sub.Bots, bot)
+	}
+	return sub, due.Time, nil
 }
 
 // begin records that erasing who's account begins, after which nobody
@@ -129,8 +169,9 @@ func (s *Store) begin(ctx context.Context, who grn.GRN) (bool, error) {
 
 // finish erases what is left of the account, its row last, and leaves one
 // record that it was deleted.
-func (s *Store) finish(ctx context.Context, who grn.GRN) error {
+func (s *Store) finish(ctx context.Context, subject orgservice.Subject, date time.Time) error {
 	const op = "finish erasing"
+	who := subject.GRN
 	g := who.String()
 	erase := func(tx pgx.Tx, keys seal.Keys) error {
 		q := db.New(tx)
@@ -147,6 +188,9 @@ func (s *Store) finish(ctx context.Context, who grn.GRN) error {
 		if _, err := q.LockUser(ctx, g); err != nil {
 			return err
 		}
+		if err := s.services.Finish(ctx, tx, subject, date); err != nil {
+			return err
+		}
 		// What a request ended is ended again: one already on its way then
 		// may have written after it, and an older backup holds what was
 		// there before. The connections' providers were asked then.
@@ -156,17 +200,9 @@ func (s *Store) finish(ctx context.Context, who grn.GRN) error {
 		if err := productpg.LeaveOrders(ctx, tx, keys, who); err != nil {
 			return err
 		}
-		// Before their bots go, by which the readers are named.
-		readers, err := q.ReadersOf(ctx, g)
-		if err != nil {
-			return err
-		}
-		if err := s.cowork(ctx, tx, who, readers); err != nil {
-			return err
-		}
 		if err := each(ctx, g, q.EndConnectionFlowsOf, q.EndHeldSignInsOf, q.EndChatSignOutsOf, q.EndPresenceOf, q.EraseSeatMail, q.EraseSkillAcceptances, q.EraseChatMarksOf, q.EraseInboxRows,
-			q.EraseChatSettingsOf, q.EraseKeptSecrets, q.EraseRoomPlaces, q.EraseBotRunners, q.ErasePresenceStates, q.ErasePresence, q.EraseSharesWith, q.EraseIntro,
-			q.EraseStagedFiles, q.EraseErrandPages, q.UnnameErrandBots, q.UnnameTaskErrandBots,
+			q.EraseChatSettingsOf, q.EraseKeptSecrets, q.EraseBotRunners, q.ErasePresenceStates, q.ErasePresence, q.EraseIntro,
+			q.EraseStagedFiles, q.UnnameTaskErrandBots,
 			q.UnnameChangedBots, q.EraseChangeSessions, q.EraseAccountEvents, q.EraseUser); err != nil {
 			return err
 		}

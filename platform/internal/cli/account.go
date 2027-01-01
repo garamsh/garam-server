@@ -16,7 +16,6 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/account"
 	accountpg "github.com/garamsh/garam-server/platform/internal/account/postgres"
-	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/photo"
 	"github.com/garamsh/garam-server/platform/internal/seal"
@@ -40,7 +39,7 @@ func eraseAccounts(ctx context.Context, pool *pgxpool.Pool, keys sealedtext.KeyS
 	if err := registry.Register(stuck); err != nil {
 		return errorx.Wrap(err, "register the stuck deletions gauge", errorx.KindInternal)
 	}
-	go account.NewErasing(clearingPhotos{Eraser: accountpg.New(pool, keys).WithCowork(documentpg.EraseEventsOf), photos: photos},
+	go account.NewErasing(clearingPhotos{Eraser: accountpg.New(pool, keys).WithServices(newErasures(pool, logger)), photos: photos},
 		func(n int) { stuck.Set(float64(n)) },
 		func(who grn.GRN, err error) {
 			attrs := []any{slog.String("user_id", who.String()), slog.String("error", err.Error())}
@@ -116,7 +115,7 @@ func newAccountDeletionCommand() *cobra.Command {
 				return err
 			}
 			defer pool.Close()
-			return restoreDeletions(cmd, accountpg.New(pool, sealpg.NewKeySpace(pool, keys)).WithCowork(documentpg.EraseEventsOf), args, from)
+			return restoreDeletions(cmd, accountpg.New(pool, sealpg.NewKeySpace(pool, keys)).WithServices(newErasures(pool, slog.Default())), args, from)
 		},
 	}
 	restore.Flags().BoolVar(&from.confirm, "confirm", false, "do what is printed without it")

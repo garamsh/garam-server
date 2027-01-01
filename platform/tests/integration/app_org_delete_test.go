@@ -9,7 +9,6 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -63,7 +62,7 @@ func TestEndOrg_PurgesThePermitsAnotherOrganizationWroteForItsAppsInstallation(t
 
 	removed, err := lifecycle.EndOrg(t.Context(), grn.New("acme", "user", "ada"), orgRootGRN("acme"))
 	require.NoError(t, err)
-	require.NoError(t, deleteOrg(t.Context(), orgpg.New(p).WithKeys(keySpace(t, p)), orgRootGRN("acme")))
+	require.NoError(t, deleteOrg(t.Context(), orgsOn(p), orgRootGRN("acme")))
 
 	// Every organization holds an installation of each platform app
 	// installed automatically, so acme's own leave with it beside
@@ -79,7 +78,7 @@ func TestEndOrg_PurgesThePermitsAnotherOrganizationWroteForItsAppsInstallation(t
 		"globex's permits for the installation were purged in globex")
 	assert.Zero(t, countRows(t, p, "SELECT count(*) FROM installations WHERE org_grn = $1 OR app_grn = $2",
 		orgRootGRN("acme").String(), a.GRN.String()))
-	_, err = orgpg.New(p).GetOrg(t.Context(), orgRootGRN("acme"))
+	_, err = orgsOn(p).GetOrg(t.Context(), orgRootGRN("acme"))
 	assert.ErrorIs(t, err, org.ErrOrgNotFound)
 }
 
@@ -103,7 +102,7 @@ func TestEndOrg_UninstallsWhatTheOrganizationInstalledOfAnotherOrganizationsApp(
 
 	_, err = app.Lifecycle{Store: s, Policies: policies}.EndOrg(t.Context(), grn.New("globex", "user", "ada"), orgRootGRN("globex"))
 	require.NoError(t, err)
-	require.NoError(t, deleteOrg(t.Context(), orgpg.New(p).WithKeys(keySpace(t, p)), orgRootGRN("globex")))
+	require.NoError(t, deleteOrg(t.Context(), orgsOn(p), orgRootGRN("globex")))
 
 	assert.True(t, policies.purgedIn(orgRootGRN("globex"), installed.GRN))
 	_, err = s.GetApp(t.Context(), a.GRN)

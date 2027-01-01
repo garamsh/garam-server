@@ -23,7 +23,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/cli"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	feedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
@@ -41,7 +40,7 @@ func signedInCLI(t *testing.T) string {
 	ctx := context.Background()
 	p := pool(t)
 	truncate(t, p)
-	orgs := orgpg.New(p).WithKeys(keySpace(t, p))
+	orgs := orgsOn(p)
 	users := userpg.New(p)
 	acme := orgRootGRN("acme")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(acme, "acme")))
@@ -58,7 +57,8 @@ func signedInCLI(t *testing.T) string {
 		cli.NewAuthorityService(p, newCurrentDecisions(p)),
 		api.Config{SessionTTL: time.Hour, TokenURL: "https://machine.garam.test/oauth/token"}).
 		WithPolicyRelay(&listedPolicies{}).
-		WithMemberships(feedpg.NewStore(p))
+		WithMemberships(feedpg.NewStore(p)).
+		WithErasing(erasuresOn(p))
 	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError})
 	browser := httptest.NewServer(http.StripPrefix("/api", handler))
 	t.Cleanup(browser.Close)

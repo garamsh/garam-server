@@ -195,7 +195,7 @@ specification on one plaintext HTTP port, and `GET /metrics`,
 | `GARAM_MAIL_REPLY_TO` | no | no Reply-To header |
 | `GARAM_EMAIL_SIGN_UP` | no | off: no code is mailed and accounts are made with a username or a provider; true is refused at start without `GARAM_MAIL_SMTP_HOST` or `GARAM_API_TRUSTED_PROXIES` (`platform/internal/cli/mail.go`; §Turning on sign-up with an address) |
 | `GARAM_ACCOUNT_DELETION` | no | off: `PUT /v1/me/deletion` answers 403 and nothing is asked for; a deletion asked for before is read, taken back and carried out (§The release that deletes accounts) |
-| `GARAM_ORG_EXPORTS` | no | off: the routes of a company's data answer 409 `org_export_unconfigured`, and the console shows nothing of it. What was prepared before is deleted at its time either way. The chart sets it from `api.orgExports`. Turn it on once what the page says is true: email (garam-server#618) is in the file, and `listMyInbox` tells every owner and administrator of a download |
+| `GARAM_ORG_EXPORTS` | no | off: the routes of a company's data answer 409 `org_export_unconfigured`, and the console shows nothing of it. What was prepared before is deleted at its time either way. The chart sets it from `api.orgExports`. Turn it on once what the page says is true: email (garam-server#618) is in the file |
 | `GARAM_REMOTE_DEVICES` | no | off: the routes of a person's remote devices do not exist ([remote-devices.md](./remote-devices.md)). `true` serves them to everyone, `false` to none, and the GRNs of accounts with commas between them to those alone; anything else stops the start. The chart sets it from `api.remoteDevices` |
 | `GARAM_REMOTE_PUSH_APNS_KEY_FILE`, `_KEY_ID`, `_TEAM_ID`, `_TOPIC`, `_ENVIRONMENT` | no | off: no iPhone is woken. All five or none: otherwise, or where one does not hold, the server logs an error and starts with no iPhone woken. The key file is owner-only, the environment `production` or `development`, and the api pods reach Apple's push service. The chart's `api.remotePush.apns` reads the key, its ID and the team's from one Secret (ADR-0450) |
 | `GARAM_REMOTE_PUSH_FCM_CREDENTIALS_FILE`, `_CREDENTIALS_TYPE`, `_PROJECT_ID` | no | off: no Android phone is woken. All three or none, and otherwise as for APNs: an error and no Android phone woken. The type is `external_account` or `service_account`, the file of that one and owner-only, and the api pods reach googleapis.com. The chart's `api.remotePush.fcm`, which takes a `tokenAudience` with an `external_account` (ADR-0450) |
@@ -499,6 +499,26 @@ one at its date and `garam account-deletion` do not depend on it.
 The provider of an app connection is asked once to revoke what the
 person had connected. garam keeps nothing to ask with again, so where
 the provider did not answer, the person ends it there.
+
+### The release that has services erase
+
+The deletion of an account or an organization asks each service, and
+`service_erasures` keeps what each answered
+([users.md](./users.md) §Deleting an account,
+[organizations.md](./organizations.md)).
+
+1. **An alert on `garam_org_deletions_stuck != 0`.** It counts the
+   organizations an hour or more into being erased, and is -1 where
+   they could not be counted. The log lines "organization not erased"
+   and "a service did not erase" beside it say why.
+2. **Going back past a release that added a service stops every
+   erasing**: a program that finds a row of a service it does not know
+   erases nothing, whose ever it is. The newer release goes on with
+   them.
+3. **Going back past this release** leaves an organization being erased
+   as it is, with what Cowork held of it possibly gone; its owner
+   deletes it again. The down migration lets such a deletion lapse after
+   ten minutes, and a rollback of the program alone does not.
 
 ### Restoring a backup
 

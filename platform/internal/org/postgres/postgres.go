@@ -3,11 +3,16 @@
 package postgres
 
 import (
+	"context"
+	"time"
+
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/org/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/sealedtext"
 	"github.com/garamsh/garam/lib/errorx"
@@ -22,6 +27,23 @@ type Store struct {
 	pool *pgxpool.Pool
 	q    *db.Queries
 	keys sealedtext.KeySpace
+	// services are asked to erase before an organization is deleted.
+	services Erasures
+}
+
+// Erasures is what the services of an organization are asked as it is
+// erased (ADR-0467 decision 15).
+type Erasures interface {
+	Forget(ctx context.Context, tx pgx.Tx, subject grn.GRN) error
+	Finish(ctx context.Context, tx pgx.Tx, s orgservice.Subject, date time.Time) error
+}
+
+// WithServices is s with the services it asks to erase. No organization
+// is deleted by a Store without them.
+func (s *Store) WithServices(e Erasures) *Store {
+	c := *s
+	c.services = e
+	return &c
 }
 
 // Compile-time check that Store satisfies org.Store.

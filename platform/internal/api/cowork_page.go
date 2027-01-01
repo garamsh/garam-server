@@ -504,6 +504,10 @@ func (s *Server) CreateCoworkPage(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
+	if err := s.namedDraft(r, c.org, &d); err != nil {
+		writeError(w, err)
+		return
+	}
 	ctx, raised := s.recording(r.Context())
 	n, err := s.createPage(ctx, r, c, d)
 	if err != nil {
@@ -592,7 +596,10 @@ func (s *Server) ChangeCoworkPage(w http.ResponseWriter, r *http.Request, orgSlu
 		return
 	}
 	sent := said{title: body.Title, body: body.Body}
-	body.Body = asWritten(c.user, body.Body)
+	if body.Body, err = s.namedText(r, c.org, asWritten(c.user, body.Body)); err != nil {
+		writeError(w, err)
+		return
+	}
 	n, err := s.cowork.ChangeNode(r.Context(), c.org, c.user.GRN.String(), id, pageChangeFromAPI(body))
 	if err != nil {
 		writeError(w, err)

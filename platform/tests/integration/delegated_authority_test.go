@@ -24,7 +24,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
@@ -68,7 +67,7 @@ func newAuthorityStack(t *testing.T, p *pgxpool.Pool) *authorityStack {
 func newAuthorityStackDeciding(t *testing.T, p *pgxpool.Pool, decisions policydecision.Service) *authorityStack {
 	t.Helper()
 	ctx := context.Background()
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	users := userpg.New(p)
 	acme := orgRootGRN("acme")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(acme, "acme")))
@@ -85,7 +84,8 @@ func newAuthorityStackDeciding(t *testing.T, p *pgxpool.Pool, decisions policyde
 	member, memberGRN := session("bob", org.RoleMember)
 
 	srv := api.NewServer(users, orgs, nil, operatorpg.New(p), nil,
-		authnpg.NewSessionStore(p), nil, nil, nil, nil, decisions, cli.NewAuthorityService(p, decisions), api.Config{SessionTTL: time.Hour})
+		authnpg.NewSessionStore(p), nil, nil, nil, nil, decisions, cli.NewAuthorityService(p, decisions), api.Config{SessionTTL: time.Hour}).
+		WithPolicyRelay(&relayed{})
 	browser := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError}))
 	t.Cleanup(browser.Close)
 
@@ -227,7 +227,7 @@ func TestDelegatedAuthority_EndToEnd(t *testing.T) {
 
 	// Membership is read when introspection asks: the member who left
 	// is refused, and the owner's authority is the control.
-	require.NoError(t, orgpg.New(s.pool).RemoveMember(context.Background(), s.acme, s.memberGRN, ""))
+	require.NoError(t, orgsOn(s.pool).RemoveMember(context.Background(), s.acme, s.memberGRN, ""))
 	status, _ = s.introspect(t, s.hostedTLS, minted.Authority)
 	assert.Equal(t, http.StatusForbidden, status, "the actor left the organization")
 	status, got = s.introspect(t, s.hostedTLS, configure.Authority)
@@ -300,7 +300,7 @@ func TestDelegatedAuthority_RechecksRoles(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	s := newAuthorityStack(t, p)
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	users := userpg.New(p)
 	s.grant(t, "g-1", nil, "iam:bot.create", "iam:bot.configure")
 	botGRN := s.provisionBot(t)

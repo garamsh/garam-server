@@ -11,7 +11,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
 	agentemailpg "github.com/garamsh/garam-server/platform/internal/agentemail/postgres"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -180,7 +179,7 @@ func TestAgentEmail_KeepsTheEmailOfABotWhoseOwnerLeaves(t *testing.T) {
 	_, err := w.set(w.private, agentemail.Request{On: true, Address: w.address("review"), Readers: []grn.GRN{w.rae}})
 	require.NoError(t, err)
 
-	require.NoError(t, orgpg.New(w.pool).RemoveMember(t.Context(), w.a, w.owen, ""))
+	require.NoError(t, orgsOn(w.pool).RemoveMember(t.Context(), w.a, w.owen, ""))
 
 	assert.False(t, w.mayRead(w.private, w.rae))
 	assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM email_addresses`), "the email is kept")
@@ -206,7 +205,7 @@ func TestAgentEmail_TakesOffWhoLeavesOrIsSuspended(t *testing.T) {
 	w := newAddressWorld(t)
 	w.turnOn(w.cluster, "support", w.rae, w.sam, w.team)
 
-	require.NoError(t, orgpg.New(w.pool).RemoveMember(t.Context(), w.a, w.ada, ""))
+	require.NoError(t, orgsOn(w.pool).RemoveMember(t.Context(), w.a, w.ada, ""))
 	execSQL(t, w.pool, `UPDATE org_members SET suspended_at = now() WHERE user_grn = $1`, w.sam.String())
 	execSQL(t, w.pool, `DELETE FROM groups WHERE grn = $1`, w.team.String())
 
@@ -241,7 +240,7 @@ func TestAgentEmail_GoesWithItsOrganization(t *testing.T) {
 	w := newAddressWorld(t)
 	w.turnOn(w.cluster, "support", w.rae)
 
-	require.NoError(t, deleteOrg(t.Context(), orgpg.New(w.pool).WithKeys(keySpace(t, w.pool)), w.a))
+	require.NoError(t, deleteOrg(t.Context(), orgsOn(w.pool), w.a))
 
 	for _, table := range []string{"email_org_states", "email_addresses", "email_address_holders", "email_settings", "email_readers", "bot_answerers"} {
 		assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM `+table), table)

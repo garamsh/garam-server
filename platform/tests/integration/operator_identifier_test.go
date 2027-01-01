@@ -11,7 +11,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -22,7 +21,7 @@ import (
 func TestOperatorIdentifier_IsUsedOnce(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	store := operatorpg.New(p)
 	record := func(id string, manager *grn.GRN) *operator.Operator {
 		o, err := operator.New(orgRootGRN("acme"), id, scopedGRN("acme", "user", "ada"), operator.DetailsPatch{})
@@ -58,7 +57,7 @@ func TestOperatorIdentifier_IsUsedOnce(t *testing.T) {
 func TestOperatorIdentifier_OutlivesItsOrganization(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	orgs, store := orgpg.New(p), operatorpg.New(p)
+	orgs, store := orgsOn(p), operatorpg.New(p)
 	g := scopedGRN("acme", operator.ServiceType, "once")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	registerOperator(t, p, g)
@@ -77,7 +76,7 @@ func TestOperatorIdentifier_OutlivesItsOrganization(t *testing.T) {
 func TestOperatorIdentifier_GoesToOneOfThoseAskingAtOnce(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	store := operatorpg.New(p)
 
 	for round := range 10 {

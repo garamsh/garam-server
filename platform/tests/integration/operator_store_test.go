@@ -10,7 +10,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -25,7 +24,7 @@ func TestOperatorStore_RoundTrip(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	s := operatorpg.New(p)
-	orgs := orgpg.New(p).WithKeys(keySpace(t, p))
+	orgs := orgsOn(p)
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgRootGRN("globex"), "globex")))
 
@@ -78,7 +77,7 @@ func TestOperatorStore_Manager(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	s := operatorpg.New(p)
-	orgs := orgpg.New(p).WithKeys(keySpace(t, p))
+	orgs := orgsOn(p)
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	by := scopedGRN("acme", "user", "ada")
 	register := func(identifier, manager string) (*operator.Operator, error) {
@@ -152,7 +151,7 @@ func TestOperatorStore_RegisterPair(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	s := operatorpg.New(p)
-	orgs := orgpg.New(p).WithKeys(keySpace(t, p))
+	orgs := orgsOn(p)
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	by := scopedGRN("acme", "user", "ada")
 	pair := func(manager, control string) (*operator.Operator, *operator.Operator) {
@@ -221,7 +220,7 @@ func TestOperatorStore_SetManager(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	s := operatorpg.New(p)
-	orgs := orgpg.New(p).WithKeys(keySpace(t, p))
+	orgs := orgsOn(p)
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	by := scopedGRN("acme", "user", "ada")
 	op := func(id string) grn.GRN { return scopedGRN("acme", operator.ServiceType, id) }

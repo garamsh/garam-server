@@ -18,14 +18,13 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
 	"github.com/garamsh/garam-server/platform/internal/agentemail/memory"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam/lib/grn"
 )
 
 func TestAgentEmail_AnOrganizationMadeAgainReadsNoneOfTheFormerOnesDomains(t *testing.T) {
 	w := newEmailWorld(t)
 	d := w.connect(w.a, "agents.example")
-	require.NoError(t, deleteOrg(t.Context(), orgpg.New(w.pool).WithKeys(keySpace(t, w.pool)), w.a))
+	require.NoError(t, deleteOrg(t.Context(), orgsOn(w.pool), w.a))
 	createOrgs(t, w.pool, "acme")
 
 	listed, err := w.service.List(t.Context(), w.a, uuid.Nil, 50)

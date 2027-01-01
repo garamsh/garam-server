@@ -51,7 +51,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
@@ -224,7 +223,7 @@ BEGIN
 				'messages', 'message_signing_keys', 'bot_watches',
 				'audit_send_events', 'policy_outbox', 'org_fences', 'org_marks', 'org_policy_writes',
 				'bot_declaration_ids', 'bot_identifiers', 'operator_identifiers', 'app_slugs', 'cowork_object_deletions', 'org_export_object_deletions',
-				'email_domains', 'email_connects', 'email_object_deletions', 'cowork_errands', 'slack_events']::regclass[])::oid
+				'email_domains', 'email_connects', 'email_object_deletions', 'cowork_errands', 'slack_events', 'service_erasures']::regclass[])::oid
 			UNION
 			SELECT c.conrelid FROM pg_constraint c JOIN reset r ON c.confrelid = r.id WHERE c.contype = 'f'
 		)
@@ -357,7 +356,7 @@ func ptr[T any](v T) *T { return &v }
 func newPolicyOrg(t *testing.T, p *pgxpool.Pool) grn.GRN {
 	t.Helper()
 	orgGRN := grnOf("org", "acme")
-	require.NoError(t, orgpg.New(p).CreateOrg(context.Background(), org.NewOrganization(orgGRN, "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(context.Background(), org.NewOrganization(orgGRN, "acme")))
 	return orgGRN
 }
 
@@ -519,7 +518,7 @@ type currentDecisions struct {
 }
 
 func newCurrentDecisions(p *pgxpool.Pool) *currentDecisions {
-	return &currentDecisions{Service: sameOrganizationSends{}, orgs: orgpg.New(p)}
+	return &currentDecisions{Service: sameOrganizationSends{}, orgs: orgsOn(p)}
 }
 
 // forbid makes every question of subject about action a denial.

@@ -404,3 +404,60 @@ fn what_a_write_takes_is_checked_without_overflowing() {
         .unwrap();
     checking.join().unwrap();
 }
+
+/// ADR-0473 decision 4: what a permit gives is each action on each
+/// entity it names, and nothing is told of one that asks more of a
+/// request or leaves a part open.
+#[test]
+fn a_permit_gives_each_action_on_each_entity_it_names() {
+    let fixture = fixture();
+    let readings = crate::Readings::default();
+    let gives = |text: &str| {
+        let content = crate::Content::Permit(text.to_owned());
+        let reading = readings.of(&fixture.engine, &fixture.org, &content);
+        reading
+            .choices
+            .as_ref()
+            .and_then(|choices| crate::gives(&fixture.engine, choices))
+    };
+    let team = format!("principal in Iam::Team::\"{TEAM}\"");
+    let read = "action == Iam::Action::\"document.read\"";
+    let doc = format!("resource == Iam::Document::\"{DOC}\"");
+
+    assert_eq!(
+        gives(&format!("permit ({team}, {read}, {doc});")),
+        Some(vec![crate::Gift {
+            action: "iam:document.read".to_owned(),
+            on: named("Iam::Document", DOC),
+            within: false,
+        }]),
+    );
+    // On the entity and on everything in it are two things, but for one
+    // that holds nothing.
+    let within = |of: &str| {
+        gives(&format!("permit ({team}, {read}, resource in {of});"))
+            .map(|given| given.iter().map(|gift| gift.within).collect::<Vec<_>>())
+    };
+    assert_eq!(
+        within(&format!("Iam::Document::\"{DOC}\"")),
+        Some(vec![true])
+    );
+    assert_eq!(within(&format!("Iam::Org::\"{ORG}\"")), Some(vec![true]));
+    // The organization's members bear the organization's own id.
+    assert_eq!(
+        within(&format!("Iam::OrgMembers::\"{ORG}\"")),
+        Some(vec![true])
+    );
+    assert_eq!(
+        within("Iam::Bot::\"grn:acme/iam/bot/b\""),
+        Some(vec![false])
+    );
+    for untold in [
+        format!("permit ({team}, action, {doc});"),
+        format!("permit ({team}, {read}, resource is Iam::Document in Iam::Org::\"{ORG}\");"),
+        format!("permit ({team}, {read}, {doc}) when {{ context.via == \"web\" }};"),
+        format!("permit ({team}, {read}, {doc}) unless {{ true }};"),
+    ] {
+        assert_eq!(gives(&untold), None, "{untold}");
+    }
+}

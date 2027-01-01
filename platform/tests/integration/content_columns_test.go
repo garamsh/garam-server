@@ -55,7 +55,7 @@ apps: grn slug org_grn name visibility requested_actions instances delivery mach
 audit_account_events: subject_grn change sign_in_kind
 audit_bot_reach_changes: org_grn actor_grn bot_internet bot_hosts
 audit_change_events: org_grn subject_grn change role_before role_after
-audit_connection_calls: org_grn bot_grn askers connection tool allowed_by outcome reason
+audit_connection_calls: org_grn bot_grn askers connection tool allowed_by outcome reason provider
 audit_connection_events: org_grn connection event actor
 audit_connection_tokens: org_grn instance_grn bot_grn sandbox_namespace sandbox_name sandbox_uid connection outcome
 audit_credential_events: subject_grn org_grn credential action outcome reason serial owner_grn device_grn audience
@@ -167,7 +167,7 @@ operator_tokens: token_hash operator_grn audience_grn
 operators: grn org_grn registered_by name control_endpoint manager_grn
 org_changes: org_grn actor_kind actor_grn owner_grn asked_by session_id operation event kind item member_grn turn_start request_id made
 org_chat_reads: org_grn reader_grn conversation
-org_deletions: org_grn confirmation member_grns
+org_deletions: org_grn confirmation member_grns erasing_by
 org_export_passed: kind item_id on_grn
 org_exports: org_grn asked_by state
 org_fences: org_grn
@@ -208,6 +208,7 @@ remote_lists: owner_grn list_id hash
 remote_push_tokens: owner_grn device_id platform token token_hash language
 remote_reader_tokens: owner_grn device_id token_hash
 remote_streams: owner_grn device_id
+service_erasures: subject_grn service
 sessions: token_hash user_grn kind name refresh_hash cnf_jkt device_name signed_in_by previous_refresh_hash
 sign_in_addresses: user_grn address_hash
 sign_in_grants: sealed_token

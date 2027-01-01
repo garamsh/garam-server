@@ -7,8 +7,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 )
 
 // TestMigration000240_MovesHandedOutInvitationsToTheirHash holds that
@@ -36,7 +34,7 @@ func TestMigration000240_MovesHandedOutInvitationsToTheirHash(t *testing.T) {
 		VALUES ('spent', $1, 'member', $2, now(), now() + interval '1 day', $2, now())`, root, inviter)
 
 	require.NoError(t, m.Migrate(240))
-	got, err := orgpg.New(p).GetInvitation(ctx, "handed-out")
+	got, err := orgsOn(p).GetInvitation(ctx, "handed-out")
 	require.NoError(t, err)
 	assert.False(t, got.Accepted())
 	assert.Zero(t, countRows(t, p, "SELECT count(*) FROM invitations WHERE token_hash IN ('handed-out', 'spent')"))

@@ -198,8 +198,12 @@ func (s *Server) ListAppKeys(w http.ResponseWriter, r *http.Request, orgSlug api
 // AddAppKey gives the app a public key its owner holds the private half
 // of.
 func (s *Server) AddAppKey(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, appSlug apigen.AppSlug) {
-	_, stores, a, err := s.ownedAppCall(r, s.manager, orgSlug, appSlug, org.ActionAppUpdate)
+	u, stores, a, err := s.ownedAppCall(r, s.manager, orgSlug, appSlug, org.ActionAppUpdate)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.authorizeAppKey(r, orgGRN(orgSlug), u, stores, a); err != nil {
 		writeError(w, err)
 		return
 	}

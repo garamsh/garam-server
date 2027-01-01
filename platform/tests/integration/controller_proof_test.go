@@ -25,7 +25,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -114,7 +113,7 @@ func newProofStack(t *testing.T, p *pgxpool.Pool) *proofStack {
 func newProofStackDeciding(t *testing.T, p *pgxpool.Pool, decisions policydecision.Service) *proofStack {
 	t.Helper()
 	ctx := context.Background()
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	acme := orgRootGRN("acme")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(acme, "acme")))
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgRootGRN("globex"), "globex")))

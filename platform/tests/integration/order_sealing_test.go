@@ -11,9 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	accountpg "github.com/garamsh/garam-server/platform/internal/account/postgres"
-	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/product"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam/lib/errorx"
@@ -24,7 +22,7 @@ import (
 func (w wordWorld) erased(s wordServer) error {
 	w.t.Helper()
 	execSQL(w.t, w.pool, `UPDATE users SET deletion_requested_at = now() - interval '8 days', deletion_due_at = now() - interval '1 day' WHERE grn = $1`, w.buys)
-	return accountpg.New(w.pool, s.docs).WithCowork(documentpg.EraseEventsOf).Erase(context.Background(), w.sender)
+	return accountpg.New(w.pool, s.docs).WithServices(erasuresOn(w.pool)).Erase(context.Background(), w.sender)
 }
 
 // buyer is another organization, and a bot of it that orders.
@@ -171,11 +169,12 @@ func TestOrderSealing_BothSidesAreDeletedAtOnce(t *testing.T) {
 		for range 20 {
 			w.says(w.on, w.order(w.on, secret), secret)
 		}
-		maker := orgpg.New(w.pool).WithKeys(w.on.docs)
+		maker := orgsWith(w.pool, w.on.docs)
 		execSQL(t, w.pool, `DELETE FROM org_members WHERE org_grn = $1 AND user_grn = $2`, w.org.String(), w.buys)
 		reach, err := maker.DeletionReach(ctx, w.org)
 		require.NoError(t, err)
 		require.NoError(t, maker.BeginDeletion(ctx, w.org, org.Confirm(reach, nil)))
+		require.NoError(t, askServices(ctx, maker, w.org))
 		var both sync.WaitGroup
 		both.Go(func() { assert.NoError(t, maker.DeleteOrg(ctx, w.org)) })
 		both.Go(func() { assert.NoError(t, w.erased(w.on)) })
@@ -197,6 +196,10 @@ func TestOrderSealing_AnOrderPlacedAsItsOrganizationGoes(t *testing.T) {
 	// The key is made and open by then, so that the order is placed in one run.
 	first, err := w.on.shop.Place(ctx, w.pid, by, draft, by)
 	require.NoError(t, err)
+	reach, err := w.orgs.DeletionReach(ctx, theirs)
+	require.NoError(t, err)
+	require.NoError(t, w.orgs.BeginDeletion(ctx, theirs, org.Confirm(reach, nil)))
+	require.NoError(t, askServices(ctx, w.orgs, theirs))
 	holding, err := w.pool.Begin(ctx)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = holding.Rollback(context.Background()) })
@@ -217,7 +220,7 @@ func TestOrderSealing_AnOrderPlacedAsItsOrganizationGoes(t *testing.T) {
 		assert.NoError(t, err)
 	})
 	waits("LockPublished")
-	both.Go(func() { assert.NoError(t, deleteOrg(ctx, w.orgs, theirs)) })
+	both.Go(func() { assert.NoError(t, w.orgs.DeleteOrg(ctx, theirs)) })
 	waits("HoldOrg")
 	require.NoError(t, holding.Rollback(ctx))
 	both.Wait()
@@ -244,9 +247,9 @@ func TestOrderSealing_TwoThatOrderedOfEachOtherAreDeletedAtOnce(t *testing.T) {
 	ctx := context.Background()
 	for i := range 6 {
 		w := newWordWorld(t, "wordsmutual")
-		s, orgs := w.on, orgpg.New(w.pool).WithKeys(w.on.docs)
+		s, orgs := w.on, orgsWith(w.pool, w.on.docs)
 		if i%2 == 1 {
-			s, orgs = w.off, orgpg.New(w.pool).WithKeys(w.off.docs)
+			s, orgs = w.off, orgsWith(w.pool, w.off.docs)
 		}
 		theirs, theirBot := w.buyer()
 		theirPid := s.sells(t, theirs, w.maker)
@@ -262,6 +265,7 @@ func TestOrderSealing_TwoThatOrderedOfEachOtherAreDeletedAtOnce(t *testing.T) {
 			reach, err := orgs.DeletionReach(ctx, g)
 			require.NoError(t, err)
 			require.NoError(t, orgs.BeginDeletion(ctx, g, org.Confirm(reach, nil)))
+			require.NoError(t, askServices(ctx, orgs, g))
 		}
 		var both sync.WaitGroup
 		both.Go(func() { assert.NoError(t, orgs.DeleteOrg(ctx, w.org)) })

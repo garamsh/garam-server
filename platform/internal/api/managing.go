@@ -87,6 +87,8 @@ var managing = map[string]bool{
 	"PUT /v1/orgs/{org}/operators/{operator}/control-endpoint":    false,
 	"DELETE /v1/orgs/{org}/operators/{operator}/control-endpoint": false,
 
+	"POST /v1/orgs/{org}/kept-secrets/{keptSecret}/take": false,
+
 	"POST /v1/orgs/{org}/seats":                                false,
 	"PATCH /v1/orgs/{org}/seats/{seat}":                        false,
 	"DELETE /v1/orgs/{org}/seats/{seat}":                       true,

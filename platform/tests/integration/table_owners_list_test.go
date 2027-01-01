@@ -254,7 +254,8 @@ var tableOwners = map[string]map[string]companyData{
 		"org_policy_writes": out(outRunning),
 	},
 	"orgservice": {
-		"org_services": in(partOrganization),
+		"org_services":     in(partOrganization),
+		"service_erasures": out(outBook),
 	},
 	"photo": {
 		"user_photos": out(outOwn),

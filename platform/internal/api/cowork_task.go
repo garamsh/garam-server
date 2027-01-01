@@ -380,6 +380,10 @@ func (s *Server) CreateCoworkTask(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
+	if err := s.namedDraft(r, c.org, &d.Page); err != nil {
+		writeError(w, err)
+		return
+	}
 	var manager grn.GRN
 	if d.Page.Parent == "" {
 		var asked bool

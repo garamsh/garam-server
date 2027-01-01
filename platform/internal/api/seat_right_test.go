@@ -109,8 +109,8 @@ type naming struct {
 	named []policyrelay.Named
 }
 
-func (n naming) Naming(context.Context, grn.GRN, grn.GRN) ([]policyrelay.Named, error) {
-	return n.named, nil
+func (n naming) Naming(context.Context, grn.GRN, grn.GRN, ...grn.GRN) ([]policyrelay.Named, bool, error) {
+	return n.named, false, nil
 }
 
 func TestListBotSeatRights_LeavesABotsOwnLinksOffTheList(t *testing.T) {

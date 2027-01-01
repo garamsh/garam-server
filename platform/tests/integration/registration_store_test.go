@@ -65,7 +65,7 @@ func registrationWorldIn(t testing.TB, p *pgxpool.Pool, name string) registratio
 func registrationWorldOver(t testing.TB, p *pgxpool.Pool, org, owner grn.GRN) registrationWorld {
 	t.Helper()
 	return registrationWorld{
-		users: userpg.New(p), orgs: orgpg.New(p).WithKeys(keySpace(t, p)), store: registrationpg.New(p, keySpace(t, p)), pool: p,
+		users: userpg.New(p), orgs: orgsOn(p), store: registrationpg.New(p, keySpace(t, p)), pool: p,
 		org: org, owner: owner,
 	}
 }

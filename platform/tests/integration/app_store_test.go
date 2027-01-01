@@ -14,7 +14,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/app"
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -29,7 +28,7 @@ func TestAppStore_TheSeededConnectorIsPublicAndReachesTheConnectionRoutes(t *tes
 	ctx := context.Background()
 	p := pool(t)
 	s := apppg.New(p)
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 
 	g, err := app.AppGRN(grn.RootOwner, connectorSlug)
 	require.NoError(t, err)
@@ -65,7 +64,7 @@ func TestAppStore_AnOrganizationSeesItsOwnPrivateAppAndNoOtherOrganizations(t *t
 	ctx := context.Background()
 	p := pool(t)
 	s := apppg.New(p)
-	orgs := orgpg.New(p).WithKeys(keySpace(t, p))
+	orgs := orgsOn(p)
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgRootGRN("globex"), "globex")))
 	privateApp(t, p, "acme", "acme-deployer", app.InstancesOne)
@@ -161,7 +160,7 @@ func TestAppStore_AnAppHoldsTheInstancesItsSettingAdmits(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	s := apppg.New(p)
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	single := privateApp(t, p, "acme", "acme-deployer", app.InstancesOne)
 	none := privateApp(t, p, "acme", "acme-notifier", app.InstancesNone)
 	install := func(a *app.App) *app.Installation {
@@ -199,7 +198,7 @@ func TestAppStore_ACreationWaitingOnTheInstallationCountsTheInstanceCommittedMea
 	ctx := context.Background()
 	p := pool(t)
 	s := apppg.New(p)
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	single := privateApp(t, p, "acme", "acme-deployer", app.InstancesOne)
 	i, err := app.NewInstallation(orgRootGRN("acme"), single, scopedGRN("acme", "user", "ada"), app.Scope{})
 	require.NoError(t, err)
@@ -274,7 +273,7 @@ func TestAppStore_RefusesAnInstanceNamingAnotherOrganization(t *testing.T) {
 	p := pool(t)
 	s := apppg.New(p)
 	installation := connectorInstallation(t, p, "acme")
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("globex"), "globex")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("globex"), "globex")))
 
 	i, err := app.NewInstance(installation, scopedGRN("acme", "user", "ada"), app.DetailsPatch{})
 	require.NoError(t, err)

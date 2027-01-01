@@ -129,6 +129,9 @@ func (s *Server) RememberCoworkPage(w http.ResponseWriter, r *http.Request, orgS
 // remember makes a page of bot's memory. What was made is answered as a
 // read of it, so it waits until the policy service knows the page.
 func (s *Server) remember(r *http.Request, c *caller, bot grn.GRN, d document.NodeDraft) (document.Node, error) {
+	if err := s.namedDraft(r, c.org, &d); err != nil {
+		return document.Node{}, err
+	}
 	ctx, raised := s.recording(r.Context())
 	n, err := s.cowork.Remember(ctx, c.org, bot, d)
 	if err != nil {
@@ -167,12 +170,17 @@ func (s *Server) ChangeCoworkMemoryPage(w http.ResponseWriter, r *http.Request, 
 		writeError(w, err)
 		return
 	}
+	sent := said{title: body.Title, body: body.Body}
+	if body.Body, err = s.namedText(r, c.org, body.Body); err != nil {
+		writeError(w, err)
+		return
+	}
 	n, err := s.cowork.ChangeMemory(r.Context(), c.org, bot, id, pageChangeFromAPI(body))
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	s.writePage(w, r, c, http.StatusOK, n, said{title: body.Title, body: body.Body})
+	s.writePage(w, r, c, http.StatusOK, n, sent)
 }
 
 // ForgetCoworkMemory deletes a node of a bot's own memory for good.

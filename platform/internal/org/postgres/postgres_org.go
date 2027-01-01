@@ -14,6 +14,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/org/postgres/db"
 	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
+	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	productpg "github.com/garamsh/garam-server/platform/internal/product/postgres"
@@ -166,17 +167,25 @@ func reachOf(internet string, hosts []string) bot.Reach {
 // stays with its maker.
 func (s *Store) DeleteOrg(ctx context.Context, g grn.GRN) error {
 	const op = "delete org"
-	hold := orgfencepg.Holding(g)
+	if s.services == nil {
+		return errorx.New(errorx.KindInternal, "deleting an organization has no services to ask")
+	}
+	holdOrg := orgfencepg.Holding(g)
 	return s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, keys seal.Keys) error {
-		if err := hold(ctx, tx); err != nil {
+		if err := holdOrg(ctx, tx); err != nil {
 			return err
 		}
 		return deleteRecordingIn(ctx, tx, s.q.WithTx(tx), op, org.ErrOrgNotFound, func(q *db.Queries) (int64, error) {
 			if err := q.LockPageRows(ctx, g.String()); err != nil {
 				return 0, err
 			}
-			if _, err := q.HoldOrg(ctx, g.String()); err != nil {
+			held, err := q.HoldOrg(ctx, g.String())
+			if err != nil {
 				return 0, err
+			}
+			// Another process finished it while this one waited.
+			if held == 0 {
+				return 0, org.ErrOrgNotFound
 			}
 			stands, err := q.DeletionStands(ctx, g.String())
 			if err != nil {
@@ -184,6 +193,13 @@ func (s *Store) DeleteOrg(ctx context.Context, g grn.GRN) error {
 			}
 			if !stands {
 				return 0, org.ErrOrgChanged
+			}
+			since, err := q.ErasingSince(ctx, g.String())
+			if err != nil {
+				return 0, err
+			}
+			if err := s.services.Finish(ctx, tx, orgservice.Subject{GRN: g, Org: true}, since.Time); err != nil {
+				return 0, err
 			}
 			if err := productpg.LeaveOrders(ctx, tx, keys, g); err != nil {
 				return 0, err
@@ -194,6 +210,75 @@ func (s *Store) DeleteOrg(ctx context.Context, g grn.GRN) error {
 			return q.DeleteOrg(ctx, g.String())
 		})
 	})
+}
+
+// BeginErasing implements org.Store.
+func (s *Store) BeginErasing(ctx context.Context, g, by grn.GRN) error {
+	const op = "begin erasing org"
+	if s.services == nil {
+		return errorx.New(errorx.KindInternal, "deleting an organization has no services to ask")
+	}
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		if err := hold(ctx, tx, g); err != nil {
+			return err
+		}
+		held, err := q.HoldOrg(ctx, g.String())
+		if err != nil {
+			return err
+		}
+		if held == 0 {
+			return org.ErrOrgNotFound
+		}
+		begun, err := q.BeginErasing(ctx, db.BeginErasingParams{OrgGrn: g.String(), ErasingBy: by.String()})
+		if err != nil {
+			return err
+		}
+		if begun == 1 {
+			return s.services.Forget(ctx, tx, g)
+		}
+		erasing, err := q.Erasing(ctx, g.String())
+		if err != nil {
+			return err
+		}
+		if !erasing {
+			return org.ErrOrgChanged
+		}
+		return q.HoldErasing(ctx, g.String())
+	})
+	if errorx.KindOf(err) != errorx.KindUnknown {
+		return err
+	}
+	return pgxerr.Classify(err, op, nil, nil)
+}
+
+// Erasing implements org.Store.
+func (s *Store) Erasing(ctx context.Context, g grn.GRN) (bool, error) {
+	erasing, err := s.q.Erasing(ctx, g.String())
+	if err != nil {
+		return false, pgxerr.Classify(err, "read whether an org is being erased", nil, nil)
+	}
+	return erasing, nil
+}
+
+// ErasingOrgs implements org.Store.
+func (s *Store) ErasingOrgs(ctx context.Context) ([]org.Erasing, error) {
+	const op = "list the orgs being erased"
+	rows, err := s.q.ErasingOrgs(ctx)
+	if err != nil {
+		return nil, pgxerr.Classify(err, op, nil, nil)
+	}
+	out := make([]org.Erasing, len(rows))
+	for i, row := range rows {
+		out[i].Since = row.ErasingAt.Time
+		if out[i].Org, err = grn.Parse(row.OrgGrn); err == nil {
+			out[i].By, err = grn.Parse(row.ErasingBy)
+		}
+		if err != nil {
+			return nil, errorx.Wrap(err, op, errorx.KindInternal)
+		}
+	}
+	return out, nil
 }
 
 // DeletionReach implements org.Store.

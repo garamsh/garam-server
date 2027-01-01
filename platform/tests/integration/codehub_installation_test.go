@@ -15,7 +15,6 @@ import (
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 )
 
 // TestCodehubInstallation_ExchangeAnswersTheIssuersTokenForPolicy runs
@@ -167,7 +166,7 @@ func TestCodehubInstallation_ExchangeTellsAnOrganizationNotHeldFromAWrongKey(t *
 
 	p := pool(t)
 	created := orgRootGRN("gone")
-	require.NoError(t, orgpg.New(p).CreateOrg(t.Context(), org.NewOrganization(created, "gone")))
+	require.NoError(t, orgsOn(p).CreateOrg(t.Context(), org.NewOrganization(created, "gone")))
 	revoked := installationOf("gone", codehubSlug)
 	require.NoError(t, apppg.New(p).SetInstallationRevoked(t.Context(), revoked, true))
 	status, body = s.exchangeAs(t, s.machine, s.codehub, revoked, "", identity.AudiencePolicy)
