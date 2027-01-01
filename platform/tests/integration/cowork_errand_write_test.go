@@ -98,7 +98,7 @@ func (w runWorld) read(word document.ErrandWord, ids ...string) map[string]bool 
 // service lets everybody read all that was read.
 func (w runWorld) under(word document.ErrandWord, page, target string) document.NodeStore {
 	w.t.Helper()
-	read, err := w.store.ErrandRead(context.Background(), page, word.Bot)
+	read, err := w.store.ErrandRead(context.Background(), w.w.org, page, word.Bot)
 	require.NoError(w.t, err)
 	asked, _ := lets(read)
 	return w.store.Under(document.ErrandWrite{Word: word, Target: target, Asked: document.ErrandAsked{Lets: asked}})
@@ -307,7 +307,7 @@ func TestCoworkErrandReads_AreThePagesEveryReaderOfTheTaskReads(t *testing.T) {
 	w.listed(narrow, w.ada, w.bob)
 	outside := w.child(w.page.ID, "Outside")
 	assert.Equal(t, map[string]bool{page: true, open: true}, w.read(word, page, open, narrow, below, outside, "no page"))
-	read, err := w.store.ErrandRead(ctx, page, word.Bot)
+	read, err := w.store.ErrandRead(ctx, w.w.org, page, word.Bot)
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{page, open}, read)
 
@@ -458,7 +458,7 @@ func TestCoworkErrandRuns_AConversationThatReadTooMuchIsBegunAnew(t *testing.T) 
 	anew := next(2, map[string]bool{under: true})
 	assert.Equal(t, 2, anew.Conversation)
 	assert.True(t, anew.Fresh)
-	read, err := w.store.ErrandRead(ctx, page, word.Bot)
+	read, err := w.store.ErrandRead(ctx, w.w.org, page, word.Bot)
 	require.NoError(t, err)
 	assert.Empty(t, read)
 	require.NoError(t, w.progress(w.word(e, 3, w.desk, runKey("a")), page))

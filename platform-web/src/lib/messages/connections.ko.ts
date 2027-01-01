@@ -55,4 +55,10 @@ export const connectionsKo: Record<keyof typeof connectionsEn, string> = {
   "connections.result.failed": "{name}을(를) 연결하지 못했습니다.",
   "connections.result.failedHint":
     "서비스의 응답을 마무리하지 못했거나 요청 시간이 지났습니다. 다시 시작하세요.",
+  "connections.result.slack_workspace_taken":
+    "다른 조직이 이미 연결한 Slack 워크스페이스입니다. 워크스페이스 관리자가 Slack에서 가람을 제거하면 여기에서 연결할 수 있습니다.",
+  "connections.result.slack_other_workspace":
+    "지금 연결되어 있는 워크스페이스가 아닙니다. 다른 워크스페이스를 연결하려면 먼저 연결을 끊어 주세요.",
+  "connections.result.slack_enterprise":
+    "Slack Enterprise 조직 전체에 설치되었습니다. 가람은 워크스페이스 하나만 받습니다. 워크스페이스 하나에 설치해서 다시 연결해 주세요.",
 };

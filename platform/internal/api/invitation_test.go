@@ -98,7 +98,7 @@ func TestGetInvitation_AnswersAnUnknownTokenAsAnyNotFound(t *testing.T) {
 // cookies and the invitation.
 func acmeInvitations(t *testing.T, f *fixture) (string, *http.Cookie, *http.Cookie, *org.Invitation) {
 	t.Helper()
-	f.permit(permission{userGRNOf("owner-sub"), org.ActionOrgInvite})
+	f.permit(permission{userGRNOf("owner-sub"), org.ActionOrgInvitationManage})
 	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
 	slug := createOrg(t, f, owner, "Acme Robotics")
 	member := f.sessionCookieFor(t, "member-sub", "Member")

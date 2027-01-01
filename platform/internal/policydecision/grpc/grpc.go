@@ -78,6 +78,7 @@ func (c *Client) evaluate(
 		// Without permits is the question's own.
 		WithoutPermits: q.WithoutPermits,
 		Actor:          actor,
+		AskedBefore:    q.AskedBefore,
 	})
 }
 

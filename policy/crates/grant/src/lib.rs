@@ -7,6 +7,7 @@ mod body;
 mod check;
 mod choices;
 mod error;
+mod grouped;
 mod link_name;
 mod parsed;
 mod permit_right;

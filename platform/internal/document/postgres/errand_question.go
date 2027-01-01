@@ -280,7 +280,7 @@ func letPages(ctx context.Context, q *queries, e document.Errand, asked document
 			return document.ErrUnknownNode
 		}
 		if err := q.LetErrandPage(ctx, db.LetErrandPageParams{
-			OwnerGrn: e.Owner, ErrandID: mustID(e.ID), QuestionID: mustID(asked.ID), PageID: pages[i], SessionID: session,
+			OrgGrn: e.Org.String(), OwnerGrn: e.Owner, ErrandID: mustID(e.ID), QuestionID: mustID(asked.ID), PageID: pages[i], SessionID: session,
 			Conversation: int32(asked.Conversation), Opens: asked.Kind == document.ErrandAsksRead, Readers: append([]string{}, p.Readers...),
 		}); err != nil {
 			return pgxerr.Classify(err, "let the bot have a page", nil, nil)

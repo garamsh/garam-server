@@ -906,6 +906,16 @@ func (q *Queries) UnnameErrandBots(ctx context.Context, ownerGrn string) error {
 	return err
 }
 
+const unnameTaskErrandBots = `-- name: UnnameTaskErrandBots :exec
+UPDATE task_errands SET bot_name = '', bot_look = NULL
+WHERE owner_grn = $1 AND (bot_name <> '' OR bot_look IS NOT NULL)
+`
+
+func (q *Queries) UnnameTaskErrandBots(ctx context.Context, ownerGrn string) error {
+	_, err := q.db.Exec(ctx, unnameTaskErrandBots, ownerGrn)
+	return err
+}
+
 const waitingAccounts = `-- name: WaitingAccounts :many
 SELECT grn, deletion_requested_at, deletion_due_at, deletion_started_at FROM users
 WHERE deletion_requested_at IS NOT NULL ORDER BY grn

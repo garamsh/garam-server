@@ -40,7 +40,7 @@ func (s *Server) TestPermissions(w http.ResponseWriter, r *http.Request, orgSlug
 			return
 		}
 	}
-	result, err := s.policyRelay.Test(r.Context(), pw.Writer, pw.Org, test)
+	result, err := s.testParts(r.Context(), pw.Writer, pw.Org, test)
 	if err != nil {
 		writeError(w, err)
 		return

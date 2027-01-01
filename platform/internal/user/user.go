@@ -87,6 +87,9 @@ type Errand struct {
 	ID   string
 	Org  grn.GRN
 	Page string
+	// Task is the ID of the task of a task's errand, whose Page is
+	// empty.
+	Task string
 	Bot  grn.GRN
 	// Run is the number of the run, and Session and Key the session and
 	// the key it is held by.

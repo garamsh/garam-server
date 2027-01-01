@@ -161,7 +161,7 @@ func (s *Store) finish(ctx context.Context, who grn.GRN) error {
 		}
 		if err := each(ctx, g, q.EndConnectionFlowsOf, q.EndHeldSignInsOf, q.EndChatSignOutsOf, q.EndPresenceOf, q.EraseSeatMail, q.EraseSkillAcceptances, q.EraseChatMarksOf, q.EraseInboxRows,
 			q.EraseChatSettingsOf, q.EraseKeptSecrets, q.EraseRoomPlaces, q.EraseBotRunners, q.ErasePresenceStates, q.ErasePresence, q.EraseSharesWith, q.EraseIntro,
-			q.EraseStagedFiles, q.EraseErrandPages, q.UnnameErrandBots,
+			q.EraseStagedFiles, q.EraseErrandPages, q.UnnameErrandBots, q.UnnameTaskErrandBots,
 			q.UnnameChangedBots, q.EraseChangeSessions, q.EraseAccountEvents, q.EraseUser); err != nil {
 			return err
 		}

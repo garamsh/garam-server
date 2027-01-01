@@ -220,7 +220,7 @@ func TestConnectionCallInbox_IsPagedAmongTheTasks(t *testing.T) {
 	for _, size := range []string{"1", "2", "3"} {
 		got, yours := walk("pageSize=" + size)
 		assert.Equal(t, want, got, size)
-		assert.Equal(t, float64(3), yours, "one for a link")
+		assert.Equal(t, float64(4), yours, "one for a link, and one for each further open call")
 		got, _ = walk("pageSize=" + size + "&link=" + url.QueryEscape(w.bot.String()))
 		assert.Equal(t, calls, got, size)
 	}

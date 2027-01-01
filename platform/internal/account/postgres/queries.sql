@@ -186,6 +186,10 @@ DELETE FROM cowork_errand_pages WHERE owner_grn = $1;
 UPDATE cowork_errands SET bot_name = '', bot_look = NULL
 WHERE owner_grn = $1 AND (bot_name <> '' OR bot_look IS NOT NULL);
 
+-- name: UnnameTaskErrandBots :exec
+UPDATE task_errands SET bot_name = '', bot_look = NULL
+WHERE owner_grn = $1 AND (bot_name <> '' OR bot_look IS NOT NULL);
+
 -- The log of changes stays the organization's. It loses the names of the
 -- person's own bots, and the sign-in each line of theirs was made with.
 -- name: UnnameChangedBots :exec
