@@ -106,7 +106,10 @@ decides:
   `Recreate` for that workload, for an upgrade whose two releases must
   not run together (§The Cowork root key in OpenBao Transit).
 - **A preStop sleep** of `preStopSeconds` (15) on every workload's
-  container, with `terminationGracePeriodSeconds` 30 s longer
+  container, with `terminationGracePeriodSeconds` 30 s longer, and the
+  api's 150 s longer: after its requests end it waits for the calls of
+  connected services still under way, up to 125 s, and not at all where
+  there are none.
   ([ADR-0408](../../../docs/architecture/adr/0408-a-pod-goes-on-serving-while-what-sends-to-it-drops-it-and-a-policy-client-resolves-again-within-seconds.md)).
   A pod being replaced goes on serving while the endpoints, the routes in
   front and the policy clients' DNS answers drop it. It needs Kubernetes

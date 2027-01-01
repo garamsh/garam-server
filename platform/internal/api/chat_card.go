@@ -310,7 +310,7 @@ func (s *Server) chatCards(r *http.Request, orgSlug apigen.Org, params apigen.Li
 	if err != nil {
 		return out, err
 	}
-	calls, err := s.callCards(r.Context(), c.org, c.user, with, false, p.After, p.Size+1)
+	calls, err := s.callCards(r, c.org, c.user, with, false, p.After, p.Size+1)
 	if err != nil {
 		return out, err
 	}
@@ -447,7 +447,7 @@ func (s *Server) openCards(r *http.Request, u *user.User, o ownOrg, after listfi
 			break
 		}
 	}
-	calls, err := s.yourCallCards(r.Context(), o.grn, u, after, n)
+	calls, err := s.yourCallCards(r, o.grn, u, after, n)
 	if err != nil {
 		return nil, err
 	}

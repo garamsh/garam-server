@@ -11,6 +11,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/task"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -28,9 +29,9 @@ type botCalls struct {
 
 // listedCalls are the rows of calls c's reader has, as a asks for them.
 func (s *Server) listedCalls(r *http.Request, c *caller, a inboxAsk, after *task.Place) ([]botCalls, error) {
-	// What is asked is read by a person in person, as getConnectionCall
-	// has it.
-	if s.connectionAsks == nil || !c.user.InPerson() {
+	// What is asked is read by a person by hand, as getConnectionCall has
+	// it.
+	if s.connectionAsks == nil || !s.callsShown(r, c.user) {
 		return nil, nil
 	}
 	l := connection.InboxListing{Done: a.done, Unread: a.unread, Max: a.size + 1, PerBot: inboxPerLink + 1}
@@ -84,10 +85,20 @@ func (s *Server) listedCalls(r *http.Request, c *caller, a inboxAsk, after *task
 	return out, nil
 }
 
+// callsShown reports whether u's request is shown the calls asked of
+// bots. Any other reader's lists are without them.
+func (s *Server) callsShown(r *http.Request, u *user.User) bool {
+	if !u.InPerson() {
+		return false
+	}
+	_, err := s.byHand(r, errCallByPerson)
+	return err == nil
+}
+
 // yourCalls counts the bots with a call that waits for c's reader,
 // neither put away nor put off: the menu's number is one for a link.
 func (s *Server) yourCalls(r *http.Request, c *caller) (int, error) {
-	if s.connectionAsks == nil || !c.user.InPerson() {
+	if s.connectionAsks == nil || !s.callsShown(r, c.user) {
 		return 0, nil
 	}
 	open, err := s.connectionAsks.Yours(r.Context(), c.org, c.user.GRN)

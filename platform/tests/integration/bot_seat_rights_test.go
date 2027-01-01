@@ -452,3 +452,26 @@ func TestBotSeatMail_OfADeletedSeatIsAnswered(t *testing.T) {
 	require.NoError(t, deleteOrg(ctx, w.orgs, w.org))
 	assert.Zero(t, w.count(t, `SELECT count(*) FROM registered_bot_mail`), "it goes with the organization")
 }
+
+// TestBotSeatRights_TheNextBotHasNoServiceTwoWays holds that a right of
+// a service the bot has by another connection is left out.
+func TestBotSeatRights_TheNextBotHasNoServiceTwoWays(t *testing.T) {
+	ctx := t.Context()
+	w := newSeatWorld(t, "seattwoways")
+	w.seats.WithSameService(func(provider string) []string {
+		return map[string][]string{"slack": {"slack-app"}, "slack-app": {"slack"}}[provider]
+	})
+	w.things(t)
+	execSQL(t, w.pool, `INSERT INTO connections (org_grn, name, provider, connected_by, status, sealed_access_token)
+		VALUES ($1, 'slack2', 'slack-app', $2, 'connected', '\x00')`, w.org.String(), w.admin.String())
+	made := w.make(t)
+	for _, name := range []string{"slack", "slack2"} {
+		_, err := w.seats.AddRight(ctx, w.org, made.GRN, seat.Right{Kind: seat.RightAppConnection, Resource: name})
+		require.NoError(t, err)
+	}
+	ids := rightIDs(w.rights(t, made.GRN))
+
+	bot := w.fillWith(t, w.askWith(t, made.GRN, ids), ids)
+
+	assert.Equal(t, 1, w.count(t, `SELECT count(*) FROM connection_bots WHERE bot_grn = $1`, bot.String()))
+}

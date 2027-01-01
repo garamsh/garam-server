@@ -274,12 +274,13 @@ FOR SHARE;
 -- name: ListRunAskers :many
 SELECT who_grn FROM bot_run_askers WHERE run_id = @run_id ORDER BY who_grn;
 
--- name: AddCall :exec
+-- name: AddCall :one
 INSERT INTO connection_calls (id, org_grn, bot_grn, connection, provider, connection_number, tool, run_id,
     turn_id, request_id, askers, was_asked, state, handovers, digest, asked, key_version, handed_at)
 VALUES (@id, @org_grn, @bot_grn, @connection, @provider, @connection_number, @tool, @run_id,
     @turn_id, @request_id, @askers, @was_asked, @state::text, @handovers, @digest, @asked, @key_version,
-    CASE WHEN @state::text = 'handing' THEN now() END);
+    CASE WHEN @state::text = 'handing' THEN now() END)
+RETURNING asked_at;
 
 -- name: AddCallInboxRow :exec
 INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
@@ -288,14 +289,19 @@ VALUES (@owner_grn, @org_grn, 'request', @link, 'call', @of_id);
 -- name: GetCall :one
 SELECT * FROM connection_calls WHERE org_grn = @org_grn AND id = @id;
 
+-- name: GetCalls :many
+SELECT * FROM connection_calls WHERE org_grn = @org_grn AND id = ANY(@ids::uuid[]);
+
 -- name: CallOfRequest :one
 SELECT * FROM connection_calls
-WHERE org_grn = @org_grn AND bot_grn = @bot_grn AND connection = @connection AND request_id = @request_id;
+WHERE org_grn = @org_grn AND bot_grn = @bot_grn AND request_id = @request_id;
 
 -- A press moves the row it was shown and no other: the revision, and for
 -- a handing over, the connection still given to the bot.
 -- name: PressCall :execrows
-UPDATE connection_calls c SET state = @state::text, reason = @reason, revision = c.revision + 1,
+UPDATE connection_calls c SET state = @state::text, revision = c.revision + 1,
+    -- A press that gives no reason keeps what was not known.
+    reason = CASE WHEN @state::text IN ('denied', 'ended') THEN coalesce(@reason, c.reason) ELSE @reason END,
     answered_by = sqlc.arg(answered_by)::text,
     allowed_by = CASE WHEN @state::text = 'handing' THEN sqlc.arg(answered_by)::text ELSE c.allowed_by END,
     handovers = c.handovers + CASE WHEN @state::text = 'handing' THEN 1 ELSE 0 END,
@@ -334,7 +340,7 @@ SELECT
 -- name: SweepHanding :execrows
 UPDATE connection_calls SET state = 'unclear', reason = 'no_answer', revision = revision + 1,
     ended_at = CASE WHEN NOT was_asked THEN now() END
-WHERE state = 'handing' AND handed_at < now() - @older::interval;
+WHERE state = 'handing' AND ended_at IS NULL AND handed_at < now() - @older::interval;
 
 -- name: SweepWaiting :execrows
 UPDATE connection_calls SET state = 'lapsed', revision = revision + 1, ended_at = now()

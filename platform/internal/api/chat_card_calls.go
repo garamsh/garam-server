@@ -1,7 +1,7 @@
 package api
 
 import (
-	"context"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -29,9 +29,9 @@ const callCardLine = "The bot asked to use a connector."
 // callCards are up to n cards of the calls of person's chats after the
 // cursor, the latest first: those of the chat with bot, or of all where
 // it is empty.
-func (s *Server) callCards(ctx context.Context, org grn.GRN, u *user.User, bot string, open bool,
+func (s *Server) callCards(r *http.Request, org grn.GRN, u *user.User, bot string, open bool,
 	after listfilter.Cursor, n int) ([]apigen.ChatCard, error) {
-	if s.connectionAsks == nil || !u.InPerson() {
+	if s.connectionAsks == nil || !s.callsShown(r, u) {
 		return nil, nil
 	}
 	l := connection.CardListing{Open: open, Max: n}
@@ -48,7 +48,7 @@ func (s *Server) callCards(ctx context.Context, org grn.GRN, u *user.User, bot s
 		}
 		l.Before, l.BeforeID = at, after.ID
 	}
-	found, err := s.connectionAsks.Cards(ctx, org, u.GRN, l)
+	found, err := s.connectionAsks.Cards(r.Context(), org, u.GRN, l)
 	if err != nil {
 		return nil, err
 	}
@@ -91,11 +91,11 @@ func callCardState(state connection.CallState) card.State {
 
 // yourCallCards are up to n open cards of calls that person answers, in
 // their own chats. One that waits for somebody else is not among them.
-func (s *Server) yourCallCards(ctx context.Context, org grn.GRN, u *user.User, after listfilter.Cursor,
+func (s *Server) yourCallCards(r *http.Request, org grn.GRN, u *user.User, after listfilter.Cursor,
 	n int) ([]apigen.ChatCard, error) {
 	var out []apigen.ChatCard
 	for len(out) < n {
-		found, err := s.callCards(ctx, org, u, "", true, after, n)
+		found, err := s.callCards(r, org, u, "", true, after, n)
 		if err != nil {
 			return nil, err
 		}

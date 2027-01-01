@@ -16,27 +16,50 @@ import (
 // Answerer implements connection.Store.
 func (s *Store) Answerer(ctx context.Context, org, bot grn.GRN) (connection.Answerer, error) {
 	var out connection.Answerer
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		q := db.New(tx)
-		person, settable, err := answererOf(ctx, tx, q, org, bot)
-		if err != nil {
-			return err
-		}
-		out.Settable = settable
-		if person.IsZero() {
-			return nil
-		}
-		name, err := q.GetMemberNickname(ctx, db.GetMemberNicknameParams{OrgGrn: org.String(), UserGrn: person.String()})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		out.Person, out.Name = person, name
-		return nil
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) (err error) {
+		out, err = answererNamed(ctx, tx, db.New(tx), org, bot)
+		return err
 	})
 	return out, pgxerr.Classify(err, "read who answers for a bot", nil, nil)
+}
+
+// Answerers implements connection.Store.
+func (s *Store) Answerers(ctx context.Context, org grn.GRN, bots []grn.GRN) (map[grn.GRN]connection.Answerer, error) {
+	out := make(map[grn.GRN]connection.Answerer, len(bots))
+	if len(bots) == 0 {
+		return out, nil
+	}
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		for _, bot := range bots {
+			a, err := answererNamed(ctx, tx, q, org, bot)
+			if err != nil {
+				return err
+			}
+			out[bot] = a
+		}
+		return nil
+	})
+	return out, pgxerr.Classify(err, "read who answers for bots", nil, nil)
+}
+
+// answererNamed is who answers for the bot with their name, and nobody
+// where that person is not an active member.
+func answererNamed(ctx context.Context, tx pgx.Tx, q *db.Queries, org, bot grn.GRN) (connection.Answerer, error) {
+	person, settable, err := answererOf(ctx, tx, q, org, bot)
+	out := connection.Answerer{Settable: settable}
+	if err != nil || person.IsZero() {
+		return out, err
+	}
+	name, err := q.GetMemberNickname(ctx, db.GetMemberNicknameParams{OrgGrn: org.String(), UserGrn: person.String()})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return out, nil
+	}
+	if err != nil {
+		return out, err
+	}
+	out.Person, out.Name = person, name
+	return out, nil
 }
 
 // answererOf is the owner of an active registration, and otherwise who

@@ -232,6 +232,13 @@ func (t step) giveOne(ctx context.Context, q db.BotSeatRequest, bot, by grn.GRN,
 	case seat.RightProject:
 		_, err = t.q.GiveProject(ctx, db.GiveProjectParams{OrgGrn: t.org.String(), Grn: r.Resource, BotGrn: bot.String()})
 	case seat.RightAppConnection:
+		var second bool
+		if second, err = t.secondWay(ctx, bot, r.Resource); second {
+			return false, nil
+		}
+		if err != nil {
+			break
+		}
 		_, err = t.q.GiveConnection(ctx, db.GiveConnectionParams{OrgGrn: t.org.String(), Name: r.Resource, BotGrn: bot.String()})
 		if err == nil {
 			// The allow list says the bot may have it, and this row that
@@ -254,6 +261,27 @@ func (t step) giveOne(ctx context.Context, q db.BotSeatRequest, bot, by grn.GRN,
 		return false, nil
 	}
 	return err == nil, pgxerr.Classify(err, "give a bot what was confirmed", nil, nil)
+}
+
+// secondWay reports whether the bot has the service of the connection
+// named by another connection already, which leaves this one out (garam
+// ADR-0483 decision 13).
+func (t step) secondWay(ctx context.Context, bot grn.GRN, name string) (bool, error) {
+	if t.sameService == nil {
+		return false, nil
+	}
+	if err := t.q.LockBotConnections(ctx, bot.String()); err != nil {
+		return false, err
+	}
+	provider, err := t.q.ConnectionProvider(ctx, db.ConnectionProviderParams{OrgGrn: t.org.String(), Name: name})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return t.q.HoldsSameService(ctx, db.HoldsSameServiceParams{OrgGrn: t.org.String(), BotGrn: bot.String(),
+		Name: name, Providers: t.sameService(provider)})
 }
 
 // RolesDue implements seat.RightStore.

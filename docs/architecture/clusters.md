@@ -248,7 +248,9 @@ instance, first met here.
   organization signed in to by OAuth from a provider `serve api` reads
   from `GARAM_CONNECTION_PROVIDERS_FILE` (the chart's `api.connections`);
   a deployment without that file offers no app and lists no connection,
-  and answers a change unavailable.
+  and answers a change unavailable. A deployment is given that file only
+  once the console has the screen that gives a bot a connection: a bot
+  added to a list has none until somebody gives it one (below).
   `startConnection` answers the provider's authorization URL, by the
   deployment's client or one registered for the connection by RFC 7591,
   with PKCE `S256` and a state held ten minutes in `connection_flows` as
@@ -350,8 +352,12 @@ instance, first met here.
   token needs both. Migration 000271 gave each bot what a list gave it
   then, and a bot listed afterwards has none until a person who may
   configure it gives it one. `ask` is taken only for a connection
-  garam-server calls, and a bot has a service one way at most. A seat's
-  list keeps each value for its next bot. The owner of an active
+  garam-server calls, and a bot has a service one way at most, by a
+  seat's approval too. A seat's list keeps what its bot was given, with
+  each value, for the next one. A bot of a cluster that is gone keeps
+  none. What is given, who answers and what is asked are changed, and
+  what is asked is read, from a browser's session or an app's and not a
+  CLI's. The owner of an active
   registration answers for that bot; for any other, the active member
   `bot_answerers` names.
 - **One function decides each call, and one that asks is a row handed
@@ -360,7 +366,9 @@ instance, first met here.
   decisions 6 to 10). It asks in this order: the run, the request's key,
   the gift, the rules under `iam:bot.tool-call` for the connection's name
   and for `<connection>__<tool>`, whether the connection is connected,
-  and the arguments' 64 KiB. One the bot asks first, and that is no read,
+  and the arguments' 64 KiB; before the gift, that the bot is switched
+  on, which a gateway's token asks too. The request's key is the bot's
+  own, whatever the connection. One the bot asks first, and that is no read,
   is a row of `connection_calls` and an Inbox row of kind `request` for
   whoever answers for the bot, 20 of them open for a bot at most.
   `getConnectionCall` and `answerConnectionCall` are a person's; a press
@@ -370,7 +378,9 @@ instance, first met here.
   and nothing hands it over again but a press. An ask lapses after seven
   days, and the sealed arguments and answer are emptied 30 days after the
   call ends. A gift that goes, a connection that goes, a stopped run or
-  a deleted chat turn cancels what waits, in that write's transaction.
+  a deleted chat turn cancels what waits and ends what failed or is
+  unclear, in that write's transaction. Whoever comes to answer for the
+  bot is given the Inbox rows of its open asks.
   `audit_connection_calls` keeps a row of each call
   ([audit.md](./audit.md)). `listMyInbox` lists the Inbox rows of calls
   among those of tasks: one bot's are one link, placed by its newest
@@ -382,7 +392,8 @@ instance, first met here.
   and `listMyChatCards` read from the row itself: the person of the chat
   reads that it waits and for whom, who also answers for the bot reads
   it whole, and only theirs is among one's own cards. Both lists answer
-  these to a person in person alone.
+  these to a person in person alone, from a browser's session or an
+  app's.
 - **Decided, not built: the bot's side of a call**
   ([ADR-0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)).
   No route takes a bot's call, because what a service answers is outside

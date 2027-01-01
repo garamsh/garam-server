@@ -48,7 +48,9 @@ BEGIN
             SELECT 'page', s.node_id::text, s.role FROM cowork_shares s JOIN cowork_nodes n ON n.id = s.node_id
             WHERE s.recipient_grn = OLD.grn AND NOT s.page_only AND n.org_grn = OLD.org_grn
             UNION ALL
-            SELECT 'app_connection', c.name, '' FROM connection_allowed_bots c WHERE c.org_grn = OLD.org_grn AND c.bot_grn = OLD.grn
+            -- What the bot was given, and not what a list allows it, so
+            -- that the seat's next bot gets no more than this one had.
+            SELECT 'app_connection', c.name, '' FROM connection_bots c WHERE c.org_grn = OLD.org_grn AND c.bot_grn = OLD.grn
         ), gone AS (
             DELETE FROM bot_seat_rights r
             WHERE r.seat_grn = OLD.seat_grn AND r.from_bot
@@ -68,6 +70,40 @@ BEGIN
     RETURN CASE TG_OP WHEN 'DELETE' THEN OLD ELSE NEW END;
 END
 $$;
+
+-- A bot of a cluster that is gone keeps no connection: its declaration
+-- is gone or a tombstone, or its row is deleted. A registration that
+-- ends is bot_seat_rights_keep's.
+CREATE FUNCTION connection_bots_of_declaration_gone() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+    v_row bot_declarations;
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        v_row := OLD;
+    ELSE
+        v_row := NEW;
+    END IF;
+    IF v_row.kind = 'Bot' AND (TG_OP = 'DELETE' OR v_row.tombstoned) THEN
+        DELETE FROM connection_bots WHERE bot_grn =
+            'grn:' || split_part(split_part(v_row.instance_grn, '/', 1), ':', 2) || '/iam/bot/' || v_row.id;
+    END IF;
+    RETURN NULL;
+END
+$$;
+CREATE TRIGGER connection_bots_of_declaration_gone
+    AFTER DELETE OR UPDATE OF tombstoned ON bot_declarations
+    FOR EACH ROW EXECUTE FUNCTION connection_bots_of_declaration_gone();
+
+CREATE FUNCTION connection_bots_of_bot_deleted() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    DELETE FROM connection_bots WHERE org_grn = OLD.org_grn AND bot_grn = OLD.grn;
+    RETURN NULL;
+END
+$$;
+CREATE TRIGGER connection_bots_of_bot_deleted AFTER DELETE ON bots
+    FOR EACH ROW EXECUTE FUNCTION connection_bots_of_bot_deleted();
 
 -- A change of a bot's value and of who answers for it is a row of
 -- org_changes, as every other change of the organization.

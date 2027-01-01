@@ -19,6 +19,8 @@ type Asks struct {
 	conns *Service
 	store CallStore
 	rules Rules
+	// flying are the calls under way, which Drain waits for.
+	flying inflight
 }
 
 // NewAsks answers the asks of conns' connections.
@@ -51,7 +53,7 @@ func (a *Asks) Get(ctx context.Context, org, person grn.GRN, id uuid.UUID) (Show
 	if person != who.Person && !slices.Contains(c.Askers, person) {
 		return Shown{}, ErrNoCall
 	}
-	return a.show(ctx, c, person, who)
+	return a.show(ctx, c, person, who, map[grn.GRN]string{})
 }
 
 // Press does what who answers for the bot pressed (ADR-0477 decision 9).
@@ -59,6 +61,7 @@ func (a *Asks) Get(ctx context.Context, org, person grn.GRN, id uuid.UUID) (Show
 // nothing and is answered with the call as it is.
 func (a *Asks) Press(ctx context.Context, org, person grn.GRN, id uuid.UUID, revision int, shown string,
 	press Press) (Shown, error) {
+	defer a.flying.begin()()
 	c, who, err := a.asked(ctx, org, id)
 	if err != nil {
 		return Shown{}, err
@@ -67,7 +70,7 @@ func (a *Asks) Press(ctx context.Context, org, person grn.GRN, id uuid.UUID, rev
 		return Shown{}, ErrNoCall
 	}
 	if c.Revision != revision || !slices.Contains(presses(c.State), press) {
-		return a.show(ctx, c, person, who)
+		return a.show(ctx, c, person, who, map[grn.GRN]string{})
 	}
 	if shown != c.Digest {
 		return Shown{}, ErrCallChanged
@@ -91,17 +94,27 @@ func (a *Asks) Press(ctx context.Context, org, person grn.GRN, id uuid.UUID, rev
 			to.State, to.Reason = CallEnded, refused
 		}
 	}
-	moved, err := a.store.Press(ctx, c, to)
+	// From the commit on, a request that is gone changes nothing of what
+	// is done: a row handed over is handed to the service.
+	if err := ctx.Err(); err != nil {
+		return Shown{}, err
+	}
+	kept, cancel := context.WithTimeout(context.WithoutCancel(ctx), keepWithin)
+	defer cancel()
+	moved, err := a.store.Press(kept, c, to)
 	if err != nil {
 		return Shown{}, err
 	}
-	if c, err = a.store.Get(ctx, org, id); err != nil {
+	if moved && to.State == CallHanding {
+		// The row as it was just written, and what was asked as it was
+		// just read and checked.
+		c.State, c.Reason, c.AnsweredBy = CallHanding, "", person
+		c.Revision, c.Handovers = c.Revision+1, c.Handovers+1
+		c = a.hand(ctx, c)
+	} else if c, err = a.store.Get(kept, org, id); err != nil {
 		return Shown{}, err
 	}
-	if moved && to.State == CallHanding {
-		c = a.hand(ctx, c)
-	}
-	return a.show(ctx, c, person, who)
+	return a.show(context.WithoutCancel(ctx), c, person, who, map[grn.GRN]string{})
 }
 
 // asked answers a call that was asked, and who answers for its bot now.
@@ -139,6 +152,8 @@ func (a *Asks) refusal(ctx context.Context, c Call) (Reason, error) {
 		Arguments: []byte(c.Contents.Arguments),
 	})
 	switch {
+	case errors.Is(err, ErrBotOff):
+		return ReasonBotGone, nil
 	case errors.Is(err, ErrBlocked):
 		return ReasonBlocked, nil
 	case errors.Is(err, ErrNotGiven), errors.Is(err, ErrReconnect), errors.Is(err, ErrNotFound):
@@ -155,6 +170,11 @@ func (a *Asks) refusal(ctx context.Context, c Call) (Reason, error) {
 // settles the row. It goes on where the request that began it is gone,
 // and answers no error: once handed over, the row says what is known.
 func (a *Asks) hand(ctx context.Context, c Call) Call {
+	// What was asked can be gone only where its sealed value would not
+	// open: nothing is sent, and the row ends unclear.
+	if c.Contents == nil {
+		return c
+	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), callWithin+keepWithin)
 	defer cancel()
 	answer, err := a.conns.callAs(ctx, c.Org, c.Connection, c.Number, c.Bot, c.Tool, []byte(c.Contents.Arguments))
@@ -219,17 +239,24 @@ func presses(state CallState) []Press {
 	}
 }
 
-// show is c as person may see it, where who answers for the bot.
-func (a *Asks) show(ctx context.Context, c Call, person grn.GRN, who Answerer) (Shown, error) {
+// show is c as person may see it, where who answers for the bot. names
+// keeps the names read, so that a page reads each once.
+func (a *Asks) show(ctx context.Context, c Call, person grn.GRN, who Answerer,
+	names map[grn.GRN]string) (Shown, error) {
 	out := Shown{Call: c, WaitsFor: who.Person, WaitsName: who.Name, Service: c.Provider}
 	if p, ok := a.conns.providers[c.Provider]; ok {
 		out.Service = p.DisplayName
 	}
 	if !c.AnsweredBy.IsZero() {
-		var err error
-		if out.AnsweredName, err = a.store.Name(ctx, c.Org, c.AnsweredBy); err != nil {
-			return Shown{}, err
+		name, read := names[c.AnsweredBy]
+		if !read {
+			var err error
+			if name, err = a.store.Name(ctx, c.Org, c.AnsweredBy); err != nil {
+				return Shown{}, err
+			}
+			names[c.AnsweredBy] = name
 		}
+		out.AnsweredName = name
 	}
 	// What the bot was answered is told to the bot alone.
 	out.Result.Answer, out.Result.Cut = "", false

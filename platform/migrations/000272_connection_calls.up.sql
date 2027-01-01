@@ -12,7 +12,28 @@
 -- the organization's space key in asked and answered.
 --
 -- What this does to stored rows: nothing; no row of inbox_rows changes.
+--
+-- The three tables it changes are locked first, in the order a chat's
+-- own writes take them, so that the two cannot wait for each other. A
+-- lock that is not had in 5 seconds is given up, and asked for again, 12
+-- times in all, as migration 000190 does.
 SET LOCAL lock_timeout = '5s';
+DO $$
+BEGIN
+    FOR v_try IN 1..12 LOOP
+        BEGIN
+            LOCK TABLE bot_chat_turns, bot_runs IN SHARE ROW EXCLUSIVE MODE;
+            LOCK TABLE inbox_rows IN ACCESS EXCLUSIVE MODE;
+            RETURN;
+        EXCEPTION WHEN lock_not_available THEN
+            IF v_try = 12 THEN
+                RAISE;
+            END IF;
+        END;
+        PERFORM pg_sleep(1);
+    END LOOP;
+END
+$$;
 
 CREATE TABLE connection_calls (
     id                uuid PRIMARY KEY,
@@ -53,7 +74,7 @@ CREATE TABLE connection_calls (
     asked_at          timestamptz NOT NULL DEFAULT now(),
     handed_at         timestamptz,
     ended_at          timestamptz,
-    UNIQUE (org_grn, bot_grn, connection, request_id),
+    UNIQUE (org_grn, bot_grn, request_id),
     FOREIGN KEY (org_grn, key_version) REFERENCES cowork_space_keys (owner_grn, version),
     CHECK (grn_org(bot_grn) = grn_id(org_grn)),
     CHECK (asked IS NULL OR (key_version IS NOT NULL AND octet_length(asked) >= 33
@@ -99,8 +120,9 @@ $$;
 CREATE TRIGGER connection_call_recorded AFTER INSERT OR UPDATE OF state ON connection_calls
     FOR EACH ROW EXECUTE FUNCTION connection_call_recorded();
 
--- A waiting call is canceled in the transaction that ends its work
--- (decision 11).
+-- A waiting call is canceled in the transaction that ends its work, and
+-- one asked that failed or is unclear is ended there, keeping what was
+-- not known of it (decision 11).
 
 -- The bot no longer has the connection: taken from it, disconnected, or
 -- the bot itself is gone. It is read at the commit, so that the two are
@@ -109,15 +131,16 @@ CREATE TRIGGER connection_call_recorded AFTER INSERT OR UPDATE OF state ON conne
 CREATE FUNCTION connection_calls_of_gift_canceled() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-    UPDATE connection_calls c SET state = 'canceled', revision = c.revision + 1, ended_at = now(),
-        reason = CASE WHEN EXISTS (
+    UPDATE connection_calls c SET revision = c.revision + 1, ended_at = now(),
+        state = CASE WHEN c.state = 'waiting' THEN 'canceled' ELSE 'ended' END,
+        reason = CASE WHEN c.state <> 'waiting' THEN c.reason WHEN EXISTS (
             SELECT 1 FROM bots b WHERE b.org_grn = c.org_grn AND b.grn = c.bot_grn
             UNION ALL SELECT 1 FROM placed_bots b WHERE b.org_grn = c.org_grn AND b.grn = c.bot_grn
             UNION ALL SELECT 1 FROM registered_bots b
                 WHERE b.org_grn = c.org_grn AND b.grn = c.bot_grn AND b.state = 'active'
         ) THEN 'connection_gone' ELSE 'bot_gone' END
     WHERE c.org_grn = OLD.org_grn AND c.bot_grn = OLD.bot_grn AND c.connection = OLD.name
-      AND c.state = 'waiting'
+      AND c.state IN ('waiting', 'failed', 'unclear') AND c.ended_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM connection_bots g
           WHERE g.org_grn = OLD.org_grn AND g.name = OLD.name AND g.bot_grn = OLD.bot_grn);
     RETURN NULL;
@@ -130,8 +153,10 @@ CREATE CONSTRAINT TRIGGER connection_calls_of_gift_canceled AFTER DELETE ON conn
 CREATE FUNCTION connection_calls_of_run_canceled() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-    UPDATE connection_calls SET state = 'canceled', reason = 'stopped', revision = revision + 1, ended_at = now()
-    WHERE run_id = NEW.id AND state = 'waiting';
+    UPDATE connection_calls SET revision = revision + 1, ended_at = now(),
+        state = CASE WHEN state = 'waiting' THEN 'canceled' ELSE 'ended' END,
+        reason = CASE WHEN state = 'waiting' THEN 'stopped' ELSE reason END
+    WHERE run_id = NEW.id AND state IN ('waiting', 'failed', 'unclear') AND ended_at IS NULL;
     RETURN NULL;
 END
 $$;
@@ -143,8 +168,10 @@ CREATE TRIGGER connection_calls_of_run_canceled AFTER UPDATE OF stop_at ON bot_r
 CREATE FUNCTION connection_calls_of_turn_canceled() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-    UPDATE connection_calls SET state = 'canceled', reason = 'chat_deleted', revision = revision + 1, ended_at = now()
-    WHERE turn_id = OLD.id AND state = 'waiting';
+    UPDATE connection_calls SET revision = revision + 1, ended_at = now(),
+        state = CASE WHEN state = 'waiting' THEN 'canceled' ELSE 'ended' END,
+        reason = CASE WHEN state = 'waiting' THEN 'chat_deleted' ELSE reason END
+    WHERE turn_id = OLD.id AND state IN ('waiting', 'failed', 'unclear') AND ended_at IS NULL;
     RETURN NULL;
 END
 $$;
@@ -160,3 +187,40 @@ ALTER TABLE inbox_rows ADD CONSTRAINT inbox_rows_of_check CHECK (
     OR (kind = 'request' AND of_type = 'call' AND task_id IS NULL)) NOT VALID;
 ALTER TABLE inbox_rows VALIDATE CONSTRAINT inbox_rows_of_check;
 CREATE UNIQUE INDEX inbox_rows_of_call ON inbox_rows (owner_grn, of_id) WHERE of_type = 'call';
+
+-- Who answers for the bot has the open asks in their Inbox, however they
+-- came to answer. The bot's lock keeps an ask being written from being
+-- missed (connection_calls.sql LockAsksOf).
+CREATE FUNCTION connection_calls_of_answerer_moved() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' AND OLD.person_grn = NEW.person_grn THEN
+        RETURN NULL;
+    END IF;
+    PERFORM pg_advisory_xact_lock(hashtextextended('connection_calls ' || NEW.bot_grn, 0));
+    INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
+    SELECT NEW.person_grn, c.org_grn, 'request', c.bot_grn, 'call', c.id FROM connection_calls c
+    WHERE c.org_grn = NEW.org_grn AND c.bot_grn = NEW.bot_grn AND c.was_asked
+      AND c.state IN ('waiting', 'handing', 'failed', 'unclear') AND c.ended_at IS NULL
+      -- A registration's owner answers, whatever this row says.
+      AND NOT EXISTS (SELECT 1 FROM registered_bots r WHERE r.grn = NEW.bot_grn AND r.state = 'active')
+    ON CONFLICT (owner_grn, of_id) WHERE of_type = 'call' DO UPDATE
+        SET done_at = NULL, read_at = NULL, later = NULL;
+    RETURN NULL;
+END
+$$;
+CREATE TRIGGER connection_calls_of_answerer_moved AFTER INSERT OR UPDATE OF person_grn ON bot_answerers
+    FOR EACH ROW EXECUTE FUNCTION connection_calls_of_answerer_moved();
+
+-- A row put away while its call was with the service comes back where
+-- the call waits for a press after all.
+CREATE FUNCTION connection_calls_shown_again() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE inbox_rows SET done_at = NULL WHERE of_type = 'call' AND of_id = NEW.id;
+    RETURN NULL;
+END
+$$;
+CREATE TRIGGER connection_calls_shown_again AFTER UPDATE OF state ON connection_calls
+    FOR EACH ROW WHEN (NEW.was_asked AND OLD.state = 'handing' AND NEW.state IN ('failed', 'unclear'))
+    EXECUTE FUNCTION connection_calls_shown_again();

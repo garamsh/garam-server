@@ -29,7 +29,11 @@ var (
 		"the arguments are over 64 KiB", nil)
 	ErrArguments = errorx.New(errorx.KindInvalidArgument, "the arguments are a JSON object")
 	ErrNoTool    = errorx.New(errorx.KindNotFound, "the connection has no such tool")
-	ErrNobody    = errorx.NewWithCode(errorx.KindFailedPrecondition, "connection.nobody_answers",
+	ErrBotOff    = errorx.New(errorx.KindFailedPrecondition, "connection: the bot is switched off")
+	// ErrJudgedStale is a call whose bot was set otherwise while it was
+	// judged, every time it was judged.
+	ErrJudgedStale = errorx.New(errorx.KindAborted, "what was decided of this call changed: send it again")
+	ErrNobody      = errorx.NewWithCode(errorx.KindFailedPrecondition, "connection.nobody_answers",
 		"nobody answers for this bot, so nothing can be asked", nil)
 	ErrTooManyAsks = errorx.NewWithCode(errorx.KindFailedPrecondition, "connection.too_many_asks",
 		"the bot has 20 asks open; wait for an answer", nil)
@@ -125,9 +129,17 @@ func (s *Service) decide(ctx context.Context, rules Rules, asks openAsks, a aske
 	return out, nil
 }
 
-// permitted is the part of decide that a press asks again: what the bot
-// was given, the rules, the connection and the arguments.
+// permitted is the part of decide that a press asks again: that the bot
+// is switched on, what it was given, the rules, the connection and the
+// arguments.
 func (s *Service) permitted(ctx context.Context, rules Rules, a asked) (Record, error) {
+	off, err := s.switchedOff(ctx, a.Org, a.Bot)
+	if err != nil {
+		return Record{}, err
+	}
+	if off {
+		return Record{}, ErrBotOff
+	}
 	given, err := s.store.Given(ctx, a.Org, a.Connection, a.Bot)
 	if err != nil {
 		return Record{}, err

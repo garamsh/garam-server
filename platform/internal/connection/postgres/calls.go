@@ -90,6 +90,7 @@ func (s *Calls) Add(ctx context.Context, c connection.Call, answerer grn.GRN) (c
 	if err != nil {
 		return connection.Call{}, false, err
 	}
+	added := c
 	err = s.keys.WithSpaceKeys(ctx, "add a connection call", func(tx pgx.Tx, keys seal.Keys) error {
 		q := db.New(tx)
 		sealed, err := sealedtext.Seal(ctx, keys, at(c, connection.ColumnCallAsked), string(contents))
@@ -100,12 +101,21 @@ func (s *Calls) Add(ctx context.Context, c connection.Call, answerer grn.GRN) (c
 		if err != nil {
 			return err
 		}
-		_, err = q.LockGift(ctx, db.LockGiftParams{OrgGrn: c.Org.String(), Name: c.Connection, BotGrn: c.Bot.String()})
+		value, err := q.LockGift(ctx, db.LockGiftParams{OrgGrn: c.Org.String(), Name: c.Connection, BotGrn: c.Bot.String()})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return connection.ErrNotGiven
 		}
 		if err != nil {
 			return err
+		}
+		// What was judged is what the locked row says, or it is judged
+		// again.
+		judged := connection.ValueAllow
+		if !answerer.IsZero() {
+			judged = connection.ValueAsk
+		}
+		if connection.Value(value) != judged {
+			return connection.ErrJudgedStale
 		}
 		if !answerer.IsZero() {
 			if err := q.LockAsksOf(ctx, c.Bot.String()); err != nil {
@@ -118,17 +128,28 @@ func (s *Calls) Add(ctx context.Context, c connection.Call, answerer grn.GRN) (c
 			if open >= connection.MaxOpenAsks {
 				return connection.ErrTooManyAsks
 			}
+			// Read under the bot's lock, which a naming of another waits
+			// for, so the row goes to who answers at the commit.
+			now, _, err := answererOf(ctx, tx, q, c.Org, c.Bot)
+			if err != nil {
+				return err
+			}
+			if now != answerer {
+				return connection.ErrJudgedStale
+			}
 		}
-		if err := q.AddCall(ctx, db.AddCallParams{
+		askedAt, err := q.AddCall(ctx, db.AddCallParams{
 			ID: uid(c.ID), OrgGrn: c.Org.String(), BotGrn: c.Bot.String(), Connection: c.Connection,
 			Provider: c.Provider, ConnectionNumber: int64(c.Number), Tool: c.Tool, RunID: uid(c.Run),
 			TurnID: pgtype.UUID{Bytes: run.Turn, Valid: run.Turn != uuid.Nil}, RequestID: uid(c.Request),
 			Askers: texts(run.Askers), WasAsked: c.Asked, State: string(c.State),
 			Handovers: int32(c.Handovers), //nolint:gosec // 0 or 1
 			Digest:    c.Digest, Asked: sealed.Sealed, KeyVersion: pgtype.Int4{Int32: sealed.Version, Valid: true},
-		}); err != nil {
+		})
+		if err != nil {
 			return err
 		}
+		added.Turn, added.Askers, added.AskedAt = run.Turn, run.Askers, askedAt.Time
 		if answerer.IsZero() {
 			return nil
 		}
@@ -136,21 +157,21 @@ func (s *Calls) Add(ctx context.Context, c connection.Call, answerer grn.GRN) (c
 			Link: c.Bot.String(), OfID: uid(c.ID)})
 	})
 	var taken *pgconn.PgError
-	if errors.As(err, &taken) && taken.ConstraintName == "connection_calls_org_grn_bot_grn_connection_request_id_key" {
-		had, found, err := s.ByRequest(ctx, c.Org, c.Bot, c.Connection, c.Request)
+	if errors.As(err, &taken) && taken.ConstraintName == "connection_calls_org_grn_bot_grn_request_id_key" {
+		had, found, err := s.ByRequest(ctx, c.Org, c.Bot, c.Request)
 		if err == nil && !found {
 			err = connection.ErrRequestReused
 		}
 		return had, false, err
 	}
-	if errors.Is(err, botrun.ErrOver) || errors.Is(err, connection.ErrTooManyAsks) || errors.Is(err, connection.ErrNotGiven) {
+	if errors.Is(err, botrun.ErrOver) || errors.Is(err, connection.ErrTooManyAsks) || errors.Is(err, connection.ErrNotGiven) ||
+		errors.Is(err, connection.ErrJudgedStale) {
 		return connection.Call{}, false, err
 	}
 	if err != nil {
 		return connection.Call{}, false, pgxerr.Classify(err, "add a connection call", nil, nil)
 	}
-	added, err := s.Get(ctx, c.Org, c.ID)
-	return added, true, err
+	return added, true, nil
 }
 
 // Get implements connection.CallStore.
@@ -161,15 +182,41 @@ func (s *Calls) Get(ctx context.Context, org grn.GRN, id uuid.UUID) (connection.
 }
 
 // ByRequest implements connection.CallStore.
-func (s *Calls) ByRequest(ctx context.Context, org, bot grn.GRN, name string, request uuid.UUID) (connection.Call, bool, error) {
+func (s *Calls) ByRequest(ctx context.Context, org, bot grn.GRN, request uuid.UUID) (connection.Call, bool, error) {
 	c, err := s.one(ctx, func(q *db.Queries) (db.ConnectionCall, error) {
-		return q.CallOfRequest(ctx, db.CallOfRequestParams{OrgGrn: org.String(), BotGrn: bot.String(),
-			Connection: name, RequestID: uid(request)})
+		return q.CallOfRequest(ctx, db.CallOfRequestParams{OrgGrn: org.String(), BotGrn: bot.String(), RequestID: uid(request)})
 	})
 	if errors.Is(err, connection.ErrNoCall) {
 		return connection.Call{}, false, nil
 	}
 	return c, err == nil, err
+}
+
+// Calls implements connection.CallStore.
+func (s *Calls) Calls(ctx context.Context, org grn.GRN, ids []uuid.UUID) (map[uuid.UUID]connection.Call, error) {
+	out := make(map[uuid.UUID]connection.Call, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	wanted := make([]pgtype.UUID, len(ids))
+	for i, id := range ids {
+		wanted[i] = uid(id)
+	}
+	err := s.keys.WithSpaceKeys(ctx, "read connection calls", func(tx pgx.Tx, keys seal.Keys) error {
+		rows, err := db.New(tx).GetCalls(ctx, db.GetCallsParams{OrgGrn: org.String(), Ids: wanted})
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			c, err := opened(ctx, keys, row)
+			if err != nil {
+				return err
+			}
+			out[c.ID] = c
+		}
+		return nil
+	})
+	return out, pgxerr.Classify(err, "read connection calls", nil, nil)
 }
 
 // one reads a row and opens what it keeps sealed.
@@ -425,18 +472,24 @@ func (s *Calls) Read(ctx context.Context, c connection.Call) error {
 	return pgxerr.Classify(err, "record a connection read", nil, nil)
 }
 
-// Sweep implements connection.CallStore.
+// Sweep implements connection.CallStore. One step that fails leaves the
+// others their turn.
 func (s *Calls) Sweep(ctx context.Context) error {
 	q := db.New(s.pool)
-	if _, err := q.SweepHanding(ctx, interval(connection.HandingFor)); err != nil {
-		return pgxerr.Classify(err, "sweep calls handed over", nil, nil)
+	var failed []error
+	for _, step := range []struct {
+		what string
+		run  func(context.Context, pgtype.Interval) (int64, error)
+		age  time.Duration
+	}{
+		{"sweep calls handed over", q.SweepHanding, connection.HandingFor},
+		{"lapse asks", q.SweepWaiting, connection.AskLapses},
+		{"end unsettled calls", q.SweepUnsettled, connection.AskLapses},
+		{"delete what calls said", q.SweepContents, connection.ContentsKept},
+	} {
+		if _, err := step.run(ctx, interval(step.age)); err != nil {
+			failed = append(failed, pgxerr.Classify(err, step.what, nil, nil))
+		}
 	}
-	if _, err := q.SweepWaiting(ctx, interval(connection.AskLapses)); err != nil {
-		return pgxerr.Classify(err, "lapse asks", nil, nil)
-	}
-	if _, err := q.SweepUnsettled(ctx, interval(connection.AskLapses)); err != nil {
-		return pgxerr.Classify(err, "end unsettled calls", nil, nil)
-	}
-	_, err := q.SweepContents(ctx, interval(connection.ContentsKept))
-	return pgxerr.Classify(err, "delete what calls said", nil, nil)
+	return errors.Join(failed...)
 }

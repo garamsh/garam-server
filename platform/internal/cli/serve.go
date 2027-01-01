@@ -366,6 +366,10 @@ func serveAPI(cmd *cobra.Command) error {
 	if err := fence.RegisterMetrics(obs.registry); err != nil {
 		return err
 	}
+	seats := seatpg.New(pool, documents)
+	if connections != nil {
+		seats.WithSameService(connections.SameServiceAs)
+	}
 	srv := api.NewServer(
 		userpg.New(pool),
 		orgpg.New(pool).WithKeys(documents),
@@ -406,7 +410,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithBotUsage(bots).
 		WithTrustPolicies(bots).
 		WithRegistrations(registrationpg.New(pool, documents)).
-		WithSeats(seatpg.New(pool, documents)).
+		WithSeats(seats).
 		WithBotRecords(botrecordpg.New(pool), bots).
 		WithWebhooks(api.Webhooks{Store: hooks, Rates: webhook.NewRates(time.Now), Console: console, Unopened: unopened.Inc}).
 		WithProducts(productpg.New(pool)).
@@ -560,7 +564,7 @@ func serveAPI(cmd *cobra.Command) error {
 	addr := envOr(envHTTPAddr, ":8080")
 	httpSrv := apiServer(addr, live.wire(srv, obs.apiHandler(srv, mailEvents), obs))
 	obs.logger.Info("serving api", slog.String("addr", addr))
-	return obs.serveHTTP(ctx, shutdownGrace, httpSrv, httpSrv.ListenAndServe)
+	return obs.serveThenDrain(ctx, httpSrv, httpSrv.ListenAndServe, asks.Drain, appconn.DrainWithin)
 }
 
 // pluginService answers the workspace plugins an organization's bot can

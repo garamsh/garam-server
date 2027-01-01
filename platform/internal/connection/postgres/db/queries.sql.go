@@ -11,12 +11,13 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const addCall = `-- name: AddCall :exec
+const addCall = `-- name: AddCall :one
 INSERT INTO connection_calls (id, org_grn, bot_grn, connection, provider, connection_number, tool, run_id,
     turn_id, request_id, askers, was_asked, state, handovers, digest, asked, key_version, handed_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
     $9, $10, $11, $12, $13::text, $14, $15, $16, $17,
     CASE WHEN $13::text = 'handing' THEN now() END)
+RETURNING asked_at
 `
 
 type AddCallParams struct {
@@ -39,8 +40,8 @@ type AddCallParams struct {
 	KeyVersion       pgtype.Int4
 }
 
-func (q *Queries) AddCall(ctx context.Context, arg AddCallParams) error {
-	_, err := q.db.Exec(ctx, addCall,
+func (q *Queries) AddCall(ctx context.Context, arg AddCallParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, addCall,
 		arg.ID,
 		arg.OrgGrn,
 		arg.BotGrn,
@@ -59,7 +60,9 @@ func (q *Queries) AddCall(ctx context.Context, arg AddCallParams) error {
 		arg.Asked,
 		arg.KeyVersion,
 	)
-	return err
+	var asked_at pgtype.Timestamptz
+	err := row.Scan(&asked_at)
+	return asked_at, err
 }
 
 const addCallInboxRow = `-- name: AddCallInboxRow :exec
@@ -145,23 +148,17 @@ func (q *Queries) BoundLockWait(ctx context.Context, wait string) error {
 
 const callOfRequest = `-- name: CallOfRequest :one
 SELECT id, org_grn, bot_grn, connection, provider, connection_number, tool, run_id, turn_id, request_id, askers, was_asked, state, reason, revision, handovers, digest, answered_by, allowed_by, asked, answered, key_version, asked_at, handed_at, ended_at FROM connection_calls
-WHERE org_grn = $1 AND bot_grn = $2 AND connection = $3 AND request_id = $4
+WHERE org_grn = $1 AND bot_grn = $2 AND request_id = $3
 `
 
 type CallOfRequestParams struct {
-	OrgGrn     string
-	BotGrn     string
-	Connection string
-	RequestID  pgtype.UUID
+	OrgGrn    string
+	BotGrn    string
+	RequestID pgtype.UUID
 }
 
 func (q *Queries) CallOfRequest(ctx context.Context, arg CallOfRequestParams) (ConnectionCall, error) {
-	row := q.db.QueryRow(ctx, callOfRequest,
-		arg.OrgGrn,
-		arg.BotGrn,
-		arg.Connection,
-		arg.RequestID,
-	)
+	row := q.db.QueryRow(ctx, callOfRequest, arg.OrgGrn, arg.BotGrn, arg.RequestID)
 	var i ConnectionCall
 	err := row.Scan(
 		&i.ID,
@@ -438,6 +435,61 @@ func (q *Queries) GetCall(ctx context.Context, arg GetCallParams) (ConnectionCal
 		&i.EndedAt,
 	)
 	return i, err
+}
+
+const getCalls = `-- name: GetCalls :many
+SELECT id, org_grn, bot_grn, connection, provider, connection_number, tool, run_id, turn_id, request_id, askers, was_asked, state, reason, revision, handovers, digest, answered_by, allowed_by, asked, answered, key_version, asked_at, handed_at, ended_at FROM connection_calls WHERE org_grn = $1 AND id = ANY($2::uuid[])
+`
+
+type GetCallsParams struct {
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+func (q *Queries) GetCalls(ctx context.Context, arg GetCallsParams) ([]ConnectionCall, error) {
+	rows, err := q.db.Query(ctx, getCalls, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ConnectionCall
+	for rows.Next() {
+		var i ConnectionCall
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgGrn,
+			&i.BotGrn,
+			&i.Connection,
+			&i.Provider,
+			&i.ConnectionNumber,
+			&i.Tool,
+			&i.RunID,
+			&i.TurnID,
+			&i.RequestID,
+			&i.Askers,
+			&i.WasAsked,
+			&i.State,
+			&i.Reason,
+			&i.Revision,
+			&i.Handovers,
+			&i.Digest,
+			&i.AnsweredBy,
+			&i.AllowedBy,
+			&i.Asked,
+			&i.Answered,
+			&i.KeyVersion,
+			&i.AskedAt,
+			&i.HandedAt,
+			&i.EndedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getConnection = `-- name: GetConnection :one
@@ -1395,7 +1447,9 @@ func (q *Queries) OrgHoldsBot(ctx context.Context, arg OrgHoldsBotParams) (bool,
 }
 
 const pressCall = `-- name: PressCall :execrows
-UPDATE connection_calls c SET state = $1::text, reason = $2, revision = c.revision + 1,
+UPDATE connection_calls c SET state = $1::text, revision = c.revision + 1,
+    -- A press that gives no reason keeps what was not known.
+    reason = CASE WHEN $1::text IN ('denied', 'ended') THEN coalesce($2, c.reason) ELSE $2 END,
     answered_by = $3::text,
     allowed_by = CASE WHEN $1::text = 'handing' THEN $3::text ELSE c.allowed_by END,
     handovers = c.handovers + CASE WHEN $1::text = 'handing' THEN 1 ELSE 0 END,
@@ -1653,7 +1707,7 @@ func (q *Queries) SweepContents(ctx context.Context, older pgtype.Interval) (int
 const sweepHanding = `-- name: SweepHanding :execrows
 UPDATE connection_calls SET state = 'unclear', reason = 'no_answer', revision = revision + 1,
     ended_at = CASE WHEN NOT was_asked THEN now() END
-WHERE state = 'handing' AND handed_at < now() - $1::interval
+WHERE state = 'handing' AND ended_at IS NULL AND handed_at < now() - $1::interval
 `
 
 func (q *Queries) SweepHanding(ctx context.Context, older pgtype.Interval) (int64, error) {

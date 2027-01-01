@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"log/slog"
 
 	"github.com/google/uuid"
@@ -48,11 +49,12 @@ type Request struct {
 // answers the call as it stands and makes none. Once a call was handed
 // over no error is answered.
 func (c *Calls) Make(ctx context.Context, r Request) (Call, error) {
+	defer c.flying.begin()()
 	run, err := c.store.Run(ctx, r.Org, r.Bot, r.Run)
 	if err != nil {
 		return Call{}, err
 	}
-	had, found, err := c.store.ByRequest(ctx, r.Org, r.Bot, r.Connection, r.ID)
+	had, found, err := c.store.ByRequest(ctx, r.Org, r.Bot, r.ID)
 	if err != nil {
 		return Call{}, err
 	}
@@ -63,6 +65,20 @@ func (c *Calls) Make(ctx context.Context, r Request) (Call, error) {
 	if err != nil {
 		return Call{}, err
 	}
+	for judged := 1; ; judged++ {
+		out, err := c.judged(ctx, run, owner, r)
+		if !errors.Is(err, ErrJudgedStale) || judged == judgements {
+			return out, err
+		}
+	}
+}
+
+// judgements is how often a call is judged again where its bot is set
+// otherwise meanwhile.
+const judgements = 3
+
+// judged decides one call as things stand and does what was decided.
+func (c *Calls) judged(ctx context.Context, run CallRun, owner grn.GRN, r Request) (Call, error) {
 	d, err := c.conns.decide(ctx, c.rules, c.store, asked{
 		Org: r.Org, Bot: r.Bot, Owner: owner, Connection: r.Connection, Tool: r.Tool, Arguments: r.Arguments,
 	})
@@ -87,7 +103,14 @@ func (c *Calls) Make(ctx context.Context, r Request) (Call, error) {
 	if d.Verdict == verdictAsk {
 		call.State, call.Handovers, call.Asked, answerer = CallWaiting, 0, true, d.Answerer
 	}
-	row, made, err := c.store.Add(ctx, call, answerer)
+	// As at a press: the commit and what follows it do not end with the
+	// request.
+	if err := ctx.Err(); err != nil {
+		return Call{}, err
+	}
+	kept, cancel := context.WithTimeout(context.WithoutCancel(ctx), keepWithin)
+	defer cancel()
+	row, made, err := c.store.Add(kept, call, answerer)
 	if err != nil {
 		return Call{}, err
 	}
@@ -141,7 +164,7 @@ func (c *Calls) read(ctx context.Context, call Call, arguments json.RawMessage) 
 
 // again answers a call that was sent once more.
 func (c *Calls) again(ctx context.Context, run CallRun, had Call, r Request) (Call, error) {
-	if had.Run != run.ID || !sameRequest(had, r.Tool, r.Arguments) {
+	if had.Run != run.ID || !sameRequest(had, r.Connection, r.Tool, r.Arguments) {
 		return Call{}, ErrRequestReused
 	}
 	return c.answer(ctx, had), nil

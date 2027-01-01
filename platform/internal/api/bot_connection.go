@@ -6,6 +6,7 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -26,17 +27,22 @@ const (
 var errBotSettingByPerson = errorx.New(errorx.KindPermissionDenied, "only a person sets what a bot is given")
 
 // botSetting admits a person who may configure the bot: what the routes
-// of a bot's connections and answerer take. No bot's token does.
+// of a bot's connections and answerer take. No bot's token does, and
+// what changes a setting takes a session held by hand.
 func (s *Server) botSetting(r *http.Request, orgSlug apigen.Org, botSlug apigen.BotSlug) (bot, person grn.GRN, err error) {
 	if s.connections == nil {
 		return grn.GRN{}, grn.GRN{}, connection.ErrNotConfigured
 	}
-	u, err := s.currentUser(r)
+	var u *user.User
+	if r.Method == http.MethodGet {
+		if u, err = s.currentUser(r); err == nil && !u.InPerson() {
+			err = errBotSettingByPerson
+		}
+	} else {
+		u, err = s.byHand(r, errBotSettingByPerson)
+	}
 	if err != nil {
 		return grn.GRN{}, grn.GRN{}, err
-	}
-	if !u.InPerson() {
-		return grn.GRN{}, grn.GRN{}, errBotSettingByPerson
 	}
 	bot = botGRN(orgSlug, botSlug)
 	if err := s.authorizeOn(r, orgGRN(orgSlug), bot, u, org.ActionBotConfigure); err != nil {

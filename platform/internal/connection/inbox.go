@@ -2,7 +2,7 @@ package connection
 
 import (
 	"context"
-	"errors"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -54,17 +54,31 @@ func (a *Asks) Inbox(ctx context.Context, org, person grn.GRN, l InboxListing) (
 // Asking answers each of person's rows with its call as Get would answer
 // it to them.
 func (a *Asks) Asking(ctx context.Context, org, person grn.GRN, rows []InboxRow) ([]Asking, error) {
+	ids := make([]uuid.UUID, len(rows))
+	for i, row := range rows {
+		ids[i] = row.Call
+	}
+	read, err := a.readAsked(ctx, org, ids)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]Asking, len(rows))
 	for i, row := range rows {
 		out[i].InboxRow = row
-		shown, err := a.Get(ctx, org, person, row.Call)
-		switch {
-		case errors.Is(err, ErrNoCall):
-		case err != nil:
-			return nil, err
-		default:
-			out[i].Shown = &shown
+		c, there := read.calls[row.Call]
+		if !there {
+			continue
 		}
+		// As Get: to who answers, and to who asked.
+		who := read.answerers[c.Bot]
+		if person != who.Person && !slices.Contains(c.Askers, person) {
+			continue
+		}
+		shown, err := a.show(ctx, c, person, who, read.names)
+		if err != nil {
+			return nil, err
+		}
+		out[i].Shown = &shown
 	}
 	return out, nil
 }
@@ -76,23 +90,51 @@ func (a *Asks) Yours(ctx context.Context, org, person grn.GRN) ([]InboxRow, erro
 	if err != nil {
 		return nil, err
 	}
-	answers := map[grn.GRN]bool{}
+	var bots []grn.GRN
+	for _, row := range open {
+		if !slices.Contains(bots, row.Bot) {
+			bots = append(bots, row.Bot)
+		}
+	}
+	answerers, err := a.conns.store.Answerers(ctx, org, bots)
+	if err != nil {
+		return nil, err
+	}
 	var out []InboxRow
 	for _, row := range open {
-		theirs, asked := answers[row.Bot]
-		if !asked {
-			who, err := a.conns.store.Answerer(ctx, org, row.Bot)
-			if err != nil {
-				return nil, err
-			}
-			theirs = who.Person == person
-			answers[row.Bot] = theirs
-		}
-		if theirs {
+		if answerers[row.Bot].Person == person {
 			out = append(out, row)
 		}
 	}
 	return out, nil
+}
+
+// askedCalls are asked calls read at once, who answers for their bots,
+// and the names already read.
+type askedCalls struct {
+	calls     map[uuid.UUID]Call
+	answerers map[grn.GRN]Answerer
+	names     map[grn.GRN]string
+}
+
+// readAsked reads those of ids that were asked, in one go.
+func (a *Asks) readAsked(ctx context.Context, org grn.GRN, ids []uuid.UUID) (askedCalls, error) {
+	out := askedCalls{names: map[grn.GRN]string{}}
+	calls, err := a.store.Calls(ctx, org, ids)
+	if err != nil {
+		return out, err
+	}
+	var bots []grn.GRN
+	for id, c := range calls {
+		if !c.Asked {
+			delete(calls, id)
+		} else if !slices.Contains(bots, c.Bot) {
+			bots = append(bots, c.Bot)
+		}
+	}
+	out.calls = calls
+	out.answerers, err = a.conns.store.Answerers(ctx, org, bots)
+	return out, err
 }
 
 // CallLink is what the Inbox's row of a call opens: the call, as a place

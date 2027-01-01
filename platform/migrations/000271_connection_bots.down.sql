@@ -1,3 +1,13 @@
+-- What this loses: who was given which connection, and which of them
+-- waits for a press. A bot a connection was taken from is given tokens
+-- of it again by the list alone, and one set to `ask` asks nothing.
+SET LOCAL lock_timeout = '5s';
+
+DROP TRIGGER connection_bots_of_bot_deleted ON bots;
+DROP TRIGGER connection_bots_of_declaration_gone ON bot_declarations;
+DROP FUNCTION connection_bots_of_bot_deleted();
+DROP FUNCTION connection_bots_of_declaration_gone();
+
 DROP TRIGGER org_change_of_row ON bot_answerers;
 DROP TRIGGER org_change_of_row ON connection_bots;
 

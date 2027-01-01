@@ -60,7 +60,8 @@ func (w *callsWorld) http(t *testing.T) *coworkHTTP {
 		WithChatCards(chatpg.NewCards(documentpg.New(p, yjsEngine(t), spaceKeys(t)))).
 		WithCowork(documentpg.New(p, yjsEngine(t), spaceKeys(t))).
 		WithTasks(taskpg.New(keySpace(t, p).Scoped(seal.Tasks))).
-		WithConnectionAsks(connection.NewAsks(w.service, w.store, w.rules))
+		WithConnectionAsks(connection.NewAsks(w.service, w.store, w.rules)).
+		WithConnections(w.service)
 	h.server = httptest.NewServer(apigen.HandlerWithOptions(server, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
 	}))

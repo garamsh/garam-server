@@ -172,16 +172,21 @@ type CallStore interface {
 	Run(ctx context.Context, org, bot grn.GRN, run uuid.UUID) (CallRun, error)
 	// Owner is the owner of a registered bot, and zero for another.
 	Owner(ctx context.Context, org, bot grn.GRN) (grn.GRN, error)
-	// ByRequest answers the row the bot's key made, and false where none
-	// did.
-	ByRequest(ctx context.Context, org, bot grn.GRN, connection string, request uuid.UUID) (Call, bool, error)
+	// ByRequest answers the row the bot's key made, whatever connection
+	// it was of, and false where none did.
+	ByRequest(ctx context.Context, org, bot grn.GRN, request uuid.UUID) (Call, bool, error)
 	// Add writes the row c, handed over or waiting, while its run
 	// stands. A waiting one is written with the row of the Inbox of
 	// answerer, in one transaction, and within MaxOpenAsks. Where the
 	// key already made a row, that row is answered and made is false.
+	// It is ErrJudgedStale where the bot's value or who answers is no
+	// longer what c was judged by. The row answered is the one written,
+	// read back from nowhere.
 	Add(ctx context.Context, c Call, answerer grn.GRN) (_ Call, made bool, _ error)
 	// Get answers the call, or ErrNoCall.
 	Get(ctx context.Context, org grn.GRN, id uuid.UUID) (Call, error)
+	// Calls is Get of each of ids, without those that are not there.
+	Calls(ctx context.Context, org grn.GRN, ids []uuid.UUID) (map[uuid.UUID]Call, error)
 	// Press moves c where it still stands at c's revision, and, to hand
 	// it over, the bot still has the connection. False is that neither
 	// held and nothing was written.
@@ -227,6 +232,7 @@ func digest(c Call) string {
 
 // sameRequest reports whether a call sent again is the one c was made
 // by. Arguments that were deleted match nothing.
-func sameRequest(c Call, tool string, arguments json.RawMessage) bool {
-	return c.Tool == tool && c.Contents != nil && c.Contents.Arguments == string(arguments)
+func sameRequest(c Call, connection, tool string, arguments json.RawMessage) bool {
+	return c.Connection == connection && c.Tool == tool && c.Contents != nil &&
+		c.Contents.Arguments == string(arguments)
 }

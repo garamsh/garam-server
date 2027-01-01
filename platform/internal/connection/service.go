@@ -462,7 +462,29 @@ func (s *Service) AccessTokenFor(ctx context.Context, org grn.GRN, name string, 
 	if !given {
 		return Token{}, ErrNotAllowed
 	}
+	off, err := s.switchedOff(ctx, org, bot)
+	if err != nil {
+		return Token{}, err
+	}
+	if off {
+		return Token{}, ErrNotAllowed
+	}
 	return s.tokenFor(ctx, r, "")
+}
+
+// switchedOff reports whether bot is switched off (ADR-0368), and is
+// ErrNotConfigured where nothing reads the switches.
+func (s *Service) switchedOff(ctx context.Context, org, bot grn.GRN) (bool, error) {
+	if s.switches == nil {
+		return false, ErrNotConfigured
+	}
+	return s.switches.SwitchedOff(ctx, org, bot)
+}
+
+// SameServiceAs are the providers that are the service of provider by
+// another way.
+func (s *Service) SameServiceAs(provider string) []string {
+	return s.sameServiceAs(provider)
 }
 
 // Allows reports whether r's allow list lets bot use it.

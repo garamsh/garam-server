@@ -8,8 +8,10 @@ import (
 	"github.com/google/uuid"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -27,14 +29,31 @@ func (s *Server) WithConnectionAsks(asks *connection.Asks) *Server {
 	return s
 }
 
-// asksCall admits a member in person.
+// errByHand refuses a session a person does not sit at: a command line
+// one is read by whatever has their shell, a bot among them.
+var errByHand = errorx.New(errorx.KindPermissionDenied, "do this in a browser or in garam's app")
+
+// byHand admits a person in person whose session is a browser's, or an
+// app's, which is bound to a key. A CLI's is neither.
+func (s *Server) byHand(r *http.Request, notInPerson error) (*user.User, error) {
+	current, err := s.currentSession(r)
+	if err != nil {
+		return nil, err
+	}
+	if !current.user.InPerson() {
+		return nil, notInPerson
+	}
+	if current.session.Kind != authn.SessionBrowser && current.session.Key == "" {
+		return nil, errByHand
+	}
+	return current.user, nil
+}
+
+// asksCall admits a member by hand.
 func (s *Server) asksCall(r *http.Request, orgSlug apigen.Org) (grn.GRN, error) {
-	u, err := s.currentUser(r)
+	u, err := s.byHand(r, errCallByPerson)
 	if err != nil {
 		return grn.GRN{}, err
-	}
-	if !u.InPerson() {
-		return grn.GRN{}, errCallByPerson
 	}
 	if err := s.authorize(r, orgGRN(orgSlug), u, org.ActionOrgRead); err != nil {
 		return grn.GRN{}, err

@@ -43,13 +43,21 @@ func (a *Asks) Cards(ctx context.Context, org, person grn.GRN, l CardListing) ([
 	if err != nil {
 		return nil, err
 	}
+	ids := make([]uuid.UUID, len(turns))
+	for i, turn := range turns {
+		ids[i] = turn.Call
+	}
+	read, err := a.readAsked(ctx, org, ids)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]Card, len(turns))
 	for i, turn := range turns {
-		c, who, err := a.asked(ctx, org, turn.Call)
-		if err != nil {
-			return nil, err
+		c, there := read.calls[turn.Call]
+		if !there {
+			return nil, ErrNoCall
 		}
-		if out[i].Shown, err = a.show(ctx, c, person, who); err != nil {
+		if out[i].Shown, err = a.show(ctx, c, person, read.answerers[c.Bot], read.names); err != nil {
 			return nil, err
 		}
 		out[i].Message = turn.Message

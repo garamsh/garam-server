@@ -35,7 +35,7 @@ func TestCallsAsked_AreListedForAPersonInPersonAlone(t *testing.T) {
 			n, err := s.yourCalls(r, c)
 			require.NoError(t, err)
 			assert.Zero(t, n)
-			cards, err := s.callCards(r.Context(), acme, u, "", false, listfilter.Cursor{}, 1)
+			cards, err := s.callCards(r, acme, u, "", false, listfilter.Cursor{}, 1)
 			require.NoError(t, err)
 			assert.Empty(t, cards)
 		})

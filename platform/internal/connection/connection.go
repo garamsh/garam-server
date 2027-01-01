@@ -186,6 +186,8 @@ type Store interface {
 	Give(ctx context.Context, g Giving) (BotConnection, error)
 	// Answerer reads who the bot's asks go to.
 	Answerer(ctx context.Context, org, bot grn.GRN) (Answerer, error)
+	// Answerers is Answerer of each of bots.
+	Answerers(ctx context.Context, org grn.GRN, bots []grn.GRN) (map[grn.GRN]Answerer, error)
 	// NameAnswerer names person for bot: ErrAnswerer where the bot's
 	// owner answers for it or person is no active member.
 	NameAnswerer(ctx context.Context, org, bot, person grn.GRN) (Answerer, error)
