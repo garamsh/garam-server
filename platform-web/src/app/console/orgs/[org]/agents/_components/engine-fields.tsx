@@ -111,37 +111,28 @@ export function RouteInput({ defaultValue }: { defaultValue?: string }) {
  * The engine, its model route and its model, sent as `harness`,
  * `account` and `model`.
  */
-export function EngineFields({
-  engine,
-}: {
-  engine: ReturnType<typeof useEngine>;
-}) {
+export function EngineFields({ engine }: EngineProps) {
+  return (
+    <>
+      <EngineRouteFields engine={engine} />
+      <EngineModelField engine={engine} />
+    </>
+  );
+}
+
+type EngineProps = { engine: ReturnType<typeof useEngine> };
+
+/** The engine and its model route, sent as `harness` and `account`. */
+export function EngineRouteFields({ engine }: EngineProps) {
   const t = useTranslator();
   const hydrated = useHydrated();
   const { harness, declared, usable, chosen } = engine;
-  const { instance, models, model, down } = engine;
   const trouble = chosen ? routeTrouble(chosen.ready) : null;
   const ids: string[] = HARNESSES.map((h) => h.id);
   const harnesses =
     declared.harness === undefined || ids.includes(declared.harness)
       ? ids
       : [...ids, declared.harness];
-  // A list is offered where a route names it or garam knows the engine's.
-  const listed = chosen !== undefined;
-  const words: ModelPickerWords = {
-    choose: t("orgBots.modelChoose"),
-    search: t("orgBots.modelSearch"),
-    none: t("orgBots.modelNone"),
-    recommended: t("orgBots.modelRecommended"),
-    other: t("orgBots.modelOther"),
-    gone: (name) => t("orgBots.modelGone", { model: name }),
-  };
-  const unavailable =
-    down && trouble !== null
-      ? Object.fromEntries(
-          models.map((id) => [id, t(trouble.key, trouble.values)]),
-        )
-      : undefined;
 
   return (
     <>
@@ -199,6 +190,35 @@ export function EngineFields({
           )}
         </div>
       )}
+    </>
+  );
+}
+
+/** The model, sent as `model`. */
+export function EngineModelField({ engine }: EngineProps) {
+  const t = useTranslator();
+  const hydrated = useHydrated();
+  const { harness, declared, chosen, instance, models, model, down } = engine;
+  const trouble = chosen ? routeTrouble(chosen.ready) : null;
+  // A list is offered where a route names it or garam knows the engine's.
+  const listed = chosen !== undefined;
+  const words: ModelPickerWords = {
+    choose: t("orgBots.modelChoose"),
+    search: t("orgBots.modelSearch"),
+    none: t("orgBots.modelNone"),
+    recommended: t("orgBots.modelRecommended"),
+    other: t("orgBots.modelOther"),
+    gone: (name) => t("orgBots.modelGone", { model: name }),
+  };
+  const unavailable =
+    down && trouble !== null
+      ? Object.fromEntries(
+          models.map((id) => [id, t(trouble.key, trouble.values)]),
+        )
+      : undefined;
+
+  return (
+    <>
       {listed ? (
         <FormField label={t("orgBots.model")}>
           {(control) => (

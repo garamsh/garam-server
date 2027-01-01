@@ -2819,7 +2819,7 @@ ADRs:
   opens to writing; an empty part is left out or said once; amends
   0113, 0276 and 0292; accepted (garam#3189); Home's parts amended by
   0355; where Inbox leads and what a new Cowork item does amended by
-  0358
+  0358; decision 3 amended by 0487
 - [0355](./adr/0355-the-console-is-one-sidebar-with-the-organization-at-its-top-its-menu-as-a-tree-and-search-and-its-pages-are-set-at-a-normal-density.md)
   — the console's shell is one 240 pixel sidebar: the organization and
   the way to another at its top, a search field that opens the palette,
@@ -2851,7 +2851,8 @@ ADRs:
   first and no acknowledgement, Copy closes the dialog, and the members
   page keeps the last link it made in memory, offered again beside
   Invite until the page is left; amends 0103 §Patterns; accepted
-  (garam#3189); where the dialog puts the link amended by 0359
+  (garam#3189); where the dialog puts the link amended by 0359;
+  superseded in part by 0487
 - [0358](./adr/0358-the-console-follows-the-desktop-a-dialog-opens-on-its-first-field-and-asks-before-dropping-writing-a-screen-stays-across-a-menu-click-and-an-organization-opens-on-today.md)
   — the console follows the desktop: a dialog opens on its first field,
   sends on Ctrl+Enter and asks before Escape or Cancel drops writing,
@@ -2874,7 +2875,7 @@ ADRs:
   complaints arrive signed by Amazon SNS at `POST /mail/sns`; where
   mail is on, the invitation link moves under ⋯; amends 0357; where the
   hash of a verified address is kept is superseded by 0453; amended by
-  0476; accepted
+  0476; accepted; decision 9 amended by 0487
 - [0360](./adr/0360-a-message-a-person-posts-to-a-cluster-bot-is-a-chat-turn-its-process-polls-apart-from-its-mailbox-and-its-answer-returns-to-the-conversation.md)
   — a message a person posts to a bot placed on a cluster is that bot's
   chat turn, written with the message in a queue of its own and never
@@ -3538,3 +3539,9 @@ ADRs:
   — `replyBotChat` completes the turn it answers, so one that has its
   answer is not handed out again to a bot that stopped or was cut off;
   amends 0360; accepted, built
+- [0487](./adr/0487-a-member-is-added-on-one-page-which-shows-the-invitation-link-it-made-until-the-page-is-left.md)
+  — a member, a person or a bot, is added on `…/members/add`; the
+  invitation link is shown there and held until the page is left, and
+  the members page offers none; `…/agents/new` opens its Bot side where
+  a cluster hosts bots; supersedes 0357 in part; amends 0354 and 0359;
+  accepted

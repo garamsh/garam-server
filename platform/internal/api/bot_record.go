@@ -8,6 +8,7 @@ import (
 	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/agentemail"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
@@ -241,6 +242,11 @@ func (s *Server) DeletePersonalBot(
 	}
 	if err == nil {
 		err = botrecord.CheckPC(pc)
+	}
+	if err == nil && params.DeleteEmail != nil && *params.DeleteEmail {
+		// Deleting the bot and keeping the email it was asked to delete
+		// would be the worse answer.
+		err = agentemail.ErrKeepsEmail
 	}
 	if err == nil {
 		err = s.botRecords.DeletePersonal(r.Context(), u.GRN, g, pc)

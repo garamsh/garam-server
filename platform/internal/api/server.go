@@ -11,6 +11,7 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/account"
+	"github.com/garamsh/garam-server/platform/internal/agentemail"
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/bot"
@@ -236,6 +237,11 @@ type Server struct {
 	// eventAudit reads the send and change events (ADR-0201); nil
 	// answers those reads unavailable.
 	eventAudit EventAudit
+	// emailRecipients keeps who has which address of bots' email, and
+	// emailDomains connects domains at the mail service, nil where the
+	// deployment has none (ADR-0476).
+	emailRecipients *agentemail.Recipients
+	emailDomains    *agentemail.Service
 	// devices keeps device sign-ins (ADR-0120); nil answers the device
 	// grant unavailable.
 	devices authn.DeviceStore

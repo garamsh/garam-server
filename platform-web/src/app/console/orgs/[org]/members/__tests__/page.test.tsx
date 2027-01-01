@@ -159,7 +159,35 @@ describe("members", () => {
     expect(names()).toEqual(["Alice"]);
   });
 
-  it("keeps inviting on the page, inactive with its reason, where the server denies it", async () => {
+  it("keeps adding on the page, inactive with its reason, where the server denies both kinds", async () => {
+    server.use(
+      answerPermissionChecks((action) =>
+        action === "iam:org.invitation-manage" || action === "iam:bot.create"
+          ? "deny"
+          : "allow",
+      ),
+    );
+
+    await renderPeople();
+
+    const add = screen.getByRole("button", { name: "Add member" });
+    expect(add).toHaveAttribute("aria-disabled", "true");
+    expect(add).toHaveAccessibleDescription(
+      "No policy lets you invite members.",
+    );
+  });
+
+  it("links to the add member page where the server allows it", async () => {
+    // The control for the case above.
+    await renderPeople();
+
+    expect(screen.getByRole("link", { name: "Add member" })).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/members/add",
+    );
+  });
+
+  it("opens on the bot's side for one who may make a bot and not invite", async () => {
     server.use(
       answerPermissionChecks((action) =>
         action === "iam:org.invitation-manage" ? "deny" : "allow",
@@ -168,20 +196,16 @@ describe("members", () => {
 
     await renderPeople();
 
-    const invite = screen.getByRole("button", { name: "Invite members" });
-    expect(invite).toHaveAttribute("aria-disabled", "true");
-    expect(invite).toHaveAccessibleDescription(
-      "No policy lets you invite members.",
+    expect(screen.getByRole("link", { name: "Add member" })).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/members/add?kind=bot",
     );
   });
 
-  it("offers inviting as a working button where the server allows it", async () => {
-    // The control for the case above.
-    await renderPeople();
-
-    expect(
-      screen.getByRole("button", { name: "Invite members" }),
-    ).not.toHaveAttribute("aria-disabled");
+  it("sends an address asking to invite on to the add member page", async () => {
+    await expect(renderPeople({ invite: "" })).rejects.toThrow(
+      "NEXT_REDIRECT:/console/orgs/acme/members/add",
+    );
   });
 
   it("says who is suspended and offers Resume", async () => {
