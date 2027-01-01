@@ -120,6 +120,7 @@ var seededWith = map[string]map[string]string{
 	"audit_send_events":           {"decision": "'refused'"},
 	"bot_chat_cards":              {"sealed": sealedAtOne, "key_version": "1"},
 	"bot_chat_contexts":           {"bot_grn": "'grn:acme/iam/bot/UUID'"},
+	"bot_chat_turns":              {"message_id": "gen_random_uuid()"},
 	"connection_bots":             {"bot_grn": "'grn:acme/iam/bot/UUID'"},
 	"connection_calls":            {"bot_grn": "'grn:acme/iam/bot/UUID'"},
 	"bot_seats":                   {"grn": "'grn:acme/iam/seat/' || gen_random_uuid()"},
