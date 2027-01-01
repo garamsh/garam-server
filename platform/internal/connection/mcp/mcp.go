@@ -12,6 +12,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -33,6 +34,7 @@ const (
 	maxListed = 1000
 
 	methodCall = "tools/call"
+	methodList = "tools/list"
 )
 
 // neverRunStatuses and neverRunCodes are the answers that can only come
@@ -91,24 +93,53 @@ func (c *Caller) Tools(ctx context.Context, at connection.Endpoint) ([]connectio
 	defer func() { _ = session.Close() }()
 	var out []connection.Tool
 	params := &sdk.ListToolsParams{}
-	for {
-		page, err := session.ListTools(ctx, params)
-		if err != nil {
+	for listed := 0; ; {
+		// The SDK's page is not read: it fails the whole of one for a
+		// number past a float, and rewrites what it does read.
+		// Where it read the page, what it left out of it stays out.
+		sdks, err := session.ListTools(ctx, params)
+		page, ok := w.listed()
+		if !ok {
 			return nil, w.failure()
 		}
 		for _, t := range page.Tools {
-			schema, err := json.Marshal(t.InputSchema)
-			if err != nil {
-				return nil, connection.ErrProviderUnavailable
+			if err == nil && !slices.ContainsFunc(sdks.Tools, func(s *sdk.Tool) bool { return s.Name == t.Name }) {
+				continue
 			}
-			out = append(out, connection.Tool{Name: t.Name, Description: t.Description, InputSchema: schema,
+			out = append(out, connection.Tool{Name: t.Name, Description: t.Description, InputSchema: t.InputSchema,
 				Reads: t.Annotations != nil && t.Annotations.ReadOnlyHint})
 		}
-		if page.NextCursor == "" || page.NextCursor == params.Cursor || len(out) >= maxListed {
+		listed += len(page.Tools) + 1
+		if page.NextCursor == "" || page.NextCursor == params.Cursor || listed >= maxListed {
 			return out, nil
 		}
 		params.Cursor = page.NextCursor
 	}
+}
+
+// listing is a page of a service's tools as the wire carried it.
+type listing struct {
+	Tools []struct {
+		Name        string          `json:"name"`
+		Description string          `json:"description"`
+		InputSchema json.RawMessage `json:"inputSchema"`
+		Annotations *struct {
+			ReadOnlyHint bool `json:"readOnlyHint"`
+		} `json:"annotations"`
+	} `json:"tools"`
+	NextCursor string `json:"nextCursor"`
+}
+
+// listed is the page the last listing was answered.
+func (w *wire) listed() (listing, bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	var out listing
+	r, ok := w.page.response()
+	if !ok || r.Error != nil || json.Unmarshal(r.Result, &out) != nil {
+		return listing{}, false
+	}
+	return out, true
 }
 
 // Call implements connection.Caller.
@@ -186,12 +217,19 @@ type wire struct {
 	left    int64
 	refused bool
 	// Of the call, once it is sent.
-	sent        bool
+	sent   bool
+	status int
+	call   heard
+	err    error
+	// page is of the last listing sent.
+	page heard
+}
+
+// heard is the answer to one request, as the wire carried it.
+type heard struct {
 	id          string
-	status      int
 	contentType string
 	body        bytes.Buffer
-	err         error
 }
 
 // RoundTrip implements http.RoundTripper.
@@ -201,19 +239,20 @@ func (w *wire) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 	call := method == methodCall
-	if call {
-		w.mu.Lock()
-		again := w.sent
-		if !again {
-			// A second send would have another id: the answer had is
-			// still the first's.
-			w.sent, w.id = true, id
-		}
+	var into *heard
+	w.mu.Lock()
+	switch {
+	case call && w.sent:
+		// A second send would have another id: the answer had is
+		// still the first's.
 		w.mu.Unlock()
-		if again {
-			return nil, errSentTwice
-		}
+		return nil, errSentTwice
+	case call:
+		w.sent, w.call.id, into = true, id, &w.call
+	case method == methodList:
+		w.page, into = heard{id: id}, &w.page
 	}
+	w.mu.Unlock()
 	req = req.Clone(req.Context())
 	token := w.at.Token
 	if w.at.Header.Scheme != "" {
@@ -234,9 +273,12 @@ func (w *wire) RoundTrip(req *http.Request) (*http.Response, error) {
 		w.refused = true
 	}
 	if call {
-		w.status, w.contentType = resp.StatusCode, resp.Header.Get("Content-Type")
+		w.status = resp.StatusCode
 	}
-	resp.Body = &bounded{wire: w, body: resp.Body, call: call}
+	if into != nil {
+		into.contentType = resp.Header.Get("Content-Type")
+	}
+	resp.Body = &bounded{wire: w, body: resp.Body, into: into}
 	// A refusal's words are read here, for the SDK may not read them.
 	if call && (resp.StatusCode < 200 || resp.StatusCode > 299) {
 		w.mu.Unlock()
@@ -270,11 +312,11 @@ func sentMessage(req *http.Request) (string, string, error) {
 }
 
 // bounded counts what is read against the operation's bound, and keeps
-// what is read of the call's answer.
+// what is read of an answer that is kept.
 type bounded struct {
 	wire *wire
 	body io.ReadCloser
-	call bool
+	into *heard
 }
 
 func (b *bounded) Read(p []byte) (int, error) {
@@ -285,8 +327,8 @@ func (b *bounded) Read(p []byte) (int, error) {
 		return 0, errTooLarge
 	}
 	b.wire.left -= int64(n)
-	if b.call {
-		b.wire.body.Write(p[:n])
+	if b.into != nil {
+		b.into.body.Write(p[:n])
 	}
 	return n, err
 }
@@ -333,13 +375,13 @@ func (w *wire) answer() connection.Answer {
 		return connection.Answer{Outcome: connection.CallNotKnown}
 	}
 	if w.status < 200 || w.status > 299 {
-		out := connection.Answer{Outcome: connection.CallNotKnown, Words: cut(w.body.String())}
+		out := connection.Answer{Outcome: connection.CallNotKnown, Words: cut(w.call.body.String())}
 		if neverRunStatuses[w.status] {
 			out.Outcome, out.TokenRefused = connection.CallNeverRun, w.status == http.StatusUnauthorized
 		}
 		return out
 	}
-	r, ok := w.response()
+	r, ok := w.call.response()
 	switch {
 	case !ok:
 		return connection.Answer{Outcome: connection.CallNotKnown}
@@ -374,16 +416,16 @@ func (w *wire) answer() connection.Answer {
 	return connection.Answer{Outcome: connection.CallDone, Result: r.Result}
 }
 
-// response finds the response to the call in its answer, one JSON
+// response finds the response to the request in its answer, one JSON
 // message or a stream of events.
-func (w *wire) response() (response, bool) {
-	messages := [][]byte{w.body.Bytes()}
-	if strings.HasPrefix(w.contentType, "text/event-stream") {
-		messages = events(w.body.Bytes())
+func (h *heard) response() (response, bool) {
+	messages := [][]byte{h.body.Bytes()}
+	if strings.HasPrefix(h.contentType, "text/event-stream") {
+		messages = events(h.body.Bytes())
 	}
 	for _, m := range messages {
 		var r response
-		if json.Unmarshal(m, &r) == nil && string(r.ID) == w.id && (r.Error != nil || r.Result != nil) {
+		if json.Unmarshal(m, &r) == nil && string(r.ID) == h.id && (r.Error != nil || r.Result != nil) {
 			return r, true
 		}
 	}
