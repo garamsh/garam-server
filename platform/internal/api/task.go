@@ -397,6 +397,16 @@ func (s *Server) writeTaskState(w http.ResponseWriter, r *http.Request, c *calle
 		writeError(w, err)
 		return
 	}
+	// An errand's run is answered what its task links, as far as it may
+	// read it.
+	if c.user.Errand != nil && r.Pattern == "GET /v1/orgs/{org}/tasks/{task}" {
+		previews, err := s.errandPreviews(r, c, out.Links)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		out.Previews = &previews
+	}
 	writeJSON(w, status, out)
 }
 

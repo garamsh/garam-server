@@ -16,15 +16,19 @@ import (
 // run's own word (garam-server ADR-0467 decision 16). Every other
 // refuses it, one that is added later among them.
 var errandTaskRoutes = map[string]bool{
-	"POST /v1/me/errands/{errand}/keep":         true,
-	"POST /v1/me/errands/{errand}/ask":          true,
-	"POST /v1/me/errands/{errand}/hand-back":    true,
-	"GET /v1/orgs/{org}/tasks/{task}":           true,
-	"GET /v1/orgs/{org}/tasks/{task}/moves":     true,
-	"POST /v1/orgs/{org}/tasks/{task}/moves":    true,
-	"GET /v1/orgs/{org}/tasks/{task}/questions": true,
-	"GET /v1/orgs/{org}/tasks/{task}/comments":  true,
-	"POST /v1/orgs/{org}/tasks/{task}/comments": true,
+	"POST /v1/me/errands/{errand}/keep":               true,
+	"POST /v1/me/errands/{errand}/ask":                true,
+	"POST /v1/me/errands/{errand}/hand-back":          true,
+	"GET /v1/orgs/{org}/cowork/pages":                 true,
+	"GET /v1/orgs/{org}/cowork/pages/{page}":          true,
+	"GET /v1/orgs/{org}/cowork/pages/{page}/blocks":   true,
+	"GET /v1/orgs/{org}/cowork/nodes/{node}/comments": true,
+	"GET /v1/orgs/{org}/tasks/{task}":                 true,
+	"GET /v1/orgs/{org}/tasks/{task}/moves":           true,
+	"POST /v1/orgs/{org}/tasks/{task}/moves":          true,
+	"GET /v1/orgs/{org}/tasks/{task}/questions":       true,
+	"GET /v1/orgs/{org}/tasks/{task}/comments":        true,
+	"POST /v1/orgs/{org}/tasks/{task}/comments":       true,
 }
 
 // taskErrandOf is the errand of a task that a token names, nil where it
@@ -51,7 +55,7 @@ func (s *Server) taskErrandOf(r *http.Request, a identity.Accepted) (*user.Erran
 	}
 	return &user.Errand{
 		ID: e.ID, Org: e.Org, Task: e.Task, Bot: a.Bot, Run: a.Run, Session: a.SessionID, Key: a.KeyThumbprint,
-		Clean: e.Clean,
+		Clean: e.Clean, Conversation: e.Conversation,
 	}, nil
 }
 

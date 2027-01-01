@@ -105,7 +105,7 @@ func holdErrandWrite(ctx context.Context, q *queries, org grn.GRN, w document.Er
 	if err != nil {
 		return document.ErrErrandPage
 	}
-	held, err := errandPages(ctx, q, org, row.NodeID, []pgtype.UUID{row.NodeID, target})
+	held, err := errandPages(ctx, q, org, []pgtype.UUID{row.NodeID}, []pgtype.UUID{row.NodeID, target})
 	if err != nil {
 		return err
 	}
@@ -151,8 +151,8 @@ func (s *Store) mentionsNobody(before *document.Node, next document.Node) error 
 
 // errandPages answers what gives each of the pages ids its readers. One
 // that is not there, or is in the trash, is not among them.
-func errandPages(ctx context.Context, q *queries, org grn.GRN, task pgtype.UUID, ids []pgtype.UUID) (map[string]document.PageReaders, error) {
-	pages, err := q.ErrandPages(ctx, db.ErrandPagesParams{OrgGrn: org.String(), Ids: ids, Task: task})
+func errandPages(ctx context.Context, q *queries, org grn.GRN, roots, ids []pgtype.UUID) (map[string]document.PageReaders, error) {
+	pages, err := q.ErrandPages(ctx, db.ErrandPagesParams{OrgGrn: org.String(), Ids: ids, Roots: roots})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read the errand's pages", nil, nil)
 	}
@@ -227,7 +227,7 @@ func conversationMisses(ctx context.Context, q *queries, org grn.GRN, c conversa
 	if err := settled(ctx, q, org, pages, asked); err != nil {
 		return nil, err
 	}
-	held, err := errandPages(ctx, q, org, c.task, pages)
+	held, err := errandPages(ctx, q, org, []pgtype.UUID{c.task}, pages)
 	if err != nil {
 		return nil, err
 	}
@@ -294,7 +294,7 @@ func (s *Store) MayReadOnErrand(ctx context.Context, w document.ErrandWord, ids 
 		}
 	}
 	q := s.reads()
-	held, err := errandPages(ctx, q, e.Org, task, pages)
+	held, err := errandPages(ctx, q, e.Org, []pgtype.UUID{task}, pages)
 	if err != nil {
 		return nil, err
 	}

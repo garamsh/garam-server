@@ -243,6 +243,15 @@ type ErrandStore interface {
 	// KeepErrandReads keeps pages as read by the conversation of w's run,
 	// and is called before they are answered.
 	KeepErrandReads(ctx context.Context, w ErrandWord, ids []string) error
+	// MayReadForTask answers which of the pages ids the run t may read
+	// by itself: those its task links and those under them that every
+	// reader of the task may read and that covered lets through. It keeps
+	// none as read: KeepTaskReads keeps those that are answered.
+	MayReadForTask(ctx context.Context, t TaskReading, ids []string, covered func(ids []string) (map[string]bool, error)) (map[string]bool, error)
+	// KeepTaskReads keeps pages as read by the conversation of t, and is
+	// called before they are answered. It reports whether any of them, or
+	// a comment on one, bears the mark of outside words.
+	KeepTaskReads(ctx context.Context, t TaskReading, ids []string) (marked bool, err error)
 	// ErrandStamp is what decides who reads each of the pages ids:
 	// their shares and those above them, who is in the organization
 	// and in its teams, and with which role, a team's own among them.
@@ -259,6 +268,8 @@ type ErrandStore interface {
 	// not the last or not at work, or another session holds it, nothing
 	// changes.
 	StopErrand(ctx context.Context, owner, id, session string, run int, why ErrandStop) error
+	// ReadersAmong is OrgReaders of those of ids alone.
+	ReadersAmong(ctx context.Context, org grn.GRN, ids []string) ([]ErrandReader, error)
 	// ErrandsOf answers the errands of owner's that wait for a bot of the
 	// PC pc or are at work in session, the longest waiting first.
 	ErrandsOf(ctx context.Context, owner, pc, session string) ([]Errand, error)

@@ -11,6 +11,28 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const anyPageMarked = `-- name: AnyPageMarked :one
+SELECT EXISTS (
+    SELECT 1 FROM cowork_nodes n WHERE n.org_grn = $1 AND n.id = ANY($2::uuid[]) AND n.outside IS NOT FALSE
+    UNION ALL
+    SELECT 1 FROM cowork_comments c WHERE c.node_id = ANY($2::uuid[]) AND c.outside IS NOT FALSE
+)
+`
+
+type AnyPageMarkedParams struct {
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+// Whether the pages ids, or a comment on one, bear the mark of outside
+// words or are not known to be without it.
+func (q *Queries) AnyPageMarked(ctx context.Context, arg AnyPageMarkedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, anyPageMarked, arg.OrgGrn, arg.Ids)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const askErrand = `-- name: AskErrand :one
 UPDATE cowork_errands SET state = 'asking', since = now()
 WHERE owner_grn = $1 AND id = $2 AND state = 'working' AND runs = $3
@@ -313,7 +335,7 @@ WITH RECURSIVE up AS (
     UNION ALL
     SELECT up.page, p.id, p.parent_id, p.listed_only FROM up JOIN cowork_nodes p ON p.id = up.parent_id
 )
-SELECT u.page, ($3::uuid = ANY(array_agg(u.id)))::boolean AS beneath,
+SELECT u.page, (array_agg(u.id) && $3::uuid[])::boolean AS beneath,
        (count(l.node_id) > 0 AND NOT bool_or(u.listed_only AND NOT u.id = ANY(coalesce(l.restricted, '{}'))))::boolean AS public
 FROM up u LEFT JOIN cowork_publications l ON l.node_id = u.page
 GROUP BY u.page
@@ -322,7 +344,7 @@ GROUP BY u.page
 type ErrandPagesParams struct {
 	OrgGrn string
 	Ids    []pgtype.UUID
-	Task   pgtype.UUID
+	Roots  []pgtype.UUID
 }
 
 type ErrandPagesRow struct {
@@ -331,10 +353,10 @@ type ErrandPagesRow struct {
 	Public  bool
 }
 
-// Which of the pages ids are there, whether each is the task's page or
-// beneath it, and whether a public link opens it.
+// Which of the pages ids are there, whether each is one of roots or
+// beneath one, and whether a public link opens it.
 func (q *Queries) ErrandPages(ctx context.Context, arg ErrandPagesParams) ([]ErrandPagesRow, error) {
-	rows, err := q.db.Query(ctx, errandPages, arg.OrgGrn, arg.Ids, arg.Task)
+	rows, err := q.db.Query(ctx, errandPages, arg.OrgGrn, arg.Ids, arg.Roots)
 	if err != nil {
 		return nil, err
 	}
@@ -1165,6 +1187,68 @@ func (q *Queries) PutErrandReads(ctx context.Context, arg PutErrandReadsParams) 
 	var runs int32
 	err := row.Scan(&runs)
 	return runs, err
+}
+
+const putTaskErrandReads = `-- name: PutTaskErrandReads :exec
+INSERT INTO cowork_errand_reads (node_id, org_grn, bot_grn, conversation, page_id)
+SELECT $1::uuid, $2::text, $3::text, $4::int, p.id FROM unnest($5::uuid[]) AS p(id)
+ON CONFLICT DO NOTHING
+`
+
+type PutTaskErrandReadsParams struct {
+	Task         pgtype.UUID
+	OrgGrn       string
+	BotGrn       string
+	Conversation int32
+	Pages        []pgtype.UUID
+}
+
+// The pages the conversation of a task's errand reads.
+func (q *Queries) PutTaskErrandReads(ctx context.Context, arg PutTaskErrandReadsParams) error {
+	_, err := q.db.Exec(ctx, putTaskErrandReads,
+		arg.Task,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.Conversation,
+		arg.Pages,
+	)
+	return err
+}
+
+const readersAmong = `-- name: ReadersAmong :many
+SELECT DISTINCT p.grn, coalesce(p.owner_grn, '')::text AS owner FROM cowork_parties p
+WHERE p.org_grn = $1 AND p.active AND p.grn = ANY($2::text[]) ORDER BY p.grn
+`
+
+type ReadersAmongParams struct {
+	OrgGrn string
+	Ids    []string
+}
+
+type ReadersAmongRow struct {
+	Grn   string
+	Owner string
+}
+
+// OrgReaders, of those of ids alone.
+func (q *Queries) ReadersAmong(ctx context.Context, arg ReadersAmongParams) ([]ReadersAmongRow, error) {
+	rows, err := q.db.Query(ctx, readersAmong, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReadersAmongRow
+	for rows.Next() {
+		var i ReadersAmongRow
+		if err := rows.Scan(&i.Grn, &i.Owner); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const stopErrand = `-- name: StopErrand :execrows

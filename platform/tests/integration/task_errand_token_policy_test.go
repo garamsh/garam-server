@@ -31,6 +31,8 @@ type taskRun struct {
 	task, other string
 	key         string
 	device      *dpoptest.Key
+	// signing is the key the run was taken with.
+	signing *dpoptest.Key
 }
 
 // exchanges asks for a token of the run as the desktop that took it,
@@ -65,7 +67,7 @@ func newTaskRunSaying(t *testing.T, said map[string]any) taskRun {
 		map[string]any{"id": r.errand, "bot": r.bot, "over": made["last"].(map[string]any)["id"]})
 	require.Equal(t, http.StatusOK, status, out)
 	device, key := w.signsIn("bob"), dpoptest.NewKey(t)
-	r.key, r.device = key.Thumbprint(t), device
+	r.key, r.device, r.signing = key.Thumbprint(t), device, key
 	take := map[string]any{"pc": errandDesk, "key": r.key}
 	maps.Copy(take, said)
 	status, out = w.as("bob", http.MethodPost, "/v1/me/errands/"+r.errand+"/take", take)

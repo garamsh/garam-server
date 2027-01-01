@@ -36,7 +36,8 @@ func ownErrandFrom(r db.TaskErrand) (task.OwnErrand, error) {
 	}
 	return task.OwnErrand{
 		Errand: *e, Org: org, Task: uuid.UUID(r.TaskID.Bytes).String(),
-		Clean: r.CleanRun.Valid && r.CleanRun.Int32 == r.Runs,
+		Clean:        r.CleanRun.Valid && r.CleanRun.Int32 == r.Runs,
+		Conversation: int(r.Conversation.Int32),
 	}, nil
 }
 

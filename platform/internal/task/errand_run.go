@@ -36,6 +36,9 @@ type OwnErrand struct {
 	// Clean is whether the errand's last run holds no outside words
 	// (ADR-0481).
 	Clean bool
+	// Conversation is the number of the conversation its last run was
+	// in, 0 before the first.
+	Conversation int
 }
 
 // ErrandTaker is the PC that takes an errand: its ID as its bots'

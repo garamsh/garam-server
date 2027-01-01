@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
 	"time"
@@ -82,7 +83,14 @@ func (s *Server) admitErrand(ctx context.Context, c *caller) error {
 // readOnErrand answers which of the pages ids the caller's run may
 // read, and keeps those as read before it answers.
 func (s *Server) readOnErrand(r *http.Request, c *caller, ids []string) (map[string]bool, error) {
-	return s.cowork.ReadOnErrand(r.Context(), errandWord(c.user), ids, s.coveredOnErrand(r, c))
+	if c.user.Errand.Task == "" {
+		return s.cowork.ReadOnErrand(r.Context(), errandWord(c.user), ids, s.coveredOnErrand(r, c))
+	}
+	may, err := s.mayReadOnTask(r, c, ids)
+	if err != nil {
+		return nil, err
+	}
+	return may, s.keepOnTask(r, c, slices.Sorted(maps.Keys(may)))
 }
 
 // coveredOnErrand asks the policy service of pages the caller's run
@@ -102,7 +110,13 @@ func (s *Server) ofErrand(r *http.Request, c *caller, pages []document.Node) ([]
 	if len(pages) == 0 {
 		return pages, nil
 	}
-	reads, err := s.cowork.MayReadOnErrand(r.Context(), errandWord(c.user), idsOfPages(pages), s.coveredOnErrand(r, c))
+	var reads map[string]bool
+	var err error
+	if c.user.Errand.Task == "" {
+		reads, err = s.cowork.MayReadOnErrand(r.Context(), errandWord(c.user), idsOfPages(pages), s.coveredOnErrand(r, c))
+	} else {
+		reads, err = s.mayReadOnTask(r, c, idsOfPages(pages))
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -119,8 +133,11 @@ func (s *Server) ofErrand(r *http.Request, c *caller, pages []document.Node) ([]
 // caller's run. One that was left for the next page of the list is not
 // among them, since the run was not told of it.
 func (s *Server) keepAnswered(r *http.Request, c *caller, pages []document.Node) error {
-	if c.user.Errand == nil {
+	switch {
+	case c.user.Errand == nil:
 		return nil
+	case c.user.Errand.Task != "":
+		return s.keepOnTask(r, c, idsOfPages(pages))
 	}
 	return s.cowork.KeepErrandReads(r.Context(), errandWord(c.user), idsOfPages(pages))
 }
@@ -172,6 +189,12 @@ func (s *Server) writes(r *http.Request, c *caller, target string, do func(to do
 // store compares by itself, so the service is asked only where the
 // organization wrote a policy of its own.
 func (s *Server) readersCovered(r *http.Request, orgGRN grn.GRN, to string, pages []string) (document.ErrandAsked, error) {
+	return s.coveredFor(r, orgGRN, to, nil, pages)
+}
+
+// coveredFor is readersCovered, and of a task's readers where to names
+// no page: then they are people, who are all in the task.
+func (s *Server) coveredFor(r *http.Request, orgGRN grn.GRN, to string, people, pages []string) (document.ErrandAsked, error) {
 	out := document.ErrandAsked{Lets: make(map[string]bool, len(pages)), Past: map[string][]string{}}
 	for _, id := range pages {
 		out.Lets[id] = true
@@ -188,10 +211,19 @@ func (s *Server) readersCovered(r *http.Request, orgGRN grn.GRN, to string, page
 	}
 	// The stamp is read before anybody is asked about, and the store
 	// holds the write to it.
-	if out.Stamp, err = s.cowork.ErrandStamp(r.Context(), orgGRN, append(slices.Clone(pages), to)); err != nil {
+	stamped := slices.Clone(pages)
+	if to != "" {
+		stamped = append(stamped, to)
+	}
+	if out.Stamp, err = s.cowork.ErrandStamp(r.Context(), orgGRN, stamped); err != nil {
 		return document.ErrandAsked{}, err
 	}
-	who, err := s.cowork.OrgReaders(r.Context(), orgGRN, maxErrandReaders+1)
+	var who []document.ErrandReader
+	if to == "" {
+		who, err = s.cowork.ReadersAmong(r.Context(), orgGRN, people)
+	} else {
+		who, err = s.cowork.OrgReaders(r.Context(), orgGRN, maxErrandReaders+1)
+	}
 	if err != nil {
 		return document.ErrandAsked{}, err
 	}
@@ -209,14 +241,19 @@ func (s *Server) readersCovered(r *http.Request, orgGRN grn.GRN, to string, page
 		}
 		readers = append(readers, q)
 	}
-	may, err := s.mayRead(r.Context(), readers, []grn.GRN{docOf(orgGRN, to)})
-	if err != nil {
-		return document.ErrandAsked{}, err
-	}
-	of := readers[:0]
-	for i, q := range readers {
-		if may[i] {
-			of = append(of, q)
+	// Of a page's readers, those are asked about whom the policy service
+	// lets read it. Everybody in a task reads it.
+	of := readers
+	if to != "" {
+		may, err := s.mayRead(r.Context(), readers, []grn.GRN{docOf(orgGRN, to)})
+		if err != nil {
+			return document.ErrandAsked{}, err
+		}
+		of = readers[:0]
+		for i, q := range readers {
+			if may[i] {
+				of = append(of, q)
+			}
 		}
 	}
 	var others []string
@@ -226,7 +263,8 @@ func (s *Server) readersCovered(r *http.Request, orgGRN grn.GRN, to string, page
 			others, asked = append(others, id), append(asked, docOf(orgGRN, id))
 		}
 	}
-	if may, err = s.mayRead(r.Context(), of, asked); err != nil {
+	may, err := s.mayRead(r.Context(), of, asked)
+	if err != nil {
 		return document.ErrandAsked{}, err
 	}
 	for i, reads := range may {

@@ -113,6 +113,9 @@ func (s *Server) mayUnderErrand(r *http.Request, c *caller, id string) error {
 // mayGoOn refuses a run whose owner may read the errand's page no more,
 // which ends the errand, and where a policy forbids them errands there.
 func (s *Server) mayGoOn(r *http.Request, c *caller) error {
+	if c.user.Errand.Task != "" {
+		return s.mayOnTaskErrand(r, c, "")
+	}
 	reads, err := s.errandReadable(r, c.user.GRN, *c.user.Errand)
 	if err != nil {
 		return err

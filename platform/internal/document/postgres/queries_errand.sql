@@ -139,6 +139,21 @@ WITH e AS (
 )
 SELECT count(*)::int AS runs FROM e;
 
+-- name: PutTaskErrandReads :exec
+-- The pages the conversation of a task's errand reads.
+INSERT INTO cowork_errand_reads (node_id, org_grn, bot_grn, conversation, page_id)
+SELECT @task::uuid, @org_grn::text, @bot_grn::text, @conversation::int, p.id FROM unnest(@pages::uuid[]) AS p(id)
+ON CONFLICT DO NOTHING;
+
+-- name: AnyPageMarked :one
+-- Whether the pages ids, or a comment on one, bear the mark of outside
+-- words or are not known to be without it.
+SELECT EXISTS (
+    SELECT 1 FROM cowork_nodes n WHERE n.org_grn = @org_grn AND n.id = ANY(@ids::uuid[]) AND n.outside IS NOT FALSE
+    UNION ALL
+    SELECT 1 FROM cowork_comments c WHERE c.node_id = ANY(@ids::uuid[]) AND c.outside IS NOT FALSE
+);
+
 -- name: ErrandReads :many
 -- What a conversation of the task and the bot has read.
 SELECT page_id FROM cowork_errand_reads
@@ -146,15 +161,15 @@ WHERE node_id = @node_id AND org_grn = @org_grn::text AND bot_grn = @bot_grn AND
 ORDER BY page_id;
 
 -- name: ErrandPages :many
--- Which of the pages ids are there, whether each is the task's page or
--- beneath it, and whether a public link opens it.
+-- Which of the pages ids are there, whether each is one of roots or
+-- beneath one, and whether a public link opens it.
 WITH RECURSIVE up AS (
     SELECT n.id AS page, n.id, n.parent_id, n.listed_only FROM cowork_nodes n
     WHERE n.org_grn = @org_grn AND n.id = ANY(@ids::uuid[]) AND n.trashed_at IS NULL
     UNION ALL
     SELECT up.page, p.id, p.parent_id, p.listed_only FROM up JOIN cowork_nodes p ON p.id = up.parent_id
 )
-SELECT u.page, (@task::uuid = ANY(array_agg(u.id)))::boolean AS beneath,
+SELECT u.page, (array_agg(u.id) && @roots::uuid[])::boolean AS beneath,
        (count(l.node_id) > 0 AND NOT bool_or(u.listed_only AND NOT u.id = ANY(coalesce(l.restricted, '{}'))))::boolean AS public
 FROM up u LEFT JOIN cowork_publications l ON l.node_id = u.page
 GROUP BY u.page;
@@ -207,6 +222,11 @@ WHERE NOT EXISTS (SELECT 1 FROM users p WHERE p.grn = m.member_grn)
 -- Whoever of the organization a policy may let read a page.
 SELECT DISTINCT p.grn, coalesce(p.owner_grn, '')::text AS owner FROM cowork_parties p
 WHERE p.org_grn = @org_grn AND p.active ORDER BY p.grn LIMIT @max;
+
+-- name: ReadersAmong :many
+-- OrgReaders, of those of ids alone.
+SELECT DISTINCT p.grn, coalesce(p.owner_grn, '')::text AS owner FROM cowork_parties p
+WHERE p.org_grn = @org_grn AND p.active AND p.grn = ANY(@ids::text[]) ORDER BY p.grn;
 
 -- name: ErrandStamp :one
 -- What decides who reads the pages ids beside a policy the organization

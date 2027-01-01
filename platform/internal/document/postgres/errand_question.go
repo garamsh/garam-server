@@ -156,7 +156,7 @@ func comeToRead(ctx context.Context, q *queries, org grn.GRN, task string, about
 	case err != nil:
 		return false, err
 	}
-	held, err := errandPages(ctx, q, org, mustID(task), pages)
+	held, err := errandPages(ctx, q, org, []pgtype.UUID{mustID(task)}, pages)
 	if err != nil {
 		return false, err
 	}
@@ -271,7 +271,7 @@ func letPages(ctx context.Context, q *queries, e document.Errand, asked document
 		}
 		pages = append(pages, page)
 	}
-	held, err := errandPages(ctx, q, e.Org, mustID(e.Page), pages)
+	held, err := errandPages(ctx, q, e.Org, []pgtype.UUID{mustID(e.Page)}, pages)
 	if err != nil {
 		return err
 	}
