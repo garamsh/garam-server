@@ -64,7 +64,7 @@ func newOIDCStack(t *testing.T) *oidcStack {
 	ctx := context.Background()
 	p := pool(t)
 	truncate(t, p)
-	users, orgs, sessions := userpg.New(p), orgpg.New(p), authnpg.NewSessionStore(p)
+	users, orgs, sessions := userpg.New(p), orgsOn(p), authnpg.NewSessionStore(p)
 	s := &oidcStack{ada: grn.New(grn.RootOwner, user.ServiceType, "ada")}
 	require.NoError(t, users.Create(ctx, user.New(s.ada, "Ada")))
 	token, err := authn.NewToken()

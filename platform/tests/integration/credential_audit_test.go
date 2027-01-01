@@ -34,7 +34,7 @@ import (
 // `garam serve api` composes it. The stack's sessions sign in here too.
 func auditBrowser(t *testing.T, s *executionStack, decisions policydecision.Service) string {
 	t.Helper()
-	srv := api.NewServer(userpg.New(s.pool), orgpg.New(s.pool), botpg.NewExecutionStore(s.pool), operatorpg.New(s.pool),
+	srv := api.NewServer(userpg.New(s.pool), orgsOn(s.pool), botpg.NewExecutionStore(s.pool), operatorpg.New(s.pool),
 		nil, authnpg.NewSessionStore(s.pool), nil, nil, nil, nil, decisions, nil, api.Config{SessionTTL: time.Hour}).
 		WithCredentialAudit(auditpg.NewCredentialStore(s.pool))
 	browser := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError}))

@@ -198,40 +198,22 @@ func (s *Server) DeleteOrg(w http.ResponseWriter, r *http.Request, orgSlug apige
 		writeError(w, err)
 		return
 	}
-	// Left out, nobody was shown anything the deletion reaches beyond the
-	// caller.
-	confirmed := org.Confirm(org.Reach{Members: []grn.GRN{u.GRN}}, nil)
-	if params.Confirmation != nil {
-		if confirmed, err = org.ParseConfirmation(*params.Confirmation); err != nil {
-			writeError(w, err)
-			return
-		}
-	}
-	if err := s.emptyOrg(r, g, confirmed); err != nil {
-		writeError(w, err)
-		return
-	}
-	// The clusters take their time, in which the caller may cease to be
-	// an owner. What each step takes is not given back, so the right is
-	// asked again before the next.
-	if err := s.authorize(r, g, u, org.ActionOrgDelete); err != nil {
-		writeError(w, err)
-		return
-	}
-	// What the organization owns or installed ends through the app
-	// lifecycle first, so the permits other organizations wrote for it
-	// go with it and not only the rows that cascade (ADR-0192
-	// decision 4).
-	removed, err := s.endOrgApps(r.Context(), u.GRN, g)
+	erasing, err := s.orgs.Erasing(r.Context(), g)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	if s.connections != nil {
-		if err := s.connections.DisconnectAll(r.Context(), g, u.GRN); err != nil {
+	// One being erased is not taken back, so nothing is confirmed again.
+	var removed []app.Removed
+	if !erasing {
+		if removed, err = s.beginErasing(r, u, g, params); err != nil {
 			writeError(w, err)
 			return
 		}
+	}
+	if err := s.askToErase(r.Context(), g); err != nil {
+		writeError(w, err)
+		return
 	}
 	var raised *policyfeed.Raised
 	if err := s.heldTo(r, g, func(r *http.Request) error {
@@ -254,6 +236,49 @@ func (s *Server) DeleteOrg(w http.ResponseWriter, r *http.Request, orgSlug apige
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// beginErasing is what a deletion does before the services are asked: it
+// ends what the organization's clusters and apps hold, and closes the
+// organization for good. It answers what it removed.
+func (s *Server) beginErasing(r *http.Request, u *user.User, g grn.GRN, params apigen.DeleteOrgParams) ([]app.Removed, error) {
+	// Left out, nobody was shown anything the deletion reaches beyond the
+	// caller.
+	confirmed := org.Confirm(org.Reach{Members: []grn.GRN{u.GRN}}, nil)
+	if params.Confirmation != nil {
+		var err error
+		if confirmed, err = org.ParseConfirmation(*params.Confirmation); err != nil {
+			return nil, err
+		}
+	}
+	if err := s.emptyOrg(r, g, confirmed); err != nil {
+		return nil, err
+	}
+	// The clusters take their time, in which the caller may cease to be
+	// an owner. What each step takes is not given back, so the right is
+	// asked again before the next.
+	if err := s.authorize(r, g, u, org.ActionOrgDelete); err != nil {
+		return nil, err
+	}
+	// What the organization owns or installed ends through the app
+	// lifecycle first, so the permits other organizations wrote for it
+	// go with it and not only the rows that cascade (ADR-0192
+	// decision 4).
+	removed, err := s.endOrgApps(r.Context(), u.GRN, g)
+	if err != nil {
+		return nil, err
+	}
+	if s.connections != nil {
+		if err := s.connections.DisconnectAll(r.Context(), g, u.GRN); err != nil {
+			return nil, err
+		}
+	}
+	return removed, s.heldTo(r, g, func(r *http.Request) error {
+		if err := s.mayDelete(r, g); err != nil {
+			return err
+		}
+		return s.orgs.BeginErasing(r.Context(), g, u.GRN)
+	})
 }
 
 // emptyOrg begins the deletion of an organization where it is still what

@@ -66,7 +66,7 @@ func newRelayStack(t *testing.T, relay func(*realPolicy) policyrelay.Service) *r
 	ctx := context.Background()
 	p := pool(t)
 	rp := startRealPolicy(t, p)
-	orgs, users := orgpg.New(p), userpg.New(p)
+	orgs, users := orgsOn(p), userpg.New(p)
 	acme := orgRootGRN("acme")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(acme, "acme")))
 	rival := orgRootGRN("rival")
@@ -382,7 +382,7 @@ func TestPolicyRelay_ARightThatEndedAndIsNotCarriedWritesNothing(t *testing.T) {
 	}
 	require.NoError(t, create(relay, bea, 0))
 
-	_, err := orgpg.New(p).SetMemberRole(ctx, s.acme, bea, org.RoleMember, "")
+	_, err := orgsOn(p).SetMemberRole(ctx, s.acme, bea, org.RoleMember, "")
 	require.NoError(t, err)
 	assert.Equal(t, orgfence.ErrBusy, create(relay, bea, 0))
 	require.NoError(t, create(relay, s.ownerGRN, 0))

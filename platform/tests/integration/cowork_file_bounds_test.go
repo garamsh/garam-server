@@ -127,7 +127,7 @@ func TestCoworkFileBounds_AnUploadIsCanceledWithItsPageGone(t *testing.T) {
 	// bob keeps their membership and loses what let them write.
 	p := connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), nil)
 	bob := grn.New(grn.RootOwner, user.ServiceType, "bob")
-	_, err := orgpg.New(p).SetMemberRole(context.Background(), h.acme, bob, org.RoleMember, org.RoleOwner)
+	_, err := orgsOn(p).SetMemberRole(context.Background(), h.acme, bob, org.RoleMember, org.RoleOwner)
 	require.NoError(t, err)
 
 	assert.Equal(t, http.StatusNoContent, cancel("bob", under), "who started it, with its parent gone")
@@ -161,7 +161,7 @@ func (h *coworkHTTP) member(name string) {
 	p := connect(h.t, os.Getenv("GARAM_TEST_DATABASE_URL"), nil)
 	who := grn.New(grn.RootOwner, user.ServiceType, name)
 	require.NoError(h.t, userpg.New(p).Create(ctx, user.New(who, name)))
-	require.NoError(h.t, orgpg.New(p).AddMember(ctx, org.NewMembership(h.acme, who, org.RoleMember)))
+	require.NoError(h.t, orgsOn(p).AddMember(ctx, org.NewMembership(h.acme, who, org.RoleMember)))
 	token, err := authn.NewToken()
 	require.NoError(h.t, err)
 	require.NoError(h.t, authnpg.NewSessionStore(p).Create(ctx, token, authn.NewSession(who, time.Hour)))

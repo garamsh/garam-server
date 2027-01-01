@@ -61,6 +61,9 @@ func (s *Server) delegated(r *http.Request) (*user.User, error) {
 		}
 		return nil, err
 	}
+	if err := s.refuseErased(r.Context(), orgGRN(accepted.Bot.Organization)); err != nil {
+		return nil, err
+	}
 	orgchange.ByBot(r.Context(), accepted.Bot.String(), accepted.Owner.String())
 	if on != nil {
 		return &user.User{GRN: accepted.Owner, Scope: accepted.Scope, Errand: on}, nil

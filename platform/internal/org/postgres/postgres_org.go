@@ -13,6 +13,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/org/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
@@ -159,26 +160,108 @@ func reachOf(internet string, hosts []string) bot.Reach {
 // Groups, Projects, Memberships, and Invitations. An order others placed
 // with it stays (migration 000216).
 func (s *Store) DeleteOrg(ctx context.Context, g grn.GRN) error {
-	return s.deleteRecording(ctx, "delete org", g, org.ErrOrgNotFound,
-		func(q *db.Queries) (int64, error) {
-			if err := q.LockPageRows(ctx, g.String()); err != nil {
-				return 0, err
-			}
-			if _, err := q.HoldOrg(ctx, g.String()); err != nil {
-				return 0, err
-			}
-			stands, err := q.DeletionStands(ctx, g.String())
-			if err != nil {
-				return 0, err
-			}
-			if !stands {
-				return 0, org.ErrOrgChanged
-			}
-			if err := q.NameDeletion(ctx, g.String()); err != nil {
-				return 0, err
-			}
-			return q.DeleteOrg(ctx, g.String())
-		})
+	const op = "delete org"
+	if s.services == nil {
+		return errorx.New(errorx.KindInternal, "deleting an organization has no services to ask")
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return pgxerr.Classify(err, op, nil, nil)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if err := hold(ctx, tx, g); err != nil {
+		return err
+	}
+	del := func(q *db.Queries) (int64, error) {
+		if err := q.LockPageRows(ctx, g.String()); err != nil {
+			return 0, err
+		}
+		if _, err := q.HoldOrg(ctx, g.String()); err != nil {
+			return 0, err
+		}
+		stands, err := q.DeletionStands(ctx, g.String())
+		if err != nil {
+			return 0, err
+		}
+		if !stands {
+			return 0, org.ErrOrgChanged
+		}
+		if err := s.services.Finish(ctx, tx, orgservice.Subject{GRN: g, Org: true}, time.Time{}); err != nil {
+			return 0, err
+		}
+		if err := q.NameDeletion(ctx, g.String()); err != nil {
+			return 0, err
+		}
+		return q.DeleteOrg(ctx, g.String())
+	}
+	if err := deleteRecordingIn(ctx, tx, s.q.WithTx(tx), op, org.ErrOrgNotFound, del); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return errorx.Wrap(pgxerr.Classify(err, op, org.ErrOrgNotFound, nil), op)
+	}
+	return nil
+}
+
+// BeginErasing implements org.Store.
+func (s *Store) BeginErasing(ctx context.Context, g, by grn.GRN) error {
+	const op = "begin erasing org"
+	if s.services == nil {
+		return errorx.New(errorx.KindInternal, "deleting an organization has no services to ask")
+	}
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		if err := hold(ctx, tx, g); err != nil {
+			return err
+		}
+		if _, err := q.HoldOrg(ctx, g.String()); err != nil {
+			return err
+		}
+		begun, err := q.BeginErasing(ctx, db.BeginErasingParams{OrgGrn: g.String(), ErasingBy: by.String()})
+		if err != nil {
+			return err
+		}
+		if begun == 1 {
+			return s.services.Forget(ctx, tx, g)
+		}
+		erasing, err := q.Erasing(ctx, g.String())
+		if err == nil && !erasing {
+			err = org.ErrOrgChanged
+		}
+		return err
+	})
+	if errorx.KindOf(err) != errorx.KindUnknown {
+		return err
+	}
+	return pgxerr.Classify(err, op, nil, nil)
+}
+
+// Erasing implements org.Store.
+func (s *Store) Erasing(ctx context.Context, g grn.GRN) (bool, error) {
+	erasing, err := s.q.Erasing(ctx, g.String())
+	if err != nil {
+		return false, pgxerr.Classify(err, "read whether an org is being erased", nil, nil)
+	}
+	return erasing, nil
+}
+
+// ErasingOrgs implements org.Store.
+func (s *Store) ErasingOrgs(ctx context.Context) ([]org.Erasing, error) {
+	const op = "list the orgs being erased"
+	rows, err := s.q.ErasingOrgs(ctx)
+	if err != nil {
+		return nil, pgxerr.Classify(err, op, nil, nil)
+	}
+	out := make([]org.Erasing, len(rows))
+	for i, row := range rows {
+		if out[i].Org, err = grn.Parse(row.OrgGrn); err == nil {
+			out[i].By, err = grn.Parse(row.ErasingBy)
+		}
+		if err != nil {
+			return nil, errorx.Wrap(err, op, errorx.KindInternal)
+		}
+	}
+	return out, nil
 }
 
 // DeletionReach implements org.Store.

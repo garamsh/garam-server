@@ -29,7 +29,7 @@ import (
 // held.
 func registered(t *testing.T, p *pgxpool.Pool, slug string) (*apppg.Store, *app.App) {
 	t.Helper()
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	require.NoError(t, orgs.CreateOrg(t.Context(), org.NewOrganization(orgRootGRN("acme"), "acme")))
 	require.NoError(t, orgs.CreateOrg(t.Context(), org.NewOrganization(orgRootGRN("globex"), "globex")))
 	a, err := app.NewApp(orgRootGRN("acme"),

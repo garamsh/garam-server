@@ -69,14 +69,27 @@ WHERE a.org_grn = @org_grn::text AND n.org_grn <> a.org_grn
 ORDER BY a.name, a.grn, n.org_grn;
 
 -- name: RenewDeletion :execrows
-UPDATE org_deletions SET expires_at = now() + make_interval(secs => @lasts_seconds::float8)
+UPDATE org_deletions SET expires_at = greatest(expires_at, now() + make_interval(secs => @lasts_seconds::float8))
 WHERE org_grn = @org_grn AND confirmation = @confirmation AND expires_at > now();
 
 -- name: BeginDeletion :exec
 INSERT INTO org_deletions (org_grn, confirmation, member_grns, expires_at)
 VALUES (@org_grn, @confirmation, @member_grns, now() + make_interval(secs => @lasts_seconds::float8))
 ON CONFLICT (org_grn) DO UPDATE
-SET confirmation = EXCLUDED.confirmation, member_grns = EXCLUDED.member_grns, expires_at = EXCLUDED.expires_at;
+SET confirmation = EXCLUDED.confirmation, member_grns = EXCLUDED.member_grns, expires_at = EXCLUDED.expires_at
+WHERE org_deletions.erasing_at IS NULL;
+
+-- name: BeginErasing :execrows
+-- From here the deletion lapses no more: its date is set past any that is
+-- asked of it, which is what migration 000216's triggers read.
+UPDATE org_deletions SET erasing_at = now(), erasing_by = @erasing_by::text, expires_at = now() + interval '100 years'
+WHERE org_grn = @org_grn AND erasing_at IS NULL AND expires_at > now();
+
+-- name: Erasing :one
+SELECT EXISTS (SELECT 1 FROM org_deletions WHERE org_grn = $1 AND erasing_at IS NOT NULL) AS erasing;
+
+-- name: ErasingOrgs :many
+SELECT org_grn, erasing_by::text AS erasing_by FROM org_deletions WHERE erasing_at IS NOT NULL ORDER BY erasing_at, org_grn;
 
 -- name: DeletionStands :one
 -- Whether a deletion that has not lapsed is of who is a member now.

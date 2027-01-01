@@ -37,7 +37,7 @@ type fence struct {
 func newFence(t *testing.T) fence {
 	t.Helper()
 	p := pool(t)
-	require.NoError(t, orgpg.New(p).CreateOrg(context.Background(), org.NewOrganization(orgRootGRN("acme"), "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(context.Background(), org.NewOrganization(orgRootGRN("acme"), "acme")))
 	bots := botpg.NewExecutionStore(p)
 	g := seedBot(t, bots, orgRootGRN("acme"))
 	controller := scopedGRN("acme", bot.ServiceTypeOperator, "controller")

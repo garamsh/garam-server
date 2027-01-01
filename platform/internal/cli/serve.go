@@ -379,9 +379,10 @@ func serveAPI(cmd *cobra.Command) error {
 	if err := fence.RegisterMetrics(obs.registry); err != nil {
 		return err
 	}
+	erasures := newErasures(pool, obs.logger)
 	srv := api.NewServer(
 		userpg.New(pool),
-		orgpg.New(pool).WithKeys(documents),
+		orgpg.New(pool).WithKeys(documents).WithServices(erasures),
 		botpg.NewExecutionStore(pool),
 		operatorpg.New(pool),
 		watches,
@@ -441,13 +442,14 @@ func serveAPI(cmd *cobra.Command) error {
 		WithDraftKeys(documents).
 		WithSkills(documents).
 		WithServices(orgservicepg.New(pool)).
+		WithErasing(erasures).
 		WithLive(documents, liveFeed).
 		WithMarket(productpg.New(pool)).
 		WithPlugins(plugins).
 		WithConnections(connections).
 		// No adapter of a mail service yet, so no domain connects.
 		WithAgentEmail(agentemail.NewRecipients(agentemailpg.NewMailboxes(pool, documents)), nil).
-		WithAccounts(accountpg.New(pool)).
+		WithAccounts(accountpg.New(pool).WithServices(erasures)).
 		WithAccountDeletion(accountDeletion).
 		WithSignIns(authnpg.NewSignInStore(pool)).
 		WithHeldSignIns(authnpg.NewHeldSignInStore(pool)).
@@ -572,6 +574,8 @@ func serveAPI(cmd *cobra.Command) error {
 	if err := orgchange.RegisterMetrics(obs.registry, pool); err != nil {
 		return err
 	}
+	// The deletions of organizations a request did not see through.
+	go finishOrgErasing(orgchange.ByGaram(ctx), srv, obs.logger)
 	if err := eraseAccounts(orgchange.ByGaram(ctx), pool, photos, obs.logger, obs.registry); err != nil {
 		return err
 	}
@@ -758,7 +762,7 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.H
 	}
 	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		BaseRouter:  routerOf(srv, mux),
-		Middlewares: append([]apigen.MiddlewareFunc{managingOf(srv)}, APIMiddlewares(o.logRequests)...),
+		Middlewares: append([]apigen.MiddlewareFunc{managingOf(srv), closedOf(srv)}, APIMiddlewares(o.logRequests)...),
 		// A parameter the router cannot bind is refused before any
 		// handler runs, so this is the only place the surface's own
 		// error body reaches that refusal.
@@ -787,6 +791,13 @@ func routerOf(srv apigen.ServerInterface, mux *http.ServeMux) apigen.ServeMux {
 func managingOf(srv apigen.ServerInterface) apigen.MiddlewareFunc {
 	if s, ok := srv.(*api.Server); ok {
 		return s.Managing
+	}
+	return func(next http.Handler) http.Handler { return next }
+}
+
+func closedOf(srv apigen.ServerInterface) apigen.MiddlewareFunc {
+	if s, ok := srv.(*api.Server); ok {
+		return s.Closed
 	}
 	return func(next http.Handler) http.Handler { return next }
 }

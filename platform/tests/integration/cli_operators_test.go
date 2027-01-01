@@ -40,7 +40,7 @@ func signedInCLI(t *testing.T) string {
 	ctx := context.Background()
 	p := pool(t)
 	truncate(t, p)
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	users := userpg.New(p)
 	acme := orgRootGRN("acme")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(acme, "acme")))

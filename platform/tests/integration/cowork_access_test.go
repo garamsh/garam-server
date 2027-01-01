@@ -103,7 +103,7 @@ func TestCoworkAccessFeed_EachWriteMarksTheEntitiesItReaches(t *testing.T) {
 	assert.Contains(t, f.marks(), "Iam::Document "+f.document(under.ID), "a page is moved")
 
 	view := "view"
-	_, err = orgpg.New(p).UpdateOrg(ctx, f.org, org.Patch{CoworkDefaultRole: &view})
+	_, err = orgsOn(p).UpdateOrg(ctx, f.org, org.Patch{CoworkDefaultRole: &view})
 	require.NoError(t, err)
 	assert.Contains(t, f.marks(), "Iam::DocumentAccess default "+outboxOrg, "the default role is written")
 }

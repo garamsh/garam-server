@@ -76,11 +76,11 @@ func newAccessLogWorld(t *testing.T) *accessLogWorld {
 	p := pool(t)
 	w := &accessLogWorld{p: p, org: orgRootGRN("acme"), records: &logRecords{}, tokens: map[grn.GRN]string{},
 		ada: grn.New(grn.RootOwner, user.ServiceType, "ada"), bob: grn.New(grn.RootOwner, user.ServiceType, "bob")}
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(w.org, "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(w.org, "acme")))
 	sessions := authnpg.NewSessionStore(p)
 	for who, role := range map[grn.GRN]org.Role{w.ada: org.RoleOwner, w.bob: org.RoleMember} {
 		require.NoError(t, userpg.New(p).Create(ctx, user.New(who, who.Identifier)))
-		require.NoError(t, orgpg.New(p).AddMember(ctx, org.NewMembership(w.org, who, role)))
+		require.NoError(t, orgsOn(p).AddMember(ctx, org.NewMembership(w.org, who, role)))
 		token, err := authn.NewToken()
 		require.NoError(t, err)
 		require.NoError(t, sessions.Create(ctx, token, authn.NewSession(who, time.Hour)))
@@ -91,7 +91,7 @@ func newAccessLogWorld(t *testing.T) *accessLogWorld {
 	w.decisions = newCurrentDecisions(p)
 	w.documents = documentpg.New(p, yjsEngine(t), spaceKeys(t))
 	keys := w.documents.Scoped(seal.AccessPages)
-	srv := api.NewServer(userpg.New(p), orgpg.New(p), botpg.NewExecutionStore(p), operatorpg.New(p), nil,
+	srv := api.NewServer(userpg.New(p), orgsOn(p), botpg.NewExecutionStore(p), operatorpg.New(p), nil,
 		sessions, nil, nil, nil, nil, w.decisions, cli.NewAuthorityService(p, w.decisions),
 		api.Config{SessionTTL: time.Hour, TokenURL: "https://machine.garam.test/oauth/token"}).
 		WithCowork(w.documents).
@@ -388,7 +388,7 @@ func events(page apigen.AccessLogPage) []string {
 func TestAccessLog_AnotherOrganizationsLinesAreNotRead(t *testing.T) {
 	w := newAccessLogWorld(t)
 	globex := orgRootGRN("globex")
-	require.NoError(t, orgpg.New(w.p).CreateOrg(context.Background(), org.NewOrganization(globex, "globex")))
+	require.NoError(t, orgsOn(w.p).CreateOrg(context.Background(), org.NewOrganization(globex, "globex")))
 	w.bobsBot(t, globex, "reg-9")
 	execSQL(t, w.p, `DELETE FROM org_changes`)
 	for _, kind := range []string{"person", "machine"} {

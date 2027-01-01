@@ -169,7 +169,7 @@ func TestMigration000189_MailOfMembersStaysBothWays(t *testing.T) {
 	p, err := pgxpool.New(ctx, databaseURL)
 	require.NoError(t, err)
 	t.Cleanup(p.Close)
-	users, orgs := userpg.New(p), orgpg.New(p)
+	users, orgs := userpg.New(p), orgsOn(p)
 	space, ada := grn.Org("mig189"), grnOf("user", "ada")
 	require.NoError(t, users.Create(ctx, user.New(ada, "Ada")))
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(space, "mig189")))

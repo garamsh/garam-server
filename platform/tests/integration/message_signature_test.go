@@ -170,7 +170,7 @@ func newSigningStackHolding(t *testing.T, signing message.Custodian) signingStac
 	t.Helper()
 	ctx := context.Background()
 	p := pool(t)
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	key := make([]byte, ca.KeySize)
 	_, err := rand.Read(key)
 	require.NoError(t, err)
@@ -301,7 +301,7 @@ func TestMessageSignature_AVerifierRefusesATamperedContentByte(t *testing.T) {
 func TestMessageSignature_GaramSignsTheRefusalItWroteAsItsOwn(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	for _, name := range []string{"acme", "globex"} {
 		require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgRootGRN(name), name)))
 	}

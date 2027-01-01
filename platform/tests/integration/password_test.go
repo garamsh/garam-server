@@ -338,7 +338,7 @@ func TestRegisterPassword_ADuplicateCarriesNoneOfPostgresText(t *testing.T) {
 	ctx := context.Background()
 
 	users := userpg.New(p)
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	owner := grn.New(grn.RootOwner, user.ServiceType, "owner")
 	require.NoError(t, users.Create(ctx, user.New(owner, "Owner")))
 	acme := grn.Org("acme")
@@ -398,7 +398,7 @@ func TestPasswordSignIn_RoundTripAgainstPostgres(t *testing.T) {
 	ctx := context.Background()
 
 	users := userpg.New(p)
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	owner := grn.New(grn.RootOwner, user.ServiceType, "owner")
 	require.NoError(t, users.Create(ctx, user.New(owner, "Owner")))
 	acme := grn.Org("acme")
@@ -462,7 +462,7 @@ func TestPasswordRegistration_WithoutAnInvitationAgainstPostgres(t *testing.T) {
 	p := pool(t)
 	truncate(t, p)
 
-	srv := api.NewServer(userpg.New(p), orgpg.New(p), nil, nil, nil,
+	srv := api.NewServer(userpg.New(p), orgsOn(p), nil, nil, nil,
 		authnpg.NewSessionStore(p), nil,
 		authnpg.NewPasswordCredentialStore(p),
 		authnpg.NewPasswordAttemptStore(p),

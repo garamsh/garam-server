@@ -25,7 +25,7 @@ import (
 // cookies sign in here too.
 func botReader(t *testing.T, s *executionStack) string {
 	t.Helper()
-	srv := api.NewServer(userpg.New(s.pool), orgpg.New(s.pool), botpg.NewExecutionStore(s.pool), nil, nil,
+	srv := api.NewServer(userpg.New(s.pool), orgsOn(s.pool), botpg.NewExecutionStore(s.pool), nil, nil,
 		authnpg.NewSessionStore(s.pool), nil, nil, nil, nil, newCurrentDecisions(s.pool), nil, api.Config{SessionTTL: time.Hour})
 	browser := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError}))
 	t.Cleanup(browser.Close)

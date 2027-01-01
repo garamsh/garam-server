@@ -97,7 +97,7 @@ type executionStack struct {
 func newExecutionStack(t *testing.T, p *pgxpool.Pool) *executionStack {
 	t.Helper()
 	ctx := context.Background()
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	users := userpg.New(p)
 	acme := orgRootGRN("acme")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(acme, "acme")))

@@ -317,7 +317,7 @@ func TestDelegatedAuthorityPolicy_TheOperatorHalfIsTheServicesDecision(t *testin
 	s := newProofStackDeciding(t, p, rp.asked)
 	owner := grn.New(grn.RootOwner, user.ServiceType, "ada")
 	require.NoError(t, userpg.New(p).Create(ctx, user.New(owner, "ada")))
-	require.NoError(t, orgpg.New(p).AddMember(ctx, org.NewMembership(s.acme, owner, org.RoleOwner)))
+	require.NoError(t, orgsOn(p).AddMember(ctx, org.NewMembership(s.acme, owner, org.RoleOwner)))
 	rp.deliver(t)
 	writer := &policyv1.Subject{Type: "Iam::User", Id: owner.String()}
 	policy := "grn:" + s.acme.Identifier + "/iam/policy/no-activation"

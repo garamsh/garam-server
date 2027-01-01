@@ -41,7 +41,7 @@ func newRegistrationWorld(t testing.TB, name string) registrationWorld {
 func registrationWorldIn(t testing.TB, p *pgxpool.Pool, name string) registrationWorld {
 	t.Helper()
 	ctx := context.Background()
-	users, orgs := userpg.New(p), orgpg.New(p).WithKeys(keySpace(t, p))
+	users, orgs := userpg.New(p), orgsOn(p).WithKeys(keySpace(t, p))
 	w := registrationWorld{
 		users: users, orgs: orgs, store: registrationpg.New(p, keySpace(t, p)), pool: p, org: grnOf("org", name),
 		owner: grnOf("user", name+"-owner"), sender: grnOf("user", name+"-sender"),

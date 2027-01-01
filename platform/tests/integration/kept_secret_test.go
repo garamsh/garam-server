@@ -127,7 +127,7 @@ func TestKeptSecret_GoesWithTheAccountItWaitsFor(t *testing.T) {
 	w.keep(t, w.ada, "a", time.Time{})
 	stays := w.keep(t, w.bob, "b", time.Time{})
 
-	accounts := accountpg.New(w.pool)
+	accounts := accountsOn(w.pool)
 	_, _, err := accounts.Request(ctx, w.ada)
 	require.NoError(t, err)
 	execSQL(t, w.pool, `UPDATE users SET deletion_requested_at = deletion_requested_at - interval '7 days',
@@ -228,7 +228,7 @@ func TestKeptSecret_OpensAfterTheSpaceKeyIsRotated(t *testing.T) {
 func TestKeptSecret_GoesWithItsOrganization(t *testing.T) {
 	w := newKeptWorld(t)
 	w.keep(t, w.ada, "a", time.Time{})
-	require.NoError(t, deleteOrg(context.Background(), orgpg.New(w.pool), w.org))
+	require.NoError(t, deleteOrg(context.Background(), orgsOn(w.pool), w.org))
 	var rows int
 	require.NoError(t, w.pool.QueryRow(context.Background(), `SELECT count(*) FROM kept_secrets`).Scan(&rows))
 	assert.Zero(t, rows)

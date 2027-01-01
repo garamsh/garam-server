@@ -22,7 +22,7 @@ import (
 func TestAgentEmail_AnOrganizationMadeAgainReadsNoneOfTheFormerOnesDomains(t *testing.T) {
 	w := newEmailWorld(t)
 	d := w.connect(w.a, "agents.example")
-	require.NoError(t, deleteOrg(t.Context(), orgpg.New(w.pool), w.a))
+	require.NoError(t, deleteOrg(t.Context(), orgsOn(w.pool), w.a))
 	createOrgs(t, w.pool, "acme")
 
 	listed, err := w.service.List(t.Context(), w.a)

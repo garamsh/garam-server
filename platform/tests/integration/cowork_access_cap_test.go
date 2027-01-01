@@ -339,7 +339,7 @@ func TestDocumentAccess_TakingSomebodyOutOfATeamIsNotStoppedByAPage(t *testing.T
 		require.Equal(t, http.StatusOK, status, out)
 	}
 
-	ctx, orgs := t.Context(), orgpg.New(w.pool)
+	ctx, orgs := t.Context(), orgsOn(w.pool)
 	settled := func() {
 		require.Eventually(t, func() bool { return len(outboxMarks(t, w.pool)) == 0 }, 10*time.Second, 20*time.Millisecond)
 	}
@@ -363,7 +363,7 @@ func TestDocumentAccess_TakingSomebodyOutOfATeamIsNotStoppedByAPage(t *testing.T
 func TestDocumentAccess_WhoIsInATeamOnTheListAboveIsOnIt(t *testing.T) {
 	w := newAccessWorld(t)
 	w.defaultRole("view")
-	ctx, orgs := t.Context(), orgpg.New(w.pool)
+	ctx, orgs := t.Context(), orgsOn(w.pool)
 	top := w.page("Top", "page")["id"].(string)
 	w.list(top, true, given{w.eng, "edit"})
 	low := w.child("Low", top)["id"].(string)

@@ -35,7 +35,7 @@ func TestChangeAudit_RecordsMembershipChangesInTheChange(t *testing.T) {
 	require.NoError(t, err)
 	slug := "chg" + hex.EncodeToString(suffix)
 	orgG := orgRootGRN(slug)
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgG, slug)))
 
 	member := grn.New(grn.RootOwner, user.ServiceType, "m"+hex.EncodeToString(suffix))

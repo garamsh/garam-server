@@ -16,6 +16,14 @@ import (
 // nothing back after it, and the same request begins it again.
 const DeletionLasts = 10 * time.Minute
 
+// Erasing is an organization being erased, and who asked for it.
+type Erasing struct{ Org, By grn.GRN }
+
+// ErrServicesBusy is a deletion that waits for a service to say it erased
+// the organization. It goes on without being asked again.
+var ErrServicesBusy = errorx.NewWithCode(errorx.KindFailedPrecondition, "org.services_busy",
+	"a service is still erasing the organization; the deletion goes on", nil)
+
 // Refusals of a deletion (ADR-0422).
 var (
 	// ErrOrgChanged refuses to delete more than the owner was shown.

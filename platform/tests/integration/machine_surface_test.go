@@ -33,7 +33,7 @@ import (
 func TestMachineSurface_ABotActsOnItsOwnQueueAndNoOther(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 
 	key := make([]byte, ca.KeySize)
@@ -141,7 +141,7 @@ func TestMachineSurface_ABotActsOnItsOwnQueueAndNoOther(t *testing.T) {
 func TestMachineSurface_AnotherOrganizationsBotReachesNothingOnThisQueue(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	for _, name := range []string{"acme", "globex"} {
 		require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgRootGRN(name), name)))
 	}
@@ -248,7 +248,7 @@ func TestMachineSurface_AnotherOrganizationsBotReachesNothingOnThisQueue(t *test
 func TestMachineSurface_ADeniedSendStoresNothingForItsRecipient(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	acme := orgRootGRN("acme")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(acme, "acme")))
 
@@ -321,7 +321,7 @@ func TestMachineSurface_ADeniedSendStoresNothingForItsRecipient(t *testing.T) {
 func TestMachineSurface_AForeignSenderIsNotStoredToTheRecipient(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	for _, name := range []string{"alpha", "beta"} {
 		require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgRootGRN(name), name)))
 	}

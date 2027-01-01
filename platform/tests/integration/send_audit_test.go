@@ -62,7 +62,7 @@ func newSendStack(t *testing.T) sendStack {
 	t.Helper()
 	ctx := context.Background()
 	p := pool(t)
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	for _, name := range []string{"acme", "globex"} {
 		require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgRootGRN(name), name)))
 	}
@@ -234,12 +234,12 @@ func TestSendAudit_AnEventStaysUntilBothItsOrganizationsAreDeleted(t *testing.T)
 		"SELECT count(*) FROM audit_send_events WHERE recipient_grn = $1 AND recipient_org IS NULL", nowhere.String()),
 		"an organization garam does not hold is recorded and referenced by nothing")
 
-	require.NoError(t, deleteOrg(ctx, orgpg.New(s.p), orgRootGRN("globex")))
+	require.NoError(t, deleteOrg(ctx, orgsOn(s.p), orgRootGRN("globex")))
 
 	assert.Equal(t, 1, naming(foreign), "the sender's organization still reads it")
 	assert.Len(t, sendEvents(t, s.p, senderGRN), 3)
 
-	require.NoError(t, deleteOrg(ctx, orgpg.New(s.p), orgRootGRN("acme")))
+	require.NoError(t, deleteOrg(ctx, orgsOn(s.p), orgRootGRN("acme")))
 	assert.Empty(t, sendEvents(t, s.p, senderGRN), "nobody is left to read them")
 }
 

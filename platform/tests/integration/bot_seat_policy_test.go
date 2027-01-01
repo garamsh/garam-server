@@ -46,7 +46,7 @@ func newSeatHTTP(t *testing.T) seatHTTP {
 	w := seatHTTP{newAccessWorld(t)}
 	ctx, admin := context.Background(), w.user("max")
 	require.NoError(t, userpg.New(w.pool).Create(ctx, user.New(admin, "max")))
-	require.NoError(t, orgpg.New(w.pool).AddMember(ctx, org.NewMembership(orgRootGRN("acme"), admin, org.RoleAdmin)))
+	require.NoError(t, orgsOn(w.pool).AddMember(ctx, org.NewMembership(orgRootGRN("acme"), admin, org.RoleAdmin)))
 	token, err := authn.NewToken()
 	require.NoError(t, err)
 	require.NoError(t, authnpg.NewSessionStore(w.pool).Create(ctx, token, authn.NewSession(admin, time.Hour)))
@@ -286,8 +286,8 @@ func TestBotSeatAPI_ARoleWhoseGiverIsBeingChangedIsLinkedLater(t *testing.T) {
 	// Who gave the role is an owner after this as before, and the policy
 	// service was not told of it.
 	team := grn.New("acme", org.ServiceTypeGroup, "givers")
-	require.NoError(t, orgpg.New(w.pool).CreateGroup(t.Context(), org.NewGroup(team, "Givers", acme)))
-	require.NoError(t, orgpg.New(w.pool).AddGroupMember(t.Context(), team, w.user("ada")))
+	require.NoError(t, orgsOn(w.pool).CreateGroup(t.Context(), org.NewGroup(team, "Givers", acme)))
+	require.NoError(t, orgsOn(w.pool).AddGroupMember(t.Context(), team, w.user("ada")))
 
 	var busy atomic.Int64
 	srv := new(api.Server).WithSeats(seatpg.New(w.pool, keySpace(t, w.pool))).

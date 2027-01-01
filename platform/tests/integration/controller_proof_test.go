@@ -114,7 +114,7 @@ func newProofStack(t *testing.T, p *pgxpool.Pool) *proofStack {
 func newProofStackDeciding(t *testing.T, p *pgxpool.Pool, decisions policydecision.Service) *proofStack {
 	t.Helper()
 	ctx := context.Background()
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	acme := orgRootGRN("acme")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(acme, "acme")))
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgRootGRN("globex"), "globex")))

@@ -167,7 +167,7 @@ func TestCodehubInstallation_ExchangeTellsAnOrganizationNotHeldFromAWrongKey(t *
 
 	p := pool(t)
 	created := orgRootGRN("gone")
-	require.NoError(t, orgpg.New(p).CreateOrg(t.Context(), org.NewOrganization(created, "gone")))
+	require.NoError(t, orgsOn(p).CreateOrg(t.Context(), org.NewOrganization(created, "gone")))
 	revoked := installationOf("gone", codehubSlug)
 	require.NoError(t, apppg.New(p).SetInstallationRevoked(t.Context(), revoked, true))
 	status, body = s.exchangeAs(t, s.machine, s.codehub, revoked, "", identity.AudiencePolicy)

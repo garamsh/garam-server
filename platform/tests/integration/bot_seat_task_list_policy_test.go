@@ -92,7 +92,7 @@ func TestBotSeatAPI_ItsTaskListTellsNothingOfWhatOneMayNotRead(t *testing.T) {
 func TestBotSeatAPI_ItsTaskListTakesNoTokenOrReaderItShouldNot(t *testing.T) {
 	const globexAPI = "/v1/orgs/globex"
 	w := newSeatHTTP(t)
-	ctx, globex, orgs := t.Context(), orgRootGRN("globex"), orgpg.New(w.pool)
+	ctx, globex, orgs := t.Context(), orgRootGRN("globex"), orgsOn(w.pool)
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(globex, "globex")))
 	require.NoError(t, orgs.AddMember(ctx, org.NewMembership(globex, w.user("ada"), org.RoleOwner)))
 	w.rp.deliver(t)

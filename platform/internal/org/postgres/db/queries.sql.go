@@ -148,6 +148,7 @@ INSERT INTO org_deletions (org_grn, confirmation, member_grns, expires_at)
 VALUES ($1, $2, $3, now() + make_interval(secs => $4::float8))
 ON CONFLICT (org_grn) DO UPDATE
 SET confirmation = EXCLUDED.confirmation, member_grns = EXCLUDED.member_grns, expires_at = EXCLUDED.expires_at
+WHERE org_deletions.erasing_at IS NULL
 `
 
 type BeginDeletionParams struct {
@@ -165,6 +166,26 @@ func (q *Queries) BeginDeletion(ctx context.Context, arg BeginDeletionParams) er
 		arg.LastsSeconds,
 	)
 	return err
+}
+
+const beginErasing = `-- name: BeginErasing :execrows
+UPDATE org_deletions SET erasing_at = now(), erasing_by = $1::text, expires_at = now() + interval '100 years'
+WHERE org_grn = $2 AND erasing_at IS NULL AND expires_at > now()
+`
+
+type BeginErasingParams struct {
+	ErasingBy string
+	OrgGrn    string
+}
+
+// From here the deletion lapses no more: its date is set past any that is
+// asked of it, which is what migration 000216's triggers read.
+func (q *Queries) BeginErasing(ctx context.Context, arg BeginErasingParams) (int64, error) {
+	result, err := q.db.Exec(ctx, beginErasing, arg.ErasingBy, arg.OrgGrn)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const claimInvitation = `-- name: ClaimInvitation :one
@@ -503,6 +524,46 @@ func (q *Queries) DeletionStands(ctx context.Context, orgGrn string) (bool, erro
 	var stands bool
 	err := row.Scan(&stands)
 	return stands, err
+}
+
+const erasing = `-- name: Erasing :one
+SELECT EXISTS (SELECT 1 FROM org_deletions WHERE org_grn = $1 AND erasing_at IS NOT NULL) AS erasing
+`
+
+func (q *Queries) Erasing(ctx context.Context, orgGrn string) (bool, error) {
+	row := q.db.QueryRow(ctx, erasing, orgGrn)
+	var erasing bool
+	err := row.Scan(&erasing)
+	return erasing, err
+}
+
+const erasingOrgs = `-- name: ErasingOrgs :many
+SELECT org_grn, erasing_by::text AS erasing_by FROM org_deletions WHERE erasing_at IS NOT NULL ORDER BY erasing_at, org_grn
+`
+
+type ErasingOrgsRow struct {
+	OrgGrn    string
+	ErasingBy string
+}
+
+func (q *Queries) ErasingOrgs(ctx context.Context) ([]ErasingOrgsRow, error) {
+	rows, err := q.db.Query(ctx, erasingOrgs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ErasingOrgsRow
+	for rows.Next() {
+		var i ErasingOrgsRow
+		if err := rows.Scan(&i.OrgGrn, &i.ErasingBy); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const exportGroups = `-- name: ExportGroups :many
@@ -1959,7 +2020,7 @@ func (q *Queries) RemoveProjectMembershipsInOrg(ctx context.Context, arg RemoveP
 }
 
 const renewDeletion = `-- name: RenewDeletion :execrows
-UPDATE org_deletions SET expires_at = now() + make_interval(secs => $1::float8)
+UPDATE org_deletions SET expires_at = greatest(expires_at, now() + make_interval(secs => $1::float8))
 WHERE org_grn = $2 AND confirmation = $3 AND expires_at > now()
 `
 

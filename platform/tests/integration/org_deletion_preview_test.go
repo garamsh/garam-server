@@ -32,7 +32,7 @@ import (
 func TestOrgDeletionPreview_CountsRowsNotAPage(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	orgGRN := orgRootGRN("preview-paging")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgGRN, "preview-paging")))
 	t.Cleanup(func() { _ = deleteOrg(ctx, orgs, orgGRN) })
@@ -68,7 +68,7 @@ func TestOrgDeletionPreview_CountsRowsNotAPage(t *testing.T) {
 func TestOrgDeletionPreview_CountsMatchWhatTheCascadeTakes(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	bots := botpg.NewExecutionStore(p)
 	operators := operatorpg.New(p)
 	users := userpg.New(p)
@@ -157,7 +157,7 @@ func TestOrgDeletionPreview_CountsMatchWhatTheCascadeTakes(t *testing.T) {
 func TestOrgDeletionPreview_CertificateAuthorityTableIsGone(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 
 	held := orgRootGRN("preview-ca-former")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(held, "former")))

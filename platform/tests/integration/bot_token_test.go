@@ -83,7 +83,7 @@ func mintedFor(t *testing.T, client *http.Client, url, operatorToken string, bot
 func TestBotAccessToken_ReassignmentRefusesTheNextRequestOverAnOpenConnection(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	_, sealer := keyEncryptionKey(t)
 	url := machineListener(t, p, sealer)
 	operators := operatorpg.New(p)
@@ -145,7 +145,7 @@ func TestBotAccessToken_ReassignmentRefusesTheNextRequestOverAnOpenConnection(t 
 func TestBotAccessToken_ABotHoldsItsNewestFiveTokens(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	_, sealer := keyEncryptionKey(t)
 	url := machineListener(t, p, sealer)
 	one, key := keyed(t, operatorpg.New(p), "one")
@@ -176,7 +176,7 @@ func TestBotAccessToken_ABotHoldsItsNewestFiveTokens(t *testing.T) {
 func TestBotAccessToken_AnAudienceTokenReachesNoGaramRoute(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	_, sealer := keyEncryptionKey(t)
 	url := machineListener(t, p, sealer)
 	operators := operatorpg.New(p)
@@ -213,7 +213,7 @@ func TestBotAccessToken_AnAudienceTokenReachesNoGaramRoute(t *testing.T) {
 func TestBotAccessToken_ABotHoldsTenTokensAcrossItsAudiences(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	_, sealer := keyEncryptionKey(t)
 	url := machineListener(t, p, sealer)
 	operators := operatorpg.New(p)
@@ -248,7 +248,7 @@ func TestBotAccessToken_ABotHoldsTenTokensAcrossItsAudiences(t *testing.T) {
 func TestBotAccessToken_TheMintAnswersTheServerRootTheListenerWasGiven(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	_, sealer := keyEncryptionKey(t)
 	presented := loopbackCertificate(t)
 	root := certificatePEM(loopbackCertificate(t))

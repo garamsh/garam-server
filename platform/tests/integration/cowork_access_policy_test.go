@@ -81,7 +81,7 @@ func newAccessWorld(t *testing.T) *accessWorld {
 	p := pool(t)
 	truncate(t, p)
 	rp := startRealPolicy(t, p)
-	orgs, users, sessions := orgpg.New(p).WithKeys(keySpace(t, p)), userpg.New(p), authnpg.NewSessionStore(p)
+	orgs, users, sessions := orgsOn(p).WithKeys(keySpace(t, p)), userpg.New(p), authnpg.NewSessionStore(p)
 	acme := orgRootGRN("acme")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(acme, "acme")))
 	w := &accessWorld{coworkHTTP: &coworkHTTP{t: t, tokens: map[string]string{}}, pool: p, rp: rp}

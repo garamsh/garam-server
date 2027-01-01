@@ -161,7 +161,7 @@ func TestOrgDeletion_WhoInstalledAnAppReadsWhyItIsGone(t *testing.T) {
 	install(t, s, "acme", must(s.GetApp(ctx, installed["deleted-app"].App))(t))
 	lifecycle := app.Lifecycle{Store: s, Policies: &purgeRecorder{}}
 	actor := grn.New("acme", "user", "ada")
-	reach, err := orgpg.New(p).DeletionReach(ctx, orgRootGRN("acme"))
+	reach, err := orgsOn(p).DeletionReach(ctx, orgRootGRN("acme"))
 	require.NoError(t, err)
 	assert.Len(t, reach.Installed, 4, "the owner's own installation reaches nobody else")
 	for _, i := range reach.Installed {
@@ -192,7 +192,7 @@ func TestOrgDeletion_WhoInstalledAnAppReadsWhyItIsGone(t *testing.T) {
 	_, err = lifecycle.EndOrg(ctx, actor, orgRootGRN("acme"))
 	require.NoError(t, err)
 	assert.Equal(t, orgevent.AppDeleted, told("globex")["left-app"], "its owner is not deleted yet")
-	require.NoError(t, deleteOrg(ctx, orgpg.New(p), orgRootGRN("acme")))
+	require.NoError(t, deleteOrg(ctx, orgsOn(p), orgRootGRN("acme")))
 
 	assert.Equal(t, map[string]orgevent.Kind{
 		"deleted-app": orgevent.AppDeleted, "unpublished-app": orgevent.AppUnpublished, "left-app": orgevent.AppOwnerDeleted,
@@ -328,7 +328,7 @@ func TestOrgDeletion_LeavesAClusterItCannotTellOnlyWhereThatWasShown(t *testing.
 func TestOrgDeletion_NobodyJoinsBetweenConfirmingAndDeleting(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	orgs, users := orgpg.New(p), userpg.New(p)
+	orgs, users := orgsOn(p), userpg.New(p)
 	s, _ := registered(t, p, "reports")
 	acme := orgRootGRN("acme")
 	member := func(name string) *org.Membership {
@@ -421,7 +421,7 @@ func deleteOrg(ctx context.Context, s *orgpg.Store, g grn.GRN) error {
 func TestOrgDeletion_IsOfAnOrganizationWhoseDeletionBegan(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	acme := orgRootGRN("acme")
 	createOrgs(t, p, "acme")
 	straight := func() error {
@@ -471,7 +471,7 @@ func TestOrgDeletion_HoldsWhatIsInFlightBeforeItForgets(t *testing.T) {
 func TestOrgDeletion_GoesOnWithWhatItRemovedAlready(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	s, _ := registered(t, p, "reports")
 	installed := install(t, s, "globex", publishedApp(t, s, "shared"))
 	reach, err := orgs.DeletionReach(ctx, orgRootGRN("acme"))
@@ -496,7 +496,7 @@ func TestOrgDeletion_DeclaresNothingOnceItBegan(t *testing.T) {
 	place := declarationRecords(t, p, 1)[0]
 	_, _, err := s.Declare(ctx, place, "mira", object(t, "mira"))
 	require.NoError(t, err)
-	require.NoError(t, orgpg.New(p).BeginDeletion(ctx, orgRootGRN("acme"), org.Confirm(org.Reach{}, nil)))
+	require.NoError(t, orgsOn(p).BeginDeletion(ctx, orgRootGRN("acme"), org.Confirm(org.Reach{}, nil)))
 
 	_, _, err = s.Declare(ctx, place, "noah", object(t, "noah"))
 	assert.ErrorIs(t, err, pgxerr.ErrOrgDeleting)
@@ -511,7 +511,7 @@ func TestOrgDeletion_DeclaresNothingOnceItBegan(t *testing.T) {
 func TestOrgDeletion_WhoJoinsAsItBeginsIsSeenOrRefused(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	orgs, users := orgpg.New(p), userpg.New(p)
+	orgs, users := orgsOn(p), userpg.New(p)
 	for round := range 20 {
 		o := orgRootGRN(fmt.Sprint("race-", round))
 		require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(o, "race")))
@@ -536,7 +536,7 @@ func TestOrgDeletion_WhoJoinsAsItBeginsIsSeenOrRefused(t *testing.T) {
 func TestOrgDeletion_TakesWhatNoForeignKeyDoesAndLeavesTheOthersRecords(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	acme, globex := orgRootGRN("acme"), orgRootGRN("globex")
 	createOrgs(t, p, "acme", "globex")
 	bots := map[string]string{"a": bot.BotGRN("acme", "a").String(), "g": bot.BotGRN("globex", "g").String()}

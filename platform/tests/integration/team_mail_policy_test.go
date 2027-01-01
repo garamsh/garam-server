@@ -25,7 +25,7 @@ import (
 func TestDelegatedAuthorityPolicy_ATeamsMailGoesByWhatTheWriterMaySend(t *testing.T) {
 	ctx := context.Background()
 	w := newAccessWorld(t)
-	orgs := orgpg.New(w.pool)
+	orgs := orgsOn(w.pool)
 	ops := grn.New("acme", "group", "ops")
 	require.NoError(t, orgs.CreateGroup(ctx, org.NewGroup(ops, "ops", orgRootGRN("acme"))))
 	for _, member := range []grn.GRN{w.user("ada"), w.bot.GRN} {

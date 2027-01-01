@@ -25,7 +25,7 @@ func TestOperatorStore_RoundTrip(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	s := operatorpg.New(p)
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgRootGRN("globex"), "globex")))
 
@@ -78,7 +78,7 @@ func TestOperatorStore_Manager(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	s := operatorpg.New(p)
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	by := scopedGRN("acme", "user", "ada")
 	register := func(identifier, manager string) (*operator.Operator, error) {
@@ -152,7 +152,7 @@ func TestOperatorStore_RegisterPair(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	s := operatorpg.New(p)
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	by := scopedGRN("acme", "user", "ada")
 	pair := func(manager, control string) (*operator.Operator, *operator.Operator) {
@@ -221,7 +221,7 @@ func TestOperatorStore_SetManager(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	s := operatorpg.New(p)
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	by := scopedGRN("acme", "user", "ada")
 	op := func(id string) grn.GRN { return scopedGRN("acme", operator.ServiceType, id) }

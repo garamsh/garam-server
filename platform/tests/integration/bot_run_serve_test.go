@@ -59,7 +59,7 @@ func TestServeAPI_HoldsAPlaceToTheRunsItNames(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, regs.IssueCredential(t.Context(), w.bot, credential.Hash))
 	issuer, err := identity.NewIssuer(issuerURL, keys.signing, authnpg.NewSessionStore(w.pool), nil,
-		identity.WithBotOwners(regs, orgpg.New(w.pool), botrecordpg.New(w.pool)), identity.WithRuns(w.runs))
+		identity.WithBotOwners(regs, orgsOn(w.pool), botrecordpg.New(w.pool)), identity.WithRuns(w.runs))
 	require.NoError(t, err)
 	key := dpoptest.NewKey(t)
 	token := func(run string) string {
@@ -128,7 +128,7 @@ func TestServeMachine_HoldsAPlaceToTheRunsItNames(t *testing.T) {
 	require.NoError(t, err)
 	placed, key := bot.BotGRN(w.org.Identifier, id), dpoptest.NewKey(t)
 	issuer, err := identity.NewIssuer(issuerURL, keys.signing, authnpg.NewSessionStore(w.pool), nil,
-		identity.WithBotOwners(registrationpg.New(w.pool, nil), orgpg.New(w.pool), botrecordpg.New(w.pool)),
+		identity.WithBotOwners(registrationpg.New(w.pool, nil), orgsOn(w.pool), botrecordpg.New(w.pool)),
 		identity.WithDevices(apppg.New(w.pool)), identity.WithPlacedBots(botpg.New(w.pool)), identity.WithRuns(botrunpg.New(w.pool)))
 	require.NoError(t, err)
 	issued, err := issuer.IssueDelegation(t.Context(), identity.Delegation{

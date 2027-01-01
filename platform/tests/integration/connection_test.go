@@ -412,9 +412,9 @@ func TestConnection_OneThatIsRefusedIsGivenBack(t *testing.T) {
 	state, code := s.provider.consent(t, started)
 	flow, err := s.service.Take(ctx, s.ada, state)
 	require.NoError(t, err)
-	reach, err := orgpg.New(s.pool).DeletionReach(ctx, s.acme)
+	reach, err := orgsOn(s.pool).DeletionReach(ctx, s.acme)
 	require.NoError(t, err)
-	require.NoError(t, orgpg.New(s.pool).BeginDeletion(ctx, s.acme, org.Confirm(reach, nil)))
+	require.NoError(t, orgsOn(s.pool).BeginDeletion(ctx, s.acme, org.Confirm(reach, nil)))
 
 	_, err = s.finish(ctx, flow, state, code)
 

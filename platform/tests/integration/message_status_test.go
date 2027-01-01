@@ -59,7 +59,7 @@ func fieldsOf(t *testing.T, body []byte) []string {
 func TestMessageStatus_ASenderReadsItsOwnMessageThroughEveryStateItReaches(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 
 	key := make([]byte, ca.KeySize)

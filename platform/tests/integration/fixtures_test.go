@@ -340,7 +340,7 @@ func ptr[T any](v T) *T { return &v }
 func newPolicyOrg(t *testing.T, p *pgxpool.Pool) grn.GRN {
 	t.Helper()
 	orgGRN := grnOf("org", "acme")
-	require.NoError(t, orgpg.New(p).CreateOrg(context.Background(), org.NewOrganization(orgGRN, "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(context.Background(), org.NewOrganization(orgGRN, "acme")))
 	return orgGRN
 }
 
@@ -502,7 +502,7 @@ type currentDecisions struct {
 }
 
 func newCurrentDecisions(p *pgxpool.Pool) *currentDecisions {
-	return &currentDecisions{Service: sameOrganizationSends{}, orgs: orgpg.New(p)}
+	return &currentDecisions{Service: sameOrganizationSends{}, orgs: orgsOn(p)}
 }
 
 // forbid makes every question of subject about action a denial.
