@@ -30,13 +30,12 @@ import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ChatList } from "./chat-list";
 import { ConsoleRow } from "./console-row";
-import { useYoursCount } from "./tasks/yours-badge";
 import {
   OPEN_PALETTE,
   openCoworkPalette,
   openPalette,
 } from "./command-palette";
-import { OPEN_SIDEBAR } from "./tasks/open-menu";
+import { OPEN_SIDEBAR } from "./open-menu";
 import { CoworkEntered, useCameFrom } from "./cowork/entered";
 import { CoworkRowMore } from "./cowork/row-actions";
 import { ConsoleFrame, useConsoleFrame } from "./frame/frame";
@@ -44,7 +43,6 @@ import { IntentLink } from "./intent-link";
 import {
   MY_CHAT,
   MY_DOCUMENTS,
-  MY_INBOX,
   chatHref,
   isUnknownOrg,
   orgHref,
@@ -184,7 +182,6 @@ function entryHref(
   // In no organization there are only the person's own rows, whose
   // pages say so.
   if (entry.id === "chat") return MY_CHAT;
-  if (entry.id === "inbox") return MY_INBOX;
   return MY_DOCUMENTS;
 }
 
@@ -199,7 +196,6 @@ function useRows(org: string | null, onNavigate?: () => void) {
   const location = useConsoleLocation();
   const shell = useOrgShell(org);
   const chats = useMyChats(org);
-  const yours = useYoursCount();
   const openChat = useSearchParams().get("with");
   const hidden = new Set(shell?.hidden);
   const segment = location.kind === "org" ? location.section.segment : null;
@@ -253,13 +249,6 @@ function useRows(org: string | null, onNavigate?: () => void) {
       unread:
         entry.id === "chat" && shell?.chats?.unread
           ? t("chat.unread", { count: shell.chats.unread })
-          : undefined,
-      count:
-        entry.id === "inbox" && yours
-          ? {
-              text: String(yours),
-              label: t("tasks.yoursCount", { count: yours }),
-            }
           : undefined,
       action:
         add && org !== null
@@ -636,9 +625,7 @@ export function ShellTopBar(read: Props) {
         ? t("shell.menu.documents")
         : location.kind === "skills"
           ? t("skills.title")
-          : location.kind === "org" && location.section.segment === "mail"
-            ? t("shell.menu.inbox")
-            : null;
+          : null;
   const screen = settingsKeyOf(location);
   const name = screen
     ? t("prefs.title")

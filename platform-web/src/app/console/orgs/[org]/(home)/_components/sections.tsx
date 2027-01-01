@@ -62,7 +62,8 @@ export async function Section({
 }: {
   group: Promise<Group>;
   title: string;
-  link: { href: string; label: string };
+  /** Where all of the group is listed; without one it has no screen. */
+  link?: { href: string; label: string };
   /** What an unanswered read is called. */
   unread: string;
   /** Whether the title says how many there are. */
@@ -86,13 +87,15 @@ export async function Section({
             </span>
           )}
         </h2>
-        <IntentLink
-          href={link.href}
-          className="flex items-center gap-1 rounded-sm text-[13.5px] font-normal text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
-        >
-          {link.label}
-          <ChevronRight aria-hidden className="size-3.5" />
-        </IntentLink>
+        {link && (
+          <IntentLink
+            href={link.href}
+            className="flex items-center gap-1 rounded-sm text-[13.5px] font-normal text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            {link.label}
+            <ChevronRight aria-hidden className="size-3.5" />
+          </IntentLink>
+        )}
       </div>
       {rows.length > 0 && (
         <ul

@@ -26,11 +26,9 @@ import {
   botConnectorInstallation,
   fieldBot,
 } from "@/testing/mocks/handlers";
-import { askedBeside } from "@/testing/beside";
 import { server } from "@/testing/setup";
 import { problem } from "@/testing/mocks/problem";
 import { chatCard } from "@/testing/mocks/chat-cards";
-import { answerTasks } from "@/testing/mocks/cowork-tasks";
 import { answerCowork, coworkPage } from "@/testing/mocks/cowork";
 
 const push = vi.hoisted(() => vi.fn());
@@ -622,34 +620,6 @@ describe("the organization's Chat", () => {
     );
     await user.click(star);
     expect(star).toHaveAttribute("aria-pressed", "false");
-  });
-
-  it("offers to make a task from a message where the server holds tasks", async () => {
-    answerTasks([]);
-    answer(
-      { conversations: [], unread: 0 },
-      { messages: [message("1", BOT, ALICE, "done")], canPost: true },
-    );
-    await render(BOT);
-
-    expect(
-      await screen.findByRole("button", { name: "Message actions" }),
-    ).toBeInTheDocument();
-  });
-
-  it("opens a message's menu by a right click on it, which says when it was sent", async () => {
-    answerTasks([]);
-    answer(
-      { conversations: [], unread: 0 },
-      { messages: [message("1", BOT, ALICE, "done")], canPost: true },
-    );
-    await render(BOT);
-    await screen.findByRole("button", { name: "Message actions" });
-
-    fireEvent.contextMenu(screen.getByText("done"));
-
-    const menu = await screen.findByRole("menu");
-    expect(within(menu).getByText(/^\d\d:\d\d$/)).toBeInTheDocument();
   });
 
   it("quotes the message chosen to reply to over the box", async () => {
@@ -1812,20 +1782,6 @@ describe("the organization's Chat", () => {
       ).toBeVisible();
       expect(screen.queryByText("ready")).toBeNull();
     });
-  });
-});
-
-describe("the reads of an open chat", () => {
-  it("asks whether tasks are held while the messages are being read", async () => {
-    answer({ conversations: [], unread: 0 });
-    const beside = askedBeside(
-      `${API_URL}/v1/orgs/acme/chat/messages`,
-      "/me/cowork/tasks",
-    );
-
-    await render(BOT);
-
-    expect(beside()).toBe(true);
   });
 });
 

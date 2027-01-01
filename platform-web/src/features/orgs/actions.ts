@@ -1,6 +1,5 @@
 /** The orgs feature's Server Actions: what a client module may call. */
 import { ordering } from "./api/cowork-order";
-import * as taskReads from "./api/cowork-tasks-reads";
 import * as coworkWrites from "./api/cowork-writes";
 import * as seatWrites from "./api/seat-port";
 import * as ruleWrites from "./api/permission-port";
@@ -224,22 +223,9 @@ export {
 // actions, so it is reached from here as they are (ADR-0370).
 export { answerChatCard, type CardPressed } from "./api/chat-card-writes";
 export {
-  answered,
-  createTaskPort,
-  TASK_CHANGED,
-  TaskError,
-  telling,
-} from "./api/cowork-tasks";
-export {
   commentsServedOn,
-  listMyDoneTasks,
-  listMyNotices,
-  listMyChatCards,
-  listMyTasks,
   readSharedPage,
   mayKeepSeats,
-  readSeatLetters,
-  readSeatApplications,
   readOlderApplication,
   readSeatMembers,
   readSeatRights,
@@ -269,21 +255,6 @@ export {
   readSkillText,
 } from "./api/cowork-reads";
 export { type Newest } from "./api/newest-message";
-export {
-  tasksServed,
-  type NoticeList,
-  type TaskList,
-} from "./api/cowork-tasks-reads";
-export { deferTask, resumeTask } from "./api/cowork-tasks-writes";
-export { taskModel, type WireTask } from "./api/cowork-task-model";
-export {
-  dropDraft,
-  forgetKept,
-  keepCard,
-  keepDraft,
-  readCards,
-  readDrafts,
-} from "./api/task-storage";
 export { getPage as readCoworkPage } from "./api/cowork-reads";
 export {
   createCoworkPort,
@@ -312,16 +283,11 @@ export {
   type WireSheet,
 } from "./api/cowork-model";
 export { type Answer, type ScreenBot } from "./api/team-port";
-export {
-  type SeatApplicationLetter,
-  type SeatAnswer,
-  type SeatLetter,
-} from "./api/seat-port";
+export { type SeatAnswer } from "./api/seat-port";
 export { type SkillAnswer } from "./api/skill-port";
 
-// The seats' and the teams' writes, and the mark of notices: each holds
-// back the reads asked for after it, which are GETs.
-export const { markNoticesRead } = ordering(taskReads);
+// The seats' and the teams' writes: each holds back the reads asked for
+// after it, which are GETs.
 export const { changeTeam, endTeam, joinTeam, leaveTeam, mailTeam, makeTeam } =
   ordering(teamWrites);
 export const {
@@ -331,8 +297,6 @@ export const {
   endSeat,
   mailSeatBot,
   makeSeat,
-  declineSeat,
-  declineSeatTerms,
   refuseSeatApplication,
   removeSeatBot,
   showSeatInstructions,

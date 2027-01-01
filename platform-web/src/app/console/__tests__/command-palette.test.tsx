@@ -268,7 +268,6 @@ describe("command palette", () => {
     await openPalette(user);
     expect(goTo()).toEqual([
       "Chat",
-      "Inbox",
       "My bots",
       "My documents",
       "Skills",
@@ -299,7 +298,6 @@ describe("command palette", () => {
     await openPalette(user);
     expect(goTo()).toEqual([
       "Chat",
-      "Inbox",
       "My bots",
       "My documents",
       "Skills",

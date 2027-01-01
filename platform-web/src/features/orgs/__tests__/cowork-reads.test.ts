@@ -2,7 +2,7 @@ import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
 import { HELD_MS, ordering } from "@/features/orgs/api/cowork-order";
-import { getPage, listQuestions } from "@/features/orgs/api/cowork-reads";
+import { getPage, listVersions } from "@/features/orgs/api/cowork-reads";
 import { coworkPage } from "@/testing/mocks/cowork";
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
@@ -20,13 +20,13 @@ describe("the Cowork reads in the browser", () => {
         await held;
         return HttpResponse.json(coworkPage({ id: "p-plan", title: "Plan" }));
       }),
-      http.get(`${PAGE}/questions`, () => HttpResponse.json({ questions: [] })),
+      http.get(`${PAGE}/versions`, () => HttpResponse.json({ versions: [] })),
     );
     const page = vi.fn();
 
     const slow = getPage("acme", "p-plan").then(page);
 
-    await expect(listQuestions("acme", "p-plan")).resolves.toMatchObject({
+    await expect(listVersions("acme", "p-plan")).resolves.toMatchObject({
       ok: true,
     });
     expect(page).not.toHaveBeenCalled();
@@ -38,9 +38,9 @@ describe("the Cowork reads in the browser", () => {
   it("sends a read only after the write made before it", async () => {
     let asked = false;
     server.use(
-      http.get(`${PAGE}/questions`, () => {
+      http.get(`${PAGE}/versions`, () => {
         asked = true;
-        return HttpResponse.json({ questions: [] });
+        return HttpResponse.json({ versions: [] });
       }),
     );
     let save = () => {};
@@ -49,7 +49,7 @@ describe("the Cowork reads in the browser", () => {
     });
     const saving = writes.save();
 
-    const read = listQuestions("acme", "p-plan");
+    const read = listVersions("acme", "p-plan");
 
     await new Promise((done) => setTimeout(done, 20));
     expect(asked).toBe(false);
@@ -60,11 +60,11 @@ describe("the Cowork reads in the browser", () => {
 
   it("stops holding reads for a write nobody answers", async () => {
     server.use(
-      http.get(`${PAGE}/questions`, () => HttpResponse.json({ questions: [] })),
+      http.get(`${PAGE}/versions`, () => HttpResponse.json({ versions: [] })),
     );
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     void ordering({ save: () => new Promise<void>(() => {}) }).save();
-    const read = listQuestions("acme", "p-plan");
+    const read = listVersions("acme", "p-plan");
 
     await vi.advanceTimersByTimeAsync(HELD_MS);
     vi.useRealTimers();
@@ -85,7 +85,7 @@ describe("the Cowork reads in the browser", () => {
     });
 
     for (let read = 0; read < 2; read++) {
-      await expect(listQuestions("acme", "p-plan")).resolves.toMatchObject({
+      await expect(listVersions("acme", "p-plan")).resolves.toMatchObject({
         ok: false,
         status: 401,
       });

@@ -98,11 +98,8 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return {
       beforeFiles: [
-        ...[
-          ["/console/chat", "chat"],
-          ["/console/inbox", "mail"],
-        ].map(([source, page]) => ({
-          source,
+        {
+          source: "/console/chat",
           has: [
             {
               type: "query" as const,
@@ -110,8 +107,8 @@ const nextConfig: NextConfig = {
               value: "(?<org>[A-Za-z0-9_-]+)",
             },
           ],
-          destination: `/console/orgs/:org/${page}`,
-        })),
+          destination: "/console/orgs/:org/chat",
+        },
         { source: "/console/documents", destination: "/console/shared" },
         {
           source: "/console/documents/:share",
@@ -173,11 +170,19 @@ const nextConfig: NextConfig = {
         destination: `/console/orgs/:org/${destination}`,
         permanent: false,
       }))
-      .concat({
-        source: "/console/sessions",
-        destination: "/console/account",
-        permanent: false,
-      });
+      .concat(
+        {
+          source: "/console/sessions",
+          destination: "/console/account",
+          permanent: false,
+        },
+        // The Inbox is done in the app (garam ADR-0475 decision 23).
+        ...["/console/inbox", "/console/orgs/:org/mail"].map((source) => ({
+          source,
+          destination: "/console/in-app",
+          permanent: false,
+        })),
+      );
   },
 };
 

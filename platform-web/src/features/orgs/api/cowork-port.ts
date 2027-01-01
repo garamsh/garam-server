@@ -33,7 +33,6 @@ import { ordering } from "./cowork-order";
 import * as actions from "./cowork-pages";
 import * as reads from "./cowork-reads";
 import { followPage } from "./cowork-stream";
-import { createTaskPort } from "./cowork-tasks";
 import { inTime } from "./cowork-wait";
 
 type Schemas = components["schemas"];
@@ -90,8 +89,7 @@ const sortKey = (sort: ViewSort | undefined) =>
 export interface WebCoworkPort
   extends
     Omit<CoworkPort, keyof TaskPort | keyof CommentPort>,
-    // Going to a task's page or a conversation is the screen's to do.
-    Omit<TaskPort, "openTask">,
+    // Going to a conversation is the screen's to do.
     Omit<CommentPort, "openComment"> {
   /** Changes what a page says of its children, over its version. */
   changeSheet: (
@@ -366,7 +364,6 @@ export function createCoworkPort(
   };
 
   const port: WebCoworkPort = {
-    ...createTaskPort(org),
     ...commentMethods({ org }),
     written: (id) => bodiesRead.get(id),
     wire: (id) => pages.get(id),

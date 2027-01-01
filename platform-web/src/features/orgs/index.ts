@@ -198,14 +198,9 @@ export {
   lookupRegisteredBots,
   type RegisteredBot,
 } from "./api/registered-bots";
-export {
-  lookupMyOrgMail,
-  type OrgMail,
-  type OrgMailList,
-} from "./api/org-mail";
 export type { ListHow } from "./api/every-org";
 export {
-  listMyChatCards as lookupMyChatCards,
+  lookupMyChatCards,
   lookupChatCards,
   type ChatCard,
 } from "./api/chat-cards";
@@ -255,11 +250,6 @@ export {
   type CoworkRoomMessage,
   type CoworkTeam,
 } from "./api/cowork";
-export {
-  listMyTasks as lookupMyTasks,
-  listQuestions as lookupQuestions,
-  tasksServed,
-} from "./api/cowork-tasks-reads";
 export {
   getPublishedPage,
   lookupCoworkSharing,
