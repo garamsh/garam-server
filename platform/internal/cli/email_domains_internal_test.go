@@ -1,0 +1,57 @@
+package cli
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestEmailDomains_IsOffWhereNothingIsSetAndRefusesAPartOfIt(t *testing.T) {
+	secret := filepath.Join(t.TempDir(), "secret")
+	require.NoError(t, os.WriteFile(secret, []byte("a value\n"), 0o400))
+	empty := filepath.Join(t.TempDir(), "empty")
+	require.NoError(t, os.WriteFile(empty, nil, 0o400))
+	whole := map[envName]string{
+		envEmailDomainsRegion: "eu-test-1", envEmailDomainsAccessKeyFile: secret, envEmailDomainsSecretKeyFile: secret,
+	}
+	with := func(change map[envName]string) map[envName]string {
+		set := map[envName]string{}
+		for name, value := range whole {
+			set[name] = value
+		}
+		for name, value := range change {
+			set[name] = value
+		}
+		return set
+	}
+	for name, c := range map[string]struct {
+		set     map[envName]string
+		on      bool
+		refused bool
+	}{
+		"nothing set":            {set: map[envName]string{}},
+		"all set":                {set: whole, on: true},
+		"no region":              {set: with(map[envName]string{envEmailDomainsRegion: ""}), refused: true},
+		"no access key":          {set: with(map[envName]string{envEmailDomainsAccessKeyFile: ""}), refused: true},
+		"no secret key":          {set: with(map[envName]string{envEmailDomainsSecretKeyFile: ""}), refused: true},
+		"an empty key file":      {set: with(map[envName]string{envEmailDomainsSecretKeyFile: empty}), refused: true},
+		"a limit of none":        {set: with(map[envName]string{envEmailDomainsMaxPending: "0"}), refused: true},
+		"a limit alone":          {set: map[envName]string{envEmailDomainsMaxPending: "5"}, refused: true},
+		"a region with a slash":  {set: with(map[envName]string{envEmailDomainsRegion: "a.example/"}), refused: true},
+		"a From that is not one": {set: with(map[envName]string{envMailFrom: "nobody"}), refused: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, e := range append([]envName{envEmailDomainsMaxPending, envMailFrom}, emailDomainsEnv...) {
+				t.Setenv(string(e), c.set[e])
+			}
+
+			got, err := emailDomains(nil)
+
+			assert.Equal(t, c.refused, err != nil, "%v", err)
+			assert.Equal(t, c.on, got != nil)
+		})
+	}
+}

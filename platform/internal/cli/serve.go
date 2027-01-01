@@ -335,6 +335,14 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	domains, err := emailDomains(pool)
+	if err != nil {
+		return err
+	}
+	var connecting *agentemail.Service
+	if domains != nil {
+		connecting = domains.Service
+	}
 	hooks := webhookpg.New(pool, documents, obs.logger)
 	unopened := prometheus.NewCounter(prometheus.CounterOpts{
 		Name: "garam_webhook_secrets_unopened_total",
@@ -436,14 +444,17 @@ func serveAPI(cmd *cobra.Command) error {
 		WithMarket(productpg.New(pool)).
 		WithPlugins(plugins).
 		WithConnections(connections).
-		// No adapter of a mail service yet, so no domain connects.
-		WithAgentEmail(agentemail.NewRecipients(agentemailpg.NewMailboxes(pool, documents)), nil).
+		// No domain connects where no mail service is set.
+		WithAgentEmail(agentemail.NewRecipients(agentemailpg.NewMailboxes(pool, documents)), connecting).
 		WithAccounts(accountpg.New(pool)).
 		WithAccountDeletion(accountDeletion).
 		WithSignIns(authnpg.NewSignInStore(pool)).
 		WithHeldSignIns(authnpg.NewHeldSignInStore(pool)).
 		WithKnownBrowsers(authnpg.NewKnownBrowserStore(pool)).
 		WithSignUps(authnpg.NewSignUpAttemptStore(pool))
+	if domains != nil {
+		go lookAtEmailDomains(ctx, domains, obs.logger)
+	}
 	if appleNotices != nil {
 		srv.WithAppleNotices(appleNotices)
 	}
