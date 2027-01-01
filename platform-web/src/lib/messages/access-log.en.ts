@@ -191,6 +191,7 @@ export const accessLogEn = {
   "accessLog.did.switchOnBot": "Switched a bot on",
   "accessLog.did.switchOffBot": "Switched a bot off",
   "accessLog.did.startBotWorkspace": "Started a bot’s workspace",
+  "accessLog.did.stopBotWorkspace": "Stopped a bot",
   "accessLog.did.restartBotWorkspaces": "Restarted bot workspaces",
   "accessLog.did.createInstanceDeclaration": "Declared a bot",
   "accessLog.did.putInstanceDeclaration": "Changed a bot’s declaration",

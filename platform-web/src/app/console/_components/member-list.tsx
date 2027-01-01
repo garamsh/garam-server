@@ -40,6 +40,8 @@ import {
 } from "./bot-profile";
 import { ChoiceField, type Choice } from "./choice-field";
 import { InactiveButton } from "./inactive-button";
+import { RunBotsDialog, type Run } from "./run-bots-dialog";
+import { whom } from "./whom";
 
 /** One agent as the list shows it, decided on the server. */
 export type MemberRow = {
@@ -54,6 +56,8 @@ export type MemberRow = {
   runsOn: { key: string; label: string } | null;
   /** The settings a declared bot's row menu leads to. */
   declaredSettingsHref?: string;
+  /** On a cluster's bot: whether stopping and starting it is denied. */
+  run?: "denied" | "offered";
   /** Present on a bot the table opens a profile for instead of a page. */
   profile?: BotProfile;
 };
@@ -209,14 +213,6 @@ function columns(
   return [name, status, runs, actions];
 }
 
-/** "Scout", "Scout and Ada", "3 bots". */
-function whom(rows: readonly MemberRow[], t: Translate): string {
-  if (rows.length === 1) return rows[0].name;
-  if (rows.length === 2)
-    return `${rows[0].name}${t("shared.and")}${rows[1].name}`;
-  return t("console.memberList.countBots", { count: rows.length });
-}
-
 function MemberFields({ rows }: { rows: readonly MemberRow[] }) {
   return rows.map((row) => (
     <input key={row.grn} type="hidden" name="member" value={row.grn} />
@@ -247,10 +243,66 @@ function Refused({
 }
 
 /**
+ * Stops the chosen bots, or starts them again. It is asked of those on a
+ * cluster; the dialog names the rest with why they are left.
+ */
+function RunButton({
+  act,
+  selected,
+  onRun,
+}: {
+  act: Run["act"];
+  selected: readonly MemberRow[];
+  onRun: (run: Run) => void;
+}) {
+  const t = useTranslator();
+  const offered = selected.filter((row) => row.run === "offered");
+  if (offered.length === 0) {
+    return (
+      <InactiveButton
+        reason={t(
+          selected.some((row) => row.run === "denied")
+            ? "agentPage.run.deniedAll"
+            : "agentPage.run.noneOnCluster",
+        )}
+      >
+        {t(`agentPage.run.${act}`)}
+      </InactiveButton>
+    );
+  }
+  const run: Run = {
+    act,
+    bots: offered.map((row) => ({ id: row.identifier, name: row.name })),
+    left: selected
+      .filter((row) => row.run !== "offered")
+      .map((row) => ({
+        id: row.identifier,
+        name: row.name,
+        reason: t(
+          row.run === "denied"
+            ? "agentPage.run.denied"
+            : "agentPage.run.notOnCluster",
+        ),
+      })),
+  };
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      onClick={() => onRun(run)}
+    >
+      {t(`agentPage.run.${act}Item`)}
+    </Button>
+  );
+}
+
+/**
  * The organization's agents as a table (ADR-0116), with filters kept in
- * the URL so a filtered list can be shared, and the write that acts on
+ * the URL so a filtered list can be shared, and the writes that act on
  * them: adding them to a team, for the rows chosen or from one row's
- * menu.
+ * menu, and stopping a cluster's bots and starting them again, for the
+ * rows chosen.
  */
 export function MemberList({
   org,
@@ -271,6 +323,8 @@ export function MemberList({
   const pathname = usePathname();
   // The rows the team dialog is open for; null while it is closed.
   const [adding, setAdding] = useState<MemberRow[] | null>(null);
+  // The bots the stop and start dialog is open for.
+  const [running, setRunning] = useState<Run | null>(null);
   // `?bot=` names the bot whose profile is open, by its identifier.
   const address = useAddressItem("bot");
   const panel = useBotProfile({
@@ -301,14 +355,29 @@ export function MemberList({
       setAdding(selected);
       clear();
     };
-    return teamChoices.length === 0 ? (
-      <InactiveButton reason={t("console.memberList.noGroupToAdd")}>
-        {t("console.memberList.addToGroup")}
-      </InactiveButton>
-    ) : (
-      <Button type="button" variant="outline" size="sm" onClick={open}>
-        {t("console.memberList.addToGroup")}
-      </Button>
+    return (
+      <>
+        {teamChoices.length === 0 ? (
+          <InactiveButton reason={t("console.memberList.noGroupToAdd")}>
+            {t("console.memberList.addToGroup")}
+          </InactiveButton>
+        ) : (
+          <Button type="button" variant="outline" size="sm" onClick={open}>
+            {t("console.memberList.addToGroup")}
+          </Button>
+        )}
+        {(["stop", "start"] as const).map((act) => (
+          <RunButton
+            key={act}
+            act={act}
+            selected={selected}
+            onRun={(run) => {
+              setRunning(run);
+              clear();
+            }}
+          />
+        ))}
+      </>
     );
   };
 
@@ -405,6 +474,7 @@ export function MemberList({
             </>
           )}
         </ActionDialog>
+        <RunBotsDialog org={org} run={running} onChange={setRunning} />
       </div>
       {opened && (
         <BotProfilePanel
