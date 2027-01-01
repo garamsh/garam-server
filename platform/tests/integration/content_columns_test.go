@@ -19,7 +19,7 @@ import (
 // sealedOfTheBase are columns of the base that hold sealed values
 // themselves, beside those sealedInPlace names.
 var sealedOfTheBase = []string{
-	"bot_automations.words", "bot_chat_cards.sealed", "bot_chat_steps.output", "bot_chat_steps.words", "bot_chat_works.name", "connection_calls.answered", "connection_calls.asked", "kept_secrets.answer", "org_exports.file_key", "staff_grants.reason", "user_photos.photo_key",
+	"bot_automations.words", "bot_waits.words", "bot_chat_cards.sealed", "bot_chat_steps.output", "bot_chat_steps.words", "bot_chat_works.name", "connection_calls.answered", "connection_calls.asked", "kept_secrets.answer", "org_exports.file_key", "staff_grants.reason", "user_photos.photo_key",
 }
 
 // sealedOfTheirOwn are the tables with a sealed column that sealedTables
@@ -67,6 +67,7 @@ bot_answerers: org_grn bot_grn person_grn
 bot_assignments: bot_grn assignee_grn
 bot_availability: bot_id status reason
 bot_automations: org_grn bot_grn maker_grn every at_time time_zone off_because
+bot_waits: org_grn bot_grn
 bot_chat_cards: org_grn bot_grn person_grn kind state revision question_id
 bot_chat_contexts: org_grn bot_grn person_grn
 bot_chat_forgets: org_grn bot_grn

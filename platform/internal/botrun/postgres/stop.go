@@ -17,14 +17,14 @@ import (
 func StopByThemselves(ctx context.Context, tx pgx.Tx, org, bot grn.GRN) error {
 	q := db.New(tx)
 	// What no process began is not lost: its rows wait again, and are
-	// told of once the switch is on. An automation's turn is in its
-	// maker's chat already, and waits there.
+	// told of once the switch is on. The turn of an automation or of a
+	// wait is written already, and is handed out then.
 	unbegun, err := q.LockUnbegunByThemselves(ctx, db.LockUnbegunByThemselvesParams{OrgGrn: org.String(), BotGrn: oneBot(bot)})
 	if err != nil {
 		return pgxerr.Classify(err, "read the turns that did not begin", nil, nil)
 	}
 	for _, turn := range unbegun {
-		if botrun.Kind(turn.Kind) == botrun.KindAutomation {
+		if botrun.Kind(turn.Kind) != botrun.KindGiven {
 			if err := unclaim(ctx, q, turn.ID); err != nil {
 				return err
 			}

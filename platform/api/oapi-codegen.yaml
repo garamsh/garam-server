@@ -12,10 +12,8 @@ output-options:
     - answerBotEmailSend
     - askForEmailDomain
     - confirmEmailAddress
-    - createBotWait
     - deleteBotEmail
     - deleteBotEmailThread
-    - deleteBotWait
     - forwardEmailAddress
     - getBotAutomationPages
     - getBotEmailAttachment
@@ -29,7 +27,6 @@ output-options:
     - listBotEmailRunPages
     - listBotEmailSends
     - listBotEmailThreads
-    - listBotWaits
     - listDirectMessages
     - listEmailAddresses
     - listMyDirectMessageRecipients

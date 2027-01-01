@@ -24,8 +24,8 @@ import (
 // runs, which has none.
 type placedTurns struct{ givenwork.Turns }
 
-func (placedTurns) Placed(context.Context, grn.GRN) (bool, error) { return true, nil }
-func (placedTurns) EndLeft(context.Context, grn.GRN) error        { return nil }
+func (placedTurns) Placed(context.Context, grn.GRN) (bool, error)       { return true, nil }
+func (placedTurns) EndLeft(context.Context, grn.GRN, botrun.Kind) error { return nil }
 func (placedTurns) Claim(context.Context, grn.GRN, string, time.Duration, time.Duration, botrun.Limits) (botrun.Handed, error) {
 	return botrun.Handed{}, botrun.ErrNotFound
 }
@@ -43,6 +43,10 @@ type oneAutomation struct{ turn chat.Turn }
 
 func (a oneAutomation) ClaimAutomation(context.Context, grn.GRN, string, time.Duration, botrun.Limits) (chat.Turn, error) {
 	return a.turn, nil
+}
+
+func (oneAutomation) ClaimWait(context.Context, grn.GRN, string, time.Duration, botrun.Limits) (chat.Turn, []string, error) {
+	return chat.Turn{}, nil, chat.ErrNoTurn
 }
 
 func TestPollBotChat_AnAutomationsTurnGoesToAProcessThatTakesIt(t *testing.T) {

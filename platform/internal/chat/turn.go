@@ -98,11 +98,12 @@ type Turn struct {
 	Suggest bool
 }
 
-// The kinds of a turn nobody typed: given work, and an automation that
-// came due.
+// The kinds of a turn nobody typed: given work, an automation that came
+// due, and the end of a wait.
 const (
 	KindGiven          = "given"
 	KindAutomationTurn = "automation"
+	KindWait           = "wait"
 )
 
 // Given hands a bot's poll what starts by itself, which nobody typed.

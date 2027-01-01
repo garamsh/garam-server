@@ -21,6 +21,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/botswitch"
+	"github.com/garamsh/garam-server/platform/internal/botwait"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/contact"
@@ -277,6 +278,8 @@ type Server struct {
 	switches botswitch.Store
 	// automations are what people have clusters' bots do at set times.
 	automations automation.Store
+	// waits are what clusters' bots wait for.
+	waits botwait.Store
 	// feed holds a membership change's answer until the policy service
 	// has applied its role links (ADR-0146); nil waits for nothing.
 	feed policyfeed.Gate

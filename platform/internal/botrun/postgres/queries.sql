@@ -309,6 +309,30 @@ SELECT p.org_grn, p.grn, 'given', p.instance_grn, @turn_id::uuid, @task_id::uuid
 FROM placed_bots p WHERE p.org_grn = @org_grn AND p.grn = @bot_grn AND p.id = grn_id(@bot_grn)
 RETURNING id;
 
+-- name: BeginWaitRun :one
+-- The run of a turn of a wait, which takes over the conversation, task
+-- and depth, one deeper, of the run that made it, and its mark with that
+-- of every other run of the conversation. No row for a bot that is placed
+-- on no instance any more.
+INSERT INTO bot_runs (org_grn, bot_grn, kind, instance_grn, turn_id, task_id, conversation, depth, outside)
+SELECT p.org_grn, p.grn, 'wait', p.instance_grn, w.turn_id, m.task_id, m.conversation, m.depth + 1,
+    m.outside OR @marked::boolean OR EXISTS (
+        SELECT 1 FROM bot_runs b WHERE b.bot_grn = m.bot_grn AND b.conversation = m.conversation AND b.outside)
+FROM bot_waits w JOIN bot_runs m ON m.id = w.run_id
+JOIN placed_bots p ON p.org_grn = w.org_grn AND p.grn = w.bot_grn AND p.id = grn_id(w.bot_grn)
+WHERE w.turn_id = @turn_id::uuid
+RETURNING id, outside;
+
+-- name: WaitMadeIn :one
+SELECT run_id FROM bot_waits WHERE turn_id = @turn_id::uuid;
+
+-- name: CopyAskersOfAll :exec
+-- Everybody who asked in one run asked in the one that goes on with it
+-- from its start.
+INSERT INTO bot_run_askers (run_id, who_grn)
+SELECT @to_run::uuid, a.who_grn FROM bot_run_askers a WHERE a.run_id = @from_run::uuid
+ON CONFLICT DO NOTHING;
+
 -- name: KeepRunRow :exec
 INSERT INTO bot_run_rows (run_id, row_id) VALUES (@run_id, @row_id) ON CONFLICT DO NOTHING;
 
@@ -435,7 +459,7 @@ DELETE FROM bot_chat_turns WHERE id = @id AND kind = 'given' AND begun_at IS NUL
 -- name: LockGivenTurn :one
 -- Any turn of the bot that was handed out, a person's among them, which
 -- given work's ways refuse by its kind.
-SELECT org_grn, kind, claim_id, (begun_at IS NOT NULL)::boolean AS begun, (completed_at IS NOT NULL)::boolean AS completed,
+SELECT org_grn, kind, claim_id, (message_id IS NOT NULL)::boolean AS of_chat, (begun_at IS NOT NULL)::boolean AS begun, (completed_at IS NOT NULL)::boolean AS completed,
     (stopped_at IS NOT NULL)::boolean AS stopped
 FROM bot_chat_turns WHERE id = @id AND bot_grn = @bot_grn AND attempts > 0
 FOR UPDATE;
@@ -451,14 +475,14 @@ UPDATE bot_chat_turns SET completed_at = coalesce(completed_at, now()) WHERE id 
 -- not done as it polls was cut off. Its run is ended first.
 WITH cut AS (
     SELECT id FROM bot_chat_turns
-    WHERE bot_grn = @bot_grn AND kind = 'given' AND begun_at IS NOT NULL AND completed_at IS NULL
+    WHERE bot_grn = @bot_grn AND kind = @kind::text AND begun_at IS NOT NULL AND completed_at IS NULL
     FOR UPDATE SKIP LOCKED
 )
 SELECT id FROM cut;
 
 -- name: SpentGivenTurns :many
 SELECT id FROM bot_chat_turns
-WHERE bot_grn = @bot_grn AND kind = 'given' AND begun_at IS NULL AND completed_at IS NULL
+WHERE bot_grn = @bot_grn AND kind = @kind::text AND begun_at IS NULL AND completed_at IS NULL
   AND attempts >= @max_attempts AND (claim_expires_at IS NULL OR claim_expires_at <= now())
 FOR UPDATE SKIP LOCKED;
 

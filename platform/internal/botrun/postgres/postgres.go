@@ -384,6 +384,47 @@ func BeginAutomation(
 	}, maker, botrun.EndedNotBegun)
 }
 
+// Waited is the run of a wait that came due.
+type Waited struct {
+	ID      string
+	Outside bool
+	// Askers are who asked in the run that made it.
+	Askers []string
+}
+
+// BeginWait makes, in tx, the run of the turn of a wait, which goes on
+// for who asked in the run that made the wait. marked is that outside
+// words came into the chat it is in. It is [botrun.ErrTooMany] past a
+// limit of l: each hand-out is a start.
+func BeginWait(ctx context.Context, tx pgx.Tx, org string, bot grn.GRN, turn pgtype.UUID, marked bool, l botrun.Limits) (Waited, error) {
+	const op = "begin the run of a wait"
+	q := db.New(tx)
+	made, err := q.WaitMadeIn(ctx, turn)
+	if err != nil {
+		return Waited{}, pgxerr.Classify(err, op, botrun.ErrNotFound, nil)
+	}
+	out := Waited{}
+	if out.Askers, err = q.RunAskers(ctx, made); err != nil {
+		return Waited{}, pgxerr.Classify(err, "read who asked in a run", nil, nil)
+	}
+	if err := q.LockStartsOf(ctx, org); err != nil {
+		return Waited{}, pgxerr.Classify(err, "lock the starts of an organization", nil, nil)
+	}
+	if err := within(ctx, q, Given{Org: org, Bot: bot, Askers: out.Askers}, l); err != nil {
+		return Waited{}, err
+	}
+	if err := EndChat(ctx, tx, turn, botrun.EndedNotBegun); err != nil {
+		return Waited{}, err
+	}
+	run, err := q.BeginWaitRun(ctx, db.BeginWaitRunParams{TurnID: turn, Marked: marked})
+	if err != nil {
+		return Waited{}, pgxerr.Classify(err, op, botrun.ErrNotFound, nil)
+	}
+	out.ID, out.Outside = uuid.UUID(run.ID.Bytes).String(), run.Outside
+	return out, pgxerr.Classify(q.CopyAskersOfAll(ctx, db.CopyAskersOfAllParams{FromRun: made, ToRun: run.ID}),
+		"keep who asked for a run", nil, nil)
+}
+
 // beginTurn makes the run p that asker asked for, where the run its turn
 // was handed out with before, if it is open, ended as before says.
 func beginTurn(ctx context.Context, tx pgx.Tx, p db.BeginTurnRunParams, asker string, before botrun.Ending) (string, error) {

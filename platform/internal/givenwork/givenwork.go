@@ -1,6 +1,6 @@
 // Package givenwork starts a bot of a cluster on what was given to it
 // (garam ADR-0481, ADR-0475 decisions 8 and 9), and hands it what an
-// automation began (decision 13).
+// automation began and what it waited for (decisions 13 and 14).
 package givenwork
 
 import (
@@ -22,7 +22,7 @@ import (
 type Turns interface {
 	Claim(ctx context.Context, bot grn.GRN, holder string, lease, waited time.Duration, l botrun.Limits) (botrun.Handed, error)
 	TakeBack(ctx context.Context, bot grn.GRN, turn, claim string) error
-	EndLeft(ctx context.Context, bot grn.GRN) error
+	EndLeft(ctx context.Context, bot grn.GRN, kind botrun.Kind) error
 	BeginTurn(ctx context.Context, bot grn.GRN, turn, claim string, may func(askers []string) (bool, error)) (botrun.GivenStanding, error)
 	CompleteTurn(ctx context.Context, bot grn.GRN, turn, claim string) error
 	Placed(ctx context.Context, bot grn.GRN) (bool, error)
@@ -103,7 +103,9 @@ type poll struct {
 }
 
 // Left implements chat.Given.
-func (p *poll) Left(ctx context.Context) error { return p.s.turns.EndLeft(ctx, p.bot) }
+func (p *poll) Left(ctx context.Context) error {
+	return p.s.turns.EndLeft(ctx, p.bot, botrun.KindGiven)
+}
 
 // Next implements chat.Given. With waited it hands out only a turn that
 // waited that long, and starts none.

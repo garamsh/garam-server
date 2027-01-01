@@ -240,6 +240,7 @@ bot_activations: bot_grn request_id generation audience_grn grant_id
 bot_assignments: bot_grn assignee_grn
 bot_availability: bot_id status reason reported
 bot_automations: org_grn bot_grn every at_time time_zone off_because
+bot_waits: org_grn bot_grn words
 bot_chat_cards: org_grn bot_grn kind state revision question_id
 bot_chat_contexts: org_grn bot_grn
 bot_chat_gone_turns: bot_grn

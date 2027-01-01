@@ -177,6 +177,12 @@ var botOperations = map[string]gives{
 	"GET /v1/orgs/{org}/bots/{bot}/automations/{automation}":   givesNone,
 	"PATCH /v1/orgs/{org}/bots/{bot}/automations/{automation}": givesNone,
 
+	// A wait's note bears the mark of the run that made it. What is made
+	// is answered as it was sent.
+	"GET /v1/orgs/{org}/bots/{bot}/waits":           givesRows,
+	"POST /v1/orgs/{org}/bots/{bot}/waits":          givesNone,
+	"DELETE /v1/orgs/{org}/bots/{bot}/waits/{wait}": givesNone,
+
 	// What a write answers is what was sent, or IDs, versions and states.
 	"DELETE /v1/orgs/{org}/cowork/memory/{bot}/{node}":                                     givesNone,
 	"DELETE /v1/orgs/{org}/cowork/nodes/{node}/comments/{comment}":                         givesNone,
@@ -421,4 +427,9 @@ var heldOperations = map[string]holds{
 	"POST /v1/orgs/{org}/bots/{bot}/automations":               heldByNothing,
 	"GET /v1/orgs/{org}/bots/{bot}/automations/{automation}":   heldByNothing,
 	"PATCH /v1/orgs/{org}/bots/{bot}/automations/{automation}": heldByNothing,
+	// These are of the conversation the run is in, which who asked in it
+	// began or asked in.
+	"GET /v1/orgs/{org}/bots/{bot}/waits":           heldByNothing,
+	"POST /v1/orgs/{org}/bots/{bot}/waits":          heldByNothing,
+	"DELETE /v1/orgs/{org}/bots/{bot}/waits/{wait}": heldByNothing,
 }
