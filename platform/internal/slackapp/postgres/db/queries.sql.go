@@ -11,6 +11,35 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const beginTry = `-- name: BeginTry :exec
+INSERT INTO slack_link_tries (org_grn, user_grn, session_id, started_at, state_hash, nonce_hash)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (org_grn, user_grn) DO UPDATE
+SET id = gen_random_uuid(), session_id = EXCLUDED.session_id, started_at = EXCLUDED.started_at,
+    state_hash = EXCLUDED.state_hash, nonce_hash = EXCLUDED.nonce_hash, ended = NULL
+`
+
+type BeginTryParams struct {
+	OrgGrn    string
+	UserGrn   string
+	SessionID string
+	StartedAt pgtype.Timestamptz
+	StateHash []byte
+	NonceHash []byte
+}
+
+func (q *Queries) BeginTry(ctx context.Context, arg BeginTryParams) error {
+	_, err := q.db.Exec(ctx, beginTry,
+		arg.OrgGrn,
+		arg.UserGrn,
+		arg.SessionID,
+		arg.StartedAt,
+		arg.StateHash,
+		arg.NonceHash,
+	)
+	return err
+}
+
 const bindWorkspace = `-- name: BindWorkspace :exec
 INSERT INTO slack_workspaces (team_id, org_grn, name, bot_user, installed_at)
 VALUES ($1, $2, $3, $4, $5)
@@ -56,6 +85,20 @@ func (q *Queries) EndLinks(ctx context.Context, arg EndLinksParams) (int64, erro
 	return result.RowsAffected(), nil
 }
 
+const endTry = `-- name: EndTry :exec
+UPDATE slack_link_tries SET ended = $1, state_hash = NULL, nonce_hash = NULL WHERE id = $2 AND ended IS NULL
+`
+
+type EndTryParams struct {
+	Ended pgtype.Text
+	ID    pgtype.UUID
+}
+
+func (q *Queries) EndTry(ctx context.Context, arg EndTryParams) error {
+	_, err := q.db.Exec(ctx, endTry, arg.Ended, arg.ID)
+	return err
+}
+
 const forgetEvents = `-- name: ForgetEvents :exec
 DELETE FROM slack_events WHERE taken_at < now() - interval '1 day'
 `
@@ -63,6 +106,77 @@ DELETE FROM slack_events WHERE taken_at < now() - interval '1 day'
 func (q *Queries) ForgetEvents(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, forgetEvents)
 	return err
+}
+
+const forgetTries = `-- name: ForgetTries :exec
+DELETE FROM slack_link_tries WHERE started_at < $1
+`
+
+func (q *Queries) ForgetTries(ctx context.Context, before pgtype.Timestamptz) error {
+	_, err := q.db.Exec(ctx, forgetTries, before)
+	return err
+}
+
+const getLastTry = `-- name: GetLastTry :one
+SELECT id, started_at, ended FROM slack_link_tries
+WHERE org_grn = $1 AND user_grn = $2 AND started_at > $3
+`
+
+type GetLastTryParams struct {
+	OrgGrn  string
+	UserGrn string
+	Since   pgtype.Timestamptz
+}
+
+type GetLastTryRow struct {
+	ID        pgtype.UUID
+	StartedAt pgtype.Timestamptz
+	Ended     pgtype.Text
+}
+
+func (q *Queries) GetLastTry(ctx context.Context, arg GetLastTryParams) (GetLastTryRow, error) {
+	row := q.db.QueryRow(ctx, getLastTry, arg.OrgGrn, arg.UserGrn, arg.Since)
+	var i GetLastTryRow
+	err := row.Scan(&i.ID, &i.StartedAt, &i.Ended)
+	return i, err
+}
+
+const getLink = `-- name: GetLink :one
+SELECT p.slack_user, p.linked_at FROM slack_people p
+WHERE p.org_grn = $1 AND p.user_grn = $2
+`
+
+type GetLinkParams struct {
+	OrgGrn  string
+	UserGrn string
+}
+
+type GetLinkRow struct {
+	SlackUser string
+	LinkedAt  pgtype.Timestamptz
+}
+
+func (q *Queries) GetLink(ctx context.Context, arg GetLinkParams) (GetLinkRow, error) {
+	row := q.db.QueryRow(ctx, getLink, arg.OrgGrn, arg.UserGrn)
+	var i GetLinkRow
+	err := row.Scan(&i.SlackUser, &i.LinkedAt)
+	return i, err
+}
+
+const getPerson = `-- name: GetPerson :one
+SELECT user_grn FROM slack_people WHERE team_id = $1 AND slack_user = $2
+`
+
+type GetPersonParams struct {
+	TeamID    string
+	SlackUser string
+}
+
+func (q *Queries) GetPerson(ctx context.Context, arg GetPersonParams) (string, error) {
+	row := q.db.QueryRow(ctx, getPerson, arg.TeamID, arg.SlackUser)
+	var user_grn string
+	err := row.Scan(&user_grn)
+	return user_grn, err
 }
 
 const getWorkspace = `-- name: GetWorkspace :one
@@ -137,6 +251,69 @@ func (q *Queries) GetWriter(ctx context.Context, arg GetWriterParams) (GetWriter
 	return i, err
 }
 
+const holdMember = `-- name: HoldMember :one
+SELECT true::bool AS active FROM org_members
+WHERE org_grn = $1 AND user_grn = $2 AND suspended_at IS NULL
+FOR SHARE
+`
+
+type HoldMemberParams struct {
+	OrgGrn  string
+	UserGrn string
+}
+
+// Whoever ends or suspends the membership waits, and ends the link after.
+func (q *Queries) HoldMember(ctx context.Context, arg HoldMemberParams) (bool, error) {
+	row := q.db.QueryRow(ctx, holdMember, arg.OrgGrn, arg.UserGrn)
+	var active bool
+	err := row.Scan(&active)
+	return active, err
+}
+
+const holdWorkspace = `-- name: HoldWorkspace :one
+SELECT installed_at FROM slack_workspaces WHERE team_id = $1 AND org_grn = $2 FOR SHARE
+`
+
+type HoldWorkspaceParams struct {
+	TeamID string
+	OrgGrn string
+}
+
+func (q *Queries) HoldWorkspace(ctx context.Context, arg HoldWorkspaceParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, holdWorkspace, arg.TeamID, arg.OrgGrn)
+	var installed_at pgtype.Timestamptz
+	err := row.Scan(&installed_at)
+	return installed_at, err
+}
+
+const linkPerson = `-- name: LinkPerson :execrows
+INSERT INTO slack_people (team_id, slack_user, org_grn, user_grn, linked_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT DO NOTHING
+`
+
+type LinkPersonParams struct {
+	TeamID    string
+	SlackUser string
+	OrgGrn    string
+	UserGrn   string
+	LinkedAt  pgtype.Timestamptz
+}
+
+func (q *Queries) LinkPerson(ctx context.Context, arg LinkPersonParams) (int64, error) {
+	result, err := q.db.Exec(ctx, linkPerson,
+		arg.TeamID,
+		arg.SlackUser,
+		arg.OrgGrn,
+		arg.UserGrn,
+		arg.LinkedAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const lockWorkspace = `-- name: LockWorkspace :exec
 
 SELECT pg_advisory_xact_lock(hashtextextended('slack-workspace ' || $1::text, 0))
@@ -151,6 +328,45 @@ func (q *Queries) LockWorkspace(ctx context.Context, teamID string) error {
 	return err
 }
 
+const spendTry = `-- name: SpendTry :one
+WITH found AS (
+    SELECT was.id, was.nonce_hash FROM slack_link_tries was
+    WHERE was.state_hash = $1 AND was.session_id = $2 AND was.started_at > $3 AND was.ended IS NULL
+    FOR UPDATE
+)
+UPDATE slack_link_tries t SET state_hash = NULL, nonce_hash = NULL
+FROM found WHERE t.id = found.id
+RETURNING t.id, t.org_grn, t.user_grn, t.started_at, found.nonce_hash
+`
+
+type SpendTryParams struct {
+	StateHash []byte
+	SessionID string
+	Since     pgtype.Timestamptz
+}
+
+type SpendTryRow struct {
+	ID        pgtype.UUID
+	OrgGrn    string
+	UserGrn   string
+	StartedAt pgtype.Timestamptz
+	NonceHash []byte
+}
+
+// The nonce's digest is read as it was before the row was emptied of it.
+func (q *Queries) SpendTry(ctx context.Context, arg SpendTryParams) (SpendTryRow, error) {
+	row := q.db.QueryRow(ctx, spendTry, arg.StateHash, arg.SessionID, arg.Since)
+	var i SpendTryRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrgGrn,
+		&i.UserGrn,
+		&i.StartedAt,
+		&i.NonceHash,
+	)
+	return i, err
+}
+
 const takeEvent = `-- name: TakeEvent :execrows
 INSERT INTO slack_events (event_id) VALUES ($1) ON CONFLICT DO NOTHING
 `
@@ -161,4 +377,18 @@ func (q *Queries) TakeEvent(ctx context.Context, eventID string) (int64, error) 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const unlink = `-- name: Unlink :exec
+DELETE FROM slack_people WHERE org_grn = $1 AND user_grn = $2
+`
+
+type UnlinkParams struct {
+	OrgGrn  string
+	UserGrn string
+}
+
+func (q *Queries) Unlink(ctx context.Context, arg UnlinkParams) error {
+	_, err := q.db.Exec(ctx, unlink, arg.OrgGrn, arg.UserGrn)
+	return err
 }

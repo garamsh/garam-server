@@ -25,6 +25,47 @@ func (q *Queries) DeleteIntro(ctx context.Context, arg DeleteIntroParams) error 
 	return err
 }
 
+const exportIntros = `-- name: ExportIntros :many
+SELECT i.entry_grn AS key, json_build_object('of', i.entry_grn, 'about', i.about, 'writtenBy', i.written_by, 'writtenAt', i.written_at) AS value
+FROM contact_intros i
+WHERE i.org_grn = $1 AND i.entry_grn > $2::text
+ORDER BY i.entry_grn LIMIT $3
+`
+
+type ExportIntrosParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+type ExportIntrosRow struct {
+	Key   string
+	Value []byte
+}
+
+// What an organization's own file has of these tables, a page at a time:
+// each row as the JSON it is there. Programs read these names
+// (orgexport.FormatVersion).
+func (q *Queries) ExportIntros(ctx context.Context, arg ExportIntrosParams) ([]ExportIntrosRow, error) {
+	rows, err := q.db.Query(ctx, exportIntros, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportIntrosRow
+	for rows.Next() {
+		var i ExportIntrosRow
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const holdDeclaredBot = `-- name: HoldDeclaredBot :one
 SELECT true::boolean AS there FROM bot_declarations d JOIN instances n ON n.grn = d.instance_grn
 WHERE n.org_grn = $1 AND d.id = $2 AND d.kind = 'Bot' AND NOT d.tombstoned FOR SHARE OF d

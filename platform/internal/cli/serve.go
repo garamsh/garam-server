@@ -318,8 +318,12 @@ func serveAPI(cmd *cobra.Command) error {
 		return err
 	}
 	notices := map[string]http.Handler{}
-	if notices[api.SlackEventsRoute], err = slackEvents(pool, connections, obs.registry); err != nil {
+	slackNotices, slackLinks, err := slackApp(pool, connections, obs.registry, obs.logger)
+	if err != nil {
 		return err
+	}
+	if slackNotices != nil {
+		notices[api.SlackEventsRoute] = slackNotices
 	}
 	publicSkills, err := skillCatalog()
 	if err != nil {
@@ -435,6 +439,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithMarket(productpg.New(pool)).
 		WithPlugins(plugins).
 		WithConnections(connections).
+		WithSlackLinks(slackLinks).
 		// No adapter of a mail service yet, so no domain connects.
 		WithAgentEmail(agentemail.NewRecipients(agentemailpg.NewMailboxes(pool, documents)), nil).
 		WithAccounts(accountpg.New(pool)).
@@ -481,6 +486,7 @@ func serveAPI(cmd *cobra.Command) error {
 	// The objects of replaced, removed and erased photos are deleted
 	// (ADR-0457).
 	photos := photo.NewService(photopg.New(pool, documents), files.Store)
+	defer makeOrgExports(ctx, pool, documents.Scoped(seal.Exports), files, CompanyParts(pool, documents)...)()
 	srv.WithPhotos(photos).WithPhotoUploads(photoUploads && files.Store != nil)
 	go photo.SweepEvery(ctx, photos, photo.Cleared, func(err error) {
 		obs.logger.Warn("old photos were not removed", slog.String("error", err.Error()))
@@ -618,36 +624,43 @@ func connectionService(ctx context.Context, pool *pgxpool.Pool, sealer ca.Sealer
 	return service, nil
 }
 
-// slackEvents answers the events of garam's own Slack app (ADR-0478), nil
-// where no provider of connections is it.
-func slackEvents(pool *pgxpool.Pool, connections *appconn.Service, registry prometheus.Registerer) (http.Handler, error) {
-	app := slackAppOf(connections)
-	if app == nil {
-		return nil, nil
+// slackApp is garam's own Slack app (ADR-0478), which one provider of the
+// providers file may be: what answers its events, and what links members to
+// their accounts there. Both are nil where no provider is it.
+func slackApp(pool *pgxpool.Pool, connections *appconn.Service, registry prometheus.Registerer,
+	logger *slog.Logger) (http.Handler, *slackapp.Links, error) {
+	if connections == nil {
+		return nil, nil, nil
+	}
+	p, linkURL, ok := connections.SlackApp()
+	if !ok {
+		return nil, nil, nil
 	}
 	taken := prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "garam_slack_events_total",
 		Help: "Events Slack signed for garam's app, by their type and what each came to. What calls nobody is counted here and kept nowhere.",
 	}, []string{"type", "came_to"})
 	if err := registry.Register(taken); err != nil {
-		return nil, errorx.Wrap(err, "register the Slack events counter", errorx.KindInternal)
+		return nil, nil, errorx.Wrap(err, "register the Slack events counter", errorx.KindInternal)
 	}
-	return api.SlackEvents(slackapp.NewService(slackapp.Config{App: *app, Store: slackpg.New(pool, appconnpg.EndByItself),
-		Count: func(eventType, cameTo string) { taken.WithLabelValues(eventType, cameTo).Inc() }})), nil
-}
-
-// slackAppOf is garam's own Slack app as the providers file names it, nil
-// where it names none.
-func slackAppOf(connections *appconn.Service) *slackapp.App {
-	if connections == nil {
-		return nil
-	}
-	for _, p := range connections.Providers() {
-		if p.SlackApp != nil {
-			return &slackapp.App{ID: p.SlackApp.ID, SigningSecrets: p.SlackApp.SigningSecrets}
-		}
-	}
-	return nil
+	store := slackpg.New(pool, appconnpg.EndByItself)
+	events := slackapp.NewService(slackapp.Config{
+		App:   slackapp.App{ID: p.SlackApp.ID, SigningSecrets: p.SlackApp.SigningSecrets},
+		Store: store,
+		Count: func(eventType, cameTo string) { taken.WithLabelValues(eventType, cameTo).Inc() },
+	})
+	links := slackapp.NewLinks(slackapp.LinksConfig{
+		Store: store,
+		SignIn: slackapp.SignIn{ClientID: p.ClientID, ClientSecret: p.ClientSecret, Redirect: linkURL,
+			Endpoints: slackapp.SlackEndpoints},
+		Token: func(ctx context.Context, w slackapp.Workspace) (string, error) {
+			token, err := connections.AccessToken(ctx, w.Org, w.Connection)
+			return token.AccessToken, err
+		},
+		Ended:  events.Ended,
+		Logger: logger,
+	})
+	return api.SlackEvents(events), links, nil
 }
 
 // connectionSealer seals what garam keeps to reach other services as a

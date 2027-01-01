@@ -31,9 +31,12 @@ type Workspace struct {
 	InstalledAt time.Time
 }
 
+// ReasonNotConnected is the reason of ErrNotConnected.
+const ReasonNotConnected = "slack_not_connected"
+
 // ErrNotConnected answers for a workspace, or an organization, that has no
 // connection of the app.
-var ErrNotConnected = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: "slack_not_connected"},
+var ErrNotConnected = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: ReasonNotConnected},
 	"the organization connected no Slack workspace")
 
 // Store keeps the workspaces, who is who in them, and which events were

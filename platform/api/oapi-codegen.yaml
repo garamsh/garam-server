@@ -16,7 +16,6 @@ output-options:
     - callBotConnectionTool
     - cancelOrgExport
     - changeStaffAccess
-    - completeSlackLink
     - confirmEmailAddress
     - confirmTask
     - createBotAutomation
@@ -27,7 +26,6 @@ output-options:
     - deleteBotWait
     - deleteOrgExport
     - downloadOrgExport
-    - endSlackLink
     - endStaffAccess
     - forwardEmailAddress
     - getBotAnswerer
@@ -42,7 +40,6 @@ output-options:
     - getBotWork
     - getConnectionCall
     - getEmailAddress
-    - getMySlackLink
     - getOrgBotWork
     - giveBotSlackChannel
     - giveEmailAddress
@@ -77,7 +74,6 @@ output-options:
     - setBotConnection
     - setOrgService
     - setSlackChannelUnnamed
-    - startSlackLink
     - stopBotRun
     - takeBotSlackChannel
     - takeKeptSecret

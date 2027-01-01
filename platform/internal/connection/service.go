@@ -114,6 +114,17 @@ type Token struct {
 // Providers answers the apps the deployment offers, by id.
 func (s *Service) Providers() []Provider { return s.ordered }
 
+// SlackApp answers garam's own Slack app, and where Slack sends a member
+// back to who links their account, or false where the deployment has none.
+func (s *Service) SlackApp() (app Provider, linkURL string, ok bool) {
+	for _, p := range s.ordered {
+		if p.SlackApp != nil {
+			return p, Providers{RedirectURL: s.redirect}.SlackLinkURL(), true
+		}
+	}
+	return Provider{}, "", false
+}
+
 // OfSlackApp reports whether the provider is garam's own Slack app.
 func (s *Service) OfSlackApp(provider string) bool { return s.providers[provider].SlackApp != nil }
 

@@ -4,6 +4,9 @@
 --   slack_workspaces: the Slack workspace the one connection of an
 --       organization's Slack app is of.
 --   slack_people: a member's own account in it.
+--   slack_link_tries: each member's last start of linking theirs, for an
+--       hour. Its state and nonce are kept as digests, for the one session
+--       that began it, and go as it comes back.
 --   slack_events: each event of Slack's that changed something, for a day,
 --       so that one sent again changes nothing.
 --
@@ -34,6 +37,24 @@ CREATE TABLE slack_people (
     UNIQUE (org_grn, user_grn)
 );
 CREATE INDEX slack_people_who ON slack_people (user_grn);
+
+CREATE TABLE slack_link_tries (
+    id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_grn    text NOT NULL REFERENCES orgs (grn) ON DELETE CASCADE,
+    user_grn   text NOT NULL REFERENCES users (grn) ON DELETE CASCADE,
+    session_id text NOT NULL,
+    started_at timestamptz NOT NULL,
+    -- NULL once it came back.
+    state_hash bytea UNIQUE CHECK (octet_length(state_hash) = 32),
+    nonce_hash bytea CHECK (octet_length(nonce_hash) = 32),
+    -- How it ended, NULL while it waits.
+    ended      text CHECK (ended IN ('slack_linked', 'slack_other_workspace', 'slack_denied',
+                   'slack_account_taken', 'slack_link_expired', 'slack_no_answer')),
+    UNIQUE (org_grn, user_grn),
+    CHECK ((state_hash IS NULL) = (nonce_hash IS NULL))
+);
+CREATE INDEX slack_link_tries_who ON slack_link_tries (user_grn);
+CREATE INDEX slack_link_tries_started ON slack_link_tries (started_at);
 
 CREATE TABLE slack_events (
     event_id text PRIMARY KEY CHECK (char_length(event_id) BETWEEN 1 AND 128),

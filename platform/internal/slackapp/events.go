@@ -111,6 +111,16 @@ func (s *Service) Take(ctx context.Context, body []byte) (challenge string, err 
 	return "", nil
 }
 
+// Ended ends the connection of w, which Slack said as it was asked something
+// with the app's token that the app is not in any more. One made again since
+// stands.
+func (s *Service) Ended(ctx context.Context, w Workspace) error {
+	_, err := s.store.End(orgchange.ByGaram(ctx), w.Team, "", func(now Workspace) bool {
+		return now.InstalledAt.Equal(w.InstalledAt)
+	})
+	return err
+}
+
 func (s *Service) take(ctx context.Context, d delivery) (string, error) {
 	if d.Type != "event_callback" || d.EventID == "" {
 		return CameToNothing, nil

@@ -137,6 +137,24 @@ type Providers struct {
 	List        []Provider
 }
 
+// callbackPath is the route the providers redirect to, and slackLinkPath the
+// one Slack does as a member links their own account (ADR-0478 decision 16).
+const (
+	callbackPath  = "/v1/connections/callback"
+	slackLinkPath = "/v1/slack/link/callback"
+)
+
+// SlackLinkURL is where Slack sends a member back to who links their own
+// account: beside RedirectURL, and empty where that is no address of
+// garam's own route.
+func (p Providers) SlackLinkURL() string {
+	base, ok := strings.CutSuffix(p.RedirectURL, callbackPath)
+	if !ok {
+		return ""
+	}
+	return base + slackLinkPath
+}
+
 // LoadProviders reads the providers file at path, JSON of the form
 // {"redirectUrl": "...", "providers": [providerConfig, ...]}. Every
 // endpoint is https; a provider has a client id or a registration
@@ -165,6 +183,9 @@ func LoadProviders(path string) (Providers, error) {
 		return Providers{}, refuse("redirectUrl is an absolute https URL")
 	}
 	out := Providers{RedirectURL: file.RedirectURL}
+	if slices.ContainsFunc(file.Providers, func(c providerConfig) bool { return c.SlackApp != nil }) && out.SlackLinkURL() == "" {
+		return Providers{}, refuse("redirectUrl ends in " + callbackPath + " where a provider is garam's Slack app, which has one more address beside it")
+	}
 	seen := map[string]bool{}
 	for _, c := range file.Providers {
 		if !providerIDPattern.MatchString(c.ID) || seen[c.ID] {

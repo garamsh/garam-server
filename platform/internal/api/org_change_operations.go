@@ -74,6 +74,7 @@ var recordedOperations = map[string]recordedOperation{
 	"PATCH /v1/orgs/{org}/skills/{skill}":                                                                {id: "changeOrgSkill", kind: "skills"},
 	"DELETE /v1/orgs/{org}/skills/{skill}":                                                               {id: "deleteOrgSkill", kind: "skills"},
 	"DELETE /v1/orgs/{org}/connections/{connection}":                                                     {id: "deleteConnection", kind: "connectors"},
+	"DELETE /v1/orgs/{org}/slack/link":                                                                   {id: "endSlackLink", kind: "members"},
 	"PUT /v1/orgs/{org}/connections/{connection}/allow-list":                                             {id: "putConnectionAllowList", kind: "connectors"},
 	"POST /v1/orgs/{org}/email-domains":                                                                  {id: "connectEmailDomain", kind: "organization"},
 	"DELETE /v1/orgs/{org}/email-domains/{domain}":                                                       {id: "removeEmailDomain", kind: "organization"},

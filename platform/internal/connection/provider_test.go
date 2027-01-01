@@ -88,8 +88,9 @@ func TestLoadProviders_ReadsGaramsSlackApp(t *testing.T) {
 		return path
 	}
 	client, old, next, empty := file("client", "client-secret"), file("old", "signing\n"), file("next", "signing-next"), file("empty", "\n")
+	redirect := "https://garam.example/api/v1/connections/callback"
 	load := func(id, slackApp, more string) (connection.Providers, error) {
-		return connection.LoadProviders(file("providers.json", `{"redirectUrl":"https://garam.example/cb","providers":[{"id":"`+id+`",
+		return connection.LoadProviders(file("providers.json", `{"redirectUrl":"`+redirect+`","providers":[{"id":"`+id+`",
 			"authorizationEndpoint":"https://slack.example/a","tokenEndpoint":"https://slack.example/t","clientId":"c",
 			"clientSecretFile":"`+client+`","scopes":["chat:write"],"slackApp":`+slackApp+`}`+more+`]}`))
 	}
@@ -98,6 +99,8 @@ func TestLoadProviders_ReadsGaramsSlackApp(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, &connection.SlackApp{ID: "A1", SigningSecrets: [][]byte{[]byte("signing"), []byte("signing-next")}}, got.List[0].SlackApp)
 	assert.True(t, got.List[0].Called(), "its token is handed to no gateway")
+
+	assert.Equal(t, "https://garam.example/api/v1/slack/link/callback", got.SlackLinkURL())
 
 	one := `{"appId":"A1","signingSecretFile":"` + old + `"}`
 	for name, c := range map[string][2]string{
@@ -114,4 +117,7 @@ func TestLoadProviders_ReadsGaramsSlackApp(t *testing.T) {
 		_, err := load("slack", c[0], c[1])
 		assert.Error(t, err, name)
 	}
+	redirect = "https://garam.example/cb"
+	_, err = load("slack", one, "")
+	assert.Error(t, err, "garam cannot tell its other address")
 }
