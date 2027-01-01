@@ -174,7 +174,7 @@ func (a *archive) close(org grn.GRN, until time.Time, passed int, named []Item) 
 		Files: []manifestFile{}, LeftOut: passed, LeftOutItems: make([]manifestItem, len(named)),
 	}
 	for i, item := range named {
-		m.LeftOutItems[i] = manifestItem(item)
+		m.LeftOutItems[i] = manifestItem{Kind: item.Kind, ID: item.ID}
 	}
 	if err := a.manifest(to, m); err != nil {
 		return err
