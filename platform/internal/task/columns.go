@@ -10,6 +10,10 @@ const (
 	ColumnQuestion = "task_questions.said"
 	ColumnAnswer   = "task_answers.said"
 	ColumnComment  = "task_comments.said"
+	// ColumnErrandQuestion and ColumnErrandAnswer are what an errand's
+	// bot asked its owner, and the answer.
+	ColumnErrandQuestion = "task_errand_questions.said"
+	ColumnErrandAnswer   = "task_errand_answers.said"
 	// ColumnCommentPage is of no column: what a page token of a task's
 	// comments is sealed as.
 	ColumnCommentPage = "task_comments.page"

@@ -28,6 +28,7 @@ cowork_copies: owner_grn name body name_sealed body_sealed source
 cowork_draft_keys: user_grn draft_key
 cowork_errand_pages: owner_grn
 cowork_errands: bot_name bot_look
+task_errands: bot_name bot_look
 cowork_notices: user_grn
 cowork_room_members: member_grn
 cowork_shares: recipient_grn
@@ -185,6 +186,10 @@ team_mail: team_name body body_sealed
 task_answers: by_grn said
 task_changes: by_grn
 task_comments: by_grn said
+task_errand_answers: said
+task_errand_events: owner_grn bot_grn let_readers
+task_errand_questions: owner_grn said
+task_errands: owner_grn bot_grn
 task_moves: by_grn said
 task_people: who_grn
 task_questions: by_grn said
@@ -365,6 +370,10 @@ task_answers: org_grn
 task_changes: org_grn via parts
 task_comments: org_grn
 task_links: org_grn service target locator
+task_errand_answers: org_grn
+task_errand_events: org_grn state why
+task_errand_questions: org_grn
+task_errands: org_grn state over_why run_key stopped_why
 task_gone: org_grn
 task_gone_comments: org_grn
 task_moves: org_grn

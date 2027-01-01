@@ -3439,7 +3439,7 @@ ADRs:
   an organization's tasks are moved once, with the page's ID and only
   the people who could read the page, the page untouched and a way back
   until a task changes; supersedes 0381, and 0383, 0395, 0422 and 0434
-  in part; amended by 0475, 0476 and 0479; accepted, not built
+  in part; amended by 0475, 0476, 0479 and 0492; accepted, not built
 - [0468](./adr/0468-employees-reach-their-bots-from-the-desktop-and-phone-apps-and-no-browser-is-a-device.md)
   — employees use the desktop and phone apps: the web chat is removed
   and no browser becomes a device; supersedes 0460; accepted, built
@@ -3554,3 +3554,8 @@ ADRs:
   — a pull request runs every fast gate and nothing slower, `dev`'s
   merge queue runs the whole set on the commit that lands, and the push
   after it runs nothing again; supersedes 0448 and 0469; accepted, built
+- [0492](./adr/0492-the-errands-read-and-let-rows-lose-their-two-foreign-keys-with-the-tasks-errands-and-triggers-hold-what-the-keys-held.md)
+  — `cowork_errand_reads` and `cowork_errand_pages` lose their foreign
+  keys in the migration that adds the errands of tasks, and triggers
+  delete and refuse what the keys did; amends 0467 decision 16;
+  accepted, built

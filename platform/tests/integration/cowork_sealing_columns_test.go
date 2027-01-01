@@ -30,6 +30,7 @@ var sealedInPlace = []string{
 	"org_skill_versions.name", "org_skill_versions.summary", "org_skill_versions.body",
 	"cowork_draft_keys.draft_key",
 	"tasks.head", "tasks.text", "task_moves.said", "task_questions.said", "task_answers.said", "task_comments.said",
+	"task_errand_questions.said", "task_errand_answers.said",
 }
 
 // messageTables are the tables of what people and bots write to one
@@ -43,6 +44,13 @@ var messageTables = []string{"org_messages", "org_chat_settings", "messages", "r
 // the personal bot's as its record had it when it was picked, and
 // bot_look is the names of the parts it was drawn with.
 var readableColumns = []string{
+	// A task's errand is kept as Cowork's is.
+	"task_errand_answers.org_grn",
+	"task_errand_events.bot_grn", "task_errand_events.let_readers", "task_errand_events.org_grn", "task_errand_events.owner_grn",
+	"task_errand_events.state", "task_errand_events.why",
+	"task_errand_questions.org_grn", "task_errand_questions.owner_grn",
+	"task_errands.bot_grn", "task_errands.bot_look", "task_errands.bot_name", "task_errands.org_grn", "task_errands.over_why",
+	"task_errands.owner_grn", "task_errands.run_key", "task_errands.state", "task_errands.stopped_why",
 	"cowork_answers.by_grn",
 	"cowork_blob_pieces.org_grn", "cowork_blob_pieces.state",
 	"cowork_blobs.org_grn", "cowork_blobs.started_by", "cowork_blobs.state",
