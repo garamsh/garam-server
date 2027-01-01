@@ -142,6 +142,13 @@ export function availabilityState(
         answers: false,
       };
     }
+    if (reason === "Paused") {
+      return {
+        ...botStatus("stopped", t),
+        sentence: t("apps.declared.paused"),
+        answers: false,
+      };
+    }
     if (reason === "DiskFull") {
       return {
         ...botStatus("stopped", t),
