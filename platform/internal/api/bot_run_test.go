@@ -89,8 +89,14 @@ type standingRuns struct {
 	names bool
 }
 
-// Askers names whom the test says asked.
-func (r *standingRuns) Askers(context.Context, string) ([]string, error) { return r.askers, nil }
+// Asked names whom the test says asked.
+func (r *standingRuns) Asked(context.Context, string, grn.GRN, grn.GRN) ([]botrun.Asker, error) {
+	var asked []botrun.Asker
+	for _, who := range r.askers {
+		asked = append(asked, botrun.Asker{Who: who, Subject: who})
+	}
+	return asked, nil
+}
 
 func (r *standingRuns) Standing(_ context.Context, id string, _ grn.GRN, _ botrun.Place) (botrun.Standing, error) {
 	r.mu.Lock()

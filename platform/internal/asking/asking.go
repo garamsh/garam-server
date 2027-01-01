@@ -13,6 +13,7 @@ import (
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 )
@@ -22,8 +23,12 @@ import (
 // decision 10).
 const toolCall = "iam:bot.tool-call"
 
-// most is how many questions one call to the policy service carries.
-const most = 1000
+const (
+	// most is how many questions one call to the policy service carries.
+	most = 1000
+	// atOnce is how many calls of one list are out at a time.
+	atOnce = 4
+)
 
 // party is one who asked, as the policy service is asked about them.
 type party struct{ subject, actor grn.GRN }
@@ -39,6 +44,19 @@ type run struct {
 	// nobody is a run whose askers cannot all be named, which is allowed
 	// nothing they would bound.
 	nobody bool
+	// read names the askers of a run whose are not read yet.
+	read func(context.Context) error
+}
+
+func (r *run) load(ctx context.Context) error {
+	if r.read == nil {
+		return nil
+	}
+	if err := r.read(ctx); err != nil {
+		return err
+	}
+	r.read = nil
+	return nil
 }
 
 // request is what is known of one request.
@@ -69,10 +87,16 @@ func bounding(ctx context.Context) *run {
 }
 
 // Manages says that the request manages an organization.
-func Manages(ctx context.Context) {
-	if at := of(ctx); at != nil {
-		at.manages = true
+func Manages(ctx context.Context) error {
+	at := of(ctx)
+	if at == nil {
+		return nil
 	}
+	at.manages = true
+	if at.run == nil {
+		return nil
+	}
+	return at.run.load(ctx)
 }
 
 // Askers are who asked for the request beside its caller, with the owner
@@ -120,6 +144,8 @@ func others(ctx context.Context, q policydecision.Question) (qs []policydecision
 		}
 		c := q
 		c.Subject, c.Actor = p.subject, p.actor
+		// What the bot tried is no refusal of theirs to keep.
+		c.Probe = true
 		qs = append(qs, c)
 	}
 	return qs, true
@@ -150,47 +176,82 @@ func (s service) Evaluate(ctx context.Context, q policydecision.Question) (polic
 
 func denied(d policydecision.Decision) bool { return !d.Allowed }
 
-// Evaluations asks the questions and those of who asked together.
+// Evaluations asks the questions, and then of who asked those that were
+// allowed.
 func (s service) Evaluations(ctx context.Context, qs []policydecision.Question) ([]policydecision.Decision, error) {
 	if bounding(ctx) == nil {
 		return s.inner.Evaluations(ctx, qs)
 	}
+	out, err := s.ask(ctx, qs)
+	if err != nil {
+		return nil, err
+	}
 	var all []policydecision.Question
-	ends, named := make([]int, len(qs)), make([]bool, len(qs))
+	var of []int
 	for i, q := range qs {
+		if !out[i].Allowed {
+			continue
+		}
 		more, ok := others(ctx, q)
-		all = append(append(all, q), more...)
-		ends[i], named[i] = len(all), ok
+		if !ok {
+			out[i] = policydecision.Decision{}
+			continue
+		}
+		for _, m := range more {
+			all, of = append(all, m), append(of, i)
+		}
 	}
 	answers, err := s.ask(ctx, all)
 	if err != nil {
 		return nil, err
 	}
-	out, start := make([]policydecision.Decision, len(qs)), 0
-	for i, end := range ends {
-		out[i] = answers[start]
-		if out[i].Allowed && (!named[i] || slices.ContainsFunc(answers[start+1:end], denied)) {
-			out[i] = policydecision.Decision{}
+	for j, d := range answers {
+		if !d.Allowed {
+			out[of[j]] = policydecision.Decision{}
 		}
-		start = end
 	}
 	return out, nil
 }
 
-// ask puts qs in as few calls as the service takes.
+// ask puts qs in as few calls as the service takes, atOnce of them at a
+// time. One of a divided action goes alone, since a call of many does not
+// say what was asked before the division (ADR-0473 decision 18).
 func (s service) ask(ctx context.Context, qs []policydecision.Question) ([]policydecision.Decision, error) {
-	out := make([]policydecision.Decision, 0, len(qs))
-	for part := range slices.Chunk(qs, most) {
-		answers, err := s.inner.Evaluations(ctx, part)
-		if err != nil {
-			return nil, err
+	out := make([]policydecision.Decision, len(qs))
+	calls, ctx := errgroup.WithContext(ctx)
+	calls.SetLimit(atOnce)
+	var plain []int
+	for i, q := range qs {
+		if q.AskedBefore == "" {
+			plain = append(plain, i)
+			continue
 		}
-		if len(answers) != len(part) {
-			return nil, errorx.New(errorx.KindInternal, "the policy service did not answer every question")
-		}
-		out = append(out, answers...)
+		calls.Go(func() error {
+			d, err := s.inner.Evaluate(ctx, q)
+			out[i] = d
+			return err
+		})
 	}
-	return out, nil
+	for part := range slices.Chunk(plain, most) {
+		calls.Go(func() error {
+			asked := make([]policydecision.Question, len(part))
+			for j, i := range part {
+				asked[j] = qs[i]
+			}
+			answers, err := s.inner.Evaluations(ctx, asked)
+			if err != nil {
+				return err
+			}
+			if len(answers) != len(asked) {
+				return errorx.New(errorx.KindInternal, "the policy service did not answer every question")
+			}
+			for j, i := range part {
+				out[i] = answers[j]
+			}
+			return nil
+		})
+	}
+	return out, calls.Wait()
 }
 
 // Held gives each request of next a place for its run.

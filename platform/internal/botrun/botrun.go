@@ -164,8 +164,21 @@ type Runs interface {
 	// to stop. ErrNotFound is one that is not of bot at instance, or
 	// whose bot is not placed there any more.
 	Stands(ctx context.Context, id string, bot, instance grn.GRN) (bool, error)
-	// Askers answers who asked in the run id, in no order.
-	Askers(ctx context.Context, id string) ([]string, error)
+	// Asked answers who asked in the run id of bot, a bot of org, in no
+	// order, as each is now.
+	Asked(ctx context.Context, id string, org, bot grn.GRN) ([]Asker, error)
+}
+
+// Asker is one who asked in a run.
+type Asker struct {
+	Who string
+	// Subject and Actor are who the policy service is asked about for
+	// them. Subject is empty where they cannot be named: one who left or
+	// is suspended, a bot switched off, deleted or of another
+	// organization, and an owned bot whose owner is one of these.
+	Subject, Actor string
+	// Owns is that they own the bot the run is of.
+	Owns bool
 }
 
 // Holder is what a desktop does with the runs of its owner's bots, and

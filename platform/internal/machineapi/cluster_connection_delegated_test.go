@@ -181,8 +181,10 @@ type turningPlaces struct {
 	over, names bool
 }
 
-// Askers names nobody.
-func (p *turningPlaces) Askers(context.Context, string) ([]string, error) { return nil, nil }
+// Asked names nobody.
+func (p *turningPlaces) Asked(context.Context, string, grn.GRN, grn.GRN) ([]botrun.Asker, error) {
+	return nil, nil
+}
 
 func (p *turningPlaces) Standing(_ context.Context, id string, _ grn.GRN, _ botrun.Place) (botrun.Standing, error) {
 	if p.over {

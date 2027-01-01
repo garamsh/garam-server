@@ -49,8 +49,10 @@ var (
 	onDesktop = botrun.Place{Session: "sid-cli"}
 )
 
-// Askers names nobody.
-func (r *runs) Askers(context.Context, string) ([]string, error) { return nil, nil }
+// Asked names one person.
+func (r *runs) Asked(context.Context, string, grn.GRN, grn.GRN) ([]botrun.Asker, error) {
+	return []botrun.Asker{{Who: "grn:root/iam/user/ada", Subject: "grn:root/iam/user/ada"}}, nil
+}
 
 func someRuns() *runs {
 	return &runs{names: map[botrun.Place]bool{}, standing: map[string]run{

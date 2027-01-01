@@ -591,11 +591,13 @@ them.
   accepted with, and the client every question goes through puts the
   question to each asker beside the bot's own parties
   (`platform/internal/asking`), so no route does it itself. A chat
-  turn's askers bound what manages an organization alone, an owner's own
-  turn asks nobody else, and a run of any other kind is bounded in every
-  action but the reach of a connector. A run whose askers cannot all be
-  named is allowed nothing they bound. The places that decide without
-  the policy service are not built.
+  turn's askers bound what manages an organization alone. An owner's own
+  turn asks nobody else unless somebody other than the owner asked in it,
+  and then it is bounded as a run of any other kind is: in every action
+  but the reach of a connector. A run that goes by itself and whose
+  askers cannot all be named is refused when its token is accepted. An
+  asker's question is asked without recording a refusal under their name.
+  The places that decide without the policy service are not built.
 - **A chat turn's hand-out makes one**, in the transaction that claims
   the turn, and `pollBotChat` answers its ID. The run ends with the
   turn: a trigger on `bot_chat_turns` ends it as the turn completes or

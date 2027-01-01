@@ -36,6 +36,9 @@ type counted struct {
 	writes Writes
 }
 
+// in makes the write once the changes it rests on are counted. Those who
+// asked in a bot's run are named for that count alone: no right of
+// theirs is asked here.
 func (c *counted) in(ctx context.Context, w policyrelay.Write, write func(policyrelay.Write) error) error {
 	needs, done, err := c.writes.Begin(ctx, w.Org, append(asking.Askers(ctx), w.Writer)...)
 	if err != nil {
