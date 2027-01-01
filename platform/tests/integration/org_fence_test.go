@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
@@ -783,6 +784,11 @@ func TestOrgFence_AFeedThatStartsAgainTellsNothingItThrewAway(t *testing.T) {
 	_, err = turn.Start(ctx)
 	require.NoError(t, err)
 
+	rows, err := w.pool.Query(ctx, `SELECT DISTINCT replace(entity_type, 'Iam::', '') FROM org_marks WHERE generation IS NOT NULL ORDER BY 1`)
+	require.NoError(t, err)
+	kinds, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	require.NoError(t, err)
+	assert.Equal(t, []string{"Bot", "BotLink", "Installation", "Instance", "Operator", "Project", "RoleLink", "ScopedRoleLink", "Team", "TeamLink", "User"}, kinds)
 	for _, who := range []grn.GRN{w.member, w.apart, w.admin} {
 		n, done, err := w.writes.Begin(ctx, w.org, who)
 		require.NoError(t, err)
@@ -832,13 +838,16 @@ func TestOrgFence_ACountThatWasSetBackGoesOnFromWhatWasTold(t *testing.T) {
 	assert.Equal(t, int64(kept+1), needs(second), "a write names a number the service was told before its change was carried")
 	assert.Zero(t, needs(first))
 
-	pass(policyfeed.BatchLimit)
-	assert.Equal(t, []policyfeed.OrgCarried{{Org: w.org.String(), Number: kept + 1}}, told)
-	assert.Equal(t, int64(kept+1), w.count(t, "marks"))
-	assert.Equal(t, int64(kept+1), w.count(t, "told"))
-	_, err := w.store.SetMemberRole(ctx, w.org, second, org.RoleMember, "")
+	_, err := w.store.SetMemberRole(ctx, w.org, first, org.RoleMember, "")
 	require.NoError(t, err)
-	assert.Equal(t, int64(kept+2), needs(second))
+	assert.Equal(t, int64(kept+2), needs(first))
+	pass(1)
+	assert.Empty(t, told, "told over a change that still waits")
+
+	pass(policyfeed.BatchLimit)
+	assert.Equal(t, []policyfeed.OrgCarried{{Org: w.org.String(), Number: kept + 2}}, told)
+	assert.Equal(t, int64(kept+2), w.count(t, "marks"))
+	assert.Equal(t, int64(kept+2), w.count(t, "told"))
 }
 
 // slowToTell has something happen while the policy service is told how far

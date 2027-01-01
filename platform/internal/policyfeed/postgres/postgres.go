@@ -107,8 +107,10 @@ FROM (
 	UNION SELECT org_grn, 'Iam::RoleLink', org_grn || ' ' || user_grn FROM org_members
 	UNION SELECT org_grn, 'Iam::User', user_grn FROM org_members
 	UNION SELECT org_grn, 'Iam::Bot', grn FROM registered_bots
+	UNION SELECT org_grn, 'Iam::BotLink', grn FROM registered_bots
 	UNION SELECT org_grn, 'Iam::Bot', grn FROM bots
 	UNION SELECT org_of_grn(grn), 'Iam::Bot', grn FROM placed_bots
+	UNION SELECT org_of_grn(grn), 'Iam::BotLink', grn FROM placed_bots
 	UNION SELECT org_of_grn(grn), 'Iam::Operator', grn FROM operators
 	UNION SELECT org_of_grn(grn), 'Iam::Installation', grn FROM installations
 	UNION SELECT org_of_grn(grn), 'Iam::Instance', grn FROM instances
