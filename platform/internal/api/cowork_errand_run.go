@@ -52,10 +52,18 @@ func (s *Server) errandOf(r *http.Request, a identity.Accepted) (*user.Errand, e
 	if !personal && a.Errand == "" {
 		return nil, nil
 	}
-	if !personal || a.Errand == "" || s.cowork == nil || !errandRoutes[r.Pattern] {
+	if !personal || a.Errand == "" || !errandRoutes[r.Pattern] && !errandTaskRoutes[r.Pattern] {
 		return nil, identity.ErrInsufficientScope
 	}
 	if id := r.PathValue("errand"); id != "" && id != a.Errand {
+		return nil, identity.ErrInsufficientScope
+	}
+	// A task's errand is asked first: the move gave the errands of pages
+	// their tasks' IDs, and the rows of before it say nothing since.
+	if on, err := s.taskErrandOf(r, a); on != nil || err != nil {
+		return on, err
+	}
+	if s.cowork == nil || !errandRoutes[r.Pattern] {
 		return nil, identity.ErrInsufficientScope
 	}
 	e, err := s.cowork.HearErrand(r.Context(), document.ErrandWord{
@@ -63,6 +71,13 @@ func (s *Server) errandOf(r *http.Request, a identity.Accepted) (*user.Errand, e
 	})
 	if err != nil {
 		return nil, err
+	}
+	moved, err := s.tasksMoved(r.Context(), e.Org)
+	if err != nil {
+		return nil, err
+	}
+	if moved {
+		return nil, document.ErrErrandOver
 	}
 	return &user.Errand{ID: e.ID, Org: e.Org, Page: e.Page, Bot: a.Bot, Run: a.Run, Session: a.SessionID, Key: a.KeyThumbprint}, nil
 }
@@ -302,7 +317,12 @@ func (s *Server) KeepMyErrandRun(w http.ResponseWriter, r *http.Request, _ apige
 		writeError(w, err)
 		return
 	}
-	if err := s.mayGoOn(r, c); err != nil {
+	if c.user.Errand.Task != "" {
+		err = s.mayOnTaskErrand(r, c, "")
+	} else {
+		err = s.mayGoOn(r, c)
+	}
+	if err != nil {
 		writeError(w, err)
 		return
 	}

@@ -93,7 +93,9 @@ type Moved struct {
 	ID   string
 	Kind MoveKind
 	// By is who made it, empty where garam did.
-	By     string
+	By string
+	// For is the assignee whose errand the bot in By made it on.
+	For    string
 	At     time.Time
 	Status rules.Status
 	To     string
@@ -185,8 +187,10 @@ func (l Link) String() string {
 
 // Comment is one comment on a task.
 type Comment struct {
-	ID       string
-	By       string
+	ID string
+	By string
+	// For is the assignee whose errand the bot in By wrote it on.
+	For      string
 	At       time.Time
 	EditedAt *time.Time
 	// Body is empty where it does not open.
@@ -223,6 +227,10 @@ type Actor struct {
 	Bot bool
 	// Owner is a personal bot's owner.
 	Owner string
+	// Under is the run of an errand the write is made in, nil for every
+	// other. ID is then the errand's owner, whose write the rules read,
+	// and the writer kept is the run's bot.
+	Under *ErrandWord
 	// Messages is that the policy service lets a bot message people.
 	Messages bool
 	// Admit counts those a bot brings in by one write against its hourly
@@ -230,6 +238,32 @@ type Actor struct {
 	// this caller is not counted again. Nil counts nothing.
 	Admit func(who []string) error
 }
+
+// Writer is whom a write of a's is kept as made by.
+func (a Actor) Writer() string {
+	if a.Under != nil {
+		return a.Under.Bot
+	}
+	return a.ID
+}
+
+// For is whose errand the write is made on, empty for any other.
+func (a Actor) For() string {
+	if a.Under != nil {
+		return a.ID
+	}
+	return ""
+}
+
+// errandMoves are what a run does with its task (garam ADR-0395
+// decision 13): the assignee's four that keep who is in it.
+var errandMoves = []rules.Move{rules.MoveProgress, rules.MoveWait, rules.MoveReturn, rules.MoveFinish}
+
+// ErrandMoves reports whether a run may make the move.
+func ErrandMoves(m rules.Move) bool { return slices.Contains(errandMoves, m) }
+
+// ErrRunStep is a move a run does not make.
+var ErrRunStep = errorx.New(errorx.KindPermissionDenied, "a run does not make this move")
 
 // orgRun reports whether a is a bot its organization runs.
 func (a Actor) orgRun() bool { return a.Bot && a.Owner == "" }

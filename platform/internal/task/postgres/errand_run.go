@@ -260,6 +260,126 @@ func (s *Store) RestartErrand(ctx context.Context, owner string, e task.OwnErran
 	})
 }
 
+// RunOf implements task.ErrandRuns.
+func (s *Store) RunOf(ctx context.Context, w task.ErrandWord) (int, error) {
+	var run int
+	err := s.plain(ctx, "read the errand", func(q *db.Queries) error {
+		row, err := ownErrand(ctx, q, w.Owner, w.ID)
+		if err != nil {
+			return err
+		}
+		e, err := ownErrandFrom(row)
+		if err != nil {
+			return err
+		}
+		if e.State != rules.ErrandWorking || !isRun(row, w) {
+			return task.ErrErrandState
+		}
+		run = e.Runs
+		return nil
+	})
+	return run, err
+}
+
+// isRun reports whether w is of the bot, the session and the key of the
+// run of row.
+func isRun(row db.TaskErrand, w task.ErrandWord) bool {
+	session, err := uuid.Parse(w.Session)
+	return err == nil && row.SessionID == uid(session) && row.RunKey.String == w.Key && row.BotGrn == w.Bot
+}
+
+// HearErrand implements task.ErrandRuns. A run not heard from in time is
+// written as stopped, which the transaction keeps though it refuses.
+func (s *Store) HearErrand(ctx context.Context, w task.ErrandWord) (task.OwnErrand, error) {
+	id, err := uuid.Parse(w.ID)
+	if err != nil {
+		return task.OwnErrand{}, task.ErrUnknownErrand
+	}
+	session, err := uuid.Parse(w.Session)
+	if err != nil {
+		return task.OwnErrand{}, task.ErrErrandState
+	}
+	var out task.OwnErrand
+	var refused error
+	err = s.plain(ctx, "hear the run", func(q *db.Queries) error {
+		row, err := q.HearTaskErrand(ctx, db.HearTaskErrandParams{
+			OwnerGrn: w.Owner, ID: uid(id), BotGrn: w.Bot, Run: int32(w.Run), SessionID: uid(session), RunKey: w.Key,
+			UnheardSeconds: unheard,
+		})
+		if err == nil {
+			out, err = ownErrandFrom(row)
+			return err
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return pgxerr.Classify(err, "hear the run", nil, nil)
+		}
+		if _, err := q.LapseTaskErrand(ctx, db.LapseTaskErrandParams{
+			OwnerGrn: w.Owner, ID: uid(id), UnheardSeconds: unheard,
+		}); err != nil {
+			return pgxerr.Classify(err, "stop the run", nil, nil)
+		}
+		if row, err = ownErrand(ctx, q, w.Owner, w.ID); err != nil {
+			return err
+		}
+		refused, err = whyUnheard(ctx, q, row)
+		return err
+	})
+	if err == nil {
+		err = refused
+	}
+	if err != nil {
+		return task.OwnErrand{}, err
+	}
+	return out, nil
+}
+
+// whyUnheard is what a word of no run at work is refused as.
+func whyUnheard(ctx context.Context, q *db.Queries, row db.TaskErrand) (error, error) {
+	e, err := ownErrandFrom(row)
+	switch {
+	case err != nil:
+		return nil, err
+	case e.State == rules.ErrandOver:
+		return task.ErrErrandOver, nil
+	}
+	on, err := q.OrgHasErrands(ctx, row.OrgGrn)
+	switch {
+	case err != nil:
+		return nil, pgxerr.Classify(err, "read the organization", nil, nil)
+	case !on:
+		return task.ErrErrandOff, nil
+	}
+	return task.ErrErrandState, nil
+}
+
+// underRun holds the errand by writes under against whatever ends it,
+// after the task's row, and refuses a write where its run is no longer
+// the one at work on the task. Nobody else's write is asked anything.
+func (t onTask) underRun(ctx context.Context, by task.Actor) error {
+	w := by.Under
+	if w == nil {
+		return nil
+	}
+	id, err := uuid.Parse(w.ID)
+	if err != nil {
+		return task.ErrUnknownErrand
+	}
+	row, err := t.heldErrand(ctx, w.Owner, uid(id))
+	if err != nil {
+		return err
+	}
+	e, err := ownErrandFrom(row)
+	switch {
+	case err != nil:
+		return err
+	case e.State == rules.ErrandOver:
+		return task.ErrErrandOver
+	case e.State != rules.ErrandWorking || e.Runs != w.Run || !isRun(row, *w) || row.TaskID != t.id():
+		return task.ErrErrandState
+	}
+	return nil
+}
+
 // ErrandClosed implements task.ErrandRuns.
 func (s *Store) ErrandClosed(ctx context.Context, e task.OwnErrand) (task.ErrandClosed, error) {
 	var out task.ErrandClosed

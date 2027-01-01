@@ -50,6 +50,14 @@ type ErrandRun struct {
 	Fresh        bool
 }
 
+// ErrandWord is what a token of a run, or the exchange for one, says of
+// itself. Run is zero in an exchange, which asks it.
+type ErrandWord struct {
+	Owner, Bot, ID string
+	Run            int
+	Session, Key   string
+}
+
 // ErrandStop is why a PC says a run ended.
 type ErrandStop string
 
@@ -99,6 +107,13 @@ type ErrandRuns interface {
 	// ErrandClosed answers whether an errand's task is over for its
 	// owner.
 	ErrandClosed(ctx context.Context, e OwnErrand) (ErrandClosed, error)
+	// RunOf answers the number of the errand's run at work for the bot,
+	// the session and the key, or a refusal: [ErrUnknownErrand] for one
+	// that is no task's of an organization whose tasks are moved.
+	RunOf(ctx context.Context, w ErrandWord) (int, error)
+	// HearErrand is RunOf for a request made in the run, which counts as
+	// a word of its key.
+	HearErrand(ctx context.Context, w ErrandWord) (OwnErrand, error)
 	// ErrandWaits reports whether an errand of owner's waits for a bot
 	// that the PC reporting as runner has.
 	ErrandWaits(ctx context.Context, owner, runner string) (bool, error)

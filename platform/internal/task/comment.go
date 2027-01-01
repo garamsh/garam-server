@@ -37,6 +37,11 @@ func (s State) CheckComment(by Actor, body string) error {
 	parties := s.Head.Parties()
 	mentioned := rules.Mentions(body)
 	for _, who := range mentioned {
+		// A run sends no message, so it names no more than a bot without
+		// that right: its owner and the task's parties.
+		if by.Under != nil && who != by.ID && !slices.Contains(parties, who) {
+			return ErrMessage
+		}
 		if err := by.MayBring(who, parties); err != nil {
 			return err
 		}

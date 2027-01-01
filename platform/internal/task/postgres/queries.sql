@@ -48,8 +48,9 @@ SELECT coalesce(by_grn, '')::text FROM task_changes
 WHERE org_grn = @org_grn AND task_id = @task_id AND version = 1 AND via = 'person';
 
 -- name: InsertChange :exec
-INSERT INTO task_changes (org_grn, task_id, version, by_grn, via, parts)
-SELECT t.org_grn, t.id, t.version, @by_grn, @via, @parts::text[] FROM tasks t WHERE t.org_grn = @org_grn AND t.id = @id;
+INSERT INTO task_changes (org_grn, task_id, version, by_grn, via, errand_id, parts)
+SELECT t.org_grn, t.id, t.version, @by_grn, @via, sqlc.narg('errand_id'), @parts::text[]
+FROM tasks t WHERE t.org_grn = @org_grn AND t.id = @id;
 
 -- name: Party :one
 -- Who the principal is in the organization, active alone.
@@ -89,8 +90,8 @@ INSERT INTO task_people (org_grn, task_id, who_grn, asked) VALUES (@org_grn, @ta
 ON CONFLICT (org_grn, task_id, who_grn) DO UPDATE SET asked = true;
 
 -- name: InsertMove :exec
-INSERT INTO task_moves (org_grn, task_id, id, by_grn, said, key_version)
-VALUES (@org_grn, @task_id, @id, @by_grn, @said, @key_version);
+INSERT INTO task_moves (org_grn, task_id, id, by_grn, errand_id, said, key_version)
+VALUES (@org_grn, @task_id, @id, @by_grn, sqlc.narg('errand_id'), @said, @key_version);
 
 -- name: HasMove :one
 SELECT EXISTS (SELECT 1 FROM task_moves WHERE org_grn = @org_grn AND task_id = @task_id AND id = @id);
@@ -181,8 +182,8 @@ ORDER BY seq
 LIMIT @most;
 
 -- name: InsertComment :exec
-INSERT INTO task_comments (org_grn, task_id, id, by_grn, said, key_version)
-VALUES (@org_grn, @task_id, @id, @by_grn, @said, @key_version);
+INSERT INTO task_comments (org_grn, task_id, id, by_grn, errand_id, said, key_version)
+VALUES (@org_grn, @task_id, @id, @by_grn, sqlc.narg('errand_id'), @said, @key_version);
 
 -- name: UpdateComment :exec
 UPDATE task_comments SET said = @said, key_version = @key_version, edited_at = now()
@@ -499,3 +500,21 @@ SELECT done_at FROM tasks WHERE org_grn = @org_grn AND id = @id;
 -- name: EndOwnTaskErrand :exec
 UPDATE task_errands SET state = 'over', since = now(), over_why = @why::text
 WHERE owner_grn = @owner_grn AND id = @id AND state <> 'over';
+
+-- name: HearTaskErrand :one
+-- A request in a run counts as a word of its key. It finds nothing
+-- where the run is not the one at work.
+UPDATE task_errands e SET heard_at = now()
+FROM orgs o, task_moving m
+WHERE e.owner_grn = @owner_grn AND e.id = @id AND e.bot_grn = @bot_grn AND e.state = 'working' AND e.runs = @run
+  AND e.session_id = @session_id::uuid AND e.run_key = @run_key::text
+  AND e.heard_at > now() - make_interval(secs => @unheard_seconds::int)
+  AND o.grn = e.org_grn AND o.errands AND m.org_grn = e.org_grn AND m.moved_at IS NOT NULL
+RETURNING e.*;
+
+-- name: LapseTaskErrand :execrows
+-- A run whose key was not heard in time, written as the clock has it.
+UPDATE task_errands
+SET state = 'stopped', since = heard_at + make_interval(secs => @unheard_seconds::int), stopped_why = 'unheard'
+WHERE owner_grn = @owner_grn AND id = @id AND state = 'working'
+  AND heard_at <= now() - make_interval(secs => @unheard_seconds::int);

@@ -42,6 +42,7 @@ type (
 		// Draft is the digest of what a task was made of, on its first
 		// move alone.
 		Draft string `json:"draft,omitempty"`
+		For   string `json:"for,omitempty"`
 	}
 	questionSaid struct {
 		Text    string       `json:"text"`
@@ -56,6 +57,7 @@ type (
 		Body string `json:"body"`
 		// Draft is the digest of the body it was first sent with.
 		Draft string `json:"draft,omitempty"`
+		For   string `json:"for,omitempty"`
 	}
 	answerSaid struct {
 		Button *int   `json:"button,omitempty"`

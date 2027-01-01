@@ -58,6 +58,9 @@ func (s *Server) taskCaller(r *http.Request, orgSlug apigen.Org, action string) 
 	if err != nil {
 		return nil, err
 	}
+	if c.user.Errand != nil {
+		return c, s.mayOnTaskErrand(r, c, action)
+	}
 	if delegatedPresented(r) || !botCredentialPresented(r) {
 		return c, s.authorize(r, c.org, c.user, action)
 	}
@@ -120,6 +123,12 @@ func (s *Server) taskWrite(r *http.Request, orgSlug apigen.Org, action string) (
 // taskActor is the caller as a task's rules know them.
 func (s *Server) taskActor(r *http.Request, c *caller) (task.Actor, error) {
 	by := task.Actor{ID: c.user.GRN.String()}
+	if on := c.user.Errand; on != nil {
+		by.Under = &task.ErrandWord{
+			Owner: by.ID, Bot: on.Bot.String(), ID: on.ID, Run: on.Run, Session: on.Session, Key: on.Key,
+		}
+		return by, nil
+	}
 	if by.Bot = c.user.GRN.ServiceType != user.ServiceType; !by.Bot {
 		return by, nil
 	}
@@ -157,6 +166,8 @@ func newTaskBound() *operator.Limiter {
 
 // taskViewing turns tasks into what the API answers one reader.
 type taskViewing struct {
+	// run is that the viewer is a run of an errand of who.
+	run     bool
 	who     string
 	names   map[string]string
 	errands errandViewing
@@ -185,7 +196,7 @@ func (v taskViewing) people(ids []string) []apigen.TaskPerson {
 
 func (v taskViewing) move(m task.Moved) apigen.TaskMove {
 	return apigen.TaskMove{
-		Id: m.ID, Move: apigen.TaskMoveMove(m.Kind), By: v.optional(m.By), At: m.At,
+		Id: m.ID, Move: apigen.TaskMoveMove(m.Kind), By: v.optional(m.By), For: v.optional(m.For), At: m.At,
 		Status: apigen.TaskStatus(m.Status), To: v.optional(m.To), Note: optional(m.Note), Question: optional(m.Question),
 	}
 }
@@ -210,7 +221,7 @@ func (v taskViewing) question(t rules.Task, q task.Asked) apigen.TaskQuestion {
 func (s *Server) taskViewing(r *http.Request, c *caller, ids []string) (taskViewing, error) {
 	ids = slices.DeleteFunc(slices.Compact(slices.Sorted(slices.Values(ids))), func(id string) bool { return id == "" })
 	names, err := s.cowork.Names(r.Context(), ids)
-	return taskViewing{who: c.user.GRN.String(), names: names}, err
+	return taskViewing{who: c.user.GRN.String(), run: c.user.Errand != nil, names: names}, err
 }
 
 // taskToAPI answers the task as it stands for c.
@@ -320,8 +331,14 @@ func (v taskViewing) task(t task.State, orgSlug, orgName string, mayWrite bool) 
 		q := v.question(head.Task, *answered)
 		out.Answered = &q
 	}
+	if v.run {
+		out.Writes, out.Deletes = false, false
+	}
 	if mayWrite {
 		moves := head.MovesOf(v.who)
+		if v.run {
+			moves = slices.DeleteFunc(moves, func(m rules.Move) bool { return !task.ErrandMoves(m) })
+		}
 		if out.Writes && !slices.Contains(moves, rules.MoveAssign) {
 			moves = append(moves, rules.MoveAssign)
 		}
@@ -754,7 +771,7 @@ func (s *Server) WithdrawTaskQuestion(w http.ResponseWriter, r *http.Request, or
 
 func (v taskViewing) comment(c task.Comment) apigen.TaskComment {
 	return apigen.TaskComment{
-		Id: c.ID, By: v.person(c.By), Body: c.Body, Unreadable: optional(c.Unreadable), At: c.At, EditedAt: c.EditedAt,
+		Id: c.ID, By: v.person(c.By), For: v.optional(c.For), Body: c.Body, Unreadable: optional(c.Unreadable), At: c.At, EditedAt: c.EditedAt,
 		Outside: &c.Outside,
 	}
 }

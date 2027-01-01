@@ -681,6 +681,65 @@ func (q *Queries) HasMove(ctx context.Context, arg HasMoveParams) (bool, error) 
 	return exists, err
 }
 
+const hearTaskErrand = `-- name: HearTaskErrand :one
+UPDATE task_errands e SET heard_at = now()
+FROM orgs o, task_moving m
+WHERE e.owner_grn = $1 AND e.id = $2 AND e.bot_grn = $3 AND e.state = 'working' AND e.runs = $4
+  AND e.session_id = $5::uuid AND e.run_key = $6::text
+  AND e.heard_at > now() - make_interval(secs => $7::int)
+  AND o.grn = e.org_grn AND o.errands AND m.org_grn = e.org_grn AND m.moved_at IS NOT NULL
+RETURNING e.owner_grn, e.id, e.org_grn, e.task_id, e.bot_grn, e.bot_name, e.bot_look, e.state, e.since, e.runs, e.made_at, e.over_why, e.session_id, e.run_key, e.heard_at, e.conversation, e.fresh, e.stopped_why, e.start_over, e.gone_at, e.left_at
+`
+
+type HearTaskErrandParams struct {
+	OwnerGrn       string
+	ID             pgtype.UUID
+	BotGrn         string
+	Run            int32
+	SessionID      pgtype.UUID
+	RunKey         string
+	UnheardSeconds int32
+}
+
+// A request in a run counts as a word of its key. It finds nothing
+// where the run is not the one at work.
+func (q *Queries) HearTaskErrand(ctx context.Context, arg HearTaskErrandParams) (TaskErrand, error) {
+	row := q.db.QueryRow(ctx, hearTaskErrand,
+		arg.OwnerGrn,
+		arg.ID,
+		arg.BotGrn,
+		arg.Run,
+		arg.SessionID,
+		arg.RunKey,
+		arg.UnheardSeconds,
+	)
+	var i TaskErrand
+	err := row.Scan(
+		&i.OwnerGrn,
+		&i.ID,
+		&i.OrgGrn,
+		&i.TaskID,
+		&i.BotGrn,
+		&i.BotName,
+		&i.BotLook,
+		&i.State,
+		&i.Since,
+		&i.Runs,
+		&i.MadeAt,
+		&i.OverWhy,
+		&i.SessionID,
+		&i.RunKey,
+		&i.HeardAt,
+		&i.Conversation,
+		&i.Fresh,
+		&i.StoppedWhy,
+		&i.StartOver,
+		&i.GoneAt,
+		&i.LeftAt,
+	)
+	return i, err
+}
+
 const holdErrandBot = `-- name: HoldErrandBot :one
 SELECT coalesce(display_name, name)::text AS name, look, switched_off_at FROM personal_bots
 WHERE grn = $1 AND owner_grn = $2
@@ -861,22 +920,25 @@ func (q *Queries) InsertAnswer(ctx context.Context, arg InsertAnswerParams) erro
 }
 
 const insertChange = `-- name: InsertChange :exec
-INSERT INTO task_changes (org_grn, task_id, version, by_grn, via, parts)
-SELECT t.org_grn, t.id, t.version, $1, $2, $3::text[] FROM tasks t WHERE t.org_grn = $4 AND t.id = $5
+INSERT INTO task_changes (org_grn, task_id, version, by_grn, via, errand_id, parts)
+SELECT t.org_grn, t.id, t.version, $1, $2, $3, $4::text[]
+FROM tasks t WHERE t.org_grn = $5 AND t.id = $6
 `
 
 type InsertChangeParams struct {
-	ByGrn  pgtype.Text
-	Via    string
-	Parts  []string
-	OrgGrn string
-	ID     pgtype.UUID
+	ByGrn    pgtype.Text
+	Via      string
+	ErrandID pgtype.UUID
+	Parts    []string
+	OrgGrn   string
+	ID       pgtype.UUID
 }
 
 func (q *Queries) InsertChange(ctx context.Context, arg InsertChangeParams) error {
 	_, err := q.db.Exec(ctx, insertChange,
 		arg.ByGrn,
 		arg.Via,
+		arg.ErrandID,
 		arg.Parts,
 		arg.OrgGrn,
 		arg.ID,
@@ -885,8 +947,8 @@ func (q *Queries) InsertChange(ctx context.Context, arg InsertChangeParams) erro
 }
 
 const insertComment = `-- name: InsertComment :exec
-INSERT INTO task_comments (org_grn, task_id, id, by_grn, said, key_version)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO task_comments (org_grn, task_id, id, by_grn, errand_id, said, key_version)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 `
 
 type InsertCommentParams struct {
@@ -894,6 +956,7 @@ type InsertCommentParams struct {
 	TaskID     pgtype.UUID
 	ID         pgtype.UUID
 	ByGrn      string
+	ErrandID   pgtype.UUID
 	Said       []byte
 	KeyVersion int32
 }
@@ -904,6 +967,7 @@ func (q *Queries) InsertComment(ctx context.Context, arg InsertCommentParams) er
 		arg.TaskID,
 		arg.ID,
 		arg.ByGrn,
+		arg.ErrandID,
 		arg.Said,
 		arg.KeyVersion,
 	)
@@ -935,8 +999,8 @@ func (q *Queries) InsertLink(ctx context.Context, arg InsertLinkParams) error {
 }
 
 const insertMove = `-- name: InsertMove :exec
-INSERT INTO task_moves (org_grn, task_id, id, by_grn, said, key_version)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO task_moves (org_grn, task_id, id, by_grn, errand_id, said, key_version)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 `
 
 type InsertMoveParams struct {
@@ -944,6 +1008,7 @@ type InsertMoveParams struct {
 	TaskID     pgtype.UUID
 	ID         pgtype.UUID
 	ByGrn      pgtype.Text
+	ErrandID   pgtype.UUID
 	Said       []byte
 	KeyVersion int32
 }
@@ -954,6 +1019,7 @@ func (q *Queries) InsertMove(ctx context.Context, arg InsertMoveParams) error {
 		arg.TaskID,
 		arg.ID,
 		arg.ByGrn,
+		arg.ErrandID,
 		arg.Said,
 		arg.KeyVersion,
 	)
@@ -1035,6 +1101,28 @@ func (q *Queries) InsertTaskErrand(ctx context.Context, arg InsertTaskErrandPara
 		arg.BotLook,
 	)
 	return err
+}
+
+const lapseTaskErrand = `-- name: LapseTaskErrand :execrows
+UPDATE task_errands
+SET state = 'stopped', since = heard_at + make_interval(secs => $1::int), stopped_why = 'unheard'
+WHERE owner_grn = $2 AND id = $3 AND state = 'working'
+  AND heard_at <= now() - make_interval(secs => $1::int)
+`
+
+type LapseTaskErrandParams struct {
+	UnheardSeconds int32
+	OwnerGrn       string
+	ID             pgtype.UUID
+}
+
+// A run whose key was not heard in time, written as the clock has it.
+func (q *Queries) LapseTaskErrand(ctx context.Context, arg LapseTaskErrandParams) (int64, error) {
+	result, err := q.db.Exec(ctx, lapseTaskErrand, arg.UnheardSeconds, arg.OwnerGrn, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const lastMoves = `-- name: LastMoves :many
