@@ -20,6 +20,7 @@ import (
 
 	connectiongen "github.com/garamsh/garam-server/platform/api/cluster-connection/v1alpha1"
 	"github.com/garamsh/garam-server/platform/internal/app"
+	"github.com/garamsh/garam-server/platform/internal/asking"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/machine"
 	"github.com/garamsh/garam-server/platform/internal/machineapi"
@@ -199,8 +200,8 @@ func serveClusterConnection(t *testing.T, cc *machineapi.ClusterConnection) (str
 		"cluster":   connectedGRN,
 		"other-app": otherAppGRN,
 		"operator":  grn.New("acme", operator.ServiceType, "one"),
-	}, nil, loopback(t), connectiongen.HandlerWithOptions(cc,
-		connectiongen.StdHTTPServerOptions{ErrorHandlerFunc: machineapi.ConnectionBindingError}))
+	}, nil, loopback(t), asking.Held(connectiongen.HandlerWithOptions(cc,
+		connectiongen.StdHTTPServerOptions{ErrorHandlerFunc: machineapi.ConnectionBindingError})))
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	go func() { _ = served.ServeTLS(lis, "", "") }()

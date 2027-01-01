@@ -23,6 +23,7 @@ import (
 	machinegen "github.com/garamsh/garam-server/platform/api/machine"
 	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/app"
+	"github.com/garamsh/garam-server/platform/internal/asking"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	identitypg "github.com/garamsh/garam-server/platform/internal/identity/postgres"
@@ -157,9 +158,11 @@ func (s *issuerStack) machineListener(t *testing.T, issuer *identity.Issuer) str
 		Issuer:   issuerURL,
 		Admitter: identitypg.New(s.pool),
 	})
-	handler = machinegen.HandlerWithOptions(
+	// Held, as the machine listener serves: a run's request has a place
+	// for who asked in it.
+	handler = asking.Held(machinegen.HandlerWithOptions(
 		machineapi.NewServer(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil).WithIdentity(issuer, principals),
-		machinegen.StdHTTPServerOptions{ErrorHandlerFunc: machineapi.BindingError})
+		machinegen.StdHTTPServerOptions{ErrorHandlerFunc: machineapi.BindingError}))
 	return listener.URL
 }
 
