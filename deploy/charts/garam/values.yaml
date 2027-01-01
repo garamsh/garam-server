@@ -185,12 +185,6 @@ api:
   # true: email is in the file, and every owner and administrator is told
   # of a download (docs/architecture/deployment-needs.md).
   orgExports: false
-  # Move the organizations that hold tasks of before to the base
-  # (ADR-0494). Off, an organization moves by itself only where it holds
-  # none, and the rest answer as they did. Turn it on once every server
-  # runs a version that has this value
-  # (docs/architecture/deployment-needs.md).
-  moveTasks: false
   # The routes of a person's remote devices: false, true, or a list of
   # the GRNs of the accounts alone they are served to. Off, and to any
   # other account, they do not exist. An empty list is off.

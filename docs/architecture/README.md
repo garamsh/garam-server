@@ -3597,9 +3597,13 @@ ADRs:
   — an organization is marked moved in the statement that makes it, and
   one whose rules forbid documents widely is not moved until an operator
   passes it, and one that holds tasks of before only where an operator
-  turns it on; amends 0467; accepted, built
+  turns it on; amends 0467; superseded by 0499
 - [0495](./adr/0495-a-mention-in-a-pages-body-is-asked-about-as-the-inbox-takes-it-and-a-share-tells-those-named-alone.md)
   — the reader of a body mention or a share is asked about as the event
   is taken, a share tells those it names alone, an event that got no
   answer is not set aside, one set aside holds back its reader alone, and
   the move's mark is stated; amends 0467; accepted, built
+- [0499](./adr/0499-no-task-of-before-is-moved-and-every-organization-is-marked-moved.md)
+  — no task of before is moved: every organization is marked moved, the
+  move is removed, and the old operations and tables go after; supersedes
+  0494, and 0467 in part; accepted, not all built

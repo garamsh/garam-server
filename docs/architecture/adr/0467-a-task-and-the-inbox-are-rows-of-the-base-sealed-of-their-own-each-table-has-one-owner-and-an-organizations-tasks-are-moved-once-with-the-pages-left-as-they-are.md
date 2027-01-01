@@ -16,6 +16,8 @@
 > decision 16 is amended by
 > [ADR-0492](./0492-the-errands-read-and-let-rows-lose-their-two-foreign-keys-with-the-tasks-errands-and-triggers-hold-what-the-keys-held.md)
 > (the migration in which two foreign keys go)
+> Decisions 17 to 21 are superseded by
+> [ADR-0499](./0499-no-task-of-before-is-moved-and-every-organization-is-marked-moved.md)
 > Date: 2026-12-28
 
 garam's ADR-0475 says what a task, a question, the Inbox and a service

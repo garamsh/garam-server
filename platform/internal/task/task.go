@@ -36,9 +36,6 @@ var (
 	// question back nor read its answer.
 	ErrOwnerQuestion = errorx.NewWithCode(errorx.KindInvalidArgument, "task.owner_question",
 		"a task a bot gives for somebody else carries no question", nil)
-	// ErrMoving is an organization whose tasks are being moved here.
-	ErrMoving = errorx.NewWithCode(errorx.KindUnavailable, "cowork.tasks_moving",
-		"the organization's tasks are being moved", nil)
 	// errUnreadable is a write to a task that does not open.
 	errUnreadable = errorx.NewWithCode(errorx.KindFailedPrecondition, "task.unreadable",
 		"the task does not open, so nothing is written over it", nil)

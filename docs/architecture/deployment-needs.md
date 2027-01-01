@@ -269,20 +269,6 @@ or a subscription confirmation (ADR-0359). It holds one session
 connection for `LISTEN`, from which a goroutine relays turn events
 (`platform/internal/watch/postgres/postgres_relay.go:152`).
 
-### The move of tasks
-
-An organization that holds nothing of before moves by itself. One that
-holds tasks, notices, questions or errands of before waits, on the old
-operations, and `garam tasks status` names it (ADR-0494).
-
-1. **Deploy with `api.moveTasks` off**, its default. A rolling deploy
-   will do: the mark of an empty organization waits for the writes of an
-   api of the version before.
-2. **Turn `api.moveTasks` on** (`GARAM_TASKS_MOVE=true`) once no api of a
-   version before is left, with `api.recreate: true` where the deploy
-   that turns it on could still leave one. The waiting organizations are
-   moved at the next turn.
-
 ## garam/server: serve machine
 
 `garam serve machine` is the machine listener: it terminates server
