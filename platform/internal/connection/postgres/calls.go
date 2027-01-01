@@ -390,7 +390,9 @@ func (s *Calls) Refusal(ctx context.Context, c connection.Call, owner grn.GRN) (
 	switch {
 	case err != nil:
 		return "", pgxerr.Classify(err, "read whether a call's work stands", nil, nil)
-	case row.Stopped:
+	// A run is told to stop where one who asked left, so that cause
+	// is the one said.
+	case row.Stopped && !row.AskerGone:
 		return connection.ReasonStopped, nil
 	case row.ChatGone:
 		return connection.ReasonChatDeleted, nil
