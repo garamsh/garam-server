@@ -156,6 +156,9 @@ func (s *Server) ListCoworkPageBlocks(w http.ResponseWriter, r *http.Request, or
 	}
 	page, err := s.cowork.Blocks(r.Context(), c.org, id, in.home)
 	if err == nil {
+		err = s.markLoaded(r, c.user, page.Outside)
+	}
+	if err == nil {
 		err = s.givenOne(r, page.Outside)
 	}
 	if err != nil {
@@ -240,6 +243,10 @@ func (s *Server) EditCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug 
 		before, err = s.cowork.MemoryNode(r.Context(), c.org, in.bot, id)
 	} else {
 		before, err = s.cowork.Node(r.Context(), c.org, id)
+	}
+	// An edit sent again is answered the blocks as they are.
+	if err == nil {
+		err = s.markLoaded(r, c.user, before.Outside)
 	}
 	if err != nil {
 		writeError(w, err)

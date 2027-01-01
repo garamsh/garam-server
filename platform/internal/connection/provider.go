@@ -61,6 +61,9 @@ type Provider struct {
 	// EveryScope is a service that is asked for every permission it has,
 	// whatever a bot goes on to use.
 	EveryScope bool
+	// ChosenThereForEveryone is a service whose own page is where a
+	// person chooses the permissions, for everyone of the account there.
+	ChosenThereForEveryone bool
 	// Attribution is what the service asks to be shown wherever its
 	// content is (garam ADR-0483 §Errata), nil where it asks nothing.
 	Attribution *Attribution
@@ -148,6 +151,8 @@ type providerConfig struct {
 	PersonOnly            bool            `json:"personOnly,omitempty"`
 	Attribution           *Attribution    `json:"attribution,omitempty"`
 	EveryScope            bool            `json:"everyScope,omitempty"`
+
+	ChosenThereForEveryone bool `json:"chosenThereForEveryone,omitempty"`
 }
 
 // Providers is what the providers file names: where a provider sends
@@ -216,7 +221,8 @@ func LoadProviders(path string) (Providers, error) {
 			Token: c.TokenEndpoint, Revocation: c.RevocationEndpoint, Registration: c.RegistrationEndpoint,
 			ClientID: c.ClientID, Scopes: c.Scopes, Hosts: c.Hosts, Header: Header{Name: "Authorization", Scheme: "Bearer"},
 			MCP: c.MCPServer, Issuer: c.Issuer, AccountField: c.AccountField, SameServiceAs: c.SameServiceAs,
-			PersonOnly: c.PersonOnly, EveryScope: c.EveryScope, Attribution: c.Attribution}
+			PersonOnly: c.PersonOnly, EveryScope: c.EveryScope,
+			ChosenThereForEveryone: c.ChosenThereForEveryone, Attribution: c.Attribution}
 		if p.DisplayName == "" {
 			p.DisplayName = p.ID
 		}

@@ -29,6 +29,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	policydecisionmocks "github.com/garamsh/garam-server/platform/internal/policydecision/mocks"
+	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam-server/platform/internal/watch"
 	"github.com/garamsh/garam/lib/errorx"
@@ -125,6 +126,7 @@ func newFixtureConfigured(t *testing.T, cfg api.Config, extra ...authn.Provider)
 		WithSignUps(f.signUps).
 		WithApps(f.apps, f.instanceKeys, f.declared, f.reports, f.botTokens).
 		WithPolicyRelay(f.policies).
+		WithMemberships(unmovedMemberships{}).
 		WithBotAvailability(bot.NewAvailabilityService(f.availability, f.apps, bot.AvailabilityConfig{Recheck: time.Hour}))
 	// Wired as `serve api` wires it: a binding failure is refused
 	// before any handler runs, so the option is what decides the body.
@@ -1259,4 +1261,14 @@ func TestMyPreferences_KeepTheMenuOfAMembersOwnOrganizations(t *testing.T) {
 	long := strings.Repeat("a", 65)
 	rec = f.do(t, "PATCH", "/me/preferences", `{"cowork":{"`+acme+`":{"order":["`+long+`"]}}}`, ada)
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
+}
+
+// unmovedMemberships answers that a change of who is in what moves no
+// party, as the fixture holds no guardrail.
+type unmovedMemberships struct{}
+
+func (unmovedMemberships) Proposed(
+	context.Context, policyfeed.Membership, []policyfeed.Entity,
+) ([]policyfeed.Entry, error) {
+	return nil, nil
 }

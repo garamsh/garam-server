@@ -199,8 +199,48 @@ describe("the access log", () => {
     await renderAudit();
 
     expect(row("Read through a connector")).toHaveTextContent("GitHub");
-    expect(table()).not.toHaveTextContent("list_issues");
+    expect(row("Read through a connector")).toHaveTextContent("list_issues");
     expect(row("Created team")).toHaveTextContent("Undone");
+  });
+
+  it("says of a call the tool, who allowed it and how it ended", async () => {
+    const call = (id: string, said: object) =>
+      line({
+        id,
+        kind: "connectors",
+        event: "connection.call",
+        item: { grn: `grn:acme/iam/instance/${id}`, name: id },
+        call: { tool: "create_issue", ...said },
+      });
+    answer(
+      page({
+        lines: [
+          call("allowed", {
+            allowedBy: { grn: "grn:root/iam/user/sam", name: "Sam" },
+            state: "done",
+          }),
+          call("nameless", {
+            allowedBy: { grn: "grn:root/iam/user/gone" },
+            state: "unclear",
+          }),
+          call("newer", { state: "some_later_state" }),
+        ],
+      }),
+    );
+    await renderAudit();
+
+    // The cell's title is the whole of it, for a width that cuts it.
+    expect(
+      within(table()).getByTitle("allowed, create_issue, Allowed by Sam, Done"),
+    ).toBeInTheDocument();
+    expect(
+      within(table()).getByTitle(
+        "nameless, create_issue, Allowed by Someone, Not known",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(table()).getByTitle("newer, create_issue"),
+    ).toBeInTheDocument();
   });
 
   it("asks garam what the address says, and nothing it cannot take", async () => {

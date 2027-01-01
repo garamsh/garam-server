@@ -272,7 +272,8 @@ func TestConnections_AreMadeByAnAdministratorAndNeverAnswerAToken(t *testing.T) 
 		List: []connection.Provider{{ID: "tracker", DisplayName: "Tracker", Issuer: "https://issuer.example", Authorization: provider.URL + "/authorize",
 			Token: provider.URL + "/token", ClientID: "garam", ClientSecret: "deployment-secret",
 			Scopes: []string{"issues:read"}, Hosts: []string{"api.tracker.example"},
-			Header: connection.Header{Name: "Authorization", Scheme: "Bearer"}}}}
+			Header:     connection.Header{Name: "Authorization", Scheme: "Bearer"},
+			EveryScope: true, ChosenThereForEveryone: true}}}
 	f.server.WithConnections(connection.NewService(newMemConnections(),
 		connection.Config{Providers: providers, Sealer: sealer, HTTPClient: provider.Client()}))
 	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
@@ -283,7 +284,8 @@ func TestConnections_AreMadeByAnAdministratorAndNeverAnswerAToken(t *testing.T) 
 	rec := f.do(t, "GET", "/orgs/"+slug+"/connection-providers", "", owner)
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.Equal(t, []apigen.ConnectionProvider{{Id: "tracker", DisplayName: "Tracker",
-		Scopes: []string{"issues:read"}, Hosts: []string{"api.tracker.example"}}},
+		Scopes: []string{"issues:read"}, Hosts: []string{"api.tracker.example"},
+		EveryScope: new(true), ChosenThereForEveryone: new(true)}},
 		decodeBody[apigen.ConnectionProviderList](t, rec).Providers)
 	assert.NotContains(t, rec.Body.String(), "deployment-secret")
 

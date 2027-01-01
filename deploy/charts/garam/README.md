@@ -663,6 +663,18 @@ credential's policy denies those identities by name.
 `api.emailDomains.region` and the Secret are set together or not at all,
 and the render refuses a part of them; without them no domain connects
 (ADR-0476).
+The email Secret, named by
+`api.botEmail.receive.credentials.secretName`, holds an access key under
+`credentials.accessKeyKey` (`access-key` by default) and its secret key
+under `credentials.secretKeyKey` (`secret-key`). It is limited to
+receiving and deleting the messages of `api.botEmail.receive.queueUrl`
+and changing how long one is hidden, to getting and deleting objects
+under `prefix` of `bucket`, and to listing that prefix
+(`s3:ListBucket`), without which an object that is gone reads as one
+that cannot be reached.
+`queueUrl`, `region`, `topic`, `s3Endpoint`, `bucket`, `prefix` and the
+Secret are set together or not at all, and the render refuses a part of
+them (ADR-0476).
 The plugin registry credential key Secret, named by
 `api.pluginRegistryCredentialKey.secretName`, holds a hex-encoded
 32-byte key under `api.pluginRegistryCredentialKey.key`
@@ -693,16 +705,19 @@ asked for: in any other run a bot is listed none of their tools and a
 call is refused. It is taken on an entry with `mcpServer` alone, since
 garam sees no run of what a gateway sends. `everyScope` says that the
 service asks for every permission it has whatever a bot uses; garam
-answers it to the screens and does nothing else by it. `attribution`
-(`name`, an https `url`, and `mark`, a logo the apps hold) says that the
-service asks to be named wherever its content is (garam ADR-0483). It is
-taken on an entry with `mcpServer` alone. garam answers what was read as
-`contentFrom`, and adds the line `Content from <name> (<url>)` to what a
-bot's run writes as pages, tasks and comments. Mail and Slack messages
-get no line yet, and the apps draw none: do not add a provider that
-requires attribution to a deployment until the paths that send by email
-and to Slack add it and the apps draw it. A provider that
-changes between `hosts` and
+answers it to the screens and does nothing else by it.
+`chosenThereForEveryone` says that a person chooses the permissions on
+the service's own page, and that the choice holds for everyone of the
+account there (HubSpot); it too is answered to the screens alone.
+`attribution` (`name`, an https `url`, and `mark`, a logo the apps hold)
+says that the service asks to be named wherever its content is (garam
+ADR-0483). It is taken on an entry with `mcpServer` alone. garam answers
+what was read as `contentFrom`, and adds the line
+`Content from <name> (<url>)` to what a bot's run writes as pages, tasks
+and comments. Mail and Slack messages get no line yet, and the apps draw
+none: do not add a provider that requires attribution to a deployment
+until the paths that send by email and to Slack add it and the apps draw
+it. A provider that changes between `hosts` and
 `mcpServer`, or whose service changes its address, is given a new `id`
 and connected again. Both processes refuse to start on a change of form
 while a connection of the id is there, but a change of address they do

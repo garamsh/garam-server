@@ -238,6 +238,9 @@ func (s *Server) previewPages(r *http.Request, c *caller, a asked) error {
 	if err != nil {
 		return err
 	}
+	if may, err = s.previewedToErrand(r, c, may); err != nil {
+		return err
+	}
 	for _, id := range may {
 		p := held[id]
 		if p.Unreadable {
