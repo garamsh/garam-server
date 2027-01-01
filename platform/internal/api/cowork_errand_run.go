@@ -283,7 +283,7 @@ func (s *Server) TakeMyErrand(w http.ResponseWriter, r *http.Request, id apigen.
 		writeError(w, err)
 		return
 	}
-	read, err := s.cowork.ErrandRead(r.Context(), e.Page, e.Bot)
+	read, err := s.cowork.ErrandRead(r.Context(), e.Org, e.Page, e.Bot)
 	if err != nil {
 		writeError(w, err)
 		return

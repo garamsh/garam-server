@@ -2,6 +2,7 @@ package integration_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -26,9 +27,14 @@ type errandRows struct {
 }
 
 const (
-	putRead = `INSERT INTO cowork_errand_reads (node_id, bot_grn, conversation, page_id)
+	putRead = `INSERT INTO cowork_errand_reads (node_id, org_grn, bot_grn, conversation, page_id)
+		VALUES ($1, $2, 'grn:root/iam/bot/scout', 1, gen_random_uuid())`
+	putLet = `INSERT INTO cowork_errand_pages (owner_grn, errand_id, question_id, org_grn, page_id, conversation, opens, readers)
+		VALUES ($1, $2, $3, $4, gen_random_uuid(), 1, true, '{}')`
+	// A server of the release before names no organization.
+	putReadBefore = `INSERT INTO cowork_errand_reads (node_id, bot_grn, conversation, page_id)
 		VALUES ($1, 'grn:root/iam/bot/scout', 1, gen_random_uuid())`
-	putLet = `INSERT INTO cowork_errand_pages (owner_grn, errand_id, question_id, page_id, conversation, opens, readers)
+	putLetBefore = `INSERT INTO cowork_errand_pages (owner_grn, errand_id, question_id, page_id, conversation, opens, readers)
 		VALUES ($1, $2, $3, gen_random_uuid(), 1, true, '{}')`
 )
 
@@ -41,10 +47,10 @@ func newErrandRows(t *testing.T, name string) errandRows {
 		VALUES ($1, $2, $3, $4, 1, '{}')`, w.asked, page, w.bob, e.ID)
 	w.task, w.work, w.taskAsked = w.taskErrand(t, uuid.NewString())
 	for _, id := range []string{w.page, w.task} {
-		execSQL(t, w.w.pool, putRead, id)
+		execSQL(t, w.w.pool, putRead, id, w.w.org.String())
 	}
-	execSQL(t, w.w.pool, putLet, w.bob, w.errand, w.asked)
-	execSQL(t, w.w.pool, putLet, w.bob, w.work, w.taskAsked)
+	execSQL(t, w.w.pool, putLet, w.bob, w.errand, w.asked, w.w.org.String())
+	execSQL(t, w.w.pool, putLet, w.bob, w.work, w.taskAsked, w.w.org.String())
 	return w
 }
 
@@ -141,6 +147,151 @@ func TestTaskErrands_ATaskThatWasAPageKeepsWhatEitherStillReads(t *testing.T) {
 	})
 }
 
+// TestTaskErrands_AnotherOrganizationsIDTouchesNothing holds what is
+// matched by an ID to its organization: a task's ID is its caller's to
+// choose, and is its organization's own.
+func TestTaskErrands_AnotherOrganizationsIDTouchesNothing(t *testing.T) {
+	ctx := context.Background()
+	two := func(t *testing.T, name string) (errandRows, registrationWorld) {
+		w := newErrandRows(t, name)
+		other := w.w
+		other.org = orgRootGRN(name + "o")
+		execSQL(t, w.w.pool, `INSERT INTO orgs (grn, name, created_at, updated_at) VALUES ($1, $2, now(), now())`,
+			other.org.String(), name+"o")
+		return w, other
+	}
+	theirs := func(t *testing.T, other registrationWorld, id string) {
+		t.Helper()
+		other.owner = other.sender
+		keepTaskNamed(t, other, other.org.String(), id)
+	}
+	dropTheirs := func(t *testing.T, w errandRows, other registrationWorld, id string) {
+		t.Helper()
+		execSQL(t, w.w.pool, `DELETE FROM tasks WHERE org_grn = $1 AND id = $2`, other.org.String(), id)
+	}
+
+	t.Run("a task under a page's ID, made and deleted", func(t *testing.T) {
+		w, other := two(t, "terrorgsa")
+		theirs(t, other, w.page)
+		dropTheirs(t, w, other, w.page)
+		assert.Equal(t, 1, w.reads(t, w.page))
+		assert.Equal(t, 1, w.lets(t, w.asked))
+	})
+	t.Run("a task under a task's ID, deleted", func(t *testing.T) {
+		w, other := two(t, "terrorgsb")
+		theirs(t, other, w.task)
+		dropTheirs(t, w, other, w.task)
+		assert.Equal(t, 1, w.reads(t, w.task))
+		w.drop(t, w.task)
+		assert.Zero(t, w.reads(t, w.task))
+	})
+	for i, theirsGoes := range []bool{true, false} {
+		t.Run(fmt.Sprintf("two tasks under one ID, each with rows, theirs goes %t", theirsGoes), func(t *testing.T) {
+			w, other := two(t, "terrorgsh"+string(rune('a'+i)))
+			theirs(t, other, w.task)
+			execSQL(t, w.w.pool, putRead, w.task, other.org.String())
+			want := []int{0, 1}
+			if theirsGoes {
+				dropTheirs(t, w, other, w.task)
+				want = []int{1, 0}
+			} else {
+				w.drop(t, w.task)
+			}
+			var got []int
+			for _, org := range []string{w.w.org.String(), other.org.String()} {
+				got = append(got, countRows(t, w.w.pool,
+					`SELECT count(*) FROM cowork_errand_reads WHERE node_id = $1 AND org_grn = $2`, w.task, org))
+			}
+			assert.Equal(t, want, got)
+		})
+	}
+	t.Run("a page that goes takes its own rows", func(t *testing.T) {
+		w, other := two(t, "terrorgsi")
+		theirs(t, other, w.page)
+		execSQL(t, w.w.pool, putRead, w.page, other.org.String())
+		w.purge(t, w.page)
+		assert.Equal(t, 1, w.reads(t, w.page))
+		assert.Equal(t, 1, countRows(t, w.w.pool, `SELECT count(*) FROM cowork_errand_reads WHERE node_id = $1 AND org_grn = $2`,
+			w.page, other.org.String()), "and they are the other organization's")
+	})
+	t.Run("one's own is not kept by another's", func(t *testing.T) {
+		w, other := two(t, "terrorgsc")
+		theirs(t, other, w.task)
+		w.drop(t, w.task)
+		assert.Zero(t, w.reads(t, w.task))
+	})
+	t.Run("a row put in holds its own parent", func(t *testing.T) {
+		w, other := two(t, "terrorgsd")
+		theirs(t, other, w.page)
+		execSQL(t, w.w.pool, `DELETE FROM cowork_errand_reads`)
+		tx := begun(t, w.w.pool, putRead, w.page, w.w.org.String())
+		done := soon(t, w.w.pool, func() error {
+			_, err := w.w.pool.Exec(ctx, `DELETE FROM cowork_nodes WHERE id = $1`, w.page)
+			return err
+		})
+		select {
+		case err := <-done:
+			t.Fatalf("the page went past the row being put in: %v", err)
+		default:
+		}
+		require.NoError(t, tx.Commit(ctx))
+		require.NoError(t, <-done)
+		assert.Zero(t, w.reads(t, w.page))
+	})
+	t.Run("a question's ID", func(t *testing.T) {
+		w, other := two(t, "terrorgse")
+		theirs(t, other, uuid.NewString())
+		execSQL(t, w.w.pool, `UPDATE task_errand_questions SET id = $1 WHERE org_grn = $2 AND id NOT IN
+			(SELECT question_id FROM task_errand_answers)`, w.asked, other.org.String())
+		execSQL(t, w.w.pool, `DELETE FROM task_errand_answers WHERE org_grn = $1`, other.org.String())
+		execSQL(t, w.w.pool, `UPDATE task_errand_questions SET id = $1 WHERE org_grn = $2`, w.asked, other.org.String())
+
+		_, err := w.w.pool.Exec(ctx, putLet, w.bob, w.errand, w.taskAsked, other.org.String())
+		var pg *pgconn.PgError
+		require.ErrorAs(t, err, &pg, "its parent is another's")
+		assert.Equal(t, "cowork_errand_pages_question_id_fkey", pg.ConstraintName)
+		execSQL(t, w.w.pool, `DELETE FROM task_errand_questions WHERE org_grn = $1 AND id = $2`, other.org.String(), w.asked)
+		assert.Equal(t, 1, w.lets(t, w.asked), "theirs takes nothing of ours")
+	})
+	t.Run("a question's ID does not keep what was let", func(t *testing.T) {
+		w, other := two(t, "terrorgsf")
+		theirs(t, other, uuid.NewString())
+		execSQL(t, w.w.pool, `DELETE FROM task_errand_answers WHERE org_grn = $1`, other.org.String())
+		execSQL(t, w.w.pool, `UPDATE task_errand_questions SET id = $1 WHERE org_grn = $2`, w.asked, other.org.String())
+		execSQL(t, w.w.pool, `DELETE FROM cowork_errand_questions WHERE id = $1`, w.asked)
+		assert.Zero(t, w.lets(t, w.asked))
+	})
+	t.Run("a server of the release before", func(t *testing.T) {
+		w := newErrandRows(t, "terrorgsg")
+		execSQL(t, w.w.pool, `DELETE FROM cowork_errand_reads`)
+		execSQL(t, w.w.pool, `DELETE FROM cowork_errand_pages`)
+		execSQL(t, w.w.pool, putReadBefore, w.page)
+		execSQL(t, w.w.pool, putLetBefore, w.bob, w.errand, w.asked)
+		for _, table := range []string{"cowork_errand_reads", "cowork_errand_pages"} {
+			assert.Equal(t, 1, countRows(t, w.w.pool, `SELECT count(*) FROM `+table+` WHERE org_grn = $1`, w.w.org.String()), table)
+		}
+	})
+}
+
+// TestTaskErrands_AnOrganizationDeletedWaitsForAChangeBeingWritten
+// holds the record of a change to leave with its errand, of a task and
+// of a page.
+func TestTaskErrands_AnOrganizationDeletedWaitsForAChangeBeingWritten(t *testing.T) {
+	ctx := context.Background()
+	for i, table := range []string{"task_errands", "cowork_errands"} {
+		t.Run(table, func(t *testing.T) {
+			w := newErrandRows(t, "terrrace"+string(rune('a'+i)))
+			tx := begun(t, w.w.pool, `UPDATE `+table+` SET state = 'stopped', stopped_why = 'failed' WHERE org_grn = $1`, w.w.org.String())
+			done := soon(t, w.w.pool, func() error { return deleteOrg(ctx, orgpg.New(w.w.pool), w.w.org) })
+			require.NoError(t, tx.Commit(ctx))
+			require.NoError(t, <-done)
+			for _, events := range []string{"task_errand_events", "cowork_errand_events"} {
+				assert.Zero(t, countRows(t, w.w.pool, `SELECT count(*) FROM `+events+` WHERE org_grn = $1`, w.w.org.String()), events)
+			}
+		})
+	}
+}
+
 func TestTaskErrands_GoWithTheirOrganization(t *testing.T) {
 	w := newErrandRows(t, "terrorg")
 
@@ -224,13 +375,13 @@ func TestTaskErrands_ARowPutInAndItsParentDeletedDoNotPassEachOther(t *testing.T
 		reads, lets := `SELECT count(*) FROM cowork_errand_reads WHERE node_id = $1`, `SELECT count(*) FROM cowork_errand_pages WHERE question_id = $1`
 		return []parent{
 			{"cowork_errand_reads_node_id_fkey", `DELETE FROM cowork_nodes WHERE id = $1`,
-				putRead, []any{w.page}, w.page, reads},
+				putRead, []any{w.page, w.w.org.String()}, w.page, reads},
 			{"cowork_errand_reads_node_id_fkey", `DELETE FROM tasks WHERE id = $1`,
-				putRead, []any{w.task}, w.task, reads},
+				putRead, []any{w.task, w.w.org.String()}, w.task, reads},
 			{"cowork_errand_pages_question_id_fkey", `DELETE FROM cowork_errand_questions WHERE id = $1`,
-				putLet, []any{w.bob, w.errand, w.asked}, w.asked, lets},
+				putLet, []any{w.bob, w.errand, w.asked, w.w.org.String()}, w.asked, lets},
 			{"cowork_errand_pages_question_id_fkey", `DELETE FROM task_errand_questions WHERE id = $1`,
-				putLet, []any{w.bob, w.work, w.taskAsked}, w.taskAsked, lets},
+				putLet, []any{w.bob, w.work, w.taskAsked, w.w.org.String()}, w.taskAsked, lets},
 		}
 	}
 	ctx := context.Background()
@@ -371,19 +522,30 @@ func TestMigration000278_GoesBackAndBringsTheKeysBack(t *testing.T) {
 	execSQL(t, p, `INSERT INTO cowork_space_keys (version, org_grn, wrapped) VALUES (1, $1, 'x')`, org)
 	execSQL(t, p, `INSERT INTO tasks (id, org_grn, head, text, key_version)
 		VALUES ($1, $2, '\x0100000001'::bytea || sha256('h'), '\x0100000001'::bytea || sha256('t'), 1)`, task, org)
-	execSQL(t, p, putRead, page)
-	execSQL(t, p, putRead, task)
-	execSQL(t, p, putLet, bob, errand, question)
+	execSQL(t, p, putRead, page, org)
+	execSQL(t, p, putRead, task, org)
+	execSQL(t, p, putLet, bob, errand, question, org)
 
 	require.NoError(t, m.Steps(-1), "back by this one")
 
 	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM cowork_errand_reads`), "the page's stays, the task's goes")
 	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM cowork_errand_pages`))
-	_, err = p.Exec(t.Context(), putRead, task)
+	_, err = p.Exec(t.Context(), putReadBefore, task)
 	assert.ErrorContains(t, err, "cowork_errand_reads_node_id_fkey", "the key is back")
 	execSQL(t, p, `DELETE FROM cowork_nodes WHERE id = $1`, page)
 	assert.Zero(t, countRows(t, p, `SELECT count(*) FROM cowork_errand_reads`)+
 		countRows(t, p, `SELECT count(*) FROM cowork_errand_pages`), "and it deletes as before")
 
+	execSQL(t, p, `INSERT INTO cowork_nodes (id, org_grn, title, body, kind, author_grn, editor_grn, size, position)
+		VALUES ($1, $2, 'Plan', 'one', 'page', $3, $3, 3, 'a')`, page, org, bob)
+	execSQL(t, p, `INSERT INTO cowork_errand_questions (id, node_id, owner_grn, errand_id, conversation, said)
+		VALUES ($1, $2, $3, $4, 1, '{}')`, question, page, bob, errand)
+	execSQL(t, p, putReadBefore, page)
+	execSQL(t, p, putLetBefore, bob, errand, question)
+
 	require.NoError(t, m.Steps(1), "and up again")
+
+	for _, table := range []string{"cowork_errand_reads", "cowork_errand_pages"} {
+		assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM `+table+` WHERE org_grn = $1`, org), "what was there takes its parent's: "+table)
+	}
 }

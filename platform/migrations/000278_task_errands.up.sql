@@ -7,15 +7,162 @@
 -- What a conversation read and which pages its owner let it have stay
 -- in cowork_errand_reads and cowork_errand_pages, by the task's ID.
 --
--- What this does to stored rows: nothing, the new tables are empty. The
--- two tables of Cowork's lose the foreign key to what is now the base's
--- as well as theirs. Dropping them locks those two and the two they
--- named for a moment.
+-- What this does to stored rows: the new tables are empty. The two
+-- tables of Cowork's lose the foreign key to what is now the base's as
+-- well as theirs, and take the organization of their parent, which is
+-- written into every row there is.
+--
+-- Until it commits, cowork_errand_reads, cowork_errand_pages,
+-- cowork_nodes and cowork_errand_questions are locked against reading
+-- and writing, and orgs, org_members, sessions, personal_bots, tasks
+-- and cowork_space_keys against writing. The first four are taken
+-- first.
 --
 -- A lock that is not had in 5 seconds is given up, so that nobody
 -- queues behind the wait.
 SET LOCAL lock_timeout = '5s';
 
+-- What follows, up to the base's tables, is Cowork's: each writes, or
+-- guards, a table of its own.
+ALTER TABLE cowork_errand_reads DROP CONSTRAINT cowork_errand_reads_node_id_fkey;
+ALTER TABLE cowork_errand_pages DROP CONSTRAINT cowork_errand_pages_question_id_fkey;
+
+-- An ID is a page's, a task's or both, and a task's is its
+-- organization's own: another organization may make one with it. So a
+-- row says which organization's it is, and is matched with that.
+ALTER TABLE cowork_errand_reads ADD COLUMN org_grn text;
+UPDATE cowork_errand_reads r SET org_grn = n.org_grn FROM cowork_nodes n WHERE n.id = r.node_id;
+ALTER TABLE cowork_errand_reads ALTER COLUMN org_grn SET NOT NULL,
+    DROP CONSTRAINT cowork_errand_reads_pkey,
+    ADD PRIMARY KEY (node_id, org_grn, bot_grn, conversation, page_id);
+ALTER TABLE cowork_errand_pages ADD COLUMN org_grn text;
+UPDATE cowork_errand_pages p SET org_grn = n.org_grn
+FROM cowork_errand_questions q JOIN cowork_nodes n ON n.id = q.node_id WHERE q.id = p.question_id;
+ALTER TABLE cowork_errand_pages ALTER COLUMN org_grn SET NOT NULL;
+
+-- What a conversation read is keyed by an ID that is a page's, a task's
+-- or, of a task that was a page, both. It goes with the last of them:
+-- a page's rows are kept while its task is there, and a task's while
+-- the page still has an errand of before, which the way back of the
+-- move goes on with. Two transactions that delete one each wait here,
+-- so that the later one sees the other gone.
+CREATE FUNCTION cowork_errand_reads_of_page_gone() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM cowork_errand_reads WHERE node_id = OLD.id AND org_grn = OLD.org_grn) THEN
+        PERFORM pg_advisory_xact_lock(hashtextextended('errand reads ' || OLD.org_grn || ' ' || OLD.id, 0));
+        IF NOT EXISTS (SELECT 1 FROM tasks WHERE org_grn = OLD.org_grn AND id = OLD.id) THEN
+            DELETE FROM cowork_errand_reads WHERE node_id = OLD.id AND org_grn = OLD.org_grn;
+        END IF;
+    END IF;
+    RETURN NULL;
+END
+$$;
+
+CREATE FUNCTION cowork_errand_reads_of_task_gone() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM cowork_errand_reads WHERE node_id = OLD.id AND org_grn = OLD.org_grn) THEN
+        PERFORM pg_advisory_xact_lock(hashtextextended('errand reads ' || OLD.org_grn || ' ' || OLD.id, 0));
+        IF NOT EXISTS (SELECT 1 FROM cowork_nodes WHERE id = OLD.id AND org_grn = OLD.org_grn)
+           OR NOT EXISTS (SELECT 1 FROM cowork_errands WHERE node_id = OLD.id AND org_grn = OLD.org_grn) THEN
+            DELETE FROM cowork_errand_reads WHERE node_id = OLD.id AND org_grn = OLD.org_grn;
+        END IF;
+    END IF;
+    RETURN NULL;
+END
+$$;
+
+-- A question of a task that was a page's keeps its ID, so what was let
+-- by it goes with the last of the two as well. A page's question does
+-- not say its organization; the rows let by it do.
+CREATE FUNCTION cowork_errand_pages_of_question_gone() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    org text;
+BEGIN
+    FOR org IN SELECT DISTINCT org_grn FROM cowork_errand_pages WHERE question_id = OLD.id ORDER BY org_grn LOOP
+        PERFORM pg_advisory_xact_lock(hashtextextended('errand pages ' || org || ' ' || OLD.id, 0));
+        IF NOT EXISTS (SELECT 1 FROM cowork_errand_questions q JOIN cowork_nodes n ON n.id = q.node_id
+                       WHERE q.id = OLD.id AND n.org_grn = org)
+           AND NOT EXISTS (SELECT 1 FROM task_errand_questions WHERE id = OLD.id AND org_grn = org) THEN
+            DELETE FROM cowork_errand_pages WHERE question_id = OLD.id AND org_grn = org;
+        END IF;
+    END LOOP;
+    RETURN NULL;
+END
+$$;
+
+-- What the foreign keys did for a row put in: its parent is held until
+-- the row is there, and one with no parent is refused. A server of the
+-- release before puts in a page's rows and does not know the
+-- organization, which is then the parent's.
+CREATE FUNCTION cowork_errand_reads_held() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.org_grn IS NULL THEN
+        SELECT org_grn INTO NEW.org_grn FROM cowork_nodes WHERE id = NEW.node_id;
+    END IF;
+    PERFORM 1 FROM tasks WHERE org_grn = NEW.org_grn AND id = NEW.node_id FOR KEY SHARE;
+    IF FOUND THEN
+        RETURN NEW;
+    END IF;
+    PERFORM 1 FROM cowork_nodes WHERE id = NEW.node_id AND org_grn = NEW.org_grn FOR KEY SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'no task or page %', NEW.node_id
+            USING ERRCODE = 'foreign_key_violation', CONSTRAINT = 'cowork_errand_reads_node_id_fkey';
+    END IF;
+    RETURN NEW;
+END
+$$;
+
+CREATE FUNCTION cowork_errand_pages_held() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.org_grn IS NULL THEN
+        SELECT n.org_grn INTO NEW.org_grn
+        FROM cowork_errand_questions q JOIN cowork_nodes n ON n.id = q.node_id WHERE q.id = NEW.question_id;
+    END IF;
+    PERFORM 1 FROM task_errand_questions WHERE id = NEW.question_id AND org_grn = NEW.org_grn FOR KEY SHARE;
+    IF FOUND THEN
+        RETURN NEW;
+    END IF;
+    PERFORM 1 FROM cowork_errand_questions q JOIN cowork_nodes n ON n.id = q.node_id
+    WHERE q.id = NEW.question_id AND n.org_grn = NEW.org_grn FOR KEY SHARE OF q;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'no question %', NEW.question_id
+            USING ERRCODE = 'foreign_key_violation', CONSTRAINT = 'cowork_errand_pages_question_id_fkey';
+    END IF;
+    RETURN NEW;
+END
+$$;
+
+CREATE TRIGGER cowork_errand_reads_go_with_page AFTER DELETE ON cowork_nodes
+    FOR EACH ROW EXECUTE FUNCTION cowork_errand_reads_of_page_gone();
+CREATE TRIGGER cowork_errand_pages_go_with_question AFTER DELETE ON cowork_errand_questions
+    FOR EACH ROW EXECUTE FUNCTION cowork_errand_pages_of_question_gone();
+CREATE TRIGGER cowork_errand_reads_parent BEFORE INSERT ON cowork_errand_reads
+    FOR EACH ROW EXECUTE FUNCTION cowork_errand_reads_held();
+CREATE TRIGGER cowork_errand_pages_parent BEFORE INSERT ON cowork_errand_pages
+    FOR EACH ROW EXECUTE FUNCTION cowork_errand_pages_held();
+
+-- An organization's deletion, as 000216 had it but for one order: the
+-- errands go before their record, so that a change still being written
+-- to one is waited for and its record goes with the rest.
+CREATE OR REPLACE FUNCTION forget_deleted_org() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    DELETE FROM messages
+    WHERE split_part(recipient_grn, '/', 1) = 'grn:' || grn_id(OLD.grn)
+       OR split_part(sender_grn, '/', 1) = 'grn:' || grn_id(OLD.grn);
+    DELETE FROM cowork_errands WHERE org_grn = OLD.grn;
+    DELETE FROM cowork_errand_events WHERE org_grn = OLD.grn;
+    -- A send between two organizations is on record for both. The other
+    -- one keeps it; the cascade takes what names nobody else.
+    UPDATE audit_send_events SET sender_org = NULL
+    WHERE sender_org = OLD.grn AND recipient_org <> OLD.grn;
+    UPDATE audit_send_events SET recipient_org = NULL
+    WHERE recipient_org = OLD.grn AND sender_org <> OLD.grn;
+    UPDATE installation_endings SET kind = 'app_owner_deleted' WHERE owner_grn = OLD.grn AND with_owner;
+    RETURN OLD;
+END;
+$$;
+
+-- The base's tables.
 CREATE TABLE task_errands (
     owner_grn    text NOT NULL,
     id           uuid NOT NULL,
@@ -210,113 +357,21 @@ CREATE TRIGGER task_errands_end_with_member AFTER DELETE ON org_members
     FOR EACH ROW EXECUTE FUNCTION task_errands_of_member_end();
 
 -- Before the cascade, so that what ends with the organization's members
--- and bots finds no errand to write an event of.
+-- and bots finds no errand to write an event of. The errands go before
+-- their record, so that a change still being written to one is waited
+-- for and its record goes with the rest.
 CREATE FUNCTION task_errands_of_deleted_org() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    DELETE FROM task_errand_events WHERE org_grn = OLD.grn;
     DELETE FROM task_errands WHERE org_grn = OLD.grn;
+    DELETE FROM task_errand_events WHERE org_grn = OLD.grn;
     RETURN OLD;
 END
 $$;
 CREATE TRIGGER orgs_leave_no_task_errand BEFORE DELETE ON orgs
     FOR EACH ROW EXECUTE FUNCTION task_errands_of_deleted_org();
 
--- From here the triggers are Cowork's: each writes, or guards, a table
--- of its own.
---
--- What a conversation read is keyed by an ID that is a page's, a task's
--- or, of a task that was a page, both. It goes with the last of them:
--- a page's rows are kept while its task is there, and a task's while
--- the page still has an errand of before, which the way back of the
--- move goes on with. Two transactions that delete one each wait here,
--- so that the later one sees the other gone.
-CREATE FUNCTION cowork_errand_reads_of_page_gone() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-    IF EXISTS (SELECT 1 FROM cowork_errand_reads WHERE node_id = OLD.id) THEN
-        PERFORM pg_advisory_xact_lock(hashtextextended('errand reads ' || OLD.id, 0));
-        IF NOT EXISTS (SELECT 1 FROM tasks WHERE org_grn = OLD.org_grn AND id = OLD.id) THEN
-            DELETE FROM cowork_errand_reads WHERE node_id = OLD.id;
-        END IF;
-    END IF;
-    RETURN NULL;
-END
-$$;
-
-CREATE FUNCTION cowork_errand_reads_of_task_gone() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-    IF EXISTS (SELECT 1 FROM cowork_errand_reads WHERE node_id = OLD.id) THEN
-        PERFORM pg_advisory_xact_lock(hashtextextended('errand reads ' || OLD.id, 0));
-        IF NOT EXISTS (SELECT 1 FROM cowork_nodes WHERE id = OLD.id AND org_grn = OLD.org_grn)
-           OR NOT EXISTS (SELECT 1 FROM cowork_errands WHERE node_id = OLD.id) THEN
-            DELETE FROM cowork_errand_reads WHERE node_id = OLD.id;
-        END IF;
-    END IF;
-    RETURN NULL;
-END
-$$;
-
--- A question of a task that was a page's keeps its ID, so what was let
--- by it goes with the last of the two as well.
-CREATE FUNCTION cowork_errand_pages_of_question_gone() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-    IF EXISTS (SELECT 1 FROM cowork_errand_pages WHERE question_id = OLD.id) THEN
-        PERFORM pg_advisory_xact_lock(hashtextextended('errand pages ' || OLD.id, 0));
-        IF NOT EXISTS (SELECT 1 FROM cowork_errand_questions WHERE id = OLD.id)
-           AND NOT EXISTS (SELECT 1 FROM task_errand_questions WHERE id = OLD.id) THEN
-            DELETE FROM cowork_errand_pages WHERE question_id = OLD.id;
-        END IF;
-    END IF;
-    RETURN NULL;
-END
-$$;
-
--- What the foreign keys did for a row put in: its parent is held until
--- the row is there, and one with no parent is refused.
-CREATE FUNCTION cowork_errand_reads_held() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-    PERFORM 1 FROM tasks WHERE id = NEW.node_id FOR KEY SHARE;
-    IF FOUND THEN
-        RETURN NEW;
-    END IF;
-    PERFORM 1 FROM cowork_nodes WHERE id = NEW.node_id FOR KEY SHARE;
-    IF NOT FOUND THEN
-        RAISE EXCEPTION 'no task or page %', NEW.node_id
-            USING ERRCODE = 'foreign_key_violation', CONSTRAINT = 'cowork_errand_reads_node_id_fkey';
-    END IF;
-    RETURN NEW;
-END
-$$;
-
-CREATE FUNCTION cowork_errand_pages_held() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-    PERFORM 1 FROM task_errand_questions WHERE id = NEW.question_id FOR KEY SHARE;
-    IF FOUND THEN
-        RETURN NEW;
-    END IF;
-    PERFORM 1 FROM cowork_errand_questions WHERE id = NEW.question_id FOR KEY SHARE;
-    IF NOT FOUND THEN
-        RAISE EXCEPTION 'no question %', NEW.question_id
-            USING ERRCODE = 'foreign_key_violation', CONSTRAINT = 'cowork_errand_pages_question_id_fkey';
-    END IF;
-    RETURN NEW;
-END
-$$;
-
--- tasks is found by its ID alone here.
-CREATE INDEX tasks_id ON tasks (id);
-
-CREATE TRIGGER cowork_errand_reads_go_with_page AFTER DELETE ON cowork_nodes
-    FOR EACH ROW EXECUTE FUNCTION cowork_errand_reads_of_page_gone();
+-- Cowork's again, on the base's tables.
 CREATE TRIGGER cowork_errand_reads_go_with_task AFTER DELETE ON tasks
     FOR EACH ROW EXECUTE FUNCTION cowork_errand_reads_of_task_gone();
-CREATE TRIGGER cowork_errand_pages_go_with_question AFTER DELETE ON cowork_errand_questions
-    FOR EACH ROW EXECUTE FUNCTION cowork_errand_pages_of_question_gone();
 CREATE TRIGGER cowork_errand_pages_go_with_task_question AFTER DELETE ON task_errand_questions
     FOR EACH ROW EXECUTE FUNCTION cowork_errand_pages_of_question_gone();
-CREATE TRIGGER cowork_errand_reads_parent BEFORE INSERT ON cowork_errand_reads
-    FOR EACH ROW EXECUTE FUNCTION cowork_errand_reads_held();
-CREATE TRIGGER cowork_errand_pages_parent BEFORE INSERT ON cowork_errand_pages
-    FOR EACH ROW EXECUTE FUNCTION cowork_errand_pages_held();
-
-ALTER TABLE cowork_errand_reads DROP CONSTRAINT cowork_errand_reads_node_id_fkey;
-ALTER TABLE cowork_errand_pages DROP CONSTRAINT cowork_errand_pages_question_id_fkey;

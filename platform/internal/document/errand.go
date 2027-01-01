@@ -250,8 +250,8 @@ type ErrandStore interface {
 	// told of a change to any of that.
 	ErrandStamp(ctx context.Context, org grn.GRN, ids []string) (string, error)
 	// ErrandRead answers the pages the last conversation of the bot on
-	// the task has read.
-	ErrandRead(ctx context.Context, task, bot string) ([]string, error)
+	// the task of org has read.
+	ErrandRead(ctx context.Context, org grn.GRN, task, bot string) ([]string, error)
 	// OrgReaders answers the active members and bots of the
 	// organization, max at most.
 	OrgReaders(ctx context.Context, org grn.GRN, max int) ([]ErrandReader, error)
