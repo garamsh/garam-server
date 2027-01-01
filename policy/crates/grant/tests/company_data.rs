@@ -30,6 +30,10 @@ const LIST: &[(&str, CompanyData)] = &[
         Out("a copy of what the platform keeps, which is in by the platform's list"),
     ),
     ("entity_references", Out("an index of entities")),
+    (
+        "org_carried",
+        Out("how far the platform told this service, and nothing of the organization"),
+    ),
     // org_grn: a policy of no organization is garam's own, and is out.
     ("policies", In("organization")),
     // policy_grn: the versions follow their policy.

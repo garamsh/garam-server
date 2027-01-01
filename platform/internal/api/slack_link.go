@@ -133,7 +133,7 @@ func (s *Server) CompleteSlackLink(w http.ResponseWriter, r *http.Request, param
 	err = slackapp.ErrLinkExpired
 	if s.slackLinks != nil {
 		of, err = s.slackLinks.Finish(r.Context(), current.session.ID, back, func(ctx context.Context, t slackapp.Try) error {
-			return s.mayLink(r.WithContext(ctx), t, current.user)
+			return s.mayLinkSlack(r.WithContext(ctx), t, current.user)
 		})
 	}
 	result := "linked"
@@ -152,8 +152,8 @@ func (s *Server) CompleteSlackLink(w http.ResponseWriter, r *http.Request, param
 	http.Redirect(w, r, slackLinkPage+"?"+q.Encode(), http.StatusFound)
 }
 
-// mayLink holds who came back to who began t, and to the organization.
-func (s *Server) mayLink(r *http.Request, t slackapp.Try, u *user.User) error {
+// mayLinkSlack holds who came back to who began t, and to the organization.
+func (s *Server) mayLinkSlack(r *http.Request, t slackapp.Try, u *user.User) error {
 	if !u.InPerson() || u.GRN != t.User {
 		return slackapp.ErrLinkExpired
 	}

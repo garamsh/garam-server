@@ -87,6 +87,8 @@ var (
 		"an allow list names at most 100 bots, each a bot of the organization", nil)
 	ErrNotFound = errorx.NewWithCode(errorx.KindNotFound, "connection.not_found",
 		"the organization holds no such connection", nil)
+	ErrNoBot = errorx.NewWithCode(errorx.KindNotFound, "bot.not_found",
+		"the organization holds no such bot", nil)
 	ErrProviderMismatch = errorx.NewWithCode(errorx.KindAlreadyExists, "connection.provider_mismatch",
 		"the organization holds a connection of that name with another provider", nil)
 	ErrTooManyConnections = errorx.NewWithCode(errorx.KindFailedPrecondition, "connection.too_many",
@@ -193,6 +195,29 @@ type Taken struct {
 // Store keeps an organization's connections, its connecting flows and
 // their audit events.
 type Store interface {
+	// Holds reports whether the organization holds the bot.
+	Holds(ctx context.Context, org, bot grn.GRN) (bool, error)
+	// BotConnections lists the connections whose list has bot, by name.
+	BotConnections(ctx context.Context, org, bot grn.GRN) ([]BotConnection, error)
+	// GivenBots lists the bots given each connection, by its name.
+	GivenBots(ctx context.Context, org grn.GRN) (map[string][]GivenBot, error)
+	// Given reports whether bot was given the connection.
+	Given(ctx context.Context, org grn.GRN, name string, bot grn.GRN) (bool, error)
+	// ValueOf answers the value bot was given the connection with, and
+	// the zero Value where it was not given it.
+	ValueOf(ctx context.Context, org grn.GRN, name string, bot grn.GRN) (Value, error)
+	// Give writes a giving: ErrNotOnList where the connection's list has
+	// not the bot, and ErrSameService where the bot has the service.
+	Give(ctx context.Context, g Giving) (BotConnection, error)
+	// Answerer reads who the bot's asks go to.
+	Answerer(ctx context.Context, org, bot grn.GRN) (Answerer, error)
+	// Answerers is Answerer of each of bots.
+	Answerers(ctx context.Context, org grn.GRN, bots []grn.GRN) (map[grn.GRN]Answerer, error)
+	// NameAnswerer names person for bot: ErrAnswerer where the bot's
+	// owner answers for it or person is no active member.
+	NameAnswerer(ctx context.Context, org, bot, person grn.GRN) (Answerer, error)
+	// TakeFrom takes the connection from bot.
+	TakeFrom(ctx context.Context, org grn.GRN, name string, bot grn.GRN) error
 	// PutFlow keeps a flow under the hash of its state, after dropping
 	// the organization's lapsed flows, or answers ErrTooManyFlows where
 	// MaxLiveFlows are live.
@@ -207,7 +232,7 @@ type Store interface {
 	// user.ErrAccountClosing where who connects it asked for their account
 	// to be deleted. One of a workspace is bound to it, or refused
 	// ErrSlackConnected, ErrWorkspaceTaken or ErrOtherWorkspace.
-	Connect(ctx context.Context, r Record, s Sealed) (bool, error)
+	Connect(ctx context.Context, r Record, s Sealed, told ...Told) (bool, error)
 	// List answers the organization's connections by name.
 	List(ctx context.Context, org grn.GRN) ([]Record, error)
 	// Get answers one connection and what it keeps sealed, or

@@ -5,6 +5,10 @@ import "context"
 // BatchLimit is how many marks one pass reads (ADR-0140 item 7).
 const BatchLimit = 500
 
+// OrgsLimit is how many organizations one call says were carried, the most
+// the policy service takes.
+const OrgsLimit = 1000
+
 // Result is what one pass did.
 type Result struct {
 	// Marks is how many marks the pass read.
@@ -29,6 +33,13 @@ type Result struct {
 	// for good, whose marks the pass kept as it kept SetAside's, and
 	// the marks of the page's entity and shares it withheld for them.
 	DocumentSetAside []DocumentAccessRefusal
+}
+
+// OrgCarried is how far an organization was carried: every change of who
+// is in what up to Number was, or was refused for good.
+type OrgCarried struct {
+	Org    string
+	Number int64
 }
 
 // LinkState is where the marks of a role link stand in the outbox.
@@ -62,7 +73,8 @@ type Store interface {
 	// each mark still at the generation it read, except a link the
 	// sender set aside, which it records on the mark, and commits. An
 	// error from sender, or any other, rolls the pass back and leaves
-	// every mark.
+	// every mark. After the pass it tells sender how far each organization
+	// was carried. What fails there is told by a later pass.
 	Deliver(ctx context.Context, limit int, sender Sender) (Result, error)
 	// LinkState reports where the outbox's marks of the role link of
 	// user in org stand, or of any member of org where user is empty.

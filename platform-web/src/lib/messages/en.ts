@@ -4,6 +4,7 @@ import { settingsEn } from "./settings.en";
 import { placesEn } from "./places.en";
 import { botStatusEn } from "./bot-status.en";
 import { appsEn } from "./apps.en";
+import { accessLogEn } from "./access-log.en";
 import { auditEn } from "./audit.en";
 import { permissionsEn } from "./permissions.en";
 import { projectsEn } from "./projects.en";
@@ -71,6 +72,7 @@ export const en = {
   ...homeEn,
   ...projectsEn,
   ...permissionsEn,
+  ...accessLogEn,
   ...auditEn,
   ...appsEn,
   ...botStatusEn,

@@ -30,6 +30,7 @@ export const CONSOLE_MENU: readonly {
   {
     title: "console.group.bots",
     rows: [
+      { label: "console.menu.work", segment: "work" },
       { label: "console.menu.clusterBots", segment: "agents" },
       { label: "console.menu.skills", segment: "skills" },
       { label: "console.menu.connectors", segment: "connectors" },

@@ -21,6 +21,9 @@ const (
 // botOperations is what each operation that takes the token of a bot
 // does, by its route. A test fails for one that is not here.
 var botOperations = map[string]gives{
+	// A link to what is marked is answered without its words to a run
+	// nobody wrote the turn of, and marks any other.
+	"POST /v1/orgs/{org}/links/preview": givesRows,
 	// Pages, their comments and the bot's memory have the mark.
 	"GET /v1/orgs/{org}/cowork/pages":                                    givesRows,
 	"POST /v1/orgs/{org}/cowork/pages":                                   givesRows,
@@ -69,12 +72,25 @@ var botOperations = map[string]gives{
 	"PUT /v1/orgs/{org}/tasks/{task}/readers":                        givesRows,
 	"GET /v1/orgs/{org}/tasks/{task}/moves":                          givesRows,
 	"POST /v1/orgs/{org}/tasks/{task}/moves":                         givesRows,
+	"POST /v1/orgs/{org}/tasks/{task}/links":                         givesRows,
+	"DELETE /v1/orgs/{org}/tasks/{task}/links":                       givesRows,
 	"GET /v1/orgs/{org}/tasks/{task}/questions":                      givesRows,
 	"POST /v1/orgs/{org}/tasks/{task}/questions/{question}/answer":   givesRows,
 	"POST /v1/orgs/{org}/tasks/{task}/questions/{question}/withdraw": givesRows,
 	"GET /v1/orgs/{org}/tasks/{task}/comments":                       givesRows,
 	"POST /v1/orgs/{org}/tasks/{task}/comments":                      givesRows,
 	"PATCH /v1/orgs/{org}/tasks/{task}/comments/{comment}":           givesRows,
+
+	// What bots finished and what waits gives a task to who is in it.
+	"GET /v1/orgs/{org}/work/waiting":              givesRows,
+	"GET /v1/orgs/{org}/bots/{bot}/finished-tasks": givesRows,
+	// What a connected service answers is outside words, and a run
+	// nobody wrote the turn of is given it (ADR-0477 decision 6). A
+	// tool's name, description and schema come from a provider the
+	// deployment named and mark no run.
+	"GET /v1/orgs/{org}/bots/{bot}/connection-tools":        givesNone,
+	"POST /v1/orgs/{org}/bots/{bot}/connection-calls":       givesRows,
+	"GET /v1/orgs/{org}/bots/{bot}/connection-calls/{call}": givesRows,
 
 	// Mail has the mark.
 	"GET /v1/orgs/{org}/registered-bots/{bot}/mail": givesRows,
@@ -187,6 +203,14 @@ var botOperations = map[string]gives{
 	// with.
 	"GET /v1/orgs/{org}/bot-skills":         givesNone,
 	"GET /v1/orgs/{org}/bot-skills/{skill}": givesNone,
+
+	// The organization's bots, where each stands and how many tasks it
+	// finished.
+	"GET /v1/orgs/{org}/work/bots": givesNone,
+
+	// Which services the organization has on, and who of its people
+	// changed one last.
+	"GET /v1/orgs/{org}/services": givesNone,
 
 	// The bot marks its own rows of the Inbox, and is answered nothing.
 	"POST /v1/orgs/{org}/bots/{bot}/inbox": givesNone,

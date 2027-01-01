@@ -32,6 +32,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
 	"github.com/garamsh/garam-server/platform/internal/orgexport"
 	"github.com/garamsh/garam-server/platform/internal/orgfence"
+	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/photo"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
@@ -205,6 +206,11 @@ type Server struct {
 	// skills keeps organizations' skills (ADR-0429); nil answers their
 	// routes unavailable.
 	skills skill.Store
+	// services keeps which services an organization has off; nil has
+	// every one on.
+	services orgservice.Store
+	// reached is each service the server can ask of, by its name.
+	reached map[string]orgservice.Service
 	// catalog is garam's list of public skills; nil answers its routes
 	// as unavailable.
 	catalog *skill.Catalog
@@ -277,7 +283,9 @@ type Server struct {
 	apps *appStores
 	// connections keeps an organization's app connections (ADR 0342);
 	// nil answers their routes unavailable.
-	connections *connection.Service
+	connections     *connection.Service
+	connectionAsks  *connection.Asks
+	connectionCalls *connection.Calls
 	// slackLinks links members to their accounts in Slack (ADR-0478); nil
 	// is a garam with no Slack app.
 	slackLinks *slackapp.Links

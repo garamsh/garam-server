@@ -35,6 +35,7 @@ var tableOwners = map[string]map[string]companyData{
 		"audit_account_events":    out(outSignIn),
 		"audit_bot_reach_changes": in(partRecords),
 		"audit_change_events":     in(partRecords),
+		"audit_connection_calls":  in(partRecords),
 		"org_changes":             in(partRecords).leaving(map[string]string{"session_id": "the sign-in the change was made in"}),
 		"audit_connection_events": in(partRecords),
 		"audit_connection_tokens": in(partRecords),
@@ -116,6 +117,8 @@ var tableOwners = map[string]map[string]companyData{
 	},
 	"connection": {
 		"connection_allowed_bots": in(partOrganization),
+		"connection_bots":         in(partOrganization),
+		"connection_calls":        out("the arguments and answers of bots' calls, emptied after 30 days; audit_connection_calls keeps that each was made"),
 		"connection_flows":        out(outToken),
 		"connection_tools":        out("the tools a connected service lists, read again from it"),
 		"connections":             in(partOrganization).leaving(map[string]string{"sealed_client_secret": "a secret", "sealed_access_token": "a secret", "sealed_refresh_token": "a secret", "client_id": "of the credential the connection signs in with"}),
@@ -236,6 +239,9 @@ var tableOwners = map[string]map[string]companyData{
 		"org_fences":        out(outRunning),
 		"org_marks":         out(outRunning),
 		"org_policy_writes": out(outRunning),
+	},
+	"orgservice": {
+		"org_services": in(partOrganization),
 	},
 	"photo": {
 		"user_photos": out(outOwn),

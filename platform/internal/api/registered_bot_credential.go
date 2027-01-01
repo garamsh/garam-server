@@ -64,9 +64,23 @@ func (s *Server) botOrDelegated(r *http.Request, orgSlug apigen.Org, slug apigen
 	return held, owner, err
 }
 
-// botParty is botOrDelegated that also answers the scope of a delegated
-// token.
+// botParty is botOrDelegated that also answers the scope of a
+// delegated token. A route of Cowork is refused here while the
+// organization has it off, after the bot is known to be its own.
 func (s *Server) botParty(r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug, action string) (grn.GRN, grn.GRN, []string, error) {
+	held, owner, scope, err := s.botAsking(r, orgSlug, slug, action)
+	if err == nil && ofCowork(r.Pattern) {
+		err = s.requireCowork(r.Context(), orgGRN(orgSlug))
+	}
+	if err != nil {
+		return grn.GRN{}, grn.GRN{}, nil, err
+	}
+	return held, owner, scope, nil
+}
+
+// botAsking is which bot presents its credential or its delegated
+// token.
+func (s *Server) botAsking(r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug, action string) (grn.GRN, grn.GRN, []string, error) {
 	if delegatedPresented(r) {
 		u, err := s.delegated(r)
 		if err != nil {

@@ -700,6 +700,17 @@ where
         Ok(Response::new(applied))
     }
 
+    async fn record_carried(
+        &self,
+        request: Request<proto::RecordCarriedRequest>,
+    ) -> Result<Response<proto::RecordCarriedResponse>, Status> {
+        let principal = principal_of(&request).map_err(|e| to_status(&e))?;
+        let done = Service::record_carried(self, &principal, request.get_ref())
+            .await
+            .map_err(|e| to_status(&e))?;
+        Ok(Response::new(done))
+    }
+
     async fn create_policy(
         &self,
         request: Request<proto::CreatePolicyRequest>,
@@ -871,6 +882,28 @@ where
     ) -> Result<Response<proto::ListAccessResponse>, Status> {
         let principal = principal_of(&request).map_err(|e| to_status(&e))?;
         let done = Service::list_access(self, &principal, request.get_ref())
+            .await
+            .map_err(|e| to_status(&e))?;
+        Ok(Response::new(done))
+    }
+
+    async fn export_policies(
+        &self,
+        request: Request<proto::ExportPoliciesRequest>,
+    ) -> Result<Response<proto::ExportPoliciesResponse>, Status> {
+        let principal = principal_of(&request).map_err(|e| to_status(&e))?;
+        let done = Service::export_policies(self, &principal, request.get_ref())
+            .await
+            .map_err(|e| to_status(&e))?;
+        Ok(Response::new(done))
+    }
+
+    async fn export_audit_records(
+        &self,
+        request: Request<proto::ExportAuditRecordsRequest>,
+    ) -> Result<Response<proto::ExportAuditRecordsResponse>, Status> {
+        let principal = principal_of(&request).map_err(|e| to_status(&e))?;
+        let done = Service::export_audit_records(self, &principal, request.get_ref())
             .await
             .map_err(|e| to_status(&e))?;
         Ok(Response::new(done))

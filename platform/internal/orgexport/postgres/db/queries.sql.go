@@ -101,7 +101,10 @@ SELECT c.name AS key, json_build_object('name', c.name, 'provider', c.provider, 
     'connectedAt', c.connected_at, 'status', c.status, 'allBots', c.allow_all_bots, 'createdAt', c.created_at, 'updatedAt', c.updated_at,
     'bots', ARRAY(SELECT b.bot_grn FROM connection_allowed_bots b WHERE b.org_grn = c.org_grn AND b.name = c.name ORDER BY b.bot_grn),
     'slackWorkspace', (SELECT json_build_object('id', w.team_id, 'botUser', w.bot_user, 'installedAt', w.installed_at)
-        FROM slack_workspaces w WHERE w.org_grn = c.org_grn AND w.name = c.name)) AS value
+        FROM slack_workspaces w WHERE w.org_grn = c.org_grn AND w.name = c.name),
+    'given', (SELECT coalesce(json_agg(json_strip_nulls(json_build_object('bot', g.bot_grn, 'value', g.value, 'setBy', g.set_by,
+            'setAt', g.set_at)) ORDER BY g.bot_grn), '[]'::json)
+        FROM connection_bots g WHERE g.org_grn = c.org_grn AND g.name = c.name)) AS value
 FROM connections c
 WHERE c.org_grn = $1 AND c.name > $2::text
 ORDER BY c.name LIMIT $3
@@ -121,7 +124,8 @@ type ExportConnectionsRow struct {
 // What an organization's own file has of its connections, a page at a
 // time: each row as the JSON it is there. Programs read these names
 // (orgexport.FormatVersion).
-// No secret, and no client's ID, is among them.
+// No secret, and no client's ID, is among them. `bots` are those the
+// connection is allowed to and `given` those that have it.
 func (q *Queries) ExportConnections(ctx context.Context, arg ExportConnectionsParams) ([]ExportConnectionsRow, error) {
 	rows, err := q.db.Query(ctx, exportConnections, arg.OrgGrn, arg.After, arg.Most)
 	if err != nil {

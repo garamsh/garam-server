@@ -4,6 +4,7 @@ import { settingsKo } from "./settings.ko";
 import { placesKo } from "./places.ko";
 import { botStatusKo } from "./bot-status.ko";
 import { appsKo } from "./apps.ko";
+import { accessLogKo } from "./access-log.ko";
 import { auditKo } from "./audit.ko";
 import { permissionsKo } from "./permissions.ko";
 import { projectsKo } from "./projects.ko";
@@ -72,6 +73,7 @@ export const ko: Record<MessageKey, string> = {
   ...homeKo,
   ...projectsKo,
   ...permissionsKo,
+  ...accessLogKo,
   ...auditKo,
   ...appsKo,
   ...botStatusKo,
