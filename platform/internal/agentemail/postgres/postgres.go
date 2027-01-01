@@ -388,3 +388,13 @@ func grns(rows []string) ([]grn.GRN, error) {
 	}
 	return out, nil
 }
+
+// CompanysDomain says whether a company has shown that the name is its
+// own. One that only asked for it has shown nothing.
+func (s *Store) CompanysDomain(ctx context.Context, name string) (bool, error) {
+	theirs, err := db.New(s.pool).CompanysDomain(ctx, name)
+	if err != nil {
+		return false, errorx.Wrap(err, "ask whose a domain is", errorx.KindUnavailable)
+	}
+	return theirs, nil
+}

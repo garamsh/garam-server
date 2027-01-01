@@ -146,3 +146,10 @@ func TestMailSetup_TakesTheEventsOfBotsEmailWithoutGaramsOwnMail(t *testing.T) {
 	assert.Nil(t, m)
 	assert.NotNil(t, events)
 }
+
+func TestMailSetup_RefusesAFromThatIsNoAddress(t *testing.T) {
+	t.Setenv(string(envMailSMTPHost), "smtp.example.com")
+	t.Setenv(string(envMailFrom), "nobody")
+	_, _, err := mailSetup(nil, nil, emailEvents{})
+	assert.Error(t, err)
+}

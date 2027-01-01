@@ -601,3 +601,7 @@ ORDER BY key::text LIMIT @most;
 SELECT a.id, d.name AS domain, a.name_sealed, a.key_version
 FROM email_addresses a JOIN email_domains d ON d.id = a.domain_id
 WHERE a.org_grn = @org_grn AND a.id = @id;
+
+-- name: CompanysDomain :one
+SELECT EXISTS (SELECT 1 FROM email_domains
+WHERE name = @name AND NOT org_gone AND state IN ('connected', 'doubted', 'stopped'));

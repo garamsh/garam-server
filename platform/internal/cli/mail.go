@@ -11,6 +11,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/spf13/cobra"
 
+	agentemailpg "github.com/garamsh/garam-server/platform/internal/agentemail/postgres"
 	"github.com/garamsh/garam-server/platform/internal/api"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	"github.com/garamsh/garam-server/platform/internal/keyfile"
@@ -80,8 +81,12 @@ func mailSetup(pool *pgxpool.Pool, console *url.URL, email emailEvents) (*api.In
 	if console == nil {
 		return nil, nil, errorx.New(errorx.KindInvalidArgument, string(envMailConsoleURL)+" is required with "+string(envMailSMTPHost)+": the console's origin, such as https://garam.sh")
 	}
+	own, err := mail.KeepFrom(sender, envOr(envMailFrom, ""), agentemailpg.New(pool).CompanysDomain)
+	if err != nil {
+		return nil, nil, err
+	}
 	store := mailpg.New(pool)
-	m := &api.InvitationMail{Sender: sender, Suppressions: store, Sends: store, Console: console}
+	m := &api.InvitationMail{Sender: own, Suppressions: store, Sends: store, Console: console}
 	var topics []string
 	for _, t := range strings.Split(envOr(envMailEventTopics, ""), ",") {
 		if t = strings.TrimSpace(t); t != "" {

@@ -182,6 +182,18 @@ func (q *Queries) ClusterBot(ctx context.Context, arg ClusterBotParams) (bool, e
 	return exists, err
 }
 
+const companysDomain = `-- name: CompanysDomain :one
+SELECT EXISTS (SELECT 1 FROM email_domains
+WHERE name = $1 AND NOT org_gone AND state IN ('connected', 'doubted', 'stopped'))
+`
+
+func (q *Queries) CompanysDomain(ctx context.Context, name string) (bool, error) {
+	row := q.db.QueryRow(ctx, companysDomain, name)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const countAllPending = `-- name: CountAllPending :one
 SELECT count(*) FROM email_domains WHERE state = 'pending'
 `
