@@ -133,11 +133,12 @@ type Bot struct {
 	Owner        grn.GRN
 	// OwnerName is the owner's name, which the organization's screens
 	// show beside the bot.
-	OwnerName   string
-	Name        string
-	State       State
-	Isolation   Isolation
-	Soul        string
+	OwnerName string
+	Name      string
+	State     State
+	Isolation Isolation
+	// SoulVersion is the version of its SOUL, which Store.Soul reads, and
+	// 0 for a registration of before that has none.
 	SoulVersion int
 	CreatedAt   time.Time
 	// DecidedAt and EndedAt are the zero time until the registration
@@ -160,6 +161,13 @@ type Bot struct {
 	Job  string
 }
 
+// Soul is what a registered bot is told to be and do, and its version.
+// It is the zero Soul for a registration of before that has none.
+type Soul struct {
+	Text    string
+	Version int
+}
+
 // Offer is what an owner puts forward: a bot's name, SOUL and how it
 // is isolated on the owner's PC.
 type Offer struct {
@@ -171,6 +179,11 @@ type Offer struct {
 // ColumnMail is what a sealed body of mail is bound to, with a bot and
 // at a seat alike, which the stores that write it and the resealing name.
 const ColumnMail = "mail.body"
+
+// ColumnInstructions is what the sealed text of what a bot is told is
+// bound to, in a registration and in a seat's terms alike, since the
+// database copies it from the one to the other.
+const ColumnInstructions = "bot.instructions"
 
 // Direction is which way a piece of mail went.
 type Direction string
@@ -232,6 +245,9 @@ type Store interface {
 	// newest first.
 	ListAll(ctx context.Context, org grn.GRN) ([]Bot, error)
 	Get(ctx context.Context, bot grn.GRN) (*Bot, error)
+	// Soul answers what the bot is told. One that does not open is an
+	// error, and not one that says nothing.
+	Soul(ctx context.Context, bot grn.GRN) (Soul, error)
 	// InSeat answers the bot in the seat at an address, or
 	// ErrBotNotFound.
 	InSeat(ctx context.Context, seat grn.GRN) (grn.GRN, error)

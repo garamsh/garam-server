@@ -45,7 +45,7 @@ type availabilityFixture struct {
 func newAvailabilityFixture(t *testing.T) availabilityFixture {
 	t.Helper()
 	p := pool(t)
-	s := botpg.New(p)
+	s := botpg.New(p, keySpace(t, p))
 	place := declarationRecords(t, p, 1)[0]
 	_, _, err := s.Declare(context.Background(), place, "rev", object(t, "reviewer"))
 	require.NoError(t, err)

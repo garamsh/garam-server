@@ -123,6 +123,23 @@ func apply(seq int64, id string) bot.Entry {
 	return bot.Entry{Seq: seq, Change: bot.Change{Op: bot.OpApply, ID: id, Generation: 1, Object: json.RawMessage(`{}`)}}
 }
 
+func TestLogPage_GoesPastWhatALaterChangeReplaced(t *testing.T) {
+	at := bot.Cursor{Base: 4, LastSent: 4}
+	passed := func(seq int64) bot.Entry { return bot.Entry{Seq: seq, Passed: true} }
+	page := bot.LogPage(at, []bot.Entry{passed(5), apply(6, "b"), apply(7, "c")}, 2)
+	assert.Equal(t, "c.7", page.Cursor)
+	assert.Len(t, page.Changes, 2)
+	assert.True(t, page.More, "the log may hold more than what was read")
+	page = bot.LogPage(at, []bot.Entry{passed(5), passed(6), passed(7)}, 2)
+	assert.Equal(t, "c.7", page.Cursor)
+	assert.Empty(t, page.Changes)
+	assert.True(t, page.More)
+	page = bot.LogPage(at, []bot.Entry{apply(5, "a"), passed(6), passed(7)}, 2)
+	assert.Equal(t, "c.7", page.Cursor)
+	page = bot.LogPage(at, []bot.Entry{passed(5), apply(6, "b")}, 2)
+	assert.False(t, page.More)
+}
+
 func TestLogPage_AnswersAtMostAPageAndTheCursorAfterItsLast(t *testing.T) {
 	at := bot.Cursor{Base: 4, LastSent: 4}
 	page := bot.LogPage(at, []bot.Entry{apply(5, "a"), apply(6, "b"), apply(7, "c")}, 2)
