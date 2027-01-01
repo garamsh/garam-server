@@ -1,6 +1,12 @@
 "use client";
 
-import { Check, ChevronsUpDown, Menu, X } from "lucide-react";
+import {
+  Check,
+  ChevronsUpDown,
+  CircleQuestionMark,
+  Menu,
+  X,
+} from "lucide-react";
 import { useState } from "react";
 
 import { Rows } from "@garam/design/components/rows-loading";
@@ -19,7 +25,7 @@ import {
   SheetTrigger,
 } from "@garam/design/ui/sheet";
 
-import { useTranslator } from "@/lib/messages/locale-context";
+import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 
 import { BrandMark } from "../console-mark";
 import { IntentLink } from "../intent-link";
@@ -91,6 +97,26 @@ function OrgPicker({
   );
 }
 
+/**
+ * The site's help page in the console's language, in a tab of its own.
+ * `site` is its English address.
+ */
+function HelpLink({ site }: { site: string }) {
+  const t = useTranslator();
+  const locale = useLocale();
+  return (
+    <a
+      href={locale === "ko" ? `${site}/ko` : site}
+      target="_blank"
+      rel="noopener"
+      data-console-help=""
+    >
+      <CircleQuestionMark aria-hidden />
+      {t("console.help")}
+    </a>
+  );
+}
+
 /** The console's menu: words alone, under the name of each group. */
 function SideMenu({
   org,
@@ -147,9 +173,10 @@ function SideMenu({
 
 /**
  * The garam console's frame: a dark bar over the whole width, with the
- * company's mark, the organization, the search and the account, and the
- * menu beside the page. Below 768 pixels the menu, with the
- * organization at its head, is a sheet the bar opens.
+ * company's mark, the organization, the search, the help page and the
+ * account, and the menu beside the page. Below 768 pixels the menu,
+ * with the organization at its head and the help page at its foot, is a
+ * sheet the bar opens.
  */
 export function ConsoleFrame({
   org,
@@ -157,12 +184,15 @@ export function ConsoleFrame({
   orgs,
   nickname,
   notice,
+  help,
 }: {
   org: string;
   segment: string;
   orgs: readonly ConsoleOrg[];
   nickname: string | null;
   notice?: React.ReactNode;
+  /** The help page's address, null where the site serves none. */
+  help?: string | null;
 }) {
   const t = useTranslator();
   const shell = useOrgShell(org);
@@ -206,12 +236,14 @@ export function ConsoleFrame({
               notice={notice}
               onNavigate={close}
             />
+            {help && <HelpLink site={help} />}
           </SheetContent>
         </Sheet>
         <Lockup />
         <OrgPicker org={org} orgs={orgs} />
         <ConsoleSearch org={org} />
         <div data-console-end="">
+          {help && <HelpLink site={help} />}
           <ConsoleAccount
             nickname={nickname}
             role={roleIn(shell?.role, orgs, org)}

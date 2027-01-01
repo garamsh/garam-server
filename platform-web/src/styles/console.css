@@ -89,12 +89,25 @@
   outline: none;
 }
 [data-console-tool]:focus-visible,
+[data-console-help]:focus-visible,
 [data-console-org]:focus-visible {
   box-shadow: 0 0 0 2px var(--console-act);
 }
 [data-console-tool="account"] span,
 [data-console-tool="account"] svg:last-child {
   display: none;
+}
+
+/* The help page: a phone's bar has no room for it, its sheet does. */
+[data-console-bar] [data-console-help] {
+  display: none;
+}
+[data-console-help] {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border-radius: 5px;
+  outline: none;
 }
 
 /* The search: a field in the bar, laid over it on a phone. */
@@ -304,6 +317,19 @@
   color: var(--muted-foreground);
 }
 
+[data-console-drawer] > [data-console-help] {
+  height: 44px;
+  flex: none;
+  margin: 4px 12px 12px;
+  padding: 0 4px;
+  font-size: 15px;
+}
+[data-console-drawer] > [data-console-help] svg {
+  width: 17px;
+  height: 17px;
+  color: var(--muted-foreground);
+}
+
 /* The breadcrumb and the page under it. */
 [data-console-crumbs] {
   display: none;
@@ -423,6 +449,13 @@
   [data-console-end] {
     margin-left: auto;
     padding-left: 16px;
+  }
+  [data-console-bar] [data-console-help] {
+    display: flex;
+    height: 32px;
+    margin-right: 18px;
+    font-size: 13.5px;
+    font-weight: 500;
   }
   [data-console-tool="account"] {
     display: flex;

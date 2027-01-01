@@ -191,6 +191,19 @@ func (q *Queries) AddRefusedRecord(ctx context.Context, arg AddRefusedRecordPara
 	return err
 }
 
+const answerBytes = `-- name: AnswerBytes :one
+SELECT coalesce(sum(octet_length(answered)), 0)::bigint FROM connection_calls WHERE org_grn = $1
+`
+
+// What an organization's kept answers take of its storage: the sealed
+// bytes, until SweepContents empties them.
+func (q *Queries) AnswerBytes(ctx context.Context, orgGrn string) (int64, error) {
+	row := q.db.QueryRow(ctx, answerBytes, orgGrn)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const botValue = `-- name: BotValue :one
 SELECT value FROM connection_bots WHERE org_grn = $1 AND name = $2 AND bot_grn = $3
 `

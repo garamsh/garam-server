@@ -201,6 +201,7 @@ export const accessLogKo: Record<keyof typeof accessLogEn, string> = {
   "accessLog.did.switchOnBot": "봇을 켬",
   "accessLog.did.switchOffBot": "봇을 끔",
   "accessLog.did.startBotWorkspace": "봇의 작업 공간을 시작함",
+  "accessLog.did.stopBotWorkspace": "봇을 멈춤",
   "accessLog.did.restartBotWorkspaces": "봇의 작업 공간을 다시 시작함",
   "accessLog.did.createInstanceDeclaration": "봇을 선언함",
   "accessLog.did.putInstanceDeclaration": "봇의 선언을 바꿈",

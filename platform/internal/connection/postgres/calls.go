@@ -34,6 +34,13 @@ func NewCalls(pool *pgxpool.Pool, keys sealedtext.KeySpace) *Calls {
 	return &Calls{pool: pool, keys: keys}
 }
 
+// Bytes answers what the answers kept for org take of its storage
+// (ADR-0477 decision 13).
+func (s *Calls) Bytes(ctx context.Context, org grn.GRN) (int64, error) {
+	n, err := db.New(s.pool).AnswerBytes(ctx, org.String())
+	return n, pgxerr.Classify(err, "read what kept answers take", nil, nil)
+}
+
 // Run implements connection.CallStore.
 func (s *Calls) Run(ctx context.Context, org, bot grn.GRN, run uuid.UUID) (connection.CallRun, error) {
 	var out connection.CallRun
