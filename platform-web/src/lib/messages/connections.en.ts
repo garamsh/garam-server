@@ -53,4 +53,10 @@ export const connectionsEn = {
   "connections.result.failed": "{name} could not be connected.",
   "connections.result.failedHint":
     "The service's answer could not be completed, or the request ran out. Start again.",
+  "connections.result.slack_workspace_taken":
+    "Another organization has connected this Slack workspace. Whoever looks after the workspace can remove garam in Slack, and then you can connect it here.",
+  "connections.result.slack_other_workspace":
+    "This is not the workspace that is connected. Disconnect that one first to connect another.",
+  "connections.result.slack_enterprise":
+    "garam was installed for a whole Slack Enterprise organization, and it takes one workspace. Install it in one workspace and connect again.",
 } as const;

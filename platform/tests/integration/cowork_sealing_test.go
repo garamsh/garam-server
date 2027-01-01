@@ -67,6 +67,7 @@ var sealedTables = []string{
 	"org_messages", "org_chat_settings", "messages", "registered_bot_mail", "bot_seat_mail",
 	"team_mail", "org_mail",
 	"tasks", "task_moves", "task_questions", "task_answers", "task_comments",
+	"task_errand_questions", "task_errand_answers",
 }
 
 // plainTables are those of sealedTables whose rows an unsealing writes

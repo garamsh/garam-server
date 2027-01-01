@@ -108,6 +108,10 @@ organization/connections.json [].given[].value
 organization/connections.json [].name
 organization/connections.json [].provider
 organization/connections.json [].scopes
+organization/connections.json [].slackWorkspace
+organization/connections.json [].slackWorkspace.botUser
+organization/connections.json [].slackWorkspace.id
+organization/connections.json [].slackWorkspace.installedAt
 organization/connections.json [].status
 organization/connections.json [].updatedAt
 organization/document-shares.json

@@ -69,6 +69,12 @@ func (s *Server) ReportMyRunner(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if s.tasks != nil && !waits {
+		if waits, err = s.tasks.ErrandWaits(r.Context(), u.GRN.String(), report.Runner()); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
 	var requests *bool
 	if s.webhooks != nil {
 		wait, err := s.webhooks.Store.Waits(r.Context(), u.GRN, report.Runner())

@@ -10,6 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/garamsh/garam-server/platform/internal/task"
+	rules "github.com/garamsh/garam/lib/task"
+
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -530,4 +533,49 @@ func TestErrand_AnOwnerWhoReadsThePageNoMoreTakesItBack(t *testing.T) {
 func problemDetail(t *testing.T, rec *httptest.ResponseRecorder) string {
 	t.Helper()
 	return *decodeBody[apigen.Error](t, rec).Detail
+}
+
+// oneTaskErrand is a task store of one moved organization whose one
+// errand waits for the PC.
+type oneTaskErrand struct {
+	task.Repository
+	held task.OwnErrand
+}
+
+func (s oneTaskErrand) Open(_ context.Context, org grn.GRN) error {
+	if org == s.held.Org {
+		return nil
+	}
+	return task.ErrMoving
+}
+
+func (s oneTaskErrand) ErrandsOfPC(context.Context, string, string, string) ([]task.OwnErrand, error) {
+	return []task.OwnErrand{s.held}, nil
+}
+
+// TestMyErrands_AreListedTheLongestWaitingFirst holds the order across
+// the errands of pages and of tasks.
+func TestMyErrands_AreListedTheLongestWaitingFirst(t *testing.T) {
+	e := newErrandFixture(t)
+	member, elsewhere := userGRNOf("member-sub"), orgGRNOf("elsewhere")
+	require.NoError(t, e.f.orgs.AddMember(testCtx(t), org.NewMembership(elsewhere, member, org.RoleMember)))
+	e.f.allowed[permission{member, org.ActionTaskRead}] = true
+	page := e.store.errands[e.page]
+	page.Since = time.Date(2027, 1, 2, 0, 0, 0, 0, time.UTC)
+	of := task.OwnErrand{Org: elsewhere, Task: uuid.NewString()}
+	of.ID, of.State = uuid.NewString(), rules.ErrandWaiting
+	list := func(since time.Time) []string {
+		of.Since = since
+		e.f.server.WithTasks(oneTaskErrand{held: of})
+		rec := e.f.do(t, "GET", "/me/errands?pc=desk-0123456789abcdef", "", e.f.member)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		ids := []string{}
+		for _, one := range decodeBody[apigen.MyErrandList](t, rec).Errands {
+			ids = append(ids, one.Id)
+		}
+		return ids
+	}
+
+	assert.Equal(t, []string{e.errand, of.ID}, list(page.Since.Add(time.Hour)), "the page's has waited longer")
+	assert.Equal(t, []string{of.ID, e.errand}, list(page.Since.Add(-time.Hour)), "the task's has")
 }
