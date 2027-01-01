@@ -25,7 +25,7 @@ import (
 	connectionpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/slackapp"
-	"github.com/garamsh/garam-server/platform/internal/slackapp/post"
+	slackpost "github.com/garamsh/garam-server/platform/internal/slackapp/post"
 	slackpg "github.com/garamsh/garam-server/platform/internal/slackapp/postgres"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -210,8 +210,8 @@ type noSwitches struct{}
 
 func (noSwitches) SwitchedOff(context.Context, grn.GRN, grn.GRN) (bool, error) { return false, nil }
 
-func (w *slackPostWorld) poster(method string) *post.Caller {
-	return post.New(post.Config{Channels: w.channels, Method: method, Client: w.rooms.srv.Client(), Logger: w.cfg.Logger,
+func (w *slackPostWorld) poster(method string) *slackpost.Caller {
+	return slackpost.New(slackpost.Config{Channels: w.channels, Method: method, Client: w.rooms.srv.Client(), Logger: w.cfg.Logger,
 		Picture: w.cfg.Providers.SlackPictureURL})
 }
 
@@ -265,7 +265,7 @@ func (w *slackPostWorld) call(bot grn.GRN, run uuid.UUID, tool string, arguments
 
 func (w *slackPostWorld) post(t *testing.T, channel, text string) connection.Call {
 	t.Helper()
-	c, err := w.call(w.bot, w.run, post.ToolPost, map[string]any{"channel": channel, "text": text})
+	c, err := w.call(w.bot, w.run, slackpost.ToolPost, map[string]any{"channel": channel, "text": text})
 	require.NoError(t, err)
 	return c
 }
@@ -323,7 +323,7 @@ func TestSlackPost_IsLettersUnderTheBotsOwnName(t *testing.T) {
 	}
 
 	// An answer in the thread, and the same picture.
-	c, err = w.call(w.bot, w.run, post.ToolPost, map[string]any{"channel": general, "text": "more", "thread": "1700000000.000001"})
+	c, err = w.call(w.bot, w.run, slackpost.ToolPost, map[string]any{"channel": general, "text": "more", "thread": "1700000000.000001"})
 	require.NoError(t, err)
 	assert.Equal(t, "Posted.", toolSaid(t, c))
 	posted = w.rooms.posted()
@@ -370,14 +370,14 @@ func TestSlackPost_AChannelTheBotWasNotGivenIsRefusedBeforeSlackIsAsked(t *testi
 			general, others := w.channel(t, w.bot, "C1", false), w.channel(t, w.registered(t, w.bea), "C2", false)
 			w.rooms.reset()
 			for name, channel := range map[string]string{"another bot's": others, "none": uuid.NewString(), "Slack's own ID": "C1", "a name": "general"} {
-				_, err := w.call(w.bot, w.run, post.ToolPost, map[string]any{"channel": channel, "text": "hi"})
+				_, err := w.call(w.bot, w.run, slackpost.ToolPost, map[string]any{"channel": channel, "text": "hi"})
 				assert.ErrorIs(t, err, connection.ErrNotGivenThere, name)
 			}
 			for name, arguments := range map[string]map[string]any{
 				"no text": {"channel": general, "text": " "}, "no channel": {"text": "hi"}, "blocks": {"channel": general, "text": "hi", "blocks": []any{}},
 				"a thread that is none": {"channel": general, "text": "hi", "thread": "x"},
 			} {
-				_, err := w.call(w.bot, w.run, post.ToolPost, arguments)
+				_, err := w.call(w.bot, w.run, slackpost.ToolPost, arguments)
 				assert.Error(t, err, name)
 			}
 			assert.Empty(t, w.rooms.questions())
@@ -491,7 +491,7 @@ func TestSlackPost_EndsAsSlackAnswers(t *testing.T) {
 	t.Run("nobody is there", func(t *testing.T) {
 		gone := httptest.NewServer(http.NotFoundHandler())
 		gone.Close()
-		answer := w.poster(gone.URL).Call(t.Context(), connection.Endpoint{}, connection.Work{Org: w.acme, Bot: w.bot}, post.ToolPost,
+		answer := w.poster(gone.URL).Call(t.Context(), connection.Endpoint{}, connection.Work{Org: w.acme, Bot: w.bot}, slackpost.ToolPost,
 			json.RawMessage(`{"channel":"`+general+`","text":"hi"}`))
 		assert.Equal(t, connection.CallNeverHandedOver, answer.Outcome)
 	})
@@ -550,7 +550,7 @@ func TestSlackPost_AsksOnceAnotherCompanyWasLetIn(t *testing.T) {
 	w.rooms.mu.Unlock()
 	later()
 	w.rooms.set("C1", "general", false, true)
-	answer := w.cfg.Slack.Call(t.Context(), connection.Endpoint{Token: "token-of-the-app"}, connection.Work{Org: w.acme, Bot: w.bot}, post.ToolPost,
+	answer := w.cfg.Slack.Call(t.Context(), connection.Endpoint{Token: "token-of-the-app"}, connection.Work{Org: w.acme, Bot: w.bot}, slackpost.ToolPost,
 		json.RawMessage(`{"channel":"`+general+`","text":"hi"}`))
 	assert.Equal(t, connection.CallNeverRun, answer.Outcome)
 	assert.Len(t, w.rooms.posted(), 4)
@@ -567,7 +567,7 @@ func TestSlackPost_ARegisteredBotIsInAPrivateChannelWithItsOwner(t *testing.T) {
 	general := w.channel(t, dans, "C1", false)
 	runs := map[grn.GRN]uuid.UUID{mine: w.runOf(t, mine, w.cal), dans: w.runOf(t, dans, w.cal), w.bot: w.run}
 	send := func(bot grn.GRN, channel string) (connection.Call, error) {
-		return w.call(bot, runs[bot], post.ToolPost, map[string]any{"channel": channel, "text": "hi"})
+		return w.call(bot, runs[bot], slackpost.ToolPost, map[string]any{"channel": channel, "text": "hi"})
 	}
 	c, err := send(mine, private)
 	require.NoError(t, err)
@@ -612,7 +612,7 @@ func TestSlackPost_OneASecondToAChannelOverEveryReplica(t *testing.T) {
 		all.Go(func() {
 			// Each is a replica of its own: nothing is shared but the database.
 			w.poster(w.rooms.srv.URL+"/post").Call(t.Context(), connection.Endpoint{Token: "token-of-the-app"},
-				connection.Work{Org: w.acme, Bot: w.bot}, post.ToolPost, json.RawMessage(`{"channel":"`+general+`","text":"hi"}`))
+				connection.Work{Org: w.acme, Bot: w.bot}, slackpost.ToolPost, json.RawMessage(`{"channel":"`+general+`","text":"hi"}`))
 		})
 	}
 	all.Wait()
@@ -639,7 +639,7 @@ func TestSlackChannel_APrivateOnesNameIsToldToWhoIsInItAlone(t *testing.T) {
 	general, private := w.channel(t, w.bot, "C1", false), w.channel(t, w.bot, "G1", false)
 
 	list := func(bot grn.GRN, askers ...grn.GRN) string {
-		c, err := w.call(bot, w.runOf(t, bot, askers...), post.ToolChannels, map[string]any{})
+		c, err := w.call(bot, w.runOf(t, bot, askers...), slackpost.ToolChannels, map[string]any{})
 		require.NoError(t, err)
 		return toolSaid(t, c)
 	}
