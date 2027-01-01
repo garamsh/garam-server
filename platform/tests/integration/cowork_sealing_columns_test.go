@@ -123,6 +123,8 @@ var readableColumns = []string{
 	"task_answers.org_grn", "task_answers.by_grn",
 	"task_comments.org_grn", "task_comments.by_grn",
 	"task_changes.org_grn", "task_changes.by_grn", "task_changes.via", "task_changes.parts",
+	// Who asked, and who confirmed (garam ADR-0481 decision 8).
+	"task_changes.asked_for", "tasks.confirmed_by",
 	"task_moving.org_grn", "task_gone.org_grn", "task_gone_comments.org_grn",
 	// A bot's name and its job are on the organization's list of bots.
 	"registered_bots.company", "registered_bots.engine", "registered_bots.grn", "registered_bots.isolation", "registered_bots.job",

@@ -3494,7 +3494,7 @@ ADRs:
   every operation; one function over the Inbox's rows starts a cluster's
   bot, handed out by `pollBotChat`; limits counted in the database,
   switches and stops; automations and waits of a cluster's bot; amends
-  0360, 0467 and 0473; amended by 0477 and 0478; accepted, the runs
+  0360, 0467 and 0473; amended by 0477, 0478 and 0496; accepted, the runs
   of a chat turn and of an owner's own and the mark of outside words
   built
 - [0476](./adr/0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md)
@@ -3603,6 +3603,10 @@ ADRs:
   is taken, a share tells those it names alone, an event that got no
   answer is not set aside, one set aside holds back its reader alone, and
   the move's mark is stated; amends 0467; accepted, built
+- [0496](./adr/0496-a-write-that-words-a-task-adds-its-writer-to-the-runs-on-it-in-the-writes-transaction-and-a-person-confirms-the-version-they-saw.md)
+  — a run says its task; a write of a task's words or a move that gives
+  it adds whom it is made for to the runs on it; `confirmTask` keeps who
+  saw which version; amends 0475; accepted, built in part
 - [0499](./adr/0499-no-task-of-before-is-moved-and-every-organization-is-marked-moved.md)
   — no task of before is moved: every organization is marked moved, the
   move is removed, and the old operations and tables go after; supersedes

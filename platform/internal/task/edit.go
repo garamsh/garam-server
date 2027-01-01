@@ -116,6 +116,19 @@ func (s State) Edit(by Actor, e Edit, accountable *Party, since []string) (Chang
 	return out, nil
 }
 
+// CheckConfirm refuses who may not confirm the task at version.
+func (s State) CheckConfirm(by Actor, version int64) error {
+	switch {
+	case s.Unreadable:
+		return errUnreadable
+	case by.Bot || !s.Head.Writes(by.ID):
+		return rules.ErrParty
+	case version != s.Version:
+		return rules.ErrChanged
+	}
+	return nil
+}
+
 // MayDelete refuses who may not delete the task. asker is whoever asked
 // for it as far as that shows without opening it, empty where it does
 // not. A task that does not open names nobody else, so it is deleted by
