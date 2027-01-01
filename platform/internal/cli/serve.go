@@ -245,7 +245,7 @@ func serveAPI(cmd *cobra.Command) error {
 	var inbox *agentemailpg.Inbox
 	documents := documentpg.New(pool, yjsEngine, keys).WithFiles(documentpg.Files{
 		Store: files.Store, FileLimit: files.FileLimit, FilesLimit: files.FilesLimit, Keep: files.Keep,
-		Beside: func(ctx context.Context, org grn.GRN) (int64, error) { return inbox.AttachmentBytes(ctx, org) },
+		Beside: func(ctx context.Context, org grn.GRN) (int64, error) { return inbox.Bytes(ctx, org) },
 	}).OnAnswered(chatpg.TaskAnswered)
 	incoming, err := incomingEmailSettings()
 	if err != nil {

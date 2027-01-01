@@ -47,6 +47,8 @@ type Taken struct {
 	// Spam and Virus are Failed for an email found to be one.
 	Spam, Virus, DMARC Judged
 	Asks               Asks
+	// Tries is how often it was taken, this take among them.
+	Tries int
 	// Receipt is the adapter's own of this take.
 	Receipt string
 }
@@ -65,6 +67,9 @@ type Source interface {
 	Take(ctx context.Context) (Taken, error)
 	// Open reads the raw text of a taken email.
 	Open(ctx context.Context, t Taken) (io.ReadCloser, error)
+	// Later hides a taken email for after from now, and then it comes
+	// again.
+	Later(ctx context.Context, t Taken, after time.Duration) error
 	// Done deletes the raw text and what announced it. An email that is
 	// gone already is done.
 	Done(ctx context.Context, t Taken) error

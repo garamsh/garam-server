@@ -650,7 +650,10 @@ The email Secret, named by
 `credentials.accessKeyKey` (`access-key` by default) and its secret key
 under `credentials.secretKeyKey` (`secret-key`). It is limited to
 receiving and deleting the messages of `api.botEmail.receive.queueUrl`
-and to getting and deleting objects under `prefix` of `bucket`.
+and changing how long one is hidden, to getting and deleting objects
+under `prefix` of `bucket`, and to listing that prefix
+(`s3:ListBucket`), without which an object that is gone reads as one
+that cannot be reached.
 `queueUrl`, `region`, `topic`, `s3Endpoint`, `bucket`, `prefix` and the
 Secret are set together or not at all, and the render refuses a part of
 them (ADR-0476).

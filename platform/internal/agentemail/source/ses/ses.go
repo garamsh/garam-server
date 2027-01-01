@@ -8,11 +8,13 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/sqs"
+	"github.com/aws/aws-sdk-go-v2/service/sqs/types"
 
 	"github.com/garamsh/garam-server/platform/internal/agentemail/source"
 	"github.com/garamsh/garam/lib/errorx"
@@ -22,6 +24,8 @@ import (
 type Queue interface {
 	ReceiveMessage(ctx context.Context, in *sqs.ReceiveMessageInput, opts ...func(*sqs.Options)) (*sqs.ReceiveMessageOutput, error)
 	DeleteMessage(ctx context.Context, in *sqs.DeleteMessageInput, opts ...func(*sqs.Options)) (*sqs.DeleteMessageOutput, error)
+	ChangeMessageVisibility(ctx context.Context, in *sqs.ChangeMessageVisibilityInput,
+		opts ...func(*sqs.Options)) (*sqs.ChangeMessageVisibilityOutput, error)
 }
 
 // Objects is what garam does with the bucket, over the S3 adapter there
@@ -49,7 +53,10 @@ type Config struct {
 	// Hidden is how long a taken email is hidden from others, and Wait
 	// how long a take waits for one.
 	Hidden, Wait time.Duration
-	Logger       *slog.Logger
+	// Unfit counts an announcement that does not fit what is set, which
+	// stays in the queue.
+	Unfit  func()
+	Logger *slog.Logger
 }
 
 // Source implements source.Source.
@@ -65,6 +72,9 @@ func New(cfg Config) (*Source, error) {
 	// The prefix is a folder, as the store's is.
 	if cfg.Prefix != "" && !strings.HasSuffix(cfg.Prefix, "/") {
 		cfg.Prefix += "/"
+	}
+	if cfg.Unfit == nil {
+		cfg.Unfit = func() {}
 	}
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
@@ -118,15 +128,22 @@ func asks(policy string) source.Asks {
 	return source.AsksNotKnown
 }
 
-// Take implements source.Source. An announcement garam does not take is
-// deleted and logged, and ErrNone answered; one that cannot be checked
-// now comes again.
+// unfitHidden is how long an announcement that does not fit is left.
+const unfitHidden = time.Hour
+
+// Take implements source.Source. An announcement that does not fit what
+// is set is left in the queue, logged and counted, and ErrNone answered:
+// a setting written wrong loses no email. One of an object that is gone
+// is deleted, and one that cannot be checked now comes again.
 func (s *Source) Take(ctx context.Context) (source.Taken, error) {
 	out, err := s.cfg.Queue.ReceiveMessage(ctx, &sqs.ReceiveMessageInput{
 		QueueUrl:            aws.String(s.cfg.QueueURL),
 		MaxNumberOfMessages: 1,
 		VisibilityTimeout:   int32(s.cfg.Hidden / time.Second),
 		WaitTimeSeconds:     int32(s.cfg.Wait / time.Second),
+		MessageSystemAttributeNames: []types.MessageSystemAttributeName{
+			types.MessageSystemAttributeNameApproximateReceiveCount,
+		},
 	})
 	if err != nil {
 		return source.Taken{}, errorx.Wrap(err, "ses: receive", errorx.KindUnavailable)
@@ -140,26 +157,35 @@ func (s *Source) Take(ctx context.Context) (source.Taken, error) {
 		return source.Taken{}, err
 	}
 	if err != nil {
-		return source.Taken{}, s.refuse(ctx, handle, err.Error())
+		return source.Taken{}, s.unfit(ctx, handle, err.Error())
 	}
 	var r received
 	if err := json.Unmarshal([]byte(message), &r); err != nil || r.NotificationType != "Received" {
-		return source.Taken{}, s.refuse(ctx, handle, "not the announcement of a received email")
+		return source.Taken{}, s.unfit(ctx, handle, "not the announcement of a received email")
 	}
 	action := r.Receipt.Action
 	name, under := strings.CutPrefix(action.ObjectKey, s.cfg.Prefix)
 	if action.Type != "S3" || action.BucketName != s.cfg.Bucket || !under || name == "" || r.Mail.MessageID == "" {
-		return source.Taken{}, s.refuse(ctx, handle, "announces no object of the bucket and prefix set")
+		return source.Taken{}, s.unfit(ctx, handle, "announces no object of the bucket and prefix set")
 	}
 	size, err := s.cfg.Objects.Size(ctx, name)
 	if errorx.IsKind(err, errorx.KindNotFound) {
-		return source.Taken{}, s.refuse(ctx, handle, "announces an object that is gone")
+		// It was done with already: an announcement can come twice.
+		if err := s.delete(ctx, handle); err != nil {
+			return source.Taken{}, err
+		}
+		return source.Taken{}, source.ErrNone
 	}
 	if err != nil {
 		return source.Taken{}, err
 	}
+	tries, err := strconv.Atoi(out.Messages[0].Attributes[string(types.MessageSystemAttributeNameApproximateReceiveCount)])
+	if err != nil {
+		tries = 1
+	}
 	return source.Taken{
-		ID: r.Mail.MessageID, To: r.Receipt.Recipients, ReceivedAt: r.Receipt.Timestamp, Size: size,
+		Tries: tries,
+		ID:    r.Mail.MessageID, To: r.Receipt.Recipients, ReceivedAt: r.Receipt.Timestamp, Size: size,
 		Spam: r.Receipt.SpamVerdict.judged(), Virus: r.Receipt.VirusVerdict.judged(),
 		DMARC: r.Receipt.DMARCVerdict.judged(), Asks: asks(r.Receipt.DMARCPolicy),
 		// A name holds no line break, so the handle is what follows one.
@@ -167,14 +193,32 @@ func (s *Source) Take(ctx context.Context) (source.Taken, error) {
 	}, nil
 }
 
-// refuse deletes an announcement garam does not take. It names no
-// address in the log.
-func (s *Source) refuse(ctx context.Context, handle, why string) error {
-	s.cfg.Logger.WarnContext(ctx, "email announcement refused", slog.String("why", why))
-	if err := s.delete(ctx, handle); err != nil {
+// unfit leaves an announcement garam does not take. It names no address
+// in the log.
+func (s *Source) unfit(ctx context.Context, handle, why string) error {
+	s.cfg.Logger.WarnContext(ctx, "an email announcement does not fit what is set", slog.String("why", why))
+	s.cfg.Unfit()
+	if err := s.hide(ctx, handle, unfitHidden); err != nil {
 		return err
 	}
 	return source.ErrNone
+}
+
+func (s *Source) hide(ctx context.Context, handle string, after time.Duration) error {
+	_, err := s.cfg.Queue.ChangeMessageVisibility(ctx, &sqs.ChangeMessageVisibilityInput{
+		QueueUrl: aws.String(s.cfg.QueueURL), ReceiptHandle: aws.String(handle),
+		VisibilityTimeout: int32(after / time.Second),
+	})
+	if err != nil {
+		return errorx.Wrap(err, "ses: hide in the queue", errorx.KindUnavailable)
+	}
+	return nil
+}
+
+// Later implements source.Source.
+func (s *Source) Later(ctx context.Context, t source.Taken, after time.Duration) error {
+	_, handle, _ := strings.Cut(t.Receipt, "\n")
+	return s.hide(ctx, handle, after)
 }
 
 // Open implements source.Source.

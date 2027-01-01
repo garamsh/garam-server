@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"slices"
 	"strconv"
 	"sync"
 	"testing"
@@ -35,6 +36,7 @@ type queue struct {
 type message struct {
 	body, handle string
 	until        time.Time
+	received     int
 }
 
 func (q *queue) put(body string) {
@@ -52,7 +54,13 @@ func (q *queue) ReceiveMessage(_ context.Context, in *sqs.ReceiveMessageInput, _
 			continue
 		}
 		m.until = q.now.Add(time.Duration(in.VisibilityTimeout) * time.Second)
-		return &sqs.ReceiveMessageOutput{Messages: []types.Message{{Body: aws.String(m.body), ReceiptHandle: aws.String(m.handle)}}}, nil
+		m.received++
+		out := types.Message{Body: aws.String(m.body), ReceiptHandle: aws.String(m.handle)}
+		// The service answers an attribute only where it is asked for.
+		if slices.Contains(in.MessageSystemAttributeNames, types.MessageSystemAttributeNameApproximateReceiveCount) {
+			out.Attributes = map[string]string{"ApproximateReceiveCount": strconv.Itoa(m.received)}
+		}
+		return &sqs.ReceiveMessageOutput{Messages: []types.Message{out}}, nil
 	}
 	return &sqs.ReceiveMessageOutput{}, nil
 }
@@ -67,6 +75,18 @@ func (q *queue) DeleteMessage(_ context.Context, in *sqs.DeleteMessageInput, _ .
 		}
 	}
 	return &sqs.DeleteMessageOutput{}, nil
+}
+
+func (q *queue) ChangeMessageVisibility(_ context.Context, in *sqs.ChangeMessageVisibilityInput,
+	_ ...func(*sqs.Options)) (*sqs.ChangeMessageVisibilityOutput, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for _, m := range q.messages {
+		if m.handle == aws.ToString(in.ReceiptHandle) {
+			m.until = q.now.Add(time.Duration(in.VisibilityTimeout) * time.Second)
+		}
+	}
+	return &sqs.ChangeMessageVisibilityOutput{}, nil
 }
 
 // unsigned stands for the check of a signature, which is package sns's
@@ -121,6 +141,7 @@ type service struct {
 	objects objects
 	signed  *unsigned
 	source  *ses.Source
+	unfit   int
 }
 
 func newService(t *testing.T) *service {
@@ -130,6 +151,7 @@ func newService(t *testing.T) *service {
 	s.source, err = ses.New(ses.Config{
 		Queue: s.queue, QueueURL: "https://queue.test/1", Objects: s.objects, Announcements: s.signed,
 		Bucket: bucket, Prefix: prefix, Hidden: time.Minute, Logger: slog.New(slog.DiscardHandler),
+		Unfit: func() { s.unfit++ },
 	})
 	require.NoError(t, err)
 	return s
@@ -172,11 +194,12 @@ func TestSource_KeepsTheContract(t *testing.T) {
 				s.publish(t, true, announce(taken, bucket, prefix+taken.ID))
 			},
 			Elapse: func() { s.queue.now = s.queue.now.Add(time.Minute) },
+			Pass:   func(d time.Duration) { s.queue.now = s.queue.now.Add(d) },
 		}
 	})
 }
 
-func TestSource_DeletesAnAnnouncementItDoesNotTake(t *testing.T) {
+func TestSource_LeavesAnAnnouncementThatDoesNotFitWhatIsSet(t *testing.T) {
 	ctx := context.Background()
 	email := source.Taken{ID: "one", To: []string{"a@mail.acme.test"}, ReceivedAt: time.Now()}
 	setup := announce(email, bucket, prefix+"one")
@@ -185,11 +208,10 @@ func TestSource_DeletesAnAnnouncementItDoesNotTake(t *testing.T) {
 		signed    bool
 		announced map[string]any
 	}{
-		"not the service's":         {false, announce(email, bucket, prefix+"one")},
-		"of another bucket":         {true, announce(email, "other", prefix+"one")},
-		"outside the prefix":        {true, announce(email, bucket, "elsewhere/one")},
-		"of no received email":      {true, setup},
-		"of an object that is gone": {true, announce(email, bucket, prefix+"gone")},
+		"not the service's":    {false, announce(email, bucket, prefix+"one")},
+		"of another bucket":    {true, announce(email, "other", prefix+"one")},
+		"outside the prefix":   {true, announce(email, bucket, "elsewhere/one")},
+		"of no received email": {true, setup},
 	} {
 		s := newService(t)
 		s.objects["one"] = []byte("raw")
@@ -198,9 +220,25 @@ func TestSource_DeletesAnAnnouncementItDoesNotTake(t *testing.T) {
 		_, err := s.source.Take(ctx)
 
 		assert.ErrorIs(t, err, source.ErrNone, name)
-		assert.Empty(t, s.queue.messages, name)
+		assert.Len(t, s.queue.messages, 1, name)
+		assert.Equal(t, 1, s.unfit, name)
 		assert.Contains(t, s.objects, "one", name)
+		s.queue.now = s.queue.now.Add(time.Minute)
+		_, err = s.source.Take(ctx)
+		assert.ErrorIs(t, err, source.ErrNone, name)
+		assert.Equal(t, 1, s.unfit, "left for an hour: %s", name)
 	}
+}
+
+func TestSource_DeletesTheAnnouncementOfAnObjectThatIsGone(t *testing.T) {
+	s := newService(t)
+	s.publish(t, true, announce(source.Taken{ID: "one"}, bucket, prefix+"gone"))
+
+	_, err := s.source.Take(context.Background())
+
+	assert.ErrorIs(t, err, source.ErrNone)
+	assert.Empty(t, s.queue.messages)
+	assert.Zero(t, s.unfit)
 }
 
 func TestSource_AnAnnouncementThatCannotBeCheckedNowComesAgain(t *testing.T) {

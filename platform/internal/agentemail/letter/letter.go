@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/emersion/go-message"
 	"github.com/emersion/go-message/charset"
@@ -54,8 +55,11 @@ type Letter struct {
 	// its end.
 	Cut bool
 
-	// fields counts the header fields a signature has to cover, by name.
+	// fields counts the fields of the whole header by name, in lower
+	// case, whatever was cut or skipped of it.
 	fields map[string]int
+	// partial says that the header was not read whole.
+	partial bool
 }
 
 // ErrUnreadable says that the bytes are not an email.
@@ -63,7 +67,13 @@ var ErrUnreadable = errorx.New(errorx.KindInvalidArgument, "not a readable email
 
 // covered are the header fields that are kept with whether a signature
 // covers them (ADR-0476 decision 9).
-var covered = []string{"from", "references", "in-reply-to", "to", "cc", "reply-to"}
+var covered = []string{"from", "subject", "references", "in-reply-to", "to", "cc", "reply-to"}
+
+// once are the fields garam reads or shows. A mail program reads the top
+// one of a name and a signature check the lowest, so an email with two of
+// any is from nobody.
+var once = []string{"from", "subject", "message-id", "date", "content-type", "content-transfer-encoding",
+	"mime-version", "to", "cc", "reply-to", "in-reply-to", "references"}
 
 var messageID = regexp.MustCompile(`<([^<>\s]+)>`)
 
@@ -71,23 +81,23 @@ var messageID = regexp.MustCompile(`<([^<>\s]+)>`)
 func Read(raw []byte) (Letter, error) {
 	var out Letter
 	head, body := split(raw)
+	out.fields = count(head)
 	if len(head) > MaxHeaders {
-		head, out.Cut = wholeFields(head[:MaxHeaders]), true
+		head, out.partial = wholeFields(head[:MaxHeaders]), true
 	}
+	head, skipped := sound(head)
+	out.partial = out.partial || skipped
+	out.Cut = out.partial
 	h, err := textproto.ReadHeader(bufio.NewReader(bytes.NewReader(append(slices.Clip(head), "\r\n\r\n"...))))
 	if err != nil || h.Len() == 0 {
 		return Letter{}, ErrUnreadable
-	}
-	out.fields = map[string]int{}
-	for _, name := range covered {
-		out.fields[name] = h.FieldsByKey(name).Len()
 	}
 	header := message.Header{Header: h}
 	out.From = addresses(header, "From")
 	out.To = addresses(header, "To")
 	out.Cc = addresses(header, "Cc")
 	out.ReplyTo = addresses(header, "Reply-To")
-	out.Subject = text(header, "Subject")
+	out.Subject = line(text(header, "Subject"))
 	if ids := ids(header.Get("Message-Id")); len(ids) > 0 {
 		out.MessageID = ids[0]
 	}
@@ -120,6 +130,46 @@ func split(raw []byte) (head, body []byte) {
 		i += end + 1
 	}
 	return bytes.TrimRight(raw, "\r\n"), nil
+}
+
+// count answers how many fields of each name a header block has.
+func count(head []byte) map[string]int {
+	out := map[string]int{}
+	for one := range bytes.SplitSeq(head, []byte("\n")) {
+		if len(one) == 0 || one[0] == ' ' || one[0] == '\t' {
+			continue
+		}
+		if name, _, found := bytes.Cut(one, []byte(":")); found {
+			out[strings.ToLower(string(bytes.TrimSpace(name)))]++
+		}
+	}
+	return out
+}
+
+// sound drops the fields of a header block that no header can hold, so
+// that one bad line does not cost the email, and says whether it did.
+func sound(head []byte) (out []byte, skipped bool) {
+	keeping := false
+	for _, one := range bytes.SplitAfter(head, []byte("\n")) {
+		if len(one) == 0 {
+			continue
+		}
+		if one[0] != ' ' && one[0] != '\t' {
+			name, _, found := bytes.Cut(one, []byte(":"))
+			keeping = found && fieldName(bytes.TrimRight(name, " \t"))
+		}
+		if !keeping {
+			skipped = true
+			continue
+		}
+		out = append(out, one...)
+	}
+	return bytes.TrimRight(out, "\r\n"), skipped
+}
+
+// fieldName says whether name is printable ASCII with no space.
+func fieldName(name []byte) bool {
+	return len(name) > 0 && !slices.ContainsFunc(name, func(c byte) bool { return c <= ' ' || c > '~' })
 }
 
 // wholeFields drops the field that head breaks off in.
@@ -206,16 +256,24 @@ func (w *walker) leaf(header message.Header, kind string, params map[string]stri
 			}
 		}
 	}
+	// A text is read no further than it can be kept.
+	if isText {
+		bound := int64(MaxText + 1)
+		if kind == "text/html" {
+			bound = maxHTML + 1
+		}
+		body = io.LimitReader(body, bound)
+	}
 	content, err := io.ReadAll(body)
 	if err != nil {
 		w.out.Cut = true
 	}
 	switch {
 	case !isText:
-		if name = clean(name); name == "" {
+		if name = line(name); name == "" {
 			name = "attachment"
 		}
-		w.out.Attachments = append(w.out.Attachments, Attachment{Name: name, Type: clean(kind), Content: content})
+		w.out.Attachments = append(w.out.Attachments, Attachment{Name: name, Type: line(kind), Content: content})
 	case kind == "text/plain":
 		if w.plain.Len() > 0 {
 			w.plain.WriteByte('\n')
@@ -233,6 +291,21 @@ func (w *walker) leaf(header message.Header, kind string, params map[string]stri
 // clean is s as text that can be kept.
 func clean(s string) string {
 	return strings.TrimSpace(strings.ReplaceAll(strings.ToValidUTF8(s, "�"), "\x00", ""))
+}
+
+// line is s as one line that is shown as it is written: a control
+// character is a space, and what turns the direction of writing is left
+// out.
+func line(s string) string {
+	return clean(strings.Map(func(r rune) rune {
+		switch {
+		case unicode.Is(unicode.Bidi_Control, r):
+			return -1
+		case unicode.IsControl(r) || r == '\u2028' || r == '\u2029':
+			return ' '
+		}
+		return r
+	}, s))
 }
 
 func text(h message.Header, key string) string {
@@ -255,7 +328,7 @@ func addresses(h message.Header, key string) []Address {
 			continue
 		}
 		for _, a := range list {
-			out = append(out, Address{Name: clean(a.Name), Address: clean(a.Address)})
+			out = append(out, Address{Name: line(a.Name), Address: line(a.Address)})
 		}
 	}
 	return out
@@ -264,7 +337,7 @@ func addresses(h message.Header, key string) []Address {
 func ids(field string) []string {
 	var out []string
 	for _, m := range messageID.FindAllStringSubmatch(field, -1) {
-		out = append(out, clean(m[1]))
+		out = append(out, line(m[1]))
 	}
 	return out
 }

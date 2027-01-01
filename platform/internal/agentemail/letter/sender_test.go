@@ -64,7 +64,7 @@ func TestSender_IsKnownByASignatureOfItsDomainOrTheOrganizationalOne(t *testing.
 		got := check(t, s.sign(t, domain, written, time.Time{}), s.lookup)
 
 		assert.True(t, got.Known, domain)
-		assert.Equal(t, map[string]bool{"from": true, "to": true, "references": true}, got.Covers, domain)
+		assert.Equal(t, map[string]bool{"from": true, "subject": true, "to": true, "references": true}, got.Covers, domain)
 	}
 }
 
@@ -85,6 +85,16 @@ func TestSender_IsNotKnown(t *testing.T) {
 		// may still show it.
 		"with a second From that does not parse": []byte("From: <<\r\n" + good),
 		"with two addresses in From":             s.sign(t, "acme.test", strings.Replace(written, "test>", "test>, eve@evil.test", 1), time.Time{}),
+		// The signed From lies past the cut, and another stands above it.
+		"with a From of another past a header too large": []byte("From: boss@acme.test\r\n" +
+			strings.Repeat("X-Pad: "+strings.Repeat("a", 900)+"\r\n", 300) + good),
+		"with a header too large":             []byte(strings.Repeat("X-Pad: "+strings.Repeat("a", 900)+"\r\n", 300) + good),
+		"with a subject put above the signed": []byte("Subject: pay account 99 today\r\n" + good),
+		"with a body type put above":          []byte("Content-Type: multipart/mixed; boundary=b\r\nContent-Type: text/plain\r\n" + good),
+		"with a second Message-ID":            []byte("Message-ID: <a@b>\r\nMessage-ID: <c@d>\r\n" + good),
+		"with a second Date":                  []byte("Date: x\r\nDate: y\r\n" + good),
+		"with a line no header can hold":      []byte("no colon here\r\n" + good),
+		"with a second References":            []byte("References: <two@evil.test>\r\n" + good),
 	} {
 		got := check(t, raw, s.lookup)
 
@@ -107,12 +117,12 @@ func TestSender_AFieldAddedAfterTheSignatureIsNotCovered(t *testing.T) {
 	raw := s.sign(t, "acme.test", written, time.Time{})
 	// A check takes the lowest field of a name, so one added above the
 	// signed one leaves the signature holding.
-	added := append([]byte("References: <two@evil.test>\r\nCc: eve@evil.test\r\n"), raw...)
+	added := append([]byte("Cc: eve@evil.test\r\n"), raw...)
 
 	got := check(t, added, s.lookup)
 
 	assert.True(t, got.Known)
-	assert.Equal(t, map[string]bool{"from": true, "to": true}, got.Covers)
+	assert.Equal(t, map[string]bool{"from": true, "subject": true, "to": true, "references": true}, got.Covers)
 }
 
 func TestSender_AKeyThatCannotBeReadNowIsTriedLater(t *testing.T) {
@@ -125,4 +135,25 @@ func TestSender_AKeyThatCannotBeReadNowIsTriedLater(t *testing.T) {
 
 	assert.False(t, got.Known)
 	assert.True(t, got.Later)
+}
+
+func TestSender_AKeyOfADomainThatOnlyTriesDKIMOutMakesNobodyKnown(t *testing.T) {
+	s := newSigner(t)
+	raw := s.sign(t, "acme.test", written, time.Time{})
+
+	got := check(t, raw, func(string) ([]string, error) { return []string{s.txt + "; t=s:y"}, nil })
+
+	assert.False(t, got.Known)
+}
+
+func TestSender_AsksNoKeyOfAnotherDomain(t *testing.T) {
+	s := newSigner(t)
+	var asked []string
+
+	check(t, s.sign(t, "evil.test", written, time.Time{}), func(name string) ([]string, error) {
+		asked = append(asked, name)
+		return []string{s.txt}, nil
+	})
+
+	assert.Empty(t, asked)
 }

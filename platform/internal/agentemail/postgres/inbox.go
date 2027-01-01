@@ -20,6 +20,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/agentemail/letter"
 	"github.com/garamsh/garam-server/platform/internal/agentemail/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/blob"
+	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/sealedtext"
 	"github.com/garamsh/garam/lib/cowork"
@@ -30,6 +31,17 @@ import (
 // strayKept is how long a stored piece waits for its email to be written
 // before it is deleted.
 const strayKept = time.Hour
+
+const (
+	// textKeptWhenFull is what is kept of a text once email's share of
+	// the storage is taken.
+	textKeptWhenFull = 64 << 10
+	// unreadRows is the most rows of email that could not be read one
+	// Inbox holds.
+	unreadRows = 20
+	// failureKept is past how long a source keeps an email.
+	failureKept = 14 * 24 * time.Hour
+)
 
 // Inbox implements agentemail.Inbound.
 type Inbox struct {
@@ -101,7 +113,7 @@ func (s *Inbox) Recipient(ctx context.Context, address string, received time.Tim
 				return err
 			}
 			out = agentemail.Recipient{Org: org, Bot: m.bot, AddressID: holder.AddressID.Bytes, Address: address,
-				Responsible: responsible, Held: state != agentemail.StateConnected}
+				Responsible: responsible, Held: state == agentemail.StateStopped}
 			had = true
 			return nil
 		})
@@ -174,14 +186,26 @@ func (s *Inbox) Taken(ctx context.Context, sourceID string, to agentemail.Recipi
 }
 
 // Since implements agentemail.Inbound.
-func (s *Inbox) Since(ctx context.Context, to agentemail.Recipient, from time.Time) (int, int, error) {
+func (s *Inbox) Since(ctx context.Context, sourceID string, to agentemail.Recipient, from time.Time) (int, int, error) {
 	n, err := db.New(s.pool).ReceivedSince(ctx, db.ReceivedSinceParams{
-		AddressID: id(to.AddressID), OrgGrn: to.Org.String(), Since: at(from),
+		AddressID: id(to.AddressID), OrgGrn: to.Org.String(), SourceID: sourceID, Since: at(from),
 	})
 	if err != nil {
 		return 0, 0, errorx.Wrap(err, "count the email that came", errorx.KindUnavailable)
 	}
 	return int(n.OfAddress), int(n.OfOrg), nil
+}
+
+// Tried implements agentemail.Inbound.
+func (s *Inbox) Tried(ctx context.Context, sourceID string, to agentemail.Recipient, tried time.Time) error {
+	err := db.New(s.pool).NoteTried(ctx, db.NoteTriedParams{
+		SourceID: sourceID, AddressID: id(to.AddressID), OrgGrn: to.Org.String(), BotGrn: to.Bot.String(),
+		TriedAt: at(tried),
+	})
+	if err != nil {
+		return errorx.Wrap(err, "note a take", errorx.KindUnavailable)
+	}
+	return nil
 }
 
 // said is what an email says and to whom, which is sealed whole.
@@ -215,10 +239,10 @@ func pieceName(email uuid.UUID, number, piece int) string {
 	return "email/" + email.String() + "/" + strconv.Itoa(number) + "/" + strconv.Itoa(piece)
 }
 
-// AttachmentBytes is what an organization's stored attachments take, which
-// its storage counts with its files.
-func (s *Inbox) AttachmentBytes(ctx context.Context, org grn.GRN) (int64, error) {
-	n, err := db.New(s.pool).AttachmentBytes(ctx, org.String())
+// Bytes is what an organization's email takes, which its storage counts
+// with its files.
+func (s *Inbox) Bytes(ctx context.Context, org grn.GRN) (int64, error) {
+	n, err := db.New(s.pool).EmailBytes(ctx, org.String())
 	if err != nil {
 		return 0, errorx.Wrap(err, "read what email takes", errorx.KindUnavailable)
 	}
@@ -228,7 +252,7 @@ func (s *Inbox) AttachmentBytes(ctx context.Context, org grn.GRN) (int64, error)
 // room says whether the organization has room for size more bytes of
 // email.
 func (s *Inbox) room(ctx context.Context, org grn.GRN, size int64) (bool, error) {
-	email, err := s.AttachmentBytes(ctx, org)
+	email, err := s.Bytes(ctx, org)
 	if err != nil {
 		return false, err
 	}
@@ -265,10 +289,34 @@ func (s *Inbox) ClearObjects(ctx context.Context) error {
 	}
 }
 
+// ForgetOldFailures drops the counts of email the source no longer has.
+func (s *Inbox) ForgetOldFailures(ctx context.Context, now time.Time) error {
+	if err := db.New(s.pool).ForgetOldFailures(ctx, at(now.Add(-failureKept))); err != nil {
+		return errorx.Wrap(err, "forget old failures", errorx.KindUnavailable)
+	}
+	return nil
+}
+
 // Retry has every email that was set aside tried again, and answers how
-// many there were (ADR-0476 decision 8). Its Inbox row goes as it is read.
+// many there were (ADR-0476 decision 8). Their Inbox rows go with it: one
+// that the source no longer has would say for good that it is not read.
 func (s *Inbox) Retry(ctx context.Context) (int64, error) {
-	n, err := db.New(s.pool).RetrySetAside(ctx)
+	var n int64
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		rows, err := q.RetrySetAside(ctx)
+		if err != nil {
+			return err
+		}
+		n = int64(len(rows))
+		for _, row := range rows {
+			of := unreadID(row.SourceID, agentemail.Recipient{AddressID: row.AddressID.Bytes})
+			if err := q.DeleteUnreadRows(ctx, db.DeleteUnreadRowsParams{OrgGrn: row.OrgGrn, OfID: id(of)}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 	if err != nil {
 		return 0, errorx.Wrap(err, "retry what was set aside", errorx.KindUnavailable)
 	}
@@ -316,29 +364,35 @@ func (s *Inbox) put(ctx context.Context, org grn.GRN, email uuid.UUID, all []let
 // Keep implements agentemail.Inbound.
 func (s *Inbox) Keep(ctx context.Context, to agentemail.Recipient, a agentemail.Arrival) error {
 	email := uuid.New()
-	l := a.Letter
+	l := &a.Letter
+	// A spam's attachments are not kept (garam ADR-0482 decision 11).
+	dropped := a.Spam && len(l.Attachments) > 0
 	var size int64
 	for _, one := range l.Attachments {
-		size += int64(len(one.Content))
+		if !dropped {
+			size += int64(len(one.Content))
+		}
 	}
-	dropped := false
 	var files []stored
 	var objects []string
-	if len(l.Attachments) > 0 {
-		room := false
-		var err error
-		if s.files != nil {
-			if room, err = s.room(ctx, to.Org, size); err != nil {
-				return err
-			}
+	attached := len(l.Attachments) > 0 && !dropped
+	if attached || len(l.Text) > textKeptWhenFull {
+		room, err := s.room(ctx, to.Org, size+int64(len(l.Text)))
+		if err != nil {
+			return err
 		}
-		if dropped = !room; !dropped {
-			if files, objects, err = s.put(ctx, to.Org, email, l.Attachments); err != nil {
-				return err
+		if !room && len(l.Text) > textKeptWhenFull {
+			l.Text, l.Cut = strings.ToValidUTF8(l.Text[:textKeptWhenFull], ""), true
+		}
+		if attached {
+			if dropped = !room || s.files == nil; !dropped {
+				if files, objects, err = s.put(ctx, to.Org, email, l.Attachments); err != nil {
+					return err
+				}
 			}
 		}
 	}
-	return s.keys.WithSpaceKeys(ctx, "keep an email that came", func(tx pgx.Tx, keys seal.Keys) error {
+	err := s.keys.WithSpaceKeys(ctx, "keep an email that came", func(tx pgx.Tx, keys seal.Keys) error {
 		m := mailbox{q: db.New(tx), tx: tx, keys: keys, org: to.Org, bot: to.Bot}
 		if err := m.q.HoldMailboxes(ctx, to.Org.String()); err != nil {
 			return err
@@ -350,6 +404,7 @@ func (s *Inbox) Keep(ctx context.Context, to agentemail.Recipient, a agentemail.
 		}
 		return m.keep(ctx, email, to, a, dropped, files, objects)
 	})
+	return pgxerr.Classify(err, "keep an email that came", nil, nil)
 }
 
 func (m mailbox) keep(ctx context.Context, email uuid.UUID, to agentemail.Recipient, a agentemail.Arrival,
@@ -373,9 +428,12 @@ func (m mailbox) keep(ctx context.Context, email uuid.UUID, to agentemail.Recipi
 			return err
 		}
 	}
-	thread, err := m.thread(ctx, digestKey, sender, a)
-	if err != nil {
-		return err
+	// A held email is in no thread, and changes nothing of one.
+	var thread uuid.UUID
+	if !to.Held {
+		if thread, err = m.thread(ctx, digestKey, sender, a); err != nil {
+			return err
+		}
 	}
 	content := said{From: l.From, To: l.To, Cc: l.Cc, ReplyTo: l.ReplyTo, Subject: l.Subject, Text: l.Text,
 		MessageID: l.MessageID, InReplyTo: l.InReplyTo, References: l.References, Covers: a.Covers}
@@ -391,11 +449,13 @@ func (m mailbox) keep(ctx context.Context, email uuid.UUID, to agentemail.Recipi
 		return err
 	}
 	if err := m.q.InsertEmail(ctx, db.InsertEmailParams{
-		ID: id(email), OrgGrn: m.org.String(), BotGrn: m.bot.String(), ThreadID: id(thread),
+		ID: id(email), OrgGrn: m.org.String(), BotGrn: m.bot.String(),
+		ThreadID:  pgtype.UUID{Bytes: thread, Valid: !to.Held},
 		AddressID: id(to.AddressID), SourceID: a.SourceID, ReceivedAt: at(a.ReceivedAt), Size: a.Size,
 		Attachments: int32(len(l.Attachments)), Spam: a.Spam, Virus: a.Virus, SenderKnown: a.SenderKnown,
 		Automatic: l.Automatic, Cut: l.Cut, AttachmentsDropped: dropped, Repeated: repeated, Held: to.Held,
 		MessageDigest: messageDigest, ContentSealed: sealed, KeyVersion: version,
+		KeptAt: at(a.KeptAt), VirusChecked: a.VirusChecked, SubjectSigned: a.Covers["subject"],
 	}); err != nil {
 		return err
 	}
@@ -420,11 +480,16 @@ func (m mailbox) keep(ctx context.Context, email uuid.UUID, to agentemail.Recipi
 	if err := m.forget(ctx, a.SourceID, to); err != nil {
 		return err
 	}
-	if to.Held {
+	// Spam tells nobody (garam ADR-0482 decision 11).
+	if to.Held || a.Spam {
 		return nil
 	}
+	rowOwners, err := m.owners(ctx)
+	if err != nil {
+		return err
+	}
 	link := m.bot.String() + "/email-thread/" + thread.String()
-	for _, owner := range owners(to) {
+	for _, owner := range rowOwners {
 		if err := m.q.InsertEmailRow(ctx, db.InsertEmailRowParams{
 			OwnerGrn: owner, OrgGrn: m.org.String(), Link: link, ThreadID: id(thread), OfID: id(email),
 		}); err != nil {
@@ -435,13 +500,23 @@ func (m mailbox) keep(ctx context.Context, email uuid.UUID, to agentemail.Recipi
 }
 
 // owners are whose Inbox has a row of an email: the bot and who is
-// responsible for it.
-func owners(to agentemail.Recipient) []string {
-	out := []string{to.Bot.String()}
-	if !to.Responsible.IsZero() {
-		out = append(out, to.Responsible.String())
+// responsible for it. That is read as the email is kept: checking and
+// storing take time, in which the person may have left.
+func (m mailbox) owners(ctx context.Context) ([]string, error) {
+	out := []string{m.bot.String()}
+	reg, err := m.registration(ctx, true)
+	if err != nil {
+		return nil, err
 	}
-	return out
+	person, err := m.responsible(ctx, reg)
+	if err != nil || person.IsZero() {
+		return out, err
+	}
+	active, err := m.activeMember(ctx, person)
+	if err != nil || !active {
+		return out, err
+	}
+	return append(out, person.String()), nil
 }
 
 // thread is the one the email joins: that of the first ID it names that is
@@ -547,7 +622,7 @@ func (s *Inbox) Failed(ctx context.Context, sourceID string, to agentemail.Recip
 		}
 		return q.InsertUnreadRow(ctx, db.InsertUnreadRowParams{
 			OwnerGrn: to.Responsible.String(), OrgGrn: to.Org.String(), Link: to.Bot.String(),
-			OfID: id(unreadID(sourceID, to)),
+			OfID: id(unreadID(sourceID, to)), Most: unreadRows,
 		})
 	})
 	if err != nil {

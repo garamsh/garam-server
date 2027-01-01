@@ -137,3 +137,22 @@ func TestRead_RefusesWhatIsNoEmail(t *testing.T) {
 		assert.ErrorIs(t, err, letter.ErrUnreadable, "%q", raw)
 	}
 }
+
+func TestRead_ALineNoHeaderCanHoldDoesNotCostTheEmail(t *testing.T) {
+	got, err := letter.Read([]byte("no colon here\r\n continued\r\nBad Name: x\r\nSubject: hi\r\n\r\nbody\r\n"))
+
+	require.NoError(t, err)
+	assert.Equal(t, "hi", got.Subject)
+	assert.Equal(t, "body", got.Text)
+	assert.True(t, got.Cut)
+}
+
+func TestRead_ANameOrSubjectIsOneLineReadAsItIsWritten(t *testing.T) {
+	got, err := letter.Read([]byte("From: =?utf-8?b?YQ0KVG86IHjigK4=?= <a@b.test>\r\n" +
+		"Subject: =?utf-8?q?pay=E2=80=AE=09now=0A!?=\r\n\r\nbody\r\n"))
+
+	require.NoError(t, err)
+	require.Len(t, got.From, 1)
+	assert.Equal(t, "a  To: x", got.From[0].Name)
+	assert.Equal(t, "pay now !", got.Subject)
+}

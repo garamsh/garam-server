@@ -238,13 +238,25 @@ SELECT EXISTS (SELECT 1 FROM emails WHERE source_id = $1 AND address_id = $2);
 -- name: EmailSetAside :one
 SELECT EXISTS (SELECT 1 FROM email_take_failures WHERE source_id = $1 AND address_id = $2 AND set_aside_at IS NOT NULL);
 
+-- What is counted by an hour's bounds: what was kept, and what was worked
+-- on and is not, but the email asked about.
 -- name: ReceivedSince :one
-SELECT count(*) FILTER (WHERE address_id = @address_id)::integer AS of_address, count(*)::integer AS of_org
-FROM emails WHERE org_grn = @org_grn AND received_at >= @since;
+SELECT
+    ((SELECT count(*) FROM emails e WHERE e.org_grn = @org_grn AND e.address_id = @address_id AND e.kept_at >= @since)
+    + (SELECT count(*) FROM email_take_failures f WHERE f.org_grn = @org_grn AND f.address_id = @address_id
+        AND f.tried_at >= @since AND f.source_id <> @source_id))::integer AS of_address,
+    ((SELECT count(*) FROM emails k WHERE k.org_grn = @org_grn AND k.kept_at >= @since)
+    + (SELECT count(*) FROM email_take_failures t WHERE t.org_grn = @org_grn AND t.tried_at >= @since
+        AND NOT (t.source_id = @source_id AND t.address_id = @address_id)))::integer AS of_org;
+
+-- name: NoteTried :exec
+INSERT INTO email_take_failures (source_id, address_id, org_grn, bot_grn, attempts, tried_at)
+VALUES (@source_id, @address_id, @org_grn, @bot_grn, 0, @tried_at)
+ON CONFLICT (source_id, address_id) DO UPDATE SET tried_at = excluded.tried_at;
 
 -- name: CountFailure :one
-INSERT INTO email_take_failures (source_id, address_id, org_grn, bot_grn, attempts, set_aside_at)
-VALUES (@source_id, @address_id, @org_grn, @bot_grn, 1, CASE WHEN @bound::integer <= 1 THEN now() END)
+INSERT INTO email_take_failures (source_id, address_id, org_grn, bot_grn, attempts, tried_at, set_aside_at)
+VALUES (@source_id, @address_id, @org_grn, @bot_grn, 1, now(), CASE WHEN @bound::integer <= 1 THEN now() END)
 ON CONFLICT (source_id, address_id) DO UPDATE SET attempts = email_take_failures.attempts + 1,
     set_aside_at = CASE WHEN email_take_failures.attempts + 1 >= @bound THEN now() END
 RETURNING (set_aside_at IS NOT NULL)::boolean AS set_aside;
@@ -252,11 +264,19 @@ RETURNING (set_aside_at IS NOT NULL)::boolean AS set_aside;
 -- name: ForgetFailures :exec
 DELETE FROM email_take_failures WHERE source_id = $1 AND address_id = $2;
 
--- name: RetrySetAside :execrows
-DELETE FROM email_take_failures WHERE set_aside_at IS NOT NULL;
+-- name: RetrySetAside :many
+DELETE FROM email_take_failures WHERE set_aside_at IS NOT NULL RETURNING source_id, address_id, org_grn;
 
--- name: AttachmentBytes :one
-SELECT coalesce(sum(size), 0)::bigint FROM email_attachments WHERE org_grn = $1;
+-- A source keeps an email 14 days at the most, so an older count is of
+-- one that is gone.
+-- name: ForgetOldFailures :exec
+DELETE FROM email_take_failures WHERE tried_at < @before;
+
+-- What an organization's email takes of its storage: its attachments and
+-- its sealed text.
+-- name: EmailBytes :one
+SELECT ((SELECT coalesce(sum(size), 0) FROM email_attachments a WHERE a.org_grn = @org_grn)
+    + (SELECT coalesce(sum(octet_length(content_sealed)), 0) FROM emails e WHERE e.org_grn = @org_grn))::bigint;
 
 -- name: KeepThreadID :exec
 INSERT INTO email_thread_ids (org_grn, bot_grn, id_digest, thread_id) VALUES ($1, $2, $3, $4)
@@ -279,13 +299,13 @@ UPDATE email_threads SET last_at = greatest(last_at, @at) WHERE id = @id;
 INSERT INTO email_thread_parties (org_grn, thread_id, address_digest) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING;
 
 -- name: MessageSeen :one
-SELECT EXISTS (SELECT 1 FROM emails WHERE org_grn = $1 AND bot_grn = $2 AND message_digest = $3);
+SELECT EXISTS (SELECT 1 FROM emails WHERE org_grn = $1 AND bot_grn = $2 AND message_digest = $3 AND sender_known);
 
 -- name: InsertEmail :exec
 INSERT INTO emails (id, org_grn, bot_grn, thread_id, address_id, source_id, received_at, size, attachments,
     spam, virus, sender_known, automatic, cut, attachments_dropped, repeated, held, message_digest,
-    content_sealed, key_version)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20);
+    content_sealed, key_version, kept_at, virus_checked, subject_signed)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23);
 
 -- name: InsertAttachment :exec
 INSERT INTO email_attachments (email_id, number, org_grn, size, file_key_sealed, key_version)
@@ -295,9 +315,13 @@ VALUES ($1, $2, $3, $4, $5, $6);
 INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, thread_id, of_type, of_id)
 VALUES ($1, $2, 'mail', $3, $4, 'email', $5) ON CONFLICT DO NOTHING;
 
+-- An owner has at most @most rows of email that could not be read.
 -- name: InsertUnreadRow :exec
 INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
-VALUES ($1, $2, 'mail', $3, 'unread', $4) ON CONFLICT DO NOTHING;
+SELECT @owner_grn, @org_grn, 'mail', @link, 'unread', @of_id
+WHERE (SELECT count(*) FROM inbox_rows r
+       WHERE r.owner_grn = @owner_grn AND r.org_grn = @org_grn AND r.of_type = 'unread') < @most::integer
+ON CONFLICT DO NOTHING;
 
 -- name: DeleteUnreadRows :exec
 DELETE FROM inbox_rows WHERE org_grn = $1 AND of_type = 'unread' AND of_id = $2;

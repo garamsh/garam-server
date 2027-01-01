@@ -77,17 +77,6 @@ func (q *Queries) AddressByDigest(ctx context.Context, arg AddressByDigestParams
 	return id, err
 }
 
-const attachmentBytes = `-- name: AttachmentBytes :one
-SELECT coalesce(sum(size), 0)::bigint FROM email_attachments WHERE org_grn = $1
-`
-
-func (q *Queries) AttachmentBytes(ctx context.Context, orgGrn string) (int64, error) {
-	row := q.db.QueryRow(ctx, attachmentBytes, orgGrn)
-	var column_1 int64
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const botsOnDomain = `-- name: BotsOnDomain :many
 SELECT DISTINCT h.bot_grn FROM email_address_holders h
 JOIN email_addresses a ON a.id = h.address_id
@@ -179,8 +168,8 @@ func (q *Queries) CountAllPending(ctx context.Context) (int64, error) {
 }
 
 const countFailure = `-- name: CountFailure :one
-INSERT INTO email_take_failures (source_id, address_id, org_grn, bot_grn, attempts, set_aside_at)
-VALUES ($1, $2, $3, $4, 1, CASE WHEN $5::integer <= 1 THEN now() END)
+INSERT INTO email_take_failures (source_id, address_id, org_grn, bot_grn, attempts, tried_at, set_aside_at)
+VALUES ($1, $2, $3, $4, 1, now(), CASE WHEN $5::integer <= 1 THEN now() END)
 ON CONFLICT (source_id, address_id) DO UPDATE SET attempts = email_take_failures.attempts + 1,
     set_aside_at = CASE WHEN email_take_failures.attempts + 1 >= $5 THEN now() END
 RETURNING (set_aside_at IS NOT NULL)::boolean AS set_aside
@@ -341,6 +330,20 @@ func (q *Queries) DueDomains(ctx context.Context, arg DueDomainsParams) ([]Email
 	return items, nil
 }
 
+const emailBytes = `-- name: EmailBytes :one
+SELECT ((SELECT coalesce(sum(size), 0) FROM email_attachments a WHERE a.org_grn = $1)
+    + (SELECT coalesce(sum(octet_length(content_sealed)), 0) FROM emails e WHERE e.org_grn = $1))::bigint
+`
+
+// What an organization's email takes of its storage: its attachments and
+// its sealed text.
+func (q *Queries) EmailBytes(ctx context.Context, orgGrn string) (int64, error) {
+	row := q.db.QueryRow(ctx, emailBytes, orgGrn)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const emailKept = `-- name: EmailKept :one
 SELECT EXISTS (SELECT 1 FROM emails WHERE source_id = $1 AND address_id = $2)
 `
@@ -393,6 +396,17 @@ UPDATE email_domains SET made_at_service = false WHERE name = $1
 
 func (q *Queries) ForgetMade(ctx context.Context, name string) error {
 	_, err := q.db.Exec(ctx, forgetMade, name)
+	return err
+}
+
+const forgetOldFailures = `-- name: ForgetOldFailures :exec
+DELETE FROM email_take_failures WHERE tried_at < $1
+`
+
+// A source keeps an email 14 days at the most, so an older count is of
+// one that is gone.
+func (q *Queries) ForgetOldFailures(ctx context.Context, before pgtype.Timestamptz) error {
+	_, err := q.db.Exec(ctx, forgetOldFailures, before)
 	return err
 }
 
@@ -746,8 +760,8 @@ func (q *Queries) InsertDomain(ctx context.Context, arg InsertDomainParams) erro
 const insertEmail = `-- name: InsertEmail :exec
 INSERT INTO emails (id, org_grn, bot_grn, thread_id, address_id, source_id, received_at, size, attachments,
     spam, virus, sender_known, automatic, cut, attachments_dropped, repeated, held, message_digest,
-    content_sealed, key_version)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+    content_sealed, key_version, kept_at, virus_checked, subject_signed)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
 `
 
 type InsertEmailParams struct {
@@ -771,6 +785,9 @@ type InsertEmailParams struct {
 	MessageDigest      []byte
 	ContentSealed      []byte
 	KeyVersion         int32
+	KeptAt             pgtype.Timestamptz
+	VirusChecked       bool
+	SubjectSigned      bool
 }
 
 func (q *Queries) InsertEmail(ctx context.Context, arg InsertEmailParams) error {
@@ -795,6 +812,9 @@ func (q *Queries) InsertEmail(ctx context.Context, arg InsertEmailParams) error 
 		arg.MessageDigest,
 		arg.ContentSealed,
 		arg.KeyVersion,
+		arg.KeptAt,
+		arg.VirusChecked,
+		arg.SubjectSigned,
 	)
 	return err
 }
@@ -846,7 +866,10 @@ func (q *Queries) InsertThread(ctx context.Context, arg InsertThreadParams) erro
 
 const insertUnreadRow = `-- name: InsertUnreadRow :exec
 INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
-VALUES ($1, $2, 'mail', $3, 'unread', $4) ON CONFLICT DO NOTHING
+SELECT $1, $2, 'mail', $3, 'unread', $4
+WHERE (SELECT count(*) FROM inbox_rows r
+       WHERE r.owner_grn = $1 AND r.org_grn = $2 AND r.of_type = 'unread') < $5::integer
+ON CONFLICT DO NOTHING
 `
 
 type InsertUnreadRowParams struct {
@@ -854,14 +877,17 @@ type InsertUnreadRowParams struct {
 	OrgGrn   string
 	Link     string
 	OfID     pgtype.UUID
+	Most     int32
 }
 
+// An owner has at most @most rows of email that could not be read.
 func (q *Queries) InsertUnreadRow(ctx context.Context, arg InsertUnreadRowParams) error {
 	_, err := q.db.Exec(ctx, insertUnreadRow,
 		arg.OwnerGrn,
 		arg.OrgGrn,
 		arg.Link,
 		arg.OfID,
+		arg.Most,
 	)
 	return err
 }
@@ -1090,7 +1116,7 @@ func (q *Queries) MayRead(ctx context.Context, arg MayReadParams) (bool, error) 
 }
 
 const messageSeen = `-- name: MessageSeen :one
-SELECT EXISTS (SELECT 1 FROM emails WHERE org_grn = $1 AND bot_grn = $2 AND message_digest = $3)
+SELECT EXISTS (SELECT 1 FROM emails WHERE org_grn = $1 AND bot_grn = $2 AND message_digest = $3 AND sender_known)
 `
 
 type MessageSeenParams struct {
@@ -1175,6 +1201,31 @@ func (q *Queries) NameUnused(ctx context.Context, name string) (bool, error) {
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const noteTried = `-- name: NoteTried :exec
+INSERT INTO email_take_failures (source_id, address_id, org_grn, bot_grn, attempts, tried_at)
+VALUES ($1, $2, $3, $4, 0, $5)
+ON CONFLICT (source_id, address_id) DO UPDATE SET tried_at = excluded.tried_at
+`
+
+type NoteTriedParams struct {
+	SourceID  string
+	AddressID pgtype.UUID
+	OrgGrn    string
+	BotGrn    string
+	TriedAt   pgtype.Timestamptz
+}
+
+func (q *Queries) NoteTried(ctx context.Context, arg NoteTriedParams) error {
+	_, err := q.db.Exec(ctx, noteTried,
+		arg.SourceID,
+		arg.AddressID,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.TriedAt,
+	)
+	return err
 }
 
 const partyNames = `-- name: PartyNames :many
@@ -1284,14 +1335,20 @@ func (q *Queries) PressDomain(ctx context.Context, arg PressDomainParams) (int64
 }
 
 const receivedSince = `-- name: ReceivedSince :one
-SELECT count(*) FILTER (WHERE address_id = $1)::integer AS of_address, count(*)::integer AS of_org
-FROM emails WHERE org_grn = $2 AND received_at >= $3
+SELECT
+    ((SELECT count(*) FROM emails e WHERE e.org_grn = $1 AND e.address_id = $2 AND e.kept_at >= $3)
+    + (SELECT count(*) FROM email_take_failures f WHERE f.org_grn = $1 AND f.address_id = $2
+        AND f.tried_at >= $3 AND f.source_id <> $4))::integer AS of_address,
+    ((SELECT count(*) FROM emails k WHERE k.org_grn = $1 AND k.kept_at >= $3)
+    + (SELECT count(*) FROM email_take_failures t WHERE t.org_grn = $1 AND t.tried_at >= $3
+        AND NOT (t.source_id = $4 AND t.address_id = $2)))::integer AS of_org
 `
 
 type ReceivedSinceParams struct {
-	AddressID pgtype.UUID
 	OrgGrn    string
+	AddressID pgtype.UUID
 	Since     pgtype.Timestamptz
+	SourceID  string
 }
 
 type ReceivedSinceRow struct {
@@ -1299,8 +1356,15 @@ type ReceivedSinceRow struct {
 	OfOrg     int32
 }
 
+// What is counted by an hour's bounds: what was kept, and what was worked
+// on and is not, but the email asked about.
 func (q *Queries) ReceivedSince(ctx context.Context, arg ReceivedSinceParams) (ReceivedSinceRow, error) {
-	row := q.db.QueryRow(ctx, receivedSince, arg.AddressID, arg.OrgGrn, arg.Since)
+	row := q.db.QueryRow(ctx, receivedSince,
+		arg.OrgGrn,
+		arg.AddressID,
+		arg.Since,
+		arg.SourceID,
+	)
 	var i ReceivedSinceRow
 	err := row.Scan(&i.OfAddress, &i.OfOrg)
 	return i, err
@@ -1352,16 +1416,34 @@ func (q *Queries) RegistrationOf(ctx context.Context, arg RegistrationOfParams) 
 	return i, err
 }
 
-const retrySetAside = `-- name: RetrySetAside :execrows
-DELETE FROM email_take_failures WHERE set_aside_at IS NOT NULL
+const retrySetAside = `-- name: RetrySetAside :many
+DELETE FROM email_take_failures WHERE set_aside_at IS NOT NULL RETURNING source_id, address_id, org_grn
 `
 
-func (q *Queries) RetrySetAside(ctx context.Context) (int64, error) {
-	result, err := q.db.Exec(ctx, retrySetAside)
+type RetrySetAsideRow struct {
+	SourceID  string
+	AddressID pgtype.UUID
+	OrgGrn    string
+}
+
+func (q *Queries) RetrySetAside(ctx context.Context) ([]RetrySetAsideRow, error) {
+	rows, err := q.db.Query(ctx, retrySetAside)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected(), nil
+	defer rows.Close()
+	var items []RetrySetAsideRow
+	for rows.Next() {
+		var i RetrySetAsideRow
+		if err := rows.Scan(&i.SourceID, &i.AddressID, &i.OrgGrn); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setSettings = `-- name: SetSettings :exec

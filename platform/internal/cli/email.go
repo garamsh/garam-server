@@ -25,15 +25,18 @@ import (
 )
 
 const (
-	// An email taken is hidden from the other replicas this long, which
-	// is past what reading and keeping one takes.
+	// An email taken is hidden from the other takers this long, which is
+	// past what reading and keeping one takes.
 	emailHidden = 5 * time.Minute
 	emailWait   = 20 * time.Second
 	// emailIdle is how long a replica waits after a take that found none
 	// or failed.
 	emailIdle         = 5 * time.Second
 	emailClearedEvery = 10 * time.Minute
-	emailLookup       = 10 * time.Second
+	// emailLookup bounds the lookup of one signature's key.
+	emailLookup = 3 * time.Second
+	// emailTakers is how many emails a replica takes at once.
+	emailTakers = 4
 )
 
 // incomingEmailEnv is what a garam that receives bots' email sets whole.
@@ -44,7 +47,9 @@ var incomingEmailEnv = []envName{
 
 type incomingEmail struct {
 	// source is nil where this garam receives no email.
-	source         *ses.Source
+	source *ses.Source
+	// unfit counts the announcements that do not fit what is set.
+	unfit          prometheus.Counter
 	limits         agentemail.Limits
 	storagePercent int
 }
@@ -52,7 +57,10 @@ type incomingEmail struct {
 // incomingEmailSettings reads where bots' email comes from (ADR-0476
 // decision 6) and its bounds (decision 8).
 func incomingEmailSettings() (incomingEmail, error) {
-	out := incomingEmail{}
+	out := incomingEmail{unfit: prometheus.NewCounter(prometheus.CounterOpts{
+		Name: "garam_email_unfit_announcements_total",
+		Help: "Announcements of email that do not fit what is set, which stay in the queue.",
+	})}
 	var err error
 	if out.limits.PerAddress, err = positive(envEmailInAddressHourly, 200); err != nil {
 		return out, err
@@ -109,6 +117,7 @@ func incomingEmailSettings() (incomingEmail, error) {
 	out.source, err = ses.New(ses.Config{
 		Queue: queue, QueueURL: envOr(envEmailInQueueURL, ""), Objects: objects, Announcements: announcements,
 		Bucket: bucket, Prefix: prefix, Hidden: emailHidden, Wait: emailWait,
+		Unfit: out.unfit.Inc,
 	})
 	return out, err
 }
@@ -147,6 +156,9 @@ func receiveEmail(ctx context.Context, in incomingEmail, inbox *agentemailpg.Inb
 			if err := inbox.ClearObjects(ctx); err != nil && ctx.Err() == nil {
 				obs.logger.Warn("attachments of deleted email were not removed", slog.String("error", err.Error()))
 			}
+			if err := inbox.ForgetOldFailures(ctx, time.Now()); err != nil && ctx.Err() == nil {
+				obs.logger.Warn("old counts of unread email were not removed", slog.String("error", err.Error()))
+			}
 			select {
 			case <-ctx.Done():
 				return
@@ -163,24 +175,31 @@ func receiveEmail(ctx context.Context, in incomingEmail, inbox *agentemailpg.Inb
 	setAside := prometheus.NewCounter(prometheus.CounterOpts{
 		Name: "garam_email_set_aside_total", Help: "Email that could not be read and is tried no more.",
 	})
-	for _, c := range []prometheus.Collector{unaddressed, setAside} {
+	for _, c := range []prometheus.Collector{unaddressed, setAside, in.unfit} {
 		if err := obs.registry.Register(c); err != nil {
 			return errorx.Wrap(err, "register an email counter", errorx.KindInternal)
 		}
 	}
-	taker := &agentemail.Taker{
-		Source: in.source, Inbox: inbox, Limits: in.limits, Now: time.Now, Logger: obs.logger,
-		Unaddressed: unaddressed.Inc, SetAside: setAside.Inc,
-		Lookup: func(name string) ([]string, error) {
-			bounded, cancel := context.WithTimeout(ctx, emailLookup)
-			defer cancel()
-			return net.DefaultResolver.LookupTXT(bounded, name)
-		},
-	}
+	taker := newTaker(ctx, net.DefaultResolver.LookupTXT)
+	taker.Source, taker.Inbox, taker.Limits, taker.Logger = in.source, inbox, in.limits, obs.logger
+	taker.Unaddressed, taker.SetAside = unaddressed.Inc, setAside.Inc
 	go taker.Run(ctx, emailIdle, func(err error) {
 		obs.logger.Warn("an email was not taken", slog.String("kind", errorx.KindOf(err).String()))
 	})
 	return nil
+}
+
+// newTaker is the taker as a replica runs it, which asks for a key
+// through resolve for emailLookup at the most.
+func newTaker(ctx context.Context, resolve func(context.Context, string) ([]string, error)) *agentemail.Taker {
+	return &agentemail.Taker{
+		Now: time.Now, Takers: emailTakers,
+		Lookup: func(name string) ([]string, error) {
+			bounded, cancel := context.WithTimeout(ctx, emailLookup)
+			defer cancel()
+			return resolve(bounded, name)
+		},
+	}
 }
 
 // newEmailCommand constructs `garam email`, what an operator does about
