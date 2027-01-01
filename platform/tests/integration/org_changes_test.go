@@ -38,6 +38,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
+	feedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	productpg "github.com/garamsh/garam-server/platform/internal/product/postgres"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/signer"
@@ -352,7 +353,8 @@ func TestOrgChanges_ARequestNamesItsCaller(t *testing.T) {
 		authnpg.NewSessionStore(strict), nil, nil, nil, nil, newCurrentDecisions(strict),
 		cli.NewAuthorityService(strict, newCurrentDecisions(strict)),
 		api.Config{SessionTTL: time.Hour, TokenURL: "https://machine.garam.test/oauth/token"}).
-		WithPolicyRelay(&relayed{})
+		WithPolicyRelay(&relayed{}).
+		WithMemberships(feedpg.NewStore(strict))
 	server := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
 		Middlewares:      cli.APIMiddlewares(func(next http.Handler) http.Handler { return next }),
