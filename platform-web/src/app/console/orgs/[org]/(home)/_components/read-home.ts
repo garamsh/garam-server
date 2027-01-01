@@ -13,9 +13,7 @@ import {
   lookupMyChatCards,
   lookupMyCoworkSchedule,
   lookupMyCoworkTodos,
-  lookupMyTasks,
   lookupOrgMembers,
-  lookupQuestions,
   slugFromGrn,
 } from "@/features/orgs";
 import type { Locale } from "@/lib/locale";
@@ -145,61 +143,36 @@ function scheduleSpan(now: number): [Date, Date] {
 }
 
 /**
- * What waits for the caller: the tasks and questions the Inbox counts
- * in this organization, their to-dos due by today and the next one, and
- * the meetings of today that have not ended.
+ * What waits for the caller: the questions their bots asked in chat,
+ * their to-dos due by today and the next one, and the meetings of today
+ * that have not ended.
  */
 async function readTurn(ctx: Ctx): Promise<Group> {
   const { org, now, t } = ctx;
-  const [tasks, cards, todos, schedule] = await Promise.all([
-    lookupMyTasks(undefined, org),
+  const [cards, todos, schedule] = await Promise.all([
     lookupMyChatCards(undefined, org),
     lookupMyCoworkTodos(org),
     lookupMyCoworkSchedule(org, ...scheduleSpan(now)),
   ]);
 
-  // A server that holds no tasks or cards answers 404, and 403 refuses.
-  const unread = (read: typeof tasks | typeof cards) =>
-    read.ok
-      ? (read.value.orgs?.some(
-          (one) => one.org === org && one.state !== "read",
-        ) ?? false)
-      : read.status !== 404 && read.status !== 403;
+  // A server that holds no cards answers 404, and 403 refuses.
+  const unreadCards = cards.ok
+    ? (cards.value.orgs?.some(
+        (one) => one.org === org && one.state !== "read",
+      ) ?? false)
+    : cards.status !== 404 && cards.status !== 403;
   const failed =
-    unread(tasks) ||
-    unread(cards) ||
+    unreadCards ||
     todos.status === "unreachable" ||
     schedule.status === "unreachable";
 
-  const mine = tasks.ok
-    ? tasks.value.tasks.filter((task) => task.org === org)
-    : [];
-  // As garam's `counts.yours` does: their turn, not put off, and not one
-  // they gave themselves, have not begun and are asked nothing in.
-  const counted = mine.filter(
-    (task) =>
-      task.stage === "yours" &&
-      !task.later &&
-      (task.questions > 0 ||
-        task.status !== "planned" ||
-        task.requestedBy.id !== task.assignee.id),
-  );
   const waiting = cards.ok
-    ? cards.value.cards.filter((card) => card.org === org && !card.task)
+    ? cards.value.cards.filter((card) => card.org === org)
     : [];
 
   const today = dayOf(now, ctx.timeZone);
-  // A task that is not the caller's turn, or is put off, is no to-do of
-  // theirs today; one already in a row is not said twice.
-  const settled = new Set(
-    mine
-      .filter((task) => task.stage !== "yours" || task.later)
-      .map((task) => task.page),
-  );
-  for (const task of counted) settled.add(task.page);
-  const open = (
-    todos.status === "ok" ? todos.data.entries.map((entry) => entry.page) : []
-  ).filter((page) => !settled.has(page.id));
+  const open =
+    todos.status === "ok" ? todos.data.entries.map((entry) => entry.page) : [];
   const due = (value: unknown) =>
     typeof value === "string" ? value.slice(0, 10) : "";
   const pressing = open.filter((page) => {
@@ -226,11 +199,10 @@ async function readTurn(ctx: Ctx): Promise<Group> {
   });
   meetings.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
 
-  const count =
-    counted.length + waiting.length + listed.length + meetings.length;
+  const count = waiting.length + listed.length + meetings.length;
   // A full day of meetings must not hide what waits for an answer:
   // past the two earliest they take only the rows nothing else needs.
-  const others = counted.length + waiting.length + listed.length;
+  const others = waiting.length + listed.length;
   const shownMeetings = meetings.slice(
     0,
     Math.min(TURNS, Math.max(MEETINGS_KEPT, TURNS - others)),
@@ -241,55 +213,12 @@ async function readTurn(ctx: Ctx): Promise<Group> {
     room -= taken.length;
     return taken;
   };
-  // What a bot or a person asked and waits to hear comes first, and keeps
-  // its row however much else waits.
-  const shownAsked = take(counted.filter((task) => task.questions > 0));
+  // What a bot asked and waits to hear comes first, and keeps its row
+  // however much else waits.
   const shownCards = take(waiting);
-  const shownGiven = take(counted.filter((task) => task.questions === 0));
   const shownTodos = take(listed);
 
   const [bots, people] = await Promise.all([ctx.bots, ctx.people]);
-  const inbox = (open: string) =>
-    `/console/inbox?in=${encodeURIComponent(org)}&open=${encodeURIComponent(open)}`;
-
-  const taskRows = await Promise.all(
-    [...shownAsked, ...shownGiven].map(async (task): Promise<Row> => {
-      const key = `task-${task.page}`;
-      const href = inbox(`${task.org}/${task.page}`);
-      if (task.questions > 0) {
-        const read = await lookupQuestions(task.org, task.page);
-        const asked = read.ok
-          ? read.value.questions.find((q) => !q.answer && !q.withdrawnAt)
-          : undefined;
-        const by = asked?.by ?? task.last.by;
-        return {
-          key,
-          href,
-          face: faceOf(by),
-          title: asked?.text ?? task.title,
-          sub: asked ? `${by.name}, ${task.title}` : by.name,
-          action: t("home.answer"),
-        };
-      }
-      const given = task.requestedBy.id !== task.assignee.id;
-      const when = due(task.due?.start);
-      return {
-        key,
-        href,
-        face: given ? faceOf(task.requestedBy) : { kind: "todo" },
-        title: task.title,
-        sub: [
-          given
-            ? t("home.turn.givenBy", { name: task.requestedBy.name })
-            : null,
-          when ? dueSaid(when, today, ctx) : null,
-        ]
-          .filter(Boolean)
-          .join(", "),
-        time: momentSaid(task.last.at, ctx),
-      };
-    }),
-  );
   const cardRows = shownCards.map((card): Row => {
     const bot = bots.get(card.bot);
     return {
@@ -349,13 +278,7 @@ async function readTurn(ctx: Ctx): Promise<Group> {
   });
 
   return {
-    rows: [
-      ...taskRows.slice(0, shownAsked.length),
-      ...cardRows,
-      ...taskRows.slice(shownAsked.length),
-      ...todoRows,
-      ...meetingRows,
-    ],
+    rows: [...cardRows, ...todoRows, ...meetingRows],
     count,
     failed,
   };
@@ -426,17 +349,6 @@ async function readDocuments(ctx: Ctx): Promise<Group> {
     };
   });
   return { rows, count: rows.length, failed: recent.status === "unreachable" };
-}
-
-function faceOf(who: {
-  id: string;
-  name: string;
-  bot: boolean;
-  look?: components["schemas"]["BotLook"];
-}): Face {
-  return who.bot
-    ? { kind: "bot", id: who.id, look: who.look }
-    : { kind: "person", name: who.name };
 }
 
 /** The day of a moment where the reader is, as YYYY-MM-DD. */

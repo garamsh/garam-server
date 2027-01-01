@@ -14,14 +14,14 @@ function Pending() {
   return <span hidden data-pending={pending} />;
 }
 
-// The Chat and Inbox rows of the menu.
-const SHAPED = /^\/console\/(?:chat|inbox)(?:\?org=[^&]*)?$/;
+// The Chat row of the menu.
+const SHAPED = /^\/console\/chat(?:\?org=[^&]*)?$/;
 
 /**
  * Prefetches a console route whole on pointer, focus, or touch intent,
  * so a click shows the screen at once rather than a skeleton; the shell
  * then reads it again behind it (`RefreshBehind`, ADR-0358). The Chat
- * and Inbox rows also hold their loading shape while in sight, so that
+ * row also holds its loading shape while in sight, so that
  * one pressed with no intent draws what was read last without waiting
  * for the server.
  */

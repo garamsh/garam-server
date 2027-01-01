@@ -8,7 +8,7 @@ import type { ConsoleUnread } from "../../reads/chats/route";
 
 import { ChatMark } from "./chat-rows";
 import { chatHref, parseConsolePath } from "./navigation";
-import { usePolled } from "./tasks/use-polled";
+import { usePolled } from "./use-polled";
 
 /** How long after one read the unread chats are read again. */
 const MESSAGES_MS = 30_000;
