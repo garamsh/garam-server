@@ -29,12 +29,13 @@ type botCalls struct {
 
 // listedCalls are the rows of calls c's reader has, as a asks for them.
 func (s *Server) listedCalls(r *http.Request, c *caller, a inboxAsk, after *task.Place) ([]botCalls, error) {
-	// What is asked is read by a person by hand, as getConnectionCall has
-	// it.
-	if s.connectionAsks == nil || !s.callsShown(r, c.user) {
+	// A bot's own rows say that it was answered. What is asked is read by
+	// a person by hand, as getConnectionCall has it.
+	own := c.user.GRN.ServiceType == "bot"
+	if s.connectionAsks == nil || !own && !s.callsShown(r, c.user) {
 		return nil, nil
 	}
-	l := connection.InboxListing{Done: a.done, Unread: a.unread, Max: a.size + 1, PerBot: inboxPerLink + 1}
+	l := connection.InboxListing{Done: a.done, Unread: a.unread, Started: a.started, Max: a.size + 1, PerBot: inboxPerLink + 1}
 	if a.link != "" {
 		g, err := grn.Parse(a.link)
 		if err != nil || g != grn.New(c.org.Identifier, "bot", g.Identifier) {
@@ -72,6 +73,10 @@ func (s *Server) listedCalls(r *http.Request, c *caller, a inboxAsk, after *task
 			g.rows = append(g.rows, connection.Asking{InboxRow: row})
 		}
 		out = append(out, g)
+	}
+	// A bot is told nothing of what was asked by its rows.
+	if own {
+		return out, nil
 	}
 	for i := range out {
 		read := make([]connection.InboxRow, len(out[i].rows))
@@ -141,6 +146,12 @@ func (s *Server) callWaits(r *http.Request, of grn.GRN, person grn.GRN, ids []st
 	return nil
 }
 
+// isBot reports whether the reader is a bot, reading its own Inbox.
+func (v inboxViewing) isBot() bool {
+	g, err := grn.Parse(v.who)
+	return err == nil && g.ServiceType == "bot"
+}
+
 // calls is the entry of one bot's rows of calls, placed by the newest.
 func (v inboxViewing) calls(g botCalls) (inboxEntry, error) {
 	first := g.rows[0]
@@ -150,7 +161,14 @@ func (v inboxViewing) calls(g botCalls) (inboxEntry, error) {
 		if err != nil {
 			return entry, err
 		}
-		entry.rows = append(entry.rows, inboxDrawn{InboxRow: row, untold: true})
+		drawn := inboxDrawn{InboxRow: row, untold: true}
+		if v.isBot() && asking.Notice == "" {
+			// The row holds no word of anybody: what it bears is the mark
+			// of the run that asked.
+			drawn.unstarted, drawn.untold, drawn.outside = !asking.Started, false, asking.AskedOutside
+			drawn.Kind, drawn.From = apigen.InboxEvent, v.sender(asking.Bot.String())
+		}
+		entry.rows = append(entry.rows, drawn)
 	}
 	return entry, nil
 }

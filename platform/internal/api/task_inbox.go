@@ -133,7 +133,8 @@ func (s *Server) inboxIn(r *http.Request, c *caller, orgName string, a inboxAsk,
 		part.yours = page.Waiting
 	}
 	var calls []botCalls
-	if !a.unstarted() {
+	// A person's rows of calls start nothing. A bot's may.
+	if !a.unstarted() || c.user.GRN.ServiceType == "bot" {
 		if calls, err = s.listedCalls(r, c, a, after); err != nil {
 			return part, err
 		}

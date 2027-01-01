@@ -14,6 +14,9 @@ type DeskRuns interface {
 	Made(ctx context.Context, b botrun.Beginning) (botrun.Standing, bool, error)
 	Before(ctx context.Context, b botrun.Beginning) (botrun.Before, error)
 	Begin(ctx context.Context, b botrun.Beginning) (botrun.Standing, error)
+	Answered(ctx context.Context, b botrun.Beginning) (botrun.Answered, error)
+	Follow(ctx context.Context, b botrun.Beginning, asked botrun.Answered) error
+	GoOnFollowing(ctx context.Context, b botrun.Beginning, before botrun.Before) error
 }
 
 // DeskWork is what waits for those bots, as it is kept.
@@ -53,10 +56,15 @@ func (d *Desk) Begin(ctx context.Context, b botrun.Beginning, may, still May) (b
 	} else {
 		var before botrun.Before
 		before, err = d.runs.Before(ctx, b)
-		if err == nil && before.Kind != botrun.KindGiven {
+		switch {
+		case err != nil:
+		case before.OfCall:
+			if err = d.ask(ctx, b, before.Askers, still); err == nil {
+				err = d.runs.GoOnFollowing(ctx, b, before)
+			}
+		case before.Kind != botrun.KindGiven:
 			return d.runs.Begin(ctx, b)
-		}
-		if err == nil {
+		default:
 			err = d.goOn(ctx, work, b, before, still)
 		}
 	}
@@ -69,6 +77,16 @@ func (d *Desk) Begin(ctx context.Context, b botrun.Beginning, may, still May) (b
 }
 
 func (d *Desk) start(ctx context.Context, work DeskWork, b botrun.Beginning, may May) error {
+	asked, err := d.runs.Answered(ctx, b)
+	if err != nil {
+		return err
+	}
+	if asked.Run != "" {
+		if err := d.ask(ctx, b, asked.Askers, may); err != nil {
+			return err
+		}
+		return d.runs.Follow(ctx, b, asked)
+	}
 	c, err := work.Named(ctx, b.Org, b.Bot, b.Rows)
 	if err != nil {
 		return err

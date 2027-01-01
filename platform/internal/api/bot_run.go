@@ -219,6 +219,14 @@ func writeRunHeld(w http.ResponseWriter, run botrun.Standing, askers *[]apigen.T
 	if len(run.Rows) > 0 {
 		out.Rows = &run.Rows
 	}
+	if run.Follows != "" {
+		follows, err := uuid.Parse(run.Follows)
+		if err != nil {
+			writeError(w, errorx.Wrap(err, "a run's ID", errorx.KindInternal))
+			return
+		}
+		out.Follows = &follows
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 

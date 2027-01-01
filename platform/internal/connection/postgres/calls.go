@@ -336,6 +336,9 @@ func (s *Calls) Press(ctx context.Context, c connection.Call, to connection.Pres
 		State: string(to.State), Reason: text(string(to.Reason)), AnsweredBy: to.By.String(),
 		OrgGrn: c.Org.String(), ID: uid(c.ID), Revision: int64(c.Revision),
 	})
+	if n == 1 {
+		s.tellAnswered(ctx, c.Run)
+	}
 	return n == 1, pgxerr.Classify(err, "press a connection call", nil, nil)
 }
 
@@ -374,7 +377,24 @@ func (s *Calls) Settle(ctx context.Context, c connection.Call) (bool, error) {
 		written = n == 1
 		return err
 	})
+	if written {
+		s.tellAnswered(ctx, c.Run)
+	}
 	return written, pgxerr.Classify(err, "settle a connection call", nil, nil)
+}
+
+// tellAnswered writes the bot's rows of the run's calls where none is
+// open any more. It is asked after the change is committed, so that of
+// the last two one sees both. The change stands where it fails, and
+// [Calls.Sweep] writes what it did not.
+func (s *Calls) tellAnswered(ctx context.Context, run uuid.UUID) {
+	_ = db.New(s.pool).AddAnsweredRows(context.WithoutCancel(ctx), []pgtype.UUID{uid(run)})
+}
+
+// RunBegunFor implements connection.CallStore.
+func (s *Calls) RunBegunFor(ctx context.Context, run, call uuid.UUID) (bool, error) {
+	is, err := db.New(s.pool).RunBegunForCall(ctx, db.RunBegunForCallParams{RunID: uid(run), CallID: uid(call)})
+	return is, pgxerr.Classify(err, "read what a run was begun for", nil, nil)
 }
 
 // CancelOfRunAskerGone cancels in tx the calls that wait in the run,
@@ -418,7 +438,7 @@ func (s *Calls) InboxRows(ctx context.Context, org, owner grn.GRN, l connection.
 	var err error
 	if l.Bot.IsZero() {
 		found, err = q.ListCallInboxLatest(ctx, db.ListCallInboxLatestParams{
-			Who: owner.String(), OrgGrn: org.String(), Done: l.Done, Unread: l.Unread,
+			Who: owner.String(), OrgGrn: org.String(), Done: l.Done, Unread: l.Unread, Started: optionalBool(l.Started),
 			AfterAt: after, AfterID: afterID,
 			Most: int32(l.Max), PerBot: int64(l.PerBot), //nolint:gosec // a page's size
 		})
@@ -426,6 +446,7 @@ func (s *Calls) InboxRows(ctx context.Context, org, owner grn.GRN, l connection.
 		var of []db.ListCallInboxOfBotRow
 		of, err = q.ListCallInboxOfBot(ctx, db.ListCallInboxOfBotParams{
 			Who: owner.String(), OrgGrn: org.String(), BotGrn: l.Bot.String(), Done: l.Done, Unread: l.Unread,
+			Started: optionalBool(l.Started),
 			AfterAt: after, AfterID: afterID, Most: int32(l.Max), //nolint:gosec // a page's size
 		})
 		for _, f := range of {
@@ -445,6 +466,7 @@ func (s *Calls) InboxRows(ctx context.Context, org, owner grn.GRN, l connection.
 			ID: f.ID.Bytes, Call: f.OfID.Bytes, Bot: bot, At: f.At.Time,
 			Read: f.ReadAt.Valid, Done: f.DoneAt.Valid, Later: when(f.Later), BotThere: f.BotThere,
 			Notice: connection.Notice(f.Notice.String), Connection: f.Subject.String,
+			Started: f.Started, AskedOutside: f.AskedOutside,
 		}
 	}
 	return out, nil
@@ -465,6 +487,13 @@ func (s *Calls) OpenRows(ctx context.Context, org, owner grn.GRN) ([]connection.
 		out[i] = connection.InboxRow{ID: f.ID.Bytes, Bot: bot, Done: f.DoneAt.Valid, Later: when(f.Later)}
 	}
 	return out, nil
+}
+
+func optionalBool(b *bool) pgtype.Bool {
+	if b == nil {
+		return pgtype.Bool{}
+	}
+	return pgtype.Bool{Bool: *b, Valid: true}
 }
 
 // when is t where it is set.
@@ -543,6 +572,13 @@ func (s *Calls) Sweep(ctx context.Context) error {
 		if _, err := step.run(ctx, interval(step.age)); err != nil {
 			failed = append(failed, pgxerr.Classify(err, step.what, nil, nil))
 		}
+	}
+	runs, err := q.ListRunsAnsweredOfLate(ctx)
+	if err == nil {
+		err = q.AddAnsweredRows(ctx, runs)
+	}
+	if err != nil {
+		failed = append(failed, pgxerr.Classify(err, "tell bots what their asks came to", nil, nil))
 	}
 	return errors.Join(failed...)
 }

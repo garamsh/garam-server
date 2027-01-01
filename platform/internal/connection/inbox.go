@@ -15,6 +15,10 @@ type InboxListing struct {
 	// Done asks for the rows put away in place of the others, and Unread
 	// for those not read alone.
 	Done, Unread bool
+	// Started keeps to the rows of a bot that started a run, or to those
+	// that started none. Nil is both, and what a person's rows are read
+	// with.
+	Started *bool
 	// Bot keeps to the rows of one, which are then paged by row, and is
 	// zero for every bot.
 	Bot grn.GRN
@@ -42,6 +46,9 @@ type InboxRow struct {
 	Later *time.Time
 	// BotThere is false once the bot is gone.
 	BotThere bool
+	// Started is whether a bot's own row started a run, and AskedOutside
+	// whether the run that asked bears the mark of outside words.
+	Started, AskedOutside bool
 }
 
 // Notice is what is told of a connection (ADR-0477 decisions 4 and 5).

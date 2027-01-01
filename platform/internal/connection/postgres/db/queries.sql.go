@@ -11,6 +11,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addAnsweredRows = `-- name: AddAnsweredRows :exec
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
+SELECT c.bot_grn, c.org_grn, 'event', c.bot_grn, 'call', c.id FROM connection_calls c
+JOIN bot_runs r ON r.id = c.run_id
+WHERE c.run_id = ANY($1::uuid[]) AND c.was_asked AND r.session_id IS NOT NULL AND r.stop_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM connection_calls w WHERE w.run_id = c.run_id AND w.state IN ('waiting', 'handing'))
+ON CONFLICT (owner_grn, of_id) WHERE of_type = 'call' DO NOTHING
+`
+
+// A run that a computer began tells its bot what its asks came to, once
+// none waits or is with the service: a row for each call a person was
+// asked about (ADR-0477 decision 10). Not one told to stop.
+func (q *Queries) AddAnsweredRows(ctx context.Context, runs []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, addAnsweredRows, runs)
+	return err
+}
+
 const addCall = `-- name: AddCall :one
 INSERT INTO connection_calls (id, org_grn, bot_grn, connection, provider, connection_number, tool, run_id,
     turn_id, request_id, askers, was_asked, state, handovers, digest, asked, key_version, handed_at)
@@ -981,27 +998,31 @@ WITH mine AS (
         EXISTS (SELECT 1 FROM bots b WHERE b.org_grn = i.org_grn AND b.grn = i.link
             UNION ALL SELECT 1 FROM placed_bots b WHERE b.org_grn = i.org_grn AND b.grn = i.link
             UNION ALL SELECT 1 FROM registered_bots b
-                WHERE b.org_grn = i.org_grn AND b.grn = i.link AND b.state = 'active') AS bot_there
+                WHERE b.org_grn = i.org_grn AND b.grn = i.link AND b.state = 'active') AS bot_there,
+        i.started,
+        EXISTS (SELECT 1 FROM connection_calls c JOIN bot_runs r ON r.id = c.run_id
+            WHERE c.id = i.of_id AND r.outside) AS asked_outside
     FROM inbox_rows i
     WHERE i.owner_grn = $1 AND i.org_grn = $2::text AND i.of_type IN ('call', 'connection_notice')
         AND (i.done_at IS NOT NULL) = $3::boolean AND (NOT $4::boolean OR i.read_at IS NULL)
+        AND ($5::boolean IS NULL OR i.started = $5::boolean)
 ), listed AS (
     SELECT newest.bot_grn FROM (
         SELECT DISTINCT ON (mine.bot_grn) mine.bot_grn, mine.at, mine.id FROM mine
         ORDER BY mine.bot_grn, mine.at DESC, mine.id
     ) newest
-    WHERE $5::timestamptz IS NULL OR newest.at < $5::timestamptz
-        OR (newest.at = $5::timestamptz AND newest.id > $6::uuid)
+    WHERE $6::timestamptz IS NULL OR newest.at < $6::timestamptz
+        OR (newest.at = $6::timestamptz AND newest.id > $7::uuid)
     ORDER BY newest.at DESC, newest.id
-    LIMIT $7
+    LIMIT $8
 )
 SELECT ranked.id, ranked.of_id, ranked.of_type, ranked.notice, ranked.subject, ranked.at, ranked.read_at,
-    ranked.done_at, ranked.later, ranked.bot_grn, ranked.bot_there
+    ranked.done_at, ranked.later, ranked.bot_grn, ranked.bot_there, ranked.started, ranked.asked_outside
 FROM (
-    SELECT mine.id, mine.of_id, mine.of_type, mine.notice, mine.subject, mine.at, mine.read_at, mine.done_at, mine.later, mine.bot_grn, mine.bot_there, row_number() OVER (PARTITION BY mine.bot_grn ORDER BY mine.at DESC, mine.id) AS nth
+    SELECT mine.id, mine.of_id, mine.of_type, mine.notice, mine.subject, mine.at, mine.read_at, mine.done_at, mine.later, mine.bot_grn, mine.bot_there, mine.started, mine.asked_outside, row_number() OVER (PARTITION BY mine.bot_grn ORDER BY mine.at DESC, mine.id) AS nth
     FROM mine JOIN listed ON listed.bot_grn = mine.bot_grn
 ) ranked
-WHERE ranked.nth <= $8::bigint
+WHERE ranked.nth <= $9::bigint
 ORDER BY ranked.at DESC, ranked.id
 `
 
@@ -1010,6 +1031,7 @@ type ListCallInboxLatestParams struct {
 	OrgGrn  string
 	Done    bool
 	Unread  bool
+	Started pgtype.Bool
 	AfterAt pgtype.Timestamptz
 	AfterID pgtype.UUID
 	Most    int32
@@ -1017,17 +1039,19 @@ type ListCallInboxLatestParams struct {
 }
 
 type ListCallInboxLatestRow struct {
-	ID       pgtype.UUID
-	OfID     pgtype.UUID
-	OfType   string
-	Notice   pgtype.Text
-	Subject  pgtype.Text
-	At       pgtype.Timestamptz
-	ReadAt   pgtype.Timestamptz
-	DoneAt   pgtype.Timestamptz
-	Later    pgtype.Timestamptz
-	BotGrn   string
-	BotThere bool
+	ID           pgtype.UUID
+	OfID         pgtype.UUID
+	OfType       string
+	Notice       pgtype.Text
+	Subject      pgtype.Text
+	At           pgtype.Timestamptz
+	ReadAt       pgtype.Timestamptz
+	DoneAt       pgtype.Timestamptz
+	Later        pgtype.Timestamptz
+	BotGrn       string
+	BotThere     bool
+	Started      bool
+	AskedOutside bool
 }
 
 // The latest per_bot rows of each of the bots one has such rows of, the
@@ -1039,6 +1063,7 @@ func (q *Queries) ListCallInboxLatest(ctx context.Context, arg ListCallInboxLate
 		arg.OrgGrn,
 		arg.Done,
 		arg.Unread,
+		arg.Started,
 		arg.AfterAt,
 		arg.AfterID,
 		arg.Most,
@@ -1063,6 +1088,8 @@ func (q *Queries) ListCallInboxLatest(ctx context.Context, arg ListCallInboxLate
 			&i.Later,
 			&i.BotGrn,
 			&i.BotThere,
+			&i.Started,
+			&i.AskedOutside,
 		); err != nil {
 			return nil, err
 		}
@@ -1080,15 +1107,19 @@ SELECT i.id, i.of_id, i.of_type, i.notice, i.subject, i.at, i.read_at, i.done_at
         EXISTS (SELECT 1 FROM bots b WHERE b.org_grn = i.org_grn AND b.grn = i.link
             UNION ALL SELECT 1 FROM placed_bots b WHERE b.org_grn = i.org_grn AND b.grn = i.link
             UNION ALL SELECT 1 FROM registered_bots b
-                WHERE b.org_grn = i.org_grn AND b.grn = i.link AND b.state = 'active') AS bot_there
+                WHERE b.org_grn = i.org_grn AND b.grn = i.link AND b.state = 'active') AS bot_there,
+        i.started,
+        EXISTS (SELECT 1 FROM connection_calls c JOIN bot_runs r ON r.id = c.run_id
+            WHERE c.id = i.of_id AND r.outside) AS asked_outside
 FROM inbox_rows i
 WHERE i.owner_grn = $1 AND i.org_grn = $2::text AND i.of_type IN ('call', 'connection_notice')
     AND i.link = $3
     AND (i.done_at IS NOT NULL) = $4::boolean AND (NOT $5::boolean OR i.read_at IS NULL)
-    AND ($6::timestamptz IS NULL OR i.at < $6::timestamptz
-        OR (i.at = $6::timestamptz AND i.id > $7::uuid))
+    AND ($6::boolean IS NULL OR i.started = $6::boolean)
+    AND ($7::timestamptz IS NULL OR i.at < $7::timestamptz
+        OR (i.at = $7::timestamptz AND i.id > $8::uuid))
 ORDER BY i.at DESC, i.id
-LIMIT $8
+LIMIT $9
 `
 
 type ListCallInboxOfBotParams struct {
@@ -1097,23 +1128,26 @@ type ListCallInboxOfBotParams struct {
 	BotGrn  string
 	Done    bool
 	Unread  bool
+	Started pgtype.Bool
 	AfterAt pgtype.Timestamptz
 	AfterID pgtype.UUID
 	Most    int32
 }
 
 type ListCallInboxOfBotRow struct {
-	ID       pgtype.UUID
-	OfID     pgtype.UUID
-	OfType   string
-	Notice   pgtype.Text
-	Subject  pgtype.Text
-	At       pgtype.Timestamptz
-	ReadAt   pgtype.Timestamptz
-	DoneAt   pgtype.Timestamptz
-	Later    pgtype.Timestamptz
-	BotGrn   string
-	BotThere bool
+	ID           pgtype.UUID
+	OfID         pgtype.UUID
+	OfType       string
+	Notice       pgtype.Text
+	Subject      pgtype.Text
+	At           pgtype.Timestamptz
+	ReadAt       pgtype.Timestamptz
+	DoneAt       pgtype.Timestamptz
+	Later        pgtype.Timestamptz
+	BotGrn       string
+	BotThere     bool
+	Started      bool
+	AskedOutside bool
 }
 
 // One's rows of the calls of one bot and of the notices of it, the
@@ -1126,6 +1160,7 @@ func (q *Queries) ListCallInboxOfBot(ctx context.Context, arg ListCallInboxOfBot
 		arg.BotGrn,
 		arg.Done,
 		arg.Unread,
+		arg.Started,
 		arg.AfterAt,
 		arg.AfterID,
 		arg.Most,
@@ -1149,6 +1184,8 @@ func (q *Queries) ListCallInboxOfBot(ctx context.Context, arg ListCallInboxOfBot
 			&i.Later,
 			&i.BotGrn,
 			&i.BotThere,
+			&i.Started,
+			&i.AskedOutside,
 		); err != nil {
 			return nil, err
 		}
@@ -1461,6 +1498,36 @@ func (q *Queries) ListRunAskers(ctx context.Context, runID pgtype.UUID) ([]strin
 			return nil, err
 		}
 		items = append(items, who_grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRunsAnsweredOfLate = `-- name: ListRunsAnsweredOfLate :many
+SELECT run_id FROM connection_calls
+WHERE asked IS NOT NULL AND was_asked AND ended_at > now() - interval '1 hour'
+UNION
+SELECT run_id FROM connection_calls
+WHERE state IN ('failed', 'unclear') AND ended_at IS NULL AND handed_at > now() - interval '1 hour'
+`
+
+// The runs with an ask that ended or failed of late, whose rows a press
+// or an answer may not have written.
+func (q *Queries) ListRunsAnsweredOfLate(ctx context.Context) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listRunsAnsweredOfLate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var run_id pgtype.UUID
+		if err := rows.Scan(&run_id); err != nil {
+			return nil, err
+		}
+		items = append(items, run_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -1870,6 +1937,24 @@ func (q *Queries) ReleaseConnectionTools(ctx context.Context, arg ReleaseConnect
 		arg.Claimed,
 	)
 	return err
+}
+
+const runBegunForCall = `-- name: RunBegunForCall :one
+SELECT EXISTS (SELECT 1 FROM bot_run_rows w JOIN inbox_rows i ON i.id = w.row_id
+    WHERE w.run_id = $1 AND i.of_type = 'call' AND i.of_id = $2)
+`
+
+type RunBegunForCallParams struct {
+	RunID  pgtype.UUID
+	CallID pgtype.UUID
+}
+
+// Whether the run was begun for the call.
+func (q *Queries) RunBegunForCall(ctx context.Context, arg RunBegunForCallParams) (bool, error) {
+	row := q.db.QueryRow(ctx, runBegunForCall, arg.RunID, arg.CallID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const setConnectionAllowAll = `-- name: SetConnectionAllowAll :execrows

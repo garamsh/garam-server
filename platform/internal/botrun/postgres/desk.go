@@ -53,7 +53,7 @@ func (s *Store) Made(ctx context.Context, b botrun.Beginning) (botrun.Standing, 
 	}
 	asked := after == b.After && (!b.Outside || row.Outside)
 	if b.After == "" {
-		asked = asked && row.Kind == string(botrun.KindGiven) &&
+		asked = asked && len(rows) > 0 &&
 			!slices.ContainsFunc(rows, func(r string) bool { return !slices.Contains(b.Rows, r) })
 	}
 	if !asked {
@@ -68,6 +68,11 @@ func (s *Store) Made(ctx context.Context, b botrun.Beginning) (botrun.Standing, 
 		return botrun.Standing{}, false, err
 	}
 	made.Rows, made.Conversation = rows, row.Conversation.String
+	if after == "" {
+		if made.Follows, err = follows(ctx, s.q, row.ID); err != nil {
+			return botrun.Standing{}, false, err
+		}
+	}
 	if made.Kind == botrun.KindGiven {
 		if made.Askers, err = s.Askers(ctx, id); err != nil {
 			return botrun.Standing{}, false, err
@@ -100,6 +105,11 @@ func (s *Store) Before(ctx context.Context, b botrun.Beginning) (botrun.Before, 
 	if out.Rows, err = s.rowsOf(ctx, s.q, id); err != nil {
 		return out, err
 	}
+	kinds, err := s.q.RunRowKinds(ctx, id)
+	if err != nil {
+		return out, pgxerr.Classify(err, "read what a run was started for", nil, nil)
+	}
+	out.OfCall = slices.ContainsFunc(kinds, func(k db.RunRowKindsRow) bool { return k.OfType == ofCall })
 	out.Askers, err = s.Askers(ctx, b.After)
 	return out, err
 }
