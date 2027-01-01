@@ -203,6 +203,15 @@ export {
   type OrgEventKind,
 } from "./api/org-events";
 export {
+  lookupFinishedTasks,
+  lookupWorkBots,
+  lookupWorkWaiting,
+  type WorkAnswer,
+  type WorkBot,
+  type WorkTask,
+  type WorkTaskPage,
+} from "./api/bot-work";
+export {
   lookupChatBots,
   lookupChatMessages,
   lookupChats,

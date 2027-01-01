@@ -71,7 +71,7 @@ describe("the console's frame", () => {
       ]),
     ).toEqual([
       ["People and access", "Members", "Teams", "Permissions", "Audit log"],
-      ["Bots", "Cluster bots", "Skills", "Connectors"],
+      ["Bots", "Work", "Cluster bots", "Skills", "Connectors"],
       ["Organization", "Products", "Settings"],
     ]);
     expect(

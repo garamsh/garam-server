@@ -575,6 +575,13 @@ const routes: { path: string; guarded: boolean; body: JsonBodyType }[] = [
   { path: "/orgs/acme/registered-bots", guarded: true, body: { bots: [] } },
   { path: "/orgs/acme/chat/bots", guarded: true, body: { bots: [] } },
   { path: "/orgs/acme/model-routes", guarded: true, body: { routes: [] } },
+  { path: "/orgs/acme/work/waiting", guarded: true, body: { tasks: [] } },
+  { path: "/orgs/acme/work/bots", guarded: true, body: { bots: [] } },
+  {
+    path: "/orgs/acme/bots/:bot/finished-tasks",
+    guarded: true,
+    body: { tasks: [] },
+  },
   {
     path: "/orgs/acme/bots/1c3d5e7f90a2b4c6/events",
     guarded: true,

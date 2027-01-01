@@ -3,6 +3,7 @@ import {
   Bot,
   FolderGit2,
   House,
+  ListChecks,
   Mail,
   NotebookText,
   MessagesSquare,
@@ -84,6 +85,13 @@ export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
     icon: FolderGit2,
     reads: ["iam:project.read"],
     items: {},
+  },
+  {
+    // What the organization's bots finished and what waits (garam ADR-0490).
+    segment: "work",
+    label: "console.menu.work",
+    icon: ListChecks,
+    reads: ["iam:bot.read"],
   },
   {
     segment: "agents",
