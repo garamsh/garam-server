@@ -7,10 +7,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam-server/platform/internal/api"
+	"github.com/garamsh/garam-server/platform/internal/mail"
 )
 
 // Internal: mailSetup and apiHandler are the composition root's, and no
@@ -152,4 +154,21 @@ func TestMailSetup_RefusesAFromThatIsNoAddress(t *testing.T) {
 	t.Setenv(string(envMailFrom), "nobody")
 	_, _, err := mailSetup(nil, nil, emailEvents{})
 	assert.Error(t, err)
+}
+
+// Each of garam's own emails asks whose domain its From is on first: with
+// no database to ask, none is handed to the SMTP server.
+func TestMailSetup_AsksWhoseTheFromsDomainIsBeforeSending(t *testing.T) {
+	setMailEnv(t, whole())
+	console, err := consoleURL()
+	require.NoError(t, err)
+	pool, err := pgxpool.New(t.Context(), "postgres://nobody@127.0.0.1:1/none")
+	require.NoError(t, err)
+	pool.Close()
+
+	m, _, err := mailSetup(pool, console, emailEvents{})
+	require.NoError(t, err)
+
+	err = m.Sender.Send(t.Context(), mail.Message{})
+	assert.ErrorContains(t, err, "closed pool")
 }

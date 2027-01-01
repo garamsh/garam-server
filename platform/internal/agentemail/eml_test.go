@@ -64,4 +64,22 @@ func TestWriteEML_LetsNoValueBringALineIntoAHeader(t *testing.T) {
 	for _, line := range strings.Split(out.String(), "\n") {
 		assert.False(t, strings.HasPrefix(line, "Bcc:"), "a header of a sender's choosing: %q", out.String())
 	}
+	// Nor does a value that a program reads back out of one.
+	r, err := mail.CreateReader(strings.NewReader(out.String()))
+	require.NoError(t, err)
+	subject, err := r.Header.Subject()
+	require.NoError(t, err)
+	assert.NotContains(t, subject, "\n")
+	for {
+		p, err := r.NextPart()
+		if err == io.EOF {
+			break
+		}
+		require.NoError(t, err)
+		if a, ok := p.Header.(*mail.AttachmentHeader); ok {
+			name, err := a.Filename()
+			require.NoError(t, err)
+			assert.NotContains(t, name, "\n")
+		}
+	}
 }

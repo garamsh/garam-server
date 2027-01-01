@@ -40,9 +40,6 @@ func (s *Server) emailCopies(r *http.Request, orgSlug apigen.Org, bot grn.GRN, a
 		if err != nil {
 			return nil, err
 		}
-		if c.user.GRN != bot {
-			return nil, errNoAttachment
-		}
 		one, err := s.emailCopy(r, c, g.Identifier, left)
 		if err != nil {
 			return nil, err
