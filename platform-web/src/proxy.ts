@@ -44,8 +44,8 @@ function movedTo(url: URL): URL | null {
   if (area !== "console" || more.length > 0) return null;
   const next = new URL(url);
   if (first === "orgs" && second && SEGMENT.test(second)) {
-    if (third !== "chat" && third !== "mail") return null;
-    next.pathname = third === "chat" ? "/console/chat" : "/console/inbox";
+    if (third !== "chat") return null;
+    next.pathname = "/console/chat";
     next.searchParams.set("org", second);
     return next;
   }

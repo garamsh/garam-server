@@ -1,11 +1,7 @@
 import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
 
-import {
-  makeSeat,
-  readSeatApplications,
-  setSeatTeams,
-} from "@/features/orgs/api/seat-port";
+import { makeSeat, setSeatTeams } from "@/features/orgs/api/seat-port";
 import { API_URL } from "@/testing/mocks/handlers";
 import { problem } from "@/testing/mocks/problem";
 import { server } from "@/testing/setup";
@@ -54,26 +50,5 @@ describe("a seat's steps", () => {
 
     expect(answer.ok).toBe(true);
     expect(removed).toEqual(["b"]);
-  });
-
-  it("names the organization whose seats could not be read", async () => {
-    server.use(
-      http.get(`${API_URL}/v1/orgs`, () =>
-        HttpResponse.json({
-          organizations: [
-            {
-              grn: "grn:root/iam/organization/acme",
-              name: "Acme",
-              createdAt: "2026-12-20T00:00:00Z",
-            },
-          ],
-        }),
-      ),
-      http.get(`${ORG}/seats`, () => problem(503, "unavailable", "no")),
-    );
-
-    const answer = await readSeatApplications();
-
-    expect(answer.ok && answer.data.failed).toEqual(["acme"]);
   });
 });

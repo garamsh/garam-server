@@ -73,10 +73,6 @@ export default async function HomePage({ params }: Params) {
           <Section
             group={reads.turn}
             title={t("home.turn")}
-            link={{
-              href: `/console/inbox?in=${encodeURIComponent(slug)}`,
-              label: t("home.turn.link"),
-            }}
             unread={t("home.turn.subject")}
             counted
           />

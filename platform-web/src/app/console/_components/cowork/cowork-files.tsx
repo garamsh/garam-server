@@ -9,7 +9,7 @@ import { useRef, useState } from "react";
 import { listFilePages, type WirePage } from "@/features/orgs/actions";
 import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 
-import { OpenMenu } from "../tasks/open-menu";
+import { OpenMenu } from "../open-menu";
 import { useHomeWords } from "./home-words";
 import { coworkHref } from "./links";
 import { notifyFailure } from "./toasts";

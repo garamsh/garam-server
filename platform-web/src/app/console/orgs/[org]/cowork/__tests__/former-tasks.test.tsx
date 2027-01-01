@@ -7,9 +7,7 @@ import { dropPorts } from "@/app/console/_components/cowork/ports";
 import CoworkNodePage from "@/app/console/orgs/[org]/cowork/[node]/page";
 import { ShellCoworkRead } from "@/app/console/_components/cowork/shell-cowork-read";
 import CoworkHome from "@/app/console/orgs/[org]/cowork/page";
-import { en } from "@/lib/messages/en";
 import { answerCowork, coworkPage } from "@/testing/mocks/cowork";
-import { answerTasks, coworkTask, ME } from "@/testing/mocks/cowork-tasks";
 import { API_URL } from "@/testing/mocks/handlers";
 import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
@@ -33,7 +31,7 @@ const TASK = coworkPage({
   id: "p-task",
   title: "Plan task",
   position: "b",
-  properties: { assignee: ME },
+  properties: { assignee: "grn:root/iam/user/alice" },
 });
 
 const params = (node: string) => Promise.resolve({ org: "acme", node });
@@ -56,10 +54,9 @@ beforeEach(() => {
 // A port outlives its route, and would carry one test's pages into the next.
 afterEach(() => dropPorts());
 
-/** Draws one page's screen on a server that holds tasks. */
+/** Draws one page's screen beside a page that was a task. */
 async function open() {
   answerCowork([PLAN, TASK]);
-  answerTasks([]);
   server.use(
     http.get(`${BASE}/page-search`, () =>
       HttpResponse.json({ pages: [PLAN, TASK] }),
@@ -88,7 +85,7 @@ function command(typed: string) {
   fireEvent.input(line);
 }
 
-describe("tasks in Cowork", () => {
+describe("a page that was a task, in Cowork", () => {
   it("asks for the tree and the top pages without the tasks", async () => {
     answerCowork([PLAN]);
     const asked: string[] = [];
@@ -113,72 +110,6 @@ describe("tasks in Cowork", () => {
       // The home's list of what changed last holds no task by itself.
       "pages true",
     ]);
-  });
-
-  it("offers to make a task on a page", async () => {
-    await open();
-    command("/");
-
-    expect(
-      await screen.findByRole("option", { name: "New task" }),
-    ).toBeInTheDocument();
-  });
-
-  it("makes a task from a comment, naming the comment and not its words", async () => {
-    answerCowork([PLAN]);
-    answerTasks([]);
-    const first = {
-      id: "c-1",
-      author: "grn:root/iam/user/bob",
-      name: "Bob",
-      bot: false,
-      body: "Is Monday firm?",
-      at: "2026-12-20T09:00:00Z",
-    };
-    const sent: unknown[] = [];
-    server.use(
-      http.get(`${BASE}/nodes/p-plan/comments`, () =>
-        HttpResponse.json({
-          comments: [first],
-          threads: [{ id: "c-1", first, count: 1, lastAt: first.at }],
-          version: 1,
-          revision: 1,
-        }),
-      ),
-      http.post(`${BASE}/tasks`, async ({ request }) => {
-        sent.push(await request.json());
-        return HttpResponse.json(
-          coworkTask({ page: "p-made", title: "Is Monday firm?" }),
-          { status: 201 },
-        );
-      }),
-    );
-    await renderServerComponent(
-      CoworkNodePage({
-        params: params("p-plan"),
-        searchParams: Promise.resolve({ comment: "c-1" }),
-      }),
-    );
-    const user = userEvent.setup();
-
-    await user.click(
-      await screen.findByRole("button", {
-        name: en["cowork.comment.makeTask"],
-      }),
-    );
-    // The comment's words are offered as the title, to be changed.
-    expect(await screen.findByDisplayValue("Is Monday firm?")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Send" }));
-
-    await waitFor(() =>
-      expect(sent).toEqual([
-        expect.objectContaining({
-          title: "Is Monday firm?",
-          origin: "comment/p-plan/c-1",
-        }),
-      ]),
-    );
-    expect(JSON.stringify(sent)).not.toContain('"body"');
   });
 
   it("offers no task among the pages to link", async () => {

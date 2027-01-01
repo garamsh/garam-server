@@ -6,12 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import TeamPage from "@/app/console/orgs/[org]/teams/[team]/page";
 import TeamsLayout from "@/app/console/orgs/[org]/teams/layout";
 import TeamsPage from "@/app/console/orgs/[org]/teams/page";
-import {
-  alice,
-  answerPermissionChecks,
-  API_URL,
-  engineering,
-} from "@/testing/mocks/handlers";
+import { API_URL, engineering } from "@/testing/mocks/handlers";
 import { problem } from "@/testing/mocks/problem";
 import { renderServerComponent } from "@/testing/render";
 import { askedBeside } from "@/testing/beside";
@@ -209,13 +204,10 @@ describe("teams screen", () => {
     ).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
-  it("says what each member says of themselves, and takes a task", async () => {
+  it("says what each member says of themselves", async () => {
     at.path = "/console/orgs/acme/teams/eng";
     let asked: string[] = [];
     server.use(
-      http.get(`${API_URL}/v1/me/cowork/tasks`, () =>
-        HttpResponse.json({ tasks: [] }),
-      ),
       http.get(`${API_URL}/v1/orgs/acme/contacts/lookup`, ({ request }) => {
         asked = new URL(request.url).searchParams.getAll("id");
         return HttpResponse.json({
@@ -232,9 +224,6 @@ describe("teams screen", () => {
       (await screen.findAllByText("Keeps the build green")).length,
     ).toBeGreaterThan(0);
     expect(asked.length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole("button", { name: "Give a task" }));
-
-    expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });
 
   it("keeps the lines written where a member has written none", async () => {
@@ -256,47 +245,6 @@ describe("teams screen", () => {
     expect(
       (await screen.findAllByText("Keeps the build green")).length,
     ).toBeGreaterThan(0);
-  });
-
-  it("offers no task to who may not write one", async () => {
-    at.path = "/console/orgs/acme/teams/eng";
-    server.use(
-      http.get(`${API_URL}/v1/me/cowork/tasks`, () =>
-        HttpResponse.json({ tasks: [] }),
-      ),
-      answerPermissionChecks((action) =>
-        action === "iam:document.write" ? "deny" : "allow",
-      ),
-    );
-
-    await show();
-
-    expect(
-      await screen.findByRole("button", { name: "Message the team" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Give a task" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("gives a task to a person or a registered bot alone", async () => {
-    at.path = "/console/orgs/acme/teams/eng";
-    server.use(
-      http.get(`${API_URL}/v1/me/cowork/tasks`, () =>
-        HttpResponse.json({ tasks: [] }),
-      ),
-    );
-    await show();
-
-    fireEvent.click(await screen.findByRole("button", { name: "Give a task" }));
-    fireEvent.pointerDown(
-      await screen.findByRole("button", { name: /Assignee/ }),
-      { button: 0, pointerType: "mouse" },
-    );
-
-    const offered = await screen.findAllByRole("menuitem");
-    expect(offered).toHaveLength(1);
-    expect(offered[0]).toHaveTextContent(alice.nickname ?? "");
   });
 
   it("says of a team's block its subteams and its seats, open ones apart", async () => {
@@ -679,18 +627,5 @@ describe("teams screen", () => {
     expect(
       (await screen.findAllByRole("menuitem")).map((one) => one.textContent),
     ).toEqual(["Permissions"]);
-  });
-});
-
-describe("the reads of the Teams screen", () => {
-  it("asks whom a task may go to while the permission is checked", async () => {
-    const beside = askedBeside(
-      `${API_URL}/v1/orgs/acme/permission-checks`,
-      "/registered-bots",
-    );
-
-    await show();
-
-    expect(beside()).toBe(true);
   });
 });

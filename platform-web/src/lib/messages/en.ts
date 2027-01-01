@@ -25,7 +25,6 @@ import { modelRoutesEn } from "./model-routes.en";
 import { consoleEn } from "./console.en";
 import { controlEn } from "./control.en";
 import { navigationEn } from "./navigation.en";
-import { orgMailEn } from "./org-mail.en";
 import { peopleEn } from "./people.en";
 import { botProfileEn } from "./bot-profile.en";
 import { chatEn } from "./chat.en";
@@ -56,7 +55,6 @@ export const en = {
   ...storeEn,
   ...shellEn,
   ...navigationEn,
-  ...orgMailEn,
   ...botPluginsEn,
   ...botPortsEn,
   ...botScreenEn,
