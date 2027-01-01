@@ -87,6 +87,17 @@ pub(crate) enum ServiceError {
         /// The action asked.
         action: &'static str,
     },
+    /// A purge would take a guardrail that names what is deleted, and a
+    /// party may not delete it.
+    #[error("{writer} is denied {action} on the guardrail {policy}, which names what is deleted")]
+    GuardrailNamed {
+        /// Of whom it is denied.
+        writer: Party,
+        /// The action asked.
+        action: &'static str,
+        /// The guardrail's GRN.
+        policy: String,
+    },
     /// A role is linked only by parties that all hold it.
     #[error("{writer} does not hold the role {role:?}")]
     RoleNotHeld {
@@ -113,6 +124,20 @@ pub(crate) enum ServiceError {
     /// The domain refused or failed.
     #[error(transparent)]
     Decision(#[from] Error),
+}
+
+impl ServiceError {
+    /// A denial, said of the guardrail `policy` that a purge would take.
+    pub(crate) fn naming(self, policy: &str) -> Self {
+        match self {
+            Self::WriterDenied { writer, action } => Self::GuardrailNamed {
+                writer,
+                action,
+                policy: policy.to_owned(),
+            },
+            other => other,
+        }
+    }
 }
 
 impl ServiceError {
@@ -166,6 +191,10 @@ pub(crate) fn to_status(error: &ServiceError) -> Status {
             writer: party @ (Party::Bot | Party::Asker),
             ..
         }
+        | ServiceError::GuardrailNamed {
+            writer: party @ (Party::Bot | Party::Asker),
+            ..
+        }
         | ServiceError::RoleNotHeld {
             writer: party @ (Party::Bot | Party::Asker),
             ..
@@ -183,6 +212,7 @@ pub(crate) fn to_status(error: &ServiceError) -> Status {
         }
         ServiceError::NoWriter
         | ServiceError::WriterDenied { .. }
+        | ServiceError::GuardrailNamed { .. }
         | ServiceError::RoleNotHeld { .. }
         | ServiceError::Reserved(_) => {
             tracing::info!(error = ?error, "refused a writer");

@@ -254,6 +254,10 @@ type Purge struct {
 	// Change is as [Write.Change]. The policy service keeps it on the
 	// removals of what the platform wrote under a reserved identifier.
 	Change string
+	// KeepsNaming says a guardrail that names an entity and is not on
+	// it stays. Otherwise the purge removes it only where the actor may
+	// delete it, and else removes nothing (ADR-0473 decision 5).
+	KeepsNaming bool
 }
 
 // Service relays writes and reads of an organization's policies. Every

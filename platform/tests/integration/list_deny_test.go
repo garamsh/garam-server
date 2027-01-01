@@ -23,6 +23,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/cli"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	feedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	teammailpg "github.com/garamsh/garam-server/platform/internal/teammail/postgres"
@@ -86,7 +87,7 @@ func newListStack(t *testing.T) *listStack {
 
 	srv := api.NewServer(users, orgs, s.bots, nil, nil,
 		authnpg.NewSessionStore(p), nil, nil, nil, nil, decisions, cli.NewAuthorityService(p, decisions),
-		api.Config{SessionTTL: time.Hour}).WithPolicyRelay(s.relay).
+		api.Config{SessionTTL: time.Hour}).WithPolicyRelay(s.relay).WithMemberships(feedpg.NewStore(p)).
 		WithTeamMail(teammail.NewService(teammailpg.New(p, keySpace(t, p))))
 	browser := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError}))
 	t.Cleanup(browser.Close)

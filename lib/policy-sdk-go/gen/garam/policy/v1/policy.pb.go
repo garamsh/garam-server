@@ -4557,8 +4557,14 @@ type PurgePoliciesRequest struct {
 	// bot, where set, is the bot that took them away for the actor, and
 	// askers are who it was asked by. Both are recorded and are asked
 	// nothing, as the actor is.
-	Bot           *Actor     `protobuf:"bytes,6,opt,name=bot,proto3" json:"bot,omitempty"`
-	Askers        []*Subject `protobuf:"bytes,7,rep,name=askers,proto3" json:"askers,omitempty"`
+	Bot    *Actor     `protobuf:"bytes,6,opt,name=bot,proto3" json:"bot,omitempty"`
+	Askers []*Subject `protobuf:"bytes,7,rep,name=askers,proto3" json:"askers,omitempty"`
+	// keeps_naming says a guardrail that names an entity and is not on it
+	// stays, as one of another organization's app does. Otherwise its
+	// removal is judged as a deletion of it by actor, and where that is
+	// refused the purge removes nothing and the refusal names it
+	// (ADR-0473 decision 5).
+	KeepsNaming   bool `protobuf:"varint,8,opt,name=keeps_naming,json=keepsNaming,proto3" json:"keeps_naming,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4640,6 +4646,13 @@ func (x *PurgePoliciesRequest) GetAskers() []*Subject {
 		return x.Askers
 	}
 	return nil
+}
+
+func (x *PurgePoliciesRequest) GetKeepsNaming() bool {
+	if x != nil {
+		return x.KeepsNaming
+	}
+	return false
 }
 
 type PurgePoliciesResponse struct {
@@ -6291,7 +6304,7 @@ const file_garam_policy_v1_policy_proto_rawDesc = "" +
 	"\x05actor\x18\x05 \x01(\v2\x16.garam.policy.v1.ActorR\x05actor\x120\n" +
 	"\x06askers\x18\x06 \x03(\v2\x18.garam.policy.v1.SubjectR\x06askers\x12#\n" +
 	"\rneeds_carried\x18\a \x01(\x03R\fneedsCarried\"\x16\n" +
-	"\x14DeletePolicyResponse\"\xaf\x02\n" +
+	"\x14DeletePolicyResponse\"\xd2\x02\n" +
 	"\x14PurgePoliciesRequest\x12.\n" +
 	"\x05actor\x18\x01 \x01(\v2\x18.garam.policy.v1.SubjectR\x05actor\x12\x10\n" +
 	"\x03org\x18\x02 \x01(\tR\x03org\x126\n" +
@@ -6299,7 +6312,8 @@ const file_garam_policy_v1_policy_proto_rawDesc = "" +
 	"\tid_prefix\x18\x04 \x01(\tR\bidPrefix\x12$\n" +
 	"\x0epart_of_change\x18\x05 \x01(\tR\fpartOfChange\x12(\n" +
 	"\x03bot\x18\x06 \x01(\v2\x16.garam.policy.v1.ActorR\x03bot\x120\n" +
-	"\x06askers\x18\a \x03(\v2\x18.garam.policy.v1.SubjectR\x06askers\"3\n" +
+	"\x06askers\x18\a \x03(\v2\x18.garam.policy.v1.SubjectR\x06askers\x12!\n" +
+	"\fkeeps_naming\x18\b \x01(\bR\vkeepsNaming\"3\n" +
 	"\x15PurgePoliciesResponse\x12\x1a\n" +
 	"\bpolicies\x18\x01 \x03(\tR\bpolicies\"\xce\x01\n" +
 	"\x10GetPolicyRequest\x120\n" +

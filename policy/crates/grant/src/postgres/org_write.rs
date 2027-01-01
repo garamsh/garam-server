@@ -467,6 +467,7 @@ impl OrgWrite {
         mut self,
         entities: &[EntityUid],
         within: Option<&str>,
+        spared: &[Summary],
     ) -> Result<Vec<String>, Error> {
         let rows = sqlx::query(concat!(
             "SELECT p.grn, ",
@@ -485,7 +486,9 @@ impl OrgWrite {
         for row in rows {
             let grn: String = row.try_get("grn").map_err(Error::Store)?;
             let identifier = grn.rsplit('/').next().unwrap_or_default();
-            if within.is_some_and(|prefix| !identifier.starts_with(prefix)) {
+            if within.is_some_and(|prefix| !identifier.starts_with(prefix))
+                || spared.iter().any(|spared| spared.grn == grn)
+            {
                 continue;
             }
             let kind = kind_of(&grn, &row)?;
@@ -517,6 +520,55 @@ impl OrgWrite {
         }
         self.commit().await?;
         Ok(purged)
+    }
+
+    /// The guardrails that name one of `entities` and are not on it: a
+    /// purge of them takes none in passing (ADR-0473 decision 5). One
+    /// under a reserved identifier is the platform's and is not among
+    /// them.
+    pub async fn naming_forbids(
+        &mut self,
+        entities: &[EntityUid],
+        within: Option<&str>,
+    ) -> Result<Vec<Summary>, Error> {
+        let rows = sqlx::query(summary_sql!(
+            "WHERE policies.org_grn = $1 ORDER BY policies.grn FOR UPDATE OF policies"
+        ))
+        .bind(self.org.as_str())
+        .fetch_all(&mut *self.transaction)
+        .await
+        .map_err(Error::Store)?;
+        let mut naming = Vec::new();
+        for row in rows {
+            let summary = summary(&row)?;
+            let identifier = summary.grn.rsplit('/').next().unwrap_or_default();
+            if summary.kind != BodyKind::Guardrail
+                || within.is_some_and(|prefix| !identifier.starts_with(prefix))
+                || reserved(&self.org, &summary.grn)
+            {
+                continue;
+            }
+            let versions =
+                sqlx::query("SELECT version, body FROM policy_versions WHERE policy_grn = $1")
+                    .bind(&summary.grn)
+                    .fetch_all(&mut *self.transaction)
+                    .await
+                    .map_err(Error::Store)?;
+            let (mut named, mut on) = (false, false);
+            for version in versions {
+                let body: Json<Stored> = version.try_get("body").map_err(Error::Store)?;
+                let body = Body(body.0);
+                named = named || body.names(&summary.grn, entities)?;
+                let number: i32 = version.try_get("version").map_err(Error::Store)?;
+                if number == summary.default_version {
+                    on = body.is_on(&summary.grn, entities)?;
+                }
+            }
+            if named && !on {
+                naming.push(summary);
+            }
+        }
+        Ok(naming)
     }
 }
 

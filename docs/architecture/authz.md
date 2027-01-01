@@ -1220,6 +1220,14 @@ is certain not to after, the change takes `iam:org.delete` by role. A
 team's move is not asked about: no entity says where a team stands
 (ADR-0394 decision 17).
 
+**Deleting an app, an installation or an instance deletes no guardrail in
+passing.** The purge takes the permits and role links that name what is
+deleted, and the guardrails that are on it. Any other guardrail that
+names it is judged as a deletion of that guardrail by whoever deletes;
+where that is refused the purge removes nothing, and the refusal names
+the guardrail. Where another organization's app is what ends, such a
+guardrail stays.
+
 **A policy the platform wrote says what it wrote it for.** A read of a
 policy answers `managedBy`: `documents` for a page's share, `members`
 for the role of a member, a group or a project and for a team's grant,

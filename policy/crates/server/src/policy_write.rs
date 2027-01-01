@@ -617,11 +617,19 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
             .await?;
         let existing = self.lookup(&mut deciding, &request.policy).await?;
         deciding.is_its_link(&existing).await?;
-        self.changing(&mut deciding, &existing, Step::Remove)
-            .await?;
-        self.loosening(&deciding, &existing).await?;
+        self.deleting(&mut deciding, &existing).await?;
         deciding.write.delete(&request.policy).await?;
         Ok(proto::DeletePolicyResponse {})
+    }
+
+    /// Refuses unless the parties may delete the stored policy.
+    async fn deleting(
+        &self,
+        deciding: &mut Deciding<'_>,
+        existing: &Summary,
+    ) -> Result<(), ServiceError> {
+        self.changing(deciding, existing, Step::Remove).await?;
+        self.loosening(deciding, existing).await
     }
 
     /// A change of who is in what takes nobody out from under a
@@ -822,19 +830,27 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
             .map(|entity| entity_of(&org, Some(entity)))
             .collect::<Result<Vec<_>, _>>()?;
         let within = id_prefix_of("id_prefix", &request.id_prefix)?;
-        let acting = self
-            .parties(&org, Some(actor), request.bot.as_ref(), &request.askers)?
-            .map(|parties| parties.acting())
-            .unwrap_or_default();
-        let store = self.store()?.acting(audit::Origin {
-            service: principal.sub(),
-            subject: Some(actor.id.clone()),
-            actor: acting.bot,
-            askers: acting.askers,
-            part_of_change: change_of(&request.part_of_change)?,
-        });
-        let _turn = self.write_turn().await?;
-        let policies = store.begin(&org).await?.purge(&entities, within).await?;
+        let mut deciding = self
+            .deciding(
+                principal,
+                &request.org,
+                (Some(actor), request.bot.as_ref(), &request.askers),
+                (change_of(&request.part_of_change)?, 0),
+            )
+            .await?;
+        let naming = deciding.write.naming_forbids(&entities, within).await?;
+        // A guardrail goes only as whom the actor is may delete it.
+        let spared = if request.keeps_naming {
+            naming
+        } else {
+            for guardrail in &naming {
+                self.deleting(&mut deciding, guardrail)
+                    .await
+                    .map_err(|refusal| refusal.naming(&guardrail.grn))?;
+            }
+            Vec::new()
+        };
+        let policies = deciding.write.purge(&entities, within, &spared).await?;
         Ok(proto::PurgePoliciesResponse { policies })
     }
 

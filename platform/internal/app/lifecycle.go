@@ -95,7 +95,11 @@ func (l Lifecycle) end(ctx context.Context, actor grn.GRN, installation *Install
 	for _, i := range held {
 		entities = append(entities, i.GRN)
 	}
-	purge := policyrelay.Purge{Actor: actor, Org: installation.Organization, Entities: entities}
+	purge := policyrelay.Purge{Actor: actor, Org: installation.Organization, Entities: entities,
+		// Another organization's app ending leaves what this one wrote
+		// about it.
+		KeepsNaming: why != EndedByItsOrganization &&
+			installation.App.Organization != installation.Organization.Identifier}
 	// Only an organization's own uninstall writes its row by deleting
 	// the installation, so only it purges under a number yet to be
 	// written.
@@ -128,6 +132,8 @@ func (l Lifecycle) end(ctx context.Context, actor grn.GRN, installation *Install
 		return nil, err
 	}
 	purge.Entities = append([]grn.GRN{installation.GRN}, removed...)
+	// The installation is gone: a refusal here would take nothing back.
+	purge.KeepsNaming = true
 	if _, err := l.purge(ctx, purge); err != nil {
 		return nil, err
 	}
@@ -237,7 +243,9 @@ func (l Lifecycle) GrantInstallation(ctx context.Context, writer grn.GRN, instal
 	if !errorx.IsKind(err, errorx.KindNotFound) {
 		return err
 	}
-	purge := policyrelay.Purge{Actor: writer, Org: installation.Organization, Entities: []grn.GRN{installation.GRN}}
+	purge := policyrelay.Purge{Actor: writer, Org: installation.Organization, Entities: []grn.GRN{installation.GRN},
+		// The installation is gone already.
+		KeepsNaming: true}
 	if _, err := l.purge(ctx, purge); err != nil {
 		return err
 	}

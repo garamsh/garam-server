@@ -176,6 +176,7 @@ async fn a_purge_marks_the_removal_of_what_the_platform_wrote_alone(pool: PgPool
         entities: entity(LEE).into_iter().collect(),
         id_prefix: String::new(),
         part_of_change: "7".into(),
+        keeps_naming: false,
     });
     service.grpc.purge_policies(request).await.unwrap();
 

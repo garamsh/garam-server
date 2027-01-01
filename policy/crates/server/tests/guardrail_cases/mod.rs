@@ -249,3 +249,48 @@ async fn a_guardrail_on_the_writer_is_loosened_by_an_owner_alone(pool: PgPool) {
     // The owner loosens one that names ada.
     service.deactivate(Some(OWEN), "on-ada").await.unwrap();
 }
+
+const CODEHUB_ITSELF: Named = ("Iam::Installation", "grn:acme/iam/installation/codehub");
+const FORBIDS_KIM_THE_APP: &str = r#"forbid (
+    principal == Iam::User::"grn:acme/iam/user/kim",
+    action == Iam::Action::"org.read",
+    resource
+) unless { principal in Iam::Installation::"grn:acme/iam/installation/codehub" };"#;
+
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn a_purge_judges_a_guardrail_that_names_what_goes_as_its_deletion(pool: PgPool) {
+    seed(&pool).await;
+    let engine = Engine::load().unwrap();
+    EntityStore::new(pool.clone(), engine.clone())
+        .apply(&[upsert(&engine, CODEHUB_ITSELF, Some(ORG), None, &[ORG])])
+        .await
+        .unwrap();
+    let mut service = platform(pool).await;
+    standing(&mut service, "names-the-app", FORBIDS_KIM_THE_APP).await;
+
+    // Kim may delete no policy: the purge takes nothing and names it.
+    let refusal = service
+        .purge(Some(KIM), ACME, &[CODEHUB_ITSELF])
+        .await
+        .unwrap_err();
+    assert_eq!(refusal.code(), Code::PermissionDenied);
+    assert!(
+        refusal.message().contains(&policy_of("names-the-app")),
+        "{refusal:?}"
+    );
+    // One of another organization's app leaves it where it is.
+    service.keeps_naming = true;
+    let purged = service
+        .purge(Some(KIM), ACME, &[CODEHUB_ITSELF])
+        .await
+        .unwrap();
+    assert!(purged.is_empty(), "{purged:?}");
+    // Who may delete it purges it.
+    service.keeps_naming = false;
+    let purged = service
+        .purge(Some(OWEN), ACME, &[CODEHUB_ITSELF])
+        .await
+        .unwrap();
+    assert_eq!(purged, [policy_of("names-the-app")]);
+}

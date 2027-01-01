@@ -177,3 +177,69 @@ func TestUninstall_StoppedPartWayIsRecordedWherePoliciesMayBeGone(t *testing.T) 
 		})
 	}
 }
+
+// deletingStore holds one app with one installation, and deletes both.
+type deletingStore struct {
+	stoppingStore
+	app          *app.App
+	installation *app.Installation
+}
+
+func (s deletingStore) ChangeApp(context.Context, grn.GRN, bool, func(*app.App) error) (*app.App, error) {
+	return s.app, nil
+}
+
+func (s deletingStore) ListAppInstallations(context.Context, grn.GRN) ([]*app.Installation, error) {
+	return []*app.Installation{s.installation}, nil
+}
+
+func (deletingStore) DeleteApp(context.Context, grn.GRN) error { return nil }
+
+// namingPolicies records what each purge says of a guardrail that only
+// names what goes.
+type namingPolicies struct {
+	policyrelay.Service
+	keeps []bool
+}
+
+func (p *namingPolicies) Purge(_ context.Context, purge policyrelay.Purge) ([]string, error) {
+	p.keeps = append(p.keeps, purge.KeepsNaming)
+	return nil, nil
+}
+
+// TestLifecycle_AnotherOrganizationsAppEndingLeavesWhatNamesIt holds
+// ADR-0473 decision 5's purge: the first purge of an ending judges a
+// guardrail that names what goes, unless another organization's app is
+// what ends it, and the purge after the deletion judges none.
+func TestLifecycle_AnotherOrganizationsAppEndingLeavesWhatNamesIt(t *testing.T) {
+	theirs, _ := grantedInstallation(t)
+	ours := *theirs
+	ours.App = grn.New("acme", app.AppType, "deployer")
+	for _, tt := range []struct {
+		name         string
+		installation *app.Installation
+		ownerDeletes bool
+		want         []bool
+	}{
+		{name: "an organization uninstalls", installation: theirs, want: []bool{false, true}},
+		{name: "another owner deletes", installation: theirs, ownerDeletes: true, want: []bool{true, true}},
+		{name: "the organization deletes its own", installation: &ours, ownerDeletes: true, want: []bool{false, true}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			policies := &namingPolicies{}
+			owned := &app.App{GRN: tt.installation.App}
+			l := app.Lifecycle{
+				Store:    deletingStore{app: owned, installation: tt.installation},
+				Policies: policies,
+			}
+			var err error
+			if tt.ownerDeletes {
+				_, err = l.Delete(t.Context(), app.DeploymentActor, owned)
+			} else {
+				_, err = l.Uninstall(t.Context(), app.DeploymentActor, tt.installation)
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, policies.keeps)
+		})
+	}
+}

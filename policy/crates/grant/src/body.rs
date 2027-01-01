@@ -1,7 +1,8 @@
 use std::str::FromStr;
 
 use cedar_policy::{
-    Effect, EntityId, EntityTypeName, EntityUid, Policy, PolicyId, ResourceConstraint,
+    Effect, EntityId, EntityTypeName, EntityUid, Policy, PolicyId, PrincipalConstraint,
+    ResourceConstraint,
 };
 use decision::{Engine, OrgGrn, Role, RoleLink, RoleScope};
 use serde::{Deserialize, Serialize};
@@ -231,6 +232,20 @@ impl Body {
                 .entity_literals()
                 .iter()
                 .any(|entity| entities.contains(entity)),
+        })
+    }
+
+    /// Whether one of the entities is whom the guardrail is on, as its
+    /// head says.
+    pub(crate) fn is_on(&self, grn: &str, entities: &[EntityUid]) -> Result<bool, Error> {
+        let StoredPolicy::Guardrail(policy) = self.clone().into_policy(grn)? else {
+            return Ok(false);
+        };
+        Ok(match policy.principal_constraint() {
+            PrincipalConstraint::Eq(of)
+            | PrincipalConstraint::In(of)
+            | PrincipalConstraint::IsIn(_, of) => entities.contains(&of),
+            PrincipalConstraint::Any | PrincipalConstraint::Is(_) => false,
         })
     }
 

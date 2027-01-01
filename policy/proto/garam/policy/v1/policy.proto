@@ -836,6 +836,12 @@ message PurgePoliciesRequest {
   // nothing, as the actor is.
   Actor bot = 6;
   repeated Subject askers = 7;
+  // keeps_naming says a guardrail that names an entity and is not on it
+  // stays, as one of another organization's app does. Otherwise its
+  // removal is judged as a deletion of it by actor, and where that is
+  // refused the purge removes nothing and the refusal names it
+  // (ADR-0473 decision 5).
+  bool keeps_naming = 8;
 }
 
 message PurgePoliciesResponse {
