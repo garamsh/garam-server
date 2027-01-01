@@ -709,11 +709,10 @@ them.
   configure the bot is told that it is there, and turns it off or deletes
   it, which is a line of the access log. The bot makes and changes one
   only at a chat turn that one person wrote with no outside words in it
-  and that was not told to stop,
-  and it is then theirs and off until they press its card. One goes with
-  its bot, its maker's account and the organization, and is not in the
-  file of the organization's data. Its maker deletes it also once they
-  may chat with the bot no more.
+  and that was not told to stop, and it is then theirs and off until they
+  press its card. One goes with its bot, its maker's account and the
+  organization, and is not in the file of the organization's data. Its
+  maker deletes it also once they may chat with the bot no more.
 - **A connector asks whether a run stands** (`getBotRunState`), of the
   bots placed on its own instance. One told to stop does not.
 - **`serve machine` ends every 30 seconds** what is not renewed, whose
