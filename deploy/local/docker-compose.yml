@@ -175,6 +175,8 @@ services:
       # Takes a person's photo (ADR-0457), kept in the store above, so
       # that the console's suite drives the upload.
       GARAM_PHOTO_UPLOADS: "true"
+      # And a company's data, which it prepares and downloads.
+      GARAM_ORG_EXPORTS: "true"
       # The issuer's public clients (garam ADR-0340): the console at
       # its own /auth/callback, the desktop app on a loopback port, and
       # the phone app from its own screens (ADR-0452).

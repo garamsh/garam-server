@@ -14,6 +14,7 @@ const SAME = new Set([
   "agentPage.id",
   "shared.size.kib",
   "shared.size.mib",
+  "shared.size.gib",
   // A number alone, as the desktop writes it.
   "skills.version",
   // Mockup 14 keeps these names in English in the Korean screens.

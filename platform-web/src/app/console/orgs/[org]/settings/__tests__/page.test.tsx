@@ -89,6 +89,32 @@ describe("organization settings", () => {
     expect(container.textContent).not.toContain("grn:");
   });
 
+  it("leads an owner to the company's data", async () => {
+    await renderServerComponent(OrgSettingsPage(params("acme")));
+
+    expect(
+      screen.getByRole("link", { name: "Open company data" }),
+    ).toHaveAttribute("href", "/console/orgs/acme/settings/data");
+  });
+
+  it.each([
+    ["who is no owner", () => refused(403)],
+    [
+      "an owner where garam keeps no files",
+      () =>
+        problem(409, "failed_precondition", "none", {
+          reason: "org_export_unconfigured",
+        }),
+    ],
+  ])("says nothing of the company's data to %s", async (_, answer) => {
+    server.use(http.get(`${ORG}/exports`, answer));
+
+    await renderServerComponent(OrgSettingsPage(params("acme")));
+
+    expect(screen.getByText("garam.sh/acme")).toBeInTheDocument();
+    expect(screen.queryByText("Company data")).toBeNull();
+  });
+
   it("copies the address", async () => {
     const user = userEvent.setup();
     await renderServerComponent(OrgSettingsPage(params("acme")));

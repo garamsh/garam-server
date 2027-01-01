@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/garamsh/garam-server/platform/internal/blob"
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/orgexport"
 	"github.com/garamsh/garam-server/platform/internal/orgexport/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
@@ -44,67 +45,191 @@ func New(pool *pgxpool.Pool, keys Keys) *Store { return &Store{pool: pool, keys:
 func (s *Store) reads() *db.Queries { return db.New(s.pool) }
 
 func (s *Store) transact(ctx context.Context, what string, fn func(q *db.Queries) error) error {
-	return pgxerr.Classify(pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return fn(db.New(tx)) }), what, nil, nil)
+	var refused error
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		refused = fn(db.New(tx))
+		return refused
+	})
+	if refused != nil {
+		return refused
+	}
+	return pgxerr.Classify(err, what, nil, nil)
 }
 
 // Prepare implements orgexport.Repository.
-func (s *Store) Prepare(ctx context.Context, org, by grn.GRN, weight int64) (orgexport.Export, error) {
+func (s *Store) Prepare(ctx context.Context, org, by grn.GRN, weight, room int64) (orgexport.Export, error) {
 	const op = "ask for a company's file"
 	id := uuid.New()
 	out := orgexport.Export{ID: id.String(), AskedBy: by, State: orgexport.Preparing}
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		q := db.New(tx)
-		// Held until the row is there, so that one who stops being an
-		// owner meanwhile ends it.
-		if _, err := q.HoldOwner(ctx, db.HoldOwnerParams{OrgGrn: org.String(), UserGrn: by.String()}); err != nil {
-			return pgxerr.Classify(err, op, orgexport.ErrNotOwner, nil)
+	err := s.transact(ctx, op, func(q *db.Queries) error {
+		if err := q.Queue(ctx); err != nil {
+			return pgxerr.Classify(err, op, nil, nil)
+		}
+		if err := holdOwner(ctx, q, org, by); err != nil {
+			return err
+		}
+		has, err := q.Room(ctx, db.RoomParams{
+			OrgGrn: org.String(), WhileSeconds: orgexport.BegunWhile.Seconds(), Most: orgexport.MaxBegun,
+		})
+		switch {
+		case err != nil:
+			return pgxerr.Classify(err, op, nil, nil)
+		case has.Preparing:
+			return orgexport.ErrPreparing
+		case has.FullForSeconds > 0:
+			return &orgexport.LimitError{After: time.Duration(has.FullForSeconds * float64(time.Second))}
+		case has.Held > 0 && has.Held+weight > room:
+			// One larger than the room alone is made while there is no
+			// other.
+			return orgexport.ErrBusy
 		}
 		at, err := q.Insert(ctx, db.InsertParams{ID: uid(id), OrgGrn: org.String(), AskedBy: by.String(), Weight: weight})
+		if err != nil {
+			return pgxerr.Classify(err, op, nil, orgexport.ErrPreparing)
+		}
 		out.AskedAt = at.Time
-		return pgxerr.Classify(err, op, nil, orgexport.ErrPreparing)
+		return tell(ctx, q, org, uid(id), orgexport.ActAsked)
 	})
 	if err != nil {
-		return orgexport.Export{}, pgxerr.Classify(err, op, nil, nil)
+		return orgexport.Export{}, err
 	}
 	return out, nil
 }
 
+// holdOwner is ErrNotOwner where who is no active owner of org. One who
+// stops being an owner meanwhile does so after the transaction, and ends
+// what it wrote.
+func holdOwner(ctx context.Context, q *db.Queries, org, who grn.GRN) error {
+	_, err := q.HoldOwner(ctx, db.HoldOwnerParams{OrgGrn: org.String(), UserGrn: who.String()})
+	return pgxerr.Classify(err, "read who owns an organization", orgexport.ErrNotOwner, nil)
+}
+
+// tell writes a row of the Inbox for everybody who runs org.
+func tell(ctx context.Context, q *db.Queries, org grn.GRN, export pgtype.UUID, act orgexport.Act) error {
+	return pgxerr.Classify(q.TellCompany(ctx, db.TellCompanyParams{
+		OrgGrn: org.String(), ExportID: export, Link: orgexport.Link(org, idString(export)), Company: string(act),
+	}), "tell who runs an organization", nil, nil)
+}
+
+// Downloaded implements orgexport.Repository.
+func (s *Store) Downloaded(ctx context.Context, org, by grn.GRN, id string) error {
+	const op = "record a download of a company's file"
+	export, err := exportID(id)
+	if err != nil {
+		return err
+	}
+	return s.transact(ctx, op, func(q *db.Queries) error {
+		// In the order in which an owner who is taken down ends the file.
+		if err := holdOwner(ctx, q, org, by); err != nil {
+			return err
+		}
+		if _, err := q.HoldReady(ctx, db.HoldReadyParams{OrgGrn: org.String(), ID: export, AskedBy: by.String()}); err != nil {
+			return pgxerr.Classify(err, op, orgexport.ErrState, nil)
+		}
+		if err := q.RecordDownload(ctx, db.RecordDownloadParams{OrgGrn: org.String(), ID: export}); err != nil {
+			return pgxerr.Classify(err, op, nil, nil)
+		}
+		return tell(ctx, q, org, export, orgexport.ActDownloaded)
+	})
+}
+
+// Readable implements orgexport.Repository.
+func (s *Store) Readable(ctx context.Context, org grn.GRN, f orgexport.File) error {
+	export, err := exportID(f.ID)
+	if err != nil {
+		return err
+	}
+	ok, err := s.reads().Readable(ctx, db.ReadableParams{OrgGrn: org.String(), ID: export, Try: int32(f.Try)})
+	if err != nil {
+		return pgxerr.Classify(err, "read whether a company's file is there", nil, nil)
+	}
+	if !ok {
+		return orgexport.ErrEnded
+	}
+	return nil
+}
+
 // List implements orgexport.Repository.
-func (s *Store) List(ctx context.Context, org grn.GRN, most int) ([]orgexport.Export, error) {
+func (s *Store) List(ctx context.Context, org grn.GRN, f listfilter.Filter) ([]orgexport.Export, error) {
 	const op = "list a company's files"
-	rows, err := s.reads().List(ctx, db.ListParams{OrgGrn: org.String(), Most: int32(most)})
+	p := db.ListParams{OrgGrn: org.String(), Most: most(f)}
+	if !f.After.IsZero() {
+		at, err := f.After.Time()
+		if err != nil {
+			return nil, err
+		}
+		id, err := uuid.Parse(f.After.ID)
+		if err != nil {
+			return nil, listfilter.ErrToken
+		}
+		p.BeforeAt, p.BeforeID = pgtype.Timestamptz{Time: at, Valid: true}, uid(id)
+	}
+	rows, err := s.reads().List(ctx, p)
 	if err != nil {
 		return nil, pgxerr.Classify(err, op, nil, nil)
 	}
 	out := make([]orgexport.Export, len(rows))
 	for i, r := range rows {
-		by, err := grn.Parse(r.AskedBy)
-		if err != nil {
-			return nil, errorx.Wrap(err, op, errorx.KindInternal)
-		}
-		out[i] = orgexport.Export{
-			ID: idString(r.ID), AskedBy: by, State: orgexport.State(r.State), AskedAt: r.AskedAt.Time,
-			ReadyAt: timeOf(r.ReadyAt), EndedAt: timeOf(r.EndedAt), Size: r.Size.Int64, Passed: int(r.Passed),
+		if out[i], err = exportOf(db.GetRow(r)); err != nil {
+			return nil, err
 		}
 	}
 	return out, nil
 }
 
+// Get implements orgexport.Repository.
+func (s *Store) Get(ctx context.Context, org grn.GRN, id string) (orgexport.Export, error) {
+	export, err := exportID(id)
+	if err != nil {
+		return orgexport.Export{}, err
+	}
+	r, err := s.reads().Get(ctx, db.GetParams{OrgGrn: org.String(), ID: export})
+	if err != nil {
+		return orgexport.Export{}, pgxerr.Classify(err, "read a company's file", orgexport.ErrNotFound, nil)
+	}
+	return exportOf(r)
+}
+
+func exportOf(r db.GetRow) (orgexport.Export, error) {
+	by, err := grn.Parse(r.AskedBy)
+	if err != nil {
+		return orgexport.Export{}, errorx.Wrap(err, "read who asked for a company's file", errorx.KindInternal)
+	}
+	return orgexport.Export{
+		ID: idString(r.ID), AskedBy: by, State: orgexport.State(r.State), AskedAt: r.AskedAt.Time, StartedAt: timeOf(r.StartedAt),
+		ReadyAt: timeOf(r.ReadyAt), EndedAt: timeOf(r.EndedAt), Size: r.Size.Int64, Passed: int(r.Passed),
+	}, nil
+}
+
 // Passed implements orgexport.Repository.
-func (s *Store) Passed(ctx context.Context, org grn.GRN, id string) ([]orgexport.Item, error) {
+func (s *Store) Passed(ctx context.Context, org grn.GRN, id string, f listfilter.Filter) ([]orgexport.Item, error) {
+	const op = "list what a company's file has not"
 	export, err := exportID(id)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.reads().ListPassed(ctx, db.ListPassedParams{OrgGrn: org.String(), ExportID: export})
+	rows, err := s.reads().ListPassed(ctx, db.ListPassedParams{
+		OrgGrn: org.String(), ExportID: export, AfterKind: f.After.Key, AfterID: f.After.ID, Most: most(f),
+	})
 	if err != nil {
-		return nil, pgxerr.Classify(err, "list what a company's file has not", nil, nil)
+		return nil, pgxerr.Classify(err, op, nil, nil)
 	}
 	out := make([]orgexport.Item, len(rows))
 	for i, r := range rows {
 		out[i] = orgexport.Item{Kind: r.Kind, ID: r.ItemID}
+		if r.OnGrn == "" {
+			continue
+		}
+		if out[i].On, err = grn.Parse(r.OnGrn); err != nil {
+			return nil, errorx.Wrap(err, op, errorx.KindInternal)
+		}
 	}
 	return out, nil
+}
+
+// most is a filter's limit as the queries take it.
+func most(f listfilter.Filter) pgtype.Int4 {
+	return pgtype.Int4{Int32: int32(f.Limit), Valid: f.Limit > 0}
 }
 
 // Cancel implements orgexport.Repository.
@@ -126,8 +251,15 @@ func (s *Store) end(ctx context.Context, org grn.GRN, id string, now, next orgex
 	if err != nil {
 		return pgxerr.Classify(err, "end a company's file", nil, nil)
 	}
-	if n == 0 {
-		return orgexport.ErrNotFound
+	if n > 0 {
+		return nil
+	}
+	e, err := s.Get(ctx, org, id)
+	if err != nil {
+		return err
+	}
+	if e.State != next {
+		return orgexport.ErrState
 	}
 	return nil
 }
@@ -144,7 +276,7 @@ func (s *Store) File(ctx context.Context, org grn.GRN, id string) (orgexport.Fil
 		q := db.New(tx)
 		r, err := q.File(ctx, db.FileParams{OrgGrn: org.String(), ID: export})
 		if err != nil {
-			return pgxerr.Classify(err, op, orgexport.ErrNotFound, nil)
+			return pgxerr.Classify(err, op, orgexport.ErrState, nil)
 		}
 		by, err := grn.Parse(r.AskedBy)
 		if err != nil {
@@ -237,8 +369,43 @@ func (s *Store) Deleted(ctx context.Context, objects []string) error {
 
 // Lapse implements orgexport.Repository.
 func (s *Store) Lapse(ctx context.Context, keep, giveUp time.Duration) error {
-	_, err := s.reads().Lapse(ctx, db.LapseParams{KeepSeconds: keep.Seconds(), GiveUpSeconds: giveUp.Seconds()})
-	return pgxerr.Classify(err, "end the files that lapsed", nil, nil)
+	const op = "end the files that lapsed"
+	if err := s.reads().Lapse(ctx, keep.Seconds()); err != nil {
+		return pgxerr.Classify(err, op, nil, nil)
+	}
+	for more := true; more; {
+		if err := s.transact(ctx, op, func(q *db.Queries) error {
+			r, err := q.Forsaken(ctx, giveUp.Seconds())
+			if more = !isNone(err); !more {
+				return nil
+			}
+			if err != nil {
+				return pgxerr.Classify(err, op, nil, nil)
+			}
+			return fail(ctx, q, r.OrgGrn, r.ID, r.Failures)
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// fail ends the export of org as failed for good and tells who asked.
+func fail(ctx context.Context, q *db.Queries, org string, export pgtype.UUID, failures int32) error {
+	of, err := grn.Parse(org)
+	if err != nil {
+		return errorx.Wrap(err, "fail a company's file", errorx.KindInternal)
+	}
+	return pgxerr.Classify(q.Fail(ctx, db.FailParams{
+		ID: export, Failures: failures, Link: orgexport.Link(of, idString(export)),
+	}), "fail a company's file", nil, nil)
+}
+
+// HeldBytes is what every file of a company's holds, that are being
+// prepared as what their organization kept.
+func (s *Store) HeldBytes(ctx context.Context) (int64, error) {
+	n, err := s.reads().HeldBytes(ctx)
+	return n, pgxerr.Classify(err, "read what companies' files hold", nil, nil)
 }
 
 // isNone says whether a query answered no row.
