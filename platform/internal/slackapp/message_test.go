@@ -14,9 +14,7 @@ const memberCall = `{"type":"app_mention","channel":"C1","team":"T1","user":"U1"
 
 func member(t *testing.T) grn.GRN {
 	t.Helper()
-	g, err := grn.Parse("grn:garam:iam::user/ada")
-	require.NoError(t, err)
-	return g
+	return grn.New(grn.RootOwner, "user", "ada")
 }
 
 func eventOf(t *testing.T, fields map[string]any) Event {

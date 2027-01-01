@@ -86,8 +86,7 @@ func (r *rows) Writer(_ context.Context, team, user string) (slackapp.Workspace,
 	if user != "U1" {
 		return r.workspace(), grn.GRN{}, nil
 	}
-	member, err := grn.Parse("grn:garam:iam::user/ada")
-	return r.workspace(), member, err
+	return r.workspace(), grn.New(grn.RootOwner, "user", "ada"), nil
 }
 
 func (r *rows) End(_ context.Context, team, eventID string, of func(slackapp.Workspace) bool) (bool, error) {
