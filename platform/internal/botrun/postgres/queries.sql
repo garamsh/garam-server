@@ -2,7 +2,7 @@
 -- A run that stands now, of the bot and at the place: one that did not
 -- end, was not told to stop longer than the grace ago, and, at a
 -- desktop, was renewed in time.
-SELECT id, kind, outside, by_person, (stop_at IS NOT NULL)::boolean AS stopping FROM bot_runs
+SELECT id, kind, outside, by_person, task_id, (stop_at IS NOT NULL)::boolean AS stopping FROM bot_runs
 WHERE id = @id AND bot_grn = @bot_grn AND ended_at IS NULL
   AND (stop_at IS NULL OR stop_at > now() - @grace::interval)
   AND (instance_grn = sqlc.narg('instance_grn')::text

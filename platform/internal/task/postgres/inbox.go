@@ -50,15 +50,18 @@ func (s *Store) Inbox(ctx context.Context, org grn.GRN, l task.InboxListing) (ta
 		if err != nil {
 			return err
 		}
-		linked, err := linkGroups(ctx, o.q, o.org.String(), runs, l, afterAt)
-		if err != nil {
-			return err
+		var linked []task.InboxGroup
+		if !o.held.on || o.held.links {
+			if linked, err = linkGroups(ctx, o.q, o.org.String(), runs, l, afterAt); err != nil {
+				return err
+			}
 		}
 		out.Groups = mergeGroups(out.Groups, linked, l)
 		if out.Waiting, err = read.waiting(ctx); err != nil {
 			return err
 		}
-		unread, err := o.q.CountInboxUnread(ctx, db.CountInboxUnreadParams{Who: l.Who, OrgGrn: o.org.String(), Company: runs})
+		unread, err := o.q.CountInboxUnread(ctx, db.CountInboxUnreadParams{Who: l.Who, OrgGrn: o.org.String(), Company: runs,
+			Held: o.held.on, Among: o.held.among, Links: o.held.links})
 		if err != nil {
 			return pgxerr.Classify(err, "count the Inbox", nil, nil)
 		}
@@ -196,7 +199,7 @@ func mergeGroups(tasks, linked []task.InboxGroup, l task.InboxListing) []task.In
 func (o ofOrg) inboxTasks(ctx context.Context, l task.InboxListing, afterAt pgtype.Timestamptz, afterID pgtype.UUID) ([]db.ListInboxLatestRow, []task.InboxGroup, error) {
 	found, err := o.q.ListInboxTasks(ctx, db.ListInboxTasksParams{
 		Who: l.Who, OrgGrn: o.org.String(), Done: l.Done, Unread: l.Unread,
-		AfterAt: afterAt, AfterID: afterID, Most: int32(l.Max),
+		AfterAt: afterAt, AfterID: afterID, Most: int32(l.Max), Held: o.held.on, Among: o.held.among,
 	})
 	if err != nil {
 		return nil, nil, pgxerr.Classify(err, "list the Inbox", nil, nil)
@@ -221,7 +224,7 @@ func (o ofOrg) inboxOfTask(ctx context.Context, l task.InboxListing, afterAt pgt
 	}
 	found, err := o.q.ListInboxOfTask(ctx, db.ListInboxOfTaskParams{
 		Who: l.Who, OrgGrn: o.org.String(), TaskID: uid(id), Done: l.Done, Unread: l.Unread,
-		AfterAt: afterAt, AfterID: afterID, Most: int32(l.Max),
+		AfterAt: afterAt, AfterID: afterID, Most: int32(l.Max), Held: o.held.on, Among: o.held.among,
 	})
 	if err != nil || len(found) == 0 {
 		return nil, nil, pgxerr.Classify(err, "list the Inbox", nil, nil)
@@ -497,6 +500,14 @@ func (s *Store) Mark(ctx context.Context, org grn.GRN, who string, ids []string,
 			if err != nil {
 				return err
 			}
+			if o.held, err = o.holding(ctx); err != nil {
+				return err
+			}
+			// Nor is a row a run is not given.
+			byOrg[name] = slices.DeleteFunc(byOrg[name], func(r db.ListInboxLatestRow) bool {
+				return o.held.on && r.TaskID.Valid && !slices.Contains(o.held.among, r.TaskID) ||
+					o.held.on && !r.TaskID.Valid && !o.held.links
+			})
 			// Nor is a row of its data, to who does not run it.
 			byOrg[name] = slices.DeleteFunc(byOrg[name], func(r db.ListInboxLatestRow) bool {
 				return r.OfType == task.OfCompany && !runs

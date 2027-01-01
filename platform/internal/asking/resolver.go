@@ -41,7 +41,7 @@ func (r Resolver) Enter(ctx context.Context, bot grn.GRN, standing botrun.Standi
 	if at == nil {
 		return errUnheld
 	}
-	entered := &run{bot: bot, byItself: standing.Kind.ByItself(), nobody: true}
+	entered := &run{bot: bot, byItself: standing.Kind.ByItself(), task: standing.Task, nobody: true}
 	at.run = entered
 	if standing.Kind == botrun.KindChat {
 		entered.read = func(ctx context.Context) error {
@@ -94,6 +94,7 @@ func outsider(asked []botrun.Asker, bot grn.GRN) bool {
 // name takes who asked. The run stays one of nobody where one of them
 // cannot be named, or none but the bot itself asked.
 func (r *run) name(asked []botrun.Asker) {
+	r.outsider = outsider(asked, r.bot)
 	parties := make([]party, 0, len(asked))
 	for _, a := range asked {
 		if a.Who == r.bot.String() {

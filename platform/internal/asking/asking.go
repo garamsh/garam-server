@@ -41,6 +41,11 @@ type run struct {
 	// organization alone.
 	byItself bool
 	parties  []party
+	// task is the one the run is on, empty for none.
+	task string
+	// outsider is that somebody beside the bot and its owner asked, or may
+	// have.
+	outsider bool
 	// nobody is a run whose askers cannot all be named, which is allowed
 	// nothing they would bound.
 	nobody bool
@@ -115,6 +120,39 @@ func Askers(ctx context.Context) []grn.GRN {
 		}
 	}
 	return who
+}
+
+// Bound is who a run's request is bounded by where no question to the
+// policy service decides: a task's party rule and the bot's own things.
+type Bound struct {
+	// Askers are as [Askers] answers them, none where they cannot all be
+	// named.
+	Askers []string
+	// Task is the one the run is on, empty for none. It and what is on it
+	// are the bot's to read without asking who asked.
+	Task string
+	// Outsider is that somebody beside the bot and its owner asked, or may
+	// have: what is the bot's own is not theirs.
+	Outsider bool
+}
+
+// Among reports whether each who asked is among people. Nobody is where
+// they cannot all be named.
+func (b Bound) Among(people []string) bool {
+	return len(b.Askers) > 0 && !slices.ContainsFunc(b.Askers, func(a string) bool { return !slices.Contains(people, a) })
+}
+
+// Bounded is the bound of the request, and whether it has one.
+func Bounded(ctx context.Context) (Bound, bool) {
+	at := bounding(ctx)
+	if at == nil {
+		return Bound{}, false
+	}
+	b := Bound{Task: at.task, Outsider: at.nobody || at.outsider}
+	for _, g := range Askers(ctx) {
+		b.Askers = append(b.Askers, g.String())
+	}
+	return b, true
 }
 
 // Service is inner with each question about a bot at work in a run asked

@@ -25,6 +25,7 @@ type ofOrg struct {
 	q    *db.Queries
 	keys seal.PageKeys
 	org  grn.GRN
+	held held
 }
 
 func (t onTask) of() ofOrg { return ofOrg{q: t.q, keys: t.key.keys, org: t.key.org} }
@@ -44,6 +45,11 @@ func (s *Store) reading(ctx context.Context, org grn.GRN, viewer, what string, f
 		case err != nil:
 			return err
 		}
+		held, err := o.holding(ctx)
+		if err != nil {
+			return err
+		}
+		o.held = held
 		return fn(o)
 	})
 }
@@ -77,7 +83,7 @@ func (o ofOrg) tasks(ctx context.Context, viewer string, ids []uuid.UUID) ([]tas
 	}
 	for _, id := range ids {
 		row, there := rows[id]
-		if !there {
+		if !there || !o.held.gives(id) {
 			continue
 		}
 		state, err := o.on(id).assemble(ctx, row, parts[id], viewer)
@@ -147,6 +153,7 @@ func (s *Store) Linking(ctx context.Context, org grn.GRN, viewer, target string,
 	err = s.reading(ctx, org, viewer, "read the tasks that link a thing", func(o ofOrg) error {
 		rows, err := o.q.ListLinking(ctx, db.ListLinkingParams{
 			OrgGrn: org.String(), Target: target, Who: viewer, AfterAt: afterAt, AfterID: afterID, Most: int32(max),
+			Held: o.held.on, Among: o.held.tasks,
 		})
 		if err != nil {
 			return pgxerr.Classify(err, "read the tasks that link a thing", nil, nil)
@@ -201,6 +208,7 @@ func (s *Store) List(ctx context.Context, org grn.GRN, l task.Listing) (task.Lis
 func (o ofOrg) countDone(ctx context.Context, l task.Listing) (int, error) {
 	n, err := o.q.CountDone(ctx, db.CountDoneParams{
 		OrgGrn: o.org.String(), Who: l.Who, Reader: l.Reader, FromAt: stamp(l.From), ToAt: stamp(l.To), Most: task.MaxDone,
+		Held: o.held.on, Among: o.held.tasks,
 	})
 	return int(n), pgxerr.Classify(err, "count done tasks", nil, nil)
 }
@@ -215,7 +223,7 @@ func (o ofOrg) done(ctx context.Context, l task.Listing, afterAt pgtype.Timestam
 	}
 	rows, err := o.q.ListDone(ctx, db.ListDoneParams{
 		OrgGrn: o.org.String(), Who: l.Who, Reader: l.Reader, FromAt: stamp(l.From), ToAt: stamp(l.To),
-		AfterAt: afterAt, AfterID: afterID, Most: int32(l.Max),
+		AfterAt: afterAt, AfterID: afterID, Most: int32(l.Max), Held: o.held.on, Among: o.held.tasks,
 	})
 	if err != nil {
 		return nil, 0, pgxerr.Classify(err, "list done tasks", nil, nil)
@@ -228,7 +236,8 @@ func (o ofOrg) done(ctx context.Context, l task.Listing, afterAt pgtype.Timestam
 // head is opened.
 func (o ofOrg) open(ctx context.Context, l task.Listing) ([]uuid.UUID, map[string]task.Place, task.Counts, error) {
 	var counts task.Counts
-	rows, err := o.q.ListOpenHeads(ctx, db.ListOpenHeadsParams{OrgGrn: o.org.String(), Who: l.Who, Reader: l.Reader})
+	rows, err := o.q.ListOpenHeads(ctx, db.ListOpenHeadsParams{OrgGrn: o.org.String(), Who: l.Who, Reader: l.Reader,
+		Held: o.held.on, Among: o.held.tasks})
 	if err != nil {
 		return nil, nil, counts, pgxerr.Classify(err, "list open tasks", nil, nil)
 	}
