@@ -45,7 +45,7 @@ func wordServerOver(t *testing.T, p *pgxpool.Pool, ring *seal.Keyring) wordServe
 // over it.
 type wordWorld struct {
 	registrationWorld
-	t           *testing.T
+	t       *testing.T
 	cluster grn.GRN
 	on, off wordServer
 }
