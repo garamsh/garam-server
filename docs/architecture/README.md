@@ -3518,7 +3518,9 @@ ADRs:
   gives a channel's name, a private one's to who is in it alone; every
   kept word has a time to go from the start, 3 days at most, and the
   conversation goes with the first of them; the app's permissions are one
-  table; amends 0413, 0475 and 0477; accepted, not built
+  table; amends 0413, 0475 and 0477; accepted, built in part (#631 and
+  #632: the app as a connection of one workspace, its events by their
+  signature, and a member's link)
 - [0479](./adr/0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)
   — garam's side of garam ADR-0484: an owner who just signed in, in a
   browser, prepares and downloads one sealed file of the organization,
