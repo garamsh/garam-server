@@ -235,5 +235,5 @@ SELECT b.grn AS key, json_strip_nulls(json_build_object('id', b.grn, 'name', b.n
     'decidedAt', b.decided_at, 'placeChangedAt', b.place_changed_at, 'endedAt', b.ended_at)) AS value,
     b.soul, b.soul_sealed, b.key_version
 FROM registered_bots b
-WHERE b.org_grn = @org_grn AND b.grn > @after::text
+WHERE b.org_grn = @org_grn AND b.grn > @after::text AND (@only::text = '' OR b.grn = @only)
 ORDER BY b.grn LIMIT @most;

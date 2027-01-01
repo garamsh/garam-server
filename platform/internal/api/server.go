@@ -115,6 +115,8 @@ type Server struct {
 	orgExports orgexport.Service
 	// staffGrants is nil where this garam offers its staff no access.
 	staffGrants staffaccess.Grants
+	// staffReading is nil where no account is staff.
+	staffReading *StaffReading
 	// photos is nil where the server keeps none.
 	photos photo.Service
 	// photoUploads takes new photos; false refuses one.

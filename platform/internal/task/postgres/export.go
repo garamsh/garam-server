@@ -49,16 +49,30 @@ func (s *Store) WriteExport(ctx context.Context, org grn.GRN, w orgexport.Writer
 	})
 }
 
+// WriteTask writes the task id to w as a company's file has it, and
+// answers task.ErrNotFound where org has none of it.
+func (s *Store) WriteTask(ctx context.Context, org grn.GRN, id string, w orgexport.Writer) error {
+	tid, err := uuid.Parse(id)
+	if err != nil {
+		return task.ErrNotFound
+	}
+	return s.exportTask(ctx, org, tid, w)
+}
+
 func (s *Store) exportTask(ctx context.Context, org grn.GRN, id uuid.UUID, w orgexport.Writer) error {
-	const op = "read a task for its organization's file"
+	const op = "read a task as its organization's file has it"
 	read := func(fn func(ctx context.Context, t onTask) error) error {
 		return w.Read(ctx, func(ctx context.Context) error {
-			return s.within(ctx, org, id, op, func(t onTask) error { return fn(ctx, t) })
+			return s.keys.SnapshotPages(ctx, op, func(tx pgx.Tx, keys seal.PageKeys) error { return fn(ctx, on(tx, keys, org, id)) })
 		})
 	}
 	var state task.State
-	if err := read(func(ctx context.Context, t onTask) (err error) {
-		state, err = t.load(ctx, false, "")
+	if err := read(func(ctx context.Context, t onTask) error {
+		row, err := t.q.SeeTask(ctx, db.SeeTaskParams{OrgGrn: t.org(), ID: t.id()})
+		if err != nil {
+			return pgxerr.Classify(err, "read a task", task.ErrNotFound, nil)
+		}
+		state, err = t.read(ctx, db.LockTaskRow(row), "")
 		return err
 	}); err != nil {
 		return err

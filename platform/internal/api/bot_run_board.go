@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -102,28 +103,15 @@ func (s *Server) ListBotRuns(
 		writeError(w, err)
 		return
 	}
-	q := botrun.ShownQuery{Org: a.c.org, Bot: a.bot, Viewer: a.viewer, Most: page.Size + 1}
+	q := botrun.ShownQuery{Org: a.c.org, Bot: a.bot, Viewer: a.viewer}
 	if params.State != nil {
 		q.State = string(*params.State)
 	}
-	if !page.After.IsZero() {
-		if q.BeforeAt, err = page.After.Time(); err == nil && uuid.Validate(page.After.ID) != nil {
-			err = listfilter.ErrToken
-		}
-		if err != nil {
-			writeError(w, err)
-			return
-		}
-		q.BeforeID = page.After.ID
-	}
-	found, err := s.runs.Shown(r.Context(), q)
+	found, next, err := shownRuns(r.Context(), s.runs, q, page)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	found, next := listfilter.Cut(found, page, func(run botrun.Shown) listfilter.Cursor {
-		return listfilter.At(run.BegunAt, run.ID)
-	})
 	runs, err := s.runsAsAPI(r, a, found)
 	if err != nil {
 		writeError(w, err)
@@ -131,6 +119,27 @@ func (s *Server) ListBotRuns(
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, apigen.BotRunList{Runs: runs, NextPageToken: next})
+}
+
+// shownRuns answers the page of the runs q asks for, and where the next
+// begins.
+func shownRuns(ctx context.Context, runs ShownRuns, q botrun.ShownQuery, page listfilter.Page) ([]botrun.Shown, *string, error) {
+	q.Most = page.Size + 1
+	if !page.After.IsZero() {
+		at, err := page.After.Time()
+		if err != nil || uuid.Validate(page.After.ID) != nil {
+			return nil, nil, listfilter.ErrToken
+		}
+		q.BeforeAt, q.BeforeID = at, page.After.ID
+	}
+	found, err := runs.Shown(ctx, q)
+	if err != nil {
+		return nil, nil, err
+	}
+	found, next := listfilter.Cut(found, page, func(run botrun.Shown) listfilter.Cursor {
+		return listfilter.At(run.BegunAt, run.ID)
+	})
+	return found, next, nil
 }
 
 // GetBotRun answers one run as ListBotRuns would list it, and no other.
