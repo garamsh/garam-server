@@ -88,3 +88,25 @@ func AskOnTask(ctx context.Context, tx pgx.Tx, w Writing) error {
 	}
 	return nil
 }
+
+// Restart has the rows of the run id wait to start again, once: a run
+// that was cut off or set aside. It is [botrun.ErrState] for any other
+// run, and nil where it was restarted before. The caller asks who may.
+func Restart(ctx context.Context, tx pgx.Tx, id string) error {
+	run, ok := parse(id)
+	if !ok {
+		return botrun.ErrNotFound
+	}
+	q := db.New(tx)
+	before, err := q.RunForRestart(ctx, run)
+	if err != nil {
+		return pgxerr.Classify(err, "read bot run", botrun.ErrNotFound, nil)
+	}
+	if !before.May {
+		return botrun.ErrState
+	}
+	if before.Again {
+		return nil
+	}
+	return pgxerr.Classify(q.RestartRun(ctx, run), "start a bot run again", nil, nil)
+}

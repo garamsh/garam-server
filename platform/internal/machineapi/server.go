@@ -28,6 +28,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
+	"github.com/garamsh/garam-server/platform/internal/givenwork"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/machine"
 	"github.com/garamsh/garam-server/platform/internal/message"
@@ -41,6 +42,8 @@ import (
 
 // Server implements machinegen.ServerInterface.
 type Server struct {
+	// given starts the bots on what was given to them.
+	given     *givenwork.Service
 	records   bot.RecordService
 	operators operator.Service
 	messages  message.Service

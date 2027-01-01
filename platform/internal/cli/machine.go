@@ -32,6 +32,7 @@ import (
 	appconn "github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	dpoppg "github.com/garamsh/garam-server/platform/internal/dpop/postgres"
+	"github.com/garamsh/garam-server/platform/internal/givenwork"
 	"github.com/garamsh/garam-server/platform/internal/health"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	identitypg "github.com/garamsh/garam-server/platform/internal/identity/postgres"
@@ -53,6 +54,7 @@ import (
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	sealpg "github.com/garamsh/garam-server/platform/internal/seal/postgres"
+	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
 	"github.com/garamsh/garam-server/platform/internal/watch"
 	watchpg "github.com/garamsh/garam-server/platform/internal/watch/postgres"
 	connectionspec "github.com/garamsh/garam/bot/api/cluster-connection/v1alpha1"
@@ -103,6 +105,10 @@ func serveMachine(cmd *cobra.Command) error {
 	}
 
 	registrationLimit, err := instanceRegistrationLimit()
+	if err != nil {
+		return err
+	}
+	starts, err := givenLimits()
 	if err != nil {
 		return err
 	}
@@ -248,6 +254,7 @@ func serveMachine(cmd *cobra.Command) error {
 		Delivery:                  message.Config{Wakes: messageWakes},
 		BotAccessTokenLifetime:    tokenLifetime,
 		InstanceRegistrationLimit: registrationLimit,
+		GivenLimits:               starts,
 		DeclarationWakes:          wakes,
 		TurnWakes:                 turnWakes,
 		TurnArrivals:              turnArrivals,
@@ -341,6 +348,9 @@ type MachineConfig struct {
 	// registrations per client address per minute; zero takes the app
 	// package's default (REG-8).
 	InstanceRegistrationLimit int
+	// GivenLimits bound how much given work begins in an hour (garam
+	// ADR-0481 decision 16); a zero one takes the ADR's number.
+	GivenLimits botrun.Limits
 	// TurnWakes is where a request held on a chat turn waits for the turn
 	// to be written. Nil holds each until its wait ends.
 	TurnWakes *chat.TurnWakes
@@ -521,6 +531,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 		WithSendPolicy(cfg.Decisions, recordStore, registrationpg.New(pool, cfg.SpaceKeys)).
 		WithBotAvailability(cfg.Availability).
 		WithBotRuns(botrunpg.New(pool)).
+		WithGivenWork(givenwork.New(botrunpg.New(pool), taskpg.New(cfg.SpaceKeys.Scoped(seal.Tasks)), cfg.GivenLimits)).
 		WithChatTurns(chatpg.New(pool, cfg.SpaceKeys).WithArrivals(cfg.TurnArrivals)).
 		WithChatCards(chatpg.NewCards(cfg.SpaceKeys)).
 		WithSuggestions(cfg.Suggestions).

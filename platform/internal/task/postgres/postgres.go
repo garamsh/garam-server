@@ -33,7 +33,11 @@ type Keys interface {
 }
 
 // Store implements task.Repository.
-type Store struct{ keys Keys }
+type Store struct {
+	keys Keys
+	// holds are the switches that stop what starts by itself.
+	holds Holds
+}
 
 var _ task.Repository = (*Store)(nil)
 

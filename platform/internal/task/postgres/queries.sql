@@ -981,3 +981,46 @@ DELETE FROM task_move_forbidden;
 SELECT user_grn FROM org_members
 WHERE org_grn = @org_grn AND role = 'owner' AND suspended_at IS NULL
 ORDER BY created_at, user_grn LIMIT 1;
+
+-- name: WaitingRows :many
+-- The rows of a bot's Inbox that no run was started for, those never
+-- weighed first.
+SELECT id, task_id, of_type, of_id, (done_at IS NOT NULL)::boolean AS put_away FROM inbox_rows
+WHERE owner_grn = @who AND org_grn = @org_grn::text AND kind = 'task' AND gone_at IS NULL
+    AND NOT started AND (weigh_after IS NULL OR weigh_after <= now())
+ORDER BY weigh_after NULLS FIRST, seq
+LIMIT @most;
+
+-- name: LockWaitingRows :many
+SELECT id, task_id, of_type, of_id, (done_at IS NOT NULL)::boolean AS put_away FROM inbox_rows
+WHERE owner_grn = @who AND org_grn = @org_grn::text AND id = ANY(@ids::uuid[])
+    AND gone_at IS NULL AND NOT started
+ORDER BY id
+FOR UPDATE;
+
+-- name: CloseRows :exec
+-- A row that starts nothing any more.
+UPDATE inbox_rows SET started = true WHERE id = ANY(@ids::uuid[]);
+
+-- name: DeferRows :exec
+UPDATE inbox_rows SET weigh_after = now() + interval '1 minute' WHERE id = ANY(@ids::uuid[]) AND NOT started;
+
+-- name: TaskConfirmation :one
+SELECT coalesce(confirmed_by, '')::text AS confirmed_by, coalesce(confirmed_version, 0)::bigint AS confirmed_version
+FROM tasks WHERE org_grn = @org_grn AND id = @id;
+
+-- name: TaskWriters :many
+-- Who wrote the task, and in what work.
+SELECT version, coalesce(by_grn, '')::text AS by_grn, asked_for, at, coalesce(depth + 1, 0)::integer AS depth
+FROM task_changes
+WHERE org_grn = @org_grn AND task_id = @task_id
+ORDER BY version;
+
+-- name: CommentWork :one
+SELECT asked_for, coalesce(depth + 1, 0)::integer AS depth FROM task_comments
+WHERE org_grn = @org_grn AND task_id = @task_id AND id = @id;
+
+-- name: CountActiveAmong :one
+-- How many of who are active in the organization.
+SELECT count(DISTINCT grn) FROM cowork_parties
+WHERE org_grn = @org_grn AND grn = ANY(@who::text[]) AND active;
