@@ -30,6 +30,9 @@ const schema = z.object({
   // ADR-0420). The api reads the same variable and refuses the request
   // without it.
   GARAM_ACCOUNT_DELETION: z.stringbool().default(false),
+  // Whether the site serves its help page, which the console's bar
+  // links. The site reads the same variable.
+  GARAM_HELP_PAGE: z.stringbool().default(false),
   // The host previews are served below (garam ADR-0343), which the api
   // reads under the same name; unset serves none.
   GARAM_PREVIEW_HOST: z.string().optional(),
@@ -44,5 +47,6 @@ export const env = schema.parse({
   GARAM_SITE_URL: process.env.GARAM_SITE_URL,
   GARAM_CONSOLE_URL: process.env.GARAM_CONSOLE_URL,
   GARAM_ACCOUNT_DELETION: process.env.GARAM_ACCOUNT_DELETION,
+  GARAM_HELP_PAGE: process.env.GARAM_HELP_PAGE,
   GARAM_PREVIEW_HOST: process.env.GARAM_PREVIEW_HOST || undefined,
 });

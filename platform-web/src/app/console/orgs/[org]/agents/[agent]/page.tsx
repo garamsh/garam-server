@@ -41,6 +41,8 @@ import { translator, type Translate } from "@/lib/messages";
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
 import { BotConnectors } from "../../../../_components/bot-connectors/bot-connectors";
 import { readBotConnectors } from "../../../../_components/bot-connectors/read";
+import { BotMail } from "../../../../_components/bot-mail/bot-mail";
+import { readBotMail } from "../../../../_components/bot-mail/read";
 import {
   clusterBotState,
   shownState,
@@ -86,6 +88,9 @@ import { FinishedTasks } from "./_components/finished-tasks";
 
 /** Head metadata for an agent's route; Next.js reads it by name. */
 export const metadata = CONSOLE_METADATA;
+
+/** Why a place stopped a bot's workspace on its own, which a start ends. */
+const STOPPED_BY_PLACE = new Set(["EgressLimit", "DiskFull"]);
 
 type Params = {
   params: Promise<{ org: string; agent: string }>;
@@ -213,7 +218,10 @@ export default async function AgentPage({ params }: Params) {
     ? await readSettings(org, agent, declared.instance)
     : recordSettings;
   const agentGrn = bot.grn;
-  const connectors = await readBotConnectors(org, agent);
+  const [connectors, mail] = await Promise.all([
+    readBotConnectors(org, agent),
+    readBotMail(org, agent),
+  ]);
   // Whether its cluster says it gives every bot the garam tools.
   const garamTools =
     settings !== null && "declaration" in settings
@@ -337,7 +345,11 @@ export default async function AgentPage({ params }: Params) {
       ),
     });
   }
-  if (settings !== null || connectors?.status === "ok") {
+  if (
+    settings !== null ||
+    connectors?.status === "ok" ||
+    mail?.status === "ok"
+  ) {
     tabs.push({
       value: "settings",
       label: t("orgBots.editTitle"),
@@ -345,7 +357,7 @@ export default async function AgentPage({ params }: Params) {
         // The tab already shows the title, so the part is only named by it.
         <section
           aria-label={t("orgBots.editTitle")}
-          className="rounded-xl border bg-card p-4"
+          className="flex flex-col gap-6 rounded-xl border bg-card p-4"
         >
           {settings === null ? null : "declaration" in settings ? (
             <div className="flex flex-col gap-4">
@@ -376,9 +388,17 @@ export default async function AgentPage({ params }: Params) {
             <ApiUnreachable subject={t("agentPage.settingsSubject")} />
           )}
           {connectors !== null && (
-            <div className={settings === null ? undefined : "mt-6"}>
-              <BotConnectors org={org} bot={agent} read={connectors} />
-            </div>
+            <BotConnectors org={org} bot={agent} read={connectors} />
+          )}
+          {mail !== null && (
+            <BotMail
+              org={org}
+              bot={agent}
+              read={mail}
+              answererShown={
+                connectors?.status === "ok" && connectors.answerer !== null
+              }
+            />
           )}
         </section>
       ),
@@ -455,6 +475,25 @@ export default async function AgentPage({ params }: Params) {
   }
   const state = declared && (await clusterBotState(org, declared, t));
   const shown = state && shownState(state, presence, agentGrn, t);
+  // What its declaration asks for goes ahead of what its place reported,
+  // which follows it.
+  const reason =
+    typeof state?.availability === "object" ? state.availability.reason : "";
+  const stopped = declaration
+    ? declaration.paused === true
+    : reason === "Paused";
+  // The settings are read only for one who may place the bot, the right
+  // that stops and starts it.
+  const run =
+    declared || declaration
+      ? {
+          act:
+            stopped || STOPPED_BY_PLACE.has(reason)
+              ? ("start" as const)
+              : ("stop" as const),
+          denied: settings === null ? t("agentPage.run.denied") : null,
+        }
+      : undefined;
   // A working bot has its account, whatever the routes read now says.
   const noRoute =
     declared &&
@@ -520,17 +559,21 @@ export default async function AgentPage({ params }: Params) {
             )}
             {/* Renaming writes the bot's record, which a declared bot
               no report names has none of: its name is its
-              declaration's. */}
-            {reported && (
+              declaration's. Only a declared bot is stopped. */}
+            {(reported || run) && (
               <BotMenu
                 org={org}
                 agent={agent}
                 botName={name}
-                name={reported.name ?? null}
-                renameDenied={
-                  decisions.get("rename") === "denied"
-                    ? t("agentPage.renameDenied")
-                    : null
+                run={run}
+                rename={
+                  reported && {
+                    name: reported.name ?? null,
+                    denied:
+                      decisions.get("rename") === "denied"
+                        ? t("agentPage.renameDenied")
+                        : null,
+                  }
                 }
               />
             )}

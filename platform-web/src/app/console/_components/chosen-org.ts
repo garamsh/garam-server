@@ -39,7 +39,7 @@ export async function entryOrg(
  * list that was not read, goes to the organizations.
  */
 export async function redirectToChosenOrg(
-  section: "chat" | "mail",
+  section: "chat",
   search: Record<string, string | string[] | undefined>,
 ): Promise<never> {
   const list = await listConsoleOrgs();

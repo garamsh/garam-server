@@ -31,15 +31,6 @@ const names = () =>
 // What each screen reads as it opens or while it is open.
 const SCREENS: [string, string[], () => Promise<unknown>[]][] = [
   [
-    "every screen's menu",
-    ["listMyTasks", "readSeatLetters", "readSeatApplications"],
-    () => [
-      actions.listMyTasks(),
-      actions.readSeatLetters(),
-      actions.readSeatApplications(),
-    ],
-  ],
-  [
     "teams",
     ["readTeamsScreen", "readAbouts", "readSeats", "mayKeepSeats"],
     () => [
@@ -109,23 +100,23 @@ describe("the browser's reads", () => {
   });
 
   it("is sent once for those who ask while it is under way", async () => {
-    const first = actions.readSeatLetters();
-    const second = actions.readSeatLetters();
+    const first = actions.readLibraryOrgs();
+    const second = actions.readLibraryOrgs();
 
     expect(sent).toHaveLength(1);
     sent[0].answer({ ok: true, data: [] });
     expect(await first).toEqual(await second);
 
-    void actions.readSeatLetters();
+    void actions.readLibraryOrgs();
     expect(sent).toHaveLength(2);
   });
 
   it("is sent again when a write was made since it was asked", async () => {
-    void actions.readSeatLetters();
+    void actions.readLibraryOrgs();
     const writes = ordering({ write: async () => {} });
 
     await writes.write();
-    void actions.readSeatLetters();
+    void actions.readLibraryOrgs();
     await vi.waitFor(() => expect(sent).toHaveLength(2));
   });
 
@@ -146,9 +137,9 @@ describe("the browser's reads", () => {
     void Promise.allSettled([actions.reportPresence("acme", "online")]);
     const before = sent.length;
 
-    void actions.readSeatLetters();
+    void actions.readLibraryOrgs();
 
-    expect(names().slice(before)).toEqual(["/reads/cowork/readSeatLetters"]);
+    expect(names().slice(before)).toEqual(["/reads/cowork/readLibraryOrgs"]);
   });
 
   it("is rejected once signed out, where no reply says why", async () => {
@@ -157,7 +148,7 @@ describe("the browser's reads", () => {
     });
     vi.stubGlobal("fetch", async () => new Response(null, { status: 401 }));
 
-    await expect(actions.readSeatLetters()).rejects.toMatchObject({
+    await expect(actions.readNotifications()).rejects.toMatchObject({
       status: 401,
     });
   });

@@ -334,13 +334,14 @@ const exportBots = `-- name: ExportBots :many
 SELECT b.grn AS key, json_strip_nulls(json_build_object('id', b.grn, 'name', b.name, 'provisioningState', b.provisioning_state,
     'runtimeState', b.runtime_state, 'contactPublic', b.contact_public, 'createdAt', b.created_at, 'updatedAt', b.updated_at)) AS value
 FROM bots b
-WHERE b.org_grn = $1 AND b.grn > $2::text
-ORDER BY b.grn LIMIT $3
+WHERE b.org_grn = $1 AND b.grn > $2::text AND ($3::text = '' OR b.grn = $3)
+ORDER BY b.grn LIMIT $4
 `
 
 type ExportBotsParams struct {
 	OrgGrn string
 	After  string
+	Only   string
 	Most   int32
 }
 
@@ -353,7 +354,12 @@ type ExportBotsRow struct {
 // each row as the JSON it is there. Programs read these names
 // (orgexport.FormatVersion).
 func (q *Queries) ExportBots(ctx context.Context, arg ExportBotsParams) ([]ExportBotsRow, error) {
-	rows, err := q.db.Query(ctx, exportBots, arg.OrgGrn, arg.After, arg.Most)
+	rows, err := q.db.Query(ctx, exportBots,
+		arg.OrgGrn,
+		arg.After,
+		arg.Only,
+		arg.Most,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -378,12 +384,14 @@ SELECT d.id AS key, json_build_object('id', d.id, 'cluster', d.instance_grn, 'ki
     d.instance_grn, d.object, d.object_sealed, d.key_version
 FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
 WHERE i.org_grn = $1::text AND d.id > $2::text
-ORDER BY d.id LIMIT $3
+  AND ($3::text = '' OR d.kind = 'Bot' AND NOT d.tombstoned AND $3 = 'grn:' || grn_id($1) || '/iam/bot/' || d.id)
+ORDER BY d.id LIMIT $4
 `
 
 type ExportDeclarationsParams struct {
 	OrgGrn string
 	After  string
+	Only   string
 	Most   int32
 }
 
@@ -399,7 +407,12 @@ type ExportDeclarationsRow struct {
 // An object is written as it was declared, what is null in it too, and
 // beside the value, which cannot hold a sealed one.
 func (q *Queries) ExportDeclarations(ctx context.Context, arg ExportDeclarationsParams) ([]ExportDeclarationsRow, error) {
-	rows, err := q.db.Query(ctx, exportDeclarations, arg.OrgGrn, arg.After, arg.Most)
+	rows, err := q.db.Query(ctx, exportDeclarations,
+		arg.OrgGrn,
+		arg.After,
+		arg.Only,
+		arg.Most,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -428,13 +441,14 @@ func (q *Queries) ExportDeclarations(ctx context.Context, arg ExportDeclarations
 const exportLooks = `-- name: ExportLooks :many
 SELECT l.grn AS key, json_build_object('id', l.grn, 'look', l.look) AS value
 FROM bot_looks l
-WHERE l.org_grn = $1 AND l.grn > $2::text
-ORDER BY l.grn LIMIT $3
+WHERE l.org_grn = $1 AND l.grn > $2::text AND ($3::text = '' OR l.grn = $3)
+ORDER BY l.grn LIMIT $4
 `
 
 type ExportLooksParams struct {
 	OrgGrn string
 	After  string
+	Only   string
 	Most   int32
 }
 
@@ -444,7 +458,12 @@ type ExportLooksRow struct {
 }
 
 func (q *Queries) ExportLooks(ctx context.Context, arg ExportLooksParams) ([]ExportLooksRow, error) {
-	rows, err := q.db.Query(ctx, exportLooks, arg.OrgGrn, arg.After, arg.Most)
+	rows, err := q.db.Query(ctx, exportLooks,
+		arg.OrgGrn,
+		arg.After,
+		arg.Only,
+		arg.Most,
+	)
 	if err != nil {
 		return nil, err
 	}

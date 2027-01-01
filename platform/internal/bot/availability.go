@@ -63,7 +63,7 @@ var reportedReasons = []string{
 	"HarnessMismatch", "AdapterUnavailable", "MessageSourceUnavailable",
 	"NoWorkspace", "NoMessageSource", "Stopped", "BotInvalid", "Failed",
 	"Unresponsive", "NotReady", ReasonEgressLimit, ReasonQueued, ReasonDiskFull,
-	ReasonNotFromGaram,
+	ReasonNotFromGaram, ReasonPaused,
 }
 
 // ReasonNotFromGaram is the reason STA-2 names, from interface 1's

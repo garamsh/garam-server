@@ -23,13 +23,13 @@ import (
 	machinegen "github.com/garamsh/garam-server/platform/api/machine"
 	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/app"
+	"github.com/garamsh/garam-server/platform/internal/asking"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	identitypg "github.com/garamsh/garam-server/platform/internal/identity/postgres"
 	"github.com/garamsh/garam-server/platform/internal/machineapi"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/signer"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -69,7 +69,7 @@ func newIssuerStack(t *testing.T) *issuerStack {
 		srv.WithIdentity(s.issuer)
 	})
 	addTestApp(t, s.pool)
-	require.NoError(t, orgpg.New(s.pool).CreateOrg(t.Context(), org.NewOrganization(orgRootGRN(s.globex), s.globex)))
+	require.NoError(t, orgsOn(s.pool).CreateOrg(t.Context(), org.NewOrganization(orgRootGRN(s.globex), s.globex)))
 	// A platform app outlives the truncation between tests, so it is
 	// taken out with this one.
 	t.Cleanup(func() {
@@ -158,9 +158,11 @@ func (s *issuerStack) machineListener(t *testing.T, issuer *identity.Issuer) str
 		Issuer:   issuerURL,
 		Admitter: identitypg.New(s.pool),
 	})
-	handler = machinegen.HandlerWithOptions(
+	// Held, as the machine listener serves: a run's request has a place
+	// for who asked in it.
+	handler = asking.Held(machinegen.HandlerWithOptions(
 		machineapi.NewServer(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil).WithIdentity(issuer, principals),
-		machinegen.StdHTTPServerOptions{ErrorHandlerFunc: machineapi.BindingError})
+		machinegen.StdHTTPServerOptions{ErrorHandlerFunc: machineapi.BindingError}))
 	return listener.URL
 }
 

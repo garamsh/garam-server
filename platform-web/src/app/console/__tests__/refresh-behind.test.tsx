@@ -47,8 +47,6 @@ describe("RefreshBehind", () => {
     "/console/orgs/acme/cowork/p1",
     "/console/orgs/acme/teams",
     "/console/orgs/acme/skills",
-    "/console/orgs/acme/mail",
-    "/console/inbox",
   ])("leaves %s to read itself, keeping the other screens", (to) => {
     const go = shell();
     go(to);

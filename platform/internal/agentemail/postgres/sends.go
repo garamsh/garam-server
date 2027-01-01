@@ -19,6 +19,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/agentemail/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/blob"
 	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
+	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/seal"
@@ -178,6 +179,7 @@ func (s *Sends) ask(ctx context.Context, box mailbox, m agentemail.Making,
 		names.BotName = path.Base(box.bot.String())
 	}
 	content := agentemail.Compose(m.Asked, answered.original, names.BotName, names.OrgName)
+	content.Text = document.WithLines(content.Text, m.Named)
 	draft := agentemail.Draft{To: content.To, Attachments: len(m.Asked.Attachments) > 0, Answers: answered.judged}
 
 	facts, from, digests, err := s.facts(ctx, box, m.Asked.From, content.To, digestKey, now, true)

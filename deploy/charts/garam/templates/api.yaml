@@ -417,6 +417,21 @@ spec:
               {{- fail "api.remoteDevices is false, true or a list of account GRNs" }}
               {{- end }}
             {{- end }}
+            {{- with .Values.api.staffReaders }}
+            - name: GARAM_STAFF_READERS
+              {{- if not (kindIs "slice" .) }}
+              {{- fail "api.staffReaders is a list of account GRNs" }}
+              {{- end }}
+              {{- range . }}
+              {{- if not (hasPrefix "grn:root/iam/user/" (toString .)) }}
+              {{- fail "api.staffReaders lists accounts by their grn:root/iam/user/ GRNs alone" }}
+              {{- end }}
+              {{- end }}
+              {{- if not $.Values.api.sealWords }}
+              {{- fail "api.staffReaders needs api.sealWords: garam's staff read nothing where words are kept in plaintext" }}
+              {{- end }}
+              value: {{ join "," . | quote }}
+            {{- end }}
             {{- if .Values.api.photoUploads }}
             - name: GARAM_PHOTO_UPLOADS
               value: "true"

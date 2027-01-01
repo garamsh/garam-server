@@ -59,9 +59,9 @@ var (
 	// Messages are what people and bots write to one another, each row
 	// under a key of its own.
 	Messages = Scope{Info: "garam message 1", Value: "garam message value 1"}
-	// Words are what bots are told to be and do and what is declared for a
-	// cluster's bot, each row under a key of its own (ADR-0479 decision
-	// 14).
+	// Words are what bots are told to be and do, what is declared for a
+	// cluster's bot and the words of an order, each row under a key of
+	// its own (ADR-0479 decision 14).
 	Words = Scope{Info: "garam words 1", Value: "garam words value 1"}
 	// Drafts are the keys a person's browser seals unsaved writing with,
 	// each row under a key of its own (ADR-0440).
@@ -81,6 +81,9 @@ var (
 	// Exports are the keys the files of a company's data are sealed with,
 	// each under a key of its own (ADR-0479 decision 7).
 	Exports = Scope{Info: "garam org export key 1", Value: "garam org export key value 1"}
+	// StaffGrants are the reasons for which an owner lets garam's staff
+	// read (ADR-0479 decision 10).
+	StaffGrants = Scope{Info: "garam staff grant 1", Value: "garam staff grant value 1"}
 	// AccessPages are the tokens of the pages of an organization's
 	// access log, sealed under a key of the organization (ADR-0473
 	// decision 15).

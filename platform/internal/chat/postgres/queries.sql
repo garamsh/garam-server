@@ -200,7 +200,7 @@ WITH target AS (
 )
 UPDATE bot_chat_turns t SET completed_at = coalesce(t.completed_at, now())
 FROM target WHERE t.id = target.id
-RETURNING t.id, t.org_grn, (target.opening AND t.reply_id IS NULL AND t.stopped_at IS NULL)::boolean AS unanswered;
+RETURNING t.id, t.org_grn, (target.opening AND t.kind = 'chat' AND t.reply_id IS NULL AND t.stopped_at IS NULL)::boolean AS unanswered;
 
 -- name: HoldChatTurn :exec
 -- Locks the turn before its run is written, the order every other way a
@@ -217,13 +217,13 @@ WITH target AS (
 )
 UPDATE bot_chat_turns t SET completed_at = coalesce(t.completed_at, now())
 FROM target WHERE t.id = target.id
-RETURNING t.id, t.org_grn, (target.opening AND t.reply_id IS NULL AND t.stopped_at IS NULL)::boolean AS unanswered;
+RETURNING t.id, t.org_grn, (target.opening AND t.kind = 'chat' AND t.reply_id IS NULL AND t.stopped_at IS NULL)::boolean AS unanswered;
 
 -- name: SpentChatTurns :many
 -- The bot's turns that spent their attempts, their last hand-out lapsed
 -- and none acknowledged: no poll hands them out again.
 SELECT id FROM bot_chat_turns
-WHERE bot_grn = @bot_grn AND completed_at IS NULL AND stopped_at IS NULL
+WHERE bot_grn = @bot_grn AND kind = 'chat' AND completed_at IS NULL AND stopped_at IS NULL
   AND attempts >= @max_attempts AND claim_expires_at <= now()
 ORDER BY message_seq;
 
@@ -266,6 +266,7 @@ LEFT JOIN org_messages q ON q.id = m.replied_to AND q.org_grn = m.org_grn
 WHERE m.id = t.message_id AND t.id = (
     SELECT r.id FROM bot_chat_turns r
     WHERE r.bot_grn = @bot_grn
+      AND r.kind = 'chat'
       AND r.completed_at IS NULL
       AND r.stopped_at IS NULL
       AND r.attempts < @max_attempts
@@ -729,8 +730,9 @@ SELECT id FROM bot_chat_contexts
 WHERE org_grn = @org_grn AND bot_grn = @bot_grn AND person_grn = @person_grn;
 
 -- name: InsertCard :exec
-INSERT INTO bot_chat_cards (id, org_grn, bot_grn, person_grn, turn_id, kind, revision, sealed, key_version, question_id)
-VALUES (@id, @org_grn, @bot_grn, @person_grn, @turn_id, @kind, @revision, @sealed, @key_version, sqlc.narg('question_id'));
+INSERT INTO bot_chat_cards (id, org_grn, bot_grn, person_grn, turn_id, kind, revision, sealed, key_version, question_id, automation_id)
+VALUES (@id, @org_grn, @bot_grn, @person_grn, @turn_id, @kind, @revision, @sealed, @key_version, sqlc.narg('question_id'),
+    sqlc.narg('automation_id'));
 
 -- name: ReadCard :one
 SELECT k.id, k.org_grn, k.bot_grn, k.person_grn, k.kind, k.state, k.revision, k.sealed, k.key_version,
@@ -739,6 +741,11 @@ FROM bot_chat_cards k
 JOIN bot_chat_turns t ON t.id = k.turn_id
 JOIN bot_chat_contexts x ON x.org_grn = k.org_grn AND x.bot_grn = k.bot_grn AND x.person_grn = k.person_grn
 WHERE k.org_grn = @org_grn AND k.person_grn = @person_grn AND k.id = @id;
+
+-- name: CardShows :one
+-- The bot of a card, and the automation it shows, which never change.
+SELECT bot_grn, automation_id FROM bot_chat_cards
+WHERE org_grn = @org_grn AND person_grn = @person_grn AND id = @id;
 
 -- name: LockCard :one
 SELECT id FROM bot_chat_cards

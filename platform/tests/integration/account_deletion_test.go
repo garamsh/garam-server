@@ -326,7 +326,7 @@ func TestAccountDeletion_NobodyJoinsMeanwhile(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	truncate(t, p)
-	users, orgs, accounts := userpg.New(p), orgpg.New(p), accountsOn(p)
+	users, orgs, accounts := userpg.New(p), orgsOn(p), accountsOn(p)
 	host, inviter := grn.Org("host"), grnOf("user", "inviter")
 	require.NoError(t, users.Create(ctx, user.New(inviter, "Ina")))
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(host, "host"), org.NewMembership(host, inviter, org.RoleOwner)))
@@ -352,7 +352,7 @@ func TestAccountDeletion_NobodyJoinsMeanwhile(t *testing.T) {
 			reach, err := orgs.DeletionReach(ctx, made)
 			require.NoError(t, err)
 			require.NoError(t, orgs.BeginDeletion(ctx, made, org.Confirm(reach, nil)))
-			require.NoError(t, orgs.DeleteOrg(ctx, made))
+			require.NoError(t, finishDeletion(ctx, orgs, made))
 		}
 
 		inv := org.NewInvitation(fmt.Sprint("join-", i), host, org.RoleMember, inviter, time.Now().Add(time.Hour))
@@ -408,7 +408,7 @@ func TestAccountDeletion_WaitsForAConnectionWithNothingHeld(t *testing.T) {
 	ctx := context.Background()
 	s := newConnectionStack(t)
 	require.NoError(t, userpg.New(s.pool).Create(ctx, user.New(s.ada, "Ada")))
-	require.NoError(t, orgpg.New(s.pool).AddMember(ctx, org.NewMembership(s.acme, s.ada, org.RoleMember)))
+	require.NoError(t, orgsOn(s.pool).AddMember(ctx, org.NewMembership(s.acme, s.ada, org.RoleMember)))
 	s.connect(t, "tracked", "tracker")
 	renewal, err := s.pool.Begin(ctx)
 	require.NoError(t, err)
@@ -439,7 +439,7 @@ func TestAccountDeletion_WaitsForAConnectionWithNothingHeld(t *testing.T) {
 func TestAccountDeletion_GivesBackTheAppsTheyConnected(t *testing.T) {
 	ctx := context.Background()
 	s := newConnectionStack(t)
-	orgs, accounts, bob := orgpg.New(s.pool), accountsOn(s.pool), grnOf("user", "bob")
+	orgs, accounts, bob := orgsOn(s.pool), accountsOn(s.pool), grnOf("user", "bob")
 	for _, who := range []grn.GRN{s.ada, bob} {
 		require.NoError(t, userpg.New(s.pool).Create(ctx, user.New(who, who.Identifier)))
 	}

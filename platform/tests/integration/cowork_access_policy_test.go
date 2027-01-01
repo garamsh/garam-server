@@ -36,7 +36,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	orgeventpg "github.com/garamsh/garam-server/platform/internal/orgevent/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
@@ -90,9 +89,10 @@ func newAccessWorld(t *testing.T) *accessWorld {
 	p := pool(t)
 	truncate(t, p)
 	rp := startRealPolicy(t, p)
-	orgs, users, sessions := orgpg.New(p).WithKeys(keySpace(t, p)), userpg.New(p), authnpg.NewSessionStore(p)
+	orgs, users, sessions := orgsOn(p), userpg.New(p), authnpg.NewSessionStore(p)
 	acme := orgRootGRN("acme")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(acme, "acme")))
+	asBeforeTheMove(t, p)
 	w := &accessWorld{coworkHTTP: &coworkHTTP{t: t, tokens: map[string]string{}}, pool: p, rp: rp}
 	for name, role := range map[string]org.Role{
 		"ada": org.RoleOwner, "oli": org.RoleOwner,
@@ -130,6 +130,7 @@ func newAccessWorld(t *testing.T) *accessWorld {
 	w.store, w.acme = documents, acme
 	tasks := taskpg.New(documents.Scoped(seal.Tasks))
 	documents.NameTaskErrands(tasks)
+	documents.WithNotices(tasks).WithTaskMoves(tasks)
 	w.tasks = tasks
 	issuer, err := identity.NewIssuer(delegatedIdentifier, delegatedKey(t), deskOrStored{deskSessions{owner: w.user("ada")}, sessions}, nil,
 		identity.WithDPoP(dpop.NewVerifier(dpoptest.NewStore(nil), nil)),

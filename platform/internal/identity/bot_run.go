@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 
+	"github.com/garamsh/garam-server/platform/internal/asking"
 	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam/lib/errorx"
@@ -53,12 +54,13 @@ func (i *Issuer) checkRun(ctx context.Context, d Delegation) error {
 	return i.runs.Named(ctx, at)
 }
 
-// forProcess reports whether d is the token a cluster bot's process
-// polls, reports and replies with, which it asks for before it has a
-// run: garam's own audience, and the one action of those routes. What
-// it opens beside them is decided as it is accepted.
+// forProcess reports whether d is the token that what runs a bot asks
+// for while it has no run: a cluster bot's process to poll, report and
+// reply, and a desktop's hub to read the bot's mail and report its
+// presence. It is for garam's own audience and the one action of those
+// routes. What it opens beside them is decided as it is accepted.
 func (d Delegation) forProcess(garam string) bool {
-	return d.SessionID == "" && d.Audience == garam && slices.Equal(d.Scope, []string{message.ActionSend})
+	return d.Audience == garam && slices.Equal(d.Scope, []string{message.ActionSend})
 }
 
 // readRun answers the run a token names, read now.
@@ -71,6 +73,12 @@ func (i *Issuer) readRun(ctx context.Context, a Accepted) (botrun.Standing, erro
 		return botrun.Standing{}, err
 	}
 	return i.runAt(ctx, a.BotRun, a.Bot, at)
+}
+
+// askedOf has the request of a's run be asked of who asked in it as well
+// (ADR-0475 decision 6).
+func (i *Issuer) askedOf(ctx context.Context, a Accepted) error {
+	return asking.Resolver{Runs: i.runs}.Enter(ctx, a.Bot, a.Standing)
 }
 
 // runAt answers the run id of bot at the place, [botrun.ErrOver] where it

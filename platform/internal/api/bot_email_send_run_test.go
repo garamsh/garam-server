@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/google/uuid"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
 	"github.com/garamsh/garam-server/platform/internal/botrun"
+	"github.com/garamsh/garam-server/platform/internal/connection"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -19,12 +22,14 @@ import (
 type askedSends struct {
 	agentemail.Sends
 	asking []agentemail.Asking
+	named  [][]string
 }
 
 func (a *askedSends) Admit(context.Context, grn.GRN, grn.GRN, agentemail.Asked) error { return nil }
 
 func (a *askedSends) Ask(_ context.Context, _, _ grn.GRN, m agentemail.Making) (agentemail.Send, bool, error) {
 	a.asking = append(a.asking, m.Asking)
+	a.named = append(a.named, m.Named)
 	return agentemail.Send{ID: m.Asked.ID, State: agentemail.SendWaiting}, true, nil
 }
 
@@ -58,5 +63,63 @@ func TestSendBotEmail_TellsWhatBeganTheRunAndWhetherItIsMarked(t *testing.T) {
 		require.Equal(t, http.StatusCreated, rec.Code, "%s: %s", name, rec.Body.String())
 		require.Len(t, sends.asking, 1, name)
 		assert.Equal(t, agentemail.Asking{Run: of.run.ID, PersonBegan: of.person, Outside: of.outside}, sends.asking[0], name)
+	}
+}
+
+// A send is asked of who asked in the run too (ADR-0475 decision 6): one
+// of them the policy does not let send has it refused, and nothing is
+// recorded.
+func TestSendBotEmail_IsRefusedWhereOneWhoAskedMayNotSend(t *testing.T) {
+	d := newRunReading(t)
+	sends := &askedSends{}
+	d.f.server.WithEmailSends(&agentemail.Outbound{Sends: sends, Logger: slog.New(slog.DiscardHandler)})
+	asker := userGRNOf("reader-sub")
+	d.runs.askers = []string{asker.String()}
+	run := botrun.Standing{ID: uuid.NewString(), Kind: botrun.KindOwner}
+	d.runs.standing[run.ID] = run
+	send := func() *httptest.ResponseRecorder {
+		return d.send(t, http.MethodPost, d.f.path("/bots/"+d.slug+"/email/sends"),
+			`{"id":"`+uuid.NewString()+`","from":"`+uuid.NewString()+`","to":["kim@x.test"],"subject":"s","text":"t"}`,
+			d.issueRun(t, run.ID, "iam:email.send"), d.proving)
+	}
+
+	rec := send()
+	require.Equal(t, http.StatusCreated, rec.Code, "control: %s", rec.Body.String())
+	require.Len(t, sends.asking, 1)
+
+	d.f.probe = func(q policydecision.Question) bool { return q.Subject != asker }
+	d.f.grants = d.f.probe
+	rec = send()
+	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Len(t, sends.asking, 1)
+}
+
+// An email a run writes holds the line of each service it read that asks
+// to be named, and one of a run that read none holds none.
+func TestSendBotEmail_NamesTheServicesItsRunRead(t *testing.T) {
+	d := newRunReading(t)
+	sends := &askedSends{}
+	connections := newMemConnections()
+	d.f.server.
+		WithConnections(connection.NewService(connections, connection.Config{Providers: connection.Providers{
+			List: []connection.Provider{{ID: "mail", Attribution: &connection.Attribution{
+				Name: "Mail", URL: "https://mail.example", Mark: "mail"}}}}})).
+		WithEmailSends(&agentemail.Outbound{Sends: sends, Logger: slog.New(slog.DiscardHandler)})
+	run := botrun.Standing{ID: uuid.NewString(), Kind: botrun.KindOwner}
+	d.runs.standing[run.ID] = run
+
+	for _, read := range []bool{true, false} {
+		connections.read, sends.named = nil, nil
+		want := []string(nil)
+		if read {
+			connections.read = []connection.Read{{Connection: "post", Provider: "mail"}}
+			want = []string{mailLine}
+		}
+		rec := d.send(t, http.MethodPost, d.f.path("/bots/"+d.slug+"/email/sends"),
+			`{"id":"`+uuid.NewString()+`","from":"`+uuid.NewString()+`","to":["kim@x.test"],"subject":"s","text":"t"}`,
+			d.issueRun(t, run.ID, "iam:email.send"), d.proving)
+
+		require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+		assert.Equal(t, [][]string{want}, sends.named, "read: %v", read)
 	}
 }

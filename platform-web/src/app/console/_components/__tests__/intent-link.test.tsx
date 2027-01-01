@@ -12,7 +12,7 @@ vi.mock("next/link", () => ({
 }));
 
 describe("a menu row nobody has reached for", () => {
-  it.each(["/console/chat", "/console/inbox?org=acme"])(
+  it.each(["/console/chat", "/console/chat?org=acme"])(
     "holds the loading shape of %s",
     (href) => {
       render(<IntentLink href={href}>row</IntentLink>);
@@ -21,7 +21,7 @@ describe("a menu row nobody has reached for", () => {
     },
   );
 
-  it.each(["/console/skills", "/console/inbox/x", "/console/orgs/acme/teams"])(
+  it.each(["/console/skills", "/console/chat/x", "/console/orgs/acme/teams"])(
     "asks the server nothing for %s",
     (href) => {
       render(<IntentLink href={href}>row</IntentLink>);

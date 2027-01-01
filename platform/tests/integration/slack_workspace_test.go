@@ -23,7 +23,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	connectionpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/slackapp"
 	slackpg "github.com/garamsh/garam-server/platform/internal/slackapp/postgres"
@@ -106,13 +105,15 @@ type slackStack struct {
 	pool        *pgxpool.Pool
 	slack       *slackItself
 	connections *connection.Service
-	events      *slackapp.Service
-	came        *[]string
-	logs        *bytes.Buffer
-	now         time.Time
-	acme        grn.GRN
-	globex      grn.GRN
-	ada         grn.GRN
+	// cfg is what connections is made with.
+	cfg    connection.Config
+	events *slackapp.Service
+	came   *[]string
+	logs   *bytes.Buffer
+	now    time.Time
+	acme   grn.GRN
+	globex grn.GRN
+	ada    grn.GRN
 }
 
 func newSlackStack(t *testing.T) *slackStack {
@@ -126,14 +127,15 @@ func newSlackStack(t *testing.T) *slackStack {
 	require.NoError(t, err)
 	s := &slackStack{pool: p, slack: newSlackItself(t), came: &[]string{}, logs: &bytes.Buffer{}, now: time.Now(),
 		acme: orgRootGRN("slackacme"), globex: orgRootGRN("slackglobex"), ada: grn.New(grn.RootOwner, "user", "ada")}
-	s.connections = connection.NewService(connectionpg.New(p), connection.Config{
+	s.cfg = connection.Config{
 		Providers: connection.Providers{RedirectURL: "https://garam.example/api/v1/connections/callback",
 			List: []connection.Provider{{ID: "slack", DisplayName: "Slack", Authorization: s.slack.srv.URL + "/authorize",
 				Token: s.slack.srv.URL + "/access", Revocation: s.slack.srv.URL + "/revoke", ClientID: "garam-client", ClientSecret: "garam-secret",
 				Scopes: []string{"channels:read", "chat:write"}, SlackApp: &connection.SlackApp{ID: "A1", SigningSecrets: [][]byte{[]byte("signing")}}}}},
 		Sealer: sealer, HTTPClient: s.slack.srv.Client(), Now: func() time.Time { return s.now },
 		Logger: slog.New(slog.NewTextHandler(s.logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
-	})
+	}
+	s.connections = connection.NewService(connectionpg.New(p), s.cfg)
 	s.events = slackapp.NewService(slackapp.Config{App: slackapp.App{ID: "A1"}, Store: slackpg.New(p, connectionpg.EndByItself),
 		Count: func(_, cameTo string) { *s.came = append(*s.came, cameTo) }})
 	return s
@@ -415,7 +417,7 @@ func TestSlack_ALinkEndsWithTheMembership(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"U3"}, s.linked(t))
 
-	require.NoError(t, deleteOrg(ctx, orgpg.New(s.pool), s.acme), "an organization goes with its workspace")
+	require.NoError(t, deleteOrg(ctx, orgsOn(s.pool), s.acme), "an organization goes with its workspace")
 	assert.Empty(t, texts(t, s.pool, `SELECT team_id FROM slack_workspaces`))
 	assert.False(t, strings.Contains(s.logs.String(), "token"), "no token is logged")
 }

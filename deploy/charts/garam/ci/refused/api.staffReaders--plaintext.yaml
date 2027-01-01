@@ -1,0 +1,5 @@
+# Staff where the words of an organization are kept in plaintext.
+# expects: api.staffReaders needs api.sealWords
+api:
+  sealWords: false
+  staffReaders: [grn:root/iam/user/usr-0]

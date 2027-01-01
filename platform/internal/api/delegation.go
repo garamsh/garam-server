@@ -60,6 +60,10 @@ func (s *Server) WriteOperatorDelegation(w http.ResponseWriter, r *http.Request,
 			return
 		}
 	}
+	if err := s.authorizeIdentity(r, orgG, u, onOrganization(orgG, terms.Operations), hosted); err != nil {
+		writeError(w, err)
+		return
+	}
 	grant, created, err := s.authority.WriteGrant(r.Context(), operator.GrantWrite{
 		Org: orgG, Operator: hosted, RequestID: requestID,
 		Expected: (*operator.GrantID)(body.ExpectedGrantId), Terms: terms, Actor: u.GRN,

@@ -47,6 +47,15 @@ sql:
         omit_unused_structs: true
   - engine: postgresql
     schema: migrations
+    queries: internal/staffaccess/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/staffaccess/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
     queries: internal/identity/postgres/queries.sql
     gen:
       go:
@@ -227,6 +236,7 @@ sql:
       - internal/document/postgres/queries_event.sql
       - internal/document/postgres/queries_export.sql
       - internal/document/postgres/queries_notice.sql
+      - internal/document/postgres/queries_reached.sql
       - internal/document/postgres/queries_skill.sql
       - internal/document/postgres/queries_task.sql
       - internal/document/postgres/queries_upload.sql
@@ -355,6 +365,15 @@ sql:
         omit_unused_structs: true
   - engine: postgresql
     schema: migrations
+    queries: internal/botswitch/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/botswitch/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
     queries: internal/accesslog/postgres/queries.sql
     gen:
       go:
@@ -369,5 +388,15 @@ sql:
       go:
         package: db
         out: internal/orgservice/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+
+  - engine: postgresql
+    schema: migrations
+    queries: internal/automation/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/automation/postgres/db
         sql_package: pgx/v5
         omit_unused_structs: true

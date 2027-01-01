@@ -352,6 +352,10 @@ bot, in `bot_declarations` and in the log its connector reads
   whether it holds content and whether that is sealed, and a column it
   says nothing of fails it.
 
+The words of an order, and of the item that carries it on the maker's
+board, are kept the same way, as
+[organizations.md](./organizations.md) says.
+
 ## A bot's mailbox
 
 The messages addressed to a bot garam declared, and how its process
@@ -551,20 +555,41 @@ conversation and no other
 
 ## What starts a cluster's bot by itself
 
-**Decided, not built**
-([ADR-0475](./adr/0475-a-bots-run-is-a-row-garam-makes-that-says-who-asked-and-whether-outside-words-are-in-it-and-one-rule-over-the-inbox-starts-a-clusters-bot.md)).
+**Built in part**
+([ADR-0475](./adr/0475-a-bots-run-is-a-row-garam-makes-that-says-who-asked-and-whether-outside-words-are-in-it-and-one-rule-over-the-inbox-starts-a-clusters-bot.md)):
+a task the bot was given, what comes back of work it gave, and a comment
+that calls it start a cluster's bot. Messages of other bots, automations,
+waits, the switches and a desktop's bot are not built.
 
 - **A run is a row garam makes** for each piece of work: who asked, what
   it is on, whether outside words are in it. The bot's token names it in
   `bot_run`, and every request reads the row
   ([machine-identity.md](./machine-identity.md) §A declared bot's
   token).
-- **One function reads the bot's Inbox rows that have not started**, and
-  only what the organization itself gave starts the bot. `pollBotChat`
+- **Built: a write of a task adds its writer to the runs on it.** A
+  title, text, due time, link or answer, and a move that gives the task,
+  adds whom the write is made for to every run in hand on it, in the
+  write's transaction, and tells a run to stop where one of them may not
+  start its bot or more than 20 asked. `confirmTask` keeps who saw which
+  version, by a person's session
+  ([ADR-0496](./adr/0496-a-write-that-words-a-task-adds-its-writer-to-the-runs-on-it-in-the-writes-transaction-and-a-person-confirms-the-version-they-saw.md)).
+- **One rule reads the bot's Inbox rows that have not started**
+  (`platform/internal/task/postgres/start.go`), and only what the
+  organization itself gave starts the bot: nothing marked as outside
+  words, nothing whose askers are not all known, active and allowed, and
+  nothing no person is behind. What may not start is kept. `pollBotChat`
   hands it out beside the chat's turns, to a process that says it takes
-  it, as one line with no word of anybody's.
-- **Limits are counted in the database**, and an organization, a bot and
-  a run each have a stop. A run that began is not handed out again.
+  it and whose place names its runs, as one line with no word of
+  anybody's; a person's turn goes first unless given work waited half an
+  hour.
+- **The bot begins a turn nobody typed** (`beginBotChatTurn`) before it
+  works. Who asked is asked again at each hand-out and at the beginning.
+  A turn not begun is handed out three times and then set aside; one
+  that began and was cut off ends and is not handed out again, and one
+  that ran an hour is told to stop.
+- **Limits are counted in the database** from the turns begun within an
+  hour ([deployment-needs.md](./deployment-needs.md)). Past one, the work
+  waits.
 - **An automation is a chat turn of who made it**, written at its time.
 
 ## A bot's cards
@@ -603,6 +628,14 @@ garam's `lib/card`.
   longer chat with the bot may still close the card, which says nothing.
   The poll adds garam's line to the turn's body, what was pressed or
   that a card still waits, so a bot of any version reads it.
+- **A card of an automation shows the one it names as it is now**
+  ([ADR-0500](./adr/0500-an-automation-of-a-clusters-bot-is-one-sealed-row-that-the-bot-makes-off-and-its-maker-turns-on-in-the-press-of-its-card.md)).
+  The bot names one that it made or changed in the run that asks. A
+  change gives the card a new revision and refuses the press. The press
+  turns it on, or deletes one the bot made in that run, in the
+  transaction that keeps the answer, and holds the automation from before
+  it compares what was seen. The row names the automation, so that the
+  database takes the card of one back as it goes or its maker turns it on.
 - **A card about a task draws the task's question**, which is the record:
   it is answered on the task, and `TaskAnswered`
   (`platform/internal/chat/postgres/cards.go`) says the answer in the

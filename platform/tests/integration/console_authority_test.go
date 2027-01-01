@@ -16,7 +16,6 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	machinegen "github.com/garamsh/garam-server/platform/api/machine"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -257,7 +256,7 @@ func TestConsoleAuthority_RechecksBeforeTheOperatorAnswers(t *testing.T) {
 	status, _ := s.introspect(t, s.controlTLS, byOwner)
 	assert.Equal(t, http.StatusNotFound, status, "another audience learns nothing")
 
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	require.NoError(t, orgs.RemoveMember(ctx, s.acme, s.memberGRN, ""))
 	status, _ = s.introspect(t, s.hostedTLS, byMember)
 	assert.Equal(t, http.StatusForbidden, status, "the member was removed")

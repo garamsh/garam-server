@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net/http"
 
+	"github.com/garamsh/garam-server/platform/internal/asking"
 	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
@@ -86,6 +87,8 @@ var managing = map[string]bool{
 	"DELETE /v1/orgs/{org}/operators/{operator}/delegation":       true,
 	"PUT /v1/orgs/{org}/operators/{operator}/control-endpoint":    false,
 	"DELETE /v1/orgs/{org}/operators/{operator}/control-endpoint": false,
+
+	"POST /v1/orgs/{org}/kept-secrets/{keptSecret}/take": false,
 
 	"POST /v1/orgs/{org}/seats":                                false,
 	"PATCH /v1/orgs/{org}/seats/{seat}":                        false,
@@ -233,6 +236,10 @@ func (s *Server) managingActor(r *http.Request) (*user.User, error) {
 }
 
 func (s *Server) managedBy(r *http.Request, who func(*http.Request) (*user.User, error), of ...grn.GRN) (*user.User, error) {
+	// Before the first question, which who asked in a chat turn bounds.
+	if err := asking.Manages(r.Context()); err != nil {
+		return nil, err
+	}
 	u, err := who(r)
 	if err != nil || s.fence == nil {
 		return u, err
@@ -248,6 +255,7 @@ func (s *Server) managedBy(r *http.Request, who func(*http.Request) (*user.User,
 	if !u.OnBehalfOf.IsZero() {
 		askers = append(askers, u.OnBehalfOf)
 	}
+	askers = append(askers, asking.Askers(r.Context())...)
 	return u, s.fence.Ask(r.Context(), askers, of...)
 }
 

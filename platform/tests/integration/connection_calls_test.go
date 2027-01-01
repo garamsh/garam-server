@@ -15,6 +15,7 @@ import (
 
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/botrun"
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	connectionpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
@@ -354,6 +355,10 @@ func TestConnectionCall_AnAskIsCanceledWithItsWork(t *testing.T) {
 		"an asker gone": {reason: connection.ReasonAskerGone, press: true, ends: func(t *testing.T, w *callsWorld) {
 			require.NoError(t, orgpg.New(w.pool).RemoveMember(ctx, w.acme, w.cal, org.RoleMember))
 		}},
+		"an asker the pass refuses": {reason: connection.ReasonAskerGone, ends: func(t *testing.T, w *callsWorld) {
+			require.NoError(t, botrun.Recheck(ctx, botrunpg.New(w.pool),
+				func(context.Context, grn.GRN, grn.GRN) (bool, error) { return false, nil }))
+		}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newCallsWorld(t, connection.ValueAsk)
@@ -424,6 +429,31 @@ func TestConnectionCall_OnlyAPressHandsOverAgain(t *testing.T) {
 	gone := w.shown(t, lapsing.ID)
 	assert.Nil(t, gone.Contents)
 	assert.NotNil(t, w.shown(t, late.ID).Contents, "what ended lately is kept")
+}
+
+// TestConnectionCall_AKeptAnswerTakesTheOrganizationsStorage holds
+// ADR-0477 decision 13: what is kept of an answer is counted until the
+// sweep deletes it.
+func TestConnectionCall_AKeptAnswerTakesTheOrganizationsStorage(t *testing.T) {
+	ctx := context.Background()
+	w := newCallsWorld(t, connection.ValueAsk)
+	kept := func(org grn.GRN) int64 {
+		n, err := w.store.Bytes(ctx, org)
+		require.NoError(t, err)
+		return n
+	}
+	made := w.make(t, "create", `{}`)
+	assert.Zero(t, kept(w.acme), "arguments alone are no answer")
+
+	answer := `{"content":"` + strings.Repeat("x", 1000) + `"}`
+	w.caller.answer = &connection.Answer{Outcome: connection.CallDone, Result: json.RawMessage(answer)}
+	w.press(t, w.shown(t, made.ID), connection.PressAllow)
+	assert.Greater(t, kept(w.acme), int64(len(answer)), "the sealed answer")
+	assert.Zero(t, kept(grnOf("org", "another")))
+
+	execSQL(t, w.pool, `UPDATE connection_calls SET ended_at = now() - interval '31 days' WHERE id = $1`, made.ID)
+	require.NoError(t, w.store.Sweep(ctx))
+	assert.Zero(t, kept(w.acme))
 }
 
 // TestConnectionCall_TheRecordKeepsTheTimeItWasFirstWritten holds a line

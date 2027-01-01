@@ -107,16 +107,18 @@ type Contents struct {
 	Key []byte `json:"key"`
 }
 
-// Result is what the service answered. All of it is outside words but
-// Cut.
+// Result is what the service answered. All of it is outside words, but
+// for Own.
 type Result struct {
 	Answer string `json:"answer,omitempty"`
 	Cut    bool   `json:"cut,omitempty"`
 	Words  string `json:"words,omitempty"`
+	// Own is that all of it is garam's own words.
+	Own bool `json:"own,omitempty"`
 }
 
-// empty reports whether the service said nothing.
-func (r Result) empty() bool { return r.Answer == "" && r.Words == "" }
+// outside reports whether it holds words of the service's.
+func (r Result) outside() bool { return !r.Own && (r.Answer != "" || r.Words != "") }
 
 // Call is one call of a bot.
 type Call struct {
@@ -150,9 +152,14 @@ type Call struct {
 	AskedAt  time.Time
 	EndedAt  time.Time
 	// ForPerson is what was judged of the run, which is read again as the
-	// row is written. It is not stored.
+	// row is written. It is not stored, and neither is Anyway, that a
+	// person was asked though the bot's value is allow.
 	ForPerson bool
+	Anyway    bool
 }
+
+// work is what c is made for.
+func (c Call) work() Work { return Work{Org: c.Org, Bot: c.Bot, Askers: c.Askers, Asked: c.Asked} }
 
 // CallRun is the run a call is made in.
 type CallRun struct {

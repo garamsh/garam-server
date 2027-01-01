@@ -1,3 +1,4 @@
+import { env } from "@/env";
 import { getSession } from "@/features/auth";
 import { photoAddress } from "@/lib/photo-address";
 import { redirectToSignIn } from "@/lib/sign-in-redirect";
@@ -49,6 +50,9 @@ export async function ConsoleShell() {
         photo={photo}
         chosen={chosen}
         notice={<TermsLine place="menu" />}
+        help={
+          env.GARAM_HELP_PAGE ? new URL("/help", env.GARAM_SITE_URL).href : null
+        }
       />
       <TimeZoneSync />
       <RefreshBehind />

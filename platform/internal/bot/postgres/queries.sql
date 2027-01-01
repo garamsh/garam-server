@@ -373,3 +373,9 @@ SELECT a.bot_grn AS key, json_build_object('bot', a.bot_grn, 'person', a.person_
 FROM bot_answerers a
 WHERE a.org_grn = @org_grn AND a.bot_grn > @after::text
 ORDER BY a.bot_grn LIMIT @most;
+
+-- name: DeclarationOfBot :one
+-- The live declaration of a cluster's bot, by the bot's own name.
+SELECT d.* FROM placed_bots p
+JOIN bot_declarations d ON d.instance_grn = p.instance_grn AND d.id = p.id
+WHERE p.org_grn = @org_grn AND p.grn = @bot_grn AND NOT d.tombstoned;

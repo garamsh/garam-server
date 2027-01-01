@@ -324,21 +324,6 @@ func eachPiece(ctx context.Context, f document.File, w orgexport.Writer, do func
 	return nil
 }
 
-// commentSaid is a comment on a page as the file has it.
-type commentSaid struct {
-	ID string `json:"id"`
-	// Thread is the first comment of its conversation.
-	Thread     string          `json:"thread"`
-	By         string          `json:"by"`
-	At         time.Time       `json:"at"`
-	EditedAt   *time.Time      `json:"editedAt,omitempty"`
-	Body       string          `json:"body"`
-	On         *document.Place `json:"on,omitempty"`
-	Deleted    bool            `json:"deleted,omitempty"`
-	ResolvedBy string          `json:"resolvedBy,omitempty"`
-	ResolvedAt *time.Time      `json:"resolvedAt,omitempty"`
-}
-
 // exportComments writes the comments on the page at p, the first first,
 // and passes one that does not open.
 func (s *Store) exportComments(ctx context.Context, org grn.GRN, p exportedPlace, name string, w orgexport.Writer) error {
@@ -352,55 +337,68 @@ func (s *Store) exportComments(ctx context.Context, org grn.GRN, p exportedPlace
 		on.ServiceType = "task"
 	}
 	for after := int64(0); ; {
-		var some []commentSaid
-		var left passed
-		var read int
-		err := w.Read(ctx, func(ctx context.Context) error {
-			q := s.reads()
-			rows, err := q.ExportComments(ctx, db.ExportCommentsParams{NodeID: pid, After: pgtype.Int8{Int64: after, Valid: true}, Most: orgexport.PageSize})
-			if err != nil {
-				return pgxerr.Classify(err, "read the comments for the organization's file", nil, nil)
-			}
-			some, left, read = nil, nil, len(rows)
-			next := after
-			for _, r := range rows {
-				next = r.Seq.Int64
-				c, place, err := q.openComment(ctx, ofOrg(org), pid, saidRow{
-					ID: r.ID, ThreadID: r.ThreadID, Seq: r.Seq, AuthorGrn: r.AuthorGrn, Body: r.Body, BodySealed: r.BodySealed, Place: r.Place,
-					KeyVersion: r.KeyVersion, CreatedAt: r.CreatedAt, EditedAt: r.EditedAt, Deleted: r.Deleted,
-					ResolvedBy: r.ResolvedBy, ResolvedAt: r.ResolvedAt,
-				})
-				if shut(err) {
-					left = append(left, orgexport.Item{Kind: orgexport.KindComment, ID: uuidString(r.ID), On: on})
-					continue
-				}
-				if err != nil {
-					return err
-				}
-				said := commentSaid{
-					ID: c.ID, Thread: c.Thread, By: c.Author, At: c.At, EditedAt: c.EditedAt, Body: c.Body, On: place, Deleted: c.Deleted,
-				}
-				if c.Resolved != nil {
-					said.ResolvedBy, said.ResolvedAt = c.Resolved.By, &c.Resolved.At
-				}
-				some = append(some, said)
-			}
-			after = next
-			return nil
+		var some []document.KeptComment
+		var shut []string
+		var next int64
+		var more bool
+		err := w.Read(ctx, func(ctx context.Context) (err error) {
+			some, shut, next, more, err = s.keptComments(ctx, org, pid, after, orgexport.PageSize)
+			return err
 		})
 		if err != nil {
 			return err
 		}
-		left.to(w)
+		for _, id := range shut {
+			w.Pass(orgexport.Item{Kind: orgexport.KindComment, ID: id, On: on})
+		}
 		for _, c := range some {
 			if err := list.Add(c); err != nil {
 				return err
 			}
 		}
-		if read < orgexport.PageSize {
+		if !more {
 			return list.Close()
 		}
+		after = next
 	}
+}
+
+// keptComments answers the comments on the page pid after the one whose
+// number is after, at most most of them, the first first, the IDs of
+// those that do not open, and the number of the last one read where more
+// may follow.
+func (s *Store) keptComments(ctx context.Context, org grn.GRN, pid pgtype.UUID, after int64, most int) (
+	some []document.KeptComment, shutIDs []string, next int64, more bool, err error,
+) {
+	q := s.reads()
+	rows, err := q.ExportComments(ctx, db.ExportCommentsParams{NodeID: pid, After: pgtype.Int8{Int64: after, Valid: true}, Most: int32(most)})
+	if err != nil {
+		return nil, nil, 0, false, pgxerr.Classify(err, "read the comments on a page as they are kept", nil, nil)
+	}
+	next = after
+	for _, r := range rows {
+		next = r.Seq.Int64
+		c, place, err := q.openComment(ctx, ofOrg(org), pid, saidRow{
+			ID: r.ID, ThreadID: r.ThreadID, Seq: r.Seq, AuthorGrn: r.AuthorGrn, Body: r.Body, BodySealed: r.BodySealed, Place: r.Place,
+			KeyVersion: r.KeyVersion, CreatedAt: r.CreatedAt, EditedAt: r.EditedAt, Deleted: r.Deleted,
+			ResolvedBy: r.ResolvedBy, ResolvedAt: r.ResolvedAt,
+		})
+		if shut(err) {
+			shutIDs = append(shutIDs, uuidString(r.ID))
+			continue
+		}
+		if err != nil {
+			return nil, nil, 0, false, err
+		}
+		said := document.KeptComment{
+			ID: c.ID, Thread: c.Thread, By: c.Author, At: c.At, EditedAt: c.EditedAt, Body: c.Body, On: place, Deleted: c.Deleted,
+		}
+		if c.Resolved != nil {
+			said.ResolvedBy, said.ResolvedAt = c.Resolved.By, &c.Resolved.At
+		}
+		some = append(some, said)
+	}
+	return some, shutIDs, next, len(rows) == most, nil
 }
 
 func (s *Store) exportShares(ctx context.Context, org grn.GRN, w orgexport.Writer) error {

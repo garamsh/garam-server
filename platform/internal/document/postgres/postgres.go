@@ -39,6 +39,8 @@ type Store struct {
 	// task's question (Store.OnAnswered).
 	answered Answered
 
+	// taskMoves says whether tasks are the base's (Store.WithTaskMoves).
+	taskMoves TaskMoves
 	// tasks signs what runs of tasks' errands wrote
 	// (Store.NameTaskErrands).
 	tasks document.TaskErrands
@@ -81,7 +83,7 @@ func (s *Store) reads() *queries {
 func (s *Store) transact(ctx context.Context, what string, fn func(t pgx.Tx, q *queries) error) error {
 	return s.Transact(ctx, what, func(t pgx.Tx, keys *sealpg.Keys) error {
 		q := newQueries(db.New(t), keys)
-		q.t, q.tasks, q.notices = t, s.tasks, s.notices
+		q.t, q.tasks, q.notices, q.taskMoves = t, s.tasks, s.notices, s.taskMoves
 		return fn(t, q)
 	})
 }

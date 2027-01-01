@@ -4,11 +4,7 @@ import type { CardPort } from "@garam/design/chat/card/port.ts";
 import { useMemo } from "react";
 
 import { useTimeZone } from "@/hooks/use-time-zone";
-import {
-  answerChatCard,
-  type CardPressed,
-  TASK_CHANGED,
-} from "@/features/orgs/actions";
+import { answerChatCard, type CardPressed } from "@/features/orgs/actions";
 import { clockOf } from "@/lib/chat-time";
 import { useTranslator } from "@/lib/messages/locale-context";
 
@@ -36,8 +32,6 @@ export function useCardPort(org: string): CardPort {
           revision,
           ...answer,
         });
-        // The lists polled here are read again at once.
-        dispatchEvent(new Event(TASK_CHANGED));
         if (pressed.status === "error") throw new Refused(pressed);
       },
       changed: (error) => error instanceof Refused && error.pressed.changed,

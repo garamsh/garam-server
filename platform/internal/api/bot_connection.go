@@ -181,14 +181,6 @@ func (s *Server) SetBotConnection(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, errBotConnectionValue)
 		return
 	}
-	// An ask is answered in the Inbox, which an organization whose tasks
-	// are not moved has none of.
-	if connection.Value(body.Value) == connection.ValueAsk && s.tasks != nil {
-		if err := s.tasks.Open(r.Context(), orgGRN(orgSlug)); err != nil {
-			writeError(w, err)
-			return
-		}
-	}
 	c, err := s.connections.SetBotConnection(r.Context(), orgGRN(orgSlug), name, bot, connection.Value(body.Value), person)
 	if err != nil {
 		writeError(w, err)
@@ -219,7 +211,8 @@ func (s *Server) RemoveBotConnection(w http.ResponseWriter, r *http.Request, org
 // botConnectionToAPI renders c among the bot's connections had.
 func (s *Server) botConnectionToAPI(c connection.BotConnection, had []connection.BotConnection, blocked bool) apigen.BotConnection {
 	out := apigen.BotConnection{Connection: c.Name, Provider: c.Provider, Account: optional(c.Account),
-		Given: c.Value != "", PersonOnly: isTrue(s.connections.Provider(c.Provider).PersonOnly)}
+		Given: c.Value != "", PersonOnly: isTrue(s.connections.Provider(c.Provider).PersonOnly),
+		Attribution: attributionToAPI(s.connections.Provider(c.Provider).Attribution)}
 	switch {
 	case !c.Called:
 		out.NoValue = optional(noValueShell)

@@ -14,6 +14,8 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/operator"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -130,6 +132,55 @@ func TestBotConnectionCall_AConnectionForAPersonsWorkIsForbidden(t *testing.T) {
 
 	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), "connection.person_only")
+}
+
+// unanswered refuses every request as one nobody answers for.
+type unanswered struct{ answeredCalls }
+
+func (s *unanswered) ByRequest(context.Context, grn.GRN, grn.GRN, uuid.UUID) (connection.Call, bool, error) {
+	return connection.Call{}, false, connection.ErrNobody
+}
+
+// TestBotConnectionCall_ThatNobodyAnswersIsToldToWhoMayConfigureTheBot
+// holds ADR-0483 decision 7: the call is refused whether or not they
+// could be told.
+func TestBotConnectionCall_ThatNobodyAnswersIsToldToWhoMayConfigureTheBot(t *testing.T) {
+	d := newBotCalling(t)
+	store := newMemConnections()
+	d.f.server.WithConnections(connection.NewService(store, connection.Config{})).
+		WithConnectionCalls(callsOver(&unanswered{}, d.held))
+	call := func() {
+		t.Helper()
+		rec := d.as(t, byPerson, http.MethodPost, d.route("/connection-calls"), aCall(""))
+		assert.Contains(t, rec.Body.String(), "connection.nobody_answers", "%d", rec.Code)
+	}
+
+	call()
+	require.NotEmpty(t, store.unanswered)
+	for _, told := range store.unanswered {
+		assert.Equal(t, d.bot, told.Bot)
+	}
+
+	asked := 0
+	d.f.grants = func(q policydecision.Question) bool {
+		if q.Action == org.ActionBotConfigure {
+			asked++
+		}
+		return true
+	}
+	d.f.probe = d.f.grants
+	call()
+	assert.Zero(t, asked, "once told, who may configure is asked no more")
+
+	store.unanswered, store.telling = nil, errors.New("no inbox")
+	call()
+	assert.Positive(t, asked)
+
+	store.unanswered = nil
+	d.f.grants = func(q policydecision.Question) bool { return q.Action != org.ActionBotConfigure }
+	d.f.probe = d.f.grants
+	call()
+	assert.Empty(t, store.unanswered, "nobody may configure the bot")
 }
 
 // brokenMarker marks no run.

@@ -2,18 +2,7 @@
 
 import { Ban, Plus, X } from "lucide-react";
 import Link from "next/link";
-import { startTransition, useActionState, useState } from "react";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@garam/design/ui/alert-dialog";
 import { Button } from "@garam/design/ui/button";
 import {
   DropdownMenu,
@@ -29,22 +18,14 @@ import {
   SelectValue,
 } from "@garam/design/ui/select";
 import type { BotConnection } from "@/features/orgs";
-import {
-  removeBotConnection,
-  setBotAnswerer,
-  setBotConnection,
-  type BotConnectorState,
-} from "@/features/orgs/actions";
+import { removeBotConnection, setBotConnection } from "@/features/orgs/actions";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useTranslator } from "@/lib/messages/locale-context";
-import { refuseUnsent } from "@/lib/unsent-action";
 
 import { orgHref } from "../navigation";
+import { useWrite, WriteFailure } from "../use-write";
+import { Answerer } from "./answerer";
 import type { BotConnectorsRead } from "./read";
-
-const idle: BotConnectorState = { status: "idle" };
-
-type Ready = Extract<BotConnectorsRead, { status: "ok" }>;
 
 /**
  * The connections a bot has, with one choice each, and who its asks go
@@ -114,7 +95,13 @@ export function BotConnectors({
         )}
       </section>
       {answerer !== null && (
-        <Answerer org={org} bot={bot} read={read} warn={unanswered} />
+        <Answerer
+          org={org}
+          bot={bot}
+          answerer={answerer}
+          members={read.members}
+          warn={unanswered}
+        />
       )}
     </div>
   );
@@ -133,32 +120,6 @@ function namedAs(c: BotConnection, service: string): string {
   return c.connection.toLowerCase() === service.toLowerCase()
     ? service
     : `${service} (${c.connection})`;
-}
-
-function useWrite(
-  action: (
-    state: BotConnectorState,
-    formData: FormData,
-  ) => Promise<BotConnectorState>,
-  fields: Record<string, string>,
-) {
-  const [state, dispatch, pending] = useActionState(refuseUnsent(action), idle);
-  const send = (more: Record<string, string> = {}) => {
-    const data = new FormData();
-    for (const [key, value] of Object.entries({ ...fields, ...more })) {
-      data.set(key, value);
-    }
-    startTransition(() => dispatch(data));
-  };
-  return { state, pending, send };
-}
-
-function Failure({ state }: { state: BotConnectorState }) {
-  return state.status === "error" ? (
-    <span role="alert" className="text-destructive">
-      {state.message}
-    </span>
-  ) : null;
 }
 
 function ConnectionRow({
@@ -216,8 +177,8 @@ function ConnectionRow({
             {t("connections.personOnly")}
           </span>
         )}
-        <Failure state={value.state} />
-        <Failure state={remove.state} />
+        <WriteFailure state={value.state} />
+        <WriteFailure state={remove.state} />
       </div>
       <div className="ms-auto flex items-center gap-2">
         {unusable === "reconnect_needed" ? (
@@ -321,101 +282,7 @@ function AddConnection({
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
-      <Failure state={add.state} />
+      <WriteFailure state={add.state} />
     </div>
-  );
-}
-
-function Answerer({
-  org,
-  bot,
-  read,
-  warn,
-}: {
-  org: string;
-  bot: string;
-  read: Ready;
-  /** Set where a call would be asked and nobody answers. */
-  warn: boolean;
-}) {
-  const t = useTranslator();
-  const hydrated = useHydrated();
-  const named = useWrite(setBotAnswerer, { org, bot });
-  const [choosing, setChoosing] = useState<{ grn: string; name: string }>();
-  const { answerer, settable, hasEmail } = read.answerer!;
-  // Read here, not in the dialog's handler: the compiler reads what a
-  // handler reads while rendering, and nobody is chosen until one is.
-  const chosen = choosing?.grn;
-  const choices =
-    answerer && !read.members.some((m) => m.grn === answerer.id)
-      ? [...read.members, { grn: answerer.id, name: answerer.name }]
-      : read.members;
-  const choose = (grn: string) => {
-    const next = choices.find((m) => m.grn === grn);
-    if (!next || grn === answerer?.id) return;
-    // Only what garam says has no email skips the notice.
-    if (hasEmail === false) named.send({ answerer: grn });
-    else setChoosing(next);
-  };
-  return (
-    <section
-      aria-labelledby="bot-answerer-title"
-      className="flex flex-col gap-2"
-    >
-      <h3 id="bot-answerer-title" className="font-medium">
-        {t("connections.bot.asksGoTo")}
-      </h3>
-      {settable ? (
-        <Select
-          value={answerer?.id ?? ""}
-          onValueChange={choose}
-          disabled={!hydrated || named.pending}
-        >
-          <SelectTrigger aria-labelledby="bot-answerer-title" className="w-64">
-            <SelectValue placeholder={t("connections.bot.nobody")}>
-              {answerer?.name}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent position="popper">
-            {choices.map((m) => (
-              <SelectItem key={m.grn} value={m.grn}>
-                {m.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      ) : (
-        <p>{answerer?.name ?? t("connections.bot.nobody")}</p>
-      )}
-      {warn && (
-        <p className="text-muted-foreground">
-          {t("connections.bot.unanswered")}
-        </p>
-      )}
-      <Failure state={named.state} />
-      <AlertDialog
-        open={choosing !== undefined}
-        onOpenChange={(open) => !open && setChoosing(undefined)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("connections.bot.asksGoTo")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("connections.bot.earlierMail", {
-                name: choosing?.name ?? "",
-              })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("shared.cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => chosen && named.send({ answerer: chosen })}
-            >
-              {t("connections.bot.change")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </section>
   );
 }

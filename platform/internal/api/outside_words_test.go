@@ -191,6 +191,8 @@ func newRunReading(t *testing.T) runReading {
 	base.nodes[cleanPage] = withValue(base.nodes[cleanPage], "p1", `"mine"`)
 	store := &runCowork{botCowork: base}
 	held := &heldRuns{begun: map[string]bool{}}
+	// A run that goes by itself is allowed what who asked in it is.
+	d.runs.askers = []string{userGRNOf("member-sub").String()}
 	d.f.server.WithCowork(store).WithBotRuns(held)
 	return runReading{delegatedRead: d, store: store, held: held}
 }

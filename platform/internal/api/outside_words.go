@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/garamsh/garam-server/platform/internal/asking"
 	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/outside"
@@ -23,6 +24,9 @@ const leftOutHeader = "Garam-Outside-Left-Out"
 var (
 	errOutsideWords = errorx.NewWithReason(errorx.KindPermissionDenied, errorx.Reason{Code: "bot.outside_words"},
 		"it came from outside the organization and waits: a run nobody wrote the turn of is not given it, and a chat with a person may read it")
+	// errNotTheirs answers a run others asked in that asks for what is the
+	// bot's own, as though there were nothing.
+	errNotTheirs = errorx.New(errorx.KindNotFound, "nothing of the bot's own is there for who asked in its run")
 	errNoRuns    = errorx.New(errorx.KindUnavailable, "the runs of bots are not configured")
 	errRunUnread = errorx.New(errorx.KindInternal, "a bot's run is not served without WithOutsideWords")
 	errUnmarked  = errorx.New(errorx.KindInternal, "the route does not say whether outside words are in its answer")
@@ -53,13 +57,13 @@ func forRun(r *http.Request) *answering {
 	return nil
 }
 
-// WithOutsideWords gives each request a place for who writes in it and for
-// the run it answers, and holds an answer to a run back where the route
+// WithOutsideWords gives each request a place for who writes in it, for
+// who asked in its run and for the run it answers, and holds an answer to a run back where the route
 // did not say what it gives.
 func WithOutsideWords(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		at := &answering{header: w.Header()}
-		ctx := context.WithValue(outside.WithWriter(r.Context()), answeringKey{}, at)
+		ctx := context.WithValue(asking.With(outside.WithWriter(r.Context())), answeringKey{}, at)
 		next.ServeHTTP(&saidWriter{ResponseWriter: w, at: at}, r.WithContext(ctx))
 	})
 }
@@ -128,6 +132,9 @@ func (s *Server) enterRun(r *http.Request, run botrun.Standing) error {
 		return errRunUnread
 	}
 	at.run = run
+	if bound, ok := asking.Bounded(r.Context()); ok && bound.Outsider && heldOperations[r.Pattern] == heldByOwner {
+		return errNotTheirs
+	}
 	outside.ByRun(r.Context(), run.ID)
 	switch botOperations[r.Pattern] {
 	case givesNone:

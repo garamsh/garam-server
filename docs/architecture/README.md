@@ -3494,9 +3494,9 @@ ADRs:
   every operation; one function over the Inbox's rows starts a cluster's
   bot, handed out by `pollBotChat`; limits counted in the database,
   switches and stops; automations and waits of a cluster's bot; amends
-  0360, 0467 and 0473; amended by 0477 and 0478; accepted, the runs
-  of a chat turn and of an owner's own and the mark of outside words
-  built
+  0360, 0467 and 0473; amended by 0477, 0478 and 0496; accepted, the runs
+  of a chat turn and of an owner's own, the mark of outside words and the
+  start of a bot on what it was given built; superseded in part by 0502
 - [0476](./adr/0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md)
   — garam's side of garam ADR-0482: an organization's domain is proved
   by a random value of garam's in its DNS, a row for each connecting,
@@ -3551,7 +3551,7 @@ ADRs:
   under the maker's key; the log of what is declared for clusters' bots is
   sealed with the declarations, and an order's request and result, and the
   item that carries them, with its messages; names and an order's files
-  are not; adds to 0479; accepted, built in part
+  are not; adds to 0479; accepted, built
 - [0485](./adr/0485-garams-slack-app-is-turned-on-for-a-company-once-a-workspace-of-garams-own-has-answered-what-slacks-documents-leave-out.md)
   — the Slack app's code merges before the answers of a real workspace;
   `slackApp` is for garam's own test organization until each is written,
@@ -3596,8 +3596,28 @@ ADRs:
   — a change of who is in what passes only where each `forbid` that may
   match a party is on them just as before; supersedes in part 0473;
   accepted, built
+- [0494](./adr/0494-an-organization-made-from-the-release-that-moves-tasks-is-marked-moved-and-one-whose-rules-no-rule-of-tasks-says-is-not-moved.md)
+  — an organization is marked moved in the statement that makes it, and
+  one whose rules forbid documents widely is not moved until an operator
+  passes it, and one that holds tasks of before only where an operator
+  turns it on; amends 0467; superseded by 0499
 - [0495](./adr/0495-a-mention-in-a-pages-body-is-asked-about-as-the-inbox-takes-it-and-a-share-tells-those-named-alone.md)
   — the reader of a body mention or a share is asked about as the event
   is taken, a share tells those it names alone, an event that got no
   answer is not set aside, one set aside holds back its reader alone, and
   the move's mark is stated; amends 0467; accepted, built
+- [0496](./adr/0496-a-write-that-words-a-task-adds-its-writer-to-the-runs-on-it-in-the-writes-transaction-and-a-person-confirms-the-version-they-saw.md)
+  — a run says its task; a write of a task's words or a move that gives
+  it adds whom it is made for to the runs on it; `confirmTask` keeps who
+  saw which version; amends 0475; accepted, built in part
+- [0499](./adr/0499-no-task-of-before-is-moved-and-every-organization-is-marked-moved.md)
+  — no task of before is moved: every organization is marked moved, the
+  move is removed, and the old operations and tables go after; supersedes
+  0494, and 0467 in part; accepted, not all built
+- [0500](./adr/0500-an-automation-of-a-clusters-bot-is-one-sealed-row-that-the-bot-makes-off-and-its-maker-turns-on-in-the-press-of-its-card.md)
+  — an automation of a cluster's bot is one sealed row its maker alone
+  reads; the bot makes it off at a turn of theirs and the press of its
+  card turns it on; accepted, built in part
+- [0502](./adr/0502-which-guardrail-says-who-may-give-a-bot-work-is-read-from-its-text.md)
+  — no GRN of a bot's guardrail is kept: which one says who may give it
+  work is read from its text; supersedes 0475 in part; accepted, built

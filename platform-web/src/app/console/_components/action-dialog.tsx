@@ -193,6 +193,14 @@ export function ActionDialog<S extends ActionState>({
   );
 }
 
+// React resets a form once its action ends, which would untick the boxes of
+// a write that was refused and is to be sent again. It hands out no event
+// of its own while it does so.
+function keepWritten(form: HTMLFormElement | null) {
+  form?.addEventListener("reset", stay);
+}
+const stay = (event: Event) => event.preventDefault();
+
 /** A field the person writes in, which takes focus as the dialog opens. */
 const FIRST_FIELD =
   'input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled])';
@@ -263,6 +271,7 @@ function ConfirmForm<S extends ActionState>({
     <form
       action={formAction}
       className="flex min-w-0 flex-col gap-4"
+      ref={keepWritten}
       onInput={(event) => {
         // The phrase typed to confirm is not writing worth keeping.
         if (!(event.target as HTMLElement).closest("[data-typed-confirm]"))

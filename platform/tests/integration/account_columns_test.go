@@ -8,6 +8,7 @@ package integration_test
 // columnsErased are of the person alone: their rows go, or the column
 // is emptied.
 const columnsErased = `
+bot_automations: maker_grn words
 bot_chat_cards: person_grn sealed
 bot_chat_contexts: person_grn
 bot_chat_steps: step_id parent_id state words output
@@ -79,8 +80,9 @@ sessions: user_grn token_hash kind name refresh_hash cnf_jkt device_name
     previous_refresh_hash
 sign_in_addresses: user_grn address_hash
 sign_in_grants: sealed_token
+slack_channel_bots: bot_grn
 slack_link_tries: user_grn session_id state_hash nonce_hash
-slack_people: slack_user user_grn name
+slack_people: slack_user user_grn name rooms
 team_mail: writer_grn for_grn holder_grn via_contact
 user_photos: user_grn photo_key
 user_sign_ins: user_grn kind value_hash address_hash
@@ -173,11 +175,15 @@ org_exports: asked_by
 org_mail: sender_grn subject body subject_sealed body_sealed
 org_messages: sender_grn recipient_grn body body_sealed request_id
 org_services: changed_by
+bot_work_settings: changed_by
+orgs: bot_work_changed_by
+org_deletions: erasing_by
+service_erasures: subject_grn
 org_work_items: assignee_grn given_by_grn title context
 password_attempts: client network holder name
 org_marks: entity_id
 policy_outbox: entity_id
-product_items: title content
+product_items: title content content_sealed
 product_moves: actor_grn
 product_processes: owner_grn
 products: manager_grn promotion_title promotion_summary promotion_intro
@@ -188,13 +194,15 @@ remote_push_tokens: platform language
 sign_up_attempts: client network
 org_skill_versions: applied_by name summary body
 org_skills: changed_by
+staff_grants: allowed_by ended_by reason
+staff_reads: staff_grn staff_name
 store_files: owner_grn name data
-store_order_messages: author_grn body
-store_orders: placed_by_grn for_grn title request result
+store_order_messages: author_grn body body_sealed
+store_orders: placed_by_grn for_grn title request result request_sealed result_sealed
 team_mail: team_name body body_sealed
 task_answers: by_grn said
-task_changes: by_grn
-task_comments: by_grn said
+task_changes: by_grn asked_for
+task_comments: by_grn said asked_for
 task_errand_answers: said
 task_errand_events: owner_grn bot_grn let_readers
 task_errand_questions: owner_grn said
@@ -202,7 +210,7 @@ task_errands: owner_grn bot_grn
 task_moves: by_grn said
 task_people: who_grn
 task_questions: by_grn said
-tasks: head text
+tasks: head text confirmed_by
 org_changes: actor_grn owner_grn asked_by item member_grn made
 connections: account
 email_domains: connected_by
@@ -233,11 +241,12 @@ bot_activations: bot_grn request_id generation audience_grn grant_id
     operation_ref ended_reason
 bot_assignments: bot_grn assignee_grn
 bot_availability: bot_id status reason reported
+bot_automations: org_grn bot_grn every at_time time_zone off_because
 bot_chat_cards: org_grn bot_grn kind state revision question_id
 bot_chat_contexts: org_grn bot_grn
 bot_chat_gone_turns: bot_grn
 bot_chat_forgets: org_grn bot_grn
-bot_chat_turns: org_grn bot_grn traceparent claim_holder
+bot_chat_turns: org_grn bot_grn traceparent claim_holder kind
 bot_declaration_changes: instance_grn op declaration_id traceparent
 bot_declaration_heads: instance_grn
 bot_declaration_ids: id
@@ -259,7 +268,8 @@ bot_model_usage: instance_grn source event_id org_grn bot_id route model
 bot_recoveries: bot_grn request_id operation_ref body_sha256
 bot_reports: instance_grn report
 bot_run_places: instance_grn bot_grn
-bot_runs: org_grn bot_grn kind instance_grn ended
+bot_runs: org_grn bot_grn kind instance_grn ended conversation
+bot_work_settings: org_grn bot_grn
 bot_seat_mail: id seat_grn
 bot_seat_moves: seat_grn org_grn what request_id
 bot_seat_request_rights: request_id right_id kind resource role
@@ -278,7 +288,7 @@ bot_watches: id bot_grn
 bots: grn org_grn provisioning_state runtime_state name
 connection_allowed_bots: org_grn name
 connection_bots: org_grn name value
-audit_connection_calls: org_grn connection tool outcome reason
+audit_connection_calls: org_grn connection tool outcome reason provider
 connection_calls: org_grn connection provider tool state reason digest
 connection_flows: org_grn name provider scopes client_id
 connections: org_grn name provider scopes status client_id
@@ -354,6 +364,7 @@ org_members: org_grn
 org_messages: org_grn failure
 org_presence: org_grn
 org_services: org_grn name
+service_erasures: service
 org_trust_policies: org_grn policy
 org_work_items: org_grn state
 org_skill_versions: org_grn source_skill source_sha256 source_author source_repository source_commit source_license source_license_text
@@ -375,10 +386,15 @@ registered_bot_mail: id direction in_reply_to
 registered_bots: org_grn state isolation seat_grn
 sessions: signed_in_by
 sign_up_attempts: attempt_id
+slack_channels: team_id channel name
 slack_events: event_id
 slack_link_tries: org_grn ended
 slack_people: team_id org_grn
+slack_pictures: id team_id look
 slack_workspaces: team_id org_grn name bot_user
+staff_grant_scopes: thing_grn opens
+staff_grants: org_grn
+staff_reads: org_grn item_grn kind
 store_files: role media_type
 store_order_messages: side kind
 store_orders: maker_org_grn product_name for_kind state deleted_maker
@@ -397,6 +413,10 @@ cowork_errand_pages: org_grn
 cowork_errand_reads: org_grn
 task_gone: org_grn
 task_gone_comments: org_grn
+cowork_task_page_changes: org_grn
+task_held: org_grn
+task_move_unopened: org_grn
+task_move_forbidden: org_grn rules
 task_moves: org_grn
 task_moving: org_grn
 task_people: org_grn

@@ -28,7 +28,9 @@ func before238(t *testing.T, name string) (*migrate.Migrate, *pgxpool.Pool, []ac
 	require.NoError(t, err)
 	t.Cleanup(p.Close)
 	putWordColumns(t, p)
-	return m, p, connectedActors(t, p, 2)
+	orgRow(t, p, orgRootGRN("acme"), "acme")
+	records := instancesOf(t, p, connectorIn(t, p, "acme"), 2)
+	return m, p, connectedOn(t, p, records)
 }
 
 func declared238(t *testing.T, s *botpg.Store, a actor, id, object string) {

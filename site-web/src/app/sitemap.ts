@@ -17,7 +17,8 @@ export const dynamic = "force-dynamic";
 /**
  * The pages a visitor reads signed out, which is every page the build
  * found (next.config.ts), and each language page's address per language;
- * a page with one address per language names them all. `/upcoming` redirects once the new legal
+ * a page with one address per language names them all. The help page is
+ * listed only where it is served. `/upcoming` redirects once the new legal
  * texts are in effect and `/previous` until then, so one of the two is
  * left out.
  */
@@ -31,6 +32,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ),
   ]
     .filter((page) => !page.endsWith(redirected))
+    .filter((page) => env.GARAM_HELP_PAGE || !/^\/help(\/|$)/.test(page))
     .map((page) => {
       const languages = languagesOf(page);
       return {

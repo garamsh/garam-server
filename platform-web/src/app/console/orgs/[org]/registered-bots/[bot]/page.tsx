@@ -16,6 +16,8 @@ import { checkPermissions } from "@/lib/permission-check";
 import { AccessSources } from "../../../../_components/access-sources";
 import { BotConnectors } from "../../../../_components/bot-connectors/bot-connectors";
 import { readBotConnectors } from "../../../../_components/bot-connectors/read";
+import { BotMail } from "../../../../_components/bot-mail/bot-mail";
+import { readBotMail } from "../../../../_components/bot-mail/read";
 import { PresenceDot } from "../../../../_components/presence-dot";
 import { WorkItems } from "../../../../_components/work-items";
 import { PageHeader } from "../../../../_components/page-header";
@@ -66,15 +68,16 @@ export default async function RegisteredBotPage({ params }: Params) {
   // Presence and work belong to a bot that is active: a registration
   // still waiting is no participant of the organization yet (ADR-0279).
   // So do its roles: only an active registration is in a team.
-  const [presence, work, sources, connectors] =
+  const [presence, work, sources, connectors, mail] =
     registered.state === "active"
       ? await Promise.all([
           lookupPresence(org),
           lookupWorkItems(org, registered.grn),
           lookupMemberAccess(org, registered.grn),
           readBotConnectors(org, bot),
+          readBotMail(org, bot),
         ])
-      : [null, null, null, null];
+      : [null, null, null, null, null];
   const me = session.status === "signed-in" ? session.user.grn : null;
   // The bot's owner moves what it was given, as does whoever gave it.
   const movable =
@@ -117,6 +120,16 @@ export default async function RegisteredBotPage({ params }: Params) {
       <BotPlace bot={registered} locale={locale} />
       {connectors !== null && (
         <BotConnectors org={org} bot={bot} read={connectors} />
+      )}
+      {mail !== null && (
+        <BotMail
+          org={org}
+          bot={bot}
+          read={mail}
+          answererShown={
+            connectors?.status === "ok" && connectors.answerer !== null
+          }
+        />
       )}
       {work !== null &&
         (work.status === "ok" ? (

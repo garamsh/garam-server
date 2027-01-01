@@ -2,12 +2,18 @@
 -- automatically, over the whole of it, in one statement, so an
 -- organization never exists without them (ADR-0192 decision 4). An
 -- installation's GRN is built from the organization's:
--- grn:<org id>/iam/installation/<slug>.
+-- grn:<org id>/iam/installation/<slug>. A new organization's tasks are
+-- marked moved: it has none kept where tasks were before (ADR-0467
+-- decision 18). No trigger writes the mark, so that a server rolled
+-- back to before the move marks nothing it could not serve.
 -- name: CreateOrg :exec
 WITH created AS (
     INSERT INTO orgs (grn, name, created_at, updated_at)
     VALUES (sqlc.arg('grn'), sqlc.arg('name'), sqlc.arg('created_at'), sqlc.arg('updated_at'))
     RETURNING grn
+), moved AS (
+    INSERT INTO task_moving (org_grn, moved_at)
+    SELECT grn, sqlc.arg('created_at') FROM created
 )
 INSERT INTO installations (grn, org_grn, app_grn, scope, created_by, created_at)
 SELECT 'grn:' || grn_id(created.grn) || '/iam/installation/' || a.slug, created.grn, a.grn,
@@ -70,22 +76,45 @@ WHERE a.org_grn = @org_grn::text AND n.org_grn <> a.org_grn
 ORDER BY a.name, a.grn, n.org_grn;
 
 -- name: RenewDeletion :execrows
-UPDATE org_deletions SET expires_at = now() + make_interval(secs => @lasts_seconds::float8)
+UPDATE org_deletions SET expires_at = greatest(expires_at, now() + make_interval(secs => @lasts_seconds::float8))
 WHERE org_grn = @org_grn AND confirmation = @confirmation AND expires_at > now();
 
 -- name: BeginDeletion :exec
 INSERT INTO org_deletions (org_grn, confirmation, member_grns, expires_at)
 VALUES (@org_grn, @confirmation, @member_grns, now() + make_interval(secs => @lasts_seconds::float8))
 ON CONFLICT (org_grn) DO UPDATE
-SET confirmation = EXCLUDED.confirmation, member_grns = EXCLUDED.member_grns, expires_at = EXCLUDED.expires_at;
+SET confirmation = EXCLUDED.confirmation, member_grns = EXCLUDED.member_grns, expires_at = EXCLUDED.expires_at
+WHERE org_deletions.erasing_at IS NULL;
+
+-- name: BeginErasing :execrows
+-- From here the deletion lapses no more: its date is set past any that is
+-- asked of it, which is what migration 000216's triggers read.
+UPDATE org_deletions SET erasing_at = now(), erasing_by = @erasing_by::text, expires_at = now() + interval '100 years'
+WHERE org_grn = @org_grn AND erasing_at IS NULL AND expires_at > now();
+
+-- name: HoldErasing :exec
+-- A release before this one sets the date of any deletion it is asked,
+-- also of one being erased, so the date is set again.
+UPDATE org_deletions SET expires_at = now() + interval '100 years'
+WHERE org_grn = @org_grn AND erasing_at IS NOT NULL;
+
+-- name: ErasingSince :one
+SELECT (SELECT erasing_at FROM org_deletions WHERE org_grn = $1)::timestamptz AS since;
+
+-- name: Erasing :one
+SELECT EXISTS (SELECT 1 FROM org_deletions WHERE org_grn = $1 AND erasing_at IS NOT NULL) AS erasing;
+
+-- name: ErasingOrgs :many
+SELECT org_grn, erasing_by::text AS erasing_by, erasing_at::timestamptz AS erasing_at FROM org_deletions WHERE erasing_at IS NOT NULL ORDER BY erasing_at, org_grn;
 
 -- name: DeletionStands :one
--- Whether a deletion that has not lapsed is of who is a member now.
+-- Whether a deletion that has not lapsed is of who is a member now. One
+-- being erased stands whoever is a member: nothing takes it back.
 SELECT EXISTS (
     SELECT 1 FROM org_deletions d
-    WHERE d.org_grn = $1 AND d.expires_at > now()
+    WHERE d.org_grn = $1 AND (d.erasing_at IS NOT NULL OR d.expires_at > now()
       AND NOT EXISTS (SELECT 1 FROM org_members m
-                      WHERE m.org_grn = d.org_grn AND m.user_grn <> ALL (d.member_grns))
+                      WHERE m.org_grn = d.org_grn AND m.user_grn <> ALL (d.member_grns)))
 ) AS stands;
 
 -- name: CountOrgContents :one
@@ -600,7 +629,11 @@ WHERE token_hash = sqlc.arg('token_hash') AND accepted_by IS NULL
 -- name: ExportOrg :one
 SELECT json_strip_nulls(json_build_object('id', grn, 'name', name, 'createdAt', created_at, 'updatedAt', updated_at,
     'ordersPerMonth', orders_per_month, 'ordersPerPersonDay', orders_per_person_day, 'botHoursPerMonth', bot_hours_per_month,
-    'documentsDefaultRole', cowork_default_role, 'errands', errands, 'botInternet', bot_internet, 'botHosts', bot_hosts)) AS value
+    'documentsDefaultRole', cowork_default_role, 'errands', errands, 'botInternet', bot_internet, 'botHosts', bot_hosts,
+    'botWorkStopped', bot_work_stopped, 'botWorkChangedBy', bot_work_changed_by, 'botWorkChangedAt', bot_work_changed_at,
+    'botWork', (SELECT json_agg(json_strip_nulls(json_build_object('bot', s.bot_grn, 'on', s.switched_on,
+            'changedBy', s.changed_by, 'changedAt', s.changed_at)) ORDER BY s.bot_grn)
+        FROM bot_work_settings s WHERE s.org_grn = @org_grn))) AS value
 FROM orgs WHERE grn = @org_grn;
 
 -- name: ExportMembers :many

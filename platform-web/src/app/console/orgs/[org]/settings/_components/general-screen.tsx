@@ -11,6 +11,7 @@ import { GeneralSettings } from "@garam/design/settings/general.tsx";
 import { setOrgErrands, updateOrg } from "@/features/orgs/actions";
 import { companyDataHref } from "@/lib/company-data-address";
 import { useTranslator } from "@/lib/messages/locale-context";
+import { staffAccessHref } from "@/lib/staff-access-address";
 
 import { IntentLink } from "../../../../_components/intent-link";
 import { BotReach } from "./bot-reach";
@@ -18,8 +19,8 @@ import { BotReach } from "./bot-reach";
 /**
  * The organization's General as the console draws it: its name, its
  * address, whether members may hand tasks to their bots, where those
- * bots may go, its data as a file, and deleting it (`deletion`, its own
- * dialog).
+ * bots may go, its data as a file, what garam's staff may read, and
+ * deleting it (`deletion`, its own dialog).
  */
 export function GeneralScreen({
   org,
@@ -28,6 +29,7 @@ export function GeneralScreen({
   errands,
   reach,
   data = false,
+  staff = false,
   deletion,
 }: {
   org: string;
@@ -40,6 +42,8 @@ export function GeneralScreen({
   reach?: { internet: "open" | "listed"; hosts: string[]; bots: number | null };
   /** Whether the person may download the company's data, as an owner may. */
   data?: boolean;
+  /** Whether the person may let garam's staff read, as an owner may. */
+  staff?: boolean;
   deletion?: React.ReactNode;
 }) {
   const t = useTranslator();
@@ -81,6 +85,22 @@ export function GeneralScreen({
                     aria-label={t("settings.data.openNamed")}
                   >
                     {t("settings.data.open")}
+                  </IntentLink>
+                </SettingsButton>
+              </SettingsRow>
+            </SettingsGroup>
+          </SettingsSection>
+        )}
+        {staff && (
+          <SettingsSection id="staff-access" title={t("settings.staff.title")}>
+            <SettingsGroup>
+              <SettingsRow title={t("settings.staff.line")}>
+                <SettingsButton asChild>
+                  <IntentLink
+                    href={staffAccessHref(org)}
+                    aria-label={t("settings.staff.openNamed")}
+                  >
+                    {t("settings.staff.open")}
                   </IntentLink>
                 </SettingsButton>
               </SettingsRow>

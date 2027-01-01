@@ -194,7 +194,7 @@ func SetPlugins(ctx context.Context, declarations DeclarationStore, releases Def
 	if held.Object.Kind() != BotKind {
 		return Declaration{}, ErrDeclarationNotFound
 	}
-	if err := requireDeclarationsRelease(ctx, releases, g); err != nil {
+	if err := requireRelease(ctx, releases, g, declarationsNeed); err != nil {
 		return Declaration{}, err
 	}
 	entries := make([]any, 0, len(plugins))
@@ -238,7 +238,11 @@ func SetPlugins(ctx context.Context, declarations DeclarationStore, releases Def
 func RestartWorkspaces(ctx context.Context, declarations DeclarationStore, releases DefinitionsReleases, g grn.GRN,
 	id string, at time.Time,
 ) (Declaration, error) {
-	return writeWord(ctx, declarations, releases, g, id, workspaceRestartField, at)
+	held, err := heldBot(ctx, declarations, g, id)
+	if err != nil {
+		return Declaration{}, err
+	}
+	return writeWord(ctx, declarations, releases, declarationsNeed, held, workspaceRestartField, at)
 }
 
 // resolvePlugins answers raw with each entry of a Bot's spec.plugins

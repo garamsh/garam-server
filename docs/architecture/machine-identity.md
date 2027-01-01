@@ -586,6 +586,34 @@ them.
   words are in it, and how it ended. It holds no word. Who asked for it
   is `bot_run_askers`. A trigger refuses to lower the mark or to undo an
   end, whoever writes.
+- **Every policy question about a bot in its run is asked of who asked
+  in it too** (ADR-0475 decision 6). The request holds the run it was
+  accepted with, and the client every question goes through puts the
+  question to each asker beside the bot's own parties
+  (`platform/internal/asking`), so no route does it itself. A chat
+  turn's askers bound what manages an organization alone. An owner's own
+  turn asks nobody else unless somebody other than the owner asked in it,
+  and then it is bounded as a run of any other kind is: in every action
+  but the reach of a connector. A run that goes by itself and whose
+  askers cannot all be named is refused when its token is accepted. An
+  asker's question is asked without recording a refusal under their name.
+- **Where no policy question decides, a bounded run is held here too.**
+  A task, its comments and its questions are given where each who asked
+  is in the task, by a row of their own or as the owner of a bot that
+  has one, and lists, counts and pages are cut of those alone. The task
+  the run is on (`bot_runs.task_id`) is read as the bot is. Rows of the
+  Inbox have no such exception, and neither has a message: **the
+  exception for a row or a message comes with the change that records
+  it on the run.** The bot's memory is the bot's: neither the
+  organization's question of a memory route nor that of a page in the
+  memory is put to who asked, and whatever else the request asks is.
+  What is the bot's own by a relationship nobody else is in — its mail,
+  chats, rooms, notices and what was shared with it, and rows of the
+  Inbox that are of no task or of no organization — is given to no run
+  somebody beside the bot and its owner asked in. `heldOperations` in
+  `platform/internal/api` says of each operation a bot's token takes
+  which of these keeps it, and one it does not name is refused as the
+  bot's own.
 - **A chat turn's hand-out makes one**, in the transaction that claims
   the turn, and `pollBotChat` answers its ID. The run ends with the
   turn: a trigger on `bot_chat_turns` ends it as the turn completes or
@@ -616,8 +644,11 @@ them.
   (`namesRunsSince`). Afterwards a token without one is refused with
   `bot.no_run`, and so is the cluster bot's service token (§A declared
   bot's token), which can name none. The one token issued without a run
-  is the one the bot's process polls, reports and replies with, and it
-  opens those routes alone.
+  is for garam with `iam:message.send` alone. A cluster bot's process
+  polls, reports and replies with it, and a desktop's hub reads, takes
+  and answers the bot's mail, reports its presence and records who opened
+  its mailbox. It opens those routes alone, and what it writes bears the
+  mark. An app connection's token takes that of the run.
 - **A registered bot's own credential is refused alike** once its owner
   began a run of that bot, but for five routes (`betweenRuns` in
   `platform/internal/api`). A hub asks four while the bot is at no work:
@@ -634,6 +665,67 @@ them.
   (`namesRunsSince`).
 - **A server that reads no runs answers no bot of an organization**, but
   `unavailable`: it could not tell a place that names its runs.
+- **Two switches keep given work from starting a cluster's bot** (ADR-0475
+  decision 11): the bot's (`bot_work_settings`, `updateBotWork`) and its
+  organization's (`updateOrgBotWork`). No row is on. A bot whose
+  declaration names a subscription is off whatever its row says, as
+  garam does not know who signed in with it. A row stays when how the
+  bot reaches its model changes, since deleting it would turn on a bot a
+  person turned off, and goes with the declaration. Nothing asks the
+  switches at a hand-out yet. The hand-out of given work is to ask
+  `botswitch/postgres.Store.Held` in the transaction that makes the run,
+  before it locks a turn, which holds both switches, so a stop pressed
+  meanwhile waits and then reaches the run. Turning one off tells the
+  open runs that nobody's turn began to stop, and writes the stop on
+  their turns.
+- **Who may give a bot work is the rule on `iam:bot.chat`** (ADR-0475
+  decision 12,
+  [ADR-0502](./adr/0502-which-guardrail-says-who-may-give-a-bot-work-is-read-from-its-text.md)). A choice of members and teams is one guardrail of the bot, written
+  through the policy service as the person who chose, so the service
+  decides what they may change: taking it away or rewriting it is a
+  loosening (ADR-0473), which an administrator it leaves out cannot make.
+  Which policy it is is read from its text, and nothing else keeps the
+  choice. `getBotWork` reads it, and the other rules that bear on a chat
+  with the bot, for who may read policies. A rule it cannot say as a
+  choice, its own text changed by hand included, is answered as written
+  and `updateBotWork` leaves it. A choice names at most forty members
+  and teams together, and one is made for a bot at a time, from what was
+  last read of it.
+- **A person sees and stops a bot's runs** (ADR-0475 decision 11):
+  `listBotRuns`, `getBotRun` and `stopBotRun` take a session alone. Who
+  asked for a run, and who may configure the bot of one nobody's turn
+  began, are told who asked, the mark and the task it is on, the task
+  where they may read it. Anybody else who may chat with the bot or
+  configure it is told that it runs and no more. `botrun.Board` keeps
+  the rule, which `listBotRuns` asks in its query so that a page is
+  full. A stop is written on the turn and then the run, and who asked
+  stops it with the policy service asked nothing. A suspended member is
+  refused as one who left.
+- **A person has a cut off or set aside run wait again**
+  (`restartBotRun`), where it asked for it and may still chat with the
+  bot. A run with rows to wait again is restarted once, and what waits
+  goes the way a hand-out takes it.
+- **A run one of whose askers may no longer give work is told to stop**
+  (ADR-0475 decision 11). A suspension or removal of a member, and an
+  account asked to be deleted, stop in their own transaction. The right
+  to chat is the policy service's, so `serve machine` asks it every 30
+  seconds of the askers of every open run but an owner's, each person
+  and bot once, as a probe. It first stops the runs of an asker who
+  cannot be named, which needs no question. A run that fails or whose
+  question gets no answer goes on until a later pass. The connection
+  calls that wait in a run so stopped end as `asker_gone`.
+- **An automation of a cluster's bot is its maker's**
+  ([ADR-0500](./adr/0500-an-automation-of-a-clusters-bot-is-one-sealed-row-that-the-bot-makes-off-and-its-maker-turns-on-in-the-press-of-its-card.md)):
+  `platform/internal/automation`, served by
+  `platform/internal/api/bot_automation.go`. Nothing starts one at its
+  time yet. Its words are sealed and answered to its maker alone. Who may
+  configure the bot is told that it is there, and turns it off or deletes
+  it, which is a line of the access log. The bot makes and changes one
+  only at a chat turn that one person wrote with no outside words in it
+  and that was not told to stop, and it is then theirs and off until they
+  press its card. One goes with its bot, its maker's account and the
+  organization, and is not in the file of the organization's data. Its
+  maker deletes it also once they may chat with the bot no more.
 - **A connector asks whether a run stands** (`getBotRunState`), of the
   bots placed on its own instance. One told to stop does not.
 - **`serve machine` ends every 30 seconds** what is not renewed, whose

@@ -44,6 +44,30 @@ func (q *Queries) BeginErasing(ctx context.Context, grn string) error {
 	return err
 }
 
+const botsOf = `-- name: BotsOf :many
+SELECT grn FROM registered_bots WHERE owner_grn = $1
+`
+
+func (q *Queries) BotsOf(ctx context.Context, ownerGrn string) ([]string, error) {
+	rows, err := q.db.Query(ctx, botsOf, ownerGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var grn string
+		if err := rows.Scan(&grn); err != nil {
+			return nil, err
+		}
+		items = append(items, grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const boundLockWait = `-- name: BoundLockWait :exec
 SELECT set_config('lock_timeout', $1::text, true)
 `
@@ -312,15 +336,6 @@ func (q *Queries) EraseChatSettingsOf(ctx context.Context, ownerGrn string) erro
 	return err
 }
 
-const eraseErrandPages = `-- name: EraseErrandPages :exec
-DELETE FROM cowork_errand_pages WHERE owner_grn = $1
-`
-
-func (q *Queries) EraseErrandPages(ctx context.Context, ownerGrn string) error {
-	_, err := q.db.Exec(ctx, eraseErrandPages, ownerGrn)
-	return err
-}
-
 const eraseInboxRows = `-- name: EraseInboxRows :exec
 DELETE FROM inbox_rows WHERE owner_grn = $1::text
     OR owner_grn IN (SELECT b.grn FROM registered_bots b WHERE b.owner_grn = $1::text)
@@ -372,15 +387,6 @@ func (q *Queries) ErasePresenceStates(ctx context.Context, userGrn string) error
 	return err
 }
 
-const eraseRoomPlaces = `-- name: EraseRoomPlaces :exec
-DELETE FROM cowork_room_members WHERE member_grn = $1
-`
-
-func (q *Queries) EraseRoomPlaces(ctx context.Context, memberGrn string) error {
-	_, err := q.db.Exec(ctx, eraseRoomPlaces, memberGrn)
-	return err
-}
-
 const eraseSeatMail = `-- name: EraseSeatMail :exec
 DELETE FROM bot_seat_mail m USING registered_bots b
 WHERE b.owner_grn = $1 AND m.from_bot_grn = b.grn
@@ -390,17 +396,6 @@ WHERE b.owner_grn = $1 AND m.from_bot_grn = b.grn
 // would read it.
 func (q *Queries) EraseSeatMail(ctx context.Context, ownerGrn string) error {
 	_, err := q.db.Exec(ctx, eraseSeatMail, ownerGrn)
-	return err
-}
-
-const eraseSharesWith = `-- name: EraseSharesWith :exec
-DELETE FROM cowork_shares WHERE recipient_grn = $1
-`
-
-// What leaving an organization did not take: a copy of another person's
-// page is of no organization.
-func (q *Queries) EraseSharesWith(ctx context.Context, recipientGrn string) error {
-	_, err := q.db.Exec(ctx, eraseSharesWith, recipientGrn)
 	return err
 }
 
@@ -431,6 +426,17 @@ DELETE FROM users WHERE grn = $1
 func (q *Queries) EraseUser(ctx context.Context, grn string) error {
 	_, err := q.db.Exec(ctx, eraseUser, grn)
 	return err
+}
+
+const erasedAt = `-- name: ErasedAt :one
+SELECT deletion_due_at FROM users WHERE grn = $1
+`
+
+func (q *Queries) ErasedAt(ctx context.Context, grn string) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, erasedAt, grn)
+	var deletion_due_at pgtype.Timestamptz
+	err := row.Scan(&deletion_due_at)
+	return deletion_due_at, err
 }
 
 const getDeletion = `-- name: GetDeletion :one
@@ -648,6 +654,30 @@ func (q *Queries) OrgsOf(ctx context.Context, userGrn string) ([]string, error) 
 	return items, nil
 }
 
+const orgsOfMember = `-- name: OrgsOfMember :many
+SELECT org_grn FROM org_members WHERE user_grn = $1 ORDER BY org_grn
+`
+
+func (q *Queries) OrgsOfMember(ctx context.Context, userGrn string) ([]string, error) {
+	rows, err := q.db.Query(ctx, orgsOfMember, userGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var org_grn string
+		if err := rows.Scan(&org_grn); err != nil {
+			return nil, err
+		}
+		items = append(items, org_grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const orgsToClear = `-- name: OrgsToClear :many
 SELECT b.org_grn FROM bot_memory_owners b WHERE b.owner_grn = $1
 UNION
@@ -739,32 +769,6 @@ func (q *Queries) OwnedAlone(ctx context.Context, userGrn string) ([]OwnedAloneR
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const readersOf = `-- name: ReadersOf :many
-SELECT $1::text
-UNION ALL SELECT b.grn FROM registered_bots b WHERE b.owner_grn = $1::text
-`
-
-// Who reads as them: the person and each bot of theirs.
-func (q *Queries) ReadersOf(ctx context.Context, userGrn string) ([]string, error) {
-	rows, err := q.db.Query(ctx, readersOf, userGrn)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var column_1 string
-		if err := rows.Scan(&column_1); err != nil {
-			return nil, err
-		}
-		items = append(items, column_1)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -895,22 +899,12 @@ func (q *Queries) UnnameChangedBots(ctx context.Context, ownerGrn string) error 
 	return err
 }
 
-const unnameErrandBots = `-- name: UnnameErrandBots :exec
-UPDATE cowork_errands SET bot_name = '', bot_look = NULL
-WHERE owner_grn = $1 AND (bot_name <> '' OR bot_look IS NOT NULL)
-`
-
-// The work stays the organization's, without the bot's name and look.
-func (q *Queries) UnnameErrandBots(ctx context.Context, ownerGrn string) error {
-	_, err := q.db.Exec(ctx, unnameErrandBots, ownerGrn)
-	return err
-}
-
 const unnameTaskErrandBots = `-- name: UnnameTaskErrandBots :exec
 UPDATE task_errands SET bot_name = '', bot_look = NULL
 WHERE owner_grn = $1 AND (bot_name <> '' OR bot_look IS NOT NULL)
 `
 
+// The work stays the organization's, without the bot's name and look.
 func (q *Queries) UnnameTaskErrandBots(ctx context.Context, ownerGrn string) error {
 	_, err := q.db.Exec(ctx, unnameTaskErrandBots, ownerGrn)
 	return err

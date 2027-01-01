@@ -118,13 +118,14 @@ SELECT b.grn AS key, json_strip_nulls(json_build_object('id', b.grn, 'name', b.n
     'decidedAt', b.decided_at, 'placeChangedAt', b.place_changed_at, 'endedAt', b.ended_at)) AS value,
     b.soul, b.soul_sealed, b.key_version
 FROM registered_bots b
-WHERE b.org_grn = $1 AND b.grn > $2::text
-ORDER BY b.grn LIMIT $3
+WHERE b.org_grn = $1 AND b.grn > $2::text AND ($3::text = '' OR b.grn = $3)
+ORDER BY b.grn LIMIT $4
 `
 
 type ExportRegisteredParams struct {
 	OrgGrn string
 	After  string
+	Only   string
 	Most   int32
 }
 
@@ -140,7 +141,12 @@ type ExportRegisteredRow struct {
 // each row as the JSON it is there. Programs read these names
 // (orgexport.FormatVersion).
 func (q *Queries) ExportRegistered(ctx context.Context, arg ExportRegisteredParams) ([]ExportRegisteredRow, error) {
-	rows, err := q.db.Query(ctx, exportRegistered, arg.OrgGrn, arg.After, arg.Most)
+	rows, err := q.db.Query(ctx, exportRegistered,
+		arg.OrgGrn,
+		arg.After,
+		arg.Only,
+		arg.Most,
+	)
 	if err != nil {
 		return nil, err
 	}

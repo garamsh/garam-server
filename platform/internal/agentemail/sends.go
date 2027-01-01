@@ -81,6 +81,11 @@ type Making struct {
 	Asking Asking
 	// Automatic says that no person's chat began the run.
 	Automatic bool
+	// Named are the lines the text that goes is to hold, one for each
+	// service to name that the run read. They are no part of what was
+	// asked: a request sent again is the same one whatever its run read
+	// since.
+	Named []string
 }
 
 // SendQuery narrows a list of a bot's sends, the newest first.

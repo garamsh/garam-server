@@ -159,28 +159,6 @@ SELECT s.grn, coalesce(b.grn, '')::text AS bot_grn, coalesce(b.owner_grn, '')::t
 FROM bot_seats s LEFT JOIN registered_bots b ON b.grn = s.bot_grn
 WHERE s.org_grn = @org_grn AND s.grn = @who AND NOT s.provisional;
 
--- name: OpenTasksPlaced :many
--- The pages of the open tasks that name one of who, the latest move
--- first, and nothing that is sealed.
-SELECT n.id, t.moved_at FROM cowork_nodes n
-JOIN cowork_tasks t ON t.node_id = n.id AND t.done_at IS NULL
-WHERE n.org_grn = @org_grn AND n.trashed_at IS NULL
-  AND EXISTS (SELECT 1 FROM cowork_task_people p WHERE p.node_id = n.id AND p.who_grn = ANY(@who::text[]))
-ORDER BY t.moved_at DESC, n.id;
-
--- name: OpenTasksOf :many
--- The pages of the open tasks that name one of who, after a page, with
--- the values that say whom each is given to and nothing else of it.
-SELECT n.id, n.key_version, n.properties, n.properties_sealed FROM cowork_nodes n
-JOIN cowork_tasks t ON t.node_id = n.id AND t.done_at IS NULL
-WHERE n.org_grn = @org_grn AND n.trashed_at IS NULL AND n.id > @after::uuid
-  AND EXISTS (SELECT 1 FROM cowork_task_people p WHERE p.node_id = n.id AND p.who_grn = ANY(@who::text[]))
-ORDER BY n.id
-LIMIT @max;
-
--- name: NodeAuthors :many
-SELECT id, author_grn FROM cowork_nodes WHERE org_grn = @org_grn AND id = ANY(@ids::uuid[]);
-
 -- name: PutPageOnlyShare :exec
 -- Shares the page alone, for the task on it. The role held before stands
 -- where it lets them do as much.
@@ -211,3 +189,16 @@ SELECT (
  OR @kind = 'comment' AND EXISTS (
         SELECT 1 FROM cowork_comments c WHERE c.node_id = sqlc.narg('page')::uuid AND c.id = sqlc.narg('id')::uuid AND NOT c.deleted)
 )::boolean AS held;
+
+-- The statements that read an organization's tasks to move them to the
+-- base (garam-server ADR-0467 decision 17).
+
+-- name: ListSubtree :many
+-- A page and every page under it, those in the trash too.
+WITH RECURSIVE under AS (
+    SELECT c.id FROM cowork_nodes c WHERE c.org_grn = @org_grn AND c.id = @id::uuid
+    UNION
+    SELECT c.id FROM cowork_nodes c JOIN under u ON c.parent_id = u.id
+    WHERE c.org_grn = @org_grn
+)
+SELECT id FROM under;

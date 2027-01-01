@@ -13,6 +13,10 @@ import (
 // left before it is tried again.
 const LookedAgainAfter = time.Hour
 
+// ErrServicesBusy is an account that waits for a service to say it
+// erased it.
+var ErrServicesBusy = errors.New("a service has not said done")
+
 const (
 	// StuckAfter is how long past its date an account not erased is one
 	// that is stuck.
@@ -79,7 +83,9 @@ func (e *Erasing) Look(ctx context.Context) {
 			return
 		}
 		e.count(ctx)
-		if err == nil {
+		// One a service has not answered for is looked at again; the services
+		// tell of their own failures.
+		if err == nil || errors.Is(err, ErrServicesBusy) {
 			continue
 		}
 		e.failed(who, err)
