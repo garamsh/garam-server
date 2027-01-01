@@ -5,7 +5,7 @@ documents call by other names, and the words a bot's state is shown in.
 
 **The glossary is built in part.** The bot state words below are on the
 console's bot list and detail, as are "Setup on its cluster" and
-"Connection" there, and the Connectors, Bots and Audit log words on its
+"Connection" there, and the Connectors, Bots and Access log words on its
 menu, its settings navigation and the pages they name (ADR-0204). A
 screen takes the other words when it is rebuilt; until then it shows the
 word it showed before.
@@ -27,7 +27,7 @@ word it showed before.
 | Controller binding | Not shown; "Connected to garam" |
 | Namespace | Not shown |
 | Policy | Permission rule |
-| Audit | Audit log |
+| Audit | Access log |
 | Delegation | Not shown; "Run by <org>" where another organization runs the place |
 | App, installation, connection | Connector; a connected account is a service ([ADR-0387](./adr/0387-clusters-apps-and-connections-are-one-connectors-screen-in-two-groups.md)) |
 | The app `garam-bot-connector` | Connector program |

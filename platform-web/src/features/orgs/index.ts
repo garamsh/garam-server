@@ -150,6 +150,13 @@ export {
   type OperatorKey,
 } from "./api/operator-keys";
 export {
+  listAccessLog,
+  type AccessLogKind,
+  type AccessLogLine,
+  type AccessLogPage,
+  type AccessLogQuery,
+} from "./api/access-log";
+export {
   listAuditRecords,
   type AuditRecord,
   type AuditRecordKind,
@@ -202,12 +209,6 @@ export {
   lookupChatCards,
   type ChatCard,
 } from "./api/chat-cards";
-export { lookupBotAccess, type BotAccess } from "./api/bot-access";
-export {
-  lookupOrgEvents,
-  type OrgEvent,
-  type OrgEventKind,
-} from "./api/org-events";
 export {
   lookupChatBots,
   lookupChatMessages,
