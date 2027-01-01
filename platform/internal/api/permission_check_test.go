@@ -365,7 +365,7 @@ func TestCheckPermissions_AsksWhatCheckDecidesInOneBatch(t *testing.T) {
 	assert.Equal(t, int64(1), int64(f.batches.Load()-before), "one batch")
 	subject := userGRNOf("owner-sub")
 	assert.Equal(t, []policydecision.Question{
-		{Subject: subject, Action: org.ActionOrgDelete, Resource: orgGRNOf(slug), Probe: true},
+		{Subject: subject, Action: org.ActionOrgDelete, Resource: orgGRNOf(slug), Probe: true, WithoutPermits: true},
 		{Subject: subject, Action: org.ActionPermitWrite, Resource: orgGRNOf(slug), Probe: true, WithoutPermits: true},
 		{Subject: subject, Action: org.ActionGroupUpdate, Resource: grn.New(slug, org.ServiceTypeGroup, "eng"), Probe: true},
 	}, asked)
