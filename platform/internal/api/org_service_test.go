@@ -90,7 +90,7 @@ func (failedTasks) Open(context.Context, grn.GRN) error { return errors.New("the
 // say the tasks are not moved.
 func TestOrgService_AStateOfTasksNotReadIsAnError(t *testing.T) {
 	e := newErrandFixture(t)
-	e.f.allowed[permission{userGRNOf("member-sub"), org.ActionOrgUpdate}] = true
+	e.f.allowed[permission{userGRNOf("member-sub"), org.ActionOrgEdit}] = true
 	e.f.server.WithServices(&switchStub{}).WithTasks(failedTasks{})
 	req := httptest.NewRequest(http.MethodPut, versioned("/orgs/"+e.f.slug+"/services"), strings.NewReader(`{"name":"cowork","on":false}`))
 	req.Header.Set("Content-Type", "application/json")

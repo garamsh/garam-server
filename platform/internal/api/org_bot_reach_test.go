@@ -44,7 +44,7 @@ func TestOrgBotReach_IsSetByWhoeverMayChangeTheOrganization(t *testing.T) {
 	require.NotNil(t, before.BotHosts)
 	assert.Empty(t, *before.BotHosts)
 
-	granted = append(granted, org.ActionOrgUpdate)
+	granted = append(granted, org.ActionOrgEdit)
 	rec = f.do(t, "PATCH", path, body, owner)
 	require.Equal(t, http.StatusOK, rec.Code)
 	after := decodeBody[apigen.Organization](t, rec)

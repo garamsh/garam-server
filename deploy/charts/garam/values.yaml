@@ -182,10 +182,8 @@ api:
   accountDeletion: false
   # Preparing and downloading a company's data by its owners (ADR-0479),
   # in the api and the console. Turn it on once what the page says is
-  # true: email is in the file, each stored version of a rule says how it
-  # is read (policy_versions.divided, garam-server#683), and every owner
-  # and administrator is told of a download
-  # (docs/architecture/deployment-needs.md).
+  # true: email is in the file, and every owner and administrator is told
+  # of a download (docs/architecture/deployment-needs.md).
   orgExports: false
   # The routes of a person's remote devices: false, true, or a list of
   # the GRNs of the accounts alone they are served to. Off, and to any

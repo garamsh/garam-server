@@ -35,6 +35,11 @@ type Question struct {
 	// the site `iam:bot.site-reach` is asked of (ADR-0248). Nil for an
 	// action that declares none.
 	Context map[string]string
+	// AskedBefore is, for a divided action, the one the operation asked
+	// before the division, which a policy version stored then is asked
+	// by (ADR-0473 decision 18). Empty where the policy service's own
+	// table says it.
+	AskedBefore string
 }
 
 // WholePage is the context of a question about a page together with

@@ -220,6 +220,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
             probe: request.probe,
             without_permits: request.without_permits,
             actor: request.actor.as_ref(),
+            asked_before: &request.asked_before,
         };
         let posed = self.pose(&self.entities, principal, question).await?;
         self.answer(&self.policies, principal, posed).await
@@ -327,7 +328,10 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
                 self.decide_org_owner(entities, outside, &evaluation, org)
                     .await?,
             ),
-            None => Side::Gathered(Box::new(self.gather(entities, outside, &evaluation).await?)),
+            None => {
+                let gathered = self.gather(entities, outside, &evaluation).await?;
+                Side::Gathered(Box::new(self.as_asked_before(gathered, &question)?))
+            }
         };
         let bot_side = match bot {
             Some(bot) => {
@@ -342,7 +346,8 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
                     subject,
                     ..evaluation.clone()
                 };
-                Some(self.gather(entities, outside, &as_bot).await?)
+                let gathered = self.gather(entities, outside, &as_bot).await?;
+                Some(self.as_asked_before(gathered, &question)?)
             }
             None => None,
         };
@@ -355,6 +360,23 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
             owner_side,
             bot_side,
         })
+    }
+
+    /// `gathered` as the operation that asks it asked before, where
+    /// its question says so.
+    fn as_asked_before(
+        &self,
+        gathered: Gathered,
+        question: &Question<'_>,
+    ) -> Result<Gathered, ServiceError> {
+        match question.action {
+            Some(action) if !question.asked_before.is_empty() => {
+                Ok(self
+                    .engine
+                    .asked_before(gathered, &action.name, question.asked_before)?)
+            }
+            _ => Ok(gathered),
+        }
     }
 
     /// Answers one posed question against `policies`.
@@ -946,6 +968,9 @@ pub(crate) struct Question<'a> {
     pub(crate) without_permits: bool,
     /// The bot acting for the subject, where one does.
     pub(crate) actor: Option<&'a proto::Actor>,
+    /// What the asking operation asked before the actions were divided,
+    /// where it names it; empty where it does not.
+    pub(crate) asked_before: &'a str,
 }
 
 impl<'a> Question<'a> {
@@ -958,6 +983,7 @@ impl<'a> Question<'a> {
             probe: request.probe,
             without_permits: request.without_permits,
             actor: request.actor.as_ref(),
+            asked_before: "",
         }
     }
 
@@ -970,6 +996,7 @@ impl<'a> Question<'a> {
             probe: entry.probe.unwrap_or(request.probe),
             without_permits: entry.without_permits.unwrap_or(request.without_permits),
             actor: entry.actor.as_ref().or(request.actor.as_ref()),
+            asked_before: "",
         }
     }
 

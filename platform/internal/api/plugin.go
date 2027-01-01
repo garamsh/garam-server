@@ -102,7 +102,7 @@ func (s *Server) ListPlugins(w http.ResponseWriter, r *http.Request, orgSlug api
 
 // PutPluginReferences replaces the organization's plugin repositories.
 func (s *Server) PutPluginReferences(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	if err := s.pluginCall(r, orgSlug, org.ActionOrgUpdate); err != nil {
+	if err := s.pluginCall(r, orgSlug, org.ActionPluginManage); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -175,7 +175,7 @@ func (s *Server) ListPluginRegistryCredentials(w http.ResponseWriter, r *http.Re
 // PutPluginRegistryCredential seals and keeps the organization's
 // credential for one registry host, and answers the host alone.
 func (s *Server) PutPluginRegistryCredential(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, host apigen.RegistryHost) {
-	if err := s.pluginCall(r, orgSlug, org.ActionOrgUpdate); err != nil {
+	if err := s.pluginCall(r, orgSlug, org.ActionPluginManage); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -208,7 +208,7 @@ func (s *Server) PutPluginRegistryCredential(w http.ResponseWriter, r *http.Requ
 // DeletePluginRegistryCredential removes the organization's credential
 // for one registry host.
 func (s *Server) DeletePluginRegistryCredential(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, host apigen.RegistryHost) {
-	if err := s.pluginCall(r, orgSlug, org.ActionOrgUpdate); err != nil {
+	if err := s.pluginCall(r, orgSlug, org.ActionPluginManage); err != nil {
 		writeError(w, err)
 		return
 	}
