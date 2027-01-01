@@ -339,6 +339,7 @@ WHERE owner_grn = @who AND org_grn = @org_grn::text AND task_id IS NOT NULL
     AND (done_at IS NOT NULL) = @done::boolean
     AND (NOT @unread::boolean OR read_at IS NULL)
     AND (NOT @held::boolean OR task_id = ANY(@among::uuid[]))
+    AND (sqlc.narg('started')::boolean IS NULL OR (started OR gone_at IS NOT NULL) = sqlc.narg('started')::boolean)
 GROUP BY task_id
 HAVING sqlc.narg('after_at')::timestamptz IS NULL OR max(at) < sqlc.narg('after_at')::timestamptz
     OR (max(at) = sqlc.narg('after_at')::timestamptz AND task_id > sqlc.narg('after_id')::uuid)
@@ -347,31 +348,37 @@ LIMIT @most;
 
 -- name: ListInboxLatest :many
 -- The latest most rows of each of the tasks, the newest first.
-SELECT id, task_id, of_type, of_id, at, read_at, done_at, later FROM (
+SELECT id, task_id, of_type, of_id, at, read_at, done_at, later, started FROM (
     SELECT i.id, i.task_id, i.of_type, i.of_id, i.at, i.read_at, i.done_at, i.later,
+        (i.started OR i.gone_at IS NOT NULL)::boolean AS started,
         row_number() OVER (PARTITION BY i.task_id ORDER BY i.at DESC, i.id) AS nth
     FROM inbox_rows i
     WHERE i.owner_grn = @who AND i.org_grn = @org_grn::text AND i.task_id = ANY(@tasks::uuid[])
         AND (i.done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR i.read_at IS NULL)
+        AND (sqlc.narg('started')::boolean IS NULL
+            OR (i.started OR i.gone_at IS NOT NULL) = sqlc.narg('started')::boolean)
 ) latest
 WHERE nth <= @most::bigint
 ORDER BY at DESC, id;
 
 -- name: ListInboxOfTask :many
 -- The rows of one task, the newest first, from after the place given.
-SELECT id, task_id, of_type, of_id, at, read_at, done_at, later FROM inbox_rows
+SELECT id, task_id, of_type, of_id, at, read_at, done_at, later,
+    (started OR gone_at IS NOT NULL)::boolean AS started FROM inbox_rows
 WHERE owner_grn = @who AND org_grn = @org_grn::text AND task_id = @task_id
     AND (done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR read_at IS NULL)
     AND (sqlc.narg('after_at')::timestamptz IS NULL OR at < sqlc.narg('after_at')::timestamptz
         OR (at = sqlc.narg('after_at')::timestamptz AND id > sqlc.narg('after_id')::uuid))
     AND (NOT @held::boolean OR task_id = ANY(@among::uuid[]))
+    AND (sqlc.narg('started')::boolean IS NULL OR (started OR gone_at IS NOT NULL) = sqlc.narg('started')::boolean)
 ORDER BY at DESC, id
 LIMIT @most;
 
 -- name: ListInboxWaiting :many
 -- The rows of moves that may wait for their reader: of an open task,
 -- neither put away nor put off.
-SELECT i.id, i.task_id, i.of_type, i.of_id, i.at, i.read_at, i.done_at, i.later FROM inbox_rows i
+SELECT i.id, i.task_id, i.of_type, i.of_id, i.at, i.read_at, i.done_at, i.later,
+    (i.started OR i.gone_at IS NOT NULL)::boolean AS started FROM inbox_rows i
 JOIN tasks t ON t.org_grn = i.org_grn AND t.id = i.task_id
 WHERE i.owner_grn = @who AND i.org_grn = @org_grn::text AND i.of_type = 'move' AND i.done_at IS NULL
     AND (i.later IS NULL OR i.later <= now()) AND t.done_at IS NULL
