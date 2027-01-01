@@ -131,6 +131,14 @@ func (w wordWorld) declares(s wordServer, id, said string) {
 	require.NoError(w.t, err)
 }
 
+// breaks changes a byte of each sealed value of column that where names,
+// so that it does not open.
+func (w wordWorld) breaks(table, column, where string, args ...any) {
+	w.t.Helper()
+	column += "_sealed"
+	execSQL(w.t, w.pool, `UPDATE `+table+` SET `+column+` = set_byte(`+column+`, 20, get_byte(`+column+`, 20) # 1) WHERE `+where, args...)
+}
+
 // handed is what a connector is given under id, from the whole and from
 // the log.
 func (w wordWorld) handed(s wordServer, id string) (whole, last json.RawMessage) {
@@ -179,6 +187,11 @@ func TestWordSealing_IsOffUntilItIsSet(t *testing.T) {
 	}
 	assert.ElementsMatch(t, wordTables, found(t, w.pool, secret))
 	assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM cowork_space_keys WHERE owner_grn = ANY($1)`, []string{w.org.String(), w.buys}))
+	out, err := coworkCommand(t, os.Getenv("GARAM_TEST_DATABASE_URL"))("status")
+	require.NoError(t, err)
+	for _, table := range wordTables {
+		assert.Regexp(t, table+`: [1-9]\d* rows in plaintext, of what bots are told and orders say`, out)
+	}
 }
 
 // TestWordSealing_ServersWithAndWithoutItReadEachOther writes each word
@@ -209,7 +222,7 @@ func TestWordSealing_ServersWithAndWithoutItReadEachOther(t *testing.T) {
 				Name: "Reader", Soul: "first " + secret, Isolation: registration.IsolationOnThisPC,
 			})
 			require.NoError(t, err)
-			assert.Equal(t, "first "+secret, offered.Soul)
+			assert.Equal(t, "first "+secret, soulOf(t, w.on.regs, offered.GRN))
 			_, err = s.then.regs.ReviseSoul(ctx, offered.GRN, "then "+secret)
 			require.NoError(t, err)
 			order := w.order(s.first, "asks "+secret)
@@ -222,9 +235,7 @@ func TestWordSealing_ServersWithAndWithoutItReadEachOther(t *testing.T) {
 				got, err := reads.seats.Get(ctx, w.org, desk.GRN)
 				require.NoError(t, err)
 				assert.Equal(t, "then "+secret, got.Last.Instructions)
-				held, err := reads.regs.Get(ctx, offered.GRN)
-				require.NoError(t, err)
-				assert.Equal(t, "then "+secret, held.Soul)
+				assert.Equal(t, "then "+secret, soulOf(t, reads.regs, offered.GRN))
 				copied, err := reads.seats.Get(ctx, w.org, seatOfBot(t, w.pool, offered.GRN))
 				require.NoError(t, err)
 				assert.Equal(t, "then "+secret, copied.Last.Instructions, "the database copied it to the seat")
@@ -255,9 +266,7 @@ func TestWordSealing_ABotInItsSeatIsToldUnderItsOwnPlace(t *testing.T) {
 	bot := w.fill(t, w.ask(t, made, w.owner), w.owner).Bot
 	told := func(want string) {
 		t.Helper()
-		held, err := w.store.Get(t.Context(), bot)
-		require.NoError(t, err)
-		assert.Equal(t, want, held.Soul)
+		assert.Equal(t, want, soulOf(t, w.store, bot))
 		assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM registered_bots WHERE grn = $1 AND key_version > 0 AND coalesce(soul, '') = ''`, bot.String()))
 	}
 	told(seatTerms.Instructions)
@@ -344,19 +353,15 @@ func TestWordSealing_WhatDoesNotOpenIsNeverNothingToBeTold(t *testing.T) {
 		WHERE seat_grn = $1 AND version = 2`, desk.GRN.String())
 	_, err = w.on.seats.Get(ctx, w.org, desk.GRN)
 	lost(err, "another version's instructions")
-	const flip = `_sealed = set_byte(%[1]s_sealed, 20, get_byte(%[1]s_sealed, 20) # 1)`
-	broken := func(table, column, where string, args ...any) {
-		t.Helper()
-		execSQL(t, w.pool, `UPDATE `+table+` SET `+column+strings.ReplaceAll(flip, "%[1]s", column)+` WHERE `+where, args...)
-	}
-	broken("registered_bots", "soul", "grn = $1", offered.GRN.String())
-	_, err = w.on.regs.Get(ctx, offered.GRN)
+	w.breaks("registered_bots", "soul", "grn = $1", offered.GRN.String())
+	_, err = w.on.regs.Soul(ctx, offered.GRN)
 	lost(err, "a SOUL")
-	_, err = w.on.regs.ListAll(ctx, w.org)
-	lost(err, "the list with that SOUL")
-	owned, err := registrationpg.NewOwners(w.pool).Get(ctx, offered.GRN)
+	owned, err := registrationpg.New(w.pool, nil).Get(ctx, offered.GRN)
 	require.NoError(t, err, "whose the bot is needs no key")
 	assert.Equal(t, w.sender, owned.Owner)
+	all, err := registrationpg.New(w.pool, nil).ListAll(ctx, w.org)
+	require.NoError(t, err, "nor does a list")
+	assert.Len(t, all, 1)
 
 	execSQL(t, w.pool, `UPDATE bot_declarations SET object_sealed = (SELECT object_sealed FROM bot_declarations WHERE id = 'two') WHERE id = 'one'`)
 	_, err = w.on.bots.GetDeclaration(ctx, w.cluster, "one")
@@ -369,16 +374,16 @@ func TestWordSealing_WhatDoesNotOpenIsNeverNothingToBeTold(t *testing.T) {
 	_, err = w.on.bots.Tombstone(ctx, w.cluster, "one")
 	require.NoError(t, err, "a bot is taken down without what it was told")
 
-	broken("store_order_messages", "body", "order_id = $1", order)
+	w.breaks("store_order_messages", "body", "order_id = $1", order)
 	assert.Equal(t, []string{""}, w.bodies(w.on, order))
-	broken("store_orders", "request", "id = $1", order)
+	w.breaks("store_orders", "request", "id = $1", order)
 	placed, err := w.on.shop.Order(ctx, order)
 	require.NoError(t, err)
 	assert.Empty(t, placed.Request)
 	carries := w.item(w.on, order)
 	_, err = w.on.shop.Finish(ctx, w.org, w.maker, carries.ID)
 	lost(err, "a request that is written again with the result")
-	broken("product_items", "content", "id = $1", carries.ID)
+	w.breaks("product_items", "content", "id = $1", carries.ID)
 	assert.Empty(t, w.item(w.on, order).Content, "the rest of the board is shown")
 	_, err = w.on.shop.Finish(ctx, w.org, w.maker, carries.ID)
 	lost(err, "an item that would be delivered")
@@ -406,7 +411,7 @@ func TestWordSealing_WithoutTheRootKeyOnlyWordsWait(t *testing.T) {
 	assert.True(t, errorx.IsKind(err, errorx.KindUnavailable), "%v", err)
 	assert.Equal(t, before, rowsSaying(t, w.pool))
 
-	_, err = registrationpg.NewOwners(w.pool).Get(ctx, offered.GRN)
+	_, err = registrationpg.New(w.pool, nil).Get(ctx, offered.GRN)
 	require.NoError(t, err)
 	_, err = cold.bots.Tombstone(ctx, w.cluster, "one")
 	require.NoError(t, err)
@@ -475,8 +480,11 @@ func TestWordSealing_AKeyStaysWhileAWordIsUnderIt(t *testing.T) {
 
 // TestWordSealing_GoingBackARelease takes the words out of their sealed
 // form by the command, after which the migrations go back and every text
-// is where the release before reads it. Before, they refuse to, and that
-// release writes nothing over a sealed row.
+// is where the release before reads it. Before, they refuse to. That
+// release writes no text over a sealed row, but it does write the terms
+// of a seat it takes for empty: the bot's older text stays under the new
+// version's number, so a deployment looks at what was accepted while both
+// ran (deployment-needs.md).
 func TestWordSealing_GoingBackARelease(t *testing.T) {
 	ctx := context.Background()
 	w := newWordWorld(t, "wordsback")
@@ -498,6 +506,11 @@ func TestWordSealing_GoingBackARelease(t *testing.T) {
 		_, err := w.pool.Exec(ctx, statement)
 		assert.ErrorContains(t, err, "_sealed_check", statement)
 	}
+	tx, err := w.pool.Begin(ctx)
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, `UPDATE registered_bots SET soul = '', soul_version = soul_version + 1`)
+	require.NoError(t, err)
+	require.NoError(t, tx.Rollback(ctx))
 	down, err := os.ReadFile(downOf(t, "sealed_words"))
 	require.NoError(t, err)
 	back := func() error {

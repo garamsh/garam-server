@@ -20,6 +20,15 @@
 -- order is gone.
 SET LOCAL lock_timeout = '5s';
 
+-- The tables are taken in the order that an order is placed and delivered in.
+ALTER TABLE product_items
+    ADD COLUMN content_sealed bytea,
+    ADD COLUMN key_version integer NOT NULL DEFAULT 0,
+    ADD CONSTRAINT product_items_sealed_check CHECK (
+        key_version = 0 AND content_sealed IS NULL
+        OR key_version > 0 AND content = '' AND content_sealed IS NOT NULL AND octet_length(content_sealed) >= 33
+            AND substring(content_sealed FOR 5) = '\x01'::bytea || int4send(key_version)) NOT VALID;
+
 ALTER TABLE store_orders
     ADD COLUMN request_sealed bytea,
     ADD COLUMN result_sealed bytea,
@@ -41,14 +50,6 @@ ALTER TABLE store_order_messages
         key_version = 0 AND body_sealed IS NULL AND char_length(body) BETWEEN 1 AND 10000
         OR key_version > 0 AND body = '' AND body_sealed IS NOT NULL AND octet_length(body_sealed) >= 34
             AND substring(body_sealed FOR 5) = '\x01'::bytea || int4send(key_version)) NOT VALID;
-
-ALTER TABLE product_items
-    ADD COLUMN content_sealed bytea,
-    ADD COLUMN key_version integer NOT NULL DEFAULT 0,
-    ADD CONSTRAINT product_items_sealed_check CHECK (
-        key_version = 0 AND content_sealed IS NULL
-        OR key_version > 0 AND content = '' AND content_sealed IS NOT NULL AND octet_length(content_sealed) >= 33
-            AND substring(content_sealed FOR 5) = '\x01'::bytea || int4send(key_version)) NOT VALID;
 
 -- Whose space key an order's words are under.
 CREATE FUNCTION order_key_owner(placed_by text, maker text, with_maker boolean) RETURNS text

@@ -21,6 +21,7 @@ func (s *Store) WriteExport(ctx context.Context, org grn.GRN, w orgexport.Writer
 	return orgexport.ListRows(ctx, w, orgexport.FolderOrganization+"/registered-bots.json", func(ctx context.Context, after string) ([]orgexport.Row, error) {
 		const op = "read an organization's registered bots for its file"
 		var out []orgexport.Row
+		var shut []orgexport.Item
 		err := s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, keys seal.Keys) error {
 			rows, err := s.q.WithTx(tx).ExportRegistered(ctx, db.ExportRegisteredParams{OrgGrn: org.String(), After: after, Most: orgexport.PageSize})
 			if err != nil {
@@ -33,23 +34,33 @@ func (s *Store) WriteExport(ctx context.Context, org grn.GRN, w orgexport.Writer
 					Text:  sealedtext.Text{Plain: r.Soul.String, Sealed: r.SoulSealed, Version: r.KeyVersion},
 				}
 			}
-			souls, err := sealedtext.Read(ctx, keys, kept...)
+			souls, err := sealedtext.Open(ctx, keys, kept...)
 			if err != nil {
 				return err
 			}
-			out = make([]orgexport.Row, len(rows))
+			out, shut = make([]orgexport.Row, len(rows)), nil
 			for i, r := range rows {
 				out[i] = orgexport.Row{Key: r.Key, Value: r.Value}
-				// A registration of before has none.
-				if !r.Soul.Valid {
+				switch {
+				case !r.Soul.Valid:
+					// A registration of before has none.
+					continue
+				case souls[i].Unreadable:
+					shut = append(shut, orgexport.Item{Kind: orgexport.KindBot, ID: r.Key})
 					continue
 				}
-				if out[i], err = out[i].With("soul", souls[i]); err != nil {
+				if out[i], err = out[i].With("soul", souls[i].Text); err != nil {
 					return err
 				}
 			}
 			return nil
 		})
-		return out, err
+		if err != nil {
+			return nil, err
+		}
+		for _, item := range shut {
+			w.Pass(item)
+		}
+		return out, nil
 	})
 }

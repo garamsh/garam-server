@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -11,6 +12,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	"github.com/garamsh/garam-server/platform/internal/seal"
+	"github.com/garamsh/garam-server/platform/internal/sealedtext"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -40,7 +42,8 @@ func HoldPlaces(ctx context.Context, tx pgx.Tx, keys seal.Keys, orgGRN grn.GRN) 
 // Rehand raises the generation of each live Bot declaration that is
 // handed out differently under after than under before, and appends its
 // apply, so that no connector keeps the older answer (ADR-0431 decision
-// 4).
+// 4). One that does not open holds back none of the others: it is handed
+// out to nobody, and under after once it is declared again.
 func (p Places) Rehand(ctx context.Context, before, after bot.Reach) error {
 	for _, place := range p.held {
 		g, err := storedGRN(place.Grn)
@@ -61,6 +64,9 @@ func (p Places) rehandAt(ctx context.Context, g grn.GRN, before, after bot.Reach
 	}
 	for _, row := range rows {
 		held, err := object(ctx, p.keys, row)
+		if errors.Is(err, sealedtext.ErrUnreadable) {
+			continue
+		}
 		if err != nil {
 			return err
 		}

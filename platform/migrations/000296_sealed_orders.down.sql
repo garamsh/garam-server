@@ -4,7 +4,7 @@
 -- that no server seals a row once it was counted.
 SET LOCAL lock_timeout = '5s';
 
-LOCK TABLE store_orders, store_order_messages, product_items IN ACCESS EXCLUSIVE MODE;
+LOCK TABLE product_items, store_orders, store_order_messages IN ACCESS EXCLUSIVE MODE;
 
 DO $$
 DECLARE

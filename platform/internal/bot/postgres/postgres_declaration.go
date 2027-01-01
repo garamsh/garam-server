@@ -342,18 +342,16 @@ func (s *Store) page(ctx context.Context, q *db.Queries, keys seal.Keys, g grn.G
 		if err != nil {
 			return bot.Page{}, pgxerr.Classify(err, "list declarations", nil, nil)
 		}
-		kept := make([]KeptObject, len(rows))
-		for i, r := range rows {
-			kept[i] = declared(r)
-		}
-		objects, err := Objects(ctx, keys, kept...)
-		if err != nil {
-			return bot.Page{}, err
-		}
 		live := make([]bot.Entry, 0, len(rows))
-		for i, r := range rows {
+		for _, r := range rows {
+			// A connector takes down what a full set leaves out, so one that
+			// does not open ends the page.
+			held, err := object(ctx, keys, r)
+			if err != nil {
+				return bot.Page{}, err
+			}
 			live = append(live, bot.Entry{Seq: r.LastSeq, Change: bot.Change{
-				Op: bot.OpApply, ID: r.ID, Generation: r.Generation, Traceparent: r.Traceparent.String, Object: objects[i]}})
+				Op: bot.OpApply, ID: r.ID, Generation: r.Generation, Traceparent: r.Traceparent.String, Object: held}})
 		}
 		page = bot.FullPage(at, live, size)
 	} else {
@@ -366,14 +364,25 @@ func (s *Store) page(ctx context.Context, q *db.Queries, keys seal.Keys, g grn.G
 		for i, r := range rows {
 			kept[i] = KeptObject{Instance: r.InstanceGrn, ID: r.DeclarationID, Plain: r.Object, Sealed: r.ObjectSealed, Version: r.KeyVersion}
 		}
-		objects, err := Objects(ctx, keys, kept...)
+		objects, err := Opened(ctx, keys, kept...)
 		if err != nil {
 			return bot.Page{}, err
 		}
 		entries := make([]bot.Entry, 0, len(rows))
 		for i, r := range rows {
-			entries = append(entries, bot.Entry{Seq: r.Seq, Change: bot.Change{
-				Op: r.Op, ID: r.DeclarationID, Generation: r.Generation, Traceparent: r.Traceparent.String, Object: objects[i]}})
+			if objects[i].Unreadable {
+				later, err := q.DeclarationChangesLater(ctx, db.DeclarationChangesLaterParams{InstanceGrn: r.InstanceGrn, DeclarationID: r.DeclarationID, Seq: r.Seq})
+				if err != nil {
+					return bot.Page{}, pgxerr.Classify(err, "read a later declaration change", nil, nil)
+				}
+				// The declaration itself may open where its copy here does
+				// not, and a full set has it.
+				if !later {
+					return bot.Page{}, bot.ErrCursorExpired
+				}
+			}
+			entries = append(entries, bot.Entry{Seq: r.Seq, Passed: objects[i].Unreadable, Change: bot.Change{
+				Op: r.Op, ID: r.DeclarationID, Generation: r.Generation, Traceparent: r.Traceparent.String, Object: objects[i].JSON}})
 		}
 		page = bot.LogPage(at, entries, size)
 	}

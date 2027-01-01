@@ -89,7 +89,8 @@ func (k orderKey) keep(ctx context.Context, keys seal.Keys, write sealer, order 
 }
 
 // said answers the orders with what each asks and its result. One that
-// does not open is empty, as a message is.
+// does not open is empty, as a message is, and the key of one who placed
+// an order keeps back none of another's.
 func said(ctx context.Context, keys seal.Keys, rows ...db.StoreOrder) ([]product.Order, error) {
 	kept := make([]sealedtext.Kept, 0, 2*len(rows))
 	for _, r := range rows {
@@ -99,7 +100,7 @@ func said(ctx context.Context, keys seal.Keys, rows ...db.StoreOrder) ([]product
 		}
 		kept = append(kept, k.asked(r)...)
 	}
-	opened, err := sealedtext.Open(ctx, keys, kept...)
+	opened, err := sealedtext.OpenApart(ctx, keys, kept...)
 	if err != nil {
 		return nil, err
 	}

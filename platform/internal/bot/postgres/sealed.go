@@ -42,10 +42,17 @@ func declaredAt(g grn.GRN, id string) sealedtext.Place {
 	}
 }
 
-// Objects answers what each declared object is, in their order, and none
-// for a row that holds none. One that does not open is an error: whoever
-// was told that nothing is declared would take the bot down.
-func Objects(ctx context.Context, keys seal.Keys, kept ...KeptObject) ([]json.RawMessage, error) {
+// Object is what a row of a declaration declares.
+type Object struct {
+	// JSON is none for a row that holds none.
+	JSON json.RawMessage
+	// Unreadable is that the object does not open, and JSON is none.
+	// Whoever were told that nothing is declared would take the bot down.
+	Unreadable bool
+}
+
+// Opened answers what each declared object is, in their order.
+func Opened(ctx context.Context, keys seal.Keys, kept ...KeptObject) ([]Object, error) {
 	texts := make([]sealedtext.Kept, len(kept))
 	for i, o := range kept {
 		var err error
@@ -53,26 +60,31 @@ func Objects(ctx context.Context, keys seal.Keys, kept ...KeptObject) ([]json.Ra
 			return nil, err
 		}
 	}
-	read, err := sealedtext.Read(ctx, keys, texts...)
+	opened, err := sealedtext.Open(ctx, keys, texts...)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]json.RawMessage, len(read))
-	for i, text := range read {
-		if text != "" {
-			out[i] = json.RawMessage(text)
+	out := make([]Object, len(opened))
+	for i, o := range opened {
+		out[i].Unreadable = o.Unreadable
+		if o.Text != "" {
+			out[i].JSON = json.RawMessage(o.Text)
 		}
 	}
 	return out, nil
 }
 
-// object answers what one declaration declares.
+// object answers what one declaration declares, and an error where that
+// does not open.
 func object(ctx context.Context, keys seal.Keys, d db.BotDeclaration) (json.RawMessage, error) {
-	read, err := Objects(ctx, keys, declared(d))
+	read, err := Opened(ctx, keys, declared(d))
 	if err != nil {
 		return nil, err
 	}
-	return read[0], nil
+	if read[0].Unreadable {
+		return nil, errorx.Wrap(sealedtext.ErrUnreadable, "declaration "+d.ID)
+	}
+	return read[0].JSON, nil
 }
 
 func declared(d db.BotDeclaration) KeptObject {

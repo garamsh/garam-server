@@ -19,8 +19,14 @@ import (
 // sealedOfTheBase are columns of the base that hold sealed values
 // themselves, beside those sealedInPlace names.
 var sealedOfTheBase = []string{
-	"bot_chat_cards.sealed", "bot_chat_steps.output", "bot_chat_steps.words", "bot_chat_works.name", "kept_secrets.answer", "org_exports.file_key", "user_photos.photo_key",
+	"bot_chat_cards.sealed", "bot_chat_steps.output", "bot_chat_steps.words", "bot_chat_works.name", "connection_calls.answered", "connection_calls.asked", "kept_secrets.answer", "org_exports.file_key", "user_photos.photo_key",
 }
+
+// sealedOfTheirOwn are the tables with a sealed column that sealedTables
+// leaves out, as a test of their own fills each: a person's webhooks and
+// what waits at them, the titles of what a bot works on, and the
+// addresses of an organization's bots.
+var sealedOfTheirOwn = []string{"webhooks", "webhook_requests", "bot_work_names", "email_addresses", "email_org_states"}
 
 // contentInPlaintext are the columns of content that are not sealed, by
 // why each is not.
@@ -49,6 +55,7 @@ apps: grn slug org_grn name visibility requested_actions instances delivery mach
 audit_account_events: subject_grn change sign_in_kind
 audit_bot_reach_changes: org_grn actor_grn bot_internet bot_hosts
 audit_change_events: org_grn subject_grn change role_before role_after
+audit_connection_calls: org_grn bot_grn askers connection tool allowed_by outcome reason
 audit_connection_events: org_grn connection event actor
 audit_connection_tokens: org_grn instance_grn bot_grn sandbox_namespace sandbox_name sandbox_uid connection outcome
 audit_credential_events: subject_grn org_grn credential action outcome reason serial owner_grn device_grn audience
@@ -85,7 +92,7 @@ bot_runs: org_grn bot_grn kind instance_grn ended
 bot_seat_moves: seat_grn org_grn what by_grn about_grn request_id bot_grn
 bot_seat_request_rights: request_id right_id kind resource role
 bot_seat_requests: id seat_grn began member_grn by_grn bot_grn pc_id ended_as
-bot_seat_rights: id seat_grn kind resource role
+bot_seat_rights: id seat_grn kind resource role value
 bot_seat_roles: policy_id request_id right_id org_grn bot_grn resource role by_grn
 bot_seat_task_left: seat_grn giver_grn
 bot_seat_task_moves: seat_grn org_grn to_bot by_grn
@@ -100,6 +107,8 @@ bot_work_pcs: owner_grn
 bots: grn org_grn provisioning_state runtime_state name
 chat_sign_outs: value_hash session_hash user_grn
 connection_allowed_bots: org_grn name bot_grn
+connection_bots: org_grn name bot_grn value set_by
+connection_calls: org_grn bot_grn connection provider tool askers state reason digest answered_by allowed_by
 connection_flows: state_hash org_grn name provider scopes user_grn sealed_verifier client_id sealed_client_secret
 connection_tools: org_grn name
 connections: org_grn name provider scopes connected_by status client_id sealed_client_secret sealed_access_token sealed_refresh_token account
@@ -118,7 +127,7 @@ group_grants: group_grn resource_grn project_grn role granted_by
 group_members: group_grn member_grn
 groups: grn org_grn name roles policies parent_grn contact_grn
 held_sign_ins: token_hash kind value_hash former_grn nickname address_hash return_path
-inbox_rows: owner_grn org_grn kind link of_type company
+inbox_rows: owner_grn org_grn kind link of_type company notice subject
 installation_endings: org_grn kind app_name owner_grn owner_name
 installation_tokens: token_hash installation_grn
 installations: grn org_grn app_grn scope project_grns created_by accepted_actions
@@ -202,6 +211,20 @@ users: grn nickname policies preferences
 webhook_requests: signature
 webhooks: bot_grn automation
 `
+
+// TestContentColumns_EveryTableWithASealedColumnIsSealedOver reads which
+// tables hold a column of sealed text beside its plaintext: what a key's
+// change, a check and an unsealing go over has each of them.
+func TestContentColumns_EveryTableWithASealedColumnIsSealedOver(t *testing.T) {
+	rows, err := pool(t).Query(t.Context(), `SELECT DISTINCT table_name FROM information_schema.columns
+			JOIN information_schema.tables USING (table_schema, table_name)
+		WHERE table_type = 'BASE TABLE' AND table_schema = 'public' AND column_name LIKE '%\_sealed'`)
+	require.NoError(t, err)
+	tables, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	require.NoError(t, err)
+	assert.Contains(t, tables, "registered_bots")
+	assert.Subset(t, slices.Concat(sealedTables, sealedOfTheirOwn), tables)
+}
 
 // TestContentColumns_EachIsSealedOrNamed reads the schema. A column a
 // migration adds is in none of the lists above, and fails here until

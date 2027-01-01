@@ -336,7 +336,9 @@ api:
   # (ADR-0479), by the api and the machine listener alike. They are read
   # either way. Turn it on once no pod of a release that has no such value
   # is left (docs/architecture/deployment-needs.md §Cowork root key, "What
-  # bots are told and the words of orders").
+  # bots are told and the words of orders"). Before a `helm rollback` to
+  # such a release, set it to false and run `garam cowork unseal --words`
+  # to its end.
   sealWords: false
   # The OpenBao or Vault Transit key every Cowork space key is wrapped
   # under (ADR-0379). Required: what a page says is always sealed, and

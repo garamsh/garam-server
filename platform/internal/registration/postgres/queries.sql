@@ -46,6 +46,9 @@ SELECT sqlc.embed(b), u.nickname AS owner_name
 FROM registered_bots b JOIN users u ON u.grn = b.owner_grn
 WHERE b.grn = @grn;
 
+-- name: GetRegisteredBotSoul :one
+SELECT org_grn, soul, soul_sealed, key_version, soul_version FROM registered_bots WHERE grn = @grn;
+
 -- name: ListActiveRegisteredBots :many
 SELECT sqlc.embed(b), u.nickname AS owner_name
 FROM registered_bots b JOIN users u ON u.grn = b.owner_grn

@@ -32,6 +32,7 @@ func (s *Store) WriteExport(ctx context.Context, org grn.GRN, w orgexport.Writer
 	}
 	return orgexport.ListRows(ctx, w, orgexport.FolderOrganization+"/bot-declarations.json", func(ctx context.Context, after string) ([]orgexport.Row, error) {
 		var out []orgexport.Row
+		var shut []orgexport.Item
 		err := s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, keys seal.Keys) error {
 			rows, err := s.q.WithTx(tx).ExportDeclarations(ctx, db.ExportDeclarationsParams{OrgGrn: org.String(), After: after, Most: orgexport.PageSize})
 			if err != nil {
@@ -41,18 +42,27 @@ func (s *Store) WriteExport(ctx context.Context, org grn.GRN, w orgexport.Writer
 			for i, r := range rows {
 				kept[i] = KeptObject{Instance: r.InstanceGrn, ID: r.Key, Plain: r.Object, Sealed: r.ObjectSealed, Version: r.KeyVersion}
 			}
-			objects, err := Objects(ctx, keys, kept...)
+			objects, err := Opened(ctx, keys, kept...)
 			if err != nil {
 				return err
 			}
-			out = make([]orgexport.Row, len(rows))
+			out, shut = make([]orgexport.Row, len(rows)), nil
 			for i, r := range rows {
-				if out[i], err = (orgexport.Row{Key: r.Key, Value: r.Value}).With("object", objects[i]); err != nil {
+				out[i] = orgexport.Row{Key: r.Key, Value: r.Value}
+				if objects[i].Unreadable {
+					shut = append(shut, orgexport.Item{Kind: orgexport.KindDeclaration, ID: r.Key})
+				} else if out[i], err = out[i].With("object", objects[i].JSON); err != nil {
 					return err
 				}
 			}
 			return nil
 		})
-		return out, err
+		if err != nil {
+			return nil, err
+		}
+		for _, item := range shut {
+			w.Pass(item)
+		}
+		return out, nil
 	})
 }

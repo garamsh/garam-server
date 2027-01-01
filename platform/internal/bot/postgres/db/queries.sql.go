@@ -157,6 +157,25 @@ func (q *Queries) CurrentMonth(ctx context.Context) (pgtype.Date, error) {
 	return period, err
 }
 
+const declarationChangesLater = `-- name: DeclarationChangesLater :one
+SELECT EXISTS (SELECT 1 FROM bot_declaration_changes
+    WHERE instance_grn = $1 AND declaration_id = $2 AND seq > $3)::boolean AS later
+`
+
+type DeclarationChangesLaterParams struct {
+	InstanceGrn   string
+	DeclarationID string
+	Seq           int64
+}
+
+// Whether a change after seq says what the declaration is by then.
+func (q *Queries) DeclarationChangesLater(ctx context.Context, arg DeclarationChangesLaterParams) (bool, error) {
+	row := q.db.QueryRow(ctx, declarationChangesLater, arg.InstanceGrn, arg.DeclarationID, arg.Seq)
+	var later bool
+	err := row.Scan(&later)
+	return later, err
+}
+
 const deleteDeclarationBotTokens = `-- name: DeleteDeclarationBotTokens :exec
 DELETE FROM bot_tokens WHERE declaration_id = $1
 `

@@ -222,7 +222,7 @@ func (s *Store) Mine(ctx context.Context, member grn.GRN, f listfilter.Filter) (
 }
 
 // mineOf reads the one of a member's seats whose live request, or whose
-// bot, id names.
+// bot, id names. Instructions that do not open are an error.
 func mineOf(ctx context.Context, q *db.Queries, keys seal.Keys, member grn.GRN, id string) (seat.Mine, error) {
 	found, err := mine(ctx, q, keys, db.MineParams{MemberGrn: member.String(), ID: text(id), Max: 1})
 	if err != nil {
@@ -230,6 +230,9 @@ func mineOf(ctx context.Context, q *db.Queries, keys seal.Keys, member grn.GRN, 
 	}
 	if len(found) == 0 {
 		return seat.Mine{}, seat.ErrNotFound
+	}
+	if found[0].Last.Unreadable || found[0].Accepted != nil && found[0].Accepted.Unreadable {
+		return seat.Mine{}, errorx.Wrap(sealedtext.ErrUnreadable, "the instructions of "+found[0].Seat.String())
 	}
 	return found[0], nil
 }
@@ -247,12 +250,13 @@ func mine(ctx context.Context, q *db.Queries, keys seal.Keys, p db.MineParams) (
 	if err != nil {
 		return nil, err
 	}
-	if err := openMine(ctx, keys, rows); err != nil {
+	told, err := openMine(ctx, keys, rows)
+	if err != nil {
 		return nil, err
 	}
 	out := make([]seat.Mine, len(rows))
 	for i, r := range rows {
-		if out[i], err = mineRow(p.MemberGrn, r); err != nil {
+		if out[i], err = mineRow(p.MemberGrn, r, told[i]); err != nil {
 			return nil, err
 		}
 		if out[i].State != seat.MyRemoved {
@@ -262,14 +266,18 @@ func mine(ctx context.Context, q *db.Queries, keys seal.Keys, p db.MineParams) (
 	return out, nil
 }
 
-// openMine puts what each row's terms and registration say in the place
-// of their plaintext.
-func openMine(ctx context.Context, keys seal.Keys, rows []db.MineRow) error {
+// mineTold is what a seat of a member's and the registration of the bot
+// in it say.
+type mineTold struct{ terms, soul sealedtext.Opened }
+
+// openMine opens what each row tells. What does not open in one
+// organization, or its key, keeps back nothing of another's.
+func openMine(ctx context.Context, keys seal.Keys, rows []db.MineRow) ([]mineTold, error) {
 	kept := make([]sealedtext.Kept, 0, 2*len(rows))
 	for _, r := range rows {
 		org, err := parse(r.OrgGrn)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		kept = append(kept, keptTerms(org, db.BotSeatTerm{
 			SeatGrn: r.SeatGrn, Version: r.Version.Int32, Instructions: r.Instructions.String,
@@ -279,17 +287,18 @@ func openMine(ctx context.Context, keys seal.Keys, rows []db.MineRow) error {
 			Text:  sealedtext.Text{Plain: r.Soul.String, Sealed: r.SoulSealed, Version: r.SoulKeyVersion.Int32},
 		})
 	}
-	read, err := sealedtext.Read(ctx, keys, kept...)
+	opened, err := sealedtext.OpenApart(ctx, keys, kept...)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	out := make([]mineTold, len(rows))
 	for i := range rows {
-		rows[i].Instructions.String, rows[i].Soul.String = read[2*i], read[2*i+1]
+		out[i] = mineTold{terms: opened[2*i], soul: opened[2*i+1]}
 	}
-	return nil
+	return out, nil
 }
 
-func mineRow(member string, r db.MineRow) (seat.Mine, error) {
+func mineRow(member string, r db.MineRow, told mineTold) (seat.Mine, error) {
 	org, err := named(r.OrgGrn, r.OrgName)
 	if err != nil {
 		return seat.Mine{}, err
@@ -307,12 +316,12 @@ func mineRow(member string, r db.MineRow) (seat.Mine, error) {
 	if out.State == seat.MyRemoved {
 		// Of a seat that is another's by now, or gone, nothing but the
 		// member's own registration is answered.
-		out.Last, out.Since, out.RemovedAt = acceptedOf(r), r.DecidedAt.Time.UTC(), r.At.Time.UTC()
+		out.Last, out.Since, out.RemovedAt = acceptedOf(r, told.soul), r.DecidedAt.Time.UTC(), r.At.Time.UTC()
 		return out, nil
 	}
 	out.Last = seat.Version{
-		Terms:  seat.Terms{Name: r.Name.String, Job: r.Job.String, Instructions: r.Instructions.String},
-		Number: int(r.Version.Int32), At: r.WrittenAt.Time.UTC(),
+		Terms:  seat.Terms{Name: r.Name.String, Job: r.Job.String, Instructions: told.terms.Text},
+		Number: int(r.Version.Int32), At: r.WrittenAt.Time.UTC(), Unreadable: told.terms.Unreadable,
 	}
 	if r.KeeperGrn.Valid {
 		if out.Keeper, err = named(r.KeeperGrn.String, r.KeeperName.String); err != nil {
@@ -324,7 +333,7 @@ func mineRow(member string, r db.MineRow) (seat.Mine, error) {
 		if r.PcID.Valid {
 			out.PC = &seat.PC{ID: r.PcID.String, Name: r.PcName.String}
 		}
-		if accepted := acceptedOf(r); accepted.Number != out.Last.Number {
+		if accepted := acceptedOf(r, told.soul); accepted.Number != out.Last.Number {
 			out.Accepted = &accepted
 		}
 		return out, nil
@@ -338,7 +347,7 @@ func mineRow(member string, r db.MineRow) (seat.Mine, error) {
 		out.Request.By = seat.ByMember
 		// An application opens no instructions (garam ADR-0394).
 		if !r.InstructionsShown.Bool && r.WrittenBy.String != member {
-			out.Last.Instructions, out.Last.Hidden = "", true
+			out.Last.Instructions, out.Last.Hidden, out.Last.Unreadable = "", true, false
 		}
 	}
 	return out, nil
@@ -346,14 +355,14 @@ func mineRow(member string, r db.MineRow) (seat.Mine, error) {
 
 // acceptedOf is the version a bot runs, or ran, with, as its
 // registration has it.
-func acceptedOf(r db.MineRow) seat.Version {
+func acceptedOf(r db.MineRow, soul sealedtext.Opened) seat.Version {
 	at := r.AcceptedAt
 	if !at.Valid {
 		at = r.DecidedAt
 	}
 	return seat.Version{
-		Terms:  seat.Terms{Name: r.BotName.String, Job: r.BotJob.String, Instructions: r.Soul.String},
-		Number: int(r.SoulVersion.Int32), At: at.Time.UTC(),
+		Terms:  seat.Terms{Name: r.BotName.String, Job: r.BotJob.String, Instructions: soul.Text},
+		Number: int(r.SoulVersion.Int32), At: at.Time.UTC(), Unreadable: soul.Unreadable,
 	}
 }
 

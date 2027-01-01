@@ -242,6 +242,31 @@ func (q *Queries) GetRegisteredBot(ctx context.Context, grn string) (GetRegister
 	return i, err
 }
 
+const getRegisteredBotSoul = `-- name: GetRegisteredBotSoul :one
+SELECT org_grn, soul, soul_sealed, key_version, soul_version FROM registered_bots WHERE grn = $1
+`
+
+type GetRegisteredBotSoulRow struct {
+	OrgGrn      string
+	Soul        pgtype.Text
+	SoulSealed  []byte
+	KeyVersion  int32
+	SoulVersion pgtype.Int4
+}
+
+func (q *Queries) GetRegisteredBotSoul(ctx context.Context, grn string) (GetRegisteredBotSoulRow, error) {
+	row := q.db.QueryRow(ctx, getRegisteredBotSoul, grn)
+	var i GetRegisteredBotSoulRow
+	err := row.Scan(
+		&i.OrgGrn,
+		&i.Soul,
+		&i.SoulSealed,
+		&i.KeyVersion,
+		&i.SoulVersion,
+	)
+	return i, err
+}
+
 const hasRegisteredBotCredential = `-- name: HasRegisteredBotCredential :one
 SELECT EXISTS (SELECT 1 FROM registered_bot_credentials WHERE bot_grn = $1)
 `

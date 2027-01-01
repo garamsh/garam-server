@@ -4,7 +4,6 @@ package postgres
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"math"
 	"slices"
@@ -69,7 +68,7 @@ func (s *Store) ClusterBot(ctx context.Context, org grn.GRN, who string) (bool, 
 func (s *Store) Bots(ctx context.Context, org grn.GRN) ([]chat.Bot, error) {
 	const op = "list cluster bots"
 	var rows []db.ListClusterBotsRow
-	var declared []json.RawMessage
+	var declared []botpg.Object
 	err := s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, keys seal.Keys) error {
 		var err error
 		if rows, err = s.q.WithTx(tx).ListClusterBots(ctx, org.String()); err != nil {
@@ -79,7 +78,7 @@ func (s *Store) Bots(ctx context.Context, org grn.GRN) ([]chat.Bot, error) {
 		for i, r := range rows {
 			kept[i] = botpg.KeptObject{Instance: r.InstanceGrn, ID: r.ID, Plain: r.Object, Sealed: r.ObjectSealed, Version: r.KeyVersion}
 		}
-		declared, err = botpg.Objects(ctx, keys, kept...)
+		declared, err = botpg.Opened(ctx, keys, kept...)
 		return err
 	})
 	if err != nil {
@@ -93,7 +92,7 @@ func (s *Store) Bots(ctx context.Context, org grn.GRN) ([]chat.Bot, error) {
 		}
 		bots = append(bots, chat.Bot{
 			GRN: grn.New(org.Identifier, "bot", r.ID).String(), Name: r.Name, Namespace: r.Namespace,
-			Instance: r.InstanceGrn, InstanceName: r.InstanceName, Declared: declared[i], Look: look,
+			Instance: r.InstanceGrn, InstanceName: r.InstanceName, Declared: declared[i].JSON, Look: look,
 		})
 	}
 	return bots, nil

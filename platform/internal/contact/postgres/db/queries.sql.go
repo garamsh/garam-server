@@ -120,7 +120,7 @@ func (q *Queries) HoldSeat(ctx context.Context, arg HoldSeatParams) (bool, error
 }
 
 const listDeclaredBots = `-- name: ListDeclaredBots :many
-SELECT p.grn, p.name, d.id, d.instance_grn, d.object, d.object_sealed, d.key_version,
+SELECT p.grn, p.name, d.id, d.instance_grn, coalesce(d.object #>> '{spec,persona,role}', '')::text AS role, d.object_sealed, d.key_version,
        coalesce(i.about, '')::text AS intro,
        EXISTS (SELECT 1 FROM bot_switch_offs s WHERE s.bot_grn = p.grn)::boolean AS stopped, l.look
 FROM placed_bots p JOIN bot_declarations d ON d.instance_grn = p.instance_grn AND d.id = p.id
@@ -140,7 +140,7 @@ type ListDeclaredBotsRow struct {
 	Name         string
 	ID           string
 	InstanceGrn  string
-	Object       []byte
+	Role         string
 	ObjectSealed []byte
 	KeyVersion   int32
 	Intro        string
@@ -148,9 +148,9 @@ type ListDeclaredBotsRow struct {
 	Look         []byte
 }
 
-// The bots declared on the organization's clusters, each with its
-// declaration, which gives its role. They are named by their identifiers, which
-// a declaration is stored under.
+// The bots declared on the organization's clusters, each with the role
+// its declaration gives, or the declaration where it is sealed. They are
+// named by their identifiers, which a declaration is stored under.
 func (q *Queries) ListDeclaredBots(ctx context.Context, arg ListDeclaredBotsParams) ([]ListDeclaredBotsRow, error) {
 	rows, err := q.db.Query(ctx, listDeclaredBots, arg.OrgGrn, arg.Every, arg.Ids)
 	if err != nil {
@@ -165,7 +165,7 @@ func (q *Queries) ListDeclaredBots(ctx context.Context, arg ListDeclaredBotsPara
 			&i.Name,
 			&i.ID,
 			&i.InstanceGrn,
-			&i.Object,
+			&i.Role,
 			&i.ObjectSealed,
 			&i.KeyVersion,
 			&i.Intro,

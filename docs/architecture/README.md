@@ -3206,7 +3206,8 @@ ADRs:
 - [0408](./adr/0408-a-pod-goes-on-serving-while-what-sends-to-it-drops-it-and-a-policy-client-resolves-again-within-seconds.md)
   — every workload sleeps 15 s in preStop and the policy client resolves
   the policy Service again within 5 s, so a rollout fails no request in
-  the test's rollout; accepted, built in the chart and the platform
+  the test's rollout; accepted, built in the chart and the platform;
+  superseded in part by ADR-0489
 - [0409](./adr/0409-a-contact-is-matched-and-placed-by-the-teams-its-caller-may-read-and-a-bot-it-may-not-write-to-is-not-found.md)
   — a contact is matched, ordered and given its `match` by the teams the
   caller may read alone, a team under one the caller may not read is at
@@ -3560,3 +3561,8 @@ ADRs:
   — a pull request runs every fast gate and nothing slower, `dev`'s
   merge queue runs the whole set on the commit that lands, and the push
   after it runs nothing again; supersedes 0448 and 0469; accepted, built
+- [0489](./adr/0489-the-api-pod-is-given-150-seconds-after-its-prestop-for-the-calls-of-connected-services-under-way.md)
+  — `serve api` waits 125 s at most for the calls of connected services
+  under way as it stops, and not at all where there are none; the api
+  pod's grace period is its preStop and 150 s; supersedes in part 0408;
+  accepted, built

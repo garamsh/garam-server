@@ -1009,6 +1009,21 @@ page nothing narrows, and that what a page says is sealed
   answered; one nobody wrote the turn of gets `hidden` for it, counted
   by link in `Garam-Outside-Left-Out`, as a preview stands for the link
   asked and none is left out of the answer.
+- **A task names only what its writer may read** (garam ADR-0475
+  decision 14). `createTask` and `linkTask` take a link to a page of the
+  organization its writer may read, with the scope to read pages where
+  the token names scopes, or to a task they are in. One they may not
+  read and one that is not there answer the same 404, a service that
+  does not answer is 503, and a page while Cowork is off 403
+  `service.off`. A copy of a personal page is no link of an
+  organization's task. A locator is a kind of place and its ID and is
+  not looked up. Taking a link off checks nothing, and a link the task
+  has, said again by who writes it, is answered as it is. An origin
+  names a message or a mail of the writer's own, which is checked and
+  never read into the task, or a page or a part of one they may read.
+  Making, linking and giving a task answer `unshared`: the linked pages
+  its assignee may not read, each with whether the writer may share it,
+  of those the writer reads.
 - A page's and a canvas's content is also Yjs state, kept beside the
   node and folded after 500 updates or ten minutes without one, the
   updates kept; the body stays its text. People

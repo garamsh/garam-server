@@ -17,6 +17,16 @@
 -- migration 000295 reads them.
 SET LOCAL lock_timeout = '5s';
 
+-- The tables are taken in the order that whoever seats a bot writes them.
+ALTER TABLE registered_bots
+    DROP CONSTRAINT registered_bots_soul_check,
+    ADD COLUMN soul_sealed bytea,
+    ADD COLUMN key_version integer NOT NULL DEFAULT 0,
+    ADD CONSTRAINT registered_bots_sealed_check CHECK (
+        key_version = 0 AND soul_sealed IS NULL AND (soul IS NULL OR char_length(soul) BETWEEN 1 AND 65536)
+        OR key_version > 0 AND soul IS NOT NULL AND soul = '' AND soul_sealed IS NOT NULL AND octet_length(soul_sealed) >= 34
+            AND substring(soul_sealed FOR 5) = '\x01'::bytea || int4send(key_version)) NOT VALID;
+
 ALTER TABLE bot_seat_terms
     DROP CONSTRAINT bot_seat_terms_instructions_check,
     ADD COLUMN instructions_sealed bytea,
@@ -26,15 +36,6 @@ ALTER TABLE bot_seat_terms
         key_version = 0 AND instructions_sealed IS NULL AND char_length(instructions) BETWEEN 1 AND 65536
         OR key_version > 0 AND instructions = '' AND instructions_sealed IS NOT NULL AND octet_length(instructions_sealed) >= 34
             AND substring(instructions_sealed FOR 5) = '\x01'::bytea || int4send(key_version)) NOT VALID;
-
-ALTER TABLE registered_bots
-    DROP CONSTRAINT registered_bots_soul_check,
-    ADD COLUMN soul_sealed bytea,
-    ADD COLUMN key_version integer NOT NULL DEFAULT 0,
-    ADD CONSTRAINT registered_bots_sealed_check CHECK (
-        key_version = 0 AND soul_sealed IS NULL AND (soul IS NULL OR char_length(soul) BETWEEN 1 AND 65536)
-        OR key_version > 0 AND soul IS NOT NULL AND soul = '' AND soul_sealed IS NOT NULL AND octet_length(soul_sealed) >= 34
-            AND substring(soul_sealed FOR 5) = '\x01'::bytea || int4send(key_version)) NOT VALID;
 
 ALTER TABLE bot_declarations
     DROP CONSTRAINT bot_declarations_object,

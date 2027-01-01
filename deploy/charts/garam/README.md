@@ -106,7 +106,10 @@ decides:
   `Recreate` for that workload, for an upgrade whose two releases must
   not run together (§The Cowork root key in OpenBao Transit).
 - **A preStop sleep** of `preStopSeconds` (15) on every workload's
-  container, with `terminationGracePeriodSeconds` 30 s longer
+  container, with `terminationGracePeriodSeconds` 30 s longer, and the
+  api's 150 s longer: after its requests end it waits for the calls of
+  connected services still under way, up to 125 s, and not at all where
+  there are none.
   ([ADR-0408](../../../docs/architecture/adr/0408-a-pod-goes-on-serving-while-what-sends-to-it-drops-it-and-a-policy-client-resolves-again-within-seconds.md)).
   A pod being replaced goes on serving while the endpoints, the routes in
   front and the policy clients' DNS answers drop it. It needs Kubernetes
@@ -915,7 +918,8 @@ rows stay in plaintext, which `garam_cowork_unsealed_rows` and
 written sealed (ADR-0479), by the api and the machine listener together.
 It is false until no pod is left of a release without the value: such a
 pod reads a sealed one as missing. Both are read either way, and turning
-it on is a rolling deploy.
+it on is a rolling deploy. Once it was on, `garam cowork unseal --words`
+runs to its end before any `helm rollback` to such a release.
 
 What the operator creates in OpenBao, the policy text and the auth role
 among them, and how the root key is rotated and the pages unsealed, are

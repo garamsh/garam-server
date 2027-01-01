@@ -189,6 +189,12 @@ func (s *Passes) Unsealed(ctx context.Context) (map[string]int64, error) {
 	return s.count(ctx, slices.DeleteFunc(slices.Clone(s.tables), func(t Table) bool { return t.Word }), "= 0")
 }
 
+// PlainWords counts, by table, the rows of the scope Words in plaintext,
+// which no pass seals.
+func (s *Passes) PlainWords(ctx context.Context) (map[string]int64, error) {
+	return s.count(ctx, slices.DeleteFunc(slices.Clone(s.tables), func(t Table) bool { return !t.Word }), "= 0")
+}
+
 func (s *Passes) count(ctx context.Context, tables []Table, condition string) (map[string]int64, error) {
 	out := map[string]int64{}
 	for _, t := range tables {
