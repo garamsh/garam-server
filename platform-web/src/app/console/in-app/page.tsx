@@ -15,7 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /**
  * What a removed screen's address answers (garam ADR-0476 decision 4),
- * with the way to get the app. No address leads here yet.
+ * with the way to get the app.
  */
 export default async function InAppPage() {
   const t = translator(await readLocale());

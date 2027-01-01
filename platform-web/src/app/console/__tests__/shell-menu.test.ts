@@ -19,7 +19,6 @@ describe("the organization's menu", () => {
   it("lists the person's own entries above the organization's", () => {
     expect(MY_MENU.map((entry) => entry.id)).toEqual([
       "chat",
-      "inbox",
       "bots",
       "documents",
       "skills",
@@ -30,7 +29,6 @@ describe("the organization's menu", () => {
   it("opens My bots and My documents on pages of no organization", () => {
     expect(MY_MENU.map((entry) => entry.href)).toEqual([
       undefined,
-      undefined,
       "/console/bots",
       "/console/documents",
       "/console/skills",
@@ -40,7 +38,7 @@ describe("the organization's menu", () => {
   it("leaves Home to no entry", () => {
     expect(entryOf("")).toBeUndefined();
     expect(entryOf("chat")?.id).toBe("chat");
-    expect(entryOf("mail")?.id).toBe("inbox");
+    expect(entryOf("mail")).toBeUndefined();
     expect(entryOf("documents")).toBeUndefined();
   });
 

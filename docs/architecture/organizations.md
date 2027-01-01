@@ -996,20 +996,31 @@ page nothing narrows, and that what a page says is sealed
     read, and count without it. No change of a page wakes a bot, which
     reads its own lists, and a task is no meeting whatever its `when`
     holds.
-- **Decided, not built: a task is a row of the base and no page**
+- **A task is a row of the base and no page**
   ([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md),
   garam ADR-0475). It is sealed under the organization's space key, read
   by who is in it, and links pages. A page's assignee and status then
   give nobody work, giving a task shares no page, and a page tells a
-  person by an event the Inbox takes. Each organization's tasks are
-  moved once, and the pages stay as they are. Nobody who could not read
-  a page is in its task. The errand below goes with the task, and Cowork
-  keeps what its bot read. Each change of a task leaves who made it,
-  when and to which parts, without its words
+  person by an event the Inbox takes. The errand below goes with the
+  task, and Cowork keeps what its bot read. Each change of a task leaves
+  who made it, when and to which parts, without its words
   ([ADR-0470](./adr/0470-a-task-keeps-a-row-for-each-change-that-says-who-made-it-when-and-to-which-parts-and-no-word-of-it.md)).
+- **`serve api` moves each organization's tasks once**
+  (ADR-0467 decisions 17 to 19), and the pages stay as they are. Nobody
+  who could not read a page is in its task. A task of a page in the
+  trash, or of one nobody may read, is held: it opens when the page is
+  taken out of the trash or somebody may read it, and goes when the page
+  is deleted for good. An organization made from that release on is
+  marked moved as it is made. One that holds tasks of before is moved
+  only where the server is set to, and stays on the old operations until
+  then. One whose rules, drafts too, forbid
+  documents on more than a page is not moved until an operator passes it
+  with `garam tasks pass`
+  ([ADR-0494](./adr/0494-an-organization-made-from-the-release-that-moves-tasks-is-marked-moved-and-one-whose-rules-no-rule-of-tasks-says-is-not-moved.md)).
+  The old rows are frozen, and `garam tasks back` takes the move away.
 - **Cowork tells the Inbox by events** (ADR-0467 decision 13), once an
-  organization's tasks are moved; nothing moves them yet, and until then
-  the old notices are written. A mention, a reply or a share is an event
+  organization's tasks are moved; until then the old notices are
+  written. A mention, a reply or a share is an event
   of one reader and a link, and a comment deleted or a share taken back
   sends one that takes the row back. A comment asks who may read before
   it writes. A mention in a page's body and a share are asked about as
@@ -1591,8 +1602,9 @@ to do ([ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-
   outbound email. A member who joins later does not read it, one who
   leaves or is suspended keeps what they were sent, and a member reads their own mail from every organization
   without a permission, beside what Cowork pages tell them, in the
-  desktop Inbox and in the console's Mail screen
-([ADR-0308](./adr/0308-a-member-reads-the-mail-an-administrator-sent-to-every-member-in-the-desktop-inbox-as-a-notification-and-in-a-console-screen-under-people.md)). The access log of every registered bot of the
+  desktop Inbox
+([ADR-0308](./adr/0308-a-member-reads-the-mail-an-administrator-sent-to-every-member-in-the-desktop-inbox-as-a-notification-and-in-a-console-screen-under-people.md),
+garam ADR-0475 decision 23). The access log of every registered bot of the
   organization is one read under `iam:bot.register`, newest first with a
   limit of 100 at most
   ([ADR-0282](./adr/0282-an-organization-lists-what-happened-in-it-beyond-the-audit-an-administrator-mails-every-member-and-reads-every-registered-bots-access-log-in-one-call.md)). Owners and administrators hold the two actions; a member is

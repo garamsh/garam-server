@@ -2,12 +2,18 @@
 -- automatically, over the whole of it, in one statement, so an
 -- organization never exists without them (ADR-0192 decision 4). An
 -- installation's GRN is built from the organization's:
--- grn:<org id>/iam/installation/<slug>.
+-- grn:<org id>/iam/installation/<slug>. A new organization's tasks are
+-- marked moved: it has none kept where tasks were before (ADR-0467
+-- decision 18). No trigger writes the mark, so that a server rolled
+-- back to before the move marks nothing it could not serve.
 -- name: CreateOrg :exec
 WITH created AS (
     INSERT INTO orgs (grn, name, created_at, updated_at)
     VALUES (sqlc.arg('grn'), sqlc.arg('name'), sqlc.arg('created_at'), sqlc.arg('updated_at'))
     RETURNING grn
+), moved AS (
+    INSERT INTO task_moving (org_grn, moved_at)
+    SELECT grn, sqlc.arg('created_at') FROM created
 )
 INSERT INTO installations (grn, org_grn, app_grn, scope, created_by, created_at)
 SELECT 'grn:' || grn_id(created.grn) || '/iam/installation/' || a.slug, created.grn, a.grn,

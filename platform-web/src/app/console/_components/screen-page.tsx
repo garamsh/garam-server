@@ -1,6 +1,6 @@
 import { ScreenHead } from "@garam/design/components/screen-head";
 
-import { OpenMenu } from "./tasks/open-menu";
+import { OpenMenu } from "./open-menu";
 
 /**
  * A page that opens with the title row the desktop's screens open with.

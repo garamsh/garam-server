@@ -87,6 +87,9 @@ func (s *Store) AssignErrand(ctx context.Context, org grn.GRN, owner, page strin
 		return errorx.New(errorx.KindInvalidArgument, "an errand's ID is a UUID")
 	}
 	return s.tx(ctx, org, "assign a task to a bot", func(q *queries) error {
+		if err := q.oldTaskWrite(ctx); err != nil {
+			return err
+		}
 		// The organization's lock comes before the person's, as where a
 		// person is deleted.
 		if err := q.LockMoves(ctx, org.String()); err != nil {
