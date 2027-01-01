@@ -336,3 +336,56 @@ func TestTaskMove_APagesValuesMakeNoTaskAfterwards(t *testing.T) {
 
 	assert.Equal(t, before, kept(), "%v", out["properties"])
 }
+
+// A moved organization's old rows say what they said when it moved, and
+// no more than has to go on until they are dropped (garam-server ADR-0467
+// decision 19).
+func TestTaskMove_TheOldRowsAreFrozen(t *testing.T) {
+	h := newServiceHTTP(t)
+	ctx := context.Background()
+	bob := h.user("bob")
+	page := h.oldTask(map[string]any{"title": "Sweep", "assignee": bob,
+		"ask": map[string]any{"text": "Which?"}})
+	errand := uuid.NewString()
+	execSQL(t, h.db, `INSERT INTO cowork_errands (owner_grn, id, org_grn, node_id, bot_grn, bot_name, state,
+		runs, session_id, run_key, heard_at, conversation)
+		VALUES ($1, $2, $3, $4, $5, 'Scout', 'working', 1, $6, repeat('a', 43), now(), 1)`,
+		bob, errand, h.acme.String(), page, "grn:acme/iam/registered-bot/"+uuid.NewString(), uuid.NewString())
+	h.moveTasks(true)
+
+	refused := func(query string, args ...any) {
+		t.Helper()
+		_, err := h.db.Exec(ctx, query, args...)
+		assert.ErrorContains(t, err, "keeps what it held when tasks moved", query)
+	}
+	refused(`UPDATE cowork_tasks SET done_at = now()`)
+	refused(`UPDATE cowork_task_people SET moved_at = now()`)
+	refused(`UPDATE cowork_task_moves SET said = '\x00'`)
+	refused(`UPDATE cowork_questions SET withdrawn_at = now()`)
+	refused(`INSERT INTO cowork_task_people (node_id, who_grn, moved_at) VALUES ($1, 'x', now())`, page)
+	refused(`INSERT INTO cowork_notices (node_id, by_grn, kind, at) VALUES ($1, 'x', 'mention', now())`, page)
+	refused(`UPDATE cowork_errands SET node_id = gen_random_uuid()`)
+
+	through := func(query string, args ...any) {
+		t.Helper()
+		tag, err := h.db.Exec(ctx, query, args...)
+		require.NoError(t, err, query)
+		assert.Positive(t, tag.RowsAffected(), query)
+	}
+	tx, err := h.db.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(ctx) }()
+	_, err = tx.Exec(ctx, `SELECT set_config('garam.resealing', 'on', true)`)
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, `UPDATE cowork_task_moves SET said = said || '\x00'::bytea`)
+	require.NoError(t, err)
+	require.NoError(t, tx.Commit(ctx))
+
+	through(`UPDATE cowork_errands SET bot_name = '', bot_look = NULL`)
+	through(`UPDATE cowork_nodes SET trashed_at = now() WHERE id = $1`, page)
+	var state string
+	require.NoError(t, h.db.QueryRow(ctx, `SELECT state FROM cowork_errands`).Scan(&state))
+	assert.Equal(t, "over", state, "the trash still ends the errand")
+	through(`DELETE FROM org_members WHERE user_grn = $1`, bob)
+	through(`DELETE FROM cowork_nodes WHERE id = $1`, page)
+}
