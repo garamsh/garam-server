@@ -58,6 +58,9 @@ type BlockEdit struct {
 type PageEdit struct {
 	Blocks []BlockEdit
 	Why    Cause
+	// Named are the lines the page is to hold at its end once the edit is
+	// applied, where it does not hold them already.
+	Named []string
 }
 
 // RetryReason is why an edit is to be sent again.
@@ -257,10 +260,15 @@ func ApplyEdits(e Engine, s LiveState, others []WritingMark, edits []PageEdit) (
 		for _, b := range blocks {
 			was[b.ID] = true
 		}
+		out.Body = body
+		if len(steps) > 0 && len(edit.Named) > 0 {
+			if err := out.name(d, edit.Named); err != nil {
+				return Edited{}, err
+			}
+		}
 		if blocks, err = blocksOf(d); err != nil {
 			return Edited{}, err
 		}
-		out.Body = body
 		for _, id := range edit.touches() {
 			touched[id] = true
 		}
@@ -281,6 +289,35 @@ func ApplyEdits(e Engine, s LiveState, others []WritingMark, edits []PageEdit) (
 		}
 	}
 	return out, nil
+}
+
+// name puts the lines the page does not hold after its last block. A page
+// too long to take them refuses the edit, as any write of that length is
+// refused.
+func (e *Edited) name(d LiveDoc, lines []string) error {
+	want := WithLines(e.Body, lines)
+	added, ok := strings.CutPrefix(want, strings.TrimRight(e.Body, "\r\n"))
+	if !ok || added == "" {
+		return nil
+	}
+	blocks, err := blocksOf(d)
+	if err != nil {
+		return err
+	}
+	last := blocks[len(blocks)-1].ID
+	after := PageEdit{}
+	for _, line := range strings.Split(strings.TrimPrefix(added, "\n"), "\n") {
+		after.Blocks = append(after.Blocks, BlockEdit{After: last, Text: &line})
+	}
+	steps, body, _ := after.plan(blocks, strings.Split(e.Body, "\n"))
+	if err := BodyOf(NodePage, body); err != nil {
+		return err
+	}
+	if _, err := d.Edit(steps); err != nil {
+		return err
+	}
+	e.Body = body
+	return nil
 }
 
 // PageBlocks are the blocks of a page as they stood at one moment.

@@ -56,7 +56,7 @@ apps: grn slug org_grn name visibility requested_actions instances delivery mach
 audit_account_events: subject_grn change sign_in_kind
 audit_bot_reach_changes: org_grn actor_grn bot_internet bot_hosts
 audit_change_events: org_grn subject_grn change role_before role_after
-audit_connection_calls: org_grn bot_grn askers connection tool allowed_by outcome reason
+audit_connection_calls: org_grn bot_grn askers connection tool allowed_by outcome reason provider
 audit_connection_events: org_grn connection event actor
 audit_connection_tokens: org_grn instance_grn bot_grn sandbox_namespace sandbox_name sandbox_uid connection outcome
 audit_credential_events: subject_grn org_grn credential action outcome reason serial owner_grn device_grn audience

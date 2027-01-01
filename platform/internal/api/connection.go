@@ -52,7 +52,8 @@ func (s *Server) ListConnectionProviders(w http.ResponseWriter, r *http.Request,
 		for _, p := range s.connections.Providers() {
 			out.Providers = append(out.Providers, apigen.ConnectionProvider{Id: p.ID, DisplayName: p.DisplayName,
 				Scopes: nonNil(p.Scopes), Hosts: nonNil(p.Hosts), SlackApp: isTrue(p.SlackApp != nil),
-				PersonOnly: isTrue(p.PersonOnly), EveryScope: isTrue(p.EveryScope)})
+				PersonOnly: isTrue(p.PersonOnly), EveryScope: isTrue(p.EveryScope),
+				Attribution: attributionToAPI(p.Attribution)})
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -329,7 +330,8 @@ func (s *Server) connectionToAPI(rec connection.Record) apigen.Connection {
 	if rec.Called {
 		tools = &rec.Called
 	}
-	return apigen.Connection{PersonOnly: isTrue(s.connections.Provider(rec.Provider).PersonOnly), Tools: tools, Name: rec.Name, Provider: rec.Provider, Scopes: nonNil(rec.Scopes),
+	return apigen.Connection{PersonOnly: isTrue(s.connections.Provider(rec.Provider).PersonOnly),
+		Attribution: attributionToAPI(s.connections.Provider(rec.Provider).Attribution), Tools: tools, Name: rec.Name, Provider: rec.Provider, Scopes: nonNil(rec.Scopes),
 		ConnectedBy: rec.ConnectedBy, ConnectedAt: rec.ConnectedAt.UTC().Truncate(time.Microsecond),
 		Status:    apigen.ConnectionStatus(rec.Status),
 		AllowList: apigen.ConnectionAllowList{AllBots: rec.AllowList.All, Bots: bots},

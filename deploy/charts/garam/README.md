@@ -693,7 +693,15 @@ asked for: in any other run a bot is listed none of their tools and a
 call is refused. It is taken on an entry with `mcpServer` alone, since
 garam sees no run of what a gateway sends. `everyScope` says that the
 service asks for every permission it has whatever a bot uses; garam
-answers it to the screens and does nothing else by it. A provider that
+answers it to the screens and does nothing else by it. `attribution`
+(`name`, an https `url`, and `mark`, a logo the apps hold) says that the
+service asks to be named wherever its content is (garam ADR-0483). It is
+taken on an entry with `mcpServer` alone. garam answers what was read as
+`contentFrom`, and adds the line `Content from <name> (<url>)` to what a
+bot's run writes as pages, tasks and comments. Mail and Slack messages
+get no line yet, and the apps draw none: do not add a provider that
+requires attribution to a deployment until the paths that send by email
+and to Slack add it and the apps draw it. A provider that
 changes between `hosts` and
 `mcpServer`, or whose service changes its address, is given a new `id`
 and connected again. Both processes refuse to start on a change of form

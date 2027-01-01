@@ -36,3 +36,27 @@ END
 $$;
 CREATE TRIGGER inbox_rows_of_nobody_answering_ended AFTER INSERT OR UPDATE OF person_grn ON bot_answerers
     FOR EACH ROW EXECUTE FUNCTION inbox_rows_of_nobody_answering_ended();
+
+-- What was read of a service that asks to be named is shown with its name
+-- (garam ADR-0483 §Errata). The record of the calls says which provider a
+-- call was of and in which chat turn, and outlives the connection and the
+-- run.
+ALTER TABLE audit_connection_calls ADD COLUMN provider text, ADD COLUMN turn_id uuid;
+CREATE INDEX audit_connection_calls_of_turn ON audit_connection_calls (turn_id)
+    WHERE outcome = 'done' AND turn_id IS NOT NULL;
+CREATE INDEX audit_connection_calls_of_run ON audit_connection_calls (run_id)
+    WHERE outcome = 'done';
+
+CREATE OR REPLACE FUNCTION connection_call_recorded() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    INSERT INTO audit_connection_calls
+        (call_id, org_grn, bot_grn, run_id, askers, connection, tool, reads, allowed_by, outcome, reason,
+         provider, turn_id)
+    VALUES (NEW.id, NEW.org_grn, NEW.bot_grn, NEW.run_id, NEW.askers, NEW.connection, NEW.tool,
+        false, NEW.allowed_by, NEW.state, NEW.reason, NEW.provider, NEW.turn_id)
+    ON CONFLICT (call_id) DO UPDATE SET askers = EXCLUDED.askers, allowed_by = EXCLUDED.allowed_by,
+        outcome = EXCLUDED.outcome, reason = EXCLUDED.reason, changed_at = now();
+    RETURN NULL;
+END
+$$;

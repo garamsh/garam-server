@@ -187,6 +187,18 @@ func (s *Server) inboxIn(r *http.Request, c *caller, orgName string, a inboxAsk,
 		}
 		part.entries = append(part.entries, e)
 	}
+	// A call's row says what its run had read, to who reads the call.
+	fields := map[string][]**[]apigen.ContentSource{}
+	for _, e := range part.entries {
+		for i := range e.rows {
+			if row := &e.rows[i]; row.Of.Type == apigen.InboxOfCall && row.Preview == apigen.LinkPreviewRead {
+				fields[row.Of.Id] = append(fields[row.Of.Id], &row.ContentFrom)
+			}
+		}
+	}
+	if err := s.fillContentFrom(r.Context(), c.org, fields); err != nil {
+		return part, err
+	}
 	slices.SortFunc(part.entries, func(a, b inboxEntry) int { return a.place.Compare(b.place) })
 	return part, nil
 }

@@ -256,6 +256,16 @@ func (s *Server) listChats(w http.ResponseWriter, r *http.Request, who chatSelf,
 		}
 		out.Conversations = append(out.Conversations, item)
 	}
+	var last []*apigen.ChatMessage
+	for _, item := range out.Conversations {
+		if item.Last != nil {
+			last = append(last, item.Last)
+		}
+	}
+	if err := s.sourceMessages(r.Context(), who.org, last); err != nil {
+		writeError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -361,6 +371,14 @@ func (s *Server) listChatMessages(w http.ResponseWriter, r *http.Request, who ch
 	out := apigen.ChatMessageList{Messages: make([]apigen.ChatMessage, 0, len(page.Messages)), CanPost: open, NextPageToken: page.Next}
 	for _, m := range page.Messages {
 		out.Messages = append(out.Messages, chatMessageToAPI(m))
+	}
+	drawn := make([]*apigen.ChatMessage, len(out.Messages))
+	for i := range out.Messages {
+		drawn[i] = &out.Messages[i]
+	}
+	if err := s.sourceMessages(r.Context(), who.org, drawn); err != nil {
+		writeError(w, err)
+		return
 	}
 	// Only a person's own chat with a bot has a suggestion, and only on
 	// the page that ends with the answer it came with (ADR-0423).

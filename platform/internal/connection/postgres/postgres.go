@@ -8,6 +8,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -628,4 +629,23 @@ func (s *Store) NobodyAnswers(ctx context.Context, org grn.GRN, name string, tol
 		}
 	}
 	return nil
+}
+
+// ContentRead implements connection.Store.
+func (s *Store) ContentRead(ctx context.Context, org grn.GRN, ids []uuid.UUID,
+	providers []string) (map[uuid.UUID][]connection.Read, error) {
+	keys := make([]pgtype.UUID, len(ids))
+	for i, id := range ids {
+		keys[i] = uid(id)
+	}
+	rows, err := db.New(s.pool).ListContentRead(ctx, db.ListContentReadParams{
+		OrgGrn: org.String(), Ids: keys, Providers: providers})
+	if err != nil {
+		return nil, err
+	}
+	out := map[uuid.UUID][]connection.Read{}
+	for _, r := range rows {
+		out[r.Key.Bytes] = append(out[r.Key.Bytes], connection.Read{Connection: r.Connection, Provider: r.Provider})
+	}
+	return out, nil
 }

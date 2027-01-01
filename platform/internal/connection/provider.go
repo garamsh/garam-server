@@ -61,6 +61,17 @@ type Provider struct {
 	// EveryScope is a service that is asked for every permission it has,
 	// whatever a bot goes on to use.
 	EveryScope bool
+	// Attribution is what the service asks to be shown wherever its
+	// content is (garam ADR-0483 §Errata), nil where it asks nothing.
+	Attribution *Attribution
+}
+
+// Attribution names a service wherever its content is.
+type Attribution struct {
+	Name string `json:"name"`
+	URL  string `json:"url"`
+	// Mark is the key of the service's mark that a screen draws.
+	Mark string `json:"mark"`
 }
 
 // Called reports whether garam alone uses p's token, and no gateway.
@@ -135,6 +146,7 @@ type providerConfig struct {
 	AccountField          string          `json:"accountField,omitempty"`
 	SameServiceAs         []string        `json:"sameServiceAs,omitempty"`
 	PersonOnly            bool            `json:"personOnly,omitempty"`
+	Attribution           *Attribution    `json:"attribution,omitempty"`
 	EveryScope            bool            `json:"everyScope,omitempty"`
 }
 
@@ -204,7 +216,7 @@ func LoadProviders(path string) (Providers, error) {
 			Token: c.TokenEndpoint, Revocation: c.RevocationEndpoint, Registration: c.RegistrationEndpoint,
 			ClientID: c.ClientID, Scopes: c.Scopes, Hosts: c.Hosts, Header: Header{Name: "Authorization", Scheme: "Bearer"},
 			MCP: c.MCPServer, Issuer: c.Issuer, AccountField: c.AccountField, SameServiceAs: c.SameServiceAs,
-			PersonOnly: c.PersonOnly, EveryScope: c.EveryScope}
+			PersonOnly: c.PersonOnly, EveryScope: c.EveryScope, Attribution: c.Attribution}
 		if p.DisplayName == "" {
 			p.DisplayName = p.ID
 		}
@@ -231,6 +243,13 @@ func LoadProviders(path string) (Providers, error) {
 		// and garam sees no run of what it sends.
 		if p.PersonOnly && p.MCP == nil {
 			return Providers{}, refuse("the provider " + c.ID + " is personOnly, so it names an mcpServer")
+		}
+		// garam writes the line from its own record of the calls, so a
+		// service it does not call has none.
+		if a := p.Attribution; a != nil && (p.MCP == nil || a.Name == "" || a.Mark == "" || !isHTTPS(a.URL) ||
+			strings.ContainsAny(a.Name+a.URL, "\r\n")) {
+			return Providers{}, refuse("the provider " + c.ID + " has an attribution, so it names an mcpServer, " +
+				"and a name, an absolute https url and a mark")
 		}
 		if p.Header.Name == "" {
 			return Providers{}, refuse("the provider " + c.ID + " names a header with no name")

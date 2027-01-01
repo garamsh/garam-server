@@ -496,6 +496,7 @@ func (s *Calls) Read(ctx context.Context, c connection.Call) error {
 	err := db.New(s.pool).AddReadRecord(ctx, db.AddReadRecordParams{
 		CallID: uid(c.ID), OrgGrn: c.Org.String(), BotGrn: c.Bot.String(), RunID: uid(c.Run),
 		Connection: c.Connection, Tool: c.Tool, Outcome: string(c.State), Reason: text(string(c.Reason)),
+		Provider: text(c.Provider), TurnID: pgtype.UUID{Bytes: c.Turn, Valid: c.Turn != uuid.Nil},
 	})
 	return pgxerr.Classify(err, "record a connection read", nil, nil)
 }

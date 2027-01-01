@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"github.com/google/uuid"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -49,6 +50,24 @@ type memConnections struct {
 	// telling them fails with.
 	unanswered []connection.Told
 	telling    error
+	// read is what was read in or before whatever is asked about, and
+	// askedOf what was asked about.
+	read    []connection.Read
+	askedOf []uuid.UUID
+}
+
+func (m *memConnections) ContentRead(_ context.Context, _ grn.GRN, ids []uuid.UUID,
+	_ []string) (map[uuid.UUID][]connection.Read, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.askedOf = append(m.askedOf, ids...)
+	out := map[uuid.UUID][]connection.Read{}
+	for _, id := range ids {
+		if len(m.read) > 0 {
+			out[id] = m.read
+		}
+	}
+	return out, nil
 }
 
 func newMemConnections() *memConnections {

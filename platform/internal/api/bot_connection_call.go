@@ -263,5 +263,5 @@ func (s *Server) writeBotCall(w http.ResponseWriter, r *http.Request, orgSlug ap
 			at.run.Outside = true
 		}
 	}
-	writeConnectionCall(w, orgSlug, shown, err)
+	s.writeConnectionCall(w, r, orgSlug, shown, err)
 }
