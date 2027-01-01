@@ -32,6 +32,7 @@ import (
 	botpluginpg "github.com/garamsh/garam-server/platform/internal/botplugin/postgres"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
 	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
+	botswitchpg "github.com/garamsh/garam-server/platform/internal/botswitch/postgres"
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
@@ -458,6 +459,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithDeviceGrant(authnpg.NewDeviceStore(pool)).
 		WithIdentity(issuer).
 		WithBotRuns(botrunpg.New(pool)).
+		WithBotSwitches(botswitchpg.New(pool)).
 		WithPolicyRelay(countedRelay(relay, pool)).
 		WithMemberships(policyfeedpg.NewStore(pool)).
 		WithFence(fence).
