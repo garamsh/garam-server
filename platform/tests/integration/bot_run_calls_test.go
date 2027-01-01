@@ -186,6 +186,12 @@ func TestBotRunCalls_WhatIsRefused(t *testing.T) {
 	status, _ = w.refusedRows(one, uuid.NewString())
 	assert.Equal(t, http.StatusNotFound, status)
 
+	var others string
+	require.NoError(t, w.pool.QueryRow(context.Background(),
+		`SELECT id FROM inbox_rows WHERE owner_grn = $1 AND of_type = 'call' LIMIT 1`, w.owner.String()).Scan(&others))
+	status, _ = w.refusedRows(one, others)
+	assert.Equal(t, http.StatusNotFound, status, "the owner's own row is none of the bot's")
+
 	theirs := activeRegistration(t, w.registrationWorld, w.owner)
 	otherBot := w.deskWorld
 	otherBot.bot, otherBot.name = theirs.GRN, theirs.GRN.Identifier
