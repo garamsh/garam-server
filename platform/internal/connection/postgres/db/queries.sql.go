@@ -274,6 +274,26 @@ func (q *Queries) CallOfRequest(ctx context.Context, arg CallOfRequestParams) (C
 	return i, err
 }
 
+const cancelCallsOfAskerGone = `-- name: CancelCallsOfAskerGone :exec
+UPDATE connection_calls c SET revision = c.revision + 1, ended_at = now(), state = 'canceled', reason = 'asker_gone'
+WHERE c.org_grn = $1 AND c.state = 'waiting' AND c.ended_at IS NULL AND c.run_id IN (
+    SELECT r.id FROM bot_runs r JOIN bot_run_askers a ON a.run_id = r.id
+    WHERE r.org_grn = $1 AND a.who_grn = $2 AND r.ended_at IS NULL AND r.stop_at IS NULL
+      AND r.kind <> 'owner')
+`
+
+type CancelCallsOfAskerGoneParams struct {
+	OrgGrn string
+	WhoGrn string
+}
+
+// One who asked left or was suspended: what waits in the runs that are
+// then told to stop ends saying so, and not as a stop a person pressed.
+func (q *Queries) CancelCallsOfAskerGone(ctx context.Context, arg CancelCallsOfAskerGoneParams) error {
+	_, err := q.db.Exec(ctx, cancelCallsOfAskerGone, arg.OrgGrn, arg.WhoGrn)
+	return err
+}
+
 const claimConnectionTools = `-- name: ClaimConnectionTools :execrows
 INSERT INTO connection_tools (org_grn, name, claimed_at)
 VALUES ($1, $2, $3::timestamptz)

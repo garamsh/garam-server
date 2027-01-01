@@ -707,7 +707,8 @@ them.
   goes the way a hand-out takes it.
 - **A run one of whose askers may no longer give work is told to stop**
   (ADR-0475 decision 11). A suspension or removal of a member stops in
-  its own transaction. The right to chat is the policy service's, so
+  its own transaction, which first cancels the connection calls that
+  wait in those runs as `asker_gone`. The right to chat is the policy service's, so
   `serve machine` asks it every 30 seconds of the askers of every open
   run but an owner's, each person and bot once. An asker who cannot be
   named stops without a question. A run whose question gets no answer

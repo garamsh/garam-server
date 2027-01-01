@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
+	connectionpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/org/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
@@ -138,6 +139,9 @@ func (s *Store) SuspendMember(ctx context.Context, orgGRN, userGRN grn.GRN, auth
 		if err != nil {
 			return pgxerr.Classify(err, op, org.ErrMemberNotFound, nil)
 		}
+		if err := connectionpg.CancelAskedBy(ctx, tx, orgGRN, userGRN); err != nil {
+			return err
+		}
 		if err := botrunpg.StopAskedBy(ctx, tx, orgGRN, userGRN); err != nil {
 			return err
 		}
@@ -213,6 +217,9 @@ func (s *Store) RemoveMember(ctx context.Context, orgGRN, userGRN grn.GRN, autho
 			OrgGrn: orgGRN.String(), UserGrn: userGRN.String(),
 		})
 		if err := classifyRows(n, err, op, org.ErrMemberNotFound); err != nil {
+			return err
+		}
+		if err := connectionpg.CancelAskedBy(ctx, tx, orgGRN, userGRN); err != nil {
 			return err
 		}
 		if err := botrunpg.StopAskedBy(ctx, tx, orgGRN, userGRN); err != nil {
