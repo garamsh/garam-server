@@ -140,15 +140,21 @@ func newSlackLinkWorld(t *testing.T) *slackLinkWorld {
 		Ended: w.events.Ended,
 		Now:   func() time.Time { return w.linking },
 	})
-	decisions := newCurrentDecisions(w.pool)
-	srv := api.NewServer(userpg.New(w.pool), orgpg.New(w.pool), botpg.NewExecutionStore(w.pool), operatorpg.New(w.pool), nil,
-		w.sessions, nil, nil, nil, nil, decisions, cli.NewAuthorityService(w.pool, decisions),
-		api.Config{SessionTTL: time.Hour, TokenURL: "https://machine.garam.test/oauth/token"}).
-		WithConnections(w.connections).WithSlackLinks(links)
+	srv, _ := apiServerOver(t, w.pool)
+	srv = srv.WithConnections(w.connections).WithSlackLinks(links)
 	server := httptest.NewServer(api.RecordChanges(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError})))
 	t.Cleanup(server.Close)
 	w.url = server.URL
 	return w
+}
+
+// apiServerOver is the API over p, and the sessions it takes.
+func apiServerOver(t *testing.T, p *pgxpool.Pool) (*api.Server, *authnpg.SessionStore) {
+	t.Helper()
+	sessions, decisions := authnpg.NewSessionStore(p), newCurrentDecisions(p)
+	return api.NewServer(userpg.New(p), orgpg.New(p), botpg.NewExecutionStore(p), operatorpg.New(p), nil,
+		sessions, nil, nil, nil, nil, decisions, cli.NewAuthorityService(p, decisions),
+		api.Config{SessionTTL: time.Hour, TokenURL: "https://machine.garam.test/oauth/token"}), sessions
 }
 
 func (w *slackLinkWorld) browser(t *testing.T, who grn.GRN) *http.Cookie {
