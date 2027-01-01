@@ -170,6 +170,13 @@ var botOperations = map[string]gives{
 	"GET /v1/store/orders/{order}":                         givesUnkept,
 	"POST /v1/store/products/{product}/orders":             givesUnkept,
 
+	// An automation's words are its maker's own, or the bot's in a turn of
+	// the maker's with no words from outside in it.
+	"GET /v1/orgs/{org}/bots/{bot}/automations":                givesNone,
+	"POST /v1/orgs/{org}/bots/{bot}/automations":               givesNone,
+	"GET /v1/orgs/{org}/bots/{bot}/automations/{automation}":   givesNone,
+	"PATCH /v1/orgs/{org}/bots/{bot}/automations/{automation}": givesNone,
+
 	// What a write answers is what was sent, or IDs, versions and states.
 	"DELETE /v1/orgs/{org}/cowork/memory/{bot}/{node}":                                     givesNone,
 	"DELETE /v1/orgs/{org}/cowork/nodes/{node}/comments/{comment}":                         givesNone,
@@ -409,4 +416,9 @@ var heldOperations = map[string]holds{
 	"GET /v1/orgs/{org}/bot-skills/{skill}":                                                heldByNothing,
 	"GET /v1/orgs/{org}/services":                                                          heldByNothing,
 	"GET /v1/orgs/{org}/bots/{bot}/email":                                                  heldByNothing,
+	// These answer a turn of one person's own alone, with what is theirs.
+	"GET /v1/orgs/{org}/bots/{bot}/automations":                heldByNothing,
+	"POST /v1/orgs/{org}/bots/{bot}/automations":               heldByNothing,
+	"GET /v1/orgs/{org}/bots/{bot}/automations/{automation}":   heldByNothing,
+	"PATCH /v1/orgs/{org}/bots/{bot}/automations/{automation}": heldByNothing,
 }

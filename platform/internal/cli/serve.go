@@ -27,6 +27,7 @@ import (
 	auditpg "github.com/garamsh/garam-server/platform/internal/audit/postgres"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
+	automationpg "github.com/garamsh/garam-server/platform/internal/automation/postgres"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
@@ -480,6 +481,7 @@ func serveAPI(cmd *cobra.Command) error {
 		// computer asks, by the rules a cluster's bot is held to.
 		WithDeskWork(givenwork.NewDesk(botrunpg.New(pool), tasks, starts)).
 		WithBotSwitches(botswitchpg.New(pool)).
+		WithAutomations(automationpg.New(documents.Scoped(seal.Words))).
 		WithPolicyRelay(countedRelay(relay, pool)).
 		WithMemberships(policyfeedpg.NewStore(pool)).
 		WithFence(fence).

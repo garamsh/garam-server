@@ -15,6 +15,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/asking"
 	"github.com/garamsh/garam-server/platform/internal/authn"
+	"github.com/garamsh/garam-server/platform/internal/automation"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
@@ -277,6 +278,8 @@ type Server struct {
 	desk *givenwork.Desk
 	// switches turn off what clusters' bots start by themselves.
 	switches botswitch.Store
+	// automations are what people have clusters' bots do at set times.
+	automations automation.Store
 	// feed holds a membership change's answer until the policy service
 	// has applied its role links (ADR-0146); nil waits for nothing.
 	feed policyfeed.Gate

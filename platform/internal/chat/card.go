@@ -11,6 +11,10 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
+// KindAutomation is a card that shows an automation the bot made or
+// changed for who is asked (garam ADR-0481 decision 13).
+const KindAutomation card.Kind = "automation"
+
 // ColumnCard is what a card's sealed value is bound to (ADR-0418
 // decision 2), which the store and the resealing name alike.
 const ColumnCard = "bot_chat_cards.sealed"
@@ -44,7 +48,7 @@ var (
 	ErrCardChanged = errorx.NewWithCode(errorx.KindAborted, "chat.card_changed",
 		"what this asks has changed: look at it again", nil)
 	ErrCardDraft = errorx.NewWithCode(errorx.KindInvalidArgument, "chat.card_draft",
-		"a card asks with a choose card's 1 to 6 labels or a contact card's 1 to 6 contacts, within their limits", nil)
+		"a card asks with a choose card's 1 to 6 labels, a contact card's 1 to 6 contacts or an automation, within their limits", nil)
 	ErrCardAnswer = errorx.NewWithCode(errorx.KindInvalidArgument, "chat.card_answer",
 		"an answer accepts with one of the card's buttons or 1 to 2000 characters, or declines or closes it", nil)
 )
@@ -81,11 +85,37 @@ type CardKept struct {
 	// for a card that draws none. That question is the record.
 	Task     string
 	Question string
+	// Automation is the one a card of KindAutomation shows, as it was at
+	// AutomationVersion.
+	Automation        string
+	AutomationVersion int
 }
 
 // Effect is what a press does, which the revision covers.
 func (c Card) Effect() []byte {
-	return []byte(strings.Join(append([]string{c.Task, c.Question}, c.Targets...), "\n"))
+	does := append([]string{c.Task, c.Question}, c.Targets...)
+	if c.Automation != "" {
+		does = append(does, c.Automation, strconv.Itoa(c.AutomationVersion))
+	}
+	return []byte(strings.Join(does, "\n"))
+}
+
+// Answered is the card as a answers it, or lib/card's refusal. Accepting
+// an automation is a press alone, of no button and with no words.
+func (c Card) Answered(revision string, a card.Answer) (card.Card, error) {
+	if c.Kind != KindAutomation {
+		return card.Answered(c.Card, revision, a)
+	}
+	bare := a
+	if a.Action == card.Accept {
+		// lib/card knows no kind that is accepted so.
+		bare.Action = card.Decline
+	}
+	out, err := card.Answered(c.Card, revision, bare)
+	if err == nil {
+		out.Answer = &a
+	}
+	return out, err
 }
 
 // Fact is what garam says of the choice in place of, empty where it
@@ -107,6 +137,8 @@ func (c Card) Said(a card.Answer) string {
 		return "I declined."
 	case a.Action == card.Cancel:
 		return "I closed the card."
+	case c.Kind == KindAutomation:
+		return "I turned it on."
 	case a.Pick == "":
 		return a.Words
 	}
@@ -134,6 +166,10 @@ func (c Card) Note() string {
 	switch {
 	case a == nil:
 		return head + asked
+	case c.Kind == KindAutomation && a.Action == card.Accept:
+		return head + "They turned the automation on." + asked
+	case c.Kind == KindAutomation && a.Action == card.Decline:
+		return head + "They declined it. The automation is deleted where you had just made it, and off where you had changed it." + asked
 	case a.Action == card.Decline:
 		return head + "They declined it." + asked
 	case a.Action == card.Cancel:

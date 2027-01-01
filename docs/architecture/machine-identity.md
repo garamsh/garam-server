@@ -728,6 +728,18 @@ them.
   cannot be named, which needs no question. A run that fails or whose
   question gets no answer goes on until a later pass. The connection
   calls that wait in a run so stopped end as `asker_gone`.
+- **An automation of a cluster's bot is its maker's**
+  ([ADR-0500](./adr/0500-an-automation-of-a-clusters-bot-is-one-sealed-row-that-the-bot-makes-off-and-its-maker-turns-on-in-the-press-of-its-card.md)):
+  `platform/internal/automation`, served by
+  `platform/internal/api/bot_automation.go`. Nothing starts one at its
+  time yet. Its words are sealed and answered to its maker alone. Who may
+  configure the bot is told that it is there, and turns it off or deletes
+  it, which is a line of the access log. The bot makes and changes one
+  only at a chat turn that one person wrote with no outside words in it
+  and that was not told to stop, and it is then theirs and off until they
+  press its card. One goes with its bot, its maker's account and the
+  organization, and is not in the file of the organization's data. Its
+  maker deletes it also once they may chat with the bot no more.
 - **A connector asks whether a run stands** (`getBotRunState`), of the
   bots placed on its own instance. One told to stop does not.
 - **`serve machine` ends every 30 seconds** what is not renewed, whose

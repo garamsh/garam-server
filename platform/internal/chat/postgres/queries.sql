@@ -730,8 +730,9 @@ SELECT id FROM bot_chat_contexts
 WHERE org_grn = @org_grn AND bot_grn = @bot_grn AND person_grn = @person_grn;
 
 -- name: InsertCard :exec
-INSERT INTO bot_chat_cards (id, org_grn, bot_grn, person_grn, turn_id, kind, revision, sealed, key_version, question_id)
-VALUES (@id, @org_grn, @bot_grn, @person_grn, @turn_id, @kind, @revision, @sealed, @key_version, sqlc.narg('question_id'));
+INSERT INTO bot_chat_cards (id, org_grn, bot_grn, person_grn, turn_id, kind, revision, sealed, key_version, question_id, automation_id)
+VALUES (@id, @org_grn, @bot_grn, @person_grn, @turn_id, @kind, @revision, @sealed, @key_version, sqlc.narg('question_id'),
+    sqlc.narg('automation_id'));
 
 -- name: ReadCard :one
 SELECT k.id, k.org_grn, k.bot_grn, k.person_grn, k.kind, k.state, k.revision, k.sealed, k.key_version,
@@ -740,6 +741,11 @@ FROM bot_chat_cards k
 JOIN bot_chat_turns t ON t.id = k.turn_id
 JOIN bot_chat_contexts x ON x.org_grn = k.org_grn AND x.bot_grn = k.bot_grn AND x.person_grn = k.person_grn
 WHERE k.org_grn = @org_grn AND k.person_grn = @person_grn AND k.id = @id;
+
+-- name: CardShows :one
+-- The bot of a card, and the automation it shows, which never change.
+SELECT bot_grn, automation_id FROM bot_chat_cards
+WHERE org_grn = @org_grn AND person_grn = @person_grn AND id = @id;
 
 -- name: LockCard :one
 SELECT id FROM bot_chat_cards
