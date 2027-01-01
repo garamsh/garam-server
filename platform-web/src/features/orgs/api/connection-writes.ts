@@ -33,16 +33,10 @@ const AuthorizationParser = parserFor<
   components["schemas"]["ConnectionAuthorization"]
 >()(z.object({ authorizationUrl: z.string() }));
 
-/**
- * Starts connecting an app, or connecting one again under the name it
- * has, and sends the browser to the app's consent page. The app sends
- * it back to garam, which seals the grant and sends it on to the
- * connections page (ADR-0342).
- */
-export async function startConnection(
-  _state: StartConnectionState,
+// Asks garam for the consent page of the app the form names.
+async function authorize(
   formData: FormData,
-): Promise<StartConnectionState> {
+): Promise<StartConnectionState | { status: "consent"; url: string }> {
   const parsed = StartSchema.safeParse({
     org: formData.get("org"),
     name: formData.get("name"),
@@ -76,8 +70,37 @@ export async function startConnection(
       message: "garam answered no consent page to go to.",
     };
   }
-  redirect(authorization.toString());
+  return { status: "consent", url: authorization.toString() };
 }
+
+/**
+ * Starts connecting an app, or connecting one again under the name it
+ * has, and sends the browser to the app's consent page. The app sends
+ * it back to garam, which seals the grant and sends it on to the
+ * connections page (ADR-0342).
+ */
+export async function startConnection(
+  _state: StartConnectionState,
+  formData: FormData,
+): Promise<StartConnectionState> {
+  const answered = await authorize(formData);
+  if (answered.status !== "consent") return answered;
+  redirect(answered.url);
+}
+
+/**
+ * `startConnection` for a page that stays: the consent page's address is
+ * answered, to be opened beside it.
+ */
+export async function beginConnection(
+  _state: BeginConnectionState,
+  formData: FormData,
+): Promise<BeginConnectionState> {
+  return authorize(formData);
+}
+
+export type BeginConnectionState =
+  StartConnectionState | { status: "consent"; url: string };
 
 /** What a disconnect or an allow-list control has to show. */
 export type ConnectionWriteState =
