@@ -308,6 +308,12 @@ WHERE i.owner_grn = @who AND i.org_grn = @org_grn AND i.of_type = 'move' AND i.d
     AND (i.later IS NULL OR i.later <= now()) AND t.done_at IS NULL
 ORDER BY i.task_id;
 
+-- name: ListInboxPutOff :many
+-- The tasks with a row put off whose time has not come.
+SELECT DISTINCT task_id FROM inbox_rows
+WHERE owner_grn = @who AND org_grn = @org_grn AND task_id IS NOT NULL AND done_at IS NULL
+    AND later > now();
+
 -- name: CountInboxUnread :one
 SELECT count(*) FROM inbox_rows
 WHERE owner_grn = @who AND org_grn = @org_grn AND read_at IS NULL AND done_at IS NULL

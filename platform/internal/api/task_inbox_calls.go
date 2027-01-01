@@ -95,8 +95,8 @@ func (s *Server) callsShown(r *http.Request, u *user.User) bool {
 	return err == nil
 }
 
-// yourCalls counts the bots with a call that waits for c's reader,
-// neither put away nor put off: the menu's number is one for a link.
+// yourCalls counts the calls that wait for c's reader, neither put away
+// nor put off: each open call is a line of its own (garam ADR-0499).
 func (s *Server) yourCalls(r *http.Request, c *caller) (int, error) {
 	if s.connectionAsks == nil || !s.callsShown(r, c.user) {
 		return 0, nil
@@ -105,13 +105,13 @@ func (s *Server) yourCalls(r *http.Request, c *caller) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	bots := map[grn.GRN]bool{}
+	count := 0
 	for _, row := range open {
 		if !row.Done && (row.Later == nil || !row.Later.After(time.Now())) {
-			bots[row.Bot] = true
+			count++
 		}
 	}
-	return len(bots), nil
+	return count, nil
 }
 
 // callWaits refuses putting away a row among ids whose call still waits
