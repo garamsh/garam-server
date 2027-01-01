@@ -26,6 +26,14 @@ type taskRun struct {
 	deskRun
 	task, other string
 	key         string
+	device      *dpoptest.Key
+}
+
+// exchanges asks for a token of the run as the desktop that took it,
+// bound to key.
+func (r taskRun) exchanges(scope string, key *dpoptest.Key) (int, map[string]any) {
+	r.t.Helper()
+	return r.exchangeFor(scope, "bob", r.device, key, r.bot, r.errand)
 }
 
 // newTaskRun has Bob give his bot a task Ada made him, beside another of
@@ -46,11 +54,13 @@ func newTaskRun(t *testing.T) taskRun {
 		map[string]any{"id": r.errand, "bot": r.bot, "over": made["last"].(map[string]any)["id"]})
 	require.Equal(t, http.StatusOK, status, out)
 	device, key := w.signsIn("bob"), dpoptest.NewKey(t)
-	r.key = key.Thumbprint(t)
+	r.key, r.device = key.Thumbprint(t), device
 	status, out = w.as("bob", http.MethodPost, "/v1/me/errands/"+r.errand+"/take",
 		map[string]any{"pc": errandDesk, "key": r.key})
 	require.Equal(t, http.StatusOK, status, out)
-	status, out = w.exchangeFor(taskScopes, "bob", device, key, r.bot, r.errand)
+	status, out = r.exchanges(taskScopes, dpoptest.NewKey(t))
+	require.Equal(t, http.StatusBadRequest, status, "a key that did not take the run: %v", out)
+	status, out = r.exchanges(taskScopes, key)
 	require.Equal(t, http.StatusOK, status, out)
 	r.held = heldToken{token: out["access_token"].(string), key: key}
 	return r
@@ -157,6 +167,34 @@ func TestTaskErrandToken_ARunIsRefusedOnceItsErrandOrItsRightIsGone(t *testing.T
 		require.Equal(t, http.StatusNoContent, status, out)
 		status, out = r.asRun(http.MethodGet, r.of(r.task), nil)
 		assert.Equal(t, http.StatusConflict, status, out)
+	})
+	t.Run("not heard from in time", func(t *testing.T) {
+		r := newTaskRun(t)
+		execSQL(t, r.pool, `UPDATE task_errands SET heard_at = now() - interval '11 minutes' WHERE id = $1`, r.errand)
+		status, out := r.asRun(http.MethodGet, r.of(r.task), nil)
+		assert.Equal(t, http.StatusConflict, status, out)
+		var state string
+		require.NoError(t, r.pool.QueryRow(context.Background(),
+			`SELECT state FROM task_errands WHERE id = $1`, r.errand).Scan(&state))
+		assert.Equal(t, "stopped", state, "the refusal keeps it")
+	})
+	t.Run("the organization turned errands off", func(t *testing.T) {
+		r := newTaskRun(t)
+		execSQL(t, r.pool, `UPDATE orgs SET errands = false`)
+		status, out := r.asRun(http.MethodGet, r.of(r.task), nil)
+		assert.Equal(t, http.StatusForbidden, status, out)
+		assert.Equal(t, "cowork.errand_off", out["reason"])
+	})
+	t.Run("a token that only reads", func(t *testing.T) {
+		r := newTaskRun(t)
+		over := r.last()
+		var key = dpoptest.NewKey(t)
+		execSQL(t, r.pool, `UPDATE task_errands SET run_key = $2 WHERE id = $1`, r.errand, key.Thumbprint(t))
+		status, out := r.exchanges("iam:task.read", key)
+		require.Equal(t, http.StatusOK, status, out)
+		r.held = heldToken{token: out["access_token"].(string), key: key}
+		status, out = r.asRun(http.MethodPost, r.of(r.task)+"/moves", map[string]any{"move": "progress", "over": over})
+		assert.Equal(t, http.StatusForbidden, status, out)
 	})
 	t.Run("a policy forbids errands", func(t *testing.T) {
 		r := newTaskRun(t)
