@@ -28,6 +28,7 @@ type heldRuns struct {
 	since map[grn.GRN]time.Time
 
 	run      botrun.Standing
+	askers   []string
 	err      error
 	began    []botrun.Beginning
 	renewed  []bool
@@ -37,6 +38,8 @@ type heldRuns struct {
 	// forgot is what was asked to be forgotten, each with whose it is.
 	forgot [][]grn.GRN
 }
+
+func (r *heldRuns) Askers(context.Context, string) ([]string, error) { return r.askers, r.err }
 
 func (r *heldRuns) ForgetInstance(_ context.Context, org, instance grn.GRN) error {
 	r.forgot = append(r.forgot, []grn.GRN{org, instance})

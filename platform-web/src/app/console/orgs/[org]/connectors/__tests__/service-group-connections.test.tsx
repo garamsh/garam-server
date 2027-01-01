@@ -14,6 +14,10 @@ const language = vi.hoisted(() => ({ value: "en" as "en" | "ko" }));
 vi.mock("@/lib/locale-server", () => ({
   readLocale: async () => language.value,
 }));
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ refresh: () => {} }),
+}));
 
 const tracker = {
   id: "tracker",
@@ -53,6 +57,7 @@ const page = (search: Record<string, string> = {}) =>
     org: "acme",
     connection: search.connection,
     result: search.result,
+    reason: search.reason,
   });
 
 describe("the services group's connections", () => {
@@ -130,6 +135,44 @@ describe("the services group's connections", () => {
     ).toHaveAccessibleDescription("Every bot of the organization");
   });
 
+  it("says an automation cannot use a service taken for a person's work", async () => {
+    language.value = "en";
+    answer([
+      connection("eng-tracker", "connected", { allBots: true, bots: [] }),
+    ]);
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/connection-providers`, () =>
+        HttpResponse.json({
+          providers: [
+            { ...tracker, personOnly: true },
+            {
+              ...tracker,
+              id: "named",
+              displayName: "Named service",
+              attribution: {
+                name: "Named",
+                url: "https://named.example",
+                mark: "n",
+              },
+            },
+          ],
+        }),
+      ),
+    );
+
+    await renderServerComponent(page());
+    // A service that asks to be named is not offered.
+    expect(screen.queryByText("Named service")).toBeNull();
+    expect(screen.queryByText("An automation cannot use it.")).toBeNull();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Issue tracker" }),
+    );
+
+    expect(
+      screen.getByText("An automation cannot use it."),
+    ).toBeInTheDocument();
+  });
+
   it("says how a connect ended when garam sends the browser back", async () => {
     language.value = "en";
     answer([
@@ -159,6 +202,27 @@ describe("the services group's connections", () => {
       page({ connection: "eng-tracker", result: "<b>owned</b>" }),
     );
     expect(screen.queryByText(/owned/)).toBeNull();
+  });
+
+  it("says why garam did not take what Slack installed", async () => {
+    language.value = "en";
+    answer([]);
+    await renderServerComponent(
+      page({
+        connection: "slack",
+        result: "failed",
+        reason: "slack_workspace_taken",
+      }),
+    );
+    expect(
+      screen.getByText(/Another organization has connected this Slack/),
+    ).toBeVisible();
+    cleanup();
+
+    await renderServerComponent(
+      page({ connection: "slack", result: "failed", reason: "made-up" }),
+    );
+    expect(screen.getByText(/Start again\./)).toBeVisible();
   });
 
   it("offers no control to a member the server denies the change", async () => {

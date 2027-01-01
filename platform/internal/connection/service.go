@@ -16,6 +16,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/garamsh/garam-server/platform/internal/operator"
+	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
@@ -114,6 +115,20 @@ type Token struct {
 // Providers answers the apps the deployment offers, by id.
 func (s *Service) Providers() []Provider { return s.ordered }
 
+// SlackApp answers garam's own Slack app, and where Slack sends a member
+// back to who links their account, or false where the deployment has none.
+func (s *Service) SlackApp() (app Provider, linkURL string, ok bool) {
+	for _, p := range s.ordered {
+		if p.SlackApp != nil {
+			return p, Providers{RedirectURL: s.redirect}.SlackLinkURL(), true
+		}
+	}
+	return Provider{}, "", false
+}
+
+// OfSlackApp reports whether the provider is garam's own Slack app.
+func (s *Service) OfSlackApp(provider string) bool { return s.providers[provider].SlackApp != nil }
+
 func (s *Service) configured() error {
 	if s.sealer == nil {
 		return ErrNotConfigured
@@ -135,7 +150,7 @@ func (s *Service) Start(ctx context.Context, org, user grn.GRN, name, providerID
 	if !ok {
 		return "", ErrProvider
 	}
-	if !validScopes(scopes) {
+	if !validScopes(scopes) || p.SlackApp != nil && len(scopes) > 0 {
 		return "", ErrScopes
 	}
 	if len(scopes) == 0 {
@@ -147,6 +162,11 @@ func (s *Service) Start(ctx context.Context, org, user grn.GRN, name, providerID
 		return "", ErrProviderMismatch
 	case err != nil && !errors.Is(err, ErrNotFound):
 		return "", err
+	}
+	if p.SlackApp != nil {
+		if err := s.alone(ctx, org, name, p); err != nil {
+			return "", err
+		}
 	}
 	c := client{id: p.ClientID, secret: p.ClientSecret}
 	registered := p.ClientID == ""
@@ -175,6 +195,18 @@ func (s *Service) Start(ctx context.Context, org, user grn.GRN, name, providerID
 		return "", err
 	}
 	return authorizationURL(p, c, s.redirect, state, verifier, scopes)
+}
+
+// alone refuses name where the organization has p by another name.
+func (s *Service) alone(ctx context.Context, org grn.GRN, name string, p Provider) error {
+	held, err := s.store.List(ctx, org)
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(held, func(c Record) bool { return c.Provider == p.ID && c.Name != name }) {
+		return ErrSlackConnected
+	}
+	return nil
 }
 
 // Take spends the live flow state names that user started, answering
@@ -230,15 +262,11 @@ func (s *Service) Exchange(ctx context.Context, f Flow, state, code, iss string)
 }
 
 // Keep seals the tokens of an exchange and keeps the connection as
-// connected by its flow's user.
-func (s *Service) Keep(ctx context.Context, e Exchanged) (Record, error) {
+// connected by its flow's user. told are written with it where it
+// reaches more than the one it replaces did.
+func (s *Service) Keep(ctx context.Context, e Exchanged, told ...Told) (Record, error) {
 	f, p, c, t := e.flow, e.provider, e.client, e.tokens
-	scopes := f.Scopes
-	if t.Scope != "" {
-		scopes = strings.Fields(t.Scope)
-	}
-	r := Record{Org: f.Org, Name: f.Name, Provider: p.ID, Scopes: scopes, ConnectedBy: f.User.String(),
-		ConnectedAt: s.now(), Status: StatusConnected, Account: t.account, Called: p.MCP != nil}
+	r := s.made(e)
 	sealed := Sealed{ClientID: f.ClientID}
 	var err error
 	if err := s.sealTokens(ctx, f.Org, f.Name, t, &sealed); err != nil {
@@ -249,13 +277,73 @@ func (s *Service) Keep(ctx context.Context, e Exchanged) (Record, error) {
 			return Record{}, errorx.Wrap(err, "seal a connection", errorx.KindInternal)
 		}
 	}
-	if _, err := s.store.Connect(ctx, r, sealed); err != nil {
+	if _, err := s.store.Connect(ctx, r, sealed, told...); err != nil {
 		if closing(err) {
 			s.giveBack(ctx, p, c, r, t)
 		}
 		return Record{}, err
 	}
 	return r, nil
+}
+
+// Stands asks Slack whether the token of kept is good still, and ends kept
+// where it is not. The app may have been removed, or the token revoked with
+// another connection's, between the exchange and the keeping of it, and the
+// event that says so came before there was a connection to end. It asks no
+// other provider. Where Slack does not answer, kept stands.
+func (s *Service) Stands(ctx context.Context, e Exchanged, kept Record) error {
+	if e.provider.SlackApp == nil {
+		return nil
+	}
+	ended, err := s.oauth.slackTokenEnded(ctx, e.provider, e.tokens.AccessToken)
+	if err != nil {
+		s.logger.WarnContext(ctx, "a new Slack connection was not asked about", slog.String("org", kept.Org.String()),
+			slog.String("connection", kept.Name), slog.String("error", err.Error()))
+		return nil
+	}
+	if !ended {
+		return nil
+	}
+	if err := s.store.EndInstallation(orgchange.ByGaram(context.WithoutCancel(ctx)), kept); err != nil {
+		return err
+	}
+	return ErrProviderRefused
+}
+
+// made is the record e's tokens are kept as.
+func (s *Service) made(e Exchanged) Record {
+	f, p, t := e.flow, e.provider, e.tokens
+	scopes := f.Scopes
+	if t.Scope != "" {
+		scopes = strings.Fields(t.Scope)
+	}
+	return Record{Org: f.Org, Name: f.Name, Provider: p.ID, Scopes: scopes, ConnectedBy: f.User.String(),
+		ConnectedAt: s.now(), Status: StatusConnected, Account: t.account, Called: p.Called(), Workspace: t.workspace}
+}
+
+// ReachedBots are the bots that have the connection e is to replace,
+// where what e holds reaches more: those whose configurers are told. It
+// is none for a connection that is new or reaches no further.
+func (s *Service) ReachedBots(ctx context.Context, e Exchanged) ([]grn.GRN, error) {
+	org, name := e.flow.Org, e.flow.Name
+	held, _, err := s.store.Get(ctx, org, name)
+	if errorx.IsKind(err, errorx.KindNotFound) {
+		return nil, nil
+	}
+	if err != nil || !ReachesMore(held, s.made(e)) {
+		return nil, err
+	}
+	given, err := s.store.GivenBots(ctx, org)
+	if err != nil {
+		return nil, err
+	}
+	var bots []grn.GRN
+	for _, g := range given[name] {
+		if Allows(held, g.Bot) {
+			bots = append(bots, g.Bot)
+		}
+	}
+	return bots, nil
 }
 
 // giveBack asks p to revoke the tokens of a connection refused because
@@ -273,9 +361,22 @@ func (s *Service) giveBack(ctx context.Context, p Provider, c client, r Record, 
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), revocationWithin)
 	defer cancel()
-	if err := s.oauth.revoke(ctx, p, c, token, hint); err != nil {
+	if err := s.ending(ctx, p, r, func(ctx context.Context) error { return s.oauth.revoke(ctx, p, c, token, hint) }); err != nil {
 		s.revocationFailed(ctx, p, r, err)
 	}
+}
+
+// ending runs revoke for r, which nothing keeps. A workspace has one
+// installation of garam's Slack app, so a token of it is revoked only
+// where no connection is of that workspace (ADR-0478 decision 1).
+func (s *Service) ending(ctx context.Context, p Provider, r Record, revoke func(ctx context.Context) error) error {
+	switch {
+	case p.SlackApp == nil:
+		return revoke(ctx)
+	case r.Workspace == nil:
+		return nil
+	}
+	return s.store.WhileUnbound(ctx, r.Workspace.ID, revoke)
 }
 
 // closing is whether a connection was refused since its organization, or
@@ -294,7 +395,11 @@ func (s *Service) Discard(ctx context.Context, e Exchanged, why error) {
 		return
 	}
 	ctx = context.WithoutCancel(ctx)
-	r := Record{Org: e.flow.Org, Name: e.flow.Name, Provider: e.provider.ID}
+	r := Record{Org: e.flow.Org, Name: e.flow.Name, Provider: e.provider.ID, Workspace: e.tokens.workspace}
+	if e.provider.SlackApp != nil {
+		s.giveBack(ctx, e.provider, e.client, r, e.tokens)
+		return
+	}
 	held, err := s.store.List(ctx, r.Org)
 	if err != nil {
 		s.revocationFailed(ctx, e.provider, r, err)
@@ -379,7 +484,7 @@ func (s *Service) askRevocation(ctx context.Context, r Record, sealed Sealed) {
 	if !ok || p.Revocation == "" || s.sealer == nil {
 		return
 	}
-	if err := s.revoke(ctx, p, r, sealed); err != nil {
+	if err := s.ending(ctx, p, r, func(ctx context.Context) error { return s.revoke(ctx, p, r, sealed) }); err != nil {
 		s.revocationFailed(ctx, p, r, err)
 	}
 }
@@ -438,22 +543,53 @@ func (s *Service) SetAllowList(ctx context.Context, org grn.GRN, name string, li
 // the issuing call has decided from the caller's credential that bot
 // is the one asking: ErrNotFound where the organization holds no such
 // connection, ErrNotAllowed where its allow list does not name bot,
-// and as AccessToken otherwise.
+// and as AccessToken otherwise. ErrNotAllowed too where bot was not
+// given the connection.
 func (s *Service) AccessTokenFor(ctx context.Context, org grn.GRN, name string, bot grn.GRN) (Token, error) {
 	r, _, err := s.store.Get(ctx, org, name)
 	if err != nil {
 		return Token{}, err
 	}
-	// The token of a service garam calls leaves it for that service
-	// alone, whatever the allow list says.
+	// The token garam uses itself leaves it for that service alone,
+	// whatever the allow list says.
 	// The row says so too, for this process's file may be an older one.
-	if p, ok := s.providers[r.Provider]; r.Called || ok && p.MCP != nil {
+	if p, ok := s.providers[r.Provider]; r.Called || ok && p.Called() {
 		return Token{}, ErrNotAllowed
 	}
 	if !Allows(r, bot) {
 		return Token{}, ErrNotAllowed
 	}
+	// The list says the bot may have it, and this row that it does.
+	given, err := s.store.Given(ctx, org, name, bot)
+	if err != nil {
+		return Token{}, err
+	}
+	if !given {
+		return Token{}, ErrNotAllowed
+	}
+	off, err := s.switchedOff(ctx, org, bot)
+	if err != nil {
+		return Token{}, err
+	}
+	if off {
+		return Token{}, ErrNotAllowed
+	}
 	return s.tokenFor(ctx, r, "")
+}
+
+// switchedOff reports whether bot is switched off (ADR-0368), and is
+// ErrNotConfigured where nothing reads the switches.
+func (s *Service) switchedOff(ctx context.Context, org, bot grn.GRN) (bool, error) {
+	if s.switches == nil {
+		return false, ErrNotConfigured
+	}
+	return s.switches.SwitchedOff(ctx, org, bot)
+}
+
+// SameServiceAs are the providers that are the service of provider by
+// another way.
+func (s *Service) SameServiceAs(provider string) []string {
+	return s.sameServiceAs(provider)
 }
 
 // Allows reports whether r's allow list lets bot use it.

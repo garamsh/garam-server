@@ -36,6 +36,7 @@ import (
 // column has a value of its own. NAME is the organization's and WORD what
 // all its words begin with, and nothing between the quotes is NULL.
 var companyRows = map[string]map[string]string{
+	"audit_connection_calls":  {"reads": "false"},
 	"audit_connection_tokens": {"outcome": "issued"},
 	"audit_credential_events": {
 		"credential": "bot_delegation", "action": "issue", "outcome": "issued", "reason": "", "serial": "7654321", "subject_grn": "grn:NAME/iam/bot/WORD-signs",
@@ -48,7 +49,7 @@ var companyRows = map[string]map[string]string{
 	"bot_declarations gone":   {"instance_grn": "grn:NAME/iam/instance/WORD", "tombstoned": "true", "object": "", "id": "WORD-declared-and-gone"},
 	"bot_looks":               {"grn": "grn:NAME/iam/bot/WORD-looks"},
 	"bot_seat_moves":          {"what": "made"},
-	"bot_seat_rights":         {"seat_grn": "grn:NAME/iam/seat/WORD", "kind": "role"},
+	"bot_seat_rights":         {"seat_grn": "grn:NAME/iam/seat/WORD", "kind": "role", "value": "ask"},
 	"bot_seat_roles":          {},
 	"bot_seat_teams":          {"seat_grn": "grn:NAME/iam/seat/WORD"},
 	"bot_seat_terms":          {"seat_grn": "grn:NAME/iam/seat/WORD"},
@@ -56,6 +57,7 @@ var companyRows = map[string]map[string]string{
 	"bot_switch_offs":         {"bot_grn": "grn:NAME/iam/bot/WORD-off"},
 	"bots":                    {"grn": "grn:NAME/iam/bot/WORD", "provisioning_state": "ready", "runtime_state": "connected"},
 	"connection_allowed_bots": {"name": "WORD", "bot_grn": "grn:NAME/iam/bot/WORD-let"},
+	"connection_bots":         {"name": "WORD", "bot_grn": "grn:NAME/iam/bot/WORD-given", "value": "ask"},
 	"connections":             {"name": "WORD", "status": "connected"},
 	"contact_intros":          {},
 	"email_domains":           {"state": "connected"},
@@ -68,8 +70,12 @@ var companyRows = map[string]map[string]string{
 	"plugin_references":       {},
 	"project_members":         {"project_grn": "grn:NAME/iam/project/WORD"},
 	"projects":                {"grn": "grn:NAME/iam/project/WORD"},
+	"slack_workspaces":        {"name": "WORD"},
 	"registered_bots":         {"grn": "grn:NAME/iam/bot/WORD-registered", "state": "ended", "isolation": "isolated"},
 }
+
+// onceInCompany are the tables that hold one row of an organization at most.
+var onceInCompany = []string{"org_services", "slack_workspaces"}
 
 func companyKinds() []string { return slices.Sorted(maps.Keys(companyRows)) }
 
@@ -207,6 +213,7 @@ var companyUnsaid = map[string]string{
 	"audit_bot_reach_changes.org_change_id": "org_changes has the row",
 	"audit_change_events.id":                "org_changes has the row",
 	"audit_change_events.org_change_id":     "org_changes has the row",
+	"audit_connection_calls.run_id":         "names nothing a person sees",
 	"audit_connection_events.id":            "org_changes has the row",
 	"audit_connection_events.org_change_id": "org_changes has the row",
 	"audit_skill_events.id":                 "org_changes has the row",
@@ -375,8 +382,14 @@ func says(file, v string) bool {
 		return true
 	}
 	at, err := time.Parse(time.RFC3339Nano, v)
-	return err == nil && strings.Contains(file, at.UTC().Format(time.RFC3339Nano))
+	// A time is written with the offset of the zone its writer is in.
+	return err == nil && slices.ContainsFunc(writtenTimes.FindAllString(file, -1), func(w string) bool {
+		written, err := time.Parse(time.RFC3339Nano, w)
+		return err == nil && written.Equal(at)
+	})
 }
+
+var writtenTimes = regexp.MustCompile(`\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)`)
 
 // seededWords are the texts erasingWorld.seed draws for a row.
 var seededWords = regexp.MustCompile(`\bx-[0-9a-f]{8}\b`)
@@ -438,7 +451,7 @@ func TestOrgExport_HasOneOfEachKindAndNothingElse(t *testing.T) {
 	store := memory.New()
 	export := e.prepare(t)
 	seedWhatIsOut(t, w, outside, columns)
-	e.serve(t, store, cli.CompanyParts(w.pool, w.store)...)
+	e.serve(t, store, cli.CompanyParts(w.pool, w.store, companyRules{w.org.String(): w.word, other.org.String(): other.word})...)
 	e.becomes(t, export.ID, orgexport.Ready)
 	unpacked := e.unpack(t, store, export.ID)
 	keepsCompanyForm(t, unpacked)
@@ -481,6 +494,10 @@ func TestOrgExport_HasOneOfEachKindAndNothingElse(t *testing.T) {
 			return !strings.HasPrefix(at, table+".") || len(mine[at]) == 0
 		}), "the test fills no row of %s", table)
 	}
+	for _, words := range companyRuleWords {
+		assert.Contains(t, file, w.word+words, "the file lacks what the policy service holds")
+	}
+	assert.Contains(t, file, "another-organization", "the file does not say that another organization's rule refused")
 	for _, words := range companyUntold {
 		assert.NotContains(t, file, w.word+words, "the file has what is left out")
 	}
@@ -574,11 +591,10 @@ func TestOrgExport_GoesOnPastEachPageOfRows(t *testing.T) {
 	execSQL(t, w.pool, `DELETE FROM tasks`)
 	w.word = "row"
 	for n, kind := range companyKinds() {
-		// An organization has one row for each service there is, and
-		// there is one.
-		if kind != "org_services" {
-			writeCompanyRows(t, w, kind, n, copies)
+		if slices.Contains(onceInCompany, kind) {
+			continue
 		}
+		writeCompanyRows(t, w, kind, n, copies)
 	}
 	execSQL(t, w.pool, `INSERT INTO cowork_nodes (id, org_grn, position, kind, author_grn, editor_grn, size, title, body)
 		SELECT gen_random_uuid(), $1, g, 'page', $2, $2, 1, 'row-cowork-nodes-title-' || g, 'row-cowork-nodes-body-' || g FROM generate_series(1, $3::int) AS g`,
@@ -593,7 +609,7 @@ func TestOrgExport_GoesOnPastEachPageOfRows(t *testing.T) {
 	e := exportWorldOf(t, w.registrationWorld)
 	store := memory.New()
 	export := e.prepare(t)
-	e.serve(t, store, cli.CompanyParts(w.pool, w.store)...)
+	e.serve(t, store, cli.CompanyParts(w.pool, w.store, companyRules{})...)
 	e.becomes(t, export.ID, orgexport.Ready)
 	found := map[string]map[string]bool{}
 	numbered := regexp.MustCompile(`\b(row-[a-z0-9-]*[a-z])-([0-9]+)\b`)

@@ -190,14 +190,16 @@ person** ([ADR-0309](./adr/0309-a-registered-bot-is-a-principal-of-its-organizat
 keeps an owner** ([ADR-0241](./adr/0241-an-organization-changes-its-members-by-role-change-removal-leave-and-ownership-transfer-and-always-keeps-an-owner.md)).
 `updateOrgMember`, `removeOrgMember`, `leaveOrg` and
 `transferOrgOwnership` ask the actions an administrator and an owner
-already hold: `iam:org.invite` for a member, `iam:org.delete`
+already hold: `iam:org.member-role`, `iam:org.member-suspend` or
+`iam:org.member-remove` for a member, `iam:org.delete`
 wherever an owner is granted, touched or handed the organization, and
 membership alone to leave. A role above member is granted or touched on
 `iam:org.update` besides, asked with the organization's permits left out
 ([ADR-0436](./adr/0436-a-role-above-member-is-granted-and-touched-on-a-roles-own-authority-never-on-a-permits.md)):
 inviting to one, giving one, and changing, suspending, resuming or
 removing whoever holds one, and adding a member to a team that holds an
-`admin` grant. So a permit of `iam:org.invite` reaches members alone. An invitation is asked about when it is made and not when
+`admin` grant. So a permit of an invitation or member action reaches members alone.
+An invitation is asked about when it is made and not when
 it is accepted. Removal takes the member's group and project
 rows of the org with the membership, in one transaction. The store locks
 the org row before it counts owners, so the last owner cannot be
@@ -257,7 +259,7 @@ through Amazon SNS, suppresses the address.
 one**
 ([ADR-0136](./adr/0136-a-pending-invitation-is-listed-by-an-id-that-admits-no-one-and-revoking-deletes-it.md)).
 The token is a bearer secret, so `listInvitations` answers each
-invitation neither spent nor expired by its `id`, on `iam:org.invite`,
+invitation neither spent nor expired by its `id`, on `iam:org.invitation-manage`,
 the action that issues it. Revoking deletes the row, matching only an
 unspent one of the organization in the path, so a token answers as
 unknown afterwards and a revocation and a use never both take effect.
@@ -295,7 +297,7 @@ entry is `ownerNotInTeam`, and its project entry `ownerNotInProject`,
 while its owner is not in that team or project, and every entry of a
 suspended member, or of a bot whose owner is suspended, is
 `suspended`. Adding a member to a
-team that holds a grant asks `iam:policy.attach` as well.
+team that holds a grant asks `iam:group.grant` as well.
 
 **A member whose account is being deleted is suspended until it is
 gone** ([users.md](./users.md) §Deleting an account). `resumeOrgMember`
@@ -638,11 +640,14 @@ table that has no line.
 for each and makes it in `serve api`, one at a time in a process, where
 the deployment has a store of objects. The routes answer
 `org_export_unconfigured` without one, and while `GARAM_ORG_EXPORTS` is
-not set, as it is until what the page says is true: that the permission
-rules and email are in the file, and that every owner and administrator
-is told ([deployment-needs.md](./deployment-needs.md)). The console then
-shows nothing of it. Its page is "Company data" in an organization's
-settings, for an owner alone ([web-app.md](./web-app.md)).
+not set, as it is until what the page says is true: that email is in the
+file, and that every owner and administrator is told
+([deployment-needs.md](./deployment-needs.md)). Each version of a rule in
+the file says under `dividedActions` whether it was stored since the
+actions were divided, which is how its text is read
+([authz.md](./authz.md)).
+The console then shows nothing of it. Its page is "Company data" in an
+organization's settings, for an owner alone ([web-app.md](./web-app.md)).
 
 - **Preparing and downloading are an owner's in person.** `ownersSession`
   (`platform/internal/api/org_export.go`) takes a browser's session alone,
@@ -677,9 +682,20 @@ How the file is made:
   is in `orgexport`'s own store. A test fills an organization with a value
   in every column of every `in` table and looks for each in the file, and
   for none of what is out or of another organization.
-- **Two parts are not in it yet**: email, which comes with its tables
-  (ADR-0476), and the permission rules and records the policy service
-  keeps, which need an operation of its own.
+- **The policy service's part is asked for by two operations of its
+  own**, `ExportPolicies` and `ExportAuditRecords`, which the platform
+  alone may call ([audit.md](./audit.md)). `policyrelay.Export` writes
+  `organization/rules.json`, each rule with all of its versions whoever
+  wrote it, and `records/rules-and-refusals.jsonl`. A record there has the
+  shape of `listAccessLog`'s line with three fields beside it: `service`,
+  which asked or wrote, `rules`, by which something was refused, and
+  `partOfChange`, the line of `records/changes.jsonl` a write was part
+  of, as the log shows that change alone. A guardrail of another
+  organization, which decides on what its member asks here, is
+  `another-organization`, and a message that was refused does not say
+  whom it was to. The refusals of a day that were counted and not kept are
+  one line, `refusals-not-kept`.
+- **Email is not in it yet**: it comes with its tables (ADR-0476).
 - The file is a ZIP that a person opens and a program reads. A page is
   Markdown, with `.page.json` beside it for its values and
   `.comments.json` for its comments, and a folder of its name holds what
@@ -694,8 +710,8 @@ How the file is made:
   store twice.
 - What does not open under a key that did is left out, counted, and named
   by kind and ID in `org_export_passed` and in `manifest.json`. A key, a
-  store or a database out of reach is waited for, and after three tries
-  the file has failed.
+  store, a database or the policy service out of reach is waited for, and
+  after three tries the file has failed.
 - An organization has one file, for 3 days. It goes at once where another
   is ready, where it is deleted, and where who asked is no active owner
   any more. Its key goes in that transaction.
@@ -975,7 +991,7 @@ page nothing narrows, and that what a page says is sealed
   ([ADR-0470](./adr/0470-a-task-keeps-a-row-for-each-change-that-says-who-made-it-when-and-to-which-parts-and-no-word-of-it.md)).
 - **An organization turns Cowork off and on** (ADR-0467 decision 14,
   garam ADR-0475 decision 16). `org_services` keeps who changed it and
-  when, and one nobody changed is on. `iam:org.update` changes it by
+  when, and one nobody changed is on. `iam:org.edit` changes it by
   `PUT /v1/orgs/{org}/services`, which the organization's changes record
   and which is refused until its tasks are moved. While it is off every
   operation of the organization's Cowork answers 403 `service.off`, a
@@ -998,6 +1014,21 @@ page nothing narrows, and that what a page says is sealed
   answered; one nobody wrote the turn of gets `hidden` for it, counted
   by link in `Garam-Outside-Left-Out`, as a preview stands for the link
   asked and none is left out of the answer.
+- **A task names only what its writer may read** (garam ADR-0475
+  decision 14). `createTask` and `linkTask` take a link to a page of the
+  organization its writer may read, with the scope to read pages where
+  the token names scopes, or to a task they are in. One they may not
+  read and one that is not there answer the same 404, a service that
+  does not answer is 503, and a page while Cowork is off 403
+  `service.off`. A copy of a personal page is no link of an
+  organization's task. A locator is a kind of place and its ID and is
+  not looked up. Taking a link off checks nothing, and a link the task
+  has, said again by who writes it, is answered as it is. An origin
+  names a message or a mail of the writer's own, which is checked and
+  never read into the task, or a page or a part of one they may read.
+  Making, linking and giving a task answer `unshared`: the linked pages
+  its assignee may not read, each with whether the writer may share it,
+  of those the writer reads.
 - A page's and a canvas's content is also Yjs state, kept beside the
   node and folded after 500 updates or ten minutes without one, the
   updates kept; the body stays its text. People
@@ -1159,6 +1190,23 @@ page nothing narrows, and that what a page says is sealed
   page; it mails nobody and wakes no bot
   ([ADR-0383](./adr/0383-a-conversation-is-held-to-the-first-and-last-character-of-its-words-its-place-is-sealed-in-its-first-comments-row-and-a-comment-asks-who-reads-before-it-is-written.md),
   `platform/migrations/000188_cowork_comments.up.sql`).
+
+**A task of the base given to its assignee's own bot** (ADR-0467
+decision 16, garam ADR-0475 decision 18). `giveTaskToMyBot` and
+`takeTaskFromMyBot` take the assignee's own session, and an errand is a
+row of `task_errands`, one live on a task and 50 for a person. The
+routes under `/v1/me/errands` serve it beside a page's errand, and its
+run reads the task, its comments and moves, and moves and comments on it
+as its bot, by the errand's closed list. An errand whose owner reads
+the organization's tasks no more ends as `unreadable`: at its run's next
+request, as they try to take it back or act on it, and as they give
+another past the 50. Its bot asks its owner and hands back, and the
+owner answers. What a run writes bears the mark of outside words (garam
+ADR-0481 decision 17) unless its PC said at the take that none are in
+it, no later word of the run raised that, and nothing of the task bears
+the mark. Not yet: reading or writing a page under it, so a run of it is
+refused each. What was read and let have stays the Cowork's
+([ADR-0492](./adr/0492-the-errands-read-and-let-rows-lose-their-two-foreign-keys-with-the-tasks-errands-and-triggers-hold-what-the-keys-held.md)).
 
 **A task given to its assignee's own bot**
 ([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)
@@ -1371,7 +1419,7 @@ internet or the hosts it lists alone
 
 - `botInternet` is `open`, the default, or `listed`, and `botHosts`
   holds at most 64 DNS names. Both are read with the organization and
-  set on it under `iam:org.update`. Each change is a row of
+  set on it under `iam:org.edit`. Each change is a row of
   `org_changes` with who made it ([audit.md](./audit.md)). The console has no screen for them
   yet.
 - The setting is laid over a declaration as it is handed to a

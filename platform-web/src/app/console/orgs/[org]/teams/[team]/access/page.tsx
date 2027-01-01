@@ -47,7 +47,7 @@ export default async function TeamAccessPage({ params }: Params) {
       {
         key: "give",
         label: t("teams.access.give"),
-        check: { action: "iam:policy.attach" },
+        check: { action: "iam:group.grant" },
       },
     ]),
   ]);

@@ -43,6 +43,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/seat"
 	"github.com/garamsh/garam-server/platform/internal/skill"
+	"github.com/garamsh/garam-server/platform/internal/slackapp"
 	"github.com/garamsh/garam-server/platform/internal/task"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -282,7 +283,12 @@ type Server struct {
 	apps *appStores
 	// connections keeps an organization's app connections (ADR 0342);
 	// nil answers their routes unavailable.
-	connections *connection.Service
+	connections     *connection.Service
+	connectionAsks  *connection.Asks
+	connectionCalls *connection.Calls
+	// slackLinks links members to their accounts in Slack (ADR-0478); nil
+	// is a garam with no Slack app.
+	slackLinks *slackapp.Links
 	// liveCalls sends a workspace call on a bot's live channel (ADR
 	// 0347); nil answers the workspace routes 503 bot_not_connected.
 	liveCalls preview.Sender

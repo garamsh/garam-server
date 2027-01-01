@@ -191,11 +191,17 @@ DELETE FROM org_export_object_deletions WHERE object_id = ANY(@object_ids::uuid[
 -- What an organization's own file has of its connections, a page at a
 -- time: each row as the JSON it is there. Programs read these names
 -- (orgexport.FormatVersion).
--- No secret, and no client's ID, is among them.
+-- No secret, and no client's ID, is among them. `bots` are those the
+-- connection is allowed to and `given` those that have it.
 -- name: ExportConnections :many
 SELECT c.name AS key, json_build_object('name', c.name, 'provider', c.provider, 'scopes', c.scopes, 'account', c.account, 'connectedBy', c.connected_by,
     'connectedAt', c.connected_at, 'status', c.status, 'allBots', c.allow_all_bots, 'createdAt', c.created_at, 'updatedAt', c.updated_at,
-    'bots', ARRAY(SELECT b.bot_grn FROM connection_allowed_bots b WHERE b.org_grn = c.org_grn AND b.name = c.name ORDER BY b.bot_grn)) AS value
+    'bots', ARRAY(SELECT b.bot_grn FROM connection_allowed_bots b WHERE b.org_grn = c.org_grn AND b.name = c.name ORDER BY b.bot_grn),
+    'slackWorkspace', (SELECT json_build_object('id', w.team_id, 'botUser', w.bot_user, 'installedAt', w.installed_at)
+        FROM slack_workspaces w WHERE w.org_grn = c.org_grn AND w.name = c.name),
+    'given', (SELECT coalesce(json_agg(json_strip_nulls(json_build_object('bot', g.bot_grn, 'value', g.value, 'setBy', g.set_by,
+            'setAt', g.set_at)) ORDER BY g.bot_grn), '[]'::json)
+        FROM connection_bots g WHERE g.org_grn = c.org_grn AND g.name = c.name)) AS value
 FROM connections c
 WHERE c.org_grn = @org_grn AND c.name > @after::text
 ORDER BY c.name LIMIT @most;

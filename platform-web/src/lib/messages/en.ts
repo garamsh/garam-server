@@ -19,6 +19,7 @@ import { botPluginsEn } from "./bot-plugins.en";
 import { botPortsEn } from "./bot-ports.en";
 import { botScreenEn } from "./bot-screen.en";
 import { connectionsEn } from "./connections.en";
+import { slackLinkEn } from "./slack-link.en";
 import { orgBotsEn } from "./org-bots.en";
 import { modelRoutesEn } from "./model-routes.en";
 import { consoleEn } from "./console.en";
@@ -59,6 +60,7 @@ export const en = {
   ...botScreenEn,
   ...botModelUsageEn,
   ...connectionsEn,
+  ...slackLinkEn,
   ...orgBotsEn,
   ...modelRoutesEn,
   ...orgsEn,

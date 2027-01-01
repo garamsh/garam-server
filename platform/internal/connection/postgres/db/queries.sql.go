@@ -11,6 +11,161 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addCall = `-- name: AddCall :one
+INSERT INTO connection_calls (id, org_grn, bot_grn, connection, provider, connection_number, tool, run_id,
+    turn_id, request_id, askers, was_asked, state, handovers, digest, asked, key_version, handed_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+    $9, $10, $11, $12, $13::text, $14, $15, $16, $17,
+    CASE WHEN $13::text = 'handing' THEN now() END)
+RETURNING asked_at
+`
+
+type AddCallParams struct {
+	ID               pgtype.UUID
+	OrgGrn           string
+	BotGrn           string
+	Connection       string
+	Provider         string
+	ConnectionNumber int64
+	Tool             string
+	RunID            pgtype.UUID
+	TurnID           pgtype.UUID
+	RequestID        pgtype.UUID
+	Askers           []string
+	WasAsked         bool
+	State            string
+	Handovers        int32
+	Digest           string
+	Asked            []byte
+	KeyVersion       pgtype.Int4
+}
+
+func (q *Queries) AddCall(ctx context.Context, arg AddCallParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, addCall,
+		arg.ID,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.Connection,
+		arg.Provider,
+		arg.ConnectionNumber,
+		arg.Tool,
+		arg.RunID,
+		arg.TurnID,
+		arg.RequestID,
+		arg.Askers,
+		arg.WasAsked,
+		arg.State,
+		arg.Handovers,
+		arg.Digest,
+		arg.Asked,
+		arg.KeyVersion,
+	)
+	var asked_at pgtype.Timestamptz
+	err := row.Scan(&asked_at)
+	return asked_at, err
+}
+
+const addCallInboxRow = `-- name: AddCallInboxRow :exec
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
+VALUES ($1, $2, 'request', $3, 'call', $4)
+`
+
+type AddCallInboxRowParams struct {
+	OwnerGrn string
+	OrgGrn   string
+	Link     string
+	OfID     pgtype.UUID
+}
+
+func (q *Queries) AddCallInboxRow(ctx context.Context, arg AddCallInboxRowParams) error {
+	_, err := q.db.Exec(ctx, addCallInboxRow,
+		arg.OwnerGrn,
+		arg.OrgGrn,
+		arg.Link,
+		arg.OfID,
+	)
+	return err
+}
+
+const addConnectionNotice = `-- name: AddConnectionNotice :exec
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id, notice, subject)
+SELECT $1::text, $2::text, 'event', $3::text, 'connection_notice', gen_random_uuid(),
+    $4::text, $5::text
+WHERE EXISTS (SELECT 1 FROM cowork_parties p
+    WHERE p.org_grn = $2::text AND p.grn = $1::text AND p.active)
+`
+
+type AddConnectionNoticeParams struct {
+	OwnerGrn string
+	OrgGrn   string
+	Link     string
+	Notice   string
+	Subject  string
+}
+
+// A notice that a connection was made again, for one who is in the
+// organization.
+func (q *Queries) AddConnectionNotice(ctx context.Context, arg AddConnectionNoticeParams) error {
+	_, err := q.db.Exec(ctx, addConnectionNotice,
+		arg.OwnerGrn,
+		arg.OrgGrn,
+		arg.Link,
+		arg.Notice,
+		arg.Subject,
+	)
+	return err
+}
+
+const addReadRecord = `-- name: AddReadRecord :exec
+INSERT INTO audit_connection_calls
+    (call_id, org_grn, bot_grn, run_id, askers, connection, tool, reads, outcome, reason)
+VALUES ($1, $2, $3, $4,
+    ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = $4 ORDER BY a.who_grn),
+    $5, $6, true, $7, $8)
+`
+
+type AddReadRecordParams struct {
+	CallID     pgtype.UUID
+	OrgGrn     string
+	BotGrn     string
+	RunID      pgtype.UUID
+	Connection string
+	Tool       string
+	Outcome    string
+	Reason     pgtype.Text
+}
+
+func (q *Queries) AddReadRecord(ctx context.Context, arg AddReadRecordParams) error {
+	_, err := q.db.Exec(ctx, addReadRecord,
+		arg.CallID,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.RunID,
+		arg.Connection,
+		arg.Tool,
+		arg.Outcome,
+		arg.Reason,
+	)
+	return err
+}
+
+const botValue = `-- name: BotValue :one
+SELECT value FROM connection_bots WHERE org_grn = $1 AND name = $2 AND bot_grn = $3
+`
+
+type BotValueParams struct {
+	OrgGrn string
+	Name   string
+	BotGrn string
+}
+
+func (q *Queries) BotValue(ctx context.Context, arg BotValueParams) (string, error) {
+	row := q.db.QueryRow(ctx, botValue, arg.OrgGrn, arg.Name, arg.BotGrn)
+	var value string
+	err := row.Scan(&value)
+	return value, err
+}
+
 const boundLockWait = `-- name: BoundLockWait :exec
 SELECT set_config('lock_timeout', $1::text, true)
 `
@@ -18,6 +173,50 @@ SELECT set_config('lock_timeout', $1::text, true)
 func (q *Queries) BoundLockWait(ctx context.Context, wait string) error {
 	_, err := q.db.Exec(ctx, boundLockWait, wait)
 	return err
+}
+
+const callOfRequest = `-- name: CallOfRequest :one
+SELECT id, org_grn, bot_grn, connection, provider, connection_number, tool, run_id, turn_id, request_id, askers, was_asked, state, reason, revision, handovers, digest, answered_by, allowed_by, asked, answered, key_version, asked_at, handed_at, ended_at FROM connection_calls
+WHERE org_grn = $1 AND bot_grn = $2 AND request_id = $3
+`
+
+type CallOfRequestParams struct {
+	OrgGrn    string
+	BotGrn    string
+	RequestID pgtype.UUID
+}
+
+func (q *Queries) CallOfRequest(ctx context.Context, arg CallOfRequestParams) (ConnectionCall, error) {
+	row := q.db.QueryRow(ctx, callOfRequest, arg.OrgGrn, arg.BotGrn, arg.RequestID)
+	var i ConnectionCall
+	err := row.Scan(
+		&i.ID,
+		&i.OrgGrn,
+		&i.BotGrn,
+		&i.Connection,
+		&i.Provider,
+		&i.ConnectionNumber,
+		&i.Tool,
+		&i.RunID,
+		&i.TurnID,
+		&i.RequestID,
+		&i.Askers,
+		&i.WasAsked,
+		&i.State,
+		&i.Reason,
+		&i.Revision,
+		&i.Handovers,
+		&i.Digest,
+		&i.AnsweredBy,
+		&i.AllowedBy,
+		&i.Asked,
+		&i.Answered,
+		&i.KeyVersion,
+		&i.AskedAt,
+		&i.HandedAt,
+		&i.EndedAt,
+	)
+	return i, err
 }
 
 const claimConnectionTools = `-- name: ClaimConnectionTools :execrows
@@ -77,12 +276,63 @@ func (q *Queries) CountConnections(ctx context.Context, orgGrn string) (int64, e
 	return count, err
 }
 
+const countOpenAsks = `-- name: CountOpenAsks :one
+SELECT count(*) FROM connection_calls WHERE org_grn = $1 AND bot_grn = $2 AND state = 'waiting'
+`
+
+type CountOpenAsksParams struct {
+	OrgGrn string
+	BotGrn string
+}
+
+func (q *Queries) CountOpenAsks(ctx context.Context, arg CountOpenAsksParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countOpenAsks, arg.OrgGrn, arg.BotGrn)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const deleteBotConnection = `-- name: DeleteBotConnection :exec
+DELETE FROM connection_bots WHERE org_grn = $1 AND name = $2 AND bot_grn = $3
+`
+
+type DeleteBotConnectionParams struct {
+	OrgGrn string
+	Name   string
+	BotGrn string
+}
+
+func (q *Queries) DeleteBotConnection(ctx context.Context, arg DeleteBotConnectionParams) error {
+	_, err := q.db.Exec(ctx, deleteBotConnection, arg.OrgGrn, arg.Name, arg.BotGrn)
+	return err
+}
+
+const deleteBotsOffTheList = `-- name: DeleteBotsOffTheList :exec
+DELETE FROM connection_bots b
+WHERE b.org_grn = $1 AND b.name = $2 AND NOT b.bot_grn = ANY($3::text[])
+`
+
+type DeleteBotsOffTheListParams struct {
+	OrgGrn string
+	Name   string
+	Listed []string
+}
+
+// Takes the connection from the bots its list no longer has.
+func (q *Queries) DeleteBotsOffTheList(ctx context.Context, arg DeleteBotsOffTheListParams) error {
+	_, err := q.db.Exec(ctx, deleteBotsOffTheList, arg.OrgGrn, arg.Name, arg.Listed)
+	return err
+}
+
 const deleteConnection = `-- name: DeleteConnection :one
-DELETE FROM connections
-WHERE org_grn = $1 AND name = $2
-RETURNING org_grn, name, provider, scopes, connected_by, connected_at, status, client_id,
-    sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots,
-    account, number, called
+DELETE FROM connections c
+WHERE c.org_grn = $1 AND c.name = $2
+RETURNING c.org_grn, c.name, c.provider, c.scopes, c.connected_by, c.connected_at, c.status, c.client_id,
+    c.sealed_client_secret, c.sealed_access_token, c.access_expires_at, c.sealed_refresh_token, c.allow_all_bots,
+    c.account, c.number, c.called,
+    -- The workspace's row goes in the same statement, and is read as it was.
+    COALESCE((SELECT w.team_id FROM slack_workspaces w
+              WHERE w.org_grn = c.org_grn AND w.name = c.name), '')::text AS workspace
 `
 
 type DeleteConnectionParams struct {
@@ -107,6 +357,7 @@ type DeleteConnectionRow struct {
 	Account            pgtype.Text
 	Number             int32
 	Called             bool
+	Workspace          string
 }
 
 func (q *Queries) DeleteConnection(ctx context.Context, arg DeleteConnectionParams) (DeleteConnectionRow, error) {
@@ -129,6 +380,7 @@ func (q *Queries) DeleteConnection(ctx context.Context, arg DeleteConnectionPara
 		&i.Account,
 		&i.Number,
 		&i.Called,
+		&i.Workspace,
 	)
 	return i, err
 }
@@ -175,6 +427,103 @@ WHERE org_grn = $1 AND expires_at <= now()
 func (q *Queries) DeleteLapsedConnectionFlows(ctx context.Context, orgGrn string) error {
 	_, err := q.db.Exec(ctx, deleteLapsedConnectionFlows, orgGrn)
 	return err
+}
+
+const getCall = `-- name: GetCall :one
+SELECT id, org_grn, bot_grn, connection, provider, connection_number, tool, run_id, turn_id, request_id, askers, was_asked, state, reason, revision, handovers, digest, answered_by, allowed_by, asked, answered, key_version, asked_at, handed_at, ended_at FROM connection_calls WHERE org_grn = $1 AND id = $2
+`
+
+type GetCallParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+func (q *Queries) GetCall(ctx context.Context, arg GetCallParams) (ConnectionCall, error) {
+	row := q.db.QueryRow(ctx, getCall, arg.OrgGrn, arg.ID)
+	var i ConnectionCall
+	err := row.Scan(
+		&i.ID,
+		&i.OrgGrn,
+		&i.BotGrn,
+		&i.Connection,
+		&i.Provider,
+		&i.ConnectionNumber,
+		&i.Tool,
+		&i.RunID,
+		&i.TurnID,
+		&i.RequestID,
+		&i.Askers,
+		&i.WasAsked,
+		&i.State,
+		&i.Reason,
+		&i.Revision,
+		&i.Handovers,
+		&i.Digest,
+		&i.AnsweredBy,
+		&i.AllowedBy,
+		&i.Asked,
+		&i.Answered,
+		&i.KeyVersion,
+		&i.AskedAt,
+		&i.HandedAt,
+		&i.EndedAt,
+	)
+	return i, err
+}
+
+const getCalls = `-- name: GetCalls :many
+SELECT id, org_grn, bot_grn, connection, provider, connection_number, tool, run_id, turn_id, request_id, askers, was_asked, state, reason, revision, handovers, digest, answered_by, allowed_by, asked, answered, key_version, asked_at, handed_at, ended_at FROM connection_calls WHERE org_grn = $1 AND id = ANY($2::uuid[])
+`
+
+type GetCallsParams struct {
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+func (q *Queries) GetCalls(ctx context.Context, arg GetCallsParams) ([]ConnectionCall, error) {
+	rows, err := q.db.Query(ctx, getCalls, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ConnectionCall
+	for rows.Next() {
+		var i ConnectionCall
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgGrn,
+			&i.BotGrn,
+			&i.Connection,
+			&i.Provider,
+			&i.ConnectionNumber,
+			&i.Tool,
+			&i.RunID,
+			&i.TurnID,
+			&i.RequestID,
+			&i.Askers,
+			&i.WasAsked,
+			&i.State,
+			&i.Reason,
+			&i.Revision,
+			&i.Handovers,
+			&i.Digest,
+			&i.AnsweredBy,
+			&i.AllowedBy,
+			&i.Asked,
+			&i.Answered,
+			&i.KeyVersion,
+			&i.AskedAt,
+			&i.HandedAt,
+			&i.EndedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getConnection = `-- name: GetConnection :one
@@ -253,6 +602,23 @@ func (q *Queries) GetConnectionTools(ctx context.Context, arg GetConnectionTools
 	var i GetConnectionToolsRow
 	err := row.Scan(&i.Tools, &i.ReadAt)
 	return i, err
+}
+
+const getMemberNickname = `-- name: GetMemberNickname :one
+SELECT u.nickname FROM org_members m JOIN users u ON u.grn = m.user_grn
+WHERE m.org_grn = $1 AND m.user_grn = $2 AND m.suspended_at IS NULL
+`
+
+type GetMemberNicknameParams struct {
+	OrgGrn  string
+	UserGrn string
+}
+
+func (q *Queries) GetMemberNickname(ctx context.Context, arg GetMemberNicknameParams) (string, error) {
+	row := q.db.QueryRow(ctx, getMemberNickname, arg.OrgGrn, arg.UserGrn)
+	var nickname string
+	err := row.Scan(&nickname)
+	return nickname, err
 }
 
 const getTokenPlacement = `-- name: GetTokenPlacement :one
@@ -389,6 +755,322 @@ func (q *Queries) InsertConnectionTokenEvent(ctx context.Context, arg InsertConn
 	return err
 }
 
+const isBotGiven = `-- name: IsBotGiven :one
+SELECT EXISTS (SELECT 1 FROM connection_bots
+    WHERE org_grn = $1 AND name = $2 AND bot_grn = $3)
+`
+
+type IsBotGivenParams struct {
+	OrgGrn string
+	Name   string
+	BotGrn string
+}
+
+func (q *Queries) IsBotGiven(ctx context.Context, arg IsBotGivenParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isBotGiven, arg.OrgGrn, arg.Name, arg.BotGrn)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const listBotConnections = `-- name: ListBotConnections :many
+SELECT c.name, c.provider, c.status, c.account, c.called, b.value
+FROM connections c
+LEFT JOIN connection_bots b ON b.org_grn = c.org_grn AND b.name = c.name AND b.bot_grn = $1::text
+WHERE c.org_grn = $2
+  AND (c.allow_all_bots OR EXISTS (SELECT 1 FROM connection_allowed_bots a
+                                   WHERE a.org_grn = c.org_grn AND a.name = c.name AND a.bot_grn = $1::text))
+ORDER BY c.name
+`
+
+type ListBotConnectionsParams struct {
+	BotGrn string
+	OrgGrn string
+}
+
+type ListBotConnectionsRow struct {
+	Name     string
+	Provider string
+	Status   string
+	Account  pgtype.Text
+	Called   bool
+	Value    pgtype.Text
+}
+
+// The connections of a bot's organization whose list has the bot, and
+// what it was given of each, by name.
+func (q *Queries) ListBotConnections(ctx context.Context, arg ListBotConnectionsParams) ([]ListBotConnectionsRow, error) {
+	rows, err := q.db.Query(ctx, listBotConnections, arg.BotGrn, arg.OrgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListBotConnectionsRow
+	for rows.Next() {
+		var i ListBotConnectionsRow
+		if err := rows.Scan(
+			&i.Name,
+			&i.Provider,
+			&i.Status,
+			&i.Account,
+			&i.Called,
+			&i.Value,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCallCards = `-- name: ListCallCards :many
+SELECT c.id, t.message_id FROM connection_calls c
+JOIN bot_chat_turns t ON t.id = c.turn_id
+JOIN org_messages m ON m.id = t.message_id
+WHERE c.org_grn = $1 AND m.sender_grn = $2 AND c.was_asked
+    AND ($3::text = '' OR c.bot_grn = $3::text)
+    AND (NOT $4::boolean
+        OR (c.state IN ('waiting', 'handing', 'failed', 'unclear') AND c.ended_at IS NULL))
+    AND ($5::timestamptz IS NULL
+        OR (c.asked_at, c.id::text) < ($5::timestamptz, $6::text))
+ORDER BY c.asked_at DESC, c.id DESC
+LIMIT $7
+`
+
+type ListCallCardsParams struct {
+	OrgGrn    string
+	PersonGrn string
+	BotGrn    string
+	OpenOnly  bool
+	BeforeAt  pgtype.Timestamptz
+	BeforeID  string
+	Most      int32
+}
+
+type ListCallCardsRow struct {
+	ID        pgtype.UUID
+	MessageID pgtype.UUID
+}
+
+// The asked calls of one person's chats, the latest first: those of the
+// chat with one bot, or of all where bot_grn is empty.
+func (q *Queries) ListCallCards(ctx context.Context, arg ListCallCardsParams) ([]ListCallCardsRow, error) {
+	rows, err := q.db.Query(ctx, listCallCards,
+		arg.OrgGrn,
+		arg.PersonGrn,
+		arg.BotGrn,
+		arg.OpenOnly,
+		arg.BeforeAt,
+		arg.BeforeID,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCallCardsRow
+	for rows.Next() {
+		var i ListCallCardsRow
+		if err := rows.Scan(&i.ID, &i.MessageID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCallInboxLatest = `-- name: ListCallInboxLatest :many
+WITH mine AS (
+    SELECT i.id, i.of_id, i.of_type, i.notice, i.subject, i.at, i.read_at, i.done_at, i.later,
+        i.link AS bot_grn,
+        EXISTS (SELECT 1 FROM bots b WHERE b.org_grn = i.org_grn AND b.grn = i.link
+            UNION ALL SELECT 1 FROM placed_bots b WHERE b.org_grn = i.org_grn AND b.grn = i.link
+            UNION ALL SELECT 1 FROM registered_bots b
+                WHERE b.org_grn = i.org_grn AND b.grn = i.link AND b.state = 'active') AS bot_there
+    FROM inbox_rows i
+    WHERE i.owner_grn = $1 AND i.org_grn = $2 AND i.of_type IN ('call', 'connection_notice')
+        AND (i.done_at IS NOT NULL) = $3::boolean AND (NOT $4::boolean OR i.read_at IS NULL)
+), listed AS (
+    SELECT newest.bot_grn FROM (
+        SELECT DISTINCT ON (mine.bot_grn) mine.bot_grn, mine.at, mine.id FROM mine
+        ORDER BY mine.bot_grn, mine.at DESC, mine.id
+    ) newest
+    WHERE $5::timestamptz IS NULL OR newest.at < $5::timestamptz
+        OR (newest.at = $5::timestamptz AND newest.id > $6::uuid)
+    ORDER BY newest.at DESC, newest.id
+    LIMIT $7
+)
+SELECT ranked.id, ranked.of_id, ranked.of_type, ranked.notice, ranked.subject, ranked.at, ranked.read_at,
+    ranked.done_at, ranked.later, ranked.bot_grn, ranked.bot_there
+FROM (
+    SELECT mine.id, mine.of_id, mine.of_type, mine.notice, mine.subject, mine.at, mine.read_at, mine.done_at, mine.later, mine.bot_grn, mine.bot_there, row_number() OVER (PARTITION BY mine.bot_grn ORDER BY mine.at DESC, mine.id) AS nth
+    FROM mine JOIN listed ON listed.bot_grn = mine.bot_grn
+) ranked
+WHERE ranked.nth <= $8::bigint
+ORDER BY ranked.at DESC, ranked.id
+`
+
+type ListCallInboxLatestParams struct {
+	Who     string
+	OrgGrn  string
+	Done    bool
+	Unread  bool
+	AfterAt pgtype.Timestamptz
+	AfterID pgtype.UUID
+	Most    int32
+	PerBot  int64
+}
+
+type ListCallInboxLatestRow struct {
+	ID       pgtype.UUID
+	OfID     pgtype.UUID
+	OfType   string
+	Notice   pgtype.Text
+	Subject  pgtype.Text
+	At       pgtype.Timestamptz
+	ReadAt   pgtype.Timestamptz
+	DoneAt   pgtype.Timestamptz
+	Later    pgtype.Timestamptz
+	BotGrn   string
+	BotThere bool
+}
+
+// The latest per_bot rows of each of the bots one has such rows of, the
+// bot of the newest row first, from after the place given, which is that
+// of a bot's newest row.
+func (q *Queries) ListCallInboxLatest(ctx context.Context, arg ListCallInboxLatestParams) ([]ListCallInboxLatestRow, error) {
+	rows, err := q.db.Query(ctx, listCallInboxLatest,
+		arg.Who,
+		arg.OrgGrn,
+		arg.Done,
+		arg.Unread,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.Most,
+		arg.PerBot,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCallInboxLatestRow
+	for rows.Next() {
+		var i ListCallInboxLatestRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OfID,
+			&i.OfType,
+			&i.Notice,
+			&i.Subject,
+			&i.At,
+			&i.ReadAt,
+			&i.DoneAt,
+			&i.Later,
+			&i.BotGrn,
+			&i.BotThere,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCallInboxOfBot = `-- name: ListCallInboxOfBot :many
+SELECT i.id, i.of_id, i.of_type, i.notice, i.subject, i.at, i.read_at, i.done_at, i.later,
+        i.link AS bot_grn,
+        EXISTS (SELECT 1 FROM bots b WHERE b.org_grn = i.org_grn AND b.grn = i.link
+            UNION ALL SELECT 1 FROM placed_bots b WHERE b.org_grn = i.org_grn AND b.grn = i.link
+            UNION ALL SELECT 1 FROM registered_bots b
+                WHERE b.org_grn = i.org_grn AND b.grn = i.link AND b.state = 'active') AS bot_there
+FROM inbox_rows i
+WHERE i.owner_grn = $1 AND i.org_grn = $2 AND i.of_type IN ('call', 'connection_notice')
+    AND i.link = $3
+    AND (i.done_at IS NOT NULL) = $4::boolean AND (NOT $5::boolean OR i.read_at IS NULL)
+    AND ($6::timestamptz IS NULL OR i.at < $6::timestamptz
+        OR (i.at = $6::timestamptz AND i.id > $7::uuid))
+ORDER BY i.at DESC, i.id
+LIMIT $8
+`
+
+type ListCallInboxOfBotParams struct {
+	Who     string
+	OrgGrn  string
+	BotGrn  string
+	Done    bool
+	Unread  bool
+	AfterAt pgtype.Timestamptz
+	AfterID pgtype.UUID
+	Most    int32
+}
+
+type ListCallInboxOfBotRow struct {
+	ID       pgtype.UUID
+	OfID     pgtype.UUID
+	OfType   string
+	Notice   pgtype.Text
+	Subject  pgtype.Text
+	At       pgtype.Timestamptz
+	ReadAt   pgtype.Timestamptz
+	DoneAt   pgtype.Timestamptz
+	Later    pgtype.Timestamptz
+	BotGrn   string
+	BotThere bool
+}
+
+// One's rows of the calls of one bot and of the notices of it, the
+// newest first, from after the place given. The link of each is the
+// bot.
+func (q *Queries) ListCallInboxOfBot(ctx context.Context, arg ListCallInboxOfBotParams) ([]ListCallInboxOfBotRow, error) {
+	rows, err := q.db.Query(ctx, listCallInboxOfBot,
+		arg.Who,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.Done,
+		arg.Unread,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCallInboxOfBotRow
+	for rows.Next() {
+		var i ListCallInboxOfBotRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OfID,
+			&i.OfType,
+			&i.Notice,
+			&i.Subject,
+			&i.At,
+			&i.ReadAt,
+			&i.DoneAt,
+			&i.Later,
+			&i.BotGrn,
+			&i.BotThere,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listConnectionAllowedBots = `-- name: ListConnectionAllowedBots :many
 SELECT a.name, a.bot_grn
 FROM connection_allowed_bots a
@@ -430,12 +1112,15 @@ func (q *Queries) ListConnectionAllowedBots(ctx context.Context, orgGrn string) 
 }
 
 const listConnectionForms = `-- name: ListConnectionForms :many
-SELECT DISTINCT provider, called FROM connections
+SELECT DISTINCT c.provider, c.called, (w.team_id IS NOT NULL)::boolean AS slack_app
+FROM connections c
+LEFT JOIN slack_workspaces w ON w.org_grn = c.org_grn AND w.name = c.name
 `
 
 type ListConnectionFormsRow struct {
 	Provider string
 	Called   bool
+	SlackApp bool
 }
 
 func (q *Queries) ListConnectionForms(ctx context.Context) ([]ListConnectionFormsRow, error) {
@@ -447,7 +1132,7 @@ func (q *Queries) ListConnectionForms(ctx context.Context) ([]ListConnectionForm
 	var items []ListConnectionFormsRow
 	for rows.Next() {
 		var i ListConnectionFormsRow
-		if err := rows.Scan(&i.Provider, &i.Called); err != nil {
+		if err := rows.Scan(&i.Provider, &i.Called, &i.SlackApp); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -509,6 +1194,157 @@ func (q *Queries) ListConnections(ctx context.Context, orgGrn string) ([]ListCon
 	return items, nil
 }
 
+const listGivenBots = `-- name: ListGivenBots :many
+SELECT g.name, g.bot_grn, g.value
+FROM connection_bots g
+WHERE g.org_grn = $1
+  AND (EXISTS (SELECT 1 FROM bots b WHERE b.grn = g.bot_grn AND b.org_grn = g.org_grn)
+       OR EXISTS (SELECT 1 FROM placed_bots p
+                  WHERE p.grn = g.bot_grn AND p.id = grn_id(g.bot_grn) AND p.org_grn = g.org_grn)
+       OR EXISTS (SELECT 1 FROM registered_bots r
+                  WHERE r.grn = g.bot_grn AND r.org_grn = g.org_grn AND r.state = 'active'))
+ORDER BY g.name, g.bot_grn
+`
+
+type ListGivenBotsRow struct {
+	Name   string
+	BotGrn string
+	Value  string
+}
+
+// Every bot given a connection of the organization, of those a bots
+// row, a live Bot declaration or an active registration still holds.
+func (q *Queries) ListGivenBots(ctx context.Context, orgGrn string) ([]ListGivenBotsRow, error) {
+	rows, err := q.db.Query(ctx, listGivenBots, orgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListGivenBotsRow
+	for rows.Next() {
+		var i ListGivenBotsRow
+		if err := rows.Scan(&i.Name, &i.BotGrn, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOpenCallRows = `-- name: ListOpenCallRows :many
+SELECT i.id, i.done_at, i.later, c.bot_grn FROM inbox_rows i
+JOIN connection_calls c ON c.org_grn = i.org_grn AND c.id = i.of_id
+WHERE i.owner_grn = $1 AND i.org_grn = $2 AND i.of_type = 'call'
+    AND c.was_asked AND c.state IN ('waiting', 'failed', 'unclear') AND c.ended_at IS NULL
+`
+
+type ListOpenCallRowsParams struct {
+	Who    string
+	OrgGrn string
+}
+
+type ListOpenCallRowsRow struct {
+	ID     pgtype.UUID
+	DoneAt pgtype.Timestamptz
+	Later  pgtype.Timestamptz
+	BotGrn string
+}
+
+// One's rows of the calls that offer a press.
+func (q *Queries) ListOpenCallRows(ctx context.Context, arg ListOpenCallRowsParams) ([]ListOpenCallRowsRow, error) {
+	rows, err := q.db.Query(ctx, listOpenCallRows, arg.Who, arg.OrgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOpenCallRowsRow
+	for rows.Next() {
+		var i ListOpenCallRowsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DoneAt,
+			&i.Later,
+			&i.BotGrn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRunAskers = `-- name: ListRunAskers :many
+SELECT who_grn FROM bot_run_askers WHERE run_id = $1 ORDER BY who_grn
+`
+
+func (q *Queries) ListRunAskers(ctx context.Context, runID pgtype.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, listRunAskers, runID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var who_grn string
+		if err := rows.Scan(&who_grn); err != nil {
+			return nil, err
+		}
+		items = append(items, who_grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockActiveMember = `-- name: LockActiveMember :one
+SELECT u.nickname FROM org_members m JOIN users u ON u.grn = m.user_grn
+WHERE m.org_grn = $1 AND m.user_grn = $2 AND m.suspended_at IS NULL
+FOR SHARE OF m
+`
+
+type LockActiveMemberParams struct {
+	OrgGrn  string
+	UserGrn string
+}
+
+// An active member, held until the transaction ends so that a
+// suspension or removal waits for what names them.
+func (q *Queries) LockActiveMember(ctx context.Context, arg LockActiveMemberParams) (string, error) {
+	row := q.db.QueryRow(ctx, lockActiveMember, arg.OrgGrn, arg.UserGrn)
+	var nickname string
+	err := row.Scan(&nickname)
+	return nickname, err
+}
+
+const lockAsksOf = `-- name: LockAsksOf :exec
+SELECT pg_advisory_xact_lock(hashtextextended('connection_calls ' || $1::text, 0))
+`
+
+// Held until the transaction ends, so that the asks of a bot are counted
+// one at a time.
+func (q *Queries) LockAsksOf(ctx context.Context, botGrn string) error {
+	_, err := q.db.Exec(ctx, lockAsksOf, botGrn)
+	return err
+}
+
+const lockBotConnections = `-- name: LockBotConnections :exec
+SELECT pg_advisory_xact_lock(hashtextextended('connection_bots ' || $1::text, 0))
+`
+
+// Held until the transaction ends, so that two connections of one
+// service are not given to a bot at once.
+func (q *Queries) LockBotConnections(ctx context.Context, botGrn string) error {
+	_, err := q.db.Exec(ctx, lockBotConnections, botGrn)
+	return err
+}
+
 const lockConnection = `-- name: LockConnection :one
 SELECT org_grn, name, provider, scopes, connected_by, connected_at, status, client_id,
     sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots,
@@ -566,6 +1402,25 @@ func (q *Queries) LockConnection(ctx context.Context, arg LockConnectionParams) 
 	return i, err
 }
 
+const lockGift = `-- name: LockGift :one
+SELECT value FROM connection_bots WHERE org_grn = $1 AND name = $2 AND bot_grn = $3
+FOR SHARE
+`
+
+type LockGiftParams struct {
+	OrgGrn string
+	Name   string
+	BotGrn string
+}
+
+// The bot's gift, held so that it is not taken while a call is written.
+func (q *Queries) LockGift(ctx context.Context, arg LockGiftParams) (string, error) {
+	row := q.db.QueryRow(ctx, lockGift, arg.OrgGrn, arg.Name, arg.BotGrn)
+	var value string
+	err := row.Scan(&value)
+	return value, err
+}
+
 const lockOrgsWithConnections = `-- name: LockOrgsWithConnections :exec
 SELECT pg_advisory_xact_lock(hashtextextended(o.org_grn, 0))
 FROM (SELECT DISTINCT org_grn FROM connections ORDER BY org_grn) o
@@ -576,6 +1431,32 @@ FROM (SELECT DISTINCT org_grn FROM connections ORDER BY org_grn) o
 func (q *Queries) LockOrgsWithConnections(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, lockOrgsWithConnections)
 	return err
+}
+
+const lockRunOfCall = `-- name: LockRunOfCall :one
+SELECT turn_id, (stop_at IS NOT NULL OR ended_at IS NOT NULL)::boolean AS over FROM bot_runs
+WHERE id = $1 AND org_grn = $2 AND bot_grn = $3
+FOR SHARE
+`
+
+type LockRunOfCallParams struct {
+	ID     pgtype.UUID
+	OrgGrn string
+	BotGrn string
+}
+
+type LockRunOfCallRow struct {
+	TurnID pgtype.UUID
+	Over   bool
+}
+
+// The run of a call, held so that it is not told to stop while its call
+// is written.
+func (q *Queries) LockRunOfCall(ctx context.Context, arg LockRunOfCallParams) (LockRunOfCallRow, error) {
+	row := q.db.QueryRow(ctx, lockRunOfCall, arg.ID, arg.OrgGrn, arg.BotGrn)
+	var i LockRunOfCallRow
+	err := row.Scan(&i.TurnID, &i.Over)
+	return i, err
 }
 
 const markConnectionReconnectNeeded = `-- name: MarkConnectionReconnectNeeded :exec
@@ -616,6 +1497,123 @@ func (q *Queries) OrgHoldsBot(ctx context.Context, arg OrgHoldsBotParams) (bool,
 	return held, err
 }
 
+const pressCall = `-- name: PressCall :execrows
+UPDATE connection_calls c SET state = $1::text, revision = c.revision + 1,
+    -- A press that gives no reason keeps what was not known.
+    reason = CASE WHEN $1::text IN ('denied', 'ended') THEN coalesce($2, c.reason) ELSE $2 END,
+    answered_by = $3::text,
+    allowed_by = CASE WHEN $1::text = 'handing' THEN $3::text ELSE c.allowed_by END,
+    handovers = c.handovers + CASE WHEN $1::text = 'handing' THEN 1 ELSE 0 END,
+    handed_at = CASE WHEN $1::text = 'handing' THEN now() ELSE c.handed_at END,
+    ended_at = CASE WHEN $1::text IN ('denied', 'canceled', 'ended') THEN now() END
+WHERE c.org_grn = $4 AND c.id = $5 AND c.revision = $6
+  AND ($1::text <> 'handing' OR EXISTS (SELECT 1 FROM connection_bots g
+      WHERE g.org_grn = c.org_grn AND g.name = c.connection AND g.bot_grn = c.bot_grn))
+`
+
+type PressCallParams struct {
+	State      string
+	Reason     pgtype.Text
+	AnsweredBy string
+	OrgGrn     string
+	ID         pgtype.UUID
+	Revision   int64
+}
+
+// A press moves the row it was shown and no other: the revision, and for
+// a handing over, the connection still given to the bot.
+func (q *Queries) PressCall(ctx context.Context, arg PressCallParams) (int64, error) {
+	result, err := q.db.Exec(ctx, pressCall,
+		arg.State,
+		arg.Reason,
+		arg.AnsweredBy,
+		arg.OrgGrn,
+		arg.ID,
+		arg.Revision,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const pressStanding = `-- name: PressStanding :one
+SELECT
+    EXISTS (SELECT 1 FROM bot_runs r WHERE r.id = $1 AND r.stop_at IS NOT NULL)::boolean AS stopped,
+    ($2::uuid IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM bot_chat_turns t WHERE t.id = $2::uuid))::boolean AS chat_gone,
+    (NOT EXISTS (SELECT 1 FROM cowork_parties p
+        WHERE p.org_grn = $3::text AND p.grn = $4::text AND p.active))::boolean AS bot_gone,
+    EXISTS (
+        SELECT 1 FROM unnest($5::text[]) AS w (who)
+        WHERE NOT EXISTS (SELECT 1 FROM cowork_parties p
+            WHERE p.org_grn = $3::text AND p.grn = w.who AND p.active)
+    )::boolean AS asker_gone
+`
+
+type PressStandingParams struct {
+	RunID  pgtype.UUID
+	TurnID pgtype.UUID
+	OrgGrn string
+	BotGrn string
+	People []string
+}
+
+type PressStandingRow struct {
+	Stopped   bool
+	ChatGone  bool
+	BotGone   bool
+	AskerGone bool
+}
+
+// Why a press is refused whatever the rules say: the work was stopped,
+// its chat is gone, the bot is, or its owner or one who asked is not an
+// active member.
+func (q *Queries) PressStanding(ctx context.Context, arg PressStandingParams) (PressStandingRow, error) {
+	row := q.db.QueryRow(ctx, pressStanding,
+		arg.RunID,
+		arg.TurnID,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.People,
+	)
+	var i PressStandingRow
+	err := row.Scan(
+		&i.Stopped,
+		&i.ChatGone,
+		&i.BotGone,
+		&i.AskerGone,
+	)
+	return i, err
+}
+
+const putBotConnection = `-- name: PutBotConnection :exec
+INSERT INTO connection_bots (org_grn, name, bot_grn, value, set_by)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (org_grn, name, bot_grn) DO UPDATE
+SET value = excluded.value, set_by = excluded.set_by, set_at = now()
+WHERE connection_bots.value <> excluded.value
+`
+
+type PutBotConnectionParams struct {
+	OrgGrn string
+	Name   string
+	BotGrn string
+	Value  string
+	SetBy  pgtype.Text
+}
+
+func (q *Queries) PutBotConnection(ctx context.Context, arg PutBotConnectionParams) error {
+	_, err := q.db.Exec(ctx, putBotConnection,
+		arg.OrgGrn,
+		arg.Name,
+		arg.BotGrn,
+		arg.Value,
+		arg.SetBy,
+	)
+	return err
+}
+
 const putConnectionTools = `-- name: PutConnectionTools :exec
 UPDATE connection_tools t
 SET tools = $1, read_at = $2::timestamptz, claimed_at = NULL
@@ -641,6 +1639,24 @@ func (q *Queries) PutConnectionTools(ctx context.Context, arg PutConnectionTools
 		arg.Number,
 	)
 	return err
+}
+
+const registrationOwner = `-- name: RegistrationOwner :one
+SELECT owner_grn FROM registered_bots WHERE grn = $1 AND org_grn = $2::text AND state = 'active'
+`
+
+type RegistrationOwnerParams struct {
+	BotGrn string
+	OrgGrn string
+}
+
+// The owner of the bot's active registration with the organization,
+// where it has one.
+func (q *Queries) RegistrationOwner(ctx context.Context, arg RegistrationOwnerParams) (string, error) {
+	row := q.db.QueryRow(ctx, registrationOwner, arg.BotGrn, arg.OrgGrn)
+	var owner_grn string
+	err := row.Scan(&owner_grn)
+	return owner_grn, err
 }
 
 const releaseConnectionTools = `-- name: ReleaseConnectionTools :exec
@@ -679,6 +1695,100 @@ type SetConnectionAllowAllParams struct {
 
 func (q *Queries) SetConnectionAllowAll(ctx context.Context, arg SetConnectionAllowAllParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setConnectionAllowAll, arg.AllowAllBots, arg.OrgGrn, arg.Name)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const settleCall = `-- name: SettleCall :execrows
+UPDATE connection_calls SET state = $1::text, reason = $2, revision = revision + 1,
+    asked = $3, answered = $4, key_version = $5,
+    ended_at = CASE WHEN $1::text = 'done' OR NOT was_asked THEN now() END
+WHERE org_grn = $6 AND id = $7 AND handovers = $8 AND state IN ('handing', 'unclear')
+  AND revision = $9
+`
+
+type SettleCallParams struct {
+	State      string
+	Reason     pgtype.Text
+	Asked      []byte
+	Answered   []byte
+	KeyVersion pgtype.Int4
+	OrgGrn     string
+	ID         pgtype.UUID
+	Handovers  int32
+	Revision   int64
+}
+
+// The answer of one handing over, which settles the row while nothing
+// was pressed since. One asked that failed or is unclear waits for a
+// press.
+func (q *Queries) SettleCall(ctx context.Context, arg SettleCallParams) (int64, error) {
+	result, err := q.db.Exec(ctx, settleCall,
+		arg.State,
+		arg.Reason,
+		arg.Asked,
+		arg.Answered,
+		arg.KeyVersion,
+		arg.OrgGrn,
+		arg.ID,
+		arg.Handovers,
+		arg.Revision,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const sweepContents = `-- name: SweepContents :execrows
+UPDATE connection_calls SET asked = NULL, answered = NULL, key_version = NULL
+WHERE asked IS NOT NULL AND ended_at < now() - $1::interval
+`
+
+func (q *Queries) SweepContents(ctx context.Context, older pgtype.Interval) (int64, error) {
+	result, err := q.db.Exec(ctx, sweepContents, older)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const sweepHanding = `-- name: SweepHanding :execrows
+UPDATE connection_calls SET state = 'unclear', reason = 'no_answer', revision = revision + 1,
+    ended_at = CASE WHEN NOT was_asked THEN now() END
+WHERE state = 'handing' AND ended_at IS NULL AND handed_at < now() - $1::interval
+`
+
+func (q *Queries) SweepHanding(ctx context.Context, older pgtype.Interval) (int64, error) {
+	result, err := q.db.Exec(ctx, sweepHanding, older)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const sweepUnsettled = `-- name: SweepUnsettled :execrows
+UPDATE connection_calls SET state = 'ended', revision = revision + 1, ended_at = now()
+WHERE state IN ('failed', 'unclear') AND ended_at IS NULL AND asked_at < now() - $1::interval
+`
+
+func (q *Queries) SweepUnsettled(ctx context.Context, older pgtype.Interval) (int64, error) {
+	result, err := q.db.Exec(ctx, sweepUnsettled, older)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const sweepWaiting = `-- name: SweepWaiting :execrows
+UPDATE connection_calls SET state = 'lapsed', revision = revision + 1, ended_at = now()
+WHERE state = 'waiting' AND asked_at < now() - $1::interval
+`
+
+func (q *Queries) SweepWaiting(ctx context.Context, older pgtype.Interval) (int64, error) {
+	result, err := q.db.Exec(ctx, sweepWaiting, older)
 	if err != nil {
 		return 0, err
 	}
@@ -728,11 +1838,14 @@ func (q *Queries) TakeConnectionFlow(ctx context.Context, arg TakeConnectionFlow
 }
 
 const takeConnectionsOf = `-- name: TakeConnectionsOf :many
-DELETE FROM connections
-WHERE connected_by = $1
-RETURNING org_grn, name, provider, scopes, connected_by, connected_at, status, client_id,
-    sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots,
-    account, number, called
+DELETE FROM connections c
+WHERE c.connected_by = $1
+RETURNING c.org_grn, c.name, c.provider, c.scopes, c.connected_by, c.connected_at, c.status, c.client_id,
+    c.sealed_client_secret, c.sealed_access_token, c.access_expires_at, c.sealed_refresh_token, c.allow_all_bots,
+    c.account, c.number, c.called,
+    -- The workspace's row goes in the same statement, and is read as it was.
+    COALESCE((SELECT w.team_id FROM slack_workspaces w
+              WHERE w.org_grn = c.org_grn AND w.name = c.name), '')::text AS workspace
 `
 
 type TakeConnectionsOfRow struct {
@@ -752,6 +1865,7 @@ type TakeConnectionsOfRow struct {
 	Account            pgtype.Text
 	Number             int32
 	Called             bool
+	Workspace          string
 }
 
 func (q *Queries) TakeConnectionsOf(ctx context.Context, userGrn string) ([]TakeConnectionsOfRow, error) {
@@ -780,6 +1894,7 @@ func (q *Queries) TakeConnectionsOf(ctx context.Context, userGrn string) ([]Take
 			&i.Account,
 			&i.Number,
 			&i.Called,
+			&i.Workspace,
 		); err != nil {
 			return nil, err
 		}

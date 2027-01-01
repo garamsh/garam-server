@@ -3206,7 +3206,8 @@ ADRs:
 - [0408](./adr/0408-a-pod-goes-on-serving-while-what-sends-to-it-drops-it-and-a-policy-client-resolves-again-within-seconds.md)
   — every workload sleeps 15 s in preStop and the policy client resolves
   the policy Service again within 5 s, so a rollout fails no request in
-  the test's rollout; accepted, built in the chart and the platform
+  the test's rollout; accepted, built in the chart and the platform;
+  superseded in part by ADR-0489
 - [0409](./adr/0409-a-contact-is-matched-and-placed-by-the-teams-its-caller-may-read-and-a-bot-it-may-not-write-to-is-not-found.md)
   — a contact is matched, ordered and given its `match` by the teams the
   caller may read alone, a team under one the caller may not read is at
@@ -3439,7 +3440,7 @@ ADRs:
   an organization's tasks are moved once, with the page's ID and only
   the people who could read the page, the page untouched and a way back
   until a task changes; supersedes 0381, and 0383, 0395, 0422 and 0434
-  in part; amended by 0475, 0476 and 0479; accepted, not built
+  in part; amended by 0475, 0476, 0479 and 0492; accepted, not built
 - [0468](./adr/0468-employees-reach-their-bots-from-the-desktop-and-phone-apps-and-no-browser-is-a-device.md)
   — employees use the desktop and phone apps: the web chat is removed
   and no browser becomes a device; supersedes 0460; accepted, built
@@ -3518,7 +3519,8 @@ ADRs:
   words, and marks; arguments and answers are sealed and go after 30 days;
   amends 0475 and 0476; amended by 0478; accepted, built in part (#611:
   a provider with an MCP server, the port that calls it, its adapter,
-  the tools' list and the call limit)
+  the tools' list and the call limit; #613: the console's connecting
+  and a bot's connectors)
 - [0478](./adr/0478-garams-slack-app-commits-a-signed-event-before-it-answers-links-a-member-by-slacks-own-sign-in-posts-through-the-one-function-of-calls-and-deletes-what-it-read.md)
   — garam's side of garam ADR-0485: an event of the Slack app is taken by
   its signature, committed before the 200 and kept once; a member is
@@ -3528,7 +3530,9 @@ ADRs:
   gives a channel's name, a private one's to who is in it alone; every
   kept word has a time to go from the start, 3 days at most, and the
   conversation goes with the first of them; the app's permissions are one
-  table; amends 0413, 0475 and 0477; accepted, not built
+  table; amends 0413, 0475 and 0477; amended by 0485; accepted, built in part (#631 and
+  #632: the app as a connection of one workspace, its events by their
+  signature, and a member's link)
 - [0479](./adr/0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)
   — garam's side of garam ADR-0484: an owner who just signed in, in a
   browser, prepares and downloads one sealed file of the organization,
@@ -3540,6 +3544,11 @@ ADRs:
   answer, and offered only where no person can open the root key or write
   to a database; what is in plaintext today is sealed first; amends 0379,
   0385 and 0467; accepted, not built
+- [0485](./adr/0485-garams-slack-app-is-turned-on-for-a-company-once-a-workspace-of-garams-own-has-answered-what-slacks-documents-leave-out.md)
+  — the Slack app's code merges before the answers of a real workspace;
+  `slackApp` is for garam's own test organization until each is written,
+  and a call from Slack starts a bot only after two of them are; amends
+  0478; accepted
 - [0486](./adr/0486-a-bots-answer-ends-its-chat-turn.md)
   — `replyBotChat` completes the turn it answers, so one that has its
   answer is not handed out again to a bot that stopped or was cut off;
@@ -3554,3 +3563,13 @@ ADRs:
   — a pull request runs every fast gate and nothing slower, `dev`'s
   merge queue runs the whole set on the commit that lands, and the push
   after it runs nothing again; supersedes 0448 and 0469; accepted, built
+- [0489](./adr/0489-the-api-pod-is-given-150-seconds-after-its-prestop-for-the-calls-of-connected-services-under-way.md)
+  — `serve api` waits 125 s at most for the calls of connected services
+  under way as it stops, and not at all where there are none; the api
+  pod's grace period is its preStop and 150 s; supersedes in part 0408;
+  accepted, built
+- [0492](./adr/0492-the-errands-read-and-let-rows-lose-their-two-foreign-keys-with-the-tasks-errands-and-triggers-hold-what-the-keys-held.md)
+  — `cowork_errand_reads` and `cowork_errand_pages` lose their foreign
+  keys in the migration that adds the errands of tasks, and triggers
+  delete and refuse what the keys did; amends 0467 decision 16;
+  accepted, built

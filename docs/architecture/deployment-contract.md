@@ -717,7 +717,7 @@ earlier API asks.
 
 | Moved first | Until the other is moved |
 |---|---|
-| the policy service, in an upgrade | nothing changes |
+| the policy service, in an upgrade | nothing changes, except across a division of actions (below) |
 | the API, in an upgrade | a bot's mail to another bot is answered 404, and a bot's contacts leave out who it may send to |
 | the API, in a rollback | nothing changes |
 | the policy service, in a rollback | as the API first in an upgrade |
@@ -725,6 +725,17 @@ earlier API asks.
 The chart rolls both out at once, so a deployment that cannot take that
 answer for the length of a rollout moves the policy service's image in
 an upgrade of its own.
+
+**Across the division of actions into parts**
+([ADR-0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
+decision 18), upgrade the policy service first.
+
+| Running together | What decides until both are moved |
+|---|---|
+| a new API and a policy service from before the parts | the service knows no part and refuses the question, so nothing opens |
+| a new API and a policy service that knows the parts and not the old names as groups of them | a stored `forbid` of `iam:org.update`, `iam:org.invite` or `iam:policy.attach` does not reach the parts, and a `permit` granted by one allows none of them |
+| an earlier API and a new policy service | the API asks the old names, which the rules stored before answer as they did; a rule that names only parts does not apply |
+| both rolled back | what was saved stays saved and read; a text that says `action in` an old name still matches that name, and a rule that names only parts rests |
 
 **The platform is not rolled back past the trial's audit kind while
 trials are held**
@@ -790,18 +801,24 @@ inside it writes none (#1064).
 Under the chart, SIGTERM reaches a container only after its preStop
 sleep, 15 s by default, during which the process serves as before while
 the endpoints, the routes and the policy clients' DNS answers drop the
-pod; the grace period is the sleep and 30 s
-([ADR-0408](./adr/0408-a-pod-goes-on-serving-while-what-sends-to-it-drops-it-and-a-policy-client-resolves-again-within-seconds.md)).
+pod; the grace period is the sleep and 30 s, and the api's the sleep and
+150 s
+([ADR-0408](./adr/0408-a-pod-goes-on-serving-while-what-sends-to-it-drops-it-and-a-policy-client-resolves-again-within-seconds.md),
+[ADR-0489](./adr/0489-the-api-pod-is-given-150-seconds-after-its-prestop-for-the-calls-of-connected-services-under-way.md)).
 
 The bound is the binary's, not the deployment's (`shutdownGrace` in
 `platform/internal/cli/shutdown.go`), and nothing the process does at
-shutdown outlasts it but one: where remote access is on, `serve api`
-goes on for five seconds at most after its requests end, sending the
-phone pushes it still holds
+shutdown outlasts it but two. `serve api` waits for the calls of
+connected services still under way, 125 s at most and not at all where
+there are none (`platform/internal/connection/drain.go`), since one cut
+off leaves nobody knowing whether the service did it. And where remote
+access is on, it goes on for five seconds at most after its requests
+end, sending the phone pushes it still holds
 ([ADR-0450](./adr/0450-garam-server-wakes-a-phone-by-one-push-port-and-keeps-its-token-as-that-phones-sessions.md)).
 Under the chart a `terminationGracePeriodSeconds` below 25 seconds, the
 15 s preStop sleep and those ten, truncates in-flight work, and below 30
-it can truncate those pushes.
+it can truncate those pushes; for the api, below 150 it can cut off a
+call of a connected service.
 
 A request carries a bound of its own, thirty seconds to arrive, on the
 browser-facing listener, the machine one and the two metrics ports
@@ -1082,6 +1099,9 @@ that would assert one:
 - [ADR-0408](./adr/0408-a-pod-goes-on-serving-while-what-sends-to-it-drops-it-and-a-policy-client-resolves-again-within-seconds.md)
   — a replaced pod serves until nothing sends to it, and a policy
   client resolves again within seconds
+- [ADR-0489](./adr/0489-the-api-pod-is-given-150-seconds-after-its-prestop-for-the-calls-of-connected-services-under-way.md)
+  — the api pod's grace period holds the calls of connected services
+  under way
 - [ADR-0178](./adr/0178-every-workload-runs-two-replicas-spread-across-nodes-and-the-database-stays-the-coordinator.md)
   — every workload runs two replicas spread across Nodes, the database
   stays the coordinator, and an upgrade rolls (proposed, not built)

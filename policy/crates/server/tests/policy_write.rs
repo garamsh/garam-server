@@ -12,6 +12,7 @@ mod caller_tokens;
 mod carried_cases;
 mod change_cases;
 mod check_cases;
+mod export_cases;
 mod listening;
 mod lock_cases;
 mod permission_cases;
@@ -538,6 +539,7 @@ impl Platform {
             probe: false,
             without_permits: false,
             actor: None,
+            asked_before: String::new(),
         });
         self.grpc
             .evaluate(request)

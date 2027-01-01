@@ -18,6 +18,8 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/slackapp"
+	slackpg "github.com/garamsh/garam-server/platform/internal/slackapp/postgres"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -130,8 +132,8 @@ func (s *Store) changing(ctx context.Context, org grn.GRN, do func(tx pgx.Tx, q 
 // Connect implements connection.Store: the name is locked, its
 // provider and the organization's count checked, and the connection
 // kept with its audit event in one transaction.
-func (s *Store) Connect(ctx context.Context, r connection.Record, sealed connection.Sealed) (bool, error) {
-	var replaced bool
+func (s *Store) Connect(ctx context.Context, r connection.Record, sealed connection.Sealed, told ...connection.Told) (bool, error) {
+	var replaced, reachesMore bool
 	err := s.changing(ctx, r.Org, func(tx pgx.Tx, q *db.Queries) error {
 		by, err := grn.Parse(r.ConnectedBy)
 		if err != nil {
@@ -147,6 +149,7 @@ func (s *Store) Connect(ctx context.Context, r connection.Record, sealed connect
 				return connection.ErrProviderMismatch
 			}
 			replaced = true
+			reachesMore = connection.ReachesMore(connection.Record{Account: held.Account.String, Scopes: held.Scopes}, r)
 		case errors.Is(err, pgx.ErrNoRows):
 			n, err := q.CountConnections(ctx, r.Org.String())
 			if err != nil {
@@ -167,8 +170,22 @@ func (s *Store) Connect(ctx context.Context, r connection.Record, sealed connect
 		}); err != nil {
 			return err
 		}
+		if r.Workspace != nil {
+			if err := bind(ctx, tx, r); err != nil {
+				return err
+			}
+		}
 		if err := q.DeleteConnectionTools(ctx, db.DeleteConnectionToolsParams{OrgGrn: r.Org.String(), Name: r.Name}); err != nil {
 			return err
+		}
+		if reachesMore {
+			for _, t := range told {
+				if err := q.AddConnectionNotice(ctx, db.AddConnectionNoticeParams{OwnerGrn: t.Person.String(),
+					OrgGrn: r.Org.String(), Link: t.Bot.String(), Notice: string(connection.NoticeAccountChanged),
+					Subject: r.Name}); err != nil {
+					return err
+				}
+			}
 		}
 		event := connection.EventConnected
 		if replaced {
@@ -180,6 +197,59 @@ func (s *Store) Connect(ctx context.Context, r connection.Record, sealed connect
 		return false, err
 	}
 	return replaced, pgxerr.Classify(err, "connect", nil, nil)
+}
+
+// bind binds r, which tx keeps, to its workspace, or answers why it may
+// not be.
+func bind(ctx context.Context, tx pgx.Tx, r connection.Record) error {
+	was, err := slackpg.Bind(ctx, tx, slackpg.Binding{Team: r.Workspace.ID, Org: r.Org, Connection: r.Name,
+		BotUser: r.Workspace.BotUser, At: r.ConnectedAt})
+	switch {
+	case err != nil || was == slackpg.Bound:
+		return err
+	case was == slackpg.OfAnother:
+		return connection.ErrWorkspaceTaken
+	case was == slackpg.HasAnother:
+		return connection.ErrOtherWorkspace
+	}
+	return connection.ErrSlackConnected
+}
+
+// EndInstallation implements connection.Store.
+func (s *Store) EndInstallation(ctx context.Context, r connection.Record) error {
+	_, err := slackpg.New(s.pool, EndByItself).End(ctx, r.Workspace.ID, "", func(w slackapp.Workspace) bool {
+		// The database keeps a time in microseconds.
+		return w.Org == r.Org && w.InstalledAt.Sub(r.ConnectedAt).Abs() < time.Microsecond
+	})
+	return err
+}
+
+// WhileUnbound implements connection.Store.
+func (s *Store) WhileUnbound(ctx context.Context, workspace string, do func(ctx context.Context) error) error {
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		bound, err := slackpg.LockUnbound(ctx, tx, workspace)
+		if err != nil || bound {
+			return err
+		}
+		return do(ctx)
+	})
+	if refused(err) {
+		return err
+	}
+	return pgxerr.Classify(err, "hold a slack workspace", nil, nil)
+}
+
+// EndByItself removes in tx the connection, as garam's own act: its
+// service ended it. tx holds the organization.
+func EndByItself(ctx context.Context, tx pgx.Tx, org grn.GRN, name string) error {
+	q := db.New(tx)
+	if err := q.BoundLockWait(ctx, RenewalWait.String()); err != nil {
+		return err
+	}
+	if _, err := q.DeleteConnection(ctx, db.DeleteConnectionParams{OrgGrn: org.String(), Name: name}); err != nil {
+		return err
+	}
+	return record(ctx, q, org, name, connection.EventDisconnected, "")
 }
 
 // List implements connection.Store.
@@ -230,7 +300,7 @@ func (s *Store) Delete(ctx context.Context, org grn.GRN, name string, actor grn.
 		if err != nil {
 			return err
 		}
-		taken.Record, taken.Sealed = fromRow(org, db.LockConnectionRow(row))
+		taken = takenOf(org, row)
 		return record(ctx, q, org, name, connection.EventDisconnected, actor.String())
 	})
 	if refused(err) {
@@ -261,8 +331,7 @@ func TakeOf(ctx context.Context, tx pgx.Tx, who grn.GRN) ([]connection.Taken, er
 		if err := record(ctx, q, org, row.Name, connection.EventDisconnected, who.String()); err != nil {
 			return nil, pgxerr.Classify(err, op, nil, nil)
 		}
-		r, sealed := fromRow(org, db.LockConnectionRow(row))
-		taken = append(taken, connection.Taken{Record: r, Sealed: sealed})
+		taken = append(taken, takenOf(org, db.DeleteConnectionRow(row)))
 	}
 	return taken, nil
 }
@@ -318,6 +387,16 @@ func (s *Store) SetAllowList(ctx context.Context, org grn.GRN, name string, list
 			}
 			if err := q.InsertConnectionAllowedBot(ctx, db.InsertConnectionAllowedBotParams{
 				OrgGrn: org.String(), Name: name, BotGrn: b.String()}); err != nil {
+				return err
+			}
+		}
+		if !list.All {
+			listed := make([]string, len(list.Bots))
+			for i, b := range list.Bots {
+				listed[i] = b.String()
+			}
+			if err := q.DeleteBotsOffTheList(ctx, db.DeleteBotsOffTheListParams{
+				OrgGrn: org.String(), Name: name, Listed: listed}); err != nil {
 				return err
 			}
 		}
@@ -470,7 +549,7 @@ func (s *Store) Forms(ctx context.Context) ([]connection.Form, error) {
 	}
 	out := make([]connection.Form, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, connection.Form{Provider: row.Provider, Called: row.Called})
+		out = append(out, connection.Form{Provider: row.Provider, Called: row.Called, SlackApp: row.SlackApp})
 	}
 	return out, nil
 }
@@ -498,6 +577,18 @@ func clusterOf(e connection.IssueEvent) string {
 func record(ctx context.Context, q *db.Queries, org grn.GRN, name string, event connection.Event, actor string) error {
 	return q.InsertConnectionEvent(ctx, db.InsertConnectionEventParams{
 		OrgGrn: org.String(), Connection: name, Event: string(event), Actor: text(actor)})
+}
+
+// takenOf is a connection as its row was when it was removed.
+func takenOf(org grn.GRN, row db.DeleteConnectionRow) connection.Taken {
+	r, sealed := fromRow(org, db.LockConnectionRow{OrgGrn: row.OrgGrn, Name: row.Name, Provider: row.Provider, Scopes: row.Scopes,
+		ConnectedBy: row.ConnectedBy, ConnectedAt: row.ConnectedAt, Status: row.Status, ClientID: row.ClientID,
+		SealedClientSecret: row.SealedClientSecret, SealedAccessToken: row.SealedAccessToken, AccessExpiresAt: row.AccessExpiresAt,
+		SealedRefreshToken: row.SealedRefreshToken, AllowAllBots: row.AllowAllBots, Account: row.Account, Number: row.Number, Called: row.Called})
+	if row.Workspace != "" {
+		r.Workspace = &connection.Workspace{ID: row.Workspace}
+	}
+	return connection.Taken{Record: r, Sealed: sealed}
 }
 
 func fromRow(org grn.GRN, row db.LockConnectionRow) (connection.Record, connection.Sealed) {

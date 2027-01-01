@@ -194,7 +194,7 @@ specification on one plaintext HTTP port, and `GET /metrics`,
 | `GARAM_MAIL_REPLY_TO` | no | no Reply-To header |
 | `GARAM_EMAIL_SIGN_UP` | no | off: no code is mailed and accounts are made with a username or a provider; true is refused at start without `GARAM_MAIL_SMTP_HOST` or `GARAM_API_TRUSTED_PROXIES` (`platform/internal/cli/mail.go`; §Turning on sign-up with an address) |
 | `GARAM_ACCOUNT_DELETION` | no | off: `PUT /v1/me/deletion` answers 403 and nothing is asked for; a deletion asked for before is read, taken back and carried out (§The release that deletes accounts) |
-| `GARAM_ORG_EXPORTS` | no | off: the routes of a company's data answer 409 `org_export_unconfigured`, and the console shows nothing of it. What was prepared before is deleted at its time either way. The chart sets it from `api.orgExports`. Turn it on once what the page says is true: the policy service's rules (garam-server#662) and email (garam-server#618) are in the file, and `listMyInbox` tells every owner and administrator of a download |
+| `GARAM_ORG_EXPORTS` | no | off: the routes of a company's data answer 409 `org_export_unconfigured`, and the console shows nothing of it. What was prepared before is deleted at its time either way. The chart sets it from `api.orgExports`. Turn it on once what the page says is true: email (garam-server#618) is in the file, and `listMyInbox` tells every owner and administrator of a download |
 | `GARAM_REMOTE_DEVICES` | no | off: the routes of a person's remote devices do not exist ([remote-devices.md](./remote-devices.md)). `true` serves them to everyone, `false` to none, and the GRNs of accounts with commas between them to those alone; anything else stops the start. The chart sets it from `api.remoteDevices` |
 | `GARAM_REMOTE_PUSH_APNS_KEY_FILE`, `_KEY_ID`, `_TEAM_ID`, `_TOPIC`, `_ENVIRONMENT` | no | off: no iPhone is woken. All five or none: otherwise, or where one does not hold, the server logs an error and starts with no iPhone woken. The key file is owner-only, the environment `production` or `development`, and the api pods reach Apple's push service. The chart's `api.remotePush.apns` reads the key, its ID and the team's from one Secret (ADR-0450) |
 | `GARAM_REMOTE_PUSH_FCM_CREDENTIALS_FILE`, `_CREDENTIALS_TYPE`, `_PROJECT_ID` | no | off: no Android phone is woken. All three or none, and otherwise as for APNs: an error and no Android phone woken. The type is `external_account` or `service_account`, the file of that one and owner-only, and the api pods reach googleapis.com. The chart's `api.remotePush.fcm`, which takes a `tokenAudience` with an `external_account` (ADR-0450) |
@@ -1166,15 +1166,39 @@ rest of the Cowork is untouched.
 
 ## The email of bots
 
-**Decided, not built**
+**Built: the domains.** Where `api.emailDomains` sets a region and a
+credential, `serve api` tells the mail service of the domains
+organizations connect. The service is Amazon SES, and the credential is
+allowed to create, tag, read and delete an email identity there and
+nothing else. It is used in an account or a region of its own, and where
+that holds identities the deployment sends from, its policy denies them
+by name.
+
+Before a deployment opens this to organizations, on a real account:
+
+- [ ] A name whose records are not written ends as failed, and about
+      when (the service says it looks for 72 hours).
+- [ ] A failed name that is deleted and made again is looked for anew,
+      and what its signing records are then.
+- [ ] Creating an identity with a tag needs no permission beside the four
+      named above, and reading it answers the tag.
+- [ ] A verified name whose records are taken away stops being answered
+      as verified, and when.
+
+**Changing the region or the account** leaves every connected name at the
+old one: garam asks the new one and is answered that it has no such name,
+which each sweep logs. Nothing is made again by itself. Before the change,
+have the organizations disconnect, or delete the old identities by hand
+after it; after it, each organization connects its domain again and
+writes the new records.
+
+**The rest is decided, not built**
 ([ADR-0476](./adr/0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md),
 [agent-email.md](./agent-email.md)). All of it is optional: with none of
-it set no bot has email. `serve api` will need:
+it set no bot has email. `serve api` will need, beside that:
 
-- **A mail service that an organization's domain is told to**, with a
-  credential that makes, reads and deletes names there and does nothing
-  else, and one for sending by SMTP, apart from the one for invitations.
-  The deployment says how many addresses the service lets it write to in
+- **A credential for sending by SMTP**, apart from the one for
+  invitations. The deployment says how many addresses the service lets it write to in
   a day.
 - **A place where raw email waits**, for the first adapter a bucket of
   its own and a queue. Both are private, delete what was never taken

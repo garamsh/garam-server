@@ -16,6 +16,7 @@ var tableOwners = map[string]map[string]companyData{
 		"email_org_states":      out(outKey),
 		"email_readers":         in(partOrganization),
 		"email_settings":        in(partOrganization),
+		"email_connects":        out(outRunning),
 	},
 	"app": {
 		"app_keys":                     out(outKey),
@@ -35,6 +36,7 @@ var tableOwners = map[string]map[string]companyData{
 		"audit_account_events":    out(outSignIn),
 		"audit_bot_reach_changes": in(partRecords),
 		"audit_change_events":     in(partRecords),
+		"audit_connection_calls":  in(partRecords),
 		"org_changes":             in(partRecords).leaving(map[string]string{"session_id": "the sign-in the change was made in"}),
 		"audit_connection_events": in(partRecords),
 		"audit_connection_tokens": in(partRecords),
@@ -116,6 +118,8 @@ var tableOwners = map[string]map[string]companyData{
 	},
 	"connection": {
 		"connection_allowed_bots": in(partOrganization),
+		"connection_bots":         in(partOrganization),
+		"connection_calls":        out("the arguments and answers of bots' calls, emptied after 30 days; audit_connection_calls keeps that each was made"),
 		"connection_flows":        out(outToken),
 		"connection_tools":        out("the tools a connected service lists, read again from it"),
 		"connections":             in(partOrganization).leaving(map[string]string{"sealed_client_secret": "a secret", "sealed_access_token": "a secret", "sealed_refresh_token": "a secret", "client_id": "of the credential the connection signs in with"}),
@@ -137,6 +141,9 @@ var tableOwners = map[string]map[string]companyData{
 		"remote_reader_tokens": out(outDevice),
 		"remote_streams":       out(outDevice),
 	},
+	// cowork_errand_reads and cowork_errand_pages are kept by triggers
+	// that are Cowork's, those on tasks and task_errand_questions among
+	// them (ADR-0492).
 	"document": {
 		"cowork_answers":          in(partTasks).keeping("said"),
 		"cowork_blob_pieces":      in(partDocuments).of("blob_id: the pieces follow their file"),
@@ -294,19 +301,30 @@ var tableOwners = map[string]map[string]companyData{
 		"org_skill_versions":    in(partOrganization).keeping("name", "summary", "body").leaving(map[string]string{"source_sha256": "a digest"}),
 		"org_skills":            in(partOrganization),
 	},
+	"slackapp": {
+		"slack_events":     out(outBook),
+		"slack_link_tries": out(outToken),
+		"slack_people":     out("which Slack account a member linked, which that member alone is told; that one was linked is in org_changes"),
+		"slack_workspaces": in(partOrganization),
+	},
+
 	"task": {
-		"inbox_rows":         out(outRunning),
-		"task_answers":       in(partTasks).keeping("said"),
-		"task_changes":       out("a task's history of edits; the file has each task as it is"),
-		"task_comments":      in(partTasks).keeping("said"),
-		"task_links":         in(partTasks),
-		"task_moves":         in(partTasks).keeping("said"),
-		"task_moving":        out(outBook),
-		"task_gone":          out(outBook),
-		"task_gone_comments": out(outBook),
-		"task_people":        in(partTasks),
-		"task_questions":     in(partTasks).keeping("said"),
-		"tasks":              in(partTasks).keeping("head", "text"),
+		"inbox_rows":            out(outRunning),
+		"task_answers":          in(partTasks).keeping("said"),
+		"task_errand_answers":   out(outErrand),
+		"task_errand_events":    out(outErrand),
+		"task_errand_questions": out(outErrand),
+		"task_errands":          out(outErrand),
+		"task_changes":          out("a task's history of edits; the file has each task as it is"),
+		"task_comments":         in(partTasks).keeping("said"),
+		"task_links":            in(partTasks),
+		"task_moves":            in(partTasks).keeping("said"),
+		"task_moving":           out(outBook),
+		"task_gone":             out(outBook),
+		"task_gone_comments":    out(outBook),
+		"task_people":           in(partTasks),
+		"task_questions":        in(partTasks).keeping("said"),
+		"tasks":                 in(partTasks).keeping("head", "text"),
 	},
 	"teammail": {
 		"team_mail": out(outChat),

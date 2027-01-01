@@ -48,6 +48,7 @@ import { SearchButton } from "../../../_components/search-button";
 import { ANSWER_MS } from "./_components/answer-wait";
 import { ChatNotRead } from "./_components/chat-not-read";
 import { Composer } from "./_components/composer";
+import { Failed as TaskFailed, failedSaid } from "./_components/failed";
 import { placeCards } from "./_components/place-cards";
 import { KeepFresh } from "./_components/keep-fresh";
 import {
@@ -193,6 +194,7 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
     checkPermissions(org, {
       read: { action: "iam:chat.read" },
       post: { action: "iam:chat.post" },
+      connect: { action: "iam:installation.create" },
     }),
     lookupOrgMembers(org),
     lookupAgents(org),
@@ -436,6 +438,7 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
           page={page}
           pageToken={query.page}
           mayPost={mine.get("post") !== "denied"}
+          mayConnect={mine.get("connect") === "allowed"}
           // The bot's own page, where the organization's records hold it.
           settingsHref={
             agents.status === "ok" && agents.data.some((a) => a.grn === open)
@@ -579,6 +582,7 @@ function Thread({
   page,
   pageToken,
   mayPost,
+  mayConnect,
   settingsHref,
   nameOf,
   me,
@@ -609,6 +613,8 @@ function Thread({
   pageToken: string | undefined;
   /** Whether the caller's own `iam:chat.post` is not denied. */
   mayPost: boolean;
+  /** Whether the caller may change what the organization connects. */
+  mayConnect: boolean;
   settingsHref: string | null;
   nameOf: (grn: string) => string;
   me: string | null;
@@ -722,11 +728,34 @@ function Thread({
     );
   };
 
+  // What a bot's task failed for, and its words where the message holds
+  // only an English sentence of that.
+  const failedOf = ({ failure }: ChatMessages["messages"][number]) => {
+    const known = failedSaid(failure?.reason);
+    return {
+      line: known && (
+        <TaskFailed failure={known} org={org} mayConnect={mayConnect} t={t} />
+      ),
+      text: known && failure?.alone ? t(known.said) : undefined,
+    };
+  };
   const placed = placeCards(
     cards?.status === "ok" ? cards.data : [],
     messages,
     grn,
   );
+  const drawnBody = (message: ChatMessages["messages"][number]) => {
+    const { line, text } = failedOf(message);
+    return text !== undefined
+      ? { text, body: line }
+      : {
+          text: message.body,
+          body: (
+            <Markdown copyLabel={t("shared.copyCode")} text={message.body} />
+          ),
+          failed: line,
+        };
+  };
   const transcript = (
     <Transcript
       read={read}
@@ -735,6 +764,7 @@ function Thread({
       replies={canPost}
       asker={name}
       messages={messages.map((message) => ({
+        ...drawnBody(message),
         after: unanswered(message),
         cards: placed.get(message.id),
         id: message.id,
@@ -742,8 +772,6 @@ function Thread({
         name: nameOf(message.sender),
         mine: message.sender === me,
         sentAt: message.sentAt,
-        text: message.body,
-        body: <Markdown copyLabel={t("shared.copyCode")} text={message.body} />,
         repliedTo: message.repliedTo,
         quoted: message.quoted,
         quotedName: quotedName(message.quoted, nameOf),
@@ -757,11 +785,11 @@ function Thread({
       {...frame}
       said={
         withBot
-          ? messages.map(({ id, sender, sentAt, body }) => ({
-              id,
-              sender,
-              sentAt,
-              text: body,
+          ? messages.map((message) => ({
+              id: message.id,
+              sender: message.sender,
+              sentAt: message.sentAt,
+              text: failedOf(message).text ?? message.body,
             }))
           : undefined
       }

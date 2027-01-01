@@ -894,6 +894,38 @@ func TestAPIHandler_KeepsAnInvitationTokenOffTheSpan(t *testing.T) {
 	assert.NotContains(t, spans[0].Name(), "live-tok-secret")
 }
 
+// A provider sends a browser back with the code and the state of a
+// sign-in, which no trace keeps, whether or not a route takes the request.
+func TestAPIHandler_KeepsACallbacksQueryOffTheSpan(t *testing.T) {
+	// Internal: serve api installs a tracer provider with no exporter.
+	recorded := tracetest.NewSpanRecorder()
+	previous := otel.GetTracerProvider()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorded)))
+	t.Cleanup(func() { otel.SetTracerProvider(previous) })
+	var out lines
+	srv := api.NewServer(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, api.Config{})
+	server := httptest.NewServer(recordingObservability(&out).apiHandler(srv, nil))
+	t.Cleanup(server.Close)
+
+	for _, path := range []string{"GET /v1/connections/callback", "GET /v1/slack/link/callback", "POST /v1/slack/link/callback"} {
+		method, at, _ := strings.Cut(path, " ")
+		req, err := http.NewRequest(method, server.URL+at+"?code=live-code-secret&state=live-state-secret", nil)
+		require.NoError(t, err)
+		resp, err := server.Client().Do(req)
+		require.NoError(t, err)
+		require.NoError(t, resp.Body.Close())
+	}
+
+	spans := recorded.Ended()
+	require.Len(t, spans, 3)
+	for _, span := range spans {
+		for _, kv := range span.Attributes() {
+			assert.NotContains(t, kv.Value.Emit(), "live-", "attribute %s of %s", kv.Key, span.Name())
+		}
+	}
+	assert.NotContains(t, out.String(), "live-")
+}
+
 // markedWebhooks holds one webhook.
 type markedWebhooks struct {
 	webhook.Store
