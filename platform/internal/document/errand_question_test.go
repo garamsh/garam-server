@@ -96,3 +96,18 @@ func TestErrandQuestion_ShowsItsOwnerSoMuchAndNoMore(t *testing.T) {
 		assert.Equal(t, c.many, got.Takes(document.ErrandAnswer{Press: document.ErrandLet}) != nil, name)
 	}
 }
+
+// A new conversation gets round what was read and none of a task's own
+// words.
+func TestErrandQuestion_ATasksWordsPastWhatIsShownStopStartingOver(t *testing.T) {
+	asked := func(task bool, readers ...string) document.ErrandQuestion {
+		return document.ErrandQuestion{Kind: document.ErrandAsksReaders,
+			Pages: []document.ErrandPage{{Page: "p", Task: task, Readers: readers}}}.Bound()
+	}
+	many := make([]string, document.MaxErrandReaders+1)
+	assert.True(t, asked(true, many...).NoStartOver)
+	assert.True(t, asked(true, document.ReadersUncountedWord).NoStartOver)
+	assert.True(t, asked(true, many...).Pages[0].Task, "a long question keeps whose the entry is")
+	assert.False(t, asked(true, "one").NoStartOver)
+	assert.False(t, asked(false, many...).NoStartOver, "a page's readers are left behind")
+}

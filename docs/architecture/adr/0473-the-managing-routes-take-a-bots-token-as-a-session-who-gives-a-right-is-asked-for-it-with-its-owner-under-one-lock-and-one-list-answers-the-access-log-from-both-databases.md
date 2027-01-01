@@ -6,7 +6,9 @@
 > text and switch, of decisions
 > 2, 6 and 17 the policy
 > service's one transaction and its asking the writer, the bot and who
-> asked, of decision 7 the number a relayed write names, the
+> asked, of decision 5 the policy service's deactivation, deletion, new
+> version and rollback, the membership changes but a team's move and the
+> purge, of decision 7 the number a relayed write names, the
 > service's answer that it is behind and the platform's side, for
 > members, teams, projects, invitations, clusters' declarations, bots'
 > switches, connections, the trusted signers, apps, installations,

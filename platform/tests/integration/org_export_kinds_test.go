@@ -200,9 +200,12 @@ var companyAwaited = map[string]string{
 	"bot_answerers":         "garam-server#618, with the rest of email",
 	"email_address_holders": "garam-server#618, with the rest of email",
 	"email_addresses":       "garam-server#618, with the rest of email",
+	"email_attachments":     "garam-server#618, with the rest of email",
 	"email_domains":         "garam-server#618, with the rest of email",
 	"email_readers":         "garam-server#618, with the rest of email",
 	"email_settings":        "garam-server#618, with the rest of email",
+	"email_threads":         "garam-server#618, with the rest of email",
+	"emails":                "garam-server#618, with the rest of email",
 }
 
 // companyUnsaid are the columns of the tables in a company's file that

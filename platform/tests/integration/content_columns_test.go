@@ -24,9 +24,9 @@ var sealedOfTheBase = []string{
 
 // sealedOfTheirOwn are the tables with a sealed column that sealedTables
 // leaves out, as a test of their own fills each: a person's webhooks and
-// what waits at them, the titles of what a bot works on, and the
-// addresses of an organization's bots.
-var sealedOfTheirOwn = []string{"webhooks", "webhook_requests", "bot_work_names", "email_addresses", "email_org_states"}
+// what waits at them, the titles of what a bot works on, the
+// addresses of an organization's bots and the email that came for them.
+var sealedOfTheirOwn = []string{"webhooks", "webhook_requests", "bot_work_names", "email_addresses", "email_org_states", "emails", "email_attachments"}
 
 // contentInPlaintext are the columns of content that are not sealed, by
 // why each is not.
@@ -118,12 +118,19 @@ dpop_jtis: jkt jti
 dpop_nonces: nonce
 email_address_holders: org_grn bot_grn
 email_addresses: org_grn kind name_digest
+email_attachments: org_grn
 email_codes: flow_hash code_hash address_hash count_hash client network
 email_connects: org_grn by_grn name
 email_domains: org_grn name proof records state changes found connected_by
+email_object_deletions: object org_grn
 email_org_states: org_grn
 email_readers: org_grn bot_grn reader_grn
 email_settings: org_grn bot_grn value
+email_take_failures: source_id org_grn bot_grn
+email_thread_ids: org_grn bot_grn id_digest
+email_thread_parties: org_grn address_digest
+email_threads: org_grn bot_grn
+emails: org_grn bot_grn source_id message_digest
 group_grants: group_grn resource_grn project_grn role granted_by
 group_members: group_grn member_grn
 groups: grn org_grn name roles policies parent_grn contact_grn

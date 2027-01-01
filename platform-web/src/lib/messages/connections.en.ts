@@ -54,6 +54,10 @@ export const connectionsEn = {
   "connections.result.failedHint":
     "The service's answer could not be completed, or the request ran out. Start again.",
   "connections.personOnly": "An automation cannot use it.",
+  "connections.everyScope":
+    "{name} asks for everything you can do there, whatever your bots use. garam then limits each tool by this connection’s own list.",
+  "connections.chosenThere":
+    "You choose the permissions on {name}’s page, and what you choose holds for everyone of your company there.",
   "connections.bot.unread":
     "garam could not read this bot's connectors. Try again.",
   "connections.bot.none": "This bot has no connector.",

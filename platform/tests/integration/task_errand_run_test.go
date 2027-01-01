@@ -90,7 +90,8 @@ func TestTaskErrandRuns_ThePCTakesTheErrandAndItsRunEndsAndBeginsAgain(t *testin
 	status, out = h.mine("bob", http.MethodPost, "/"+errand+"/take", take(errandDesk, "c"))
 	require.Equal(t, http.StatusOK, status, out)
 	assert.Equal(t, float64(2), out["run"])
-	assert.Equal(t, float64(2), out["conversation"])
+	assert.Equal(t, float64(1), out["conversation"], "it goes on in the one it was in")
+	assert.Equal(t, false, out["fresh"])
 }
 
 func TestTaskErrandRuns_ARunSilentTooLongIsStoppedAndAnotherWaitedTooLong(t *testing.T) {

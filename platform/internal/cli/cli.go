@@ -268,7 +268,7 @@ func NewRootCommand() *cobra.Command {
 		newAdapterCommand(), newRetireMessageSigningKeyCommand(),
 		newInstallationCommand(),
 		newPolicyFeedCommand(), newBootstrapOwnerCommand(), newMailCommand(),
-		newAccountDeletionCommand(),
+		newAccountDeletionCommand(), newEmailCommand(),
 		newAppCommand(), newCoworkCommand())
 	silenceUsageOnRun(root)
 	return root
@@ -373,6 +373,17 @@ const (
 	envEmailDomainsAccessKeyFile envName = "GARAM_EMAIL_DOMAINS_ACCESS_KEY_FILE"
 	envEmailDomainsSecretKeyFile envName = "GARAM_EMAIL_DOMAINS_SECRET_KEY_FILE"
 	envEmailDomainsMaxPending    envName = "GARAM_EMAIL_DOMAINS_MAX_PENDING"
+	envEmailInQueueURL           envName = "GARAM_EMAIL_IN_QUEUE_URL"
+	envEmailInRegion             envName = "GARAM_EMAIL_IN_REGION"
+	envEmailInTopic              envName = "GARAM_EMAIL_IN_TOPIC"
+	envEmailInS3Endpoint         envName = "GARAM_EMAIL_IN_S3_ENDPOINT"
+	envEmailInBucket             envName = "GARAM_EMAIL_IN_BUCKET"
+	envEmailInPrefix             envName = "GARAM_EMAIL_IN_PREFIX"
+	envEmailInAccessKeyFile      envName = "GARAM_EMAIL_IN_ACCESS_KEY_FILE"
+	envEmailInSecretKeyFile      envName = "GARAM_EMAIL_IN_SECRET_KEY_FILE"
+	envEmailInAddressHourly      envName = "GARAM_EMAIL_IN_ADDRESS_HOURLY"
+	envEmailInOrgHourly          envName = "GARAM_EMAIL_IN_ORG_HOURLY"
+	envEmailStoragePercent       envName = "GARAM_EMAIL_STORAGE_PERCENT"
 	envEmailSignUp               envName = "GARAM_EMAIL_SIGN_UP"
 	envAccountDeletion           envName = "GARAM_ACCOUNT_DELETION"
 	envOrgExports                envName = "GARAM_ORG_EXPORTS"

@@ -40,14 +40,14 @@ const connection = (
   allowList,
 });
 
-function answer(connections: unknown[]) {
+function answer(connections: unknown[], provider: object = tracker) {
   server.use(
     http.get(`${API_URL}/v1/orgs/acme/apps`, () => HttpResponse.json([])),
     http.get(`${API_URL}/v1/orgs/acme/connections`, () =>
       HttpResponse.json({ connections }),
     ),
     http.get(`${API_URL}/v1/orgs/acme/connection-providers`, () =>
-      HttpResponse.json({ providers: [tracker] }),
+      HttpResponse.json({ providers: [provider] }),
     ),
   );
 }
@@ -171,6 +171,52 @@ describe("the services group's connections", () => {
     expect(
       screen.getByText("An automation cannot use it."),
     ).toBeInTheDocument();
+  });
+
+  it.each([
+    ["everyScope", /asks for everything you can do there/],
+    ["chosenThereForEveryone", /holds for everyone of your company there/],
+  ])(
+    "says before a person leaves what a provider marked %s does there",
+    async (mark, said) => {
+      language.value = "en";
+      answer(
+        [
+          connection("eng-tracker", "reconnect_needed", {
+            allBots: true,
+            bots: [],
+          }),
+        ],
+        { ...tracker, [mark]: true },
+      );
+      const user = userEvent.setup();
+
+      await renderServerComponent(page());
+
+      // Beside the row's own press, and with the row unfolded.
+      expect(screen.getAllByText(said)).toHaveLength(1);
+      await user.click(screen.getByRole("button", { name: "Issue tracker" }));
+      expect(screen.getAllByText(said)).toHaveLength(1);
+      await user.click(
+        screen.getByRole("button", { name: "Connect another account" }),
+      );
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).getByText(said)).toBeInTheDocument();
+    },
+  );
+
+  it("says nothing of a consent page for a provider without a mark", async () => {
+    language.value = "en";
+    answer([]);
+    const user = userEvent.setup();
+
+    await renderServerComponent(page());
+    await user.click(
+      screen.getByRole("button", { name: "Connect Issue tracker" }),
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).not.toHaveTextContent(/asks for everything|holds for/);
   });
 
   it("says how a connect ended when garam sends the browser back", async () => {

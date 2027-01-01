@@ -147,7 +147,8 @@ func (s *Store) updateBotReach(ctx context.Context, g grn.GRN, by grn.GRN, param
 			return nil
 		}
 		if err := q.RecordBotReachChange(ctx, db.RecordBotReachChangeParams{OrgGrn: g.String(),
-			ActorGrn: by.String(), BotInternet: row.BotInternet, BotHosts: row.BotHosts}); err != nil {
+			ActorGrn: by.String(), WasInternet: was.BotInternet, WasHosts: was.BotHosts,
+			BotInternet: row.BotInternet, BotHosts: row.BotHosts}); err != nil {
 			return pgxerr.Classify(err, "record bot reach", nil, nil)
 		}
 		return places.Rehand(ctx, reachOf(was.BotInternet, was.BotHosts), reachOf(row.BotInternet, row.BotHosts))

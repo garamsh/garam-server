@@ -6,7 +6,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-cedar-policy.workspace = true
+cedar-policy = { workspace = true, features = ["partial-eval"] }
 manifest = { path = "../manifest" }
 serde_json.workspace = true
 thiserror.workspace = true
