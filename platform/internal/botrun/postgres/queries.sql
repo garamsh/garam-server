@@ -53,12 +53,17 @@ SELECT NULL::text, s.id FROM sessions s WHERE s.id = sqlc.narg('session_id')::uu
 ON CONFLICT DO NOTHING;
 
 -- name: BeginRun :one
-INSERT INTO bot_runs (org_grn, bot_grn, kind, session_id, request_id, after_id, outside, by_person, renewed_at)
-VALUES (@org_grn, @bot_grn, @kind, @session_id, @request_id, sqlc.narg('after_id'), @outside, @by_person, now())
+INSERT INTO bot_runs (org_grn, bot_grn, kind, session_id, request_id, after_id, outside, by_person, task_id, renewed_at)
+VALUES (@org_grn, @bot_grn, @kind, @session_id, @request_id, sqlc.narg('after_id'), @outside, @by_person, sqlc.narg('task_id'), now())
 RETURNING id;
 
 -- name: RunAskers :many
 SELECT who_grn FROM bot_run_askers WHERE run_id = @run_id;
+
+-- name: AskersOfBotRun :many
+-- Nobody for a run that is not the bot's.
+SELECT a.who_grn FROM bot_run_askers a JOIN bot_runs r ON r.id = a.run_id
+WHERE r.id = @run_id AND r.bot_grn = @bot_grn;
 
 -- name: RunOfRequest :one
 SELECT id, after_id, outside, by_person FROM bot_runs
@@ -67,12 +72,19 @@ WHERE session_id = @session_id::uuid AND bot_grn = @bot_grn AND request_id = @re
 -- name: AddAsker :exec
 INSERT INTO bot_run_askers (run_id, who_grn) VALUES (@run_id, @who_grn) ON CONFLICT DO NOTHING;
 
+-- name: LockTaskOfRun :exec
+-- Holds off the writes of the task the run is on until the transaction
+-- ends. It comes before the run's row, as it does in a write.
+SELECT t.id FROM tasks t JOIN bot_runs r ON r.org_grn = t.org_grn AND r.task_id = t.id
+WHERE r.id = @id
+FOR SHARE OF t;
+
 -- name: RunBefore :one
 -- A run of the session, for another to go on in place of, and whether it
 -- may: one that was cut off, or went quiet and is to be, was not told to
 -- stop and that none took the place of. It is locked, so that a renewal
 -- does not bring it back beside the other.
-SELECT r.outside, r.by_person, ((r.ended IS NOT DISTINCT FROM 'cut_off' OR r.ended_at IS NULL AND r.renewed_at <= now() - @renew_within::interval)
+SELECT r.outside, r.by_person, r.task_id, ((r.ended IS NOT DISTINCT FROM 'cut_off' OR r.ended_at IS NULL AND r.renewed_at <= now() - @renew_within::interval)
     AND r.stop_at IS NULL
     AND NOT EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id))::boolean AS may
 FROM bot_runs r
@@ -172,3 +184,25 @@ WHERE org_grn = @org_grn AND (sqlc.narg('bot_grn')::text IS NULL OR bot_grn = sq
 SELECT count(*) FROM bot_runs
 WHERE org_grn = @org_grn AND (sqlc.narg('bot_grn')::text IS NULL OR bot_grn = sqlc.narg('bot_grn')::text)
   AND kind NOT IN ('chat', 'owner') AND ended_at IS NULL AND stop_at IS NULL;
+
+-- name: CopyAskers :exec
+-- Who asked in one run asked in the one that goes on in its place.
+INSERT INTO bot_run_askers (run_id, who_grn)
+SELECT @to_run::uuid, a.who_grn FROM bot_run_askers a WHERE a.run_id = @from_run::uuid
+ON CONFLICT DO NOTHING;
+
+-- name: RunsOnTask :many
+-- The runs in hand on a task. One told to stop still stands for a while,
+-- so it is among them, and so is one cut off that another may yet go on
+-- in place of.
+SELECT id, bot_grn FROM bot_runs r
+WHERE r.org_grn = @org_grn AND r.task_id = @task_id::uuid
+    AND (r.ended_at IS NULL OR r.ended = 'cut_off' AND r.stop_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id))
+ORDER BY r.id;
+
+-- name: StopRun :exec
+-- Tells the run to stop as of since, unless it was told before then. One
+-- cut off is told too, so that nothing goes on in its place.
+UPDATE bot_runs SET stop_at = least(coalesce(stop_at, now() - @since::interval), now() - @since::interval)
+WHERE id = @id AND (ended_at IS NULL OR ended = 'cut_off');

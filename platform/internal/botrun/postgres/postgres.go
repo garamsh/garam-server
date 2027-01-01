@@ -204,11 +204,16 @@ func (s *Store) Begin(ctx context.Context, b botrun.Beginning) (botrun.Standing,
 // begin writes the run b asks for, under the lock of the session's runs
 // of the bot.
 func begin(ctx context.Context, q *db.Queries, b botrun.Beginning, session, request pgtype.UUID) error {
-	outside, byPerson, after := b.Outside, b.ByPerson, pgtype.UUID{}
+	outside, byPerson, after, on := b.Outside, b.ByPerson, pgtype.UUID{}, pgtype.UUID{}
 	if b.After != "" {
 		var ok bool
 		if after, ok = parse(b.After); !ok {
 			return botrun.ErrNotFound
+		}
+		// No write of the task falls between reading who asked in the
+		// run before and keeping them for this one.
+		if err := q.LockTaskOfRun(ctx, after); err != nil {
+			return pgxerr.Classify(err, "lock the task of the run before", nil, nil)
 		}
 		before, err := q.RunBefore(ctx, db.RunBeforeParams{
 			ID: after, BotGrn: b.Bot.String(), SessionID: session, RenewWithin: interval(botrun.RenewWithin),
@@ -219,7 +224,7 @@ func begin(ctx context.Context, q *db.Queries, b botrun.Beginning, session, requ
 		if !before.May {
 			return botrun.ErrState
 		}
-		outside, byPerson = outside || before.Outside, before.ByPerson
+		outside, byPerson, on = outside || before.Outside, before.ByPerson, before.TaskID
 		if err := q.CutOffRun(ctx, after); err != nil {
 			return pgxerr.Classify(err, "end the run before", nil, nil)
 		}
@@ -233,13 +238,25 @@ func begin(ctx context.Context, q *db.Queries, b botrun.Beginning, session, requ
 	}
 	run, err := q.BeginRun(ctx, db.BeginRunParams{
 		OrgGrn: b.Org.String(), BotGrn: b.Bot.String(), Kind: string(botrun.KindOwner),
-		SessionID: session, RequestID: request, AfterID: after, Outside: outside, ByPerson: byPerson,
+		SessionID: session, RequestID: request, AfterID: after, Outside: outside, ByPerson: byPerson, TaskID: on,
 	})
 	if err != nil {
 		return pgxerr.Classify(err, "begin bot run", nil, botrun.ErrState)
 	}
 	if err := q.AddAsker(ctx, db.AddAskerParams{RunID: run, WhoGrn: b.Owner.String()}); err != nil {
 		return pgxerr.Classify(err, "keep who asked for a run", nil, nil)
+	}
+	if after.Valid {
+		if err := q.CopyAskers(ctx, db.CopyAskersParams{FromRun: after, ToRun: run}); err != nil {
+			return pgxerr.Classify(err, "keep who asked for the run before", nil, nil)
+		}
+		who, err := q.RunAskers(ctx, run)
+		if err != nil {
+			return pgxerr.Classify(err, "count who asked in a bot run", nil, nil)
+		}
+		if len(who) > botrun.MaxAskers {
+			return botrun.ErrState
+		}
 	}
 	if err := q.KeepBot(ctx, b.Bot.String()); err != nil {
 		return pgxerr.Classify(err, "keep that a bot's runs were begun", nil, nil)

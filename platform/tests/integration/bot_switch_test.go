@@ -340,7 +340,7 @@ func TestBotSwitch_ADeclarationThatIsGoneOrDoesNotReadLetsNothingStart(t *testin
 
 	w.declare("apiKey")
 	require.Equal(t, 1, w.rows())
-	execSQL(t, w.pool, `UPDATE bot_declarations SET tombstoned = true WHERE id = $1`, w.bot.Identifier)
+	execSQL(t, w.pool, `UPDATE bot_declarations SET tombstoned = true, object = NULL WHERE id = $1`, w.bot.Identifier)
 	assert.Zero(t, w.rows(), "the switch goes with the declaration")
 	held, err = w.ask()
 	assert.ErrorIs(t, err, bot.ErrDeclarationNotFound)

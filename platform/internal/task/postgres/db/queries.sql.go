@@ -224,6 +224,22 @@ func (q *Queries) ClearForbidden(ctx context.Context, orgGrn string) error {
 	return err
 }
 
+const confirmTask = `-- name: ConfirmTask :exec
+UPDATE tasks SET confirmed_by = $1::text, confirmed_version = version
+WHERE org_grn = $2 AND id = $3
+`
+
+type ConfirmTaskParams struct {
+	ByGrn  string
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+func (q *Queries) ConfirmTask(ctx context.Context, arg ConfirmTaskParams) error {
+	_, err := q.db.Exec(ctx, confirmTask, arg.ByGrn, arg.OrgGrn, arg.ID)
+	return err
+}
+
 const countChangedSinceMove = `-- name: CountChangedSinceMove :one
 WITH moved AS (SELECT org_grn, moved_at FROM task_moving WHERE moved_at IS NOT NULL)
 SELECT count(*) FROM (
@@ -1457,9 +1473,9 @@ func (q *Queries) InsertAnswer(ctx context.Context, arg InsertAnswerParams) erro
 }
 
 const insertChange = `-- name: InsertChange :exec
-INSERT INTO task_changes (org_grn, task_id, version, by_grn, via, errand_id, parts)
-SELECT t.org_grn, t.id, t.version, $1, $2, $3, $4::text[]
-FROM tasks t WHERE t.org_grn = $5 AND t.id = $6
+INSERT INTO task_changes (org_grn, task_id, version, by_grn, via, errand_id, parts, asked_for)
+SELECT t.org_grn, t.id, t.version, $1, $2, $3, $4::text[], $5::text[]
+FROM tasks t WHERE t.org_grn = $6 AND t.id = $7
 `
 
 type InsertChangeParams struct {
@@ -1467,6 +1483,7 @@ type InsertChangeParams struct {
 	Via      string
 	ErrandID pgtype.UUID
 	Parts    []string
+	AskedFor []string
 	OrgGrn   string
 	ID       pgtype.UUID
 }
@@ -1477,6 +1494,7 @@ func (q *Queries) InsertChange(ctx context.Context, arg InsertChangeParams) erro
 		arg.Via,
 		arg.ErrandID,
 		arg.Parts,
+		arg.AskedFor,
 		arg.OrgGrn,
 		arg.ID,
 	)
@@ -3087,15 +3105,17 @@ UPDATE task_changes c SET version = t.version, at = now(),
 FROM tasks t
 WHERE t.org_grn = $2 AND t.id = $3 AND c.org_grn = t.org_grn AND c.task_id = t.id
   AND c.version = t.version - 1 AND c.by_grn = $4 AND c.via = $5
+  AND c.asked_for IS NOT DISTINCT FROM $6::text[]
   AND c.parts <@ ARRAY['title', 'text', 'due', 'links']::text[]
 `
 
 type MergeChangeParams struct {
-	Parts  []string
-	OrgGrn string
-	ID     pgtype.UUID
-	ByGrn  pgtype.Text
-	Via    string
+	Parts    []string
+	OrgGrn   string
+	ID       pgtype.UUID
+	ByGrn    pgtype.Text
+	Via      string
+	AskedFor []string
 }
 
 // Makes the row of the version before take the task's new one, where it
@@ -3107,6 +3127,7 @@ func (q *Queries) MergeChange(ctx context.Context, arg MergeChangeParams) (int64
 		arg.ID,
 		arg.ByGrn,
 		arg.Via,
+		arg.AskedFor,
 	)
 	if err != nil {
 		return 0, err
@@ -4146,6 +4167,33 @@ type TaskAskedByParams struct {
 func (q *Queries) TaskAskedBy(ctx context.Context, arg TaskAskedByParams) (string, error) {
 	row := q.db.QueryRow(ctx, taskAskedBy, arg.OrgGrn, arg.TaskID)
 	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const taskConfirmed = `-- name: TaskConfirmed :one
+SELECT EXISTS (
+    SELECT 1 FROM tasks
+    WHERE org_grn = $1 AND id = $2 AND confirmed_by = $3::text AND confirmed_version = $4::bigint
+)::boolean
+`
+
+type TaskConfirmedParams struct {
+	OrgGrn  string
+	ID      pgtype.UUID
+	ByGrn   string
+	Version int64
+}
+
+// Whether the person confirmed that version before.
+func (q *Queries) TaskConfirmed(ctx context.Context, arg TaskConfirmedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, taskConfirmed,
+		arg.OrgGrn,
+		arg.ID,
+		arg.ByGrn,
+		arg.Version,
+	)
+	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
 }
