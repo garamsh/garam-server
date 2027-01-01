@@ -1160,6 +1160,17 @@ page nothing narrows, and that what a page says is sealed
   ([ADR-0383](./adr/0383-a-conversation-is-held-to-the-first-and-last-character-of-its-words-its-place-is-sealed-in-its-first-comments-row-and-a-comment-asks-who-reads-before-it-is-written.md),
   `platform/migrations/000188_cowork_comments.up.sql`).
 
+**A task of the base given to its assignee's own bot** (ADR-0467
+decision 16, garam ADR-0475 decision 18). `giveTaskToMyBot` and
+`takeTaskFromMyBot` take the assignee's own session, and an errand is a
+row of `task_errands`, one live on a task and 50 for a person. The
+routes under `/v1/me/errands` serve it beside a page's errand, and its
+run reads the task, its comments and moves, and moves and comments on it
+as its bot, by the errand's closed list. Not yet: asking the owner,
+handing back, and reading or writing a page under it, so a run of it is
+refused each. What was read and let have stays the Cowork's
+([ADR-0492](./adr/0492-the-errands-read-and-let-rows-lose-their-two-foreign-keys-with-the-tasks-errands-and-triggers-hold-what-the-keys-held.md)).
+
 **A task given to its assignee's own bot**
 ([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)
 decisions 9 to 11 and 16). An errand is a row of `cowork_errands` beside
