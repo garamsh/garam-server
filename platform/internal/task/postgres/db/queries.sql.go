@@ -1772,8 +1772,8 @@ type ListInboxLinkLatestRow struct {
 }
 
 // The latest most rows of each of the links, the newest first. Who did
-// something with the organization's file is who asked for it: nobody else
-// downloads it, and garam alone fails one.
+// something with the organization's file is who asked for it: nobody
+// else downloads it, and garam alone fails one.
 func (q *Queries) ListInboxLinkLatest(ctx context.Context, arg ListInboxLinkLatestParams) ([]ListInboxLinkLatestRow, error) {
 	rows, err := q.db.Query(ctx, listInboxLinkLatest,
 		arg.Who,
@@ -1848,8 +1848,9 @@ type ListInboxLinksRow struct {
 // The rows that are of a link and of no task: what a service told
 // (garam-server ADR-0467 decision 13), and what was done with the
 // organization's data (ADR-0479 decision 8), which is asked for by
-// company. An event of no organization has no org_grn. A link is ordered,
-// among the links of one instant, by the ID its last 36 characters are.
+// company. An event of no organization has no org_grn. A link is
+// ordered, among the links of one instant, by the ID its last 36
+// characters are.
 func (q *Queries) ListInboxLinks(ctx context.Context, arg ListInboxLinksParams) ([]ListInboxLinksRow, error) {
 	rows, err := q.db.Query(ctx, listInboxLinks,
 		arg.Who,

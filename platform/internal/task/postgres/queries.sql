@@ -398,8 +398,9 @@ WHERE owner_grn = @who AND kind <> 'mail' AND id = ANY(@ids::uuid[]) AND org_grn
 -- The rows that are of a link and of no task: what a service told
 -- (garam-server ADR-0467 decision 13), and what was done with the
 -- organization's data (ADR-0479 decision 8), which is asked for by
--- company. An event of no organization has no org_grn. A link is ordered,
--- among the links of one instant, by the ID its last 36 characters are.
+-- company. An event of no organization has no org_grn. A link is
+-- ordered, among the links of one instant, by the ID its last 36
+-- characters are.
 
 -- name: ListInboxLinks :many
 SELECT link, max(at)::timestamptz AS last_at FROM inbox_rows
@@ -414,8 +415,8 @@ LIMIT @most;
 
 -- name: ListInboxLinkLatest :many
 -- The latest most rows of each of the links, the newest first. Who did
--- something with the organization's file is who asked for it: nobody else
--- downloads it, and garam alone fails one.
+-- something with the organization's file is who asked for it: nobody
+-- else downloads it, and garam alone fails one.
 SELECT l.id, l.link, l.of_type, l.of_id, l.locator, l.event, l.event_kind, l.company,
     coalesce(e.asked_by, '')::text AS company_by, l.at, l.read_at, l.done_at, l.later FROM (
     SELECT i.*, row_number() OVER (PARTITION BY i.link ORDER BY i.at DESC, i.id) AS nth

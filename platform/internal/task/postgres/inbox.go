@@ -72,7 +72,8 @@ func (s *Store) Inbox(ctx context.Context, org grn.GRN, l task.InboxListing) (ta
 	return out, nil
 }
 
-// runs reports whether who is shown the rows of the organization's data.
+// runs reports whether the rows of the organization's data are shown to
+// who.
 func (o ofOrg) runs(ctx context.Context, who string) (bool, error) {
 	runs, err := o.q.RunsOrg(ctx, db.RunsOrgParams{OrgGrn: o.org.String(), Who: who})
 	return runs, pgxerr.Classify(err, "read who runs an organization", nil, nil)
@@ -99,10 +100,10 @@ func (s *Store) outsideInbox(ctx context.Context, l task.InboxListing, afterAt p
 	return out, nil
 }
 
-// linkGroups reads a page of the links that are no task's l.Who has rows
-// of, and the latest rows of each, or with l.Link the rows of that one,
-// of the organization org, empty for none. Those of the organization's
-// data are among them where company is set.
+// linkGroups reads a page of the links that are no task's and that
+// l.Who has rows of, and the latest rows of each, or with l.Link the
+// rows of that one, of the organization org, empty for none. Those of
+// the organization's data are among them where company is set.
 func linkGroups(ctx context.Context, q *db.Queries, org string, company bool, l task.InboxListing, afterAt pgtype.Timestamptz) ([]task.InboxGroup, error) {
 	afterKey := ""
 	if l.After != nil {

@@ -151,9 +151,9 @@ type InboxEvent struct {
 // did it, empty where garam did.
 type InboxCompany struct{ What, By string }
 
-// InboxGroup is rows of one link, the newest first: of one task, of what
-// a service told, or of what was done with one file of an organization's
-// data.
+// InboxGroup is rows of one link, the newest first: of one task, of
+// what a service told, or of what was done with one file of an
+// organization's data.
 type InboxGroup struct {
 	// TaskID is set for a task's rows alone, and Link for every other.
 	TaskID string

@@ -83,8 +83,8 @@ func (w companyInbox) downloads(from orgexport.Service, id string) {
 	}
 }
 
-// company is what each row of who's Inbox at path says was done, and how
-// many rows it counts as not read.
+// company is what each row of who's Inbox at path says was done, and
+// how many rows it counts as not read.
 func (w companyInbox) company(who, path string) (done []string, unread int) {
 	w.t.Helper()
 	body, rows := w.inbox(who, path)
