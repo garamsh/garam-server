@@ -116,7 +116,7 @@ func (s *service) write(ctx context.Context, t Try) (err error) {
 	if err := sealed.Close(); err != nil {
 		return err
 	}
-	return m.waiting(ctx, func(ctx context.Context) error {
+	return s.pace.waiting(ctx, s.pace.Patience, func(ctx context.Context) error {
 		return s.rows.Finish(ctx, t, sealed.Size(), sealed.Pieces(), m.passed, m.named)
 	})
 }
@@ -134,7 +134,7 @@ var _ Writer = (*making)(nil)
 
 // Read implements Writer.
 func (m *making) Read(ctx context.Context, read func(ctx context.Context) error) error {
-	return m.waiting(ctx, func(ctx context.Context) error {
+	return m.pace.waiting(ctx, m.pace.Patience, func(ctx context.Context) error {
 		if err := m.rows.Held(ctx, m.try); err != nil {
 			return err
 		}
@@ -143,12 +143,12 @@ func (m *making) Read(ctx context.Context, read func(ctx context.Context) error)
 }
 
 // waiting runs do again for as long as what it asks is out of reach and
-// the patience lasts.
-func (m *making) waiting(ctx context.Context, do func(ctx context.Context) error) error {
+// patience lasts.
+func (p Pace) waiting(ctx context.Context, patience time.Duration, do func(ctx context.Context) error) error {
 	began := time.Now()
-	for again := m.pace.Again; ; again = min(2*again, m.pace.Slowest) {
+	for again := p.Again; ; again = min(2*again, p.Slowest) {
 		err := do(ctx)
-		if err == nil || !errorx.IsKind(err, errorx.KindUnavailable) || time.Since(began) >= m.pace.Patience {
+		if err == nil || !errorx.IsKind(err, errorx.KindUnavailable) || time.Since(began) >= patience {
 			return err
 		}
 		select {
@@ -178,10 +178,10 @@ func (m *making) Pass(item Item) {
 
 // object names where the piece number goes.
 func (m *making) object(ctx context.Context, number int) (object string, err error) {
-	if int64(number)*blob.UnsizedPieceSize >= m.limit {
+	if int64(number)*blob.UnsizedPieceSize >= m.room.File {
 		return "", errTooLarge
 	}
-	err = m.waiting(ctx, func(ctx context.Context) (err error) {
+	err = m.pace.waiting(ctx, m.pace.Patience, func(ctx context.Context) (err error) {
 		// The store is waited for too, and answers its last call after.
 		object, err = m.rows.NamePiece(ctx, m.try, number, m.pace.Patience+2*blob.CallLimit)
 		return err
@@ -197,5 +197,5 @@ type waitingStore struct {
 
 // Put implements blob.Store.
 func (s waitingStore) Put(ctx context.Context, name string, data []byte) error {
-	return s.of.waiting(ctx, func(ctx context.Context) error { return s.Store.Put(ctx, name, data) })
+	return s.of.pace.waiting(ctx, s.of.pace.Patience, func(ctx context.Context) error { return s.Store.Put(ctx, name, data) })
 }

@@ -11,6 +11,7 @@ describe("sizeText", () => {
       expect(sizeText(t, 2048)).toContain("2");
       expect(sizeText(t, 2048)).toContain("KiB");
       expect(sizeText(t, 5 * 1024 * 1024)).toContain("MiB");
+      expect(sizeText(t, 3 * 1024 ** 3)).toBe("3.0 GiB");
     }
   });
 
