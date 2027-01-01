@@ -155,6 +155,22 @@ func (q *Queries) Confirmer(ctx context.Context, arg ConfirmerParams) (Confirmer
 	return i, err
 }
 
+const connectionProvider = `-- name: ConnectionProvider :one
+SELECT provider FROM connections WHERE org_grn = $1 AND name = $2
+`
+
+type ConnectionProviderParams struct {
+	OrgGrn string
+	Name   string
+}
+
+func (q *Queries) ConnectionProvider(ctx context.Context, arg ConnectionProviderParams) (string, error) {
+	row := q.db.QueryRow(ctx, connectionProvider, arg.OrgGrn, arg.Name)
+	var provider string
+	err := row.Scan(&provider)
+	return provider, err
+}
+
 const countMail = `-- name: CountMail :one
 SELECT count(*) FROM bot_seat_mail WHERE seat_grn = $1
 `
@@ -526,6 +542,32 @@ func (q *Queries) Fill(ctx context.Context, arg FillParams) error {
 	return err
 }
 
+const giveBotConnection = `-- name: GiveBotConnection :exec
+INSERT INTO connection_bots (org_grn, name, bot_grn, value)
+SELECT c.org_grn, c.name, $1::text,
+    coalesce((SELECT r.value FROM bot_seat_rights r
+              WHERE r.seat_grn = $2 AND r.kind = 'app_connection' AND r.resource = c.name), 'allow')
+FROM connections c WHERE c.org_grn = $3 AND c.name = $4
+ON CONFLICT DO NOTHING
+`
+
+type GiveBotConnectionParams struct {
+	BotGrn  string
+	SeatGrn string
+	OrgGrn  string
+	Name    string
+}
+
+func (q *Queries) GiveBotConnection(ctx context.Context, arg GiveBotConnectionParams) error {
+	_, err := q.db.Exec(ctx, giveBotConnection,
+		arg.BotGrn,
+		arg.SeatGrn,
+		arg.OrgGrn,
+		arg.Name,
+	)
+	return err
+}
+
 const giveConnection = `-- name: GiveConnection :execrows
 INSERT INTO connection_allowed_bots (org_grn, name, bot_grn)
 SELECT c.org_grn, c.name, $1::text FROM connections c WHERE c.org_grn = $2 AND c.name = $3
@@ -725,6 +767,34 @@ func (q *Queries) HoldTaskMoves(ctx context.Context, id pgtype.UUID) (string, er
 	return seat_grn, err
 }
 
+const holdsSameService = `-- name: HoldsSameService :one
+SELECT EXISTS (SELECT 1 FROM connection_bots g
+    JOIN connections c ON c.org_grn = g.org_grn AND c.name = g.name
+    WHERE g.org_grn = $1 AND g.bot_grn = $2 AND g.name <> $3::text
+      AND c.provider = ANY($4::text[]))::boolean
+`
+
+type HoldsSameServiceParams struct {
+	OrgGrn    string
+	BotGrn    string
+	Name      string
+	Providers []string
+}
+
+// Whether the bot was given, by another connection, the service of the
+// one named, which is of one of providers by another way.
+func (q *Queries) HoldsSameService(ctx context.Context, arg HoldsSameServiceParams) (bool, error) {
+	row := q.db.QueryRow(ctx, holdsSameService,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.Name,
+		arg.Providers,
+	)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const inSeat = `-- name: InSeat :one
 SELECT EXISTS (SELECT 1 FROM registered_bots WHERE grn = $1 AND state = 'active')::boolean AS seated
 `
@@ -830,6 +900,17 @@ func (q *Queries) LiveRequestBot(ctx context.Context, seatGrn string) (pgtype.Te
 	var bot_grn pgtype.Text
 	err := row.Scan(&bot_grn)
 	return bot_grn, err
+}
+
+const lockBotConnections = `-- name: LockBotConnections :exec
+SELECT pg_advisory_xact_lock(hashtextextended('connection_bots ' || $1::text, 0))
+`
+
+// Held until the transaction ends, by the same key as a person's giving
+// (connection queries.sql LockBotConnections).
+func (q *Queries) LockBotConnections(ctx context.Context, botGrn string) error {
+	_, err := q.db.Exec(ctx, lockBotConnections, botGrn)
+	return err
 }
 
 const mailGiven = `-- name: MailGiven :one

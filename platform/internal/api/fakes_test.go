@@ -1263,6 +1263,18 @@ func (s *fakeBotStore) Create(_ context.Context, a *bot.Bot) error {
 	return nil
 }
 
+// ListOwn answers the bots a test created, as an operator's.
+func (s *fakeBotStore) ListOwn(ctx context.Context, orgGRN grn.GRN, only string, f listfilter.Filter) ([]bot.Own, error) {
+	all, err := s.ListByOrg(ctx, orgGRN, f)
+	var out []bot.Own
+	for _, b := range all {
+		if only == "" || only == b.GRN.String() {
+			out = append(out, bot.Own{GRN: b.GRN, ProvisioningState: b.ProvisioningState, RuntimeState: b.RuntimeState})
+		}
+	}
+	return out, err
+}
+
 func (s *fakeBotStore) Get(_ context.Context, g grn.GRN) (*bot.Bot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1981,6 +1993,12 @@ func (s *fakeInstanceCredentials) tokenHash(g string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.tokens[g]
+}
+
+func (s *fakeInstanceCredentials) RegistrationTokenLive(_ context.Context, g grn.GRN, hash string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.tokens[g.String()] == hash, nil
 }
 
 func (s *fakeInstanceCredentials) ListKeys(ctx context.Context, g grn.GRN) ([]app.Key, error) {

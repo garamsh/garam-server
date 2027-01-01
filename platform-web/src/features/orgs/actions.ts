@@ -23,6 +23,13 @@ export {
 } from "./api/delete-instance";
 export { installApp, type InstallAppState } from "./api/install-app";
 export {
+  cancelOrgExport,
+  deleteOrgExport,
+  prepareOrgExport,
+  type DeleteOrgExportState,
+  type OrgExportWrite,
+} from "./api/org-export-writes";
+export {
   putBotPlugins,
   readPluginVersions,
   restartBotWorkspaces,

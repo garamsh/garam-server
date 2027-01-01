@@ -29,6 +29,12 @@ service PolicyService {
   // and the rest are written.
   rpc ApplyEntityChanges(ApplyEntityChangesRequest) returns (ApplyEntityChangesResponse);
 
+  // RecordCarried says up to which of its numbers the service was told
+  // of each organization's changes of who is in what (ADR-0473 decision
+  // 7). It is the platform's alone. A number under the one that is kept
+  // changes nothing.
+  rpc RecordCarried(RecordCarriedRequest) returns (RecordCarriedResponse);
+
   // CreatePolicy stores an organization's policy as a draft holding
   // version 1 (ADR-0146 item 3). The platform alone calls the write
   // RPCs, and every one names the writer whose action the service
@@ -119,6 +125,17 @@ service PolicyService {
   // organization, which the service evaluates itself, of a bot reading
   // for the reader too.
   rpc ListAccess(ListAccessRequest) returns (ListAccessResponse);
+
+  // ExportPolicies answers every version of every policy the
+  // organization holds, a page at a time, for the file of the company's
+  // data (ADR-0479 decision 4). The platform alone calls it, for itself,
+  // once it has decided that who asked for the file is an owner. So it
+  // names no reader and no rule of the organization leaves a policy out.
+  rpc ExportPolicies(ExportPoliciesRequest) returns (ExportPoliciesResponse);
+
+  // ExportAuditRecords answers every record the organization has of a
+  // policy's writes and of denials, as ExportPolicies answers policies.
+  rpc ExportAuditRecords(ExportAuditRecordsRequest) returns (ExportAuditRecordsResponse);
 }
 
 // Subject is who asks. It carries no properties, unlike AuthZEN's: a
@@ -195,6 +212,13 @@ message EvaluateRequest {
   bool without_permits = 7;
   // actor, where set, is the bot acting for the subject.
   Actor actor = 8;
+  // asked_before, where set, is the action the asking operation asked
+  // before the actions were divided, where that was not the one the
+  // asked part was taken from (ADR-0473 decision 18): group.create or
+  // group.update beside group.grant, and project.create or
+  // project.update beside project.grant. A version stored before the
+  // division answers by it. Any other pair is refused.
+  string asked_before = 9;
 }
 
 // Reason names one ground of a decision. An allow names every policy
@@ -343,6 +367,27 @@ message ApplyEntityChangesResponse {
   repeated EntityChangeRefusal refusals = 3;
 }
 
+// OrgCarried is how much of an organization the service was told.
+message OrgCarried {
+  // org is the organization's GRN.
+  string org = 1;
+  // number is above zero. Every change up to it was told, or was refused
+  // for good.
+  int64 number = 2;
+}
+
+message RecordCarriedRequest {
+  // orgs holds at most 1000.
+  repeated OrgCarried orgs = 1;
+}
+
+message RecordCarriedResponse {
+  // ahead names each of those organizations the service was told a higher
+  // number of before, with that number. The platform's count is behind it
+  // where its database was set back, and goes on from there.
+  repeated OrgCarried ahead = 1;
+}
+
 // Role is a role an organization's role link grants.
 enum Role {
   ROLE_UNSPECIFIED = 0;
@@ -427,6 +472,7 @@ message PolicySummary {
   // the answer has no room for; GetPolicy reads it.
   PolicyBody body = 6;
   // updated_at is when the policy or its versions last changed.
+  // ExportPolicies sets it too.
   google.protobuf.Timestamp updated_at = 7;
   // updated_by is the default version's created_by.
   string updated_by = 8;
@@ -453,6 +499,8 @@ message RenamePolicyRequest {
   // actor and askers are as CreatePolicyRequest's.
   Actor actor = 5;
   repeated Subject askers = 6;
+  // needs_carried is as CreatePolicyRequest's.
+  int64 needs_carried = 7;
 }
 
 message RenamePolicyResponse {}
@@ -465,6 +513,8 @@ message DeactivatePolicyRequest {
   // actor and askers are as CreatePolicyRequest's.
   Actor actor = 4;
   repeated Subject askers = 5;
+  // needs_carried is as CreatePolicyRequest's.
+  int64 needs_carried = 6;
 }
 
 message DeactivatePolicyResponse {}
@@ -562,6 +612,12 @@ message CreatePolicyRequest {
   // refused where there is no actor. A refusal says that one who asked is
   // denied, and not which.
   repeated Subject askers = 8;
+  // needs_carried is the number of the last change of who is in what that
+  // the write rests on and the service may not have been told of, and 0
+  // for none. Where RecordCarried has not said that number, the write is
+  // refused at once with FAILED_PRECONDITION and the reason BEHIND, and
+  // nothing is decided from what the service holds (ADR-0473 decision 7).
+  int64 needs_carried = 9;
 }
 
 message CreatePolicyResponse {}
@@ -699,6 +755,8 @@ message AppendPolicyVersionRequest {
   // actor and askers are as CreatePolicyRequest's.
   Actor actor = 5;
   repeated Subject askers = 6;
+  // needs_carried is as CreatePolicyRequest's.
+  int64 needs_carried = 7;
 }
 
 message AppendPolicyVersionResponse {
@@ -715,6 +773,8 @@ message ActivatePolicyRequest {
   // actor and askers are as CreatePolicyRequest's.
   Actor actor = 5;
   repeated Subject askers = 6;
+  // needs_carried is as CreatePolicyRequest's.
+  int64 needs_carried = 7;
 }
 
 message ActivatePolicyResponse {}
@@ -727,6 +787,8 @@ message RollBackPolicyRequest {
   // actor and askers are as CreatePolicyRequest's.
   Actor actor = 5;
   repeated Subject askers = 6;
+  // needs_carried is as CreatePolicyRequest's.
+  int64 needs_carried = 7;
 }
 
 message RollBackPolicyResponse {}
@@ -740,6 +802,8 @@ message DeletePolicyRequest {
   // actor and askers are as CreatePolicyRequest's.
   Actor actor = 5;
   repeated Subject askers = 6;
+  // needs_carried is as CreatePolicyRequest's.
+  int64 needs_carried = 7;
 }
 
 message DeletePolicyResponse {}
@@ -1018,4 +1082,54 @@ message ListAccessResponse {
   bool denials_incomplete = 2;
   // automatic_count is set where count_automatic was asked, to 1000.
   int64 automatic_count = 3;
+}
+
+// ExportPoliciesRequest asks for a page.
+message ExportPoliciesRequest {
+  // org is the organization's GRN.
+  string org = 1;
+  // after_policy and after_version are the last version of the page
+  // before, and empty and 0 for the first page.
+  string after_policy = 2;
+  int32 after_version = 3;
+  // limit is the most versions answered, from 1 to 100.
+  int32 limit = 4;
+}
+
+message ExportPoliciesResponse {
+  // versions are in the order of their policy's GRN and their number.
+  // Fewer than the limit are the last.
+  repeated ExportedVersion versions = 1;
+}
+
+// ExportedVersion is a version and the policy it is of.
+message ExportedVersion {
+  // policy has the fields of a summary without a body, and updated_at.
+  PolicySummary policy = 1;
+  // policy_created_at is when the policy was created.
+  google.protobuf.Timestamp policy_created_at = 2;
+  PolicyVersion version = 3;
+  // divided_actions says the version was stored since the actions were
+  // divided, so an action it names that was divided covers its parts. A
+  // version stored before is asked by the action its operation asked
+  // then (ADR-0473 decision 18).
+  bool divided_actions = 4;
+}
+
+// ExportAuditRecordsRequest asks for a page.
+message ExportAuditRecordsRequest {
+  // org is the organization's GRN.
+  string org = 1;
+  // after is the ID of the last record of the page before, and 0 for the
+  // first page.
+  int64 after = 2;
+  // limit is the most records answered, from 1 to 100.
+  int32 limit = 3;
+}
+
+message ExportAuditRecordsResponse {
+  // records are by ID, lowest first. Fewer than the limit are the last. A
+  // record past its retention is in none, and neither is a trial, which
+  // is what would have been decided and not what was done.
+  repeated AuditRecord records = 1;
 }

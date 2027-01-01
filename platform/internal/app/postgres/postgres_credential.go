@@ -94,6 +94,18 @@ func (s *Store) SpendRegistrationToken(ctx context.Context, hash string) (grn.GR
 	return storedGRN(row.InstanceGrn)
 }
 
+// RegistrationTokenLive answers whether hash is still g's token, by the
+// database's time.
+func (s *Store) RegistrationTokenLive(ctx context.Context, g grn.GRN, hash string) (bool, error) {
+	live, err := s.q.RegistrationTokenLive(ctx, db.RegistrationTokenLiveParams{
+		InstanceGrn: g.String(), TokenHash: hash,
+	})
+	if err != nil {
+		return false, pgxerr.Classify(err, "read registration token", nil, nil)
+	}
+	return live, nil
+}
+
 // BindKey withdraws g's keys and its tokens, binds key, and holds id
 // as g's workload identity, or none where id is nil.
 func (s *Store) BindKey(ctx context.Context, g grn.GRN, key app.PublicKey, id *workload.Identity) error {

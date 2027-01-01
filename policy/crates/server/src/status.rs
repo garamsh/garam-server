@@ -45,6 +45,12 @@ pub(crate) enum ServiceError {
         /// The bound.
         max: usize,
     },
+    /// More organizations than one call may say it carried.
+    #[error("a request holds at most {max} organizations")]
+    TooManyOrgs {
+        /// The bound.
+        max: usize,
+    },
     /// The service was given no store to write policies to.
     #[error("this service writes no policies")]
     WritesUnavailable,
@@ -94,6 +100,10 @@ pub(crate) enum ServiceError {
     /// ADR-0163).
     #[error("{0} is reserved for a role link the platform derives, which it alone writes")]
     Reserved(String),
+    /// A write rests on a change of the organization the service was not
+    /// told of yet (ADR-0473 decision 7).
+    #[error("the service has yet to be told of a change of the organization this write rests on")]
+    Behind,
     /// The policy store refused or failed.
     #[error(transparent)]
     Policy(#[from] grant::Error),
@@ -167,6 +177,10 @@ pub(crate) fn to_status(error: &ServiceError) -> Status {
             };
             refused_for(tonic::Code::PermissionDenied, error, reason)
         }
+        ServiceError::Behind => {
+            tracing::info!("refused a write that comes before what it rests on");
+            refused_for(tonic::Code::FailedPrecondition, error, BEHIND)
+        }
         ServiceError::NoWriter
         | ServiceError::WriterDenied { .. }
         | ServiceError::RoleNotHeld { .. }
@@ -202,6 +216,7 @@ pub(crate) fn to_status(error: &ServiceError) -> Status {
         | ServiceError::NameTooLong
         | ServiceError::TooManyEvaluations { .. }
         | ServiceError::TooManyChanges { .. }
+        | ServiceError::TooManyOrgs { .. }
         | ServiceError::Decision(Error::Evaluation(_) | Error::Entities(_)) => {
             tracing::info!(error = ?error, "refused a question");
             Status::invalid_argument(error.to_string())
@@ -242,6 +257,10 @@ pub(crate) const ACTOR_NOT_SUBJECTS: &str = "ACTOR_NOT_SUBJECTS";
 /// from a refusal of the writer.
 pub(crate) const BOT_DENIED: &str = "BOT_DENIED";
 pub(crate) const ASKER_DENIED: &str = "ASKER_DENIED";
+
+/// The reason a write carries that is refused since the service is behind,
+/// so the platform answers that it is to be asked for again.
+pub(crate) const BEHIND: &str = "BEHIND";
 
 /// The domain of those `ErrorInfo`s: whose reason it is.
 pub(crate) const REASON_DOMAIN: &str = "garam.policy.v1";
@@ -316,6 +335,7 @@ fn policy_status(error: &ServiceError, inner: &grant::Error) -> Status {
         | G::ForeignEntity(_)
         | G::ForeignPolicy(_)
         | G::KindChange(_)
+        | G::DividedName { .. }
         | G::Refused(_) => {
             tracing::info!(error = ?error, "refused a policy");
             Status::invalid_argument(error.to_string())

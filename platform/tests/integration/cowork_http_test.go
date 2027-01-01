@@ -27,6 +27,7 @@ import (
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	seatpg "github.com/garamsh/garam-server/platform/internal/seat/postgres"
 	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
@@ -89,11 +90,12 @@ func newCoworkHTTPOver(t *testing.T, keys *seal.Keyring) *coworkHTTP {
 		WithPolicyRelay(&listedPolicies{}).
 		WithCowork(h.store).
 		WithSkills(h.store).
+		WithService(orgservice.Cowork, h.store).
 		WithSeats(seatpg.New(p, keySpace(t, p))).
 		WithTasks(taskpg.New(keySpace(t, p).Scoped(seal.Tasks)))
 	handler := apigen.HandlerWithOptions(h.api, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
-		Middlewares:      []apigen.MiddlewareFunc{api.Deprecations},
+		Middlewares:      []apigen.MiddlewareFunc{api.WithOutsideWords, api.Deprecations},
 	})
 	h.server = httptest.NewServer(handler)
 	t.Cleanup(h.server.Close)

@@ -289,3 +289,25 @@ func TestListAuditRecords_AnswersTheNamesARenameMovedBetween(t *testing.T) {
 	assert.NotContains(t, got.Records[1], "nameFrom")
 	assert.NotContains(t, got.Records[1], "nameTo")
 }
+
+// An old name of a divided action is tested part by part and answered
+// under the name asked (ADR-0473 decision 18).
+func TestTestPermissions_AnswersADividedActionFromItsParts(t *testing.T) {
+	f := newFixture(t)
+	relay := &managedPolicies{result: policyrelay.PermissionResult{Answers: []policyrelay.PermissionAnswer{
+		{Action: "iam:policy.link", Now: policyrelay.TriedAllow},
+		{Action: "iam:group.grant", Now: policyrelay.TriedDeny},
+	}}}
+	f.server.WithPolicyRelay(relay)
+	body := `{"subject":{"type":"Iam::User","grn":"grn:root/iam/user/ada"},` +
+		`"resource":{"type":"Iam::Org","grn":"grn:root/iam/org/acme"},"actions":["iam:policy.attach"]}`
+
+	rec := f.do(t, "POST", testPath, body, f.sessionCookieFor(t, "owner-sub", "Owner"))
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Len(t, relay.tests, 1)
+	assert.Equal(t, []string{"iam:policy.link", "iam:group.grant"}, relay.tests[0].Actions)
+	assert.JSONEq(t,
+		`{"problems":[],"results":[{"action":"iam:policy.attach","needs":[],"now":"deny"}]}`,
+		rec.Body.String())
+}

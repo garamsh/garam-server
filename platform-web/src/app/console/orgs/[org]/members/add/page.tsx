@@ -48,9 +48,9 @@ export default async function AddMemberPage({ params, searchParams }: Params) {
     getOrg(org),
     lookupBotPlaces(org),
     checkPermissions(org, {
-      invite: { action: "iam:org.invite" },
+      invite: { action: "iam:org.invitation-manage" },
       create: { action: "iam:bot.create" },
-      connectors: { action: "iam:org.update" },
+      connectors: { action: "iam:connection.manage" },
       manage: {
         action: "iam:instance.register",
         resource: { type: "installation", id: CONNECTOR },

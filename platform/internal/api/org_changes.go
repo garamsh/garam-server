@@ -30,14 +30,15 @@ type recordedOperation struct {
 // Who is acting is added when a handler authenticates the caller.
 func RecordChanges(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodGet || r.Method == http.MethodHead {
-			// oauthCallback is the one GET that writes, and its row is
-			// given the actor by the connection's store.
+		op, recorded := recordedOperations[r.Pattern]
+		if (r.Method == http.MethodGet || r.Method == http.MethodHead) && !recorded {
+			// oauthCallback is the one other GET that writes, and its row
+			// is given the actor by the connection's store.
 			next.ServeHTTP(w, r)
 			return
 		}
 		act := orgchange.Act{}
-		if op, ok := recordedOperations[r.Pattern]; ok {
+		if recorded {
 			id, err := randomHex(16)
 			if err != nil {
 				writeError(w, err)

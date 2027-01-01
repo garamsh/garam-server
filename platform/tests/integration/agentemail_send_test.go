@@ -30,6 +30,9 @@ func newSendWorld(t *testing.T, limits agentemail.SendLimits) *sendWorld {
 	require.NoError(t, err)
 	require.Len(t, got.Addresses, 1)
 	w.from = got.Addresses[0].ID
+	// The connection was looked at on the world's clock, which is a fixed
+	// day; a send goes only from a domain looked at lately.
+	execSQL(t, w.pool, `UPDATE email_domains SET looked_at = $1`, w.clock)
 	w.sends = agentemailpg.NewSends(w.pool, keySpace(t, w.pool), limits, stopAt, func() time.Time { return w.clock })
 	return w
 }

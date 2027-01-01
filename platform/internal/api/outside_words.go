@@ -220,9 +220,10 @@ func notMarked(r *http.Request, nodes []document.Node) []document.Node {
 
 func markedNode(n document.Node) bool { return n.Outside }
 
-// nameable reports whether what one page is called, and what it calls
-// its fields, may stand beside an answer: for a run nobody wrote the turn
-// of not where the page is marked, and any other run is marked by it.
+// nameable reports whether what one page or task is called, and what a
+// page calls its fields, may stand beside an answer: for a run nobody
+// wrote the turn of not where it is marked, and any other run is marked
+// by it.
 func (s *Server) nameable(r *http.Request, marked bool) (bool, error) {
 	at := forRun(r)
 	if at == nil || !marked {

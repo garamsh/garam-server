@@ -84,7 +84,7 @@ export default async function PeoplePage({ params, searchParams }: Params) {
     lookupChatBots(org),
     lookupPresence(org),
     getSession(),
-    checkPermissions(org, { invite: { action: "iam:org.invite" } }),
+    checkPermissions(org, { invite: { action: "iam:org.invitation-manage" } }),
   ]);
 
   if (

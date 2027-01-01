@@ -17,6 +17,7 @@ import (
 // of org_changes, and why.
 var unrecordedOperations = map[string]string{
 	"checkEmailDomain":                  "looks at the DNS and sets nothing of the organization",
+	"takeKeptSecret":                    "takes once what an operation made, and the making is recorded",
 	"createIamPolicy":                   "a rule's write, which the policy service records",
 	"renameIamPolicy":                   "a rule's write, which the policy service records",
 	"deleteIamPolicy":                   "a rule's write, which the policy service records",
@@ -30,6 +31,7 @@ var unrecordedOperations = map[string]string{
 	"testPermissions":                   "asks a question and changes nothing of the organization",
 	"checkBotPermissions":               "asks a question and changes nothing of the organization",
 	"checkCoworkBotRead":                "asks a question and changes nothing of the organization",
+	"previewLinks":                      "asks a question and changes nothing of the organization",
 	"queryCoworkView":                   "asks a question and changes nothing of the organization",
 	"previewCoworkPageMove":             "asks a question and changes nothing of the organization",
 	"catchUpCoworkLive":                 "asks a question and changes nothing of the organization",
@@ -52,6 +54,8 @@ var unrecordedOperations = map[string]string{
 	"stopChatWork":                      "what a bot or a person says or takes, not the organization's setting",
 	"askInBotChat":                      "what a bot or a person says or takes, not the organization's setting",
 	"answerChatCard":                    "what a bot or a person says or takes, not the organization's setting",
+	"answerConnectionCall":              "a bot's call, which audit_connection_calls keeps",
+	"callBotConnectionTool":             "a bot's call, which audit_connection_calls keeps",
 	"readBotCoworkNotices":              "what a bot or a person says or takes, not the organization's setting",
 	"reportRegisteredBotPresence":       "reports of where a bot or a person is",
 	"recordRegisteredBotAccess":         "reports of where a bot or a person is",
@@ -138,6 +142,8 @@ var unrecordedOperations = map[string]string{
 	"deleteTask":                        "the organization's pages and tasks, which keep their own history",
 	"setTaskReaders":                    "the organization's pages and tasks, which keep their own history",
 	"moveTask":                          "the organization's pages and tasks, which keep their own history",
+	"linkTask":                          "the organization's pages and tasks, which keep their own history",
+	"unlinkTask":                        "the organization's pages and tasks, which keep their own history",
 	"answerTaskQuestion":                "the organization's pages and tasks, which keep their own history",
 	"withdrawTaskQuestion":              "the organization's pages and tasks, which keep their own history",
 	"commentTask":                       "the organization's pages and tasks, which keep their own history",
@@ -153,22 +159,27 @@ func TestRecordedOperations_DecidesEveryWriteOfAnOrganization(t *testing.T) {
 		Paths map[string]map[string]yaml.Node `yaml:"paths"`
 	}
 	require.NoError(t, yaml.Unmarshal(garamapi.OpenAPI, &doc))
-	written := map[string]string{}
+	written, read := map[string]string{}, map[string]string{}
 	for path, methods := range doc.Paths {
 		for method, node := range methods {
+			into := written
 			switch strings.ToUpper(method) {
+			case http.MethodGet:
+				into = read
 			case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
-				var op struct {
-					OperationID string `yaml:"operationId"`
-				}
-				require.NoError(t, node.Decode(&op))
-				written[strings.ToUpper(method)+" "+path] = op.OperationID
+			default:
+				continue
 			}
+			var op struct {
+				OperationID string `yaml:"operationId"`
+			}
+			require.NoError(t, node.Decode(&op))
+			into[strings.ToUpper(method)+" "+path] = op.OperationID
 		}
 	}
 	recorded := api.RecordedOperations()
 	for pattern, id := range recorded {
-		assert.Equal(t, written[pattern], id, "%s is not the contract's", pattern)
+		assert.Equal(t, written[pattern]+read[pattern], id, "%s is not the contract's", pattern)
 	}
 	unbuilt := unbuiltOperations(t)
 	for pattern, id := range written {

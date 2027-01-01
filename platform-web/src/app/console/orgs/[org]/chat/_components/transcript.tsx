@@ -41,6 +41,8 @@ export type Said = {
   };
   /** What the writer of the message `quoted` has it quote is called. */
   quotedName?: string;
+  /** What the bot's task failed for, drawn under what it had said. */
+  failed?: React.ReactNode;
   /** The cards of the turn drawn under it. */
   cards?: readonly ChatCard[];
   /** The list item that stands under it, where it has no answer. */
@@ -117,6 +119,7 @@ export function Transcript({
       ),
       under: (
         <>
+          {message.failed}
           {message.cards && <TurnCards cards={message.cards} asker={asker} />}
           <MessageCards id={message.id} />
         </>

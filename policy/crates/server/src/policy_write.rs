@@ -10,7 +10,7 @@ use decision::{
     Cause, Engine, EntityRef, EntitySource, Error, OnePass, OrgGrn, OrgPolicies, PolicySource,
     Role, RoleScope, entity_uid,
 };
-use entity::{EntityStore, Held};
+use entity::{EntityStore, Held, carried_on};
 use grant::{
     Body, BodyKind, Content, Listed, NewPolicy, OrgWrite, PermitRight, PolicyStore, Readings,
     Status, Step, Summary, action_for, names_document_policy,
@@ -25,6 +25,9 @@ use crate::policy_check::choices_to;
 use crate::policy_service::{Acting, Service};
 use crate::proto;
 use crate::status::ServiceError;
+
+/// The most organizations one `RecordCarried` names.
+const MAX_ORGS: usize = 1000;
 
 /// Whether a write with no writer is one a membership makes. A role
 /// link is written or removed from a membership with no writer: its
@@ -95,6 +98,8 @@ impl<P: PolicySource + Sync> PolicySource for RolesOnly<'_, P> {
         let policies = self.0.active(org).await?;
         Ok(OrgPolicies {
             guardrails: Vec::new(),
+            earlier: Default::default(),
+            both: Default::default(),
             permits: Vec::new(),
             ..policies
         })
@@ -164,7 +169,7 @@ impl<P, E> Service<P, E> {
         self.stores.as_ref().ok_or(ServiceError::WritesUnavailable)
     }
 
-    fn store(&self) -> Result<&PolicyStore, ServiceError> {
+    pub(crate) fn store(&self) -> Result<&PolicyStore, ServiceError> {
         Ok(&self.stores()?.policies)
     }
 
@@ -178,23 +183,74 @@ impl<P, E> Service<P, E> {
 }
 
 impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
+    /// Keeps up to which number the service was told of each
+    /// organization.
+    pub(crate) async fn record_carried(
+        &self,
+        principal: &Principal,
+        request: &proto::RecordCarriedRequest,
+    ) -> Result<proto::RecordCarriedResponse, ServiceError> {
+        platform_only(principal, "what was carried")?;
+        if request.orgs.len() > MAX_ORGS {
+            return Err(ServiceError::TooManyOrgs { max: MAX_ORGS });
+        }
+        let orgs = request
+            .orgs
+            .iter()
+            .map(|told| {
+                if told.number <= 0 {
+                    return Err(ServiceError::Malformed(
+                        "a number is not above zero".to_owned(),
+                    ));
+                }
+                Ok((org_of(&told.org)?, told.number))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let ahead = self
+            .stores()?
+            .entities
+            .record_carried(&orgs)
+            .await
+            .map_err(ServiceError::EntityWrite)?
+            .into_iter()
+            .map(|(org, number)| proto::OrgCarried { org, number })
+            .collect();
+        Ok(proto::RecordCarriedResponse { ahead })
+    }
+
     /// Takes the organization's lock for a write, and reads what its
     /// parties are asked by. `part_of_change` is the number of the
-    /// platform's change the write is part of.
+    /// platform's change the write is part of, and `needs_carried` that
+    /// of the last change of who is in what it rests on. Where the
+    /// service was not told so far, nothing is decided: it answers at
+    /// once, and waits for nothing (ADR-0473 decision 7).
     async fn deciding<'a>(
         &'a self,
         principal: &'a Principal,
         org: &str,
         (writer, actor, askers): Stated<'a>,
-        part_of_change: Option<i64>,
+        (part_of_change, needs_carried): (Option<i64>, i64),
     ) -> Result<Deciding<'a>, ServiceError> {
         platform_only(principal, "a policy write")?;
         let stores = self.stores()?;
         let org = org_of(org)?;
         let parties = self.parties(&org, writer, actor, askers)?;
+        if needs_carried < 0 {
+            return Err(ServiceError::Malformed(
+                "needs_carried is not a number of changes".to_owned(),
+            ));
+        }
         let origin = origin_of(principal, parties.as_ref(), part_of_change);
         let turn = self.write_turn().await?;
         let mut write = stores.policies.acting(origin).begin(&org).await?;
+        if needs_carried > 0
+            && carried_on(write.connection(), &org)
+                .await
+                .map_err(|error| Error::EntityRead(error.into()))?
+                < needs_carried
+        {
+            return Err(ServiceError::Behind);
+        }
         let grounds = match &parties {
             None => None,
             Some(parties) => {
@@ -312,7 +368,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
                     request.actor.as_ref(),
                     &request.askers,
                 ),
-                change_of(&request.part_of_change)?,
+                (change_of(&request.part_of_change)?, request.needs_carried),
             )
             .await?;
         let org = &deciding.org;
@@ -360,7 +416,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
                     request.actor.as_ref(),
                     &request.askers,
                 ),
-                None,
+                (None, request.needs_carried),
             )
             .await?;
         let wanted = request.body.as_ref().ok_or(ServiceError::Missing("body"))?;
@@ -411,7 +467,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
                     request.actor.as_ref(),
                     &request.askers,
                 ),
-                change_of(&request.part_of_change)?,
+                (change_of(&request.part_of_change)?, request.needs_carried),
             )
             .await?;
         let existing = self.lookup(&mut deciding, &request.policy).await?;
@@ -444,7 +500,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
                     request.actor.as_ref(),
                     &request.askers,
                 ),
-                None,
+                (None, request.needs_carried),
             )
             .await?;
         let existing = self.lookup(&mut deciding, &request.policy).await?;
@@ -483,7 +539,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
                     request.actor.as_ref(),
                     &request.askers,
                 ),
-                None,
+                (None, request.needs_carried),
             )
             .await?;
         let existing = self.lookup(&mut deciding, &request.policy).await?;
@@ -510,7 +566,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
                     request.actor.as_ref(),
                     &request.askers,
                 ),
-                None,
+                (None, request.needs_carried),
             )
             .await?;
         let existing = self.lookup(&mut deciding, &request.policy).await?;
@@ -534,7 +590,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
                     request.actor.as_ref(),
                     &request.askers,
                 ),
-                change_of(&request.part_of_change)?,
+                (change_of(&request.part_of_change)?, request.needs_carried),
             )
             .await?;
         let existing = self.lookup(&mut deciding, &request.policy).await?;
@@ -1045,7 +1101,7 @@ const MAX_AUDIT_PAGE: i64 = 100;
 const SETTLE_WITHIN: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// Refuses a scoped caller whole: what is asked is the platform's.
-fn platform_only(principal: &Principal, what: &'static str) -> Result<(), ServiceError> {
+pub(crate) fn platform_only(principal: &Principal, what: &'static str) -> Result<(), ServiceError> {
     if principal.caller().is_none_or(Caller::scoped) {
         return Err(ServiceError::OutOfScope(what));
     }
@@ -1053,7 +1109,7 @@ fn platform_only(principal: &Principal, what: &'static str) -> Result<(), Servic
 }
 
 /// A time held as microseconds since the epoch.
-fn at(micros: i64) -> prost_types::Timestamp {
+pub(crate) fn at(micros: i64) -> prost_types::Timestamp {
     prost_types::Timestamp {
         seconds: micros.div_euclid(1_000_000),
         nanos: i32::try_from(micros.rem_euclid(1_000_000) * 1000).unwrap_or(0),
@@ -1071,7 +1127,7 @@ fn micros_of(time: Option<&prost_types::Timestamp>) -> Option<i64> {
 
 /// A record as the contract carries it: a time is a `Timestamp`, and
 /// what a record does not hold is empty or zero.
-fn audit_record_of(record: &audit::Record) -> proto::AuditRecord {
+pub(crate) fn audit_record_of(record: &audit::Record) -> proto::AuditRecord {
     proto::AuditRecord {
         id: record.id,
         kind: match record.kind {
@@ -1198,7 +1254,7 @@ fn id_prefix_of<'a>(field: &str, prefix: &'a str) -> Result<Option<&'a str>, Ser
     }
 }
 
-fn summary_of(summary: &Summary) -> proto::PolicySummary {
+pub(crate) fn summary_of(summary: &Summary) -> proto::PolicySummary {
     proto::PolicySummary {
         policy: summary.grn.clone(),
         name: summary.name.clone(),
@@ -1286,7 +1342,7 @@ fn listed_of(listed: &Listed) -> proto::PolicySummary {
     }
 }
 
-fn body_to_proto(content: &Content) -> proto::PolicyBody {
+pub(crate) fn body_to_proto(content: &Content) -> proto::PolicyBody {
     use proto::policy_body::Body as Wire;
     let entity = |(r#type, id): &(String, String)| proto::EntityRef {
         r#type: r#type.clone(),

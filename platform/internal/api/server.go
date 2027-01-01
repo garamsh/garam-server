@@ -23,13 +23,16 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/identity"
+	"github.com/garamsh/garam-server/platform/internal/keptsecret"
 	"github.com/garamsh/garam-server/platform/internal/lapsing"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
+	"github.com/garamsh/garam-server/platform/internal/orgexport"
 	"github.com/garamsh/garam-server/platform/internal/orgfence"
+	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/photo"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
@@ -104,6 +107,8 @@ type Server struct {
 	// where garam does not sign in with Apple.
 	appleNotices *authn.AppleNotices
 	accounts     account.Store
+	// orgExports is nil where the server keeps no files.
+	orgExports orgexport.Service
 	// photos is nil where the server keeps none.
 	photos photo.Service
 	// photoUploads takes new photos; false refuses one.
@@ -200,6 +205,11 @@ type Server struct {
 	// skills keeps organizations' skills (ADR-0429); nil answers their
 	// routes unavailable.
 	skills skill.Store
+	// services keeps which services an organization has off; nil has
+	// every one on.
+	services orgservice.Store
+	// reached is each service the server can ask of, by its name.
+	reached map[string]orgservice.Service
 	// catalog is garam's list of public skills; nil answers its routes
 	// as unavailable.
 	catalog *skill.Catalog
@@ -268,12 +278,16 @@ type Server struct {
 	// accessLog is what an organization's access log is read from; nil
 	// answers its route unavailable.
 	accessLog *AccessLog
+	// keptSecrets holds what waits for a person to take.
+	keptSecrets keptsecret.Store
 	// apps keeps the app system's records (ADR-0192); nil answers its
 	// routes unavailable.
 	apps *appStores
 	// connections keeps an organization's app connections (ADR 0342);
 	// nil answers their routes unavailable.
-	connections *connection.Service
+	connections     *connection.Service
+	connectionAsks  *connection.Asks
+	connectionCalls *connection.Calls
 	// liveCalls sends a workspace call on a bot's live channel (ADR
 	// 0347); nil answers the workspace routes 503 bot_not_connected.
 	liveCalls preview.Sender

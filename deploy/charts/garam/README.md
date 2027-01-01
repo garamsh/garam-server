@@ -106,7 +106,10 @@ decides:
   `Recreate` for that workload, for an upgrade whose two releases must
   not run together (§The Cowork root key in OpenBao Transit).
 - **A preStop sleep** of `preStopSeconds` (15) on every workload's
-  container, with `terminationGracePeriodSeconds` 30 s longer
+  container, with `terminationGracePeriodSeconds` 30 s longer, and the
+  api's 150 s longer: after its requests end it waits for the calls of
+  connected services still under way, up to 125 s, and not at all where
+  there are none.
   ([ADR-0408](../../../docs/architecture/adr/0408-a-pod-goes-on-serving-while-what-sends-to-it-drops-it-and-a-policy-client-resolves-again-within-seconds.md)).
   A pod being replaced goes on serving while the endpoints, the routes in
   front and the policy clients' DNS answers drop it. It needs Kubernetes
@@ -646,6 +649,20 @@ deleting and listing objects under `api.coworkFiles.prefix` of the
 bucket. `api.coworkFiles.endpoint`, `region`, `bucket`, `prefix` and the
 Secret are set together or not at all, and the render refuses a part of
 them (ADR-0385).
+The email domains Secret, named by
+`api.emailDomains.credentials.secretName`, holds the mail service's
+access key under `credentials.accessKeyKey` (`access-key` by default) and
+its secret key under `credentials.secretKeyKey` (`secret-key`), produced
+by whoever holds the mail service's account. The credential is allowed
+`ses:CreateEmailIdentity`, `ses:TagResource` (garam tags a name as it
+makes it, and takes off only a name that has its tag),
+`ses:GetEmailIdentity` and `ses:DeleteEmailIdentity`, and nothing else.
+Use a mail service account or a region that only this feature uses. Where
+the deployment sends its own email from the same account and region, the
+credential's policy denies those identities by name.
+`api.emailDomains.region` and the Secret are set together or not at all,
+and the render refuses a part of them; without them no domain connects
+(ADR-0476).
 The email Secret, named by
 `api.botEmail.receive.credentials.secretName`, holds an access key under
 `credentials.accessKeyKey` (`access-key` by default) and its secret key
@@ -719,7 +736,9 @@ what comes before turning it on is in
 `docs/architecture/deployment-needs.md` §Turning on sign-up with an
 address. `api.accountDeletion` lets a person ask for their account to be
 deleted (garam ADR-0420), in the api and the console, and is off until
-the privacy policy is published. `api.remoteDevices` serves the routes of
+the privacy policy is published. `api.orgExports` lets an owner prepare
+and download the company's data (ADR-0479), and is off until what its
+page says is built. `api.remoteDevices` serves the routes of
 a person's remote devices, which do not exist while it is off, as it is by
 default. Given a list of account GRNs in place of `true`, it serves them to
 those accounts alone, and to any other they do not exist; an empty list is

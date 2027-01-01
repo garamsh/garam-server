@@ -194,7 +194,8 @@ func (q *Queries) CountDone(ctx context.Context, arg CountDoneParams) (int64, er
 
 const countInboxUnread = `-- name: CountInboxUnread :one
 SELECT count(*) FROM inbox_rows
-WHERE owner_grn = $1 AND org_grn = $2 AND kind = 'task' AND read_at IS NULL AND done_at IS NULL
+WHERE owner_grn = $1 AND org_grn = $2 AND kind <> 'mail' AND of_type NOT IN ('email_send', 'email_stop')
+    AND read_at IS NULL AND done_at IS NULL
     AND (later IS NULL OR later <= now())
 `
 
@@ -603,6 +604,57 @@ func (q *Queries) HasMove(ctx context.Context, arg HasMoveParams) (bool, error) 
 	return exists, err
 }
 
+const headsOfBots = `-- name: HeadsOfBots :many
+SELECT t.id, t.moved_at, t.done_at, t.head, t.key_version FROM tasks t
+WHERE t.org_grn = $1
+    AND CASE WHEN $2::timestamptz IS NULL THEN t.done_at IS NULL
+        ELSE t.done_at >= $2::timestamptz END
+    AND t.id IN (SELECT p.task_id FROM task_people p
+        WHERE p.org_grn = $1 AND p.who_grn = ANY($3::text[]) AND p.party)
+`
+
+type HeadsOfBotsParams struct {
+	OrgGrn    string
+	DoneSince pgtype.Timestamptz
+	Bots      []string
+}
+
+type HeadsOfBotsRow struct {
+	ID         pgtype.UUID
+	MovedAt    pgtype.Timestamptz
+	DoneAt     pgtype.Timestamptz
+	Head       []byte
+	KeyVersion int32
+}
+
+// The open tasks a bot of bots is a party of, or those done since a time.
+// Whether it is the assignee is in the head.
+func (q *Queries) HeadsOfBots(ctx context.Context, arg HeadsOfBotsParams) ([]HeadsOfBotsRow, error) {
+	rows, err := q.db.Query(ctx, headsOfBots, arg.OrgGrn, arg.DoneSince, arg.Bots)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []HeadsOfBotsRow
+	for rows.Next() {
+		var i HeadsOfBotsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.MovedAt,
+			&i.DoneAt,
+			&i.Head,
+			&i.KeyVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const holdTaskOrg = `-- name: HoldTaskOrg :exec
 SELECT 1 FROM orgs WHERE grn = $1 FOR KEY SHARE
 `
@@ -615,8 +667,51 @@ func (q *Queries) HoldTaskOrg(ctx context.Context, orgGrn string) error {
 	return err
 }
 
+const holdsMessageOrigin = `-- name: HoldsMessageOrigin :one
+SELECT (
+    $1::text = 'chat' AND EXISTS (
+        SELECT 1 FROM org_messages m WHERE m.org_grn = $2 AND m.id = $3::uuid AND (
+            NOT m.to_group AND $4::text IN (m.sender_grn, m.recipient_grn)
+         OR m.to_group AND EXISTS (SELECT 1 FROM group_members g WHERE g.group_grn = m.recipient_grn AND g.member_grn = $4)))
+ OR $1 = 'mail' AND EXISTS (
+        SELECT 1 FROM registered_bot_mail bm
+        WHERE bm.id = $5::text AND grn_org(bm.bot_grn) = grn_id($2)
+          AND $4 IN (bm.bot_grn, bm.person_grn, bm.from_bot_grn))
+ OR $1 = 'org-mail' AND EXISTS (
+        SELECT 1 FROM org_mail k
+        WHERE k.id = $3::uuid AND k.org_grn = $2 AND (k.sender_grn = $4
+           OR EXISTS (SELECT 1 FROM org_mail_recipients r WHERE r.mail_id = k.id AND r.user_grn = $4)))
+)::boolean AS held
+`
+
+type HoldsMessageOriginParams struct {
+	Kind   string
+	OrgGrn string
+	ID     pgtype.UUID
+	Who    string
+	Named  string
+}
+
+// Whether the message or the mail a task is made from is there for who
+// to read: a message of a chat they are in, a mail they sent, were sent
+// or delivered. id is null where the name is no UUID.
+func (q *Queries) HoldsMessageOrigin(ctx context.Context, arg HoldsMessageOriginParams) (bool, error) {
+	row := q.db.QueryRow(ctx, holdsMessageOrigin,
+		arg.Kind,
+		arg.OrgGrn,
+		arg.ID,
+		arg.Who,
+		arg.Named,
+	)
+	var held bool
+	err := row.Scan(&held)
+	return held, err
+}
+
 const inboxOrgs = `-- name: InboxOrgs :many
-SELECT DISTINCT org_grn FROM inbox_rows WHERE owner_grn = $1 AND kind = 'task' AND id = ANY($2::uuid[])
+SELECT DISTINCT org_grn FROM inbox_rows
+WHERE owner_grn = $1 AND kind <> 'mail' AND of_type NOT IN ('email_send', 'email_stop')
+    AND id = ANY($2::uuid[])
 `
 
 type InboxOrgsParams struct {
@@ -1124,9 +1219,42 @@ func (q *Queries) ListInboxOfTask(ctx context.Context, arg ListInboxOfTaskParams
 	return items, nil
 }
 
+const listInboxPutOff = `-- name: ListInboxPutOff :many
+SELECT DISTINCT task_id FROM inbox_rows
+WHERE owner_grn = $1 AND org_grn = $2 AND task_id IS NOT NULL AND done_at IS NULL
+    AND later > now()
+`
+
+type ListInboxPutOffParams struct {
+	Who    string
+	OrgGrn string
+}
+
+// The tasks with a row put off whose time has not come.
+func (q *Queries) ListInboxPutOff(ctx context.Context, arg ListInboxPutOffParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listInboxPutOff, arg.Who, arg.OrgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var task_id pgtype.UUID
+		if err := rows.Scan(&task_id); err != nil {
+			return nil, err
+		}
+		items = append(items, task_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listInboxTasks = `-- name: ListInboxTasks :many
 SELECT task_id, max(at)::timestamptz AS last_at FROM inbox_rows
-WHERE owner_grn = $1 AND org_grn = $2 AND kind = 'task' AND (done_at IS NOT NULL) = $3::boolean
+WHERE owner_grn = $1 AND org_grn = $2 AND task_id IS NOT NULL
+    AND (done_at IS NOT NULL) = $3::boolean
     AND (NOT $4::boolean OR read_at IS NULL)
 GROUP BY task_id
 HAVING $5::timestamptz IS NULL OR max(at) < $5::timestamptz
@@ -1151,8 +1279,7 @@ type ListInboxTasksRow struct {
 }
 
 // The tasks one has rows of, that of the newest row first, from after
-// the place given. A row of an email is of no task, and no list has it
-// yet.
+// the place given.
 func (q *Queries) ListInboxTasks(ctx context.Context, arg ListInboxTasksParams) ([]ListInboxTasksRow, error) {
 	rows, err := q.db.Query(ctx, listInboxTasks,
 		arg.Who,
@@ -1501,7 +1628,8 @@ func (q *Queries) ListQuestions(ctx context.Context, arg ListQuestionsParams) ([
 
 const lockInboxRows = `-- name: LockInboxRows :many
 SELECT id, org_grn, task_id, of_type, of_id FROM inbox_rows
-WHERE owner_grn = $1 AND kind = 'task' AND id = ANY($2::uuid[])
+WHERE owner_grn = $1 AND kind <> 'mail' AND of_type NOT IN ('email_send', 'email_stop')
+    AND id = ANY($2::uuid[])
     AND ($3::text = '' OR org_grn = $3::text)
 ORDER BY id
 FOR UPDATE

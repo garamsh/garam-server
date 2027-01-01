@@ -17,8 +17,8 @@ SELECT count(*) FROM email_domains WHERE state = 'pending';
 
 -- name: InsertDomain :exec
 INSERT INTO email_domains (id, org_grn, name, proof, receives, records, state, changes,
-    created_at, next_look_at, made_at_service)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);
+    created_at, next_look_at, made_at_service, connected_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12);
 
 -- MadeByGaram answers whether garam put the name at the service for a
 -- row that has not been released.
@@ -43,11 +43,89 @@ SELECT name FROM email_domains WHERE id = $1;
 SELECT * FROM email_domains WHERE id = $1 FOR UPDATE;
 
 -- name: ListDomains :many
-SELECT * FROM email_domains WHERE org_grn = $1 AND NOT org_gone ORDER BY created_at DESC, id;
+SELECT * FROM email_domains WHERE org_grn = @org_grn AND NOT org_gone
+    AND (sqlc.narg(after_at)::timestamptz IS NULL OR created_at < sqlc.narg(after_at)
+        OR (created_at = sqlc.narg(after_at) AND id > sqlc.narg(after_id)::uuid))
+ORDER BY created_at DESC, id LIMIT @most::integer;
+
+-- name: LiveDomains :many
+SELECT * FROM email_domains WHERE org_grn = $1 AND NOT org_gone AND state <> 'ended' ORDER BY created_at DESC, id;
+
+-- HoldBriefly has a lock that is not had soon refuse rather than keep
+-- a database connection waiting.
+-- name: HoldBriefly :exec
+SELECT set_config('lock_timeout', '2s', true);
+
+-- name: PruneConnects :exec
+DELETE FROM email_connects WHERE at <= @since AND NOT unsettled;
+
+-- name: CountConnects :one
+SELECT count(*) FILTER (WHERE org_grn = @org_grn) AS of_org,
+    count(*) FILTER (WHERE by_grn = @by_grn) AS of_person,
+    count(*) AS of_all
+FROM email_connects WHERE counted AND at > @since;
+
+-- CountAsking counts the connectings that are being asked about now.
+-- name: CountAsking :one
+SELECT count(*) FILTER (WHERE org_grn = @org_grn) AS of_org,
+    count(*) FILTER (WHERE by_grn = @by_grn) AS of_person,
+    count(*) AS of_all
+FROM email_connects WHERE org_grn <> '' AND asking_until > @now;
+
+-- name: CountPendingBy :one
+SELECT count(*) FROM email_domains WHERE connected_by = $1 AND state = 'pending';
+
+-- Asking counts who is asking of one name now.
+-- name: Asking :one
+SELECT count(*) FILTER (WHERE org_grn = @org_grn) AS of_org,
+    count(*) FILTER (WHERE org_grn = '') AS of_garam,
+    count(*) AS of_all
+FROM email_connects WHERE name = @name AND asking_until > @now;
+
+-- name: InsertConnect :exec
+INSERT INTO email_connects (id, org_grn, by_grn, name, at, asking_until, counted)
+VALUES ($1, $2, $3, $4, $5, $6, $7);
+
+-- name: ConnectStands :one
+SELECT EXISTS (SELECT 1 FROM email_connects WHERE id = $1 AND unsettled);
+
+-- name: SettleConnect :exec
+UPDATE email_connects SET asking_until = NULL, unsettled = false WHERE id = $1;
+
+-- name: AbandonConnect :exec
+UPDATE email_connects SET asking_until = NULL, counted = $2 WHERE id = $1;
+
+-- name: SettleName :exec
+UPDATE email_connects SET asking_until = NULL, unsettled = false
+WHERE name = @name AND (asking_until IS NULL OR asking_until <= @now);
+
+-- name: DeleteConnect :exec
+DELETE FROM email_connects WHERE id = $1;
+
+-- LeftNames are those a request was asking of and did not settle.
+-- name: LeftNames :many
+SELECT DISTINCT name FROM email_connects
+WHERE unsettled AND (asking_until IS NULL OR asking_until <= @now);
+
+-- name: RenewedSince :one
+SELECT EXISTS (SELECT 1 FROM email_domains WHERE name = @name AND renewed_at > @since);
+
+-- name: OweRenewal :exec
+UPDATE email_domains SET renewed_at = @now, renewal_owed = true
+WHERE name = @name AND state <> 'ended';
+
+-- name: Renew :exec
+UPDATE email_domains
+SET records = jsonb_set(records, '{signing}', @signing::jsonb),
+    renewal_owed = false, made_at_service = true
+WHERE name = @name AND state <> 'ended';
+
+-- name: ForgoRenewal :exec
+UPDATE email_domains SET renewal_owed = false WHERE name = $1;
 
 -- name: DueDomains :many
 SELECT * FROM email_domains WHERE state <> 'ended' AND next_look_at <= $1
-ORDER BY next_look_at, id LIMIT $2;
+ORDER BY state = 'pending', next_look_at, id LIMIT $2;
 
 -- name: PendingDomains :many
 SELECT * FROM email_domains WHERE name = $1 AND state = 'pending' ORDER BY created_at, id;
@@ -130,7 +208,7 @@ INSERT INTO email_org_states (org_grn, digest_key_sealed, key_version) VALUES ($
 -- HeldAddresses are those the bot holds, with what became of each one's
 -- domain.
 -- name: HeldAddresses :many
-SELECT a.id, a.kind, a.name_sealed, a.key_version, d.state AS domain_state
+SELECT a.id, a.kind, a.name_sealed, a.key_version, d.state AS domain_state, d.looked_at
 FROM email_address_holders h
 JOIN email_addresses a ON a.id = h.address_id
 JOIN email_domains d ON d.id = a.domain_id
@@ -431,7 +509,7 @@ SELECT org_grn, bot_grn, id, (state = 'delayed')::boolean AS delayed FROM (
         row_number() OVER (PARTITION BY s.org_grn ORDER BY s.state_at, s.key) AS turn
     FROM email_sends s
     LEFT JOIN (
-        SELECT h.org_grn, h.bot_grn, h.address_id, d.state FROM email_address_holders h
+        SELECT h.org_grn, h.bot_grn, h.address_id, d.state, d.looked_at FROM email_address_holders h
         JOIN email_addresses a ON a.id = h.address_id
         JOIN email_domains d ON d.id = a.domain_id
         WHERE h.held_until IS NULL
@@ -440,7 +518,7 @@ SELECT org_grn, bot_grn, id, (state = 'delayed')::boolean AS delayed FROM (
         (s.state = 'waiting' AND s.created_at <= @lapsed_before)
         OR (s.state = 'sending' AND s.state_at <= @lost_before)
         OR (s.state <> 'sending' AND coalesce(f.state, 'ended') NOT IN ('connected', 'doubted'))
-        OR (s.state = 'delayed' AND f.state = 'connected'))
+        OR (s.state = 'delayed' AND f.state = 'connected' AND f.looked_at > @looked_after::timestamptz))
 ) due
 ORDER BY turn, state_at, key
 LIMIT @most::integer;
@@ -557,7 +635,7 @@ SELECT * FROM email_send_attachments WHERE org_grn = $1 AND send_key = $2 ORDER 
 
 -- name: ExportDomains :many
 SELECT d.id::text AS key, json_strip_nulls(json_build_object('id', d.id, 'organization', d.org_grn, 'name', d.name,
-    'state', d.state, 'receives', d.receives, 'records', d.records, 'changes', d.changes, 'connectedAt', d.created_at)) AS value
+    'state', d.state, 'receives', d.receives, 'records', d.records, 'changes', d.changes, 'connectedAt', d.created_at, 'connectedBy', nullif(d.connected_by, ''))) AS value
 FROM email_domains d
 WHERE d.org_grn = @org_grn AND NOT d.org_gone AND d.id::text > @after::text
 ORDER BY d.id::text LIMIT @most;

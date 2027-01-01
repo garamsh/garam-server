@@ -100,6 +100,10 @@
 //	                       to delete their account (default false, garam
 //	                       ADR-0420). One that was asked for is read,
 //	                       taken back and carried out either way
+//	GARAM_ORG_EXPORTS      whether an owner may prepare and download the
+//	                       company's data (default false, ADR-0479).
+//	                       What was prepared is deleted at its time
+//	                       either way
 //	GARAM_PLUGIN_REGISTRY_CREDENTIAL_KEY_FILE  hex-encoded key the
 //	                       organizations' plugin registry credentials
 //	                       are sealed under, readable by its owner alone
@@ -338,6 +342,7 @@ const (
 	envCoworkFileLimit           envName = "GARAM_COWORK_FILE_LIMIT"
 	envCoworkFilesLimit          envName = "GARAM_COWORK_FILES_LIMIT"
 	envCoworkFileKeep            envName = "GARAM_COWORK_FILE_KEEP"
+	envOrgExportsLimit           envName = "GARAM_ORG_EXPORTS_LIMIT"
 	envBotAccessTokenLifetime    envName = "GARAM_BOT_ACCESS_TOKEN_LIFETIME"
 	envInstanceRegistrationLimit envName = "GARAM_INSTANCE_REGISTRATION_LIMIT"
 	envConnectionCallLimit       envName = "GARAM_CONNECTION_CALL_LIMIT"
@@ -355,6 +360,12 @@ const (
 	envMailReplyTo               envName = "GARAM_MAIL_REPLY_TO"
 	envMailConsoleURL            envName = "GARAM_MAIL_CONSOLE_URL"
 	envMailEventTopics           envName = "GARAM_MAIL_EVENT_TOPICS"
+	// The mail service that is told of organizations' domains
+	// (ADR-0476 decision 3).
+	envEmailDomainsRegion        envName = "GARAM_EMAIL_DOMAINS_REGION"
+	envEmailDomainsAccessKeyFile envName = "GARAM_EMAIL_DOMAINS_ACCESS_KEY_FILE"
+	envEmailDomainsSecretKeyFile envName = "GARAM_EMAIL_DOMAINS_SECRET_KEY_FILE"
+	envEmailDomainsMaxPending    envName = "GARAM_EMAIL_DOMAINS_MAX_PENDING"
 	envEmailInQueueURL           envName = "GARAM_EMAIL_IN_QUEUE_URL"
 	envEmailInRegion             envName = "GARAM_EMAIL_IN_REGION"
 	envEmailInTopic              envName = "GARAM_EMAIL_IN_TOPIC"
@@ -381,6 +392,7 @@ const (
 	envEmailSendDaily            envName = "GARAM_EMAIL_SEND_DAILY"
 	envEmailSignUp               envName = "GARAM_EMAIL_SIGN_UP"
 	envAccountDeletion           envName = "GARAM_ACCOUNT_DELETION"
+	envOrgExports                envName = "GARAM_ORG_EXPORTS"
 	// envRemoteDevices serves the routes of a person's devices
 	// (ADR-0447), to everyone or to the accounts it names.
 	envRemoteDevices envName = "GARAM_REMOTE_DEVICES"

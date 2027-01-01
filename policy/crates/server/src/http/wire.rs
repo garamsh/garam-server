@@ -111,6 +111,7 @@ impl Evaluation {
             probe: self.probe.unwrap_or_default(),
             without_permits: false,
             actor,
+            asked_before: String::new(),
         })
     }
 }

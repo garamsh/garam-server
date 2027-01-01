@@ -42,7 +42,9 @@ it through `garam policy-feed` (#1689, #1888).
   it was last made, by an hourly sweep and by the read. A denial is
   queued and recorded off the answering path. `grant` records
   its writes through it, and `ListAuditRecords` and `ListAccess` read
-  them for the platform on `iam:audit.read`.
+  them for the platform on `iam:audit.read`. `ExportAuditRecords`, and
+  `ExportPolicies` for the policies, answer the platform itself all that
+  an organization has, for the file of its data (ADR-0479).
 - `crates/entity/` — the containment and membership decisions read, and
   the sequenced write owners reach it by.
 - `crates/access-report/` — the policies naming a subject or a resource.
@@ -165,6 +167,21 @@ it through `garam policy-feed` (#1689, #1888).
     says so. So the change that has the platform send them first asks
     the bot's side with `Evaluate` and its `actor`, or sends nothing
     until the service is known to have them.
+- **A write is refused at once where the service is behind.** The
+  platform numbers an organization's changes of who is in what, and says
+  by `RecordCarried` up to which of them it told the service, which keeps
+  the highest (`org_carried`, migration 000015) and answers it where it is
+  over what it is told, for a platform whose database was set back. A
+  write names the last one it rests on in `needs_carried`. Where that is
+  over what is kept,
+  the answer is `FAILED_PRECONDITION` with the reason `BEHIND`, under the
+  organization's lock and before anything is asked, so no denial is
+  recorded and nothing waits (ADR-0473 decision 7).
+  - **The order of releases.** A release from before the field ignores it
+    and decides on what it holds, as it always did, and it has no
+    `RecordCarried`. A platform from before names no change. So the two
+    beside each other give nothing more than each did, and close the gap
+    once both are new.
 - **An uninstall's purge is the platform's alone and evaluates
   nothing.** `PurgePolicies` deletes every policy of the organization
   any version of which names one of the request's entities: a role

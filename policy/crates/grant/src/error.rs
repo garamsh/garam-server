@@ -48,6 +48,15 @@ pub enum Error {
     /// The GRN is not a policy of this organization.
     #[error("{0} is not a policy of this organization")]
     ForeignPolicy(String),
+    /// A divided action is named where its parts are not asked, so the
+    /// text would say nothing of any operation.
+    #[error("{}", divided_name(name, *at))]
+    DividedName {
+        /// The action named, without its namespace.
+        name: String,
+        /// The line and column it is written at, each from 1.
+        at: Option<(u32, u32)>,
+    },
     /// The policy does not fit the schema or the template sets.
     #[error(transparent)]
     Refused(decision::Error),
@@ -86,4 +95,14 @@ pub enum Error {
     /// The write could not be recorded, so it was not made.
     #[error("the write could not be recorded")]
     Record(#[source] audit::Error),
+}
+
+fn divided_name(name: &str, at: Option<(u32, u32)>) -> String {
+    let place = at.map_or_else(String::new, |(line, column)| {
+        format!(" at line {line}, column {column}")
+    });
+    format!(
+        "`{name}`{place} is divided into parts: name it only as \
+         `action in Iam::Action::\"{name}\"`, or in the list of such an `in`"
+    )
 }

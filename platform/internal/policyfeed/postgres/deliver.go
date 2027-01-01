@@ -135,7 +135,100 @@ func (s *Store) Deliver(
 	if err := tx.Commit(ctx); err != nil {
 		return policyfeed.Result{}, errorx.Wrap(pgxerr.Classify(err, "commit pass", nil, nil), "deliver policy feed")
 	}
+	s.tell(ctx, sender)
 	return result, nil
+}
+
+// readUntold reads how far each organization was carried where the policy
+// service has not been told so. Numbers grow under the row of org_fences,
+// so every mark up to the count this statement sees is one it sees too.
+// A feed that is off says nothing: what Stop threw away was not carried.
+const readUntold = `
+SELECT f.org_grn, carried.number FROM org_fences f CROSS JOIN LATERAL (
+	SELECT COALESCE((SELECT min(m.since) - 1 FROM org_marks m
+		WHERE m.org_grn = f.org_grn AND m.generation IS NOT NULL), f.marks) AS number
+) carried
+WHERE f.told < f.marks AND carried.number > f.told AND (SELECT enabled FROM policy_feed)
+ORDER BY f.org_grn LIMIT $1`
+
+// noteTold keeps what the policy service was told. A row somebody holds
+// is left, and its organization is told again.
+const noteTold = `
+WITH free AS (
+	SELECT f.org_grn, d.number FROM org_fences f
+	JOIN unnest($1::text[], $2::bigint[]) AS d(org_grn, number) USING (org_grn)
+	WHERE f.told < d.number
+	FOR UPDATE OF f SKIP LOCKED
+)
+UPDATE org_fences f SET told = free.number FROM free WHERE f.org_grn = free.org_grn`
+
+// countOn has an organization count on from what the policy service was told
+// of it before. Its count is behind that where this database was set back
+// from a copy, and the service would take a new number for one it was told.
+const countOn = `UPDATE org_fences SET marks = $2::bigint + 1 WHERE org_grn = $1 AND marks <= $2 RETURNING marks`
+
+// numberAgain gives the marks that wait the new count, as the service has
+// their own number already. since stays, so nothing is told as carried that
+// was not. It runs after countOn, and sees every mark with a number below.
+const numberAgain = `UPDATE org_marks SET number = $2 WHERE org_grn = $1 AND generation IS NOT NULL`
+
+// tell tells the policy service how far each organization was carried,
+// once the pass is committed: a row of org_fences that is held over a
+// call would hold up whoever changes the organization. A policy service
+// of before knows no number and is left alone. Any other failure is
+// logged, and the next pass tells it.
+func (s *Store) tell(ctx context.Context, sender policyfeed.Sender) {
+	if err := s.tellCarried(ctx, sender); err != nil && !errorx.IsKind(err, errorx.KindUnimplemented) {
+		slog.WarnContext(ctx, "the policy service was not told how far the organizations were carried",
+			slog.String("error", err.Error()))
+	}
+}
+
+func (s *Store) tellCarried(ctx context.Context, sender policyfeed.Sender) error {
+	rows, err := s.pool.Query(ctx, readUntold, policyfeed.OrgsLimit)
+	if err != nil {
+		return pgxerr.Classify(err, "read what is not told", nil, nil)
+	}
+	orgs, err := pgx.CollectRows(rows, pgx.RowToStructByPos[policyfeed.OrgCarried])
+	if err != nil {
+		return pgxerr.Classify(err, "read what is not told", nil, nil)
+	}
+	if len(orgs) == 0 {
+		return nil
+	}
+	ahead, err := sender.SendCarried(ctx, orgs)
+	if err != nil {
+		return err
+	}
+	for _, o := range ahead {
+		if err := s.countOnFrom(ctx, o); err != nil {
+			return pgxerr.Classify(err, "count on from what was told", nil, nil)
+		}
+	}
+	names, numbers := make([]string, len(orgs)), make([]int64, len(orgs))
+	for i, o := range orgs {
+		names[i], numbers[i] = o.Org, o.Number
+	}
+	_, err = s.pool.Exec(ctx, noteTold, names, numbers)
+	return pgxerr.Classify(err, "note what was told", nil, nil)
+}
+
+// countOnFrom is countOn and numberAgain for one organization, so that it
+// never holds one and waits for another.
+func (s *Store) countOnFrom(ctx context.Context, o policyfeed.OrgCarried) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var marks int64
+		switch err := tx.QueryRow(ctx, countOn, o.Org, o.Number).Scan(&marks); {
+		case errors.Is(err, pgx.ErrNoRows):
+			return nil
+		case err != nil:
+			return err
+		}
+		slog.WarnContext(ctx, "the policy service was told more of an organization than this database counts: the database was set back, and counts on from there",
+			slog.String("org", o.Org), slog.Int64("number", o.Number))
+		_, err := tx.Exec(ctx, numberAgain, o.Org, marks)
+		return err
+	})
 }
 
 // tidy takes away the rows of org_marks nobody needs. Each statement is

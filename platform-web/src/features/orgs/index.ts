@@ -19,6 +19,12 @@ export {
 } from "./agent-directory";
 export { CONNECTOR } from "./connector-app";
 export {
+  lookupOrgExportPassed,
+  lookupOrgExports,
+  type OrgExport,
+  type OrgExportPassed,
+} from "./api/org-exports";
+export {
   getApp,
   getInstallation,
   getInstance,
@@ -144,6 +150,13 @@ export {
   type OperatorKey,
 } from "./api/operator-keys";
 export {
+  listAccessLog,
+  type AccessLogKind,
+  type AccessLogLine,
+  type AccessLogPage,
+  type AccessLogQuery,
+} from "./api/access-log";
+export {
   listAuditRecords,
   type AuditRecord,
   type AuditRecordKind,
@@ -196,12 +209,15 @@ export {
   lookupChatCards,
   type ChatCard,
 } from "./api/chat-cards";
-export { lookupBotAccess, type BotAccess } from "./api/bot-access";
 export {
-  lookupOrgEvents,
-  type OrgEvent,
-  type OrgEventKind,
-} from "./api/org-events";
+  lookupFinishedTasks,
+  lookupWorkBots,
+  lookupWorkWaiting,
+  type WorkAnswer,
+  type WorkBot,
+  type WorkTask,
+  type WorkTaskPage,
+} from "./api/bot-work";
 export {
   lookupChatBots,
   lookupChatMessages,

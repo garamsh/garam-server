@@ -62,6 +62,9 @@ function forbid(action: string): string {
 }
 
 const CreatedPolicy = z.object({ id: z.string() });
+const AuditKinds = z.object({
+  records: z.array(z.object({ kind: z.string() })),
+});
 
 /**
  * Creates a guardrail through the API the console calls, for a test
@@ -319,7 +322,7 @@ test.describe("permissions", () => {
     const picker = dialog.getByRole("group", { name: "Permission" });
     await picker
       .getByRole("combobox", { name: "Add" })
-      .selectOption("iam:org.update");
+      .selectOption("iam:org.edit");
     await dialog.getByRole("button", { name: "Test", exact: true }).click();
     const rows = dialog.getByRole("table").getByRole("row");
     await expect(rows).toHaveCount(3);
@@ -327,7 +330,7 @@ test.describe("permissions", () => {
     await expect(rows.nth(1)).toContainText("Block");
     expect(await axeViolations(page, ['[role="dialog"]'])).toEqual([]);
 
-    // Nothing is stored, and the access log says it was a trial.
+    // Nothing is stored, and the audit records say it was a trial.
     await page.goto(`${org}/permissions`);
     // The control: the list is read, and holds the owner's role link.
     await expect(ruleRow(page, ownersRule(signedIn))).toBeVisible();
@@ -335,9 +338,16 @@ test.describe("permissions", () => {
       // A rule saved from the editor would stand here as a draft.
       page.getByRole("row").filter({ hasText: "Draft" }),
     ).toHaveCount(0);
-    await page.goto(`${org}/audit`);
-    // Each permission asked is a trial of its own.
-    await expect(page.getByText(/^Trial: /)).toHaveCount(2);
+    // Each permission asked is a trial of its own, which the API alone
+    // reads: the access log leaves trials out (ADR-0473 decision 11).
+    const records = await page.request.get(
+      `/api/v1/orgs/${signedIn.orgSlug}/audit-records`,
+    );
+    expect(records.status()).toBe(200);
+    const kinds = AuditKinds.parse(await records.json()).records.map(
+      (record) => record.kind,
+    );
+    expect(kinds.filter((kind) => kind === "trial")).toHaveLength(2);
   });
 
   test("offers the two effects when creating, and no role link", async ({

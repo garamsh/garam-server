@@ -157,12 +157,21 @@ func (s *Store) Hold(ctx context.Context, org grn.GRN) error {
 	return pgxerr.Classify(tx.Commit(ctx), "let go of the organization", nil, nil)
 }
 
+// readNeeds reads the number of the last mark of those named, or of a team
+// or a project they are in, that is on its way to the policy service.
+const readNeeds = `
+SELECT COALESCE(max(m.number), 0) FROM org_marks m
+JOIN policy_outbox o ON o.entity_type = m.entity_type AND o.entity_id = m.entity_id
+	AND o.generation >= m.generation AND o.set_aside_at IS NULL
+WHERE m.org_grn = $1
+	AND string_to_array(m.entity_id, ' ') && ARRAY(SELECT org_near($1, $2::text[]))`
+
 // Begin implements orgfence.Writes. It counts under the organization's
 // lock, so that a change that is being written comes before the policy
 // service hears of the write, or is asked about again.
-func (s *Store) Begin(ctx context.Context, org grn.GRN) (func(), error) {
+func (s *Store) Begin(ctx context.Context, org grn.GRN, who ...grn.GRN) (needs int64, done func(), err error) {
 	var id string
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, lockOrg, org.String()); err != nil {
 			return err
 		}
@@ -174,13 +183,18 @@ func (s *Store) Begin(ctx context.Context, org grn.GRN) (func(), error) {
 			org.String()); err != nil {
 			return err
 		}
+		if len(who) > 0 {
+			if err := tx.QueryRow(ctx, readNeeds, org.String(), named(who)).Scan(&needs); err != nil {
+				return err
+			}
+		}
 		return tx.QueryRow(ctx, `INSERT INTO org_policy_writes (org_grn, lapses_at)
 			VALUES ($1, clock_timestamp() + $2::interval) RETURNING id::text`, org.String(), s.lapses).Scan(&id)
 	})
 	if err != nil {
-		return nil, pgxerr.Classify(err, "count a write of the policy service", nil, nil)
+		return 0, nil, pgxerr.Classify(err, "count a write of the policy service", nil, nil)
 	}
-	return func() {
+	return needs, func() {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		if _, err := s.pool.Exec(ctx, `DELETE FROM org_policy_writes WHERE id = $1::uuid`, id); err != nil {

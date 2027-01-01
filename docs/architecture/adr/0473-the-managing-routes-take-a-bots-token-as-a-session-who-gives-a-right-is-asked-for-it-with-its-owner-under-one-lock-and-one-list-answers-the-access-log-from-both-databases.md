@@ -2,12 +2,14 @@
 
 > Status: accepted, built in part: of decisions 2, 6 and 17 the policy
 > service's one transaction and its asking the writer, the bot and who
-> asked, of decision 7 the platform's side, for
+> asked, of decision 7 the number a relayed write names, the
+> service's answer that it is behind and the platform's side, for
 > members, teams, projects, invitations, clusters' declarations, bots'
 > switches, connections, the trusted signers, apps, installations,
-> instances, operators, seats, registered bots and skills, and of
-> decisions 9 and 11 to 16 the access log; garam-server's part of garam's
-> ADR-0480;
+> instances, operators, seats, registered bots and skills, of decision 8
+> the table of kept secrets and its two routes, which nothing keeps a
+> secret in yet, of decisions 9 and 11 to 16 the access log, and
+> decision 18; garam-server's part of garam's ADR-0480;
 > supersedes
 > [ADR-0471](./0471-a-bots-read-of-its-organization-is-a-row-for-one-message-that-its-token-names-and-opens-two-reads-of-names-roles-and-teams.md)
 > whole; amends
