@@ -1,12 +1,14 @@
 package api
 
 import (
+	"errors"
 	"mime"
 	"net/http"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
@@ -297,6 +299,14 @@ func (s *Server) GetPublishedCoworkPage(w http.ResponseWriter, r *http.Request, 
 		writeError(w, err)
 		return
 	}
+	// A public link of an organization with Cowork off leads nowhere.
+	if err := s.requireCowork(r.Context(), p.Org); err != nil {
+		if errors.Is(err, orgservice.ErrOff) {
+			err = document.ErrUnpublished
+		}
+		writeError(w, err)
+		return
+	}
 	rendered, err := document.RenderPage(document.WithoutQuestions(p.Body))
 	if err != nil {
 		writeError(w, err)
@@ -488,6 +498,13 @@ func (s *Server) readableShared(r *http.Request, recipient sharee, pages []docum
 	allowed := map[string]bool{}
 	for slug, group := range byOrg {
 		c := &caller{org: orgGRN(slug), user: who}
+		off, err := s.coworkOff(r.Context(), c.org)
+		if err != nil {
+			return nil, err
+		}
+		if off {
+			continue
+		}
 		kept, err := visible(s, r, c, org.ActionDocumentRead, group, func(p document.SharedPage) grn.GRN {
 			return docOf(c.org, p.Node)
 		})
@@ -563,7 +580,11 @@ func (s *Server) mayOnShared(r *http.Request, recipient sharee, p document.Share
 	if p.Kind != document.SharedNode {
 		return nil
 	}
-	return s.mayOn(r, &caller{org: orgGRN(p.Org), user: recipient.who}, p.Node, action)
+	c := &caller{org: orgGRN(p.Org), user: recipient.who}
+	if err := s.mayOn(r, c, p.Node, action); err != nil {
+		return err
+	}
+	return s.requireCowork(r.Context(), c.org)
 }
 
 func (s *Server) sharedPage(w http.ResponseWriter, r *http.Request, recipient sharee, share string) {

@@ -9,6 +9,7 @@ mod access_cases;
 mod asker_cases;
 mod audit_cases;
 mod caller_tokens;
+mod carried_cases;
 mod change_cases;
 mod check_cases;
 mod listening;
@@ -227,6 +228,8 @@ struct Platform {
     /// The bot its calls are made by for their writer, and who asked
     /// that bot.
     behind: Option<(Named, Vec<Named>)>,
+    /// The number of the change of the organization its writes rest on.
+    needs: i64,
 }
 
 async fn platform(pool: PgPool) -> Platform {
@@ -262,6 +265,7 @@ async fn recording_as(pool: PgPool, sub: &str, recorder: Recorder) -> Platform {
         grpc: PolicyServiceClient::new(trusting(&pair.cert, bound.contract).await),
         token,
         behind: None,
+        needs: 0,
     }
 }
 
@@ -352,6 +356,7 @@ impl Platform {
             name: slug.into(),
             body: Some(body),
             part_of_change: String::new(),
+            needs_carried: self.needs,
         });
         self.grpc.create_policy(request).await.map(|_| ())
     }
@@ -369,6 +374,7 @@ impl Platform {
             org: ACME.into(),
             policy: policy_of(slug),
             body: Some(body),
+            needs_carried: self.needs,
         });
         let answer = self.grpc.append_policy_version(request).await?;
         Ok(answer.into_inner().version)
@@ -382,6 +388,7 @@ impl Platform {
             org: ACME.into(),
             policy: policy_of(slug),
             part_of_change: String::new(),
+            needs_carried: self.needs,
         });
         self.grpc.activate_policy(request).await.map(|_| ())
     }
@@ -399,6 +406,7 @@ impl Platform {
             org: ACME.into(),
             policy: policy_of(slug),
             version,
+            needs_carried: self.needs,
         });
         self.grpc.roll_back_policy(request).await.map(|_| ())
     }
@@ -411,6 +419,7 @@ impl Platform {
             org: ACME.into(),
             policy: policy_of(slug),
             part_of_change: String::new(),
+            needs_carried: self.needs,
         });
         self.grpc.delete_policy(request).await.map(|_| ())
     }
@@ -799,6 +808,7 @@ async fn a_writer_of_another_organization_changes_no_policy_of_this_one(pool: Pg
         org: org.clone(),
         policy: grn.clone(),
         body: Some(role_link(Role::Member, GIL)),
+        needs_carried: 0,
     };
     let request = service.request(append);
     refused(
@@ -812,6 +822,7 @@ async fn a_writer_of_another_organization_changes_no_policy_of_this_one(pool: Pg
         org: org.clone(),
         policy: grn.clone(),
         part_of_change: String::new(),
+        needs_carried: 0,
     };
     let request = service.request(activate);
     refused(
@@ -825,6 +836,7 @@ async fn a_writer_of_another_organization_changes_no_policy_of_this_one(pool: Pg
         org: org.clone(),
         policy: grn.clone(),
         version: 1,
+        needs_carried: 0,
     };
     let request = service.request(roll_back);
     refused(
@@ -838,6 +850,7 @@ async fn a_writer_of_another_organization_changes_no_policy_of_this_one(pool: Pg
         org,
         policy: grn,
         part_of_change: String::new(),
+        needs_carried: 0,
     };
     let request = service.request(delete);
     refused(

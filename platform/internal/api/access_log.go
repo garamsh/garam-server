@@ -631,6 +631,9 @@ func refsOf(orgGRN grn.GRN, l accessLine, owners map[grn.GRN]grn.GRN) accessRefs
 		a.who, a.owner, a.askedBy = parsed(ch.Actor), parsed(ch.Owner), parsedAll(ch.AskedBy)
 		if ch.Item != "" {
 			a.item = accessItem(orgGRN, ch.Kind, ch.Item)
+			if ch.Operation == "setOrgService" {
+				a.item = grn.New(orgGRN.Identifier, accessService, ch.Item)
+			}
 		}
 		if ch.Kind == accesslog.KindTeams || ch.Kind == accesslog.KindProjects {
 			a.member = parsed(ch.Member)

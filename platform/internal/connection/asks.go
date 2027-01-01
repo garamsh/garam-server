@@ -23,7 +23,12 @@ type Asks struct {
 	flying inflight
 }
 
-// NewAsks answers the asks of conns' connections.
+// NewAsks answers the asks of conns' connections. conns is nil on a
+// server with no connector settings, which can still hold rows from
+// when it had them: nobody can press one there, so the Inbox lists it
+// without what was asked, nothing waits for a press, a chat has no card
+// of it, and what would reach a service answers ErrNotConfigured. The
+// sweep and the drain need no connector and go on.
 func NewAsks(conns *Service, store CallStore, rules Rules) *Asks {
 	return &Asks{conns: conns, store: store, rules: rules}
 }
@@ -119,6 +124,9 @@ func (a *Asks) Press(ctx context.Context, org, person grn.GRN, id uuid.UUID, rev
 
 // asked answers a call that was asked, and who answers for its bot now.
 func (a *Asks) asked(ctx context.Context, org grn.GRN, id uuid.UUID) (Call, Answerer, error) {
+	if a.conns == nil {
+		return Call{}, Answerer{}, ErrNotConfigured
+	}
 	c, err := a.store.Get(ctx, org, id)
 	if err != nil {
 		return Call{}, Answerer{}, err

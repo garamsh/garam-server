@@ -57,4 +57,6 @@ UPDATE cowork_notices k SET read_at = now()
 WHERE (k.user_grn = @who::text OR k.bot_grn = @who::text) AND k.read_at IS NULL
   AND (k.id::text = ANY(@ids::text[])
        OR (k.at, k.id::text) <= (SELECT u.at, u.id::text FROM cowork_notices u
-                                 WHERE u.id::text = @up_to::text AND (u.user_grn = @who::text OR u.bot_grn = @who::text)));
+                                 WHERE u.id::text = @up_to::text AND (u.user_grn = @who::text OR u.bot_grn = @who::text))
+           AND NOT EXISTS (SELECT 1 FROM cowork_nodes n
+                           WHERE n.id = k.node_id AND n.org_grn = ANY(@except_orgs::text[])));

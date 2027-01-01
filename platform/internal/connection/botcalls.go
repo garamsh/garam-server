@@ -49,6 +49,9 @@ type Request struct {
 // answers the call as it stands and makes none. Once a call was handed
 // over no error is answered.
 func (c *Calls) Make(ctx context.Context, r Request) (Call, error) {
+	if c.conns == nil {
+		return Call{}, ErrNotConfigured
+	}
 	defer c.flying.begin()()
 	run, err := c.store.Run(ctx, r.Org, r.Bot, r.Run)
 	if err != nil {
@@ -133,6 +136,9 @@ func (c *Calls) judged(ctx context.Context, run CallRun, owner grn.GRN, r Reques
 // Read answers a call to the run that made it, or ErrNoCall (ADR-0477
 // decision 12).
 func (c *Calls) Read(ctx context.Context, org, bot grn.GRN, run, id uuid.UUID) (Call, error) {
+	if c.conns == nil {
+		return Call{}, ErrNotConfigured
+	}
 	held, err := c.store.Run(ctx, org, bot, run)
 	if err != nil {
 		return Call{}, err

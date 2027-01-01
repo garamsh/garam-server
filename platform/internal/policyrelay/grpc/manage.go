@@ -18,7 +18,7 @@ func (c *Client) Rename(ctx context.Context, w policyrelay.Write, name string) e
 	ctx, cancel := context.WithTimeout(ctx, feedgrpc.CallTimeout)
 	defer cancel()
 	_, err = c.client.RenamePolicy(ctx, &policyv1.RenamePolicyRequest{
-		Writer: writer, Org: w.Org.String(), Policy: policyGRN(w), Name: name,
+		Writer: writer, Org: w.Org.String(), Policy: policyGRN(w), Name: name, NeedsCarried: w.NeedsCarried,
 	})
 	return relayed(err)
 }
@@ -32,7 +32,7 @@ func (c *Client) Deactivate(ctx context.Context, w policyrelay.Write) error {
 	ctx, cancel := context.WithTimeout(ctx, feedgrpc.CallTimeout)
 	defer cancel()
 	_, err = c.client.DeactivatePolicy(ctx, &policyv1.DeactivatePolicyRequest{
-		Writer: writer, Org: w.Org.String(), Policy: policyGRN(w),
+		Writer: writer, Org: w.Org.String(), Policy: policyGRN(w), NeedsCarried: w.NeedsCarried,
 	})
 	return relayed(err)
 }

@@ -61,6 +61,8 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	orgeventpg "github.com/garamsh/garam-server/platform/internal/orgevent/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgfence"
+	"github.com/garamsh/garam-server/platform/internal/orgservice"
+	orgservicepg "github.com/garamsh/garam-server/platform/internal/orgservice/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pglisten"
 	"github.com/garamsh/garam-server/platform/internal/photo"
 	photopg "github.com/garamsh/garam-server/platform/internal/photo/postgres"
@@ -433,9 +435,11 @@ func serveAPI(cmd *cobra.Command) error {
 		WithTeamMail(teammail.NewService(teammailpg.New(pool, documents))).
 		WithPresenceStream(presenceBoard, presence.Beat, presence.Recheck).
 		WithCowork(documents).
+		WithService(orgservice.Cowork, documents).
 		WithTasks(taskpg.New(documents.Scoped(seal.Tasks))).
 		WithDraftKeys(documents).
 		WithSkills(documents).
+		WithServices(orgservicepg.New(pool)).
 		WithLive(documents, liveFeed).
 		WithMarket(productpg.New(pool)).
 		WithPlugins(plugins).

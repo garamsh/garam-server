@@ -190,7 +190,7 @@ export const permissionsKo: Record<keyof typeof permissionsEn, string> = {
   "permissions.rules.try.ask": "테스트",
   "permissions.rules.try.asking": "테스트 중…",
   "permissions.rules.try.note":
-    "저장하지 않습니다. 접근 기록에는 테스트로 남습니다.",
+    "저장하지 않습니다. 테스트했다는 기록은 남습니다.",
   "permissions.rules.try.noChoice": "선택할 수 있는 것이 없습니다.",
   "permissions.rules.try.otherSubject":
     "이 규칙의 대상은 테스트할 수 없어 다른 대상으로 시작합니다.",
