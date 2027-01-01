@@ -877,6 +877,14 @@ and for a bot as for a person, so membership cannot be a way to a role
 the caller may not give. A team with no grant asks the first action
 alone.
 
+**A place in a team or project asks the evidence of its roles**
+(ADR-0473 decision 4). `addGroupMember` and `addProjectMember` ask, by
+role alone, the evidence of each role that comes with the place: the
+`roles` of the team and of the teams above it, their grants, the `roles`
+of a project one of them holds a grant on, and the role links that name
+any of these. A worker's link takes the administrator's evidence. A
+seat's right that is a team or a project is givable only with the same.
+
 **Repeating a request that waited out the bound is safe.** At the
 bound `Gate.AwaitMarks` answers 503 `change_not_applied` with the
 change stored. `putGroupGrant` stores the same row again and changes
@@ -1479,7 +1487,8 @@ alone**
   policy service and the evidence of a role among them.
 - Who gives a role, a place in a team or project that holds one, or a
   permit, is asked for it by role, a person as a bot. A role given to a
-  team or project by a grant or by its `roles` asks that role's evidence;
+  team or project by a grant or by its `roles`, a place in one, and a
+  seat's right of a role, a team or a project ask those roles' evidence;
   the rest is not built. Where a permit
   names the team, or a machine's identity holds something, it is enough
   to be permitted that already. Who a guardrail is on, by its conditions

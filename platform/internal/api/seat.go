@@ -431,7 +431,8 @@ func keeps(orgGRN, member grn.GRN) policydecision.Question {
 func (s *Server) answers(ctx context.Context, asked []policydecision.Question) ([]bool, error) {
 	out := make([]bool, 0, len(asked))
 	for i := range asked {
-		asked[i].Probe, asked[i].WithoutPermits = true, actionRules[asked[i].Action].withoutPermits
+		asked[i].Probe = true
+		asked[i].WithoutPermits = asked[i].WithoutPermits || actionRules[asked[i].Action].withoutPermits
 	}
 	for chunk := range slices.Chunk(asked, evaluationsPerCall) {
 		decisions, err := s.decisions.Evaluations(ctx, chunk)
