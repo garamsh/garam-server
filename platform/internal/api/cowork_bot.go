@@ -6,9 +6,11 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"sync"
 	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/asking"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/outside"
@@ -48,6 +50,37 @@ func (s *Server) ownsMemory(r *http.Request, c *caller, bot grn.GRN) (bool, erro
 	return owner.String() == c.user.GRN.String(), nil
 }
 
+// remembering has a run of the bot reach its own memory without the
+// policy questions of who asked in it: the route's on the organization,
+// and those of the pages that are in that memory.
+func (s *Server) remembering(r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug, action string) {
+	if s.cowork == nil {
+		return
+	}
+	of := orgGRN(orgSlug)
+	held := map[grn.GRN]bool{}
+	var mu sync.Mutex
+	asking.Remembering(r.Context(), asking.Memory{
+		Bot: registration.NewBotGRN(of, slug), Org: of, Action: action,
+		Holds: func(ctx context.Context, page grn.GRN) (bool, error) {
+			if page != docOf(of, page.Identifier) {
+				return false, nil
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if in, read := held[page]; read {
+				return in, nil
+			}
+			bot, _, err := s.cowork.MemoryOf(ctx, of, page.Identifier)
+			if err != nil && !errorx.IsKind(err, errorx.KindNotFound) {
+				return false, err
+			}
+			held[page] = err == nil && bot == slug
+			return held[page], nil
+		},
+	})
+}
+
 // memoryCall is what a memory route reads before it acts: the bot whose
 // memory it is, which is the caller, or for a read the bot's owner.
 // Either holds the document permission the route names.
@@ -56,6 +89,7 @@ func (s *Server) memoryCall(r *http.Request, orgSlug apigen.Org, slug apigen.Reg
 	if write {
 		action = org.ActionDocumentWrite
 	}
+	s.remembering(r, orgSlug, slug, action)
 	c, err := s.coworkBotCall(r, orgSlug, action)
 	if err != nil {
 		return nil, grn.GRN{}, err

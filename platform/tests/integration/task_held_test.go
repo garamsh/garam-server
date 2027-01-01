@@ -217,3 +217,38 @@ func TestTaskHeld_TheTasksThatLinkAThingArePagedOfThoseRead(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{w.adas.ID}, taskIDs(got))
 }
+
+// ADR-0475 decision 6: the rows of no organization are the bot's own.
+func TestTaskHeld_TheRowsOfNoOrganizationAreTheBotsOwn(t *testing.T) {
+	w := newHeldTasks(t, "heldoutside")
+	me := w.bot.ID
+	var row string
+	require.NoError(t, w.pool.QueryRow(t.Context(), `INSERT INTO inbox_rows (owner_grn, kind, link, of_type, service, event, event_kind, locator)
+		VALUES ($1, 'event', $2, 'event', 'cowork', 1, 'shared', '') RETURNING id::text`,
+		me, "grn:root/cowork/shared/"+uuid.NewString()).Scan(&row))
+	read := func(ctx context.Context) task.InboxPage {
+		t.Helper()
+		page, err := w.tasks.Inbox(ctx, grn.GRN{}, task.InboxListing{Who: me, Max: 10, PerTask: 10})
+		require.NoError(t, err)
+		return page
+	}
+	marked := func() (done bool) {
+		require.NoError(t, w.pool.QueryRow(t.Context(), `SELECT done_at IS NOT NULL FROM inbox_rows WHERE id = $1`, row).Scan(&done))
+		return done
+	}
+	done := true
+
+	ctx := w.in(w.adas.ID, w.ada.ID)
+	page := read(ctx)
+	assert.Empty(t, page.Groups)
+	assert.Zero(t, page.Unread)
+	require.NoError(t, w.tasks.Mark(ctx, grn.GRN{}, me, []string{row}, task.InboxMarks{Done: &done}))
+	assert.False(t, marked())
+
+	ctx = w.in(w.caras.ID, w.cara.ID)
+	page = read(ctx)
+	assert.Len(t, page.Groups, 1)
+	assert.Equal(t, 1, page.Unread)
+	require.NoError(t, w.tasks.Mark(ctx, grn.GRN{}, me, []string{row}, task.InboxMarks{Done: &done}))
+	assert.True(t, marked())
+}

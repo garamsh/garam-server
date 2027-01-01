@@ -17,6 +17,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/product"
 	"github.com/garamsh/garam/lib/cowork"
@@ -351,4 +352,68 @@ func (s *countedCowork) Node(ctx context.Context, org grn.GRN, id string) (docum
 		s.read++
 	}
 	return s.runCowork.Node(ctx, org, id)
+}
+
+// elsewhere is a store in which every page is in another bot's memory.
+type elsewhere struct{ rowsCowork }
+
+func (elsewhere) MemoryOf(context.Context, grn.GRN, string) (string, string, error) {
+	return "post", "", nil
+}
+
+// TestRun_ABotReachesItsMemoryInARunWhoAskedCouldNotReadIt: what is in the
+// bot's memory is not asked of who asked, and what is not in it is.
+func TestRun_ABotReachesItsMemoryInARunWhoAskedCouldNotReadIt(t *testing.T) {
+	outsider := userGRNOf("outsider-sub")
+	refusing := func(t *testing.T) runReading {
+		t.Helper()
+		d := newRunReading(t)
+		d.runs.askers = []string{outsider.String()}
+		refuse := func(q policydecision.Question) bool { return q.Subject != outsider }
+		d.f.probe, d.f.grants = refuse, refuse
+		d.f.server.WithCowork(rowsCowork{d.store})
+		return d
+	}
+	t.Run("its own", func(t *testing.T) {
+		d := refusing(t)
+		assert.Equal(t, []string{"Memo"}, titlesIn(t, d.as(t, byItself, http.MethodGet, "/cowork/memory-pages/"+d.slug, "")))
+		for route, body := range rowsAsked {
+			if !strings.Contains(route, "/cowork/memory") {
+				continue
+			}
+			method, path, sent := d.asked(route, body)
+			rec := d.as(t, byItself, method, path, sent)
+			assert.Contains(t, []int{http.StatusOK, http.StatusCreated}, rec.Code, "%s: %s", route, rec.Body.String())
+		}
+		rec := d.as(t, byItself, http.MethodGet, "/cowork/pages/"+cleanPage, "")
+		assert.GreaterOrEqual(t, rec.Code, http.StatusBadRequest, rec.Body.String())
+	})
+	t.Run("a page of another's", func(t *testing.T) {
+		d := refusing(t)
+		d.f.server.WithCowork(elsewhere{rowsCowork{d.store}})
+		assert.Empty(t, titlesIn(t, d.as(t, byItself, http.MethodGet, "/cowork/memory-pages/"+d.slug, "")))
+	})
+}
+
+// TestRun_ManagingSkillsAnswersABotWhyItMayNot: the routes that say
+// themselves why a bot may not are left to say it.
+func TestRun_ManagingSkillsAnswersABotWhyItMayNot(t *testing.T) {
+	d := newRunReading(t)
+	d.f.withEveryStore()
+	d.runs.askers = []string{userGRNOf("member-sub").String(), userGRNOf("outsider-sub").String()}
+	skill := "/skills/" + uuid.NewString()
+	for route, body := range map[string]string{
+		"POST " + skill + "/versions": `{}`,
+		"PATCH " + skill:              `{}`,
+		"DELETE " + skill:             ``,
+		"POST /skills/public":         `{}`,
+	} {
+		method, path, _ := strings.Cut(route, " ")
+		run := byPerson
+		run.ID = uuid.NewString()
+		d.runs.standing[run.ID] = run
+		rec := d.send(t, method, d.f.path(path), body, d.issueRun(t, run.ID, org.ActionBotConfigure, org.ActionDocumentRead, org.ActionDocumentWrite), d.proving)
+		assert.Equal(t, http.StatusForbidden, rec.Code, "%s: %s", route, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), "only a person", route)
+	}
 }

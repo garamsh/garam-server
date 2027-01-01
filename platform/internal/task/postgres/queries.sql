@@ -75,12 +75,18 @@ ORDER BY p.who_grn;
 -- name: TasksAllAreIn :many
 -- The tasks each of whom is in, by a row of their own or as the owner of
 -- a bot that has one. whom names each once; there are none for nobody.
-SELECT p.task_id FROM task_people p
-LEFT JOIN registered_bots b ON b.grn = p.who_grn AND b.org_grn = p.org_grn AND b.state = 'active'
-JOIN unnest(@whom::text[]) AS w (who) ON w.who = p.who_grn OR w.who = b.owner_grn
-WHERE p.org_grn = @org_grn
+-- The rows to look for are read first, so that the tasks' people are
+-- read by who they are.
+WITH stands AS (
+    SELECT w.who AS who_grn, w.who FROM unnest(@whom::text[]) AS w (who)
+    UNION ALL
+    SELECT b.grn, b.owner_grn FROM registered_bots b
+    WHERE b.org_grn = @org_grn AND b.owner_grn = ANY(@whom::text[]) AND b.state = 'active'
+)
+SELECT p.task_id FROM stands s
+JOIN task_people p ON p.who_grn = s.who_grn AND p.org_grn = @org_grn
 GROUP BY p.task_id
-HAVING count(DISTINCT w.who) = cardinality(@whom::text[]);
+HAVING count(DISTINCT s.who) = cardinality(@whom::text[]);
 
 -- name: DropFormerParties :exec
 DELETE FROM task_people

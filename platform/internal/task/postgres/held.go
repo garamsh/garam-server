@@ -53,3 +53,10 @@ func bars(ctx context.Context, id uuid.UUID, people []string) bool {
 	bound, ok := asking.Bounded(ctx)
 	return ok && bound.Task != id.String() && !bound.Among(people)
 }
+
+// others reports whether the request is of a run somebody beside the bot
+// and its owner asked in, which is given nothing of the bot's own.
+func others(ctx context.Context) bool {
+	bound, ok := asking.Bounded(ctx)
+	return ok && bound.Outsider
+}

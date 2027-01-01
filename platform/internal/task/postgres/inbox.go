@@ -86,6 +86,11 @@ func (o ofOrg) runs(ctx context.Context, who string) (bool, error) {
 // have.
 func (s *Store) outsideInbox(ctx context.Context, l task.InboxListing, afterAt pgtype.Timestamptz, _ pgtype.UUID) (task.InboxPage, error) {
 	var out task.InboxPage
+	// They are the bot's own, which a run somebody else asked in is not
+	// given.
+	if others(ctx) {
+		return out, nil
+	}
 	err := s.keys.WithPages(ctx, "read the Inbox", func(tx pgx.Tx, _ seal.PageKeys) error {
 		q := db.New(tx)
 		events, err := linkGroups(ctx, q, "", false, l, afterAt)
@@ -478,6 +483,9 @@ func (s *Store) Mark(ctx context.Context, org grn.GRN, who string, ids []string,
 		for _, name := range slices.Sorted(maps.Keys(byOrg)) {
 			// A row of no organization is an event's, which asks nothing.
 			if name == "" {
+				if others(ctx) {
+					continue
+				}
 				for _, r := range byOrg[name] {
 					found = append(found, r.ID)
 				}

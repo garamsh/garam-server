@@ -3655,12 +3655,16 @@ func (q *Queries) TaskPeople(ctx context.Context, arg TaskPeopleParams) ([]TaskP
 }
 
 const tasksAllAreIn = `-- name: TasksAllAreIn :many
-SELECT p.task_id FROM task_people p
-LEFT JOIN registered_bots b ON b.grn = p.who_grn AND b.org_grn = p.org_grn AND b.state = 'active'
-JOIN unnest($1::text[]) AS w (who) ON w.who = p.who_grn OR w.who = b.owner_grn
-WHERE p.org_grn = $2
+WITH stands AS (
+    SELECT w.who AS who_grn, w.who FROM unnest($1::text[]) AS w (who)
+    UNION ALL
+    SELECT b.grn, b.owner_grn FROM registered_bots b
+    WHERE b.org_grn = $2 AND b.owner_grn = ANY($1::text[]) AND b.state = 'active'
+)
+SELECT p.task_id FROM stands s
+JOIN task_people p ON p.who_grn = s.who_grn AND p.org_grn = $2
 GROUP BY p.task_id
-HAVING count(DISTINCT w.who) = cardinality($1::text[])
+HAVING count(DISTINCT s.who) = cardinality($1::text[])
 `
 
 type TasksAllAreInParams struct {
@@ -3670,6 +3674,8 @@ type TasksAllAreInParams struct {
 
 // The tasks each of whom is in, by a row of their own or as the owner of
 // a bot that has one. whom names each once; there are none for nobody.
+// The rows to look for are read first, so that the tasks' people are
+// read by who they are.
 func (q *Queries) TasksAllAreIn(ctx context.Context, arg TasksAllAreInParams) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, tasksAllAreIn, arg.Whom, arg.OrgGrn)
 	if err != nil {

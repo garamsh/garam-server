@@ -305,3 +305,28 @@ func TestEnter_ARequestWithNoPlaceForItsRunIsRefused(t *testing.T) {
 	err := asking.Resolver{}.Enter(t.Context(), theBot, botrun.Standing{ID: "r", Kind: botrun.KindGiven})
 	assert.Error(t, err)
 }
+
+// TestService_ABotsOwnMemoryIsNotAskedOfWhoAsked holds ADR-0475 decision
+// 6's exception to the memory alone: the route's action on the
+// organization and the pages in it, and nothing else the request asks.
+func TestService_ABotsOwnMemoryIsNotAskedOfWhoAsked(t *testing.T) {
+	const read, write = "iam:document.read", "iam:document.write"
+	acme := grn.Org(slug)
+	other := grn.New(slug, "document", "p2")
+	inner := &policy{refused: bob}
+	s := asking.Service(inner)
+	q := func(action string, on grn.GRN) policydecision.Question {
+		asked := botAsks(action)
+		asked.Resource = on
+		return asked
+	}
+	for bot, mine := range map[grn.GRN]bool{theBot: true, grn.New(slug, registration.ServiceType, "post"): false} {
+		ctx := entered(t, botrun.KindGiven, persons(bob))
+		asking.Remembering(ctx, asking.Memory{Bot: bot, Org: acme, Action: read,
+			Holds: func(_ context.Context, on grn.GRN) (bool, error) { return on == page, nil }})
+		assert.Equal(t, mine, allowed(t, s, ctx, q(read, acme)))
+		assert.Equal(t, mine, allowed(t, s, ctx, q(write, page)))
+		assert.False(t, allowed(t, s, ctx, q(write, acme)), "another action on the organization")
+		assert.False(t, allowed(t, s, ctx, q(read, other)), "a page outside the memory")
+	}
+}

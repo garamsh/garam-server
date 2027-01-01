@@ -604,13 +604,16 @@ them.
   the run is on (`bot_runs.task_id`) is read as the bot is. Rows of the
   Inbox have no such exception, and neither has a message: **the
   exception for a row or a message comes with the change that records
-  it on the run.** The bot's memory is the bot's to read. What is the
-  bot's own by a relationship nobody else is in — its mail, chats,
-  rooms, notices and what was shared with it, and rows of the Inbox
-  that are of no task — is given to no run somebody beside the bot and
-  its owner asked in. `heldOperations` in `platform/internal/api` says
-  of each operation a bot's token takes which of these keeps it, and one
-  it does not name is refused as the bot's own.
+  it on the run.** The bot's memory is the bot's: neither the
+  organization's question of a memory route nor that of a page in the
+  memory is put to who asked, and whatever else the request asks is.
+  What is the bot's own by a relationship nobody else is in — its mail,
+  chats, rooms, notices and what was shared with it, and rows of the
+  Inbox that are of no task or of no organization — is given to no run
+  somebody beside the bot and its owner asked in. `heldOperations` in
+  `platform/internal/api` says of each operation a bot's token takes
+  which of these keeps it, and one it does not name is refused as the
+  bot's own.
 - **A chat turn's hand-out makes one**, in the transaction that claims
   the turn, and `pollBotChat` answers its ID. The run ends with the
   turn: a trigger on `bot_chat_turns` ends it as the turn completes or
