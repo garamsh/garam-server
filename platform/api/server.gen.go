@@ -8191,6 +8191,9 @@ type ConnectionProvider struct {
 	// Attribution What the service asks to be shown wherever its content is; absent where it asks nothing. A screen that does not draw the line of `ContentSource` offers no connection or provider that has this.
 	Attribution *Attribution `json:"attribution,omitempty"`
 
+	// ChosenThereForEveryone Whether the permissions are chosen on the service's own page and what is chosen there holds for everyone of the account there; a screen says so before a connection is made. Absent means it does not.
+	ChosenThereForEveryone *bool `json:"chosenThereForEveryone,omitempty"`
+
 	// DisplayName The app's name as a person reads it.
 	DisplayName string `json:"displayName"`
 
@@ -12006,6 +12009,9 @@ type InboxSender struct {
 	Address *string `json:"address,omitempty"`
 	Bot     bool    `json:"bot"`
 
+	// Deleted Whether it is a person who deleted their account, whom a screen names as one who left. Absent means not. A screen does not infer it from an empty `name`, which a person who set none has too.
+	Deleted *bool `json:"deleted,omitempty"`
+
 	// Id The person's or the bot's GRN. Empty for the sender of an email from outside, whose `standing` is `unknown` and whose `name` is their own claim.
 	Id   string `json:"id"`
 	Name string `json:"name"`
@@ -12734,7 +12740,7 @@ type MyErrand struct {
 	// State As `CoworkErrandState` has them; `over` where the errand ended.
 	State MyErrandState `json:"state"`
 
-	// Task The task's ID; absent from a garam of before.
+	// Task The task's ID, on a task's errand alone; absent from the errand of a page, and from a garam of before.
 	Task *string `json:"task,omitempty"`
 }
 
@@ -19158,9 +19164,12 @@ type ServerInterface interface {
 	// RestartBotWorkspaces Ask that a bot's workspaces restart so a plugin that waits for it is applied. Requires `iam:bot.place` on the bot's instance.
 	// (POST /v1/orgs/{org}/bots/{bot}/restart)
 	RestartBotWorkspaces(w http.ResponseWriter, r *http.Request, org Org, botDeclaration BotDeclaration)
-	// StartBotWorkspace Ask that a bot's workspace its place stopped on its own run again. Requires `iam:bot.place` on the bot's instance.
+	// StartBotWorkspace Ask that a bot someone stopped, or whose workspace its place stopped on its own, run again. Requires `iam:bot.place` on the bot's instance.
 	// (POST /v1/orgs/{org}/bots/{bot}/start)
 	StartBotWorkspace(w http.ResponseWriter, r *http.Request, org Org, botDeclaration BotDeclaration)
+	// StopBotWorkspace Stop a bot and its workspace at its place, keeping its files, until someone starts it. Requires `iam:bot.place` on the bot's instance.
+	// (POST /v1/orgs/{org}/bots/{bot}/stop)
+	StopBotWorkspace(w http.ResponseWriter, r *http.Request, org Org, botDeclaration BotDeclaration)
 	// SwitchOnBot Switch an organization's bot on again. Requires `iam:bot.register` on the bot.
 	// (DELETE /v1/orgs/{org}/bots/{bot}/switch-off)
 	SwitchOnBot(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug)
@@ -25906,6 +25915,41 @@ func (siw *ServerInterfaceWrapper) StartBotWorkspace(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.StartBotWorkspace(w, r, org, botDeclaration)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StopBotWorkspace operation middleware
+func (siw *ServerInterfaceWrapper) StopBotWorkspace(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botDeclaration BotDeclaration
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botDeclaration, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StopBotWorkspace(w, r, org, botDeclaration)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -42515,6 +42559,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bot-model-usage", wrapper.GetBotModelUsage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/availability", wrapper.GetBotAvailability)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/start", wrapper.StartBotWorkspace)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/stop", wrapper.StopBotWorkspace)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/plugins", wrapper.GetBotPlugins)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/plugins", wrapper.PutBotPlugins)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/restart", wrapper.RestartBotWorkspaces)

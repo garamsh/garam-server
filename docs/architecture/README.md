@@ -3576,6 +3576,10 @@ ADRs:
   under way as it stops, and not at all where there are none; the api
   pod's grace period is its preStop and 150 s; supersedes in part 0408;
   accepted, built
+- [0490](./adr/0490-each-serve-api-takes-four-emails-at-once-of-which-one-organizations-are-two-at-most.md)
+  — a `serve api` takes four emails at once, one organization's two at
+  most, so that a sender's slow name servers hold up no one else; amends
+  0476; accepted, built
 - [0491](./adr/0491-a-message-or-a-chat-turn-wakes-its-bots-held-poll-as-it-is-stored-and-the-poll-reads-again-every-five-seconds-besides.md)
   — the store of a message or a chat turn announces its bot, which wakes
   the polls held on it in every process; a poll reads again within five

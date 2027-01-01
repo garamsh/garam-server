@@ -92,6 +92,9 @@ can take a message. There the `Running` condition of the Bot in the
 place's report says it where it is of the reported object's generation:
 "Working", or on False "Starting", "Setup failed" or "Not responding" by
 its reason, whose own words are only in the page's folded details.
+A bot someone stopped (`Paused`) is "Stopped" and no fault: the sentence
+says that someone stopped it and that messages wait until it is started
+again.
 
 A bot's list row and its page's Status card say the same one sentence
 under the state (`botSentence` in `agent-status.ts`), naming the place

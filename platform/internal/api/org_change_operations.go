@@ -69,6 +69,7 @@ var recordedOperations = map[string]recordedOperation{
 	"PUT /v1/orgs/{org}/bots/{bot}/contact":                                                              {id: "setBotContact", kind: "bots", tables: []string{"bots"}},
 	"PUT /v1/orgs/{org}/bots/{bot}/look":                                                                 {id: "setDeclaredBotLook", kind: "bots", tables: []string{"bot_looks"}},
 	"POST /v1/orgs/{org}/bots/{bot}/start":                                                               {id: "startBotWorkspace", kind: "bots", tables: []string{"bot_declarations"}},
+	"POST /v1/orgs/{org}/bots/{bot}/stop":                                                                {id: "stopBotWorkspace", kind: "bots", tables: []string{"bot_declarations"}},
 	"PUT /v1/orgs/{org}/bots/{bot}/plugins":                                                              {id: "putBotPlugins", kind: "bots", tables: []string{"bot_declarations"}},
 	"POST /v1/orgs/{org}/bots/{bot}/restart":                                                             {id: "restartBotWorkspaces", kind: "bots", tables: []string{"bot_declarations"}},
 	"PUT /v1/orgs/{org}/installations/{installation}/bot-hosting":                                        {id: "grantInstallationBotHosting", kind: "apps"},

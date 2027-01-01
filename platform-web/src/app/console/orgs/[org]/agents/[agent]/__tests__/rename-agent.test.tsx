@@ -21,8 +21,7 @@ async function openRename(user: ReturnType<typeof userEvent.setup>) {
       org="acme"
       agent="1c3d5e7f90a2b4c6"
       botName="Watson"
-      name="Watson"
-      renameDenied={null}
+      rename={{ name: "Watson", denied: null }}
     />,
   );
   await user.click(

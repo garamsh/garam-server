@@ -97,6 +97,7 @@ function answerRegistered({ seated = true } = {}) {
   );
 }
 
+const ORG = `${API_URL}/v1/orgs/acme`;
 const CLUSTER_BOT = "grn:acme/iam/bot/decl-0123456789abcdef";
 
 /** One bot declared on the Lab cluster, which garam judges as `status`. */
@@ -703,6 +704,128 @@ describe("agents", () => {
     expect(screen.getByRole("link", { name: "Create bot" })).toHaveAttribute(
       "href",
       "/console/orgs/acme/agents/new",
+    );
+  });
+
+  /** Two bots on the Lab cluster, and Rex on a member's PC. */
+  function answerTwoClusterBots() {
+    answerClusterBot("True", "Available");
+    answerRegistered();
+    server.use(
+      http.get(`${ORG}/chat/bots`, () =>
+        HttpResponse.json({
+          bots: ["Ada", "Bo"].map((name) => ({
+            grn: `grn:acme/iam/bot/decl-${name.toLowerCase()}`,
+            name,
+            namespace: "research",
+            instance: "grn:acme/iam/instance/5f60710a1b2c3d4e",
+            instanceName: "Lab cluster",
+          })),
+        }),
+      ),
+      ...["ada", "bo"].map((id) =>
+        http.get(`${ORG}/bots/decl-${id}/availability`, () =>
+          HttpResponse.json({ status: "True", reason: "Available" }),
+        ),
+      ),
+    );
+  }
+
+  async function choose(
+    user: ReturnType<typeof userEvent.setup>,
+    ...bots: string[]
+  ) {
+    for (const name of bots) {
+      await user.click(
+        screen.getByRole("checkbox", { name: `Select ${name}` }),
+      );
+    }
+  }
+
+  it("stops the chosen bots of a cluster, naming each that was not with the reason", async () => {
+    answerTwoClusterBots();
+    const asked: string[] = [];
+    let refusing = true;
+    server.use(
+      http.post(`${ORG}/bots/:bot/stop`, ({ params }) => {
+        asked.push(String(params.bot));
+        return refusing && params.bot === "decl-bo"
+          ? problem(409, "failed_precondition", "no", {
+              reason: "cluster_update_needed",
+            })
+          : new HttpResponse(null, { status: 204 });
+      }),
+    );
+    await renderAgents();
+    const user = userEvent.setup();
+    await choose(user, "Ada", "Bo", "Rex");
+    await user.click(screen.getByRole("button", { name: "Stop…" }));
+
+    const dialog = within(
+      screen.getByRole("alertdialog", { name: "Stop Ada and Bo?" }),
+    );
+    expect(
+      dialog.getByText(
+        "Rex: It is not on a cluster, so it is not stopped or started here.",
+      ),
+    ).toBeVisible();
+    await user.click(dialog.getByRole("button", { name: "Stop" }));
+    expect(await dialog.findByRole("alert")).toHaveTextContent(
+      "Bo: Update the cluster's connector first.",
+    );
+    expect(asked).toEqual(["decl-ada", "decl-bo"]);
+
+    // Asked again, it is of the one that was refused alone.
+    refusing = false;
+    expect(
+      screen.getByRole("alertdialog", { name: "Stop Bo?" }),
+    ).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Stop" }));
+    expect(await screen.findByText("Asked Bo to stop.")).toBeInTheDocument();
+    expect(asked).toEqual(["decl-ada", "decl-bo", "decl-bo"]);
+  });
+
+  it("starts the chosen bots again, and says which of them is not stopped", async () => {
+    answerTwoClusterBots();
+    server.use(
+      http.post(`${ORG}/bots/:bot/start`, ({ params }) =>
+        params.bot === "decl-ada"
+          ? problem(409, "failed_precondition", "no")
+          : new HttpResponse(null, { status: 204 }),
+      ),
+    );
+    await renderAgents();
+    const user = userEvent.setup();
+    await choose(user, "Ada", "Bo");
+    await user.click(screen.getByRole("button", { name: "Start again…" }));
+    await user.click(
+      within(
+        screen.getByRole("alertdialog", { name: "Start Ada and Bo again?" }),
+      ).getByRole("button", { name: "Start again" }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Ada: It is not stopped.",
+    );
+  });
+
+  it("keeps stopping inactive with its reason where no chosen bot can be stopped", async () => {
+    answerTwoClusterBots();
+    server.use(
+      answerPermissionChecks((action) =>
+        action === "iam:bot.place" ? "deny" : "allow",
+      ),
+    );
+    await renderAgents();
+    const user = userEvent.setup();
+    await choose(user, "Rex");
+    const stop = () => screen.getByRole("button", { name: "Stop" });
+    expect(stop()).toHaveAttribute("aria-disabled", "true");
+    expect(stop()).toHaveAccessibleDescription(
+      "None of the chosen bots is on a cluster.",
+    );
+    await choose(user, "Ada");
+    expect(stop()).toHaveAccessibleDescription(
+      "You cannot stop or start the chosen bots.",
     );
   });
 

@@ -17,11 +17,11 @@ import (
 // own (interface 1's START-1, release 0.13.0; garam-bot ADR 0093).
 const workspaceStartField = "workspaceStart"
 
-// ErrWorkspaceNotStoppedByPlace answers a start asked for a bot whose
-// availability names no reason a start is for: its workspace is not
-// one its place stopped on its own.
-var ErrWorkspaceNotStoppedByPlace = errorx.New(errorx.KindFailedPrecondition,
-	"the bot's workspace is not one its place stopped on its own")
+// ErrWorkspaceNotStopped answers a start asked for a bot nobody stopped
+// and whose availability names no reason a start is for: its workspace
+// is not one its place stopped on its own.
+var ErrWorkspaceNotStopped = errorx.New(errorx.KindFailedPrecondition,
+	"nobody stopped the bot, and its place did not stop its workspace on its own")
 
 // workspaceStartReasons are the availability reasons a start may be
 // asked for: a workspace its place stopped for its egress, and a
@@ -30,32 +30,44 @@ var ErrWorkspaceNotStoppedByPlace = errorx.New(errorx.KindFailedPrecondition,
 var workspaceStartReasons = []string{ReasonEgressLimit, ReasonDiskFull}
 
 // StartsWorkspace reports whether a start may be asked for a bot judged
-// with reason.
+// with reason that nobody stopped.
 func StartsWorkspace(reason string) bool {
 	return slices.Contains(workspaceStartReasons, reason)
 }
 
 // StartWorkspace writes at as the workspace start of the live Bot
-// declaration id on g, the next generation of it, which has the place
-// start the workspace it stopped on its own once (START-1). The time is
-// whole seconds, as the cluster keeps it, cut down so a stop in the same
-// second is never taken for one before the word.
+// declaration id on g, its next generation: the word that runs a bot
+// StopWorkspace stopped (PAUSE-1), and that has its place start once a
+// workspace it stopped on its own (START-1). The time is whole seconds,
+// as the cluster keeps it, cut down so a stop by the place in the same
+// second is never taken for one before the word, and later than the
+// stop this word ends.
 func StartWorkspace(ctx context.Context, declarations DeclarationStore, releases DefinitionsReleases, g grn.GRN,
 	id string, at time.Time,
 ) (Declaration, error) {
-	return writeWord(ctx, declarations, releases, g, id, workspaceStartField, at)
+	held, err := heldBot(ctx, declarations, g, id)
+	if err != nil {
+		return Declaration{}, err
+	}
+	spec, err := pauseOf(held)
+	if err != nil {
+		return Declaration{}, err
+	}
+	if spec.Paused() {
+		if next := spec.WorkspaceStop.Add(time.Second); at.Before(next) {
+			at = next
+		}
+	}
+	return writeWord(ctx, declarations, releases, declarationsNeed, held, workspaceStartField, at)
 }
 
 // words are the Bot's spec fields that carry someone's word for its
-// place to act on once: a start (START-1) and a restart (PLUG-3). A
+// place: a start (START-1), a stop (PAUSE-1) and a restart (PLUG-3). A
 // write that does not name one keeps the value held.
-var words = []string{workspaceStartField, workspaceRestartField}
+var words = []string{workspaceStartField, workspaceStopField, workspaceRestartField}
 
-// writeWord writes at, in whole seconds, as the Bot's spec field of the
-// live declaration id on g, its next generation.
-func writeWord(ctx context.Context, declarations DeclarationStore, releases DefinitionsReleases, g grn.GRN,
-	id, field string, at time.Time,
-) (Declaration, error) {
+// heldBot answers the live declaration id on g, where it is a Bot.
+func heldBot(ctx context.Context, declarations DeclarationStore, g grn.GRN, id string) (Declaration, error) {
 	held, err := declarations.GetDeclaration(ctx, g, id)
 	if err != nil {
 		return Declaration{}, err
@@ -63,7 +75,17 @@ func writeWord(ctx context.Context, declarations DeclarationStore, releases Defi
 	if held.Object.Kind() != BotKind {
 		return Declaration{}, ErrDeclarationNotFound
 	}
-	if err := requireDeclarationsRelease(ctx, releases, g); err != nil {
+	return held, nil
+}
+
+// writeWord writes at, in whole seconds, as the Bot's spec field of
+// held, a live declaration, as its next generation, on a place that
+// carries what the word needs.
+func writeWord(ctx context.Context, declarations DeclarationStore, releases DefinitionsReleases, needs releaseNeed,
+	held Declaration, field string, at time.Time,
+) (Declaration, error) {
+	g := held.Instance
+	if err := requireRelease(ctx, releases, g, needs); err != nil {
 		return Declaration{}, err
 	}
 	value, err := json.Marshal(at.UTC().Truncate(time.Second).Format(time.RFC3339))
@@ -81,7 +103,7 @@ func writeWord(ctx context.Context, declarations DeclarationStore, releases Defi
 	if err := checkClusterAuth(g, object.JSON()); err != nil {
 		return Declaration{}, err
 	}
-	d, _, err := declarations.Declare(ctx, g, id, object)
+	d, _, err := declarations.Declare(ctx, g, held.ID, object)
 	return d, err
 }
 

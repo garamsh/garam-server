@@ -183,6 +183,8 @@ export const appsEn = {
   "apps.declared.setupFailed": "{place} could not set up this bot.",
   "apps.declared.reporting": "Reporting normally.",
   "apps.declared.stopped": "Stopped on {place}.",
+  "apps.declared.paused":
+    "Someone stopped it. Messages wait until it is started again.",
   "apps.declared.diskFull": "Stopped on {place}: it filled its disk.",
   "apps.declared.queued": "Waiting in {place}'s queue for a machine.",
   "apps.declared.starting": "{place} is starting it.",
