@@ -1,6 +1,11 @@
 -- name: BeingDeleted :one
 SELECT EXISTS (SELECT 1 FROM org_deletions d WHERE d.org_grn = @org_grn AND d.expires_at > now());
 
+-- HoldOrg holds the organization, as every change of its members does
+-- before it writes one.
+-- name: HoldOrg :one
+SELECT grn FROM orgs WHERE grn = @org_grn FOR KEY SHARE;
+
 -- HoldOwner answers a row where who is an owner of the organization who
 -- is not suspended, and holds them one until the transaction ends.
 -- name: HoldOwner :one
@@ -23,7 +28,7 @@ INSERT INTO staff_grant_scopes (grant_id, thing_grn, opens)
 SELECT @grant_id, s.thing, s.opens
 FROM (SELECT unnest(@things::text[]) AS thing, unnest(@opens::text[]) AS opens) s
 WHERE CASE WHEN s.opens = 'task' THEN EXISTS (
-        SELECT 1 FROM tasks t WHERE t.org_grn = @org_grn AND t.id::text = grn_id(s.thing))
+        SELECT 1 FROM tasks t WHERE t.org_grn = @org_grn AND t.id = grn_id(s.thing)::uuid)
     ELSE EXISTS (SELECT 1 FROM groups g WHERE g.org_grn = @org_grn AND g.grn = s.thing)
         OR EXISTS (SELECT 1 FROM projects p WHERE p.org_grn = @org_grn AND p.grn = s.thing) END;
 
@@ -73,7 +78,7 @@ ORDER BY g.id LIMIT @most;
 -- a line of the access log.
 -- name: ExportReads :many
 SELECT r.id::text AS key, json_strip_nulls(json_build_object('id', 'staff-' || r.id, 'at', r.at,
-    'who', json_build_object('kind', 'staff', 'grn', r.staff_grn, 'name', r.staff_name), 'kind', 'staff',
+    'who', json_build_object('kind', 'staff', 'name', r.staff_name), 'kind', 'staff',
     'event', CASE WHEN r.listed IS NULL THEN 'staff.read' ELSE 'staff.listed' END,
     'item', json_build_object('grn', r.item_grn, 'kind', r.kind), 'count', r.listed, 'grant', r.grant_id, 'result', 'allowed')) AS value
 FROM staff_reads r

@@ -147,7 +147,7 @@ func (q *Queries) ExportGrants(ctx context.Context, arg ExportGrantsParams) ([]E
 
 const exportReads = `-- name: ExportReads :many
 SELECT r.id::text AS key, json_strip_nulls(json_build_object('id', 'staff-' || r.id, 'at', r.at,
-    'who', json_build_object('kind', 'staff', 'grn', r.staff_grn, 'name', r.staff_name), 'kind', 'staff',
+    'who', json_build_object('kind', 'staff', 'name', r.staff_name), 'kind', 'staff',
     'event', CASE WHEN r.listed IS NULL THEN 'staff.read' ELSE 'staff.listed' END,
     'item', json_build_object('grn', r.item_grn, 'kind', r.kind), 'count', r.listed, 'grant', r.grant_id, 'result', 'allowed')) AS value
 FROM staff_reads r
@@ -206,6 +206,19 @@ func (q *Queries) Hold(ctx context.Context, arg HoldParams) (bool, error) {
 	var active bool
 	err := row.Scan(&active)
 	return active, err
+}
+
+const holdOrg = `-- name: HoldOrg :one
+SELECT grn FROM orgs WHERE grn = $1 FOR KEY SHARE
+`
+
+// HoldOrg holds the organization, as every change of its members does
+// before it writes one.
+func (q *Queries) HoldOrg(ctx context.Context, orgGrn string) (string, error) {
+	row := q.db.QueryRow(ctx, holdOrg, orgGrn)
+	var grn string
+	err := row.Scan(&grn)
+	return grn, err
 }
 
 const holdOwner = `-- name: HoldOwner :one
@@ -270,7 +283,7 @@ INSERT INTO staff_grant_scopes (grant_id, thing_grn, opens)
 SELECT $1, s.thing, s.opens
 FROM (SELECT unnest($2::text[]) AS thing, unnest($3::text[]) AS opens) s
 WHERE CASE WHEN s.opens = 'task' THEN EXISTS (
-        SELECT 1 FROM tasks t WHERE t.org_grn = $4 AND t.id::text = grn_id(s.thing))
+        SELECT 1 FROM tasks t WHERE t.org_grn = $4 AND t.id = grn_id(s.thing)::uuid)
     ELSE EXISTS (SELECT 1 FROM groups g WHERE g.org_grn = $4 AND g.grn = s.thing)
         OR EXISTS (SELECT 1 FROM projects p WHERE p.org_grn = $4 AND p.grn = s.thing) END
 `

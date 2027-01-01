@@ -751,14 +751,15 @@ routes staff read by are built and a deployment offers them
   opens no task. What the organization does not have is refused 404.
   One who allows a task they may not read is answered its ID and no
   title.
-- **It ends by itself**, 1, 3 or 7 days after it began, by the database's
-  clock. The database refuses a row with no end or a later one, and any
-  change of a row but its end. What it opens is written in the
-  transaction that makes it, and a later one adds nothing. A change ends
-  the grant and makes another.
+- **It ends by itself**, 1, 3 or 7 days after it began. The database says
+  when it begins, by its own clock. It refuses a row with no end or a
+  later one, and any change of a row but its end. What it opens is
+  written in the transaction that makes it, and a later one adds nothing.
+  A change ends the grant and makes another.
 - **It ends at once where who allowed it is no owner who may act any
   more**: given another role, suspended, or gone. A trigger on
-  `org_members` ends it, whichever way that came about.
+  `org_members` ends it, whichever way that came about, and writes garam's
+  own line `staff_access_ended` in `org_changes`.
 - The reason is sealed under the organization's space key. One that does
   not open is left out, and the grant is listed and ended all the same.
 - Each act is a line of `org_changes`, and an Inbox row of the kind

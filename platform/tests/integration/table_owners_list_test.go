@@ -295,9 +295,9 @@ var tableOwners = map[string]map[string]companyData{
 		"cowork_space_keys": out(outKey),
 	},
 	"staffaccess": {
-		"staff_grants":       in(partRecords).keeping("reason"),
+		"staff_grants":       in(partRecords).keeping("reason").leaving(map[string]string{"made_in": "the database's own number of the transaction it was made in"}),
 		"staff_grant_scopes": in(partRecords),
-		"staff_reads":        in(partRecords),
+		"staff_reads":        in(partRecords).leaving(map[string]string{"staff_grn": "an account of garam's own"}),
 	},
 	"seat": {
 		"bot_seat_mail":           out(outChat),

@@ -11,7 +11,9 @@ ALTER TABLE inbox_rows ADD CONSTRAINT inbox_rows_company_check
 DROP TABLE staff_reads;
 DROP TABLE staff_grant_scopes;
 DROP TABLE staff_grants;
+DROP FUNCTION staff_grants_begin();
 DROP FUNCTION staff_grants_only_end();
 DROP FUNCTION staff_grant_scopes_with_grant();
 DROP FUNCTION staff_grant_scopes_stay();
 DROP FUNCTION staff_rows_stay();
+DROP FUNCTION staff_rows_not_emptied();
