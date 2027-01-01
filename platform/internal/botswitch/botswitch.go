@@ -7,6 +7,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -35,6 +36,16 @@ type Setting struct {
 	ChangedByName string
 }
 
+// ErrChoosing answers a change of who may give a bot work while
+// another is being made.
+var ErrChoosing = errorx.NewWithCode(errorx.KindFailedPrecondition, "bot.work_changed",
+	"who may give this bot work is being changed: read it again", nil)
+
+// ChoosingTakes is how long one change of who may give a bot work has.
+// It is under the time after which the database ends a transaction that
+// waits, as the one holding the choice does.
+const ChoosingTakes = 45 * time.Second
+
 // Store keeps the switches.
 type Store interface {
 	// Bot answers the bot's switch.
@@ -47,6 +58,10 @@ type Store interface {
 	SetBot(ctx context.Context, org, bot grn.GRN, on bool, by grn.GRN) error
 	// SetOrg turns the organization's likewise, over every bot of it.
 	SetOrg(ctx context.Context, org grn.GRN, on bool, by grn.GRN) error
+	// Choosing runs change as the only change of who may give the bot
+	// work, with ChoosingTakes to make it, and answers ErrChoosing while
+	// another runs, or while too many of other bots do.
+	Choosing(ctx context.Context, bot grn.GRN, change func(context.Context) error) error
 	// Running counts the open runs that turning a switch off would stop:
 	// the bot's, or with a zero bot the organization's.
 	Running(ctx context.Context, org, bot grn.GRN) (int, error)
