@@ -109,7 +109,7 @@ func TestIssueDelegation_IsHeldToTheRunItNames(t *testing.T) {
 
 // TestIssueDelegation_APlaceThatNamesItsRunsNamesEachOne: before its
 // first run a place is given a token without one, and after it none but
-// the token its bot's process polls with.
+// the token what runs the bot asks with while it has no run.
 func TestIssueDelegation_APlaceThatNamesItsRunsNamesEachOne(t *testing.T) {
 	a, r := newAcceptor(t), someRuns()
 	issuer := a.issuer(t, liveSessions(), devices{instance: true}, withRuns(r))
@@ -121,19 +121,27 @@ func TestIssueDelegation_APlaceThatNamesItsRunsNamesEachOne(t *testing.T) {
 	r.names[onCluster], r.names[onDesktop] = true, true
 	elsewhere := ofCluster("", "iam:message.send")
 	elsewhere.Audience = identity.AudienceCodehub
-	desktops := desktopDelegation(ada, regBot)
-	desktops.Audience, desktops.Scope = issuerName, []string{"iam:message.send"}
+	ofDesktop := func(audience string, scope ...string) identity.Delegation {
+		d := desktopDelegation(ada, regBot)
+		d.Audience, d.Scope = audience, scope
+		return d
+	}
 	for name, d := range map[string]identity.Delegation{
-		"another action":         ofCluster("", "iam:document.read"),
-		"another action beside":  ofCluster("", "iam:message.send", "iam:document.read"),
-		"another audience":       elsewhere,
-		"a desktop has no such ": desktops,
+		"another action":                  ofCluster("", "iam:document.read"),
+		"another action beside":           ofCluster("", "iam:message.send", "iam:document.read"),
+		"another audience":                elsewhere,
+		"a desktop's other action":        ofDesktop(issuerName, "iam:document.read"),
+		"a desktop's other action beside": ofDesktop(issuerName, "iam:message.send", "iam:document.read"),
+		"a desktop's connection token":    ofDesktop(issuerName, "iam:bot.secret-use"),
+		"a desktop's token elsewhere":     ofDesktop(identity.AudienceCodehub, "iam:message.send"),
 	} {
 		_, err := issuer.IssueDelegation(t.Context(), d)
 		assert.ErrorIs(t, err, botrun.ErrNone, name)
 	}
 	_, err = issuer.IssueDelegation(t.Context(), ofCluster("", "iam:message.send"))
 	assert.NoError(t, err, "the process polls before it has a run")
+	_, err = issuer.IssueDelegation(t.Context(), ofDesktop(issuerName, "iam:message.send"))
+	assert.NoError(t, err, "the hub reads the bot's mail before it has a run")
 	_, err = issuer.IssueDelegation(t.Context(), desktopDelegation(ada, personsBot))
 	assert.NoError(t, err, "a person's own bot has no runs")
 }
