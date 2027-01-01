@@ -1027,7 +1027,7 @@ func TestCoworkCommand_ShowsRotatesRewrapsAndUnsealsAsADeploymentDoes(t *testing
 	require.NoError(t, err)
 	for _, table := range plainTables() {
 		if slices.Contains(wordTables, table) {
-			assert.Regexp(t, table+`: \d+ rows in plaintext, of what bots are told and orders say, which nothing seals yet\n`, out)
+			assert.Regexp(t, table+`: \d+ rows in plaintext, of what bots are told and orders say, which nothing seals\n`, out)
 			continue
 		}
 		assert.Contains(t, out, table+": 0 rows in plaintext\n")

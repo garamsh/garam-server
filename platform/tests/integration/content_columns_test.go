@@ -19,7 +19,7 @@ import (
 // sealedOfTheBase are columns of the base that hold sealed values
 // themselves, beside those sealedInPlace names.
 var sealedOfTheBase = []string{
-	"bot_chat_cards.sealed", "bot_chat_steps.output", "bot_chat_steps.words", "bot_chat_works.name", "connection_calls.answered", "connection_calls.asked", "kept_secrets.answer", "org_exports.file_key", "user_photos.photo_key",
+	"bot_chat_cards.sealed", "bot_chat_steps.output", "bot_chat_steps.words", "bot_chat_works.name", "connection_calls.answered", "connection_calls.asked", "kept_secrets.answer", "org_exports.file_key", "staff_grants.reason", "user_photos.photo_key",
 }
 
 // sealedOfTheirOwn are the tables with a sealed column that sealedTables
@@ -221,6 +221,9 @@ slack_link_tries: org_grn user_grn session_id state_hash nonce_hash ended
 slack_people: team_id slack_user org_grn user_grn name rooms
 slack_pictures: id team_id look
 slack_workspaces: team_id org_grn name bot_user
+staff_grant_scopes: thing_grn opens
+staff_grants: org_grn allowed_by ended_by
+staff_reads: org_grn staff_grn staff_name item_grn kind
 store_files: owner_grn role media_type
 user_photos: id user_grn
 user_sign_ins: kind value_hash user_grn address_hash
@@ -251,7 +254,7 @@ func TestContentColumns_EachIsSealedOrNamed(t *testing.T) {
 	rows, err := pool(t).Query(t.Context(), `SELECT table_name || '.' || column_name FROM information_schema.columns
 			JOIN information_schema.tables USING (table_schema, table_name)
 		WHERE table_type = 'BASE TABLE' AND table_schema = 'public'
-		  AND ltrim(udt_name, '_') NOT IN ('uuid', 'timestamptz', 'int2', 'int4', 'int8', 'bool', 'date', 'numeric', 'float8', 'interval')`)
+		  AND ltrim(udt_name, '_') NOT IN ('uuid', 'timestamptz', 'int2', 'int4', 'int8', 'bool', 'date', 'numeric', 'float8', 'interval', 'xid8')`)
 	require.NoError(t, err)
 	columns, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	require.NoError(t, err)

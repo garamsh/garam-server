@@ -107,3 +107,19 @@ WHERE t.org_grn = @org_grn
   AND (t.at < @before_at OR @before_all::boolean OR t.call_id < @before_id::uuid)
 ORDER BY t.at DESC, t.call_id DESC
 LIMIT @max_rows;
+
+-- name: ListStaffReads :many
+-- What garam's staff were answered under an organization's grants,
+-- before a position, newest first (ADR-0479 decision 12).
+SELECT t.id, t.at, t.staff_name, t.item_grn, t.listed
+FROM staff_reads t
+WHERE t.org_grn = @org_grn
+  AND (sqlc.narg('from_at')::timestamptz IS NULL OR t.at >= sqlc.narg('from_at'))
+  AND t.at < @to_at
+  AND (NOT @searched::boolean OR t.item_grn = ANY(@found::text[])
+       OR strpos(lower(t.staff_name), lower(@search_text::text)) > 0)
+  -- The first of the two is where the index is entered.
+  AND t.at <= @before_at
+  AND (t.at < @before_at OR @before_all::boolean OR t.id < @before_id::bigint)
+ORDER BY t.at DESC, t.id DESC
+LIMIT @max_rows;

@@ -1712,7 +1712,7 @@ func (q *Queries) ListInboxLatest(ctx context.Context, arg ListInboxLatestParams
 
 const listInboxLinkLatest = `-- name: ListInboxLinkLatest :many
 SELECT l.id, l.link, l.of_type, l.of_id, l.locator, l.event, l.event_kind, l.company,
-    coalesce(e.asked_by, '')::text AS company_by, l.at, l.read_at, l.done_at, l.later FROM (
+    coalesce(e.asked_by, CASE WHEN l.company = 'staff_ended' THEN g.ended_by ELSE g.allowed_by END, '')::text AS company_by, l.at, l.read_at, l.done_at, l.later FROM (
     SELECT i.id, i.seq, i.owner_grn, i.org_grn, i.kind, i.link, i.task_id, i.of_type, i.of_id, i.at, i.read_at, i.done_at, i.later, i.company, i.notice, i.subject, i.service, i.event, i.event_kind, i.locator, i.gone_at, i.thread_id, row_number() OVER (PARTITION BY i.link ORDER BY i.at DESC, i.id) AS nth
     FROM inbox_rows i
     WHERE i.owner_grn = $1 AND i.org_grn IS NOT DISTINCT FROM NULLIF($2::text, '')
@@ -1721,6 +1721,7 @@ SELECT l.id, l.link, l.of_type, l.of_id, l.locator, l.event, l.event_kind, l.com
         AND (i.done_at IS NOT NULL) = $5::boolean AND (NOT $6::boolean OR i.read_at IS NULL)
 ) l
 LEFT JOIN org_exports e ON e.id = l.of_id AND e.org_grn = l.org_grn AND l.company IN ('export_asked', 'export_downloaded')
+LEFT JOIN staff_grants g ON g.id = l.of_id AND g.org_grn = l.org_grn AND l.company IN ('staff_allowed', 'staff_changed', 'staff_ended')
 WHERE l.nth <= $7::bigint
 ORDER BY l.at DESC, l.id
 `
@@ -1753,7 +1754,8 @@ type ListInboxLinkLatestRow struct {
 
 // The latest most rows of each of the links, the newest first. Who did
 // something with the organization's file is who asked for it: nobody
-// else downloads it, and garam alone fails one.
+// else downloads it, and garam alone fails one. Who ended a grant to
+// garam's staff is nobody where garam did.
 func (q *Queries) ListInboxLinkLatest(ctx context.Context, arg ListInboxLinkLatestParams) ([]ListInboxLinkLatestRow, error) {
 	rows, err := q.db.Query(ctx, listInboxLinkLatest,
 		arg.Who,
@@ -1862,8 +1864,9 @@ func (q *Queries) ListInboxLinks(ctx context.Context, arg ListInboxLinksParams) 
 
 const listInboxOfLink = `-- name: ListInboxOfLink :many
 SELECT i.id, i.link, i.of_type, i.of_id, i.locator, i.event, i.event_kind, i.company,
-    coalesce(e.asked_by, '')::text AS company_by, i.at, i.read_at, i.done_at, i.later FROM inbox_rows i
+    coalesce(e.asked_by, CASE WHEN i.company = 'staff_ended' THEN g.ended_by ELSE g.allowed_by END, '')::text AS company_by, i.at, i.read_at, i.done_at, i.later FROM inbox_rows i
 LEFT JOIN org_exports e ON e.id = i.of_id AND e.org_grn = i.org_grn AND i.company IN ('export_asked', 'export_downloaded')
+LEFT JOIN staff_grants g ON g.id = i.of_id AND g.org_grn = i.org_grn AND i.company IN ('staff_allowed', 'staff_changed', 'staff_ended')
 WHERE i.owner_grn = $1 AND i.org_grn IS NOT DISTINCT FROM NULLIF($2::text, '')
     AND (i.of_type = 'event' OR $3::boolean AND i.of_type = 'company')
     AND i.gone_at IS NULL AND i.link = $4
