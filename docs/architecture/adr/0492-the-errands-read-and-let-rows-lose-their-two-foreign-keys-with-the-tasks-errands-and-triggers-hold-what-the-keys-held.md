@@ -15,6 +15,12 @@ move's migration". An errand over a task is built before the move is. It
 reads and asks under a task's ID and a task's question, which the keys
 refuse, so it cannot be built or tested while they stand.
 
+A task's ID is its caller's to choose and is its organization's own, so
+two organizations may hold one ID, and a page's ID may be another
+organization's task's. The keys pointed at IDs that are one across the
+whole database, and a row found by such an ID alone says nothing of whose
+it is.
+
 A key does two things: it deletes a row with its parent, and it refuses a
 row whose parent is gone or is being deleted. A server of before this
 migration runs beside the new one while it is rolled out, and puts rows
@@ -29,18 +35,22 @@ in with no more care than the key asked of it.
    `FOR KEY SHARE` until it is there, and is refused under the key's name
    where there is none: a task or a page for a read, either errand's
    question for a page that was let.
-3. **A row goes with the last of its parents.** A read's ID may be a
+3. **Both tables say which organization a row is of**, and every
+   comparison with a parent, and every read of them, takes it. A server of
+   before puts in a page's rows without it, and the trigger takes the
+   page's. The rows there are take their parents' in the migration.
+4. **A row goes with the last of its parents.** A read's ID may be a
    page's and a task's both, and so may a question's ID, as the move
    keeps them. A task's deletion keeps the reads of a page that still has
    an errand of before, and a page's deletion keeps those of a task that
    is there. Two such deletions at once wait for one another.
-4. **Each trigger is the side's whose table it writes or guards.** Those
+5. **Each trigger is the side's whose table it writes or guards.** Those
    on `cowork_errand_reads` and `cowork_errand_pages`, and those that
    delete from them when a row of `cowork_nodes`, `cowork_errand_questions`,
    `tasks` or `task_errand_questions` goes, are Cowork's. Those that end
    an errand of a task, and mark the task with what was asked and
    answered, are the base's. The base's Go names no table of Cowork's.
-5. **The way back makes the keys again** and first deletes the rows they
+6. **The way back makes the keys again** and first deletes the rows they
    would refuse. Those are of errands over tasks, which go with their
    tables, so no conversation goes on that needed them.
 
@@ -57,10 +67,12 @@ in with no more care than the key asked of it.
 
 ## Consequences
 
-- Dropping the keys locks four tables for a moment:
-  `cowork_errand_reads`, `cowork_errand_pages`, `cowork_nodes` and
-  `cowork_errand_questions`. The migration gives up after five seconds of
-  waiting, and is run again.
+- Until the migration commits, `cowork_errand_reads`,
+  `cowork_errand_pages`, `cowork_nodes` and `cowork_errand_questions` are
+  locked against reading and writing, and `orgs`, `org_members`,
+  `sessions`, `personal_bots`, `tasks` and `cowork_space_keys` against
+  writing. The four are taken first. The migration gives up after five
+  seconds of waiting for a lock, and is run again.
 - A row put in under an ID of neither kind is refused as before.
 
 ## Signs the decision was wrong
