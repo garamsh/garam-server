@@ -350,6 +350,7 @@ func TestChat_AMemberTalksToABotAndReadsItBack(t *testing.T) {
 	assert.False(t, first.ToGroup)
 	f.say(t, f.member, qa, "run the tests")
 	f.botSays(bot, member, false, "yes", first.Id)
+	f.store.messages[len(f.store.messages)-1].Failure = &chat.Failure{Reason: "usageLimit", Alone: true}
 
 	rec := f.do(t, "GET", f.path("/chat/messages?with="+bot), "", f.member)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -357,6 +358,8 @@ func TestChat_AMemberTalksToABotAndReadsItBack(t *testing.T) {
 	require.Len(t, got, 2)
 	assert.Equal(t, []string{"ship it", "yes"}, []string{got[0].Body, got[1].Body}, "in the order they were said")
 	assert.Equal(t, first.Id, *got[1].RepliedTo)
+	assert.Nil(t, got[0].Failure)
+	assert.Equal(t, &apigen.ChatFailure{Reason: "usageLimit", Alone: true}, got[1].Failure)
 
 	mine := f.list(t, f.member)
 	assert.Len(t, mine.Conversations, 3, "the two bots and the group")

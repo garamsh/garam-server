@@ -92,6 +92,29 @@ type Message struct {
 	// RequestID is the name its sender sent it with, set only where the
 	// sender is the one reading it.
 	RequestID string
+	// Failure is what the task this answer of a bot's ended failed for,
+	// nil where it did not or the bot did not say.
+	Failure *Failure
+}
+
+// Failure is what a bot's task failed for (garam ADR-0491).
+type Failure struct {
+	// Reason is the bot's name of it, from an open enumeration.
+	Reason string
+	// Alone says that the bot had said nothing before: the message's body
+	// is a sentence of the reason alone.
+	Alone bool
+}
+
+var failureReason = regexp.MustCompile(`^[a-z][A-Za-z0-9]{0,31}$`)
+
+// FailureOf is the failure a bot named with its answer, nil where reason
+// is no name of one: an answer stands without it.
+func FailureOf(reason string, alone bool) *Failure {
+	if !failureReason.MatchString(reason) {
+		return nil
+	}
+	return &Failure{Reason: reason, Alone: alone}
 }
 
 // Quote is the message another replies to.
