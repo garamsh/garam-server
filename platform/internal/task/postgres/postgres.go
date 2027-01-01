@@ -445,7 +445,10 @@ func (t onTask) keep(ctx context.Context, by task.Actor, c task.Change, told []s
 	if err := t.tell(ctx, "move", id, told); err != nil {
 		return err
 	}
-	return t.changed(ctx, by, parts, move.Kind == task.MovedAssign)
+	// Who reopens it or asks in it writes to it too (garam ADR-0481
+	// decision 8).
+	asking := move.Kind == task.MovedAssign || move.Kind == task.MoveKind(rules.MoveReopen) || move.Question != ""
+	return t.changed(ctx, by, parts, asking)
 }
 
 // errandID is the errand a write is made in, none for any other.
@@ -459,8 +462,9 @@ func errandID(by task.Actor) pgtype.UUID {
 
 // changed keeps who wrote which parts to make the task's version, and
 // for whom, and has the runs on the task take in those whose words or
-// giving it is. gives is that the write gives the task to somebody.
-func (t onTask) changed(ctx context.Context, by task.Actor, parts []string, gives bool) error {
+// giving it is. asking is that the write gives the task to somebody,
+// reopens it or asks in it.
+func (t onTask) changed(ctx context.Context, by task.Actor, parts []string, asking bool) error {
 	via := "person"
 	if by.Bot {
 		via = "bot"
@@ -474,7 +478,7 @@ func (t onTask) changed(ctx context.Context, by task.Actor, parts []string, give
 		return err
 	}
 	asks := []string{task.PartTitle, task.PartText, task.PartDue, task.PartLinks, task.PartAnswer}
-	if gives || slices.ContainsFunc(parts, func(p string) bool { return slices.Contains(asks, p) }) {
+	if asking || slices.ContainsFunc(parts, func(p string) bool { return slices.Contains(asks, p) }) {
 		if err := botrunpg.AskOnTask(ctx, t.tx, botrunpg.Writing{
 			Org: t.org(), Task: t.key.task, Askers: askers, Starts: by.Starts,
 		}); err != nil {

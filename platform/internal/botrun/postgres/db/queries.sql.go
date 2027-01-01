@@ -332,6 +332,19 @@ func (q *Queries) LockRunsOf(ctx context.Context, arg LockRunsOfParams) error {
 	return err
 }
 
+const lockTaskOfRun = `-- name: LockTaskOfRun :exec
+SELECT t.id FROM tasks t JOIN bot_runs r ON r.org_grn = t.org_grn AND r.task_id = t.id
+WHERE r.id = $1
+FOR SHARE OF t
+`
+
+// Holds off the writes of the task the run is on until the transaction
+// ends. It comes before the run's row, as it does in a write.
+func (q *Queries) LockTaskOfRun(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, lockTaskOfRun, id)
+	return err
+}
+
 const markRun = `-- name: MarkRun :execrows
 UPDATE bot_runs SET outside = true WHERE id = $1 AND ended_at IS NULL
 `
@@ -594,9 +607,11 @@ func (q *Queries) RunStands(ctx context.Context, arg RunStandsParams) (bool, err
 }
 
 const runsOnTask = `-- name: RunsOnTask :many
-SELECT id, bot_grn FROM bot_runs
-WHERE org_grn = $1 AND task_id = $2::uuid AND ended_at IS NULL
-ORDER BY id
+SELECT id, bot_grn FROM bot_runs r
+WHERE r.org_grn = $1 AND r.task_id = $2::uuid
+    AND (r.ended_at IS NULL OR r.ended = 'cut_off' AND r.stop_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id))
+ORDER BY r.id
 `
 
 type RunsOnTaskParams struct {
@@ -610,7 +625,8 @@ type RunsOnTaskRow struct {
 }
 
 // The runs in hand on a task. One told to stop still stands for a while,
-// so it is among them.
+// so it is among them, and so is one cut off that another may yet go on
+// in place of.
 func (q *Queries) RunsOnTask(ctx context.Context, arg RunsOnTaskParams) ([]RunsOnTaskRow, error) {
 	rows, err := q.db.Query(ctx, runsOnTask, arg.OrgGrn, arg.TaskID)
 	if err != nil {
@@ -681,7 +697,7 @@ func (q *Queries) StandingRun(ctx context.Context, arg StandingRunParams) (Stand
 
 const stopRun = `-- name: StopRun :exec
 UPDATE bot_runs SET stop_at = least(coalesce(stop_at, now() - $1::interval), now() - $1::interval)
-WHERE id = $2 AND ended_at IS NULL
+WHERE id = $2 AND (ended_at IS NULL OR ended = 'cut_off')
 `
 
 type StopRunParams struct {
@@ -689,7 +705,8 @@ type StopRunParams struct {
 	ID    pgtype.UUID
 }
 
-// Tells the run to stop as of since, unless it was told before then.
+// Tells the run to stop as of since, unless it was told before then. One
+// cut off is told too, so that nothing goes on in its place.
 func (q *Queries) StopRun(ctx context.Context, arg StopRunParams) error {
 	_, err := q.db.Exec(ctx, stopRun, arg.Since, arg.ID)
 	return err

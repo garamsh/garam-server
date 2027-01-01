@@ -167,16 +167,16 @@ func (s *Server) taskActor(r *http.Request, c *caller) (task.Actor, error) {
 
 // taskStarts answers task.Actor.Starts of c: whether the policy service
 // lets each of who start a bot, a person by chatting with it and a bot by
-// messaging it (garam ADR-0481 decision 8). The writer is asked of as
-// every question about c is.
+// messaging it (garam ADR-0481 decision 8). They are asked of in one
+// call, and the writer as every question about c is.
 func (s *Server) taskStarts(r *http.Request, c *caller) func(context.Context, string, []string) (bool, error) {
 	return func(ctx context.Context, bot string, who []string) (bool, error) {
 		target, err := grn.Parse(bot)
 		if err != nil {
 			return false, errorx.Wrap(err, "stored bot", errorx.KindInternal)
 		}
-		asked := r.WithContext(policydecision.AsProbe(ctx))
-		for _, one := range who {
+		asked := make([]policydecision.Question, len(who))
+		for i, one := range who {
 			asker, err := grn.Parse(one)
 			if err != nil {
 				return false, errorx.Wrap(err, "stored asker", errorx.KindInternal)
@@ -189,11 +189,9 @@ func (s *Server) taskStarts(r *http.Request, c *caller) func(context.Context, st
 			if asker.ServiceType != user.ServiceType {
 				q.Action = message.ActionSend
 			}
-			if may, err := s.decides(asked, q); err != nil || !may {
-				return false, err
-			}
+			asked[i] = q
 		}
-		return true, nil
+		return s.allowsAll(ctx, asked)
 	}
 }
 

@@ -6,13 +6,18 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/authn"
+	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	"github.com/garamsh/garam-server/platform/internal/botrun"
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	"github.com/garamsh/garam-server/platform/internal/task"
+	"github.com/garamsh/garam/lib/grn"
 	rules "github.com/garamsh/garam/lib/task"
 )
 
@@ -289,4 +294,104 @@ func TestTaskConfirm_ByAPersonsSessionOverHTTP(t *testing.T) {
 	status, _, body = h.do("ada", http.MethodPost, confirm, map[string]any{"version": 1})
 	require.Equal(t, http.StatusOK, status, body)
 	assert.Equal(t, id, body["id"])
+}
+
+// Who reopens a task, or asks in it, writes to it while a bot is on it.
+func TestTaskAskers_ReopeningAndAskingAddWhoDidIt(t *testing.T) {
+	w := newAskedWorld(t, "askedreopen")
+	asked := w.run(w.made.ID, w.ada.ID)
+	w.made = w.move(t, w.bob, w.made, task.Step{Move: rules.MoveAsk, To: w.ada.ID, Ask: &rules.Question{Text: "Where?"}})
+	who, _, _ := w.askers(asked)
+	assert.Equal(t, sorted(w.ada.ID, w.bob.ID), who)
+
+	done := w.given(t, w.bob.ID)
+	done = w.move(t, w.bob, done, task.Step{Move: rules.MoveFinish})
+	reopened := w.run(done.ID, w.cara.ID)
+	w.move(t, w.ada, done, task.Step{Move: rules.MoveReopen})
+	who, _, _ = w.askers(reopened)
+	assert.Equal(t, sorted(w.ada.ID, w.cara.ID), who)
+}
+
+// A run on a real task that was cut off, and what begins in its place.
+func cutRun(t *testing.T, w askedWorld) (botrun.Holder, botrun.Beginning) {
+	t.Helper()
+	require.NoError(t, authnpg.NewSessionStore(w.pool).Create(t.Context(), w.org.Identifier, &authn.Session{
+		User: grnOf("user", w.org.Identifier+"-cara"), CreatedAt: time.Now(),
+		ExpiresAt: time.Now().Add(time.Hour), Kind: authn.SessionBrowser,
+	}))
+	var session string
+	require.NoError(t, w.pool.QueryRow(t.Context(), `SELECT id::text FROM sessions WHERE user_grn = $1`,
+		grnOf("user", w.org.Identifier+"-cara").String()).Scan(&session))
+	bot, err := grn.Parse(w.bot.ID)
+	require.NoError(t, err)
+	runs := botrunpg.New(w.pool)
+	b := botrun.Beginning{Org: w.org, Bot: bot, Owner: grnOf("user", w.org.Identifier+"-cara"),
+		Session: session, Request: uuid.NewString()}
+	before, err := runs.Begin(t.Context(), b)
+	require.NoError(t, err)
+	execSQL(t, w.pool, `UPDATE bot_runs SET task_id = $2, ended_at = now(), ended = 'cut_off' WHERE id = $1`,
+		before.ID, w.made.ID)
+	b.After, b.Request = before.ID, uuid.NewString()
+	return runs, b
+}
+
+// Who words the task between a run's being cut off and another's going on
+// in its place asked for that one.
+func TestTaskAskers_AWriteAfterARunWasCutOffCountsForWhatGoesOn(t *testing.T) {
+	w := newAskedWorld(t, "askedcut")
+	runs, next := cutRun(t, w)
+
+	w.retitle(w.bob, "Count the boxes")
+
+	made, err := runs.Begin(t.Context(), next)
+	require.NoError(t, err)
+	who, _, _ := w.askers(made.ID)
+	assert.Equal(t, sorted(w.cara.ID, w.bob.ID), who)
+}
+
+func TestTaskAskers_NothingGoesOnFromARunCutOffThatAWriteStopped(t *testing.T) {
+	w := newAskedWorld(t, "askedcutstop")
+	runs, next := cutRun(t, w)
+	*w.refused = []string{w.bob.ID}
+
+	w.retitle(w.bob, "Count the boxes")
+
+	_, err := runs.Begin(t.Context(), next)
+	assert.ErrorIs(t, err, botrun.ErrState)
+}
+
+func TestTaskAskers_NothingGoesOnWithMoreThanTwentyWhoAsked(t *testing.T) {
+	w := newAskedWorld(t, "askedcutmany")
+	runs, next := cutRun(t, w)
+	// Twenty beside the owner, who asks for the run that goes on.
+	execSQL(t, w.pool, `DELETE FROM bot_run_askers WHERE run_id = $1`, next.After)
+	execSQL(t, w.pool, `INSERT INTO bot_run_askers (run_id, who_grn)
+		SELECT $1, 'grn:root/iam/user/many-' || n FROM generate_series(1, $2::int) n`, next.After, botrun.MaxAskers)
+
+	_, err := runs.Begin(t.Context(), next)
+	assert.ErrorIs(t, err, botrun.ErrState)
+}
+
+// Going on from a run waits for a write of its task that is under way.
+func TestTaskAskers_GoingOnWaitsForAWriteOfTheTask(t *testing.T) {
+	w := newAskedWorld(t, "askedcutwait")
+	runs, next := cutRun(t, w)
+	write, err := w.pool.Begin(t.Context())
+	require.NoError(t, err)
+	defer func() { _ = write.Rollback(context.Background()) }()
+	_, err = write.Exec(t.Context(), `SELECT 1 FROM tasks WHERE id = $1 FOR UPDATE`, w.made.ID)
+	require.NoError(t, err)
+
+	began := make(chan error, 1)
+	go func() {
+		_, err := runs.Begin(t.Context(), next)
+		began <- err
+	}()
+	select {
+	case err := <-began:
+		t.Fatalf("it did not wait for the write: %v", err)
+	case <-time.After(500 * time.Millisecond):
+	}
+	require.NoError(t, write.Commit(t.Context()))
+	require.NoError(t, <-began)
 }
