@@ -43,15 +43,22 @@ async fn written(store: &PolicyStore, org: &str, grn: &str) -> Result<(), Error>
     let engine = Engine::load().unwrap();
     let body = || Body::guardrail(&engine, &org, NO_READING).unwrap();
     store
+        .begin(&org)
+        .await
+        .unwrap()
         .create(NewPolicy {
             grn,
-            org: &org,
             name: "p",
             body: body(),
             created_by: OWNER.1,
         })
         .await?;
-    store.append_version(&org, grn, &body(), OWNER.1).await?;
+    store
+        .begin(&org)
+        .await
+        .unwrap()
+        .append_version(grn, &body(), OWNER.1)
+        .await?;
     Ok(())
 }
 
@@ -133,12 +140,30 @@ async fn a_write_takes_the_organization_before_its_policy(pool: PgPool) {
             let body = Body::guardrail(&engine, &org, NO_READING).unwrap();
             async move {
                 match write {
-                    "append" => store.append_version(&org, &grn, &body, OWNER.1).await.err(),
-                    "roll back" => store.roll_back(&org, &grn, 1).await.err(),
-                    "activate" => store.activate(&org, &grn).await.err(),
-                    "delete" => store.delete(&org, &grn).await.err(),
+                    "append" => store
+                        .begin(&org)
+                        .await
+                        .unwrap()
+                        .append_version(&grn, &body, OWNER.1)
+                        .await
+                        .err(),
+                    "roll back" => store
+                        .begin(&org)
+                        .await
+                        .unwrap()
+                        .roll_back(&grn, 1)
+                        .await
+                        .err(),
+                    "activate" => store.begin(&org).await.unwrap().activate(&grn).await.err(),
+                    "delete" => store.begin(&org).await.unwrap().delete(&grn).await.err(),
                     _ => {
-                        let left = store.purge(&org, &[], None).await.unwrap();
+                        let left = store
+                            .begin(&org)
+                            .await
+                            .unwrap()
+                            .purge(&[], None)
+                            .await
+                            .unwrap();
                         assert!(left.is_empty(), "{left:?}");
                         None
                     }

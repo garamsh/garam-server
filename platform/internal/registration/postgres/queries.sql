@@ -4,10 +4,6 @@ SELECT 1 FROM org_members WHERE org_grn = @org_grn AND user_grn = @user_grn FOR 
 -- name: CountHeld :one
 SELECT h.open::integer AS open, h.total::integer AS total FROM bot_seats_held(@org_grn, @owner_grn) h;
 
--- name: LockOrgPages :exec
--- LockPages in internal/org: a registration and its seat change under it.
-SELECT pg_advisory_xact_lock(hashtextextended(@org_grn::text, 0));
-
 -- name: IdentifierTaken :one
 -- Whether a bot has or had the identifier (migration 000190).
 SELECT EXISTS (SELECT 1 FROM bot_identifiers WHERE grn = @grn)::boolean AS taken;
@@ -112,7 +108,7 @@ WHERE bot_mail_org(@bot_grn) IS NOT NULL
   AND (sqlc.narg('from_bot_grn')::text IS NULL OR bot_mail_org(sqlc.narg('from_bot_grn')) = bot_mail_org(@bot_grn))
   AND (SELECT count(*) FROM registered_bot_mail w
        WHERE w.bot_grn = @bot_grn AND w.direction = 'in' AND w.taken_at IS NULL) < @max_waiting::bigint
-RETURNING created_at;
+RETURNING created_at, coalesce(outside, true)::boolean AS outside;
 
 -- name: ListWaitingMailOfBot :many
 SELECT m.*
@@ -146,7 +142,7 @@ SELECT @id::text, m.bot_grn, m.person_grn, 'out', @body::text, @body_sealed::byt
 FROM registered_bot_mail m
 JOIN org_members s ON s.org_grn = bot_mail_org(m.bot_grn) AND s.user_grn = m.person_grn
 WHERE m.id = @in_reply_to AND m.direction = 'in' AND m.bot_grn = @bot_grn
-RETURNING created_at;
+RETURNING created_at, coalesce(outside, true)::boolean AS outside;
 
 -- name: ListRegisteredBotReplies :many
 SELECT m.*
@@ -223,3 +219,15 @@ LIMIT @max;
 
 -- name: BotInSeat :one
 SELECT grn FROM registered_bots WHERE seat_grn = @seat_grn::text AND state = 'active';
+
+-- What an organization's own file has of these tables, a page at a time:
+-- each row as the JSON it is there. Programs read these names
+-- (orgexport.FormatVersion).
+-- name: ExportRegistered :many
+SELECT b.grn AS key, json_strip_nulls(json_build_object('id', b.grn, 'name', b.name, 'owner', b.owner_grn, 'seat', b.seat_grn,
+    'state', b.state, 'isolation', b.isolation, 'job', b.job, 'soul', b.soul, 'soulVersion', b.soul_version, 'look', b.look,
+    'engine', b.engine, 'company', b.company, 'model', b.model, 'aiToldAt', b.ai_told_at, 'createdAt', b.created_at,
+    'decidedAt', b.decided_at, 'placeChangedAt', b.place_changed_at, 'endedAt', b.ended_at)) AS value
+FROM registered_bots b
+WHERE b.org_grn = @org_grn AND b.grn > @after::text
+ORDER BY b.grn LIMIT @most;

@@ -68,9 +68,15 @@ var (
 	// KeptSecrets are the answers kept for a person to take, each row
 	// under a key of its own (ADR-0473 decision 8).
 	KeptSecrets = Scope{Info: "garam kept secret 1", Value: "garam kept secret value 1"}
+	// Emails are an organization's email: the addresses of its bots, and
+	// the value its digests are keyed by (ADR-0476 decision 11).
+	Emails = Scope{Info: "garam email 1", Value: "garam email value 1"}
 	// Photos are the keys people's photos are sealed with, each under a
 	// key of its own (ADR-0457).
 	Photos = Scope{Info: "garam user photo key 1", Value: "garam user photo key value 1"}
+	// Exports are the keys the files of a company's data are sealed with,
+	// each under a key of its own (ADR-0479 decision 7).
+	Exports = Scope{Info: "garam org export key 1", Value: "garam org export key value 1"}
 	// AccessPages are the tokens of the pages of an organization's
 	// access log, sealed under a key of the organization (ADR-0473
 	// decision 15).

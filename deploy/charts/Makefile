@@ -7,7 +7,7 @@
 
 include ../../tooling/make/go.mk
 
-.PHONY: ci chart-publish chart-lint chart-render chart-identity chart-names chart-labels chart-guards chart-unittest chart-key-material chart-package
+.PHONY: compile-cache ci chart-publish chart-lint chart-render chart-identity chart-names chart-labels chart-guards chart-unittest chart-key-material chart-package
 
 # helm is not a tool directive: helm.sh/helm/v4 requires a
 # google.golang.org/protobuf newer than protoc-gen-go's, and merging its
@@ -68,6 +68,13 @@ CHART_EVERY_WORKLOAD := --values $(CHART_DIR)/ci/every-workload.yaml
 # names, which $(CHART_DIR)/README.md §What the checks are complete over
 # records as the whole of what that target reaches.
 CHART_RESOURCE_NAMES := cpu memory
+
+# compile-cache compiles helm and its unittest plugin, which the gate
+# runs: what it leaves is Go's own build and module caches
+# (.github/workflows/cache.yml).
+compile-cache:
+	$(HELM) version
+	cd tools && go build tool
 
 ci: chart-lint chart-render chart-identity chart-names chart-labels chart-guards chart-unittest chart-key-material chart-package
 chart-lint:

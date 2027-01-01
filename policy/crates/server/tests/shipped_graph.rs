@@ -104,13 +104,24 @@ async fn seed(pool: &PgPool) {
     for (grn, principal) in [(grn, LEE), ("grn:acme/iam/policy/eng-member", ENG)] {
         let policy = NewPolicy {
             grn,
-            org: &org,
             name: "seeded",
             body: held_by(principal),
             created_by: "test",
         };
-        store.create(policy).await.unwrap();
-        store.activate(&org, grn).await.unwrap();
+        store
+            .begin(&org)
+            .await
+            .unwrap()
+            .create(policy)
+            .await
+            .unwrap();
+        store
+            .begin(&org)
+            .await
+            .unwrap()
+            .activate(grn)
+            .await
+            .unwrap();
     }
 }
 
@@ -444,13 +455,24 @@ async fn grant_mia_the_member_role(pool: &PgPool) {
     .unwrap();
     let policy = NewPolicy {
         grn,
-        org: &org,
         name: "seeded",
         body,
         created_by: "test",
     };
-    store.create(policy).await.unwrap();
-    store.activate(&org, grn).await.unwrap();
+    store
+        .begin(&org)
+        .await
+        .unwrap()
+        .create(policy)
+        .await
+        .unwrap();
+    store
+        .begin(&org)
+        .await
+        .unwrap()
+        .activate(grn)
+        .await
+        .unwrap();
 }
 
 #[sqlx::test(migrator = "MIGRATIONS")]

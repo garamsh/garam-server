@@ -9,6 +9,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/operator/postgres/db"
+	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	"github.com/garamsh/garam/lib/errorx"
@@ -39,9 +40,9 @@ func (s *Store) RegisterPair(ctx context.Context, manager, control *operator.Ope
 // before any operator's, the order an organization's deletion takes
 // them in (#1424).
 func (s *Store) register(ctx context.Context, records ...*operator.Operator) (*operator.Operator, error) {
-	tx, err := s.pool.Begin(ctx)
+	tx, err := orgfencepg.BeginHeld(ctx, s.pool, records[0].Organization)
 	if err != nil {
-		return nil, errorx.Wrap(err, "begin", errorx.KindUnavailable)
+		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
@@ -92,9 +93,9 @@ func (s *Store) register(ctx context.Context, records ...*operator.Operator) (*o
 // registration does. The two are taken in GRN byte order, the order
 // every statement holding two registrations takes them in (#1424).
 func (s *Store) SetManager(ctx context.Context, g, manager grn.GRN) (*operator.Operator, error) {
-	tx, err := s.pool.Begin(ctx)
+	tx, err := orgfencepg.BeginHeld(ctx, s.pool, grn.Org(g.Organization))
 	if err != nil {
-		return nil, errorx.Wrap(err, "begin", errorx.KindUnavailable)
+		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
@@ -162,9 +163,9 @@ func (s *Store) SetManager(ctx context.Context, g, manager grn.GRN) (*operator.O
 // transaction, so the answer is the row this write left rather than
 // one a concurrent write replaced in between.
 func (s *Store) UpdateDetails(ctx context.Context, g grn.GRN, patch operator.DetailsPatch) (*operator.Operator, error) {
-	tx, err := s.pool.Begin(ctx)
+	tx, err := orgfencepg.BeginHeld(ctx, s.pool, grn.Org(g.Organization))
 	if err != nil {
-		return nil, errorx.Wrap(err, "begin", errorx.KindUnavailable)
+		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
@@ -197,9 +198,9 @@ func (s *Store) UpdateDetails(ctx context.Context, g grn.GRN, patch operator.Det
 // SetControlEndpoint writes the endpoint and reads the operator back in
 // one transaction, as UpdateDetails does.
 func (s *Store) SetControlEndpoint(ctx context.Context, g grn.GRN, endpoint *operator.ControlEndpoint) (*operator.Operator, error) {
-	tx, err := s.pool.Begin(ctx)
+	tx, err := orgfencepg.BeginHeld(ctx, s.pool, grn.Org(g.Organization))
 	if err != nil {
-		return nil, errorx.Wrap(err, "begin", errorx.KindUnavailable)
+		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
@@ -243,9 +244,9 @@ func (s *Store) SetControlEndpoint(ctx context.Context, g grn.GRN, endpoint *ope
 // nothing. Their order is the one above: the registration, then the
 // tokens, then the rest.
 func (s *Store) Delete(ctx context.Context, g grn.GRN) error {
-	tx, err := s.pool.Begin(ctx)
+	tx, err := orgfencepg.BeginHeld(ctx, s.pool, grn.Org(g.Organization))
 	if err != nil {
-		return errorx.Wrap(err, "begin", errorx.KindUnavailable)
+		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 

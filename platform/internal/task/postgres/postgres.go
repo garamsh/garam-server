@@ -81,13 +81,81 @@ func (t onTask) load(ctx context.Context, write bool, who string) (task.State, e
 
 // read answers the task whose row is given, as load does.
 func (t onTask) read(ctx context.Context, row db.LockTaskRow, who string) (task.State, error) {
+	parts, err := t.of().parts(ctx, []uuid.UUID{t.key.task})
+	if err != nil {
+		return task.State{}, err
+	}
+	return t.assemble(ctx, row, parts[t.key.task], who)
+}
+
+// taskParts is what is kept of one task beside its row.
+type taskParts struct {
+	people    []db.TaskPeopleRow
+	last      *db.ListMovesRow
+	questions []db.ListQuestionsRow
+	links     []task.Link
+	comments  int
+}
+
+// parts reads what is beside the rows of the tasks of ids, one query for
+// each kind however many tasks there are.
+func (o ofOrg) parts(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]*taskParts, error) {
+	org, of := o.org.String(), make([]pgtype.UUID, len(ids))
+	out := make(map[uuid.UUID]*taskParts, len(ids))
+	for i, id := range ids {
+		of[i], out[id] = uid(id), &taskParts{}
+	}
+	people, err := o.q.TasksPeople(ctx, db.TasksPeopleParams{OrgGrn: org, Ids: of})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read who is in a task", nil, nil)
+	}
+	for _, r := range people {
+		p := out[r.TaskID.Bytes]
+		p.people = append(p.people, db.TaskPeopleRow{WhoGrn: r.WhoGrn, Reader: r.Reader, OwnerGrn: r.OwnerGrn})
+	}
+	moves, err := o.q.LastMoves(ctx, db.LastMovesParams{OrgGrn: org, Ids: of})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read a task's moves", nil, nil)
+	}
+	for _, r := range moves {
+		out[r.TaskID.Bytes].last = &db.ListMovesRow{ID: r.ID, ByGrn: r.ByGrn, At: r.At, Said: r.Said, KeyVersion: r.KeyVersion}
+	}
+	questions, err := o.q.ListQuestions(ctx, db.ListQuestionsParams{OrgGrn: org, Ids: of})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read a task's questions", nil, nil)
+	}
+	for _, r := range questions {
+		p := out[r.TaskID.Bytes]
+		p.questions = append(p.questions, r)
+	}
+	links, err := o.q.ListLinks(ctx, db.ListLinksParams{OrgGrn: org, Ids: of})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read a task's links", nil, nil)
+	}
+	for _, l := range links {
+		p := out[l.TaskID.Bytes]
+		p.links = append(p.links, task.Link{Service: l.Service, Target: l.Target, Locator: l.Locator})
+	}
+	comments, err := o.q.CountComments(ctx, db.CountCommentsParams{OrgGrn: org, Ids: of})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "count a task's comments", nil, nil)
+	}
+	for _, c := range comments {
+		out[c.TaskID.Bytes].comments = int(c.Comments)
+	}
+	return out, nil
+}
+
+// assemble opens the task of row and parts. Where who is named, who is
+// not in the task is refused before any word of it is opened.
+func (t onTask) assemble(ctx context.Context, row db.LockTaskRow, parts *taskParts, who string) (task.State, error) {
 	out := task.State{Record: task.Record{
-		Org: t.key.org, ID: t.key.task.String(), Version: row.Version, MadeAt: row.MadeAt.Time, MovedAt: row.MovedAt.Time,
+		Org: t.key.org, ID: t.key.task.String(), Version: row.Version, MadeAt: row.MadeAt.Time, MovedAt: row.MovedAt.Time, Outside: row.Outside,
 	}}
 	if row.DoneAt.Valid {
 		out.DoneAt = &row.DoneAt.Time
 	}
-	if err := t.people(ctx, &out); err != nil {
+	if err := addPeople(&out, parts.people); err != nil {
 		return task.State{}, err
 	}
 	if who != "" && !slices.Contains(out.People, who) {
@@ -96,26 +164,19 @@ func (t onTask) read(ctx context.Context, row db.LockTaskRow, who string) (task.
 	if err := t.words(ctx, &out, row); err != nil {
 		return task.State{}, err
 	}
-	last, err := t.moves(ctx, pgtype.UUID{}, 1)
-	if err != nil {
+	if parts.last != nil {
+		last, err := t.moved(ctx, *parts.last)
+		if err != nil {
+			return task.State{}, err
+		}
+		out.Last = last
+	}
+	var err error
+	if out.Questions, err = t.questions(ctx, parts.questions); err != nil {
 		return task.State{}, err
 	}
-	if len(last) > 0 {
-		out.Last = last[0]
-	}
-	if out.Questions, err = t.questions(ctx); err != nil {
-		return task.State{}, err
-	}
-	links, err := t.q.ListLinks(ctx, db.ListLinksParams{OrgGrn: t.org(), TaskID: t.id()})
-	if err != nil {
-		return task.State{}, pgxerr.Classify(err, "read a task's links", nil, nil)
-	}
-	for _, l := range links {
-		out.Links = append(out.Links, task.Link(l))
-	}
-	comments, err := t.q.CountComments(ctx, db.CountCommentsParams{OrgGrn: t.org(), TaskID: t.id()})
-	out.Comments = int(comments)
-	return out, pgxerr.Classify(err, "count a task's comments", nil, nil)
+	out.Links, out.Comments = parts.links, parts.comments
+	return out, nil
 }
 
 // words opens the head and the text into s.
@@ -155,6 +216,11 @@ func (t onTask) people(ctx context.Context, s *task.State) error {
 	if err != nil {
 		return pgxerr.Classify(err, "read who is in a task", nil, nil)
 	}
+	return addPeople(s, rows)
+}
+
+// addPeople puts who rows name into s.
+func addPeople(s *task.State, rows []db.TaskPeopleRow) error {
 	add := func(list []string, who string) []string {
 		if slices.Contains(list, who) {
 			return list
@@ -191,31 +257,36 @@ func (t onTask) moves(ctx context.Context, after pgtype.UUID, most int32) ([]tas
 	}
 	out := make([]task.Moved, 0, len(rows))
 	for _, r := range rows {
-		var said moveSaid
-		if err := t.key.open(ctx, task.ColumnMove, r.ID.Bytes, r.KeyVersion, r.Said, &said); err != nil {
+		m, err := t.moved(ctx, r)
+		if err != nil {
 			return nil, err
 		}
-		out = append(out, task.Moved{
-			ID: uuid.UUID(r.ID.Bytes).String(), Kind: task.MoveKind(said.Move), By: r.ByGrn.String, At: r.At.Time,
-			Status: said.Status, To: said.To, Note: said.Note, Question: said.Question,
-		})
+		out = append(out, m)
 	}
 	return out, nil
 }
 
-// questions answers every question of the task, the first first.
-func (t onTask) questions(ctx context.Context) ([]task.Asked, error) {
-	rows, err := t.q.ListQuestions(ctx, db.ListQuestionsParams{OrgGrn: t.org(), TaskID: t.id()})
-	if err != nil {
-		return nil, pgxerr.Classify(err, "read a task's questions", nil, nil)
+// moved opens what one move says.
+func (t onTask) moved(ctx context.Context, r db.ListMovesRow) (task.Moved, error) {
+	var said moveSaid
+	if err := t.key.open(ctx, task.ColumnMove, r.ID.Bytes, r.KeyVersion, r.Said, &said); err != nil {
+		return task.Moved{}, err
 	}
+	return task.Moved{
+		ID: uuid.UUID(r.ID.Bytes).String(), Kind: task.MoveKind(said.Move), By: r.ByGrn.String, At: r.At.Time,
+		Status: said.Status, To: said.To, Note: said.Note, Question: said.Question,
+	}, nil
+}
+
+// questions opens the questions of rows.
+func (t onTask) questions(ctx context.Context, rows []db.ListQuestionsRow) ([]task.Asked, error) {
 	out := make([]task.Asked, 0, len(rows))
 	for _, r := range rows {
 		var said questionSaid
 		if err := t.key.open(ctx, task.ColumnQuestion, r.ID.Bytes, r.KeyVersion, r.Said, &said); err != nil {
 			return nil, err
 		}
-		a := task.Asked{ID: uuid.UUID(r.ID.Bytes).String(), By: r.ByGrn, At: r.At.Time, Question: rules.Question{Text: said.Text}}
+		a := task.Asked{ID: uuid.UUID(r.ID.Bytes).String(), By: r.ByGrn, At: r.At.Time, Question: rules.Question{Text: said.Text}, Outside: r.Outside}
 		for _, b := range said.Buttons {
 			a.Question.Buttons = append(a.Question.Buttons, rules.Button(b))
 		}
@@ -227,7 +298,7 @@ func (t onTask) questions(ctx context.Context) ([]task.Asked, error) {
 			if err := t.key.open(ctx, task.ColumnAnswer, r.ID.Bytes, r.AnswerKeyVersion.Int32, r.AnswerSaid, &answer); err != nil {
 				return nil, err
 			}
-			a.Answer = &task.Answered{Button: answer.Button, Words: answer.Words, By: r.AnswerBy.String, At: r.AnswerAt.Time}
+			a.Answer = &task.Answered{Button: answer.Button, Words: answer.Words, By: r.AnswerBy.String, At: r.AnswerAt.Time, Outside: r.AnswerOutside}
 		}
 		out = append(out, a)
 	}
@@ -543,6 +614,17 @@ func (s *Store) make(ctx context.Context, org grn.GRN, id uuid.UUID, by task.Act
 				return task.ErrOrg
 			}
 		}
+		if d.Asker != "" {
+			// One who left or was suspended since they asked asks for
+			// nothing: the bot is itself.
+			p, err := t.party(ctx, d.Asker)
+			switch {
+			case errors.Is(err, task.ErrOrg) || err == nil && p.Bot:
+				d.Asker = ""
+			case err != nil:
+				return err
+			}
+		}
 		c, err := task.Make(d, by, assignee, accountable)
 		if err != nil {
 			return err
@@ -727,7 +809,8 @@ func (s *Store) Moves(ctx context.Context, org grn.GRN, viewer, id, after string
 	}
 	var out []task.Moved
 	err := s.on(ctx, org, id, "read a task's moves", func(t onTask) error {
-		if _, err := t.in(ctx, viewer, false); err != nil {
+		cur, err := t.in(ctx, viewer, false)
+		if err != nil {
 			return err
 		}
 		if from.Valid {
@@ -739,8 +822,10 @@ func (s *Store) Moves(ctx context.Context, org grn.GRN, viewer, id, after string
 				return listfilter.ErrToken
 			}
 		}
-		var err error
 		out, err = t.moves(ctx, from, int32(max))
+		for i := range out {
+			out[i].Outside = cur.Outside
+		}
 		return err
 	})
 	return out, err

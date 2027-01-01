@@ -1,6 +1,14 @@
 -- name: OrgsOf :many
 SELECT org_grn FROM org_members WHERE user_grn = $1 ORDER BY org_grn;
 
+-- The organizations a person is in, and those that keep a connection they
+-- made before they left.
+-- name: OrgsToHold :many
+SELECT m.org_grn FROM org_members m WHERE m.user_grn = @user_grn
+UNION
+SELECT c.org_grn FROM connections c WHERE c.connected_by = @user_grn
+ORDER BY org_grn;
+
 -- How long the transaction waits for a lock before it is refused.
 -- name: BoundLockWait :exec
 SELECT set_config('lock_timeout', @wait::text, true);
@@ -108,6 +116,8 @@ UPDATE users SET deletion_started_at = now() WHERE grn = $1;
 SELECT b.org_grn FROM bot_memory_owners b WHERE b.owner_grn = @user_grn
 UNION
 SELECT r.org_grn FROM registered_bots r WHERE r.owner_grn = @user_grn
+UNION
+SELECT c.org_grn FROM connections c WHERE c.connected_by = @user_grn
 ORDER BY org_grn;
 
 -- What a bot of theirs wrote to a seat no bot sits at: the next bot there

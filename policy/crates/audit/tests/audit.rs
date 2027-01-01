@@ -41,6 +41,7 @@ async fn write(pool: &PgPool) -> Written {
             service: "platform".into(),
             subject: None,
             actor: None,
+            askers: Vec::new(),
             part_of_change: None,
         },
         &Write {
@@ -66,6 +67,7 @@ fn denial<'a>(subject: &'a str, policies: &'a [String]) -> Denial<'a> {
         action: "iam:bot.watch",
         resource: BOT,
         actor: None,
+        askers: &[],
         policies,
     }
 }
@@ -114,6 +116,7 @@ async fn a_denial_asked_for_a_bot_names_the_bot_as_its_actor(pool: PgPool) {
         recorder
             .deny(&Denial {
                 actor: Some(actor),
+                askers: &[],
                 ..denial(LEE, &none)
             })
             .await,
@@ -138,6 +141,7 @@ async fn a_denial_for_one_bot_does_not_collapse_into_another_bots(pool: PgPool) 
     let none = ids(&[]);
     let for_bot = |actor| Denial {
         actor: Some(actor),
+        askers: &[],
         ..denial(LEE, &none)
     };
 
@@ -269,6 +273,7 @@ async fn a_denial_past_the_retention_is_unread_and_swept_and_a_write_of_the_same
             service: "platform".into(),
             subject: None,
             actor: None,
+            askers: Vec::new(),
             part_of_change: None,
         },
         &Write {
@@ -456,6 +461,7 @@ async fn a_denial_with_a_field_past_the_bound_is_answered_and_left_unrecorded(po
         },
         Denial {
             actor: Some(&format!("grn:acme/iam/bot/{long}")),
+            askers: &[],
             ..denial(LEE, &none)
         },
     ] {
@@ -751,6 +757,7 @@ async fn a_writes_record_names_the_bot_that_made_it(pool: PgPool) {
             service: "platform".into(),
             subject: Some(LEE.into()),
             actor: Some(BOT.into()),
+            askers: Vec::new(),
             part_of_change: None,
         },
         &Write {

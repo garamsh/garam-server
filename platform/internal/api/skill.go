@@ -6,6 +6,7 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/skill"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 )
 
@@ -25,7 +26,7 @@ func (s *Server) CreateOrgSkill(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, errorx.New(errorx.KindUnavailable, "skills are not configured"))
 		return
 	}
-	c, err := s.skillMaker(r, orgSlug)
+	c, err := s.skillMaker(r, orgSlug, s.actor)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -55,11 +56,11 @@ func (s *Server) CreateOrgSkill(w http.ResponseWriter, r *http.Request, orgSlug 
 	writeJSON(w, http.StatusCreated, apigen.OrgSkill{Id: made.ID, Name: made.Name, Page: apigen.OrgSkillPageHere})
 }
 
-// skillMaker is who may make a skill: writing is asked where its page
+// skillMaker is who may make a skill, as who reads them: writing is asked where its page
 // goes, on the skills' page, or on the organization where the first
 // skill is still to make it.
-func (s *Server) skillMaker(r *http.Request, orgSlug apigen.Org) (*caller, error) {
-	c, err := s.coworkMaker(r, orgSlug)
+func (s *Server) skillMaker(r *http.Request, orgSlug apigen.Org, who func(*http.Request) (*user.User, error)) (*caller, error) {
+	c, err := s.coworkIn(r, orgSlug, who)
 	if err != nil {
 		return nil, err
 	}

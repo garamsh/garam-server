@@ -2,6 +2,7 @@ use decision::Error;
 use tonic::Status;
 
 use crate::caller::Refusal;
+use crate::parties::Party;
 
 /// Everything a handler can fail with.
 #[derive(Debug, thiserror::Error)]
@@ -71,19 +72,20 @@ pub(crate) enum ServiceError {
     /// from a membership.
     #[error("a writer is required: only a role link's write from a membership has none")]
     NoWriter,
-    /// The engine denied the writer the action on the organization.
+    /// The engine denied one of a call's parties the action on the
+    /// organization.
     #[error("{writer} is denied {action} on the organization")]
     WriterDenied {
-        /// The writer's GRN.
-        writer: String,
+        /// Of whom it is denied.
+        writer: Party,
         /// The action asked.
         action: &'static str,
     },
-    /// A writer links only a role it holds.
+    /// A role is linked only by parties that all hold it.
     #[error("{writer} does not hold the role {role:?}")]
     RoleNotHeld {
-        /// The writer's GRN.
-        writer: String,
+        /// Who does not hold it.
+        writer: Party,
         /// The role the link names.
         role: decision::Role,
     },
@@ -150,6 +152,21 @@ pub(crate) fn to_status(error: &ServiceError) -> Status {
             Status::unavailable("the policy service could not record the trial")
         }
         ServiceError::Policy(inner) => policy_status(error, inner),
+        ServiceError::WriterDenied {
+            writer: party @ (Party::Bot | Party::Asker),
+            ..
+        }
+        | ServiceError::RoleNotHeld {
+            writer: party @ (Party::Bot | Party::Asker),
+            ..
+        } => {
+            tracing::info!(error = ?error, "refused a bot, or one who asked it");
+            let reason = match party {
+                Party::Bot => BOT_DENIED,
+                _ => ASKER_DENIED,
+            };
+            refused_for(tonic::Code::PermissionDenied, error, reason)
+        }
         ServiceError::NoWriter
         | ServiceError::WriterDenied { .. }
         | ServiceError::RoleNotHeld { .. }
@@ -167,11 +184,15 @@ pub(crate) fn to_status(error: &ServiceError) -> Status {
         }
         ServiceError::Decision(Error::PrincipalNotApplicable(_)) => {
             tracing::info!(error = ?error, "refused a question: the action does not apply to the principal");
-            refused_for(error, PRINCIPAL_NOT_APPLICABLE)
+            refused_for(
+                tonic::Code::InvalidArgument,
+                error,
+                PRINCIPAL_NOT_APPLICABLE,
+            )
         }
         ServiceError::ActorNotSubjects => {
             tracing::info!(error = ?error, "refused a question: its bot is not the subject's");
-            refused_for(error, ACTOR_NOT_SUBJECTS)
+            refused_for(tonic::Code::InvalidArgument, error, ACTOR_NOT_SUBJECTS)
         }
         ServiceError::Missing(_)
         | ServiceError::Malformed(_)
@@ -216,6 +237,12 @@ pub(crate) const PRINCIPAL_NOT_APPLICABLE: &str = "PRINCIPAL_NOT_APPLICABLE";
 /// the platform answers it as a refusal and not as a failure to ask.
 pub(crate) const ACTOR_NOT_SUBJECTS: &str = "ACTOR_NOT_SUBJECTS";
 
+/// The reasons a call is refused of the bot it names as its actor, and
+/// of one of those who asked that bot, so the platform tells each apart
+/// from a refusal of the writer.
+pub(crate) const BOT_DENIED: &str = "BOT_DENIED";
+pub(crate) const ASKER_DENIED: &str = "ASKER_DENIED";
+
 /// The domain of those `ErrorInfo`s: whose reason it is.
 pub(crate) const REASON_DOMAIN: &str = "garam.policy.v1";
 
@@ -239,10 +266,10 @@ struct ErrorInfo {
     domain: String,
 }
 
-/// `INVALID_ARGUMENT`, as every refused question is, with the cause
+/// A refusal under `code` with the cause
 /// named in an `ErrorInfo` detail so a client reads it without reading
 /// the message (ADR-0167).
-fn refused_for(error: &ServiceError, reason: &str) -> Status {
+fn refused_for(code: tonic::Code, error: &ServiceError, reason: &str) -> Status {
     use prost::Message;
     let message = error.to_string();
     let info = ErrorInfo {
@@ -250,18 +277,14 @@ fn refused_for(error: &ServiceError, reason: &str) -> Status {
         domain: REASON_DOMAIN.to_owned(),
     };
     let details = RpcStatus {
-        code: tonic::Code::InvalidArgument as i32,
+        code: code as i32,
         message: message.clone(),
         details: vec![prost_types::Any {
             type_url: "type.googleapis.com/google.rpc.ErrorInfo".to_owned(),
             value: info.encode_to_vec(),
         }],
     };
-    Status::with_details(
-        tonic::Code::InvalidArgument,
-        message,
-        details.encode_to_vec().into(),
-    )
+    Status::with_details(code, message, details.encode_to_vec().into())
 }
 
 /// What a refusal or failure of the policy store is on the wire: the
@@ -277,10 +300,6 @@ fn policy_status(error: &ServiceError, inner: &grant::Error) -> Status {
         G::NotFound(_) | G::NoSuchVersion { .. } => {
             tracing::info!(error = ?error, "named no policy");
             Status::not_found(error.to_string())
-        }
-        G::DefaultMoved { .. } => {
-            tracing::info!(error = ?error, "the default moved");
-            Status::failed_precondition(error.to_string())
         }
         G::AlreadyExists(_) => {
             tracing::info!(error = ?error, "named a policy twice");
@@ -301,7 +320,7 @@ fn policy_status(error: &ServiceError, inner: &grant::Error) -> Status {
             tracing::info!(error = ?error, "refused a policy");
             Status::invalid_argument(error.to_string())
         }
-        G::PermitEvaluation(_) | G::StoredBody { .. } | G::Store(_) | G::Record(_) => {
+        G::PermitEvaluation(_) | G::StoredBody { .. } | G::Store(_) | G::Lock(_) | G::Record(_) => {
             tracing::error!(error = ?error, "a policy could not be written or read");
             Status::unavailable("the policy service could not read or write its policies")
         }

@@ -14,6 +14,7 @@ use crate::caller::{Principal, Refusal};
 use crate::entity_changes::{parse, within};
 use crate::entity_sink::EntitySink;
 use crate::outside::{Fixed, Registration};
+use crate::policy_write::Stores;
 use crate::proto;
 use crate::proto::policy_service_server::PolicyService;
 use crate::status::{ServiceError, to_status};
@@ -28,6 +29,9 @@ const QUESTIONS_AT_ONCE: usize = 4;
 /// once. Each holds a connection while it reads, so this leaves some of
 /// the pool to the calls that are no batch.
 const BATCHED_QUESTIONS_AT_ONCE: usize = 8;
+/// How many writes of policies are decided and stored at once. Each
+/// holds a connection, while it waits for its organization too.
+const WRITES_AT_ONCE: usize = 4;
 /// How many questions of a batch are posed before the thread is let go,
 /// a few milliseconds of work.
 const POSED_AT_ONCE: usize = 32;
@@ -49,10 +53,20 @@ pub struct Service<P, E> {
     pub(crate) readings: std::sync::Arc<grant::Readings>,
     pub(crate) policies: P,
     pub(crate) entities: E,
-    pub(crate) store: Option<grant::PolicyStore>,
+    pub(crate) stores: Option<Stores>,
     pub(crate) recorder: Option<audit::Recorder>,
     pub(crate) actor_issuer: Option<String>,
     batched: Arc<Semaphore>,
+    pub(crate) writes: Arc<Semaphore>,
+}
+
+/// Who acted for the subject of a call, as its record names them.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Acting {
+    /// The bot's GRN.
+    pub(crate) bot: Option<String>,
+    /// The GRNs of who asked it, in order.
+    pub(crate) askers: Vec<String>,
 }
 
 impl<P, E> Service<P, E> {
@@ -85,6 +99,19 @@ impl<P, E> Service<P, E> {
         actor: Option<&str>,
         decision: &Decision,
     ) {
+        self.record_denial(
+            principal,
+            (asked.subject.id, asked.action, asked.resource.id),
+            &Acting {
+                bot: actor.map(str::to_owned),
+                askers: Vec::new(),
+            },
+            &Self::deciding_policies(decision),
+        );
+    }
+
+    /// The policies a decision rests on, as its record names them.
+    pub(crate) fn deciding_policies(decision: &Decision) -> Vec<String> {
         let mut policies: Vec<String> = decision
             .reasons
             .iter()
@@ -95,23 +122,18 @@ impl<P, E> Service<P, E> {
             .collect();
         policies.sort();
         policies.dedup();
-        self.record_denial(
-            principal,
-            (asked.subject.id, asked.action, asked.resource.id),
-            actor,
-            &policies,
-        );
+        policies
     }
 
     /// Queues the record of a denial of `action` on `resource` to
-    /// `subject`, and to the bot `actor` acting for it, naming the
+    /// `subject`, and to the bot acting for it, naming the
     /// `policies` that decided it. A write refused for want of a role
     /// is one: no policy decided it, so it names none.
     pub(crate) fn record_denial(
         &self,
         principal: &Principal,
         (subject, action, resource): (&str, &str, &str),
-        actor: Option<&str>,
+        acting: &Acting,
         policies: &[String],
     ) {
         let Some(recorder) = &self.recorder else {
@@ -122,7 +144,8 @@ impl<P, E> Service<P, E> {
             subject,
             action,
             resource,
-            actor,
+            actor: acting.bot.as_deref(),
+            askers: &acting.askers,
             policies,
         });
     }
@@ -140,17 +163,21 @@ impl<P, E> Service<P, E> {
             readings: std::sync::Arc::default(),
             policies,
             entities,
-            store: None,
+            stores: None,
             recorder: None,
             actor_issuer: None,
             batched: Arc::new(Semaphore::new(BATCHED_QUESTIONS_AT_ONCE)),
+            writes: Arc::new(Semaphore::new(WRITES_AT_ONCE)),
         }
     }
 
     /// The bot a question's actor names, or none where it names no
     /// actor. An actor is refused unless it is a bot named by its GRN
     /// and, where it names an issuer, that issuer is the one trusted.
-    fn bot<'a>(&self, actor: Option<&'a proto::Actor>) -> Result<Option<&'a str>, ServiceError> {
+    pub(crate) fn bot<'a>(
+        &self,
+        actor: Option<&'a proto::Actor>,
+    ) -> Result<Option<&'a str>, ServiceError> {
         let Some(actor) = actor else {
             return Ok(None);
         };
@@ -205,7 +232,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
     /// `owner` is its organization's own and is the subject's only
     /// where the subject is that organization. A bot the store does not
     /// hold is nobody's, so the question is refused.
-    async fn check_owner(
+    pub(crate) async fn check_owner(
         entities: &impl EntitySource,
         subject: &EntityRef<'_>,
         bot: &str,
@@ -618,7 +645,7 @@ fn in_scope<'a>(
 }
 
 /// The bot a question's actor names.
-fn bot_named(id: &str) -> EntityRef<'_> {
+pub(crate) fn bot_named(id: &str) -> EntityRef<'_> {
     EntityRef {
         entity_type: BOT_TYPE,
         id,

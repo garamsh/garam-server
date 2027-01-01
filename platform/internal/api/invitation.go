@@ -24,7 +24,7 @@ const defaultInvitationTTL = 7 * 24 * time.Hour
 // iam:org.invite, and an administrator's evidence for a role above
 // member.
 func (s *Server) CreateInvitation(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -170,7 +170,7 @@ func (s *Server) ListInvitations(w http.ResponseWriter, r *http.Request, orgSlug
 // RevokeInvitation withdraws an unspent invitation of the org, so its
 // token answers as one that never existed (ADR-0136).
 func (s *Server) RevokeInvitation(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, invitationID openapi_types.UUID) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r)
 	if err != nil {
 		writeError(w, err)
 		return

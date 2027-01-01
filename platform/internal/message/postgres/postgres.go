@@ -628,6 +628,7 @@ func rowToMessage(row db.Message, body string) (*message.Message, error) {
 		CreatedAt:   row.CreatedAt.Time,
 		Attempts:    int(row.Attempts),
 		Traceparent: row.Traceparent.String,
+		Outside:     !row.Outside.Valid || row.Outside.Bool,
 	}, nil
 }
 

@@ -100,6 +100,8 @@ export const chatKo: Record<keyof typeof chatEn, string> = {
   "chat.deleting": "삭제하는 중…",
   "chat.deleteTitle": "{name} 채팅을 삭제할까요?",
   "chat.deleteTitleMany": "채팅 {count}개를 삭제할까요?",
+  "chat.deletedTitle": "채팅을 삭제했습니다",
+  "chat.deletedTitleMany": "채팅 {count}개를 삭제했습니다",
   "chat.deleteLine": "글이 영구히 지워집니다. 봇의 기억과 문서는 남습니다.",
   "chat.deleteLinePc":
     "글이 영구히 지워집니다. 봇이 도는 PC의 기록은 남습니다.",

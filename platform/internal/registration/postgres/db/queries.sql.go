@@ -111,8 +111,52 @@ func (q *Queries) EndRegisteredBot(ctx context.Context, grn string) error {
 	return err
 }
 
+const exportRegistered = `-- name: ExportRegistered :many
+SELECT b.grn AS key, json_strip_nulls(json_build_object('id', b.grn, 'name', b.name, 'owner', b.owner_grn, 'seat', b.seat_grn,
+    'state', b.state, 'isolation', b.isolation, 'job', b.job, 'soul', b.soul, 'soulVersion', b.soul_version, 'look', b.look,
+    'engine', b.engine, 'company', b.company, 'model', b.model, 'aiToldAt', b.ai_told_at, 'createdAt', b.created_at,
+    'decidedAt', b.decided_at, 'placeChangedAt', b.place_changed_at, 'endedAt', b.ended_at)) AS value
+FROM registered_bots b
+WHERE b.org_grn = $1 AND b.grn > $2::text
+ORDER BY b.grn LIMIT $3
+`
+
+type ExportRegisteredParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+type ExportRegisteredRow struct {
+	Key   string
+	Value []byte
+}
+
+// What an organization's own file has of these tables, a page at a time:
+// each row as the JSON it is there. Programs read these names
+// (orgexport.FormatVersion).
+func (q *Queries) ExportRegistered(ctx context.Context, arg ExportRegisteredParams) ([]ExportRegisteredRow, error) {
+	rows, err := q.db.Query(ctx, exportRegistered, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportRegisteredRow
+	for rows.Next() {
+		var i ExportRegisteredRow
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getMailOfBot = `-- name: GetMailOfBot :one
-SELECT m.id, m.bot_grn, m.person_grn, m.direction, m.body, m.in_reply_to, m.created_at, m.taken_at, m.from_bot_grn, m.body_sealed, m.key_version
+SELECT m.id, m.bot_grn, m.person_grn, m.direction, m.body, m.in_reply_to, m.created_at, m.taken_at, m.from_bot_grn, m.body_sealed, m.key_version, m.outside
 FROM registered_bot_mail m
 WHERE m.id = $1 AND m.bot_grn = $2 AND m.direction = 'in'
   AND (EXISTS (SELECT 1 FROM org_members s WHERE s.org_grn = bot_mail_org(m.bot_grn) AND s.user_grn = m.person_grn)
@@ -141,6 +185,7 @@ func (q *Queries) GetMailOfBot(ctx context.Context, arg GetMailOfBotParams) (Reg
 		&i.FromBotGrn,
 		&i.BodySealed,
 		&i.KeyVersion,
+		&i.Outside,
 	)
 	return i, err
 }
@@ -419,7 +464,7 @@ func (q *Queries) ListRegisteredBotAccesses(ctx context.Context, arg ListRegiste
 }
 
 const listRegisteredBotReplies = `-- name: ListRegisteredBotReplies :many
-SELECT m.id, m.bot_grn, m.person_grn, m.direction, m.body, m.in_reply_to, m.created_at, m.taken_at, m.from_bot_grn, m.body_sealed, m.key_version
+SELECT m.id, m.bot_grn, m.person_grn, m.direction, m.body, m.in_reply_to, m.created_at, m.taken_at, m.from_bot_grn, m.body_sealed, m.key_version, m.outside
 FROM registered_bot_mail m
 WHERE m.person_grn = $1::text AND m.direction = 'out'
   AND (m.created_at < $2 OR (m.created_at = $2 AND m.id > $3::text))
@@ -463,6 +508,7 @@ func (q *Queries) ListRegisteredBotReplies(ctx context.Context, arg ListRegister
 			&i.FromBotGrn,
 			&i.BodySealed,
 			&i.KeyVersion,
+			&i.Outside,
 		); err != nil {
 			return nil, err
 		}
@@ -535,7 +581,7 @@ func (q *Queries) ListRegisteredBots(ctx context.Context, arg ListRegisteredBots
 }
 
 const listWaitingMailOfBot = `-- name: ListWaitingMailOfBot :many
-SELECT m.id, m.bot_grn, m.person_grn, m.direction, m.body, m.in_reply_to, m.created_at, m.taken_at, m.from_bot_grn, m.body_sealed, m.key_version
+SELECT m.id, m.bot_grn, m.person_grn, m.direction, m.body, m.in_reply_to, m.created_at, m.taken_at, m.from_bot_grn, m.body_sealed, m.key_version, m.outside
 FROM registered_bot_mail m
 WHERE m.bot_grn = $1 AND m.direction = 'in' AND m.taken_at IS NULL
   AND (EXISTS (SELECT 1 FROM org_members s WHERE s.org_grn = bot_mail_org(m.bot_grn) AND s.user_grn = m.person_grn)
@@ -578,6 +624,7 @@ func (q *Queries) ListWaitingMailOfBot(ctx context.Context, arg ListWaitingMailO
 			&i.FromBotGrn,
 			&i.BodySealed,
 			&i.KeyVersion,
+			&i.Outside,
 		); err != nil {
 			return nil, err
 		}
@@ -600,16 +647,6 @@ func (q *Queries) LockActiveRegisteredBot(ctx context.Context, grn string) (stri
 	var grn_2 string
 	err := row.Scan(&grn_2)
 	return grn_2, err
-}
-
-const lockOrgPages = `-- name: LockOrgPages :exec
-SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
-`
-
-// LockPages in internal/org: a registration and its seat change under it.
-func (q *Queries) LockOrgPages(ctx context.Context, orgGrn string) error {
-	_, err := q.db.Exec(ctx, lockOrgPages, orgGrn)
-	return err
 }
 
 const markRegisteredBotTraceFull = `-- name: MarkRegisteredBotTraceFull :exec
@@ -804,7 +841,7 @@ SELECT $1::text, m.bot_grn, m.person_grn, 'out', $2::text, $3::bytea, $4::intege
 FROM registered_bot_mail m
 JOIN org_members s ON s.org_grn = bot_mail_org(m.bot_grn) AND s.user_grn = m.person_grn
 WHERE m.id = $5 AND m.direction = 'in' AND m.bot_grn = $6
-RETURNING created_at
+RETURNING created_at, coalesce(outside, true)::boolean AS outside
 `
 
 type ReplyRegisteredBotMailParams struct {
@@ -816,9 +853,14 @@ type ReplyRegisteredBotMailParams struct {
 	BotGrn     string
 }
 
+type ReplyRegisteredBotMailRow struct {
+	CreatedAt pgtype.Timestamptz
+	Outside   bool
+}
+
 // The bot's answer to a member. An answer to a bot is mail for it,
 // which SendRegisteredBotMail stores.
-func (q *Queries) ReplyRegisteredBotMail(ctx context.Context, arg ReplyRegisteredBotMailParams) (pgtype.Timestamptz, error) {
+func (q *Queries) ReplyRegisteredBotMail(ctx context.Context, arg ReplyRegisteredBotMailParams) (ReplyRegisteredBotMailRow, error) {
 	row := q.db.QueryRow(ctx, replyRegisteredBotMail,
 		arg.ID,
 		arg.Body,
@@ -827,9 +869,9 @@ func (q *Queries) ReplyRegisteredBotMail(ctx context.Context, arg ReplyRegistere
 		arg.InReplyTo,
 		arg.BotGrn,
 	)
-	var created_at pgtype.Timestamptz
-	err := row.Scan(&created_at)
-	return created_at, err
+	var i ReplyRegisteredBotMailRow
+	err := row.Scan(&i.CreatedAt, &i.Outside)
+	return i, err
 }
 
 const retellSeatedBot = `-- name: RetellSeatedBot :exec
@@ -883,7 +925,7 @@ WHERE bot_mail_org($2) IS NOT NULL
   AND ($4::text IS NULL OR bot_mail_org($4) = bot_mail_org($2))
   AND (SELECT count(*) FROM registered_bot_mail w
        WHERE w.bot_grn = $2 AND w.direction = 'in' AND w.taken_at IS NULL) < $9::bigint
-RETURNING created_at
+RETURNING created_at, coalesce(outside, true)::boolean AS outside
 `
 
 type SendRegisteredBotMailParams struct {
@@ -898,9 +940,14 @@ type SendRegisteredBotMailParams struct {
 	MaxWaiting int64
 }
 
+type SendRegisteredBotMailRow struct {
+	CreatedAt pgtype.Timestamptz
+	Outside   bool
+}
+
 // Mail from a member, or from another bot of the same organization,
 // which answers the mail in_reply_to names where it names one.
-func (q *Queries) SendRegisteredBotMail(ctx context.Context, arg SendRegisteredBotMailParams) (pgtype.Timestamptz, error) {
+func (q *Queries) SendRegisteredBotMail(ctx context.Context, arg SendRegisteredBotMailParams) (SendRegisteredBotMailRow, error) {
 	row := q.db.QueryRow(ctx, sendRegisteredBotMail,
 		arg.ID,
 		arg.BotGrn,
@@ -912,9 +959,9 @@ func (q *Queries) SendRegisteredBotMail(ctx context.Context, arg SendRegisteredB
 		arg.InReplyTo,
 		arg.MaxWaiting,
 	)
-	var created_at pgtype.Timestamptz
-	err := row.Scan(&created_at)
-	return created_at, err
+	var i SendRegisteredBotMailRow
+	err := row.Scan(&i.CreatedAt, &i.Outside)
+	return i, err
 }
 
 const setRegisteredBotAI = `-- name: SetRegisteredBotAI :one

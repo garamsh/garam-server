@@ -131,12 +131,13 @@ const nextConfig: NextConfig = {
   // Places list from ADR-0204, then Places became Clusters, and
   // Clusters, Apps and Connections became Connectors (ADR-0387); a query
   // such as `?connect` carries over. `/members` alone is Admin's list of
-  // members (ADR-0271), so only a person's page below it is redirected.
+  // members (ADR-0271), so only a person's page below it is redirected,
+  // and `/members/add` is the form that adds one.
   // The connector program's own pages, and its instances', are gone: a
   // cluster is wholly its row on the connectors screen.
   async redirects() {
     return [
-      ["/console/orgs/:org/members/:path+", "people/:path*"],
+      ["/console/orgs/:org/members/:path((?!add$)[^/]+)+", "people/:path*"],
       // A list is a group of the connectors screen; a page below it
       // keeps its place under that group.
       ...[

@@ -22,12 +22,10 @@ import { ROW_QUERY } from "./screen";
 
 /** The rows the console draws nothing for: what a PC holds. */
 const NOT_DRAWN: ReadonlySet<SettingsRowId> = new Set([
-  "disconnect",
   "leave-organization",
   "secrets",
   "updates",
   "daemon",
-  "developer",
   "workspace",
   "automations",
   "stop-switch",

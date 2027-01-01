@@ -10,6 +10,7 @@ audit = { path = "../audit" }
 cedar-policy.workspace = true
 cedar-policy-formatter.workspace = true
 decision = { path = "../decision" }
+entity = { path = "../entity" }
 miette.workspace = true
 serde.workspace = true
 serde_json.workspace = true

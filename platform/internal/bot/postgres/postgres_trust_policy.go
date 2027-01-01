@@ -11,6 +11,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/bot/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -64,13 +65,17 @@ func (s *Store) DeleteTrustPolicy(ctx context.Context, orgGRN grn.GRN) error {
 }
 
 // inOrgTx runs write and the notice to orgGRN's instances in one
-// transaction, so a poll is woken only by a change committed.
+// transaction, which holds the organization, so a poll is woken only by a
+// change committed.
 func (s *Store) inOrgTx(ctx context.Context, orgGRN grn.GRN, write func(q *db.Queries) error) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return errorx.Wrap(err, "begin", errorx.KindUnavailable)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if err := orgfencepg.Hold(ctx, tx, orgGRN); err != nil {
+		return err
+	}
 	q := s.q.WithTx(tx)
 	if err := write(q); err != nil {
 		return err

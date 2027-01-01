@@ -37,6 +37,47 @@ func (q *Queries) DeletePluginRegistryCredential(ctx context.Context, arg Delete
 	return result.RowsAffected(), nil
 }
 
+const exportReferences = `-- name: ExportReferences :many
+SELECT p.repository AS key, json_build_object('repository', p.repository, 'position', p.position, 'createdAt', p.created_at) AS value
+FROM plugin_references p
+WHERE p.org_grn = $1 AND p.repository > $2::text
+ORDER BY p.repository LIMIT $3
+`
+
+type ExportReferencesParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+type ExportReferencesRow struct {
+	Key   string
+	Value []byte
+}
+
+// What an organization's own file has of these tables, a page at a time:
+// each row as the JSON it is there. Programs read these names
+// (orgexport.FormatVersion).
+func (q *Queries) ExportReferences(ctx context.Context, arg ExportReferencesParams) ([]ExportReferencesRow, error) {
+	rows, err := q.db.Query(ctx, exportReferences, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportReferencesRow
+	for rows.Next() {
+		var i ExportReferencesRow
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertPluginReference = `-- name: InsertPluginReference :exec
 INSERT INTO plugin_references (org_grn, repository, position)
 VALUES ($1, $2, $3)
