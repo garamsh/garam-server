@@ -991,6 +991,13 @@ as missing. Both are read either way, and turning it on is a rolling
 deploy. Once it was on, `garam cowork unseal --words` runs to its end
 before any `helm rollback` to such a release.
 
+`api.staffReaders` lists the accounts that are garam's staff, who read
+what an owner allows (ADR-0479). Empty, there is none. It is refused at
+render without `api.sealWords`, and the api does not start with it while a
+row is in plaintext. Nobody is named before the list of
+`docs/architecture/deployment-needs.md` §Garam staff access is gone
+through.
+
 What the operator creates in OpenBao, the policy text and the auth role
 among them, and how the root key is rotated and the pages unsealed, are
 `docs/architecture/deployment-needs.md` §Cowork root key.

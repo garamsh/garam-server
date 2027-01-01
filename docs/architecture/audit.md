@@ -87,8 +87,9 @@ credential events through `listCredentialEvents`
   grant and when, and of a list how many it named. The database refuses
   to change or delete a line, but with its organization. `listAccessLog`
   answers it as the kind `staff`, with the name and not the account.
-  Decided, not built: the staff routes, each of which commits its line
-  before it answers.
+  Each staff route commits its line before the first byte of its answer,
+  and where it cannot, nothing is answered
+  ([organizations.md](./organizations.md)).
 
 A message a bot posts by its delegated token records the owner it acted
 for beside the sender in the send event (`owner_grn`,
