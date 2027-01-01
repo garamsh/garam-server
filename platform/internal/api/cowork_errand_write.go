@@ -13,6 +13,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
+	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
@@ -171,7 +172,7 @@ func (s *Server) writes(r *http.Request, c *caller, target string, do func(to do
 		if err2 != nil {
 			return err2
 		}
-		asked, err2 := s.readersCovered(r, c.org, target, read)
+		asked, err2 := s.coveredFor(r, c.org, target, nil, read, ofTask != nil)
 		if err2 != nil {
 			return err2
 		}
@@ -196,17 +197,18 @@ func (s *Server) writes(r *http.Request, c *caller, target string, do func(to do
 // store compares by itself, so the service is asked only where the
 // organization wrote a policy of its own.
 func (s *Server) readersCovered(r *http.Request, orgGRN grn.GRN, to string, pages []string) (document.ErrandAsked, error) {
-	return s.coveredFor(r, orgGRN, to, nil, pages)
+	return s.coveredFor(r, orgGRN, to, nil, pages, false)
 }
 
 // coveredFor is readersCovered, and of a task's readers where to names
-// no page: then they are people, who are all in the task.
-func (s *Server) coveredFor(r *http.Request, orgGRN grn.GRN, to string, people, pages []string) (document.ErrandAsked, error) {
+// no page: then they are people, who are all in the task. bots has it
+// answer which bots read to, whatever the pages.
+func (s *Server) coveredFor(r *http.Request, orgGRN grn.GRN, to string, people, pages []string, bots bool) (document.ErrandAsked, error) {
 	out := document.ErrandAsked{Lets: make(map[string]bool, len(pages)), Past: map[string][]string{}}
 	for _, id := range pages {
 		out.Lets[id] = true
 	}
-	if len(pages) == 0 || len(pages) == 1 && pages[0] == to {
+	if !bots && (len(pages) == 0 || len(pages) == 1 && pages[0] == to) {
 		return out, nil
 	}
 	if s.policyRelay == nil {
@@ -238,6 +240,9 @@ func (s *Server) coveredFor(r *http.Request, orgGRN grn.GRN, to string, people, 
 		for _, id := range pages {
 			out.Lets[id] = id == to
 		}
+		if bots {
+			out.Bots = []string{document.ReadersUncountedWord}
+		}
 		return out, nil
 	}
 	readers := make([]policydecision.Question, 0, len(who))
@@ -260,6 +265,11 @@ func (s *Server) coveredFor(r *http.Request, orgGRN grn.GRN, to string, people, 
 		for i, q := range readers {
 			if may[i] {
 				of = append(of, q)
+				if bots && q.Actor.ServiceType == registration.ServiceType {
+					out.Bots = append(out.Bots, q.Actor.String())
+				} else if bots && q.Subject.ServiceType == registration.ServiceType {
+					out.Bots = append(out.Bots, q.Subject.String())
+				}
 			}
 		}
 	}

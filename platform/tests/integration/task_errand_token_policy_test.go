@@ -55,13 +55,19 @@ func newTaskRunSaying(t *testing.T, said map[string]any) taskRun {
 	w := newAccessWorld(t)
 	w.db = w.pool
 	w.moveTasks(true)
+	return newTaskRunOf(t, w, w.task("ada", "Count the parcels", "bob"), said)
+}
+
+// newTaskRunOf is newTaskRunSaying of made, a task of w's that ada made
+// and gave to bob.
+func newTaskRunOf(t *testing.T, w *accessWorld, made map[string]any, said map[string]any) taskRun {
+	t.Helper()
 	execSQL(t, w.pool, `DELETE FROM task_errands`)
 	bot, _, err := botrecord.DeclarePersonal(context.Background(), botrecordpg.New(w.pool), w.user("bob"),
 		botrecord.Declaration{Name: "Scout", PC: errandDesk,
 			Look: botlook.Look{Color: "mint", Head: "beret"}})
 	require.NoError(t, err)
 	r := taskRun{deskRun: deskRun{accessWorld: w, errand: uuid.NewString(), bot: bot.GRN.String()}}
-	made := w.task("ada", "Count the parcels", "bob")
 	r.task, r.other = made["id"].(string), w.task("ada", "Count the boxes", "bob")["id"].(string)
 	status, out := w.as("bob", http.MethodPut, orgTasks+"/"+r.task+"/errand",
 		map[string]any{"id": r.errand, "bot": r.bot, "over": made["last"].(map[string]any)["id"]})

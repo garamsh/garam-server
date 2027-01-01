@@ -19,7 +19,12 @@ import (
 // too.
 func newTaskReader(t *testing.T, said map[string]any) taskRun {
 	t.Helper()
-	r := newTaskRunSaying(t, said)
+	return reading(t, newTaskRunSaying(t, said))
+}
+
+// reading is r with a token that reads and writes documents too.
+func reading(t *testing.T, r taskRun) taskRun {
+	t.Helper()
 	r.srv.WithService(orgservice.Cowork, r.store)
 	status, out := r.exchanges(taskScopes+" iam:document.read iam:document.write", r.signing)
 	require.Equal(t, http.StatusOK, status, out)

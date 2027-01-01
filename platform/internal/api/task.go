@@ -291,6 +291,12 @@ func (s *Server) tasksViewed(r *http.Request, c *caller, tasks []task.State) ([]
 	for _, t := range tasks {
 		if t.Errand != nil {
 			ids = append(ids, t.Errand.Bot, t.Errand.Owner)
+			// Whom the owner is told would come to read is named too.
+			if q := t.Errand.Question; q != nil && t.Errand.Owner == c.user.GRN.String() {
+				for _, p := range q.Pages {
+					ids = append(ids, p.Readers...)
+				}
+			}
 		}
 		ids = append(ids, t.People...)
 		ids = append(ids, t.Readers...)
@@ -306,7 +312,7 @@ func (s *Server) tasksViewed(r *http.Request, c *caller, tasks []task.State) ([]
 	if v.errands, err = s.errandsViewed(r, c, tasks, !o.Errands, mayWrite); err != nil {
 		return nil, err
 	}
-	if v.errands.titles, err = s.askedTitles(r, c, tasks); err != nil {
+	if v.errands.titles, v.errands.shut, err = s.askedTitles(r, c, tasks); err != nil {
 		return nil, err
 	}
 	out := make([]apigen.Task, 0, len(tasks))

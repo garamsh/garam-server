@@ -604,7 +604,7 @@ VALUES (@question_id, @org_grn, @task_id, @said, @key_version);
 -- The owner's press that let the errand have a page, for the audit. The
 -- session is the owner's.
 INSERT INTO task_errand_events (org_grn, owner_grn, errand_id, task_id, bot_grn, state, run, session_id, let_page, let_opens, let_readers)
-SELECT e.org_grn, e.owner_grn, e.id, e.task_id, e.bot_grn, e.state, e.runs, @session_id::uuid, @let_page::uuid, false, @let_readers::text[]
+SELECT e.org_grn, e.owner_grn, e.id, e.task_id, e.bot_grn, e.state, e.runs, @session_id::uuid, @let_page::uuid, @let_opens::boolean, @let_readers::text[]
 FROM task_errands e WHERE e.owner_grn = @owner_grn AND e.id = @id;
 
 -- name: HoldsMessageOrigin :one

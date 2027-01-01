@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -24,6 +25,12 @@ func pageIDs(ids []string) []pgtype.UUID {
 		}
 	}
 	return out
+}
+
+// taskWordsKey is what a let of a task's own words is kept under, which
+// is no page's ID: a task that was a page keeps that page's.
+func taskWordsKey(task string) pgtype.UUID {
+	return pgtype.UUID{Bytes: uuid.NewSHA1(uuid.NameSpaceOID, []byte("the words of task "+task)), Valid: true}
 }
 
 // MayReadForTask implements document.ErrandStore.
@@ -187,6 +194,9 @@ func (s *Store) LetTaskPages(ctx context.Context, tx any, t document.TaskReading
 		page, err := nodeID(p.Page)
 		if err != nil {
 			return document.ErrUnknownNode
+		}
+		if p.Task {
+			page = taskWordsKey(p.Page)
 		}
 		if err := q.LetTaskErrandPage(ctx, db.LetTaskErrandPageParams{
 			OrgGrn: t.Org.String(), OwnerGrn: owner, ErrandID: mustID(errand), QuestionID: mustID(question), PageID: page,

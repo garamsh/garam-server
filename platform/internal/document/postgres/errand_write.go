@@ -471,11 +471,19 @@ func holdTaskErrandWrite(ctx context.Context, q *queries, org grn.GRN, w documen
 	}
 	// The task's words are the run's too. Its own bot reads them.
 	known := map[string]bool{w.Word.Bot: true}
-	maps.Copy(known, let.to[of.Task])
-	if m := of.Readers.Misses(to, known); len(m) > 0 {
-		both := append(misses[of.Task], m...)
-		slices.Sort(both)
-		misses[of.Task] = slices.Compact(both)
+	maps.Copy(known, let.to[uuidString(taskWordsKey(of.Task))])
+	// Nor do the bots the organization's policies let read the page, of
+	// which the sharing says nothing.
+	outside := of.Readers.Misses(to, known)
+	for _, bot := range w.Asked.Bots {
+		if !of.Readers.Bots[bot] && !known[bot] {
+			outside = append(outside, bot)
+		}
+	}
+	// The task's entry is first: a long question keeps it.
+	if len(outside) > 0 {
+		slices.Sort(outside)
+		*past = append(*past, document.ErrandPage{Page: of.Task, Task: true, Readers: slices.Compact(outside)})
 	}
 	for _, page := range slices.Sorted(maps.Keys(misses)) {
 		*past = append(*past, document.ErrandPage{Page: page, Readers: misses[page]})
@@ -497,13 +505,18 @@ func (q *queries) taskErrandAuthors(ctx context.Context, org grn.GRN, ids []stri
 		return nil, err
 	}
 	out := make(map[[2]string]document.ErrandAuthor, len(signed))
+	owners := map[string]string{}
 	for _, e := range signed {
-		owner, err := q.ParticipantName(ctx, e.Owner)
-		if err != nil {
-			return nil, pgxerr.Classify(err, "read the owner's name", nil, nil)
+		name, known := owners[e.Owner]
+		if !known {
+			owner, err := q.ParticipantName(ctx, e.Owner)
+			if err != nil {
+				return nil, pgxerr.Classify(err, "read the owner's name", nil, nil)
+			}
+			name, owners[e.Owner] = owner.Name, owner.Name
 		}
 		out[[2]string{e.ID, e.Bot}] = document.ErrandAuthor{
-			Bot: e.Bot, BotName: e.Named.Name, BotLook: e.Named.Look, Owner: e.Owner, OwnerName: owner.Name,
+			Bot: e.Bot, BotName: e.Named.Name, BotLook: e.Named.Look, Owner: e.Owner, OwnerName: name,
 		}
 	}
 	return out, nil
@@ -512,15 +525,52 @@ func (q *queries) taskErrandAuthors(ctx context.Context, org grn.GRN, ids []stri
 // taskErrandAuthor is the errand of a task that bot wrote a comment on,
 // nil where owner is no organization or the errand is no task's.
 func (q *queries) taskErrandAuthor(ctx context.Context, owner seal.Owner, bot, errand string) (*document.ErrandAuthor, error) {
-	org, err := grn.Parse(owner.GRN)
-	if err != nil || owner.Person {
+	if who, asked := q.signed[[2]string{errand, bot}]; asked {
+		return who, nil
+	}
+	if err := q.signTaskErrands(ctx, owner, [][2]string{{errand, bot}}); err != nil {
 		return nil, err
 	}
-	signed, err := q.taskErrandAuthors(ctx, org, []string{errand})
-	if who, there := signed[[2]string{errand, bot}]; there {
-		return &who, err
+	return q.signed[[2]string{errand, bot}], nil
+}
+
+// signTaskErrands keeps who wrote in each of of, an errand and a bot.
+func (q *queries) signTaskErrands(ctx context.Context, owner seal.Owner, of [][2]string) error {
+	org, err := grn.Parse(owner.GRN)
+	if err != nil || owner.Person || len(of) == 0 {
+		return err
 	}
-	return nil, err
+	ids := make([]string, len(of))
+	for i, k := range of {
+		ids[i] = k[0]
+	}
+	slices.Sort(ids)
+	signed, err := q.taskErrandAuthors(ctx, org, slices.Compact(ids))
+	if err != nil {
+		return err
+	}
+	if q.signed == nil {
+		q.signed = map[[2]string]*document.ErrandAuthor{}
+	}
+	for _, k := range of {
+		q.signed[k] = nil
+		if who, there := signed[k]; there {
+			q.signed[k] = &who
+		}
+	}
+	return nil
+}
+
+// signRows asks the base once of the errands the comments rows were
+// written on, before each is opened.
+func signRows[T any](ctx context.Context, q *queries, owner seal.Owner, rows []T, row func(T) saidRow) error {
+	var of [][2]string
+	for _, r := range rows {
+		if said := row(r); said.ErrandID.Valid {
+			of = append(of, [2]string{uuidString(said.ErrandID), said.AuthorGrn})
+		}
+	}
+	return q.signTaskErrands(ctx, owner, of)
 }
 
 // creditTaskErrands answers the authors each version of the page pid in

@@ -2641,13 +2641,14 @@ func (q *Queries) Party(ctx context.Context, arg PartyParams) (PartyRow, error) 
 
 const recordTaskErrandLet = `-- name: RecordTaskErrandLet :exec
 INSERT INTO task_errand_events (org_grn, owner_grn, errand_id, task_id, bot_grn, state, run, session_id, let_page, let_opens, let_readers)
-SELECT e.org_grn, e.owner_grn, e.id, e.task_id, e.bot_grn, e.state, e.runs, $1::uuid, $2::uuid, false, $3::text[]
-FROM task_errands e WHERE e.owner_grn = $4 AND e.id = $5
+SELECT e.org_grn, e.owner_grn, e.id, e.task_id, e.bot_grn, e.state, e.runs, $1::uuid, $2::uuid, $3::boolean, $4::text[]
+FROM task_errands e WHERE e.owner_grn = $5 AND e.id = $6
 `
 
 type RecordTaskErrandLetParams struct {
 	SessionID  pgtype.UUID
 	LetPage    pgtype.UUID
+	LetOpens   bool
 	LetReaders []string
 	OwnerGrn   string
 	ID         pgtype.UUID
@@ -2659,6 +2660,7 @@ func (q *Queries) RecordTaskErrandLet(ctx context.Context, arg RecordTaskErrandL
 	_, err := q.db.Exec(ctx, recordTaskErrandLet,
 		arg.SessionID,
 		arg.LetPage,
+		arg.LetOpens,
 		arg.LetReaders,
 		arg.OwnerGrn,
 		arg.ID,

@@ -183,8 +183,9 @@ func (s *Store) MarkErrand(ctx context.Context, owner, id string) error {
 	})
 }
 
-// TakeErrand implements task.ErrandRuns. Every run begins a new
-// conversation, which has read nothing. The session is held before the
+// TakeErrand implements task.ErrandRuns. A run goes on in the errand's
+// last conversation where by says it may, and otherwise begins one,
+// which has read nothing. The session is held before the
 // errands, as where it ends, and after the organization's lock, as
 // where its person is deleted.
 func (s *Store) TakeErrand(ctx context.Context, owner string, e task.OwnErrand, by task.ErrandTaker) (task.ErrandRun, error) {

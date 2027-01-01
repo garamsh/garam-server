@@ -70,7 +70,7 @@ func (s *Server) askedToRead(r *http.Request, c *caller, page string) (about tas
 	if err != nil {
 		return about, true, err
 	}
-	covered, err := s.coveredFor(r, c.org, "", people, []string{page})
+	covered, err := s.coveredFor(r, c.org, "", people, []string{page}, false)
 	if err != nil {
 		slog.WarnContext(r.Context(), "who would read a page an errand asks for is not known",
 			slog.String("errand", c.user.Errand.ID), slog.String("error", err.Error()))

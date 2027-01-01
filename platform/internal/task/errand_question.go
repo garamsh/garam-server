@@ -47,6 +47,9 @@ const (
 type ErrandPage struct {
 	Page    string
 	Readers []string
+	// Task is that the entry is of the task's own words, and Page the
+	// task's ID, which may be a page's too.
+	Task bool
 }
 
 // ReadersError is a write refused because not everybody in the task may
@@ -81,6 +84,8 @@ type ErrandQuestion struct {
 	// Pages and Many are of readers: see [ReadersError].
 	Pages []ErrandPage
 	Many  bool
+	// NoStartOver is of readers a new conversation would meet too.
+	NoStartOver bool
 	// Conversation is the one the bot asked in.
 	Conversation int
 	At           time.Time
@@ -112,7 +117,7 @@ func (q ErrandQuestion) Takes(a ErrandAnswer) error {
 	}
 	lets := !q.Many && (q.Kind == ErrandAsksRead || q.Kind == ErrandAsksReaders || q.Kind == ErrandAsksCopy)
 	if a.Button != nil || a.Words != "" ||
-		(a.Press != ErrandLet || !lets) && (a.Press != ErrandStartOver || q.Kind != ErrandAsksReaders) {
+		(a.Press != ErrandLet || !lets) && (a.Press != ErrandStartOver || q.Kind != ErrandAsksReaders || q.NoStartOver) {
 		return ErrErrandAnswer
 	}
 	return nil

@@ -150,13 +150,19 @@ type errandViewing struct {
 	// titles is of the pages the reader's bots ask them about that
 	// they may read.
 	titles map[string]string
+	// shut are those of them the bot asks to read on which a policy
+	// forbids the reader errands.
+	shut map[string]bool
+	// own is that the reader is a person who calls themself: what an
+	// owner alone is told is theirs then.
+	own bool
 }
 
 // errandsViewed asks the policy service what c may know and do of the
 // errands of tasks. off is that the organization turned errands off, and
 // writes that c may write its tasks.
 func (s *Server) errandsViewed(r *http.Request, c *caller, tasks []task.State, off, writes bool) (errandViewing, error) {
-	var out errandViewing
+	out := errandViewing{own: inOwnSession(c.user)}
 	probe := r.WithContext(policydecision.AsProbe(r.Context()))
 	who := c.user.GRN.String()
 	var mine, statuses bool
@@ -226,7 +232,8 @@ func (v taskViewing) errandAsked(e task.Errand, bot apigen.TaskPerson) *apigen.T
 		}
 		out.Buttons = &buttons
 	}
-	if q.Kind == task.ErrandAsksCopy {
+	owns := v.errands.own && v.who == e.Owner
+	if q.Kind == task.ErrandAsksCopy && owns {
 		out.Length, out.Skill = &q.Length, optional(q.Skill)
 	}
 	if b := q.HandedBack; b != nil {
@@ -236,7 +243,7 @@ func (v taskViewing) errandAsked(e task.Errand, bot apigen.TaskPerson) *apigen.T
 		presses := v.taskPresses(*q)
 		out.Presses = &presses
 	}
-	if v.who == e.Owner {
+	if owns {
 		v.askedPages(out, *q)
 	}
 	if a := q.Answer; a != nil {
@@ -259,8 +266,10 @@ func (v taskViewing) taskPresses(q task.ErrandQuestion) []apigen.TaskErrandQuest
 	out := []apigen.TaskErrandQuestionPresses{}
 	lets := q.Takes(task.ErrandAnswer{Press: task.ErrandLet}) == nil
 	for _, p := range q.Pages {
-		_, reads := v.errands.titles[p.Page]
-		lets = lets && reads
+		if !p.Task {
+			_, reads := v.errands.titles[p.Page]
+			lets = lets && reads && !v.errands.shut[p.Page]
+		}
 	}
 	if lets {
 		out = append(out, apigen.TaskErrandLet)
@@ -280,6 +289,11 @@ func (v taskViewing) askedPages(out *apigen.TaskErrandQuestion, q task.ErrandQue
 	pages := zeroed(out.Pages)
 	var readers []string
 	for _, p := range q.Pages {
+		readers = append(readers, p.Readers...)
+		if p.Task {
+			out.Task = new(true)
+			continue
+		}
 		title, reads := v.errands.titles[p.Page]
 		page := zeroedItem(*pages)
 		page.Id, page.Title = p.Page, title
@@ -287,9 +301,10 @@ func (v taskViewing) askedPages(out *apigen.TaskErrandQuestion, q task.ErrandQue
 			page.Unreadable = new(true)
 		}
 		*pages = append(*pages, page)
-		readers = append(readers, p.Readers...)
 	}
-	out.Pages = pages
+	if len(*pages) > 0 {
+		out.Pages = pages
+	}
 	if q.Many {
 		return
 	}
@@ -297,6 +312,9 @@ func (v taskViewing) askedPages(out *apigen.TaskErrandQuestion, q task.ErrandQue
 	told := zeroed(out.Readers)
 	*told = (*told)[:0]
 	for _, who := range slices.Compact(readers) {
+		if who == document.ReadersUncountedWord {
+			continue
+		}
 		reader := zeroedItem(*told)
 		switch who {
 		case document.ReadersOrg:

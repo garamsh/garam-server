@@ -24,12 +24,14 @@ type (
 		HandedBack *handedBackSaid `json:"handed_back,omitempty"`
 		Pages      []pageSaid      `json:"pages,omitempty"`
 		Many       bool            `json:"many,omitempty"`
+		Stuck      bool            `json:"no_start_over,omitempty"`
 		Skill      string          `json:"skill,omitempty"`
 		Length     int             `json:"length,omitempty"`
 	}
 	pageSaid struct {
 		Page    string   `json:"page"`
 		Readers []string `json:"readers,omitempty"`
+		Task    bool     `json:"task,omitempty"`
 	}
 	handedBackSaid struct {
 		Done string `json:"done,omitempty"`
@@ -53,7 +55,7 @@ func (t onTask) errandQuestion(ctx context.Context, r db.GetTaskErrandQuestionRo
 	out := task.ErrandQuestion{
 		ID: uuid.UUID(r.ID.Bytes).String(), Kind: s.Kind, Asks: rules.Question{Text: s.Text},
 		HandedBack: (*task.ErrandHandBack)(s.HandedBack), At: r.At.Time,
-		Many: s.Many, Skill: s.Skill, Length: s.Length, Conversation: int(r.Conversation),
+		Many: s.Many, NoStartOver: s.Stuck, Skill: s.Skill, Length: s.Length, Conversation: int(r.Conversation),
 	}
 	for _, p := range s.Pages {
 		out.Pages = append(out.Pages, task.ErrandPage(p))
@@ -98,7 +100,7 @@ func (s *Store) AskOwner(ctx context.Context, e task.OwnErrand, w task.ErrandWor
 		if err != nil {
 			return pgxerr.Classify(err, "ask the bot's owner", task.ErrErrandState, nil)
 		}
-		said := errandQuestionSaid{Kind: asked.Kind, Text: asked.Asks.Text, HandedBack: (*handedBackSaid)(asked.HandedBack), Many: asked.Many, Skill: asked.Skill, Length: asked.Length}
+		said := errandQuestionSaid{Kind: asked.Kind, Text: asked.Asks.Text, HandedBack: (*handedBackSaid)(asked.HandedBack), Many: asked.Many, Stuck: asked.NoStartOver, Skill: asked.Skill, Length: asked.Length}
 		for _, p := range asked.Pages {
 			said.Pages = append(said.Pages, pageSaid(p))
 		}
@@ -230,7 +232,7 @@ func (t onTask) letPages(ctx context.Context, e task.OwnErrand, asked task.Erran
 		}
 		if err := t.q.RecordTaskErrandLet(ctx, db.RecordTaskErrandLetParams{
 			OwnerGrn: e.Owner, ID: uid(uuid.MustParse(e.ID)), SessionID: session,
-			LetPage: uid(page), LetReaders: append([]string{}, p.Readers...),
+			LetPage: uid(page), LetOpens: asked.Kind == task.ErrandAsksRead, LetReaders: append([]string{}, p.Readers...),
 		}); err != nil {
 			return pgxerr.Classify(err, "record what the bot was let", nil, nil)
 		}

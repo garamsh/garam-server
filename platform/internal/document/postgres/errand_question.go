@@ -29,6 +29,7 @@ type (
 	errandPageSaid struct {
 		Page    string   `json:"page"`
 		Readers []string `json:"readers,omitempty"`
+		Task    bool     `json:"task,omitempty"`
 	}
 	handedBackSaid struct {
 		Done string `json:"done,omitempty"`

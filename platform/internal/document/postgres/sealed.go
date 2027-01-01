@@ -97,6 +97,9 @@ type queries struct {
 	// tasks signs what runs of tasks' errands wrote, nil where none are
 	// named.
 	tasks document.TaskErrands
+	// signed are the errands of tasks already asked of, by errand and
+	// bot, so that a page of comments asks the base once.
+	signed map[[2]string]*document.ErrandAuthor
 }
 
 // onErrand is the errand a row that is written names.
