@@ -29,7 +29,12 @@ type TaskTaker interface {
 	StartMove(ctx context.Context, t pgx.Tx, org grn.GRN) error
 	Import(ctx context.Context, t pgx.Tx, keys seal.PageKeys, org grn.GRN, in task.Incoming) error
 	Unopened(ctx context.Context, t pgx.Tx, org grn.GRN, page string) error
+	Moved(ctx context.Context, t pgx.Tx, org grn.GRN) (bool, error)
 	EndMove(ctx context.Context, t pgx.Tx, org grn.GRN) error
+	ShutNotices(ctx context.Context, t pgx.Tx, org grn.GRN) error
+	ShutOwnNotices(ctx context.Context, t pgx.Tx) (moved bool, err error)
+	EndOwnNotices(ctx context.Context, t pgx.Tx) error
+	ImportNotices(ctx context.Context, t pgx.Tx, org grn.GRN, in []task.IncomingNotice) error
 }
 
 // MayRead answers which of who may read a page as it is moved, a bot only
@@ -48,9 +53,13 @@ const movedAtOnce = 100
 func (s *Store) MoveTasks(ctx context.Context, org grn.GRN, to TaskTaker, may MayRead) error {
 	// Each write from here on sees the move. Not under the lock of the
 	// organization's pages, which a write that is waited for may want.
-	if err := s.plain(ctx, "start moving tasks", func(q *queries) error {
+	var moved bool
+	if err := s.plain(ctx, "start moving tasks", func(q *queries) (err error) {
+		if moved, err = to.Moved(ctx, q.t, org); err != nil || moved {
+			return err
+		}
 		return to.StartMove(ctx, q.t, org)
-	}); err != nil {
+	}); err != nil || moved {
 		return err
 	}
 	// The index of tasks first takes in what it has not looked at.
@@ -67,7 +76,20 @@ func (s *Store) MoveTasks(ctx context.Context, org grn.GRN, to TaskTaker, may Ma
 			break
 		}
 	}
-	return s.moving(ctx, org, "open moved tasks", func(t pgx.Tx, _ *queries) error {
+	return s.moving(ctx, org, "open moved tasks", func(t pgx.Tx, q *queries) error {
+		// Another process may have ended it meanwhile, and the notices
+		// are copied once.
+		if moved, err := to.Moved(ctx, t, org); err != nil || moved {
+			return err
+		}
+		// The last notices are written before the mark, and the next
+		// after it, as events.
+		if err := to.ShutNotices(ctx, t, org); err != nil {
+			return err
+		}
+		if err := q.moveNotices(ctx, org, to); err != nil {
+			return err
+		}
 		return to.EndMove(ctx, t, org)
 	})
 }
@@ -372,4 +394,52 @@ func cut(s string, most int) string {
 		return string(r[:most])
 	}
 	return s
+}
+
+// MoveOwnNotices moves the notices of no organization, those of the
+// copies of personal pages, in one piece with its own mark.
+func (s *Store) MoveOwnNotices(ctx context.Context, to TaskTaker) error {
+	return s.plain(ctx, "move the notices of no organization", func(q *queries) error {
+		moved, err := to.ShutOwnNotices(ctx, q.t)
+		if err != nil || moved {
+			return err
+		}
+		if err := q.moveNotices(ctx, grn.GRN{}, to); err != nil {
+			return err
+		}
+		return to.EndOwnNotices(ctx, q.t)
+	})
+}
+
+// moveNotices gives the base the notices of org, zero for none.
+func (q *queries) moveNotices(ctx context.Context, org grn.GRN, to TaskTaker) error {
+	var rows []db.MovingOrgNoticesRow
+	if org.IsZero() {
+		own, err := q.MovingOwnNotices(ctx)
+		if err != nil {
+			return pgxerr.Classify(err, "read the notices to move", nil, nil)
+		}
+		for _, r := range own {
+			rows = append(rows, db.MovingOrgNoticesRow(r))
+		}
+	} else {
+		var err error
+		if rows, err = q.MovingOrgNotices(ctx, org.String()); err != nil {
+			return pgxerr.Classify(err, "read the notices to move", nil, nil)
+		}
+	}
+	in := make([]task.IncomingNotice, 0, len(rows))
+	for _, r := range rows {
+		n := task.IncomingNotice{
+			Number: r.Number, Reader: r.WhoGrn, Kind: r.Kind, Link: eventLink(org, r.OnID), At: r.At.Time,
+		}
+		if r.CommentID.Valid {
+			n.Locator = commentLocator(r.CommentID)
+		}
+		if r.ReadAt.Valid {
+			n.ReadAt = &r.ReadAt.Time
+		}
+		in = append(in, n)
+	}
+	return to.ImportNotices(ctx, q.t, org, in)
 }

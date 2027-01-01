@@ -654,6 +654,99 @@ func (q *Queries) MovingNotices(ctx context.Context, nodeID pgtype.UUID) ([]Movi
 	return items, nil
 }
 
+const movingOrgNotices = `-- name: MovingOrgNotices :many
+SELECT nextval(pg_get_serial_sequence('cowork_events', 'number'))::bigint AS number,
+    coalesce(n.user_grn, n.bot_grn)::text AS who_grn, n.kind, n.node_id::uuid AS on_id, n.comment_id, n.at, n.read_at
+FROM cowork_notices n JOIN cowork_nodes p ON p.id = n.node_id
+WHERE p.org_grn = $1 AND n.kind IN ('mentioned', 'replied')
+`
+
+type MovingOrgNoticesRow struct {
+	Number    int64
+	WhoGrn    string
+	Kind      string
+	OnID      pgtype.UUID
+	CommentID pgtype.UUID
+	At        pgtype.Timestamptz
+	ReadAt    pgtype.Timestamptz
+}
+
+// The notices of a mention or a reply on the pages of the organization,
+// each under a number of the events, so that no later event is given it.
+func (q *Queries) MovingOrgNotices(ctx context.Context, orgGrn string) ([]MovingOrgNoticesRow, error) {
+	rows, err := q.db.Query(ctx, movingOrgNotices, orgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MovingOrgNoticesRow
+	for rows.Next() {
+		var i MovingOrgNoticesRow
+		if err := rows.Scan(
+			&i.Number,
+			&i.WhoGrn,
+			&i.Kind,
+			&i.OnID,
+			&i.CommentID,
+			&i.At,
+			&i.ReadAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const movingOwnNotices = `-- name: MovingOwnNotices :many
+SELECT nextval(pg_get_serial_sequence('cowork_events', 'number'))::bigint AS number,
+    coalesce(user_grn, bot_grn)::text AS who_grn, kind, copy_id::uuid AS on_id, comment_id, at, read_at
+FROM cowork_notices
+WHERE copy_id IS NOT NULL AND kind IN ('mentioned', 'replied')
+`
+
+type MovingOwnNoticesRow struct {
+	Number    int64
+	WhoGrn    string
+	Kind      string
+	OnID      pgtype.UUID
+	CommentID pgtype.UUID
+	At        pgtype.Timestamptz
+	ReadAt    pgtype.Timestamptz
+}
+
+// The same of the copies of personal pages, which are of no organization.
+func (q *Queries) MovingOwnNotices(ctx context.Context) ([]MovingOwnNoticesRow, error) {
+	rows, err := q.db.Query(ctx, movingOwnNotices)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MovingOwnNoticesRow
+	for rows.Next() {
+		var i MovingOwnNoticesRow
+		if err := rows.Scan(
+			&i.Number,
+			&i.WhoGrn,
+			&i.Kind,
+			&i.OnID,
+			&i.CommentID,
+			&i.At,
+			&i.ReadAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const movingTasks = `-- name: MovingTasks :many
 
 SELECT t.node_id, t.moved_at, t.done_at, n.trashed_at, n.outside

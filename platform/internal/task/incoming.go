@@ -60,6 +60,16 @@ type IncomingErrandEvent struct {
 	LetReaders                              []string
 }
 
+// IncomingNotice is a notice of a mention or a reply as it was kept,
+// which becomes a row of the Inbox of an event.
+type IncomingNotice struct {
+	// Number is one of the numbers events have.
+	Number                      int64
+	Reader, Kind, Link, Locator string
+	At                          time.Time
+	ReadAt                      *time.Time
+}
+
 // Settle stops every errand at work: no run goes on over the move, and
 // its owner starts it again.
 func (in *Incoming) Settle(now time.Time) {

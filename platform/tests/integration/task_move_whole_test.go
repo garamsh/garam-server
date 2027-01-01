@@ -200,3 +200,35 @@ func TestTaskMove_AMoveThatDiedGoesOn(t *testing.T) {
 	assert.Equal(t, many, count())
 	h.seen("ada", orgTasks+"/"+last)
 }
+
+// The notices of a mention or a reply are rows of the Inbox once moved,
+// those of no organization too, each once and read where it was (garam-
+// server ADR-0467 decision 17).
+func TestTaskMove_NoticesBecomeRowsOfTheInbox(t *testing.T) {
+	h := newServiceHTTP(t)
+	page := h.page("Menu", "page")["id"].(string)
+	comments := "/v1/orgs/acme/cowork/nodes/" + page + "/comments"
+	status, _, first := h.do("bob", http.MethodPost, comments, map[string]any{"body": "when?"})
+	require.Equal(t, http.StatusCreated, status, first)
+	status, _, out := h.do("ada", http.MethodPost, comments, map[string]any{"body": "now", "thread": first["id"]})
+	require.Equal(t, http.StatusCreated, status, out)
+	count := func(sql string) (n int) {
+		t.Helper()
+		require.NoError(t, h.db.QueryRow(context.Background(), sql).Scan(&n))
+		return n
+	}
+	kept := count(`SELECT count(*) FROM cowork_notices WHERE kind IN ('mentioned', 'replied')`)
+	require.NotZero(t, kept)
+	last := count(`SELECT nextval(pg_get_serial_sequence('cowork_events', 'number'))`)
+
+	to := taskpg.New(keySpace(t, h.db).Scoped(seal.Tasks))
+	for range 2 {
+		require.NoError(t, h.store.MoveTasks(context.Background(), h.acme, to, mayAll()))
+		require.NoError(t, h.store.MoveOwnNotices(context.Background(), to))
+	}
+	assert.Equal(t, kept, count(`SELECT count(*) FROM inbox_rows WHERE of_type = 'event' AND event_kind = 'replied'
+		AND owner_grn = 'grn:root/iam/user/bob' AND locator LIKE 'comment=%' AND read_at IS NULL`))
+	assert.Greater(t, count(`SELECT min(event) FROM inbox_rows WHERE of_type = 'event'`), last,
+		"under numbers of the events' own sequence")
+	assert.Equal(t, 1, count(`SELECT count(*) FROM notice_moving WHERE moved_at IS NOT NULL`))
+}

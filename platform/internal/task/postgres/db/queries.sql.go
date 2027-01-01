@@ -414,6 +414,15 @@ func (q *Queries) DropFormerReaders(ctx context.Context, arg DropFormerReadersPa
 	return err
 }
 
+const endNoticeMove = `-- name: EndNoticeMove :exec
+UPDATE notice_moving SET moved_at = now()
+`
+
+func (q *Queries) EndNoticeMove(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, endNoticeMove)
+	return err
+}
+
 const endOwnTaskErrand = `-- name: EndOwnTaskErrand :exec
 UPDATE task_errands SET state = 'over', since = now(), over_why = $1::text
 WHERE owner_grn = $2 AND id = $3 AND state <> 'over'
@@ -3091,6 +3100,29 @@ func (q *Queries) ShareTask(ctx context.Context, arg ShareTaskParams) (ShareTask
 	return i, err
 }
 
+const shutNoticeMove = `-- name: ShutNoticeMove :one
+SELECT moved_at IS NOT NULL FROM notice_moving FOR UPDATE
+`
+
+// As ShutOrgNotices for the notices of no organization.
+func (q *Queries) ShutNoticeMove(ctx context.Context) (any, error) {
+	row := q.db.QueryRow(ctx, shutNoticeMove)
+	var column_1 any
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const shutOrgNotices = `-- name: ShutOrgNotices :exec
+SELECT pg_advisory_xact_lock(hashtextextended('garam:notices:' || $1::text, 0))
+`
+
+// Waits for who writes a notice of the organization, and holds off the
+// next until the end of the transaction.
+func (q *Queries) ShutOrgNotices(ctx context.Context, orgGrn string) error {
+	_, err := q.db.Exec(ctx, shutOrgNotices, orgGrn)
+	return err
+}
+
 const shutTaskWrites = `-- name: ShutTaskWrites :exec
 SELECT pg_advisory_xact_lock(hashtextextended('tasks moving ' || $1::text, 0))
 `
@@ -3324,6 +3356,43 @@ func (q *Queries) TakeInErrandEvent(ctx context.Context, arg TakeInErrandEventPa
 		arg.LetPage,
 		arg.LetOpens,
 		arg.LetReaders,
+	)
+	return err
+}
+
+const takeInEventRow = `-- name: TakeInEventRow :exec
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, service, event, event_kind, locator, at, read_at)
+SELECT $1::text, NULLIF($2::text, ''), 'event', $3, 'event', $4::text, $5::bigint, $6::text,
+    $7::text, $8, $9
+WHERE EXISTS (SELECT 1 FROM users u WHERE u.grn = $1::text)
+    OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = $1::text AND b.state = 'active')
+ON CONFLICT (service, event) DO NOTHING
+`
+
+type TakeInEventRowParams struct {
+	Who       string
+	OrgGrn    string
+	Link      string
+	Service   string
+	Event     int64
+	EventKind string
+	Locator   string
+	At        pgtype.Timestamptz
+	ReadAt    pgtype.Timestamptz
+}
+
+// As AddEventRow, with whether it was read.
+func (q *Queries) TakeInEventRow(ctx context.Context, arg TakeInEventRowParams) error {
+	_, err := q.db.Exec(ctx, takeInEventRow,
+		arg.Who,
+		arg.OrgGrn,
+		arg.Link,
+		arg.Service,
+		arg.Event,
+		arg.EventKind,
+		arg.Locator,
+		arg.At,
+		arg.ReadAt,
 	)
 	return err
 }

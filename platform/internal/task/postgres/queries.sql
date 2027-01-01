@@ -778,3 +778,24 @@ INSERT INTO task_errand_events (org_grn, owner_grn, errand_id, task_id, bot_grn,
     let_page, let_opens, let_readers)
 VALUES (@org_grn, @owner_grn, @errand_id, @task_id, @bot_grn, @state, sqlc.narg('why'), @at, sqlc.narg('run'),
     sqlc.narg('session_id'), sqlc.narg('let_page'), sqlc.narg('let_opens'), sqlc.narg('let_readers'));
+
+-- name: ShutOrgNotices :exec
+-- Waits for who writes a notice of the organization, and holds off the
+-- next until the end of the transaction.
+SELECT pg_advisory_xact_lock(hashtextextended('garam:notices:' || @org_grn::text, 0));
+
+-- name: ShutNoticeMove :one
+-- As ShutOrgNotices for the notices of no organization.
+SELECT moved_at IS NOT NULL FROM notice_moving FOR UPDATE;
+
+-- name: EndNoticeMove :exec
+UPDATE notice_moving SET moved_at = now();
+
+-- name: TakeInEventRow :exec
+-- As AddEventRow, with whether it was read.
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, service, event, event_kind, locator, at, read_at)
+SELECT @who::text, NULLIF(@org_grn::text, ''), 'event', @link, 'event', @service::text, @event::bigint, @event_kind::text,
+    @locator::text, @at, sqlc.narg('read_at')
+WHERE EXISTS (SELECT 1 FROM users u WHERE u.grn = @who::text)
+    OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = @who::text AND b.state = 'active')
+ON CONFLICT (service, event) DO NOTHING;

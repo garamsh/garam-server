@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/task"
@@ -40,6 +41,51 @@ func (s *Store) TasksMoving(ctx context.Context, t pgx.Tx, org grn.GRN) (bool, e
 		return false, nil
 	}
 	return err == nil && moved != true, pgxerr.Classify(err, "read whether tasks are moved", nil, nil)
+}
+
+// ShutNotices holds off the notices of org until the transaction t ends.
+func (s *Store) ShutNotices(ctx context.Context, t pgx.Tx, org grn.GRN) error {
+	return pgxerr.Classify(db.New(t).ShutOrgNotices(ctx, org.String()), "move notices", nil, nil)
+}
+
+// ShutOwnNotices holds off the notices of no organization until the
+// transaction t ends, and reports whether they have moved.
+func (s *Store) ShutOwnNotices(ctx context.Context, t pgx.Tx) (bool, error) {
+	moved, err := db.New(t).ShutNoticeMove(ctx)
+	return moved == true, pgxerr.Classify(err, "move notices", nil, nil)
+}
+
+// EndOwnNotices marks the notices of no organization moved.
+func (s *Store) EndOwnNotices(ctx context.Context, t pgx.Tx) error {
+	return pgxerr.Classify(db.New(t).EndNoticeMove(ctx), "move notices", nil, nil)
+}
+
+// ImportNotices keeps the notices of org, zero for none, as rows of the
+// Inbox. One who is no longer there is given none.
+func (s *Store) ImportNotices(ctx context.Context, t pgx.Tx, org grn.GRN, in []task.IncomingNotice) error {
+	of := ""
+	if !org.IsZero() {
+		of = org.String()
+	}
+	q := db.New(t)
+	for _, n := range in {
+		if err := q.TakeInEventRow(ctx, db.TakeInEventRowParams{
+			Who: n.Reader, OrgGrn: of, Link: n.Link, Service: orgservice.Cowork, Event: n.Number,
+			EventKind: n.Kind, Locator: n.Locator, At: tsOf(n.At), ReadAt: tsOr(n.ReadAt),
+		}); err != nil {
+			return pgxerr.Classify(err, "move a notice", nil, nil)
+		}
+	}
+	return nil
+}
+
+// Moved reports whether the tasks of org are here and open.
+func (s *Store) Moved(ctx context.Context, t pgx.Tx, org grn.GRN) (bool, error) {
+	moved, err := db.New(t).TasksMoved(ctx, org.String())
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return moved == true, pgxerr.Classify(err, "read whether tasks are moved", nil, nil)
 }
 
 // EndMove opens the tasks of org.

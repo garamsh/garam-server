@@ -250,3 +250,18 @@ SELECT * FROM cowork_errands WHERE org_grn = @org_grn AND node_id = @node_id ORD
 
 -- name: MovingErrandEvents :many
 SELECT * FROM cowork_errand_events WHERE org_grn = @org_grn AND node_id = @node_id ORDER BY id;
+
+-- name: MovingOrgNotices :many
+-- The notices of a mention or a reply on the pages of the organization,
+-- each under a number of the events, so that no later event is given it.
+SELECT nextval(pg_get_serial_sequence('cowork_events', 'number'))::bigint AS number,
+    coalesce(n.user_grn, n.bot_grn)::text AS who_grn, n.kind, n.node_id::uuid AS on_id, n.comment_id, n.at, n.read_at
+FROM cowork_notices n JOIN cowork_nodes p ON p.id = n.node_id
+WHERE p.org_grn = @org_grn AND n.kind IN ('mentioned', 'replied');
+
+-- name: MovingOwnNotices :many
+-- The same of the copies of personal pages, which are of no organization.
+SELECT nextval(pg_get_serial_sequence('cowork_events', 'number'))::bigint AS number,
+    coalesce(user_grn, bot_grn)::text AS who_grn, kind, copy_id::uuid AS on_id, comment_id, at, read_at
+FROM cowork_notices
+WHERE copy_id IS NOT NULL AND kind IN ('mentioned', 'replied');
