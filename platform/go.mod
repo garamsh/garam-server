@@ -13,7 +13,7 @@ require (
 	github.com/emersion/go-message v0.18.2
 	github.com/emersion/go-msgauth v0.7.3
 	github.com/garamsh/garam-server/lib/policy-sdk-go v0.0.0-00010101000000-000000000000
-	github.com/garamsh/garam/api v0.0.0-20261231232712-168e9013310d
+	github.com/garamsh/garam/api v0.0.0-20261231235603-cbc4225d9cc5
 	github.com/garamsh/garam/bot/api v0.24.1-0.20261227021900-d3d7c2b309a5
 	github.com/garamsh/garam/lib/card v0.0.0-20261226095057-d8e4b76e2a14
 	github.com/garamsh/garam/lib/contacts v0.0.0-20261223072006-66523b132939

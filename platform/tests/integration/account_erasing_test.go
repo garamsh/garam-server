@@ -130,6 +130,7 @@ var seededWith = map[string]map[string]string{
 	"cowork_publications":         {"token": "gen_random_uuid()"},
 	"cowork_shares":               {"copy_id": "gen_random_uuid()"},
 	"cowork_space_keys":           {"org_grn": "NULL"},
+	"email_org_states":            {"digest_key_sealed": sealedAtOne, "key_version": "1"},
 	"device_authorizations":       {"decision": "'approved'", "decided_at": "now()"},
 	"installations":               {"grn": "'grn:acme/iam/installation/UUID'", "app_grn": "'grn:root/iam/app/UUID'", "scope": "'organization'"},
 	"inbox_rows":                  {"kind": "'task'", "task_id": "gen_random_uuid()"},
@@ -168,6 +169,22 @@ var seededWith = map[string]map[string]string{
 	"team_mail.holder_grn":        {"held_at": "now()"},
 	"team_mail.for_grn":           {"direction": "'out'", "received": "NULL", "in_reply_to": "gen_random_uuid()"},
 	"user_photos":                 {"id": "replace(gen_random_uuid()::text, '-', '')", "photo_key": sealedAtOne, "key_version": "1", "size": "1"},
+
+	// What org_export_kinds_test.go seeds beside those.
+	"apps":                            {"grn": "'grn:acme/iam/app/UUID'", "slug": "'UUID'", "delivery": "'pull'"},
+	"bot_access_tokens":               {"audience_grn": "'grn:acme/iam/operator/x'", "serial": "'t' || repeat('0', 32)", "assignee_grn": "'grn:acme/iam/operator/x'"},
+	"bot_activations":                 {"generation": "repeat('0', 32)", "audience_grn": "'grn:acme/iam/operator/x'"},
+	"bot_assignments":                 {"bot_grn": "'grn:acme/iam/bot/UUID'", "assignee_grn": "'grn:acme/iam/operator/x'"},
+	"bot_declaration_changes":         {"object": "'{}'"},
+	"bot_enrollment_approvals":        {"placement": "'managed'"},
+	"bot_model_usage":                 {"period": "date_trunc('month', now())"},
+	"bot_seat_mail.seat_grn":          {"from_bot_grn": "'grn:acme/iam/bot/x'"},
+	"bot_seat_task_left":              {"again": "true"},
+	"bot_tokens":                      {"expires_at": "now() + interval '1 hour'"},
+	"bot_usage_notices":               {"bot_id": "'x'", "period": "now()"},
+	"machine_authentication_evidence": {"caller_grn": "'grn:acme/iam/bot/UUID'"},
+	"org_exports":                     {"state": "'canceled'", "ended_at": "now()"},
+	"store_orders.maker_org_grn":      {"deleted_maker": "NULL"},
 }
 
 // Bytes of the lengths the checks of the remote devices' tables ask for.

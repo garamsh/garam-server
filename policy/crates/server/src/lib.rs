@@ -9,6 +9,7 @@ mod entity_sink;
 mod http;
 mod jwks;
 mod outside;
+mod parties;
 mod policy_check;
 mod policy_permissions;
 mod policy_service;

@@ -9935,6 +9935,9 @@ type CoworkSharedPage struct {
 	Kind CoworkSharedPageKind `json:"kind"`
 	Name string               `json:"name"`
 
+	// Node The page's ID, for a node, which the share already reads. Nothing above the page is named.
+	Node *string `json:"node,omitempty"`
+
 	// Org The organization's slug, for a node.
 	Org     *string `json:"org,omitempty"`
 	OrgName *string `json:"orgName,omitempty"`

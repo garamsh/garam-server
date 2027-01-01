@@ -149,6 +149,7 @@ func truncate(t testing.TB, p *pgxpool.Pool) {
 		messages, message_signing_keys, bot_watches,
 		audit_send_events, policy_outbox, org_fences, org_marks, org_policy_writes,
 		bot_declaration_ids, bot_identifiers, operator_identifiers, app_slugs, cowork_object_deletions,
+		org_export_object_deletions,
 		email_domains, email_object_deletions CASCADE;
 		INSERT INTO apps SELECT * FROM platform_apps;
 		DROP TABLE platform_apps`)

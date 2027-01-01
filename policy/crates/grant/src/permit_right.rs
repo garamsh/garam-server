@@ -38,32 +38,51 @@ impl PermitRight {
         org: &OrgGrn,
         writer: EntityRef<'_>,
     ) -> Result<Self, Error> {
-        let asked = Evaluation {
-            subject: writer,
-            action: "iam:permit.write",
-            resource: EntityRef {
-                entity_type: "Iam::Org",
-                id: org.as_str(),
-            },
-            context: serde_json::json!({}),
-        };
-        let gathered = engine
-            .gather(entities, &asked)
-            .await
-            .map_err(Error::PermitEvaluation)?;
-        let decision = judge_without_permits(engine, policies, &gathered)
-            .await
-            .map_err(Error::PermitEvaluation)?;
-        match decision.outcome {
-            Outcome::Allow => Ok(Self {
-                org: org.clone(),
-                writer: writer.id.to_owned(),
-            }),
-            Outcome::Deny => Err(Error::PermitDenied {
-                writer: writer.id.to_owned(),
-                decision,
-            }),
+        Self::ask_each(engine, policies, entities, org, writer.id, &[writer]).await
+    }
+
+    /// [`Self::ask`] for the writer named by GRN, evaluated for each of
+    /// `asked`, one of whom denied refuses it by their own GRN. Nobody
+    /// to ask gives no right.
+    pub async fn ask_each<P: PolicySource + Sync, E: EntitySource>(
+        engine: &Engine,
+        policies: &P,
+        entities: &E,
+        org: &OrgGrn,
+        writer: &str,
+        asked: &[EntityRef<'_>],
+    ) -> Result<Self, Error> {
+        if asked.is_empty() {
+            return Err(Error::PermitRight);
         }
+        for &subject in asked {
+            let asked = Evaluation {
+                subject,
+                action: "iam:permit.write",
+                resource: EntityRef {
+                    entity_type: "Iam::Org",
+                    id: org.as_str(),
+                },
+                context: serde_json::json!({}),
+            };
+            let gathered = engine
+                .gather(entities, &asked)
+                .await
+                .map_err(Error::PermitEvaluation)?;
+            let decision = judge_without_permits(engine, policies, &gathered)
+                .await
+                .map_err(Error::PermitEvaluation)?;
+            if decision.outcome == Outcome::Deny {
+                return Err(Error::PermitDenied {
+                    writer: subject.id.to_owned(),
+                    decision,
+                });
+            }
+        }
+        Ok(Self {
+            org: org.clone(),
+            writer: writer.to_owned(),
+        })
     }
 
     /// Refuses an organization other than the one the right was given

@@ -113,16 +113,16 @@ var unbuiltReasons = map[string]string{
 	"slack_account_taken":     "completeSlackLink",
 	"slack_channel_not_found": "giveBotSlackChannel",
 	"slack_channel_shared":    "giveBotSlackChannel",
-	"slack_connected":         "startSlackLink",
+	"slack_connected":         "setOrgService",
 	"slack_denied":            "completeSlackLink",
-	"slack_enterprise":        "startSlackLink",
+	"slack_enterprise":        "setOrgService",
 	"slack_link_expired":      "completeSlackLink",
 	"slack_linked":            "startSlackLink",
 	"slack_no_answer":         "completeSlackLink",
 	"slack_not_connected":     "startSlackLink",
-	"slack_not_given":         "takeBotSlackChannel",
+	"slack_not_given":         "giveBotSlackChannel",
 	"slack_other_workspace":   "completeSlackLink",
-	"slack_workspace_taken":   "startSlackLink",
+	"slack_workspace_taken":   "setOrgService",
 }
 
 // TestReasonCodes_AreTheOnesTheSpecificationLists holds the reason

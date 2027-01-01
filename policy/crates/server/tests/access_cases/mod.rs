@@ -61,6 +61,8 @@ async fn create_part_of(
     part_of_change: &str,
 ) -> Result<(), tonic::Status> {
     let request = service.request(pb::CreatePolicyRequest {
+        actor: service.bot(),
+        askers: service.askers(),
         writer: subject(ADA),
         org: ACME.into(),
         policy: policy_of(slug),
@@ -82,6 +84,8 @@ async fn a_write_part_of_a_change_is_no_line_of_the_access_log(pool: PgPool) {
 
     create_part_of(&mut service, "marked", "7").await.unwrap();
     let request = service.request(pb::ActivatePolicyRequest {
+        actor: service.bot(),
+        askers: service.askers(),
         writer: subject(ADA),
         org: ACME.into(),
         policy: policy_of("marked"),
@@ -89,6 +93,8 @@ async fn a_write_part_of_a_change_is_no_line_of_the_access_log(pool: PgPool) {
     });
     service.grpc.activate_policy(request).await.unwrap();
     let request = service.request(pb::DeletePolicyRequest {
+        actor: service.bot(),
+        askers: service.askers(),
         writer: subject(ADA),
         org: ACME.into(),
         policy: policy_of("marked"),
@@ -102,6 +108,8 @@ async fn a_write_part_of_a_change_is_no_line_of_the_access_log(pool: PgPool) {
     assert_eq!(of(&lines, &policy_of("plain")).len(), 1, "{lines:?}");
 
     let request = service.request(pb::ListAuditRecordsRequest {
+        actor: service.bot(),
+        askers: service.askers(),
         writer: subject(ADA),
         org: ACME.into(),
         ..pb::ListAuditRecordsRequest::default()
@@ -158,6 +166,8 @@ async fn a_purge_marks_the_removal_of_what_the_platform_wrote_alone(pool: PgPool
         .unwrap();
 
     let request = service.request(pb::PurgePoliciesRequest {
+        bot: service.bot(),
+        askers: service.askers(),
         actor: subject(ADA),
         org: ACME.into(),
         entities: entity(LEE).into_iter().collect(),
