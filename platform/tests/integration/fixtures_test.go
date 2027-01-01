@@ -90,7 +90,7 @@ func downOf(t testing.TB, name string) string {
 // the columns of. A test that takes a schema there names it.
 func lastPageMigration(t testing.TB) uint {
 	t.Helper()
-	number, _, _ := strings.Cut(filepath.Base(downOf(t, "sealed_words_checked")), "_")
+	number, _, _ := strings.Cut(filepath.Base(downOf(t, "sealed_orders_checked")), "_")
 	version, err := strconv.ParseUint(number, 10, 32)
 	require.NoError(t, err)
 	return uint(version)
