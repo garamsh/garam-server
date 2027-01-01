@@ -11,6 +11,9 @@ import (
 	"regexp"
 	"time"
 
+	"github.com/google/uuid"
+
+	"github.com/garamsh/garam-server/platform/internal/slackapp"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -63,6 +66,14 @@ const (
 	EventReconnectNeeded  Event = "reconnect_needed"
 )
 
+// The reasons garam's Slack app is not connected for, beside
+// slackapp.ReasonOtherWorkspace.
+const (
+	ReasonSlackConnected = "slack_connected"
+	ReasonWorkspaceTaken = "slack_workspace_taken"
+	ReasonEnterprise     = "slack_enterprise"
+)
+
 // The refusals of a connection. None quotes a token or what a provider
 // answered.
 var (
@@ -78,6 +89,8 @@ var (
 		"an allow list names at most 100 bots, each a bot of the organization", nil)
 	ErrNotFound = errorx.NewWithCode(errorx.KindNotFound, "connection.not_found",
 		"the organization holds no such connection", nil)
+	ErrNoBot = errorx.NewWithCode(errorx.KindNotFound, "bot.not_found",
+		"the organization holds no such bot", nil)
 	ErrProviderMismatch = errorx.NewWithCode(errorx.KindAlreadyExists, "connection.provider_mismatch",
 		"the organization holds a connection of that name with another provider", nil)
 	ErrTooManyConnections = errorx.NewWithCode(errorx.KindFailedPrecondition, "connection.too_many",
@@ -90,10 +103,25 @@ var (
 		"the connection does not allow this bot", nil)
 	ErrReconnectNeeded = errorx.NewWithCode(errorx.KindFailedPrecondition, "connection.reconnect_needed",
 		"the app refused to renew this connection; connect it again", nil)
+	// ErrRenewing refuses a change of a connection that a renewal keeps.
+	ErrRenewing = errorx.New(errorx.KindUnavailable,
+		"the connection is being renewed; ask again in a moment")
 	ErrProviderUnavailable = errorx.NewWithCode(errorx.KindUnavailable, "connection.provider_unavailable",
 		"the app could not be reached", nil)
 	ErrProviderRefused = errorx.NewWithCode(errorx.KindFailedPrecondition, "connection.provider_refused",
 		"the app refused the sign-in", nil)
+	// ErrSlackConnected refuses an organization a second connection of
+	// garam's Slack app.
+	ErrSlackConnected = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: ReasonSlackConnected},
+		"the organization connected a Slack workspace already; disconnect it first")
+	// ErrWorkspaceTaken, ErrEnterprise and ErrOtherWorkspace refuse what
+	// Slack installed. None says whose a workspace is.
+	ErrWorkspaceTaken = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: ReasonWorkspaceTaken},
+		"another organization connected this Slack workspace")
+	ErrEnterprise = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: ReasonEnterprise},
+		"the app was installed over a whole Slack Enterprise organization, and garam takes one workspace")
+	ErrOtherWorkspace = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: slackapp.ReasonOtherWorkspace},
+		"this connection is of another Slack workspace")
 )
 
 // AllowList is which of an organization's bots may use a connection:
@@ -113,6 +141,18 @@ type Record struct {
 	ConnectedAt time.Time
 	Status      Status
 	AllowList   AllowList
+	// Account is the account the service named, empty where it named
+	// none.
+	Account string
+	// Number goes up each time the connection is connected, and no two
+	// connectings share one, disconnected and made again included.
+	Number int
+	// Called is set where garam uses the token itself, and no gateway.
+	Called bool
+	// Workspace is the one a connection of garam's Slack app is of, as it
+	// is made and as it is taken away; nil of every other, and as one is
+	// read.
+	Workspace *Workspace
 }
 
 // Sealed is what a connection keeps sealed, with the registered client
@@ -157,6 +197,29 @@ type Taken struct {
 // Store keeps an organization's connections, its connecting flows and
 // their audit events.
 type Store interface {
+	// Holds reports whether the organization holds the bot.
+	Holds(ctx context.Context, org, bot grn.GRN) (bool, error)
+	// BotConnections lists the connections whose list has bot, by name.
+	BotConnections(ctx context.Context, org, bot grn.GRN) ([]BotConnection, error)
+	// GivenBots lists the bots given each connection, by its name.
+	GivenBots(ctx context.Context, org grn.GRN) (map[string][]GivenBot, error)
+	// Given reports whether bot was given the connection.
+	Given(ctx context.Context, org grn.GRN, name string, bot grn.GRN) (bool, error)
+	// ValueOf answers the value bot was given the connection with, and
+	// the zero Value where it was not given it.
+	ValueOf(ctx context.Context, org grn.GRN, name string, bot grn.GRN) (Value, error)
+	// Give writes a giving: ErrNotOnList where the connection's list has
+	// not the bot, and ErrSameService where the bot has the service.
+	Give(ctx context.Context, g Giving) (BotConnection, error)
+	// Answerer reads who the bot's asks go to.
+	Answerer(ctx context.Context, org, bot grn.GRN) (Answerer, error)
+	// Answerers is Answerer of each of bots.
+	Answerers(ctx context.Context, org grn.GRN, bots []grn.GRN) (map[grn.GRN]Answerer, error)
+	// NameAnswerer names person for bot: ErrAnswerer where the bot's
+	// owner answers for it or person is no active member.
+	NameAnswerer(ctx context.Context, org, bot, person grn.GRN) (Answerer, error)
+	// TakeFrom takes the connection from bot.
+	TakeFrom(ctx context.Context, org grn.GRN, name string, bot grn.GRN) error
 	// PutFlow keeps a flow under the hash of its state, after dropping
 	// the organization's lapsed flows, or answers ErrTooManyFlows where
 	// MaxLiveFlows are live.
@@ -169,16 +232,33 @@ type Store interface {
 	// It answers whether it replaced one, ErrProviderMismatch where the
 	// name is held with another provider, ErrTooManyConnections, and
 	// user.ErrAccountClosing where who connects it asked for their account
-	// to be deleted.
-	Connect(ctx context.Context, r Record, s Sealed) (bool, error)
+	// to be deleted. One of a workspace is bound to it, or refused
+	// ErrSlackConnected, ErrWorkspaceTaken or ErrOtherWorkspace.
+	Connect(ctx context.Context, r Record, s Sealed, told ...Told) (bool, error)
+	// NobodyAnswersTold says whether a notice that nobody answers for the
+	// bot stands.
+	NobodyAnswersTold(ctx context.Context, org, bot grn.GRN) (bool, error)
+	// NobodyAnswers writes, for each of told that has none, the notice
+	// that nobody answers for their bot, naming the connection called.
+	NobodyAnswers(ctx context.Context, org grn.GRN, name string, told []Told) error
+	// ContentRead answers, for each of ids, the connections of providers
+	// that answered a call in it or in an earlier one of its
+	// conversation.
+	ContentRead(ctx context.Context, org grn.GRN, ids []uuid.UUID, providers []string) (map[uuid.UUID][]Read, error)
 	// List answers the organization's connections by name.
 	List(ctx context.Context, org grn.GRN) ([]Record, error)
 	// Get answers one connection and what it keeps sealed, or
 	// ErrNotFound.
 	Get(ctx context.Context, org grn.GRN, name string) (Record, Sealed, error)
-	// Delete removes the connection and records who did, or answers
-	// ErrNotFound.
-	Delete(ctx context.Context, org grn.GRN, name string, actor grn.GRN) error
+	// Delete removes the connection, records who did and answers what is
+	// left to revoke, or answers ErrNotFound.
+	Delete(ctx context.Context, org grn.GRN, name string, actor grn.GRN) (Taken, error)
+	// WhileUnbound runs do where no connection is of the Slack workspace,
+	// and lets none be bound to it until do has ended.
+	WhileUnbound(ctx context.Context, workspace string, do func(ctx context.Context) error) error
+	// EndInstallation ends r, of a Slack workspace, as garam's own act,
+	// where r is the last installation there.
+	EndInstallation(ctx context.Context, r Record) error
 	// SetAllowList replaces the connection's allow list, records who
 	// did, and answers the connection; ErrNotFound where there is none
 	// and ErrAllowList where a bot is not the organization's.
@@ -192,6 +272,22 @@ type Store interface {
 	// whether a live declaration places the bot declared as botID on
 	// it, or operator.ErrClientInvalid where the record is gone.
 	Placement(ctx context.Context, cluster grn.GRN, botID string) (grn.GRN, bool, error)
+	// ToolList answers the connection's tools as last read, zero where
+	// none were.
+	ToolList(ctx context.Context, org grn.GRN, name string) (ToolList, error)
+	// ClaimToolRead takes the reading of the connection's tools for this
+	// replica at now, and answers false where they were read at since or
+	// later, or another claimed them after claimedBefore.
+	ClaimToolRead(ctx context.Context, org grn.GRN, name string, since, claimedBefore, now time.Time) (bool, error)
+	// PutToolList keeps the list read of the connection as connected for
+	// the number'th time, and drops it where it was connected again.
+	PutToolList(ctx context.Context, org grn.GRN, name string, number int, list ToolList) error
+	// ReleaseToolRead moves the claim taken at claimed to to, so another
+	// may claim the reading sooner; a claim taken since stays.
+	ReleaseToolRead(ctx context.Context, org grn.GRN, name string, claimed, to time.Time) error
+	// Forms answers each provider there are connections of, and how they
+	// were made.
+	Forms(ctx context.Context) ([]Form, error)
 	// RecordIssue keeps what one issuance came to, with no token.
 	RecordIssue(ctx context.Context, e IssueEvent) error
 }
@@ -229,4 +325,12 @@ func CheckName(name string) error {
 		return ErrName
 	}
 	return nil
+}
+
+// Form is how connections of a provider were made: whether garam uses
+// their token itself, and whether they are of its Slack app.
+type Form struct {
+	Provider string
+	Called   bool
+	SlackApp bool
 }

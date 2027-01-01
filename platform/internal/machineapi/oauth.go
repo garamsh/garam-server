@@ -12,6 +12,7 @@ import (
 	machinegen "github.com/garamsh/garam-server/platform/api/machine"
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/machine"
@@ -313,9 +314,10 @@ func writeOAuthError(w http.ResponseWriter, err error) {
 		w.Header().Set("WWW-Authenticate", `DPoP error="invalid_token"`)
 		status, body.Error = http.StatusUnauthorized, machinegen.InvalidToken
 	case errors.Is(err, bot.ErrBotNotPlaced), errors.Is(err, bot.ErrNotHosting),
-		errors.Is(err, identity.ErrBotSwitchedOff):
+		errors.Is(err, identity.ErrBotSwitchedOff), errors.Is(err, botrun.ErrOver), errors.Is(err, botrun.ErrNone):
 		// RFC 8693 §2.2.2: a subject unacceptable by policy is
-		// invalid_request, a switched-off bot's included.
+		// invalid_request, a switched-off bot's and one whose run is
+		// over included.
 		status, body.Error = http.StatusBadRequest, machinegen.InvalidRequest
 	case errors.Is(err, dpop.ErrNonceRequired):
 		// RFC 9449 §8: the client retries with the DPoP-Nonce answered
@@ -329,7 +331,8 @@ func writeOAuthError(w http.ResponseWriter, err error) {
 	// assertion's (RFC 8693 §2.2.2).
 	case errors.Is(err, bot.ErrBotTokenInvalid), errors.Is(err, bot.ErrSubjectTokenRefused):
 		status, body.Error = http.StatusBadRequest, machinegen.InvalidRequest
-	case errors.Is(err, bot.ErrAudienceRefused), errors.Is(err, bot.ErrServiceAudienceRefused):
+	case errors.Is(err, bot.ErrAudienceRefused), errors.Is(err, bot.ErrServiceAudienceRefused),
+		errors.Is(err, identity.ErrInvalidTarget):
 		status, body.Error = http.StatusBadRequest, machinegen.InvalidTarget
 	case errors.Is(err, bot.ErrScopeUndefined), errors.Is(err, bot.ErrScopeRefused):
 		status, body.Error = http.StatusBadRequest, machinegen.InvalidScope

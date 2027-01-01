@@ -21,7 +21,6 @@ import (
 	connectiondb "github.com/garamsh/garam-server/platform/internal/connection/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
@@ -114,6 +113,7 @@ func TestConnection_IssuesOnlyForABotPlacedOnTheAskingRecordAndRecordsEachAnswer
 	_, err := s.service.SetAllowList(ctx, s.acme, "tracker",
 		connection.AllowList{Bots: []grn.GRN{allowed, elsewhere}}, s.ada)
 	require.NoError(t, err, "an allow list names a bot a declaration holds")
+	s.give(t, "tracker", allowed, elsewhere)
 
 	connector, err := apppg.New(s.pool).GetApp(ctx, grn.New(grn.RootOwner, app.AppType, connectorSlug))
 	require.NoError(t, err)
@@ -228,6 +228,9 @@ func TestConnection_ATokenItsProviderNamedNoExpiryForIsHandedOutForMinutes(t *te
 		require.NoError(t, err)
 	}
 
+	for _, name := range []string{"expiring", "unexpiring"} {
+		s.give(t, name, ask(name).Bot)
+	}
 	expiring, err := s.service.Issue(ctx, ask("expiring"))
 	require.NoError(t, err)
 	assert.WithinDuration(t, s.now.Add(time.Hour), expiring.ExpiresAt, time.Second, "the provider's expiry")
@@ -321,6 +324,7 @@ func TestConnection_AnAllowListNamesABotARecordOrALiveDeclarationHolds(t *testin
 
 	ask := connection.Issuance{Cluster: cluster, Bot: declared, Connection: "tracker", Principal: declared.String(),
 		Sandbox: connection.Sandbox{Namespace: "garam-workspaces", Name: "ws", UID: "uid"}}
+	s.give(t, "tracker", declared)
 	_, err = s.service.Issue(ctx, ask)
 	require.NoError(t, err, "the named declared bot is issued")
 
@@ -343,7 +347,7 @@ func TestConnection_ARegisteredBotsPCIsIssuedForTheBotTheAllowListNames(t *testi
 	s := newConnectionStack(t)
 	owner := grnOf("user", "connpc-owner")
 	require.NoError(t, userpg.New(s.pool).Create(ctx, user.New(owner, "Ada")))
-	require.NoError(t, orgpg.New(s.pool).AddMember(ctx, org.NewMembership(s.acme, owner, org.RoleMember)))
+	require.NoError(t, orgsOn(s.pool).AddMember(ctx, org.NewMembership(s.acme, owner, org.RoleMember)))
 	regs := registrationpg.New(s.pool, keySpace(t, s.pool))
 	register := func() grn.GRN {
 		b, err := regs.Request(ctx, s.acme, owner, offer)
@@ -356,6 +360,7 @@ func TestConnection_ARegisteredBotsPCIsIssuedForTheBotTheAllowListNames(t *testi
 	s.connect(t, "tracker", "tracker")
 	_, err := s.service.SetAllowList(ctx, s.acme, "tracker", connection.AllowList{Bots: []grn.GRN{registered}}, s.ada)
 	require.NoError(t, err, "an allow list names an active registered bot")
+	s.give(t, "tracker", registered)
 
 	token, err := s.service.IssueRegistered(ctx, s.acme, registered, "tracker")
 	require.NoError(t, err)

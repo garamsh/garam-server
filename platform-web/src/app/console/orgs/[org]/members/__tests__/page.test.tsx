@@ -25,7 +25,7 @@ vi.mock("next/navigation", () => ({
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
   usePathname: () => "/console/orgs/acme/members",
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(window.location.search),
   useRouter: () => ({ push: route.push, refresh: () => {} }),
 }));
 
@@ -75,7 +75,7 @@ function refuse(path: string) {
 
 /** The names of the members listed, in order. */
 function names(): string[] {
-  const list = screen.getByRole("group", { name: "Members" });
+  const list = screen.getByRole("table", { name: "Members" });
   return [...list.querySelectorAll("[data-name]")].map(
     (name) => name.textContent ?? "",
   );
@@ -83,9 +83,7 @@ function names(): string[] {
 
 /** The row that says `text`. */
 function rowOf(text: string) {
-  const row = screen
-    .getByText(text)
-    .closest<HTMLElement>('[data-slot="settings-row"]');
+  const row = screen.getByText(text).closest<HTMLElement>("tr");
   if (!row) throw new Error(`no row says ${text}`);
   return row;
 }
@@ -161,29 +159,53 @@ describe("members", () => {
     expect(names()).toEqual(["Alice"]);
   });
 
-  it("keeps inviting on the page, inactive with its reason, where the server denies it", async () => {
+  it("keeps adding on the page, inactive with its reason, where the server denies both kinds", async () => {
     server.use(
       answerPermissionChecks((action) =>
-        action === "iam:org.invite" ? "deny" : "allow",
+        action === "iam:org.invitation-manage" || action === "iam:bot.create"
+          ? "deny"
+          : "allow",
       ),
     );
 
     await renderPeople();
 
-    const invite = screen.getByRole("button", { name: "Invite a member" });
-    expect(invite).toHaveAttribute("aria-disabled", "true");
-    expect(invite).toHaveAccessibleDescription(
+    const add = screen.getByRole("button", { name: "Add member" });
+    expect(add).toHaveAttribute("aria-disabled", "true");
+    expect(add).toHaveAccessibleDescription(
       "No policy lets you invite members.",
     );
   });
 
-  it("offers inviting as a working button where the server allows it", async () => {
+  it("links to the add member page where the server allows it", async () => {
     // The control for the case above.
     await renderPeople();
 
-    expect(
-      screen.getByRole("button", { name: "Invite a member" }),
-    ).not.toHaveAttribute("aria-disabled");
+    expect(screen.getByRole("link", { name: "Add member" })).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/members/add",
+    );
+  });
+
+  it("opens on the bot's side for one who may make a bot and not invite", async () => {
+    server.use(
+      answerPermissionChecks((action) =>
+        action === "iam:org.invitation-manage" ? "deny" : "allow",
+      ),
+    );
+
+    await renderPeople();
+
+    expect(screen.getByRole("link", { name: "Add member" })).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/members/add?kind=bot",
+    );
+  });
+
+  it("sends an address asking to invite on to the add member page", async () => {
+    await expect(renderPeople({ invite: "" })).rejects.toThrow(
+      "NEXT_REDIRECT:/console/orgs/acme/members/add",
+    );
   });
 
   it("says who is suspended and offers Resume", async () => {
@@ -206,11 +228,43 @@ describe("members", () => {
     await renderPeople();
 
     await user.type(
-      screen.getByRole("searchbox", { name: "Find by name" }),
+      screen.getByRole("searchbox", { name: "Find members" }),
       "bo",
     );
 
     expect(names()).toEqual(["Bob"]);
+  });
+
+  it("lists those suspended alone where the address asks for them", async () => {
+    server.use(withBob({ suspendedAt: "2026-02-03T03:04:05Z" }));
+
+    await renderPeople({ status: "suspended" });
+
+    expect(names()).toEqual(["Bob"]);
+  });
+
+  it("shows fifty members a page and steps to the rest", async () => {
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/members`, () =>
+        HttpResponse.json([
+          aliceMembership,
+          ...Array.from({ length: 50 }, (_, n) => ({
+            userGrn: `grn:root/iam/user/u${n}`,
+            nickname: `User ${n}`,
+            role: "member",
+            since: "2026-01-03T03:04:05Z",
+          })),
+        ]),
+      ),
+    );
+    const user = userEvent.setup();
+    await renderPeople();
+    expect(names()).toHaveLength(50);
+
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+
+    expect(names()).toHaveLength(1);
+    expect(screen.getByText("51–51 of 51")).toBeInTheDocument();
   });
 
   describe("pending invitations", () => {
@@ -232,7 +286,7 @@ describe("members", () => {
         }),
       );
 
-    const TITLE = "Invitation as an admin";
+    const TITLE = "Admin";
     const cancel = async (user: ReturnType<typeof userEvent.setup>) =>
       user.click(
         screen.getByRole("button", { name: /^Cancel the invitation sent/ }),
@@ -252,9 +306,9 @@ describe("members", () => {
       );
       const user = userEvent.setup();
 
-      await renderPeople();
+      await renderPeople({ tab: "invitations" });
 
-      expect(rowOf(TITLE)).toHaveTextContent(/Sent by Alice/);
+      expect(rowOf(TITLE)).toHaveTextContent("Alice");
       await cancel(user);
 
       // No dialog asks first; the row is gone and the toast offers Undo.
@@ -287,7 +341,7 @@ describe("members", () => {
         ),
       );
       const user = userEvent.setup();
-      await renderPeople();
+      await renderPeople({ tab: "invitations" });
       await cancel(user);
 
       await user.click(screen.getByRole("button", { name: "Undo" }));
@@ -300,22 +354,22 @@ describe("members", () => {
     it("says an inviter who left is a former member", async () => {
       server.use(pendingOne("grn:root/iam/user/gone"));
 
-      await renderPeople();
+      await renderPeople({ tab: "invitations" });
 
-      expect(rowOf(TITLE)).toHaveTextContent("Sent by Former member");
+      expect(rowOf(TITLE)).toHaveTextContent("Former member");
     });
 
-    it("shows no such part with none pending", async () => {
-      await renderPeople();
+    it("says so with none pending", async () => {
+      await renderPeople({ tab: "invitations" });
 
-      expect(screen.queryByText("Waiting invitations")).not.toBeInTheDocument();
+      expect(screen.getByText("No invitation is waiting.")).toBeInTheDocument();
     });
 
     it("does not read them for a caller the server denies inviting", async () => {
       let read = false;
       server.use(
         answerPermissionChecks((action) =>
-          action === "iam:org.invite" ? "deny" : "allow",
+          action === "iam:org.invitation-manage" ? "deny" : "allow",
         ),
         http.get(`${API_URL}/v1/orgs/acme/invitations`, () => {
           read = true;
@@ -326,7 +380,9 @@ describe("members", () => {
       await renderPeople();
 
       expect(read).toBe(false);
-      expect(screen.queryByText("Waiting invitations")).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("link", { name: /^Invitations/ }),
+      ).not.toBeInTheDocument();
     });
 
     it("says a list garam never answered, rather than leaving it out", async () => {
@@ -336,7 +392,7 @@ describe("members", () => {
         ),
       );
 
-      await renderPeople();
+      await renderPeople({ tab: "invitations" });
 
       expect(screen.getByRole("alert").textContent).toMatch(
         // Presence: the banner's sentence wraps the subject.
@@ -347,7 +403,7 @@ describe("members", () => {
     it("says a refused list, where the check let the read through", async () => {
       server.use(refuse("invitations"));
 
-      await renderPeople();
+      await renderPeople({ tab: "invitations" });
 
       expect(
         screen.getByText(

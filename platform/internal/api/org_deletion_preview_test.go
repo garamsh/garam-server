@@ -18,7 +18,7 @@ import (
 
 // The preview answers what deleting the organization would take. Each
 // kind is given a different number of rows, so a field wired to the
-// wrong count fails here rather than reading plausibly: nine integers
+// wrong count fails here rather than reading plausibly: integers
 // of the same type are exactly what a mix-up hides in.
 func TestGetOrgDeletionPreview_CountsEachKind(t *testing.T) {
 	f := newFixture(t)
@@ -56,6 +56,9 @@ func TestGetOrgDeletionPreview_CountsEachKind(t *testing.T) {
 		registerOperator(t, f, slug, id)
 	}
 
+	// 9 installed apps, 10 instances.
+	f.orgs.installations, f.orgs.instances = 9, 10
+
 	// 8 policies. The policy service owns them and the relay returns the
 	// whole list.
 	relay := &storedPolicies{listed: make([]policyrelay.Policy, 8)}
@@ -73,6 +76,8 @@ func TestGetOrgDeletionPreview_CountsEachKind(t *testing.T) {
 	assert.Equal(t, 8, body.Counts.Policies)
 	assert.Equal(t, 4, body.Counts.Bots)
 	assert.Equal(t, 6, body.Counts.Operators)
+	assert.Equal(t, 9, *body.Counts.Installations)
+	assert.Equal(t, 10, *body.Counts.Instances)
 }
 
 // deletionShown is the preview the caller is answered.

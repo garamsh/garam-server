@@ -17,7 +17,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam/lib/errorx"
 )
 
@@ -65,7 +64,7 @@ func TestPaging_NewestFirstListsCrossOneInstantByTheirID(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	acme := orgRootGRN("acme")
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(acme, "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(acme, "acme")))
 	instant := time.Now().UTC().Add(-time.Hour).Truncate(time.Microsecond)
 
 	t.Run("send events", func(t *testing.T) {

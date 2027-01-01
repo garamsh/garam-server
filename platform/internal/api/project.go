@@ -14,7 +14,7 @@ import (
 
 // CreateProject creates a project in the org. Requires the admin role.
 func (s *Server) CreateProject(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -40,6 +40,17 @@ func (s *Server) CreateProject(w http.ResponseWriter, r *http.Request, orgSlug a
 	if err != nil {
 		writeError(w, err)
 		return
+	}
+	if len(roles) > 0 {
+		if err := s.authorizeBeside(r, orgGRN(orgSlug), orgGRN(orgSlug), u,
+			org.ActionProjectGrant, org.ActionProjectCreate); err != nil {
+			writeError(w, err)
+			return
+		}
+		if err := s.authorizeRoles(r, orgGRN(orgSlug), u, roles...); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	id, err := randomHex(8)
 	if err != nil {
@@ -117,7 +128,7 @@ func (s *Server) GetProject(w http.ResponseWriter, r *http.Request, orgSlug apig
 
 // UpdateProject renames a project. Requires the admin role.
 func (s *Server) UpdateProject(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, projectSlug apigen.ProjectSlug) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r, projectGRN(orgSlug, projectSlug))
 	if err != nil {
 		writeError(w, err)
 		return
@@ -146,6 +157,17 @@ func (s *Server) UpdateProject(w http.ResponseWriter, r *http.Request, orgSlug a
 		writeError(w, err)
 		return
 	}
+	if body.Roles != nil {
+		if err := s.authorizeBeside(r, orgGRN(orgSlug), projectGRN(orgSlug, projectSlug), u,
+			org.ActionProjectGrant, org.ActionProjectUpdate); err != nil {
+			writeError(w, err)
+			return
+		}
+		if err := s.authorizeRoles(r, orgGRN(orgSlug), u, roles...); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
 	p, err := s.orgs.UpdateProject(r.Context(), projectGRN(orgSlug, projectSlug), org.ProjectPatch{Name: body.Name, Roles: roles})
 	if err != nil {
 		writeError(w, err)
@@ -165,12 +187,16 @@ func (s *Server) UpdateProject(w http.ResponseWriter, r *http.Request, orgSlug a
 
 // DeleteProject removes a project. Requires the admin role.
 func (s *Server) DeleteProject(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, projectSlug apigen.ProjectSlug) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r, projectGRN(orgSlug, projectSlug))
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	if err := s.authorizeOn(r, orgGRN(orgSlug), projectGRN(orgSlug, projectSlug), u, org.ActionProjectDelete); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.keepsGuardrails(r, orgSlug, u, policyfeed.Membership{In: projectOf(projectGRN(orgSlug, projectSlug))}); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -215,7 +241,7 @@ func (s *Server) ListProjectMembers(w http.ResponseWriter, r *http.Request, orgS
 // AddProjectMember adds a member to a project. Requires the admin
 // role.
 func (s *Server) AddProjectMember(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, projectSlug apigen.ProjectSlug) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r, projectGRN(orgSlug, projectSlug))
 	if err != nil {
 		writeError(w, err)
 		return
@@ -234,6 +260,20 @@ func (s *Server) AddProjectMember(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
+	if err := s.restsOn(r, member); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.authorizePlace(r, orgGRN(orgSlug), u, projectGRN(orgSlug, projectSlug)); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.keepsGuardrails(r, orgSlug, u, policyfeed.Membership{
+		In: projectOf(projectGRN(orgSlug, projectSlug)), Member: member.String(), Adds: true,
+	}); err != nil {
+		writeError(w, err)
+		return
+	}
 	if err := s.orgs.AddProjectMember(r.Context(), projectGRN(orgSlug, projectSlug), member); err != nil {
 		writeError(w, err)
 		return
@@ -248,7 +288,7 @@ func (s *Server) AddProjectMember(w http.ResponseWriter, r *http.Request, orgSlu
 // RemoveProjectMember removes a member from a project. Requires the
 // admin role.
 func (s *Server) RemoveProjectMember(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, projectSlug apigen.ProjectSlug, memberGRN apigen.MemberGrn) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r, projectGRN(orgSlug, projectSlug))
 	if err != nil {
 		writeError(w, err)
 		return
@@ -259,6 +299,10 @@ func (s *Server) RemoveProjectMember(w http.ResponseWriter, r *http.Request, org
 	}
 	member, err := grn.Parse(memberGRN)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.keepsGuardrails(r, orgSlug, u, policyfeed.Membership{In: projectOf(projectGRN(orgSlug, projectSlug)), Member: member.String()}); err != nil {
 		writeError(w, err)
 		return
 	}

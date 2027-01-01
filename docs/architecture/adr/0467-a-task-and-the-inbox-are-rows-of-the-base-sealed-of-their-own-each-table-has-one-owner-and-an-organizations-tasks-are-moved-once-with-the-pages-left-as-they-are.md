@@ -9,7 +9,15 @@
 > [ADR-0475](./0475-a-bots-run-is-a-row-garam-makes-that-says-who-asked-and-whether-outside-words-are-in-it-and-one-rule-over-the-inbox-starts-a-clusters-bot.md)
 > (a message to a bot has a row);
 > the tables of a bot's email are of the base by
-> [ADR-0476](./0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md)
+> [ADR-0476](./0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md);
+> decision 1 amended by
+> [ADR-0479](./0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)
+> (the list says what a company's data has of each table);
+> decision 16 is amended by
+> [ADR-0492](./0492-the-errands-read-and-let-rows-lose-their-two-foreign-keys-with-the-tasks-errands-and-triggers-hold-what-the-keys-held.md)
+> (the migration in which two foreign keys go)
+> Decisions 17 to 21 are superseded by
+> [ADR-0499](./0499-no-task-of-before-is-moved-and-every-organization-is-marked-moved.md)
 > Date: 2026-12-28
 
 garam's ADR-0475 says what a task, a question, the Inbox and a service
@@ -542,3 +550,10 @@ with the old tables ([messaging.md](../messaging.md) §A bot's cards).
 - Events are set aside, or the oldest that waits is older than a minute.
 - The base has to end a service's erasing itself.
 - The heads opened for the menu's number show in the time of a request.
+
+## Errata
+
+- **2027-01-01, decision 12.** The list of moves that make a row, "a
+  task given, a question, an answer, a return and a finish", was wrong
+  when written: it left out reopening. A reopened task goes back to its
+  assignee as a task given does, and the assignee has a row of it.

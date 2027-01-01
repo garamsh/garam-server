@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/garamsh/garam/lib/errorx"
 )
@@ -28,6 +29,12 @@ type tokens struct {
 	ExpiresIn    int64  `json:"expires_in"`
 	RefreshToken string `json:"refresh_token"`
 	Scope        string `json:"scope"`
+	// Issuer is who answered, where the answer says (RFC 9207).
+	Issuer string `json:"iss"`
+	// account is what the answer's member Provider.AccountField names.
+	account string
+	// workspace is where garam's Slack app was installed.
+	workspace *Workspace
 }
 
 // client is the client garam calls a provider's endpoints as.
@@ -48,6 +55,9 @@ func pkceChallenge(verifier string) string {
 
 // authorizationURL is where the person signs in to the provider.
 func authorizationURL(p Provider, c client, redirect, state, verifier string, scopes []string) (string, error) {
+	if p.SlackApp != nil {
+		return slackAuthorizationURL(p, c, redirect, state, scopes)
+	}
 	u, err := url.Parse(p.Authorization)
 	if err != nil {
 		return "", errorx.Wrap(err, "the provider's authorization endpoint", errorx.KindInternal)
@@ -59,11 +69,50 @@ func authorizationURL(p Provider, c client, redirect, state, verifier string, sc
 	q.Set("state", state)
 	q.Set("code_challenge", pkceChallenge(verifier))
 	q.Set("code_challenge_method", "S256")
+	if resource := resourceOf(p); resource != "" {
+		q.Set("resource", resource)
+	}
 	if len(scopes) > 0 {
 		q.Set("scope", strings.Join(scopes, " "))
 	}
 	u.RawQuery = q.Encode()
 	return u.String(), nil
+}
+
+// resourceOf is the resource p's token is for, empty where it names
+// none.
+func resourceOf(p Provider) string {
+	if p.MCP == nil {
+		return ""
+	}
+	return p.MCP.Resource
+}
+
+// maxAccount bounds the name of the account a service answered.
+const maxAccount = 256
+
+// accountOf is the text at the dotted path field of answer, and empty
+// where there is none that a screen can show.
+func accountOf(answer []byte, field string) string {
+	if field == "" {
+		return ""
+	}
+	var at any
+	if json.Unmarshal(answer, &at) != nil {
+		return ""
+	}
+	for member := range strings.SplitSeq(field, ".") {
+		object, ok := at.(map[string]any)
+		if !ok {
+			return ""
+		}
+		at = object[member]
+	}
+	account, ok := at.(string)
+	if !ok || len(account) > maxAccount || strings.ContainsFunc(account, func(r rune) bool { return !unicode.IsPrint(r) }) {
+		return ""
+	}
+	return account
 }
 
 // register registers a client for one connection at the provider's RFC
@@ -98,6 +147,9 @@ func (o oauth) register(ctx context.Context, p Provider, redirect string) (clien
 
 // exchange trades an authorization code for tokens.
 func (o oauth) exchange(ctx context.Context, p Provider, c client, redirect, code, verifier string) (tokens, error) {
+	if p.SlackApp != nil {
+		return o.slackExchange(ctx, p, c, redirect, code)
+	}
 	form := url.Values{"grant_type": {"authorization_code"}, "code": {code},
 		"redirect_uri": {redirect}, "code_verifier": {verifier}}
 	return o.token(ctx, p, c, form)
@@ -115,6 +167,9 @@ func (o oauth) token(ctx context.Context, p Provider, c client, form url.Values)
 	if c.secret == "" {
 		form.Set("client_id", c.id)
 	}
+	if resource := resourceOf(p); resource != "" {
+		form.Set("resource", resource)
+	}
 	status, answer, err := o.post(ctx, p.Token, "application/x-www-form-urlencoded", strings.NewReader(form.Encode()), c)
 	if err != nil {
 		return tokens{}, err
@@ -126,15 +181,24 @@ func (o oauth) token(ctx context.Context, p Provider, c client, form url.Values)
 		return tokens{}, ErrProviderUnavailable
 	}
 	var t tokens
-	if json.Unmarshal(answer, &t) != nil || t.AccessToken == "" {
+	if json.Unmarshal(answer, &t) != nil || t.AccessToken == "" || !issuedBy(p, t.Issuer) {
 		return tokens{}, ErrProviderUnavailable
 	}
+	t.account = accountOf(answer, p.AccountField)
 	return t, nil
+}
+
+// issuedBy reports whether iss, where an answer carries one, is p's.
+func issuedBy(p Provider, iss string) bool {
+	return iss == "" || p.Issuer == "" || iss == p.Issuer
 }
 
 // revoke asks the provider to revoke token (RFC 7009); its answer is
 // not read, since a revocation that fails keeps nothing.
 func (o oauth) revoke(ctx context.Context, p Provider, c client, token, hint string) error {
+	if p.SlackApp != nil {
+		return o.slackRevoke(ctx, p, token)
+	}
 	form := url.Values{"token": {token}, "token_type_hint": {hint}}
 	if c.secret == "" {
 		form.Set("client_id", c.id)
@@ -165,7 +229,11 @@ func (o oauth) post(ctx context.Context, endpoint, contentType string, body io.R
 	if c.secret != "" {
 		req.SetBasicAuth(url.QueryEscape(c.id), url.QueryEscape(c.secret))
 	}
-	resp, err := o.hc.Do(req)
+	// No redirect is followed: a token's exchange sends its body to the
+	// endpoint the deployment named and nowhere else.
+	hc := *o.hc
+	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := hc.Do(req)
 	if err != nil {
 		return 0, nil, ErrProviderUnavailable
 	}

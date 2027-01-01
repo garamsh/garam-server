@@ -1,6 +1,21 @@
 # ADR 0473: The managing routes take a bot's token as a session, who gives a right is asked for it with its owner under one lock, and one list answers the access log from both databases
 
-> Status: accepted, not built; garam-server's part of garam's ADR-0480;
+> Status: accepted, built in part: of decision 3 that what is the owner's
+> is asked with the permits left out, of decision 4 the evidence of a
+> role a team or project is given, of a place in one and of a skill's
+> text and switch, of a permit that names a place and of a machine's
+> identity, of decisions 2, 6 and 17 the policy
+> service's one transaction and its asking the writer, the bot and who
+> asked, of decision 5 the policy service's deactivation, deletion, new
+> version and rollback, the membership changes but a team's move and the
+> purge, of decision 7 the number a relayed write names, the
+> service's answer that it is behind and the platform's side, for
+> members, teams, projects, invitations, clusters' declarations, bots'
+> switches, connections, the trusted signers, apps, installations,
+> instances, operators, seats, registered bots and skills, of decision 8
+> the table of kept secrets and its two routes, which nothing keeps a
+> secret in yet, of decisions 9 and 11 to 16 the access log, and
+> decision 18; garam-server's part of garam's ADR-0480;
 > supersedes
 > [ADR-0471](./0471-a-bots-read-of-its-organization-is-a-row-for-one-message-that-its-token-names-and-opens-two-reads-of-names-roles-and-teams.md)
 > whole; amends
@@ -162,6 +177,21 @@ Read at `a705e2592a76d4613011948afcb5dc3f10b69957`.
    | a `permit`, and what writes one | `iam:permit.write` |
    | a skill's text or its switch | `iam:org.update`, beside `iam:bot.configure` |
 
+   - **What a permit gives on everything inside an entity** is asked
+     whether the giver may do it there by role, with permits left out:
+     a role reaches all below where a permit of the giver may hold the
+     entity alone. It cannot be told to be held where a role does not
+     reach each thing below, as with a page, a task, a channel, a
+     mailbox or another's bot, or where an active guardrail that is not
+     on everybody may be on the giver or who asked. One request asks at
+     most a thousand such questions, each once, and above that they
+     cannot be told either.
+   - A permit that names the team or project as a resource alone, with
+     no condition reading the principal, gives a member nothing and is
+     not counted. The refusal of a place for a permit carries
+     `place.permit_named`.
+   - Resuming a suspended member gives back the places they had and
+     asks nothing of this table.
    - What names a team is read from the policy service in the same
      question, active policies alone. What the platform writes itself
      for a page's shares (`doc-`) is not counted: a page is shared by
@@ -169,9 +199,12 @@ Read at `a705e2592a76d4613011948afcb5dc3f10b69957`.
    - **The two rows on permits ask by the policies as they are**, a
      permit the giver holds among them, and for each action and scope of
      the permit. The rest of the table asks by role alone. An action no
-     role gives a person or a bot, as `iam:bot.host` and
-     `iam:bot.activate`, is asked as the administrator's role
-     (`iam:org.update`), so that who runs machines today goes on.
+     role gives a person who names no bot (`iam:bot.host`,
+     `iam:bot.activate`, `iam:bot.watch`, `iam:bot.pc-host`,
+     `iam:bot.tool-call`, `iam:bot.site-reach`, `iam:bot.secret-use`,
+     `iam:message.send`) is asked as the administrator's role
+     (`iam:org.update`), so that who runs machines and places bots today
+     goes on.
    - **An app's key is judged by what the app holds here.** What another
      organization gave the app it gave to whoever looks after the app,
      and no one here can be asked for it.
@@ -698,3 +731,42 @@ before a cluster's bot has one.
 - Rules written since the division name the old actions, so that nobody
   gives the parts.
 - `bot.no_asker` is answered to work that a person did ask for.
+
+## Errata
+
+- 2026-12-28 — §Decision 11 says an opening is the chat or mailbox of a
+  member's bot opened by its owner. `registered_bot_access_traces`
+  holds openings by the owner and by a personal bot of the owner, and
+  does not keep which bot. A line of a bot's opening says that a bot
+  opened it, without a GRN, with the owner.
+- 2026-12-28 — §Decision 12 says which names are answered and does not
+  say it of a thing that is gone, of which no one can be asked, or of
+  the names inside `before`, `after`, a place, a member and `undoes`.
+  The same rule holds of all of them: a name is answered, and found by
+  `q`, only where the reader may read the thing, and a thing that is
+  gone is named only to a reader who may read every thing of its kind
+  in the organization.
+- 2027-01-01 — §Decision 9 says a rule's write the platform makes as
+  part of a change is marked, and §Decision 15 that it is left out by
+  its mark. The mark is the change's own number, the ID of its row of
+  `org_changes`, and the record answers it, so a write whose change was
+  never recorded can be found. A purge keeps it on the removals of
+  rules under a reserved identifier alone: the removal of a rule a
+  person wrote keeps its line.
+- 2027-01-01 — §Decision 15 names an index of the actor. No read of
+  `ListAccess` uses one, its conditions on who being met by any of
+  three columns, so there is none.
+- 2027-01-01 — §Decision 13 counts garam's own upkeep among what nobody
+  of the organization caused. Of the policy service's records that is
+  an operator's question alone: a write with no writer and no reserved
+  identifier is an ordinary line.
+- 2027-01-01 — §Decision 9 has the platform draw the number first and
+  write it to the policy service and to its own row. Where the row is a
+  table's trigger's, the server hands the drawn number to the trigger,
+  which writes the row under it (`000260_org_change_number.up.sql`). A
+  write that follows no row of its own keeps its line: an install's
+  purge of an earlier incarnation's permits, and a role told to the
+  policy service after its request ended. So does a write in an
+  organization the row is not of. An uninstall that stops after its
+  purge still writes its row, which does not say that it stopped, the
+  contract having no field for that.

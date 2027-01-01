@@ -16,7 +16,7 @@ test.describe("console navigation prefetch", () => {
     });
 
     await page.goto(`${base}/settings`);
-    const sections = page.getByRole("navigation", { name: "garam console" });
+    const sections = page.getByRole("navigation", { name: "Console" });
     await expect(
       sections.getByRole("link", { name: "Permissions", exact: true }),
     ).toBeVisible();
@@ -36,31 +36,5 @@ test.describe("console navigation prefetch", () => {
     expect(prefetched, "a section nobody pointed at is not").not.toContain(
       `${base}/audit`,
     );
-  });
-
-  // React holds what replaces the Inbox's loading shape (ADR-0442) for
-  // 300 ms, by which time the menu's number has read the tasks: the
-  // list opens on that read.
-  test("opens the Inbox on the read the menu's number makes", async ({
-    page,
-    signedIn,
-  }) => {
-    await page.goto(`/console/orgs/${signedIn.orgSlug}/teams`);
-    await page.waitForLoadState("networkidle");
-    const read: string[] = [];
-    page.on("request", (request) => {
-      const { pathname } = new URL(request.url());
-      if (pathname.endsWith("/reads/cowork/listMyTasks")) read.push(pathname);
-    });
-
-    // The notices are the Inbox's own read, sent after its tasks.
-    const listed = page.waitForRequest(/\/reads\/cowork\/listMyNotices/);
-    // Not pointed at first, so nothing of the route is held yet.
-    await page
-      .locator('a[href^="/console/inbox"]:visible')
-      .dispatchEvent("click");
-    await listed;
-
-    expect(read).toHaveLength(1);
   });
 });

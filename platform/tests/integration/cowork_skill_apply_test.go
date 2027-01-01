@@ -165,7 +165,7 @@ func TestOrgSkills_ApplyingCopiesThePageAndALaterEditChangesNothing(t *testing.T
 
 	status, out = h.change("ada", id, map[string]any{"on": false, "seen": 9})
 	require.Equal(t, http.StatusOK, status, "off alone is always taken: %v", out)
-	status, out = h.change("ada", id, map[string]any{"on": false})
+	status, out = h.change("ada", id, map[string]any{"seen": 1, "on": false})
 	require.Equal(t, http.StatusOK, status, out)
 	status, out = h.change("ada", id, map[string]any{"on": true})
 	assert.Equal(t, http.StatusBadRequest, status, "on names what was seen: %v", out)
@@ -227,6 +227,50 @@ func TestOrgSkills_TheTextIsRefusedAtTheApplication(t *testing.T) {
 	at = h.write(id, strings.Repeat("a", skill.MaxBodyBytes))
 	status, out = h.apply("ada", id, at, 0, skillsAll)
 	assert.Equal(t, http.StatusCreated, status, out)
+}
+
+// The log says what a skill's switch was and became, at its
+// application and at each change of it (ADR-0473 decision 9).
+func TestOrgSkills_TheLogSaysHowTheSwitchWas(t *testing.T) {
+	h := newCoworkHTTP(t)
+	id, at := h.written("Refunds", "When money is asked back.\n")
+	status, out := h.apply("ada", id, at, 0, skillsAll)
+	require.Equal(t, http.StatusCreated, status, out)
+	status, out = h.change("ada", id, map[string]any{"seen": 1, "on": false})
+	require.Equal(t, http.StatusOK, status, out)
+
+	var lines []string
+	require.NoError(t, connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), nil).QueryRow(context.Background(), `
+		SELECT array_agg(concat_ws(' ', event, coalesce(before ->> 'on', '-'), after ->> 'on') ORDER BY id)
+		FROM org_changes WHERE item = $1 AND event IN ('skill_applied', 'skill_changed')`, id).Scan(&lines))
+	assert.Equal(t, []string{"skill_applied - true", "skill_changed true false"}, lines)
+}
+
+// A line says which version the skill had and whom it was given to,
+// where the change moved them, so that it can be undone.
+func TestOrgSkills_TheLogSaysTheVersionAndTheTeamsBefore(t *testing.T) {
+	h := newCoworkHTTP(t)
+	id, at := h.written("Refunds", "When money is asked back.\n")
+	status, out := h.apply("ada", id, at, 0, skillsAll)
+	require.Equal(t, http.StatusCreated, status, out)
+	team := h.team("support")
+	status, out = h.apply("ada", id, h.write(id, "And when it is not.\n"), 1, map[string]any{"teams": []string{team}})
+	require.Equal(t, http.StatusCreated, status, out)
+	status, out = h.change("ada", id, map[string]any{"seen": 2, "version": 1})
+	require.Equal(t, http.StatusOK, status, out)
+	status, out = h.change("ada", id, map[string]any{"seen": 1, "on": false})
+	require.Equal(t, http.StatusOK, status, out)
+
+	var lines []string
+	require.NoError(t, connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), nil).QueryRow(context.Background(), `
+		SELECT array_agg(concat_ws(' ', coalesce(before::text, '-'), after::text) ORDER BY id)
+		FROM org_changes WHERE item = $1 AND event IN ('skill_applied', 'skill_changed')`, id).Scan(&lines))
+	assert.Equal(t, []string{
+		`- {"on": true, "version": 1}`,
+		`{"on": true, "teams": [], "toAll": true, "version": 1} {"on": true, "teams": ["` + team + `"], "toAll": false, "version": 2}`,
+		`{"on": true, "version": 2} {"on": true, "version": 1}`,
+		`{"on": true} {"on": false, "version": 1}`,
+	}, lines)
 }
 
 // on makes count skills that are on, and more that are applied to
@@ -463,7 +507,7 @@ func TestOrgSkills_OfAPageTheyDoNotReadAnAdministratorIsToldWhatIsApplied(t *tes
 	assert.Equal(t, http.StatusNotFound, status, out)
 	status, out = h.apply("ada", id, at+1, 1, nil)
 	assert.Equal(t, http.StatusForbidden, status, out)
-	status, out = h.change("ada", id, map[string]any{"on": false})
+	status, out = h.change("ada", id, map[string]any{"seen": 1, "on": false})
 	require.Equal(t, http.StatusOK, status, out)
 	assert.NotContains(t, out, "changed")
 	status, _, out = h.do("ada", http.MethodGet, "/v1/orgs/acme/skills/"+id+"/versions/1", nil)
@@ -654,7 +698,7 @@ func TestMigrationOrgSkills_GoesDownKeepingThePages(t *testing.T) {
 	t.Cleanup(func() { _, _ = m.Close() })
 	// Applied by this release's schema, then gone back to the one that
 	// made the tables.
-	require.NoError(t, m.Migrate(publicSourceMigration))
+	require.NoError(t, m.Up())
 	p := connect(t, databaseURL, nil)
 	acme := orgRootGRN("acme")
 	execSQL(t, p, `INSERT INTO orgs (grn, name, created_at, updated_at) VALUES ($1, 'acme', now(), now())`, acme.String())
@@ -667,12 +711,15 @@ func TestMigrationOrgSkills_GoesDownKeepingThePages(t *testing.T) {
 
 	require.NoError(t, m.Migrate(orgSkillsTablesMigration))
 	require.NoError(t, m.Steps(-1), "down")
-	page, err := store.Node(ctx, acme, made.ID)
-	require.NoError(t, err)
-	assert.Equal(t, "Refunds", page.Title)
+	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM cowork_nodes WHERE id = $1 AND title_sealed IS NOT NULL`, made.ID))
 
 	require.NoError(t, m.Steps(1), "and up again")
 	assert.Zero(t, countRows(t, p, `SELECT count(*) FROM org_skills`))
+	// The store reads the schema of its own release.
+	require.NoError(t, m.Up())
+	page, err := store.Node(ctx, acme, made.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "Refunds", page.Title)
 }
 
 // An organization goes with its skills and the keys they are sealed

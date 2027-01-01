@@ -12,7 +12,6 @@ export const projectsEn = {
   "projects.field.name": "Project name",
   "projects.create.placeholder": "Frontend",
   "projects.create.creating": "Creating…",
-  "projects.page.pageTitle": "Project — garam console",
   "projects.page.title": "Project",
   "projects.page.description": "A project of this organization.",
   "projects.page.subject": "this project",

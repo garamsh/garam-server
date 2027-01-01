@@ -15,6 +15,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam/lib/cowork"
@@ -23,6 +24,7 @@ import (
 )
 
 var _ document.TaskStore = (*Store)(nil)
+var _ orgfence.Pages = (*Store)(nil)
 
 // What the column said of a move, a question and an answer holds.
 type (
@@ -167,6 +169,20 @@ func written(ctx context.Context, q *queries, org grn.GRN, at pgtype.UUID, befor
 	if next.IsTemplate() {
 		return nil, nil
 	}
+	// Nor do those on any page once tasks are rows of their own. The
+	// values the server alone wrote stay as they were, and recordTask
+	// notes a page that says something else of a task than it did.
+	if q.tasksMoved {
+		var was document.Node
+		if before != nil {
+			was = *before
+		}
+		next.Properties = document.KeepServer(was.Properties, next.Properties)
+		if !changedAsATask(was, *next) {
+			return nil, nil
+		}
+		return &document.TaskWrite{Was: document.TaskOf(was), Now: document.TaskOf(*next)}, nil
+	}
 	kept, w, err := document.Written(before, *next, status)
 	if err != nil {
 		return nil, err
@@ -198,6 +214,9 @@ func written(ctx context.Context, q *queries, org grn.GRN, at pgtype.UUID, befor
 // transaction's that wrote the page.
 func recordTask(ctx context.Context, q *queries, org grn.GRN, n document.Node, w *document.TaskWrite) error {
 	if w == nil {
+		return nil
+	}
+	if q.tasksMoved {
 		return nil
 	}
 	pid := mustID(n.ID)
@@ -493,6 +512,9 @@ func (s *Store) Reach(ctx context.Context, org grn.GRN, id string) (string, erro
 func (s *Store) MakeTask(ctx context.Context, org grn.GRN, author string, d document.TaskDraft) (document.Node, error) {
 	var made document.Node
 	err := s.tx(ctx, org, "make a task", func(q *queries) error {
+		if err := q.oldTaskWrite(ctx); err != nil {
+			return err
+		}
 		if err := q.LockMoves(ctx, org.String()); err != nil {
 			return pgxerr.Classify(err, "lock moves", nil, nil)
 		}
@@ -554,6 +576,9 @@ func list(ctx context.Context, q *queries, org grn.GRN, by, id string, listed []
 // MoveTask implements document.TaskStore.
 func (s *Store) MoveTask(ctx context.Context, org grn.GRN, who, id string, step document.TaskStep) error {
 	return s.tx(ctx, org, "move a task", func(q *queries) error {
+		if err := q.oldTaskWrite(ctx); err != nil {
+			return err
+		}
 		if s.under != nil {
 			if err := onItsTask(ctx, q, s.under.Word, id); err != nil {
 				return err
@@ -608,6 +633,9 @@ func askedOn(asked []document.Asked, id string) (document.Asked, error) {
 func (s *Store) AnswerQuestion(ctx context.Context, org grn.GRN, who, id, question string, button *int, words string) (*document.Asked, error) {
 	var stands *document.Asked
 	err := s.tx(ctx, org, "answer a question", func(q *queries) error {
+		if err := q.oldTaskWrite(ctx); err != nil {
+			return err
+		}
 		stands = nil
 		cur, err := lockTask(ctx, q, org, id)
 		if err != nil {
@@ -663,6 +691,9 @@ func (s *Store) OnAnswered(fn Answered) *Store {
 func (s *Store) WithdrawQuestion(ctx context.Context, org grn.GRN, who, id, question string) (*document.Asked, error) {
 	var stands *document.Asked
 	err := s.tx(ctx, org, "take a question back", func(q *queries) error {
+		if err := q.oldTaskWrite(ctx); err != nil {
+			return err
+		}
 		stands = nil
 		cur, err := lockTask(ctx, q, org, id)
 		if err != nil {
@@ -698,6 +729,9 @@ func (s *Store) DeferTask(ctx context.Context, org grn.GRN, who, id string, unti
 		return document.ErrTaskLater
 	}
 	return s.tx(ctx, org, "put a task off", func(q *queries) error {
+		if err := q.oldTaskWrite(ctx); err != nil {
+			return err
+		}
 		cur, err := lockTask(ctx, q, org, id)
 		if err != nil {
 			return err
@@ -847,72 +881,11 @@ func (s *Store) Reaches(ctx context.Context, org grn.GRN, ids []string) (map[str
 	return reaches(ctx, s.reads(), org, ids)
 }
 
-// Naming implements document.TaskStore.
-func (s *Store) Naming(ctx context.Context, org grn.GRN, who []string) ([]document.NamedTask, error) {
-	rows, err := s.reads().OpenTasksPlaced(ctx, db.OpenTasksPlacedParams{OrgGrn: org.String(), Who: who})
-	if err != nil {
-		return nil, pgxerr.Classify(err, "list the tasks that name them", nil, nil)
-	}
-	out := make([]document.NamedTask, len(rows))
-	for i, r := range rows {
-		out[i] = document.NamedTask{Org: org, Page: uuidString(r.ID), MovedAt: r.MovedAt.Time}
-	}
-	return out, nil
-}
-
-// Authors implements document.TaskStore.
-func (s *Store) Authors(ctx context.Context, org grn.GRN, pages []string) (map[string]string, error) {
-	ids := make([]pgtype.UUID, len(pages))
-	for i, page := range pages {
-		ids[i] = mustID(page)
-	}
-	rows, err := s.reads().NodeAuthors(ctx, db.NodeAuthorsParams{OrgGrn: org.String(), Ids: ids})
-	if err != nil {
-		return nil, pgxerr.Classify(err, "read who made pages", nil, nil)
-	}
-	out := make(map[string]string, len(rows))
-	for _, r := range rows {
-		out[uuidString(r.ID)] = r.AuthorGrn
-	}
-	return out, nil
-}
-
-// GivenTo implements document.TaskStore.
-func (s *Store) GivenTo(ctx context.Context, org grn.GRN, who []string, after string, max int) ([]document.GivenTask, error) {
-	from, out := zeroID, []document.GivenTask{}
-	if after != "" {
-		from = mustID(after)
-	}
-	for q := s.reads(); len(who) > 0; {
-		rows, err := q.OpenTasksOf(ctx, db.OpenTasksOfParams{OrgGrn: org.String(), Who: who, After: from, Max: unreadTasks})
-		if err != nil {
-			return nil, pgxerr.Classify(err, "list the tasks given to them", nil, nil)
-		}
-		for _, r := range rows {
-			from = r.ID
-			id := uuidString(r.ID)
-			held, err := q.childProperties(ctx, org, id, r.KeyVersion, r.Properties, r.PropertiesSealed)
-			given := document.GivenTask{Page: id, Assignee: document.Node{Properties: held}.Assignee()}
-			switch {
-			case errorx.IsKind(err, errorx.KindDataLoss):
-				slog.ErrorContext(ctx, "whom the task of a sealed page is given to does not open",
-					slog.String("node", id), slog.String("error", err.Error()))
-				given = document.GivenTask{Page: id, Sealed: true}
-			case err != nil:
-				return nil, err
-			case !slices.Contains(who, given.Assignee):
-				continue
-			}
-			out = append(out, given)
-			if len(out) == max {
-				return out, nil
-			}
-		}
-		if len(rows) < unreadTasks {
-			break
-		}
-	}
-	return out, nil
+// ReachesIn is Reaches in tx, which holds the organization's lock, so
+// that none of the pages is shared or moved until it ends
+// (orgfence.Pages).
+func (s *Store) ReachesIn(ctx context.Context, tx pgx.Tx, org grn.GRN, ids []string) (map[string]string, error) {
+	return reaches(ctx, &queries{Queries: db.New(tx)}, org, ids)
 }
 
 // Moves implements document.TaskStore.
@@ -1041,8 +1014,7 @@ func keepAssignable(ctx context.Context, q *queries, org grn.GRN, cur document.N
 	return withValue(props, string(cowork.PropertyAssignee), cur.Properties), nil
 }
 
-// unreadTasks is how many pages takeInTasks reads the names of at once,
-// and GivenTo the values of.
+// unreadTasks is how many pages takeInTasks reads the names of at once.
 const unreadTasks = 100
 
 // takeInTasks takes the tasks among the pages sealed before the index of

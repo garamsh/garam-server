@@ -15,7 +15,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -90,6 +89,7 @@ func TestBotAccessTokenLockOrder_AnAudiencesDeletionAndAMintSweepingTokensNaming
 	p := indexScanPool(t)
 	bots := botpg.NewExecutionStore(p)
 	audience := registerOperator(t, f.p, scopedGRN("acme", bot.ServiceTypeOperator, "hosted"))
+	emptyHeap(t, f.p, "bot_access_tokens")
 	// Heap order, which a scan for the audience's tokens takes, is late,
 	// park-deletion, early. Issue order, which the mint's sweep takes,
 	// is early, park-mint, late.
@@ -141,6 +141,7 @@ func TestBotAccessTokenLockOrder_AnAudiencesDeletionAndAMintNamingItBothComplete
 	ctx := context.Background()
 	f, _ := newLineageFence(t)
 	audience := registerOperator(t, f.p, scopedGRN("acme", bot.ServiceTypeOperator, "hosted"))
+	emptyHeap(t, f.p, "bot_access_tokens")
 	// a-park comes first in heap order and in token_hash order, so the
 	// deletion reaches it before b-swept either way.
 	for _, row := range []botAccessTokenRow{
@@ -192,7 +193,7 @@ func TestBotAccessTokenLockOrder_AnOrganizationDeletionAndAMintNamingAnAudienceB
 	_, err = parked.Exec(ctx, `SELECT grn FROM operators WHERE grn = $1 FOR UPDATE`, audience.String())
 	require.NoError(t, err)
 	deleted := make(chan error, 1)
-	go func() { deleted <- deleteOrg(ctx, orgpg.New(f.p), orgRootGRN("acme")) }()
+	go func() { deleted <- deleteOrg(ctx, orgsOn(f.p), orgRootGRN("acme")) }()
 	awaitSettled(t, f.p, []pgx.Tx{parked}, 1, returned(deleted))
 	mints := make(chan minted, 1)
 	go func() {

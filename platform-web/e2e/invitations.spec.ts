@@ -97,8 +97,8 @@ test.describe("organization mutations", () => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}/members`);
     await expect(
       page
-        .getByRole("group", { name: "Members" })
-        .locator('[data-slot="settings-row"]')
+        .getByRole("table", { name: "Members" })
+        .locator("tbody tr")
         .filter({ hasText: invitee.nickname }),
     ).toContainText("Member");
 
@@ -304,17 +304,12 @@ test.describe("organization mutations", () => {
  * with the link People shows to send.
  */
 async function createInvitationLink(page: Page, orgSlug: string) {
-  await page.goto(`/console/orgs/${orgSlug}/members`);
+  await page.goto(`/console/orgs/${orgSlug}/members/add`);
   await expectHydrated(page);
-  await page.getByRole("button", { name: "Invite a member" }).click();
-  const dialog = page.getByRole("dialog", { name: "Invite a member" });
-  await dialog.getByRole("combobox", { name: "Role" }).click();
-  await page.getByRole("option", { name: "Member", exact: true }).click();
-  await dialog.getByRole("button", { name: "Create invitation" }).click();
+  await page.getByRole("radio", { name: "Member", exact: true }).check();
+  await page.getByRole("button", { name: "Copy invitation link" }).click();
 
-  const link = page
-    .getByRole("dialog", { name: "Invitation link" })
-    .locator("pre");
+  const link = page.locator("[data-add-member] pre");
   await expect(link).toBeVisible();
   return (await link.textContent()) ?? "";
 }

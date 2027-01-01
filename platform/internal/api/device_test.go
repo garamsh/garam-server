@@ -110,3 +110,30 @@ func TestLogout_ByBearerRevokesThatSessionAndSetsNoCookie(t *testing.T) {
 	require.Equal(t, http.StatusNoContent, rec.Code)
 	assert.Contains(t, rec.Header().Get("Set-Cookie"), "garam_session=;")
 }
+
+// TestDecideDeviceCode_OnlyABrowserSessionDecides: the browser's session
+// reaches the code, which here is none waiting, and no other does.
+func TestDecideDeviceCode_OnlyABrowserSessionDecides(t *testing.T) {
+	for name, tc := range map[string]struct {
+		kind        authn.SessionKind
+		client, key string
+		status      int
+	}{
+		"a browser's":     {authn.SessionBrowser, "", "", http.StatusNotFound},
+		"a CLI's":         {authn.SessionCLI, "laptop", "", http.StatusForbidden},
+		"a desktop's":     {authn.SessionCLI, "desktop", "thumbprint", http.StatusForbidden},
+		"the phone app's": {authn.SessionCLI, "mobile", "thumbprint", http.StatusForbidden},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newAppFixture(t)
+			cookie := f.sessionCookieFor(t, "ada", "Ada")
+			sess := f.sessions.byID[cookie.Value]
+			sess.Kind, sess.Name, sess.Key = tc.kind, tc.client, tc.key
+			for _, approve := range []string{"true", "false"} {
+				rec := f.do(t, http.MethodPost, "/auth/device/approval",
+					`{"userCode":"BCDF-GHJK","approve":`+approve+`}`, cookie)
+				assert.Equal(t, tc.status, rec.Code, rec.Body.String())
+			}
+		})
+	}
+}

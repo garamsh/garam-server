@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -16,22 +17,29 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	accesslogpg "github.com/garamsh/garam-server/platform/internal/accesslog/postgres"
 	accountpg "github.com/garamsh/garam-server/platform/internal/account/postgres"
+	"github.com/garamsh/garam-server/platform/internal/agentemail"
+	agentemailpg "github.com/garamsh/garam-server/platform/internal/agentemail/postgres"
 	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/app"
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	auditpg "github.com/garamsh/garam-server/platform/internal/audit/postgres"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
+	automationpg "github.com/garamsh/garam-server/platform/internal/automation/postgres"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
 	botpluginpg "github.com/garamsh/garam-server/platform/internal/botplugin/postgres"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
+	botswitchpg "github.com/garamsh/garam-server/platform/internal/botswitch/postgres"
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	appconn "github.com/garamsh/garam-server/platform/internal/connection"
+	appconnmcp "github.com/garamsh/garam-server/platform/internal/connection/mcp"
 	appconnpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	contactpg "github.com/garamsh/garam-server/platform/internal/contact/postgres"
@@ -44,24 +52,38 @@ import (
 	dpoppg "github.com/garamsh/garam-server/platform/internal/dpop/postgres"
 	"github.com/garamsh/garam-server/platform/internal/health"
 	"github.com/garamsh/garam-server/platform/internal/identity"
+	"github.com/garamsh/garam-server/platform/internal/keptsecret"
+	keptsecretpg "github.com/garamsh/garam-server/platform/internal/keptsecret/postgres"
 	"github.com/garamsh/garam-server/platform/internal/keyfile"
 	"github.com/garamsh/garam-server/platform/internal/machine"
 	"github.com/garamsh/garam-server/platform/internal/mail/sns"
+	messagepg "github.com/garamsh/garam-server/platform/internal/message/postgres"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	orgeventpg "github.com/garamsh/garam-server/platform/internal/orgevent/postgres"
+	"github.com/garamsh/garam-server/platform/internal/orgfence"
+	"github.com/garamsh/garam-server/platform/internal/orgservice"
+	orgservicepg "github.com/garamsh/garam-server/platform/internal/orgservice/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pglisten"
 	"github.com/garamsh/garam-server/platform/internal/photo"
 	photopg "github.com/garamsh/garam-server/platform/internal/photo/postgres"
+	"github.com/garamsh/garam-server/platform/internal/policyfeed"
+	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	"github.com/garamsh/garam-server/platform/internal/presence"
 	presencepg "github.com/garamsh/garam-server/platform/internal/presence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/product"
 	productpg "github.com/garamsh/garam-server/platform/internal/product/postgres"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seal"
+	sealpg "github.com/garamsh/garam-server/platform/internal/seal/postgres"
 	seatpg "github.com/garamsh/garam-server/platform/internal/seat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/skill"
+	"github.com/garamsh/garam-server/platform/internal/slackapp"
+	slackpost "github.com/garamsh/garam-server/platform/internal/slackapp/post"
+	slackpg "github.com/garamsh/garam-server/platform/internal/slackapp/postgres"
+	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	teammailpg "github.com/garamsh/garam-server/platform/internal/teammail/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -74,6 +96,7 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 	"github.com/garamsh/garam/lib/pluginregistry"
+	"github.com/jackc/pgx/v5"
 )
 
 // newServeAPICommand constructs `garam serve api`: the OpenAPI HTTP
@@ -230,14 +253,35 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	// What bots' email and the kept answers of their calls take is part of
+	// an organization's storage.
+	var inbox *agentemailpg.Inbox
+	var calls *appconnpg.Calls
 	documents := documentpg.New(pool, yjsEngine, keys).WithFiles(documentpg.Files{
 		Store: files.Store, FileLimit: files.FileLimit, FilesLimit: files.FilesLimit, Keep: files.Keep,
+		Beside: func(ctx context.Context, org grn.GRN) (int64, error) {
+			email, err := inbox.Bytes(ctx, org)
+			if err != nil {
+				return 0, err
+			}
+			answers, err := calls.Bytes(ctx, org)
+			return email + answers, err
+		},
 	}).OnAnswered(chatpg.TaskAnswered)
+	incoming, err := incomingEmailSettings()
+	if err != nil {
+		return err
+	}
+	inbox = agentemailpg.NewInbox(pool, documents, files.Store, emailRoom{documents}, incoming.storagePercent)
+	calls = appconnpg.NewCalls(pool, documents)
+	tasks := taskpg.New(documents.Scoped(seal.Tasks))
+	documents.NameTaskErrands(tasks)
+	documents.WithNotices(tasks).WithTaskMoves(tasks)
 	issuer, err := identityIssuer(sessions, obs.logger,
 		append(clients, identity.WithBotOwners(registrationpg.New(pool, nil), orgpg.New(pool), botrecordpg.New(pool)),
 			identity.WithDPoP(dpop.NewVerifier(dpoppg.New(pool), nil)),
-			identity.WithDevices(apppg.New(pool)), identity.WithPlacedBots(botpg.New(pool)),
-			identity.WithErrands(documents))...)
+			identity.WithDevices(apppg.New(pool)), identity.WithPlacedBots(botpg.New(pool, documents)),
+			identity.WithErrands(documents), identity.WithTaskErrands(tasks), identity.WithRuns(botrunpg.New(pool)))...)
 	if err != nil {
 		return err
 	}
@@ -245,7 +289,7 @@ func serveAPI(cmd *cobra.Command) error {
 	// credentials, another what is declared on an instance and what it
 	// reports.
 	apps := apppg.New(pool)
-	bots := botpg.New(pool)
+	bots := botpg.New(pool, documents)
 	// A change of a bot's availability, written by the machine process,
 	// wakes the polls this one holds (ADR-0197).
 	availabilityWakes := bot.NewWakes()
@@ -278,6 +322,10 @@ func serveAPI(cmd *cobra.Command) error {
 		return err
 	}
 	deviceFeed := devicepg.NewFeed()
+	taker := orgservice.NewTaker(orgservice.Cowork, documents, tasks)
+	if err := reportWaiting(taker, obs.registry); err != nil {
+		return err
+	}
 	go func() {
 		err := pglisten.Listen(ctx, pool,
 			suggestions.Listening(suggested.Hold),
@@ -285,7 +333,8 @@ func serveAPI(cmd *cobra.Command) error {
 			botpg.AvailabilityListening(availabilityWakes),
 			liveFeed.Listening(),
 			presenceFeed.Listening(),
-			deviceFeed.Listening())
+			deviceFeed.Listening(),
+			eventsListening(taker))
 		if err != nil && !errors.Is(err, context.Canceled) {
 			obs.logger.Error("listener stopped", slog.String("error", err.Error()))
 		}
@@ -299,10 +348,26 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	connections, err := connectionService(pool, connectionKey, obs.logger)
+	connections, slackChannels, err := connectionService(ctx, pool, connectionKey, obs.logger)
 	if err != nil {
 		return err
 	}
+	notices := map[string]http.Handler{}
+	slackNotices, slackLinks, err := slackApp(pool, connections, obs.registry, obs.logger)
+	if err != nil {
+		return err
+	}
+	if slackNotices != nil {
+		notices[api.SlackEventsRoute] = slackNotices
+	}
+	if slackChannels != nil {
+		notices[api.SlackPictureRoute] = api.SlackPicture(slackChannels)
+		go slackChannels.Sweep(ctx, slackapp.AnswerKept, func(err error) {
+			obs.logger.Warn("forgetting what Slack answered failed", slog.String("error", err.Error()))
+		})
+	}
+	asks := appconn.NewAsks(connections, calls,
+		appconn.PolicyRules{Policy: decisions})
 	publicSkills, err := skillCatalog()
 	if err != nil {
 		return err
@@ -315,10 +380,19 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	notices[sns.Route] = mailEvents
 	proxies := api.Proxies{Own: trustedProxies, Edge: edgeProxies}
 	emailCodes, err := emailSignUp(pool, invitationMail, proxies, obs.registry)
 	if err != nil {
 		return err
+	}
+	domains, err := emailDomains(pool)
+	if err != nil {
+		return err
+	}
+	var connecting *agentemail.Service
+	if domains != nil {
+		connecting = domains.Service
 	}
 	hooks := webhookpg.New(pool, documents, obs.logger)
 	unopened := prometheus.NewCounter(prometheus.CounterOpts{
@@ -336,6 +410,14 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	exportsServed, err := envBool(envOrgExports, "false")
+	if err != nil {
+		return err
+	}
+	staff, err := staffReaders()
+	if err != nil {
+		return err
+	}
 	defaultEngine, err := bot.ParseEngine(envOr(envDefaultBotEngine, ""))
 	if err != nil {
 		return errorx.Wrap(err, string(envDefaultBotEngine))
@@ -348,9 +430,18 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return errorx.Wrap(err, string(envAppDeployments))
 	}
+	fence := orgfence.New(newOrgFences(pool), policyfeed.Bound).WithPages(documents)
+	if err := fence.RegisterMetrics(obs.registry); err != nil {
+		return err
+	}
+	erasures := newErasures(pool, obs.logger)
+	seats := seatpg.New(pool, documents)
+	if connections != nil {
+		seats.WithSameService(connections.SameServiceAs)
+	}
 	srv := api.NewServer(
 		userpg.New(pool),
-		orgpg.New(pool).WithKeys(documents),
+		orgpg.New(pool).WithKeys(documents).WithServices(erasures),
 		botpg.NewExecutionStore(pool),
 		operatorpg.New(pool),
 		watches,
@@ -380,40 +471,62 @@ func serveAPI(cmd *cobra.Command) error {
 		WithEventAudit(auditpg.NewEventStore(pool)).
 		WithDeviceGrant(authnpg.NewDeviceStore(pool)).
 		WithIdentity(issuer).
-		WithPolicyRelay(relay).
+		WithBotRuns(botrunpg.New(pool)).
+		WithBotSwitches(botswitchpg.New(pool)).
+		WithAutomations(automationpg.New(documents.Scoped(seal.Words))).
+		WithPolicyRelay(countedRelay(relay, pool)).
+		WithMemberships(policyfeedpg.NewStore(pool)).
+		WithFence(fence).
 		WithApps(apps, apps, bots, bots, bots).
 		WithBotAvailability(bot.NewAvailabilityService(bots, apps, bot.AvailabilityConfig{Wakes: availabilityWakes})).
 		WithBotUsage(bots).
 		WithTrustPolicies(bots).
 		WithRegistrations(registrationpg.New(pool, documents)).
-		WithSeats(seatpg.New(pool, documents)).
+		WithSeats(seats).
 		WithBotRecords(botrecordpg.New(pool), bots).
 		WithWebhooks(api.Webhooks{Store: hooks, Rates: webhook.NewRates(time.Now), Console: console, Unopened: unopened.Inc}).
-		WithProducts(productpg.New(pool)).
+		WithProducts(productpg.New(pool, documents)).
 		WithChat(chatpg.New(pool, documents)).
 		WithChatCards(chatpg.NewCards(documents)).
 		WithSuggestions(suggested, suggestions).
 		WithChatWorks(chatpg.NewWorks(documents.Scoped(seal.Conversations), obs.logger), presence.Gather*2, presence.Beat, presence.Recheck).
 		WithOrgEvents(orgeventpg.New(pool, documents)).
 		WithPresence(presences).
-		WithContacts(contact.NewService(contactpg.New(pool)), operator.NewLimiter(operator.LimiterConfig{
+		WithContacts(contact.NewService(contactpg.New(pool, documents)), operator.NewLimiter(operator.LimiterConfig{
 			Limit: contact.SearchesAMinute, Window: time.Minute, MaxKeys: contactSearchersKept,
 		})).
+		WithMailbox(messagepg.New(pool, documents)).
 		WithTeamMail(teammail.NewService(teammailpg.New(pool, documents))).
 		WithPresenceStream(presenceBoard, presence.Beat, presence.Recheck).
 		WithCowork(documents).
+		WithService(orgservice.Cowork, documents).
+		WithTasks(tasks).
 		WithDraftKeys(documents).
 		WithSkills(documents).
+		WithServices(orgservicepg.New(pool)).
+		WithErasing(erasures).
 		WithLive(documents, liveFeed).
-		WithMarket(productpg.New(pool)).
+		WithMarket(productpg.New(pool, documents)).
 		WithPlugins(plugins).
 		WithConnections(connections).
-		WithAccounts(accountpg.New(pool)).
+		WithSlackLinks(slackLinks).WithSlackChannels(slackChannels).
+		WithConnectionAsks(asks).
+		WithConnectionCalls(appconn.NewCalls(asks, botrunpg.New(pool))).
+		// No domain connects where no mail service is set.
+		WithAgentEmail(agentemail.NewRecipients(agentemailpg.NewMailboxes(pool, documents)), connecting).
+		WithAccounts(accountpg.New(pool, documents).WithServices(erasures)).
 		WithAccountDeletion(accountDeletion).
 		WithSignIns(authnpg.NewSignInStore(pool)).
 		WithHeldSignIns(authnpg.NewHeldSignInStore(pool)).
 		WithKnownBrowsers(authnpg.NewKnownBrowserStore(pool)).
 		WithSignUps(authnpg.NewSignUpAttemptStore(pool))
+	if domains != nil {
+		metrics, err := newEmailDomainMetrics(obs.registry)
+		if err != nil {
+			return err
+		}
+		go lookAtEmailDomains(ctx, domains, metrics, obs.logger)
+	}
 	if appleNotices != nil {
 		srv.WithAppleNotices(appleNotices)
 	}
@@ -436,8 +549,21 @@ func serveAPI(cmd *cobra.Command) error {
 		srv.WithEmailSignUp(*emailCodes)
 	}
 
+	if err := receiveEmail(ctx, incoming, inbox, obs); err != nil {
+		return err
+	}
+	// It asks the server whether a mention's reader may read the page, so
+	// it runs once the server is made.
+	taker.Admit = srv.AdmitEvent
+	go taker.Run(ctx)
+
 	// A meeting's start wakes the registered bots it names (ADR-0295).
 	go srv.WakeMeetings(ctx, meetingWakeEvery)
+	// A connection's call handed over too long is unclear, and an ask
+	// lapses (ADR-0477 decisions 7 and 11).
+	go asks.Sweep(ctx, appconn.CallSweep, func(err error) {
+		obs.logger.Warn("connection calls were not swept", slog.String("error", err.Error()))
+	})
 	// A page's updates are kept for thirty days (ADR-0380).
 	go documents.ForgetHistory(ctx, historyForgottenEvery)
 	// The output of a bot's steps is kept for seven days (ADR-0418).
@@ -449,9 +575,29 @@ func serveAPI(cmd *cobra.Command) error {
 	go webhook.Sweep(ctx, hooks, webhooksForgottenEvery, func(err error) {
 		obs.logger.Warn("old webhook requests were not forgotten", slog.String("error", err.Error()))
 	})
+	// What was kept for a person to take is gone once it expires
+	// (ADR-0473).
+	kept := keptsecretpg.New(pool, documents)
+	srv.WithKeptSecrets(kept)
+	go keptsecret.Sweep(ctx, kept, keptSecretsForgottenEvery, func(err error) {
+		obs.logger.Warn("expired secrets were not forgotten", slog.String("error", err.Error()))
+	})
 	// The objects of replaced, removed and erased photos are deleted
 	// (ADR-0457).
 	photos := photo.NewService(photopg.New(pool, documents), files.Store)
+	exports, exportsGivenBack, err := orgExports(ctx, obs.registry, pool, documents, relay, files)
+	if err != nil {
+		return err
+	}
+	defer exportsGivenBack()
+	if exportsServed {
+		srv.WithOrgExports(exports)
+	}
+	staffReads, err := serveStaff(ctx, srv, staff, pool, documents, yjsEngine, keys, files)
+	if err != nil {
+		return err
+	}
+	defer staffReads()
 	srv.WithPhotos(photos).WithPhotoUploads(photoUploads && files.Store != nil)
 	go photo.SweepEvery(ctx, photos, photo.Cleared, func(err error) {
 		obs.logger.Warn("old photos were not removed", slog.String("error", err.Error()))
@@ -500,15 +646,24 @@ func serveAPI(cmd *cobra.Command) error {
 	}
 	defer stopDelivery()
 	srv.WithFeed(gate)
+	srv.WithChanges(orgchange.Recorder(pool), orgchange.Numbers(pool))
+	srv.WithAccessLog(api.AccessLog{Store: accesslogpg.New(pool), Records: relay, Key: accessLogKey(documents.Scoped(seal.AccessPages))})
 	if err := countStartsRefusedFull(obs.registry, srv); err != nil {
 		return err
 	}
 	// A role a bot was given with its seat, that the request that gave it
 	// did not tell the policy service of (ADR-0393).
-	go srv.TellSeatRoles(ctx, seatRolesToldEvery)
+	go srv.TellSeatRoles(orgchange.ByGaram(ctx), seatRolesToldEvery)
 	// The open tasks of a seat a bot came to, or that was deleted.
-	go srv.MoveSeatTasks(ctx, seatTasksMovedEvery)
-	if err := eraseAccounts(ctx, pool, photos, obs.logger, obs.registry); err != nil {
+	go srv.MoveSeatTasks(orgchange.ByGaram(ctx), seatTasksMovedEvery)
+	if err := orgchange.RegisterMetrics(obs.registry, pool); err != nil {
+		return err
+	}
+	// The deletions of organizations a request did not see through.
+	if err := finishOrgErasing(orgchange.ByGaram(ctx), srv, obs.logger, obs.registry); err != nil {
+		return err
+	}
+	if err := eraseAccounts(orgchange.ByGaram(ctx), pool, documents, photos, obs.logger, obs.registry); err != nil {
 		return err
 	}
 
@@ -523,9 +678,9 @@ func serveAPI(cmd *cobra.Command) error {
 	// Closed after the drain below, so the probes answer through it.
 	defer stopOps()
 	addr := envOr(envHTTPAddr, ":8080")
-	httpSrv := apiServer(addr, live.wire(srv, obs.apiHandler(srv, mailEvents), obs))
+	httpSrv := apiServer(addr, live.wire(srv, obs.apiHandler(srv, notices), obs))
 	obs.logger.Info("serving api", slog.String("addr", addr))
-	return obs.serveHTTP(ctx, shutdownGrace, httpSrv, httpSrv.ListenAndServe)
+	return obs.serveThenDrain(ctx, httpSrv, httpSrv.ListenAndServe, asks.Drain, appconn.DrainWithin)
 }
 
 // pluginService answers the workspace plugins an organization's bot can
@@ -557,21 +712,92 @@ func pluginService(pool *pgxpool.Pool) (*botplugin.Service, error) {
 // key of their own and neither the message signing keys' nor the
 // registry credentials'. Without the providers file there is no
 // service and the routes answer unavailable; without the key a
-// connection is listed and none is made or used.
-func connectionService(pool *pgxpool.Pool, sealer ca.Sealer, logger *slog.Logger) (*appconn.Service, error) {
+// connection is listed and none is made or used. The channels are those of
+// garam's own Slack app, nil where no provider is it.
+func connectionService(ctx context.Context, pool *pgxpool.Pool, sealer ca.Sealer,
+	logger *slog.Logger) (*appconn.Service, *slackapp.Channels, error) {
 	path := envOr(envConnectionProvidersFile, "")
 	if path == "" {
-		return nil, nil
+		return nil, nil, nil
 	}
 	providers, err := appconn.LoadProviders(path)
 	if err != nil {
-		return nil, errorx.Wrap(err, string(envConnectionProvidersFile))
+		return nil, nil, errorx.Wrap(err, string(envConnectionProvidersFile))
 	}
-	cfg := appconn.Config{Providers: providers, Logger: logger, Switches: botrecordpg.New(pool)}
+	calls, err := connectionCallLimit()
+	if err != nil {
+		return nil, nil, err
+	}
+	cfg := appconn.Config{Providers: providers, Logger: logger, Switches: botrecordpg.New(pool),
+		Caller: appconnmcp.New(), CallsPerMinute: calls}
 	if sealer != nil {
 		cfg.Sealer = sealer
 	}
-	return appconn.NewService(appconnpg.New(pool), cfg), nil
+	var service *appconn.Service
+	var channels *slackapp.Channels
+	if slices.ContainsFunc(providers.List, func(p appconn.Provider) bool { return p.SlackApp != nil }) {
+		store := slackpg.New(pool, appconnpg.EndByItself)
+		channels = slackapp.NewChannels(slackapp.ChannelsConfig{
+			Store:   store,
+			Methods: slackapp.SlackChannelMethods,
+			Token: func(ctx context.Context, w slackapp.Workspace) (string, error) {
+				return slackToken(ctx, service, w)
+			},
+			Ended:  slackapp.EndBy(store),
+			Logger: logger,
+		})
+		cfg.Slack = slackpost.New(slackpost.Config{Channels: channels, Switches: cfg.Switches, Method: slackpost.MethodPost,
+			Picture: providers.SlackPictureURL, Logger: logger})
+	}
+	service = appconn.NewService(appconnpg.New(pool), cfg)
+	if err := service.CheckForms(ctx); err != nil {
+		return nil, nil, errorx.Wrap(err, string(envConnectionProvidersFile))
+	}
+	return service, channels, nil
+}
+
+// slackToken is the app's own token in w.
+func slackToken(ctx context.Context, connections *appconn.Service, w slackapp.Workspace) (string, error) {
+	token, err := connections.AccessToken(ctx, w.Org, w.Connection)
+	return token.AccessToken, err
+}
+
+// slackApp is garam's own Slack app (ADR-0478), which one provider of the
+// providers file may be: what answers its events, and what links members to
+// their accounts there. Both are nil where no provider is it.
+func slackApp(pool *pgxpool.Pool, connections *appconn.Service, registry prometheus.Registerer,
+	logger *slog.Logger) (http.Handler, *slackapp.Links, error) {
+	if connections == nil {
+		return nil, nil, nil
+	}
+	p, linkURL, ok := connections.SlackApp()
+	if !ok {
+		return nil, nil, nil
+	}
+	taken := prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "garam_slack_events_total",
+		Help: "Events Slack signed for garam's app, by their type and what each came to. What calls nobody is counted here and kept nowhere.",
+	}, []string{"type", "came_to"})
+	if err := registry.Register(taken); err != nil {
+		return nil, nil, errorx.Wrap(err, "register the Slack events counter", errorx.KindInternal)
+	}
+	store := slackpg.New(pool, appconnpg.EndByItself)
+	events := slackapp.NewService(slackapp.Config{
+		App:   slackapp.App{ID: p.SlackApp.ID, SigningSecrets: p.SlackApp.SigningSecrets},
+		Store: store,
+		Count: func(eventType, cameTo string) { taken.WithLabelValues(eventType, cameTo).Inc() },
+	})
+	links := slackapp.NewLinks(slackapp.LinksConfig{
+		Store: store,
+		SignIn: slackapp.SignIn{ClientID: p.ClientID, ClientSecret: p.ClientSecret, Redirect: linkURL,
+			Endpoints: slackapp.SlackEndpoints},
+		Token: func(ctx context.Context, w slackapp.Workspace) (string, error) {
+			return slackToken(ctx, connections, w)
+		},
+		Ended:  events.Ended,
+		Logger: logger,
+	})
+	return api.SlackEvents(events), links, nil
 }
 
 // connectionSealer seals what garam keeps to reach other services as a
@@ -623,6 +849,10 @@ const historyForgottenEvery = time.Hour
 // the time a webhook's request is kept.
 const webhooksForgottenEvery = time.Hour
 
+// keptSecretsForgottenEvery is how often expired secrets are deleted.
+// One that has expired is answered to nobody in the meantime.
+const keptSecretsForgottenEvery = 10 * time.Minute
+
 // attemptsForgottenEvery is how often `serve api` deletes the codes and
 // the attempts that bound nothing any more.
 const attemptsForgottenEvery = 10 * time.Minute
@@ -662,8 +892,9 @@ func countStartsRefusedFull(registry prometheus.Registerer, srv *api.Server) err
 }
 
 // apiHandler is everything `serve api` answers on the port requests
-// come to: the spec operations, and the mail service's events where
-// mailEvents is set (ADR-0359).
+// come to: the spec operations, and what another service tells garam, by
+// its route, such as the mail service's events (ADR-0359). A nil handler's
+// route is not there.
 //
 // The generated router matches before the middleware runs, so the log
 // line can name the route rather than the path. The last middleware
@@ -673,20 +904,37 @@ func countStartsRefusedFull(registry prometheus.Registerer, srv *api.Server) err
 // and the body bound sits under it for the same reason: one wrapping
 // covers every route rather than each decoder in turn. So does the
 // refusal of another site's writes (ADR-0435).
-func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.Handler) http.Handler {
+func (o *observability) apiHandler(srv apigen.ServerInterface, notices map[string]http.Handler) http.Handler {
 	mux := http.NewServeMux()
-	if mailEvents != nil {
-		mux.Handle(sns.Route, mailEvents)
+	for route, notice := range notices {
+		if notice != nil {
+			mux.Handle(route, notice)
+		}
+	}
+	if s, ok := srv.(*api.Server); ok {
+		s.MountStaff(mux, staffMiddlewares(o.logRequests)...)
 	}
 	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		BaseRouter:  routerOf(srv, mux),
-		Middlewares: []apigen.MiddlewareFunc{api.Deprecations, api.RecoverPanics, o.logRequests},
+		Middlewares: append([]apigen.MiddlewareFunc{managingOf(srv), closedOf(srv)}, APIMiddlewares(o.logRequests)...),
 		// A parameter the router cannot bind is refused before any
 		// handler runs, so this is the only place the surface's own
 		// error body reaches that refusal.
 		ErrorHandlerFunc: bindingErrorOf(srv),
 	})
-	return o.recoverPanics(boundedAPIBodies(otelhttp.NewHandler(nameWebhookPaths(api.RefuseOtherSites(handler)), serviceAPI)))
+	return o.recoverPanics(boundedAPIBodies(otelhttp.NewHandler(keepOffSpans(api.RefuseOtherSites(handler)), serviceAPI)))
+}
+
+// APIMiddlewares is what every operation of the browser API runs under,
+// logged by logged.
+func APIMiddlewares(logged apigen.MiddlewareFunc) []apigen.MiddlewareFunc {
+	return []apigen.MiddlewareFunc{api.WithOutsideWords, api.Deprecations, api.RecordChanges, api.RecoverPanics, logged}
+}
+
+// staffMiddlewares is what the routes garam's staff read by run under.
+// They change nothing, and no outside words are marked of a person.
+func staffMiddlewares(logged func(http.Handler) http.Handler) []func(http.Handler) http.Handler {
+	return []func(http.Handler) http.Handler{api.RecoverPanics, logged}
 }
 
 // routerOf is the router srv's routes are kept in: api.Server leaves
@@ -696,6 +944,22 @@ func routerOf(srv apigen.ServerInterface, mux *http.ServeMux) apigen.ServeMux {
 		return s.Router(mux)
 	}
 	return mux
+}
+
+// managingOf holds the operations that manage an organization to what
+// was asked about them (ADR-0473).
+func managingOf(srv apigen.ServerInterface) apigen.MiddlewareFunc {
+	if s, ok := srv.(*api.Server); ok {
+		return s.Managing
+	}
+	return func(next http.Handler) http.Handler { return next }
+}
+
+func closedOf(srv apigen.ServerInterface) apigen.MiddlewareFunc {
+	if s, ok := srv.(*api.Server); ok {
+		return s.Closed
+	}
+	return func(next http.Handler) http.Handler { return next }
 }
 
 // bindingErrorOf is how srv answers a parameter it cannot bind.
@@ -768,16 +1032,26 @@ func remoteAccess(value string) (on bool, accounts []grn.GRN, err error) {
 	if value == "true" || value == "false" {
 		return value == "true", nil, nil
 	}
+	accounts, ok := accountsOf(value)
+	if !ok {
+		return false, nil, errorx.New(errorx.KindInvalidArgument, string(envRemoteDevices)+" is true, false or the GRNs of accounts")
+	}
+	return true, accounts, nil
+}
+
+// accountsOf reads the GRNs of accounts with commas between them, and
+// answers false where one of them is none.
+func accountsOf(value string) ([]grn.GRN, bool) {
+	var accounts []grn.GRN
 	for _, part := range strings.Split(value, ",") {
 		account, err := grn.Parse(strings.TrimSpace(part))
 		if err != nil || account.Organization != grn.RootOwner || account.ServiceType != user.ServiceType ||
 			account.Ancestors != "" || account.Locator != "" {
-			return false, nil, errorx.New(errorx.KindInvalidArgument,
-				string(envRemoteDevices)+" is true, false or the GRNs of accounts")
+			return nil, false
 		}
 		accounts = append(accounts, account)
 	}
-	return true, accounts, nil
+	return accounts, true
 }
 
 // appleSettings is Sign in with Apple's configuration as the
@@ -917,4 +1191,17 @@ func googleProvider(ctx context.Context, cfg authn.GoogleConfig) (authn.Provider
 		return nil, errorx.Wrap(err, "google provider")
 	}
 	return p, nil
+}
+
+// accessLogKey answers the key an organization's access log seals its
+// page tokens by.
+func accessLogKey(keys *sealpg.ScopedKeys) func(context.Context, grn.GRN) (*seal.Page, error) {
+	return func(ctx context.Context, org grn.GRN) (*seal.Page, error) {
+		var page *seal.Page
+		err := keys.WithPages(ctx, "seal access log page", func(_ pgx.Tx, pages seal.PageKeys) (err error) {
+			page, err = pages.Write(ctx, seal.Owner{GRN: org.String()}, org.String())
+			return err
+		})
+		return page, err
+	}
 }

@@ -1,8 +1,9 @@
 "use client";
 
-import { createContext, useContext, useMemo } from "react";
+import { usePathname } from "next/navigation";
+import { createContext, useContext, useEffect, useMemo } from "react";
 
-import type { Locale } from "@/lib/locale";
+import { isConsoleScreen, type Locale } from "@/lib/locale";
 
 import { translator, type Translate } from "./index";
 
@@ -21,6 +22,27 @@ export function LocaleProvider({
   children: React.ReactNode;
 }) {
   return <LocaleContext value={locale}>{children}</LocaleContext>;
+}
+
+/**
+ * The provider of the whole document: a console screen and an app screen
+ * may be worded in different languages, and a move between them draws no
+ * new document.
+ */
+export function PathLocaleProvider({
+  app,
+  console,
+  children,
+}: {
+  app: Locale;
+  console: Locale;
+  children: React.ReactNode;
+}) {
+  const locale = isConsoleScreen(usePathname()) ? console : app;
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
+  return <LocaleProvider locale={locale}>{children}</LocaleProvider>;
 }
 
 /** The language the console is drawn in. */

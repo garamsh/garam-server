@@ -2,11 +2,15 @@ import { render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import FirstPage from "@/app/privacy/2026-12-21/page";
+import SecondPage from "@/app/privacy/2027-01-04/page";
+import ThirdPage from "@/app/privacy/2027-01-09/page";
 import { NewPrivacy } from "@/app/privacy/_components/new-en";
 import { NewPrivacyKo } from "@/app/privacy/_components/new-ko";
 import { OldPrivacy } from "@/app/privacy/_components/old-en";
 import { OldPrivacyKo } from "@/app/privacy/_components/old-ko";
 import FirstKoPage from "@/app/privacy/ko/2026-12-21/page";
+import SecondKoPage from "@/app/privacy/ko/2027-01-04/page";
+import ThirdKoPage from "@/app/privacy/ko/2027-01-09/page";
 import PrivacyKoPage from "@/app/privacy/ko/page";
 import PrivacyKoPreviousPage from "@/app/privacy/ko/previous/page";
 import PrivacyKoUpcomingPage from "@/app/privacy/ko/upcoming/page";
@@ -14,125 +18,152 @@ import PrivacyPage from "@/app/privacy/page";
 import PrivacyPreviousPage from "@/app/privacy/previous/page";
 import PrivacyUpcomingPage from "@/app/privacy/upcoming/page";
 
-vi.mock("@/app/_components/legal-dates", () => ({
-  EFFECTIVE_DATE: "2000-01-01",
-  PRIVACY_EFFECTIVE_DATE: "2030-03-08",
-  PRIVACY_EDITIONS: ["2026-12-21", "2027-01-04", "2030-03-08"],
-}));
-
-// 00:00 on 8 March in Korea is 15:00 on 7 March in UTC.
-const dayBefore = new Date("2030-03-07T14:59:59.999Z");
-const theDay = new Date("2030-03-07T15:00:00.000Z");
-
 const link = (name: string) => screen.getByRole("link", { name });
+
+/** Where every link of the given name on the screen leads. */
+const hrefs = (name: string | RegExp) =>
+  screen
+    .queryAllByRole("link", { name })
+    .map((one) => one.getAttribute("href"));
+
+/** The day of the text a page shows, as its history states it. */
+function dayShown(page: React.ReactElement) {
+  const { container, unmount } = render(page);
+  const text = container.textContent ?? "";
+  unmount();
+  return /(\d{4}-\d\d-\d\d): (?:the |a )(?:current version|previous version|version to come|past version)/.exec(
+    text,
+  )?.[1];
+}
+
+const shows = (Page: () => React.ReactNode) => {
+  try {
+    return dayShown(<Page />) ?? "2026-12-21";
+  } catch (error) {
+    if (String(error).includes("NEXT_REDIRECT")) return "redirect";
+    throw error;
+  }
+};
 
 beforeEach(() => vi.useFakeTimers({ toFake: ["Date"] }));
 afterEach(() => vi.useRealTimers());
 
-describe("privacy page until the effective date", () => {
-  beforeEach(() => vi.setSystemTime(dayBefore));
+// Noon of a day in Korea, and the two sides of a midnight there.
+const at = (time: string) => vi.setSystemTime(new Date(`${time}+09:00`));
 
-  it("shows the text in use, the date and the way to the new one", () => {
-    render(<PrivacyPage />);
+describe.each([
+  // when, in use, upcoming, previous
+  ["2027-01-02T12:00:00", "2026-12-21", "2027-01-04", "redirect"],
+  ["2027-01-03T23:59:59", "2026-12-21", "2027-01-04", "redirect"],
+  ["2027-01-04T00:00:00", "2027-01-04", "2027-01-09", "2026-12-21"],
+  ["2027-01-08T23:59:59", "2027-01-04", "2027-01-09", "2026-12-21"],
+  ["2027-01-09T00:00:00", "2027-01-09", "redirect", "2027-01-04"],
+  ["2027-03-01T12:00:00", "2027-01-09", "redirect", "2027-01-04"],
+])("the privacy page at %s in Korea", (time, inUse, upcoming, previous) => {
+  beforeEach(() => at(time));
 
-    expect(screen.getByText(/takes effect on 2030-03-08/)).toBeInTheDocument();
-    expect(link("See the new version")).toHaveAttribute(
-      "href",
-      "/privacy/upcoming",
-    );
-    expect(
-      screen.getByText(/sign in with Google, Google handles/),
-    ).toBeInTheDocument();
-    expect(link("terms")).toHaveAttribute("href", "/terms");
+  it("serves the edition in use, the next one and the one before", () => {
+    expect(shows(PrivacyPage)).toBe(inUse);
+    expect(shows(PrivacyUpcomingPage)).toBe(upcoming);
+    expect(shows(PrivacyPreviousPage)).toBe(previous);
   });
 
-  it("shows the new text at upcoming, linked in its own edition", () => {
-    render(<PrivacyKoUpcomingPage />);
+  it.each([
+    ["English", PrivacyPage, "See the new version", "/privacy"],
+    ["Korean", PrivacyKoPage, "새 판 보기", "/privacy/ko"],
+  ])(
+    "links every edition to come from the one in use, in %s",
+    (_, Page, name, base) => {
+      render(<Page />);
 
-    expect(screen.getByText(/시행 예정: 2030-03-08/)).toBeInTheDocument();
-    expect(link("English")).toHaveAttribute("href", "/privacy/upcoming");
-    expect(link("서비스 약관")).toHaveAttribute("href", "/terms/ko/upcoming");
-  });
-
-  it("has no previous version yet", () => {
-    expect(() => PrivacyPreviousPage()).toThrow("NEXT_REDIRECT");
-    expect(() => PrivacyKoPreviousPage()).toThrow("NEXT_REDIRECT");
-  });
+      const days = ["2027-01-04", "2027-01-09"].filter((day) => day > inUse);
+      expect(hrefs(name)).toEqual(days.map((day) => `${base}/${day}`));
+      for (const day of days) {
+        expect(screen.getByText(new RegExp(day))).toBeInTheDocument();
+      }
+    },
+  );
 });
 
-describe("privacy page from the effective date", () => {
-  beforeEach(() => vi.setSystemTime(theDay));
+describe("two editions to come", () => {
+  beforeEach(() => at("2027-01-02T12:00:00"));
 
-  it("shows the new text with its date and the previous version", () => {
-    render(<PrivacyKoPage />);
+  it("dates each at its own address and links its own language", () => {
+    const { unmount } = render(<ThirdKoPage />);
+    expect(screen.getByText(/시행 예정: 2027-01-09/)).toBeInTheDocument();
+    expect(link("English")).toHaveAttribute("href", "/privacy/2027-01-09");
+    expect(link("서비스 약관")).toHaveAttribute("href", "/terms/ko/upcoming");
+    unmount();
 
-    expect(screen.getByText("시행일: 2030-03-08")).toBeInTheDocument();
-    expect(link("이전 판 보기")).toHaveAttribute(
-      "href",
-      "/privacy/ko/previous",
-    );
+    render(<SecondPage />);
+    expect(screen.getByText(/Takes effect: 2027-01-04/)).toBeInTheDocument();
+    expect(link("See the current version")).toHaveAttribute("href", "/privacy");
+    expect(link("terms")).toHaveAttribute("href", "/terms/upcoming");
   });
 
-  it("keeps the old text at previous", () => {
-    render(<PrivacyKoPreviousPage />);
+  it("keeps the first one in use, with no past version to link", () => {
+    render(<PrivacyPage />);
 
-    expect(
-      screen.getByText(/그 로그인은 Google이 처리합니다/),
-    ).toBeInTheDocument();
-    expect(link("지금의 판 보기")).toHaveAttribute("href", "/privacy/ko");
-    expect(link("서비스 약관")).toHaveAttribute("href", "/terms/ko");
-  });
-
-  it("has nothing upcoming any more", () => {
-    expect(() => PrivacyUpcomingPage()).toThrow("NEXT_REDIRECT");
-    expect(() => PrivacyKoUpcomingPage()).toThrow("NEXT_REDIRECT");
+    expect(screen.getByText("Effective: 2026-12-21")).toBeInTheDocument();
+    expect(hrefs(/The version of/)).toEqual([]);
   });
 });
 
 describe("past versions", () => {
-  const past = () =>
-    screen
-      .queryAllByRole("link", { name: /The version of/ })
-      .map((one) => one.getAttribute("href"));
-
-  it("links the ones before the one in use, before the date", () => {
-    vi.setSystemTime(dayBefore);
-
-    render(<PrivacyPage />);
-
-    expect(past()).toEqual(["/privacy/2026-12-21"]);
-  });
-
-  it("links every one from the new text", () => {
-    vi.setSystemTime(theDay);
-
-    render(<PrivacyPage />);
-
-    expect(past()).toEqual(["/privacy/previous", "/privacy/2026-12-21"]);
-  });
-
-  it("links every one in Korean", () => {
-    vi.setSystemTime(theDay);
+  it("links the one before from the second, while the third is to come", () => {
+    at("2027-01-04T00:00:00");
 
     render(<PrivacyKoPage />);
 
-    expect(link("2027-01-04 시행 판")).toHaveAttribute(
+    expect(link("2026-12-21 시행 판")).toHaveAttribute(
       "href",
       "/privacy/ko/previous",
     );
-    expect(link("2026-12-21 시행 판")).toHaveAttribute(
-      "href",
-      "/privacy/ko/2026-12-21",
-    );
+  });
+
+  it("links every one from the third", () => {
+    at("2027-01-09T00:00:00");
+
+    render(<PrivacyPage />);
+
+    expect(hrefs(/The version of/)).toEqual([
+      "/privacy/previous",
+      "/privacy/2026-12-21",
+    ]);
   });
 
   it.each([
-    ["English", FirstPage, "Effective: 2026-12-21"],
-    ["Korean", FirstKoPage, "시행일: 2026-12-21"],
-  ])("serves the first one in %s", (_, Page, day) => {
+    [
+      "the first, in English",
+      FirstPage,
+      "This is a past version.",
+      "2026-12-21",
+    ],
+    ["the first, in Korean", FirstKoPage, "지난 판입니다.", "2026-12-21"],
+    ["the second, in Korean", SecondKoPage, "이전 판입니다.", "2027-01-04"],
+    [
+      "the previous, in Korean",
+      PrivacyKoPreviousPage,
+      "이전 판입니다.",
+      "2027-01-04",
+    ],
+  ])("says %s is no longer in use", (_, Page, words, day) => {
+    at("2027-01-09T00:00:00");
+
     render(<Page />);
 
-    expect(screen.getByText(day)).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(words))).toBeInTheDocument();
+    expect(
+      screen.getByText(new RegExp(`(Effective|시행일): ${day}`)),
+    ).toBeInTheDocument();
+  });
+
+  it("has nothing upcoming once the third is in effect", () => {
+    at("2027-01-09T00:00:00");
+
+    expect(() => PrivacyKoUpcomingPage()).toThrow("NEXT_REDIRECT");
+    render(<ThirdPage />);
+    expect(screen.getByText("Effective: 2027-01-09")).toBeInTheDocument();
   });
 });
 

@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/cli"
 	"github.com/garamsh/garam-server/platform/internal/health"
+	"github.com/garamsh/garam-server/platform/internal/signer"
 )
 
 // TestServeAPI_AnswersWithTheSmallestDefaultPool holds that what the
@@ -37,51 +39,9 @@ func TestServeAPI_AnswersWithTheSmallestDefaultPool(t *testing.T) {
 	query.Set("application_name", application)
 	database.RawQuery = query.Encode()
 
-	dir := t.TempDir()
-	certificate := loopbackCertificate(t)
-	signing, err := rsa.GenerateKey(rand.Reader, 2048)
-	require.NoError(t, err)
-	der, err := x509.MarshalPKCS8PrivateKey(signing)
-	require.NoError(t, err)
-	write := func(name string, content []byte) string {
-		path := filepath.Join(dir, name)
-		require.NoError(t, os.WriteFile(path, content, 0o600))
-		return path
-	}
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	addr := ln.Addr().String()
-	require.NoError(t, ln.Close())
-	ln, err = net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	opsAddr := ln.Addr().String()
-	require.NoError(t, ln.Close())
-	for name, value := range map[string]string{
-		"GARAM_DATABASE_URL":            database.String(),
-		"GARAM_HTTP_ADDR":               addr,
-		"GARAM_METRICS_ADDR":            opsAddr,
-		"GARAM_POLICY_ADDR":             "127.0.0.1:1",
-		"GARAM_POLICY_CA_FILE":          write("ca.pem", certificatePEM(certificate)),
-		"GARAM_POLICY_SIGNING_KEY_FILE": write("signing.pem", pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})),
-		"GARAM_POLICY_TOKEN_ISSUER":     string(testIssuer),
-		"GARAM_COWORK_DEV_KEY_FILE":     write("kek.hex", []byte(strings.Repeat("07", 32))),
-	} {
-		t.Setenv(name, value)
-	}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	stopped := make(chan error, 1)
-	go func() {
-		root := cli.NewRootCommand()
-		root.SetArgs([]string{"serve", "api"})
-		root.SetOut(io.Discard)
-		root.SetErr(io.Discard)
-		stopped <- root.ExecuteContext(ctx)
-	}()
-	t.Cleanup(func() {
-		cancel()
-		assert.NoError(t, <-stopped, "a requested stop is not a failure")
-	})
+	keys := newServeKeys(t)
+	keys.env["GARAM_DATABASE_URL"] = database.String()
+	_, opsAddr := serving(t, "api", keys)
 
 	watching := connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), nil)
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
@@ -104,4 +64,87 @@ func TestServeAPI_AnswersWithTheSmallestDefaultPool(t *testing.T) {
 		_ = resp.Body.Close()
 		assert.Equal(c, http.StatusOK, resp.StatusCode)
 	}, 10*time.Second, 20*time.Millisecond)
+}
+
+// serveKeys is what `serve api` and `serve machine` are started with for a
+// test, and the key both sign tokens with.
+type serveKeys struct {
+	env     map[string]string
+	signing *signer.Key
+}
+
+func newServeKeys(t *testing.T) serveKeys {
+	t.Helper()
+	dir := t.TempDir()
+	write := func(name string, content []byte) string {
+		path := filepath.Join(dir, name)
+		require.NoError(t, os.WriteFile(path, content, 0o600))
+		return path
+	}
+	encoded := func(key any) []byte {
+		der, err := x509.MarshalPKCS8PrivateKey(key)
+		require.NoError(t, err)
+		return pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
+	}
+	private, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	signing, err := signer.ParseKey(encoded(private))
+	require.NoError(t, err)
+	certificate := loopbackCertificate(t)
+	root := write("ca.pem", certificatePEM(certificate))
+	sealing, _ := keyEncryptionKey(t)
+	return serveKeys{signing: signing, env: map[string]string{
+		"GARAM_DATABASE_URL":             os.Getenv("GARAM_TEST_DATABASE_URL"),
+		"GARAM_POLICY_ADDR":              "127.0.0.1:1",
+		"GARAM_POLICY_TOKEN_ISSUER":      issuerURL,
+		"GARAM_IDENTITY_ISSUER":          issuerURL,
+		"GARAM_MACHINE_ISSUER":           string(testIssuer),
+		"GARAM_MACHINE_TOKEN_URL":        testTokenURL,
+		"GARAM_POLICY_CA_FILE":           root,
+		"GARAM_POLICY_SIGNING_KEY_FILE":  write("signing.pem", encoded(private)),
+		"GARAM_COWORK_DEV_KEY_FILE":      write("kek.hex", []byte(strings.Repeat("07", 32))),
+		"GARAM_MACHINE_TLS_CERT_FILE":    root,
+		"GARAM_MACHINE_TLS_KEY_FILE":     write("tls.pem", encoded(certificate.PrivateKey)),
+		"GARAM_MACHINE_SERVER_ROOT_FILE": root,
+		"GARAM_CA_KEY_FILE":              sealing,
+	}}
+}
+
+// serving runs `garam serve` for command until the test ends, with what
+// keys set, and answers where it listens for requests and for its
+// probes.
+func serving(t *testing.T, command string, keys serveKeys) (addr, opsAddr string) {
+	t.Helper()
+	free := func() string {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		require.NoError(t, err)
+		defer func() { _ = ln.Close() }()
+		return ln.Addr().String()
+	}
+	addr, opsAddr = free(), free()
+	set := map[string]string{"GARAM_HTTP_ADDR": addr, "GARAM_MACHINE_ADDR": addr, "GARAM_MACHINE_HEALTH_ADDR": free(), "GARAM_METRICS_ADDR": opsAddr}
+	maps.Copy(set, keys.env)
+	for name, value := range set {
+		t.Setenv(name, value)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	stopped := make(chan error, 1)
+	go func() {
+		root := cli.NewRootCommand()
+		root.SetArgs([]string{"serve", command})
+		root.SetOut(io.Discard)
+		root.SetErr(io.Discard)
+		stopped <- root.ExecuteContext(ctx)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		assert.NoError(t, <-stopped, "a requested stop is not a failure")
+	})
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		conn, err := net.DialTimeout("tcp", addr, time.Second)
+		if assert.NoError(c, err) {
+			_ = conn.Close()
+		}
+	}, 10*time.Second, 20*time.Millisecond, "serve %s does not listen", command)
+	return addr, opsAddr
 }

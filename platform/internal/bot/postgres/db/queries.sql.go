@@ -25,9 +25,9 @@ func (q *Queries) AdvanceDeclarationHead(ctx context.Context, instanceGrn string
 }
 
 const appendDeclarationChange = `-- name: AppendDeclarationChange :exec
-INSERT INTO bot_declaration_changes (instance_grn, seq, op, declaration_id, generation, object, written_at, traceparent)
+INSERT INTO bot_declaration_changes (instance_grn, seq, op, declaration_id, generation, object, object_sealed, key_version, written_at, traceparent)
 VALUES ($1, $2, $3, $4,
-        $5, $6, $7, $8)
+        $5, $6, $7, $8, $9, $10)
 `
 
 type AppendDeclarationChangeParams struct {
@@ -37,6 +37,8 @@ type AppendDeclarationChangeParams struct {
 	DeclarationID string
 	Generation    int64
 	Object        []byte
+	ObjectSealed  []byte
+	KeyVersion    int32
 	WrittenAt     pgtype.Timestamptz
 	Traceparent   pgtype.Text
 }
@@ -49,6 +51,8 @@ func (q *Queries) AppendDeclarationChange(ctx context.Context, arg AppendDeclara
 		arg.DeclarationID,
 		arg.Generation,
 		arg.Object,
+		arg.ObjectSealed,
+		arg.KeyVersion,
 		arg.WrittenAt,
 		arg.Traceparent,
 	)
@@ -153,6 +157,59 @@ func (q *Queries) CurrentMonth(ctx context.Context) (pgtype.Date, error) {
 	return period, err
 }
 
+const declarationChangesLater = `-- name: DeclarationChangesLater :one
+SELECT EXISTS (SELECT 1 FROM bot_declaration_changes
+    WHERE instance_grn = $1 AND declaration_id = $2 AND seq > $3)::boolean AS later
+`
+
+type DeclarationChangesLaterParams struct {
+	InstanceGrn   string
+	DeclarationID string
+	Seq           int64
+}
+
+// Whether a change after seq says what the declaration is by then.
+func (q *Queries) DeclarationChangesLater(ctx context.Context, arg DeclarationChangesLaterParams) (bool, error) {
+	row := q.db.QueryRow(ctx, declarationChangesLater, arg.InstanceGrn, arg.DeclarationID, arg.Seq)
+	var later bool
+	err := row.Scan(&later)
+	return later, err
+}
+
+const declarationOfBot = `-- name: DeclarationOfBot :one
+SELECT d.id, d.instance_grn, d.generation, d.kind, d.namespace, d.name, d.object, d.last_seq, d.tombstoned, d.created_at, d.updated_at, d.traceparent, d.object_sealed, d.key_version FROM placed_bots p
+JOIN bot_declarations d ON d.instance_grn = p.instance_grn AND d.id = p.id
+WHERE p.org_grn = $1 AND p.grn = $2 AND NOT d.tombstoned
+`
+
+type DeclarationOfBotParams struct {
+	OrgGrn string
+	BotGrn string
+}
+
+// The live declaration of a cluster's bot, by the bot's own name.
+func (q *Queries) DeclarationOfBot(ctx context.Context, arg DeclarationOfBotParams) (BotDeclaration, error) {
+	row := q.db.QueryRow(ctx, declarationOfBot, arg.OrgGrn, arg.BotGrn)
+	var i BotDeclaration
+	err := row.Scan(
+		&i.ID,
+		&i.InstanceGrn,
+		&i.Generation,
+		&i.Kind,
+		&i.Namespace,
+		&i.Name,
+		&i.Object,
+		&i.LastSeq,
+		&i.Tombstoned,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Traceparent,
+		&i.ObjectSealed,
+		&i.KeyVersion,
+	)
+	return i, err
+}
+
 const deleteDeclarationBotTokens = `-- name: DeleteDeclarationBotTokens :exec
 DELETE FROM bot_tokens WHERE declaration_id = $1
 `
@@ -179,6 +236,22 @@ DELETE FROM org_trust_policies WHERE org_grn = $1
 func (q *Queries) DeleteTrustPolicy(ctx context.Context, orgGrn string) error {
 	_, err := q.db.Exec(ctx, deleteTrustPolicy, orgGrn)
 	return err
+}
+
+const getAnswerer = `-- name: GetAnswerer :one
+SELECT person_grn FROM bot_answerers WHERE org_grn = $1 AND bot_grn = $2
+`
+
+type GetAnswererParams struct {
+	OrgGrn string
+	BotGrn string
+}
+
+func (q *Queries) GetAnswerer(ctx context.Context, arg GetAnswererParams) (string, error) {
+	row := q.db.QueryRow(ctx, getAnswerer, arg.OrgGrn, arg.BotGrn)
+	var person_grn string
+	err := row.Scan(&person_grn)
+	return person_grn, err
 }
 
 const getAvailability = `-- name: GetAvailability :one
@@ -259,7 +332,7 @@ func (q *Queries) GetBotPlace(ctx context.Context, botGrn string) (string, error
 
 const getDeclarationForWrite = `-- name: GetDeclarationForWrite :one
 
-SELECT id, instance_grn, generation, kind, namespace, name, object, last_seq, tombstoned, created_at, updated_at, traceparent FROM bot_declarations WHERE id = $1 FOR UPDATE
+SELECT id, instance_grn, generation, kind, namespace, name, object, last_seq, tombstoned, created_at, updated_at, traceparent, object_sealed, key_version FROM bot_declarations WHERE id = $1 FOR UPDATE
 `
 
 // Declarations (ADR-0187). Every write runs inside HoldInstance.
@@ -279,6 +352,8 @@ func (q *Queries) GetDeclarationForWrite(ctx context.Context, id string) (BotDec
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Traceparent,
+		&i.ObjectSealed,
+		&i.KeyVersion,
 	)
 	return i, err
 }
@@ -363,7 +438,7 @@ func (q *Queries) GetInstanceTrustPolicy(ctx context.Context, grn string) ([]byt
 }
 
 const getLiveDeclaration = `-- name: GetLiveDeclaration :one
-SELECT id, instance_grn, generation, kind, namespace, name, object, last_seq, tombstoned, created_at, updated_at, traceparent FROM bot_declarations WHERE instance_grn = $1 AND id = $2 AND NOT tombstoned
+SELECT id, instance_grn, generation, kind, namespace, name, object, last_seq, tombstoned, created_at, updated_at, traceparent, object_sealed, key_version FROM bot_declarations WHERE instance_grn = $1 AND id = $2 AND NOT tombstoned
 `
 
 type GetLiveDeclarationParams struct {
@@ -387,6 +462,8 @@ func (q *Queries) GetLiveDeclaration(ctx context.Context, arg GetLiveDeclaration
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Traceparent,
+		&i.ObjectSealed,
+		&i.KeyVersion,
 	)
 	return i, err
 }
@@ -652,7 +729,7 @@ func (q *Queries) ListBotPlaces(ctx context.Context, botGrns []string) ([]ListBo
 }
 
 const listDeclarationChangesAfter = `-- name: ListDeclarationChangesAfter :many
-SELECT instance_grn, seq, op, declaration_id, generation, object, written_at, traceparent FROM bot_declaration_changes
+SELECT instance_grn, seq, op, declaration_id, generation, object, written_at, traceparent, object_sealed, key_version FROM bot_declaration_changes
 WHERE instance_grn = $1 AND seq > $2
 ORDER BY seq LIMIT $3
 `
@@ -681,6 +758,8 @@ func (q *Queries) ListDeclarationChangesAfter(ctx context.Context, arg ListDecla
 			&i.Object,
 			&i.WrittenAt,
 			&i.Traceparent,
+			&i.ObjectSealed,
+			&i.KeyVersion,
 		); err != nil {
 			return nil, err
 		}
@@ -811,7 +890,7 @@ func (q *Queries) ListLiveDeclarationIDs(ctx context.Context, instanceGrn string
 }
 
 const listLiveDeclarations = `-- name: ListLiveDeclarations :many
-SELECT id, instance_grn, generation, kind, namespace, name, object, last_seq, tombstoned, created_at, updated_at, traceparent FROM bot_declarations WHERE instance_grn = $1 AND NOT tombstoned ORDER BY last_seq
+SELECT id, instance_grn, generation, kind, namespace, name, object, last_seq, tombstoned, created_at, updated_at, traceparent, object_sealed, key_version FROM bot_declarations WHERE instance_grn = $1 AND NOT tombstoned ORDER BY last_seq
 `
 
 func (q *Queries) ListLiveDeclarations(ctx context.Context, instanceGrn string) ([]BotDeclaration, error) {
@@ -836,6 +915,8 @@ func (q *Queries) ListLiveDeclarations(ctx context.Context, instanceGrn string) 
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Traceparent,
+			&i.ObjectSealed,
+			&i.KeyVersion,
 		); err != nil {
 			return nil, err
 		}
@@ -848,7 +929,7 @@ func (q *Queries) ListLiveDeclarations(ctx context.Context, instanceGrn string) 
 }
 
 const listLiveDeclarationsAfter = `-- name: ListLiveDeclarationsAfter :many
-SELECT id, instance_grn, generation, kind, namespace, name, object, last_seq, tombstoned, created_at, updated_at, traceparent FROM bot_declarations
+SELECT id, instance_grn, generation, kind, namespace, name, object, last_seq, tombstoned, created_at, updated_at, traceparent, object_sealed, key_version FROM bot_declarations
 WHERE instance_grn = $1 AND NOT tombstoned AND last_seq > $2
 ORDER BY last_seq LIMIT $3
 `
@@ -881,6 +962,8 @@ func (q *Queries) ListLiveDeclarationsAfter(ctx context.Context, arg ListLiveDec
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Traceparent,
+			&i.ObjectSealed,
+			&i.KeyVersion,
 		); err != nil {
 			return nil, err
 		}
@@ -1020,27 +1103,28 @@ func (q *Queries) ListReportArrivals(ctx context.Context, instanceGrns []string)
 	return items, nil
 }
 
-const lockInstancePages = `-- name: LockInstancePages :exec
-SELECT pg_advisory_xact_lock(hashtextextended(i.org_grn, 0)) FROM instances i WHERE i.grn = $1::text AND i.org_grn IS NOT NULL
-`
-
-// LockPages in internal/org for the organization of an instance: what is
-// shared with a bot declared on it goes with the declaration, under this
-// lock, which is taken before the instance's row.
-func (q *Queries) LockInstancePages(ctx context.Context, grn string) error {
-	_, err := q.db.Exec(ctx, lockInstancePages, grn)
-	return err
-}
-
 const lockOrgPages = `-- name: LockOrgPages :exec
 SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
 `
 
-// LockInstancePages by the organization, for a write of all its
-// instances.
+// LockPages in internal/org, for a write of all the instances of the
+// organization. It is taken before their rows.
 func (q *Queries) LockOrgPages(ctx context.Context, orgGrn string) error {
 	_, err := q.db.Exec(ctx, lockOrgPages, orgGrn)
 	return err
+}
+
+const normalObject = `-- name: NormalObject :one
+SELECT ($1::jsonb)::text AS object
+`
+
+// The object as the column keeps it, which its sealed value holds and a
+// connector is handed.
+func (q *Queries) NormalObject(ctx context.Context, object []byte) (string, error) {
+	row := q.db.QueryRow(ctx, normalObject, object)
+	var object_2 string
+	err := row.Scan(&object_2)
+	return object_2, err
 }
 
 const notifyAvailability = `-- name: NotifyAvailability :exec
@@ -1268,6 +1352,22 @@ func (q *Queries) ResolveBotToken(ctx context.Context, tokenHash string) (Resolv
 	return i, err
 }
 
+const setAnswerer = `-- name: SetAnswerer :exec
+INSERT INTO bot_answerers (org_grn, bot_grn, person_grn) VALUES ($1, $2, $3)
+ON CONFLICT (org_grn, bot_grn) DO UPDATE SET person_grn = excluded.person_grn
+`
+
+type SetAnswererParams struct {
+	OrgGrn    string
+	BotGrn    string
+	PersonGrn string
+}
+
+func (q *Queries) SetAnswerer(ctx context.Context, arg SetAnswererParams) error {
+	_, err := q.db.Exec(ctx, setAnswerer, arg.OrgGrn, arg.BotGrn, arg.PersonGrn)
+	return err
+}
+
 const sweepBotTokens = `-- name: SweepBotTokens :exec
 DELETE FROM bot_tokens WHERE instance_grn = $1 AND expires_at <= now()
 `
@@ -1312,30 +1412,32 @@ func (q *Queries) WriteAvailability(ctx context.Context, arg WriteAvailabilityPa
 
 const writeDeclaration = `-- name: WriteDeclaration :one
 INSERT INTO bot_declarations (id, instance_grn, generation, kind, namespace, name,
-                                  object, last_seq, tombstoned, created_at, updated_at, traceparent)
+                                  object, object_sealed, key_version, last_seq, tombstoned, created_at, updated_at, traceparent)
 VALUES ($1, $2, $3, $4,
-        $5, $6, $7, $8,
-        $9, $10, $10, $11)
+        $5, $6, $7, $8, $9, $10,
+        $11, $12, $12, $13)
 ON CONFLICT (id) DO UPDATE
 SET generation = EXCLUDED.generation, kind = EXCLUDED.kind, namespace = EXCLUDED.namespace,
-    name = EXCLUDED.name, object = EXCLUDED.object, last_seq = EXCLUDED.last_seq,
+    name = EXCLUDED.name, object = EXCLUDED.object, object_sealed = EXCLUDED.object_sealed, key_version = EXCLUDED.key_version, last_seq = EXCLUDED.last_seq,
     tombstoned = EXCLUDED.tombstoned, updated_at = EXCLUDED.updated_at,
     traceparent = EXCLUDED.traceparent
-RETURNING id, instance_grn, generation, kind, namespace, name, object, last_seq, tombstoned, created_at, updated_at, traceparent
+RETURNING id, instance_grn, generation, kind, namespace, name, object, last_seq, tombstoned, created_at, updated_at, traceparent, object_sealed, key_version
 `
 
 type WriteDeclarationParams struct {
-	ID          string
-	InstanceGrn string
-	Generation  int64
-	Kind        string
-	Namespace   string
-	Name        string
-	Object      []byte
-	LastSeq     int64
-	Tombstoned  bool
-	WrittenAt   pgtype.Timestamptz
-	Traceparent pgtype.Text
+	ID           string
+	InstanceGrn  string
+	Generation   int64
+	Kind         string
+	Namespace    string
+	Name         string
+	Object       []byte
+	ObjectSealed []byte
+	KeyVersion   int32
+	LastSeq      int64
+	Tombstoned   bool
+	WrittenAt    pgtype.Timestamptz
+	Traceparent  pgtype.Text
 }
 
 func (q *Queries) WriteDeclaration(ctx context.Context, arg WriteDeclarationParams) (BotDeclaration, error) {
@@ -1347,6 +1449,8 @@ func (q *Queries) WriteDeclaration(ctx context.Context, arg WriteDeclarationPara
 		arg.Namespace,
 		arg.Name,
 		arg.Object,
+		arg.ObjectSealed,
+		arg.KeyVersion,
 		arg.LastSeq,
 		arg.Tombstoned,
 		arg.WrittenAt,
@@ -1366,6 +1470,8 @@ func (q *Queries) WriteDeclaration(ctx context.Context, arg WriteDeclarationPara
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Traceparent,
+		&i.ObjectSealed,
+		&i.KeyVersion,
 	)
 	return i, err
 }

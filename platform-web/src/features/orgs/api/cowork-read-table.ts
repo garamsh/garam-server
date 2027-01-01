@@ -9,7 +9,6 @@ import { z } from "zod";
 import { readNotifications } from "@/features/auth";
 
 import { listBotWorkspacePorts } from "./bot-workspace-ports";
-import { listMyChatCards } from "./chat-cards";
 import {
   commentsServedOn,
   readComments,
@@ -27,22 +26,12 @@ import {
   listVersions,
   queryView,
 } from "./cowork-pages";
-import {
-  getTask,
-  listMyDoneTasks,
-  listMyNotices,
-  listMyTasks,
-  listPageTasks,
-  listQuestions,
-} from "./cowork-tasks-reads";
 import { listMyCoworkAgenda } from "./my-cowork-agenda";
 import { newestMessage } from "./newest-message";
 import { offersNewFolder } from "./offers-new-folder";
 import {
   mayKeepSeats,
   readOlderApplication,
-  readSeatApplications,
-  readSeatLetters,
   readSeatMembers,
   readSeatRights,
   readSeats,
@@ -81,13 +70,6 @@ const Token = z.string().max(4096);
 const page = z.tuple([Id, Id]);
 const org = z.tuple([Id]);
 const none = z.tuple([]);
-// A list of every organization also takes one of them to read alone.
-// An argument left out before it arrives as null.
-const listed = z.tuple([
-  Token.nullish().transform((one) => one ?? undefined),
-  Id.optional(),
-]);
-
 function read<S extends z.ZodType<unknown[]>>(
   args: S,
   run: (...given: z.output<S>) => Promise<unknown>,
@@ -139,13 +121,6 @@ const READS = {
   listPageBlocks: read(page, listPageBlocks),
   getSharing: read(page, getSharing),
   getManagers: read(page, getManagers),
-  getTask: read(page, getTask),
-  listPageTasks: read(page, listPageTasks),
-  listQuestions: read(page, listQuestions),
-  listMyTasks: read(listed, listMyTasks),
-  listMyDoneTasks: read(listed, listMyDoneTasks),
-  listMyNotices: read(listed, listMyNotices),
-  listMyChatCards: read(listed, listMyChatCards),
   readComments: read(
     z.tuple([
       z.union([z.object({ org: Id }), z.object({ share: Id })]),
@@ -174,8 +149,6 @@ const READS = {
     z.tuple([Id, Id, z.number().int()]),
     readOlderApplication,
   ),
-  readSeatLetters: read(none, readSeatLetters),
-  readSeatApplications: read(none, readSeatApplications),
   offersNewFolder: read(org, offersNewFolder),
   listMyCoworkAgenda: read(org, listMyCoworkAgenda),
   listBotWorkspacePorts: read(z.tuple([Id, Id, Id]), listBotWorkspacePorts),

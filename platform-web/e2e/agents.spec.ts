@@ -51,6 +51,16 @@ test.describe("an agent's name", () => {
     const agentPage = `/console/orgs/${signedIn.orgSlug}/agents/${identifier}`;
     await page.goto(agentPage);
     await expectHydrated(page);
+    // The frame centres the row a page's title stands in; a name with its
+    // status under it is a column, and both start at one edge.
+    const indent = await page
+      .getByRole("heading", { level: 1 })
+      .evaluate(
+        (title) =>
+          title.nextElementSibling!.firstElementChild!.getBoundingClientRect()
+            .left - title.getBoundingClientRect().left,
+      );
+    expect(indent).toBe(0);
     const name = page.getByRole("textbox", { name: "Name", exact: true });
     const openRename = async () => {
       await page.getByRole("button", { name: /^More actions for / }).click();
@@ -174,7 +184,7 @@ test.describe("agents accessibility", () => {
     {
       name: "the agent list",
       href: (a) => a.agents,
-      heading: "Bots",
+      heading: "Cluster bots",
     },
     {
       name: "an agent",

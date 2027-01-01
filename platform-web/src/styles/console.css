@@ -1,0 +1,1641 @@
+/*
+ * The garam console's frame: the dark bar, the menu of words, the
+ * breadcrumb and the page. Its own parts, not the app's; the colour
+ * roots and the type are the app's tokens.
+ */
+:root {
+  --console-panel: oklch(1 0 0);
+  --console-page: oklch(0.975 0.003 260);
+  --console-line: oklch(0.89 0.005 260);
+  --console-link: oklch(0.48 0.19 264);
+  --console-act: oklch(0.52 0.19 264);
+  --console-bar: oklch(0.235 0.018 262);
+  --console-bar-line: transparent;
+}
+.dark {
+  --console-panel: oklch(0.205 0.006 260);
+  --console-page: oklch(0.17 0.005 260);
+  --console-line: oklch(1 0 0 / 11%);
+  --console-link: oklch(0.77 0.12 264);
+  --console-act: oklch(0.55 0.19 264);
+  --console-bar: oklch(0.115 0.006 260);
+  --console-bar-line: var(--console-line);
+}
+
+[data-console-root]:has([data-console-frame]) {
+  background: var(--console-page);
+  font-size: 13.5px;
+  line-height: 20px;
+}
+
+/* The bar. A phone's is taller, for the finger. */
+[data-console-bar] {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  height: 56px;
+  flex-shrink: 0;
+  align-items: center;
+  padding: 0 4px;
+  background: var(--console-bar);
+  border-bottom: 1px solid var(--console-bar-line);
+  color: oklch(0.97 0.003 260);
+}
+[data-console-bar] svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  color: oklch(0.77 0.012 260);
+}
+[data-console-lockup] {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-left: 4px;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+[data-console-bar] [data-console-lockup] svg,
+[data-console-lockup] svg {
+  width: 22px;
+  height: 22px;
+  color: inherit;
+}
+[data-console-bar] > [data-console-org] {
+  display: none;
+}
+[data-console-end] {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+}
+[data-console-bar] > [data-console-tool="search"] {
+  margin-left: auto;
+}
+[data-console-bar]
+  > [data-console-tool="search"]
+  + [data-console-search]
+  + [data-console-end] {
+  margin-left: 0;
+}
+[data-console-tool] {
+  display: grid;
+  min-width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 5px;
+  outline: none;
+}
+[data-console-tool]:focus-visible,
+[data-console-help]:focus-visible,
+[data-console-org]:focus-visible {
+  box-shadow: 0 0 0 2px var(--console-act);
+}
+[data-console-tool="account"] span,
+[data-console-tool="account"] svg:last-child {
+  display: none;
+}
+
+/* The help page: a phone's bar has no room for it, its sheet does. */
+[data-console-bar] [data-console-help] {
+  display: none;
+}
+[data-console-help] {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border-radius: 5px;
+  outline: none;
+}
+
+/* The search: a field in the bar, laid over it on a phone. */
+[data-console-search] {
+  position: relative;
+  display: none;
+}
+[data-console-search] > [data-console-tool="close"] {
+  display: none;
+}
+[data-console-search][data-wide] {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px 0 8px;
+  background: var(--console-bar);
+}
+[data-console-search][data-wide] > [data-console-tool="close"] {
+  display: grid;
+}
+[data-console-field] {
+  display: flex;
+  height: 44px;
+  flex: 1;
+  align-items: center;
+  gap: 9px;
+  padding: 0 6px 0 10px;
+  border: 1px solid oklch(1 0 0 / 20%);
+  border-radius: 5px;
+  background: oklch(1 0 0 / 7%);
+  color: oklch(0.77 0.012 260);
+}
+[data-console-search]:focus-within [data-console-field] {
+  border-color: var(--console-act);
+  background: var(--console-panel);
+  color: var(--foreground);
+}
+[data-console-field] input {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  background: transparent;
+  outline: none;
+  font-size: 16px;
+}
+[data-console-field] kbd {
+  display: none;
+  padding: 0 7px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font: 12px/18px inherit;
+  opacity: 0.6;
+}
+[data-console-found] {
+  position: fixed;
+  top: 56px;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  overflow-y: auto;
+  padding: 8px 0;
+  background: var(--console-panel);
+  color: var(--foreground);
+  font-size: 15.5px;
+}
+[data-console-found] [cmdk-group-heading] {
+  padding: 0 16px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 26px;
+  color: var(--muted-foreground);
+}
+[data-console-found] [cmdk-item] {
+  display: flex;
+  height: 48px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  cursor: pointer;
+}
+[data-console-found] [cmdk-item][data-selected="true"] {
+  background: color-mix(in oklab, var(--console-act) 9%, transparent);
+}
+[data-console-found] [role="status"] {
+  padding: 8px 16px;
+  color: var(--muted-foreground);
+}
+[data-console-face] {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: 10.5px;
+}
+
+/* The menus that open under the bar and under the organization. */
+[data-console-menu] {
+  min-width: 190px;
+  border-radius: 6px;
+  font-size: 13.5px;
+}
+[data-console-menu] [role^="menuitem"] {
+  min-height: 34px;
+  padding-inline: 14px;
+  gap: 9px;
+  cursor: pointer;
+}
+[data-console-menu] [role="menuitem"] > svg {
+  margin-left: auto;
+}
+[data-console-menu] [role="menuitemradio"][aria-checked="true"] {
+  background: color-mix(in oklab, var(--console-act) 9%, transparent);
+}
+[data-console-menu] [data-slot="dropdown-menu-label"] {
+  padding: 4px 14px;
+}
+[data-console-menu] [data-console-who] b {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+[data-console-menu] [data-console-who] span {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+/* The menu beside the page, and in the phone's sheet. */
+[data-console-side] {
+  display: none;
+}
+[data-console-nav] {
+  padding: 4px 0;
+}
+[data-console-nav] h2 {
+  padding: 0 16px;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 30px;
+}
+[data-console-nav] > div + div h2 {
+  margin-top: 6px;
+}
+[data-console-nav] a {
+  display: block;
+  padding: 0 16px;
+  font-size: 15.5px;
+  line-height: 44px;
+  color: var(--muted-foreground);
+  outline: none;
+}
+[data-console-nav] a:hover,
+[data-console-nav] a:focus-visible {
+  color: var(--foreground);
+  background: color-mix(in oklab, var(--console-act) 6%, transparent);
+}
+[data-console-nav] a[aria-current="page"] {
+  color: var(--foreground);
+  font-weight: 600;
+  background: color-mix(in oklab, var(--console-act) 9%, transparent);
+  box-shadow: inset 3px 0 var(--console-act);
+}
+[data-console-drawer][data-side="left"] {
+  width: 312px;
+  gap: 0;
+  padding: 0;
+  overflow-y: auto;
+  background: var(--console-panel);
+}
+[data-console-drawer-head] {
+  display: flex;
+  height: 56px;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 0 12px;
+  border-bottom: 1px solid var(--console-line);
+}
+[data-console-drawer] [data-console-lockup] svg {
+  width: 22px;
+  height: 22px;
+}
+[data-console-drawer] > [data-console-org] {
+  display: flex;
+  height: 44px;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  margin: 12px 16px 4px;
+  padding: 0 12px;
+  border: 1px solid var(--console-line);
+  border-radius: 5px;
+  font-size: 15px;
+  font-weight: 600;
+}
+[data-console-org] svg {
+  width: 14px;
+  height: 14px;
+  color: var(--muted-foreground);
+}
+
+[data-console-drawer] > [data-console-help] {
+  height: 44px;
+  flex: none;
+  margin: 4px 12px 12px;
+  padding: 0 4px;
+  font-size: 15px;
+}
+[data-console-drawer] > [data-console-help] svg {
+  width: 17px;
+  height: 17px;
+  color: var(--muted-foreground);
+}
+
+/* The breadcrumb and the page under it. */
+[data-console-crumbs] {
+  display: none;
+}
+[data-console-root]:has([data-console-frame]) [data-console-crumbs] {
+  display: block;
+  padding: 14px 16px 0;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+[data-console-crumbs] ol {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 20px;
+}
+[data-console-crumbs] a {
+  color: var(--console-link);
+}
+[data-console-crumbs] [aria-current="page"] {
+  font-weight: 500;
+  color: var(--foreground);
+}
+[data-console-root]:has([data-console-frame]) #main {
+  max-width: none;
+  margin: 0;
+  gap: 12px;
+  padding: 6px 16px 24px;
+}
+[data-console-root]:has([data-console-frame]) #main section[aria-label],
+[data-console-root]:has([data-console-frame]) #main > div {
+  margin-inline: 0;
+}
+[data-console-root]:has([data-console-frame]) #main h1 {
+  font-size: 21px;
+  font-weight: 650;
+  line-height: 28px;
+}
+/* A screen that draws its own way to the app's menu has this bar's. */
+[data-console-root]:has([data-console-frame]) [data-open-menu] {
+  display: none;
+}
+
+@media (min-width: 48rem) {
+  [data-console-root]:has([data-console-frame]) {
+    display: grid;
+    grid-template-columns: 200px minmax(0, 1fr);
+    grid-template-rows: 48px minmax(0, 1fr);
+  }
+  [data-console-bar] {
+    grid-area: 1 / 1 / 2 / -1;
+    height: 48px;
+    padding: 0 16px;
+  }
+  [data-console-root] > [data-console-side] {
+    position: sticky;
+    top: 48px;
+    display: block;
+    grid-area: 2 / 1;
+    height: calc(100svh - 48px);
+    overflow-y: auto;
+    padding: 10px 0;
+    background: var(--console-panel);
+    border-right: 1px solid var(--console-line);
+  }
+  [data-console-root]:has([data-console-frame]) > [data-console-column] {
+    grid-area: 2 / 2;
+  }
+  [data-console-bar] > [data-console-tool="menu"],
+  [data-console-bar] > [data-console-tool="search"] {
+    display: none;
+  }
+  [data-console-bar] [data-console-lockup] {
+    margin-left: 0;
+    font-size: 15.5px;
+  }
+  [data-console-bar] > [data-console-org] {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 24px;
+    margin-left: 16px;
+    padding-left: 16px;
+    border-left: 1px solid oklch(1 0 0 / 20%);
+    font-size: 14px;
+    font-weight: 550;
+  }
+  [data-console-search] {
+    display: block;
+    width: 520px;
+    min-width: 0;
+    flex-shrink: 1;
+    margin-left: 40px;
+  }
+  [data-console-search][data-wide] {
+    position: relative;
+    inset: auto;
+    padding: 0;
+    background: none;
+  }
+  [data-console-search][data-wide] > [data-console-tool="close"] {
+    display: none;
+  }
+  [data-console-field] {
+    height: 32px;
+  }
+  [data-console-field] input {
+    font-size: 13.5px;
+  }
+  [data-console-field] kbd {
+    display: inline;
+  }
+  [data-console-bar]
+    > [data-console-tool="search"]
+    + [data-console-search]
+    + [data-console-end],
+  [data-console-end] {
+    margin-left: auto;
+    padding-left: 16px;
+  }
+  [data-console-bar] [data-console-help] {
+    display: flex;
+    height: 32px;
+    margin-right: 18px;
+    font-size: 13.5px;
+    font-weight: 500;
+  }
+  [data-console-tool="account"] {
+    display: flex;
+    height: 32px;
+    align-items: center;
+    gap: 7px;
+    font-size: 13.5px;
+    font-weight: 500;
+  }
+  [data-console-tool="account"] > svg:first-child {
+    display: none;
+  }
+  [data-console-tool="account"] span,
+  [data-console-tool="account"] svg:last-child {
+    display: block;
+  }
+  [data-console-found] {
+    position: absolute;
+    top: 36px;
+    right: 0;
+    bottom: auto;
+    left: 0;
+    z-index: 30;
+    max-height: 70vh;
+    padding: 6px 0;
+    border: 1px solid var(--console-line);
+    border-radius: 6px;
+    box-shadow: 0 8px 24px oklch(0 0 0 / 18%);
+    font-size: 13.5px;
+  }
+  [data-console-found] [cmdk-group-heading] {
+    padding: 0 14px;
+    font-size: 12.5px;
+    line-height: 24px;
+  }
+  [data-console-found] [cmdk-item] {
+    height: 34px;
+    gap: 9px;
+    padding: 0 14px;
+  }
+  [data-console-nav] h2 {
+    padding: 0 20px;
+    font-size: 12.5px;
+    line-height: 28px;
+  }
+  [data-console-side] [data-console-nav] > div + div h2 {
+    margin-top: 14px;
+  }
+  [data-console-side] [data-console-nav] a {
+    padding: 0 20px;
+    font-size: 13.5px;
+    line-height: 30px;
+  }
+  [data-console-root]:has([data-console-frame]) [data-console-crumbs] {
+    padding: 14px 28px 0;
+  }
+  [data-console-root]:has([data-console-frame]) #main {
+    padding: 6px 28px 24px;
+  }
+}
+
+/*
+ * The title, its actions and its tabs, which the pages draw with the
+ * app's parts, take the console's sizes inside the frame.
+ */
+:root:has([data-console-frame]) {
+  --primary: var(--console-act);
+  --primary-foreground: oklch(1 0 0);
+}
+
+/* A main button darkens under the pointer: a thinner fill would pale it
+   past reading its white words. */
+:root:has([data-console-frame])
+  [data-slot="button"][data-variant="default"]:hover {
+  background: color-mix(in oklab, var(--primary) 88%, black);
+}
+
+:root:has([data-console-frame]) .text-primary {
+  /* The fill's blue is too dim to read as words on a dark page. */
+  color: var(--console-link);
+}
+
+@media (min-width: 48rem) {
+  [data-console-root]:has([data-console-frame])
+    :is(
+      [data-page-head],
+      #main :has(> h1.screen-title):not([data-page-head] *)
+    ) {
+    align-items: center;
+    min-height: 34px;
+  }
+  [data-console-root]:has([data-console-frame])
+    :is([data-page-head], #main :has(> h1.screen-title):not([data-page-head] *))
+    button {
+    height: 32px;
+    border-radius: 5px;
+    font-size: 13.5px;
+    font-weight: 550;
+  }
+  [data-console-root]:has([data-console-frame])
+    :is([data-page-head], #main :has(> h1.screen-title):not([data-page-head] *))
+    + * {
+    margin-top: -22px;
+  }
+  [data-console-root]:has([data-console-frame]) [data-page-tabs] {
+    gap: 22px;
+  }
+  [data-console-root]:has([data-console-frame]) [data-page-tabs] a {
+    height: 34px;
+    gap: 5px;
+  }
+  [data-console-root]:has([data-console-frame]) [data-page-tabs] a span {
+    font-size: 13px;
+  }
+  [data-console-root]:has([data-console-frame])
+    [data-page-tabs]
+    a[aria-current="page"] {
+    border-color: var(--console-act);
+    color: var(--console-link);
+  }
+  [data-console-root]:has([data-console-frame]) [data-page-tabs] + * {
+    margin-top: -20px;
+  }
+}
+
+/*
+ * A list of the console's: one white box holding what narrows the list
+ * and the table.
+ */
+[data-console-panel] {
+  overflow: hidden;
+  border: 1px solid var(--console-line);
+  border-radius: 5px;
+  background: var(--console-panel);
+}
+[data-console-filters] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--console-line);
+}
+[data-console-filters] [data-console-find] {
+  position: relative;
+  flex: 1;
+  min-width: 12rem;
+}
+[data-console-find] > svg {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  translate: 0 -50%;
+  color: var(--muted-foreground);
+}
+[data-console-filters] [data-console-find] input {
+  height: 44px;
+  padding-left: 36px;
+  border-radius: 4px;
+  font-size: 15px;
+}
+[data-console-filters] [data-slot="select-trigger"] {
+  height: 44px;
+  gap: 7px;
+  padding: 0 8px 0 11px;
+  border-radius: 4px;
+  font-size: 13.5px;
+}
+[data-console-pager] {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-left: auto;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+[data-console-table] {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  text-align: left;
+}
+[data-console-table] th {
+  height: 32px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--console-line);
+  background: color-mix(in oklab, var(--muted) 60%, var(--console-panel));
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+}
+[data-console-table] td {
+  height: 52px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--console-line);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-console-table] tbody tr:last-child td {
+  border-bottom: 0;
+}
+[data-console-table] [data-muted] {
+  color: var(--muted-foreground);
+}
+[data-console-table] a {
+  color: var(--console-link);
+  font-weight: 550;
+}
+[data-console-table] a:hover {
+  text-decoration: underline;
+}
+[data-console-name] {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+/* How one stands: a dot of the state's colour, or a ring of none. */
+[data-console-state]::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+[data-console-state="held"]::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--muted-foreground);
+}
+@media (max-width: 47.99rem) {
+  [data-console-table] [data-wide-only] {
+    display: none;
+  }
+}
+@media (min-width: 48rem) {
+  [data-console-filters] [data-console-find] {
+    flex: 0 1 340px;
+  }
+  [data-console-filters] [data-console-find] input,
+  [data-console-filters] [data-slot="select-trigger"] {
+    height: 30px;
+    font-size: 13.5px;
+  }
+  [data-console-table] td {
+    height: 36px;
+  }
+}
+
+/* The closed list stays in the page, out of sight. */
+[data-console-search] [data-console-found][hidden] {
+  display: none;
+}
+
+/*
+ * The permission rules are drawn by the app's parts: inside the frame their
+ * head and tabs stand where every screen's stand, and the row that narrows
+ * the rules and the table are one box.
+ */
+[data-console-root]:has([data-console-frame]) [data-console-rules] section {
+  gap: 12px;
+}
+[data-console-root]:has([data-console-frame])
+  [data-console-rules]
+  section
+  > div:has(input[type="search"]) {
+  padding: 8px 10px;
+  border: 1px solid var(--console-line);
+  border-radius: 5px 5px 0 0;
+  background: var(--console-panel);
+}
+[data-console-root]:has([data-console-frame])
+  [data-console-rules]
+  section
+  > div:has(input[type="search"])
+  + * {
+  margin-top: -12px;
+  overflow: hidden;
+  border: 1px solid var(--console-line);
+  border-top: 0;
+  border-radius: 0 0 5px 5px;
+  background: var(--console-panel);
+}
+[data-console-root]:has([data-console-frame]) [data-console-rules] table {
+  border: 0;
+}
+[data-console-root]:has([data-console-frame])
+  [data-console-rules]
+  tbody
+  tr:last-child {
+  border-bottom: 0;
+}
+@media (max-width: 47.99rem) {
+  [data-console-root]:has([data-console-frame]) [data-console-rules] tbody tr {
+    padding-inline: 12px;
+  }
+  /* The date stands at the row's end, off the box's edge as well. */
+  [data-console-root]:has([data-console-frame])
+    [data-console-rules]
+    td[class*="max-md:absolute"] {
+    right: 12px;
+  }
+}
+/* A box in a cell stands on the row's middle, not on the words' baseline. */
+[data-console-root]:has([data-console-frame])
+  [data-console-rules]
+  table
+  input[type="checkbox"] {
+  display: block;
+}
+@media (min-width: 48rem) {
+  [data-console-root]:has([data-console-frame])
+    #main
+    [data-console-rules]
+    header {
+    gap: 10px;
+  }
+  [data-console-root]:has([data-console-frame])
+    #main
+    [data-console-rules]
+    header
+    > nav[aria-label] {
+    gap: 22px;
+    margin-top: 0;
+  }
+  [data-console-root]:has([data-console-frame])
+    [data-console-rules]
+    header
+    > nav
+    > button {
+    height: 34px;
+    gap: 5px;
+  }
+  [data-console-root]:has([data-console-frame])
+    [data-console-rules]
+    header
+    > nav
+    > button[aria-current="page"] {
+    border-color: var(--console-act);
+    color: var(--console-link);
+  }
+  [data-console-root]:has([data-console-frame]) [data-console-rules] th {
+    height: 32px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  [data-console-root]:has([data-console-frame]) [data-console-rules] thead tr {
+    height: 32px;
+  }
+  [data-console-root]:has([data-console-frame])
+    [data-console-rules]
+    :is(th, td) {
+    padding-inline: 14px;
+  }
+  [data-console-root]:has([data-console-frame]) [data-console-rules] tbody tr {
+    height: 36px;
+  }
+  [data-console-root]:has([data-console-frame])
+    [data-console-rules]
+    section
+    > div
+    :is(input[type="search"], button[data-slot="dropdown-menu-trigger"]) {
+    height: 30px;
+  }
+  [data-console-root]:has([data-console-frame])
+    [data-console-rules]
+    section
+    > div
+    > :has(> input[type="search"]) {
+    flex: 0 1 340px;
+  }
+}
+
+/*
+ * The Teams screen's blocks: every column as wide as the next and every
+ * block of a row as tall, with each row of a block at its own height.
+ */
+[data-console-teams] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+[data-console-teams-head] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+}
+[data-console-teams-head] h1 {
+  margin-right: auto;
+  font-size: 21px;
+  font-weight: 650;
+  line-height: 28px;
+}
+[data-console-teams-head] > button {
+  height: 44px;
+  padding: 0 15px;
+  border-radius: 5px;
+  background: var(--console-act);
+  color: white;
+  font-size: 15px;
+  font-weight: 600;
+}
+[data-console-teams-head] [role="group"] {
+  display: flex;
+  height: 44px;
+  order: 3;
+  margin-top: 12px;
+}
+[data-console-teams-head] [role="group"] button {
+  padding: 0 12px;
+  border: 1px solid var(--console-line);
+  background: var(--console-panel);
+  color: var(--muted-foreground);
+}
+[data-console-teams-head] [role="group"] button + button {
+  margin-left: -1px;
+}
+[data-console-teams-head] [role="group"] button:first-child {
+  border-radius: 5px 0 0 5px;
+}
+[data-console-teams-head] [role="group"] button:last-child {
+  border-radius: 0 5px 5px 0;
+}
+[data-console-teams-head] [role="group"] button[aria-pressed="true"] {
+  position: relative;
+  border-color: var(--console-act);
+  background: color-mix(in oklab, var(--console-act) 8%, var(--console-panel));
+  color: var(--console-link);
+  font-weight: 600;
+}
+/* The break between the head's row and the search's. */
+[data-console-teams-head] > span {
+  order: 1;
+  width: 100%;
+}
+[data-console-teams-head] [data-console-find] {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+  order: 2;
+  margin-top: 12px;
+}
+[data-console-teams-head] [data-console-find] input {
+  height: 44px;
+  padding-left: 36px;
+  border-radius: 4px;
+  background: var(--console-panel);
+  font-size: 15px;
+}
+[data-console-teams-list],
+[data-console-teams] > section {
+  overflow: hidden;
+  border: 1px solid var(--console-line);
+  border-radius: 5px;
+  background: var(--console-panel);
+  --status-surface: var(--console-panel);
+}
+[data-console-teams] > section {
+  padding: 8px 10px 0;
+}
+[data-console-blocks] {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+[data-console-blocks] > li {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  grid-template-rows: 26px 22px 34px auto;
+  padding: 14px 16px 10px;
+  border: 1px solid var(--console-line);
+  border-radius: 5px;
+  background: var(--console-panel);
+  --status-surface: var(--console-panel);
+}
+[data-console-blocks] > li > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+[data-console-blocks] h2 {
+  min-width: 0;
+  flex: 1;
+  font-size: 16px;
+  font-weight: 600;
+}
+[data-console-blocks] h2 button {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--console-link);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-console-blocks] h2 button:focus-visible {
+  border-radius: 3px;
+  outline: none;
+  box-shadow: 0 0 0 2px var(--console-act);
+}
+/* The whole block opens its team; its menu stays above that. */
+[data-console-blocks] h2 button::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+[data-console-blocks] h2 + span {
+  position: relative;
+}
+[data-console-blocks] p {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 14.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-console-faces] {
+  display: flex;
+  height: 28px;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  color: var(--muted-foreground);
+}
+[data-console-blocks] dl {
+  margin: 24px -16px 0;
+  padding: 6px 16px 0;
+  border-top: 1px solid var(--console-line);
+}
+[data-console-blocks] dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  font-size: 14.5px;
+  line-height: 28px;
+}
+[data-console-blocks] dt,
+[data-console-blocks] dd[data-none] {
+  color: var(--muted-foreground);
+}
+[data-console-blocks] dd {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (min-width: 48rem) {
+  [data-console-teams-head] > button {
+    height: 32px;
+    padding: 0 13px;
+    font-size: 13.5px;
+  }
+  [data-console-teams-head] [role="group"] {
+    height: 32px;
+    order: 0;
+    margin-top: 0;
+  }
+  [data-console-teams-head] [data-console-find] {
+    flex: 0 1 340px;
+  }
+  [data-console-teams-head] [data-console-find] input {
+    height: 30px;
+    font-size: 13.5px;
+  }
+  [data-console-blocks] {
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  }
+  [data-console-blocks] > li {
+    grid-template-rows: 22px 20px 30px auto;
+    padding: 12px 14px 8px;
+  }
+  [data-console-blocks] h2 {
+    font-size: 14.5px;
+  }
+  [data-console-blocks] p {
+    font-size: 13px;
+  }
+  [data-console-blocks] dl {
+    margin: 20px -14px 0;
+    padding: 6px 14px 0;
+  }
+  [data-console-blocks] dl > div {
+    font-size: 13px;
+    line-height: 26px;
+  }
+}
+
+/*
+ * One permission rule, drawn by the app's parts: its head, what it says of
+ * whom and where, its tabs, and its permissions in one box.
+ */
+#main [data-console-rule] section {
+  gap: 12px;
+}
+/* The frame's own crumbs lead back to the list. */
+#main [data-console-rule] header > button:first-child {
+  display: none;
+}
+#main [data-console-rule] dl {
+  border-color: var(--console-line);
+  border-radius: 5px;
+  background: var(--console-panel);
+}
+#main [data-console-rule] dl > div {
+  gap: 3px;
+  border-color: var(--console-line);
+  padding: 10px 16px 12px;
+}
+#main [data-console-rule] dt {
+  font-size: 13px;
+  line-height: 20px;
+}
+#main [data-console-rule] dd {
+  line-height: 24px;
+}
+#main [data-console-rule] section > nav[aria-label] {
+  gap: 22px;
+  border-color: var(--console-line);
+}
+#main [data-console-rule] section > nav > * {
+  height: 34px;
+  gap: 5px;
+}
+#main [data-console-rule] section > nav > [aria-current="page"] {
+  border-color: var(--console-act);
+  color: var(--console-link);
+}
+#main [data-console-rule] section > div:has(> table) {
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--console-line);
+  border-radius: 5px;
+  background: var(--console-panel);
+}
+#main [data-console-rule] section > div:has(> table) > div:first-child {
+  padding: 8px 10px;
+}
+#main [data-console-rule] input[type="search"] {
+  padding-left: 34px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23808289' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-4-4'/%3E%3C/svg%3E")
+    no-repeat 11px center;
+}
+#main [data-console-rule] header button[aria-haspopup="menu"] {
+  border: 1px solid var(--console-line);
+  background: var(--console-panel);
+}
+#main [data-console-rule] table {
+  border-bottom: 0;
+  border-color: var(--console-line);
+}
+#main [data-console-rule] tbody:last-child {
+  border-bottom: 0;
+}
+#main [data-console-rule] th {
+  height: 32px;
+  font-size: 13px;
+  font-weight: 600;
+}
+#main [data-console-rule] thead tr {
+  height: 32px;
+}
+#main [data-console-rule] :is(th, td) {
+  padding-inline: 14px;
+}
+#main [data-console-rule] tbody tr {
+  height: 36px;
+}
+#main [data-console-rule] tbody tr + tr {
+  height: 32px;
+}
+/* An action stands in from its kind. */
+#main [data-console-rule] tbody tr + tr > td:first-child {
+  padding-left: 38px;
+}
+/* The choice of showing what the rule leaves out is a switch. */
+#main [data-console-rule] label:has(> input[type="checkbox"]) {
+  flex-direction: row-reverse;
+  gap: 10px;
+}
+#main [data-console-rule] label > input[type="checkbox"] {
+  position: relative;
+  width: 30px;
+  height: 18px;
+  flex: none;
+  appearance: none;
+  border-radius: 9px;
+  background: var(--input);
+  cursor: pointer;
+}
+#main [data-console-rule] label > input[type="checkbox"]::after {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: white;
+  content: "";
+}
+#main [data-console-rule] label > input[type="checkbox"]:checked {
+  background: var(--console-act);
+}
+#main [data-console-rule] label > input[type="checkbox"]:checked::after {
+  left: 14px;
+}
+/* Table or code, as one control. */
+#main [data-console-rule] div:has(> button[aria-pressed]) {
+  padding: 0;
+  border: 0;
+}
+#main [data-console-rule] button[aria-pressed] {
+  height: 32px;
+  border: 1px solid var(--console-line);
+  border-radius: 0;
+  background: var(--console-panel);
+  color: var(--muted-foreground);
+}
+#main [data-console-rule] button[aria-pressed] + button[aria-pressed] {
+  margin-left: -1px;
+}
+#main [data-console-rule] button[aria-pressed]:first-child {
+  border-radius: 5px 0 0 5px;
+}
+#main [data-console-rule] button[aria-pressed]:last-child {
+  border-radius: 0 5px 5px 0;
+}
+#main [data-console-rule] button[aria-pressed="true"] {
+  position: relative;
+  border-color: var(--console-act);
+  background: color-mix(in oklab, var(--console-act) 8%, var(--console-panel));
+  color: var(--console-link);
+  font-weight: 600;
+}
+/* A long name is cut, and the crumbs stay on one line. */
+[data-console-crumbs] li:not([aria-hidden]) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (min-width: 48rem) {
+  #main [data-console-rule] input[type="search"] {
+    width: 340px;
+    height: 30px;
+  }
+  /* The drawing's columns: the kind, its permissions, how many. */
+  #main [data-console-rule] th:first-child {
+    width: 28.6%;
+  }
+}
+
+/*
+ * An organization's screens drawn as named boxes of rows: the frame's
+ * width, and its lines and corners.
+ */
+[data-console-root]:has([data-console-frame])
+  #main
+  [data-console-sheet]
+  section[aria-label]:has(h1) {
+  max-width: none;
+  gap: 16px;
+}
+/* The title stands as far from what follows as on every screen. */
+[data-console-root]:has([data-console-frame])
+  #main
+  [data-console-sheet]
+  section[aria-label]
+  > div:has(> h1) {
+  margin-bottom: 16px;
+}
+[data-console-root]:has([data-console-frame])
+  #main
+  [data-console-sheet]
+  .rounded-xl.border {
+  border-color: var(--console-line);
+  border-radius: 5px;
+  background: var(--console-panel);
+}
+/* Rows are ruled from side to side. */
+[data-console-root]:has([data-console-frame])
+  #main
+  [data-console-sheet]
+  .rounded-xl.border
+  > *
+  + *::before {
+  inset-inline: 0;
+  background: var(--console-line);
+}
+@media (min-width: 48rem) {
+  /* General's rows: what each is in one column, and its value beside. */
+  [data-console-root]:has([data-console-frame])
+    #main
+    [data-console-general]
+    [data-slot="settings-row"] {
+    min-height: 53px;
+  }
+  [data-console-root]:has([data-console-frame])
+    #main
+    [data-console-general]
+    section[aria-label]
+    section[aria-label] {
+    gap: 8px;
+  }
+  [data-console-root]:has([data-console-frame])
+    #main
+    [data-console-general]
+    [data-slot="settings-row"]
+    button:not([role="switch"]) {
+    height: 32px;
+  }
+  [data-console-root]:has([data-console-frame])
+    #main
+    [data-console-general]
+    [data-slot="settings-row"]
+    > div:first-child {
+    display: grid;
+    grid-template-columns: 180px minmax(0, 1fr);
+    align-items: center;
+  }
+  [data-console-root]:has([data-console-frame])
+    #main
+    [data-console-general]
+    [data-slot="settings-row"]
+    > div:first-child
+    > :first-child {
+    font-weight: 400;
+    color: var(--muted-foreground);
+  }
+  [data-console-root]:has([data-console-frame])
+    #main
+    [data-console-general]
+    [data-slot="settings-row"]
+    > div:first-child
+    > :nth-child(2) {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--foreground);
+  }
+}
+
+/* Cluster bots: what narrows the list and the list in one box. */
+[data-console-bots] table {
+  border: 0;
+}
+[data-console-bots] > div > div > div > div:first-child {
+  padding-inline: 10px;
+}
+[data-console-bots] > div > div > div {
+  padding-block: 8px 0;
+}
+[data-console-root]:has([data-console-frame])
+  #main
+  div[data-page-head]
+  + div[data-console-bots][data-console-panel] {
+  margin-top: -14px;
+}
+
+/* A list with nothing yet: its words and one action, in the list's box. */
+[data-console-panel] > [data-slot="empty"] {
+  min-height: 0;
+  padding: 70px 16px 78px;
+}
+[data-console-panel] > [data-slot="empty"] [data-slot="empty-header"] {
+  max-width: none;
+}
+
+/*
+ * Adding a member: the kind and what it asks in one box of named rows,
+ * at the drawings' measures.
+ */
+[data-add-page] {
+  gap: 0;
+  font-size: 13.5px;
+  line-height: 20px;
+}
+[data-add-member] {
+  display: flex;
+  flex-direction: column;
+  margin-top: 10px;
+}
+[data-add-member] > :not(:first-child),
+[data-add-member] > :not(:first-child) > .rounded-xl {
+  border-top: 0;
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+[data-add-member] > :first-child {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+[data-add-member] .rounded-xl {
+  border-color: var(--console-line);
+  border-radius: 5px;
+  background: var(--console-panel);
+}
+[data-add-member] > :first-child.rounded-xl {
+  border-bottom-width: 1px;
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+[data-add-member] > :not(:first-child).rounded-xl,
+[data-add-member] > form > .rounded-xl {
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+  border-top: 0;
+}
+[data-add-member] .divide-y > * {
+  border-color: var(--console-line);
+}
+[data-add-member] .divide-y > .grid {
+  min-height: 52px;
+  align-items: center;
+  padding: 10px 16px;
+}
+[data-add-member] .divide-y > .grid > :first-child {
+  align-self: start;
+  font-size: 13.5px;
+  line-height: 32px;
+  color: var(--muted-foreground);
+}
+[data-add-member] :is(input:not([type="checkbox"], [type="radio"]), select),
+[data-add-member] [data-model] button {
+  height: 34px;
+  border-radius: 4px;
+  font-size: 13.5px;
+}
+[data-add-member]
+  :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+  padding-inline: 10px;
+  background: var(--console-panel);
+}
+[data-add-member] :is(input:not([type="checkbox"], [type="radio"]), select) {
+  padding-block: 0;
+}
+[data-add-member] input:not([type="checkbox"], [type="radio"]) {
+  width: 480px;
+  max-width: 100%;
+}
+[data-add-member] select,
+[data-add-member] [data-model] button {
+  width: 240px;
+  max-width: 100%;
+}
+[data-add-member] [data-model] label {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+[data-add-member] textarea {
+  width: 760px;
+  max-width: 100%;
+  min-height: 76px;
+  border-radius: 4px;
+  padding: 7px 10px;
+  font-size: 13.5px;
+  line-height: 20px;
+}
+/* The note under the name belongs to the name's row. */
+[data-add-member] .divide-y > [data-name-hint] {
+  margin: 0;
+  border-top: 0;
+  padding: 0 16px 10px;
+  color: var(--muted-foreground);
+}
+[data-add-member] .text-sm {
+  font-size: 13.5px;
+  line-height: 20px;
+}
+[data-add-member] .divide-y > :has(+ [data-name-hint]) {
+  border-bottom: 0;
+  padding-bottom: 6px;
+}
+/* With no model to name, the Model row is not drawn. */
+[data-add-member] .divide-y > :has([data-model]:empty) {
+  display: none;
+}
+/* Person or bot, as one control. */
+[data-add-member] [data-kinds] {
+  display: flex;
+}
+[data-add-member] [data-kinds] button {
+  min-width: 92px;
+  height: 32px;
+  border: 1px solid var(--console-line);
+  background: var(--console-panel);
+  padding-inline: 12px;
+  color: var(--muted-foreground);
+}
+[data-add-member] [data-kinds] button + button {
+  margin-left: -1px;
+}
+[data-add-member] [data-kinds] button:first-child {
+  border-radius: 5px 0 0 5px;
+}
+[data-add-member] [data-kinds] button:last-child {
+  border-radius: 0 5px 5px 0;
+}
+[data-add-member] [data-kinds] button[aria-checked="true"] {
+  position: relative;
+  border-color: var(--console-act);
+  background: color-mix(in oklab, var(--console-act) 8%, var(--console-panel));
+  color: var(--console-link);
+  font-weight: 600;
+}
+/* A person's role, as a list with its choice marked. */
+[data-add-member] [data-roles] {
+  width: 480px;
+  max-width: 100%;
+  border: 1px solid var(--console-line);
+  border-radius: 4px;
+  padding-block: 4px;
+}
+[data-add-member] [data-roles] label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 34px;
+  padding: 0 10px;
+  cursor: pointer;
+}
+[data-add-member] [data-roles] label:has(:checked) {
+  background: color-mix(in oklab, var(--console-act) 9%, transparent);
+}
+[data-add-member] [data-roles] label:has(:focus-visible) {
+  outline: 2px solid var(--console-act);
+  outline-offset: -2px;
+}
+[data-add-member] [data-roles] svg {
+  width: 14px;
+  height: 14px;
+  color: var(--console-link);
+  visibility: hidden;
+}
+[data-add-member] [data-roles] label:has(:checked) svg {
+  visibility: visible;
+}
+/* A role's "Change", and what adds one more, read as links. */
+[data-add-member] p > button[type="button"] {
+  font-weight: 550;
+  text-decoration: none;
+  color: var(--console-link);
+}
+[data-add-member] button[aria-haspopup="menu"] {
+  height: 28px;
+  border: 0;
+  background: transparent;
+  padding-inline: 6px;
+  font-weight: 550;
+  color: var(--console-link);
+}
+[data-add-member] summary {
+  height: 32px;
+  font-weight: 550;
+}
+[data-add-note] {
+  margin-top: 10px;
+  color: var(--muted-foreground);
+}
+/* The title's "Cancel" is a link drawn as its button. */
+[data-console-root]:has([data-console-frame])
+  #main
+  [data-add-page]
+  [data-page-head]
+  a {
+  height: 32px;
+  border-radius: 5px;
+  font-size: 13.5px;
+  font-weight: 550;
+}
+/* The frame draws what follows a title up into its margin; this form
+   stands below its title. */
+[data-console-root]:has([data-console-frame])
+  #main
+  [data-add-page]
+  [data-page-head]
+  + [data-add-member] {
+  margin-top: 10px;
+}
+[data-add-page] [data-tone] {
+  margin-top: 10px;
+}
+[data-console-root]:has([data-console-frame])
+  #main
+  [data-add-page]
+  [data-page-head]
+  :is(a, button) {
+  padding-inline: 13px;
+}
+[data-console-root]:has([data-console-frame])
+  #main
+  [data-add-page]
+  [data-page-head]
+  button[type="submit"] {
+  font-weight: 600;
+}
+@media (min-width: 48rem) {
+  [data-add-member] .divide-y > .grid {
+    grid-template-columns: 180px minmax(0, 1fr);
+    column-gap: 0;
+  }
+  [data-add-member] .divide-y > [data-name-hint] {
+    padding-left: 196px;
+  }
+}
+@media (max-width: 47.99rem) {
+  [data-add-member] .divide-y > .grid {
+    padding: 9px 14px;
+  }
+  [data-add-page],
+  [data-add-member] .text-sm {
+    font-size: 15px;
+    line-height: 23px;
+  }
+  [data-add-member] .divide-y > .grid {
+    row-gap: 0;
+  }
+  [data-add-member] .divide-y > .grid > :first-child {
+    line-height: 22px;
+  }
+  [data-add-member] .divide-y > :has(+ [data-name-hint]) {
+    padding-bottom: 2px;
+  }
+  [data-add-member] .divide-y > [data-name-hint] {
+    padding: 0 14px 14px;
+    font-size: 14px;
+    line-height: 21px;
+  }
+  /* The chosen role's line: its name, "Change" at the end, then what it
+     does. */
+  [data-add-member] p:has(> button[type="button"]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    width: 100%;
+  }
+  [data-add-member] p > button[type="button"] {
+    grid-area: 1 / 2;
+  }
+  [data-add-member] p:has(> button[type="button"]) > span:nth-child(2) {
+    grid-area: 2 / 1 / auto / -1;
+  }
+  /* The title's button alone; the trail above it leads back. */
+  [data-console-root]:has([data-console-frame])
+    #main
+    [data-add-page]
+    [data-page-head]
+    a {
+    display: none;
+  }
+  [data-console-root]:has([data-console-frame])
+    #main
+    [data-add-page]
+    [data-page-head]
+    button[type="submit"] {
+    height: 44px;
+    border-radius: 5px;
+    padding-inline: 15px;
+    font-size: 15px;
+  }
+  [data-add-member] :is(input:not([type="checkbox"], [type="radio"]), select),
+  [data-add-member] [data-model] button {
+    width: 100%;
+    height: 44px;
+    font-size: 15px;
+  }
+  [data-add-member] textarea {
+    min-height: 150px;
+    font-size: 15px;
+    line-height: 22px;
+  }
+  [data-add-member] [data-kinds] button {
+    height: 44px;
+    font-size: 14px;
+  }
+}

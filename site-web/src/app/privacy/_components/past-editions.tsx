@@ -1,12 +1,12 @@
 import Link from "next/link";
 
 import { PRIVACY_EDITIONS } from "../../_components/legal-dates";
-import { inEffect } from "../../_components/legal-edition";
+import { editionInUse, previousEdition } from "./editions";
 
 /** A link to each privacy page before the one in use, the newest first. */
 export function PastEditions({ lang }: { lang: "en" | "ko" }) {
-  const [prior, next] = PRIVACY_EDITIONS.slice(-2);
-  const inUse = inEffect(next!) ? next! : prior!;
+  const inUse = editionInUse();
+  const prior = previousEdition();
   const base = lang === "ko" ? "/privacy/ko" : "/privacy";
   return PRIVACY_EDITIONS.filter((day) => day < inUse)
     .reverse()

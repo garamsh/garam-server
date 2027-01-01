@@ -19,20 +19,20 @@ import (
 
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
+	"github.com/garamsh/garam-server/platform/internal/blob/memory"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	contactpg "github.com/garamsh/garam-server/platform/internal/contact/postgres"
-	"github.com/garamsh/garam-server/platform/internal/document/blob/memory"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
 	dpoppg "github.com/garamsh/garam-server/platform/internal/dpop/postgres"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/operator"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	presencepg "github.com/garamsh/garam-server/platform/internal/presence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/product"
 	productpg "github.com/garamsh/garam-server/platform/internal/product/postgres"
@@ -93,17 +93,17 @@ func newDesktopWorld(t *testing.T) *desktopWorld {
 			{ID: desktopClient, Kind: identity.ClientNative, RedirectURIs: []string{desktopCallback}},
 		}, authnpg.NewAuthorizationCodeStore(p), sessions, userpg.New(p)),
 		identity.WithDPoP(dpop.NewVerifier(dpoppg.New(p), nil)),
-		identity.WithBotOwners(registrationpg.New(p, keySpace(t, p)), orgpg.New(p), botrecordpg.New(p)),
+		identity.WithBotOwners(registrationpg.New(p, keySpace(t, p)), orgsOn(p), botrecordpg.New(p)),
 		identity.WithErrands(documentpg.New(p, yjsEngine(t), spaceKeys(t)).WithFiles(filesIn(memory.New()))),
-		identity.WithDevices(apppg.New(p)), identity.WithPlacedBots(botpg.New(p)))
+		identity.WithDevices(apppg.New(p)), identity.WithPlacedBots(botpg.New(p, keySpace(t, p))), identity.WithRuns(botrunpg.New(p)))
 	require.NoError(t, err)
 	w.srv.WithIdentity(w.issuer).
-		WithBotRecords(botrecordpg.New(p), botpg.New(p)).
+		WithBotRecords(botrecordpg.New(p), botpg.New(p, keySpace(t, p))).
 		WithPresence(presencepg.New(p)).
 		WithChat(chatpg.New(p, keySpace(t, p))).
-		WithProducts(productpg.New(p)).
-		WithMarket(productpg.New(p)).
-		WithContacts(contact.NewService(contactpg.New(p)), operator.NewLimiter(operator.LimiterConfig{
+		WithProducts(productpg.New(p, keySpace(t, p))).
+		WithMarket(productpg.New(p, keySpace(t, p))).
+		WithContacts(contact.NewService(contactpg.New(p, keySpace(t, p))), operator.NewLimiter(operator.LimiterConfig{
 			Limit: contact.SearchesAMinute, Window: time.Minute, MaxKeys: 10,
 		}))
 	w.defaultRole("edit")
@@ -373,7 +373,7 @@ func TestDesktopBot_GaramAcceptsEachCallTheAppMakesInARegisteredBotsName(t *test
 	})
 
 	t.Run("the product board", func(t *testing.T) {
-		products := productpg.New(w.pool)
+		products := productpg.New(w.pool, keySpace(t, w.pool))
 		made, err := products.Create(t.Context(), orgRootGRN("acme"), product.Draft{Name: "Releases", Manager: w.user("ada").String()})
 		require.NoError(t, err)
 		deliver, err := products.AddProcess(t.Context(), orgRootGRN("acme"), made.ID, product.ProcessDraft{Name: "Deliver", Owner: w.bot.GRN.String()})
@@ -405,6 +405,9 @@ func TestDesktopBot_GaramAcceptsEachCallTheAppMakesInARegisteredBotsName(t *test
 		connections.connect(t, "tracker", "tracker")
 		_, err := connections.service.SetAllowList(t.Context(), orgRootGRN("acme"), "tracker",
 			connection.AllowList{Bots: []grn.GRN{w.bot.GRN}}, w.user("ada"))
+		require.NoError(t, err)
+		_, err = connections.service.SetBotConnection(t.Context(), orgRootGRN("acme"), "tracker", w.bot.GRN,
+			connection.ValueAllow, w.user("ada"))
 		require.NoError(t, err)
 		w.srv.WithConnections(connections.service)
 		w.accepts(t, func(ctx context.Context, api *sdk) (*http.Response, error) {
@@ -455,7 +458,9 @@ func TestDesktopBot_GaramAcceptsEachCallTheAppMakesInARunOfAnErrand(t *testing.T
 		require.Equal(t, 2, status/100, "%d for %s: %v", status, scope, out)
 		return out
 	}
-	runs(t, readScope, func(ctx context.Context, api *sdk) (*http.Response, error) { return api.KeepMyErrandRun(ctx, errand) })
+	runs(t, readScope, func(ctx context.Context, api *sdk) (*http.Response, error) {
+		return api.KeepMyErrandRun(ctx, errand, platformsdk.ErrandKeep{})
+	})
 	lines := runs(t, readScope, func(ctx context.Context, api *sdk) (*http.Response, error) {
 		return api.ListCoworkPageBlocks(ctx, "acme", page)
 	})

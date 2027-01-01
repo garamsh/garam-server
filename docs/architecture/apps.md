@@ -136,7 +136,7 @@ with its installations and instances by migration 000165
   grants, delegates or changes membership, roles, invitations,
   policies, consent, a principal's credentials or the organization
   itself. ADR-0192 decision 6 lists today's members, among them the
-  group and project membership actions, `iam:org.invite`,
+  group and project membership actions, `iam:org.invite` and its parts,
   `iam:operator.delegate`, every policy write and `iam:bot.host`.
   `app.Floor` lists them, and `app.Requestable` refuses each in an
   app's requested set whatever principals its declaration lists
@@ -301,7 +301,9 @@ with its installations and instances by migration 000165
   rotation) and on each `"<METHOD> <path>"` its app's
   `machine_operations` lists, as the machine listener's router matches
   it, and refuses it 401 everywhere else. garam-bot-connector's list
-  is the cluster-connection declarations and reports routes.
+  is the cluster-connection declarations and reports routes, and the one
+  that says whether a run of a bot stands (machine-identity.md §The run a
+  bot's token is for).
 - **An install writes its grants as the owner who installed.** Each
   action the app requests must be requestable, its manifest listing
   `Iam::Installation` and `Iam::Instance` among its principals

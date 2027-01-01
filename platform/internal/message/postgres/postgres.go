@@ -16,6 +16,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/audit"
 	auditpg "github.com/garamsh/garam-server/platform/internal/audit/postgres"
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/message/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
@@ -36,8 +37,12 @@ type Store struct {
 	keys sealedtext.KeySpace
 }
 
-// Compile-time check that Store satisfies message.Store.
-var _ message.Store = (*Store)(nil)
+// Compile-time check that Store satisfies message.Store and
+// message.Mailbox.
+var (
+	_ message.Store   = (*Store)(nil)
+	_ message.Mailbox = (*Store)(nil)
+)
 
 // New constructs a Postgres-backed message store that seals and opens
 // with keys. One used for the signing keys alone asks none and may be
@@ -203,6 +208,9 @@ func (s *Store) Enqueue(ctx context.Context, m *message.Message, fence *message.
 		if err := q.DeleteExpiredMessages(ctx, interval(message.RetentionWindow)); err != nil {
 			return pgxerr.Classify(err, "sweep", nil, nil)
 		}
+		if err := room(ctx, q, m); err != nil {
+			return err
+		}
 		row, err := q.EnqueueMessage(ctx, db.EnqueueMessageParams{
 			ID:             string(m.ID),
 			RecipientGrn:   m.Recipient.String(),
@@ -225,12 +233,24 @@ func (s *Store) Enqueue(ctx context.Context, m *message.Message, fence *message.
 		if stored, err = rowToMessage(row, text.Text); err != nil {
 			return err
 		}
+		if err := announce(ctx, q, m, stored); err != nil {
+			return err
+		}
 		return auditpg.RecordSend(ctx, tx, message.Sent(m, stored))
 	})
 	if err != nil {
 		return nil, err
 	}
 	return stored, nil
+}
+
+// announce tells the claims that wait for m's recipient that m is
+// stored, unless stored is what its key held before.
+func announce(ctx context.Context, q *db.Queries, m, stored *message.Message) error {
+	if stored.ID != m.ID {
+		return nil
+	}
+	return pgxerr.Classify(q.NotifyMessages(ctx, m.Recipient.String()), "announce message", nil, nil)
 }
 
 // EnqueueWithinBudget answers what the sender's key stores, and tries
@@ -253,7 +273,9 @@ func (s *Store) EnqueueWithinBudget(ctx context.Context, m *message.Message, cre
 		row, err := q.MessageByKey(ctx, key)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
-			row, err = insertWithinBudget(ctx, q, key, m, body, created)
+			if err = room(ctx, q, m); err == nil {
+				row, err = insertWithinBudget(ctx, q, key, m, body, created)
+			}
 		case err != nil:
 			err = pgxerr.Classify(err, "stored under key", nil, nil)
 		}
@@ -275,6 +297,9 @@ func (s *Store) EnqueueWithinBudget(ctx context.Context, m *message.Message, cre
 		if stored, err = rowToMessage(row, text.Text); err != nil {
 			return err
 		}
+		if err := announce(ctx, q, m, stored); err != nil {
+			return err
+		}
 		return auditpg.RecordSend(ctx, tx, message.Sent(m, stored))
 	})
 	if err != nil {
@@ -286,10 +311,31 @@ func (s *Store) EnqueueWithinBudget(ctx context.Context, m *message.Message, cre
 	return stored, nil
 }
 
-// isRefusal reports whether err is the budget's answer to a submission
-// rather than a failure to give one.
+// isRefusal reports whether err is the answer of the budget or of a full
+// mailbox to a submission rather than a failure to give one.
 func isRefusal(err error) bool {
-	return errors.Is(err, message.ErrCreatedLater) || errors.Is(err, message.ErrSubmissionExpired)
+	return errors.Is(err, message.ErrCreatedLater) || errors.Is(err, message.ErrSubmissionExpired) ||
+		errors.Is(err, message.ErrMailboxFull)
+}
+
+// room refuses m with message.ErrMailboxFull where its recipient's
+// mailbox is full and its key stores nothing: a retry of what is stored
+// is answered as before. A refusal garam writes always has room, since
+// nobody is there to send it again. Posts that run at once may pass the
+// bound by their own number.
+func room(ctx context.Context, q *db.Queries, m *message.Message) error {
+	if m.Author == message.AuthorGaram {
+		return nil
+	}
+	full, err := q.MailboxFull(ctx, db.MailboxFullParams{RecipientGrn: m.Recipient.String(), MaxWaiting: message.MaxWaiting})
+	if err != nil {
+		return pgxerr.Classify(err, "count waiting messages", nil, nil)
+	}
+	if !full {
+		return nil
+	}
+	_, err = q.MessageByKey(ctx, db.MessageByKeyParams{SenderGrn: m.Sender.String(), IdempotencyKey: m.IdempotencyKey})
+	return pgxerr.Classify(err, "stored under key", message.ErrMailboxFull, nil)
 }
 
 // insertWithinBudget tries the insert the budget gates for a key that
@@ -495,6 +541,67 @@ func (s *Store) Status(ctx context.Context, sender grn.GRN, id message.ID, maxAt
 	return &message.Status{ID: message.ID(row.ID), State: state, Attempts: int(row.Attempts), CreatedAt: row.CreatedAt.Time}, nil
 }
 
+// Waiting lists the recipient's messages nobody completed. The body of
+// one that does not open is empty, as a mail's is.
+func (s *Store) Waiting(ctx context.Context, recipient grn.GRN, f listfilter.Filter) ([]*message.Message, error) {
+	after, err := pgxtype.AfterTime(f.After)
+	if err != nil {
+		return nil, err
+	}
+	var out []*message.Message
+	err = s.sealing(ctx, "list waiting messages", nil, func(q *db.Queries, keys seal.Keys, _ pgx.Tx) error {
+		rows, err := q.WaitingMessages(ctx, db.WaitingMessagesParams{
+			RecipientGrn: recipient.String(), After: after, AfterID: f.After.ID, Max: pgxtype.Rows(f.Limit),
+		})
+		if err != nil {
+			return pgxerr.Classify(err, "list waiting messages", nil, nil)
+		}
+		out = make([]*message.Message, len(rows))
+		for i, row := range rows {
+			text, err := said(ctx, keys, row)
+			if err != nil {
+				return err
+			}
+			if out[i], err = rowToMessage(row, text.Text); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Received returns one of the recipient's messages without its body.
+func (s *Store) Received(ctx context.Context, recipient grn.GRN, id message.ID) (*message.Message, error) {
+	row, err := s.q.MessageTo(ctx, db.MessageToParams{ID: string(id), RecipientGrn: recipient.String()})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "get message", message.ErrNoSuchMessage, nil)
+	}
+	return rowToMessage(row, "")
+}
+
+// Take completes one of the recipient's messages without a claim of the
+// caller's.
+func (s *Store) Take(ctx context.Context, recipient grn.GRN, id message.ID) error {
+	claim, err := message.NewClaimID()
+	if err != nil {
+		return err
+	}
+	rows, err := s.q.TakeMessage(ctx, db.TakeMessageParams{
+		ClaimID: string(claim), ID: string(id), RecipientGrn: recipient.String(),
+	})
+	if err != nil {
+		return pgxerr.Classify(err, "take message", nil, nil)
+	}
+	if rows == 0 {
+		return message.ErrNoSuchMessage
+	}
+	return nil
+}
+
 // parseState reads the state the query decided. The set is closed and
 // the query is the only writer of it, so a value outside it is this
 // process reading a statement it no longer matches.
@@ -536,6 +643,7 @@ func rowToMessage(row db.Message, body string) (*message.Message, error) {
 		CreatedAt:   row.CreatedAt.Time,
 		Attempts:    int(row.Attempts),
 		Traceparent: row.Traceparent.String,
+		Outside:     !row.Outside.Valid || row.Outside.Bool,
 	}, nil
 }
 

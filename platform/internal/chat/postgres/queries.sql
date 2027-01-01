@@ -18,7 +18,7 @@ SELECT EXISTS (
 -- name: ListClusterBots :many
 -- The bots placed on the organization's instances, with where each
 -- runs and what its declaration holds.
-SELECT p.id, p.namespace, p.name, p.instance_grn, p.instance_name, d.object, l.look
+SELECT p.id, p.namespace, p.name, p.instance_grn, p.instance_name, d.object, d.object_sealed, d.key_version, l.look
 FROM placed_bots p
 JOIN bot_declarations d ON d.instance_grn = p.instance_grn AND d.id = p.id
 LEFT JOIN bot_looks l ON l.grn = p.grn
@@ -32,8 +32,9 @@ SELECT EXISTS (
 )::boolean AS found;
 
 -- name: InsertMessage :one
-INSERT INTO org_messages (id, org_grn, sender_grn, recipient_grn, to_group, body, body_sealed, key_version, replied_to, request_id)
-VALUES (@id, @org_grn, @sender_grn, @recipient_grn, @to_group, @body, @body_sealed, @key_version, sqlc.narg('replied_to'), sqlc.narg('request_id'))
+INSERT INTO org_messages (id, org_grn, sender_grn, recipient_grn, to_group, body, body_sealed, key_version, replied_to, request_id, failure, failure_alone)
+VALUES (@id, @org_grn, @sender_grn, @recipient_grn, @to_group, @body, @body_sealed, @key_version, sqlc.narg('replied_to'), sqlc.narg('request_id'),
+        sqlc.narg('failure'), @failure_alone)
 RETURNING seq, sent_at;
 
 -- name: RequestedMessage :one
@@ -67,6 +68,7 @@ SELECT EXISTS (
 -- can tell whether an older page exists. before is a seq, 0 for the latest.
 -- quoted_sender is empty where a message replies to none that is kept.
 SELECT m.id, m.seq, m.sender_grn, m.recipient_grn, m.to_group, m.body, m.body_sealed, m.key_version, m.replied_to, m.sent_at,
+       COALESCE(m.failure, '')::text AS failure, m.failure_alone,
        CASE WHEN m.sender_grn = @me THEN COALESCE(m.request_id, '') ELSE '' END::text AS request_id,
        COALESCE(q.sender_grn, '')::text AS quoted_sender, COALESCE(q.recipient_grn, '')::text AS quoted_recipient,
        COALESCE(q.body, '')::text AS quoted_body, q.body_sealed AS quoted_sealed, COALESCE(q.key_version, 0)::integer AS quoted_version,
@@ -127,6 +129,7 @@ SELECT c.with_grn::text AS with_grn, c.is_group::boolean AS is_group, c.last_seq
        COALESCE(l.to_group, false)::boolean AS last_to_group, COALESCE(l.body, '')::text AS last_body,
        l.body_sealed AS last_sealed, COALESCE(l.key_version, 0)::integer AS last_version,
        l.replied_to AS last_replied_to, l.sent_at AS last_sent_at,
+       COALESCE(l.failure, '')::text AS last_failure, COALESCE(l.failure_alone, false)::boolean AS last_failure_alone,
        CASE WHEN l.sender_grn = @me THEN COALESCE(l.request_id, '') ELSE '' END::text AS last_request_id,
        s.id AS settings_id, COALESCE(s.name, '')::text AS name, s.name_sealed, COALESCE(s.key_version, 0)::integer AS name_version,
        COALESCE(s.archived, false)::boolean AS archived,
@@ -197,7 +200,12 @@ WITH target AS (
 )
 UPDATE bot_chat_turns t SET completed_at = coalesce(t.completed_at, now())
 FROM target WHERE t.id = target.id
-RETURNING t.id, t.org_grn, (target.opening AND t.reply_id IS NULL AND t.stopped_at IS NULL)::boolean AS unanswered;
+RETURNING t.id, t.org_grn, (target.opening AND t.kind = 'chat' AND t.reply_id IS NULL AND t.stopped_at IS NULL)::boolean AS unanswered;
+
+-- name: HoldChatTurn :exec
+-- Locks the turn before its run is written, the order every other way a
+-- turn ends takes the two in.
+SELECT 1 FROM bot_chat_turns WHERE bot_grn = @bot_grn AND id = @id FOR UPDATE;
 
 -- name: EndChatTurn :one
 -- Completes the turn id of the bot now, whatever holds it, answering
@@ -209,13 +217,13 @@ WITH target AS (
 )
 UPDATE bot_chat_turns t SET completed_at = coalesce(t.completed_at, now())
 FROM target WHERE t.id = target.id
-RETURNING t.id, t.org_grn, (target.opening AND t.reply_id IS NULL AND t.stopped_at IS NULL)::boolean AS unanswered;
+RETURNING t.id, t.org_grn, (target.opening AND t.kind = 'chat' AND t.reply_id IS NULL AND t.stopped_at IS NULL)::boolean AS unanswered;
 
 -- name: SpentChatTurns :many
 -- The bot's turns that spent their attempts, their last hand-out lapsed
 -- and none acknowledged: no poll hands them out again.
 SELECT id FROM bot_chat_turns
-WHERE bot_grn = @bot_grn AND completed_at IS NULL AND stopped_at IS NULL
+WHERE bot_grn = @bot_grn AND kind = 'chat' AND completed_at IS NULL AND stopped_at IS NULL
   AND attempts >= @max_attempts AND claim_expires_at <= now()
 ORDER BY message_seq;
 
@@ -227,10 +235,20 @@ WHERE t.id = @id;
 
 -- name: ReleaseChatTurns :exec
 -- Lapses the bot's live claims holder took, so the turn a lost answer
--- carried is the next one handed out.
-UPDATE bot_chat_turns SET claim_expires_at = now()
-WHERE bot_grn = @bot_grn AND claim_holder = @holder
-  AND completed_at IS NULL AND claim_expires_at > now();
+-- carried is the next one handed out. The bot is announced where there
+-- was one, as NotifyChatTurns does.
+WITH released AS (
+    UPDATE bot_chat_turns SET claim_expires_at = now()
+    WHERE bot_grn = @bot_grn AND claim_holder = @holder
+      AND completed_at IS NULL AND claim_expires_at > now()
+    RETURNING bot_grn
+)
+SELECT pg_notify('garam_bot_chat_turns', r.bot_grn) FROM released r;
+
+-- name: NotifyChatTurns :exec
+-- Tells every process that a turn of the bot may be ready, once its
+-- transaction commits. It names the bot alone.
+SELECT pg_notify('garam_bot_chat_turns', @bot_grn::text);
 
 -- name: ClaimChatTurn :one
 -- Hands the bot's oldest ready turn, in the order the messages
@@ -248,6 +266,7 @@ LEFT JOIN org_messages q ON q.id = m.replied_to AND q.org_grn = m.org_grn
 WHERE m.id = t.message_id AND t.id = (
     SELECT r.id FROM bot_chat_turns r
     WHERE r.bot_grn = @bot_grn
+      AND r.kind = 'chat'
       AND r.completed_at IS NULL
       AND r.stopped_at IS NULL
       AND r.attempts < @max_attempts
@@ -297,16 +316,19 @@ FOR UPDATE OF t;
 
 -- name: SetChatTurnReply :exec
 -- Keeps the turn's answer, which is_notice tells as garam's notice or
--- the bot's own.
-UPDATE bot_chat_turns SET reply_id = @reply_id, reply_is_notice = @is_notice WHERE id = @id;
+-- the bot's own. It completes the turn: one that has its answer is not
+-- handed out again, though the bot polls no more to acknowledge it.
+UPDATE bot_chat_turns SET reply_id = @reply_id, reply_is_notice = @is_notice, completed_at = coalesce(completed_at, now())
+WHERE id = @id;
 
--- name: UnclaimChatTurn :exec
+-- name: UnclaimChatTurn :one
 -- Gives back the hand-out under claim_id as though it never happened,
 -- its attempt with it: the turn was not given to the bot.
 UPDATE bot_chat_turns SET
     claim_id = NULL, claim_holder = NULL, claim_expires_at = NULL,
     attempts = greatest(attempts - 1, 0)
-WHERE bot_grn = @bot_grn AND claim_id = @claim_id AND completed_at IS NULL;
+WHERE bot_grn = @bot_grn AND claim_id = @claim_id AND completed_at IS NULL
+RETURNING id;
 
 -- name: OrphanedChatTurns :many
 -- Open turns whose bot no longer has a live declaration on a cluster of
@@ -708,8 +730,9 @@ SELECT id FROM bot_chat_contexts
 WHERE org_grn = @org_grn AND bot_grn = @bot_grn AND person_grn = @person_grn;
 
 -- name: InsertCard :exec
-INSERT INTO bot_chat_cards (id, org_grn, bot_grn, person_grn, turn_id, kind, revision, sealed, key_version, question_id)
-VALUES (@id, @org_grn, @bot_grn, @person_grn, @turn_id, @kind, @revision, @sealed, @key_version, sqlc.narg('question_id'));
+INSERT INTO bot_chat_cards (id, org_grn, bot_grn, person_grn, turn_id, kind, revision, sealed, key_version, question_id, automation_id)
+VALUES (@id, @org_grn, @bot_grn, @person_grn, @turn_id, @kind, @revision, @sealed, @key_version, sqlc.narg('question_id'),
+    sqlc.narg('automation_id'));
 
 -- name: ReadCard :one
 SELECT k.id, k.org_grn, k.bot_grn, k.person_grn, k.kind, k.state, k.revision, k.sealed, k.key_version,
@@ -718,6 +741,11 @@ FROM bot_chat_cards k
 JOIN bot_chat_turns t ON t.id = k.turn_id
 JOIN bot_chat_contexts x ON x.org_grn = k.org_grn AND x.bot_grn = k.bot_grn AND x.person_grn = k.person_grn
 WHERE k.org_grn = @org_grn AND k.person_grn = @person_grn AND k.id = @id;
+
+-- name: CardShows :one
+-- The bot of a card, and the automation it shows, which never change.
+SELECT bot_grn, automation_id FROM bot_chat_cards
+WHERE org_grn = @org_grn AND person_grn = @person_grn AND id = @id;
 
 -- name: LockCard :one
 SELECT id FROM bot_chat_cards

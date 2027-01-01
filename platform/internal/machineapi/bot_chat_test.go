@@ -12,14 +12,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	machinegen "github.com/garamsh/garam-server/platform/api/machine"
 	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
+	"github.com/garamsh/garam-server/platform/internal/givenwork"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/machineapi"
 	"github.com/garamsh/garam-server/platform/internal/operator"
@@ -37,6 +40,8 @@ type chatTurns struct {
 	claimed map[string]chat.Turn
 	calls   []string
 	replies map[string]string
+	// failures is what each answered turn failed for, where the bot said.
+	failures map[string]chat.Failure
 	// forgets are the names yet to be forgotten, and next the token a
 	// page of them answers.
 	forgets []string
@@ -58,6 +63,8 @@ func (a *toldSuggestions) Announce(_ context.Context, s chat.Suggestion) error {
 	a.said = append(a.said, s)
 	return nil
 }
+
+func (c *chatTurns) Arrivals(grn.GRN) (<-chan struct{}, func()) { return nil, func() {} }
 
 func (c *chatTurns) Forgets(_ context.Context, b grn.GRN, _ listfilter.Page) ([]string, *string, error) {
 	c.record("forgets " + b.String())
@@ -123,7 +130,7 @@ func (c *chatTurns) UnclaimTurn(_ context.Context, b grn.GRN, cursor string) err
 	return nil
 }
 
-func (c *chatTurns) ReplyTurn(_ context.Context, b grn.GRN, turn, _, body string) (chat.Reply, bool, error) {
+func (c *chatTurns) ReplyTurn(_ context.Context, b grn.GRN, turn, _ string, answer chat.Answer) (chat.Reply, bool, error) {
 	c.record("reply " + b.String() + " " + turn)
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -132,7 +139,10 @@ func (c *chatTurns) ReplyTurn(_ context.Context, b grn.GRN, turn, _, body string
 	}
 	_, before := c.replies[turn]
 	if !before {
-		c.replies[turn] = body
+		c.replies[turn] = answer.Body
+		if answer.Failure != nil {
+			c.failures[turn] = *answer.Failure
+		}
 	}
 	reply := chat.Reply{ID: "reply-of-" + turn, SentAt: time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC)}
 	if !before {
@@ -152,19 +162,23 @@ type chatServed struct {
 	key    *dpoptest.Key
 }
 
-func serveChat(t *testing.T, g grn.GRN, decisions *decider) chatServed {
+func serveChat(t *testing.T, g grn.GRN, decisions *decider, with ...func(*machineapi.Server)) chatServed {
 	t.Helper()
 	key := dpoptest.NewKey(t)
 	bots := &connectionClusters{held: map[string]bot.HeldBotToken{
 		botValue: {Bot: g, Place: connectedGRN, KeyThumbprint: key.Thumbprint(t), ExpiresAt: time.Now().Add(time.Hour)},
 	}}
-	turns := &chatTurns{handed: map[string]bool{}, claimed: map[string]chat.Turn{}, replies: map[string]string{}}
+	turns := &chatTurns{handed: map[string]bool{}, claimed: map[string]chat.Turn{}, replies: map[string]string{}, failures: map[string]chat.Failure{}}
 	proofs := dpop.NewVerifier(dpoptest.NewStore(nil), nil)
 	told := &toldSuggestions{}
-	base, client := serveTLS(t, machineapi.NewServer(&botService{}, nil, &messageService{}, unwatched(t),
+	server := machineapi.NewServer(&botService{}, nil, &messageService{}, unwatched(t),
 		nil, nil, nil, nil, nil, stubKeyring{}).
 		WithInstances(nil, bots, proofs, operator.TokenEndpoint{}, mailboxOrigin).
-		WithChatTurns(turns).WithSuggestions(told).WithSendPolicy(decisions, nil), connectedGRN)
+		WithChatTurns(turns).WithSuggestions(told).WithSendPolicy(decisions, nil, nil)
+	for _, w := range with {
+		w(server)
+	}
+	base, client := serveTLS(t, server, connectedGRN)
 	return chatServed{base: base, client: client, bots: bots, turns: turns, told: told, key: key}
 }
 
@@ -214,7 +228,7 @@ func TestPollBotChat_HandsTheTokensBotItsTurnAfterAcknowledgingTheCursor(t *test
 	c.turns.ready = []chat.Turn{{
 		ID: "turn-1", Cursor: "cursor-1", Attempt: 1, Sender: ada.String(), Message: "message-1",
 		Body: "ping", SentAt: time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC),
-		Context: "context-of-ada-and-a", Continued: true,
+		Context: "context-of-ada-and-a", Continued: true, Run: "0192d1f0-7c3e-7a51-9d6c-1b1c2b0f7a10",
 	}}
 
 	status, _ := c.call(t, chatOf(other, ""), "", "")
@@ -225,10 +239,11 @@ func TestPollBotChat_HandsTheTokensBotItsTurnAfterAcknowledgingTheCursor(t *test
 	require.Equal(t, http.StatusOK, status, string(body))
 	var delivery machinegen.BotChatDelivery
 	require.NoError(t, json.Unmarshal(body, &delivery))
-	named, continued := "context-of-ada-and-a", true
+	named, continued, message := "context-of-ada-and-a", true, "message-1"
+	from, run := "grn:acme/iam/user/ada", uuid.MustParse("0192d1f0-7c3e-7a51-9d6c-1b1c2b0f7a10")
 	claim := "cursor-1"
 	assert.Equal(t, machinegen.BotChatDelivery{Cursor: "cursor-1", ClaimId: &claim, Attempt: 1, Turn: machinegen.BotChatTurn{
-		Id: "turn-1", Conversation: "grn:acme/iam/user/ada", Sender: "grn:acme/iam/user/ada", Message: "message-1",
+		Id: "turn-1", Conversation: &from, Sender: &from, Message: &message, Run: &run,
 		Body: "ping", SentAt: time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC),
 		ContextId: &named, Continued: &continued,
 	}}, delivery)
@@ -334,6 +349,31 @@ func TestReplyBotChat_KeepsOneAnswerPerTurnAndRefusesAnyOther(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, status, "a turn the bot was not handed")
 }
 
+// givenTurns answers turn-given as the one turn of given work.
+type givenTurns struct{ givenwork.Turns }
+
+func (givenTurns) CompleteTurn(_ context.Context, _ grn.GRN, turn, _ string) error {
+	if turn == "turn-given" {
+		return nil
+	}
+	return botrun.ErrNotFound
+}
+
+// A turn nobody typed is answered with no words, which a person's turn
+// may not be.
+func TestReplyBotChat_TakesNoWordsForATurnNobodyTyped(t *testing.T) {
+	g := bot.BotGRN("acme", "decl-a")
+	ada := grn.New("acme", "user", "ada")
+	c := serveChat(t, g, allowing([2]grn.GRN{ada, g}), func(s *machineapi.Server) {
+		s.WithGivenWork(givenwork.New(givenTurns{}, nil, botrun.Limits{}))
+	})
+
+	status, body := c.call(t, chatOf(g, "/turns/turn-given/reply"), "", `{"body":""}`)
+	assert.Equal(t, http.StatusCreated, status, string(body))
+	status, _ = c.call(t, chatOf(g, "/turns/turn-1/reply"), "", `{"body":""}`)
+	assert.Equal(t, http.StatusBadRequest, status)
+}
+
 func TestReplyBotChat_PassesOnAShowableSuggestionOfAnAnswerWhosePersonSeesThem(t *testing.T) {
 	g := bot.BotGRN("acme", "decl-a")
 	ada := grn.New("acme", "user", "ada")
@@ -354,6 +394,30 @@ func TestReplyBotChat_PassesOnAShowableSuggestionOfAnAnswerWhosePersonSeesThem(t
 	turn("turn-3", &mine, `{"body":"pong","suggestion":"two\nlines"}`)
 
 	assert.Equal(t, []chat.Suggestion{{Dialogue: mine, After: "reply-of-turn-1", Text: "and the logs?"}}, c.told.said)
+}
+
+func TestReplyBotChat_KeepsWhatTheTaskFailedForAndRefusesNoAnswerForIt(t *testing.T) {
+	g := bot.BotGRN("acme", "decl-a")
+	ada := grn.New("acme", "user", "ada")
+	c := serveChat(t, g, allowing([2]grn.GRN{ada, g}))
+	for id, body := range map[string]string{
+		"turn-1": `{"body":"I could not do this.","failure":{"reason":"balanceEmpty","alone":true}}`,
+		"turn-2": `{"body":"I looked.","failure":{"reason":"laterReason","alone":false}}`,
+		"turn-3": `{"body":"I looked.","failure":{"reason":"Credit balance is too low","alone":true}}`,
+		"turn-4": `{"body":"done"}`,
+	} {
+		c.turns.ready = []chat.Turn{{ID: id, Cursor: "cursor-" + id, Attempt: 1, Sender: ada.String()}}
+		status, _ := c.call(t, chatOf(g, ""), "", "")
+		require.Equal(t, http.StatusOK, status)
+		status, answer := c.call(t, chatOf(g, "/turns/"+id+"/reply"), "", body)
+		require.Equal(t, http.StatusCreated, status, string(answer))
+	}
+
+	assert.Equal(t, map[string]chat.Failure{
+		"turn-1": {Reason: "balanceEmpty", Alone: true},
+		"turn-2": {Reason: "laterReason"},
+	}, c.turns.failures, "a reason that is no name is kept nowhere")
+	assert.Len(t, c.turns.replies, 4)
 }
 
 // TestBotChatForgets_NamesTheTokensBotsOwnAndTakesAnAcknowledgedOneOff

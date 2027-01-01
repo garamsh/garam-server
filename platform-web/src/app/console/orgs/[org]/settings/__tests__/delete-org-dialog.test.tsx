@@ -91,6 +91,29 @@ describe("delete organization dialog", () => {
     expect(dialog.queryByText(/certificate authority/i)).toBeNull();
   });
 
+  it("states the connectors and their instances where garam counts them", async () => {
+    const { dialog } = await open({
+      status: "ok",
+      preview: {
+        ...acmeDeletionPreview,
+        counts: {
+          ...acmeDeletionPreview.counts,
+          installations: 2,
+          instances: 1,
+        },
+      },
+    });
+
+    const taken = dialog
+      .getAllByRole("listitem")
+      .map((item) => item.textContent);
+    expect(taken.slice(-3)).toEqual([
+      "2connectors",
+      "1connector instance",
+      "2policies",
+    ]);
+  });
+
   it("says what reaches past the organization, and what stays", async () => {
     const { dialog } = await open({
       status: "ok",
@@ -123,6 +146,28 @@ describe("delete organization dialog", () => {
       "Bots on busan, with their storage: 1 (can’t be reached now)",
       "Bots other organizations run through Runner, on their clusters: 5",
     ]);
+  });
+
+  it("says the deletion goes on while a service is still erasing", async () => {
+    revalidatePath.mockClear();
+    server.use(
+      http.delete(`${API_URL}/v1/orgs/:org`, () =>
+        problem(409, "failed_precondition", "refused", {
+          reason: "org.services_busy",
+        }),
+      ),
+    );
+    const { user, dialog } = await open();
+    await enter(user, dialog.getByLabelText(/Type Acme to confirm/), "Acme");
+    await user.click(
+      dialog.getByRole("button", { name: "Delete organization" }),
+    );
+
+    expect(await dialog.findByText(/goes on by itself/)).toHaveAttribute(
+      "role",
+      "alert",
+    );
+    expect(revalidatePath).not.toHaveBeenCalled();
   });
 
   it.each([

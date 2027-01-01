@@ -5,7 +5,7 @@ documents call by other names, and the words a bot's state is shown in.
 
 **The glossary is built in part.** The bot state words below are on the
 console's bot list and detail, as are "Setup on its cluster" and
-"Connection" there, and the Connectors, Bots and Audit log words on its
+"Connection" there, and the Connectors, Bots and Access log words on its
 menu, its settings navigation and the pages they name (ADR-0204). A
 screen takes the other words when it is rebuilt; until then it shows the
 word it showed before.
@@ -27,7 +27,7 @@ word it showed before.
 | Controller binding | Not shown; "Connected to garam" |
 | Namespace | Not shown |
 | Policy | Permission rule |
-| Audit | Audit log |
+| Audit | Access log |
 | Delegation | Not shown; "Run by <org>" where another organization runs the place |
 | App, installation, connection | Connector; a connected account is a service ([ADR-0387](./adr/0387-clusters-apps-and-connections-are-one-connectors-screen-in-two-groups.md)) |
 | The app `garam-bot-connector` | Connector program |
@@ -46,10 +46,11 @@ word it showed before.
 | Deferring a task, ending the deferral | Later, Bring back |
 | Task notice | Notifications, beside Tasks in the Inbox |
 
-The menu says "Connectors" ("커넥터") and its screen has two groups,
-"Services" ("서비스") and "Bot clusters" ("봇 클러스터"), the second so
-named that it is not taken for another product's cluster; a sentence
-that is clear without it says "cluster". "App" ("앱") means the program
+The menu says "Connectors" ("커넥터") and its screen has three
+groups, "Services" ("서비스"), "Bot clusters" ("봇 클러스터") and "Mail
+domains" ("메일 도메인"). "Bot clusters" is so named that it is not taken
+for another product's cluster; a sentence that is clear without it says
+"cluster". "App" ("앱") means the program
 on a desktop or a phone, and, seen from the console, the side a person
 works in
 ([ADR-0466](./adr/0466-the-screens-that-manage-an-organization-are-the-garam-console-a-menu-apart-from-the-work-apps.md));
@@ -92,6 +93,9 @@ can take a message. There the `Running` condition of the Bot in the
 place's report says it where it is of the reported object's generation:
 "Working", or on False "Starting", "Setup failed" or "Not responding" by
 its reason, whose own words are only in the page's folded details.
+A bot someone stopped (`Paused`) is "Stopped" and no fault: the sentence
+says that someone stopped it and that messages wait until it is started
+again.
 
 A bot's list row and its page's Status card say the same one sentence
 under the state (`botSentence` in `agent-status.ts`), naming the place

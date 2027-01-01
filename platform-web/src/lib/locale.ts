@@ -13,6 +13,16 @@ export function isLocale(value: string | null | undefined): value is Locale {
   return LOCALES.some((locale) => locale === value);
 }
 
+// The garam console's screens: what an organization's administrator
+// manages. Every other screen is the app's.
+const CONSOLE_SCREEN =
+  /^\/console\/orgs\/[^/?]+\/(members|people|permissions|audit|teams|work|agents|registered-bots|projects|connectors|skills|products|settings)(?=$|[/?])/;
+
+/** Whether an address is one of the garam console's screens. */
+export function isConsoleScreen(path: string | null | undefined): boolean {
+  return CONSOLE_SCREEN.test(path ?? "");
+}
+
 /**
  * The language of a request: the person's own choice (the cookie) where
  * they made one, else the first `Accept-Language` entry naming Korean or
@@ -31,4 +41,14 @@ export function resolveLocale(
     if (tag === "en" || tag.startsWith("en-")) return "en";
   }
   return "en";
+}
+
+/**
+ * The language of a console screen: the person's own choice, else
+ * English whatever the browser says.
+ */
+export function resolveConsoleLocale(
+  choice: string | null | undefined,
+): Locale {
+  return isLocale(choice) ? choice : "en";
 }

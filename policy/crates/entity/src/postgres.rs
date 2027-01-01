@@ -1,14 +1,22 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Mutex, PoisonError};
 
 use cedar_policy::EntityUid;
-use decision::{BatchSource, Cause, Engine, EntitySlice, EntitySource, OrgGrn};
+use decision::{
+    BatchSource, Cause, Engine, EntityRef, EntitySlice, EntitySource, OrgGrn, entity_uid,
+};
 use serde_json::Value;
 use sqlx::types::Json;
-use sqlx::{PgPool, Postgres, Row, Transaction};
+use sqlx::{Connection, PgConnection, PgExecutor, PgPool, Postgres, Row, Transaction};
 
 use crate::change::{EntityChange, Parsed};
 use crate::error::Error;
+
+mod org_carried;
+mod org_lock;
+
+pub use org_carried::carried_on;
+pub use org_lock::hold_orgs;
 
 /// How many changes of a batch took effect.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,9 +42,10 @@ impl EntityStore {
 
     /// Writes a batch in one transaction. A change at or below the
     /// stored sequence is dropped, so a replayed or reordered delivery
-    /// changes nothing.
+    /// changes nothing. The transaction holds the lock of every
+    /// organization the changes are of, before them or after.
     pub async fn apply(&self, changes: &[EntityChange]) -> Result<Applied, Error> {
-        let mut transaction = self.pool.begin().await.map_err(Error::Store)?;
+        let mut transaction = self.begin(changes).await?;
         let mut applied = Applied {
             written: 0,
             dropped: 0,
@@ -52,9 +61,61 @@ impl EntityStore {
         Ok(applied)
     }
 
+    /// Begins a transaction that holds the lock of every organization
+    /// `changes` are of. What is stored of an entity can name one that
+    /// its change does not, so it is read under the locks, and all are
+    /// taken again where it did.
+    async fn begin(
+        &self,
+        changes: &[EntityChange],
+    ) -> Result<Transaction<'static, Postgres>, Error> {
+        let mut orgs: BTreeSet<OrgGrn> = changes.iter().flat_map(EntityChange::orgs).collect();
+        loop {
+            let mut transaction = self.pool.begin().await.map_err(Error::Store)?;
+            hold_orgs(&mut transaction, &orgs).await?;
+            let held = orgs.len();
+            orgs.extend(stored_orgs(&mut transaction, changes).await?);
+            if orgs.len() == held {
+                return Ok(transaction);
+            }
+        }
+    }
+
+    /// Reads the entities of `named` and everything each reaches, on
+    /// the connection of a transaction.
+    pub async fn hold_on(
+        &self,
+        connection: &mut PgConnection,
+        named: &[EntityUid],
+    ) -> Result<Held, Error> {
+        self.read_held(connection, named).await
+    }
+
+    /// What the store would hold of `named` and everything each reaches
+    /// with `changes` written. They are written within the transaction
+    /// of `connection` and undone before it answers.
+    pub async fn hold_proposed(
+        &self,
+        connection: &mut PgConnection,
+        changes: &[EntityChange],
+        named: &[EntityUid],
+    ) -> Result<Held, Error> {
+        let mut savepoint = connection.begin().await.map_err(Error::Store)?;
+        for change in changes {
+            write(&mut savepoint, change).await?;
+        }
+        let held = self.read_held(&mut *savepoint, named).await?;
+        savepoint.rollback().await.map_err(Error::Store)?;
+        Ok(held)
+    }
+
     /// Reads the entities of `named` and everything each reaches, in one
     /// statement however many are named.
-    async fn read_held(&self, named: &[EntityUid]) -> Result<Held, Error> {
+    async fn read_held(
+        &self,
+        connection: impl PgExecutor<'_>,
+        named: &[EntityUid],
+    ) -> Result<Held, Error> {
         let named: HashSet<Key> = named.iter().map(key).collect();
         let mut held = Held {
             engine: self.engine.clone(),
@@ -109,7 +170,7 @@ impl EntityStore {
         )
         .bind(&types)
         .bind(&ids)
-        .fetch_all(&self.pool)
+        .fetch_all(connection)
         .await
         .map_err(Error::Store)?;
 
@@ -134,7 +195,7 @@ impl EntityStore {
         principal: &EntityUid,
         resource: &EntityUid,
     ) -> Result<EntitySlice, Error> {
-        self.read_held(&[principal.clone(), resource.clone()])
+        self.read_held(&self.pool, &[principal.clone(), resource.clone()])
             .await?
             .take(principal, resource)
     }
@@ -156,7 +217,7 @@ impl BatchSource for EntityStore {
     type Held = Held;
 
     async fn hold(&self, named: &[EntityUid]) -> Result<Held, Cause> {
-        self.read_held(named).await.map_err(Cause::from)
+        self.read_held(&self.pool, named).await.map_err(Cause::from)
     }
 }
 
@@ -252,6 +313,36 @@ fn keep_live_parents(documents: &mut [Value]) {
             parents.retain(|parent| live.contains(parent));
         }
     }
+}
+
+/// The organizations of what is stored of the changed entities.
+async fn stored_orgs(
+    transaction: &mut Transaction<'_, Postgres>,
+    changes: &[EntityChange],
+) -> Result<Vec<OrgGrn>, Error> {
+    let (types, ids): (Vec<String>, Vec<String>) =
+        changes.iter().map(|change| key(&change.uid)).unzip();
+    let targets: Vec<(String, String)> = sqlx::query_as(
+        "SELECT DISTINCT target_type, target_id
+         FROM unnest($1::text[], $2::text[]) AS changed (entity_type, entity_id)
+         JOIN entity_references USING (entity_type, entity_id)",
+    )
+    .bind(&types)
+    .bind(&ids)
+    .fetch_all(&mut **transaction)
+    .await
+    .map_err(Error::Store)?;
+    targets
+        .into_iter()
+        .map(|(entity_type, id)| {
+            let target = entity_uid(EntityRef {
+                entity_type: &entity_type,
+                id: &id,
+            });
+            target.map(|uid| OrgGrn::of(&uid)).map_err(Error::Reference)
+        })
+        .filter_map(Result::transpose)
+        .collect()
 }
 
 /// Writes one change, answering whether it took effect.

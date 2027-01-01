@@ -2,12 +2,18 @@
 -- automatically, over the whole of it, in one statement, so an
 -- organization never exists without them (ADR-0192 decision 4). An
 -- installation's GRN is built from the organization's:
--- grn:<org id>/iam/installation/<slug>.
+-- grn:<org id>/iam/installation/<slug>. A new organization's tasks are
+-- marked moved: it has none kept where tasks were before (ADR-0467
+-- decision 18). No trigger writes the mark, so that a server rolled
+-- back to before the move marks nothing it could not serve.
 -- name: CreateOrg :exec
 WITH created AS (
     INSERT INTO orgs (grn, name, created_at, updated_at)
     VALUES (sqlc.arg('grn'), sqlc.arg('name'), sqlc.arg('created_at'), sqlc.arg('updated_at'))
     RETURNING grn
+), moved AS (
+    INSERT INTO task_moving (org_grn, moved_at)
+    SELECT grn, sqlc.arg('created_at') FROM created
 )
 INSERT INTO installations (grn, org_grn, app_grn, scope, created_by, created_at)
 SELECT 'grn:' || grn_id(created.grn) || '/iam/installation/' || a.slug, created.grn, a.grn,
@@ -39,8 +45,11 @@ RETURNING *;
 SELECT bot_internet, bot_hosts FROM orgs WHERE grn = $1 FOR NO KEY UPDATE;
 
 -- name: RecordBotReachChange :exec
-INSERT INTO audit_bot_reach_changes (org_grn, actor_grn, bot_internet, bot_hosts)
-VALUES (sqlc.arg('org_grn'), sqlc.arg('actor_grn'), sqlc.arg('bot_internet'), sqlc.arg('bot_hosts')::text[]);
+INSERT INTO org_changes (org_grn, event, kind, item, before, after, actor_kind, actor_grn)
+VALUES (sqlc.arg('org_grn')::text, 'bot_reach_changed', 'organization', sqlc.arg('org_grn')::text,
+    jsonb_build_object('botInternet', sqlc.arg('was_internet')::text, 'botHosts', sqlc.arg('was_hosts')::text[]),
+    jsonb_build_object('botInternet', sqlc.arg('bot_internet')::text, 'botHosts', sqlc.arg('bot_hosts')::text[]),
+    'person', sqlc.arg('actor_grn')::text);
 
 -- name: DeleteOrg :execrows
 DELETE FROM orgs WHERE grn = $1;
@@ -67,22 +76,45 @@ WHERE a.org_grn = @org_grn::text AND n.org_grn <> a.org_grn
 ORDER BY a.name, a.grn, n.org_grn;
 
 -- name: RenewDeletion :execrows
-UPDATE org_deletions SET expires_at = now() + make_interval(secs => @lasts_seconds::float8)
+UPDATE org_deletions SET expires_at = greatest(expires_at, now() + make_interval(secs => @lasts_seconds::float8))
 WHERE org_grn = @org_grn AND confirmation = @confirmation AND expires_at > now();
 
 -- name: BeginDeletion :exec
 INSERT INTO org_deletions (org_grn, confirmation, member_grns, expires_at)
 VALUES (@org_grn, @confirmation, @member_grns, now() + make_interval(secs => @lasts_seconds::float8))
 ON CONFLICT (org_grn) DO UPDATE
-SET confirmation = EXCLUDED.confirmation, member_grns = EXCLUDED.member_grns, expires_at = EXCLUDED.expires_at;
+SET confirmation = EXCLUDED.confirmation, member_grns = EXCLUDED.member_grns, expires_at = EXCLUDED.expires_at
+WHERE org_deletions.erasing_at IS NULL;
+
+-- name: BeginErasing :execrows
+-- From here the deletion lapses no more: its date is set past any that is
+-- asked of it, which is what migration 000216's triggers read.
+UPDATE org_deletions SET erasing_at = now(), erasing_by = @erasing_by::text, expires_at = now() + interval '100 years'
+WHERE org_grn = @org_grn AND erasing_at IS NULL AND expires_at > now();
+
+-- name: HoldErasing :exec
+-- A release before this one sets the date of any deletion it is asked,
+-- also of one being erased, so the date is set again.
+UPDATE org_deletions SET expires_at = now() + interval '100 years'
+WHERE org_grn = @org_grn AND erasing_at IS NOT NULL;
+
+-- name: ErasingSince :one
+SELECT (SELECT erasing_at FROM org_deletions WHERE org_grn = $1)::timestamptz AS since;
+
+-- name: Erasing :one
+SELECT EXISTS (SELECT 1 FROM org_deletions WHERE org_grn = $1 AND erasing_at IS NOT NULL) AS erasing;
+
+-- name: ErasingOrgs :many
+SELECT org_grn, erasing_by::text AS erasing_by, erasing_at::timestamptz AS erasing_at FROM org_deletions WHERE erasing_at IS NOT NULL ORDER BY erasing_at, org_grn;
 
 -- name: DeletionStands :one
--- Whether a deletion that has not lapsed is of who is a member now.
+-- Whether a deletion that has not lapsed is of who is a member now. One
+-- being erased stands whoever is a member: nothing takes it back.
 SELECT EXISTS (
     SELECT 1 FROM org_deletions d
-    WHERE d.org_grn = $1 AND d.expires_at > now()
+    WHERE d.org_grn = $1 AND (d.erasing_at IS NOT NULL OR d.expires_at > now()
       AND NOT EXISTS (SELECT 1 FROM org_members m
-                      WHERE m.org_grn = d.org_grn AND m.user_grn <> ALL (d.member_grns))
+                      WHERE m.org_grn = d.org_grn AND m.user_grn <> ALL (d.member_grns)))
 ) AS stands;
 
 -- name: CountOrgContents :one
@@ -97,7 +129,9 @@ SELECT
     (SELECT count(*) FROM org_members m WHERE m.org_grn = $1) AS member_count,
     (SELECT count(*) FROM invitations i WHERE i.org_grn = $1) AS invitation_count,
     (SELECT count(*) FROM cowork_nodes n WHERE n.org_grn = $1 AND n.kind IN ('page', 'canvas')) AS document_count,
-    (SELECT count(*) FROM cowork_nodes n WHERE n.org_grn = $1 AND n.kind = 'file') AS file_count;
+    (SELECT count(*) FROM cowork_nodes n WHERE n.org_grn = $1 AND n.kind = 'file') AS file_count,
+    (SELECT count(*) FROM installations i WHERE i.org_grn = $1) AS installation_count,
+    (SELECT count(*) FROM instances i WHERE i.org_grn = $1) AS instance_count;
 
 -- name: CreateGroup :exec
 INSERT INTO groups (grn, org_grn, parent_grn, name, roles, policies, created_at, updated_at)
@@ -242,14 +276,6 @@ WITH RECURSIVE deep AS (
     SELECT c.id, d.depth + 1 FROM deep d JOIN cowork_nodes c ON c.parent_id = d.id
 )
 SELECT 1 FROM cowork_nodes n JOIN deep d ON d.id = n.id ORDER BY d.depth, n.id FOR UPDATE OF n;
-
--- name: LockGroupPages :exec
--- LockPages of the organization a group is in.
-SELECT pg_advisory_xact_lock(hashtextextended(g.org_grn, 0)) FROM groups g WHERE g.grn = @group_grn::text;
-
--- name: LockProjectPages :exec
--- LockPages of the organization a project is in.
-SELECT pg_advisory_xact_lock(hashtextextended(p.org_grn, 0)) FROM projects p WHERE p.grn = @project_grn::text;
 
 -- name: UnmanagedPages :many
 -- The pages of the group's organization that are shared only to those
@@ -596,3 +622,43 @@ WHERE user_grn = $1 AND address_hash IS NOT NULL AND NOT address_relayed;
 UPDATE invitations SET accepted_at = NULL
 WHERE token_hash = sqlc.arg('token_hash') AND accepted_by IS NULL
   AND accepted_at = sqlc.arg('claimed_at');
+
+-- What an organization's own file has of it, a page at a time: each row
+-- as the JSON it is there. Programs read these names
+-- (orgexport.FormatVersion).
+-- name: ExportOrg :one
+SELECT json_strip_nulls(json_build_object('id', grn, 'name', name, 'createdAt', created_at, 'updatedAt', updated_at,
+    'ordersPerMonth', orders_per_month, 'ordersPerPersonDay', orders_per_person_day, 'botHoursPerMonth', bot_hours_per_month,
+    'documentsDefaultRole', cowork_default_role, 'errands', errands, 'botInternet', bot_internet, 'botHosts', bot_hosts,
+    'botWorkStopped', bot_work_stopped, 'botWorkChangedBy', bot_work_changed_by, 'botWorkChangedAt', bot_work_changed_at,
+    'botWork', (SELECT json_agg(json_strip_nulls(json_build_object('bot', s.bot_grn, 'on', s.switched_on,
+            'changedBy', s.changed_by, 'changedAt', s.changed_at)) ORDER BY s.bot_grn)
+        FROM bot_work_settings s WHERE s.org_grn = @org_grn))) AS value
+FROM orgs WHERE grn = @org_grn;
+
+-- name: ExportMembers :many
+SELECT m.user_grn AS key, json_strip_nulls(json_build_object('id', m.user_grn, 'name', u.nickname, 'role', m.role,
+    'joinedAt', m.created_at, 'suspendedAt', m.suspended_at)) AS value
+FROM org_members m JOIN users u ON u.grn = m.user_grn
+WHERE m.org_grn = @org_grn AND m.user_grn > @after::text
+ORDER BY m.user_grn LIMIT @most;
+
+-- name: ExportGroups :many
+SELECT g.grn AS key, json_strip_nulls(json_build_object('id', g.grn, 'name', g.name, 'parent', g.parent_grn, 'contact', g.contact_grn,
+    'roles', g.roles, 'policies', g.policies, 'createdAt', g.created_at, 'updatedAt', g.updated_at,
+    'members', (SELECT coalesce(json_agg(json_build_object('id', m.member_grn, 'joinedAt', m.joined_at) ORDER BY m.member_grn), '[]')
+        FROM group_members m WHERE m.group_grn = g.grn),
+    'grants', (SELECT coalesce(json_agg(json_build_object('on', a.resource_grn, 'role', a.role, 'grantedBy', a.granted_by,
+        'grantedAt', a.granted_at) ORDER BY a.resource_grn), '[]')
+        FROM group_grants a WHERE a.group_grn = g.grn))) AS value
+FROM groups g
+WHERE g.org_grn = @org_grn AND g.grn > @after::text
+ORDER BY g.grn LIMIT @most;
+
+-- name: ExportProjects :many
+SELECT p.grn AS key, json_build_object('id', p.grn, 'name', p.name, 'roles', p.roles, 'policies', p.policies,
+    'createdAt', p.created_at, 'updatedAt', p.updated_at,
+    'members', ARRAY(SELECT m.member_grn FROM project_members m WHERE m.project_grn = p.grn ORDER BY m.member_grn)) AS value
+FROM projects p
+WHERE p.org_grn = @org_grn AND p.grn > @after::text
+ORDER BY p.grn LIMIT @most;

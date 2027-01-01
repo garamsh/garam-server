@@ -59,15 +59,35 @@ var (
 	// Messages are what people and bots write to one another, each row
 	// under a key of its own.
 	Messages = Scope{Info: "garam message 1", Value: "garam message value 1"}
+	// Words are what bots are told to be and do, what is declared for a
+	// cluster's bot and the words of an order, each row under a key of
+	// its own (ADR-0479 decision 14).
+	Words = Scope{Info: "garam words 1", Value: "garam words value 1"}
 	// Drafts are the keys a person's browser seals unsaved writing with,
 	// each row under a key of its own (ADR-0440).
 	Drafts = Scope{Info: "garam cowork draft key 1", Value: "garam cowork draft key value 1"}
 	// Tasks are an organization's tasks and what is said of them, whose
 	// rows are sealed under a key of each task (ADR-0467 decision 5).
 	Tasks = Scope{Info: "garam task 1", Value: "garam task value 1"}
+	// KeptSecrets are the answers kept for a person to take, each row
+	// under a key of its own (ADR-0473 decision 8).
+	KeptSecrets = Scope{Info: "garam kept secret 1", Value: "garam kept secret value 1"}
+	// Emails are an organization's email: the addresses of its bots, and
+	// the value its digests are keyed by (ADR-0476 decision 11).
+	Emails = Scope{Info: "garam email 1", Value: "garam email value 1"}
 	// Photos are the keys people's photos are sealed with, each under a
 	// key of its own (ADR-0457).
 	Photos = Scope{Info: "garam user photo key 1", Value: "garam user photo key value 1"}
+	// Exports are the keys the files of a company's data are sealed with,
+	// each under a key of its own (ADR-0479 decision 7).
+	Exports = Scope{Info: "garam org export key 1", Value: "garam org export key value 1"}
+	// StaffGrants are the reasons for which an owner lets garam's staff
+	// read (ADR-0479 decision 10).
+	StaffGrants = Scope{Info: "garam staff grant 1", Value: "garam staff grant value 1"}
+	// AccessPages are the tokens of the pages of an organization's
+	// access log, sealed under a key of the organization (ADR-0473
+	// decision 15).
+	AccessPages = Scope{Info: "garam access log page 1", Value: "garam access log page value 1"}
 )
 
 // ErrSealed is a value that does not open where it stands: it was
@@ -207,6 +227,9 @@ type Keys interface {
 	Write(ctx context.Context, owner Owner) (SpaceKey, error)
 	// Version answers a version of owner's key.
 	Version(ctx context.Context, owner Owner, version int32) (SpaceKey, error)
+	// SealsWords is whether what is written of the scope Words is sealed
+	// ([Keyring.SealingWords]).
+	SealsWords() bool
 }
 
 // PageKeys answers the keys of one scope's pages, for a caller that is

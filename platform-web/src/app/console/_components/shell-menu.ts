@@ -2,7 +2,6 @@ import {
   BookOpen,
   Bot,
   FileText,
-  Inbox,
   NotebookText,
   MessageCircle,
   Users,
@@ -30,7 +29,7 @@ export type ShellItem = {
 
 /** An entry of the menu (ADR-0399). */
 export type ShellEntry = {
-  id: "chat" | "inbox" | "bots" | "documents" | "skills" | "teams" | "cowork";
+  id: "chat" | "bots" | "documents" | "skills" | "teams" | "cowork";
   label: MessageKey;
   icon: LucideIcon;
   /** The page of an entry that lists no organization's section. */
@@ -43,8 +42,8 @@ export type ShellEntry = {
 
 /**
  * The person's own, the same whichever organization is chosen
- * (ADR-0399): the upper group. Chat and Inbox list every
- * organization's; their address names the one whose page is drawn.
+ * (ADR-0399): the upper group. Chat lists every
+ * organization's; its address names the one whose page is drawn.
  */
 export const MY_MENU: readonly ShellEntry[] = [
   {
@@ -53,12 +52,6 @@ export const MY_MENU: readonly ShellEntry[] = [
     icon: MessageCircle,
     items: [{ label: "shell.chat.chat", segment: "chat" }],
     action: { label: "chat.new", segment: "chat?new=1" },
-  },
-  {
-    id: "inbox",
-    label: "shell.menu.inbox",
-    icon: Inbox,
-    items: [{ label: "shell.menu.inbox", segment: "mail" }],
   },
   {
     id: "bots",
@@ -94,6 +87,7 @@ export const ORG_MENU: readonly ShellEntry[] = [
       // The Teams screen lists the bots, so they have no row of their
       // own; their pages mark Teams.
       { label: "shell.bots.bots", segment: "agents", under: "teams" },
+      { label: "console.menu.work", segment: "work" },
       { label: "shell.menu.people", segment: "people" },
     ],
   },

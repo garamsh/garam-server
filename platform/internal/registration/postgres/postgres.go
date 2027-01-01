@@ -19,6 +19,7 @@ import (
 	auditpg "github.com/garamsh/garam-server/platform/internal/audit/postgres"
 	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	"github.com/garamsh/garam-server/platform/internal/registration"
@@ -29,8 +30,8 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// Store keeps registrations and their mail, which is sealed under the
-// space key of the organization of the bot it is with.
+// Store keeps registrations and their mail. What a bot is told and its
+// mail are sealed under the space key of the bot's organization.
 type Store struct {
 	pool *pgxpool.Pool
 	q    *db.Queries
@@ -39,8 +40,9 @@ type Store struct {
 
 var _ registration.Store = (*Store)(nil)
 
-// New constructs a Postgres-backed store that seals and opens mail with
-// keys. One that is asked for no mail needs none and may be given nil.
+// New constructs a Postgres-backed store that seals and opens with keys.
+// One that is asked for no SOUL and no mail needs none and may be given
+// nil.
 func New(pool *pgxpool.Pool, keys sealedtext.KeySpace) *Store {
 	return &Store{pool: pool, q: db.New(pool), keys: keys}
 }
@@ -52,7 +54,7 @@ func New(pool *pgxpool.Pool, keys sealedtext.KeySpace) *Store {
 // (migration 000210).
 func (s *Store) Request(ctx context.Context, org, owner grn.GRN, offer registration.Offer) (registration.Bot, error) {
 	var bot grn.GRN
-	err := s.locked(ctx, org, func(q *db.Queries) error {
+	err := s.sealing(ctx, org, func(q *db.Queries, keys seal.Keys) error {
 		if _, err := q.HoldMembership(ctx, db.HoldMembershipParams{OrgGrn: org.String(), UserGrn: owner.String()}); err != nil {
 			return pgxerr.Classify(err, "hold membership", registration.ErrMemberNotFound, nil)
 		}
@@ -63,9 +65,13 @@ func (s *Store) Request(ctx context.Context, org, owner grn.GRN, offer registrat
 		if bot, err = freeBot(ctx, q, org); err != nil {
 			return err
 		}
+		soul, err := sealedtext.Word(ctx, keys, InstructionsAt(org.String(), bot.String()), offer.Soul)
+		if err != nil {
+			return err
+		}
 		return pgxerr.Classify(q.InsertRegisteredBot(ctx, db.InsertRegisteredBotParams{
 			Grn: bot.String(), OrgGrn: org.String(), OwnerGrn: owner.String(), Name: offer.Name,
-			Isolation: text(string(offer.Isolation)), Soul: text(offer.Soul),
+			Isolation: text(string(offer.Isolation)), Soul: text(soul.Plain), SoulSealed: soul.Sealed, KeyVersion: soul.Version,
 		}), "register bot", nil, nil)
 	})
 	if err != nil {
@@ -77,27 +83,48 @@ func (s *Store) Request(ctx context.Context, org, owner grn.GRN, offer registrat
 // locked runs do in a transaction that holds the organization's lock,
 // which a step on a seat takes before any row.
 func (s *Store) locked(ctx context.Context, org grn.GRN, do func(q *db.Queries) error) error {
-	tx, err := s.pool.Begin(ctx)
+	tx, err := orgfencepg.BeginHeld(ctx, s.pool, org)
 	if err != nil {
-		return errorx.Wrap(err, "begin", errorx.KindUnavailable)
+		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	q := s.q.WithTx(tx)
-	if err := q.LockOrgPages(ctx, org.String()); err != nil {
-		return pgxerr.Classify(err, "lock pages", nil, nil)
-	}
-	if err := do(q); err != nil {
+	if err := do(s.q.WithTx(tx)); err != nil {
 		return err
 	}
 	return pgxerr.Classify(tx.Commit(ctx), "commit", nil, nil)
+}
+
+// sealing is locked with the space keys. It runs do again where a key
+// had to be fetched, so do sets what it leaves outside it anew.
+func (s *Store) sealing(ctx context.Context, org grn.GRN, do func(q *db.Queries, keys seal.Keys) error) error {
+	hold := orgfencepg.Holding(org)
+	return s.keys.WithSpaceKeys(ctx, "change a registration", func(tx pgx.Tx, keys seal.Keys) error {
+		if err := hold(ctx, tx); err != nil {
+			return err
+		}
+		return do(s.q.WithTx(tx), keys)
+	})
+}
+
+// InstructionsAt is where a text of what a bot of the organization org
+// is told is kept. name is the bot's GRN for what its registration says,
+// wherever the database copied it, and a seat's own names it otherwise.
+func InstructionsAt(org, name string) sealedtext.Place {
+	return sealedtext.Place{Org: org, Scope: seal.Words, Name: name, Column: registration.ColumnInstructions}
 }
 
 // orgOf is the organization a registered bot's GRN names.
 func orgOf(bot grn.GRN) grn.GRN { return grn.New(grn.RootOwner, grn.ServiceTypeOrg, bot.Organization) }
 
 func (s *Store) ReviseSoul(ctx context.Context, bot grn.GRN, soul string) (registration.Bot, error) {
-	err := s.locked(ctx, orgOf(bot), func(q *db.Queries) error {
-		_, err := q.ReviseRegisteredBotSoul(ctx, db.ReviseRegisteredBotSoulParams{Soul: text(soul), Grn: bot.String()})
+	err := s.sealing(ctx, orgOf(bot), func(q *db.Queries, keys seal.Keys) error {
+		said, err := sealedtext.Word(ctx, keys, InstructionsAt(orgOf(bot).String(), bot.String()), soul)
+		if err != nil {
+			return err
+		}
+		_, err = q.ReviseRegisteredBotSoul(ctx, db.ReviseRegisteredBotSoulParams{
+			Soul: text(said.Plain), SoulSealed: said.Sealed, KeyVersion: said.Version, Grn: bot.String(),
+		})
 		return err
 	})
 	if err != nil {
@@ -275,6 +302,27 @@ func (s *Store) read(ctx context.Context, g grn.GRN) (registration.Bot, error) {
 	return bot(r.RegisteredBot, r.OwnerName)
 }
 
+// Soul implements registration.Store.
+func (s *Store) Soul(ctx context.Context, g grn.GRN) (registration.Soul, error) {
+	const op = "read what a registered bot is told"
+	var out registration.Soul
+	err := s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, keys seal.Keys) error {
+		r, err := s.q.WithTx(tx).GetRegisteredBotSoul(ctx, g.String())
+		if err != nil {
+			return pgxerr.Classify(err, op, registration.ErrBotNotFound, nil)
+		}
+		said, err := sealedtext.Read(ctx, keys, sealedtext.Kept{
+			Place: InstructionsAt(r.OrgGrn, g.String()), Text: sealedtext.Text{Plain: r.Soul.String, Sealed: r.SoulSealed, Version: r.KeyVersion},
+		})
+		if err != nil {
+			return err
+		}
+		out = registration.Soul{Text: said[0], Version: int(r.SoulVersion.Int32)}
+		return nil
+	})
+	return out, err
+}
+
 func (s *Store) Send(ctx context.Context, botGRN, writer grn.GRN, body string) (registration.Mail, error) {
 	var m registration.Mail
 	err := s.keys.WithSpaceKeys(ctx, "send mail", func(tx pgx.Tx, keys seal.Keys) error {
@@ -286,6 +334,13 @@ func (s *Store) Send(ctx context.Context, botGRN, writer grn.GRN, body string) (
 		return registration.Mail{}, err
 	}
 	return m, nil
+}
+
+// HoldsMail reports whether g is a bot that may have mail now: an active
+// registered bot, or a declared one.
+func (s *Store) HoldsMail(ctx context.Context, g grn.GRN) (bool, error) {
+	org, err := s.q.BotMailOrg(ctx, g.String())
+	return org != "", pgxerr.Classify(err, "read the bot's organization", nil, nil)
 }
 
 // send stores mail m to a bot, with the record of the send where a bot
@@ -311,14 +366,14 @@ func send(ctx context.Context, tx pgx.Tx, q *db.Queries, keys seal.Keys, m regis
 		return registration.Mail{}, err
 	}
 	p.ID, p.Body, p.BodySealed, p.KeyVersion = id, body.Plain, body.Sealed, body.Version
-	at, err := q.SendRegisteredBotMail(ctx, p)
+	row, err := q.SendRegisteredBotMail(ctx, p)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return registration.Mail{}, unsent(ctx, q, p)
 	}
 	if err != nil {
 		return registration.Mail{}, pgxerr.Classify(err, "send mail", registration.ErrBotNotFound, registration.ErrAnswered)
 	}
-	m.ID, m.Direction, m.CreatedAt = id, registration.DirectionIn, at.Time.UTC()
+	m.ID, m.Direction, m.CreatedAt, m.Outside = id, registration.DirectionIn, row.CreatedAt.Time.UTC(), row.Outside
 	if byBot {
 		if err := auditpg.RecordSend(ctx, tx, audit.Authorized(m.Person, m.Bot, m.ID, m.CreatedAt)); err != nil {
 			return registration.Mail{}, err
@@ -421,7 +476,7 @@ func (s *Store) Reply(ctx context.Context, botGRN grn.GRN, id, body string) (reg
 		if err != nil {
 			return err
 		}
-		at, err := q.ReplyRegisteredBotMail(ctx, db.ReplyRegisteredBotMailParams{
+		said, err := q.ReplyRegisteredBotMail(ctx, db.ReplyRegisteredBotMailParams{
 			ID: own, BotGrn: botGRN.String(), InReplyTo: held.ID, Body: text.Plain, BodySealed: text.Sealed, KeyVersion: text.Version,
 		})
 		if err != nil {
@@ -429,7 +484,7 @@ func (s *Store) Reply(ctx context.Context, botGRN grn.GRN, id, body string) (reg
 		}
 		m = registration.Mail{
 			ID: own, Bot: botGRN, Person: held.Person, Direction: registration.DirectionOut, Body: body,
-			InReplyTo: held.ID, CreatedAt: at.Time.UTC(),
+			InReplyTo: held.ID, CreatedAt: said.CreatedAt.Time.UTC(), Outside: said.Outside,
 		}
 		return nil
 	})
@@ -642,8 +697,8 @@ func bot(r db.RegisteredBot, ownerName string) (registration.Bot, error) {
 	return registration.Bot{
 		Look: look, AI: told, GRN: bg, Organization: og, Owner: ug, OwnerName: ownerName, Name: r.Name,
 		State: registration.State(r.State), Isolation: registration.Isolation(r.Isolation.String),
-		Soul: r.Soul.String, SoulVersion: int(r.SoulVersion.Int32),
-		CreatedAt: r.CreatedAt.Time.UTC(), DecidedAt: r.DecidedAt.Time.UTC(), EndedAt: r.EndedAt.Time.UTC(),
+		SoulVersion: int(r.SoulVersion.Int32),
+		CreatedAt:   r.CreatedAt.Time.UTC(), DecidedAt: r.DecidedAt.Time.UTC(), EndedAt: r.EndedAt.Time.UTC(),
 		PlaceChangedAt: r.PlaceChangedAt.Time.UTC(), TraceFullAt: r.TraceFullAt.Time.UTC(),
 		Seat: r.SeatGrn.String, Job: r.Job,
 	}, nil
@@ -701,5 +756,6 @@ func mail(r db.RegisteredBotMail) (registration.Mail, error) {
 	return registration.Mail{
 		ID: r.ID, Bot: bg, Person: pg, Direction: registration.Direction(r.Direction),
 		InReplyTo: r.InReplyTo.String, CreatedAt: r.CreatedAt.Time.UTC(),
+		Outside: !r.Outside.Valid || r.Outside.Bool,
 	}, nil
 }

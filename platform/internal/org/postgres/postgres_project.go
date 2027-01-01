@@ -15,16 +15,18 @@ import (
 
 // CreateProject persists a new Project.
 func (s *Store) CreateProject(ctx context.Context, p *org.Project) error {
-	err := s.q.CreateProject(ctx, db.CreateProjectParams{
-		Grn:       p.GRN.String(),
-		OrgGrn:    p.Organization.String(),
-		Name:      p.Name,
-		Roles:     strs(p.Roles),
-		Policies:  strs(p.Policies),
-		CreatedAt: pgxtype.Timestamptz(p.CreatedAt),
-		UpdatedAt: pgxtype.Timestamptz(p.UpdatedAt),
+	const op = "create project"
+	return s.holding(ctx, op, p.Organization, func(q *db.Queries) error {
+		return pgxerr.Classify(q.CreateProject(ctx, db.CreateProjectParams{
+			Grn:       p.GRN.String(),
+			OrgGrn:    p.Organization.String(),
+			Name:      p.Name,
+			Roles:     strs(p.Roles),
+			Policies:  strs(p.Policies),
+			CreatedAt: pgxtype.Timestamptz(p.CreatedAt),
+			UpdatedAt: pgxtype.Timestamptz(p.UpdatedAt),
+		}), op, nil, nil)
 	})
-	return pgxerr.Classify(err, "create project", nil, nil)
 }
 
 // GetProject returns the Project with the given GRN, or
@@ -82,26 +84,29 @@ func (s *Store) SearchProjects(ctx context.Context, orgGRN grn.GRN, n listfilter
 
 // UpdateProject applies a ProjectPatch and returns the updated Project.
 func (s *Store) UpdateProject(ctx context.Context, g grn.GRN, p org.ProjectPatch) (*org.Project, error) {
-	row, err := s.q.UpdateProject(ctx, db.UpdateProjectParams{
-		Grn:       g.String(),
-		Name:      text(p.Name),
-		Roles:     p.Roles,
-		Policies:  p.Policies,
-		UpdatedAt: pgxtype.Timestamptz(time.Now().UTC()),
+	const op = "update project"
+	var out *org.Project
+	err := s.holding(ctx, op, grn.Org(g.Organization), func(q *db.Queries) error {
+		row, err := q.UpdateProject(ctx, db.UpdateProjectParams{
+			Grn:       g.String(),
+			Name:      text(p.Name),
+			Roles:     p.Roles,
+			Policies:  p.Policies,
+			UpdatedAt: pgxtype.Timestamptz(time.Now().UTC()),
+		})
+		if err != nil {
+			return pgxerr.Classify(err, op, org.ErrProjectNotFound, nil)
+		}
+		out, err = rowToProject(row)
+		return err
 	})
-	if err != nil {
-		return nil, pgxerr.Classify(err, "update project", org.ErrProjectNotFound, nil)
-	}
-	return rowToProject(row)
+	return out, err
 }
 
 // DeleteProject removes the Project with the given GRN.
 func (s *Store) DeleteProject(ctx context.Context, g grn.GRN) error {
-	return s.deleteRecording(ctx, "delete project", org.ErrProjectNotFound,
+	return s.deleteRecording(ctx, "delete project", grn.Org(g.Organization), org.ErrProjectNotFound,
 		func(q *db.Queries) (int64, error) {
-			if err := q.LockProjectPages(ctx, g.String()); err != nil {
-				return 0, err
-			}
 			return q.DeleteProject(ctx, g.String())
 		})
 }
@@ -113,10 +118,7 @@ func (s *Store) AddProjectMember(ctx context.Context, projectGRN, memberGRN grn.
 	if err := org.CheckMemberOrg(projectGRN, memberGRN); err != nil {
 		return err
 	}
-	n, err := s.changeMembership(ctx, "add project member", func(q *db.Queries) (int64, error) {
-		if err := q.LockProjectPages(ctx, projectGRN.String()); err != nil {
-			return 0, err
-		}
+	n, err := s.changeMembership(ctx, "add project member", grn.Org(projectGRN.Organization), func(q *db.Queries) (int64, error) {
 		return q.AddProjectMember(ctx, db.AddProjectMemberParams{ProjectGrn: projectGRN.String(), MemberGrn: memberGRN.String()})
 	})
 	if err != nil {
@@ -132,10 +134,7 @@ func (s *Store) AddProjectMember(ctx context.Context, projectGRN, memberGRN grn.
 // ErrProjectMemberNotFound.
 func (s *Store) RemoveProjectMember(ctx context.Context, projectGRN, memberGRN grn.GRN) error {
 	const op = "remove project member"
-	n, err := s.changeMembership(ctx, op, func(q *db.Queries) (int64, error) {
-		if err := q.LockProjectPages(ctx, projectGRN.String()); err != nil {
-			return 0, err
-		}
+	n, err := s.changeMembership(ctx, op, grn.Org(projectGRN.Organization), func(q *db.Queries) (int64, error) {
 		return q.RemoveProjectMember(ctx, db.RemoveProjectMemberParams{ProjectGrn: projectGRN.String(), MemberGrn: memberGRN.String()})
 	})
 	if err != nil {

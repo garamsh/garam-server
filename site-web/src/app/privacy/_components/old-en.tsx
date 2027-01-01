@@ -6,16 +6,12 @@ import {
   List,
   Part,
 } from "../../_components/legal-page";
-import { PRIVACY_EFFECTIVE_DATE } from "../../_components/legal-dates";
-import { PastEditions } from "./past-editions";
+import { EditionBanner } from "./edition-banner";
+import { EditionHistory } from "./edition-history";
+import { standingOf } from "./editions";
 
-/**
- * The text of 2027-01-04, served until `PRIVACY_EFFECTIVE_DATE`, word
- * for word: at the page's own address until then, and at `/previous`
- * below it afterwards.
- */
-export function OldPrivacy({ at }: { at: "" | "/previous" }) {
-  const previous = at === "/previous";
+/** The text of 2027-01-04, word for word. */
+export function OldPrivacy({ at }: { at: string }) {
   return (
     <LegalPage
       lang="en"
@@ -23,22 +19,7 @@ export function OldPrivacy({ at }: { at: "" | "/previous" }) {
       other={{ href: `/privacy/ko${at}`, label: "한국어", lang: "ko" }}
       home="Back to the home page"
     >
-      {previous ? (
-        <p>
-          This is the previous version.{" "}
-          <Link className="underline" href="/privacy">
-            See the current version
-          </Link>
-        </p>
-      ) : (
-        <p>
-          A new version takes effect on {PRIVACY_EFFECTIVE_DATE}.{" "}
-          <Link className="underline" href="/privacy/upcoming">
-            See the new version
-          </Link>
-        </p>
-      )}
-      <p>Effective: 2027-01-04</p>
+      <EditionBanner lang="en" day="2027-01-04" />
       <p>
         garam is run by garam (가람), a sole proprietorship in Korea. This page
         says what garam keeps about you, why, and how it is deleted. It covers
@@ -489,17 +470,20 @@ export function OldPrivacy({ at }: { at: "" | "/previous" }) {
 
       <Part title="History">
         <List>
-          <li>
-            2027-01-04:{" "}
-            {previous ? "the previous version." : "the current version."}
-          </li>
-          <PastEditions lang="en" />
+          <EditionHistory lang="en" day="2027-01-04" />
         </List>
       </Part>
 
       <p>
         The{" "}
-        <Link className="underline" href="/terms">
+        <Link
+          className="underline"
+          href={
+            standingOf("2027-01-04") === "upcoming"
+              ? "/terms/upcoming"
+              : "/terms"
+          }
+        >
           terms
         </Link>{" "}
         say how garam may be used.

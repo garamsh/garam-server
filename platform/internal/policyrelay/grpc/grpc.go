@@ -5,8 +5,10 @@ package grpc
 
 import (
 	"context"
+	"slices"
 	"strings"
 
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -41,7 +43,8 @@ func (c *Client) Create(ctx context.Context, w policyrelay.Write, name string, b
 	ctx, cancel := context.WithTimeout(ctx, feedgrpc.CallTimeout)
 	defer cancel()
 	_, err = c.client.CreatePolicy(ctx, &policyv1.CreatePolicyRequest{
-		Writer: writer, Org: w.Org.String(), Policy: policyGRN(w), Name: name, Body: pb,
+		Writer: writer, Org: w.Org.String(), Policy: policyGRN(w), Name: name, Body: pb, NeedsCarried: w.NeedsCarried,
+		PartOfChange: w.Change,
 	})
 	return relayed(err)
 }
@@ -55,7 +58,7 @@ func (c *Client) AppendVersion(ctx context.Context, w policyrelay.Write, body po
 	ctx, cancel := context.WithTimeout(ctx, feedgrpc.CallTimeout)
 	defer cancel()
 	resp, err := c.client.AppendPolicyVersion(ctx, &policyv1.AppendPolicyVersionRequest{
-		Writer: writer, Org: w.Org.String(), Policy: policyGRN(w), Body: pb,
+		Writer: writer, Org: w.Org.String(), Policy: policyGRN(w), Body: pb, NeedsCarried: w.NeedsCarried,
 	})
 	if err != nil {
 		return 0, relayed(err)
@@ -72,7 +75,7 @@ func (c *Client) Activate(ctx context.Context, w policyrelay.Write) error {
 	ctx, cancel := context.WithTimeout(ctx, feedgrpc.CallTimeout)
 	defer cancel()
 	_, err = c.client.ActivatePolicy(ctx, &policyv1.ActivatePolicyRequest{
-		Writer: writer, Org: w.Org.String(), Policy: policyGRN(w),
+		Writer: writer, Org: w.Org.String(), Policy: policyGRN(w), PartOfChange: w.Change, NeedsCarried: w.NeedsCarried,
 	})
 	return relayed(err)
 }
@@ -86,7 +89,7 @@ func (c *Client) RollBack(ctx context.Context, w policyrelay.Write, version int3
 	ctx, cancel := context.WithTimeout(ctx, feedgrpc.CallTimeout)
 	defer cancel()
 	_, err = c.client.RollBackPolicy(ctx, &policyv1.RollBackPolicyRequest{
-		Writer: writer, Org: w.Org.String(), Policy: policyGRN(w), Version: version,
+		Writer: writer, Org: w.Org.String(), Policy: policyGRN(w), Version: version, NeedsCarried: w.NeedsCarried,
 	})
 	return relayed(err)
 }
@@ -100,7 +103,7 @@ func (c *Client) Delete(ctx context.Context, w policyrelay.Write) error {
 	ctx, cancel := context.WithTimeout(ctx, feedgrpc.CallTimeout)
 	defer cancel()
 	_, err = c.client.DeletePolicy(ctx, &policyv1.DeletePolicyRequest{
-		Writer: writer, Org: w.Org.String(), Policy: policyGRN(w),
+		Writer: writer, Org: w.Org.String(), Policy: policyGRN(w), PartOfChange: w.Change, NeedsCarried: w.NeedsCarried,
 	})
 	return relayed(err)
 }
@@ -125,6 +128,7 @@ func (c *Client) Purge(ctx context.Context, p policyrelay.Purge) ([]string, erro
 	defer cancel()
 	resp, err := c.client.PurgePolicies(ctx, &policyv1.PurgePoliciesRequest{
 		Actor: who, Org: p.Org.String(), Entities: refs, IdPrefix: p.Within,
+		PartOfChange: p.Change, KeepsNaming: p.KeepsNaming, NeedsCarried: p.NeedsCarried,
 	})
 	if err != nil {
 		return nil, relayed(err)
@@ -226,27 +230,53 @@ func (c *Client) WroteAny(ctx context.Context, orgGRN grn.GRN) (bool, error) {
 }
 
 // Naming implements policyrelay.Service.
-func (c *Client) Naming(ctx context.Context, orgGRN, entity grn.GRN) ([]policyrelay.Named, error) {
+func (c *Client) Naming(
+	ctx context.Context, orgGRN, entity grn.GRN, parties ...grn.GRN,
+) ([]policyrelay.Named, bool, error) {
 	ref, err := entityRef(entity)
 	if err != nil {
-		return nil, err
+		return nil, false, err
+	}
+	request := &policyv1.PoliciesNamingRequest{Org: orgGRN.String(), Entity: ref}
+	for _, party := range parties {
+		s, err := subject(party)
+		if err != nil {
+			return nil, false, err
+		}
+		request.Parties = append(request.Parties, s)
 	}
 	ctx, cancel := context.WithTimeout(ctx, feedgrpc.CallTimeout)
 	defer cancel()
-	resp, err := c.client.PoliciesNaming(ctx, &policyv1.PoliciesNamingRequest{Org: orgGRN.String(), Entity: ref})
+	resp, err := c.client.PoliciesNaming(ctx, request)
 	if err != nil {
-		return nil, relayed(err)
+		return nil, false, relayed(err)
 	}
 	out := make([]policyrelay.Named, len(resp.GetPolicies()))
 	for i, p := range resp.GetPolicies() {
 		if out[i].Policy, err = policyOf(p.GetPolicy()); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		if out[i].Body, err = bodyOf(p.GetBody()); err != nil {
-			return nil, err
+			return nil, false, err
 		}
+		out[i].Gives = givesOf(p.GetGives())
+		out[i].ResourceOnly = p.GetResourceOnly()
 	}
-	return out, nil
+	return out, resp.GetGuarded(), nil
+}
+
+// givesOf reads what a permit gives. One entity that is no GRN leaves
+// the whole of it untold.
+func givesOf(given []*policyv1.Given) []policyrelay.Given {
+	var out []policyrelay.Given
+	for _, g := range given {
+		resource, err := grn.Parse(g.GetResource().GetId())
+		if err != nil {
+			return nil
+		}
+		out = append(out, policyrelay.Given{Action: g.GetAction(), Resource: resource, Within: g.GetWithin()})
+	}
+	return out
 }
 
 // describe copies onto a policy what a listing with bodies says of it.
@@ -325,30 +355,41 @@ func (c *Client) ListAudit(
 		if err != nil {
 			return policyrelay.AuditPage{}, err
 		}
-		record := policyrelay.AuditRecord{
-			ID: r.GetId(), Kind: kind,
-			FirstAt: r.GetFirstAt().AsTime(), LastAt: r.GetLastAt().AsTime(),
-			Count: r.GetCount(), Service: r.GetService(), Subject: r.GetSubject(),
-			Action: r.GetAction(), Resource: r.GetResource(), Outcome: r.GetOutcome(),
-			PolicyIDs: r.GetPolicyIds(), VersionFrom: r.GetVersionFrom(), VersionTo: r.GetVersionTo(),
-			NameFrom: r.GetNameFrom(), NameTo: r.GetNameTo(),
-		}
-		if t := r.GetTrial(); t != nil {
-			trial := policyrelay.AuditTrial{By: t.GetBy()}
-			if trial.Now, err = triedOf(t.GetNow()); err != nil {
-				return policyrelay.AuditPage{}, err
-			}
-			if trial.Applied, err = triedOf(t.GetApplied()); err != nil {
-				return policyrelay.AuditPage{}, err
-			}
-			record.Trial = &trial
-		}
-		if r.GetDay() != nil {
-			record.Day = r.GetDay().AsTime()
+		record, err := auditRecordOf(r, kind)
+		if err != nil {
+			return policyrelay.AuditPage{}, err
 		}
 		page.Records = append(page.Records, record)
 	}
 	return page, nil
+}
+
+// auditRecordOf is r, of the kind it was read as.
+func auditRecordOf(r *policyv1.AuditRecord, kind policyrelay.AuditKind) (policyrelay.AuditRecord, error) {
+	record := policyrelay.AuditRecord{
+		ID: r.GetId(), Kind: kind,
+		FirstAt: r.GetFirstAt().AsTime(), LastAt: r.GetLastAt().AsTime(),
+		Count: r.GetCount(), Service: r.GetService(), Subject: r.GetSubject(),
+		Action: r.GetAction(), Resource: r.GetResource(), Outcome: r.GetOutcome(),
+		PolicyIDs: r.GetPolicyIds(), VersionFrom: r.GetVersionFrom(), VersionTo: r.GetVersionTo(),
+		NameFrom: r.GetNameFrom(), NameTo: r.GetNameTo(), Actor: r.GetActor(), Askers: r.GetAskers(),
+		Change: r.GetPartOfChange(),
+	}
+	if t := r.GetTrial(); t != nil {
+		trial := policyrelay.AuditTrial{By: t.GetBy()}
+		var err error
+		if trial.Now, err = triedOf(t.GetNow()); err != nil {
+			return policyrelay.AuditRecord{}, err
+		}
+		if trial.Applied, err = triedOf(t.GetApplied()); err != nil {
+			return policyrelay.AuditRecord{}, err
+		}
+		record.Trial = &trial
+	}
+	if r.GetDay() != nil {
+		record.Day = r.GetDay().AsTime()
+	}
+	return record, nil
 }
 
 func auditKindOf(k policyv1.AuditRecordKind) (policyrelay.AuditKind, error) {
@@ -376,9 +417,26 @@ func relayed(err error) error {
 		return nil
 	case status.Code(err) == codes.Unauthenticated:
 		return errorx.Wrap(err, "policy service refused the platform's credential", errorx.KindUnavailable)
+	case isBehind(err):
+		return policyrelay.ErrBehind
 	default:
 		return wire.ErrorOf(err)
 	}
+}
+
+// The ErrorInfo of a write the service refused since it was not told of
+// a change the write rests on.
+const (
+	behindReason = "BEHIND"
+	behindDomain = "garam.policy.v1"
+)
+
+func isBehind(err error) bool {
+	st, ok := status.FromError(err)
+	return ok && st.Code() == codes.FailedPrecondition && slices.ContainsFunc(st.Details(), func(d any) bool {
+		info, ok := d.(*errdetails.ErrorInfo)
+		return ok && info.GetReason() == behindReason && info.GetDomain() == behindDomain
+	})
 }
 
 // policyGRN names the policy the service is asked about, which it

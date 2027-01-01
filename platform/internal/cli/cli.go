@@ -96,10 +96,27 @@
 //	                       key (default true). False until no release
 //	                       from before the sealing is left; what is
 //	                       written is sealed either way (ADR-0379)
+//	GARAM_SEAL_WORDS       whether what bots are told and the words
+//	                       of an order are written sealed (serve api,
+//	                       serve machine and garam cowork, default
+//	                       false). True once every server reads the
+//	                       sealed form, and the same for all of them
+//	                       (ADR-0479)
 //	GARAM_ACCOUNT_DELETION  whether serve api takes a person's request
 //	                       to delete their account (default false, garam
 //	                       ADR-0420). One that was asked for is read,
 //	                       taken back and carried out either way
+//	GARAM_ORG_EXPORTS      whether an owner may prepare and download the
+//	                       company's data (default false, ADR-0479).
+//	                       What was prepared is deleted at its time
+//	                       either way
+//	GARAM_STAFF_READERS    the GRNs, with commas between them, of the
+//	                       accounts that are garam's staff, who read what
+//	                       an owner allowed (optional for serve api, and
+//	                       read by garam cowork; ADR-0479). Unset, they
+//	                       have no route and no owner is offered it. serve
+//	                       api does not start with it while a row is in
+//	                       plaintext, and garam cowork unseal is refused
 //	GARAM_PLUGIN_REGISTRY_CREDENTIAL_KEY_FILE  hex-encoded key the
 //	                       organizations' plugin registry credentials
 //	                       are sealed under, readable by its owner alone
@@ -240,6 +257,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam/lib/errorx"
 )
 
@@ -258,7 +276,7 @@ func NewRootCommand() *cobra.Command {
 		newAdapterCommand(), newRetireMessageSigningKeyCommand(),
 		newInstallationCommand(),
 		newPolicyFeedCommand(), newBootstrapOwnerCommand(), newMailCommand(),
-		newAccountDeletionCommand(),
+		newAccountDeletionCommand(), newEmailCommand(),
 		newAppCommand(), newCoworkCommand())
 	silenceUsageOnRun(root)
 	return root
@@ -329,6 +347,7 @@ const (
 	envCAKeyFile                 envName = "GARAM_CA_KEY_FILE"
 	envCoworkDevKeyFile          envName = "GARAM_COWORK_DEV_KEY_FILE"
 	envCoworkSealing             envName = "GARAM_COWORK_SEALING"
+	envSealWords                 envName = "GARAM_SEAL_WORDS"
 	envCoworkS3Endpoint          envName = "GARAM_COWORK_S3_ENDPOINT"
 	envCoworkS3Region            envName = "GARAM_COWORK_S3_REGION"
 	envCoworkS3Bucket            envName = "GARAM_COWORK_S3_BUCKET"
@@ -338,8 +357,13 @@ const (
 	envCoworkFileLimit           envName = "GARAM_COWORK_FILE_LIMIT"
 	envCoworkFilesLimit          envName = "GARAM_COWORK_FILES_LIMIT"
 	envCoworkFileKeep            envName = "GARAM_COWORK_FILE_KEEP"
+	envOrgExportsLimit           envName = "GARAM_ORG_EXPORTS_LIMIT"
 	envBotAccessTokenLifetime    envName = "GARAM_BOT_ACCESS_TOKEN_LIFETIME"
 	envInstanceRegistrationLimit envName = "GARAM_INSTANCE_REGISTRATION_LIMIT"
+	envConnectionCallLimit       envName = "GARAM_CONNECTION_CALL_LIMIT"
+	envGivenOrgLimit             envName = "GARAM_GIVEN_WORK_PER_ORG"
+	envGivenBotLimit             envName = "GARAM_GIVEN_WORK_PER_BOT"
+	envGivenAskerLimit           envName = "GARAM_GIVEN_WORK_PER_ASKER"
 	envPluginRegistryPrefix      envName = "GARAM_PLUGIN_REGISTRY_PREFIX"
 	envPluginRegistryKeyFile     envName = "GARAM_PLUGIN_REGISTRY_CREDENTIAL_KEY_FILE"
 	envConnectionProvidersFile   envName = "GARAM_CONNECTION_PROVIDERS_FILE"
@@ -354,11 +378,32 @@ const (
 	envMailReplyTo               envName = "GARAM_MAIL_REPLY_TO"
 	envMailConsoleURL            envName = "GARAM_MAIL_CONSOLE_URL"
 	envMailEventTopics           envName = "GARAM_MAIL_EVENT_TOPICS"
+	// The mail service that is told of organizations' domains
+	// (ADR-0476 decision 3).
+	envEmailDomainsRegion        envName = "GARAM_EMAIL_DOMAINS_REGION"
+	envEmailDomainsAccessKeyFile envName = "GARAM_EMAIL_DOMAINS_ACCESS_KEY_FILE"
+	envEmailDomainsSecretKeyFile envName = "GARAM_EMAIL_DOMAINS_SECRET_KEY_FILE"
+	envEmailDomainsMaxPending    envName = "GARAM_EMAIL_DOMAINS_MAX_PENDING"
+	envEmailInQueueURL           envName = "GARAM_EMAIL_IN_QUEUE_URL"
+	envEmailInRegion             envName = "GARAM_EMAIL_IN_REGION"
+	envEmailInTopic              envName = "GARAM_EMAIL_IN_TOPIC"
+	envEmailInS3Endpoint         envName = "GARAM_EMAIL_IN_S3_ENDPOINT"
+	envEmailInBucket             envName = "GARAM_EMAIL_IN_BUCKET"
+	envEmailInPrefix             envName = "GARAM_EMAIL_IN_PREFIX"
+	envEmailInAccessKeyFile      envName = "GARAM_EMAIL_IN_ACCESS_KEY_FILE"
+	envEmailInSecretKeyFile      envName = "GARAM_EMAIL_IN_SECRET_KEY_FILE"
+	envEmailInAddressHourly      envName = "GARAM_EMAIL_IN_ADDRESS_HOURLY"
+	envEmailInOrgHourly          envName = "GARAM_EMAIL_IN_ORG_HOURLY"
+	envEmailStoragePercent       envName = "GARAM_EMAIL_STORAGE_PERCENT"
 	envEmailSignUp               envName = "GARAM_EMAIL_SIGN_UP"
 	envAccountDeletion           envName = "GARAM_ACCOUNT_DELETION"
+	envOrgExports                envName = "GARAM_ORG_EXPORTS"
 	// envRemoteDevices serves the routes of a person's devices
 	// (ADR-0447), to everyone or to the accounts it names.
 	envRemoteDevices envName = "GARAM_REMOTE_DEVICES"
+	// envStaffReaders names the accounts that are garam's staff (ADR-0479
+	// decision 9).
+	envStaffReaders envName = "GARAM_STAFF_READERS"
 	// envPhotoUploads takes a person's new photo (ADR-0457).
 	envPhotoUploads            envName = "GARAM_PHOTO_UPLOADS"
 	envDefaultBotEngine        envName = "GARAM_DEFAULT_BOT_ENGINE"
@@ -459,6 +504,46 @@ func instanceRegistrationLimit() (int, error) {
 	if err != nil || limit < 1 {
 		return 0, errorx.New(errorx.KindInvalidArgument,
 			string(envInstanceRegistrationLimit)+" is a positive whole number of registrations per minute")
+	}
+	return limit, nil
+}
+
+// givenLimits reads how much given work begins in an hour, over an
+// organization's bots, over one bot, and between one who asks and one
+// bot; one unset is zero, which is the default.
+func givenLimits() (botrun.Limits, error) {
+	var l botrun.Limits
+	for _, v := range []struct {
+		env envName
+		to  *int
+	}{{envGivenOrgLimit, &l.Org}, {envGivenBotLimit, &l.Bot}, {envGivenAskerLimit, &l.Asker}} {
+		raw := envOr(v.env, "")
+		if raw == "" {
+			continue
+		}
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 {
+			return botrun.Limits{}, errorx.New(errorx.KindInvalidArgument,
+				string(v.env)+" is a positive whole number of starts an hour")
+		}
+		*v.to = n
+	}
+	return l, nil
+}
+
+// connectionCallLimit reads how many calls a minute one bot makes of
+// one app connection; unset is zero, which the connection service takes
+// as its default. A positive integer is required, so a deployment
+// cannot turn the bound off.
+func connectionCallLimit() (int, error) {
+	raw := envOr(envConnectionCallLimit, "")
+	if raw == "" {
+		return 0, nil
+	}
+	limit, err := strconv.Atoi(raw)
+	if err != nil || limit < 1 {
+		return 0, errorx.New(errorx.KindInvalidArgument,
+			string(envConnectionCallLimit)+" is a positive whole number of calls per minute")
 	}
 	return limit, nil
 }

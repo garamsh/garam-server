@@ -1,7 +1,3 @@
--- name: LockOrg :exec
--- LockPages in internal/org: every step on a seat holds it first.
-SELECT pg_advisory_xact_lock(hashtextextended(@org_grn::text, 0));
-
 -- name: HoldSeat :one
 SELECT * FROM bot_seats WHERE org_grn = @org_grn AND grn = @grn FOR UPDATE;
 
@@ -34,8 +30,8 @@ INSERT INTO bot_seats (grn, org_grn, state, version, keeper_grn, instructions_sh
 VALUES (@grn, @org_grn, @state, 1, sqlc.narg('keeper_grn'), @instructions_shown, @provisional);
 
 -- name: InsertTerms :exec
-INSERT INTO bot_seat_terms (seat_grn, version, name, job, instructions, written_by, by_member)
-VALUES (@seat_grn, @version, @name, @job, @instructions, @written_by, @by_member);
+INSERT INTO bot_seat_terms (seat_grn, version, name, job, instructions, instructions_sealed, key_version, written_by, by_member)
+VALUES (@seat_grn, @version, @name, @job, @instructions, sqlc.narg('instructions_sealed'), @key_version, @written_by, @by_member);
 
 -- name: Terms :one
 SELECT * FROM bot_seat_terms WHERE seat_grn = @seat_grn AND version = @version;
@@ -187,9 +183,9 @@ WITH mine AS (
 )
 SELECT p.id::text AS id, p.state::text AS state, p.at::timestamptz AS at, p.seat_grn::text AS seat_grn, p.org_grn::text AS org_grn, o.name AS org_name,
        s.version, s.instructions_shown, s.declined_version, s.pc_id, s.pc_name, s.filled_at,
-       t.name, t.job, t.instructions, t.written_by, t.written_at,
+       t.name, t.job, t.instructions, t.instructions_sealed, t.sealed_for, t.key_version, t.written_by, t.written_at,
        k.user_grn AS keeper_grn, ku.nickname AS keeper_name,
-       b.grn AS bot_grn, b.name AS bot_name, b.job AS bot_job, b.soul, b.soul_version, b.decided_at,
+       b.grn AS bot_grn, b.name AS bot_name, b.job AS bot_job, b.soul, b.soul_sealed, b.key_version AS soul_key_version, b.soul_version, b.decided_at,
        bt.written_at AS accepted_at,
        q.version AS request_version, qu.nickname AS member_name
 FROM page p
@@ -272,9 +268,33 @@ INSERT INTO project_members (project_grn, member_grn)
 SELECT p.grn, @bot_grn::text FROM projects p WHERE p.org_grn = @org_grn AND p.grn = @grn
 ON CONFLICT DO NOTHING;
 
+-- Held until the transaction ends, by the same key as a person's giving
+-- (connection queries.sql LockBotConnections).
+-- name: LockBotConnections :exec
+SELECT pg_advisory_xact_lock(hashtextextended('connection_bots ' || @bot_grn::text, 0));
+
+-- Whether the bot was given, by another connection, the service of the
+-- one named, which is of one of providers by another way.
+-- name: HoldsSameService :one
+SELECT EXISTS (SELECT 1 FROM connection_bots g
+    JOIN connections c ON c.org_grn = g.org_grn AND c.name = g.name
+    WHERE g.org_grn = @org_grn AND g.bot_grn = @bot_grn AND g.name <> @name::text
+      AND c.provider = ANY(@providers::text[]))::boolean;
+
+-- name: ConnectionProvider :one
+SELECT provider FROM connections WHERE org_grn = @org_grn AND name = @name;
+
 -- name: GiveConnection :execrows
 INSERT INTO connection_allowed_bots (org_grn, name, bot_grn)
 SELECT c.org_grn, c.name, @bot_grn::text FROM connections c WHERE c.org_grn = @org_grn AND c.name = @name
+ON CONFLICT DO NOTHING;
+
+-- name: GiveBotConnection :exec
+INSERT INTO connection_bots (org_grn, name, bot_grn, value)
+SELECT c.org_grn, c.name, @bot_grn::text,
+    coalesce((SELECT r.value FROM bot_seat_rights r
+              WHERE r.seat_grn = @seat_grn AND r.kind = 'app_connection' AND r.resource = c.name), 'allow')
+FROM connections c WHERE c.org_grn = @org_grn AND c.name = @name
 ON CONFLICT DO NOTHING;
 
 -- name: GiveRole :exec
@@ -324,7 +344,7 @@ WHERE m.seat_grn = (SELECT d.seat_grn FROM bot_seat_task_moves d WHERE d.due_at 
 RETURNING *;
 
 -- name: TasksAgain :many
-SELECT l.page, coalesce(l.giver_grn, '')::text AS giver_grn FROM bot_seat_task_left l WHERE l.seat_grn = @seat_grn AND l.again ORDER BY l.page;
+SELECT l.page FROM bot_seat_task_left l WHERE l.seat_grn = @seat_grn AND l.again ORDER BY l.page;
 
 -- name: TaskPast :one
 UPDATE bot_seat_task_moves SET after_page = CASE WHEN walked THEN after_page ELSE @page END, due_at = now() + @hold::interval, passed_at = now()
@@ -343,14 +363,16 @@ DELETE FROM bot_seat_task_left WHERE seat_grn = @seat_grn AND page = @page;
 SELECT seat_grn FROM bot_seat_task_moves WHERE id = @id FOR UPDATE;
 
 -- name: TasksToTell :many
--- Whom to tell which pages: each member who gave them, and for a
--- member's bot its owner, while they are not suspended. No bot has mail
--- from a seat's address (bot_seat_mail_undelivered).
+-- Whom to tell which pages: each member named, for a member's bot its
+-- owner, and the administrators where the organization is named, each
+-- while they are not suspended. No bot has mail from a seat's address
+-- (bot_seat_mail_undelivered).
 SELECT m.user_grn, array_agg(l.page::text ORDER BY l.page)::text[] AS pages
 FROM bot_seat_task_left l
     LEFT JOIN registered_bots b ON b.grn = l.giver_grn AND b.org_grn = @org_grn
-    JOIN org_members m ON m.org_grn = @org_grn AND m.user_grn = coalesce(b.owner_grn, l.giver_grn)
-        AND (b.grn IS NULL OR m.suspended_at IS NULL)
+    JOIN org_members m ON m.org_grn = @org_grn AND m.suspended_at IS NULL
+        AND (m.user_grn = coalesce(b.owner_grn, l.giver_grn)
+            OR l.giver_grn = @org_grn AND m.role IN ('owner', 'admin'))
 WHERE l.seat_grn = @seat_grn AND NOT l.again
 GROUP BY m.user_grn
 ORDER BY m.user_grn;
@@ -449,3 +471,42 @@ WHERE s.grn = @seat_grn AND m.user_grn <> u.grn;
 -- Who confirmed what goes with a request of the member's that waits.
 SELECT q.seat_grn, coalesce(q.by_grn, '')::text AS by_grn FROM bot_seat_requests q JOIN bot_seats s ON s.grn = q.seat_grn
 WHERE q.id = @id AND s.org_grn = @org_grn AND q.member_grn = @member_grn;
+
+-- What an organization's own file has of these tables, a page at a time:
+-- each row as the JSON it is there. Programs read these names
+-- (orgexport.FormatVersion).
+-- name: ExportSeats :many
+-- The PC a seat's bot is on is its member's own, and is not said.
+SELECT s.grn AS key, json_strip_nulls(json_build_object('id', s.grn, 'state', s.state, 'version', s.version, 'keeper', s.keeper_grn,
+    'instructionsShown', s.instructions_shown, 'provisional', s.provisional, 'bot', s.bot_grn, 'acceptedVersion', s.accepted_version,
+    'declinedVersion', s.declined_version, 'filledAt', s.filled_at, 'createdAt', s.created_at,
+    'teams', ARRAY(SELECT t.group_grn FROM bot_seat_teams t WHERE t.seat_grn = s.grn ORDER BY t.group_grn),
+    'rights', (SELECT coalesce(json_agg(json_build_object('kind', r.kind, 'on', r.resource, 'role', r.role, 'fromBot', r.from_bot) ORDER BY r.id), '[]')
+        FROM bot_seat_rights r WHERE r.seat_grn = s.grn))) AS value
+FROM bot_seats s
+WHERE s.org_grn = @org_grn AND s.grn > @after::text
+ORDER BY s.grn LIMIT @most;
+
+-- name: ExportSeatTerms :many
+-- Every version of the terms of the seats named, without the
+-- instructions in its value.
+SELECT t.seat_grn, t.version, t.instructions, t.instructions_sealed, t.sealed_for, t.key_version,
+    json_build_object('version', t.version, 'name', t.name, 'job', t.job,
+        'writtenBy', t.written_by, 'byMember', t.by_member, 'writtenAt', t.written_at) AS value
+FROM bot_seat_terms t
+WHERE t.seat_grn = ANY (@seats::text[])
+ORDER BY t.seat_grn, t.version;
+
+-- name: ExportSeatRoles :many
+SELECT r.policy_id AS key, json_build_object('id', r.policy_id, 'bot', r.bot_grn, 'on', r.resource, 'role', r.role,
+    'by', r.by_grn, 'madeAt', r.made_at) AS value
+FROM bot_seat_roles r
+WHERE r.org_grn = @org_grn AND r.policy_id > @after::text
+ORDER BY r.policy_id LIMIT @most;
+
+-- name: ExportSeatMoves :many
+SELECT m.id::text AS key, json_strip_nulls(json_build_object('id', m.id, 'at', m.at, 'seat', m.seat_grn, 'what', m.what, 'by', m.by_grn,
+    'about', m.about_grn, 'version', m.version, 'bot', m.bot_grn)) AS value
+FROM bot_seat_moves m
+WHERE m.org_grn = @org_grn AND m.id > coalesce(nullif(@after::text, ''), '0')::bigint
+ORDER BY m.id LIMIT @most;

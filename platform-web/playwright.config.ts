@@ -88,6 +88,7 @@ export default defineConfig({
         PORT: portOf(served),
         GARAM_SITE_URL: SITE_URL,
         GARAM_CONSOLE_URL: BASE_URL,
+        GARAM_HELP_PAGE: "true",
       }),
       url: `http://127.0.0.1:${portOf(served)}/healthz`,
       // The subject is what this tree builds. `url` is answered by
@@ -105,6 +106,7 @@ export default defineConfig({
           PORT: portOf(site),
           GARAM_SITE_URL: SITE_URL,
           GARAM_CONSOLE_URL: BASE_URL,
+          GARAM_HELP_PAGE: "true",
         },
       ),
       url: `http://127.0.0.1:${portOf(site)}/healthz`,

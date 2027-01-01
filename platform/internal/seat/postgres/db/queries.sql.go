@@ -155,6 +155,22 @@ func (q *Queries) Confirmer(ctx context.Context, arg ConfirmerParams) (Confirmer
 	return i, err
 }
 
+const connectionProvider = `-- name: ConnectionProvider :one
+SELECT provider FROM connections WHERE org_grn = $1 AND name = $2
+`
+
+type ConnectionProviderParams struct {
+	OrgGrn string
+	Name   string
+}
+
+func (q *Queries) ConnectionProvider(ctx context.Context, arg ConnectionProviderParams) (string, error) {
+	row := q.db.QueryRow(ctx, connectionProvider, arg.OrgGrn, arg.Name)
+	var provider string
+	err := row.Scan(&provider)
+	return provider, err
+}
+
 const countMail = `-- name: CountMail :one
 SELECT count(*) FROM bot_seat_mail WHERE seat_grn = $1
 `
@@ -376,6 +392,180 @@ func (q *Queries) EndRequest(ctx context.Context, arg EndRequestParams) error {
 	return err
 }
 
+const exportSeatMoves = `-- name: ExportSeatMoves :many
+SELECT m.id::text AS key, json_strip_nulls(json_build_object('id', m.id, 'at', m.at, 'seat', m.seat_grn, 'what', m.what, 'by', m.by_grn,
+    'about', m.about_grn, 'version', m.version, 'bot', m.bot_grn)) AS value
+FROM bot_seat_moves m
+WHERE m.org_grn = $1 AND m.id > coalesce(nullif($2::text, ''), '0')::bigint
+ORDER BY m.id LIMIT $3
+`
+
+type ExportSeatMovesParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+type ExportSeatMovesRow struct {
+	Key   string
+	Value []byte
+}
+
+func (q *Queries) ExportSeatMoves(ctx context.Context, arg ExportSeatMovesParams) ([]ExportSeatMovesRow, error) {
+	rows, err := q.db.Query(ctx, exportSeatMoves, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportSeatMovesRow
+	for rows.Next() {
+		var i ExportSeatMovesRow
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportSeatRoles = `-- name: ExportSeatRoles :many
+SELECT r.policy_id AS key, json_build_object('id', r.policy_id, 'bot', r.bot_grn, 'on', r.resource, 'role', r.role,
+    'by', r.by_grn, 'madeAt', r.made_at) AS value
+FROM bot_seat_roles r
+WHERE r.org_grn = $1 AND r.policy_id > $2::text
+ORDER BY r.policy_id LIMIT $3
+`
+
+type ExportSeatRolesParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+type ExportSeatRolesRow struct {
+	Key   string
+	Value []byte
+}
+
+func (q *Queries) ExportSeatRoles(ctx context.Context, arg ExportSeatRolesParams) ([]ExportSeatRolesRow, error) {
+	rows, err := q.db.Query(ctx, exportSeatRoles, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportSeatRolesRow
+	for rows.Next() {
+		var i ExportSeatRolesRow
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportSeatTerms = `-- name: ExportSeatTerms :many
+SELECT t.seat_grn, t.version, t.instructions, t.instructions_sealed, t.sealed_for, t.key_version,
+    json_build_object('version', t.version, 'name', t.name, 'job', t.job,
+        'writtenBy', t.written_by, 'byMember', t.by_member, 'writtenAt', t.written_at) AS value
+FROM bot_seat_terms t
+WHERE t.seat_grn = ANY ($1::text[])
+ORDER BY t.seat_grn, t.version
+`
+
+type ExportSeatTermsRow struct {
+	SeatGrn            string
+	Version            int32
+	Instructions       string
+	InstructionsSealed []byte
+	SealedFor          pgtype.Text
+	KeyVersion         int32
+	Value              []byte
+}
+
+// Every version of the terms of the seats named, without the
+// instructions in its value.
+func (q *Queries) ExportSeatTerms(ctx context.Context, seats []string) ([]ExportSeatTermsRow, error) {
+	rows, err := q.db.Query(ctx, exportSeatTerms, seats)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportSeatTermsRow
+	for rows.Next() {
+		var i ExportSeatTermsRow
+		if err := rows.Scan(
+			&i.SeatGrn,
+			&i.Version,
+			&i.Instructions,
+			&i.InstructionsSealed,
+			&i.SealedFor,
+			&i.KeyVersion,
+			&i.Value,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportSeats = `-- name: ExportSeats :many
+SELECT s.grn AS key, json_strip_nulls(json_build_object('id', s.grn, 'state', s.state, 'version', s.version, 'keeper', s.keeper_grn,
+    'instructionsShown', s.instructions_shown, 'provisional', s.provisional, 'bot', s.bot_grn, 'acceptedVersion', s.accepted_version,
+    'declinedVersion', s.declined_version, 'filledAt', s.filled_at, 'createdAt', s.created_at,
+    'teams', ARRAY(SELECT t.group_grn FROM bot_seat_teams t WHERE t.seat_grn = s.grn ORDER BY t.group_grn),
+    'rights', (SELECT coalesce(json_agg(json_build_object('kind', r.kind, 'on', r.resource, 'role', r.role, 'fromBot', r.from_bot) ORDER BY r.id), '[]')
+        FROM bot_seat_rights r WHERE r.seat_grn = s.grn))) AS value
+FROM bot_seats s
+WHERE s.org_grn = $1 AND s.grn > $2::text
+ORDER BY s.grn LIMIT $3
+`
+
+type ExportSeatsParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+type ExportSeatsRow struct {
+	Key   string
+	Value []byte
+}
+
+// What an organization's own file has of these tables, a page at a time:
+// each row as the JSON it is there. Programs read these names
+// (orgexport.FormatVersion).
+// The PC a seat's bot is on is its member's own, and is not said.
+func (q *Queries) ExportSeats(ctx context.Context, arg ExportSeatsParams) ([]ExportSeatsRow, error) {
+	rows, err := q.db.Query(ctx, exportSeats, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportSeatsRow
+	for rows.Next() {
+		var i ExportSeatsRow
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const fill = `-- name: Fill :exec
 UPDATE bot_seats SET state = 'filled', bot_grn = $1, accepted_version = version, pc_id = $2, pc_name = $3, filled_at = now()
 WHERE grn = $4
@@ -394,6 +584,32 @@ func (q *Queries) Fill(ctx context.Context, arg FillParams) error {
 		arg.PcID,
 		arg.PcName,
 		arg.Grn,
+	)
+	return err
+}
+
+const giveBotConnection = `-- name: GiveBotConnection :exec
+INSERT INTO connection_bots (org_grn, name, bot_grn, value)
+SELECT c.org_grn, c.name, $1::text,
+    coalesce((SELECT r.value FROM bot_seat_rights r
+              WHERE r.seat_grn = $2 AND r.kind = 'app_connection' AND r.resource = c.name), 'allow')
+FROM connections c WHERE c.org_grn = $3 AND c.name = $4
+ON CONFLICT DO NOTHING
+`
+
+type GiveBotConnectionParams struct {
+	BotGrn  string
+	SeatGrn string
+	OrgGrn  string
+	Name    string
+}
+
+func (q *Queries) GiveBotConnection(ctx context.Context, arg GiveBotConnectionParams) error {
+	_, err := q.db.Exec(ctx, giveBotConnection,
+		arg.BotGrn,
+		arg.SeatGrn,
+		arg.OrgGrn,
+		arg.Name,
 	)
 	return err
 }
@@ -597,6 +813,34 @@ func (q *Queries) HoldTaskMoves(ctx context.Context, id pgtype.UUID) (string, er
 	return seat_grn, err
 }
 
+const holdsSameService = `-- name: HoldsSameService :one
+SELECT EXISTS (SELECT 1 FROM connection_bots g
+    JOIN connections c ON c.org_grn = g.org_grn AND c.name = g.name
+    WHERE g.org_grn = $1 AND g.bot_grn = $2 AND g.name <> $3::text
+      AND c.provider = ANY($4::text[]))::boolean
+`
+
+type HoldsSameServiceParams struct {
+	OrgGrn    string
+	BotGrn    string
+	Name      string
+	Providers []string
+}
+
+// Whether the bot was given, by another connection, the service of the
+// one named, which is of one of providers by another way.
+func (q *Queries) HoldsSameService(ctx context.Context, arg HoldsSameServiceParams) (bool, error) {
+	row := q.db.QueryRow(ctx, holdsSameService,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.Name,
+		arg.Providers,
+	)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const inSeat = `-- name: InSeat :one
 SELECT EXISTS (SELECT 1 FROM registered_bots WHERE grn = $1 AND state = 'active')::boolean AS seated
 `
@@ -635,18 +879,20 @@ func (q *Queries) InsertSeat(ctx context.Context, arg InsertSeatParams) error {
 }
 
 const insertTerms = `-- name: InsertTerms :exec
-INSERT INTO bot_seat_terms (seat_grn, version, name, job, instructions, written_by, by_member)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO bot_seat_terms (seat_grn, version, name, job, instructions, instructions_sealed, key_version, written_by, by_member)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 `
 
 type InsertTermsParams struct {
-	SeatGrn      string
-	Version      int32
-	Name         string
-	Job          string
-	Instructions string
-	WrittenBy    string
-	ByMember     bool
+	SeatGrn            string
+	Version            int32
+	Name               string
+	Job                string
+	Instructions       string
+	InstructionsSealed []byte
+	KeyVersion         int32
+	WrittenBy          string
+	ByMember           bool
 }
 
 func (q *Queries) InsertTerms(ctx context.Context, arg InsertTermsParams) error {
@@ -656,6 +902,8 @@ func (q *Queries) InsertTerms(ctx context.Context, arg InsertTermsParams) error 
 		arg.Name,
 		arg.Job,
 		arg.Instructions,
+		arg.InstructionsSealed,
+		arg.KeyVersion,
 		arg.WrittenBy,
 		arg.ByMember,
 	)
@@ -704,13 +952,14 @@ func (q *Queries) LiveRequestBot(ctx context.Context, seatGrn string) (pgtype.Te
 	return bot_grn, err
 }
 
-const lockOrg = `-- name: LockOrg :exec
-SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
+const lockBotConnections = `-- name: LockBotConnections :exec
+SELECT pg_advisory_xact_lock(hashtextextended('connection_bots ' || $1::text, 0))
 `
 
-// LockPages in internal/org: every step on a seat holds it first.
-func (q *Queries) LockOrg(ctx context.Context, orgGrn string) error {
-	_, err := q.db.Exec(ctx, lockOrg, orgGrn)
+// Held until the transaction ends, by the same key as a person's giving
+// (connection queries.sql LockBotConnections).
+func (q *Queries) LockBotConnections(ctx context.Context, botGrn string) error {
+	_, err := q.db.Exec(ctx, lockBotConnections, botGrn)
 	return err
 }
 
@@ -816,9 +1065,9 @@ WITH mine AS (
 )
 SELECT p.id::text AS id, p.state::text AS state, p.at::timestamptz AS at, p.seat_grn::text AS seat_grn, p.org_grn::text AS org_grn, o.name AS org_name,
        s.version, s.instructions_shown, s.declined_version, s.pc_id, s.pc_name, s.filled_at,
-       t.name, t.job, t.instructions, t.written_by, t.written_at,
+       t.name, t.job, t.instructions, t.instructions_sealed, t.sealed_for, t.key_version, t.written_by, t.written_at,
        k.user_grn AS keeper_grn, ku.nickname AS keeper_name,
-       b.grn AS bot_grn, b.name AS bot_name, b.job AS bot_job, b.soul, b.soul_version, b.decided_at,
+       b.grn AS bot_grn, b.name AS bot_name, b.job AS bot_job, b.soul, b.soul_sealed, b.key_version AS soul_key_version, b.soul_version, b.decided_at,
        bt.written_at AS accepted_at,
        q.version AS request_version, qu.nickname AS member_name
 FROM page p
@@ -843,34 +1092,39 @@ type MineParams struct {
 }
 
 type MineRow struct {
-	ID                string
-	State             string
-	At                pgtype.Timestamptz
-	SeatGrn           string
-	OrgGrn            string
-	OrgName           string
-	Version           pgtype.Int4
-	InstructionsShown pgtype.Bool
-	DeclinedVersion   pgtype.Int4
-	PcID              pgtype.Text
-	PcName            pgtype.Text
-	FilledAt          pgtype.Timestamptz
-	Name              pgtype.Text
-	Job               pgtype.Text
-	Instructions      pgtype.Text
-	WrittenBy         pgtype.Text
-	WrittenAt         pgtype.Timestamptz
-	KeeperGrn         pgtype.Text
-	KeeperName        pgtype.Text
-	BotGrn            pgtype.Text
-	BotName           pgtype.Text
-	BotJob            pgtype.Text
-	Soul              pgtype.Text
-	SoulVersion       pgtype.Int4
-	DecidedAt         pgtype.Timestamptz
-	AcceptedAt        pgtype.Timestamptz
-	RequestVersion    pgtype.Int4
-	MemberName        pgtype.Text
+	ID                 string
+	State              string
+	At                 pgtype.Timestamptz
+	SeatGrn            string
+	OrgGrn             string
+	OrgName            string
+	Version            pgtype.Int4
+	InstructionsShown  pgtype.Bool
+	DeclinedVersion    pgtype.Int4
+	PcID               pgtype.Text
+	PcName             pgtype.Text
+	FilledAt           pgtype.Timestamptz
+	Name               pgtype.Text
+	Job                pgtype.Text
+	Instructions       pgtype.Text
+	InstructionsSealed []byte
+	SealedFor          pgtype.Text
+	KeyVersion         pgtype.Int4
+	WrittenBy          pgtype.Text
+	WrittenAt          pgtype.Timestamptz
+	KeeperGrn          pgtype.Text
+	KeeperName         pgtype.Text
+	BotGrn             pgtype.Text
+	BotName            pgtype.Text
+	BotJob             pgtype.Text
+	Soul               pgtype.Text
+	SoulSealed         []byte
+	SoulKeyVersion     pgtype.Int4
+	SoulVersion        pgtype.Int4
+	DecidedAt          pgtype.Timestamptz
+	AcceptedAt         pgtype.Timestamptz
+	RequestVersion     pgtype.Int4
+	MemberName         pgtype.Text
 }
 
 // What waits on a person, their bots in seats and those that left one,
@@ -907,6 +1161,9 @@ func (q *Queries) Mine(ctx context.Context, arg MineParams) ([]MineRow, error) {
 			&i.Name,
 			&i.Job,
 			&i.Instructions,
+			&i.InstructionsSealed,
+			&i.SealedFor,
+			&i.KeyVersion,
 			&i.WrittenBy,
 			&i.WrittenAt,
 			&i.KeeperGrn,
@@ -915,6 +1172,8 @@ func (q *Queries) Mine(ctx context.Context, arg MineParams) ([]MineRow, error) {
 			&i.BotName,
 			&i.BotJob,
 			&i.Soul,
+			&i.SoulSealed,
+			&i.SoulKeyVersion,
 			&i.SoulVersion,
 			&i.DecidedAt,
 			&i.AcceptedAt,
@@ -1614,27 +1873,22 @@ func (q *Queries) TaskPast(ctx context.Context, arg TaskPastParams) (pgtype.UUID
 }
 
 const tasksAgain = `-- name: TasksAgain :many
-SELECT l.page, coalesce(l.giver_grn, '')::text AS giver_grn FROM bot_seat_task_left l WHERE l.seat_grn = $1 AND l.again ORDER BY l.page
+SELECT l.page FROM bot_seat_task_left l WHERE l.seat_grn = $1 AND l.again ORDER BY l.page
 `
 
-type TasksAgainRow struct {
-	Page     pgtype.UUID
-	GiverGrn string
-}
-
-func (q *Queries) TasksAgain(ctx context.Context, seatGrn string) ([]TasksAgainRow, error) {
+func (q *Queries) TasksAgain(ctx context.Context, seatGrn string) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, tasksAgain, seatGrn)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []TasksAgainRow
+	var items []pgtype.UUID
 	for rows.Next() {
-		var i TasksAgainRow
-		if err := rows.Scan(&i.Page, &i.GiverGrn); err != nil {
+		var page pgtype.UUID
+		if err := rows.Scan(&page); err != nil {
 			return nil, err
 		}
-		items = append(items, i)
+		items = append(items, page)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -1677,8 +1931,9 @@ const tasksToTell = `-- name: TasksToTell :many
 SELECT m.user_grn, array_agg(l.page::text ORDER BY l.page)::text[] AS pages
 FROM bot_seat_task_left l
     LEFT JOIN registered_bots b ON b.grn = l.giver_grn AND b.org_grn = $1
-    JOIN org_members m ON m.org_grn = $1 AND m.user_grn = coalesce(b.owner_grn, l.giver_grn)
-        AND (b.grn IS NULL OR m.suspended_at IS NULL)
+    JOIN org_members m ON m.org_grn = $1 AND m.suspended_at IS NULL
+        AND (m.user_grn = coalesce(b.owner_grn, l.giver_grn)
+            OR l.giver_grn = $1 AND m.role IN ('owner', 'admin'))
 WHERE l.seat_grn = $2 AND NOT l.again
 GROUP BY m.user_grn
 ORDER BY m.user_grn
@@ -1694,9 +1949,10 @@ type TasksToTellRow struct {
 	Pages   []string
 }
 
-// Whom to tell which pages: each member who gave them, and for a
-// member's bot its owner, while they are not suspended. No bot has mail
-// from a seat's address (bot_seat_mail_undelivered).
+// Whom to tell which pages: each member named, for a member's bot its
+// owner, and the administrators where the organization is named, each
+// while they are not suspended. No bot has mail from a seat's address
+// (bot_seat_mail_undelivered).
 func (q *Queries) TasksToTell(ctx context.Context, arg TasksToTellParams) ([]TasksToTellRow, error) {
 	rows, err := q.db.Query(ctx, tasksToTell, arg.OrgGrn, arg.SeatGrn)
 	if err != nil {
@@ -1800,7 +2056,7 @@ func (q *Queries) TellMember(ctx context.Context, arg TellMemberParams) error {
 }
 
 const terms = `-- name: Terms :one
-SELECT seat_grn, version, name, job, instructions, written_by, by_member, written_at FROM bot_seat_terms WHERE seat_grn = $1 AND version = $2
+SELECT seat_grn, version, name, job, instructions, written_by, by_member, written_at, instructions_sealed, sealed_for, key_version FROM bot_seat_terms WHERE seat_grn = $1 AND version = $2
 `
 
 type TermsParams struct {
@@ -1820,6 +2076,9 @@ func (q *Queries) Terms(ctx context.Context, arg TermsParams) (BotSeatTerm, erro
 		&i.WrittenBy,
 		&i.ByMember,
 		&i.WrittenAt,
+		&i.InstructionsSealed,
+		&i.SealedFor,
+		&i.KeyVersion,
 	)
 	return i, err
 }

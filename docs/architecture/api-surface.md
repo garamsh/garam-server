@@ -140,7 +140,9 @@ listener, so every route is held
 A registered bot's own credential is refused while its owner is suspended
 or the bot is switched off, on every route that takes it
 ([ADR-0362](./adr/0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md)
-decision 9). The CLI
+decision 9), and once its owner began a run of it, since it names none
+([machine-identity.md](./machine-identity.md) §The run a bot's token is
+for). The CLI
 obtains its session by the device grant: requesting a device code and
 polling the token endpoint carry no credential, and approving a code is
 done on a session. Issuing is bounded at the store as a login state is,
@@ -688,7 +690,9 @@ both answered from `lib/grn`'s generated catalogue and neither reading
 an entity.
 
 - **`getRegistry`** (`GET /v1/registry`) lists each service with its types
-  and its actions.
+  and its actions. An action declared before any operation asks it is
+  left out: a rule editor offers what it reads here, and a rule naming
+  such an action would block nothing.
 - **`describeGrn`** (`GET /v1/registry/grn?grn=<name>`) answers a name's
   service, type, entity type, parent, locator and the actions that
   apply to its type. The name is a query parameter, never a path
@@ -1182,8 +1186,8 @@ document owes an update.
   — a comment on a Cowork page asks the policy service who reads the
   page before it is written
 - [ADR-0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
-  — not built: the managing routes take a bot's delegated token, but for
-  those that are a person's; `listAccessLog` and `undoOrgChange`; and
+  — built: `listAccessLog`; not built: the managing routes take a bot's
+  delegated token, but for those that are a person's; `undoOrgChange`; and
   `listKeptSecrets`, `takeKeptSecret`, `answerPermissionRequest` and
   `resumeBotChanges`, which take a person's session; and
   `askForPermission`, which takes a bot's token

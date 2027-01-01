@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use sqlx::{PgExecutor, PgPool, Postgres, Transaction};
 
+use crate::access::{self, Access, Accessed};
 use crate::error::Error;
 use crate::queue::{Counters, Counts, Queue};
 use crate::read::{self, Page, RETENTION_DAYS};
@@ -49,6 +50,8 @@ pub struct Denial<'a> {
     /// The GRN of the bot the question was asked for, where it named
     /// one (ADR-0362 decision 6).
     pub actor: Option<&'a str>,
+    /// The GRNs of who asked that bot, 20 at the most and in one order.
+    pub askers: &'a [String],
     /// The policies of the decision's reasons, by id, with
     /// [`FAULT`] for a reason that is an evaluation fault.
     pub policies: &'a [String],
@@ -207,6 +210,22 @@ impl Recorder {
         read::list(&self.store.pool, org, after, limit, policy).await
     }
 
+    /// An organization's writes and denials, lowest ID first, `limit` at
+    /// a time after the record `after` names.
+    pub async fn kept(
+        &self,
+        org: &str,
+        after: i64,
+        limit: i64,
+    ) -> Result<Vec<read::Record>, Error> {
+        read::kept(&self.store.pool, org, after, limit).await
+    }
+
+    /// An organization's records as its access log asks for them.
+    pub async fn access(&self, asked: &Access<'_>) -> Result<Accessed, Error> {
+        access::access(&self.store.pool, asked).await
+    }
+
     /// Writes a trial's record within the recorder's bound, and fails
     /// where it cannot, so that the trial is not answered.
     pub async fn trial(&self, trial: &Trial<'_>) -> Result<(), Error> {
@@ -258,6 +277,7 @@ impl Store {
         if [denial.subject, denial.action, denial.resource]
             .into_iter()
             .chain(denial.actor)
+            .chain(denial.askers.iter().map(String::as_str))
             .any(|field| field.len() > MAX_FIELD_BYTES)
         {
             return Ok(Recorded::Omitted);
@@ -278,6 +298,10 @@ impl Store {
         if let Some(actor) = denial.actor {
             identity.push('\u{1e}');
             identity.push_str(actor);
+        }
+        if !denial.askers.is_empty() {
+            identity.push('\u{1d}');
+            identity.push_str(&denial.askers.join("\u{1f}"));
         }
         // A repeated denial is one statement and takes no transaction,
         // so a flood of them neither waits on a lock nor holds a
@@ -391,11 +415,11 @@ async fn insert(
     sqlx::query(concat!(
         "INSERT INTO audit_records
              (org_grn, kind, service, subject, action, resource, outcome,
-              policy_ids, identity, bucket, actor)
+              policy_ids, identity, bucket, actor, askers)
          VALUES ($1, 'denial', $2, $3, $4, $5, 'deny', $6,
                  encode(sha256(convert_to($7, 'UTF8')), 'hex'), ",
         hour!(),
-        ", $8)"
+        ", $8, $9)"
     ))
     .bind(org)
     .bind(denial.service)
@@ -405,6 +429,7 @@ async fn insert(
     .bind(policies)
     .bind(identity)
     .bind(denial.actor)
+    .bind(denial.askers)
     .execute(&mut **transaction)
     .await
     .map_err(Error::Store)?;

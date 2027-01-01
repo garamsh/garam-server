@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/garamsh/garam-server/platform/internal/outside"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/seal/postgres/db"
@@ -63,6 +64,7 @@ var errUnsealing = errorx.New(errorx.KindFailedPrecondition, "cowork: the rows a
 // is; an error is the owner's keys', or stops every owner's rows. It
 // answers how many rows it wrote.
 func (s *Passes) rewrite(ctx context.Context, t Table, owner seal.Owner, version int32, plain bool) (int, error) {
+	ctx = outside.Passing(ctx)
 	written, after, full := 0, t.first(), true
 	for full {
 		batch := 0
@@ -161,6 +163,11 @@ func (t Table) write(ctx context.Context, tx pgx.Tx, key seal.SpaceKey, r sealed
 			args = append(args, sealed)
 		}
 	}
+	// Says that the write seals and changes nothing, which a table that
+	// is otherwise held as it was lets through.
+	if _, err := tx.Exec(ctx, `SELECT set_config('garam.resealing', 'on', true)`); err != nil {
+		return pgxerr.Classify(err, "write a row of "+t.Name, nil, nil)
+	}
 	_, err := tx.Exec(ctx, t.change(key.Version()), args...)
 	return pgxerr.Classify(err, "write a row of "+t.Name, nil, nil)
 }
@@ -184,7 +191,13 @@ func (s *Passes) owners(ctx context.Context, t Table, condition string) (map[sea
 
 // Unsealed counts, by table, the rows still in plaintext.
 func (s *Passes) Unsealed(ctx context.Context) (map[string]int64, error) {
-	return s.count(ctx, s.tables, "= 0")
+	return s.count(ctx, slices.DeleteFunc(slices.Clone(s.tables), func(t Table) bool { return t.Word }), "= 0")
+}
+
+// PlainWords counts, by table, the rows of the scope Words in plaintext,
+// which no pass seals.
+func (s *Passes) PlainWords(ctx context.Context) (map[string]int64, error) {
+	return s.count(ctx, slices.DeleteFunc(slices.Clone(s.tables), func(t Table) bool { return !t.Word }), "= 0")
 }
 
 func (s *Passes) count(ctx context.Context, tables []Table, condition string) (map[string]int64, error) {
@@ -265,7 +278,7 @@ func (s *Passes) Seal(ctx context.Context) error {
 		}
 	}
 	for _, t := range s.tables {
-		if t.NeverPlain {
+		if t.NeverPlain || t.Word {
 			continue
 		}
 		by, err := s.owners(ctx, t, "= 0")
@@ -433,6 +446,9 @@ const (
 	unsealPause  = time.Second
 )
 
+// giveBack is how long Unseal takes at most to give its lock back.
+const giveBack = 5 * time.Second
+
 // Unseal writes every sealed row but a file's back in plaintext, so
 // that the server before the sealing can read them (ADR-0356 decision
 // 11), and answers
@@ -448,15 +464,29 @@ func (s *Passes) UnsealMessages(ctx context.Context) error {
 	return s.unseal(ctx, slices.DeleteFunc(slices.Clone(s.tables), func(t Table) bool { return !t.Message }))
 }
 
+// UnsealWords is Unseal for what bots are told and the words of an
+// order alone, for the release that keeps them in plaintext. No process
+// may serve the api or the machines meanwhile.
+func (s *Passes) UnsealWords(ctx context.Context) error {
+	return s.unseal(ctx, slices.DeleteFunc(slices.Clone(s.tables), func(t Table) bool { return !t.Word }))
+}
+
 func (s *Passes) unseal(ctx context.Context, tables []Table) error {
 	conn, err := s.space.pool.Acquire(ctx)
 	if err != nil {
 		return pgxerr.Classify(err, "unseal", nil, nil)
 	}
 	// The lock is the connection's, so closing it gives the lock back
-	// whatever this ends with.
+	// whatever this ends with. The database sees a closed connection a
+	// moment later, so the lock is given back first: a sealing that
+	// follows this would else find it taken.
 	held := conn.Hijack()
-	defer func() { _ = held.Close(context.WithoutCancel(ctx)) }()
+	defer func() {
+		ending, done := context.WithTimeout(context.WithoutCancel(ctx), giveBack)
+		defer done()
+		_, _ = held.Exec(ending, `SELECT pg_advisory_unlock($1)`, sealingLock)
+		_ = held.Close(ending)
+	}()
 	if _, err := held.Exec(ctx, `SELECT pg_advisory_lock($1)`, sealingLock); err != nil {
 		return pgxerr.Classify(err, "unseal", nil, nil)
 	}

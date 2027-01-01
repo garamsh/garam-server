@@ -41,8 +41,10 @@ it through `garam policy-feed` (#1689, #1888).
   keeps at most 10,000 live ones, and a denial is removed 90 days after
   it was last made, by an hourly sweep and by the read. A denial is
   queued and recorded off the answering path. `grant` records
-  its writes through it, and `ListAuditRecords` reads them for the
-  platform on `iam:audit.read`.
+  its writes through it, and `ListAuditRecords` and `ListAccess` read
+  them for the platform on `iam:audit.read`. `ExportAuditRecords`, and
+  `ExportPolicies` for the policies, answer the platform itself all that
+  an organization has, for the file of its data (ADR-0479).
 - `crates/entity/` — the containment and membership decisions read, and
   the sequenced write owners reach it by.
 - `crates/access-report/` — the policies naming a subject or a resource.
@@ -143,6 +145,43 @@ it through `garam policy-feed` (#1689, #1888).
   (ADR-0161). The identifiers opening `link-scoped-` are the same for
   the scoped link of a team or a project on itself, named by
   `grant::scoped_link_policy` (ADR-0163).
+- **A call a bot makes on policies is asked of everybody behind it.**
+  The calls that name a writer or a reader take `actor`, the bot acting
+  for them, and `askers`, the people and bots that bot was asked by, 20
+  at the most (ADR-0473 decisions 2 and 17). The action, each role a
+  link names, the right to write a `permit` and what a trial shows are
+  asked of the writer, the bot and each asker, and one denied refuses
+  the call.
+  - The bot must be the writer's own, as a question's actor must, and is
+    no asker. A bot among the askers is named with whom it acts for,
+    but for an organization's own (ADR-0475 decision 6).
+  - Where the organization itself is the writer, its bot and at least
+    one person who asked are named. It is held to its own policies and holds no
+    role to be asked of; the bot and the askers are.
+  - The refusal carries the reason `BOT_DENIED` or `ASKER_DENIED`, and
+    neither where the writer is denied. It never says which asker.
+  - The record of a write, a purge or a denial holds the bot and the
+    askers, and a trial's is the bot's.
+  - **The order of releases.** A release from before these fields
+    ignores them and asks the writer alone, and nothing in its answer
+    says so. So the change that has the platform send them first asks
+    the bot's side with `Evaluate` and its `actor`, or sends nothing
+    until the service is known to have them.
+- **A write is refused at once where the service is behind.** The
+  platform numbers an organization's changes of who is in what, and says
+  by `RecordCarried` up to which of them it told the service, which keeps
+  the highest (`org_carried`, migration 000015) and answers it where it is
+  over what it is told, for a platform whose database was set back. A
+  write names the last one it rests on in `needs_carried`. Where that is
+  over what is kept,
+  the answer is `FAILED_PRECONDITION` with the reason `BEHIND`, under the
+  organization's lock and before anything is asked, so no denial is
+  recorded and nothing waits (ADR-0473 decision 7).
+  - **The order of releases.** A release from before the field ignores it
+    and decides on what it holds, as it always did, and it has no
+    `RecordCarried`. A platform from before names no change. So the two
+    beside each other give nothing more than each did, and close the gap
+    once both are new.
 - **An uninstall's purge is the platform's alone and evaluates
   nothing.** `PurgePolicies` deletes every policy of the organization
   any version of which names one of the request's entities: a role
@@ -167,8 +206,20 @@ it through `garam policy-feed` (#1689, #1888).
   `Evaluate`, `Evaluations` or an entry decides it as a `PermitRight`
   is decided, through `grant::judge_without_permits`; the AuthZEN
   binding does not carry it (ADR-0175).
-- **A write is two steps.** The service evaluates the writer, then
-  stores. A writer whose role ended between them completes one write.
+- **A write is one transaction.** It takes the organization's lock,
+  reads the policies and entities the writer is asked by, evaluates and
+  stores (ADR-0473 decision 6). The feed takes the lock of each
+  organization its changes are of, those its stored entities name among
+  them, so a writer whose role or membership ended in this service
+  before the write is stored is refused.
+  - A lock is `pg_advisory_xact_lock` on one of 1024 slots, taken in the
+    order of the slots and before any row. A transaction waits 5 seconds
+    for a lock and is answered `UNAVAILABLE`. A holder that says
+    nothing for 10 seconds is ended by the server, which frees it.
+  - A process opens 16 connections. Batches hold at most 8 and writes,
+    which take turns, 4, so 4 are left to the other calls.
+  - While a release from before the lock runs beside this one, it takes
+    none: a write of one and a change by the other can still cross.
 - **An organization's `permit` is written by an owner and scoped to
   its organization.** Writing one is `iam:permit.write`, held by the
   `owner` role alone. A `PermitRight` is the allow of that evaluation

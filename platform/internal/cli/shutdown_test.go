@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -93,6 +94,50 @@ func TestServeHTTP_RecordsATerminationThatDroppedWorkInFlight(t *testing.T) {
 			assert.Equal(t, float64(testShutdownGrace), line["grace"])
 			assert.Equal(t, context.DeadlineExceeded.Error(), line["error"],
 				"the cause Shutdown reported, which the exit code withholds")
+		})
+	}
+}
+
+// TestServeThenDrain_WaitsForWorkThatOutlivesItsRequest: the stop is not
+// done until the drain returns, and one that outlasts its bound is
+// recorded and abandoned.
+func TestServeThenDrain_WaitsForWorkThatOutlivesItsRequest(t *testing.T) {
+	// Internal: no serve command holds a call past its bound.
+	for name, ends := range map[string]bool{"work that ends": true, "work past the bound": false} {
+		t.Run(name, func(t *testing.T) {
+			var out lines
+			obs := recordingObservability(&out)
+			lis, err := net.Listen("tcp", "127.0.0.1:0")
+			require.NoError(t, err)
+			srv := &http.Server{Handler: http.NotFoundHandler()}
+			work, draining := make(chan struct{}), make(chan struct{})
+			drain := func(ctx context.Context) error {
+				close(draining)
+				select {
+				case <-work:
+					return nil
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			stopped := make(chan error, 1)
+			go func() {
+				stopped <- obs.serveThenDrain(ctx, srv, func() error { return srv.Serve(lis) }, drain,
+					testShutdownGrace)
+			}()
+			<-draining
+			if ends {
+				select {
+				case <-stopped:
+					t.Fatal("stopped with work under way")
+				case <-time.After(50 * time.Millisecond):
+				}
+				close(work)
+			}
+			require.NoError(t, <-stopped)
+			assert.Equal(t, !ends, strings.Contains(out.String(), "shutdown abandoned work in flight"))
 		})
 	}
 }

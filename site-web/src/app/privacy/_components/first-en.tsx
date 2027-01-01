@@ -1,23 +1,18 @@
 import Link from "next/link";
 
 import { CookieTable, LegalPage, Part } from "../../_components/legal-page";
+import { EditionBanner } from "./edition-banner";
 
 /** The text of 2026-12-21, the first one, word for word. */
-export function FirstPrivacy() {
+export function FirstPrivacy({ at }: { at: string }) {
   return (
     <LegalPage
       lang="en"
       title="Privacy"
-      other={{ href: "/privacy/ko/2026-12-21", label: "한국어", lang: "ko" }}
+      other={{ href: `/privacy/ko${at}`, label: "한국어", lang: "ko" }}
       home="Back to the home page"
     >
-      <p>
-        This is a past version.{" "}
-        <Link className="underline" href="/privacy">
-          See the current version
-        </Link>
-      </p>
-      <p>Effective: 2026-12-21</p>
+      <EditionBanner lang="en" day="2026-12-21" />
       <p>
         What garam keeps about you, why, and how it is deleted. This covers
         garam.sh, the console and garam&rsquo;s server.
@@ -146,7 +141,10 @@ export function FirstPrivacy() {
 
       <p>
         The{" "}
-        <Link className="underline" href="/terms">
+        <Link
+          className="underline"
+          href={at === "/previous" ? "/terms/previous" : "/terms"}
+        >
           terms
         </Link>{" "}
         say what garam is.

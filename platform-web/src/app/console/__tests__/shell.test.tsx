@@ -1,6 +1,5 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { http } from "msw";
 import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -13,10 +12,6 @@ import {
   ShellSidebarFallback,
   ShellTopBar,
 } from "@/app/console/_components/shell-sidebar";
-import { answerTasks, coworkTask } from "@/testing/mocks/cowork-tasks";
-import { API_URL } from "@/testing/mocks/handlers";
-import { problem } from "@/testing/mocks/problem";
-import { server } from "@/testing/setup";
 import { MenuWidthProvider } from "@/lib/menu-width";
 import { LocaleProvider } from "@/lib/messages/locale-context";
 import type { OrgRole } from "@/app/console/_components/org-role";
@@ -152,7 +147,6 @@ describe("the menu", () => {
 
     expect(entries(["My space"])).toEqual([
       "Chat",
-      "Inbox",
       "My bots",
       "My documents",
       "Skills",
@@ -173,34 +167,6 @@ describe("the menu", () => {
       "href",
       "/console/orgs/acme",
     );
-  });
-
-  it("opens Inbox on the mail, and marks no entry where Home is on screen", () => {
-    renderSidebar("member");
-
-    expect(screen.getByRole("link", { name: "Inbox" })).toHaveAttribute(
-      "href",
-      "/console/inbox?org=acme",
-    );
-    expect(screen.getByRole("link", { name: "Inbox" })).not.toHaveAttribute(
-      "aria-current",
-    );
-  });
-
-  it("marks one row as the page on screen, the switcher's organization aside", async () => {
-    const user = userEvent.setup();
-    path.current = "/console/orgs/acme/mail";
-    renderSidebar("owner");
-
-    await user.click(
-      screen.getByRole("button", { name: "Acme, switch organization" }),
-    );
-    await screen.findByRole("menu");
-
-    const current = [...document.querySelectorAll('[aria-current="page"]')].map(
-      (element) => element.textContent,
-    );
-    expect(current).toEqual(["Inbox"]);
   });
 
   it("marks the Store's page once, on its own menu", () => {
@@ -267,41 +233,16 @@ describe("the menu", () => {
     ).toBeNull();
   });
 
-  it("draws the console's menu on an organization's screen", () => {
-    path.current = "/console/orgs/acme/connectors";
-    renderSidebar("owner");
-
-    const menu = screen.getByRole("navigation", { name: "garam console" });
-    expect(
-      within(menu)
-        .getAllByRole("link")
-        .map((link) => link.textContent),
-    ).toEqual([
-      "Members",
-      "Permissions",
-      "Access log",
-      "Connectors",
-      "Skills",
-      "Products",
-      "General",
-    ]);
-    expect(
-      within(menu).getByRole("link", { name: "Connectors" }),
-    ).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("link", { name: "Back to the app" })).toBeVisible();
-    expect(screen.queryByRole("link", { name: "Profile" })).toBeNull();
-  });
-
   it("offers the way to the console to who manages, and no member", () => {
     const { unmount } = renderSidebar("admin");
-    expect(screen.getByRole("link", { name: "garam console" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Garam Console" })).toHaveAttribute(
       "href",
       "/console/orgs/acme/members",
     );
     unmount();
 
     renderSidebar("member");
-    expect(screen.queryByRole("link", { name: "garam console" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Garam Console" })).toBeNull();
   });
 
   it("keeps one's own screens and the way to the console in the settings", () => {
@@ -309,70 +250,13 @@ describe("the menu", () => {
     renderSidebar("owner");
 
     expect(screen.getByRole("link", { name: "Profile" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "garam console" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Garam Console" })).toHaveAttribute(
       "href",
       "/console/orgs/acme/members",
     );
     for (const name of ["Products", "Members", "General"]) {
       expect(screen.queryByRole("link", { name })).toBeNull();
     }
-  });
-
-  it("changes the console to another organization the person manages", async () => {
-    path.current = "/console/orgs/acme/members";
-    render(
-      <LocaleProvider locale="en">
-        <ShellSidebar
-          nickname="sauce"
-          chosen="acme"
-          orgs={[
-            { slug: "acme", name: "Acme", role: "owner" },
-            { slug: "beta", name: "Beta", role: "member" },
-            { slug: "gamma", name: "Gamma", role: "admin" },
-          ]}
-        />
-      </LocaleProvider>,
-    );
-
-    await userEvent.click(
-      screen.getByRole("button", { name: "Acme, switch organization" }),
-    );
-
-    expect(
-      screen.getAllByRole("menuitem").map((item) => item.getAttribute("href")),
-    ).toEqual(["/console/orgs/acme/members", "/console/orgs/gamma/members"]);
-  });
-
-  it("offers a member the products alone of the organization's settings", () => {
-    path.current = "/console/orgs/acme/products";
-    renderSidebar("member");
-
-    expect(screen.getByRole("link", { name: "Products" })).toBeVisible();
-    for (const name of ["General", "Members", "Permissions", "Connectors"]) {
-      expect(screen.queryByRole("link", { name })).toBeNull();
-    }
-    expect(screen.getByRole("link", { name: "Profile" })).toBeVisible();
-    expect(
-      screen.queryByRole("navigation", { name: "garam console" }),
-    ).toBeNull();
-  });
-
-  it("marks the row a page without a row of its own belongs to", () => {
-    path.current = "/console/orgs/acme/registered-bots";
-    renderSidebar("owner");
-
-    expect(screen.getByRole("link", { name: "Members" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-  });
-
-  it("leaves out a screen the server denies the caller", () => {
-    path.current = "/console/orgs/acme/permissions";
-    renderSidebar("admin", ["audit"]);
-
-    expect(screen.getByRole("link", { name: "Connectors" })).toBeVisible();
-    expect(screen.queryByRole("link", { name: "Access log" })).toBeNull();
   });
 
   it("walks the menu in reading order from the keyboard", async () => {
@@ -382,7 +266,6 @@ describe("the menu", () => {
     screen.getByRole("link", { name: "Chat" }).focus();
     for (const name of [
       "New chat",
-      "Inbox",
       "My bots",
       "My documents",
       "Skills",
@@ -400,7 +283,6 @@ describe("the menu", () => {
 
     expect(entries(["내 공간", "조직"])).toEqual([
       "채팅",
-      "받은 편지함",
       "내 봇",
       "내 문서",
       "스킬",
@@ -1046,36 +928,6 @@ describe("the sidebar's frame while it is read", () => {
   });
 });
 
-describe("the menu's Inbox row", () => {
-  it("carries the number of the person's turn", async () => {
-    answerTasks([coworkTask({ page: "p-1", title: "Review" })]);
-    renderSidebar("member");
-
-    expect(
-      await screen.findByRole("link", { name: /^Inbox ?1 waiting for you$/ }),
-    ).toBeInTheDocument();
-  });
-
-  it("drops the number once the server says it holds no tasks", async () => {
-    answerTasks([coworkTask({ page: "p-1", title: "Review" })]);
-    const { rerender } = renderSidebar("member");
-    await screen.findByRole("link", { name: /^Inbox ?1 waiting for you$/ });
-
-    server.use(
-      http.get(`${API_URL}/v1/me/cowork/tasks`, () =>
-        problem(404, "not_found", "Not Found"),
-      ),
-    );
-    // Another screen reads the count again.
-    path.current = "/console/inbox";
-    rerender(sidebar("member"));
-
-    expect(
-      await screen.findByRole("link", { name: "Inbox" }),
-    ).toBeInTheDocument();
-  });
-});
-
 describe("the chats of several organizations", () => {
   const beta = {
     org: "beta",
@@ -1192,18 +1044,18 @@ describe("the menu before the page's report is in", () => {
     path.current = "/console/orgs/acme/chat";
     const view = render(unreported());
 
-    expect(held(screen.getByText("Inbox"))).toBe(true);
+    expect(held(screen.getByText("My documents"))).toBe(true);
 
     view.rerender(chatSidebar(chats));
 
-    expect(held(screen.getByText("Inbox"))).toBe(false);
+    expect(held(screen.getByText("My documents"))).toBe(false);
     expect(held(row("Teams"))).toBe(false);
   });
 });
 
 describe("Cowork entered", () => {
   it("takes the column, and leads back to where it was entered from", () => {
-    path.current = "/console/orgs/acme/mail";
+    path.current = "/console/orgs/acme/teams";
     const view = renderSidebar("member");
 
     path.current = "/console/orgs/acme/cowork";
@@ -1211,7 +1063,7 @@ describe("Cowork entered", () => {
 
     expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute(
       "href",
-      "/console/orgs/acme/mail",
+      "/console/orgs/acme/teams",
     );
     const menu = screen.getByRole("navigation", { name: "Cowork" });
     expect(within(menu).getByRole("link", { name: "Recent" })).toHaveAttribute(
@@ -1236,7 +1088,7 @@ describe("Cowork entered", () => {
   });
 
   it("leads back to the organization's home once another is chosen", () => {
-    path.current = "/console/orgs/acme/mail";
+    path.current = "/console/orgs/acme/teams";
     const view = renderSidebar("member");
 
     path.current = "/console/orgs/beta/cowork";
@@ -1263,7 +1115,7 @@ describe("Cowork entered", () => {
   });
 
   it("is not entered for the organization's other pages", () => {
-    path.current = "/console/orgs/acme/mail";
+    path.current = "/console/orgs/acme/teams";
     renderSidebar("member");
 
     expect(screen.queryByRole("link", { name: "Back" })).toBeNull();

@@ -9,6 +9,8 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/orgchange"
+	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/skill"
 	"github.com/garamsh/garam/lib/grn"
@@ -25,6 +27,21 @@ func (s *Store) SkillsPage(ctx context.Context, org grn.GRN) (string, error) {
 	return uuidString(id), pgxerr.Classify(err, "read the skills' page", nil, nil)
 }
 
+// managing is tx for a change of what the organization's bots are given,
+// which holds the organization before any row (ADR-0473 decision 7).
+func (s *Store) managing(ctx context.Context, org grn.GRN, what string, fn func(q *queries) error) error {
+	hold := orgfencepg.Holding(org)
+	return s.plain(ctx, what, func(q *queries) error {
+		if err := hold(ctx, q.t); err != nil {
+			return err
+		}
+		if _, err := memoryPage(ctx, q, org); err != nil {
+			return err
+		}
+		return fn(q)
+	})
+}
+
 // CreateSkill implements skill.Store.
 func (s *Store) CreateSkill(ctx context.Context, org grn.GRN, author, title string) (skill.Skill, error) {
 	var made document.Node
@@ -34,7 +51,10 @@ func (s *Store) CreateSkill(ctx context.Context, org grn.GRN, author, title stri
 			return err
 		}
 		made, err = s.create(ctx, q, org, author, document.NodeDraft{Parent: uuidString(under), Title: title}, "", nil)
-		return err
+		if err != nil || !orgchange.Requested(ctx) {
+			return err
+		}
+		return pgxerr.Classify(q.InsertSkillCreated(ctx, mustID(made.ID)), "record the skill made", nil, nil)
 	})
 	return skill.Skill{ID: made.ID, Name: made.Title}, err
 }
@@ -73,7 +93,7 @@ func (q *queries) insertSkillsPage(ctx context.Context, org grn.GRN) error {
 // AddPublicSkill implements skill.Store.
 func (s *Store) AddPublicSkill(ctx context.Context, org grn.GRN, a skill.Addition) (string, error) {
 	var id string
-	err := s.tx(ctx, org, "add public skill", func(q *queries) error {
+	err := s.managing(ctx, org, "add public skill", func(q *queries) error {
 		if _, err := q.LockSkillsOf(ctx, org.String()); err != nil {
 			return pgxerr.Classify(err, "lock the organization", nil, nil)
 		}
@@ -107,7 +127,7 @@ func (s *Store) AddPublicSkill(ctx context.Context, org grn.GRN, a skill.Additio
 			ToAll: target.All, Teams: target.Teams, ChangedBy: a.By,
 		}
 		from := a.Source
-		return keepSkillVersion(ctx, q, org, put, db.InsertSkillVersionParams{
+		return keepSkillVersion(ctx, q, org, put, nil, db.InsertSkillVersionParams{
 			PageVersion: int32(node.Version), AppliedBy: a.By,
 			SourceSkill: textOf(from.Skill), SourceVersion: pgtype.Int4{Int32: int32(from.Version), Valid: true},
 			SourceSha256: textOf(from.SHA256), SourceAuthor: textOf(from.Author),

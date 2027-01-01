@@ -11,6 +11,28 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const anyPageMarked = `-- name: AnyPageMarked :one
+SELECT EXISTS (
+    SELECT 1 FROM cowork_nodes n WHERE n.org_grn = $1 AND n.id = ANY($2::uuid[]) AND n.outside IS NOT FALSE
+    UNION ALL
+    SELECT 1 FROM cowork_comments c WHERE c.node_id = ANY($2::uuid[]) AND c.outside IS NOT FALSE
+)
+`
+
+type AnyPageMarkedParams struct {
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+// Whether the pages ids, or a comment on one, bear the mark of outside
+// words or are not known to be without it.
+func (q *Queries) AnyPageMarked(ctx context.Context, arg AnyPageMarkedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, anyPageMarked, arg.OrgGrn, arg.Ids)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const askErrand = `-- name: AskErrand :one
 UPDATE cowork_errands SET state = 'asking', since = now()
 WHERE owner_grn = $1 AND id = $2 AND state = 'working' AND runs = $3
@@ -191,7 +213,7 @@ func (q *Queries) ErrandBots(ctx context.Context, arg ErrandBotsParams) ([]Erran
 
 const errandLets = `-- name: ErrandLets :many
 SELECT p.page_id, p.opens, p.readers FROM cowork_errand_pages p
-JOIN cowork_errands e ON e.owner_grn = p.owner_grn AND e.id = p.errand_id AND e.state <> 'over'
+JOIN cowork_errands e ON e.owner_grn = p.owner_grn AND e.id = p.errand_id AND e.org_grn = p.org_grn AND e.state <> 'over'
 WHERE p.owner_grn = $1 AND p.errand_id = $2
   AND (p.opens OR p.conversation = $3::int)
 `
@@ -313,7 +335,7 @@ WITH RECURSIVE up AS (
     UNION ALL
     SELECT up.page, p.id, p.parent_id, p.listed_only FROM up JOIN cowork_nodes p ON p.id = up.parent_id
 )
-SELECT u.page, ($3::uuid = ANY(array_agg(u.id)))::boolean AS beneath,
+SELECT u.page, (array_agg(u.id) && $3::uuid[])::boolean AS beneath,
        (count(l.node_id) > 0 AND NOT bool_or(u.listed_only AND NOT u.id = ANY(coalesce(l.restricted, '{}'))))::boolean AS public
 FROM up u LEFT JOIN cowork_publications l ON l.node_id = u.page
 GROUP BY u.page
@@ -322,7 +344,7 @@ GROUP BY u.page
 type ErrandPagesParams struct {
 	OrgGrn string
 	Ids    []pgtype.UUID
-	Task   pgtype.UUID
+	Roots  []pgtype.UUID
 }
 
 type ErrandPagesRow struct {
@@ -331,10 +353,10 @@ type ErrandPagesRow struct {
 	Public  bool
 }
 
-// Which of the pages ids are there, whether each is the task's page or
-// beneath it, and whether a public link opens it.
+// Which of the pages ids are there, whether each is one of roots or
+// beneath one, and whether a public link opens it.
 func (q *Queries) ErrandPages(ctx context.Context, arg ErrandPagesParams) ([]ErrandPagesRow, error) {
-	rows, err := q.db.Query(ctx, errandPages, arg.OrgGrn, arg.Ids, arg.Task)
+	rows, err := q.db.Query(ctx, errandPages, arg.OrgGrn, arg.Ids, arg.Roots)
 	if err != nil {
 		return nil, err
 	}
@@ -355,19 +377,25 @@ func (q *Queries) ErrandPages(ctx context.Context, arg ErrandPagesParams) ([]Err
 
 const errandReads = `-- name: ErrandReads :many
 SELECT page_id FROM cowork_errand_reads
-WHERE node_id = $1 AND bot_grn = $2 AND conversation = $3
+WHERE node_id = $1 AND org_grn = $2::text AND bot_grn = $3 AND conversation = $4
 ORDER BY page_id
 `
 
 type ErrandReadsParams struct {
 	NodeID       pgtype.UUID
+	OrgGrn       string
 	BotGrn       string
 	Conversation int32
 }
 
 // What a conversation of the task and the bot has read.
 func (q *Queries) ErrandReads(ctx context.Context, arg ErrandReadsParams) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, errandReads, arg.NodeID, arg.BotGrn, arg.Conversation)
+	rows, err := q.db.Query(ctx, errandReads,
+		arg.NodeID,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.Conversation,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -952,16 +980,17 @@ func (q *Queries) LastErrandQuestions(ctx context.Context, nodes []pgtype.UUID) 
 
 const letErrandPage = `-- name: LetErrandPage :exec
 WITH let AS (
-    INSERT INTO cowork_errand_pages (owner_grn, errand_id, question_id, page_id, conversation, opens, readers)
-    VALUES ($1, $2, $3, $4, $5, $6, $7::text[])
-    RETURNING owner_grn, errand_id, question_id, page_id, conversation, opens, readers
+    INSERT INTO cowork_errand_pages (org_grn, owner_grn, errand_id, question_id, page_id, conversation, opens, readers)
+    VALUES ($1::text, $2, $3, $4, $5, $6, $7, $8::text[])
+    RETURNING owner_grn, errand_id, question_id, page_id, conversation, opens, readers, org_grn
 )
 INSERT INTO cowork_errand_events (org_grn, owner_grn, errand_id, node_id, bot_grn, state, run, session_id, let_page, let_opens, let_readers)
-SELECT e.org_grn, e.owner_grn, e.id, e.node_id, e.bot_grn, e.state, e.runs, $8::uuid, let.page_id, let.opens, let.readers
-FROM let JOIN cowork_errands e ON e.owner_grn = let.owner_grn AND e.id = let.errand_id
+SELECT e.org_grn, e.owner_grn, e.id, e.node_id, e.bot_grn, e.state, e.runs, $9::uuid, let.page_id, let.opens, let.readers
+FROM let JOIN cowork_errands e ON e.owner_grn = let.owner_grn AND e.id = let.errand_id AND e.org_grn = let.org_grn
 `
 
 type LetErrandPageParams struct {
+	OrgGrn       string
 	OwnerGrn     string
 	ErrandID     pgtype.UUID
 	QuestionID   pgtype.UUID
@@ -975,6 +1004,7 @@ type LetErrandPageParams struct {
 // The session is the owner's that let it, and the audit's alone.
 func (q *Queries) LetErrandPage(ctx context.Context, arg LetErrandPageParams) error {
 	_, err := q.db.Exec(ctx, letErrandPage,
+		arg.OrgGrn,
 		arg.OwnerGrn,
 		arg.ErrandID,
 		arg.QuestionID,
@@ -983,6 +1013,38 @@ func (q *Queries) LetErrandPage(ctx context.Context, arg LetErrandPageParams) er
 		arg.Opens,
 		arg.Readers,
 		arg.SessionID,
+	)
+	return err
+}
+
+const letTaskErrandPage = `-- name: LetTaskErrandPage :exec
+INSERT INTO cowork_errand_pages (org_grn, owner_grn, errand_id, question_id, page_id, conversation, opens, readers)
+VALUES ($1::text, $2, $3, $4, $5, $6, $7, $8::text[])
+`
+
+type LetTaskErrandPageParams struct {
+	OrgGrn       string
+	OwnerGrn     string
+	ErrandID     pgtype.UUID
+	QuestionID   pgtype.UUID
+	PageID       pgtype.UUID
+	Conversation int32
+	Opens        bool
+	Readers      []string
+}
+
+// A page the owner of an errand of a task let it read, or tell the
+// task's readers of. The press is the base's record.
+func (q *Queries) LetTaskErrandPage(ctx context.Context, arg LetTaskErrandPageParams) error {
+	_, err := q.db.Exec(ctx, letTaskErrandPage,
+		arg.OrgGrn,
+		arg.OwnerGrn,
+		arg.ErrandID,
+		arg.QuestionID,
+		arg.PageID,
+		arg.Conversation,
+		arg.Opens,
+		arg.Readers,
 	)
 	return err
 }
@@ -1128,11 +1190,11 @@ func (q *Queries) OrgReaders(ctx context.Context, arg OrgReadersParams) ([]OrgRe
 
 const putErrandReads = `-- name: PutErrandReads :one
 WITH e AS (
-    SELECT node_id, bot_grn, conversation FROM cowork_errands
+    SELECT node_id, org_grn, bot_grn, conversation FROM cowork_errands
     WHERE owner_grn = $1 AND id = $2 AND runs = $3::int AND conversation IS NOT NULL
 ), kept AS (
-    INSERT INTO cowork_errand_reads (node_id, bot_grn, conversation, page_id)
-    SELECT e.node_id, e.bot_grn, e.conversation, p.id FROM e, unnest($4::uuid[]) AS p(id)
+    INSERT INTO cowork_errand_reads (node_id, org_grn, bot_grn, conversation, page_id)
+    SELECT e.node_id, e.org_grn, e.bot_grn, e.conversation, p.id FROM e, unnest($4::uuid[]) AS p(id)
     ON CONFLICT DO NOTHING
 )
 SELECT count(*)::int AS runs FROM e
@@ -1157,6 +1219,68 @@ func (q *Queries) PutErrandReads(ctx context.Context, arg PutErrandReadsParams) 
 	var runs int32
 	err := row.Scan(&runs)
 	return runs, err
+}
+
+const putTaskErrandReads = `-- name: PutTaskErrandReads :exec
+INSERT INTO cowork_errand_reads (node_id, org_grn, bot_grn, conversation, page_id)
+SELECT $1::uuid, $2::text, $3::text, $4::int, p.id FROM unnest($5::uuid[]) AS p(id)
+ON CONFLICT DO NOTHING
+`
+
+type PutTaskErrandReadsParams struct {
+	Task         pgtype.UUID
+	OrgGrn       string
+	BotGrn       string
+	Conversation int32
+	Pages        []pgtype.UUID
+}
+
+// The pages the conversation of a task's errand reads.
+func (q *Queries) PutTaskErrandReads(ctx context.Context, arg PutTaskErrandReadsParams) error {
+	_, err := q.db.Exec(ctx, putTaskErrandReads,
+		arg.Task,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.Conversation,
+		arg.Pages,
+	)
+	return err
+}
+
+const readersAmong = `-- name: ReadersAmong :many
+SELECT DISTINCT p.grn, coalesce(p.owner_grn, '')::text AS owner FROM cowork_parties p
+WHERE p.org_grn = $1 AND p.active AND p.grn = ANY($2::text[]) ORDER BY p.grn
+`
+
+type ReadersAmongParams struct {
+	OrgGrn string
+	Ids    []string
+}
+
+type ReadersAmongRow struct {
+	Grn   string
+	Owner string
+}
+
+// OrgReaders, of those of ids alone.
+func (q *Queries) ReadersAmong(ctx context.Context, arg ReadersAmongParams) ([]ReadersAmongRow, error) {
+	rows, err := q.db.Query(ctx, readersAmong, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReadersAmongRow
+	for rows.Next() {
+		var i ReadersAmongRow
+		if err := rows.Scan(&i.Grn, &i.Owner); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const stopErrand = `-- name: StopErrand :execrows
@@ -1257,4 +1381,51 @@ func (q *Queries) TakeErrand(ctx context.Context, arg TakeErrandParams) (CoworkE
 		&i.BotLook,
 	)
 	return i, err
+}
+
+const taskErrandLets = `-- name: TaskErrandLets :many
+SELECT page_id, opens, readers FROM cowork_errand_pages
+WHERE org_grn = $1::text AND owner_grn = $2 AND errand_id = $3
+  AND (opens OR conversation = $4::int)
+`
+
+type TaskErrandLetsParams struct {
+	OrgGrn       string
+	OwnerGrn     string
+	ErrandID     pgtype.UUID
+	Conversation int32
+}
+
+type TaskErrandLetsRow struct {
+	PageID  pgtype.UUID
+	Opens   bool
+	Readers []string
+}
+
+// What the owner let an errand of a task have: in the conversation, and
+// of a page it may read in every one. The caller holds that the errand
+// is live.
+func (q *Queries) TaskErrandLets(ctx context.Context, arg TaskErrandLetsParams) ([]TaskErrandLetsRow, error) {
+	rows, err := q.db.Query(ctx, taskErrandLets,
+		arg.OrgGrn,
+		arg.OwnerGrn,
+		arg.ErrandID,
+		arg.Conversation,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TaskErrandLetsRow
+	for rows.Next() {
+		var i TaskErrandLetsRow
+		if err := rows.Scan(&i.PageID, &i.Opens, &i.Readers); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

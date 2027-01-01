@@ -2,7 +2,10 @@
 
 > Status: accepted, superseded in part by
 > [ADR-0418](./0418-a-chat-turn-keeps-its-works-name-steps-and-output-sealed-and-is-stopped-through-a-request-its-bot-holds.md)
-> (a turn being answered is not stopped)
+> (a turn being answered is not stopped); amended by
+> [ADR-0478](./0478-garams-slack-app-commits-a-signed-event-before-it-answers-links-a-member-by-slacks-own-sign-in-posts-through-the-one-function-of-calls-and-deletes-what-it-read.md)
+> (a registered bot is told to forget the conversation of a call from
+> Slack)
 > Date: 2026-12-23
 
 The server's side of garam ADR-0413.

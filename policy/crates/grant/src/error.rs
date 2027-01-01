@@ -48,6 +48,15 @@ pub enum Error {
     /// The GRN is not a policy of this organization.
     #[error("{0} is not a policy of this organization")]
     ForeignPolicy(String),
+    /// A divided action is named where its parts are not asked, so the
+    /// text would say nothing of any operation.
+    #[error("{}", divided_name(name, *at))]
+    DividedName {
+        /// The action named, without its namespace.
+        name: String,
+        /// The line and column it is written at, each from 1.
+        at: Option<(u32, u32)>,
+    },
     /// The policy does not fit the schema or the template sets.
     #[error(transparent)]
     Refused(decision::Error),
@@ -60,14 +69,6 @@ pub enum Error {
     /// A policy keeps the kind its first version has.
     #[error("policy {0} holds another kind of body")]
     KindChange(String),
-    /// The default version is not the one the caller checked.
-    #[error("policy {policy} no longer defaults to version {expected}")]
-    DefaultMoved {
-        /// The policy.
-        policy: String,
-        /// The version the caller checked.
-        expected: i32,
-    },
     /// The policy holds no such version.
     #[error("policy {policy} holds no version {version}")]
     NoSuchVersion {
@@ -88,7 +89,20 @@ pub enum Error {
     /// The store failed.
     #[error("the policy store failed")]
     Store(#[source] sqlx::Error),
+    /// The organization's lock could not be taken.
+    #[error("the organization could not be locked")]
+    Lock(#[source] entity::Error),
     /// The write could not be recorded, so it was not made.
     #[error("the write could not be recorded")]
     Record(#[source] audit::Error),
+}
+
+fn divided_name(name: &str, at: Option<(u32, u32)>) -> String {
+    let place = at.map_or_else(String::new, |(line, column)| {
+        format!(" at line {line}, column {column}")
+    });
+    format!(
+        "`{name}`{place} is divided into parts: name it only as \
+         `action in Iam::Action::\"{name}\"`, or in the list of such an `in`"
+    )
 }

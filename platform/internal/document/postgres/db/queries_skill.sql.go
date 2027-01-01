@@ -263,24 +263,56 @@ func (q *Queries) HoldSkillOwner(ctx context.Context, arg HoldSkillOwnerParams) 
 	return suspended, err
 }
 
+const insertSkillCreated = `-- name: InsertSkillCreated :exec
+INSERT INTO org_changes (org_grn, kind, item, after)
+SELECT n.org_grn, 'skills', n.id::text, nullif(org_change_values(to_jsonb(n)), '{}')
+FROM cowork_nodes n
+WHERE n.id = $1
+`
+
+// The line of a skill a request made: its page, as it was made.
+func (q *Queries) InsertSkillCreated(ctx context.Context, pageID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, insertSkillCreated, pageID)
+	return err
+}
+
 const insertSkillEvent = `-- name: InsertSkillEvent :exec
-INSERT INTO audit_skill_events (org_grn, page_id, version, event)
-VALUES ($1, $2, $3, $4)
+INSERT INTO org_changes (org_grn, event, kind, item, before, after)
+VALUES ($1, 'skill_' || $2::text, 'skills', $3::uuid::text,
+    nullif(jsonb_strip_nulls(jsonb_build_object('on', $4::boolean,
+        'version', $5::integer,
+        'toAll', $6::boolean, 'teams', $7::text[])), '{}'),
+    jsonb_strip_nulls(jsonb_build_object('version', $8::integer, 'on', $9::boolean,
+        'toAll', $10::boolean, 'teams', $11::text[])))
 `
 
 type InsertSkillEventParams struct {
-	OrgGrn  string
-	PageID  pgtype.UUID
-	Version int32
-	Event   string
+	OrgGrn     string
+	Event      string
+	PageID     pgtype.UUID
+	WasOn      pgtype.Bool
+	WasVersion pgtype.Int4
+	WasToAll   pgtype.Bool
+	WasTeams   []string
+	Version    int32
+	IsOn       pgtype.Bool
+	ToAll      pgtype.Bool
+	Teams      []string
 }
 
 func (q *Queries) InsertSkillEvent(ctx context.Context, arg InsertSkillEventParams) error {
 	_, err := q.db.Exec(ctx, insertSkillEvent,
 		arg.OrgGrn,
-		arg.PageID,
-		arg.Version,
 		arg.Event,
+		arg.PageID,
+		arg.WasOn,
+		arg.WasVersion,
+		arg.WasToAll,
+		arg.WasTeams,
+		arg.Version,
+		arg.IsOn,
+		arg.ToAll,
+		arg.Teams,
 	)
 	return err
 }

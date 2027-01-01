@@ -13,6 +13,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	sealpg "github.com/garamsh/garam-server/platform/internal/seal/postgres"
@@ -91,6 +92,21 @@ type queries struct {
 	lastOf seal.Owner
 	// errand is the run what is written is made in, nil for every other.
 	errand *document.ErrandWord
+	// taskRun is that run as the base holds it, set where it is a
+	// task's errand's.
+	taskRun *document.TaskErrandRun
+	// tasks signs what runs of tasks' errands wrote, nil where none are
+	// named.
+	tasks document.TaskErrands
+	// signed are the errands of tasks already asked of, by errand and
+	// bot, so that a page of comments asks the base once.
+	signed map[[2]string]*document.ErrandAuthor
+	// notices says whether notices are events, nil where none are.
+	notices orgservice.Notices
+	// taskMoves says whether tasks are the base's, and tasksMoved that
+	// they are, as Store.tx read it.
+	taskMoves  TaskMoves
+	tasksMoved bool
 }
 
 // onErrand is the errand a row that is written names.
@@ -245,7 +261,7 @@ func (q *queries) openNode(ctx context.Context, org grn.GRN, r db.GetNodeRow) (d
 		ID: id, Parent: uuidString(r.ParentID), Position: r.Position,
 		Kind: document.NodeKind(r.Kind), Reserved: document.Reserved(r.Reserved.String),
 		Author: r.AuthorGrn, Editor: r.EditorGrn, Version: int(r.Version), Size: r.Size,
-		CreatedAt: r.CreatedAt.Time, ChangedAt: r.ChangedAt.Time,
+		CreatedAt: r.CreatedAt.Time, ChangedAt: r.ChangedAt.Time, Outside: r.Outside,
 	}
 	if r.TrashedAt.Valid {
 		at := r.TrashedAt.Time
@@ -395,7 +411,7 @@ func (q *queries) insertNode(ctx context.Context, org grn.GRN, id, parent pgtype
 		file = mustID(n.File.ID)
 	}
 	row, err := q.InsertNode(ctx, db.InsertNodeParams{
-		ID: id, FileID: file, OrgGrn: org.String(), Parent: parent, Position: n.Position, Kind: string(n.Kind), AuthorGrn: n.Author,
+		ID: id, FileID: file, OrgGrn: org.String(), Parent: parent, Position: n.Position, Kind: string(n.Kind), AuthorGrn: n.Author, Outside: n.Outside,
 		KeyVersion: c.version, TitleSealed: c.title, BodySealed: c.body, PropertiesSealed: c.properties, SheetSealed: c.sheet, LinksSealed: c.links,
 	})
 	return row, pgxerr.Classify(err, "create page", nil, nil)
@@ -414,18 +430,18 @@ func (q *queries) insertMemoryPage(ctx context.Context, org grn.GRN) error {
 }
 
 // updateNode writes what n says, its editor and its version, and
-// answers when.
-func (q *queries) updateNode(ctx context.Context, org grn.GRN, n document.Node) (pgtype.Timestamptz, error) {
+// answers when, and the mark it bears.
+func (q *queries) updateNode(ctx context.Context, org grn.GRN, n document.Node) (db.UpdateNodeRow, error) {
 	pid := mustID(n.ID)
 	c, err := q.sealNode(ctx, org, pid, n, false)
 	if err != nil {
-		return pgtype.Timestamptz{}, err
+		return db.UpdateNodeRow{}, err
 	}
-	at, err := q.UpdateNode(ctx, db.UpdateNodeParams{
+	row, err := q.UpdateNode(ctx, db.UpdateNodeParams{
 		OrgGrn: org.String(), ID: pid, EditorGrn: n.Editor, Version: int32(n.Version),
 		KeyVersion: c.version, TitleSealed: c.title, BodySealed: c.body, PropertiesSealed: c.properties, SheetSealed: c.sheet, LinksSealed: c.links,
 	})
-	return at, pgxerr.Classify(err, "change page", document.ErrUnknownNode, nil)
+	return row, pgxerr.Classify(err, "change page", document.ErrUnknownNode, nil)
 }
 
 // setNodeContent writes what n says and nothing else of its row.
@@ -905,13 +921,20 @@ func (q *queries) openComment(ctx context.Context, owner seal.Owner, on pgtype.U
 		return document.Comment{}, nil, err
 	}
 	errand, err := errandAuthor(r.AuthorGrn, r.Name, r.BotLook, r.ForGrn, r.ForName)
+	name, bot := r.Name, r.Bot
+	if err == nil && errand == nil && r.ErrandID.Valid {
+		errand, err = q.taskErrandAuthor(ctx, owner, r.AuthorGrn, uuidString(r.ErrandID))
+		if errand != nil {
+			name, bot = errand.BotName, true
+		}
+	}
 	if err != nil {
 		return document.Comment{}, nil, err
 	}
 	c := document.Comment{
-		ID: id, Thread: uuidString(r.ThreadID), Author: r.AuthorGrn, Name: r.Name, Bot: r.Bot, Body: string(held[0]),
+		ID: id, Thread: uuidString(r.ThreadID), Author: r.AuthorGrn, Name: name, Bot: bot, Body: string(held[0]),
 		On: errand,
-		At: r.CreatedAt.Time, Deleted: r.Deleted,
+		At: r.CreatedAt.Time, Deleted: r.Deleted, Outside: r.Outside,
 	}
 	if r.EditedAt.Valid {
 		at := r.EditedAt.Time

@@ -11,20 +11,31 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/account"
+	"github.com/garamsh/garam-server/platform/internal/agentemail"
 	"github.com/garamsh/garam-server/platform/internal/app"
+	"github.com/garamsh/garam-server/platform/internal/asking"
 	"github.com/garamsh/garam-server/platform/internal/authn"
+	"github.com/garamsh/garam-server/platform/internal/automation"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
+	"github.com/garamsh/garam-server/platform/internal/botswitch"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/identity"
+	"github.com/garamsh/garam-server/platform/internal/keptsecret"
 	"github.com/garamsh/garam-server/platform/internal/lapsing"
+	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
+	"github.com/garamsh/garam-server/platform/internal/orgexport"
+	"github.com/garamsh/garam-server/platform/internal/orgfence"
+	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/photo"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
@@ -35,6 +46,9 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/seat"
 	"github.com/garamsh/garam-server/platform/internal/skill"
+	"github.com/garamsh/garam-server/platform/internal/slackapp"
+	"github.com/garamsh/garam-server/platform/internal/staffaccess"
+	"github.com/garamsh/garam-server/platform/internal/task"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam-server/platform/internal/watch"
@@ -79,6 +93,10 @@ type Config struct {
 
 // Server implements apigen.ServerInterface.
 type Server struct {
+	// changes records what writes no table of the platform's.
+	changes orgchange.Record
+	numbers orgchange.Numbering
+
 	// policyChecks bounds the policy checks one person asks a minute.
 	policyChecks *operator.Limiter
 	users        user.Store
@@ -94,6 +112,12 @@ type Server struct {
 	// where garam does not sign in with Apple.
 	appleNotices *authn.AppleNotices
 	accounts     account.Store
+	// orgExports is nil where the server keeps no files.
+	orgExports orgexport.Service
+	// staffGrants is nil where this garam offers its staff no access.
+	staffGrants staffaccess.Grants
+	// staffReading is nil where no account is staff.
+	staffReading *StaffReading
 	// photos is nil where the server keeps none.
 	photos photo.Service
 	// photoUploads takes new photos; false refuses one.
@@ -167,6 +191,9 @@ type Server struct {
 	// those routes unavailable.
 	contacts        *contact.Service
 	contactSearches *operator.Limiter
+	// mailbox is the queue a cluster's bot reads beside its mail; nil
+	// leaves it out of the list.
+	mailbox message.Mailbox
 	// teamMail keeps the mail of teams; nil answers its routes
 	// unavailable, and leaves receivedBy out of what is answered.
 	teamMail *teammail.Service
@@ -176,12 +203,24 @@ type Server struct {
 	// works are the works of chat turns, nil where the server keeps none.
 	works  *workViews
 	cowork document.NodeStore
+	// tasks keeps the base's tasks (ADR-0467); nil answers their routes
+	// unavailable.
+	tasks task.Repository
+	// taskBrings bounds whom each bot brings into tasks an hour.
+	taskBrings *operator.Limiter
 	// draftKeys answers the keys of ADR-0440; nil answers their route
 	// unavailable.
 	draftKeys document.DraftKeys
 	// skills keeps organizations' skills (ADR-0429); nil answers their
 	// routes unavailable.
 	skills skill.Store
+	// services keeps which services an organization has off; nil has
+	// every one on.
+	services orgservice.Store
+	// erasing asks the services as an organization is deleted.
+	erasing ErasingServices
+	// reached is each service the server can ask of, by its name.
+	reached map[string]orgservice.Service
 	// catalog is garam's list of public skills; nil answers its routes
 	// as unavailable.
 	catalog *skill.Catalog
@@ -219,25 +258,55 @@ type Server struct {
 	// eventAudit reads the send and change events (ADR-0201); nil
 	// answers those reads unavailable.
 	eventAudit EventAudit
+	// emailRecipients keeps who has which address of bots' email, and
+	// emailDomains connects domains at the mail service, nil where the
+	// deployment has none (ADR-0476).
+	emailRecipients *agentemail.Recipients
+	emailDomains    *agentemail.Service
 	// devices keeps device sign-ins (ADR-0120); nil answers the device
 	// grant unavailable.
 	devices authn.DeviceStore
 	// issuer is garam as an OIDC issuer (ADR-0141); nil registers none
 	// of its three operations, which then answer as an unknown path.
 	issuer *identity.Issuer
+	// runs are the runs of the bots of organizations (ADR-0475); nil
+	// answers their routes unavailable and keeps a registered bot's own
+	// credential accepted, as before there were runs.
+	runs botrun.Holder
+	// switches turn off what clusters' bots start by themselves.
+	switches botswitch.Store
+	// automations are what people have clusters' bots do at set times.
+	automations automation.Store
 	// feed holds a membership change's answer until the policy service
 	// has applied its role links (ADR-0146); nil waits for nothing.
 	feed policyfeed.Gate
+	// fence holds a change of an organization to what was asked about it
+	// (ADR-0473); nil holds it to nothing but the lock.
+	fence *orgfence.Fence
 	// policyRelay relays role links, guardrails and permits to the
 	// policy service (ADR-0169). Nil answers those endpoints as
 	// unavailable.
 	policyRelay policyrelay.Service
+	// memberships reads a change of who is in what before it is made.
+	memberships memberships
+	// accessLog is what an organization's access log is read from; nil
+	// answers its route unavailable.
+	accessLog *AccessLog
+	// keptSecrets holds what waits for a person to take.
+	keptSecrets keptsecret.Store
 	// apps keeps the app system's records (ADR-0192); nil answers its
 	// routes unavailable.
 	apps *appStores
 	// connections keeps an organization's app connections (ADR 0342);
 	// nil answers their routes unavailable.
-	connections *connection.Service
+	connections     *connection.Service
+	connectionAsks  *connection.Asks
+	connectionCalls *connection.Calls
+	// slackLinks links members to their accounts in Slack (ADR-0478); nil
+	// is a garam with no Slack app.
+	slackLinks *slackapp.Links
+	// slackChannels names the channels a call is for; nil as slackLinks.
+	slackChannels *slackapp.Channels
 	// liveCalls sends a workspace call on a bot's live channel (ADR
 	// 0347); nil answers the workspace routes 503 bot_not_connected.
 	liveCalls preview.Sender
@@ -268,7 +337,7 @@ func NewServer(users user.Store, orgs org.Store, bots bot.Store, operators opera
 		byName[p.Name()] = p
 	}
 	return &Server{
-		policyChecks: newPolicyCheckLimiter(), users: users, orgs: orgs, bots: bots, operators: operators, watches: watches, sessions: sessions, states: states, credentials: credentials, attempts: attempts, providers: byName, decisions: decisions, authority: authority, cfg: cfg,
+		policyChecks: newPolicyCheckLimiter(), taskBrings: newTaskBound(), users: users, orgs: orgs, bots: bots, operators: operators, watches: watches, sessions: sessions, states: states, credentials: credentials, attempts: attempts, providers: byName, decisions: asking.Service(decisions), authority: authority, cfg: cfg,
 		orgReads:    make(chan struct{}, cmp.Or(cfg.OrgReadsAtOnce, orgsAtOnce)),
 		loginStarts: newStartBounds(time.Now), deviceStarts: newStartBounds(time.Now),
 		keysPerOperator: operator.NewLimiter(operator.LimiterConfig{Limit: operator.KeyIssuancesPerOperator,

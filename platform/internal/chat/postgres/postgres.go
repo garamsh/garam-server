@@ -16,7 +16,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel/propagation"
 
+	"github.com/garamsh/garam-server/platform/internal/bot"
+	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/botlook"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/chat/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
@@ -33,6 +37,8 @@ type Store struct {
 	pool *pgxpool.Pool
 	q    *db.Queries
 	keys sealedtext.KeySpace
+	// arrivals is where a held poll of a bot's turns waits for one.
+	arrivals *bot.Wakes
 }
 
 var _ chat.Store = (*Store)(nil)
@@ -41,6 +47,21 @@ var _ chat.Store = (*Store)(nil)
 // One that only deletes asks none and may be given nil.
 func New(pool *pgxpool.Pool, keys sealedtext.KeySpace) *Store {
 	return &Store{pool: pool, q: db.New(pool), keys: keys}
+}
+
+// WithArrivals has Arrivals answer what arrivals hears, which
+// ArrivalsListening tells it. Without, no turn arrives.
+func (s *Store) WithArrivals(arrivals *bot.Wakes) *Store {
+	s.arrivals = arrivals
+	return s
+}
+
+// Arrivals implements chat.Turns.
+func (s *Store) Arrivals(of grn.GRN) (<-chan struct{}, func()) {
+	if s.arrivals == nil {
+		return nil, func() {}
+	}
+	return s.arrivals.Subscribe(of)
 }
 
 // Participant implements chat.Store.
@@ -63,19 +84,33 @@ func (s *Store) ClusterBot(ctx context.Context, org grn.GRN, who string) (bool, 
 
 // Bots implements chat.Store.
 func (s *Store) Bots(ctx context.Context, org grn.GRN) ([]chat.Bot, error) {
-	rows, err := s.q.ListClusterBots(ctx, org.String())
+	const op = "list cluster bots"
+	var rows []db.ListClusterBotsRow
+	var declared []botpg.Object
+	err := s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, keys seal.Keys) error {
+		var err error
+		if rows, err = s.q.WithTx(tx).ListClusterBots(ctx, org.String()); err != nil {
+			return pgxerr.Classify(err, op, nil, nil)
+		}
+		kept := make([]botpg.KeptObject, len(rows))
+		for i, r := range rows {
+			kept[i] = botpg.KeptObject{Instance: r.InstanceGrn, ID: r.ID, Plain: r.Object, Sealed: r.ObjectSealed, Version: r.KeyVersion}
+		}
+		declared, err = botpg.Opened(ctx, keys, kept...)
+		return err
+	})
 	if err != nil {
-		return nil, pgxerr.Classify(err, "list cluster bots", nil, nil)
+		return nil, err
 	}
 	bots := make([]chat.Bot, 0, len(rows))
-	for _, r := range rows {
+	for i, r := range rows {
 		look, err := botlook.FromColumn(r.Look)
 		if err != nil {
 			return nil, err
 		}
 		bots = append(bots, chat.Bot{
 			GRN: grn.New(org.Identifier, "bot", r.ID).String(), Name: r.Name, Namespace: r.Namespace,
-			Instance: r.InstanceGrn, InstanceName: r.InstanceName, Declared: r.Object, Look: look,
+			Instance: r.InstanceGrn, InstanceName: r.InstanceName, Declared: declared[i].JSON, Look: look,
 		})
 	}
 	return bots, nil
@@ -269,7 +304,7 @@ func (s *Store) Conversations(ctx context.Context, org grn.GRN, me string, p lis
 				c.Last = &chat.Message{
 					ID: uuidString(r.LastID), Sender: r.LastSender, Recipient: r.LastRecipient,
 					ToGroup: r.LastToGroup, Body: texts[2*i].Text, RepliedTo: uuidString(r.LastRepliedTo), SentAt: r.LastSentAt.Time,
-					RequestID: r.LastRequestID,
+					RequestID: r.LastRequestID, Failure: chat.FailureOf(r.LastFailure, r.LastFailureAlone),
 				}
 			}
 			page.Conversations = append(page.Conversations, c)
@@ -351,7 +386,7 @@ func (s *Store) Messages(ctx context.Context, org grn.GRN, me, peer string, isGr
 			page.Messages[i] = chat.Message{
 				ID: uuidString(r.ID), Sender: r.SenderGrn, Recipient: r.RecipientGrn, ToGroup: r.ToGroup,
 				Body: said.Text, RepliedTo: uuidString(r.RepliedTo), SentAt: r.SentAt.Time, Quoted: quoted,
-				Card: r.CardID, RequestID: r.RequestID,
+				Card: r.CardID, RequestID: r.RequestID, Failure: chat.FailureOf(r.Failure, r.FailureAlone),
 			}
 		}
 		first, err := behind(ctx, q, keys, org.String(), again)
@@ -580,7 +615,7 @@ func addTurn(ctx context.Context, q *db.Queries, org grn.GRN, sender, to string,
 	}); err != nil {
 		return pgxerr.Classify(err, "keep chat turn", nil, nil)
 	}
-	return nil
+	return pgxerr.Classify(q.NotifyChatTurns(ctx, to), "announce chat turn", nil, nil)
 }
 
 // traceparentOf is the W3C traceparent of the span ctx carries, NULL
@@ -617,7 +652,7 @@ func (s *Store) EndSpentTurns(ctx context.Context, bot grn.GRN) error {
 		return pgxerr.Classify(err, "read spent chat turns", nil, nil)
 	}
 	for _, id := range spent {
-		if err := s.endTurn(ctx, bot, id, chat.NoticeUnanswered); err != nil {
+		if err := s.endTurn(ctx, bot, id, chat.NoticeUnanswered, botrun.EndedCutOff); err != nil {
 			return err
 		}
 	}
@@ -630,13 +665,19 @@ func (s *Store) RefuseTurn(ctx context.Context, bot grn.GRN, turn string) error 
 	if err != nil {
 		return chat.ErrNoTurn
 	}
-	return s.endTurn(ctx, bot, pgtype.UUID{Bytes: id, Valid: true}, chat.NoticeNotAllowed)
+	return s.endTurn(ctx, bot, pgtype.UUID{Bytes: id, Valid: true}, chat.NoticeNotAllowed, botrun.EndedNotBegun)
 }
 
 // endTurn completes the turn id, answering it with body where it was
-// still open and unanswered.
-func (s *Store) endTurn(ctx context.Context, bot grn.GRN, id pgtype.UUID, body string) error {
-	return s.sealing(ctx, "end chat turn", func(q *db.Queries, keys seal.Keys) error {
+// still open and unanswered. how is how its run ended, where it has one.
+func (s *Store) endTurn(ctx context.Context, bot grn.GRN, id pgtype.UUID, body string, how botrun.Ending) error {
+	return s.sealingTx(ctx, "end chat turn", func(tx pgx.Tx, q *db.Queries, keys seal.Keys) error {
+		if err := q.HoldChatTurn(ctx, db.HoldChatTurnParams{BotGrn: bot.String(), ID: id}); err != nil {
+			return pgxerr.Classify(err, "hold chat turn", nil, nil)
+		}
+		if err := botrunpg.EndChat(ctx, tx, id, how); err != nil {
+			return err
+		}
 		row, err := q.EndChatTurn(ctx, db.EndChatTurnParams{BotGrn: bot.String(), ID: id})
 		if err != nil {
 			return pgxerr.Classify(err, "end chat turn", chat.ErrNoTurn, nil)
@@ -696,10 +737,22 @@ func (s *Store) UnclaimTurn(ctx context.Context, bot grn.GRN, cursor string) err
 	if err != nil {
 		return chat.ErrStaleTurn
 	}
-	if err := s.q.UnclaimChatTurn(ctx, db.UnclaimChatTurnParams{BotGrn: bot.String(), ClaimID: pgtype.UUID{Bytes: u, Valid: true}}); err != nil {
-		return pgxerr.Classify(err, "unclaim chat turn", nil, nil)
-	}
-	return nil
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		id, err := q.UnclaimChatTurn(ctx, db.UnclaimChatTurnParams{
+			BotGrn: bot.String(), ClaimID: pgtype.UUID{Bytes: u, Valid: true},
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return pgxerr.Classify(err, "unclaim chat turn", nil, nil)
+		}
+		if err := q.NotifyChatTurns(ctx, bot.String()); err != nil {
+			return pgxerr.Classify(err, "announce chat turn", nil, nil)
+		}
+		return botrunpg.DropChat(ctx, tx, id)
+	})
 }
 
 // EndOrphanedTurns implements chat.Orphans, ending at most
@@ -723,7 +776,7 @@ func (s *Store) EndOrphanedTurns(ctx context.Context) error {
 			failed = append(failed, errorx.Wrap(err, "orphaned chat turn's bot"))
 			continue
 		}
-		if err := s.endTurn(ctx, bot, o.ID, chat.NoticeUnanswered); err != nil {
+		if err := s.endTurn(ctx, bot, o.ID, chat.NoticeUnanswered, botrun.EndedCutOff); err != nil {
 			failed = append(failed, err)
 		}
 	}
@@ -751,7 +804,7 @@ func (s *Store) ClaimTurn(ctx context.Context, bot grn.GRN, holder string) (chat
 		if !unread.Valid {
 			return turn, nil
 		}
-		if err := s.endTurn(ctx, bot, unread, chat.NoticeUnanswered); err != nil {
+		if err := s.endTurn(ctx, bot, unread, chat.NoticeUnanswered, botrun.EndedNotBegun); err != nil {
 			return chat.Turn{}, err
 		}
 	}
@@ -775,7 +828,7 @@ func suggests(ctx context.Context, q *db.Queries, org, person, bot string) (bool
 func (s *Store) claim(ctx context.Context, bot grn.GRN, holder string) (chat.Turn, pgtype.UUID, error) {
 	var turn chat.Turn
 	var unread pgtype.UUID
-	err := s.sealing(ctx, "claim chat turn", func(q *db.Queries, keys seal.Keys) error {
+	err := s.sealingTx(ctx, "claim chat turn", func(tx pgx.Tx, q *db.Queries, keys seal.Keys) error {
 		claim := uuid.New()
 		row, err := q.ClaimChatTurn(ctx, db.ClaimChatTurnParams{
 			ClaimID: pgtype.UUID{Bytes: claim, Valid: true}, Holder: pgtype.Text{String: holder, Valid: true},
@@ -823,8 +876,12 @@ func (s *Store) claim(ctx context.Context, bot grn.GRN, holder string) (chat.Tur
 		if err != nil {
 			return err
 		}
+		run, err := botrunpg.BeginChat(ctx, tx, row.OrgGrn, bot, row.ID, row.SenderGrn)
+		if err != nil {
+			return err
+		}
 		turn = chat.Turn{
-			Context: uuidString(named.ID), Continued: named.Continued,
+			Run: run, Context: uuidString(named.ID), Continued: named.Continued,
 			ID: uuidString(row.ID), Cursor: claim.String(), Attempt: int(row.Attempts),
 			Sender: row.SenderGrn, Message: uuidString(row.MessageID), Body: said.Text,
 			SentAt: row.SentAt.Time, Traceparent: row.Traceparent.String,
@@ -840,7 +897,7 @@ func (s *Store) claim(ctx context.Context, bot grn.GRN, holder string) (chat.Tur
 // and the organization's chat for the message, in that order, so two
 // replies to one turn keep one answer. An answer that comes after
 // garam's notice is kept after it and becomes the turn's answer.
-func (s *Store) ReplyTurn(ctx context.Context, bot grn.GRN, turn, claim, body string) (chat.Reply, bool, error) {
+func (s *Store) ReplyTurn(ctx context.Context, bot grn.GRN, turn, claim string, answer chat.Answer) (chat.Reply, bool, error) {
 	id, err := uuid.Parse(turn)
 	if err != nil {
 		return chat.Reply{}, false, chat.ErrNoTurn
@@ -863,9 +920,13 @@ func (s *Store) ReplyTurn(ctx context.Context, bot grn.GRN, turn, claim, body st
 		if t.StopLapsed {
 			return chat.ErrStopped
 		}
-		p, err := written(ctx, keys, body, db.InsertMessageParams{
+		m := db.InsertMessageParams{
 			OrgGrn: t.OrgGrn, SenderGrn: bot.String(), RecipientGrn: t.SenderGrn, RepliedTo: t.MessageID,
-		})
+		}
+		if f := answer.Failure; f != nil {
+			m.Failure, m.FailureAlone = pgtype.Text{String: f.Reason, Valid: true}, f.Alone
+		}
+		p, err := written(ctx, keys, answer.Body, m)
 		if err != nil {
 			return err
 		}

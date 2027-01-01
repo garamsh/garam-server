@@ -23,7 +23,9 @@ spec:
 {{- include "garam.serviceAccountName" (dict "root" $ "component" "api") }}
 {{- include "garam.imagePullSecrets" . }}
 {{- include "garam.topologySpread" (dict "root" $ "component" "api") }}
-{{- include "garam.terminationGrace" (dict "root" $) }}
+{{- /* After its requests, serve api waits 125 s at most for the calls of
+       connected services under way (platform/internal/cli/serve.go). */}}
+{{- include "garam.terminationGrace" (dict "root" $ "after" 150) }}
 {{- $policy := .Values.api.policy }}
 {{- $keyFile := include "garam.policySigningKeyFile" (dict "policy" $policy "value" "api.policy") }}
 {{- $signing := dict "name" "policy-signing" "source" "/etc/garam/policy-signing-secret" "dest" (include "garam.policySigningDir" .) "mode" "0400" "sources" (include "garam.policySigningKeySources" (dict "policy" $policy) | fromYamlArray) }}
@@ -40,10 +42,24 @@ spec:
 {{- $connections := include "garam.connections" . | fromYaml }}
 {{- $files := .Values.api.coworkFiles }}
 {{- $filesSet := or $files.endpoint $files.region $files.bucket $files.prefix $files.credentials.secretName }}
+{{- $incoming := .Values.api.botEmail.receive }}
+{{- $incomingSet := or $incoming.queueUrl $incoming.region $incoming.topic $incoming.s3Endpoint $incoming.bucket $incoming.prefix $incoming.credentials.secretName }}
+{{- $incomingKeys := dict "name" "bot-email" "source" "/etc/garam/bot-email-secret" "dest" "/run/garam/bot-email" "mode" "0400" "sources" list }}
+{{- if $incomingSet }}
+{{- $secret := required "api.botEmail.receive.credentials.secretName is required once any of receiving email is set: the credential is a Secret reference, never a value" $incoming.credentials.secretName }}
+{{- $_ := set $incomingKeys "sources" (list (dict "secretName" $secret "key" (required "api.botEmail.receive.credentials.accessKeyKey is required once receiving email is set" $incoming.credentials.accessKeyKey)) (dict "secretName" $secret "key" (required "api.botEmail.receive.credentials.secretKeyKey is required once receiving email is set" $incoming.credentials.secretKeyKey))) }}
+{{- end }}
 {{- $filesKeys := dict "name" "cowork-files" "source" "/etc/garam/cowork-files-secret" "dest" "/run/garam/cowork-files" "mode" "0400" "sources" list }}
 {{- if $filesSet }}
 {{- $secret := required "api.coworkFiles.credentials.secretName is required once any of the Cowork file store is set: the credential is a Secret reference, never a value" $files.credentials.secretName }}
 {{- $_ := set $filesKeys "sources" (list (dict "secretName" $secret "key" (required "api.coworkFiles.credentials.accessKeyKey is required once the Cowork file store is set" $files.credentials.accessKeyKey)) (dict "secretName" $secret "key" (required "api.coworkFiles.credentials.secretKeyKey is required once the Cowork file store is set" $files.credentials.secretKeyKey))) }}
+{{- end }}
+{{- $domains := .Values.api.emailDomains }}
+{{- $domainsSet := or $domains.region $domains.credentials.secretName $domains.maxPending }}
+{{- $domainsKeys := dict "name" "email-domains" "source" "/etc/garam/email-domains-secret" "dest" "/run/garam/email-domains" "mode" "0400" "sources" list }}
+{{- if $domainsSet }}
+{{- $secret := required "api.emailDomains.credentials.secretName is required once any of api.emailDomains is set: the credential is a Secret reference, never a value" $domains.credentials.secretName }}
+{{- $_ := set $domainsKeys "sources" (list (dict "secretName" $secret "key" (required "api.emailDomains.credentials.accessKeyKey is required once api.emailDomains is set" $domains.credentials.accessKeyKey)) (dict "secretName" $secret "key" (required "api.emailDomains.credentials.secretKeyKey is required once api.emailDomains is set" $domains.credentials.secretKeyKey))) }}
 {{- end }}
 {{- $apns := .Values.api.remotePush.apns }}
 {{- $apnsSet := or $apns.topic $apns.secretName }}
@@ -72,7 +88,7 @@ spec:
 {{- include "garam.podSecurityContext" (dict "root" $ "name" "server" "fsGroup" .Values.image.server.runAsGroup) }}
       # The Sign in with Apple key, where api.apple is set, is copied
       # the same way.
-{{- if or $signing.sources $appleKey.sources $registryKey.sources $connections.sources $svid.sources $filesKeys.sources $apnsKey.sources $fcmFile.sources }}
+{{- if or $signing.sources $appleKey.sources $registryKey.sources $connections.sources $svid.sources $filesKeys.sources $domainsKeys.sources $incomingKeys.sources $apnsKey.sources $fcmFile.sources }}
       initContainers:
 {{- end }}
 {{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $signing) }}
@@ -80,6 +96,8 @@ spec:
 {{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $registryKey) }}
 {{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $connections) }}
 {{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $filesKeys) }}
+{{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $domainsKeys) }}
+{{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $incomingKeys) }}
 {{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $apnsKey) }}
 {{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $fcmFile) }}
 {{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $svid) }}
@@ -220,6 +238,42 @@ spec:
             - name: GARAM_COWORK_FILE_KEEP
               value: {{ . | quote }}
 {{- end }}
+{{- with $files.exportsLimit }}
+            - name: GARAM_ORG_EXPORTS_LIMIT
+              value: {{ . | int64 | quote }}
+{{- end }}
+{{- if $incomingSet }}
+            # Where bots' email is received from (ADR-0476). All of it is
+            # set or none.
+            - name: GARAM_EMAIL_IN_QUEUE_URL
+              value: {{ required "api.botEmail.receive.queueUrl is required once any of receiving email is set" $incoming.queueUrl | quote }}
+            - name: GARAM_EMAIL_IN_REGION
+              value: {{ required "api.botEmail.receive.region is required once any of receiving email is set" $incoming.region | quote }}
+            - name: GARAM_EMAIL_IN_TOPIC
+              value: {{ required "api.botEmail.receive.topic is required once any of receiving email is set" $incoming.topic | quote }}
+            - name: GARAM_EMAIL_IN_S3_ENDPOINT
+              value: {{ required "api.botEmail.receive.s3Endpoint is required once any of receiving email is set" $incoming.s3Endpoint | quote }}
+            - name: GARAM_EMAIL_IN_BUCKET
+              value: {{ required "api.botEmail.receive.bucket is required once any of receiving email is set" $incoming.bucket | quote }}
+            - name: GARAM_EMAIL_IN_PREFIX
+              value: {{ required "api.botEmail.receive.prefix is required once any of receiving email is set" $incoming.prefix | quote }}
+            - name: GARAM_EMAIL_IN_ACCESS_KEY_FILE
+              value: {{ printf "%s/%s" $incomingKeys.dest $incoming.credentials.accessKeyKey | quote }}
+            - name: GARAM_EMAIL_IN_SECRET_KEY_FILE
+              value: {{ printf "%s/%s" $incomingKeys.dest $incoming.credentials.secretKeyKey | quote }}
+{{- end }}
+{{- with $incoming.addressHourly }}
+            - name: GARAM_EMAIL_IN_ADDRESS_HOURLY
+              value: {{ . | int64 | quote }}
+{{- end }}
+{{- with $incoming.orgHourly }}
+            - name: GARAM_EMAIL_IN_ORG_HOURLY
+              value: {{ . | int64 | quote }}
+{{- end }}
+{{- with .Values.api.botEmail.storagePercent }}
+            - name: GARAM_EMAIL_STORAGE_PERCENT
+              value: {{ . | int64 | quote }}
+{{- end }}
             {{- $mail := .Values.api.mail }}
             {{- with $mail.consoleUrl }}
             # What a mailed link opens and a webhook's address begins
@@ -258,6 +312,20 @@ spec:
             {{- else if or $mail.username $mail.eventTopics $mail.password.secretName }}
             {{- fail "api.mail.smtpHost is required once api.mail.username, eventTopics or password is set: without it garam sends no mail" }}
             {{- end }}
+            {{- if $domainsSet }}
+            # The mail service that is told of organizations' email
+            # domains (ADR-0476). All of it is set or none.
+            - name: GARAM_EMAIL_DOMAINS_REGION
+              value: {{ required "api.emailDomains.region is required once any of api.emailDomains is set" $domains.region | quote }}
+            - name: GARAM_EMAIL_DOMAINS_ACCESS_KEY_FILE
+              value: {{ printf "%s/%s" $domainsKeys.dest $domains.credentials.accessKeyKey | quote }}
+            - name: GARAM_EMAIL_DOMAINS_SECRET_KEY_FILE
+              value: {{ printf "%s/%s" $domainsKeys.dest $domains.credentials.secretKeyKey | quote }}
+            {{- with $domains.maxPending }}
+            - name: GARAM_EMAIL_DOMAINS_MAX_PENDING
+              value: {{ . | int64 | quote }}
+            {{- end }}
+            {{- end }}
             {{- if .Values.api.emailSignUp }}
             {{- if not $mail.smtpHost }}
             {{- fail "api.mail.smtpHost is required once api.emailSignUp is true: signing up with an address mails a code" }}
@@ -270,6 +338,10 @@ spec:
             {{- end }}
             {{- if .Values.api.accountDeletion }}
             - name: GARAM_ACCOUNT_DELETION
+              value: "true"
+            {{- end }}
+            {{- if .Values.api.orgExports }}
+            - name: GARAM_ORG_EXPORTS
               value: "true"
             {{- end }}
             {{- with .Values.api.remoteDevices }}
@@ -286,6 +358,21 @@ spec:
               {{- else }}
               {{- fail "api.remoteDevices is false, true or a list of account GRNs" }}
               {{- end }}
+            {{- end }}
+            {{- with .Values.api.staffReaders }}
+            - name: GARAM_STAFF_READERS
+              {{- if not (kindIs "slice" .) }}
+              {{- fail "api.staffReaders is a list of account GRNs" }}
+              {{- end }}
+              {{- range . }}
+              {{- if not (hasPrefix "grn:root/iam/user/" (toString .)) }}
+              {{- fail "api.staffReaders lists accounts by their grn:root/iam/user/ GRNs alone" }}
+              {{- end }}
+              {{- end }}
+              {{- if not $.Values.api.sealWords }}
+              {{- fail "api.staffReaders needs api.sealWords: garam's staff read nothing where words are kept in plaintext" }}
+              {{- end }}
+              value: {{ join "," . | quote }}
             {{- end }}
             {{- if .Values.api.photoUploads }}
             - name: GARAM_PHOTO_UPLOADS
@@ -351,6 +438,8 @@ either leaves out is refused as missing. */}}
             {{- end }}
             - name: GARAM_COWORK_SEALING
               value: {{ .Values.api.coworkSealing | quote }}
+            - name: GARAM_SEAL_WORDS
+              value: {{ .Values.api.sealWords | quote }}
           ports:
             - name: http
               containerPort: 8080
@@ -371,6 +460,8 @@ either leaves out is refused as missing. */}}
 {{- include "garam.ownerOnlyMount" $registryKey }}
 {{- include "garam.ownerOnlyMount" $connections }}
 {{- include "garam.ownerOnlyMount" $filesKeys }}
+{{- include "garam.ownerOnlyMount" $domainsKeys }}
+{{- include "garam.ownerOnlyMount" $incomingKeys }}
 {{- include "garam.ownerOnlyMount" $apnsKey }}
 {{- include "garam.ownerOnlyMount" $fcmFile }}
 {{- include "garam.ownerOnlyMount" $svid }}
@@ -394,6 +485,8 @@ either leaves out is refused as missing. */}}
 {{- include "garam.ownerOnlyVolumes" $registryKey }}
 {{- include "garam.ownerOnlyVolumes" $connections }}
 {{- include "garam.ownerOnlyVolumes" $filesKeys }}
+{{- include "garam.ownerOnlyVolumes" $domainsKeys }}
+{{- include "garam.ownerOnlyVolumes" $incomingKeys }}
 {{- include "garam.ownerOnlyVolumes" $apnsKey }}
 {{- include "garam.ownerOnlyVolumes" $fcmFile }}
 {{- include "garam.ownerOnlyVolumes" $svid }}

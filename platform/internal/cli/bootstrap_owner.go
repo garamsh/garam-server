@@ -16,6 +16,7 @@ import (
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgdb "github.com/garamsh/garam-server/platform/internal/org/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -55,6 +56,7 @@ func newBootstrapOwnerCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			cmd.SetContext(orgchange.ByGaram(cmd.Context()))
 			pool, err := openPool(cmd.Context())
 			if err != nil {
 				return err
@@ -134,11 +136,14 @@ func bootstrapOwner(ctx context.Context, pool *pgxpool.Pool, username, orgName s
 	if held {
 		return grn.GRN{}, ErrDatabaseNotEmpty
 	}
+	q := orgdb.New(tx)
+	if err := q.LockPages(ctx, orgGRN.String()); err != nil {
+		return grn.GRN{}, pgxerr.Classify(err, "hold the organization", nil, nil)
+	}
 	if err := authnpg.InsertAccount(ctx, tx, authn.Account{User: u, SignIn: signIn, Verifier: verifier}); err != nil {
 		return grn.GRN{}, err
 	}
 	o := org.NewOrganization(orgGRN, orgName)
-	q := orgdb.New(tx)
 	if err := q.CreateOrg(ctx, orgdb.CreateOrgParams{
 		Grn: o.GRN.String(), Name: o.Name,
 		CreatedAt: pgxtype.Timestamptz(o.CreatedAt), UpdatedAt: pgxtype.Timestamptz(o.UpdatedAt),

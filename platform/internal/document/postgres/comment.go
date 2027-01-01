@@ -139,6 +139,9 @@ func latestComments(ctx context.Context, q *queries, owner seal.Owner, on pgtype
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read the comments", nil, nil)
 	}
+	if err := signRows(ctx, q, owner, rows, func(r db.LatestCommentsRow) saidRow { return saidRow(r) }); err != nil {
+		return nil, err
+	}
 	out := make([]document.Comment, len(rows))
 	for i, r := range rows {
 		if out[len(rows)-1-i], _, err = q.openComment(ctx, owner, on, saidRow(r)); err != nil {
@@ -212,6 +215,9 @@ func threadComments(ctx context.Context, c *commented, thread pgtype.UUID) ([]do
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read the conversation", nil, nil)
 	}
+	if err := signRows(ctx, c.q, c.owner, rows, func(r db.ThreadCommentsRow) saidRow { return saidRow(r) }); err != nil {
+		return nil, err
+	}
 	out := make([]document.Comment, len(rows))
 	for i, r := range rows {
 		if out[len(rows)-1-i], _, err = c.q.openComment(ctx, c.owner, c.id, saidRow(r)); err != nil {
@@ -228,6 +234,9 @@ func (s *Store) threads(ctx context.Context, c *commented, rows []db.ListThreads
 	out := make([]document.Thread, len(rows))
 	var places []document.Place
 	var of []int
+	if err := signRows(ctx, c.q, c.owner, rows, firstOf); err != nil {
+		return nil, err
+	}
 	for i, r := range rows {
 		first, place, err := c.q.openComment(ctx, c.owner, c.id, firstOf(r))
 		if err != nil {
@@ -422,14 +431,15 @@ func (c *commented) set(ctx context.Context, said document.Comment, place *docum
 			return document.Comment{}, err
 		}
 	}
-	at, err := c.q.SetComment(ctx, db.SetCommentParams{
+	row, err := c.q.SetComment(ctx, db.SetCommentParams{
 		ID: id, KeyVersion: sealed.version, BodySealed: sealed.body, Place: sealed.place, Edited: edited, Deleted: said.Deleted,
 	})
 	if err != nil {
 		return document.Comment{}, pgxerr.Classify(err, "change the comment", document.ErrUnknownComment, nil)
 	}
+	said.Outside = row.Outside
 	if edited {
-		said.EditedAt = &at.Time
+		said.EditedAt = &row.EditedAt.Time
 	}
 	return said, nil
 }
@@ -476,7 +486,7 @@ func (s *Store) Comment(ctx context.Context, on document.CommentsOn, author stri
 		} else {
 			arg.CopyID = c.id
 		}
-		at, err := c.q.InsertComment(ctx, arg)
+		row, err := c.q.InsertComment(ctx, arg)
 		if err != nil {
 			return pgxerr.Classify(err, "comment", nil, nil)
 		}
@@ -498,8 +508,8 @@ func (s *Store) Comment(ctx context.Context, on document.CommentsOn, author stri
 			who.Name, who.Bot = on.BotName, true
 		}
 		out = document.Comment{
-			ID: uuidString(id), Thread: uuidString(thread), Author: author, Name: who.Name, Bot: who.Bot, On: on, Body: d.Body, At: at.Time,
-			Unreached: told.unreached,
+			ID: uuidString(id), Thread: uuidString(thread), Author: author, Name: who.Name, Bot: who.Bot, On: on, Body: d.Body, At: row.CreatedAt.Time,
+			Unreached: told.unreached, Outside: row.Outside,
 		}
 		return nil
 	})
@@ -596,13 +606,14 @@ func (s *Store) DeleteComment(ctx context.Context, on document.CommentsOn, who, 
 			return pgxerr.Classify(err, "count the comments", nil, nil)
 		}
 		gone := said.ID
+		also := []pgtype.UUID{}
 		switch {
 		case said.ID == said.Thread && n > 1:
 			said.Body, said.Deleted = "", true
 			if _, err := c.set(ctx, said, place, unedited); err != nil {
 				return err
 			}
-			if err := takeBackNotices(ctx, c.q, mustID(said.ID), nil); err != nil {
+			if err := c.takeBack(ctx, mustID(said.ID)); err != nil {
 				return err
 			}
 			return c.moved(ctx)
@@ -615,7 +626,11 @@ func (s *Store) DeleteComment(ctx context.Context, on document.CommentsOn, who, 
 				// The last thing said is deleted, which ends the
 				// conversation: its reply goes with its first comment.
 				gone = first.ID
+				also = append(also, mustID(first.ID))
 			}
+		}
+		if err := c.takeBack(ctx, append(also, mustID(said.ID))...); err != nil {
+			return err
 		}
 		if err := c.q.DeleteComment(ctx, mustID(gone)); err != nil {
 			return pgxerr.Classify(err, "delete the comment", nil, nil)

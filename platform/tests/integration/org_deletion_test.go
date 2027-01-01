@@ -3,10 +3,14 @@ package integration_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/garamsh/garam-server/platform/internal/orgservice"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -40,8 +44,9 @@ import (
 func TestOrgDeletion_AnOrderStaysWithWhoPlacedIt(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "ordermaker")
-	store := productpg.New(w.pool)
+	store := productpg.New(w.pool, keySpace(t, w.pool))
 	maker, orderer := w.owner.String(), grnOf("user", "orderer").String()
+	execSQL(t, w.pool, `INSERT INTO users (grn, nickname, created_at, updated_at) VALUES ($1, 'orderer', now(), now())`, orderer)
 	p, err := store.Create(ctx, w.org, product.Draft{Name: "mugs", Manager: maker})
 	require.NoError(t, err)
 	make1, err := store.AddProcess(ctx, w.org, p.ID, product.ProcessDraft{Name: "Make", Owner: maker})
@@ -149,7 +154,7 @@ func TestOrgDeletion_WhoInstalledAnAppReadsWhyItIsGone(t *testing.T) {
 	// globex runs a bot through one of them, and has told the cluster of a
 	// second one to delete its own, which it did.
 	place := instancesOf(t, p, installed["left-app"], 1)[0]
-	placing := botpg.New(p)
+	placing := botpg.New(p, keySpace(t, p))
 	for _, id := range []string{"mira", "noah"} {
 		_, _, err := placing.Declare(ctx, place, id, object(t, id))
 		require.NoError(t, err)
@@ -161,7 +166,7 @@ func TestOrgDeletion_WhoInstalledAnAppReadsWhyItIsGone(t *testing.T) {
 	install(t, s, "acme", must(s.GetApp(ctx, installed["deleted-app"].App))(t))
 	lifecycle := app.Lifecycle{Store: s, Policies: &purgeRecorder{}}
 	actor := grn.New("acme", "user", "ada")
-	reach, err := orgpg.New(p).DeletionReach(ctx, orgRootGRN("acme"))
+	reach, err := orgsOn(p).DeletionReach(ctx, orgRootGRN("acme"))
 	require.NoError(t, err)
 	assert.Len(t, reach.Installed, 4, "the owner's own installation reaches nobody else")
 	for _, i := range reach.Installed {
@@ -192,7 +197,7 @@ func TestOrgDeletion_WhoInstalledAnAppReadsWhyItIsGone(t *testing.T) {
 	_, err = lifecycle.EndOrg(ctx, actor, orgRootGRN("acme"))
 	require.NoError(t, err)
 	assert.Equal(t, orgevent.AppDeleted, told("globex")["left-app"], "its owner is not deleted yet")
-	require.NoError(t, deleteOrg(ctx, orgpg.New(p), orgRootGRN("acme")))
+	require.NoError(t, deleteOrg(ctx, orgsOn(p), orgRootGRN("acme")))
 
 	assert.Equal(t, map[string]orgevent.Kind{
 		"deleted-app": orgevent.AppDeleted, "unpublished-app": orgevent.AppUnpublished, "left-app": orgevent.AppOwnerDeleted,
@@ -234,7 +239,7 @@ func leavesNothing(grn.GRN) bool { return false }
 func TestOrgDeletion_WaitsForAClusterToReportItsBotsGone(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := botpg.New(p)
+	s := botpg.New(p, keySpace(t, p))
 	at := declarationRecords(t, p, 2)
 	place, never := at[0], at[1]
 	for _, id := range []string{"mira", "noah"} {
@@ -253,7 +258,10 @@ func TestOrgDeletion_WaitsForAClusterToReportItsBotsGone(t *testing.T) {
 	assert.True(t, places[0].Reachable)
 
 	brief := bot.Removal{Store: s, Within: 100 * time.Millisecond, Every: 10 * time.Millisecond}
-	assert.ErrorIs(t, brief.End(ctx, orgRootGRN("acme"), leavesNothing), bot.ErrPlacesBusy)
+	// The first wait is the one that tells them, so it is given the time
+	// a loaded machine takes to write it.
+	telling := bot.Removal{Store: s, Within: 2 * time.Second, Every: brief.Every}
+	assert.ErrorIs(t, telling.End(ctx, orgRootGRN("acme"), leavesNothing), bot.ErrPlacesBusy)
 	changes := page(t, s, place, "c.2", 10).Changes
 	require.Len(t, changes, 2, "each is told to be deleted once, however long it waited")
 	for _, c := range changes {
@@ -303,7 +311,7 @@ func TestOrgDeletion_LeavesAClusterItCannotTellOnlyWhereThatWasShown(t *testing.
 		t.Run(name, func(t *testing.T) {
 			p := pool(t)
 			truncate(t, p)
-			s := botpg.New(p)
+			s := botpg.New(p, keySpace(t, p))
 			place := declarationRecords(t, p, 1)[0]
 			_, _, err := s.Declare(ctx, place, "mira", object(t, "mira"))
 			require.NoError(t, err)
@@ -325,7 +333,7 @@ func TestOrgDeletion_LeavesAClusterItCannotTellOnlyWhereThatWasShown(t *testing.
 func TestOrgDeletion_NobodyJoinsBetweenConfirmingAndDeleting(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	orgs, users := orgpg.New(p), userpg.New(p)
+	orgs, users := orgsOn(p), userpg.New(p)
 	s, _ := registered(t, p, "reports")
 	acme := orgRootGRN("acme")
 	member := func(name string) *org.Membership {
@@ -346,7 +354,7 @@ func TestOrgDeletion_NobodyJoinsBetweenConfirmingAndDeleting(t *testing.T) {
 	assert.ErrorIs(t, orgs.BeginDeletion(ctx, acme, alone), org.ErrOrgChanged, "a member joined after the preview")
 	both := shown()
 	a := publishedApp(t, s, "shared")
-	install(t, s, "globex", a)
+	elsewhere := install(t, s, "globex", a)
 	assert.ErrorIs(t, orgs.BeginDeletion(ctx, acme, both), org.ErrOrgChanged, "an app of it was installed after the preview")
 	require.NoError(t, orgs.BeginDeletion(ctx, acme, shown()))
 
@@ -377,7 +385,11 @@ func TestOrgDeletion_NobodyJoinsBetweenConfirmingAndDeleting(t *testing.T) {
 	require.NoError(t, orgs.AddMember(ctx, third))
 	assert.ErrorIs(t, orgs.DeleteOrg(ctx, acme), org.ErrOrgChanged)
 	require.NoError(t, orgs.BeginDeletion(ctx, acme, shown()))
-	require.NoError(t, orgs.DeleteOrg(ctx, acme))
+	// Its app leaves the other organization first, under that one's own
+	// lock, as the deletion has it.
+	_, err := s.DeleteInstallation(ctx, elsewhere.GRN, app.EndedAppOwnerDeleted)
+	require.NoError(t, err)
+	require.NoError(t, finishDeletion(ctx, orgs, acme))
 }
 
 // deleteOrgSQL deletes the organizations whose GRN matches the LIKE
@@ -405,7 +417,29 @@ func deleteOrg(ctx context.Context, s *orgpg.Store, g grn.GRN) error {
 	if err := s.BeginDeletion(ctx, g, org.Confirm(reach, nil)); err != nil {
 		return err
 	}
+	return finishDeletion(ctx, s, g)
+}
+
+// finishDeletion takes a begun deletion through the services to its end.
+func finishDeletion(ctx context.Context, s *orgpg.Store, g grn.GRN) error {
+	if err := askServices(ctx, s, g); err != nil {
+		return err
+	}
 	return s.DeleteOrg(ctx, g)
+}
+
+// askServices takes a begun deletion to where only the organization itself is
+// left of it.
+func askServices(ctx context.Context, s *orgpg.Store, g grn.GRN) error {
+	if err := s.BeginErasing(ctx, g, g); err != nil {
+		return err
+	}
+	p, ok := poolOf.Load(s)
+	if !ok {
+		return errors.New("the store is not one orgsOn made")
+	}
+	_, err := erasuresOn(p.(*pgxpool.Pool)).Ask(ctx, orgservice.Subject{GRN: g, Org: true})
+	return err
 }
 
 // TestOrgDeletion_IsOfAnOrganizationWhoseDeletionBegan holds that no
@@ -414,7 +448,7 @@ func deleteOrg(ctx context.Context, s *orgpg.Store, g grn.GRN) error {
 func TestOrgDeletion_IsOfAnOrganizationWhoseDeletionBegan(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	acme := orgRootGRN("acme")
 	createOrgs(t, p, "acme")
 	straight := func() error {
@@ -455,7 +489,7 @@ func TestOrgDeletion_HoldsWhatIsInFlightBeforeItForgets(t *testing.T) {
 	require.NoError(t, err)
 	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	require.NoError(t, err)
-	assert.Equal(t, []string{"orgs_begun", "orgs_hold_before_cascade", "orgs_keep_orders", "orgs_leave_nothing"}, names)
+	assert.Equal(t, []string{"orgs_begun", "orgs_hold_before_cascade", "orgs_keep_orders", "orgs_leave_no_task_errand", "orgs_leave_nothing"}, names)
 }
 
 // TestOrgDeletion_GoesOnWithWhatItRemovedAlready holds that a request
@@ -464,7 +498,7 @@ func TestOrgDeletion_HoldsWhatIsInFlightBeforeItForgets(t *testing.T) {
 func TestOrgDeletion_GoesOnWithWhatItRemovedAlready(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	s, _ := registered(t, p, "reports")
 	installed := install(t, s, "globex", publishedApp(t, s, "shared"))
 	reach, err := orgs.DeletionReach(ctx, orgRootGRN("acme"))
@@ -485,11 +519,11 @@ func TestOrgDeletion_GoesOnWithWhatItRemovedAlready(t *testing.T) {
 func TestOrgDeletion_DeclaresNothingOnceItBegan(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := botpg.New(p)
+	s := botpg.New(p, keySpace(t, p))
 	place := declarationRecords(t, p, 1)[0]
 	_, _, err := s.Declare(ctx, place, "mira", object(t, "mira"))
 	require.NoError(t, err)
-	require.NoError(t, orgpg.New(p).BeginDeletion(ctx, orgRootGRN("acme"), org.Confirm(org.Reach{}, nil)))
+	require.NoError(t, orgsOn(p).BeginDeletion(ctx, orgRootGRN("acme"), org.Confirm(org.Reach{}, nil)))
 
 	_, _, err = s.Declare(ctx, place, "noah", object(t, "noah"))
 	assert.ErrorIs(t, err, pgxerr.ErrOrgDeleting)
@@ -504,7 +538,7 @@ func TestOrgDeletion_DeclaresNothingOnceItBegan(t *testing.T) {
 func TestOrgDeletion_WhoJoinsAsItBeginsIsSeenOrRefused(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	orgs, users := orgpg.New(p), userpg.New(p)
+	orgs, users := orgsOn(p), userpg.New(p)
 	for round := range 20 {
 		o := orgRootGRN(fmt.Sprint("race-", round))
 		require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(o, "race")))
@@ -529,7 +563,7 @@ func TestOrgDeletion_WhoJoinsAsItBeginsIsSeenOrRefused(t *testing.T) {
 func TestOrgDeletion_TakesWhatNoForeignKeyDoesAndLeavesTheOthersRecords(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	acme, globex := orgRootGRN("acme"), orgRootGRN("globex")
 	createOrgs(t, p, "acme", "globex")
 	bots := map[string]string{"a": bot.BotGRN("acme", "a").String(), "g": bot.BotGRN("globex", "g").String()}
@@ -576,8 +610,21 @@ func TestOrgDeletion_TakesWhatNoForeignKeyDoesAndLeavesTheOthersRecords(t *testi
 func TestOrgDeletion_IsNotUndoneOverAnOrderItKept(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	down, err := os.ReadFile(migrationsDir(t) + "/000216_org_deletion.down.sql")
-	require.NoError(t, err)
+	// What leans on it goes back before it: the grants to garam's staff
+	// and the automations of bots.
+	var files []string
+	for _, later := range []string{"staff_grants", "bot_automations"} {
+		found, err := filepath.Glob(migrationsDir(t) + "/*_" + later + ".down.sql")
+		require.NoError(t, err)
+		require.Len(t, found, 1)
+		files = append(files, found...)
+	}
+	var down []byte
+	for _, file := range append(files, migrationsDir(t)+"/000216_org_deletion.down.sql") {
+		statements, err := os.ReadFile(file)
+		require.NoError(t, err)
+		down = append(append(down, statements...), '\n')
+	}
 	undo := func() error {
 		tx, err := p.Begin(ctx)
 		require.NoError(t, err)

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/agentemail"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
@@ -242,6 +243,11 @@ func (s *Server) DeletePersonalBot(
 	if err == nil {
 		err = botrecord.CheckPC(pc)
 	}
+	if err == nil && params.DeleteEmail != nil && *params.DeleteEmail {
+		// Deleting the bot and keeping the email it was asked to delete
+		// would be the worse answer.
+		err = agentemail.ErrKeepsEmail
+	}
 	if err == nil {
 		err = s.botRecords.DeletePersonal(r.Context(), u.GRN, g, pc)
 	}
@@ -284,14 +290,15 @@ func (s *Server) switchPersonalBot(w http.ResponseWriter, r *http.Request, slug 
 
 // orgBotOn reads the organization's bot the path names, declared on a
 // cluster by a live declaration or registered with it and not ended,
-// and enforces action on it for the signed-in member. Any other
+// and enforces action on it for the member by reads. Any other
 // identifier is botrecord.ErrBotNotFound, read only once the caller is
 // a member, so a stranger learns nothing of which bots exist.
-func (s *Server) orgBotOn(r *http.Request, orgSlug apigen.Org, slug apigen.BotSlug, action string) (grn.GRN, error) {
+func (s *Server) orgBotOn(r *http.Request, by asker, orgSlug apigen.Org, slug apigen.BotSlug, action string) (grn.GRN, error) {
 	if s.botRecords == nil || s.botPlaces == nil || s.registrations == nil {
 		return grn.GRN{}, errorx.New(errorx.KindUnavailable, "bot records are not configured")
 	}
-	u, err := s.currentUser(r)
+	g := bot.BotGRN(orgSlug, slug)
+	u, err := by(r, g)
 	if err != nil {
 		return grn.GRN{}, err
 	}
@@ -300,7 +307,6 @@ func (s *Server) orgBotOn(r *http.Request, orgSlug apigen.Org, slug apigen.BotSl
 	if err != nil {
 		return grn.GRN{}, err
 	}
-	g := bot.BotGRN(orgSlug, slug)
 	if err := g.Validate(); err != nil {
 		return grn.GRN{}, botrecord.ErrBotNotFound
 	}
@@ -348,7 +354,7 @@ func botSwitchToAPI(sw botrecord.Switch) apigen.BotSwitch {
 
 // GetBotSwitch answers whether an organization's bot is switched off.
 func (s *Server) GetBotSwitch(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.BotSlug) {
-	g, err := s.orgBotOn(r, orgSlug, slug, org.ActionBotRegister)
+	g, err := s.orgBotOn(r, s.reader, orgSlug, slug, org.ActionBotRegister)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -373,7 +379,7 @@ func (s *Server) SwitchOnBot(w http.ResponseWriter, r *http.Request, orgSlug api
 }
 
 func (s *Server) switchOrgBot(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.BotSlug, off bool) {
-	g, err := s.orgBotOn(r, orgSlug, slug, org.ActionBotRegister)
+	g, err := s.orgBotOn(r, s.manager, orgSlug, slug, org.ActionBotRegister)
 	if err != nil {
 		writeError(w, err)
 		return

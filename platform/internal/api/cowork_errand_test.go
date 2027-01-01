@@ -10,6 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/garamsh/garam-server/platform/internal/task"
+	rules "github.com/garamsh/garam/lib/task"
+
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -387,6 +390,26 @@ func (e errandFixture) body(write, id string) string {
 	return strings.NewReplacer("{page}", id, "{last}", e.store.last(e.page).ID).Replace(write)
 }
 
+// A run's token and a delegated one reach nothing of Cowork while it is
+// off, and a run still says its own word (garam ADR-0475 decision 16).
+func TestOrgService_ARunsTokenAndADelegatedOneAreShutWithCoworkOff(t *testing.T) {
+	e := newErrandFixture(t)
+	read := e.at("/cowork/pages/{page}", e.page)
+	require.Equal(t, http.StatusOK, e.ask(t, "GET", read).Code)
+	off := &switchStub{}
+	off.off.Store(true)
+	e.f.server.WithServices(off)
+	for _, route := range errandReads {
+		refused(t, e.ask(t, "GET", e.at(route, e.page)), http.StatusForbidden, "service.off")
+	}
+	for route, write := range errandWrites {
+		rec := e.send(t, "POST", e.at(route, e.page), e.body(write, e.page), e.token, e.proving)
+		refused(t, rec, http.StatusForbidden, "service.off")
+	}
+	refused(t, e.delegatedRead.post(t, e.issue(t), e.proving), http.StatusForbidden, "service.off")
+	assert.Less(t, e.ask(t, "POST", "/me/errands/"+e.errand+"/keep").Code, 300)
+}
+
 // TestErrandToken_ReachesItsListAndNoOtherRoute asks every route the
 // API has with a run's token. One that is added later is refused, or
 // this fails: a route the token does not reach answers as it does with
@@ -510,4 +533,49 @@ func TestErrand_AnOwnerWhoReadsThePageNoMoreTakesItBack(t *testing.T) {
 func problemDetail(t *testing.T, rec *httptest.ResponseRecorder) string {
 	t.Helper()
 	return *decodeBody[apigen.Error](t, rec).Detail
+}
+
+// oneTaskErrand is a task store of one moved organization whose one
+// errand waits for the PC.
+type oneTaskErrand struct {
+	task.Repository
+	held task.OwnErrand
+}
+
+func (s oneTaskErrand) Open(_ context.Context, org grn.GRN) error {
+	if org == s.held.Org {
+		return nil
+	}
+	return task.ErrNotFound
+}
+
+func (s oneTaskErrand) ErrandsOfPC(context.Context, string, string, string) ([]task.OwnErrand, error) {
+	return []task.OwnErrand{s.held}, nil
+}
+
+// TestMyErrands_AreListedTheLongestWaitingFirst holds the order across
+// the errands of pages and of tasks.
+func TestMyErrands_AreListedTheLongestWaitingFirst(t *testing.T) {
+	e := newErrandFixture(t)
+	member, elsewhere := userGRNOf("member-sub"), orgGRNOf("elsewhere")
+	require.NoError(t, e.f.orgs.AddMember(testCtx(t), org.NewMembership(elsewhere, member, org.RoleMember)))
+	e.f.allowed[permission{member, org.ActionTaskRead}] = true
+	page := e.store.errands[e.page]
+	page.Since = time.Date(2027, 1, 2, 0, 0, 0, 0, time.UTC)
+	of := task.OwnErrand{Org: elsewhere, Task: uuid.NewString()}
+	of.ID, of.State = uuid.NewString(), rules.ErrandWaiting
+	list := func(since time.Time) []string {
+		of.Since = since
+		e.f.server.WithTasks(oneTaskErrand{held: of})
+		rec := e.f.do(t, "GET", "/me/errands?pc=desk-0123456789abcdef", "", e.f.member)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		ids := []string{}
+		for _, one := range decodeBody[apigen.MyErrandList](t, rec).Errands {
+			ids = append(ids, one.Id)
+		}
+		return ids
+	}
+
+	assert.Equal(t, []string{e.errand, of.ID}, list(page.Since.Add(time.Hour)), "the page's has waited longer")
+	assert.Equal(t, []string{of.ID, e.errand}, list(page.Since.Add(-time.Hour)), "the task's has")
 }

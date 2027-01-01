@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam-server/platform/internal/api"
+	"github.com/garamsh/garam-server/platform/internal/automation"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
@@ -25,6 +26,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/presence"
 	"github.com/garamsh/garam-server/platform/internal/product"
 	"github.com/garamsh/garam-server/platform/internal/spectest"
+	"github.com/garamsh/garam-server/platform/internal/staffaccess"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	"github.com/garamsh/garam-server/platform/internal/webhook"
 	garamapi "github.com/garamsh/garam/api"
@@ -50,6 +52,8 @@ func TestDelegatedToken_NoOperationServesOneItsScopeDoesNotName(t *testing.T) {
 
 	// The one operation that reads its body before it asks who calls.
 	bodies := map[string]string{"setOperatorControlEndpoint": `{"url":"https://control.example"}`}
+	// An owner does these in a browser alone.
+	inPerson := []string{"prepareOrgExport", "downloadOrgExport", "allowStaffAccess", "changeStaffAccess"}
 	taken := 0
 	unbuilt := unbuiltOperations(t)
 	for _, op := range spectest.Operations(t, garamapi.OpenAPI, map[string]string{
@@ -64,6 +68,8 @@ func TestDelegatedToken_NoOperationServesOneItsScopeDoesNotName(t *testing.T) {
 		}
 		rec := d.sendWith(t, op.Method, op.Path, body, d.issueFor(t, d.bot, scopeOfNoRoute), d.proving, op.Header)
 		switch {
+		case slices.Contains(inPerson, op.ID):
+			assert.Equal(t, http.StatusForbidden, rec.Code, "%s takes no bearer at all", op.ID)
 		case rec.Code == http.StatusUnauthorized:
 		case rec.Code == http.StatusForbidden && refusedForScope(rec.Body.Bytes()):
 			taken++
@@ -90,7 +96,9 @@ func (f *fixture) withEveryStore() {
 		WithWebhooks(api.Webhooks{Store: struct{ webhook.Store }{}}).
 		WithConnections(connection.NewService(newMemConnections(), connection.Config{})).
 		WithPlugins(botplugin.NewService(memPluginReferences{}, anyOrganization(onePluginRegistry{}), botplugin.Config{})).
-		WithAccounts(&fakeAccounts{f: f}).WithSkills(&madeSkills{})
+		WithAccounts(&fakeAccounts{f: f}).WithSkills(&madeSkills{}).
+		WithBotRuns(&heldRuns{}).WithStaffGrants(struct{ staffaccess.Grants }{}).
+		WithAutomations(struct{ automation.Store }{})
 }
 
 // refusedForScope says whether body is the refusal of a token whose

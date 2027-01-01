@@ -32,7 +32,9 @@ export async function TermsLine({ place }: { place: "menu" | "top" }) {
     day: "numeric",
     timeZone: "Asia/Seoul",
   }).format(startsAt(date));
-  const path = locale === "ko" ? "/ko/upcoming" : "/upcoming";
+  // The dated address: `/upcoming` is the next text to take effect, and
+  // another one comes before this one.
+  const path = locale === "ko" ? `/ko/${date}` : `/${date}`;
   return (
     <TermsNotice
       // A new notice stands, closed or not.

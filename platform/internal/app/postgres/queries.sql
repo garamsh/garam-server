@@ -111,11 +111,6 @@ FOR NO KEY UPDATE OF n;
 -- name: CountInstances :one
 SELECT count(*)::bigint FROM instances WHERE installation_grn = $1;
 
--- name: LockOrgInstances :exec
--- The bot domain's LockOrgPages, taken before a row of the
--- organization's instances is written or held.
-SELECT pg_advisory_xact_lock(hashtextextended(@org_grn::text, 0));
-
 -- name: CreateInstance :one
 INSERT INTO instances (grn, org_grn, installation_grn, created_by, created_at, name, description, kind)
 VALUES (sqlc.arg('grn'), sqlc.arg('org_grn'), sqlc.arg('installation_grn'),
@@ -144,15 +139,6 @@ SET name        = COALESCE(sqlc.narg('name'), name),
     kind        = COALESCE(sqlc.narg('kind'), kind)
 WHERE grn = sqlc.arg('grn')
 RETURNING *;
-
--- name: LockInstancePages :exec
--- LockPages in internal/org for the organization of an instance or an
--- installation: what is shared with the bots declared on an instance
--- goes with it, under this lock.
-SELECT pg_advisory_xact_lock(hashtextextended(o.org_grn, 0)) FROM (
-    SELECT i.org_grn FROM instances i WHERE i.grn = @grn::text AND i.org_grn IS NOT NULL
-    UNION SELECT n.org_grn FROM installations n WHERE n.grn = @grn::text AND n.org_grn IS NOT NULL
-) o;
 
 -- name: DeleteInstance :execrows
 DELETE FROM instances WHERE grn = $1;
@@ -183,6 +169,13 @@ RETURNING expires_at;
 -- name: SpendRegistrationToken :one
 DELETE FROM instance_registration_tokens WHERE token_hash = $1
 RETURNING instance_grn, expires_at > now() AS live;
+
+-- name: RegistrationTokenLive :one
+SELECT EXISTS (
+    SELECT 1 FROM instance_registration_tokens
+    WHERE instance_grn = sqlc.arg('instance_grn') AND token_hash = sqlc.arg('token_hash')
+      AND expires_at > now()
+);
 
 -- name: RevokeAllInstanceKeys :exec
 UPDATE instance_keys SET revoked_at = now() WHERE instance_grn = $1 AND revoked_at IS NULL;

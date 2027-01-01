@@ -19,6 +19,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/livechannel"
 	"github.com/garamsh/garam-server/platform/internal/mail"
 	"github.com/garamsh/garam-server/platform/internal/operator"
+	"github.com/garamsh/garam-server/platform/internal/orgexport"
 	"github.com/garamsh/garam-server/platform/internal/photo"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/product"
@@ -153,6 +154,8 @@ func problemOf(w http.ResponseWriter, err error) apigen.Error {
 	status := wire.StatusOf(errorx.KindOf(err))
 	var size *document.FileSizeError
 	switch {
+	case errors.Is(err, errTasksLeft):
+		status = http.StatusGone
 	case errors.Is(err, errBodyTooLarge):
 		status = http.StatusRequestEntityTooLarge
 	case errors.Is(err, product.ErrFileSize), errors.As(err, &size), errors.Is(err, photo.ErrTooLarge):
@@ -173,6 +176,10 @@ func problemOf(w http.ResponseWriter, err error) apigen.Error {
 	var retry *document.RetryError
 	if errors.As(err, &retry) {
 		w.Header().Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(retry.After.Seconds())))))
+	}
+	var begun *orgexport.LimitError
+	if errors.As(err, &begun) {
+		w.Header().Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(begun.After.Seconds())))))
 	}
 	// What a client reads is never the chain's own text unless this
 	// project wrote every part of it (wire.MessageOf): a driver error
@@ -195,8 +202,10 @@ func problemOf(w http.ResponseWriter, err error) apigen.Error {
 		Kind:   errorx.KindOf(err).String(),
 	}
 	if pather, ok := w.(requestPather); ok {
-		instance := pather.RequestPath()
-		body.Instance = &instance
+		// Empty is a writer around one that knows none.
+		if instance := pather.RequestPath(); instance != "" {
+			body.Instance = &instance
+		}
 	}
 	// Whatever the body withheld reaches the request log instead, at
 	// every status rather than above 500 alone: below it the kind's
@@ -211,8 +220,8 @@ func problemOf(w http.ResponseWriter, err error) apigen.Error {
 	// (garam root ADR-0343). A mail the mail service refused is told
 	// from garam down by its own code too, since no invitation stands
 	// after it (ADR-0359), and a store of files that does not answer from
-	// the rest of the Cowork being down by its own (ADR-0385). No other
-	// 503 is built with a reason, and these five name no other.
+	// the rest of the Cowork being down by its own (ADR-0385). No other 503 is built with a
+	// reason, and these six name no other.
 	reason, ok := errorx.ReasonOf(err)
 	notApplied := status == http.StatusServiceUnavailable &&
 		(reason.Code == policyfeed.ReasonChangeNotApplied ||

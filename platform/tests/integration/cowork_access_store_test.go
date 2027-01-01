@@ -12,7 +12,6 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/document"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -278,7 +277,7 @@ func (f *accessFeed) leaves(who string) {
 	f.t.Helper()
 	g, err := grn.Parse(who)
 	require.NoError(f.t, err)
-	require.NoError(f.t, orgpg.New(f.pool).RemoveMember(context.Background(), f.org, g, ""))
+	require.NoError(f.t, orgsOn(f.pool).RemoveMember(context.Background(), f.org, g, ""))
 }
 
 // lists is who the list of a page gives which role, as "<name> <role>".

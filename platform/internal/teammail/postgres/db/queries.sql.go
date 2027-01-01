@@ -45,7 +45,7 @@ func (q *Queries) CountWaiting(ctx context.Context, arg CountWaitingParams) (Cou
 }
 
 const getAnswer = `-- name: GetAnswer :one
-SELECT m.id, m.org_grn, m.team_grn, m.team_name, m.direction, m.writer_grn, m.writer_person_name, m.writer_bot_name, m.writer_owner, m.by_garam, m.for_grn, m.in_reply_to, m.created_at, m.received, m.via_grn, m.via_contact, m.via_receives, m.via_owner, m.holder_grn, m.holder_person_name, m.holder_bot_name, m.held_at, m.answered_at, m.taken_at, m.writer_seat, m.via_bot, m.holder_bot, b.body, b.body_sealed, b.key_version FROM team_mail_read m JOIN team_mail b ON b.id = m.id
+SELECT m.id, m.org_grn, m.team_grn, m.team_name, m.direction, m.writer_grn, m.writer_person_name, m.writer_bot_name, m.writer_owner, m.by_garam, m.for_grn, m.in_reply_to, m.created_at, m.received, m.via_grn, m.via_contact, m.via_receives, m.via_owner, m.holder_grn, m.holder_person_name, m.holder_bot_name, m.held_at, m.answered_at, m.taken_at, m.writer_seat, m.via_bot, m.holder_bot, b.body, b.body_sealed, b.key_version, coalesce(b.outside, true)::boolean AS outside FROM team_mail_read m JOIN team_mail b ON b.id = m.id
 WHERE m.id = $1 AND m.direction = 'out'
 `
 
@@ -54,6 +54,7 @@ type GetAnswerRow struct {
 	Body         string
 	BodySealed   []byte
 	KeyVersion   int32
+	Outside      bool
 }
 
 func (q *Queries) GetAnswer(ctx context.Context, id string) (GetAnswerRow, error) {
@@ -90,12 +91,13 @@ func (q *Queries) GetAnswer(ctx context.Context, id string) (GetAnswerRow, error
 		&i.Body,
 		&i.BodySealed,
 		&i.KeyVersion,
+		&i.Outside,
 	)
 	return i, err
 }
 
 const getPiece = `-- name: GetPiece :one
-SELECT m.id, m.org_grn, m.team_grn, m.team_name, m.direction, m.writer_grn, m.writer_person_name, m.writer_bot_name, m.writer_owner, m.by_garam, m.for_grn, m.in_reply_to, m.created_at, m.received, m.via_grn, m.via_contact, m.via_receives, m.via_owner, m.holder_grn, m.holder_person_name, m.holder_bot_name, m.held_at, m.answered_at, m.taken_at, m.writer_seat, m.via_bot, m.holder_bot, b.body, b.body_sealed, b.key_version FROM team_mail_read m JOIN team_mail b ON b.id = m.id
+SELECT m.id, m.org_grn, m.team_grn, m.team_name, m.direction, m.writer_grn, m.writer_person_name, m.writer_bot_name, m.writer_owner, m.by_garam, m.for_grn, m.in_reply_to, m.created_at, m.received, m.via_grn, m.via_contact, m.via_receives, m.via_owner, m.holder_grn, m.holder_person_name, m.holder_bot_name, m.held_at, m.answered_at, m.taken_at, m.writer_seat, m.via_bot, m.holder_bot, b.body, b.body_sealed, b.key_version, coalesce(b.outside, true)::boolean AS outside FROM team_mail_read m JOIN team_mail b ON b.id = m.id
 WHERE m.id = $1 AND m.org_grn = $2 AND m.direction = 'in'
 `
 
@@ -109,6 +111,7 @@ type GetPieceRow struct {
 	Body         string
 	BodySealed   []byte
 	KeyVersion   int32
+	Outside      bool
 }
 
 func (q *Queries) GetPiece(ctx context.Context, arg GetPieceParams) (GetPieceRow, error) {
@@ -145,6 +148,7 @@ func (q *Queries) GetPiece(ctx context.Context, arg GetPieceParams) (GetPieceRow
 		&i.Body,
 		&i.BodySealed,
 		&i.KeyVersion,
+		&i.Outside,
 	)
 	return i, err
 }
@@ -290,7 +294,7 @@ func (q *Queries) ListAdmins(ctx context.Context, orgGrn string) ([]string, erro
 }
 
 const listAnswersWaiting = `-- name: ListAnswersWaiting :many
-SELECT m.id, m.org_grn, m.team_grn, m.team_name, m.direction, m.writer_grn, m.writer_person_name, m.writer_bot_name, m.writer_owner, m.by_garam, m.for_grn, m.in_reply_to, m.created_at, m.received, m.via_grn, m.via_contact, m.via_receives, m.via_owner, m.holder_grn, m.holder_person_name, m.holder_bot_name, m.held_at, m.answered_at, m.taken_at, m.writer_seat, m.via_bot, m.holder_bot, b.body, b.body_sealed, b.key_version FROM team_mail_read m JOIN team_mail b ON b.id = m.id
+SELECT m.id, m.org_grn, m.team_grn, m.team_name, m.direction, m.writer_grn, m.writer_person_name, m.writer_bot_name, m.writer_owner, m.by_garam, m.for_grn, m.in_reply_to, m.created_at, m.received, m.via_grn, m.via_contact, m.via_receives, m.via_owner, m.holder_grn, m.holder_person_name, m.holder_bot_name, m.held_at, m.answered_at, m.taken_at, m.writer_seat, m.via_bot, m.holder_bot, b.body, b.body_sealed, b.key_version, coalesce(b.outside, true)::boolean AS outside FROM team_mail_read m JOIN team_mail b ON b.id = m.id
 WHERE m.id IN (
     SELECT o.id FROM team_mail o
     WHERE o.for_grn = $1::text AND o.direction = 'out' AND o.org_grn = $2 AND o.taken_at IS NULL
@@ -313,6 +317,7 @@ type ListAnswersWaitingRow struct {
 	Body         string
 	BodySealed   []byte
 	KeyVersion   int32
+	Outside      bool
 }
 
 func (q *Queries) ListAnswersWaiting(ctx context.Context, arg ListAnswersWaitingParams) ([]ListAnswersWaitingRow, error) {
@@ -361,6 +366,7 @@ func (q *Queries) ListAnswersWaiting(ctx context.Context, arg ListAnswersWaiting
 			&i.Body,
 			&i.BodySealed,
 			&i.KeyVersion,
+			&i.Outside,
 		); err != nil {
 			return nil, err
 		}
@@ -373,7 +379,7 @@ func (q *Queries) ListAnswersWaiting(ctx context.Context, arg ListAnswersWaiting
 }
 
 const listBodies = `-- name: ListBodies :many
-SELECT id, body, body_sealed, key_version FROM team_mail WHERE org_grn = $1 AND id = ANY($2::text[])
+SELECT id, body, body_sealed, key_version, coalesce(outside, true)::boolean AS outside FROM team_mail WHERE org_grn = $1 AND id = ANY($2::text[])
 `
 
 type ListBodiesParams struct {
@@ -386,6 +392,7 @@ type ListBodiesRow struct {
 	Body       string
 	BodySealed []byte
 	KeyVersion int32
+	Outside    bool
 }
 
 func (q *Queries) ListBodies(ctx context.Context, arg ListBodiesParams) ([]ListBodiesRow, error) {
@@ -402,6 +409,7 @@ func (q *Queries) ListBodies(ctx context.Context, arg ListBodiesParams) ([]ListB
 			&i.Body,
 			&i.BodySealed,
 			&i.KeyVersion,
+			&i.Outside,
 		); err != nil {
 			return nil, err
 		}
@@ -463,7 +471,7 @@ func (q *Queries) ListPlaces(ctx context.Context, orgGrn string) ([]ListPlacesRo
 }
 
 const listReplies = `-- name: ListReplies :many
-SELECT m.id, m.org_grn, m.team_grn, m.team_name, m.direction, m.writer_grn, m.writer_person_name, m.writer_bot_name, m.writer_owner, m.by_garam, m.for_grn, m.in_reply_to, m.created_at, m.received, m.via_grn, m.via_contact, m.via_receives, m.via_owner, m.holder_grn, m.holder_person_name, m.holder_bot_name, m.held_at, m.answered_at, m.taken_at, m.writer_seat, m.via_bot, m.holder_bot, b.body, b.body_sealed, b.key_version FROM team_mail_read m JOIN team_mail b ON b.id = m.id
+SELECT m.id, m.org_grn, m.team_grn, m.team_name, m.direction, m.writer_grn, m.writer_person_name, m.writer_bot_name, m.writer_owner, m.by_garam, m.for_grn, m.in_reply_to, m.created_at, m.received, m.via_grn, m.via_contact, m.via_receives, m.via_owner, m.holder_grn, m.holder_person_name, m.holder_bot_name, m.held_at, m.answered_at, m.taken_at, m.writer_seat, m.via_bot, m.holder_bot, b.body, b.body_sealed, b.key_version, coalesce(b.outside, true)::boolean AS outside FROM team_mail_read m JOIN team_mail b ON b.id = m.id
 WHERE m.id IN (
     SELECT o.id FROM team_mail o
     WHERE o.for_grn = $1::text AND o.direction = 'out'
@@ -486,6 +494,7 @@ type ListRepliesRow struct {
 	Body         string
 	BodySealed   []byte
 	KeyVersion   int32
+	Outside      bool
 }
 
 func (q *Queries) ListReplies(ctx context.Context, arg ListRepliesParams) ([]ListRepliesRow, error) {
@@ -533,6 +542,7 @@ func (q *Queries) ListReplies(ctx context.Context, arg ListRepliesParams) ([]Lis
 			&i.Body,
 			&i.BodySealed,
 			&i.KeyVersion,
+			&i.Outside,
 		); err != nil {
 			return nil, err
 		}

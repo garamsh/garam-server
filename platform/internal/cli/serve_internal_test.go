@@ -13,6 +13,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/health"
+	"github.com/garamsh/garam-server/platform/internal/mail/sns"
 	"github.com/garamsh/garam/lib/errorx"
 )
 
@@ -113,7 +114,7 @@ func TestAPIHandler_AnswersAPanicOnARouteTheGeneratedSliceDoesNotReach(t *testin
 	var out lines
 	srv := api.NewServer(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, api.Config{})
 	handler := recordingObservability(&out).apiHandler(srv,
-		http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("events defect") }))
+		map[string]http.Handler{sns.Route: http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("events defect") })})
 
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/mail/sns", nil))

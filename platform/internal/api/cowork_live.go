@@ -91,7 +91,12 @@ func (s *Server) PushCoworkPageLive(w http.ResponseWriter, r *http.Request, orgS
 		writeError(w, err)
 		return
 	}
-	if !tells(c.user) {
+	told, err := s.tellsOf(r, c.user, pushed.Node.Outside)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if !told {
 		writeJSON(w, http.StatusOK, apigen.CoworkPageLivePush{Page: said{}.page(pushed.Node), Revision: pushed.Revision})
 		return
 	}
@@ -181,7 +186,7 @@ func (s *Server) StreamCoworkLive(w http.ResponseWriter, r *http.Request, orgSlu
 			return true
 		}
 		asked = time.Now()
-		return mayRead(id) && s.stillCalls(r, c)
+		return mayRead(id) && s.stillCalls(r, c) && s.requireCowork(r.Context(), c.org) == nil
 	}
 	keepAlive := time.NewTicker(liveKeepAlive)
 	defer keepAlive.Stop()
@@ -212,13 +217,13 @@ func (s *Server) StreamCoworkLive(w http.ResponseWriter, r *http.Request, orgSlu
 			flusher.Flush()
 		case <-recheck.C:
 			asked = time.Now()
-			if !mayRead(id) || !s.stillCalls(r, c) {
+			if !mayRead(id) || !s.stillCalls(r, c) || s.requireCowork(r.Context(), c.org) != nil {
 				return
 			}
 		case <-keepAlive.C:
 			// A stream that is no longer allowed is closed.
 			asked = time.Now()
-			if !mayRead(id) || !s.stillCalls(r, c) {
+			if !mayRead(id) || !s.stillCalls(r, c) || s.requireCowork(r.Context(), c.org) != nil {
 				return
 			}
 			if _, err := io.WriteString(w, keepAliveComment); err != nil {
@@ -236,12 +241,13 @@ func (s *Server) StreamCoworkLive(w http.ResponseWriter, r *http.Request, orgSlu
 // suspension. A delegated token's proof is spent and
 // cannot be asked again, so its three switches are: the bot is on, its
 // owner is not suspended and the device that asked still stands, with
-// the key it proved itself by.
+// the key it proved itself by. The bot's run is read with them.
 func (s *Server) stillCalls(r *http.Request, c *caller) bool {
 	if !c.user.OnBehalfOf.IsZero() {
 		return s.issuer != nil && s.issuer.StillAccepted(r.Context(), identity.Accepted{
 			Owner: c.user.OnBehalfOf, Bot: c.user.GRN, ClientID: c.user.DelegationDevice,
-			SessionID: c.user.DelegationSession, IssuedAt: c.user.DelegationIssuedAt}) == nil
+			SessionID: c.user.DelegationSession, IssuedAt: c.user.DelegationIssuedAt,
+			BotRun: c.user.BotRun}) == nil
 	}
 	again, err := s.actor(r)
 	return err == nil && again.GRN == c.user.GRN

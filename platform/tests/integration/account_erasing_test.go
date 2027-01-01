@@ -84,7 +84,7 @@ func newErasingWorld(t *testing.T) erasingWorld {
 	t.Helper()
 	ctx := context.Background()
 	p := pool(t)
-	w := erasingWorld{p: p, orgs: orgpg.New(p), accounts: accountpg.New(p), acme: grn.Org("acme"),
+	w := erasingWorld{p: p, orgs: orgsOn(p), accounts: accountsOn(p), acme: grn.Org("acme"),
 		ina: grnOf("user", "ina"), ada: grnOf("user", "ada"), bob: grnOf("user", "bob")}
 	for _, who := range []grn.GRN{w.ina, w.ada, w.bob} {
 		require.NoError(t, userpg.New(p).Create(ctx, user.New(who, "The name of "+who.Identifier)))
@@ -118,8 +118,12 @@ func (w erasingWorld) pass(t *testing.T, who grn.GRN) {
 var seededWith = map[string]map[string]string{
 	"audit_credential_events":     {"credential": "'bot_delegation'", "outcome": "'issued'", "subject_grn": "'grn:acme/iam/bot/helper'"},
 	"audit_send_events":           {"decision": "'refused'"},
+	"bot_automations":             {"every": "'hours'", "interval_n": "1", "switched_on": "false", "words": sealedAtOne, "key_version": "1"},
 	"bot_chat_cards":              {"sealed": sealedAtOne, "key_version": "1"},
 	"bot_chat_contexts":           {"bot_grn": "'grn:acme/iam/bot/UUID'"},
+	"bot_chat_turns":              {"message_id": "gen_random_uuid()"},
+	"connection_bots":             {"bot_grn": "'grn:acme/iam/bot/UUID'"},
+	"connection_calls":            {"bot_grn": "'grn:acme/iam/bot/UUID'"},
 	"bot_seats":                   {"grn": "'grn:acme/iam/seat/' || gen_random_uuid()"},
 	"cowork_blobs":                {"file_key": sealedAtOne, "key_version": "1"},
 	"cowork_comments":             {"node_id": "gen_random_uuid()"},
@@ -130,18 +134,24 @@ var seededWith = map[string]map[string]string{
 	"cowork_publications":         {"token": "gen_random_uuid()"},
 	"cowork_shares":               {"copy_id": "gen_random_uuid()"},
 	"cowork_space_keys":           {"org_grn": "NULL"},
+	"email_org_states":            {"digest_key_sealed": sealedAtOne, "key_version": "1"},
 	"device_authorizations":       {"decision": "'approved'", "decided_at": "now()"},
 	"installations":               {"grn": "'grn:acme/iam/installation/UUID'", "app_grn": "'grn:root/iam/app/UUID'", "scope": "'organization'"},
+	"inbox_rows":                  {"kind": "'company'", "of_type": "'company'", "company": "'export_asked'", "of_id": "gen_random_uuid()"},
 	"instances":                   {"grn": "'grn:acme/iam/instance/' || gen_random_uuid()", "installation_grn": "'grn:acme/iam/installation/x'"},
 	"messages":                    {"body": "'x'"},
 	"operation_authorities":       {"operation": "'iam:bot.create'", "body_sha256": "repeat('0', 64)"},
 	"operator_delegations":        {"operator_grn": "'grn:acme/iam/operator/UUID'", "operations": "ARRAY['iam:bot.create']"},
 	"operator_keys":               {"algorithm": "'RS256'"},
 	"operators":                   {"grn": "'grn:acme/iam/operator/' || gen_random_uuid()"},
+	"org_changes":                 {"event": "'member_added'"},
 	"org_deletions":               {"org_grn": "gen_random_uuid()"},
+	"org_marks":                   {"settled_at": "now()"},
+	"org_services":                {"org_grn": "'grn:UUID'", "name": "'cowork'"},
 	"personal_bots":               {"grn": "'grn:root/iam/bot/' || gen_random_uuid()"},
 	"preview_sessions":            {"sandbox": "repeat('0', 32)"},
-	"registered_bots":             {"isolation": "'isolated'", "soul": "'x'", "soul_version": "1"},
+	"registered_bots":             {"grn": "'grn:root/iam/bot/' || gen_random_uuid()", "isolation": "'isolated'", "soul": "'x'", "soul_version": "1"},
+	"service_erasures":            {"service": "'cowork'"},
 	"remote_approvals":            {"approval_id": bytesOf16},
 	"remote_claims":               {"device_id": bytesOf32},
 	"remote_devices":              {"device_id": bytesOf32, "identity_key": bytesOf65, "approval_key": bytesOf65},
@@ -154,17 +164,37 @@ var seededWith = map[string]map[string]string{
 	"remote_list_entries":         {"signature": bytesOf64},
 	"remote_streams":              {"device_id": bytesOf32},
 	"store_files":                 {"data": "'x'", "size": "1", "order_id": "gen_random_uuid()"},
-	"store_orders":                {"deleted_maker": "'x'"},
-	"task_answers":                {"said": sealedAtOne, "key_version": "1"},
-	"task_changes":                {"parts": "ARRAY['made']"},
-	"task_comments":               {"said": sealedAtOne, "key_version": "1"},
-	"task_people":                 {"reader": "true"},
-	"task_moves":                  {"said": sealedAtOne, "key_version": "1"},
-	"task_questions":              {"said": sealedAtOne, "key_version": "1"},
-	"team_mail":                   {"direction": "'in'", "received": "'team'", "writer_grn": "'somebody'", "held_at": "NULL"},
-	"team_mail.holder_grn":        {"held_at": "now()"},
-	"team_mail.for_grn":           {"direction": "'out'", "received": "NULL", "in_reply_to": "gen_random_uuid()"},
-	"user_photos":                 {"id": "replace(gen_random_uuid()::text, '-', '')", "photo_key": sealedAtOne, "key_version": "1", "size": "1"},
+	// One with no maker left either goes with the account.
+	"store_orders":          {"maker_org_grn": "'grn:root/iam/org/acme'"},
+	"task_answers":          {"said": sealedAtOne, "key_version": "1"},
+	"task_changes":          {"parts": "ARRAY['made']"},
+	"tasks.confirmed_by":    {"confirmed_version": "1", "head": sealedAtOne, "text": sealedAtOne, "key_version": "1"},
+	"task_comments":         {"said": sealedAtOne, "key_version": "1"},
+	"task_errand_answers":   {"said": sealedAtOne, "key_version": "1"},
+	"task_errand_questions": {"said": sealedAtOne, "key_version": "1"},
+	"task_people":           {"reader": "true"},
+	"staff_grants":          {"made_in": "pg_current_xact_id()", "reason": sealedAtOne, "key_version": "1", "started_at": "now()", "ends_at": "now() + interval '24 hours'", "ended_at": "now()"},
+	"task_moves":            {"said": sealedAtOne, "key_version": "1"},
+	"task_questions":        {"said": sealedAtOne, "key_version": "1"},
+	"team_mail":             {"direction": "'in'", "received": "'team'", "writer_grn": "'somebody'", "held_at": "NULL"},
+	"team_mail.holder_grn":  {"held_at": "now()"},
+	"team_mail.for_grn":     {"direction": "'out'", "received": "NULL", "in_reply_to": "gen_random_uuid()"},
+	"user_photos":           {"id": "replace(gen_random_uuid()::text, '-', '')", "photo_key": sealedAtOne, "key_version": "1", "size": "1"},
+
+	// What org_export_kinds_test.go seeds beside those.
+	"apps":                            {"grn": "'grn:acme/iam/app/UUID'", "slug": "'UUID'", "delivery": "'pull'"},
+	"bot_access_tokens":               {"audience_grn": "'grn:acme/iam/operator/x'", "serial": "'t' || repeat('0', 32)", "assignee_grn": "'grn:acme/iam/operator/x'"},
+	"bot_activations":                 {"generation": "repeat('0', 32)", "audience_grn": "'grn:acme/iam/operator/x'"},
+	"bot_assignments":                 {"bot_grn": "'grn:acme/iam/bot/UUID'", "assignee_grn": "'grn:acme/iam/operator/x'"},
+	"bot_declaration_changes":         {"object": "'{}'"},
+	"bot_enrollment_approvals":        {"placement": "'managed'"},
+	"bot_model_usage":                 {"period": "date_trunc('month', now())"},
+	"bot_seat_mail.seat_grn":          {"from_bot_grn": "'grn:acme/iam/bot/x'"},
+	"bot_seat_task_left":              {"again": "true"},
+	"bot_tokens":                      {"expires_at": "now() + interval '1 hour'"},
+	"bot_usage_notices":               {"bot_id": "'x'", "period": "now()"},
+	"machine_authentication_evidence": {"caller_grn": "'grn:acme/iam/bot/UUID'"},
+	"org_exports":                     {"state": "'canceled'", "ended_at": "now()"},
 }
 
 // Bytes of the lengths the checks of the remote devices' tables ask for.
@@ -247,7 +277,7 @@ func (w erasingWorld) holding(t *testing.T, table, column string, who grn.GRN) i
 // namesAPerson reports whether a listed column holds the GRN of a person.
 func namesAPerson(column string) bool {
 	switch column {
-	case "actor", "cause_principal", "conversation", "entity_id", "let_readers", "member_grns", "note_taker", "readers", "who":
+	case "actor", "asked_for", "cause_principal", "conversation", "entity_id", "let_readers", "member_grns", "note_taker", "readers", "who":
 		return true
 	case "bot_grn", "from_bot_grn", "grn":
 		return false
@@ -356,7 +386,7 @@ func TestAccountErasing_GoesOnFromAnyStop(t *testing.T) {
 		stop := &stopAfter{}
 		stopping := connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), func(c *pgxpool.Config) { c.ConnConfig.Tracer = stop })
 		stop.left.Store(int64(stops))
-		err := accountpg.New(stopping).Erase(t.Context(), w.ada)
+		err := accountsOn(stopping).Erase(t.Context(), w.ada)
 		stopping.Close()
 		if err == nil && countRows(t, w.p, `SELECT count(*) FROM users WHERE grn = $1`, w.ada.String()) == 0 {
 			break
@@ -473,7 +503,7 @@ func TestAccountErasing_AtOnce(t *testing.T) {
 		w := newErasingWorld(t)
 		ctx := t.Context()
 		w.ask(t, w.ada)
-		erase := func() error { return accountpg.New(w.p).Erase(ctx, w.ada) }
+		erase := func() error { return accountsOn(w.p).Erase(ctx, w.ada) }
 		errs := atOnce(erase, func() error { return w.accounts.Cancel(ctx, w.ada, "") }, erase)
 		require.NoError(t, errors.Join(errs[0], errs[2]))
 		if errs[1] == nil {
@@ -516,7 +546,7 @@ func TestAccountErasing_ComingBackIsANewAccount(t *testing.T) {
 func TestAccountErasing_TheirBotsAndInvitations(t *testing.T) {
 	w := newRegistrationWorld(t, "erasing")
 	ctx := t.Context()
-	erasing := erasingWorld{p: w.pool, orgs: w.orgs, accounts: accountpg.New(w.pool)}
+	erasing := erasingWorld{p: w.pool, orgs: w.orgs, accounts: accountsOn(w.pool)}
 	require.NoError(t, w.orgs.AddMember(ctx, org.NewMembership(w.org, registerOwner(t, w), org.RoleOwner)))
 	theirs, others := activeRegistration(t, w, w.owner), activeRegistration(t, w, w.sender)
 	empty := activeRegistration(t, w, w.sender)
@@ -531,9 +561,25 @@ func TestAccountErasing_TheirBotsAndInvitations(t *testing.T) {
 		execSQL(t, w.pool, `INSERT INTO org_presence (org_grn, participant_grn, status) VALUES ($1, $2, 'online')`, w.org.String(), bot.String())
 		execSQL(t, w.pool, `INSERT INTO presence_runners (runner, owner_grn, heard_at) VALUES ($1, $1, now())`, bot.String())
 	}
+	// A line of the log of changes for each bot, made by who owns it.
+	line := func(bot, owner grn.GRN) {
+		execSQL(t, w.pool, `INSERT INTO org_changes (org_grn, event, kind, item, item_name, before, after, actor_kind, actor_grn)
+			VALUES ($1, 'renamed', 'bots', $2, 'Now', '{"name":"Was"}', '{"name":"Now","state":"active"}', 'person', $3)`,
+			w.org.String(), bot.String(), owner.String())
+		// The database takes the sign-in from the request, and there is none.
+		execSQL(t, w.pool, `UPDATE org_changes SET session_id = 'sign-in' WHERE event = 'renamed' AND item = $1`, bot.String())
+	}
+	line(theirs.GRN, w.owner)
+	line(others.GRN, w.sender)
 	erasing.ask(t, w.owner)
 
 	require.NoError(t, erasing.accounts.Erase(ctx, w.owner))
+
+	const changed = `SELECT count(*) FROM org_changes WHERE event = 'renamed' AND item = $1 AND `
+	assert.Equal(t, 1, countRows(t, w.pool, changed+`item_name IS NULL AND before IS NULL
+		AND after = '{"state":"active"}' AND session_id IS NULL`, theirs.GRN.String()))
+	assert.Equal(t, 1, countRows(t, w.pool, changed+`item_name = 'Now' AND before = '{"name":"Was"}'
+		AND after ->> 'name' = 'Now' AND session_id = 'sign-in'`, others.GRN.String()))
 
 	assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM registered_bots WHERE owner_grn = $1`, w.owner.String()))
 	assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM bot_seat_mail WHERE from_bot_grn = $1`, theirs.GRN.String()))
@@ -614,4 +660,9 @@ func TestAccountErasing_TakesTheWorksOfThePersonsTurns(t *testing.T) {
 	assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM bot_chat_works`))
 	assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM bot_chat_steps`))
 	assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM bot_chat_cards`))
+}
+
+func TestAccountErasing_NoAccountIsErasedWithoutServicesToAsk(t *testing.T) {
+	w := newErasingWorld(t)
+	require.ErrorContains(t, accountpg.New(w.p, keySpace(t, w.p)).Erase(t.Context(), w.ada), "no services to ask")
 }

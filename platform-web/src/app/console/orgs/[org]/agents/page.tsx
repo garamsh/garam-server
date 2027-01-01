@@ -1,5 +1,4 @@
 import { Bot } from "lucide-react";
-import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Button } from "@garam/design/ui/button";
@@ -17,8 +16,14 @@ import {
   type RegisteredBot,
 } from "@/features/orgs";
 import { Banner } from "@garam/design/components/banner";
+import { CONSOLE_METADATA } from "@/lib/console-metadata";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
+import {
+  MAX_PERMISSION_CHECKS,
+  checkPermissions,
+  type PermissionMap,
+} from "@/lib/permission-check";
 
 import {
   agentHealth,
@@ -46,9 +51,7 @@ import {
 } from "../../../_components/bot-states";
 
 /** Head metadata for the agents route; Next.js reads it by name. */
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: translator(await readLocale())("agentPage.list.pageTitle") };
-}
+export const metadata = CONSOLE_METADATA;
 
 type Params = {
   params: Promise<{ org: string }>;
@@ -99,14 +102,14 @@ export default async function AgentsPage({ params, searchParams }: Params) {
   const create =
     choices.may.get("create") === "denied" ? (
       <InactiveButton variant="outline" reason={t("agentPage.list.noCreate")}>
-        {t("agentPage.list.newBot")}
+        {t("agentPage.list.create")}
       </InactiveButton>
     ) : (
       // One button (ADR-0354): New bot asks what the organization's
       // setup leaves open.
-      <Button asChild variant="outline">
+      <Button asChild>
         <Link href={orgHref(org, "agents/new")}>
-          {t("agentPage.list.newBot")}
+          {t("agentPage.list.create")}
         </Link>
       </Button>
     );
@@ -165,6 +168,10 @@ export default async function AgentsPage({ params, searchParams }: Params) {
       },
     };
   });
+  const placing = await mayPlaceOn(
+    org,
+    chatBots.status === "ok" ? chatBots.data : [],
+  );
   // A cluster's bots are listed where the read answered; a refused or
   // unanswered one leaves the records' list as it is.
   const declared = chatBots.status === "ok" ? chatBots.data : [];
@@ -173,7 +180,7 @@ export default async function AgentsPage({ params, searchParams }: Params) {
     ...records.filter((row) => !owned.some((bot) => bot.grn === row.grn)),
     ...(await Promise.all(
       declared.map((bot) =>
-        clusterBotRow(org, bot, presence, mayPost, t, reportedSetup),
+        clusterBotRow(org, bot, presence, mayPost, placing, t, reportedSetup),
       ),
     )),
     ...owned
@@ -232,43 +239,71 @@ export default async function AgentsPage({ params, searchParams }: Params) {
           </RefusedRead>
         )}
         <SeatList />
-        <MemberList
-          key={org}
-          org={org}
-          rows={rows}
-          filters={{
-            team: query.team ?? "",
-            runs: query.runs ?? "",
-            teams: choices.teams,
-            runsOn:
-              places > 1 || query.runs
-                ? [
-                    ...operatorList.map((operator) => ({
-                      value: slugFromGrn(operator.grn),
-                      label: operator.name,
-                    })),
-                    ...placesOf(declared),
-                    ...(owned.some((bot) => bot.state === "active")
-                      ? [{ value: "owner-pc", label: t("botProfile.place.pc") }]
-                      : []),
-                    { value: NOWHERE, label: t("agentPage.list.nowhere") },
-                  ]
-                : [],
-          }}
-          teamChoices={choices.teamChoices}
-          empty={
-            <EmptyState
-              icon={Bot}
-              title={
-                all.length === 0
-                  ? t("agentPage.list.empty")
-                  : t("agentPage.list.noMatch")
-              }
-            />
-          }
-        />
+        <div data-console-panel="" data-console-bots="">
+          <MemberList
+            key={org}
+            org={org}
+            rows={rows}
+            filters={{
+              team: query.team ?? "",
+              runs: query.runs ?? "",
+              teams: choices.teams,
+              runsOn:
+                places > 1 || query.runs
+                  ? [
+                      ...operatorList.map((operator) => ({
+                        value: slugFromGrn(operator.grn),
+                        label: operator.name,
+                      })),
+                      ...placesOf(declared),
+                      ...(owned.some((bot) => bot.state === "active")
+                        ? [
+                            {
+                              value: "owner-pc",
+                              label: t("botProfile.place.pc"),
+                            },
+                          ]
+                        : []),
+                      { value: NOWHERE, label: t("agentPage.list.nowhere") },
+                    ]
+                  : [],
+            }}
+            teamChoices={choices.teamChoices}
+            empty={
+              <EmptyState
+                icon={Bot}
+                title={
+                  all.length === 0
+                    ? t("agentPage.list.empty")
+                    : t("agentPage.list.noMatch")
+                }
+              />
+            }
+          />
+        </div>
       </ListPage>
     </OrgSeats>
+  );
+}
+
+/**
+ * Whether the caller may place bots on each cluster these run on, the
+ * right that stops and starts them, by the cluster's GRN. One past the
+ * most a check asks is unknown, and the server answers the write.
+ */
+function mayPlaceOn(org: string, bots: readonly ChatBot[]) {
+  const places = [...new Set(bots.map((bot) => bot.instance))];
+  return checkPermissions(
+    org,
+    Object.fromEntries(
+      places.slice(0, MAX_PERMISSION_CHECKS).map((place) => [
+        place,
+        {
+          action: "iam:bot.place",
+          resource: { type: "instance" as const, id: slugFromGrn(place) },
+        },
+      ]),
+    ),
   );
 }
 
@@ -278,6 +313,7 @@ async function clusterBotRow(
   bot: ChatBot,
   presence: Awaited<ReturnType<typeof lookupStatuses>>,
   mayPost: boolean,
+  placing: PermissionMap<string>,
   t: ReturnType<typeof translator>,
   reportedSetup: ReturnType<typeof reportedSetups>,
 ): Promise<MemberRow> {
@@ -297,6 +333,7 @@ async function clusterBotRow(
     status: shown,
     runsOn: { key: slugFromGrn(bot.instance), label: bot.instanceName },
     declaredSettingsHref: settingsHref,
+    run: placing.get(bot.instance) === "denied" ? "denied" : "offered",
     profile: {
       grn: bot.grn,
       name: bot.name,

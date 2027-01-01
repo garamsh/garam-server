@@ -71,6 +71,15 @@ func (s *Store) Notices(ctx context.Context, ask document.NoticeQuery) ([]docume
 			if n.Org, err = grn.Parse(r.OrgGrn); err != nil {
 				return nil, errorx.Wrap(err, "stored notice", errorx.KindInternal)
 			}
+			if r.BaseErrand.Valid {
+				signed, err := q.taskErrandAuthor(ctx, ofOrg(n.Org), r.ByGrn, uuidString(r.BaseErrand))
+				if err != nil {
+					return nil, err
+				}
+				if signed != nil {
+					n.ByName, n.ByLook = signed.BotName, signed.BotLook
+				}
+			}
 			n.Title, err = q.nodeTitle(ctx, n.Org, r.NodeID, r.KeyVersion, r.Title, r.TitleSealed)
 		} else {
 			if r.CopyOwner == ask.Who.String() {
@@ -99,8 +108,45 @@ func (s *Store) ReadNotices(ctx context.Context, who grn.GRN, read document.Noti
 		return err
 	}
 	return s.plain(ctx, "mark notices read", func(q *queries) error {
+		moved, own, err := q.movedNotices(ctx, who)
+		if err != nil {
+			return err
+		}
 		return pgxerr.Classify(q.ReadNotices(ctx, db.ReadNoticesParams{
 			Who: who.String(), Ids: append([]string{}, read.IDs...), UpTo: read.UpTo,
+			ExceptOrgs: append([]string{}, read.Except...), MovedOrgs: moved, OwnMoved: own,
 		}), "mark notices read", nil, nil)
 	})
+}
+
+// movedNotices answers where the unread notices of who have moved, and
+// holds the move of the others off until the transaction ends. An old
+// row of one that has takes no change.
+func (q *queries) movedNotices(ctx context.Context, who grn.GRN) (orgs []string, own bool, err error) {
+	orgs = []string{}
+	if q.notices == nil {
+		return orgs, false, nil
+	}
+	unread, err := q.UnreadNoticeOrgs(ctx, who.String())
+	if err != nil {
+		return nil, false, pgxerr.Classify(err, "mark notices read", nil, nil)
+	}
+	for _, of := range unread {
+		var org grn.GRN
+		if of != "" {
+			if org, err = grn.Parse(of); err != nil {
+				return nil, false, errorx.Wrap(err, "stored organization", errorx.KindInternal)
+			}
+		}
+		moved, err := q.moved(ctx, org)
+		switch {
+		case err != nil:
+			return nil, false, err
+		case moved && of == "":
+			own = true
+		case moved:
+			orgs = append(orgs, of)
+		}
+	}
+	return orgs, own, nil
 }

@@ -26,11 +26,9 @@ import {
   botConnectorInstallation,
   fieldBot,
 } from "@/testing/mocks/handlers";
-import { askedBeside } from "@/testing/beside";
 import { server } from "@/testing/setup";
 import { problem } from "@/testing/mocks/problem";
 import { chatCard } from "@/testing/mocks/chat-cards";
-import { answerTasks } from "@/testing/mocks/cowork-tasks";
 import { answerCowork, coworkPage } from "@/testing/mocks/cowork";
 
 const push = vi.hoisted(() => vi.fn());
@@ -624,34 +622,6 @@ describe("the organization's Chat", () => {
     expect(star).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("offers to make a task from a message where the server holds tasks", async () => {
-    answerTasks([]);
-    answer(
-      { conversations: [], unread: 0 },
-      { messages: [message("1", BOT, ALICE, "done")], canPost: true },
-    );
-    await render(BOT);
-
-    expect(
-      await screen.findByRole("button", { name: "Message actions" }),
-    ).toBeInTheDocument();
-  });
-
-  it("opens a message's menu by a right click on it, which says when it was sent", async () => {
-    answerTasks([]);
-    answer(
-      { conversations: [], unread: 0 },
-      { messages: [message("1", BOT, ALICE, "done")], canPost: true },
-    );
-    await render(BOT);
-    await screen.findByRole("button", { name: "Message actions" });
-
-    fireEvent.contextMenu(screen.getByText("done"));
-
-    const menu = await screen.findByRole("menu");
-    expect(within(menu).getByText(/^\d\d:\d\d$/)).toBeInTheDocument();
-  });
-
   it("quotes the message chosen to reply to over the box", async () => {
     answer(
       { conversations: [], unread: 0 },
@@ -848,6 +818,92 @@ describe("the organization's Chat", () => {
 
     expect(screen.getByText("hello")).toBeInTheDocument();
     expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  describe("a bot's task that failed", () => {
+    const failed = (reason: string, alone: boolean, body: string) =>
+      answer(
+        { conversations: [], unread: 0 },
+        {
+          messages: [
+            message("1", ALICE, CLUSTER_BOT, "report"),
+            {
+              ...message("2", CLUSTER_BOT, ALICE, body),
+              repliedTo: "1",
+              failure: { reason, alone },
+            },
+          ],
+          canPost: true,
+        },
+      );
+    const may = (connect: boolean) =>
+      server.use(
+        answerPermissionChecks((action) =>
+          action === "iam:installation.create" && !connect ? "deny" : "allow",
+        ),
+      );
+
+    it.each([
+      ["balanceEmpty", /API credit it runs on is used up/, true],
+      ["credentialRefused", /key it runs on was refused/, true],
+      ["usageLimit", /reached a usage limit/, false],
+    ])(
+      "says %s in the console's words, and leads who may to the key",
+      async (reason, said, key) => {
+        may(true);
+        failed(reason, true, "I could not do this.");
+        await render(CLUSTER_BOT);
+
+        const thread = screen.getByRole("log", { name: "Messages" });
+        expect(within(thread).getByText(said)).toBeInTheDocument();
+        expect(within(thread).queryByText("I could not do this.")).toBeNull();
+        const link = within(thread).queryByRole("link", {
+          name: "Open connectors",
+        });
+        if (key)
+          expect(link).toHaveAttribute("href", "/console/orgs/acme/connectors");
+        else expect(link).toBeNull();
+      },
+    );
+
+    it("tells everyone else whom to tell, under what the bot had said", async () => {
+      may(false);
+      failed("balanceEmpty", false, "I looked at the report.");
+      await render(CLUSTER_BOT);
+
+      const thread = screen.getByRole("log", { name: "Messages" });
+      expect(
+        within(thread).getByText("I looked at the report."),
+      ).toBeInTheDocument();
+      expect(
+        within(thread).getByText(
+          /used up\. Tell your organization’s administrator\./,
+        ),
+      ).toBeInTheDocument();
+      expect(within(thread).queryByRole("link")).toBeNull();
+    });
+
+    it("says it in Korean when the request does", async () => {
+      language.value = "ko";
+      may(true);
+      failed("balanceEmpty", true, "I could not do this.");
+      await render(CLUSTER_BOT);
+      language.value = "en";
+
+      expect(
+        screen.getByText("이 봇이 쓰는 API 크레딧이 부족해 답하지 못했습니다."),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("link", { name: "커넥터 열기" }),
+      ).toBeInTheDocument();
+    });
+
+    it("draws the bot's own sentence for a reason it does not know", async () => {
+      failed("laterReason", true, "I could not do this.");
+      await render(CLUSTER_BOT);
+
+      expect(screen.getByText("I could not do this.")).toBeInTheDocument();
+    });
   });
 
   it("offers no member's bot, which takes messages at its seat", async () => {
@@ -1812,20 +1868,6 @@ describe("the organization's Chat", () => {
       ).toBeVisible();
       expect(screen.queryByText("ready")).toBeNull();
     });
-  });
-});
-
-describe("the reads of an open chat", () => {
-  it("asks whether tasks are held while the messages are being read", async () => {
-    answer({ conversations: [], unread: 0 });
-    const beside = askedBeside(
-      `${API_URL}/v1/orgs/acme/chat/messages`,
-      "/me/cowork/tasks",
-    );
-
-    await render(BOT);
-
-    expect(beside()).toBe(true);
   });
 });
 

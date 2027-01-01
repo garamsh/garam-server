@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -9,15 +8,28 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/audit"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
+
+// errNoAnswer refuses an answer to a message whose writer has no mail
+// of this organization's.
+var errNoAnswer = errorx.New(errorx.KindFailedPrecondition, "who wrote this message takes no answer here")
+
+// WithMailbox gives the server the queue of the messages addressed to
+// bots, which a cluster's bot reads and takes beside its mail.
+func (s *Server) WithMailbox(mailbox message.Mailbox) *Server {
+	s.mailbox = mailbox
+	return s
+}
 
 // botCall is what a route a registered bot calls reads before it acts:
 // the credential in the Authorization header, and that it stands for the
@@ -52,9 +64,23 @@ func (s *Server) botOrDelegated(r *http.Request, orgSlug apigen.Org, slug apigen
 	return held, owner, err
 }
 
-// botParty is botOrDelegated that also answers the scope of a delegated
-// token.
+// botParty is botOrDelegated that also answers the scope of a
+// delegated token. A route of Cowork is refused here while the
+// organization has it off, after the bot is known to be its own.
 func (s *Server) botParty(r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug, action string) (grn.GRN, grn.GRN, []string, error) {
+	held, owner, scope, err := s.botAsking(r, orgSlug, slug, action)
+	if err == nil && ofCowork(r.Pattern) {
+		err = s.requireCowork(r.Context(), orgGRN(orgSlug))
+	}
+	if err != nil {
+		return grn.GRN{}, grn.GRN{}, nil, err
+	}
+	return held, owner, scope, nil
+}
+
+// botAsking is which bot presents its credential or its delegated
+// token.
+func (s *Server) botAsking(r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug, action string) (grn.GRN, grn.GRN, []string, error) {
 	if delegatedPresented(r) {
 		u, err := s.delegated(r)
 		if err != nil {
@@ -80,7 +106,7 @@ func (s *Server) botWithCredential(r *http.Request, orgSlug apigen.Org, slug api
 	if !found || !strings.EqualFold(scheme, "Bearer") || !strings.HasPrefix(token, registration.CredentialPrefix) {
 		return grn.GRN{}, registration.ErrCredentialInvalid
 	}
-	held, err := s.credentialBot(r.Context(), token)
+	held, err := s.credentialBot(r, token)
 	if err != nil {
 		return grn.GRN{}, err
 	}
@@ -95,7 +121,7 @@ func (s *Server) botWithCredential(r *http.Request, orgSlug apigen.Org, slug api
 // acts with. It is the one answer that carries the secret; garam keeps
 // its hash.
 func (s *Server) IssueRegisteredBotCredential(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
-	c, err := s.registrationCall(r, orgSlug)
+	c, err := s.registrationCall(r, s.reader, orgSlug)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -119,8 +145,9 @@ func (s *Server) IssueRegisteredBotCredential(w http.ResponseWriter, r *http.Req
 }
 
 // ListRegisteredBotMail answers a page of the mail waiting for the bot
-// that presents its credential, the oldest first: its own, what teams
-// answered it, and with teamMail what it receives for a team.
+// that presents its credential, the oldest first: its own, the messages
+// of its mailbox, what teams answered it, and with teamMail what it
+// receives for a team.
 func (s *Server) ListRegisteredBotMail(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, params apigen.ListRegisteredBotMailParams) {
 	who, err := s.botActor(r, orgSlug, bot, message.ActionSend)
 	if err != nil {
@@ -138,6 +165,16 @@ func (s *Server) ListRegisteredBotMail(w http.ResponseWriter, r *http.Request, o
 		return
 	}
 	out := mailListToAPI(mail)
+	if s.mailbox != nil {
+		messages, err := s.mailbox.Waiting(r.Context(), who.GRN, p.Filter())
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		for _, m := range messages {
+			out.Mail = append(out.Mail, mailboxToAPI(m))
+		}
+	}
 	var stopped *listfilter.Cursor
 	if s.teamMail != nil {
 		c := &caller{org: orgGRN(orgSlug), user: who}
@@ -149,11 +186,20 @@ func (s *Server) ListRegisteredBotMail(w http.ResponseWriter, r *http.Request, o
 		out.Mail, stopped = append(out.Mail, teams...), at
 	}
 	out.Mail, out.NextPageToken = pageOfBotMail(out.Mail, p.Size, stopped)
+	if out.Mail, err = asGiven(s, r, out.Mail, markedMail); err != nil {
+		writeError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 
-// TakeRegisteredBotMail marks mail the bot read as taken, and has it
-// hold a piece it receives for a team.
+// markedMail reads the mark of mail as it is answered, and none as not
+// known.
+func markedMail(m apigen.BotMail) bool { return m.Outside == nil || *m.Outside }
+
+// TakeRegisteredBotMail marks mail the bot read as taken, completes a
+// message of its mailbox, and has it hold a piece it receives for a
+// team.
 func (s *Server) TakeRegisteredBotMail(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, mail apigen.RegisteredBotMailId) {
 	who, err := s.botActor(r, orgSlug, bot, message.ActionSend)
 	if err != nil {
@@ -161,6 +207,9 @@ func (s *Server) TakeRegisteredBotMail(w http.ResponseWriter, r *http.Request, o
 		return
 	}
 	err = s.registrations.Take(r.Context(), who.GRN, mail)
+	if errorx.IsKind(err, errorx.KindNotFound) && s.mailbox != nil {
+		err = s.mailbox.Take(r.Context(), who.GRN, message.ID(mail))
+	}
 	if errorx.IsKind(err, errorx.KindNotFound) && s.teamMail != nil {
 		if err = s.teamMail.TakeAnswer(r.Context(), orgGRN(orgSlug), who.GRN, mail); errorx.IsKind(err, errorx.KindNotFound) {
 			_, err = s.teamMail.Hold(r.Context(), orgGRN(orgSlug), mail, partyIn(who), s.maySend)
@@ -175,7 +224,8 @@ func (s *Server) TakeRegisteredBotMail(w http.ResponseWriter, r *http.Request, o
 
 // ReplyRegisteredBotMail stores the bot's answer to mail it holds. An
 // answer to another bot reaches it as mail does, so it asks what mail to
-// that bot asks (ADR-0388).
+// that bot asks (ADR-0388). So does an answer to a message of its
+// mailbox.
 func (s *Server) ReplyRegisteredBotMail(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, mail apigen.RegisteredBotMailId) {
 	who, err := s.botActor(r, orgSlug, bot, message.ActionSend)
 	if err != nil {
@@ -192,6 +242,22 @@ func (s *Server) ReplyRegisteredBotMail(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	held, err := s.registrations.Held(r.Context(), who.GRN, mail)
+	if errorx.IsKind(err, errorx.KindNotFound) && s.mailbox != nil {
+		received, err := s.mailbox.Received(r.Context(), who.GRN, message.ID(mail))
+		if err == nil {
+			m, err := s.answerMessage(r, orgGRN(orgSlug), who, received, req.Body)
+			if err != nil {
+				writeError(w, err)
+				return
+			}
+			writeJSON(w, http.StatusCreated, mailToAPI(m))
+			return
+		}
+		if !errorx.IsKind(err, errorx.KindNotFound) {
+			writeError(w, err)
+			return
+		}
+	}
 	if errorx.IsKind(err, errorx.KindNotFound) && s.teamMail != nil {
 		out, err := s.answerAsTeam(r, &caller{org: orgGRN(orgSlug), user: who}, mail, req.Body)
 		if err != nil {
@@ -217,6 +283,19 @@ func (s *Server) ReplyRegisteredBotMail(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	writeJSON(w, http.StatusCreated, mailToAPI(m))
+}
+
+// answerMessage stores the bot's answer to a message of its mailbox as
+// mail to the bot that wrote it. A writer of another organization, one
+// garam cannot vouch for and one that is no bot hold no mail here.
+func (s *Server) answerMessage(r *http.Request, orgOf grn.GRN, who *user.User, m *message.Message, body string) (registration.Mail, error) {
+	if m.Standing() != message.StandingInOrg || m.Sender.ServiceType != registration.ServiceType {
+		return registration.Mail{}, errNoAnswer
+	}
+	if err := s.authorizeOn(r, orgOf, m.Sender, who, message.ActionSend); err != nil {
+		return registration.Mail{}, err
+	}
+	return s.registrations.Send(audit.OnBehalfOf(r.Context(), who.OnBehalfOf), m.Sender, who.GRN, body)
 }
 
 // RecordRegisteredBotAccess stores that the PC's owner or a personal bot
@@ -250,7 +329,7 @@ func (s *Server) RecordRegisteredBotAccess(w http.ResponseWriter, r *http.Reques
 // to a holder of iam:bot.register. Anyone else, the bot's owner
 // included unless they hold it, finds the registration not found.
 func (s *Server) ListRegisteredBotAccess(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, params apigen.ListRegisteredBotAccessParams) {
-	c, err := s.registrationCall(r, orgSlug)
+	c, err := s.registrationCall(r, s.reader, orgSlug)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -308,28 +387,76 @@ func (s *Server) actingBot(r *http.Request) (grn.GRN, error) {
 		return grn.GRN{}, errorx.New(errorx.KindUnavailable, "registered bots are not configured")
 	}
 	_, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
-	return s.credentialBot(r.Context(), token)
+	return s.credentialBot(r, token)
+}
+
+// betweenRuns are the routes that a registered bot's own credential opens
+// whether or not its owner began a run of it: those its hub asks while the
+// bot is at no work, and an app connection's token for its gateway, which
+// knows no run (garam ADR-0481 decision 17). What is read there says
+// its mark, which the hub says of the run it puts it into.
+var betweenRuns = map[string]bool{
+	"PUT /v1/orgs/{org}/registered-bots/{bot}/presence":            true,
+	"GET /v1/orgs/{org}/registered-bots/{bot}/mail":                true,
+	"POST /v1/orgs/{org}/registered-bots/{bot}/mail/{mail}/taking": true,
+	"POST /v1/orgs/{org}/registered-bots/{bot}/access":             true,
+	connectionTokenRoute: true,
+}
+
+// connectionTokenRoute answers an app connection's token.
+const connectionTokenRoute = "POST /v1/orgs/{org}/registered-bots/{bot}/connections/token"
+
+// mailReplyRoute stores a bot's answer to mail it holds.
+const mailReplyRoute = "POST /v1/orgs/{org}/registered-bots/{bot}/mail/{mail}/reply"
+
+// askedByHub reports whether r is at a route a bot's hub asks with no run
+// of the bot in hand, where a delegated token that names none is taken:
+// those of [betweenRuns] and an answer to mail that the hub carries once
+// the run that wrote it is over, which bears the mark as what any run
+// garam does not know writes. An app connection's token is not among
+// them: a connection is used by a bot at work, so what asks for it by
+// delegation names the run.
+func askedByHub(r *http.Request) bool {
+	return r.Pattern == mailReplyRoute || betweenRuns[r.Pattern] && r.Pattern != connectionTokenRoute
 }
 
 // credentialBot is the bot whose credential token is, held to what a
 // bot's token is (ADR-0362 decision 9): a bot whose owner may not act,
 // or that is switched off, is refused as a credential that is not
-// valid.
-func (s *Server) credentialBot(ctx context.Context, token string) (grn.GRN, error) {
+// valid, and one whose owner began a run of it with [botrun.ErrNone] but
+// at the routes of [betweenRuns].
+func (s *Server) credentialBot(r *http.Request, token string) (grn.GRN, error) {
+	ctx := r.Context()
 	bot, err := s.registrations.Authenticate(ctx, registration.HashCredential(token))
 	if err != nil {
+		return grn.GRN{}, err
+	}
+	if err := s.refuseErased(ctx, orgGRN(bot.Organization)); err != nil {
 		return grn.GRN{}, err
 	}
 	if s.orgs == nil || s.botRecords == nil {
 		return grn.GRN{}, errorx.New(errorx.KindUnavailable, "registered bots are not configured")
 	}
-	_, err = identity.NewStanding(s.registrations, s.orgs, s.botRecords).RegisteredOwner(ctx, bot)
+	owner, err := identity.NewStanding(s.registrations, s.orgs, s.botRecords).RegisteredOwner(ctx, bot)
 	switch {
 	case errors.Is(err, identity.ErrNotDelegable), errors.Is(err, identity.ErrBotSwitchedOff):
 		return grn.GRN{}, registration.ErrCredentialInvalid
 	case err != nil:
 		return grn.GRN{}, err
 	}
+	if s.runs == nil {
+		return grn.GRN{}, errNoBotRuns
+	}
+	if !betweenRuns[r.Pattern] {
+		begun, err := s.runs.Begun(ctx, bot)
+		if err == nil && begun {
+			err = botrun.ErrNone
+		}
+		if err != nil {
+			return grn.GRN{}, err
+		}
+	}
+	orgchange.ByBot(ctx, bot.String(), owner.String())
 	return bot, nil
 }
 
@@ -365,7 +492,7 @@ func isRegisteredBot(u *user.User) bool {
 // iam:bot.register: what ListRegisteredBotAccess answers for one bot,
 // for all of them in one read (ADR-0282).
 func (s *Server) ListOrgRegisteredBotAccess(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.ListOrgRegisteredBotAccessParams) {
-	c, err := s.registrationCall(r, orgSlug)
+	c, err := s.registrationCall(r, s.reader, orgSlug)
 	if err != nil {
 		writeError(w, err)
 		return

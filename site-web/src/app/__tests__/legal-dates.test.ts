@@ -39,8 +39,8 @@ describe("published privacy pages", () => {
     expect(PRIVACY_EDITIONS.at(-1)).toBe(PRIVACY_EFFECTIVE_DATE);
   });
 
-  it("has a page in both languages for each one before the previous", () => {
-    for (const day of PRIVACY_EDITIONS.slice(0, -2)) {
+  it("has a page at its own address in both languages for each one", () => {
+    for (const day of PRIVACY_EDITIONS) {
       for (const page of [`${day}/page.tsx`, `ko/${day}/page.tsx`]) {
         expect(existsSync(join(privacy, page)), page).toBe(true);
       }

@@ -1,7 +1,6 @@
 /** The words of the organization's skills (garam ADR-0429). */
 export const skillsEn = {
   "skills.title": "Skills",
-  "skills.pageTitle": "Skills — garam console",
   "skills.new": "New skill",
   "skills.new.name": "Name",
   "skills.create": "Create",

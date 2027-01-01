@@ -8,7 +8,7 @@ test.describe("console shell on a phone", () => {
     page,
     signedIn,
   }) => {
-    await page.goto(`/console/orgs/${signedIn.orgSlug}/teams`);
+    await page.goto(`/console/orgs/${signedIn.orgSlug}`);
 
     // The sidebar is a sheet here: it holds the organization once opened,
     // and a tap before React has hydrated the shell would be lost.
@@ -36,6 +36,24 @@ test.describe("console shell on a phone", () => {
     await nav.getByRole("link", { name: "My bots" }).tap();
 
     await expect(page).toHaveURL("/console/bots");
+  });
+
+  test("opens the console's menu as a sheet", async ({ page, signedIn }) => {
+    await page.goto(`/console/orgs/${signedIn.orgSlug}/teams`);
+    const nav = page.getByRole("navigation", { name: "Console" });
+    await expect(nav).toBeHidden();
+
+    await expectHydrated(page);
+    await page.getByRole("button", { name: "Open the menu" }).tap();
+    await expect(
+      page.getByRole("button", {
+        name: `${signedIn.orgName}, switch organization`,
+      }),
+    ).toBeVisible();
+    await nav.getByRole("link", { name: "Members", exact: true }).tap();
+
+    await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/members`);
+    await expect(nav).toBeHidden();
   });
 
   test("scrolls no wider than the screen", async ({ page, signedIn }) => {

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 import { pageMetadata } from "@/lib/page-metadata";
 
-import { FirstPrivacyKo } from "../../_components/first-ko";
+import { PrivacyEdition } from "../../_components/edition-page";
 
 export const metadata: Metadata = pageMetadata({
   path: "/privacy/ko/2026-12-21",
@@ -11,6 +11,9 @@ export const metadata: Metadata = pageMetadata({
   description: "garam이 무엇을 왜 두고 어떻게 지우는지 적습니다.",
 });
 
-export default function Privacy20261221KoPage() {
-  return <FirstPrivacyKo />;
+export const dynamic = "force-dynamic";
+
+/** The text of 2026-12-21, at an address that stays. */
+export default function PrivacyKo20261221Page() {
+  return <PrivacyEdition day="2026-12-21" lang="ko" at="/2026-12-21" />;
 }

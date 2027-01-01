@@ -77,6 +77,9 @@ api:
       - arn:aws:sns:ap-northeast-2:000000000000:garam-mail
   emailSignUp: true
   accountDeletion: true
+  orgExports: true
+  sealWords: true
+  staffReaders: [grn:root/iam/user/0190f3a1-0000-7000-8000-000000000001]
   remoteDevices: true
   photoUploads: true
   defaultBotEngine: codex
@@ -90,6 +93,11 @@ api:
       - 0000000000-ios.apps.googleusercontent.com
   # Identifiers of the right shape and no real team's: the render needs
   # none of Apple's values to be real, and no key is committed.
+  emailDomains:
+    region: us-east-1
+    credentials:
+      secretName: garam-email-domains
+    maxPending: 50
   coworkFiles:
     endpoint: https://store.garam.example
     region: us-east-1
@@ -100,6 +108,20 @@ api:
     fileLimit: "104857600"
     filesLimit: "1073741824"
     keep: 240h
+    exportsLimit: "10737418240"
+  botEmail:
+    receive:
+      queueUrl: https://sqs.us-east-1.amazonaws.com/000000000000/garam-email
+      region: us-east-1
+      topic: arn:aws:sns:us-east-1:000000000000:garam-email
+      s3Endpoint: https://s3.us-east-1.amazonaws.com
+      bucket: garam-email
+      prefix: in/
+      credentials:
+        secretName: garam-email
+      addressHourly: "100"
+      orgHourly: "500"
+    storagePercent: "10"
   apple:
     clientId: sh.garam.example.signin
     appClientId: sh.garam.example.app
@@ -129,6 +151,7 @@ api:
   connections:
     secretName: garam-connections
     clientSecrets: [tracker-client-secret]
+    callsPerMinute: 60
   # The policy feed delivered, to an address of its own rather than
   # the service this chart deploys, with an injector's annotation
   # putting the signing key file in the pod (ADR-0140). The minimal
@@ -262,6 +285,7 @@ site:
       example.com/workload-identity: ci/garam-ci-site
   apiUrl: https://garam.example/api
   consoleUrl: https://console.garam.example
+  helpPage: true
 migrate:
   serviceAccount:
     name: garam-migrate

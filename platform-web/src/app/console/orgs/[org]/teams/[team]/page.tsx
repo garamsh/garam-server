@@ -1,13 +1,8 @@
-import type { Metadata } from "next";
-
+import { CONSOLE_METADATA } from "@/lib/console-metadata";
 import { getGroup } from "@/features/orgs";
-import { readLocale } from "@/lib/locale-server";
-import { translator } from "@/lib/messages";
 
 /** Head metadata for a team's route, in the request's language. */
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: translator(await readLocale())("teams.page.pageTitle") };
-}
+export const metadata = CONSOLE_METADATA;
 
 type Props = { params: Promise<{ org: string; team: string }> };
 

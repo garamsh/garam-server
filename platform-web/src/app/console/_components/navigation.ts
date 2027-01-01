@@ -3,7 +3,7 @@ import {
   Bot,
   FolderGit2,
   House,
-  Mail,
+  ListChecks,
   NotebookText,
   MessagesSquare,
   Package,
@@ -86,6 +86,13 @@ export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
     items: {},
   },
   {
+    // What the organization's bots finished and what waits (garam ADR-0490).
+    segment: "work",
+    label: "console.menu.work",
+    icon: ListChecks,
+    reads: ["iam:bot.read"],
+  },
+  {
     segment: "agents",
     label: "nav.bots",
     icon: Bot,
@@ -109,19 +116,12 @@ export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
     items: {},
   },
   {
+    // Its one page below the list is the add member form.
     segment: "members",
     label: "nav.members",
     icon: UserRound,
     reads: ["iam:org.member-list"],
-  },
-  {
-    // The mail an administrator sent to every member (ADR-0282). Reading
-    // one's own mail asks for no permission of its own; the section is
-    // listed to whoever may read the organization, which every member may.
-    segment: "mail",
-    label: "nav.mail",
-    icon: Mail,
-    reads: ["iam:org.read"],
+    items: {},
   },
   {
     // What the organization's members and bots say to each other (ADR-0274).
@@ -159,6 +159,8 @@ export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
     label: "nav.settings",
     icon: Settings,
     reads: ["iam:org.read"],
+    // The company's data and, below it, what one file of it lacks.
+    items: { children: true },
   },
   {
     // What the organization's bots are told to follow (garam ADR-0429),
@@ -189,6 +191,9 @@ export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
       // An installation is named by its app's slug, and each of its
       // instances by the identifier garam minted (ADR-0192).
       { segment: "services", children: true },
+      // A mail domain is named by the identifier garam minted, not by
+      // its name, which one that ended may share (ADR-0476).
+      { segment: "mail-domains" },
     ],
   },
   {
@@ -244,7 +249,6 @@ export type ConsoleLocation =
  * goes in `?org=`.
  */
 export const MY_CHAT = "/console/chat";
-export const MY_INBOX = "/console/inbox";
 export const MY_BOTS = "/console/bots";
 export const MY_DOCUMENTS = "/console/documents";
 export const MY_SKILLS = "/console/skills";
@@ -259,7 +263,6 @@ export type MyScreen = (typeof MY_SCREENS)[number];
 /** The sections whose address is one of the upper group's. */
 const UPPER_SECTIONS: Record<string, string> = {
   chat: MY_CHAT,
-  mail: MY_INBOX,
 };
 
 /**
@@ -301,10 +304,9 @@ export function parseConsolePath(
   // same.
   if (segments[0] === "console") {
     const [, first, ...below] = segments;
-    if (first === "chat" || first === "inbox") {
+    if (first === "chat") {
       const org = search?.get("org");
-      const segment = first === "chat" ? "chat" : "mail";
-      const section = CONSOLE_SECTIONS.find((item) => item.segment === segment);
+      const section = CONSOLE_SECTIONS.find((item) => item.segment === first);
       return org && section && below.length === 0
         ? { kind: "org", org, section }
         : { kind: "unknown" };

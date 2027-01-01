@@ -148,6 +148,7 @@ INSERT INTO org_deletions (org_grn, confirmation, member_grns, expires_at)
 VALUES ($1, $2, $3, now() + make_interval(secs => $4::float8))
 ON CONFLICT (org_grn) DO UPDATE
 SET confirmation = EXCLUDED.confirmation, member_grns = EXCLUDED.member_grns, expires_at = EXCLUDED.expires_at
+WHERE org_deletions.erasing_at IS NULL
 `
 
 type BeginDeletionParams struct {
@@ -165,6 +166,26 @@ func (q *Queries) BeginDeletion(ctx context.Context, arg BeginDeletionParams) er
 		arg.LastsSeconds,
 	)
 	return err
+}
+
+const beginErasing = `-- name: BeginErasing :execrows
+UPDATE org_deletions SET erasing_at = now(), erasing_by = $1::text, expires_at = now() + interval '100 years'
+WHERE org_grn = $2 AND erasing_at IS NULL AND expires_at > now()
+`
+
+type BeginErasingParams struct {
+	ErasingBy string
+	OrgGrn    string
+}
+
+// From here the deletion lapses no more: its date is set past any that is
+// asked of it, which is what migration 000216's triggers read.
+func (q *Queries) BeginErasing(ctx context.Context, arg BeginErasingParams) (int64, error) {
+	result, err := q.db.Exec(ctx, beginErasing, arg.ErasingBy, arg.OrgGrn)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const claimInvitation = `-- name: ClaimInvitation :one
@@ -231,16 +252,20 @@ SELECT
     (SELECT count(*) FROM org_members m WHERE m.org_grn = $1) AS member_count,
     (SELECT count(*) FROM invitations i WHERE i.org_grn = $1) AS invitation_count,
     (SELECT count(*) FROM cowork_nodes n WHERE n.org_grn = $1 AND n.kind IN ('page', 'canvas')) AS document_count,
-    (SELECT count(*) FROM cowork_nodes n WHERE n.org_grn = $1 AND n.kind = 'file') AS file_count
+    (SELECT count(*) FROM cowork_nodes n WHERE n.org_grn = $1 AND n.kind = 'file') AS file_count,
+    (SELECT count(*) FROM installations i WHERE i.org_grn = $1) AS installation_count,
+    (SELECT count(*) FROM instances i WHERE i.org_grn = $1) AS instance_count
 `
 
 type CountOrgContentsRow struct {
-	GroupCount      int64
-	ProjectCount    int64
-	MemberCount     int64
-	InvitationCount int64
-	DocumentCount   int64
-	FileCount       int64
+	GroupCount        int64
+	ProjectCount      int64
+	MemberCount       int64
+	InvitationCount   int64
+	DocumentCount     int64
+	FileCount         int64
+	InstallationCount int64
+	InstanceCount     int64
 }
 
 // What this organization holds of what DeleteOrg's cascade removes,
@@ -258,6 +283,8 @@ func (q *Queries) CountOrgContents(ctx context.Context, orgGrn string) (CountOrg
 		&i.InvitationCount,
 		&i.DocumentCount,
 		&i.FileCount,
+		&i.InstallationCount,
+		&i.InstanceCount,
 	)
 	return i, err
 }
@@ -348,6 +375,9 @@ WITH created AS (
     INSERT INTO orgs (grn, name, created_at, updated_at)
     VALUES ($1, $2, $3, $4)
     RETURNING grn
+), moved AS (
+    INSERT INTO task_moving (org_grn, moved_at)
+    SELECT grn, $3 FROM created
 )
 INSERT INTO installations (grn, org_grn, app_grn, scope, created_by, created_at)
 SELECT 'grn:' || grn_id(created.grn) || '/iam/installation/' || a.slug, created.grn, a.grn,
@@ -367,7 +397,10 @@ type CreateOrgParams struct {
 // automatically, over the whole of it, in one statement, so an
 // organization never exists without them (ADR-0192 decision 4). An
 // installation's GRN is built from the organization's:
-// grn:<org id>/iam/installation/<slug>.
+// grn:<org id>/iam/installation/<slug>. A new organization's tasks are
+// marked moved: it has none kept where tasks were before (ADR-0467
+// decision 18). No trigger writes the mark, so that a server rolled
+// back to before the move marks nothing it could not serve.
 func (q *Queries) CreateOrg(ctx context.Context, arg CreateOrgParams) error {
 	_, err := q.db.Exec(ctx, createOrg,
 		arg.Grn,
@@ -491,18 +524,215 @@ func (q *Queries) DeleteTeamMail(ctx context.Context, grn string) error {
 const deletionStands = `-- name: DeletionStands :one
 SELECT EXISTS (
     SELECT 1 FROM org_deletions d
-    WHERE d.org_grn = $1 AND d.expires_at > now()
+    WHERE d.org_grn = $1 AND (d.erasing_at IS NOT NULL OR d.expires_at > now()
       AND NOT EXISTS (SELECT 1 FROM org_members m
-                      WHERE m.org_grn = d.org_grn AND m.user_grn <> ALL (d.member_grns))
+                      WHERE m.org_grn = d.org_grn AND m.user_grn <> ALL (d.member_grns)))
 ) AS stands
 `
 
-// Whether a deletion that has not lapsed is of who is a member now.
+// Whether a deletion that has not lapsed is of who is a member now. One
+// being erased stands whoever is a member: nothing takes it back.
 func (q *Queries) DeletionStands(ctx context.Context, orgGrn string) (bool, error) {
 	row := q.db.QueryRow(ctx, deletionStands, orgGrn)
 	var stands bool
 	err := row.Scan(&stands)
 	return stands, err
+}
+
+const erasing = `-- name: Erasing :one
+SELECT EXISTS (SELECT 1 FROM org_deletions WHERE org_grn = $1 AND erasing_at IS NOT NULL) AS erasing
+`
+
+func (q *Queries) Erasing(ctx context.Context, orgGrn string) (bool, error) {
+	row := q.db.QueryRow(ctx, erasing, orgGrn)
+	var erasing bool
+	err := row.Scan(&erasing)
+	return erasing, err
+}
+
+const erasingOrgs = `-- name: ErasingOrgs :many
+SELECT org_grn, erasing_by::text AS erasing_by, erasing_at::timestamptz AS erasing_at FROM org_deletions WHERE erasing_at IS NOT NULL ORDER BY erasing_at, org_grn
+`
+
+type ErasingOrgsRow struct {
+	OrgGrn    string
+	ErasingBy string
+	ErasingAt pgtype.Timestamptz
+}
+
+func (q *Queries) ErasingOrgs(ctx context.Context) ([]ErasingOrgsRow, error) {
+	rows, err := q.db.Query(ctx, erasingOrgs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ErasingOrgsRow
+	for rows.Next() {
+		var i ErasingOrgsRow
+		if err := rows.Scan(&i.OrgGrn, &i.ErasingBy, &i.ErasingAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const erasingSince = `-- name: ErasingSince :one
+SELECT (SELECT erasing_at FROM org_deletions WHERE org_grn = $1)::timestamptz AS since
+`
+
+func (q *Queries) ErasingSince(ctx context.Context, orgGrn string) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, erasingSince, orgGrn)
+	var since pgtype.Timestamptz
+	err := row.Scan(&since)
+	return since, err
+}
+
+const exportGroups = `-- name: ExportGroups :many
+SELECT g.grn AS key, json_strip_nulls(json_build_object('id', g.grn, 'name', g.name, 'parent', g.parent_grn, 'contact', g.contact_grn,
+    'roles', g.roles, 'policies', g.policies, 'createdAt', g.created_at, 'updatedAt', g.updated_at,
+    'members', (SELECT coalesce(json_agg(json_build_object('id', m.member_grn, 'joinedAt', m.joined_at) ORDER BY m.member_grn), '[]')
+        FROM group_members m WHERE m.group_grn = g.grn),
+    'grants', (SELECT coalesce(json_agg(json_build_object('on', a.resource_grn, 'role', a.role, 'grantedBy', a.granted_by,
+        'grantedAt', a.granted_at) ORDER BY a.resource_grn), '[]')
+        FROM group_grants a WHERE a.group_grn = g.grn))) AS value
+FROM groups g
+WHERE g.org_grn = $1 AND g.grn > $2::text
+ORDER BY g.grn LIMIT $3
+`
+
+type ExportGroupsParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+type ExportGroupsRow struct {
+	Key   string
+	Value []byte
+}
+
+func (q *Queries) ExportGroups(ctx context.Context, arg ExportGroupsParams) ([]ExportGroupsRow, error) {
+	rows, err := q.db.Query(ctx, exportGroups, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportGroupsRow
+	for rows.Next() {
+		var i ExportGroupsRow
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportMembers = `-- name: ExportMembers :many
+SELECT m.user_grn AS key, json_strip_nulls(json_build_object('id', m.user_grn, 'name', u.nickname, 'role', m.role,
+    'joinedAt', m.created_at, 'suspendedAt', m.suspended_at)) AS value
+FROM org_members m JOIN users u ON u.grn = m.user_grn
+WHERE m.org_grn = $1 AND m.user_grn > $2::text
+ORDER BY m.user_grn LIMIT $3
+`
+
+type ExportMembersParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+type ExportMembersRow struct {
+	Key   string
+	Value []byte
+}
+
+func (q *Queries) ExportMembers(ctx context.Context, arg ExportMembersParams) ([]ExportMembersRow, error) {
+	rows, err := q.db.Query(ctx, exportMembers, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportMembersRow
+	for rows.Next() {
+		var i ExportMembersRow
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportOrg = `-- name: ExportOrg :one
+SELECT json_strip_nulls(json_build_object('id', grn, 'name', name, 'createdAt', created_at, 'updatedAt', updated_at,
+    'ordersPerMonth', orders_per_month, 'ordersPerPersonDay', orders_per_person_day, 'botHoursPerMonth', bot_hours_per_month,
+    'documentsDefaultRole', cowork_default_role, 'errands', errands, 'botInternet', bot_internet, 'botHosts', bot_hosts,
+    'botWorkStopped', bot_work_stopped, 'botWorkChangedBy', bot_work_changed_by, 'botWorkChangedAt', bot_work_changed_at,
+    'botWork', (SELECT json_agg(json_strip_nulls(json_build_object('bot', s.bot_grn, 'on', s.switched_on,
+            'changedBy', s.changed_by, 'changedAt', s.changed_at)) ORDER BY s.bot_grn)
+        FROM bot_work_settings s WHERE s.org_grn = $1))) AS value
+FROM orgs WHERE grn = $1
+`
+
+// What an organization's own file has of it, a page at a time: each row
+// as the JSON it is there. Programs read these names
+// (orgexport.FormatVersion).
+func (q *Queries) ExportOrg(ctx context.Context, orgGrn string) ([]byte, error) {
+	row := q.db.QueryRow(ctx, exportOrg, orgGrn)
+	var value []byte
+	err := row.Scan(&value)
+	return value, err
+}
+
+const exportProjects = `-- name: ExportProjects :many
+SELECT p.grn AS key, json_build_object('id', p.grn, 'name', p.name, 'roles', p.roles, 'policies', p.policies,
+    'createdAt', p.created_at, 'updatedAt', p.updated_at,
+    'members', ARRAY(SELECT m.member_grn FROM project_members m WHERE m.project_grn = p.grn ORDER BY m.member_grn)) AS value
+FROM projects p
+WHERE p.org_grn = $1 AND p.grn > $2::text
+ORDER BY p.grn LIMIT $3
+`
+
+type ExportProjectsParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+type ExportProjectsRow struct {
+	Key   string
+	Value []byte
+}
+
+func (q *Queries) ExportProjects(ctx context.Context, arg ExportProjectsParams) ([]ExportProjectsRow, error) {
+	rows, err := q.db.Query(ctx, exportProjects, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportProjectsRow
+	for rows.Next() {
+		var i ExportProjectsRow
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getGroup = `-- name: GetGroup :one
@@ -549,7 +779,7 @@ func (q *Queries) GetInvitation(ctx context.Context, tokenHash string) (Invitati
 }
 
 const getOrg = `-- name: GetOrg :one
-SELECT grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month, cowork_default_role, errands, bot_internet, bot_hosts FROM orgs WHERE grn = $1
+SELECT grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month, cowork_default_role, errands, bot_internet, bot_hosts, bot_work_stopped, bot_work_changed_at, bot_work_changed_by FROM orgs WHERE grn = $1
 `
 
 func (q *Queries) GetOrg(ctx context.Context, grn string) (Org, error) {
@@ -567,6 +797,9 @@ func (q *Queries) GetOrg(ctx context.Context, grn string) (Org, error) {
 		&i.Errands,
 		&i.BotInternet,
 		&i.BotHosts,
+		&i.BotWorkStopped,
+		&i.BotWorkChangedAt,
+		&i.BotWorkChangedBy,
 	)
 	return i, err
 }
@@ -777,6 +1010,18 @@ func (q *Queries) GroupsNear(ctx context.Context, grns []string) ([]GroupsNearRo
 	return items, nil
 }
 
+const holdErasing = `-- name: HoldErasing :exec
+UPDATE org_deletions SET expires_at = now() + interval '100 years'
+WHERE org_grn = $1 AND erasing_at IS NOT NULL
+`
+
+// A release before this one sets the date of any deletion it is asked,
+// also of one being erased, so the date is set again.
+func (q *Queries) HoldErasing(ctx context.Context, orgGrn string) error {
+	_, err := q.db.Exec(ctx, holdErasing, orgGrn)
+	return err
+}
+
 const holdOrg = `-- name: HoldOrg :execrows
 SELECT 1 FROM orgs WHERE grn = $1 FOR UPDATE
 `
@@ -869,7 +1114,7 @@ func (q *Queries) LiftGroupsBeneath(ctx context.Context, arg LiftGroupsBeneathPa
 }
 
 const listActiveOrgsByMember = `-- name: ListActiveOrgsByMember :many
-SELECT o.grn, o.name, o.created_at, o.updated_at, o.orders_per_month, o.orders_per_person_day, o.bot_hours_per_month, o.cowork_default_role, o.errands, o.bot_internet, o.bot_hosts FROM orgs o
+SELECT o.grn, o.name, o.created_at, o.updated_at, o.orders_per_month, o.orders_per_person_day, o.bot_hours_per_month, o.cowork_default_role, o.errands, o.bot_internet, o.bot_hosts, o.bot_work_stopped, o.bot_work_changed_at, o.bot_work_changed_by FROM orgs o
 JOIN org_members m ON m.org_grn = o.grn
 WHERE m.user_grn = $1 AND m.suspended_at IS NULL
 ORDER BY o.grn
@@ -896,6 +1141,9 @@ func (q *Queries) ListActiveOrgsByMember(ctx context.Context, userGrn string) ([
 			&i.Errands,
 			&i.BotInternet,
 			&i.BotHosts,
+			&i.BotWorkStopped,
+			&i.BotWorkChangedAt,
+			&i.BotWorkChangedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -1300,7 +1548,7 @@ func (q *Queries) ListOrgMembers(ctx context.Context, orgGrn string) ([]OrgMembe
 }
 
 const listOrgs = `-- name: ListOrgs :many
-SELECT grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month, cowork_default_role, errands, bot_internet, bot_hosts FROM orgs
+SELECT grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month, cowork_default_role, errands, bot_internet, bot_hosts, bot_work_stopped, bot_work_changed_at, bot_work_changed_by FROM orgs
 WHERE grn > $1
 ORDER BY grn
 LIMIT $2
@@ -1332,6 +1580,9 @@ func (q *Queries) ListOrgs(ctx context.Context, arg ListOrgsParams) ([]Org, erro
 			&i.Errands,
 			&i.BotInternet,
 			&i.BotHosts,
+			&i.BotWorkStopped,
+			&i.BotWorkChangedAt,
+			&i.BotWorkChangedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -1344,7 +1595,7 @@ func (q *Queries) ListOrgs(ctx context.Context, arg ListOrgsParams) ([]Org, erro
 }
 
 const listOrgsByMember = `-- name: ListOrgsByMember :many
-SELECT o.grn, o.name, o.created_at, o.updated_at, o.orders_per_month, o.orders_per_person_day, o.bot_hours_per_month, o.cowork_default_role, o.errands, o.bot_internet, o.bot_hosts FROM orgs o
+SELECT o.grn, o.name, o.created_at, o.updated_at, o.orders_per_month, o.orders_per_person_day, o.bot_hours_per_month, o.cowork_default_role, o.errands, o.bot_internet, o.bot_hosts, o.bot_work_stopped, o.bot_work_changed_at, o.bot_work_changed_by FROM orgs o
 JOIN org_members m ON m.org_grn = o.grn
 WHERE m.user_grn = $1 AND o.grn > $2
 ORDER BY o.grn
@@ -1378,6 +1629,9 @@ func (q *Queries) ListOrgsByMember(ctx context.Context, arg ListOrgsByMemberPara
 			&i.Errands,
 			&i.BotInternet,
 			&i.BotHosts,
+			&i.BotWorkStopped,
+			&i.BotWorkChangedAt,
+			&i.BotWorkChangedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -1541,16 +1795,6 @@ func (q *Queries) ListRolesByMember(ctx context.Context, arg ListRolesByMemberPa
 	return items, nil
 }
 
-const lockGroupPages = `-- name: LockGroupPages :exec
-SELECT pg_advisory_xact_lock(hashtextextended(g.org_grn, 0)) FROM groups g WHERE g.grn = $1::text
-`
-
-// LockPages of the organization a group is in.
-func (q *Queries) LockGroupPages(ctx context.Context, groupGrn string) error {
-	_, err := q.db.Exec(ctx, lockGroupPages, groupGrn)
-	return err
-}
-
 const lockPageRows = `-- name: LockPageRows :exec
 WITH RECURSIVE deep AS (
     SELECT c.id, 0 AS depth FROM cowork_nodes c WHERE c.org_grn = $1::text AND c.parent_id IS NULL
@@ -1584,16 +1828,6 @@ SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
 // lock would wait for it in a circle.
 func (q *Queries) LockPages(ctx context.Context, orgGrn string) error {
 	_, err := q.db.Exec(ctx, lockPages, orgGrn)
-	return err
-}
-
-const lockProjectPages = `-- name: LockProjectPages :exec
-SELECT pg_advisory_xact_lock(hashtextextended(p.org_grn, 0)) FROM projects p WHERE p.grn = $1::text
-`
-
-// LockPages of the organization a project is in.
-func (q *Queries) LockProjectPages(ctx context.Context, projectGrn string) error {
-	_, err := q.db.Exec(ctx, lockProjectPages, projectGrn)
 	return err
 }
 
@@ -1711,23 +1945,30 @@ func (q *Queries) PutGroupGrant(ctx context.Context, arg PutGroupGrantParams) (i
 }
 
 const recordBotReachChange = `-- name: RecordBotReachChange :exec
-INSERT INTO audit_bot_reach_changes (org_grn, actor_grn, bot_internet, bot_hosts)
-VALUES ($1, $2, $3, $4::text[])
+INSERT INTO org_changes (org_grn, event, kind, item, before, after, actor_kind, actor_grn)
+VALUES ($1::text, 'bot_reach_changed', 'organization', $1::text,
+    jsonb_build_object('botInternet', $2::text, 'botHosts', $3::text[]),
+    jsonb_build_object('botInternet', $4::text, 'botHosts', $5::text[]),
+    'person', $6::text)
 `
 
 type RecordBotReachChangeParams struct {
 	OrgGrn      string
-	ActorGrn    string
+	WasInternet string
+	WasHosts    []string
 	BotInternet string
 	BotHosts    []string
+	ActorGrn    string
 }
 
 func (q *Queries) RecordBotReachChange(ctx context.Context, arg RecordBotReachChangeParams) error {
 	_, err := q.db.Exec(ctx, recordBotReachChange,
 		arg.OrgGrn,
-		arg.ActorGrn,
+		arg.WasInternet,
+		arg.WasHosts,
 		arg.BotInternet,
 		arg.BotHosts,
+		arg.ActorGrn,
 	)
 	return err
 }
@@ -1837,7 +2078,7 @@ func (q *Queries) RemoveProjectMembershipsInOrg(ctx context.Context, arg RemoveP
 }
 
 const renewDeletion = `-- name: RenewDeletion :execrows
-UPDATE org_deletions SET expires_at = now() + make_interval(secs => $1::float8)
+UPDATE org_deletions SET expires_at = greatest(expires_at, now() + make_interval(secs => $1::float8))
 WHERE org_grn = $2 AND confirmation = $3 AND expires_at > now()
 `
 
@@ -2232,7 +2473,7 @@ UPDATE orgs SET
     bot_hosts  = coalesce($5::text[], bot_hosts),
     updated_at = $6
 WHERE grn = $7
-RETURNING grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month, cowork_default_role, errands, bot_internet, bot_hosts
+RETURNING grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month, cowork_default_role, errands, bot_internet, bot_hosts, bot_work_stopped, bot_work_changed_at, bot_work_changed_by
 `
 
 type UpdateOrgParams struct {
@@ -2268,6 +2509,9 @@ func (q *Queries) UpdateOrg(ctx context.Context, arg UpdateOrgParams) (Org, erro
 		&i.Errands,
 		&i.BotInternet,
 		&i.BotHosts,
+		&i.BotWorkStopped,
+		&i.BotWorkChangedAt,
+		&i.BotWorkChangedBy,
 	)
 	return i, err
 }

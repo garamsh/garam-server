@@ -49,9 +49,17 @@ type Config struct {
 
 // Handler answers SNS's deliveries.
 type Handler struct {
-	cfg   Config
-	mu    sync.Mutex
-	certs map[string]*x509.Certificate
+	cfg Config
+	*Verifier
+}
+
+// Verifier checks that a message is SNS's and of a topic the deployment
+// named, however the message arrived.
+type Verifier struct {
+	topics []string
+	client *http.Client
+	mu     sync.Mutex
+	certs  map[string]*x509.Certificate
 }
 
 // maxRedirects bounds the redirects a fetch from SNS follows.
@@ -63,31 +71,58 @@ const maxMessage = 300 << 10
 
 // New answers a Handler for cfg.
 func New(cfg Config) (*Handler, error) {
-	if len(cfg.Topics) == 0 {
-		return nil, errorx.New(errorx.KindInvalidArgument, "at least one SNS topic is required")
-	}
 	if cfg.Suppressions == nil {
 		return nil, errorx.New(errorx.KindInvalidArgument, "a suppression store is required")
 	}
-	if cfg.Client == nil {
-		cfg.Client = &http.Client{Timeout: 10 * time.Second}
+	verifier, err := NewVerifier(cfg.Topics, cfg.Client)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.Logger == nil {
+		cfg.Logger = slog.Default()
+	}
+	return &Handler{cfg: cfg, Verifier: verifier}, nil
+}
+
+// NewVerifier answers a Verifier of topics. client fetches signing
+// certificates and confirms subscriptions; nil is a client with a short
+// timeout.
+func NewVerifier(topics []string, client *http.Client) (*Verifier, error) {
+	if len(topics) == 0 {
+		return nil, errorx.New(errorx.KindInvalidArgument, "at least one SNS topic is required")
+	}
+	if client == nil {
+		client = &http.Client{Timeout: 10 * time.Second}
 	}
 	// A redirect is followed only to another SNS URL: the host rule
 	// holds for every hop, not for the first alone. The client is
 	// copied so a caller's is left as it was.
-	client := *cfg.Client
-	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+	own := *client
+	own.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		if len(via) >= maxRedirects {
 			return errorx.New(errorx.KindUnavailable, "sns redirected too often")
 		}
 		_, err := snsURL(req.URL.String())
 		return err
 	}
-	cfg.Client = &client
-	if cfg.Logger == nil {
-		cfg.Logger = slog.Default()
+	return &Verifier{topics: topics, client: &own, certs: map[string]*x509.Certificate{}}, nil
+}
+
+// Notification answers the message of a notification that SNS signed, of
+// one of the topics. An error of KindUnavailable says that the check
+// could not be made now; any other that the delivery is not one to take.
+func (v *Verifier) Notification(ctx context.Context, raw []byte) (string, error) {
+	var env envelope
+	if err := json.Unmarshal(raw, &env); err != nil || env.Type != "Notification" {
+		return "", errorx.New(errorx.KindPermissionDenied, "not an sns notification")
 	}
-	return &Handler{cfg: cfg, certs: map[string]*x509.Certificate{}}, nil
+	if !slices.Contains(v.topics, env.TopicArn) {
+		return "", errorx.New(errorx.KindPermissionDenied, "sns topic is not configured")
+	}
+	if err := v.verify(ctx, env); err != nil {
+		return "", err
+	}
+	return env.Message, nil
 }
 
 // envelope is an SNS message as delivered over HTTP(S).
@@ -120,7 +155,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	if !slices.Contains(h.cfg.Topics, env.TopicArn) {
+	if !slices.Contains(h.topics, env.TopicArn) {
 		h.cfg.Logger.WarnContext(ctx, "sns message from a topic not configured refused")
 		http.Error(w, "unknown topic", http.StatusForbidden)
 		return
@@ -211,7 +246,7 @@ func (h *Handler) take(ctx context.Context, message string) (int, error) {
 
 // verify checks env's signature against the certificate SNS names,
 // which is fetched from an SNS host alone.
-func (h *Handler) verify(ctx context.Context, env envelope) error {
+func (v *Verifier) verify(ctx context.Context, env envelope) error {
 	var hash crypto.Hash
 	switch env.SignatureVersion {
 	case "1":
@@ -229,7 +264,7 @@ func (h *Handler) verify(ctx context.Context, env envelope) error {
 	if err != nil {
 		return errorx.New(errorx.KindPermissionDenied, "sns signature is not base64")
 	}
-	cert, err := h.certificate(ctx, env.SigningCertURL)
+	cert, err := v.certificate(ctx, env.SigningCertURL)
 	if err != nil {
 		return err
 	}
@@ -291,7 +326,7 @@ func snsURL(raw string) (*url.URL, error) {
 }
 
 // certificate answers the certificate at raw, fetched once.
-func (h *Handler) certificate(ctx context.Context, raw string) (*x509.Certificate, error) {
+func (v *Verifier) certificate(ctx context.Context, raw string) (*x509.Certificate, error) {
 	u, err := snsURL(raw)
 	if err != nil {
 		return nil, err
@@ -299,13 +334,13 @@ func (h *Handler) certificate(ctx context.Context, raw string) (*x509.Certificat
 	if !strings.HasSuffix(u.Path, ".pem") {
 		return nil, errorx.New(errorx.KindPermissionDenied, "sns certificate url names no pem")
 	}
-	h.mu.Lock()
-	cert, ok := h.certs[u.String()]
-	h.mu.Unlock()
+	v.mu.Lock()
+	cert, ok := v.certs[u.String()]
+	v.mu.Unlock()
 	if ok {
 		return cert, nil
 	}
-	body, err := h.get(ctx, u)
+	body, err := v.get(ctx, u)
 	if err != nil {
 		return nil, err
 	}
@@ -317,29 +352,29 @@ func (h *Handler) certificate(ctx context.Context, raw string) (*x509.Certificat
 	if err != nil {
 		return nil, errorx.Wrap(err, "sns certificate", errorx.KindUnavailable)
 	}
-	h.mu.Lock()
-	h.certs[u.String()] = cert
-	h.mu.Unlock()
+	v.mu.Lock()
+	v.certs[u.String()] = cert
+	v.mu.Unlock()
 	return cert, nil
 }
 
 // confirm follows a verified subscription's SubscribeURL, which is
 // how SNS starts delivering a topic here.
-func (h *Handler) confirm(ctx context.Context, raw string) error {
+func (v *Verifier) confirm(ctx context.Context, raw string) error {
 	u, err := snsURL(raw)
 	if err != nil {
 		return err
 	}
-	_, err = h.get(ctx, u)
+	_, err = v.get(ctx, u)
 	return err
 }
 
-func (h *Handler) get(ctx context.Context, u *url.URL) ([]byte, error) {
+func (v *Verifier) get(ctx context.Context, u *url.URL) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return nil, errorx.Wrap(err, "sns request", errorx.KindInternal)
 	}
-	resp, err := h.cfg.Client.Do(req)
+	resp, err := v.client.Do(req)
 	if err != nil {
 		return nil, errorx.Wrap(err, "sns fetch", errorx.KindUnavailable)
 	}

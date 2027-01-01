@@ -26,6 +26,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/cli"
@@ -34,7 +35,6 @@ import (
 	dpoppg "github.com/garamsh/garam-server/platform/internal/dpop/postgres"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/operator"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/signer"
 	"github.com/garamsh/garam-server/platform/internal/workload"
@@ -190,9 +190,9 @@ func TestClusterBot_TheTokenItsConnectorExchangesOpensGaramsOwnRoutes(t *testing
 	require.NoError(t, err)
 	// The options `serve machine` gives its issuer.
 	issuer, err := identity.NewIssuer(issuerURL, signing, authnpg.NewSessionStore(w.pool), nil,
-		identity.WithBotOwners(registrationpg.New(w.pool, nil), orgpg.New(w.pool), botrecordpg.New(w.pool)),
+		identity.WithBotOwners(registrationpg.New(w.pool, nil), orgsOn(w.pool), botrecordpg.New(w.pool)),
 		identity.WithDPoP(dpop.NewVerifier(dpoppg.New(w.pool), nil)), identity.WithDevices(apppg.New(w.pool)),
-		identity.WithPlacedBots(botpg.New(w.pool)))
+		identity.WithPlacedBots(botpg.New(w.pool, keySpace(t, w.pool))), identity.WithRuns(botrunpg.New(w.pool)))
 	require.NoError(t, err)
 	_, sealer := keyEncryptionKey(t)
 	presented := loopbackCertificate(t)
@@ -212,7 +212,7 @@ func TestClusterBot_TheTokenItsConnectorExchangesOpensGaramsOwnRoutes(t *testing
 
 	d := registeredDevice(t, w, base)
 	const id = "decl-clustergaram-reviewer"
-	_, _, err = botpg.New(w.pool).Declare(ctx, d.instance, id, object(t, "reviewer"))
+	_, _, err = botpg.New(w.pool, keySpace(t, w.pool)).Declare(ctx, d.instance, id, object(t, "reviewer"))
 	require.NoError(t, err)
 	placed := bot.BotGRN(w.org.Identifier, id)
 

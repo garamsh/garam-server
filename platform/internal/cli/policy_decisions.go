@@ -1,9 +1,15 @@
 package cli
 
 import (
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/grpc"
 
 	policyv1 "github.com/garamsh/garam-server/lib/policy-sdk-go/gen/garam/policy/v1"
+	"github.com/garamsh/garam-server/platform/internal/asking"
+	"github.com/garamsh/garam-server/platform/internal/orgfence"
+	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	policydecisiongrpc "github.com/garamsh/garam-server/platform/internal/policydecision/grpc"
 	policyfeedgrpc "github.com/garamsh/garam-server/platform/internal/policyfeed/grpc"
@@ -24,7 +30,7 @@ func dialPolicyDecisions() (policydecision.Service, func(), error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return policydecisiongrpc.New(policyv1.NewPolicyServiceClient(conn)),
+	return asking.Service(policydecisiongrpc.New(policyv1.NewPolicyServiceClient(conn))),
 		func() { _ = conn.Close() }, nil
 }
 
@@ -32,14 +38,26 @@ func dialPolicyDecisions() (policydecision.Service, func(), error) {
 // and the client that relays an organization's role links, guardrails
 // and permits to the policy service (ADR-0169). The returned function
 // closes the connection.
-func dialPolicyClients() (policydecision.Service, policyrelay.Service, func(), error) {
+func dialPolicyClients() (policydecision.Service, *policyrelaygrpc.Client, func(), error) {
 	conn, err := dialPolicyConn()
 	if err != nil {
 		return nil, nil, nil, err
 	}
 	client := policyv1.NewPolicyServiceClient(conn)
-	return policydecisiongrpc.New(client), policyrelaygrpc.New(client),
+	return asking.Service(policydecisiongrpc.New(client)), policyrelaygrpc.New(client),
 		func() { _ = conn.Close() }, nil
+}
+
+// countedRelay is relay with every write counted in pool (ADR-0473).
+func countedRelay(relay policyrelay.Service, pool *pgxpool.Pool) policyrelay.Service {
+	return orgfence.Counted(relay, newOrgFences(pool))
+}
+
+// newOrgFences keeps how often each organization was changed. A write of
+// the policy service that was not answered by its deadline is waited for
+// a little longer: the service may have made it.
+func newOrgFences(pool *pgxpool.Pool) *orgfencepg.Store {
+	return orgfencepg.New(pool, policyfeedgrpc.CallTimeout+5*time.Second)
 }
 
 func dialPolicyConn() (*grpc.ClientConn, error) {

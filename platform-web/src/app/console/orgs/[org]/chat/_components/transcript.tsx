@@ -12,11 +12,6 @@ import {
 } from "@garam/design/chat/transcript.tsx";
 
 import { ChatMark, type ReadAt } from "../../../../_components/chat-rows";
-import {
-  MessageCards,
-  MessageMenu,
-  useMessageMenu,
-} from "../../../../_components/tasks/chat-tasks";
 import { useReplying } from "./reply";
 import { TurnCards } from "./turn-cards";
 import type { ChatCard } from "@/features/orgs";
@@ -41,6 +36,8 @@ export type Said = {
   };
   /** What the writer of the message `quoted` has it quote is called. */
   quotedName?: string;
+  /** What the bot's task failed for, drawn under what it had said. */
+  failed?: React.ReactNode;
   /** The cards of the turn drawn under it. */
   cards?: readonly ChatCard[];
   /** The list item that stands under it, where it has no answer. */
@@ -73,7 +70,6 @@ export function Transcript({
   const t = useTranslator();
   const locale = useLocale();
   const timeZone = useTimeZone(read.timeZone);
-  const menu = useMessageMenu();
   const today = dayOf(read.now, timeZone);
   const { quote } = useReplying();
   const byId = new Map(messages.map((message) => [message.id, message]));
@@ -108,17 +104,10 @@ export function Transcript({
       today: dayOf(message.sentAt, timeZone) === today,
       // The words take their line's height from the transcript.
       body: <div className="[&>div]:leading-[inherit]">{message.body}</div>,
-      menu: menu && (
-        <MessageMenu
-          id={message.id}
-          body={message.text}
-          sentAt={message.sentAt}
-        />
-      ),
       under: (
         <>
+          {message.failed}
           {message.cards && <TurnCards cards={message.cards} asker={asker} />}
-          <MessageCards id={message.id} />
         </>
       ),
       after: message.after,

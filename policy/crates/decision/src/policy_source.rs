@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::future::Future;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -15,7 +15,7 @@ use crate::role_link::RoleLink;
 const ORG_PREFIX: &str = "grn:root/iam/org/";
 
 /// An organization's GRN, the key its policies are held under.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct OrgGrn(String);
 
 impl OrgGrn {
@@ -27,6 +27,21 @@ impl OrgGrn {
     /// The organization of this name, `grn:root/iam/org/<slug>`.
     pub fn named(slug: &str) -> Self {
         Self(format!("{ORG_PREFIX}{slug}"))
+    }
+
+    /// The organization an entity is of: itself for an `Org` and its
+    /// `OrgMembers`, else the one its GRN names first. A user is
+    /// nobody's, and `None` as an entity with no such GRN is.
+    pub fn of(entity: &EntityUid) -> Option<Self> {
+        let id = entity.id().unescaped();
+        match entity.type_name().to_string().as_str() {
+            "Iam::Org" | "Iam::OrgMembers" => Some(Self::new(id)),
+            "Iam::User" => None,
+            _ => {
+                let (slug, _) = id.strip_prefix("grn:")?.split_once('/')?;
+                (!slug.is_empty()).then(|| Self::named(slug))
+            }
+        }
     }
 
     /// The GRN.
@@ -101,6 +116,13 @@ pub struct OrgPolicies {
     pub guardrails: Vec<Policy>,
     /// Its `permit` policies (ADR-0144).
     pub permits: Vec<Policy>,
+    /// Which of those were stored before the actions were divided
+    /// (ADR-0473 decision 18).
+    pub earlier: HashSet<PolicyId>,
+    /// Which of the earlier ones are asked by the action of today as
+    /// well: those that name a part and cannot be read as one stored
+    /// since.
+    pub both: HashSet<PolicyId>,
 }
 
 /// Reads an organization's active policies.
@@ -132,6 +154,22 @@ pub trait PolicySource: Sync {
     }
 }
 
+impl<P: PolicySource> PolicySource for &P {
+    fn active(&self, org: &OrgGrn) -> impl Future<Output = Result<OrgPolicies, Cause>> + Send {
+        (**self).active(org)
+    }
+
+    fn composed(
+        &self,
+        engine: &Engine,
+        principal: &EntityUid,
+        org: Option<&OrgGrn>,
+        sender: Option<&OrgGrn>,
+    ) -> impl Future<Output = Result<Arc<Policies>, Error>> + Send {
+        (**self).composed(engine, principal, org, sender)
+    }
+}
+
 /// Joins what was read of the organization, and the guardrails of the
 /// sender's, to the system tier.
 fn assemble(
@@ -143,25 +181,41 @@ fn assemble(
 ) -> Result<Arc<Policies>, Error> {
     // Named by the organization they came from: two organizations choose
     // ids alone, and a shared id would fail the composition.
+    let mut earlier_ids = own.earlier;
+    let mut both_ids = own.both;
     let sender_guardrails: Vec<Policy> = match sender {
         Some(sender) => from
             .guardrails
             .into_iter()
             .map(|guardrail| {
                 let id = PolicyId::new(format!("{sender}/{}", guardrail.id()));
+                if from.earlier.contains(guardrail.id()) {
+                    earlier_ids.insert(id.clone());
+                }
+                if from.both.contains(guardrail.id()) {
+                    both_ids.insert(id.clone());
+                }
                 guardrail.new_id(id)
             })
             .collect(),
         None => Vec::new(),
     };
-    let written = [
+    let all = [
         own.guardrails.as_slice(),
         own.permits.as_slice(),
         sender_guardrails.as_slice(),
     ]
     .concat();
+    let of = |wanted: &dyn Fn(&PolicyId) -> bool| -> Vec<Policy> {
+        all.iter()
+            .filter(|policy| wanted(policy.id()))
+            .cloned()
+            .collect()
+    };
+    let earlier = of(&|id| earlier_ids.contains(id));
+    let since = of(&|id| !earlier_ids.contains(id) || both_ids.contains(id));
     engine
-        .compose_for(principal, &own.links, &written)
+        .compose_for_since(principal, &own.links, &since, &earlier)
         .map(Arc::new)
 }
 
@@ -200,15 +254,15 @@ impl<K: std::hash::Hash + Eq, V: Clone> Read<K, V> {
 /// request, so the next one reads every write answered since. It is made
 /// once every question of the request is gathered: one gathered later
 /// could hold entities newer than these policies.
-pub struct OnePass<'a, P> {
-    source: &'a P,
+pub struct OnePass<P> {
+    source: P,
     active: Read<OrgGrn, OrgPolicies>,
     composed: Read<(Option<OrgGrn>, Option<OrgGrn>, bool), Arc<Policies>>,
 }
 
-impl<'a, P> OnePass<'a, P> {
+impl<P> OnePass<P> {
     /// Reads from `source`.
-    pub fn new(source: &'a P) -> Self {
+    pub fn new(source: P) -> Self {
         Self {
             source,
             active: Read(Mutex::default()),
@@ -217,7 +271,7 @@ impl<'a, P> OnePass<'a, P> {
     }
 }
 
-impl<P: PolicySource> PolicySource for OnePass<'_, P> {
+impl<P: PolicySource> PolicySource for OnePass<P> {
     async fn active(&self, org: &OrgGrn) -> Result<OrgPolicies, Cause> {
         let cell = self.active.cell(org.clone());
         cell.get_or_try_init(|| self.source.active(org))
@@ -240,8 +294,8 @@ impl<P: PolicySource> PolicySource for OnePass<'_, P> {
         self.composed
             .cell(key)
             .get_or_try_init(|| async {
-                let own = Read::held(&self.active, self.source, org).await?;
-                let from = Read::held(&self.active, self.source, sender).await?;
+                let own = Read::held(&self.active, &self.source, org).await?;
+                let from = Read::held(&self.active, &self.source, sender).await?;
                 assemble(engine, principal, own, sender, from)
             })
             .await

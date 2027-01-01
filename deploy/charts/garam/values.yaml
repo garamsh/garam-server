@@ -152,6 +152,23 @@ api:
     replyTo: support@garam.sh
     consoleUrl: ""
     eventTopics: []
+  # The email domains organizations connect (ADR-0476). The mail service
+  # is Amazon SES: `region` is the one whose identities are made and
+  # whose receiving address an organization's MX record names. The
+  # Secret holds an access key allowed ses:CreateEmailIdentity,
+  # ses:TagResource, ses:GetEmailIdentity and ses:DeleteEmailIdentity
+  # and nothing else. Give this feature an account or a region of its
+  # own, and deny in the key's policy every identity the deployment
+  # itself sends from. Empty region and secret connect no domain.
+  # maxPending is how many domains of all organizations wait for their
+  # records at once; empty is 100.
+  emailDomains:
+    region: ""
+    credentials:
+      secretName: ""
+      accessKeyKey: access-key
+      secretKeyKey: secret-key
+    maxPending: ""
   # Signing up, and replacing a forgotten password, with a code mailed to
   # an address (garam ADR-0421). true needs `mail` and `trustedProxies`,
   # and refuses a new account with a username. Tell the mail service what
@@ -163,10 +180,22 @@ api:
   # published. A deletion that was asked for is carried out, or taken
   # back, either way.
   accountDeletion: false
+  # Preparing and downloading a company's data by its owners (ADR-0479),
+  # in the api and the console. Turn it on once what the page says is
+  # true: email is in the file, and every owner and administrator is told
+  # of a download (docs/architecture/deployment-needs.md).
+  orgExports: false
   # The routes of a person's remote devices: false, true, or a list of
   # the GRNs of the accounts alone they are served to. Off, and to any
   # other account, they do not exist. An empty list is off.
   remoteDevices: false
+  # The accounts that are garam's staff, by their GRNs: they read what an
+  # organization's owner allows, until the day the owner says. Empty,
+  # there is none, and neither the routes nor what an owner sees of it
+  # exist. It needs sealWords, and the api refuses to start while anything
+  # is in plaintext. Name nobody before each thing of the list holds in
+  # docs/architecture/deployment-needs.md, Garam staff access.
+  staffReaders: []
   # Take a person's new photo. Off, none is taken and a screen offers no
   # upload; one already set stays readable and can be deleted.
   photoUploads: false
@@ -254,15 +283,19 @@ api:
   # Secret holding the providers file under providers, the hex-encoded
   # 32-byte key their tokens are sealed under under key (never the
   # machine listener's key-encryption key nor the registry credentials'),
-  # and each provider's client secret file under the names
-  # clientSecrets lists, which the providers file names under
-  # /run/garam/connections, in the api's pod and the machine listener's.
+  # and each provider's client secret file, and the signing secret files
+  # of garam's Slack app (ADR-0478), under the names clientSecrets lists,
+  # which the providers file names under /run/garam/connections, in the
+  # api's pod and the machine listener's.
   # Empty offers no app connection.
   connections:
     secretName: ""
     providers: providers.json
     key: connection-kek.hex
     clientSecrets: []
+    # How many calls a minute one bot makes of one connection whose
+    # service garam calls (ADR-0477); empty takes 120.
+    callsPerMinute: ""
   # Where Cowork files are kept (ADR-0385): an S3-compatible store,
   # addressed by path. Set endpoint, region, bucket, prefix and
   # credentials.secretName, or none of them; with none no new file is
@@ -270,7 +303,9 @@ api:
   # the Secret and its keys holding the access key and the secret key.
   # fileLimit and filesLimit are bytes, of one file and of an
   # organization's files, and keep is how long a deleted file's objects
-  # stay; empty takes 500 MiB, 10 GiB and 168h.
+  # stay; empty takes 500 MiB, 10 GiB and 168h. exportsLimit is bytes, of
+  # every download of a company's data the store has room for together
+  # (ADR-0479); empty takes 100 GiB.
   coworkFiles:
     endpoint: ""
     region: ""
@@ -283,6 +318,31 @@ api:
     fileLimit: ""
     filesLimit: ""
     keep: ""
+    exportsLimit: ""
+  # Bots' email (ADR-0476). receive is where it comes from: the queue of
+  # the mail service's announcements, the SNS topic that signs them, and
+  # the bucket and prefix the raw email is put in. Set queueUrl, region,
+  # topic, s3Endpoint, bucket, prefix and credentials.secretName, or none
+  # of them; with none no email is taken. One credential reaches the
+  # queue and the bucket. addressHourly and orgHourly are how many emails
+  # an hour an address and an organization take, and storagePercent the
+  # part of an organization's storage email takes at most; empty takes
+  # 200, 1000 and 20.
+  botEmail:
+    receive:
+      queueUrl: ""
+      region: ""
+      topic: ""
+      s3Endpoint: ""
+      bucket: ""
+      prefix: ""
+      credentials:
+        secretName: ""
+        accessKeyKey: access-key
+        secretKeyKey: secret-key
+      addressHourly: ""
+      orgHourly: ""
+    storagePercent: ""
   # Delivers the policy feed to the policy service (ADR-0140), which is
   # a required part of every deployment (ADR-0146), so the rest are
   # required and the render refuses a partial setting. None of these
@@ -319,6 +379,15 @@ api:
   # docs/architecture/deployment-needs.md §Cowork root key, once no api
   # from before the sealing is left, and keeps it so.
   coworkSealing: false
+  # Whether what bots are told and the words of orders are written sealed
+  # (ADR-0479), by the api and the machine listener alike. They are read
+  # either way. Turn it on once only releases that know migration 000294
+  # are left, which not every release with this value does
+  # (docs/architecture/deployment-needs.md §Cowork root key, "What bots are
+  # told and the words of orders"). Before a `helm rollback` to an earlier
+  # release, set it to false and run `garam cowork unseal --words`
+  # to its end.
+  sealWords: false
   # The OpenBao or Vault Transit key every Cowork space key is wrapped
   # under (ADR-0379). Required: what a page says is always sealed, and
   # garam does not start without a root key. None of these carries a
@@ -690,6 +759,10 @@ site:
   # Where the console is served. Every address under `/console`, and
   # a signed-in visitor, is sent there.
   consoleUrl: ""
+  # The help page, `/help` and `/help/ko`, and the console's link to it.
+  # Off, both addresses answer 404 and the console has no link. Turn it
+  # on with the release of the app that opens the page.
+  helpPage: false
   # Where the release storage is served (ADR-0231): the download page
   # reads `index.json` under it. Empty, the page says it cannot read
   # the release list.

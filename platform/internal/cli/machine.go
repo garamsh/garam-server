@@ -10,6 +10,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/spf13/cobra"
@@ -19,17 +20,23 @@ import (
 	machinegen "github.com/garamsh/garam-server/platform/api/machine"
 	"github.com/garamsh/garam-server/platform/internal/app"
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
+	"github.com/garamsh/garam-server/platform/internal/asking"
 	auditpg "github.com/garamsh/garam-server/platform/internal/audit/postgres"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
+	"github.com/garamsh/garam-server/platform/internal/botswitch"
+	botswitchpg "github.com/garamsh/garam-server/platform/internal/botswitch/postgres"
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	appconn "github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	dpoppg "github.com/garamsh/garam-server/platform/internal/dpop/postgres"
+	"github.com/garamsh/garam-server/platform/internal/givenwork"
 	"github.com/garamsh/garam-server/platform/internal/health"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	identitypg "github.com/garamsh/garam-server/platform/internal/identity/postgres"
@@ -51,10 +58,12 @@ import (
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	sealpg "github.com/garamsh/garam-server/platform/internal/seal/postgres"
+	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
 	"github.com/garamsh/garam-server/platform/internal/watch"
 	watchpg "github.com/garamsh/garam-server/platform/internal/watch/postgres"
 	connectionspec "github.com/garamsh/garam/bot/api/cluster-connection/v1alpha1"
 	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 // newServeMachineCommand constructs `garam serve machine`: the
@@ -104,6 +113,10 @@ func serveMachine(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	starts, err := givenLimits()
+	if err != nil {
+		return err
+	}
 	tokenLifetime, err := botAccessTokenLifetime()
 	if err != nil {
 		return err
@@ -123,6 +136,7 @@ func serveMachine(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	spaceKeys := sealpg.NewKeySpace(pool, keyring)
 	tokenURL, err := operator.ParseTokenEndpoint(envOr(envMachineTokenURL, ""))
 	if err != nil {
 		return errorx.Wrap(err, string(envMachineTokenURL))
@@ -144,7 +158,7 @@ func serveMachine(cmd *cobra.Command) error {
 	idIssuer, err := identityIssuer(authnpg.NewSessionStore(pool), obs.logger,
 		identity.WithBotOwners(registrationpg.New(pool, nil), orgpg.New(pool), botrecordpg.New(pool)),
 		identity.WithDPoP(dpop.NewVerifier(dpoppg.New(pool), nil)), identity.WithDevices(apppg.New(pool)),
-		identity.WithPlacedBots(botpg.New(pool)))
+		identity.WithPlacedBots(botpg.New(pool, spaceKeys)), identity.WithRuns(botrunpg.New(pool)))
 	if err != nil {
 		return err
 	}
@@ -170,17 +184,22 @@ func serveMachine(cmd *cobra.Command) error {
 	// this process, and a change of it wakes the polls held on the bot
 	// by whichever process wrote it (ADR-0197).
 	availabilityWakes := bot.NewWakes()
-	availability := bot.NewAvailabilityService(botpg.New(pool), apppg.New(pool),
+	availability := bot.NewAvailabilityService(botpg.New(pool, spaceKeys), apppg.New(pool),
 		bot.AvailabilityConfig{Wakes: availabilityWakes})
 	// A chat turn stopped, watched or deleted by any process wakes the
 	// request this one holds on it (ADR-0418).
 	turnWakes := chat.NewTurnWakes()
+	// A message or a chat turn written by any process wakes the polls its
+	// bot holds here (ADR-0491).
+	messageWakes, turnArrivals := bot.NewWakes(), bot.NewWakes()
 	// All are heard over one connection outside the pool.
 	go func() {
 		err := pglisten.Listen(ctx, pool,
 			botpg.DeclarationsListening(wakes),
 			botpg.AvailabilityListening(availabilityWakes),
-			chatpg.TurnsListening(turnWakes))
+			chatpg.TurnsListening(turnWakes),
+			messagepg.Listening(messageWakes),
+			chatpg.ArrivalsListening(turnArrivals))
 		if err != nil && !errors.Is(err, context.Canceled) {
 			obs.logger.Error("listener stopped", slog.String("error", err.Error()))
 		}
@@ -189,12 +208,22 @@ func serveMachine(cmd *cobra.Command) error {
 		obs.logger.Warn("availability sweep failed", slog.String("error", err.Error()))
 	})
 
-	spaceKeys := sealpg.NewKeySpace(pool, keyring)
-
 	// A bot whose declaration went polls its chat no more, so its open
 	// turns are ended with a notice by a sweep instead (ADR-0364).
 	go chat.SweepOrphanedTurns(ctx, chatpg.New(pool, spaceKeys), chat.OrphanSweep, func(err error) {
 		obs.logger.Warn("orphaned chat turn sweep failed", slog.String("error", err.Error()))
+	})
+
+	// The runs of a computer that went quiet are ended, and the old ones
+	// deleted (ADR-0475 decisions 1 and 2).
+	go botrun.RunSweep(ctx, botrunpg.New(pool), botrun.Sweep, func(err error) {
+		obs.logger.Warn("bot run sweep failed", slog.String("error", err.Error()))
+	})
+
+	// A run is stopped once somebody who asked in it may no longer give
+	// its bot work (ADR-0475 decision 11).
+	go botrun.RunRecheck(ctx, botrunpg.New(pool), givenwork.MayStill(decisions), botrun.Sweep, func(err error) {
+		obs.logger.Warn("asking again who asked for bot runs failed", slog.String("error", err.Error()))
 	})
 
 	// A connector asks this listener for an app connection's token, so
@@ -203,7 +232,7 @@ func serveMachine(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	connections, err := connectionService(pool, connectionKey, obs.logger)
+	connections, _, err := connectionService(ctx, pool, connectionKey, obs.logger)
 	if err != nil {
 		return err
 	}
@@ -233,11 +262,13 @@ func serveMachine(cmd *cobra.Command) error {
 		// The delivery parameters default narrow (ADR-0018), and the
 		// defaults are what this process runs on until something asks
 		// for another value.
-		Delivery:                  message.Config{},
+		Delivery:                  message.Config{Wakes: messageWakes},
 		BotAccessTokenLifetime:    tokenLifetime,
 		InstanceRegistrationLimit: registrationLimit,
+		GivenLimits:               starts,
 		DeclarationWakes:          wakes,
 		TurnWakes:                 turnWakes,
+		TurnArrivals:              turnArrivals,
 		TokenURL:                  tokenURL,
 		Identity:                  idIssuer,
 		Deployments:               deployments,
@@ -328,9 +359,15 @@ type MachineConfig struct {
 	// registrations per client address per minute; zero takes the app
 	// package's default (REG-8).
 	InstanceRegistrationLimit int
+	// GivenLimits bound how much given work begins in an hour (garam
+	// ADR-0481 decision 16); a zero one takes the ADR's number.
+	GivenLimits botrun.Limits
 	// TurnWakes is where a request held on a chat turn waits for the turn
 	// to be written. Nil holds each until its wait ends.
 	TurnWakes *chat.TurnWakes
+	// TurnArrivals is where a bot's held chat poll waits for a turn. Nil
+	// leaves it to its interval.
+	TurnArrivals *bot.Wakes
 	// DeclarationWakes is where a held declarations poll waits for a
 	// write to its record. Nil holds each poll until its recheck.
 	DeclarationWakes *bot.Wakes
@@ -443,7 +480,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 	if err != nil {
 		return nil, err
 	}
-	botStore := botpg.New(pool).WithOwnHosts(own)
+	botStore := botpg.New(pool, cfg.SpaceKeys).WithOwnHosts(own)
 	recheck := machine.NewRecheck(identityRegistrations{operators: operatorStore, instances: appStore}, cfg.Now)
 	// The listener notes how each request authenticated, and the issuing
 	// routes what they issued (ADR-0109).
@@ -491,7 +528,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 	bots := bot.NewService(appStore, botStore, botStore, botStore, bot.Config{Now: cfg.Now,
 		TokenEndpoint: endpoint, Wakes: cfg.DeclarationWakes, Decisions: cfg.Decisions,
 		Availability: cfg.Availability, Deployments: cfg.Deployments, Installations: appStore,
-		ServiceTokens: serviceTokens(cfg.Identity), Delegations: delegations(cfg.Identity),
+		ServiceTokens: serviceTokens(cfg.Identity), Delegations: delegations(cfg.Identity), Runs: botrunpg.New(pool),
 		GaramAudience: issuerID, TrustPolicies: botStore, Switches: botrecordpg.New(pool)})
 	// One mux carries both specifications' routes: the machine
 	// specification's, and cluster-connection's under its own prefix
@@ -502,9 +539,11 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 		newExecutionService(pool, cfg.Decisions, authority, cfg.Now),
 		newAdmissionService(pool, authority, cfg.Now), keyring).
 		WithCredentialAudit(auditpg.NewCredentialStore(pool)).
-		WithSendPolicy(cfg.Decisions, recordStore).
+		WithSendPolicy(cfg.Decisions, recordStore, registrationpg.New(pool, cfg.SpaceKeys)).
 		WithBotAvailability(cfg.Availability).
-		WithChatTurns(chatpg.New(pool, cfg.SpaceKeys)).
+		WithBotRuns(botrunpg.New(pool)).
+		WithGivenWork(givenWork(pool, cfg)).
+		WithChatTurns(chatpg.New(pool, cfg.SpaceKeys).WithArrivals(cfg.TurnArrivals)).
 		WithChatCards(chatpg.NewCards(cfg.SpaceKeys)).
 		WithSuggestions(cfg.Suggestions).
 		WithChatWorks(chatpg.NewWorks(cfg.SpaceKeys.Scoped(seal.Conversations), obs.logger), cfg.TurnWakes).
@@ -541,7 +580,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 		// over.
 		mux.Handle(machineapi.ChannelRoute, machineapi.LiveChannel(cfg.LiveChannel))
 	}
-	handler := http.Handler(mux)
+	handler := asking.Held(mux)
 	return obs.machineServer(identityTokens{operators: operatorStore, bots: recordStore, instances: appStore}, evidence, cfg.Certificate, handler), nil
 }
 
@@ -735,3 +774,17 @@ func transitSettings(key envName) (*transit.Settings, error) {
 // time, so a token is usable at once on a peer or a database whose
 // clock trails this process's. It moves the start alone.
 const tokenBackdate = time.Minute
+
+// givenWork starts the bots on what was given to them, where no switch
+// holds them.
+func givenWork(pool *pgxpool.Pool, cfg MachineConfig) *givenwork.Service {
+	switches := botswitchpg.New(pool)
+	holds := func(ctx context.Context, tx pgx.Tx, keys seal.Keys, org, bot grn.GRN) (bool, error) {
+		held, err := switches.Held(ctx, tx, keys, org, bot)
+		return held != botswitch.HeldNone, err
+	}
+	return givenwork.New(
+		botrunpg.New(pool).WithHolds(cfg.SpaceKeys, holds),
+		taskpg.New(cfg.SpaceKeys.Scoped(seal.Tasks)).WithHolds(holds),
+		cfg.GivenLimits)
+}

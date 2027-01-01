@@ -85,6 +85,54 @@ describe("agent page", () => {
     expect(screen.getByText("Away")).toBeInTheDocument();
   });
 
+  it("lists what the bot finished, and a task not shared as just that", async () => {
+    server.use(
+      http.get(
+        `${API_URL}/v1/orgs/acme/bots/1c3d5e7f90a2b4c6/finished-tasks`,
+        () =>
+          HttpResponse.json({
+            tasks: [
+              {
+                bot: { id: reportedAgent.grn, name: "", bot: true },
+                at: "2026-12-30T00:00:00Z",
+                said: "Forty parcels",
+                task: { id: "t1", title: "Count the parcels" },
+              },
+              {
+                bot: { id: reportedAgent.grn, name: "", bot: true },
+                at: "2026-12-29T00:00:00Z",
+              },
+            ],
+          }),
+      ),
+    );
+    await renderAgent();
+    const table = screen.getByRole("table", {
+      name: "Finished in the last 30 days",
+    });
+    expect(
+      within(table)
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => within(row).getAllByRole("cell")[0]?.textContent),
+    ).toEqual(["Count the parcels", "Not shared with you"]);
+    expect(within(table).getByText("Forty parcels")).toBeInTheDocument();
+  });
+
+  it("is drawn whole where what the bot finished is not answered", async () => {
+    server.use(
+      http.get(
+        `${API_URL}/v1/orgs/acme/bots/1c3d5e7f90a2b4c6/finished-tasks`,
+        () => problem(404, "not_found", "no"),
+      ),
+    );
+    await renderAgent();
+    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Finished in the last 30 days" }),
+    ).toBeNull();
+  });
+
   it("shows an agent that has not reported as offline", async () => {
     await renderAgent();
     expect(screen.getByText("Offline")).toBeInTheDocument();
@@ -397,5 +445,72 @@ describe("agent page", () => {
       expect(screen.getByText("Nothing holds it yet.")).toBeInTheDocument();
       expect(screen.queryByText(/build-07/)).not.toBeInTheDocument();
     });
+  });
+});
+
+describe("a bot's mail on its page", () => {
+  const EMAIL = `${API_URL}/v1/orgs/acme/bots/:bot/email`;
+  const renderSettings = async () => {
+    await renderServerComponent(
+      AgentPage({
+        params: Promise.resolve({ org: "acme", agent: "1c3d5e7f90a2b4c6" }),
+      }),
+      { wrapper: TooltipProvider },
+    );
+    await userEvent.click(screen.getByRole("tab", { name: "Settings" }));
+  };
+  const mail = {
+    on: false,
+    available: true,
+    value: "allow",
+    readers: [],
+    mayConfigure: true,
+    version: 0,
+    domains: [],
+  };
+
+  it("gives a bot with no other setting a settings tab", async () => {
+    server.use(http.get(EMAIL, () => HttpResponse.json(mail)));
+    await renderSettings();
+
+    expect(screen.getByRole("switch", { name: "Mail" })).toBeVisible();
+  });
+
+  it.each([
+    ["with its connectors", true],
+    ["with no connector to give", false],
+  ])("offers who is asked once on the page, %s", async (_name, connects) => {
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/connection-providers`, () =>
+        HttpResponse.json({
+          providers: connects
+            ? [
+                {
+                  id: "chat",
+                  displayName: "Chat",
+                  configured: true,
+                  scopes: [],
+                  hosts: [],
+                },
+              ]
+            : [],
+        }),
+      ),
+      http.get(`${API_URL}/v1/orgs/acme/bots/:bot/connections`, () =>
+        HttpResponse.json({ connections: [] }),
+      ),
+      http.get(EMAIL, () => HttpResponse.json({ ...mail, on: true })),
+      http.get(`${API_URL}/v1/orgs/acme/bots/:bot/answerer`, () =>
+        HttpResponse.json({ settable: true }),
+      ),
+    );
+    await renderSettings();
+
+    expect(
+      screen.queryAllByRole("region", { name: "Connectors" }),
+    ).toHaveLength(connects ? 1 : 0);
+    expect(
+      screen.getAllByRole("combobox", { name: "Asks go to" }),
+    ).toHaveLength(1);
   });
 });

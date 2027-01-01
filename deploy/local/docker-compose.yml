@@ -175,6 +175,8 @@ services:
       # Takes a person's photo (ADR-0457), kept in the store above, so
       # that the console's suite drives the upload.
       GARAM_PHOTO_UPLOADS: "true"
+      # And a company's data, which it prepares and downloads.
+      GARAM_ORG_EXPORTS: "true"
       # The issuer's public clients (garam ADR-0340): the console at
       # its own /auth/callback, the desktop app on a loopback port, and
       # the phone app from its own screens (ADR-0452).
@@ -331,6 +333,7 @@ services:
       GARAM_API_URL: http://api:8080
       GARAM_SITE_URL: ${GARAM_SITE_URL:-http://garam.localhost:3001}
       GARAM_CONSOLE_URL: ${GARAM_CONSOLE_URL:-http://console.garam.localhost:3000}
+      GARAM_HELP_PAGE: ${GARAM_HELP_PAGE:-false}
     ports:
       - "127.0.0.1:${GARAM_LOCAL_WEB_PORT:-3000}:3000"
     depends_on:
@@ -357,6 +360,7 @@ services:
       GARAM_API_URL: http://api:8080
       GARAM_SITE_URL: ${GARAM_SITE_URL:-http://garam.localhost:3001}
       GARAM_CONSOLE_URL: ${GARAM_CONSOLE_URL:-http://console.garam.localhost:3000}
+      GARAM_HELP_PAGE: ${GARAM_HELP_PAGE:-false}
     ports:
       - "127.0.0.1:${GARAM_LOCAL_SITE_PORT:-3001}:3000"
     depends_on:

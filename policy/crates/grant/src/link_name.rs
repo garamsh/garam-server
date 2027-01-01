@@ -13,7 +13,7 @@ use crate::body::Content;
 /// project, one for a bot's owner link and one for a team's grant. The tail is not read here:
 /// [`names_link`] admits the one tail each link has, so a near miss is
 /// held by nobody.
-const PREFIXES: [&str; 8] = [
+pub const RESERVED_PREFIXES: [&str; 8] = [
     "link-owner-",
     "link-admin-",
     "link-member-",
@@ -146,10 +146,11 @@ pub fn bot_owner_link_policy(org: &OrgGrn, bot: &str) -> String {
 /// write of a link it derives may hold.
 pub fn reserved(org: &OrgGrn, grn: &str) -> bool {
     org.owns_policy(grn)
-        && grn
-            .rsplit('/')
-            .next()
-            .is_some_and(|id| PREFIXES.iter().any(|prefix| id.starts_with(prefix)))
+        && grn.rsplit('/').next().is_some_and(|id| {
+            RESERVED_PREFIXES
+                .iter()
+                .any(|prefix| id.starts_with(prefix))
+        })
 }
 
 /// Whether `content` is the link `grn` names. A member's link is the

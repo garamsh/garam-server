@@ -3,10 +3,8 @@ package integration_test
 import (
 	"crypto/rand"
 	"crypto/rsa"
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
-	"encoding/pem"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -25,13 +23,13 @@ import (
 	machinegen "github.com/garamsh/garam-server/platform/api/machine"
 	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/app"
+	"github.com/garamsh/garam-server/platform/internal/asking"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	identitypg "github.com/garamsh/garam-server/platform/internal/identity/postgres"
 	"github.com/garamsh/garam-server/platform/internal/machineapi"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/signer"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -62,13 +60,7 @@ type issuerStack struct {
 
 func newIssuerStack(t *testing.T) *issuerStack {
 	t.Helper()
-	private, err := rsa.GenerateKey(rand.Reader, 2048)
-	require.NoError(t, err)
-	der, err := x509.MarshalPKCS8PrivateKey(private)
-	require.NoError(t, err)
-	key, err := signer.ParseKey(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
-	require.NoError(t, err)
-
+	key := delegatedKey(t)
 	s := &issuerStack{key: key, globex: "globex"}
 	s.deviceStack = newDeviceStack(t, func(p *pgxpool.Pool, srv *api.Server) {
 		var err error
@@ -77,7 +69,7 @@ func newIssuerStack(t *testing.T) *issuerStack {
 		srv.WithIdentity(s.issuer)
 	})
 	addTestApp(t, s.pool)
-	require.NoError(t, orgpg.New(s.pool).CreateOrg(t.Context(), org.NewOrganization(orgRootGRN(s.globex), s.globex)))
+	require.NoError(t, orgsOn(s.pool).CreateOrg(t.Context(), org.NewOrganization(orgRootGRN(s.globex), s.globex)))
 	// A platform app outlives the truncation between tests, so it is
 	// taken out with this one.
 	t.Cleanup(func() {
@@ -166,9 +158,11 @@ func (s *issuerStack) machineListener(t *testing.T, issuer *identity.Issuer) str
 		Issuer:   issuerURL,
 		Admitter: identitypg.New(s.pool),
 	})
-	handler = machinegen.HandlerWithOptions(
+	// Held, as the machine listener serves: a run's request has a place
+	// for who asked in it.
+	handler = asking.Held(machinegen.HandlerWithOptions(
 		machineapi.NewServer(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil).WithIdentity(issuer, principals),
-		machinegen.StdHTTPServerOptions{ErrorHandlerFunc: machineapi.BindingError})
+		machinegen.StdHTTPServerOptions{ErrorHandlerFunc: machineapi.BindingError}))
 	return listener.URL
 }
 

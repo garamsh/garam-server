@@ -164,6 +164,9 @@ func (s *Store) tx(ctx context.Context, org grn.GRN, what string, fn func(q *que
 		if _, err := memoryPage(ctx, q, org); err != nil {
 			return err
 		}
+		if err := q.readTaskMoved(ctx, org); err != nil {
+			return err
+		}
 		if s.under != nil {
 			if err := holdErrandWrite(ctx, q, org, *s.under, &past); err != nil {
 				return err
@@ -173,7 +176,13 @@ func (s *Store) tx(ctx context.Context, org grn.GRN, what string, fn func(q *que
 		return fn(q)
 	})
 	if s.under != nil && errors.Is(err, document.ErrErrandReaders) {
-		if asked := s.askReaders(ctx, org, past); asked != nil {
+		ask := s.askReaders
+		if s.under.Task != nil {
+			ask = func(ctx context.Context, _ grn.GRN, past []document.ErrandPage) error {
+				return s.under.Task.Ask(ctx, past)
+			}
+		}
+		if asked := ask(ctx, org, past); asked != nil {
 			return asked
 		}
 	}
@@ -181,10 +190,15 @@ func (s *Store) tx(ctx context.Context, org grn.GRN, what string, fn func(q *que
 }
 
 // memoryPage answers the page the bots' memory is kept under, made
-// where the organization has none yet.
+// where the organization has none yet. Whoever makes it takes LockMoves
+// first: the erasing and the deletion of an organization hold that lock,
+// and take this page with the rest.
 func memoryPage(ctx context.Context, q *queries, org grn.GRN) (pgtype.UUID, error) {
 	id, err := q.MemoryPageID(ctx, org.String())
 	if errors.Is(err, pgx.ErrNoRows) {
+		if err := q.LockMoves(ctx, org.String()); err != nil {
+			return pgtype.UUID{}, pgxerr.Classify(err, "make the memory page", nil, nil)
+		}
 		if err := q.insertMemoryPage(ctx, org); err != nil {
 			return pgtype.UUID{}, err
 		}
@@ -810,7 +824,7 @@ func (s *Store) createAs(ctx context.Context, q *queries, org grn.GRN, id pgtype
 	}
 	made := document.Node{
 		ID: uuidString(id), Parent: d.Parent, Position: position, Title: d.Title, Kind: d.Kind, Body: *d.Body, File: file,
-		Properties: d.Properties, Sheet: d.Sheet, Links: document.Links(*d.Body), Author: author, Editor: author, Version: 1,
+		Properties: d.Properties, Sheet: d.Sheet, Links: document.Links(*d.Body), Author: author, Editor: author, Version: 1, Outside: d.Outside,
 	}
 	// A template's definitions never make it a drawer to the node
 	// operations.
@@ -835,7 +849,7 @@ func (s *Store) createAs(ctx context.Context, q *queries, org grn.GRN, id pgtype
 	if err != nil {
 		return document.Node{}, err
 	}
-	made.CreatedAt, made.ChangedAt = row.CreatedAt.Time, row.ChangedAt.Time
+	made.CreatedAt, made.ChangedAt, made.Outside = row.CreatedAt.Time, row.ChangedAt.Time, row.Outside
 	if made.Size, err = refreshSize(ctx, q, id); err != nil {
 		return document.Node{}, err
 	}

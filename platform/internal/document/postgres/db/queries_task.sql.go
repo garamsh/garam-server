@@ -429,6 +429,45 @@ func (q *Queries) ListQuestions(ctx context.Context, ids []pgtype.UUID) ([]ListQ
 	return items, nil
 }
 
+const listSubtree = `-- name: ListSubtree :many
+
+WITH RECURSIVE under AS (
+    SELECT c.id FROM cowork_nodes c WHERE c.org_grn = $1 AND c.id = $2::uuid
+    UNION
+    SELECT c.id FROM cowork_nodes c JOIN under u ON c.parent_id = u.id
+    WHERE c.org_grn = $1
+)
+SELECT id FROM under
+`
+
+type ListSubtreeParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+// The statements that read an organization's tasks to move them to the
+// base (garam-server ADR-0467 decision 17).
+// A page and every page under it, those in the trash too.
+func (q *Queries) ListSubtree(ctx context.Context, arg ListSubtreeParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listSubtree, arg.OrgGrn, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTaskMoves = `-- name: ListTaskMoves :many
 SELECT m.id, m.node_id, m.by_grn, m.at, m.said, m.key_version,
        coalesce(e.bot_name, '')::text AS bot_name, e.bot_look, coalesce(e.owner_grn, '')::text AS for_grn
@@ -490,40 +529,6 @@ func (q *Queries) ListTaskMoves(ctx context.Context, arg ListTaskMovesParams) ([
 	return items, nil
 }
 
-const nodeAuthors = `-- name: NodeAuthors :many
-SELECT id, author_grn FROM cowork_nodes WHERE org_grn = $1 AND id = ANY($2::uuid[])
-`
-
-type NodeAuthorsParams struct {
-	OrgGrn string
-	Ids    []pgtype.UUID
-}
-
-type NodeAuthorsRow struct {
-	ID        pgtype.UUID
-	AuthorGrn string
-}
-
-func (q *Queries) NodeAuthors(ctx context.Context, arg NodeAuthorsParams) ([]NodeAuthorsRow, error) {
-	rows, err := q.db.Query(ctx, nodeAuthors, arg.OrgGrn, arg.Ids)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []NodeAuthorsRow
-	for rows.Next() {
-		var i NodeAuthorsRow
-		if err := rows.Scan(&i.ID, &i.AuthorGrn); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const openTasksNaming = `-- name: OpenTasksNaming :many
 SELECT p.node_id, n.org_grn FROM cowork_task_people p
 JOIN cowork_tasks t ON t.node_id = p.node_id AND t.done_at IS NULL
@@ -557,101 +562,6 @@ func (q *Queries) OpenTasksNaming(ctx context.Context, arg OpenTasksNamingParams
 	for rows.Next() {
 		var i OpenTasksNamingRow
 		if err := rows.Scan(&i.NodeID, &i.OrgGrn); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const openTasksOf = `-- name: OpenTasksOf :many
-SELECT n.id, n.key_version, n.properties, n.properties_sealed FROM cowork_nodes n
-JOIN cowork_tasks t ON t.node_id = n.id AND t.done_at IS NULL
-WHERE n.org_grn = $1 AND n.trashed_at IS NULL AND n.id > $2::uuid
-  AND EXISTS (SELECT 1 FROM cowork_task_people p WHERE p.node_id = n.id AND p.who_grn = ANY($3::text[]))
-ORDER BY n.id
-LIMIT $4
-`
-
-type OpenTasksOfParams struct {
-	OrgGrn string
-	After  pgtype.UUID
-	Who    []string
-	Max    int32
-}
-
-type OpenTasksOfRow struct {
-	ID               pgtype.UUID
-	KeyVersion       int32
-	Properties       []byte
-	PropertiesSealed []byte
-}
-
-// The pages of the open tasks that name one of who, after a page, with
-// the values that say whom each is given to and nothing else of it.
-func (q *Queries) OpenTasksOf(ctx context.Context, arg OpenTasksOfParams) ([]OpenTasksOfRow, error) {
-	rows, err := q.db.Query(ctx, openTasksOf,
-		arg.OrgGrn,
-		arg.After,
-		arg.Who,
-		arg.Max,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []OpenTasksOfRow
-	for rows.Next() {
-		var i OpenTasksOfRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.KeyVersion,
-			&i.Properties,
-			&i.PropertiesSealed,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const openTasksPlaced = `-- name: OpenTasksPlaced :many
-SELECT n.id, t.moved_at FROM cowork_nodes n
-JOIN cowork_tasks t ON t.node_id = n.id AND t.done_at IS NULL
-WHERE n.org_grn = $1 AND n.trashed_at IS NULL
-  AND EXISTS (SELECT 1 FROM cowork_task_people p WHERE p.node_id = n.id AND p.who_grn = ANY($2::text[]))
-ORDER BY t.moved_at DESC, n.id
-`
-
-type OpenTasksPlacedParams struct {
-	OrgGrn string
-	Who    []string
-}
-
-type OpenTasksPlacedRow struct {
-	ID      pgtype.UUID
-	MovedAt pgtype.Timestamptz
-}
-
-// The pages of the open tasks that name one of who, the latest move
-// first, and nothing that is sealed.
-func (q *Queries) OpenTasksPlaced(ctx context.Context, arg OpenTasksPlacedParams) ([]OpenTasksPlacedRow, error) {
-	rows, err := q.db.Query(ctx, openTasksPlaced, arg.OrgGrn, arg.Who)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []OpenTasksPlacedRow
-	for rows.Next() {
-		var i OpenTasksPlacedRow
-		if err := rows.Scan(&i.ID, &i.MovedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -828,6 +738,7 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.pro
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
        coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes,
+       coalesce(n.outside, true)::boolean AS outside,
        n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
        coalesce(b.size, 0)::bigint AS blob_size
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
@@ -868,6 +779,7 @@ type TaskPagesRow struct {
 	MediaTypeSealed  []byte
 	FileKeyVersion   int32
 	FileBytes        int32
+	Outside          bool
 	FileID           pgtype.UUID
 	BlobKeyVersion   int32
 	BlobName         []byte
@@ -914,6 +826,7 @@ func (q *Queries) TaskPages(ctx context.Context, arg TaskPagesParams) ([]TaskPag
 			&i.MediaTypeSealed,
 			&i.FileKeyVersion,
 			&i.FileBytes,
+			&i.Outside,
 			&i.FileID,
 			&i.BlobKeyVersion,
 			&i.BlobName,

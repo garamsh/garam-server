@@ -13,8 +13,12 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/org/postgres/db"
+	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
+	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
+	productpg "github.com/garamsh/garam-server/platform/internal/product/postgres"
+	"github.com/garamsh/garam-server/platform/internal/seal"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -23,6 +27,9 @@ import (
 // CreateOrg persists a new Organization with the members it begins with.
 func (s *Store) CreateOrg(ctx context.Context, o *org.Organization, members ...*org.Membership) error {
 	return s.inTx(ctx, "create org", func(tx pgx.Tx) error {
+		if err := hold(ctx, tx, o.GRN); err != nil {
+			return err
+		}
 		for _, m := range members {
 			if err := userpg.HoldOpen(ctx, tx, m.User); err != nil {
 				return err
@@ -99,11 +106,16 @@ func (s *Store) UpdateOrg(ctx context.Context, g grn.GRN, p org.Patch) (*org.Org
 	if p.BotInternet != nil || p.BotHosts != nil {
 		return s.updateBotReach(ctx, g, p.By, params)
 	}
-	row, err := s.q.UpdateOrg(ctx, params)
-	if err != nil {
-		return nil, pgxerr.Classify(err, "update org", org.ErrOrgNotFound, nil)
-	}
-	return rowToOrg(row)
+	var out *org.Organization
+	err := s.holding(ctx, "update org", g, func(q *db.Queries) error {
+		row, err := q.UpdateOrg(ctx, params)
+		if err != nil {
+			return pgxerr.Classify(err, "update org", org.ErrOrgNotFound, nil)
+		}
+		out, err = rowToOrg(row)
+		return err
+	})
+	return out, err
 }
 
 // updateBotReach is UpdateOrg where the Patch says how far the bots
@@ -111,8 +123,12 @@ func (s *Store) UpdateOrg(ctx context.Context, g grn.GRN, p org.Patch) (*org.Org
 // together (ADR-0431 decisions 3 and 4).
 func (s *Store) updateBotReach(ctx context.Context, g grn.GRN, by grn.GRN, params db.UpdateOrgParams) (*org.Organization, error) {
 	var out *org.Organization
-	err := s.inTx(ctx, "update org", func(tx pgx.Tx) error {
-		places, err := botpg.HoldPlaces(ctx, tx, g)
+	hold := orgfencepg.Holding(g)
+	err := s.keys.WithSpaceKeys(ctx, "update org", func(tx pgx.Tx, keys seal.Keys) error {
+		if err := hold(ctx, tx); err != nil {
+			return err
+		}
+		places, err := botpg.HoldPlaces(ctx, tx, keys, g)
 		if err != nil {
 			return err
 		}
@@ -132,7 +148,8 @@ func (s *Store) updateBotReach(ctx context.Context, g grn.GRN, by grn.GRN, param
 			return nil
 		}
 		if err := q.RecordBotReachChange(ctx, db.RecordBotReachChangeParams{OrgGrn: g.String(),
-			ActorGrn: by.String(), BotInternet: row.BotInternet, BotHosts: row.BotHosts}); err != nil {
+			ActorGrn: by.String(), WasInternet: was.BotInternet, WasHosts: was.BotHosts,
+			BotInternet: row.BotInternet, BotHosts: row.BotHosts}); err != nil {
 			return pgxerr.Classify(err, "record bot reach", nil, nil)
 		}
 		return places.Rehand(ctx, reachOf(was.BotInternet, was.BotHosts), reachOf(row.BotInternet, row.BotHosts))
@@ -146,18 +163,29 @@ func reachOf(internet string, hosts []string) bot.Reach {
 
 // DeleteOrg removes the Organization and, via foreign keys, its
 // Groups, Projects, Memberships, and Invitations. An order others placed
-// with it stays (migration 000216).
+// with it stays (migration 000216), and one a bot of it placed elsewhere
+// stays with its maker.
 func (s *Store) DeleteOrg(ctx context.Context, g grn.GRN) error {
-	return s.deleteRecording(ctx, "delete org", org.ErrOrgNotFound,
-		func(q *db.Queries) (int64, error) {
-			if err := q.LockPages(ctx, g.String()); err != nil {
-				return 0, err
-			}
+	const op = "delete org"
+	if s.services == nil {
+		return errorx.New(errorx.KindInternal, "deleting an organization has no services to ask")
+	}
+	holdOrg := orgfencepg.Holding(g)
+	return s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, keys seal.Keys) error {
+		if err := holdOrg(ctx, tx); err != nil {
+			return err
+		}
+		return deleteRecordingIn(ctx, tx, s.q.WithTx(tx), op, org.ErrOrgNotFound, func(q *db.Queries) (int64, error) {
 			if err := q.LockPageRows(ctx, g.String()); err != nil {
 				return 0, err
 			}
-			if _, err := q.HoldOrg(ctx, g.String()); err != nil {
+			held, err := q.HoldOrg(ctx, g.String())
+			if err != nil {
 				return 0, err
+			}
+			// Another process finished it while this one waited.
+			if held == 0 {
+				return 0, org.ErrOrgNotFound
 			}
 			stands, err := q.DeletionStands(ctx, g.String())
 			if err != nil {
@@ -166,11 +194,91 @@ func (s *Store) DeleteOrg(ctx context.Context, g grn.GRN) error {
 			if !stands {
 				return 0, org.ErrOrgChanged
 			}
+			since, err := q.ErasingSince(ctx, g.String())
+			if err != nil {
+				return 0, err
+			}
+			if err := s.services.Finish(ctx, tx, orgservice.Subject{GRN: g, Org: true}, since.Time); err != nil {
+				return 0, err
+			}
+			if err := productpg.LeaveOrders(ctx, tx, keys, g); err != nil {
+				return 0, err
+			}
 			if err := q.NameDeletion(ctx, g.String()); err != nil {
 				return 0, err
 			}
 			return q.DeleteOrg(ctx, g.String())
 		})
+	})
+}
+
+// BeginErasing implements org.Store.
+func (s *Store) BeginErasing(ctx context.Context, g, by grn.GRN) error {
+	const op = "begin erasing org"
+	if s.services == nil {
+		return errorx.New(errorx.KindInternal, "deleting an organization has no services to ask")
+	}
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		if err := hold(ctx, tx, g); err != nil {
+			return err
+		}
+		held, err := q.HoldOrg(ctx, g.String())
+		if err != nil {
+			return err
+		}
+		if held == 0 {
+			return org.ErrOrgNotFound
+		}
+		begun, err := q.BeginErasing(ctx, db.BeginErasingParams{OrgGrn: g.String(), ErasingBy: by.String()})
+		if err != nil {
+			return err
+		}
+		if begun == 1 {
+			return s.services.Forget(ctx, tx, g)
+		}
+		erasing, err := q.Erasing(ctx, g.String())
+		if err != nil {
+			return err
+		}
+		if !erasing {
+			return org.ErrOrgChanged
+		}
+		return q.HoldErasing(ctx, g.String())
+	})
+	if errorx.KindOf(err) != errorx.KindUnknown {
+		return err
+	}
+	return pgxerr.Classify(err, op, nil, nil)
+}
+
+// Erasing implements org.Store.
+func (s *Store) Erasing(ctx context.Context, g grn.GRN) (bool, error) {
+	erasing, err := s.q.Erasing(ctx, g.String())
+	if err != nil {
+		return false, pgxerr.Classify(err, "read whether an org is being erased", nil, nil)
+	}
+	return erasing, nil
+}
+
+// ErasingOrgs implements org.Store.
+func (s *Store) ErasingOrgs(ctx context.Context) ([]org.Erasing, error) {
+	const op = "list the orgs being erased"
+	rows, err := s.q.ErasingOrgs(ctx)
+	if err != nil {
+		return nil, pgxerr.Classify(err, op, nil, nil)
+	}
+	out := make([]org.Erasing, len(rows))
+	for i, row := range rows {
+		out[i].Since = row.ErasingAt.Time
+		if out[i].Org, err = grn.Parse(row.OrgGrn); err == nil {
+			out[i].By, err = grn.Parse(row.ErasingBy)
+		}
+		if err != nil {
+			return nil, errorx.Wrap(err, op, errorx.KindInternal)
+		}
+	}
+	return out, nil
 }
 
 // DeletionReach implements org.Store.
@@ -218,8 +326,8 @@ func (s *Store) BeginDeletion(ctx context.Context, g grn.GRN, confirmed org.Conf
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	q := s.q.WithTx(tx)
-	if err := q.LockPages(ctx, g.String()); err != nil {
-		return pgxerr.Classify(err, op, nil, nil)
+	if err := hold(ctx, tx, g); err != nil {
+		return err
 	}
 	held, err := q.HoldOrg(ctx, g.String())
 	if err := classifyRows(held, err, op, org.ErrOrgNotFound); err != nil {
@@ -265,6 +373,9 @@ func (s *Store) CountOrgContents(ctx context.Context, g grn.GRN) (org.Contents, 
 		Invitations: int(row.InvitationCount),
 		Documents:   int(row.DocumentCount),
 		Files:       int(row.FileCount),
+
+		Installations: int(row.InstallationCount),
+		Instances:     int(row.InstanceCount),
 	}, nil
 }
 

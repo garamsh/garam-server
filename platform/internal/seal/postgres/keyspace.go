@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/garamsh/garam-server/platform/internal/outside"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/seal/postgres/db"
@@ -38,11 +39,24 @@ func (s *KeySpace) Reads() *Keys { return newKeys(db.New(s.pool), s.keys) }
 // again from the start. What fn leaves outside it is therefore what its
 // last run set.
 func (s *KeySpace) Transact(ctx context.Context, what string, fn func(t pgx.Tx, keys *Keys) error) error {
+	return s.transact(ctx, what, pgx.TxOptions{}, fn)
+}
+
+// Snapshot is [KeySpace.Transact] in a transaction that only reads,
+// all of it as it stood at one moment. It writes no words, so it says
+// nobody writes in it.
+func (s *KeySpace) Snapshot(ctx context.Context, what string, fn func(t pgx.Tx, keys *Keys) error) error {
+	return s.transact(ctx, what, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, fn)
+}
+
+func (s *KeySpace) transact(
+	ctx context.Context, what string, opts pgx.TxOptions, fn func(t pgx.Tx, keys *Keys) error,
+) error {
 	got := map[keyNeed]fetchedKey{}
 	for {
 		keys := newKeys(nil, s.keys)
 		keys.fetched = got
-		err := s.attempt(ctx, what, keys, fn)
+		err := s.attempt(ctx, what, opts, keys, fn)
 		if len(keys.missing) == 0 {
 			return err
 		}
@@ -59,12 +73,21 @@ func (s *KeySpace) Transact(ctx context.Context, what string, fn func(t pgx.Tx, 
 
 // attempt is one run of fn, which is committed where it needs no key it
 // did not have.
-func (s *KeySpace) attempt(ctx context.Context, what string, keys *Keys, fn func(t pgx.Tx, keys *Keys) error) error {
-	t, err := s.pool.Begin(ctx)
+func (s *KeySpace) attempt(
+	ctx context.Context, what string, opts pgx.TxOptions, keys *Keys, fn func(t pgx.Tx, keys *Keys) error,
+) error {
+	t, err := s.pool.BeginTx(ctx, opts)
 	if err != nil {
 		return pgxerr.Classify(err, "begin "+what, nil, nil)
 	}
 	defer func() { _ = t.Rollback(ctx) }()
+	// Every word a bot may read is sealed, so whoever writes one writes it
+	// in such a transaction (ADR-0475 decision 4).
+	if writer := outside.Writer(ctx); writer != "" && opts.AccessMode != pgx.ReadOnly {
+		if _, err := t.Exec(ctx, `SELECT set_config('garam.writer', $1, true)`, writer); err != nil {
+			return pgxerr.Classify(err, "say who writes in "+what, nil, nil)
+		}
+	}
 	keys.q = db.New(t)
 	if err := fn(t, keys); err != nil || len(keys.missing) > 0 {
 		return err
@@ -96,6 +119,24 @@ type ScopedKeys struct {
 func (k *ScopedKeys) WithPages(ctx context.Context, what string, fn func(t pgx.Tx, keys seal.PageKeys) error) error {
 	return k.space.Transact(ctx, what, func(t pgx.Tx, keys *Keys) error { return fn(t, pageKeys{keys, k.scope}) })
 }
+
+// WithAllKeys is [ScopedKeys.WithPages] for a store that also asks in
+// its transaction what opens another's words under the space keys.
+func (k *ScopedKeys) WithAllKeys(
+	ctx context.Context, what string, fn func(t pgx.Tx, pages seal.PageKeys, keys seal.Keys) error,
+) error {
+	return k.space.Transact(ctx, what, func(t pgx.Tx, keys *Keys) error { return fn(t, pageKeys{keys, k.scope}, keys) })
+}
+
+// SnapshotPages is [ScopedKeys.WithPages] in a transaction that only
+// reads, as [KeySpace.Snapshot] has it.
+func (k *ScopedKeys) SnapshotPages(ctx context.Context, what string, fn func(t pgx.Tx, keys seal.PageKeys) error) error {
+	return k.space.Snapshot(ctx, what, func(t pgx.Tx, keys *Keys) error { return fn(t, pageKeys{keys, k.scope}) })
+}
+
+// Pages answers the keys of scope of a transaction that has these, for
+// what one of a service writes of the base's in its own.
+func (k *Keys) Pages(scope seal.Scope) seal.PageKeys { return pageKeys{k, scope} }
 
 // pageKeys are a transaction's keys of one scope.
 type pageKeys struct {

@@ -6,11 +6,14 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"sync"
 	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/asking"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/outside"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -47,6 +50,37 @@ func (s *Server) ownsMemory(r *http.Request, c *caller, bot grn.GRN) (bool, erro
 	return owner.String() == c.user.GRN.String(), nil
 }
 
+// remembering has a run of the bot reach its own memory without the
+// policy questions of who asked in it: the route's on the organization,
+// and those of the pages that are in that memory.
+func (s *Server) remembering(r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug, action string) {
+	if s.cowork == nil {
+		return
+	}
+	of := orgGRN(orgSlug)
+	held := map[grn.GRN]bool{}
+	var mu sync.Mutex
+	asking.Remembering(r.Context(), asking.Memory{
+		Bot: registration.NewBotGRN(of, slug), Org: of, Action: action,
+		Holds: func(ctx context.Context, page grn.GRN) (bool, error) {
+			if page != docOf(of, page.Identifier) {
+				return false, nil
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if in, read := held[page]; read {
+				return in, nil
+			}
+			bot, _, err := s.cowork.MemoryOf(ctx, of, page.Identifier)
+			if err != nil && !errorx.IsKind(err, errorx.KindNotFound) {
+				return false, err
+			}
+			held[page] = err == nil && bot == slug
+			return held[page], nil
+		},
+	})
+}
+
 // memoryCall is what a memory route reads before it acts: the bot whose
 // memory it is, which is the caller, or for a read the bot's owner.
 // Either holds the document permission the route names.
@@ -55,6 +89,7 @@ func (s *Server) memoryCall(r *http.Request, orgSlug apigen.Org, slug apigen.Reg
 	if write {
 		action = org.ActionDocumentWrite
 	}
+	s.remembering(r, orgSlug, slug, action)
 	c, err := s.coworkBotCall(r, orgSlug, action)
 	if err != nil {
 		return nil, grn.GRN{}, err
@@ -128,6 +163,9 @@ func (s *Server) RememberCoworkPage(w http.ResponseWriter, r *http.Request, orgS
 // remember makes a page of bot's memory. What was made is answered as a
 // read of it, so it waits until the policy service knows the page.
 func (s *Server) remember(r *http.Request, c *caller, bot grn.GRN, d document.NodeDraft) (document.Node, error) {
+	if err := s.namedDraft(r, c.org, &d); err != nil {
+		return document.Node{}, err
+	}
 	ctx, raised := s.recording(r.Context())
 	n, err := s.cowork.Remember(ctx, c.org, bot, d)
 	if err != nil {
@@ -144,6 +182,9 @@ func (s *Server) GetCoworkMemoryPage(w http.ResponseWriter, r *http.Request, org
 		return
 	}
 	n, err := s.cowork.MemoryNode(r.Context(), c.org, bot, id)
+	if err == nil {
+		err = s.givenOne(r, n.Outside)
+	}
 	if err != nil {
 		writeError(w, err)
 		return
@@ -163,12 +204,17 @@ func (s *Server) ChangeCoworkMemoryPage(w http.ResponseWriter, r *http.Request, 
 		writeError(w, err)
 		return
 	}
+	sent := said{title: body.Title, body: body.Body}
+	if body.Body, err = s.namedText(r, c.org, body.Body); err != nil {
+		writeError(w, err)
+		return
+	}
 	n, err := s.cowork.ChangeMemory(r.Context(), c.org, bot, id, pageChangeFromAPI(body))
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	s.writePage(w, r, c, http.StatusOK, n, said{title: body.Title, body: body.Body})
+	s.writePage(w, r, c, http.StatusOK, n, sent)
 }
 
 // ForgetCoworkMemory deletes a node of a bot's own memory for good.
@@ -199,7 +245,7 @@ func (s *Server) wakeForMeeting(ctx context.Context, orgGRN, from grn.GRN, n doc
 		bot.String() == from.String() {
 		return
 	}
-	if _, err := s.registrations.Send(ctx, bot, from, fmt.Sprintf("The meeting, Cowork page %s, starts now.", n.ID)); err != nil {
+	if _, err := s.registrations.Send(outside.ByGaram(ctx), bot, from, fmt.Sprintf("The meeting, Cowork page %s, starts now.", n.ID)); err != nil {
 		slog.WarnContext(ctx, "a bot a meeting calls on was not woken",
 			slog.String("node", n.ID), slog.String("bot", bot.String()), slog.String("error", err.Error()))
 	}
@@ -226,12 +272,23 @@ func (s *Server) wakeMeetings(ctx context.Context) {
 	if s.cowork == nil {
 		return
 	}
-	due, err := s.cowork.TakeWakes(ctx, meetingWakesPerSweep)
+	// Whether each organization has Cowork off is read before its wakes
+	// are taken, so that one that cannot be read loses none.
+	off := map[grn.GRN]bool{}
+	due, err := s.cowork.TakeWakes(ctx, meetingWakesPerSweep, func(ctx context.Context, org grn.GRN) (err error) {
+		off[org], err = s.coworkOff(ctx, org)
+		return err
+	})
 	if err != nil {
 		slog.WarnContext(ctx, "the meetings' wakes were not taken", slog.String("error", err.Error()))
 		return
 	}
 	for _, w := range due {
+		// A meeting that comes due while Cowork is off calls nobody,
+		// then or later: its wake is taken all the same.
+		if off[w.Org] {
+			continue
+		}
 		n, err := s.cowork.Node(ctx, w.Org, w.Node)
 		if err != nil || n.TrashedAt != nil {
 			continue

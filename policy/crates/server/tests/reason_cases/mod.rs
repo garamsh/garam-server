@@ -70,6 +70,7 @@ impl Platform {
             probe: true,
             without_permits: false,
             actor: None,
+            asked_before: String::new(),
         });
         let single = answer(self.grpc.evaluate(single).await.unwrap().into_inner());
         let batch = self.request(pb::EvaluationsRequest {

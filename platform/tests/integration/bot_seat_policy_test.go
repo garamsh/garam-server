@@ -5,9 +5,11 @@ package integration_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -19,7 +21,8 @@ import (
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	"github.com/garamsh/garam-server/platform/internal/orgfence"
+	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	relaygrpc "github.com/garamsh/garam-server/platform/internal/policyrelay/grpc"
 	seatpg "github.com/garamsh/garam-server/platform/internal/seat/postgres"
@@ -42,7 +45,7 @@ func newSeatHTTP(t *testing.T) seatHTTP {
 	w := seatHTTP{newAccessWorld(t)}
 	ctx, admin := context.Background(), w.user("max")
 	require.NoError(t, userpg.New(w.pool).Create(ctx, user.New(admin, "max")))
-	require.NoError(t, orgpg.New(w.pool).AddMember(ctx, org.NewMembership(orgRootGRN("acme"), admin, org.RoleAdmin)))
+	require.NoError(t, orgsOn(w.pool).AddMember(ctx, org.NewMembership(orgRootGRN("acme"), admin, org.RoleAdmin)))
 	token, err := authn.NewToken()
 	require.NoError(t, err)
 	require.NoError(t, authnpg.NewSessionStore(w.pool).Create(ctx, token, authn.NewSession(admin, time.Hour)))
@@ -129,7 +132,7 @@ func listed(v any) []map[string]any {
 // linked answers the roles the policy service has linked to bot.
 func (w seatHTTP) linked(bot grn.GRN) []string {
 	w.t.Helper()
-	naming, err := relaygrpc.New(w.rp.client).Naming(context.Background(), orgRootGRN("acme"), bot)
+	naming, _, err := relaygrpc.New(w.rp.client).Naming(context.Background(), orgRootGRN("acme"), bot)
 	require.NoError(w.t, err)
 	out := []string{}
 	for _, p := range naming {
@@ -218,7 +221,7 @@ func TestBotSeatAPI_ARoleOfABotThatLeftWhileItWasLinkedIsGone(t *testing.T) {
 	role := w.add("ada", seat, map[string]any{"kind": "role", "resource": acme.String(), "role": "member"})
 	bot := w.accept("bob", w.ask("ada", address, "bob", role))
 	relay := relaygrpc.New(w.rp.client)
-	naming, err := relay.Naming(t.Context(), acme, bot)
+	naming, _, err := relay.Naming(t.Context(), acme, bot)
 	require.NoError(t, err)
 	require.Len(t, naming, 1)
 	_, err = relay.Purge(t.Context(), policyrelay.Purge{Actor: w.user("ada"), Org: acme, Entities: []grn.GRN{bot}})
@@ -244,6 +247,60 @@ func TestBotSeatAPI_ARoleOfABotThatLeftWhileItWasLinkedIsGone(t *testing.T) {
 		require.NoError(t, ctx.Err())
 	}
 	assert.Eventually(t, func() bool { return len(w.linked(bot)) == 0 }, 10*time.Second, 20*time.Millisecond)
+}
+
+// refusals counts the links a relay refused as where who writes them is
+// being changed.
+type refusals struct {
+	policyrelay.Service
+	busy *atomic.Int64
+}
+
+func (r refusals) Create(ctx context.Context, w policyrelay.Write, name string, body policyrelay.Body) error {
+	err := r.Service.Create(ctx, w, name, body)
+	if errors.Is(err, orgfence.ErrBusy) {
+		r.busy.Add(1)
+	}
+	return err
+}
+
+// TestBotSeatAPI_ARoleWhoseGiverIsBeingChangedIsLinkedLater holds that a
+// role the policy service could not decide yet stays due, and is not left
+// out as one it refused.
+func TestBotSeatAPI_ARoleWhoseGiverIsBeingChangedIsLinkedLater(t *testing.T) {
+	w := newSeatHTTP(t)
+	acme := orgRootGRN("acme")
+	address, seat := w.make("ada", nil)
+	role := w.add("ada", seat, map[string]any{"kind": "role", "resource": acme.String(), "role": "member"})
+	bot := w.accept("bob", w.ask("ada", address, "bob", role))
+	relay := relaygrpc.New(w.rp.client)
+	_, err := relay.Purge(t.Context(), policyrelay.Purge{Actor: w.user("ada"), Org: acme, Entities: []grn.GRN{bot}})
+	require.NoError(t, err)
+	require.Empty(t, w.linked(bot))
+	// What follows holds what the service does before it is told of the
+	// new group, so from here only this test delivers.
+	w.stopDelivery()
+	execSQL(t, w.pool, `INSERT INTO bot_seat_roles (policy_id, request_id, right_id, org_grn, bot_grn, resource, role, by_grn, made_at)
+		SELECT 'busy-first', request_id, right_id, $1, $2, $1, 'member', $3, now() - interval '1 hour' FROM bot_seat_request_rights WHERE right_id = $4`,
+		acme.String(), bot.String(), w.user("ada").String(), role)
+	countOnFromNow(t, w.pool, acme)
+	w.rp.deliver(t)
+	// Who gave the role is an owner after this as before, and the policy
+	// service was not told of it.
+	team := grn.New("acme", org.ServiceTypeGroup, "givers")
+	require.NoError(t, orgsOn(w.pool).CreateGroup(t.Context(), org.NewGroup(team, "Givers", acme)))
+	require.NoError(t, orgsOn(w.pool).AddGroupMember(t.Context(), team, w.user("ada")))
+
+	var busy atomic.Int64
+	srv := new(api.Server).WithSeats(seatpg.New(w.pool, keySpace(t, w.pool))).
+		WithPolicyRelay(refusals{orgfence.Counted(relay, orgfencepg.New(w.pool, time.Minute)), &busy})
+	ctx, stop := context.WithTimeout(t.Context(), 20*time.Second)
+	defer stop()
+	go srv.TellSeatRoles(ctx, 10*time.Millisecond)
+	require.Eventually(t, func() bool { return busy.Load() >= 2 }, 10*time.Second, 20*time.Millisecond)
+	assert.Empty(t, w.linked(bot), "linked before the change was carried")
+	w.rp.deliver(t)
+	assert.Eventually(t, func() bool { return len(w.linked(bot)) == 1 }, 10*time.Second, 20*time.Millisecond)
 }
 
 // TestBotSeatAPI_WhatTheLastBotWasLinkedByHandIsRead has an organization

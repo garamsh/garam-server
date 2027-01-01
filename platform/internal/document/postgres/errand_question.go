@@ -29,6 +29,7 @@ type (
 	errandPageSaid struct {
 		Page    string   `json:"page"`
 		Readers []string `json:"readers,omitempty"`
+		Task    bool     `json:"task,omitempty"`
 	}
 	handedBackSaid struct {
 		Done string `json:"done,omitempty"`
@@ -156,7 +157,7 @@ func comeToRead(ctx context.Context, q *queries, org grn.GRN, task string, about
 	case err != nil:
 		return false, err
 	}
-	held, err := errandPages(ctx, q, org, mustID(task), pages)
+	held, err := errandPages(ctx, q, org, []pgtype.UUID{mustID(task)}, pages)
 	if err != nil {
 		return false, err
 	}
@@ -271,7 +272,7 @@ func letPages(ctx context.Context, q *queries, e document.Errand, asked document
 		}
 		pages = append(pages, page)
 	}
-	held, err := errandPages(ctx, q, e.Org, mustID(e.Page), pages)
+	held, err := errandPages(ctx, q, e.Org, []pgtype.UUID{mustID(e.Page)}, pages)
 	if err != nil {
 		return err
 	}
@@ -280,7 +281,7 @@ func letPages(ctx context.Context, q *queries, e document.Errand, asked document
 			return document.ErrUnknownNode
 		}
 		if err := q.LetErrandPage(ctx, db.LetErrandPageParams{
-			OwnerGrn: e.Owner, ErrandID: mustID(e.ID), QuestionID: mustID(asked.ID), PageID: pages[i], SessionID: session,
+			OrgGrn: e.Org.String(), OwnerGrn: e.Owner, ErrandID: mustID(e.ID), QuestionID: mustID(asked.ID), PageID: pages[i], SessionID: session,
 			Conversation: int32(asked.Conversation), Opens: asked.Kind == document.ErrandAsksRead, Readers: append([]string{}, p.Readers...),
 		}); err != nil {
 			return pgxerr.Classify(err, "let the bot have a page", nil, nil)

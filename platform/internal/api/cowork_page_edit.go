@@ -154,13 +154,19 @@ func (s *Server) ListCoworkPageBlocks(w http.ResponseWriter, r *http.Request, or
 		writeError(w, err)
 		return
 	}
-	version, blocks, err := s.cowork.Blocks(r.Context(), c.org, id, in.home)
+	page, err := s.cowork.Blocks(r.Context(), c.org, id, in.home)
+	if err == nil {
+		err = s.markLoaded(r, c.user, page.Outside)
+	}
+	if err == nil {
+		err = s.givenOne(r, page.Outside)
+	}
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	out := apigen.CoworkPageBlocks{Version: version, Blocks: make([]apigen.CoworkBlock, 0, len(blocks))}
-	for _, b := range blocks {
+	out := apigen.CoworkPageBlocks{Version: page.Version, Blocks: make([]apigen.CoworkBlock, 0, len(page.Blocks))}
+	for _, b := range page.Blocks {
 		out.Blocks = append(out.Blocks, apigen.CoworkBlock{Id: b.ID, Text: b.Text})
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -228,11 +234,19 @@ func (s *Server) EditCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
+	if err := func() (err error) { edit.Named, err = s.namedLines(r, c.org); return }(); err != nil {
+		writeError(w, err)
+		return
+	}
 	var before document.Node
 	if in.home != "" {
 		before, err = s.cowork.MemoryNode(r.Context(), c.org, in.bot, id)
 	} else {
 		before, err = s.cowork.Node(r.Context(), c.org, id)
+	}
+	// An edit sent again is answered the blocks as they are.
+	if err == nil {
+		err = s.markLoaded(r, c.user, before.Outside)
 	}
 	if err != nil {
 		writeError(w, err)
@@ -368,7 +382,7 @@ func (s *Server) NameCoworkPageVersion(w http.ResponseWriter, r *http.Request, o
 		return
 	}
 	v, err := s.cowork.NameVersion(r.Context(), c.org, id, in.home, version, body.Name)
-	if err == nil && !tells(c.user) {
+	if err == nil && s.ownAlone(r, c.user) {
 		v = document.NodeVersion{Version: v.Version, Kind: v.Kind, Name: body.Name, Authors: []string{}}
 	}
 	if err == nil {

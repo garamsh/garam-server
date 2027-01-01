@@ -138,6 +138,9 @@ func chatMessageToAPI(m chat.Message) apigen.ChatMessage {
 	if m.RequestID != "" {
 		out.RequestId = &m.RequestID
 	}
+	if f := m.Failure; f != nil {
+		out.Failure = &apigen.ChatFailure{Reason: f.Reason, Alone: f.Alone}
+	}
 	if q := m.Quoted; q != nil {
 		out.Quoted = &apigen.ChatQuote{Sender: q.Sender, Body: q.Body, Again: q.Again}
 		if said := q.Quoted; said != nil {
@@ -210,6 +213,10 @@ func (s *Server) listChats(w http.ResponseWriter, r *http.Request, who chatSelf,
 		writeError(w, err)
 		return
 	}
+	if page.Conversations, err = asGiven(s, r, page.Conversations, unkept); err != nil {
+		writeError(w, err)
+		return
+	}
 	out := apigen.ChatList{
 		Conversations: make([]apigen.Conversation, 0, len(page.Conversations)), Unread: page.Unread, NextPageToken: page.Next,
 	}
@@ -248,6 +255,16 @@ func (s *Server) listChats(w http.ResponseWriter, r *http.Request, who chatSelf,
 			item.Works = &of
 		}
 		out.Conversations = append(out.Conversations, item)
+	}
+	var last []*apigen.ChatMessage
+	for _, item := range out.Conversations {
+		if item.Last != nil {
+			last = append(last, item.Last)
+		}
+	}
+	if err := s.sourceMessages(r.Context(), who.org, last); err != nil {
+		writeError(w, err)
+		return
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -347,9 +364,21 @@ func (s *Server) listChatMessages(w http.ResponseWriter, r *http.Request, who ch
 		writeError(w, err)
 		return
 	}
+	if page.Messages, err = asGiven(s, r, page.Messages, unkept); err != nil {
+		writeError(w, err)
+		return
+	}
 	out := apigen.ChatMessageList{Messages: make([]apigen.ChatMessage, 0, len(page.Messages)), CanPost: open, NextPageToken: page.Next}
 	for _, m := range page.Messages {
 		out.Messages = append(out.Messages, chatMessageToAPI(m))
+	}
+	drawn := make([]*apigen.ChatMessage, len(out.Messages))
+	for i := range out.Messages {
+		drawn[i] = &out.Messages[i]
+	}
+	if err := s.sourceMessages(r.Context(), who.org, drawn); err != nil {
+		writeError(w, err)
+		return
 	}
 	// Only a person's own chat with a bot has a suggestion, and only on
 	// the page that ends with the answer it came with (ADR-0423).
@@ -462,33 +491,32 @@ func (s *Server) ListChatBots(w http.ResponseWriter, r *http.Request, orgSlug ap
 		})
 		targets = append(targets, target)
 	}
-	s.markAvailability(r.Context(), targets, out.Bots)
+	judged := s.availabilityOf(r.Context(), targets)
+	for i, target := range targets {
+		out.Bots[i].Availability = judged[target]
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 
-// markAvailability gives each of bots, whose GRN is at its index in
-// targets, its availability, so a screen marks every bot it lists from
-// one read. A bot that was not judged is listed all the same.
-func (s *Server) markAvailability(ctx context.Context, targets []grn.GRN, bots []apigen.ChatBot) {
+// availabilityOf is how available each of bots on a cluster is, so a
+// screen marks every bot it lists from one read. One that was not judged
+// is not in it, and is listed all the same.
+func (s *Server) availabilityOf(ctx context.Context, bots []grn.GRN) map[grn.GRN]*apigen.ChatBotAvailability {
+	out := map[grn.GRN]*apigen.ChatBotAvailability{}
 	if s.availability == nil {
-		return
+		return out
 	}
-	verdicts, err := s.availability.Judged(ctx, targets, func(b grn.GRN, err error) {
-		slog.WarnContext(ctx, "a chat bot is listed without its availability",
+	verdicts, err := s.availability.Judged(ctx, bots, func(b grn.GRN, err error) {
+		slog.WarnContext(ctx, "a bot is listed without its availability",
 			slog.String("bot", b.String()), slog.String("error", err.Error()))
 	})
 	if err != nil {
-		slog.WarnContext(ctx, "the chat bots are listed without their availability",
-			slog.String("error", err.Error()))
-		return
+		slog.WarnContext(ctx, "the bots are listed without their availability", slog.String("error", err.Error()))
 	}
-	for i, target := range targets {
-		if v, ok := verdicts[target]; ok {
-			bots[i].Availability = &apigen.ChatBotAvailability{
-				Status: apigen.ChatBotAvailabilityStatus(v.Status), Reason: v.Reason,
-			}
-		}
+	for g, v := range verdicts {
+		out[g] = &apigen.ChatBotAvailability{Status: apigen.ChatBotAvailabilityStatus(v.Status), Reason: v.Reason}
 	}
+	return out
 }
 
 // declaredAI is the AI b's declaration reads as, with the company of

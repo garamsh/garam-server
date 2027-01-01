@@ -49,6 +49,12 @@ func (w *accessWorld) signsIn(who string) *dpoptest.Key {
 // what the endpoint did.
 func (w *accessWorld) exchange(who string, device, key *dpoptest.Key, bot, errand string) (int, map[string]any) {
 	w.t.Helper()
+	return w.exchangeFor("iam:document.read iam:document.write", who, device, key, bot, errand)
+}
+
+// exchangeFor is exchange that asks for scope.
+func (w *accessWorld) exchangeFor(scope, who string, device, key *dpoptest.Key, bot, errand string) (int, map[string]any) {
+	w.t.Helper()
 	now := time.Now()
 	header := device.Header(w.t)
 	header["typ"] = identity.AssertionType
@@ -63,7 +69,7 @@ func (w *accessWorld) exchange(who string, device, key *dpoptest.Key, bot, erran
 		"actor_token":        {assertion},
 		"actor_token_type":   {identity.TokenTypeJWT},
 		"audience":           {delegatedIdentifier},
-		"scope":              {"iam:document.read iam:document.write"},
+		"scope":              {scope},
 		"errand":             {errand},
 	})
 	require.NoError(w.t, err)
@@ -124,6 +130,13 @@ func (r deskRun) titles() []string {
 }
 
 // guards has a guardrail of Ada's in force until the case ends.
+func (w *accessWorld) drafts(name, text string) {
+	w.t.Helper()
+	at := policyrelay.Write{Writer: w.user("ada"), Org: orgRootGRN("acme"), ID: name}
+	require.NoError(w.t, relaygrpc.New(w.rp.client).Create(context.Background(), at, name,
+		policyrelay.Body{Kind: policyrelay.KindGuardrail, Text: text}))
+}
+
 func (w *accessWorld) guards(name, text string) {
 	w.t.Helper()
 	ctx, relay := context.Background(), relaygrpc.New(w.rp.client)

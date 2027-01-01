@@ -20,7 +20,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/photo"
 	"github.com/garamsh/garam/lib/cowork"
 
-	"github.com/garamsh/garam-server/platform/internal/document/blob/memory"
+	"github.com/garamsh/garam-server/platform/internal/blob/memory"
 )
 
 // storeEnv sets every variable of the store, with an endpoint nothing
@@ -52,7 +52,7 @@ func storeEnv(t *testing.T) (accessKey, secretKey string) {
 
 func clearStoreEnv(t *testing.T) {
 	t.Helper()
-	for _, name := range append([]envName{envCoworkFileLimit, envCoworkFilesLimit, envCoworkFileKeep}, coworkFileStoreEnv...) {
+	for _, name := range append([]envName{envCoworkFileLimit, envCoworkFilesLimit, envCoworkFileKeep, envOrgExportsLimit}, coworkFileStoreEnv...) {
 		t.Setenv(string(name), "")
 	}
 }
@@ -64,6 +64,7 @@ func TestCoworkFileSettings_NothingSetIsNoStoreAndTheDefaults(t *testing.T) {
 	assert.Nil(t, files.Store)
 	assert.Equal(t, int64(500<<20), files.FileLimit)
 	assert.Equal(t, int64(10<<30), files.FilesLimit)
+	assert.Equal(t, int64(100<<30), files.ExportsLimit)
 	assert.Equal(t, 7*24*time.Hour, files.Keep)
 }
 
@@ -71,11 +72,13 @@ func TestCoworkFileSettings_ReadsTheLimits(t *testing.T) {
 	clearStoreEnv(t)
 	t.Setenv(string(envCoworkFileLimit), "1024")
 	t.Setenv(string(envCoworkFilesLimit), "4096")
+	t.Setenv(string(envOrgExportsLimit), "8192")
 	t.Setenv(string(envCoworkFileKeep), "36h")
 	files, err := coworkFileSettings()
 	require.NoError(t, err)
 	assert.Equal(t, int64(1024), files.FileLimit)
 	assert.Equal(t, int64(4096), files.FilesLimit)
+	assert.Equal(t, int64(8192), files.ExportsLimit)
 	assert.Equal(t, 36*time.Hour, files.Keep)
 }
 
@@ -83,6 +86,7 @@ func TestCoworkFileSettings_RefusesALimitThatIsNotPositive(t *testing.T) {
 	for name, values := range map[envName][]string{
 		envCoworkFileLimit:  {"0", "-1", "10GiB"},
 		envCoworkFilesLimit: {"0", "-1", "1.5"},
+		envOrgExportsLimit:  {"0", "-1", "1.5"},
 		envCoworkFileKeep:   {"0s", "-1h", "7d"},
 	} {
 		for _, value := range values {

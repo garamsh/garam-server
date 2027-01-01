@@ -9,7 +9,9 @@ mod entity_sink;
 mod http;
 mod jwks;
 mod outside;
+mod parties;
 mod policy_check;
+mod policy_export;
 mod policy_permissions;
 mod policy_service;
 mod policy_trial;
@@ -82,6 +84,11 @@ pub struct Listeners {
     pub probes: TcpListener,
 }
 
+/// How many connections one process opens. Batches hold up to 8 and
+/// writes up to 4 (`policy_service.rs`), which leaves 4 to the calls
+/// that are neither.
+const CONNECTIONS: u32 = 16;
+
 /// Opens the service's database. It applies nothing: `migrate` does,
 /// as a job of its own.
 ///
@@ -93,6 +100,7 @@ pub async fn connect(url: &str) -> Result<PgPool, Error> {
         .map_err(Error::Database)?
         .options([("jit", "off")]);
     PgPoolOptions::new()
+        .max_connections(CONNECTIONS)
         .connect_with(options)
         .await
         .map_err(Error::Database)
@@ -149,9 +157,12 @@ pub async fn serve_recording(
     let service = Service::new(
         engine.clone(),
         PolicyStore::new(pool.clone()),
+        EntityStore::new(pool.clone(), engine.clone()),
+    )
+    .writing_to(
+        PolicyStore::new(pool.clone()),
         EntityStore::new(pool.clone(), engine),
     )
-    .writing_to(PolicyStore::new(pool.clone()))
     .recording_to(recorder.clone())
     .trusting_actors_of(verifier.issuer());
     let ready = verifier.clone();

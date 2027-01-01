@@ -194,7 +194,7 @@ func (s *Store) SkillVersion(ctx context.Context, org grn.GRN, id string, number
 
 // ApplySkill implements skill.Store.
 func (s *Store) ApplySkill(ctx context.Context, org grn.GRN, a skill.Application) error {
-	return s.tx(ctx, org, "apply skill", func(q *queries) error {
+	return s.managing(ctx, org, "apply skill", func(q *queries) error {
 		if _, err := q.LockSkillsOf(ctx, org.String()); err != nil {
 			return pgxerr.Classify(err, "lock the organization", nil, nil)
 		}
@@ -266,14 +266,20 @@ func (s *Store) ApplySkill(ctx context.Context, org grn.GRN, a skill.Application
 			version.SourceAuthor, version.SourceRepository, version.SourceCommit = from.SourceAuthor, from.SourceRepository, from.SourceCommit
 			version.SourceLicense, version.SourceLicenseText = from.SourceLicense, from.SourceLicenseText
 		}
-		return keepSkillVersion(ctx, q, org, put, version, text)
+		var before *db.LockSkillRow
+		if applied {
+			before = &was
+		}
+		return keepSkillVersion(ctx, q, org, put, before, version, text)
 	})
 }
 
 // keepSkillVersion keeps put, the skill as it is now, and version, the
 // one it has in use, whose text it seals under the organization's key,
 // and records it.
-func keepSkillVersion(ctx context.Context, q *queries, org grn.GRN, put db.PutSkillParams, version db.InsertSkillVersionParams, text skill.Text) error {
+// was is the skill before, where it had been applied.
+func keepSkillVersion(ctx context.Context, q *queries, org grn.GRN, put db.PutSkillParams, was *db.LockSkillRow,
+	version db.InsertSkillVersionParams, text skill.Text) error {
 	page, err := q.writePage(ctx, ofOrg(org), uuidString(put.PageID))
 	if err != nil {
 		return err
@@ -295,7 +301,7 @@ func keepSkillVersion(ctx context.Context, q *queries, org grn.GRN, put db.PutSk
 	if err := pgxerr.Classify(q.InsertSkillVersion(ctx, version), "keep the skill's version", nil, nil); err != nil {
 		return err
 	}
-	return recordSkill(ctx, q, org, put.PageID, put.Version, skillApplied)
+	return recordSkill(ctx, q, skillLine(org, skillApplied, was, put))
 }
 
 // ChangeSkill implements skill.Store.
@@ -304,7 +310,7 @@ func (s *Store) ChangeSkill(ctx context.Context, org grn.GRN, c skill.Change) er
 	if err != nil {
 		return skill.ErrUnknown
 	}
-	return s.tx(ctx, org, "change skill", func(q *queries) error {
+	return s.managing(ctx, org, "change skill", func(q *queries) error {
 		if _, err := q.LockSkillsOf(ctx, org.String()); err != nil {
 			return pgxerr.Classify(err, "lock the organization", nil, nil)
 		}
@@ -353,7 +359,7 @@ func (s *Store) ChangeSkill(ctx context.Context, org grn.GRN, c skill.Change) er
 		if err := pgxerr.Classify(q.PutSkill(ctx, put), "keep the skill", nil, nil); err != nil {
 			return err
 		}
-		return recordSkill(ctx, q, org, pid, put.Version, skillChanged)
+		return recordSkill(ctx, q, skillLine(org, skillChanged, &was, put))
 	})
 }
 
@@ -363,7 +369,7 @@ func (s *Store) DeleteSkill(ctx context.Context, org grn.GRN, id string) error {
 	if err != nil {
 		return skill.ErrUnknown
 	}
-	return s.tx(ctx, org, "delete skill", func(q *queries) error {
+	return s.managing(ctx, org, "delete skill", func(q *queries) error {
 		if _, err := q.LockSkillsOf(ctx, org.String()); err != nil {
 			return pgxerr.Classify(err, "lock the organization", nil, nil)
 		}
@@ -384,7 +390,9 @@ func (s *Store) DeleteSkill(ctx context.Context, org grn.GRN, id string) error {
 		if err := q.DeleteSkill(ctx, db.DeleteSkillParams{OrgGrn: org.String(), PageID: pid}); err != nil {
 			return pgxerr.Classify(err, "delete the skill", nil, nil)
 		}
-		return recordSkill(ctx, q, org, pid, was.Version, skillDeleted)
+		return recordSkill(ctx, q, db.InsertSkillEventParams{
+			OrgGrn: org.String(), PageID: pid, Version: was.Version, Event: skillDeleted, WasOn: switchOf(was.SwitchedOn),
+		})
 	})
 }
 
@@ -421,7 +429,30 @@ func retarget(ctx context.Context, q *queries, org grn.GRN, teams []string, chan
 	return change.Over(held)
 }
 
-func recordSkill(ctx context.Context, q *queries, org grn.GRN, page pgtype.UUID, version int32, event string) error {
-	err := q.InsertSkillEvent(ctx, db.InsertSkillEventParams{OrgGrn: org.String(), PageID: page, Version: version, Event: event})
-	return pgxerr.Classify(err, "record the skill's change", nil, nil)
+// switchOf is a skill's switch as a line of the log says it.
+func switchOf(on bool) pgtype.Bool { return pgtype.Bool{Bool: on, Valid: true} }
+
+// skillLine is the line of an application or a change that leaves the
+// skill as put. Beside the version and the switch it has, it says which
+// version and whom the skill was given to before, where that changed.
+func skillLine(org grn.GRN, event string, was *db.LockSkillRow, put db.PutSkillParams) db.InsertSkillEventParams {
+	line := db.InsertSkillEventParams{
+		OrgGrn: org.String(), PageID: put.PageID, Version: put.Version, Event: event, IsOn: switchOf(put.SwitchedOn),
+	}
+	if was == nil {
+		return line
+	}
+	line.WasOn = switchOf(was.SwitchedOn)
+	if was.Version != put.Version {
+		line.WasVersion = pgtype.Int4{Int32: was.Version, Valid: true}
+	}
+	if was.ToAll != put.ToAll || !slices.Equal(was.Teams, put.Teams) {
+		line.WasToAll, line.ToAll = switchOf(was.ToAll), switchOf(put.ToAll)
+		line.WasTeams, line.Teams = was.Teams, put.Teams
+	}
+	return line
+}
+
+func recordSkill(ctx context.Context, q *queries, line db.InsertSkillEventParams) error {
+	return pgxerr.Classify(q.InsertSkillEvent(ctx, line), "record the skill's change", nil, nil)
 }

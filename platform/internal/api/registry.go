@@ -8,13 +8,15 @@ import (
 	"strings"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam/lib/grn"
 )
 
 // GetRegistry answers the services the manifests declare with their
-// types and actions (ADR-0143 item 6). It needs a session and nothing
-// more: the answer is the generated catalogue's and holds nothing of an
-// organization.
+// types and actions (ADR-0143 item 6), but for the actions nothing asks
+// yet: the rule editors offer what this answers. It needs a session and
+// nothing more: the answer is the generated catalogue's and holds nothing
+// of an organization.
 func (s *Server) GetRegistry(w http.ResponseWriter, r *http.Request) {
 	if _, err := s.currentUser(r); err != nil {
 		writeError(w, err)
@@ -41,7 +43,7 @@ func (s *Server) DescribeGrn(w http.ResponseWriter, r *http.Request, params apig
 
 // registry reads the catalogue into the answer of GetRegistry.
 func registry() apigen.Registry {
-	actions := grn.Actions()
+	actions := slices.DeleteFunc(grn.Actions(), func(a grn.ActionInfo) bool { return org.IsUnasked(a.Name) })
 	services := []apigen.RegistryService{}
 	for _, name := range grn.Services() {
 		entry := apigen.RegistryService{

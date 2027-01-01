@@ -266,12 +266,14 @@ public on 2026-10-18: attempt 2 of run 39084547402 started its jobs
 on hosted runners.
 
 - `.github/workflows/ci.yml` triggers on `pull_request` into `main` or
-  `dev`, on a push to `dev` that changes more than `docs/`, and by hand;
+  `dev`, on `merge_group`, the run of `dev`'s merge queue, on a push to
+  `dev` that changes more than `docs/`, and by hand;
   `.github/workflows/cache.yml` on that push alone, and it checks
   nothing; `.github/workflows/docs.yml` on a push to `dev` that changes
   `docs/`; `.github/workflows/release.yml` triggers on a `v*` tag
-  (ADR-0039), and publishes no image unless `ci.yml` has passed the
-  tagged commit in a push to `dev` or a run by hand. No workflow
+  (ADR-0039), and publishes no image unless `ci.yml` ran every module on
+  the tagged commit and passed it, in `dev`'s merge queue, in a push to
+  `dev` or by hand (`tooling/ci/passed.mjs`). No workflow
   publishes the test image; since 2026-12-09 no registry holds it, and
   the Make targets that pushed and pinned it are retired (ADR-0093
   §Errata). `dev` is the default branch, and every pull request but the
@@ -280,9 +282,9 @@ on hosted runners.
   pull request into either starts it (#1657). It named `main` alone from
   #1059 until then, on the owner's decision that verification ran on the
   promotion.
-- **A pull request runs every fast gate and the suites it reaches, and
-  one check reports them (#1661).** `ci.yml`'s `changes` job runs
-  `make affected` against the pull request's base, which prints each
+- **A pull request runs every fast gate, the merge queue runs the whole
+  set, and one check reports either (#1661).** `ci.yml`'s `changes` job
+  runs `make affected` against the pull request's base, which prints each
   module it selects with its reason (`tooling/ci/affected.sh`, over the
   table `tooling/ci/modules`). A change outside `docs/` runs every
   module's gate. It selects a module's suites where a file of the module
@@ -317,30 +319,23 @@ on hosted runners.
   are set by the plan's 20 hosted runners at once, which every
   repository of the account shares. `ci-ok` needs all of them and fails
   when one failed, was cancelled, or was skipped while something was
-  selected for it. The slow suites wait for `dev`: the platform's
-  `integration` and `policy-service` and every suite on this
-  repository's images (`AFFECTED_DEFER` in `ci.yml`, and the
-  `backend-up` stack). The browser suites do not wait where a screen
-  changed: a file of `platform-web` or `site-web` other than a unit test
-  or a Markdown file, or `pnpm-lock.yaml`
-  ([ADR-0469](./adr/0469-a-change-to-a-screen-runs-the-browser-suites-before-the-merge.md)).
-  A pull request runs every slow suite it reaches when it
-  carries the `full-ci` label or changes a path `affected.sh` names as
-  sensitive: logins, permissions, secrets, data removed or moved, shapes
-  hard to take back, isolation, and the pipeline itself. A draft runs
+  selected for it. On a pull request every suite and every image waits
+  for the merge queue (`AFFECTED_DEFER` in `ci.yml`), whatever the
+  change touches, and runs there only with the `full-ci` label, those
+  the change reaches. The queue's run selects every module for a change
+  outside `docs/` (`AFFECTED_QUEUE`), on the squashed commit `dev` then
+  moves to, so the push that follows looks that pass up and runs nothing
+  (`tooling/ci/passed.mjs`). A draft runs
   none of these jobs, `ci-ok` included, and marking it ready for review
   runs the checks on the same head. The gate's name is an expression
   over the event, which a skipped job leaves unevaluated, so no `ci-ok`
   check is on a head before a run has read it. A promotion into `main`
-  runs every module, and so do a push to `dev` and a run by hand, so
-  what a pull request skipped runs once after it lands. Merges that land
-  during that run share the next one. A push to `dev` that changes
-  `docs/` alone runs the gates that read what it changed (`docs.yml`),
-  each push its own. Neither `main` nor `dev` has branch protection or a
-  ruleset, measured on 2026-10-28, so no required check names a job;
-  requiring `ci-ok` is the owner's setting. The split between the two
-  runs is
-  [ADR-0448](./adr/0448-a-pull-request-runs-the-fast-checks-and-the-run-on-dev-takes-the-whole-set.md).
+  runs every module, and so do a run by hand and a push to `dev` that no
+  queue read. A push to `dev` that changes `docs/` alone runs the gates
+  that read what it changed (`docs.yml`) where no queue did. The queue
+  is a ruleset on `dev`, the owner's setting, that requires `ci-ok`. The
+  split between the runs is
+  [ADR-0488](./adr/0488-the-merge-queue-runs-the-whole-set-once-on-the-commit-that-lands.md).
 - **A superseded run is cancelled; a release run is not.** `ci.yml`
   declares a concurrency group keyed on
   `github.workflow` and the pull request's number, with
@@ -357,29 +352,39 @@ on hosted runners.
   guard is that `grep -n '^concurrency:' .github/workflows/*.yml` names
   two files, `ci.yml` and `cache.yml`, whose group never cancels a run
   in progress, and not `release.yml` (#899).
-- **Every image a release publishes is built on a pull request.**
-  `ci.yml`'s `image` jobs build each from what `release.yml` says it is
-  built from, and check it, unless `docs/` alone changed, which no
-  image is built from. The web one is the
-  image a release used to be able to fail on irreversibly: the server
+- **Every image a release publishes is built before a change lands.**
+  `ci.yml`'s `image` jobs build each in the merge queue from what
+  `release.yml` says it is built from, and check it, unless `docs/`
+  alone changed, which no image is built from. The web one is the image
+  a release used to be able to fail on irreversibly: the server
   image was pushed before the web image was built, and immutability
   makes the repair the next version (ADR-0039 §Consequences).
   `release.yml` builds all six and pushes none until all are built
   (#945), so what a build failure there now costs is the run. Until
   #850 no image was built by any check.
-- **A pull request's image builds take their layers from the GitHub
-  Actions cache and their bases from `mirror.gcr.io`.**
+- **The checks' image builds take their layers from a cache `dev`
+  writes and their bases from `mirror.gcr.io`.**
   The `image` jobs' `make image-check` runs with
-  `IMAGE_BUILD_CACHE=gha`, on the runner's Docker
+  `IMAGE_BUILD_CACHE=read`, on the runner's Docker
   switched to the containerd image store by
-  `tooling/enable-containerd-image-store.sh`, and read the layers the
-  same jobs write on a push to `dev`, with `gha-write` (#1519). GitHub
-  restores a cache only from the run's own ref and its base or default
-  branch, so the runs on `dev` are the writers: a cache a pull request
-  writes serves no other, and each such write took the others' room in
-  the repository's 10 GB (garam-server#106). `cache.yml` writes the Go,
-  Cargo and pnpm caches the jobs restore. `release.yml`'s tag run reads
-  no cache (#1622). The server
+  `tooling/enable-containerd-image-store.sh`, and read the layers
+  `cache.yml` writes on a push to `dev`, with `write` (#1519). The
+  server, policy and test images' are in
+  `ghcr.io/garamsh/garam-server/layer-cache`, one tag each, and the
+  manifests a write leaves untagged are deleted after it
+  (`tooling/ci/layer-cache-prune.sh`). The `images` job of `cache.yml`
+  is the one granted `packages: write`, so no pull request changes what
+  every run reads. The console and site images' stay in the GitHub
+  Actions cache: a Next.js build puts keys it makes in its layers, and a
+  package's layers are read by whoever reads the package. GitHub
+  restores that cache only from the run's own ref and its base or
+  default branch, so the runs on `dev` are its writers too, and each
+  write elsewhere took the others' room in the repository's 10 GB
+  (garam-server#106).
+  `cache.yml` writes the Go, Cargo and pnpm caches the jobs restore as
+  well, and leaves the newest of each, the one a restore takes
+  (`tooling/ci/cache-prune.sh`). `release.yml`'s tag
+  run reads no cache (#1622). The server
   image's `go mod download` is tried three times, 10 and 20 seconds
   apart, so a transient proxy error costs a retry rather than the run
   (#1622).
@@ -446,14 +451,11 @@ on hosted runners.
   trigger ran on `ci.yml` until #811. Both triggers read the merge
   result, so what that one alone covered is a `main` that moved between
   the pull request's run and the merge.
-- **The run on `dev` reads that gap; before the merge, the role that
-  merges does.** An ordinary pull request merges with no conflict and
-  green checks, and `dev`'s run reads it with what moved since. A change
-  that passes every check before it merges is brought up to date first;
-  that obligation is stated once, in `AGENTS.md` §Roles. The mechanical
-  replacement is a required status check with *branches must be up to
-  date*, which is a repository setting and so the account owner's, and
-  would hold ordinary changes to it too.
+- **The merge queue reads that gap.** It runs the whole set on each
+  change squashed onto `dev` and everything queued before it, and moves
+  `dev` to that commit alone, so a pull request need not be brought up
+  to date. A promotion is, by the role that merges it (`AGENTS.md`
+  §Roles).
 - **Mutation testing runs in no workflow, and that is the decision
   rather than an omission.** `make -C platform mutation` rewrites one
   operator at a time under `platform/internal/` and reports the mutants
@@ -545,7 +547,7 @@ Responsibility documents:
   the signature on every message garam hands out
 - [agent-email.md](./agent-email.md) — an organization's email domain,
   and how the email of its bots is received, kept, judged and sent;
-  decided, not built
+  the domains built and run by nothing, the rest decided, not built
 - [audit.md](./audit.md) — the record garam keeps of what it decided,
   which holds message sends alone
 - [grn-model.md](./grn-model.md) — the GRN resource naming model
@@ -617,7 +619,8 @@ ADRs:
   operators garam never dials
 - [0013](./adr/0013-agent-messaging.md) — bot messaging through a
   garam API an adapter polls; its per-organization authority issuing
-  the adapter's certificates is superseded by 0100
+  the adapter's certificates is superseded by 0100, and its poll interval
+  as the delivery latency is amended by 0491
 - [0014](./adr/0014-agent-authentication.md) — bots authenticate with
   mTLS on a listener of their own; a bot's revocation by lifetime is
   superseded by 0078, and the client certificate, its authority and
@@ -1849,7 +1852,7 @@ ADRs:
   under its token's key and not acknowledged before any later
   message, and leaves another key's claim to its lease; a replica
   holds two of a bot's polls at once and 300 a minute; the route
-  holds ADR-0191 decision 6; accepted, built (#2075)
+  holds ADR-0191 decision 6; amended by 0491; accepted, built (#2075)
 - [0195](./adr/0195-a-places-model-gateway-issues-its-own-token-and-adr-0190s-exchange-stays-the-form-at-ai-garam-sh.md)
   — a model gateway at the place issues its own model token to its
   place's issuer, through interface 5's issue surface, and garam
@@ -2274,8 +2277,8 @@ ADRs:
   `Accept-Language`, then English, and words its screens from one
   catalogue of English and Korean keys in the desktop's style; the
   account menu sets the cookie; the registered-bot screens are the first
-  words in it; accepted, built in part (#2779; the rest of the console
-  is #2793)
+  words in it; accepted, amended by 0474, built in part (#2779; the rest
+  of the console is #2793)
 - [0257](./adr/0257-an-organization-asks-a-member-to-create-a-bot-and-an-acceptance-creates-it-as-the-organizations-own-agent.md)
   — an organization asks a member to create a bot with a SOUL it
   writes once; the member reads it and accepts or refuses; accepting
@@ -2819,7 +2822,7 @@ ADRs:
   opens to writing; an empty part is left out or said once; amends
   0113, 0276 and 0292; accepted (garam#3189); Home's parts amended by
   0355; where Inbox leads and what a new Cowork item does amended by
-  0358
+  0358; decision 3 amended by 0487
 - [0355](./adr/0355-the-console-is-one-sidebar-with-the-organization-at-its-top-its-menu-as-a-tree-and-search-and-its-pages-are-set-at-a-normal-density.md)
   — the console's shell is one 240 pixel sidebar: the organization and
   the way to another at its top, a search field that opens the palette,
@@ -2851,7 +2854,8 @@ ADRs:
   first and no acknowledgement, Copy closes the dialog, and the members
   page keeps the last link it made in memory, offered again beside
   Invite until the page is left; amends 0103 §Patterns; accepted
-  (garam#3189); where the dialog puts the link amended by 0359
+  (garam#3189); where the dialog puts the link amended by 0359;
+  superseded in part by 0487
 - [0358](./adr/0358-the-console-follows-the-desktop-a-dialog-opens-on-its-first-field-and-asks-before-dropping-writing-a-screen-stays-across-a-menu-click-and-an-organization-opens-on-today.md)
   — the console follows the desktop: a dialog opens on its first field,
   sends on Ctrl+Enter and asks before Escape or Cancel drops writing,
@@ -2874,7 +2878,7 @@ ADRs:
   complaints arrive signed by Amazon SNS at `POST /mail/sns`; where
   mail is on, the invitation link moves under ⋯; amends 0357; where the
   hash of a verified address is kept is superseded by 0453; amended by
-  0476; accepted
+  0476; accepted; decision 9 amended by 0487
 - [0360](./adr/0360-a-message-a-person-posts-to-a-cluster-bot-is-a-chat-turn-its-process-polls-apart-from-its-mailbox-and-its-answer-returns-to-the-conversation.md)
   — a message a person posts to a bot placed on a cluster is that bot's
   chat turn, written with the message in a queue of its own and never
@@ -2882,7 +2886,7 @@ ADRs:
   its mailbox and takes a turn as the person's instruction, and its
   `replyBotChat` answer is its message in the same conversation, one
   per turn, which is no turn of any bot; supersedes 0303 decision 6;
-  accepted, Cupa's confirmation pending
+  amended by 0475, 0486 and 0491; accepted, Cupa's confirmation pending
 - [0361](./adr/0361-a-screens-one-filled-button-takes-no-colour-and-the-site-speaks-the-browsers-language.md)
   — a screen's one filled button takes no colour, near-black on light
   and near-white on dark, the indigo accent kept for the focus ring
@@ -2991,7 +2995,7 @@ ADRs:
   operator's; the chart has garam log in to OpenBao with its pod's
   service account token, in a namespace where one is named; the upgrade
   to it stops every older api pod first; builds 0356 decisions 7 and 11;
-  supersedes 0152 and 0178 in part; accepted
+  supersedes 0152 and 0178 in part; amended by 0479; accepted
 - [0368](./adr/0368-a-persons-bot-is-a-record-under-root-whose-identifier-garam-draws-one-bot-is-switched-off-by-who-may-register-it-and-the-exchange-refuses-a-bot-switched-off.md)
   — a person's bot is a record under `root`, `pb-` and 32 hex digits
   garam draws, at most 50 a person, read and changed by that person
@@ -3073,7 +3077,7 @@ ADRs:
   files in
   `cowork_files` move one at a time and are read from either place;
   pairs with garam's 0387; supersedes 0287, 0356 and 0379 in part;
-  amended by 0476; accepted, not built
+  amended by 0476 and 0479; accepted, not built
 - [0386](./adr/0386-the-report-garam-keeps-of-a-connected-cluster-is-the-one-it-accepted-last-whatever-its-observed-at.md)
   — the report kept of a connected cluster is the one accepted last,
   whatever its `observedAt`, so one sent again renews its arrival;
@@ -3203,7 +3207,8 @@ ADRs:
 - [0408](./adr/0408-a-pod-goes-on-serving-while-what-sends-to-it-drops-it-and-a-policy-client-resolves-again-within-seconds.md)
   — every workload sleeps 15 s in preStop and the policy client resolves
   the policy Service again within 5 s, so a rollout fails no request in
-  the test's rollout; accepted, built in the chart and the platform
+  the test's rollout; accepted, built in the chart and the platform;
+  superseded in part by ADR-0489
 - [0409](./adr/0409-a-contact-is-matched-and-placed-by-the-teams-its-caller-may-read-and-a-bot-it-may-not-write-to-is-not-found.md)
   — a contact is matched, ordered and given its `match` by the teams the
   caller may read alone, a team under one the caller may not read is at
@@ -3364,8 +3369,8 @@ ADRs:
 - [0448](./adr/0448-a-pull-request-runs-the-fast-checks-and-the-run-on-dev-takes-the-whole-set.md)
   — a pull request waits for the fast checks over what it reaches and
   `dev` runs the whole set; sensitive changes run it before the merge,
-  and a release needs a commit it passed on; accepted, amended by 0459
-  and 0469
+  and a release needs a commit it passed on; amended by 0459 and 0469;
+  superseded by 0488
 - [0454](./adr/0454-the-landing-shows-the-desktops-work-in-steps-and-says-where-everything-is-kept.md)
   — the landing is the sentence and Download, the desktop's work in four
   steps drawn in HTML over the browser's own scroll, where everything is
@@ -3373,7 +3378,7 @@ ADRs:
 - [0459](./adr/0459-every-fast-gate-runs-on-every-pull-request-and-a-change-selects-suites-by-its-paths.md)
   — every module's fast gate runs on every pull request and the module
   graph is gone; a change selects suites by its paths; amends 0448;
-  accepted
+  accepted; which slow checks wait is 0488's
 - [0452](./adr/0452-the-phone-app-signs-a-person-in-from-its-own-screens.md)
   — the phone app signs a person in from its own screens at
   `POST /v1/auth/app/session`, only for a client registered `inApp`,
@@ -3425,7 +3430,7 @@ ADRs:
   — the screens that manage an organization are the garam console, a
   menu apart from the work app's, offered to whoever manages it;
   supersedes in part garam ADR-0427 (decision 1, the web) and amends
-  0387 decision 6; accepted, built
+  0387 decision 6; accepted, amended by 0474, built
 - [0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
   — garam's side of garam ADR-0475: every table has one owner in a list
   a test reads, and a service imports the base and never the other way;
@@ -3436,13 +3441,13 @@ ADRs:
   an organization's tasks are moved once, with the page's ID and only
   the people who could read the page, the page untouched and a way back
   until a task changes; supersedes 0381, and 0383, 0395, 0422 and 0434
-  in part; amended by 0475 and 0476; accepted, not built
+  in part; amended by 0475, 0476, 0479 and 0492; accepted, not built
 - [0468](./adr/0468-employees-reach-their-bots-from-the-desktop-and-phone-apps-and-no-browser-is-a-device.md)
   — employees use the desktop and phone apps: the web chat is removed
   and no browser becomes a device; supersedes 0460; accepted, built
 - [0469](./adr/0469-a-change-to-a-screen-runs-the-browser-suites-before-the-merge.md)
   — a change to a screen of the console or the site runs the browser
-  suites before the merge; amends 0448; accepted, built
+  suites before the merge; amends 0448; superseded by 0488
 - [0470](./adr/0470-a-task-keeps-a-row-for-each-change-that-says-who-made-it-when-and-to-which-parts-and-no-word-of-it.md)
   — `task_changes`: a row for each write that raises a task's version,
   with who, when and which parts and no word of it; it goes with the
@@ -3474,7 +3479,13 @@ ADRs:
   from its line; `listAccessLog` merges it with the policy service's
   writes and denials, by who, kind, result and period; supersedes 0471;
   amends 0201, 0241, 0382, 0392, 0393 and 0436; amended by 0475;
-  accepted, not built
+  superseded in part by 0497;
+  accepted, built in part
+- [0474](./adr/0474-the-garam-console-has-a-frame-of-its-own-and-is-in-english-until-a-person-chooses.md)
+  — a console screen is drawn in a frame of its own, with a bar, a menu
+  in three groups and a breadcrumb, and no way back to the app; it is in
+  English until the person chooses, whatever the browser says; amends
+  0256 and 0466; accepted, built
 - [0475](./adr/0475-a-bots-run-is-a-row-garam-makes-that-says-who-asked-and-whether-outside-words-are-in-it-and-one-rule-over-the-inbox-starts-a-clusters-bot.md)
   — garam's side of garam ADR-0481: a bot's run is a row that says who
   asked, whether outside words are in it and what it is on, named by the
@@ -3483,7 +3494,9 @@ ADRs:
   every operation; one function over the Inbox's rows starts a cluster's
   bot, handed out by `pollBotChat`; limits counted in the database,
   switches and stops; automations and waits of a cluster's bot; amends
-  0360, 0467 and 0473; accepted, not built
+  0360, 0467 and 0473; amended by 0477, 0478 and 0496; accepted, the runs
+  of a chat turn and of an owner's own, the mark of outside words and the
+  start of a bot on what it was given built; superseded in part by 0502
 - [0476](./adr/0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md)
   — garam's side of garam ADR-0482: an organization's domain is proved
   by a random value of garam's in its DNS, a row for each connecting,
@@ -3495,5 +3508,113 @@ ADRs:
   reads is a row and not a role; one function judges each send from its
   run, and the port that sends takes the row of an address and no text
   for it; limits both ways, and a stop for one organization; the email
-  stays the organization's; amends 0359, 0385, 0393 and 0467; accepted,
-  not built
+  stays the organization's; amends 0359, 0385, 0393 and 0467; amended by
+  0477 (its Errata); accepted, not built
+- [0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)
+  — garam's side of garam ADR-0483: a provider has an MCP server or
+  hosts, and one with a server is called by garam-server alone, its token
+  handed to no gateway; a row says which bot was given a connection and
+  whether it asks, and one table who answers for a bot, for its email too;
+  one function decides each call, and a rule on the connection holds for
+  each of its tools; a call that is no read is a row, handed over once by
+  one press and never again by itself; what a service answers is outside
+  words, and marks; arguments and answers are sealed and go after 30 days;
+  amends 0475 and 0476; amended by 0478; accepted, built in part (#611:
+  a provider with an MCP server, the port that calls it, its adapter,
+  the tools' list and the call limit; #613: the console's connecting
+  and a bot's connectors)
+- [0478](./adr/0478-garams-slack-app-commits-a-signed-event-before-it-answers-links-a-member-by-slacks-own-sign-in-posts-through-the-one-function-of-calls-and-deletes-what-it-read.md)
+  — garam's side of garam ADR-0485: an event of the Slack app is taken by
+  its signature, committed before the 200 and kept once; a member is
+  linked by Slack's own sign-in from their session; one function says
+  what a message is, and a member's call is a row of the bot's Inbox;
+  posts go through ADR-0477's function, as plain letters; one function
+  gives a channel's name, a private one's to who is in it alone; every
+  kept word has a time to go from the start, 3 days at most, and the
+  conversation goes with the first of them; the app's permissions are one
+  table; amends 0413, 0475 and 0477; amended by 0485; accepted, built in part (#631 and
+  #632: the app as a connection of one workspace, its events by their
+  signature, and a member's link)
+- [0479](./adr/0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)
+  — garam's side of garam ADR-0484: an owner who just signed in, in a
+  browser, prepares and downloads one sealed file of the organization,
+  for 3 days, made from the list of tables, which says of each whether it
+  is in it; each package writes its own part, and every owner and
+  administrator is told in the transaction of the act; each piece asks
+  anew; garam's staff read by `GET` routes of their own, refused without
+  an owner's grant that has an end, with a line committed before each
+  answer, and offered only where no person can open the root key or write
+  to a database; what is in plaintext today is sealed first; amends 0379,
+  0385 and 0467; added to by 0480; accepted, not built
+- [0480](./adr/0480-an-orders-words-stay-with-its-maker-as-who-placed-it-is-erased-and-every-copy-of-a-sealed-word-is-sealed.md)
+  — as an account is erased, what stays of its orders is sealed again
+  under the maker's key; the log of what is declared for clusters' bots is
+  sealed with the declarations, and an order's request and result, and the
+  item that carries them, with its messages; names and an order's files
+  are not; adds to 0479; accepted, built
+- [0485](./adr/0485-garams-slack-app-is-turned-on-for-a-company-once-a-workspace-of-garams-own-has-answered-what-slacks-documents-leave-out.md)
+  — the Slack app's code merges before the answers of a real workspace;
+  `slackApp` is for garam's own test organization until each is written,
+  and a call from Slack starts a bot only after two of them are; amends
+  0478; accepted
+- [0486](./adr/0486-a-bots-answer-ends-its-chat-turn.md)
+  — `replyBotChat` completes the turn it answers, so one that has its
+  answer is not handed out again to a bot that stopped or was cut off;
+  amends 0360; accepted, built
+- [0487](./adr/0487-a-member-is-added-on-one-page-which-shows-the-invitation-link-it-made-until-the-page-is-left.md)
+  — a member, a person or a bot, is added on `…/members/add`; the
+  invitation link is shown there and held until the page is left, and
+  the members page offers none; `…/agents/new` opens its Bot side where
+  a cluster hosts bots; supersedes 0357 in part; amends 0354 and 0359;
+  accepted
+- [0488](./adr/0488-the-merge-queue-runs-the-whole-set-once-on-the-commit-that-lands.md)
+  — a pull request runs every fast gate and nothing slower, `dev`'s
+  merge queue runs the whole set on the commit that lands, and the push
+  after it runs nothing again; supersedes 0448 and 0469; accepted, built
+- [0489](./adr/0489-the-api-pod-is-given-150-seconds-after-its-prestop-for-the-calls-of-connected-services-under-way.md)
+  — `serve api` waits 125 s at most for the calls of connected services
+  under way as it stops, and not at all where there are none; the api
+  pod's grace period is its preStop and 150 s; supersedes in part 0408;
+  accepted, built
+- [0490](./adr/0490-each-serve-api-takes-four-emails-at-once-of-which-one-organizations-are-two-at-most.md)
+  — a `serve api` takes four emails at once, one organization's two at
+  most, so that a sender's slow name servers hold up no one else; amends
+  0476; accepted, built
+- [0491](./adr/0491-a-message-or-a-chat-turn-wakes-its-bots-held-poll-as-it-is-stored-and-the-poll-reads-again-every-five-seconds-besides.md)
+  — the store of a message or a chat turn announces its bot, which wakes
+  the polls held on it in every process; a poll reads again within five
+  seconds besides, for a lease that ran out; amends 0013, 0194 and 0360;
+  accepted, built
+- [0492](./adr/0492-the-errands-read-and-let-rows-lose-their-two-foreign-keys-with-the-tasks-errands-and-triggers-hold-what-the-keys-held.md)
+  — `cowork_errand_reads` and `cowork_errand_pages` lose their foreign
+  keys in the migration that adds the errands of tasks, and triggers
+  delete and refuse what the keys did; amends 0467 decision 16;
+- [0497](./adr/0497-a-membership-change-passes-only-where-every-guardrail-is-on-its-parties-just-as-before.md)
+  — a change of who is in what passes only where each `forbid` that may
+  match a party is on them just as before; supersedes in part 0473;
+  accepted, built
+- [0494](./adr/0494-an-organization-made-from-the-release-that-moves-tasks-is-marked-moved-and-one-whose-rules-no-rule-of-tasks-says-is-not-moved.md)
+  — an organization is marked moved in the statement that makes it, and
+  one whose rules forbid documents widely is not moved until an operator
+  passes it, and one that holds tasks of before only where an operator
+  turns it on; amends 0467; superseded by 0499
+- [0495](./adr/0495-a-mention-in-a-pages-body-is-asked-about-as-the-inbox-takes-it-and-a-share-tells-those-named-alone.md)
+  — the reader of a body mention or a share is asked about as the event
+  is taken, a share tells those it names alone, an event that got no
+  answer is not set aside, one set aside holds back its reader alone, and
+  the move's mark is stated; amends 0467; accepted, built
+- [0496](./adr/0496-a-write-that-words-a-task-adds-its-writer-to-the-runs-on-it-in-the-writes-transaction-and-a-person-confirms-the-version-they-saw.md)
+  — a run says its task; a write of a task's words or a move that gives
+  it adds whom it is made for to the runs on it; `confirmTask` keeps who
+  saw which version; amends 0475; accepted, built in part
+- [0499](./adr/0499-no-task-of-before-is-moved-and-every-organization-is-marked-moved.md)
+  — no task of before is moved: every organization is marked moved, the
+  move is removed, and the old operations and tables go after; supersedes
+  0494, and 0467 in part; accepted, not all built
+- [0500](./adr/0500-an-automation-of-a-clusters-bot-is-one-sealed-row-that-the-bot-makes-off-and-its-maker-turns-on-in-the-press-of-its-card.md)
+  — an automation of a cluster's bot is one sealed row its maker alone
+  reads; the bot makes it off at a turn of theirs and the press of its
+  card turns it on; accepted, built in part
+- [0502](./adr/0502-which-guardrail-says-who-may-give-a-bot-work-is-read-from-its-text.md)
+  — no GRN of a bot's guardrail is kept: which one says who may give it
+  work is read from its text; supersedes 0475 in part; accepted, built

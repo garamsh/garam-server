@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/garamsh/garam-server/platform/internal/document/blob"
-	"github.com/garamsh/garam-server/platform/internal/document/blob/s3"
+	"github.com/garamsh/garam-server/platform/internal/blob"
+	"github.com/garamsh/garam-server/platform/internal/blob/s3"
 	"github.com/garamsh/garam-server/platform/internal/keyfile"
 	"github.com/garamsh/garam/lib/errorx"
 )
@@ -31,6 +31,9 @@ type coworkFiles struct {
 	// FileLimit and FilesLimit are the most bytes of one file, and of
 	// an organization's files.
 	FileLimit, FilesLimit int64
+	// ExportsLimit is the most bytes every file of a company's data holds
+	// together (ADR-0479 decision 2).
+	ExportsLimit int64
 	// Keep is how long a deleted file's objects stay in the store.
 	Keep time.Duration
 }
@@ -44,6 +47,9 @@ func coworkFileSettings() (coworkFiles, error) {
 		return coworkFiles{}, err
 	}
 	if files.FilesLimit, err = bytesLimit(envCoworkFilesLimit, 10<<30); err != nil {
+		return coworkFiles{}, err
+	}
+	if files.ExportsLimit, err = bytesLimit(envOrgExportsLimit, 100<<30); err != nil {
 		return coworkFiles{}, err
 	}
 	files.Keep, err = time.ParseDuration(envOr(envCoworkFileKeep, "168h"))

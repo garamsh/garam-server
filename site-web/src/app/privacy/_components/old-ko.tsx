@@ -6,16 +6,12 @@ import {
   List,
   Part,
 } from "../../_components/legal-page";
-import { PRIVACY_EFFECTIVE_DATE } from "../../_components/legal-dates";
-import { PastEditions } from "./past-editions";
+import { EditionBanner } from "./edition-banner";
+import { EditionHistory } from "./edition-history";
+import { standingOf } from "./editions";
 
-/**
- * The text of 2027-01-04, served until `PRIVACY_EFFECTIVE_DATE`, word
- * for word: at the page's own address until then, and at `/previous`
- * below it afterwards.
- */
-export function OldPrivacyKo({ at }: { at: "" | "/previous" }) {
-  const previous = at === "/previous";
+/** The text of 2027-01-04 in Korean, word for word. */
+export function OldPrivacyKo({ at }: { at: string }) {
   return (
     <LegalPage
       lang="ko"
@@ -23,22 +19,7 @@ export function OldPrivacyKo({ at }: { at: "" | "/previous" }) {
       other={{ href: `/privacy${at}`, label: "English", lang: "en" }}
       home="첫 화면으로"
     >
-      {previous ? (
-        <p>
-          이전 판입니다.{" "}
-          <Link className="underline" href="/privacy/ko">
-            지금의 판 보기
-          </Link>
-        </p>
-      ) : (
-        <p>
-          새 판이 {PRIVACY_EFFECTIVE_DATE}부터 시행됩니다.{" "}
-          <Link className="underline" href="/privacy/ko/upcoming">
-            새 판 보기
-          </Link>
-        </p>
-      )}
-      <p>시행일: 2027-01-04</p>
+      <EditionBanner lang="ko" day="2027-01-04" />
       <p>
         garam은 가람(개인사업자)이 운영합니다. 이 글은 garam이 여러분에 대해
         무엇을 왜 두고 어떻게 지우는지 적습니다. garam.sh, 콘솔, garam 서버가
@@ -434,14 +415,20 @@ export function OldPrivacyKo({ at }: { at: "" | "/previous" }) {
 
       <Part title="바뀐 이력">
         <List>
-          <li>2027-01-04: {previous ? "이전 판." : "지금의 판."}</li>
-          <PastEditions lang="ko" />
+          <EditionHistory lang="ko" day="2027-01-04" />
         </List>
       </Part>
 
       <p>
         garam을 쓰는 규칙은{" "}
-        <Link className="underline" href="/terms/ko">
+        <Link
+          className="underline"
+          href={
+            standingOf("2027-01-04") === "upcoming"
+              ? "/terms/ko/upcoming"
+              : "/terms/ko"
+          }
+        >
           서비스 약관
         </Link>
         에 적었습니다.

@@ -36,6 +36,7 @@ func TestProjectFlow_RoleEnforcement(t *testing.T) {
 		permission{ownerGRN, org.ActionProjectCreate},
 		permission{ownerGRN, org.ActionProjectRead},
 		permission{ownerGRN, org.ActionProjectUpdate},
+		permission{ownerGRN, org.ActionProjectGrant},
 		permission{ownerGRN, org.ActionProjectDelete},
 		permission{memberGRN, org.ActionProjectRead},
 	)
@@ -133,8 +134,10 @@ func TestProjectRoles_AssignedOverHTTP(t *testing.T) {
 
 	ownerGRN := grn.New("root", user.ServiceType, "owner-sub")
 	f.permit(
+		permission{ownerGRN, org.ActionOrgUpdate}, permission{ownerGRN, org.ActionOrgRead},
 		permission{ownerGRN, org.ActionProjectCreate},
 		permission{ownerGRN, org.ActionProjectUpdate},
+		permission{ownerGRN, org.ActionProjectGrant},
 	)
 
 	rec := f.do(t, "POST", "/orgs/"+slug+"/projects", `{"name":"web","roles":["admin"]}`, owner)
@@ -167,8 +170,10 @@ func TestProjectRoles_RejectUnknownRole(t *testing.T) {
 
 	ownerGRN := grn.New("root", user.ServiceType, "owner-sub")
 	f.permit(
+		permission{ownerGRN, org.ActionOrgUpdate}, permission{ownerGRN, org.ActionOrgRead},
 		permission{ownerGRN, org.ActionProjectCreate},
 		permission{ownerGRN, org.ActionProjectUpdate},
+		permission{ownerGRN, org.ActionProjectGrant},
 	)
 
 	// Each refusal is read against the same route taking a name

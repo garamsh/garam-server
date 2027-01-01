@@ -129,11 +129,14 @@ func (s *Server) publicSkillAdder(r *http.Request, orgSlug apigen.Org) (*caller,
 	if s.skills == nil {
 		return nil, errNoCatalog
 	}
-	c, err := s.skillMaker(r, orgSlug)
+	c, err := s.skillMaker(r, orgSlug, s.managingActor)
 	if err != nil {
 		return nil, err
 	}
 	if err := s.authorize(r, c.org, c.user, org.ActionBotConfigure); err != nil {
+		return nil, err
+	}
+	if err := s.authorizeSkillWrite(r, c); err != nil {
 		return nil, err
 	}
 	under, err := s.skills.SkillsPage(r.Context(), c.org)

@@ -23,7 +23,7 @@ func membersWorld(t *testing.T) (context.Context, *orgpg.Store, map[string]grn.G
 	p := pool(t)
 	truncate(t, p)
 	ctx := context.Background()
-	users, orgs := userpg.New(p), orgpg.New(p)
+	users, orgs := userpg.New(p), orgsOn(p)
 	ids := map[string]grn.GRN{}
 	for _, n := range []string{"owner", "admin", "member"} {
 		ids[n] = grn.New(grn.RootOwner, user.ServiceType, n)

@@ -90,8 +90,20 @@ SELECT grn FROM groups WHERE org_grn = @org_grn AND grn = ANY (@grns::text[]);
 SELECT EXISTS (SELECT 1 FROM cowork_nodes WHERE id = @id)::boolean;
 
 -- name: InsertSkillEvent :exec
-INSERT INTO audit_skill_events (org_grn, page_id, version, event)
-VALUES (@org_grn, @page_id, @version, @event);
+INSERT INTO org_changes (org_grn, event, kind, item, before, after)
+VALUES (@org_grn, 'skill_' || @event::text, 'skills', @page_id::uuid::text,
+    nullif(jsonb_strip_nulls(jsonb_build_object('on', sqlc.narg('was_on')::boolean,
+        'version', sqlc.narg('was_version')::integer,
+        'toAll', sqlc.narg('was_to_all')::boolean, 'teams', sqlc.narg('was_teams')::text[])), '{}'),
+    jsonb_strip_nulls(jsonb_build_object('version', @version::integer, 'on', sqlc.narg('is_on')::boolean,
+        'toAll', sqlc.narg('to_all')::boolean, 'teams', sqlc.narg('teams')::text[])));
+
+-- The line of a skill a request made: its page, as it was made.
+-- name: InsertSkillCreated :exec
+INSERT INTO org_changes (org_grn, kind, item, after)
+SELECT n.org_grn, 'skills', n.id::text, nullif(org_change_values(to_jsonb(n)), '{}')
+FROM cowork_nodes n
+WHERE n.id = @page_id;
 
 -- name: ListSkillOffers :many
 -- The one rule of what a bot is given (ADR-0429 decisions 5, 7 and 8),

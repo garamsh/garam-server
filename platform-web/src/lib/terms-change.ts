@@ -4,7 +4,7 @@
  * `site-web/src/app/_components/legal-dates.ts`; the two apps share no
  * package, so a test holds them equal.
  */
-export const PRIVACY_EFFECTIVE_DATE: string = "2027-01-11";
+export const PRIVACY_EFFECTIVE_DATE: string = "2027-01-09";
 
 /**
  * The notice a browser closes: the day, and after it the number of

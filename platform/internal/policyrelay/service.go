@@ -17,6 +17,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -212,6 +213,21 @@ type Version struct {
 type Named struct {
 	Policy Policy
 	Body   Body
+	// Gives is what a permit gives, empty where the policy service
+	// cannot tell.
+	Gives []Given
+	// ResourceOnly says a permit gives nothing by being a member of the
+	// entity it was read for.
+	ResourceOnly bool
+}
+
+// Given is one action a permit gives on one entity.
+type Given struct {
+	Action   string
+	Resource grn.GRN
+	// Within says the action is given on everything inside the
+	// resource too.
+	Within bool
 }
 
 // Detail is a policy with its versions, oldest first.
@@ -220,12 +236,24 @@ type Detail struct {
 	Versions []Version
 }
 
+// ErrBehind answers a write that rests on a change the policy service was
+// not told of yet. Nothing was decided and nothing was written.
+var ErrBehind = errorx.New(errorx.KindFailedPrecondition, "the policy service has yet to be told of a change this write rests on")
+
 // Write names a change to one policy of an organization and who asks
 // for it. Writer is the signed-in user's GRN.
 type Write struct {
 	Writer grn.GRN
 	Org    grn.GRN
 	ID     string
+	// Change is the number of the change the platform records itself,
+	// where a creation, activation or removal is part of one, and empty
+	// otherwise. The access log shows such a write once, as that change.
+	Change string
+	// NeedsCarried is the number of the last change of the writer's rights
+	// that is on its way to the policy service, and 0 for none. What
+	// counts the writes sets it (orgfence.Counted).
+	NeedsCarried int64
 }
 
 // Purge names what a purge takes away.
@@ -238,6 +266,16 @@ type Purge struct {
 	// Within, where set, limits the purge to the policies whose
 	// identifier opens with it.
 	Within string
+	// Change is as [Write.Change]. The policy service keeps it on the
+	// removals of what the platform wrote under a reserved identifier.
+	Change string
+	// KeepsNaming says a guardrail that names an entity and is not on
+	// it stays. Otherwise the purge removes it only where the actor may
+	// delete it, and else removes nothing (ADR-0473 decision 5).
+	KeepsNaming bool
+	// NeedsCarried is as Write's, of the actor. What counts the writes
+	// sets it where a guardrail may be judged.
+	NeedsCarried int64
 }
 
 // Service relays writes and reads of an organization's policies. Every
@@ -245,6 +283,11 @@ type Purge struct {
 // a writer who may not, invalid argument for a body it rejects,
 // unavailable when it cannot be reached.
 type Service interface {
+	// CheckMembership refuses, with permission denied, a change of who is
+	// in what that would take the writer out from under a guardrail where
+	// they do not hold what lifting it asks (ADR-0473 decision 5). moved
+	// is what each entity the change moves would be. It stores nothing.
+	CheckMembership(ctx context.Context, w Write, moved []policyfeed.Entry) error
 	// PersonWrote refuses the identifier of a policy the platform wrote,
 	// which a person's change does not take.
 	PersonWrote(id string) error
@@ -296,8 +339,10 @@ type Service interface {
 	// Naming reads the active policies of the organization that name
 	// one entity of it, but for those the platform wrote for itself. It
 	// is garam's own question too: what of it a caller is told, its
-	// caller decides.
-	Naming(ctx context.Context, org, entity grn.GRN) ([]Named, error)
+	// caller decides. It answers too whether an active guardrail that
+	// is not on everybody may be on one of parties, false where none
+	// are named.
+	Naming(ctx context.Context, org, entity grn.GRN, parties ...grn.GRN) ([]Named, bool, error)
 	// ListAudit reads a page of the organization's audit records,
 	// newest first, for a reader the service lets read them
 	// (`iam:audit.read`). An empty token reads the first page and a

@@ -1,6 +1,5 @@
-import type { Metadata } from "next";
-
 import { lookupBotRegistrations } from "@/features/orgs";
+import { CONSOLE_METADATA } from "@/lib/console-metadata";
 import { translator } from "@/lib/messages";
 import { readLocale } from "@/lib/locale-server";
 
@@ -11,9 +10,7 @@ import { ListPage } from "../../../_components/templates/list-page";
 import { RegisteredBotTable } from "./_components/registered-bot-table";
 
 /** Head metadata for the registered-bots route, in the request's language. */
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: translator(await readLocale())("registeredBots.pageTitle") };
-}
+export const metadata = CONSOLE_METADATA;
 
 type Params = { params: Promise<{ org: string }> };
 

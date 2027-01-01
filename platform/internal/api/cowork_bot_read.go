@@ -78,11 +78,15 @@ func (s *Server) botMayRead(r *http.Request, orgSlug apigen.Org, c *caller, page
 		return false, err
 	}
 	q := policydecision.Question{Subject: self, Action: org.ActionDocumentRead, Resource: docOf(c.org, page), Probe: true}
-	if !c.user.OnBehalfOf.IsZero() {
+	switch {
+	case !c.user.OnBehalfOf.IsZero():
 		// The desktop asks with the bot's delegated token: the owner
 		// it speaks for and the bot must both be allowed (ADR-0374
 		// decision 4).
 		q.Subject, q.Actor = c.user.OnBehalfOf, self
+	case !c.user.Owner.IsZero() && c.user.GRN == self:
+		// So it is of a personal bot that asks about itself.
+		q.Subject, q.Actor = c.user.Owner, self
 	}
 	decisions, err := s.decisions.Evaluations(r.Context(), []policydecision.Question{q})
 	if err != nil {

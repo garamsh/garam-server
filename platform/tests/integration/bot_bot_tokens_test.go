@@ -85,7 +85,7 @@ func workspaceObject(t *testing.T, name string) bot.DeclaredObject {
 func TestBotTokens_OnlyALiveBotDeclarationOfTheRecordPlacesABot(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := botpg.New(p)
+	s := botpg.New(p, keySpace(t, p))
 	actors := connectedActors(t, p, 2)
 	a, other := actors[0], actors[1]
 	for _, d := range []struct {
@@ -126,7 +126,7 @@ func TestBotTokens_OnlyALiveBotDeclarationOfTheRecordPlacesABot(t *testing.T) {
 func TestBotTokens_ATokenGoesWithWhatRevokesIt(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := botpg.New(p)
+	s := botpg.New(p, keySpace(t, p))
 	actors := connectedActors(t, p, 2)
 	a, other := actors[0], actors[1]
 	for _, d := range []struct {
@@ -175,7 +175,7 @@ func TestBotTokens_ATokenGoesWithWhatRevokesIt(t *testing.T) {
 func TestBotTokens_AnActorWhoseKeyRetiredMintsNothing(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := botpg.New(p)
+	s := botpg.New(p, keySpace(t, p))
 	a := connectedActors(t, p, 1)[0]
 	_, _, err := s.Declare(ctx, a.g, "live", object(t, "a"))
 	require.NoError(t, err)
@@ -194,7 +194,7 @@ func TestBotTokens_AnActorWhoseKeyRetiredMintsNothing(t *testing.T) {
 func TestBotTokens_AnExpiredTokenIsSweptAndTheRecordTakesItsTokens(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := botpg.New(p)
+	s := botpg.New(p, keySpace(t, p))
 	a := connectedActors(t, p, 1)[0]
 	_, _, err := s.Declare(ctx, a.g, "live", object(t, "a"))
 	require.NoError(t, err)
@@ -216,7 +216,7 @@ func TestBotTokens_AnExpiredTokenIsSweptAndTheRecordTakesItsTokens(t *testing.T)
 func TestBotTokens_ADeclarationIDNamingABotRecordIsRefused(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := botpg.New(p)
+	s := botpg.New(p, keySpace(t, p))
 	g := declarationRecords(t, p, 1)[0]
 	_, err := p.Exec(ctx, `INSERT INTO bots (grn, org_grn, provisioning_state, runtime_state, created_at, updated_at)
 		VALUES ($1, $2, 'pending', 'unknown', now(), now())`,
@@ -241,7 +241,7 @@ func TestBotTokens_ADeclarationIDNamingABotRecordIsRefused(t *testing.T) {
 func TestBotTokens_AWithdrawalOfBotHostingRevokesTheInstallationsTokens(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := botpg.New(p)
+	s := botpg.New(p, keySpace(t, p))
 	actors := connectedActors(t, p, 2)
 	for i, a := range actors {
 		id := "bot-" + string(rune('a'+i))
@@ -269,7 +269,7 @@ func TestBotTokens_AWithdrawalOfBotHostingRevokesTheInstallationsTokens(t *testi
 func TestBotTokens_AResolvedTokenNamesTheKeyItIsBoundTo(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := botpg.New(p)
+	s := botpg.New(p, keySpace(t, p))
 	a := connectedActors(t, p, 1)[0]
 	for _, id := range []string{"live", "late", "gone"} {
 		_, _, err := s.Declare(ctx, a.g, id, object(t, id))
@@ -308,7 +308,7 @@ func TestBotTokens_AResolvedTokenNamesTheKeyItIsBoundTo(t *testing.T) {
 func TestBotTokens_TheSchemaRefusesAnUnboundToken(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := botpg.New(p)
+	s := botpg.New(p, keySpace(t, p))
 	a := connectedActors(t, p, 1)[0]
 	_, _, err := s.Declare(ctx, a.g, "live", object(t, "live"))
 	require.NoError(t, err)

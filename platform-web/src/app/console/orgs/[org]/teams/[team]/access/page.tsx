@@ -1,5 +1,3 @@
-import type { Metadata } from "next";
-
 import {
   getGroup,
   getOrg,
@@ -7,6 +5,7 @@ import {
   lookupProjects,
   personNames,
 } from "@/features/orgs";
+import { CONSOLE_METADATA } from "@/lib/console-metadata";
 import { parseGrn } from "@/lib/grn";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
@@ -27,9 +26,7 @@ import {
 } from "./_components/team-access";
 
 /** Head metadata for a team's permissions, in the request's language. */
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: translator(await readLocale())("teams.w.title") };
-}
+export const metadata = CONSOLE_METADATA;
 
 type Params = { params: Promise<{ org: string; team: string }> };
 
@@ -50,7 +47,7 @@ export default async function TeamAccessPage({ params }: Params) {
       {
         key: "give",
         label: t("teams.access.give"),
-        check: { action: "iam:policy.attach" },
+        check: { action: "iam:group.grant" },
       },
     ]),
   ]);

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/garamsh/garam-server/platform/internal/botlook"
+	"github.com/garamsh/garam-server/platform/internal/task"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -16,13 +17,13 @@ import (
 
 const (
 	// MaxErrands is how many live errands a person holds.
-	MaxErrands = 50
+	MaxErrands = task.MaxErrands
 	// MaxErrandWait is how long an errand waits for its bot's PC. One
 	// that waited longer is stopped, by the clock.
-	MaxErrandWait = 7 * 24 * time.Hour
+	MaxErrandWait = task.MaxErrandWait
 	// MaxErrandSilence is how long a run goes on with no word of its
 	// key. One that was silent longer is stopped, by the clock.
-	MaxErrandSilence = 10 * time.Minute
+	MaxErrandSilence = task.MaxErrandSilence
 )
 
 // Sentinel errors of errands.
@@ -242,6 +243,15 @@ type ErrandStore interface {
 	// KeepErrandReads keeps pages as read by the conversation of w's run,
 	// and is called before they are answered.
 	KeepErrandReads(ctx context.Context, w ErrandWord, ids []string) error
+	// MayReadForTask answers which of the pages ids the run t may read
+	// by itself: those its task links and those under them that every
+	// reader of the task may read and that covered lets through. It keeps
+	// none as read: KeepTaskReads keeps those that are answered.
+	MayReadForTask(ctx context.Context, t TaskReading, ids []string, covered func(ids []string) (map[string]bool, error)) (map[string]bool, error)
+	// KeepTaskReads keeps pages as read by the conversation of t, and is
+	// called before they are answered. It reports whether any of them, or
+	// a comment on one, bears the mark of outside words.
+	KeepTaskReads(ctx context.Context, t TaskReading, ids []string) (marked bool, err error)
 	// ErrandStamp is what decides who reads each of the pages ids:
 	// their shares and those above them, who is in the organization
 	// and in its teams, and with which role, a team's own among them.
@@ -249,8 +259,8 @@ type ErrandStore interface {
 	// told of a change to any of that.
 	ErrandStamp(ctx context.Context, org grn.GRN, ids []string) (string, error)
 	// ErrandRead answers the pages the last conversation of the bot on
-	// the task has read.
-	ErrandRead(ctx context.Context, task, bot string) ([]string, error)
+	// the task of org has read.
+	ErrandRead(ctx context.Context, org grn.GRN, task, bot string) ([]string, error)
 	// OrgReaders answers the active members and bots of the
 	// organization, max at most.
 	OrgReaders(ctx context.Context, org grn.GRN, max int) ([]ErrandReader, error)
@@ -258,6 +268,24 @@ type ErrandStore interface {
 	// not the last or not at work, or another session holds it, nothing
 	// changes.
 	StopErrand(ctx context.Context, owner, id, session string, run int, why ErrandStop) error
+	// CheckTaskReads answers, in the transaction tx of a write on a
+	// task, the pages the conversation has read that not everybody in
+	// the task may, but for those the owner let the errand tell, and who
+	// they are. It is [ErrErrandReadMore] where asked, what the policy
+	// service answered, is no more of the pages as they are.
+	CheckTaskReads(ctx context.Context, tx any, t TaskReading, owner, errand string, asked ErrandAsked) ([]ErrandPage, error)
+	// TaskReads answers the pages the conversation of t has read.
+	TaskReads(ctx context.Context, t TaskReading) ([]string, error)
+	// LetTaskPages keeps, in the transaction tx of the owner's answer,
+	// the pages asked named as let, for the readers it named.
+	LetTaskPages(ctx context.Context, tx any, t TaskReading, owner, errand, question string, opens bool, pages []ErrandPage) error
+	// CountTaskReaders names who of t's readers would come to read what
+	// is copied from page, and reports whether it is known: of a page that
+	// is not there, or one the policy service has yet to be told of, it is
+	// not.
+	CountTaskReaders(ctx context.Context, t TaskReading, page string, asked ErrandAsked) (ErrandPage, bool, error)
+	// ReadersAmong is OrgReaders of those of ids alone.
+	ReadersAmong(ctx context.Context, org grn.GRN, ids []string) ([]ErrandReader, error)
 	// ErrandsOf answers the errands of owner's that wait for a bot of the
 	// PC pc or are at work in session, the longest waiting first.
 	ErrandsOf(ctx context.Context, owner, pc, session string) ([]Errand, error)

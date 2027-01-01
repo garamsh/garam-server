@@ -1,3 +1,4 @@
+import { env } from "@/env";
 import { getSession } from "@/features/auth";
 import { photoAddress } from "@/lib/photo-address";
 import { redirectToSignIn } from "@/lib/sign-in-redirect";
@@ -8,7 +9,7 @@ import { CoworkKeeper } from "./cowork/ports";
 import { HeldAccount } from "./held-account";
 import { SignOutAsking } from "./sign-out-asking";
 import { TermsLine } from "./terms-line";
-import { ShellSidebar, ShellTopBar } from "./shell-sidebar";
+import { ShellChrome } from "./shell-sidebar";
 import { settle } from "./read-chats";
 import { RefreshBehind } from "./refresh-behind";
 import { TimeZoneSync } from "./time-zone-sync";
@@ -43,18 +44,15 @@ export async function ConsoleShell() {
   const chosen = list && (await chooseOrg(list));
   return (
     <>
-      <ShellTopBar
-        orgs={list}
-        nickname={nickname}
-        photo={photo}
-        chosen={chosen}
-      />
-      <ShellSidebar
+      <ShellChrome
         orgs={list}
         nickname={nickname}
         photo={photo}
         chosen={chosen}
         notice={<TermsLine place="menu" />}
+        help={
+          env.GARAM_HELP_PAGE ? new URL("/help", env.GARAM_SITE_URL).href : null
+        }
       />
       <TimeZoneSync />
       <RefreshBehind />

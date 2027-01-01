@@ -64,7 +64,7 @@ func (s *service) WatchDeclarations(ctx context.Context, caller grn.GRN, after *
 		}
 		// A change of the organization's trusted signers answers a held
 		// poll at once, with no change of its own (DECL-17).
-		if page.Full || len(page.Changes) > 0 || expired || !reflect.DeepEqual(page.TrustPolicy, started) {
+		if page.Full || len(page.Changes) > 0 || page.More || expired || !reflect.DeepEqual(page.TrustPolicy, started) {
 			return page, nil
 		}
 		select {

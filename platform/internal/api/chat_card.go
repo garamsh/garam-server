@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/automation"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/document"
@@ -81,6 +82,17 @@ func (s *Server) cardBot(r *http.Request, orgSlug apigen.Org) (*caller, error) {
 // its choices and the contacts it names.
 func draftOf(body apigen.ChatCardDraft) ([]card.Choice, []string, error) {
 	kind := card.Kind(body.Kind)
+	if (kind == chat.KindAutomation) != (body.Automation != nil) {
+		return nil, nil, chat.ErrCardDraft
+	}
+	if kind == chat.KindAutomation {
+		// Its message keeps to the rules of every card's.
+		asked := card.Draft{Kind: card.KindChoose, Message: body.Message, Choices: []card.Choice{{Title: "on"}}}
+		if body.Task != nil || body.Choices != nil || body.Contacts != nil || card.Check(asked) != nil {
+			return nil, nil, chat.ErrCardDraft
+		}
+		return nil, nil, nil
+	}
 	if kind != card.KindChoose && kind != card.KindContact || kind != card.KindChoose && body.Task != nil {
 		return nil, nil, chat.ErrCardDraft
 	}
@@ -212,6 +224,12 @@ func (s *Server) askCard(r *http.Request, orgSlug apigen.Org) error {
 			}
 		}
 	}
+	if body.Automation != nil {
+		asking.Automation = body.Automation.String()
+		if asking.AutomationVersion, err = s.draftedIn(r, c, turn.Person, asking.Automation); err != nil {
+			return err
+		}
+	}
 	if body.Task != nil {
 		asking.Task = body.Task.Id
 		if asking.Question, err = s.askOnTask(r, c, turn.Person, body); err != nil {
@@ -220,6 +238,23 @@ func (s *Server) askCard(r *http.Request, orgSlug apigen.Org) error {
 	}
 	asking.Revision = card.Revision(asking.Card, asking.Effect())
 	return s.cards.Ask(ctx, turn, asking)
+}
+
+// draftedIn answers the version of the automation id, which the bot made
+// or changed for person in the run that asks.
+func (s *Server) draftedIn(r *http.Request, c *caller, person, id string) (int, error) {
+	if s.automations == nil {
+		return 0, errNoAutomations
+	}
+	at := forRun(r)
+	if at == nil {
+		return 0, automation.ErrNotFound
+	}
+	maker, err := grn.Parse(person)
+	if err != nil {
+		return 0, errorx.Wrap(err, "read who wrote a turn", errorx.KindInternal)
+	}
+	return s.automations.Drafted(r.Context(), c.org, c.user.GRN, maker, id, at.run.ID)
 }
 
 // askOnTask asks a card's question on the task it is about, as the bot
@@ -310,15 +345,24 @@ func (s *Server) chatCards(r *http.Request, orgSlug apigen.Org, params apigen.Li
 	if err != nil {
 		return out, err
 	}
-	kept, out.NextPageToken = listfilter.Cut(kept, p, chat.CardCursor)
-	out.Cards = make([]apigen.ChatCard, 0, len(kept))
+	calls, err := s.callCards(r, c.org, c.user, with, false, p.After, p.Size+1)
+	if err != nil {
+		return out, err
+	}
+	drawn := make([]apigen.ChatCard, 0, len(kept))
 	for _, one := range kept {
 		if err := s.asItStands(r.Context(), &one); err != nil {
 			return out, err
 		}
-		out.Cards = append(out.Cards, cardToAPI(one))
+		drawn = append(drawn, cardToAPI(one))
 	}
-	return out, nil
+	drawn, out.NextPageToken = listfilter.Cut(mergedCards(drawn, calls, p.Size+1), p, apiCardCursor)
+	out.Cards = append([]apigen.ChatCard{}, drawn...)
+	cards := make([]*apigen.ChatCard, len(out.Cards))
+	for i := range out.Cards {
+		cards[i] = &out.Cards[i]
+	}
+	return out, s.sourceCards(r.Context(), c.org, cards)
 }
 
 // asItStands is c as the task's question it draws has it, which is the
@@ -371,7 +415,7 @@ func (s *Server) ListMyChatCards(w http.ResponseWriter, r *http.Request, params 
 
 // listedCard is one of the caller's cards with its names.
 type listedCard struct {
-	card             chat.Card
+	card             apigen.ChatCard
 	orgName, botName string
 }
 
@@ -397,16 +441,13 @@ func (s *Server) myCards(r *http.Request, u *user.User, params apigen.ListMyChat
 		return out, err
 	}
 	out.Orgs = read.orgs
-	listed, next := mergeParts(read.values, p.Size, at, func(a, b listedCard) int {
-		if c := b.card.AskedAt.Compare(a.card.AskedAt); c != 0 {
-			return c
-		}
-		return strings.Compare(b.card.ID, a.card.ID)
-	}, func(c listedCard) listfilter.Cursor { return chat.CardCursor(c.card) })
+	listed, next := mergeParts(read.values, p.Size, at,
+		func(a, b listedCard) int { return byAsked(a.card, b.card) },
+		func(c listedCard) listfilter.Cursor { return apiCardCursor(c.card) })
 	out.NextPageToken = next
 	out.Cards = make([]apigen.ChatCard, 0, len(listed))
 	for _, l := range listed {
-		one := cardToAPI(l.card)
+		one := l.card
 		one.OrgName, one.BotName = &l.orgName, &l.botName
 		out.Cards = append(out.Cards, one)
 	}
@@ -425,26 +466,34 @@ func (s *Server) openCards(r *http.Request, u *user.User, o ownOrg, after listfi
 	if err != nil {
 		return nil, err
 	}
-	var out []listedCard
-	var bots []string
-	for len(out) < n {
-		kept, err := s.cards.Of(r.Context(), o.grn, u.GRN.String(), "", true, after, n)
+	var open []apigen.ChatCard
+	for at := after; len(open) < n; {
+		kept, err := s.cards.Of(r.Context(), o.grn, u.GRN.String(), "", true, at, n)
 		if err != nil {
 			return nil, err
 		}
 		for _, one := range kept {
-			after = chat.CardCursor(one)
+			at = chat.CardCursor(one)
 			// A task's question may have been answered on the task.
 			if err := s.asItStands(r.Context(), &one); err != nil {
 				return nil, err
 			}
-			if one.State == card.StateOpen && len(out) < n {
-				out, bots = append(out, listedCard{card: one, orgName: o.name}), append(bots, one.Bot)
+			if one.State == card.StateOpen && len(open) < n {
+				open = append(open, cardToAPI(one))
 			}
 		}
 		if len(kept) < n {
 			break
 		}
+	}
+	calls, err := s.yourCallCards(r, o.grn, u, after, n)
+	if err != nil {
+		return nil, err
+	}
+	var out []listedCard
+	var bots []string
+	for _, one := range mergedCards(open, calls, n) {
+		out, bots = append(out, listedCard{card: one, orgName: o.name}), append(bots, one.Bot)
 	}
 	if len(out) == 0 {
 		return nil, nil
@@ -453,10 +502,12 @@ func (s *Server) openCards(r *http.Request, u *user.User, o ownOrg, after listfi
 	if err != nil {
 		return nil, err
 	}
+	cards := make([]*apigen.ChatCard, len(out))
 	for i := range out {
 		out[i].botName = names[out[i].card.Bot].Name
+		cards[i] = &out[i].card
 	}
-	return out, nil
+	return out, s.sourceCards(r.Context(), o.grn, cards)
 }
 
 // AnswerChatCard keeps the answer of who was asked and says it in the
@@ -466,6 +517,11 @@ func (s *Server) AnswerChatCard(w http.ResponseWriter, r *http.Request, orgSlug 
 	if errors.Is(err, chat.ErrCardAnswered) || errors.Is(err, chat.ErrCardWithdrawn) || errors.Is(err, chat.ErrCardChanged) {
 		p := problemOf(w, err)
 		now := cardToAPI(answered)
+		// The card as it stands is drawn in the place of the one pressed.
+		if err := s.sourceCards(r.Context(), orgGRN(orgSlug), []*apigen.ChatCard{&now}); err != nil {
+			writeError(w, err)
+			return
+		}
 		writeProblem(w, p.Status, apigen.ChatCardRefusal{
 			Type: p.Type, Title: p.Title, Status: p.Status, Detail: p.Detail, Instance: p.Instance, Kind: p.Kind,
 			Reason: p.Reason, Path: p.Path, Resource: p.Resource, Card: &now,
@@ -480,6 +536,10 @@ func (s *Server) AnswerChatCard(w http.ResponseWriter, r *http.Request, orgSlug 
 	if said != nil {
 		m := chatMessageToAPI(*said)
 		out.Message = &m
+	}
+	if err := s.sourceCards(r.Context(), orgGRN(orgSlug), []*apigen.ChatCard{&out.Card}); err != nil {
+		writeError(w, err)
+		return
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -553,6 +613,9 @@ func cardToAPI(c chat.Card) apigen.ChatCard {
 			fact.Of = &one.Of
 		}
 		out.Facts = append(out.Facts, fact)
+	}
+	if id, err := uuid.Parse(c.Automation); err == nil {
+		out.Automation = &id
 	}
 	if c.Task != "" {
 		out.Task = &struct {

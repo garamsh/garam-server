@@ -1,7 +1,9 @@
 package api
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -11,6 +13,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -123,13 +126,13 @@ func (s *Server) GetOrg(w http.ResponseWriter, r *http.Request, orgSlug apigen.O
 
 // UpdateOrg renames an organization. Requires the admin role.
 func (s *Server) UpdateOrg(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	g := orgGRN(orgSlug)
-	if err := s.authorize(r, g, u, org.ActionOrgUpdate); err != nil {
+	if err := s.authorize(r, g, u, org.ActionOrgEdit); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -195,49 +198,38 @@ func (s *Server) DeleteOrg(w http.ResponseWriter, r *http.Request, orgSlug apige
 		writeError(w, err)
 		return
 	}
-	// Left out, nobody was shown anything the deletion reaches beyond the
-	// caller.
-	confirmed := org.Confirm(org.Reach{Members: []grn.GRN{u.GRN}}, nil)
-	if params.Confirmation != nil {
-		if confirmed, err = org.ParseConfirmation(*params.Confirmation); err != nil {
-			writeError(w, err)
-			return
-		}
-	}
-	if err := s.emptyOrg(r.Context(), g, confirmed); err != nil {
-		writeError(w, err)
-		return
-	}
-	// The clusters take their time, in which the caller may cease to be
-	// an owner. What each step takes is not given back, so the right is
-	// asked again before the next.
-	if err := s.authorize(r, g, u, org.ActionOrgDelete); err != nil {
-		writeError(w, err)
-		return
-	}
-	// What the organization owns or installed ends through the app
-	// lifecycle first, so the permits other organizations wrote for it
-	// go with it and not only the rows that cascade (ADR-0192
-	// decision 4).
-	removed, err := s.endOrgApps(r.Context(), u.GRN, g)
+	erasing, err := s.orgs.Erasing(r.Context(), g)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	if s.connections != nil {
-		if err := s.connections.DisconnectAll(r.Context(), g, u.GRN); err != nil {
+	// One being erased is not taken back, so nothing is confirmed again.
+	var removed []app.Removed
+	if !erasing {
+		if removed, err = s.beginErasing(r, u, g, params); err != nil {
 			writeError(w, err)
 			return
 		}
 	}
-	if err := s.authorize(r, g, u, org.ActionOrgDelete); err != nil {
+	if err := s.askToErase(r.Context(), g); err != nil {
 		writeError(w, err)
 		return
 	}
-	ctx, raised := s.recording(r.Context())
-	if err := s.orgs.DeleteOrg(ctx, g); err != nil {
-		writeError(w, err)
-		return
+	var raised *policyfeed.Raised
+	if err := s.heldTo(r, g, func(r *http.Request) error {
+		if err := s.mayDelete(r, g); err != nil {
+			return err
+		}
+		ctx, collected := s.recording(r.Context())
+		raised = collected
+		return s.orgs.DeleteOrg(ctx, g)
+	}); err != nil {
+		// The pass may have finished it meanwhile, which is what was asked.
+		if !s.gone(r.Context(), g) {
+			writeError(w, err)
+			return
+		}
+		raised = nil
 	}
 	if err := s.awaitRaised(r.Context(), raised, g.String()); err != nil {
 		writeError(w, err)
@@ -250,23 +242,82 @@ func (s *Server) DeleteOrg(w http.ResponseWriter, r *http.Request, orgSlug apige
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// beginErasing is what a deletion does before the services are asked: it
+// ends what the organization's clusters and apps hold, and closes the
+// organization for good. It answers what it removed.
+func (s *Server) beginErasing(r *http.Request, u *user.User, g grn.GRN, params apigen.DeleteOrgParams) ([]app.Removed, error) {
+	// Left out, nobody was shown anything the deletion reaches beyond the
+	// caller.
+	confirmed := org.Confirm(org.Reach{Members: []grn.GRN{u.GRN}}, nil)
+	if params.Confirmation != nil {
+		var err error
+		if confirmed, err = org.ParseConfirmation(*params.Confirmation); err != nil {
+			return nil, err
+		}
+	}
+	if err := s.emptyOrg(r, g, confirmed); err != nil {
+		return nil, err
+	}
+	// The clusters take their time, in which the caller may cease to be
+	// an owner. What each step takes is not given back, so the right is
+	// asked again before the next.
+	if err := s.authorize(r, g, u, org.ActionOrgDelete); err != nil {
+		return nil, err
+	}
+	// What the organization owns or installed ends through the app
+	// lifecycle first, so the permits other organizations wrote for it
+	// go with it and not only the rows that cascade (ADR-0192
+	// decision 4).
+	removed, err := s.endOrgApps(r.Context(), u.GRN, g)
+	if err != nil {
+		return nil, err
+	}
+	if s.connections != nil {
+		if err := s.connections.DisconnectAll(r.Context(), g, u.GRN); err != nil {
+			return nil, err
+		}
+	}
+	return removed, s.heldTo(r, g, func(r *http.Request) error {
+		if err := s.mayDelete(r, g); err != nil {
+			return err
+		}
+		return s.orgs.BeginErasing(r.Context(), g, u.GRN)
+	})
+}
+
 // emptyOrg begins the deletion of an organization where it is still what
 // confirmed says, and has its clusters take away what garam declared on
 // them. A place confirmed leaves is told too, and not waited for.
-func (s *Server) emptyOrg(ctx context.Context, orgGRN grn.GRN, confirmed org.Confirmation) error {
+func (s *Server) emptyOrg(r *http.Request, orgGRN grn.GRN, confirmed org.Confirmation) error {
+	ctx := r.Context()
 	places, held := s.removal()
 	if held {
 		if _, err := places.Check(ctx, orgGRN, confirmed.Leaves); err != nil {
 			return err
 		}
 	}
-	if err := s.orgs.BeginDeletion(ctx, orgGRN, confirmed); err != nil {
+	if err := s.heldTo(r, orgGRN, func(r *http.Request) error {
+		if err := s.mayDelete(r, orgGRN); err != nil {
+			return err
+		}
+		return s.orgs.BeginDeletion(r.Context(), orgGRN, confirmed)
+	}); err != nil {
 		return err
 	}
 	if !held {
 		return nil
 	}
 	return places.End(ctx, orgGRN, confirmed.Leaves)
+}
+
+// mayDelete asks whether the caller may delete the organization, for a
+// write that is held to the answer.
+func (s *Server) mayDelete(r *http.Request, orgGRN grn.GRN) error {
+	u, err := s.manager(r)
+	if err != nil {
+		return err
+	}
+	return s.authorize(r, orgGRN, u, org.ActionOrgDelete)
 }
 
 // removal is the removal of what garam declared, and whether this server
@@ -366,6 +417,9 @@ func (s *Server) GetOrgDeletionPreview(w http.ResponseWriter, r *http.Request, o
 			Operators:   operators,
 			Documents:   contents.Documents,
 			Files:       contents.Files,
+
+			Installations: &contents.Installations,
+			Instances:     &contents.Instances,
 		},
 	})
 }
@@ -479,6 +533,23 @@ func (s *Server) authorizeOn(r *http.Request, orgGRN, target grn.GRN, u *user.Us
 // answers the caller it resolved, so a list can ask about each of its
 // objects for the same caller without resolving it again.
 func (s *Server) authorizedCaller(r *http.Request, orgGRN, target grn.GRN, u *user.User, action string) (*caller, error) {
+	return s.admitted(r, orgGRN, target, u, action, "")
+}
+
+// authorizeBeside is authorizeOn for a part asked beside the action the
+// operation already asked: before is that action, which a policy
+// version stored before the division is asked by (ADR-0473 decision
+// 18).
+func (s *Server) authorizeBeside(
+	r *http.Request, orgGRN, target grn.GRN, u *user.User, action, before string,
+) error {
+	_, err := s.admitted(r, orgGRN, target, u, action, before)
+	return err
+}
+
+func (s *Server) admitted(
+	r *http.Request, orgGRN, target grn.GRN, u *user.User, action, before string,
+) (*caller, error) {
 	if err := target.Validate(); err != nil {
 		return nil, err
 	}
@@ -498,40 +569,16 @@ func (s *Server) authorizedCaller(r *http.Request, orgGRN, target grn.GRN, u *us
 			return nil, err
 		}
 	}
-	allowed, err := s.allows(r, c, target, action)
+	q := questionOf(r, c, target, action, nil)
+	q.AskedBefore = before
+	decision, err := s.evaluate(r, q)
 	if err != nil {
 		return nil, err
 	}
-	if !allowed {
+	if !decision.Allowed {
 		return nil, s.denial(r, c, orgGRN, target, action)
 	}
 	return c, nil
-}
-
-// authorizeOverMember is what granting or touching a role above member
-// takes, asked of a caller authorize has already admitted:
-// iam:org.update, with the organization's permits left out, so only a
-// role answers it and a permit of iam:org.invite reaches members alone.
-func (s *Server) authorizeOverMember(r *http.Request, orgGRN grn.GRN, u *user.User) error {
-	c, err := s.callerIn(r, orgGRN, u)
-	if err != nil {
-		return err
-	}
-	if !u.OnBehalfOf.IsZero() {
-		if err := identity.RequireScope(u.Scope, org.ActionOrgUpdate); err != nil {
-			return err
-		}
-	}
-	q := partiesOf(c.user)
-	q.Action, q.Resource, q.WithoutPermits = org.ActionOrgUpdate, orgGRN, true
-	allowed, err := s.decides(r, q)
-	if err != nil {
-		return err
-	}
-	if !allowed {
-		return errorx.New(errorx.KindPermissionDenied, "insufficient role")
-	}
-	return nil
 }
 
 // denial is the error a denied question answers. A resource of the
@@ -644,9 +691,31 @@ type caller struct {
 	user *user.User
 }
 
-// callerIn resolves u inside orgGRN. A non-member is refused, since
-// membership is the precondition of every check.
+// callerIn is who u is in the organization. Every route of an
+// organization's Cowork comes through here, and is refused while the
+// organization has Cowork off (garam ADR-0475 decision 16); whoever is
+// not of the organization is not told whether it is.
 func (s *Server) callerIn(r *http.Request, orgGRN grn.GRN, u *user.User) (*caller, error) {
+	c, err := s.memberIn(r, orgGRN, u)
+	if err != nil || !ofCowork(r.Pattern) {
+		return c, err
+	}
+	err = s.requireCowork(r.Context(), orgGRN)
+	if errors.Is(err, orgservice.ErrOff) {
+		memory, failed := s.ofBotMemory(r, orgGRN)
+		switch {
+		case failed != nil:
+			err = failed
+		case memory:
+			err = nil
+		}
+	}
+	return c, err
+}
+
+// memberIn resolves u inside orgGRN. A non-member is refused, since
+// membership is the precondition of every check.
+func (s *Server) memberIn(r *http.Request, orgGRN grn.GRN, u *user.User) (*caller, error) {
 	if err := orgGRN.Validate(); err != nil {
 		return nil, err
 	}
@@ -714,11 +783,14 @@ func questionOf(r *http.Request, c *caller, target grn.GRN, action string, conte
 // bot acting by a delegated token, the owner it acts for as the
 // subject with the bot as the actor, which the policy service allows
 // only where it allows both (ADR-0374 decision 4).
+// A personal bot with its own credential on a Cowork route is asked of
+// the same way, by [user.User.Owner].
 func partiesOf(u *user.User) policydecision.Question {
-	if u.OnBehalfOf.IsZero() {
+	owner := cmp.Or(u.OnBehalfOf, u.Owner)
+	if owner.IsZero() {
 		return policydecision.Question{Subject: u.GRN}
 	}
-	return policydecision.Question{Subject: u.OnBehalfOf, Actor: u.GRN}
+	return policydecision.Question{Subject: owner, Actor: u.GRN}
 }
 
 // askedOn is the resource the policy service is asked about for a
@@ -741,13 +813,24 @@ func (s *Server) decides(r *http.Request, q policydecision.Question) (bool, erro
 	return d.Allowed, err
 }
 
-// evaluate asks the policy service one question. An error of the
+// evaluate asks the policy service one question, and asks it again where
+// it was allowed before the service knew of what a request that manages
+// an organization names (orgfence.Fence.Allowed). An error of the
 // service is unavailable, never a decision, but for its refusal of a
 // bot that garam does not hold as the one's it acts for either.
 func (s *Server) evaluate(r *http.Request, q policydecision.Question) (policydecision.Decision, error) {
 	d, err := s.decisions.Evaluate(r.Context(), q)
 	if err != nil {
 		return policydecision.Decision{}, s.issuer.Undecided(r.Context(), q, err)
+	}
+	if d.Allowed && s.fence != nil {
+		again, err := s.fence.Allowed(r.Context())
+		if err != nil {
+			return policydecision.Decision{}, err
+		}
+		if again {
+			return s.evaluate(r, q)
+		}
 	}
 	return d, nil
 }
@@ -793,24 +876,28 @@ func memberToAPI(m *org.Membership, nickname *string) apigen.Member {
 	return out
 }
 
-// UpdateOrgMember changes a member's role. Requires iam:org.invite;
-// an administrator's evidence where the member holds or is given a role
-// above member; and iam:org.delete where the change grants ownership or
-// takes it from an owner, so an administrator cannot reach an owner
-// (ADR-0241).
+// UpdateOrgMember changes a member's role. Requires
+// iam:org.member-role; an administrator's evidence where the member
+// holds or is given a role above member; and iam:org.delete where the
+// change grants ownership or takes it from an owner, so an
+// administrator cannot reach an owner (ADR-0241).
 func (s *Server) UpdateOrgMember(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, memberGRN apigen.MemberGrn) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	g := orgGRN(orgSlug)
-	if err := s.authorize(r, g, u, org.ActionMemberManage); err != nil {
+	if err := s.authorize(r, g, u, org.ActionOrgMemberRole); err != nil {
 		writeError(w, err)
 		return
 	}
 	target, err := grn.Parse(memberGRN)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.restsOn(r, target); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -859,12 +946,11 @@ func (s *Server) UpdateOrgMember(w http.ResponseWriter, r *http.Request, orgSlug
 }
 
 // SuspendOrgMember sets a member's access aside while they keep their
-// role, teams and projects. Requires iam:org.invite, an administrator's
-// evidence where the member is above the member role, and
-// iam:org.delete where they are an owner, as removing one does
-// (ADR-0366). A
-// caller cannot suspend themselves, and the last owner who is not
-// suspended cannot be suspended.
+// role, teams and projects. Requires iam:org.member-suspend,
+// an administrator's evidence where the member is above the member
+// role, and iam:org.delete where they are an owner, as removing one
+// does (ADR-0366). A caller cannot suspend themselves, and the last
+// owner who is not suspended cannot be suspended.
 func (s *Server) SuspendOrgMember(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, memberGRN apigen.MemberGrn) {
 	s.changeSuspension(w, r, orgSlug, memberGRN, true)
 }
@@ -880,18 +966,22 @@ func (s *Server) ResumeOrgMember(w http.ResponseWriter, r *http.Request, orgSlug
 // change: the role link, the member's place under the organization's
 // members and its teams, and the bots they registered.
 func (s *Server) changeSuspension(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, memberGRN apigen.MemberGrn, suspend bool) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	g := orgGRN(orgSlug)
-	if err := s.authorize(r, g, u, org.ActionMemberManage); err != nil {
+	if err := s.authorize(r, g, u, org.ActionOrgMemberSuspend); err != nil {
 		writeError(w, err)
 		return
 	}
 	target, err := grn.Parse(memberGRN)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.restsOn(r, target); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -939,16 +1029,16 @@ func (s *Server) changeSuspension(w http.ResponseWriter, r *http.Request, orgSlu
 }
 
 // RemoveOrgMember removes a member from the organization. Requires
-// iam:org.invite, an administrator's evidence where the member is above
-// the member role, and iam:org.delete where they are an owner.
+// iam:org.member-remove, an administrator's evidence where the member
+// is above the member role, and iam:org.delete where they are an owner.
 func (s *Server) RemoveOrgMember(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, memberGRN apigen.MemberGrn) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	g := orgGRN(orgSlug)
-	if err := s.authorize(r, g, u, org.ActionMemberManage); err != nil {
+	if err := s.authorize(r, g, u, org.ActionOrgMemberRemove); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -980,7 +1070,7 @@ func (s *Server) RemoveOrgMember(w http.ResponseWriter, r *http.Request, orgSlug
 // LeaveOrg removes the caller from the organization. It asks for
 // membership alone: every role holds iam:org.read.
 func (s *Server) LeaveOrg(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -1017,7 +1107,7 @@ func (s *Server) removeMember(w http.ResponseWriter, r *http.Request, g, target 
 // TransferOrgOwnership swaps the caller's ownership with another
 // member's role. Requires iam:org.delete.
 func (s *Server) TransferOrgOwnership(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -1034,6 +1124,10 @@ func (s *Server) TransferOrgOwnership(w http.ResponseWriter, r *http.Request, or
 	}
 	to, err := grn.Parse(body.To)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.restsOn(r, to); err != nil {
 		writeError(w, err)
 		return
 	}

@@ -1,27 +1,54 @@
 //! The write of an organization's policies over gRPC (ADR-0146 item 3).
 //! The platform alone calls it, and every call names the writer whose
-//! action the service evaluates on the organization, read current,
-//! before it stores anything.
+//! action the service evaluates on the organization, in the
+//! transaction that stores (ADR-0473 decision 6).
 
 use std::str::FromStr;
 
-use cedar_policy::{EntityId, EntityTypeName, EntityUid};
+use cedar_policy::{EntityId, EntityTypeName, EntityUid, Policy};
 use decision::{
-    Cause, Engine, EntityRef, EntitySource, Evaluation, OrgGrn, OrgPolicies, Outcome, PolicySource,
-    Role, RoleScope,
+    Cause, Engine, EntityRef, EntitySource, Error, Hold, OnePass, OrgGrn, OrgPolicies,
+    PolicySource, Role, RoleScope, entity_uid, hold, names_principal, on_everybody,
 };
+use entity::{EntityStore, Held, carried_on};
 use grant::{
-    Body, BodyKind, Content, Listed, NewPolicy, PermitRight, PolicyStore, Readings, Status, Step,
-    Summary, action_for, names_document_policy,
+    Body, BodyKind, Content, Listed, NewPolicy, OrgWrite, PermitRight, PolicyStore, Readings,
+    Status, Step, Summary, action_for, names_document_policy,
 };
 use manifest::is_slug;
 use prost::Message;
+use tokio::sync::SemaphorePermit;
 
 use crate::caller::{Caller, Principal};
+use crate::entity_changes;
+use crate::parties::Parties;
 use crate::policy_check::choices_to;
-use crate::policy_service::Service;
+use crate::policy_service::{Acting, MAX_CHANGES, Service};
 use crate::proto;
 use crate::status::ServiceError;
+
+/// The most organizations one `RecordCarried` names.
+const MAX_ORGS: usize = 1000;
+
+/// How `guardrail` may be on `party` asking something of `org`, by what
+/// `entities` says of the party.
+async fn held_on(
+    guardrail: &Policy,
+    party: &EntityUid,
+    org: &OrgGrn,
+    entities: &impl EntitySource,
+) -> Result<Option<Hold>, ServiceError> {
+    let on = entity_uid(EntityRef {
+        entity_type: "Iam::Org",
+        id: org.as_str(),
+    })
+    .map_err(Error::Evaluation)?;
+    let slice = entities
+        .slice(party, &on)
+        .await
+        .map_err(Error::EntityRead)?;
+    Ok(hold(guardrail, party, &slice.entities)?)
+}
 
 /// Whether a write with no writer is one a membership makes. A role
 /// link is written or removed from a membership with no writer: its
@@ -37,12 +64,37 @@ const fn needs_right(kind: BodyKind, step: Step) -> bool {
     matches!(kind, BodyKind::Permit) && !matches!(step, Step::Remove)
 }
 
-/// The caller and the subject a write is recorded as made by.
-fn origin_of(principal: &Principal, writer: Option<&proto::Subject>) -> audit::Origin {
+/// The caller and the parties a write is recorded as made by.
+fn origin_of(
+    principal: &Principal,
+    parties: Option<&Parties<'_>>,
+    part_of_change: Option<i64>,
+) -> audit::Origin {
+    let Acting { bot, askers } = parties.map(Parties::acting).unwrap_or_default();
     audit::Origin {
         service: principal.sub(),
-        subject: writer.map(|writer| writer.id.clone()),
+        subject: parties.map(|parties| parties.writer.id.clone()),
+        actor: bot,
+        askers,
+        part_of_change,
     }
+}
+
+/// The number of the platform's change a write states it is part of:
+/// empty for none, and otherwise a positive integer written in decimal
+/// with no sign and no leading zero.
+fn change_of(stated: &str) -> Result<Option<i64>, ServiceError> {
+    if stated.is_empty() {
+        return Ok(None);
+    }
+    stated
+        .parse::<i64>()
+        .ok()
+        .filter(|number| *number > 0 && number.to_string() == stated)
+        .map(Some)
+        .ok_or_else(|| {
+            ServiceError::Malformed("part_of_change is not a change's number".to_owned())
+        })
 }
 
 /// An action only the role holds, the evidence a writer holds it: the
@@ -67,76 +119,210 @@ impl<P: PolicySource + Sync> PolicySource for RolesOnly<'_, P> {
         let policies = self.0.active(org).await?;
         Ok(OrgPolicies {
             guardrails: Vec::new(),
+            earlier: Default::default(),
+            both: Default::default(),
             permits: Vec::new(),
             ..policies
         })
     }
 }
 
-impl<P, E> Service<P, E> {
-    /// Gives the service the store its write RPCs write to. Without it
-    /// they answer `UNAVAILABLE`.
-    #[must_use]
-    pub fn writing_to(mut self, store: PolicyStore) -> Self {
-        self.store = Some(store);
-        self
-    }
+/// The active policies of one organization, read once.
+struct ActiveOf {
+    org: OrgGrn,
+    policies: OrgPolicies,
+}
 
-    fn store(&self) -> Result<&PolicyStore, ServiceError> {
-        self.store.as_ref().ok_or(ServiceError::WritesUnavailable)
+impl PolicySource for ActiveOf {
+    async fn active(&self, org: &OrgGrn) -> Result<OrgPolicies, Cause> {
+        if *org == self.org {
+            return Ok(self.policies.clone());
+        }
+        Err(format!("the policies of {org} were not read").into())
     }
 }
 
-impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
-    /// Whether `writer` is allowed `action` on the organization, read
-    /// from storage now. A denial is recorded where `asked_by` names
-    /// the caller: the evidence a writer holds a role is the service's
-    /// own probe of it, and is not.
-    pub(crate) async fn allowed(
+/// Who the writer of a call is, the bot that acts for them and who the
+/// bot was asked by, as a request states them.
+type Stated<'a> = (
+    Option<&'a proto::Subject>,
+    Option<&'a proto::Actor>,
+    &'a [proto::Subject],
+);
+
+/// What a write's parties are asked by, read under the organization's
+/// lock. The parties are many, and the policies are joined for them once.
+struct Grounds {
+    policies: OnePass<ActiveOf>,
+    entities: Held,
+}
+
+/// One write as it is decided. What it is decided from and what it
+/// stores are of one transaction, under the organization's lock.
+struct Deciding<'a> {
+    principal: &'a Principal,
+    org: OrgGrn,
+    parties: Option<Parties<'a>>,
+    /// Read where there is a writer to ask.
+    grounds: Option<Grounds>,
+    write: OrgWrite,
+    _turn: SemaphorePermit<'a>,
+}
+
+/// The stores a write reads and changes in one transaction.
+#[derive(Debug, Clone)]
+pub(crate) struct Stores {
+    policies: PolicyStore,
+    entities: EntityStore,
+}
+
+impl<P, E> Service<P, E> {
+    /// Gives the service the stores its write RPCs write to and read
+    /// from, which are one database. Without them they answer
+    /// `UNAVAILABLE`.
+    #[must_use]
+    pub fn writing_to(mut self, policies: PolicyStore, entities: EntityStore) -> Self {
+        self.stores = Some(Stores { policies, entities });
+        self
+    }
+
+    fn stores(&self) -> Result<&Stores, ServiceError> {
+        self.stores.as_ref().ok_or(ServiceError::WritesUnavailable)
+    }
+
+    pub(crate) fn store(&self) -> Result<&PolicyStore, ServiceError> {
+        Ok(&self.stores()?.policies)
+    }
+
+    /// Waits for one of the turns the writes share.
+    async fn write_turn(&self) -> Result<SemaphorePermit<'_>, ServiceError> {
+        self.writes
+            .acquire()
+            .await
+            .map_err(|_| ServiceError::WritesUnavailable)
+    }
+}
+
+impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
+    /// Keeps up to which number the service was told of each
+    /// organization.
+    pub(crate) async fn record_carried(
         &self,
-        asked_by: Option<&Principal>,
-        org: &OrgGrn,
-        writer: &proto::Subject,
-        action: &str,
-        policies: &impl PolicySource,
-    ) -> Result<bool, ServiceError> {
-        let asked = Evaluation {
-            subject: EntityRef {
-                entity_type: &writer.r#type,
-                id: &writer.id,
-            },
-            action,
-            resource: EntityRef {
-                entity_type: "Iam::Org",
-                id: org.as_str(),
-            },
-            context: serde_json::json!({}),
-        };
-        let decision = self
-            .engine
-            .evaluate(policies, &self.entities, &asked)
-            .await?;
-        if let (Outcome::Deny, Some(principal)) = (decision.outcome, asked_by) {
-            self.note_denial(principal, &asked, None, &decision);
+        principal: &Principal,
+        request: &proto::RecordCarriedRequest,
+    ) -> Result<proto::RecordCarriedResponse, ServiceError> {
+        platform_only(principal, "what was carried")?;
+        if request.orgs.len() > MAX_ORGS {
+            return Err(ServiceError::TooManyOrgs { max: MAX_ORGS });
         }
-        Ok(decision.outcome == Outcome::Allow)
+        let orgs = request
+            .orgs
+            .iter()
+            .map(|told| {
+                if told.number <= 0 {
+                    return Err(ServiceError::Malformed(
+                        "a number is not above zero".to_owned(),
+                    ));
+                }
+                Ok((org_of(&told.org)?, told.number))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let ahead = self
+            .stores()?
+            .entities
+            .record_carried(&orgs)
+            .await
+            .map_err(ServiceError::EntityWrite)?
+            .into_iter()
+            .map(|(org, number)| proto::OrgCarried { org, number })
+            .collect();
+        Ok(proto::RecordCarriedResponse { ahead })
+    }
+
+    /// Takes the organization's lock for a write, and reads what its
+    /// parties are asked by. `part_of_change` is the number of the
+    /// platform's change the write is part of, and `needs_carried` that
+    /// of the last change of who is in what it rests on. Where the
+    /// service was not told so far, nothing is decided: it answers at
+    /// once, and waits for nothing (ADR-0473 decision 7).
+    async fn deciding<'a>(
+        &'a self,
+        principal: &'a Principal,
+        org: &str,
+        (writer, actor, askers): Stated<'a>,
+        (part_of_change, needs_carried): (Option<i64>, i64),
+    ) -> Result<Deciding<'a>, ServiceError> {
+        platform_only(principal, "a policy write")?;
+        let stores = self.stores()?;
+        let org = org_of(org)?;
+        let parties = self.parties(&org, writer, actor, askers)?;
+        if needs_carried < 0 {
+            return Err(ServiceError::Malformed(
+                "needs_carried is not a number of changes".to_owned(),
+            ));
+        }
+        let origin = origin_of(principal, parties.as_ref(), part_of_change);
+        let turn = self.write_turn().await?;
+        let mut write = stores.policies.acting(origin).begin(&org).await?;
+        if needs_carried > 0
+            && carried_on(write.connection(), &org)
+                .await
+                .map_err(|error| Error::EntityRead(error.into()))?
+                < needs_carried
+        {
+            return Err(ServiceError::Behind);
+        }
+        let grounds = match &parties {
+            None => None,
+            Some(parties) => {
+                let policies = write.active_policies().await?;
+                let mut named = parties.entities()?;
+                named.push(
+                    entity_uid(EntityRef {
+                        entity_type: "Iam::Org",
+                        id: org.as_str(),
+                    })
+                    .map_err(Error::Evaluation)?,
+                );
+                let entities = stores
+                    .entities
+                    .hold_on(write.connection(), &named)
+                    .await
+                    .map_err(|error| Error::EntityRead(error.into()))?;
+                Self::whose_bots(parties, &entities).await?;
+                Some(Grounds {
+                    policies: OnePass::new(ActiveOf {
+                        org: org.clone(),
+                        policies,
+                    }),
+                    entities,
+                })
+            }
+        };
+        Ok(Deciding {
+            principal,
+            org,
+            parties,
+            grounds,
+            write,
+            _turn: turn,
+        })
     }
 
     /// Settles whether the write may go on, and gives the right to
-    /// write a `permit` where the step needs one. A writer holds each
-    /// role a link names, and the action its step takes, and writes
-    /// under no identifier reserved to the platform (ADR-0161,
+    /// write a `permit` where the step needs one. Each of the parties
+    /// holds each role a link names, and the action its step takes, and
+    /// none writes under an identifier reserved to the platform (ADR-0161,
     /// ADR-0163): that refusal is a denial of the step's action,
     /// recorded as a missing role is.
     async fn authorize(
         &self,
-        principal: &Principal,
-        org: &OrgGrn,
-        writer: Option<&proto::Subject>,
+        deciding: &Deciding<'_>,
         (kind, step): (BodyKind, Step),
         (policy, roles): (&str, &[Role]),
     ) -> Result<Option<PermitRight>, ServiceError> {
-        let Some(writer) = writer else {
+        let Deciding { principal, org, .. } = deciding;
+        let (Some(parties), Some(grounds)) = (&deciding.parties, &deciding.grounds) else {
             if unwritten(step)
                 && (kind == BodyKind::RoleLink || grant::is_document_policy(org, policy))
             {
@@ -144,104 +330,48 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
             }
             return Err(ServiceError::NoWriter);
         };
-        if grant::reserved(org, policy) {
+        let action = action_for(kind, step);
+        let refuse = || {
             self.record_denial(
                 principal,
-                (&writer.id, action_for(kind, step), org.as_str()),
-                None,
+                (&parties.writer.id, action, org.as_str()),
+                &parties.acting(),
                 &[],
             );
+        };
+        if grant::reserved(org, policy) {
+            refuse();
             return Err(ServiceError::Reserved(policy.to_owned()));
         }
+        let roles_only = OnePass::new(RolesOnly(&grounds.policies));
         for role in roles {
-            let holds = self
-                .allowed(
+            let without = self
+                .denied(
                     None,
                     org,
-                    writer,
+                    parties,
                     evidence_of(*role),
-                    &RolesOnly(&self.policies),
+                    (&roles_only, &grounds.entities),
                 )
                 .await?;
-            if !holds {
-                self.record_denial(
-                    principal,
-                    (&writer.id, action_for(kind, step), org.as_str()),
-                    None,
-                    &[],
-                );
+            if let Some(writer) = without {
+                refuse();
                 return Err(ServiceError::RoleNotHeld {
-                    writer: writer.id.clone(),
+                    writer,
                     role: *role,
                 });
             }
         }
-        let action = action_for(kind, step);
-        if !needs_right(kind, step) {
-            if self
-                .allowed(Some(principal), org, writer, action, &self.policies)
-                .await?
-            {
-                return Ok(None);
-            }
-            return Err(ServiceError::WriterDenied {
-                writer: writer.id.clone(),
-                action,
-            });
+        let sources = (&grounds.policies, &grounds.entities);
+        if needs_right(kind, step) {
+            return self
+                .permit_right(Some(principal), org, parties, action, sources)
+                .await
+                .map(Some);
         }
-        let subject = EntityRef {
-            entity_type: &writer.r#type,
-            id: &writer.id,
-        };
-        match PermitRight::ask(&self.engine, &self.policies, &self.entities, org, subject).await {
-            Ok(right) => Ok(Some(right)),
-            Err(grant::Error::PermitDenied { writer, decision }) => {
-                self.note_denial(
-                    principal,
-                    &Evaluation {
-                        subject,
-                        action,
-                        resource: EntityRef {
-                            entity_type: "Iam::Org",
-                            id: org.as_str(),
-                        },
-                        context: serde_json::json!({}),
-                    },
-                    None,
-                    &decision,
-                );
-                Err(grant::Error::PermitDenied { writer, decision }.into())
-            }
-            Err(error) => Err(error.into()),
-        }
-    }
-
-    /// A reader holds `action`, `iam:policy.read` or `iam:audit.read`,
-    /// on the organization.
-    async fn authorize_read(
-        &self,
-        principal: &Principal,
-        org: &OrgGrn,
-        reader: Option<&proto::Subject>,
-        action: &'static str,
-    ) -> Result<(), ServiceError> {
-        let reader = reader.ok_or(ServiceError::NoWriter)?;
-        if self
-            .allowed(Some(principal), org, reader, action, &self.policies)
-            .await?
-        {
-            return Ok(());
-        }
-        Err(ServiceError::WriterDenied {
-            writer: reader.id.clone(),
-            action,
-        })
-    }
-
-    /// Who a write is recorded as: its writer, or the calling service
-    /// for a write from a membership.
-    fn author(origin: &audit::Origin) -> &str {
-        origin.subject.as_deref().unwrap_or(&origin.service)
+        self.authorize_read(principal, org, parties, action, sources)
+            .await?;
+        Ok(None)
     }
 
     pub(crate) async fn create_policy(
@@ -249,35 +379,44 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         principal: &Principal,
         request: &proto::CreatePolicyRequest,
     ) -> Result<proto::CreatePolicyResponse, ServiceError> {
-        let origin = origin_of(principal, request.writer.as_ref());
-        let store = self.reachable(principal)?.acting(origin.clone());
-        let org = org_of(&request.org)?;
         let writer = request.writer.as_ref();
+        let deciding = self
+            .deciding(
+                principal,
+                &request.org,
+                (
+                    request.writer.as_ref(),
+                    request.actor.as_ref(),
+                    &request.askers,
+                ),
+                (change_of(&request.part_of_change)?, request.needs_carried),
+            )
+            .await?;
+        let org = &deciding.org;
         let wanted = request.body.as_ref().ok_or(ServiceError::Missing("body"))?;
         let roles = roles_of(wanted)?;
         let right = self
             .authorize(
-                principal,
-                &org,
-                writer,
+                &deciding,
                 (kind_of(wanted)?, Step::Create),
                 (&request.policy, &roles),
             )
             .await?;
-        let body = self.body_of(&org, wanted, right.as_ref(), (writer, &request.policy))?;
-        if grant::reserved(&org, &request.policy)
-            && !grant::names_link(&org, &request.policy, &body.content())
-            && !grant::names_document_policy(&org, &request.policy, &body.content())
+        let body = self.body_of(org, wanted, right.as_ref(), (writer, &request.policy))?;
+        if grant::reserved(org, &request.policy)
+            && !grant::names_link(org, &request.policy, &body.content())
+            && !grant::names_document_policy(org, &request.policy, &body.content())
         {
             return Err(ServiceError::Reserved(request.policy.clone()));
         }
-        store
+        let created_by = deciding.author();
+        deciding
+            .write
             .create(NewPolicy {
                 grn: &request.policy,
-                org: &org,
                 name: &request.name,
                 body,
-                created_by: Self::author(&origin),
+                created_by: &created_by,
             })
             .await?;
         Ok(proto::CreatePolicyResponse {})
@@ -288,19 +427,26 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         principal: &Principal,
         request: &proto::AppendPolicyVersionRequest,
     ) -> Result<proto::AppendPolicyVersionResponse, ServiceError> {
-        let origin = origin_of(principal, request.writer.as_ref());
-        let store = &self.reachable(principal)?.acting(origin.clone());
-        let org = org_of(&request.org)?;
         let writer = request.writer.as_ref();
-        let wanted = request.body.as_ref().ok_or(ServiceError::Missing("body"))?;
-        let existing = self
-            .lookup(principal, store, &org, writer, &request.policy)
+        let mut deciding = self
+            .deciding(
+                principal,
+                &request.org,
+                (
+                    request.writer.as_ref(),
+                    request.actor.as_ref(),
+                    &request.askers,
+                ),
+                (None, request.needs_carried),
+            )
             .await?;
+        let wanted = request.body.as_ref().ok_or(ServiceError::Missing("body"))?;
+        let existing = self.lookup(&mut deciding, &request.policy).await?;
         if kind_of(wanted)? != existing.kind {
             return Err(grant::Error::KindChange(request.policy.clone()).into());
         }
         // Every role the policy has ever linked, and the one it would.
-        let mut roles = self.roles_in(store, &org, &existing).await?;
+        let mut roles = deciding.roles_in(&existing).await?;
         for role in roles_of(wanted)? {
             if !roles.contains(&role) {
                 roles.push(role);
@@ -308,16 +454,22 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         }
         let right = self
             .authorize(
-                principal,
-                &org,
-                writer,
+                &deciding,
                 (existing.kind, Step::Append),
                 (&request.policy, &roles),
             )
             .await?;
-        let body = self.body_of(&org, wanted, right.as_ref(), (writer, &request.policy))?;
-        let version = store
-            .append_version(&org, &request.policy, &body, Self::author(&origin))
+        self.loosening(&deciding, &existing).await?;
+        let body = self.body_of(
+            &deciding.org,
+            wanted,
+            right.as_ref(),
+            (writer, &request.policy),
+        )?;
+        let created_by = deciding.author();
+        let version = deciding
+            .write
+            .append_version(&request.policy, &body, &created_by)
             .await?;
         Ok(proto::AppendPolicyVersionResponse { version })
     }
@@ -327,44 +479,31 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         principal: &Principal,
         request: &proto::ActivatePolicyRequest,
     ) -> Result<proto::ActivatePolicyResponse, ServiceError> {
-        let store = &self
-            .reachable(principal)?
-            .acting(origin_of(principal, request.writer.as_ref()));
-        let org = org_of(&request.org)?;
         let writer = request.writer.as_ref();
-        let existing = self
-            .lookup(principal, store, &org, writer, &request.policy)
-            .await?;
-        Self::is_its_link(store, &org, writer, &existing).await?;
-        let roles = self.roles_in(store, &org, &existing).await?;
-        let right = self
-            .authorize(
+        let mut deciding = self
+            .deciding(
                 principal,
-                &org,
-                writer,
-                (existing.kind, Step::Activate),
-                (&request.policy, &roles),
+                &request.org,
+                (
+                    request.writer.as_ref(),
+                    request.actor.as_ref(),
+                    &request.askers,
+                ),
+                (change_of(&request.part_of_change)?, request.needs_carried),
             )
             .await?;
-        // The version the writer was checked for is the one that goes
-        // live: a roll-back in between makes this refuse.
-        let checked = existing.default_version;
+        let existing = self.lookup(&mut deciding, &request.policy).await?;
+        deciding.is_its_link(&existing).await?;
+        let right = self
+            .changing(&mut deciding, &existing, Step::Activate)
+            .await?;
+        let documents =
+            writer.is_none() && grant::is_document_policy(&deciding.org, &request.policy);
+        let write = deciding.write;
         match right {
-            Some(right) => {
-                store
-                    .activate_permit_pinned(&org, &request.policy, checked, &right)
-                    .await?;
-            }
-            None if writer.is_none() && grant::is_document_policy(&org, &request.policy) => {
-                store
-                    .activate_document_pinned(&org, &request.policy, checked)
-                    .await?;
-            }
-            None => {
-                store
-                    .activate_pinned(&org, &request.policy, checked)
-                    .await?
-            }
+            Some(right) => write.activate_permit(&request.policy, &right).await?,
+            None if documents => write.activate_document(&request.policy).await?,
+            None => write.activate(&request.policy).await?,
         }
         Ok(proto::ActivatePolicyResponse {})
     }
@@ -374,40 +513,31 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         principal: &Principal,
         request: &proto::RollBackPolicyRequest,
     ) -> Result<proto::RollBackPolicyResponse, ServiceError> {
-        let store = &self
-            .reachable(principal)?
-            .acting(origin_of(principal, request.writer.as_ref()));
-        let org = org_of(&request.org)?;
-        let existing = self
-            .lookup(
+        let mut deciding = self
+            .deciding(
                 principal,
-                store,
-                &org,
-                request.writer.as_ref(),
-                &request.policy,
+                &request.org,
+                (
+                    request.writer.as_ref(),
+                    request.actor.as_ref(),
+                    &request.askers,
+                ),
+                (None, request.needs_carried),
             )
             .await?;
-        let roles = self.roles_in(store, &org, &existing).await?;
+        let existing = self.lookup(&mut deciding, &request.policy).await?;
         let right = self
-            .authorize(
-                principal,
-                &org,
-                request.writer.as_ref(),
-                (existing.kind, Step::RollBack),
-                (&request.policy, &roles),
-            )
+            .changing(&mut deciding, &existing, Step::RollBack)
             .await?;
+        self.loosening(&deciding, &existing).await?;
+        let write = deciding.write;
         match right {
             Some(right) => {
-                store
-                    .roll_back_permit(&org, &request.policy, request.version, &right)
+                write
+                    .roll_back_permit(&request.policy, request.version, &right)
                     .await?;
             }
-            None => {
-                store
-                    .roll_back(&org, &request.policy, request.version)
-                    .await?;
-            }
+            None => write.roll_back(&request.policy, request.version).await?,
         }
         Ok(proto::RollBackPolicyResponse {})
     }
@@ -417,24 +547,31 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         principal: &Principal,
         request: &proto::RenamePolicyRequest,
     ) -> Result<proto::RenamePolicyResponse, ServiceError> {
-        let store = &self
-            .reachable(principal)?
-            .acting(origin_of(principal, request.writer.as_ref()));
-        let org = org_of(&request.org)?;
         if request.name.is_empty() {
             return Err(ServiceError::Missing("name"));
         }
         if request.name.chars().count() > audit::NAME_MAX {
             return Err(ServiceError::NameTooLong);
         }
-        self.changing(
-            principal,
-            store,
-            (&org, request.writer.as_ref()),
-            (&request.policy, Step::Rename),
-        )
-        .await?;
-        store.rename(&org, &request.policy, &request.name).await?;
+        let mut deciding = self
+            .deciding(
+                principal,
+                &request.org,
+                (
+                    request.writer.as_ref(),
+                    request.actor.as_ref(),
+                    &request.askers,
+                ),
+                (None, request.needs_carried),
+            )
+            .await?;
+        let existing = self.lookup(&mut deciding, &request.policy).await?;
+        self.changing(&mut deciding, &existing, Step::Rename)
+            .await?;
+        deciding
+            .write
+            .rename(&request.policy, &request.name)
+            .await?;
         Ok(proto::RenamePolicyResponse {})
     }
 
@@ -443,41 +580,24 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         principal: &Principal,
         request: &proto::DeactivatePolicyRequest,
     ) -> Result<proto::DeactivatePolicyResponse, ServiceError> {
-        let store = &self
-            .reachable(principal)?
-            .acting(origin_of(principal, request.writer.as_ref()));
-        let org = org_of(&request.org)?;
-        self.changing(
-            principal,
-            store,
-            (&org, request.writer.as_ref()),
-            (&request.policy, Step::Deactivate),
-        )
-        .await?;
-        store.deactivate(&org, &request.policy).await?;
+        let mut deciding = self
+            .deciding(
+                principal,
+                &request.org,
+                (
+                    request.writer.as_ref(),
+                    request.actor.as_ref(),
+                    &request.askers,
+                ),
+                (None, request.needs_carried),
+            )
+            .await?;
+        let existing = self.lookup(&mut deciding, &request.policy).await?;
+        self.changing(&mut deciding, &existing, Step::Deactivate)
+            .await?;
+        self.loosening(&deciding, &existing).await?;
+        deciding.write.deactivate(&request.policy).await?;
         Ok(proto::DeactivatePolicyResponse {})
-    }
-
-    /// Settles whether a writer may take `step` on a stored policy,
-    /// holding every role any version of it links.
-    async fn changing(
-        &self,
-        principal: &Principal,
-        store: &PolicyStore,
-        (org, writer): (&OrgGrn, Option<&proto::Subject>),
-        (policy, step): (&str, Step),
-    ) -> Result<(), ServiceError> {
-        let existing = self.lookup(principal, store, org, writer, policy).await?;
-        let roles = self.roles_in(store, org, &existing).await?;
-        self.authorize(
-            principal,
-            org,
-            writer,
-            (existing.kind, step),
-            (policy, &roles),
-        )
-        .await?;
-        Ok(())
     }
 
     pub(crate) async fn delete_policy(
@@ -485,32 +605,209 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         principal: &Principal,
         request: &proto::DeletePolicyRequest,
     ) -> Result<proto::DeletePolicyResponse, ServiceError> {
-        let store = &self
-            .reachable(principal)?
-            .acting(origin_of(principal, request.writer.as_ref()));
-        let org = org_of(&request.org)?;
-        let existing = self
-            .lookup(
+        let mut deciding = self
+            .deciding(
                 principal,
-                store,
-                &org,
-                request.writer.as_ref(),
-                &request.policy,
+                &request.org,
+                (
+                    request.writer.as_ref(),
+                    request.actor.as_ref(),
+                    &request.askers,
+                ),
+                (change_of(&request.part_of_change)?, request.needs_carried),
             )
             .await?;
-        Self::is_its_link(store, &org, request.writer.as_ref(), &existing).await?;
-        // Every role any version links, since each one is gone with it.
-        let roles = self.roles_in(store, &org, &existing).await?;
-        self.authorize(
-            principal,
-            &org,
-            request.writer.as_ref(),
-            (existing.kind, Step::Remove),
-            (&request.policy, &roles),
-        )
-        .await?;
-        store.delete(&org, &request.policy).await?;
+        let existing = self.lookup(&mut deciding, &request.policy).await?;
+        deciding.is_its_link(&existing).await?;
+        self.deleting(&mut deciding, &existing).await?;
+        deciding.write.delete(&request.policy).await?;
         Ok(proto::DeletePolicyResponse {})
+    }
+
+    /// Refuses unless the parties may delete the stored policy.
+    async fn deleting(
+        &self,
+        deciding: &mut Deciding<'_>,
+        existing: &Summary,
+    ) -> Result<(), ServiceError> {
+        self.changing(deciding, existing, Step::Remove).await?;
+        self.loosening(deciding, existing).await
+    }
+
+    /// A change of who is in what takes nobody out from under a
+    /// guardrail, in whole or in part, but by the Owner's evidence:
+    /// where one may be on one of the parties now and would not be on it
+    /// just so once the change is made, each of them holds it (ADR-0473
+    /// decision 5, ADR-0497).
+    pub(crate) async fn check_membership_change(
+        &self,
+        principal: &Principal,
+        request: &proto::CheckMembershipChangeRequest,
+    ) -> Result<proto::CheckMembershipChangeResponse, ServiceError> {
+        let changes = self.proposed(&request.changes)?;
+        let mut deciding = self
+            .deciding(
+                principal,
+                &request.org,
+                (
+                    request.writer.as_ref(),
+                    request.actor.as_ref(),
+                    &request.askers,
+                ),
+                (None, request.needs_carried),
+            )
+            .await?;
+        let Deciding {
+            principal,
+            org,
+            parties,
+            grounds,
+            write,
+            ..
+        } = &mut deciding;
+        let (Some(parties), Some(grounds)) = (parties, grounds) else {
+            return Err(ServiceError::Malformed("writer is missing".to_owned()));
+        };
+        let org_entity = entity_uid(EntityRef {
+            entity_type: "Iam::Org",
+            id: org.as_str(),
+        })
+        .map_err(Error::Evaluation)?;
+        let mut named = parties.entities()?;
+        named.push(org_entity);
+        let after = self
+            .stores()?
+            .entities
+            .hold_proposed(write.connection(), &changes, &named)
+            .await
+            .map_err(|error| Error::EntityRead(error.into()))?;
+        let active = grounds
+            .policies
+            .active(org)
+            .await
+            .map_err(Error::PolicyRead)?;
+        for guardrail in &active.guardrails {
+            if on_everybody(guardrail, org)? {
+                continue;
+            }
+            for (_, party) in parties.asked() {
+                let party = entity_uid(party).map_err(Error::Evaluation)?;
+                let Some(now) = held_on(guardrail, &party, org, &grounds.entities).await? else {
+                    continue;
+                };
+                if held_on(guardrail, &party, org, &after).await?.as_ref() != Some(&now) {
+                    self.held_by_owners(principal, org, parties, grounds)
+                        .await?;
+                    return Ok(proto::CheckMembershipChangeResponse {});
+                }
+            }
+        }
+        Ok(proto::CheckMembershipChangeResponse {})
+    }
+
+    /// Reads the changes of a check off the wire. Their sequence is
+    /// not the owner's: each stands over what is stored.
+    fn proposed(
+        &self,
+        stated: &[proto::EntityChange],
+    ) -> Result<Vec<entity::EntityChange>, ServiceError> {
+        if stated.len() > MAX_CHANGES {
+            return Err(ServiceError::TooManyChanges { max: MAX_CHANGES });
+        }
+        stated
+            .iter()
+            .map(|change| {
+                let change = proto::EntityChange {
+                    sequence: i64::MAX,
+                    ..change.clone()
+                };
+                entity_changes::parse(&self.engine, &change)
+                    .map_err(|fault| ServiceError::Malformed(fault.to_string()))
+            })
+            .collect()
+    }
+
+    /// A guardrail that stands is loosened, or may be, by whom it is not
+    /// certain to leave alone: where one of the parties may be under
+    /// it, each of them holds the Owner's evidence (ADR-0473 decision
+    /// 5). One on everybody asks nothing more.
+    async fn loosening(
+        &self,
+        deciding: &Deciding<'_>,
+        existing: &Summary,
+    ) -> Result<(), ServiceError> {
+        let Deciding { principal, org, .. } = deciding;
+        let (Some(parties), Some(grounds)) = (&deciding.parties, &deciding.grounds) else {
+            return Ok(());
+        };
+        if existing.kind != BodyKind::Guardrail {
+            return Ok(());
+        }
+        let active = grounds
+            .policies
+            .active(org)
+            .await
+            .map_err(Error::PolicyRead)?;
+        let Some(guardrail) = active.guardrails.iter().find(|guardrail| {
+            let id: &str = guardrail.id().as_ref();
+            id == existing.grn
+        }) else {
+            return Ok(());
+        };
+        if on_everybody(guardrail, org)? {
+            return Ok(());
+        }
+        let mut may = false;
+        for (_, party) in parties.asked() {
+            let party = entity_uid(party).map_err(Error::Evaluation)?;
+            may = may
+                || held_on(guardrail, &party, org, &grounds.entities)
+                    .await?
+                    .is_some();
+        }
+        if !may {
+            return Ok(());
+        }
+        self.held_by_owners(principal, org, parties, grounds).await
+    }
+
+    /// Refuses unless each of the parties holds the Owner's evidence by
+    /// role.
+    async fn held_by_owners(
+        &self,
+        principal: &Principal,
+        org: &OrgGrn,
+        parties: &Parties<'_>,
+        grounds: &Grounds,
+    ) -> Result<(), ServiceError> {
+        let action = evidence_of(Role::Owner);
+        let roles_only = OnePass::new(RolesOnly(&grounds.policies));
+        let without = self
+            .denied(
+                Some(principal),
+                org,
+                parties,
+                action,
+                (&roles_only, &grounds.entities),
+            )
+            .await?;
+        match without {
+            None => Ok(()),
+            Some(writer) => Err(ServiceError::WriterDenied { writer, action }),
+        }
+    }
+
+    /// Settles whether the write may take `step` on a stored policy,
+    /// its writer holding every role any version of it links.
+    async fn changing(
+        &self,
+        deciding: &mut Deciding<'_>,
+        existing: &Summary,
+        step: Step,
+    ) -> Result<Option<PermitRight>, ServiceError> {
+        let roles = deciding.roles_in(existing).await?;
+        self.authorize(deciding, (existing.kind, step), (&existing.grn, &roles))
+            .await
     }
 
     /// Retires every policy of the organization naming one of the
@@ -530,7 +827,6 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
             .actor
             .as_ref()
             .ok_or(ServiceError::Missing("actor"))?;
-        let store = self.store()?.acting(origin_of(principal, Some(actor)));
         let org = org_of(&request.org)?;
         if request.entities.is_empty() {
             return Err(ServiceError::Missing("entities"));
@@ -541,7 +837,27 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
             .map(|entity| entity_of(&org, Some(entity)))
             .collect::<Result<Vec<_>, _>>()?;
         let within = id_prefix_of("id_prefix", &request.id_prefix)?;
-        let policies = store.purge(&org, &entities, within).await?;
+        let mut deciding = self
+            .deciding(
+                principal,
+                &request.org,
+                (Some(actor), request.bot.as_ref(), &request.askers),
+                (change_of(&request.part_of_change)?, request.needs_carried),
+            )
+            .await?;
+        let naming = deciding.write.naming_forbids(&entities, within).await?;
+        // A guardrail goes only as whom the actor is may delete it.
+        let spared = if request.keeps_naming {
+            naming
+        } else {
+            for guardrail in &naming {
+                self.deleting(&mut deciding, guardrail)
+                    .await
+                    .map_err(|refusal| refusal.naming(&guardrail.grn))?;
+            }
+            Vec::new()
+        };
+        let policies = deciding.write.purge(&entities, within, &spared).await?;
         Ok(proto::PurgePoliciesResponse { policies })
     }
 
@@ -571,16 +887,88 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         platform_only(principal, "which policies name an entity")?;
         let org = org_of(&request.org)?;
         let entity = entity_of(&org, request.entity.as_ref())?;
-        let policies = self.store()?.naming(&org, &entity).await?;
-        Ok(proto::PoliciesNamingResponse {
-            policies: policies
-                .iter()
-                .map(|(summary, body)| proto::NamingPolicy {
-                    policy: Some(summary_of(summary)),
-                    body: Some(body_to_proto(&body.content())),
+        let mut policies = Vec::new();
+        for (summary, body) in self.store()?.naming(&org, &entity).await? {
+            let content = body.content();
+            let resource_only = match &content {
+                Content::Permit(source) => {
+                    let permit = Policy::parse(None, source)
+                        .map_err(|cause| Error::Evaluation(cause.into()))?;
+                    !names_principal(&permit, &entity)?
+                }
+                Content::Guardrail(_) | Content::RoleLink { .. } => false,
+            };
+            policies.push(proto::NamingPolicy {
+                policy: Some(summary_of(&summary)),
+                body: Some(body_to_proto(&content)),
+                gives: self.given(&org, &content),
+                resource_only,
+            });
+        }
+        let guarded = self.guarded(&org, &request.parties).await?;
+        Ok(proto::PoliciesNamingResponse { policies, guarded })
+    }
+
+    /// Whether an active guardrail somebody wrote, that is not on
+    /// everybody, may be on one of `parties`.
+    async fn guarded(
+        &self,
+        org: &OrgGrn,
+        parties: &[proto::Subject],
+    ) -> Result<bool, ServiceError> {
+        if parties.is_empty() {
+            return Ok(false);
+        }
+        let active = self.policies.active(org).await.map_err(Error::PolicyRead)?;
+        for guardrail in &active.guardrails {
+            let id: &str = guardrail.id().as_ref();
+            if grant::reserved(org, id) || on_everybody(guardrail, org)? {
+                continue;
+            }
+            for party in parties {
+                let party = entity_uid(EntityRef {
+                    entity_type: &party.r#type,
+                    id: &party.id,
                 })
-                .collect(),
-        })
+                .map_err(Error::Evaluation)?;
+                if held_on(guardrail, &party, org, &self.entities)
+                    .await?
+                    .is_some()
+                {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    }
+
+    /// What a permit gives, as [`grant::gives`] tells it.
+    fn given(&self, org: &OrgGrn, content: &Content) -> Vec<proto::Given> {
+        if !matches!(content, Content::Permit(_)) {
+            return Vec::new();
+        }
+        self.readings
+            .of(&self.engine, org, content)
+            .choices
+            .as_ref()
+            .and_then(|choices| grant::gives(&self.engine, choices))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|gift| proto::Given {
+                action: gift.action,
+                resource: Some(proto::EntityRef {
+                    r#type: gift
+                        .on
+                        .r#type
+                        .rsplit("::")
+                        .next()
+                        .unwrap_or_default()
+                        .to_owned(),
+                    id: gift.on.id,
+                }),
+                within: gift.within,
+            })
+            .collect()
     }
 
     pub(crate) async fn get_policy(
@@ -590,8 +978,22 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
     ) -> Result<proto::GetPolicyResponse, ServiceError> {
         let store = self.reachable(principal)?;
         let org = org_of(&request.org)?;
-        self.authorize_read(principal, &org, request.writer.as_ref(), "iam:policy.read")
+        let readers = self
+            .readers(
+                &org,
+                request.writer.as_ref(),
+                request.actor.as_ref(),
+                &request.askers,
+            )
             .await?;
+        self.authorize_read(
+            principal,
+            &org,
+            &readers,
+            "iam:policy.read",
+            (&self.policies, &self.entities),
+        )
+        .await?;
         let summary = store.get(&org, &request.policy).await?;
         let versions = store.versions(&org, &request.policy).await?;
         let reading = versions
@@ -627,8 +1029,22 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
     ) -> Result<proto::ListPoliciesResponse, ServiceError> {
         let store = self.reachable(principal)?;
         let org = org_of(&request.org)?;
-        self.authorize_read(principal, &org, request.writer.as_ref(), "iam:policy.read")
+        let readers = self
+            .readers(
+                &org,
+                request.writer.as_ref(),
+                request.actor.as_ref(),
+                &request.askers,
+            )
             .await?;
+        self.authorize_read(
+            principal,
+            &org,
+            &readers,
+            "iam:policy.read",
+            (&self.policies, &self.entities),
+        )
+        .await?;
         if !request.bodies {
             let policies = store.list(&org).await?;
             return Ok(proto::ListPoliciesResponse {
@@ -654,8 +1070,22 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
             .as_ref()
             .ok_or(ServiceError::AuditUnavailable)?;
         let org = org_of(&request.org)?;
-        self.authorize_read(principal, &org, request.writer.as_ref(), "iam:audit.read")
+        let readers = self
+            .readers(
+                &org,
+                request.writer.as_ref(),
+                request.actor.as_ref(),
+                &request.askers,
+            )
             .await?;
+        self.authorize_read(
+            principal,
+            &org,
+            &readers,
+            "iam:audit.read",
+            (&self.policies, &self.entities),
+        )
+        .await?;
         let after = match request.page_token.as_str() {
             "" => None,
             token => Some(token.parse::<i64>().map_err(|_| {
@@ -686,70 +1116,26 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         self.store()
     }
 
-    /// The policy a write names. A writer is read as a reader first, so
-    /// one without `iam:policy.read` is told nothing of whether the
+    /// The policy a write names. Its parties are asked as readers first, so
+    /// ones without `iam:policy.read` is told nothing of whether the
     /// policy exists or what kind it is. A write with no writer is the
     /// platform's own and is told what it names.
     async fn lookup(
         &self,
-        principal: &Principal,
-        store: &PolicyStore,
-        org: &OrgGrn,
-        writer: Option<&proto::Subject>,
+        deciding: &mut Deciding<'_>,
         policy: &str,
     ) -> Result<Summary, ServiceError> {
-        if writer.is_some() {
-            self.authorize_read(principal, org, writer, "iam:policy.read")
-                .await?;
+        if let (Some(parties), Some(grounds)) = (&deciding.parties, &deciding.grounds) {
+            self.authorize_read(
+                deciding.principal,
+                &deciding.org,
+                parties,
+                "iam:policy.read",
+                (&grounds.policies, &grounds.entities),
+            )
+            .await?;
         }
-        Ok(store.get(org, policy).await?)
-    }
-
-    /// Refuses the platform's write with no writer, an activation or
-    /// a removal, of a policy under a reserved identifier whose every
-    /// version is not the link that identifier names: the platform
-    /// then makes effective or removes only what it wrote. A writer's
-    /// own write under such an identifier is refused by `authorize`.
-    async fn is_its_link(
-        store: &PolicyStore,
-        org: &OrgGrn,
-        writer: Option<&proto::Subject>,
-        policy: &Summary,
-    ) -> Result<(), ServiceError> {
-        if writer.is_some() || !grant::reserved(org, &policy.grn) {
-            return Ok(());
-        }
-        for stored in store.versions(org, &policy.grn).await? {
-            let content = stored.body.content();
-            if !grant::names_link(org, &policy.grn, &content)
-                && !grant::names_document_policy(org, &policy.grn, &content)
-            {
-                return Err(ServiceError::Reserved(policy.grn.clone()));
-            }
-        }
-        Ok(())
-    }
-
-    /// Every role any version of a link policy names. Another kind
-    /// names none.
-    async fn roles_in(
-        &self,
-        store: &PolicyStore,
-        org: &OrgGrn,
-        policy: &Summary,
-    ) -> Result<Vec<Role>, ServiceError> {
-        if policy.kind != BodyKind::RoleLink {
-            return Ok(Vec::new());
-        }
-        let mut roles = Vec::new();
-        for stored in store.versions(org, &policy.grn).await? {
-            if let Content::RoleLink { role, .. } = stored.body.content()
-                && !roles.contains(&role)
-            {
-                roles.push(role);
-            }
-        }
-        Ok(roles)
+        Ok(deciding.write.get(policy).await?)
     }
 
     /// The body the request states, made through the checks only
@@ -786,6 +1172,203 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
     }
 }
 
+impl Deciding<'_> {
+    /// Who the write is recorded as: its writer, or the calling service
+    /// for a write from a membership.
+    fn author(&self) -> String {
+        self.parties
+            .as_ref()
+            .map_or_else(|| self.principal.sub(), |parties| parties.writer.id.clone())
+    }
+
+    /// Refuses the platform's write with no writer, an activation or
+    /// a removal, of a policy under a reserved identifier whose every
+    /// version is not the link that identifier names: the platform
+    /// then makes effective or removes only what it wrote. A writer's
+    /// own write under such an identifier is refused by `authorize`.
+    async fn is_its_link(&mut self, policy: &Summary) -> Result<(), ServiceError> {
+        if self.parties.is_some() || !grant::reserved(&self.org, &policy.grn) {
+            return Ok(());
+        }
+        for stored in self.write.versions(&policy.grn).await? {
+            let content = stored.body.content();
+            if !grant::names_link(&self.org, &policy.grn, &content)
+                && !grant::names_document_policy(&self.org, &policy.grn, &content)
+            {
+                return Err(ServiceError::Reserved(policy.grn.clone()));
+            }
+        }
+        Ok(())
+    }
+
+    /// Every role any version of a link policy names. Another kind
+    /// names none.
+    async fn roles_in(&mut self, policy: &Summary) -> Result<Vec<Role>, ServiceError> {
+        if policy.kind != BodyKind::RoleLink {
+            return Ok(Vec::new());
+        }
+        let mut roles = Vec::new();
+        for stored in self.write.versions(&policy.grn).await? {
+            if let Content::RoleLink { role, .. } = stored.body.content()
+                && !roles.contains(&role)
+            {
+                roles.push(role);
+            }
+        }
+        Ok(roles)
+    }
+}
+
+impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
+    /// The records an organization's access log is made of, read for a
+    /// reader holding `iam:audit.read` on it, of the bot reading for
+    /// them and of who asked it too. A page is at most [`MAX_AUDIT_PAGE`] lines and one
+    /// more, which says whether another follows.
+    pub(crate) async fn list_access(
+        &self,
+        principal: &Principal,
+        request: &proto::ListAccessRequest,
+    ) -> Result<proto::ListAccessResponse, ServiceError> {
+        platform_only(principal, "an audit read")?;
+        let recorder = self
+            .recorder
+            .as_ref()
+            .ok_or(ServiceError::AuditUnavailable)?;
+        let org = org_of(&request.org)?;
+        let readers = self
+            .readers(
+                &org,
+                request.writer.as_ref(),
+                request.actor.as_ref(),
+                &request.askers,
+            )
+            .await?;
+        self.authorize_read(
+            principal,
+            &org,
+            &readers,
+            "iam:audit.read",
+            (&self.policies, &self.entities),
+        )
+        .await?;
+        let limit = i64::from(request.limit);
+        if !(1..=MAX_AUDIT_PAGE + 1).contains(&limit) {
+            return Err(ServiceError::Malformed(format!(
+                "limit is {limit}, which is not from 1 to {}",
+                MAX_AUDIT_PAGE + 1
+            )));
+        }
+        let who_kind = match proto::AccessWhoKind::try_from(request.who_kind) {
+            Ok(proto::AccessWhoKind::Unspecified) => audit::WhoKind::Any,
+            Ok(proto::AccessWhoKind::Person) => audit::WhoKind::Person,
+            Ok(proto::AccessWhoKind::Bot) => audit::WhoKind::Bot,
+            Err(_) => {
+                return Err(ServiceError::Malformed("who_kind is no kind".to_owned()));
+            }
+        };
+        bounded_by_access_limits(request)?;
+        let before = match &request.before {
+            None => None,
+            Some(position) => {
+                if position.id <= 0 {
+                    return Err(ServiceError::Malformed(
+                        "before.id is not a record's ID".to_owned(),
+                    ));
+                }
+                Some(audit::Position {
+                    at: instant_of("before.at", position.at.as_ref())?
+                        .ok_or(ServiceError::Missing("before.at"))?,
+                    id: position.id,
+                })
+            }
+        };
+        let from = instant_of("from", request.from.as_ref())?;
+        let to = instant_of("to", request.to.as_ref())?;
+        // A denial still queued is in no page, so a read that did not
+        // wait them out does not pass for a whole one.
+        let settled = recorder.settled(SETTLE_WITHIN).await;
+        let read = recorder
+            .access(&audit::Access {
+                org: org.as_str(),
+                who: &request.who,
+                who_kind,
+                search: request.search.as_ref().map(|search| audit::Search {
+                    grns: &search.grns,
+                    name: &search.name,
+                }),
+                writes: request.writes,
+                denials: request.denials,
+                actions: &request.actions,
+                from,
+                to,
+                automatic: request.automatic,
+                count_automatic: request.count_automatic,
+                before,
+                limit,
+                reserved: &grant::RESERVED_PREFIXES,
+            })
+            .await?;
+        Ok(proto::ListAccessResponse {
+            records: read.records.iter().map(audit_record_of).collect(),
+            denials_incomplete: read.denials_incomplete || (request.denials && !settled),
+            automatic_count: read.automatic.unwrap_or_default(),
+        })
+    }
+}
+
+/// The values of an access read that are bounded: the people and bots
+/// asked for, what a search found and the actions.
+fn bounded_by_access_limits(request: &proto::ListAccessRequest) -> Result<(), ServiceError> {
+    let search = request.search.as_ref();
+    let found = search.map_or(&[][..], |search| &search.grns);
+    let grns = || request.who.iter().chain(found);
+    let over = if request.who.len() > MAX_ACCESS_WHO {
+        "who holds too many"
+    } else if found.len() > MAX_ACCESS_FOUND {
+        "search.grns holds too many"
+    } else if request.actions.len() > MAX_ACCESS_ACTIONS {
+        "actions holds too many"
+    } else if search.is_some_and(|search| search.name.chars().count() > MAX_ACCESS_NAME) {
+        "search.name is too long"
+    } else if grns()
+        .chain(&request.actions)
+        .any(|value| value.len() > audit::MAX_FIELD_BYTES)
+    {
+        "a GRN or an action is too long"
+    } else {
+        return Ok(());
+    };
+    Err(ServiceError::Malformed(over.to_owned()))
+}
+
+/// A `Timestamp` as microseconds since the epoch, refused outside the
+/// years 1 to 9999 a `Timestamp` holds.
+fn instant_of(
+    field: &str,
+    time: Option<&prost_types::Timestamp>,
+) -> Result<Option<i64>, ServiceError> {
+    if let Some(time) = time
+        && !((-62_135_596_800..=253_402_300_799).contains(&time.seconds)
+            && (0..1_000_000_000).contains(&time.nanos))
+    {
+        return Err(ServiceError::Malformed(format!("{field} is no time")));
+    }
+    Ok(micros_of(time))
+}
+
+/// The most people and bots one access read asks for.
+const MAX_ACCESS_WHO: usize = 20;
+
+/// The most GRNs a search of the access log gives.
+const MAX_ACCESS_FOUND: usize = 50;
+
+/// The most actions one access read asks for, above the number the
+/// schema has.
+const MAX_ACCESS_ACTIONS: usize = 500;
+
+/// The most characters of a name an access read searches for.
+const MAX_ACCESS_NAME: usize = 100;
+
 /// The most records one page of the audit read holds.
 const MAX_AUDIT_PAGE: i64 = 100;
 
@@ -794,7 +1377,7 @@ const MAX_AUDIT_PAGE: i64 = 100;
 const SETTLE_WITHIN: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// Refuses a scoped caller whole: what is asked is the platform's.
-fn platform_only(principal: &Principal, what: &'static str) -> Result<(), ServiceError> {
+pub(crate) fn platform_only(principal: &Principal, what: &'static str) -> Result<(), ServiceError> {
     if principal.caller().is_none_or(Caller::scoped) {
         return Err(ServiceError::OutOfScope(what));
     }
@@ -802,16 +1385,25 @@ fn platform_only(principal: &Principal, what: &'static str) -> Result<(), Servic
 }
 
 /// A time held as microseconds since the epoch.
-fn at(micros: i64) -> prost_types::Timestamp {
+pub(crate) fn at(micros: i64) -> prost_types::Timestamp {
     prost_types::Timestamp {
         seconds: micros.div_euclid(1_000_000),
         nanos: i32::try_from(micros.rem_euclid(1_000_000) * 1000).unwrap_or(0),
     }
 }
 
+/// A `Timestamp` as microseconds since the epoch.
+fn micros_of(time: Option<&prost_types::Timestamp>) -> Option<i64> {
+    time.map(|time| {
+        time.seconds
+            .saturating_mul(1_000_000)
+            .saturating_add(i64::from(time.nanos) / 1000)
+    })
+}
+
 /// A record as the contract carries it: a time is a `Timestamp`, and
 /// what a record does not hold is empty or zero.
-fn audit_record_of(record: &audit::Record) -> proto::AuditRecord {
+pub(crate) fn audit_record_of(record: &audit::Record) -> proto::AuditRecord {
     proto::AuditRecord {
         id: record.id,
         kind: match record.kind {
@@ -835,6 +1427,11 @@ fn audit_record_of(record: &audit::Record) -> proto::AuditRecord {
         version_to: record.version_to.unwrap_or_default(),
         name_from: record.name_from.clone().unwrap_or_default(),
         name_to: record.name_to.clone().unwrap_or_default(),
+        askers: record.askers.clone(),
+        part_of_change: record
+            .part_of_change
+            .map(|number| number.to_string())
+            .unwrap_or_default(),
         day: record
             .day
             .map(|seconds| prost_types::Timestamp { seconds, nanos: 0 }),
@@ -933,7 +1530,7 @@ fn id_prefix_of<'a>(field: &str, prefix: &'a str) -> Result<Option<&'a str>, Ser
     }
 }
 
-fn summary_of(summary: &Summary) -> proto::PolicySummary {
+pub(crate) fn summary_of(summary: &Summary) -> proto::PolicySummary {
     proto::PolicySummary {
         policy: summary.grn.clone(),
         name: summary.name.clone(),
@@ -1021,7 +1618,7 @@ fn listed_of(listed: &Listed) -> proto::PolicySummary {
     }
 }
 
-fn body_to_proto(content: &Content) -> proto::PolicyBody {
+pub(crate) fn body_to_proto(content: &Content) -> proto::PolicyBody {
     use proto::policy_body::Body as Wire;
     let entity = |(r#type, id): &(String, String)| proto::EntityRef {
         r#type: r#type.clone(),

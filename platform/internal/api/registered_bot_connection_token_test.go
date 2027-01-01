@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"context"
 	"crypto/rand"
 	"net/http"
 	"net/url"
@@ -87,8 +88,9 @@ func connectTracker(t *testing.T, f *registrationFixture) *memConnections {
 			Hosts: []string{"api.tracker.example"}, Header: connection.Header{Name: "Authorization", Scheme: "Bearer"}}}}
 	store := newMemConnections()
 	f.server.WithConnections(connection.NewService(store,
-		connection.Config{Providers: providers, Sealer: sealer, HTTPClient: provider.Client()}))
-	f.allowed[permission{userGRNOf("admin-sub"), org.ActionOrgUpdate}] = true
+		connection.Config{Providers: providers, Sealer: sealer, HTTPClient: provider.Client(),
+			Switches: noneSwitchedOff{}}))
+	f.allowed[permission{userGRNOf("admin-sub"), org.ActionConnectionManage}] = true
 
 	rec := f.do(t, "POST", f.path("/connections"), `{"name":"tracker","provider":"tracker"}`, f.admin)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -97,4 +99,11 @@ func connectTracker(t *testing.T, f *registrationFixture) *memConnections {
 	rec = f.do(t, "GET", "/connections/callback?state="+url.QueryEscape(location.Query().Get("state"))+"&code=c", "", f.admin)
 	require.Equal(t, http.StatusFound, rec.Code, rec.Body.String())
 	return store
+}
+
+// noneSwitchedOff reads every bot as switched on.
+type noneSwitchedOff struct{}
+
+func (noneSwitchedOff) SwitchedOff(context.Context, grn.GRN, grn.GRN) (bool, error) {
+	return false, nil
 }

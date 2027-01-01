@@ -3,7 +3,6 @@
 import type { connectionsEn } from "./connections.en";
 
 export const connectionsKo: Record<keyof typeof connectionsEn, string> = {
-  "connections.pageTitle": "커넥터 — 가람 콘솔",
   "connections.title": "커넥터",
   "connections.group": "서비스",
   "connections.list": "서비스",
@@ -56,4 +55,49 @@ export const connectionsKo: Record<keyof typeof connectionsEn, string> = {
   "connections.result.failed": "{name}을(를) 연결하지 못했습니다.",
   "connections.result.failedHint":
     "서비스의 응답을 마무리하지 못했거나 요청 시간이 지났습니다. 다시 시작하세요.",
+  "connections.personOnly": "자동화는 쓸 수 없습니다.",
+  "connections.everyScope":
+    "{name}에서는 봇이 무엇을 쓰든, 본인이 그곳에서 할 수 있는 모든 일의 권한을 요청합니다. 이후 garam이 이 연결의 목록에 따라 도구마다 제한합니다.",
+  "connections.chosenThere":
+    "권한은 {name} 화면에서 고르며, 그 선택은 그곳을 쓰는 회사 전체에 적용됩니다.",
+  "connections.bot.unread":
+    "이 봇의 커넥터를 읽지 못했습니다. 다시 시도해 주세요.",
+  "connections.bot.none": "이 봇에는 커넥터가 없습니다.",
+  "connections.bot.noneAllowed":
+    "이 봇이 쓸 수 있는 연결이 없습니다. 커넥터에서 연결마다 쓸 봇을 골라 주세요.",
+  "connections.bot.add": "추가",
+  "connections.bot.allow": "항상 허용",
+  "connections.bot.allowHint": "묻지 않고 씁니다",
+  "connections.bot.ask": "항상 물어보기",
+  "connections.bot.askHint": "보내거나 바꿀 때마다 받은 편지함으로 묻습니다",
+  "connections.bot.valueOf": "{name}에서 물을지",
+  "connections.bot.removeNamed": "{name} 빼기",
+  "connections.bot.reconnect": "커넥터에서 다시 연결해야 합니다",
+  "connections.bot.open": "커넥터 열기",
+  "connections.bot.blocked": "조직이 차단했습니다",
+  "connections.bot.unusable": "쓸 수 없습니다",
+  "connections.bot.sameService": "이 서비스는 이미 다른 방식으로 주었습니다",
+  "connections.bot.shell":
+    "봇이 셸에서 바로 씁니다. 쓰기 전에 물을 수 없습니다.",
+  "connections.bot.noAsk": "봇이 쓰기 전에 물을 수 없습니다.",
+  "connections.bot.asksGoTo": "물음을 받을 사람",
+  "connections.bot.nobody": "없음",
+  "connections.bot.unanswered":
+    "받을 사람이 없어, 물어야 하는 일은 거절됩니다.",
+  "connections.bot.earlierMail": "{name} 님이 이 봇의 지난 메일도 읽게 됩니다.",
+  "connections.bot.change": "변경",
+  "connections.signIn": "새 탭에서 {name}에 로그인하고 허용해 주세요.",
+  "connections.waiting": "{name}을(를) 기다리는 중",
+  "connections.openAgain": "{name} 다시 열기",
+  "connections.ended.denied": "{name}에서 허용하지 않아 연결하지 못했습니다.",
+  "connections.ended.failed":
+    "{name}을(를) 연결하지 못했습니다. 다시 해 주세요.",
+  "connections.close": "닫기",
+  "connections.tryAgain": "다시 하기",
+  "connections.result.slack_workspace_taken":
+    "다른 조직이 이미 연결한 Slack 워크스페이스입니다. 워크스페이스 관리자가 Slack에서 가람을 제거하면 여기에서 연결할 수 있습니다.",
+  "connections.result.slack_other_workspace":
+    "지금 연결되어 있는 워크스페이스가 아닙니다. 다른 워크스페이스를 연결하려면 먼저 연결을 끊어 주세요.",
+  "connections.result.slack_enterprise":
+    "Slack Enterprise 조직 전체에 설치되었습니다. 가람은 워크스페이스 하나만 받습니다. 워크스페이스 하나에 설치해서 다시 연결해 주세요.",
 };

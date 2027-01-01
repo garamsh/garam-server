@@ -479,6 +479,9 @@ const routes: { path: string; guarded: boolean; body: JsonBodyType }[] = [
     guarded: true,
     body: acmeDeletionPreview,
   },
+  { path: "/orgs/acme/email-domains", guarded: true, body: { domains: [] } },
+  { path: "/orgs/acme/unowned-email", guarded: true, body: { bots: [] } },
+  { path: "/orgs/acme/exports", guarded: true, body: { exports: [] } },
   {
     path: "/orgs/acme/groups",
     guarded: true,
@@ -575,6 +578,13 @@ const routes: { path: string; guarded: boolean; body: JsonBodyType }[] = [
   { path: "/orgs/acme/registered-bots", guarded: true, body: { bots: [] } },
   { path: "/orgs/acme/chat/bots", guarded: true, body: { bots: [] } },
   { path: "/orgs/acme/model-routes", guarded: true, body: { routes: [] } },
+  { path: "/orgs/acme/work/waiting", guarded: true, body: { tasks: [] } },
+  { path: "/orgs/acme/work/bots", guarded: true, body: { bots: [] } },
+  {
+    path: "/orgs/acme/bots/:bot/finished-tasks",
+    guarded: true,
+    body: { tasks: [] },
+  },
   {
     path: "/orgs/acme/bots/1c3d5e7f90a2b4c6/events",
     guarded: true,
@@ -614,11 +624,15 @@ const routes: { path: string; guarded: boolean; body: JsonBodyType }[] = [
     },
   },
   { path: "/orgs/acme/audit-records", guarded: true, body: acmeAuditPage },
-  { path: "/orgs/acme/events", guarded: true, body: { events: [] } },
   {
-    path: "/orgs/acme/registered-bot-access",
+    path: "/orgs/acme/access-log",
     guarded: true,
-    body: { entries: [] },
+    body: {
+      lines: [],
+      automaticCount: 0,
+      deniedSince: "2026-01-01T00:00:00Z",
+      openedWithheld: false,
+    },
   },
   ...[denyDeletes, engineeringAdmins].map((detail) => ({
     path: `/orgs/acme/iam-policies/${detail.policy.id}`,
@@ -842,6 +856,11 @@ export const handlers = [
   http.get(`${API_URL}/v1/me/cowork/tasks`, () =>
     problem(404, "not_found", "no such route"),
   ),
+  // A server that offers garam's staff no access, until a test says one
+  // does.
+  http.get(`${API_URL}/v1/orgs/:org/staff-grants`, () =>
+    problem(404, "not_found", "there is no such access"),
+  ),
   ...routes.map(({ path, body }) =>
     http.get(`${API_URL}/v1${path}`, () => HttpResponse.json(body)),
   ),
@@ -926,6 +945,12 @@ export const handlers = [
   // An owner may take every action, by the owner role.
   answerPermissionChecks(() => "allow"),
   answerExplanations(() => ownerAllows),
+  // A garam with no mail service.
+  http.get(`${API_URL}/v1/orgs/acme/bots/:bot/email`, () =>
+    problem(409, "failed_precondition", "no mail service", {
+      reason: "email_unconfigured",
+    }),
+  ),
   http.get(`${API_URL}/v1/orgs/acme/permission-holders`, () =>
     HttpResponse.json({
       holders: [{ type: "user", grn: alice.grn, nickname: alice.nickname }],

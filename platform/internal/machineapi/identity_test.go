@@ -118,6 +118,7 @@ const (
 	botMailboxAckRoute     = http.MethodPost + " /bots/{bot}/mailbox/ack"
 	botChatRoute           = http.MethodPost + " /bots/{bot}/chat"
 	botChatReplyRoute      = http.MethodPost + " /bots/{bot}/chat/turns/{turn}/reply"
+	botChatBeginRoute      = "POST /bots/{bot}/chat/turns/{turn}/begin"
 	botChatForgetsRoute    = http.MethodGet + " /bots/{bot}/chat/forgets"
 	botChatForgotRoute     = http.MethodDelete + " /bots/{bot}/chat/forgets/{conversation}"
 	botChatWorkRoute       = http.MethodPut + " /bots/{bot}/chat/turns/{turn}/work"
@@ -151,6 +152,7 @@ func TestServer_TheExemptRoutesAreTheOnlyOnesAnUnauthenticatedCallerReaches(t *t
 		"approval":     "00000000-0000-0000-0000-000000000002",
 		"turn":         "00000000-0000-0000-0000-000000000003",
 		"conversation": "00000000-0000-0000-0000-000000000004",
+		"run":          "00000000-0000-0000-0000-000000000005",
 	})
 	// The client assertion exchange refuses on its own form, carrying
 	// the assertion, rather than on a token.
@@ -191,7 +193,7 @@ func TestServer_TheExemptRoutesAreTheOnlyOnesAnUnauthenticatedCallerReaches(t *t
 
 	// So are the bot's chat, its reply (ADR-0360) and the conversations
 	// it has to forget (ADR-0413).
-	for _, route := range []string{botChatRoute, botChatReplyRoute, botChatForgetsRoute, botChatForgotRoute,
+	for _, route := range []string{botChatRoute, botChatReplyRoute, botChatForgetsRoute, botChatForgotRoute, botChatBeginRoute,
 		botChatWorkRoute, botChatWatchRoute} {
 		chat, ok := routes[route]
 		require.True(t, ok, "the exemption names no operation the specification declares")

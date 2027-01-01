@@ -78,9 +78,9 @@ func (s *botCowork) MemoryNode(_ context.Context, _, bot grn.GRN, id string) (do
 	return s.nodes[id], nil
 }
 
-func (s *botCowork) Blocks(_ context.Context, _ grn.GRN, _, reach string) (int, []document.Block, error) {
+func (s *botCowork) Blocks(_ context.Context, _ grn.GRN, id, reach string) (document.PageBlocks, error) {
 	s.reaches = append(s.reaches, reach)
-	return 1, nil, nil
+	return document.PageBlocks{Version: 1, Outside: s.nodes[id].Outside}, nil
 }
 
 func (s *botCowork) Versions(_ context.Context, _ grn.GRN, _, reach string) ([]document.NodeVersion, error) {
@@ -387,4 +387,27 @@ func mustGRN(t *testing.T, s string) grn.GRN {
 	g, err := grn.Parse(s)
 	require.NoError(t, err)
 	return g
+}
+
+// TestCoworkBot_ABotIsAskedAboutWithItsOwner holds that a personal bot
+// with its own credential does in Cowork nothing its owner may not: with
+// the owner refused, the bot holding the right is refused too, on a
+// page, in a list and where it would make one.
+func TestCoworkBot_ABotIsAskedAboutWithItsOwner(t *testing.T) {
+	f, _, _, token := newBotCoworkFixture(t)
+	f.pairs = true
+	rec := f.bearerDo(t, "POST", f.path("/cowork/pages"), `{"title":"Plan","kind":"page"}`, token)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	page := f.path("/cowork/pages/" + decodeBody[apigen.CoworkPage](t, rec).Id)
+	require.Equal(t, http.StatusOK, f.bearerDo(t, "GET", page, "", token).Code)
+
+	delete(f.allowed, permission{userGRNOf("member-sub"), org.ActionDocumentWrite})
+	assert.Equal(t, http.StatusForbidden, f.bearerDo(t, "PATCH", page+"/properties", `{"version":1,"properties":{}}`, token).Code, "a change")
+	assert.Equal(t, http.StatusForbidden,
+		f.bearerDo(t, "POST", f.path("/cowork/pages"), `{"title":"More","kind":"page"}`, token).Code, "a new page")
+
+	delete(f.allowed, permission{userGRNOf("member-sub"), org.ActionDocumentRead})
+	// A page one may not read is told as not there or as forbidden.
+	assert.Contains(t, []int{http.StatusForbidden, http.StatusNotFound}, f.bearerDo(t, "GET", page, "", token).Code, "a read")
+	assert.Equal(t, http.StatusForbidden, f.bearerDo(t, "GET", f.path("/cowork/pages"), "", token).Code, "a list")
 }

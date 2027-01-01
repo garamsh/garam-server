@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"net/http"
 	"slices"
@@ -14,6 +15,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
+	"github.com/garamsh/garam-server/platform/internal/task"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -51,8 +53,13 @@ type pageFacts struct {
 // never says less than a change of the page would be let do. The
 // answers are asked in batches. A page the caller may no longer read
 // has no role to answer and is not in the map: its access may be
-// withdrawn between the question that listed it and this one.
+// withdrawn between the question that listed it and this one. Nor is one
+// a run of a bot is not given for its mark ([asGiven]).
 func (s *Server) accessOf(r *http.Request, c *caller, nodes []document.Node) (map[string]pageFacts, error) {
+	nodes, err := asGiven(s, r, nodes, markedNode)
+	if err != nil {
+		return nil, err
+	}
 	out := make(map[string]pageFacts, len(nodes))
 	if len(nodes) == 0 {
 		return out, nil
@@ -159,7 +166,7 @@ func (s *Server) mayList(r *http.Request, c *caller) document.Visible {
 			return docOf(c.org, n.ID)
 		})
 		if err != nil || c.user.Errand == nil {
-			return shown, err
+			return notMarked(r, shown), err
 		}
 		return s.ofErrand(r.WithContext(ctx), c, shown)
 	}
@@ -258,7 +265,7 @@ func pageToAPI(n document.Node, a pageFacts, withBody bool) apigen.CoworkPage {
 		Id: n.ID, Parent: optional(n.Parent), Position: n.Position, Title: n.Title, Kind: apigen.CoworkPageKind(n.Kind),
 		Properties: propertyValues(document.Shown(a.parent, n.Sheet, n.Properties)), Sheet: sheetToAPI(n.SheetOf()), Access: a.access, TrashedAt: n.TrashedAt,
 		Author: n.Author, Editor: n.Editor, Version: n.Version, Size: n.Size, CreatedAt: n.CreatedAt, ChangedAt: n.ChangedAt,
-		CommentsState: commentsStateToAPI(a.said),
+		CommentsState: commentsStateToAPI(a.said), Outside: &n.Outside,
 	}
 	if n.Reserved != "" {
 		r := apigen.CoworkPageReserved(n.Reserved)
@@ -499,6 +506,10 @@ func (s *Server) CreateCoworkPage(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
+	if err := s.namedDraft(r, c.org, &d); err != nil {
+		writeError(w, err)
+		return
+	}
 	ctx, raised := s.recording(r.Context())
 	n, err := s.createPage(ctx, r, c, d)
 	if err != nil {
@@ -528,7 +539,16 @@ func (s *Server) createPage(ctx context.Context, r *http.Request, c *caller, d d
 // writePage answers a page with its body and the caller's access, or
 // what was sent of it to a caller who is told no more.
 func (s *Server) writePage(w http.ResponseWriter, r *http.Request, c *caller, status int, n document.Node, x said) {
-	if !tells(c.user) {
+	if err := s.markLoaded(r, c.user, n.Outside); err != nil {
+		writeError(w, err)
+		return
+	}
+	told, err := s.tellsOf(r, c.user, n.Outside)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if !told {
 		writeJSON(w, status, x.page(n))
 		return
 	}
@@ -551,6 +571,9 @@ func (s *Server) GetCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug a
 		return
 	}
 	n, err := s.cowork.Node(r.Context(), c.org, id)
+	if err == nil {
+		err = s.givenOne(r, n.Outside)
+	}
 	if err != nil {
 		writeError(w, err)
 		return
@@ -575,7 +598,10 @@ func (s *Server) ChangeCoworkPage(w http.ResponseWriter, r *http.Request, orgSlu
 		return
 	}
 	sent := said{title: body.Title, body: body.Body}
-	body.Body = asWritten(c.user, body.Body)
+	if body.Body, err = s.namedText(r, c.org, asWritten(c.user, body.Body)); err != nil {
+		writeError(w, err)
+		return
+	}
 	n, err := s.cowork.ChangeNode(r.Context(), c.org, c.user.GRN.String(), id, pageChangeFromAPI(body))
 	if err != nil {
 		writeError(w, err)
@@ -1085,13 +1111,33 @@ func (s *Server) ListMyAssignedCoworkPages(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	me := c.user.GRN.String()
-	found, err := document.Find(r.Context(), s.cowork, c.org, s.visible(r, c),
-		func(n document.Node) bool { return document.Names(n, me) }, document.MaxScan)
+	assigned, err := s.assignedPages(r, c, me)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	s.writeAgenda(w, r, c, document.Assigned(found, me), params.PageSize, params.PageToken)
+	s.writeAgenda(w, r, c, assigned, params.PageSize, params.PageToken)
+}
+
+// assignedPages answers the pages assigned to me that are not done,
+// none where the organization's tasks are moved: a page that was a task
+// is a task from then on, and its values change nothing (garam-server
+// ADR-0467 decision 17).
+func (s *Server) assignedPages(r *http.Request, c *caller, me string) ([]document.AgendaEntry, error) {
+	if s.tasks != nil {
+		switch err := s.tasks.Open(r.Context(), c.org); {
+		case err == nil:
+			return nil, nil
+		case !errors.Is(err, task.ErrNotFound):
+			return nil, err
+		}
+	}
+	found, err := document.Find(r.Context(), s.cowork, c.org, s.visible(r, c),
+		func(n document.Node) bool { return document.Names(n, me) }, document.MaxScan)
+	if err != nil {
+		return nil, err
+	}
+	return document.Assigned(found, me), nil
 }
 
 // ListMyScheduledCoworkPages answers the pages the caller is named on
@@ -1151,7 +1197,12 @@ func (s *Server) RecordCoworkPageRun(w http.ResponseWriter, r *http.Request, org
 		writeError(w, err)
 		return
 	}
-	if !tells(held) {
+	told, err := s.tellsOf(r, held, n.Outside)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if !told {
 		writeJSON(w, http.StatusOK, said{}.page(n))
 		return
 	}

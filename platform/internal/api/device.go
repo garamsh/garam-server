@@ -165,12 +165,18 @@ func (s *Server) refreshSession(w http.ResponseWriter, r *http.Request, refresh 
 	writeSessionToken(w, tokens)
 }
 
+var errApprovalOutsideBrowser = errorx.New(errorx.KindPermissionDenied, "a device sign-in is approved in a browser")
+
 // DecideDeviceCode approves or denies a device sign-in as the
-// signed-in user.
+// signed-in user, from their browser session alone.
 func (s *Server) DecideDeviceCode(w http.ResponseWriter, r *http.Request) {
 	current, err := s.currentSession(r)
 	if err != nil {
 		writeError(w, err)
+		return
+	}
+	if current.session.Kind != authn.SessionBrowser {
+		writeError(w, errApprovalOutsideBrowser)
 		return
 	}
 	var body apigen.DeviceDecision

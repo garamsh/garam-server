@@ -105,13 +105,20 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
             .as_ref()
             .ok_or(ServiceError::AuditUnavailable)?;
         let org = org_of(&request.org)?;
-        let writer = request.writer.as_ref().ok_or(ServiceError::NoWriter)?;
+        let parties = self
+            .readers(
+                &org,
+                request.writer.as_ref(),
+                request.actor.as_ref(),
+                &request.askers,
+            )
+            .await?;
         if request.actions.is_empty() || request.actions.len() > MAX_ACTIONS {
             return Err(ServiceError::Malformed(format!(
                 "a test asks 1 to {MAX_ACTIONS} actions"
             )));
         }
-        // With a draft the writer holds what saving it asks, and with
+        // With a draft the parties hold what saving it asks, and with
         // none what saving a new guardrail asks.
         let tried: Option<Compiled<'_>> = match &request.draft {
             Some(draft) => {
@@ -120,7 +127,7 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
                     text: &draft.text,
                     policy: &draft.policy,
                 };
-                match self.drafted(store, &org, writer, draft).await? {
+                match self.drafted(store, &org, &parties, draft).await? {
                     Drafted::Refused(problems) => {
                         return Ok(proto::TestPermissionsResponse {
                             problems,
@@ -132,7 +139,7 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
             }
             None => {
                 let right = action_for(BodyKind::Guardrail, Step::Create);
-                self.holds(&org, writer, right).await?;
+                self.holds(&org, &parties, right).await?;
                 None
             }
         };
@@ -144,9 +151,9 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
             .resource
             .as_ref()
             .ok_or(ServiceError::Missing("resource"))?;
-        self.triable(&org, writer, subject, resource).await?;
+        self.triable(&org, &parties, subject, resource).await?;
         if let Some(tried) = &tried {
-            self.all_readable(store, &org, writer, tried).await?;
+            self.all_readable(store, &org, &parties, tried).await?;
         }
         if subject.r#type == USER
             && request
@@ -187,6 +194,7 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
                     probe: true,
                     without_permits: false,
                     actor: None,
+                    asked_before: "",
                 };
                 let own = self.pose(&self.entities, principal, question).await?;
                 let for_owner = match &owner {
@@ -255,7 +263,7 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
                     .trial(&audit::Trial {
                         org: org.as_str(),
                         service: &service,
-                        asker: &writer.id,
+                        asker: parties.doer(),
                         subject,
                         actor,
                         action: &answer.action,
@@ -269,12 +277,9 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
             }
         }
 
-        // The policies are told to a writer who may read them.
+        // The policies are told to parties who may all read them.
         let read = "iam:policy.read";
-        let names: Option<HashMap<String, String>> = if self
-            .allowed(None, &org, writer, read, &self.policies)
-            .await?
-        {
+        let names: Option<HashMap<String, String>> = if self.all_hold(&org, &parties, read).await? {
             let asked_of: HashSet<&String> = answers
                 .iter()
                 .filter_map(|answer| answer.own.as_ref())

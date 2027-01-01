@@ -4,12 +4,13 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
 	"github.com/garamsh/garam-server/platform/internal/app"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
+	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/signer"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -29,10 +30,10 @@ var ErrDelegationRefused = errorx.New(errorx.KindUnauthenticated, "identity: the
 var ErrInsufficientScope = errorx.NewWithCode(errorx.KindPermissionDenied, "insufficient_scope",
 	"identity: the token's scope does not name the action this route needs", nil)
 
-// RequireScope answers [ErrInsufficientScope] where scope does not name
-// action, and nil where it does.
+// RequireScope answers [ErrInsufficientScope] where scope does not
+// cover action ([org.Holds]), and nil where it does.
 func RequireScope(scope []string, action string) error {
-	if slices.Contains(scope, action) {
+	if org.Holds(scope, action) {
 		return nil
 	}
 	return ErrInsufficientScope
@@ -93,6 +94,11 @@ type Accepted struct {
 	// run, both empty for any other token.
 	Errand string
 	Run    int
+	// BotRun is the ID of the run of an organization's bot the token is
+	// for, and Standing that run as it was read at this request; empty
+	// where the token names none (ADR-0475 decision 3).
+	BotRun   string
+	Standing botrun.Standing
 }
 
 // AcceptDelegation answers the bot's token a request to a route of
@@ -113,20 +119,40 @@ type Accepted struct {
 // were read answers them beside the error, so the refusal can be
 // recorded under the bot it was for.
 //
+// A token of an organization's bot that names a run is held to it: once
+// the run is over it is [botrun.ErrOver]. One that names none is
+// [botrun.ErrNone] from a place that names its runs.
+//
 // A token for an errand is refused: it is taken by the routes an errand
 // has, which ask [Issuer.AcceptErrandOrDelegation].
 func (i *Issuer) AcceptDelegation(ctx context.Context, r *http.Request, served, token string) (Accepted, error) {
-	return i.accept(ctx, r, served, token, false)
+	return i.accept(ctx, r, served, token, takes{})
+}
+
+// AcceptBotProcess is [Issuer.AcceptDelegation] for the routes by which
+// a cluster bot's process polls, reports and replies, and those a
+// desktop's hub asks while the bot is at no work. Either asks for its
+// token before there is a run, so one that names none is accepted there
+// from any place.
+func (i *Issuer) AcceptBotProcess(ctx context.Context, r *http.Request, served, token string) (Accepted, error) {
+	return i.accept(ctx, r, served, token, takes{noRun: true})
 }
 
 // AcceptErrandOrDelegation is [Issuer.AcceptDelegation] that answers an
 // errand's token too. That the errand stands and the route is one of
 // its own is the caller's to ask.
 func (i *Issuer) AcceptErrandOrDelegation(ctx context.Context, r *http.Request, served, token string) (Accepted, error) {
-	return i.accept(ctx, r, served, token, true)
+	return i.accept(ctx, r, served, token, takes{errand: true})
 }
 
-func (i *Issuer) accept(ctx context.Context, r *http.Request, served, token string, errands bool) (Accepted, error) {
+// takes is what a route takes beside a bot's token for a run.
+type takes struct {
+	errand bool
+	// noRun is a token without a run from a place that names its runs.
+	noRun bool
+}
+
+func (i *Issuer) accept(ctx context.Context, r *http.Request, served, token string, also takes) (Accepted, error) {
 	if i.proofs == nil || i.botOwners == nil {
 		return Accepted{}, errorx.New(errorx.KindUnavailable, "identity: no bot token is accepted here")
 	}
@@ -138,11 +164,11 @@ func (i *Issuer) accept(ctx context.Context, r *http.Request, served, token stri
 	if err != nil {
 		return Accepted{}, err
 	}
-	_, accepted, err := i.acceptBound(ctx, token, checked.KeyThumbprint, i.issuer)
+	_, accepted, err := i.acceptBound(ctx, token, checked.KeyThumbprint, i.issuer, also.noRun)
 	if err != nil {
 		return accepted, err
 	}
-	if accepted.Errand != "" && !errands {
+	if accepted.Errand != "" && !also.errand {
 		return accepted, ErrInsufficientScope
 	}
 	if err := checked.Spend(ctx); err != nil {
@@ -152,8 +178,9 @@ func (i *Issuer) accept(ctx context.Context, r *http.Request, served, token stri
 }
 
 // acceptBound reads token as a bot's token for audience, bound to the
-// key proofKey is the thumbprint of, and reads the three switches.
-func (i *Issuer) acceptBound(ctx context.Context, token, proofKey, audience string) (signer.Claims, Accepted, error) {
+// key proofKey is the thumbprint of, and reads the three switches and its
+// run. noRun takes one without a run from any place.
+func (i *Issuer) acceptBound(ctx context.Context, token, proofKey, audience string, noRun bool) (signer.Claims, Accepted, error) {
 	claims, err := i.verify(token, i.now(), proofKey)
 	if err != nil || claims.Issuer != i.issuer || claims.Audience != audience || claims.Actor == "" {
 		return signer.Claims{}, Accepted{}, ErrDelegationRefused
@@ -168,8 +195,15 @@ func (i *Issuer) acceptBound(ctx context.Context, token, proofKey, audience stri
 	}
 	accepted := Accepted{Owner: owner, Bot: bot, ClientID: claims.ClientID, SessionID: claims.SessionID,
 		Scope: strings.Fields(claims.Scope), KeyThumbprint: proofKey, IssuedAt: claims.IssuedAt.UTC(),
-		Errand: claims.Errand, Run: claims.Run}
+		Errand: claims.Errand, Run: claims.Run, BotRun: claims.BotRun}
 	if err := i.readSwitches(ctx, owner, bot, claims.ClientID, claims.SessionID); err != nil {
+		return signer.Claims{}, accepted, err
+	}
+	accepted.Standing, err = i.readRun(ctx, accepted)
+	if err != nil && !(noRun && errors.Is(err, botrun.ErrNone)) {
+		return signer.Claims{}, accepted, err
+	}
+	if err := i.askedOf(ctx, accepted); err != nil {
 		return signer.Claims{}, accepted, err
 	}
 	return claims, accepted, nil
@@ -182,18 +216,22 @@ func (i *Issuer) acceptBound(ctx context.Context, token, proofKey, audience stri
 const withdrawalAllowance = 5 * time.Second
 
 // StillAccepted reads again the three switches a delegated token was
-// accepted under: the bot is on and its owner still the owner, the
+// accepted under, and its run: the bot is on and its owner still the owner, the
 // registrant not suspended, and the device and session that asked still
 // standing, with the key the device proved itself by. A request held
 // open past its acceptance, a stream, asks it each time it would
 // otherwise go on, as the proof that opened it is spent and cannot be
 // asked again. It does not read the token's expiry. A refusal is
-// [ErrDelegationRefused].
+// [ErrDelegationRefused], or [botrun.ErrOver] or [botrun.ErrNone] of its
+// run.
 func (i *Issuer) StillAccepted(ctx context.Context, a Accepted) error {
 	if i.botOwners == nil {
 		return errorx.New(errorx.KindUnavailable, "identity: no bot token is accepted here")
 	}
 	if err := i.readSwitches(ctx, a.Owner, a.Bot, a.ClientID, a.SessionID); err != nil {
+		return err
+	}
+	if _, err := i.readRun(ctx, a); err != nil {
 		return err
 	}
 	return i.readDeviceKey(ctx, a)

@@ -36,9 +36,9 @@ WHERE s.org_grn = @org_grn AND s.bot_grn IS NULL AND NOT s.provisional
 
 -- name: ListDeclaredBots :many
 -- The bots declared on the organization's clusters, each with the role
--- its declaration gives it. They are named by their identifiers, which
--- a declaration is stored under.
-SELECT p.grn, p.name, coalesce(d.object #>> '{spec,persona,role}', '')::text AS role,
+-- its declaration gives, or the declaration where it is sealed. They are
+-- named by their identifiers, which a declaration is stored under.
+SELECT p.grn, p.name, d.id, d.instance_grn, coalesce(d.object #>> '{spec,persona,role}', '')::text AS role, d.object_sealed, d.key_version,
        coalesce(i.about, '')::text AS intro,
        EXISTS (SELECT 1 FROM bot_switch_offs s WHERE s.bot_grn = p.grn)::boolean AS stopped, l.look
 FROM placed_bots p JOIN bot_declarations d ON d.instance_grn = p.instance_grn AND d.id = p.id
@@ -112,3 +112,12 @@ ON CONFLICT (org_grn, entry_grn) DO UPDATE SET
 
 -- name: DeleteIntro :exec
 DELETE FROM contact_intros WHERE org_grn = @org_grn AND entry_grn = @entry_grn;
+
+-- What an organization's own file has of these tables, a page at a time:
+-- each row as the JSON it is there. Programs read these names
+-- (orgexport.FormatVersion).
+-- name: ExportIntros :many
+SELECT i.entry_grn AS key, json_build_object('of', i.entry_grn, 'about', i.about, 'writtenBy', i.written_by, 'writtenAt', i.written_at) AS value
+FROM contact_intros i
+WHERE i.org_grn = @org_grn AND i.entry_grn > @after::text
+ORDER BY i.entry_grn LIMIT @most;

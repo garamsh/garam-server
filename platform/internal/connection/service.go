@@ -16,6 +16,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/garamsh/garam-server/platform/internal/operator"
+	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
@@ -36,6 +37,14 @@ type Config struct {
 	Sealer Sealer
 	// HTTPClient calls the providers; nil is one with no other setting.
 	HTTPClient *http.Client
+	// Caller reaches the services garam calls itself; nil answers their
+	// tools and calls ErrNotConfigured.
+	Caller Caller
+	// Slack reaches Slack for garam's own app, and is nil as Caller is.
+	Slack Poster
+	// CallsPerMinute bounds one bot's calls of one connection; zero is
+	// DefaultCallsPerMinute.
+	CallsPerMinute int
 	// Logger records a provider's refusal or failure, never a token;
 	// nil logs nothing.
 	Logger *slog.Logger
@@ -62,12 +71,16 @@ type Service struct {
 	// issueLimit counts each record's issuances.
 	issueLimit *operator.Limiter
 	switches   Switches
+	caller     Caller
+	slack      Poster
+	// callLimit counts each bot's calls of each connection.
+	callLimit *operator.Limiter
 }
 
 // NewService makes a Service over store.
 func NewService(store Store, cfg Config) *Service {
 	s := &Service{store: store, sealer: cfg.Sealer, providers: map[string]Provider{},
-		switches: cfg.Switches, redirect: cfg.Providers.RedirectURL, oauth: oauth{hc: cfg.HTTPClient}, logger: cfg.Logger, now: cfg.Now}
+		switches: cfg.Switches, caller: cfg.Caller, slack: cfg.Slack, redirect: cfg.Providers.RedirectURL, oauth: oauth{hc: cfg.HTTPClient}, logger: cfg.Logger, now: cfg.Now}
 	if s.oauth.hc == nil {
 		s.oauth.hc = &http.Client{}
 	}
@@ -79,6 +92,11 @@ func NewService(store Store, cfg Config) *Service {
 	}
 	s.issueLimit = operator.NewLimiter(operator.LimiterConfig{Limit: IssuesPerCluster,
 		Window: operator.ExchangeWindow, MaxKeys: operator.TrackedClients, Now: s.now})
+	if cfg.CallsPerMinute == 0 {
+		cfg.CallsPerMinute = DefaultCallsPerMinute
+	}
+	s.callLimit = operator.NewLimiter(operator.LimiterConfig{Limit: cfg.CallsPerMinute,
+		Window: time.Minute, MaxKeys: operator.TrackedClients, Now: s.now})
 	for _, p := range cfg.Providers.List {
 		s.providers[p.ID] = p
 		s.ordered = append(s.ordered, p)
@@ -99,6 +117,24 @@ type Token struct {
 
 // Providers answers the apps the deployment offers, by id.
 func (s *Service) Providers() []Provider { return s.ordered }
+
+// Provider answers the provider named id, and the zero Provider for one
+// the deployment names no longer.
+func (s *Service) Provider(id string) Provider { return s.providers[id] }
+
+// SlackApp answers garam's own Slack app, and where Slack sends a member
+// back to who links their account, or false where the deployment has none.
+func (s *Service) SlackApp() (app Provider, linkURL string, ok bool) {
+	for _, p := range s.ordered {
+		if p.SlackApp != nil {
+			return p, Providers{RedirectURL: s.redirect}.SlackLinkURL(), true
+		}
+	}
+	return Provider{}, "", false
+}
+
+// OfSlackApp reports whether the provider is garam's own Slack app.
+func (s *Service) OfSlackApp(provider string) bool { return s.providers[provider].SlackApp != nil }
 
 func (s *Service) configured() error {
 	if s.sealer == nil {
@@ -121,7 +157,7 @@ func (s *Service) Start(ctx context.Context, org, user grn.GRN, name, providerID
 	if !ok {
 		return "", ErrProvider
 	}
-	if !validScopes(scopes) {
+	if !validScopes(scopes) || p.SlackApp != nil && len(scopes) > 0 {
 		return "", ErrScopes
 	}
 	if len(scopes) == 0 {
@@ -133,6 +169,11 @@ func (s *Service) Start(ctx context.Context, org, user grn.GRN, name, providerID
 		return "", ErrProviderMismatch
 	case err != nil && !errors.Is(err, ErrNotFound):
 		return "", err
+	}
+	if p.SlackApp != nil {
+		if err := s.alone(ctx, org, name, p); err != nil {
+			return "", err
+		}
 	}
 	c := client{id: p.ClientID, secret: p.ClientSecret}
 	registered := p.ClientID == ""
@@ -163,6 +204,18 @@ func (s *Service) Start(ctx context.Context, org, user grn.GRN, name, providerID
 	return authorizationURL(p, c, s.redirect, state, verifier, scopes)
 }
 
+// alone refuses name where the organization has p by another name.
+func (s *Service) alone(ctx context.Context, org grn.GRN, name string, p Provider) error {
+	held, err := s.store.List(ctx, org)
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(held, func(c Record) bool { return c.Provider == p.ID && c.Name != name }) {
+		return ErrSlackConnected
+	}
+	return nil
+}
+
 // Take spends the live flow state names that user started, answering
 // it so its organization can be authorized before Finish.
 func (s *Service) Take(ctx context.Context, user grn.GRN, state string) (Flow, error) {
@@ -172,17 +225,28 @@ func (s *Service) Take(ctx context.Context, user grn.GRN, state string) (Flow, e
 	return s.store.TakeFlow(ctx, stateHash(state), user)
 }
 
-// Finish exchanges the provider's code for f's tokens, seals them and
-// keeps the connection as connected by f's user.
-func (s *Service) Finish(ctx context.Context, f Flow, state, code string) (Record, error) {
+// Exchanged is what a provider answered for a flow, which Keep keeps.
+type Exchanged struct {
+	flow     Flow
+	provider Provider
+	client   client
+	tokens   tokens
+}
+
+// Exchange exchanges the provider's code for f's tokens. A code is good
+// for one exchange. iss is what the redirect carried, empty for none.
+func (s *Service) Exchange(ctx context.Context, f Flow, state, code, iss string) (Exchanged, error) {
 	p, ok := s.providers[f.Provider]
 	if !ok {
-		return Record{}, ErrProvider
+		return Exchanged{}, ErrProvider
+	}
+	if !issuedBy(p, iss) {
+		return Exchanged{}, ErrProviderRefused
 	}
 	hash := stateHash(state)
 	verifier, err := s.sealer.Open(ctx, flowBinding(hash, sealedVerifier), f.Verifier)
 	if err != nil {
-		return Record{}, errorx.Wrap(err, "open a connecting flow", errorx.KindInternal)
+		return Exchanged{}, errorx.Wrap(err, "open a connecting flow", errorx.KindInternal)
 	}
 	c := client{id: p.ClientID, secret: p.ClientSecret}
 	if f.ClientID != "" {
@@ -190,7 +254,7 @@ func (s *Service) Finish(ctx context.Context, f Flow, state, code string) (Recor
 		if f.ClientSecret != nil {
 			secret, err := s.sealer.Open(ctx, flowBinding(hash, sealedSecret), f.ClientSecret)
 			if err != nil {
-				return Record{}, errorx.Wrap(err, "open a connecting flow", errorx.KindInternal)
+				return Exchanged{}, errorx.Wrap(err, "open a connecting flow", errorx.KindInternal)
 			}
 			c.secret = string(secret)
 		}
@@ -199,15 +263,19 @@ func (s *Service) Finish(ctx context.Context, f Flow, state, code string) (Recor
 	if err != nil {
 		s.logger.WarnContext(ctx, "app connection code exchange failed", slog.String("org", f.Org.String()),
 			slog.String("connection", f.Name), slog.String("provider", p.ID), slog.String("reason", reasonOf(err)))
-		return Record{}, err
+		return Exchanged{}, err
 	}
-	scopes := f.Scopes
-	if t.Scope != "" {
-		scopes = strings.Fields(t.Scope)
-	}
-	r := Record{Org: f.Org, Name: f.Name, Provider: p.ID, Scopes: scopes, ConnectedBy: f.User.String(),
-		ConnectedAt: s.now(), Status: StatusConnected}
+	return Exchanged{flow: f, provider: p, client: c, tokens: t}, nil
+}
+
+// Keep seals the tokens of an exchange and keeps the connection as
+// connected by its flow's user. told are written with it where it
+// reaches more than the one it replaces did.
+func (s *Service) Keep(ctx context.Context, e Exchanged, told ...Told) (Record, error) {
+	f, p, c, t := e.flow, e.provider, e.client, e.tokens
+	r := s.made(e)
 	sealed := Sealed{ClientID: f.ClientID}
+	var err error
 	if err := s.sealTokens(ctx, f.Org, f.Name, t, &sealed); err != nil {
 		return Record{}, err
 	}
@@ -216,13 +284,73 @@ func (s *Service) Finish(ctx context.Context, f Flow, state, code string) (Recor
 			return Record{}, errorx.Wrap(err, "seal a connection", errorx.KindInternal)
 		}
 	}
-	if _, err := s.store.Connect(ctx, r, sealed); err != nil {
-		if errors.Is(err, pgxerr.ErrOrgDeleting) || errors.Is(err, user.ErrAccountClosing) {
+	if _, err := s.store.Connect(ctx, r, sealed, told...); err != nil {
+		if closing(err) {
 			s.giveBack(ctx, p, c, r, t)
 		}
 		return Record{}, err
 	}
 	return r, nil
+}
+
+// Stands asks Slack whether the token of kept is good still, and ends kept
+// where it is not. The app may have been removed, or the token revoked with
+// another connection's, between the exchange and the keeping of it, and the
+// event that says so came before there was a connection to end. It asks no
+// other provider. Where Slack does not answer, kept stands.
+func (s *Service) Stands(ctx context.Context, e Exchanged, kept Record) error {
+	if e.provider.SlackApp == nil {
+		return nil
+	}
+	ended, err := s.oauth.slackTokenEnded(ctx, e.provider, e.tokens.AccessToken)
+	if err != nil {
+		s.logger.WarnContext(ctx, "a new Slack connection was not asked about", slog.String("org", kept.Org.String()),
+			slog.String("connection", kept.Name), slog.String("error", err.Error()))
+		return nil
+	}
+	if !ended {
+		return nil
+	}
+	if err := s.store.EndInstallation(orgchange.ByGaram(context.WithoutCancel(ctx)), kept); err != nil {
+		return err
+	}
+	return ErrProviderRefused
+}
+
+// made is the record e's tokens are kept as.
+func (s *Service) made(e Exchanged) Record {
+	f, p, t := e.flow, e.provider, e.tokens
+	scopes := f.Scopes
+	if t.Scope != "" {
+		scopes = strings.Fields(t.Scope)
+	}
+	return Record{Org: f.Org, Name: f.Name, Provider: p.ID, Scopes: scopes, ConnectedBy: f.User.String(),
+		ConnectedAt: s.now(), Status: StatusConnected, Account: t.account, Called: p.Called(), Workspace: t.workspace}
+}
+
+// ReachedBots are the bots that have the connection e is to replace,
+// where what e holds reaches more: those whose configurers are told. It
+// is none for a connection that is new or reaches no further.
+func (s *Service) ReachedBots(ctx context.Context, e Exchanged) ([]grn.GRN, error) {
+	org, name := e.flow.Org, e.flow.Name
+	held, _, err := s.store.Get(ctx, org, name)
+	if errorx.IsKind(err, errorx.KindNotFound) {
+		return nil, nil
+	}
+	if err != nil || !ReachesMore(held, s.made(e)) {
+		return nil, err
+	}
+	given, err := s.store.GivenBots(ctx, org)
+	if err != nil {
+		return nil, err
+	}
+	var bots []grn.GRN
+	for _, g := range given[name] {
+		if Allows(held, g.Bot) {
+			bots = append(bots, g.Bot)
+		}
+	}
+	return bots, nil
 }
 
 // giveBack asks p to revoke the tokens of a connection refused because
@@ -240,8 +368,52 @@ func (s *Service) giveBack(ctx context.Context, p Provider, c client, r Record, 
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), revocationWithin)
 	defer cancel()
-	if err := s.oauth.revoke(ctx, p, c, token, hint); err != nil {
+	if err := s.ending(ctx, p, r, func(ctx context.Context) error { return s.oauth.revoke(ctx, p, c, token, hint) }); err != nil {
 		s.revocationFailed(ctx, p, r, err)
+	}
+}
+
+// ending runs revoke for r, which nothing keeps. A workspace has one
+// installation of garam's Slack app, so a token of it is revoked only
+// where no connection is of that workspace (ADR-0478 decision 1).
+func (s *Service) ending(ctx context.Context, p Provider, r Record, revoke func(ctx context.Context) error) error {
+	switch {
+	case p.SlackApp == nil:
+		return revoke(ctx)
+	case r.Workspace == nil:
+		return nil
+	}
+	return s.store.WhileUnbound(ctx, r.Workspace.ID, revoke)
+}
+
+// closing is whether a connection was refused since its organization, or
+// the account that made it, is being deleted.
+func closing(err error) bool {
+	return errors.Is(err, pgxerr.ErrOrgDeleting) || errors.Is(err, user.ErrAccountClosing)
+}
+
+// Discard asks the provider to revoke the tokens of an exchange that was
+// refused for why and that nobody keeps. Keep did it already for one
+// that is closing. Where the organization has a connection with the
+// provider, it asks nothing: the revocation may end that one too. A
+// failure is logged.
+func (s *Service) Discard(ctx context.Context, e Exchanged, why error) {
+	if closing(why) {
+		return
+	}
+	ctx = context.WithoutCancel(ctx)
+	r := Record{Org: e.flow.Org, Name: e.flow.Name, Provider: e.provider.ID, Workspace: e.tokens.workspace}
+	if e.provider.SlackApp != nil {
+		s.giveBack(ctx, e.provider, e.client, r, e.tokens)
+		return
+	}
+	held, err := s.store.List(ctx, r.Org)
+	if err != nil {
+		s.revocationFailed(ctx, e.provider, r, err)
+		return
+	}
+	if !slices.ContainsFunc(held, func(c Record) bool { return c.Provider == r.Provider }) {
+		s.giveBack(ctx, e.provider, e.client, r, e.tokens)
 	}
 }
 
@@ -250,16 +422,21 @@ func (s *Service) List(ctx context.Context, org grn.GRN) ([]Record, error) {
 	return s.store.List(ctx, org)
 }
 
-// Disconnect removes the connection, asking its provider first to
-// revoke the refresh token where it names a revocation endpoint. A
-// revocation that fails does not keep the connection.
+// Disconnect removes the connection, and then asks its provider to
+// revoke the refresh token where it names a revocation endpoint: one
+// whose removal is refused goes on working. A revocation that fails is
+// logged.
 func (s *Service) Disconnect(ctx context.Context, org grn.GRN, name string, actor grn.GRN) error {
-	r, sealed, err := s.store.Get(ctx, org, name)
+	taken, err := s.store.Delete(ctx, org, name, actor)
 	if err != nil {
 		return err
 	}
-	s.askRevocation(ctx, r, sealed)
-	return s.store.Delete(ctx, org, name, actor)
+	// Nothing else knows the token any more, so whoever asked and left
+	// does not end this.
+	asking, cancel := context.WithTimeout(context.WithoutCancel(ctx), revocationWithin)
+	defer cancel()
+	s.askRevocation(asking, taken.Record, taken.Sealed)
+	return nil
 }
 
 // Revocations nobody waits long for: how many are asked at once,
@@ -281,13 +458,7 @@ func (s *Service) DisconnectAll(ctx context.Context, org, actor grn.GRN) error {
 	all.SetLimit(revocationsAtOnce)
 	for _, c := range held {
 		all.Go(func() error {
-			r, sealed, err := s.store.Get(ctx, org, c.Name)
-			if err == nil {
-				asking, cancel := context.WithTimeout(ctx, revocationWithin)
-				s.askRevocation(asking, r, sealed)
-				cancel()
-				err = s.store.Delete(ctx, org, c.Name, actor)
-			}
+			err := s.Disconnect(ctx, org, c.Name, actor)
 			if errors.Is(err, ErrNotFound) {
 				return nil
 			}
@@ -320,7 +491,7 @@ func (s *Service) askRevocation(ctx context.Context, r Record, sealed Sealed) {
 	if !ok || p.Revocation == "" || s.sealer == nil {
 		return
 	}
-	if err := s.revoke(ctx, p, r, sealed); err != nil {
+	if err := s.ending(ctx, p, r, func(ctx context.Context) error { return s.revoke(ctx, p, r, sealed) }); err != nil {
 		s.revocationFailed(ctx, p, r, err)
 	}
 }
@@ -379,16 +550,53 @@ func (s *Service) SetAllowList(ctx context.Context, org grn.GRN, name string, li
 // the issuing call has decided from the caller's credential that bot
 // is the one asking: ErrNotFound where the organization holds no such
 // connection, ErrNotAllowed where its allow list does not name bot,
-// and as AccessToken otherwise.
+// and as AccessToken otherwise. ErrNotAllowed too where bot was not
+// given the connection.
 func (s *Service) AccessTokenFor(ctx context.Context, org grn.GRN, name string, bot grn.GRN) (Token, error) {
 	r, _, err := s.store.Get(ctx, org, name)
 	if err != nil {
 		return Token{}, err
 	}
+	// The token garam uses itself leaves it for that service alone,
+	// whatever the allow list says.
+	// The row says so too, for this process's file may be an older one.
+	if p, ok := s.providers[r.Provider]; r.Called || ok && p.Called() {
+		return Token{}, ErrNotAllowed
+	}
 	if !Allows(r, bot) {
 		return Token{}, ErrNotAllowed
 	}
-	return s.AccessToken(ctx, org, name)
+	// The list says the bot may have it, and this row that it does.
+	given, err := s.store.Given(ctx, org, name, bot)
+	if err != nil {
+		return Token{}, err
+	}
+	if !given {
+		return Token{}, ErrNotAllowed
+	}
+	off, err := s.switchedOff(ctx, org, bot)
+	if err != nil {
+		return Token{}, err
+	}
+	if off {
+		return Token{}, ErrNotAllowed
+	}
+	return s.tokenFor(ctx, r, "")
+}
+
+// switchedOff reports whether bot is switched off (ADR-0368), and is
+// ErrNotConfigured where nothing reads the switches.
+func (s *Service) switchedOff(ctx context.Context, org, bot grn.GRN) (bool, error) {
+	if s.switches == nil {
+		return false, ErrNotConfigured
+	}
+	return s.switches.SwitchedOff(ctx, org, bot)
+}
+
+// SameServiceAs are the providers that are the service of provider by
+// another way.
+func (s *Service) SameServiceAs(provider string) []string {
+	return s.sameServiceAs(provider)
 }
 
 // Allows reports whether r's allow list lets bot use it.
@@ -408,15 +616,37 @@ func (s *Service) AccessToken(ctx context.Context, org grn.GRN, name string) (To
 	if err := s.configured(); err != nil {
 		return Token{}, err
 	}
-	r, sealed, err := s.store.Get(ctx, org, name)
+	r, _, err := s.store.Get(ctx, org, name)
 	if err != nil {
 		return Token{}, err
 	}
-	if r.Status == StatusConnected && s.fresh(sealed) {
+	return s.tokenFor(ctx, r, "")
+}
+
+// tokenFor answers the access token of the connecting decided, on which
+// the caller chose where the token goes: ErrNotFound where the name is
+// another provider's by now or was connected again. With refused, the
+// token a service refused, it answers one newer than that, renewed
+// where refused is still the one kept.
+func (s *Service) tokenFor(ctx context.Context, decided Record, refused string) (Token, error) {
+	if err := s.configured(); err != nil {
+		return Token{}, err
+	}
+	r, sealed, err := s.store.Get(ctx, decided.Org, decided.Name)
+	if err != nil {
+		return Token{}, err
+	}
+	if !sameConnecting(decided, r) {
+		return Token{}, ErrNotFound
+	}
+	if refused == "" && r.Status == StatusConnected && s.fresh(sealed) {
 		return s.tokenOf(ctx, r, sealed)
 	}
-	r, sealed, err = s.store.Renew(ctx, org, name, func(r Record, sealed Sealed) (Renewal, error) {
-		return s.renew(ctx, r, sealed)
+	r, sealed, err = s.store.Renew(ctx, r.Org, r.Name, func(r Record, sealed Sealed) (Renewal, error) {
+		if !sameConnecting(decided, r) {
+			return Renewal{}, ErrNotFound
+		}
+		return s.renew(ctx, r, sealed, refused)
 	})
 	if err != nil {
 		return Token{}, err
@@ -427,10 +657,27 @@ func (s *Service) AccessToken(ctx context.Context, org grn.GRN, name string) (To
 	return s.tokenOf(ctx, r, sealed)
 }
 
+func sameConnecting(a, b Record) bool { return a.Provider == b.Provider && a.Number == b.Number }
+
 // renew decides, under the connection's lock, what its renewal keeps.
-func (s *Service) renew(ctx context.Context, r Record, sealed Sealed) (Renewal, error) {
-	if r.Status != StatusConnected || s.fresh(sealed) {
+// With refused, the token a service refused, it renews where that is
+// still the one kept, however long it has to live.
+func (s *Service) renew(ctx context.Context, r Record, sealed Sealed, refused string) (Renewal, error) {
+	if r.Status != StatusConnected {
 		return Renewal{}, nil
+	}
+	if refused == "" {
+		if s.fresh(sealed) {
+			return Renewal{}, nil
+		}
+	} else {
+		kept, err := s.sealer.Open(ctx, binding(r.Org, r.Name, sealedAccess), sealed.AccessToken)
+		if err != nil {
+			return Renewal{}, errorx.Wrap(err, "open a connection", errorx.KindInternal)
+		}
+		if string(kept) != refused {
+			return Renewal{}, nil
+		}
 	}
 	p, ok := s.providers[r.Provider]
 	if !ok || sealed.RefreshToken == nil {
@@ -444,7 +691,9 @@ func (s *Service) renew(ctx context.Context, r Record, sealed Sealed) (Renewal, 
 	if err != nil {
 		return Renewal{}, err
 	}
-	t, err := s.oauth.refresh(ctx, p, c, string(refreshToken))
+	// The provider may have replaced the refresh token by the time a
+	// caller leaves, so the renewal does not leave with it.
+	t, err := s.oauth.refresh(context.WithoutCancel(ctx), p, c, string(refreshToken))
 	switch {
 	case errors.Is(err, ErrProviderRefused):
 		s.logger.WarnContext(ctx, "app connection renewal refused; it needs connecting again",
@@ -456,7 +705,7 @@ func (s *Service) renew(ctx context.Context, r Record, sealed Sealed) (Renewal, 
 		return Renewal{}, err
 	}
 	renewed := Sealed{ClientID: sealed.ClientID, ClientSecret: sealed.ClientSecret, RefreshToken: sealed.RefreshToken}
-	if err := s.sealTokens(ctx, r.Org, r.Name, t, &renewed); err != nil {
+	if err := s.sealTokens(context.WithoutCancel(ctx), r.Org, r.Name, t, &renewed); err != nil {
 		return Renewal{}, err
 	}
 	return Renewal{Sealed: &renewed}, nil
@@ -561,4 +810,17 @@ func stateHash(state string) []byte {
 func reasonOf(err error) string {
 	code, _, _ := errorx.CodeOf(err)
 	return code
+}
+
+// NobodyAnswersTold says whether it was already told that nobody answers
+// for the bot, so that a call made again asks nothing about who may
+// configure it. Who may only later is not told.
+func (s *Service) NobodyAnswersTold(ctx context.Context, org, bot grn.GRN) (bool, error) {
+	return s.store.NobodyAnswersTold(ctx, org, bot)
+}
+
+// NobodyAnswers tells told that a call of their bot through the
+// connection name would be asked and nobody answers for the bot.
+func (s *Service) NobodyAnswers(ctx context.Context, org grn.GRN, name string, told []Told) error {
+	return s.store.NobodyAnswers(ctx, org, name, told)
 }

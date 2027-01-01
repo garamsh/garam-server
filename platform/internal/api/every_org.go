@@ -3,6 +3,7 @@ package api
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -90,6 +91,15 @@ func (s *Server) ownOrgs(ctx context.Context, who grn.GRN, only *string, at plac
 	return out, nil
 }
 
+// ownGRNs are the names of orgs.
+func ownGRNs(orgs []ownOrg) []grn.GRN {
+	out := make([]grn.GRN, len(orgs))
+	for i, o := range orgs {
+		out[i] = o.grn
+	}
+	return out
+}
+
 // readParts is what a list of every organization read.
 type readParts[T any] struct {
 	// values holds what was read, by the organization's GRN, and the
@@ -139,7 +149,9 @@ func eachOrg[T any](s *Server, r *http.Request, orgs []ownOrg, only bool,
 			defer wg.Done()
 			defer func() { <-free }()
 			j.value, j.state, j.err = readListPart(s, r, within, j.read)
-			if j.err != nil {
+			// A list of tasks leaves out every organization not moved yet,
+			// on every call, which is no fault to warn of.
+			if j.err != nil && !errors.Is(j.err, errTasksNotMoved) && !errors.Is(j.err, errTasksLeft) {
 				slog.WarnContext(r.Context(), "a part is left out of a list",
 					j.of, slog.String("state", string(j.state)), slog.String("error", j.err.Error()))
 			}

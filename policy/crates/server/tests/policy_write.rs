@@ -5,11 +5,17 @@
 
 #![cfg(test)]
 
+mod access_cases;
+mod asker_cases;
 mod audit_cases;
 mod caller_tokens;
+mod carried_cases;
 mod change_cases;
 mod check_cases;
+mod export_cases;
+mod guardrail_cases;
 mod listening;
+mod lock_cases;
 mod permission_cases;
 mod reason_cases;
 mod reserved_cases;
@@ -52,6 +58,8 @@ const OWEN: Named = ("Iam::User", "grn:acme/iam/user/owen");
 const KIM: Named = ("Iam::User", "grn:acme/iam/user/kim");
 const GIL: Named = ("Iam::User", "grn:globex/iam/user/gil");
 const BOT: Named = ("Iam::Bot", "grn:acme/iam/bot/bot");
+/// A bot ada registered.
+const ADA_BOT: Named = ("Iam::Bot", "grn:acme/iam/bot/ada-bot");
 /// A bot lee registered: it carries lee as its `owner`, so it acts for lee.
 const LEE_BOT: Named = ("Iam::Bot", "grn:acme/iam/bot/lee-bot");
 const PLATFORM: &str = "platform";
@@ -134,16 +142,24 @@ async fn link(store: &PolicyStore, engine: &Engine, role: Role, who: Named, grn:
     )
     .unwrap();
     store
+        .begin(&org)
+        .await
+        .unwrap()
         .create(NewPolicy {
             grn,
-            org: &org,
             name: "seeded",
             body,
             created_by: "test",
         })
         .await
         .unwrap();
-    store.activate(&org, grn).await.unwrap();
+    store
+        .begin(&org)
+        .await
+        .unwrap()
+        .activate(grn)
+        .await
+        .unwrap();
 }
 
 /// Acme: lee, kim and the bot are members, ada an administrator, owen
@@ -211,6 +227,13 @@ async fn seed(pool: &PgPool) {
 struct Platform {
     grpc: PolicyServiceClient<Channel>,
     token: String,
+    /// The bot its calls are made by for their writer, and who asked
+    /// that bot.
+    behind: Option<(Named, Vec<Named>)>,
+    /// The number of the change of the organization its writes rest on.
+    needs: i64,
+    /// Whether its purges leave a guardrail that only names what goes.
+    keeps_naming: bool,
 }
 
 async fn platform(pool: PgPool) -> Platform {
@@ -245,6 +268,9 @@ async fn recording_as(pool: PgPool, sub: &str, recorder: Recorder) -> Platform {
     Platform {
         grpc: PolicyServiceClient::new(trusting(&pair.cert, bound.contract).await),
         token,
+        behind: None,
+        needs: 0,
+        keeps_naming: false,
     }
 }
 
@@ -296,6 +322,21 @@ fn permit(source: &str) -> PolicyBody {
 }
 
 impl Platform {
+    /// The bot each call names as acting for its writer.
+    fn bot(&self) -> Option<pb::Actor> {
+        self.behind.as_ref().map(|(bot, _)| pb::Actor {
+            r#type: "bot".into(),
+            id: bot.1.into(),
+            iss: String::new(),
+        })
+    }
+
+    /// Who each call names as having asked that bot.
+    fn askers(&self) -> Vec<Subject> {
+        let asked = self.behind.iter().flat_map(|(_, askers)| askers);
+        asked.copied().filter_map(subject).collect()
+    }
+
     fn request<T>(&self, message: T) -> Request<T> {
         let mut request = Request::new(message);
         request.metadata_mut().insert(
@@ -312,11 +353,15 @@ impl Platform {
         body: PolicyBody,
     ) -> Result<(), tonic::Status> {
         let request = self.request(pb::CreatePolicyRequest {
+            actor: self.bot(),
+            askers: self.askers(),
             writer: writer.and_then(subject),
             org: ACME.into(),
             policy: policy_of(slug),
             name: slug.into(),
             body: Some(body),
+            part_of_change: String::new(),
+            needs_carried: self.needs,
         });
         self.grpc.create_policy(request).await.map(|_| ())
     }
@@ -328,10 +373,13 @@ impl Platform {
         body: PolicyBody,
     ) -> Result<i32, tonic::Status> {
         let request = self.request(pb::AppendPolicyVersionRequest {
+            actor: self.bot(),
+            askers: self.askers(),
             writer: writer.and_then(subject),
             org: ACME.into(),
             policy: policy_of(slug),
             body: Some(body),
+            needs_carried: self.needs,
         });
         let answer = self.grpc.append_policy_version(request).await?;
         Ok(answer.into_inner().version)
@@ -339,9 +387,13 @@ impl Platform {
 
     async fn activate(&mut self, writer: Option<Named>, slug: &str) -> Result<(), tonic::Status> {
         let request = self.request(pb::ActivatePolicyRequest {
+            actor: self.bot(),
+            askers: self.askers(),
             writer: writer.and_then(subject),
             org: ACME.into(),
             policy: policy_of(slug),
+            part_of_change: String::new(),
+            needs_carried: self.needs,
         });
         self.grpc.activate_policy(request).await.map(|_| ())
     }
@@ -353,19 +405,26 @@ impl Platform {
         version: i32,
     ) -> Result<(), tonic::Status> {
         let request = self.request(pb::RollBackPolicyRequest {
+            actor: self.bot(),
+            askers: self.askers(),
             writer: writer.and_then(subject),
             org: ACME.into(),
             policy: policy_of(slug),
             version,
+            needs_carried: self.needs,
         });
         self.grpc.roll_back_policy(request).await.map(|_| ())
     }
 
     async fn delete(&mut self, writer: Option<Named>, slug: &str) -> Result<(), tonic::Status> {
         let request = self.request(pb::DeletePolicyRequest {
+            actor: self.bot(),
+            askers: self.askers(),
             writer: writer.and_then(subject),
             org: ACME.into(),
             policy: policy_of(slug),
+            part_of_change: String::new(),
+            needs_carried: self.needs,
         });
         self.grpc.delete_policy(request).await.map(|_| ())
     }
@@ -387,10 +446,15 @@ impl Platform {
         id_prefix: &str,
     ) -> Result<Vec<String>, tonic::Status> {
         let request = self.request(pb::PurgePoliciesRequest {
+            bot: self.bot(),
+            askers: self.askers(),
             actor: actor.and_then(subject),
             org: org.into(),
             entities: entities.iter().copied().filter_map(entity).collect(),
             id_prefix: id_prefix.into(),
+            part_of_change: String::new(),
+            keeps_naming: self.keeps_naming,
+            needs_carried: self.needs,
         });
         Ok(self
             .grpc
@@ -407,6 +471,8 @@ impl Platform {
         policy: &str,
     ) -> Result<pb::GetPolicyResponse, tonic::Status> {
         let request = self.request(pb::GetPolicyRequest {
+            actor: self.bot(),
+            askers: self.askers(),
             writer: reader.and_then(subject),
             org: org.into(),
             policy: policy.into(),
@@ -420,6 +486,8 @@ impl Platform {
         org: &str,
     ) -> Result<Vec<pb::PolicySummary>, tonic::Status> {
         let request = self.request(pb::ListPoliciesRequest {
+            actor: self.bot(),
+            askers: self.askers(),
             writer: reader.and_then(subject),
             org: org.into(),
             bodies: true,
@@ -449,6 +517,7 @@ impl Platform {
         let request = self.request(pb::PoliciesNamingRequest {
             org: org.into(),
             entity: entity(of),
+            parties: Vec::new(),
         });
         let found = self.grpc.policies_naming(request).await?.into_inner();
         Ok(found
@@ -459,6 +528,47 @@ impl Platform {
                 p.policy.unwrap().policy
             })
             .collect())
+    }
+
+    /// What each policy naming `of` is said to give, as its action on
+    /// its entity.
+    async fn given(&mut self, org: &str, of: Named) -> Vec<String> {
+        let request = self.request(pb::PoliciesNamingRequest {
+            org: org.into(),
+            entity: entity(of),
+            parties: Vec::new(),
+        });
+        let found = self.grpc.policies_naming(request).await.unwrap();
+        let given = found
+            .into_inner()
+            .policies
+            .into_iter()
+            .flat_map(|p| p.gives);
+        given
+            .map(|g| {
+                let on = g.resource.unwrap();
+                format!("{} {} {}", g.action, on.r#type, on.id)
+            })
+            .collect()
+    }
+
+    /// Of the permits naming `of`, those said to give by membership,
+    /// and whether a guardrail may be on one of `parties`.
+    async fn standing(&mut self, org: &str, of: Named, parties: &[Named]) -> (Vec<String>, bool) {
+        let request = self.request(pb::PoliciesNamingRequest {
+            org: org.into(),
+            entity: entity(of),
+            parties: parties.iter().filter_map(|p| subject(*p)).collect(),
+        });
+        let found = self.grpc.policies_naming(request).await.unwrap();
+        let found = found.into_inner();
+        let given = found
+            .policies
+            .into_iter()
+            .filter(|p| !p.gives.is_empty() && !p.resource_only)
+            .map(|p| p.policy.unwrap().policy)
+            .collect();
+        (given, found.guarded)
     }
 
     async fn watches(&mut self, who: Named) -> bool {
@@ -477,6 +587,7 @@ impl Platform {
             probe: false,
             without_permits: false,
             actor: None,
+            asked_before: String::new(),
         });
         self.grpc
             .evaluate(request)
@@ -741,10 +852,13 @@ async fn a_writer_of_another_organization_changes_no_policy_of_this_one(pool: Pg
     let (org, writer) = (ACME.to_owned(), gil);
 
     let append = pb::AppendPolicyVersionRequest {
+        actor: None,
+        askers: Vec::new(),
         writer: writer.clone(),
         org: org.clone(),
         policy: grn.clone(),
         body: Some(role_link(Role::Member, GIL)),
+        needs_carried: 0,
     };
     let request = service.request(append);
     refused(
@@ -752,9 +866,13 @@ async fn a_writer_of_another_organization_changes_no_policy_of_this_one(pool: Pg
         Code::PermissionDenied,
     );
     let activate = pb::ActivatePolicyRequest {
+        actor: None,
+        askers: Vec::new(),
         writer: writer.clone(),
         org: org.clone(),
         policy: grn.clone(),
+        part_of_change: String::new(),
+        needs_carried: 0,
     };
     let request = service.request(activate);
     refused(
@@ -762,10 +880,13 @@ async fn a_writer_of_another_organization_changes_no_policy_of_this_one(pool: Pg
         Code::PermissionDenied,
     );
     let roll_back = pb::RollBackPolicyRequest {
+        actor: None,
+        askers: Vec::new(),
         writer: writer.clone(),
         org: org.clone(),
         policy: grn.clone(),
         version: 1,
+        needs_carried: 0,
     };
     let request = service.request(roll_back);
     refused(
@@ -773,9 +894,13 @@ async fn a_writer_of_another_organization_changes_no_policy_of_this_one(pool: Pg
         Code::PermissionDenied,
     );
     let delete = pb::DeletePolicyRequest {
+        actor: None,
+        askers: Vec::new(),
         writer,
         org,
         policy: grn,
+        part_of_change: String::new(),
+        needs_carried: 0,
     };
     let request = service.request(delete);
     refused(
@@ -961,6 +1086,61 @@ async fn any_policy_decides_counts_an_active_permit_or_guardrail_alone(pool: PgP
     refused(service.decides(ACME, "doc_%").await, Code::InvalidArgument);
 }
 
+/// ADR-0473 decision 4: a permit counts for who joins what its head's
+/// principal names or its conditions read, and no permit that names it
+/// as a resource alone does. A guardrail is told of who gives where it
+/// is not on everybody and may be on them.
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn policies_naming_says_who_gains_by_membership_and_who_is_guarded(pool: PgPool) {
+    seed(&pool).await;
+    let mut service = platform(pool).await;
+    let read = LEE_WATCHES_BOT.replace(
+        "principal == Iam::User::\"grn:acme/iam/user/lee\"",
+        "principal",
+    );
+    let conditioned = read.replace(
+        ");",
+        ") when { principal == Iam::User::\"grn:acme/iam/user/lee\" };",
+    );
+    for (slug, body) in [
+        ("p-on-lee", permit(LEE_WATCHES_BOT)),
+        ("p-reads", permit(&conditioned)),
+        ("p-everybody", guardrail(NO_ONE_WATCHES_BOT)),
+    ] {
+        service.create(Some(OWEN), slug, body).await.unwrap();
+        service.activate(Some(OWEN), slug).await.unwrap();
+    }
+    // What the platform wrote for itself, such as a page's list, is on
+    // nobody a caller gives for.
+    service
+        .create(None, "doc-listed-1", guardrail(PLAN_IS_LISTED))
+        .await
+        .unwrap();
+    service.activate(None, "doc-listed-1").await.unwrap();
+    // The bot is what both are on, and neither gives it anything.
+    let (given, guarded) = service.standing(ACME, BOT, &[LEE]).await;
+    assert!(!given.contains(&policy_of("p-on-lee")), "{given:?}");
+    assert!(!guarded, "a guardrail on everybody binds whoever is given");
+    // Lee is whom the head names.
+    let (given, _) = service.standing(ACME, LEE, &[]).await;
+    assert!(given.contains(&policy_of("p-on-lee")), "{given:?}");
+
+    let on_lee = NO_ONE_WATCHES_BOT.replace(
+        "principal,",
+        "principal == Iam::User::\"grn:acme/iam/user/lee\",",
+    );
+    service
+        .create(Some(OWEN), "p-guard-lee", guardrail(&on_lee))
+        .await
+        .unwrap();
+    service.activate(Some(OWEN), "p-guard-lee").await.unwrap();
+    assert!(service.standing(ACME, BOT, &[LEE]).await.1);
+    assert!(service.standing(ACME, BOT, &[KIM, LEE]).await.1);
+    assert!(!service.standing(ACME, BOT, &[KIM]).await.1);
+    assert!(!service.standing(ACME, BOT, &[]).await.1);
+}
+
 /// What a bot was given is read when it leaves its seat: the active
 /// policies somebody wrote that name it, and none the platform wrote.
 #[sqlx::test(migrator = "MIGRATIONS")]
@@ -988,6 +1168,11 @@ async fn policies_naming_answers_what_somebody_wrote_and_is_active(pool: PgPool)
     assert_eq!(
         service.naming(ACME, BOT).await.unwrap(),
         ["p-guard", "p-link", "p-permit"].map(policy_of)
+    );
+    // The permit alone gives, and says what.
+    assert_eq!(
+        service.given(ACME, BOT).await,
+        ["iam:bot.watch Bot grn:acme/iam/bot/bot"]
     );
     // The version that decides is the one that is read.
     service
@@ -1388,4 +1573,69 @@ async fn a_list_answers_a_documents_rule_and_the_resource_it_names_without_its_t
     assert_eq!(only.resource, share.resource);
     assert!(of("everywhere").choices.is_some());
     assert_eq!(of("everywhere").resource, "");
+}
+
+impl Platform {
+    async fn access(
+        &mut self,
+        reader: Named,
+        actor: Option<Named>,
+        limit: i32,
+    ) -> Result<Vec<pb::AuditRecord>, tonic::Status> {
+        let request = self.request(pb::ListAccessRequest {
+            writer: subject(reader),
+            actor: actor
+                .map(|bot| pb::Actor {
+                    r#type: "bot".into(),
+                    id: bot.1.into(),
+                    iss: String::new(),
+                })
+                .or_else(|| self.bot()),
+            askers: self.askers(),
+            org: ACME.into(),
+            writes: true,
+            denials: true,
+            limit,
+            ..pb::ListAccessRequest::default()
+        });
+        Ok(self.grpc.list_access(request).await?.into_inner().records)
+    }
+}
+
+/// The access log's read is for a reader holding `iam:audit.read`, and
+/// for a bot only where it holds it too.
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn the_access_log_is_read_by_who_holds_the_audit_read_alone(pool: PgPool) {
+    seed(&pool).await;
+    let engine = Engine::load().unwrap();
+    let registered = EntityChange::upsert(
+        &engine,
+        uid(ADA_BOT),
+        1,
+        Upsert {
+            org: Some(uid(ORG)),
+            parents: vec![uid(MEMBERS), uid(ORG)],
+            owner: Some(uid(ADA)),
+            ..Upsert::default()
+        },
+    )
+    .unwrap();
+    EntityStore::new(pool.clone(), engine)
+        .apply(&[registered])
+        .await
+        .unwrap();
+    let mut service = platform(pool.clone()).await;
+
+    service.access(ADA, None, 101).await.unwrap();
+    refused(service.access(KIM, None, 101).await, Code::PermissionDenied);
+    refused(
+        service.access(ADA, Some(ADA_BOT), 101).await,
+        Code::PermissionDenied,
+    );
+    refused(service.access(ADA, None, 0).await, Code::InvalidArgument);
+    refused(service.access(ADA, None, 102).await, Code::InvalidArgument);
+
+    let mut other = as_caller(pool, "grn:acme/iam/service/other").await;
+    refused(other.access(ADA, None, 101).await, Code::PermissionDenied);
 }

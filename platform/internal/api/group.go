@@ -2,7 +2,6 @@ package api
 
 import (
 	"net/http"
-	"slices"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
@@ -16,7 +15,7 @@ import (
 // CreateGroup creates a group in the org, at the top or under another
 // the caller may change. Requires the admin role.
 func (s *Server) CreateGroup(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -43,6 +42,17 @@ func (s *Server) CreateGroup(w http.ResponseWriter, r *http.Request, orgSlug api
 	if err != nil {
 		writeError(w, err)
 		return
+	}
+	if len(roles) > 0 {
+		if err := s.authorizeBeside(r, orgGRN(orgSlug), orgGRN(orgSlug), u,
+			org.ActionGroupGrant, org.ActionGroupCreate); err != nil {
+			writeError(w, err)
+			return
+		}
+		if err := s.authorizeRoles(r, orgGRN(orgSlug), u, roles...); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	parent, err := parentGRN(body.Parent)
 	if err != nil {
@@ -164,7 +174,7 @@ func (s *Server) GetGroup(w http.ResponseWriter, r *http.Request, orgSlug apigen
 // contact, or moves it, the last where the caller may change the group
 // it goes under too. Requires the admin role.
 func (s *Server) UpdateGroup(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, groupSlug apigen.GroupSlug) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r, groupGRN(orgSlug, groupSlug))
 	if err != nil {
 		writeError(w, err)
 		return
@@ -193,6 +203,17 @@ func (s *Server) UpdateGroup(w http.ResponseWriter, r *http.Request, orgSlug api
 	if err != nil {
 		writeError(w, err)
 		return
+	}
+	if body.Roles != nil {
+		if err := s.authorizeBeside(r, orgGRN(orgSlug), groupGRN(orgSlug, groupSlug), u,
+			org.ActionGroupGrant, org.ActionGroupUpdate); err != nil {
+			writeError(w, err)
+			return
+		}
+		if err := s.authorizeRoles(r, orgGRN(orgSlug), u, roles...); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	parent, err := parentPatch(body)
 	if err != nil {
@@ -252,12 +273,16 @@ func (s *Server) UpdateGroup(w http.ResponseWriter, r *http.Request, orgSlug api
 // DeleteGroup removes a group and puts those directly under it where it
 // stood. Requires the admin role.
 func (s *Server) DeleteGroup(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, groupSlug apigen.GroupSlug) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r, groupGRN(orgSlug, groupSlug))
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	if err := s.authorizeOn(r, orgGRN(orgSlug), groupGRN(orgSlug, groupSlug), u, org.ActionGroupDelete); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.keepsGuardrails(r, orgSlug, u, policyfeed.Membership{In: teamOf(groupGRN(orgSlug, groupSlug))}); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -299,11 +324,11 @@ func (s *Server) ListGroupMembers(w http.ResponseWriter, r *http.Request, orgSlu
 }
 
 // AddGroupMember adds a member to a group. Requires iam:group.member-add
-// on the group, and iam:policy.attach on the organization where the group
+// on the group, and iam:group.grant on the organization where the group
 // holds grants. Where one of them is admin it also asks what granting a
 // role above member takes.
 func (s *Server) AddGroupMember(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, groupSlug apigen.GroupSlug) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r, groupGRN(orgSlug, groupSlug))
 	if err != nil {
 		writeError(w, err)
 		return
@@ -322,27 +347,34 @@ func (s *Server) AddGroupMember(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
+	if err := s.restsOn(r, member); err != nil {
+		writeError(w, err)
+		return
+	}
 	// A member holds every grant the team holds, so adding one to a
 	// team that holds a grant gives those grants: it asks the action
 	// that gives a grant, for the caller adding themself too
-	// (ADR-0363 item 4). An admin grant is a role above member, which
-	// a permit does not reach (ADR-0436).
+	// (ADR-0363 item 4).
 	grants, err := s.orgs.ListGroupGrants(r.Context(), groupGRN(orgSlug, groupSlug))
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	if len(grants) > 0 {
-		if err := s.authorize(r, orgGRN(orgSlug), u, org.ActionPolicyAttach); err != nil {
+		if err := s.authorize(r, orgGRN(orgSlug), u, org.ActionGroupGrant); err != nil {
 			writeError(w, err)
 			return
 		}
 	}
-	if slices.ContainsFunc(grants, func(g *org.GroupGrant) bool { return g.Role == org.RoleAdmin }) {
-		if err := s.authorizeOverMember(r, orgGRN(orgSlug), u); err != nil {
-			writeError(w, err)
-			return
-		}
+	if err := s.authorizePlace(r, orgGRN(orgSlug), u, groupGRN(orgSlug, groupSlug)); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.keepsGuardrails(r, orgSlug, u, policyfeed.Membership{
+		In: teamOf(groupGRN(orgSlug, groupSlug)), Member: member.String(), Adds: true,
+	}); err != nil {
+		writeError(w, err)
+		return
 	}
 	if err := s.orgs.AddGroupMember(r.Context(), groupGRN(orgSlug, groupSlug), member); err != nil {
 		writeError(w, err)
@@ -358,7 +390,7 @@ func (s *Server) AddGroupMember(w http.ResponseWriter, r *http.Request, orgSlug 
 // RemoveGroupMember removes a member from a group. Requires the admin
 // role.
 func (s *Server) RemoveGroupMember(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, groupSlug apigen.GroupSlug, memberGRN apigen.MemberGrn) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r, groupGRN(orgSlug, groupSlug))
 	if err != nil {
 		writeError(w, err)
 		return
@@ -369,6 +401,10 @@ func (s *Server) RemoveGroupMember(w http.ResponseWriter, r *http.Request, orgSl
 	}
 	member, err := grn.Parse(memberGRN)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.keepsGuardrails(r, orgSlug, u, policyfeed.Membership{In: teamOf(groupGRN(orgSlug, groupSlug)), Member: member.String()}); err != nil {
 		writeError(w, err)
 		return
 	}

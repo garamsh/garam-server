@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -416,15 +417,23 @@ type fakeOrgStore struct {
 	org.Store
 	mu sync.Mutex
 	// installed is what a deletion reaches in other organizations.
-	installed      []org.InstalledApp
-	orgs           map[string]*org.Organization
-	groups         map[string]*org.Group
-	groupMembers   map[string][]grn.GRN
-	projects       map[string]*org.Project
-	projectMembers map[string][]grn.GRN
-	members        map[string]*org.Membership
-	invitations    map[string]*org.Invitation
-	grants         []*org.GroupGrant
+	installed []org.InstalledApp
+	// erasing is the organizations whose deletion is past taking back.
+	erasing map[string]bool
+	// erasingSince is when the erasings began, now where it is zero, and
+	// deleteErr what DeleteOrg answers of one.
+	erasingSince time.Time
+	deleteErr    error
+	// installations and instances are what CountOrgContents answers of them.
+	installations, instances int
+	orgs                     map[string]*org.Organization
+	groups                   map[string]*org.Group
+	groupMembers             map[string][]grn.GRN
+	projects                 map[string]*org.Project
+	projectMembers           map[string][]grn.GRN
+	members                  map[string]*org.Membership
+	invitations              map[string]*org.Invitation
+	grants                   []*org.GroupGrant
 	// faces is what GroupFaces answers, and groupPatches what
 	// UpdateGroup was given.
 	faces        map[grn.GRN]org.GroupFace
@@ -531,7 +540,11 @@ func (s *fakeOrgStore) DeleteOrg(ctx context.Context, g grn.GRN) error {
 	if _, ok := s.orgs[g.String()]; !ok {
 		return org.ErrOrgNotFound
 	}
+	if s.deleteErr != nil {
+		return s.deleteErr
+	}
 	delete(s.orgs, g.String())
+	delete(s.erasing, g.String())
 	raise(ctx, "org", g)
 	return nil
 }
@@ -554,6 +567,40 @@ func (s *fakeOrgStore) BeginDeletion(ctx context.Context, g grn.GRN, confirmed o
 		return err
 	}
 	return confirmed.Check(reach)
+}
+
+func (s *fakeOrgStore) Erasing(_ context.Context, g grn.GRN) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.erasing[g.String()], nil
+}
+
+func (s *fakeOrgStore) BeginErasing(_ context.Context, g, _ grn.GRN) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.orgs[g.String()]; !ok {
+		return org.ErrOrgNotFound
+	}
+	if s.erasing == nil {
+		s.erasing = map[string]bool{}
+	}
+	s.erasing[g.String()] = true
+	return nil
+}
+
+func (s *fakeOrgStore) ErasingOrgs(context.Context) ([]org.Erasing, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []org.Erasing
+	since := cmp.Or(s.erasingSince, time.Now())
+	for g := range s.erasing {
+		of, err := grn.Parse(g)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, org.Erasing{Org: of, By: grn.New(grn.RootOwner, user.ServiceType, "owner"), Since: since})
+	}
+	return out, nil
 }
 
 func (s *fakeOrgStore) ListOrgsByMember(_ context.Context, userGRN grn.GRN, _ listfilter.Filter) ([]*org.Organization, error) {
@@ -1263,6 +1310,18 @@ func (s *fakeBotStore) Create(_ context.Context, a *bot.Bot) error {
 	return nil
 }
 
+// ListOwn answers the bots a test created, as an operator's.
+func (s *fakeBotStore) ListOwn(ctx context.Context, orgGRN grn.GRN, only string, f listfilter.Filter) ([]bot.Own, error) {
+	all, err := s.ListByOrg(ctx, orgGRN, f)
+	var out []bot.Own
+	for _, b := range all {
+		if only == "" || only == b.GRN.String() {
+			out = append(out, bot.Own{GRN: b.GRN, ProvisioningState: b.ProvisioningState, RuntimeState: b.RuntimeState})
+		}
+	}
+	return out, err
+}
+
 func (s *fakeBotStore) Get(_ context.Context, g grn.GRN) (*bot.Bot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1721,6 +1780,8 @@ type fakeAppStore struct {
 	keys  map[string][]app.AppKey
 	// contacts are the instances' last contacts, by GRN.
 	contacts map[string]time.Time
+	// deleteFails refuses every deletion of an installation.
+	deleteFails error
 }
 
 func newFakeAppStore() *fakeAppStore {
@@ -1808,6 +1869,9 @@ func (s *fakeAppStore) ListInstallations(_ context.Context, orgGRN grn.GRN) ([]*
 func (s *fakeAppStore) DeleteInstallation(_ context.Context, g grn.GRN, _ app.Ending) ([]grn.GRN, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.deleteFails != nil {
+		return nil, s.deleteFails
+	}
 	if _, ok := s.installations[g.String()]; !ok {
 		return nil, app.ErrInstallationNotFound
 	}
@@ -1976,6 +2040,12 @@ func (s *fakeInstanceCredentials) tokenHash(g string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.tokens[g]
+}
+
+func (s *fakeInstanceCredentials) RegistrationTokenLive(_ context.Context, g grn.GRN, hash string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.tokens[g.String()] == hash, nil
 }
 
 func (s *fakeInstanceCredentials) ListKeys(ctx context.Context, g grn.GRN) ([]app.Key, error) {
@@ -2253,6 +2323,7 @@ func (s *fakeOrgStore) CountOrgContents(_ context.Context, orgGRN grn.GRN) (org.
 			c.Invitations++
 		}
 	}
+	c.Installations, c.Instances = s.installations, s.instances
 	return c, nil
 }
 
@@ -2476,6 +2547,12 @@ func newFakeReports(records *fakeAppStore) *fakeReports {
 type fakePolicies struct {
 	policyrelay.Service
 	mu sync.Mutex
+	// naming is what Naming answers, whoever is asked about.
+	naming []policyrelay.Named
+	// namingOf is what Naming answers beside naming, about one entity.
+	namingOf map[grn.GRN][]policyrelay.Named
+	// guarded is whether a guardrail may be on who is asked about.
+	guarded bool
 	// created holds each policy's write and body; active the
 	// identifiers activated.
 	created map[string]policyrelay.Body
@@ -2486,7 +2563,19 @@ type fakePolicies struct {
 	creates int
 	// onFail runs where a creation fails, before it answers.
 	onFail      func()
+	activateErr error
 	purgeFailAt int
+	// named is each write and purge with the change it was part of.
+	named []string
+	// guardrail is what CheckMembership answers.
+	guardrail error
+}
+
+// CheckMembership implements policyrelay.Service.
+func (p *fakePolicies) CheckMembership(context.Context, policyrelay.Write, []policyfeed.Entry) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.guardrail
 }
 
 func (p *fakePolicies) Create(ctx context.Context, w policyrelay.Write, _ string, body policyrelay.Body) error {
@@ -2509,6 +2598,7 @@ func (p *fakePolicies) Create(ctx context.Context, w policyrelay.Write, _ string
 		return errorx.New(errorx.KindAlreadyExists, "policy already exists")
 	}
 	p.created[w.ID], p.writers[w.ID] = body, w.Writer
+	p.named = append(p.named, "create "+w.Change)
 	return nil
 }
 
@@ -2523,6 +2613,7 @@ func (p *fakePolicies) Delete(ctx context.Context, w policyrelay.Write) error {
 	}
 	delete(p.created, w.ID)
 	p.active = slices.DeleteFunc(p.active, func(id string) bool { return id == w.ID })
+	p.named = append(p.named, "delete "+w.Change)
 	return nil
 }
 
@@ -2533,6 +2624,10 @@ func (p *fakePolicies) Activate(ctx context.Context, w policyrelay.Write) error 
 		return errorx.Wrap(err, "policy service", errorx.KindUnavailable)
 	}
 	p.active = append(p.active, w.ID)
+	p.named = append(p.named, "activate "+w.Change)
+	if p.activateErr != nil {
+		return p.activateErr
+	}
 	return nil
 }
 
@@ -2546,6 +2641,7 @@ func (p *fakePolicies) Purge(ctx context.Context, purge policyrelay.Purge) ([]st
 		return nil, errorx.Wrap(err, "policy service", errorx.KindUnavailable)
 	}
 	p.purges = append(p.purges, purge)
+	p.named = append(p.named, "purge "+purge.Change)
 	if len(p.purges) == p.purgeFailAt {
 		return nil, errorx.New(errorx.KindUnavailable, "policy service unavailable")
 	}
@@ -2572,6 +2668,14 @@ func (p *fakePolicies) List(context.Context, grn.GRN, grn.GRN) ([]policyrelay.Po
 
 // isActive reports whether the policy id names stands and was
 // activated.
+func (p *fakePolicies) Naming(
+	_ context.Context, _, entity grn.GRN, _ ...grn.GRN,
+) ([]policyrelay.Named, bool, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append(slices.Clone(p.naming), p.namingOf[entity]...), p.guarded, nil
+}
+
 func (p *fakePolicies) isActive(id string) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -2598,11 +2702,13 @@ type fakeBotTokens struct {
 	bot.BotTokenStore
 	mu      sync.Mutex
 	revoked []grn.GRN
+	// fails is what a revocation answers.
+	fails error
 }
 
 func (s *fakeBotTokens) RevokeInstallationBotTokens(_ context.Context, installation grn.GRN) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.revoked = append(s.revoked, installation)
-	return nil
+	return s.fails
 }

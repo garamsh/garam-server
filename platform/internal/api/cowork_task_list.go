@@ -280,8 +280,18 @@ func (s *Server) everyTasks(r *http.Request, who *user.User, only *string, size 
 		return out, err
 	}
 	defer cancel()
+	left, err := s.orgsLeft(r.Context(), ownGRNs(orgs))
+	if err != nil {
+		return out, err
+	}
 	read, err := eachOrg(s, r, orgs, only != nil, func(r *http.Request, o ownOrg) (taskPart, error) {
 		var part taskPart
+		if off, err := s.coworkOff(r.Context(), o.grn); err != nil || off {
+			return part, err
+		}
+		if left[o.grn] {
+			return part, errTasksLeft
+		}
 		pages, counts, err := after(r, taskReader{who: who, org: o.grn}, at.after(o.grn.String()))
 		if err != nil {
 			return part, err
@@ -407,6 +417,9 @@ func (s *Server) ListBotCoworkTasks(w http.ResponseWriter, r *http.Request, orgS
 		out, err = s.doneList(r, t, document.TaskQuery{}, p)
 	} else {
 		out, err = s.openList(r, t, p)
+	}
+	if err == nil {
+		out.Tasks, err = asGiven(s, r, out.Tasks, unkept)
 	}
 	s.writeTasks(w, out, err)
 }

@@ -35,13 +35,29 @@ const (
 	ActionOrgMemberList = "iam:org.member-list"
 	ActionOrgInvite     = "iam:org.invite"
 
-	// ActionMemberManage and ActionOwnerManage name the actions that gate
-	// the member endpoints (ADR-0241). They reuse the actions an
-	// administrator and an owner already hold, so no role list changes:
-	// whoever may invite may change and remove non-owner members, and
-	// whoever may delete the organization may grant or take ownership.
-	ActionMemberManage = ActionOrgInvite
-	ActionOwnerManage  = ActionOrgDelete
+	// The parts iam:org.update and iam:org.invite divide into (ADR-0473
+	// decision 18). The old names stay: a rule or a scope naming one
+	// covers its parts (Holds).
+	ActionOrgEdit             = "iam:org.edit"
+	ActionOrgInvitationManage = "iam:org.invitation-manage"
+	ActionOrgMemberRole       = "iam:org.member-role"
+	ActionOrgMemberSuspend    = "iam:org.member-suspend"
+	ActionOrgMemberRemove     = "iam:org.member-remove"
+	ActionConnectionManage    = "iam:connection.manage"
+	ActionTrustPolicyManage   = "iam:trust-policy.manage"
+	ActionPluginManage        = "iam:plugin.manage"
+	// ActionGroupGrant and ActionProjectGrant gate the roles a group or
+	// a project holds, and ActionPolicyLink puts a policy on a
+	// principal.
+	ActionGroupGrant   = "iam:group.grant"
+	ActionProjectGrant = "iam:project.grant"
+	ActionPolicyLink   = "iam:policy.link"
+
+	// ActionOwnerManage names the action that gates granting or taking
+	// ownership (ADR-0241). It reuses the one an owner alone holds, so
+	// no role list changes: whoever may delete the organization may
+	// grant or take ownership.
+	ActionOwnerManage = ActionOrgDelete
 
 	ActionGroupCreate       = "iam:group.create"
 	ActionGroupRead         = "iam:group.read"
@@ -246,6 +262,10 @@ const (
 	// bot's execution settings or profile: what runs on a host, which
 	// membership alone does not grant (ADR-0078).
 	ActionBotConfigure = "iam:bot.configure"
+	// ActionEmailDomainManage is connecting and removing an
+	// organization's email domains, and naming who is responsible for
+	// email nobody is (garam's ADR-0482).
+	ActionEmailDomainManage = "iam:email-domain.manage"
 	// ActionBotRecover is asking a delegated operator to replace a
 	// bot's credential lineage, which fences every certificate it
 	// held before (ADR-0078). Membership alone does not grant it.
@@ -308,6 +328,10 @@ var actions = []string{
 	ActionProjectMemberList, ActionProjectMemberAdd, ActionProjectMemberRemove,
 	ActionPolicyCreate, ActionPolicyRead, ActionPolicyUpdate, ActionPolicyAttach, ActionPolicyDetach, ActionPolicyDelete,
 	ActionAuditRead, ActionPermitWrite,
+	ActionOrgEdit, ActionOrgInvitationManage, ActionOrgMemberRole,
+	ActionOrgMemberSuspend, ActionOrgMemberRemove, ActionConnectionManage,
+	ActionTrustPolicyManage, ActionPluginManage, ActionGroupGrant,
+	ActionProjectGrant, ActionPolicyLink,
 	ActionOperatorRead, ActionOperatorRegister, ActionOperatorDelete,
 	ActionOperatorReissue, ActionOperatorUpdate, ActionOperatorDelegate,
 	ActionAppRead, ActionAppCreate, ActionAppUpdate, ActionAppDelete,
@@ -322,6 +346,7 @@ var actions = []string{
 	ActionBotWatch, ActionBotPcHost, ActionBotRename, ActionBotCreate,
 	ActionBotConfigure, ActionBotRecover, ActionBotReplace,
 	ActionBotTemplateRead, ActionBotTemplatePublish,
+	ActionEmailDomainManage,
 	ActionExecutionProfileRead, ActionBotExecutionRead,
 }
 
@@ -412,6 +437,7 @@ var machineActions = []struct {
 	{ActionExecutionProfileRead, true},
 	{ActionBotExecutionRead, false},
 	{ActionBotReplace, false},
+	{ActionEmailDomainManage, false},
 }
 
 // machineActionsHeld returns the machine actions an owner or admin
@@ -475,10 +501,15 @@ func (r Role) Actions() []string {
 			"iam:org.*", "iam:group.*", "iam:project.*", "iam:policy.*",
 			ActionAuditRead, ActionPermitWrite, ActionInstallationCreate, ActionInstallationUpdate,
 			ActionCodehubOrgDelete,
+			// The parts of iam:org.update `iam:org.*` does not name.
+			ActionConnectionManage, ActionTrustPolicyManage, ActionPluginManage,
 		}, machineActionsHeld(false), codehubActionsHeld(false))
 	case RoleAdmin:
 		return slices.Concat([]string{
 			ActionOrgRead, ActionOrgUpdate, ActionOrgMemberList, ActionOrgInvite,
+			ActionOrgEdit, ActionOrgInvitationManage, ActionOrgMemberRole,
+			ActionOrgMemberSuspend, ActionOrgMemberRemove,
+			ActionConnectionManage, ActionTrustPolicyManage, ActionPluginManage,
 			"iam:group.*", "iam:project.*", "iam:policy.*",
 			ActionAuditRead,
 		}, machineActionsHeld(false), codehubActionsHeld(false))

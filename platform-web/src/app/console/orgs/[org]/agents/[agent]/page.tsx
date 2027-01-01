@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -13,6 +12,7 @@ import {
   lookupAgentEvents,
   lookupAgents,
   lookupChatBots,
+  lookupFinishedTasks,
   lookupOperators,
   lookupStatuses,
   type FaceStatus,
@@ -31,6 +31,7 @@ import { MemberMark } from "@/components/member-mark";
 import { StatusDot } from "@/components/status-dot";
 import { Button } from "@garam/design/ui/button";
 import { modelLabel } from "@garam/design/lib/models";
+import { CONSOLE_METADATA } from "@/lib/console-metadata";
 import { isGrnSegment } from "@/lib/grn";
 import { readLocale } from "@/lib/locale-server";
 import { checkPermissions } from "@/lib/permission-check";
@@ -38,6 +39,10 @@ import { botStatus } from "@/lib/bot-status-words";
 import { translator, type Translate } from "@/lib/messages";
 
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
+import { BotConnectors } from "../../../../_components/bot-connectors/bot-connectors";
+import { readBotConnectors } from "../../../../_components/bot-connectors/read";
+import { BotMail } from "../../../../_components/bot-mail/bot-mail";
+import { readBotMail } from "../../../../_components/bot-mail/read";
 import {
   clusterBotState,
   shownState,
@@ -64,6 +69,7 @@ import {
   accessDecisions,
   readAccess,
 } from "../../../../_components/your-access";
+import { workRead } from "../../work/_components/work-rows";
 import { ExecutionPanel } from "../_components/execution-panel";
 import { usableRoutes } from "../_components/harness-routes";
 import { BotEventsCard } from "./_components/bot-events-card";
@@ -71,17 +77,20 @@ import { BotLookSetting } from "./_components/bot-look-setting";
 import { BotModelUsageCard } from "./_components/bot-model-usage-card";
 import { OverviewRow } from "./_components/overview-row";
 import { BotMenu } from "./_components/bot-menu";
+import { BotPartsMissing } from "./_components/bot-parts-missing";
 import { BotPlugins } from "./_components/bot-plugins";
 import { BotPorts } from "./_components/bot-ports";
 import { BotScreen } from "./_components/bot-screen";
 import { BotSettings } from "./_components/bot-settings";
 import { BotStatusCard } from "./_components/bot-status-card";
 import { BotTools } from "./_components/bot-tools";
+import { FinishedTasks } from "./_components/finished-tasks";
 
 /** Head metadata for an agent's route; Next.js reads it by name. */
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: translator(await readLocale())("agentPage.pageTitle") };
-}
+export const metadata = CONSOLE_METADATA;
+
+/** Why a place stopped a bot's workspace on its own, which a start ends. */
+const STOPPED_BY_PLACE = new Set(["EgressLimit", "DiskFull"]);
 
 type Params = {
   params: Promise<{ org: string; agent: string }>;
@@ -144,6 +153,7 @@ export default async function AgentPage({ params }: Params) {
     recordSettings,
     skills,
     may,
+    finished,
   ] = await Promise.all([
     getOrg(org),
     agentsRead,
@@ -157,6 +167,7 @@ export default async function AgentPage({ params }: Params) {
     recordSettingsRead,
     readSkills(org),
     checkPermissions(org, { post: { action: "iam:chat.post" } }),
+    lookupFinishedTasks(org, agent),
   ]);
 
   const fallback = <PageHeader title={t("agentPage.title")} />;
@@ -207,6 +218,10 @@ export default async function AgentPage({ params }: Params) {
     ? await readSettings(org, agent, declared.instance)
     : recordSettings;
   const agentGrn = bot.grn;
+  const [connectors, mail] = await Promise.all([
+    readBotConnectors(org, agent),
+    readBotMail(org, agent),
+  ]);
   // Whether its cluster says it gives every bot the garam tools.
   const garamTools =
     settings !== null && "declaration" in settings
@@ -267,6 +282,10 @@ export default async function AgentPage({ params }: Params) {
     </div>
   );
 
+  const work = finished.status !== "missing" && (
+    <FinishedTasks org={org} bot={agent} read={workRead(org, finished)} t={t} />
+  );
+
   const tabs: DetailTab[] = [];
   if (reported) {
     tabs.push(
@@ -277,6 +296,7 @@ export default async function AgentPage({ params }: Params) {
           <div className="flex flex-col gap-4">
             <p className="text-muted-foreground">{origin(holder ?? null, t)}</p>
             {facts}
+            {work}
             <BotEventsCard
               events={events?.status === "ok" ? events.data : null}
               t={t}
@@ -313,14 +333,23 @@ export default async function AgentPage({ params }: Params) {
         ),
       },
     );
-  } else if (facts) {
+  } else if (facts || work) {
     tabs.push({
       value: "overview",
       label: t("agentPage.overview"),
-      content: facts,
+      content: (
+        <div className="flex flex-col gap-4">
+          {facts}
+          {work}
+        </div>
+      ),
     });
   }
-  if (settings !== null) {
+  if (
+    settings !== null ||
+    connectors?.status === "ok" ||
+    mail?.status === "ok"
+  ) {
     tabs.push({
       value: "settings",
       label: t("orgBots.editTitle"),
@@ -328,9 +357,9 @@ export default async function AgentPage({ params }: Params) {
         // The tab already shows the title, so the part is only named by it.
         <section
           aria-label={t("orgBots.editTitle")}
-          className="rounded-xl border bg-card p-4"
+          className="flex flex-col gap-6 rounded-xl border bg-card p-4"
         >
-          {"declaration" in settings ? (
+          {settings === null ? null : "declaration" in settings ? (
             <div className="flex flex-col gap-4">
               {declared && (
                 <BotLookSetting
@@ -357,6 +386,19 @@ export default async function AgentPage({ params }: Params) {
             <RefusedRead subject={t("agentPage.settingsSubject")} />
           ) : (
             <ApiUnreachable subject={t("agentPage.settingsSubject")} />
+          )}
+          {connectors !== null && (
+            <BotConnectors org={org} bot={agent} read={connectors} />
+          )}
+          {mail !== null && (
+            <BotMail
+              org={org}
+              bot={agent}
+              read={mail}
+              answererShown={
+                connectors?.status === "ok" && connectors.answerer !== null
+              }
+            />
           )}
         </section>
       ),
@@ -433,6 +475,25 @@ export default async function AgentPage({ params }: Params) {
   }
   const state = declared && (await clusterBotState(org, declared, t));
   const shown = state && shownState(state, presence, agentGrn, t);
+  // What its declaration asks for goes ahead of what its place reported,
+  // which follows it.
+  const reason =
+    typeof state?.availability === "object" ? state.availability.reason : "";
+  const stopped = declaration
+    ? declaration.paused === true
+    : reason === "Paused";
+  // The settings are read only for one who may place the bot, the right
+  // that stops and starts it.
+  const run =
+    declared || declaration
+      ? {
+          act:
+            stopped || STOPPED_BY_PLACE.has(reason)
+              ? ("start" as const)
+              : ("stop" as const),
+          denied: settings === null ? t("agentPage.run.denied") : null,
+        }
+      : undefined;
   // A working bot has its account, whatever the routes read now says.
   const noRoute =
     declared &&
@@ -498,60 +559,67 @@ export default async function AgentPage({ params }: Params) {
             )}
             {/* Renaming writes the bot's record, which a declared bot
               no report names has none of: its name is its
-              declaration's. */}
-            {reported && (
+              declaration's. Only a declared bot is stopped. */}
+            {(reported || run) && (
               <BotMenu
                 org={org}
                 agent={agent}
                 botName={name}
-                name={reported.name ?? null}
-                renameDenied={
-                  decisions.get("rename") === "denied"
-                    ? t("agentPage.renameDenied")
-                    : null
+                run={run}
+                rename={
+                  reported && {
+                    name: reported.name ?? null,
+                    denied:
+                      decisions.get("rename") === "denied"
+                        ? t("agentPage.renameDenied")
+                        : null,
+                  }
                 }
               />
             )}
           </>
         }
         summary={
-          reported
-            ? reportedUnwell && (
-                <BotStatusCard
-                  presence={presence}
-                  agent={reported}
-                  holder={holder ?? null}
-                  placeHref={placeHref}
-                  t={t}
-                />
-              )
-            : state &&
-              (state.tone !== "ok" || noRoute) && (
-                <section
-                  aria-label={t("agentPage.status.label")}
-                  className="flex flex-col gap-1 rounded-xl border bg-card p-4"
-                >
-                  {state.sentence && <p>{state.sentence}</p>}
-                  {state.clusterMessage && (
-                    <details>
-                      <summary className="cursor-pointer rounded-md text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
-                        {t("agentPage.clusterMessage")}
-                      </summary>
-                      <p className="mt-1 wrap-anywhere whitespace-pre-wrap">
-                        {state.clusterMessage}
+          <>
+            <BotPartsMissing org={org} bot={agent} />
+            {reported
+              ? reportedUnwell && (
+                  <BotStatusCard
+                    presence={presence}
+                    agent={reported}
+                    holder={holder ?? null}
+                    placeHref={placeHref}
+                    t={t}
+                  />
+                )
+              : state &&
+                (state.tone !== "ok" || noRoute) && (
+                  <section
+                    aria-label={t("agentPage.status.label")}
+                    className="flex flex-col gap-1 rounded-xl border bg-card p-4"
+                  >
+                    {state.sentence && <p>{state.sentence}</p>}
+                    {state.clusterMessage && (
+                      <details>
+                        <summary className="cursor-pointer rounded-md text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+                          {t("agentPage.clusterMessage")}
+                        </summary>
+                        <p className="mt-1 wrap-anywhere whitespace-pre-wrap">
+                          {state.clusterMessage}
+                        </p>
+                      </details>
+                    )}
+                    {noRoute && (
+                      <p className="text-muted-foreground">
+                        {t("agentPage.noModelRoute", {
+                          harness: noRoute,
+                          place: declared!.instanceName,
+                        })}
                       </p>
-                    </details>
-                  )}
-                  {noRoute && (
-                    <p className="text-muted-foreground">
-                      {t("agentPage.noModelRoute", {
-                        harness: noRoute,
-                        place: declared!.instanceName,
-                      })}
-                    </p>
-                  )}
-                </section>
-              )
+                    )}
+                  </section>
+                )}
+          </>
         }
         tabs={tabs}
       />

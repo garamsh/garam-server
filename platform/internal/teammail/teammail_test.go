@@ -75,12 +75,12 @@ func (f *fixed) Waiting(_ context.Context, _ grn.GRN, _ teammail.Selection, filt
 	return out, nil
 }
 
-func (f *fixed) Bodies(_ context.Context, _ grn.GRN, ids []string) (map[string]string, error) {
+func (f *fixed) Bodies(_ context.Context, _ grn.GRN, ids []string) (map[string]teammail.Said, error) {
 	f.bodies += len(ids)
-	out := map[string]string{}
+	out := map[string]teammail.Said{}
 	for _, id := range ids {
 		if id != f.gone {
-			out[id] = "body " + id
+			out[id] = teammail.Said{Body: "body " + id, Outside: true}
 		}
 	}
 	return out, nil

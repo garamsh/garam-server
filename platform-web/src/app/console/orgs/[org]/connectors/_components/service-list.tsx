@@ -20,7 +20,12 @@ import {
   type InstallableApp,
 } from "../services/_components/install-dialog";
 import { appDescription } from "./app-description";
-import { ConnectDialog, ConnectionDetails, Reconnect } from "./connections";
+import {
+  ConnectDialog,
+  ConnectionDetails,
+  ConsentNotes,
+  Reconnect,
+} from "./connections";
 
 /**
  * One connector the organization may install, and whether it did;
@@ -74,9 +79,12 @@ export function ServiceList({
   unfolded: string | undefined;
 }) {
   const t = useTranslator();
+  // A service that asks to be named where its content is shown is not
+  // offered: the console draws no such line.
   const unconnected = connections
     ? providers.filter(
         (provider) =>
+          !provider.attribution &&
           !connections.some((each) => each.provider === provider.id),
       )
     : [];
@@ -168,6 +176,10 @@ function Row({
       {children && <div className="px-4.5 pb-4">{children}</div>}
     </li>
   );
+}
+
+function hasConsentNotes(provider: ConnectionProvider | undefined) {
+  return provider?.everyScope || provider?.chosenThereForEveryone;
 }
 
 /** A connected account; its name unfolds what is kept of it. */
@@ -262,6 +274,9 @@ function ConnectionRow({
           bots={bots}
           canWrite={canWrite}
         />
+      ) : lapsed && canWrite && hasConsentNotes(provider) ? (
+        // The row's own press sends the person to the consent page.
+        <ConsentNotes provider={provider} />
       ) : null}
     </Row>
   );

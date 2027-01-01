@@ -25,6 +25,47 @@ func (q *Queries) DeleteIntro(ctx context.Context, arg DeleteIntroParams) error 
 	return err
 }
 
+const exportIntros = `-- name: ExportIntros :many
+SELECT i.entry_grn AS key, json_build_object('of', i.entry_grn, 'about', i.about, 'writtenBy', i.written_by, 'writtenAt', i.written_at) AS value
+FROM contact_intros i
+WHERE i.org_grn = $1 AND i.entry_grn > $2::text
+ORDER BY i.entry_grn LIMIT $3
+`
+
+type ExportIntrosParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+type ExportIntrosRow struct {
+	Key   string
+	Value []byte
+}
+
+// What an organization's own file has of these tables, a page at a time:
+// each row as the JSON it is there. Programs read these names
+// (orgexport.FormatVersion).
+func (q *Queries) ExportIntros(ctx context.Context, arg ExportIntrosParams) ([]ExportIntrosRow, error) {
+	rows, err := q.db.Query(ctx, exportIntros, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportIntrosRow
+	for rows.Next() {
+		var i ExportIntrosRow
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const holdDeclaredBot = `-- name: HoldDeclaredBot :one
 SELECT true::boolean AS there FROM bot_declarations d JOIN instances n ON n.grn = d.instance_grn
 WHERE n.org_grn = $1 AND d.id = $2 AND d.kind = 'Bot' AND NOT d.tombstoned FOR SHARE OF d
@@ -79,7 +120,7 @@ func (q *Queries) HoldSeat(ctx context.Context, arg HoldSeatParams) (bool, error
 }
 
 const listDeclaredBots = `-- name: ListDeclaredBots :many
-SELECT p.grn, p.name, coalesce(d.object #>> '{spec,persona,role}', '')::text AS role,
+SELECT p.grn, p.name, d.id, d.instance_grn, coalesce(d.object #>> '{spec,persona,role}', '')::text AS role, d.object_sealed, d.key_version,
        coalesce(i.about, '')::text AS intro,
        EXISTS (SELECT 1 FROM bot_switch_offs s WHERE s.bot_grn = p.grn)::boolean AS stopped, l.look
 FROM placed_bots p JOIN bot_declarations d ON d.instance_grn = p.instance_grn AND d.id = p.id
@@ -95,17 +136,21 @@ type ListDeclaredBotsParams struct {
 }
 
 type ListDeclaredBotsRow struct {
-	Grn     string
-	Name    string
-	Role    string
-	Intro   string
-	Stopped bool
-	Look    []byte
+	Grn          string
+	Name         string
+	ID           string
+	InstanceGrn  string
+	Role         string
+	ObjectSealed []byte
+	KeyVersion   int32
+	Intro        string
+	Stopped      bool
+	Look         []byte
 }
 
 // The bots declared on the organization's clusters, each with the role
-// its declaration gives it. They are named by their identifiers, which
-// a declaration is stored under.
+// its declaration gives, or the declaration where it is sealed. They are
+// named by their identifiers, which a declaration is stored under.
 func (q *Queries) ListDeclaredBots(ctx context.Context, arg ListDeclaredBotsParams) ([]ListDeclaredBotsRow, error) {
 	rows, err := q.db.Query(ctx, listDeclaredBots, arg.OrgGrn, arg.Every, arg.Ids)
 	if err != nil {
@@ -118,7 +163,11 @@ func (q *Queries) ListDeclaredBots(ctx context.Context, arg ListDeclaredBotsPara
 		if err := rows.Scan(
 			&i.Grn,
 			&i.Name,
+			&i.ID,
+			&i.InstanceGrn,
 			&i.Role,
+			&i.ObjectSealed,
+			&i.KeyVersion,
 			&i.Intro,
 			&i.Stopped,
 			&i.Look,

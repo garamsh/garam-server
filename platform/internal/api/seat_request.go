@@ -22,7 +22,7 @@ var errApplication = errorx.New(errorx.KindInvalidArgument, "an application name
 // AskForBotSeat asks a member for a bot. Whether the caller may is asked
 // before the member is looked at.
 func (s *Server) AskForBotSeat(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	c, err := s.seatCallAs(r, orgSlug, org.ActionBotRegister)
+	c, err := s.seatCallAs(r, s.manager, orgSlug, org.ActionBotRegister)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -42,6 +42,10 @@ func (s *Server) AskForBotSeat(w http.ResponseWriter, r *http.Request, orgSlug a
 		writeError(w, err)
 		return
 	}
+	if err := s.restsOn(r, member); err != nil {
+		writeError(w, err)
+		return
+	}
 	if err := s.mayConfirm(r, c, address, body.Rights); err != nil {
 		writeError(w, err)
 		return
@@ -56,7 +60,7 @@ func (s *Server) AskForBotSeat(w http.ResponseWriter, r *http.Request, orgSlug a
 
 // ApproveBotSeat turns an application into a request to its member.
 func (s *Server) ApproveBotSeat(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, request apigen.SeatRequestID) {
-	c, err := s.seatCallAs(r, orgSlug, org.ActionBotRegister)
+	c, err := s.seatCallAs(r, s.manager, orgSlug, org.ActionBotRegister)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -85,7 +89,7 @@ func (s *Server) ApproveBotSeat(w http.ResponseWriter, r *http.Request, orgSlug 
 
 // TakeBackBotSeat ends a request that waits for its member.
 func (s *Server) TakeBackBotSeat(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, request apigen.SeatRequestID, params apigen.TakeBackBotSeatParams) {
-	c, err := s.seatCallAs(r, orgSlug, org.ActionBotRegister)
+	c, err := s.seatCallAs(r, s.manager, orgSlug, org.ActionBotRegister)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -97,7 +101,7 @@ func (s *Server) TakeBackBotSeat(w http.ResponseWriter, r *http.Request, orgSlug
 
 // DeclineBotSeatApplication ends an application by the organization.
 func (s *Server) DeclineBotSeatApplication(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, request apigen.SeatRequestID) {
-	c, err := s.seatCallAs(r, orgSlug, org.ActionBotRegister)
+	c, err := s.seatCallAs(r, s.manager, orgSlug, org.ActionBotRegister)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -114,7 +118,7 @@ func (s *Server) DeclineBotSeatApplication(w http.ResponseWriter, r *http.Reques
 
 // DeclineBotSeat ends a request by the member it names.
 func (s *Server) DeclineBotSeat(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, request apigen.SeatRequestID) {
-	c, err := s.seatCall(r, orgSlug)
+	c, err := s.seatCall(r, s.reader, orgSlug)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -131,7 +135,7 @@ func (s *Server) DeclineBotSeat(w http.ResponseWriter, r *http.Request, orgSlug 
 
 // WithdrawBotSeatApplication ends an application by who applied.
 func (s *Server) WithdrawBotSeatApplication(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, request apigen.SeatRequestID, params apigen.WithdrawBotSeatApplicationParams) {
-	c, err := s.seatCall(r, orgSlug)
+	c, err := s.seatCall(r, s.reader, orgSlug)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -152,7 +156,7 @@ func (s *Server) endRequest(w http.ResponseWriter, r *http.Request, c *caller, s
 // ApplyForBotSeat applies for an open seat, or for a new one with the
 // member's own terms.
 func (s *Server) ApplyForBotSeat(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	c, err := s.seatCall(r, orgSlug)
+	c, err := s.seatCall(r, s.reader, orgSlug)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -186,7 +190,7 @@ func (s *Server) ApplyForBotSeat(w http.ResponseWriter, r *http.Request, orgSlug
 // roles among it are policies of theirs, which the policy service is told
 // once it has the bot.
 func (s *Server) AcceptBotSeat(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, request apigen.SeatRequestID) {
-	c, err := s.seatCall(r, orgSlug)
+	c, err := s.seatCall(r, s.manager, orgSlug)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -209,6 +213,12 @@ func (s *Server) AcceptBotSeat(w http.ResponseWriter, r *http.Request, orgSlug a
 	if err != nil {
 		writeError(w, err)
 		return
+	}
+	if len(confirmed) > 0 {
+		if err := s.restsOnRights(r, confirmed, by); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	may, err := s.givable(r.Context(), c.org, by, confirmed)
 	if err != nil {
@@ -246,7 +256,7 @@ func (s *Server) DeclineBotSeatTerms(w http.ResponseWriter, r *http.Request, org
 }
 
 func (s *Server) answerTerms(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.SeatSlug, accepts bool) {
-	c, err := s.seatCall(r, orgSlug)
+	c, err := s.seatCall(r, s.reader, orgSlug)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -266,7 +276,7 @@ func (s *Server) answerTerms(w http.ResponseWriter, r *http.Request, orgSlug api
 
 // MoveBotSeat records the PC the caller's bot runs on.
 func (s *Server) MoveBotSeat(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.SeatSlug) {
-	c, err := s.seatCall(r, orgSlug)
+	c, err := s.seatCall(r, s.reader, orgSlug)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -398,6 +408,9 @@ func versionToAPI(v seat.Version) apigen.BotSeatVersion {
 	out := apigen.BotSeatVersion{Version: v.Number, Name: v.Name, Job: v.Job, At: v.At}
 	if v.Hidden {
 		out.InstructionsHidden = &v.Hidden
+		return out
+	}
+	if v.Unreadable {
 		return out
 	}
 	out.Instructions = &v.Instructions

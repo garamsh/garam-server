@@ -382,6 +382,10 @@ The environment naming the app connections' files in the copy
   value: {{ printf "%s/%s" .connections.dest .root.Values.api.connections.providers | quote }}
 - name: GARAM_CONNECTION_KEY_FILE
   value: {{ printf "%s/%s" .connections.dest .root.Values.api.connections.key | quote }}
+{{- with .root.Values.api.connections.callsPerMinute }}
+- name: GARAM_CONNECTION_CALL_LIMIT
+  value: {{ . | quote }}
+{{- end }}
 {{- end -}}
 
 {{/*
@@ -530,11 +534,11 @@ it (ADR-0408). Takes `root`. Indented for a container.
 
 {{/*
 The preStop counts against a pod's grace period, so the period is the preStop
-and Kubernetes' default of 30 s after it. Takes `root`. Indented for a pod
-spec.
+and `after` it, which is Kubernetes' default of 30 s where absent. Takes `root`
+and `after`. Indented for a pod spec.
 */}}
 {{- define "garam.terminationGrace" }}
-      terminationGracePeriodSeconds: {{ add (int .root.Values.preStopSeconds) 30 }}
+      terminationGracePeriodSeconds: {{ add (int .root.Values.preStopSeconds) (default 30 .after) }}
 {{- end -}}
 
 {{/*

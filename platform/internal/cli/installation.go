@@ -4,6 +4,7 @@ import (
 	"github.com/spf13/cobra"
 
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
+	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -35,6 +36,7 @@ func newInstallationCommand() *cobra.Command {
 				if err != nil {
 					return errorx.Wrap(err, "installation", errorx.KindInvalidArgument)
 				}
+				cmd.SetContext(orgchange.ByGaram(cmd.Context()))
 				pool, err := openPool(cmd.Context())
 				if err != nil {
 					return err

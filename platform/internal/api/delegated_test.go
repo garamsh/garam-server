@@ -23,6 +23,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
 	"github.com/garamsh/garam-server/platform/internal/identity"
@@ -149,6 +150,9 @@ type delegatedRead struct {
 	slug        string
 	// registered is the bot as the registration route answers it.
 	registered apigen.RegisteredBot
+	// runs is the bot's runs, and issueRun issueFor for one of them.
+	runs     *standingRuns
+	issueRun func(t *testing.T, run string, scope ...string) string
 }
 
 func newDelegatedRead(t *testing.T, sessions deskSession) delegatedRead {
@@ -170,11 +174,11 @@ func newDelegatedReadHolding(t *testing.T, sessions deskSession, personal person
 	key, err := signer.ParseKey(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
 	require.NoError(t, err)
 	const identifier = "https://garam.test/api"
-	declared := &placedBot{}
+	declared, runs := &placedBot{}, &standingRuns{standing: map[string]botrun.Standing{}}
 	proofs := dpop.NewVerifier(dpoptest.NewStore(nil), nil)
 	issuer, err := identity.NewIssuer(identifier, key, sessions, nil, identity.WithDPoP(proofs),
 		identity.WithBotOwners(f.store, f.orgs, personal), identity.WithDevices(clusterDevice{withdrawn: sessions.unkeyed}),
-		identity.WithPlacedBots(declared))
+		identity.WithPlacedBots(declared), identity.WithRuns(runs))
 	require.NoError(t, err)
 	events := &recordedCredentials{}
 	f.server.WithIdentity(issuer).WithCredentialRecorder(events)
@@ -202,6 +206,15 @@ func newDelegatedReadHolding(t *testing.T, sessions deskSession, personal person
 		t.Helper()
 		return issueBehind(t, owner, "sid-desk", bot, scope...)
 	}
+	issueRun := func(t *testing.T, run string, scope ...string) string {
+		t.Helper()
+		issued, err := issuer.IssueDelegation(context.Background(), identity.Delegation{
+			Owner: owner, Bot: botGRN, Audience: identifier, Scope: scope, ClientID: "garam-desktop", SessionID: "sid-desk",
+			KeyThumbprint: proving.Thumbprint(t), Lifetime: signer.MaxDelegationLifetime, BotRun: run,
+		})
+		require.NoError(t, err)
+		return issued.Token
+	}
 	issueErrand := func(t *testing.T, bot grn.GRN, errand string, run int, scope ...string) string {
 		t.Helper()
 		issued, err := issuer.IssueDelegation(context.Background(), identity.Delegation{
@@ -219,10 +232,10 @@ func newDelegatedReadHolding(t *testing.T, sessions deskSession, personal person
 		defer func() { declared.live = now }()
 		return issueBehind(t, orgGRNOf(f.slug), "", grn.New(f.slug, "bot", "decl-1"), scope...)
 	}
-	return delegatedRead{f: f, events: events, asked: asked, proving: proving, issueFor: issueFor, issueErrand: issueErrand, bot: botGRN, slug: slug, registered: active,
+	return delegatedRead{f: f, events: events, asked: asked, proving: proving, issueFor: issueFor, issueErrand: issueErrand, issueRun: issueRun, bot: botGRN, slug: slug, registered: active,
 		path: f.path("/cowork/nodes/" + planID + "/bot-read-checks"), body: `{"bot":"` + slug + `"}`,
-		issue:    func(t *testing.T) string { return issueFor(t, botGRN, "iam:document.read") },
-		declared: declared, issueDeclaredFor: issueDeclaredFor,
+		issue: func(t *testing.T) string { return issueFor(t, botGRN, "iam:document.read") },
+		runs:  runs, declared: declared, issueDeclaredFor: issueDeclaredFor,
 		issueDeclared: func(t *testing.T) string { return issueDeclaredFor(t, "iam:document.read") }}
 }
 
@@ -403,6 +416,39 @@ func TestRegisteredBotRoutes_ADelegatedTokenIsHeldToTheActionOfTheRoute(t *testi
 	}
 }
 
+// TestRegisteredBotRoutes_ATokenWithoutARunOpensWhatTheHubAsks holds
+// ADR-0475 decision 3 for a desktop that names its runs: its hub reads,
+// takes and answers the bot's mail, reports its presence and records who
+// opened its mailbox with no run in hand. Every other route takes the
+// token of a run alone.
+func TestRegisteredBotRoutes_ATokenWithoutARunOpensWhatTheHubAsks(t *testing.T) {
+	d := newDelegatedRead(t, deskSession{})
+	const noRun = "bot.no_run"
+	base := "/registered-bots/" + d.slug
+	d.runs.standing["at-work"] = botrun.Standing{ID: "at-work", Kind: botrun.KindOwner}
+	hub := d.issueFor(t, d.bot, "iam:message.send")
+	earlier := d.issueFor(t, d.bot, "iam:bot.secret-use")
+	d.runs.names = true
+
+	for _, call := range [][3]string{
+		{http.MethodGet, "/mail", ""},
+		{http.MethodPost, "/mail/m1/taking", ""},
+		{http.MethodPost, "/mail/m1/reply", `{"body":"ok"}`},
+		{http.MethodPut, "/presence", `{}`},
+		{http.MethodPost, "/access", `{}`},
+	} {
+		rec := d.send(t, call[0], d.f.path(base+call[1]), call[2], hub, d.proving)
+		assert.NotContains(t, []int{http.StatusUnauthorized, http.StatusForbidden}, rec.Code, "%v: %s", call, rec.Body.String())
+	}
+
+	token := d.f.path(base + "/connections/token")
+	rec := d.send(t, http.MethodPost, token, `{"connection":"github"}`, earlier, d.proving)
+	assert.Equal(t, http.StatusForbidden, rec.Code, "one given out before the first run: %s", rec.Body.String())
+	assert.Contains(t, rec.Body.String(), noRun)
+	rec = d.send(t, http.MethodPost, token, `{"connection":"github"}`, d.issueRun(t, "at-work", "iam:bot.secret-use"), d.proving)
+	assert.NotContains(t, []int{http.StatusUnauthorized, http.StatusForbidden}, rec.Code, "the run that uses it: %s", rec.Body.String())
+}
+
 // TestRegisteredBotConnectionToken_ADelegatedTokenIsAnsweredWithItsKindAndComment
 // holds the delegated token at the connection token route (ADR-0374
 // decisions 1, 2 and 5): the allow list decides for the bot the token
@@ -414,7 +460,7 @@ func TestRegisteredBotRoutes_ADelegatedTokenIsHeldToTheActionOfTheRoute(t *testi
 func TestRegisteredBotConnectionToken_ADelegatedTokenIsAnsweredWithItsKindAndComment(t *testing.T) {
 	d := newDelegatedRead(t, deskSession{})
 	store := connectTracker(t, d.f)
-	d.f.allowed[permission{userGRNOf("admin-sub"), org.ActionOrgUpdate}] = true
+	d.f.allowed[permission{userGRNOf("admin-sub"), org.ActionConnectionManage}] = true
 	rec := d.f.do(t, "PUT", d.f.path("/connections/tracker/allow-list"), `{"allBots":false,"bots":["`+d.bot.String()+`"]}`, d.f.admin)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	path := d.f.path("/registered-bots/" + d.slug + "/connections/token")

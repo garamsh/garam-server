@@ -10,6 +10,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
@@ -47,10 +48,15 @@ func (s *Server) WithApps(records app.Store, credentials app.CredentialStore, de
 // appCall is what a route decided on the organization reads before it
 // acts: the caller, authorized for action there, and the stores.
 func (s *Server) appCall(r *http.Request, orgSlug apigen.Org, action string) (*user.User, *appStores, error) {
+	return s.appCallBy(r, s.reader, orgSlug, action)
+}
+
+// appCallBy is appCall with the caller by reads.
+func (s *Server) appCallBy(r *http.Request, by asker, orgSlug apigen.Org, action string) (*user.User, *appStores, error) {
 	if s.apps == nil {
 		return nil, nil, errorx.New(errorx.KindUnavailable, "apps are not configured")
 	}
-	u, err := s.currentUser(r)
+	u, err := by(r)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -61,20 +67,20 @@ func (s *Server) appCall(r *http.Request, orgSlug apigen.Org, action string) (*u
 }
 
 // installationCall is what a route decided on an installation reads
-// before it acts: the caller, the installation, and the caller
+// before it acts: the caller by reads, the installation, and the caller
 // authorized for action on it (ADR-0192 decision 9). An installation
 // the organization does not hold is answered 404 before the decision.
-func (s *Server) installationCall(r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug, action string) (*user.User, *appStores, *app.Installation, error) {
+func (s *Server) installationCall(r *http.Request, by asker, orgSlug apigen.Org, installationSlug apigen.InstallationSlug, action string) (*user.User, *appStores, *app.Installation, error) {
 	if s.apps == nil {
 		return nil, nil, nil, errorx.New(errorx.KindUnavailable, "apps are not configured")
 	}
-	u, err := s.currentUser(r)
+	g, invalid := app.InstallationGRN(orgGRN(orgSlug), installationSlug)
+	u, err := by(r, g)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	g, err := app.InstallationGRN(orgGRN(orgSlug), installationSlug)
-	if err != nil {
-		return nil, nil, nil, err
+	if invalid != nil {
+		return nil, nil, nil, invalid
 	}
 	if _, err := s.callerIn(r, orgGRN(orgSlug), u); err != nil {
 		return nil, nil, nil, err
@@ -144,7 +150,7 @@ func (s *Server) visibleApp(r *http.Request, stores *appStores, orgGRN grn.GRN, 
 // the body names, writing a `permit` of each action the app requests
 // (ADR-0192 decision 4).
 func (s *Server) CreateInstallation(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	u, stores, err := s.appCall(r, orgSlug, org.ActionInstallationCreate)
+	u, stores, err := s.appCallBy(r, s.manager, orgSlug, org.ActionInstallationCreate)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -225,7 +231,7 @@ func (s *Server) grantInstallation(ctx context.Context, stores *appStores, a *ap
 	if err == nil {
 		return nil
 	}
-	undo, cancel := context.WithTimeout(context.WithoutCancel(ctx), undoTimeout)
+	undo, cancel := context.WithTimeout(orgfence.TakingBack(context.WithoutCancel(ctx)), undoTimeout)
 	defer cancel()
 	if _, failed := s.lifecycle(stores).Uninstall(undo, owner, installation); failed != nil {
 		return errors.Join(err, errorx.Wrap(failed, "undo the installation", errorx.KindInternal))
@@ -280,7 +286,7 @@ func (s *Server) ListInstallations(w http.ResponseWriter, r *http.Request, orgSl
 
 // GetInstallation answers one of the organization's installations.
 func (s *Server) GetInstallation(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug) {
-	_, _, installation, err := s.installationCall(r, orgSlug, installationSlug, org.ActionInstallationRead)
+	_, _, installation, err := s.installationCall(r, s.reader, orgSlug, installationSlug, org.ActionInstallationRead)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -320,7 +326,7 @@ func (s *Server) botHosting(ctx context.Context, installations ...*app.Installat
 // decision 10). A grant already written is activated again, so the
 // route answers a repeat as it answered the first.
 func (s *Server) GrantInstallationBotHosting(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug) {
-	u, stores, installation, err := s.installationCall(r, orgSlug, installationSlug, org.ActionInstallationUpdate)
+	u, stores, installation, err := s.installationCall(r, s.manager, orgSlug, installationSlug, org.ActionInstallationUpdate)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -339,16 +345,29 @@ func (s *Server) GrantInstallationBotHosting(w http.ResponseWriter, r *http.Requ
 		writeError(w, err)
 		return
 	}
-	write := policyrelay.Write{Writer: u.GRN, Org: installation.Organization, ID: grant.ID}
+	if err := s.hold(r); err != nil {
+		writeError(w, err)
+		return
+	}
+	change, err := s.takenChange(r.Context(), installation.Organization)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	write := policyrelay.Write{Writer: u.GRN, Org: installation.Organization, ID: grant.ID, Change: change}
 	err = s.policyRelay.Create(r.Context(), write, grant.Name, policyrelay.Body{Kind: policyrelay.KindPermit, Text: grant.Text})
 	if err != nil && !errorx.IsKind(err, errorx.KindAlreadyExists) {
 		writeError(w, err)
 		return
 	}
 	if err := s.policyRelay.Activate(r.Context(), write); err != nil {
+		// The permit is written under the number drawn, so that number
+		// gets its row.
+		s.recordChange(r, installation.Organization.String(), "apps", installation.GRN.String())
 		writeError(w, err)
 		return
 	}
+	s.recordChange(r, installation.Organization.String(), "apps", installation.GRN.String())
 	writeJSON(w, http.StatusOK, installationToAPI(installation, true))
 }
 
@@ -361,7 +380,7 @@ func (s *Server) GrantInstallationBotHosting(w http.ResponseWriter, r *http.Requ
 // takes. One never written is answered as withdrawn, whether or not
 // the app still asks to host bots.
 func (s *Server) WithdrawInstallationBotHosting(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug) {
-	u, stores, installation, err := s.installationCall(r, orgSlug, installationSlug, org.ActionInstallationUpdate)
+	u, stores, installation, err := s.installationCall(r, s.manager, orgSlug, installationSlug, org.ActionInstallationUpdate)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -370,11 +389,24 @@ func (s *Server) WithdrawInstallationBotHosting(w http.ResponseWriter, r *http.R
 		writeError(w, errorx.New(errorx.KindUnavailable, "the policy service or the bot domain is not configured"))
 		return
 	}
-	write := policyrelay.Write{Writer: u.GRN, Org: installation.Organization, ID: installation.BotHostGrantID()}
+	if err := s.hold(r); err != nil {
+		writeError(w, err)
+		return
+	}
+	change, err := s.takenChange(r.Context(), installation.Organization)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	write := policyrelay.Write{
+		Writer: u.GRN, Org: installation.Organization, ID: installation.BotHostGrantID(), Change: change,
+	}
 	if err := s.policyRelay.Delete(r.Context(), write); err != nil && !errorx.IsKind(err, errorx.KindNotFound) {
 		writeError(w, err)
 		return
 	}
+	// The rule is gone from here on, whatever becomes of the tokens.
+	s.recordChange(r, installation.Organization.String(), "apps", installation.GRN.String())
 	if err := stores.botTokens.RevokeInstallationBotTokens(r.Context(), installation.GRN); err != nil {
 		writeError(w, err)
 		return
@@ -386,7 +418,7 @@ func (s *Server) WithdrawInstallationBotHosting(w http.ResponseWriter, r *http.R
 // instances, their keys and their tokens, and so does every policy
 // naming any of them (ADR-0192 decision 4).
 func (s *Server) DeleteInstallation(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug) {
-	u, stores, installation, err := s.installationCall(r, orgSlug, installationSlug, org.ActionInstallationDelete)
+	u, stores, installation, err := s.installationCall(r, s.manager, orgSlug, installationSlug, org.ActionInstallationDelete)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -402,6 +434,10 @@ func (s *Server) DeleteInstallation(w http.ResponseWriter, r *http.Request, orgS
 	}
 	if a.AutomaticInstall {
 		writeError(w, app.ErrAutomaticInstallation)
+		return
+	}
+	if err := s.hold(r); err != nil {
+		writeError(w, err)
 		return
 	}
 	// The deletion takes the installation's instances, and each of

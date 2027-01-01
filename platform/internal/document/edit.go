@@ -58,6 +58,9 @@ type BlockEdit struct {
 type PageEdit struct {
 	Blocks []BlockEdit
 	Why    Cause
+	// Named are the lines the page is to hold at its end once the edit is
+	// applied, where it does not hold them already.
+	Named []string
 }
 
 // RetryReason is why an edit is to be sent again.
@@ -244,7 +247,13 @@ func ApplyEdits(e Engine, s LiveState, others []WritingMark, edits []PageEdit) (
 			answer.Reason, answer.Blocks = RetryChanged, changed
 			continue
 		}
-		if answer.Err = BodyOf(NodePage, body); answer.Err != nil {
+		// Held to the bound with its named lines before anything is
+		// written, so that one edit is refused and not the write.
+		var named string
+		if len(steps) > 0 {
+			named = namedLines(body, edit.Named)
+		}
+		if answer.Err = BodyOf(NodePage, body+named); answer.Err != nil {
 			continue
 		}
 		if len(steps) > 0 {
@@ -257,10 +266,15 @@ func ApplyEdits(e Engine, s LiveState, others []WritingMark, edits []PageEdit) (
 		for _, b := range blocks {
 			was[b.ID] = true
 		}
+		out.Body = body
+		if named != "" {
+			if err := out.name(d, named); err != nil {
+				return Edited{}, err
+			}
+		}
 		if blocks, err = blocksOf(d); err != nil {
 			return Edited{}, err
 		}
-		out.Body = body
 		for _, id := range edit.touches() {
 			touched[id] = true
 		}
@@ -283,12 +297,51 @@ func ApplyEdits(e Engine, s LiveState, others []WritingMark, edits []PageEdit) (
 	return out, nil
 }
 
+// namedLines is what naming lines adds to the end of body, "" where it
+// holds them.
+func namedLines(body string, lines []string) string {
+	want := WithLines(body, lines)
+	added, ok := strings.CutPrefix(want, strings.TrimRight(body, "\r\n"))
+	if !ok || want == body {
+		return ""
+	}
+	return added
+}
+
+// name puts added, which namedLines answered, after the page's last
+// block.
+func (e *Edited) name(d LiveDoc, added string) error {
+	blocks, err := blocksOf(d)
+	if err != nil {
+		return err
+	}
+	last := blocks[len(blocks)-1].ID
+	after := PageEdit{}
+	for _, line := range strings.Split(strings.TrimPrefix(added, "\n"), "\n") {
+		after.Blocks = append(after.Blocks, BlockEdit{After: last, Text: &line})
+	}
+	steps, body, _ := after.plan(blocks, strings.Split(e.Body, "\n"))
+	if _, err := d.Edit(steps); err != nil {
+		return err
+	}
+	e.Body = body
+	return nil
+}
+
+// PageBlocks are the blocks of a page as they stood at one moment.
+type PageBlocks struct {
+	Version int
+	Blocks  []Block
+	// Outside is whether outside words are in the page.
+	Outside bool
+}
+
 // EditStore keeps the edits of pages by their blocks. reach is the home
 // page of the bot whose memory a call is on, which it does not leave,
 // and "" for the organization's pages, which the memory is none of.
 type EditStore interface {
 	// Blocks answers a page's blocks and the version they stand at.
-	Blocks(ctx context.Context, org grn.GRN, id, reach string) (int, []Block, error)
+	Blocks(ctx context.Context, org grn.GRN, id, reach string) (PageBlocks, error)
 	// EditBlocks applies edits to a page as one write of editor's. Where
 	// bot is set, a block another bot is writing answers RetryWriting,
 	// what is written is marked, and a write sooner than BotWriteEvery

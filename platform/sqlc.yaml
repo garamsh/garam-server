@@ -38,6 +38,24 @@ sql:
         omit_unused_structs: true
   - engine: postgresql
     schema: migrations
+    queries: internal/orgexport/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/orgexport/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/staffaccess/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/staffaccess/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
     queries: internal/identity/postgres/queries.sql
     gen:
       go:
@@ -99,6 +117,15 @@ sql:
       go:
         package: db
         out: internal/webhook/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/keptsecret/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/keptsecret/postgres/db
         sql_package: pgx/v5
         omit_unused_structs: true
   - engine: postgresql
@@ -206,7 +233,10 @@ sql:
       - internal/document/postgres/queries.sql
       - internal/document/postgres/queries_comment.sql
       - internal/document/postgres/queries_errand.sql
+      - internal/document/postgres/queries_event.sql
+      - internal/document/postgres/queries_export.sql
       - internal/document/postgres/queries_notice.sql
+      - internal/document/postgres/queries_reached.sql
       - internal/document/postgres/queries_skill.sql
       - internal/document/postgres/queries_task.sql
       - internal/document/postgres/queries_upload.sql
@@ -218,11 +248,29 @@ sql:
         omit_unused_structs: true
   - engine: postgresql
     schema: migrations
+    queries: internal/task/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/task/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
     queries: internal/orgevent/postgres/queries.sql
     gen:
       go:
         package: db
         out: internal/orgevent/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/slackapp/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/slackapp/postgres/db
         sql_package: pgx/v5
         omit_unused_structs: true
   - engine: postgresql
@@ -295,5 +343,60 @@ sql:
       go:
         package: db
         out: internal/seal/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/agentemail/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/agentemail/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/botrun/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/botrun/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/botswitch/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/botswitch/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/accesslog/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/accesslog/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/orgservice/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/orgservice/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+
+  - engine: postgresql
+    schema: migrations
+    queries: internal/automation/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/automation/postgres/db
         sql_package: pgx/v5
         omit_unused_structs: true

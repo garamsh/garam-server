@@ -293,12 +293,23 @@ true of the platform.
   activation, roll-back and removal, and the HTTP binding gains no
   write route. Only the platform calls them; a scoped caller is
   refused whole. The request names the writer and the service
-  evaluates the writer's action on the organization, read current,
-  before it stores: `iam:permit.write` for a `permit`, the policy
+  evaluates the writer's action on the organization in the transaction
+  that stores, which holds the organization's lock as the feed's writes
+  do ([ADR-0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
+  decision 6): `iam:permit.write` for a `permit`, the policy
   actions the Iam manifest declares for the rest. A writer links only
   a role it holds, so an admin cannot link `role-owner`. A write with
   no writer is accepted for a role link alone, written or removed from
   a membership. A policy keeps the kind of its first version.
+  Built in the service, and sent by no caller yet: each of these calls
+  names the bot acting for its writer and who asked that bot, and what
+  it asks is asked of all of them (decisions 2 and 17). A refusal says
+  whether the writer, the bot or an asker is denied, and not which
+  asker.
+  A write also names the number of the last change of the organization
+  that it rests on (`needs_carried`), and is refused with the reason
+  `BEHIND` where the service was not told so far
+  ([organizations.md](./organizations.md), decision 7).
 - **A member's role is a role link.** The platform writes it from the
   membership, as the caller `platform` and with no writer, and the
   outbox carries it, so a rebuild rewrites it. Built for an
@@ -362,6 +373,11 @@ true of the platform.
   forbid
   ([ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md),
   [ADR-0295](./adr/0295-a-bot-finds-acts-wakes-and-remembers-in-cowork-through-typed-tools.md)).
+  A personal bot is asked about there together with its owner, the
+  owner as subject and the bot as actor, so a page its owner may not
+  open the bot does not open either, a page shared with the bot alone
+  among them
+  ([ADR-0374](./adr/0374-garams-own-routes-accept-a-bots-delegated-token-beside-a-proof-of-its-key-read-the-three-switches-on-every-request-and-ask-the-policy-service-with-the-owner-and-the-bot.md)).
 - **A Cowork page is an `Iam::Document`, and every page route asks the
   policy service on the page.** `document.read`, `document.comment`,
   `document.write` and `document.manage` apply to a page as to the
@@ -561,6 +577,11 @@ A pass is one transaction (`platform/internal/policyfeed/postgres`):
 4. Delete each mark still at the generation read, and commit. A write
    landing mid-pass raised its mark's generation, so the mark
    survives and goes out at a higher sequence.
+5. After the commit, tell the service by `RecordCarried` up to which of
+   its numbers each organization was carried
+   ([ADR-0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
+   decision 7). A failure there fails no pass, and a service of before,
+   which has no such call, is left alone.
 
 A failed call rolls the pass back and leaves every mark. The loop
 polls every second, goes straight on after a full batch, and after a
@@ -739,7 +760,7 @@ the platform's create of a link over a policy that is not it reads
 `ALREADY_EXISTS` as written and its activation is refused, which
 sets the link aside as above and leaves the member with no role. A
 writer's refusal is recorded as a denial of the step's action
-(`iam:policy.attach`, `iam:policy.detach` for a removal), and the
+(`iam:policy.link`, `iam:policy.detach` for a removal), and the
 platform's is not. A policy that holds such an identifier from before
 is neither changed nor deleted by the service, and is removed by an
 operator from the database.
@@ -826,8 +847,8 @@ and the cascade of a deleted team or project marks it as well.
 `policy_team_link_state` reads the role the grant holds, and no row is
 a link to remove. A pass writes the role held and deletes the other
 two, as for a member's link. `putGroupGrant` and `deleteGroupGrant`
-are asked `iam:policy.attach` on the organization, the action that
-activates a role link written by hand, and wait on their mark under
+are asked `iam:group.grant` on the organization, the part of
+`iam:policy.attach` beside a role link's, and wait on their mark under
 `Gate.AwaitMarks`. The Permissions page no longer offers the role
 link; one written before stays a writer's policy.
 
@@ -847,14 +868,48 @@ whose owner is suspended, is fed with no team or project (ADR-0366),
 so a team's grant reaches neither until they are resumed, and every
 entry is `suspended`.
 
-**A person added to a team that holds a grant needs `iam:policy.attach`**
+**A person added to a team that holds a grant needs `iam:group.grant`**
 (ADR-0363 decision 4). A member of a team holds every grant it holds,
-so `addGroupMember` asks `iam:policy.attach` on the organization, on
+so `addGroupMember` asks `iam:group.grant` on the organization, on
 top of `iam:group.member-add` on the team, when `ListGroupGrants` of
 the team is not empty. The rule holds for the caller adding themself
 and for a bot as for a person, so membership cannot be a way to a role
 the caller may not give. A team with no grant asks the first action
 alone.
+
+**A place in a team or project asks the evidence of its roles**
+(ADR-0473 decision 4). `addGroupMember` and `addProjectMember` ask, by
+role alone, the evidence of each role that comes with the place: the
+`roles` of the team and of the teams above it, their grants, the `roles`
+of a project one of them holds a grant on, and the role links that name
+any of these. A worker's link takes the administrator's evidence. A
+seat's right that is a team or a project is givable only with the same.
+
+**A permit that names the place asks what it gives.** `PoliciesNaming`
+says of each permit the actions it gives and on what. Where the giver
+and who asked may already do all of it, by the policies as they are,
+nothing more is asked; otherwise, and for a permit the service cannot
+tell that of, the place takes `iam:permit.write` by role. One that asks
+the request's context, leaves its actions or resources open, or names
+them by a group or a kind cannot be told. What is given on everything
+inside an entity is asked by role alone, and cannot be told where a role
+does not reach each thing below or a guardrail may be on who gives. A
+permit that names the place as a resource alone is not counted. The
+actions no role gives a person who names no bot, as `iam:bot.host` and
+`iam:message.send`, are asked as `iam:org.update`.
+
+**A machine's identity asks what it holds.** Adding an app's key,
+issuing an instance's registration token or an operator's key, and
+writing an operator's delegation ask the same of what the identity holds
+here: what a permit that names it gives, the actions an installation's
+owner accepted, and the operations of the operator's current grant, or
+of the one being written. An app's key holds what the app holds in the
+organization, by itself and by its installation there.
+
+**Writing a skill's text or its switch asks the administrator's
+evidence** (ADR-0473 decision 4). Bots follow the text, so
+`applyOrgSkill`, `changeOrgSkill` and `addPublicSkill` ask it by role
+alone beside `iam:bot.configure`.
 
 **Repeating a request that waited out the bound is safe.** At the
 bound `Gate.AwaitMarks` answers 503 `change_not_applied` with the
@@ -1179,6 +1234,43 @@ before asking a role link it derives from a membership, a user in
 organization scope or a team or project linked to itself, so a user's
 organization role stays the membership's.
 
+**Loosening a guardrail asks the owner's role of who may be under it**
+([ADR-0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
+decision 5). On a deactivation, a deletion, a new version or a rollback
+of an active guardrail, the service evaluates the `forbid` in part, with
+the writer, the bot, its owner and who asked each as the principal and
+the action, the resource and the context left open. Where it may match
+one of them, the write takes `iam:org.delete` by role of all of them.
+One that is on everybody takes no more than the write itself. A
+condition that can no longer hold leaves a person alone even where
+another side of it is not known, and one whose evaluation fails may
+match.
+
+**Who belongs to a team or a project is changed under the same rule.**
+Before it adds or removes a member, or deletes a team or a project, the
+platform reads what the parties would be once the rows were written, in
+a transaction it rolls back, and asks the service
+(`CheckMembershipChange`). Where a `forbid` may match one of them now and
+what is left of it to be settled is not the same for them after, the
+change takes `iam:org.delete` by role
+([ADR-0497](./adr/0497-a-membership-change-passes-only-where-every-guardrail-is-on-its-parties-just-as-before.md)).
+A team's move is not asked about: no entity says where a team stands
+(ADR-0394 decision 17).
+
+**A guardrail on a team or a project is not a hard limit on an
+administrator.** An administrator makes another whom it does not cover,
+and one who leaves the organization and joins it again by an invitation
+holds no place they held. A limit that has to hold for administrators is
+a guardrail on all people, or one that names the person.
+
+**Deleting an app, an installation or an instance deletes no guardrail in
+passing.** The purge takes the permits and role links that name what is
+deleted, and the guardrails that are on it. Any other guardrail that
+names it is judged as a deletion of that guardrail by whoever deletes;
+where that is refused the purge removes nothing, and the refusal names
+the guardrail. Where another organization's app is what ends, such a
+guardrail stays.
+
 **A policy the platform wrote says what it wrote it for.** A read of a
 policy answers `managedBy`: `documents` for a page's share, `members`
 for the role of a member, a group or a project and for a team's grant,
@@ -1270,6 +1362,23 @@ service decides `iam:audit.read` on the organization, which `owner`
 and `admin` hold and `member` does not
 ([ADR-0176](./adr/0176-the-platform-relays-the-policy-services-audit-record-to-the-console-and-the-cli.md),
 [audit.md](./audit.md) §The policy service's record).
+
+**Three actions are divided into parts** ([ADR-0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
+decision 18). `iam:org.update` is `iam:org.edit`,
+`iam:connection.manage`, `iam:trust-policy.manage` and
+`iam:plugin.manage`; `iam:org.invite` is `iam:org.invitation-manage`,
+`iam:org.member-role`, `iam:org.member-suspend` and
+`iam:org.member-remove`; `iam:policy.attach` is `iam:policy.link` and
+`iam:group.grant`. Each operation asks a part, and writing the roles of
+a team or a project asks `iam:group.grant` or `iam:project.grant` beside
+the action it asked already, naming that one as `asked_before`. The
+policy service asks a version stored before the division by the action
+its operation asked then, and keeps in `policy_versions.divided` which
+a version is. A version stored since writes `==` of a divided action as
+`in` it, so it covers the parts. A token's scope naming a divided action
+holds its parts, and `checkPermissions`, its explanation and the list
+of holders answer yes to the name where every part is allowed. The
+evidence of an administrator's role stays `iam:org.update`.
 
 The `iam:policy.create`, `iam:policy.read`, `iam:policy.update`,
 `iam:policy.attach`, `iam:policy.detach` and `iam:policy.delete`
@@ -1440,7 +1549,11 @@ alone**
 - Every question is asked of the owner and the bot, the writes of the
   policy service and the evidence of a role among them.
 - Who gives a role, a place in a team or project that holds one, or a
-  permit, is asked for it by role, a person as a bot. Where a permit
+  permit, is asked for it by role, a person as a bot. A role given to a
+  team or project by a grant or by its `roles`, a place in one, and a
+  seat's right of a role, a team or a project ask those roles' evidence,
+  and a skill's text or switch asks the administrator's; a place that a
+  permit names asks what the permit gives; the rest is not built. Where a permit
   names the team, or a machine's identity holds something, it is enough
   to be permitted that already. Who a guardrail is on, by its conditions
   as by its names, does not loosen it but by the owner's role.
@@ -1452,9 +1565,12 @@ alone**
   grant, a role link, connections, the trust policy and plugins are
   given apart. A version of a policy stored before is asked as before.
 - What is the owner's (`iam:org.delete`) is asked with the permits left
-  out and takes a session alone.
+  out and takes a session alone. Both are built: every question of it
+  leaves the permits out, a permission check's among them.
 - The question and the write are one step under the organization's lock,
-  with the count of ADR-0392 decision 5. It waits for the marks of the
+  with the count of ADR-0392 decision 5. This is built for members,
+  teams, projects and invitations
+  ([organizations.md](./organizations.md)). It waits for the marks of the
   memberships it rests on and for no page's, and what takes a right away
   waits for none.
 

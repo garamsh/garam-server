@@ -70,6 +70,10 @@ type Delegation struct {
 	// of its run, carried together or not at all (ADR-0395 decision 12).
 	Errand string
 	Run    int
+	// BotRun is the ID of the run of an organization's bot the token is
+	// for (ADR-0475 decision 3), empty where it names none. No token has
+	// both it and Errand.
+	BotRun string
 }
 
 // delegationPayload is a delegation's JSON body.
@@ -88,6 +92,7 @@ type delegationPayload struct {
 	Cnf       confirmation `json:"cnf"`
 	Errand    string       `json:"errand,omitempty"`
 	Run       int          `json:"run,omitempty"`
+	BotRun    string       `json:"bot_run,omitempty"`
 }
 
 // confirmation is the `cnf` claim (RFC 7800, RFC 9449 §6).
@@ -114,6 +119,8 @@ func (k *Key) SignDelegation(d Delegation) (string, error) {
 		return "", errorx.New(errorx.KindInvalidArgument, "signer: scope is one or more scope tokens")
 	case (d.Errand == "") != (d.Run == 0) || d.Run < 0:
 		return "", errorx.New(errorx.KindInvalidArgument, "signer: an errand is named with its run")
+	case d.Errand != "" && d.BotRun != "":
+		return "", errorx.New(errorx.KindInvalidArgument, "signer: a token is for an errand or for a bot's run")
 	case d.Lifetime < time.Second:
 		return "", errorx.New(errorx.KindInvalidArgument, "signer: lifetime is under a second")
 	case d.Lifetime > MaxDelegationLifetime:
@@ -150,6 +157,7 @@ func (k *Key) SignDelegation(d Delegation) (string, error) {
 		Cnf:    confirmation{JKT: d.KeyThumbprint},
 		Errand: d.Errand,
 		Run:    d.Run,
+		BotRun: d.BotRun,
 	})
 }
 

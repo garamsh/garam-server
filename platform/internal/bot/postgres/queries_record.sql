@@ -48,6 +48,18 @@ WHERE org_grn = sqlc.arg('org_grn') AND grn > sqlc.arg('after_grn')
 ORDER BY grn
 LIMIT sqlc.narg('row_limit');
 
+-- name: ListOwnBots :many
+-- The bots an operator runs for the organization and those declared on
+-- its clusters, which report no such states. With only, that one alone.
+SELECT b.grn, b.provisioning_state, b.runtime_state FROM bots b
+WHERE b.org_grn = @org_grn AND bot_is(b.grn, 'recorded') AND b.grn > @after_grn
+  AND b.grn = coalesce(sqlc.narg('only')::text, b.grn)
+UNION ALL
+SELECT p.grn, '', '' FROM placed_bots p
+WHERE p.org_grn = @org_grn AND p.grn > @after_grn AND p.grn = coalesce(sqlc.narg('only')::text, p.grn)
+ORDER BY 1
+LIMIT sqlc.narg('row_limit');
+
 -- AssignBot writes onto the assignment the bot already has, so a
 -- reassignment moves the assignee and raises the epoch that fenced the
 -- one it replaces.
@@ -416,3 +428,30 @@ WHERE id = $1;
 SELECT * FROM bot_enrollment_approvals
 WHERE operation_ref = $1 AND replaced_bot_grn IS NOT NULL AND admitted_at IS NOT NULL;
 
+
+-- What an organization's own file has of these tables, a page at a time:
+-- each row as the JSON it is there. Programs read these names
+-- (orgexport.FormatVersion).
+-- name: ExportBots :many
+SELECT b.grn AS key, json_strip_nulls(json_build_object('id', b.grn, 'name', b.name, 'provisioningState', b.provisioning_state,
+    'runtimeState', b.runtime_state, 'contactPublic', b.contact_public, 'createdAt', b.created_at, 'updatedAt', b.updated_at)) AS value
+FROM bots b
+WHERE b.org_grn = @org_grn AND b.grn > @after::text AND (@only::text = '' OR b.grn = @only)
+ORDER BY b.grn LIMIT @most;
+
+-- name: ExportLooks :many
+SELECT l.grn AS key, json_build_object('id', l.grn, 'look', l.look) AS value
+FROM bot_looks l
+WHERE l.org_grn = @org_grn AND l.grn > @after::text AND (@only::text = '' OR l.grn = @only)
+ORDER BY l.grn LIMIT @most;
+
+-- An object is written as it was declared, what is null in it too, and
+-- beside the value, which cannot hold a sealed one.
+-- name: ExportDeclarations :many
+SELECT d.id AS key, json_build_object('id', d.id, 'cluster', d.instance_grn, 'kind', d.kind, 'namespace', d.namespace,
+    'name', d.name, 'generation', d.generation, 'deleted', d.tombstoned, 'createdAt', d.created_at, 'updatedAt', d.updated_at) AS value,
+    d.instance_grn, d.object, d.object_sealed, d.key_version
+FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
+WHERE i.org_grn = @org_grn::text AND d.id > @after::text
+  AND (@only::text = '' OR d.kind = 'Bot' AND NOT d.tombstoned AND @only = 'grn:' || grn_id(@org_grn) || '/iam/bot/' || d.id)
+ORDER BY d.id LIMIT @most;

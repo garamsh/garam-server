@@ -6,12 +6,13 @@ import {
   List,
   Part,
 } from "../../_components/legal-page";
+import { EditionBanner } from "./edition-banner";
+import { EditionHistory } from "./edition-history";
+import { standingOf } from "./editions";
 import { PRIVACY_EFFECTIVE_DATE } from "../../_components/legal-dates";
-import { PastEditions } from "./past-editions";
 
 /** `/privacy` in Korean: the same facts, part for part. */
-export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
-  const upcoming = at === "/upcoming";
+export function NewPrivacyKo({ at }: { at: string }) {
   return (
     <LegalPage
       lang="ko"
@@ -19,16 +20,7 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
       other={{ href: `/privacy${at}`, label: "English", lang: "en" }}
       home="첫 화면으로"
     >
-      {upcoming ? (
-        <p>
-          시행 예정: {PRIVACY_EFFECTIVE_DATE}.{" "}
-          <Link className="underline" href="/privacy/ko">
-            지금의 판 보기
-          </Link>
-        </p>
-      ) : (
-        <p>시행일: {PRIVACY_EFFECTIVE_DATE}</p>
-      )}
+      <EditionBanner lang="ko" day={PRIVACY_EFFECTIVE_DATE} />
       <p>
         garam은 가람(개인사업자)이 운영합니다. 이 글은 garam이 여러분에 대해
         무엇을 왜 두고 어떻게 지우는지 적습니다. garam.sh, 콘솔, garam 서버가
@@ -551,26 +543,20 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
 
       <Part title="바뀐 이력">
         <List>
-          <li>
-            {PRIVACY_EFFECTIVE_DATE}:{" "}
-            {upcoming ? "시행 예정인 판." : "지금의 판."}
-          </li>
-          <li>
-            {upcoming ? "지금은: " : "그 전: "}
-            <Link
-              className="underline"
-              href={upcoming ? "/privacy/ko" : "/privacy/ko/previous"}
-            >
-              {upcoming ? "지금의 판 보기" : "이전 판 보기"}
-            </Link>
-          </li>
-          <PastEditions lang="ko" />
+          <EditionHistory lang="ko" day={PRIVACY_EFFECTIVE_DATE} />
         </List>
       </Part>
 
       <p>
         garam을 쓰는 규칙은{" "}
-        <Link className="underline" href={`/terms/ko${at}`}>
+        <Link
+          className="underline"
+          href={
+            standingOf(PRIVACY_EFFECTIVE_DATE) === "upcoming"
+              ? "/terms/ko/upcoming"
+              : "/terms/ko"
+          }
+        >
           서비스 약관
         </Link>
         에 적었습니다.

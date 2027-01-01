@@ -11,8 +11,6 @@ import { loseScreens } from "@/app/console/_components/remembered";
 import { endSession } from "@/app/console/_components/sign-out";
 
 import ChatLoading from "../../orgs/[org]/chat/loading";
-import MailLoading from "../../orgs/[org]/mail/loading";
-import { inboxAbout } from "../last-read-about";
 
 vi.mock("@/features/auth/actions", () => ({ logOut: vi.fn() }));
 vi.mock("@/features/orgs/actions", () => ({
@@ -63,7 +61,7 @@ function readAndLeave(user: string, words = "two unread") {
   return view;
 }
 
-describe("what a chat or Inbox screen last read", () => {
+describe("what a chat screen last read", () => {
   beforeEach(() => {
     org = "acme";
     act(() => loseScreens());
@@ -135,10 +133,9 @@ describe("what a chat or Inbox screen last read", () => {
   });
 });
 
-describe.each([
-  ["chat", ChatLoading, chatAbout("acme", undefined, undefined)],
-  ["Inbox", MailLoading, inboxAbout("acme", undefined, undefined)],
-])("the %s loading shape", (_, Loading, about) => {
+describe("the chat loading shape", () => {
+  const about = chatAbout("acme", undefined, undefined);
+
   function at(shown: "kept" | "loading") {
     return (
       <>
@@ -149,7 +146,7 @@ describe.each([
               <p>read before</p>
             </KeptScreen>
           ) : (
-            <Loading />
+            <ChatLoading />
           )}
         </HeldConsole>
       </>

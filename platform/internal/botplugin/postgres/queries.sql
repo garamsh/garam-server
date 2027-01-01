@@ -30,3 +30,12 @@ RETURNING (xmax = 0) AS created;
 -- name: DeletePluginRegistryCredential :execrows
 DELETE FROM plugin_registry_credentials
 WHERE org_grn = @org_grn AND host = @host;
+
+-- What an organization's own file has of these tables, a page at a time:
+-- each row as the JSON it is there. Programs read these names
+-- (orgexport.FormatVersion).
+-- name: ExportReferences :many
+SELECT p.repository AS key, json_build_object('repository', p.repository, 'position', p.position, 'createdAt', p.created_at) AS value
+FROM plugin_references p
+WHERE p.org_grn = @org_grn AND p.repository > @after::text
+ORDER BY p.repository LIMIT @most;

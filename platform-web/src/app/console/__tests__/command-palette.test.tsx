@@ -268,7 +268,6 @@ describe("command palette", () => {
     await openPalette(user);
     expect(goTo()).toEqual([
       "Chat",
-      "Inbox",
       "My bots",
       "My documents",
       "Skills",
@@ -278,7 +277,7 @@ describe("command palette", () => {
     ]);
     // The organization's screens, by the names and in the order of the
     // garam console's menu.
-    expect(listed("garam console")).toEqual([
+    expect(listed("Garam Console")).toEqual([
       "Members",
       "Permissions",
       "Access log",
@@ -299,7 +298,6 @@ describe("command palette", () => {
     await openPalette(user);
     expect(goTo()).toEqual([
       "Chat",
-      "Inbox",
       "My bots",
       "My documents",
       "Skills",
@@ -308,7 +306,7 @@ describe("command palette", () => {
       "Products",
       "Trash",
     ]);
-    expect(screen.queryByRole("group", { name: "garam console" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Garam Console" })).toBeNull();
   });
 
   it("finds a section by its address as well as its name", async () => {
@@ -342,11 +340,11 @@ describe("command palette", () => {
     renderPaletteAs("owner");
 
     await openPalette(user);
-    await user.type(screen.getByRole("combobox"), "ccess");
+    await user.type(screen.getByRole("combobox"), "udit");
     expect(screen.getByRole("option", { name: "Access log" })).toBeVisible();
 
     await user.clear(screen.getByRole("combobox"));
-    await user.type(screen.getByRole("combobox"), "ac lg");
+    await user.type(screen.getByRole("combobox"), "au lg");
     expect(
       screen.queryByRole("option", { name: "Access log" }),
     ).not.toBeInTheDocument();

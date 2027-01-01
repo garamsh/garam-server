@@ -25,7 +25,8 @@ import (
 // reached HTTP only through the policy endpoints ADR-0174 removes.
 var reasonPackages = []string{"../org", "../operator", "../policyfeed", "../bot/plugin_support.go", "../bot/route.go",
 	"../livechannel", "../preview", "../mail/mail.go", "../authn", "../user",
-	"../bot/agent_auth.go", "../bot/cluster_release.go", "other_site.go", "app_session.go"}
+	"../bot/agent_auth.go", "../bot/cluster_release.go", "../orgexport", "other_site.go", "app_session.go",
+	"../agentemail/unconfigured.go", "../slackapp", "../connection/connection.go", "../staffaccess"}
 
 // reasonConstants reads every `Reason*` string constant the reason
 // packages declare, from their source, so a code added there is in this
@@ -100,17 +101,34 @@ func documentedReasons(t *testing.T) []string {
 	return codes
 }
 
+// unbuiltReasons is each code that operations not built yet alone raise,
+// and one of those. The line goes as that is built.
+var unbuiltReasons = map[string]string{
+	"slack_channel_not_found": "giveBotSlackChannel",
+	"slack_channel_shared":    "giveBotSlackChannel",
+	"slack_not_given":         "giveBotSlackChannel",
+	"undo_none":               "undoOrgChange",
+	"undo_changed":            "undoOrgChange",
+}
+
 // TestReasonCodes_AreTheOnesTheSpecificationLists holds the reason
 // constants the server raises and the codes api/openapi.yaml documents
 // to one set, in both directions: a constant added without its line in
 // the specification fails, and so does a documented code nothing
-// raises. Each side is read non-empty first, so an empty pair cannot
-// pass as agreeing.
+// raises but those of [unbuiltReasons]. Each side is read non-empty
+// first, so an empty pair cannot pass as agreeing.
 func TestReasonCodes_AreTheOnesTheSpecificationLists(t *testing.T) {
 	constants := reasonConstants(t)
 	documented := documentedReasons(t)
 	require.NotEmpty(t, constants)
 	require.NotEmpty(t, documented)
 
+	unbuilt := unbuiltOperations(t)
+	for code, operation := range unbuiltReasons {
+		assert.Contains(t, unbuilt, operation, "%s is raised by an operation that is built", code)
+		assert.NotContains(t, constants, code)
+		constants = append(constants, code)
+	}
+	slices.Sort(constants)
 	assert.Equal(t, constants, documented)
 }

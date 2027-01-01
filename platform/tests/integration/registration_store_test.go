@@ -31,21 +31,46 @@ type registrationWorld struct {
 	owner, sender grn.GRN
 }
 
+// soulOf is what the bot g is told.
+func soulOf(t testing.TB, s registration.Store, g grn.GRN) string {
+	t.Helper()
+	soul, err := s.Soul(context.Background(), g)
+	require.NoError(t, err)
+	return soul.Text
+}
+
 func newRegistrationWorld(t testing.TB, name string) registrationWorld {
 	t.Helper()
+	return registrationWorldIn(t, pool(t), name)
+}
+
+// registrationWorldIn is newRegistrationWorld beside what p holds
+// already.
+func registrationWorldIn(t testing.TB, p *pgxpool.Pool, name string) registrationWorld {
+	t.Helper()
 	ctx := context.Background()
-	p := pool(t)
-	users, orgs := userpg.New(p), orgpg.New(p).WithKeys(keySpace(t, p))
-	w := registrationWorld{
-		users: users, orgs: orgs, store: registrationpg.New(p, keySpace(t, p)), pool: p, org: grnOf("org", name),
-		owner: grnOf("user", name+"-owner"), sender: grnOf("user", name+"-sender"),
-	}
+	w := registrationWorldOver(t, p, grnOf("org", name), grnOf("user", name+"-owner"))
+	w.sender = grnOf("user", name+"-sender")
+	users, orgs := w.users, w.orgs
 	require.NoError(t, users.Create(ctx, user.New(w.owner, "Ada")))
 	require.NoError(t, users.Create(ctx, user.New(w.sender, "Bob")))
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(w.org, name)))
+	// One made before tasks moved, whose pages are its tasks.
+	_, err := p.Exec(ctx, `DELETE FROM task_moving WHERE org_grn = $1`, w.org.String())
+	require.NoError(t, err)
 	require.NoError(t, orgs.AddMember(ctx, org.NewMembership(w.org, w.owner, org.RoleMember)))
 	require.NoError(t, orgs.AddMember(ctx, org.NewMembership(w.org, w.sender, org.RoleMember)))
 	return w
+}
+
+// registrationWorldOver is the world of an organization and its owner
+// that p holds already.
+func registrationWorldOver(t testing.TB, p *pgxpool.Pool, org, owner grn.GRN) registrationWorld {
+	t.Helper()
+	return registrationWorld{
+		users: userpg.New(p), orgs: orgsOn(p), store: registrationpg.New(p, keySpace(t, p)), pool: p,
+		org: org, owner: owner,
+	}
 }
 
 var offer = registration.Offer{
@@ -71,7 +96,7 @@ func TestRegistrationStore_TheHandshakeHoldsAgainstTheSchema(t *testing.T) {
 	assert.Equal(t, registration.IsolationOnThisPC, b.Isolation)
 	assert.Equal(t, 1, b.SoulVersion)
 	assert.Equal(t, "Ada", b.OwnerName)
-	assert.Equal(t, "Reads pull requests.", b.Soul)
+	assert.Equal(t, "Reads pull requests.", soulOf(t, w.store, b.GRN))
 
 	_, err = w.store.Send(ctx, b.GRN, w.sender, "too early")
 	assert.ErrorIs(t, err, registration.ErrNotActive)

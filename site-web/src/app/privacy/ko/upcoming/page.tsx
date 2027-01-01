@@ -3,9 +3,8 @@ import { redirect } from "next/navigation";
 
 import { pageMetadata } from "@/lib/page-metadata";
 
-import { PRIVACY_EFFECTIVE_DATE } from "../../../_components/legal-dates";
-import { inEffect } from "../../../_components/legal-edition";
-import { NewPrivacyKo } from "../../_components/new-ko";
+import { PrivacyEdition } from "../../_components/edition-page";
+import { upcomingEditions } from "../../_components/editions";
 
 export const metadata: Metadata = pageMetadata({
   path: "/privacy/ko/upcoming",
@@ -16,8 +15,9 @@ export const metadata: Metadata = pageMetadata({
 
 export const dynamic = "force-dynamic";
 
-/** The new text before it takes effect; afterwards it is at the page's own address. */
+/** The next text to take effect, while there is one. */
 export default function PrivacyKoUpcomingPage() {
-  if (inEffect(PRIVACY_EFFECTIVE_DATE)) redirect("/privacy/ko");
-  return <NewPrivacyKo at="/upcoming" />;
+  const [next] = upcomingEditions();
+  if (!next) redirect("/privacy/ko");
+  return <PrivacyEdition day={next} lang="ko" at="/upcoming" />;
 }

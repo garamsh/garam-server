@@ -22,6 +22,13 @@ ON CONFLICT (sender_grn, idempotency_key) DO UPDATE SET
     idempotency_key = messages.idempotency_key
 RETURNING *;
 
+-- MailboxFull reports whether the recipient has a mailbox, which a
+-- declared bot alone has, and as many messages wait in it as may.
+-- name: MailboxFull :one
+SELECT (EXISTS (SELECT 1 FROM placed_bots p WHERE p.id = grn_id(sqlc.arg('recipient_grn')) AND p.grn = sqlc.arg('recipient_grn'))
+    AND (SELECT count(*) FROM messages w
+         WHERE w.recipient_grn = sqlc.arg('recipient_grn') AND w.completed_at IS NULL) >= sqlc.arg('max_waiting')::bigint)::boolean AS is_full;
+
 -- MessageByKey reads what one sender's key stores: what a durable
 -- submission under that key is answered with, whatever its budget now
 -- says (ADR-0083).
@@ -128,12 +135,59 @@ WHERE recipient_grn = sqlc.arg('recipient_grn') AND claim_id = sqlc.arg('claim_i
 -- The claim's identifier stays until the next claim replaces it, so a
 -- completion under it is still judged by whether the message was
 -- handed on.
+-- The recipient is announced where there was one, as NotifyMessages
+-- does.
 -- name: ReleaseClaims :exec
-UPDATE messages SET claim_expires_at = now()
+WITH released AS (
+    UPDATE messages SET claim_expires_at = now()
+    WHERE recipient_grn = sqlc.arg('recipient_grn')
+      AND claim_holder = sqlc.arg('holder')
+      AND completed_at IS NULL
+      AND claim_expires_at > now()
+    RETURNING recipient_grn
+)
+SELECT pg_notify('garam_messages', r.recipient_grn) FROM released r;
+
+-- NotifyMessages tells every process that a message to the recipient may
+-- be ready, once its transaction commits. It names the recipient alone.
+-- name: NotifyMessages :exec
+SELECT pg_notify('garam_messages', sqlc.arg('recipient_grn')::text);
+
+-- WaitingMessages lists the recipient's messages that nobody completed,
+-- the oldest first. It claims none, and one that spent its attempts or
+-- that another reader holds is among them: a list is no hand-out.
+-- name: WaitingMessages :many
+SELECT * FROM messages
 WHERE recipient_grn = sqlc.arg('recipient_grn')
-  AND claim_holder = sqlc.arg('holder')
   AND completed_at IS NULL
-  AND claim_expires_at > now();
+  AND EXISTS (SELECT 1 FROM placed_bots p WHERE p.id = grn_id(sqlc.arg('recipient_grn')) AND p.grn = sqlc.arg('recipient_grn'))
+  AND (sqlc.narg('after')::timestamptz IS NULL
+    OR (created_at, id) > (sqlc.narg('after')::timestamptz, sqlc.arg('after_id')::text))
+ORDER BY created_at, id
+LIMIT sqlc.arg('max');
+
+-- MessageTo reads one of the recipient's messages, completed or not,
+-- where the recipient has a mailbox.
+-- name: MessageTo :one
+SELECT * FROM messages
+WHERE messages.id = sqlc.arg('id') AND recipient_grn = sqlc.arg('recipient_grn')
+  AND EXISTS (SELECT 1 FROM placed_bots p WHERE p.id = grn_id(sqlc.arg('recipient_grn')) AND p.grn = sqlc.arg('recipient_grn'));
+
+-- TakeMessage completes a message its recipient read from the list. A
+-- completed row names a claim, so one that was never handed out is given
+-- claim_id. It drops the body as CompleteMessage does, and taking one
+-- that is completed changes nothing.
+-- name: TakeMessage :execrows
+UPDATE messages SET
+    completed_at     = coalesce(completed_at, now()),
+    claim_id         = coalesce(messages.claim_id, sqlc.arg('claim_id')::text),
+    claimed_at       = coalesce(claimed_at, now()),
+    claim_expires_at = coalesce(claim_expires_at, now()),
+    body             = NULL,
+    body_sealed      = NULL,
+    key_version      = 0
+WHERE messages.id = sqlc.arg('id') AND recipient_grn = sqlc.arg('recipient_grn')
+  AND EXISTS (SELECT 1 FROM placed_bots p WHERE p.id = grn_id(sqlc.arg('recipient_grn')) AND p.grn = sqlc.arg('recipient_grn'));
 
 -- MessageStatus reads how far one sender's message has got (ADR-0055).
 -- The sender is matched beside the identifier, so the identifier alone

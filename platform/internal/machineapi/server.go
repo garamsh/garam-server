@@ -25,8 +25,10 @@ import (
 	machinegen "github.com/garamsh/garam-server/platform/api/machine"
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
+	"github.com/garamsh/garam-server/platform/internal/givenwork"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/machine"
 	"github.com/garamsh/garam-server/platform/internal/message"
@@ -40,6 +42,8 @@ import (
 
 // Server implements machinegen.ServerInterface.
 type Server struct {
+	// given starts the bots on what was given to them.
+	given     *givenwork.Service
 	records   bot.RecordService
 	operators operator.Service
 	messages  message.Service
@@ -59,10 +63,11 @@ type Server struct {
 	// signs with (ADR-0101).
 	keys message.Keyring
 	// decisions decides every send, and held reads the sender's own
-	// organization's bots for it (ADR-0168); nil answers a send as
-	// unavailable.
+	// organization's bots for it (ADR-0168), as mailed does the
+	// registered and declared ones; nil answers a send as unavailable.
 	decisions policydecision.Service
 	held      BotReader
+	mailed    MailedBots
 	// feed holds the answer of a route that creates a bot until the
 	// policy service holds its entity (ADR-0165); nil waits for nothing.
 	feed policyfeed.Gate
@@ -104,6 +109,9 @@ type Server struct {
 	works       chat.Works
 	turnWakes   *chat.TurnWakes
 	suggestions chat.Announcer
+	// runs are the runs of the bots placed on clusters (ADR-0475); nil
+	// answers their route unavailable.
+	runs botrun.Runs
 }
 
 // Rechecker reads again, for one decision, what admitted the caller's

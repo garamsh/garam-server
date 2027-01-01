@@ -21,7 +21,6 @@ import (
 	identitypg "github.com/garamsh/garam-server/platform/internal/identity/postgres"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -29,7 +28,7 @@ import (
 // held.
 func registered(t *testing.T, p *pgxpool.Pool, slug string) (*apppg.Store, *app.App) {
 	t.Helper()
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	require.NoError(t, orgs.CreateOrg(t.Context(), org.NewOrganization(orgRootGRN("acme"), "acme")))
 	require.NoError(t, orgs.CreateOrg(t.Context(), org.NewOrganization(orgRootGRN("globex"), "globex")))
 	a, err := app.NewApp(orgRootGRN("acme"),
@@ -74,7 +73,7 @@ func TestAppRegistrationStore_HoldsSlugsReviewsAndPublication(t *testing.T) {
 	require.NoError(t, err)
 	approved, err := s.GetApp(ctx, a.GRN)
 	require.NoError(t, err)
-	install(t, s, "globex", approved)
+	elsewhere := install(t, s, "globex", approved)
 
 	_, err = s.ChangeApp(ctx, a.GRN, false, to(private))
 	assert.ErrorIs(t, err, app.ErrInstalledElsewhere)
@@ -89,6 +88,10 @@ func TestAppRegistrationStore_HoldsSlugsReviewsAndPublication(t *testing.T) {
 	assert.ErrorIs(t, err, app.ErrAppNotFound, "read as retiring under the lock")
 	assert.True(t, retired.Retiring)
 
+	// As Lifecycle.Delete does: each installation ends under the lock of
+	// its own organization, and no new one lands on a retired app.
+	_, err = s.DeleteInstallation(ctx, elsewhere.GRN, app.EndedAppDeleted)
+	require.NoError(t, err)
 	require.NoError(t, s.DeleteApp(ctx, a.GRN))
 	_, err = s.CreateApp(ctx, a)
 	assert.ErrorIs(t, err, app.ErrSlugTaken)

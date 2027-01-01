@@ -422,6 +422,26 @@ func TestInstanceRegistrationLimit_TakesAPositiveBoundAndNoOther(t *testing.T) {
 	}
 }
 
+// A deployment's bound on a bot's calls of a connection is a positive
+// number; nothing turns the bound off.
+func TestConnectionCallLimit_TakesAPositiveBoundAndNoOther(t *testing.T) {
+	t.Setenv(string(envConnectionCallLimit), "")
+	limit, err := connectionCallLimit()
+	require.NoError(t, err)
+	assert.Zero(t, limit, "unset takes the connection service's default")
+
+	t.Setenv(string(envConnectionCallLimit), "30")
+	limit, err = connectionCallLimit()
+	require.NoError(t, err)
+	assert.Equal(t, 30, limit)
+
+	for _, raw := range []string{"0", "-1", "ten"} {
+		t.Setenv(string(envConnectionCallLimit), raw)
+		_, err := connectionCallLimit()
+		assert.True(t, errorx.IsKind(err, errorx.KindInvalidArgument), raw)
+	}
+}
+
 // TestBoundedBodies_AReportIsReadPastTheListenersBound holds that an
 // instance's report is bounded at REP-6's 4 MiB, which its route
 // answers 413 past, and every other body at maxRequestBody.

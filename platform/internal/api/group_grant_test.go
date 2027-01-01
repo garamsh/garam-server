@@ -24,9 +24,10 @@ func TestGroupGrants_GivenAndTakenFromTheTeamsPage(t *testing.T) {
 	slug := createOrg(t, f, owner, "acme")
 	ownerGRN := grn.New("root", user.ServiceType, "owner-sub")
 	f.permit(
+		permission{ownerGRN, org.ActionOrgUpdate}, permission{ownerGRN, org.ActionOrgRead},
 		permission{ownerGRN, org.ActionGroupCreate},
 		permission{ownerGRN, org.ActionGroupRead},
-		permission{ownerGRN, org.ActionPolicyAttach},
+		permission{ownerGRN, org.ActionGroupGrant},
 	)
 	team := createGroup(t, f, owner, slug, "design")
 	path := "/orgs/" + slug + "/groups/" + team + "/grants"
@@ -73,8 +74,9 @@ func TestGroupGrants_RefuseWhatATeamIsNotGiven(t *testing.T) {
 	ownerGRN := grn.New("root", user.ServiceType, "owner-sub")
 	memberGRN := grn.New("root", user.ServiceType, "member-sub")
 	f.permit(
+		permission{ownerGRN, org.ActionOrgUpdate}, permission{ownerGRN, org.ActionOrgRead},
 		permission{ownerGRN, org.ActionGroupCreate},
-		permission{ownerGRN, org.ActionPolicyAttach},
+		permission{ownerGRN, org.ActionGroupGrant},
 	)
 	member := f.sessionCookieFor(t, "member-sub", "Member")
 	require.NoError(t, f.orgs.AddMember(testCtx(t), org.NewMembership(grn.Org(slug), memberGRN, org.RoleMember)))
@@ -115,9 +117,10 @@ func TestMemberAccess_SaysWhereEachRoleComesFrom(t *testing.T) {
 	ownerGRN := grn.New("root", user.ServiceType, "owner-sub")
 	memberGRN := grn.New("root", user.ServiceType, "member-sub")
 	f.permit(
+		permission{ownerGRN, org.ActionOrgUpdate}, permission{ownerGRN, org.ActionOrgRead},
 		permission{ownerGRN, org.ActionGroupCreate},
 		permission{ownerGRN, org.ActionGroupMemberAdd},
-		permission{ownerGRN, org.ActionPolicyAttach},
+		permission{ownerGRN, org.ActionGroupGrant},
 		permission{ownerGRN, org.ActionOrgMemberList},
 		permission{ownerGRN, org.ActionGroupRead},
 	)
@@ -158,9 +161,10 @@ func TestMemberAccess_NamesASuspendedMembersRolesSuspended(t *testing.T) {
 	ownerGRN := grn.New("root", user.ServiceType, "owner-sub")
 	memberGRN := grn.New("root", user.ServiceType, "member-sub")
 	f.permit(
+		permission{ownerGRN, org.ActionOrgUpdate}, permission{ownerGRN, org.ActionOrgRead},
 		permission{ownerGRN, org.ActionGroupCreate},
 		permission{ownerGRN, org.ActionGroupMemberAdd},
-		permission{ownerGRN, org.ActionPolicyAttach},
+		permission{ownerGRN, org.ActionGroupGrant},
 		permission{ownerGRN, org.ActionOrgMemberList},
 		permission{ownerGRN, org.ActionGroupRead},
 	)
@@ -190,12 +194,12 @@ func TestMemberAccess_NamesASuspendedMembersRolesSuspended(t *testing.T) {
 	}
 }
 
-// TestAddGroupMember_AsksPolicyAttachWhereTheTeamHoldsAGrant reads each
+// TestAddGroupMember_AsksGroupGrantWhereTheTeamHoldsAGrant reads each
 // refusal against the accepted add of the same member: a member added
 // to a team holds its grants, so a writer of the team's membership
 // alone, adding anyone or themself, is refused where the team holds a
 // grant and is not where it holds none (ADR-0363).
-func TestAddGroupMember_AsksPolicyAttachWhereTheTeamHoldsAGrant(t *testing.T) {
+func TestAddGroupMember_AsksGroupGrantWhereTheTeamHoldsAGrant(t *testing.T) {
 	f := newFixture(t)
 	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
 	slug := createOrg(t, f, owner, "acme")
@@ -205,7 +209,7 @@ func TestAddGroupMember_AsksPolicyAttachWhereTheTeamHoldsAGrant(t *testing.T) {
 	f.permit(
 		permission{ownerGRN, org.ActionGroupCreate},
 		permission{ownerGRN, org.ActionGroupMemberAdd},
-		permission{ownerGRN, org.ActionPolicyAttach},
+		permission{ownerGRN, org.ActionGroupGrant},
 		permission{ownerGRN, org.ActionOrgUpdate},
 		permission{writerGRN, org.ActionGroupMemberAdd},
 	)
@@ -247,7 +251,8 @@ func TestMemberAccess_LeavesOutWhatTheCallerMayNotRead(t *testing.T) {
 			return q.Subject == listerGRN, nil
 		case org.ActionGroupRead:
 			return q.Subject == listerGRN && q.Resource.String() == seenGRN, nil
-		case org.ActionGroupCreate, org.ActionGroupMemberAdd, org.ActionPolicyAttach:
+		case org.ActionGroupCreate, org.ActionGroupMemberAdd, org.ActionGroupGrant,
+			org.ActionOrgUpdate, org.ActionOrgRead:
 			return q.Subject == ownerGRN, nil
 		}
 		return false, nil

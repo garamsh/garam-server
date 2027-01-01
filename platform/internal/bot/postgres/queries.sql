@@ -5,15 +5,9 @@
 -- name: HoldInstance :one
 SELECT now()::timestamptz AS decided_at FROM instances WHERE grn = $1 FOR NO KEY UPDATE;
 
--- name: LockInstancePages :exec
--- LockPages in internal/org for the organization of an instance: what is
--- shared with a bot declared on it goes with the declaration, under this
--- lock, which is taken before the instance's row.
-SELECT pg_advisory_xact_lock(hashtextextended(i.org_grn, 0)) FROM instances i WHERE i.grn = @grn::text AND i.org_grn IS NOT NULL;
-
 -- name: LockOrgPages :exec
--- LockInstancePages by the organization, for a write of all its
--- instances.
+-- LockPages in internal/org, for a write of all the instances of the
+-- organization. It is taken before their rows.
 SELECT pg_advisory_xact_lock(hashtextextended(@org_grn::text, 0));
 
 -- name: HoldOrgInstances :many
@@ -41,16 +35,21 @@ RETURNING head;
 
 -- name: WriteDeclaration :one
 INSERT INTO bot_declarations (id, instance_grn, generation, kind, namespace, name,
-                                  object, last_seq, tombstoned, created_at, updated_at, traceparent)
+                                  object, object_sealed, key_version, last_seq, tombstoned, created_at, updated_at, traceparent)
 VALUES (sqlc.arg('id'), sqlc.arg('instance_grn'), sqlc.arg('generation'), sqlc.arg('kind'),
-        sqlc.arg('namespace'), sqlc.arg('name'), sqlc.narg('object'), sqlc.arg('last_seq'),
+        sqlc.arg('namespace'), sqlc.arg('name'), sqlc.narg('object'), sqlc.narg('object_sealed'), sqlc.arg('key_version'), sqlc.arg('last_seq'),
         sqlc.arg('tombstoned'), sqlc.arg('written_at'), sqlc.arg('written_at'), sqlc.narg('traceparent'))
 ON CONFLICT (id) DO UPDATE
 SET generation = EXCLUDED.generation, kind = EXCLUDED.kind, namespace = EXCLUDED.namespace,
-    name = EXCLUDED.name, object = EXCLUDED.object, last_seq = EXCLUDED.last_seq,
+    name = EXCLUDED.name, object = EXCLUDED.object, object_sealed = EXCLUDED.object_sealed, key_version = EXCLUDED.key_version, last_seq = EXCLUDED.last_seq,
     tombstoned = EXCLUDED.tombstoned, updated_at = EXCLUDED.updated_at,
     traceparent = EXCLUDED.traceparent
 RETURNING *;
+
+-- The object as the column keeps it, which its sealed value holds and a
+-- connector is handed.
+-- name: NormalObject :one
+SELECT (sqlc.arg('object')::jsonb)::text AS object;
 
 -- name: ListPlacesRunning :many
 SELECT i.grn, i.name,
@@ -72,9 +71,9 @@ ORDER BY i.name, i.grn;
 SELECT id FROM bot_declarations WHERE instance_grn = $1 AND NOT tombstoned ORDER BY last_seq;
 
 -- name: AppendDeclarationChange :exec
-INSERT INTO bot_declaration_changes (instance_grn, seq, op, declaration_id, generation, object, written_at, traceparent)
+INSERT INTO bot_declaration_changes (instance_grn, seq, op, declaration_id, generation, object, object_sealed, key_version, written_at, traceparent)
 VALUES (sqlc.arg('instance_grn'), sqlc.arg('seq'), sqlc.arg('op'), sqlc.arg('declaration_id'),
-        sqlc.arg('generation'), sqlc.narg('object'), sqlc.arg('written_at'), sqlc.narg('traceparent'));
+        sqlc.arg('generation'), sqlc.narg('object'), sqlc.narg('object_sealed'), sqlc.arg('key_version'), sqlc.arg('written_at'), sqlc.narg('traceparent'));
 
 -- The changes past retention go, and the record's purged position
 -- moves to the last of them (DECL-6). A record's positions are written
@@ -120,6 +119,11 @@ ORDER BY last_seq LIMIT sqlc.arg('max_rows');
 SELECT * FROM bot_declaration_changes
 WHERE instance_grn = sqlc.arg('instance_grn') AND seq > sqlc.arg('after')
 ORDER BY seq LIMIT sqlc.arg('max_rows');
+
+-- Whether a change after seq says what the declaration is by then.
+-- name: DeclarationChangesLater :one
+SELECT EXISTS (SELECT 1 FROM bot_declaration_changes
+    WHERE instance_grn = @instance_grn AND declaration_id = @declaration_id AND seq > @seq)::boolean AS later;
 
 -- Reports (ADR-0188).
 
@@ -356,3 +360,16 @@ SELECT instance_grn::text FROM placed_bots WHERE org_grn = @org_grn::text AND gr
 -- name: PutDeclaredBotLook :exec
 INSERT INTO bot_looks (grn, org_grn, look) VALUES (@grn, @org_grn, @look)
 ON CONFLICT (grn) DO UPDATE SET look = EXCLUDED.look;
+
+-- name: GetAnswerer :one
+SELECT person_grn FROM bot_answerers WHERE org_grn = $1 AND bot_grn = $2;
+
+-- name: SetAnswerer :exec
+INSERT INTO bot_answerers (org_grn, bot_grn, person_grn) VALUES ($1, $2, $3)
+ON CONFLICT (org_grn, bot_grn) DO UPDATE SET person_grn = excluded.person_grn;
+
+-- name: DeclarationOfBot :one
+-- The live declaration of a cluster's bot, by the bot's own name.
+SELECT d.* FROM placed_bots p
+JOIN bot_declarations d ON d.instance_grn = p.instance_grn AND d.id = p.id
+WHERE p.org_grn = @org_grn AND p.grn = @bot_grn AND NOT d.tombstoned;

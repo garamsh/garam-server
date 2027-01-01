@@ -62,6 +62,8 @@ func (k *orgKeys) Version(ctx context.Context, owner seal.Owner, version int32) 
 	return k.ring.Open(ctx, owner, version, k.wrapped[owner][version])
 }
 
+func (k *orgKeys) SealsWords() bool { return k.ring.SealsWords() }
+
 func place() sealedtext.Place {
 	return sealedtext.Place{Org: acme, ID: uuid.MustParse("c0000000-0000-4000-8000-000000000001"), Column: "letters.body", Row: "ada bob"}
 }
@@ -193,4 +195,17 @@ func TestSeal_RefusesRatherThanKeepPlaintext(t *testing.T) {
 	got, err := sealedtext.Seal(t.Context(), keys, at, said)
 	assert.ErrorIs(t, err, errGone)
 	assert.Zero(t, got)
+}
+
+// TestReady_AsksForEveryKeyBeforeItFails asks once for each owner, past
+// the one whose key cannot be had, which it names.
+func TestReady_AsksForEveryKeyBeforeItFails(t *testing.T) {
+	keys, at, theirs := newOrgKeys(t), place(), place()
+	theirs.Org = other
+	require.NoError(t, sealedtext.Ready(t.Context(), keys))
+	keys.gone[acme] = true
+	err := sealedtext.Ready(t.Context(), keys, at, at, theirs)
+	require.ErrorIs(t, err, errGone)
+	assert.ErrorContains(t, err, acme)
+	assert.Equal(t, []string{acme, other}, keys.asked)
 }

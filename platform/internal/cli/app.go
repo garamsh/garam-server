@@ -9,6 +9,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/app"
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
+	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -109,6 +110,7 @@ func withRegisteredApp(cmd *cobra.Command, raw string, do func(app.Lifecycle, *a
 	if g.Organization == grn.RootOwner {
 		return app.ErrPlatformApp
 	}
+	cmd.SetContext(orgchange.ByGaram(cmd.Context()))
 	pool, err := openPool(cmd.Context())
 	if err != nil {
 		return err
@@ -124,5 +126,5 @@ func withRegisteredApp(cmd *cobra.Command, raw string, do func(app.Lifecycle, *a
 	if err != nil {
 		return err
 	}
-	return do(app.Lifecycle{Store: records, Policies: policies, BotTokens: botpg.New(pool)}, a)
+	return do(app.Lifecycle{Store: records, Policies: countedRelay(policies, pool), BotTokens: botpg.New(pool, nil)}, a)
 }

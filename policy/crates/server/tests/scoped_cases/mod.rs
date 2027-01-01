@@ -51,9 +51,11 @@ fn scoped(role: Role, principal: Named, resource: Named) -> PolicyBody {
 /// reservation was.
 async fn stored(pool: &PgPool, slug: &str, body: Body) {
     PolicyStore::new(pool.clone())
+        .begin(&org())
+        .await
+        .unwrap()
         .create(NewPolicy {
             grn: &policy_of(slug),
-            org: &org(),
             name: "predates",
             body,
             created_by: "test",
@@ -259,12 +261,10 @@ async fn the_platform_makes_effective_or_removes_only_a_policy_whose_every_versi
     let later = slug_of(Role::Member, WEB, WEB);
     stored(&pool, &later, stored_scoped(Role::Member, WEB)).await;
     store
-        .append_version(
-            &org(),
-            &policy_of(&later),
-            &stored_scoped(Role::Admin, WEB),
-            "test",
-        )
+        .begin(&org())
+        .await
+        .unwrap()
+        .append_version(&policy_of(&later), &stored_scoped(Role::Admin, WEB), "test")
         .await
         .unwrap();
     // Control: the link itself, inactive.
@@ -329,7 +329,7 @@ async fn a_writers_refusal_under_a_scoped_identifier_is_a_denial_and_the_platfor
     let recorded = denials(service.audit(Some(OWEN), ACME).await.unwrap());
     let [denial] = recorded
         .iter()
-        .filter(|r| r.action == "iam:policy.attach")
+        .filter(|r| r.action == "iam:policy.link")
         .collect::<Vec<_>>()
         .try_into()
         .unwrap();

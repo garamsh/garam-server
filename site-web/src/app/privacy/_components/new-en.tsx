@@ -6,17 +6,19 @@ import {
   List,
   Part,
 } from "../../_components/legal-page";
+import { EditionBanner } from "./edition-banner";
+import { EditionHistory } from "./edition-history";
+import { standingOf } from "./editions";
 import { PRIVACY_EFFECTIVE_DATE } from "../../_components/legal-dates";
-import { PastEditions } from "./past-editions";
 
 /**
  * What garam keeps about a person and an organization: what the server
  * stores (no email address, no model key), what runs
  * it, and what deleting an account erases (garam ADR-0420, ADR-0421).
- * The Korean page at `/privacy/ko` says the same.
+ * This is the text of `PRIVACY_EFFECTIVE_DATE`. The Korean page says the
+ * same.
  */
-export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
-  const upcoming = at === "/upcoming";
+export function NewPrivacy({ at }: { at: string }) {
   return (
     <LegalPage
       lang="en"
@@ -24,16 +26,7 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
       other={{ href: `/privacy/ko${at}`, label: "한국어", lang: "ko" }}
       home="Back to the home page"
     >
-      {upcoming ? (
-        <p>
-          Takes effect: {PRIVACY_EFFECTIVE_DATE}.{" "}
-          <Link className="underline" href="/privacy">
-            See the current version
-          </Link>
-        </p>
-      ) : (
-        <p>Effective: {PRIVACY_EFFECTIVE_DATE}</p>
-      )}
+      <EditionBanner lang="en" day={PRIVACY_EFFECTIVE_DATE} />
       <p>
         garam is run by garam (가람), a sole proprietorship in Korea. This page
         says what garam keeps about you, why, and how it is deleted. It covers
@@ -624,28 +617,20 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
 
       <Part title="History">
         <List>
-          <li>
-            {PRIVACY_EFFECTIVE_DATE}:{" "}
-            {upcoming ? "the version to come." : "the current version."}
-          </li>
-          <li>
-            {upcoming ? "Until then: " : "Before that: "}
-            <Link
-              className="underline"
-              href={upcoming ? "/privacy" : "/privacy/previous"}
-            >
-              {upcoming
-                ? "see the current version"
-                : "see the previous version"}
-            </Link>
-          </li>
-          <PastEditions lang="en" />
+          <EditionHistory lang="en" day={PRIVACY_EFFECTIVE_DATE} />
         </List>
       </Part>
 
       <p>
         The{" "}
-        <Link className="underline" href={`/terms${at}`}>
+        <Link
+          className="underline"
+          href={
+            standingOf(PRIVACY_EFFECTIVE_DATE) === "upcoming"
+              ? "/terms/upcoming"
+              : "/terms"
+          }
+        >
           terms
         </Link>{" "}
         say how garam may be used.

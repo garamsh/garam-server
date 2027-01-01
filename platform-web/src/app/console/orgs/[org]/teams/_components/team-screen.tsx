@@ -2,12 +2,13 @@
 
 import { useTeamSeats } from "@garam/design/seats/team-seats.tsx";
 import { TeamsProvider, type TeamsEnv } from "@garam/design/teams/env.tsx";
+import type { Seat } from "@garam/design/seats/port.ts";
 import type { TeamsPort } from "@garam/design/teams/port.ts";
 import { TeamsScreen, type TeamsPart } from "@garam/design/teams/teams.tsx";
 import { onHandedChange, putHanded } from "@garam/design/hooks/use-handed";
 import type { Word } from "@garam/design/teams/words.ts";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useMemo } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 
 import {
   changeTeam,
@@ -21,7 +22,6 @@ import {
   type Answer,
   type ScreenBot,
 } from "@/features/orgs/actions";
-import type { CoworkPerson } from "@/features/orgs";
 import { slugFromGrn } from "@/lib/grn";
 import type { Translate } from "@/lib/messages";
 import { writeAddress } from "@/hooks/use-address";
@@ -30,14 +30,14 @@ import { useTranslator } from "@/lib/messages/locale-context";
 import { seatsEnv, seatsPort } from "../../../../_components/seats/seats-port";
 import { SeatsProvider } from "../../../../_components/seats/seat-list";
 import { orgHref } from "../../../../_components/navigation";
-import { OpenMenu } from "../../../../_components/tasks/open-menu";
+import { OpenMenu } from "../../../../_components/open-menu";
 import { useSkills } from "../../../../_components/skills/skills-port";
 import { ConsoleTeamSkills } from "../../../../_components/skills/team";
 import {
   isClusterBot,
   readStatuses,
 } from "../../../../_components/use-statuses";
-import { giveTaskFrom } from "./give-task";
+import { TeamsHome } from "./teams-home";
 
 async function taken<T>(answer: Promise<Answer<T>>): Promise<T> {
   const found = await answer;
@@ -172,7 +172,6 @@ function useTeamTab(team: string | undefined, asked: string | null) {
  */
 export function TeamScreen({
   org,
-  assignees,
   orgName,
   opensSkills = false,
   children,
@@ -182,8 +181,6 @@ export function TeamScreen({
   orgName?: string;
   // Whether a skill's own page is the person's to open.
   opensSkills?: boolean;
-  // Whom a task may be written for; absent where none may be made.
-  assignees?: CoworkPerson[];
   // The list of the people or of the bots, where one is shown.
   children?: React.ReactNode;
 }) {
@@ -198,10 +195,6 @@ export function TeamScreen({
   useTeamTab(team, query.get("tab"));
   const bots = useMemo(() => new Map<string, ScreenBot>(), []);
   const port = useMemo(() => teamsPort(translate, bots), [translate, bots]);
-  const giveTask = useMemo(
-    () => (assignees ? giveTaskFrom(org, assignees) : undefined),
-    [org, assignees],
-  );
   // The view chosen last is the one the menu comes back to.
   const kept = `garam.teams.view.${org}`;
   const bare = path === base && !query.toString();
@@ -216,12 +209,28 @@ export function TeamScreen({
   const seatWords = useMemo(() => seatsEnv(translate), [translate]);
   // A seat to write to, by address, where a list of bots led here.
   const write = query.get("write") ?? undefined;
+  // The blocks count every seat, where the app's parts list the open ones.
+  const [allSeats, setAllSeats] = useState<Seat[]>();
+  const counted = useMemo<typeof seatsPort>(
+    () => ({
+      ...seatsPort,
+      seats: async (of) => {
+        const read = await seatsPort.seats(of);
+        setAllSeats(read);
+        return read;
+      },
+    }),
+    [],
+  );
   const { seats, list, more, dialog } = useTeamSeats(
     seatWords,
-    seatsPort,
+    counted,
     org,
     write,
   );
+  // The team left last, for the focus to go back to.
+  const [left, setLeft] = useState<string>();
+  if (team && team !== left) setLeft(team);
   // A server without skills has no tab for them.
   const hasSkills = !!useSkills(org).data;
   const env = useMemo<TeamsEnv>(
@@ -230,7 +239,6 @@ export function TeamScreen({
       why,
       looks: new Map(),
       menu: <OpenMenu />,
-      giveTask,
       seats,
       skills: hasSkills
         ? (team, counted) => (
@@ -247,62 +255,69 @@ export function TeamScreen({
       access: (to) =>
         router.push(`${base}/${encodeURIComponent(to.id)}/access`),
     }),
-    [
-      translate,
-      router,
-      base,
-      giveTask,
-      seats,
-      hasSkills,
-      org,
-      orgName,
-      opensSkills,
-    ],
+    [translate, router, base, seats, hasSkills, org, orgName, opensSkills],
   );
   // A team's permissions are a page of the console's own under this
   // layout.
   if (team?.includes("/")) return children;
+  const choose = (to: TeamsPart) => {
+    window.localStorage.setItem(kept, to);
+    router.push(`${base}${QUERIES[to]}`);
+  };
+  const showMember = (id: string, bot: boolean) => {
+    const slug = slugFromGrn(id);
+    router.push(
+      !bot
+        ? orgHref(org, `people/${slug}`)
+        : bots.get(id)?.listed
+          ? `${orgHref(org, "agents")}?bot=${slug}`
+          : orgHref(org, `agents/${slug}`),
+    );
+  };
+  // The screen holds what was read; only the address moves.
+  const go = (to?: string) =>
+    window.history.pushState(
+      null,
+      "",
+      `${to ? `${base}/${encodeURIComponent(to)}` : base}${QUERIES[part]}`,
+    );
   const screen = (
     <div
       data-fill
       className="flex h-full min-h-0 flex-1 flex-col peer-[:not(:empty)]:hidden"
     >
       <TeamsProvider env={env}>
-        <TeamsScreen
-          port={port}
-          org={org}
-          part={part}
-          show={(to) => {
-            window.localStorage.setItem(kept, to);
-            router.push(`${base}${QUERIES[to]}`);
-          }}
-          showMember={(id, bot) => {
-            const slug = slugFromGrn(id);
-            router.push(
-              !bot
-                ? orgHref(org, `people/${slug}`)
-                : bots.get(id)?.listed
-                  ? `${orgHref(org, "agents")}?bot=${slug}`
-                  : orgHref(org, `agents/${slug}`),
-            );
-          }}
-          at={{
-            team,
-            // The screen holds what was read; only the address moves.
-            go: (to) =>
-              window.history.pushState(
-                null,
-                "",
-                `${to ? `${base}/${encodeURIComponent(to)}` : base}${QUERIES[part]}`,
-              ),
-          }}
-        >
-          <div className="flex flex-col gap-6 overflow-y-auto p-4 md:p-10">
-            <SeatsProvider value={{ list, more }}>
-              {team === undefined && children}
-            </SeatsProvider>
-          </div>
-        </TeamsScreen>
+        {team === undefined && (part === "dashboard" || part === "teams") ? (
+          <TeamsHome
+            port={port}
+            org={org}
+            view={part}
+            show={choose}
+            showMember={showMember}
+            open={go}
+            back={left}
+            seats={allSeats}
+          />
+        ) : (
+          <TeamsScreen
+            port={port}
+            org={org}
+            part={part}
+            show={choose}
+            showMember={showMember}
+            at={{
+              team,
+              // The screen holds what was read; only the address moves.
+              go,
+            }}
+          >
+            <div className="flex flex-col gap-6 overflow-y-auto p-4 md:p-10">
+              <SeatsProvider value={{ list, more }}>
+                {team === undefined && children}
+              </SeatsProvider>
+            </div>
+          </TeamsScreen>
+        )}
       </TeamsProvider>
     </div>
   );

@@ -52,6 +52,14 @@ type AuditRecord struct {
 	// between, empty on another record and on one that holds none.
 	NameFrom string
 	NameTo   string
+	// Actor is the bot that asked or wrote for Subject, and Askers who
+	// asked an organization's bot, both empty where the service holds
+	// none. ListAccess answers them.
+	Actor  string
+	Askers []string
+	// Change is the number of the platform's change that a write was part
+	// of, empty for one that was part of none.
+	Change string
 	// Day is the UTC day an overflow record holds, zero otherwise.
 	Day time.Time
 	// Trial is set on a trial's record alone.

@@ -3,9 +3,8 @@ import { redirect } from "next/navigation";
 
 import { pageMetadata } from "@/lib/page-metadata";
 
-import { PRIVACY_EFFECTIVE_DATE } from "../../_components/legal-dates";
-import { inEffect } from "../../_components/legal-edition";
-import { OldPrivacy } from "../_components/old-en";
+import { PrivacyEdition } from "../_components/edition-page";
+import { previousEdition } from "../_components/editions";
 
 export const metadata: Metadata = pageMetadata({
   path: "/privacy/previous",
@@ -16,8 +15,9 @@ export const metadata: Metadata = pageMetadata({
 
 export const dynamic = "force-dynamic";
 
-/** The old text once the new one is in effect; before that it is at the page's own address. */
+/** The text that was in use before the one in use. */
 export default function PrivacyPreviousPage() {
-  if (!inEffect(PRIVACY_EFFECTIVE_DATE)) redirect("/privacy");
-  return <OldPrivacy at="/previous" />;
+  const day = previousEdition();
+  if (!day) redirect("/privacy");
+  return <PrivacyEdition day={day} lang="en" at="/previous" />;
 }

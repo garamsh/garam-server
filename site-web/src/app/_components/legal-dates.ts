@@ -6,13 +6,14 @@
 export const EFFECTIVE_DATE: string = "2027-01-04";
 
 /** The same day for the new privacy page, which changes on its own. */
-export const PRIVACY_EFFECTIVE_DATE: string = "2027-01-11";
+export const PRIVACY_EFFECTIVE_DATE: string = "2027-01-09";
 
 /**
  * Every privacy page that was ever published, by the day it took effect,
  * the oldest first. All stay readable: a new day is added at the end and
- * none is taken out. The one before the last is at `/privacy/previous`,
- * and each older one at `/privacy/<day>`.
+ * none is taken out. Each is at `/privacy/<day>`. `/privacy` serves the
+ * latest one in effect, `/privacy/previous` the one before it, and
+ * `/privacy/upcoming` the next one to take effect.
  */
 export const PRIVACY_EDITIONS: readonly string[] = [
   "2026-12-21",

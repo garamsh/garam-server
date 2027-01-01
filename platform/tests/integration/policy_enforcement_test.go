@@ -26,6 +26,7 @@ import (
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	decisiongrpc "github.com/garamsh/garam-server/platform/internal/policydecision/grpc"
+	feedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	relaygrpc "github.com/garamsh/garam-server/platform/internal/policyrelay/grpc"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -63,7 +64,7 @@ func newEnforcementStack(t *testing.T, decide func(*realPolicy) policydecision.S
 	ctx := context.Background()
 	p := pool(t)
 	rp := startRealPolicy(t, p)
-	orgs, users := orgpg.New(p), userpg.New(p)
+	orgs, users := orgsOn(p), userpg.New(p)
 	acme := orgRootGRN("acme")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(acme, "acme")))
 	session := func(id string, role org.Role) (*http.Cookie, grn.GRN) {
@@ -100,7 +101,8 @@ func newEnforcementStack(t *testing.T, decide func(*realPolicy) policydecision.S
 
 	srv := api.NewServer(users, orgs, s.bots, operatorpg.New(p), nil, authnpg.NewSessionStore(p),
 		nil, nil, nil, nil, decide(rp), nil, api.Config{SessionTTL: time.Hour}).
-		WithPolicyRelay(relaygrpc.New(rp.client))
+		WithPolicyRelay(relaygrpc.New(rp.client)).
+		WithMemberships(feedpg.NewStore(p))
 	browser := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError}))
 	t.Cleanup(browser.Close)
 	s.url = browser.URL

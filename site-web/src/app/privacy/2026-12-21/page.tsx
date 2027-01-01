@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 import { pageMetadata } from "@/lib/page-metadata";
 
-import { FirstPrivacy } from "../_components/first-en";
+import { PrivacyEdition } from "../_components/edition-page";
 
 export const metadata: Metadata = pageMetadata({
   path: "/privacy/2026-12-21",
@@ -11,6 +11,9 @@ export const metadata: Metadata = pageMetadata({
   description: "What garam keeps about you, why, and how it is deleted.",
 });
 
+export const dynamic = "force-dynamic";
+
+/** The text of 2026-12-21, at an address that stays. */
 export default function Privacy20261221Page() {
-  return <FirstPrivacy />;
+  return <PrivacyEdition day="2026-12-21" lang="en" at="/2026-12-21" />;
 }

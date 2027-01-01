@@ -13,6 +13,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/naming"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/org/postgres/db"
+	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	"github.com/garamsh/garam-server/platform/internal/seal"
@@ -22,21 +23,15 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// CreateGroup persists a new Group. One under a parent is placed under
-// the lock every change of the tree takes (LockPages), so the parent is
-// neither moved nor deleted between the check and the write.
+// CreateGroup persists a new Group. It holds the org's pages, so that a
+// parent is neither moved nor deleted between the check and the write.
 func (s *Store) CreateGroup(ctx context.Context, g *org.Group) error {
 	const op = "create group"
-	if g.Parent.IsZero() {
-		return pgxerr.Classify(createGroup(ctx, s.q, g), op, nil, nil)
-	}
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		q := s.q.WithTx(tx)
-		if err := q.LockPages(ctx, g.Organization.String()); err != nil {
-			return pgxerr.Classify(err, op, nil, nil)
-		}
-		if err := checkPlace(ctx, q, op, g.Organization, g.GRN, g.Parent); err != nil {
-			return err
+	return s.holding(ctx, op, g.Organization, func(q *db.Queries) error {
+		if !g.Parent.IsZero() {
+			if err := checkPlace(ctx, q, op, g.Organization, g.GRN, g.Parent); err != nil {
+				return err
+			}
 		}
 		return pgxerr.Classify(createGroup(ctx, q, g), op, nil, nil)
 	})
@@ -131,15 +126,8 @@ func (s *Store) SearchGroups(ctx context.Context, orgGRN grn.GRN, n listfilter.N
 
 // UpdateGroup applies a GroupPatch and returns the updated Group.
 func (s *Store) UpdateGroup(ctx context.Context, g grn.GRN, p org.GroupPatch) (*org.Group, error) {
-	if p.Parent == nil && p.Contact == nil && p.About == nil {
-		return updateGroup(ctx, s.q, g, p)
-	}
 	var out *org.Group
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		q := s.q.WithTx(tx)
-		if err := q.LockGroupPages(ctx, g.String()); err != nil {
-			return pgxerr.Classify(err, "update group", nil, nil)
-		}
+	err := s.holding(ctx, "update group", grn.Org(g.Organization), func(q *db.Queries) error {
 		row, err := q.GetGroup(ctx, g.String())
 		if err != nil {
 			return pgxerr.Classify(err, "update group", org.ErrGroupNotFound, nil)
@@ -179,7 +167,7 @@ func (s *Store) UpdateGroup(ctx context.Context, g grn.GRN, p org.GroupPatch) (*
 // setContact names who receives the group's mail, nobody where contact
 // is empty. Where that is another than the one named, readers is the
 // answer, unless it is nil (ADR-0412 decision 1). The caller holds
-// LockGroupPages.
+// the org's pages.
 func setContact(ctx context.Context, q *db.Queries, g grn.GRN, contact string, readers error) error {
 	const op = "set group contact"
 	faces, err := q.ListGroupFaces(ctx, []string{g.String()})
@@ -247,7 +235,7 @@ func (s *Store) GroupFaces(ctx context.Context, groups ...grn.GRN) (map[grn.GRN]
 }
 
 // moveGroup puts the group under parent, or at the top for a zero one.
-// The caller holds LockGroupPages. It writes the group's own row alone
+// The caller holds the org's pages. It writes the group's own row alone
 // and no role of it, so the policy feed is told nothing (ADR-0394
 // decision 17).
 func moveGroup(ctx context.Context, q *db.Queries, g *org.Group, parent grn.GRN) (*org.Group, error) {
@@ -357,15 +345,16 @@ const teamDeleted = "The team this was written to was deleted, and nobody had an
 // answered is told.
 func (s *Store) DeleteGroup(ctx context.Context, g grn.GRN) error {
 	const op = "delete group"
+	hold := orgfencepg.Holding(grn.Org(g.Organization))
 	return s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, keys seal.Keys) error {
+		if err := hold(ctx, tx); err != nil {
+			return err
+		}
 		return deleteRecordingIn(ctx, tx, s.q.WithTx(tx), op, org.ErrGroupNotFound, func(q *db.Queries) (int64, error) {
 			// The pages the team is named on lose it with it, and a page
 			// shared only to those listed is not left without a person to
 			// manage it by that: the team is not deleted while its members
 			// are the ones (ADR-0373, cowork.no_manager).
-			if err := q.LockGroupPages(ctx, g.String()); err != nil {
-				return 0, err
-			}
 			alone, err := q.GroupAloneIsListed(ctx, g.String())
 			if err != nil {
 				return 0, err
@@ -431,10 +420,7 @@ func (s *Store) AddGroupMember(ctx context.Context, groupGRN, memberGRN grn.GRN)
 	if err := org.CheckMemberOrg(groupGRN, memberGRN); err != nil {
 		return err
 	}
-	n, err := s.changeMembership(ctx, "add group member", func(q *db.Queries) (int64, error) {
-		if err := q.LockGroupPages(ctx, groupGRN.String()); err != nil {
-			return 0, err
-		}
+	n, err := s.changeMembership(ctx, "add group member", grn.Org(groupGRN.Organization), func(q *db.Queries) (int64, error) {
 		return q.AddGroupMember(ctx, db.AddGroupMemberParams{GroupGrn: groupGRN.String(), MemberGrn: memberGRN.String()})
 	})
 	if err != nil {
@@ -450,10 +436,7 @@ func (s *Store) AddGroupMember(ctx context.Context, groupGRN, memberGRN grn.GRN)
 // ErrGroupMemberNotFound.
 func (s *Store) RemoveGroupMember(ctx context.Context, groupGRN, memberGRN grn.GRN) error {
 	const op = "remove group member"
-	n, err := s.changeMembership(ctx, op, func(q *db.Queries) (int64, error) {
-		if err := q.LockGroupPages(ctx, groupGRN.String()); err != nil {
-			return 0, err
-		}
+	n, err := s.changeMembership(ctx, op, grn.Org(groupGRN.Organization), func(q *db.Queries) (int64, error) {
 		return q.RemoveGroupMember(ctx, db.RemoveGroupMemberParams{GroupGrn: groupGRN.String(), MemberGrn: memberGRN.String()})
 	})
 	if err != nil {

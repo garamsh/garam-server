@@ -256,6 +256,55 @@ impl Readings {
     }
 }
 
+/// One action a permit gives on one entity.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Gift {
+    pub action: String,
+    pub on: Named,
+    /// Whether it is given on everything inside the entity too.
+    pub within: bool,
+}
+
+/// What a permit of these `choices` gives: each action on each entity it
+/// names. `None` where that cannot be told, which is a permit that asks
+/// the request's context, or whose actions or resources are open or a
+/// kind.
+#[must_use]
+pub fn gives(engine: &Engine, choices: &Choices) -> Option<Vec<Gift>> {
+    if !choices.when.is_empty() || choices.actions.is_empty() || choices.r#where.is_empty() {
+        return None;
+    }
+    let mut given = Vec::new();
+    for target in &choices.r#where {
+        let (on, within) = match target {
+            Target::One(on) => (on, false),
+            Target::Within(on) => (on, holds(engine, &on.r#type)),
+            _ => return None,
+        };
+        for action in &choices.actions {
+            given.push(Gift {
+                action: action.clone(),
+                on: on.clone(),
+                within,
+            });
+        }
+    }
+    Some(given)
+}
+
+/// Whether the schema lets an entity of some type stand in one of `kind`.
+fn holds(engine: &Engine, kind: &str) -> bool {
+    let Ok(kind) = kind.parse::<EntityTypeName>() else {
+        return false;
+    };
+    let schema = engine.schema();
+    schema.entity_types().any(|member| {
+        schema
+            .ancestors(member)
+            .is_some_and(|mut holders| holders.any(|holder| *holder == kind))
+    })
+}
+
 fn reading(engine: &Engine, org: &OrgGrn, kind: BodyKind, source: &str) -> Reading {
     let Ok(policy) = Policy::parse(Some(PolicyId::new("stored")), source) else {
         return Reading::default();
@@ -281,7 +330,7 @@ fn named_resource(org: &OrgGrn, policy: &Policy) -> Option<String> {
 /// The stack a syntax tree is read on. Cedar recurses over the tree of a
 /// `+` or `.` chain as it gives it out, and the longest a write takes
 /// overflows 1 MiB, half of what a request runs on.
-const TREE_STACK: usize = 16 * 1024 * 1024;
+pub(crate) const TREE_STACK: usize = 16 * 1024 * 1024;
 
 /// The choices `policy`'s tree suggests, where writing them gives it.
 fn compared(engine: &Engine, org: &OrgGrn, kind: BodyKind, policy: &Policy) -> Option<Choices> {

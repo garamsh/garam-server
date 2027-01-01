@@ -27,10 +27,9 @@ fn no_reading(resource: Named) -> String {
     )
 }
 
-fn policy<'a>(grn: &'a str, org: &'a OrgGrn, body: Body) -> NewPolicy<'a> {
+fn policy(grn: &str, body: Body) -> NewPolicy<'_> {
     NewPolicy {
         grn,
-        org,
         name: "p",
         body,
         created_by: OWNER.1,
@@ -41,6 +40,9 @@ fn store(pool: PgPool) -> PolicyStore {
     PolicyStore::new(pool).acting(Origin {
         service: "platform".into(),
         subject: Some(ADMIN.1.into()),
+        actor: None,
+        askers: Vec::new(),
+        part_of_change: None,
     })
 }
 
@@ -74,13 +76,18 @@ async fn a_purge_takes_every_policy_naming_the_entities_and_no_other(pool: PgPoo
     let another = "grn:acme/iam/policy/e-another";
     let neither = "grn:acme/iam/policy/f-neither";
     store
-        .create(policy(in_scope, &org, guardrail(&no_reading(INSTALLATION))))
+        .begin(&org)
+        .await
+        .unwrap()
+        .create(policy(in_scope, guardrail(&no_reading(INSTALLATION))))
         .await
         .unwrap();
     store
+        .begin(&org)
+        .await
+        .unwrap()
         .create(policy(
             in_condition,
-            &org,
             guardrail(&format!(
                 r#"forbid (principal, action == Iam::Action::"instance.read", resource)
                    when {{ resource == {}::"{}" }};"#,
@@ -94,24 +101,30 @@ async fn a_purge_takes_every_policy_naming_the_entities_and_no_other(pool: PgPoo
         OWNER.0, OWNER.1, INSTALLATION.0, INSTALLATION.1
     );
     store
+        .begin(&org)
+        .await
+        .unwrap()
         .create(policy(
             a_permit,
-            &org,
             Body::permit(&world.engine, &right, &permit).unwrap(),
         ))
         .await
         .unwrap();
     store
+        .begin(&org)
+        .await
+        .unwrap()
         .create(policy(
             in_a_later_version,
-            &org,
             guardrail(&no_reading(OTHER_INSTALLATION)),
         ))
         .await
         .unwrap();
     store
+        .begin(&org)
+        .await
+        .unwrap()
         .append_version(
-            &org,
             in_a_later_version,
             &guardrail(&no_reading(INSTALLATION)),
             OWNER.1,
@@ -119,20 +132,25 @@ async fn a_purge_takes_every_policy_naming_the_entities_and_no_other(pool: PgPoo
         .await
         .unwrap();
     store
-        .create(policy(
-            another,
-            &org,
-            guardrail(&no_reading(OTHER_INSTALLATION)),
-        ))
+        .begin(&org)
+        .await
+        .unwrap()
+        .create(policy(another, guardrail(&no_reading(OTHER_INSTALLATION))))
         .await
         .unwrap();
     store
-        .create(policy(neither, &org, guardrail(&no_reading(ORG))))
+        .begin(&org)
+        .await
+        .unwrap()
+        .create(policy(neither, guardrail(&no_reading(ORG))))
         .await
         .unwrap();
 
     let purged = store
-        .purge(&org, &[uid(INSTALLATION), uid(INSTANCE)], None)
+        .begin(&org)
+        .await
+        .unwrap()
+        .purge(&[uid(INSTALLATION), uid(INSTANCE)], None, &[])
         .await
         .unwrap();
 
@@ -163,7 +181,10 @@ async fn a_purge_takes_every_policy_naming_the_entities_and_no_other(pool: PgPoo
 
     assert!(
         store
-            .purge(&org, &[uid(INSTALLATION)], None)
+            .begin(&org)
+            .await
+            .unwrap()
+            .purge(&[uid(INSTALLATION)], None, &[])
             .await
             .unwrap()
             .is_empty(),
@@ -185,16 +206,21 @@ async fn a_purge_reads_only_its_organizations_policies(pool: PgPool) {
         "grn:globex/iam/installation/garam-bot-connector",
     );
     store
+        .begin(&globex)
+        .await
+        .unwrap()
         .create(policy(
             theirs,
-            &globex,
             Body::guardrail(&world.engine, &globex, &no_reading(globex_installation)).unwrap(),
         ))
         .await
         .unwrap();
 
     let purged = store
-        .purge(&OrgGrn::new(ACME), &[uid(globex_installation)], None)
+        .begin(&OrgGrn::new(ACME))
+        .await
+        .unwrap()
+        .purge(&[uid(globex_installation)], None, &[])
         .await
         .unwrap();
     assert!(purged.is_empty());
@@ -215,20 +241,78 @@ async fn a_purge_within_a_prefix_judges_only_the_policies_under_it(pool: PgPool)
     let earlier = "grn:acme/iam/policy/install-0d1e-0";
     let persons = "grn:acme/iam/policy/p-0123";
     store
-        .create(policy(earlier, &org, guardrail(&no_reading(INSTALLATION))))
+        .begin(&org)
+        .await
+        .unwrap()
+        .create(policy(earlier, guardrail(&no_reading(INSTALLATION))))
         .await
         .unwrap();
     store
-        .create(policy(persons, &org, guardrail(&no_reading(INSTALLATION))))
+        .begin(&org)
+        .await
+        .unwrap()
+        .create(policy(persons, guardrail(&no_reading(INSTALLATION))))
         .await
         .unwrap();
 
     let purged = store
-        .purge(&org, &[uid(INSTALLATION)], Some("install-"))
+        .begin(&org)
+        .await
+        .unwrap()
+        .purge(&[uid(INSTALLATION)], Some("install-"), &[])
         .await
         .unwrap();
     assert_eq!(purged, [earlier]);
 
-    let purged = store.purge(&org, &[uid(INSTALLATION)], None).await.unwrap();
+    let purged = store
+        .begin(&org)
+        .await
+        .unwrap()
+        .purge(&[uid(INSTALLATION)], None, &[])
+        .await
+        .unwrap();
     assert_eq!(purged, [persons], "the control: without the prefix it goes");
+}
+
+/// What a purge may not take in passing: a guardrail that names what is
+/// deleted and is on somebody else. One on what is deleted goes with it,
+/// and so does every `permit`.
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn the_guardrails_that_only_name_what_is_deleted_are_told_apart(pool: PgPool) {
+    let world = World::new();
+    let store = store(pool);
+    let org = OrgGrn::new(ACME);
+    let guardrail = |source: &str| Body::guardrail(&world.engine, &org, source).unwrap();
+    let named = "grn:acme/iam/policy/named";
+    let on_it = "grn:acme/iam/policy/on-it";
+    let on_it_too = format!(
+        r#"forbid (principal == Iam::Installation::"{}", action == Iam::Action::"org.read", resource);"#,
+        INSTALLATION.1
+    );
+    for (grn, body) in [
+        (named, guardrail(&no_reading(INSTALLATION))),
+        (on_it, guardrail(&on_it_too)),
+    ] {
+        store
+            .begin(&org)
+            .await
+            .unwrap()
+            .create(policy(grn, body))
+            .await
+            .unwrap();
+    }
+
+    let mut write = store.begin(&org).await.unwrap();
+    let naming = write
+        .naming_forbids(&[uid(INSTALLATION)], None)
+        .await
+        .unwrap();
+    let told: Vec<&str> = naming.iter().map(|summary| summary.grn.as_str()).collect();
+    assert_eq!(told, [named]);
+    let purged = write
+        .purge(&[uid(INSTALLATION)], None, &naming)
+        .await
+        .unwrap();
+    assert_eq!(purged, [on_it], "the spared one stays");
 }

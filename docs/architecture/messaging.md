@@ -28,6 +28,7 @@ reads the state of a message it sent, described below (ADR-0055).
 | `Config` | the delivery parameters: lease, ceiling, attempts, and how long a claim waits |
 | `Fence` | what a bot's call presents to the bot execution fence: the bot, the serial and dates of the token its request presented, and its execution token's hash (ADR-0080, ADR-0100) |
 | `Service` | what a machine identity does to its own queue: post, post a durable reply within its budget, record a post a policy denied, claim, renew, complete, poll its mailbox under its process's key, and read the state of what it sent |
+| `Mailbox` | the same queue as a bot reads it beside its mail: lists what nobody completed and completes one, with no claim |
 | `ActionSend` | the action a policy names to decide what one identity may send to another |
 | `SubmissionBudget` | how long after its creation a durable reply may still store a message, fixed by `durable-delivery.v2` (ADR-0083) |
 | `Author` | who wrote a message: its sender, or garam for the refusal it writes itself — what a signature names as the sender garam vouches for (ADR-0101) |
@@ -69,12 +70,12 @@ instruction to it. Mail a member sends a registered bot carries
 `in_org`.
 
 **What the listener decides before it asks.** A recipient inside the
-sender's organization that names no bot garam holds is admitted
-without a question and stored as the routing failure ADR-0013 keeps
-storable. A recipient across the boundary that is not a bot, such as
+sender's organization that names no bot — neither one garam holds nor a
+registered or declared one — is admitted without a question and stored
+as the routing failure ADR-0013 keeps storable. A recipient across the boundary that is not a bot, such as
 a user, an operator or an organization, is refused without a question.
-A bot of the sender's organization that garam holds is the policy
-service's decision. A bot GRN across the boundary is admitted where
+Every bot of the sender's organization is the policy service's
+decision. A bot GRN across the boundary is admitted where
 garam holds it with a public contact, and refused otherwise, whether
 or not it exists. Of another organization garam reads only whether
 the bot named is held with a public contact, and a send answers both
@@ -207,11 +208,16 @@ listener asks the policy service (ADR-0024, ADR-0168). What this
 domain owns of it is the action
 constant a policy names, because it is the domain that defines sending.
 A claim waits for a message rather than answering
-an empty queue at once, and it waits by re-reading the queue: a
-message becomes ready when a lease runs out as well as when a sender
-stores one, and a lease running out is a moment passing that nothing
-announces. The interval is the delivery latency ADR-0013 accepted in
-place of a push.
+an empty queue at once
+([ADR-0491](./adr/0491-a-message-or-a-chat-turn-wakes-its-bots-held-poll-as-it-is-stored-and-the-poll-reads-again-every-five-seconds-besides.md)).
+What may make a message ready, its store or a claim given back,
+announces the recipient's GRN on `garam_messages` in the same
+transaction, and every `serve machine` process wakes the claims it holds
+for that recipient (`messagepg.Listening`). A lease that runs out is a
+moment passing that nothing announces, so a waiting claim also reads the
+queue again within five seconds (`DefaultPollInterval`). That is how late
+a message goes out again after its lease, and how late one is whose
+announcement was lost.
 
 **Every send garam decides is recorded, with the outcome and never
 with a body**
@@ -331,6 +337,25 @@ for its identifier and bound to its place.
   --messages` and `garam cowork check` go over. A test reads the schema
   and fails for a sealed column that is not in them.
 
+What a bot is told is kept the same way
+([ADR-0479](./adr/0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)
+decision 14), once `GARAM_SEAL_WORDS` is on: what a registered bot and a
+bot in a seat are told to be and do, and what is declared for a cluster's
+bot, in `bot_declarations` and in the log its connector reads
+([ADR-0480](./adr/0480-an-orders-words-stay-with-its-maker-as-who-placed-it-is-erased-and-every-copy-of-a-sealed-word-is-sealed.md)).
+
+- Of a declaration its object is sealed. Its name, its kind and its
+  namespace are not.
+- **One that does not open fails what asked for it**, rather than being
+  answered as empty: a bot would otherwise run without its instructions.
+- `content_columns_test.go` says of each column that can hold text
+  whether it holds content and whether that is sealed, and a column it
+  says nothing of fails it.
+
+The words of an order, and of the item that carries it on the maker's
+board, are kept the same way, as
+[organizations.md](./organizations.md) says.
+
 ## A bot's mailbox
 
 The messages addressed to a bot garam declared, and how its process
@@ -339,11 +364,35 @@ receives them
 
 - **A message to a bot is a message of this queue** addressed to
   `grn:<org>/iam/bot/<declaration id>`. A bot of the bot's
-  organization posts one with `postMessage`, admitted without asking
-  the policy service since it names no bot garam holds; across the
+  organization posts one with `postMessage`, where the policy service
+  allows it `iam:message.send` on the bot, as it is asked for a
+  registered bot too (`machineapi.MailedBots`); across the
   boundary the post is the crossing refusal, as for any recipient that
   is not a bot.
-- **The bot's process long-polls `pollBotMailbox`** with its own token
+- **The mailbox piles up and starts nothing**
+  ([ADR-0475](./adr/0475-a-bots-run-is-a-row-garam-makes-that-says-who-asked-and-whether-outside-words-are-in-it-and-one-rule-over-the-inbox-starts-a-clusters-bot.md)
+  decision 8). The bot reads it by the tool that lists its mail:
+  `listRegisteredBotMail` answers the messages
+  nobody completed among the bot's mail, each with the mark of its
+  sender, and `takeRegisteredBotMail` completes one, which drops its
+  body. Neither claims, so listing spends no attempt, and one that spent
+  them is listed still (`message.Mailbox`).
+- **A declared bot alone has a mailbox.** Of any other recipient the
+  tool's routes list nothing and complete nothing
+  (`message.Mailbox`).
+- **It holds 1000 messages that nobody completed**
+  (`message.MaxWaiting`), as many as its mail. A post past that is
+  refused with 429 and stores nothing, a retry of a stored one is
+  answered with it as before, and a refusal garam writes is stored.
+- **A message is delivered at least once.** It is listed until it is
+  taken, so a bot whose answer was lost on its way reads it again. The
+  connector takes one after the bot was given its body, not before.
+- **An answer to a message is new mail** to the bot that wrote it
+  (`replyRegisteredBotMail`), asked as mail to that bot is. It names no
+  message it answers, since the two are kept in tables of their own. A
+  writer that is no bot of the organization is refused with 409.
+- **`pollBotMailbox` hands a message to a process that asks for it**,
+  as a bot's process of an earlier release does, with its own token
   and for its own GRN alone, under ADR-0191 decision 6
   ([machine-identity.md](./machine-identity.md) §A declared bot's
   token).
@@ -368,9 +417,8 @@ receives them
 - **Each replica bounds a bot's calls**: two polls held at once
   (`bot.HoldMailboxPoll`), and 300 polls and acknowledgements a minute
   together (`bot.AdmitMailboxAck`), past either answered 429.
-  A held poll re-reads the queue as a claim does, and nothing wakes it
-  on a write yet (#2125).
-- **A message to a bot that never polls** is kept as any undelivered
+  A held poll waits and is woken as a claim is.
+- **A message nobody completes** is kept as any undelivered
   message is, and deleted by the thirty-day sweep; its sender's status
   read then answers 404, as for every swept message.
 - garam's `api/machine.yaml` §pollBotMailbox and §ackBotMailbox are
@@ -412,7 +460,9 @@ conversation and no other
   mailbox's: the cursor acknowledges, the poll's key gets back what it
   held first, another key's waits out the 30-second lease, three
   attempts, a 30-second wait (`chat.PollTurn`,
-  `platform/internal/chat/turn.go`). Each replica bounds it apart from
+  `platform/internal/chat/turn.go`). A turn stored, given back or not
+  given to the bot wakes it, announced on `garam_bot_chat_turns`, and it
+  reads again within five seconds besides, as a claim of a message does. Each replica bounds it apart from
   the mailbox (`bot.HoldChatPoll`, `bot.AdmitChatCall`), so the
   process holds one poll of each.
 - **Turns are handed out in commit order and rechecked.** A turn
@@ -425,6 +475,19 @@ conversation and no other
   completed with `chat.NoticeNotAllowed` and the poll claims the next.
   A decision that cannot be had gives the turn back with its attempt
   (`UnclaimTurn`).
+- **An answer ends its turn.** The transaction that keeps the bot's
+  reply completes the turn, so one that has its answer is not handed out
+  again to a process that stopped before its next poll
+  ([ADR-0486](./adr/0486-a-bots-answer-ends-its-chat-turn.md)). That
+  poll's cursor still acknowledges a turn that got no answer.
+- **An answer says what its task failed for,** where the bot names it
+  (`failure` of `replyBotChat`, garam ADR-0491): a reason of an open
+  enumeration, kept with the message in `org_messages.failure` and not
+  sealed, since it is no word of the chat, and whether the body is only a
+  sentence of it. One that is not the shape of a reason is dropped and
+  the answer kept. A reason garam does not know is kept and answered as
+  it is. The console says those it knows in the reader's language, and
+  leads who may connect a cluster to the connectors, where its key is.
 - **No turn ends in silence.** A turn acknowledged with no reply, or
   one that spent its three attempts (`EndSpentTurns`, run by each poll
   before it claims), is answered with `chat.NoticeUnanswered`. A notice
@@ -492,20 +555,41 @@ conversation and no other
 
 ## What starts a cluster's bot by itself
 
-**Decided, not built**
-([ADR-0475](./adr/0475-a-bots-run-is-a-row-garam-makes-that-says-who-asked-and-whether-outside-words-are-in-it-and-one-rule-over-the-inbox-starts-a-clusters-bot.md)).
+**Built in part**
+([ADR-0475](./adr/0475-a-bots-run-is-a-row-garam-makes-that-says-who-asked-and-whether-outside-words-are-in-it-and-one-rule-over-the-inbox-starts-a-clusters-bot.md)):
+a task the bot was given, what comes back of work it gave, and a comment
+that calls it start a cluster's bot. Messages of other bots, automations,
+waits, the switches and a desktop's bot are not built.
 
 - **A run is a row garam makes** for each piece of work: who asked, what
   it is on, whether outside words are in it. The bot's token names it in
   `bot_run`, and every request reads the row
   ([machine-identity.md](./machine-identity.md) §A declared bot's
   token).
-- **One function reads the bot's Inbox rows that have not started**, and
-  only what the organization itself gave starts the bot. `pollBotChat`
+- **Built: a write of a task adds its writer to the runs on it.** A
+  title, text, due time, link or answer, and a move that gives the task,
+  adds whom the write is made for to every run in hand on it, in the
+  write's transaction, and tells a run to stop where one of them may not
+  start its bot or more than 20 asked. `confirmTask` keeps who saw which
+  version, by a person's session
+  ([ADR-0496](./adr/0496-a-write-that-words-a-task-adds-its-writer-to-the-runs-on-it-in-the-writes-transaction-and-a-person-confirms-the-version-they-saw.md)).
+- **One rule reads the bot's Inbox rows that have not started**
+  (`platform/internal/task/postgres/start.go`), and only what the
+  organization itself gave starts the bot: nothing marked as outside
+  words, nothing whose askers are not all known, active and allowed, and
+  nothing no person is behind. What may not start is kept. `pollBotChat`
   hands it out beside the chat's turns, to a process that says it takes
-  it, as one line with no word of anybody's.
-- **Limits are counted in the database**, and an organization, a bot and
-  a run each have a stop. A run that began is not handed out again.
+  it and whose place names its runs, as one line with no word of
+  anybody's; a person's turn goes first unless given work waited half an
+  hour.
+- **The bot begins a turn nobody typed** (`beginBotChatTurn`) before it
+  works. Who asked is asked again at each hand-out and at the beginning.
+  A turn not begun is handed out three times and then set aside; one
+  that began and was cut off ends and is not handed out again, and one
+  that ran an hour is told to stop.
+- **Limits are counted in the database** from the turns begun within an
+  hour ([deployment-needs.md](./deployment-needs.md)). Past one, the work
+  waits.
 - **An automation is a chat turn of who made it**, written at its time.
 
 ## A bot's cards
@@ -544,6 +628,14 @@ garam's `lib/card`.
   longer chat with the bot may still close the card, which says nothing.
   The poll adds garam's line to the turn's body, what was pressed or
   that a card still waits, so a bot of any version reads it.
+- **A card of an automation shows the one it names as it is now**
+  ([ADR-0500](./adr/0500-an-automation-of-a-clusters-bot-is-one-sealed-row-that-the-bot-makes-off-and-its-maker-turns-on-in-the-press-of-its-card.md)).
+  The bot names one that it made or changed in the run that asks. A
+  change gives the card a new revision and refuses the press. The press
+  turns it on, or deletes one the bot made in that run, in the
+  transaction that keeps the answer, and holds the automation from before
+  it compares what was seen. The row names the automation, so that the
+  database takes the card of one back as it goes or its maker turns it on.
 - **A card about a task draws the task's question**, which is the record:
   it is answered on the task, and `TaskAnswered`
   (`platform/internal/chat/postgres/cards.go`) says the answer in the

@@ -11,6 +11,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/app/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/operator"
+	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	"github.com/garamsh/garam-server/platform/internal/workload"
@@ -26,6 +27,20 @@ func (s *Store) inTx(ctx context.Context, g grn.GRN, missing error, fn func(q *d
 	if err != nil {
 		return errorx.Wrap(err, "begin", errorx.KindUnavailable)
 	}
+	return s.within(ctx, tx, g, missing, fn)
+}
+
+// inManagingTx is inTx for a write a person of the organization asks
+// for, which holds the organization before the row.
+func (s *Store) inManagingTx(ctx context.Context, g grn.GRN, fn func(q *db.Queries) error) error {
+	tx, err := orgfencepg.BeginHeld(ctx, s.pool, grn.Org(g.Organization))
+	if err != nil {
+		return err
+	}
+	return s.within(ctx, tx, g, app.ErrInstanceNotFound, func(q *db.Queries, _ time.Time) error { return fn(q) })
+}
+
+func (s *Store) within(ctx context.Context, tx pgx.Tx, g grn.GRN, missing error, fn func(q *db.Queries, now time.Time) error) error {
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := s.q.WithTx(tx)
 	decided, err := q.HoldInstance(ctx, g.String())
@@ -44,7 +59,7 @@ func (s *Store) inTx(ctx context.Context, g grn.GRN, missing error, fn func(q *d
 // IssueRegistrationToken replaces g's token with hash.
 func (s *Store) IssueRegistrationToken(ctx context.Context, g grn.GRN, hash string, ttl time.Duration) (time.Time, error) {
 	var expiresAt time.Time
-	err := s.inTx(ctx, g, app.ErrInstanceNotFound, func(q *db.Queries, _ time.Time) error {
+	err := s.inManagingTx(ctx, g, func(q *db.Queries) error {
 		if err := q.SweepRegistrationTokens(ctx); err != nil {
 			return pgxerr.Classify(err, "sweep registration tokens", nil, nil)
 		}
@@ -77,6 +92,18 @@ func (s *Store) SpendRegistrationToken(ctx context.Context, hash string) (grn.GR
 		return grn.GRN{}, app.ErrRegistrationRefused
 	}
 	return storedGRN(row.InstanceGrn)
+}
+
+// RegistrationTokenLive answers whether hash is still g's token, by the
+// database's time.
+func (s *Store) RegistrationTokenLive(ctx context.Context, g grn.GRN, hash string) (bool, error) {
+	live, err := s.q.RegistrationTokenLive(ctx, db.RegistrationTokenLiveParams{
+		InstanceGrn: g.String(), TokenHash: hash,
+	})
+	if err != nil {
+		return false, pgxerr.Classify(err, "read registration token", nil, nil)
+	}
+	return live, nil
 }
 
 // BindKey withdraws g's keys and its tokens, binds key, and holds id
@@ -247,7 +274,7 @@ func (s *Store) ListKeys(ctx context.Context, g grn.GRN) ([]app.Key, error) {
 
 // RevokeKey withdraws g's key kid and its tokens.
 func (s *Store) RevokeKey(ctx context.Context, g grn.GRN, kid string) error {
-	return s.inTx(ctx, g, app.ErrInstanceNotFound, func(q *db.Queries, _ time.Time) error {
+	return s.inManagingTx(ctx, g, func(q *db.Queries) error {
 		id, err := q.RevokeInstanceKey(ctx, db.RevokeInstanceKeyParams{InstanceGrn: g.String(), Kid: kid})
 		if errors.Is(err, pgx.ErrNoRows) {
 			held, err := q.InstanceKeyExists(ctx, db.InstanceKeyExistsParams{InstanceGrn: g.String(), Kid: kid})

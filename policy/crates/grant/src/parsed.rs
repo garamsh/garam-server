@@ -10,7 +10,7 @@
 //! It is bounded by what the parses are estimated to hold, not by their
 //! text: short text can parse to a large tree.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use decision::OrgGrn;
@@ -31,7 +31,7 @@ const PER_BYTE: usize = 16;
 /// The policies already parsed, an organization's kept and dropped
 /// together.
 #[derive(Debug, Default)]
-pub(crate) struct Parsed(Mutex<Held>);
+pub(crate) struct Parsed(Mutex<Held>, Mutex<HashSet<String>>);
 
 #[derive(Debug, Default)]
 struct Held {
@@ -52,6 +52,19 @@ struct Kept {
 type ByGrn = HashMap<String, Arc<(Stored, StoredPolicy)>>;
 
 impl Parsed {
+    /// Logs, once for each policy, that a version stored before cannot
+    /// be read as one stored since.
+    pub(crate) fn tell_unread(&self, grn: &str) {
+        let mut told = self.1.lock().unwrap_or_else(PoisonError::into_inner);
+        if told.insert(grn.to_owned()) {
+            tracing::warn!(
+                policy = grn,
+                "a version stored before the actions were divided names a part and an old name \
+                 outside `action in`: it is asked both ways"
+            );
+        }
+    }
+
     /// What [`Body::into_policy`] answers for each of `rows`, `org`'s
     /// active policies by GRN, in their order. An organization whose
     /// rows cost more than [`KEPT`] is not kept, and past the bound the

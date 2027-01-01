@@ -36,6 +36,17 @@ describe("parseConsolePath", () => {
     expect(location.kind === "org" && location.section.segment).toBe(segment);
   });
 
+  it.each(["data", "data/0190f3a1"])(
+    "places settings/%s in the settings",
+    (below) => {
+      const location = parseConsolePath(`/console/orgs/acme/settings/${below}`);
+
+      expect(location.kind === "org" && location.section.segment).toBe(
+        "settings",
+      );
+    },
+  );
+
   it("reads an entry's page under a group, and nothing at the group itself", () => {
     expect(
       parseConsolePath("/console/orgs/acme/connectors/clusters/field-one"),
@@ -71,6 +82,14 @@ describe("parseConsolePath", () => {
     ).toMatchObject({
       section: { segment: "permissions" },
       item: "9f2ac1b4",
+    });
+  });
+
+  it("places the add member form under Members", () => {
+    expect(parseConsolePath("/console/orgs/acme/members/add")).toMatchObject({
+      kind: "org",
+      section: { segment: "members" },
+      item: "add",
     });
   });
 
@@ -170,6 +189,15 @@ describe("an operator's setup page", () => {
         "/console/orgs/acme/connectors/clusters/field-one/elsewhere",
       ),
     ).toEqual({ kind: "unknown" });
+  });
+});
+
+describe("a mail domain's page", () => {
+  it("reads as a page below Connectors, and nothing below it does", () => {
+    const page = "/console/orgs/acme/connectors/mail-domains/d-1";
+
+    expect(parseConsolePath(page)).toMatchObject({ kind: "org", item: "d-1" });
+    expect(parseConsolePath(`${page}/deeper`)).toEqual({ kind: "unknown" });
   });
 });
 

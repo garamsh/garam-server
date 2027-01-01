@@ -93,13 +93,24 @@ async fn seed(pool: &PgPool) {
         .unwrap();
         let policy = NewPolicy {
             grn,
-            org: &org,
             name: "seeded",
             body,
             created_by: "test",
         };
-        store.create(policy).await.unwrap();
-        store.activate(&org, grn).await.unwrap();
+        store
+            .begin(&org)
+            .await
+            .unwrap()
+            .create(policy)
+            .await
+            .unwrap();
+        store
+            .begin(&org)
+            .await
+            .unwrap()
+            .activate(grn)
+            .await
+            .unwrap();
     }
 }
 

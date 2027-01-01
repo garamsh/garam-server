@@ -37,7 +37,7 @@ async function draw(place: "menu" | "top" = "top") {
 beforeEach(() => {
   path.current = "/console/orgs";
   vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-12-26T12:00:00+09:00"));
+  vi.setSystemTime(new Date("2027-01-02T12:00:00+09:00"));
   requestHeaders.set("accept-language", "ko");
   window.history.replaceState(null, "", "/console/orgs");
 });
@@ -57,13 +57,13 @@ describe("the line about a new privacy policy", () => {
 
     // The month and the day, and no year.
     expect(
-      screen.getByText("개인정보 처리방침이 1월 11일에 바뀝니다."),
+      screen.getByText("개인정보 처리방침이 1월 9일에 바뀝니다."),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "새 개인정보 처리방침" }),
     ).toHaveAttribute(
       "href",
-      "http://garam.localhost:3001/privacy/ko/upcoming",
+      "http://garam.localhost:3001/privacy/ko/2027-01-09",
     );
   });
 
@@ -73,11 +73,11 @@ describe("the line about a new privacy policy", () => {
     render(await draw());
 
     expect(
-      screen.getByText("The privacy policy changes on January 11."),
+      screen.getByText("The privacy policy changes on January 9."),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "New privacy policy" }),
-    ).toHaveAttribute("href", "http://garam.localhost:3001/privacy/upcoming");
+    ).toHaveAttribute("href", "http://garam.localhost:3001/privacy/2027-01-09");
   });
 
   it("stays closed in this browser once closed", async () => {
@@ -114,14 +114,14 @@ describe("the line about a new privacy policy", () => {
   });
 
   it("is there until the day begins in Korea and not from then", async () => {
-    vi.setSystemTime(new Date("2027-01-10T23:59:59+09:00"));
+    vi.setSystemTime(new Date("2027-01-08T23:59:59+09:00"));
     const { unmount } = render(await draw());
     expect(
       screen.getByRole("link", { name: "새 개인정보 처리방침" }),
     ).toBeInTheDocument();
     unmount();
 
-    vi.setSystemTime(new Date("2027-01-11T00:00:00+09:00"));
+    vi.setSystemTime(new Date("2027-01-09T00:00:00+09:00"));
     render(await draw());
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });

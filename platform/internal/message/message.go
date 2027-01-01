@@ -62,6 +62,10 @@ var (
 	// body (ADR-0083).
 	ErrKeyHoldsAnotherMessage = errorx.New(errorx.KindAlreadyExists,
 		"the idempotency key already stores a different message")
+	// ErrMailboxFull refuses a message to a declared bot where
+	// MaxWaiting wait already. Nothing is stored, so the same key may
+	// store it once the bot has taken some.
+	ErrMailboxFull = errorx.New(errorx.KindResourceExhausted, "as many messages wait for the bot as may")
 )
 
 // ActionSend is the action a policy names to decide what one identity
@@ -75,6 +79,10 @@ const (
 	// any plausible bot turn, small enough that the table's worst
 	// case is arithmetic.
 	MaxBodyLength = 65536
+	// MaxWaiting is how many messages wait in one declared bot's
+	// mailbox, as many as its mail (registration.MaxWaiting). A refusal
+	// garam writes is stored past it.
+	MaxWaiting = 1000
 	// RetentionWindow is how long an undelivered message is kept before
 	// the sweep deletes it whole (ADR-0034). It must exceed the retry
 	// budget a sender operates under, because a deleted row cannot
@@ -206,6 +214,9 @@ type Message struct {
 	// ADR-0339), and empty where that request was in no trace. It is
 	// telemetry: nothing is decided by it, and no signature covers it.
 	Traceparent string
+	// Outside is whether outside words are in it, true where garam
+	// cannot tell.
+	Outside bool
 }
 
 // New builds a message from what a sender supplied. The recipient is

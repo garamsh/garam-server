@@ -14,6 +14,9 @@ const SAME = new Set([
   "agentPage.id",
   "shared.size.kib",
   "shared.size.mib",
+  "shared.size.gib",
+  // What a thing is and the end of its ID, each put in.
+  "accessLog.unnamed",
   // A number alone, as the desktop writes it.
   "skills.version",
   // Mockup 14 keeps these names in English in the Korean screens.
@@ -34,6 +37,8 @@ const SAME = new Set([
   "audit.versionTo",
   // Only the two slots and the mark between them.
   "audit.action",
+  "console.roleOf",
+  "accessLog.at",
   // The CLI is named as its program is.
   "sessions.cli",
   // The bots table heads the column as its mockup does.
@@ -79,6 +84,8 @@ describe("the message catalogue", () => {
       "console.account.other",
       "console.inApp.title",
       "console.inApp.download",
+      "slackLink.back",
+      "slackLink.startInApp",
     ]);
     const named = (catalogue: Record<string, string>, word: RegExp) =>
       Object.entries(catalogue)
@@ -117,11 +124,11 @@ describe("a Korean particle after a slot", () => {
   const t = translator("ko");
 
   it("takes the form the filled word reads with", () => {
-    expect(t("audit.event.memberJoined", { who: "민지", role: "소유자" })).toBe(
-      "민지님이 소유자로 들어왔습니다",
+    expect(t("accessLog.roleChanged", { role: "소유자" })).toBe(
+      "역할을 소유자로 바꿈",
     );
-    expect(t("audit.event.memberJoined", { who: "민지", role: "구성원" })).toBe(
-      "민지님이 구성원으로 들어왔습니다",
+    expect(t("accessLog.roleChanged", { role: "구성원" })).toBe(
+      "역할을 구성원으로 바꿈",
     );
     expect(t("shared.cannotView", { subject: "UI Review R2" })).toBe(
       "UI Review R2를 볼 수 없습니다",

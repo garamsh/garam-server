@@ -12,7 +12,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -27,7 +26,7 @@ type managerLockStack struct {
 func newManagerLockStack(t *testing.T, ids ...string) managerLockStack {
 	t.Helper()
 	p := pool(t)
-	require.NoError(t, orgpg.New(p).CreateOrg(context.Background(), org.NewOrganization(orgRootGRN("acme"), "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(context.Background(), org.NewOrganization(orgRootGRN("acme"), "acme")))
 	s := managerLockStack{p: p, store: operatorpg.New(p)}
 	for _, id := range ids {
 		register(t, s.store, id)

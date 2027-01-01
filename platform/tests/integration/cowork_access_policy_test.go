@@ -22,27 +22,30 @@ import (
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
+	"github.com/garamsh/garam-server/platform/internal/blob/memory"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	"github.com/garamsh/garam-server/platform/internal/cli"
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	contactpg "github.com/garamsh/garam-server/platform/internal/contact/postgres"
 	"github.com/garamsh/garam-server/platform/internal/document"
-	"github.com/garamsh/garam-server/platform/internal/document/blob/memory"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	orgeventpg "github.com/garamsh/garam-server/platform/internal/orgevent/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
+	feedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	relaygrpc "github.com/garamsh/garam-server/platform/internal/policyrelay/grpc"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
+	"github.com/garamsh/garam-server/platform/internal/seal"
 	seatpg "github.com/garamsh/garam-server/platform/internal/seat/postgres"
+	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	teammailpg "github.com/garamsh/garam-server/platform/internal/teammail/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -66,12 +69,18 @@ type accessWorld struct {
 	rp   *realPolicy
 	eng  grn.GRN
 	bot  registration.Bot
+	// tasks is the server's store of tasks.
+	tasks *taskpg.Store
 	// issuer signs the delegated tokens of ada's desktop, which asks as
 	// the bot ada registered.
 	issuer *identity.Issuer
 	// srv answers the calls, and does what a server does on its own only
 	// where a test starts it.
 	srv *api.Server
+	// stopDelivery stops the loop that delivers to the policy service,
+	// for a test of what holds before a change is delivered. From then
+	// on rp.deliver alone delivers.
+	stopDelivery func()
 }
 
 func newAccessWorld(t *testing.T) *accessWorld {
@@ -80,9 +89,10 @@ func newAccessWorld(t *testing.T) *accessWorld {
 	p := pool(t)
 	truncate(t, p)
 	rp := startRealPolicy(t, p)
-	orgs, users, sessions := orgpg.New(p).WithKeys(keySpace(t, p)), userpg.New(p), authnpg.NewSessionStore(p)
+	orgs, users, sessions := orgsOn(p), userpg.New(p), authnpg.NewSessionStore(p)
 	acme := orgRootGRN("acme")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(acme, "acme")))
+	asBeforeTheMove(t, p)
 	w := &accessWorld{coworkHTTP: &coworkHTTP{t: t, tokens: map[string]string{}}, pool: p, rp: rp}
 	for name, role := range map[string]org.Role{
 		"ada": org.RoleOwner, "oli": org.RoleOwner,
@@ -112,15 +122,20 @@ func newAccessWorld(t *testing.T) *accessWorld {
 	loop, stop := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() { defer close(done); _ = svc.Run(loop) }()
-	t.Cleanup(func() { stop(); <-done })
+	w.stopDelivery = func() { stop(); <-done }
+	t.Cleanup(w.stopDelivery)
 	gate := policyfeed.NewGate(rp.store, svc, 10*time.Second)
 
 	documents := documentpg.New(p, yjsEngine(t), spaceKeys(t)).WithFiles(filesIn(memory.New()))
 	w.store, w.acme = documents, acme
+	tasks := taskpg.New(documents.Scoped(seal.Tasks))
+	documents.NameTaskErrands(tasks)
+	documents.WithNotices(tasks).WithTaskMoves(tasks)
+	w.tasks = tasks
 	issuer, err := identity.NewIssuer(delegatedIdentifier, delegatedKey(t), deskOrStored{deskSessions{owner: w.user("ada")}, sessions}, nil,
 		identity.WithDPoP(dpop.NewVerifier(dpoptest.NewStore(nil), nil)),
-		identity.WithBotOwners(regs, orgs, botrecordpg.New(p)), identity.WithErrands(documents), identity.WithDevices(apppg.New(p)),
-		identity.WithPlacedBots(botpg.New(p)))
+		identity.WithBotOwners(regs, orgs, botrecordpg.New(p)), identity.WithErrands(documents), identity.WithTaskErrands(tasks), identity.WithDevices(apppg.New(p)),
+		identity.WithPlacedBots(botpg.New(p, keySpace(t, p))), identity.WithRuns(botrunpg.New(p)))
 	require.NoError(t, err)
 	w.issuer = issuer
 
@@ -129,19 +144,21 @@ func newAccessWorld(t *testing.T) *accessWorld {
 		cli.NewAuthorityService(p, rp.asked),
 		api.Config{SessionTTL: time.Hour, TokenURL: "https://machine.garam.test/oauth/token"}).
 		WithFeed(gate).
-		WithRegistrations(regs).
-		WithBotRecords(botrecordpg.New(p), botpg.New(p)).
+		WithRegistrations(regs).WithBotRuns(botrunpg.New(p)).
+		WithBotRecords(botrecordpg.New(p), botpg.New(p, keySpace(t, p))).
 		WithIdentity(issuer).
 		WithPolicyRelay(relaygrpc.New(rp.client)).
+		WithMemberships(feedpg.NewStore(p)).
 		WithOrgEvents(orgeventpg.New(p, keySpace(t, p))).
 		WithCowork(documents).
+		WithTasks(tasks).
 		WithSkills(documents).
-		WithContacts(contact.NewService(contactpg.New(p)), nil).
+		WithContacts(contact.NewService(contactpg.New(p, keySpace(t, p))), nil).
 		WithTeamMail(teammail.NewService(teammailpg.New(p, keySpace(t, p)))).
 		WithSeats(seatpg.New(p, keySpace(t, p)))
 	w.server = httptest.NewServer(apigen.HandlerWithOptions(w.srv, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
-		Middlewares:      []apigen.MiddlewareFunc{api.Deprecations},
+		Middlewares:      []apigen.MiddlewareFunc{api.WithOutsideWords, api.Deprecations},
 	}))
 	t.Cleanup(w.server.Close)
 	return w

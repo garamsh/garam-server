@@ -1,23 +1,18 @@
 import Link from "next/link";
 
 import { CookieTable, LegalPage, Part } from "../../_components/legal-page";
+import { EditionBanner } from "./edition-banner";
 
-/** The text of 2026-12-21, the first one, word for word. */
-export function FirstPrivacyKo() {
+/** The text of 2026-12-21 in Korean, word for word. */
+export function FirstPrivacyKo({ at }: { at: string }) {
   return (
     <LegalPage
       lang="ko"
       title="개인정보 처리방침"
-      other={{ href: "/privacy/2026-12-21", label: "English", lang: "en" }}
+      other={{ href: `/privacy${at}`, label: "English", lang: "en" }}
       home="첫 화면으로"
     >
-      <p>
-        지난 판입니다.{" "}
-        <Link className="underline" href="/privacy/ko">
-          지금의 판 보기
-        </Link>
-      </p>
-      <p>시행일: 2026-12-21</p>
+      <EditionBanner lang="ko" day="2026-12-21" />
       <p>
         garam이 여러분에 대해 무엇을 왜 두고 어떻게 지우는지 적습니다. garam.sh,
         콘솔, garam 서버가 대상입니다.
@@ -135,7 +130,10 @@ export function FirstPrivacyKo() {
 
       <p>
         garam이 무엇인지는{" "}
-        <Link className="underline" href="/terms/ko">
+        <Link
+          className="underline"
+          href={at === "/previous" ? "/terms/ko/previous" : "/terms/ko"}
+        >
           서비스 약관
         </Link>
         에 적었습니다.

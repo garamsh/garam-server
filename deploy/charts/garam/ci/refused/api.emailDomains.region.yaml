@@ -1,0 +1,6 @@
+# The credential named without the region. The render must refuse and
+# name it: the binary does not start on the mail service set in part.
+api:
+  emailDomains:
+    credentials:
+      secretName: garam-email-domains

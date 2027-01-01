@@ -14,12 +14,6 @@ import {
   SpaceMenu,
 } from "@garam/design/menu/space-menu.tsx";
 import type { Word } from "@garam/design/menu/words.ts";
-import {
-  type OrganizationKey,
-  SECTION_WORDS,
-  type SettingsKey,
-  ofOrganization,
-} from "@garam/design/settings/sections.ts";
 import { Button } from "@garam/design/ui/button";
 import {
   Sheet,
@@ -35,28 +29,26 @@ import type { MessageKey } from "@/lib/messages";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ChatList } from "./chat-list";
-import { ConsoleMenu } from "./console-menu";
 import { ConsoleRow } from "./console-row";
-import { useYoursCount } from "./tasks/yours-badge";
 import {
   OPEN_PALETTE,
   openCoworkPalette,
   openPalette,
 } from "./command-palette";
-import { OPEN_SIDEBAR } from "./tasks/open-menu";
+import { OPEN_SIDEBAR } from "./open-menu";
 import { CoworkEntered, useCameFrom } from "./cowork/entered";
 import { CoworkRowMore } from "./cowork/row-actions";
+import { ConsoleFrame, useConsoleFrame } from "./frame/frame";
 import { IntentLink } from "./intent-link";
 import {
   MY_CHAT,
   MY_DOCUMENTS,
-  MY_INBOX,
   chatHref,
   isUnknownOrg,
   orgHref,
   type ConsoleOrg,
 } from "./navigation";
-import type { OrgRole } from "./org-role";
+import { roleIn } from "./org-role";
 import {
   rememberChosen,
   useConsoleLocation,
@@ -190,7 +182,6 @@ function entryHref(
   // In no organization there are only the person's own rows, whose
   // pages say so.
   if (entry.id === "chat") return MY_CHAT;
-  if (entry.id === "inbox") return MY_INBOX;
   return MY_DOCUMENTS;
 }
 
@@ -205,7 +196,6 @@ function useRows(org: string | null, onNavigate?: () => void) {
   const location = useConsoleLocation();
   const shell = useOrgShell(org);
   const chats = useMyChats(org);
-  const yours = useYoursCount();
   const openChat = useSearchParams().get("with");
   const hidden = new Set(shell?.hidden);
   const segment = location.kind === "org" ? location.section.segment : null;
@@ -259,13 +249,6 @@ function useRows(org: string | null, onNavigate?: () => void) {
       unread:
         entry.id === "chat" && shell?.chats?.unread
           ? t("chat.unread", { count: shell.chats.unread })
-          : undefined,
-      count:
-        entry.id === "inbox" && yours
-          ? {
-              text: String(yours),
-              label: t("tasks.yoursCount", { count: yours }),
-            }
           : undefined,
       action:
         add && org !== null
@@ -426,34 +409,6 @@ function useMenuEnv(): MenuEnv {
   );
 }
 
-/**
- * The person's role in `org`: what its page reported, else what the
- * list of their organizations says, so the menu is right before that.
- */
-function roleIn(
-  reported: OrgRole | null | undefined,
-  orgs: readonly ConsoleOrg[] | null,
-  org: string | null,
-): OrgRole | null {
-  return reported ?? orgs?.find((one) => one.slug === org)?.role ?? null;
-}
-
-/**
- * The console's screen on show, which takes the console's menu: one of
- * the organization's, for whoever manages it. A member's products and
- * the pages they open there keep the settings' menu.
- */
-function consoleShown(
-  screen: SettingsKey | undefined,
-  role: OrgRole | null,
-  org: string | null,
-): OrganizationKey | undefined {
-  if (screen === undefined || org === null || !ofOrganization(screen)) {
-    return undefined;
-  }
-  return consoleScreens(role, new Set()).length > 0 ? screen : undefined;
-}
-
 /** The menu the desktop draws too, with what the console reads. */
 function SidebarContent({
   orgs,
@@ -481,7 +436,6 @@ function SidebarContent({
   const role = roleIn(shell?.role, orgs, org);
   const managed =
     org === null ? [] : consoleScreens(role, new Set(shell?.hidden));
-  const consoleScreen = consoleShown(screen, role, org);
   // The menus that are entered lead back to the last page outside them.
   const cameFrom = useCameFrom(cowork || screen !== undefined, org ?? "");
   const home = org === null ? "/console/orgs" : orgHref(org, "");
@@ -500,20 +454,6 @@ function SidebarContent({
       {location.kind === "org" && <PresenceBeat org={location.org} />}
     </>
   );
-  if (consoleScreen && org !== null) {
-    return (
-      <ConsoleMenu
-        org={org}
-        orgs={orgs ?? []}
-        current={consoleScreen}
-        screens={managed}
-        reading={shell === undefined}
-        back={cameFrom ?? home}
-        account={account}
-        onNavigate={onNavigate}
-      />
-    );
-  }
   return (
     <div className="flex h-full min-h-0 flex-col">
       <MenuProvider env={env}>
@@ -592,7 +532,37 @@ function useKept({ orgs, nickname, photo, chosen }: Props): Props {
 }
 
 /**
- * The console's one sidebar (ADR-0355): the organization and the way
+ * What stands around the page: the garam console's frame on its own
+ * screens, the app's sidebar and top bar on every other.
+ */
+export function ShellChrome({
+  notice,
+  help,
+  ...read
+}: Props & Notice & { help?: string | null }) {
+  const props = useKept(read);
+  const frame = useConsoleFrame(props.orgs);
+  if (frame !== null) {
+    return (
+      <ConsoleFrame
+        {...frame}
+        orgs={props.orgs ?? []}
+        nickname={props.nickname}
+        notice={notice}
+        help={help}
+      />
+    );
+  }
+  return (
+    <>
+      <ShellTopBar {...props} />
+      <ShellSidebar {...props} notice={notice} />
+    </>
+  );
+}
+
+/**
+ * The app's one sidebar (ADR-0355): the organization and the way
  * to another at its top, search, the organization's menu as a tree, and
  * the account and the app's settings at its foot. It stands
  * beside the page from 768 pixels up; below that the top bar opens it
@@ -660,17 +630,10 @@ export function ShellTopBar(read: Props) {
         ? t("shell.menu.documents")
         : location.kind === "skills"
           ? t("skills.title")
-          : location.kind === "org" && location.section.segment === "mail"
-            ? t("shell.menu.inbox")
-            : null;
+          : null;
   const screen = settingsKeyOf(location);
-  const consoleScreen = consoleShown(
-    screen,
-    roleIn(shell?.role, props.orgs, menuOrg),
-    menuOrg,
-  );
   const name = screen
-    ? t(consoleScreen ? SECTION_WORDS[consoleScreen] : "prefs.title")
+    ? t("prefs.title")
     : chatOf
       ? t("chat.title")
       : own

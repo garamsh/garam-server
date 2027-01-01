@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import { CONSOLE_METADATA } from "@/lib/console-metadata";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 import { roleLabel } from "../../../../_components/role-label";
@@ -36,9 +36,7 @@ import {
 } from "./_components/member-controls";
 
 /** Head metadata for a person's route; Next.js reads it by name. */
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: translator(await readLocale())("people.member.pageTitle") };
-}
+export const metadata = CONSOLE_METADATA;
 
 type Params = { params: Promise<{ org: string; person: string }> };
 
@@ -64,7 +62,7 @@ export default async function PersonPage({ params }: Params) {
     {
       key: "invite",
       label: t("people.member.accessInvite"),
-      check: { action: "iam:org.invite" },
+      check: { action: "iam:org.invitation-manage" },
     },
   ]);
   const [organization, members, session, may] = await Promise.all([
@@ -72,7 +70,9 @@ export default async function PersonPage({ params }: Params) {
     lookupOrgMembers(org),
     getSession(),
     checkPermissions(org, {
-      invite: { action: "iam:org.invite" },
+      role: { action: "iam:org.member-role" },
+      suspend: { action: "iam:org.member-suspend" },
+      remove: { action: "iam:org.member-remove" },
       owner: { action: "iam:org.delete" },
       give: { action: "iam:work.give" },
       update: { action: "iam:work.update" },
@@ -112,7 +112,6 @@ export default async function PersonPage({ params }: Params) {
   const name = member.nickname ?? t("people.noName");
   const isSelf =
     session.status === "signed-in" && session.user.grn === member.userGrn;
-  const mayInvite = may.get("invite") !== "denied";
   // What is above a member is a role's to give and touch, never a
   // permit's (ADR-0436), so it is read off the caller's own role.
   const administers =
@@ -123,14 +122,14 @@ export default async function PersonPage({ params }: Params) {
   const mayOwn = administers && may.get("owner") !== "denied";
   // Who may touch an owner, or make one, is an owner's alone
   // (ADR-0241); an admin changes members and admins.
-  const mayChange =
+  const mayTouch = (act: "role" | "suspend" | "remove") =>
     member.role === "owner"
       ? mayOwn
-      : mayInvite && (member.role === "member" || administers);
+      : may.get(act) !== "denied" && (member.role === "member" || administers);
   const roles = (["member", "admin", "owner"] as const).filter(
     (candidate) =>
       candidate !== member.role &&
-      (candidate === "owner" ? mayOwn : mayChange) &&
+      (candidate === "owner" ? mayOwn : mayTouch("role")) &&
       (candidate !== "admin" || administers),
   );
   const changeRole = !isSelf && (
@@ -145,7 +144,7 @@ export default async function PersonPage({ params }: Params) {
           from={member.role}
         />
       ))}
-      {mayChange && (
+      {mayTouch("suspend") && (
         <SuspendMember
           org={org}
           member={member.userGrn}
@@ -178,7 +177,7 @@ export default async function PersonPage({ params }: Params) {
         ),
       });
     }
-    if (mayChange) {
+    if (mayTouch("remove")) {
       danger.push({
         title: t("people.member.remove"),
         control: <RemoveMember org={org} member={member.userGrn} name={name} />,

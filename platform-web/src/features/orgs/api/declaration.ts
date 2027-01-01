@@ -39,6 +39,8 @@ export type BotDeclaration = {
   tools?: DeclaredTool[];
   /** The Secret keys it may use, by name; garam holds no value. */
   secrets?: string[];
+  /** Whether someone stopped it and nobody started it since. */
+  paused?: boolean;
 };
 
 /** A declared tool: its MCP server and the Secret key it takes. */
@@ -129,6 +131,23 @@ const Persona = z.object({ persona: z.object({ role: z.string() }) });
 function role(spec: unknown) {
   const read = Persona.safeParse(spec);
   return read.success ? { role: read.data.persona.role } : {};
+}
+
+const Words = z.object({
+  workspaceStop: z.iso.datetime({ offset: true }),
+  workspaceStart: z.iso.datetime({ offset: true }).optional(),
+});
+
+/** Interface 1's PAUSE-1: the stop holds unless a later start ends it. */
+function paused(spec: unknown) {
+  const read = Words.safeParse(spec);
+  if (!read.success) return {};
+  const { workspaceStop, workspaceStart } = read.data;
+  return {
+    paused:
+      workspaceStart === undefined ||
+      Date.parse(workspaceStart) <= Date.parse(workspaceStop),
+  };
 }
 
 function reached(spec: unknown) {
@@ -234,6 +253,7 @@ function editable(
     ...agent,
     ...role(object.spec),
     ...reached(object.spec),
+    ...paused(object.spec),
     ...(template ? { size: template.resources ?? {} } : {}),
   };
 }

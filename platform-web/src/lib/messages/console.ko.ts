@@ -2,10 +2,21 @@
 import type { consoleEn } from "./console.en";
 
 export const consoleKo: Record<keyof typeof consoleEn, string> = {
+  // The Teams screen's blocks (teams-home.tsx).
+  "console.teamsHome.create": "팀 만들기",
+  "console.teamsHome.find": "팀 찾기",
+  "console.teamsHome.subteams": "하위 팀",
+  "console.teamsHome.seats": "봇 자리",
+  "console.teamsHome.seatCount": "{total} (빈자리 {open})",
+  "console.teamsHome.empty": "구성원 없음",
+  "console.teamsHome.none": "없음",
+
   // The console's error boundary (error.tsx).
   "console.error.title": "이 페이지를 불러오지 못했습니다",
   "console.error.body":
     "페이지를 불러오는 동안 저희 쪽에서 문제가 생겼습니다. 다시 시도하고, 계속 같은 일이 생기면 아래 참조 값을 관리자에게 알려 주세요.",
+  "console.error.lost":
+    "페이지를 불러오는 동안 인터넷 연결이 끊겼습니다. 연결이 돌아오면 저절로 다시 불러옵니다.",
   "console.error.reference": "참조 값",
   "console.loading": "불러오는 중",
 
@@ -143,6 +154,20 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
   // The member list (_components/member-list.tsx): the people and the
   // agents tables, their filters and the add-to-a-group dialog.
   "console.memberList.columnName": "이름",
+  "console.list.range": "{total}개 중 {from}–{to}",
+  "console.list.previous": "이전 쪽",
+  "console.list.next": "다음 쪽",
+  "console.memberList.find": "구성원 찾기",
+  "console.memberList.status": "상태",
+  "console.memberList.anyStatus": "모든 상태",
+  "console.memberList.active": "활성",
+  "console.memberList.joined": "가입일",
+  "console.memberList.teams": "팀",
+  "console.memberList.noTeam": "없음",
+  "console.memberList.makeRole": "{role}(으)로 바꾸기",
+  "console.memberList.sentBy": "보낸 사람",
+  "console.memberList.cancelInvitation": "초대 취소",
+  "console.memberList.invitations": "초대",
   "console.memberList.columnStatus": "하는 일",
   "console.memberList.columnRunsOn": "실행 위치",
   "console.memberList.columnLastReport": "마지막 보고",
@@ -285,4 +310,34 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
     "이 브라우저의 로그인 계정이 바뀌어 아무것도 하지 않았습니다. 화면을 새로 고쳐 주세요.",
   "console.inApp.title": "이 일은 앱에서 합니다",
   "console.inApp.download": "앱 내려받기",
+
+  "console.group.access": "사람과 권한",
+  "console.group.bots": "봇",
+  "console.group.org": "조직",
+  "console.menu.members": "구성원",
+  "console.menu.teams": "팀",
+  "console.menu.permissions": "권한",
+  "console.menu.access": "접근 기록",
+  "console.menu.work": "일",
+  "console.menu.clusterBots": "클러스터 봇",
+  "console.menu.skills": "스킬",
+  "console.menu.connectors": "커넥터",
+  "console.menu.products": "제품",
+  "console.menu.settings": "설정",
+  "console.help": "도움말",
+  "console.menu": "콘솔",
+  "console.menu.open": "메뉴 열기",
+  "console.menu.close": "메뉴 닫기",
+  "console.crumbs": "현재 위치",
+  "console.search": "구성원, 팀, 규칙 검색",
+  "console.search.open": "검색",
+  "console.search.close": "검색 닫기",
+  "console.search.reading": "찾는 중…",
+  "console.search.none": "찾은 것이 없습니다",
+  "console.search.failed": "검색이 응답하지 않았습니다.",
+  "console.kind.rules": "규칙",
+  "console.kind.bots": "봇",
+  "console.kind.projects": "프로젝트",
+  "console.roleOf": "{org} {role}",
+  "console.themeSystem": "시스템 설정과 같게",
 };

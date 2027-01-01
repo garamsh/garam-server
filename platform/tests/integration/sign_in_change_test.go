@@ -17,7 +17,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/grn"
@@ -203,7 +202,7 @@ func TestSignInStore_RemoveEndsWhatCameByTheWay(t *testing.T) {
 	approve("by-unknown", "")
 	execSQL(t, w.pool, `INSERT INTO device_authorizations (device_code_hash, user_code_hash, interval_seconds, created_at, expires_at)
 		VALUES ('asked', $1, 5, now(), now() + interval '1 hour')`, authn.HashToken("BCDFGHJK"))
-	require.NoError(t, orgpg.New(w.pool).CreateOrg(ctx, org.NewOrganization(grn.Org("acme"), "Acme")))
+	require.NoError(t, orgsOn(w.pool).CreateOrg(ctx, org.NewOrganization(grn.Org("acme"), "Acme")))
 	execSQL(t, w.pool, `INSERT INTO preview_sessions (token_hash, user_grn, org_grn, bot_id, workspace, sandbox, port, expires_at)
 		VALUES ('p', $1, $2, 'bot', 'w', repeat('0', 32), 80, now() + interval '1 hour')`, w.ada.String(), grn.Org("acme").String())
 
@@ -362,7 +361,7 @@ func TestSignInStore_EndsTheSignInsOfAWayUpToATime(t *testing.T) {
 	device.SignedInBy = authn.SignInApple
 	_, err := authnpg.NewAuthorizationCodeStore(w.pool).OpenDevice(ctx, w.ada, "mobile", device.Key, "", until.Add(-time.Minute), authn.SignInApple, device.Tokens)
 	require.NoError(t, err)
-	require.NoError(t, orgpg.New(w.pool).CreateOrg(ctx, org.NewOrganization(grn.Org("acme"), "Acme")))
+	require.NoError(t, orgsOn(w.pool).CreateOrg(ctx, org.NewOrganization(grn.Org("acme"), "Acme")))
 	for code, ago := range map[string]string{"before": "2 hours", "after": "1 minute"} {
 		execSQL(t, w.pool, `INSERT INTO preview_sessions (token_hash, user_grn, org_grn, bot_id, workspace, sandbox, port, created_at, expires_at)
 			VALUES ($1, $2, $3, 'bot', 'w', repeat('0', 32), 80, now() - $4::text::interval, now() + interval '1 hour')`, code, w.ada.String(), grn.Org("acme").String(), ago)

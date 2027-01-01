@@ -6,6 +6,7 @@ import { CommandPalette } from "./_components/command-palette";
 import { ConsoleCommand } from "./_components/console-command";
 import { ConsoleMessageToasts } from "./_components/message-toasts";
 import { ConsoleShell } from "./_components/console-shell";
+import { ConsoleCrumbs } from "./_components/frame/crumbs";
 import { ConsoleToaster } from "./_components/console-toaster";
 import { HeldConsole } from "./_components/held-account";
 import { Toasts } from "./_components/cowork/toasts";
@@ -37,12 +38,18 @@ export default function ConsoleLayout({
       <HeldConsole>
         <ConsoleToaster>
           <UndoToasts>
-            <div className="group/console flex min-h-svh flex-col has-[[data-pinned]]:has-[[data-top-line]]:h-dvh md:flex-row">
+            <div
+              data-console-root=""
+              className="group/console flex min-h-svh flex-col has-[[data-pinned]]:has-[[data-top-line]]:h-dvh md:flex-row"
+            >
               <SkipLink />
               <Suspense fallback={<ShellSidebarFallback />}>
                 <ConsoleShell />
               </Suspense>
-              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+              <div
+                data-console-column=""
+                className="flex min-h-0 min-w-0 flex-1 flex-col"
+              >
                 <Suspense fallback={<CommandPalette orgs={[]} />}>
                   <ConsoleCommand />
                 </Suspense>
@@ -51,6 +58,9 @@ export default function ConsoleLayout({
                 </Suspense>
                 <Suspense fallback={null}>
                   <SignInLine />
+                </Suspense>
+                <Suspense fallback={null}>
+                  <ConsoleCrumbs />
                 </Suspense>
                 <main
                   id="main"

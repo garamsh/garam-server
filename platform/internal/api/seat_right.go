@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
@@ -29,7 +31,7 @@ var roleHeldBy = map[org.Role]string{
 // What the policy service holds of the bot that left last is read the
 // first time somebody asks.
 func (s *Server) ListBotSeatRights(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.SeatSlug) {
-	c, err := s.seatCallAs(r, orgSlug, org.ActionBotRegister)
+	c, err := s.seatCallAs(r, s.reader, orgSlug, org.ActionBotRegister)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -61,7 +63,7 @@ func (s *Server) readLeft(ctx context.Context, orgGRN, address, bot grn.GRN) err
 	if s.policyRelay == nil {
 		return errorx.New(errorx.KindUnavailable, "policy service is not configured")
 	}
-	naming, err := s.policyRelay.Naming(ctx, orgGRN, bot)
+	naming, _, err := s.policyRelay.Naming(ctx, orgGRN, bot)
 	if err != nil {
 		return err
 	}
@@ -87,7 +89,7 @@ func (s *Server) readLeft(ctx context.Context, orgGRN, address, bot grn.GRN) err
 // AddBotSeatRight puts an entry on a seat's list. What the caller may not
 // read is not found, as what is not there.
 func (s *Server) AddBotSeatRight(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.SeatSlug) {
-	c, err := s.seatCallAs(r, orgSlug, org.ActionBotRegister)
+	c, err := s.seatCallAs(r, s.manager, orgSlug, org.ActionBotRegister)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -128,7 +130,7 @@ func (s *Server) AddBotSeatRight(w http.ResponseWriter, r *http.Request, orgSlug
 
 // RemoveBotSeatRight takes an entry off a seat's list.
 func (s *Server) RemoveBotSeatRight(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.SeatSlug, right apigen.SeatRightID) {
-	c, err := s.seatCallAs(r, orgSlug, org.ActionBotRegister)
+	c, err := s.seatCallAs(r, s.manager, orgSlug, org.ActionBotRegister)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -163,6 +165,9 @@ func (s *Server) mayConfirm(r *http.Request, c *caller, address grn.GRN, ids []s
 			return seat.ErrPolicyRight
 		}
 	}
+	if err := s.restsOnRights(r, named); err != nil {
+		return err
+	}
 	may, err := s.givable(r.Context(), c.org, c.user.GRN, named)
 	if err != nil {
 		return err
@@ -179,6 +184,33 @@ func (s *Server) mayConfirm(r *http.Request, c *caller, address grn.GRN, ids []s
 	return nil
 }
 
+// restsOnRights says that what is asked next rests on what rights are of
+// and on others.
+func (s *Server) restsOnRights(r *http.Request, rights []seat.Right, others ...grn.GRN) error {
+	if err := s.restsOn(r, append(givenOn(rights), others...)...); err != nil {
+		return err
+	}
+	var pages []string
+	for _, right := range rights {
+		if right.Kind == seat.RightPage {
+			pages = append(pages, right.Resource)
+		}
+	}
+	return s.restsOnPages(r, pages...)
+}
+
+// givenOn are the teams and the projects rights are of.
+func givenOn(rights []seat.Right) []grn.GRN {
+	var out []grn.GRN
+	for _, right := range rights {
+		of, err := grn.Parse(right.Resource)
+		if err == nil && (of.ServiceType == org.ServiceTypeGroup || of.ServiceType == org.ServiceTypeProject) {
+			out = append(out, of)
+		}
+	}
+	return out
+}
+
 // givable answers, for each of rights, whether giver may give it now, by
 // the question the route that gives one alone asks. A policy is never
 // given.
@@ -188,6 +220,29 @@ func (s *Server) givable(ctx context.Context, orgGRN, giver grn.GRN, rights []se
 	var of []int
 	ask := func(i int, action string, on grn.GRN) {
 		asked, of = append(asked, policydecision.Question{Subject: giver, Action: action, Resource: on}), append(of, i)
+	}
+	// A role's evidence is asked with the permits left out.
+	askRoles := func(i int, roles ...string) {
+		for _, role := range roles {
+			ask(i, evidenceOf(role), orgGRN)
+			asked[len(asked)-1].WithoutPermits = true
+		}
+	}
+	// What the rights are of is already rested on.
+	askPlace := func(i int, place grn.GRN) error {
+		at, err := s.rolesAt(ctx, orgGRN, place, func(...grn.GRN) error { return nil }, giver)
+		if err != nil {
+			return err
+		}
+		askRoles(i, at.roles...)
+		holds, err := s.holdsGiven(ctx, policydecision.Question{Subject: giver}, orgGRN, at.named)
+		if err != nil {
+			return err
+		}
+		if !holds {
+			ask(i, org.ActionPermitWrite, orgGRN)
+		}
+		return nil
 	}
 	for i, right := range rights {
 		if right.Gone {
@@ -207,7 +262,10 @@ func (s *Server) givable(ctx context.Context, orgGRN, giver grn.GRN, rights []se
 				return nil, err
 			}
 			if len(grants) > 0 {
-				ask(i, org.ActionPolicyAttach, orgGRN)
+				ask(i, org.ActionGroupGrant, orgGRN)
+			}
+			if err := askPlace(i, team); err != nil {
+				return nil, err
 			}
 		case seat.RightProject:
 			project, err := grn.Parse(right.Resource)
@@ -215,13 +273,16 @@ func (s *Server) givable(ctx context.Context, orgGRN, giver grn.GRN, rights []se
 				return nil, errorx.Wrap(err, "parse project", errorx.KindInternal)
 			}
 			ask(i, org.ActionProjectMemberAdd, project)
+			if err := askPlace(i, project); err != nil {
+				return nil, err
+			}
 		case seat.RightRole:
-			ask(i, org.ActionPolicyAttach, orgGRN)
-			ask(i, roleHeldBy[org.Role(right.Role)], orgGRN)
+			ask(i, org.ActionPolicyLink, orgGRN)
+			askRoles(i, right.Role)
 		case seat.RightPage:
 			ask(i, org.ActionDocumentManage, docOf(orgGRN, right.Resource))
 		case seat.RightAppConnection:
-			ask(i, org.ActionOrgUpdate, orgGRN)
+			ask(i, org.ActionConnectionManage, orgGRN)
 		case seat.RightPolicy:
 			out[i] = false
 		}
@@ -364,13 +425,24 @@ func (s *Server) tellRole(ctx context.Context, role seat.Role) error {
 	if role.Resource == role.Organization {
 		scope = policyrelay.ScopeOrganization
 	}
-	write := policyrelay.Write{Writer: role.By, Org: role.Organization, ID: role.Policy}
-	err := s.policyRelay.Create(ctx, write, string(role.Role)+" for "+role.Bot.Identifier, policyrelay.Body{
+	// A role told while a request is served is part of its change; one
+	// told later by the sweep names none.
+	change, err := s.standingChange(ctx, role.Organization)
+	if err != nil {
+		return err
+	}
+	write := policyrelay.Write{Writer: role.By, Org: role.Organization, ID: role.Policy, Change: change}
+	err = s.policyRelay.Create(ctx, write, string(role.Role)+" for "+role.Bot.Identifier, policyrelay.Body{
 		Kind: policyrelay.KindRoleLink,
 		Link: &policyrelay.RoleLink{Role: policyrelay.Role(role.Role), Scope: scope, Principal: role.Bot, Resource: role.Resource},
 	})
 	if err == nil || errorx.IsKind(err, errorx.KindAlreadyExists) {
 		err = s.policyRelay.Activate(ctx, write)
+	}
+	if errors.Is(err, orgfence.ErrBusy) {
+		// Who confirmed it is being changed, and whether they may still give
+		// it is asked later.
+		return err
 	}
 	given := err == nil
 	switch errorx.KindOf(err) {

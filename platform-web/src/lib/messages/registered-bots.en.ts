@@ -27,7 +27,6 @@ export const registeredBotsEn = {
   "registeredBots.placeChanged": "Its isolation changed after it was accepted:",
   "registeredBots.approveRefused": "Name the bot and the SOUL read.",
   "registeredBots.endRefused": "Name the registration to end.",
-  "registeredBots.pageTitle": "Registered bots — garam console",
   "registeredBots.soul": "SOUL",
   "registeredBots.soulUnread": "The SOUL is not shown to you.",
   "registeredBots.soulVersion": "SOUL version",

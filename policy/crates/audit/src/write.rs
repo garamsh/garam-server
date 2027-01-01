@@ -2,14 +2,22 @@ use sqlx::{Postgres, Transaction};
 
 use crate::error::Error;
 
-/// Who made a write: the calling service's `sub`, and the subject
-/// that asked it, which a write the platform makes as itself has not.
+/// Who made a write: the calling service's `sub`, the subject that
+/// asked it, which a write the platform makes as itself has not, and
+/// the bot that made it for that subject.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Origin {
     /// The calling service's `sub`.
     pub service: String,
     /// The subject's GRN, where the call named one.
     pub subject: Option<String>,
+    /// The bot's GRN, where one made the write for the subject.
+    pub actor: Option<String>,
+    /// The GRNs of who asked the bot, 20 at the most.
+    pub askers: Vec<String>,
+    /// The number of the change the platform records itself, where the
+    /// write is part of one. The access log leaves such a write out.
+    pub part_of_change: Option<i64>,
 }
 
 /// What a write did to its policy.
@@ -107,8 +115,10 @@ pub async fn record_write(
     sqlx::query(
         "INSERT INTO audit_records
              (org_grn, kind, service, subject, action, resource, outcome,
-              policy_ids, version_from, version_to, name_from, name_to)
-         VALUES ($1, 'write', $2, $3, $4, $5, $6, ARRAY[$5], $7, $8, $9, $10)",
+              policy_ids, version_from, version_to, name_from, name_to,
+              actor, askers, part_of_change)
+         VALUES ($1, 'write', $2, $3, $4, $5, $6, ARRAY[$5], $7, $8, $9, $10,
+                 $11, $12, $13)",
     )
     .bind(write.org)
     .bind(&origin.service)
@@ -120,6 +130,9 @@ pub async fn record_write(
     .bind(write.to)
     .bind(write.renamed.map(|(from, _)| from))
     .bind(write.renamed.map(|(_, to)| to))
+    .bind(origin.actor.as_deref())
+    .bind(&origin.askers)
+    .bind(origin.part_of_change)
     .execute(&mut **transaction)
     .await
     .map_err(Error::Store)?;

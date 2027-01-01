@@ -1,13 +1,22 @@
 package postgres
 
 import (
+	"github.com/garamsh/garam-server/platform/internal/agentemail"
+	"github.com/garamsh/garam-server/platform/internal/automation"
+	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botwork"
 	"github.com/garamsh/garam-server/platform/internal/chat"
+	"github.com/garamsh/garam-server/platform/internal/connection"
+	"github.com/garamsh/garam-server/platform/internal/keptsecret"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
+	"github.com/garamsh/garam-server/platform/internal/orgexport"
 	"github.com/garamsh/garam-server/platform/internal/photo"
+	"github.com/garamsh/garam-server/platform/internal/product"
+	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/skill"
+	"github.com/garamsh/garam-server/platform/internal/staffaccess"
 	"github.com/garamsh/garam-server/platform/internal/task"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	"github.com/garamsh/garam-server/platform/internal/webhook"
@@ -71,6 +80,38 @@ func baseTables() []Table {
 			Match:   "t.id = replace($1::uuid::text, '-', '')",
 			Columns: []Column{{"photo_key", photo.ColumnKey, AsGiven}}, Scope: &seal.Photos, Unnamed: true,
 		},
+		// The answers kept for a person to take (ADR-0473), which were
+		// never in plaintext.
+		{
+			Name: "kept_secrets", From: "kept_secrets t", Lock: "t", Stays: true,
+			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0",
+			// An answer is bound to what of the row says who takes it,
+			// as what and until when.
+			Row:     "concat_ws(' ', t.id, t.operation, t.for_grn, t.of_grn, (extract(epoch FROM t.expires_at) * 1000000)::bigint)",
+			Columns: []Column{{"answer", keptsecret.ColumnAnswer, AsGiven}}, Scope: &seal.KeptSecrets,
+			NeverPlain: true,
+		},
+		// The key of a company's data as one file. One that ended has
+		// none.
+		{
+			Name: "org_exports", From: "org_exports t", Lock: "t", Stays: true, NeverPlain: true,
+			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0", Row: "t.org_grn || ' ' || t.id",
+			Columns: []Column{{"file_key", orgexport.ColumnKey, AsGiven}}, Scope: &seal.Exports,
+		},
+		// Why an owner let garam's staff read, which was never in
+		// plaintext.
+		{
+			Name: "staff_grants", From: "staff_grants t", Lock: "t", Stays: true, NeverPlain: true,
+			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0", Row: "t.org_grn || ' ' || t.id",
+			Columns: []Column{{"reason", staffaccess.ColumnReason, AsGiven}}, Scope: &seal.StaffGrants,
+		},
+		// What people have clusters' bots do at set times, which was never
+		// in plaintext.
+		{
+			Name: "bot_automations", From: "bot_automations t", Lock: "t", Stays: true, NeverPlain: true,
+			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0", Row: "concat_ws(' ', t.org_grn, t.id, t.bot_grn, t.maker_grn)",
+			Columns: []Column{{"words", automation.ColumnWords, AsGiven}}, Scope: &seal.Words,
+		},
 		// An organization's tasks, which were never in plaintext.
 		{
 			Name: "tasks", From: "tasks t", Lock: "t", Stays: true,
@@ -81,10 +122,46 @@ func baseTables() []Table {
 			Match:   "(t.org_grn, t.id) = (split_part($1, ' ', 1), split_part($1, ' ', 2)::uuid)",
 			Columns: []Column{{"head", task.ColumnHead, AsGiven}, {"text", task.ColumnText, AsGiven}}, Scope: &seal.Tasks,
 		},
+		// What a bot's call of a connection asked and was answered, which
+		// was never in plaintext and is deleted 30 days after it ended.
+		{
+			Name: "connection_calls", From: "connection_calls t", Lock: "t", Stays: true, NeverPlain: true,
+			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0", Row: "t.id::text",
+			Columns: []Column{{"asked", connection.ColumnCallAsked, AsGiven}, {"answered", connection.ColumnCallAnswered, AsGiven}},
+			Scope:   &seal.Messages,
+		},
 		ofTask("task_moves", "id", task.ColumnMove),
 		ofTask("task_questions", "id", task.ColumnQuestion),
 		ofTask("task_answers", "question_id", task.ColumnAnswer),
 		ofTask("task_comments", "id", task.ColumnComment),
+		ofTask("task_errand_questions", "id", task.ColumnErrandQuestion),
+		ofTask("task_errand_answers", "question_id", task.ColumnErrandAnswer),
+		// The addresses of bots' email and the value an organization's
+		// digests are keyed by, which were never in plaintext.
+		{
+			Name: "email_addresses", From: "email_addresses t", Lock: "t", Stays: true, NeverPlain: true,
+			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0", Row: "t.org_grn",
+			Columns: []Column{{"name_sealed", agentemail.ColumnAddress, AsGiven}}, Scope: &seal.Emails,
+		},
+		{
+			Name: "email_org_states", From: "email_org_states t", Lock: "t", Stays: true, NeverPlain: true,
+			Owner: "t.org_grn", Page: "t.org_grn", Key: "t.org_grn", TextKey: true, Sub: "0", Row: "t.org_grn",
+			Columns: []Column{{"digest_key_sealed", agentemail.ColumnDigestKey, AsGiven}}, Scope: &seal.Emails,
+		},
+		// The email that came for bots. An attachment's row is told by its
+		// email and its number.
+		{
+			Name: "emails", From: "emails t", Lock: "t", Stays: true, NeverPlain: true,
+			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0", Row: "t.org_grn",
+			Columns: []Column{{"content_sealed", agentemail.ColumnEmail, AsGiven}}, Scope: &seal.Emails,
+		},
+		{
+			Name: "email_attachments", From: "email_attachments t", Lock: "t", Stays: true, NeverPlain: true,
+			Owner: "t.org_grn", Page: "t.email_id::text", TextKey: true, Sub: "0",
+			Key: "t.email_id || ' ' || t.number", Row: "t.org_grn || ' ' || t.number",
+			Match:   "(t.email_id, t.number) = (split_part($1, ' ', 1)::uuid, split_part($1, ' ', 2)::integer)",
+			Columns: []Column{{"file_key_sealed", agentemail.ColumnFileKey, AsGiven}}, Scope: &seal.Emails,
+		},
 		ofMessages("org_messages", "t.sender_grn || ' ' || t.recipient_grn", Col("body", chat.ColumnMessage, AsText)),
 		ofMessages("org_chat_settings", "''", Col("name", chat.ColumnChatName, AsText)),
 		ofMail("registered_bot_mail", "bot_grn"),
@@ -103,6 +180,55 @@ func baseTables() []Table {
 			Match:   "t.id = replace($1::uuid::text, '-', '')",
 			Columns: []Column{{"body", message.ColumnBody, AsText}}, Scope: &seal.Messages,
 		},
+		{
+			// A registration of before has no SOUL.
+			Name: "registered_bots", From: "(SELECT * FROM registered_bots WHERE soul IS NOT NULL) t", Lock: "t", Word: true,
+			Owner: "t.org_grn", Page: "t.grn", Key: "t.grn", TextKey: true, Sub: "0", Row: "''",
+			Columns: []Column{{"soul", registration.ColumnInstructions, AsText}}, Scope: &seal.Words,
+		},
+		{
+			// What the database copied from a registration was sealed for
+			// the bot, and every other text for its seat and version.
+			Name: "bot_seat_terms", From: "bot_seat_terms t JOIN bot_seats s ON s.grn = t.seat_grn", Lock: "t", Word: true,
+			Owner: "s.org_grn", Page: "coalesce(t.sealed_for, t.seat_grn || ' ' || t.version)", Key: "t.seat_grn", TextKey: true,
+			Sub: "t.version", Row: "''",
+			Columns: []Column{{"instructions", registration.ColumnInstructions, AsText}}, Scope: &seal.Words,
+		},
+		ofDeclarations("bot_declarations", "t.id", "t.id", "0", "NOT tombstoned"),
+		ofDeclarations("bot_declaration_changes", "t.declaration_id", "t.instance_grn", "t.seq", "op = 'apply'"),
+		ofOrders("store_orders", "store_orders o", "o.*", "''", true, Col("request", product.ColumnRequest, AsText), Col("result", product.ColumnResult, AsText)),
+		ofOrders("store_orders", "store_orders o", "o.*", "''", false, Col("request", product.ColumnRequest, AsText), Col("result", product.ColumnResult, AsText)),
+		ofOrders("store_order_messages", "store_order_messages m JOIN store_orders o ON o.id = m.order_id", "m.*", "t.order_id::text", true, Col("body", product.ColumnMessage, AsText)),
+		ofOrders("store_order_messages", "store_order_messages m JOIN store_orders o ON o.id = m.order_id", "m.*", "t.order_id::text", false, Col("body", product.ColumnMessage, AsText)),
+		{
+			Name: "product_items", From: "product_items t JOIN products p ON p.id = t.product_id", Lock: "t", Word: true,
+			Owner: "p.org_grn", Page: "t.id", Key: "t.id", Sub: "0", Row: "''",
+			Columns: []Column{{"content", product.ColumnContent, AsText}}, Scope: &seal.Words,
+		},
+	}
+}
+
+// ofDeclarations answers the description of a table of what is declared
+// for clusters' bots, of which those that hold an object are sealed.
+func ofDeclarations(name, page, key, sub, held string) Table {
+	return Table{
+		Name: name, From: "(SELECT * FROM " + name + " WHERE " + held + ") t JOIN instances i ON i.grn = t.instance_grn", Lock: "t", Word: true,
+		Owner: "i.org_grn", Page: page, Key: key, TextKey: true, Sub: sub, Row: "t.instance_grn",
+		Columns: []Column{{"object", bot.ColumnDeclared, AsObject}}, Scope: &seal.Words,
+	}
+}
+
+// ofOrders answers the description of a table of the words of orders, o
+// in from: of the rows under a person's key, or under an organization's.
+func ofOrders(name, from, kept, row string, person bool, columns ...Column) Table {
+	const owner = "order_key_owner(o.placed_by_grn, o.maker_org_grn, o.with_maker)"
+	whose := "grn_type(" + owner + ") = 'user'"
+	if !person {
+		whose = "NOT (" + whose + ")"
+	}
+	return Table{
+		Name: name, From: "(SELECT " + kept + ", " + owner + " AS key_owner FROM " + from + " WHERE " + whose + ") t", Lock: "t", Word: true,
+		Owner: "t.key_owner", Person: person, Page: "t.id", Key: "t.id", Sub: "0", Row: row, Columns: columns, Scope: &seal.Words,
 	}
 }
 

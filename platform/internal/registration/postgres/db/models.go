@@ -29,6 +29,8 @@ type RegisteredBot struct {
 	SeatGrn        pgtype.Text
 	Job            string
 	Look           []byte
+	SoulSealed     []byte
+	KeyVersion     int32
 }
 
 type RegisteredBotAccessTrace struct {
@@ -52,4 +54,5 @@ type RegisteredBotMail struct {
 	FromBotGrn pgtype.Text
 	BodySealed []byte
 	KeyVersion int32
+	Outside    pgtype.Bool
 }

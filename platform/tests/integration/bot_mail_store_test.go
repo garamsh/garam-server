@@ -12,9 +12,8 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/audit"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
-	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/registration"
+	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/grn"
@@ -133,11 +132,18 @@ func TestBotMailStore_ABotThatIsGoneOrElsewhereHoldsNoMail(t *testing.T) {
 
 	_, err = w.store.Send(ctx, w.registered, w.declared, "Before it goes.")
 	require.NoError(t, err)
-	_, err = botpg.New(w.pool).Tombstone(ctx, w.instance, w.declared.Identifier)
+	_, err = botpg.New(w.pool, keySpace(t, w.pool)).Tombstone(ctx, w.instance, w.declared.Identifier)
 	require.NoError(t, err)
 	assert.Zero(t, w.count(t, `SELECT count(*) FROM registered_bot_mail`), "its mail goes with it, both ways")
 	_, err = w.store.Send(ctx, w.registered, w.declared, "After.")
 	assert.ErrorIs(t, err, registration.ErrBotNotFound, "it writes none")
+	for bot, want := range map[grn.GRN]bool{
+		w.registered: true, w.second: true, w.declared: false, scopedGRN("botgone", "bot", "decl-none"): false,
+	} {
+		holds, err := registrationpg.New(w.pool, keySpace(t, w.pool)).HoldsMail(ctx, bot)
+		require.NoError(t, err)
+		assert.Equal(t, want, holds, bot.String())
+	}
 	_, err = w.store.Send(ctx, w.declared, w.second, "To it.")
 	assert.ErrorIs(t, err, registration.ErrBotNotFound, "and is written none")
 
@@ -161,10 +167,10 @@ func TestMigration000189_MailOfMembersStaysBothWays(t *testing.T) {
 	p, err := pgxpool.New(ctx, databaseURL)
 	require.NoError(t, err)
 	t.Cleanup(p.Close)
-	users, orgs := userpg.New(p), orgpg.New(p)
+	users := userpg.New(p)
 	space, ada := grn.Org("mig189"), grnOf("user", "ada")
 	require.NoError(t, users.Create(ctx, user.New(ada, "Ada")))
-	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(space, "mig189")))
+	orgRow(t, p, space, "mig189")
 	execSQL(t, p, `INSERT INTO org_members (org_grn, user_grn, role, created_at) VALUES ($1, $2, 'member', now())`, space.String(), ada.String())
 	var bots []grn.GRN
 	for _, id := range []string{"reg-first", "reg-second"} {

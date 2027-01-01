@@ -7,6 +7,8 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/audit"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
+	"github.com/garamsh/garam-server/platform/internal/orgchange"
+	"github.com/garamsh/garam-server/platform/internal/outside"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -40,13 +42,18 @@ func delegatedPresented(r *http.Request) bool {
 // the bot was read is recorded as a refused use of the bot's
 // credential; the caller is told no more than that the token is not
 // accepted. A personal bot's token stands for its owner, held to the
-// errand it names (ADR-0395 decision 12).
+// errand it names (ADR-0395 decision 12), and one that names no run
+// opens the routes of [askedByHub] alone once its place names its runs.
 func (s *Server) delegated(r *http.Request) (*user.User, error) {
 	if s.issuer == nil {
 		return nil, errorx.New(errorx.KindUnavailable, "no bot token is accepted on this listener")
 	}
 	_, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
-	accepted, err := s.issuer.AcceptErrandOrDelegation(r.Context(), r, s.issuer.Identifier()+r.URL.EscapedPath(), token)
+	accept := s.issuer.AcceptErrandOrDelegation
+	if askedByHub(r) {
+		accept = s.issuer.AcceptBotProcess
+	}
+	accepted, err := accept(r.Context(), r, s.issuer.Identifier()+r.URL.EscapedPath(), token)
 	var on *user.Errand
 	if err == nil {
 		on, err = s.errandOf(r, accepted)
@@ -60,12 +67,25 @@ func (s *Server) delegated(r *http.Request) (*user.User, error) {
 		}
 		return nil, err
 	}
+	if err := s.refuseErased(r.Context(), orgGRN(accepted.Bot.Organization)); err != nil {
+		return nil, err
+	}
+	orgchange.ByBot(r.Context(), accepted.Bot.String(), accepted.Owner.String())
 	if on != nil {
+		// The PC is its owner's program, believed as the owner is: what a
+		// run writes with no outside words in it is written as theirs.
+		// Any other run names nobody, which is read as outside words.
+		if on.Clean {
+			outside.ByPerson(r.Context(), accepted.Owner)
+		}
 		return &user.User{GRN: accepted.Owner, Scope: accepted.Scope, Errand: on}, nil
+	}
+	if err := s.enterRun(r, accepted.Standing); err != nil {
+		return nil, err
 	}
 	return &user.User{GRN: accepted.Bot, OnBehalfOf: accepted.Owner, Scope: accepted.Scope,
 		DelegationDevice: accepted.ClientID, DelegationSession: accepted.SessionID,
-		DelegationIssuedAt: accepted.IssuedAt}, nil
+		DelegationIssuedAt: accepted.IssuedAt, BotRun: accepted.BotRun}, nil
 }
 
 // delegatedOrSession is who a route the desktop's bots call with the

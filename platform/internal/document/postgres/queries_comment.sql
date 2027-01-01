@@ -2,9 +2,9 @@
 -- identifier or a copy's: both are random, so one names no other.
 
 -- name: LockComment :one
-SELECT k.id, k.thread_id, k.seq, k.author_grn, coalesce(u.nickname, b.name, e.bot_name, '')::text AS name,
+SELECT k.id, k.thread_id, k.seq, k.author_grn, coalesce(u.nickname, b.name, e.bot_name, '')::text AS name, k.errand_id,
        (b.grn IS NOT NULL OR e.id IS NOT NULL)::boolean AS bot, e.bot_look, coalesce(e.owner_grn, '')::text AS for_grn, coalesce(f.nickname, '')::text AS for_name,
-       k.body, k.body_sealed, k.place AS place, k.key_version, k.created_at, k.edited_at, k.deleted, k.resolved_by, k.resolved_at,
+       k.body, k.body_sealed, k.place AS place, k.key_version, coalesce(k.outside, true)::boolean AS outside, k.created_at, k.edited_at, k.deleted, k.resolved_by, k.resolved_at,
        coalesce(ru.nickname, rb.name, '')::text AS resolved_name
 FROM cowork_comments k
 LEFT JOIN users u ON u.grn = k.author_grn
@@ -18,9 +18,9 @@ FOR UPDATE OF k;
 
 -- name: LatestComments :many
 -- The latest comments on a page, newest first, without their places.
-SELECT k.id, k.thread_id, k.seq, k.author_grn, coalesce(u.nickname, b.name, e.bot_name, '')::text AS name,
+SELECT k.id, k.thread_id, k.seq, k.author_grn, coalesce(u.nickname, b.name, e.bot_name, '')::text AS name, k.errand_id,
        (b.grn IS NOT NULL OR e.id IS NOT NULL)::boolean AS bot, e.bot_look, coalesce(e.owner_grn, '')::text AS for_grn, coalesce(f.nickname, '')::text AS for_name,
-       k.body, k.body_sealed, NULL::bytea AS place, k.key_version, k.created_at, k.edited_at, k.deleted, k.resolved_by, k.resolved_at,
+       k.body, k.body_sealed, NULL::bytea AS place, k.key_version, coalesce(k.outside, true)::boolean AS outside, k.created_at, k.edited_at, k.deleted, k.resolved_by, k.resolved_at,
        coalesce(ru.nickname, rb.name, '')::text AS resolved_name
 FROM cowork_comments k
 LEFT JOIN users u ON u.grn = k.author_grn
@@ -34,9 +34,9 @@ ORDER BY k.seq DESC LIMIT @max;
 
 -- name: ThreadComments :many
 -- The comments of a conversation, newest first, without their places.
-SELECT k.id, k.thread_id, k.seq, k.author_grn, coalesce(u.nickname, b.name, e.bot_name, '')::text AS name,
+SELECT k.id, k.thread_id, k.seq, k.author_grn, coalesce(u.nickname, b.name, e.bot_name, '')::text AS name, k.errand_id,
        (b.grn IS NOT NULL OR e.id IS NOT NULL)::boolean AS bot, e.bot_look, coalesce(e.owner_grn, '')::text AS for_grn, coalesce(f.nickname, '')::text AS for_name,
-       k.body, k.body_sealed, NULL::bytea AS place, k.key_version, k.created_at, k.edited_at, k.deleted, k.resolved_by, k.resolved_at,
+       k.body, k.body_sealed, NULL::bytea AS place, k.key_version, coalesce(k.outside, true)::boolean AS outside, k.created_at, k.edited_at, k.deleted, k.resolved_by, k.resolved_at,
        coalesce(ru.nickname, rb.name, '')::text AS resolved_name
 FROM cowork_comments k
 LEFT JOIN users u ON u.grn = k.author_grn
@@ -50,9 +50,9 @@ ORDER BY k.seq DESC LIMIT @max;
 
 -- name: PlacedComments :many
 -- The first comment of every conversation on a page that is on words.
-SELECT k.id, k.thread_id, k.seq, k.author_grn, coalesce(u.nickname, b.name, e.bot_name, '')::text AS name,
+SELECT k.id, k.thread_id, k.seq, k.author_grn, coalesce(u.nickname, b.name, e.bot_name, '')::text AS name, k.errand_id,
        (b.grn IS NOT NULL OR e.id IS NOT NULL)::boolean AS bot, e.bot_look, coalesce(e.owner_grn, '')::text AS for_grn, coalesce(f.nickname, '')::text AS for_name,
-       k.body, k.body_sealed, k.place AS place, k.key_version, k.created_at, k.edited_at, k.deleted, k.resolved_by, k.resolved_at,
+       k.body, k.body_sealed, k.place AS place, k.key_version, coalesce(k.outside, true)::boolean AS outside, k.created_at, k.edited_at, k.deleted, k.resolved_by, k.resolved_at,
        coalesce(ru.nickname, rb.name, '')::text AS resolved_name
 FROM cowork_comments k
 LEFT JOIN users u ON u.grn = k.author_grn
@@ -67,9 +67,9 @@ ORDER BY k.seq;
 -- name: ListThreads :many
 -- The open or the resolved conversations of a page, the last said in
 -- first, or the one named.
-SELECT k.id, k.thread_id, k.seq, k.author_grn, coalesce(u.nickname, b.name, e.bot_name, '')::text AS name,
+SELECT k.id, k.thread_id, k.seq, k.author_grn, coalesce(u.nickname, b.name, e.bot_name, '')::text AS name, k.errand_id,
        (b.grn IS NOT NULL OR e.id IS NOT NULL)::boolean AS bot, e.bot_look, coalesce(e.owner_grn, '')::text AS for_grn, coalesce(f.nickname, '')::text AS for_name,
-       k.body, k.body_sealed, k.place AS place, k.key_version, k.created_at, k.edited_at, k.deleted, k.resolved_by, k.resolved_at,
+       k.body, k.body_sealed, k.place AS place, k.key_version, coalesce(k.outside, true)::boolean AS outside, k.created_at, k.edited_at, k.deleted, k.resolved_by, k.resolved_at,
        coalesce(ru.nickname, rb.name, '')::text AS resolved_name,
        l.count, l.last_seq, l.last_at
 FROM cowork_comments k
@@ -98,7 +98,7 @@ SELECT count(*)::integer AS comments FROM cowork_comments WHERE thread_id = @thr
 -- name: InsertComment :one
 INSERT INTO cowork_comments (id, node_id, copy_id, thread_id, author_grn, body, key_version, body_sealed, place, errand_id)
 VALUES (@id, sqlc.narg('node_id'), sqlc.narg('copy_id'), @thread_id, @author_grn, '', @key_version, @body_sealed, @place, sqlc.narg('errand_id'))
-RETURNING created_at;
+RETURNING created_at, coalesce(outside, true)::boolean AS outside;
 
 -- name: SetComment :one
 -- Writes what a comment's row keeps sealed; edited is set where its
@@ -107,7 +107,7 @@ UPDATE cowork_comments
 SET body = '', key_version = @key_version, body_sealed = @body_sealed, place = @place,
     edited_at = CASE WHEN @edited::boolean THEN now() ELSE edited_at END, deleted = deleted OR @deleted::boolean
 WHERE id = @id
-RETURNING edited_at;
+RETURNING edited_at, coalesce(outside, true)::boolean AS outside;
 
 -- name: ResolveThread :one
 -- Resolves a conversation, or reopens it where by is NULL.

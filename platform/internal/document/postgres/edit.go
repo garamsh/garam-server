@@ -31,19 +31,18 @@ func (s *Store) lockBlocks(ctx context.Context, q *queries, org grn.GRN, id, rea
 
 // Blocks implements document.EditStore. A page nobody has edited live
 // gets its Yjs state here, since that is what names its blocks.
-func (s *Store) Blocks(ctx context.Context, org grn.GRN, id, reach string) (int, []document.Block, error) {
-	var version int
-	var blocks []document.Block
+func (s *Store) Blocks(ctx context.Context, org grn.GRN, id, reach string) (document.PageBlocks, error) {
+	var out document.PageBlocks
 	err := s.tx(ctx, org, "read blocks", func(q *queries) error {
 		n, st, err := s.lockBlocks(ctx, q, org, id, reach)
 		if err != nil {
 			return err
 		}
-		version = n.Version
-		blocks, err = document.Blocks(s.engine, st)
+		out.Version, out.Outside = n.Version, n.Outside
+		out.Blocks, err = document.Blocks(s.engine, st)
 		return err
 	})
-	return version, blocks, err
+	return out, err
 }
 
 // EditBlocks implements document.EditStore.

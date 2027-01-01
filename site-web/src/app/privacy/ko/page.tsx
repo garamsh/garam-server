@@ -2,10 +2,8 @@ import type { Metadata } from "next";
 
 import { pageMetadata } from "@/lib/page-metadata";
 
-import { PRIVACY_EFFECTIVE_DATE } from "../../_components/legal-dates";
-import { inEffect } from "../../_components/legal-edition";
-import { NewPrivacyKo } from "../_components/new-ko";
-import { OldPrivacyKo } from "../_components/old-ko";
+import { editionInUse } from "../_components/editions";
+import { PrivacyEdition } from "../_components/edition-page";
 
 export const metadata: Metadata = pageMetadata({
   path: "/privacy/ko",
@@ -16,11 +14,7 @@ export const metadata: Metadata = pageMetadata({
 
 export const dynamic = "force-dynamic";
 
-/** Which text is served depends on the day of the request. */
+/** The text in use on the day of the request. */
 export default function PrivacyKoPage() {
-  return inEffect(PRIVACY_EFFECTIVE_DATE) ? (
-    <NewPrivacyKo at="" />
-  ) : (
-    <OldPrivacyKo at="" />
-  );
+  return <PrivacyEdition day={editionInUse()} lang="ko" at="" />;
 }
