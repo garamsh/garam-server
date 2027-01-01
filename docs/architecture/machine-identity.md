@@ -694,7 +694,8 @@ them.
   last read of it.
 - **A registered bot starts on what was given to it when its computer
   asks** (`beginBotRun` with `rows`, from the owner's session;
-  `givenwork.Desk`). The rows are weighed and who asked is asked as for a
+  `givenwork.Desk`). It finds them by `listBotInbox`, whose rows say
+  `started`. The rows are weighed and who asked is asked as for a
   cluster's bot, and the limits are the same. Whose work the owner takes
   is the computer's to judge: a run it ends `not_chosen` or `not_begun`
   leaves its rows waiting, and `not_chosen` counts in no limit of the

@@ -317,7 +317,7 @@ func TestTaskInboxHTTP_ABotsIsReadByItAndItsOwnerAndMarkedByItAlone(t *testing.T
 		require.Len(t, rows, 1, who)
 		assert.Equal(t, "Sweep", rows[0]["title"])
 		assert.Equal(t, "yours", rows[0]["turn"])
-		assert.NotContains(t, rows[0], "started")
+		assert.Equal(t, false, rows[0]["started"])
 		assert.Equal(t, float64(1), got["yours"])
 	}
 	// The owner is asked for with the bot as the actor, and a no is a no.
@@ -325,8 +325,10 @@ func TestTaskInboxHTTP_ABotsIsReadByItAndItsOwnerAndMarkedByItAlone(t *testing.T
 	status, _, body = h.do("ada", http.MethodGet, list, nil)
 	assert.Equal(t, http.StatusForbidden, status, body)
 	clear(h.decisions.forbidden)
-	_, started := h.inbox("bot", list+"?started=false")
-	assert.Empty(t, started, "a row that says nothing of a start reads as started")
+	_, waiting := h.inbox("bot", list+"?started=false")
+	assert.Len(t, waiting, 1, "no run was started for it")
+	_, started := h.inbox("bot", list+"?started=true")
+	assert.Empty(t, started)
 	status, _, body = h.do("bob", http.MethodGet, list, nil)
 	assert.Equal(t, http.StatusNotFound, status, body)
 

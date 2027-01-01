@@ -44,6 +44,9 @@ var (
 // inboxAsk is what a list of an Inbox asks for.
 type inboxAsk struct {
 	done, unread bool
+	// started keeps to a bot's rows that started a run, or to those that
+	// started none and still may.
+	started *bool
 	// link is the one thing whose rows are listed, without a locator,
 	// and empty for every link.
 	link string
@@ -68,10 +71,13 @@ func inboxAskOf(done, unread *bool, link *apigen.ResourceLink, size *apigen.Page
 	return out, nil
 }
 
+// unstarted reports whether a asks for the rows that started no run.
+func (a inboxAsk) unstarted() bool { return a.started != nil && !*a.started }
+
 // listing is what a asks of the organization of, after the place given.
 func (a inboxAsk) listing(who string, of grn.GRN, after *task.Place) task.InboxListing {
 	l := task.InboxListing{
-		Who: who, Done: a.done, Unread: a.unread, After: after, Max: a.size + 1, PerTask: inboxPerLink + 1,
+		Who: who, Done: a.done, Unread: a.unread, Started: a.started, After: after, Max: a.size + 1, PerTask: inboxPerLink + 1,
 	}
 	if a.link == "" {
 		return l
@@ -98,7 +104,7 @@ type inboxEntry struct {
 // what it says.
 type inboxDrawn struct {
 	apigen.InboxRow
-	outside bool
+	outside, unstarted bool
 }
 
 type inboxPart struct {
@@ -124,9 +130,11 @@ func (s *Server) inboxIn(r *http.Request, c *caller, orgName string, a inboxAsk,
 	if mayRead {
 		part.yours = page.Waiting
 	}
-	calls, err := s.listedCalls(r, c, a, after)
-	if err != nil {
-		return part, err
+	var calls []botCalls
+	if !a.unstarted() {
+		if calls, err = s.listedCalls(r, c, a, after); err != nil {
+			return part, err
+		}
 	}
 	yourCalls, err := s.yourCalls(r, c)
 	if err != nil {
@@ -307,7 +315,7 @@ func inboxLine(words string) string {
 // drawn is row with the mark of what it is read from: its task, its
 // comment, and the question it sent or answers.
 func (v inboxViewing) drawn(g task.InboxGroup, link string, row task.InboxRow) inboxDrawn {
-	out := inboxDrawn{InboxRow: v.row(g, link, row)}
+	out := inboxDrawn{InboxRow: v.row(g, link, row), unstarted: row.Unstarted}
 	if g.Task == nil || g.Task.Unreadable {
 		return out
 	}
@@ -612,6 +620,7 @@ func (s *Server) botInbox(r *http.Request, orgSlug apigen.Org, slug apigen.BotSl
 	if err != nil {
 		return out, err
 	}
+	ask.started = params.Started
 	part, err := s.inboxIn(r, c, o.Name, ask, after)
 	if err != nil {
 		return out, err
@@ -630,12 +639,16 @@ func (s *Server) botInbox(r *http.Request, orgSlug apigen.Org, slug apigen.BotSl
 		return out, err
 	}
 	part.unread += outside.unread
-	part.entries = append(part.entries, outside.entries...)
-	slices.SortStableFunc(part.entries, func(a, b inboxEntry) int { return a.place.Compare(b.place) })
-	// No row says yet whether it started a run, which a caller reads as
-	// that it did: none is one that did not.
-	if params.Started != nil && !*params.Started {
-		part.entries = nil
+	// What is of no organization starts no run.
+	if !ask.unstarted() {
+		part.entries = append(part.entries, outside.entries...)
+		slices.SortStableFunc(part.entries, func(a, b inboxEntry) int { return a.place.Compare(b.place) })
+	}
+	for _, e := range part.entries {
+		for i := range e.rows {
+			started := !e.rows[i].unstarted
+			e.rows[i].Started = &started
+		}
 	}
 	out.Yours, out.Unread = part.yours, part.unread
 	entries := part.entries

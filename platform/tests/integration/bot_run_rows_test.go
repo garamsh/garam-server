@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -82,6 +83,10 @@ func newDeskWorld(t *testing.T, name string, limits botrun.Limits) deskWorld {
 		return held != botswitch.HeldNone, err
 	}
 	w.tasks = w.tasks.WithHolds(holds)
+	// The organization's tasks are moved, as every one's are where the
+	// Inbox is read.
+	execSQL(t, w.pool, `INSERT INTO task_moving (org_grn, moved_at) VALUES ($1, now())
+		ON CONFLICT (org_grn) DO UPDATE SET moved_at = now()`, w.org.String())
 	w.runs = botrunpg.New(w.pool)
 	documents := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))
 	bots := botpg.New(w.pool, keySpace(t, w.pool))
@@ -198,12 +203,35 @@ func (w deskWorld) comment(who task.Actor, on task.State) {
 	require.NoError(w.t, err)
 }
 
-// rows are those of the bot's Inbox that wait, the oldest first.
+// list is listBotInbox of the computer, with query.
+func (w deskWorld) list(query string) apigen.Inbox {
+	w.t.Helper()
+	req, err := http.NewRequest(http.MethodGet, w.server.URL+"/v1/orgs/"+w.org.Identifier+"/bots/"+w.name+"/inbox"+query, nil)
+	require.NoError(w.t, err)
+	req.Header.Set("Authorization", "Bearer "+w.token)
+	resp, err := w.server.Client().Do(req)
+	require.NoError(w.t, err)
+	defer func() { _ = resp.Body.Close() }()
+	read, err := io.ReadAll(resp.Body)
+	require.NoError(w.t, err)
+	require.Equal(w.t, http.StatusOK, resp.StatusCode, string(read))
+	var out apigen.Inbox
+	require.NoError(w.t, json.Unmarshal(read, &out), string(read))
+	return out
+}
+
+// rows are those the computer reads of the bot's Inbox that started no
+// run, the oldest first.
 func (w deskWorld) rows() []string {
 	w.t.Helper()
-	var out []string
-	require.NoError(w.t, w.pool.QueryRow(w.t.Context(), `SELECT coalesce(array_agg(id::text ORDER BY seq), '{}') FROM inbox_rows
-		WHERE owner_grn = $1 AND NOT started AND gone_at IS NULL`, w.bot.String()).Scan(&out))
+	found := w.list("?started=false").Rows
+	slices.SortStableFunc(found, func(a, b apigen.InboxRow) int { return a.At.Compare(b.At) })
+	out := []string{}
+	for _, r := range found {
+		require.NotNil(w.t, r.Started)
+		require.False(w.t, *r.Started)
+		out = append(out, r.Id)
+	}
 	return out
 }
 
@@ -257,9 +285,14 @@ func TestBotRunRows_AComputerStartsItsBotOnWhatWasGiven(t *testing.T) {
 	assert.Equal(t, run.Run, renewed.Run)
 	w.end(run, "done")
 	assert.Empty(t, w.rows(), "a run that was done leaves its rows")
+	require.Len(t, w.list("").Rows, 1)
+	assert.True(t, *w.list("").Rows[0].Started)
+	require.Len(t, w.list("?started=true").Rows, 1)
 
 	// The next work of the task goes on in the same conversation.
 	w.comment(w.bob, made)
+	assert.Len(t, w.list("?started=true").Rows, 1, "the row that waits is not among them")
+	assert.Len(t, w.list("").Rows, 2)
 	next := w.begin(w.rows()...)
 	assert.Equal(t, run.Conversation, next.Conversation)
 

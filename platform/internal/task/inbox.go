@@ -126,6 +126,8 @@ type InboxRow struct {
 	OfID   string
 	Read   bool
 	Done   bool
+	// Unstarted is a task's row that started no run and still may.
+	Unstarted bool
 	// Later is until when its reader put it off.
 	Later *time.Time
 	// Move and Comment are nil where the reader may not read the task,
@@ -171,6 +173,9 @@ type InboxListing struct {
 	// Done asks for the rows put away in place of the others, and Unread
 	// for those not read alone.
 	Done, Unread bool
+	// Started keeps to the rows of tasks that started a run or never
+	// will, or to those that started none and still may. Nil is both.
+	Started *bool
 	// Task keeps to the rows of one, which are then paged by row.
 	Task string
 	// Link keeps to the rows of no task of one, paged by row. It is set
