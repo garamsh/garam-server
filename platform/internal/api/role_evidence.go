@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 
@@ -21,48 +22,119 @@ import (
 // a permit names one of these and the caller may not already do what it
 // gives, the place takes the right to write permits too.
 func (s *Server) authorizePlace(r *http.Request, orgGRN grn.GRN, u *user.User, place grn.GRN) error {
-	roles, permits, err := s.rolesAt(r.Context(), orgGRN, place, func(of ...grn.GRN) error {
-		return s.restsOn(r, of...)
-	})
-	if err != nil {
-		return err
-	}
-	if err := s.authorizeRoles(r, orgGRN, u, roles...); err != nil {
-		return err
-	}
 	c, err := s.callerIn(r, orgGRN, u)
 	if err != nil {
 		return err
 	}
-	holds, err := s.holdsGiven(r.Context(), partiesOf(c.user), orgGRN, permits)
+	asker := partiesOf(c.user)
+	at, err := s.rolesAt(r.Context(), orgGRN, place, func(of ...grn.GRN) error {
+		return s.restsOn(r, of...)
+	}, partyGRNs(asker)...)
+	if err != nil {
+		return err
+	}
+	if err := s.authorizeRoles(r, orgGRN, u, at.roles...); err != nil {
+		return err
+	}
+	holds, err := s.holdsGiven(r.Context(), asker, orgGRN, at.named)
 	if err != nil || holds {
 		return err
 	}
-	return s.authorizeByRole(r, orgGRN, u, org.ActionPermitWrite)
+	err = s.authorizeByRole(r, orgGRN, u, org.ActionPermitWrite)
+	if errors.Is(err, errInsufficientRole) {
+		return errPermitNamed
+	}
+	return err
 }
+
+// errPermitNamed refuses a place whose permits the caller does not hold
+// what they give, which one who may write permits gives.
+var errPermitNamed = errorx.NewWithCode(errorx.KindPermissionDenied, "place.permit_named",
+	"a permit stands on this place; an owner has to add to it", nil)
+
+var errInsufficientRole = errorx.New(errorx.KindPermissionDenied, "insufficient role")
 
 // asAdministrator are the actions no role gives a person or a bot, which
 // are asked as the administrator's role (ADR-0473 decision 4).
-var asAdministrator = []string{"iam:bot.host", "iam:bot.activate"}
+var asAdministrator = []string{
+	// Nobody holds these as a person or a bot.
+	"iam:bot.activate", "iam:bot.host",
+	// No role of an organization gives them.
+	"iam:bot.pc-host", "iam:bot.watch",
+	// A person holds these only by a bot, which none is named for.
+	"iam:bot.secret-use", "iam:bot.site-reach", "iam:bot.tool-call", "iam:message.send",
+}
+
+// heldPerThing are the actions a role held on an organization does not
+// reach on every thing below it: on a page, a task, a channel, a mailbox
+// or a bot, what decides may be the thing's own (a share, a
+// participation, its owner). A permit that gives one on everything
+// inside an entity cannot be told to be held. An action no operation
+// asks yet joins with the change that first asks it.
+var heldPerThing = []string{
+	"iam:bot.chat",
+	"iam:chat.post", "iam:chat.read",
+	"iam:document.comment", "iam:document.errand", "iam:document.manage",
+	"iam:document.read", "iam:document.write",
+	"iam:task.errand", "iam:task.read", "iam:task.write",
+}
+
+// mostAsked bounds the questions one request asks of what permits give;
+// above it they cannot be told to be held.
+const mostAsked = 1000
+
+// namedAt is what somebody wrote that names what is being given: its
+// permits, and whether a guardrail may be on who gives it.
+type namedAt struct {
+	permits []policyrelay.Named
+	guarded bool
+}
+
+// partyGRNs are who a question is asked of.
+func partyGRNs(q policydecision.Question) []grn.GRN {
+	if q.Actor.IsZero() {
+		return []grn.GRN{q.Subject}
+	}
+	return []grn.GRN{q.Subject, q.Actor}
+}
 
 // holdsGiven says whether parties may already do, by the policies as
-// they are, everything permits give on what they give it. It is false
-// where one of them cannot tell what it gives.
+// they are, everything named gives on what it gives it. What is given on
+// everything inside an entity is asked by role alone, which reaches all
+// below it where a permit of the parties may not. It is false where one
+// permit cannot tell what it gives.
 func (s *Server) holdsGiven(
-	ctx context.Context, parties policydecision.Question, orgGRN grn.GRN, permits []policyrelay.Named,
+	ctx context.Context, parties policydecision.Question, orgGRN grn.GRN, named namedAt,
 ) (bool, error) {
+	type question struct {
+		action   string
+		resource grn.GRN
+		within   bool
+	}
+	seen := map[question]bool{}
 	var asked []policydecision.Question
-	for _, p := range permits {
+	for _, p := range named.permits {
 		if len(p.Gives) == 0 {
 			return false, nil
 		}
 		for _, given := range p.Gives {
-			q := parties
-			q.Action, q.Resource = given.Action, given.Resource
-			if slices.Contains(asAdministrator, given.Action) {
-				q.Action, q.Resource = org.ActionOrgUpdate, orgGRN
+			if given.Within && (named.guarded || slices.Contains(heldPerThing, given.Action)) {
+				return false, nil
 			}
+			one := question{given.Action, given.Resource, given.Within}
+			if slices.Contains(asAdministrator, given.Action) {
+				one.action, one.resource = org.ActionOrgUpdate, orgGRN
+			}
+			if seen[one] {
+				continue
+			}
+			seen[one] = true
+			q := parties
+			q.Action, q.Resource, q.WithoutPermits = one.action, one.resource, one.within
 			asked = append(asked, q)
+		}
+		if len(asked) > mostAsked {
+			return false, nil
 		}
 	}
 	may, err := s.answers(ctx, asked)
@@ -72,12 +144,20 @@ func (s *Server) holdsGiven(
 	return !slices.Contains(may, false), nil
 }
 
+// placeHeld is what whoever has a place comes to hold.
+type placeHeld struct {
+	roles []string
+	named namedAt
+}
+
 // rolesAt are the roles whoever has a place in the team or the project
 // comes to hold, and those authorizePlace counts with them, each named
-// once; and the permits that name what those are read off. rests is told of what a role is read off before it is.
+// once; and the permits that give by membership of what those are read
+// off, with whether a guardrail may be on one of parties. rests is told
+// of what a role is read off before it is.
 func (s *Server) rolesAt(
-	ctx context.Context, orgGRN, place grn.GRN, rests func(...grn.GRN) error,
-) ([]string, []policyrelay.Named, error) {
+	ctx context.Context, orgGRN, place grn.GRN, rests func(...grn.GRN) error, parties ...grn.GRN,
+) (placeHeld, error) {
 	var roles []string
 	holders := []grn.GRN{place}
 	var projects []grn.GRN
@@ -86,26 +166,26 @@ func (s *Server) rolesAt(
 	} else {
 		above, err := s.orgs.GroupsAbove(ctx, place)
 		if err != nil {
-			return nil, nil, err
+			return placeHeld{}, err
 		}
 		for _, ref := range above[place] {
 			holders = append(holders, ref.GRN)
 		}
 	}
 	if err := rests(holders...); err != nil {
-		return nil, nil, err
+		return placeHeld{}, err
 	}
 	for _, g := range holders {
 		team, err := s.orgs.GetGroup(ctx, g)
 		if err != nil {
-			return nil, nil, err
+			return placeHeld{}, err
 		}
 		roles = append(roles, team.Roles...)
 	}
 	if len(holders) > 0 {
 		grants, err := s.orgs.ListGroupGrants(ctx, holders...)
 		if err != nil {
-			return nil, nil, err
+			return placeHeld{}, err
 		}
 		for _, g := range grants {
 			roles = append(roles, string(g.Role))
@@ -115,27 +195,28 @@ func (s *Server) rolesAt(
 		}
 	}
 	if err := rests(projects...); err != nil {
-		return nil, nil, err
+		return placeHeld{}, err
 	}
 	for _, p := range projects {
 		project, err := s.orgs.GetProject(ctx, p)
 		if err != nil {
-			return nil, nil, err
+			return placeHeld{}, err
 		}
 		roles = append(roles, project.Roles...)
 	}
 	if s.policyRelay == nil {
-		return nil, nil, errorx.New(errorx.KindUnavailable, "policy service is not configured")
+		return placeHeld{}, errorx.New(errorx.KindUnavailable, "policy service is not configured")
 	}
-	var permits []policyrelay.Named
+	var at namedAt
 	for _, named := range append(holders, projects...) {
-		naming, err := s.policyRelay.Naming(ctx, orgGRN, named)
+		naming, guarded, err := s.policyRelay.Naming(ctx, orgGRN, named, parties...)
 		if err != nil {
-			return nil, nil, err
+			return placeHeld{}, err
 		}
+		at.guarded = at.guarded || guarded
 		for _, p := range naming {
-			if p.Body.Kind == policyrelay.KindPermit {
-				permits = append(permits, p)
+			if p.Body.Kind == policyrelay.KindPermit && !p.ResourceOnly {
+				at.permits = append(at.permits, p)
 			}
 			if l := p.Body.Link; l != nil && l.Principal == named {
 				roles = append(roles, string(l.Role))
@@ -143,7 +224,7 @@ func (s *Server) rolesAt(
 		}
 	}
 	slices.Sort(roles)
-	return slices.Compact(roles), permits, nil
+	return placeHeld{roles: slices.Compact(roles), named: at}, nil
 }
 
 // evidenceOf is the action only a holder of role, or of one above it,
@@ -194,7 +275,7 @@ func (s *Server) authorizeByRole(r *http.Request, orgGRN grn.GRN, u *user.User, 
 		return err
 	}
 	if !allowed {
-		return errorx.New(errorx.KindPermissionDenied, "insufficient role")
+		return errInsufficientRole
 	}
 	return nil
 }

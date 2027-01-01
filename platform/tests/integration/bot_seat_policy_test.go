@@ -133,7 +133,7 @@ func listed(v any) []map[string]any {
 // linked answers the roles the policy service has linked to bot.
 func (w seatHTTP) linked(bot grn.GRN) []string {
 	w.t.Helper()
-	naming, err := relaygrpc.New(w.rp.client).Naming(context.Background(), orgRootGRN("acme"), bot)
+	naming, _, err := relaygrpc.New(w.rp.client).Naming(context.Background(), orgRootGRN("acme"), bot)
 	require.NoError(w.t, err)
 	out := []string{}
 	for _, p := range naming {
@@ -222,7 +222,7 @@ func TestBotSeatAPI_ARoleOfABotThatLeftWhileItWasLinkedIsGone(t *testing.T) {
 	role := w.add("ada", seat, map[string]any{"kind": "role", "resource": acme.String(), "role": "member"})
 	bot := w.accept("bob", w.ask("ada", address, "bob", role))
 	relay := relaygrpc.New(w.rp.client)
-	naming, err := relay.Naming(t.Context(), acme, bot)
+	naming, _, err := relay.Naming(t.Context(), acme, bot)
 	require.NoError(t, err)
 	require.Len(t, naming, 1)
 	_, err = relay.Purge(t.Context(), policyrelay.Purge{Actor: w.user("ada"), Org: acme, Entities: []grn.GRN{bot}})

@@ -16,6 +16,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -29,8 +30,10 @@ func (s *Server) WithKeptSecrets(store keptsecret.Store) *Server {
 
 // keptCaller is a member of the organization asking by their session,
 // which is all currentUser reads. A suspended one is refused.
-func (s *Server) keptCaller(r *http.Request, orgGRN grn.GRN) (*caller, error) {
-	u, err := s.currentUser(r)
+func (s *Server) keptCaller(
+	r *http.Request, orgGRN grn.GRN, who func(*http.Request) (*user.User, error),
+) (*caller, error) {
+	u, err := who(r)
 	if err != nil {
 		return nil, err
 	}
@@ -54,7 +57,7 @@ func (s *Server) keptCaller(r *http.Request, orgGRN grn.GRN) (*caller, error) {
 // ListKeptSecrets answers what waits for the caller and still opens
 // something, without the secrets.
 func (s *Server) ListKeptSecrets(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	c, err := s.keptCaller(r, orgGRN(orgSlug))
+	c, err := s.keptCaller(r, orgGRN(orgSlug), s.currentUser)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -113,7 +116,7 @@ func (s *Server) ListKeptSecrets(w http.ResponseWriter, r *http.Request, orgSlug
 // TakeKeptSecret answers a kept secret once, to a caller who may still
 // do what made it.
 func (s *Server) TakeKeptSecret(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, keptSecret openapi_types.UUID) {
-	c, err := s.keptCaller(r, orgGRN(orgSlug))
+	c, err := s.keptCaller(r, orgGRN(orgSlug), func(r *http.Request) (*user.User, error) { return s.manager(r) })
 	if err != nil {
 		writeError(w, err)
 		return
@@ -131,6 +134,11 @@ func (s *Server) TakeKeptSecret(w http.ResponseWriter, r *http.Request, orgSlug 
 		return
 	}
 	if err := s.mayStill(r, c, one, out); err != nil {
+		writeError(w, err)
+		return
+	}
+	// What was asked is what stands when the secret is given out.
+	if err := s.hold(r); err != nil {
 		writeError(w, err)
 		return
 	}

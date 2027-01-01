@@ -891,9 +891,12 @@ and who asked may already do all of it, by the policies as they are,
 nothing more is asked; otherwise, and for a permit the service cannot
 tell that of, the place takes `iam:permit.write` by role. One that asks
 the request's context, leaves its actions or resources open, or names
-them by a group or a kind cannot be told. `iam:bot.host` and
-`iam:bot.activate`, which no role gives a person or a bot, are asked as
-`iam:org.update`.
+them by a group or a kind cannot be told. What is given on everything
+inside an entity is asked by role alone, and cannot be told where a role
+does not reach each thing below or a guardrail may be on who gives. A
+permit that names the place as a resource alone is not counted. The
+actions no role gives a person who names no bot, as `iam:bot.host` and
+`iam:message.send`, are asked as `iam:org.update`.
 
 **A machine's identity asks what it holds.** Adding an app's key,
 issuing an instance's registration token or an operator's key, and

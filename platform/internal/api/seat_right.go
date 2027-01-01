@@ -63,7 +63,7 @@ func (s *Server) readLeft(ctx context.Context, orgGRN, address, bot grn.GRN) err
 	if s.policyRelay == nil {
 		return errorx.New(errorx.KindUnavailable, "policy service is not configured")
 	}
-	naming, err := s.policyRelay.Naming(ctx, orgGRN, bot)
+	naming, _, err := s.policyRelay.Naming(ctx, orgGRN, bot)
 	if err != nil {
 		return err
 	}
@@ -230,12 +230,12 @@ func (s *Server) givable(ctx context.Context, orgGRN, giver grn.GRN, rights []se
 	}
 	// What the rights are of is already rested on.
 	askPlace := func(i int, place grn.GRN) error {
-		roles, permits, err := s.rolesAt(ctx, orgGRN, place, func(...grn.GRN) error { return nil })
+		at, err := s.rolesAt(ctx, orgGRN, place, func(...grn.GRN) error { return nil }, giver)
 		if err != nil {
 			return err
 		}
-		askRoles(i, roles...)
-		holds, err := s.holdsGiven(ctx, policydecision.Question{Subject: giver}, orgGRN, permits)
+		askRoles(i, at.roles...)
+		holds, err := s.holdsGiven(ctx, policydecision.Question{Subject: giver}, orgGRN, at.named)
 		if err != nil {
 			return err
 		}

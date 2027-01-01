@@ -2504,6 +2504,10 @@ type fakePolicies struct {
 	mu sync.Mutex
 	// naming is what Naming answers, whoever is asked about.
 	naming []policyrelay.Named
+	// namingOf is what Naming answers beside naming, about one entity.
+	namingOf map[grn.GRN][]policyrelay.Named
+	// guarded is whether a guardrail may be on who is asked about.
+	guarded bool
 	// created holds each policy's write and body; active the
 	// identifiers activated.
 	created map[string]policyrelay.Body
@@ -2619,10 +2623,12 @@ func (p *fakePolicies) List(context.Context, grn.GRN, grn.GRN) ([]policyrelay.Po
 
 // isActive reports whether the policy id names stands and was
 // activated.
-func (p *fakePolicies) Naming(context.Context, grn.GRN, grn.GRN) ([]policyrelay.Named, error) {
+func (p *fakePolicies) Naming(
+	_ context.Context, _, entity grn.GRN, _ ...grn.GRN,
+) ([]policyrelay.Named, bool, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.naming, nil
+	return append(slices.Clone(p.naming), p.namingOf[entity]...), p.guarded, nil
 }
 
 func (p *fakePolicies) isActive(id string) bool {

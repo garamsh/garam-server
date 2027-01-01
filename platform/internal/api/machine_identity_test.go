@@ -15,6 +15,7 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/api"
+	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
@@ -112,4 +113,57 @@ func TestMachineIdentity_ADelegationAsksWhatItDelegates(t *testing.T) {
 	f.decisions.ExpectedCalls = nil
 	f.permit(permission{userGRNOf("owner-sub"), org.ActionPermitWrite})
 	assert.Equal(t, http.StatusCreated, write())
+}
+
+// An app's key asks what names the app itself, beside its installation
+// here, and a registration token what names the instance.
+func TestMachineIdentity_AsksWhatNamesEachIdentity(t *testing.T) {
+	t.Run("the app", func(t *testing.T) {
+		f := newFixture(t)
+		slug, owner := requestingApp(t, f)
+		held := []permission{
+			{userGRNOf("owner-sub"), org.ActionInstallationCreate},
+			{userGRNOf("owner-sub"), org.ActionAppUpdate},
+			{userGRNOf("owner-sub"), org.ActionOrgRead},
+			{userGRNOf("owner-sub"), org.ActionProjectRead},
+		}
+		f.permit(held...)
+		rec := f.do(t, "POST", "/orgs/"+slug+"/installations", `{"app":"deployer"}`, owner)
+		require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+		key, err := rsa.GenerateKey(rand.Reader, 3072)
+		require.NoError(t, err)
+		raw, err := json.Marshal(map[string]any{"jwk": jose.JSONWebKey{Key: &key.PublicKey}})
+		require.NoError(t, err)
+		add := func() int {
+			return f.do(t, "POST", "/orgs/"+slug+"/apps/deployer/keys", string(raw), owner).Code
+		}
+		f.policies.namingOf = map[grn.GRN][]policyrelay.Named{grn.New(slug, app.AppType, "deployer"): unreadable}
+		assert.Equal(t, http.StatusForbidden, add())
+		f.policies.namingOf = nil
+		assert.Equal(t, http.StatusCreated, add())
+	})
+	t.Run("the instance", func(t *testing.T) {
+		f := newFixture(t)
+		slug, owner := requestingApp(t, f)
+		f.permit(
+			permission{userGRNOf("owner-sub"), org.ActionInstallationCreate},
+			permission{userGRNOf("owner-sub"), org.ActionInstanceRegister},
+			permission{userGRNOf("owner-sub"), org.ActionInstanceReissue},
+			permission{userGRNOf("owner-sub"), org.ActionOrgRead},
+			permission{userGRNOf("owner-sub"), org.ActionProjectRead},
+		)
+		rec := f.do(t, "POST", "/orgs/"+slug+"/installations", `{"app":"deployer"}`, owner)
+		require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+		instances := "/orgs/" + slug + "/installations/deployer/instances"
+		rec = f.do(t, "POST", instances, `{}`, owner)
+		require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+		created, err := grn.Parse(decodeBody[apigen.CreatedInstance](t, rec).Instance.Grn)
+		require.NoError(t, err)
+		again := instances + "/" + created.Identifier + "/registration-token"
+
+		f.policies.namingOf = map[grn.GRN][]policyrelay.Named{created: unreadable}
+		assert.Equal(t, http.StatusForbidden, f.do(t, "POST", again, "", owner).Code)
+		f.policies.namingOf = nil
+		assert.Equal(t, http.StatusCreated, f.do(t, "POST", again, "", owner).Code)
+	})
 }

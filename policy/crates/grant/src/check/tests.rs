@@ -411,17 +411,38 @@ fn what_a_write_takes_is_checked_without_overflowing() {
 #[test]
 fn a_permit_gives_each_action_on_each_entity_it_names() {
     let fixture = fixture();
-    let gives = |text: &str| crate::gives(&fixture.engine, &fixture.org, text);
+    let readings = crate::Readings::default();
+    let gives = |text: &str| {
+        let content = crate::Content::Permit(text.to_owned());
+        let reading = readings.of(&fixture.engine, &fixture.org, &content);
+        reading.choices.as_ref().and_then(crate::gives)
+    };
     let team = format!("principal in Iam::Team::\"{TEAM}\"");
     let read = "action == Iam::Action::\"document.read\"";
     let doc = format!("resource == Iam::Document::\"{DOC}\"");
 
     assert_eq!(
         gives(&format!("permit ({team}, {read}, {doc});")),
-        Some(vec![(
-            "iam:document.read".to_owned(),
-            named("Iam::Document", DOC)
-        )]),
+        Some(vec![crate::Gift {
+            action: "iam:document.read".to_owned(),
+            on: named("Iam::Document", DOC),
+            within: false,
+        }]),
+    );
+    // On the entity and on everything in it are two things, but for one
+    // that holds nothing.
+    let within = |of: &str| {
+        gives(&format!("permit ({team}, {read}, resource in {of});"))
+            .map(|given| given.iter().map(|gift| gift.within).collect::<Vec<_>>())
+    };
+    assert_eq!(
+        within(&format!("Iam::Document::\"{DOC}\"")),
+        Some(vec![true])
+    );
+    assert_eq!(within(&format!("Iam::Org::\"{ORG}\"")), Some(vec![true]));
+    assert_eq!(
+        within("Iam::Bot::\"grn:acme/iam/bot/b\""),
+        Some(vec![false])
     );
     for untold in [
         format!("permit ({team}, action, {doc});"),

@@ -216,12 +216,18 @@ type Named struct {
 	// Gives is what a permit gives, empty where the policy service
 	// cannot tell.
 	Gives []Given
+	// ResourceOnly says a permit gives nothing by being a member of the
+	// entity it was read for.
+	ResourceOnly bool
 }
 
 // Given is one action a permit gives on one entity.
 type Given struct {
 	Action   string
 	Resource grn.GRN
+	// Within says the action is given on everything inside the
+	// resource too.
+	Within bool
 }
 
 // Detail is a policy with its versions, oldest first.
@@ -333,8 +339,10 @@ type Service interface {
 	// Naming reads the active policies of the organization that name
 	// one entity of it, but for those the platform wrote for itself. It
 	// is garam's own question too: what of it a caller is told, its
-	// caller decides.
-	Naming(ctx context.Context, org, entity grn.GRN) ([]Named, error)
+	// caller decides. It answers too whether an active guardrail that
+	// is not on everybody may be on one of parties, false where none
+	// are named.
+	Naming(ctx context.Context, org, entity grn.GRN, parties ...grn.GRN) ([]Named, bool, error)
 	// ListAudit reads a page of the organization's audit records,
 	// newest first, for a reader the service lets read them
 	// (`iam:audit.read`). An empty token reads the first page and a

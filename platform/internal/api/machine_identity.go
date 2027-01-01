@@ -28,26 +28,28 @@ func (s *Server) authorizeIdentity(
 	if s.policyRelay == nil {
 		return errorx.New(errorx.KindUnavailable, "policy service is not configured")
 	}
-	var permits []policyrelay.Named
-	if len(given) > 0 {
-		permits = append(permits, policyrelay.Named{Gives: given})
-	}
-	for _, identity := range identities {
-		naming, err := s.policyRelay.Naming(r.Context(), orgGRN, identity)
-		if err != nil {
-			return err
-		}
-		for _, p := range naming {
-			if p.Body.Kind == policyrelay.KindPermit {
-				permits = append(permits, p)
-			}
-		}
-	}
 	c, err := s.callerIn(r, orgGRN, u)
 	if err != nil {
 		return err
 	}
-	holds, err := s.holdsGiven(r.Context(), partiesOf(c.user), orgGRN, permits)
+	asker := partiesOf(c.user)
+	var at namedAt
+	if len(given) > 0 {
+		at.permits = append(at.permits, policyrelay.Named{Gives: given})
+	}
+	for _, identity := range identities {
+		naming, guarded, err := s.policyRelay.Naming(r.Context(), orgGRN, identity, partyGRNs(asker)...)
+		if err != nil {
+			return err
+		}
+		at.guarded = at.guarded || guarded
+		for _, p := range naming {
+			if p.Body.Kind == policyrelay.KindPermit {
+				at.permits = append(at.permits, p)
+			}
+		}
+	}
+	holds, err := s.holdsGiven(r.Context(), asker, orgGRN, at)
 	if err != nil || holds {
 		return err
 	}
