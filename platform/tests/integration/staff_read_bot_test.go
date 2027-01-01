@@ -150,7 +150,9 @@ func TestStaffRead_ARegisteredBotStandsWhereItsOwnerDoes(t *testing.T) {
 	assert.Contains(t, string(bot.Settings["registered-bots"]), mine.String())
 
 	execSQL(t, w.pool, `UPDATE registered_bots SET state = 'ended', ended_at = now() WHERE grn = $1`, mine.String())
+	execSQL(t, w.pool, `INSERT INTO project_members (project_grn, member_grn) VALUES ($1, $2) ON CONFLICT DO NOTHING`, w.project.String(), mine.String())
 	w.refused(t, "gina", "/bots/mine", "a bot that was removed")
+	assert.Empty(t, listed())
 }
 
 // What a bot did goes on over what is not its own, page by page.

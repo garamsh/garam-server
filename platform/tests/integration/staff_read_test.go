@@ -340,6 +340,8 @@ func TestStaffRead_EveryRefusalIsAPathThatIsNotThere(t *testing.T) {
 	}
 	narrow(staffaccess.Scope{Thing: w.task, Opens: staffaccess.Task}, "/access", "/tasks/"+w.task.Identifier)
 	narrow(staffaccess.Scope{Thing: w.project, Opens: staffaccess.Documents}, "/access", "/projects/launch/documents", "/documents/"+plan)
+	execSQL(t, w.pool, `UPDATE projects SET created_at = now() + interval '1 second' WHERE grn = $1`, w.project.String())
+	none("a project made after the grant")
 	narrow(staffaccess.Scope{Thing: w.team, Opens: staffaccess.Bots}, "/access")
 	narrow(staffaccess.Scope{Thing: w.team, Opens: staffaccess.Documents}, "/access", "/groups/support/documents", "/documents/"+runbook,
 		"/documents/"+runbook+"/comments")
@@ -350,6 +352,15 @@ func TestStaffRead_EveryRefusalIsAPathThatIsNotThere(t *testing.T) {
 	execSQL(t, w.pool, `UPDATE groups SET created_at = now() - interval '1 day' WHERE grn = $1`, w.team.String())
 	w.read(t, "/documents/"+runbook, &struct{}{})
 
+	var said struct{ Detail string }
+	execSQL(t, w.pool, `UPDATE users SET nickname = 'gina@garam.example' WHERE grn = $1`, w.gina.String())
+	res, body, err := w.ask(t, "gina", "/access")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusConflict, res.StatusCode)
+	require.NoError(t, json.Unmarshal(body, &said))
+	assert.Contains(t, said.Detail, "read under a name", "a line that names nobody tells a company nothing")
+	execSQL(t, w.pool, `UPDATE users SET nickname = 'Gina' WHERE grn = $1`, w.gina.String())
+
 	execSQL(t, w.pool, `INSERT INTO org_deletions (org_grn, confirmation, member_grns, expires_at) VALUES ($1, 'x', '{}', now() + interval '1 minute')`, w.org.String())
 	none("an organization that is being deleted")
 }
@@ -358,6 +369,8 @@ func TestStaffRead_AGrantThatEndedOpensNothingAtTheNextRequest(t *testing.T) {
 	w := newStaffReadWorld(t, "staffended")
 	runbook := w.page(t, "Runbook", "", false, mayRead(w.team))
 	team := staffaccess.Scope{Thing: w.team, Opens: staffaccess.Documents}
+	// There for longer than any grant here says it stands.
+	execSQL(t, w.pool, `UPDATE groups SET created_at = now() - interval '30 days' WHERE grn = $1`, w.team.String())
 	for why, end := range map[string]func(g staffaccess.Grant){
 		"ended by an owner": func(g staffaccess.Grant) {
 			require.NoError(t, w.grants.End(context.Background(), w.org, w.owner, g.ID))
@@ -369,6 +382,16 @@ func TestStaffRead_AGrantThatEndedOpensNothingAtTheNextRequest(t *testing.T) {
 		end(g)
 		w.refused(t, "gina", "/documents/"+runbook, why)
 		w.refused(t, "gina", "/groups/support/documents", why)
+
+		// What is open says so, and so does the line of an answer that
+		// was decided before the end.
+		readings := staffaccesspg.NewReadings(w.pool)
+		open, err := readings.Opened(t.Context(), w.org)
+		require.NoError(t, err)
+		assert.Empty(t, open, why)
+		assert.ErrorIs(t, readings.Keep(t.Context(), staffaccess.Line{
+			Org: w.org, Grant: g.ID, Staff: w.gina, Name: "Gina", Item: w.team, Kind: staffaccess.KindDocuments,
+		}), staffaccess.ErrNotFound, why)
 	}
 }
 
@@ -412,6 +435,11 @@ func TestStaffRead_ATeamOpensWhatIsSharedWithItByName(t *testing.T) {
 	require.NoError(t, err)
 	tasked := w.page(t, "a task's title", top, false)
 	execSQL(t, w.pool, `INSERT INTO cowork_tasks (node_id, moved_at) VALUES ($1, now())`, tasked)
+	var memory string
+	require.NoError(t, w.pool.QueryRow(t.Context(), `SELECT id FROM cowork_nodes WHERE org_grn = $1 AND reserved = 'memory'`, w.org.String()).Scan(&memory))
+	execSQL(t, w.pool, `INSERT INTO cowork_shares (node_id, recipient_grn, role, shared_by) VALUES ($1, $2, 'view', $3)`, memory, w.team.String(), w.owner.String())
+	remembered := w.page(t, "remembered", "", false)
+	execSQL(t, w.pool, `UPDATE cowork_nodes SET parent_id = $2 WHERE id = $1`, remembered, memory)
 	another := w.page(t, "another team's", "", false, mayRead(w.project))
 	w.allowed(t, staffaccess.Scope{Thing: w.team, Opens: staffaccess.Documents})
 
@@ -429,7 +457,7 @@ func TestStaffRead_ATeamOpensWhatIsSharedWithItByName(t *testing.T) {
 	}
 	for why, id := range map[string]string{
 		"listed without it": listed, "under a list without it": underListed, "under one shared alone": underByPage, "named under a list it is not on": sharedUnderListed,
-		"in the trash": trashed, "a task": tasked, "another team's": another,
+		"in the trash": trashed, "a task": tasked, "a bot's memory": memory, "in a bot's memory": remembered, "another team's": another,
 	} {
 		w.refused(t, "gina", "/documents/"+id, why)
 	}
