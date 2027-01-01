@@ -16,6 +16,7 @@ import (
 )
 
 type fakeSends struct {
+	agentemail.Sends
 	state   agentemail.SendState
 	made    bool
 	making  agentemail.Making

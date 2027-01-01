@@ -8,6 +8,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -87,4 +89,14 @@ func checkAsked(a Asked) error {
 		return ErrTooLarge
 	}
 	return nil
+}
+
+// Get answers one send of a bot. The caller has decided who may read it.
+func (o *Outbound) Get(ctx context.Context, org, bot grn.GRN, id uuid.UUID) (Send, error) {
+	return o.Sends.Get(ctx, org, bot, id)
+}
+
+// List answers a bot's sends. The caller has decided who may read them.
+func (o *Outbound) List(ctx context.Context, org, bot grn.GRN, q SendQuery) ([]Send, error) {
+	return o.Sends.List(ctx, org, bot, q)
 }

@@ -33,7 +33,6 @@ output-options:
     - getBotAutomationPages
     - getBotEmailAttachment
     - getBotEmailRunPage
-    - getBotEmailSend
     - getBotEmailSendAttachment
     - getBotEmailThread
     - getBotRun
@@ -48,7 +47,6 @@ output-options:
     - listBotConnectionTools
     - listBotConnections
     - listBotEmailRunPages
-    - listBotEmailSends
     - listBotEmailThreads
     - listBotRuns
     - listBotWaits

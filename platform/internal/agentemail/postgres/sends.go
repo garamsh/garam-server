@@ -16,6 +16,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
 	"github.com/garamsh/garam-server/platform/internal/agentemail/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/sealedtext"
@@ -82,7 +83,11 @@ func (s *Sends) ask(ctx context.Context, box mailbox, m agentemail.Making) (agen
 		if string(before.RequestDigest) != string(digestOf[:]) {
 			return none, false, agentemail.ErrSendReused
 		}
-		out, err := box.send(ctx, before)
+		_, all, err := box.held(ctx)
+		if err != nil {
+			return none, false, err
+		}
+		out, err := box.send(ctx, before, all)
 		return out, false, err
 	case !errors.Is(err, pgx.ErrNoRows):
 		return none, false, err
@@ -372,7 +377,7 @@ func (m mailbox) askResponsible(ctx context.Context, send *agentemail.Send) erro
 }
 
 // send is a stored send as it stands.
-func (m mailbox) send(ctx context.Context, row db.EmailSend) (agentemail.Send, error) {
+func (m mailbox) send(ctx context.Context, row db.EmailSend, all []agentemail.Address) (agentemail.Send, error) {
 	out := agentemail.Send{
 		Key: row.Key.Bytes, ID: row.ID.Bytes, Thread: row.ThreadID.Bytes, State: agentemail.SendState(row.State),
 		Revision: int(row.Revision), AddressID: row.AddressID.Bytes, Automatic: row.Automatic,
@@ -381,16 +386,82 @@ func (m mailbox) send(ctx context.Context, row db.EmailSend) (agentemail.Send, e
 	for _, reason := range row.Why {
 		out.Why = append(out.Why, agentemail.WaitReason(reason))
 	}
-	_, all, err := m.held(ctx)
-	if err != nil {
-		return agentemail.Send{}, err
-	}
 	// An address the bot holds no more is not shown.
 	if i := slices.IndexFunc(all, func(a agentemail.Address) bool { return a.ID == out.AddressID }); i >= 0 {
 		out.From = all[i].Address
 	}
-	err = m.open(ctx, out.Key, agentemail.ColumnSend, row.KeyVersion, row.ContentSealed, &out.Content)
+	err := m.open(ctx, out.Key, agentemail.ColumnSend, row.KeyVersion, row.ContentSealed, &out.Content)
 	return out, err
+}
+
+// Get implements agentemail.Sends.
+func (s *Sends) Get(ctx context.Context, org, bot grn.GRN, of uuid.UUID) (agentemail.Send, error) {
+	var out agentemail.Send
+	err := s.read(ctx, org, bot, "read a send", func(box mailbox, all []agentemail.Address) error {
+		row, err := box.q.SendByID(ctx, db.SendByIDParams{OrgGrn: org.String(), BotGrn: bot.String(), ID: id(of)})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return agentemail.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		out, err = box.send(ctx, row, all)
+		return err
+	})
+	return out, err
+}
+
+// List implements agentemail.Sends.
+func (s *Sends) List(ctx context.Context, org, bot grn.GRN, q agentemail.SendQuery) ([]agentemail.Send, error) {
+	params := db.SendsOfBotParams{
+		OrgGrn: org.String(), BotGrn: bot.String(), State: string(q.State), Most: int32(q.Page.Limit),
+		ThreadID: pgtype.UUID{Bytes: q.Thread, Valid: q.Thread != uuid.Nil},
+	}
+	if after := q.Page.After; !after.IsZero() {
+		created, err := after.Time()
+		if err != nil {
+			return nil, err
+		}
+		key, err := uuid.Parse(after.ID)
+		if err != nil {
+			return nil, listfilter.ErrToken
+		}
+		params.AfterAt, params.AfterKey = at(created), id(key)
+	}
+	var out []agentemail.Send
+	err := s.read(ctx, org, bot, "list sends", func(box mailbox, all []agentemail.Address) error {
+		rows, err := box.q.SendsOfBot(ctx, params)
+		if err != nil {
+			return err
+		}
+		out = make([]agentemail.Send, 0, len(rows))
+		for _, row := range rows {
+			one, err := box.send(ctx, row, all)
+			if err != nil {
+				return err
+			}
+			out = append(out, one)
+		}
+		return nil
+	})
+	return out, err
+}
+
+// read runs fn over a bot's mailbox and the addresses it holds.
+func (s *Sends) read(ctx context.Context, org, bot grn.GRN, op string,
+	fn func(mailbox, []agentemail.Address) error) error {
+	err := s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, keys seal.Keys) error {
+		box := mailbox{q: db.New(tx), tx: tx, keys: keys, org: org, bot: bot}
+		_, all, err := box.held(ctx)
+		if err != nil {
+			return err
+		}
+		return fn(box, all)
+	})
+	if err != nil && errorx.KindOf(err) == errorx.KindUnknown {
+		return pgxerr.Classify(err, op, nil, nil)
+	}
+	return err
 }
 
 // Settle implements agentemail.Sends.

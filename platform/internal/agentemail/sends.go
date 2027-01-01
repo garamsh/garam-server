@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -68,6 +69,14 @@ type Making struct {
 	Automatic bool
 }
 
+// SendQuery narrows a list of a bot's sends, the newest first.
+type SendQuery struct {
+	// State and Thread narrow it where they are not zero.
+	State  SendState
+	Thread uuid.UUID
+	Page   listfilter.Filter
+}
+
 // Sends keeps what bots send.
 type Sends interface {
 	// Ask reads the facts of a send, asks DecideSend, and writes what it
@@ -75,6 +84,10 @@ type Sends interface {
 	// and of the deployment. created is false where the same request was
 	// made before; it then answers that send as it stands.
 	Ask(ctx context.Context, org, bot grn.GRN, m Making) (send Send, created bool, err error)
+	// Get answers the send of the caller's id, or ErrNotFound.
+	Get(ctx context.Context, org, bot grn.GRN, id uuid.UUID) (Send, error)
+	// List answers a bot's sends as q narrows them.
+	List(ctx context.Context, org, bot grn.GRN, q SendQuery) ([]Send, error)
 	// Settle records how a handing over ended. It changes a send that is
 	// sending, and no other.
 	Settle(ctx context.Context, org grn.GRN, key uuid.UUID, state SendState, serviceID string) error

@@ -1777,6 +1777,76 @@ func (q *Queries) SendingStopped(ctx context.Context, orgGrn string) (bool, erro
 	return exists, err
 }
 
+const sendsOfBot = `-- name: SendsOfBot :many
+SELECT key, id, org_grn, bot_grn, thread_id, address_id, state, revision, why, automatic, answers_email, request_digest, size, attachments, created_at, state_at, again, service_id, content_sealed, key_version FROM email_sends
+WHERE org_grn = $1 AND bot_grn = $2
+    AND ($3::text = '' OR state = $3)
+    AND ($4::uuid IS NULL OR thread_id = $4)
+    AND ($5::timestamptz IS NULL
+        OR (created_at, key) < ($5, $6::uuid))
+ORDER BY created_at DESC, key DESC
+LIMIT $7::integer
+`
+
+type SendsOfBotParams struct {
+	OrgGrn   string
+	BotGrn   string
+	State    string
+	ThreadID pgtype.UUID
+	AfterAt  pgtype.Timestamptz
+	AfterKey pgtype.UUID
+	Most     int32
+}
+
+func (q *Queries) SendsOfBot(ctx context.Context, arg SendsOfBotParams) ([]EmailSend, error) {
+	rows, err := q.db.Query(ctx, sendsOfBot,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.State,
+		arg.ThreadID,
+		arg.AfterAt,
+		arg.AfterKey,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EmailSend
+	for rows.Next() {
+		var i EmailSend
+		if err := rows.Scan(
+			&i.Key,
+			&i.ID,
+			&i.OrgGrn,
+			&i.BotGrn,
+			&i.ThreadID,
+			&i.AddressID,
+			&i.State,
+			&i.Revision,
+			&i.Why,
+			&i.Automatic,
+			&i.AnswersEmail,
+			&i.RequestDigest,
+			&i.Size,
+			&i.Attachments,
+			&i.CreatedAt,
+			&i.StateAt,
+			&i.Again,
+			&i.ServiceID,
+			&i.ContentSealed,
+			&i.KeyVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setSettings = `-- name: SetSettings :exec
 INSERT INTO email_settings (org_grn, bot_grn, enabled, value, version)
 VALUES ($1, $2, $3, $4, 1)

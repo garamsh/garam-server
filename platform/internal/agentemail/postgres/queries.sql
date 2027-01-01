@@ -402,3 +402,13 @@ VALUES (@owner_grn, @org_grn, 'request', @link, @thread_id, 'email_send', @of_id
 -- name: SettleSend :exec
 UPDATE email_sends SET state = @state, state_at = now(), service_id = sqlc.narg('service_id')
 WHERE org_grn = @org_grn AND key = @key AND state = 'sending';
+
+-- name: SendsOfBot :many
+SELECT * FROM email_sends
+WHERE org_grn = @org_grn AND bot_grn = @bot_grn
+    AND (@state::text = '' OR state = @state)
+    AND (sqlc.narg(thread_id)::uuid IS NULL OR thread_id = sqlc.narg(thread_id))
+    AND (sqlc.narg(after_at)::timestamptz IS NULL
+        OR (created_at, key) < (sqlc.narg(after_at), sqlc.narg(after_key)::uuid))
+ORDER BY created_at DESC, key DESC
+LIMIT @most::integer;

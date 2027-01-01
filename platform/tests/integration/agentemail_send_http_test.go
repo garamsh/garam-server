@@ -68,4 +68,38 @@ func TestAgentEmailHTTP_ABotsOwnCredentialNamesNoRunSoItsSendWaits(t *testing.T)
 	assert.Equal(t, http.StatusNotFound, status, "another bot's: %v", other)
 	status, _, person := h.do("ada", http.MethodPost, privateSends, body("kim@elsewhere.test"))
 	assert.Equal(t, http.StatusUnauthorized, status, "no person sends as a bot: %v", person)
+
+	// The responsible person reads what waits, as it was asked.
+	status, _, later := h.do("bot", http.MethodPost, privateSends, body("lee@elsewhere.test"))
+	require.Equal(t, http.StatusCreated, status, later)
+	status, _, first := h.do("ada", http.MethodGet, privateSends+"?pageSize=1", nil)
+	require.Equal(t, http.StatusOK, status, first)
+	require.Len(t, first["sends"], 1)
+	assert.Equal(t, later["id"], first["sends"].([]any)[0].(map[string]any)["id"], "the newest first")
+	status, _, second := h.do("ada", http.MethodGet,
+		privateSends+"?pageSize=1&pageToken="+first["nextPageToken"].(string), nil)
+	require.Equal(t, http.StatusOK, status, second)
+	assert.Equal(t, sent["id"], second["sends"].([]any)[0].(map[string]any)["id"])
+	assert.Nil(t, second["nextPageToken"])
+	status, _, filtered := h.do("ada", http.MethodGet, privateSends+"?state=sent", nil)
+	require.Equal(t, http.StatusOK, status, filtered)
+	assert.Empty(t, filtered["sends"])
+	status, _, threaded := h.do("ada", http.MethodGet, privateSends+"?thread="+sent["thread"].(string), nil)
+	require.Equal(t, http.StatusOK, status, threaded)
+	require.Len(t, threaded["sends"], 1)
+	one := privateSends + "/" + sent["id"].(string)
+	status, _, read := h.do("ada", http.MethodGet, one, nil)
+	require.Equal(t, http.StatusOK, status, read)
+	assert.Equal(t, sent["text"], read["text"])
+	assert.Equal(t, sent["to"], read["to"])
+
+	// Nobody else does, whatever their role, and the bot's token neither.
+	for _, who := range []string{"bob", "bot"} {
+		for _, path := range []string{privateSends, one} {
+			status, _, hidden := h.do(who, http.MethodGet, path, nil)
+			assert.NotEqual(t, http.StatusOK, status, "%s reads %s: %v", who, path, hidden)
+		}
+	}
+	status, _, hidden := h.do("bob", http.MethodGet, one, nil)
+	assert.Equal(t, http.StatusNotFound, status, hidden)
 }

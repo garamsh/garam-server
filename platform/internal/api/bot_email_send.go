@@ -11,6 +11,7 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
 	"github.com/garamsh/garam-server/platform/internal/identity"
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -60,6 +61,98 @@ func (s *Server) SendBotEmail(w http.ResponseWriter, r *http.Request, orgSlug ap
 		return
 	}
 	writeJSON(w, http.StatusCreated, emailSend(send))
+}
+
+// emailSendPage bounds one page of a bot's sends.
+const emailSendPage = 50
+
+// ListBotEmailSends lists what a bot sent or asked to send, the newest
+// first, to who may read its email.
+func (s *Server) ListBotEmailSends(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.BotSlug,
+	params apigen.ListBotEmailSendsParams) {
+	o, bot := orgGRN(orgSlug), registration.NewBotGRN(orgGRN(orgSlug), slug)
+	if err := s.emailReader(r, o, bot); err != nil {
+		writeError(w, err)
+		return
+	}
+	page, err := listfilter.ParsePage(params.PageSize, params.PageToken, emailSendPage)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	query := agentemail.SendQuery{Page: page.Filter()}
+	if params.State != nil {
+		query.State = agentemail.SendState(*params.State)
+	}
+	if params.Thread != nil {
+		if query.Thread, err = uuid.Parse(*params.Thread); err != nil {
+			writeError(w, agentemail.ErrNotFound)
+			return
+		}
+	}
+	sends, err := s.emailOutbound.List(r.Context(), o, bot, query)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	sends, next := listfilter.Cut(sends, page, func(one agentemail.Send) listfilter.Cursor {
+		return listfilter.At(one.CreatedAt, one.Key.String())
+	})
+	out := apigen.EmailSendPage{Sends: make([]apigen.EmailSend, 0, len(sends)), NextPageToken: next}
+	for _, one := range sends {
+		out.Sends = append(out.Sends, emailSend(one))
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// GetBotEmailSend answers one send, with all of what goes and why it
+// waits.
+func (s *Server) GetBotEmailSend(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.BotSlug,
+	send apigen.EmailSendId) {
+	o, bot := orgGRN(orgSlug), registration.NewBotGRN(orgGRN(orgSlug), slug)
+	if err := s.emailReader(r, o, bot); err != nil {
+		writeError(w, err)
+		return
+	}
+	id, err := uuid.Parse(send)
+	if err != nil {
+		writeError(w, agentemail.ErrNotFound)
+		return
+	}
+	one, err := s.emailOutbound.Get(r.Context(), o, bot, id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, emailSend(one))
+}
+
+// emailReader holds a request to the session of the responsible person
+// or a reader. No role opens a bot's email, and whoever may not read it
+// is told nothing is there (garam's ADR-0482 decision 9). A bot's own
+// token reads nothing yet: garam does not read who asked in its run.
+func (s *Server) emailReader(r *http.Request, o, bot grn.GRN) error {
+	if delegatedPresented(r) {
+		if _, err := s.delegated(r); err != nil {
+			return err
+		}
+		return agentemail.ErrNotFound
+	}
+	u, c, err := s.emailMember(r, o)
+	if err != nil {
+		return err
+	}
+	may, err := s.emailRecipients.MayReadAll(r.Context(), c.org, bot, []grn.GRN{u.GRN})
+	if err != nil {
+		return err
+	}
+	if !may {
+		return agentemail.ErrNotFound
+	}
+	if s.emailOutbound == nil {
+		return errorx.New(errorx.KindUnavailable, "email is not sent here")
+	}
+	return nil
 }
 
 // emailSender holds a request to the bot's own credential or token, and
