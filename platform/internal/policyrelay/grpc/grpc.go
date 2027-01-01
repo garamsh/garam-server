@@ -5,8 +5,10 @@ package grpc
 
 import (
 	"context"
+	"slices"
 	"strings"
 
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -41,7 +43,7 @@ func (c *Client) Create(ctx context.Context, w policyrelay.Write, name string, b
 	ctx, cancel := context.WithTimeout(ctx, feedgrpc.CallTimeout)
 	defer cancel()
 	_, err = c.client.CreatePolicy(ctx, &policyv1.CreatePolicyRequest{
-		Writer: writer, Org: w.Org.String(), Policy: policyGRN(w), Name: name, Body: pb,
+		Writer: writer, Org: w.Org.String(), Policy: policyGRN(w), Name: name, Body: pb, NeedsCarried: w.NeedsCarried,
 		PartOfChange: w.Change,
 	})
 	return relayed(err)
@@ -56,7 +58,7 @@ func (c *Client) AppendVersion(ctx context.Context, w policyrelay.Write, body po
 	ctx, cancel := context.WithTimeout(ctx, feedgrpc.CallTimeout)
 	defer cancel()
 	resp, err := c.client.AppendPolicyVersion(ctx, &policyv1.AppendPolicyVersionRequest{
-		Writer: writer, Org: w.Org.String(), Policy: policyGRN(w), Body: pb,
+		Writer: writer, Org: w.Org.String(), Policy: policyGRN(w), Body: pb, NeedsCarried: w.NeedsCarried,
 	})
 	if err != nil {
 		return 0, relayed(err)
@@ -73,7 +75,7 @@ func (c *Client) Activate(ctx context.Context, w policyrelay.Write) error {
 	ctx, cancel := context.WithTimeout(ctx, feedgrpc.CallTimeout)
 	defer cancel()
 	_, err = c.client.ActivatePolicy(ctx, &policyv1.ActivatePolicyRequest{
-		Writer: writer, Org: w.Org.String(), Policy: policyGRN(w), PartOfChange: w.Change,
+		Writer: writer, Org: w.Org.String(), Policy: policyGRN(w), PartOfChange: w.Change, NeedsCarried: w.NeedsCarried,
 	})
 	return relayed(err)
 }
@@ -87,7 +89,7 @@ func (c *Client) RollBack(ctx context.Context, w policyrelay.Write, version int3
 	ctx, cancel := context.WithTimeout(ctx, feedgrpc.CallTimeout)
 	defer cancel()
 	_, err = c.client.RollBackPolicy(ctx, &policyv1.RollBackPolicyRequest{
-		Writer: writer, Org: w.Org.String(), Policy: policyGRN(w), Version: version,
+		Writer: writer, Org: w.Org.String(), Policy: policyGRN(w), Version: version, NeedsCarried: w.NeedsCarried,
 	})
 	return relayed(err)
 }
@@ -101,7 +103,7 @@ func (c *Client) Delete(ctx context.Context, w policyrelay.Write) error {
 	ctx, cancel := context.WithTimeout(ctx, feedgrpc.CallTimeout)
 	defer cancel()
 	_, err = c.client.DeletePolicy(ctx, &policyv1.DeletePolicyRequest{
-		Writer: writer, Org: w.Org.String(), Policy: policyGRN(w), PartOfChange: w.Change,
+		Writer: writer, Org: w.Org.String(), Policy: policyGRN(w), PartOfChange: w.Change, NeedsCarried: w.NeedsCarried,
 	})
 	return relayed(err)
 }
@@ -389,9 +391,26 @@ func relayed(err error) error {
 		return nil
 	case status.Code(err) == codes.Unauthenticated:
 		return errorx.Wrap(err, "policy service refused the platform's credential", errorx.KindUnavailable)
+	case isBehind(err):
+		return policyrelay.ErrBehind
 	default:
 		return wire.ErrorOf(err)
 	}
+}
+
+// The ErrorInfo of a write the service refused since it was not told of
+// a change the write rests on.
+const (
+	behindReason = "BEHIND"
+	behindDomain = "garam.policy.v1"
+)
+
+func isBehind(err error) bool {
+	st, ok := status.FromError(err)
+	return ok && st.Code() == codes.FailedPrecondition && slices.ContainsFunc(st.Details(), func(d any) bool {
+		info, ok := d.(*errdetails.ErrorInfo)
+		return ok && info.GetReason() == behindReason && info.GetDomain() == behindDomain
+	})
 }
 
 // policyGRN names the policy the service is asked about, which it

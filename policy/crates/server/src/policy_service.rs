@@ -700,6 +700,17 @@ where
         Ok(Response::new(applied))
     }
 
+    async fn record_carried(
+        &self,
+        request: Request<proto::RecordCarriedRequest>,
+    ) -> Result<Response<proto::RecordCarriedResponse>, Status> {
+        let principal = principal_of(&request).map_err(|e| to_status(&e))?;
+        let done = Service::record_carried(self, &principal, request.get_ref())
+            .await
+            .map_err(|e| to_status(&e))?;
+        Ok(Response::new(done))
+    }
+
     async fn create_policy(
         &self,
         request: Request<proto::CreatePolicyRequest>,
