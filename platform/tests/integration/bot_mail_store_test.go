@@ -12,7 +12,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/audit"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
-	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -168,10 +167,10 @@ func TestMigration000189_MailOfMembersStaysBothWays(t *testing.T) {
 	p, err := pgxpool.New(ctx, databaseURL)
 	require.NoError(t, err)
 	t.Cleanup(p.Close)
-	users, orgs := userpg.New(p), orgsOn(p)
+	users := userpg.New(p)
 	space, ada := grn.Org("mig189"), grnOf("user", "ada")
 	require.NoError(t, users.Create(ctx, user.New(ada, "Ada")))
-	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(space, "mig189")))
+	orgRow(t, p, space, "mig189")
 	execSQL(t, p, `INSERT INTO org_members (org_grn, user_grn, role, created_at) VALUES ($1, $2, 'member', now())`, space.String(), ada.String())
 	var bots []grn.GRN
 	for _, id := range []string{"reg-first", "reg-second"} {

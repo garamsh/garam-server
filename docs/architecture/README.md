@@ -3593,6 +3593,11 @@ ADRs:
   — a change of who is in what passes only where each `forbid` that may
   match a party is on them just as before; supersedes in part 0473;
   accepted, built
+- [0494](./adr/0494-an-organization-made-from-the-release-that-moves-tasks-is-marked-moved-and-one-whose-rules-no-rule-of-tasks-says-is-not-moved.md)
+  — an organization is marked moved in the statement that makes it, and
+  one whose rules forbid documents widely is not moved until an operator
+  passes it, and one that holds tasks of before only where an operator
+  turns it on; amends 0467; accepted, built
 - [0495](./adr/0495-a-mention-in-a-pages-body-is-asked-about-as-the-inbox-takes-it-and-a-share-tells-those-named-alone.md)
   — the reader of a body mention or a share is asked about as the event
   is taken, a share tells those it names alone, an event that got no

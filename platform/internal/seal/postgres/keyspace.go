@@ -126,6 +126,10 @@ func (k *ScopedKeys) SnapshotPages(ctx context.Context, what string, fn func(t p
 	return k.space.Snapshot(ctx, what, func(t pgx.Tx, keys *Keys) error { return fn(t, pageKeys{keys, k.scope}) })
 }
 
+// Pages answers the keys of scope of a transaction that has these, for
+// what one of a service writes of the base's in its own.
+func (k *Keys) Pages(scope seal.Scope) seal.PageKeys { return pageKeys{k, scope} }
+
 // pageKeys are a transaction's keys of one scope.
 type pageKeys struct {
 	keys  *Keys

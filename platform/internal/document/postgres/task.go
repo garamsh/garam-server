@@ -18,6 +18,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/seal"
+	"github.com/garamsh/garam-server/platform/internal/task"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -169,6 +170,20 @@ func written(ctx context.Context, q *queries, org grn.GRN, at pgtype.UUID, befor
 	if next.IsTemplate() {
 		return nil, nil
 	}
+	// Nor do those on any page once tasks are rows of their own. The
+	// values the server alone wrote stay as they were, and recordTask
+	// notes a page that says something else of a task than it did.
+	if q.tasksMoved {
+		var was document.Node
+		if before != nil {
+			was = *before
+		}
+		next.Properties = document.KeepServer(was.Properties, next.Properties)
+		if !changedAsATask(was, *next) {
+			return nil, nil
+		}
+		return &document.TaskWrite{Was: document.TaskOf(was), Now: document.TaskOf(*next)}, nil
+	}
 	kept, w, err := document.Written(before, *next, status)
 	if err != nil {
 		return nil, err
@@ -201,6 +216,12 @@ func written(ctx context.Context, q *queries, org grn.GRN, at pgtype.UUID, befor
 func recordTask(ctx context.Context, q *queries, org grn.GRN, n document.Node, w *document.TaskWrite) error {
 	if w == nil {
 		return nil
+	}
+	if q.tasksMoved {
+		return q.noteTaskPageChange(ctx, org, mustID(n.ID))
+	}
+	if q.tasksMoving && (w.Move.Kind != "" || w.Was != w.Now) {
+		return task.ErrMoving
 	}
 	pid := mustID(n.ID)
 	if w.Was.EndsErrand(w.Now) {
@@ -495,6 +516,9 @@ func (s *Store) Reach(ctx context.Context, org grn.GRN, id string) (string, erro
 func (s *Store) MakeTask(ctx context.Context, org grn.GRN, author string, d document.TaskDraft) (document.Node, error) {
 	var made document.Node
 	err := s.tx(ctx, org, "make a task", func(q *queries) error {
+		if err := q.oldTaskWrite(ctx); err != nil {
+			return err
+		}
 		if err := q.LockMoves(ctx, org.String()); err != nil {
 			return pgxerr.Classify(err, "lock moves", nil, nil)
 		}
@@ -556,6 +580,9 @@ func list(ctx context.Context, q *queries, org grn.GRN, by, id string, listed []
 // MoveTask implements document.TaskStore.
 func (s *Store) MoveTask(ctx context.Context, org grn.GRN, who, id string, step document.TaskStep) error {
 	return s.tx(ctx, org, "move a task", func(q *queries) error {
+		if err := q.oldTaskWrite(ctx); err != nil {
+			return err
+		}
 		if s.under != nil {
 			if err := onItsTask(ctx, q, s.under.Word, id); err != nil {
 				return err
@@ -610,6 +637,9 @@ func askedOn(asked []document.Asked, id string) (document.Asked, error) {
 func (s *Store) AnswerQuestion(ctx context.Context, org grn.GRN, who, id, question string, button *int, words string) (*document.Asked, error) {
 	var stands *document.Asked
 	err := s.tx(ctx, org, "answer a question", func(q *queries) error {
+		if err := q.oldTaskWrite(ctx); err != nil {
+			return err
+		}
 		stands = nil
 		cur, err := lockTask(ctx, q, org, id)
 		if err != nil {
@@ -665,6 +695,9 @@ func (s *Store) OnAnswered(fn Answered) *Store {
 func (s *Store) WithdrawQuestion(ctx context.Context, org grn.GRN, who, id, question string) (*document.Asked, error) {
 	var stands *document.Asked
 	err := s.tx(ctx, org, "take a question back", func(q *queries) error {
+		if err := q.oldTaskWrite(ctx); err != nil {
+			return err
+		}
 		stands = nil
 		cur, err := lockTask(ctx, q, org, id)
 		if err != nil {
@@ -700,6 +733,9 @@ func (s *Store) DeferTask(ctx context.Context, org grn.GRN, who, id string, unti
 		return document.ErrTaskLater
 	}
 	return s.tx(ctx, org, "put a task off", func(q *queries) error {
+		if err := q.oldTaskWrite(ctx); err != nil {
+			return err
+		}
 		cur, err := lockTask(ctx, q, org, id)
 		if err != nil {
 			return err
@@ -707,6 +743,9 @@ func (s *Store) DeferTask(ctx context.Context, org grn.GRN, who, id string, unti
 		t := document.TaskOf(cur)
 		if !t.Is() {
 			return cowork.ErrTask
+		}
+		if q.tasksMoving {
+			return task.ErrMoving
 		}
 		pid := mustID(cur.ID)
 		if until.IsZero() {
