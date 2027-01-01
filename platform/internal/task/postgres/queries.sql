@@ -760,3 +760,21 @@ ON CONFLICT (owner_grn, org_grn, task_id, of_type, of_id) DO NOTHING;
 
 -- name: NoteUnopened :exec
 INSERT INTO task_move_unopened (org_grn, page_id) VALUES (@org_grn, @page_id) ON CONFLICT DO NOTHING;
+
+-- name: TakeInErrand :exec
+INSERT INTO task_errands (owner_grn, id, org_grn, task_id, bot_grn, bot_name, bot_look, state, since, runs, made_at,
+    over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, start_over, gone_at, left_at)
+VALUES (@owner_grn, @id, @org_grn, @task_id, @bot_grn, @bot_name, sqlc.narg('bot_look'), @state, @since, @runs, @made_at,
+    sqlc.narg('over_why'), sqlc.narg('session_id'), sqlc.narg('run_key'), sqlc.narg('heard_at'),
+    sqlc.narg('conversation'), @fresh, sqlc.narg('stopped_why'), @start_over, sqlc.narg('gone_at'), sqlc.narg('left_at'));
+
+-- name: DropErrandEvents :exec
+-- Takes back what the inserts of a move recorded, which the events there
+-- were stand in place of.
+DELETE FROM task_errand_events WHERE org_grn = @org_grn AND task_id = @task_id;
+
+-- name: TakeInErrandEvent :exec
+INSERT INTO task_errand_events (org_grn, owner_grn, errand_id, task_id, bot_grn, state, why, at, run, session_id,
+    let_page, let_opens, let_readers)
+VALUES (@org_grn, @owner_grn, @errand_id, @task_id, @bot_grn, @state, sqlc.narg('why'), @at, sqlc.narg('run'),
+    sqlc.narg('session_id'), sqlc.narg('let_page'), sqlc.narg('let_opens'), sqlc.narg('let_readers'));

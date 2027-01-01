@@ -366,6 +366,22 @@ func (q *Queries) DeleteTask(ctx context.Context, arg DeleteTaskParams) error {
 	return err
 }
 
+const dropErrandEvents = `-- name: DropErrandEvents :exec
+DELETE FROM task_errand_events WHERE org_grn = $1 AND task_id = $2
+`
+
+type DropErrandEventsParams struct {
+	OrgGrn string
+	TaskID pgtype.UUID
+}
+
+// Takes back what the inserts of a move recorded, which the events there
+// were stand in place of.
+func (q *Queries) DropErrandEvents(ctx context.Context, arg DropErrandEventsParams) error {
+	_, err := q.db.Exec(ctx, dropErrandEvents, arg.OrgGrn, arg.TaskID)
+	return err
+}
+
 const dropFormerParties = `-- name: DropFormerParties :exec
 DELETE FROM task_people
 WHERE org_grn = $1 AND task_id = $2 AND NOT asked AND NOT reader AND NOT (who_grn = ANY($3::text[]))
@@ -3207,6 +3223,107 @@ func (q *Queries) TakeInAnswer(ctx context.Context, arg TakeInAnswerParams) erro
 		arg.Said,
 		arg.KeyVersion,
 		arg.Outside,
+	)
+	return err
+}
+
+const takeInErrand = `-- name: TakeInErrand :exec
+INSERT INTO task_errands (owner_grn, id, org_grn, task_id, bot_grn, bot_name, bot_look, state, since, runs, made_at,
+    over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, start_over, gone_at, left_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
+    $12, $13, $14, $15,
+    $16, $17, $18, $19, $20, $21)
+`
+
+type TakeInErrandParams struct {
+	OwnerGrn     string
+	ID           pgtype.UUID
+	OrgGrn       string
+	TaskID       pgtype.UUID
+	BotGrn       string
+	BotName      string
+	BotLook      []byte
+	State        string
+	Since        pgtype.Timestamptz
+	Runs         int32
+	MadeAt       pgtype.Timestamptz
+	OverWhy      pgtype.Text
+	SessionID    pgtype.UUID
+	RunKey       pgtype.Text
+	HeardAt      pgtype.Timestamptz
+	Conversation pgtype.Int4
+	Fresh        bool
+	StoppedWhy   pgtype.Text
+	StartOver    bool
+	GoneAt       pgtype.Timestamptz
+	LeftAt       pgtype.Timestamptz
+}
+
+func (q *Queries) TakeInErrand(ctx context.Context, arg TakeInErrandParams) error {
+	_, err := q.db.Exec(ctx, takeInErrand,
+		arg.OwnerGrn,
+		arg.ID,
+		arg.OrgGrn,
+		arg.TaskID,
+		arg.BotGrn,
+		arg.BotName,
+		arg.BotLook,
+		arg.State,
+		arg.Since,
+		arg.Runs,
+		arg.MadeAt,
+		arg.OverWhy,
+		arg.SessionID,
+		arg.RunKey,
+		arg.HeardAt,
+		arg.Conversation,
+		arg.Fresh,
+		arg.StoppedWhy,
+		arg.StartOver,
+		arg.GoneAt,
+		arg.LeftAt,
+	)
+	return err
+}
+
+const takeInErrandEvent = `-- name: TakeInErrandEvent :exec
+INSERT INTO task_errand_events (org_grn, owner_grn, errand_id, task_id, bot_grn, state, why, at, run, session_id,
+    let_page, let_opens, let_readers)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+    $10, $11, $12, $13)
+`
+
+type TakeInErrandEventParams struct {
+	OrgGrn     string
+	OwnerGrn   string
+	ErrandID   pgtype.UUID
+	TaskID     pgtype.UUID
+	BotGrn     string
+	State      string
+	Why        pgtype.Text
+	At         pgtype.Timestamptz
+	Run        pgtype.Int4
+	SessionID  pgtype.UUID
+	LetPage    pgtype.UUID
+	LetOpens   pgtype.Bool
+	LetReaders []string
+}
+
+func (q *Queries) TakeInErrandEvent(ctx context.Context, arg TakeInErrandEventParams) error {
+	_, err := q.db.Exec(ctx, takeInErrandEvent,
+		arg.OrgGrn,
+		arg.OwnerGrn,
+		arg.ErrandID,
+		arg.TaskID,
+		arg.BotGrn,
+		arg.State,
+		arg.Why,
+		arg.At,
+		arg.Run,
+		arg.SessionID,
+		arg.LetPage,
+		arg.LetOpens,
+		arg.LetReaders,
 	)
 	return err
 }

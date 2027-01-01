@@ -161,6 +161,7 @@ func (s *Store) moveTasksAfter(
 				continue
 			}
 			a := answers[r.NodeID]
+			in.Settle(time.Now())
 			if r.TrashedAt.Valid {
 				in.Held = true
 			} else {
@@ -254,7 +255,50 @@ func (q *queries) incoming(ctx context.Context, org grn.GRN, r db.MovingTasksRow
 		}
 		in.Questions = append(in.Questions, out)
 	}
+	if in.Errands, in.Events, err = q.errandsToMove(ctx, org, r.NodeID); err != nil {
+		return task.Incoming{}, false, err
+	}
 	return in, true, nil
+}
+
+// errandsToMove answers the errands the task of a page had and what
+// happened to them, the first first.
+func (q *queries) errandsToMove(
+	ctx context.Context, org grn.GRN, pid pgtype.UUID,
+) ([]task.IncomingErrand, []task.IncomingErrandEvent, error) {
+	rows, err := q.MovingErrands(ctx, db.MovingErrandsParams{OrgGrn: org.String(), NodeID: pid})
+	if err != nil {
+		return nil, nil, pgxerr.Classify(err, "read a task's errands", nil, nil)
+	}
+	errands := make([]task.IncomingErrand, 0, len(rows))
+	for _, r := range rows {
+		errands = append(errands, task.IncomingErrand{
+			ID: uuidString(r.ID), Owner: r.OwnerGrn, Bot: r.BotGrn, BotName: r.BotName, BotLook: r.BotLook, State: r.State,
+			Since: r.Since.Time, MadeAt: r.MadeAt.Time, Heard: r.HeardAt.Time, GoneAt: r.GoneAt.Time, LeftAt: r.LeftAt.Time,
+			Runs: int(r.Runs), Conversation: int(r.Conversation.Int32), OverWhy: r.OverWhy.String,
+			StoppedWhy: r.StoppedWhy.String, Session: uuidString(r.SessionID), RunKey: r.RunKey.String,
+			Fresh: r.Fresh, StartOver: r.StartOver,
+		})
+	}
+	happened, err := q.MovingErrandEvents(ctx, db.MovingErrandEventsParams{OrgGrn: org.String(), NodeID: pid})
+	if err != nil {
+		return nil, nil, pgxerr.Classify(err, "read what happened to a task's errands", nil, nil)
+	}
+	events := make([]task.IncomingErrandEvent, 0, len(happened))
+	for _, r := range happened {
+		e := task.IncomingErrandEvent{
+			Errand: uuidString(r.ErrandID), Owner: r.OwnerGrn, Bot: r.BotGrn, State: r.State, Why: r.Why.String,
+			Session: uuidString(r.SessionID), At: r.At.Time, LetPage: uuidString(r.LetPage), LetReaders: r.LetReaders,
+		}
+		if r.Run.Valid {
+			e.Run = &r.Run.Int32
+		}
+		if r.LetOpens.Valid {
+			e.LetOpens = &r.LetOpens.Bool
+		}
+		events = append(events, e)
+	}
+	return errands, events, nil
 }
 
 // movesToMove answers every move of the task of a page, the first first.

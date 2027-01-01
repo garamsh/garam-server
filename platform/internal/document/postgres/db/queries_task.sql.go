@@ -490,6 +490,101 @@ func (q *Queries) ListTaskMoves(ctx context.Context, arg ListTaskMovesParams) ([
 	return items, nil
 }
 
+const movingErrandEvents = `-- name: MovingErrandEvents :many
+SELECT id, org_grn, owner_grn, errand_id, node_id, bot_grn, state, why, at, run, session_id, let_page, let_opens, let_readers FROM cowork_errand_events WHERE org_grn = $1 AND node_id = $2 ORDER BY id
+`
+
+type MovingErrandEventsParams struct {
+	OrgGrn string
+	NodeID pgtype.UUID
+}
+
+func (q *Queries) MovingErrandEvents(ctx context.Context, arg MovingErrandEventsParams) ([]CoworkErrandEvent, error) {
+	rows, err := q.db.Query(ctx, movingErrandEvents, arg.OrgGrn, arg.NodeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CoworkErrandEvent
+	for rows.Next() {
+		var i CoworkErrandEvent
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgGrn,
+			&i.OwnerGrn,
+			&i.ErrandID,
+			&i.NodeID,
+			&i.BotGrn,
+			&i.State,
+			&i.Why,
+			&i.At,
+			&i.Run,
+			&i.SessionID,
+			&i.LetPage,
+			&i.LetOpens,
+			&i.LetReaders,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const movingErrands = `-- name: MovingErrands :many
+SELECT owner_grn, id, org_grn, node_id, bot_grn, bot_name, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, gone_at, left_at, start_over, bot_look FROM cowork_errands WHERE org_grn = $1 AND node_id = $2 ORDER BY made_at, id
+`
+
+type MovingErrandsParams struct {
+	OrgGrn string
+	NodeID pgtype.UUID
+}
+
+func (q *Queries) MovingErrands(ctx context.Context, arg MovingErrandsParams) ([]CoworkErrand, error) {
+	rows, err := q.db.Query(ctx, movingErrands, arg.OrgGrn, arg.NodeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CoworkErrand
+	for rows.Next() {
+		var i CoworkErrand
+		if err := rows.Scan(
+			&i.OwnerGrn,
+			&i.ID,
+			&i.OrgGrn,
+			&i.NodeID,
+			&i.BotGrn,
+			&i.BotName,
+			&i.State,
+			&i.Since,
+			&i.Runs,
+			&i.MadeAt,
+			&i.OverWhy,
+			&i.SessionID,
+			&i.RunKey,
+			&i.HeardAt,
+			&i.Conversation,
+			&i.Fresh,
+			&i.StoppedWhy,
+			&i.GoneAt,
+			&i.LeftAt,
+			&i.StartOver,
+			&i.BotLook,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const movingLaters = `-- name: MovingLaters :many
 SELECT user_grn, until FROM cowork_task_laters WHERE node_id = $1
 `

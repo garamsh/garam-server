@@ -244,3 +244,9 @@ WITH RECURSIVE sub AS (
     SELECT c.id FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.org_grn = @org_grn
 )
 SELECT EXISTS (SELECT 1 FROM sub JOIN cowork_tasks t ON t.node_id = sub.id)::boolean;
+
+-- name: MovingErrands :many
+SELECT * FROM cowork_errands WHERE org_grn = @org_grn AND node_id = @node_id ORDER BY made_at, id;
+
+-- name: MovingErrandEvents :many
+SELECT * FROM cowork_errand_events WHERE org_grn = @org_grn AND node_id = @node_id ORDER BY id;

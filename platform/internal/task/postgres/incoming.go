@@ -96,6 +96,9 @@ func (s *Store) Import(ctx context.Context, t pgx.Tx, keys seal.PageKeys, org gr
 	if err := on.takeInSaid(ctx, in); err != nil {
 		return err
 	}
+	if err := on.takeInErrands(ctx, in); err != nil {
+		return err
+	}
 	if in.Held {
 		return pgxerr.Classify(on.q.HoldTask(ctx, db.HoldTaskParams{OrgGrn: on.org(), TaskID: on.id()}),
 			"hold a moved task", nil, nil)
@@ -209,4 +212,66 @@ func mark(outside *bool) pgtype.Bool {
 func ownWords(by string) pgtype.Bool {
 	g, err := grn.Parse(by)
 	return pgtype.Bool{Valid: err == nil && g.ServiceType == "user"}
+}
+
+// takeInErrands keeps the errands of a moved task and what happened to
+// them, in the order it did.
+func (t onTask) takeInErrands(ctx context.Context, in task.Incoming) error {
+	if len(in.Errands) == 0 && len(in.Events) == 0 {
+		return nil
+	}
+	for _, e := range in.Errands {
+		id, err := uuid.Parse(e.ID)
+		if err != nil {
+			return errorx.Wrap(err, "stored errand", errorx.KindInternal)
+		}
+		if err := t.q.TakeInErrand(ctx, db.TakeInErrandParams{
+			OwnerGrn: e.Owner, ID: uid(id), OrgGrn: t.org(), TaskID: t.id(), BotGrn: e.Bot, BotName: e.BotName,
+			BotLook: e.BotLook, State: e.State, Since: tsOf(e.Since), Runs: int32(e.Runs), MadeAt: tsOf(e.MadeAt),
+			OverWhy: words(e.OverWhy), SessionID: optionalID(e.Session), RunKey: words(e.RunKey), HeardAt: since(e.Heard),
+			Conversation: pgtype.Int4{Int32: int32(e.Conversation), Valid: e.Conversation > 0}, Fresh: e.Fresh,
+			StoppedWhy: words(e.StoppedWhy), StartOver: e.StartOver, GoneAt: since(e.GoneAt), LeftAt: since(e.LeftAt),
+		}); err != nil {
+			return pgxerr.Classify(err, "move an errand", nil, nil)
+		}
+	}
+	if err := t.q.DropErrandEvents(ctx, db.DropErrandEventsParams{OrgGrn: t.org(), TaskID: t.id()}); err != nil {
+		return pgxerr.Classify(err, "move what happened to an errand", nil, nil)
+	}
+	for _, e := range in.Events {
+		errand, err := uuid.Parse(e.Errand)
+		if err != nil {
+			return errorx.Wrap(err, "stored errand", errorx.KindInternal)
+		}
+		row := db.TakeInErrandEventParams{
+			OrgGrn: t.org(), OwnerGrn: e.Owner, ErrandID: uid(errand), TaskID: t.id(), BotGrn: e.Bot, State: e.State,
+			Why: words(e.Why), At: tsOf(e.At), SessionID: optionalID(e.Session), LetPage: optionalID(e.LetPage),
+			LetReaders: e.LetReaders,
+		}
+		if e.Run != nil {
+			row.Run = pgtype.Int4{Int32: *e.Run, Valid: true}
+		}
+		if e.LetOpens != nil {
+			row.LetOpens = pgtype.Bool{Bool: *e.LetOpens, Valid: true}
+		}
+		if err := t.q.TakeInErrandEvent(ctx, row); err != nil {
+			return pgxerr.Classify(err, "move what happened to an errand", nil, nil)
+		}
+	}
+	return nil
+}
+
+func words(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }
+
+func since(t time.Time) pgtype.Timestamptz {
+	if t.IsZero() {
+		return pgtype.Timestamptz{}
+	}
+	return tsOf(t)
+}
+
+// optionalID is the ID s, no ID where s is none.
+func optionalID(s string) pgtype.UUID {
+	id, err := uuid.Parse(s)
+	return pgtype.UUID{Bytes: id, Valid: err == nil}
 }

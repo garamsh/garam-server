@@ -31,7 +31,71 @@ type Incoming struct {
 	Questions []Asked
 	// Rows are the rows of the Inbox of it.
 	Rows []IncomingRow
+	// Errands are those it had, and Events what happened to them, the
+	// first first.
+	Errands []IncomingErrand
+	Events  []IncomingErrandEvent
 }
+
+// IncomingErrand is an errand as it was kept. A zero time, an empty
+// string and a zero conversation are nothing kept.
+type IncomingErrand struct {
+	ID, Owner, Bot, BotName, State string
+	// BotLook is the bot's look as it is stored, nil where none was.
+	BotLook                              []byte
+	Since, MadeAt, Heard, GoneAt, LeftAt time.Time
+	Runs, Conversation                   int
+	OverWhy, StoppedWhy, Session, RunKey string
+	Fresh, StartOver                     bool
+}
+
+// IncomingErrandEvent is one change of an errand, or what its owner let
+// it have.
+type IncomingErrandEvent struct {
+	Errand, Owner, Bot, State, Why, Session string
+	At                                      time.Time
+	Run                                     *int32
+	LetPage                                 string
+	LetOpens                                *bool
+	LetReaders                              []string
+}
+
+// Settle stops every errand at work: no run goes on over the move, and
+// its owner starts it again.
+func (in *Incoming) Settle(now time.Time) {
+	for i, e := range in.Errands {
+		if e.State != string(rules.ErrandWorking) {
+			continue
+		}
+		in.Errands[i].State, in.Errands[i].StoppedWhy, in.Errands[i].Since = string(rules.ErrandStopped), stoppedByMove, now
+		in.record(in.Errands[i], stoppedByMove, now)
+	}
+}
+
+// endErrandsOf ends the errands of those left out of the task.
+func (in *Incoming) endErrandsOf(left func(who string) bool, now time.Time) {
+	for i, e := range in.Errands {
+		if e.State == string(rules.ErrandOver) || !left(e.Owner) {
+			continue
+		}
+		in.Errands[i].State, in.Errands[i].OverWhy, in.Errands[i].Since = string(rules.ErrandOver), overByLeaving, now
+		in.Errands[i].StoppedWhy = ""
+		in.record(in.Errands[i], overByLeaving, now)
+	}
+}
+
+func (in *Incoming) record(e IncomingErrand, why string, now time.Time) {
+	run := int32(e.Runs)
+	in.Events = append(in.Events, IncomingErrandEvent{
+		Errand: e.ID, Owner: e.Owner, Bot: e.Bot, State: e.State, Why: why, Session: e.Session, At: now, Run: &run,
+	})
+}
+
+// Why a move stopped or ended an errand, as its row says it.
+const (
+	stoppedByMove = "cut_off"
+	overByLeaving = "left"
+)
 
 // IncomingRow is one row of the Inbox: that the move Move came to Owner.
 type IncomingRow struct {
@@ -116,6 +180,7 @@ func (in *Incoming) Keep(may func(who string) bool, standIns []string, now time.
 			in.Questions[i].WithdrawnAt = &now
 		}
 	}
+	in.endErrandsOf(func(who string) bool { return !may(who) }, now)
 	if !slices.ContainsFunc(in.Names(), may) && !slices.ContainsFunc(standIns, may) {
 		in.Held = true
 	}
