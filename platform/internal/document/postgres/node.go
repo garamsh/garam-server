@@ -164,6 +164,11 @@ func (s *Store) tx(ctx context.Context, org grn.GRN, what string, fn func(q *que
 		if _, err := memoryPage(ctx, q, org); err != nil {
 			return err
 		}
+		// Before any row is held, as the move waits for every write that
+		// read that there is none.
+		if err := q.holdTaskMove(ctx, org); err != nil {
+			return err
+		}
 		if s.under != nil {
 			if err := holdErrandWrite(ctx, q, org, *s.under, &past); err != nil {
 				return err
@@ -822,6 +827,9 @@ func (s *Store) createAs(ctx context.Context, q *queries, org grn.GRN, id pgtype
 		task, err = written(ctx, q, org, parent, nil, &made, true)
 	}
 	if err != nil {
+		return document.Node{}, err
+	}
+	if err := q.keepsTask(document.Node{}, made); err != nil {
 		return document.Node{}, err
 	}
 	bytes, err := weight(made)
@@ -1562,6 +1570,9 @@ func (s *Store) TrashNode(ctx context.Context, org grn.GRN, editor, id string, c
 			return document.ErrTrashed
 		}
 		pid, _ := nodeID(cur.ID)
+		if err := q.keepsTasksUnder(ctx, org, pid); err != nil {
+			return err
+		}
 		if err := sameListed(ctx, q, org, pid, checked); err != nil {
 			return err
 		}
@@ -1599,6 +1610,9 @@ func (s *Store) RestoreNode(ctx context.Context, org grn.GRN, editor, id string,
 		}
 		pid, _ := nodeID(cur.ID)
 		if err := lockSubtree(ctx, q, org, pid); err != nil {
+			return err
+		}
+		if err := q.keepsTasksUnder(ctx, org, pid); err != nil {
 			return err
 		}
 		// A page that went to the trash before its links were taken back
@@ -1694,6 +1708,9 @@ func (s *Store) PurgeNode(ctx context.Context, org grn.GRN, editor, id string, p
 		}
 		pid, _ := nodeID(cur.ID)
 		if err := sameListed(ctx, q, org, pid, checked); err != nil {
+			return err
+		}
+		if err := q.keepsTasksUnder(ctx, org, pid); err != nil {
 			return err
 		}
 		if _, err := q.LockNodeToDelete(ctx, db.LockNodeToDeleteParams{OrgGrn: org.String(), ID: pid}); err != nil {

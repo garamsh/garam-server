@@ -207,6 +207,14 @@ SELECT id FROM tasks WHERE org_grn = @org_grn AND id > @after ORDER BY id LIMIT 
 -- name: TasksMoved :one
 SELECT moved_at IS NOT NULL FROM task_moving WHERE org_grn = @org_grn;
 
+-- name: HoldTaskWrites :exec
+-- Holds the start of a move off until the transaction of a write ends.
+SELECT pg_advisory_xact_lock_shared(hashtextextended('tasks moving ' || @org_grn::text, 0));
+
+-- name: ShutTaskWrites :exec
+-- Waits for the writes that read that there is no move.
+SELECT pg_advisory_xact_lock(hashtextextended('tasks moving ' || @org_grn::text, 0));
+
 -- name: GetTask :one
 -- One task of a list, which is read at one instant and holds no lock.
 SELECT version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside FROM tasks

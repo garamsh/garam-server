@@ -1080,6 +1080,16 @@ func (q *Queries) HoldTaskOrg(ctx context.Context, orgGrn string) error {
 	return err
 }
 
+const holdTaskWrites = `-- name: HoldTaskWrites :exec
+SELECT pg_advisory_xact_lock_shared(hashtextextended('tasks moving ' || $1::text, 0))
+`
+
+// Holds the start of a move off until the transaction of a write ends.
+func (q *Queries) HoldTaskWrites(ctx context.Context, orgGrn string) error {
+	_, err := q.db.Exec(ctx, holdTaskWrites, orgGrn)
+	return err
+}
+
 const holdsMessageOrigin = `-- name: HoldsMessageOrigin :one
 SELECT (
     $1::text = 'chat' AND EXISTS (
@@ -3063,6 +3073,16 @@ func (q *Queries) ShareTask(ctx context.Context, arg ShareTaskParams) (ShareTask
 		&i.Outside,
 	)
 	return i, err
+}
+
+const shutTaskWrites = `-- name: ShutTaskWrites :exec
+SELECT pg_advisory_xact_lock(hashtextextended('tasks moving ' || $1::text, 0))
+`
+
+// Waits for the writes that read that there is no move.
+func (q *Queries) ShutTaskWrites(ctx context.Context, orgGrn string) error {
+	_, err := q.db.Exec(ctx, shutTaskWrites, orgGrn)
+	return err
 }
 
 const startTasksMove = `-- name: StartTasksMove :exec

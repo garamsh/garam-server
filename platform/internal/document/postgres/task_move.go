@@ -46,10 +46,10 @@ const movedAtOnce = 100
 // stopped and makes nothing twice. A page that does not open gives none
 // and is noted. The tasks open with its last transaction.
 func (s *Store) MoveTasks(ctx context.Context, org grn.GRN, to TaskTaker, may MayRead) error {
-	// Under the lock every write of the organization's pages takes, so
-	// that each write from here on sees the move.
-	if err := s.moving(ctx, org, "start moving tasks", func(t pgx.Tx, _ *queries) error {
-		return to.StartMove(ctx, t, org)
+	// Each write from here on sees the move. Not under the lock of the
+	// organization's pages, which a write that is waited for may want.
+	if err := s.plain(ctx, "start moving tasks", func(q *queries) error {
+		return to.StartMove(ctx, q.t, org)
 	}); err != nil {
 		return err
 	}

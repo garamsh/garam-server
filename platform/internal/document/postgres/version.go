@@ -81,6 +81,9 @@ func (s *Store) keep(ctx context.Context, q *queries, org grn.GRN, cur document.
 			return err
 		}
 	}
+	if err := q.keepsTask(cur, *next); err != nil {
+		return err
+	}
 	rev := unrevised
 	if document.Live(cur.Kind) && next.Body != cur.Body {
 		if w.live == nil {

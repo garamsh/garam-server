@@ -1062,6 +1062,28 @@ func (q *Queries) TaskRead(ctx context.Context, nodeID pgtype.UUID) error {
 	return err
 }
 
+const taskUnder = `-- name: TaskUnder :one
+WITH RECURSIVE sub AS (
+    SELECT r.id FROM cowork_nodes r WHERE r.org_grn = $1 AND r.id = $2
+    UNION ALL
+    SELECT c.id FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.org_grn = $1
+)
+SELECT EXISTS (SELECT 1 FROM sub JOIN cowork_tasks t ON t.node_id = sub.id)::boolean
+`
+
+type TaskUnderParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+// Whether the page or one under it is a task.
+func (q *Queries) TaskUnder(ctx context.Context, arg TaskUnderParams) (bool, error) {
+	row := q.db.QueryRow(ctx, taskUnder, arg.OrgGrn, arg.ID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const unreadTasks = `-- name: UnreadTasks :many
 SELECT u.node_id, n.org_grn FROM cowork_tasks_unread u JOIN cowork_nodes n ON n.id = u.node_id
 WHERE u.node_id > $1::uuid ORDER BY u.node_id LIMIT $2

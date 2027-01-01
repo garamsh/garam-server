@@ -94,6 +94,10 @@ type queries struct {
 	errand *document.ErrandWord
 	// notices says whether notices are events, nil where none are.
 	notices orgservice.Notices
+	// taskMoves says whether tasks are being moved, and tasksMoving
+	// that they are, as Store.tx read it.
+	taskMoves   TaskMoves
+	tasksMoving bool
 }
 
 // onErrand is the errand a row that is written names.

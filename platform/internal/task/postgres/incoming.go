@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"time"
 
@@ -20,7 +21,25 @@ import (
 // StartMove records that the tasks of org are being moved here. From
 // then on [Store.Open] answers [task.ErrMoving].
 func (s *Store) StartMove(ctx context.Context, t pgx.Tx, org grn.GRN) error {
-	return pgxerr.Classify(db.New(t).StartTasksMove(ctx, org.String()), "start moving tasks", nil, nil)
+	q := db.New(t)
+	if err := q.ShutTaskWrites(ctx, org.String()); err != nil {
+		return pgxerr.Classify(err, "start moving tasks", nil, nil)
+	}
+	return pgxerr.Classify(q.StartTasksMove(ctx, org.String()), "start moving tasks", nil, nil)
+}
+
+// TasksMoving reports whether the tasks of org are being moved, which
+// holds until the transaction t ends where they are not.
+func (s *Store) TasksMoving(ctx context.Context, t pgx.Tx, org grn.GRN) (bool, error) {
+	q := db.New(t)
+	if err := q.HoldTaskWrites(ctx, org.String()); err != nil {
+		return false, pgxerr.Classify(err, "read whether tasks are moved", nil, nil)
+	}
+	moved, err := q.TasksMoved(ctx, org.String())
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil && moved != true, pgxerr.Classify(err, "read whether tasks are moved", nil, nil)
 }
 
 // EndMove opens the tasks of org.

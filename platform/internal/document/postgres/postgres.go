@@ -39,6 +39,9 @@ type Store struct {
 	// task's question (Store.OnAnswered).
 	answered Answered
 
+	// taskMoves says whether tasks are being moved (Store.WithTaskMoves).
+	taskMoves TaskMoves
+
 	// notices says whether notices are events (Store.WithNotices).
 	notices orgservice.Notices
 }
@@ -66,7 +69,7 @@ func (s *Store) reads() *queries { return newQueries(db.New(s.pool), s.Reads()) 
 func (s *Store) transact(ctx context.Context, what string, fn func(t pgx.Tx, q *queries) error) error {
 	return s.Transact(ctx, what, func(t pgx.Tx, keys *sealpg.Keys) error {
 		q := newQueries(db.New(t), keys)
-		q.t, q.notices = t, s.notices
+		q.t, q.notices, q.taskMoves = t, s.notices, s.taskMoves
 		return fn(t, q)
 	})
 }

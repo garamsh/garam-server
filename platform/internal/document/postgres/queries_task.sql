@@ -235,3 +235,12 @@ ORDER BY at, id;
 
 -- name: MovingLaters :many
 SELECT user_grn, until FROM cowork_task_laters WHERE node_id = @node_id;
+
+-- name: TaskUnder :one
+-- Whether the page or one under it is a task.
+WITH RECURSIVE sub AS (
+    SELECT r.id FROM cowork_nodes r WHERE r.org_grn = @org_grn AND r.id = @id
+    UNION ALL
+    SELECT c.id FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.org_grn = @org_grn
+)
+SELECT EXISTS (SELECT 1 FROM sub JOIN cowork_tasks t ON t.node_id = sub.id)::boolean;
