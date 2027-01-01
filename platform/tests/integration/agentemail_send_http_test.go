@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	agentemailpg "github.com/garamsh/garam-server/platform/internal/agentemail/postgres"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 const privateSends = "/v1/orgs/acme/bots/private/email/sends"
@@ -304,4 +306,41 @@ func TestAgentEmailHTTP_TheSweepDoesWhatIsDueOfSends(t *testing.T) {
 	assert.Equal(t, "unclear", state(unknown))
 	assert.Equal(t, 2, rows("request"))
 	assert.Equal(t, 6, rows("event"))
+}
+
+func TestAgentEmailHTTP_AnAdministratorTakesABounceOffAndSeesAStop(t *testing.T) {
+	h := newEmailHTTP(t)
+	sends := agentemailpg.NewSends(h.p, keySpace(t, h.p),
+		agentemail.SendLimits{Bot: 100, Org: 100, Deployment: 100}, stopAt, time.Now)
+	h.api.WithEmailSends(&agentemail.Outbound{
+		Sends: sends, Standing: sends, Outbox: outboxmemory.New(), Logger: slog.New(slog.DiscardHandler),
+	})
+	const removal, domains = "/v1/orgs/acme/email-returns/removal", "/v1/orgs/acme/email-domains"
+	h.privateBot("allow", nil)
+	remove := func(who string) (int, map[string]any) {
+		status, _, got := h.do(who, http.MethodPost, removal, map[string]any{"address": "kim@elsewhere.test"})
+		return status, got
+	}
+
+	status, got := remove("bob")
+	assert.Equal(t, http.StatusForbidden, status, got)
+	status, got = remove("bot")
+	assert.Equal(t, http.StatusUnauthorized, status, got)
+	status, got = remove("ada")
+	assert.Equal(t, http.StatusNoContent, status, "one that never came back: %v", got)
+
+	status, _, listed := h.do("ada", http.MethodGet, domains, nil)
+	require.Equal(t, http.StatusOK, status, listed)
+	assert.NotContains(t, listed, "sendingStopped")
+	acme, err := grn.Parse("grn:root/iam/org/acme")
+	require.NoError(t, err)
+	require.NoError(t, sends.Stop(t.Context(), acme))
+	status, _, listed = h.do("ada", http.MethodGet, domains, nil)
+	require.Equal(t, http.StatusOK, status, listed)
+	assert.Equal(t, true, listed["sendingStopped"])
+	for _, who := range []string{"ada", "bot"} {
+		status, _, bot := h.do(who, http.MethodGet, strings.TrimSuffix(privateSends, "/sends"), nil)
+		require.Equal(t, http.StatusOK, status, bot)
+		assert.Equal(t, true, bot["sendingStopped"], who)
+	}
 }

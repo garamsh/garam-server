@@ -76,6 +76,7 @@ var recordedOperations = map[string]recordedOperation{
 	"DELETE /v1/orgs/{org}/connections/{connection}":                                                     {id: "deleteConnection", kind: "connectors"},
 	"PUT /v1/orgs/{org}/connections/{connection}/allow-list":                                             {id: "putConnectionAllowList", kind: "connectors"},
 	"POST /v1/orgs/{org}/email-domains":                                                                  {id: "connectEmailDomain", kind: "organization"},
+	"POST /v1/orgs/{org}/email-returns/removal":                                                          {id: "removeEmailReturn", kind: "organization"},
 	"DELETE /v1/orgs/{org}/email-domains/{domain}":                                                       {id: "removeEmailDomain", kind: "organization"},
 	"PUT /v1/orgs/{org}/bots/{bot}/email":                                                                {id: "setBotEmail", kind: "organization"},
 	"PUT /v1/orgs/{org}/bots/{bot}/email/responsible":                                                    {id: "nameBotEmailResponsible", kind: "organization"},

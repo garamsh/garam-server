@@ -68,7 +68,6 @@ output-options:
     - previewMyLinks
     - readConnectionCall
     - removeBotConnection
-    - removeEmailReturn
     - restartBotRun
     - restoreBotEmail
     - setBotAnswerer

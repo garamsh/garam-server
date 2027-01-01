@@ -17829,6 +17829,9 @@ type StartCoworkUploadJSONRequestBody = CoworkUploadDraft
 // ConnectEmailDomainJSONRequestBody defines body for ConnectEmailDomain for application/json ContentType.
 type ConnectEmailDomainJSONRequestBody = EmailDomainRequest
 
+// RemoveEmailReturnJSONRequestBody defines body for RemoveEmailReturn for application/json ContentType.
+type RemoveEmailReturnJSONRequestBody = EmailReturnRemoval
+
 // CreateGroupJSONRequestBody defines body for CreateGroup for application/json ContentType.
 type CreateGroupJSONRequestBody = GroupCreate
 
@@ -19237,6 +19240,9 @@ type ServerInterface interface {
 	// CheckEmailDomain Look at a domain's records now. Requires `iam:email-domain.manage`.
 	// (POST /v1/orgs/{org}/email-domains/{domain}/check)
 	CheckEmailDomain(w http.ResponseWriter, r *http.Request, org Org, emailDomainId EmailDomainId)
+	// RemoveEmailReturn Write again to an address that came back. Requires `iam:email-domain.manage`.
+	// (POST /v1/orgs/{org}/email-returns/removal)
+	RemoveEmailReturn(w http.ResponseWriter, r *http.Request, org Org)
 	// ListOrgEvents Read what happened in an organization beyond its audit records. Requires the `admin` role.
 	// (GET /v1/orgs/{org}/events)
 	ListOrgEvents(w http.ResponseWriter, r *http.Request, org Org, params ListOrgEventsParams)
@@ -31110,6 +31116,32 @@ func (siw *ServerInterfaceWrapper) CheckEmailDomain(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// RemoveEmailReturn operation middleware
+func (siw *ServerInterfaceWrapper) RemoveEmailReturn(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveEmailReturn(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListOrgEvents operation middleware
 func (siw *ServerInterfaceWrapper) ListOrgEvents(w http.ResponseWriter, r *http.Request) {
 
@@ -41196,6 +41228,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/email-domains/{domain}", wrapper.RemoveEmailDomain)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/email-domains/{domain}", wrapper.GetEmailDomain)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/email-domains/{domain}/check", wrapper.CheckEmailDomain)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/email-returns/removal", wrapper.RemoveEmailReturn)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/email", wrapper.GetBotEmail)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/email", wrapper.SetBotEmail)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/email/responsible", wrapper.NameBotEmailResponsible)
