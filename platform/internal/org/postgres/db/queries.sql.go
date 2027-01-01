@@ -677,7 +677,11 @@ func (q *Queries) ExportMembers(ctx context.Context, arg ExportMembersParams) ([
 const exportOrg = `-- name: ExportOrg :one
 SELECT json_strip_nulls(json_build_object('id', grn, 'name', name, 'createdAt', created_at, 'updatedAt', updated_at,
     'ordersPerMonth', orders_per_month, 'ordersPerPersonDay', orders_per_person_day, 'botHoursPerMonth', bot_hours_per_month,
-    'documentsDefaultRole', cowork_default_role, 'errands', errands, 'botInternet', bot_internet, 'botHosts', bot_hosts)) AS value
+    'documentsDefaultRole', cowork_default_role, 'errands', errands, 'botInternet', bot_internet, 'botHosts', bot_hosts,
+    'botWorkStopped', bot_work_stopped, 'botWorkChangedBy', bot_work_changed_by, 'botWorkChangedAt', bot_work_changed_at,
+    'botWork', (SELECT json_agg(json_strip_nulls(json_build_object('bot', s.bot_grn, 'on', s.switched_on,
+            'changedBy', s.changed_by, 'changedAt', s.changed_at)) ORDER BY s.bot_grn)
+        FROM bot_work_settings s WHERE s.org_grn = $1))) AS value
 FROM orgs WHERE grn = $1
 `
 
@@ -775,7 +779,7 @@ func (q *Queries) GetInvitation(ctx context.Context, tokenHash string) (Invitati
 }
 
 const getOrg = `-- name: GetOrg :one
-SELECT grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month, cowork_default_role, errands, bot_internet, bot_hosts FROM orgs WHERE grn = $1
+SELECT grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month, cowork_default_role, errands, bot_internet, bot_hosts, bot_work_stopped, bot_work_changed_at, bot_work_changed_by FROM orgs WHERE grn = $1
 `
 
 func (q *Queries) GetOrg(ctx context.Context, grn string) (Org, error) {
@@ -793,6 +797,9 @@ func (q *Queries) GetOrg(ctx context.Context, grn string) (Org, error) {
 		&i.Errands,
 		&i.BotInternet,
 		&i.BotHosts,
+		&i.BotWorkStopped,
+		&i.BotWorkChangedAt,
+		&i.BotWorkChangedBy,
 	)
 	return i, err
 }
@@ -1107,7 +1114,7 @@ func (q *Queries) LiftGroupsBeneath(ctx context.Context, arg LiftGroupsBeneathPa
 }
 
 const listActiveOrgsByMember = `-- name: ListActiveOrgsByMember :many
-SELECT o.grn, o.name, o.created_at, o.updated_at, o.orders_per_month, o.orders_per_person_day, o.bot_hours_per_month, o.cowork_default_role, o.errands, o.bot_internet, o.bot_hosts FROM orgs o
+SELECT o.grn, o.name, o.created_at, o.updated_at, o.orders_per_month, o.orders_per_person_day, o.bot_hours_per_month, o.cowork_default_role, o.errands, o.bot_internet, o.bot_hosts, o.bot_work_stopped, o.bot_work_changed_at, o.bot_work_changed_by FROM orgs o
 JOIN org_members m ON m.org_grn = o.grn
 WHERE m.user_grn = $1 AND m.suspended_at IS NULL
 ORDER BY o.grn
@@ -1134,6 +1141,9 @@ func (q *Queries) ListActiveOrgsByMember(ctx context.Context, userGrn string) ([
 			&i.Errands,
 			&i.BotInternet,
 			&i.BotHosts,
+			&i.BotWorkStopped,
+			&i.BotWorkChangedAt,
+			&i.BotWorkChangedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -1538,7 +1548,7 @@ func (q *Queries) ListOrgMembers(ctx context.Context, orgGrn string) ([]OrgMembe
 }
 
 const listOrgs = `-- name: ListOrgs :many
-SELECT grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month, cowork_default_role, errands, bot_internet, bot_hosts FROM orgs
+SELECT grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month, cowork_default_role, errands, bot_internet, bot_hosts, bot_work_stopped, bot_work_changed_at, bot_work_changed_by FROM orgs
 WHERE grn > $1
 ORDER BY grn
 LIMIT $2
@@ -1570,6 +1580,9 @@ func (q *Queries) ListOrgs(ctx context.Context, arg ListOrgsParams) ([]Org, erro
 			&i.Errands,
 			&i.BotInternet,
 			&i.BotHosts,
+			&i.BotWorkStopped,
+			&i.BotWorkChangedAt,
+			&i.BotWorkChangedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -1582,7 +1595,7 @@ func (q *Queries) ListOrgs(ctx context.Context, arg ListOrgsParams) ([]Org, erro
 }
 
 const listOrgsByMember = `-- name: ListOrgsByMember :many
-SELECT o.grn, o.name, o.created_at, o.updated_at, o.orders_per_month, o.orders_per_person_day, o.bot_hours_per_month, o.cowork_default_role, o.errands, o.bot_internet, o.bot_hosts FROM orgs o
+SELECT o.grn, o.name, o.created_at, o.updated_at, o.orders_per_month, o.orders_per_person_day, o.bot_hours_per_month, o.cowork_default_role, o.errands, o.bot_internet, o.bot_hosts, o.bot_work_stopped, o.bot_work_changed_at, o.bot_work_changed_by FROM orgs o
 JOIN org_members m ON m.org_grn = o.grn
 WHERE m.user_grn = $1 AND o.grn > $2
 ORDER BY o.grn
@@ -1616,6 +1629,9 @@ func (q *Queries) ListOrgsByMember(ctx context.Context, arg ListOrgsByMemberPara
 			&i.Errands,
 			&i.BotInternet,
 			&i.BotHosts,
+			&i.BotWorkStopped,
+			&i.BotWorkChangedAt,
+			&i.BotWorkChangedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -2457,7 +2473,7 @@ UPDATE orgs SET
     bot_hosts  = coalesce($5::text[], bot_hosts),
     updated_at = $6
 WHERE grn = $7
-RETURNING grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month, cowork_default_role, errands, bot_internet, bot_hosts
+RETURNING grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month, cowork_default_role, errands, bot_internet, bot_hosts, bot_work_stopped, bot_work_changed_at, bot_work_changed_by
 `
 
 type UpdateOrgParams struct {
@@ -2493,6 +2509,9 @@ func (q *Queries) UpdateOrg(ctx context.Context, arg UpdateOrgParams) (Org, erro
 		&i.Errands,
 		&i.BotInternet,
 		&i.BotHosts,
+		&i.BotWorkStopped,
+		&i.BotWorkChangedAt,
+		&i.BotWorkChangedBy,
 	)
 	return i, err
 }

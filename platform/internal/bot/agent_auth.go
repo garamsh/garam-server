@@ -34,6 +34,16 @@ func checkClusterAuth(g grn.GRN, object json.RawMessage) error {
 	if strings.HasPrefix(g.Organization, personalOwnerPrefix) {
 		return nil
 	}
+	if !OnSubscription(object) {
+		return nil
+	}
+	return ErrClusterSubscription
+}
+
+// OnSubscription reports whether object is a Bot that reaches its model
+// by a person's subscription. One written before the API refused it on
+// a cluster still does.
+func OnSubscription(object json.RawMessage) bool {
 	var bot struct {
 		Kind string `json:"kind"`
 		Spec struct {
@@ -42,10 +52,7 @@ func checkClusterAuth(g grn.GRN, object json.RawMessage) error {
 			} `json:"agent"`
 		} `json:"spec"`
 	}
-	if json.Unmarshal(object, &bot) != nil || bot.Kind != BotKind || bot.Spec.Agent.Auth != agentAuthSubscription {
-		return nil
-	}
-	return ErrClusterSubscription
+	return json.Unmarshal(object, &bot) == nil && bot.Kind == BotKind && bot.Spec.Agent.Auth == agentAuthSubscription
 }
 
 // IsNewDeclaration reports whether a write under id on g makes a

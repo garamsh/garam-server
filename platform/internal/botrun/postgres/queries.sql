@@ -150,3 +150,25 @@ INSERT INTO bot_runs (org_grn, bot_grn, kind, instance_grn, turn_id)
 SELECT p.org_grn, p.grn, @kind, p.instance_grn, @turn_id::uuid
 FROM placed_bots p WHERE p.org_grn = @org_grn AND p.grn = @bot_grn AND p.id = grn_id(@bot_grn)
 RETURNING id;
+
+-- name: StopTurnsByThemselves :exec
+-- Writes the stop on the turn of each run StopRunsByThemselves would
+-- tell, which is where the process hears of it. It goes first, so that
+-- a turn is locked before its run, as every other stop locks them.
+UPDATE bot_chat_turns SET stopped_at = now()
+WHERE id IN (SELECT r.turn_id FROM bot_runs r
+    WHERE r.org_grn = @org_grn AND (sqlc.narg('bot_grn')::text IS NULL OR r.bot_grn = sqlc.narg('bot_grn')::text)
+      AND r.kind NOT IN ('chat', 'owner') AND r.ended_at IS NULL AND r.stop_at IS NULL)
+  AND stopped_at IS NULL AND completed_at IS NULL;
+
+-- name: StopRunsByThemselves :exec
+-- Tells the runs of clusters' bots that nobody's turn began to stop: of
+-- one bot, or with none of every bot of the organization.
+UPDATE bot_runs SET stop_at = now()
+WHERE org_grn = @org_grn AND (sqlc.narg('bot_grn')::text IS NULL OR bot_grn = sqlc.narg('bot_grn')::text)
+  AND kind NOT IN ('chat', 'owner') AND ended_at IS NULL AND stop_at IS NULL;
+
+-- name: CountRunsByThemselves :one
+SELECT count(*) FROM bot_runs
+WHERE org_grn = @org_grn AND (sqlc.narg('bot_grn')::text IS NULL OR bot_grn = sqlc.narg('bot_grn')::text)
+  AND kind NOT IN ('chat', 'owner') AND ended_at IS NULL AND stop_at IS NULL;

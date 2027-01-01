@@ -367,3 +367,9 @@ SELECT person_grn FROM bot_answerers WHERE org_grn = $1 AND bot_grn = $2;
 -- name: SetAnswerer :exec
 INSERT INTO bot_answerers (org_grn, bot_grn, person_grn) VALUES ($1, $2, $3)
 ON CONFLICT (org_grn, bot_grn) DO UPDATE SET person_grn = excluded.person_grn;
+
+-- name: DeclarationOfBot :one
+-- The live declaration of a cluster's bot, by the bot's own name.
+SELECT d.* FROM placed_bots p
+JOIN bot_declarations d ON d.instance_grn = p.instance_grn AND d.id = p.id
+WHERE p.org_grn = @org_grn AND p.grn = @bot_grn AND NOT d.tombstoned;
