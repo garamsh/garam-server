@@ -11,6 +11,7 @@ mod audit_cases;
 mod caller_tokens;
 mod change_cases;
 mod check_cases;
+mod guardrail_cases;
 mod listening;
 mod lock_cases;
 mod permission_cases;

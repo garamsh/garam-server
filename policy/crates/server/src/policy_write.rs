@@ -8,7 +8,7 @@ use std::str::FromStr;
 use cedar_policy::{EntityId, EntityTypeName, EntityUid};
 use decision::{
     Cause, Engine, EntityRef, EntitySource, Error, OnePass, OrgGrn, OrgPolicies, PolicySource,
-    Role, RoleScope, entity_uid,
+    Role, RoleScope, entity_uid, may_be_on, on_everybody,
 };
 use entity::{EntityStore, Held};
 use grant::{
@@ -382,6 +382,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
                 (&request.policy, &roles),
             )
             .await?;
+        self.loosening(&deciding, &existing).await?;
         let body = self.body_of(
             &deciding.org,
             wanted,
@@ -451,6 +452,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
         let right = self
             .changing(&mut deciding, &existing, Step::RollBack)
             .await?;
+        self.loosening(&deciding, &existing).await?;
         let write = deciding.write;
         match right {
             Some(right) => {
@@ -516,6 +518,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
         let existing = self.lookup(&mut deciding, &request.policy).await?;
         self.changing(&mut deciding, &existing, Step::Deactivate)
             .await?;
+        self.loosening(&deciding, &existing).await?;
         deciding.write.deactivate(&request.policy).await?;
         Ok(proto::DeactivatePolicyResponse {})
     }
@@ -541,8 +544,74 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
         deciding.is_its_link(&existing).await?;
         self.changing(&mut deciding, &existing, Step::Remove)
             .await?;
+        self.loosening(&deciding, &existing).await?;
         deciding.write.delete(&request.policy).await?;
         Ok(proto::DeletePolicyResponse {})
+    }
+
+    /// A guardrail that stands is loosened, or may be, by whom it is not
+    /// certain to leave alone: where one of the parties may be under
+    /// it, each of them holds the Owner's evidence (ADR-0473 decision
+    /// 5). One on everybody asks nothing more.
+    async fn loosening(
+        &self,
+        deciding: &Deciding<'_>,
+        existing: &Summary,
+    ) -> Result<(), ServiceError> {
+        let Deciding { principal, org, .. } = deciding;
+        let (Some(parties), Some(grounds)) = (&deciding.parties, &deciding.grounds) else {
+            return Ok(());
+        };
+        if existing.kind != BodyKind::Guardrail {
+            return Ok(());
+        }
+        let active = grounds
+            .policies
+            .active(org)
+            .await
+            .map_err(Error::PolicyRead)?;
+        let Some(guardrail) = active.guardrails.iter().find(|guardrail| {
+            let id: &str = guardrail.id().as_ref();
+            id == existing.grn
+        }) else {
+            return Ok(());
+        };
+        if on_everybody(guardrail, org)? {
+            return Ok(());
+        }
+        let on = entity_uid(EntityRef {
+            entity_type: "Iam::Org",
+            id: org.as_str(),
+        })
+        .map_err(Error::Evaluation)?;
+        let mut may = false;
+        for (_, party) in parties.asked() {
+            let party = entity_uid(party).map_err(Error::Evaluation)?;
+            let slice = grounds
+                .entities
+                .slice(&party, &on)
+                .await
+                .map_err(Error::EntityRead)?;
+            may = may || may_be_on(guardrail, &party, &slice.entities)?;
+        }
+        if !may {
+            return Ok(());
+        }
+        let action = evidence_of(Role::Owner);
+        let roles_only = OnePass::new(RolesOnly(&grounds.policies));
+        let without = self
+            .denied(
+                Some(principal),
+                org,
+                parties,
+                action,
+                (&roles_only, &grounds.entities),
+            )
+            .await?;
+        match without {
+            None => Ok(()),
+            Some(writer) => Err(ServiceError::WriterDenied { writer, action }),
+        }
     }
 
     /// Settles whether the write may take `step` on a stored policy,
