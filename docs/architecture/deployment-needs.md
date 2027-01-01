@@ -1187,12 +1187,17 @@ set, which the chart does from `api.botEmail.receive`:
   whole announcements and not raw messages, so that their signature can
   be checked.
 - **A resolver** that answers TXT records of any domain, for DKIM.
+- **Memory.** Four emails are read at once, and one of the largest can
+  take about 400 MiB. Give a replica 2 GiB above what it uses without
+  email.
 - Attachments are kept in the Cowork file store. Without one, an email
   keeps its text and says its attachments were not kept.
 - `GARAM_EMAIL_IN_ADDRESS_HOURLY`, `GARAM_EMAIL_IN_ORG_HOURLY` and
   `GARAM_EMAIL_STORAGE_PERCENT` move the bounds: 200, 1000 and 20.
-- **Alarms** on the age of the oldest message in the queue and on
-  `garam_email_set_aside_total`.
+- **Alarms** on the age of the oldest message in the queue, on
+  `garam_email_set_aside_total` and on
+  `garam_email_unfit_announcements_total`, which counts announcements
+  that do not fit the topic, bucket or prefix that are set.
 
 **Decided, not built.** For connecting domains and for sending, `serve
 api` will need:

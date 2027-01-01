@@ -95,6 +95,7 @@ export const coworkEn = {
   "cowork.comment.reply": "Reply",
   "cowork.comment.send": "Send",
   "cowork.comment.count": "Comments: {n}",
+  "cowork.comment.countOne": "Comment: {n}",
   "cowork.comment.all": "All comments",
   "cowork.comment.none": "No comments yet.",
   "cowork.comment.unread": "The comments could not be read.",

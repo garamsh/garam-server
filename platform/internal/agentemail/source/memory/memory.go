@@ -53,6 +53,7 @@ func (s *Source) Take(context.Context) (source.Taken, error) {
 			continue
 		}
 		e.until = now.Add(Hidden)
+		e.taken.Tries++
 		return e.taken, nil
 	}
 	return source.Taken{}, source.ErrNone
@@ -70,6 +71,16 @@ func (s *Source) Open(_ context.Context, t source.Taken) (io.ReadCloser, error) 
 		return nil, source.ErrTooLarge
 	}
 	return io.NopCloser(bytes.NewReader(s.emails[i].raw)), nil
+}
+
+// Later implements source.Source.
+func (s *Source) Later(_ context.Context, t source.Taken, after time.Duration) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if i := s.find(t.ID); i >= 0 {
+		s.emails[i].until = s.now().Add(after)
+	}
+	return nil
 }
 
 // Done implements source.Source.

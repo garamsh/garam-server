@@ -71,6 +71,7 @@ import { BotLookSetting } from "./_components/bot-look-setting";
 import { BotModelUsageCard } from "./_components/bot-model-usage-card";
 import { OverviewRow } from "./_components/overview-row";
 import { BotMenu } from "./_components/bot-menu";
+import { BotPartsMissing } from "./_components/bot-parts-missing";
 import { BotPlugins } from "./_components/bot-plugins";
 import { BotPorts } from "./_components/bot-ports";
 import { BotScreen } from "./_components/bot-screen";
@@ -513,43 +514,46 @@ export default async function AgentPage({ params }: Params) {
           </>
         }
         summary={
-          reported
-            ? reportedUnwell && (
-                <BotStatusCard
-                  presence={presence}
-                  agent={reported}
-                  holder={holder ?? null}
-                  placeHref={placeHref}
-                  t={t}
-                />
-              )
-            : state &&
-              (state.tone !== "ok" || noRoute) && (
-                <section
-                  aria-label={t("agentPage.status.label")}
-                  className="flex flex-col gap-1 rounded-xl border bg-card p-4"
-                >
-                  {state.sentence && <p>{state.sentence}</p>}
-                  {state.clusterMessage && (
-                    <details>
-                      <summary className="cursor-pointer rounded-md text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
-                        {t("agentPage.clusterMessage")}
-                      </summary>
-                      <p className="mt-1 wrap-anywhere whitespace-pre-wrap">
-                        {state.clusterMessage}
+          <>
+            <BotPartsMissing org={org} bot={agent} />
+            {reported
+              ? reportedUnwell && (
+                  <BotStatusCard
+                    presence={presence}
+                    agent={reported}
+                    holder={holder ?? null}
+                    placeHref={placeHref}
+                    t={t}
+                  />
+                )
+              : state &&
+                (state.tone !== "ok" || noRoute) && (
+                  <section
+                    aria-label={t("agentPage.status.label")}
+                    className="flex flex-col gap-1 rounded-xl border bg-card p-4"
+                  >
+                    {state.sentence && <p>{state.sentence}</p>}
+                    {state.clusterMessage && (
+                      <details>
+                        <summary className="cursor-pointer rounded-md text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+                          {t("agentPage.clusterMessage")}
+                        </summary>
+                        <p className="mt-1 wrap-anywhere whitespace-pre-wrap">
+                          {state.clusterMessage}
+                        </p>
+                      </details>
+                    )}
+                    {noRoute && (
+                      <p className="text-muted-foreground">
+                        {t("agentPage.noModelRoute", {
+                          harness: noRoute,
+                          place: declared!.instanceName,
+                        })}
                       </p>
-                    </details>
-                  )}
-                  {noRoute && (
-                    <p className="text-muted-foreground">
-                      {t("agentPage.noModelRoute", {
-                        harness: noRoute,
-                        place: declared!.instanceName,
-                      })}
-                    </p>
-                  )}
-                </section>
-              )
+                    )}
+                  </section>
+                )}
+          </>
         }
         tabs={tabs}
       />

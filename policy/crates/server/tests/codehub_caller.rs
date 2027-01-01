@@ -81,16 +81,24 @@ async fn link(store: &PolicyStore, engine: &Engine, role: Role, who: Named, grn:
     )
     .unwrap();
     store
+        .begin(&org)
+        .await
+        .unwrap()
         .create(NewPolicy {
             grn,
-            org: &org,
             name: "seeded",
             body,
             created_by: "test",
         })
         .await
         .unwrap();
-    store.activate(&org, grn).await.unwrap();
+    store
+        .begin(&org)
+        .await
+        .unwrap()
+        .activate(grn)
+        .await
+        .unwrap();
 }
 
 /// Lee and the bot are members, ada an administrator and owen the
@@ -384,16 +392,24 @@ async fn a_guardrail_on_the_path_denies_the_directory_and_nothing_else(pool: PgP
     let grn = "grn:acme/iam/policy/frozen-src";
     let body = Body::guardrail(&engine, &org, GUARDRAIL).unwrap();
     store
+        .begin(&org)
+        .await
+        .unwrap()
         .create(NewPolicy {
             grn,
-            org: &org,
             name: "frozen-src",
             body,
             created_by: "test",
         })
         .await
         .unwrap();
-    store.activate(&org, grn).await.unwrap();
+    store
+        .begin(&org)
+        .await
+        .unwrap()
+        .activate(grn)
+        .await
+        .unwrap();
 
     assert!(!allowed(&service, &at(Some("src/a"))).await);
     assert!(!allowed(&service, &at(Some("src"))).await);
@@ -445,16 +461,24 @@ async fn an_owners_permit_on_a_path_lets_a_member_write_there_only(pool: PgPool)
     let grn = "grn:acme/iam/policy/docs-writers";
     let body = Body::permit(&engine, &right, DOCS_PERMIT).unwrap();
     store
+        .begin(&org)
+        .await
+        .unwrap()
         .create(NewPolicy {
             grn,
-            org: &org,
             name: "docs-writers",
             body,
             created_by: OWNER.1,
         })
         .await
         .unwrap();
-    store.activate_permit(&org, grn, &right).await.unwrap();
+    store
+        .begin(&org)
+        .await
+        .unwrap()
+        .activate_permit(grn, &right)
+        .await
+        .unwrap();
 
     assert!(allowed(&service, &at(Some("docs/a"))).await);
     assert!(!allowed(&service, &at(Some("src/a"))).await);

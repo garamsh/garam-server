@@ -87,9 +87,18 @@ a time by the database.
 - `Source` gives an email as it came, with the addresses it was
   delivered to, when, and what the service judged. The first adapter
   reads a queue and a bucket of Amazon SES. Nothing else names a service.
-- **It is filed by who had the address when it arrived.** One at a time
-  in each `serve api`, it is read within bounds, sealed and stored in one
-  transaction with its Inbox rows, and then deleted at the source.
+- **It is filed by who had the address when it arrived.** Whether that
+  address's email was on is read as garam takes it. Each `serve api`
+  takes four at once, of which one organization's are half at the most.
+  Each is read within bounds, sealed and stored in one transaction with
+  its Inbox rows, and then deleted at the source.
+- One that is not finished is hidden at the source for five minutes,
+  twice as long each time after and six hours at the most; one past a
+  bound of the hour for an hour; and one set aside for six hours, so that
+  a retry is taken within that. An announcement that does not fit what is
+  set stays in the queue and is counted.
+- One that comes while the domain is `stopped` is held: it is in no
+  thread and no Inbox. A domain in doubt receives as usual.
 - **The sender is known only by a signature garam verified itself**, of
   the From's domain or the organizational domain above it, over From and
   the whole text. Neither the servers a domain names nor the mail
@@ -97,7 +106,14 @@ a time by the database.
 - An email joins a thread by an ID garam or the service gave, and by a
   known sender who took part in it.
 - What comes has a limit by the hour for an address and an organization,
-  and a share of the organization's storage.
+  counted by when garam worked on it, whether it was kept or not. Its
+  attachments and texts take a share of the organization's storage; past
+  it no attachment is kept and a text is cut to 64 KiB.
+- Spam keeps no attachment and has no Inbox row. Where the service's
+  virus check did not answer, that is kept apart, and what such an email
+  holds beside its text goes to no bot.
+- Not built: releasing or deleting what is held, and deleting spam after
+  30 days.
 
 ### Keeping
 

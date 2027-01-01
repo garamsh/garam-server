@@ -1,3 +1,6 @@
+-- Going down drops the list of objects to delete: the attachments stay
+-- in the store under email/, which `garam cowork sweep` does not look at,
+-- and are deleted by hand.
 SET LOCAL lock_timeout = '5s';
 
 DROP INDEX inbox_rows_of_email;

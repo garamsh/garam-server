@@ -572,3 +572,10 @@ together before a deployment turns email on, and 6 and 7 each by itself.
   decision 5). `email_settings` holds whether email is on and its value.
   What those decisions say happens as that person changes or leaves is
   unchanged.
+- 2027-01-01 — decision 8 says an email that came while its domain was
+  not `connected` is `held`. garam's ADR-0482 decision 3 holds it only
+  once the domain is `stopped`, and a domain that is `doubted` receives
+  as usual. It also says each `serve api` takes one email at a time: one
+  sender's slow name servers would then hold up every organization, so it
+  takes four, one organization's at most two, which keeps what the
+  decision was for, a bound on memory.

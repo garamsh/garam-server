@@ -263,6 +263,9 @@ api:
     providers: providers.json
     key: connection-kek.hex
     clientSecrets: []
+    # How many calls a minute one bot makes of one connection whose
+    # service garam calls (ADR-0477); empty takes 120.
+    callsPerMinute: ""
   # Where Cowork files are kept (ADR-0385): an S3-compatible store,
   # addressed by path. Set endpoint, region, bucket, prefix and
   # credentials.secretName, or none of them; with none no new file is

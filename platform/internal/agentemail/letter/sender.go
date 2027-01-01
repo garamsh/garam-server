@@ -32,7 +32,8 @@ type Signed struct {
 // the TXT records at a name.
 func Sender(raw []byte, l Letter, own []string, lookup func(string) ([]string, error)) Signed {
 	var out Signed
-	if l.fields["from"] != 1 || len(l.From) != 1 {
+	if l.partial || l.fields["from"] != 1 || len(l.From) != 1 ||
+		slices.ContainsFunc(once, func(name string) bool { return l.fields[name] > 1 }) {
 		return out
 	}
 	from := strings.ToLower(l.From[0].Address)
@@ -48,11 +49,26 @@ func Sender(raw []byte, l Letter, own []string, lookup func(string) ([]string, e
 	if err != nil {
 		organizational = domain
 	}
+	aligned := func(d string) bool {
+		d = strings.TrimSuffix(strings.ToLower(d), ".")
+		return d == domain || d == organizational
+	}
+	// A signature of another domain can make nobody known, so its key is
+	// not asked for: whoever writes an email chooses how slowly the name
+	// servers of their own domains answer.
+	keys := func(name string) ([]string, error) {
+		_, d, found := strings.Cut(name, "._domainkey.")
+		if !found || !aligned(d) {
+			return nil, nil
+		}
+		records, err := lookup(name)
+		return slices.DeleteFunc(records, testing), err
+	}
 	// Too many signatures leave the ones that were checked.
 	all, _ := dkim.VerifyWithOptions(bytes.NewReader(raw),
-		&dkim.VerifyOptions{LookupTXT: lookup, MaxVerifications: maxSignatures})
+		&dkim.VerifyOptions{LookupTXT: keys, MaxVerifications: maxSignatures})
 	for _, v := range all {
-		if d := strings.ToLower(v.Domain); d != domain && d != organizational {
+		if !aligned(v.Domain) {
 			continue
 		}
 		if v.Err != nil {
@@ -78,4 +94,21 @@ func Sender(raw []byte, l Letter, own []string, lookup func(string) ([]string, e
 	}
 	out.Later = out.Later && !out.Known
 	return out
+}
+
+// testing says whether a key's record marks its domain as only trying out
+// DKIM (RFC 6376 section 3.6.1), whose signatures count as none.
+func testing(record string) bool {
+	for tag := range strings.SplitSeq(record, ";") {
+		name, value, _ := strings.Cut(tag, "=")
+		if strings.TrimSpace(name) != "t" {
+			continue
+		}
+		for flag := range strings.SplitSeq(value, ":") {
+			if strings.TrimSpace(flag) == "y" {
+				return true
+			}
+		}
+	}
+	return false
 }

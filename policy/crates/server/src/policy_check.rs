@@ -41,7 +41,7 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
             Ok(proto::PolicyKind::Guardrail) => {
                 let action = "iam:policy.create";
                 if !self
-                    .allowed(None, &org, writer, action, &self.policies)
+                    .allowed(None, &org, writer, action, (&self.policies, &self.entities))
                     .await?
                 {
                     return Err(ServiceError::WriterDenied {

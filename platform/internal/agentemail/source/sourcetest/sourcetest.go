@@ -21,6 +21,8 @@ type Harness struct {
 	Deliver func(source.Taken, []byte)
 	// Elapse passes the time a taken email stays hidden.
 	Elapse func()
+	// Pass passes d.
+	Pass func(d time.Duration)
 }
 
 // Run holds the source that each call of fresh answers to the contract.
@@ -49,7 +51,7 @@ func Run(t *testing.T, fresh func(t *testing.T) Harness) {
 		require.NoError(t, err)
 
 		want := email("one")
-		want.Size, want.Receipt = int64(len(raw)), got.Receipt
+		want.Size, want.Receipt, want.Tries = int64(len(raw)), got.Receipt, 1
 		assert.True(t, want.ReceivedAt.Equal(got.ReceivedAt))
 		want.ReceivedAt = got.ReceivedAt
 		assert.Equal(t, want, got)
@@ -74,6 +76,23 @@ func Run(t *testing.T, fresh func(t *testing.T) Harness) {
 
 		require.NoError(t, err)
 		assert.Equal(t, "one", again.ID)
+	})
+
+	t.Run("one put off comes again after that time, and says how often it was taken", func(t *testing.T) {
+		h := fresh(t)
+		h.Deliver(email("one"), raw)
+		first, err := h.Source.Take(ctx)
+		require.NoError(t, err)
+
+		require.NoError(t, h.Source.Later(ctx, first, 3*time.Hour))
+
+		h.Pass(3*time.Hour - time.Second)
+		_, err = h.Source.Take(ctx)
+		require.ErrorIs(t, err, source.ErrNone)
+		h.Pass(time.Second)
+		again, err := h.Source.Take(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, 2, again.Tries)
 	})
 
 	t.Run("one that is done is gone, and its text with it", func(t *testing.T) {

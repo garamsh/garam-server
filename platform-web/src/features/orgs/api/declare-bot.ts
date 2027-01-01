@@ -20,10 +20,13 @@ import { withTaskTool } from "./task-tool";
 export type DeclareBotState =
   | { status: "idle" }
   | { status: "invalid" }
+  | { status: "nameTaken" }
   | { status: "noModelRoute" }
   | { status: "error"; message: string }
   | {
       status: "declared";
+      /** The bot's identifier: the declaration's. */
+      id: string;
       name: string;
       installation: string;
       instance: string;
@@ -42,6 +45,7 @@ const Schema = z.object({
   namespace: z.string().trim().max(63).regex(LABEL),
   name: z.string().trim().max(63).regex(LABEL),
   role: z.string().trim().min(1).max(256),
+  instructions: z.string().trim().max(65536),
   // Interface 1 lists no engine names, and garam's default may be one
   // this build does not know.
   harness: z.string().max(63).regex(LABEL),
@@ -72,6 +76,7 @@ export async function declareBot(
     namespace: formData.get("namespace"),
     name: formData.get("name"),
     role: formData.get("role"),
+    instructions: formData.get("instructions") ?? "",
     harness: formData.get("harness"),
     model: formData.get("model") ?? "",
     accounts: formData
@@ -81,14 +86,14 @@ export async function declareBot(
   });
   if (!parsed.success) return { status: "invalid" };
   const { org, installation, instance, namespace, name, role } = parsed.data;
-  const { harness, model, accounts } = parsed.data;
+  const { harness, model, accounts, instructions } = parsed.data;
   const served = await connectorServesHub(org, installation, instance);
   const object = {
     apiVersion: "bot.garam.sh/v1alpha1",
     kind: "Bot",
     metadata: { namespace, name },
     spec: {
-      persona: { role },
+      persona: { role, ...(instructions === "" ? {} : { instructions }) },
       agent: {
         harness,
         ...(model === "" ? {} : { model }),
@@ -107,10 +112,11 @@ export async function declareBot(
       ],
     },
   };
+  let id: string;
   try {
-    await garamFetchAuthenticated(
+    ({ id } = await garamFetchAuthenticated(
       `/orgs/${orgPath(org)}/installations/${orgPath(installation)}/instances/${orgPath(instance)}/declarations`,
-      z.unknown(),
+      z.object({ id: z.string() }),
       {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -118,7 +124,7 @@ export async function declareBot(
           object,
         } satisfies components["schemas"]["DeclarationWrite"]),
       },
-    );
+    ));
   } catch (error) {
     if (
       error instanceof GaramApiError &&
@@ -126,9 +132,18 @@ export async function declareBot(
     ) {
       return { status: "noModelRoute" };
     }
+    // garam's one conflict with no reason of its own here: another live
+    // bot of this place holds the name in this namespace.
+    if (
+      error instanceof GaramApiError &&
+      error.status === 409 &&
+      error.reason === undefined
+    ) {
+      return { status: "nameTaken" };
+    }
     return botRefusal(error);
   }
   // The clusters' list counts each cluster's bots.
   revalidatePath(`/console/orgs/${org}/connectors`, "layout");
-  return { status: "declared", name, installation, instance };
+  return { status: "declared", id, name, installation, instance };
 }

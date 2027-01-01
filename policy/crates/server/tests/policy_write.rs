@@ -11,6 +11,7 @@ mod caller_tokens;
 mod change_cases;
 mod check_cases;
 mod listening;
+mod lock_cases;
 mod permission_cases;
 mod reason_cases;
 mod reserved_cases;
@@ -137,16 +138,24 @@ async fn link(store: &PolicyStore, engine: &Engine, role: Role, who: Named, grn:
     )
     .unwrap();
     store
+        .begin(&org)
+        .await
+        .unwrap()
         .create(NewPolicy {
             grn,
-            org: &org,
             name: "seeded",
             body,
             created_by: "test",
         })
         .await
         .unwrap();
-    store.activate(&org, grn).await.unwrap();
+    store
+        .begin(&org)
+        .await
+        .unwrap()
+        .activate(grn)
+        .await
+        .unwrap();
 }
 
 /// Acme: lee, kim and the bot are members, ada an administrator, owen

@@ -96,18 +96,25 @@ func (w *takeWorld) take() {
 	require.NoError(w.t, w.taker.TakeOne(context.Background()))
 }
 
-// waiting says whether the source still has an email, once it shows it
-// again.
+// sealedSize is what the sealed texts of the emails take.
+func (w *takeWorld) sealedSize() int {
+	w.t.Helper()
+	return countRows(w.t, w.pool, `SELECT coalesce(sum(octet_length(content_sealed)), 0) FROM emails`)
+}
+
+// waiting says whether the source still has an email, however long it is
+// hidden, and has it shown again at once.
 func (w *takeWorld) waiting() bool {
 	w.t.Helper()
-	w.clock = w.clock.Add(sourcememory.Hidden)
+	now := w.clock
+	w.clock = now.Add(24 * time.Hour)
 	taken, err := w.source.Take(context.Background())
+	w.clock = now
 	if err != nil {
 		require.ErrorIs(w.t, err, source.ErrNone)
 		return false
 	}
-	require.NotEmpty(w.t, taken.ID)
-	w.clock = w.clock.Add(sourcememory.Hidden)
+	require.NoError(w.t, w.source.Later(context.Background(), taken, 0))
 	return true
 }
 
@@ -142,9 +149,9 @@ func TestAgentEmailTake_KeepsAnEmailSealedWithARowForTheBotAndWhoIsResponsible(t
 	require.Len(t, stored, 1)
 	assert.True(t, strings.HasPrefix(stored[0], "email/"), "Cowork's sweep leaves the name alone")
 	assert.Zero(t, w.count(`email_object_deletions`), "a written email's pieces are not to be deleted")
-	taken, err := w.inbox.AttachmentBytes(t.Context(), w.a)
+	taken, err := w.inbox.Bytes(t.Context(), w.a)
 	require.NoError(t, err)
-	assert.EqualValues(t, len("the plans in plain words"), taken)
+	assert.EqualValues(t, len("the plans in plain words")+w.sealedSize(), taken, "the attachment and the sealed text")
 
 	// Deleted with their email, the pieces are listed by the trigger.
 	execSQL(t, w.pool, `DELETE FROM email_threads`)
@@ -184,9 +191,16 @@ func TestAgentEmailTake_KeepsAVirusesHeadAloneAndMarksSpam(t *testing.T) {
 		w.take()
 	}
 	assert.Equal(t, 3, w.count(`emails WHERE spam`))
+	rows := w.count(`inbox_rows`)
+	w.deliver(withAttachment("unwanted", "payload"), func(t *source.Taken) { t.Spam = source.Failed })
+	w.take()
+	assert.Equal(t, 1, w.count(`emails WHERE spam AND attachments = 1 AND attachments_dropped`))
+	assert.Zero(t, w.count(`email_attachments`))
+	assert.Zero(t, w.count(`email_object_deletions`), "none of its pieces is written")
+	assert.Equal(t, rows, w.count(`inbox_rows`), "spam tells nobody")
 	w.deliver(rawEmail("fine", "s", "t"), func(t *source.Taken) { t.DMARC = source.Failed })
 	w.take()
-	assert.Equal(t, 3, w.count(`emails WHERE spam`), "a failure the sender asks nothing for is not spam")
+	assert.Equal(t, 4, w.count(`emails WHERE spam`), "a failure the sender asks nothing for is not spam")
 }
 
 func TestAgentEmailTake_CountsAndDeletesEmailToNoAddress(t *testing.T) {
@@ -212,7 +226,7 @@ func TestAgentEmailTake_LeavesAtTheSourceWhatIsPastTheHoursBound(t *testing.T) {
 			assert.Equal(t, 1, w.count(`emails`))
 			require.True(t, w.waiting())
 
-			w.clock = w.clock.Add(time.Hour)
+			w.clock = w.clock.Add(time.Hour + time.Second)
 			w.take()
 			assert.Equal(t, 2, w.count(`emails`))
 			assert.False(t, w.waiting())
@@ -263,6 +277,7 @@ func TestAgentEmailTake_TakesTheUnreadRowAwayOnceTheEmailIsRead(t *testing.T) {
 	require.Equal(t, 1, w.count(`inbox_rows WHERE of_type = 'unread'`))
 	_, err := w.inbox.Retry(t.Context())
 	require.NoError(t, err)
+	assert.Zero(t, w.count(`inbox_rows WHERE of_type = 'unread'`), "the source may not have it any more")
 
 	w.take()
 	assert.Zero(t, w.count(`inbox_rows WHERE of_type = 'unread'`))
@@ -306,14 +321,21 @@ func TestAgentEmailTake_JoinsNoThreadForASenderItDoesNotKnow(t *testing.T) {
 	assert.Zero(t, w.count(`email_thread_parties`))
 }
 
-func TestAgentEmailTake_MarksOneItHadAlready(t *testing.T) {
+// Anyone can write a Message-ID in another's name, so only what a known
+// sender sent says that one was had already.
+func TestAgentEmailTake_MarksOneItHadAlreadyFromAKnownSender(t *testing.T) {
 	w := newTakeWorld(t)
-	for range 2 {
-		w.deliver(rawEmail("same", "s", "t"))
-		w.take()
-	}
+	key := newDomainKey(t)
+	w.taker.Lookup = func(string) ([]string, error) { return []string{key.txt}, nil }
+	w.deliver(rawEmail("same", "s", "t"))
+	w.take()
+	w.deliver(key.sign(t, rawEmail("same", "s", "t")))
+	w.take()
+	assert.Zero(t, w.count(`emails WHERE repeated`), "the first was from nobody known")
+	w.deliver(key.sign(t, rawEmail("same", "s", "t")))
+	w.take()
 	assert.Equal(t, 1, w.count(`emails WHERE repeated`))
-	assert.Equal(t, 2, w.count(`emails`))
+	assert.Equal(t, 3, w.count(`emails`))
 }
 
 func TestAgentEmailTake_HoldsWhatComesWhileItsDomainDoesNotReceive(t *testing.T) {
@@ -323,8 +345,22 @@ func TestAgentEmailTake_HoldsWhatComesWhileItsDomainDoesNotReceive(t *testing.T)
 	w.clock = w.clock.Add(time.Second)
 	w.deliver(rawEmail("one", "s", "t"))
 	w.take()
-	assert.Equal(t, 1, w.count(`emails WHERE held`))
+	assert.Equal(t, 1, w.count(`emails WHERE held AND thread_id IS NULL`))
+	assert.Zero(t, w.count(`email_threads`))
 	assert.Zero(t, w.count(`inbox_rows`))
+}
+
+// A domain in doubt sends nothing and receives as it did (garam ADR-0482
+// decision 3).
+func TestAgentEmailTake_ReceivesAsUsualWhileItsDomainIsInDoubt(t *testing.T) {
+	w := newTakeWorld(t)
+	execSQL(t, w.pool, `UPDATE email_domains SET state = 'doubted',
+		changes = changes || jsonb_build_array(jsonb_build_object('state', 'doubted', 'at', $1::timestamptz))`, w.clock)
+	w.clock = w.clock.Add(time.Second)
+	w.deliver(rawEmail("one", "s", "t"))
+	w.take()
+	assert.Equal(t, 1, w.count(`emails WHERE NOT held AND thread_id IS NOT NULL`))
+	assert.Equal(t, 2, w.count(`inbox_rows`))
 }
 
 // Cowork counts what email takes with its own files (ADR-0476 decision 8).
@@ -334,10 +370,10 @@ func TestAgentEmailTake_ItsAttachmentsCountInTheOrganizationsStorage(t *testing.
 	w.take()
 
 	files := filesIn(w.files)
-	files.Beside = w.inbox.AttachmentBytes
+	files.Beside = w.inbox.Bytes
 	usage, err := documentpg.New(w.pool, nil, spaceKeys(t)).WithFiles(files).FilesUsage(t.Context(), w.a)
 	require.NoError(t, err)
-	assert.EqualValues(t, 30, usage.Used)
+	assert.EqualValues(t, 30+w.sealedSize(), usage.Used)
 }
 
 // domainKey signs as a sender's domain does, and answers the record of its
@@ -408,7 +444,7 @@ func TestAgentEmailTake_AsksBothThatTheSenderIsKnownAndTheHeaderCovered(t *testi
 		read, err := letter.Read(rawEmail(id, "s", "t", "In-Reply-To: <drawn@garam.test>"))
 		require.NoError(t, err)
 		require.NoError(t, w.inbox.Keep(t.Context(), to, agentemail.Arrival{
-			SourceID: id, ReceivedAt: w.clock, Letter: read,
+			SourceID: id, ReceivedAt: w.clock, KeptAt: w.clock, Letter: read,
 			Judgement: agentemail.Judgement{SenderKnown: known, Covers: covers},
 		}))
 	}

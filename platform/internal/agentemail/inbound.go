@@ -32,15 +32,20 @@ type Recipient struct {
 type Arrival struct {
 	SourceID   string
 	ReceivedAt time.Time
-	Size       int64
-	Letter     letter.Letter
+	// KeptAt is when garam keeps it, by which the bounds of an hour count.
+	KeptAt time.Time
+	Size   int64
+	Letter letter.Letter
 	Judgement
 }
 
 // Judgement is kept with an email and decides once (ADR-0476 decision 9).
 type Judgement struct {
 	Spam, Virus bool
-	SenderKnown bool
+	// VirusChecked says that the source's check answered. What an email
+	// it did not answer of holds beside its text goes to no bot.
+	VirusChecked bool
+	SenderKnown  bool
 	// Covers holds the header fields a signature that makes the sender
 	// known covers.
 	Covers map[string]bool
@@ -53,9 +58,12 @@ type Inbound interface {
 	Recipient(ctx context.Context, address string, at time.Time) (Recipient, bool, error)
 	// Taken says that the email is kept already, or set aside.
 	Taken(ctx context.Context, sourceID string, to Recipient) (kept, setAside bool, err error)
-	// Since counts what was kept for an address and for its
-	// organization from a time on.
-	Since(ctx context.Context, to Recipient, from time.Time) (address, org int, err error)
+	// Since counts what was kept, and what was tried and is not, for an
+	// address and for its organization from a time on, leaving out the
+	// email asked about.
+	Since(ctx context.Context, sourceID string, to Recipient, from time.Time) (address, org int, err error)
+	// Tried notes that the email is worked on.
+	Tried(ctx context.Context, sourceID string, to Recipient, at time.Time) error
 	// Keep writes the email, its thread, its attachments and both Inbox
 	// rows in one transaction. One kept already is kept once.
 	Keep(ctx context.Context, to Recipient, a Arrival) error

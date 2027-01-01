@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -53,6 +54,9 @@ type oauthProvider struct {
 	secrets   []string
 	meanwhile func() // while a token is asked for, where set
 	expiresIn int
+	resources []string       // the `resource` of each token request
+	extra     map[string]any // further members of each token answer
+	renewing  func()         // run as a renewal is asked for
 }
 
 func newOAuthProvider(t *testing.T) *oauthProvider {
@@ -137,6 +141,7 @@ func (p *oauthProvider) token(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"error":"invalid_client"}`))
 		return
 	}
+	p.resources = append(p.resources, r.PostFormValue("resource"))
 	switch r.PostFormValue("grant_type") {
 	case "authorization_code":
 		challenge, ok := p.codes[r.PostFormValue("code")]
@@ -149,6 +154,9 @@ func (p *oauthProvider) token(w http.ResponseWriter, r *http.Request) {
 		p.secrets = append(p.secrets, r.PostFormValue("code_verifier"))
 		delete(p.codes, r.PostFormValue("code"))
 	case "refresh_token":
+		if p.renewing != nil {
+			p.renewing()
+		}
 		switch {
 		case p.down:
 			w.WriteHeader(http.StatusServiceUnavailable)
@@ -168,8 +176,10 @@ func (p *oauthProvider) token(w http.ResponseWriter, r *http.Request) {
 	p.refresh[refresh] = true
 	p.secrets = append(p.secrets, access, refresh)
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"access_token": access, "token_type": "Bearer",
-		"expires_in": p.expiresIn, "refresh_token": refresh, "scope": "issues:read issues:write"})
+	answer := map[string]any{"access_token": access, "token_type": "Bearer",
+		"expires_in": p.expiresIn, "refresh_token": refresh, "scope": "issues:read issues:write"}
+	maps.Copy(answer, p.extra)
+	_ = json.NewEncoder(w).Encode(answer)
 }
 
 func (p *oauthProvider) revoke(_ http.ResponseWriter, r *http.Request) {
@@ -230,11 +240,20 @@ func connectionStackOver(t *testing.T, p *pgxpool.Pool, acme, globex grn.GRN) *c
 
 // finish exchanges the code of flow and keeps what it gave.
 func (s *connectionStack) finish(ctx context.Context, flow connection.Flow, state, code string) (connection.Record, error) {
-	exchanged, err := s.service.Exchange(ctx, flow, state, code)
+	return finishConnecting(ctx, s.service, flow, state, code, "")
+}
+
+// finishConnecting does what the callback does past its authorization.
+func finishConnecting(ctx context.Context, service *connection.Service, flow connection.Flow, state, code, iss string) (connection.Record, error) {
+	exchanged, err := service.Exchange(ctx, flow, state, code, iss)
 	if err != nil {
 		return connection.Record{}, err
 	}
-	return s.service.Keep(ctx, exchanged)
+	kept, err := service.Keep(ctx, exchanged)
+	if err == nil {
+		service.ReadAsConnected(ctx, kept)
+	}
+	return kept, err
 }
 
 // connect runs a whole connecting flow for ada: start, the person's

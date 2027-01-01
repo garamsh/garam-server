@@ -12,7 +12,8 @@
 --       the object store in sealed pieces, under a key that is sealed.
 --   email_object_deletions: the objects of the store that no email holds
 --       any longer, or not yet.
---   email_take_failures: an email that could not be read, and how often.
+--   email_take_failures: an email that was worked on and is not kept,
+--       and how often it could not be read.
 --   inbox_rows takes the kind mail: a row of an email goes with its
 --       thread, and a row of one that could not be read has none.
 --
@@ -52,7 +53,8 @@ CREATE TABLE emails (
     id                  uuid PRIMARY KEY,
     org_grn             text NOT NULL REFERENCES orgs (grn) ON DELETE CASCADE,
     bot_grn             text NOT NULL,
-    thread_id           uuid NOT NULL,
+    -- NULL of a held one, which is in no thread.
+    thread_id           uuid,
     address_id          uuid NOT NULL,
     source_id           text NOT NULL CHECK (source_id <> ''),
     received_at         timestamptz NOT NULL,
@@ -67,11 +69,18 @@ CREATE TABLE emails (
     -- Kept, and starts nothing: the bot had one of this Message-ID and
     -- sender already.
     repeated            boolean NOT NULL,
-    -- Came while its domain was not connected: no list has it.
+    -- Came while its domain was stopped: no list has it.
     held                boolean NOT NULL,
+    -- When garam kept it, which the bounds of an hour count by.
+    kept_at             timestamptz NOT NULL,
+    -- Whether the source's virus check answered, and whether a signature
+    -- that makes the sender known covers the subject.
+    virus_checked       boolean NOT NULL,
+    subject_signed      boolean NOT NULL,
     message_digest      bytea CHECK (octet_length(message_digest) = 32),
     content_sealed      bytea NOT NULL,
     key_version         integer NOT NULL CHECK (key_version >= 1),
+    CONSTRAINT emails_thread_check CHECK (held OR thread_id IS NOT NULL),
     UNIQUE (source_id, address_id),
     UNIQUE (org_grn, id),
     FOREIGN KEY (org_grn, thread_id) REFERENCES email_threads (org_grn, id) ON DELETE CASCADE,
@@ -82,8 +91,7 @@ CREATE TABLE emails (
 CREATE INDEX emails_of_org ON emails (org_grn, key_version);
 CREATE INDEX emails_of_thread ON emails (thread_id, received_at);
 CREATE INDEX emails_of_bot_message ON emails (org_grn, bot_grn, message_digest) WHERE message_digest IS NOT NULL;
-CREATE INDEX emails_received_of_org ON emails (org_grn, received_at);
-CREATE INDEX emails_received_of_address ON emails (address_id, received_at);
+CREATE INDEX emails_kept_of_org ON emails (org_grn, kept_at);
 
 CREATE TABLE email_attachments (
     email_id        uuid NOT NULL,
@@ -127,10 +135,13 @@ CREATE TABLE email_take_failures (
     address_id   uuid NOT NULL,
     org_grn      text NOT NULL REFERENCES orgs (grn) ON DELETE CASCADE,
     bot_grn      text NOT NULL,
-    attempts     integer NOT NULL CHECK (attempts >= 1),
+    attempts     integer NOT NULL CHECK (attempts >= 0),
+    tried_at     timestamptz NOT NULL,
     set_aside_at timestamptz,
     PRIMARY KEY (source_id, address_id)
 );
+CREATE INDEX email_take_failures_of_org ON email_take_failures (org_grn, tried_at);
+CREATE INDEX email_take_failures_tried ON email_take_failures (tried_at);
 
 ALTER TABLE inbox_rows
     ALTER COLUMN task_id DROP NOT NULL,
