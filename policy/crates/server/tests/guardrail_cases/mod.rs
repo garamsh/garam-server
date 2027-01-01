@@ -148,6 +148,59 @@ async fn entering_a_team_a_guardrail_leaves_out_takes_an_owner(pool: PgPool) {
         .unwrap();
 }
 
+/// A guardrail whose condition on a team is joined to one on what is
+/// asked: the change leaves it on the writer for some of what it was on
+/// them for, which is a loosening as well.
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn a_change_that_narrows_a_guardrail_on_the_writer_takes_an_owner(pool: PgPool) {
+    const OTHER: Named = ("Iam::Team", "grn:acme/iam/team/other");
+    seed(&pool).await;
+    join(&pool, &[(KIM, FROZEN)]).await;
+    let engine = Engine::load().unwrap();
+    EntityStore::new(pool.clone(), engine.clone())
+        .apply(&[upsert(&engine, OTHER, Some(ORG), None, &[ORG])])
+        .await
+        .unwrap();
+    let mut service = platform(pool).await;
+    let all = r#"forbid (principal is Iam::User, action == Iam::Action::"org.read", resource)"#;
+    for (slug, condition) in [
+        (
+            "exempt-for-one-action",
+            r#"unless { principal in Iam::Team::"grn:acme/iam/team/exempt" && action == Iam::Action::"org.read" }"#,
+        ),
+        (
+            "frozen-or-a-resource",
+            r#"when { principal in Iam::Team::"grn:acme/iam/team/frozen" || resource == Iam::Org::"grn:root/iam/org/acme" }"#,
+        ),
+        (
+            "exempt-from-a-source",
+            r#"unless { principal in Iam::Team::"grn:acme/iam/team/exempt" && context has sourceIp }"#,
+        ),
+    ] {
+        standing(&mut service, slug, &format!("{all} {condition};")).await;
+        let change = if slug == "frozen-or-a-resource" {
+            (KIM, vec![member(KIM, &[])])
+        } else {
+            (ADA, vec![member(ADA, &[EXEMPT])])
+        };
+        refused(
+            service.membership(change.0, change.1).await,
+            Code::PermissionDenied,
+        );
+        // A team no condition reads is entered and left as before.
+        service
+            .membership(ADA, vec![member(ADA, &[OTHER])])
+            .await
+            .unwrap();
+        service
+            .membership(KIM, vec![member(KIM, &[FROZEN, OTHER])])
+            .await
+            .unwrap();
+        service.deactivate(Some(OWEN), slug).await.unwrap();
+    }
+}
+
 #[sqlx::test(migrator = "MIGRATIONS")]
 #[ignore = "needs Postgres: make -C policy stack-up suites"]
 async fn a_change_that_frees_the_writers_bot_takes_an_owner(pool: PgPool) {

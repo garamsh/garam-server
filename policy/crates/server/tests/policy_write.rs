@@ -454,6 +454,7 @@ impl Platform {
             id_prefix: id_prefix.into(),
             part_of_change: String::new(),
             keeps_naming: self.keeps_naming,
+            needs_carried: self.needs,
         });
         Ok(self
             .grpc

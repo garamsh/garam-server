@@ -7,8 +7,8 @@ use std::str::FromStr;
 
 use cedar_policy::{EntityId, EntityTypeName, EntityUid, Policy};
 use decision::{
-    Cause, Engine, EntityRef, EntitySource, Error, OnePass, OrgGrn, OrgPolicies, PolicySource,
-    Role, RoleScope, entity_uid, may_be_on, on_everybody,
+    Cause, Engine, EntityRef, EntitySource, Error, Hold, OnePass, OrgGrn, OrgPolicies,
+    PolicySource, Role, RoleScope, entity_uid, hold, on_everybody,
 };
 use entity::{EntityStore, Held, carried_on};
 use grant::{
@@ -30,18 +30,14 @@ use crate::status::ServiceError;
 /// The most organizations one `RecordCarried` names.
 const MAX_ORGS: usize = 1000;
 
-/// Whether a write with no writer is one a membership makes. A role
-/// link is written or removed from a membership with no writer: its
-/// creation, its activation and its removal. Appending a version and
-/// rolling back are an administrator's choices.
-/// Whether `guardrail` may match `party` asking something of `org`, by
-/// what `entities` says of the party.
-async fn under(
+/// How `guardrail` may be on `party` asking something of `org`, by what
+/// `entities` says of the party.
+async fn held_on(
     guardrail: &Policy,
     party: &EntityUid,
     org: &OrgGrn,
     entities: &Held,
-) -> Result<bool, ServiceError> {
+) -> Result<Option<Hold>, ServiceError> {
     let on = entity_uid(EntityRef {
         entity_type: "Iam::Org",
         id: org.as_str(),
@@ -51,9 +47,13 @@ async fn under(
         .slice(party, &on)
         .await
         .map_err(Error::EntityRead)?;
-    Ok(may_be_on(guardrail, party, &slice.entities)?)
+    Ok(hold(guardrail, party, &slice.entities)?)
 }
 
+/// Whether a write with no writer is one a membership makes. A role
+/// link is written or removed from a membership with no writer: its
+/// creation, its activation and its removal. Appending a version and
+/// rolling back are an administrator's choices.
 const fn unwritten(step: Step) -> bool {
     matches!(step, Step::Create | Step::Activate | Step::Remove)
 }
@@ -633,9 +633,10 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
     }
 
     /// A change of who is in what takes nobody out from under a
-    /// guardrail but by the Owner's evidence: where one of the parties
-    /// may be under one now and is certain not to be once the change is
-    /// made, each of them holds it (ADR-0473 decision 5).
+    /// guardrail, in whole or in part, but by the Owner's evidence:
+    /// where one may be on one of the parties now and would not be on it
+    /// just so once the change is made, each of them holds it (ADR-0473
+    /// decision 5, ADR-0497).
     pub(crate) async fn check_membership_change(
         &self,
         principal: &Principal,
@@ -689,9 +690,10 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
             }
             for (_, party) in parties.asked() {
                 let party = entity_uid(party).map_err(Error::Evaluation)?;
-                if under(guardrail, &party, org, &grounds.entities).await?
-                    && !under(guardrail, &party, org, &after).await?
-                {
+                let Some(now) = held_on(guardrail, &party, org, &grounds.entities).await? else {
+                    continue;
+                };
+                if held_on(guardrail, &party, org, &after).await?.as_ref() != Some(&now) {
                     self.held_by_owners(principal, org, parties, grounds)
                         .await?;
                     return Ok(proto::CheckMembershipChangeResponse {});
@@ -756,7 +758,10 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
         let mut may = false;
         for (_, party) in parties.asked() {
             let party = entity_uid(party).map_err(Error::Evaluation)?;
-            may = may || under(guardrail, &party, org, &grounds.entities).await?;
+            may = may
+                || held_on(guardrail, &party, org, &grounds.entities)
+                    .await?
+                    .is_some();
         }
         if !may {
             return Ok(());
@@ -835,7 +840,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
                 principal,
                 &request.org,
                 (Some(actor), request.bot.as_ref(), &request.askers),
-                (change_of(&request.part_of_change)?, 0),
+                (change_of(&request.part_of_change)?, request.needs_carried),
             )
             .await?;
         let naming = deciding.write.naming_forbids(&entities, within).await?;

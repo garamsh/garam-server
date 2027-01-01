@@ -15,14 +15,28 @@ const ALL_OF: [&str; 2] = ["Iam::Org", "Iam::OrgMembers"];
 /// The type of a person.
 const PERSON: &str = "Iam::User";
 
-/// Whether `guardrail` is not certain not to match `principal`, whatever
-/// the action, the resource and the context. `entities` holds the
-/// principal and everything it reaches.
-pub fn may_be_on(
+/// How a guardrail may be on a principal, whatever the action, the
+/// resource and the context: what is left of it to be settled by them.
+/// Two of these that are equal are on the principal alike.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Hold {
+    /// It matches whatever they are.
+    satisfied: bool,
+    /// Its evaluation failed already, which denies as a match does
+    /// ([`Decision::from_response`](crate::decision::Decision)).
+    errs: bool,
+    /// The conditions still to be settled.
+    left: Vec<Value>,
+}
+
+/// How `guardrail` may be on `principal`, and `None` where it is certain
+/// not to match. `entities` holds the principal and everything it
+/// reaches.
+pub fn hold(
     guardrail: &Policy,
     principal: &EntityUid,
     entities: &Entities,
-) -> Result<bool, Error> {
+) -> Result<Option<Hold>, Error> {
     let policies = PolicySet::from_policies([guardrail.clone()])
         .map_err(|error| Error::Evaluation(error.into()))?;
     let request = RequestBuilder::default()
@@ -30,23 +44,29 @@ pub fn may_be_on(
         .build();
     let response =
         Authorizer::new().is_authorized_partial(&request, &policies, &entities.clone().partial());
-    if response.definitely_satisfied().next().is_some() {
-        return Ok(true);
-    }
+    let satisfied = response.definitely_satisfied().next().is_some();
+    let errs = response.definitely_errored().next().is_some();
+    let mut left = Vec::new();
     for residual in response.nontrivial_residuals() {
-        let tree = residual
+        let mut tree = residual
             .to_json()
             .map_err(|error| Error::Evaluation(error.into()))?;
         if !never_holds(&tree["conditions"]) {
-            return Ok(true);
+            left.push(tree["conditions"].take());
         }
     }
-    Ok(false)
+    Ok((satisfied || errs || !left.is_empty()).then_some(Hold {
+        satisfied,
+        errs,
+        left,
+    }))
 }
 
 /// Whether some condition of a residual is certain not to hold. Cedar
-/// leaves `unknown && false` as it is, since the unknown side may fail,
-/// and a guardrail that fails does not match either.
+/// leaves `unknown && false` as it is, since the unknown side may fail.
+/// It is counted as not holding: a policy that passed strict validation
+/// fails by arithmetic overflow alone, and one that does denies the
+/// question the write asks first.
 fn never_holds(conditions: &Value) -> bool {
     conditions
         .as_array()
@@ -147,7 +167,11 @@ mod tests {
             None,
         )
         .unwrap();
-        let on = |head, body| may_be_on(&forbid(head, body), &ada, &entities).unwrap();
+        let on = |head, body| {
+            hold(&forbid(head, body), &ada, &entities)
+                .unwrap()
+                .is_some()
+        };
 
         assert!(on("principal", ""));
         assert!(on(r#"principal in Iam::Team::"crew""#, ""));
@@ -172,7 +196,7 @@ mod tests {
         let on_reading = |body: &str| {
             let source = format!("forbid ({read}, resource) {body};");
             let policy = Policy::parse(Some(PolicyId::new("guardrail")), source).unwrap();
-            may_be_on(&policy, &ada, &entities).unwrap()
+            hold(&policy, &ada, &entities).unwrap().is_some()
         };
         assert!(on_reading(""));
         assert!(on_reading(r#"unless { principal in Iam::Team::"others" }"#));
@@ -194,6 +218,16 @@ mod tests {
         ] {
             assert!(on_reading(may), "{may}");
         }
+    }
+
+    #[test]
+    fn one_whose_evaluation_fails_is_on_the_principal() {
+        let ada: EntityUid = ADA.parse().unwrap();
+        let entities =
+            Entities::from_entities([Entity::new_no_attrs(ada.clone(), [].into())], None).unwrap();
+        let overflows = forbid("principal", "when { 9223372036854775807 + 1 > 0 }");
+
+        assert!(hold(&overflows, &ada, &entities).unwrap().is_some());
     }
 
     #[test]

@@ -854,6 +854,9 @@ message PurgePoliciesRequest {
   // refused the purge removes nothing and the refusal names it
   // (ADR-0473 decision 5).
   bool keeps_naming = 8;
+  // needs_carried is as CreatePolicyRequest's: a guardrail judged here
+  // is judged on a membership the service has been told of.
+  int64 needs_carried = 9;
 }
 
 message PurgePoliciesResponse {
