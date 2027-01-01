@@ -79,7 +79,7 @@ func TestEndOrg_PurgesThePermitsAnotherOrganizationWroteForItsAppsInstallation(t
 		"globex's permits for the installation were purged in globex")
 	assert.Zero(t, countRows(t, p, "SELECT count(*) FROM installations WHERE org_grn = $1 OR app_grn = $2",
 		orgRootGRN("acme").String(), a.GRN.String()))
-	_, err = orgpg.New(p).WithKeys(keySpace(t, p)).GetOrg(t.Context(), orgRootGRN("acme"))
+	_, err = orgpg.New(p).GetOrg(t.Context(), orgRootGRN("acme"))
 	assert.ErrorIs(t, err, org.ErrOrgNotFound)
 }
 

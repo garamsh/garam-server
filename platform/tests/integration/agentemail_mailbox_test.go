@@ -180,7 +180,7 @@ func TestAgentEmail_KeepsTheEmailOfABotWhoseOwnerLeaves(t *testing.T) {
 	_, err := w.set(w.private, agentemail.Request{On: true, Address: w.address("review"), Readers: []grn.GRN{w.rae}})
 	require.NoError(t, err)
 
-	require.NoError(t, orgpg.New(w.pool).WithKeys(keySpace(t, w.pool)).RemoveMember(t.Context(), w.a, w.owen, ""))
+	require.NoError(t, orgpg.New(w.pool).RemoveMember(t.Context(), w.a, w.owen, ""))
 
 	assert.False(t, w.mayRead(w.private, w.rae))
 	assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM email_addresses`), "the email is kept")
@@ -206,7 +206,7 @@ func TestAgentEmail_TakesOffWhoLeavesOrIsSuspended(t *testing.T) {
 	w := newAddressWorld(t)
 	w.turnOn(w.cluster, "support", w.rae, w.sam, w.team)
 
-	require.NoError(t, orgpg.New(w.pool).WithKeys(keySpace(t, w.pool)).RemoveMember(t.Context(), w.a, w.ada, ""))
+	require.NoError(t, orgpg.New(w.pool).RemoveMember(t.Context(), w.a, w.ada, ""))
 	execSQL(t, w.pool, `UPDATE org_members SET suspended_at = now() WHERE user_grn = $1`, w.sam.String())
 	execSQL(t, w.pool, `DELETE FROM groups WHERE grn = $1`, w.team.String())
 

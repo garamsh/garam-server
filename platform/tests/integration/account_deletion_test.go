@@ -409,7 +409,7 @@ func TestAccountDeletion_WaitsForAConnectionWithNothingHeld(t *testing.T) {
 	ctx := context.Background()
 	s := newConnectionStack(t)
 	require.NoError(t, userpg.New(s.pool).Create(ctx, user.New(s.ada, "Ada")))
-	require.NoError(t, orgpg.New(s.pool).WithKeys(keySpace(t, s.pool)).AddMember(ctx, org.NewMembership(s.acme, s.ada, org.RoleMember)))
+	require.NoError(t, orgpg.New(s.pool).AddMember(ctx, org.NewMembership(s.acme, s.ada, org.RoleMember)))
 	s.connect(t, "tracked", "tracker")
 	renewal, err := s.pool.Begin(ctx)
 	require.NoError(t, err)

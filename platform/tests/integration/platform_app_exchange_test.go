@@ -188,7 +188,7 @@ func TestPlatformApp_CreateOrgWritesTheAutomaticInstallations(t *testing.T) {
 	p := pool(t)
 	addTestApp(t, p)
 	created := orgRootGRN("fresh")
-	require.NoError(t, orgpg.New(p).WithKeys(keySpace(t, p)).CreateOrg(t.Context(), org.NewOrganization(created, "fresh")))
+	require.NoError(t, orgpg.New(p).CreateOrg(t.Context(), org.NewOrganization(created, "fresh")))
 
 	for _, slug := range []string{testAppSlug, codehubSlug} {
 		assert.Equal(t, 1, countRows(t, p, "SELECT count(*) FROM installations WHERE grn = $1 AND org_grn = $2",
@@ -207,7 +207,7 @@ func TestPlatformApp_ARevokedInstallationExchangesNothingUntilReissued(t *testin
 	s := newIssuerStack(t)
 	ctx := t.Context()
 	records := apppg.New(s.pool)
-	require.NoError(t, orgpg.New(s.pool).WithKeys(keySpace(t, s.pool)).CreateOrg(ctx, org.NewOrganization(orgRootGRN("initech"), "initech")))
+	require.NoError(t, orgpg.New(s.pool).CreateOrg(ctx, org.NewOrganization(orgRootGRN("initech"), "initech")))
 	held := func(id grn.GRN) int {
 		return countRows(t, s.pool,
 			"SELECT count(*) FROM policy_entity_state('Iam::Installation', $1), unnest(operations) AS o WHERE o = 'iam:message.send'",

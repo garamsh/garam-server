@@ -123,7 +123,7 @@ func TestTeamMailSealing_WithoutItsKeyNothingIsStoredOrDeleted(t *testing.T) {
 			_, err := w.mail.Received(ctx, w.org, w.admin.String(), teammail.MaxPage, listfilter.Cursor{}, w.ask)
 			return err
 		},
-		"delete": func() error { return orgpg.New(w.pool).WithKeys(keySpace(t, w.pool)).DeleteGroup(ctx, w.team) },
+		"delete": func() error { return orgpg.New(w.pool).DeleteGroup(ctx, w.team) },
 	} {
 		err := do()
 		assert.True(t, errorx.IsKind(err, errorx.KindUnavailable), "%s: %v", name, err)

@@ -162,7 +162,7 @@ func TestOrgDeletion_WhoInstalledAnAppReadsWhyItIsGone(t *testing.T) {
 	install(t, s, "acme", must(s.GetApp(ctx, installed["deleted-app"].App))(t))
 	lifecycle := app.Lifecycle{Store: s, Policies: &purgeRecorder{}}
 	actor := grn.New("acme", "user", "ada")
-	reach, err := orgpg.New(p).WithKeys(keySpace(t, p)).DeletionReach(ctx, orgRootGRN("acme"))
+	reach, err := orgpg.New(p).DeletionReach(ctx, orgRootGRN("acme"))
 	require.NoError(t, err)
 	assert.Len(t, reach.Installed, 4, "the owner's own installation reaches nobody else")
 	for _, i := range reach.Installed {
@@ -497,7 +497,7 @@ func TestOrgDeletion_DeclaresNothingOnceItBegan(t *testing.T) {
 	place := declarationRecords(t, p, 1)[0]
 	_, _, err := s.Declare(ctx, place, "mira", object(t, "mira"))
 	require.NoError(t, err)
-	require.NoError(t, orgpg.New(p).WithKeys(keySpace(t, p)).BeginDeletion(ctx, orgRootGRN("acme"), org.Confirm(org.Reach{}, nil)))
+	require.NoError(t, orgpg.New(p).BeginDeletion(ctx, orgRootGRN("acme"), org.Confirm(org.Reach{}, nil)))
 
 	_, _, err = s.Declare(ctx, place, "noah", object(t, "noah"))
 	assert.ErrorIs(t, err, pgxerr.ErrOrgDeleting)

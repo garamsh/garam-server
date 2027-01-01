@@ -48,7 +48,7 @@ func evidenceOf(t *testing.T, p *pgxpool.Pool, caller grn.GRN, path machine.Path
 func createOrgs(t *testing.T, p *pgxpool.Pool, names ...string) {
 	t.Helper()
 	for _, name := range names {
-		require.NoError(t, orgpg.New(p).WithKeys(keySpace(t, p)).CreateOrg(context.Background(), org.NewOrganization(orgRootGRN(name), name)))
+		require.NoError(t, orgpg.New(p).CreateOrg(context.Background(), org.NewOrganization(orgRootGRN(name), name)))
 	}
 }
 
