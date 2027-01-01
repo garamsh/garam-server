@@ -17,7 +17,8 @@ import (
 // theirs to do, and one for each further open question of it. Only rows
 // and tasks of open tasks count, and what either says is in sealed words.
 func (r taskReads) waiting(ctx context.Context) (int, error) {
-	found, err := r.o.q.ListInboxWaiting(ctx, db.ListInboxWaitingParams{Who: r.viewer, OrgGrn: r.o.org.String()})
+	found, err := r.o.q.ListInboxWaiting(ctx, db.ListInboxWaitingParams{Who: r.viewer, OrgGrn: r.o.org.String(),
+		Held: r.o.held.on, Among: r.o.held.among})
 	if err != nil {
 		return 0, pgxerr.Classify(err, "count the Inbox", nil, nil)
 	}
@@ -73,7 +74,8 @@ func (r taskReads) waiting(ctx context.Context) (int, error) {
 // with a row they put off. Only the heads are opened. One that does not
 // open names no assignee, so its task is not theirs to count.
 func (r taskReads) own(ctx context.Context) (map[uuid.UUID]bool, error) {
-	heads, err := r.o.q.ListOpenHeads(ctx, db.ListOpenHeadsParams{OrgGrn: r.o.org.String(), Who: r.viewer})
+	heads, err := r.o.q.ListOpenHeads(ctx, db.ListOpenHeadsParams{OrgGrn: r.o.org.String(), Who: r.viewer,
+		Held: r.o.held.on, Among: r.o.held.among})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "count the Inbox", nil, nil)
 	}
