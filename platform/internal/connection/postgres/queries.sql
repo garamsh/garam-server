@@ -24,19 +24,21 @@ RETURNING org_grn, name, provider, scopes, user_grn, sealed_verifier, client_id,
 
 -- name: GetConnection :one
 SELECT org_grn, name, provider, scopes, connected_by, connected_at, status, client_id,
-    sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots
+    sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots,
+    account, number, called
 FROM connections
 WHERE org_grn = @org_grn AND name = @name;
 
 -- name: LockConnection :one
 SELECT org_grn, name, provider, scopes, connected_by, connected_at, status, client_id,
-    sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots
+    sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots,
+    account, number, called
 FROM connections
 WHERE org_grn = @org_grn AND name = @name
 FOR UPDATE;
 
 -- name: ListConnections :many
-SELECT name, provider, scopes, connected_by, connected_at, status, allow_all_bots
+SELECT name, provider, scopes, connected_by, connected_at, status, allow_all_bots, account, number, called
 FROM connections
 WHERE org_grn = @org_grn
 ORDER BY name;
@@ -47,17 +49,19 @@ WHERE org_grn = @org_grn;
 
 -- name: UpsertConnection :exec
 INSERT INTO connections (org_grn, name, provider, scopes, connected_by, connected_at, status,
-    client_id, sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token)
+    client_id, sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token,
+    account, called)
 VALUES (@org_grn, @name, @provider, @scopes, @connected_by, @connected_at, 'connected',
     sqlc.narg('client_id'), sqlc.narg('sealed_client_secret'), @sealed_access_token,
-    sqlc.narg('access_expires_at'), sqlc.narg('sealed_refresh_token'))
+    sqlc.narg('access_expires_at'), sqlc.narg('sealed_refresh_token'), sqlc.narg('account'), @called)
 ON CONFLICT (org_grn, name) DO UPDATE
 SET scopes = EXCLUDED.scopes, connected_by = EXCLUDED.connected_by,
     connected_at = EXCLUDED.connected_at, status = 'connected',
     client_id = EXCLUDED.client_id, sealed_client_secret = EXCLUDED.sealed_client_secret,
     sealed_access_token = EXCLUDED.sealed_access_token,
     access_expires_at = EXCLUDED.access_expires_at,
-    sealed_refresh_token = EXCLUDED.sealed_refresh_token, updated_at = now();
+    sealed_refresh_token = EXCLUDED.sealed_refresh_token, account = EXCLUDED.account,
+    called = EXCLUDED.called, number = nextval('connection_numbers'), updated_at = now();
 
 -- name: UpdateConnectionTokens :exec
 UPDATE connections
@@ -74,13 +78,15 @@ WHERE org_grn = @org_grn AND name = @name;
 DELETE FROM connections
 WHERE org_grn = @org_grn AND name = @name
 RETURNING org_grn, name, provider, scopes, connected_by, connected_at, status, client_id,
-    sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots;
+    sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots,
+    account, number, called;
 
 -- name: TakeConnectionsOf :many
 DELETE FROM connections
 WHERE connected_by = @user_grn
 RETURNING org_grn, name, provider, scopes, connected_by, connected_at, status, client_id,
-    sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots;
+    sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots,
+    account, number, called;
 
 -- name: LockOrgsWithConnections :exec
 -- LockPages in internal/org for every organization that has a
@@ -149,3 +155,36 @@ INSERT INTO audit_connection_tokens (org_grn, instance_grn, bot_grn, sandbox_nam
     sandbox_uid, connection, outcome)
 VALUES (@org_grn, sqlc.narg('instance_grn'), @bot_grn, sqlc.narg('sandbox_namespace'), sqlc.narg('sandbox_name'),
     sqlc.narg('sandbox_uid'), @connection, @outcome);
+
+-- name: ListConnectionForms :many
+SELECT DISTINCT provider, called FROM connections;
+
+-- name: GetConnectionTools :one
+SELECT tools, read_at FROM connection_tools
+WHERE org_grn = @org_grn AND name = @name;
+
+-- What a connection listed as it was connected before is dropped.
+-- name: DeleteConnectionTools :exec
+DELETE FROM connection_tools
+WHERE org_grn = @org_grn AND name = @name;
+
+-- One replica reads a list at a time: the claim is taken where the list
+-- is older than asked and nobody claimed it lately.
+-- name: ClaimConnectionTools :execrows
+INSERT INTO connection_tools (org_grn, name, claimed_at)
+VALUES (@org_grn, @name, @now::timestamptz)
+ON CONFLICT (org_grn, name) DO UPDATE
+SET claimed_at = EXCLUDED.claimed_at
+WHERE (connection_tools.read_at IS NULL OR connection_tools.read_at < @since::timestamptz)
+  AND (connection_tools.claimed_at IS NULL OR connection_tools.claimed_at < @claimed_before::timestamptz);
+
+-- name: PutConnectionTools :exec
+UPDATE connection_tools t
+SET tools = @tools, read_at = @read_at::timestamptz, claimed_at = NULL
+FROM connections c
+WHERE t.org_grn = @org_grn AND t.name = @name
+  AND c.org_grn = t.org_grn AND c.name = t.name AND c.number = @number;
+
+-- name: ReleaseConnectionTools :exec
+UPDATE connection_tools SET claimed_at = @released_to::timestamptz
+WHERE org_grn = @org_grn AND name = @name AND claimed_at = @claimed::timestamptz;

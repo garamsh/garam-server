@@ -84,6 +84,12 @@ func sharedPageToAPI(p document.SharedPage, role document.ShareRole, withBody bo
 		o, name := p.Org, p.OrgName
 		out.Org, out.OrgName = &o, &name
 	}
+	// A copy is a page of its owner's own, which the reader has no route
+	// to by its ID.
+	if p.Kind == document.SharedNode {
+		node := p.Node
+		out.Node = &node
+	}
 	if withBody {
 		body := p.Body
 		out.Body = &body
@@ -428,6 +434,9 @@ func (s *Server) sharedWith(w http.ResponseWriter, r *http.Request, recipient sh
 		return
 	}
 	pages, err = s.readableShared(r, recipient, pages)
+	if err == nil {
+		pages, err = asGiven(s, r, pages, unkept)
+	}
 	if err != nil {
 		writeError(w, err)
 		return

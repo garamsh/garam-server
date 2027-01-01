@@ -133,6 +133,7 @@ func newFixtureConfigured(t *testing.T, cfg api.Config, extra ...authn.Provider)
 	srv.WithRemoteDevices(device.NewService(nil, time.Now), api.RemoteStreams{})
 	f.server = srv.WithBotRuns(&heldRuns{})
 	f.handler = apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
+		Middlewares:      []apigen.MiddlewareFunc{api.WithOutsideWords},
 		ErrorHandlerFunc: api.BindingError,
 	})
 	return f

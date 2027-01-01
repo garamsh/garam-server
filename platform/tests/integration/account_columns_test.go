@@ -158,6 +158,7 @@ operators: registered_by
 org_chat_reads: conversation
 org_chat_settings: conversation
 org_deletions: member_grns
+org_exports: asked_by
 org_mail: sender_grn subject body subject_sealed body_sealed
 org_messages: sender_grn recipient_grn body body_sealed request_id
 org_work_items: assignee_grn given_by_grn title context
@@ -187,6 +188,7 @@ task_people: who_grn
 task_questions: by_grn said
 tasks: head text
 org_changes: actor_grn owner_grn asked_by item member_grn made
+connections: account
 `
 
 // columnsOfNobody say nothing of a person: they name an organization, a
@@ -319,6 +321,8 @@ operators: grn org_grn name description control_endpoint manager_grn
 org_chat_reads: org_grn
 org_chat_settings: org_grn
 org_deletions: org_grn confirmation
+org_export_passed: kind item_id
+org_exports: org_grn state file_key
 org_fences: org_grn
 org_mail: org_grn
 org_marks: org_grn entity_type
@@ -366,6 +370,7 @@ task_questions: org_grn
 tasks: org_grn
 org_changes: org_grn actor_kind operation event kind changed turn_start
     request_id
+connection_tools: org_grn name tools
 email_domains: org_grn name proof records state changes found
 email_org_states: org_grn digest_key_sealed
 email_addresses: org_grn kind name_sealed name_digest

@@ -20,6 +20,9 @@ pub enum Error {
     /// A slice was asked of a read that did not name its entities.
     #[error("the entity was not named when the batch was read")]
     NotNamed,
+    /// A stored reference names no entity.
+    #[error("a stored reference does not parse")]
+    Reference(#[source] decision::Cause),
     /// The store failed.
     #[error("the entity store failed")]
     Store(#[source] sqlx::Error),

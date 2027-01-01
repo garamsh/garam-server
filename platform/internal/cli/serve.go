@@ -36,6 +36,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	appconn "github.com/garamsh/garam-server/platform/internal/connection"
+	appconnmcp "github.com/garamsh/garam-server/platform/internal/connection/mcp"
 	appconnpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	contactpg "github.com/garamsh/garam-server/platform/internal/contact/postgres"
@@ -310,7 +311,7 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	connections, err := connectionService(pool, connectionKey, obs.logger)
+	connections, err := connectionService(ctx, pool, connectionKey, obs.logger)
 	if err != nil {
 		return err
 	}
@@ -473,6 +474,7 @@ func serveAPI(cmd *cobra.Command) error {
 	// The objects of replaced, removed and erased photos are deleted
 	// (ADR-0457).
 	photos := photo.NewService(photopg.New(pool, documents), files.Store)
+	defer makeOrgExports(ctx, pool, documents.Scoped(seal.Exports), files, CompanyParts(pool, documents)...)()
 	srv.WithPhotos(photos).WithPhotoUploads(photoUploads && files.Store != nil)
 	go photo.SweepEvery(ctx, photos, photo.Cleared, func(err error) {
 		obs.logger.Warn("old photos were not removed", slog.String("error", err.Error()))
@@ -584,7 +586,8 @@ func pluginService(pool *pgxpool.Pool) (*botplugin.Service, error) {
 // registry credentials'. Without the providers file there is no
 // service and the routes answer unavailable; without the key a
 // connection is listed and none is made or used.
-func connectionService(pool *pgxpool.Pool, sealer ca.Sealer, logger *slog.Logger) (*appconn.Service, error) {
+func connectionService(ctx context.Context, pool *pgxpool.Pool, sealer ca.Sealer,
+	logger *slog.Logger) (*appconn.Service, error) {
 	path := envOr(envConnectionProvidersFile, "")
 	if path == "" {
 		return nil, nil
@@ -593,11 +596,20 @@ func connectionService(pool *pgxpool.Pool, sealer ca.Sealer, logger *slog.Logger
 	if err != nil {
 		return nil, errorx.Wrap(err, string(envConnectionProvidersFile))
 	}
-	cfg := appconn.Config{Providers: providers, Logger: logger, Switches: botrecordpg.New(pool)}
+	calls, err := connectionCallLimit()
+	if err != nil {
+		return nil, err
+	}
+	cfg := appconn.Config{Providers: providers, Logger: logger, Switches: botrecordpg.New(pool),
+		Caller: appconnmcp.New(), CallsPerMinute: calls}
 	if sealer != nil {
 		cfg.Sealer = sealer
 	}
-	return appconn.NewService(appconnpg.New(pool), cfg), nil
+	service := appconn.NewService(appconnpg.New(pool), cfg)
+	if err := service.CheckForms(ctx); err != nil {
+		return nil, errorx.Wrap(err, string(envConnectionProvidersFile))
+	}
+	return service, nil
 }
 
 // connectionSealer seals what garam keeps to reach other services as a
@@ -718,7 +730,7 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.H
 // APIMiddlewares is what every operation of the browser API runs under,
 // logged by logged.
 func APIMiddlewares(logged apigen.MiddlewareFunc) []apigen.MiddlewareFunc {
-	return []apigen.MiddlewareFunc{api.Deprecations, api.RecordChanges, api.RecoverPanics, logged}
+	return []apigen.MiddlewareFunc{api.WithOutsideWords, api.Deprecations, api.RecordChanges, api.RecoverPanics, logged}
 }
 
 // routerOf is the router srv's routes are kept in: api.Server leaves

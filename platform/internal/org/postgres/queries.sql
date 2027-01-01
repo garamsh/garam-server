@@ -590,3 +590,39 @@ WHERE user_grn = $1 AND address_hash IS NOT NULL AND NOT address_relayed;
 UPDATE invitations SET accepted_at = NULL
 WHERE token_hash = sqlc.arg('token_hash') AND accepted_by IS NULL
   AND accepted_at = sqlc.arg('claimed_at');
+
+-- What an organization's own file has of it, a page at a time: each row
+-- as the JSON it is there. Programs read these names
+-- (orgexport.FormatVersion).
+-- name: ExportOrg :one
+SELECT json_strip_nulls(json_build_object('id', grn, 'name', name, 'createdAt', created_at, 'updatedAt', updated_at,
+    'ordersPerMonth', orders_per_month, 'ordersPerPersonDay', orders_per_person_day, 'botHoursPerMonth', bot_hours_per_month,
+    'documentsDefaultRole', cowork_default_role, 'errands', errands, 'botInternet', bot_internet, 'botHosts', bot_hosts)) AS value
+FROM orgs WHERE grn = @org_grn;
+
+-- name: ExportMembers :many
+SELECT m.user_grn AS key, json_strip_nulls(json_build_object('id', m.user_grn, 'name', u.nickname, 'role', m.role,
+    'joinedAt', m.created_at, 'suspendedAt', m.suspended_at)) AS value
+FROM org_members m JOIN users u ON u.grn = m.user_grn
+WHERE m.org_grn = @org_grn AND m.user_grn > @after::text
+ORDER BY m.user_grn LIMIT @most;
+
+-- name: ExportGroups :many
+SELECT g.grn AS key, json_strip_nulls(json_build_object('id', g.grn, 'name', g.name, 'parent', g.parent_grn, 'contact', g.contact_grn,
+    'roles', g.roles, 'policies', g.policies, 'createdAt', g.created_at, 'updatedAt', g.updated_at,
+    'members', (SELECT coalesce(json_agg(json_build_object('id', m.member_grn, 'joinedAt', m.joined_at) ORDER BY m.member_grn), '[]')
+        FROM group_members m WHERE m.group_grn = g.grn),
+    'grants', (SELECT coalesce(json_agg(json_build_object('on', a.resource_grn, 'role', a.role, 'grantedBy', a.granted_by,
+        'grantedAt', a.granted_at) ORDER BY a.resource_grn), '[]')
+        FROM group_grants a WHERE a.group_grn = g.grn))) AS value
+FROM groups g
+WHERE g.org_grn = @org_grn AND g.grn > @after::text
+ORDER BY g.grn LIMIT @most;
+
+-- name: ExportProjects :many
+SELECT p.grn AS key, json_build_object('id', p.grn, 'name', p.name, 'roles', p.roles, 'policies', p.policies,
+    'createdAt', p.created_at, 'updatedAt', p.updated_at,
+    'members', ARRAY(SELECT m.member_grn FROM project_members m WHERE m.project_grn = p.grn ORDER BY m.member_grn)) AS value
+FROM projects p
+WHERE p.org_grn = @org_grn AND p.grn > @after::text
+ORDER BY p.grn LIMIT @most;

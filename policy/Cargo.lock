@@ -1153,6 +1153,7 @@ dependencies = [
  "cedar-policy",
  "cedar-policy-formatter",
  "decision",
+ "entity",
  "miette",
  "serde",
  "serde_json",

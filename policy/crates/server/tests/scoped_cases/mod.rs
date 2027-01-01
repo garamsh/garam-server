@@ -51,9 +51,11 @@ fn scoped(role: Role, principal: Named, resource: Named) -> PolicyBody {
 /// reservation was.
 async fn stored(pool: &PgPool, slug: &str, body: Body) {
     PolicyStore::new(pool.clone())
+        .begin(&org())
+        .await
+        .unwrap()
         .create(NewPolicy {
             grn: &policy_of(slug),
-            org: &org(),
             name: "predates",
             body,
             created_by: "test",
@@ -259,12 +261,10 @@ async fn the_platform_makes_effective_or_removes_only_a_policy_whose_every_versi
     let later = slug_of(Role::Member, WEB, WEB);
     stored(&pool, &later, stored_scoped(Role::Member, WEB)).await;
     store
-        .append_version(
-            &org(),
-            &policy_of(&later),
-            &stored_scoped(Role::Admin, WEB),
-            "test",
-        )
+        .begin(&org())
+        .await
+        .unwrap()
+        .append_version(&policy_of(&later), &stored_scoped(Role::Admin, WEB), "test")
         .await
         .unwrap();
     // Control: the link itself, inactive.

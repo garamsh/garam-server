@@ -9,11 +9,10 @@ use decision::{
     BatchSource, Cause, Decision, EntityRef, Evaluation, OnePass, OrgGrn, OrgPolicies, Outcome,
     PolicySource, Reason, entity_uid,
 };
-use grant::{
-    BodyKind, Checked, Content, Draft, PermitRight, PolicyStore, Step, action_for, check, compiled,
-};
+use grant::{BodyKind, Checked, Content, Draft, PolicyStore, Step, action_for, check, compiled};
 
 use crate::caller::Principal;
+use crate::parties::{PERMIT_WRITE, Parties, on_org};
 use crate::policy_service::{Question, Service};
 use crate::policy_write::{RolesOnly, org_of};
 use crate::proto;
@@ -163,13 +162,20 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
             .as_ref()
             .ok_or(ServiceError::AuditUnavailable)?;
         let org = org_of(&request.org)?;
-        let writer = request.writer.as_ref().ok_or(ServiceError::NoWriter)?;
+        let parties = self
+            .readers(
+                &org,
+                request.writer.as_ref(),
+                request.actor.as_ref(),
+                &request.askers,
+            )
+            .await?;
         let draft = Unsaved {
             kind: request.kind,
             text: &request.text,
             policy: &request.policy,
         };
-        let tried = match self.drafted(store, &org, writer, draft).await? {
+        let tried = match self.drafted(store, &org, &parties, draft).await? {
             Drafted::Refused(problems) => {
                 return Ok(proto::TryPolicyResponse {
                     problems,
@@ -192,8 +198,8 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
             .resource
             .as_ref()
             .ok_or(ServiceError::Missing("resource"))?;
-        self.triable(&org, writer, subject, resource).await?;
-        self.all_readable(store, &org, writer, &tried).await?;
+        self.triable(&org, &parties, subject, resource).await?;
+        self.all_readable(store, &org, &parties, &tried).await?;
         if subject.r#type == USER && self.engine.only_through_a_bot(&action.name) {
             return Err(ServiceError::TriedWithABot);
         }
@@ -248,7 +254,7 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
         let record = |subject, actor, (now, applied)| audit::Trial {
             org: org.as_str(),
             service: &service,
-            asker: &writer.id,
+            asker: parties.doer(),
             subject,
             actor,
             action: &action.name,
@@ -284,7 +290,7 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
         &self,
         store: &PolicyStore,
         org: &OrgGrn,
-        writer: &proto::Subject,
+        parties: &Parties<'_>,
         draft: Unsaved<'r>,
     ) -> Result<Drafted<'r>, ServiceError> {
         let kind = match proto::PolicyKind::try_from(draft.kind) {
@@ -300,12 +306,9 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
         // The right the write would ask, read current.
         let right = match kind {
             BodyKind::Permit => {
-                let asker = EntityRef {
-                    entity_type: &writer.r#type,
-                    id: &writer.id,
-                };
+                let sources = (&self.policies, &self.entities);
                 Some(
-                    PermitRight::ask(&self.engine, &self.policies, &self.entities, org, asker)
+                    self.permit_right(None, org, parties, PERMIT_WRITE, sources)
                         .await?,
                 )
             }
@@ -315,13 +318,13 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
                 } else {
                     Step::Create
                 };
-                self.holds(org, writer, action_for(kind, step)).await?;
+                self.holds(org, parties, action_for(kind, step)).await?;
                 None
             }
         };
         let current = match replaced {
             Some(replaced) => Some(
-                self.current_text(store, org, writer, kind, replaced)
+                self.current_text(store, org, parties, kind, replaced)
                     .await?,
             ),
             None => None,
@@ -350,38 +353,18 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
         })))
     }
 
-    /// Refuses a writer who is not allowed `action` on the
-    /// organization. The refusal is not recorded.
-    pub(crate) async fn holds(
-        &self,
-        org: &OrgGrn,
-        writer: &proto::Subject,
-        action: &'static str,
-    ) -> Result<(), ServiceError> {
-        if self
-            .allowed(None, org, writer, action, &self.policies)
-            .await?
-        {
-            return Ok(());
-        }
-        Err(ServiceError::WriterDenied {
-            writer: writer.id.clone(),
-            action,
-        })
-    }
-
     /// Refuses a draft that names, or replaces a text that names, what
-    /// the writer may not read.
+    /// one of the parties may not read.
     pub(crate) async fn all_readable(
         &self,
         store: &PolicyStore,
         org: &OrgGrn,
-        writer: &proto::Subject,
+        parties: &Parties<'_>,
         tried: &Compiled<'_>,
     ) -> Result<(), ServiceError> {
         for policy in tried.current.iter().chain([&tried.policy]) {
             for entity in policy.entity_literals() {
-                self.readable(store, org, writer, &entity).await?;
+                self.readable(store, org, parties, &entity).await?;
             }
         }
         Ok(())
@@ -430,20 +413,18 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
     }
 
     /// The default version's text of the policy a trial would replace,
-    /// which the asker must be able to read. One it may not read, one
+    /// which the parties must be able to read. One they may not read, one
     /// that is not there and one of another kind are answered alike.
     async fn current_text(
         &self,
         store: &PolicyStore,
         org: &OrgGrn,
-        asker: &proto::Subject,
+        parties: &Parties<'_>,
         kind: BodyKind,
         replaced: &str,
     ) -> Result<Policy, ServiceError> {
         let read = "iam:policy.read";
-        if !self.allowed(None, org, asker, read, &self.policies).await?
-            || grant::is_document_policy(org, replaced)
-        {
+        if !self.all_hold(org, parties, read).await? || grant::is_document_policy(org, replaced) {
             return Err(ServiceError::NotTriable);
         }
         let held = store
@@ -466,14 +447,14 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
         }
     }
 
-    /// Refuses an entity a policy names that the asker may not read. One
+    /// Refuses an entity a policy names that one of the parties may not read. One
     /// that belongs to another is read as that one, and one of a kind no
     /// action reads is refused.
     async fn readable(
         &self,
         store: &PolicyStore,
         org: &OrgGrn,
-        asker: &proto::Subject,
+        parties: &Parties<'_>,
         entity: &EntityUid,
     ) -> Result<(), ServiceError> {
         if entity.type_name().basename() == "Action" {
@@ -491,14 +472,14 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
                     r#type: entity_type.clone(),
                     id: id.to_owned(),
                 };
-                self.listed(org, asker, &user).await
+                self.listed(org, parties, &user).await
             }
             "Iam::OrgMembers" => {
                 let org_named = EntityRef {
                     entity_type: ORG,
                     id,
                 };
-                self.seen(org, asker, "iam:org.read", org_named).await
+                self.seen(org, parties, "iam:org.read", org_named).await
             }
             "Iam::Listing" => {
                 let page = page_of(id).ok_or(ServiceError::NotTriable)?;
@@ -506,21 +487,21 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
                     entity_type: "Iam::Document",
                     id: &page,
                 };
-                self.seen(org, asker, "iam:document.read", page).await
+                self.seen(org, parties, "iam:document.read", page).await
             }
             "Iam::Instance" => {
-                let installation = self.installation_of(entity, asker).await?;
+                let installation = self.installation_of(entity, parties).await?;
                 let installation = EntityRef {
                     entity_type: "Iam::Installation",
                     id: &installation,
                 };
-                self.seen(org, asker, "iam:installation.read", installation)
+                self.seen(org, parties, "iam:installation.read", installation)
                     .await
             }
             "Iam::Policy" => {
                 let held = store.list(org).await?.iter().any(|held| held.grn == id);
                 let read = "iam:policy.read";
-                if held && self.allowed(None, org, asker, read, &self.policies).await? {
+                if held && self.all_hold(org, parties, read).await? {
                     Ok(())
                 } else {
                     Err(ServiceError::NotTriable)
@@ -528,7 +509,7 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
             }
             other => {
                 let read = read_of(other).ok_or(ServiceError::NotTriable)?;
-                self.seen(org, asker, read, named).await
+                self.seen(org, parties, read, named).await
             }
         }
     }
@@ -537,11 +518,11 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
     async fn installation_of(
         &self,
         instance: &EntityUid,
-        asker: &proto::Subject,
+        parties: &Parties<'_>,
     ) -> Result<String, ServiceError> {
         let asking = entity_uid(EntityRef {
-            entity_type: &asker.r#type,
-            id: &asker.id,
+            entity_type: &parties.writer.r#type,
+            id: &parties.writer.id,
         })
         .map_err(|_| ServiceError::NotTriable)?;
         let slice = self
@@ -560,11 +541,11 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
     }
 
     /// Refuses a resource of a kind no action reads, or that is not the
-    /// organization's or the asker may not read, all alike.
+    /// organization's or one of the parties may not read, all alike.
     pub(crate) async fn triable(
         &self,
         org: &OrgGrn,
-        asker: &proto::Subject,
+        parties: &Parties<'_>,
         subject: &proto::Subject,
         resource: &proto::Resource,
     ) -> Result<(), ServiceError> {
@@ -573,24 +554,24 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
             entity_type: &resource.r#type,
             id: &resource.id,
         };
-        self.seen(org, asker, read, named).await?;
-        self.listed(org, asker, subject).await
+        self.seen(org, parties, read, named).await?;
+        self.listed(org, parties, subject).await
     }
 
-    /// Refuses a resource that is not the organization's, or that the
-    /// asker may not read now. Neither is told from one that is not
+    /// Refuses a resource that is not the organization's, or that one of
+    /// the parties may not read now. Neither is told from one that is not
     /// there.
     async fn seen(
         &self,
         org: &OrgGrn,
-        asker: &proto::Subject,
+        parties: &Parties<'_>,
         read: &str,
         resource: EntityRef<'_>,
     ) -> Result<(), ServiceError> {
         let uid = |entity| entity_uid(entity).map_err(|_| ServiceError::NotTriable);
         let asking = EntityRef {
-            entity_type: &asker.r#type,
-            id: &asker.id,
+            entity_type: &parties.writer.r#type,
+            id: &parties.writer.id,
         };
         let slice = self
             .entities
@@ -600,28 +581,30 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
         if slice.org.as_ref() != Some(org) {
             return Err(ServiceError::NotTriable);
         }
-        let asked = Evaluation {
-            subject: asking,
-            action: read,
-            resource,
-            context: serde_json::json!({}),
-        };
-        let decision = self
-            .engine
-            .evaluate(&self.policies, &self.entities, &asked)
-            .await?;
-        match decision.outcome {
-            Outcome::Allow => Ok(()),
-            Outcome::Deny => Err(ServiceError::NotTriable),
+        for (_, subject) in parties.asked() {
+            let asked = Evaluation {
+                subject,
+                action: read,
+                resource,
+                context: serde_json::json!({}),
+            };
+            let decision = self
+                .engine
+                .evaluate(&self.policies, &self.entities, &asked)
+                .await?;
+            if decision.outcome == Outcome::Deny {
+                return Err(ServiceError::NotTriable);
+            }
         }
+        Ok(())
     }
 
     /// Refuses a subject that is not a member or a bot of the
-    /// organization, or that the asker may not list.
+    /// organization, or that one of the parties may not list.
     async fn listed(
         &self,
         org: &OrgGrn,
-        asker: &proto::Subject,
+        parties: &Parties<'_>,
         subject: &proto::Subject,
     ) -> Result<(), ServiceError> {
         match subject.r#type.as_str() {
@@ -630,14 +613,24 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
                 let member = "iam:org.read";
                 // Membership is the role links' alone, so that no
                 // guardrail hides a member.
-                if self.allowed(None, org, asker, list, &self.policies).await?
-                    && self
-                        .allowed(None, org, subject, member, &RolesOnly(&self.policies))
-                        .await?
-                {
-                    Ok(())
-                } else {
-                    Err(ServiceError::NotTriable)
+                let named = EntityRef {
+                    entity_type: USER,
+                    id: &subject.id,
+                };
+                if !self.all_hold(org, parties, list).await? {
+                    return Err(ServiceError::NotTriable);
+                }
+                let decision = self
+                    .engine
+                    .evaluate(
+                        &RolesOnly(&self.policies),
+                        &self.entities,
+                        &on_org(named, member, org),
+                    )
+                    .await?;
+                match decision.outcome {
+                    Outcome::Allow => Ok(()),
+                    Outcome::Deny => Err(ServiceError::NotTriable),
                 }
             }
             BOT => {
@@ -645,7 +638,7 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
                     entity_type: BOT,
                     id: &subject.id,
                 };
-                self.seen(org, asker, "iam:bot.read", bot).await
+                self.seen(org, parties, "iam:bot.read", bot).await
             }
             _ => Err(ServiceError::NotTriable),
         }

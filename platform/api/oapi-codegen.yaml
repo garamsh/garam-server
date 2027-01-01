@@ -16,6 +16,7 @@ output-options:
     - callBotConnectionTool
     - cancelOrgExport
     - changeStaffAccess
+    - completeSlackLink
     - confirmEmailAddress
     - confirmTask
     - createBotAutomation
@@ -26,6 +27,7 @@ output-options:
     - deleteBotWait
     - deleteOrgExport
     - downloadOrgExport
+    - endSlackLink
     - endStaffAccess
     - forwardEmailAddress
     - getBotAnswerer
@@ -40,7 +42,9 @@ output-options:
     - getBotWork
     - getConnectionCall
     - getEmailAddress
+    - getMySlackLink
     - getOrgBotWork
+    - giveBotSlackChannel
     - giveEmailAddress
     - giveTaskToMyBot
     - linkTask
@@ -50,17 +54,15 @@ output-options:
     - listBotEmailRunPages
     - listBotEmailSends
     - listBotEmailThreads
-    - listBotInbox
     - listBotRuns
     - listBotWaits
     - listEmailAddresses
-    - listMyInbox
+    - listKeptSecrets
     - listOrgExportPassed
     - listOrgExports
     - listOrgServices
+    - listSlackChannels
     - listStaffGrants
-    - markBotInbox
-    - markMyInbox
     - prepareOrgExport
     - previewLinks
     - previewMyLinks
@@ -74,7 +76,11 @@ output-options:
     - setBotAutomationPages
     - setBotConnection
     - setOrgService
+    - setSlackChannelUnnamed
+    - startSlackLink
     - stopBotRun
+    - takeBotSlackChannel
+    - takeKeptSecret
     - takeTaskFromMyBot
     - unlinkTask
     - updateBotAutomation

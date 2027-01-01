@@ -161,26 +161,30 @@ func (s *Server) CompleteConnection(w http.ResponseWriter, r *http.Request, para
 
 // finishConnection exchanges the code and keeps what it gave. A provider
 // may take long and takes a code once, so whether who connects may still
-// is asked again after it, and the write alone is held to that.
+// is asked again after it, and the write alone is held to that. The
+// service's tools are read after it, so nothing held waits on them.
 func (s *Server) finishConnection(r *http.Request, flow connection.Flow, state, code string) error {
-	exchanged, err := s.connections.Exchange(r.Context(), flow, state, code)
+	exchanged, err := s.connections.Exchange(r.Context(), flow, state, code, r.URL.Query().Get("iss"))
 	if err != nil {
 		return err
 	}
+	var kept connection.Record
 	err = s.heldTo(r, flow.Org, func(r *http.Request) error {
 		u, err := s.manager(r)
 		if err == nil {
 			err = s.authorizeOn(r, flow.Org, flow.Org, u, org.ActionConnectionManage)
 		}
 		if err == nil {
-			_, err = s.connections.Keep(r.Context(), exchanged)
+			kept, err = s.connections.Keep(r.Context(), exchanged)
 		}
 		return err
 	})
 	if err != nil {
 		s.connections.Discard(r.Context(), exchanged, err)
+		return err
 	}
-	return err
+	s.connections.ReadAsConnected(r.Context(), kept)
+	return nil
 }
 
 // DeleteConnection disconnects an app and forgets its tokens.

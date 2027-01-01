@@ -12,6 +12,8 @@ impl Platform {
         org: &str,
     ) -> Result<Vec<pb::AuditRecord>, tonic::Status> {
         let request = self.request(pb::ListAuditRecordsRequest {
+            actor: self.bot(),
+            askers: self.askers(),
             writer: reader.and_then(subject),
             org: org.into(),
             page_size: 0,

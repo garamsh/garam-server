@@ -57,7 +57,7 @@ func standing(ctx context.Context, q *db.Queries, id string, bot grn.GRN, at bot
 		return botrun.Standing{}, pgxerr.Classify(err, "read bot run", botrun.ErrOver, nil)
 	}
 	return botrun.Standing{
-		ID: uuid.UUID(row.ID.Bytes).String(), Kind: botrun.Kind(row.Kind), Outside: row.Outside, Stopping: row.Stopping,
+		ID: uuid.UUID(row.ID.Bytes).String(), Kind: botrun.Kind(row.Kind), Outside: row.Outside, ByPerson: row.ByPerson, Stopping: row.Stopping,
 	}, nil
 }
 
@@ -188,13 +188,13 @@ func (s *Store) Begin(ctx context.Context, b botrun.Beginning) (botrun.Standing,
 		if row.AfterID.Valid {
 			after = uuid.UUID(row.AfterID.Bytes).String()
 		}
-		if after != b.After || b.Outside && !row.Outside {
+		if after != b.After || b.Outside && !row.Outside || b.After == "" && b.ByPerson != row.ByPerson {
 			return botrun.ErrState
 		}
 		id := uuid.UUID(row.ID.Bytes).String()
 		made, err = standing(ctx, q, id, b.Bot, botrun.Place{Session: b.Session})
 		if errors.Is(err, botrun.ErrOver) {
-			made, err = botrun.Standing{ID: id, Kind: botrun.KindOwner, Outside: row.Outside, Stopping: true}, nil
+			made, err = botrun.Standing{ID: id, Kind: botrun.KindOwner, Outside: row.Outside, ByPerson: row.ByPerson, Stopping: true}, nil
 		}
 		return err
 	})
@@ -204,7 +204,7 @@ func (s *Store) Begin(ctx context.Context, b botrun.Beginning) (botrun.Standing,
 // begin writes the run b asks for, under the lock of the session's runs
 // of the bot.
 func begin(ctx context.Context, q *db.Queries, b botrun.Beginning, session, request pgtype.UUID) error {
-	outside, after := b.Outside, pgtype.UUID{}
+	outside, byPerson, after := b.Outside, b.ByPerson, pgtype.UUID{}
 	if b.After != "" {
 		var ok bool
 		if after, ok = parse(b.After); !ok {
@@ -219,7 +219,7 @@ func begin(ctx context.Context, q *db.Queries, b botrun.Beginning, session, requ
 		if !before.May {
 			return botrun.ErrState
 		}
-		outside = outside || before.Outside
+		outside, byPerson = outside || before.Outside, before.ByPerson
 		if err := q.CutOffRun(ctx, after); err != nil {
 			return pgxerr.Classify(err, "end the run before", nil, nil)
 		}
@@ -233,7 +233,7 @@ func begin(ctx context.Context, q *db.Queries, b botrun.Beginning, session, requ
 	}
 	run, err := q.BeginRun(ctx, db.BeginRunParams{
 		OrgGrn: b.Org.String(), BotGrn: b.Bot.String(), Kind: string(botrun.KindOwner),
-		SessionID: session, RequestID: request, AfterID: after, Outside: outside,
+		SessionID: session, RequestID: request, AfterID: after, Outside: outside, ByPerson: byPerson,
 	})
 	if err != nil {
 		return pgxerr.Classify(err, "begin bot run", nil, botrun.ErrState)
@@ -245,6 +245,19 @@ func begin(ctx context.Context, q *db.Queries, b botrun.Beginning, session, requ
 		return pgxerr.Classify(err, "keep that a bot's runs were begun", nil, nil)
 	}
 	return keep(ctx, q, botrun.Place{Session: b.Session})
+}
+
+// Mark implements botrun.Holder.
+func (s *Store) Mark(ctx context.Context, id string) error {
+	run, ok := parse(id)
+	if !ok {
+		return botrun.ErrOver
+	}
+	n, err := s.q.MarkRun(ctx, run)
+	if err == nil && n == 0 {
+		err = botrun.ErrOver
+	}
+	return pgxerr.Classify(err, "mark bot run", nil, nil)
 }
 
 // Renew implements botrun.Holder.

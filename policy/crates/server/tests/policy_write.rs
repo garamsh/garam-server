@@ -6,11 +6,13 @@
 #![cfg(test)]
 
 mod access_cases;
+mod asker_cases;
 mod audit_cases;
 mod caller_tokens;
 mod change_cases;
 mod check_cases;
 mod listening;
+mod lock_cases;
 mod permission_cases;
 mod reason_cases;
 mod reserved_cases;
@@ -137,16 +139,24 @@ async fn link(store: &PolicyStore, engine: &Engine, role: Role, who: Named, grn:
     )
     .unwrap();
     store
+        .begin(&org)
+        .await
+        .unwrap()
         .create(NewPolicy {
             grn,
-            org: &org,
             name: "seeded",
             body,
             created_by: "test",
         })
         .await
         .unwrap();
-    store.activate(&org, grn).await.unwrap();
+    store
+        .begin(&org)
+        .await
+        .unwrap()
+        .activate(grn)
+        .await
+        .unwrap();
 }
 
 /// Acme: lee, kim and the bot are members, ada an administrator, owen
@@ -214,6 +224,9 @@ async fn seed(pool: &PgPool) {
 struct Platform {
     grpc: PolicyServiceClient<Channel>,
     token: String,
+    /// The bot its calls are made by for their writer, and who asked
+    /// that bot.
+    behind: Option<(Named, Vec<Named>)>,
 }
 
 async fn platform(pool: PgPool) -> Platform {
@@ -248,6 +261,7 @@ async fn recording_as(pool: PgPool, sub: &str, recorder: Recorder) -> Platform {
     Platform {
         grpc: PolicyServiceClient::new(trusting(&pair.cert, bound.contract).await),
         token,
+        behind: None,
     }
 }
 
@@ -299,6 +313,21 @@ fn permit(source: &str) -> PolicyBody {
 }
 
 impl Platform {
+    /// The bot each call names as acting for its writer.
+    fn bot(&self) -> Option<pb::Actor> {
+        self.behind.as_ref().map(|(bot, _)| pb::Actor {
+            r#type: "bot".into(),
+            id: bot.1.into(),
+            iss: String::new(),
+        })
+    }
+
+    /// Who each call names as having asked that bot.
+    fn askers(&self) -> Vec<Subject> {
+        let asked = self.behind.iter().flat_map(|(_, askers)| askers);
+        asked.copied().filter_map(subject).collect()
+    }
+
     fn request<T>(&self, message: T) -> Request<T> {
         let mut request = Request::new(message);
         request.metadata_mut().insert(
@@ -315,6 +344,8 @@ impl Platform {
         body: PolicyBody,
     ) -> Result<(), tonic::Status> {
         let request = self.request(pb::CreatePolicyRequest {
+            actor: self.bot(),
+            askers: self.askers(),
             writer: writer.and_then(subject),
             org: ACME.into(),
             policy: policy_of(slug),
@@ -332,6 +363,8 @@ impl Platform {
         body: PolicyBody,
     ) -> Result<i32, tonic::Status> {
         let request = self.request(pb::AppendPolicyVersionRequest {
+            actor: self.bot(),
+            askers: self.askers(),
             writer: writer.and_then(subject),
             org: ACME.into(),
             policy: policy_of(slug),
@@ -343,6 +376,8 @@ impl Platform {
 
     async fn activate(&mut self, writer: Option<Named>, slug: &str) -> Result<(), tonic::Status> {
         let request = self.request(pb::ActivatePolicyRequest {
+            actor: self.bot(),
+            askers: self.askers(),
             writer: writer.and_then(subject),
             org: ACME.into(),
             policy: policy_of(slug),
@@ -358,6 +393,8 @@ impl Platform {
         version: i32,
     ) -> Result<(), tonic::Status> {
         let request = self.request(pb::RollBackPolicyRequest {
+            actor: self.bot(),
+            askers: self.askers(),
             writer: writer.and_then(subject),
             org: ACME.into(),
             policy: policy_of(slug),
@@ -368,6 +405,8 @@ impl Platform {
 
     async fn delete(&mut self, writer: Option<Named>, slug: &str) -> Result<(), tonic::Status> {
         let request = self.request(pb::DeletePolicyRequest {
+            actor: self.bot(),
+            askers: self.askers(),
             writer: writer.and_then(subject),
             org: ACME.into(),
             policy: policy_of(slug),
@@ -393,6 +432,8 @@ impl Platform {
         id_prefix: &str,
     ) -> Result<Vec<String>, tonic::Status> {
         let request = self.request(pb::PurgePoliciesRequest {
+            bot: self.bot(),
+            askers: self.askers(),
             actor: actor.and_then(subject),
             org: org.into(),
             entities: entities.iter().copied().filter_map(entity).collect(),
@@ -414,6 +455,8 @@ impl Platform {
         policy: &str,
     ) -> Result<pb::GetPolicyResponse, tonic::Status> {
         let request = self.request(pb::GetPolicyRequest {
+            actor: self.bot(),
+            askers: self.askers(),
             writer: reader.and_then(subject),
             org: org.into(),
             policy: policy.into(),
@@ -427,6 +470,8 @@ impl Platform {
         org: &str,
     ) -> Result<Vec<pb::PolicySummary>, tonic::Status> {
         let request = self.request(pb::ListPoliciesRequest {
+            actor: self.bot(),
+            askers: self.askers(),
             writer: reader.and_then(subject),
             org: org.into(),
             bodies: true,
@@ -749,6 +794,8 @@ async fn a_writer_of_another_organization_changes_no_policy_of_this_one(pool: Pg
     let (org, writer) = (ACME.to_owned(), gil);
 
     let append = pb::AppendPolicyVersionRequest {
+        actor: None,
+        askers: Vec::new(),
         writer: writer.clone(),
         org: org.clone(),
         policy: grn.clone(),
@@ -760,6 +807,8 @@ async fn a_writer_of_another_organization_changes_no_policy_of_this_one(pool: Pg
         Code::PermissionDenied,
     );
     let activate = pb::ActivatePolicyRequest {
+        actor: None,
+        askers: Vec::new(),
         writer: writer.clone(),
         org: org.clone(),
         policy: grn.clone(),
@@ -771,6 +820,8 @@ async fn a_writer_of_another_organization_changes_no_policy_of_this_one(pool: Pg
         Code::PermissionDenied,
     );
     let roll_back = pb::RollBackPolicyRequest {
+        actor: None,
+        askers: Vec::new(),
         writer: writer.clone(),
         org: org.clone(),
         policy: grn.clone(),
@@ -782,6 +833,8 @@ async fn a_writer_of_another_organization_changes_no_policy_of_this_one(pool: Pg
         Code::PermissionDenied,
     );
     let delete = pb::DeletePolicyRequest {
+        actor: None,
+        askers: Vec::new(),
         writer,
         org,
         policy: grn,
@@ -1409,11 +1462,14 @@ impl Platform {
     ) -> Result<Vec<pb::AuditRecord>, tonic::Status> {
         let request = self.request(pb::ListAccessRequest {
             writer: subject(reader),
-            actor: actor.map(|bot| pb::Actor {
-                r#type: "bot".into(),
-                id: bot.1.into(),
-                iss: String::new(),
-            }),
+            actor: actor
+                .map(|bot| pb::Actor {
+                    r#type: "bot".into(),
+                    id: bot.1.into(),
+                    iss: String::new(),
+                })
+                .or_else(|| self.bot()),
+            askers: self.askers(),
             org: ACME.into(),
             writes: true,
             denials: true,

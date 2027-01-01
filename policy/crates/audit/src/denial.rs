@@ -50,6 +50,8 @@ pub struct Denial<'a> {
     /// The GRN of the bot the question was asked for, where it named
     /// one (ADR-0362 decision 6).
     pub actor: Option<&'a str>,
+    /// The GRNs of who asked that bot, 20 at the most and in one order.
+    pub askers: &'a [String],
     /// The policies of the decision's reasons, by id, with
     /// [`FAULT`] for a reason that is an evaluation fault.
     pub policies: &'a [String],
@@ -264,6 +266,7 @@ impl Store {
         if [denial.subject, denial.action, denial.resource]
             .into_iter()
             .chain(denial.actor)
+            .chain(denial.askers.iter().map(String::as_str))
             .any(|field| field.len() > MAX_FIELD_BYTES)
         {
             return Ok(Recorded::Omitted);
@@ -284,6 +287,10 @@ impl Store {
         if let Some(actor) = denial.actor {
             identity.push('\u{1e}');
             identity.push_str(actor);
+        }
+        if !denial.askers.is_empty() {
+            identity.push('\u{1d}');
+            identity.push_str(&denial.askers.join("\u{1f}"));
         }
         // A repeated denial is one statement and takes no transaction,
         // so a flood of them neither waits on a lock nor holds a
@@ -397,11 +404,11 @@ async fn insert(
     sqlx::query(concat!(
         "INSERT INTO audit_records
              (org_grn, kind, service, subject, action, resource, outcome,
-              policy_ids, identity, bucket, actor)
+              policy_ids, identity, bucket, actor, askers)
          VALUES ($1, 'denial', $2, $3, $4, $5, 'deny', $6,
                  encode(sha256(convert_to($7, 'UTF8')), 'hex'), ",
         hour!(),
-        ", $8)"
+        ", $8, $9)"
     ))
     .bind(org)
     .bind(denial.service)
@@ -411,6 +418,7 @@ async fn insert(
     .bind(policies)
     .bind(identity)
     .bind(denial.actor)
+    .bind(denial.askers)
     .execute(&mut **transaction)
     .await
     .map_err(Error::Store)?;
