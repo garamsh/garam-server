@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	accountpg "github.com/garamsh/garam-server/platform/internal/account/postgres"
+	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/product"
@@ -19,7 +20,7 @@ import (
 func (w wordWorld) erased(s wordServer) error {
 	w.t.Helper()
 	execSQL(w.t, w.pool, `UPDATE users SET deletion_requested_at = now() - interval '8 days', deletion_due_at = now() - interval '1 day' WHERE grn = $1`, w.buys)
-	return accountpg.New(w.pool, s.docs).Erase(context.Background(), w.sender)
+	return accountpg.New(w.pool, s.docs).WithCowork(documentpg.EraseEventsOf).Erase(context.Background(), w.sender)
 }
 
 // TestOrderSealing_AnOrderStaysWithItsMaker erases who placed an

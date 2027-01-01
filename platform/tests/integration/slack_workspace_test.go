@@ -415,7 +415,7 @@ func TestSlack_ALinkEndsWithTheMembership(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"U3"}, s.linked(t))
 
-	require.NoError(t, deleteOrg(ctx, orgpg.New(s.pool), s.acme), "an organization goes with its workspace")
+	require.NoError(t, deleteOrg(ctx, orgpg.New(s.pool).WithKeys(keySpace(t, s.pool)), s.acme), "an organization goes with its workspace")
 	assert.Empty(t, texts(t, s.pool, `SELECT team_id FROM slack_workspaces`))
 	assert.False(t, strings.Contains(s.logs.String(), "token"), "no token is logged")
 }

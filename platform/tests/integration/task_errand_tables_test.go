@@ -281,7 +281,7 @@ func TestTaskErrands_AnOrganizationDeletedWaitsForAChangeBeingWritten(t *testing
 		t.Run(table, func(t *testing.T) {
 			w := newErrandRows(t, "terrrace"+string(rune('a'+i)))
 			tx := begun(t, w.w.pool, `UPDATE `+table+` SET state = 'stopped', stopped_why = 'failed' WHERE org_grn = $1`, w.w.org.String())
-			done := soon(t, w.w.pool, func() error { return deleteOrg(ctx, orgpg.New(w.w.pool), w.w.org) })
+			done := soon(t, w.w.pool, func() error { return deleteOrg(ctx, orgpg.New(w.w.pool).WithKeys(keySpace(t, w.w.pool)), w.w.org) })
 			require.NoError(t, tx.Commit(ctx))
 			require.NoError(t, <-done)
 			for _, events := range []string{"task_errand_events", "cowork_errand_events"} {
@@ -294,7 +294,7 @@ func TestTaskErrands_AnOrganizationDeletedWaitsForAChangeBeingWritten(t *testing
 func TestTaskErrands_GoWithTheirOrganization(t *testing.T) {
 	w := newErrandRows(t, "terrorg")
 
-	require.NoError(t, deleteOrg(context.Background(), orgpg.New(w.w.pool), w.w.org))
+	require.NoError(t, deleteOrg(context.Background(), orgpg.New(w.w.pool).WithKeys(keySpace(t, w.w.pool)), w.w.org))
 
 	assert.Zero(t, w.reads(t, w.page)+w.reads(t, w.task))
 	assert.Zero(t, w.lets(t, w.asked)+w.lets(t, w.taskAsked))
