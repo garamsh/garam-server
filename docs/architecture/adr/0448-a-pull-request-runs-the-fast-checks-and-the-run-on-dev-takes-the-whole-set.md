@@ -1,6 +1,6 @@
 # ADR 0448: A pull request runs the fast checks, and the run on `dev` takes the whole set
 
-> Status: accepted
+> Status: superseded by ADR-0488
 > Date: 2026-12-27
 
 ## Context
