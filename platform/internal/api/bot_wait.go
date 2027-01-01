@@ -37,9 +37,6 @@ type waitsAsked struct {
 // waitsBy admits the bot itself, at a run of it. That it is a cluster's
 // is the store's to read: no other has a wait.
 func (s *Server) waitsBy(r *http.Request, orgSlug apigen.Org, botSlug apigen.BotSlug) (waitsAsked, error) {
-	if s.waits == nil {
-		return waitsAsked{}, errNoWaits
-	}
 	u, err := s.delegated(r)
 	if err != nil {
 		return waitsAsked{}, err
@@ -60,6 +57,9 @@ func (s *Server) waitsBy(r *http.Request, orgSlug apigen.Org, botSlug apigen.Bot
 	at := forRun(r)
 	if at == nil {
 		return waitsAsked{}, botrun.ErrNone
+	}
+	if s.waits == nil {
+		return waitsAsked{}, errNoWaits
 	}
 	out.run = at.run.ID
 	return out, nil
