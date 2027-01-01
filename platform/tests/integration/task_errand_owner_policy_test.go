@@ -196,6 +196,38 @@ func TestTaskErrandOwner_ABotAPermitLetsInIsAReaderOfTheTasksWords(t *testing.T)
 	assert.NotContains(t, told, r.bot)
 }
 
+// An organization with more members than the policy service is asked
+// about still lets its owner answer: of the task's words the service is
+// asked about bots alone, its people being read from the page's sharing.
+func TestTaskErrandOwner_MembersAreNotCountedForTheTasksWords(t *testing.T) {
+	r := newTaskReader(t, map[string]any{"outside": false})
+	execSQL(t, r.pool, `INSERT INTO users (grn, nickname, created_at, updated_at)
+		SELECT 'grn:root/iam/user/many-' || i, 'many', now(), now() FROM generate_series(1, 1000) i`)
+	execSQL(t, r.pool, `INSERT INTO org_members (org_grn, user_grn, role, created_at)
+		SELECT $1, 'grn:root/iam/user/many-' || i, 'member', now() FROM generate_series(1, 1000) i`,
+		orgRootGRN("acme").String())
+	// The organization has a policy of its own, so the service is asked.
+	r.guards("not-cy", `forbid (principal == Iam::User::"`+r.user("cy").String()+`", action, resource);`)
+	other, _ := r.botOfBob()
+	page := r.topPage("Plan")
+	r.links(page)
+
+	status, out := r.notes(page)
+	require.Equal(t, http.StatusConflict, status, out)
+	q := r.asked("bob")
+	require.Equal(t, []any{"let", "start_over"}, q["presses"], "%v", q)
+	var told []any
+	for _, reader := range q["readers"].([]any) {
+		told = append(told, reader.(map[string]any)["id"])
+	}
+	assert.Contains(t, told, other.GRN.String())
+	status, out = r.answers("bob", q["id"].(string), map[string]any{"press": "let"})
+	require.Equal(t, http.StatusOK, status, out)
+	r.again()
+	status, out = r.notes(page)
+	assert.Equal(t, http.StatusCreated, status, out)
+}
+
 type relayNotRead struct{ policyrelay.Service }
 
 func (relayNotRead) WroteAny(context.Context, grn.GRN) (bool, error) {

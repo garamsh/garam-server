@@ -417,6 +417,19 @@ func (s *Store) OrgReaders(ctx context.Context, org grn.GRN, max int) ([]documen
 	return out, nil
 }
 
+// OrgBots implements document.ErrandStore.
+func (s *Store) OrgBots(ctx context.Context, org grn.GRN, max int) ([]document.ErrandReader, error) {
+	rows, err := s.reads().OrgBots(ctx, db.OrgBotsParams{OrgGrn: org.String(), Max: int32(max)})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read the organization's bots", nil, nil)
+	}
+	out := make([]document.ErrandReader, len(rows))
+	for i, r := range rows {
+		out[i] = document.ErrandReader{ID: r.Grn, Owner: r.Owner}
+	}
+	return out, nil
+}
+
 // holdTaskErrandWrite is holdErrandWrite in a run of a task's errand.
 // The base holds the task and the errand. The page written to is one
 // the task links, or under one, that everybody in the task reads, and

@@ -241,9 +241,9 @@ func (s *Server) coveredFor(r *http.Request, orgGRN grn.GRN, to string, people, 
 			out.Lets[id] = id == to
 		}
 		if bots {
-			out.Bots = []string{document.ReadersUncountedWord}
+			out.Bots, err = s.botsReading(r.Context(), orgGRN, to)
 		}
-		return out, nil
+		return out, err
 	}
 	readers := make([]policydecision.Question, 0, len(who))
 	for _, p := range who {
@@ -303,6 +303,37 @@ func errandReader(p document.ErrandReader) (policydecision.Question, error) {
 	}
 	owner, err := grn.Parse(p.Owner)
 	return policydecision.Question{Subject: owner, Actor: who}, err
+}
+
+// botsReading answers which bots of the organization the policy service
+// lets read the page to, of an organization with more readers than are
+// asked about. Its bots alone are counted: a task's words go to its
+// people as the page's sharing says, which asks the service nothing.
+func (s *Server) botsReading(ctx context.Context, orgGRN grn.GRN, to string) ([]string, error) {
+	bots, err := s.cowork.OrgBots(ctx, orgGRN, maxErrandReaders+1)
+	if err != nil || len(bots) == 0 {
+		return nil, err
+	}
+	if len(bots) > maxErrandReaders {
+		return []string{document.ReadersUncountedWord}, nil
+	}
+	who := make([]policydecision.Question, len(bots))
+	for i, b := range bots {
+		if who[i], err = errandReader(b); err != nil {
+			return nil, err
+		}
+	}
+	may, err := s.mayRead(ctx, who, []grn.GRN{docOf(orgGRN, to)})
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for i, q := range who {
+		if may[i] {
+			out = append(out, readerOf(q))
+		}
+	}
+	return out, nil
 }
 
 // readerOf is the reader a question's parties stand for.

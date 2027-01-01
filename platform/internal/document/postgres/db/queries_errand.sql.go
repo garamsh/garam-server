@@ -1141,6 +1141,42 @@ func (q *Queries) LiveErrandsOfOwner(ctx context.Context, ownerGrn string) ([]Co
 	return items, nil
 }
 
+const orgBots = `-- name: OrgBots :many
+SELECT DISTINCT p.grn, coalesce(p.owner_grn, '')::text AS owner FROM cowork_parties p
+WHERE p.org_grn = $1 AND p.active AND p.bot ORDER BY p.grn LIMIT $2
+`
+
+type OrgBotsParams struct {
+	OrgGrn string
+	Max    int32
+}
+
+type OrgBotsRow struct {
+	Grn   string
+	Owner string
+}
+
+// OrgReaders, of the bots alone.
+func (q *Queries) OrgBots(ctx context.Context, arg OrgBotsParams) ([]OrgBotsRow, error) {
+	rows, err := q.db.Query(ctx, orgBots, arg.OrgGrn, arg.Max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OrgBotsRow
+	for rows.Next() {
+		var i OrgBotsRow
+		if err := rows.Scan(&i.Grn, &i.Owner); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const orgHasErrands = `-- name: OrgHasErrands :one
 SELECT errands FROM orgs WHERE grn = $1
 `
