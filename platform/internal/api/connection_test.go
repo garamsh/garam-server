@@ -334,7 +334,7 @@ func TestConnections_ReadTheToolsOfAServiceAsTheCallbackConnectsIt(t *testing.T)
 		HTTPClient: provider.Client(), Caller: struct{ connection.Caller }{}}))
 	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
 	slug := createOrg(t, f, owner, "acme")
-	f.permit(permission{userGRNOf("owner-sub"), org.ActionOrgUpdate})
+	f.permit(permission{userGRNOf("owner-sub"), org.ActionConnectionManage})
 
 	rec := f.do(t, "POST", "/orgs/"+slug+"/connections", `{"name":"tracker","provider":"tracker"}`, owner)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
