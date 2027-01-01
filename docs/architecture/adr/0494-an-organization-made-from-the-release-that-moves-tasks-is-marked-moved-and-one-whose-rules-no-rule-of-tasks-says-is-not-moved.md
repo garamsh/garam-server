@@ -1,4 +1,4 @@
-# ADR 0494: An organization made from the release that moves tasks is marked moved, and one whose rules no rule of tasks says is not moved
+# ADR 0494: An organization made from the release that moves tasks is marked moved, and one whose rules no rule of tasks says is not moved, and one that holds tasks of before is moved only where an operator turns it on
 
 > Status: accepted; amends
 > [ADR-0467](./0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
@@ -24,6 +24,29 @@ person wrote, through a path that does not exist.
 
 ## Decision
 
+### Organizations that hold tasks of before
+
+The move of an organization that holds anything of before is the
+operator's to start, by one setting of the server (`GARAM_TASKS_MOVE`,
+`api.moveTasks`), off by default. Off, an organization moves by itself
+only where it holds none: no task, one in the trash too, no one a task
+names, no move, no notice, no question, no errand, no page the index of
+tasks has not looked at, and no task of a seat still to be moved. What it
+holds is counted and the mark written in one transaction, under the lock
+that holds off the writes of tasks. The trigger that freezes the old rows
+takes the same lock, so the count also waits for a write of a server of a
+version before, which takes none of its own. Any other organization is
+left on the old operations, with no row of it changed, and
+`garam tasks status` says it waits. A move that has begun is taken to its
+end whatever the setting is. An old operation whose transaction finds the
+tasks moved answers 410, though its request was let through before.
+
+The setting is turned on once every server runs a version that has it:
+the move of what there is copies while the old rows still answer, and a
+server of a version before does not know that a move has begun.
+
+### Organizations whose rules name documents
+
 No twin is written. Before an organization is marked, the move reads its
 rules, drafts too. One that has a `forbid` naming one of those three
 actions, or every document by its kind, on more than one page or folder,
@@ -47,6 +70,9 @@ away as it takes every other.
 
 ### Rejected alternatives
 
+- **Move every organization as the server starts.** An operator could not
+  look at what a move would take before it began, and a fault of the move
+  would reach every organization's tasks at once.
 - **Write the twins.** It gives the platform a way to write an
   organization's guardrails, and an organization's move would wait on that
   path being built and reviewed. Leaving the organization as it is widens

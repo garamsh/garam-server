@@ -858,7 +858,8 @@ ON CONFLICT (service, event) DO NOTHING;
 
 -- name: UnmovedOrgs :many
 SELECT o.grn FROM orgs o
-WHERE NOT EXISTS (SELECT 1 FROM task_moving m WHERE m.org_grn = o.grn AND m.moved_at IS NOT NULL)
+WHERE o.erasing_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM task_moving m WHERE m.org_grn = o.grn AND m.moved_at IS NOT NULL)
 ORDER BY o.grn;
 
 -- The way back from the move, and what the operator reads of it

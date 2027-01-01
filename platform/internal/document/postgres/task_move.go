@@ -75,6 +75,135 @@ func (s *Store) MoveTasksUnlessForbidden(ctx context.Context, org grn.GRN, to Ru
 	return false, s.MoveTasks(ctx, org, to, may)
 }
 
+// EmptyTaker is the base's, which marks an organization that has nothing
+// of before to move.
+type EmptyTaker interface {
+	RuleKeeper
+	TaskMoves
+}
+
+// SeatWork reports, in the transaction t, whether a seat of org has tasks
+// still to be moved.
+type SeatWork func(ctx context.Context, t pgx.Tx, org grn.GRN) (bool, error)
+
+// errWaits leaves an organization that holds rows of before as it is.
+var errWaits = errors.New("the organization holds tasks of before")
+
+// MoveTasksIfNothing marks org moved where it holds nothing of before,
+// and leaves it as it is, on the old way, where it holds anything. One
+// whose move has begun is taken to its end. It reports whether org waits,
+// for what it holds or for its rules.
+func (s *Store) MoveTasksIfNothing(ctx context.Context, org grn.GRN, to EmptyTaker, seats SeatWork,
+	may document.MayRead, rules MoveRules,
+) (bool, error) {
+	var moving, moved bool
+	if err := s.plain(ctx, "read whether tasks are moved", func(q *queries) (err error) {
+		moving, moved, err = to.TasksMoving(ctx, q.t, org)
+		return err
+	}); err != nil || moved {
+		return false, err
+	}
+	if moving {
+		return false, s.MoveTasks(ctx, org, to, may)
+	}
+	// Read without a lock first, so that an organization that waits has
+	// none of its writes held up and no row of it written.
+	old, err := s.reads().OldTaskRows(ctx, org.String())
+	if err != nil {
+		return false, pgxerr.Classify(err, "read what there is to move", nil, nil)
+	}
+	if old {
+		return true, nil
+	}
+	checked, err := to.MoveChecked(ctx, org)
+	if err != nil {
+		return false, err
+	}
+	if !checked {
+		found, err := rules(ctx, org)
+		if err != nil {
+			return false, err
+		}
+		if err := to.NoteForbidden(ctx, org, found); err != nil {
+			return false, err
+		}
+		if len(found) > 0 {
+			return true, nil
+		}
+	}
+	// A page the index has not looked at may be a task. One that does not
+	// open stays listed, and the organization waits.
+	if err := s.takeInTasksOf(ctx, org); err != nil {
+		return false, err
+	}
+	// Not under the lock of the organization's pages, as where a move
+	// begins. Each statement after the locks reads what has been committed
+	// by then.
+	err = s.plain(ctx, "mark an organization with no tasks", func(q *queries) error {
+		if err := to.StartMove(ctx, q.t, org); err != nil {
+			return err
+		}
+		if err := to.ShutNotices(ctx, q.t, org); err != nil {
+			return err
+		}
+		old, err := q.OldTaskRows(ctx, org.String())
+		if err != nil {
+			return pgxerr.Classify(err, "read what there is to move", nil, nil)
+		}
+		unread, err := q.UnreadTasksOfOrg(ctx, org.String())
+		if err != nil {
+			return pgxerr.Classify(err, "read the pages not looked at", nil, nil)
+		}
+		left, err := seats(ctx, q.t, org)
+		if err != nil {
+			return err
+		}
+		if old || left || len(unread) > 0 {
+			return errWaits
+		}
+		return to.EndMove(ctx, q.t, org)
+	})
+	if errors.Is(err, errWaits) {
+		return true, nil
+	}
+	return false, err
+}
+
+func (s *Store) takeInTasksOf(ctx context.Context, org grn.GRN) error {
+	unread, err := s.reads().UnreadTasksOfOrg(ctx, org.String())
+	if err != nil {
+		return pgxerr.Classify(err, "read the pages not looked at", nil, nil)
+	}
+	for _, page := range unread {
+		if err := s.takeInTask(ctx, org, page); err != nil && !errorx.IsKind(err, errorx.KindDataLoss) {
+			return err
+		}
+	}
+	return nil
+}
+
+// WaitingTasks reports whether org holds rows of before.
+func (s *Store) WaitingTasks(ctx context.Context, org grn.GRN) (bool, error) {
+	old, err := s.reads().OldTaskRows(ctx, org.String())
+	return old, pgxerr.Classify(err, "read what there is to move", nil, nil)
+}
+
+// MoveOwnNoticesIfNone marks the notices of no organization moved where
+// there is none.
+func (s *Store) MoveOwnNoticesIfNone(ctx context.Context, to TaskTaker) error {
+	return s.plain(ctx, "mark the notices of no organization", func(q *queries) error {
+		moved, err := to.ShutOwnNotices(ctx, q.t)
+		if err != nil || moved {
+			return err
+		}
+		left, err := q.OwnNoticesLeft(ctx)
+		if err != nil || left {
+			return pgxerr.Classify(err, "read the notices to move", nil, nil)
+		}
+		return to.EndOwnNotices(ctx, q.t)
+	})
+}
+
 // HeldTaker is the base's, of the moved tasks nobody may see yet.
 type HeldTaker interface {
 	HeldTasks(ctx context.Context, t pgx.Tx, org grn.GRN) ([]string, error)

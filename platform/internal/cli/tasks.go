@@ -100,7 +100,15 @@ func tasksStatus(ctx context.Context, out io.Writer, store *documentpg.Store) er
 		return err
 	}
 	for _, org := range orgs {
-		if _, err := fmt.Fprintf(out, "not moved: %s\n", org); err != nil {
+		line := "not moved: %s\n"
+		waits, err := store.WaitingTasks(ctx, org)
+		if err != nil {
+			return err
+		}
+		if waits {
+			line = "waiting: %s (holds tasks of before; moves once GARAM_TASKS_MOVE is on)\n"
+		}
+		if _, err := fmt.Fprintf(out, line, org); err != nil {
 			return err
 		}
 	}

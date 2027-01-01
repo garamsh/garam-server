@@ -1011,7 +1011,9 @@ page nothing narrows, and that what a page says is sealed
   trash, or of one nobody may read, is held: it opens when the page is
   taken out of the trash or somebody may read it, and goes when the page
   is deleted for good. An organization made from that release on is
-  marked moved as it is made, and one whose rules, drafts too, forbid
+  marked moved as it is made. One that holds tasks of before is moved
+  only where the server is set to, and stays on the old operations until
+  then. One whose rules, drafts too, forbid
   documents on more than a page is not moved until an operator passes it
   with `garam tasks pass`
   ([ADR-0494](./adr/0494-an-organization-made-from-the-release-that-moves-tasks-is-marked-moved-and-one-whose-rules-no-rule-of-tasks-says-is-not-moved.md)).

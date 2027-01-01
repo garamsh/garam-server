@@ -8,6 +8,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/outside"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/task"
 	"github.com/garamsh/garam/lib/cowork"
@@ -37,6 +38,17 @@ func (q *queries) holdTaskMove(ctx context.Context, org grn.GRN) error {
 	var err error
 	q.tasksMoving, q.tasksMoved, err = q.taskMoves.TasksMoving(ctx, q.t, org)
 	return err
+}
+
+// oldTaskWrite refuses an old operation on tasks whose transaction finds
+// them moved: the request may have been let through before the move
+// ended, and what it writes would make no task. A pass of garam's own,
+// as the one that carries a seat's tasks, goes on.
+func (q *queries) oldTaskWrite(ctx context.Context) error {
+	if q.tasksMoved && outside.Writer(ctx) != outside.Kept {
+		return document.ErrTasksLeft
+	}
+	return nil
 }
 
 // keepsTask refuses, while tasks are moved, to have the page was become

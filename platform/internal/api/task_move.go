@@ -15,10 +15,9 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// errTasksLeft is an old operation on tasks asked of an organization whose
-// tasks have moved to the base (garam-server ADR-0467 decision 21).
-var errTasksLeft = errorx.NewWithCode(errorx.KindFailedPrecondition, reasonUpdateNeeded,
-	"tasks have moved: update the app", nil)
+// errTasksLeft is the refusal a write makes too, which meets a move that
+// ended after its request was let through.
+var errTasksLeft = document.ErrTasksLeft
 
 // oldTaskPaths are the paths whose every operation is one of before the
 // move (garam ADR-0475 decision 22).

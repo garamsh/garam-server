@@ -182,3 +182,10 @@ func (s *Store) inTx(ctx context.Context, do func(*db.Queries) error) error {
 	}
 	return pgxerr.Classify(tx.Commit(ctx), "commit", nil, nil)
 }
+
+// TaskMovesLeft reports, in the transaction t, whether a seat of org has
+// tasks still to be moved.
+func (s *Store) TaskMovesLeft(ctx context.Context, t pgx.Tx, org grn.GRN) (bool, error) {
+	left, err := db.New(t).TaskMovesLeft(ctx, org.String())
+	return left, pgxerr.Classify(err, "read the tasks of seats still to move", nil, nil)
+}

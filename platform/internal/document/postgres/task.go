@@ -516,6 +516,9 @@ func (s *Store) Reach(ctx context.Context, org grn.GRN, id string) (string, erro
 func (s *Store) MakeTask(ctx context.Context, org grn.GRN, author string, d document.TaskDraft) (document.Node, error) {
 	var made document.Node
 	err := s.tx(ctx, org, "make a task", func(q *queries) error {
+		if err := q.oldTaskWrite(ctx); err != nil {
+			return err
+		}
 		if err := q.LockMoves(ctx, org.String()); err != nil {
 			return pgxerr.Classify(err, "lock moves", nil, nil)
 		}
@@ -577,6 +580,9 @@ func list(ctx context.Context, q *queries, org grn.GRN, by, id string, listed []
 // MoveTask implements document.TaskStore.
 func (s *Store) MoveTask(ctx context.Context, org grn.GRN, who, id string, step document.TaskStep) error {
 	return s.tx(ctx, org, "move a task", func(q *queries) error {
+		if err := q.oldTaskWrite(ctx); err != nil {
+			return err
+		}
 		if s.under != nil {
 			if err := onItsTask(ctx, q, s.under.Word, id); err != nil {
 				return err
@@ -631,6 +637,9 @@ func askedOn(asked []document.Asked, id string) (document.Asked, error) {
 func (s *Store) AnswerQuestion(ctx context.Context, org grn.GRN, who, id, question string, button *int, words string) (*document.Asked, error) {
 	var stands *document.Asked
 	err := s.tx(ctx, org, "answer a question", func(q *queries) error {
+		if err := q.oldTaskWrite(ctx); err != nil {
+			return err
+		}
 		stands = nil
 		cur, err := lockTask(ctx, q, org, id)
 		if err != nil {
@@ -686,6 +695,9 @@ func (s *Store) OnAnswered(fn Answered) *Store {
 func (s *Store) WithdrawQuestion(ctx context.Context, org grn.GRN, who, id, question string) (*document.Asked, error) {
 	var stands *document.Asked
 	err := s.tx(ctx, org, "take a question back", func(q *queries) error {
+		if err := q.oldTaskWrite(ctx); err != nil {
+			return err
+		}
 		stands = nil
 		cur, err := lockTask(ctx, q, org, id)
 		if err != nil {
@@ -721,6 +733,9 @@ func (s *Store) DeferTask(ctx context.Context, org grn.GRN, who, id string, unti
 		return document.ErrTaskLater
 	}
 	return s.tx(ctx, org, "put a task off", func(q *queries) error {
+		if err := q.oldTaskWrite(ctx); err != nil {
+			return err
+		}
 		cur, err := lockTask(ctx, q, org, id)
 		if err != nil {
 			return err
