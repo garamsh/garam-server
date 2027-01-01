@@ -191,6 +191,8 @@ export const accessLogEn = {
   "accessLog.did.approveBotRegistration": "Approved a bot",
   "accessLog.did.endBotRegistration": "Ended a bot’s registration",
   "accessLog.did.forgetRegisteredBotRuns": "Cleared a bot’s runs",
+  "accessLog.did.updateBotAutomation": "Turned off a member’s bot automation",
+  "accessLog.did.deleteBotAutomation": "Deleted a member’s bot automation",
   "accessLog.did.reviseBotSoul": "Changed a bot’s instructions",
   "accessLog.did.setBotIsolation": "Changed where a bot runs",
   "accessLog.did.setBotAI": "Changed a bot’s AI",

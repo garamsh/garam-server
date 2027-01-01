@@ -191,6 +191,8 @@ export const accessLogKo: Record<keyof typeof accessLogEn, string> = {
   "accessLog.did.approveBotRegistration": "봇을 승인함",
   "accessLog.did.endBotRegistration": "봇 등록을 끝냄",
   "accessLog.did.forgetRegisteredBotRuns": "봇의 실행 기록을 지움",
+  "accessLog.did.updateBotAutomation": "구성원의 봇 자동화를 끔",
+  "accessLog.did.deleteBotAutomation": "구성원의 봇 자동화를 지움",
   "accessLog.did.reviseBotSoul": "봇의 지시문을 바꿈",
   "accessLog.did.setBotIsolation": "봇이 도는 방식을 바꿈",
   "accessLog.did.setBotAI": "봇의 AI를 바꿈",
