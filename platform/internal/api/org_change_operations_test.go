@@ -31,6 +31,7 @@ var unrecordedOperations = map[string]string{
 	"testPermissions":                   "asks a question and changes nothing of the organization",
 	"checkBotPermissions":               "asks a question and changes nothing of the organization",
 	"checkCoworkBotRead":                "asks a question and changes nothing of the organization",
+	"previewLinks":                      "asks a question and changes nothing of the organization",
 	"queryCoworkView":                   "asks a question and changes nothing of the organization",
 	"previewCoworkPageMove":             "asks a question and changes nothing of the organization",
 	"catchUpCoworkLive":                 "asks a question and changes nothing of the organization",

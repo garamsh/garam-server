@@ -56,8 +56,6 @@ output-options:
     - listEmailAddresses
     - listSlackChannels
     - listStaffGrants
-    - previewLinks
-    - previewMyLinks
     - readConnectionCall
     - removeBotConnection
     - removeEmailReturn

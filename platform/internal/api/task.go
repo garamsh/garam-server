@@ -52,23 +52,14 @@ func (s *Server) WithTasks(store task.Repository) *Server {
 }
 
 // taskCaller is who a task route acts for, held to action in the
-// organization. A personal bot with its own credential acts for its
-// owner as one with a delegated token does, so that it may do nothing
-// they may not (ADR-0374 decision 4).
+// organization.
 func (s *Server) taskCaller(r *http.Request, orgSlug apigen.Org, action string) (*caller, error) {
+	c, err := s.taskParty(r, orgSlug)
+	if err != nil {
+		return nil, err
+	}
 	if delegatedPresented(r) || !botCredentialPresented(r) {
-		return s.coworkAs(r, orgSlug, action, s.actor)
-	}
-	c, err := s.coworkIn(r, orgSlug, s.actor)
-	if err != nil {
-		return nil, err
-	}
-	b, err := s.registrations.Get(r.Context(), c.user.GRN)
-	if err != nil {
-		return nil, err
-	}
-	if b.Owner.ServiceType == user.ServiceType {
-		c.user = &user.User{GRN: c.user.GRN, OnBehalfOf: b.Owner}
+		return c, s.authorize(r, c.org, c.user, action)
 	}
 	// The credential names no scope to hold the action to.
 	allowed, err := s.allows(r, c, c.org, action)
@@ -77,6 +68,25 @@ func (s *Server) taskCaller(r *http.Request, orgSlug apigen.Org, action string) 
 	}
 	if !allowed {
 		return nil, s.denial(r, c, c.org, c.org, action)
+	}
+	return c, nil
+}
+
+// taskParty is a member or a bot of the organization, asked nothing
+// yet. A personal bot with its own credential acts for its owner as one
+// with a delegated token does, so that it may do nothing they may not
+// (ADR-0374 decision 4).
+func (s *Server) taskParty(r *http.Request, orgSlug apigen.Org) (*caller, error) {
+	c, err := s.coworkIn(r, orgSlug, s.actor)
+	if err != nil || delegatedPresented(r) || !botCredentialPresented(r) {
+		return c, err
+	}
+	b, err := s.registrations.Get(r.Context(), c.user.GRN)
+	if err != nil {
+		return nil, err
+	}
+	if b.Owner.ServiceType == user.ServiceType {
+		c.user = &user.User{GRN: c.user.GRN, OnBehalfOf: b.Owner}
 	}
 	return c, nil
 }
