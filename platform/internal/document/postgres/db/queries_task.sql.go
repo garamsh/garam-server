@@ -490,6 +490,126 @@ func (q *Queries) ListTaskMoves(ctx context.Context, arg ListTaskMovesParams) ([
 	return items, nil
 }
 
+const movingLaters = `-- name: MovingLaters :many
+SELECT user_grn, until FROM cowork_task_laters WHERE node_id = $1
+`
+
+type MovingLatersRow struct {
+	UserGrn string
+	Until   pgtype.Timestamptz
+}
+
+func (q *Queries) MovingLaters(ctx context.Context, nodeID pgtype.UUID) ([]MovingLatersRow, error) {
+	rows, err := q.db.Query(ctx, movingLaters, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MovingLatersRow
+	for rows.Next() {
+		var i MovingLatersRow
+		if err := rows.Scan(&i.UserGrn, &i.Until); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const movingNotices = `-- name: MovingNotices :many
+SELECT coalesce(user_grn, bot_grn)::text AS who_grn, by_grn, at, read_at FROM cowork_notices
+WHERE node_id = $1 AND comment_id IS NULL AND kind IN ('assigned', 'review', 'done')
+ORDER BY at, id
+`
+
+type MovingNoticesRow struct {
+	WhoGrn string
+	ByGrn  string
+	At     pgtype.Timestamptz
+	ReadAt pgtype.Timestamptz
+}
+
+// The notices of a task itself, which become rows of the Inbox of the
+// moves they are of. Those of a comment or a mention become events.
+func (q *Queries) MovingNotices(ctx context.Context, nodeID pgtype.UUID) ([]MovingNoticesRow, error) {
+	rows, err := q.db.Query(ctx, movingNotices, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MovingNoticesRow
+	for rows.Next() {
+		var i MovingNoticesRow
+		if err := rows.Scan(
+			&i.WhoGrn,
+			&i.ByGrn,
+			&i.At,
+			&i.ReadAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const movingTasks = `-- name: MovingTasks :many
+
+SELECT t.node_id, t.moved_at, t.done_at, n.trashed_at, n.outside
+FROM cowork_tasks t JOIN cowork_nodes n ON n.id = t.node_id
+WHERE n.org_grn = $1 AND t.node_id > $2::uuid
+ORDER BY t.node_id LIMIT $3
+`
+
+type MovingTasksParams struct {
+	OrgGrn  string
+	AfterID pgtype.UUID
+	Max     int32
+}
+
+type MovingTasksRow struct {
+	NodeID    pgtype.UUID
+	MovedAt   pgtype.Timestamptz
+	DoneAt    pgtype.Timestamptz
+	TrashedAt pgtype.Timestamptz
+	Outside   pgtype.Bool
+}
+
+// The statements that read an organization's tasks to move them to the
+// base (garam-server ADR-0467 decision 17).
+// The pages of the organization that are tasks, past one of them.
+func (q *Queries) MovingTasks(ctx context.Context, arg MovingTasksParams) ([]MovingTasksRow, error) {
+	rows, err := q.db.Query(ctx, movingTasks, arg.OrgGrn, arg.AfterID, arg.Max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MovingTasksRow
+	for rows.Next() {
+		var i MovingTasksRow
+		if err := rows.Scan(
+			&i.NodeID,
+			&i.MovedAt,
+			&i.DoneAt,
+			&i.TrashedAt,
+			&i.Outside,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const nodeAuthors = `-- name: NodeAuthors :many
 SELECT id, author_grn FROM cowork_nodes WHERE org_grn = $1 AND id = ANY($2::uuid[])
 `
@@ -972,6 +1092,31 @@ func (q *Queries) UnreadTasks(ctx context.Context, arg UnreadTasksParams) ([]Unr
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const unreadTasksOfOrg = `-- name: UnreadTasksOfOrg :many
+SELECT u.node_id FROM cowork_tasks_unread u JOIN cowork_nodes n ON n.id = u.node_id
+WHERE n.org_grn = $1 ORDER BY u.node_id
+`
+
+func (q *Queries) UnreadTasksOfOrg(ctx context.Context, orgGrn string) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, unreadTasksOfOrg, orgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var node_id pgtype.UUID
+		if err := rows.Scan(&node_id); err != nil {
+			return nil, err
+		}
+		items = append(items, node_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

@@ -564,3 +564,51 @@ WHERE t.org_grn = @org_grn
         ELSE t.done_at >= sqlc.narg('done_since')::timestamptz END
     AND t.id IN (SELECT p.task_id FROM task_people p
         WHERE p.org_grn = @org_grn AND p.who_grn = ANY(@bots::text[]) AND p.party);
+
+-- The statements of the move from where tasks were kept before
+-- (ADR-0467 decisions 17 and 18): they take the times there were, and
+-- the mark of outside words with them.
+
+-- name: StartTasksMove :exec
+INSERT INTO task_moving (org_grn) VALUES (@org_grn) ON CONFLICT (org_grn) DO NOTHING;
+
+-- name: EndTasksMove :exec
+UPDATE task_moving SET moved_at = now() WHERE org_grn = @org_grn AND moved_at IS NULL;
+
+-- name: KeepMarks :exec
+-- Rows are written with the mark they are given, not the writer's.
+SELECT set_config('garam.writer', 'kept', true);
+
+-- name: TakeInTask :execrows
+INSERT INTO tasks (org_grn, id, made_at, moved_at, done_at, head, text, key_version, outside)
+VALUES (@org_grn, @id, @made_at, @moved_at, sqlc.narg('done_at'), @head, @text, @key_version, sqlc.narg('outside'))
+ON CONFLICT (org_grn, id) DO NOTHING;
+
+-- name: TakeInMade :exec
+INSERT INTO task_changes (org_grn, task_id, version, via, parts, at)
+VALUES (@org_grn, @task_id, 1, 'garam', ARRAY['made'], @at);
+
+-- name: HoldTask :exec
+INSERT INTO task_held (org_grn, task_id) VALUES (@org_grn, @task_id);
+
+-- name: TakeInMove :exec
+INSERT INTO task_moves (org_grn, task_id, id, by_grn, errand_id, at, said, key_version)
+VALUES (@org_grn, @task_id, @id, sqlc.narg('by_grn'), sqlc.narg('errand_id'), @at, @said, @key_version);
+
+-- name: TakeInQuestion :exec
+INSERT INTO task_questions (org_grn, task_id, id, by_grn, at, withdrawn_at, said, key_version, outside)
+VALUES (@org_grn, @task_id, @id, @by_grn, @at, sqlc.narg('withdrawn_at'), @said, @key_version, sqlc.narg('outside'));
+
+-- name: TakeInAnswer :exec
+INSERT INTO task_answers (org_grn, task_id, question_id, by_grn, at, said, key_version, outside)
+VALUES (@org_grn, @task_id, @question_id, @by_grn, @at, @said, @key_version, sqlc.narg('outside'));
+
+-- name: TakeInInboxRow :exec
+-- As AddInboxRows, with the time it came and the marks it had.
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, task_id, of_type, of_id, at, read_at, later)
+SELECT @owner_grn, @org_grn::text, 'task', @link, @task_id, 'move', @of_id, @at, sqlc.narg('read_at'), sqlc.narg('later')
+WHERE EXISTS (SELECT 1 FROM cowork_parties p WHERE p.org_grn = @org_grn::text AND p.grn = @owner_grn AND p.active)
+ON CONFLICT (owner_grn, org_grn, task_id, of_type, of_id) DO NOTHING;
+
+-- name: NoteUnopened :exec
+INSERT INTO task_move_unopened (org_grn, page_id) VALUES (@org_grn, @page_id) ON CONFLICT DO NOTHING;

@@ -211,3 +211,27 @@ SELECT (
  OR @kind = 'comment' AND EXISTS (
         SELECT 1 FROM cowork_comments c WHERE c.node_id = sqlc.narg('page')::uuid AND c.id = sqlc.narg('id')::uuid AND NOT c.deleted)
 )::boolean AS held;
+
+-- The statements that read an organization's tasks to move them to the
+-- base (garam-server ADR-0467 decision 17).
+
+-- name: MovingTasks :many
+-- The pages of the organization that are tasks, past one of them.
+SELECT t.node_id, t.moved_at, t.done_at, n.trashed_at, n.outside
+FROM cowork_tasks t JOIN cowork_nodes n ON n.id = t.node_id
+WHERE n.org_grn = @org_grn AND t.node_id > @after_id::uuid
+ORDER BY t.node_id LIMIT @max;
+
+-- name: UnreadTasksOfOrg :many
+SELECT u.node_id FROM cowork_tasks_unread u JOIN cowork_nodes n ON n.id = u.node_id
+WHERE n.org_grn = @org_grn ORDER BY u.node_id;
+
+-- name: MovingNotices :many
+-- The notices of a task itself, which become rows of the Inbox of the
+-- moves they are of. Those of a comment or a mention become events.
+SELECT coalesce(user_grn, bot_grn)::text AS who_grn, by_grn, at, read_at FROM cowork_notices
+WHERE node_id = @node_id AND comment_id IS NULL AND kind IN ('assigned', 'review', 'done')
+ORDER BY at, id;
+
+-- name: MovingLaters :many
+SELECT user_grn, until FROM cowork_task_laters WHERE node_id = @node_id;

@@ -1,0 +1,331 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"math"
+	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/orgservice"
+	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/seal"
+	"github.com/garamsh/garam-server/platform/internal/task"
+	"github.com/garamsh/garam/lib/cowork"
+	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
+	rules "github.com/garamsh/garam/lib/task"
+)
+
+// TaskTaker is the base's, which keeps the tasks as they are moved, each
+// call in the transaction of the move.
+type TaskTaker interface {
+	StartMove(ctx context.Context, t pgx.Tx, org grn.GRN) error
+	Import(ctx context.Context, t pgx.Tx, keys seal.PageKeys, org grn.GRN, in task.Incoming) error
+	Unopened(ctx context.Context, t pgx.Tx, org grn.GRN, page string) error
+	EndMove(ctx context.Context, t pgx.Tx, org grn.GRN) error
+}
+
+// MayRead answers which of who may read a page as it is moved, a bot only
+// where its owner may too, and who manages it, which is who takes the
+// place of an asker who may not.
+type MayRead func(ctx context.Context, org grn.GRN, page string, who []string) (may map[string]bool, managers []string, err error)
+
+// movedAtOnce is how many pages one transaction of the move copies.
+const movedAtOnce = 100
+
+// MoveTasks moves the tasks of org to the base (garam-server ADR-0467
+// decisions 17 and 18): each page that is a task gives a task with the
+// page's ID, and the pages are not written to. It goes on where it
+// stopped and makes nothing twice. A page that does not open gives none
+// and is noted. The tasks open with its last transaction.
+func (s *Store) MoveTasks(ctx context.Context, org grn.GRN, to TaskTaker, may MayRead) error {
+	// Under the lock every write of the organization's pages takes, so
+	// that each write from here on sees the move.
+	if err := s.moving(ctx, org, "start moving tasks", func(t pgx.Tx, _ *queries) error {
+		return to.StartMove(ctx, t, org)
+	}); err != nil {
+		return err
+	}
+	// The index of tasks first takes in what it has not looked at.
+	if err := s.indexTasksOf(ctx, org, to); err != nil {
+		return err
+	}
+	for after := zeroID; ; {
+		var err error
+		var more bool
+		if after, more, err = s.moveTasksAfter(ctx, org, after, to, may); err != nil || !more {
+			if err != nil {
+				return err
+			}
+			break
+		}
+	}
+	return s.moving(ctx, org, "open moved tasks", func(t pgx.Tx, _ *queries) error {
+		return to.EndMove(ctx, t, org)
+	})
+}
+
+// moving is a transaction of the move, which holds the organization.
+func (s *Store) moving(ctx context.Context, org grn.GRN, what string, fn func(t pgx.Tx, q *queries) error) error {
+	return s.plain(ctx, what, func(q *queries) error {
+		if err := q.LockMoves(ctx, org.String()); err != nil {
+			return pgxerr.Classify(err, what, nil, nil)
+		}
+		return fn(q.t, q)
+	})
+}
+
+func (s *Store) indexTasksOf(ctx context.Context, org grn.GRN, to TaskTaker) error {
+	unread, err := s.reads().UnreadTasksOfOrg(ctx, org.String())
+	if err != nil {
+		return pgxerr.Classify(err, "read the pages not looked at", nil, nil)
+	}
+	for _, page := range unread {
+		err := s.takeInTask(ctx, org, page)
+		if errorx.IsKind(err, errorx.KindDataLoss) {
+			err = s.unopened(ctx, org, uuidString(page), to, err)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) unopened(ctx context.Context, org grn.GRN, page string, to TaskTaker, cause error) error {
+	slog.ErrorContext(ctx, "a sealed page gives no task",
+		slog.String("node", page), slog.String("error", cause.Error()))
+	return s.moving(ctx, org, "note a page that does not open", func(t pgx.Tx, _ *queries) error {
+		return to.Unopened(ctx, t, org, page)
+	})
+}
+
+// moveTasksAfter moves the next pages past after, and reports whether
+// there may be more.
+func (s *Store) moveTasksAfter(
+	ctx context.Context, org grn.GRN, after pgtype.UUID, to TaskTaker, may MayRead,
+) (pgtype.UUID, bool, error) {
+	rows, err := s.reads().MovingTasks(ctx, db.MovingTasksParams{OrgGrn: org.String(), AfterID: after, Max: movedAtOnce})
+	if err != nil {
+		return after, false, pgxerr.Classify(err, "read the tasks to move", nil, nil)
+	}
+	// Who may read is asked outside the transaction that writes, which
+	// holds the organization.
+	type answer struct {
+		may      map[string]bool
+		managers []string
+	}
+	answers := map[pgtype.UUID]answer{}
+	for _, r := range rows {
+		var names []string
+		err := s.plain(ctx, "read a task to move", func(q *queries) error {
+			in, ok, err := q.incoming(ctx, org, r)
+			if ok {
+				names = in.Names()
+			}
+			return err
+		})
+		if errorx.IsKind(err, errorx.KindDataLoss) {
+			continue // the write below notes it
+		}
+		if err != nil {
+			return after, false, err
+		}
+		var a answer
+		if a.may, a.managers, err = may(ctx, org, uuidString(r.NodeID), names); err != nil {
+			return after, false, err
+		}
+		answers[r.NodeID] = a
+	}
+	var shut []string
+	var why error
+	err = s.moving(ctx, org, "move tasks", func(t pgx.Tx, q *queries) error {
+		shut = nil
+		for _, r := range rows {
+			in, ok, err := q.incoming(ctx, org, r)
+			if errorx.IsKind(err, errorx.KindDataLoss) {
+				shut, why = append(shut, uuidString(r.NodeID)), err
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			if !ok {
+				continue
+			}
+			a := answers[r.NodeID]
+			if r.TrashedAt.Valid {
+				in.Held = true
+			} else {
+				in.Keep(func(who string) bool { return a.may[who] }, a.managers, time.Now())
+			}
+			came, later, err := q.rowsToMove(ctx, r.NodeID, in)
+			if err != nil {
+				return err
+			}
+			in.Turns(came, later)
+			if err := to.Import(ctx, t, q.keys.Pages(seal.Tasks), org, in); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return after, false, err
+	}
+	for _, page := range shut {
+		if err := s.unopened(ctx, org, page, to, why); err != nil {
+			return after, false, err
+		}
+	}
+	if len(rows) == 0 {
+		return after, false, nil
+	}
+	return rows[len(rows)-1].NodeID, len(rows) == movedAtOnce, nil
+}
+
+// incoming reads the task of the page r as the base takes it, without
+// who is left out and the rows of the Inbox. It is not ok for a page
+// that gives no task: one gone, a template and a bot's memory.
+func (q *queries) incoming(ctx context.Context, org grn.GRN, r db.MovingTasksRow) (task.Incoming, bool, error) {
+	id := uuidString(r.NodeID)
+	n, err := lock(ctx, q, org, id, "")
+	if errors.Is(err, document.ErrUnknownNode) {
+		return task.Incoming{}, false, nil
+	}
+	if err != nil {
+		return task.Incoming{}, false, err
+	}
+	of := document.TaskOf(n)
+	if !of.Is() || n.IsTemplate() {
+		return task.Incoming{}, false, nil
+	}
+	if memory, err := underMemory(ctx, q, org, r.NodeID); err != nil || memory {
+		return task.Incoming{}, false, err
+	}
+	text := document.WithoutQuestions(n.Body)
+	if rules.CheckText(text) != nil {
+		text = ""
+	}
+	in := task.Incoming{
+		ID: id, MadeAt: n.CreatedAt, MovedAt: r.MovedAt.Time, Text: text,
+		Head: task.Head{
+			Title: cut(n.Title, rules.MaxTitle), Due: n.Built()[cowork.PropertyDue].String(),
+			Origin: n.Built()[cowork.PropertyOrigin].String(),
+			Task: rules.Task{
+				Status: rules.Status(of.Status), Assignee: of.Assignee, Accountable: of.Accountable, Next: of.Next,
+				RequestedBy: of.RequestedBy,
+			},
+		},
+		Links: []task.Link{{Service: orgservice.Cowork, Target: grn.New(org.Identifier, "document", id).String()}},
+	}
+	if r.DoneAt.Valid {
+		in.DoneAt = &r.DoneAt.Time
+	}
+	if r.Outside.Valid {
+		in.Outside = &r.Outside.Bool
+	}
+	if in.Moves, err = q.movesToMove(ctx, org, r.NodeID); err != nil {
+		return task.Incoming{}, false, err
+	}
+	// One given before moves were kept was given by whoever made the
+	// page, under the page's own ID.
+	if len(in.Moves) == 0 {
+		in.Moves = []task.Moved{moveOf(firstMove(n, of))}
+	}
+	asked, err := q.questionsOf(ctx, org, []pgtype.UUID{r.NodeID})
+	if err != nil {
+		return task.Incoming{}, false, err
+	}
+	for _, a := range asked[id] {
+		out := task.Asked{ID: a.ID, By: a.By, At: a.At, Question: rules.Question{Text: a.Question.Text}, WithdrawnAt: a.WithdrawnAt}
+		for _, b := range a.Question.Buttons {
+			out.Question.Buttons = append(out.Question.Buttons, rules.Button{Label: b.Label, Kind: rules.ButtonKind(b.Kind), Note: b.Note})
+		}
+		if a.Answer != nil {
+			out.Answer = &task.Answered{Button: a.Answer.Button, Words: a.Answer.Words, By: a.Answer.By, At: a.Answer.At}
+		}
+		in.Questions = append(in.Questions, out)
+	}
+	return in, true, nil
+}
+
+// movesToMove answers every move of the task of a page, the first first.
+func (q *queries) movesToMove(ctx context.Context, org grn.GRN, pid pgtype.UUID) ([]task.Moved, error) {
+	rows, err := q.ListTaskMoves(ctx, db.ListTaskMovesParams{NodeID: pid, AfterID: zeroID, Max: math.MaxInt32})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read a task's moves", nil, nil)
+	}
+	out := make([]task.Moved, 0, len(rows))
+	for _, r := range slices.Backward(rows) {
+		var s moveSaid
+		if err := q.openSaid(ctx, org, pid, colMoveSaid, r.ID, r.KeyVersion, r.Said, &s); err != nil {
+			return nil, err
+		}
+		out = append(out, task.Moved{
+			ID: uuidString(r.ID), Kind: task.MoveKind(s.Move), By: r.ByGrn, For: r.ForGrn, At: r.At.Time,
+			Status: rules.Status(s.Status), To: s.To, Note: s.Note, Question: s.Question,
+		})
+	}
+	return out, nil
+}
+
+// rowsToMove answers the rows of the Inbox the notices of a task give,
+// each of the latest move of its writer up to its time, and until when
+// each reader put the task off.
+func (q *queries) rowsToMove(ctx context.Context, pid pgtype.UUID, in task.Incoming) ([]task.IncomingRow, map[string]time.Time, error) {
+	notices, err := q.MovingNotices(ctx, pid)
+	if err != nil {
+		return nil, nil, pgxerr.Classify(err, "read a task's notices", nil, nil)
+	}
+	var out []task.IncomingRow
+	for _, n := range notices {
+		if slices.Contains(in.Left, n.WhoGrn) {
+			continue
+		}
+		for _, m := range slices.Backward(in.Moves) {
+			if m.By != n.ByGrn || m.At.After(n.At.Time) {
+				continue
+			}
+			row := task.IncomingRow{Owner: n.WhoGrn, Move: m.ID, At: n.At.Time}
+			if n.ReadAt.Valid {
+				row.ReadAt = &n.ReadAt.Time
+			}
+			// Two notices of one move are one row, the later standing.
+			out = slices.DeleteFunc(out, func(r task.IncomingRow) bool { return r.Owner == row.Owner && r.Move == row.Move })
+			out = append(out, row)
+			break
+		}
+	}
+	laters, err := q.MovingLaters(ctx, pid)
+	if err != nil {
+		return nil, nil, pgxerr.Classify(err, "read who put a task off", nil, nil)
+	}
+	later := make(map[string]time.Time, len(laters))
+	for _, l := range laters {
+		later[l.UserGrn] = l.Until.Time
+	}
+	return out, later, nil
+}
+
+func moveOf(m document.Moved) task.Moved {
+	return task.Moved{
+		ID: m.ID, Kind: task.MoveKind(m.Kind), By: m.By, At: m.At, Status: rules.Status(m.Status), To: m.To, Note: m.Note,
+		Question: m.Question,
+	}
+}
+
+// cut is the first most runes of s.
+func cut(s string, most int) string {
+	if r := []rune(s); len(r) > most {
+		return string(r[:most])
+	}
+	return s
+}

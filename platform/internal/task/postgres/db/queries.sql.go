@@ -355,6 +355,15 @@ func (q *Queries) EndTaskErrand(ctx context.Context, arg EndTaskErrandParams) er
 	return err
 }
 
+const endTasksMove = `-- name: EndTasksMove :exec
+UPDATE task_moving SET moved_at = now() WHERE org_grn = $1 AND moved_at IS NULL
+`
+
+func (q *Queries) EndTasksMove(ctx context.Context, orgGrn string) error {
+	_, err := q.db.Exec(ctx, endTasksMove, orgGrn)
+	return err
+}
+
 const errandBotPC = `-- name: ErrandBotPC :one
 SELECT pc FROM personal_bots WHERE grn = $1 AND owner_grn = $2
 `
@@ -865,6 +874,20 @@ func (q *Queries) HoldErrandSession(ctx context.Context, arg HoldErrandSessionPa
 	return id, err
 }
 
+const holdTask = `-- name: HoldTask :exec
+INSERT INTO task_held (org_grn, task_id) VALUES ($1, $2)
+`
+
+type HoldTaskParams struct {
+	OrgGrn string
+	TaskID pgtype.UUID
+}
+
+func (q *Queries) HoldTask(ctx context.Context, arg HoldTaskParams) error {
+	_, err := q.db.Exec(ctx, holdTask, arg.OrgGrn, arg.TaskID)
+	return err
+}
+
 const holdTaskErrand = `-- name: HoldTaskErrand :one
 SELECT owner_grn, id, org_grn, task_id, bot_grn, bot_name, bot_look, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, start_over, clean_run, gone_at, left_at FROM task_errands WHERE owner_grn = $1 AND id = $2 FOR UPDATE
 `
@@ -1194,6 +1217,16 @@ func (q *Queries) InsertTaskErrand(ctx context.Context, arg InsertTaskErrandPara
 		arg.BotName,
 		arg.BotLook,
 	)
+	return err
+}
+
+const keepMarks = `-- name: KeepMarks :exec
+SELECT set_config('garam.writer', 'kept', true)
+`
+
+// Rows are written with the mark they are given, not the writer's.
+func (q *Queries) KeepMarks(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, keepMarks)
 	return err
 }
 
@@ -2245,6 +2278,20 @@ func (q *Queries) MergeChange(ctx context.Context, arg MergeChangeParams) (int64
 	return result.RowsAffected(), nil
 }
 
+const noteUnopened = `-- name: NoteUnopened :exec
+INSERT INTO task_move_unopened (org_grn, page_id) VALUES ($1, $2) ON CONFLICT DO NOTHING
+`
+
+type NoteUnopenedParams struct {
+	OrgGrn string
+	PageID pgtype.UUID
+}
+
+func (q *Queries) NoteUnopened(ctx context.Context, arg NoteUnopenedParams) error {
+	_, err := q.db.Exec(ctx, noteUnopened, arg.OrgGrn, arg.PageID)
+	return err
+}
+
 const openAskers = `-- name: OpenAskers :many
 SELECT q.task_id, q.by_grn FROM task_questions q
 WHERE q.org_grn = $1 AND q.task_id = ANY($2::uuid[]) AND q.withdrawn_at IS NULL
@@ -2454,6 +2501,19 @@ func (q *Queries) ShareTask(ctx context.Context, arg ShareTaskParams) (ShareTask
 	return i, err
 }
 
+const startTasksMove = `-- name: StartTasksMove :exec
+
+INSERT INTO task_moving (org_grn) VALUES ($1) ON CONFLICT (org_grn) DO NOTHING
+`
+
+// The statements of the move from where tasks were kept before
+// (ADR-0467 decisions 17 and 18): they take the times there were, and
+// the mark of outside words with them.
+func (q *Queries) StartTasksMove(ctx context.Context, orgGrn string) error {
+	_, err := q.db.Exec(ctx, startTasksMove, orgGrn)
+	return err
+}
+
 const stopTaskErrand = `-- name: StopTaskErrand :execrows
 UPDATE task_errands SET state = 'stopped', since = now(), stopped_why = $1::text
 WHERE owner_grn = $2 AND id = $3 AND state = 'working' AND runs = $4 AND session_id = $5::uuid
@@ -2499,6 +2559,183 @@ type StopWaitingTaskErrandParams struct {
 func (q *Queries) StopWaitingTaskErrand(ctx context.Context, arg StopWaitingTaskErrandParams) error {
 	_, err := q.db.Exec(ctx, stopWaitingTaskErrand, arg.Since, arg.OwnerGrn, arg.ID)
 	return err
+}
+
+const takeInAnswer = `-- name: TakeInAnswer :exec
+INSERT INTO task_answers (org_grn, task_id, question_id, by_grn, at, said, key_version, outside)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+`
+
+type TakeInAnswerParams struct {
+	OrgGrn     string
+	TaskID     pgtype.UUID
+	QuestionID pgtype.UUID
+	ByGrn      string
+	At         pgtype.Timestamptz
+	Said       []byte
+	KeyVersion int32
+	Outside    pgtype.Bool
+}
+
+func (q *Queries) TakeInAnswer(ctx context.Context, arg TakeInAnswerParams) error {
+	_, err := q.db.Exec(ctx, takeInAnswer,
+		arg.OrgGrn,
+		arg.TaskID,
+		arg.QuestionID,
+		arg.ByGrn,
+		arg.At,
+		arg.Said,
+		arg.KeyVersion,
+		arg.Outside,
+	)
+	return err
+}
+
+const takeInInboxRow = `-- name: TakeInInboxRow :exec
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, task_id, of_type, of_id, at, read_at, later)
+SELECT $1, $2::text, 'task', $3, $4, 'move', $5, $6, $7, $8
+WHERE EXISTS (SELECT 1 FROM cowork_parties p WHERE p.org_grn = $2::text AND p.grn = $1 AND p.active)
+ON CONFLICT (owner_grn, org_grn, task_id, of_type, of_id) DO NOTHING
+`
+
+type TakeInInboxRowParams struct {
+	OwnerGrn string
+	OrgGrn   string
+	Link     string
+	TaskID   pgtype.UUID
+	OfID     pgtype.UUID
+	At       pgtype.Timestamptz
+	ReadAt   pgtype.Timestamptz
+	Later    pgtype.Timestamptz
+}
+
+// As AddInboxRows, with the time it came and the marks it had.
+func (q *Queries) TakeInInboxRow(ctx context.Context, arg TakeInInboxRowParams) error {
+	_, err := q.db.Exec(ctx, takeInInboxRow,
+		arg.OwnerGrn,
+		arg.OrgGrn,
+		arg.Link,
+		arg.TaskID,
+		arg.OfID,
+		arg.At,
+		arg.ReadAt,
+		arg.Later,
+	)
+	return err
+}
+
+const takeInMade = `-- name: TakeInMade :exec
+INSERT INTO task_changes (org_grn, task_id, version, via, parts, at)
+VALUES ($1, $2, 1, 'garam', ARRAY['made'], $3)
+`
+
+type TakeInMadeParams struct {
+	OrgGrn string
+	TaskID pgtype.UUID
+	At     pgtype.Timestamptz
+}
+
+func (q *Queries) TakeInMade(ctx context.Context, arg TakeInMadeParams) error {
+	_, err := q.db.Exec(ctx, takeInMade, arg.OrgGrn, arg.TaskID, arg.At)
+	return err
+}
+
+const takeInMove = `-- name: TakeInMove :exec
+INSERT INTO task_moves (org_grn, task_id, id, by_grn, errand_id, at, said, key_version)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+`
+
+type TakeInMoveParams struct {
+	OrgGrn     string
+	TaskID     pgtype.UUID
+	ID         pgtype.UUID
+	ByGrn      pgtype.Text
+	ErrandID   pgtype.UUID
+	At         pgtype.Timestamptz
+	Said       []byte
+	KeyVersion int32
+}
+
+func (q *Queries) TakeInMove(ctx context.Context, arg TakeInMoveParams) error {
+	_, err := q.db.Exec(ctx, takeInMove,
+		arg.OrgGrn,
+		arg.TaskID,
+		arg.ID,
+		arg.ByGrn,
+		arg.ErrandID,
+		arg.At,
+		arg.Said,
+		arg.KeyVersion,
+	)
+	return err
+}
+
+const takeInQuestion = `-- name: TakeInQuestion :exec
+INSERT INTO task_questions (org_grn, task_id, id, by_grn, at, withdrawn_at, said, key_version, outside)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+`
+
+type TakeInQuestionParams struct {
+	OrgGrn      string
+	TaskID      pgtype.UUID
+	ID          pgtype.UUID
+	ByGrn       string
+	At          pgtype.Timestamptz
+	WithdrawnAt pgtype.Timestamptz
+	Said        []byte
+	KeyVersion  int32
+	Outside     pgtype.Bool
+}
+
+func (q *Queries) TakeInQuestion(ctx context.Context, arg TakeInQuestionParams) error {
+	_, err := q.db.Exec(ctx, takeInQuestion,
+		arg.OrgGrn,
+		arg.TaskID,
+		arg.ID,
+		arg.ByGrn,
+		arg.At,
+		arg.WithdrawnAt,
+		arg.Said,
+		arg.KeyVersion,
+		arg.Outside,
+	)
+	return err
+}
+
+const takeInTask = `-- name: TakeInTask :execrows
+INSERT INTO tasks (org_grn, id, made_at, moved_at, done_at, head, text, key_version, outside)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+ON CONFLICT (org_grn, id) DO NOTHING
+`
+
+type TakeInTaskParams struct {
+	OrgGrn     string
+	ID         pgtype.UUID
+	MadeAt     pgtype.Timestamptz
+	MovedAt    pgtype.Timestamptz
+	DoneAt     pgtype.Timestamptz
+	Head       []byte
+	Text       []byte
+	KeyVersion int32
+	Outside    pgtype.Bool
+}
+
+func (q *Queries) TakeInTask(ctx context.Context, arg TakeInTaskParams) (int64, error) {
+	result, err := q.db.Exec(ctx, takeInTask,
+		arg.OrgGrn,
+		arg.ID,
+		arg.MadeAt,
+		arg.MovedAt,
+		arg.DoneAt,
+		arg.Head,
+		arg.Text,
+		arg.KeyVersion,
+		arg.Outside,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const takeTaskErrand = `-- name: TakeTaskErrand :one
