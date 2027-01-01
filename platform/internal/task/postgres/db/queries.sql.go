@@ -153,6 +153,28 @@ func (q *Queries) AddReaders(ctx context.Context, arg AddReadersParams) error {
 	return err
 }
 
+const answeringMember = `-- name: AnsweringMember :one
+SELECT m.user_grn FROM org_members m
+WHERE m.org_grn = $1 AND m.suspended_at IS NULL AND m.user_grn = coalesce(
+    (SELECT r.owner_grn FROM registered_bots r WHERE r.org_grn = $1 AND r.grn = $2::text),
+    (SELECT p.owner_grn FROM personal_bots p WHERE p.grn = $2::text),
+    $2::text)
+`
+
+type AnsweringMemberParams struct {
+	OrgGrn string
+	Who    string
+}
+
+// The active member who answers for who: themselves, or the owner of the
+// bot it is.
+func (q *Queries) AnsweringMember(ctx context.Context, arg AnsweringMemberParams) (string, error) {
+	row := q.db.QueryRow(ctx, answeringMember, arg.OrgGrn, arg.Who)
+	var user_grn string
+	err := row.Scan(&user_grn)
+	return user_grn, err
+}
+
 const askTaskErrand = `-- name: AskTaskErrand :one
 UPDATE task_errands SET state = 'asking', since = now()
 WHERE owner_grn = $1 AND id = $2 AND state = 'working' AND runs = $3
@@ -2428,6 +2450,109 @@ func (q *Queries) ListQuestions(ctx context.Context, arg ListQuestionsParams) ([
 	return items, nil
 }
 
+const listSeatedFor = `-- name: ListSeatedFor :many
+SELECT t.id, t.moved_at FROM tasks t
+WHERE t.org_grn = $1 AND t.done_at IS NULL
+    AND EXISTS (SELECT 1 FROM task_people v
+        WHERE v.org_grn = t.org_grn AND v.task_id = t.id AND v.who_grn = $2::text)
+    AND EXISTS (SELECT 1 FROM task_people p
+        WHERE p.org_grn = t.org_grn AND p.task_id = t.id AND p.party AND p.who_grn = ANY($3::text[]))
+    AND ($4::timestamptz IS NULL
+        OR t.moved_at < $4 OR t.moved_at = $4 AND t.id > $5::uuid)
+ORDER BY t.moved_at DESC, t.id
+LIMIT $6
+`
+
+type ListSeatedForParams struct {
+	OrgGrn  string
+	Viewer  string
+	Whom    []string
+	AfterAt pgtype.Timestamptz
+	AfterID pgtype.UUID
+	Max     int32
+}
+
+type ListSeatedForRow struct {
+	ID      pgtype.UUID
+	MovedAt pgtype.Timestamptz
+}
+
+// The open tasks viewer is in that name one of whom as a party, the latest
+// moved first, after a place. No head is read.
+func (q *Queries) ListSeatedFor(ctx context.Context, arg ListSeatedForParams) ([]ListSeatedForRow, error) {
+	rows, err := q.db.Query(ctx, listSeatedFor,
+		arg.OrgGrn,
+		arg.Viewer,
+		arg.Whom,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.Max,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSeatedForRow
+	for rows.Next() {
+		var i ListSeatedForRow
+		if err := rows.Scan(&i.ID, &i.MovedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSeatedHeads = `-- name: ListSeatedHeads :many
+SELECT t.id, t.moved_at, t.head, t.key_version FROM tasks t
+WHERE t.org_grn = $1 AND t.done_at IS NULL AND EXISTS (
+    SELECT 1 FROM task_people p
+    WHERE p.org_grn = t.org_grn AND p.task_id = t.id AND p.party AND p.who_grn = ANY($2::text[]))
+ORDER BY t.id
+`
+
+type ListSeatedHeadsParams struct {
+	OrgGrn string
+	Whom   []string
+}
+
+type ListSeatedHeadsRow struct {
+	ID         pgtype.UUID
+	MovedAt    pgtype.Timestamptz
+	Head       []byte
+	KeyVersion int32
+}
+
+// The open tasks that name one of whom as a party, each once, in the
+// order of their IDs.
+func (q *Queries) ListSeatedHeads(ctx context.Context, arg ListSeatedHeadsParams) ([]ListSeatedHeadsRow, error) {
+	rows, err := q.db.Query(ctx, listSeatedHeads, arg.OrgGrn, arg.Whom)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSeatedHeadsRow
+	for rows.Next() {
+		var i ListSeatedHeadsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.MovedAt,
+			&i.Head,
+			&i.KeyVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const liveTaskErrands = `-- name: LiveTaskErrands :many
 SELECT owner_grn, id, org_grn, task_id, bot_grn, bot_name, bot_look, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, start_over, clean_run, gone_at, left_at FROM task_errands
 WHERE org_grn = $1 AND task_id = ANY($2::uuid[]) AND state <> 'over'
@@ -3650,6 +3775,21 @@ func (q *Queries) TasksPeople(ctx context.Context, arg TasksPeopleParams) ([]Tas
 		return nil, err
 	}
 	return items, nil
+}
+
+const unconfirm = `-- name: Unconfirm :exec
+UPDATE tasks SET confirmed_by = NULL, confirmed_version = NULL
+WHERE org_grn = $1 AND id = $2
+`
+
+type UnconfirmParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+func (q *Queries) Unconfirm(ctx context.Context, arg UnconfirmParams) error {
+	_, err := q.db.Exec(ctx, unconfirm, arg.OrgGrn, arg.ID)
+	return err
 }
 
 const updateComment = `-- name: UpdateComment :exec
