@@ -22,7 +22,7 @@ var (
 	// errRunOver is a run that ended, to its own desktop, which asks how
 	// the run stands and presents no token of it.
 	errRunOver   = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: "bot.run_over"}, "the bot's run is over")
-	errRunOf     = errorx.New(errorx.KindInvalidArgument, "a run is for exactly one of owner, rows and after")
+	errRunOf     = errorx.New(errorx.KindInvalidArgument, "a run is for exactly one of owner, rows, after and splitFrom")
 	errByPerson  = errorx.New(errorx.KindInvalidArgument, "byPerson is of owner alone")
 	errNoBotRuns = errorx.New(errorx.KindUnavailable, "the runs of bots are not configured")
 	errRunEnd    = errorx.New(errorx.KindInvalidArgument, "how is done, failed, stopped, cut_off, not_begun or not_chosen")
@@ -90,6 +90,17 @@ func (s *Server) workingBotOf(r *http.Request, orgSlug apigen.Org, slug apigen.R
 	return own, err
 }
 
+// one reports whether exactly one of of is true.
+func one(of ...bool) bool {
+	n := 0
+	for _, is := range of {
+		if is {
+			n++
+		}
+	}
+	return n == 1
+}
+
 // BeginBotRun makes a run of the caller's own bot, or answers the one
 // the same request made (ADR-0475 decision 2).
 func (s *Server) BeginBotRun(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug) {
@@ -113,10 +124,12 @@ func (s *Server) BeginBotRun(w http.ResponseWriter, r *http.Request, orgSlug api
 		err = errorx.New(errorx.KindInvalidArgument, "id is a UUID the caller drew")
 	case body.ByPerson != nil && !owner:
 		err = errByPerson
-	case owner && body.Rows == nil && body.After == nil:
-	case !owner && body.Rows == nil && body.After != nil:
+	case one(owner, body.Rows != nil, body.After != nil, body.SplitFrom != nil) && owner:
+	case one(owner, body.Rows != nil, body.After != nil, body.SplitFrom != nil) && body.After != nil:
 		b.After = body.After.String()
-	case !owner && body.Rows != nil && body.After == nil:
+	case one(owner, body.Rows != nil, body.After != nil, body.SplitFrom != nil) && body.SplitFrom != nil:
+		b.SplitFrom = body.SplitFrom.String()
+	case one(owner, body.Rows != nil, body.After != nil, body.SplitFrom != nil):
 		if b.Rows = *body.Rows; len(b.Rows) == 0 || len(b.Rows) > maxRunRows {
 			err = errRunOf
 		}
@@ -129,7 +142,7 @@ func (s *Server) BeginBotRun(w http.ResponseWriter, r *http.Request, orgSlug api
 	}
 	var run botrun.Standing
 	switch {
-	case owner || b.Rows == nil && s.desk == nil:
+	case owner || b.After != "" && s.desk == nil:
 		run, err = s.runs.Begin(r.Context(), b)
 	case s.desk == nil || s.decisions == nil || s.cowork == nil || s.tasks == nil:
 		err = errNoBotRuns
