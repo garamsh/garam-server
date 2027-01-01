@@ -91,3 +91,48 @@ func TestLoadProviders_ReadsTheDeploymentsProvidersAndRefusesAnyNotOverHTTPS(t *
 		assert.Error(t, err, name)
 	}
 }
+
+// A provider that is garam's own Slack app names its ID and its signing
+// secrets in files, beside a client and the permissions it was registered
+// with, and its token has no host to go to (ADR-0478 decision 1).
+func TestLoadProviders_ReadsGaramsSlackApp(t *testing.T) {
+	dir := t.TempDir()
+	file := func(name, content string) string {
+		path := filepath.Join(dir, name)
+		require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+		return path
+	}
+	client, old, next, empty := file("client", "client-secret"), file("old", "signing\n"), file("next", "signing-next"), file("empty", "\n")
+	redirect := "https://garam.example/api/v1/connections/callback"
+	load := func(id, slackApp, more string) (connection.Providers, error) {
+		return connection.LoadProviders(file("providers.json", `{"redirectUrl":"`+redirect+`","providers":[{"id":"`+id+`",
+			"authorizationEndpoint":"https://slack.example/a","tokenEndpoint":"https://slack.example/t","clientId":"c",
+			"clientSecretFile":"`+client+`","scopes":["chat:write"],"slackApp":`+slackApp+`}`+more+`]}`))
+	}
+
+	got, err := load("slack", `{"appId":"A1","signingSecretFile":"`+old+`","nextSigningSecretFile":"`+next+`"}`, "")
+	require.NoError(t, err)
+	assert.Equal(t, &connection.SlackApp{ID: "A1", SigningSecrets: [][]byte{[]byte("signing"), []byte("signing-next")}}, got.List[0].SlackApp)
+	assert.True(t, got.List[0].Called(), "its token is handed to no gateway")
+
+	assert.Equal(t, "https://garam.example/api/v1/slack/link/callback", got.SlackLinkURL())
+
+	one := `{"appId":"A1","signingSecretFile":"` + old + `"}`
+	for name, c := range map[string][2]string{
+		"no app's ID":                  {`{"signingSecretFile":"` + old + `"}`, ""},
+		"what is no app's ID":          {`{"appId":"garam","signingSecretFile":"` + old + `"}`, ""},
+		"no signing secret":            {`{"appId":"A1"}`, ""},
+		"an empty signing secret":      {`{"appId":"A1","signingSecretFile":"` + empty + `"}`, ""},
+		"a file that is not there":     {`{"appId":"A1","signingSecretFile":"` + old + `-gone"}`, ""},
+		"hosts beside it":              {one + `,"hosts":["slack.example"]`, ""},
+		"no permissions":               {one + `,"scopes":[]`, ""},
+		"no client secret":             {one + `,"clientSecretFile":""`, ""},
+		"a second provider that is it": {one, `,{"id":"other","authorizationEndpoint":"https://slack.example/a","tokenEndpoint":"https://slack.example/t","clientId":"c","clientSecretFile":"` + client + `","scopes":["a"],"slackApp":` + one + `}`},
+	} {
+		_, err := load("slack", c[0], c[1])
+		assert.Error(t, err, name)
+	}
+	redirect = "https://garam.example/cb"
+	_, err = load("slack", one, "")
+	assert.Error(t, err, "garam cannot tell its other address")
+}

@@ -84,18 +84,24 @@ SET status = 'reconnect_needed', updated_at = now()
 WHERE org_grn = @org_grn AND name = @name;
 
 -- name: DeleteConnection :one
-DELETE FROM connections
-WHERE org_grn = @org_grn AND name = @name
-RETURNING org_grn, name, provider, scopes, connected_by, connected_at, status, client_id,
-    sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots,
-    account, number, called;
+DELETE FROM connections c
+WHERE c.org_grn = @org_grn AND c.name = @name
+RETURNING c.org_grn, c.name, c.provider, c.scopes, c.connected_by, c.connected_at, c.status, c.client_id,
+    c.sealed_client_secret, c.sealed_access_token, c.access_expires_at, c.sealed_refresh_token, c.allow_all_bots,
+    c.account, c.number, c.called,
+    -- The workspace's row goes in the same statement, and is read as it was.
+    COALESCE((SELECT w.team_id FROM slack_workspaces w
+              WHERE w.org_grn = c.org_grn AND w.name = c.name), '')::text AS workspace;
 
 -- name: TakeConnectionsOf :many
-DELETE FROM connections
-WHERE connected_by = @user_grn
-RETURNING org_grn, name, provider, scopes, connected_by, connected_at, status, client_id,
-    sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots,
-    account, number, called;
+DELETE FROM connections c
+WHERE c.connected_by = @user_grn
+RETURNING c.org_grn, c.name, c.provider, c.scopes, c.connected_by, c.connected_at, c.status, c.client_id,
+    c.sealed_client_secret, c.sealed_access_token, c.access_expires_at, c.sealed_refresh_token, c.allow_all_bots,
+    c.account, c.number, c.called,
+    -- The workspace's row goes in the same statement, and is read as it was.
+    COALESCE((SELECT w.team_id FROM slack_workspaces w
+              WHERE w.org_grn = c.org_grn AND w.name = c.name), '')::text AS workspace;
 
 -- name: LockOrgsWithConnections :exec
 -- LockPages in internal/org for every organization that has a
@@ -166,7 +172,9 @@ VALUES (@org_grn, sqlc.narg('instance_grn'), @bot_grn, sqlc.narg('sandbox_namesp
     sqlc.narg('sandbox_uid'), @connection, @outcome);
 
 -- name: ListConnectionForms :many
-SELECT DISTINCT provider, called FROM connections;
+SELECT DISTINCT c.provider, c.called, (w.team_id IS NOT NULL)::boolean AS slack_app
+FROM connections c
+LEFT JOIN slack_workspaces w ON w.org_grn = c.org_grn AND w.name = c.name;
 
 -- name: GetConnectionTools :one
 SELECT tools, read_at FROM connection_tools

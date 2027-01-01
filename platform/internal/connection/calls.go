@@ -252,7 +252,7 @@ func (s *Service) readTools(ctx context.Context, r Record, p Provider, since tim
 // garam calls its service. A service that does not answer leaves the
 // connection made.
 func (s *Service) ReadAsConnected(ctx context.Context, kept Record) {
-	if !kept.Called {
+	if !kept.Called || kept.Workspace != nil {
 		return
 	}
 	org, name := kept.Org, kept.Name
@@ -379,7 +379,7 @@ func printed(r rune) rune {
 }
 
 // CheckForms refuses providers that changed, while a connection of
-// theirs is there, from having hosts to having an MCP server or back.
+// theirs is there, between having hosts, an MCP server and the Slack app.
 func (s *Service) CheckForms(ctx context.Context) error {
 	forms, err := s.store.Forms(ctx)
 	if err != nil {
@@ -387,9 +387,9 @@ func (s *Service) CheckForms(ctx context.Context) error {
 	}
 	for _, f := range forms {
 		p, ok := s.providers[f.Provider]
-		if ok && (p.MCP != nil) != f.Called {
+		if ok && (p.Called() != f.Called || (p.SlackApp != nil) != f.SlackApp) {
 			return errorx.New(errorx.KindFailedPrecondition, "the connection providers file: the provider "+f.Provider+
-				" changed between hosts and mcpServer while a connection of it is there")
+				" changed between hosts, mcpServer and slackApp while a connection of it is there")
 		}
 	}
 	return nil

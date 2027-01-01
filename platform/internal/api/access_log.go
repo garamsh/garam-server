@@ -896,7 +896,7 @@ func callLine(line *apigen.AccessLogLine, names *accessNames, a accessRefs, call
 
 		// Tool The service's name of the tool.
 		Tool string `json:"tool"`
-	}{Tool: call.Tool, Reads: trueOrAbsent(call.Reads), State: &call.State}
+	}{Tool: call.Tool, Reads: isTrue(call.Reads), State: &call.State}
 	if !a.allowedBy.IsZero() {
 		by := nameOf(names, a.allowedBy, "")
 		line.Call.AllowedBy = &by

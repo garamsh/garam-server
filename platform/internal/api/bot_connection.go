@@ -219,7 +219,7 @@ func (s *Server) RemoveBotConnection(w http.ResponseWriter, r *http.Request, org
 // botConnectionToAPI renders c among the bot's connections had.
 func (s *Server) botConnectionToAPI(c connection.BotConnection, had []connection.BotConnection, blocked bool) apigen.BotConnection {
 	out := apigen.BotConnection{Connection: c.Name, Provider: c.Provider, Account: optional(c.Account),
-		Given: c.Value != "", PersonOnly: trueOrAbsent(s.connections.Provider(c.Provider).PersonOnly)}
+		Given: c.Value != "", PersonOnly: isTrue(s.connections.Provider(c.Provider).PersonOnly)}
 	switch {
 	case !c.Called:
 		out.NoValue = optional(noValueShell)

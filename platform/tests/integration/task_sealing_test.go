@@ -15,6 +15,7 @@ import (
 
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/task"
 )
@@ -23,7 +24,10 @@ type keptTask struct {
 	id, move, question, comment string
 }
 
-var taskTables = []string{"tasks", "task_moves", "task_questions", "task_answers", "task_comments"}
+var taskTables = []string{
+	"tasks", "task_moves", "task_questions", "task_answers", "task_comments",
+	"task_errand_questions", "task_errand_answers",
+}
 
 // tasksMigration is the one that adds the tables of the tasks, which the
 // passes of the store go over with the others.
@@ -61,6 +65,7 @@ func keepTaskOf(t *testing.T, w registrationWorld, org string, k keptTask) keptT
 			return out
 		}
 		head, text := said(task.ColumnHead, k.id), said(task.ColumnText, k.id)
+		errand, asked := uuid.NewString(), uuid.NewString()
 		for _, s := range []struct {
 			statement string
 			args      []any
@@ -74,6 +79,13 @@ func keepTaskOf(t *testing.T, w registrationWorld, org string, k keptTask) keptT
 				[]any{k.question, org, k.id, by, said(task.ColumnAnswer, k.question), version}},
 			{`INSERT INTO task_comments (id, org_grn, task_id, by_grn, said, key_version) VALUES ($1, $2, $3, $4, $5, $6)`,
 				[]any{k.comment, org, k.id, by, said(task.ColumnComment, k.comment), version}},
+			{`INSERT INTO task_errands (owner_grn, id, org_grn, task_id, bot_grn, bot_name) VALUES ($1, $2, $3, $4, $5, '')`,
+				[]any{by, errand, org, k.id, registration.NewBotGRN(w.org, "errand").String()}},
+			{`INSERT INTO task_errand_questions (id, org_grn, task_id, owner_grn, errand_id, conversation, said, key_version)
+				VALUES ($1, $2, $3, $4, $5, 1, $6, $7)`,
+				[]any{asked, org, k.id, by, errand, said(task.ColumnErrandQuestion, asked), version}},
+			{`INSERT INTO task_errand_answers (question_id, org_grn, task_id, said, key_version) VALUES ($1, $2, $3, $4, $5)`,
+				[]any{asked, org, k.id, said(task.ColumnErrandAnswer, asked), version}},
 			{`INSERT INTO task_people (org_grn, task_id, who_grn, party) VALUES ($1, $2, $3, true)`, []any{org, k.id, by}},
 			{`INSERT INTO task_links (org_grn, task_id, service, target) VALUES ($1, $2, 'cowork', $3)`, []any{org, k.id, org + "-page"}},
 			{`INSERT INTO task_moving (org_grn) VALUES ($1) ON CONFLICT DO NOTHING`, []any{org}},
