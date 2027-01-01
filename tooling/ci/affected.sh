@@ -17,25 +17,21 @@
 # working tree, so a local run counts what is not committed yet.
 #
 # AFFECTED_EVERY, when set, selects every module with it as the reason:
-# a push to dev, a run by hand and a promotion into the branch releases
-# are cut from check everything.
+# a run by hand and a promotion into the branch releases are cut from
+# check everything.
 #
-# AFFECTED_FULL, when set, has the slow checks the change reaches run
-# with it: the `full-ci` label. A changed file that `sensitive` names
-# does the same: it reaches a login, a permission, a secret, the removal
-# or move of data, something hard to take back once shipped, an
-# isolation boundary or the pipeline itself, and such a change passes
-# every check it reaches, the slow ones included, before it merges
-# (ci.md §What runs before and after a merge).
-# AFFECTED_DEFER, when set, names the modules whose suites are slow: where
-# the slow checks do not run, theirs and every suite on this repository's
-# images are left out, to run on `dev` after the merge (ci.md §What runs
-# before and after a merge).
-# AFFECTED_SCREENS names the modules that draw screens in a browser.
-# Where a file one of them ships or its browser suite changes, or
-# pnpm-lock.yaml, which moves what they draw with, their suites do not
-# wait for dev: a screen that breaks them breaks them for every pull
-# request after it.
+# AFFECTED_QUEUE, when set, does the same for a change to anything
+# outside docs/, and leaves a change to documents alone the gates that
+# read it: the merge queue's run, and a push to dev no queue read.
+#
+# AFFECTED_PASSED, when set, selects nothing with it as the reason: a
+# push of what the merge queue has passed.
+#
+# AFFECTED_DEFER, when set, leaves out every suite and every image, the
+# slow checks, and names what runs them instead (ci.md §What runs before
+# and after a merge). AFFECTED_FULL, when set too, has those the change
+# reaches run with it: the `full-ci` label.
+#
 # AFFECTED_OUTPUT, when set, names a file the selection is appended to
 # in the form GitHub Actions reads from $GITHUB_OUTPUT, each a JSON list:
 #   ci            the jobs that run the selected modules' gates, each the
@@ -56,8 +52,8 @@
 #                 the Dockerfiles leave docs/ out, and `go build` and
 #                 `next build` the tests)
 #   sharded       the modules whose shards shards-check reads
-# and `full`, true or false: whether the slow checks run, with which
-# ci.yml runs the slow jobs on a pull request too.
+# and `whole`, true or false: whether every module was selected, which
+# tooling/ci/passed.mjs reads off the step ci.yml runs for it.
 
 # A module AFFECTED_OWN_JOB names has a job of its own for its gate, and
 # the others share one: setting a runner up takes about as long as one
@@ -84,7 +80,6 @@ test -f "$table" || { echo "affected: $table not found — run from the reposito
 own_job=${AFFECTED_OWN_JOB:-platform policy platform-web}
 image_group=${AFFECTED_IMAGE_GROUP:-console site}
 joined=${AFFECTED_JOINED:-site-web}
-screen_modules=${AFFECTED_SCREENS:-platform-web site-web}
 scratch_output=$(mktemp)
 trap 'rm -f "$scratch_output"' EXIT INT TERM
 
@@ -113,9 +108,6 @@ for m in $own_job; do
 	listed "$m" || fail "AFFECTED_OWN_JOB names $m, and $table lists no such module"
 done
 listed "$joined" || fail "AFFECTED_JOINED names $joined, and $table lists no such module"
-for m in $screen_modules; do
-	listed "$m" || fail "AFFECTED_SCREENS names $m, and $table lists no such module"
-done
 for path in $(printf '%s\n' "$rows" | awk '{for (i = 2; i <= NF; i++) print $i}'); do
 	test -e "$path" || fail "$table names $path, which does not exist"
 done
@@ -126,6 +118,13 @@ $(sed -n 's|^[[:space:]]*-[[:space:]]*\([^[:space:]#]*\).*|\1|p' pnpm-workspace.
 for w in $workspace; do
 	listed "$w" || fail "$w is a workspace module and $table does not list it"
 done
+
+if test -n "${AFFECTED_PASSED:-}"; then
+	echo "affected: nothing — $AFFECTED_PASSED"
+	test -z "${AFFECTED_OUTPUT:-}" \
+		|| printf 'ci=[]\nsuites=[]\nstack-suites=[]\nimages=[]\nsharded=[]\nwhole=false\n' >>"$AFFECTED_OUTPUT"
+	exit 0
+fi
 
 # The module a path falls in: the longest module folder holding it.
 module_of() {
@@ -143,46 +142,6 @@ root_file() {
 		*) test "$1" = "$r" && return 0 ;;
 		esac
 	done
-	return 1
-}
-
-# The paths whose change runs the slow checks, matched on the lowercased
-# path, `*` crossing folders. A doubtful path is in. Documents, tests
-# and test data are out: they change nothing that ships, and the ones
-# changed run as the fast checks of their part.
-sensitive() {
-	lower=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
-	case $lower in
-	*.md | docs/* | */docs/*) return 1 ;;
-	*_test.go | *-test.sh | *.test.* | testdata/* | */testdata/*) return 1 ;;
-	# Screen code guards nothing, save where it draws what came from
-	# elsewhere. Keyboard keys are not secrets.
-	platform-web/src/components/markdown.tsx | platform-web/src/app/p/*) return 0 ;;
-	platform-web/src/*.tsx | platform-web/src/*.css | platform-web/src/*messages.* | platform-web/src/lib/messages/*) return 1 ;;
-	site-web/src/*.tsx | site-web/src/*.css | site-web/src/*messages.* | */panel-keys.ts) return 1 ;;
-	# The pipeline, the releases and what runs them.
-	.github/* | tooling/* | makefile | */makefile | *.mk | go.work | */tooling/* | docker-bake.hcl) return 0 ;;
-	# Shipped shapes: the APIs, the protocols, stored formats and charts.
-	platform/api/* | lib/policy-sdk-go/* | *.proto | *.sql | *schema* | deploy/charts/*) return 0 ;;
-	# Data removed or moved.
-	*migrat* | *store* | *trash* | *delete* | *remove* | *purge* | *lapsing* | *retention*) return 0 ;;
-	# Logins, permissions, secrets and sealing. The policy service decides
-	# permissions, all of it.
-	policy/* | */org/* | *role* | *registration* | */ca/* | *signer* | *dpop* | *spiffe*) return 0 ;;
-	*auth* | *login* | *logout* | *signin* | *signature* | *session* | *account* | *identity*) return 0 ;;
-	*token* | *secret* | *credential* | *[/_.-]key[/_.-]* | *[/_.-]keys[/_.-]* | key[/_.-]* | keys[/_.-]* | *keyring* | *keystore* | *keypin* | *keyless* | *keyfile* | *keycalls* | \
-	*draftkey* | *appkey* | *orgkey* | *runtimekey* | *apikey* | *privatekey* | *signingkey* | *servicekey* | *operatorkey* | \
-	 *crypt* | *seal* | *cert* | *redact*) return 0 ;;
-	*permission* | *access* | *approv* | *grant* | *policy* | *rbac* | *invitation*) return 0 ;;
-	*/internal/device/*) return 0 ;;
-	# Where a token is issued, introspected or accepted and where
-	# membership changes, in files the names above do not reach.
-	*/issuer.go | */introspect.go | platform/internal/machine/listener.go) return 0 ;;
-	platform/internal/api/org*.go | platform/internal/api/every_org.go | platform/internal/api/feed.go | \
-	platform/internal/api/password.go | platform/internal/api/device.go) return 0 ;;
-	# Isolation.
-	*sandbox* | *isolat* | *egress* | *capab* | *dockerfile* | *dockerignore* | */workload/* | */operator/*) return 0 ;;
-	esac
 	return 1
 }
 
@@ -240,11 +199,13 @@ ROWS
 # fast gate. locked is set where pnpm-lock.yaml changed, and unlocked
 # then holds the modules selected without it.
 changed='' locked='' unlocked=''
-# screens is set once what a screen is drawn from changed.
-screens=''
 
 every=${AFFECTED_EVERY:-}
-full=${every:-${AFFECTED_FULL:-}}
+defer=${AFFECTED_DEFER:-}
+if test -n "$defer" && test -n "${AFFECTED_FULL:-}"; then
+	echo "affected: the slow checks run — $AFFECTED_FULL"
+	defer=''
+fi
 if test -z "$every"; then
 	mergebase="$(git merge-base "$base" HEAD)" || fail "git found no merge base of $base and HEAD"
 	files="$(git diff --no-renames --name-only "$mergebase" --)"
@@ -252,7 +213,6 @@ if test -z "$every"; then
 	echo "affected: $nfiles files changed since $base (merge base $(printf '%.12s' "$mergebase")), read by git diff against the working tree"
 	outside=''
 	for f in $files; do
-		if test -z "$full" && sensitive "$f"; then full="sensitive path ($f)"; fi
 		case $f in
 		docs/*) outside="$outside $f"; select_readers "$f"; continue ;;
 		esac
@@ -260,11 +220,6 @@ if test -z "$every"; then
 		m="$(module_of "$f")"
 		if test -n "$m" && test "$(test_kind "$f" "$m")" = unit; then continue; fi
 		test -n "$m" && test "$(test_kind "$f" "$m")" = suite || built=1
-		case $f in
-		*.md) ;;
-		pnpm-lock.yaml) screens="$f" ;;
-		*) case " $screen_modules " in *" ${m:-none} "*) screens="$f" ;; esac ;;
-		esac
 		if test "$f" = pnpm-lock.yaml; then
 			locked=1
 		elif root_file "$f"; then
@@ -280,7 +235,9 @@ if test -z "$every"; then
 	done
 	test -z "$outside" || echo "affected: in no module or image, so read only by the gates naming them:$outside"
 
-	if test -n "$changed"; then
+	if test -n "$changed" && test -n "${AFFECTED_QUEUE:-}"; then
+		every=$AFFECTED_QUEUE
+	elif test -n "$changed"; then
 		for m in $modules; do select_gate "$m" 'every fast gate runs'; done
 	fi
 
@@ -291,13 +248,12 @@ if test -z "$every"; then
 fi
 
 if test -n "$every"; then
+	selected='' gates=''
 	for m in $modules; do select_module "$m" "$every"; done
 	echo "affected: every module — $every"
-	locked=''
+	locked='' defer=''
 fi
-test -z "$full" || echo "affected: the slow checks run — $full"
-test -z "$screens" || test -n "$full" \
-	|| echo "affected: the browser suites run before the merge — screen changed ($screens)"
+test -z "$defer" || echo "affected: every suite and image waits for $defer"
 
 # A module selected whole needs no line for its gate.
 for m in $modules; do
@@ -320,6 +276,7 @@ for m in $modules; do
 		*) shared="$shared $m" ;;
 		esac
 	fi
+	test -z "$defer" || continue
 	is_selected "$m" && grep -q '^suites:' "$m/Makefile" || continue
 	if test -n "$locked" && test -f "$m/go.mod" \
 		&& ! printf '%s\n' "$unlocked" | cut -f1 | grep -qxF "$m"; then
@@ -330,18 +287,6 @@ for m in $modules; do
 	test -n "$parts" || fail "make -C $m suites-parts named no target"
 	while read -r target stack; do
 		test -n "$stack" || fail "make -C $m suites-parts names no stack for $target"
-		if test -n "${AFFECTED_DEFER:-}" && test -z "$full"; then
-			slow=''
-			case " $stack " in *' backend-up '*) slow=1 ;; esac
-			case " $AFFECTED_DEFER " in *" $m "*) slow=1 ;; esac
-			if test -n "$screens"; then
-				case " $screen_modules " in *" $m "*) slow='' ;; esac
-			fi
-			if test -n "$slow"; then
-				echo "affected: $target of $m waits for dev"
-				continue
-			fi
-		fi
 		job="{\"module\":\"$m\",\"target\":\"$target\",\"stack\":\"$stack\"}"
 		case " $stack " in
 		*' backend-up '*) stack_suites="$stack_suites,$job" ;;
@@ -369,7 +314,7 @@ esac
 test -z "$shared" || ci="$ci,\"$shared\""
 
 images=''
-if test -n "$every$built$stack_suites"; then
+if test -z "$defer" && test -n "$every$built$stack_suites"; then
 	grouped='' rest=''
 	for image in $all_images; do
 		case " $image_group " in
@@ -381,12 +326,12 @@ if test -n "$every$built$stack_suites"; then
 	test -z "$grouped" || images="$images,\"${grouped# }\""
 fi
 echo "affected: images [${images#,}]"
-test -n "$images" || echo 'affected: no image is built: none is made from what changed, and no suite runs on one'
+test -n "$images$defer" || echo 'affected: no image is built: none is made from what changed, and no suite runs on one'
 
 if test -n "${AFFECTED_OUTPUT:-}"; then
 	whole=false
-	test -z "$full" || whole=true
-	printf 'ci=[%s]\nsuites=[%s]\nstack-suites=[%s]\nimages=[%s]\nsharded=[%s]\nfull=%s\n' \
+	test -z "$every" || whole=true
+	printf 'ci=[%s]\nsuites=[%s]\nstack-suites=[%s]\nimages=[%s]\nsharded=[%s]\nwhole=%s\n' \
 		"${ci#,}" "${suites#,}" "${stack_suites#,}" "${images#,}" "${sharded#,}" "$whole" >"$scratch_output"
 	cat "$scratch_output" >>"$AFFECTED_OUTPUT"
 	echo "affected: written to $AFFECTED_OUTPUT:"
