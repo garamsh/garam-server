@@ -3545,7 +3545,7 @@ ADRs:
   under the maker's key; the log of what is declared for clusters' bots is
   sealed with the declarations, and an order's request and result, and the
   item that carries them, with its messages; names and an order's files
-  are not; adds to 0479; accepted, built in part
+  are not; adds to 0479; accepted, built
 - [0486](./adr/0486-a-bots-answer-ends-its-chat-turn.md)
   — `replyBotChat` completes the turn it answers, so one that has its
   answer is not handed out again to a bot that stopped or was cut off;
