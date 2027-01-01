@@ -53,7 +53,8 @@ type ErrandAnswer struct {
 // Takes refuses an answer that is not one q takes. Garam's own buttons
 // answer what no bot of a task asks here.
 func (q ErrandQuestion) Takes(a ErrandAnswer) error {
-	if a.Press != "" || q.Asks.CheckAnswer(a.Button, a.Words) != nil {
+	// One whose words did not open has no kind.
+	if q.Kind == "" || a.Press != "" || q.Asks.CheckAnswer(a.Button, a.Words) != nil {
 		return ErrErrandAnswer
 	}
 	return nil

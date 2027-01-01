@@ -352,8 +352,13 @@ func (s *Server) KeepMyErrandRun(w http.ResponseWriter, r *http.Request, _ apige
 	}
 	// A page's errand is marked whatever is said of it.
 	if c.user.Errand.Task != "" {
-		if err = s.mayOnTaskErrand(r, c, ""); err == nil && marks {
+		// The mark only makes the run more careful, so it is kept
+		// whatever the check after it answers.
+		if marks {
 			err = s.tasks.MarkErrand(r.Context(), c.user.GRN.String(), c.user.Errand.ID)
+		}
+		if err == nil {
+			err = s.mayOnTaskErrand(r, c, "")
 		}
 	} else {
 		err = s.mayGoOn(r, c)
