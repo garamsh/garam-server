@@ -7347,11 +7347,11 @@ type BotWork struct {
 // BotWorkChange One of `startsItself` and `giving`.
 type BotWorkChange struct {
 	Giving *struct {
-		// People The GRNs of members. With `chosen`, at least one here or in `teams`.
+		// People The GRNs of members. With `chosen`, at least one here or in `teams`, and at most 40 of the two together.
 		People   *[]string `json:"people,omitempty"`
 		Revision string    `json:"revision"`
 
-		// Teams The GRNs of teams.
+		// Teams The GRNs of teams. Counted with `people` towards 40.
 		Teams *[]string              `json:"teams,omitempty"`
 		Who   BotWorkChangeGivingWho `json:"who"`
 	} `json:"giving,omitempty"`
@@ -7719,7 +7719,9 @@ type ChatList struct {
 
 // ChatMessage defines model for ChatMessage.
 type ChatMessage struct {
-	Body string `json:"body"`
+	// Automation Of a message that garam wrote for an automation as it came due, the automation: `sender` made it, `body` is its instruction, and nobody typed it then. A screen shows one line that an automation began it, with the instruction behind it (ADR-0474 decision 7). Absent on any other message. The automation may be gone since.
+	Automation *openapi_types.UUID `json:"automation,omitempty"`
+	Body       string              `json:"body"`
 
 	// Card The identifier of the card this message answers, where it was made by `answerChatCard`.
 	Card *string `json:"card,omitempty"`

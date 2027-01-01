@@ -386,7 +386,7 @@ func (s *Store) Messages(ctx context.Context, org grn.GRN, me, peer string, isGr
 			page.Messages[i] = chat.Message{
 				ID: uuidString(r.ID), Sender: r.SenderGrn, Recipient: r.RecipientGrn, ToGroup: r.ToGroup,
 				Body: said.Text, RepliedTo: uuidString(r.RepliedTo), SentAt: r.SentAt.Time, Quoted: quoted,
-				Card: r.CardID, RequestID: r.RequestID, Failure: chat.FailureOf(r.Failure, r.FailureAlone),
+				Card: r.CardID, Automation: r.AutomationID, RequestID: r.RequestID, Failure: chat.FailureOf(r.Failure, r.FailureAlone),
 			}
 		}
 		first, err := behind(ctx, q, keys, org.String(), again)

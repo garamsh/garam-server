@@ -98,6 +98,15 @@ func (w dueWorld) said() (out []string) {
 	return out
 }
 
+// namedOf is the automation each message of them names.
+func (w dueWorld) namedOf() (out []string) {
+	w.t.Helper()
+	for _, m := range conversation(w.t, w.registrationWorld, w.chats(), w.maker.String(), w.bot.String()) {
+		out = append(out, m.Automation)
+	}
+	return out
+}
+
 // polled is a poll of a process that takes automations and given work.
 func (w dueWorld) polled(cursor string) (chat.Turn, bool) {
 	w.t.Helper()
@@ -130,6 +139,7 @@ func TestAutomationStart_ItIsATurnOfItsMakersChatWrittenOnce(t *testing.T) {
 	looking.Wait()
 
 	assert.Equal(t, []string{"maker: Read the news"}, w.said())
+	assert.Equal(t, []string{id}, w.namedOf())
 	stands := w.find(id)
 	assert.True(t, stands.On)
 	assert.WithinDuration(t, time.Now(), stands.RanAt, time.Minute)
@@ -153,6 +163,7 @@ func TestAutomationStart_ItIsATurnOfItsMakersChatWrittenOnce(t *testing.T) {
 	_, again := w.polled(turn.Cursor)
 	assert.False(t, again)
 	assert.Equal(t, []string{"maker: Read the news", "bot: Nothing new"}, w.said())
+	assert.Equal(t, []string{id, ""}, w.namedOf(), "the answer is the bot's own")
 	assert.Equal(t, "done", w.ended(turn.Run))
 }
 

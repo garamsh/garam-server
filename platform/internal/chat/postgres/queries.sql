@@ -72,7 +72,8 @@ SELECT m.id, m.seq, m.sender_grn, m.recipient_grn, m.to_group, m.body, m.body_se
        CASE WHEN m.sender_grn = @me THEN COALESCE(m.request_id, '') ELSE '' END::text AS request_id,
        COALESCE(q.sender_grn, '')::text AS quoted_sender, COALESCE(q.recipient_grn, '')::text AS quoted_recipient,
        COALESCE(q.body, '')::text AS quoted_body, q.body_sealed AS quoted_sealed, COALESCE(q.key_version, 0)::integer AS quoted_version,
-       COALESCE((SELECT k.id::text FROM bot_chat_cards k WHERE k.answer_message_id = m.id), '')::text AS card_id
+       COALESCE((SELECT k.id::text FROM bot_chat_cards k WHERE k.answer_message_id = m.id), '')::text AS card_id,
+       COALESCE((SELECT t.automation_id::text FROM bot_chat_turns t WHERE t.message_id = m.id AND t.kind = 'automation'), '')::text AS automation_id
 FROM org_messages m
 LEFT JOIN org_messages q ON q.id = m.replied_to AND q.org_grn = m.org_grn
 WHERE m.org_grn = @org_grn AND (@before::bigint = 0 OR m.seq < @before) AND (
