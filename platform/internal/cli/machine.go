@@ -52,7 +52,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/message/transit"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
-	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pglisten"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
@@ -298,7 +297,7 @@ func serveMachine(cmd *cobra.Command) error {
 	// The automations that are due begin in the chats of those who made
 	// them, once however many processes look (ADR-0475 decision 13).
 	if decisions != nil {
-		go automation.RunDue(ctx, automations(pool, spaceKeys), mayChat(decisions), automation.LookEvery, func(err error) {
+		go automation.RunDue(ctx, automations(pool, spaceKeys), givenwork.MayStill(decisions), automation.LookEvery, func(err error) {
 			obs.logger.Warn("automations that are due were not started", slog.String("error", err.Error()))
 		})
 	}
@@ -805,17 +804,6 @@ func givenWork(pool *pgxpool.Pool, cfg MachineConfig) *givenwork.Service {
 // hold them.
 func automations(pool *pgxpool.Pool, keys *sealpg.KeySpace) *chatpg.Automations {
 	return chatpg.NewAutomations(chatpg.New(pool, keys), automationpg.New(keys.Scoped(seal.Words)), chatSwitches{botswitchpg.New(pool)})
-}
-
-// mayChat asks the policy service whether a person may chat with a bot.
-func mayChat(decisions policydecision.Service) func(ctx context.Context, who, bot grn.GRN) (bool, error) {
-	return func(ctx context.Context, who, bot grn.GRN) (bool, error) {
-		d, err := decisions.Evaluate(ctx, policydecision.Question{Subject: who, Action: org.ActionBotChat, Resource: bot})
-		if err != nil {
-			return false, errorx.Wrap(err, "policy decision", errorx.KindUnavailable)
-		}
-		return d.Allowed, nil
-	}
 }
 
 // chatSwitches are the switches, with whether a bot is on a

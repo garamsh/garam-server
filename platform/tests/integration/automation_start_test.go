@@ -20,7 +20,9 @@ import (
 	botswitchpg "github.com/garamsh/garam-server/platform/internal/botswitch/postgres"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
+	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seal"
+	"github.com/garamsh/garam-server/platform/internal/task"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -539,4 +541,132 @@ func TestAutomationTurn_OneForbiddenSinceTheHandOutStopsTheBeginning(t *testing.
 	_, ok := w.polled(turn.Cursor)
 	assert.False(t, ok)
 	assert.Equal(t, "bot: "+chat.NoticeUnanswered, w.said()[1])
+}
+
+// besides is another organization of the same database, with an
+// automation due since so long ago.
+func (w dueWorld) besides(name string, ago time.Duration) dueWorld {
+	w.t.Helper()
+	o := dueWorld{startWorld: startWorld{rowWorld: rowWorld{registrationWorld: registrationWorldIn(w.t, w.pool, name)}, t: w.t}}
+	o.ada = task.Actor{ID: o.owner.String()}
+	o.cara, o.maker = o.ada, o.owner
+	o.bot = placeClusterBot(w.t, o.registrationWorld, "decl-"+name)
+	o.declare(`"apiKey"`)
+	o.due("Read the other news", ago)
+	return o
+}
+
+func TestAutomationStart_AnOrganizationWhoseKeyDoesNotOpenKeepsNoOtherBack(t *testing.T) {
+	w := newDueWorld(t, "duekey", botrun.Limits{})
+	id := w.due("Read the news", time.Hour)
+	other := w.besides("duekeyother", time.Minute)
+	var kept string
+	require.NoError(t, w.pool.QueryRow(t.Context(), `SELECT wrapped FROM cowork_space_keys WHERE owner_grn = $1`, w.org.String()).Scan(&kept))
+	execSQL(t, w.pool, `UPDATE cowork_space_keys SET wrapped = 'v1.broken' WHERE owner_grn = $1`, w.org.String())
+	starts := func() error {
+		return automations.StartDue(t.Context(), chatpg.NewAutomations(w.chats(), w.store(), testSwitches{w.switches}), w.may)
+	}
+	assert.ErrorContains(t, starts(), id)
+	assert.Equal(t, []string{"maker: Read the other news"}, other.said())
+	assert.Equal(t, 1, w.written())
+
+	execSQL(t, w.pool, `UPDATE cowork_space_keys SET wrapped = $2 WHERE owner_grn = $1`, w.org.String(), kept)
+	require.NoError(t, starts())
+	assert.Equal(t, []string{"maker: Read the news"}, w.said(), "it was due all along")
+}
+
+func TestAutomationStart_AnOrganizationThatIsHeldKeepsNoOtherBack(t *testing.T) {
+	w := newDueWorld(t, "duelock", botrun.Limits{})
+	id := w.due("Read the news", time.Hour)
+	other := w.besides("duelockother", time.Minute)
+	tx, err := w.pool.Begin(t.Context())
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
+	_, err = tx.Exec(t.Context(), `SELECT 1 FROM orgs WHERE grn = $1 FOR UPDATE`, w.org.String())
+	require.NoError(t, err)
+
+	ctx, done := context.WithTimeout(t.Context(), 20*time.Second)
+	defer done()
+	assert.ErrorContains(t, automations.StartDue(ctx, w.starts, w.may), id)
+	assert.Equal(t, []string{"maker: Read the other news"}, other.said())
+}
+
+func TestAutomationTurn_OneThatIsOffAllowsNothing(t *testing.T) {
+	w := newDueWorld(t, "dueoff", botrun.Limits{})
+	id := w.due("Read the news", time.Minute)
+	w.look()
+	own := automations.Viewer{Who: w.maker, Own: true}
+	change := func(c automations.Change) {
+		t.Helper()
+		c.ID, c.Org, c.Bot, c.By, c.Version = id, w.org, w.bot, own, w.find(id).Version
+		_, err := w.store().Change(w.by(w.cara), c)
+		require.NoError(t, err)
+	}
+	_, err := w.chats().Post(w.by(w.cara), w.org, w.cara.ID, false, chat.Draft{To: w.bot.String(), Body: "ping"})
+	require.NoError(t, err)
+	typed, ok := w.polled("")
+	require.True(t, ok)
+	require.Empty(t, typed.Kind)
+	wider := automations.Allow{Tools: []string{"Read", "Write"}, Outputs: []string{"chat"}}
+	change(automations.Change{Run: typed.Run, Allow: &wider})
+	waited, ok := w.polled(typed.Cursor)
+	require.True(t, ok)
+	require.Equal(t, chat.KindAutomationTurn, waited.Kind)
+	run := waited.Run
+	assert.Equal(t, &automations.Allow{}, w.allows(run), "its maker did not see what the bot made of it")
+
+	require.NoError(t, w.inTx(func(tx pgx.Tx) error {
+		return automationpg.Shown(t.Context(), tx, automationpg.Draft{ID: id, Org: w.org.String(), Bot: w.bot.String(), Maker: w.maker.String()}, false)
+	}))
+	assert.Equal(t, &automations.Allow{}, w.allows(run), "its maker declined it")
+
+	on, off := true, false
+	change(automations.Change{On: &on})
+	assert.Equal(t, &wider, w.allows(run), "the control: its maker turned it on")
+	change(automations.Change{On: &off})
+	assert.Equal(t, &automations.Allow{}, w.allows(run), "its maker turned it off")
+}
+
+func (w dueWorld) inTx(do func(tx pgx.Tx) error) error {
+	return pgx.BeginFunc(w.t.Context(), w.pool, do)
+}
+
+// TestAutomationTurn_OneThatNoProcessBeganIsNoTurnInHand: the bot asks
+// with cards, and says who asked, of what it works on alone.
+func TestAutomationTurn_OneThatNoProcessBeganIsNoTurnInHand(t *testing.T) {
+	w := newDueWorld(t, "duehand", botrun.Limits{})
+	cards := chatpg.NewCards(documentpg.New(w.pool, yjsEngine(t), spaceKeys(t)))
+	w.due("Read the news", time.Minute)
+	w.look()
+	polled := func(holder string) chat.Turn {
+		t.Helper()
+		got, err := chat.PollTurn(t.Context(), w.chats(), w.bot, holder, "", 0, chat.TurnPollInterval, admitAll,
+			w.work.AutomationsOf(w.org, w.bot, holder, w.may))
+		require.NoError(t, err)
+		return got
+	}
+	unbegun := polled("another")
+	require.Equal(t, chat.KindAutomationTurn, unbegun.Kind)
+	asked, err := cards.Askers(t.Context(), w.org, w.bot)
+	require.NoError(t, err)
+	assert.Empty(t, asked)
+	_, err = cards.Turn(t.Context(), w.bot)
+	assert.ErrorIs(t, err, chat.ErrNoCardTurn)
+	assert.ErrorIs(t, cards.Ask(t.Context(), chat.CardTurn{ID: unbegun.ID, Org: w.org, Person: w.maker.String()},
+		chat.Card{ID: uuid.NewString(), Bot: w.bot.String()}), chat.ErrNoCardTurn)
+
+	w.post()
+	typed := polled("key")
+	require.Empty(t, typed.Kind)
+	turn, err := cards.Turn(t.Context(), w.bot)
+	require.NoError(t, err)
+	assert.Equal(t, typed.ID, turn.ID)
+	asked, err = cards.Askers(t.Context(), w.org, w.bot)
+	require.NoError(t, err)
+	assert.Equal(t, []string{w.ada.ID}, asked)
+
+	require.False(t, w.begin(unbegun).Stop)
+	asked, err = cards.Askers(t.Context(), w.org, w.bot)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{w.ada.ID, w.maker.String()}, asked, "the control: it is worked on now")
 }

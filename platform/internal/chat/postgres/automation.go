@@ -46,6 +46,9 @@ func NewAutomations(chats *Store, automations *automationpg.Store, switches Swit
 // Start implements automation.Starts.
 func (a *Automations) Start(ctx context.Context, d automation.Due, may bool) error {
 	return a.chat.sealingTx(ctx, "start an automation", func(tx pgx.Tx, q *db.Queries, keys seal.Keys) error {
+		if err := q.HoldBriefly(ctx); err != nil {
+			return pgxerr.Classify(err, "bound a wait for a lock", nil, nil)
+		}
 		// The switches are asked first: a stop, and a deletion of the
 		// organization, take it before all else.
 		off, held, err := a.stands(ctx, tx, keys, d, may)
