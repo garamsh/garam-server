@@ -89,6 +89,9 @@ type Version struct {
 	// Hidden says that Instructions were left out, since whoever reads
 	// this applied and may not read them yet.
 	Hidden bool
+	// Unreadable says that Instructions were left out, since they do not
+	// open.
+	Unreadable bool
 }
 
 // PC is where a bot runs, by its owner's word. ID is drawn once by the

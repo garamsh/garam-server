@@ -96,15 +96,15 @@ func newDesktopWorld(t *testing.T) *desktopWorld {
 		identity.WithDPoP(dpop.NewVerifier(dpoppg.New(p), nil)),
 		identity.WithBotOwners(registrationpg.New(p, keySpace(t, p)), orgpg.New(p), botrecordpg.New(p)),
 		identity.WithErrands(documentpg.New(p, yjsEngine(t), spaceKeys(t)).WithFiles(filesIn(memory.New()))),
-		identity.WithDevices(apppg.New(p)), identity.WithPlacedBots(botpg.New(p)), identity.WithRuns(botrunpg.New(p)))
+		identity.WithDevices(apppg.New(p)), identity.WithPlacedBots(botpg.New(p, keySpace(t, p))), identity.WithRuns(botrunpg.New(p)))
 	require.NoError(t, err)
 	w.srv.WithIdentity(w.issuer).
-		WithBotRecords(botrecordpg.New(p), botpg.New(p)).
+		WithBotRecords(botrecordpg.New(p), botpg.New(p, keySpace(t, p))).
 		WithPresence(presencepg.New(p)).
 		WithChat(chatpg.New(p, keySpace(t, p))).
 		WithProducts(productpg.New(p)).
 		WithMarket(productpg.New(p)).
-		WithContacts(contact.NewService(contactpg.New(p)), operator.NewLimiter(operator.LimiterConfig{
+		WithContacts(contact.NewService(contactpg.New(p, keySpace(t, p))), operator.NewLimiter(operator.LimiterConfig{
 			Limit: contact.SearchesAMinute, Window: time.Minute, MaxKeys: 10,
 		}))
 	w.defaultRole("edit")

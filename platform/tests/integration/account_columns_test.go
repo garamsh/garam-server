@@ -60,7 +60,7 @@ project_members: member_grn
 registered_bot_access_traces: bot_grn actor target
 registered_bot_credentials: bot_grn token_hash
 registered_bot_mail: person_grn from_bot_grn bot_grn body body_sealed
-registered_bots: owner_grn grn name soul engine company model job look
+registered_bots: owner_grn grn name soul soul_sealed engine company model job look
 remote_approvals: owner_grn approval_id listed_offer listed_signature
     new_commitment new_offer new_signature proof
 remote_claims: owner_grn device_id
@@ -104,8 +104,8 @@ audit_connection_calls: bot_grn askers allowed_by
 audit_connection_events: actor
 audit_credential_events: owner_grn
 audit_send_events: sender_grn recipient_grn owner_grn
-bot_declaration_changes: object
-bot_declarations: object
+bot_declaration_changes: object object_sealed
+bot_declarations: object object_sealed
 bot_identifiers: grn
 bot_managed_creations: controller_grn
 bot_run_askers: who_grn
@@ -114,7 +114,7 @@ bot_seat_requests: member_grn by_grn bot_grn pc_id
 bot_seat_roles: by_grn bot_grn
 bot_seat_task_left: giver_grn
 bot_seat_task_moves: by_grn to_bot
-bot_seat_terms: written_by name job instructions
+bot_seat_terms: written_by name job instructions instructions_sealed sealed_for
 bot_seats: keeper_grn unread_bot
 connection_allowed_bots: bot_grn
 connection_bots: bot_grn set_by

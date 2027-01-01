@@ -410,6 +410,9 @@ func versionToAPI(v seat.Version) apigen.BotSeatVersion {
 		out.InstructionsHidden = &v.Hidden
 		return out
 	}
+	if v.Unreadable {
+		return out
+	}
 	out.Instructions = &v.Instructions
 	return out
 }

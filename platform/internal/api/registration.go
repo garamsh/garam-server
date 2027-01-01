@@ -497,14 +497,23 @@ func (s *Server) ListMyBotReplies(w http.ResponseWriter, r *http.Request, params
 	writeJSON(w, http.StatusOK, out)
 }
 
-// writeRegisteredBot answers b with its soul.
+// writeRegisteredBot answers b with its SOUL.
 func (s *Server) writeRegisteredBot(w http.ResponseWriter, r *http.Request, status int, b registration.Bot) {
 	since, err := s.runsBegunSince(r.Context(), b)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, status, registeredBotToAPI(b, true, since))
+	out := registeredBotToAPI(b, since)
+	if b.SoulVersion > 0 {
+		soul, err := s.registrations.Soul(r.Context(), b.GRN)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		out.Soul, out.SoulVersion = &soul.Text, &soul.Version
+	}
+	writeJSON(w, status, out)
 }
 
 func (s *Server) writeRegisteredBots(w http.ResponseWriter, r *http.Request, bots []registration.Bot) {
@@ -529,7 +538,7 @@ func (s *Server) runsBegunSince(ctx context.Context, bots ...registration.Bot) (
 	return s.runs.Since(ctx, names)
 }
 
-func registeredBotToAPI(b registration.Bot, withSoul bool, since map[grn.GRN]time.Time) apigen.RegisteredBot {
+func registeredBotToAPI(b registration.Bot, since map[grn.GRN]time.Time) apigen.RegisteredBot {
 	out := apigen.RegisteredBot{
 		Grn: b.GRN.String(), Name: b.Name,
 		State:     apigen.RegisteredBotState(b.State),
@@ -562,16 +571,13 @@ func registeredBotToAPI(b registration.Bot, withSoul bool, since map[grn.GRN]tim
 		out.EndedAt = &b.EndedAt
 	}
 	out.Ai = toldAIToAPI(b.AI)
-	if withSoul && b.SoulVersion > 0 {
-		out.Soul, out.SoulVersion = &b.Soul, &b.SoulVersion
-	}
 	return out
 }
 
 func registeredBotsToAPI(bots []registration.Bot, since map[grn.GRN]time.Time) apigen.RegisteredBotList {
 	out := apigen.RegisteredBotList{Bots: make([]apigen.RegisteredBot, 0, len(bots))}
 	for _, b := range bots {
-		out.Bots = append(out.Bots, registeredBotToAPI(b, false, since))
+		out.Bots = append(out.Bots, registeredBotToAPI(b, since))
 	}
 	return out
 }

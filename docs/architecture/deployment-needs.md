@@ -163,6 +163,7 @@ specification on one plaintext HTTP port, and `GET /metrics`,
 | `GARAM_TRANSIT_IDENTITY_FILE` or `GARAM_TRANSIT_TOKEN_FILE`; `GARAM_TRANSIT_AUTH_ROLE`, `GARAM_TRANSIT_AUTH_MOUNT`, `GARAM_TRANSIT_NAMESPACE`, `GARAM_TRANSIT_MOUNT` | as for `serve machine` | as for `serve machine`; the chart renders the identity file, a token of the pod's service account, unless told otherwise |
 | `GARAM_COWORK_DEV_KEY_FILE` | no | for development and tests alone, in the place of Transit: an owner-only hex key file (ADR-0379) |
 | `GARAM_COWORK_SEALING` | no | `true`; `false`, which the chart renders unless told, leaves the rows written before the sealing as they are (§Cowork root key) |
+| `GARAM_SEAL_WORDS` | no | `false`: what bots are told is written in plaintext, and read whether sealed or not. The same for `serve api`, `serve machine` and `garam cowork`; the chart sets it from `api.sealWords` (§Cowork root key) |
 | `GARAM_COWORK_S3_ENDPOINT`, `GARAM_COWORK_S3_REGION`, `GARAM_COWORK_S3_BUCKET`, `GARAM_COWORK_S3_PREFIX`, `GARAM_COWORK_S3_ACCESS_KEY_FILE`, `GARAM_COWORK_S3_SECRET_KEY_FILE` | no | no Cowork file store; set all six or none, and a part of them is refused at start (`platform/internal/cli/cowork_files.go`; ADR-0385). A store that is not reached is logged and does not stop the start |
 | `GARAM_COWORK_FILE_LIMIT`, `GARAM_COWORK_FILES_LIMIT` | no | 500 MiB for one file and 10 GiB for an organization's; a positive number of bytes |
 | `GARAM_COWORK_FILE_KEEP` | no | `168h`; a positive duration |
@@ -291,6 +292,7 @@ owner's states the rule on what may stand in front of it.
 | `GARAM_TRANSIT_ADDR` | yes, but in development | as for `serve api`: the root key what is written to a bot is sealed under; without it none of the other `GARAM_TRANSIT_*` may be set (`cowork.go`, `coworkKeys`; ADR-0379) |
 | `GARAM_TRANSIT_COWORK_KEY`, `GARAM_TRANSIT_CA_FILE` | with the address | refused at start; the first is the Transit key `serve api` names, `cowork-root` |
 | `GARAM_COWORK_DEV_KEY_FILE` | no | for development and tests alone, in the place of Transit: the file `serve api` is given |
+| `GARAM_SEAL_WORDS` | no | `false`: what bots are told is written in plaintext, and read whether sealed or not. The same for `serve api`, `serve machine` and `garam cowork`; the chart sets it from `api.sealWords` (§Cowork root key) |
 | `GARAM_TRANSIT_SIGNING_KEY` | no | the message signing keys are sealed under `GARAM_CA_KEY_FILE` (`machine.go`, `transitCustodian`; ADR-0104) |
 | `GARAM_TRANSIT_TOKEN_FILE` or `GARAM_TRANSIT_IDENTITY_FILE` | one of the two with the address | refused when neither or both is set (`machine.go:441-447`) |
 | `GARAM_TRANSIT_AUTH_ROLE` | with the identity file | refused without it, and beside the token file (`machine.go:449-456`) |
@@ -1090,6 +1092,66 @@ seal` and `garam cowork check --before '<the line>'`. `garam cowork
 unseal --messages` writes back the messages alone and leaves the pages
 sealed. `make -C platform rehearse-messages BEFORE=<release>` goes that
 way and back over a made-up database.
+
+**What bots are told.** What a bot in a seat and a registered bot are
+told to be and do, and what is declared for a cluster's bot, are under the
+same keys
+([ADR-0479](./adr/0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)
+decision 14). They are written sealed only while `GARAM_SEAL_WORDS` is
+`true`. In this order:
+
+1. Deploy the release that has the setting, with it off. It rolls: what
+   it writes, the release before it reads.
+2. Once no pod of the release before is left, set `api.sealWords: true`
+   and deploy again. That deploy rolls too, as both read both forms.
+   `garam cowork status` counts the rows that are still in plaintext.
+
+Where a pod of the release before did run beside sealed rows, look at the
+terms that were accepted meanwhile. Such a pod takes sealed instructions
+for empty ones and writes the new version's number over the bot's older
+text, which the database does not refuse:
+
+```sql
+SELECT at, seat_grn, bot_grn, version FROM bot_seat_moves
+WHERE what IN ('accepted', 'terms_accepted') AND at >= '<when the setting was on>';
+```
+
+Write the terms of each such seat once more as they are, and its owner
+accepts them; a member's own application is made anew.
+
+The rows written before stay in plaintext until the release that moves
+them. To go back to a release without the setting, set it off and
+deploy, scale both processes to 0, run `garam cowork unseal --words` to
+its end, and go on from step 3 below: 000279 refuses while such a row is
+sealed. `helm rollback` comes after that, never before. An older pod
+beside a sealed row reads it as missing: a bot is handed no instructions.
+
+**What does not open.** The log says `a sealed text does not open` with its
+column and its row. A list goes on without the text, a file of the
+organization names it as left out, and what reads the one answers an
+error. A connector that asks for every declaration of its instance gets
+an error as long as one of them does not open, since it takes down what is
+left out. What it already runs goes on. To mend a declaration:
+
+1. Its last change holds the same sealed object for 30 days. Take it
+   from there:
+
+   ```sql
+   UPDATE bot_declarations d SET object = c.object, object_sealed = c.object_sealed, key_version = c.key_version
+   FROM bot_declaration_changes c
+   WHERE c.instance_grn = d.instance_grn AND c.declaration_id = d.id AND c.generation = d.generation
+     AND c.op = 'apply' AND d.id = '<declaration>';
+   ```
+
+2. Where that does not open either, take the row's `object`,
+   `object_sealed` and `key_version` from a backup in which it opens.
+3. With neither, delete the declaration and declare the bot under another
+   identifier. A deletion reads no object, and the bot's memory goes with
+   it.
+
+While it does not open, a change of what the organization's bots reach
+goes to every other bot, and to this one once it is mended and declared
+again.
 
 **Going back a release.** No older pod starts before the last row is in
 plaintext. In this order:

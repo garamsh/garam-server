@@ -9,6 +9,8 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/registration/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/seal"
+	"github.com/garamsh/garam-server/platform/internal/sealedtext"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -34,7 +36,8 @@ type SeatedTerms struct {
 	Version int
 	Name    string
 	Job     string
-	Soul    string
+	// Soul is what the version says, opened.
+	Soul string
 }
 
 // Room refuses owner another bot, request or application in the
@@ -55,7 +58,7 @@ func room(ctx context.Context, q *db.Queries, org, owner grn.GRN) error {
 }
 
 // Seat registers the bot of a seat, active, and answers its GRN.
-func Seat(ctx context.Context, tx pgx.Tx, in Seated) (grn.GRN, error) {
+func Seat(ctx context.Context, tx pgx.Tx, keys seal.Keys, in Seated) (grn.GRN, error) {
 	q, bot := db.New(tx), in.Bot
 	if bot == (grn.GRN{}) {
 		var err error
@@ -63,22 +66,30 @@ func Seat(ctx context.Context, tx pgx.Tx, in Seated) (grn.GRN, error) {
 			return grn.GRN{}, err
 		}
 	}
+	soul, err := sealedtext.Word(ctx, keys, InstructionsAt(in.Organization.String(), bot.String()), in.Terms.Soul)
+	if err != nil {
+		return grn.GRN{}, err
+	}
 	p := db.PutSeatedBotParams{
 		Grn: bot.String(), OrgGrn: in.Organization.String(), OwnerGrn: in.Owner.String(), Name: in.Terms.Name,
-		Isolation: text(string(in.Isolation)), Soul: text(in.Terms.Soul), SoulVersion: version(in.Terms.Version),
+		Isolation: text(string(in.Isolation)), Soul: text(soul.Plain), SoulSealed: soul.Sealed, KeyVersion: soul.Version, SoulVersion: version(in.Terms.Version),
 		Job: in.Terms.Job, SeatGrn: text(in.Seat.String()),
 	}
 	if in.AI != nil {
 		p.Engine, p.Company, p.Model = text(in.AI.Engine), optionalText(in.AI.Company), optionalText(in.AI.Model)
 	}
-	_, err := q.PutSeatedBot(ctx, p)
+	_, err = q.PutSeatedBot(ctx, p)
 	return bot, pgxerr.Classify(err, "register the bot of a seat", registration.ErrWrongState, nil)
 }
 
 // Retell gives the bot in a seat the terms its owner accepted.
-func Retell(ctx context.Context, tx pgx.Tx, bot grn.GRN, t SeatedTerms) error {
+func Retell(ctx context.Context, tx pgx.Tx, keys seal.Keys, bot grn.GRN, t SeatedTerms) error {
+	soul, err := sealedtext.Word(ctx, keys, InstructionsAt(orgOf(bot).String(), bot.String()), t.Soul)
+	if err != nil {
+		return err
+	}
 	return pgxerr.Classify(db.New(tx).RetellSeatedBot(ctx, db.RetellSeatedBotParams{
-		Name: t.Name, Soul: text(t.Soul), SoulVersion: version(t.Version), Job: t.Job, Grn: bot.String(),
+		Name: t.Name, Soul: text(soul.Plain), SoulSealed: soul.Sealed, KeyVersion: soul.Version, SoulVersion: version(t.Version), Job: t.Job, Grn: bot.String(),
 	}), "change the terms of a bot in its seat", nil, nil)
 }
 
