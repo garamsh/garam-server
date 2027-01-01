@@ -49,6 +49,24 @@ func New(pool *pgxpool.Pool) *Store {
 // row says: garam does not know who signed in with it. With an error the
 // answer is HeldUnknown.
 func (s *Store) Held(ctx context.Context, tx pgx.Tx, keys seal.Keys, org, bot grn.GRN) (botswitch.Hold, error) {
+	held, err := s.HeldAtDesk(ctx, tx, keys, org, bot)
+	if err != nil || held != botswitch.HeldNone {
+		return held, err
+	}
+	subscribed, err := botpg.OnSubscriptionIn(ctx, tx, keys, org, bot)
+	if err != nil {
+		return botswitch.HeldUnknown, err
+	}
+	if subscribed {
+		return botswitch.HeldByBot, nil
+	}
+	return botswitch.HeldNone, nil
+}
+
+// HeldAtDesk is [Store.Held] of a registered bot, which its owner's
+// computer runs: no cluster declares it, so the two switches alone hold
+// it.
+func (s *Store) HeldAtDesk(ctx context.Context, tx pgx.Tx, _ seal.Keys, org, bot grn.GRN) (botswitch.Hold, error) {
 	q := db.New(tx)
 	stopped, err := q.LockOrgSwitch(ctx, org.String())
 	if err != nil {
@@ -65,13 +83,6 @@ func (s *Store) Held(ctx context.Context, tx pgx.Tx, keys seal.Keys, org, bot gr
 		return botswitch.HeldUnknown, pgxerr.Classify(err, "read the bot's switch", nil, nil)
 	}
 	if !on {
-		return botswitch.HeldByBot, nil
-	}
-	subscribed, err := botpg.OnSubscriptionIn(ctx, tx, keys, org, bot)
-	if err != nil {
-		return botswitch.HeldUnknown, err
-	}
-	if subscribed {
 		return botswitch.HeldByBot, nil
 	}
 	return botswitch.HeldNone, nil

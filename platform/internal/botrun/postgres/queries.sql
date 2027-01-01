@@ -87,7 +87,7 @@ SELECT a.who_grn FROM bot_run_askers a JOIN bot_runs r ON r.id = a.run_id
 WHERE r.id = @run_id AND r.bot_grn = @bot_grn;
 
 -- name: RunOfRequest :one
-SELECT id, kind, after_id, outside, by_person FROM bot_runs
+SELECT id, kind, after_id, outside, by_person, task_id, conversation FROM bot_runs
 WHERE session_id = @session_id::uuid AND bot_grn = @bot_grn AND request_id = @request_id::uuid;
 
 -- name: AddAsker :exec
@@ -111,8 +111,9 @@ FOR SHARE OF t;
 -- stop and that none took the place of. It is locked, so that a renewal
 -- does not bring it back beside the other.
 SELECT r.kind, r.outside, r.by_person, r.task_id, ((r.ended IS NOT DISTINCT FROM 'cut_off' OR r.ended_at IS NULL AND r.renewed_at <= now() - @renew_within::interval)
-    AND r.stop_at IS NULL
-    AND NOT EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id))::boolean AS may
+    AND r.stop_at IS NULL AND r.restarted_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id))::boolean AS may,
+    coalesce(r.conversation, '')::text AS conversation, r.depth
 FROM bot_runs r
 WHERE r.id = @id AND r.bot_grn = @bot_grn AND r.session_id = @session_id::uuid
 FOR UPDATE;
@@ -142,17 +143,8 @@ SELECT EXISTS (
     SELECT 1 FROM bot_runs WHERE id = @id AND bot_grn = @bot_grn AND session_id = @session_id::uuid
 )::boolean;
 
--- name: EndRun :one
--- Ends the run where it is still open, and answers it either way.
-WITH held AS (
-    SELECT o.id FROM bot_runs o
-    WHERE o.id = @id AND o.bot_grn = @bot_grn AND o.session_id = @session_id::uuid
-    FOR UPDATE
-), over AS (
-    UPDATE bot_runs r SET ended_at = now(), ended = @ended::text
-    FROM held WHERE r.id = held.id AND r.ended_at IS NULL
-)
-SELECT held.id FROM held;
+-- name: EndRun :exec
+UPDATE bot_runs SET ended_at = now(), ended = @ended::text WHERE id = @id AND ended_at IS NULL;
 
 -- name: EndQuietRuns :exec
 -- A row another transaction holds is left to the next pass.
@@ -327,9 +319,11 @@ ON CONFLICT DO NOTHING;
 SELECT r.conversation, r.outside,
     ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = r.id AND NOT a.added_midway)::text[] AS askers
 FROM bot_runs r
-WHERE r.bot_grn = @bot_grn AND r.conversation = (
+WHERE r.bot_grn = @bot_grn AND r.ended IS DISTINCT FROM 'not_begun' AND r.ended IS DISTINCT FROM 'not_chosen'
+  AND r.conversation = (
     SELECT l.conversation FROM bot_runs l
     WHERE l.org_grn = @org_grn AND l.bot_grn = @bot_grn AND l.task_id = @task_id::uuid AND l.conversation IS NOT NULL
+        AND l.ended IS DISTINCT FROM 'not_begun' AND l.ended IS DISTINCT FROM 'not_chosen'
     ORDER BY l.begun_at DESC
     LIMIT 1
 );
@@ -340,15 +334,20 @@ WHERE r.bot_grn = @bot_grn AND r.conversation = (
 SELECT pg_advisory_xact_lock(hashtextextended('bot_starts ' || @org_grn::text, 0));
 
 -- name: StartsOfOrg :one
-SELECT count(*) FROM bot_runs
-WHERE org_grn = @org_grn AND kind IN ('given', 'automation', 'wait') AND begun_at > now() - interval '1 hour';
+-- A run that a desktop did not choose to make counts for who asked alone,
+-- so that nobody its owner passes over uses up the bot's starts.
+SELECT count(*) AS many, coalesce(min(begun_at), now())::timestamptz AS oldest FROM bot_runs
+WHERE org_grn = @org_grn AND kind IN ('given', 'automation', 'wait') AND begun_at > now() - interval '1 hour'
+  AND ended IS DISTINCT FROM 'not_chosen';
 
 -- name: StartsOfBot :one
-SELECT count(*) FROM bot_runs
-WHERE bot_grn = @bot_grn AND kind IN ('given', 'automation', 'wait') AND begun_at > now() - interval '1 hour';
+SELECT count(*) AS many, coalesce(min(begun_at), now())::timestamptz AS oldest FROM bot_runs
+WHERE bot_grn = @bot_grn AND kind IN ('given', 'automation', 'wait') AND begun_at > now() - interval '1 hour'
+  AND ended IS DISTINCT FROM 'not_chosen';
 
 -- name: StartsOfAsker :one
-SELECT count(*) FROM bot_runs r JOIN bot_run_askers a ON a.run_id = r.id
+SELECT count(*) AS many, coalesce(min(r.begun_at), now())::timestamptz AS oldest
+FROM bot_runs r JOIN bot_run_askers a ON a.run_id = r.id
 WHERE r.bot_grn = @bot_grn AND a.who_grn = @who_grn
   AND r.kind IN ('given', 'automation', 'wait') AND r.begun_at > now() - interval '1 hour';
 
@@ -526,3 +525,59 @@ FOR UPDATE;
 
 -- name: RunHasRows :one
 SELECT EXISTS (SELECT 1 FROM bot_run_rows WHERE run_id = @id);
+
+-- name: RunRows :many
+SELECT row_id FROM bot_run_rows WHERE run_id = @run_id ORDER BY row_id;
+
+-- name: NewDeskRun :one
+-- Given work at a desktop: a run of its session, and no turn.
+INSERT INTO bot_runs (org_grn, bot_grn, kind, session_id, request_id, after_id, outside, task_id, conversation, depth,
+    task_version, renewed_at)
+SELECT @org_grn, @bot_grn, 'given', @session_id::uuid, @request_id::uuid, sqlc.narg('after_id'), @outside, @task_id::uuid,
+    @conversation::text, @depth::integer, t.version, now()
+FROM tasks t WHERE t.org_grn = @org_grn AND t.id = @task_id::uuid
+RETURNING id;
+
+-- name: ChainBegunAt :one
+-- When the first of the runs that id goes on in place of began.
+WITH RECURSIVE chain AS (
+    SELECT s.begun_at, s.after_id FROM bot_runs s WHERE s.id = @id
+    UNION ALL
+    SELECT r.begun_at, r.after_id FROM bot_runs r JOIN chain c ON r.id = c.after_id
+)
+SELECT min(begun_at)::timestamptz FROM chain;
+
+-- name: StopLongDeskRuns :exec
+-- Given work at a desktop lasts as long as a turn of it does, from the
+-- first of the runs that went on in each other's place.
+WITH RECURSIVE chain AS (
+    SELECT s.id, s.begun_at, s.after_id FROM bot_runs s
+    WHERE s.kind = 'given' AND s.session_id IS NOT NULL AND s.ended_at IS NULL AND s.stop_at IS NULL
+    UNION ALL
+    SELECT c.id, r.begun_at, r.after_id FROM bot_runs r JOIN chain c ON r.id = c.after_id
+)
+UPDATE bot_runs SET stop_at = now()
+WHERE id IN (SELECT id FROM chain GROUP BY id HAVING min(begun_at) <= now() - @lasts::interval)
+  AND ended_at IS NULL AND stop_at IS NULL;
+
+-- name: LockRunToEnd :one
+SELECT kind, coalesce(ended, '')::text AS ended, (stop_at IS NOT NULL)::boolean AS told,
+    (restarted_at IS NOT NULL OR EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id))::boolean AS gone_on
+FROM bot_runs r
+WHERE r.id = @id AND r.bot_grn = @bot_grn AND r.session_id = @session_id::uuid
+FOR UPDATE;
+
+-- name: CountNotBegun :one
+-- The other runs of any row of this one that did not begin.
+SELECT count(DISTINCT r.id) FROM bot_run_rows mine
+JOIN bot_run_rows w ON w.row_id = mine.row_id AND w.run_id <> mine.run_id
+JOIN bot_runs r ON r.id = w.run_id AND r.ended = 'not_begun'
+WHERE mine.run_id = @run_id;
+
+-- name: UnstartRunRows :exec
+UPDATE inbox_rows SET started = false WHERE id IN (SELECT row_id FROM bot_run_rows WHERE run_id = @run_id);
+
+-- name: CloseToRestart :exec
+-- The rows of a run that ended wait again, so it is not one to restart
+-- or to go on from.
+UPDATE bot_runs SET restarted_at = now() WHERE id = @id;

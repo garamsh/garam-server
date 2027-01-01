@@ -195,7 +195,8 @@ func (s *Store) Begin(ctx context.Context, b botrun.Beginning) (botrun.Standing,
 		if row.AfterID.Valid {
 			after = uuid.UUID(row.AfterID.Bytes).String()
 		}
-		if after != b.After || b.Outside && !row.Outside || b.After == "" && b.ByPerson != row.ByPerson {
+		if after != b.After || b.Outside && !row.Outside ||
+			b.After == "" && (b.ByPerson != row.ByPerson || row.Kind != string(botrun.KindOwner)) {
 			return botrun.ErrState
 		}
 		id := uuid.UUID(row.ID.Bytes).String()
@@ -229,6 +230,13 @@ func begin(ctx context.Context, q *db.Queries, b botrun.Beginning, session, requ
 			return pgxerr.Classify(err, "read the run before", botrun.ErrNotFound, nil)
 		}
 		if !before.May {
+			return botrun.ErrState
+		}
+		// Given work of rows goes on by [Store.GoOnAtDesk] alone, which
+		// asks again what let it start.
+		if rows, err := q.RunRows(ctx, after); err != nil {
+			return pgxerr.Classify(err, "read the run before", nil, nil)
+		} else if len(rows) > 0 {
 			return botrun.ErrState
 		}
 		// It goes on with what the run before was begun by, so that
@@ -344,7 +352,9 @@ func (s *Store) Renew(ctx context.Context, id string, bot grn.GRN, session strin
 	return s.Standing(ctx, id, bot, at)
 }
 
-// End implements botrun.Holder.
+// End implements botrun.Holder. Of given work that the desktop did not
+// begin or did not choose, the rows wait again; after [botrun.GivenAttempts]
+// of them that did not begin they are set aside.
 func (s *Store) End(ctx context.Context, id string, bot grn.GRN, session string, how botrun.Ending) error {
 	run, ok := parse(id)
 	if !ok {
@@ -354,8 +364,44 @@ func (s *Store) End(ctx context.Context, id string, bot grn.GRN, session string,
 	if err != nil {
 		return err
 	}
-	_, err = s.q.EndRun(ctx, db.EndRunParams{ID: run, BotGrn: bot.String(), SessionID: held, Ended: string(how)})
-	return pgxerr.Classify(err, "end bot run", botrun.ErrNotFound, nil)
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		cur, err := q.LockRunToEnd(ctx, db.LockRunToEndParams{ID: run, BotGrn: bot.String(), SessionID: held})
+		if err != nil {
+			return pgxerr.Classify(err, "end bot run", botrun.ErrNotFound, nil)
+		}
+		again := cur.Kind == string(botrun.KindGiven) && (how == botrun.EndedNotBegun || how == botrun.EndedNotChosen)
+		// One the sweep ended as cut off may yet turn out not to have
+		// begun. How it ended stays, and its rows wait again.
+		if cur.Ended != "" {
+			if !again || cur.Ended != string(botrun.EndedCutOff) || cur.Told || cur.GoneOn {
+				return nil
+			}
+			if err := q.CloseToRestart(ctx, run); err != nil {
+				return pgxerr.Classify(err, "end bot run", nil, nil)
+			}
+			return pgxerr.Classify(q.UnstartRunRows(ctx, run), "have rows wait again", nil, nil)
+		}
+		if again && cur.Told {
+			how, again = botrun.EndedStopped, false
+		}
+		if again && how == botrun.EndedNotBegun {
+			others, err := q.CountNotBegun(ctx, run)
+			if err != nil {
+				return pgxerr.Classify(err, "count what did not begin", nil, nil)
+			}
+			if others >= botrun.GivenAttempts-1 {
+				how, again = botrun.EndedSetAside, false
+			}
+		}
+		if err := q.EndRun(ctx, db.EndRunParams{ID: run, Ended: string(how)}); err != nil {
+			return pgxerr.Classify(err, "end bot run", nil, nil)
+		}
+		if !again {
+			return nil
+		}
+		return pgxerr.Classify(q.UnstartRunRows(ctx, run), "have rows wait again", nil, nil)
+	})
 }
 
 // BeginChat makes, in tx, the run of the chat turn the bot is handed,
@@ -395,6 +441,9 @@ func DropChat(ctx context.Context, tx pgx.Tx, turn pgtype.UUID) error {
 // EndQuiet implements botrun.Sweeper.
 func (s *Store) EndQuiet(ctx context.Context) error {
 	if err := s.q.StopLongGivenTurns(ctx, interval(botrun.GivenFor)); err != nil {
+		return pgxerr.Classify(err, "stop long given work", nil, nil)
+	}
+	if err := s.q.StopLongDeskRuns(ctx, interval(botrun.GivenFor)); err != nil {
 		return pgxerr.Classify(err, "stop long given work", nil, nil)
 	}
 	return pgxerr.Classify(s.q.EndQuietRuns(ctx, db.EndQuietRunsParams{
