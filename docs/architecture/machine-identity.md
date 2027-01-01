@@ -663,6 +663,16 @@ them.
   open runs that nobody's turn began to stop, and writes the stop on
   their turns. Who may give a bot work (decision 12) is not built:
   `updateBotWork` answers 503 to `giving`.
+- **A person sees and stops a bot's runs** (ADR-0475 decision 11):
+  `listBotRuns`, `getBotRun` and `stopBotRun` take a session alone. Who
+  asked for a run, and who may configure the bot of one nobody's turn
+  began, are told who asked, the mark and the task it is on, the task
+  where they may read it. Anybody else who may chat with the bot or
+  configure it is told that it runs and no more. `botrun.Board` keeps
+  the rule, which `listBotRuns` asks in its query so that a page is
+  full. A stop is written on the turn and then the run, and who asked
+  stops it with the policy service asked nothing. A suspended member is
+  refused as one who left.
 - **A connector asks whether a run stands** (`getBotRunState`), of the
   bots placed on its own instance. One told to stop does not.
 - **`serve machine` ends every 30 seconds** what is not renewed, whose
