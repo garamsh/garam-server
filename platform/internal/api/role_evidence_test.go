@@ -256,3 +256,48 @@ func TestSkills_ATextIsGivenByWhoHoldsTheAdministratorsRole(t *testing.T) {
 	past := m.do(t, public.method, "/orgs/"+m.slug+public.path, public.body, m.admin)
 	assert.NotEqual(t, http.StatusForbidden, past.Code, past.Body.String())
 }
+
+// ADR-0473 decision 4: where a permit names the team, the place asks the
+// right to write permits of who may not already do what it gives.
+func TestPlaces_APermitThatNamesTheTeamAsksWhatItGives(t *testing.T) {
+	m := newMemberFixture(t)
+	owner, admin := grn.New("root", user.ServiceType, "owner-sub"), grn.New("root", user.ServiceType, "admin-sub")
+	actions := []string{org.ActionGroupCreate, org.ActionGroupMemberAdd}
+	var perms []permission
+	for _, action := range actions {
+		perms = append(perms, permission{owner, action}, permission{admin, action}, permission{m.memberG, action})
+	}
+	perms = append(perms, permission{admin, org.ActionPermitWrite}, permission{admin, org.ActionOrgUpdate},
+		permission{m.memberG, org.ActionProjectRead})
+	m.permitMore(perms...)
+	byRole := slices.Clone(m.perms)
+	m.decisions.ExpectedCalls = nil
+	// The member holds the right to write permits by a permit alone.
+	m.answers(func(q policydecision.Question) (bool, error) {
+		return slices.Contains(byRole, permission{q.Subject, q.Action}) ||
+			!q.WithoutPermits && q.Subject == m.memberG && q.Action == org.ActionPermitWrite, nil
+	})
+	team := grn.New(m.slug, org.ServiceTypeGroup, createGroup(t, m.fixture, m.owner, m.slug, "crew"))
+	add := func(cookie *http.Cookie) int {
+		return m.do(t, "POST", "/orgs/"+m.slug+"/groups/"+team.Identifier+"/members",
+			`{"memberGrn":"`+m.memberG.String()+`"}`, cookie).Code
+	}
+	named := func(gives ...policyrelay.Given) {
+		m.policies.naming = []policyrelay.Named{{
+			Body: policyrelay.Body{Kind: policyrelay.KindPermit}, Gives: gives,
+		}}
+	}
+	of := grn.Org(m.slug)
+
+	named()
+	assert.Equal(t, http.StatusForbidden, add(m.member), "a permit that cannot be told")
+	assert.Equal(t, http.StatusNoContent, add(m.admin))
+	named(policyrelay.Given{Action: org.ActionProjectUpdate, Resource: of})
+	assert.Equal(t, http.StatusForbidden, add(m.member), "an action the giver may not take")
+	named(policyrelay.Given{Action: "iam:bot.host", Resource: of})
+	assert.Equal(t, http.StatusForbidden, add(m.member), "an action no role gives")
+	// Control: what the giver may already do asks nothing more.
+	named(policyrelay.Given{Action: org.ActionProjectRead, Resource: of})
+	team = grn.New(m.slug, org.ServiceTypeGroup, createGroup(t, m.fixture, m.owner, m.slug, "second"))
+	assert.Equal(t, http.StatusNoContent, add(m.member))
+}

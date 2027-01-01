@@ -256,6 +256,28 @@ impl Readings {
     }
 }
 
+/// What the permit of `source` gives: each action on each entity it
+/// names. `None` where that cannot be told, which is a permit with no
+/// choices, one that asks the request's context, and one whose actions
+/// or resources are open or a kind.
+pub fn gives(engine: &Engine, org: &OrgGrn, source: &str) -> Option<Vec<(String, Named)>> {
+    let policy = Policy::parse(Some(PolicyId::new("given")), source).ok()?;
+    let choices = read(engine, org, BodyKind::Permit, source, &policy)?;
+    if !choices.when.is_empty() || choices.actions.is_empty() || choices.r#where.is_empty() {
+        return None;
+    }
+    let mut given = Vec::new();
+    for target in &choices.r#where {
+        let (Target::One(named) | Target::Within(named)) = target else {
+            return None;
+        };
+        for action in &choices.actions {
+            given.push((action.clone(), named.clone()));
+        }
+    }
+    Some(given)
+}
+
 fn reading(engine: &Engine, org: &OrgGrn, kind: BodyKind, source: &str) -> Reading {
     let Ok(policy) = Policy::parse(Some(PolicyId::new("stored")), source) else {
         return Reading::default();

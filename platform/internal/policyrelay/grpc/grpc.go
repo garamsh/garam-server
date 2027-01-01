@@ -247,8 +247,23 @@ func (c *Client) Naming(ctx context.Context, orgGRN, entity grn.GRN) ([]policyre
 		if out[i].Body, err = bodyOf(p.GetBody()); err != nil {
 			return nil, err
 		}
+		out[i].Gives = givesOf(p.GetGives())
 	}
 	return out, nil
+}
+
+// givesOf reads what a permit gives. One entity that is no GRN leaves
+// the whole of it untold.
+func givesOf(given []*policyv1.Given) []policyrelay.Given {
+	var out []policyrelay.Given
+	for _, g := range given {
+		resource, err := grn.Parse(g.GetResource().GetId())
+		if err != nil {
+			return nil
+		}
+		out = append(out, policyrelay.Given{Action: g.GetAction(), Resource: resource})
+	}
+	return out
 }
 
 // describe copies onto a policy what a listing with bodies says of it.

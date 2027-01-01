@@ -876,6 +876,16 @@ of a project one of them holds a grant on, and the role links that name
 any of these. A worker's link takes the administrator's evidence. A
 seat's right that is a team or a project is givable only with the same.
 
+**A permit that names the place asks what it gives.** `PoliciesNaming`
+says of each permit the actions it gives and on what. Where the giver
+and who asked may already do all of it, by the policies as they are,
+nothing more is asked; otherwise, and for a permit the service cannot
+tell that of, the place takes `iam:permit.write` by role. One that asks
+the request's context, leaves its actions or resources open, or names
+them by a group or a kind cannot be told. `iam:bot.host` and
+`iam:bot.activate`, which no role gives a person or a bot, are asked as
+`iam:org.update`.
+
 **Writing a skill's text or its switch asks the administrator's
 evidence** (ADR-0473 decision 4). Bots follow the text, so
 `applyOrgSkill`, `changeOrgSkill` and `addPublicSkill` ask it by role
@@ -1485,8 +1495,8 @@ alone**
   permit, is asked for it by role, a person as a bot. A role given to a
   team or project by a grant or by its `roles`, a place in one, and a
   seat's right of a role, a team or a project ask those roles' evidence,
-  and a skill's text or switch asks the administrator's; the rest is not
-  built. Where a permit
+  and a skill's text or switch asks the administrator's; a place that a
+  permit names asks what the permit gives; the rest is not built. Where a permit
   names the team, or a machine's identity holds something, it is enough
   to be permitted that already. Who a guardrail is on, by its conditions
   as by its names, does not loosen it but by the owner's role.

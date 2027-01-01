@@ -7,6 +7,8 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
+	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -15,23 +17,67 @@ import (
 // authorizePlace is what putting somebody in a team or a project
 // takes, asked of a caller authorize has already admitted (ADR-0473
 // decision 4): the evidence of each role that it, the teams above it
-// and the projects it holds a grant on hold, by grant or by link.
+// and the projects it holds a grant on hold, by grant or by link. Where
+// a permit names one of these and the caller may not already do what it
+// gives, the place takes the right to write permits too.
 func (s *Server) authorizePlace(r *http.Request, orgGRN grn.GRN, u *user.User, place grn.GRN) error {
-	roles, err := s.rolesAt(r.Context(), orgGRN, place, func(of ...grn.GRN) error {
+	roles, permits, err := s.rolesAt(r.Context(), orgGRN, place, func(of ...grn.GRN) error {
 		return s.restsOn(r, of...)
 	})
 	if err != nil {
 		return err
 	}
-	return s.authorizeRoles(r, orgGRN, u, roles...)
+	if err := s.authorizeRoles(r, orgGRN, u, roles...); err != nil {
+		return err
+	}
+	c, err := s.callerIn(r, orgGRN, u)
+	if err != nil {
+		return err
+	}
+	holds, err := s.holdsGiven(r.Context(), partiesOf(c.user), orgGRN, permits)
+	if err != nil || holds {
+		return err
+	}
+	return s.authorizeByRole(r, orgGRN, u, org.ActionPermitWrite)
+}
+
+// asAdministrator are the actions no role gives a person or a bot, which
+// are asked as the administrator's role (ADR-0473 decision 4).
+var asAdministrator = []string{"iam:bot.host", "iam:bot.activate"}
+
+// holdsGiven says whether parties may already do, by the policies as
+// they are, everything permits give on what they give it. It is false
+// where one of them cannot tell what it gives.
+func (s *Server) holdsGiven(
+	ctx context.Context, parties policydecision.Question, orgGRN grn.GRN, permits []policyrelay.Named,
+) (bool, error) {
+	var asked []policydecision.Question
+	for _, p := range permits {
+		if len(p.Gives) == 0 {
+			return false, nil
+		}
+		for _, given := range p.Gives {
+			q := parties
+			q.Action, q.Resource = given.Action, given.Resource
+			if slices.Contains(asAdministrator, given.Action) {
+				q.Action, q.Resource = org.ActionOrgUpdate, orgGRN
+			}
+			asked = append(asked, q)
+		}
+	}
+	may, err := s.answers(ctx, asked)
+	if err != nil {
+		return false, err
+	}
+	return !slices.Contains(may, false), nil
 }
 
 // rolesAt are the roles whoever has a place in the team or the project
-// comes to hold, and those authorizePlace counts with them. Each is
-// named once. rests is told of what a role is read off before it is.
+// comes to hold, and those authorizePlace counts with them, each named
+// once; and the permits that name what those are read off. rests is told of what a role is read off before it is.
 func (s *Server) rolesAt(
 	ctx context.Context, orgGRN, place grn.GRN, rests func(...grn.GRN) error,
-) ([]string, error) {
+) ([]string, []policyrelay.Named, error) {
 	var roles []string
 	holders := []grn.GRN{place}
 	var projects []grn.GRN
@@ -40,26 +86,26 @@ func (s *Server) rolesAt(
 	} else {
 		above, err := s.orgs.GroupsAbove(ctx, place)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for _, ref := range above[place] {
 			holders = append(holders, ref.GRN)
 		}
 	}
 	if err := rests(holders...); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, g := range holders {
 		team, err := s.orgs.GetGroup(ctx, g)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		roles = append(roles, team.Roles...)
 	}
 	if len(holders) > 0 {
 		grants, err := s.orgs.ListGroupGrants(ctx, holders...)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for _, g := range grants {
 			roles = append(roles, string(g.Role))
@@ -69,31 +115,35 @@ func (s *Server) rolesAt(
 		}
 	}
 	if err := rests(projects...); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, p := range projects {
 		project, err := s.orgs.GetProject(ctx, p)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		roles = append(roles, project.Roles...)
 	}
 	if s.policyRelay == nil {
-		return nil, errorx.New(errorx.KindUnavailable, "policy service is not configured")
+		return nil, nil, errorx.New(errorx.KindUnavailable, "policy service is not configured")
 	}
+	var permits []policyrelay.Named
 	for _, named := range append(holders, projects...) {
 		naming, err := s.policyRelay.Naming(ctx, orgGRN, named)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for _, p := range naming {
+			if p.Body.Kind == policyrelay.KindPermit {
+				permits = append(permits, p)
+			}
 			if l := p.Body.Link; l != nil && l.Principal == named {
 				roles = append(roles, string(l.Role))
 			}
 		}
 	}
 	slices.Sort(roles)
-	return slices.Compact(roles), nil
+	return slices.Compact(roles), permits, nil
 }
 
 // evidenceOf is the action only a holder of role, or of one above it,

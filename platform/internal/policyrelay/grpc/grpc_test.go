@@ -187,6 +187,32 @@ func TestNaming_AnswersEachPolicyWithWhatDecides(t *testing.T) {
 	assert.Equal(t, bot.String(), asked[0].GetEntity().GetId())
 }
 
+// What a permit gives is read with it, and one entity that is no GRN
+// leaves the whole of it untold.
+func TestNaming_ReadsWhatAPermitGives(t *testing.T) {
+	var asked []*policyv1.PoliciesNamingRequest
+	given := func(id string) *policyv1.Given {
+		return &policyv1.Given{Action: "iam:org.read", Resource: &policyv1.EntityRef{Type: "Org", Id: id}}
+	}
+	naming := func(gives ...*policyv1.Given) []policyrelay.Given {
+		client := relaygrpc.New(stubClient{namingIn: &asked, naming: &policyv1.PoliciesNamingResponse{
+			Policies: []*policyv1.NamingPolicy{{
+				Policy: summary(policyv1.PolicyKind_POLICY_KIND_ROLE_LINK, policyv1.PolicyStatus_POLICY_STATUS_ACTIVE),
+				Body:   roleLinkBody(policyv1.Role_ROLE_MEMBER, policyv1.RoleScope_ROLE_SCOPE_ORGANIZATION),
+				Gives:  gives,
+			}},
+		}})
+		got, err := client.Naming(context.Background(), grn.Org("acme"), grn.New("acme", "bot", "bot"))
+		require.NoError(t, err)
+		require.Len(t, got, 1)
+		return got[0].Gives
+	}
+	org := grn.Org("acme")
+
+	assert.Equal(t, []policyrelay.Given{{Action: "iam:org.read", Resource: org}}, naming(given(org.String())))
+	assert.Empty(t, naming(given(org.String()), given("acme")))
+}
+
 func TestList_AnUnspecifiedOrUnknownEnumIsTheServicesFault(t *testing.T) {
 	for name, p := range map[string]*policyv1.PolicySummary{
 		"no kind":           summary(policyv1.PolicyKind_POLICY_KIND_UNSPECIFIED, policyv1.PolicyStatus_POLICY_STATUS_DRAFT),

@@ -840,6 +840,18 @@ message PoliciesNamingResponse {
 message NamingPolicy {
   PolicySummary policy = 1;
   PolicyBody body = 2;
+  // gives is what a permit gives, each action on each entity its head
+  // and its conditions name. It is empty for a policy that is no
+  // permit, and for a permit that cannot be told so: one that asks the
+  // request's context, or whose actions or resources are left open or
+  // named by a group or a kind.
+  repeated Given gives = 3;
+}
+
+// Given is one action a permit gives on one entity.
+message Given {
+  string action = 1;
+  EntityRef resource = 2;
 }
 
 // AuditRecordKind is what an audit record is.

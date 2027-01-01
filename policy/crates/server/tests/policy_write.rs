@@ -513,6 +513,27 @@ impl Platform {
             .collect())
     }
 
+    /// What each policy naming `of` is said to give, as its action on
+    /// its entity.
+    async fn given(&mut self, org: &str, of: Named) -> Vec<String> {
+        let request = self.request(pb::PoliciesNamingRequest {
+            org: org.into(),
+            entity: entity(of),
+        });
+        let found = self.grpc.policies_naming(request).await.unwrap();
+        let given = found
+            .into_inner()
+            .policies
+            .into_iter()
+            .flat_map(|p| p.gives);
+        given
+            .map(|g| {
+                let on = g.resource.unwrap();
+                format!("{} {} {}", g.action, on.r#type, on.id)
+            })
+            .collect()
+    }
+
     async fn watches(&mut self, who: Named) -> bool {
         let request = self.request(EvaluateRequest {
             subject: subject(who),
@@ -1051,6 +1072,11 @@ async fn policies_naming_answers_what_somebody_wrote_and_is_active(pool: PgPool)
     assert_eq!(
         service.naming(ACME, BOT).await.unwrap(),
         ["p-guard", "p-link", "p-permit"].map(policy_of)
+    );
+    // The permit alone gives, and says what.
+    assert_eq!(
+        service.given(ACME, BOT).await,
+        ["iam:bot.watch Bot grn:acme/iam/bot/bot"]
     );
     // The version that decides is the one that is read.
     service
