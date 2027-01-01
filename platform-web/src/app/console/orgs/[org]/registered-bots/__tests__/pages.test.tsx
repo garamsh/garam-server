@@ -157,6 +157,26 @@ describe("one registration", () => {
     ).toBeNull();
   });
 
+  it("draws the bot's mail while the registration is active", async () => {
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/registered-bots/rex`, () =>
+        HttpResponse.json(ACTIVE),
+      ),
+      http.get(`${API_URL}/v1/orgs/acme/registered-bots/ivy`, () =>
+        HttpResponse.json(REQUESTED),
+      ),
+      http.get(`${API_URL}/v1/orgs/acme/bots/:bot/email`, () =>
+        HttpResponse.json({ on: true }),
+      ),
+    );
+    await renderOne("rex");
+    expect(screen.getByRole("region", { name: "Mail" })).toBeVisible();
+    document.body.replaceChildren();
+
+    await renderOne("ivy");
+    expect(screen.queryByRole("region", { name: "Mail" })).toBeNull();
+  });
+
   it("says an ended registration is not there", async () => {
     server.use(
       http.get(`${API_URL}/v1/orgs/acme/registered-bots/rex`, () =>

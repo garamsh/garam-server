@@ -38,7 +38,7 @@ export const botMailKo: Record<keyof typeof botMailEn, string> = {
   "botMail.whenOff":
     "꺼져 있는 동안 새로 온 메일은 남지 않고 봇이 메일을 보내지도 않습니다. 전에 온 메일은 남습니다.",
   "botMail.problem.changed":
-    "다른 사람이 이 설정을 바꿨습니다. 새로 고친 뒤 다시 바꿔 주세요.",
+    "다른 사람이 이 설정을 바꿨습니다. 다시 읽은 뒤 바꿔 주세요.",
   "botMail.problem.name":
     "영어 소문자, 숫자, 점, 붙임표로 40자까지 쓰세요. 점은 처음과 끝에 오거나 이어질 수 없습니다.",
   "botMail.problem.nameReserved":
