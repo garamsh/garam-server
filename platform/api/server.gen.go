@@ -17435,6 +17435,15 @@ type ListTaskCommentsParams struct {
 	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
 }
 
+// UnlinkTaskParams defines parameters for UnlinkTask.
+type UnlinkTaskParams struct {
+	// Link The link to take off, as `Task.links` has it.
+	Link ResourceLink `form:"link" json:"link"`
+
+	// Version The task's version as the caller read it.
+	Version int `form:"version" json:"version"`
+}
+
 // ListTaskMovesParams defines parameters for ListTaskMoves.
 type ListTaskMovesParams struct {
 	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
@@ -18121,6 +18130,9 @@ type CommentTaskJSONRequestBody = TaskCommentDraft
 
 // ChangeTaskCommentJSONRequestBody defines body for ChangeTaskComment for application/json ContentType.
 type ChangeTaskCommentJSONRequestBody = TaskCommentChange
+
+// LinkTaskJSONRequestBody defines body for LinkTask for application/json ContentType.
+type LinkTaskJSONRequestBody = TaskLinkDraft
 
 // MoveTaskJSONRequestBody defines body for MoveTask for application/json ContentType.
 type MoveTaskJSONRequestBody = TaskMoveDraft
@@ -19903,6 +19915,12 @@ type ServerInterface interface {
 	// ChangeTaskComment Change a comment the caller wrote. Requires `iam:task.read`.
 	// (PATCH /v1/orgs/{org}/tasks/{task}/comments/{comment})
 	ChangeTaskComment(w http.ResponseWriter, r *http.Request, org Org, taskID TaskID, taskCommentID TaskCommentID)
+	// UnlinkTask Take a link off a task. Requires `iam:task.write`.
+	// (DELETE /v1/orgs/{org}/tasks/{task}/links)
+	UnlinkTask(w http.ResponseWriter, r *http.Request, org Org, taskID TaskID, params UnlinkTaskParams)
+	// LinkTask Link something to a task. Requires `iam:task.write`.
+	// (POST /v1/orgs/{org}/tasks/{task}/links)
+	LinkTask(w http.ResponseWriter, r *http.Request, org Org, taskID TaskID)
 	// ListTaskMoves List what happened to a task. Requires `iam:task.read`.
 	// (GET /v1/orgs/{org}/tasks/{task}/moves)
 	ListTaskMoves(w http.ResponseWriter, r *http.Request, org Org, taskID TaskID, params ListTaskMovesParams)
@@ -39635,6 +39653,105 @@ func (siw *ServerInterfaceWrapper) ChangeTaskComment(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// UnlinkTask operation middleware
+func (siw *ServerInterfaceWrapper) UnlinkTask(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "task" -------------
+	var taskID TaskID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "task", r.PathValue("task"), &taskID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "task", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UnlinkTaskParams
+
+	// ------------- Required query parameter "link" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "link", r.URL.Query(), &params.Link, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "link"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "link", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "version" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "version", r.URL.Query(), &params.Version, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "version"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnlinkTask(w, r, org, taskID, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// LinkTask operation middleware
+func (siw *ServerInterfaceWrapper) LinkTask(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "task" -------------
+	var taskID TaskID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "task", r.PathValue("task"), &taskID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "task", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LinkTask(w, r, org, taskID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListTaskMoves operation middleware
 func (siw *ServerInterfaceWrapper) ListTaskMoves(w http.ResponseWriter, r *http.Request) {
 
@@ -41413,6 +41530,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/comments", wrapper.CommentTask)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/comments/{comment}", wrapper.DeleteTaskComment)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/comments/{comment}", wrapper.ChangeTaskComment)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/links", wrapper.UnlinkTask)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/links", wrapper.LinkTask)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/readers", wrapper.SetTaskReaders)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/tasks", wrapper.ListMyTasks)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/tasks", wrapper.ListBotTasks)

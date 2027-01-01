@@ -24,6 +24,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/outside"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/registration"
@@ -566,6 +567,14 @@ func (s *runTasks) SetReaders(context.Context, grn.GRN, task.Actor, string, []st
 	return s.write()
 }
 
+func (s *runTasks) Link(context.Context, grn.GRN, task.Actor, string, task.Link, int64) (task.State, error) {
+	return s.write()
+}
+
+func (s *runTasks) Unlink(context.Context, grn.GRN, task.Actor, string, task.Link, int64) (task.State, error) {
+	return s.write()
+}
+
 func (s *runTasks) Move(context.Context, grn.GRN, task.Actor, string, task.Step) (task.State, error) {
 	return s.write()
 }
@@ -598,7 +607,7 @@ func newRunTasks(t *testing.T) (runReading, *runTasks) {
 	t.Helper()
 	d := newRunReading(t)
 	tasks := &runTasks{}
-	d.f.server.WithTasks(tasks)
+	d.f.server.WithTasks(tasks).WithService(orgservice.Cowork, oneService{})
 	return d, tasks
 }
 
@@ -619,6 +628,7 @@ func writesOfATask() map[string][3]string {
 		"move":     {http.MethodPost, one + "/moves", `{"move":"finish","over":"x"}`},
 		"withdraw": {http.MethodPost, one + "/questions/q/withdraw", ""},
 		"answer":   {http.MethodPost, one + "/questions/q/answer", `{"words":"Yes"}`},
+		"unlink":   {http.MethodDelete, one + "/links?version=1&link=grn:" + "acme/iam/document/" + cleanPage, ""},
 	}
 }
 
@@ -808,4 +818,32 @@ func TestRun_AConflictTellsAQuestionByItsMark(t *testing.T) {
 		assert.Contains(t, rec.Body.String(), "their answer")
 		assert.Len(t, d.held.marked, map[bool]int{true: 1}[outside])
 	}
+}
+
+// TestRun_ALinkToAMarkedPageCarriesNoneOfItsWords: a link is an ID, so a
+// run nobody wrote the turn of links a marked page and reads a task that
+// does, and is shown nothing of the page by either.
+func TestRun_ALinkToAMarkedPageCarriesNoneOfItsWords(t *testing.T) {
+	d, tasks := newRunTasks(t)
+	d.f.server.WithService(orgservice.Cowork, oneService{marked: markedPage})
+	link := "grn:" + d.f.slug + "/iam/document/" + markedPage
+	linked := taskOf(5, false)
+	linked.Links = []task.Link{{Service: orgservice.Cowork, Target: link}}
+	tasks.now, tasks.written = taskOf(4, false), linked
+	one := "/tasks/" + linked.ID
+
+	rec := d.as(t, byItself, http.MethodPost, one+"/links", `{"version":4,"link":"`+link+`"}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	tasks.now = linked
+	read := d.as(t, byItself, http.MethodGet, one, "")
+	require.Equal(t, http.StatusOK, read.Code, read.Body.String())
+	for _, body := range []string{rec.Body.String(), read.Body.String()} {
+		assert.Contains(t, body, link)
+		assert.NotContains(t, body, "Menu", "the page's title")
+	}
+
+	shown := d.as(t, byItself, http.MethodPost, "/links/preview", `{"links":["`+link+`"]}`)
+	require.Equal(t, http.StatusOK, shown.Code, shown.Body.String())
+	assert.NotContains(t, shown.Body.String(), "Menu")
+	assert.Equal(t, "1", shown.Header().Get("Garam-Outside-Left-Out"))
 }
