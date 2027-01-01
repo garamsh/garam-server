@@ -301,6 +301,13 @@ var tableOwners = map[string]map[string]companyData{
 		"org_skill_versions":    in(partOrganization).keeping("name", "summary", "body").leaving(map[string]string{"source_sha256": "a digest"}),
 		"org_skills":            in(partOrganization),
 	},
+	"slackapp": {
+		"slack_events":     out(outBook),
+		"slack_link_tries": out(outToken),
+		"slack_people":     out("which Slack account a member linked, which that member alone is told; that one was linked is in org_changes"),
+		"slack_workspaces": in(partOrganization),
+	},
+
 	"task": {
 		"inbox_rows":            out(outRunning),
 		"task_answers":          in(partTasks).keeping("said"),

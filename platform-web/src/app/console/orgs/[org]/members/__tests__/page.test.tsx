@@ -162,7 +162,7 @@ describe("members", () => {
   it("keeps adding on the page, inactive with its reason, where the server denies both kinds", async () => {
     server.use(
       answerPermissionChecks((action) =>
-        action === "iam:org.invite" || action === "iam:bot.create"
+        action === "iam:org.invitation-manage" || action === "iam:bot.create"
           ? "deny"
           : "allow",
       ),
@@ -190,7 +190,7 @@ describe("members", () => {
   it("opens on the bot's side for one who may make a bot and not invite", async () => {
     server.use(
       answerPermissionChecks((action) =>
-        action === "iam:org.invite" ? "deny" : "allow",
+        action === "iam:org.invitation-manage" ? "deny" : "allow",
       ),
     );
 
@@ -369,7 +369,7 @@ describe("members", () => {
       let read = false;
       server.use(
         answerPermissionChecks((action) =>
-          action === "iam:org.invite" ? "deny" : "allow",
+          action === "iam:org.invitation-manage" ? "deny" : "allow",
         ),
         http.get(`${API_URL}/v1/orgs/acme/invitations`, () => {
           read = true;

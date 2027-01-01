@@ -427,7 +427,7 @@ func TestRegisteredBotRoutes_ADelegatedTokenIsHeldToTheActionOfTheRoute(t *testi
 func TestRegisteredBotConnectionToken_ADelegatedTokenIsAnsweredWithItsKindAndComment(t *testing.T) {
 	d := newDelegatedRead(t, deskSession{})
 	store := connectTracker(t, d.f)
-	d.f.allowed[permission{userGRNOf("admin-sub"), org.ActionOrgUpdate}] = true
+	d.f.allowed[permission{userGRNOf("admin-sub"), org.ActionConnectionManage}] = true
 	rec := d.f.do(t, "PUT", d.f.path("/connections/tracker/allow-list"), `{"allBots":false,"bots":["`+d.bot.String()+`"]}`, d.f.admin)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	path := d.f.path("/registered-bots/" + d.slug + "/connections/token")

@@ -114,9 +114,16 @@ namespace Iam {
   action "org.member-list"
     in ["org.*", "role-admin", "role-member", "role-worker"]
     appliesTo { principal: [User, Bot], resource: [Org] };
-  action "org.update", "org.invite", "org.edit", "org.invitation-manage",
-    "org.member-role", "org.member-suspend", "org.member-remove"
+  // Three old actions are divided (ADR-0473 decision 18): each is a
+  // group of its parts, so a policy that names one gives and forbids
+  // every part, and no part stands under two of them.
+  action "org.update", "org.invite"
     in ["org.*", "role-admin"]
+    appliesTo { principal: [User, Bot], resource: [Org] };
+  action "org.edit" in ["org.*", "role-admin", "org.update"]
+    appliesTo { principal: [User, Bot], resource: [Org] };
+  action "org.invitation-manage", "org.member-role", "org.member-suspend",
+    "org.member-remove" in ["org.*", "role-admin", "org.invite"]
     appliesTo { principal: [User, Bot], resource: [Org] };
   action "org.delete" in ["org.*"]
     appliesTo { principal: [User, Bot], resource: [Org] };
@@ -125,7 +132,9 @@ namespace Iam {
     in ["group.*", "role-member", "role-worker"]
     appliesTo { principal: [User, Bot], resource: [Org, Team] };
   action "group.create", "group.update", "group.delete",
-    "group.member-add", "group.member-remove", "group.grant" in ["group.*"]
+    "group.member-add", "group.member-remove" in ["group.*"]
+    appliesTo { principal: [User, Bot], resource: [Org, Team] };
+  action "group.grant" in ["group.*", "policy.attach"]
     appliesTo { principal: [User, Bot], resource: [Org, Team] };
 
   action "project.read", "project.member-list"
@@ -137,12 +146,14 @@ namespace Iam {
     appliesTo { principal: [User, Bot], resource: [Org, Project] };
 
   action "policy.create", "policy.read", "policy.update",
-    "policy.attach", "policy.link", "policy.detach", "policy.delete"
+    "policy.attach", "policy.detach", "policy.delete"
     in ["policy.*"]
+    appliesTo { principal: [User, Bot], resource: [Org, Policy] };
+  action "policy.link" in ["policy.*", "policy.attach"]
     appliesTo { principal: [User, Bot], resource: [Org, Policy] };
 
   action "connection.manage", "trust-policy.manage", "plugin.manage"
-    in ["role-owner", "role-admin"]
+    in ["role-owner", "role-admin", "org.update"]
     appliesTo { principal: [User, Bot], resource: [Org] };
 
   // Writing a `permit` is held by `role-owner` and by no group a lesser

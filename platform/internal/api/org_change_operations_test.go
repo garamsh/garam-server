@@ -66,6 +66,7 @@ var unrecordedOperations = map[string]string{
 	"openBotWorkspacePort":              "opens a way into a running workspace and changes nothing",
 	"closeBotWorkspacePort":             "opens a way into a running workspace and changes nothing",
 	"openBotWorkspacePortPreview":       "opens a way into a running workspace and changes nothing",
+	"startSlackLink":                    "the link is recorded when it is made",
 	"startConnection":                   "the connection is recorded when it is made",
 	"forgetMovedMemory":                 "the organization's pages and tasks, which keep their own history",
 	"createCoworkNode":                  "the organization's pages and tasks, which keep their own history",
