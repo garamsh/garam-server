@@ -114,6 +114,7 @@ const (
 	OfMove    = "move"
 	OfComment = "comment"
 	OfEvent   = "event"
+	OfCompany = "company"
 )
 
 // InboxRow is one thing that came to one reader, with what it is of as
@@ -131,8 +132,10 @@ type InboxRow struct {
 	// and Comment where it was deleted.
 	Move    *Moved
 	Comment *Comment
-	// Event is set on a row of what a service told, which is of no task.
-	Event *InboxEvent
+	// Event is set on a row of what a service told, and Company on one of
+	// what was done with the organization's data, which are of no task.
+	Event   *InboxEvent
+	Company *InboxCompany
 }
 
 // InboxEvent is what a row of a service's event names: what it says is
@@ -144,11 +147,15 @@ type InboxEvent struct {
 	Locator string
 }
 
-// InboxGroup is rows of one link, the newest first: of one task, or of
-// what a service told.
+// InboxCompany is what was done with an organization's data. By is who
+// did it, empty where garam did.
+type InboxCompany struct{ What, By string }
+
+// InboxGroup is rows of one link, the newest first: of one task, of
+// what a service told, or of what was done with one file of an
+// organization's data.
 type InboxGroup struct {
-	// TaskID is empty for the rows of a service's events, and Link empty
-	// for a task's.
+	// TaskID is set for a task's rows alone, and Link for every other.
 	TaskID string
 	Link   string
 	// At is when the newest of them came.
@@ -166,8 +173,8 @@ type InboxListing struct {
 	Done, Unread bool
 	// Task keeps to the rows of one, which are then paged by row.
 	Task string
-	// Link keeps to the rows of a service's events of one, paged by row.
-	// It is set beside Task.
+	// Link keeps to the rows of no task of one, paged by row. It is set
+	// beside Task.
 	Link string
 	// After is the last of the page before, nil at the start: a task, or
 	// with Task a row. Max is how many of them are answered.

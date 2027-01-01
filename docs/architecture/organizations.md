@@ -661,8 +661,11 @@ organization's settings, for an owner alone ([web-app.md](./web-app.md)).
   it among them, by an Inbox row of the kind `company` in the transaction
   that asks for a file and in the one that records a download. That one
   is committed before the first byte, and where it cannot be written
-  nothing is sent. Who asked is told where the file failed. No route
-  answers these rows yet (`listMyInbox`).
+  nothing is sent. Who asked is told where the file failed.
+  `listMyInbox` lists these rows among those of tasks and events, each
+  with who asked for the file, to a reader who is an owner or
+  administrator at that moment and not suspended. Nobody else is shown,
+  counted or marks one.
 - **A download is cut within one piece of 4 MiB**, short of its length,
   where the file has ended or its reader is no owner any more, is
   suspended or has signed out. The 10 minutes are asked at its beginning
