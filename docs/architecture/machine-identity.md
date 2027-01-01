@@ -576,8 +576,9 @@ decides the target and garam ADR-0367 the client's side.
 
 ## The run a bot's token is for
 
-**Built in part: a run of a chat turn or of the owner's own, the claim
-and its checks. A run for a row of the Inbox is not built** ([ADR-0475](./adr/0475-a-bots-run-is-a-row-garam-makes-that-says-who-asked-and-whether-outside-words-are-in-it-and-one-rule-over-the-inbox-starts-a-clusters-bot.md) decisions 1 to 3 and 11).
+**Built in part: a run of a chat turn, of the owner's own or of given
+work, the claim and its checks. A run for a connection call's answer is
+not built** ([ADR-0475](./adr/0475-a-bots-run-is-a-row-garam-makes-that-says-who-asked-and-whether-outside-words-are-in-it-and-one-rule-over-the-inbox-starts-a-clusters-bot.md) decisions 1 to 3 and 11).
 `platform/internal/botrun` holds the rows, and `identity.Issuer` reads
 them.
 
@@ -691,6 +692,19 @@ them.
   and `updateBotWork` leaves it. A choice names at most forty members
   and teams together, and one is made for a bot at a time, from what was
   last read of it.
+- **A registered bot starts on what was given to it when its computer
+  asks** (`beginBotRun` with `rows`, from the owner's session;
+  `givenwork.Desk`). It finds them by `listBotInbox`. The rows are weighed
+  and who asked is asked as for a cluster's bot, and the limits are the
+  same. Whose work the owner takes is the computer's to judge: a run it
+  ends `not_chosen` or `not_begun` leaves its rows waiting, and
+  `not_chosen` counts in no limit of the organization or the bot unless
+  the run is marked. One garam had told to stop is set aside instead, for
+  who asked to restart. The organization's switch is of clusters' bots and
+  does not hold it; the computer has its own.
+- **A bot's Inbox says what may still start it** (`listBotInbox`): each
+  row says `started` and `outside`, and `started=false` is read before
+  the list is paged. A row whose words garam cannot read is `outside`.
 - **A person sees and stops a bot's runs** (ADR-0475 decision 11):
   `listBotRuns`, `getBotRun` and `stopBotRun` take a session alone. Who
   asked for a run, and who may configure the bot of one nobody's turn

@@ -1245,6 +1245,59 @@ func (q *Queries) InboxOrgs(ctx context.Context, arg InboxOrgsParams) ([]string,
 	return items, nil
 }
 
+const inboxRowsByID = `-- name: InboxRowsByID :many
+SELECT id, task_id, of_type, of_id, (done_at IS NOT NULL)::boolean AS put_away,
+    started, (gone_at IS NOT NULL)::boolean AS gone
+FROM inbox_rows
+WHERE owner_grn = $1 AND org_grn = $2::text AND kind = 'task' AND id = ANY($3::uuid[])
+`
+
+type InboxRowsByIDParams struct {
+	Who    string
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+type InboxRowsByIDRow struct {
+	ID      pgtype.UUID
+	TaskID  pgtype.UUID
+	OfType  string
+	OfID    pgtype.UUID
+	PutAway bool
+	Started bool
+	Gone    bool
+}
+
+// The rows of tasks in a bot's Inbox that ids names, whether or not they
+// still wait.
+func (q *Queries) InboxRowsByID(ctx context.Context, arg InboxRowsByIDParams) ([]InboxRowsByIDRow, error) {
+	rows, err := q.db.Query(ctx, inboxRowsByID, arg.Who, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InboxRowsByIDRow
+	for rows.Next() {
+		var i InboxRowsByIDRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TaskID,
+			&i.OfType,
+			&i.OfID,
+			&i.PutAway,
+			&i.Started,
+			&i.Gone,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertAnswer = `-- name: InsertAnswer :exec
 INSERT INTO task_answers (org_grn, task_id, question_id, by_grn, said, key_version)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -1782,35 +1835,40 @@ func (q *Queries) ListDone(ctx context.Context, arg ListDoneParams) ([]pgtype.UU
 }
 
 const listInboxLatest = `-- name: ListInboxLatest :many
-SELECT id, task_id, of_type, of_id, at, read_at, done_at, later FROM (
+SELECT id, task_id, of_type, of_id, at, read_at, done_at, later, started FROM (
     SELECT i.id, i.task_id, i.of_type, i.of_id, i.at, i.read_at, i.done_at, i.later,
+        (i.started OR i.gone_at IS NOT NULL)::boolean AS started,
         row_number() OVER (PARTITION BY i.task_id ORDER BY i.at DESC, i.id) AS nth
     FROM inbox_rows i
     WHERE i.owner_grn = $1 AND i.org_grn = $2::text AND i.task_id = ANY($3::uuid[])
         AND (i.done_at IS NOT NULL) = $4::boolean AND (NOT $5::boolean OR i.read_at IS NULL)
+        AND ($6::boolean IS NULL
+            OR (i.started OR i.gone_at IS NOT NULL) = $6::boolean)
 ) latest
-WHERE nth <= $6::bigint
+WHERE nth <= $7::bigint
 ORDER BY at DESC, id
 `
 
 type ListInboxLatestParams struct {
-	Who    string
-	OrgGrn string
-	Tasks  []pgtype.UUID
-	Done   bool
-	Unread bool
-	Most   int64
+	Who     string
+	OrgGrn  string
+	Tasks   []pgtype.UUID
+	Done    bool
+	Unread  bool
+	Started pgtype.Bool
+	Most    int64
 }
 
 type ListInboxLatestRow struct {
-	ID     pgtype.UUID
-	TaskID pgtype.UUID
-	OfType string
-	OfID   pgtype.UUID
-	At     pgtype.Timestamptz
-	ReadAt pgtype.Timestamptz
-	DoneAt pgtype.Timestamptz
-	Later  pgtype.Timestamptz
+	ID      pgtype.UUID
+	TaskID  pgtype.UUID
+	OfType  string
+	OfID    pgtype.UUID
+	At      pgtype.Timestamptz
+	ReadAt  pgtype.Timestamptz
+	DoneAt  pgtype.Timestamptz
+	Later   pgtype.Timestamptz
+	Started bool
 }
 
 // The latest most rows of each of the tasks, the newest first.
@@ -1821,6 +1879,7 @@ func (q *Queries) ListInboxLatest(ctx context.Context, arg ListInboxLatestParams
 		arg.Tasks,
 		arg.Done,
 		arg.Unread,
+		arg.Started,
 		arg.Most,
 	)
 	if err != nil {
@@ -1839,6 +1898,7 @@ func (q *Queries) ListInboxLatest(ctx context.Context, arg ListInboxLatestParams
 			&i.ReadAt,
 			&i.DoneAt,
 			&i.Later,
+			&i.Started,
 		); err != nil {
 			return nil, err
 		}
@@ -2091,14 +2151,16 @@ func (q *Queries) ListInboxOfLink(ctx context.Context, arg ListInboxOfLinkParams
 }
 
 const listInboxOfTask = `-- name: ListInboxOfTask :many
-SELECT id, task_id, of_type, of_id, at, read_at, done_at, later FROM inbox_rows
+SELECT id, task_id, of_type, of_id, at, read_at, done_at, later,
+    (started OR gone_at IS NOT NULL)::boolean AS started FROM inbox_rows
 WHERE owner_grn = $1 AND org_grn = $2::text AND task_id = $3
     AND (done_at IS NOT NULL) = $4::boolean AND (NOT $5::boolean OR read_at IS NULL)
     AND ($6::timestamptz IS NULL OR at < $6::timestamptz
         OR (at = $6::timestamptz AND id > $7::uuid))
     AND (NOT $8::boolean OR task_id = ANY($9::uuid[]))
+    AND ($10::boolean IS NULL OR (started OR gone_at IS NOT NULL) = $10::boolean)
 ORDER BY at DESC, id
-LIMIT $10
+LIMIT $11
 `
 
 type ListInboxOfTaskParams struct {
@@ -2111,18 +2173,20 @@ type ListInboxOfTaskParams struct {
 	AfterID pgtype.UUID
 	Held    bool
 	Among   []pgtype.UUID
+	Started pgtype.Bool
 	Most    int32
 }
 
 type ListInboxOfTaskRow struct {
-	ID     pgtype.UUID
-	TaskID pgtype.UUID
-	OfType string
-	OfID   pgtype.UUID
-	At     pgtype.Timestamptz
-	ReadAt pgtype.Timestamptz
-	DoneAt pgtype.Timestamptz
-	Later  pgtype.Timestamptz
+	ID      pgtype.UUID
+	TaskID  pgtype.UUID
+	OfType  string
+	OfID    pgtype.UUID
+	At      pgtype.Timestamptz
+	ReadAt  pgtype.Timestamptz
+	DoneAt  pgtype.Timestamptz
+	Later   pgtype.Timestamptz
+	Started bool
 }
 
 // The rows of one task, the newest first, from after the place given.
@@ -2137,6 +2201,7 @@ func (q *Queries) ListInboxOfTask(ctx context.Context, arg ListInboxOfTaskParams
 		arg.AfterID,
 		arg.Held,
 		arg.Among,
+		arg.Started,
 		arg.Most,
 	)
 	if err != nil {
@@ -2155,6 +2220,7 @@ func (q *Queries) ListInboxOfTask(ctx context.Context, arg ListInboxOfTaskParams
 			&i.ReadAt,
 			&i.DoneAt,
 			&i.Later,
+			&i.Started,
 		); err != nil {
 			return nil, err
 		}
@@ -2204,11 +2270,12 @@ WHERE owner_grn = $1 AND org_grn = $2::text AND task_id IS NOT NULL
     AND (done_at IS NOT NULL) = $3::boolean
     AND (NOT $4::boolean OR read_at IS NULL)
     AND (NOT $5::boolean OR task_id = ANY($6::uuid[]))
+    AND ($7::boolean IS NULL OR (started OR gone_at IS NOT NULL) = $7::boolean)
 GROUP BY task_id
-HAVING $7::timestamptz IS NULL OR max(at) < $7::timestamptz
-    OR (max(at) = $7::timestamptz AND task_id > $8::uuid)
+HAVING $8::timestamptz IS NULL OR max(at) < $8::timestamptz
+    OR (max(at) = $8::timestamptz AND task_id > $9::uuid)
 ORDER BY max(at) DESC, task_id
-LIMIT $9
+LIMIT $10
 `
 
 type ListInboxTasksParams struct {
@@ -2218,6 +2285,7 @@ type ListInboxTasksParams struct {
 	Unread  bool
 	Held    bool
 	Among   []pgtype.UUID
+	Started pgtype.Bool
 	AfterAt pgtype.Timestamptz
 	AfterID pgtype.UUID
 	Most    int32
@@ -2238,6 +2306,7 @@ func (q *Queries) ListInboxTasks(ctx context.Context, arg ListInboxTasksParams) 
 		arg.Unread,
 		arg.Held,
 		arg.Among,
+		arg.Started,
 		arg.AfterAt,
 		arg.AfterID,
 		arg.Most,
@@ -2261,7 +2330,8 @@ func (q *Queries) ListInboxTasks(ctx context.Context, arg ListInboxTasksParams) 
 }
 
 const listInboxWaiting = `-- name: ListInboxWaiting :many
-SELECT i.id, i.task_id, i.of_type, i.of_id, i.at, i.read_at, i.done_at, i.later FROM inbox_rows i
+SELECT i.id, i.task_id, i.of_type, i.of_id, i.at, i.read_at, i.done_at, i.later,
+    (i.started OR i.gone_at IS NOT NULL)::boolean AS started FROM inbox_rows i
 JOIN tasks t ON t.org_grn = i.org_grn AND t.id = i.task_id
 WHERE i.owner_grn = $1 AND i.org_grn = $2::text AND i.of_type = 'move' AND i.done_at IS NULL
     AND (i.later IS NULL OR i.later <= now()) AND t.done_at IS NULL
@@ -2277,14 +2347,15 @@ type ListInboxWaitingParams struct {
 }
 
 type ListInboxWaitingRow struct {
-	ID     pgtype.UUID
-	TaskID pgtype.UUID
-	OfType string
-	OfID   pgtype.UUID
-	At     pgtype.Timestamptz
-	ReadAt pgtype.Timestamptz
-	DoneAt pgtype.Timestamptz
-	Later  pgtype.Timestamptz
+	ID      pgtype.UUID
+	TaskID  pgtype.UUID
+	OfType  string
+	OfID    pgtype.UUID
+	At      pgtype.Timestamptz
+	ReadAt  pgtype.Timestamptz
+	DoneAt  pgtype.Timestamptz
+	Later   pgtype.Timestamptz
+	Started bool
 }
 
 // The rows of moves that may wait for their reader: of an open task,
@@ -2312,6 +2383,7 @@ func (q *Queries) ListInboxWaiting(ctx context.Context, arg ListInboxWaitingPara
 			&i.ReadAt,
 			&i.DoneAt,
 			&i.Later,
+			&i.Started,
 		); err != nil {
 			return nil, err
 		}

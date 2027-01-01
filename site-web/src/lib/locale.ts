@@ -53,7 +53,9 @@ export function languagesOf(
   path: string,
 ): Record<Locale | "x-default", string> | undefined {
   const legal =
-    /^\/(privacy|terms|help)(?:\/ko)?(\/previous|\/upcoming)?$/.exec(path);
+    /^\/(privacy|terms|help)(?:\/ko)?(\/previous|\/upcoming|\/\d{4}-\d\d-\d\d)?$/.exec(
+      path,
+    );
   if (legal) {
     const [, name, version = ""] = legal;
     const en = `/${name}${version}`;
@@ -90,11 +92,12 @@ export function browserLocale(acceptLanguage: string | null): Locale {
 }
 
 /**
- * The language a path is served in. `/en…` and `/ko…` name theirs. The privacy page and the terms, and
- * their other versions at `/previous` and `/upcoming` below each, and
- * the help page are written once per language, each at its own
- * address, and `/abuse` in English alone, so their language is the address's too; every other page
- * follows the browser.
+ * The language a path is served in. `/en…` and `/ko…` name theirs. The
+ * privacy page and the terms, and their other versions at `/previous`,
+ * `/upcoming` and a day below each, and the help page are written once
+ * per language, each at its own address, and `/abuse` in English alone,
+ * so their language is the address's too; every other page follows the
+ * browser.
  */
 export function localeOfPath(
   pathname: string,
@@ -102,7 +105,7 @@ export function localeOfPath(
 ): Locale {
   const named = namedAddress(pathname);
   if (named) return named.locale;
-  const page = pathname.replace(/\/(previous|upcoming)$/, "");
+  const page = pathname.replace(/\/(previous|upcoming|\d{4}-\d\d-\d\d)$/, "");
   if (page === "/privacy/ko" || page === "/terms/ko") return "ko";
   if (pathname === "/help/ko") return "ko";
   if (pathname === "/help") return "en";
