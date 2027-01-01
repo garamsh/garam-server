@@ -1166,15 +1166,17 @@ rest of the Cowork is untouched.
 
 ## The email of bots
 
-**Decided, not built**
+**Built: the domains.** Where `api.emailDomains` sets a region and a
+credential, `serve api` tells the mail service of the domains
+organizations connect. The service is Amazon SES, and the credential is
+allowed to create, read and delete an email identity there and nothing
+else. **The rest is decided, not built**
 ([ADR-0476](./adr/0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md),
 [agent-email.md](./agent-email.md)). All of it is optional: with none of
-it set no bot has email. `serve api` will need:
+it set no bot has email. `serve api` will need, beside that:
 
-- **A mail service that an organization's domain is told to**, with a
-  credential that makes, reads and deletes names there and does nothing
-  else, and one for sending by SMTP, apart from the one for invitations.
-  The deployment says how many addresses the service lets it write to in
+- **A credential for sending by SMTP**, apart from the one for
+  invitations. The deployment says how many addresses the service lets it write to in
   a day.
 - **A place where raw email waits**, for the first adapter a bucket of
   its own and a queue. Both are private, delete what was never taken

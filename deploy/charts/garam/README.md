@@ -646,6 +646,15 @@ deleting and listing objects under `api.coworkFiles.prefix` of the
 bucket. `api.coworkFiles.endpoint`, `region`, `bucket`, `prefix` and the
 Secret are set together or not at all, and the render refuses a part of
 them (ADR-0385).
+The email domains Secret, named by
+`api.emailDomains.credentials.secretName`, holds the mail service's
+access key under `credentials.accessKeyKey` (`access-key` by default) and
+its secret key under `credentials.secretKeyKey` (`secret-key`), produced
+by whoever holds the mail service's account. The credential is allowed to
+create, read and delete an email identity and nothing else.
+`api.emailDomains.region` and the Secret are set together or not at all,
+and the render refuses a part of them; without them no domain connects
+(ADR-0476).
 The plugin registry credential key Secret, named by
 `api.pluginRegistryCredentialKey.secretName`, holds a hex-encoded
 32-byte key under `api.pluginRegistryCredentialKey.key`

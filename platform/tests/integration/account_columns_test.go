@@ -376,6 +376,7 @@ org_changes: org_grn actor_kind operation event kind changed turn_start
     request_id
 connection_tools: org_grn name tools
 email_domains: org_grn name proof records state changes found
+email_connects: org_grn
 email_org_states: org_grn digest_key_sealed
 email_addresses: org_grn kind name_sealed name_digest
 email_address_holders: org_grn bot_grn

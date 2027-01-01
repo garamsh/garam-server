@@ -11,8 +11,8 @@ This document follows
 garam-server's part of garam's ADR-0482, which says what a person sees
 and decides.
 
-**Built:** the rows of a connecting, the port `Domains` with its adapter
-in memory, what a look finds in the DNS, the one function that judges it,
+**Built:** the rows of a connecting, the port `Domains` with its adapters
+in memory and over Amazon SES, what a look finds in the DNS, the one function that judges it,
 and what connects, looks at, disconnects and releases a domain. The rows
 of an own address, who had it, the settings, the readers and
 `bot_answerers`, sealed, with what gives a bot its address, sets who it is
@@ -23,22 +23,19 @@ domain, of a bot's email and of who is responsible for email left behind
 are served, with `iam:email-domain.manage` asked of a person's session,
 and what is set of a bot's email or of who answers for it is a line of the
 access log, written in the change's transaction, with no address.
-**Built, and run by nothing yet:** what looks at domains, since `serve
-api` does not sweep and a deployment has no adapter of a mail service; it
-connects no domain, and answers `email_unconfigured` to what needs one.
-**Decided, not built:** those two; asking an administrator for a domain;
-the permission check after the rows, and the actions `iam:email.send` and
+Where a deployment sets the mail service, `serve api` connects domains and
+one of its processes at a time looks at those due; where none is set it
+connects none, and answers `email_unconfigured` to what needs one. An
+organization's connectings are limited by the hour, the mail service and
+the DNS are asked outside the lock that orders every connecting of the
+deployment, and domains are listed a page at a time.
+**Decided, not built:** asking an administrator for a domain; the
+permission check after the rows, and the actions `iam:email.send` and
 `iam:email.read`; the Inbox rows and `org_changes` rows of a stop and an
 end; deleting a bot's email, with the bot or without it, so a deletion
 that asks for it is refused; forwarded addresses; threads and what comes,
 is sent and is kept of them; telling the responsible person that a reader
 was added or that another now answers.
-
-**Before an adapter of a mail service is wired**, as the first change of
-the one that adds it: the mail service and the DNS are asked outside the
-lock that orders every connecting of the deployment, an organization's
-connectings are limited by the hour, and its domains are listed a page at
-a time by the database.
 
 ## Current decisions
 

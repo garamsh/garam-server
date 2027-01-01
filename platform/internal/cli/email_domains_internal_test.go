@@ -7,6 +7,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/garamsh/garam-server/platform/internal/agentemail"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 func TestEmailDomains_IsOffWhereNothingIsSetAndRefusesAPartOfIt(t *testing.T) {
@@ -54,4 +57,20 @@ func TestEmailDomains_IsOffWhereNothingIsSetAndRefusesAPartOfIt(t *testing.T) {
 			assert.Equal(t, c.on, got != nil)
 		})
 	}
+}
+
+func TestEmailDomains_ConnectsNoOneToGaramsOwnName(t *testing.T) {
+	secret := filepath.Join(t.TempDir(), "secret")
+	require.NoError(t, os.WriteFile(secret, []byte("a value"), 0o400))
+	t.Setenv(string(envEmailDomainsRegion), "eu-test-1")
+	t.Setenv(string(envEmailDomainsAccessKeyFile), secret)
+	t.Setenv(string(envEmailDomainsSecretKeyFile), secret)
+	t.Setenv(string(envEmailDomainsMaxPending), "")
+	t.Setenv(string(envMailFrom), "garam <noreply@Own.example>")
+	domains, err := emailDomains(nil)
+	require.NoError(t, err)
+
+	_, err = domains.Service.Connect(t.Context(), grn.Org("acme"), "own.example", true)
+
+	assert.ErrorIs(t, err, agentemail.ErrName)
 }

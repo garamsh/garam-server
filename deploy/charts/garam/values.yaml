@@ -152,6 +152,20 @@ api:
     replyTo: support@garam.sh
     consoleUrl: ""
     eventTopics: []
+  # The email domains organizations connect (ADR-0476). The mail service
+  # is Amazon SES: `region` is the one whose identities are made and whose
+  # receiving address an organization's MX record names. The Secret holds
+  # an access key allowed ses:CreateEmailIdentity, ses:GetEmailIdentity
+  # and ses:DeleteEmailIdentity and nothing else. Empty region and secret
+  # connect no domain. maxPending is how many domains of all organizations
+  # wait for their records at once; empty is 100.
+  emailDomains:
+    region: ""
+    credentials:
+      secretName: ""
+      accessKeyKey: access-key
+      secretKeyKey: secret-key
+    maxPending: ""
   # Signing up, and replacing a forgotten password, with a code mailed to
   # an address (garam ADR-0421). true needs `mail` and `trustedProxies`,
   # and refuses a new account with a username. Tell the mail service what
