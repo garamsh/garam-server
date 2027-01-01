@@ -37,6 +37,17 @@ type Store struct {
 	// answered runs in the transaction that keeps the answer of a
 	// task's question (Store.OnAnswered).
 	answered Answered
+
+	// tasks signs what runs of tasks' errands wrote
+	// (Store.NameTaskErrands).
+	tasks document.TaskErrands
+}
+
+// NameTaskErrands has tasks sign what the runs of its errands wrote on
+// pages, and answers s.
+func (s *Store) NameTaskErrands(tasks document.TaskErrands) *Store {
+	s.tasks = tasks
+	return s
 }
 
 // New constructs a Postgres-backed store whose live editing runs on
@@ -55,14 +66,18 @@ func New(pool *pgxpool.Pool, engine document.Engine, keys *seal.Keyring) *Store 
 
 // reads answers the store's statements for one operation that runs
 // outside a transaction.
-func (s *Store) reads() *queries { return newQueries(db.New(s.pool), s.Reads()) }
+func (s *Store) reads() *queries {
+	q := newQueries(db.New(s.pool), s.Reads())
+	q.tasks = s.tasks
+	return q
+}
 
 // transact runs fn in one transaction with the space keys, which runs it
 // again where a key had to be fetched first (sealpg.KeySpace.Transact).
 func (s *Store) transact(ctx context.Context, what string, fn func(t pgx.Tx, q *queries) error) error {
 	return s.Transact(ctx, what, func(t pgx.Tx, keys *sealpg.Keys) error {
 		q := newQueries(db.New(t), keys)
-		q.t = t
+		q.t, q.tasks = t, s.tasks
 		return fn(t, q)
 	})
 }

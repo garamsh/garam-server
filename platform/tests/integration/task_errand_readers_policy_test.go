@@ -38,7 +38,7 @@ func (r *taskRun) again() map[string]any {
 	status, run := r.as("bob", http.MethodPost, "/v1/me/errands/"+r.errand+"/take",
 		map[string]any{"pc": errandDesk, "key": r.key, "outside": false})
 	require.Equal(r.t, http.StatusOK, status, run)
-	status, out := r.exchanges(taskScopes+" iam:document.read", key)
+	status, out := r.exchanges(taskScopes+" iam:document.read iam:document.write", key)
 	require.Equal(r.t, http.StatusOK, status, out)
 	r.held = heldToken{token: out["access_token"].(string), key: key}
 	return run

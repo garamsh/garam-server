@@ -1,6 +1,10 @@
 package document
 
 import (
+	"context"
+
+	"github.com/garamsh/garam-server/platform/internal/botlook"
+	"github.com/garamsh/garam-server/platform/internal/task"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -39,4 +43,32 @@ func TaskReaders(people []string, bot string) PageReaders {
 	}
 	out.Lists = map[string]PageList{"": {Named: persons}}
 	return out
+}
+
+// TaskErrandRun is a run of a task's errand at work, as the base holds
+// it in the transaction of a write on a page: what it reads, and its
+// bot as it was named and drawn when it was picked.
+type TaskErrandRun struct {
+	Reading TaskReading
+	BotName string
+	BotLook botlook.Look
+}
+
+// TaskErrandWrite is what a write on a page in a run of a task's errand
+// asks the base (garam-server ADR-0467 decision 16).
+type TaskErrandWrite struct {
+	// Hold holds the errand's task and the errand until the
+	// transaction tx of the write ends, and refuses a run that is not
+	// the one at work. What holds the organization's moves has taken
+	// them before.
+	Hold func(ctx context.Context, tx any) (TaskErrandRun, error)
+	// Ask has the errand wait on its owner, who is told of the pages and
+	// their readers, once the refused write's transaction is over.
+	Ask func(ctx context.Context, pages []ErrandPage) error
+}
+
+// TaskErrands is what the base tells of the errands of its tasks, which
+// sign what their runs wrote on pages.
+type TaskErrands interface {
+	SignedErrands(ctx context.Context, tx any, org grn.GRN, ids []string) ([]task.ErrandSigned, error)
 }

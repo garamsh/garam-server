@@ -81,6 +81,25 @@ type ErrandWord struct {
 // keeps what was read asks in.
 type ReadCheck func(ctx context.Context, tx any, people []string) error
 
+// ErrandHeld is a run at work as a write outside the task finds it.
+type ErrandHeld struct {
+	Task         string
+	Conversation int
+	// People is who is in the task, and Links what it links.
+	People []string
+	Links  []Link
+	// Bot is the run's bot as it was named and drawn when it was
+	// picked.
+	Bot ErrandBot
+}
+
+// ErrandSigned is who wrote what a run of an errand wrote: its bot, as
+// it was named and drawn when it was picked, and whom it wrote it for.
+type ErrandSigned struct {
+	ID, Owner, Bot string
+	Named          ErrandBot
+}
+
 // ErrandStop is why a PC says a run ended.
 type ErrandStop string
 
@@ -160,4 +179,14 @@ type ErrandRuns interface {
 	MarkErrand(ctx context.Context, owner, id string) error
 	// EndErrand ends one errand of owner's, where it is live.
 	EndErrand(ctx context.Context, owner, id string, why ErrandEnd) error
+	// HoldErrandRun holds, in the transaction tx of a write outside the
+	// task that the run of w makes, its task and then its errand until
+	// that ends, and refuses a run that is not the one at work
+	// (garam-server ADR-0467 decision 16). Whatever holds an
+	// organization's lock has taken it before.
+	HoldErrandRun(ctx context.Context, tx any, org grn.GRN, w ErrandWord) (ErrandHeld, error)
+	// SignedErrands answers, of the errands ids of org's tasks, who wrote
+	// in each, in the transaction tx where one is given. One that is no
+	// task's is not among them.
+	SignedErrands(ctx context.Context, tx any, org grn.GRN, ids []string) ([]ErrandSigned, error)
 }

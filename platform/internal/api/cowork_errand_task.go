@@ -39,14 +39,21 @@ func (s *Server) readingOf(r *http.Request, owner string, out document.TaskReadi
 	if err != nil {
 		return out, nil, err
 	}
-	for _, l := range t.Links {
-		g, err := grn.Parse(l.Target)
-		if l.Service == orgservice.Cowork && err == nil && g.ServiceType == serviceTypeDocument {
-			out.Linked = append(out.Linked, g.Identifier)
-		}
-	}
+	out.Linked = linkedPages(t.Links)
 	out.Readers = document.TaskReaders(t.People, out.Bot)
 	return out, t.People, nil
+}
+
+// linkedPages are the pages links lead to.
+func linkedPages(links []task.Link) []string {
+	var out []string
+	for _, l := range links {
+		g, err := grn.Parse(l.Target)
+		if l.Service == orgservice.Cowork && err == nil && g.ServiceType == serviceTypeDocument {
+			out = append(out, g.Identifier)
+		}
+	}
+	return out
 }
 
 // mayReadOnTask answers which of the pages ids the caller's run of a
@@ -181,8 +188,19 @@ func (s *Server) mayLetTask(r *http.Request, c *caller, e task.OwnErrand, questi
 		return nil, nil
 	}
 	pages := t.Errand.Question.Pages
-	reads, err := visible(s, r, c, org.ActionDocumentRead, pages, func(p task.ErrandPage) grn.GRN { return docOf(c.org, p.Page) })
-	if err == nil && len(reads) < len(pages) {
+	of := slices.Clone(pages)
+	// The task's own entry is no page, and its owner is in the task.
+	if i := slices.IndexFunc(of, func(p task.ErrandPage) bool { return p.Page == e.Task }); i >= 0 {
+		page, err := s.cowork.PageTitles(r.Context(), c.org, []string{e.Task})
+		if err != nil {
+			return nil, err
+		}
+		if _, is := page[e.Task]; !is {
+			of = slices.Delete(of, i, i+1)
+		}
+	}
+	reads, err := visible(s, r, c, org.ActionDocumentRead, of, func(p task.ErrandPage) grn.GRN { return docOf(c.org, p.Page) })
+	if err == nil && len(reads) < len(of) {
 		err = document.ErrUnknownNode
 	}
 	return pages, err
@@ -192,6 +210,8 @@ func (s *Server) mayLetTask(r *http.Request, c *caller, e task.OwnErrand, questi
 // ask c about, for one they may not read any more none.
 func (s *Server) askedTitles(r *http.Request, c *caller, tasks []task.State) (map[string]string, error) {
 	var asked []string
+	// A task a run's words are read from is asked about under its ID.
+	own := map[string]string{}
 	for _, t := range tasks {
 		e := t.Errand
 		if e == nil || e.Question == nil || !c.user.InPerson() || e.Owner != c.user.GRN.String() {
@@ -199,6 +219,9 @@ func (s *Server) askedTitles(r *http.Request, c *caller, tasks []task.State) (ma
 		}
 		for _, p := range e.Question.Pages {
 			asked = append(asked, p.Page)
+			if p.Page == t.ID {
+				own[t.ID] = t.Head.Title
+			}
 		}
 	}
 	if len(asked) == 0 || s.cowork == nil {
@@ -208,7 +231,16 @@ func (s *Server) askedTitles(r *http.Request, c *caller, tasks []task.State) (ma
 	if err != nil {
 		return nil, err
 	}
-	return s.cowork.PageTitles(r.Context(), c.org, reads)
+	titles, err := s.cowork.PageTitles(r.Context(), c.org, reads)
+	if err != nil {
+		return nil, err
+	}
+	for id, title := range own {
+		if _, page := titles[id]; !page {
+			titles[id] = title
+		}
+	}
+	return titles, nil
 }
 
 // previewedToErrand is those of the pages ids a preview may show the
@@ -251,4 +283,48 @@ func (s *Server) errandPreviews(r *http.Request, c *caller, links []string) ([]a
 		return nil, err
 	}
 	return a.previews, nil
+}
+
+// taskPageWrite is what a write the caller's run makes on a page asks
+// the base in its transaction, and the pages the run has read, of which
+// the policy service is asked before.
+func (s *Server) taskPageWrite(r *http.Request, c *caller) (*document.TaskErrandWrite, []string, error) {
+	kept := keptUnder(c)
+	read, err := s.cowork.TaskReads(r.Context(), kept)
+	if err != nil {
+		return nil, nil, err
+	}
+	by, err := s.taskActor(r, c)
+	if err != nil {
+		return nil, nil, err
+	}
+	word := *by.Under
+	return &document.TaskErrandWrite{
+		Hold: func(ctx context.Context, tx any) (document.TaskErrandRun, error) {
+			run, err := s.tasks.HoldErrandRun(ctx, tx, kept.Org, word)
+			if err != nil {
+				return document.TaskErrandRun{}, meErrandError(err)
+			}
+			on := kept
+			on.Task, on.Conversation = run.Task, run.Conversation
+			on.Linked, on.Readers = linkedPages(run.Links), document.TaskReaders(run.People, on.Bot)
+			return document.TaskErrandRun{Reading: on, BotName: run.Bot.Name, BotLook: run.Bot.Look}, nil
+		},
+		Ask: func(ctx context.Context, pages []document.ErrandPage) error {
+			q := document.ErrandQuestion{Kind: document.ErrandAsksReaders, Pages: pages}.Bound()
+			asked := task.ErrandQuestion{Kind: task.ErrandAsksReaders, Many: q.Many}
+			for _, p := range q.Pages {
+				asked.Pages = append(asked.Pages, task.ErrandPage(p))
+			}
+			e, err := s.tasks.OwnErrand(ctx, word.Owner, word.ID)
+			if err == nil {
+				err = s.tasks.AskOwner(ctx, e, word, asked)
+			}
+			// A run that is no longer at work asks nothing.
+			if errors.Is(err, task.ErrErrandState) || errors.Is(err, task.ErrErrandOver) {
+				return nil
+			}
+			return meErrandError(err)
+		},
+	}, read, nil
 }

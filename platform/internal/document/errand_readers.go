@@ -188,4 +188,7 @@ type ErrandWrite struct {
 	Word   ErrandWord
 	Target string
 	Asked  ErrandAsked
+	// Task is set in a run of a task's errand, whose state the base
+	// keeps.
+	Task *TaskErrandWrite
 }

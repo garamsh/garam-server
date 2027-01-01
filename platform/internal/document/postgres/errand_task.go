@@ -106,7 +106,9 @@ func (s *Store) inWrite(tx any) (*queries, error) {
 	if !ok {
 		return nil, errorx.New(errorx.KindInternal, "no transaction to ask in")
 	}
-	return newQueries(db.New(t), s.Reads()), nil
+	q := newQueries(db.New(t), s.Reads())
+	q.t, q.tasks = t, s.tasks
+	return q, nil
 }
 
 // CheckTaskReads implements document.ErrandStore.
@@ -126,6 +128,26 @@ func (s *Store) CheckTaskReads(ctx context.Context, tx any, t document.TaskReadi
 	if err != nil {
 		return nil, err
 	}
+	let, err := taskLets(ctx, q, t, owner, errand)
+	if err != nil {
+		return nil, err
+	}
+	var out []document.ErrandPage
+	for _, id := range read {
+		page := uuidString(id)
+		if _, was := asked.Lets[page]; !was {
+			return nil, document.ErrErrandReadMore
+		}
+		if past := document.ErrandMisses(page, held, t.Readers, asked, let[page]); len(past) > 0 {
+			out = append(out, document.ErrandPage{Page: page, Readers: past})
+		}
+	}
+	return out, nil
+}
+
+// taskLets answers, of each page, whom the owner let the errand tell it
+// to in the conversation of t.
+func taskLets(ctx context.Context, q *queries, t document.TaskReading, owner, errand string) (map[string]map[string]bool, error) {
 	rows, err := q.TaskErrandLets(ctx, db.TaskErrandLetsParams{
 		OrgGrn: t.Org.String(), OwnerGrn: owner, ErrandID: mustID(errand), Conversation: int32(t.Conversation),
 	})
@@ -142,17 +164,7 @@ func (s *Store) CheckTaskReads(ctx context.Context, tx any, t document.TaskReadi
 			let[page][who] = true
 		}
 	}
-	var out []document.ErrandPage
-	for _, id := range read {
-		page := uuidString(id)
-		if _, was := asked.Lets[page]; !was {
-			return nil, document.ErrErrandReadMore
-		}
-		if past := document.ErrandMisses(page, held, t.Readers, asked, let[page]); len(past) > 0 {
-			out = append(out, document.ErrandPage{Page: page, Readers: past})
-		}
-	}
-	return out, nil
+	return let, nil
 }
 
 // LetTaskPages implements document.ErrandStore.

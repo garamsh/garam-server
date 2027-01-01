@@ -619,3 +619,8 @@ SELECT (
         WHERE k.id = sqlc.narg('id')::uuid AND k.org_grn = @org_grn AND (k.sender_grn = @who
            OR EXISTS (SELECT 1 FROM org_mail_recipients r WHERE r.mail_id = k.id AND r.user_grn = @who)))
 )::boolean AS held;
+
+-- name: SignedTaskErrands :many
+-- Who each of the errands ids of the organization's tasks is of.
+SELECT id, owner_grn, bot_grn, bot_name, bot_look FROM task_errands
+WHERE org_grn = @org_grn AND id = ANY(@ids::uuid[]);

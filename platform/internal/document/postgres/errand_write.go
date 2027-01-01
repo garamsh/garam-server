@@ -11,6 +11,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -37,6 +38,13 @@ func errandAuthor(bot, name string, look []byte, owner, ownerName string) (*docu
 
 // errandWriter is who writes in the run w.
 func errandWriter(ctx context.Context, q *queries, w document.ErrandWord) (*document.ErrandAuthor, error) {
+	if run := q.taskRun; run != nil {
+		owner, err := q.ParticipantName(ctx, w.Owner)
+		if err != nil {
+			return nil, pgxerr.Classify(err, "read the owner's name", nil, nil)
+		}
+		return &document.ErrandAuthor{Bot: w.Bot, BotName: run.BotName, Owner: w.Owner, OwnerName: owner.Name, BotLook: run.BotLook}, nil
+	}
 	row, err := q.GetErrand(ctx, db.GetErrandParams{OwnerGrn: w.Owner, ID: mustID(w.ID)})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read the errand", document.ErrUnknownErrand, nil)
@@ -56,11 +64,15 @@ func creditErrand(on []document.ErrandAuthor, a db.ErrandAuthorsRow) ([]document
 	if err != nil {
 		return on, err
 	}
+	return credit(on, *who), nil
+}
+
+func credit(on []document.ErrandAuthor, who document.ErrandAuthor) []document.ErrandAuthor {
 	if i := slices.IndexFunc(on, func(o document.ErrandAuthor) bool { return o.Bot == who.Bot }); i >= 0 {
-		on[i] = *who
-		return on, nil
+		on[i] = who
+		return on
 	}
-	return append(on, *who), nil
+	return append(on, who)
 }
 
 // holdErrandWrite holds what a write in a run stands on until the
@@ -72,6 +84,9 @@ func creditErrand(on []document.ErrandAuthor, a db.ErrandAuthorsRow) ([]document
 func holdErrandWrite(ctx context.Context, q *queries, org grn.GRN, w document.ErrandWrite, past *[]document.ErrandPage) error {
 	if err := q.LockMoves(ctx, org.String()); err != nil {
 		return pgxerr.Classify(err, "lock moves", nil, nil)
+	}
+	if w.Task != nil {
+		return holdTaskErrandWrite(ctx, q, org, w, past)
 	}
 	key := db.GetErrandParams{OwnerGrn: w.Word.Owner, ID: mustID(w.Word.ID)}
 	row, err := q.GetErrand(ctx, key)
@@ -400,4 +415,141 @@ func (s *Store) OrgReaders(ctx context.Context, org grn.GRN, max int) ([]documen
 		out[i] = document.ErrandReader{ID: r.Grn, Owner: r.Owner}
 	}
 	return out, nil
+}
+
+// holdTaskErrandWrite is holdErrandWrite in a run of a task's errand.
+// The base holds the task and the errand. The page written to is one
+// the task links, or under one, that everybody in the task reads, and
+// the task counts as something read: a reader of the page who is not in
+// it is asked of the owner.
+func holdTaskErrandWrite(ctx context.Context, q *queries, org grn.GRN, w document.ErrandWrite, past *[]document.ErrandPage) error {
+	run, err := w.Task.Hold(ctx, q.t)
+	if err != nil {
+		return err
+	}
+	q.taskRun = &run
+	if err := errandsOn(ctx, q, org); err != nil {
+		return err
+	}
+	target, err := nodeID(w.Target)
+	if err != nil {
+		return document.ErrErrandPage
+	}
+	of := run.Reading
+	read, err := taskReads(ctx, q, of)
+	if err != nil {
+		return err
+	}
+	pages := append(slices.Clone(read), target)
+	if err := settled(ctx, q, org, pages, w.Asked); err != nil {
+		return err
+	}
+	held, err := errandPages(ctx, q, org, pageIDs(of.Linked), pages)
+	if err != nil {
+		return err
+	}
+	to, there := held[w.Target]
+	if !there || !to.Beneath || !to.Covers(of.Readers) {
+		return document.ErrErrandPage
+	}
+	let, err := taskLets(ctx, q, of, w.Word.Owner, w.Word.ID)
+	if err != nil {
+		return err
+	}
+	misses := map[string][]string{}
+	for _, id := range read {
+		page := uuidString(id)
+		if page == w.Target {
+			continue
+		}
+		if _, was := w.Asked.Lets[page]; !was {
+			return document.ErrErrandReadMore
+		}
+		if m := document.ErrandMisses(page, held, to, w.Asked, let[page]); len(m) > 0 {
+			misses[page] = m
+		}
+	}
+	// The task's words are the run's too. Its own bot reads them.
+	known := map[string]bool{w.Word.Bot: true}
+	maps.Copy(known, let[of.Task])
+	if m := of.Readers.Misses(to, known); len(m) > 0 {
+		both := append(misses[of.Task], m...)
+		slices.Sort(both)
+		misses[of.Task] = slices.Compact(both)
+	}
+	for _, page := range slices.Sorted(maps.Keys(misses)) {
+		*past = append(*past, document.ErrandPage{Page: page, Readers: misses[page]})
+	}
+	if len(*past) > 0 {
+		return document.ErrErrandReaders
+	}
+	return nil
+}
+
+// taskErrandAuthors answers, by errand and bot, who wrote in each of
+// the errands ids of org's tasks, as the base has it.
+func (q *queries) taskErrandAuthors(ctx context.Context, org grn.GRN, ids []string) (map[[2]string]document.ErrandAuthor, error) {
+	if q.tasks == nil || len(ids) == 0 {
+		return nil, nil
+	}
+	signed, err := q.tasks.SignedErrands(ctx, q.t, org, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[[2]string]document.ErrandAuthor, len(signed))
+	for _, e := range signed {
+		owner, err := q.ParticipantName(ctx, e.Owner)
+		if err != nil {
+			return nil, pgxerr.Classify(err, "read the owner's name", nil, nil)
+		}
+		out[[2]string{e.ID, e.Bot}] = document.ErrandAuthor{
+			Bot: e.Bot, BotName: e.Named.Name, BotLook: e.Named.Look, Owner: e.Owner, OwnerName: owner.Name,
+		}
+	}
+	return out, nil
+}
+
+// taskErrandAuthor is the errand of a task that bot wrote a comment on,
+// nil where owner is no organization or the errand is no task's.
+func (q *queries) taskErrandAuthor(ctx context.Context, owner seal.Owner, bot, errand string) (*document.ErrandAuthor, error) {
+	org, err := grn.Parse(owner.GRN)
+	if err != nil || owner.Person {
+		return nil, err
+	}
+	signed, err := q.taskErrandAuthors(ctx, org, []string{errand})
+	if who, there := signed[[2]string{errand, bot}]; there {
+		return &who, err
+	}
+	return nil, err
+}
+
+// creditTaskErrands answers the authors each version of the page pid in
+// (after, through] holds by an errand of a task, in the order they
+// wrote.
+func (q *queries) creditTaskErrands(ctx context.Context, org grn.GRN, pid pgtype.UUID, after, through int32) ([]versionAuthor, error) {
+	rows, err := q.TaskErrandChanges(ctx, db.TaskErrandChangesParams{NodeID: pid, AfterVersion: after, Through: through})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read who wrote on an errand", nil, nil)
+	}
+	var ids []string
+	for _, r := range rows {
+		ids = append(ids, uuidString(r.ErrandID))
+	}
+	signed, err := q.taskErrandAuthors(ctx, org, ids)
+	if err != nil {
+		return nil, err
+	}
+	var out []versionAuthor
+	for _, r := range rows {
+		if who, there := signed[[2]string{uuidString(r.ErrandID), r.ByGrn}]; there {
+			out = append(out, versionAuthor{version: int(r.Version), who: who})
+		}
+	}
+	return out, nil
+}
+
+// versionAuthor is who wrote a change that made version.
+type versionAuthor struct {
+	version int
+	who     document.ErrandAuthor
 }

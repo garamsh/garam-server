@@ -21,7 +21,7 @@ func newTaskReader(t *testing.T, said map[string]any) taskRun {
 	t.Helper()
 	r := newTaskRunSaying(t, said)
 	r.srv.WithService(orgservice.Cowork, r.store)
-	status, out := r.exchanges(taskScopes+" iam:document.read", r.signing)
+	status, out := r.exchanges(taskScopes+" iam:document.read iam:document.write", r.signing)
 	require.Equal(t, http.StatusOK, status, out)
 	r.held = heldToken{token: out["access_token"].(string), key: r.signing}
 	return r

@@ -160,7 +160,14 @@ func (s *Server) writes(r *http.Request, c *caller, target string, do func(to do
 		return do(s.cowork, c.user.GRN.String())
 	}
 	for i := 0; ; i++ {
-		read, err2 := s.cowork.ErrandRead(r.Context(), on.Org, on.Page, on.Bot.String())
+		var read []string
+		var ofTask *document.TaskErrandWrite
+		var err2 error
+		if on.Task == "" {
+			read, err2 = s.cowork.ErrandRead(r.Context(), on.Org, on.Page, on.Bot.String())
+		} else {
+			ofTask, read, err2 = s.taskPageWrite(r, c)
+		}
 		if err2 != nil {
 			return err2
 		}
@@ -168,7 +175,7 @@ func (s *Server) writes(r *http.Request, c *caller, target string, do func(to do
 		if err2 != nil {
 			return err2
 		}
-		err := do(s.cowork.Under(document.ErrandWrite{Word: errandWord(c.user), Target: target, Asked: asked}), on.Bot.String())
+		err := do(s.cowork.Under(document.ErrandWrite{Word: errandWord(c.user), Target: target, Asked: asked, Task: ofTask}), on.Bot.String())
 		switch {
 		case !errors.Is(err, document.ErrErrandReadMore):
 			return err

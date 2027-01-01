@@ -2645,6 +2645,51 @@ func (q *Queries) ShareTask(ctx context.Context, arg ShareTaskParams) (ShareTask
 	return i, err
 }
 
+const signedTaskErrands = `-- name: SignedTaskErrands :many
+SELECT id, owner_grn, bot_grn, bot_name, bot_look FROM task_errands
+WHERE org_grn = $1 AND id = ANY($2::uuid[])
+`
+
+type SignedTaskErrandsParams struct {
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+type SignedTaskErrandsRow struct {
+	ID       pgtype.UUID
+	OwnerGrn string
+	BotGrn   string
+	BotName  string
+	BotLook  []byte
+}
+
+// Who each of the errands ids of the organization's tasks is of.
+func (q *Queries) SignedTaskErrands(ctx context.Context, arg SignedTaskErrandsParams) ([]SignedTaskErrandsRow, error) {
+	rows, err := q.db.Query(ctx, signedTaskErrands, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SignedTaskErrandsRow
+	for rows.Next() {
+		var i SignedTaskErrandsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerGrn,
+			&i.BotGrn,
+			&i.BotName,
+			&i.BotLook,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const stopTaskErrand = `-- name: StopTaskErrand :execrows
 UPDATE task_errands SET state = 'stopped', since = now(), stopped_why = $1::text
 WHERE owner_grn = $2 AND id = $3 AND state = 'working' AND runs = $4 AND session_id = $5::uuid

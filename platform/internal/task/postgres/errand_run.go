@@ -545,3 +545,84 @@ func (s *Store) EndErrand(ctx context.Context, owner, id string, why task.Errand
 		}), "end the errand", nil, nil)
 	})
 }
+
+// HoldErrandRun implements task.ErrandRuns.
+func (s *Store) HoldErrandRun(ctx context.Context, tx any, org grn.GRN, w task.ErrandWord) (task.ErrandHeld, error) {
+	var out task.ErrandHeld
+	in, ok := tx.(pgx.Tx)
+	if !ok {
+		return out, errorx.New(errorx.KindInternal, "no transaction to hold the run in")
+	}
+	q := db.New(in)
+	row, err := ownErrand(ctx, q, w.Owner, w.ID)
+	if err != nil {
+		return out, err
+	}
+	if row.OrgGrn != org.String() {
+		return out, task.ErrUnknownErrand
+	}
+	t := onTask{q: q, tx: in, key: taskKey{org: org, task: uuid.UUID(row.TaskID.Bytes)}}
+	if err := t.hold(ctx, false); err != nil {
+		return out, err
+	}
+	if err := t.lockTaskOf(ctx); err != nil {
+		return out, err
+	}
+	var now task.State
+	if err := t.people(ctx, &now); err != nil {
+		return out, err
+	}
+	if err := t.underRun(ctx, task.Actor{ID: w.Owner, Under: &w}, now.People); err != nil {
+		return out, err
+	}
+	links, err := q.ListLinks(ctx, db.ListLinksParams{OrgGrn: t.org(), Ids: []pgtype.UUID{t.id()}})
+	if err != nil {
+		return out, pgxerr.Classify(err, "read what a task links", nil, nil)
+	}
+	for _, l := range links {
+		out.Links = append(out.Links, task.Link{Service: l.Service, Target: l.Target, Locator: l.Locator})
+	}
+	look, err := botlook.FromColumn(row.BotLook)
+	if err != nil {
+		return out, err
+	}
+	out.Task, out.People = uuid.UUID(row.TaskID.Bytes).String(), now.People
+	out.Conversation, out.Bot = int(row.Conversation.Int32), task.ErrandBot{Name: row.BotName, Look: look}
+	return out, nil
+}
+
+// SignedErrands implements task.ErrandRuns.
+func (s *Store) SignedErrands(ctx context.Context, tx any, org grn.GRN, ids []string) ([]task.ErrandSigned, error) {
+	parsed := make([]pgtype.UUID, 0, len(ids))
+	for _, id := range ids {
+		if u, err := uuid.Parse(id); err == nil {
+			parsed = append(parsed, uid(u))
+		}
+	}
+	var rows []db.SignedTaskErrandsRow
+	read := func(q *db.Queries) (err error) {
+		rows, err = q.SignedTaskErrands(ctx, db.SignedTaskErrandsParams{OrgGrn: org.String(), Ids: parsed})
+		return pgxerr.Classify(err, "read who wrote on an errand", nil, nil)
+	}
+	var err error
+	if in, ok := tx.(pgx.Tx); ok && in != nil {
+		err = read(db.New(in))
+	} else {
+		err = s.plain(ctx, "read who wrote on an errand", read)
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := make([]task.ErrandSigned, len(rows))
+	for i, r := range rows {
+		look, err := botlook.FromColumn(r.BotLook)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = task.ErrandSigned{
+			ID: uuid.UUID(r.ID.Bytes).String(), Owner: r.OwnerGrn, Bot: r.BotGrn,
+			Named: task.ErrandBot{Name: r.BotName, Look: look},
+		}
+	}
+	return out, nil
+}
