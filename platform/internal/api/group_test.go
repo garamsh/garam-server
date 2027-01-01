@@ -187,6 +187,7 @@ func TestGroupRoles_AssignedOverHTTP(t *testing.T) {
 
 	ownerGRN := grn.New("root", user.ServiceType, "owner-sub")
 	f.permit(
+		permission{ownerGRN, org.ActionOrgUpdate}, permission{ownerGRN, org.ActionOrgRead},
 		permission{ownerGRN, org.ActionGroupCreate},
 		permission{ownerGRN, org.ActionGroupUpdate},
 		permission{ownerGRN, org.ActionGroupGrant},
@@ -222,6 +223,7 @@ func TestGroupRoles_RejectUnknownRole(t *testing.T) {
 
 	ownerGRN := grn.New("root", user.ServiceType, "owner-sub")
 	f.permit(
+		permission{ownerGRN, org.ActionOrgUpdate}, permission{ownerGRN, org.ActionOrgRead},
 		permission{ownerGRN, org.ActionGroupCreate},
 		permission{ownerGRN, org.ActionGroupUpdate},
 		permission{ownerGRN, org.ActionGroupGrant},

@@ -41,6 +41,10 @@ func (s *Server) PutGroupGrant(w http.ResponseWriter, r *http.Request, orgSlug a
 		writeError(w, err)
 		return
 	}
+	if err := s.authorizeRoles(r, orgGRN(orgSlug), u, string(role)); err != nil {
+		writeError(w, err)
+		return
+	}
 	resource, err := grn.Parse(body.ResourceGrn)
 	if err != nil {
 		writeError(w, err)

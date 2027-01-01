@@ -47,6 +47,10 @@ func (s *Server) CreateProject(w http.ResponseWriter, r *http.Request, orgSlug a
 			writeError(w, err)
 			return
 		}
+		if err := s.authorizeRoles(r, orgGRN(orgSlug), u, roles...); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	id, err := randomHex(8)
 	if err != nil {
@@ -156,6 +160,10 @@ func (s *Server) UpdateProject(w http.ResponseWriter, r *http.Request, orgSlug a
 	if body.Roles != nil {
 		if err := s.authorizeBeside(r, orgGRN(orgSlug), projectGRN(orgSlug, projectSlug), u,
 			org.ActionProjectGrant, org.ActionProjectUpdate); err != nil {
+			writeError(w, err)
+			return
+		}
+		if err := s.authorizeRoles(r, orgGRN(orgSlug), u, roles...); err != nil {
 			writeError(w, err)
 			return
 		}

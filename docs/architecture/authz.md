@@ -1469,7 +1469,9 @@ alone**
 - Every question is asked of the owner and the bot, the writes of the
   policy service and the evidence of a role among them.
 - Who gives a role, a place in a team or project that holds one, or a
-  permit, is asked for it by role, a person as a bot. Where a permit
+  permit, is asked for it by role, a person as a bot. A role given to a
+  team or project by a grant or by its `roles` asks that role's evidence;
+  the rest is not built. Where a permit
   names the team, or a machine's identity holds something, it is enough
   to be permitted that already. Who a guardrail is on, by its conditions
   as by its names, does not loosen it but by the owner's role.
