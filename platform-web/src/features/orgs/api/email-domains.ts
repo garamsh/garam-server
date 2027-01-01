@@ -67,10 +67,16 @@ export function emailDomainPath(org: string, id?: string): string {
 /** What a read of bots' mail answers: a garam may have no mail at all. */
 export type MailRead<T> = RefusableRead<T> | { status: "unconfigured" };
 
-// A garam without a mail service says so to who may manage domains.
-async function mailRead<T>(read: Promise<T>): Promise<MailRead<T>> {
+/**
+ * `read`, whose refusals `settle` answers, with a garam that has no mail
+ * service as a state of its own.
+ */
+export async function mailRead<T, S = RefusableRead<T>>(
+  read: Promise<T>,
+  settle: (read: Promise<T>) => Promise<S | RefusableRead<T>> = refusableRead,
+): Promise<S | MailRead<T>> {
   try {
-    return await refusableRead(read);
+    return await settle(read);
   } catch (error) {
     if (
       error instanceof GaramApiError &&

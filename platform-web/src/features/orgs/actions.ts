@@ -72,6 +72,13 @@ export {
   setBotConnection,
   type BotConnectorState,
 } from "./api/bot-connection-writes";
+export {
+  nameBotEmailResponsible,
+  setBotEmail,
+  type BotEmailProblem,
+  type BotEmailState,
+  type NameResponsibleState,
+} from "./api/bot-email-writes";
 export { setBotLook, type SetBotLookState } from "./api/declared-bot-look";
 export {
   deleteConnection,
