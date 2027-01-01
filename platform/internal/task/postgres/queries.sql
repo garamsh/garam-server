@@ -326,7 +326,7 @@ WHERE owner_grn = @who AND org_grn = @org_grn::text AND task_id IS NOT NULL AND 
 -- name: CountInboxUnread :one
 SELECT count(*) FROM inbox_rows
 WHERE owner_grn = @who AND org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '') AND gone_at IS NULL AND kind <> 'mail' AND read_at IS NULL AND done_at IS NULL
-    AND (later IS NULL OR later <= now());
+    AND (@company::boolean OR kind <> 'company') AND (later IS NULL OR later <= now());
 
 -- name: ActiveParties :many
 SELECT grn FROM cowork_parties WHERE org_grn = @org_grn AND grn = ANY(@whom::text[]) AND active;
@@ -403,13 +403,17 @@ WHERE org_grn = @org_grn AND task_id = ANY(@tasks::uuid[]) AND id = ANY(@ids::uu
 SELECT DISTINCT org_grn::text AS org_grn FROM inbox_rows
 WHERE owner_grn = @who AND kind <> 'mail' AND id = ANY(@ids::uuid[]) AND org_grn IS NOT NULL;
 
--- The rows of what a service told (garam-server ADR-0467 decision 13).
--- One of no organization has no org_grn. A link is ordered, among the
--- links of one instant, by the ID its last 36 characters are.
+-- The rows that are of a link and of no task: what a service told
+-- (garam-server ADR-0467 decision 13), and what was done with the
+-- organization's data (ADR-0479 decision 8), which is asked for by
+-- company. An event of no organization has no org_grn. A link is
+-- ordered, among the links of one instant, by the ID its last 36
+-- characters are.
 
--- name: ListInboxEventLinks :many
+-- name: ListInboxLinks :many
 SELECT link, max(at)::timestamptz AS last_at FROM inbox_rows
-WHERE owner_grn = @who AND org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '') AND of_type = 'event'
+WHERE owner_grn = @who AND org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '')
+    AND (of_type = 'event' OR @company::boolean AND of_type = 'company')
     AND gone_at IS NULL AND (done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR read_at IS NULL)
 GROUP BY link
 HAVING sqlc.narg('after_at')::timestamptz IS NULL OR max(at) < sqlc.narg('after_at')::timestamptz
@@ -417,29 +421,42 @@ HAVING sqlc.narg('after_at')::timestamptz IS NULL OR max(at) < sqlc.narg('after_
 ORDER BY max(at) DESC, right(link, 36)
 LIMIT @most;
 
--- name: ListInboxEventLatest :many
--- The latest most rows of each of the links, the newest first.
-SELECT id, link, locator, event, event_kind, at, read_at, done_at, later FROM (
-    SELECT i.id, i.link, i.locator, i.event, i.event_kind, i.at, i.read_at, i.done_at, i.later,
-        row_number() OVER (PARTITION BY i.link ORDER BY i.at DESC, i.id) AS nth
+-- name: ListInboxLinkLatest :many
+-- The latest most rows of each of the links, the newest first. Who did
+-- something with the organization's file is who asked for it: nobody
+-- else downloads it, and garam alone fails one.
+SELECT l.id, l.link, l.of_type, l.of_id, l.locator, l.event, l.event_kind, l.company,
+    coalesce(e.asked_by, '')::text AS company_by, l.at, l.read_at, l.done_at, l.later FROM (
+    SELECT i.*, row_number() OVER (PARTITION BY i.link ORDER BY i.at DESC, i.id) AS nth
     FROM inbox_rows i
-    WHERE i.owner_grn = @who AND i.org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '') AND i.of_type = 'event'
+    WHERE i.owner_grn = @who AND i.org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '')
+        AND (i.of_type = 'event' OR @company::boolean AND i.of_type = 'company')
         AND i.gone_at IS NULL AND i.link = ANY(@links::text[])
         AND (i.done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR i.read_at IS NULL)
-) latest
-WHERE nth <= @most::bigint
-ORDER BY at DESC, id;
+) l
+LEFT JOIN org_exports e ON e.id = l.of_id AND e.org_grn = l.org_grn AND l.company IN ('export_asked', 'export_downloaded')
+WHERE l.nth <= @most::bigint
+ORDER BY l.at DESC, l.id;
 
 -- name: ListInboxOfLink :many
 -- The rows of one link, the newest first, from after the place given.
-SELECT id, link, locator, event, event_kind, at, read_at, done_at, later FROM inbox_rows
-WHERE owner_grn = @who AND org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '') AND of_type = 'event'
-    AND gone_at IS NULL AND link = @link
-    AND (done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR read_at IS NULL)
-    AND (sqlc.narg('after_at')::timestamptz IS NULL OR at < sqlc.narg('after_at')::timestamptz
-        OR (at = sqlc.narg('after_at')::timestamptz AND id > sqlc.narg('after_id')::uuid))
-ORDER BY at DESC, id
+SELECT i.id, i.link, i.of_type, i.of_id, i.locator, i.event, i.event_kind, i.company,
+    coalesce(e.asked_by, '')::text AS company_by, i.at, i.read_at, i.done_at, i.later FROM inbox_rows i
+LEFT JOIN org_exports e ON e.id = i.of_id AND e.org_grn = i.org_grn AND i.company IN ('export_asked', 'export_downloaded')
+WHERE i.owner_grn = @who AND i.org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '')
+    AND (i.of_type = 'event' OR @company::boolean AND i.of_type = 'company')
+    AND i.gone_at IS NULL AND i.link = @link
+    AND (i.done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR i.read_at IS NULL)
+    AND (sqlc.narg('after_at')::timestamptz IS NULL OR i.at < sqlc.narg('after_at')::timestamptz
+        OR (i.at = sqlc.narg('after_at')::timestamptz AND i.id > sqlc.narg('after_id')::uuid))
+ORDER BY i.at DESC, i.id
 LIMIT @most;
+
+-- name: RunsOrg :one
+-- Whether one is an owner or administrator of the organization who is
+-- not suspended, whom alone the rows of its data are shown to.
+SELECT EXISTS (SELECT 1 FROM org_members m
+    WHERE m.org_grn = @org_grn::text AND m.user_grn = @who::text AND m.role IN ('owner', 'admin') AND m.suspended_at IS NULL);
 
 -- name: ReaderIsOfOrg :one
 SELECT EXISTS (SELECT 1 FROM cowork_parties p WHERE p.org_grn = @org_grn::text AND p.grn = @who::text AND p.active);
@@ -473,6 +490,17 @@ SELECT EXISTS (SELECT 1 FROM users u WHERE u.grn = @who::text)
 
 -- name: SweepGoneRows :exec
 DELETE FROM inbox_rows WHERE gone_at < now() - interval '30 days';
+
+-- name: SweepOldRows :exec
+-- A year after it came a row goes, but for a move's while its task has
+-- a question nobody answered or took back. Which move sent it is sealed,
+-- so every move's row of the task is kept.
+DELETE FROM inbox_rows r
+WHERE r.at < now() - interval '1 year' AND NOT (r.of_type = 'move' AND EXISTS (
+    SELECT 1 FROM task_questions q
+    WHERE q.org_grn = r.org_grn AND q.task_id = r.task_id AND q.withdrawn_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM task_answers a
+            WHERE a.org_grn = q.org_grn AND a.task_id = q.task_id AND a.question_id = q.id)));
 
 -- name: HoldNoticeMove :one
 -- Whether the notices of no organization have moved, held until the end

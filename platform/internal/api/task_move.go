@@ -54,9 +54,9 @@ func (s *Server) tasksLeft(ctx context.Context, of grn.GRN) (bool, error) {
 	}
 }
 
-// gone refuses an old operation on tasks for an organization they have
+// goneTasks refuses an old operation on tasks for an organization they have
 // left, once its caller is known.
-func (s *Server) gone(r *http.Request, of grn.GRN) error {
+func (s *Server) goneTasks(r *http.Request, of grn.GRN) error {
 	_, path, _ := strings.Cut(r.Pattern, " ")
 	if !oldTaskPaths[path] {
 		return nil

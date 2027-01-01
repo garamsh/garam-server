@@ -68,7 +68,7 @@ func newCoworkHTTPOver(t *testing.T, keys *seal.Keyring) *coworkHTTP {
 	ctx := context.Background()
 	p := pool(t)
 	truncate(t, p)
-	orgs, users := orgpg.New(p), userpg.New(p)
+	orgs, users := orgsOn(p), userpg.New(p)
 	sessions := authnpg.NewSessionStore(p)
 	acme, other := orgRootGRN("acme"), orgRootGRN("other")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(acme, "acme")))

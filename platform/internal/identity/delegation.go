@@ -8,6 +8,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/signer"
 	"github.com/garamsh/garam/lib/errorx"
@@ -60,6 +61,8 @@ type Members interface {
 	// GetMember answers user's membership of organization, or
 	// org.ErrMemberNotFound.
 	GetMember(ctx context.Context, organization, user grn.GRN) (*org.Membership, error)
+	// Erasing reports whether organization is being erased.
+	Erasing(ctx context.Context, organization grn.GRN) (bool, error)
 }
 
 // BotRecords is what the issuer reads a person's own bot and every
@@ -231,10 +234,26 @@ func (o *botOwners) registeredAndOn(ctx context.Context, bot grn.GRN) (grn.GRN, 
 	if err != nil {
 		return grn.GRN{}, err
 	}
+	if err := o.refuseErasing(ctx, bot); err != nil {
+		return grn.GRN{}, err
+	}
 	if err := o.refuseSwitchedOff(ctx, bot); err != nil {
 		return grn.GRN{}, err
 	}
 	return owner, nil
+}
+
+// refuseErasing answers [pgxerr.ErrOrgDeleting] for a bot of an
+// organization being erased (ADR-0467 decision 15).
+func (o *botOwners) refuseErasing(ctx context.Context, bot grn.GRN) error {
+	if bot.Organization == grn.RootOwner {
+		return nil
+	}
+	erasing, err := o.members.Erasing(ctx, grn.Org(bot.Organization))
+	if err == nil && erasing {
+		err = pgxerr.ErrOrgDeleting
+	}
+	return err
 }
 
 // DeclaredOwner answers the organization a declared bot is of (ADR-0362
@@ -269,6 +288,9 @@ func (i *Issuer) declared(ctx context.Context, bot grn.GRN) (owner, place grn.GR
 		return grn.GRN{}, grn.GRN{}, ErrNotDelegable
 	}
 	if err != nil {
+		return grn.GRN{}, grn.GRN{}, err
+	}
+	if err := i.botOwners.refuseErasing(ctx, bot); err != nil {
 		return grn.GRN{}, grn.GRN{}, err
 	}
 	if err := i.botOwners.refuseSwitchedOff(ctx, bot); err != nil {

@@ -117,3 +117,12 @@ func RowOperations() []string {
 	}
 	return out
 }
+
+// HeldPerThing are the actions a permit cannot be told to give on
+// everything inside an entity.
+var HeldPerThing = heldPerThing
+
+// AuthorizePlace is what giving a place in a team or project asks of u.
+func (s *Server) AuthorizePlace(r *http.Request, orgGRN grn.GRN, u *user.User, place grn.GRN) error {
+	return s.authorizePlace(r, orgGRN, u, place)
+}

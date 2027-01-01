@@ -33,7 +33,6 @@ import (
 	dpoppg "github.com/garamsh/garam-server/platform/internal/dpop/postgres"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/operator"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	presencepg "github.com/garamsh/garam-server/platform/internal/presence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/product"
 	productpg "github.com/garamsh/garam-server/platform/internal/product/postgres"
@@ -94,7 +93,7 @@ func newDesktopWorld(t *testing.T) *desktopWorld {
 			{ID: desktopClient, Kind: identity.ClientNative, RedirectURIs: []string{desktopCallback}},
 		}, authnpg.NewAuthorizationCodeStore(p), sessions, userpg.New(p)),
 		identity.WithDPoP(dpop.NewVerifier(dpoppg.New(p), nil)),
-		identity.WithBotOwners(registrationpg.New(p, keySpace(t, p)), orgpg.New(p), botrecordpg.New(p)),
+		identity.WithBotOwners(registrationpg.New(p, keySpace(t, p)), orgsOn(p), botrecordpg.New(p)),
 		identity.WithErrands(documentpg.New(p, yjsEngine(t), spaceKeys(t)).WithFiles(filesIn(memory.New()))),
 		identity.WithDevices(apppg.New(p)), identity.WithPlacedBots(botpg.New(p, keySpace(t, p))), identity.WithRuns(botrunpg.New(p)))
 	require.NoError(t, err)

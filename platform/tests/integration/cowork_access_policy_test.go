@@ -36,7 +36,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	orgeventpg "github.com/garamsh/garam-server/platform/internal/orgevent/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
@@ -90,7 +89,7 @@ func newAccessWorld(t *testing.T) *accessWorld {
 	p := pool(t)
 	truncate(t, p)
 	rp := startRealPolicy(t, p)
-	orgs, users, sessions := orgpg.New(p).WithKeys(keySpace(t, p)), userpg.New(p), authnpg.NewSessionStore(p)
+	orgs, users, sessions := orgsOn(p).WithKeys(keySpace(t, p)), userpg.New(p), authnpg.NewSessionStore(p)
 	acme := orgRootGRN("acme")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(acme, "acme")))
 	asBeforeTheMove(t, p)

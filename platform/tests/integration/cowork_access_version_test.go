@@ -16,7 +16,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	relaygrpc "github.com/garamsh/garam-server/platform/internal/policyrelay/grpc"
@@ -185,7 +184,7 @@ func TestDocumentAccess_ASuspendedMemberIsRefusedAPagesPastAndTheirInbox(t *test
 	require.Equal(t, float64(1), notices["unread"], "control")
 	_, before := w.as("ada", http.MethodGet, pages+"/"+id, nil)
 
-	_, err := orgpg.New(w.pool).SuspendMember(context.Background(), orgRootGRN("acme"), w.user("bob"), org.RoleMember)
+	_, err := orgsOn(w.pool).SuspendMember(context.Background(), orgRootGRN("acme"), w.user("bob"), org.RoleMember)
 	require.NoError(t, err)
 	require.Eventually(t, func() bool { return len(outboxMarks(t, w.pool)) == 0 }, 10*time.Second, 50*time.Millisecond,
 		"the service holds the suspension")

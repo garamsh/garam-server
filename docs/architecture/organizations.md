@@ -560,11 +560,26 @@ directory alone changes, and bots outside SCIM.
   (`connection.Service.DisconnectAll`).
 - An organization event says why an app of another organization is gone
   and how many bots that left on its clusters.
-- Decided, not built: Cowork erases its own rows and says when it is
-  done, before the last statement, `org.services_busy` until then. From
-  that question on the deletion does not lapse
+- Every service is asked to erase the organization before the last
+  statement, and the request waits 20 seconds, answering
+  `org.services_busy` past that, which the console words. Cowork erases
+  2,000 pages of an organization a try, the deepest first, and is not
+  done while more are left. From the first question
+  (`Store.BeginErasing`, `org_deletions.erasing_at`) nothing takes the
+  deletion back and it does not lapse: every other route of the
+  organization answers `org.deleting`, its bots' tokens are refused and
+  no new one is issued to them (`identity`, `refuseErasing`), and every
+  `serve api` goes on with it once a minute (`Server.FinishErasing`,
+  five minutes at most for one organization). What names no
+  organization in its path stays open until the end: the `/v1/me` reads
+  and the public links, until Cowork has erased them. A service that has
+  not said done half an hour after the erasing began is not asked again
+  and has its declaration run by the base in the deleting transaction.
+  One a process finishes while another waits for it is a success to
+  both. The gauge `garam_org_deletions_stuck` counts those an hour or
+  more into being erased
   ([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
-  decision 15).
+  decision 15; [users.md](./users.md) §Erasing it).
 
 **Deleting an organization reaches past this domain, and the schema is
 what performs it.** `DeleteOrg` ends with one statement against `orgs`;
@@ -661,8 +676,11 @@ organization's settings, for an owner alone ([web-app.md](./web-app.md)).
   it among them, by an Inbox row of the kind `company` in the transaction
   that asks for a file and in the one that records a download. That one
   is committed before the first byte, and where it cannot be written
-  nothing is sent. Who asked is told where the file failed. No route
-  answers these rows yet (`listMyInbox`).
+  nothing is sent. Who asked is told where the file failed.
+  `listMyInbox` lists these rows among those of tasks and events, each
+  with who asked for the file, to a reader who is an owner or
+  administrator at that moment and not suspended. Nobody else is shown,
+  counted or marks one.
 - **A download is cut within one piece of 4 MiB**, short of its length,
   where the file has ended or its reader is no owner any more, is
   suspended or has signed out. The 10 minutes are asked at its beginning
@@ -1006,6 +1024,8 @@ page nothing narrows, and that what a page says is sealed
   it writes. A mention in a page's body and a share are asked about as
   the Inbox takes them, and a share tells those it names and no team
   ([ADR-0495](./adr/0495-a-mention-in-a-pages-body-is-asked-about-as-the-inbox-takes-it-and-a-share-tells-those-named-alone.md)).
+  A row of the Inbox is deleted a year after it came, but for a move's
+  while its task has a question still open.
 - **An organization turns Cowork off and on** (ADR-0467 decision 14,
   garam ADR-0475 decision 16). `org_services` keeps who changed it and
   when, and one nobody changed is on. `iam:org.edit` changes it by

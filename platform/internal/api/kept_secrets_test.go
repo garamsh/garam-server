@@ -15,6 +15,7 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/keptsecret"
+	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam/lib/grn"
@@ -103,6 +104,8 @@ func newKeptRoutes(t *testing.T) *keptRoutes {
 			}
 			return out, nil
 		}).Maybe()
+	k.f.authority.EXPECT().CurrentGrant(mock.Anything, mock.Anything, mock.Anything).
+		Return(nil, operator.ErrGrantNotFound).Maybe()
 	k.owner = k.f.sessionCookieFor(t, "owner-sub", "Owner")
 	k.slug = createOrg(t, k.f, k.owner, "acme")
 	k.member = k.f.sessionCookieFor(t, "member-sub", "Member")
@@ -221,6 +224,10 @@ func TestKeptSecrets_AnOperatorsKeyIsTakenByWhoMayStillIssueIt(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, k.take(t, second, k.owner), "registering issues no other key")
 	delete(k.refused, org.ActionOperatorReissue)
 	assert.Equal(t, http.StatusOK, k.take(t, second, k.owner))
+	k.refused[org.ActionPermitWrite], k.f.policies.naming = true, unreadable
+	assert.Equal(t, http.StatusForbidden, k.take(t, third, k.owner), "what the operator holds")
+	delete(k.refused, org.ActionPermitWrite)
+	k.f.policies.naming = nil
 
 	assert.Equal(t, []string{third}, k.listed(t))
 	revoked := k.f.do(t, "DELETE", operators+"/controller/keys/"+issued.Key.Kid, "", k.owner)
@@ -255,6 +262,10 @@ func TestKeptSecrets_AnInstancesTokenIsTakenByWhoMayStillHaveOneMade(t *testing.
 		k.refused[tc.action] = true
 		assert.Equal(t, http.StatusForbidden, k.take(t, id, k.owner), tc.op)
 		delete(k.refused, tc.action)
+		k.refused[org.ActionPermitWrite], k.f.policies.naming = true, unreadable
+		assert.Equal(t, http.StatusForbidden, k.take(t, id, k.owner), "what the instance holds")
+		delete(k.refused, org.ActionPermitWrite)
+		k.f.policies.naming = nil
 		assert.Equal(t, http.StatusOK, k.take(t, id, k.owner), tc.op)
 	}
 

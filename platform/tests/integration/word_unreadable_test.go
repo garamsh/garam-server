@@ -341,7 +341,7 @@ func TestWordKeys_AnOrganizationGoesWithWordsUnderTwoVersions(t *testing.T) {
 		assert.Positive(t, underVersion(t, w.pool, table, 1), table)
 		assert.Positive(t, underVersion(t, w.pool, table, 2), table)
 	}
-	require.NoError(t, deleteOrg(ctx, orgpg.New(w.pool).WithKeys(w.on.docs), w.org))
+	require.NoError(t, deleteOrg(ctx, orgsOn(w.pool).WithKeys(w.on.docs), w.org))
 	for _, table := range append([]string{"cowork_space_keys"}, wordTables...) {
 		assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM `+table), table)
 	}

@@ -44,7 +44,7 @@ func (s *Server) inboxBot(r *http.Request, orgSlug apigen.Org, slug apigen.Regis
 	if err != nil {
 		return nil, err
 	}
-	return who, s.gone(r, orgGRN(orgSlug))
+	return who, s.goneTasks(r, orgGRN(orgSlug))
 }
 
 func (s *Server) inboxBotOf(r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug, action string) (*user.User, error) {
@@ -375,7 +375,7 @@ func (s *Server) ReadBotCoworkNotices(w http.ResponseWriter, r *http.Request, or
 	}
 	who, err := s.botActor(r, orgSlug, slug, org.ActionDocumentRead)
 	if err == nil {
-		err = s.gone(r, orgGRN(orgSlug))
+		err = s.goneTasks(r, orgGRN(orgSlug))
 	}
 	if err != nil {
 		writeError(w, err)

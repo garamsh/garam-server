@@ -84,7 +84,7 @@ func newErasingWorld(t *testing.T) erasingWorld {
 	t.Helper()
 	ctx := context.Background()
 	p := pool(t)
-	w := erasingWorld{p: p, orgs: orgpg.New(p), accounts: accountsOn(p), acme: grn.Org("acme"),
+	w := erasingWorld{p: p, orgs: orgsOn(p), accounts: accountsOn(p), acme: grn.Org("acme"),
 		ina: grnOf("user", "ina"), ada: grnOf("user", "ada"), bob: grnOf("user", "bob")}
 	for _, who := range []grn.GRN{w.ina, w.ada, w.bob} {
 		require.NoError(t, userpg.New(p).Create(ctx, user.New(who, "The name of "+who.Identifier)))
@@ -148,7 +148,8 @@ var seededWith = map[string]map[string]string{
 	"org_services":                {"org_grn": "'grn:UUID'", "name": "'cowork'"},
 	"personal_bots":               {"grn": "'grn:root/iam/bot/' || gen_random_uuid()"},
 	"preview_sessions":            {"sandbox": "repeat('0', 32)"},
-	"registered_bots":             {"isolation": "'isolated'", "soul": "'x'", "soul_version": "1"},
+	"registered_bots":             {"grn": "'grn:root/iam/bot/' || gen_random_uuid()", "isolation": "'isolated'", "soul": "'x'", "soul_version": "1"},
+	"service_erasures":            {"service": "'cowork'"},
 	"remote_approvals":            {"approval_id": bytesOf16},
 	"remote_claims":               {"device_id": bytesOf32},
 	"remote_devices":              {"device_id": bytesOf32, "identity_key": bytesOf65, "approval_key": bytesOf65},
@@ -657,7 +658,7 @@ func TestAccountErasing_TakesTheWorksOfThePersonsTurns(t *testing.T) {
 	assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM bot_chat_cards`))
 }
 
-func TestAccountErasing_NoAccountIsErasedWithoutCowork(t *testing.T) {
+func TestAccountErasing_NoAccountIsErasedWithoutServicesToAsk(t *testing.T) {
 	w := newErasingWorld(t)
-	require.ErrorContains(t, accountpg.New(w.p).Erase(t.Context(), w.ada), "no Cowork to erase from")
+	require.ErrorContains(t, accountpg.New(w.p).Erase(t.Context(), w.ada), "no services to ask")
 }

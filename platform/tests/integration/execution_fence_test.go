@@ -33,7 +33,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/errorx"
@@ -97,7 +96,7 @@ type executionStack struct {
 func newExecutionStack(t *testing.T, p *pgxpool.Pool) *executionStack {
 	t.Helper()
 	ctx := context.Background()
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	users := userpg.New(p)
 	acme := orgRootGRN("acme")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(acme, "acme")))
@@ -115,7 +114,8 @@ func newExecutionStack(t *testing.T, p *pgxpool.Pool) *executionStack {
 	decisions := newCurrentDecisions(p)
 	browserSrv := api.NewServer(users, orgs, nil, operatorpg.New(p), nil,
 		authnpg.NewSessionStore(p), nil, nil, nil, nil, decisions, cli.NewAuthorityService(p, decisions),
-		api.Config{SessionTTL: time.Hour})
+		api.Config{SessionTTL: time.Hour}).
+		WithPolicyRelay(&relayed{})
 	browser := httptest.NewServer(apigen.HandlerWithOptions(browserSrv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError}))
 	t.Cleanup(browser.Close)
 

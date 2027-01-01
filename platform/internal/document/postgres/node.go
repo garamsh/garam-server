@@ -192,10 +192,15 @@ func (s *Store) tx(ctx context.Context, org grn.GRN, what string, fn func(q *que
 }
 
 // memoryPage answers the page the bots' memory is kept under, made
-// where the organization has none yet.
+// where the organization has none yet. Whoever makes it takes LockMoves
+// first: the erasing and the deletion of an organization hold that lock,
+// and take this page with the rest.
 func memoryPage(ctx context.Context, q *queries, org grn.GRN) (pgtype.UUID, error) {
 	id, err := q.MemoryPageID(ctx, org.String())
 	if errors.Is(err, pgx.ErrNoRows) {
+		if err := q.LockMoves(ctx, org.String()); err != nil {
+			return pgtype.UUID{}, pgxerr.Classify(err, "make the memory page", nil, nil)
+		}
 		if err := q.insertMemoryPage(ctx, org); err != nil {
 			return pgtype.UUID{}, err
 		}

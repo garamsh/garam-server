@@ -249,17 +249,27 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	// What bots' email takes is part of an organization's storage.
+	// What bots' email and the kept answers of their calls take is part of
+	// an organization's storage.
 	var inbox *agentemailpg.Inbox
+	var calls *appconnpg.Calls
 	documents := documentpg.New(pool, yjsEngine, keys).WithFiles(documentpg.Files{
 		Store: files.Store, FileLimit: files.FileLimit, FilesLimit: files.FilesLimit, Keep: files.Keep,
-		Beside: func(ctx context.Context, org grn.GRN) (int64, error) { return inbox.Bytes(ctx, org) },
+		Beside: func(ctx context.Context, org grn.GRN) (int64, error) {
+			email, err := inbox.Bytes(ctx, org)
+			if err != nil {
+				return 0, err
+			}
+			answers, err := calls.Bytes(ctx, org)
+			return email + answers, err
+		},
 	}).OnAnswered(chatpg.TaskAnswered)
 	incoming, err := incomingEmailSettings()
 	if err != nil {
 		return err
 	}
 	inbox = agentemailpg.NewInbox(pool, documents, files.Store, emailRoom{documents}, incoming.storagePercent)
+	calls = appconnpg.NewCalls(pool, documents)
 	tasks := taskpg.New(documents.Scoped(seal.Tasks))
 	documents.NameTaskErrands(tasks)
 	documents.WithNotices(tasks).WithTaskMoves(tasks)
@@ -346,7 +356,7 @@ func serveAPI(cmd *cobra.Command) error {
 	if slackNotices != nil {
 		notices[api.SlackEventsRoute] = slackNotices
 	}
-	asks := appconn.NewAsks(connections, appconnpg.NewCalls(pool, documents),
+	asks := appconn.NewAsks(connections, calls,
 		appconn.PolicyRules{Policy: decisions})
 	publicSkills, err := skillCatalog()
 	if err != nil {
@@ -410,13 +420,14 @@ func serveAPI(cmd *cobra.Command) error {
 	if err := fence.RegisterMetrics(obs.registry); err != nil {
 		return err
 	}
+	erasures := newErasures(pool, obs.logger)
 	seats := seatpg.New(pool, documents)
 	if connections != nil {
 		seats.WithSameService(connections.SameServiceAs)
 	}
 	srv := api.NewServer(
 		userpg.New(pool),
-		orgpg.New(pool).WithKeys(documents),
+		orgpg.New(pool).WithKeys(documents).WithServices(erasures),
 		botpg.NewExecutionStore(pool),
 		operatorpg.New(pool),
 		watches,
@@ -477,6 +488,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithDraftKeys(documents).
 		WithSkills(documents).
 		WithServices(orgservicepg.New(pool)).
+		WithErasing(erasures).
 		WithLive(documents, liveFeed).
 		WithMarket(productpg.New(pool)).
 		WithPlugins(plugins).
@@ -486,7 +498,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithConnectionCalls(appconn.NewCalls(asks, botrunpg.New(pool))).
 		// No domain connects where no mail service is set.
 		WithAgentEmail(agentemail.NewRecipients(agentemailpg.NewMailboxes(pool, documents)), connecting).
-		WithAccounts(accountpg.New(pool)).
+		WithAccounts(accountpg.New(pool).WithServices(erasures)).
 		WithAccountDeletion(accountDeletion).
 		WithSignIns(authnpg.NewSignInStore(pool)).
 		WithHeldSignIns(authnpg.NewHeldSignInStore(pool)).
@@ -627,6 +639,10 @@ func serveAPI(cmd *cobra.Command) error {
 	// The open tasks of a seat a bot came to, or that was deleted.
 	go srv.MoveSeatTasks(orgchange.ByGaram(ctx), seatTasksMovedEvery)
 	if err := orgchange.RegisterMetrics(obs.registry, pool); err != nil {
+		return err
+	}
+	// The deletions of organizations a request did not see through.
+	if err := finishOrgErasing(orgchange.ByGaram(ctx), srv, obs.logger, obs.registry); err != nil {
 		return err
 	}
 	if err := eraseAccounts(orgchange.ByGaram(ctx), pool, photos, obs.logger, obs.registry); err != nil {
@@ -862,7 +878,7 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, notices map[strin
 	}
 	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		BaseRouter:  routerOf(srv, mux),
-		Middlewares: append([]apigen.MiddlewareFunc{managingOf(srv)}, APIMiddlewares(o.logRequests)...),
+		Middlewares: append([]apigen.MiddlewareFunc{managingOf(srv), closedOf(srv)}, APIMiddlewares(o.logRequests)...),
 		// A parameter the router cannot bind is refused before any
 		// handler runs, so this is the only place the surface's own
 		// error body reaches that refusal.
@@ -891,6 +907,13 @@ func routerOf(srv apigen.ServerInterface, mux *http.ServeMux) apigen.ServeMux {
 func managingOf(srv apigen.ServerInterface) apigen.MiddlewareFunc {
 	if s, ok := srv.(*api.Server); ok {
 		return s.Managing
+	}
+	return func(next http.Handler) http.Handler { return next }
+}
+
+func closedOf(srv apigen.ServerInterface) apigen.MiddlewareFunc {
+	if s, ok := srv.(*api.Server); ok {
+		return s.Closed
 	}
 	return func(next http.Handler) http.Handler { return next }
 }
