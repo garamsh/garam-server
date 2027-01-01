@@ -58,6 +58,14 @@ SELECT p.grn, coalesce(p.owner_grn, '')::text AS owner_grn, p.bot FROM cowork_pa
 WHERE p.org_grn = @org_grn AND p.grn = @who AND p.active
 LIMIT 1;
 
+-- name: AskerParty :one
+-- [Party] for one who asked for a bot's work: a bot whose owner switched
+-- it off is nobody that may be named.
+SELECT p.grn, coalesce(p.owner_grn, '')::text AS owner_grn, p.bot FROM cowork_parties p
+WHERE p.org_grn = @org_grn AND p.grn = @who AND p.active
+  AND NOT EXISTS (SELECT 1 FROM bot_switch_offs o WHERE o.bot_grn = p.grn)
+LIMIT 1;
+
 -- name: SeatParty :one
 -- The bot in a seat and its owner, '' for each while the seat is empty.
 SELECT coalesce(b.grn, '')::text AS bot_grn, coalesce(b.owner_grn, '')::text AS owner_grn
@@ -831,3 +839,47 @@ SELECT EXISTS (
 -- The way back from the move, and what the operator reads of it
 -- (ADR-0467 decisions 18 to 20). Statements of the whole database, run
 -- with every `serve api` stopped.
+
+-- name: WaitingRows :many
+-- The rows of a bot's Inbox that no run was started for, those never
+-- weighed first.
+SELECT id, task_id, of_type, of_id, (done_at IS NOT NULL)::boolean AS put_away FROM inbox_rows
+WHERE owner_grn = @who AND org_grn = @org_grn::text AND kind = 'task' AND gone_at IS NULL
+    AND NOT started AND (weigh_after IS NULL OR weigh_after <= now())
+ORDER BY weigh_after NULLS FIRST, seq
+LIMIT @most;
+
+-- name: LockWaitingRows :many
+SELECT id, task_id, of_type, of_id, (done_at IS NOT NULL)::boolean AS put_away FROM inbox_rows
+WHERE owner_grn = @who AND org_grn = @org_grn::text AND id = ANY(@ids::uuid[])
+    AND gone_at IS NULL AND NOT started
+ORDER BY id
+FOR UPDATE;
+
+-- name: CloseRows :exec
+-- A row that starts nothing any more.
+UPDATE inbox_rows SET started = true WHERE id = ANY(@ids::uuid[]);
+
+-- name: DeferRows :exec
+UPDATE inbox_rows SET weigh_after = now() + interval '1 minute' WHERE id = ANY(@ids::uuid[]) AND NOT started;
+
+-- name: TaskConfirmation :one
+SELECT coalesce(confirmed_by, '')::text AS confirmed_by, coalesce(confirmed_version, 0)::bigint AS confirmed_version
+FROM tasks WHERE org_grn = @org_grn AND id = @id;
+
+-- name: TaskWriters :many
+-- Who wrote the task, and in what work.
+SELECT version, coalesce(by_grn, '')::text AS by_grn, asked_for, at, coalesce(depth + 1, 0)::integer AS depth
+FROM task_changes
+WHERE org_grn = @org_grn AND task_id = @task_id
+ORDER BY version;
+
+-- name: CommentWork :one
+SELECT asked_for, coalesce(depth + 1, 0)::integer AS depth FROM task_comments
+WHERE org_grn = @org_grn AND task_id = @task_id AND id = @id;
+
+-- name: CountActiveAmong :one
+-- How many of who are active in the organization.
+SELECT count(DISTINCT p.grn) FROM cowork_parties p
+WHERE p.org_grn = @org_grn AND p.grn = ANY(@who::text[]) AND p.active
+  AND NOT EXISTS (SELECT 1 FROM bot_switch_offs o WHERE o.bot_grn = p.grn);

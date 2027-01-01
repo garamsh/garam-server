@@ -65,6 +65,9 @@ const (
 	// EndedNotChosen is that the bot's owner did not choose somebody who
 	// asked for the run.
 	EndedNotChosen Ending = "not_chosen"
+	// EndedSetAside is given work that did not begin in any of its
+	// attempts.
+	EndedSetAside Ending = "set_aside"
 )
 
 const (
@@ -103,6 +106,8 @@ var (
 		"the bot's run is not in a state for this")
 	// ErrTooMany is a run past [MaxOpen].
 	ErrTooMany = errorx.New(errorx.KindResourceExhausted, "the bot has as many open runs as it may; end one first")
+	// ErrTyped is a person's turn where one nobody typed is asked for.
+	ErrTyped = errorx.New(errorx.KindInvalidArgument, "a person's turn is not begun")
 	// ErrNotFound is a run its caller has none of.
 	ErrNotFound = errorx.New(errorx.KindNotFound, "bot run not found")
 )

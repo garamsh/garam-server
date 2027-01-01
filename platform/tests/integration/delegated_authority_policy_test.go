@@ -15,6 +15,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	policyv1 "github.com/garamsh/garam-server/lib/policy-sdk-go/gen/garam/policy/v1"
 	"github.com/garamsh/garam-server/platform/internal/operator"
@@ -174,6 +176,10 @@ func (r *realPolicy) removePolicies(t *testing.T) {
 		remove := func(policies []*policyv1.PolicySummary, who *policyv1.Subject) {
 			for _, summary := range policies {
 				_, err := r.client.DeletePolicy(ctx, &policyv1.DeletePolicyRequest{Writer: who, Org: o.org, Policy: summary.GetPolicy()})
+				// One that went since it was listed is removed already.
+				if status.Code(err) == codes.NotFound {
+					continue
+				}
 				assert.NoError(t, err, "removing %s of %s", summary.GetPolicy(), o.org)
 			}
 		}

@@ -1,8 +1,9 @@
 # ADR 0475: A bot's run is a row garam makes that says who asked and whether outside words are in it, and one rule over the Inbox starts a cluster's bot
 
 > Status: accepted, built in part: the runs of a chat turn and of an
-> owner's own (1 to 3) and the mark of outside words but what one run
-> hands the next (4, 5); garam-server's part of garam's ADR-0481;
+> owner's own (1 to 3), the mark of outside words but what one run
+> hands the next (4, 5) and the start of a cluster's bot on what it was
+> given (8 to 10, in part); garam-server's part of garam's ADR-0481;
 > superseded in part by
 > [ADR-0502](./0502-which-guardrail-says-who-may-give-a-bot-work-is-read-from-its-text.md)
 > (decision 12: no GRN of the guardrail is kept); amends

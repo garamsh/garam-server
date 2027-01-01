@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -69,7 +70,8 @@ func (s *Server) PollBotChat(w http.ResponseWriter, r *http.Request, botGRN mach
 	if params.Cursor != nil {
 		cursor = *params.Cursor
 	}
-	t, err := chat.PollTurn(r.Context(), s.turns, bot, caller.KeyThumbprint, cursor, chat.TurnWait, chat.TurnPollInterval, s.mayStillChat(bot))
+	t, err := chat.PollTurn(r.Context(), s.turns, bot, caller.KeyThumbprint, cursor, chat.TurnWait, chat.TurnPollInterval,
+		s.mayStillChat(bot), s.givenTo(bot, caller.KeyThumbprint, params.Takes)...)
 	if errorx.IsKind(err, errorx.KindNotFound) {
 		w.WriteHeader(http.StatusNoContent)
 		return
@@ -78,8 +80,13 @@ func (s *Server) PollBotChat(w http.ResponseWriter, r *http.Request, botGRN mach
 		writeError(w, err)
 		return
 	}
-	turn := machinegen.BotChatTurn{
-		Id: t.ID, Conversation: &t.Sender, Sender: &t.Sender, Message: &t.Message, Body: t.Body, SentAt: t.SentAt,
+	turn := machinegen.BotChatTurn{Id: t.ID, Body: t.Body, SentAt: t.SentAt}
+	if t.Kind == chat.KindGiven {
+		// Given work never begins with the mark (ADR-0481 decision 9).
+		kind, outside := machinegen.BotChatTurnGiven, false
+		turn.Kind, turn.Outside, turn.On = &kind, &outside, &t.On
+	} else {
+		turn.Conversation, turn.Sender, turn.Message = &t.Sender, &t.Sender, &t.Message
 	}
 	if run, err := uuid.Parse(t.Run); err == nil {
 		turn.Run = &run
@@ -96,7 +103,9 @@ func (s *Server) PollBotChat(w http.ResponseWriter, r *http.Request, botGRN mach
 	if t.Traceparent != "" {
 		turn.Traceparent = &t.Traceparent
 	}
-	turn.Body = s.withCardNote(r.Context(), grn.Org(bot.Organization), t)
+	if t.Kind == "" {
+		turn.Body = s.withCardNote(r.Context(), grn.Org(bot.Organization), t)
+	}
 	writeJSON(w, http.StatusOK, machinegen.BotChatDelivery{
 		// The cursor is the hand-out's claim, which the report, the held
 		// request and the reply name apart from acknowledging.
@@ -155,11 +164,6 @@ func (s *Server) ReplyBotChat(w http.ResponseWriter, r *http.Request, botGRN mac
 		writeError(w, errorx.Wrap(err, "reply", errorx.KindInvalidArgument))
 		return
 	}
-	body, err := chat.Body(submitted.Body)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
 	claim := ""
 	if submitted.ClaimId != nil {
 		if *submitted.ClaimId == "" {
@@ -167,6 +171,23 @@ func (s *Server) ReplyBotChat(w http.ResponseWriter, r *http.Request, botGRN mac
 			return
 		}
 		claim = *submitted.ClaimId
+	}
+	// A turn nobody typed is answered with no words, which a person's
+	// turn may not be.
+	if s.given != nil {
+		switch err := s.given.Answered(r.Context(), bot, turn, claim); {
+		case err == nil:
+			writeJSON(w, http.StatusCreated, machinegen.BotChatReply{Id: turn, SentAt: time.Now().UTC()})
+			return
+		case !errorx.IsKind(err, errorx.KindNotFound):
+			writeError(w, err)
+			return
+		}
+	}
+	body, err := chat.Body(submitted.Body)
+	if err != nil {
+		writeError(w, err)
+		return
 	}
 	answer := chat.Answer{Body: body}
 	if f := submitted.Failure; f != nil {

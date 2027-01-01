@@ -76,7 +76,7 @@ func AskOnTask(ctx context.Context, tx pgx.Tx, w Writing) error {
 		// They are added to a run that is stopped too: it stands a while,
 		// and each is asked about what it does meanwhile.
 		for _, who := range added {
-			if err := q.AddAsker(ctx, db.AddAskerParams{RunID: run.ID, WhoGrn: who}); err != nil {
+			if err := q.AddAskerMidway(ctx, db.AddAskerMidwayParams{RunID: run.ID, WhoGrn: who}); err != nil {
 				return pgxerr.Classify(err, "keep who asked for a run", nil, nil)
 			}
 		}
@@ -87,4 +87,26 @@ func AskOnTask(ctx context.Context, tx pgx.Tx, w Writing) error {
 		}
 	}
 	return nil
+}
+
+// Restart has the rows of the run id wait to start again, once: a run
+// that was cut off or set aside. It is [botrun.ErrState] for any other
+// run, and nil where it was restarted before. The caller asks who may.
+func Restart(ctx context.Context, tx pgx.Tx, id string) error {
+	run, ok := parse(id)
+	if !ok {
+		return botrun.ErrNotFound
+	}
+	q := db.New(tx)
+	before, err := q.RunForRestart(ctx, run)
+	if err != nil {
+		return pgxerr.Classify(err, "read bot run", botrun.ErrNotFound, nil)
+	}
+	if !before.May {
+		return botrun.ErrState
+	}
+	if before.Again {
+		return nil
+	}
+	return pgxerr.Classify(q.RestartRun(ctx, run), "start a bot run again", nil, nil)
 }

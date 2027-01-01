@@ -555,8 +555,11 @@ conversation and no other
 
 ## What starts a cluster's bot by itself
 
-**Decided, not built**
-([ADR-0475](./adr/0475-a-bots-run-is-a-row-garam-makes-that-says-who-asked-and-whether-outside-words-are-in-it-and-one-rule-over-the-inbox-starts-a-clusters-bot.md)).
+**Built in part**
+([ADR-0475](./adr/0475-a-bots-run-is-a-row-garam-makes-that-says-who-asked-and-whether-outside-words-are-in-it-and-one-rule-over-the-inbox-starts-a-clusters-bot.md)):
+a task the bot was given, what comes back of work it gave, and a comment
+that calls it start a cluster's bot. Messages of other bots, automations,
+waits, the switches and a desktop's bot are not built.
 
 - **A run is a row garam makes** for each piece of work: who asked, what
   it is on, whether outside words are in it. The bot's token names it in
@@ -570,13 +573,23 @@ conversation and no other
   start its bot or more than 20 asked. `confirmTask` keeps who saw which
   version, by a person's session
   ([ADR-0496](./adr/0496-a-write-that-words-a-task-adds-its-writer-to-the-runs-on-it-in-the-writes-transaction-and-a-person-confirms-the-version-they-saw.md)).
-  No run is started for a task yet.
-- **One function reads the bot's Inbox rows that have not started**, and
-  only what the organization itself gave starts the bot. `pollBotChat`
+- **One rule reads the bot's Inbox rows that have not started**
+  (`platform/internal/task/postgres/start.go`), and only what the
+  organization itself gave starts the bot: nothing marked as outside
+  words, nothing whose askers are not all known, active and allowed, and
+  nothing no person is behind. What may not start is kept. `pollBotChat`
   hands it out beside the chat's turns, to a process that says it takes
-  it, as one line with no word of anybody's.
-- **Limits are counted in the database**, and an organization, a bot and
-  a run each have a stop. A run that began is not handed out again.
+  it and whose place names its runs, as one line with no word of
+  anybody's; a person's turn goes first unless given work waited half an
+  hour.
+- **The bot begins a turn nobody typed** (`beginBotChatTurn`) before it
+  works. Who asked is asked again at each hand-out and at the beginning.
+  A turn not begun is handed out three times and then set aside; one
+  that began and was cut off ends and is not handed out again, and one
+  that ran an hour is told to stop.
+- **Limits are counted in the database** from the turns begun within an
+  hour ([deployment-needs.md](./deployment-needs.md)). Past one, the work
+  waits.
 - **An automation is a chat turn of who made it**, written at its time.
 
 ## A bot's cards

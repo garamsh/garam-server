@@ -288,6 +288,9 @@ owner's states the rule on what may stand in front of it.
 | `GARAM_CA_KEY_FILE` | yes | refused at start (`platform/internal/ca/sealer.go:80-95`) |
 | `GARAM_BOT_ACCESS_TOKEN_LIFETIME` | no | 1h; bounded 20m to 24h by `platform/internal/bot` |
 | `GARAM_INSTANCE_REGISTRATION_LIMIT` | no | 10 registrations per client address a minute; `0` or anything but a positive whole number is refused at start (`cli.go`, `instanceRegistrationLimit`) |
+| `GARAM_GIVEN_WORK_PER_ORG` | no | 600 starts of given work an hour, over the bots of an organization; anything but a positive whole number is refused at start (`cli.go`, `givenLimits`) |
+| `GARAM_GIVEN_WORK_PER_BOT` | no | 60 starts of given work an hour, for one bot; anything but a positive whole number is refused at start (`cli.go`, `givenLimits`) |
+| `GARAM_GIVEN_WORK_PER_ASKER` | no | 20 starts of given work an hour, between one who asks and one bot; anything but a positive whole number is refused at start (`cli.go`, `givenLimits`) |
 | `GARAM_MACHINE_ISSUER` | yes | refused at start; `message.ParseIssuer` (`platform/internal/message/signing.go:53-62`) |
 | `GARAM_TRANSIT_ADDR` | yes, but in development | as for `serve api`: the root key what is written to a bot is sealed under; without it none of the other `GARAM_TRANSIT_*` may be set (`cowork.go`, `coworkKeys`; ADR-0379) |
 | `GARAM_TRANSIT_COWORK_KEY`, `GARAM_TRANSIT_CA_FILE` | with the address | refused at start; the first is the Transit key `serve api` names, `cowork-root` |

@@ -1,0 +1,226 @@
+// Package givenwork starts a bot of a cluster on what was given to it
+// (garam ADR-0481, ADR-0475 decisions 8 and 9).
+package givenwork
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+
+	"github.com/garamsh/garam-server/platform/internal/botrun"
+	"github.com/garamsh/garam-server/platform/internal/chat"
+	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+// Turns are the turns of given work, as they are kept.
+type Turns interface {
+	Claim(ctx context.Context, bot grn.GRN, holder string, lease, waited time.Duration, l botrun.Limits) (botrun.Handed, error)
+	TakeBack(ctx context.Context, bot grn.GRN, turn, claim string) error
+	EndLeft(ctx context.Context, bot grn.GRN) error
+	BeginTurn(ctx context.Context, bot grn.GRN, turn, claim string, may func(askers []string) (bool, error)) (botrun.GivenStanding, error)
+	CompleteTurn(ctx context.Context, bot grn.GRN, turn, claim string) error
+	Placed(ctx context.Context, bot grn.GRN) (bool, error)
+}
+
+// Work is what waits for the bots, as it is kept.
+type Work interface {
+	Waiting(ctx context.Context, org, bot grn.GRN) ([]botrun.Candidate, error)
+	Start(ctx context.Context, org, bot grn.GRN, c botrun.Candidate, l botrun.Limits) error
+	PutOff(ctx context.Context, rows []string) error
+	Held(ctx context.Context, org, bot grn.GRN) (bool, error)
+	Active(ctx context.Context, org grn.GRN, who []string) (bool, error)
+}
+
+// May answers whether who may now give bot work: a person who may chat
+// with it, and a bot that may message it.
+type May func(ctx context.Context, who, bot grn.GRN) (bool, error)
+
+// Service hands the bots their given work.
+type Service struct {
+	turns  Turns
+	work   Work
+	limits botrun.Limits
+}
+
+// New constructs the service. A zero limit is the ADR's.
+func New(turns Turns, work Work, limits botrun.Limits) *Service {
+	d := botrun.DefaultLimits
+	limits = botrun.Limits{Org: cmp.Or(limits.Org, d.Org), Bot: cmp.Or(limits.Bot, d.Bot), Asker: cmp.Or(limits.Asker, d.Asker)}
+	return &Service{turns: turns, work: work, limits: limits}
+}
+
+// Of is the given work of one bot's poll, as [chat.PollTurn] takes it.
+func (s *Service) Of(org, bot grn.GRN, holder string, may May) chat.Given {
+	return &poll{s: s, org: org, bot: bot, holder: holder, may: may}
+}
+
+// Begin keeps that bot began on the turn it holds under claim, where
+// everything that let it be handed out still does.
+func (s *Service) Begin(ctx context.Context, org, bot grn.GRN, turn, claim string, may May) (botrun.GivenStanding, error) {
+	return s.turns.BeginTurn(ctx, bot, turn, claim, func(askers []string) (bool, error) {
+		return s.allowed(ctx, org, bot, askers, may)
+	})
+}
+
+// Answered ends the turn that bot answered. It is
+// botrun.ErrNotFound where the turn is none of given work.
+func (s *Service) Answered(ctx context.Context, bot grn.GRN, turn, claim string) error {
+	return s.turns.CompleteTurn(ctx, bot, turn, claim)
+}
+
+// allowed reports whether everybody of who is still active and may give
+// bot work.
+func (s *Service) allowed(ctx context.Context, org, bot grn.GRN, who []string, may May) (bool, error) {
+	if active, err := s.work.Active(ctx, org, who); err != nil || !active {
+		return false, err
+	}
+	for _, w := range who {
+		one, err := grn.Parse(w)
+		if err != nil {
+			return false, nil
+		}
+		if ok, err := may(ctx, one, bot); err != nil || !ok {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+// poll is the given work of one bot's poll.
+type poll struct {
+	s        *Service
+	org, bot grn.GRN
+	holder   string
+	may      May
+}
+
+// Left implements chat.Given.
+func (p *poll) Left(ctx context.Context) error { return p.s.turns.EndLeft(ctx, p.bot) }
+
+// Next implements chat.Given. With waited it hands out only a turn that
+// waited that long, and starts none.
+func (p *poll) Next(ctx context.Context, waited time.Duration) (chat.Turn, error) {
+	if named, err := p.s.turns.Placed(ctx, p.bot); err != nil {
+		return chat.Turn{}, err
+	} else if !named {
+		return chat.Turn{}, chat.ErrNoTurn
+	}
+	held, err := p.s.work.Held(ctx, p.org, p.bot)
+	if err != nil {
+		// Nothing starts where the switches do not answer, and the
+		// bot's poll goes on to what people typed.
+		slog.WarnContext(ctx, "read the switches of a bot", "bot", p.bot.String(), "error", err)
+		return chat.Turn{}, chat.ErrNoTurn
+	}
+	if held {
+		return chat.Turn{}, chat.ErrNoTurn
+	}
+	t, ok, err := p.claim(ctx, waited)
+	if err != nil || ok {
+		return t, err
+	}
+	if waited > 0 {
+		return chat.Turn{}, chat.ErrNoTurn
+	}
+	found, err := p.s.work.Waiting(ctx, p.org, p.bot)
+	if err != nil {
+		return chat.Turn{}, err
+	}
+	for _, c := range found {
+		who := append(append([]string{}, c.Askers...), c.Also...)
+		allowed, err := p.s.allowed(ctx, p.org, p.bot, who, p.may)
+		if err != nil {
+			if err := p.leave(ctx, c, err); err != nil {
+				return chat.Turn{}, err
+			}
+			continue
+		}
+		if !allowed {
+			if err := p.s.work.PutOff(ctx, c.Rows); err != nil {
+				return chat.Turn{}, err
+			}
+			continue
+		}
+		switch err := p.s.work.Start(ctx, p.org, p.bot, c, p.s.limits); {
+		case errorx.IsKind(err, errorx.KindOf(botrun.ErrTooMany)):
+			if err := p.s.work.PutOff(ctx, c.Rows); err != nil {
+				return chat.Turn{}, err
+			}
+		case errorx.IsKind(err, errorx.KindOf(botrun.ErrState)):
+			// It moved since it was read, and is read again next time.
+		case err != nil:
+			if err := p.leave(ctx, c, err); err != nil {
+				return chat.Turn{}, err
+			}
+		default:
+			t, ok, err := p.claim(ctx, 0)
+			if err != nil || ok {
+				return t, err
+			}
+		}
+	}
+	return chat.Turn{}, chat.ErrNoTurn
+}
+
+// leave puts off work that could not be started for cause, so that it
+// keeps no other from starting. A poll that is over ends with cause.
+func (p *poll) leave(ctx context.Context, c botrun.Candidate, cause error) error {
+	if ctx.Err() != nil {
+		return cause
+	}
+	slog.WarnContext(ctx, "start a bot on a task", "bot", p.bot.String(), "task", c.Task, "error", cause)
+	return p.s.work.PutOff(ctx, c.Rows)
+}
+
+// claim hands out a turn there already is, where it may still start, and
+// takes back one that may not.
+func (p *poll) claim(ctx context.Context, waited time.Duration) (chat.Turn, bool, error) {
+	for {
+		h, err := p.s.turns.Claim(ctx, p.bot, p.holder, chat.TurnLease, waited, p.s.limits)
+		if errorx.IsKind(err, errorx.KindNotFound) || errorx.IsKind(err, errorx.KindOf(botrun.ErrTooMany)) {
+			return chat.Turn{}, false, nil
+		}
+		if err != nil {
+			return chat.Turn{}, false, err
+		}
+		allowed, err := p.s.allowed(ctx, p.org, p.bot, h.Askers, p.may)
+		if err != nil {
+			// The hand-out spends no attempt where the question was not
+			// answered: the turn is undone, and the work waits.
+			return chat.Turn{}, false, errors.Join(err, p.s.turns.TakeBack(context.WithoutCancel(ctx), p.bot, h.Turn, h.Claim))
+		}
+		if allowed {
+			return turnOf(h), true, nil
+		}
+		if err := p.s.turns.TakeBack(ctx, p.bot, h.Turn, h.Claim); err != nil {
+			return chat.Turn{}, false, err
+		}
+	}
+}
+
+// turnOf is the turn as the poll answers it. Its body is garam's one
+// line: how much came and on what, and no word of anybody's.
+func turnOf(h botrun.Handed) chat.Turn {
+	var came []string
+	for _, k := range []struct {
+		n    int
+		noun string
+	}{{h.Moves, "change"}, {h.Comments, "comment"}} {
+		switch {
+		case k.n == 1:
+			came = append(came, "1 "+k.noun)
+		case k.n > 1:
+			came = append(came, fmt.Sprintf("%d %ss", k.n, k.noun))
+		}
+	}
+	return chat.Turn{
+		ID: h.Turn, Cursor: h.Claim, Attempt: h.Attempt, Kind: chat.KindGiven, On: h.On, Run: h.Run,
+		Context: h.Conversation, Continued: h.Continued, SentAt: h.At, Traceparent: h.Traceparent,
+		Body: "[garam] In your Inbox: " + strings.Join(came, " and ") + " on the task " + h.Task + ".",
+	}
+}
