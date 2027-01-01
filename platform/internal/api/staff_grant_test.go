@@ -122,7 +122,7 @@ func TestStaffGrants_AreAnOwnersInPerson(t *testing.T) {
 	}{
 		"the browser's own session as a bearer":     {bearer(x.ada.Value), inPerson},
 		"a program's session in the cookie":         {inCookie(program), inPerson},
-		"a bot's token":                             {bearer(bots), append(inPerson, anySession...)},
+		"a bot's token":                             {bearer(bots), inPerson},
 		"an administrator whom a permit lets do it": {inCookie(admin), append(inPerson, anySession...)},
 		"somebody outside":                          {inCookie(stranger), append(inPerson, anySession...)},
 	} {
@@ -223,7 +223,7 @@ func TestStaffGrants_ListsThoseThatEndedToo(t *testing.T) {
 	at := time.Now().Add(-time.Hour).Truncate(time.Microsecond)
 	ended := at.Add(time.Minute)
 	thing := func(serviceType, id string) grn.GRN { return grn.New(x.slug, serviceType, id) }
-	require.NoError(t, x.orgs.CreateGroup(testCtx(t), &org.Group{GRN: thing("group", "design"), Name: "Design"}))
+	require.NoError(t, x.orgs.CreateGroup(testCtx(t), &org.Group{GRN: thing("group", "design"), Organization: grn.Org(x.slug), Name: "Design"}))
 	x.grants.rows = []staffaccess.Grant{
 		{ID: oneGrant, AllowedBy: userGRNOf("ada"), Reason: "first", StartedAt: at, EndsAt: at.AddDate(0, 0, 1), EndedAt: &ended, EndedBy: userGRNOf("bea"),
 			Scopes: []staffaccess.Scope{{Thing: thing("group", "design"), Opens: staffaccess.Bots}, {Thing: thing("group", "gone"), Opens: staffaccess.Documents}}},
@@ -260,6 +260,6 @@ func TestStaffGrants_AreNotThereWhereNoneAreOffered(t *testing.T) {
 	for _, asked := range [][2]string{{"GET", ""}, {"POST", ""}, {"PUT", "/" + oneGrant}, {"DELETE", "/" + oneGrant}} {
 		rec := x.do(t, asked[0], x.grantPath(asked[1]), askTwoDocuments, x.ada)
 		assert.Equal(t, http.StatusNotFound, rec.Code, asked)
-		assert.Equal(t, http.StatusNotFound, x.do(t, asked[0], x.grantPath(asked[1]), askTwoDocuments, nil).Code, asked)
+		assert.Equal(t, http.StatusNotFound, x.do(t, asked[0], x.grantPath(asked[1]), askTwoDocuments).Code, asked)
 	}
 }

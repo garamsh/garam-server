@@ -294,6 +294,11 @@ var tableOwners = map[string]map[string]companyData{
 	"seal": {
 		"cowork_space_keys": out(outKey),
 	},
+	"staffaccess": {
+		"staff_grants":       in(partRecords).keeping("reason"),
+		"staff_grant_scopes": in(partRecords),
+		"staff_reads":        in(partRecords),
+	},
 	"seat": {
 		"bot_seat_mail":           out(outChat),
 		"bot_seat_moves":          in(partRecords),

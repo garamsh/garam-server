@@ -3,6 +3,8 @@ package postgres
 
 import (
 	"context"
+	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -235,13 +237,24 @@ func opened(ctx context.Context, keys seal.PageKeys, org grn.GRN, r db.ListRow) 
 			return out, errorx.Wrap(err, "read who ended what garam's staff read", errorx.KindInternal)
 		}
 	}
-	page, err := keys.Version(ctx, seal.Owner{GRN: org.String()}, r.KeyVersion, out.ID)
-	if err != nil {
-		return out, err
-	}
-	reason, err := page.Open(reasonAt(org, out.ID), r.Reason)
-	out.Reason = string(reason)
+	out.Reason, err = reasonOf(ctx, keys, org, out.ID, r.KeyVersion, r.Reason)
 	return out, err
+}
+
+// reasonOf opens the sealed reason of the grant id. One that does not
+// open is logged and answered empty, so that it keeps no grant from
+// being seen and ended.
+func reasonOf(ctx context.Context, keys seal.PageKeys, org grn.GRN, id string, version int32, sealed []byte) (string, error) {
+	page, err := keys.Version(ctx, seal.Owner{GRN: org.String()}, version, id)
+	if err != nil {
+		return "", err
+	}
+	reason, err := page.Open(reasonAt(org, id), sealed)
+	if errors.Is(err, seal.ErrSealed) {
+		slog.ErrorContext(ctx, "the reason of a grant to garam's staff does not open", slog.String("org", org.String()), slog.String("grant", id))
+		return "", nil
+	}
+	return string(reason), err
 }
 
 // reasonAt is where the sealed reason of the grant id stands.

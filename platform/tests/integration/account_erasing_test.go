@@ -169,6 +169,7 @@ var seededWith = map[string]map[string]string{
 	"task_errand_answers":         {"said": sealedAtOne, "key_version": "1"},
 	"task_errand_questions":       {"said": sealedAtOne, "key_version": "1"},
 	"task_people":                 {"reader": "true"},
+	"staff_grants":                {"reason": sealedAtOne, "key_version": "1", "started_at": "now()", "ends_at": "now() + interval '24 hours'", "ended_at": "now()"},
 	"task_moves":                  {"said": sealedAtOne, "key_version": "1"},
 	"task_questions":              {"said": sealedAtOne, "key_version": "1"},
 	"team_mail":                   {"direction": "'in'", "received": "'team'", "writer_grn": "'somebody'", "held_at": "NULL"},

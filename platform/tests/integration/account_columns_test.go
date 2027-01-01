@@ -188,6 +188,8 @@ remote_push_tokens: platform language
 sign_up_attempts: client network
 org_skill_versions: applied_by name summary body
 org_skills: changed_by
+staff_grants: allowed_by ended_by reason
+staff_reads: staff_grn staff_name
 store_files: owner_grn name data
 store_order_messages: author_grn body
 store_orders: placed_by_grn for_grn title request result
@@ -380,6 +382,9 @@ slack_events: event_id
 slack_link_tries: org_grn ended
 slack_people: team_id org_grn
 slack_workspaces: team_id org_grn name bot_user
+staff_grant_scopes: thing_grn opens
+staff_grants: org_grn
+staff_reads: org_grn item_grn kind
 store_files: role media_type
 store_order_messages: side kind
 store_orders: maker_org_grn product_name for_kind state deleted_maker

@@ -38,6 +38,99 @@ func (q *Queries) End(ctx context.Context, arg EndParams) error {
 	return err
 }
 
+const exportGrants = `-- name: ExportGrants :many
+SELECT g.id, g.reason, g.key_version, json_strip_nulls(json_build_object('id', g.id,
+    'allowedBy', json_build_object('grn', g.allowed_by, 'name', allower.nickname), 'startedAt', g.started_at, 'endsAt', g.ends_at,
+    'endedAt', g.ended_at, 'endedBy', CASE WHEN g.ended_by IS NOT NULL THEN json_build_object('grn', g.ended_by, 'name', ender.nickname) END,
+    'opens', (SELECT json_agg(json_build_object('grn', s.thing_grn, 'opens', s.opens) ORDER BY s.thing_grn, s.opens)
+        FROM staff_grant_scopes s WHERE s.grant_id = g.id))) AS value
+FROM staff_grants g
+LEFT JOIN users allower ON allower.grn = g.allowed_by LEFT JOIN users ender ON ender.grn = g.ended_by
+WHERE g.org_grn = $1 AND g.id > $2::uuid
+ORDER BY g.id LIMIT $3
+`
+
+type ExportGrantsParams struct {
+	OrgGrn string
+	After  pgtype.UUID
+	Most   int32
+}
+
+type ExportGrantsRow struct {
+	ID         pgtype.UUID
+	Reason     []byte
+	KeyVersion int32
+	Value      []byte
+}
+
+func (q *Queries) ExportGrants(ctx context.Context, arg ExportGrantsParams) ([]ExportGrantsRow, error) {
+	rows, err := q.db.Query(ctx, exportGrants, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportGrantsRow
+	for rows.Next() {
+		var i ExportGrantsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Reason,
+			&i.KeyVersion,
+			&i.Value,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportReads = `-- name: ExportReads :many
+SELECT r.id::text AS key, json_strip_nulls(json_build_object('id', 'staff-' || r.id, 'at', r.at,
+    'who', json_build_object('kind', 'staff', 'grn', r.staff_grn, 'name', r.staff_name), 'kind', 'staff',
+    'event', CASE WHEN r.listed IS NULL THEN 'staff.read' ELSE 'staff.listed' END,
+    'item', json_build_object('grn', r.item_grn, 'kind', r.kind), 'count', r.listed, 'grant', r.grant_id, 'result', 'allowed')) AS value
+FROM staff_reads r
+WHERE r.org_grn = $1 AND r.id > coalesce(nullif($2::text, ''), '0')::bigint
+ORDER BY r.id LIMIT $3
+`
+
+type ExportReadsParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+type ExportReadsRow struct {
+	Key   string
+	Value []byte
+}
+
+// ExportReads answers what garam's staff were answered, in the shape of
+// a line of the access log.
+func (q *Queries) ExportReads(ctx context.Context, arg ExportReadsParams) ([]ExportReadsRow, error) {
+	rows, err := q.db.Query(ctx, exportReads, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportReadsRow
+	for rows.Next() {
+		var i ExportReadsRow
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const hold = `-- name: Hold :one
 SELECT (ended_at IS NULL AND ends_at > clock_timestamp())::boolean AS active FROM staff_grants
 WHERE org_grn = $1 AND id = $2

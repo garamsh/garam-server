@@ -90,6 +90,7 @@ func (r Request) Check() error {
 type Grant struct {
 	ID        string
 	AllowedBy grn.GRN
+	// Reason is empty where what is kept of it does not open.
 	Reason    string
 	StartedAt time.Time
 	// EndsAt is when it ends by itself. EndedAt is when it ended before

@@ -57,3 +57,25 @@ INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id, company)
 SELECT m.user_grn, m.org_grn, 'company', @link::text, 'company', @grant_id::uuid, @company::text
 FROM org_members m
 WHERE m.org_grn = @org_grn AND m.role IN ('owner', 'admin') AND m.suspended_at IS NULL;
+
+-- name: ExportGrants :many
+SELECT g.id, g.reason, g.key_version, json_strip_nulls(json_build_object('id', g.id,
+    'allowedBy', json_build_object('grn', g.allowed_by, 'name', allower.nickname), 'startedAt', g.started_at, 'endsAt', g.ends_at,
+    'endedAt', g.ended_at, 'endedBy', CASE WHEN g.ended_by IS NOT NULL THEN json_build_object('grn', g.ended_by, 'name', ender.nickname) END,
+    'opens', (SELECT json_agg(json_build_object('grn', s.thing_grn, 'opens', s.opens) ORDER BY s.thing_grn, s.opens)
+        FROM staff_grant_scopes s WHERE s.grant_id = g.id))) AS value
+FROM staff_grants g
+LEFT JOIN users allower ON allower.grn = g.allowed_by LEFT JOIN users ender ON ender.grn = g.ended_by
+WHERE g.org_grn = @org_grn AND g.id > @after::uuid
+ORDER BY g.id LIMIT @most;
+
+-- ExportReads answers what garam's staff were answered, in the shape of
+-- a line of the access log.
+-- name: ExportReads :many
+SELECT r.id::text AS key, json_strip_nulls(json_build_object('id', 'staff-' || r.id, 'at', r.at,
+    'who', json_build_object('kind', 'staff', 'grn', r.staff_grn, 'name', r.staff_name), 'kind', 'staff',
+    'event', CASE WHEN r.listed IS NULL THEN 'staff.read' ELSE 'staff.listed' END,
+    'item', json_build_object('grn', r.item_grn, 'kind', r.kind), 'count', r.listed, 'grant', r.grant_id, 'result', 'allowed')) AS value
+FROM staff_reads r
+WHERE r.org_grn = @org_grn AND r.id > coalesce(nullif(@after::text, ''), '0')::bigint
+ORDER BY r.id LIMIT @most;

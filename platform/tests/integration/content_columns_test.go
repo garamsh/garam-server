@@ -19,7 +19,7 @@ import (
 // sealedOfTheBase are columns of the base that hold sealed values
 // themselves, beside those sealedInPlace names.
 var sealedOfTheBase = []string{
-	"bot_chat_cards.sealed", "bot_chat_steps.output", "bot_chat_steps.words", "bot_chat_works.name", "connection_calls.answered", "connection_calls.asked", "kept_secrets.answer", "org_exports.file_key", "user_photos.photo_key",
+	"bot_chat_cards.sealed", "bot_chat_steps.output", "bot_chat_steps.words", "bot_chat_works.name", "connection_calls.answered", "connection_calls.asked", "kept_secrets.answer", "org_exports.file_key", "staff_grants.reason", "user_photos.photo_key",
 }
 
 // sealedOfTheirOwn are the tables with a sealed column that sealedTables
@@ -219,6 +219,9 @@ slack_events: event_id
 slack_link_tries: org_grn user_grn session_id state_hash nonce_hash ended
 slack_people: team_id slack_user org_grn user_grn name
 slack_workspaces: team_id org_grn name bot_user
+staff_grant_scopes: thing_grn opens
+staff_grants: org_grn allowed_by ended_by
+staff_reads: org_grn staff_grn staff_name item_grn kind
 store_files: owner_grn role media_type
 store_order_messages: author_grn side kind
 store_orders: maker_org_grn product_name placed_by_grn for_kind for_grn state deleted_maker

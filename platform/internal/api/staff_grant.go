@@ -267,7 +267,7 @@ func (s *Server) grantsToAPI(r *http.Request, c *caller, grants []staffaccess.Gr
 func staffGrantToAPI(g staffaccess.Grant, names grantNames) apigen.StaffGrant {
 	started := g.StartedAt.UTC()
 	out := apigen.StaffGrant{
-		Id: g.ID, State: apigen.StaffGrantEnded, AllowedBy: names.person(g.AllowedBy), Reason: &g.Reason,
+		Id: g.ID, State: apigen.StaffGrantEnded, AllowedBy: names.person(g.AllowedBy), Reason: optional(g.Reason),
 		StartedAt: &started, EndsAt: g.EndsAt.UTC(), EndedAt: utc(g.EndedAt), EndedBy: names.person(g.EndedBy),
 	}
 	if g.Active {

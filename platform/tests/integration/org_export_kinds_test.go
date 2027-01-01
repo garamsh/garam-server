@@ -25,8 +25,11 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/orgexport"
 	"github.com/garamsh/garam-server/platform/internal/seal"
+	"github.com/garamsh/garam-server/platform/internal/staffaccess"
+	staffaccesspg "github.com/garamsh/garam-server/platform/internal/staffaccess/postgres"
 	"github.com/garamsh/garam-server/platform/internal/task"
 	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
+	"github.com/garamsh/garam/lib/grn"
 	rules "github.com/garamsh/garam/lib/task"
 )
 
@@ -188,6 +191,17 @@ func newCompany(t *testing.T, p *pgxpool.Pool, name, word string) sealedWorld {
 	execSQL(t, w.pool, `INSERT INTO audit_bot_reach_changes (org_grn, actor_grn, bot_internet, bot_hosts) VALUES ($1, $2, 'listed', ARRAY[$3])`,
 		name, by, word+"-reached")
 
+	// Garam's staff may read the task, and read it, until it is ended.
+	execSQL(t, w.pool, `UPDATE org_members SET role = 'owner' WHERE org_grn = $1 AND user_grn = $2`, name, by)
+	grants := staffaccesspg.New(w.store.Scoped(seal.StaffGrants))
+	grant, err := grants.Allow(ctx, w.org, w.owner, staffaccess.Request{
+		Reason: word + " is slow", Days: 3, Scopes: []staffaccess.Scope{{Thing: grn.New(w.org.Identifier, "task", made.ID), Opens: staffaccess.Task}},
+	})
+	require.NoError(t, err)
+	require.NoError(t, grants.End(ctx, w.org, w.owner, grant.ID))
+	execSQL(t, w.pool, `INSERT INTO staff_reads (org_grn, grant_id, staff_grn, staff_name, item_grn, kind, listed)
+		SELECT $1, $2, 'grn:root/iam/user/' || $3 || '-staff', $3 || '-helper', 'grn:' || $3 || '/iam/task/read', $3 || '-kind', 710005`, name, grant.ID, word)
+
 	for n, kind := range companyKinds() {
 		writeCompanyRows(t, w, kind, n, 1)
 	}
@@ -307,6 +321,7 @@ var companySealed = map[string][]string{
 	"org_skill_versions.body":            {" how"},
 	"org_skill_versions.name":            {" skill"},
 	"org_skill_versions.summary":         {" how"},
+	"staff_grants.reason":                {" is slow"},
 	"task_answers.said":                  {" that"},
 	"task_comments.said":                 {" remark"},
 	"task_moves.said":                    {" step"},
