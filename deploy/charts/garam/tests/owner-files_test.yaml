@@ -91,6 +91,16 @@ tests:
       - equal: {path: "spec.template.spec.volumes[?(@.name==\"cowork-files\")].emptyDir.medium", value: Memory}
       - contains: {path: "spec.template.spec.containers[0].volumeMounts", content: {name: cowork-files, mountPath: /run/garam/cowork-files, readOnly: true}}
       - contains: {path: "spec.template.spec.containers[0].env", content: {name: GARAM_COWORK_S3_SECRET_KEY_FILE, value: /run/garam/cowork-files/secret-key}}
+  - it: copies api's bot-email files 0400, owned by its account
+    values: [../ci/full-values.yaml]
+    template: api.yaml
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - matchRegex: {path: "spec.template.spec.initContainers[?(@.name==\"bot-email\")].args[0]", pattern: 'install -m 0400 "[^"]*/\$f" "/run/garam/bot-email/\$f"'}
+      - notExists: {path: "spec.template.spec.initContainers[?(@.name==\"bot-email\")].securityContext.runAsUser"}
+      - equal: {path: "spec.template.spec.volumes[?(@.name==\"bot-email\")].emptyDir.medium", value: Memory}
+      - contains: {path: "spec.template.spec.containers[0].volumeMounts", content: {name: bot-email, mountPath: /run/garam/bot-email, readOnly: true}}
+      - contains: {path: "spec.template.spec.containers[0].env", content: {name: GARAM_EMAIL_IN_SECRET_KEY_FILE, value: /run/garam/bot-email/secret-key}}
   - it: copies api's connections files 0400, owned by its account
     values: [../ci/full-values.yaml]
     template: api.yaml

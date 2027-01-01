@@ -594,14 +594,14 @@ func accessMerge(max int, read accessRead) []accessLine {
 
 // accessRefs are the things a line mentions.
 type accessRefs struct {
-	who, owner, item, member grn.GRN
-	allowedBy                grn.GRN
-	askedBy, places          []grn.GRN
+	who, owner, item, member  grn.GRN
+	allowedBy                 grn.GRN
+	askedBy, places, inValues []grn.GRN
 }
 
 func (a accessRefs) all() []grn.GRN {
 	out := []grn.GRN{a.who, a.owner, a.item, a.member, a.allowedBy}
-	return append(append(out, a.askedBy...), a.places...)
+	return append(append(append(out, a.askedBy...), a.places...), a.inValues...)
 }
 
 // parsed is s as a GRN, zero where it is none.
@@ -641,8 +641,12 @@ func refsOf(orgGRN grn.GRN, l accessLine, owners map[grn.GRN]grn.GRN) accessRefs
 		for _, v := range []*accesslog.Values{ch.Before, ch.After} {
 			if v != nil {
 				if place := parsed(v.Place); !place.IsZero() {
-					a.places = append(a.places, place)
+					a.inValues = append(a.inValues, place)
 				}
+				if person := parsed(v.Responsible); !person.IsZero() {
+					a.inValues = append(a.inValues, person)
+				}
+				a.inValues = append(a.inValues, parsedAll(v.Readers)...)
 			}
 		}
 	case l.call != nil:
@@ -867,6 +871,17 @@ func valuesToAPI(names *accessNames, v *accesslog.Values, readable bool) *apigen
 	if place := parsed(v.Place); !place.IsZero() && names.of(place).readable {
 		named := nameOf(names, place, "")
 		out.Place = &named
+	}
+	if person := parsed(v.Responsible); !person.IsZero() {
+		named := nameOf(names, person, "")
+		out.Responsible = &named
+	}
+	if people := parsedAll(v.Readers); len(people) > 0 {
+		readers := make([]apigen.AccessLogName, len(people))
+		for i, person := range people {
+			readers[i] = nameOf(names, person, "")
+		}
+		out.Readers = &readers
 	}
 	if out == (apigen.AccessLogValues{}) {
 		return nil

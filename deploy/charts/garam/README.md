@@ -663,6 +663,18 @@ credential's policy denies those identities by name.
 `api.emailDomains.region` and the Secret are set together or not at all,
 and the render refuses a part of them; without them no domain connects
 (ADR-0476).
+The email Secret, named by
+`api.botEmail.receive.credentials.secretName`, holds an access key under
+`credentials.accessKeyKey` (`access-key` by default) and its secret key
+under `credentials.secretKeyKey` (`secret-key`). It is limited to
+receiving and deleting the messages of `api.botEmail.receive.queueUrl`
+and changing how long one is hidden, to getting and deleting objects
+under `prefix` of `bucket`, and to listing that prefix
+(`s3:ListBucket`), without which an object that is gone reads as one
+that cannot be reached.
+`queueUrl`, `region`, `topic`, `s3Endpoint`, `bucket`, `prefix` and the
+Secret are set together or not at all, and the render refuses a part of
+them (ADR-0476).
 The plugin registry credential key Secret, named by
 `api.pluginRegistryCredentialKey.secretName`, holds a hex-encoded
 32-byte key under `api.pluginRegistryCredentialKey.key`

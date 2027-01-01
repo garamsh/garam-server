@@ -7,9 +7,12 @@ require (
 	github.com/aws/aws-sdk-go-v2/credentials v1.22.3
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.3
 	github.com/aws/aws-sdk-go-v2/service/sesv2 v1.83.5
+	github.com/aws/aws-sdk-go-v2/service/sqs v1.55.6
 	github.com/aws/smithy-go v1.33.1
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/dop251/goja v0.0.0-20261027145915-d535508610d2
+	github.com/emersion/go-message v0.18.2
+	github.com/emersion/go-msgauth v0.7.3
 	github.com/garamsh/garam-server/lib/policy-sdk-go v0.0.0-00010101000000-000000000000
 	github.com/garamsh/garam/api v0.0.0-20270101111410-67c11df3b1d3
 	github.com/garamsh/garam/bot/api v0.24.1-0.20270101033023-23cd0efc0ebe
