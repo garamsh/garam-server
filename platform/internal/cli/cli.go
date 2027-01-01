@@ -250,6 +250,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam/lib/errorx"
 )
 
@@ -353,6 +354,9 @@ const (
 	envBotAccessTokenLifetime    envName = "GARAM_BOT_ACCESS_TOKEN_LIFETIME"
 	envInstanceRegistrationLimit envName = "GARAM_INSTANCE_REGISTRATION_LIMIT"
 	envConnectionCallLimit       envName = "GARAM_CONNECTION_CALL_LIMIT"
+	envGivenOrgLimit             envName = "GARAM_GIVEN_WORK_PER_ORG"
+	envGivenBotLimit             envName = "GARAM_GIVEN_WORK_PER_BOT"
+	envGivenAskerLimit           envName = "GARAM_GIVEN_WORK_PER_ASKER"
 	envPluginRegistryPrefix      envName = "GARAM_PLUGIN_REGISTRY_PREFIX"
 	envPluginRegistryKeyFile     envName = "GARAM_PLUGIN_REGISTRY_CREDENTIAL_KEY_FILE"
 	envConnectionProvidersFile   envName = "GARAM_CONNECTION_PROVIDERS_FILE"
@@ -492,6 +496,29 @@ func instanceRegistrationLimit() (int, error) {
 			string(envInstanceRegistrationLimit)+" is a positive whole number of registrations per minute")
 	}
 	return limit, nil
+}
+
+// givenLimits reads how much given work begins in an hour, over an
+// organization's bots, over one bot, and between one who asks and one
+// bot; one unset is zero, which is the default.
+func givenLimits() (botrun.Limits, error) {
+	var l botrun.Limits
+	for _, v := range []struct {
+		env envName
+		to  *int
+	}{{envGivenOrgLimit, &l.Org}, {envGivenBotLimit, &l.Bot}, {envGivenAskerLimit, &l.Asker}} {
+		raw := envOr(v.env, "")
+		if raw == "" {
+			continue
+		}
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 {
+			return botrun.Limits{}, errorx.New(errorx.KindInvalidArgument,
+				string(v.env)+" is a positive whole number of starts an hour")
+		}
+		*v.to = n
+	}
+	return l, nil
 }
 
 // connectionCallLimit reads how many calls a minute one bot makes of

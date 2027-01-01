@@ -277,6 +277,7 @@ var companyUnsaid = map[string]string{
 	"cowork_runs.note":                      emptied,
 	"cowork_shares.copy_id":                 "of a person's own copy",
 	"cowork_task_moves.errand_id":           "of an errand, which is out",
+	"task_comments.asked_for":               "of the run that wrote it, which is out",
 	"task_comments.errand_id":               "of an errand, which is out",
 	"task_moves.errand_id":                  "of an errand, which is out",
 	"cowork_nodes.file_id":                  "names the file in the store",

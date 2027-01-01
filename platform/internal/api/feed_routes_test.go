@@ -376,6 +376,7 @@ var feedClassification = map[string]string{
 	"pollBotMailbox":       "writes messages and dpop_jtis, which no trigger watches",
 	"ackBotMailbox":        "writes messages and dpop_jtis, which no trigger watches",
 	"pollBotChat":          "writes bot_chat_turns and dpop_jtis, which no trigger watches",
+	"beginBotChatTurn":     "writes bot_chat_turns and dpop_jtis, which no trigger watches",
 	"replyBotChat":         "writes org_messages, bot_chat_turns and dpop_jtis, which no trigger watches",
 	"ackBotChatForget":     "writes bot_chat_forgets and dpop_jtis, which no trigger watches",
 	"reportBotChatWork":    "writes the chat work tables and dpop_jtis, which no trigger watches",
