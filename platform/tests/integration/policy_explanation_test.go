@@ -205,7 +205,9 @@ func TestEnforcement_ExplainNamesTheGuardrailThatForbids(t *testing.T) {
 	assert.Equal(t, apigen.GroundGuardrail, got.Grounds[0].Kind)
 	assert.Equal(t, ptr(id), got.Grounds[0].Policy)
 	assert.Equal(t, ptr(guardrailName), got.Grounds[0].Name)
-	assert.Equal(t, ptr(enforcementGuardrail), got.Grounds[0].Text)
+	// The text read back is the stored one: a comparison to a divided
+	// action's old name is stored as a group (ADR-0473 decision 18).
+	assert.Equal(t, ptr(`forbid (principal, action in Iam::Action::"org.invite", resource);`), got.Grounds[0].Text)
 }
 
 // TestEnforcement_ExplainGuardrailWithoutContentWithoutPolicyRead

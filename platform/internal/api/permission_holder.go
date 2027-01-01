@@ -86,7 +86,7 @@ func (s *Server) ListPermissionHolders(w http.ResponseWriter, r *http.Request, o
 		return
 	}
 	candidates, answer.NextPageToken = listfilter.Cut(candidates, p, holderCandidate.cursor)
-	if answer.Holders, err = s.holdersAmong(r, candidates, target, check.Action); err != nil {
+	if answer.Holders, err = s.holdersAmong(r, candidates, target, partsAsked(check.Action, check.Resource)); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -171,7 +171,7 @@ func (s *Server) holderCandidates(r *http.Request, c *caller) ([]holderCandidate
 // holdersAmong asks the policy service about each candidate and
 // answers those it allows. A member whose user row is gone by now holds
 // nothing: the delete cascades the membership away.
-func (s *Server) holdersAmong(r *http.Request, candidates []holderCandidate, target grn.GRN, action string) ([]apigen.PermissionHolder, error) {
+func (s *Server) holdersAmong(r *http.Request, candidates []holderCandidate, target grn.GRN, actions []string) ([]apigen.PermissionHolder, error) {
 	var userGRNs []grn.GRN
 	for _, cand := range candidates {
 		if cand.member != nil {
@@ -197,12 +197,18 @@ func (s *Server) holdersAmong(r *http.Request, candidates []holderCandidate, tar
 			nickname := u.Nickname
 			holder.Type, holder.Nickname = apigen.HolderUser, &nickname
 		}
-		allowed, err := s.decides(r, policydecision.Question{
-			Subject: cand.grn, Action: action, Resource: target, Probe: true,
-			WithoutPermits: actionRules[action].withoutPermits,
-		})
-		if err != nil {
-			return nil, err
+		allowed := true
+		for _, action := range actions {
+			var err error
+			if allowed, err = s.decides(r, policydecision.Question{
+				Subject: cand.grn, Action: action, Resource: target, Probe: true,
+				WithoutPermits: actionRules[action].withoutPermits,
+			}); err != nil {
+				return nil, err
+			}
+			if !allowed {
+				break
+			}
 		}
 		if allowed {
 			holders = append(holders, holder)

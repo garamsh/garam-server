@@ -760,7 +760,7 @@ the platform's create of a link over a policy that is not it reads
 `ALREADY_EXISTS` as written and its activation is refused, which
 sets the link aside as above and leaves the member with no role. A
 writer's refusal is recorded as a denial of the step's action
-(`iam:policy.attach`, `iam:policy.detach` for a removal), and the
+(`iam:policy.link`, `iam:policy.detach` for a removal), and the
 platform's is not. A policy that holds such an identifier from before
 is neither changed nor deleted by the service, and is removed by an
 operator from the database.
@@ -847,8 +847,8 @@ and the cascade of a deleted team or project marks it as well.
 `policy_team_link_state` reads the role the grant holds, and no row is
 a link to remove. A pass writes the role held and deletes the other
 two, as for a member's link. `putGroupGrant` and `deleteGroupGrant`
-are asked `iam:policy.attach` on the organization, the action that
-activates a role link written by hand, and wait on their mark under
+are asked `iam:group.grant` on the organization, the part of
+`iam:policy.attach` beside a role link's, and wait on their mark under
 `Gate.AwaitMarks`. The Permissions page no longer offers the role
 link; one written before stays a writer's policy.
 
@@ -868,9 +868,9 @@ whose owner is suspended, is fed with no team or project (ADR-0366),
 so a team's grant reaches neither until they are resumed, and every
 entry is `suspended`.
 
-**A person added to a team that holds a grant needs `iam:policy.attach`**
+**A person added to a team that holds a grant needs `iam:group.grant`**
 (ADR-0363 decision 4). A member of a team holds every grant it holds,
-so `addGroupMember` asks `iam:policy.attach` on the organization, on
+so `addGroupMember` asks `iam:group.grant` on the organization, on
 top of `iam:group.member-add` on the team, when `ListGroupGrants` of
 the team is not empty. The rule holds for the caller adding themself
 and for a bot as for a person, so membership cannot be a way to a role
@@ -1291,6 +1291,23 @@ service decides `iam:audit.read` on the organization, which `owner`
 and `admin` hold and `member` does not
 ([ADR-0176](./adr/0176-the-platform-relays-the-policy-services-audit-record-to-the-console-and-the-cli.md),
 [audit.md](./audit.md) §The policy service's record).
+
+**Three actions are divided into parts** ([ADR-0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
+decision 18). `iam:org.update` is `iam:org.edit`,
+`iam:connection.manage`, `iam:trust-policy.manage` and
+`iam:plugin.manage`; `iam:org.invite` is `iam:org.invitation-manage`,
+`iam:org.member-role`, `iam:org.member-suspend` and
+`iam:org.member-remove`; `iam:policy.attach` is `iam:policy.link` and
+`iam:group.grant`. Each operation asks a part, and writing the roles of
+a team or a project asks `iam:group.grant` or `iam:project.grant` beside
+the action it asked already, naming that one as `asked_before`. The
+policy service asks a version stored before the division by the action
+its operation asked then, and keeps in `policy_versions.divided` which
+a version is. A version stored since writes `==` of a divided action as
+`in` it, so it covers the parts. A token's scope naming a divided action
+holds its parts, and `checkPermissions`, its explanation and the list
+of holders answer yes to the name where every part is allowed. The
+evidence of an administrator's role stays `iam:org.update`.
 
 The `iam:policy.create`, `iam:policy.read`, `iam:policy.update`,
 `iam:policy.attach`, `iam:policy.detach` and `iam:policy.delete`

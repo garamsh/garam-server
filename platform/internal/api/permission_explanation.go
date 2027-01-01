@@ -1,6 +1,7 @@
 package api
 
 import (
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -92,7 +93,7 @@ func (s *Server) explain(r *http.Request, c *caller, target grn.GRN, action stri
 		}
 		return apigen.PermissionExplanation{Decision: decision, Basis: apigen.BasisOperation, Grounds: none}, nil
 	}
-	d, err := s.asks(r, c, target, action)
+	d, err := s.asksAll(r, c, target, partsAsked(action, resource))
 	if err != nil {
 		return apigen.PermissionExplanation{}, err
 	}
@@ -105,6 +106,22 @@ func (s *Server) explain(r *http.Request, c *caller, target grn.GRN, action stri
 		decision = apigen.DecisionAllow
 	}
 	return apigen.PermissionExplanation{Decision: decision, Basis: apigen.BasisPolicyService, Grounds: grounds}, nil
+}
+
+// asksAll asks each of actions on target: the first denial, or one
+// allow resting on the reasons of them all.
+func (s *Server) asksAll(
+	r *http.Request, c *caller, target grn.GRN, actions []string,
+) (policydecision.Decision, error) {
+	all := policydecision.Decision{Allowed: true, Reasons: policydecision.Reasons{}}
+	for _, action := range actions {
+		d, err := s.asks(r, c, target, action)
+		if err != nil || !d.Allowed {
+			return d, err
+		}
+		maps.Copy(all.Reasons, d.Reasons)
+	}
+	return all, nil
 }
 
 // groundsOf names each reason of d, in the order of the policy each

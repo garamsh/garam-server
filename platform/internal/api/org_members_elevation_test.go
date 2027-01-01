@@ -24,8 +24,9 @@ func inviterFixture(t *testing.T, roles ...permission) *memberFixture {
 	m.permitMore(roles...)
 	byRole := slices.Clone(m.perms)
 	byPermit := []permission{
-		{m.memberG, org.ActionOrgInvite}, {m.memberG, org.ActionOrgUpdate},
-		{m.memberG, org.ActionGroupMemberAdd}, {m.memberG, org.ActionPolicyAttach},
+		{m.memberG, org.ActionOrgInvitationManage}, {m.memberG, org.ActionOrgMemberRole},
+		{m.memberG, org.ActionOrgMemberSuspend}, {m.memberG, org.ActionOrgMemberRemove}, {m.memberG, org.ActionOrgUpdate},
+		{m.memberG, org.ActionGroupMemberAdd}, {m.memberG, org.ActionGroupGrant},
 	}
 	m.decisions.ExpectedCalls = nil
 	m.answers(func(q policydecision.Question) (bool, error) {
@@ -73,7 +74,7 @@ func TestAddGroupMember_APermitDoesNotReachAnAdministratorsTeam(t *testing.T) {
 	owner, admin := grn.New("root", user.ServiceType, "owner-sub"), grn.New("root", user.ServiceType, "admin-sub")
 	var roles []permission
 	for _, who := range []grn.GRN{owner, admin} {
-		for _, action := range []string{org.ActionGroupCreate, org.ActionGroupMemberAdd, org.ActionPolicyAttach} {
+		for _, action := range []string{org.ActionGroupCreate, org.ActionGroupMemberAdd, org.ActionGroupGrant} {
 			roles = append(roles, permission{who, action})
 		}
 	}

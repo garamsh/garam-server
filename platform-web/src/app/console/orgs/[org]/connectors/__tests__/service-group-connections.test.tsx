@@ -53,6 +53,7 @@ const page = (search: Record<string, string> = {}) =>
     org: "acme",
     connection: search.connection,
     result: search.result,
+    reason: search.reason,
   });
 
 describe("the services group's connections", () => {
@@ -159,6 +160,27 @@ describe("the services group's connections", () => {
       page({ connection: "eng-tracker", result: "<b>owned</b>" }),
     );
     expect(screen.queryByText(/owned/)).toBeNull();
+  });
+
+  it("says why garam did not take what Slack installed", async () => {
+    language.value = "en";
+    answer([]);
+    await renderServerComponent(
+      page({
+        connection: "slack",
+        result: "failed",
+        reason: "slack_workspace_taken",
+      }),
+    );
+    expect(
+      screen.getByText(/Another organization has connected this Slack/),
+    ).toBeVisible();
+    cleanup();
+
+    await renderServerComponent(
+      page({ connection: "slack", result: "failed", reason: "made-up" }),
+    );
+    expect(screen.getByText(/Start again\./)).toBeVisible();
   });
 
   it("offers no control to a member the server denies the change", async () => {

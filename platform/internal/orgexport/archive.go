@@ -242,7 +242,7 @@ This file was read from garam between %[1]s and %[2]s, so it is not a picture of
 
 In it:
 %[3]s
-%[4]sA permission rule is in Cedar. Its "defaultVersion" is the version in force while its "status" is "active", and the text of a deleted rule is gone. What was refused is kept for 90 days from the last time. Past 10,000 kept in one organization, only how many there were in a day is. A message that was refused does not say whom it was to.
+%[4]sA permission rule is in Cedar. Its "defaultVersion" is the version in force while its "status" is "active", and the text of a deleted rule is gone. A version's "dividedActions" says how its text is read. iam:org.update, iam:org.invite and iam:policy.attach have since been divided into parts. Where it is true, naming one of the three covers its parts. Where it is false, the version was stored before the division and is matched against the action each operation asked then, unless its text names a part, when it is read as a version stored since. What was refused is kept for 90 days from the last time. Past 10,000 kept in one organization, only how many there were in a day is. A message that was refused does not say whom it was to.
 
 Not in it yet: email.
 
@@ -260,7 +260,7 @@ Files that people uploaded are as they uploaded them, and may hold a program. Op
 
 들어 있는 것:
 %[5]s
-%[6]s권한 규칙은 Cedar로 적혀 있습니다. "status"가 "active"인 동안 "defaultVersion"의 판이 쓰이고, 지운 규칙의 글은 남아 있지 않습니다. 거절된 것은 마지막으로 거절된 때부터 90일 동안 남습니다. 한 조직에 10,000개가 넘게 남으면 그 뒤로는 하루에 몇 번이었는지만 남습니다. 거절된 메시지에는 누구에게 보내려 했는지가 없습니다.
+%[6]s권한 규칙은 Cedar로 적혀 있습니다. "status"가 "active"인 동안 "defaultVersion"의 판이 쓰이고, 지운 규칙의 글은 남아 있지 않습니다. 판의 "dividedActions"는 그 글을 어떻게 읽는지 알려 줍니다. iam:org.update, iam:org.invite, iam:policy.attach는 나중에 더 작은 동작들로 나뉘었습니다. true이면 이 셋 중 하나를 적은 것이 나뉜 동작 모두를 가리킵니다. false이면 나뉘기 전에 저장한 판이어서 각 작업이 그때 묻던 동작으로 맞춰 보며, 글에 나뉜 동작이 적혀 있으면 나뉜 뒤에 저장한 판처럼 읽습니다. 거절된 것은 마지막으로 거절된 때부터 90일 동안 남습니다. 한 조직에 10,000개가 넘게 남으면 그 뒤로는 하루에 몇 번이었는지만 남습니다. 거절된 메시지에는 누구에게 보내려 했는지가 없습니다.
 
 아직 들어가지 않는 것: 메일.
 

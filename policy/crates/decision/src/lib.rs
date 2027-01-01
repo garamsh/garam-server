@@ -3,6 +3,7 @@
 //! Any evaluation error is a deny (ADR-0137).
 
 mod decision;
+mod divided;
 mod engine;
 mod entity_source;
 mod error;

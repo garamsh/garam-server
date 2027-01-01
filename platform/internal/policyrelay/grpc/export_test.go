@@ -45,7 +45,7 @@ func TestExportPolicies_AnswersEachVersionWithItsPolicy(t *testing.T) {
 	policy := summary(policyv1.PolicyKind_POLICY_KIND_PERMIT, policyv1.PolicyStatus_POLICY_STATUS_ACTIVE)
 	policy.UpdatedAt = timestamppb.New(changed)
 	service := &exporting{policies: &policyv1.ExportPoliciesResponse{Versions: []*policyv1.ExportedVersion{{
-		Policy: policy, PolicyCreatedAt: timestamppb.New(made),
+		Policy: policy, PolicyCreatedAt: timestamppb.New(made), DividedActions: true,
 		Version: &policyv1.PolicyVersion{
 			Version: 4, CreatedBy: "platform", CreatedAt: timestamppb.New(wrote),
 			Body: &policyv1.PolicyBody{Body: &policyv1.PolicyBody_Permit{Permit: "permit (principal, action, resource);"}},
@@ -57,8 +57,9 @@ func TestExportPolicies_AnswersEachVersionWithItsPolicy(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []policyrelay.ExportedVersion{{
 		PolicyGRN: "grn:acme/iam/policy/p-1", CreatedAt: made,
-		Policy:  policyrelay.Policy{ID: "p-1", Name: "n", Kind: policyrelay.KindPermit, Status: policyrelay.StatusActive, DefaultVersion: 2, UpdatedAt: changed},
-		Version: policyrelay.Version{Number: 4, CreatedBy: "platform", CreatedAt: wrote, Body: policyrelay.Body{Kind: policyrelay.KindPermit, Text: "permit (principal, action, resource);"}},
+		Policy:         policyrelay.Policy{ID: "p-1", Name: "n", Kind: policyrelay.KindPermit, Status: policyrelay.StatusActive, DefaultVersion: 2, UpdatedAt: changed},
+		Version:        policyrelay.Version{Number: 4, CreatedBy: "platform", CreatedAt: wrote, Body: policyrelay.Body{Kind: policyrelay.KindPermit, Text: "permit (principal, action, resource);"}},
+		DividedActions: true,
 	}}, got)
 	asked := service.policiesIn
 	assert.Equal(t, "grn:root/iam/org/acme", asked.GetOrg())
