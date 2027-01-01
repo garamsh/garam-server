@@ -994,6 +994,10 @@ page nothing narrows, and that what a page says is sealed
   answer `hidden`. A page answers `off` while Cowork is. A link of
   another kind, an `https` one, and a page whose service does not answer
   in two seconds or whose title does not open answer `unavailable`.
+  A run a person began is marked by a marked page or task before it is
+  answered; one nobody wrote the turn of gets `hidden` for it, counted
+  by link in `Garam-Outside-Left-Out`, as a preview stands for the link
+  asked and none is left out of the answer.
 - A page's and a canvas's content is also Yjs state, kept beside the
   node and folded after 500 updates or ten minutes without one, the
   updates kept; the body stays its text. People

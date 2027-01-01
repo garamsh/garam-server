@@ -14,6 +14,8 @@ type Preview struct {
 	ChangedAt   time.Time
 	// Unreadable is one whose words do not open. It has no title.
 	Unreadable bool
+	// Outside is whether outside words are in it (garam ADR-0481).
+	Outside bool
 }
 
 // Service is a service as the base reaches it (ADR-0467 decision 3),

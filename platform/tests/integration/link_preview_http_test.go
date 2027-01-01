@@ -142,3 +142,18 @@ func TestLinkPreview_MyLinksAreTheCopiesSharedWithMe(t *testing.T) {
 	h.corrupt("cowork_copies", "name_sealed", "id", kept.ID)
 	assert.Equal(t, []string{"unavailable"}, h.previews("ada", mine, copyLink(kept.ID)))
 }
+
+// A preview says of each page whether outside words are in it, under the
+// spelling it was asked by.
+func TestLinkPreview_APageSaysItsMark(t *testing.T) {
+	w := newMarkWorld(t, "markpreview")
+	theirs := w.page(w.marked(), document.NodeDraft{}).ID
+	clean := w.page(w.person(w.owner), document.NodeDraft{}).ID
+	asked := strings.ToUpper(theirs)
+	held, err := w.docs.Previews(t.Context(), w.org, []string{asked, clean, uuid.NewString()})
+	require.NoError(t, err)
+	require.Len(t, held, 2)
+	assert.True(t, held[asked].Outside)
+	assert.Equal(t, "Plan", held[asked].Title)
+	assert.False(t, held[clean].Outside)
+}

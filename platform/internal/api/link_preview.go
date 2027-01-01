@@ -95,6 +95,23 @@ func (a asked) read(at []int, title, kind string, changedAt time.Time) {
 	}
 }
 
+// give answers the links at with what they lead to, and leaves those of
+// a marked one hidden and counted for a run that is given nothing marked.
+func (s *Server) give(r *http.Request, a asked, at []int, marked bool,
+	title, kind string, changedAt time.Time,
+) error {
+	may, err := s.nameable(r, marked)
+	if err != nil {
+		return err
+	}
+	if !may {
+		forRun(r).leaveOut(len(at))
+		return nil
+	}
+	a.read(at, title, kind, changedAt)
+	return nil
+}
+
 // fromService asks the service of name for previews, and marks the
 // links unavailable where it has none to give in time.
 func (s *Server) fromService(ctx context.Context, a asked, of map[string][]int, name string,
@@ -173,6 +190,8 @@ func (s *Server) previewLinks(r *http.Request, orgSlug apigen.Org) (apigen.LinkP
 	if err := s.previewTasks(r, c, a); err != nil {
 		return none, err
 	}
+	// Whatever else is answered is what was sent and garam's own.
+	saysOwn(r)
 	return apigen.LinkPreviewList{Previews: a.previews}, nil
 }
 
@@ -225,7 +244,9 @@ func (s *Server) previewPages(r *http.Request, c *caller, a asked) error {
 			a.state(a.pages[id], apigen.LinkPreviewUnavailable)
 			continue
 		}
-		a.read(a.pages[id], p.Title, p.Kind, p.ChangedAt)
+		if err := s.give(r, a, a.pages[id], p.Outside, p.Title, p.Kind, p.ChangedAt); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -253,7 +274,9 @@ func (s *Server) previewTasks(r *http.Request, c *caller, a asked) error {
 			a.state(a.tasks[t.ID], apigen.LinkPreviewUnavailable)
 			continue
 		}
-		a.read(a.tasks[t.ID], t.Head.Title, "task", t.MovedAt)
+		if err := s.give(r, a, a.tasks[t.ID], t.Outside, t.Head.Title, "task", t.MovedAt); err != nil {
+			return err
+		}
 	}
 	return nil
 }

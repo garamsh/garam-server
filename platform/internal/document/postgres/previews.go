@@ -15,8 +15,35 @@ import (
 
 var _ orgservice.Service = (*Store)(nil)
 
-// Previews implements orgservice.Service.
+// Previews implements orgservice.Service. The marks are read after the
+// titles, so a title written over in between is answered marked.
 func (s *Store) Previews(ctx context.Context, org grn.GRN, ids []string) (map[string]orgservice.Preview, error) {
+	held, err := s.heldPages(ctx, org, ids)
+	if err != nil {
+		return nil, err
+	}
+	found := make([]string, 0, len(held))
+	for id := range held {
+		found = append(found, id)
+	}
+	// [Store.MarkedPages] answers under the canonical spelling.
+	asked, _ := askedNodes(found)
+	marks, err := s.MarkedPages(ctx, org, found)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]orgservice.Preview, len(marks))
+	for canonical, outside := range marks {
+		id := asked[canonical]
+		p := held[id]
+		p.Outside = outside
+		out[id] = p
+	}
+	return out, nil
+}
+
+// heldPages is [Store.Previews] without the marks.
+func (s *Store) heldPages(ctx context.Context, org grn.GRN, ids []string) (map[string]orgservice.Preview, error) {
 	asked, wanted := askedNodes(ids)
 	q := s.reads()
 	rows, err := q.HeldPageTitles(ctx, db.HeldPageTitlesParams{

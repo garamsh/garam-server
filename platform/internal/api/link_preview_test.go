@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/task"
@@ -33,6 +34,8 @@ func (noTasks) Those(context.Context, grn.GRN, string, []string) ([]task.State, 
 type oneService struct {
 	fail error
 	hang bool
+	// marked is the page outside words are in.
+	marked string
 }
 
 func (s oneService) Previews(ctx context.Context, _ grn.GRN, ids []string) (map[string]orgservice.Preview, error) {
@@ -42,7 +45,7 @@ func (s oneService) Previews(ctx context.Context, _ grn.GRN, ids []string) (map[
 	}
 	out := map[string]orgservice.Preview{}
 	for _, id := range ids {
-		out[id] = orgservice.Preview{Title: "Menu", Kind: "page"}
+		out[id] = orgservice.Preview{Title: "Menu", Kind: "page", Outside: id == s.marked}
 	}
 	return out, s.fail
 }
@@ -78,5 +81,64 @@ func TestLinkPreview_ATokenWithoutTheScopeAndAServiceThatDoesNotAnswer(t *testin
 		asked := time.Now()
 		assert.Equal(t, apigen.LinkPreviewUnavailable, state(t, full), name)
 		assert.Less(t, time.Since(asked), 10*time.Second, name)
+	}
+}
+
+// A run nobody wrote the turn of is given no words of what is marked,
+// which the answer counts by link; any other run is marked by them.
+func TestLinkPreview_ARunIsHeldByTheMarkOfWhatALinkLeadsTo(t *testing.T) {
+	d, tasks := newRunTasks(t)
+	theirPage, cleanOne := uuid.NewString(), uuid.NewString()
+	theirTask, cleanTask := taskOf(1, true), taskOf(1, false)
+	theirTask.ID, cleanTask.ID = uuid.NewString(), uuid.NewString()
+	d.f.server.WithService(orgservice.Cowork, oneService{marked: theirPage})
+	link := func(kind, id string) string { return "grn:" + d.f.slug + "/iam/" + kind + "/" + id }
+	ask := func(run botrun.Standing, links ...string) ([]apigen.LinkPreviewState, string) {
+		t.Helper()
+		body, err := json.Marshal(apigen.LinkPreviewRequest{Links: links})
+		require.NoError(t, err)
+		rec := d.as(t, run, http.MethodPost, "/links/preview", string(body))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var states []apigen.LinkPreviewState
+		for _, p := range decodeBody[apigen.LinkPreviewList](t, rec).Previews {
+			if p.State != apigen.LinkPreviewRead {
+				assert.Nil(t, p.Title)
+				assert.Nil(t, p.ChangedAt)
+			}
+			states = append(states, p.State)
+		}
+		return states, rec.Header().Get(leftOut)
+	}
+	read, hidden := apigen.LinkPreviewRead, apigen.LinkPreviewHidden
+
+	for name, c := range map[string]struct {
+		theirs, clean string
+		listed        task.State
+		cleanListed   task.State
+	}{
+		"a page": {theirs: link("document", theirPage), clean: link("document", cleanOne)},
+		"a task": {
+			theirs: link("task", theirTask.ID), clean: link("task", cleanTask.ID),
+			listed: theirTask, cleanListed: cleanTask,
+		},
+	} {
+		tasks.listed = []task.State{c.listed}
+		states, left := ask(byItself, c.theirs, c.theirs)
+		assert.Equal(t, []apigen.LinkPreviewState{hidden, hidden}, states, name)
+		assert.Equal(t, "2", left, name)
+		assert.Empty(t, d.held.marked, name)
+
+		states, left = ask(byPerson, c.theirs)
+		assert.Equal(t, []apigen.LinkPreviewState{read}, states, name)
+		assert.Empty(t, left, name)
+		assert.NotEmpty(t, d.held.marked, name)
+
+		tasks.listed = []task.State{c.cleanListed}
+		for who, run := range map[string]botrun.Standing{"by itself": byItself, "by a person": byPerson} {
+			states, left = ask(run, c.clean)
+			assert.Equal(t, []apigen.LinkPreviewState{read}, states, "%s %s", name, who)
+			assert.Empty(t, left, "%s %s", name, who)
+			assert.Empty(t, d.held.marked, "%s %s", name, who)
+		}
 	}
 }

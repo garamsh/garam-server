@@ -3,12 +3,16 @@ package postgres
 import (
 	"context"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam/lib/grn"
 )
 
 // PageTitles implements document.NodeStore.
 func (s *Store) PageTitles(ctx context.Context, org grn.GRN, ids []string) (map[string]string, error) {
-	held, err := s.Previews(ctx, org, ids)
+	held, err := s.heldPages(ctx, org, ids)
 	if err != nil {
 		return nil, err
 	}

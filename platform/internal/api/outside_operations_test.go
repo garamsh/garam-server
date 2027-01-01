@@ -127,6 +127,7 @@ var rowsAsked = map[string]string{
 	"GET /tasks?link=PERSON":                                                ``,
 	"GET /bots/{bot}/tasks":                                                 ``,
 	"GET /bots/{bot}/inbox":                                                 ``,
+	"POST /links/preview":                                                   `{"links":["grn:ORG/iam/document/PAGE"]}`,
 	"GET /tasks/{task}":                                                     ``,
 	"PATCH /tasks/{task}":                                                   `{"version":1,"title":"Count"}`,
 	"POST /tasks":                                                           `{"id":"NEW","title":"Count","assignee":"PERSON"}`,
@@ -187,7 +188,7 @@ func TestRun_EveryOperationThatGivesRowsAnswersARun(t *testing.T) {
 	assert.ElementsMatch(t, named, asked)
 
 	for route, body := range rowsAsked {
-		said := strings.NewReplacer("PERSON", userGRNOf("member-sub").String(), "NEW", uuid.NewString(), "PAGE", cleanPage)
+		said := strings.NewReplacer("PERSON", userGRNOf("member-sub").String(), "NEW", uuid.NewString(), "PAGE", cleanPage, "ORG", d.f.slug)
 		method, path, _ := strings.Cut(route, " ")
 		page := cleanPage
 		if strings.Contains(path, "/memory") {
