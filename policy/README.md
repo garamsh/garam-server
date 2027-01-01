@@ -143,6 +143,28 @@ it through `garam policy-feed` (#1689, #1888).
   (ADR-0161). The identifiers opening `link-scoped-` are the same for
   the scoped link of a team or a project on itself, named by
   `grant::scoped_link_policy` (ADR-0163).
+- **A call a bot makes on policies is asked of everybody behind it.**
+  The calls that name a writer or a reader take `actor`, the bot acting
+  for them, and `askers`, the people and bots that bot was asked by, 20
+  at the most (ADR-0473 decisions 2 and 17). The action, each role a
+  link names, the right to write a `permit` and what a trial shows are
+  asked of the writer, the bot and each asker, and one denied refuses
+  the call.
+  - The bot must be the writer's own, as a question's actor must, and is
+    no asker. A bot among the askers is named with whom it acts for,
+    but for an organization's own (ADR-0475 decision 6).
+  - Where the organization itself is the writer, its bot and at least
+    one person who asked are named. It is held to its own policies and holds no
+    role to be asked of; the bot and the askers are.
+  - The refusal carries the reason `BOT_DENIED` or `ASKER_DENIED`, and
+    neither where the writer is denied. It never says which asker.
+  - The record of a write, a purge or a denial holds the bot and the
+    askers, and a trial's is the bot's.
+  - **The order of releases.** A release from before these fields
+    ignores them and asks the writer alone, and nothing in its answer
+    says so. So the change that has the platform send them first asks
+    the bot's side with `Evaluate` and its `actor`, or sends nothing
+    until the service is known to have them.
 - **An uninstall's purge is the platform's alone and evaluates
   nothing.** `PurgePolicies` deletes every policy of the organization
   any version of which names one of the request's entities: a role
@@ -167,8 +189,20 @@ it through `garam policy-feed` (#1689, #1888).
   `Evaluate`, `Evaluations` or an entry decides it as a `PermitRight`
   is decided, through `grant::judge_without_permits`; the AuthZEN
   binding does not carry it (ADR-0175).
-- **A write is two steps.** The service evaluates the writer, then
-  stores. A writer whose role ended between them completes one write.
+- **A write is one transaction.** It takes the organization's lock,
+  reads the policies and entities the writer is asked by, evaluates and
+  stores (ADR-0473 decision 6). The feed takes the lock of each
+  organization its changes are of, those its stored entities name among
+  them, so a writer whose role or membership ended in this service
+  before the write is stored is refused.
+  - A lock is `pg_advisory_xact_lock` on one of 1024 slots, taken in the
+    order of the slots and before any row. A transaction waits 5 seconds
+    for a lock and is answered `UNAVAILABLE`. A holder that says
+    nothing for 10 seconds is ended by the server, which frees it.
+  - A process opens 16 connections. Batches hold at most 8 and writes,
+    which take turns, 4, so 4 are left to the other calls.
+  - While a release from before the lock runs beside this one, it takes
+    none: a write of one and a change by the other can still cross.
 - **An organization's `permit` is written by an owner and scoped to
   its organization.** Writing one is `iam:permit.write`, held by the
   `owner` role alone. A `PermitRight` is the allow of that evaluation

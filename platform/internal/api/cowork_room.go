@@ -249,6 +249,9 @@ func (s *Server) ListBotCoworkRoomMessages(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	page, err := s.cowork.RoomMessages(r.Context(), who.org, id, p)
+	if err == nil {
+		page.Messages, err = asGiven(s, r, page.Messages, unkept)
+	}
 	if err != nil {
 		writeError(w, err)
 		return

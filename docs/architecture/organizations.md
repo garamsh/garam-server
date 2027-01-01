@@ -311,9 +311,111 @@ holds the organization's lock** (`LockPages`), which its transaction
 takes before any row
 ([ADR-0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
 decision 7): of a member, an invitation, a team, a project, a place in
-one of them, and a grant. So of two changes the second reads what the
-first left. The tests' database refuses such a write by a transaction
-that does not hold the lock.
+one of them, and a grant; and of what its bots may do: a cluster's
+declaration, before the instance's row, a bot's switch, an app connection
+and its allow list, and the trusted signers; and of its machines: its
+apps, installations, instances and operators, with the keys, registration
+tokens and delegations a person gives or takes back; and of its seats,
+with their lists, requests and applications, its registered bots, and
+the skills its bots are given. So of two changes the second reads what
+the first left. The tests' database refuses such a write by a
+transaction that does not hold the lock.
+
+**Such a change is held to what the policy service was asked about it**
+(`internal/orgfence`, migration 000261, the same decision). The service
+is asked before the lock is taken, so none is held over a call.
+- Each organization has two numbers in `org_fences`. One grows with
+  each write of a rule the service is asked for, before it is asked
+  (`orgfence.Counted` around the relay). The other grows with each mark
+  that says who is in what, and with a team's move, which the service
+  is not told of. The marks of a declared bot (migration 000262), an
+  operator, an installation and an instance (000263) are among them.
+  `org_marks` keeps the number of each such mark, until a minute after
+  it was carried. A page's marks are not in it.
+- A request notes both before its first question. Under the lock it
+  reads whether a rule was written since, or a mark was raised on who
+  asks, a bot's owner, whom or what it is about, the teams and projects
+  they are in or the teams above those. Where one was, it writes
+  nothing and is run again from its beginning, after a short rest whose
+  length varies, three times at most. Then it answers 409 `org.busy`.
+  What limits how often something is asked for counts such a request
+  once. `garam_org_fence_reruns_total` and `garam_org_fence_busy_total`
+  count both.
+- **A write after a request's first is held to who asks alone**, a bot's
+  owner with it: its first may have changed the rest itself. Where they
+  were changed since, or the write before is more than 50 seconds old,
+  the request answers `org.busy` and is not run again, so what it wrote
+  stands. A write that takes back what the request did is held to
+  nothing.
+- **What is run again for a key takes the lock by `orgfencepg.Holding`**,
+  so that each run is held to the same. A test reads every package for
+  one that does not.
+- Before it asks it waits up to 5 seconds, and answers `org.busy` past
+  them, while a rule is being written or a mark on one of those is not
+  carried. A write of a rule whose answer never came, as one that was
+  given up or cut off, is waited for until 35 seconds after it was begun,
+  since the service may still write it. A mark the service refused for
+  good is not waited for, and neither is one that a server of before
+  carried, which a pass settles.
+- **How long it takes tells nobody what is being changed.** Who is not in
+  the organization is refused before anything is waited for. A team or a
+  project that the address names is waited for once a question was
+  allowed, which is then asked again.
+- What takes a right away, as suspending, removing, leaving, taking out
+  of a team or a project, taking back a grant or an invitation,
+  withdrawing a declaration, switching a bot off and ending a connection,
+  waits for the marks on who asks alone and is held to them alone.
+- `managing` in `internal/api/managing.go` lists the operations and
+  which take away. One that reads its caller by `manager` and is not in
+  it, or the reverse, answers 500, so its first test finds it. Deleting
+  an organization is not among them, since it takes minutes. It asks for
+  the right again before each step, and its first and its last write are
+  each held to that (`heldTo`).
+- Plugins and the credentials of their registries are not among them:
+  they say what a bot's tools are, and give nobody a right in the
+  organization.
+- **A connection is asked about after its provider answered.** The
+  provider takes a code once, so `CompleteConnection` exchanges it first,
+  and asks and writes after that, again where it was overtaken. Where it
+  is refused then, nobody keeps the tokens, and the provider is asked to
+  revoke them, unless the organization has another connection with that
+  provider, which a revocation may end with it. Ending a connection asks
+  the provider to revoke it after the row is gone.
+- **Nobody waits for a provider in the organization.** A renewal keeps
+  the connection's row while it asks. A change of that connection waits
+  half a second for the row, lets go of the organization, and tries again
+  for as long as a renewal may take. Then it is held to the same question.
+- **An operation whose first write is one of the policy service is held
+  before it** (`orgfence.Fence.Hold`), as uninstalling an app, accepting
+  its actions and letting it host bots are. Such a write counts as a
+  change itself, and could not be told from somebody else's after. What
+  is written to the platform's own rows after it, as the installation
+  deleted or the registration token of an instance just made, is held to
+  who asks. Not held are the further rules such an operation writes,
+  which the policy service judges by itself, and the bot tokens revoked
+  where hosting is taken back.
+- What a machine writes of itself is held to nothing: an instance that
+  registers or rotates its key, and an operator's exchange of one.
+- **What a seat's acceptance gives rests on who confirmed it**, and on
+  the teams, the projects and the pages it is of. They are asked for
+  again where they changed before the bot was in its seat. So is what
+  somebody confirms.
+- **A page is compared by whom it is shared with**, itself and those
+  above it (`cowork_reach`): one that a seat gives, and the one of a
+  skill that is applied. No mark says it, so a request does not wait for
+  the policy service to be told of it. Cowork reads and answers it, by
+  the port `orgfence.Pages` that `serve api` is assembled with, in the
+  write's transaction once that holds the lock: sharing, moving and
+  deleting a page take the same one.
+- What a member does about their own bot is held to nothing: offering
+  it, applying, declining, and accepting terms or skills. No question is
+  asked for it, and the store reads their membership or that the bot is
+  theirs under the lock or on the row.
+- **A page that is made for a skill is a page**, and is held to nothing.
+  A bot is given it once it is applied.
+- **Products are not held.** Who manages a product or a process may work
+  on its items, and is given nothing by the policy service.
+- The rules a person writes are not held yet.
 
 **A team may stand under one other team of its organization**
 ([ADR-0394](./adr/0394-garam-answers-an-organizations-contacts-from-its-own-rows-matches-them-by-letter-pairs-in-the-platform-shows-only-what-the-policy-service-permits-and-keeps-a-teams-mail-in-one-table.md)
@@ -507,16 +609,111 @@ service's list of the same kind is in
 `policy/crates/grant/tests/company_data.rs`. A test of each fails for a
 table that has no line.
 
-**Decided, not built: an owner downloads the company's data, and allows
-garam's staff to read** (ADR-0479). `org_exports` has a row for each
-sealed file, which `serve api` makes from the parts each package writes.
-An owner who signed in within 10 minutes, in a browser, prepares it and
-downloads it, for 3 days, and there is one for an organization.
-`staff_grants` has what an owner allowed garam's staff to read, teams'
-documents and bots and single tasks, and until when, 7 days at most.
-Without one the staff routes answer 404. A bot's instructions,
+**An owner downloads what the company made as one sealed file**
+(ADR-0479). `platform/internal/orgexport` keeps a row of `org_exports`
+for each and makes it in `serve api`, one at a time in a process, where
+the deployment has a store of objects. The routes answer
+`org_export_unconfigured` without one, and while `GARAM_ORG_EXPORTS` is
+not set, as it is until what the page says is true: that the permission
+rules and email are in the file, and that every owner and administrator
+is told ([deployment-needs.md](./deployment-needs.md)). The console then
+shows nothing of it. Its page is "Company data" in an organization's
+settings, for an owner alone ([web-app.md](./web-app.md)).
+
+- **Preparing and downloading are an owner's in person.** `ownersSession`
+  (`platform/internal/api/org_export.go`) takes a browser's session alone,
+  in its cookie: a bearer is refused whatever it names, and so is a
+  program's session put in the cookie. The person signed in within 10
+  minutes, or is asked to with `sign_in_again`. Only who prepared a file
+  downloads it. Any owner lists, cancels and deletes, in any session.
+- **The owner's role is asked for with the permits left out**, so no rule
+  gives it to anybody.
+- **Every owner and administrator who is not suspended is told**, who did
+  it among them, by an Inbox row of the kind `company` in the transaction
+  that asks for a file and in the one that records a download. That one
+  is committed before the first byte, and where it cannot be written
+  nothing is sent. Who asked is told where the file failed. No route
+  answers these rows yet (`listMyInbox`).
+- **A download is cut within one piece of 4 MiB**, short of its length,
+  where the file has ended or its reader is no owner any more, is
+  suspended or has signed out. The 10 minutes are asked at its beginning
+  alone. `Range` is not taken.
+- **3 are begun in 24 hours** by an organization, and one at a time.
+  What all of a deployment hold together is `GARAM_ORG_EXPORTS_LIMIT` at
+  most, one that is being prepared counted as what its organization
+  keeps, and `garam_org_exports_held_bytes` is what they hold.
+- **What could not be put in is listed** with what opens each, and with
+  the title of a page or task where the owner may read it.
+
+How the file is made:
+
+- **Each package that owns `in` tables writes its own part**
+  (`orgexport.Part`), and `CompanyParts` in
+  `platform/internal/cli/org_exports.go` lists them. The connections' part
+  is in `orgexport`'s own store. A test fills an organization with a value
+  in every column of every `in` table and looks for each in the file, and
+  for none of what is out or of another organization.
+- **Two parts are not in it yet**: email, which comes with its tables
+  (ADR-0476), and the permission rules and records the policy service
+  keeps, which need an operation of its own.
+- The file is a ZIP that a person opens and a program reads. A page is
+  Markdown, with `.page.json` beside it for its values and
+  `.comments.json` for its comments, and a folder of its name holds what
+  is under it. Its form has a version, and tests compare a made file, and
+  the names of the files and fields that the parts write, with what is
+  kept. Its `README.txt` says what is not built yet.
+- It holds at most 100,000 files whose names have 32 MiB together, as
+  the names are in memory until the last is written. One past that fails
+  and is not tried again.
+- **A page's file is in whole or left out.** Every piece of it is opened
+  before the first is written, so one larger than 64 MiB is read from the
+  store twice.
+- What does not open under a key that did is left out, counted, and named
+  by kind and ID in `org_export_passed` and in `manifest.json`. A key, a
+  store or a database out of reach is waited for, and after three tries
+  the file has failed.
+- An organization has one file, for 3 days. It goes at once where another
+  is ready, where it is deleted, and where who asked is no active owner
+  any more. Its key goes in that transaction.
+- What one may hold is what an organization's files and pages may hold
+  together, and it counts towards neither.
+
+**Decided, not built: an owner allows garam's staff to read** (ADR-0479).
+`staff_grants` has what an owner allowed garam's staff to read,
+teams' documents and bots and single tasks, and until when, 7 days at
+most. Without one the staff routes answer 404. A bot's instructions,
 declarations and the messages of orders, in plaintext today, are sealed
 before staff access is offered.
+
+## Kept secrets
+
+An operation that answers a secret answers a bot none: what it would
+have answered waits in `kept_secrets` for a person to take
+([ADR-0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
+decision 8). Nothing keeps one yet: no bot reaches those operations.
+
+- The answer is sealed under the organization's space key, bound to the
+  operation, the person it waits for, `of` and the expiry, so a row
+  changed in any of them opens nothing. `of` is held as written, since
+  not every thing has a type a GRN is declared for, and it never names a
+  person.
+- An answer is kept, and taken, only where it holds what its operation
+  answers; one of another shape is refused and not deleted.
+- `listKeptSecrets` answers what waits for the caller, without the
+  secrets. `takeKeptSecret` answers one once, with `no-store`, and
+  deletes it. Another person's, an expired one and a taken one are 404.
+  So is one that opens nothing any more, and the list leaves it out: a
+  revoked, accepted or expired invitation, a withdrawn or retired key, a
+  spent, replaced or expired registration token.
+- A suspended member is refused both routes.
+- A take asks what the operation's own route asks, now: inviting, and
+  whatever an invitation to that role asks beside it;
+  `iam:instance.register` or `.reissue` on the installation; for an
+  operator's key `iam:operator.reissue`, or `iam:operator.register`
+  while the operator has had one key only. A refused take leaves the
+  secret waiting.
+- It is gone after 24 hours, or when what it opens ends if that is
+  sooner, with its organization and with the account it waits for.
 
 ## Products
 

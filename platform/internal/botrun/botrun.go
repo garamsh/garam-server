@@ -99,6 +99,11 @@ type Standing struct {
 	Kind Kind
 	// Outside is whether words from outside the organization are in it.
 	Outside bool
+	// ByPerson is that the desktop said its owner themselves sent the
+	// words of the turn, which garam cannot check. It is read by a
+	// connection that is for a person's own turns, and gives no other
+	// right.
+	ByPerson bool
 	// Stopping is that it was told to stop. It stands until StopGrace
 	// has passed.
 	Stopping bool
@@ -115,11 +120,13 @@ type Beginning struct {
 	Request string
 	// After is the run of the session this one goes on in place of, once,
 	// where it was cut off, and empty for a new turn of the owner's own.
-	// Its mark is taken.
+	// Its mark and its ByPerson are taken.
 	After string
 	// Outside is that the desktop knows of outside words in it. False
 	// says nothing.
 	Outside bool
+	// ByPerson is that the owner themselves sent the words of this turn.
+	ByPerson bool
 }
 
 // Runs is what the issuer of the bots' tokens reads the runs through.
@@ -145,9 +152,18 @@ type Holder interface {
 	// run of it. From then on the bot's own credential, which names
 	// none, is refused.
 	Begun(ctx context.Context, bot grn.GRN) (bool, error)
-	// Since answers since when each of the instances names its runs. One
-	// that never did is not among them.
-	Since(ctx context.Context, instances []grn.GRN) (map[grn.GRN]time.Time, error)
+	// Since answers since when each of the instances names its runs, and
+	// since when each of the registered bots had one begun. One that
+	// never did is not among them.
+	Since(ctx context.Context, of []grn.GRN) (map[grn.GRN]time.Time, error)
+	// ForgetInstance has the instance be one that never named its runs,
+	// for an earlier connector put back in its place, and records that
+	// it was, where it did.
+	ForgetInstance(ctx context.Context, org, instance grn.GRN) error
+	// ForgetBot has the registered bot be one whose owner never began a
+	// run of it, and each session of the owner one that never named one,
+	// for an earlier desktop put back, and records that where either did.
+	ForgetBot(ctx context.Context, org, bot, owner grn.GRN) error
 	// Begin makes the run b asks for, or answers the one it made, told to
 	// stop where that is over, and keeps that the session names its runs
 	// and that the bot's were begun. ErrNotFound is an After that is no
@@ -156,6 +172,9 @@ type Holder interface {
 	// run. An After that is still open is ended as cut off. ErrTooMany
 	// is one past MaxOpen.
 	Begin(ctx context.Context, b Beginning) (Standing, error)
+	// Mark raises the mark of the run id, which outside words are about
+	// to come into. ErrOver is a run that ended.
+	Mark(ctx context.Context, id string) error
 	// Renew says that the run goes on, and raises its mark where outside
 	// is true. ErrOver is a run that does not stand, and ErrNotFound
 	// one that is not the bot's or the session's.

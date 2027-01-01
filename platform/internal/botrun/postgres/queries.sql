@@ -2,7 +2,7 @@
 -- A run that stands now, of the bot and at the place: one that did not
 -- end, was not told to stop longer than the grace ago, and, at a
 -- desktop, was renewed in time.
-SELECT id, kind, outside, (stop_at IS NOT NULL)::boolean AS stopping FROM bot_runs
+SELECT id, kind, outside, by_person, (stop_at IS NOT NULL)::boolean AS stopping FROM bot_runs
 WHERE id = @id AND bot_grn = @bot_grn AND ended_at IS NULL
   AND (stop_at IS NULL OR stop_at > now() - @grace::interval)
   AND (instance_grn = sqlc.narg('instance_grn')::text
@@ -20,9 +20,23 @@ SELECT (r.ended_at IS NULL AND r.stop_at IS NULL)::boolean FROM bot_runs r
 JOIN placed_bots p ON p.grn = r.bot_grn AND p.id = grn_id(r.bot_grn) AND p.instance_grn = r.instance_grn
 WHERE r.id = @id AND r.bot_grn = @bot_grn AND r.instance_grn = @instance_grn::text;
 
--- name: InstancesNameSince :many
-SELECT instance_grn::text AS instance_grn, since FROM bot_run_places
-WHERE instance_grn = ANY (@instances::text[]);
+-- name: NameSince :many
+SELECT coalesce(instance_grn, bot_grn)::text AS grn, since FROM bot_run_places
+WHERE instance_grn = ANY (@of::text[]) OR bot_grn = ANY (@of::text[]);
+
+-- name: ForgetInstance :execrows
+DELETE FROM bot_run_places WHERE instance_grn = @instance_grn::text;
+
+-- name: ForgetBot :execrows
+-- A session holds the runs of every bot of its user, so all of the
+-- owner's are forgotten: none says which computer is put back.
+DELETE FROM bot_run_places p
+WHERE p.bot_grn = @bot_grn::text
+   OR p.session_id IN (SELECT s.id FROM sessions s WHERE s.user_grn = @owner_grn);
+
+-- name: RecordForgotten :exec
+-- Who asked and by which operation are the transaction's setting.
+INSERT INTO org_changes (org_grn, kind, item) VALUES (@org_grn, @kind, @item::text);
 
 -- name: BotNames :one
 SELECT EXISTS (SELECT 1 FROM bot_run_places WHERE bot_grn = @bot_grn::text)::boolean;
@@ -39,12 +53,12 @@ SELECT NULL::text, s.id FROM sessions s WHERE s.id = sqlc.narg('session_id')::uu
 ON CONFLICT DO NOTHING;
 
 -- name: BeginRun :one
-INSERT INTO bot_runs (org_grn, bot_grn, kind, session_id, request_id, after_id, outside, renewed_at)
-VALUES (@org_grn, @bot_grn, @kind, @session_id, @request_id, sqlc.narg('after_id'), @outside, now())
+INSERT INTO bot_runs (org_grn, bot_grn, kind, session_id, request_id, after_id, outside, by_person, renewed_at)
+VALUES (@org_grn, @bot_grn, @kind, @session_id, @request_id, sqlc.narg('after_id'), @outside, @by_person, now())
 RETURNING id;
 
 -- name: RunOfRequest :one
-SELECT id, after_id, outside FROM bot_runs
+SELECT id, after_id, outside, by_person FROM bot_runs
 WHERE session_id = @session_id::uuid AND bot_grn = @bot_grn AND request_id = @request_id::uuid;
 
 -- name: AddAsker :exec
@@ -55,7 +69,7 @@ INSERT INTO bot_run_askers (run_id, who_grn) VALUES (@run_id, @who_grn) ON CONFL
 -- may: one that was cut off, or went quiet and is to be, was not told to
 -- stop and that none took the place of. It is locked, so that a renewal
 -- does not bring it back beside the other.
-SELECT r.outside, ((r.ended IS NOT DISTINCT FROM 'cut_off' OR r.ended_at IS NULL AND r.renewed_at <= now() - @renew_within::interval)
+SELECT r.outside, r.by_person, ((r.ended IS NOT DISTINCT FROM 'cut_off' OR r.ended_at IS NULL AND r.renewed_at <= now() - @renew_within::interval)
     AND r.stop_at IS NULL
     AND NOT EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id))::boolean AS may
 FROM bot_runs r
@@ -78,6 +92,9 @@ UPDATE bot_runs SET renewed_at = now(), outside = outside OR @outside::boolean
 WHERE id = @id AND bot_grn = @bot_grn AND session_id = @session_id::uuid AND ended_at IS NULL
   AND (stop_at IS NULL OR stop_at > now() - @grace::interval)
   AND renewed_at > now() - @renew_within::interval;
+
+-- name: MarkRun :execrows
+UPDATE bot_runs SET outside = true WHERE id = @id AND ended_at IS NULL;
 
 -- name: RunHeld :one
 SELECT EXISTS (

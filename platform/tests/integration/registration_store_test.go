@@ -33,8 +33,14 @@ type registrationWorld struct {
 
 func newRegistrationWorld(t testing.TB, name string) registrationWorld {
 	t.Helper()
+	return registrationWorldIn(t, pool(t), name)
+}
+
+// registrationWorldIn is newRegistrationWorld beside what p holds
+// already.
+func registrationWorldIn(t testing.TB, p *pgxpool.Pool, name string) registrationWorld {
+	t.Helper()
 	ctx := context.Background()
-	p := pool(t)
 	users, orgs := userpg.New(p), orgpg.New(p).WithKeys(keySpace(t, p))
 	w := registrationWorld{
 		users: users, orgs: orgs, store: registrationpg.New(p, keySpace(t, p)), pool: p, org: grnOf("org", name),

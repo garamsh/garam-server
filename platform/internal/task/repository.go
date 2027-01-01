@@ -31,6 +31,26 @@ type Repository interface {
 	// the one before the move after names, or from the latest where after
 	// is empty.
 	Moves(ctx context.Context, org grn.GRN, viewer, id, after string, max int) ([]Moved, error)
+	// List answers a page of the organization's tasks that name l.Who,
+	// which is nothing for whoever is no longer a member or an active
+	// bot of it.
+	List(ctx context.Context, org grn.GRN, l Listing) (Listed, error)
+	// Those answers the tasks of ids that viewer is in, in the order
+	// asked. It says nothing of the others.
+	Those(ctx context.Context, org grn.GRN, viewer string, ids []string) ([]State, error)
+	// Linking answers at most max tasks viewer is in that link target,
+	// the latest move first, from after the place given.
+	Linking(ctx context.Context, org grn.GRN, viewer, target string, after *Place, max int) ([]State, error)
+	// Inbox answers l.Who's rows of the organization's tasks, which are
+	// none for whoever is no longer a member or an active bot of it.
+	Inbox(ctx context.Context, org grn.GRN, l InboxListing) (InboxPage, error)
+	// InboxOrgs answers the organizations of who's rows among ids.
+	InboxOrgs(ctx context.Context, who string, ids []string) ([]grn.GRN, error)
+	// Mark sets m on the rows of who among ids, of the organization or,
+	// with the zero one, of any, and passes over every other ID. Putting
+	// away a row whose question is open for who is [ErrYourTurn], and
+	// marks nothing.
+	Mark(ctx context.Context, org grn.GRN, who string, ids []string, m InboxMarks) error
 	Edit(ctx context.Context, org grn.GRN, by Actor, id string, e Edit) (State, error)
 	Delete(ctx context.Context, org grn.GRN, by Actor, id string) error
 	Link(ctx context.Context, org grn.GRN, by Actor, id string, link Link, version int64) (State, error)

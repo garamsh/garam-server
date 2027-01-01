@@ -84,8 +84,7 @@ credential events through `listCredentialEvents`
   ([ADR-0479](./adr/0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)).
   `staff_reads` has who, what and when for each answer of the staff
   routes, committed before the answer and never changed or deleted but
-  with its organization. `listAccessLog` answers it. Preparing and
-  downloading the company's data are rows of `org_changes`.
+  with its organization. `listAccessLog` answers it.
 
 A message a bot posts by its delegated token records the owner it acted
 for beside the sender in the send event (`owner_grn`,
@@ -118,6 +117,9 @@ that every record of it names the bot's GRN and never a person's:
   what a write deletes and inserts again, the plugin references and a
   seat's teams and rights, a row says what came and what went. What one
   request makes and takes back leaves no row.
+- **A download of the company's data is a row, though it is a read**
+  (`downloadOrgExport`), one for each, committed before the first byte.
+  Preparing, canceling and deleting one are rows as every write is.
 - **A bot's write names the bot and its owner**, by its credential and
   by its delegated token.
 - **Erasing an account takes its person's names out of the rows.** A
@@ -208,7 +210,7 @@ decides it. The platform's database holds none of it, and
   the action, the resource, the outcome and the ids of the policies in
   the reasons, and for a denial asked for a bot the bot's GRN as its
   actor (ADR-0367); a denial with an actor is a record apart from the
-  same denial without one. It holds no policy text beyond an id and a
+  same denial without one, and so is one of others who asked. It holds no policy text beyond an id and a
   version, no request context and no token.
 - **A policy tried without being stored is recorded before it is
   answered** ([ADR-0430](./adr/0430-the-policy-service-tries-an-unstored-policy-with-its-own-decision-path-and-records-the-trial-apart-from-denials.md)),
@@ -265,8 +267,9 @@ decides it. The platform's database holds none of it, and
 - **A write's record names the bot that made it** as its actor, and one
   that is part of a change of the platform's holds the change's number.
   A purge keeps the number on the removals of what the platform wrote
-  alone, since it takes a rule whoever wrote it. A record has a place
-  for who asked, at most 20 people, which nothing fills yet.
+  alone, since it takes a rule whoever wrote it. A record of a write or
+  a denial also holds who asked that bot, at most 20 people and bots,
+  where the call names them. No caller names them yet.
 
 ## A person's own account
 

@@ -16,6 +16,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/outside"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/seat"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -73,7 +74,7 @@ func (s *Server) ListBotSeatTasks(w http.ResponseWriter, r *http.Request, orgSlu
 
 func (s *Server) listSeatTasks(r *http.Request, orgSlug apigen.Org, slug apigen.SeatSlug, params apigen.ListBotSeatTasksParams) (apigen.BotSeatTaskList, error) {
 	var out apigen.BotSeatTaskList
-	c, err := s.seatCallAs(r, orgSlug, org.ActionBotRead)
+	c, err := s.seatCallAs(r, s.reader, orgSlug, org.ActionBotRead)
 	if err != nil {
 		return out, err
 	}
@@ -493,6 +494,8 @@ func (s *Server) giveUpSeatTask(ctx context.Context, due *seat.Tasks, page strin
 // carrySeatTask makes the move of p, or leaves the task where it is, or
 // with nobody where its seat is gone, and answers whom to tell then.
 func (s *Server) carrySeatTask(ctx context.Context, due *seat.Tasks, p *seatPlan) (tell grn.GRN, err error) {
+	// It is garam that moves the task, and no words of anybody are written.
+	ctx = outside.Passing(ctx)
 	if p.err != nil || !p.left.IsZero() {
 		return p.left, p.err
 	}

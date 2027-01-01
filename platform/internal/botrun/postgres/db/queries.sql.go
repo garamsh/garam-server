@@ -26,8 +26,8 @@ func (q *Queries) AddAsker(ctx context.Context, arg AddAskerParams) error {
 }
 
 const beginRun = `-- name: BeginRun :one
-INSERT INTO bot_runs (org_grn, bot_grn, kind, session_id, request_id, after_id, outside, renewed_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, now())
+INSERT INTO bot_runs (org_grn, bot_grn, kind, session_id, request_id, after_id, outside, by_person, renewed_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
 RETURNING id
 `
 
@@ -39,6 +39,7 @@ type BeginRunParams struct {
 	RequestID pgtype.UUID
 	AfterID   pgtype.UUID
 	Outside   bool
+	ByPerson  bool
 }
 
 func (q *Queries) BeginRun(ctx context.Context, arg BeginRunParams) (pgtype.UUID, error) {
@@ -50,6 +51,7 @@ func (q *Queries) BeginRun(ctx context.Context, arg BeginRunParams) (pgtype.UUID
 		arg.RequestID,
 		arg.AfterID,
 		arg.Outside,
+		arg.ByPerson,
 	)
 	var id pgtype.UUID
 	err := row.Scan(&id)
@@ -184,6 +186,39 @@ func (q *Queries) EndTurnRuns(ctx context.Context, arg EndTurnRunsParams) error 
 	return err
 }
 
+const forgetBot = `-- name: ForgetBot :execrows
+DELETE FROM bot_run_places p
+WHERE p.bot_grn = $1::text
+   OR p.session_id IN (SELECT s.id FROM sessions s WHERE s.user_grn = $2)
+`
+
+type ForgetBotParams struct {
+	BotGrn   string
+	OwnerGrn string
+}
+
+// A session holds the runs of every bot of its user, so all of the
+// owner's are forgotten: none says which computer is put back.
+func (q *Queries) ForgetBot(ctx context.Context, arg ForgetBotParams) (int64, error) {
+	result, err := q.db.Exec(ctx, forgetBot, arg.BotGrn, arg.OwnerGrn)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const forgetInstance = `-- name: ForgetInstance :execrows
+DELETE FROM bot_run_places WHERE instance_grn = $1::text
+`
+
+func (q *Queries) ForgetInstance(ctx context.Context, instanceGrn string) (int64, error) {
+	result, err := q.db.Exec(ctx, forgetInstance, instanceGrn)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const forgetRuns = `-- name: ForgetRuns :exec
 DELETE FROM bot_runs WHERE id IN (
     SELECT o.id FROM bot_runs o WHERE o.ended_at <= now() - $1::interval
@@ -201,36 +236,6 @@ type ForgetRunsParams struct {
 func (q *Queries) ForgetRuns(ctx context.Context, arg ForgetRunsParams) error {
 	_, err := q.db.Exec(ctx, forgetRuns, arg.Kept, arg.Max)
 	return err
-}
-
-const instancesNameSince = `-- name: InstancesNameSince :many
-SELECT instance_grn::text AS instance_grn, since FROM bot_run_places
-WHERE instance_grn = ANY ($1::text[])
-`
-
-type InstancesNameSinceRow struct {
-	InstanceGrn string
-	Since       pgtype.Timestamptz
-}
-
-func (q *Queries) InstancesNameSince(ctx context.Context, instances []string) ([]InstancesNameSinceRow, error) {
-	rows, err := q.db.Query(ctx, instancesNameSince, instances)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []InstancesNameSinceRow
-	for rows.Next() {
-		var i InstancesNameSinceRow
-		if err := rows.Scan(&i.InstanceGrn, &i.Since); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const keepBot = `-- name: KeepBot :exec
@@ -277,6 +282,48 @@ func (q *Queries) LockRunsOf(ctx context.Context, arg LockRunsOfParams) error {
 	return err
 }
 
+const markRun = `-- name: MarkRun :execrows
+UPDATE bot_runs SET outside = true WHERE id = $1 AND ended_at IS NULL
+`
+
+func (q *Queries) MarkRun(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, markRun, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const nameSince = `-- name: NameSince :many
+SELECT coalesce(instance_grn, bot_grn)::text AS grn, since FROM bot_run_places
+WHERE instance_grn = ANY ($1::text[]) OR bot_grn = ANY ($1::text[])
+`
+
+type NameSinceRow struct {
+	Grn   string
+	Since pgtype.Timestamptz
+}
+
+func (q *Queries) NameSince(ctx context.Context, of []string) ([]NameSinceRow, error) {
+	rows, err := q.db.Query(ctx, nameSince, of)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NameSinceRow
+	for rows.Next() {
+		var i NameSinceRow
+		if err := rows.Scan(&i.Grn, &i.Since); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const openRuns = `-- name: OpenRuns :one
 SELECT count(*) FROM bot_runs WHERE session_id = $1::uuid AND bot_grn = $2 AND ended_at IS NULL
 `
@@ -312,6 +359,22 @@ func (q *Queries) PlaceNames(ctx context.Context, arg PlaceNamesParams) (bool, e
 	return column_1, err
 }
 
+const recordForgotten = `-- name: RecordForgotten :exec
+INSERT INTO org_changes (org_grn, kind, item) VALUES ($1, $2, $3::text)
+`
+
+type RecordForgottenParams struct {
+	OrgGrn string
+	Kind   string
+	Item   string
+}
+
+// Who asked and by which operation are the transaction's setting.
+func (q *Queries) RecordForgotten(ctx context.Context, arg RecordForgottenParams) error {
+	_, err := q.db.Exec(ctx, recordForgotten, arg.OrgGrn, arg.Kind, arg.Item)
+	return err
+}
+
 const renewRun = `-- name: RenewRun :execrows
 UPDATE bot_runs SET renewed_at = now(), outside = outside OR $1::boolean
 WHERE id = $2 AND bot_grn = $3 AND session_id = $4::uuid AND ended_at IS NULL
@@ -344,7 +407,7 @@ func (q *Queries) RenewRun(ctx context.Context, arg RenewRunParams) (int64, erro
 }
 
 const runBefore = `-- name: RunBefore :one
-SELECT r.outside, ((r.ended IS NOT DISTINCT FROM 'cut_off' OR r.ended_at IS NULL AND r.renewed_at <= now() - $1::interval)
+SELECT r.outside, r.by_person, ((r.ended IS NOT DISTINCT FROM 'cut_off' OR r.ended_at IS NULL AND r.renewed_at <= now() - $1::interval)
     AND r.stop_at IS NULL
     AND NOT EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id))::boolean AS may
 FROM bot_runs r
@@ -360,8 +423,9 @@ type RunBeforeParams struct {
 }
 
 type RunBeforeRow struct {
-	Outside bool
-	May     bool
+	Outside  bool
+	ByPerson bool
+	May      bool
 }
 
 // A run of the session, for another to go on in place of, and whether it
@@ -376,7 +440,7 @@ func (q *Queries) RunBefore(ctx context.Context, arg RunBeforeParams) (RunBefore
 		arg.SessionID,
 	)
 	var i RunBeforeRow
-	err := row.Scan(&i.Outside, &i.May)
+	err := row.Scan(&i.Outside, &i.ByPerson, &i.May)
 	return i, err
 }
 
@@ -400,7 +464,7 @@ func (q *Queries) RunHeld(ctx context.Context, arg RunHeldParams) (bool, error) 
 }
 
 const runOfRequest = `-- name: RunOfRequest :one
-SELECT id, after_id, outside FROM bot_runs
+SELECT id, after_id, outside, by_person FROM bot_runs
 WHERE session_id = $1::uuid AND bot_grn = $2 AND request_id = $3::uuid
 `
 
@@ -411,15 +475,21 @@ type RunOfRequestParams struct {
 }
 
 type RunOfRequestRow struct {
-	ID      pgtype.UUID
-	AfterID pgtype.UUID
-	Outside bool
+	ID       pgtype.UUID
+	AfterID  pgtype.UUID
+	Outside  bool
+	ByPerson bool
 }
 
 func (q *Queries) RunOfRequest(ctx context.Context, arg RunOfRequestParams) (RunOfRequestRow, error) {
 	row := q.db.QueryRow(ctx, runOfRequest, arg.SessionID, arg.BotGrn, arg.RequestID)
 	var i RunOfRequestRow
-	err := row.Scan(&i.ID, &i.AfterID, &i.Outside)
+	err := row.Scan(
+		&i.ID,
+		&i.AfterID,
+		&i.Outside,
+		&i.ByPerson,
+	)
 	return i, err
 }
 
@@ -444,7 +514,7 @@ func (q *Queries) RunStands(ctx context.Context, arg RunStandsParams) (bool, err
 }
 
 const standingRun = `-- name: StandingRun :one
-SELECT id, kind, outside, (stop_at IS NOT NULL)::boolean AS stopping FROM bot_runs
+SELECT id, kind, outside, by_person, (stop_at IS NOT NULL)::boolean AS stopping FROM bot_runs
 WHERE id = $1 AND bot_grn = $2 AND ended_at IS NULL
   AND (stop_at IS NULL OR stop_at > now() - $3::interval)
   AND (instance_grn = $4::text
@@ -464,6 +534,7 @@ type StandingRunRow struct {
 	ID       pgtype.UUID
 	Kind     string
 	Outside  bool
+	ByPerson bool
 	Stopping bool
 }
 
@@ -484,6 +555,7 @@ func (q *Queries) StandingRun(ctx context.Context, arg StandingRunParams) (Stand
 		&i.ID,
 		&i.Kind,
 		&i.Outside,
+		&i.ByPerson,
 		&i.Stopping,
 	)
 	return i, err

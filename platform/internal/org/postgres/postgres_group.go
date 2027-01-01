@@ -13,6 +13,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/naming"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/org/postgres/db"
+	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	"github.com/garamsh/garam-server/platform/internal/seal"
@@ -344,8 +345,9 @@ const teamDeleted = "The team this was written to was deleted, and nobody had an
 // answered is told.
 func (s *Store) DeleteGroup(ctx context.Context, g grn.GRN) error {
 	const op = "delete group"
+	hold := orgfencepg.Holding(grn.Org(g.Organization))
 	return s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, keys seal.Keys) error {
-		if err := hold(ctx, tx, grn.Org(g.Organization)); err != nil {
+		if err := hold(ctx, tx); err != nil {
 			return err
 		}
 		return deleteRecordingIn(ctx, tx, s.q.WithTx(tx), op, org.ErrGroupNotFound, func(q *db.Queries) (int64, error) {

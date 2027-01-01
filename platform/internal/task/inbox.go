@@ -2,7 +2,10 @@ package task
 
 import (
 	"slices"
+	"time"
 
+	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
 	rules "github.com/garamsh/garam/lib/task"
 )
 
@@ -59,4 +62,121 @@ func others(by Actor, whom ...string) []string {
 		}
 	}
 	return out
+}
+
+// ErrYourTurn refuses to put away a row whose question is still open for
+// its reader.
+var ErrYourTurn = errorx.NewWithCode(errorx.KindFailedPrecondition, "inbox.your_turn",
+	"a row with a question still open for you is not put away", nil)
+
+// Sent is the question the move m sent to somebody, nil where it sent
+// none: a move that answers or takes back names one too and sends it to
+// nobody.
+func (s State) Sent(m Moved) *Asked {
+	if m.Question == "" || m.Kind != MoveKind(rules.MoveAsk) && m.Kind != MovedAssign {
+		return nil
+	}
+	for i, q := range s.Questions {
+		if q.ID == m.Question {
+			return &s.Questions[i]
+		}
+	}
+	return nil
+}
+
+// Asks reports whether a question who is to answer is open.
+func (s State) Asks(who string) bool {
+	return slices.ContainsFunc(s.Questions, func(q Asked) bool { return q.Open() && s.Head.Answers(who, q.By) })
+}
+
+// Waits reports whether the row of the move m waits for who: a question
+// while it is open for them, and a task given, returned or answered
+// while the task is their turn (garam ADR-0475 decision 10). It is read
+// from the task as it stands.
+func (s State) Waits(who string, m Moved) bool {
+	if s.Unreadable {
+		return false
+	}
+	if q := s.Sent(m); q != nil && q.Open() && s.Head.Answers(who, q.By) {
+		return true
+	}
+	switch m.Kind {
+	case MovedAssign, MovedAnswer, MoveKind(rules.MoveReturn):
+		return s.Head.Calls(who, s.Asks(who))
+	default:
+		return false
+	}
+}
+
+// What a row of the Inbox is of.
+const (
+	OfMove    = "move"
+	OfComment = "comment"
+)
+
+// InboxRow is one thing that came to one reader, with what it is of as
+// that stands now.
+type InboxRow struct {
+	ID     string
+	At     time.Time
+	OfType string
+	OfID   string
+	Read   bool
+	Done   bool
+	// Later is until when its reader put it off.
+	Later *time.Time
+	// Move and Comment are nil where the reader may not read the task,
+	// and Comment where it was deleted.
+	Move    *Moved
+	Comment *Comment
+}
+
+// InboxGroup is rows of one task, the newest first.
+type InboxGroup struct {
+	TaskID string
+	// At is when the newest of them came.
+	At   time.Time
+	Rows []InboxRow
+	// Task is nil where the reader is not in it.
+	Task *State
+}
+
+// InboxListing is which rows of an organization are asked for.
+type InboxListing struct {
+	Who string
+	// Done asks for the rows put away in place of the others, and Unread
+	// for those not read alone.
+	Done, Unread bool
+	// Task keeps to the rows of one, which are then paged by row.
+	Task string
+	// After is the last of the page before, nil at the start: a task, or
+	// with Task a row. Max is how many of them are answered.
+	After *Place
+	Max   int
+	// PerTask is the most rows of one task a list of tasks answers.
+	PerTask int
+}
+
+// InboxPage is what was read of one organization's Inbox.
+type InboxPage struct {
+	// Groups are by the newest row first. With Task there is at most one.
+	Groups []InboxGroup
+	// Waiting are the tasks with a row that waits for the reader, neither
+	// put away nor put off, and Unread how many such rows are not read.
+	Waiting []string
+	Unread  int
+	// Members are those the rows name as having done something who are
+	// members or active bots of the organization.
+	Members []string
+}
+
+// InboxMarks are the marks to set, those left nil staying as they are.
+type InboxMarks struct {
+	Read, Done *bool
+	// PutOff sets Later, nil taking it back.
+	PutOff bool
+	Later  *time.Time
+	// Unread are the organizations whose tasks the reader may not read,
+	// whose rows say nothing of a question, this refusal included.
+	Unread []grn.GRN
 }

@@ -54,6 +54,18 @@ func publicEntry(id, body string) skill.PublicSkill {
 	}
 }
 
+// publicSkills is a list of public skills that holds items.
+func publicSkills(t *testing.T, items ...skill.PublicSkill) *skill.Catalog {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"format": 1, "items": items})
+	}))
+	t.Cleanup(server.Close)
+	catalog := skill.NewCatalog(server.URL, time.Now)
+	require.NoError(t, catalog.Read(context.Background()))
+	return catalog
+}
+
 func newPublicList(t *testing.T) *publicList {
 	t.Helper()
 	h := &publicList{coworkHTTP: newCoworkHTTP(t), at: time.Now()}

@@ -99,6 +99,7 @@ export const coworkKo: Record<keyof typeof coworkEn, string> = {
   "cowork.comment.reply": "답글 쓰기",
   "cowork.comment.send": "보내기",
   "cowork.comment.count": "댓글 {n}개",
+  "cowork.comment.countOne": "댓글 {n}개",
   "cowork.comment.all": "댓글 모두 보기",
   "cowork.comment.none": "아직 댓글이 없습니다.",
   "cowork.comment.unread": "댓글을 읽지 못했습니다.",

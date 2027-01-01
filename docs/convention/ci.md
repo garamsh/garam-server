@@ -85,27 +85,35 @@ commands behind them.
 This section states which checks a change passes before it lands, and
 which run after.
 
-- **Before the merge, run the fast checks over the parts the change
-  reaches**: lint, format, test and build. The slow ones wait for the
-  run after the merge, and the project records which those are. That run
-  before the merge is the change's record, and once it is green the
-  change merges. Lint and format are never deferred.
-- **After merges, run the whole set on the default branch, and keep
-  running it.** One run may cover several merged changes, but none is
-  put off to the end of a piece of work: a failure found that late has
-  every change since the last green run as a suspect.
-- **A failure there comes first.** Fix it, or revert what caused it,
-  before new work on the part it broke. The project names who watches
-  these runs and who repairs a failure.
+- **On a change under review, run the fast checks over the parts it
+  reaches**: lint, format, test and build. The slow ones wait, and the
+  project records which those are. That run is the change's record, and
+  once it is green the change may go on to merge. Lint and format are
+  never deferred.
+- **Run the whole set on what is about to land**, where the platform has
+  a merge queue: once for each change, on the commit that holds it and
+  everything queued before it, and merge that commit only when it
+  passes. A change to documents alone runs the checks that read
+  documents.
+- **Without a queue, run the whole set on the default branch after
+  merges, and keep running it.** One run may cover several merged
+  changes, but none is put off to the end of a piece of work: a failure
+  found that late has every change since the last green run as a
+  suspect. A commit that reaches the default branch past the queue is
+  run there the same way.
+- **A failure on the default branch comes first.** Fix it, or
+  revert what caused it, before new work on the part it broke. The
+  project names who watches these runs and who repairs a failure.
 - **Release, deploy and tag only a commit the whole set passed on.**
 - **Some changes pass every check they reach, the slow ones included,
   before they merge**: a change to a security boundary (authentication,
   authorization, cryptography, secrets, isolation), one that deletes or
   moves data, one that is hard to take back once shipped, and one
-  applied directly to a running environment.
-- **Paths or labels select automatically** what a change reaches and
-  whether it is one of those changes. A path nothing classifies gets the
-  whole set.
+  applied directly to a running environment. A queue that runs the whole
+  set holds every change to this, so nothing selects them there.
+- **Paths or labels select automatically** what a change reaches and,
+  without a queue, whether it is one of those changes. A path nothing
+  classifies gets the whole set.
 
 ## Reuse
 
@@ -233,18 +241,19 @@ target `make -C <module> suites-parts` prints, and `make image-check`
 for each image the change reaches; the suites run the images that built
 rather than building their own.
 
-Before a merge CI runs every module's gate, and the suites and image
-builds the change reaches. The slow checks run after it,
-on `dev`: the platform's `integration` and `policy-service` suites and
-every suite that runs this repository's images. The browser suites do
-not wait where a screen changed, as `tooling/ci/affected.sh` reads it
-from the paths (ADR-0469). A pull request on a path it names as
-sensitive, or carrying the `full-ci` label, runs every slow check it
-reaches before it merges.
+A pull request into `dev` runs every module's gate and nothing slower:
+the suites and the image builds are the slow checks. The `full-ci`
+label has it run those its change reaches as well, which is how to see
+them before queueing. It then goes into `dev`'s merge queue, which runs
+the whole set on the commit that will land, or for a change to `docs/`
+alone the gates that read it, and merges it when `ci-ok` passes
+(ADR-0488). The push that follows finds that pass and runs nothing; a
+push to `dev` no queue read runs the whole set.
 
-The PM, the repository's lead, watches the runs on `dev`. A failure
-there is fixed, or what caused it reverted, before new work on the part
-it broke.
+The PM, the repository's lead, watches the queue and the runs on `dev`.
+A change the queue drops is fixed on its branch and queued again. A
+failure on `dev` is fixed, or what caused it reverted, before new work
+on the part it broke.
 
 ### GitHub Actions specifics
 
@@ -257,9 +266,11 @@ it broke.
 - **Toolchain setup**: use the official setup action for the project's
   language; take its version and inputs from its own docs.
 - **Checks**: run the targets, not the commands inside them: every
-  module's `ci` on the default branch and for a path nothing classifies;
-  on a pull request, `make -C <module> ci` over every module and the
-  suites it reaches, the slow checks only where the change passes them before it merges.
+  module's `ci` and suites in the merge queue, on a promotion and by
+  hand; on a pull request `make -C <module> ci` over every module.
+- **Merge queue**: the workflow names `merge_group` among its triggers,
+  and one job of one name reports both on the pull request and on the
+  queue's commit, since the queue waits for a required check by name.
 - **Artifacts**: use the artifact action.
 - **Drafts**: a draft pull request runs no job, the gate job included,
   so it shows no failure. A skipped required check counts as passed, so

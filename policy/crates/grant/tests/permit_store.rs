@@ -13,10 +13,9 @@ use sqlx::PgPool;
 
 const PERMIT: &str = "grn:acme/iam/policy/watch-bot";
 
-fn draft<'a>(body: Body, org: &'a OrgGrn, created_by: &'a str) -> NewPolicy<'a> {
+fn draft<'a>(body: Body, created_by: &'a str) -> NewPolicy<'a> {
     NewPolicy {
         grn: PERMIT,
-        org,
         name: "watch-bot",
         body,
         created_by,
@@ -47,9 +46,21 @@ async fn a_stored_permit_allows_by_its_id_and_never_past_the_organization(pool: 
     let store = PolicyStore::new(pool);
     let org = OrgGrn::new(ACME);
 
-    store.create(draft(body, &org, OWNER.1)).await.unwrap();
+    store
+        .begin(&org)
+        .await
+        .unwrap()
+        .create(draft(body, OWNER.1))
+        .await
+        .unwrap();
     assert!(store.active(&org).await.unwrap().permits.is_empty());
-    store.activate_permit(&org, PERMIT, &right).await.unwrap();
+    store
+        .begin(&org)
+        .await
+        .unwrap()
+        .activate_permit(PERMIT, &right)
+        .await
+        .unwrap();
     assert_eq!(store.active(&org).await.unwrap().permits.len(), 1);
 
     let entities = World {
@@ -87,15 +98,22 @@ async fn a_permit_is_stored_only_for_the_org_and_writer_its_right_was_given_to(p
     let globex = OrgGrn::new(GLOBEX);
     let body = || Body::permit(&world.engine, &right, WATCH_BOT).unwrap();
 
-    let by_another_writer = store.create(draft(body(), &org, ADMIN.1)).await;
+    let by_another_writer = store
+        .begin(&org)
+        .await
+        .unwrap()
+        .create(draft(body(), ADMIN.1))
+        .await;
     assert!(
         matches!(by_another_writer, Err(Error::PermitRight)),
         "{by_another_writer:?}"
     );
     let under_another_org = store
+        .begin(&globex)
+        .await
+        .unwrap()
         .create(NewPolicy {
             grn: "grn:globex/iam/policy/watch-bot",
-            org: &globex,
             name: "watch-bot",
             body: body(),
             created_by: OWNER.1,
@@ -106,14 +124,30 @@ async fn a_permit_is_stored_only_for_the_org_and_writer_its_right_was_given_to(p
         "{under_another_org:?}"
     );
 
-    store.create(draft(body(), &org, OWNER.1)).await.unwrap();
+    store
+        .begin(&org)
+        .await
+        .unwrap()
+        .create(draft(body(), OWNER.1))
+        .await
+        .unwrap();
 
-    let appended_by_another = store.append_version(&org, PERMIT, &body(), ADMIN.1).await;
+    let appended_by_another = store
+        .begin(&org)
+        .await
+        .unwrap()
+        .append_version(PERMIT, &body(), ADMIN.1)
+        .await;
     assert!(
         matches!(appended_by_another, Err(Error::PermitRight)),
         "{appended_by_another:?}"
     );
-    let control = store.append_version(&org, PERMIT, &body(), OWNER.1).await;
+    let control = store
+        .begin(&org)
+        .await
+        .unwrap()
+        .append_version(PERMIT, &body(), OWNER.1)
+        .await;
     assert_eq!(control.unwrap(), 2);
 }
 
@@ -128,16 +162,25 @@ async fn a_permit_version_is_made_effective_only_under_a_right(pool: PgPool) {
     let held = || async { store.active(&org).await.unwrap().permits.len() };
 
     store
-        .create(draft(body(WATCH_BOT), &org, OWNER.1))
+        .begin(&org)
+        .await
+        .unwrap()
+        .create(draft(body(WATCH_BOT), OWNER.1))
         .await
         .unwrap();
-    let without = store.activate(&org, PERMIT).await;
+    let without = store.begin(&org).await.unwrap().activate(PERMIT).await;
     assert!(
         matches!(without, Err(Error::PermitNeedsRight(_))),
         "{without:?}"
     );
     assert_eq!(held().await, 0);
-    store.activate_permit(&org, PERMIT, &right).await.unwrap();
+    store
+        .begin(&org)
+        .await
+        .unwrap()
+        .activate_permit(PERMIT, &right)
+        .await
+        .unwrap();
     assert_eq!(held().await, 1);
 
     // A narrower second version, made the default: rolling back to the
@@ -145,64 +188,74 @@ async fn a_permit_version_is_made_effective_only_under_a_right(pool: PgPool) {
     let lee = r#"principal == Iam::User::"grn:acme/iam/user/lee","#;
     let narrower = body(&WATCH_BOT.replace("principal,", lee));
     store
-        .append_version(&org, PERMIT, &narrower, OWNER.1)
+        .begin(&org)
+        .await
+        .unwrap()
+        .append_version(PERMIT, &narrower, OWNER.1)
         .await
         .unwrap();
     store
-        .roll_back_permit(&org, PERMIT, 2, &right)
+        .begin(&org)
+        .await
+        .unwrap()
+        .roll_back_permit(PERMIT, 2, &right)
         .await
         .unwrap();
-    let widened = store.roll_back(&org, PERMIT, 1).await;
+    let widened = store.begin(&org).await.unwrap().roll_back(PERMIT, 1).await;
     assert!(
         matches!(widened, Err(Error::PermitNeedsRight(_))),
         "{widened:?}"
     );
     store
-        .roll_back_permit(&org, PERMIT, 1, &right)
+        .begin(&org)
         .await
-        .unwrap();
-
-    // Activation pinned to a default that has moved is refused, under
-    // the right as without it.
-    let stale = store.activate_permit_pinned(&org, PERMIT, 2, &right).await;
-    assert!(
-        matches!(stale, Err(Error::DefaultMoved { expected: 2, .. })),
-        "{stale:?}"
-    );
-    store
-        .activate_permit_pinned(&org, PERMIT, 1, &right)
+        .unwrap()
+        .roll_back_permit(PERMIT, 1, &right)
         .await
         .unwrap();
 
     // A missing version is still a missing version.
-    let missing = store.roll_back(&org, PERMIT, 9).await;
+    let missing = store.begin(&org).await.unwrap().roll_back(PERMIT, 9).await;
     assert!(
         matches!(missing, Err(Error::NoSuchVersion { .. })),
         "{missing:?}"
     );
 
     // Deleting only narrows, so it asks for nothing.
-    store.delete(&org, PERMIT).await.unwrap();
+    store
+        .begin(&org)
+        .await
+        .unwrap()
+        .delete(PERMIT)
+        .await
+        .unwrap();
 }
 
-/// `check_org` runs before the store reaches Postgres, so a pool that
-/// connects to nothing shows it: were the check absent, the call would
-/// fail on the connection and not with `Error::PermitRight`.
-#[tokio::test]
-async fn a_right_made_on_one_organization_is_refused_by_anothers_permit_calls() {
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn a_right_made_on_one_organization_is_refused_by_anothers_permit_calls(pool: PgPool) {
     let world = World::new();
     let right = world.owner_right().await;
-    let pool = PgPool::connect_lazy("postgres://nobody@127.0.0.1:1/none").unwrap();
     let store = PolicyStore::new(pool);
     let globex = OrgGrn::new(GLOBEX);
     let policy = "grn:globex/iam/policy/watch-bot";
 
-    let rolled_back = store.roll_back_permit(&globex, policy, 1, &right).await;
+    let rolled_back = store
+        .begin(&globex)
+        .await
+        .unwrap()
+        .roll_back_permit(policy, 1, &right)
+        .await;
     assert!(
         matches!(rolled_back, Err(Error::PermitRight)),
         "{rolled_back:?}"
     );
-    let activated = store.activate_permit(&globex, policy, &right).await;
+    let activated = store
+        .begin(&globex)
+        .await
+        .unwrap()
+        .activate_permit(policy, &right)
+        .await;
     assert!(
         matches!(activated, Err(Error::PermitRight)),
         "{activated:?}"

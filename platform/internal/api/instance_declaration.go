@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/agentemail"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/org"
@@ -18,12 +19,19 @@ import (
 // where declare is set (iam:bot.place, ADR-0192 decision 10) of an
 // instance whose installation hosts bots, and the declarations.
 func (s *Server) declarationCall(r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug, instanceSlug apigen.InstanceSlug, declare bool) (grn.GRN, bot.DeclarationStore, error) {
-	stores, i, _, err := s.instanceInstallationCall(r, orgSlug, installationSlug, instanceSlug, org.ActionInstanceRead)
+	by := s.reader
+	if declare {
+		by = s.manager
+	}
+	stores, i, _, err := s.instanceInstallationCall(r, by, orgSlug, installationSlug, instanceSlug, org.ActionInstanceRead)
 	if err != nil {
 		return grn.GRN{}, nil, err
 	}
 	if declare {
 		u, err := s.currentUser(r)
+		if err == nil {
+			err = s.restsOn(r, i.GRN)
+		}
 		if err != nil {
 			return grn.GRN{}, nil, err
 		}
@@ -201,10 +209,14 @@ func (s *Server) GetInstanceDeclaration(w http.ResponseWriter, r *http.Request, 
 }
 
 // DeleteInstanceDeclaration tombstones a declaration, which has the
-// connector delete its object. No route gives a bot an email yet, so
-// there is none to delete with it.
-func (s *Server) DeleteInstanceDeclaration(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug, instanceSlug apigen.InstanceSlug, id apigen.DeclarationID, _ apigen.DeleteInstanceDeclarationParams) {
+// connector delete its object.
+func (s *Server) DeleteInstanceDeclaration(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug, instanceSlug apigen.InstanceSlug, id apigen.DeclarationID, params apigen.DeleteInstanceDeclarationParams) {
 	g, declarations, err := s.declarationCall(r, orgSlug, installationSlug, instanceSlug, true)
+	if err == nil && params.DeleteEmail != nil && *params.DeleteEmail {
+		// Deleting the bot and keeping the email it was asked to delete
+		// would be the worse answer.
+		err = agentemail.ErrKeepsEmail
+	}
 	if err != nil {
 		writeError(w, err)
 		return

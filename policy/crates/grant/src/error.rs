@@ -60,14 +60,6 @@ pub enum Error {
     /// A policy keeps the kind its first version has.
     #[error("policy {0} holds another kind of body")]
     KindChange(String),
-    /// The default version is not the one the caller checked.
-    #[error("policy {policy} no longer defaults to version {expected}")]
-    DefaultMoved {
-        /// The policy.
-        policy: String,
-        /// The version the caller checked.
-        expected: i32,
-    },
     /// The policy holds no such version.
     #[error("policy {policy} holds no version {version}")]
     NoSuchVersion {
@@ -88,6 +80,9 @@ pub enum Error {
     /// The store failed.
     #[error("the policy store failed")]
     Store(#[source] sqlx::Error),
+    /// The organization's lock could not be taken.
+    #[error("the organization could not be locked")]
+    Lock(#[source] entity::Error),
     /// The write could not be recorded, so it was not made.
     #[error("the write could not be recorded")]
     Record(#[source] audit::Error),

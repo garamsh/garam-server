@@ -14,6 +14,8 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/botrun"
+	"github.com/garamsh/garam-server/platform/internal/connection"
+	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -31,6 +33,19 @@ type heldRuns struct {
 	renewed  []bool
 	ended    []botrun.Ending
 	sessions []string
+	marked   []string
+	// forgot is what was asked to be forgotten, each with whose it is.
+	forgot [][]grn.GRN
+}
+
+func (r *heldRuns) ForgetInstance(_ context.Context, org, instance grn.GRN) error {
+	r.forgot = append(r.forgot, []grn.GRN{org, instance})
+	return r.err
+}
+
+func (r *heldRuns) ForgetBot(_ context.Context, org, bot, owner grn.GRN) error {
+	r.forgot = append(r.forgot, []grn.GRN{org, bot, owner})
+	return r.err
 }
 
 func (r *heldRuns) Begun(_ context.Context, bot grn.GRN) (bool, error) {
@@ -49,6 +64,11 @@ func (r *heldRuns) Begin(_ context.Context, b botrun.Beginning) (botrun.Standing
 func (r *heldRuns) Renew(_ context.Context, _ string, _ grn.GRN, session string, outside bool) (botrun.Standing, error) {
 	r.renewed, r.sessions = append(r.renewed, outside), append(r.sessions, session)
 	return r.run, r.err
+}
+
+func (r *heldRuns) Mark(_ context.Context, id string) error {
+	r.marked = append(r.marked, id)
+	return r.err
 }
 
 func (r *heldRuns) End(_ context.Context, _ string, _ grn.GRN, session string, how botrun.Ending) error {
@@ -119,21 +139,29 @@ func TestBeginBotRun_IsTheOwnersOwn(t *testing.T) {
 	assert.Equal(t, after, runs.began[1].After)
 	assert.True(t, runs.began[1].Outside)
 
+	require.Equal(t, http.StatusOK, f.do(t, "POST", path, `{"id":"`+id+`","owner":true,"byPerson":true}`, f.member).Code)
+	assert.True(t, runs.began[2].ByPerson)
+	require.Equal(t, http.StatusOK, f.do(t, "POST", path, `{"id":"`+id+`","owner":true,"byPerson":false}`, f.member).Code)
+	assert.False(t, runs.began[3].ByPerson)
+
 	for _, cookie := range []*http.Cookie{f.admin, f.reader} {
 		assert.Equal(t, http.StatusNotFound, f.do(t, "POST", path, `{"id":"`+id+`","owner":true}`, cookie).Code)
 	}
 	for body, want := range map[string]int{
-		`{"id":"` + id + `"}`:                                      http.StatusBadRequest,
-		`{"id":"` + id + `","owner":false}`:                        http.StatusBadRequest,
-		`{"owner":true}`:                                           http.StatusBadRequest,
-		`{"id":"` + id + `","owner":true,"after":"` + after + `"}`: http.StatusBadRequest,
-		`{"id":"` + id + `","owner":true,"rows":["a"]}`:            http.StatusBadRequest,
-		`{"id":"` + id + `","rows":[]}`:                            http.StatusBadRequest,
-		`{"id":"` + id + `","rows":["a"]}`:                         http.StatusNotFound,
+		`{"id":"` + id + `"}`:                                          http.StatusBadRequest,
+		`{"id":"` + id + `","owner":false}`:                            http.StatusBadRequest,
+		`{"owner":true}`:                                               http.StatusBadRequest,
+		`{"id":"` + id + `","owner":true,"after":"` + after + `"}`:     http.StatusBadRequest,
+		`{"id":"` + id + `","owner":true,"rows":["a"]}`:                http.StatusBadRequest,
+		`{"id":"` + id + `","rows":[]}`:                                http.StatusBadRequest,
+		`{"id":"` + id + `","after":"` + after + `","byPerson":true}`:  http.StatusBadRequest,
+		`{"id":"` + id + `","after":"` + after + `","byPerson":false}`: http.StatusBadRequest,
+		`{"id":"` + id + `","rows":["a"],"byPerson":true}`:             http.StatusBadRequest,
+		`{"id":"` + id + `","rows":["a"]}`:                             http.StatusNotFound,
 	} {
 		assert.Equal(t, want, f.do(t, "POST", path, body, f.member).Code, body)
 	}
-	assert.Len(t, runs.began, 2, "nothing refused began one")
+	assert.Len(t, runs.began, 4, "nothing refused began one")
 
 	runs.err = botrun.ErrState
 	rec = f.do(t, "POST", path, `{"id":"`+id+`","owner":true}`, f.member)
@@ -199,17 +227,18 @@ func TestEndBotRun_TakesTheEndsOfTheContractAlone(t *testing.T) {
 	assert.Equal(t, want, runs.ended)
 }
 
-// TestRegistration_TheCredentialKeepsFourRoutesOnceTheOwnerBeganARun holds
+// TestRegistration_TheCredentialKeepsFiveRoutesOnceTheOwnerBeganARun holds
 // ADR-0475 decision 3 for the bot's own credential, which names no run:
 // it opens what it opened for a desktop that never began one, and from
 // the first run on, for its own bot, what a hub asks while the bot is at
-// no work. It is refused with the reason at every other route, and where
+// no work and for its gateway. It is refused with the reason at every other route, and where
 // the runs cannot be read.
-func TestRegistration_TheCredentialKeepsFourRoutesOnceTheOwnerBeganARun(t *testing.T) {
+func TestRegistration_TheCredentialKeepsFiveRoutesOnceTheOwnerBeganARun(t *testing.T) {
 	f := newRegistrationFixture(t)
 	f.server.WithPresence(&memoryPresence{})
 	runs := &heldRuns{begun: map[string]bool{}}
 	f.server.WithBotRuns(runs)
+	f.server.WithConnections(connection.NewService(newMemConnections(), connection.Config{}))
 	bot, token := f.activeBot(t)
 	const noRun = "bot.no_run"
 	ask := func(call [3]string) *httptest.ResponseRecorder {
@@ -220,10 +249,10 @@ func TestRegistration_TheCredentialKeepsFourRoutesOnceTheOwnerBeganARun(t *testi
 		{"POST", "/mail/any/taking", ""},
 		{"PUT", "/presence", `{"status":"online"}`},
 		{"POST", "/access", `{"actor":"owner","target":"mailbox","openedAt":"` + time.Now().UTC().Format(time.RFC3339) + `"}`},
+		{"POST", "/connections/token", `{"connection":"none"}`},
 	}
 	others := [][3]string{
 		{"POST", "/mail/any/reply", `{"body":"x"}`},
-		{"POST", "/connections/token", `{"connection":"github"}`},
 	}
 	for _, call := range append(between, others...) {
 		assert.NotContains(t, ask(call).Body.String(), noRun, "%v before the first run", call)
@@ -251,4 +280,86 @@ func TestRegistration_TheCredentialKeepsFourRoutesOnceTheOwnerBeganARun(t *testi
 	for _, call := range append(between, others...) {
 		assert.Equal(t, http.StatusServiceUnavailable, ask(call).Code, "%v of a server that reads no runs", call)
 	}
+}
+
+// TestForgetRegisteredBotRuns_IsTheOwnersOwn holds that the owner of a
+// bot alone has it be answered as before its first run, and that neither
+// the bot nor what asks in its name does.
+func TestForgetRegisteredBotRuns_IsTheOwnersOwn(t *testing.T) {
+	f, runs, bot := runFixture(t)
+	path := f.botPath(bot, "/bot-runs")
+	g, err := grn.Parse(bot.Grn)
+	require.NoError(t, err)
+
+	for _, cookie := range []*http.Cookie{f.admin, f.reader} {
+		assert.Equal(t, http.StatusNotFound, f.do(t, "DELETE", path, "", cookie).Code)
+	}
+	assert.Equal(t, http.StatusNotFound, f.do(t, "DELETE", f.path("/registered-bots/none/bot-runs"), "", f.member).Code)
+	_, credential := f.activeBotCredential(t, bot)
+	assert.Equal(t, http.StatusUnauthorized, f.bearerDo(t, "DELETE", path, "", credential).Code)
+	assert.Empty(t, runs.forgot)
+
+	rec := f.do(t, "DELETE", path, "", f.member)
+	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+	assert.Equal(t, [][]grn.GRN{{orgGRNOf(f.slug), g, userGRNOf("member-sub")}}, runs.forgot)
+
+	runs.err = errorx.New(errorx.KindUnavailable, "the store is down")
+	assert.Equal(t, http.StatusServiceUnavailable, f.do(t, "DELETE", path, "", f.member).Code)
+	f.server.WithBotRuns(nil)
+	assert.Equal(t, http.StatusServiceUnavailable, f.do(t, "DELETE", path, "", f.member).Code)
+}
+
+// TestForgetInstanceBotRuns_TakesAPersonsSession holds that it is asked
+// by who may change the instance.
+func TestForgetInstanceBotRuns_TakesAPersonsSession(t *testing.T) {
+	f := newFixture(t)
+	owner, bob := f.sessionCookieFor(t, "owner-sub", "Owner"), f.sessionCookieFor(t, "bob-sub", "Bob")
+	slug := createOrg(t, f, owner, "acme")
+	require.NoError(t, f.orgs.AddMember(testCtx(t), org.NewMembership(orgGRNOf(slug), userGRNOf("bob-sub"), org.RoleMember)))
+	f.permit(
+		permission{userGRNOf("owner-sub"), org.ActionInstallationCreate},
+		permission{userGRNOf("owner-sub"), org.ActionInstanceRegister},
+		permission{userGRNOf("owner-sub"), org.ActionInstanceUpdate},
+		permission{userGRNOf("bob-sub"), org.ActionInstanceRead},
+	)
+	installConnector(t, f, slug, owner)
+	rec := f.do(t, "POST", connectorPath(slug)+"/instances", `{"name":"prod","kind":"cluster"}`, owner)
+	require.Equal(t, http.StatusCreated, rec.Code)
+	created := decodeBody[apigen.CreatedInstance](t, rec).Instance
+	path := connectorPath(slug) + "/instances/" + created.Grn[len(created.Grn)-16:] + "/bot-runs"
+	instance, err := grn.Parse(created.Grn)
+	require.NoError(t, err)
+
+	runs := &heldRuns{}
+	f.server.WithBotRuns(runs)
+	assert.Equal(t, http.StatusForbidden, f.do(t, "DELETE", path, "", bob).Code)
+	assert.Equal(t, http.StatusUnauthorized, f.do(t, "DELETE", path, "").Code)
+	assert.Empty(t, runs.forgot)
+	require.Equal(t, http.StatusNoContent, f.do(t, "DELETE", path, "", owner).Code)
+	assert.Equal(t, [][]grn.GRN{{orgGRNOf(slug), instance}}, runs.forgot)
+
+	f.server.WithBotRuns(nil)
+	assert.Equal(t, http.StatusServiceUnavailable, f.do(t, "DELETE", path, "", owner).Code)
+}
+
+// TestRegisteredBot_SaysSinceWhenItsRunsAreBegun in every answer that
+// holds it.
+func TestRegisteredBot_SaysSinceWhenItsRunsAreBegun(t *testing.T) {
+	f, runs, bot := runFixture(t)
+	read := func() []*time.Time {
+		var said []*time.Time
+		for _, b := range decodeBody[apigen.RegisteredBotList](t, f.do(t, "GET", f.path("/registered-bots"), "", f.admin)).Bots {
+			said = append(said, b.NamesRunsSince)
+		}
+		return append(said, decodeBody[apigen.RegisteredBot](t, f.do(t, "GET", f.botPath(bot, ""), "", f.admin)).NamesRunsSince)
+	}
+	assert.Equal(t, []*time.Time{nil, nil}, read())
+	g, err := grn.Parse(bot.Grn)
+	require.NoError(t, err)
+	since := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	runs.since = map[grn.GRN]time.Time{g: since}
+	assert.Equal(t, []*time.Time{&since, &since}, read())
+	runs.fault = errorx.New(errorx.KindUnavailable, "the store is down")
+	assert.Equal(t, http.StatusServiceUnavailable, f.do(t, "GET", f.botPath(bot, ""), "", f.admin).Code)
+	assert.Equal(t, http.StatusServiceUnavailable, f.do(t, "GET", f.path("/registered-bots"), "", f.admin).Code)
 }

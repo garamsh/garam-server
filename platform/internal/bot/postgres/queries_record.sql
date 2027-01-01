@@ -416,3 +416,28 @@ WHERE id = $1;
 SELECT * FROM bot_enrollment_approvals
 WHERE operation_ref = $1 AND replaced_bot_grn IS NOT NULL AND admitted_at IS NOT NULL;
 
+
+-- What an organization's own file has of these tables, a page at a time:
+-- each row as the JSON it is there. Programs read these names
+-- (orgexport.FormatVersion).
+-- name: ExportBots :many
+SELECT b.grn AS key, json_strip_nulls(json_build_object('id', b.grn, 'name', b.name, 'provisioningState', b.provisioning_state,
+    'runtimeState', b.runtime_state, 'contactPublic', b.contact_public, 'createdAt', b.created_at, 'updatedAt', b.updated_at)) AS value
+FROM bots b
+WHERE b.org_grn = @org_grn AND b.grn > @after::text
+ORDER BY b.grn LIMIT @most;
+
+-- name: ExportLooks :many
+SELECT l.grn AS key, json_build_object('id', l.grn, 'look', l.look) AS value
+FROM bot_looks l
+WHERE l.org_grn = @org_grn AND l.grn > @after::text
+ORDER BY l.grn LIMIT @most;
+
+-- An object is written as it was declared, what is null in it too.
+-- name: ExportDeclarations :many
+SELECT d.id AS key, json_build_object('id', d.id, 'cluster', d.instance_grn, 'kind', d.kind, 'namespace', d.namespace,
+    'name', d.name, 'generation', d.generation, 'deleted', d.tombstoned, 'createdAt', d.created_at, 'updatedAt', d.updated_at,
+    'object', d.object) AS value
+FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
+WHERE i.org_grn = @org_grn::text AND d.id > @after::text
+ORDER BY d.id LIMIT @most;

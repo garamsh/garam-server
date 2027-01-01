@@ -32,6 +32,12 @@ const relayed = "relayed to the policy service, which stores it in the call"
 // below until its author has read what its write raises in the outbox
 // (ADR-0165 item 1) and said whether it waits.
 var feedClassification = map[string]string{
+	"connectEmailDomain":      "writes email_domains, which no trigger watches",
+	"removeEmailDomain":       "writes email_domains and email_addresses, which no trigger watches",
+	"checkEmailDomain":        "writes email_domains, which no trigger watches",
+	"setBotEmail":             "writes the email tables and bot_answerers, which no trigger watches",
+	"nameBotEmailResponsible": "writes bot_answerers, which no trigger watches",
+	"takeKeptSecret":          "writes kept_secrets, which no trigger watches (ADR-0473)",
 	// The seats (ADR-0393). An application, a request and changed terms
 	// raise nothing until a bot is in the seat.
 	"beginMyRemoteList":          "writes the remote_* tables, which no trigger watches (ADR-0447)",
@@ -213,6 +219,8 @@ var feedClassification = map[string]string{
 	"deferCoworkTask":                  "writes the cowork tables, which no trigger watches (ADR-0381)",
 	"resumeCoworkTask":                 "writes the cowork tables, which no trigger watches (ADR-0381)",
 	"createTask":                       "writes the task tables, which no trigger watches (ADR-0467)",
+	"markMyInbox":                      "writes the Inbox rows, which no trigger watches (ADR-0467)",
+	"markBotInbox":                     "writes the Inbox rows, which no trigger watches (ADR-0467)",
 	"changeTask":                       "writes the task tables, which no trigger watches (ADR-0467)",
 	"deleteTask":                       "writes the task tables, which no trigger watches (ADR-0467)",
 	"moveTask":                         "writes the task tables, which no trigger watches (ADR-0467)",
@@ -247,6 +255,9 @@ var feedClassification = map[string]string{
 	"changeProduct":                    "writes the product tables, which no trigger watches (ADR-0266)",
 	"changeProductItem":                "writes the product tables, which no trigger watches (ADR-0266)",
 	"changeProductProcess":             "writes the product tables, which no trigger watches (ADR-0266)",
+	"prepareOrgExport":                 "writes org_exports, inbox_rows and org_changes, which feed nothing (ADR-0479)",
+	"cancelOrgExport":                  "writes org_exports and org_changes, which feed nothing (ADR-0479)",
+	"deleteOrgExport":                  "writes org_exports and org_changes, which feed nothing (ADR-0479)",
 	"createProduct":                    "writes the product tables, which no trigger watches (ADR-0266)",
 	"finishProductItem":                "writes the product tables, which no trigger watches (ADR-0266)",
 	"handOnProductItem":                "writes the product tables, which no trigger watches (ADR-0266)",
@@ -274,6 +285,8 @@ var feedClassification = map[string]string{
 	"beginBotRun":                      "writes bot_runs, which no trigger watches (ADR-0475)",
 	"renewBotRun":                      "writes bot_runs, which no trigger watches (ADR-0475)",
 	"endBotRun":                        "writes bot_runs, which no trigger watches (ADR-0475)",
+	"forgetInstanceBotRuns":            "deletes from bot_run_places, which no trigger watches (ADR-0475)",
+	"forgetRegisteredBotRuns":          "deletes from bot_run_places, which no trigger watches (ADR-0475)",
 	"reportRegisteredBotPresence":      "writes presence_states, which no trigger watches (ADR-0279)",
 	"recordRegisteredBotAccess":        "writes registered_bot_access_traces, which no trigger watches (ADR-0255)",
 	"checkPermissions":                 "reads", "checkBotPermissions": "reads", "checkCoworkBotRead": "reads", "renameBot": "writes bots.name, which no trigger watches",

@@ -213,6 +213,10 @@ func (s *Server) listChats(w http.ResponseWriter, r *http.Request, who chatSelf,
 		writeError(w, err)
 		return
 	}
+	if page.Conversations, err = asGiven(s, r, page.Conversations, unkept); err != nil {
+		writeError(w, err)
+		return
+	}
 	out := apigen.ChatList{
 		Conversations: make([]apigen.Conversation, 0, len(page.Conversations)), Unread: page.Unread, NextPageToken: page.Next,
 	}
@@ -347,6 +351,10 @@ func (s *Server) listChatMessages(w http.ResponseWriter, r *http.Request, who ch
 	}
 	page, err := s.chats.Messages(r.Context(), who.org, who.me, with, isGroup, p)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if page.Messages, err = asGiven(s, r, page.Messages, unkept); err != nil {
 		writeError(w, err)
 		return
 	}

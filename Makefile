@@ -65,7 +65,7 @@ db-up db-down stack-delete backend-up:
 # tagged IMAGE_TAG or HEAD's first twelve hex digits (ADR-0071,
 # ADR-0134); the file refuses any other tag, and nothing is pushed.
 # IMAGE_ONLY names the one repository to build for, and
-# IMAGE_BUILD_CACHE, gha or gha-write, the layer cache a CI run holds.
+# IMAGE_BUILD_CACHE, read or write, the layer cache a CI run holds.
 #
 # A revision label names HEAD, so a tree that differs from HEAD, or a
 # status that fails to say, is refused before anything is built.

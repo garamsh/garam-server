@@ -128,9 +128,10 @@ A deployment owes two things the chart cannot render. **At least two
 schedulable Nodes**, or `replicas: 1` on each workload: with fewer, the
 second pod of a workload stays Pending under `DoNotSchedule`. And a
 **database `max_connections` that fits two of each workload**: the pool
-is at the pgx default (ADR-0178 item 7), each of `serve api`, `serve
-machine` and the policy service holds its own pool against each of its
-replicas, and the figure is the deployment's, not measured here.
+of `serve api` and `serve machine` is at the pgx default (ADR-0178 item
+7), the policy service's is 16 connections, each holds its own pool
+against each of its replicas, and the figure is the deployment's, not
+measured here.
 
 ## Choosing a release name
 
@@ -664,6 +665,21 @@ key-encryption key nor the registry credentials' key; without the
 Secret no app connection is offered (ADR 0342). The machine listener
 copies the same files, since a cluster's connector asks it for a
 connection's access token (garam ADR-0344).
+A provider of that file names either `hosts`, where a gateway sends its
+token, or `mcpServer` (`url`, and `resource` where the service asks for
+one), a server garam calls itself, whose token no gateway is given
+(ADR-0477). One with `mcpServer` names its `issuer`, and may name in
+`accountField` the dotted path of the token endpoint's answer that says
+which account was connected. Entries of one service name each other in
+`sameServiceAs`. A provider that changes between `hosts` and
+`mcpServer`, or whose service changes its address, is given a new `id`
+and connected again. Both processes refuse to start on a change of form
+while a connection of the id is there, but a change of address they do
+not see, and a replica still on the older file cannot. The tokens kept
+would go to the new address.
+`api.connections.callsPerMinute` bounds one bot's calls of one such
+connection that one server process takes, 120 where empty; the bound
+over the deployment is that times its replicas.
 The SMTP password Secret, named by `api.mail.password.secretName`,
 holds the mail service's SMTP password under
 `api.mail.password.secretKey`, produced by whoever holds the mail
@@ -679,7 +695,9 @@ what comes before turning it on is in
 `docs/architecture/deployment-needs.md` §Turning on sign-up with an
 address. `api.accountDeletion` lets a person ask for their account to be
 deleted (garam ADR-0420), in the api and the console, and is off until
-the privacy policy is published. `api.remoteDevices` serves the routes of
+the privacy policy is published. `api.orgExports` lets an owner prepare
+and download the company's data (ADR-0479), and is off until what its
+page says is built. `api.remoteDevices` serves the routes of
 a person's remote devices, which do not exist while it is off, as it is by
 default. Given a list of account GRNs in place of `true`, it serves them to
 those accounts alone, and to any other they do not exist; an empty list is

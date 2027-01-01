@@ -1,10 +1,13 @@
 package postgres
 
 import (
+	"github.com/garamsh/garam-server/platform/internal/agentemail"
 	"github.com/garamsh/garam-server/platform/internal/botwork"
 	"github.com/garamsh/garam-server/platform/internal/chat"
+	"github.com/garamsh/garam-server/platform/internal/keptsecret"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
+	"github.com/garamsh/garam-server/platform/internal/orgexport"
 	"github.com/garamsh/garam-server/platform/internal/photo"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/skill"
@@ -71,6 +74,24 @@ func baseTables() []Table {
 			Match:   "t.id = replace($1::uuid::text, '-', '')",
 			Columns: []Column{{"photo_key", photo.ColumnKey, AsGiven}}, Scope: &seal.Photos, Unnamed: true,
 		},
+		// The answers kept for a person to take (ADR-0473), which were
+		// never in plaintext.
+		{
+			Name: "kept_secrets", From: "kept_secrets t", Lock: "t", Stays: true,
+			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0",
+			// An answer is bound to what of the row says who takes it,
+			// as what and until when.
+			Row:     "concat_ws(' ', t.id, t.operation, t.for_grn, t.of_grn, (extract(epoch FROM t.expires_at) * 1000000)::bigint)",
+			Columns: []Column{{"answer", keptsecret.ColumnAnswer, AsGiven}}, Scope: &seal.KeptSecrets,
+			NeverPlain: true,
+		},
+		// The key of a company's data as one file. One that ended has
+		// none.
+		{
+			Name: "org_exports", From: "org_exports t", Lock: "t", Stays: true, NeverPlain: true,
+			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0", Row: "t.org_grn || ' ' || t.id",
+			Columns: []Column{{"file_key", orgexport.ColumnKey, AsGiven}}, Scope: &seal.Exports,
+		},
 		// An organization's tasks, which were never in plaintext.
 		{
 			Name: "tasks", From: "tasks t", Lock: "t", Stays: true,
@@ -85,6 +106,18 @@ func baseTables() []Table {
 		ofTask("task_questions", "id", task.ColumnQuestion),
 		ofTask("task_answers", "question_id", task.ColumnAnswer),
 		ofTask("task_comments", "id", task.ColumnComment),
+		// The addresses of bots' email and the value an organization's
+		// digests are keyed by, which were never in plaintext.
+		{
+			Name: "email_addresses", From: "email_addresses t", Lock: "t", Stays: true, NeverPlain: true,
+			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0", Row: "t.org_grn",
+			Columns: []Column{{"name_sealed", agentemail.ColumnAddress, AsGiven}}, Scope: &seal.Emails,
+		},
+		{
+			Name: "email_org_states", From: "email_org_states t", Lock: "t", Stays: true, NeverPlain: true,
+			Owner: "t.org_grn", Page: "t.org_grn", Key: "t.org_grn", TextKey: true, Sub: "0", Row: "t.org_grn",
+			Columns: []Column{{"digest_key_sealed", agentemail.ColumnDigestKey, AsGiven}}, Scope: &seal.Emails,
+		},
 		ofMessages("org_messages", "t.sender_grn || ' ' || t.recipient_grn", Col("body", chat.ColumnMessage, AsText)),
 		ofMessages("org_chat_settings", "''", Col("name", chat.ColumnChatName, AsText)),
 		ofMail("registered_bot_mail", "bot_grn"),

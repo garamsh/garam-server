@@ -16,8 +16,23 @@ afterEach(() => {
 });
 
 describe("the profile's photo", () => {
-  it("offers nothing where the deployment takes no photo", () => {
-    expect(port(false, "/v1/photos/a")).toBeUndefined();
+  it("offers nothing where the deployment takes no photo and there is none", () => {
+    expect(port(false)).toBeUndefined();
+  });
+
+  it("is taken away alone where the deployment takes no photo", async () => {
+    const fetched = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetched);
+
+    const photo = port(false, "/v1/photos/a");
+    await photo?.remove();
+
+    expect(photo?.save).toBeUndefined();
+    expect(photo?.url).toBe("/api/v1/photos/a");
+    expect(fetched).toHaveBeenCalledWith("/api/v1/me/photo", {
+      method: "DELETE",
+    });
+    expect(refresh).toHaveBeenCalled();
   });
 
   it("is read through the console's own origin", () => {
@@ -30,7 +45,7 @@ describe("the profile's photo", () => {
     vi.stubGlobal("fetch", fetched);
     const square = new Blob(["x"], { type: "image/jpeg" });
 
-    await port(true)?.save(square);
+    await port(true)?.save?.(square);
 
     expect(fetched).toHaveBeenCalledWith("/api/v1/me/photo", {
       method: "PUT",

@@ -970,32 +970,6 @@ func (q *Queries) LockInstallation(ctx context.Context, grn string) (int64, erro
 	return result.RowsAffected(), nil
 }
 
-const lockInstancePages = `-- name: LockInstancePages :exec
-SELECT pg_advisory_xact_lock(hashtextextended(o.org_grn, 0)) FROM (
-    SELECT i.org_grn FROM instances i WHERE i.grn = $1::text AND i.org_grn IS NOT NULL
-    UNION SELECT n.org_grn FROM installations n WHERE n.grn = $1::text AND n.org_grn IS NOT NULL
-) o
-`
-
-// LockPages in internal/org for the organization of an instance or an
-// installation: what is shared with the bots declared on an instance
-// goes with it, under this lock.
-func (q *Queries) LockInstancePages(ctx context.Context, grn string) error {
-	_, err := q.db.Exec(ctx, lockInstancePages, grn)
-	return err
-}
-
-const lockOrgInstances = `-- name: LockOrgInstances :exec
-SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
-`
-
-// The bot domain's LockOrgPages, taken before a row of the
-// organization's instances is written or held.
-func (q *Queries) LockOrgInstances(ctx context.Context, orgGrn string) error {
-	_, err := q.db.Exec(ctx, lockOrgInstances, orgGrn)
-	return err
-}
-
 const recordInstallationEnding = `-- name: RecordInstallationEnding :exec
 INSERT INTO installation_endings (org_grn, kind, with_owner, app_name, owner_grn, owner_name, bots_left)
 SELECT n.org_grn, $1, $2, a.name, o.grn, o.name,
@@ -1041,6 +1015,26 @@ func (q *Queries) RecordInstanceToken(ctx context.Context, arg RecordInstanceTok
 		arg.ExpiresAt,
 	)
 	return err
+}
+
+const registrationTokenLive = `-- name: RegistrationTokenLive :one
+SELECT EXISTS (
+    SELECT 1 FROM instance_registration_tokens
+    WHERE instance_grn = $1 AND token_hash = $2
+      AND expires_at > now()
+)
+`
+
+type RegistrationTokenLiveParams struct {
+	InstanceGrn string
+	TokenHash   string
+}
+
+func (q *Queries) RegistrationTokenLive(ctx context.Context, arg RegistrationTokenLiveParams) (bool, error) {
+	row := q.db.QueryRow(ctx, registrationTokenLive, arg.InstanceGrn, arg.TokenHash)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const resolveInstanceToken = `-- name: ResolveInstanceToken :one

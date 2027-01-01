@@ -684,12 +684,15 @@ func TestMigrationOrgSkills_GoesDownKeepingThePages(t *testing.T) {
 
 	require.NoError(t, m.Migrate(orgSkillsTablesMigration))
 	require.NoError(t, m.Steps(-1), "down")
-	page, err := store.Node(ctx, acme, made.ID)
-	require.NoError(t, err)
-	assert.Equal(t, "Refunds", page.Title)
+	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM cowork_nodes WHERE id = $1 AND title_sealed IS NOT NULL`, made.ID))
 
 	require.NoError(t, m.Steps(1), "and up again")
 	assert.Zero(t, countRows(t, p, `SELECT count(*) FROM org_skills`))
+	// The store reads the schema of its own release.
+	require.NoError(t, m.Up())
+	page, err := store.Node(ctx, acme, made.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "Refunds", page.Title)
 }
 
 // An organization goes with its skills and the keys they are sealed

@@ -283,12 +283,20 @@ func ApplyEdits(e Engine, s LiveState, others []WritingMark, edits []PageEdit) (
 	return out, nil
 }
 
+// PageBlocks are the blocks of a page as they stood at one moment.
+type PageBlocks struct {
+	Version int
+	Blocks  []Block
+	// Outside is whether outside words are in the page.
+	Outside bool
+}
+
 // EditStore keeps the edits of pages by their blocks. reach is the home
 // page of the bot whose memory a call is on, which it does not leave,
 // and "" for the organization's pages, which the memory is none of.
 type EditStore interface {
 	// Blocks answers a page's blocks and the version they stand at.
-	Blocks(ctx context.Context, org grn.GRN, id, reach string) (int, []Block, error)
+	Blocks(ctx context.Context, org grn.GRN, id, reach string) (PageBlocks, error)
 	// EditBlocks applies edits to a page as one write of editor's. Where
 	// bot is set, a block another bot is writing answers RetryWriting,
 	// what is written is marked, and a write sooner than BotWriteEvery

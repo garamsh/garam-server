@@ -14,28 +14,22 @@ output-options:
     - answerConnectionCall
     - askForEmailDomain
     - callBotConnectionTool
-    - cancelOrgExport
     - changeStaffAccess
-    - checkEmailDomain
+    - completeSlackLink
     - confirmEmailAddress
     - confirmTask
-    - connectEmailDomain
     - createBotAutomation
     - createBotWait
     - deleteBotAutomation
     - deleteBotEmail
     - deleteBotEmailThread
     - deleteBotWait
-    - deleteOrgExport
-    - downloadOrgExport
+    - endSlackLink
     - endStaffAccess
-    - forgetInstanceBotRuns
-    - forgetRegisteredBotRuns
     - forwardEmailAddress
     - getBotAnswerer
     - getBotAutomation
     - getBotAutomationPages
-    - getBotEmail
     - getBotEmailAttachment
     - getBotEmailRunPage
     - getBotEmailSend
@@ -45,8 +39,9 @@ output-options:
     - getBotWork
     - getConnectionCall
     - getEmailAddress
-    - getEmailDomain
+    - getMySlackLink
     - getOrgBotWork
+    - giveBotSlackChannel
     - giveEmailAddress
     - giveTaskToMyBot
     - linkTask
@@ -56,30 +51,19 @@ output-options:
     - listBotEmailRunPages
     - listBotEmailSends
     - listBotEmailThreads
-    - listBotInbox
+    - listBotFinishedTasks
     - listBotRuns
-    - listBotTasks
     - listBotWaits
     - listEmailAddresses
-    - listEmailDomains
-    - listKeptSecrets
-    - listMyInbox
-    - listMyTasks
-    - listOrgExportPassed
-    - listOrgExports
     - listOrgServices
+    - listSlackChannels
     - listStaffGrants
-    - listTasks
-    - listUnownedEmail
-    - markBotInbox
-    - markMyInbox
-    - nameBotEmailResponsible
-    - prepareOrgExport
+    - listWorkBots
+    - listWorkWaiting
     - previewLinks
     - previewMyLinks
     - readConnectionCall
     - removeBotConnection
-    - removeEmailDomain
     - removeEmailReturn
     - restartBotRun
     - restoreBotEmail
@@ -87,10 +71,11 @@ output-options:
     - setBotAnswerer
     - setBotAutomationPages
     - setBotConnection
-    - setBotEmail
     - setOrgService
+    - setSlackChannelUnnamed
+    - startSlackLink
     - stopBotRun
-    - takeKeptSecret
+    - takeBotSlackChannel
     - takeTaskFromMyBot
     - unlinkTask
     - updateBotAutomation

@@ -45,7 +45,7 @@ func (d *Domains) Records(_ context.Context, name string) (agentemail.Records, e
 		Signing: []agentemail.Record{{
 			Type: agentemail.RecordCNAME, Name: "sign._domainkey." + name, Value: "sign.mail.test",
 		}},
-		Receiving: []agentemail.Record{{Type: agentemail.RecordMX, Name: name, Value: ReceivingHost}},
+		Receiving: []agentemail.Record{{Type: agentemail.RecordMX, Name: name, Value: ReceivingHost, Priority: 10}},
 	}, nil
 }
 

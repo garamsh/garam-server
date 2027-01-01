@@ -163,6 +163,12 @@ api:
   # published. A deletion that was asked for is carried out, or taken
   # back, either way.
   accountDeletion: false
+  # Preparing and downloading a company's data by its owners (ADR-0479),
+  # in the api and the console. Turn it on once what the page says is
+  # true: the permission rules and email are in the file, and every owner
+  # and administrator is told of a download
+  # (docs/architecture/deployment-needs.md).
+  orgExports: false
   # The routes of a person's remote devices: false, true, or a list of
   # the GRNs of the accounts alone they are served to. Off, and to any
   # other account, they do not exist. An empty list is off.
@@ -263,6 +269,9 @@ api:
     providers: providers.json
     key: connection-kek.hex
     clientSecrets: []
+    # How many calls a minute one bot makes of one connection whose
+    # service garam calls (ADR-0477); empty takes 120.
+    callsPerMinute: ""
   # Where Cowork files are kept (ADR-0385): an S3-compatible store,
   # addressed by path. Set endpoint, region, bucket, prefix and
   # credentials.secretName, or none of them; with none no new file is
@@ -270,7 +279,9 @@ api:
   # the Secret and its keys holding the access key and the secret key.
   # fileLimit and filesLimit are bytes, of one file and of an
   # organization's files, and keep is how long a deleted file's objects
-  # stay; empty takes 500 MiB, 10 GiB and 168h.
+  # stay; empty takes 500 MiB, 10 GiB and 168h. exportsLimit is bytes, of
+  # every download of a company's data the store has room for together
+  # (ADR-0479); empty takes 100 GiB.
   coworkFiles:
     endpoint: ""
     region: ""
@@ -283,6 +294,7 @@ api:
     fileLimit: ""
     filesLimit: ""
     keep: ""
+    exportsLimit: ""
   # Delivers the policy feed to the policy service (ADR-0140), which is
   # a required part of every deployment (ADR-0146), so the rest are
   # required and the render refuses a partial setting. None of these
