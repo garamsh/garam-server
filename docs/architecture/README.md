@@ -362,17 +362,25 @@ on hosted runners.
   `release.yml` builds all six and pushes none until all are built
   (#945), so what a build failure there now costs is the run. Until
   #850 no image was built by any check.
-- **The checks' image builds take their layers from the GitHub
-  Actions cache and their bases from `mirror.gcr.io`.**
+- **The checks' image builds take their layers from a cache `dev`
+  writes and their bases from `mirror.gcr.io`.**
   The `image` jobs' `make image-check` runs with
-  `IMAGE_BUILD_CACHE=gha`, on the runner's Docker
+  `IMAGE_BUILD_CACHE=read`, on the runner's Docker
   switched to the containerd image store by
   `tooling/enable-containerd-image-store.sh`, and read the layers
-  `cache.yml` writes on a push to `dev`, with `gha-write` (#1519). GitHub
-  restores a cache only from the run's own ref and its base or default
-  branch, so the runs on `dev` are the writers: a cache a pull request
-  or the merge queue writes serves no other, and each such write took
-  the others' room in the repository's 10 GB (garam-server#106).
+  `cache.yml` writes on a push to `dev`, with `write` (#1519). The
+  server, policy and test images' are in
+  `ghcr.io/garamsh/garam-server/layer-cache`, one tag each, and the
+  manifests a write leaves untagged are deleted after it
+  (`tooling/ci/layer-cache-prune.sh`). The `images` job of `cache.yml`
+  is the one granted `packages: write`, so no pull request changes what
+  every run reads. The console and site images' stay in the GitHub
+  Actions cache: a Next.js build puts keys it makes in its layers, and a
+  package's layers are read by whoever reads the package. GitHub
+  restores that cache only from the run's own ref and its base or
+  default branch, so the runs on `dev` are its writers too, and each
+  write elsewhere took the others' room in the repository's 10 GB
+  (garam-server#106).
   `cache.yml` writes the Go, Cargo and pnpm caches the jobs restore as
   well, and leaves the newest of each, the one a restore takes
   (`tooling/ci/cache-prune.sh`). `release.yml`'s tag
