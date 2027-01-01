@@ -24,6 +24,9 @@ import (
 type Store struct {
 	pool *pgxpool.Pool
 	q    *db.Queries
+	// holds are the switches given work asks, in transactions of keys.
+	keys  SpaceKeys
+	holds Holds
 }
 
 var (

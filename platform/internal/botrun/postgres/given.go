@@ -13,8 +13,43 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/botrun/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam/lib/grn"
 )
+
+// Holds reports whether a switch holds what starts by itself for bot of
+// org, and keeps it as it is until tx ends. keys are tx's own. It is
+// asked before tx locks a turn.
+type Holds func(ctx context.Context, tx pgx.Tx, keys seal.Keys, org, bot grn.GRN) (bool, error)
+
+// SpaceKeys runs a transaction with the space keys.
+type SpaceKeys interface {
+	WithSpaceKeys(ctx context.Context, what string, fn func(t pgx.Tx, keys seal.Keys) error) error
+}
+
+// WithHolds answers the store with the switches its hand-outs and
+// beginnings of given work ask.
+func (s *Store) WithHolds(keys SpaceKeys, h Holds) *Store {
+	out := *s
+	out.keys, out.holds = keys, h
+	return &out
+}
+
+// asking runs fn in one transaction. held answers for a switch in that
+// transaction, and with no switches nothing is held.
+func (s *Store) asking(
+	ctx context.Context, what string, bot grn.GRN,
+	fn func(tx pgx.Tx, held func() (bool, error)) error,
+) error {
+	if s.holds == nil {
+		return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+			return fn(tx, func() (bool, error) { return false, nil })
+		})
+	}
+	return s.keys.WithSpaceKeys(ctx, what, func(tx pgx.Tx, keys seal.Keys) error {
+		return fn(tx, func() (bool, error) { return s.holds(ctx, tx, keys, grn.Org(bot.Organization), bot) })
+	})
+}
 
 // Given is the run of given work to open.
 type Given struct {
@@ -125,13 +160,18 @@ func (s *Store) Placed(ctx context.Context, bot grn.GRN) (bool, error) {
 // hand-out, or answers botrun.ErrNotFound.
 func (s *Store) Claim(ctx context.Context, bot grn.GRN, holder string, lease time.Duration, waited time.Duration, l botrun.Limits) (botrun.Handed, error) {
 	var out botrun.Handed
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	err := s.asking(ctx, "claim a turn of given work", bot, func(tx pgx.Tx, held func() (bool, error)) error {
 		q := s.q.WithTx(tx)
 		// The task is held from before who asked is read until the new
 		// run is committed, so that no write to it is missed, and before
 		// the turn, as a writer takes the two.
 		if err := q.ShareWaitingTasks(ctx, bot.String()); err != nil {
 			return pgxerr.Classify(err, "hold the tasks of what waits", nil, nil)
+		}
+		if is, err := held(); err != nil {
+			return err
+		} else if is {
+			return botrun.ErrNotFound
 		}
 		claim := uuid.New()
 		row, err := q.ClaimGivenTurn(ctx, db.ClaimGivenTurnParams{
@@ -227,8 +267,11 @@ func (s *Store) BeginTurn(ctx context.Context, bot grn.GRN, turn, claim string, 
 		return botrun.GivenStanding{}, botrun.ErrNotFound
 	}
 	var out botrun.GivenStanding
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	err := s.asking(ctx, "begin a turn of given work", bot, func(tx pgx.Tx, held func() (bool, error)) error {
 		q := s.q.WithTx(tx)
+		// Asked before the turn is locked, and answered after it is
+		// known to be given work: a person's turn is no switch's.
+		is, heldErr := held()
 		row, err := q.LockGivenTurn(ctx, db.LockGivenTurnParams{ID: id, BotGrn: bot.String()})
 		if err != nil {
 			return pgxerr.Classify(err, "read a turn of given work", botrun.ErrNotFound, nil)
@@ -247,7 +290,10 @@ func (s *Store) BeginTurn(ctx context.Context, bot grn.GRN, turn, claim string, 
 		if err != nil {
 			return pgxerr.Classify(err, "read the run of a turn", botrun.ErrNotFound, nil)
 		}
-		if !run.Open || row.Stopped {
+		if heldErr != nil {
+			return heldErr
+		}
+		if is || !run.Open || row.Stopped {
 			out.Stop = true
 			return nil
 		}

@@ -45,6 +45,9 @@ type Org struct {
 	Errands            bool
 	BotInternet        string
 	BotHosts           []string
+	BotWorkStopped     bool
+	BotWorkChangedAt   pgtype.Timestamptz
+	BotWorkChangedBy   pgtype.Text
 }
 
 type OrgMember struct {

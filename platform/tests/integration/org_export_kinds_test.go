@@ -55,6 +55,7 @@ var companyRows = map[string]map[string]string{
 	"bot_seat_terms":          {"seat_grn": "grn:NAME/iam/seat/WORD", "instructions_sealed": "", "sealed_for": "", "key_version": "0"},
 	"bot_seats":               {"grn": "grn:NAME/iam/seat/WORD", "state": "filled", "provisional": "false"},
 	"bot_switch_offs":         {"bot_grn": "grn:NAME/iam/bot/WORD-off"},
+	"bot_work_settings":       {"bot_grn": "grn:NAME/iam/bot/WORD-switch"},
 	"bots":                    {"grn": "grn:NAME/iam/bot/WORD", "provisioning_state": "ready", "runtime_state": "connected"},
 	"connection_allowed_bots": {"name": "WORD", "bot_grn": "grn:NAME/iam/bot/WORD-let"},
 	"connection_bots":         {"name": "WORD", "bot_grn": "grn:NAME/iam/bot/WORD-given", "value": "ask"},
@@ -178,6 +179,8 @@ func newCompany(t *testing.T, p *pgxpool.Pool, name, word string) sealedWorld {
 	execSQL(t, w.pool, `UPDATE users SET preferences = jsonb_build_object('said', $2::text) WHERE grn = $1`, by, word+"-users-preferences")
 	execSQL(t, w.pool, `UPDATE orgs SET orders_per_month = 710001, orders_per_person_day = 710002, bot_hours_per_month = 710003,
 		bot_hosts = ARRAY[$2] WHERE grn = $1`, name, word+"-host")
+	execSQL(t, w.pool, `UPDATE orgs SET bot_work_stopped = true, bot_work_changed_at = now() - interval '9 hours',
+		bot_work_changed_by = $2 WHERE grn = $1`, name, by)
 	execSQL(t, w.pool, `UPDATE org_skill_versions SET source_skill = $2 || '-source', source_version = 710004, source_sha256 = $2 || '-org-skill-versions-source-sha256',
 		source_author = $2 || '-author', source_repository = $2 || '-repository', source_commit = $2 || '-commit', source_license = $2 || '-license',
 		source_license_text = $2 || '-license-text' WHERE org_grn = $1`, name, word)

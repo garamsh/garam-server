@@ -13,11 +13,15 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/botrun"
 	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
+	"github.com/garamsh/garam-server/platform/internal/botswitch"
+	botswitchpg "github.com/garamsh/garam-server/platform/internal/botswitch/postgres"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/givenwork"
 	"github.com/garamsh/garam-server/platform/internal/outside"
+	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/task"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 	rules "github.com/garamsh/garam/lib/task"
 )
@@ -30,6 +34,10 @@ type startWorld struct {
 	bot  grn.GRN
 	as   task.Actor
 	work *givenwork.Service
+	// turns is the turns' store with the switches, as serve machine
+	// wires it.
+	turns    *botrunpg.Store
+	switches *botswitchpg.Store
 	// refused are those who may not give the bot work.
 	refused map[string]bool
 }
@@ -41,8 +49,27 @@ func newStartWorld(t *testing.T, name string, limits botrun.Limits) startWorld {
 	execSQL(t, w.pool, `INSERT INTO bot_run_places (instance_grn)
 		SELECT instance_grn FROM placed_bots WHERE grn = $1`, w.bot.String())
 	w.as = task.Actor{ID: w.bot.String(), Bot: true, Messages: true}
-	w.work = givenwork.New(botrunpg.New(w.pool), w.tasks, limits)
+	w.switches = botswitchpg.New(w.pool)
+	holds := func(ctx context.Context, tx pgx.Tx, keys seal.Keys, org, bot grn.GRN) (bool, error) {
+		held, err := w.switches.Held(ctx, tx, keys, org, bot)
+		return held != botswitch.HeldNone, err
+	}
+	w.turns = botrunpg.New(w.pool).WithHolds(keySpace(t, w.pool), holds)
+	w.tasks = w.tasks.WithHolds(holds)
+	w.declare(`"apiKey"`)
+	w.work = givenwork.New(w.turns, w.tasks, limits)
 	return w
+}
+
+// declare writes how the bot's declaration signs in, auth being JSON.
+func (w startWorld) declare(auth string) {
+	w.t.Helper()
+	execSQL(w.t, w.pool, `UPDATE bot_declarations SET object = jsonb_build_object(
+		'apiVersion', 'bot.garam.sh/v1alpha1', 'kind', 'Bot',
+		'metadata', jsonb_build_object('name', id, 'namespace', namespace),
+		'spec', jsonb_build_object('persona', jsonb_build_object('role', 'Reviewer'),
+			'agent', jsonb_build_object('harness', 'claude-code', 'auth', $2::jsonb))) WHERE id = $1`,
+		w.bot.Identifier, auth)
 }
 
 // by is a request of who: a person in their own session, or a bot in
@@ -171,10 +198,14 @@ func TestGivenWork_NothingStartsWhereItMayNot(t *testing.T) {
 		"who asked left": func(w *startWorld) {
 			require.NoError(w.t, w.orgs.RemoveMember(w.t.Context(), w.org, grnOf("user", "startnot-cara"), ""))
 		},
-		"a switch holds it": func(w *startWorld) {
-			w.work = givenwork.New(botrunpg.New(w.pool), w.tasks.WithHolds(
-				func(context.Context, pgx.Tx, grn.GRN, grn.GRN) (bool, error) { return true, nil }), botrun.Limits{})
+		"its switch is off": func(w *startWorld) {
+			require.NoError(w.t, w.switches.SetBot(w.t.Context(), w.org, w.bot, false, grnOf("user", "startnot-ada")))
 		},
+		"the organization's switch is off": func(w *startWorld) {
+			require.NoError(w.t, w.switches.SetOrg(w.t.Context(), w.org, false, grnOf("user", "startnot-ada")))
+		},
+		"it is on a subscription":       func(w *startWorld) { w.declare(`"subscription"`) },
+		"its declaration does not read": func(w *startWorld) { w.declare(`7`) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newStartWorld(t, "startnot", botrun.Limits{})
@@ -532,4 +563,32 @@ func TestGivenWork_WorkOfABotThatDoesNotSayForWhomWaits(t *testing.T) {
 	_, ok := w.poll("")
 	assert.False(t, ok)
 	assert.Equal(t, 1, w.waiting())
+}
+
+// A switch is asked in the transaction of every way in, so that one
+// that starts to hold after a poll looked still holds.
+func TestGivenWork_ASwitchHoldsAtEveryWayIn(t *testing.T) {
+	w := newStartWorld(t, "startheld", botrun.Limits{})
+	w.give(w.ada)
+	found, err := w.tasks.Waiting(t.Context(), w.org, w.bot)
+	require.NoError(t, err)
+	require.Len(t, found, 1)
+	// A change of the declaration stops nothing that is in hand, which
+	// leaves each way in to ask for itself.
+	w.declare(`"subscription"`)
+	err = w.tasks.Start(t.Context(), w.org, w.bot, found[0], botrun.DefaultLimits)
+	assert.ErrorIs(t, err, botrun.ErrState)
+	assert.Zero(t, w.count(`SELECT count(*) FROM bot_runs`))
+
+	w.declare(`"apiKey"`)
+	turn, ok := w.poll("")
+	require.True(t, ok)
+	w.declare(`"subscription"`)
+	execSQL(t, w.pool, `UPDATE bot_chat_turns SET claim_expires_at = now() - interval '1 minute'`)
+	_, err = w.turns.Claim(t.Context(), w.bot, "key", chat.TurnLease, 0, botrun.DefaultLimits)
+	assert.True(t, errorx.IsKind(err, errorx.KindNotFound), "%v", err)
+	assert.Equal(t, 1, w.count(`SELECT count(*) FROM bot_runs`), "no hand-out, and no run for one")
+
+	assert.True(t, w.begin(turn).Stop)
+	assert.Zero(t, w.count(`SELECT count(*) FROM bot_chat_turns WHERE begun_at IS NOT NULL`))
 }

@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -60,14 +61,7 @@ func (s *Service) Of(org, bot grn.GRN, holder string, may May) chat.Given {
 // Begin keeps that bot began on the turn it holds under claim, where
 // everything that let it be handed out still does.
 func (s *Service) Begin(ctx context.Context, org, bot grn.GRN, turn, claim string, may May) (botrun.GivenStanding, error) {
-	held, err := s.work.Held(ctx, org, bot)
-	if err != nil {
-		return botrun.GivenStanding{}, err
-	}
 	return s.turns.BeginTurn(ctx, bot, turn, claim, func(askers []string) (bool, error) {
-		if held {
-			return false, nil
-		}
 		return s.allowed(ctx, org, bot, askers, may)
 	})
 }
@@ -117,7 +111,10 @@ func (p *poll) Next(ctx context.Context, waited time.Duration) (chat.Turn, error
 	}
 	held, err := p.s.work.Held(ctx, p.org, p.bot)
 	if err != nil {
-		return chat.Turn{}, err
+		// Nothing starts where the switches do not answer, and the
+		// bot's poll goes on to what people typed.
+		slog.WarnContext(ctx, "read the switches of a bot", "bot", p.bot.String(), "error", err)
+		return chat.Turn{}, chat.ErrNoTurn
 	}
 	if held {
 		return chat.Turn{}, chat.ErrNoTurn

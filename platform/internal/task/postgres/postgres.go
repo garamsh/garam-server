@@ -30,13 +30,15 @@ type Keys interface {
 	// SnapshotPages is WithPages in a transaction that only reads, all
 	// of it at one instant.
 	SnapshotPages(ctx context.Context, what string, fn func(t pgx.Tx, keys seal.PageKeys) error) error
+	// WithAllKeys is WithPages with the space keys beside the pages'.
+	WithAllKeys(ctx context.Context, what string, fn func(t pgx.Tx, pages seal.PageKeys, keys seal.Keys) error) error
 }
 
 // Store implements task.Repository.
 type Store struct {
 	keys Keys
 	// holds are the switches that stop what starts by itself.
-	holds Holds
+	holds botrunpg.Holds
 }
 
 var _ task.Repository = (*Store)(nil)
@@ -1139,12 +1141,10 @@ func (s *Store) Open(ctx context.Context, org grn.GRN) error {
 	return s.keys.WithPages(ctx, "read whether tasks are moved", func(tx pgx.Tx, _ seal.PageKeys) error {
 		moved, err := db.New(tx).TasksMoved(ctx, org.String())
 		switch {
-		case errors.Is(err, pgx.ErrNoRows):
+		case errors.Is(err, pgx.ErrNoRows), err == nil && moved != true:
 			return task.ErrNotFound
 		case err != nil:
 			return pgxerr.Classify(err, "read whether tasks are moved", nil, nil)
-		case moved != true:
-			return task.ErrMoving
 		}
 		return nil
 	})

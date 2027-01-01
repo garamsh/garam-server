@@ -29,12 +29,8 @@ type weighed struct {
 	closed, waits []pgtype.UUID
 }
 
-// Holds says whether a switch holds what starts by itself for bot of
-// org, read in the transaction that starts it.
-type Holds func(ctx context.Context, tx pgx.Tx, org, bot grn.GRN) (bool, error)
-
 // WithHolds answers the store with the switches it reads.
-func (s *Store) WithHolds(h Holds) *Store {
+func (s *Store) WithHolds(h botrunpg.Holds) *Store {
 	out := *s
 	out.holds = h
 	return &out
@@ -46,9 +42,9 @@ func (s *Store) Held(ctx context.Context, org, bot grn.GRN) (bool, error) {
 		return false, nil
 	}
 	var held bool
-	err := s.keys.WithPages(ctx, "read the switches of a bot", func(tx pgx.Tx, _ seal.PageKeys) error {
+	err := s.keys.WithAllKeys(ctx, "read the switches of a bot", func(tx pgx.Tx, _ seal.PageKeys, keys seal.Keys) error {
 		var err error
-		held, err = s.holds(ctx, tx, org, bot)
+		held, err = s.holds(ctx, tx, keys, org, bot)
 		return err
 	})
 	return held, err
@@ -130,7 +126,8 @@ func (s *Store) Start(ctx context.Context, org, bot grn.GRN, c botrun.Candidate,
 		}
 		ids = append(ids, uid(parsed))
 	}
-	return s.within(ctx, org, id, "start a bot on a task", func(t onTask) error {
+	return s.keys.WithAllKeys(ctx, "start a bot on a task", func(tx pgx.Tx, pages seal.PageKeys, keys seal.Keys) error {
+		t := onTask{tx: tx, q: db.New(tx), key: taskKey{keys: pages, owner: seal.Owner{GRN: org.String()}, org: org, task: id}}
 		if _, err := t.q.LockTask(ctx, db.LockTaskParams{OrgGrn: t.org(), ID: t.id()}); err != nil {
 			return pgxerr.Classify(err, "read a task", botrun.ErrState, nil)
 		}
@@ -156,7 +153,7 @@ func (s *Store) Start(ctx context.Context, org, bot grn.GRN, c botrun.Candidate,
 			return botrun.ErrState
 		}
 		if s.holds != nil {
-			if held, err := s.holds(ctx, t.tx, org, bot); err != nil {
+			if held, err := s.holds(ctx, tx, keys, org, bot); err != nil {
 				return err
 			} else if held {
 				return botrun.ErrState

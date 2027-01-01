@@ -50,20 +50,3 @@ type CoworkErrand struct {
 	StartOver    bool
 	BotLook      []byte
 }
-
-type CoworkErrandEvent struct {
-	ID         int64
-	OrgGrn     string
-	OwnerGrn   string
-	ErrandID   pgtype.UUID
-	NodeID     pgtype.UUID
-	BotGrn     string
-	State      string
-	Why        pgtype.Text
-	At         pgtype.Timestamptz
-	Run        pgtype.Int4
-	SessionID  pgtype.UUID
-	LetPage    pgtype.UUID
-	LetOpens   pgtype.Bool
-	LetReaders []string
-}

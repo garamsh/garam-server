@@ -313,11 +313,8 @@ func TestTaskErrandHTTP_IsShutUntilTheOrganizationsTasksAreMoved(t *testing.T) {
 	task := uuid.NewString()
 	status, body := h.give("bob", task, draft)
 	assert.Equal(t, http.StatusNotFound, status, body)
-	h.moveTasks(false)
-	status, body = h.give("bob", task, draft)
-	assert.Equal(t, http.StatusServiceUnavailable, status, body)
 	status, body = h.takeBack("bob", task)
-	assert.Equal(t, http.StatusServiceUnavailable, status, body)
+	assert.Equal(t, http.StatusNotFound, status, body)
 }
 
 // The press is a write of the task: who may write none gives none.
