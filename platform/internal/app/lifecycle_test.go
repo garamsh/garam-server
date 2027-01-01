@@ -37,6 +37,7 @@ type recordingPolicies struct {
 	policyrelay.Service
 	created, activated int
 	purged             [][]grn.GRN
+	keepsNaming        bool
 }
 
 func (p *recordingPolicies) Create(context.Context, policyrelay.Write, string, policyrelay.Body) error {
@@ -51,6 +52,7 @@ func (p *recordingPolicies) Activate(context.Context, policyrelay.Write) error {
 
 func (p *recordingPolicies) Purge(_ context.Context, purge policyrelay.Purge) ([]string, error) {
 	p.purged = append(p.purged, purge.Entities)
+	p.keepsNaming = purge.KeepsNaming
 	return nil, nil
 }
 
@@ -81,6 +83,7 @@ func TestGrantInstallation_PurgesGrantsWrittenForAnInstallationDeletedMeanwhile(
 	assert.ErrorIs(t, err, app.ErrInstallationNotFound)
 	assert.Equal(t, len(grants), policies.created)
 	assert.Equal(t, [][]grn.GRN{{installation.GRN}}, policies.purged)
+	assert.True(t, policies.keepsNaming, "the installation is gone already, so no guardrail is judged")
 }
 
 // TestGrantInstallation_KeepsGrantsOfAnInstallationThatStands holds the
