@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"time"
 
@@ -34,12 +35,12 @@ func (s *Server) ListWorkBots(w http.ResponseWriter, r *http.Request, orgSlug ap
 		writeError(w, err)
 		return
 	}
-	bots, err := s.bots.ListByOrg(r.Context(), c.org, p.Filter())
+	bots, err := s.bots.ListOwn(r.Context(), c.org, "", p.Filter())
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	bots, next := listfilter.Cut(bots, p, func(b *bot.Bot) listfilter.Cursor { return listfilter.Cursor{ID: b.GRN.String()} })
+	bots, next := listfilter.Cut(bots, p, func(b bot.Own) listfilter.Cursor { return listfilter.Cursor{ID: b.GRN.String()} })
 	bots, err = visible(s, r, c, org.ActionBotRead, bots, botOf)
 	if err != nil {
 		writeError(w, err)
@@ -56,21 +57,34 @@ func (s *Server) ListWorkBots(w http.ResponseWriter, r *http.Request, orgSlug ap
 		writeError(w, err)
 		return
 	}
+	judged := s.judged(r.Context(), bots)
 	out := apigen.WorkBotList{Bots: make([]apigen.WorkBot, 0, len(bots)), NextPageToken: next}
 	for _, b := range bots {
 		out.Bots = append(out.Bots, apigen.WorkBot{
 			Bot:               v.person(b.GRN.String()),
-			ProvisioningState: apigen.BotProvisioningState(b.ProvisioningState),
-			RuntimeState:      apigen.BotRuntimeState(b.RuntimeState),
+			ProvisioningState: optional(apigen.BotProvisioningState(b.ProvisioningState)),
+			RuntimeState:      optional(apigen.BotRuntimeState(b.RuntimeState)),
+			Availability:      judged[b.GRN],
 			Finished:          finished[b.GRN.String()],
 		})
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 
-func botOf(b *bot.Bot) grn.GRN { return b.GRN }
+// judged is the availability of those of bots that are on a cluster.
+func (s *Server) judged(ctx context.Context, bots []bot.Own) map[grn.GRN]*apigen.ChatBotAvailability {
+	var placed []grn.GRN
+	for _, b := range bots {
+		if b.ProvisioningState == "" {
+			placed = append(placed, b.GRN)
+		}
+	}
+	return s.availabilityOf(ctx, placed)
+}
 
-func botIDs(bots []*bot.Bot) []string {
+func botOf(b bot.Own) grn.GRN { return b.GRN }
+
+func botIDs(bots []bot.Own) []string {
 	out := make([]string, len(bots))
 	for i, b := range bots {
 		out[i] = b.GRN.String()
@@ -85,7 +99,7 @@ func (s *Server) ListWorkWaiting(w http.ResponseWriter, r *http.Request, orgSlug
 		writeError(w, err)
 		return
 	}
-	bots, err := s.bots.ListByOrg(r.Context(), c.org, listfilter.Filter{})
+	bots, err := s.bots.ListOwn(r.Context(), c.org, "", listfilter.Filter{})
 	if err == nil {
 		bots, err = visible(s, r, c, org.ActionBotRead, bots, botOf)
 	}
@@ -103,12 +117,10 @@ func (s *Server) ListBotFinishedTasks(w http.ResponseWriter, r *http.Request, or
 		writeError(w, err)
 		return
 	}
-	b, err := s.bots.Get(r.Context(), botGRN(orgSlug, slug))
-	if err != nil {
-		writeError(w, err)
-		return
+	shown, err := s.bots.ListOwn(r.Context(), c.org, botGRN(orgSlug, slug).String(), listfilter.Filter{})
+	if err == nil {
+		shown, err = visible(s, r, c, org.ActionBotRead, shown, botOf)
 	}
-	shown, err := visible(s, r, c, org.ActionBotRead, []*bot.Bot{b}, botOf)
 	if err == nil && len(shown) == 0 {
 		err = bot.ErrBotNotFound
 	}

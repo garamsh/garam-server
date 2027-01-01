@@ -9935,6 +9935,9 @@ type CoworkSharedPage struct {
 	Kind CoworkSharedPageKind `json:"kind"`
 	Name string               `json:"name"`
 
+	// Node The page's ID, for a node, which the share already reads. Nothing above the page is named.
+	Node *string `json:"node,omitempty"`
+
 	// Org The organization's slug, for a node.
 	Org     *string `json:"org,omitempty"`
 	OrgName *string `json:"orgName,omitempty"`
@@ -15998,8 +16001,11 @@ type WebhookSecret struct {
 // WebhookSecretValue What requests are signed with. garam answers it once and keeps it sealed.
 type WebhookSecretValue = string
 
-// WorkBot One of the organization's bots and how much it finished.
+// WorkBot One of the organization's bots and how much it finished. One that `listBots` answers has the two states of that list, and one declared on a cluster has `availability`, where garam judged it.
 type WorkBot struct {
+	// Availability Whether the bot can take a message, as `getBotAvailability` judges it (ADR-0197). Absent where garam did not judge it, which says nothing of the bot.
+	Availability *ChatBotAvailability `json:"availability,omitempty"`
+
 	// Bot A person, a bot, or the seat of a member's bot, as a task names one.
 	Bot TaskPerson `json:"bot"`
 
@@ -16007,10 +16013,10 @@ type WorkBot struct {
 	Finished int `json:"finished"`
 
 	// ProvisioningState What the operator reports about the bot's pod. `pending` is a bot no operator has reported on yet. `provisioned` is a bot whose workload an operator built and which reports no ready replica: it says the pod was built and nothing about its health. `ready` is a bot whose workload reports a ready replica, so its containers are running; it says nothing about whether the bot inside them works. `failed` is a bot an operator observed cannot start, which is a stricter observation than an absent ready replica: an operator with only a replica count reports `provisioned`, so a state other than `failed` is not evidence the pod can start. What an operator may report, and when, is `api/machine.yaml`'s — the specification the reporting party holds, not this one.
-	ProvisioningState BotProvisioningState `json:"provisioningState"`
+	ProvisioningState *BotProvisioningState `json:"provisioningState,omitempty"`
 
 	// RuntimeState What the bot reports about itself. `unknown` is a bot that has not reported since it was created. `connected` and `disconnected` are what the bot last reported about whether it is running: garam records the report and checks nothing behind it, so each names what the bot last said rather than what is true now.
-	RuntimeState BotRuntimeState `json:"runtimeState"`
+	RuntimeState *BotRuntimeState `json:"runtimeState,omitempty"`
 }
 
 // WorkBotList defines model for WorkBotList.
