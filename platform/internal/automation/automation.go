@@ -196,6 +196,9 @@ type Store interface {
 	Find(ctx context.Context, org, bot grn.GRN, id string, v Viewer) (Automation, error)
 	// Change makes c, and answers the automation after it.
 	Change(ctx context.Context, c Change) (Automation, error)
+	// Drafted answers the version of one that the bot made or changed for
+	// maker in run, which they have not turned on, or ErrNotFound.
+	Drafted(ctx context.Context, org, bot, maker grn.GRN, id, run string) (int, error)
 	// Delete deletes one that v sees.
 	Delete(ctx context.Context, org, bot grn.GRN, id string, v Viewer) error
 }

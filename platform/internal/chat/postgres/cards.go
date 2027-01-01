@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	automationpg "github.com/garamsh/garam-server/platform/internal/automation/postgres"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/chat/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
@@ -42,12 +43,41 @@ type sealedCard struct {
 	Owner    string        `json:"owner,omitempty"`
 	Task     string        `json:"task,omitempty"`
 	Question string        `json:"question,omitempty"`
+
+	Automation        string `json:"automation,omitempty"`
+	AutomationVersion int    `json:"automationVersion,omitempty"`
 }
 
 func (w *Cards) run(ctx context.Context, what string, fn func(q *db.Queries, keys seal.Keys) error) error {
 	return w.keys.WithSpaceKeys(ctx, what, func(t pgx.Tx, keys seal.Keys) error {
 		return fn(db.New(t), keys)
 	})
+}
+
+// draftOf names the automation that c shows.
+func draftOf(c chat.Card) automationpg.Draft {
+	return automationpg.Draft{ID: c.Automation, Org: c.Org.String(), Bot: c.Bot, Maker: c.Person}
+}
+
+// asItStands makes an open card of an automation that of the one there
+// is now, and reports whether it was of another. A card of one that is
+// gone, or that its maker turned on, is taken back.
+func asItStands(ctx context.Context, t pgx.Tx, c *chat.Card) (bool, error) {
+	if c.Kind != chat.KindAutomation || c.State != card.StateOpen {
+		return false, nil
+	}
+	version, waits, err := automationpg.DraftVersion(ctx, t, draftOf(*c))
+	if err != nil {
+		return false, err
+	}
+	if !waits {
+		c.State = card.StateWithdrawn
+		return false, nil
+	}
+	was := c.Revision
+	c.AutomationVersion = version
+	c.Revision = card.Revision(c.Card, c.Effect())
+	return c.Revision != was, nil
 }
 
 // Turn implements chat.Cards.
@@ -184,6 +214,7 @@ func sealCard(ctx context.Context, keys seal.Keys, org, conversation string, c c
 	plain, err := json.Marshal(sealedCard{
 		Message: c.Message, Choices: c.Choices, Facts: c.Facts, Answer: c.Answer,
 		Targets: c.Targets, Owner: c.Owner, Task: c.Task, Question: c.Question,
+		Automation: c.Automation, AutomationVersion: c.AutomationVersion,
 	})
 	if err != nil {
 		return nil, 0, errorx.Wrap(err, "write a card", errorx.KindInternal)
@@ -241,7 +272,10 @@ func cardOf(r cardRow, s sealedCard) (chat.Card, error) {
 			Revision: r.Revision, State: card.State(r.State), Answer: s.Answer, AskedAt: r.AskedAt.Time,
 		},
 		Org: org, Bot: r.BotGrn, Person: r.PersonGrn, Turn: uuidString(r.TurnMessageID),
-		CardKept: chat.CardKept{Targets: s.Targets, Owner: s.Owner, Task: s.Task, Question: s.Question},
+		CardKept: chat.CardKept{
+			Targets: s.Targets, Owner: s.Owner, Task: s.Task, Question: s.Question,
+			Automation: s.Automation, AutomationVersion: s.AutomationVersion,
+		},
 	}, nil
 }
 
@@ -265,12 +299,15 @@ func (w *Cards) Card(ctx context.Context, org grn.GRN, person, id string) (chat.
 		return chat.Card{}, chat.ErrNoCard
 	}
 	var out chat.Card
-	err = w.run(ctx, "read a card", func(q *db.Queries, keys seal.Keys) error {
-		row, err := q.ReadCard(ctx, db.ReadCardParams{OrgGrn: org.String(), PersonGrn: person, ID: pgtype.UUID{Bytes: u, Valid: true}})
+	err = w.keys.WithSpaceKeys(ctx, "read a card", func(t pgx.Tx, keys seal.Keys) error {
+		row, err := db.New(t).ReadCard(ctx, db.ReadCardParams{OrgGrn: org.String(), PersonGrn: person, ID: pgtype.UUID{Bytes: u, Valid: true}})
 		if err != nil {
 			return pgxerr.Classify(err, "read a card", chat.ErrNoCard, nil)
 		}
-		out, err = openCard(ctx, keys, row)
+		if out, err = openCard(ctx, keys, row); err != nil {
+			return err
+		}
+		_, err = asItStands(ctx, t, &out)
 		return err
 	})
 	return out, err
@@ -287,7 +324,8 @@ func (w *Cards) Answer(ctx context.Context, a chat.CardAnswer) (chat.Card, *chat
 	var out chat.Card
 	var said *chat.Message
 	var refused error
-	err = w.run(ctx, "answer a card", func(q *db.Queries, keys seal.Keys) error {
+	err = w.keys.WithSpaceKeys(ctx, "answer a card", func(t pgx.Tx, keys seal.Keys) error {
+		q := db.New(t)
 		out, said, refused = chat.Card{}, nil, nil
 		// The key may have to be waited for, so it is taken before the
 		// lock, as a post takes it.
@@ -313,13 +351,16 @@ func (w *Cards) Answer(ctx context.Context, a chat.CardAnswer) (chat.Card, *chat
 		if cur.Task != "" {
 			return chat.ErrCardTask
 		}
-		changed := false
+		changed, err := asItStands(ctx, t, &cur)
+		if err != nil {
+			return err
+		}
 		if a.Facts != nil && cur.State == card.StateOpen {
 			cur.Facts = a.Facts
 			cur.Revision = card.Revision(cur.Card, cur.Effect())
 			changed = cur.Revision != row.Revision
 		}
-		answered, err := card.Answered(cur.Card, a.Revision, a.Answer)
+		answered, err := cur.Answered(a.Revision, a.Answer)
 		if err == nil && cur.Kind == card.KindContact && a.Answer.Pick != "" && cur.Fact(card.FactName, a.Answer.Pick) == "" {
 			// The bot may no longer name whom the button is of.
 			err = card.ErrChanged
@@ -333,6 +374,11 @@ func (w *Cards) Answer(ctx context.Context, a chat.CardAnswer) (chat.Card, *chat
 			return saveCard(ctx, q, keys, uuidString(row.Conversation), cur)
 		}
 		cur.Card = answered
+		if cur.Kind == chat.KindAutomation && a.Answer.Action != card.Cancel {
+			if err := automationpg.Shown(ctx, t, draftOf(cur), a.Answer.Action == card.Accept); err != nil {
+				return err
+			}
+		}
 		var message pgtype.UUID
 		if a.GoesOn {
 			if said, message, err = say(ctx, q, keys, a.Org, a.Person, cur.Bot, cur.Said(a.Answer)); err != nil {
@@ -446,9 +492,9 @@ func (w *Cards) Of(ctx context.Context, org grn.GRN, person, bot string, open bo
 		params.BeforeAt, params.BeforeID = pgtype.Timestamptz{Time: at, Valid: true}, after.ID
 	}
 	var out []chat.Card
-	err := w.run(ctx, "list cards", func(q *db.Queries, keys seal.Keys) error {
+	err := w.keys.WithSpaceKeys(ctx, "list cards", func(t pgx.Tx, keys seal.Keys) error {
 		out = nil
-		rows, err := q.ListCards(ctx, params)
+		rows, err := db.New(t).ListCards(ctx, params)
 		if err != nil {
 			return pgxerr.Classify(err, "list cards", nil, nil)
 		}
@@ -457,6 +503,9 @@ func (w *Cards) Of(ctx context.Context, org grn.GRN, person, bot string, open bo
 			if unreadable(ctx, err, cardRow(r)) {
 				// It is listed with none of its words.
 				c, err = cardOf(cardRow(r), sealedCard{})
+			}
+			if err == nil {
+				_, err = asItStands(ctx, t, &c)
 			}
 			if err != nil {
 				return err

@@ -64,3 +64,19 @@ DELETE FROM bot_automations WHERE id = @id;
 -- name: RecordByAnother :exec
 -- Who did it and by which operation are the transaction's setting.
 INSERT INTO org_changes (org_grn, kind, item) VALUES (@org_grn, 'bots', @bot_grn::text);
+
+-- name: HoldDraft :one
+-- One that a run of the bot made or changed for the maker, who has not
+-- turned it on since.
+SELECT * FROM bot_automations
+WHERE id = @id AND org_grn = @org_grn AND bot_grn = @bot_grn AND maker_grn = @maker_grn AND drafted_in IS NOT NULL
+FOR UPDATE;
+
+-- name: DraftVersion :one
+SELECT version, drafted_in FROM bot_automations
+WHERE id = @id AND org_grn = @org_grn AND bot_grn = @bot_grn AND maker_grn = @maker_grn AND drafted_in IS NOT NULL;
+
+-- name: TurnOnDraft :exec
+UPDATE bot_automations SET switched_on = true, off_because = NULL, due_at = @due_at,
+    drafted_in = NULL, drafted_new = false, version = version + 1
+WHERE id = @id;

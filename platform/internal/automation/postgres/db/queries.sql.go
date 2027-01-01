@@ -20,6 +20,35 @@ func (q *Queries) Delete(ctx context.Context, id pgtype.UUID) error {
 	return err
 }
 
+const draftVersion = `-- name: DraftVersion :one
+SELECT version, drafted_in FROM bot_automations
+WHERE id = $1 AND org_grn = $2 AND bot_grn = $3 AND maker_grn = $4 AND drafted_in IS NOT NULL
+`
+
+type DraftVersionParams struct {
+	ID       pgtype.UUID
+	OrgGrn   string
+	BotGrn   string
+	MakerGrn string
+}
+
+type DraftVersionRow struct {
+	Version   int32
+	DraftedIn pgtype.UUID
+}
+
+func (q *Queries) DraftVersion(ctx context.Context, arg DraftVersionParams) (DraftVersionRow, error) {
+	row := q.db.QueryRow(ctx, draftVersion,
+		arg.ID,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.MakerGrn,
+	)
+	var i DraftVersionRow
+	err := row.Scan(&i.Version, &i.DraftedIn)
+	return i, err
+}
+
 const find = `-- name: Find :one
 SELECT id, org_grn, bot_grn, maker_grn, every, interval_n, at_time, days, time_zone, switched_on, off_because, due_at, ran_at, words, key_version, version, created_at, drafted_in, drafted_new FROM bot_automations WHERE id = $1 AND org_grn = $2 AND bot_grn = $3
 `
@@ -108,6 +137,53 @@ func (q *Queries) HoldBot(ctx context.Context, arg HoldBotParams) (string, error
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const holdDraft = `-- name: HoldDraft :one
+SELECT id, org_grn, bot_grn, maker_grn, every, interval_n, at_time, days, time_zone, switched_on, off_because, due_at, ran_at, words, key_version, version, created_at, drafted_in, drafted_new FROM bot_automations
+WHERE id = $1 AND org_grn = $2 AND bot_grn = $3 AND maker_grn = $4 AND drafted_in IS NOT NULL
+FOR UPDATE
+`
+
+type HoldDraftParams struct {
+	ID       pgtype.UUID
+	OrgGrn   string
+	BotGrn   string
+	MakerGrn string
+}
+
+// One that a run of the bot made or changed for the maker, who has not
+// turned it on since.
+func (q *Queries) HoldDraft(ctx context.Context, arg HoldDraftParams) (BotAutomation, error) {
+	row := q.db.QueryRow(ctx, holdDraft,
+		arg.ID,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.MakerGrn,
+	)
+	var i BotAutomation
+	err := row.Scan(
+		&i.ID,
+		&i.OrgGrn,
+		&i.BotGrn,
+		&i.MakerGrn,
+		&i.Every,
+		&i.IntervalN,
+		&i.AtTime,
+		&i.Days,
+		&i.TimeZone,
+		&i.SwitchedOn,
+		&i.OffBecause,
+		&i.DueAt,
+		&i.RanAt,
+		&i.Words,
+		&i.KeyVersion,
+		&i.Version,
+		&i.CreatedAt,
+		&i.DraftedIn,
+		&i.DraftedNew,
+	)
+	return i, err
 }
 
 const holdMakersTurn = `-- name: HoldMakersTurn :one
@@ -362,6 +438,22 @@ type RecordByAnotherParams struct {
 // Who did it and by which operation are the transaction's setting.
 func (q *Queries) RecordByAnother(ctx context.Context, arg RecordByAnotherParams) error {
 	_, err := q.db.Exec(ctx, recordByAnother, arg.OrgGrn, arg.BotGrn)
+	return err
+}
+
+const turnOnDraft = `-- name: TurnOnDraft :exec
+UPDATE bot_automations SET switched_on = true, off_because = NULL, due_at = $1,
+    drafted_in = NULL, drafted_new = false, version = version + 1
+WHERE id = $2
+`
+
+type TurnOnDraftParams struct {
+	DueAt pgtype.Timestamptz
+	ID    pgtype.UUID
+}
+
+func (q *Queries) TurnOnDraft(ctx context.Context, arg TurnOnDraftParams) error {
+	_, err := q.db.Exec(ctx, turnOnDraft, arg.DueAt, arg.ID)
 	return err
 }
 

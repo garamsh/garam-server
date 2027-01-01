@@ -113,6 +113,7 @@ var tableOwners = map[string]map[string]companyData{
 		"bot_work_pcs":   out("what a bot on a member's computer keeps or does there"),
 	},
 	"chat": {
+		"bot_automations":     out(outChat),
 		"bot_chat_cards":      out(outChat),
 		"bot_chat_contexts":   out(outChat),
 		"bot_chat_forgets":    out(outChat),
