@@ -10,7 +10,7 @@ use decision::{
     Cause, Engine, EntityRef, EntitySource, Error, OnePass, OrgGrn, OrgPolicies, PolicySource,
     Role, RoleScope, entity_uid, may_be_on, on_everybody,
 };
-use entity::{EntityStore, Held};
+use entity::{EntityStore, Held, carried_on};
 use grant::{
     Body, BodyKind, Content, Listed, NewPolicy, OrgWrite, PermitRight, PolicyStore, Readings,
     Status, Step, Summary, action_for, names_document_policy,
@@ -25,6 +25,9 @@ use crate::policy_check::choices_to;
 use crate::policy_service::{Acting, Service};
 use crate::proto;
 use crate::status::ServiceError;
+
+/// The most organizations one `RecordCarried` names.
+const MAX_ORGS: usize = 1000;
 
 /// Whether a write with no writer is one a membership makes. A role
 /// link is written or removed from a membership with no writer: its
@@ -178,23 +181,74 @@ impl<P, E> Service<P, E> {
 }
 
 impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
+    /// Keeps up to which number the service was told of each
+    /// organization.
+    pub(crate) async fn record_carried(
+        &self,
+        principal: &Principal,
+        request: &proto::RecordCarriedRequest,
+    ) -> Result<proto::RecordCarriedResponse, ServiceError> {
+        platform_only(principal, "what was carried")?;
+        if request.orgs.len() > MAX_ORGS {
+            return Err(ServiceError::TooManyOrgs { max: MAX_ORGS });
+        }
+        let orgs = request
+            .orgs
+            .iter()
+            .map(|told| {
+                if told.number <= 0 {
+                    return Err(ServiceError::Malformed(
+                        "a number is not above zero".to_owned(),
+                    ));
+                }
+                Ok((org_of(&told.org)?, told.number))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let ahead = self
+            .stores()?
+            .entities
+            .record_carried(&orgs)
+            .await
+            .map_err(ServiceError::EntityWrite)?
+            .into_iter()
+            .map(|(org, number)| proto::OrgCarried { org, number })
+            .collect();
+        Ok(proto::RecordCarriedResponse { ahead })
+    }
+
     /// Takes the organization's lock for a write, and reads what its
     /// parties are asked by. `part_of_change` is the number of the
-    /// platform's change the write is part of.
+    /// platform's change the write is part of, and `needs_carried` that
+    /// of the last change of who is in what it rests on. Where the
+    /// service was not told so far, nothing is decided: it answers at
+    /// once, and waits for nothing (ADR-0473 decision 7).
     async fn deciding<'a>(
         &'a self,
         principal: &'a Principal,
         org: &str,
         (writer, actor, askers): Stated<'a>,
-        part_of_change: Option<i64>,
+        (part_of_change, needs_carried): (Option<i64>, i64),
     ) -> Result<Deciding<'a>, ServiceError> {
         platform_only(principal, "a policy write")?;
         let stores = self.stores()?;
         let org = org_of(org)?;
         let parties = self.parties(&org, writer, actor, askers)?;
+        if needs_carried < 0 {
+            return Err(ServiceError::Malformed(
+                "needs_carried is not a number of changes".to_owned(),
+            ));
+        }
         let origin = origin_of(principal, parties.as_ref(), part_of_change);
         let turn = self.write_turn().await?;
         let mut write = stores.policies.acting(origin).begin(&org).await?;
+        if needs_carried > 0
+            && carried_on(write.connection(), &org)
+                .await
+                .map_err(|error| Error::EntityRead(error.into()))?
+                < needs_carried
+        {
+            return Err(ServiceError::Behind);
+        }
         let grounds = match &parties {
             None => None,
             Some(parties) => {
@@ -312,7 +366,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
                     request.actor.as_ref(),
                     &request.askers,
                 ),
-                change_of(&request.part_of_change)?,
+                (change_of(&request.part_of_change)?, request.needs_carried),
             )
             .await?;
         let org = &deciding.org;
@@ -360,7 +414,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
                     request.actor.as_ref(),
                     &request.askers,
                 ),
-                None,
+                (None, request.needs_carried),
             )
             .await?;
         let wanted = request.body.as_ref().ok_or(ServiceError::Missing("body"))?;
@@ -412,7 +466,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
                     request.actor.as_ref(),
                     &request.askers,
                 ),
-                change_of(&request.part_of_change)?,
+                (change_of(&request.part_of_change)?, request.needs_carried),
             )
             .await?;
         let existing = self.lookup(&mut deciding, &request.policy).await?;
@@ -445,7 +499,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
                     request.actor.as_ref(),
                     &request.askers,
                 ),
-                None,
+                (None, request.needs_carried),
             )
             .await?;
         let existing = self.lookup(&mut deciding, &request.policy).await?;
@@ -485,7 +539,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
                     request.actor.as_ref(),
                     &request.askers,
                 ),
-                None,
+                (None, request.needs_carried),
             )
             .await?;
         let existing = self.lookup(&mut deciding, &request.policy).await?;
@@ -512,7 +566,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
                     request.actor.as_ref(),
                     &request.askers,
                 ),
-                None,
+                (None, request.needs_carried),
             )
             .await?;
         let existing = self.lookup(&mut deciding, &request.policy).await?;
@@ -537,7 +591,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
                     request.actor.as_ref(),
                     &request.askers,
                 ),
-                change_of(&request.part_of_change)?,
+                (change_of(&request.part_of_change)?, request.needs_carried),
             )
             .await?;
         let existing = self.lookup(&mut deciding, &request.policy).await?;
