@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/garamsh/garam/lib/grn"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -90,6 +91,19 @@ func TestTaskErrandAsks_AnOwnerLetsOnlyWhatTheyReadWhenTheyPress(t *testing.T) {
 	r.shut("bob", page)
 	status, out := r.answers("bob", q["id"].(string), map[string]any{"press": "let"})
 	assert.NotEqual(t, http.StatusOK, status, out)
+	assert.Zero(t, countRows(t, r.pool, `SELECT count(*) FROM cowork_errand_pages WHERE errand_id = $1`, r.errand))
+}
+
+// A page the policy service lets no bot of the owner's work on is let by
+// no press, though the owner reads it.
+func TestTaskErrandAsks_APageNoErrandMayHaveIsNotLet(t *testing.T) {
+	r := newTaskReader(t, map[string]any{"outside": false})
+	page := r.topPage("Plan")
+	q := r.askedToRead(page)
+	r.guards("no-errand-on-the-page", `forbid (principal == Iam::User::"`+r.user("bob").String()+
+		`", action == Iam::Action::"document.errand", resource == Iam::Document::"`+grn.New("acme", "document", page).String()+`");`)
+	status, out := r.answers("bob", q["id"].(string), map[string]any{"press": "let"})
+	assert.Equal(t, http.StatusForbidden, status, out)
 	assert.Zero(t, countRows(t, r.pool, `SELECT count(*) FROM cowork_errand_pages WHERE errand_id = $1`, r.errand))
 }
 

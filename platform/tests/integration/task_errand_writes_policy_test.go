@@ -3,10 +3,13 @@
 package integration_test
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"testing"
 
+	"github.com/garamsh/garam-server/platform/internal/task"
+	"github.com/garamsh/garam/lib/grn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -102,4 +105,33 @@ func TestTaskErrandWrites_ARunWritesOnItsTasksPagesAlone(t *testing.T) {
 	status, out = r.notes(page)
 	assert.NotEqual(t, http.StatusCreated, status, "the run is over: %v", out)
 	assert.Zero(t, countRows(t, r.pool, `SELECT count(*) FROM cowork_comments`))
+}
+
+// beforeHold has then happen once a write is let through and before it
+// is held to its task.
+type beforeHold struct {
+	task.Repository
+	then func()
+}
+
+func (b beforeHold) HoldErrandRun(ctx context.Context, tx any, org grn.GRN, w task.ErrandWord) (task.ErrandHeld, error) {
+	b.then()
+	return b.Repository.HoldErrandRun(ctx, tx, org, w)
+}
+
+// A write is held, as it is kept, to what the task links then.
+func TestTaskErrandWrites_AWriteIsHeldToItsTaskAsItIsKept(t *testing.T) {
+	r := newTaskReader(t, map[string]any{"outside": false})
+	page := r.topPage("Plan")
+	r.links(page)
+	status, out := r.asRun(http.MethodGet, pages+"/"+page, nil)
+	require.Equal(t, http.StatusOK, status, out)
+
+	// The link is gone once the request's own checks passed.
+	r.srv.WithTasks(beforeHold{Repository: r.tasks, then: func() {
+		execSQL(t, r.pool, `DELETE FROM task_links WHERE task_id = $1`, r.task)
+	}})
+	status, out = r.asRun(http.MethodPost, pages+"/"+page+"/edits", map[string]any{"version": 1, "blocks": []map[string]any{{"text": "found"}}})
+	assert.Equal(t, http.StatusForbidden, status, out)
+	assert.Zero(t, countRows(t, r.pool, `SELECT count(*) FROM cowork_changes WHERE errand_id = $1`, r.errand))
 }
