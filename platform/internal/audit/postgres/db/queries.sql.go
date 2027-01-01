@@ -12,7 +12,7 @@ import (
 )
 
 const exportBotConnectionCalls = `-- name: ExportBotConnectionCalls :many
-SELECT t.call_id::text AS key, json_strip_nulls(json_build_object('id', t.call_id, 'at', t.at, 'bot', t.bot_grn,
+SELECT t.call_id::text AS key, json_strip_nulls(json_build_object('id', t.call_id, 'at', t.at, 'changedAt', t.changed_at, 'bot', t.bot_grn,
     'connection', t.connection, 'tool', t.tool, 'reads', t.reads,
     'askedBy', (SELECT json_agg(json_build_object('grn', a.who, 'name', u.nickname) ORDER BY a.place)
         FROM unnest(t.askers) WITH ORDINALITY AS a (who, place) LEFT JOIN users u ON u.grn = a.who),

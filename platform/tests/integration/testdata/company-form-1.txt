@@ -260,6 +260,7 @@ records/bot-connection-calls.jsonl .askedBy
 records/bot-connection-calls.jsonl .askedBy[].grn
 records/bot-connection-calls.jsonl .at
 records/bot-connection-calls.jsonl .bot
+records/bot-connection-calls.jsonl .changedAt
 records/bot-connection-calls.jsonl .connection
 records/bot-connection-calls.jsonl .id
 records/bot-connection-calls.jsonl .outcome
