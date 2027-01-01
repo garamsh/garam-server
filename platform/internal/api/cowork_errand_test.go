@@ -387,6 +387,26 @@ func (e errandFixture) body(write, id string) string {
 	return strings.NewReplacer("{page}", id, "{last}", e.store.last(e.page).ID).Replace(write)
 }
 
+// A run's token and a delegated one reach nothing of Cowork while it is
+// off, and a run still says its own word (garam ADR-0475 decision 16).
+func TestOrgService_ARunsTokenAndADelegatedOneAreShutWithCoworkOff(t *testing.T) {
+	e := newErrandFixture(t)
+	read := e.at("/cowork/pages/{page}", e.page)
+	require.Equal(t, http.StatusOK, e.ask(t, "GET", read).Code)
+	off := &switchStub{}
+	off.off.Store(true)
+	e.f.server.WithServices(off)
+	for _, route := range errandReads {
+		refused(t, e.ask(t, "GET", e.at(route, e.page)), http.StatusForbidden, "service.off")
+	}
+	for route, write := range errandWrites {
+		rec := e.send(t, "POST", e.at(route, e.page), e.body(write, e.page), e.token, e.proving)
+		refused(t, rec, http.StatusForbidden, "service.off")
+	}
+	refused(t, e.delegatedRead.post(t, e.issue(t), e.proving), http.StatusForbidden, "service.off")
+	assert.Less(t, e.ask(t, "POST", "/me/errands/"+e.errand+"/keep").Code, 300)
+}
+
 // TestErrandToken_ReachesItsListAndNoOtherRoute asks every route the
 // API has with a run's token. One that is added later is refused, or
 // this fails: a route the token does not reach answers as it does with

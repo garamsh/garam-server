@@ -2,9 +2,12 @@ package api_test
 
 import (
 	"context"
+	"errors"
+
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -14,7 +17,9 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/orgservice"
+	"github.com/garamsh/garam-server/platform/internal/task"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -74,4 +79,23 @@ func TestOrgService_ALiveStreamEndsWithCoworkOff(t *testing.T) {
 			assert.NotContains(t, string(body), "event: update")
 		})
 	}
+}
+
+// failedTasks cannot read whether an organization's tasks are moved.
+type failedTasks struct{ task.Repository }
+
+func (failedTasks) Open(context.Context, grn.GRN) error { return errors.New("the database is away") }
+
+// A switch asked while the tasks' state is not read fails, and does not
+// say the tasks are not moved.
+func TestOrgService_AStateOfTasksNotReadIsAnError(t *testing.T) {
+	e := newErrandFixture(t)
+	e.f.allowed[permission{userGRNOf("member-sub"), org.ActionOrgUpdate}] = true
+	e.f.server.WithServices(&switchStub{}).WithTasks(failedTasks{})
+	req := httptest.NewRequest(http.MethodPut, versioned("/orgs/"+e.f.slug+"/services"), strings.NewReader(`{"name":"cowork","on":false}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.AddCookie(e.f.member)
+	rec := httptest.NewRecorder()
+	e.f.handler.ServeHTTP(rec, req)
+	assert.Equal(t, http.StatusInternalServerError, rec.Code, rec.Body.String())
 }

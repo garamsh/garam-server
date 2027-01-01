@@ -1,15 +1,19 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
 	"strings"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/orgservice"
+	"github.com/garamsh/garam-server/platform/internal/task"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -39,6 +43,34 @@ func ofCowork(pattern string) bool {
 	return ok && !strings.HasPrefix(rest, "memory/") && !strings.HasPrefix(rest, "memory-pages/")
 }
 
+// pastRoutes are the routes of Cowork on a page's blocks, its past and
+// its file, which a page of a bot's memory has too. They go on for such
+// a page while Cowork is off (garam ADR-0475 decision 16).
+var pastRoutes = map[string]bool{
+	"GET /v1/orgs/{org}/cowork/pages/{page}/blocks":                  true,
+	"POST /v1/orgs/{org}/cowork/pages/{page}/edits":                  true,
+	"POST /v1/orgs/{org}/cowork/pages/{page}/revert":                 true,
+	"POST /v1/orgs/{org}/cowork/pages/{page}/take-back":              true,
+	"GET /v1/orgs/{org}/cowork/pages/{page}/versions":                true,
+	"GET /v1/orgs/{org}/cowork/pages/{page}/versions/{version}":      true,
+	"PUT /v1/orgs/{org}/cowork/pages/{page}/versions/{version}/name": true,
+	"GET /v1/orgs/{org}/cowork/nodes/{node}/file":                    true,
+}
+
+// ofBotMemory reports whether r is a request of one of [pastRoutes] on
+// a page of a bot's memory.
+func (s *Server) ofBotMemory(r *http.Request, of grn.GRN) (bool, error) {
+	if !pastRoutes[r.Pattern] || s.cowork == nil {
+		return false, nil
+	}
+	id := cmp.Or(r.PathValue("page"), r.PathValue("node"))
+	_, home, err := s.cowork.MemoryOf(r.Context(), of, id)
+	if errors.Is(err, document.ErrUnknownNode) {
+		return false, nil
+	}
+	return home != "", err
+}
+
 // requireCowork refuses with [orgservice.ErrOff] while of has Cowork
 // off.
 func (s *Server) requireCowork(ctx context.Context, of grn.GRN) error {
@@ -60,6 +92,29 @@ func (s *Server) coworkOff(ctx context.Context, of grn.GRN) (bool, error) {
 		return true, nil
 	}
 	return false, err
+}
+
+// coworkShut are the organizations of who's that have Cowork off. A bot
+// is a member of none, and its route is shut with its organization.
+func (s *Server) coworkShut(ctx context.Context, who grn.GRN) ([]string, error) {
+	if s.services == nil || who.ServiceType != user.ServiceType {
+		return nil, nil
+	}
+	held, err := s.orgs.ListActiveOrgsByMember(ctx, who)
+	if err != nil {
+		return nil, err
+	}
+	var shut []string
+	for _, o := range held {
+		off, err := s.coworkOff(ctx, o.GRN)
+		if err != nil {
+			return nil, err
+		}
+		if off {
+			shut = append(shut, o.GRN.String())
+		}
+	}
+	return shut, nil
 }
 
 // ListOrgServices implements apigen.ServerInterface.
@@ -113,7 +168,9 @@ func (s *Server) writeServices(w http.ResponseWriter, r *http.Request, of grn.GR
 
 // SetOrgService implements apigen.ServerInterface.
 func (s *Server) SetOrgService(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	u, err := s.currentUser(r)
+	// One of managing: its write is held to what was asked about who
+	// makes it (garam ADR-0473).
+	u, err := s.manager(r)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -138,8 +195,10 @@ func (s *Server) SetOrgService(w http.ResponseWriter, r *http.Request, orgSlug a
 	}
 	// The old task routes of Cowork serve an organization until its
 	// tasks are moved (garam-server ADR-0467 decision 14).
+	// Any other failure to read that is an error, and says nothing of
+	// the tasks.
 	switch err := s.tasks.Open(r.Context(), of); {
-	case errorx.IsKind(err, errorx.KindNotFound), errorx.IsKind(err, errorx.KindUnavailable):
+	case errors.Is(err, task.ErrNotFound), errors.Is(err, task.ErrMoving):
 		writeError(w, orgservice.ErrTasksNotMoved)
 		return
 	case err != nil:

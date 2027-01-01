@@ -380,6 +380,14 @@ func (s *Server) readNotices(w http.ResponseWriter, r *http.Request, who *user.U
 		writeError(w, err)
 		return
 	}
+	if read.UpTo != "" {
+		shut, err := s.coworkShut(r.Context(), who.GRN)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		read.Except = shut
+	}
 	if err := s.cowork.ReadNotices(r.Context(), who.GRN, read); err != nil {
 		writeError(w, err)
 		return

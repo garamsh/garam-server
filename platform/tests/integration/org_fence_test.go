@@ -36,10 +36,13 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
+	orgservicepg "github.com/garamsh/garam-server/platform/internal/orgservice/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
+	"github.com/garamsh/garam-server/platform/internal/seal"
+	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	wire "github.com/garamsh/garam/bot/api/cluster-connection/v1alpha1"
@@ -147,6 +150,8 @@ func newFencedOrg(t *testing.T) *fencedOrg {
 	require.NoError(t, err)
 	w.newKey, err = connectorKeys(t)[1].JWK()
 	require.NoError(t, err)
+	// The switch of a service is set once the tasks are moved.
+	execSQL(t, w.pool, `INSERT INTO task_moving (org_grn, moved_at) VALUES ($1, now())`, w.org.String())
 	startFeed(t, w.pool)
 	w.carry(t)
 
@@ -167,6 +172,8 @@ func newFencedOrg(t *testing.T) *fencedOrg {
 		WithSeats(w.seats).
 		WithCowork(w.skills).
 		WithSkills(w.skills).
+		WithServices(orgservicepg.New(w.pool)).
+		WithTasks(taskpg.New(keySpace(t, w.pool).Scoped(seal.Tasks))).
 		WithPublicSkills(publicSkills(t, publicEntry("refunds", publicBody))).
 		WithFence(fence).
 		WithChanges(orgchange.Recorder(w.pool), orgchange.Numbers(w.pool))
@@ -316,6 +323,7 @@ func managingRequests(w *fencedOrg) map[string]struct{ path, body string } {
 		"DELETE /v1/orgs/{org}/connections/{connection}":         {"/connections/tracker", ""},
 		"PUT /v1/orgs/{org}/trust-policy":                        {"/trust-policy", `{"requireSignature":true,"cosign":{"publicKeys":["-----BEGIN PUBLIC KEY-----\nk\n-----END PUBLIC KEY-----\n"]}}`},
 		"DELETE /v1/orgs/{org}/trust-policy":                     {"/trust-policy", ""},
+		"PUT /v1/orgs/{org}/services":                            {"/services", `{"name":"cowork","on":false}`},
 
 		"POST /v1/orgs/{org}/apps":                    {"/apps", `{"slug":"charts","name":"Charts","instances":"one"}`},
 		"PATCH /v1/orgs/{org}/apps/{app}":             {"/apps/reports", `{"requestedActions":[]}`},

@@ -420,8 +420,9 @@ type NodeStore interface {
 	// RecordRun records a run of bot on the page id assigned to it.
 	RecordRun(ctx context.Context, org grn.GRN, bot, id string, r Run) (Node, error)
 	// TakeWakes takes up to max of the meetings' wakes whose time came,
-	// each once whichever process takes it (ADR-0295).
-	TakeWakes(ctx context.Context, max int) ([]PlannedWake, error)
+	// each once whichever process takes it (ADR-0295). Where ready fails
+	// for a wake's organization, its wakes are left for a later call.
+	TakeWakes(ctx context.Context, max int, ready func(context.Context, grn.GRN) error) ([]PlannedWake, error)
 	MemoryStore
 }
 

@@ -3,6 +3,7 @@ package api
 import (
 	"cmp"
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -673,10 +675,20 @@ func (s *Server) callerIn(r *http.Request, orgGRN grn.GRN, u *user.User) (*calle
 	if err != nil || !ofCowork(r.Pattern) {
 		return c, err
 	}
-	return c, s.requireCowork(r.Context(), orgGRN)
+	err = s.requireCowork(r.Context(), orgGRN)
+	if errors.Is(err, orgservice.ErrOff) {
+		memory, failed := s.ofBotMemory(r, orgGRN)
+		switch {
+		case failed != nil:
+			err = failed
+		case memory:
+			err = nil
+		}
+	}
+	return c, err
 }
 
-// callerIn resolves u inside orgGRN. A non-member is refused, since
+// memberIn resolves u inside orgGRN. A non-member is refused, since
 // membership is the precondition of every check.
 func (s *Server) memberIn(r *http.Request, orgGRN grn.GRN, u *user.User) (*caller, error) {
 	if err := orgGRN.Validate(); err != nil {

@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -11,12 +13,14 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/api"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
 	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
+	"github.com/garamsh/garam-server/platform/internal/document"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
@@ -132,6 +136,49 @@ func coworkRoutes(t *testing.T, bot string) (shut, served []spectest.Operation) 
 	return shut, served
 }
 
+// unserved are the operations this build leaves out of the API.
+func unserved(t *testing.T) []string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "api", "oapi-codegen.yaml"))
+	require.NoError(t, err)
+	var config struct {
+		Output struct {
+			Exclude []string `yaml:"exclude-operation-ids"`
+		} `yaml:"output-options"`
+	}
+	require.NoError(t, yaml.Unmarshal(raw, &config))
+	return config.Output.Exclude
+}
+
+// The past of a page of a bot's memory, and its blocks, are served
+// while Cowork is off, and those of any other page are not.
+func TestOrgService_TheBotsMemoryKeepsItsPastWhileCoworkIsOff(t *testing.T) {
+	ctx := context.Background()
+	h := newServiceHTTP(t)
+	bot := h.serviceBot()
+	h.moveTasks(true)
+	was, now := "prefers mornings\n", "prefers evenings\n"
+	memory, err := h.store.Remember(ctx, h.acme, bot, document.NodeDraft{Title: "Lesson", Body: &was})
+	require.NoError(t, err)
+	_, err = h.store.ChangeMemory(ctx, h.acme, bot, memory.ID, document.NodeChange{Body: &now, Version: 1})
+	require.NoError(t, err)
+	page := h.page("Menu", "page")["id"].(string)
+
+	h.turnCowork(false)
+	at := "/v1/orgs/acme/cowork/pages/"
+	for _, route := range []string{"/blocks", "/versions"} {
+		status, _, body := h.do("ada", http.MethodGet, at+memory.ID+route, nil)
+		assert.Equal(t, http.StatusOK, status, "%s %v", route, body)
+		status, _, body = h.do("ada", http.MethodGet, at+page+route, nil)
+		assert.Equal(t, http.StatusForbidden, status, "%s %v", route, body)
+		assert.Equal(t, "service.off", body["reason"], route)
+		status, _, body = h.do("ada", http.MethodGet, at+uuid.NewString()+route, nil)
+		assert.Equal(t, "service.off", body["reason"], "%s of no page: %d", route, status)
+	}
+	status, _, body := h.do("ada", http.MethodPost, at+memory.ID+"/revert", map[string]any{"version": 1})
+	assert.NotEqual(t, "service.off", body["reason"], "%d %v", status, body)
+}
+
 func TestOrgService_EveryRouteOfCoworkIsShutWhileItIsOff(t *testing.T) {
 	h := newServiceHTTP(t)
 	bot := h.serviceBot()
@@ -159,12 +206,13 @@ func TestOrgService_EveryRouteOfCoworkIsShutWhileItIsOff(t *testing.T) {
 		return status, reason
 	}
 
+	// What answers nothing is one this build does not serve, by name.
+	unbuilt := unserved(t)
 	h.turnCowork(false)
 	for _, op := range shut {
 		status, reason := asked(op)
-		// An operation this build does not serve answers nothing.
-		if status == http.StatusMethodNotAllowed || (status == http.StatusNotFound && reason == nil) {
-			t.Log("not served:", op.ID, status)
+		if slices.Contains(unbuilt, op.ID) {
+			assert.Contains(t, []int{http.StatusNotFound, http.StatusMethodNotAllowed}, status, op.ID)
 			continue
 		}
 		assert.Equal(t, "service.off", reason, "%s answered %d", op.ID, status)
@@ -262,10 +310,24 @@ func TestOrgService_WhatIsSharedAndListedUnderMeLeavesAnOffOrganizationOut(t *te
 		{http.MethodPost, shared + "/comments", map[string]any{"body": "noted"}},
 	}
 
+	_, _, body = h.do("bob", http.MethodGet, "/v1/me/cowork/notices", nil)
+	newest := body["notices"].([]any)[0].(map[string]any)["id"].(string)
+	unread := func() float64 {
+		t.Helper()
+		status, _, body := h.do("bob", http.MethodGet, "/v1/me/cowork/notices", nil)
+		require.Equal(t, http.StatusOK, status, body)
+		return body["unread"].(float64)
+	}
+	require.NotZero(t, unread())
+	before := unread()
+
 	h.turnCowork(false)
 	for _, l := range lists {
 		assert.Zero(t, listed(l[0], l[1]), l[0])
 	}
+	// A mark up to a notice reads nothing bob is not shown.
+	status, _, body = h.do("bob", http.MethodPost, "/v1/me/cowork/notices/read", map[string]any{"upTo": newest})
+	require.Less(t, status, 300, body)
 	for _, o := range opens {
 		status, _, body := h.do("bob", o.method, o.path, o.body)
 		assert.Equal(t, http.StatusForbidden, status, "%s %s", o.method, o.path)
@@ -276,4 +338,8 @@ func TestOrgService_WhatIsSharedAndListedUnderMeLeavesAnOffOrganizationOut(t *te
 	for _, l := range lists {
 		assert.NotZero(t, listed(l[0], l[1]), l[0])
 	}
+	assert.Equal(t, before, unread())
+	status, _, body = h.do("bob", http.MethodPost, "/v1/me/cowork/notices/read", map[string]any{"upTo": newest})
+	require.Less(t, status, 300, body)
+	assert.Zero(t, unread(), "the control: it reads them where Cowork is on")
 }

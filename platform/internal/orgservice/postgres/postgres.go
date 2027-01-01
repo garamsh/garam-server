@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/orgservice/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
@@ -15,14 +16,15 @@ import (
 
 // Store keeps the services of the organizations.
 type Store struct {
-	q *db.Queries
+	pool *pgxpool.Pool
+	q    *db.Queries
 }
 
 var _ orgservice.Store = (*Store)(nil)
 
 // New constructs a Postgres-backed store.
 func New(pool *pgxpool.Pool) *Store {
-	return &Store{q: db.New(pool)}
+	return &Store{pool: pool, q: db.New(pool)}
 }
 
 // Changes implements orgservice.Store.
@@ -44,8 +46,18 @@ func (s *Store) On(ctx context.Context, org grn.GRN, service string) (bool, erro
 	return on, pgxerr.Classify(err, "read whether a service is on", nil, nil)
 }
 
-// Set implements orgservice.Store.
+// Set implements orgservice.Store. It holds the organization, so that
+// the write is held to what was asked about who makes it (garam
+// ADR-0473).
 func (s *Store) Set(ctx context.Context, org grn.GRN, service string, on bool, by string) error {
-	err := s.q.SetOrgService(ctx, db.SetOrgServiceParams{OrgGrn: org.String(), Name: service, SwitchedOn: on, ChangedBy: by})
+	tx, err := orgfencepg.BeginHeld(ctx, s.pool, org)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	err = s.q.WithTx(tx).SetOrgService(ctx, db.SetOrgServiceParams{OrgGrn: org.String(), Name: service, SwitchedOn: on, ChangedBy: by})
+	if err == nil {
+		err = tx.Commit(ctx)
+	}
 	return pgxerr.Classify(err, "turn a service on or off", nil, nil)
 }
