@@ -108,6 +108,8 @@ var unbuiltReasons = map[string]string{
 	"slack_channel_not_found": "giveBotSlackChannel",
 	"slack_channel_shared":    "giveBotSlackChannel",
 	"slack_not_given":         "giveBotSlackChannel",
+	"undo_none":               "undoOrgChange",
+	"undo_changed":            "undoOrgChange",
 }
 
 // TestReasonCodes_AreTheOnesTheSpecificationLists holds the reason

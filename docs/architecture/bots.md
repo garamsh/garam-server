@@ -292,6 +292,19 @@ connector is `garamsh/garam-bot-operator`'s interface
   writes the Bot whole does not undo the word. The place starts the
   workspace once, where the word is later than the stop (bot ADR 0093,
   interface 1 START-1, interface 7 WS-1); no migration holds it.
+- **A person stops a cluster's bot and starts it again with two words in
+  its spec** (bot ADR 0154, interface 1 PAUSE-1, garam#4104).
+  `stopBotWorkspace` (`POST /orgs/{org}/bots/{bot}/stop`) writes
+  `spec.workspaceStop` for one who may start the bot, and writes nothing
+  where the bot is stopped already. It is asked for only on a place that
+  reports interface 1 release 0.20.0 or later
+  (`internal/bot/cluster_release.go`, `StopRelease`): an earlier one
+  reads the word as nothing and the bot would run on, so the call is 409
+  `cluster_update_needed`. The place ends the task in hand, stops the
+  workspace with its files kept and reports `Paused`, which keeps no
+  notice, since a person asked for it. `startBotWorkspace` ends the stop
+  whatever the bot is judged: the declaration's two times decide, and
+  the start is written later than the stop.
 - **An organization's bot carries workspace plugins, each pinned by
   digest when it is saved** (garam-bot ADR 0098, interface 1 PLUG-1 to
   PLUG-3, garam#3002). `internal/botplugin` lists garam's defaults
@@ -309,7 +322,7 @@ connector is `garamsh/garam-bot-operator`'s interface
   nothing written, and a person's instance carries no plugins.
   `restartBotWorkspaces` writes `spec.workspaceRestart` as
   `startBotWorkspace` writes its word, and `Declare` keeps it as it
-  keeps `workspaceStart`. `getBotPlugins` joins the declared plugins
+  keeps `workspaceStart` and `workspaceStop`. `getBotPlugins` joins the declared plugins
   with the `status.plugins` the instance's latest report holds, display
   data. Each organization's registries are read with the credential it
   set per host (`putPluginRegistryCredential`, migration 000148),
