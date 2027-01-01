@@ -334,7 +334,7 @@ func (m mailbox) insertSend(ctx context.Context, send *agentemail.Send, asked ag
 		return err
 	}
 	if send.State == agentemail.SendWaiting {
-		return m.askResponsible(ctx, send)
+		return m.tellResponsible(ctx, "request", send.Key, send.Thread)
 	}
 	return m.goes(ctx, send, digestKey, digests)
 }
@@ -371,7 +371,9 @@ func (m mailbox) goes(ctx context.Context, send *agentemail.Send, digestKey []by
 	return nil
 }
 
-func (m mailbox) askResponsible(ctx context.Context, send *agentemail.Send) error {
+// tellResponsible puts a row in the responsible person's Inbox: a request
+// for one that waits, an event for one whose outcome is unknown.
+func (m mailbox) tellResponsible(ctx context.Context, kind string, key, thread uuid.UUID) error {
 	owners, err := m.owners(ctx)
 	if err != nil {
 		return err
@@ -379,8 +381,9 @@ func (m mailbox) askResponsible(ctx context.Context, send *agentemail.Send) erro
 	// The first is the bot, which has no request to answer.
 	for _, owner := range owners[1:] {
 		if err := m.q.InsertSendRow(ctx, db.InsertSendRowParams{
-			OwnerGrn: owner, OrgGrn: m.org.String(), Link: m.bot.String() + "/email-thread/" + send.Thread.String(),
-			ThreadID: id(send.Thread), OfID: id(send.Key),
+			OwnerGrn: owner, OrgGrn: m.org.String(), Kind: kind,
+			Link:     m.bot.String() + "/email-thread/" + thread.String(),
+			ThreadID: id(thread), OfID: id(key),
 		}); err != nil {
 			return err
 		}
@@ -476,14 +479,28 @@ func (s *Sends) read(ctx context.Context, org, bot grn.GRN, op string,
 	return err
 }
 
-// Settle implements agentemail.Sends.
+// Settle implements agentemail.Sends. What ends unclear is told to the
+// responsible person, who alone sends it again or ends it.
 func (s *Sends) Settle(ctx context.Context, org grn.GRN, key uuid.UUID, state agentemail.SendState, serviceID string) error {
-	err := db.New(s.pool).SettleSend(ctx, db.SettleSendParams{
-		OrgGrn: org.String(), Key: id(key), State: string(state),
-		ServiceID: pgtype.Text{String: serviceID, Valid: serviceID != ""},
+	err := s.keys.WithSpaceKeys(ctx, "record how a send ended", func(tx pgx.Tx, keys seal.Keys) error {
+		box := mailbox{q: db.New(tx), tx: tx, keys: keys, org: org}
+		row, err := box.q.SettleSend(ctx, db.SettleSendParams{
+			OrgGrn: org.String(), Key: id(key), State: string(state),
+			ServiceID: pgtype.Text{String: serviceID, Valid: serviceID != ""},
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil || state != agentemail.SendUnclear {
+			return err
+		}
+		if box.bot, err = grn.Parse(row.BotGrn); err != nil {
+			return err
+		}
+		return box.tellResponsible(ctx, "event", key, row.ThreadID.Bytes)
 	})
-	if err != nil {
+	if err != nil && errorx.KindOf(err) == errorx.KindUnknown {
 		return pgxerr.Classify(err, "record how a send ended", nil, nil)
 	}
-	return nil
+	return err
 }

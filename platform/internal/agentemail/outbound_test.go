@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -17,10 +18,11 @@ import (
 
 type fakeSends struct {
 	agentemail.Sends
-	state   agentemail.SendState
-	made    bool
-	making  agentemail.Making
-	settled []agentemail.SendState
+	state    agentemail.SendState
+	made     bool
+	making   agentemail.Making
+	settled  []agentemail.SendState
+	advanced int
 }
 
 func (f *fakeSends) Ask(ctx context.Context, _, _ grn.GRN, m agentemail.Making) (agentemail.Send, bool, error) {
@@ -101,4 +103,28 @@ func TestOutbound_RefusesWhatNoSendCanBe(t *testing.T) {
 		assert.Error(t, err, name)
 		assert.Empty(t, sends.making.Asked.To, name)
 	}
+}
+
+func (f *fakeSends) Due(context.Context) ([]agentemail.DueSend, error) {
+	return []agentemail.DueSend{{ID: uuid.New()}, {ID: uuid.New()}, {ID: uuid.New()}}, nil
+}
+
+// Advance fails the first, lets the second go and leaves the third.
+func (f *fakeSends) Advance(context.Context, agentemail.DueSend) (agentemail.Send, bool, error) {
+	f.advanced++
+	if f.advanced == 1 {
+		return agentemail.Send{}, false, errors.New("first")
+	}
+	return agentemail.Send{Key: uuid.New(), State: agentemail.SendSending}, f.advanced == 2, nil
+}
+
+func TestOutbound_SweepHandsOverWhatGoesAndOneFailureKeepsNoOtherWaiting(t *testing.T) {
+	sends, outbox := &fakeSends{}, &fakeOutbox{}
+	// One pass runs before a canceled context is seen.
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	outbound(sends, outbox).Sweep(ctx, time.Hour, func(error) {})
+	assert.Equal(t, 3, sends.advanced)
+	assert.Equal(t, 1, outbox.calls)
+	assert.Equal(t, []agentemail.SendState{agentemail.SendSent}, sends.settled)
 }

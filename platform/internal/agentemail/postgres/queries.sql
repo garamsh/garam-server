@@ -397,11 +397,29 @@ VALUES ($1, $2, $3, $4, $5, $6);
 
 -- name: InsertSendRow :exec
 INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, thread_id, of_type, of_id)
-VALUES (@owner_grn, @org_grn, 'request', @link, @thread_id, 'email_send', @of_id) ON CONFLICT DO NOTHING;
+VALUES (@owner_grn, @org_grn, @kind::text, @link, @thread_id, 'email_send', @of_id) ON CONFLICT DO NOTHING;
 
--- name: SettleSend :exec
+-- name: SettleSend :one
 UPDATE email_sends SET state = @state, state_at = now(), service_id = sqlc.narg('service_id')
-WHERE org_grn = @org_grn AND key = @key AND state = 'sending';
+WHERE org_grn = @org_grn AND key = @key AND state = 'sending'
+RETURNING bot_grn, thread_id;
+
+-- DueSends are those time or their domain has something to do to.
+-- name: DueSends :many
+SELECT s.org_grn, s.bot_grn, s.id FROM email_sends s
+LEFT JOIN (
+    SELECT h.org_grn, h.bot_grn, h.address_id, d.state FROM email_address_holders h
+    JOIN email_addresses a ON a.id = h.address_id
+    JOIN email_domains d ON d.id = a.domain_id
+    WHERE h.held_until IS NULL
+) f ON f.org_grn = s.org_grn AND f.bot_grn = s.bot_grn AND f.address_id = s.address_id
+WHERE s.state IN ('waiting', 'delayed', 'sending') AND (
+    (s.state = 'waiting' AND s.created_at <= @lapsed_before)
+    OR (s.state = 'sending' AND s.state_at <= @lost_before)
+    OR (s.state <> 'sending' AND coalesce(f.state, 'ended') NOT IN ('connected', 'doubted'))
+    OR (s.state = 'delayed' AND f.state = 'connected'))
+ORDER BY s.state_at, s.key
+LIMIT @most::integer;
 
 -- name: SendsOfBot :many
 SELECT * FROM email_sends
@@ -414,7 +432,7 @@ ORDER BY created_at DESC, key DESC
 LIMIT @most::integer;
 
 -- name: PressSend :exec
-UPDATE email_sends SET state = @state, state_at = @state_at, automatic = false, again = sqlc.narg(again)
+UPDATE email_sends SET state = @state, state_at = @state_at, automatic = @automatic, again = sqlc.narg(again)
 WHERE org_grn = @org_grn AND key = @key;
 
 -- name: RewriteSend :exec

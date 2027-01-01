@@ -110,3 +110,36 @@ func (o *Outbound) Press(ctx context.Context, org, bot grn.GRN, p Press) (Send, 
 	}
 	return o.HandOver(ctx, org, send)
 }
+
+// Sweep does what is due of sends every so often until ctx ends.
+func (o *Outbound) Sweep(ctx context.Context, every time.Duration, warn func(error)) {
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	for {
+		if err := o.sweep(ctx); err != nil && ctx.Err() == nil {
+			warn(err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
+
+// sweep does what is due now. One send's failure keeps no other waiting.
+func (o *Outbound) sweep(ctx context.Context) error {
+	due, err := o.Sends.Due(ctx)
+	if err != nil {
+		return err
+	}
+	var failed error
+	for _, one := range due {
+		send, handOver, err := o.Sends.Advance(ctx, one)
+		if err == nil && handOver {
+			_, err = o.HandOver(ctx, one.Org, send)
+		}
+		failed = errors.Join(failed, err)
+	}
+	return failed
+}

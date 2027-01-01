@@ -449,9 +449,13 @@ func serveAPI(cmd *cobra.Command) error {
 		WithKnownBrowsers(authnpg.NewKnownBrowserStore(pool)).
 		WithSignUps(authnpg.NewSignUpAttemptStore(pool))
 	if outgoing.outbox != nil {
-		srv.WithEmailSends(&agentemail.Outbound{
+		out := &agentemail.Outbound{
 			Sends:  agentemailpg.NewSends(pool, documents, outgoing.limits, time.Now),
 			Outbox: outgoing.outbox, Logger: obs.logger,
+		}
+		srv.WithEmailSends(out)
+		go out.Sweep(ctx, sendsSweptEvery, func(err error) {
+			obs.logger.Warn("what was due of bots' sends was not all done", slog.String("error", err.Error()))
 		})
 	}
 	if appleNotices != nil {
@@ -676,6 +680,9 @@ const seatTasksMovedEvery = 10 * time.Second
 // historyForgottenEvery is how often `serve api` deletes what is past
 // the time a page's updates are kept (ADR-0380).
 const historyForgottenEvery = time.Hour
+
+// sendsSweptEvery is how often what is due of bots' sends is done.
+const sendsSweptEvery = time.Minute
 
 // webhooksForgottenEvery is how often `serve api` forgets what is past
 // the time a webhook's request is kept.

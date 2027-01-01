@@ -87,6 +87,8 @@ func (s *Sends) answer(ctx context.Context, box mailbox, p agentemail.Press, row
 	send agentemail.Send) (agentemail.Send, error) {
 	var none agentemail.Send
 	now := s.now()
+	// Somebody pressed, so what goes of it says nothing of being automatic.
+	send.Automatic = false
 	waits := send.State == agentemail.SendWaiting && now.Before(send.CreatedAt.Add(agentemail.LapsesAfter))
 	switch {
 	case p.Kind == agentemail.PressRefuse && waits:
@@ -134,19 +136,20 @@ func (m mailbox) closeSend(ctx context.Context, send agentemail.Send, state agen
 	now time.Time) (agentemail.Send, error) {
 	if err := m.q.PressSend(ctx, db.PressSendParams{
 		OrgGrn: m.org.String(), Key: id(send.Key), State: string(state), StateAt: at(now),
-		Again: pgtype.UUID{Bytes: again, Valid: again != uuid.Nil},
+		Again: pgtype.UUID{Bytes: again, Valid: again != uuid.Nil}, Automatic: send.Automatic,
 	}); err != nil {
 		return agentemail.Send{}, err
 	}
-	send.State, send.Again, send.Automatic = state, again, false
+	send.State, send.Again = state, again
 	return send, m.q.DeleteSendRows(ctx, db.DeleteSendRowsParams{OrgGrn: m.org.String(), OfID: id(send.Key)})
 }
 
-// judgePressed asks DecideSend again of a send a person presses, with the
-// facts as they are now, and answers where it goes and the digests of its
-// addresses.
+// judgePressed asks DecideSend again of a send that was decided before,
+// with the facts as they are now, and answers where it goes and the
+// digests of its addresses. count is false for one whose addresses are
+// counted already.
 func (s *Sends) judgePressed(ctx context.Context, box mailbox, send agentemail.Send,
-	now time.Time) (agentemail.SendState, []byte, [][]byte, error) {
+	now time.Time, count bool) (agentemail.SendState, []byte, [][]byte, error) {
 	facts := agentemail.SendFacts{SendLimits: s.limits}
 	set, err := box.q.GetSettings(ctx, db.GetSettingsParams{OrgGrn: box.org.String(), BotGrn: box.bot.String()})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -174,8 +177,10 @@ func (s *Sends) judgePressed(ctx context.Context, box mailbox, send agentemail.S
 	for _, kind := range returned {
 		facts.Returned = append(facts.Returned, agentemail.ReturnKind(kind))
 	}
-	if facts.Counted, err = box.counted(ctx, s.limits, len(send.Content.To), now); err != nil {
-		return "", nil, nil, err
+	if count {
+		if facts.Counted, err = box.counted(ctx, s.limits, len(send.Content.To), now); err != nil {
+			return "", nil, nil, err
+		}
 	}
 	state, _, err := agentemail.DecideSend(facts, agentemail.Asking{}, agentemail.Draft{To: send.Content.To}, true)
 	return state, digestKey, digests, err
@@ -205,7 +210,7 @@ func (s *Sends) release(ctx context.Context, box mailbox, row db.EmailSend, send
 		}
 		send.Content.To = to
 	}
-	state, digestKey, digests, err := s.judgePressed(ctx, box, send, now)
+	state, digestKey, digests, err := s.judgePressed(ctx, box, send, now, true)
 	if err != nil {
 		return none, err
 	}
@@ -245,7 +250,7 @@ func (s *Sends) release(ctx context.Context, box mailbox, row db.EmailSend, send
 func (s *Sends) again(ctx context.Context, box mailbox, row db.EmailSend, old agentemail.Send,
 	now time.Time) (agentemail.Send, error) {
 	var none agentemail.Send
-	state, digestKey, digests, err := s.judgePressed(ctx, box, old, now)
+	state, digestKey, digests, err := s.judgePressed(ctx, box, old, now, true)
 	if err != nil {
 		return none, err
 	}

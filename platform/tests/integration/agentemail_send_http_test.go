@@ -202,3 +202,104 @@ func TestAgentEmailHTTP_TheResponsiblePersonAloneAnswersASend(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, status, got)
 	assert.Len(t, outbox.Sent(), 3)
 }
+
+func TestAgentEmailHTTP_TheSweepDoesWhatIsDueOfSends(t *testing.T) {
+	h := newEmailHTTP(t)
+	outbox := outboxmemory.New()
+	out := &agentemail.Outbound{
+		Sends: agentemailpg.NewSends(h.p, keySpace(t, h.p),
+			agentemail.SendLimits{Bot: 100, Org: 100, Deployment: 100}, time.Now),
+		Outbox: outbox, Logger: slog.New(slog.DiscardHandler),
+	}
+	h.api.WithEmailSends(out)
+	_, body := h.privateBot("allow", nil)
+	ask := func() string {
+		status, _, sent := h.do("bot", http.MethodPost, privateSends, body("kim@elsewhere.test"))
+		require.Equal(t, http.StatusCreated, status, sent)
+		return sent["id"].(string)
+	}
+	press := func(id string) map[string]any {
+		status, _, got := h.do("ada", http.MethodPost, privateSends+"/"+id+"/answer",
+			map[string]any{"answer": "send", "revision": 1})
+		require.Equal(t, http.StatusOK, status, got)
+		return got
+	}
+	state := func(id string) string {
+		var got string
+		require.NoError(t, h.p.QueryRow(context.Background(),
+			`SELECT state FROM email_sends WHERE id = $1`, id).Scan(&got))
+		return got
+	}
+	rows := func(kind string) int {
+		var n int
+		require.NoError(t, h.p.QueryRow(context.Background(),
+			`SELECT count(*) FROM inbox_rows WHERE of_type = 'email_send' AND kind = $1`, kind).Scan(&n))
+		return n
+	}
+	domain := func(to string) { execSQL(t, h.p, `UPDATE email_domains SET state = $1`, to) }
+	sweep := func() {
+		due, err := out.Sends.Due(context.Background())
+		require.NoError(t, err)
+		for _, one := range due {
+			send, handOver, err := out.Sends.Advance(context.Background(), one)
+			require.NoError(t, err)
+			if handOver {
+				_, err = out.HandOver(context.Background(), one.Org, send)
+				require.NoError(t, err)
+			}
+		}
+	}
+
+	// Nothing is due of what only just began to wait.
+	fresh := ask()
+	sweep()
+	assert.Equal(t, "waiting", state(fresh))
+	assert.Equal(t, 1, rows("request"))
+
+	execSQL(t, h.p, `UPDATE email_sends SET created_at = now() - interval '8 days' WHERE id = $1`, fresh)
+	sweep()
+	assert.Equal(t, "lapsed", state(fresh))
+	assert.Zero(t, rows("request"))
+
+	// What was pressed on a doubted domain waits for the next look.
+	domain("doubted")
+	delayed := ask()
+	assert.Equal(t, "delayed", press(delayed)["state"])
+	sweep()
+	assert.Equal(t, "delayed", state(delayed))
+	assert.Empty(t, outbox.Sent())
+	domain("connected")
+	sweep()
+	assert.Equal(t, "sent", state(delayed))
+	require.Len(t, outbox.Sent(), 1)
+	sweep()
+	assert.Len(t, outbox.Sent(), 1)
+
+	// A domain that stops refuses what waits and fails what is delayed.
+	domain("doubted")
+	held, waiting := ask(), ask()
+	press(held)
+	domain("stopped")
+	sweep()
+	assert.Equal(t, "failed", state(held))
+	assert.Equal(t, "refused", state(waiting))
+	assert.Zero(t, rows("request"))
+	assert.Len(t, outbox.Sent(), 1)
+
+	// What was being handed over by a server that is gone is unclear, and
+	// the responsible person is told.
+	domain("connected")
+	lost := ask()
+	execSQL(t, h.p, `UPDATE email_sends SET state = 'sending', state_at = now() - interval '1 hour' WHERE id = $1`, lost)
+	sweep()
+	assert.Equal(t, "unclear", state(lost))
+	assert.Equal(t, 1, rows("event"))
+	assert.Len(t, outbox.Sent(), 1, "nothing is handed over again")
+
+	// So is what the service leaves unknown.
+	outbox.Fail = agentemail.ErrUnclear
+	unknown := ask()
+	press(unknown)
+	assert.Equal(t, "unclear", state(unknown))
+	assert.Equal(t, 2, rows("event"))
+}

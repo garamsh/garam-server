@@ -385,6 +385,56 @@ func (q *Queries) DueDomains(ctx context.Context, arg DueDomainsParams) ([]Email
 	return items, nil
 }
 
+const dueSends = `-- name: DueSends :many
+SELECT s.org_grn, s.bot_grn, s.id FROM email_sends s
+LEFT JOIN (
+    SELECT h.org_grn, h.bot_grn, h.address_id, d.state FROM email_address_holders h
+    JOIN email_addresses a ON a.id = h.address_id
+    JOIN email_domains d ON d.id = a.domain_id
+    WHERE h.held_until IS NULL
+) f ON f.org_grn = s.org_grn AND f.bot_grn = s.bot_grn AND f.address_id = s.address_id
+WHERE s.state IN ('waiting', 'delayed', 'sending') AND (
+    (s.state = 'waiting' AND s.created_at <= $1)
+    OR (s.state = 'sending' AND s.state_at <= $2)
+    OR (s.state <> 'sending' AND coalesce(f.state, 'ended') NOT IN ('connected', 'doubted'))
+    OR (s.state = 'delayed' AND f.state = 'connected'))
+ORDER BY s.state_at, s.key
+LIMIT $3::integer
+`
+
+type DueSendsParams struct {
+	LapsedBefore pgtype.Timestamptz
+	LostBefore   pgtype.Timestamptz
+	Most         int32
+}
+
+type DueSendsRow struct {
+	OrgGrn string
+	BotGrn string
+	ID     pgtype.UUID
+}
+
+// DueSends are those time or their domain has something to do to.
+func (q *Queries) DueSends(ctx context.Context, arg DueSendsParams) ([]DueSendsRow, error) {
+	rows, err := q.db.Query(ctx, dueSends, arg.LapsedBefore, arg.LostBefore, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DueSendsRow
+	for rows.Next() {
+		var i DueSendsRow
+		if err := rows.Scan(&i.OrgGrn, &i.BotGrn, &i.ID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const emailBytes = `-- name: EmailBytes :one
 SELECT ((SELECT coalesce(sum(size), 0) FROM email_attachments a WHERE a.org_grn = $1)
     + (SELECT coalesce(sum(octet_length(content_sealed)), 0) FROM emails e WHERE e.org_grn = $1))::bigint
@@ -1014,12 +1064,13 @@ func (q *Queries) InsertSendAddress(ctx context.Context, arg InsertSendAddressPa
 
 const insertSendRow = `-- name: InsertSendRow :exec
 INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, thread_id, of_type, of_id)
-VALUES ($1, $2, 'request', $3, $4, 'email_send', $5) ON CONFLICT DO NOTHING
+VALUES ($1, $2, $3::text, $4, $5, 'email_send', $6) ON CONFLICT DO NOTHING
 `
 
 type InsertSendRowParams struct {
 	OwnerGrn string
 	OrgGrn   string
+	Kind     string
 	Link     string
 	ThreadID pgtype.UUID
 	OfID     pgtype.UUID
@@ -1029,6 +1080,7 @@ func (q *Queries) InsertSendRow(ctx context.Context, arg InsertSendRowParams) er
 	_, err := q.db.Exec(ctx, insertSendRow,
 		arg.OwnerGrn,
 		arg.OrgGrn,
+		arg.Kind,
 		arg.Link,
 		arg.ThreadID,
 		arg.OfID,
@@ -1592,22 +1644,24 @@ func (q *Queries) PressDomain(ctx context.Context, arg PressDomainParams) (int64
 }
 
 const pressSend = `-- name: PressSend :exec
-UPDATE email_sends SET state = $1, state_at = $2, automatic = false, again = $3
-WHERE org_grn = $4 AND key = $5
+UPDATE email_sends SET state = $1, state_at = $2, automatic = $3, again = $4
+WHERE org_grn = $5 AND key = $6
 `
 
 type PressSendParams struct {
-	State   string
-	StateAt pgtype.Timestamptz
-	Again   pgtype.UUID
-	OrgGrn  string
-	Key     pgtype.UUID
+	State     string
+	StateAt   pgtype.Timestamptz
+	Automatic bool
+	Again     pgtype.UUID
+	OrgGrn    string
+	Key       pgtype.UUID
 }
 
 func (q *Queries) PressSend(ctx context.Context, arg PressSendParams) error {
 	_, err := q.db.Exec(ctx, pressSend,
 		arg.State,
 		arg.StateAt,
+		arg.Automatic,
 		arg.Again,
 		arg.OrgGrn,
 		arg.Key,
@@ -1947,9 +2001,10 @@ func (q *Queries) SetSettings(ctx context.Context, arg SetSettingsParams) error 
 	return err
 }
 
-const settleSend = `-- name: SettleSend :exec
+const settleSend = `-- name: SettleSend :one
 UPDATE email_sends SET state = $1, state_at = now(), service_id = $2
 WHERE org_grn = $3 AND key = $4 AND state = 'sending'
+RETURNING bot_grn, thread_id
 `
 
 type SettleSendParams struct {
@@ -1959,14 +2014,21 @@ type SettleSendParams struct {
 	Key       pgtype.UUID
 }
 
-func (q *Queries) SettleSend(ctx context.Context, arg SettleSendParams) error {
-	_, err := q.db.Exec(ctx, settleSend,
+type SettleSendRow struct {
+	BotGrn   string
+	ThreadID pgtype.UUID
+}
+
+func (q *Queries) SettleSend(ctx context.Context, arg SettleSendParams) (SettleSendRow, error) {
+	row := q.db.QueryRow(ctx, settleSend,
 		arg.State,
 		arg.ServiceID,
 		arg.OrgGrn,
 		arg.Key,
 	)
-	return err
+	var i SettleSendRow
+	err := row.Scan(&i.BotGrn, &i.ThreadID)
+	return i, err
 }
 
 const shareDomain = `-- name: ShareDomain :one

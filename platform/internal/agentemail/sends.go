@@ -101,6 +101,16 @@ type Press struct {
 	ToReplyTo bool
 }
 
+// LostAfter is how long a send is sending before its outcome is taken to
+// be unknown: what handed it over is gone.
+const LostAfter = 10 * time.Minute
+
+// DueSend is a send that time or its domain has something to do to.
+type DueSend struct {
+	Org, Bot grn.GRN
+	ID       uuid.UUID
+}
+
 // Sends keeps what bots send.
 type Sends interface {
 	// Ask reads the facts of a send, asks DecideSend, and writes what it
@@ -116,6 +126,13 @@ type Sends interface {
 	// answers is the one to hand over where its state is sending: for
 	// send_again it is the new one.
 	Press(ctx context.Context, org, bot grn.GRN, p Press) (Send, error)
+	// Due lists sends Advance has something to do to.
+	Due(ctx context.Context) ([]DueSend, error)
+	// Advance lapses a send that has waited 7 days, takes one sending for
+	// LostAfter as unclear, refuses or fails one whose address or domain
+	// is gone, and lets one that was delayed go where its domain stands
+	// again. handOver says that the send is now to be handed over.
+	Advance(ctx context.Context, of DueSend) (send Send, handOver bool, err error)
 	// Settle records how a handing over ended. It changes a send that is
 	// sending, and no other.
 	Settle(ctx context.Context, org grn.GRN, key uuid.UUID, state SendState, serviceID string) error
