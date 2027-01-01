@@ -595,8 +595,9 @@ has one: both compare it, so a file of another environment is refused.
 | `GARAM_SITE_URL` | yes | the same (`env.ts:17-20`) |
 | `GARAM_CONSOLE_URL` | yes | the same; the console's own public origin, under which its sign-in's redirect URI is (`src/lib/oidc.ts`, garam ADR-0340) |
 | `GARAM_ACCOUNT_DELETION` | no | off: the Sign-ins page offers no deletion; the api has the same variable, and the chart sets both from `api.accountDeletion` |
+| `GARAM_HELP_PAGE` | no | off: the console's bar has no Help link; the site has the same variable, and the chart sets both from `site.helpPage` |
 
-- All three are read when a request arrives and not at build
+- All of them are read when a request arrives and not at build
   (`env.ts:13-16`, `deploy/local/Dockerfile.web:31-37`). `GARAM_API_URL`
   is the address the api answers at from inside the deployment; the
   browser never sees it (`env.ts:6-8`).
@@ -633,6 +634,7 @@ image shape on port 3000.
 | `GARAM_SIGNING_KEY_FINGERPRINT` | no | the download page links garamsh/mvmd#952 instead of a value |
 | `GARAM_APPLE_TEAM_ID` | no | `/.well-known/apple-app-site-association` answers 404, and an iPhone does not offer the site's passwords to the app (ADR-0452) |
 | `GARAM_ANDROID_CERT_SHA256` | no | `/.well-known/assetlinks.json` answers 404, and an Android phone does not offer the site's passwords to the app; comma-separated SHA-256 fingerprints |
+| `GARAM_HELP_PAGE` | no | off: `/help` and `/help/ko` answer 404 and `sitemap.xml` leaves them out |
 
 - **Files.** None. **Listener.** One, port 3000, HTTP, plaintext.
 - **Probes.** As the console (`src/app/healthz/route.ts`,

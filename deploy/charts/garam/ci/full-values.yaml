@@ -284,6 +284,7 @@ site:
       example.com/workload-identity: ci/garam-ci-site
   apiUrl: https://garam.example/api
   consoleUrl: https://console.garam.example
+  helpPage: true
 migrate:
   serviceAccount:
     name: garam-migrate

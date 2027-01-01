@@ -752,6 +752,10 @@ site:
   # Where the console is served. Every address under `/console`, and
   # a signed-in visitor, is sent there.
   consoleUrl: ""
+  # The help page, `/help` and `/help/ko`, and the console's link to it.
+  # Off, both addresses answer 404 and the console has no link. Turn it
+  # on with the release of the app that opens the page.
+  helpPage: false
   # Where the release storage is served (ADR-0231): the download page
   # reads `index.json` under it. Empty, the page says it cannot read
   # the release list.
