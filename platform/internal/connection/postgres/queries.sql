@@ -374,6 +374,11 @@ WHERE state IN ('failed', 'unclear') AND ended_at IS NULL AND asked_at < now() -
 UPDATE connection_calls SET asked = NULL, answered = NULL, key_version = NULL
 WHERE asked IS NOT NULL AND ended_at < now() - @older::interval;
 
+-- What an organization's kept answers take of its storage: the sealed
+-- bytes, until SweepContents empties them.
+-- name: AnswerBytes :one
+SELECT coalesce(sum(octet_length(answered)), 0)::bigint FROM connection_calls WHERE org_grn = @org_grn;
+
 -- name: AddReadRecord :exec
 INSERT INTO audit_connection_calls
     (call_id, org_grn, bot_grn, run_id, askers, connection, tool, reads, outcome, reason)
