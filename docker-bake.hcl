@@ -51,13 +51,14 @@ variable "IMAGE_TAG" {
   }
 }
 
-# `gha` reads each image's layers from the GitHub Actions cache, and
-# `gha-write` writes them there as well (#1519).
+# `read` takes each image's layers from its cache and `write` puts them
+# there as well. cache.yml's run on `dev` is the one writer, and
+# release.yml asks for neither (#1519, #1622).
 variable "IMAGE_BUILD_CACHE" {
   default = ""
   validation {
-    condition     = IMAGE_BUILD_CACHE == "" || IMAGE_BUILD_CACHE == "gha" || IMAGE_BUILD_CACHE == "gha-write"
-    error_message = "IMAGE_BUILD_CACHE takes gha or gha-write."
+    condition     = IMAGE_BUILD_CACHE == "" || IMAGE_BUILD_CACHE == "read" || IMAGE_BUILD_CACHE == "write"
+    error_message = "IMAGE_BUILD_CACHE takes read or write."
   }
 }
 
@@ -73,14 +74,34 @@ function "ref" {
   result = IMAGE_REGISTRY == "" ? "garam/${name}:${tag()}" : "${IMAGE_REGISTRY}/garam/${name}:${tag()}"
 }
 
-function "cache_from" {
+# The server, policy and test images keep their layers in the registry,
+# one tag each, overwritten. Anyone who can read that package reads every
+# layer, the build stages' too.
+function "registry_cache" {
+  params = [name]
+  result = "type=registry,ref=ghcr.io/garamsh/garam-server/layer-cache:${name}"
+}
+
+function "registry_cache_from" {
+  params = [name]
+  result = IMAGE_BUILD_CACHE == "" ? [] : [registry_cache(name)]
+}
+
+function "registry_cache_to" {
+  params = [name]
+  result = IMAGE_BUILD_CACHE == "write" ? ["${registry_cache(name)},mode=max,image-manifest=true,oci-mediatypes=true"] : []
+}
+
+# The web images never go to the registry: a Next.js build makes its own
+# keys and they are in its layers.
+function "gha_cache_from" {
   params = [scope]
   result = IMAGE_BUILD_CACHE == "" ? [] : ["type=gha,scope=${scope}"]
 }
 
-function "cache_to" {
+function "gha_cache_to" {
   params = [scope]
-  result = IMAGE_BUILD_CACHE == "gha-write" ? ["type=gha,mode=max,scope=${scope}"] : []
+  result = IMAGE_BUILD_CACHE == "write" ? ["type=gha,mode=max,scope=${scope}"] : []
 }
 
 # The IMAGE_REVISION and IMAGE_VERSION labels are what the build claims
@@ -102,8 +123,8 @@ target "server" {
   dockerfile = "deploy/local/Dockerfile"
   args       = labels_args()
   tags       = [ref("server")]
-  cache-from = cache_from("garam/server")
-  cache-to   = cache_to("garam/server")
+  cache-from = registry_cache_from("server")
+  cache-to   = registry_cache_to("server")
 }
 
 # No address is passed to either web image: the `/api/*` target is read
@@ -114,8 +135,8 @@ target "console" {
   dockerfile = "deploy/local/Dockerfile.web"
   args       = merge(labels_args(), { APP = "platform-web" })
   tags       = [ref("console")]
-  cache-from = cache_from("garam/console")
-  cache-to   = cache_to("garam/console")
+  cache-from = gha_cache_from("garam/console")
+  cache-to   = gha_cache_to("garam/console")
 }
 
 target "site" {
@@ -123,8 +144,8 @@ target "site" {
   dockerfile = "deploy/local/Dockerfile.web"
   args       = merge(labels_args(), { APP = "site-web" })
   tags       = [ref("site")]
-  cache-from = cache_from("garam/site")
-  cache-to   = cache_to("garam/site")
+  cache-from = gha_cache_from("garam/site")
+  cache-to   = gha_cache_to("garam/site")
 }
 
 target "policy" {
@@ -132,8 +153,8 @@ target "policy" {
   dockerfile = "deploy/local/Dockerfile.policy"
   args       = labels_args()
   tags       = [ref("policy")]
-  cache-from = cache_from("garam/policy")
-  cache-to   = cache_to("garam/policy")
+  cache-from = registry_cache_from("policy")
+  cache-to   = registry_cache_to("policy")
 }
 
 # The test image another repository's CI copies from (ADR-0092), tagged
@@ -146,6 +167,6 @@ target "test" {
   attest     = ["type=provenance,disabled=true", "type=sbom,disabled=true"]
   args       = { IMAGE_REVISION = IMAGE_REVISION }
   tags       = ["${TEST_IMAGE_REPOSITORY}:${IMAGE_REVISION}"]
-  cache-from = cache_from("garam-test")
-  cache-to   = cache_to("garam-test")
+  cache-from = registry_cache_from("test")
+  cache-to   = registry_cache_to("test")
 }
