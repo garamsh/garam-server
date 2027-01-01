@@ -8,7 +8,6 @@ import "slices"
 // offered one. The change that first asks one takes its name out.
 var unasked = []string{
 	"iam:connection.manage",
-	"iam:email-domain.manage",
 	"iam:email.read",
 	"iam:email.send",
 	"iam:group.grant",

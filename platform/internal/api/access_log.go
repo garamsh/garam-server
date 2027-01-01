@@ -832,6 +832,9 @@ func valuesToAPI(names *accessNames, v *accesslog.Values, readable bool) *apigen
 	if v.State != "" {
 		out.State = &v.State
 	}
+	if v.Value != "" {
+		out.Value = &v.Value
+	}
 	if v.Name != "" && readable {
 		out.Name = &v.Name
 	}

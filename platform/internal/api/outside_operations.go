@@ -187,6 +187,9 @@ var botOperations = map[string]gives{
 	"GET /v1/orgs/{org}/bot-skills":         givesNone,
 	"GET /v1/orgs/{org}/bot-skills/{skill}": givesNone,
 
+	// A bot is answered its own addresses and no email.
+	"GET /v1/orgs/{org}/bots/{bot}/email": givesNone,
+
 	// Contacts are the names the organization has of its people, bots, teams
 	// and seats.
 	"GET /v1/orgs/{org}/contacts":        givesNone,

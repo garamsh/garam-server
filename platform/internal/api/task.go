@@ -731,7 +731,10 @@ func (s *Server) WithdrawTaskQuestion(w http.ResponseWriter, r *http.Request, or
 }
 
 func (v taskViewing) comment(c task.Comment) apigen.TaskComment {
-	return apigen.TaskComment{Id: c.ID, By: v.person(c.By), Body: c.Body, At: c.At, EditedAt: c.EditedAt, Outside: &c.Outside}
+	return apigen.TaskComment{
+		Id: c.ID, By: v.person(c.By), Body: c.Body, Unreadable: optional(c.Unreadable), At: c.At, EditedAt: c.EditedAt,
+		Outside: &c.Outside,
+	}
 }
 
 // writeTaskComment answers who wrote it their own comment.
