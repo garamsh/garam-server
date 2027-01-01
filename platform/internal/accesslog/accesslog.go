@@ -30,6 +30,7 @@ const (
 	KindDocuments    = "documents"
 	KindTasks        = "tasks"
 	KindChat         = "chat"
+	KindStaff        = "staff"
 )
 
 // MaxFound is the most things `q` finds, of those named now and those a
@@ -81,7 +82,7 @@ func KindOfAction(action string) string {
 	return KindOrganization
 }
 
-// Source is which of the four places a line comes from. Lines of one
+// Source is which of the five places a line comes from. Lines of one
 // time are ordered by it, a higher one first.
 type Source int
 
@@ -91,6 +92,7 @@ const (
 	Openings Source = 2 // registered_bot_access_traces
 	Changes  Source = 3 // org_changes
 	Calls    Source = 4 // audit_connection_calls
+	Staff    Source = 5 // staff_reads
 )
 
 // Position is a line's place in the order: (At, Source, ID), newest
@@ -220,6 +222,19 @@ type Call struct {
 	Denied bool
 }
 
+// StaffRead is one answer garam's staff were given under a grant
+// (ADR-0479 decision 12).
+type StaffRead struct {
+	ID int64
+	At time.Time
+	// Name is the one the member of staff went by then.
+	Name string
+	// Item is what was answered, or what a list was of.
+	Item string
+	// Listed is how many things a list named, nil of no list.
+	Listed *int64
+}
+
 // Conditions are what the platform's tables are asked by. An empty
 // list of GRNs keeps every line.
 type Conditions struct {
@@ -269,6 +284,9 @@ type Store interface {
 	// Calls answers at most limit calls of connections under c after
 	// bound, newest first.
 	Calls(ctx context.Context, c Conditions, bound Bound, limit int) ([]Call, error)
+	// StaffReads answers at most limit answers garam's staff were given
+	// under c after bound, newest first.
+	StaffReads(ctx context.Context, c Conditions, bound Bound, limit int) ([]StaffRead, error)
 }
 
 // Held is a thing a change holds a name of.

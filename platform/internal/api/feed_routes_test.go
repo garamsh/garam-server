@@ -38,6 +38,7 @@ var feedClassification = map[string]string{
 	"setBotEmail":             "writes the email tables and bot_answerers, which no trigger watches",
 	"nameBotEmailResponsible": "writes bot_answerers, which no trigger watches",
 	"updateBotWork":           "writes bot_work_settings, which no trigger watches",
+	"stopBotRun":              "writes bot_runs and bot_chat_turns, which no trigger watches",
 	"updateOrgBotWork":        "writes orgs.bot_work_*, which no trigger watches",
 	"takeKeptSecret":          "writes kept_secrets, which no trigger watches (ADR-0473)",
 	// The seats (ADR-0393). An application, a request and changed terms
@@ -267,6 +268,9 @@ var feedClassification = map[string]string{
 	"changeProductProcess":             "writes the product tables, which no trigger watches (ADR-0266)",
 	"prepareOrgExport":                 "writes org_exports, inbox_rows and org_changes, which feed nothing (ADR-0479)",
 	"cancelOrgExport":                  "writes org_exports and org_changes, which feed nothing (ADR-0479)",
+	"allowStaffAccess":                 "writes staff_grants, staff_grant_scopes, inbox_rows and org_changes, which feed nothing (ADR-0479)",
+	"changeStaffAccess":                "writes staff_grants, staff_grant_scopes, inbox_rows and org_changes, which feed nothing (ADR-0479)",
+	"endStaffAccess":                   "writes staff_grants, inbox_rows and org_changes, which feed nothing (ADR-0479)",
 	"deleteOrgExport":                  "writes org_exports and org_changes, which feed nothing (ADR-0479)",
 	"createProduct":                    "writes the product tables, which no trigger watches (ADR-0266)",
 	"finishProductItem":                "writes the product tables, which no trigger watches (ADR-0266)",
