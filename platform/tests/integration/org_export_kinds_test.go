@@ -217,6 +217,7 @@ var companyUnsaid = map[string]string{
 	"audit_change_events.id":                "org_changes has the row",
 	"audit_change_events.org_change_id":     "org_changes has the row",
 	"audit_connection_calls.run_id":         "names nothing a person sees",
+	"audit_connection_calls.turn_id":        "names nothing a person sees",
 	"audit_connection_events.id":            "org_changes has the row",
 	"audit_connection_events.org_change_id": "org_changes has the row",
 	"audit_skill_events.id":                 "org_changes has the row",

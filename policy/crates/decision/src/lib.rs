@@ -16,6 +16,6 @@ pub use decision::{Decision, Outcome, Reason};
 pub use engine::{Engine, EntityRef, Evaluation, Gathered, Policies, entity_uid};
 pub use entity_source::{BatchSource, EntitySlice, EntitySource};
 pub use error::{Cause, Error};
-pub use guardrail::{Hold, hold, on_everybody};
+pub use guardrail::{Hold, hold, names_principal, on_everybody};
 pub use policy_source::{OnePass, OrgGrn, OrgPolicies, PolicySource};
 pub use role_link::{Role, RoleLink, RoleScope};

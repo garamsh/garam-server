@@ -17,7 +17,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/watch"
 	watchpg "github.com/garamsh/garam-server/platform/internal/watch/postgres"
 	"github.com/garamsh/garam/lib/errorx"
@@ -47,7 +46,7 @@ func watchRows(t *testing.T, p *pgxpool.Pool) int {
 func TestWatchSurface_AWatchInOneProcessIsCountedAndFedByAnother(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 
 	key := make([]byte, ca.KeySize)

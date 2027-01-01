@@ -30,10 +30,11 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/cli"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	connectionpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
+	"github.com/garamsh/garam-server/platform/internal/keptsecret"
+	keptsecretpg "github.com/garamsh/garam-server/platform/internal/keptsecret/postgres"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
@@ -111,6 +112,10 @@ type fencedOrg struct {
 	ownerCookie, adminOnes *http.Cookie
 	// newKey is a public key no app has yet.
 	newKey string
+	// kept is where secrets wait, and keptID one that waits for the
+	// owner.
+	kept   *keptsecretpg.Store
+	keptID string
 }
 
 func newFencedOrg(t *testing.T) *fencedOrg {
@@ -119,7 +124,7 @@ func newFencedOrg(t *testing.T) *fencedOrg {
 	w := &fencedOrg{lockedOrg: newLockedOrg(t)}
 	// The connections say who acts, as the server's do.
 	w.pool = connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), func(cfg *pgxpool.Config) { cfg.PrepareConn = orgchange.Prepare })
-	w.store = orgpg.New(w.pool)
+	w.store = orgsOn(w.pool)
 	for name, g := range map[string]*grn.GRN{"bea": &w.admin, "dee": &w.apart, "eve": &w.resting} {
 		*g = grn.New(grn.RootOwner, user.ServiceType, name)
 		require.NoError(t, userpg.New(w.pool).Create(ctx, user.New(*g, name)))
@@ -158,6 +163,9 @@ func newFencedOrg(t *testing.T) *fencedOrg {
 	w.carry(t)
 	execSQL(t, w.pool, `DELETE FROM org_marks`) // as of marks that were carried long ago
 
+	w.kept = keptsecretpg.New(w.pool, keySpace(t, w.pool))
+	w.keptID = w.keep(t, keptsecret.CreateInvitation, "grn:acme//invitation/one",
+		`{"invitation":{"token":"`+w.invitation.Token+`","role":"member"}}`)
 	w.decisions = &askedThen{currentDecisions: newCurrentDecisions(w.pool)}
 	w.writes, w.relayed = orgfencepg.New(w.pool, time.Minute), &relayed{}
 	sessions := authnpg.NewSessionStore(w.pool)
@@ -174,7 +182,9 @@ func newFencedOrg(t *testing.T) *fencedOrg {
 		WithBotRecords(botrecordpg.New(w.pool), bots).
 		WithConnections(w.connections.service).
 		WithSeats(w.seats).
+		WithKeptSecrets(w.kept).
 		WithCowork(w.skills).
+		WithErasing(erasuresOn(w.pool)).
 		WithSkills(w.skills).
 		WithServices(orgservicepg.New(w.pool)).
 		WithTasks(taskpg.New(keySpace(t, w.pool).Scoped(seal.Tasks))).
@@ -189,6 +199,17 @@ func newFencedOrg(t *testing.T) *fencedOrg {
 	w.url = browser.URL
 	w.ownerCookie, w.adminOnes = w.session(t, w.owner), w.session(t, w.admin)
 	return w
+}
+
+// keep keeps a secret for the owner.
+func (w *fencedOrg) keep(t *testing.T, op keptsecret.Operation, of, answer string) string {
+	t.Helper()
+	kept, err := w.kept.Keep(context.Background(), keptsecret.New{
+		Org: w.org, For: w.owner, Bot: scopedGRN("acme", "bot", "helper"),
+		Operation: op, Of: of, Answer: []byte(answer),
+	})
+	require.NoError(t, err)
+	return kept.ID
 }
 
 // session signs g in.
@@ -246,8 +267,8 @@ func (r *relayed) Purge(context.Context, policyrelay.Purge) ([]string, error) {
 
 // Naming implements policyrelay.Service: no stored rule names anything
 // here.
-func (r *relayed) Naming(context.Context, grn.GRN, grn.GRN) ([]policyrelay.Named, error) {
-	return nil, nil
+func (r *relayed) Naming(context.Context, grn.GRN, grn.GRN, ...grn.GRN) ([]policyrelay.Named, bool, error) {
+	return nil, false, nil
 }
 
 // writePolicy is a write of the policy service that was asked for and
@@ -315,6 +336,7 @@ func managingRequests(w *fencedOrg) map[string]struct{ path, body string } {
 		"PUT /v1/orgs/{org}/members/{member}/suspension":            {"/members/" + esc(w.member) + "/suspension", ""},
 		"DELETE /v1/orgs/{org}/members/{member}/suspension":         {"/members/" + esc(w.resting) + "/suspension", ""},
 		"POST /v1/orgs/{org}/leave":                                 {"/leave", ""},
+		"POST /v1/orgs/{org}/kept-secrets/{keptSecret}/take":        {"/kept-secrets/" + w.keptID + "/take", ""},
 		"POST /v1/orgs/{org}/transfer-ownership":                    {"/transfer-ownership", `{"to":"` + w.member.String() + `"}`},
 		"POST /v1/orgs/{org}/invitations":                           {"/invitations", `{"role":"member"}`},
 		"DELETE /v1/orgs/{org}/invitations/{invitation}":            {"/invitations/" + w.invitation.ID.String(), ""},
@@ -1149,6 +1171,19 @@ func TestOrgFence_AStepOnAMachineRestsOnIt(t *testing.T) {
 			assert.NotContains(t, body, `"org.busy"`)
 		})
 	}
+}
+
+// ADR-0473 decision 4: taking a kept machine's token asks what the
+// machine holds, which the request's question rests on.
+func TestOrgFence_AKeptTokenOfAMachineIsTaken(t *testing.T) {
+	w := newFencedOrg(t)
+	status, body := w.send(t,
+		"POST /v1/orgs/{org}/installations/{installation}/instances/{instance}/registration-token", w.ownerCookie)
+	require.Equal(t, http.StatusCreated, status, body)
+	w.keptID = w.keep(t, keptsecret.ReissueInstanceRegistrationToken, w.place.String(),
+		`{"registrationToken":`+body+`}`)
+	status, body = w.send(t, "POST /v1/orgs/{org}/kept-secrets/{keptSecret}/take", w.ownerCookie)
+	assert.Equal(t, http.StatusOK, status, body)
 }
 
 // A transaction that was given up and is run again is held to the same

@@ -130,6 +130,25 @@ pub fn on_everybody(guardrail: &Policy, org: &OrgGrn) -> Result<bool, Error> {
     Ok(head && !reads_principal(&tree["conditions"]))
 }
 
+/// Whether what `policy` says of a principal may turn on being `of` or a
+/// member of it: its head names it, or a condition reads the principal.
+///
+/// # Errors
+///
+/// [`Error::Evaluation`] where the policy cannot be read as a tree.
+pub fn names_principal(policy: &Policy, of: &EntityUid) -> Result<bool, Error> {
+    let head = match policy.principal_constraint() {
+        PrincipalConstraint::In(entity)
+        | PrincipalConstraint::Eq(entity)
+        | PrincipalConstraint::IsIn(_, entity) => &entity == of,
+        PrincipalConstraint::Any | PrincipalConstraint::Is(_) => false,
+    };
+    let tree = policy
+        .to_json()
+        .map_err(|error| Error::Evaluation(error.into()))?;
+    Ok(head || reads_principal(&tree["conditions"]))
+}
+
 /// Whether the expression tree names the request's principal.
 fn reads_principal(tree: &Value) -> bool {
     match tree {

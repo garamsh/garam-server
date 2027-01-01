@@ -62,6 +62,9 @@ func (s *Server) delegated(r *http.Request) (*user.User, error) {
 		}
 		return nil, err
 	}
+	if err := s.refuseErased(r.Context(), orgGRN(accepted.Bot.Organization)); err != nil {
+		return nil, err
+	}
 	orgchange.ByBot(r.Context(), accepted.Bot.String(), accepted.Owner.String())
 	if on != nil {
 		// The PC is its owner's program, believed as the owner is: what a

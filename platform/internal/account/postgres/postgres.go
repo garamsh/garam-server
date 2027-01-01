@@ -18,6 +18,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	connectionpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	servicepg "github.com/garamsh/garam-server/platform/internal/orgservice/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -27,21 +28,18 @@ import (
 
 // Store implements account.Store against PostgreSQL.
 type Store struct {
-	pool   *pgxpool.Pool
-	orgs   *orgpg.Store
-	chats  *chatpg.Store
-	cowork ServiceErase
+	pool     *pgxpool.Pool
+	orgs     *orgpg.Store
+	chats    *chatpg.Store
+	services *servicepg.Erasures
 }
 
-// ServiceErase erases what a service holds of an account, in the
-// transaction that erases it. Readers are the person and their bots.
-type ServiceErase func(ctx context.Context, tx pgx.Tx, who grn.GRN, readers []string) error
-
-// WithCowork is s with what Cowork erases of an account. No account is
-// erased by a Store without it.
-func (s *Store) WithCowork(erase ServiceErase) *Store {
+// WithServices is s with the services it asks to erase. An account is
+// erased by no Store without them.
+func (s *Store) WithServices(e *servicepg.Erasures) *Store {
 	c := *s
-	c.cowork = erase
+	c.services = e
+	c.orgs = s.orgs.WithServices(e)
 	return &c
 }
 

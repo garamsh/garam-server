@@ -40,7 +40,7 @@ func TestGetInvitation_ReadsEachStateFromPostgres(t *testing.T) {
 	ctx := context.Background()
 
 	users := userpg.New(p)
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	owner := grn.New(grn.RootOwner, user.ServiceType, "owner")
 	require.NoError(t, users.Create(ctx, user.New(owner, "Owner")))
 	acme := grn.Org("acme")
@@ -137,7 +137,7 @@ func newInvitationStack(t *testing.T) *invitationStack {
 	t.Helper()
 	p := pool(t)
 	users := userpg.New(p)
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	owner := grn.New(grn.RootOwner, user.ServiceType, "owner")
 	require.NoError(t, users.Create(context.Background(), user.New(owner, "Owner")))
 	srv := api.NewServer(users, orgs, nil, nil, nil,
