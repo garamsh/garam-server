@@ -200,33 +200,35 @@ func TestErasing_WhatIsWrittenForAPersonAfterDoneStillGoes(t *testing.T) {
 	assert.Zero(t, w.holding(t, "cowork_shares", "recipient_grn", w.ada))
 }
 
-// An organization of more pages than one try takes in time loses some and
-// is not done while more are left.
-func TestErasing_ManyPagesAreErasedOverSeveralTries(t *testing.T) {
-	ctx := t.Context()
+// An organization of more pages than one transaction takes in time loses
+// them a transaction at a time: all in one try that has the time, and one
+// transaction's worth where the time is nearly over.
+func TestErasing_ManyPagesAreErasedATransactionAtATime(t *testing.T) {
 	w := newErasingWorld(t)
 	w.seed(t, "cowork_nodes", "org_grn", w.acme)
-	require.NoError(t, pgx.BeginFunc(ctx, w.p, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SET LOCAL session_replication_role = replica`); err != nil {
+	require.NoError(t, pgx.BeginFunc(t.Context(), w.p, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO cowork_nodes
+		_, err := tx.Exec(t.Context(), `INSERT INTO cowork_nodes
 			SELECT (jsonb_populate_record(n, jsonb_build_object('id', gen_random_uuid(), 'parent_id', n.id))).*
-			FROM cowork_nodes n, generate_series(1, 2000) WHERE n.org_grn = $1`, w.acme.String())
+			FROM cowork_nodes n, generate_series(1, 4500) WHERE n.org_grn = $1`, w.acme.String())
 		return err
 	}))
 	left := func() int {
 		return countRows(t, w.p, `SELECT count(*) FROM cowork_nodes WHERE org_grn = $1`, w.acme.String())
 	}
-	erase := func() bool {
+	erase := func(within time.Duration) bool {
+		ctx, cancel := context.WithTimeout(t.Context(), within)
+		defer cancel()
 		done, err := documentpg.New(w.p, nil, nil).Erase(ctx, orgservice.Subject{GRN: w.acme, Org: true})
 		require.NoError(t, err)
 		return done
 	}
 
-	assert.False(t, erase())
-	assert.Equal(t, 1, left(), "the deeper pages first")
-	assert.True(t, erase())
+	assert.False(t, erase(9*time.Second), "its time is nearly over")
+	assert.Equal(t, 2501, left(), "what one transaction erased stays erased, the deeper pages first")
+	assert.True(t, erase(time.Minute))
 	assert.Zero(t, left())
 }
 

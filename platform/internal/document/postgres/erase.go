@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -63,7 +64,7 @@ var beforePages = []string{
 	`DELETE FROM cowork_publications WHERE org_grn = ANY($1::text[])`,
 }
 
-// pagesAtOnce is how many pages of an organization one try erases.
+// pagesAtOnce is how many pages of an organization one transaction erases.
 const pagesAtOnce = 2000
 
 // The deepest pages first, so that every page under one chosen is chosen
@@ -77,41 +78,55 @@ const erasePages = `WITH RECURSIVE deep AS (
 
 var _ orgservice.Erasure = (*Store)(nil)
 
-// Erase implements orgservice.Erasure in one transaction, which runs what
-// Cowork declared. An organization of more pages than one transaction
-// takes in time loses its deepest first, and is not done while more are
-// left.
+// keptBack is how near its end the time given to Erase is when no further
+// pages are begun on.
+const keptBack = 10 * time.Second
+
+// Erase implements orgservice.Erasure by running what Cowork declared. An
+// organization of more pages than one transaction takes in time loses its
+// deepest first, a transaction at a time, until none are left or the time
+// of ctx is nearly over, and is not done while more are left.
 func (s *Store) Erase(ctx context.Context, sub orgservice.Subject) (bool, error) {
-	done := false
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if sub.Org {
-			// Before any page: a move holds this while it locks pages.
-			if err := db.New(tx).LockMoves(ctx, sub.GRN.String()); err != nil {
-				return err
-			}
-			var left bool
-			if err := tx.QueryRow(ctx, `SELECT count(*) > $2 FROM (SELECT 1 FROM cowork_nodes WHERE org_grn = $1 LIMIT $2 + 1) n`,
-				sub.GRN.String(), pagesAtOnce).Scan(&left); err != nil {
-				return err
-			}
-			if left {
-				ids := []string{sub.GRN.String()}
-				for _, sql := range beforePages {
-					if _, err := tx.Exec(ctx, sql, ids); err != nil {
-						return err
-					}
-				}
-				_, err := tx.Exec(ctx, erasePages, ids, pagesAtOnce)
-				return err
-			}
+	for {
+		done := false
+		err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) (err error) {
+			done, err = s.eraseStep(ctx, tx, sub)
+			return err
+		})
+		if err != nil {
+			return false, pgxerr.Classify(err, "erase from cowork", nil, nil)
 		}
-		done = true
-		return s.EraseDeclared(ctx, tx, sub)
-	})
-	if err != nil {
-		return false, pgxerr.Classify(err, "erase from cowork", nil, nil)
+		if end, bounded := ctx.Deadline(); done || bounded && time.Until(end) < keptBack {
+			return done, nil
+		}
 	}
-	return done, nil
+}
+
+// eraseStep erases the deepest pagesAtOnce pages of an organization that
+// has more, and all that is left of sub otherwise, which is done.
+func (s *Store) eraseStep(ctx context.Context, tx pgx.Tx, sub orgservice.Subject) (bool, error) {
+	if sub.Org {
+		// Before any page: a move holds this while it locks pages.
+		if err := db.New(tx).LockMoves(ctx, sub.GRN.String()); err != nil {
+			return false, err
+		}
+		var left bool
+		if err := tx.QueryRow(ctx, `SELECT count(*) > $2 FROM (SELECT 1 FROM cowork_nodes WHERE org_grn = $1 LIMIT $2 + 1) n`,
+			sub.GRN.String(), pagesAtOnce).Scan(&left); err != nil {
+			return false, err
+		}
+		if left {
+			ids := []string{sub.GRN.String()}
+			for _, sql := range beforePages {
+				if _, err := tx.Exec(ctx, sql, ids); err != nil {
+					return false, err
+				}
+			}
+			_, err := tx.Exec(ctx, erasePages, ids, pagesAtOnce)
+			return false, err
+		}
+	}
+	return true, s.EraseDeclared(ctx, tx, sub)
 }
 
 // EraseDeclared implements orgservice.Erasure.

@@ -100,10 +100,10 @@ func (e *Erasures) Ask(ctx context.Context, s orgservice.Subject) (bool, error) 
 
 // Finish makes sure, in the transaction that ends the erasing, that every
 // service is done with s. For a person each declaration runs once more,
-// for what was written after the service said done. One that is not done has its declaration run here
-// once [orgservice.DeclaredAfter] has passed since date, or since the
-// services were first asked where date is zero; before that Finish answers
-// [orgservice.ErrStillErasing].
+// for what was written after the service said done. One that is not done
+// has its declaration run here once [orgservice.DeclaredAfter] has passed
+// since date, or since the services were first asked where date is zero;
+// before that Finish answers [orgservice.ErrStillErasing].
 func (e *Erasures) Finish(ctx context.Context, tx pgx.Tx, s orgservice.Subject, date time.Time) error {
 	const op = "finish what services erase"
 	if err := e.knowsAll(ctx, tx); err != nil {
