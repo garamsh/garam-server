@@ -179,7 +179,7 @@ sign_up_attempts: client network
 org_skill_versions: applied_by name summary body
 org_skills: changed_by
 store_files: owner_grn name data
-store_order_messages: author_grn body
+store_order_messages: author_grn body body_sealed
 store_orders: placed_by_grn for_grn title request result
 team_mail: team_name body body_sealed
 task_answers: by_grn said

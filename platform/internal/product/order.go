@@ -13,6 +13,11 @@ import (
 // MaxMessageRunes is the longest line of an order's conversation.
 const MaxMessageRunes = 10000
 
+// ColumnMessage is what a sealed message of an order is bound to, which
+// the store that writes it, the erasing of an account and the resealing
+// name.
+const ColumnMessage = "store_order_messages.body"
+
 // Refusals of the Store and its orders (ADR-0267).
 var (
 	ErrOrderNotFound = errorx.NewWithCode(errorx.KindNotFound, "order.not_found", "order not found", nil)

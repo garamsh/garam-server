@@ -459,7 +459,7 @@ func TestOrgChanges_ABotsRequestNamesTheBotAndItsOwner(t *testing.T) {
 		WithRegistrations(regs).WithBotRuns(botrunpg.New(strict)).
 		WithBotRecords(records, botpg.New(strict, keySpace(t, strict))).
 		WithIdentity(issuer).
-		WithProducts(productpg.New(strict))
+		WithProducts(productpg.New(strict, keySpace(t, strict)))
 	server := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
 		Middlewares:      cli.APIMiddlewares(func(next http.Handler) http.Handler { return next }),

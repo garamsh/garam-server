@@ -4,7 +4,7 @@
 -- that no server seals a row once it was counted.
 SET LOCAL lock_timeout = '5s';
 
-LOCK TABLE bot_seat_terms, registered_bots, bot_declarations, bot_declaration_changes
+LOCK TABLE bot_seat_terms, registered_bots, bot_declarations, bot_declaration_changes, store_order_messages
     IN ACCESS EXCLUSIVE MODE;
 
 DO $$
@@ -12,7 +12,7 @@ DECLARE
     t text;
     n bigint;
 BEGIN
-    FOREACH t IN ARRAY ARRAY['bot_seat_terms', 'registered_bots', 'bot_declarations', 'bot_declaration_changes'] LOOP
+    FOREACH t IN ARRAY ARRAY['bot_seat_terms', 'registered_bots', 'bot_declarations', 'bot_declaration_changes', 'store_order_messages'] LOOP
         EXECUTE format('SELECT count(*) FROM %I WHERE key_version > 0', t) INTO n;
         IF n > 0 THEN
             RAISE EXCEPTION '% rows of % are sealed; run garam cowork unseal --words before going back', n, t;
@@ -138,6 +138,20 @@ BEGIN
 END
 $function$;
 
+CREATE OR REPLACE FUNCTION keep_orders_of_deleted_org() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    DELETE FROM store_orders o WHERE o.maker_org_grn = OLD.grn AND order_is_makers_own(OLD.grn, o.for_kind, o.for_grn);
+    UPDATE store_orders SET maker_org_grn = NULL, deleted_maker = grn_id(OLD.grn) WHERE maker_org_grn = OLD.grn;
+    RETURN OLD;
+END;
+$$;
+
+ALTER TABLE store_order_messages
+    DROP CONSTRAINT store_order_messages_sealed_check,
+    DROP COLUMN body_sealed,
+    DROP COLUMN key_version,
+    DROP COLUMN with_maker,
+    ADD CONSTRAINT store_order_messages_body_check CHECK (char_length(body) BETWEEN 1 AND 10000);
 ALTER TABLE bot_declaration_changes
     DROP CONSTRAINT bot_declaration_changes_sealed_check,
     DROP COLUMN object_sealed,

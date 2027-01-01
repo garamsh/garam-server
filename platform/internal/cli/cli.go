@@ -96,11 +96,12 @@
 //	                       key (default true). False until no release
 //	                       from before the sealing is left; what is
 //	                       written is sealed either way (ADR-0379)
-//	GARAM_SEAL_WORDS       whether what bots are told is written sealed
-//	                       (serve api, serve machine and garam cowork,
-//	                       default false). True once every server reads
-//	                       the sealed form, and the same for all of
-//	                       them (ADR-0479)
+//	GARAM_SEAL_WORDS       whether what bots are told and the messages
+//	                       of an order are written sealed (serve api,
+//	                       serve machine and garam cowork, default
+//	                       false). True once every server reads the
+//	                       sealed form, and the same for all of them
+//	                       (ADR-0479)
 //	GARAM_ACCOUNT_DELETION  whether serve api takes a person's request
 //	                       to delete their account (default false, garam
 //	                       ADR-0420). One that was asked for is read,
