@@ -218,6 +218,8 @@ var feedClassification = map[string]string{
 	"deferCoworkTask":                  "writes the cowork tables, which no trigger watches (ADR-0381)",
 	"resumeCoworkTask":                 "writes the cowork tables, which no trigger watches (ADR-0381)",
 	"createTask":                       "writes the task tables, which no trigger watches (ADR-0467)",
+	"markMyInbox":                      "writes the Inbox rows, which no trigger watches (ADR-0467)",
+	"markBotInbox":                     "writes the Inbox rows, which no trigger watches (ADR-0467)",
 	"changeTask":                       "writes the task tables, which no trigger watches (ADR-0467)",
 	"deleteTask":                       "writes the task tables, which no trigger watches (ADR-0467)",
 	"moveTask":                         "writes the task tables, which no trigger watches (ADR-0467)",

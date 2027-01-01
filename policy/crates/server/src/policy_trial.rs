@@ -356,7 +356,7 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
         action: &'static str,
     ) -> Result<(), ServiceError> {
         if self
-            .allowed(None, org, writer, action, &self.policies)
+            .allowed(None, org, writer, action, (&self.policies, &self.entities))
             .await?
         {
             return Ok(());
@@ -438,7 +438,9 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
         replaced: &str,
     ) -> Result<Policy, ServiceError> {
         let read = "iam:policy.read";
-        if !self.allowed(None, org, asker, read, &self.policies).await?
+        if !self
+            .allowed(None, org, asker, read, (&self.policies, &self.entities))
+            .await?
             || grant::is_document_policy(org, replaced)
         {
             return Err(ServiceError::NotTriable);
@@ -517,7 +519,11 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
             "Iam::Policy" => {
                 let held = store.list(org).await?.iter().any(|held| held.grn == id);
                 let read = "iam:policy.read";
-                if held && self.allowed(None, org, asker, read, &self.policies).await? {
+                if held
+                    && self
+                        .allowed(None, org, asker, read, (&self.policies, &self.entities))
+                        .await?
+                {
                     Ok(())
                 } else {
                     Err(ServiceError::NotTriable)
@@ -627,9 +633,17 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
                 let member = "iam:org.read";
                 // Membership is the role links' alone, so that no
                 // guardrail hides a member.
-                if self.allowed(None, org, asker, list, &self.policies).await?
+                if self
+                    .allowed(None, org, asker, list, (&self.policies, &self.entities))
+                    .await?
                     && self
-                        .allowed(None, org, subject, member, &RolesOnly(&self.policies))
+                        .allowed(
+                            None,
+                            org,
+                            subject,
+                            member,
+                            (&RolesOnly(&self.policies), &self.entities),
+                        )
                         .await?
                 {
                     Ok(())

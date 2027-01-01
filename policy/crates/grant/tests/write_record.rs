@@ -35,10 +35,9 @@ fn role(role: Role) -> Body {
     .unwrap()
 }
 
-fn draft(body: Body, org: &OrgGrn) -> NewPolicy<'_> {
+fn draft(body: Body) -> NewPolicy<'static> {
     NewPolicy {
         grn: GRANT,
-        org,
         name: "lee",
         body,
         created_by: "grn:acme/iam/user/kim",
@@ -102,16 +101,43 @@ async fn every_write_of_a_policy_leaves_its_record_and_a_read_leaves_none(pool: 
     let store = store(pool.clone());
     let org = OrgGrn::new(ACME);
 
-    store.create(draft(role(Role::Member), &org)).await.unwrap();
     store
-        .append_version(&org, GRANT, &role(Role::Admin), "grn:acme/iam/user/kim")
+        .begin(&org)
+        .await
+        .unwrap()
+        .create(draft(role(Role::Member)))
         .await
         .unwrap();
-    store.roll_back(&org, GRANT, 2).await.unwrap();
-    store.activate(&org, GRANT).await.unwrap();
+    store
+        .begin(&org)
+        .await
+        .unwrap()
+        .append_version(GRANT, &role(Role::Admin), "grn:acme/iam/user/kim")
+        .await
+        .unwrap();
+    store
+        .begin(&org)
+        .await
+        .unwrap()
+        .roll_back(GRANT, 2)
+        .await
+        .unwrap();
+    store
+        .begin(&org)
+        .await
+        .unwrap()
+        .activate(GRANT)
+        .await
+        .unwrap();
     store.get(&org, GRANT).await.unwrap();
     store.list(&org).await.unwrap();
-    store.delete(&org, GRANT).await.unwrap();
+    store
+        .begin(&org)
+        .await
+        .unwrap()
+        .delete(GRANT)
+        .await
+        .unwrap();
 
     assert_eq!(
         written(&pool).await,
@@ -145,11 +171,27 @@ async fn a_refused_write_leaves_no_record(pool: PgPool) {
     hold(&pool).await;
     let store = store(pool.clone());
     let org = OrgGrn::new(ACME);
-    store.create(draft(role(Role::Member), &org)).await.unwrap();
+    store
+        .begin(&org)
+        .await
+        .unwrap()
+        .create(draft(role(Role::Member)))
+        .await
+        .unwrap();
 
-    let again = store.create(draft(role(Role::Member), &org)).await;
+    let again = store
+        .begin(&org)
+        .await
+        .unwrap()
+        .create(draft(role(Role::Member)))
+        .await;
     assert!(matches!(again, Err(Error::AlreadyExists(_))), "{again:?}");
-    let missing = store.activate(&org, "grn:acme/iam/policy/none").await;
+    let missing = store
+        .begin(&org)
+        .await
+        .unwrap()
+        .activate("grn:acme/iam/policy/none")
+        .await;
     assert!(missing.is_err());
 
     assert_eq!(
@@ -164,8 +206,20 @@ async fn a_write_whose_record_cannot_be_written_is_not_made(pool: PgPool) {
     hold(&pool).await;
     let store = store(pool.clone());
     let org = OrgGrn::new(ACME);
-    store.create(draft(role(Role::Member), &org)).await.unwrap();
-    store.activate(&org, GRANT).await.unwrap();
+    store
+        .begin(&org)
+        .await
+        .unwrap()
+        .create(draft(role(Role::Member)))
+        .await
+        .unwrap();
+    store
+        .begin(&org)
+        .await
+        .unwrap()
+        .activate(GRANT)
+        .await
+        .unwrap();
 
     sqlx::query("ALTER TABLE audit_records ADD CONSTRAINT refuse CHECK (false) NOT VALID")
         .execute(&pool)
@@ -173,18 +227,24 @@ async fn a_write_whose_record_cannot_be_written_is_not_made(pool: PgPool) {
         .unwrap();
 
     let appended = store
-        .append_version(&org, GRANT, &role(Role::Admin), "grn:acme/iam/user/kim")
+        .begin(&org)
+        .await
+        .unwrap()
+        .append_version(GRANT, &role(Role::Admin), "grn:acme/iam/user/kim")
         .await;
     assert!(matches!(appended, Err(Error::Record(_))), "{appended:?}");
     assert_eq!(store.versions(&org, GRANT).await.unwrap().len(), 1);
-    let deleted = store.delete(&org, GRANT).await;
+    let deleted = store.begin(&org).await.unwrap().delete(GRANT).await;
     assert!(matches!(deleted, Err(Error::Record(_))), "{deleted:?}");
     assert!(store.get(&org, GRANT).await.is_ok(), "the policy stays");
     let created = NewPolicy {
         grn: "grn:acme/iam/policy/other",
-        ..draft(role(Role::Member), &org)
+        ..draft(role(Role::Member))
     };
-    assert!(matches!(store.create(created).await, Err(Error::Record(_))));
+    assert!(matches!(
+        store.begin(&org).await.unwrap().create(created).await,
+        Err(Error::Record(_))
+    ));
     assert_eq!(store.list(&org).await.unwrap().len(), 1);
 }
 
@@ -194,17 +254,32 @@ async fn no_record_outlives_an_organization_and_one_not_held_gets_none(pool: PgP
     let absent = store(pool.clone());
     let nobody = OrgGrn::new(ACME);
     absent
-        .create(draft(role(Role::Member), &nobody))
+        .begin(&nobody)
+        .await
+        .unwrap()
+        .create(draft(role(Role::Member)))
         .await
         .unwrap();
-    absent.delete(&nobody, GRANT).await.unwrap();
+    absent
+        .begin(&nobody)
+        .await
+        .unwrap()
+        .delete(GRANT)
+        .await
+        .unwrap();
     assert!(written(&pool).await.is_empty());
     assert_eq!(absent.unrecorded(), 2, "each write is counted");
 
     hold(&pool).await;
     let store = store(pool.clone());
     let org = OrgGrn::new(ACME);
-    store.create(draft(role(Role::Member), &org)).await.unwrap();
+    store
+        .begin(&org)
+        .await
+        .unwrap()
+        .create(draft(role(Role::Member)))
+        .await
+        .unwrap();
     assert_eq!(written(&pool).await.len(), 1);
     assert_eq!(store.unrecorded(), 0);
 
@@ -213,7 +288,7 @@ async fn no_record_outlives_an_organization_and_one_not_held_gets_none(pool: PgP
         .await
         .unwrap();
     assert!(written(&pool).await.is_empty(), "the tombstone removed it");
-    let late = store.delete(&org, GRANT).await;
+    let late = store.begin(&org).await.unwrap().delete(GRANT).await;
     assert!(matches!(late, Err(Error::NotFound(_))), "{late:?}");
     assert!(
         written(&pool).await.is_empty(),
