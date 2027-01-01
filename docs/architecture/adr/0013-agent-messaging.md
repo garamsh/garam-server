@@ -3,6 +3,8 @@
 > Status: accepted — §Consequences' per-organization authority
 > issuing the adapter's certificates is superseded by
 > [ADR-0100](./0100-every-machine-caller-authenticates-with-a-garam-issued-credential-and-short-lived-tokens-over-server-tls.md)
+> and §Consequences' poll interval as the delivery latency is amended by
+> [ADR-0491](./0491-a-message-or-a-chat-turn-wakes-its-bots-held-poll-as-it-is-stored-and-the-poll-reads-again-every-five-seconds-besides.md)
 > Date: 2026-08-16
 
 ## Contents

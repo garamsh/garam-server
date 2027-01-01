@@ -253,6 +253,7 @@ func serveAPI(cmd *cobra.Command) error {
 		Store: files.Store, FileLimit: files.FileLimit, FilesLimit: files.FilesLimit, Keep: files.Keep,
 	}).OnAnswered(chatpg.TaskAnswered)
 	tasks := taskpg.New(documents.Scoped(seal.Tasks))
+	documents.WithNotices(tasks)
 	issuer, err := identityIssuer(sessions, obs.logger,
 		append(clients, identity.WithBotOwners(registrationpg.New(pool, nil), orgpg.New(pool), botrecordpg.New(pool)),
 			identity.WithDPoP(dpop.NewVerifier(dpoppg.New(pool), nil)),
@@ -298,6 +299,10 @@ func serveAPI(cmd *cobra.Command) error {
 		return err
 	}
 	deviceFeed := devicepg.NewFeed()
+	taker := orgservice.NewTaker(orgservice.Cowork, documents, tasks)
+	if err := reportWaiting(taker, obs.registry); err != nil {
+		return err
+	}
 	go func() {
 		err := pglisten.Listen(ctx, pool,
 			suggestions.Listening(suggested.Hold),
@@ -305,7 +310,8 @@ func serveAPI(cmd *cobra.Command) error {
 			botpg.AvailabilityListening(availabilityWakes),
 			liveFeed.Listening(),
 			presenceFeed.Listening(),
-			deviceFeed.Listening())
+			deviceFeed.Listening(),
+			eventsListening(taker))
 		if err != nil && !errors.Is(err, context.Canceled) {
 			obs.logger.Error("listener stopped", slog.String("error", err.Error()))
 		}
@@ -505,6 +511,11 @@ func serveAPI(cmd *cobra.Command) error {
 	if emailCodes != nil {
 		srv.WithEmailSignUp(*emailCodes)
 	}
+
+	// It asks the server whether a mention's reader may read the page, so
+	// it runs once the server is made.
+	taker.Admit = srv.AdmitEvent
+	go taker.Run(ctx)
 
 	// A meeting's start wakes the registered bots it names (ADR-0295).
 	go srv.WakeMeetings(ctx, meetingWakeEvery)

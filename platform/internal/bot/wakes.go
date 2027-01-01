@@ -6,9 +6,9 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// Wakes is where a process's held polls wait for a write to their
-// record. It carries no change, only that one was written: the poll
-// reads what was. A Wakes delivers within its process, and the store's
+// Wakes is where a process's held polls wait for a write to what they
+// read: a record of declarations, a bot's mailbox, its chat turns. It
+// carries no change, only that one was written: the poll reads what was. A Wakes delivers within its process, and the store's
 // listener carries a write from any process to it.
 type Wakes struct {
 	mu      sync.Mutex
@@ -45,7 +45,21 @@ func (w *Wakes) Subscribe(g grn.GRN) (<-chan struct{}, func()) {
 func (w *Wakes) Wake(g grn.GRN) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	for ch := range w.waiters[g] {
+	wake(w.waiters[g])
+}
+
+// WakeAll tells every held poll to read again, for when a write may have
+// gone unheard.
+func (w *Wakes) WakeAll() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, waiters := range w.waiters {
+		wake(waiters)
+	}
+}
+
+func wake(waiters map[chan struct{}]struct{}) {
+	for ch := range waiters {
 		select {
 		case ch <- struct{}{}:
 		default:
