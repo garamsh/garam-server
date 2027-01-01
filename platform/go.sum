@@ -160,8 +160,8 @@ github.com/garamsh/garam/api v0.0.0-20261231235603-cbc4225d9cc5 h1:JIMA1q/WUPoqt
 github.com/garamsh/garam/api v0.0.0-20261231235603-cbc4225d9cc5/go.mod h1:OyvkEFwMopnB3d0lSshm7c4TIV4QBPK/x4cwth/mdEo=
 github.com/garamsh/garam/bot/api v0.24.1-0.20261227021900-d3d7c2b309a5 h1:Vi3LkWijof5+3ih6i3o1tnaFX2xesZ5yDjfux95TzZ0=
 github.com/garamsh/garam/bot/api v0.24.1-0.20261227021900-d3d7c2b309a5/go.mod h1:R4TxuSdpgKOJlr/4i7gOWkhEJmKSSNWipA52q2fSnbI=
-github.com/garamsh/garam/garam-cli v0.0.0-20261225155511-1c641a97ef41 h1:eqWLWRlPMwHSS/TSqtQWejF9CSWTwRAF+CFlssc0ywE=
-github.com/garamsh/garam/garam-cli v0.0.0-20261225155511-1c641a97ef41/go.mod h1:K4EkyerL8KZJZ3EZaELEhgFpgDt2R1bEZOCCA4vz+Ok=
+github.com/garamsh/garam/garam-cli v0.0.0-20261231231734-f819ddc68f69 h1:sfEO9RC7X0ZoPpj4a8pmgnU38PrTtqZNx/T05KTAhXc=
+github.com/garamsh/garam/garam-cli v0.0.0-20261231231734-f819ddc68f69/go.mod h1:rzsncYt167cSvSc8TBHh6Aim1mzhUxLwL4CiG+535pc=
 github.com/garamsh/garam/lib/card v0.0.0-20261226095057-d8e4b76e2a14 h1:D2SYbX5X5K2CUBM5icsA1AWWXZ446VZ6c6rf7cLMWKI=
 github.com/garamsh/garam/lib/card v0.0.0-20261226095057-d8e4b76e2a14/go.mod h1:hU0cq53ciUcypirYU2jng+GzclM/x6VKncWNY1XZh5c=
 github.com/garamsh/garam/lib/contacts v0.0.0-20261223072006-66523b132939 h1:Z2j+1651E/OyXOSaN6R7O1yuR9BRRl1QyV8jM6VZRE0=
@@ -178,8 +178,8 @@ github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261223015059-d0850eb053fd h
 github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261223015059-d0850eb053fd/go.mod h1:8azwnQey4rikV/I6wqJTVRyVNcPMj3O0Bb8wSk6B9YM=
 github.com/garamsh/garam/lib/remote v0.0.0-20261227185136-9c9ffff2c7cd h1:lGHWcbvQmvixqpQxCmNCVMAaLMAyNz9HbeGnW6H4qyY=
 github.com/garamsh/garam/lib/remote v0.0.0-20261227185136-9c9ffff2c7cd/go.mod h1:SHauXnox+bUbPCS85dFJiOPUfceltBUMLjq3J//Bfm8=
-github.com/garamsh/garam/lib/session v0.0.0-20261226095057-d8e4b76e2a14 h1:SL8F4aI4qV72e4LPAZ3HbsNk4TuxEWa6PSPfwS9kJuY=
-github.com/garamsh/garam/lib/session v0.0.0-20261226095057-d8e4b76e2a14/go.mod h1:hz63VAxOyvMZW1F7hHrYSERDDot1bRFOE6aBewhyjdY=
+github.com/garamsh/garam/lib/session v0.0.0-20261231231734-f819ddc68f69 h1:RMkwxgbJw27Pf7qylptB1QCzu9QMdsrmxXzCzmOlYaI=
+github.com/garamsh/garam/lib/session v0.0.0-20261231231734-f819ddc68f69/go.mod h1:YzG/K9Goknq0iKBCuBPzQJtdcPOCESwRA+FWbGLmKkU=
 github.com/garamsh/garam/lib/skilltext v0.0.0-20261226064022-c0fcd8b59608 h1:mMjeR2fjcBEJLWsrLuYOqUGrme06nlfU7V2mRBJssmM=
 github.com/garamsh/garam/lib/skilltext v0.0.0-20261226064022-c0fcd8b59608/go.mod h1:+v6fUC2HZ42skm6ZRK7IpxEkx8NOBfhPnHCwrtpzJ48=
 github.com/garamsh/garam/lib/task v0.0.0-20261228045248-0afa81b76c75 h1:eTR6retnkGNdgFgThhRJceWeXjJblk7thTD8DNIe2z0=
