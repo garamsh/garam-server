@@ -117,6 +117,7 @@ var tableOwners = map[string]map[string]companyData{
 	"connection": {
 		"connection_allowed_bots": in(partOrganization),
 		"connection_flows":        out(outToken),
+		"connection_tools":        out("the tools a connected service lists, read again from it"),
 		"connections":             in(partOrganization).leaving(map[string]string{"sealed_client_secret": "a secret", "sealed_access_token": "a secret", "sealed_refresh_token": "a secret", "client_id": "of the credential the connection signs in with"}),
 	},
 	"contact": {

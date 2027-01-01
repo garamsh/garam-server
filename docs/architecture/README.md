@@ -3513,7 +3513,9 @@ ADRs:
   each of its tools; a call that is no read is a row, handed over once by
   one press and never again by itself; what a service answers is outside
   words, and marks; arguments and answers are sealed and go after 30 days;
-  amends 0475 and 0476; amended by 0478; accepted, not built
+  amends 0475 and 0476; amended by 0478; accepted, built in part (#611:
+  a provider with an MCP server, the port that calls it, its adapter,
+  the tools' list and the call limit)
 - [0478](./adr/0478-garams-slack-app-commits-a-signed-event-before-it-answers-links-a-member-by-slacks-own-sign-in-posts-through-the-one-function-of-calls-and-deletes-what-it-read.md)
   — garam's side of garam ADR-0485: an event of the Slack app is taken by
   its signature, committed before the 200 and kept once; a member is
