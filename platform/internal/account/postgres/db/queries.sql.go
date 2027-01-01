@@ -855,6 +855,18 @@ func (q *Queries) SuspendMemberships(ctx context.Context, grn string) error {
 	return err
 }
 
+const takeBackOwnCopies = `-- name: TakeBackOwnCopies :exec
+INSERT INTO cowork_events (kind, reader_grn, link, locator)
+SELECT 'gone', '', 'grn:root/iam/document/' || c.id::text, '*' FROM cowork_copies c WHERE c.owner_grn = $1
+`
+
+// The rows others hold of the person's copies of pages, which go with
+// the account: the base takes them back by the link.
+func (q *Queries) TakeBackOwnCopies(ctx context.Context, ownerGrn string) error {
+	_, err := q.db.Exec(ctx, takeBackOwnCopies, ownerGrn)
+	return err
+}
+
 const tryErasing = `-- name: TryErasing :one
 SELECT pg_try_advisory_lock(hashtextextended('erasing ' || $1::text, 0))
 `

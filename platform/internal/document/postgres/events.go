@@ -70,8 +70,21 @@ func addEvents(ctx context.Context, q *queries, org grn.GRN, kind, link, locator
 	return pgxerr.Classify(q.NotifyEvents(ctx), "tell an event", nil, nil)
 }
 
+// addGone takes the place locator of the link back from whoever holds a
+// row of it, and wakes the taker.
+func addGone(ctx context.Context, q *queries, org grn.GRN, link, locator string) error {
+	of := ""
+	if !org.IsZero() {
+		of = org.String()
+	}
+	if err := q.AddGone(ctx, db.AddGoneParams{OrgGrn: of, Link: link, Locator: locator}); err != nil {
+		return pgxerr.Classify(err, "take events back", nil, nil)
+	}
+	return pgxerr.Classify(q.NotifyEvents(ctx), "take events back", nil, nil)
+}
+
 // TakeEvent implements orgservice.Events.
-func (s *Store) TakeEvent(ctx context.Context, give func(context.Context, pgx.Tx, orgservice.Event) error) (bool, error) {
+func (s *Store) TakeEvent(ctx context.Context, askNobody bool, give func(context.Context, pgx.Tx, orgservice.Event) error) (bool, error) {
 	var taken *int64
 	var took bool
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -80,7 +93,7 @@ func (s *Store) TakeEvent(ctx context.Context, give func(context.Context, pgx.Tx
 		if err != nil || !free {
 			return pgxerr.Classify(err, "take an event", nil, nil)
 		}
-		row, err := q.NextEvent(ctx)
+		row, err := q.NextEvent(ctx, askNobody)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -103,7 +116,12 @@ func (s *Store) TakeEvent(ctx context.Context, give func(context.Context, pgx.Tx
 		return pgxerr.Classify(q.MarkEventTaken(ctx, row.Number), "take an event", nil, nil)
 	})
 	if err != nil && taken != nil {
-		failed := db.New(s.pool).FailEvent(ctx, db.FailEventParams{Number: *taken, MaxTries: eventTries})
+		var failed error
+		if errors.Is(err, orgservice.ErrUnanswered) {
+			failed = db.New(s.pool).DeferEvent(ctx, *taken)
+		} else {
+			failed = db.New(s.pool).FailEvent(ctx, db.FailEventParams{Number: *taken, MaxTries: eventTries})
+		}
 		return failed == nil, errors.Join(err, pgxerr.Classify(failed, "put an event off", nil, nil))
 	}
 	return took && err == nil, err

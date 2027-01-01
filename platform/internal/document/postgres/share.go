@@ -657,20 +657,16 @@ func (s *Store) DeleteCopy(ctx context.Context, owner, source string, kept *int6
 				return document.ErrCopyComments
 			}
 		}
-		held, err := q.CopyShareNames(ctx, cur.ID)
-		if err != nil {
-			return pgxerr.Classify(err, "read who the page is shared with", nil, nil)
-		}
 		if _, err = q.DeleteCopy(ctx, db.DeleteCopyParams{OwnerGrn: owner, Source: source}); err != nil {
 			return pgxerr.Classify(err, "stop sharing", nil, nil)
 		}
-		return tellUnshared(ctx, q, cur.ID, owner, held)
+		return tellUnshared(ctx, q, cur.ID)
 	})
 }
 
 // tellUnshared drops what waits to be told of a copy that is gone, and
-// takes back from those it was shared with that it was.
-func tellUnshared(ctx context.Context, q *queries, id pgtype.UUID, owner string, whom []string) error {
+// takes every row of it back from whoever holds one.
+func tellUnshared(ctx context.Context, q *queries, id pgtype.UUID) error {
 	moved, err := q.moved(ctx, grn.GRN{})
 	if err != nil || !moved {
 		return err
@@ -679,7 +675,7 @@ func tellUnshared(ctx context.Context, q *queries, id pgtype.UUID, owner string,
 	if err := q.DropLinkEvents(ctx, link); err != nil {
 		return pgxerr.Classify(err, "drop a copy's events", nil, nil)
 	}
-	return addEvents(ctx, q, grn.GRN{}, orgservice.Gone, link, "", owner, whom)
+	return addGone(ctx, q, grn.GRN{}, link, "*")
 }
 
 // SetCopyShares implements document.ShareStore.

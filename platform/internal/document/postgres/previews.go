@@ -75,6 +75,9 @@ func (s *Store) CopyPreviews(ctx context.Context, reader string, ids []string) (
 		name, err := q.copyName(ctx, r.OwnerGrn, r.ID, r.KeyVersion, r.Name, r.NameSealed)
 		out[asked[uuidString(r.ID)]] = preview(ctx, r.ID, orgservice.Preview{
 			Title: name, Kind: "page", ChangedAt: r.ChangedAt.Time,
+			// Whose words a copy holds is not kept, so all of it counts as
+			// from outside (garam ADR-0481).
+			Outside: true,
 		}, err)
 	}
 	return out, nil

@@ -25,14 +25,30 @@ DELETE FROM cowork_events WHERE link = @link::text AND taken_at IS NULL;
 -- ends.
 SELECT pg_try_advisory_xact_lock(hashtextextended('garam:service-events:cowork', 0));
 
+-- name: AddGone :exec
+-- Takes a place of a link back from whoever holds a row of it: the base
+-- knows who does. `*` is every place.
+INSERT INTO cowork_events (org_grn, kind, reader_grn, link, locator)
+VALUES (NULLIF(@org_grn::text, ''), 'gone', '', @link::text, @locator::text);
+
 -- name: NextEvent :one
 -- The first event that may be taken now. One that waits to be tried
--- again, or is set aside, holds back what follows it on its link.
+-- again holds back what follows it on its link, and one set aside what
+-- follows it for the same reader. With no_asking those that the policy
+-- service must be asked about are left.
 SELECT e.number, coalesce(e.org_grn, '')::text AS org_grn, e.kind, e.reader_grn, e.link, e.locator, e.at
 FROM cowork_events e
 WHERE e.taken_at IS NULL AND e.set_aside_at IS NULL AND e.next_at <= now()
+  AND NOT (@no_asking::boolean AND e.org_grn IS NOT NULL
+           AND (e.kind = 'shared' OR e.kind = 'mentioned' AND e.locator = ''))
   AND NOT EXISTS (SELECT 1 FROM cowork_events b
-                  WHERE b.link = e.link AND b.taken_at IS NULL AND b.number < e.number)
+                  WHERE b.link = e.link AND b.taken_at IS NULL AND b.number < e.number
+                    -- Another reader's holds back unless it is set aside,
+                    -- or waits behind one of its reader's that is.
+                    AND (b.reader_grn = e.reader_grn OR b.set_aside_at IS NULL AND NOT EXISTS (
+                        SELECT 1 FROM cowork_events a
+                        WHERE a.link = b.link AND a.reader_grn = b.reader_grn AND a.taken_at IS NULL
+                          AND a.set_aside_at IS NOT NULL AND a.number < b.number)))
 ORDER BY e.number
 LIMIT 1
 FOR UPDATE OF e;
@@ -46,6 +62,12 @@ UPDATE cowork_events SET taken_at = now() WHERE number = @number;
 UPDATE cowork_events SET tries = tries + 1,
     next_at = now() + LEAST(interval '10 seconds' * power(2, tries), interval '1 hour'),
     set_aside_at = CASE WHEN tries + 1 >= @max_tries::integer THEN now() END
+WHERE number = @number AND taken_at IS NULL;
+
+-- name: DeferEvent :exec
+-- As FailEvent waits, without counting towards setting it aside.
+UPDATE cowork_events SET unanswered = unanswered + 1,
+    next_at = now() + LEAST(interval '10 seconds' * power(2, LEAST(tries + unanswered, 9)), interval '1 hour')
 WHERE number = @number AND taken_at IS NULL;
 
 -- name: EventsWaiting :one

@@ -70,8 +70,19 @@ func (s *Store) AddEvent(ctx context.Context, tx pgx.Tx, e orgservice.Event) err
 		return errorx.New(errorx.KindInternal, "an event's link is not its service's")
 	}
 	of := ""
+	// A gone that names no reader takes its place back from each.
+	every := e.Kind == orgservice.Gone && e.Reader == ""
 	if !e.Org.IsZero() {
 		of = e.Org.String()
+	}
+	switch {
+	case every:
+	case e.Org.IsZero():
+		there, err := q.ReaderExists(ctx, e.Reader)
+		if err != nil || !there.Bool {
+			return pgxerr.Classify(err, "read whether a reader is there", nil, nil)
+		}
+	default:
 		there, err := q.ReaderIsOfOrg(ctx, db.ReaderIsOfOrgParams{OrgGrn: of, Who: e.Reader})
 		if err != nil || !there {
 			return pgxerr.Classify(err, "read who is of an organization", nil, nil)
@@ -82,8 +93,16 @@ func (s *Store) AddEvent(ctx context.Context, tx pgx.Tx, e orgservice.Event) err
 			Who: e.Reader, Link: e.Link, OrgGrn: of, Locator: e.Locator,
 		}), "take a row back", nil, nil)
 	}
+	if e.Locator != "" {
+		if err := q.ReplaceEventRows(ctx, db.ReplaceEventRowsParams{
+			Who: e.Reader, Link: e.Link, OrgGrn: of, Locator: e.Locator, Service: e.Service, Event: e.Number,
+		}); err != nil {
+			return pgxerr.Classify(err, "take the row of a place back", nil, nil)
+		}
+	}
 	return pgxerr.Classify(q.AddEventRow(ctx, db.AddEventRowParams{
-		Who: e.Reader, OrgGrn: of, Link: e.Link, Event: pgtype.Int8{Int64: e.Number, Valid: true},
+		Service: pgtype.Text{String: e.Service, Valid: true},
+		Who:     e.Reader, OrgGrn: of, Link: e.Link, Event: pgtype.Int8{Int64: e.Number, Valid: true},
 		EventKind: pgtype.Text{String: e.Kind, Valid: true}, Locator: pgtype.Text{String: e.Locator, Valid: true}, At: stamp(e.At),
 	}), "add a row of the Inbox", nil, nil)
 }

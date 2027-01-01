@@ -2,6 +2,7 @@ package orgservice
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -21,7 +22,9 @@ const (
 // Event is one thing a service tells one reader: a number, a kind, whom
 // and a link, and no word of it.
 type Event struct {
-	Number int64
+	// Service is the one that told it, whose numbers its Number is of.
+	Service string
+	Number  int64
 	// Org is zero for an event of no organization.
 	Org    grn.GRN
 	Kind   string
@@ -30,6 +33,17 @@ type Event struct {
 	Link, Locator string
 	At            time.Time
 }
+
+// MustBeAsked reports whether whether e's reader may read it is still to
+// be asked as it is taken: a mention in a page's body, and a share, are
+// written where the policy service is not asked.
+func (e Event) MustBeAsked() bool {
+	return !e.Org.IsZero() && (e.Kind == Shared || e.Kind == Mentioned && e.Locator == "")
+}
+
+// ErrUnanswered is a question about an event that nothing answered, which
+// is no failure of the event.
+var ErrUnanswered = errors.New("the policy service did not answer")
 
 // Waiting is how the events a service has not handed over stand.
 type Waiting struct {
@@ -70,8 +84,10 @@ type Events interface {
 	// transaction with marking it taken, and answers false where there is
 	// none or another process is taking. An error of give leaves the
 	// event to be tried again later, and is answered with true where the
-	// event was put off, so that the next may be taken.
-	TakeEvent(ctx context.Context, give func(context.Context, pgx.Tx, Event) error) (bool, error)
+	// event was put off, so that the next may be taken. An error of give
+	// that is [ErrUnanswered] is not counted towards setting the event
+	// aside. askNobody leaves those that [Event.MustBeAsked] for later.
+	TakeEvent(ctx context.Context, askNobody bool, give func(context.Context, pgx.Tx, Event) error) (bool, error)
 	// EventsWaiting answers how the events not taken stand.
 	EventsWaiting(ctx context.Context) (Waiting, error)
 	// SweepEvents deletes the events taken long ago.

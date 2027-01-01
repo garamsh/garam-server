@@ -123,30 +123,19 @@ func (c *commented) events(ctx context.Context, w telling, t told) error {
 }
 
 // takeBack takes back what each of the comments told: the notices of
-// one, or, once moved, a gone to whoever a comment of the conversation
-// may have told. One that told nobody takes nothing back.
-func (c *commented) takeBack(ctx context.Context, thread pgtype.UUID, body string, comments ...pgtype.UUID) error {
+// one, or, once moved, a gone to whoever holds a row of it.
+func (c *commented) takeBack(ctx context.Context, comments ...pgtype.UUID) error {
 	moved, err := c.q.moved(ctx, c.org)
 	if err != nil {
 		return err
 	}
-	if !moved {
-		for _, id := range comments {
-			if err := takeBackNotices(ctx, c.q, id, nil); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-	writers, err := c.q.ThreadAuthors(ctx, thread)
-	if err != nil {
-		return pgxerr.Classify(err, "read who wrote in the conversation", nil, nil)
-	}
-	whom := append(writers, document.NewMentions("", "", body)...)
 	for _, id := range comments {
-		// Nobody is left out as who did it: a comment deleted by another
-		// may have told its writer of a reply.
-		if err := addEvents(ctx, c.q, c.org, orgservice.Gone, eventLink(c.org, c.id), commentLocator(id), "", whom); err != nil {
+		if moved {
+			err = addGone(ctx, c.q, c.org, eventLink(c.org, c.id), commentLocator(id))
+		} else {
+			err = takeBackNotices(ctx, c.q, id, nil)
+		}
+		if err != nil {
 			return err
 		}
 	}

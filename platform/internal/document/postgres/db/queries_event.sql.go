@@ -51,6 +51,24 @@ func (q *Queries) AddEvents(ctx context.Context, arg AddEventsParams) (int64, er
 	return result.RowsAffected(), nil
 }
 
+const addGone = `-- name: AddGone :exec
+INSERT INTO cowork_events (org_grn, kind, reader_grn, link, locator)
+VALUES (NULLIF($1::text, ''), 'gone', '', $2::text, $3::text)
+`
+
+type AddGoneParams struct {
+	OrgGrn  string
+	Link    string
+	Locator string
+}
+
+// Takes a place of a link back from whoever holds a row of it: the base
+// knows who does. `*` is every place.
+func (q *Queries) AddGone(ctx context.Context, arg AddGoneParams) error {
+	_, err := q.db.Exec(ctx, addGone, arg.OrgGrn, arg.Link, arg.Locator)
+	return err
+}
+
 const copyShareNames = `-- name: CopyShareNames :many
 SELECT recipient_grn FROM cowork_shares WHERE copy_id = $1::uuid ORDER BY recipient_grn
 `
@@ -73,6 +91,18 @@ func (q *Queries) CopyShareNames(ctx context.Context, copyID pgtype.UUID) ([]str
 		return nil, err
 	}
 	return items, nil
+}
+
+const deferEvent = `-- name: DeferEvent :exec
+UPDATE cowork_events SET unanswered = unanswered + 1,
+    next_at = now() + LEAST(interval '10 seconds' * power(2, LEAST(tries + unanswered, 9)), interval '1 hour')
+WHERE number = $1 AND taken_at IS NULL
+`
+
+// As FailEvent waits, without counting towards setting it aside.
+func (q *Queries) DeferEvent(ctx context.Context, number int64) error {
+	_, err := q.db.Exec(ctx, deferEvent, number)
+	return err
 }
 
 const dropLinkEvents = `-- name: DropLinkEvents :exec
@@ -148,8 +178,16 @@ const nextEvent = `-- name: NextEvent :one
 SELECT e.number, coalesce(e.org_grn, '')::text AS org_grn, e.kind, e.reader_grn, e.link, e.locator, e.at
 FROM cowork_events e
 WHERE e.taken_at IS NULL AND e.set_aside_at IS NULL AND e.next_at <= now()
+  AND NOT ($1::boolean AND e.org_grn IS NOT NULL
+           AND (e.kind = 'shared' OR e.kind = 'mentioned' AND e.locator = ''))
   AND NOT EXISTS (SELECT 1 FROM cowork_events b
-                  WHERE b.link = e.link AND b.taken_at IS NULL AND b.number < e.number)
+                  WHERE b.link = e.link AND b.taken_at IS NULL AND b.number < e.number
+                    -- Another reader's holds back unless it is set aside,
+                    -- or waits behind one of its reader's that is.
+                    AND (b.reader_grn = e.reader_grn OR b.set_aside_at IS NULL AND NOT EXISTS (
+                        SELECT 1 FROM cowork_events a
+                        WHERE a.link = b.link AND a.reader_grn = b.reader_grn AND a.taken_at IS NULL
+                          AND a.set_aside_at IS NOT NULL AND a.number < b.number)))
 ORDER BY e.number
 LIMIT 1
 FOR UPDATE OF e
@@ -166,9 +204,11 @@ type NextEventRow struct {
 }
 
 // The first event that may be taken now. One that waits to be tried
-// again, or is set aside, holds back what follows it on its link.
-func (q *Queries) NextEvent(ctx context.Context) (NextEventRow, error) {
-	row := q.db.QueryRow(ctx, nextEvent)
+// again holds back what follows it on its link, and one set aside what
+// follows it for the same reader. With no_asking those that the policy
+// service must be asked about are left.
+func (q *Queries) NextEvent(ctx context.Context, noAsking bool) (NextEventRow, error) {
+	row := q.db.QueryRow(ctx, nextEvent, noAsking)
 	var i NextEventRow
 	err := row.Scan(
 		&i.Number,
