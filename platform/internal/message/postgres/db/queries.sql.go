@@ -59,7 +59,7 @@ WHERE id = (
     LIMIT 1
     FOR UPDATE SKIP LOCKED
 )
-RETURNING id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent, body_sealed, key_version
+RETURNING id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent, body_sealed, key_version, outside
 `
 
 type ClaimMessageParams struct {
@@ -105,6 +105,7 @@ func (q *Queries) ClaimMessage(ctx context.Context, arg ClaimMessageParams) (Mes
 		&i.Traceparent,
 		&i.BodySealed,
 		&i.KeyVersion,
+		&i.Outside,
 	)
 	return i, err
 }
@@ -180,7 +181,7 @@ INSERT INTO messages (id, recipient_grn, sender_grn, idempotency_key, body, body
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now())
 ON CONFLICT (sender_grn, idempotency_key) DO UPDATE SET
     idempotency_key = messages.idempotency_key
-RETURNING id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent, body_sealed, key_version
+RETURNING id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent, body_sealed, key_version, outside
 `
 
 type EnqueueMessageParams struct {
@@ -230,6 +231,7 @@ func (q *Queries) EnqueueMessage(ctx context.Context, arg EnqueueMessageParams) 
 		&i.Traceparent,
 		&i.BodySealed,
 		&i.KeyVersion,
+		&i.Outside,
 	)
 	return i, err
 }
@@ -368,7 +370,7 @@ func (q *Queries) MailboxFull(ctx context.Context, arg MailboxFullParams) (bool,
 }
 
 const messageByKey = `-- name: MessageByKey :one
-SELECT id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent, body_sealed, key_version FROM messages
+SELECT id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent, body_sealed, key_version, outside FROM messages
 WHERE sender_grn = $1 AND idempotency_key = $2
 `
 
@@ -400,6 +402,7 @@ func (q *Queries) MessageByKey(ctx context.Context, arg MessageByKeyParams) (Mes
 		&i.Traceparent,
 		&i.BodySealed,
 		&i.KeyVersion,
+		&i.Outside,
 	)
 	return i, err
 }
@@ -462,7 +465,7 @@ func (q *Queries) MessageStatus(ctx context.Context, arg MessageStatusParams) (M
 }
 
 const messageTo = `-- name: MessageTo :one
-SELECT id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent, body_sealed, key_version FROM messages
+SELECT id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent, body_sealed, key_version, outside FROM messages
 WHERE messages.id = $1 AND recipient_grn = $2
   AND EXISTS (SELECT 1 FROM placed_bots p WHERE p.id = grn_id($2) AND p.grn = $2)
 `
@@ -494,6 +497,7 @@ func (q *Queries) MessageTo(ctx context.Context, arg MessageToParams) (Message, 
 		&i.Traceparent,
 		&i.BodySealed,
 		&i.KeyVersion,
+		&i.Outside,
 	)
 	return i, err
 }
@@ -529,7 +533,7 @@ WHERE recipient_grn = $3
   AND claim_id = $4
   AND completed_at IS NULL
   AND claim_expires_at > now()
-RETURNING id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent, body_sealed, key_version
+RETURNING id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent, body_sealed, key_version, outside
 `
 
 type RenewClaimParams struct {
@@ -570,6 +574,7 @@ func (q *Queries) RenewClaim(ctx context.Context, arg RenewClaimParams) (Message
 		&i.Traceparent,
 		&i.BodySealed,
 		&i.KeyVersion,
+		&i.Outside,
 	)
 	return i, err
 }
@@ -645,7 +650,7 @@ func (q *Queries) TakeMessage(ctx context.Context, arg TakeMessageParams) (int64
 }
 
 const waitingMessages = `-- name: WaitingMessages :many
-SELECT id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent, body_sealed, key_version FROM messages
+SELECT id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent, body_sealed, key_version, outside FROM messages
 WHERE recipient_grn = $1
   AND completed_at IS NULL
   AND EXISTS (SELECT 1 FROM placed_bots p WHERE p.id = grn_id($1) AND p.grn = $1)
@@ -696,6 +701,7 @@ func (q *Queries) WaitingMessages(ctx context.Context, arg WaitingMessagesParams
 			&i.Traceparent,
 			&i.BodySealed,
 			&i.KeyVersion,
+			&i.Outside,
 		); err != nil {
 			return nil, err
 		}

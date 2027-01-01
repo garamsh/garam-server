@@ -78,9 +78,9 @@ func (s *botCowork) MemoryNode(_ context.Context, _, bot grn.GRN, id string) (do
 	return s.nodes[id], nil
 }
 
-func (s *botCowork) Blocks(_ context.Context, _ grn.GRN, _, reach string) (int, []document.Block, error) {
+func (s *botCowork) Blocks(_ context.Context, _ grn.GRN, id, reach string) (document.PageBlocks, error) {
 	s.reaches = append(s.reaches, reach)
-	return 1, nil, nil
+	return document.PageBlocks{Version: 1, Outside: s.nodes[id].Outside}, nil
 }
 
 func (s *botCowork) Versions(_ context.Context, _ grn.GRN, _, reach string) ([]document.NodeVersion, error) {

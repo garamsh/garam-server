@@ -191,7 +191,8 @@ func TestMigrationOrgSkillsPage_GoesDownKeepingWhatWasWritten(t *testing.T) {
 	m, err := migrate.New("file://"+migrationsDir(t), databaseURL)
 	require.NoError(t, err)
 	t.Cleanup(func() { _, _ = m.Close() })
-	require.NoError(t, m.Migrate(orgSkillsMigration))
+	// Written by this release's store, on its schema.
+	require.NoError(t, m.Up())
 	p := connect(t, databaseURL, nil)
 	org := orgRootGRN("acme")
 	execSQL(t, p, `INSERT INTO orgs (grn, name, created_at, updated_at) VALUES ($1, 'acme', now(), now())`, org.String())
@@ -201,16 +202,19 @@ func TestMigrationOrgSkillsPage_GoesDownKeepingWhatWasWritten(t *testing.T) {
 	under, err := store.SkillsPage(ctx, org)
 	require.NoError(t, err)
 
+	require.NoError(t, m.Migrate(orgSkillsMigration))
 	require.NoError(t, m.Steps(-1), "down")
 	assert.Zero(t, countRows(t, p, `SELECT count(*) FROM cowork_nodes WHERE reserved = 'skills'`))
+	assert.Equal(t, 2, countRows(t, p, `SELECT count(*) FROM cowork_nodes WHERE id = ANY($1::uuid[]) AND title_sealed IS NOT NULL`, []string{under, made.ID}))
+
+	require.NoError(t, m.Steps(1), "and up again")
+	require.NoError(t, m.Up())
 	for id, title := range map[string]string{under: document.SkillsTitle, made.ID: "Refunds"} {
 		page, err := store.Node(ctx, org, id)
 		require.NoError(t, err)
 		assert.Equal(t, title, page.Title)
 		assert.Empty(t, page.Reserved)
 	}
-
-	require.NoError(t, m.Steps(1), "and up again")
 	_, err = store.CreateSkill(ctx, org, "ada", "Returns")
 	require.NoError(t, err)
 	again, err := store.SkillsPage(ctx, org)

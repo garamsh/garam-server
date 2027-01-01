@@ -273,7 +273,7 @@ func (o ofOrg) commentsOf(ctx context.Context, rows []db.ListInboxLatestRow) (ma
 	for _, r := range found {
 		id := uuid.UUID(r.TaskID.Bytes)
 		c, err := o.on(id).comment(ctx, db.GetCommentRow{
-			ID: r.ID, ByGrn: r.ByGrn, At: r.At, EditedAt: r.EditedAt, Said: r.Said, KeyVersion: r.KeyVersion, Seq: r.Seq,
+			ID: r.ID, ByGrn: r.ByGrn, At: r.At, EditedAt: r.EditedAt, Said: r.Said, KeyVersion: r.KeyVersion, Seq: r.Seq, Outside: r.Outside,
 		})
 		if err != nil {
 			return nil, err

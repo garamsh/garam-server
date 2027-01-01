@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/garamsh/garam-server/platform/internal/outside"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -49,8 +50,9 @@ type turn struct {
 	up    *time.Timer
 }
 
-// batchKey names what is batched. reach follows from the page.
-type batchKey struct{ org, bot, page, reach string }
+// batchKey names what is batched. reach follows from the page. writer is
+// the run the bot edits in, whose mark the write takes.
+type batchKey struct{ org, bot, page, reach, writer string }
 
 // batch is what a bot sent a page: the edits that wait, and how many
 // and how large they are with those in hand.
@@ -91,7 +93,7 @@ func NewBatcher(store EditStore) *Batcher {
 // and answers what became of it. An edit whose caller leaves before it
 // is taken is not written, and one past what waits answers RetryFull.
 func (b *Batcher) Edit(ctx context.Context, org grn.GRN, bot, page, reach string, edit PageEdit) (EditAnswer, error) {
-	key := batchKey{org: org.String(), bot: bot, page: page, reach: reach}
+	key := batchKey{org: org.String(), bot: bot, page: page, reach: reach, writer: outside.Writer(ctx)}
 	p := &pendingEdit{edit: edit, bytes: edit.size(), done: make(chan EditAnswer, 1)}
 	b.mu.Lock()
 	held, running := b.waiting[key]

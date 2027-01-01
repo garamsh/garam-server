@@ -730,7 +730,7 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.H
 // APIMiddlewares is what every operation of the browser API runs under,
 // logged by logged.
 func APIMiddlewares(logged apigen.MiddlewareFunc) []apigen.MiddlewareFunc {
-	return []apigen.MiddlewareFunc{api.Deprecations, api.RecordChanges, api.RecoverPanics, logged}
+	return []apigen.MiddlewareFunc{api.WithOutsideWords, api.Deprecations, api.RecordChanges, api.RecoverPanics, logged}
 }
 
 // routerOf is the router srv's routes are kept in: api.Server leaves

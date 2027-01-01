@@ -3484,7 +3484,8 @@ ADRs:
   bot, handed out by `pollBotChat`; limits counted in the database,
   switches and stops; automations and waits of a cluster's bot; amends
   0360, 0467 and 0473; amended by 0477 and 0478; accepted, the runs
-  of a chat turn and of an owner's own built
+  of a chat turn and of an owner's own and the mark of outside words
+  built
 - [0476](./adr/0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md)
   — garam's side of garam ADR-0482: an organization's domain is proved
   by a random value of garam's in its DNS, a row for each connecting,

@@ -21,10 +21,6 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// errandWritesMigration is the last migration the page store reads and
-// writes the columns of. A test that takes a schema there names it.
-const errandWritesMigration = tasksMigration
-
 // lets is a policy service that lets every reader read every page.
 func lets(ids []string) (map[string]bool, error) {
 	out := map[string]bool{}
