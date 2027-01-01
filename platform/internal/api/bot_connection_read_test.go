@@ -145,3 +145,16 @@ func TestBotConnections_TheOwnerOfARegisteredBotReadsAndChangesNothing(t *testin
 	assert.Equal(t, http.StatusForbidden, f.do(t, http.MethodGet, f.base+"/connections", "", f.member).Code,
 		"a registration that no longer stands")
 }
+
+// TestBotConnections_ASuspendedOwnerReadsNothing holds the owner's way in
+// to their membership, which no policy is asked of.
+func TestBotConnections_ASuspendedOwnerReadsNothing(t *testing.T) {
+	f := newBotReading(t)
+	_, err := f.orgs.SuspendMember(testCtx(t), orgGRNOf(f.slug), userGRNOf("member-sub"), "")
+	require.NoError(t, err)
+
+	for _, path := range []string{"/connections", "/answerer"} {
+		rec := f.do(t, http.MethodGet, f.base+path, "", f.member)
+		assert.Equal(t, http.StatusForbidden, rec.Code, "%s %s", path, rec.Body.String())
+	}
+}

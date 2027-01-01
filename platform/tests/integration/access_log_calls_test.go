@@ -1,6 +1,7 @@
 package integration_test
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"slices"
@@ -12,6 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/connection"
+	"github.com/garamsh/garam-server/platform/internal/org"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -112,4 +115,72 @@ func TestAccessLog_ACallOfAConnectionIsALine(t *testing.T) {
 	assert.Len(t, ids, 4, "%v", ids)
 	slices.Sort(ids)
 	assert.Len(t, slices.Compact(ids), 4)
+}
+
+// TestAccessLog_ACallGaramRefusedIsTheOnlyRefusal holds `result` to what
+// is known: one ended otherwise may have reached the service.
+func TestAccessLog_ACallGaramRefusedIsTheOnlyRefusal(t *testing.T) {
+	w := newAccessLogWorld(t)
+	at := time.Now().UTC().Add(-time.Minute).Truncate(time.Microsecond)
+	shared := grn.New(w.org.Identifier, "bot", "shared")
+	for tool, c := range map[string]struct{ outcome, reason string }{
+		"waiting":       {"waiting", ""},
+		"lapsed":        {"lapsed", ""},
+		"sent_again":    {"ended", "blocked"},
+		"bot_gone":      {"canceled", "bot_gone"},
+		"no_rule":       {"canceled", "blocked"},
+		"no_person":     {"canceled", "person_only"},
+		"never_allowed": {"denied", "person_only"},
+	} {
+		w.connectionCall(t, at, shared, w.bob, tool, false, w.ada.String(), c.outcome)
+		execSQL(t, w.p, `UPDATE audit_connection_calls SET reason = nullif($2, '') WHERE tool = $1`, tool, c.reason)
+	}
+
+	for result, want := range map[string][]string{
+		"denied":  {"never_allowed", "no_person", "no_rule"},
+		"allowed": {"bot_gone", "lapsed", "sent_again", "waiting"},
+	} {
+		status, page := w.get(t, w.ada, url.Values{"kind": {"connectors"}, "result": {result}})
+		require.Equal(t, http.StatusOK, status)
+		assert.Equal(t, want, tools(page), result)
+		for _, l := range page.Lines {
+			assert.Equal(t, result, string(l.Result), l.Call.Tool)
+		}
+	}
+
+	// Who allowed a call finds it, whoever's bot made it.
+	status, page := w.get(t, w.ada, url.Values{"who": {w.ada.String()}, "kind": {"connectors"}})
+	require.Equal(t, http.StatusOK, status)
+	assert.Len(t, page.Lines, 7)
+}
+
+// driveAlone is a store of connections that has "drive".
+type driveAlone struct{ connection.Store }
+
+func (driveAlone) List(context.Context, grn.GRN) ([]connection.Record, error) {
+	return []connection.Record{{Name: "drive"}}, nil
+}
+
+// TestAccessLog_ACallsConnectionIsNamedToWhoReadsIt holds the item of a
+// call, and the search for it, to who may read the connection.
+func TestAccessLog_ACallsConnectionIsNamedToWhoReadsIt(t *testing.T) {
+	w := newAccessLogWorld(t)
+	w.server.WithConnections(connection.NewService(driveAlone{}, connection.Config{}))
+	shared := grn.New(w.org.Identifier, "bot", "shared")
+	w.connectionCall(t, time.Now().UTC().Add(-time.Minute), shared, w.bob, "sent", false, nil, "done")
+	query := url.Values{"kind": {"connectors"}, "q": {"drive"}}
+
+	status, page := w.get(t, w.ada, query)
+	require.Equal(t, http.StatusOK, status)
+	require.Equal(t, []string{"sent"}, tools(page))
+	require.NotNil(t, page.Lines[0].Item)
+
+	w.decisions.forbid(w.ada, org.ActionOrgRead)
+	status, page = w.get(t, w.ada, query)
+	require.Equal(t, http.StatusOK, status)
+	assert.Empty(t, page.Lines)
+	status, page = w.get(t, w.ada, url.Values{"kind": {"connectors"}})
+	require.Equal(t, http.StatusOK, status)
+	require.Len(t, page.Lines, 1)
+	assert.Nil(t, page.Lines[0].Item)
 }

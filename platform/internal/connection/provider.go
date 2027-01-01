@@ -174,6 +174,9 @@ func LoadProviders(path string) (Providers, error) {
 	if !namedBothWays(out.List) {
 		return Providers{}, refuse("each sameServiceAs names another provider that names it back")
 	}
+	if !personOnlyBothWays(out.List) {
+		return Providers{}, refuse("a personOnly provider's sameServiceAs names personOnly providers alone")
+	}
 	return out, nil
 }
 
@@ -187,6 +190,24 @@ func namedBothWays(list []Provider) bool {
 	for _, p := range list {
 		for _, id := range p.SameServiceAs {
 			if id == p.ID || !slices.Contains(byID[id].SameServiceAs, p.ID) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// personOnlyBothWays reports whether every provider that shares its
+// service with a personOnly one is personOnly too, so that no other way
+// to the service serves work no person asked for.
+func personOnlyBothWays(list []Provider) bool {
+	byID := map[string]Provider{}
+	for _, p := range list {
+		byID[p.ID] = p
+	}
+	for _, p := range list {
+		for _, id := range p.SameServiceAs {
+			if p.PersonOnly && !byID[id].PersonOnly {
 				return false
 			}
 		}

@@ -125,6 +125,9 @@ func (s *Calls) Add(ctx context.Context, c connection.Call, answerer grn.GRN) (c
 		if err != nil {
 			return err
 		}
+		if run.ForPerson != c.ForPerson {
+			return connection.ErrJudgedStale
+		}
 		value, err := q.LockGift(ctx, db.LockGiftParams{OrgGrn: c.Org.String(), Name: c.Connection, BotGrn: c.Bot.String()})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return connection.ErrNotGiven

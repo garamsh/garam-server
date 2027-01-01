@@ -45,8 +45,8 @@ const (
 	ReasonNotHanded       Reason = "not_handed"
 	ReasonRefused         Reason = "refused"
 	ReasonReconnectNeeded Reason = "reconnect_needed"
-	// ReasonPersonOnly stands in the audit record of a refused call
-	// alone: no call a bot or a person reads says it.
+	// ReasonPersonOnly is a connection that serves a person's work
+	// alone, asked of work no person asked for.
 	ReasonPersonOnly    Reason = "person_only"
 	ReasonNoAnswer      Reason = "no_answer"
 	ReasonServiceFailed Reason = "service_failed"
@@ -149,6 +149,9 @@ type Call struct {
 	Result   Result
 	AskedAt  time.Time
 	EndedAt  time.Time
+	// ForPerson is what was judged of the run, which is read again as the
+	// row is written. It is not stored.
+	ForPerson bool
 }
 
 // CallRun is the run a call is made in.

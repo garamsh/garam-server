@@ -162,11 +162,15 @@ that every record of it names the bot's GRN and never a person's:
   - **The sign-in and the device** stand on the lines of the person
     reading alone.
   - **A call is a line of its bot**, of the kind `connectors`, placed by
-    when its state last changed. `who` takes the bot, who asked it and
-    who registered it; `whoKind` `person` leaves calls out. One a person
-    denied, or a rule stopped at a press, is a refusal by `result`. A
-    search finds one by its bot, its people or its connection, and not by
-    its tool.
+    when its record was first written, so that it keeps its place while
+    the call goes on. `who` takes the bot, who asked it, who registered
+    it and who allowed it; `whoKind` `person` leaves calls out. A refusal
+    by `result` is one a person denied or garam refused, and a waiting
+    one a press canceled for a rule or for want of a person. `allowed`
+    says no more than that it is no refusal: how the call stands is
+    `call.state`. A search finds one by its bot, its people or its
+    connection, not by its tool, and not by the name of a connection that
+    was disconnected.
   - **Counted on the first page:** the lines nobody of the organization
     caused, which the list leaves out unless asked.
 - **A rule the platform writes is part of its change.** Where the

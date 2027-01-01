@@ -79,6 +79,10 @@ func TestLoadProviders_ReadsTheDeploymentsProvidersAndRefusesAnyNotOverHTTPS(t *
 			`,"hosts":["t.example"],"sameServiceAs":["u"]}]}`,
 		"a same service that does not name it back": `{"redirectUrl":"https://garam.example/cb","providers":[{` + provider +
 			`,"hosts":["t.example"],"sameServiceAs":["u"]},{` + strings.Replace(provider, `"t"`, `"u"`, 1) + `,"hosts":["t.example"]}]}`,
+		"personOnly beside a way to the service that is not": `{"redirectUrl":"https://garam.example/cb","providers":[{` +
+			provider + `,"mcpServer":{"url":"https://mcp.example/mcp"},"issuer":"https://as.example","personOnly":true,` +
+			`"sameServiceAs":["u"]},{` + strings.Replace(provider, `"t"`, `"u"`, 1) +
+			`,"hosts":["t.example"],"sameServiceAs":["t"]}]}`,
 		"personOnly with no mcpServer": `{"redirectUrl":"https://garam.example/cb","providers":[{` + provider +
 			`,"hosts":["t.example"],"personOnly":true}]}`,
 		"an unknown field": `{"redirectUrl":"https://garam.example/cb","providers":[],"clientSecret":"x"}`,

@@ -70,6 +70,9 @@ func (c *Calls) Make(ctx context.Context, r Request) (Call, error) {
 		if !errors.Is(err, ErrJudgedStale) || judged == judgements {
 			return out, err
 		}
+		if run, err = c.store.Run(ctx, r.Org, r.Bot, r.Run); err != nil {
+			return Call{}, err
+		}
 	}
 }
 
@@ -92,7 +95,7 @@ func (c *Calls) judged(ctx context.Context, run CallRun, owner grn.GRN, r Reques
 	call := Call{
 		ID: uuid.New(), Org: r.Org, Bot: r.Bot, Connection: r.Connection, Provider: d.Record.Provider,
 		Number: d.Record.Number, Tool: r.Tool, Run: run.ID, Turn: run.Turn, Request: r.ID, Askers: run.Askers,
-		Revision: 1,
+		Revision: 1, ForPerson: run.ForPerson,
 	}
 	if d.Tool.Reads {
 		return c.read(ctx, call, r.Arguments)

@@ -111,19 +111,23 @@ func (q *Queries) HeldNames(ctx context.Context, arg HeldNamesParams) ([]HeldNam
 
 const listCalls = `-- name: ListCalls :many
 SELECT t.call_id, t.at, t.bot_grn, t.askers, t.connection, t.tool, t.reads, t.allowed_by, t.outcome,
-       (t.outcome = 'denied' OR coalesce(t.reason, '') = 'blocked')::boolean AS denied
+       -- A call ended otherwise may have reached the service before.
+       (t.outcome = 'denied' OR t.outcome = 'canceled' AND coalesce(t.reason, '') IN ('blocked', 'person_only'))::boolean AS denied
 FROM audit_connection_calls t
 LEFT JOIN registered_bots b ON b.grn = t.bot_grn AND b.org_grn = t.org_grn
 WHERE t.org_grn = $1
   AND ($2::timestamptz IS NULL OR t.at >= $2)
   AND t.at < $3
-  AND (cardinality($4::text[]) = 0 OR t.bot_grn = ANY($4) OR t.askers && $4 OR b.owner_grn = ANY($4))
+  AND (cardinality($4::text[]) = 0 OR t.bot_grn = ANY($4) OR t.askers && $4 OR b.owner_grn = ANY($4)
+       OR t.allowed_by = ANY($4))
   AND (NOT $5::boolean
        OR t.bot_grn = ANY($6::text[]) OR t.askers && $6 OR b.owner_grn = ANY($6)
        OR t.connection = ANY($7::text[]))
   AND ($8::text = ''
-       OR ($8 = 'denied') = (t.outcome = 'denied' OR coalesce(t.reason, '') = 'blocked'))
-  AND (t.at < $9 OR t.at = $9 AND ($10::boolean OR t.call_id < $11::uuid))
+       OR ($8 = 'denied') = (t.outcome = 'denied' OR t.outcome = 'canceled' AND coalesce(t.reason, '') IN ('blocked', 'person_only')))
+  -- The first of the two is where the index is entered.
+  AND t.at <= $9
+  AND (t.at < $9 OR $10::boolean OR t.call_id < $11::uuid)
 ORDER BY t.at DESC, t.call_id DESC
 LIMIT $12
 `
@@ -158,7 +162,8 @@ type ListCallsRow struct {
 
 // The calls of connections of an organization under the log's
 // conditions, before a position, newest first (ADR-0477 decision 12).
-// A `who` names the bot, who asked it or who registered it.
+// A `who` names the bot, who asked it, who registered it or who allowed
+// the call.
 func (q *Queries) ListCalls(ctx context.Context, arg ListCallsParams) ([]ListCallsRow, error) {
 	rows, err := q.db.Query(ctx, listCalls,
 		arg.OrgGrn,

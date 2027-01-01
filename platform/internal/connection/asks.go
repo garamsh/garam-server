@@ -158,8 +158,10 @@ func (a *Asks) refusal(ctx context.Context, c Call) (Reason, error) {
 	switch {
 	case errors.Is(err, ErrBotOff):
 		return ReasonBotGone, nil
-	case errors.Is(err, ErrBlocked), errors.Is(err, ErrPersonOnly):
+	case errors.Is(err, ErrBlocked):
 		return ReasonBlocked, nil
+	case errors.Is(err, ErrPersonOnly):
+		return ReasonPersonOnly, nil
 	case errors.Is(err, ErrNotGiven), errors.Is(err, ErrReconnect), errors.Is(err, ErrNotFound):
 		return ReasonConnectionGone, nil
 	case err != nil:

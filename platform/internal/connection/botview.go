@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -65,7 +66,8 @@ func (c *Calls) Tools(ctx context.Context, org, bot grn.GRN, run uuid.UUID) ([]B
 	if err != nil {
 		return nil, err
 	}
-	allowed, err := c.rules.Each(ctx, bot, owner, targets)
+	// A list is no attempt to use a tool, so no refusal is recorded.
+	allowed, err := c.rules.Each(policydecision.AsProbe(ctx), bot, owner, targets)
 	if err != nil {
 		return nil, err
 	}

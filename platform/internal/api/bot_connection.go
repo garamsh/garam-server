@@ -96,8 +96,8 @@ func (s *Server) botReading(r *http.Request, orgSlug apigen.Org, botSlug apigen.
 	return out, nil
 }
 
-// ownsRegistration reports whether the caller registered bot and the
-// registration stands.
+// ownsRegistration reports whether the caller registered bot, the
+// registration stands and their membership is not suspended.
 func (s *Server) ownsRegistration(ctx context.Context, c *caller, bot grn.GRN) (bool, error) {
 	if s.registrations == nil {
 		return false, nil
@@ -109,7 +109,15 @@ func (s *Server) ownsRegistration(ctx context.Context, c *caller, bot grn.GRN) (
 	if err != nil {
 		return false, err
 	}
-	return b.Organization == c.org && b.Owner == c.user.GRN && b.State == registration.StateActive, nil
+	if b.Organization != c.org || b.Owner != c.user.GRN || b.State != registration.StateActive {
+		return false, nil
+	}
+	// No policy is asked of the owner, so a suspension is read here.
+	m, err := s.orgs.GetMember(ctx, c.org, c.user.GRN)
+	if err != nil {
+		return false, err
+	}
+	return m.SuspendedAt == nil, nil
 }
 
 // ListBotConnections answers the connections a bot can have and which
