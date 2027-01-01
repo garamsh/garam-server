@@ -1200,6 +1200,16 @@ before asking a role link it derives from a membership, a user in
 organization scope or a team or project linked to itself, so a user's
 organization role stays the membership's.
 
+**Loosening a guardrail asks the owner's role of who may be under it**
+([ADR-0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
+decision 5). On a deactivation, a deletion, a new version or a rollback
+of an active guardrail, the service evaluates the `forbid` in part, with
+the writer, the bot, its owner and who asked each as the principal and
+the action, the resource and the context left open. Where it may match
+one of them, the write takes `iam:org.delete` by role of all of them.
+One that is on everybody takes no more than the write itself. A change of
+who belongs to a team or a project is not judged this way yet.
+
 **A policy the platform wrote says what it wrote it for.** A read of a
 policy answers `managedBy`: `documents` for a page's share, `members`
 for the role of a member, a group or a project and for a team's grant,
