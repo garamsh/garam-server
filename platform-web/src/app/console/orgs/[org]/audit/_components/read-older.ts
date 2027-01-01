@@ -1,47 +1,53 @@
 "use server";
 
-import { listAuditRecords, lookupOrgEvents } from "@/features/orgs";
+import { getOrg, listAccessLog, type AccessLogQuery } from "@/features/orgs";
+import { GaramApiError } from "@/lib/garam";
 
-import {
-  eventEntries,
-  readNames,
-  readWording,
-  recordEntries,
-} from "./access-rows";
-import type { Side, SideName } from "./entry";
-import { sideFailure } from "./side-failure";
+import type { Notices, Older } from "./access-log";
+import { noticesOf } from "./notices";
+import { readWording, rowsOf } from "./rows";
 
-/** The page of one side of the log that `token` reads. */
+/** The page of the log after the one `token` was answered with. */
 export async function readOlder(
   org: string,
-  side: SideName,
+  query: AccessLogQuery,
   token: string,
-): Promise<Side> {
-  const wording = await readWording();
-  if (side === "events") {
-    const events = await lookupOrgEvents(org, token);
-    return events.status === "ok"
-      ? {
-          entries: eventEntries(events.data.events, wording),
-          next: events.data.nextPageToken,
-        }
-      : {
-          entries: [],
-          next: token,
-          failure: sideFailure(wording.t, side, events.status),
-        };
+): Promise<Older> {
+  const [wording, organization] = await Promise.all([
+    readWording(),
+    getOrg(org),
+  ]);
+  let page;
+  try {
+    page = await listAccessLog(org, { ...query, pageToken: token });
+  } catch (error) {
+    // The token no longer reads: the list starts over.
+    if (error instanceof GaramApiError && error.status === 400) {
+      return { status: "stale" };
+    }
+    throw error;
   }
-  const records = await listAuditRecords(org, token);
-  if (records.status !== "ok") {
+  const subject = wording.t("accessLog.subject");
+  if (page.status !== "ok") {
     return {
-      entries: [],
-      next: token,
-      failure: sideFailure(wording.t, side, records.status),
+      status: "failed",
+      failure: wording.t(
+        page.status === "forbidden"
+          ? "audit.sideRefused"
+          : "shared.apiUnreachableBody",
+        { subject },
+      ),
     };
   }
-  const nameOf = await readNames(org, records.data.records, wording.t);
+  const notices: Notices = noticesOf(page.data, wording.t);
   return {
-    entries: recordEntries(records.data.records, nameOf, wording),
-    next: records.data.nextPageToken,
+    status: "ok",
+    rows: rowsOf(
+      page.data.lines,
+      organization.status === "ok" ? organization.data.name : org,
+      wording,
+    ),
+    next: page.data.nextPageToken,
+    notices,
   };
 }

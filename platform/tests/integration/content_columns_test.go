@@ -159,6 +159,7 @@ org_marks: org_grn entity_type entity_id
 org_members: org_grn user_grn role
 org_policy_writes: org_grn
 org_presence: org_grn participant_grn status
+org_services: org_grn name changed_by
 org_trust_policies: org_grn policy
 org_work_items: org_grn assignee_grn given_by_grn state
 orgs: grn name cowork_default_role bot_internet bot_hosts

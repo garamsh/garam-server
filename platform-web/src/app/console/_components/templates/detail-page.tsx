@@ -112,7 +112,7 @@ export function DetailPage({
           {statusUnder ? (
             <div className="flex min-w-0 items-center gap-4">
               {mark}
-              <div className="flex min-w-0 flex-col gap-0.5">
+              <div className="flex min-w-0 flex-col items-stretch! gap-0.5">
                 <h1 className="truncate screen-title">{name}</h1>
                 {status}
               </div>
