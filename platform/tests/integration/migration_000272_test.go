@@ -12,9 +12,9 @@ import (
 // A mark that waits while the migration runs keeps its number, and nothing
 // of its organization is told until it was carried. A call of the function
 // of before that the migration overtook says no since, and is taken.
-func TestMigration000275_AMarkThatWaitsIsCarriedBeforeItsNumberIsTold(t *testing.T) {
+func TestMigration000272_AMarkThatWaitsIsCarriedBeforeItsNumberIsTold(t *testing.T) {
 	ctx := t.Context()
-	databaseURL := isolatedSchema(t, pool(t), "migrate_000275_org_marks_carried")
+	databaseURL := isolatedSchema(t, pool(t), "migrate_000272_org_marks_carried")
 	m, err := migrate.New("file://"+migrationsDir(t), databaseURL)
 	require.NoError(t, err)
 	t.Cleanup(func() { _, _ = m.Close() })
@@ -32,7 +32,7 @@ func TestMigration000275_AMarkThatWaitsIsCarriedBeforeItsNumberIsTold(t *testing
 	mark("two")
 	execSQL(t, p, "UPDATE org_marks SET generation = NULL, settled_at = now() WHERE entity_id = 'grn:acme/iam/group/two'")
 
-	require.NoError(t, m.Migrate(275))
+	require.NoError(t, m.Migrate(272))
 	assert.Equal(t, 1, countRows(t, p, waits+" AND number = 1 AND since = 1"))
 	execSQL(t, p, `INSERT INTO org_marks (org_grn, entity_type, entity_id, number, generation) VALUES ($1, 'Iam::Team', 'overtaken', 2, 1)`, acme)
 	mark("one")
@@ -45,6 +45,6 @@ func TestMigration000275_AMarkThatWaitsIsCarriedBeforeItsNumberIsTold(t *testing
 	assert.Equal(t, 3, countRows(t, p, waits))
 	mark("one")
 	assert.Equal(t, 1, countRows(t, p, waits+" AND number = 5"))
-	require.NoError(t, m.Migrate(275))
+	require.NoError(t, m.Migrate(272))
 	assert.Equal(t, 3, countRows(t, p, waits+" AND since = 1"))
 }

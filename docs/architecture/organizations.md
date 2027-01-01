@@ -360,7 +360,7 @@ is asked before the lock is taken, so none is held over a call.
 - **A write of a rule names the last change its writer's rights rest on**
   that is on its way, and the policy service answers at once where it was
   not told of it, so nothing is decided on what it held before and nobody
-  waits (migration 000275, decision 7). `orgfence.Counted` reads the
+  waits (migration 000272, decision 7). `orgfence.Counted` reads the
   number as it counts the write: the highest in `org_marks` of the writer
   and the teams and projects they are in, so another's change holds
   nobody up. The answer is 409 `org.busy`. A role that comes with a seat,
