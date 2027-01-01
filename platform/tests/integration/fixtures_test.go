@@ -206,7 +206,7 @@ BEGIN
 				'messages', 'message_signing_keys', 'bot_watches',
 				'audit_send_events', 'policy_outbox', 'org_fences', 'org_marks', 'org_policy_writes',
 				'bot_declaration_ids', 'bot_identifiers', 'operator_identifiers', 'app_slugs', 'cowork_object_deletions', 'org_export_object_deletions',
-				'email_domains', 'cowork_errands']::regclass[])::oid
+				'email_domains', 'cowork_errands', 'service_erasures']::regclass[])::oid
 			UNION
 			SELECT c.conrelid FROM pg_constraint c JOIN reset r ON c.confrelid = r.id WHERE c.contype = 'f'
 		)
