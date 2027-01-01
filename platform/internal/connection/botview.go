@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -22,7 +23,8 @@ type BotTool struct {
 // use now (ADR-0477 decision 6), by name, cut as a model's list is over
 // the whole of it. A connection whose list cannot be read adds none.
 func (c *Calls) Tools(ctx context.Context, org, bot grn.GRN, run uuid.UUID) ([]BotTool, error) {
-	if _, err := c.store.Run(ctx, org, bot, run); err != nil {
+	at, err := c.store.Run(ctx, org, bot, run)
+	if err != nil {
 		return nil, err
 	}
 	if c.conns == nil {
@@ -45,6 +47,9 @@ func (c *Calls) Tools(ctx context.Context, org, bot grn.GRN, run uuid.UUID) ([]B
 		if given.Value == "" || !given.Called || given.Status != StatusConnected {
 			continue
 		}
+		if c.conns.providers[given.Provider].PersonOnly && !at.ForPerson {
+			continue
+		}
 		tools, err := c.conns.Tools(ctx, org, given.Name)
 		if err != nil {
 			c.conns.logger.WarnContext(ctx, "a bot is listed no tools of a connection", "org", org.String(),
@@ -64,7 +69,8 @@ func (c *Calls) Tools(ctx context.Context, org, bot grn.GRN, run uuid.UUID) ([]B
 	if err != nil {
 		return nil, err
 	}
-	allowed, err := c.rules.Each(ctx, bot, owner, targets)
+	// A list is no attempt to use a tool, so no refusal is recorded.
+	allowed, err := c.rules.Each(policydecision.AsProbe(ctx), bot, owner, targets)
 	if err != nil {
 		return nil, err
 	}
@@ -76,6 +82,28 @@ func (c *Calls) Tools(ctx context.Context, org, bot grn.GRN, run uuid.UUID) ([]B
 		}
 	}
 	return cutBotTools(kept), nil
+}
+
+// Blocked answers which of the connections named a rule of the
+// organization's keeps the bot from: those whose every call is refused
+// as ErrBlocked, asked as a call asks it.
+func (c *Calls) Blocked(ctx context.Context, org, bot grn.GRN, names []string) (map[string]bool, error) {
+	if len(names) == 0 {
+		return nil, nil
+	}
+	owner, err := c.store.Owner(ctx, org, bot)
+	if err != nil {
+		return nil, err
+	}
+	allowed, err := c.rules.Each(ctx, bot, owner, names)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for i, name := range names {
+		out[name] = !allowed[i]
+	}
+	return out, nil
 }
 
 // cutBotTools cuts the list of several connections as cutTools cuts one,

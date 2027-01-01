@@ -265,3 +265,15 @@ type ScopedLinkRefusal struct {
 	// Reason is the call that was refused and the service's message.
 	Reason string
 }
+
+// Membership is a change of who is in a team or a project that has yet
+// to be made.
+type Membership struct {
+	// In is the team or the project, by its GRN.
+	In Entity
+	// Member is whom it puts in or takes out, and empty where it takes
+	// out everybody, as deleting the team or the project does.
+	Member string
+	// Adds is whether it puts Member in.
+	Adds bool
+}

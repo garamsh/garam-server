@@ -18,7 +18,7 @@ SELECT EXISTS (
 -- name: ListClusterBots :many
 -- The bots placed on the organization's instances, with where each
 -- runs and what its declaration holds.
-SELECT p.id, p.namespace, p.name, p.instance_grn, p.instance_name, d.object, l.look
+SELECT p.id, p.namespace, p.name, p.instance_grn, p.instance_name, d.object, d.object_sealed, d.key_version, l.look
 FROM placed_bots p
 JOIN bot_declarations d ON d.instance_grn = p.instance_grn AND d.id = p.id
 LEFT JOIN bot_looks l ON l.grn = p.grn
@@ -235,10 +235,20 @@ WHERE t.id = @id;
 
 -- name: ReleaseChatTurns :exec
 -- Lapses the bot's live claims holder took, so the turn a lost answer
--- carried is the next one handed out.
-UPDATE bot_chat_turns SET claim_expires_at = now()
-WHERE bot_grn = @bot_grn AND claim_holder = @holder
-  AND completed_at IS NULL AND claim_expires_at > now();
+-- carried is the next one handed out. The bot is announced where there
+-- was one, as NotifyChatTurns does.
+WITH released AS (
+    UPDATE bot_chat_turns SET claim_expires_at = now()
+    WHERE bot_grn = @bot_grn AND claim_holder = @holder
+      AND completed_at IS NULL AND claim_expires_at > now()
+    RETURNING bot_grn
+)
+SELECT pg_notify('garam_bot_chat_turns', r.bot_grn) FROM released r;
+
+-- name: NotifyChatTurns :exec
+-- Tells every process that a turn of the bot may be ready, once its
+-- transaction commits. It names the bot alone.
+SELECT pg_notify('garam_bot_chat_turns', @bot_grn::text);
 
 -- name: ClaimChatTurn :one
 -- Hands the bot's oldest ready turn, in the order the messages

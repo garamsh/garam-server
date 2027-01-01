@@ -90,7 +90,7 @@ func downOf(t testing.TB, name string) string {
 // the columns of. A test that takes a schema there names it.
 func lastPageMigration(t testing.TB) uint {
 	t.Helper()
-	number, _, _ := strings.Cut(filepath.Base(downOf(t, "outside_words")), "_")
+	number, _, _ := strings.Cut(filepath.Base(downOf(t, "sealed_words_checked")), "_")
 	version, err := strconv.ParseUint(number, 10, 32)
 	require.NoError(t, err)
 	return uint(version)
@@ -219,6 +219,8 @@ BEGIN
 			EXECUTE format('DELETE FROM %s', t);
 		END IF;
 	END LOOP;
+	-- Its one row is the migration's, so it is put back rather than emptied.
+	UPDATE notice_moving SET moved_at = NULL;
 END $$`
 
 // countRows answers a count query against the test database. A store

@@ -388,6 +388,9 @@ func (s *Server) GetOrgDeletionPreview(w http.ResponseWriter, r *http.Request, o
 			Operators:   operators,
 			Documents:   contents.Documents,
 			Files:       contents.Files,
+
+			Installations: &contents.Installations,
+			Instances:     &contents.Instances,
 		},
 	})
 }
@@ -547,33 +550,6 @@ func (s *Server) admitted(
 		return nil, s.denial(r, c, orgGRN, target, action)
 	}
 	return c, nil
-}
-
-// authorizeOverMember is what granting or touching a role above member
-// takes, asked of a caller authorize has already admitted:
-// iam:org.update, with the organization's permits left out, so only a
-// role answers it and a permit of an invitation or member action
-// reaches members alone.
-func (s *Server) authorizeOverMember(r *http.Request, orgGRN grn.GRN, u *user.User) error {
-	c, err := s.callerIn(r, orgGRN, u)
-	if err != nil {
-		return err
-	}
-	if !u.OnBehalfOf.IsZero() {
-		if err := identity.RequireScope(u.Scope, org.ActionOrgUpdate); err != nil {
-			return err
-		}
-	}
-	q := partiesOf(c.user)
-	q.Action, q.Resource, q.WithoutPermits = org.ActionOrgUpdate, orgGRN, true
-	allowed, err := s.decides(r, q)
-	if err != nil {
-		return err
-	}
-	if !allowed {
-		return errorx.New(errorx.KindPermissionDenied, "insufficient role")
-	}
-	return nil
 }
 
 // denial is the error a denied question answers. A resource of the

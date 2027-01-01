@@ -37,7 +37,7 @@ func TestPolicyRelay_ABotsGrantIsWhatDecidesItsCodehubActions(t *testing.T) {
 	installation, err = apps.CreateInstallation(ctx, installation)
 	require.NoError(t, err)
 	instance := instancesOf(t, s.rp.pool, installation, 1)[0]
-	declarations := botpg.New(s.rp.pool)
+	declarations := botpg.New(s.rp.pool, keySpace(t, s.rp.pool))
 	for _, id := range []string{"granted", "other"} {
 		_, _, err := declarations.Declare(ctx, instance, id, object(t, id))
 		require.NoError(t, err)

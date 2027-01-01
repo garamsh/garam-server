@@ -688,7 +688,13 @@ one), a server garam calls itself, whose token no gateway is given
 (ADR-0477). One with `mcpServer` names its `issuer`, and may name in
 `accountField` the dotted path of the token endpoint's answer that says
 which account was connected. Entries of one service name each other in
-`sameServiceAs`. A provider that changes between `hosts` and
+`sameServiceAs`. `personOnly` keeps its connections to work a person
+asked for: in any other run a bot is listed none of their tools and a
+call is refused. It is taken on an entry with `mcpServer` alone, since
+garam sees no run of what a gateway sends. `everyScope` says that the
+service asks for every permission it has whatever a bot uses; garam
+answers it to the screens and does nothing else by it. A provider that
+changes between `hosts` and
 `mcpServer`, or whose service changes its address, is given a new `id`
 and connected again. Both processes refuse to start on a change of form
 while a connection of the id is there, but a change of address they do
@@ -950,6 +956,13 @@ written before the sealing are sealed. It is false until a deployment
 sets it, as the last step once no such pod is left, and until then those
 rows stay in plaintext, which `garam_cowork_unsealed_rows` and
 `garam cowork status` count.
+
+`api.sealWords` is whether what bots are told is written sealed
+(ADR-0479), by the api and the machine listener together. It is false
+until no pod is left of a release without the value: such a pod reads a
+sealed one as missing. It is read either way, and turning it on is a
+rolling deploy. Once it was on, `garam cowork unseal --words` runs to its
+end before any `helm rollback` to such a release.
 
 What the operator creates in OpenBao, the policy text and the auth role
 among them, and how the root key is rotated and the pages unsealed, are

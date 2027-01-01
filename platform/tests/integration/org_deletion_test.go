@@ -149,7 +149,7 @@ func TestOrgDeletion_WhoInstalledAnAppReadsWhyItIsGone(t *testing.T) {
 	// globex runs a bot through one of them, and has told the cluster of a
 	// second one to delete its own, which it did.
 	place := instancesOf(t, p, installed["left-app"], 1)[0]
-	placing := botpg.New(p)
+	placing := botpg.New(p, keySpace(t, p))
 	for _, id := range []string{"mira", "noah"} {
 		_, _, err := placing.Declare(ctx, place, id, object(t, id))
 		require.NoError(t, err)
@@ -234,7 +234,7 @@ func leavesNothing(grn.GRN) bool { return false }
 func TestOrgDeletion_WaitsForAClusterToReportItsBotsGone(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := botpg.New(p)
+	s := botpg.New(p, keySpace(t, p))
 	at := declarationRecords(t, p, 2)
 	place, never := at[0], at[1]
 	for _, id := range []string{"mira", "noah"} {
@@ -306,7 +306,7 @@ func TestOrgDeletion_LeavesAClusterItCannotTellOnlyWhereThatWasShown(t *testing.
 		t.Run(name, func(t *testing.T) {
 			p := pool(t)
 			truncate(t, p)
-			s := botpg.New(p)
+			s := botpg.New(p, keySpace(t, p))
 			place := declarationRecords(t, p, 1)[0]
 			_, _, err := s.Declare(ctx, place, "mira", object(t, "mira"))
 			require.NoError(t, err)
@@ -492,7 +492,7 @@ func TestOrgDeletion_GoesOnWithWhatItRemovedAlready(t *testing.T) {
 func TestOrgDeletion_DeclaresNothingOnceItBegan(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := botpg.New(p)
+	s := botpg.New(p, keySpace(t, p))
 	place := declarationRecords(t, p, 1)[0]
 	_, _, err := s.Declare(ctx, place, "mira", object(t, "mira"))
 	require.NoError(t, err)

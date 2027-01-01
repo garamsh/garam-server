@@ -65,9 +65,11 @@ func (w written) Purge(context.Context, policyrelay.Purge) ([]string, error) {
 }
 
 // reads are the operations of the relay that write nothing. One that is
-// added is in it, or is counted.
+// added is in it, or is counted. CheckMembership stores nothing, and the
+// route that asks it waited for its caller's changes before (manager).
 var reads = map[string]bool{"PersonWrote": true, "Check": true, "Try": true, "Test": true, "Get": true, "List": true,
-	"ListWithBodies": true, "WroteAny": true, "Naming": true, "ListAudit": true}
+	"CheckMembership": true,
+	"ListWithBodies":  true, "WroteAny": true, "Naming": true, "ListAudit": true}
 
 func TestCounted_BeginsBeforeEveryWriteAndEndsAfterIt(t *testing.T) {
 	acme := grn.Org("acme")
@@ -123,7 +125,7 @@ func TestCounted_EndsOnlyWhereTheServiceAnswered(t *testing.T) {
 
 // A write that is decided on its writer's rights names the last change of
 // them that is on its way, and one the policy service is behind on is to be
-// asked for again. A purge is decided by nobody's rights.
+// asked for again. So is a purge that may judge a guardrail.
 func TestCounted_NamesTheChangeOfItsWriterAndIsBusyWhereTheServiceIsBehind(t *testing.T) {
 	acme, ada := grn.Org("acme"), grn.New("acme", "user", "ada")
 	s := &steps{needs: map[grn.GRN]int64{ada: 7}}
@@ -143,7 +145,7 @@ func TestCounted_NamesTheChangeOfItsWriterAndIsBusyWhereTheServiceIsBehind(t *te
 
 	s.said = nil
 	_, err := relay.Purge(ctx, policyrelay.Purge{Actor: ada, Org: acme})
-	assert.NotEqual(t, orgfence.ErrBusy, err)
+	assert.Equal(t, orgfence.ErrBusy, err)
 	assert.Equal(t, []string{"begin acme", "write", "done"}, s.said)
 }
 
@@ -156,4 +158,35 @@ func TestChange_IsNotWrittenWhereNothingWasNoted(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Error(t, f.Ask(context.Background(), []grn.GRN{acme}), "a request that is not run by the fence")
+}
+
+// A purge that judges a guardrail names its actor's last change, and one
+// that keeps them all names none.
+func TestCounted_APurgeThatJudgesAGuardrailNamesItsActorsChange(t *testing.T) {
+	ada := grn.New("acme", "user", "ada")
+	for _, keeps := range []bool{false, true} {
+		s := &steps{needs: map[grn.GRN]int64{ada: 5}}
+		var asked policyrelay.Purge
+		relay := orgfence.Counted(purged{asked: &asked}, s)
+
+		_, err := relay.Purge(context.Background(), policyrelay.Purge{Actor: ada, Org: grn.Org("acme"), KeepsNaming: keeps})
+
+		require.NoError(t, err)
+		want := int64(5)
+		if keeps {
+			want = 0
+		}
+		assert.Equal(t, want, asked.NeedsCarried, "keeps naming: %v", keeps)
+	}
+}
+
+// purged records the purge it was asked.
+type purged struct {
+	policyrelay.Service
+	asked *policyrelay.Purge
+}
+
+func (p purged) Purge(_ context.Context, asked policyrelay.Purge) ([]string, error) {
+	*p.asked = asked
+	return nil, nil
 }

@@ -45,14 +45,14 @@ var companyRows = map[string]map[string]string{
 		"credential": "bot_delegation", "action": "renew", "outcome": "refused", "replay": "false", "serial": "", "not_before": "", "not_after": "",
 		"subject_grn": "grn:NAME/iam/bot/WORD-refused",
 	},
-	"bot_declarations":        {"instance_grn": "grn:NAME/iam/instance/WORD", "tombstoned": "false"},
-	"bot_declarations gone":   {"instance_grn": "grn:NAME/iam/instance/WORD", "tombstoned": "true", "object": "", "id": "WORD-declared-and-gone"},
+	"bot_declarations":        {"instance_grn": "grn:NAME/iam/instance/WORD", "tombstoned": "false", "object_sealed": "", "key_version": "0"},
+	"bot_declarations gone":   {"instance_grn": "grn:NAME/iam/instance/WORD", "tombstoned": "true", "object": "", "object_sealed": "", "key_version": "0", "id": "WORD-declared-and-gone"},
 	"bot_looks":               {"grn": "grn:NAME/iam/bot/WORD-looks"},
 	"bot_seat_moves":          {"what": "made"},
 	"bot_seat_rights":         {"seat_grn": "grn:NAME/iam/seat/WORD", "kind": "role", "value": "ask"},
 	"bot_seat_roles":          {},
 	"bot_seat_teams":          {"seat_grn": "grn:NAME/iam/seat/WORD"},
-	"bot_seat_terms":          {"seat_grn": "grn:NAME/iam/seat/WORD"},
+	"bot_seat_terms":          {"seat_grn": "grn:NAME/iam/seat/WORD", "instructions_sealed": "", "sealed_for": "", "key_version": "0"},
 	"bot_seats":               {"grn": "grn:NAME/iam/seat/WORD", "state": "filled", "provisional": "false"},
 	"bot_switch_offs":         {"bot_grn": "grn:NAME/iam/bot/WORD-off"},
 	"bots":                    {"grn": "grn:NAME/iam/bot/WORD", "provisioning_state": "ready", "runtime_state": "connected"},
@@ -70,8 +70,8 @@ var companyRows = map[string]map[string]string{
 	"plugin_references":       {},
 	"project_members":         {"project_grn": "grn:NAME/iam/project/WORD"},
 	"projects":                {"grn": "grn:NAME/iam/project/WORD"},
+	"registered_bots":         {"soul_sealed": "", "key_version": "0", "grn": "grn:NAME/iam/bot/WORD-registered", "state": "ended", "isolation": "isolated"},
 	"slack_workspaces":        {"name": "WORD"},
-	"registered_bots":         {"grn": "grn:NAME/iam/bot/WORD-registered", "state": "ended", "isolation": "isolated"},
 }
 
 // onceInCompany are the tables that hold one row of an organization at most.
@@ -224,6 +224,7 @@ var companyUnsaid = map[string]string{
 	"bot_seat_rights.id":                    "names the row to a request, which is out",
 	"bot_seat_roles.request_id":             "of a request, which is out",
 	"bot_seat_roles.right_id":               "of a request, which is out",
+	"bot_seat_terms.sealed_for":             "what the sealed column was sealed for",
 	"bot_seats.pc_id":                       "the member's own computer, which the API tells them alone",
 	"bot_seats.pc_name":                     "the member's own computer, which the API tells them alone",
 	"bot_seats.unread_bot":                  "what a person has read",
@@ -280,31 +281,34 @@ const emptied = "plain text that the sealing left empty"
 // companySealed is what the world says in each sealed column that is in
 // a company's file, behind the word everything of it begins with.
 var companySealed = map[string][]string{
-	"cowork_answers.said":            {" words"},
-	"cowork_blobs.media_type":        {" sent.txt"},
-	"cowork_blobs.name":              {" sent.txt"},
-	"cowork_comments.body_sealed":    {" comment"},
-	"cowork_comments.place":          {" body"},
-	"cowork_files.data":              {" bytes"},
-	"cowork_files.data_sealed":       {" bytes"},
-	"cowork_files.media_type_sealed": {" bytes"},
-	"cowork_nodes.body_sealed":       {" body"},
-	"cowork_nodes.links_sealed":      {" target"},
-	"cowork_nodes.properties_sealed": {" value"},
-	"cowork_nodes.sheet_sealed":      {" area"},
-	"cowork_nodes.title_sealed":      {" page", " child", " trashed"},
-	"cowork_questions.said":          {" question", " label", " line"},
-	"cowork_runs.note_sealed":        {" note"},
-	"cowork_task_moves.said":         {" move"},
-	"org_skill_versions.body":        {" how"},
-	"org_skill_versions.name":        {" skill"},
-	"org_skill_versions.summary":     {" how"},
-	"task_answers.said":              {" that"},
-	"task_comments.said":             {" remark"},
-	"task_moves.said":                {" step"},
-	"task_questions.said":            {" which"},
-	"tasks.head":                     {" errand"},
-	"tasks.text":                     {" what to do"},
+	"bot_declarations.object_sealed":     {" role"},
+	"bot_seat_terms.instructions_sealed": {" instructs", " soul"},
+	"registered_bots.soul_sealed":        {" soul"},
+	"cowork_answers.said":                {" words"},
+	"cowork_blobs.media_type":            {" sent.txt"},
+	"cowork_blobs.name":                  {" sent.txt"},
+	"cowork_comments.body_sealed":        {" comment"},
+	"cowork_comments.place":              {" body"},
+	"cowork_files.data":                  {" bytes"},
+	"cowork_files.data_sealed":           {" bytes"},
+	"cowork_files.media_type_sealed":     {" bytes"},
+	"cowork_nodes.body_sealed":           {" body"},
+	"cowork_nodes.links_sealed":          {" target"},
+	"cowork_nodes.properties_sealed":     {" value"},
+	"cowork_nodes.sheet_sealed":          {" area"},
+	"cowork_nodes.title_sealed":          {" page", " child", " trashed"},
+	"cowork_questions.said":              {" question", " label", " line"},
+	"cowork_runs.note_sealed":            {" note"},
+	"cowork_task_moves.said":             {" move"},
+	"org_skill_versions.body":            {" how"},
+	"org_skill_versions.name":            {" skill"},
+	"org_skill_versions.summary":         {" how"},
+	"task_answers.said":                  {" that"},
+	"task_comments.said":                 {" remark"},
+	"task_moves.said":                    {" step"},
+	"task_questions.said":                {" which"},
+	"tasks.head":                         {" errand"},
+	"tasks.text":                         {" what to do"},
 }
 
 // companyUntold is what the world says where a company's file has
@@ -437,7 +441,16 @@ func TestOrgExport_HasOneOfEachKindAndNothingElse(t *testing.T) {
 	}
 	// Read before the first row is written: it empties the tables.
 	columns := columnsOf(t)
-	p := pool(t)
+	pool(t)
+	// The file of a server outside UTC, opened as the server opens it.
+	local := time.Local
+	time.Local = time.FixedZone("KST", 9*60*60)
+	t.Cleanup(func() { time.Local = local })
+	shipped, err := cli.PoolConfig(os.Getenv("GARAM_TEST_DATABASE_URL"))
+	require.NoError(t, err)
+	p, err := pgxpool.NewWithConfig(t.Context(), shipped)
+	require.NoError(t, err)
+	t.Cleanup(p.Close)
 	counted := map[string]bool{}
 	for _, at := range names(t, `SELECT table_name || '.' || column_name FROM information_schema.columns
 		WHERE table_schema = 'public' AND data_type IN ('boolean', 'integer', 'bigint')`) {
@@ -460,6 +473,12 @@ func TestOrgExport_HasOneOfEachKindAndNothingElse(t *testing.T) {
 		fmt.Fprintf(&whole, "%s\n%s\n", name, body)
 	}
 	file := whole.String()
+	times := regexp.MustCompile(`"\d{4}-\d\d-\d\dT[0-9:.]+(Z|[+-]\d\d:\d\d)"`).FindAllString(file, -1)
+	require.NotEmpty(t, times)
+	for _, written := range times {
+		// The database writes UTC as +00:00, and Go as Z.
+		assert.True(t, strings.HasSuffix(written, `Z"`) || strings.HasSuffix(written, `+00:00"`), "a time is written in the server's zone: %s", written)
+	}
 
 	for table, d := range in {
 		if companyAwaited[table] != "" {
@@ -577,6 +596,10 @@ func formOf(at string, v any, lines map[string]bool) {
 	case map[string]any:
 		for name, one := range v {
 			lines[at+"."+name] = true
+			// What is declared for a bot has garam's form for it.
+			if at == "organization/bot-declarations.json []" && name == "object" {
+				continue
+			}
 			formOf(at+"."+name, one, lines)
 		}
 	}

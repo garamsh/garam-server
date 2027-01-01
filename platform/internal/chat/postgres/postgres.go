@@ -16,6 +16,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel/propagation"
 
+	"github.com/garamsh/garam-server/platform/internal/bot"
+	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/botrun"
 	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
@@ -35,6 +37,8 @@ type Store struct {
 	pool *pgxpool.Pool
 	q    *db.Queries
 	keys sealedtext.KeySpace
+	// arrivals is where a held poll of a bot's turns waits for one.
+	arrivals *bot.Wakes
 }
 
 var _ chat.Store = (*Store)(nil)
@@ -43,6 +47,21 @@ var _ chat.Store = (*Store)(nil)
 // One that only deletes asks none and may be given nil.
 func New(pool *pgxpool.Pool, keys sealedtext.KeySpace) *Store {
 	return &Store{pool: pool, q: db.New(pool), keys: keys}
+}
+
+// WithArrivals has Arrivals answer what arrivals hears, which
+// ArrivalsListening tells it. Without, no turn arrives.
+func (s *Store) WithArrivals(arrivals *bot.Wakes) *Store {
+	s.arrivals = arrivals
+	return s
+}
+
+// Arrivals implements chat.Turns.
+func (s *Store) Arrivals(of grn.GRN) (<-chan struct{}, func()) {
+	if s.arrivals == nil {
+		return nil, func() {}
+	}
+	return s.arrivals.Subscribe(of)
 }
 
 // Participant implements chat.Store.
@@ -65,19 +84,33 @@ func (s *Store) ClusterBot(ctx context.Context, org grn.GRN, who string) (bool, 
 
 // Bots implements chat.Store.
 func (s *Store) Bots(ctx context.Context, org grn.GRN) ([]chat.Bot, error) {
-	rows, err := s.q.ListClusterBots(ctx, org.String())
+	const op = "list cluster bots"
+	var rows []db.ListClusterBotsRow
+	var declared []botpg.Object
+	err := s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, keys seal.Keys) error {
+		var err error
+		if rows, err = s.q.WithTx(tx).ListClusterBots(ctx, org.String()); err != nil {
+			return pgxerr.Classify(err, op, nil, nil)
+		}
+		kept := make([]botpg.KeptObject, len(rows))
+		for i, r := range rows {
+			kept[i] = botpg.KeptObject{Instance: r.InstanceGrn, ID: r.ID, Plain: r.Object, Sealed: r.ObjectSealed, Version: r.KeyVersion}
+		}
+		declared, err = botpg.Opened(ctx, keys, kept...)
+		return err
+	})
 	if err != nil {
-		return nil, pgxerr.Classify(err, "list cluster bots", nil, nil)
+		return nil, err
 	}
 	bots := make([]chat.Bot, 0, len(rows))
-	for _, r := range rows {
+	for i, r := range rows {
 		look, err := botlook.FromColumn(r.Look)
 		if err != nil {
 			return nil, err
 		}
 		bots = append(bots, chat.Bot{
 			GRN: grn.New(org.Identifier, "bot", r.ID).String(), Name: r.Name, Namespace: r.Namespace,
-			Instance: r.InstanceGrn, InstanceName: r.InstanceName, Declared: r.Object, Look: look,
+			Instance: r.InstanceGrn, InstanceName: r.InstanceName, Declared: declared[i].JSON, Look: look,
 		})
 	}
 	return bots, nil
@@ -582,7 +615,7 @@ func addTurn(ctx context.Context, q *db.Queries, org grn.GRN, sender, to string,
 	}); err != nil {
 		return pgxerr.Classify(err, "keep chat turn", nil, nil)
 	}
-	return nil
+	return pgxerr.Classify(q.NotifyChatTurns(ctx, to), "announce chat turn", nil, nil)
 }
 
 // traceparentOf is the W3C traceparent of the span ctx carries, NULL
@@ -705,7 +738,8 @@ func (s *Store) UnclaimTurn(ctx context.Context, bot grn.GRN, cursor string) err
 		return chat.ErrStaleTurn
 	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		id, err := s.q.WithTx(tx).UnclaimChatTurn(ctx, db.UnclaimChatTurnParams{
+		q := s.q.WithTx(tx)
+		id, err := q.UnclaimChatTurn(ctx, db.UnclaimChatTurnParams{
 			BotGrn: bot.String(), ClaimID: pgtype.UUID{Bytes: u, Valid: true},
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -713,6 +747,9 @@ func (s *Store) UnclaimTurn(ctx context.Context, bot grn.GRN, cursor string) err
 		}
 		if err != nil {
 			return pgxerr.Classify(err, "unclaim chat turn", nil, nil)
+		}
+		if err := q.NotifyChatTurns(ctx, bot.String()); err != nil {
+			return pgxerr.Classify(err, "announce chat turn", nil, nil)
 		}
 		return botrunpg.DropChat(ctx, tx, id)
 	})

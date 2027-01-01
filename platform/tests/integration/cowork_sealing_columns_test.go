@@ -37,6 +37,9 @@ var sealedInPlace = []string{
 // another.
 var messageTables = []string{"org_messages", "org_chat_settings", "messages", "registered_bot_mail", "bot_seat_mail", "team_mail", "org_mail"}
 
+// wordTables are the tables of what bots are told (ADR-0479 decision 14).
+var wordTables = []string{"registered_bots", "bot_seat_terms", "bot_declarations", "bot_declaration_changes"}
+
 // readableColumns are the columns of the sealed tables that stay
 // readable, none of them what a person wrote: who, which, of what kind,
 // in what order, and the wrapped keys. A participant's name is no page's
@@ -62,6 +65,8 @@ var readableColumns = []string{
 	"cowork_draft_keys.org_grn", "cowork_draft_keys.user_grn",
 	"cowork_errand_events.bot_grn", "cowork_errand_events.let_readers", "cowork_errand_events.org_grn", "cowork_errand_events.owner_grn",
 	"cowork_errand_events.state", "cowork_errand_events.why",
+	// An event holds a link and no word.
+	"cowork_events.kind", "cowork_events.link", "cowork_events.locator", "cowork_events.org_grn", "cowork_events.reader_grn",
 	"cowork_errand_pages.org_grn", "cowork_errand_pages.owner_grn", "cowork_errand_pages.readers", "cowork_errand_questions.owner_grn",
 	"cowork_errand_reads.org_grn", "cowork_errand_reads.bot_grn", "cowork_errands.bot_grn", "cowork_errands.bot_look", "cowork_errands.bot_name", "cowork_errands.org_grn", "cowork_errands.over_why",
 	"cowork_errands.owner_grn", "cowork_errands.state",
@@ -116,6 +121,15 @@ var readableColumns = []string{
 	// Who asked, and who confirmed (garam ADR-0481 decision 8).
 	"task_changes.asked_for", "tasks.confirmed_by",
 	"task_moving.org_grn", "task_gone.org_grn", "task_gone_comments.org_grn",
+	// A bot's name and its job are on the organization's list of bots.
+	"registered_bots.company", "registered_bots.engine", "registered_bots.grn", "registered_bots.isolation", "registered_bots.job",
+	"registered_bots.look", "registered_bots.model", "registered_bots.name", "registered_bots.org_grn", "registered_bots.owner_grn",
+	"registered_bots.seat_grn", "registered_bots.state",
+	"bot_seat_terms.job", "bot_seat_terms.name", "bot_seat_terms.sealed_for", "bot_seat_terms.seat_grn", "bot_seat_terms.written_by",
+	"bot_declarations.id", "bot_declarations.instance_grn", "bot_declarations.kind", "bot_declarations.name", "bot_declarations.namespace",
+	"bot_declarations.traceparent",
+	"bot_declaration_changes.declaration_id", "bot_declaration_changes.instance_grn", "bot_declaration_changes.op",
+	"bot_declaration_changes.traceparent",
 }
 
 // TestCoworkSealing_EveryColumnThatCanHoldTextIsSealedOrNamedReadable
@@ -131,7 +145,7 @@ func TestCoworkSealing_EveryColumnThatCanHoldTextIsSealedOrNamedReadable(t *test
 			JOIN information_schema.tables USING (table_schema, table_name)
 		WHERE table_type = 'BASE TABLE' AND table_schema = 'public' AND (table_name LIKE 'cowork\_%' OR table_name LIKE 'org\_skill%'
 		    OR table_name = 'tasks' OR table_name LIKE 'task\_%' OR table_name = ANY($1))
-		  AND ltrim(udt_name, '_') NOT IN ('uuid', 'timestamptz', 'int2', 'int4', 'int8', 'bool')`, messageTables)
+		  AND ltrim(udt_name, '_') NOT IN ('uuid', 'timestamptz', 'int2', 'int4', 'int8', 'bool')`, slices.Concat(messageTables, wordTables))
 	require.NoError(t, err)
 	columns, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	require.NoError(t, err)

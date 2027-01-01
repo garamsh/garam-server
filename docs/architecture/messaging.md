@@ -208,11 +208,16 @@ listener asks the policy service (ADR-0024, ADR-0168). What this
 domain owns of it is the action
 constant a policy names, because it is the domain that defines sending.
 A claim waits for a message rather than answering
-an empty queue at once, and it waits by re-reading the queue: a
-message becomes ready when a lease runs out as well as when a sender
-stores one, and a lease running out is a moment passing that nothing
-announces. The interval is the delivery latency ADR-0013 accepted in
-place of a push.
+an empty queue at once
+([ADR-0491](./adr/0491-a-message-or-a-chat-turn-wakes-its-bots-held-poll-as-it-is-stored-and-the-poll-reads-again-every-five-seconds-besides.md)).
+What may make a message ready, its store or a claim given back,
+announces the recipient's GRN on `garam_messages` in the same
+transaction, and every `serve machine` process wakes the claims it holds
+for that recipient (`messagepg.Listening`). A lease that runs out is a
+moment passing that nothing announces, so a waiting claim also reads the
+queue again within five seconds (`DefaultPollInterval`). That is how late
+a message goes out again after its lease, and how late one is whose
+announcement was lost.
 
 **Every send garam decides is recorded, with the outcome and never
 with a body**
@@ -332,6 +337,21 @@ for its identifier and bound to its place.
   --messages` and `garam cowork check` go over. A test reads the schema
   and fails for a sealed column that is not in them.
 
+What a bot is told is kept the same way
+([ADR-0479](./adr/0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)
+decision 14), once `GARAM_SEAL_WORDS` is on: what a registered bot and a
+bot in a seat are told to be and do, and what is declared for a cluster's
+bot, in `bot_declarations` and in the log its connector reads
+([ADR-0480](./adr/0480-an-orders-words-stay-with-its-maker-as-who-placed-it-is-erased-and-every-copy-of-a-sealed-word-is-sealed.md)).
+
+- Of a declaration its object is sealed. Its name, its kind and its
+  namespace are not.
+- **One that does not open fails what asked for it**, rather than being
+  answered as empty: a bot would otherwise run without its instructions.
+- `content_columns_test.go` says of each column that can hold text
+  whether it holds content and whether that is sealed, and a column it
+  says nothing of fails it.
+
 ## A bot's mailbox
 
 The messages addressed to a bot garam declared, and how its process
@@ -393,8 +413,7 @@ receives them
 - **Each replica bounds a bot's calls**: two polls held at once
   (`bot.HoldMailboxPoll`), and 300 polls and acknowledgements a minute
   together (`bot.AdmitMailboxAck`), past either answered 429.
-  A held poll re-reads the queue as a claim does, and nothing wakes it
-  on a write yet (#2125).
+  A held poll waits and is woken as a claim is.
 - **A message nobody completes** is kept as any undelivered
   message is, and deleted by the thirty-day sweep; its sender's status
   read then answers 404, as for every swept message.
@@ -437,7 +456,9 @@ conversation and no other
   mailbox's: the cursor acknowledges, the poll's key gets back what it
   held first, another key's waits out the 30-second lease, three
   attempts, a 30-second wait (`chat.PollTurn`,
-  `platform/internal/chat/turn.go`). Each replica bounds it apart from
+  `platform/internal/chat/turn.go`). A turn stored, given back or not
+  given to the bot wakes it, announced on `garam_bot_chat_turns`, and it
+  reads again within five seconds besides, as a claim of a message does. Each replica bounds it apart from
   the mailbox (`bot.HoldChatPoll`, `bot.AdmitChatCall`), so the
   process holds one poll of each.
 - **Turns are handed out in commit order and rechecked.** A turn

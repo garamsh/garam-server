@@ -68,7 +68,7 @@ var tableOwners = map[string]map[string]companyData{
 		"bot_declaration_changes":     out(outRunning),
 		"bot_declaration_heads":       out(outRunning),
 		"bot_declaration_ids":         out(outBook),
-		"bot_declarations":            in(partOrganization),
+		"bot_declarations":            in(partOrganization).keeping("object_sealed"),
 		"bot_declarations_before_018": out(outBook),
 		"bot_enrollment_approvals":    out(outRunning),
 		"bot_events":                  out(outRunning),
@@ -156,6 +156,7 @@ var tableOwners = map[string]map[string]companyData{
 		"cowork_draft_keys":       out(outKey),
 		"cowork_errand_answers":   out(outErrand),
 		"cowork_errand_events":    out(outErrand),
+		"cowork_events":           out(outBook),
 		"cowork_errand_pages":     out(outErrand),
 		"cowork_errand_questions": out(outErrand),
 		"cowork_errand_reads":     out(outErrand),
@@ -276,7 +277,7 @@ var tableOwners = map[string]map[string]companyData{
 		"registered_bot_access_traces": out("what a member's own computer told of its bot"),
 		"registered_bot_credentials":   out("a credential of a bot"),
 		"registered_bot_mail":          out(outChat),
-		"registered_bots": in(partOrganization).leaving(map[string]string{
+		"registered_bots": in(partOrganization).keeping("soul_sealed").leaving(map[string]string{
 			"trace_full_at": "of what a member's own computer told, which is out",
 		}),
 	},
@@ -293,7 +294,7 @@ var tableOwners = map[string]map[string]companyData{
 		"bot_seat_task_left":      out("a step of a request or a task of a seat; what changed is in bot_seat_moves"),
 		"bot_seat_task_moves":     out("a step of a request or a task of a seat; what changed is in bot_seat_moves"),
 		"bot_seat_teams":          in(partOrganization),
-		"bot_seat_terms":          in(partOrganization),
+		"bot_seat_terms":          in(partOrganization).keeping("instructions_sealed"),
 		"bot_seats":               in(partOrganization),
 	},
 	"skill": {
@@ -320,6 +321,7 @@ var tableOwners = map[string]map[string]companyData{
 		"task_links":            in(partTasks),
 		"task_moves":            in(partTasks).keeping("said"),
 		"task_moving":           out(outBook),
+		"notice_moving":         out(outBook),
 		"task_gone":             out(outBook),
 		"task_gone_comments":    out(outBook),
 		"task_people":           in(partTasks),

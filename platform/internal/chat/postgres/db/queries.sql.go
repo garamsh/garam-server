@@ -1245,7 +1245,7 @@ func (q *Queries) ListChatsWithBots(ctx context.Context, personGrn string) ([]Li
 }
 
 const listClusterBots = `-- name: ListClusterBots :many
-SELECT p.id, p.namespace, p.name, p.instance_grn, p.instance_name, d.object, l.look
+SELECT p.id, p.namespace, p.name, p.instance_grn, p.instance_name, d.object, d.object_sealed, d.key_version, l.look
 FROM placed_bots p
 JOIN bot_declarations d ON d.instance_grn = p.instance_grn AND d.id = p.id
 LEFT JOIN bot_looks l ON l.grn = p.grn
@@ -1260,6 +1260,8 @@ type ListClusterBotsRow struct {
 	InstanceGrn  string
 	InstanceName string
 	Object       []byte
+	ObjectSealed []byte
+	KeyVersion   int32
 	Look         []byte
 }
 
@@ -1281,6 +1283,8 @@ func (q *Queries) ListClusterBots(ctx context.Context, orgGrn string) ([]ListClu
 			&i.InstanceGrn,
 			&i.InstanceName,
 			&i.Object,
+			&i.ObjectSealed,
+			&i.KeyVersion,
 			&i.Look,
 		); err != nil {
 			return nil, err
@@ -1775,6 +1779,17 @@ func (q *Queries) NameChat(ctx context.Context, arg NameChatParams) error {
 	return err
 }
 
+const notifyChatTurns = `-- name: NotifyChatTurns :exec
+SELECT pg_notify('garam_bot_chat_turns', $1::text)
+`
+
+// Tells every process that a turn of the bot may be ready, once its
+// transaction commits. It names the bot alone.
+func (q *Queries) NotifyChatTurns(ctx context.Context, botGrn string) error {
+	_, err := q.db.Exec(ctx, notifyChatTurns, botGrn)
+	return err
+}
+
 const openCardOfQuestion = `-- name: OpenCardOfQuestion :one
 SELECT k.id, k.bot_grn FROM bot_chat_cards k
 WHERE k.org_grn = $1 AND k.question_id = $2 AND k.person_grn = $3 AND k.state = 'open'
@@ -2170,9 +2185,13 @@ func (q *Queries) ReadWork(ctx context.Context, arg ReadWorkParams) (ReadWorkRow
 }
 
 const releaseChatTurns = `-- name: ReleaseChatTurns :exec
-UPDATE bot_chat_turns SET claim_expires_at = now()
-WHERE bot_grn = $1 AND claim_holder = $2
-  AND completed_at IS NULL AND claim_expires_at > now()
+WITH released AS (
+    UPDATE bot_chat_turns SET claim_expires_at = now()
+    WHERE bot_grn = $1 AND claim_holder = $2
+      AND completed_at IS NULL AND claim_expires_at > now()
+    RETURNING bot_grn
+)
+SELECT pg_notify('garam_bot_chat_turns', r.bot_grn) FROM released r
 `
 
 type ReleaseChatTurnsParams struct {
@@ -2181,7 +2200,8 @@ type ReleaseChatTurnsParams struct {
 }
 
 // Lapses the bot's live claims holder took, so the turn a lost answer
-// carried is the next one handed out.
+// carried is the next one handed out. The bot is announced where there
+// was one, as NotifyChatTurns does.
 func (q *Queries) ReleaseChatTurns(ctx context.Context, arg ReleaseChatTurnsParams) error {
 	_, err := q.db.Exec(ctx, releaseChatTurns, arg.BotGrn, arg.Holder)
 	return err

@@ -17,10 +17,12 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/bot/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/outside"
 	"github.com/garamsh/garam-server/platform/internal/pglisten"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	"github.com/garamsh/garam-server/platform/internal/registration"
+	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -44,17 +46,25 @@ func identifierHeld(err error) bool {
 // Compile-time check that Store keeps declarations.
 var _ bot.DeclarationStore = (*Store)(nil)
 
-// Declare places object on g under id in one transaction holding the
+// Declare places asked on g under id in one transaction holding the
 // organization and g's row. Each of admits is asked of the object id
 // holds there, nil for a new one, and the first that refuses refuses the
 // write.
-func (s *Store) Declare(ctx context.Context, g grn.GRN, id string, object bot.DeclaredObject,
+func (s *Store) Declare(ctx context.Context, g grn.GRN, id string, asked bot.DeclaredObject,
 	admits ...func(held json.RawMessage) error) (bot.Declaration, bool, error) {
 	var (
 		out     bot.Declaration
 		created bool
 	)
-	err := s.declaring(ctx, g, app.ErrInstanceNotFound, func(q *db.Queries, now time.Time) error {
+	err := s.declaring(ctx, g, app.ErrInstanceNotFound, func(q *db.Queries, keys seal.Keys, now time.Time) error {
+		created = false
+		// The key is asked for before admits are, which a run for its sake
+		// would ask again.
+		if keys.SealsWords() {
+			if _, err := keys.Write(ctx, seal.Owner{GRN: grn.Org(g.Organization).String()}); err != nil {
+				return err
+			}
+		}
 		generation := int64(1)
 		current, err := q.GetDeclarationForWrite(ctx, id)
 		own := err == nil && current.InstanceGrn == g.String()
@@ -95,7 +105,9 @@ func (s *Store) Declare(ctx context.Context, g grn.GRN, id string, object bot.De
 		}
 		var was json.RawMessage
 		if !created {
-			was = current.Object
+			if was, err = object(ctx, keys, current); err != nil {
+				return err
+			}
 		}
 		for _, admit := range admits {
 			if err := admit(was); err != nil {
@@ -103,22 +115,26 @@ func (s *Store) Declare(ctx context.Context, g grn.GRN, id string, object bot.De
 			}
 		}
 		held, err := q.ReportHolds(ctx, db.ReportHoldsParams{InstanceGrn: g.String(),
-			Kind: object.Kind(), Namespace: object.Namespace(), Name: object.Name()})
+			Kind: asked.Kind(), Namespace: asked.Namespace(), Name: asked.Name()})
 		if err != nil {
 			return pgxerr.Classify(err, "read report", nil, nil)
 		}
 		if held {
 			return bot.ErrDeclaredObjectHeld
 		}
+		kept, err := keep(ctx, q, keys, g, id, asked.JSON())
+		if err != nil {
+			return err
+		}
 		row, err := write(ctx, q, g, db.WriteDeclarationParams{
 			ID: id, InstanceGrn: g.String(), Generation: generation,
-			Kind: object.Kind(), Namespace: object.Namespace(), Name: object.Name(),
-			Object: object.JSON(), WrittenAt: pgxtype.Timestamptz(now), Traceparent: traceparentOf(ctx),
+			Kind: asked.Kind(), Namespace: asked.Namespace(), Name: asked.Name(),
+			Object: kept.Plain, ObjectSealed: kept.Sealed, KeyVersion: kept.Version, WrittenAt: pgxtype.Timestamptz(now), Traceparent: traceparentOf(ctx),
 		}, bot.OpApply, now)
 		if err != nil {
 			return err
 		}
-		out, err = storedDeclaration(row)
+		out, err = storedDeclaration(ctx, keys, row)
 		return err
 	})
 	return out, created, err
@@ -128,12 +144,12 @@ func (s *Store) Declare(ctx context.Context, g grn.GRN, id string, object bot.De
 // generation, in one transaction holding the organization and g's row.
 func (s *Store) Tombstone(ctx context.Context, g grn.GRN, id string) (bot.Declaration, error) {
 	var out bot.Declaration
-	err := s.declaring(ctx, g, bot.ErrDeclarationNotFound, func(q *db.Queries, now time.Time) error {
+	err := s.declaring(ctx, g, bot.ErrDeclarationNotFound, func(q *db.Queries, keys seal.Keys, now time.Time) error {
 		row, err := s.tombstone(ctx, q, g, id, now)
 		if err != nil {
 			return err
 		}
-		out, err = storedDeclaration(row)
+		out, err = storedDeclaration(ctx, keys, row)
 		return err
 	})
 	return out, err
@@ -156,7 +172,7 @@ func (s *Store) tombstone(ctx context.Context, q *db.Queries, g grn.GRN, id stri
 
 // TombstoneAll implements bot.DeclarationStore.
 func (s *Store) TombstoneAll(ctx context.Context, g grn.GRN) error {
-	return s.declaring(ctx, g, app.ErrInstanceNotFound, func(q *db.Queries, now time.Time) error {
+	return s.declaring(ctx, g, app.ErrInstanceNotFound, func(q *db.Queries, keys seal.Keys, now time.Time) error {
 		ids, err := q.ListLiveDeclarationIDs(ctx, g.String())
 		if err != nil {
 			return pgxerr.Classify(err, "list live declarations", nil, nil)
@@ -208,7 +224,7 @@ func write(ctx context.Context, q *db.Queries, g grn.GRN, d db.WriteDeclarationP
 	}
 	if err := q.AppendDeclarationChange(ctx, db.AppendDeclarationChangeParams{
 		InstanceGrn: g.String(), Seq: seq, Op: op, DeclarationID: d.ID,
-		Generation: d.Generation, Object: d.Object, WrittenAt: d.WrittenAt, Traceparent: d.Traceparent,
+		Generation: d.Generation, Object: d.Object, ObjectSealed: d.ObjectSealed, KeyVersion: d.KeyVersion, WrittenAt: d.WrittenAt, Traceparent: d.Traceparent,
 	}); err != nil {
 		return db.BotDeclaration{}, pgxerr.Classify(err, "append declaration change", nil, nil)
 	}
@@ -231,11 +247,16 @@ func write(ctx context.Context, q *db.Queries, g grn.GRN, d db.WriteDeclarationP
 
 // GetDeclaration reads g's live declaration id.
 func (s *Store) GetDeclaration(ctx context.Context, g grn.GRN, id string) (bot.Declaration, error) {
-	row, err := s.q.GetLiveDeclaration(ctx, db.GetLiveDeclarationParams{InstanceGrn: g.String(), ID: id})
-	if err != nil {
-		return bot.Declaration{}, pgxerr.Classify(err, "get declaration", bot.ErrDeclarationNotFound, nil)
-	}
-	return storedDeclaration(row)
+	var out bot.Declaration
+	err := s.keys.WithSpaceKeys(ctx, "get declaration", func(tx pgx.Tx, keys seal.Keys) error {
+		row, err := s.q.WithTx(tx).GetLiveDeclaration(ctx, db.GetLiveDeclarationParams{InstanceGrn: g.String(), ID: id})
+		if err != nil {
+			return pgxerr.Classify(err, "get declaration", bot.ErrDeclarationNotFound, nil)
+		}
+		out, err = storedDeclaration(ctx, keys, row)
+		return err
+	})
+	return out, err
 }
 
 // PlaceOfDeclaredBot reads the instance orgGRN's declared bot is on.
@@ -261,20 +282,26 @@ func (s *Store) SetDeclaredBotLook(ctx context.Context, orgGRN, g grn.GRN, look 
 // ListDeclarations reads g's live declarations, or
 // app.ErrInstanceNotFound.
 func (s *Store) ListDeclarations(ctx context.Context, g grn.GRN) ([]bot.Declaration, error) {
-	if _, err := s.q.InstanceExists(ctx, g.String()); err != nil {
-		return nil, pgxerr.Classify(err, "get instance", app.ErrInstanceNotFound, nil)
-	}
-	rows, err := s.q.ListLiveDeclarations(ctx, g.String())
-	if err != nil {
-		return nil, pgxerr.Classify(err, "list declarations", nil, nil)
-	}
-	out := make([]bot.Declaration, 0, len(rows))
-	for _, row := range rows {
-		d, err := storedDeclaration(row)
-		if err != nil {
-			return nil, err
+	var out []bot.Declaration
+	err := s.keys.WithSpaceKeys(ctx, "list declarations", func(tx pgx.Tx, keys seal.Keys) error {
+		q := s.q.WithTx(tx)
+		if _, err := q.InstanceExists(ctx, g.String()); err != nil {
+			return pgxerr.Classify(err, "get instance", app.ErrInstanceNotFound, nil)
 		}
-		out = append(out, d)
+		rows, err := q.ListLiveDeclarations(ctx, g.String())
+		if err != nil {
+			return pgxerr.Classify(err, "list declarations", nil, nil)
+		}
+		out = make([]bot.Declaration, len(rows))
+		for i, row := range rows {
+			if out[i], err = storedDeclaration(ctx, keys, row); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return out, nil
 }
@@ -282,12 +309,22 @@ func (s *Store) ListDeclarations(ctx context.Context, g grn.GRN) ([]bot.Declarat
 // DeclarationPage reads g's position and the page after after in one
 // repeatable-read snapshot, so the page and its cursor agree.
 func (s *Store) DeclarationPage(ctx context.Context, g grn.GRN, after *string, size int) (bot.Page, error) {
-	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
-	if err != nil {
-		return bot.Page{}, errorx.Wrap(err, "begin", errorx.KindUnavailable)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	q := s.q.WithTx(tx)
+	var out bot.Page
+	// Nothing is written, and naming who writes would end what may set the
+	// transaction's isolation.
+	ctx = outside.WithWriter(ctx)
+	err := s.keys.WithSpaceKeys(ctx, "read a page of declarations", func(tx pgx.Tx, keys seal.Keys) error {
+		if _, err := tx.Exec(ctx, `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`); err != nil {
+			return pgxerr.Classify(err, "read a page of declarations", nil, nil)
+		}
+		var err error
+		out, err = s.page(ctx, s.q.WithTx(tx), keys, g, after, size)
+		return err
+	})
+	return out, err
+}
+
+func (s *Store) page(ctx context.Context, q *db.Queries, keys seal.Keys, g grn.GRN, after *string, size int) (bot.Page, error) {
 	position, err := q.GetDeclarationPosition(ctx, g.String())
 	if err != nil {
 		return bot.Page{}, pgxerr.Classify(err, "get declaration position", app.ErrInstanceNotFound, nil)
@@ -307,8 +344,14 @@ func (s *Store) DeclarationPage(ctx context.Context, g grn.GRN, after *string, s
 		}
 		live := make([]bot.Entry, 0, len(rows))
 		for _, r := range rows {
+			// A connector takes down what a full set leaves out, so one that
+			// does not open ends the page.
+			held, err := object(ctx, keys, r)
+			if err != nil {
+				return bot.Page{}, err
+			}
 			live = append(live, bot.Entry{Seq: r.LastSeq, Change: bot.Change{
-				Op: bot.OpApply, ID: r.ID, Generation: r.Generation, Traceparent: r.Traceparent.String, Object: r.Object}})
+				Op: bot.OpApply, ID: r.ID, Generation: r.Generation, Traceparent: r.Traceparent.String, Object: held}})
 		}
 		page = bot.FullPage(at, live, size)
 	} else {
@@ -317,10 +360,29 @@ func (s *Store) DeclarationPage(ctx context.Context, g grn.GRN, after *string, s
 		if err != nil {
 			return bot.Page{}, pgxerr.Classify(err, "list declaration changes", nil, nil)
 		}
+		kept := make([]KeptObject, len(rows))
+		for i, r := range rows {
+			kept[i] = KeptObject{Instance: r.InstanceGrn, ID: r.DeclarationID, Plain: r.Object, Sealed: r.ObjectSealed, Version: r.KeyVersion}
+		}
+		objects, err := Opened(ctx, keys, kept...)
+		if err != nil {
+			return bot.Page{}, err
+		}
 		entries := make([]bot.Entry, 0, len(rows))
-		for _, r := range rows {
-			entries = append(entries, bot.Entry{Seq: r.Seq, Change: bot.Change{
-				Op: r.Op, ID: r.DeclarationID, Generation: r.Generation, Traceparent: r.Traceparent.String, Object: r.Object}})
+		for i, r := range rows {
+			if objects[i].Unreadable {
+				later, err := q.DeclarationChangesLater(ctx, db.DeclarationChangesLaterParams{InstanceGrn: r.InstanceGrn, DeclarationID: r.DeclarationID, Seq: r.Seq})
+				if err != nil {
+					return bot.Page{}, pgxerr.Classify(err, "read a later declaration change", nil, nil)
+				}
+				// The declaration itself may open where its copy here does
+				// not, and a full set has it.
+				if !later {
+					return bot.Page{}, bot.ErrCursorExpired
+				}
+			}
+			entries = append(entries, bot.Entry{Seq: r.Seq, Passed: objects[i].Unreadable, Change: bot.Change{
+				Op: r.Op, ID: r.DeclarationID, Generation: r.Generation, Traceparent: r.Traceparent.String, Object: objects[i].JSON}})
 		}
 		page = bot.LogPage(at, entries, size)
 	}
@@ -337,15 +399,12 @@ func (s *Store) DeclarationPage(ctx context.Context, g grn.GRN, after *string, s
 			return bot.Page{}, err
 		}
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return bot.Page{}, errorx.Wrap(err, "commit", errorx.KindUnavailable)
-	}
 	return page, nil
 }
 
 // storedDeclaration parses a declaration row. Its object was admitted
 // when written, so one that no longer parses is the database's fault.
-func storedDeclaration(row db.BotDeclaration) (bot.Declaration, error) {
+func storedDeclaration(ctx context.Context, keys seal.Keys, row db.BotDeclaration) (bot.Declaration, error) {
 	g, err := storedGRN(row.InstanceGrn)
 	if err != nil {
 		return bot.Declaration{}, err
@@ -353,7 +412,11 @@ func storedDeclaration(row db.BotDeclaration) (bot.Declaration, error) {
 	d := bot.Declaration{ID: row.ID, Instance: g, Generation: row.Generation, Tombstoned: row.Tombstoned,
 		CreatedAt: row.CreatedAt.Time.UTC(), UpdatedAt: row.UpdatedAt.Time.UTC()}
 	if !row.Tombstoned {
-		d.Object, err = bot.ParseDeclaredObject(row.Object)
+		held, err := object(ctx, keys, row)
+		if err != nil {
+			return bot.Declaration{}, err
+		}
+		d.Object, err = bot.ParseDeclaredObject(held)
 		if err != nil {
 			return bot.Declaration{}, errorx.Wrap(err, "stored declaration "+row.ID, errorx.KindInternal)
 		}

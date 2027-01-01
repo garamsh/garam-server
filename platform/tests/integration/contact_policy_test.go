@@ -60,7 +60,7 @@ func TestDelegatedAuthorityPolicy_ABotsContactsAreWhatItsWorkerRoleReads(t *test
 		}
 	}
 	addresses := []string{colleague.String(), w.declared.String(), team.GRN.String()}
-	contacts := contact.NewService(contactpg.New(w.pool))
+	contacts := contact.NewService(contactpg.New(w.pool, keySpace(t, w.pool)))
 
 	looked, err := contacts.Lookup(ctx, w.org, actingFor(w.owner), addresses)
 	require.NoError(t, err)

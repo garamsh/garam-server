@@ -989,6 +989,14 @@ page nothing narrows, and that what a page says is sealed
   keeps what its bot read. Each change of a task leaves who made it,
   when and to which parts, without its words
   ([ADR-0470](./adr/0470-a-task-keeps-a-row-for-each-change-that-says-who-made-it-when-and-to-which-parts-and-no-word-of-it.md)).
+- **Cowork tells the Inbox by events** (ADR-0467 decision 13), once an
+  organization's tasks are moved; nothing moves them yet, and until then
+  the old notices are written. A mention, a reply or a share is an event
+  of one reader and a link, and a comment deleted or a share taken back
+  sends one that takes the row back. A comment asks who may read before
+  it writes. A mention in a page's body and a share are asked about as
+  the Inbox takes them, and a share tells those it names and no team
+  ([ADR-0495](./adr/0495-a-mention-in-a-pages-body-is-asked-about-as-the-inbox-takes-it-and-a-share-tells-those-named-alone.md)).
 - **An organization turns Cowork off and on** (ADR-0467 decision 14,
   garam ADR-0475 decision 16). `org_services` keeps who changed it and
   when, and one nobody changed is on. `iam:org.edit` changes it by
@@ -1204,8 +1212,14 @@ another past the 50. Its bot asks its owner and hands back, and the
 owner answers. What a run writes bears the mark of outside words (garam
 ADR-0481 decision 17) unless its PC said at the take that none are in
 it, no later word of the run raised that, and nothing of the task bears
-the mark. Not yet: reading or writing a page under it, so a run of it is
-refused each. What was read and let have stays the Cowork's
+the mark. Its run reads the pages the task links and those under them,
+each only where everybody in the task may read it, and one more only once
+its owner let it. It edits, adds and comments on the first alone. The
+task counts as something read: a write on a page with a reader outside
+the task is refused and asked of the owner, whose question names the
+task itself among its pages, by its ID and title. Cowork signs what was
+written and asks the base for the bot's name. What was read and let have
+stays the Cowork's
 ([ADR-0492](./adr/0492-the-errands-read-and-let-rows-lose-their-two-foreign-keys-with-the-tasks-errands-and-triggers-hold-what-the-keys-held.md)).
 
 **A task given to its assignee's own bot**

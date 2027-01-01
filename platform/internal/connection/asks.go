@@ -155,15 +155,21 @@ func (a *Asks) refusal(ctx context.Context, c Call) (Reason, error) {
 	if c.Contents == nil {
 		return ReasonConnectionGone, nil
 	}
+	forPerson, err := a.store.ForPerson(ctx, c.Org, c.Bot, c.Run)
+	if err != nil {
+		return "", err
+	}
 	record, err := a.conns.permitted(ctx, a.rules, asked{
 		Org: c.Org, Bot: c.Bot, Owner: owner, Connection: c.Connection, Tool: c.Tool,
-		Arguments: []byte(c.Contents.Arguments),
+		Arguments: []byte(c.Contents.Arguments), ForPerson: forPerson,
 	})
 	switch {
 	case errors.Is(err, ErrBotOff):
 		return ReasonBotGone, nil
 	case errors.Is(err, ErrBlocked):
 		return ReasonBlocked, nil
+	case errors.Is(err, ErrPersonOnly):
+		return ReasonPersonOnly, nil
 	case errors.Is(err, ErrNotGiven), errors.Is(err, ErrReconnect), errors.Is(err, ErrNotFound):
 		return ReasonConnectionGone, nil
 	case err != nil:

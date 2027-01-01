@@ -41,17 +41,21 @@ output-options:
     - listBotEmailThreads
     - listBotRuns
     - listBotWaits
+    - listDirectMessages
     - listEmailAddresses
+    - listMyDirectMessageRecipients
     - listSlackChannels
     - listStaffGrants
     - removeEmailReturn
     - restartBotRun
     - restoreBotEmail
     - sendBotEmail
+    - sendDirectMessage
     - setBotAutomationPages
     - setSlackChannelUnnamed
     - stopBotRun
     - takeBotSlackChannel
+    - undoOrgChange
     - updateBotAutomation
     - updateBotWork
     - updateOrgBotWork

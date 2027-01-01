@@ -41,6 +41,23 @@ type memoryRegistrations struct {
 	// owners whom each send was marked as made for.
 	declared map[grn.GRN]bool
 	owners   []grn.GRN
+	// souls are what each bot is told.
+	souls map[grn.GRN]string
+}
+
+func (m *memoryRegistrations) tell(g grn.GRN, soul string) {
+	if m.souls == nil {
+		m.souls = map[grn.GRN]string{}
+	}
+	m.souls[g] = soul
+}
+
+func (m *memoryRegistrations) Soul(_ context.Context, g grn.GRN) (registration.Soul, error) {
+	b, err := m.held(g)
+	if err != nil {
+		return registration.Soul{}, err
+	}
+	return registration.Soul{Text: m.souls[g], Version: b.SoulVersion}, nil
 }
 
 func (m *memoryRegistrations) find(g grn.GRN) *registration.Bot {
@@ -72,10 +89,12 @@ func (m *memoryRegistrations) add(o, owner grn.GRN, b registration.Bot) registra
 }
 
 func (m *memoryRegistrations) Request(_ context.Context, o, owner grn.GRN, offer registration.Offer) (registration.Bot, error) {
-	return m.add(o, owner, registration.Bot{
+	b := m.add(o, owner, registration.Bot{
 		Name: offer.Name, State: registration.StateRequested,
-		Isolation: offer.Isolation, Soul: offer.Soul, SoulVersion: 1,
-	}), nil
+		Isolation: offer.Isolation, SoulVersion: 1,
+	})
+	m.tell(b.GRN, offer.Soul)
+	return b, nil
 }
 
 func (m *memoryRegistrations) ReviseSoul(_ context.Context, g grn.GRN, soul string) (registration.Bot, error) {
@@ -86,7 +105,8 @@ func (m *memoryRegistrations) ReviseSoul(_ context.Context, g grn.GRN, soul stri
 	if b.State != registration.StateRequested {
 		return registration.Bot{}, registration.ErrWrongState
 	}
-	b.Soul, b.SoulVersion = soul, b.SoulVersion+1
+	m.tell(g, soul)
+	b.SoulVersion++
 	return *b, nil
 }
 
@@ -1088,12 +1108,12 @@ func TestRegistration_ThePolicyDecidesWhoRunsABotNotItsOwnership(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound, f.do(t, c.method, f.botPath(bot, c.rest), c.body, f.reader).Code,
 			"another member does not %s %s", c.method, c.rest)
 	}
-	assert.Equal(t, "Reads pull requests.", f.store.find(mustGRN(t, bot.Grn)).Soul)
+	assert.Equal(t, "Reads pull requests.", f.store.souls[mustGRN(t, bot.Grn)])
 
 	f.allowed[permission{userGRNOf("reader-sub"), org.ActionBotPcHost}] = true
 	rec := f.do(t, "PUT", f.botPath(bot, "/soul"), `{"soul":"Reads everything."}`, f.reader)
 	require.Equal(t, http.StatusOK, rec.Code, "a member the policy allows revises it: %s", rec.Body.String())
-	assert.Equal(t, "Reads everything.", f.store.find(mustGRN(t, bot.Grn)).Soul)
+	assert.Equal(t, "Reads everything.", f.store.souls[mustGRN(t, bot.Grn)])
 	assert.Equal(t, userGRNOf("member-sub"), f.store.find(mustGRN(t, bot.Grn)).Owner,
 		"and the bot's owner stays who registered it")
 }

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"slices"
@@ -198,7 +199,7 @@ func (s *Server) askReaders(r *http.Request, w commenter, whom []string, readers
 	var questions []policydecision.Question
 	for _, who := range whom {
 		readers[who] = false
-		q, ok, err := s.readerQuestion(r, who)
+		q, ok, err := s.readerQuestion(r.Context(), who)
 		if err != nil {
 			return err
 		}
@@ -220,7 +221,7 @@ func (s *Server) askReaders(r *http.Request, w commenter, whom []string, readers
 	return nil
 }
 
-func (s *Server) readerQuestion(r *http.Request, who string) (policydecision.Question, bool, error) {
+func (s *Server) readerQuestion(ctx context.Context, who string) (policydecision.Question, bool, error) {
 	g, err := grn.Parse(who)
 	if err != nil {
 		return policydecision.Question{}, false, nil
@@ -231,7 +232,7 @@ func (s *Server) readerQuestion(r *http.Request, who string) (policydecision.Que
 	case g.ServiceType != registration.ServiceType || s.registrations == nil:
 		return policydecision.Question{}, false, nil
 	}
-	held, err := s.registrations.Get(r.Context(), g)
+	held, err := s.registrations.Get(ctx, g)
 	if errorx.IsKind(err, errorx.KindNotFound) {
 		// A bot the organization runs itself has no owner to ask with.
 		return policydecision.Question{Subject: g}, true, nil
@@ -257,11 +258,33 @@ func (s *Server) listComments(w http.ResponseWriter, r *http.Request, who commen
 		writeError(w, err)
 		return
 	}
+	if err := s.markComments(r, who, out); err != nil {
+		writeError(w, err)
+		return
+	}
 	if err := s.commentsGiven(r, who, &out); err != nil {
 		writeError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, commentListToAPI(out))
+}
+
+// markComments marks the run of a task's errand where a comment of l
+// has outside words, or the page's words it is on do.
+func (s *Server) markComments(r *http.Request, who commenter, l document.CommentList) error {
+	if who.who.Errand == nil || who.who.Errand.Task == "" {
+		return nil
+	}
+	marked := slices.ContainsFunc(l.Comments, func(c document.Comment) bool { return c.Outside }) ||
+		slices.ContainsFunc(l.Threads, func(t document.Thread) bool { return t.First.Outside })
+	if !marked && who.on.Node != "" && slices.ContainsFunc(l.Threads, func(t document.Thread) bool { return t.Place != nil }) {
+		n, err := s.cowork.Node(r.Context(), who.on.Org, who.on.Node)
+		if err != nil {
+			return err
+		}
+		marked = n.Outside
+	}
+	return s.markLoaded(r, who.who, marked)
 }
 
 // commentsGiven leaves out of l the comments a run of a bot is not given,

@@ -619,7 +619,8 @@ ADRs:
   operators garam never dials
 - [0013](./adr/0013-agent-messaging.md) — bot messaging through a
   garam API an adapter polls; its per-organization authority issuing
-  the adapter's certificates is superseded by 0100
+  the adapter's certificates is superseded by 0100, and its poll interval
+  as the delivery latency is amended by 0491
 - [0014](./adr/0014-agent-authentication.md) — bots authenticate with
   mTLS on a listener of their own; a bot's revocation by lifetime is
   superseded by 0078, and the client certificate, its authority and
@@ -1851,7 +1852,7 @@ ADRs:
   under its token's key and not acknowledged before any later
   message, and leaves another key's claim to its lease; a replica
   holds two of a bot's polls at once and 300 a minute; the route
-  holds ADR-0191 decision 6; accepted, built (#2075)
+  holds ADR-0191 decision 6; amended by 0491; accepted, built (#2075)
 - [0195](./adr/0195-a-places-model-gateway-issues-its-own-token-and-adr-0190s-exchange-stays-the-form-at-ai-garam-sh.md)
   — a model gateway at the place issues its own model token to its
   place's issuer, through interface 5's issue surface, and garam
@@ -2885,7 +2886,7 @@ ADRs:
   its mailbox and takes a turn as the person's instruction, and its
   `replyBotChat` answer is its message in the same conversation, one
   per turn, which is no turn of any bot; supersedes 0303 decision 6;
-  amended by 0475 and 0486; accepted, Cupa's confirmation pending
+  amended by 0475, 0486 and 0491; accepted, Cupa's confirmation pending
 - [0361](./adr/0361-a-screens-one-filled-button-takes-no-colour-and-the-site-speaks-the-browsers-language.md)
   — a screen's one filled button takes no colour, near-black on light
   and near-white on dark, the indigo accent kept for the focus ring
@@ -3478,6 +3479,7 @@ ADRs:
   from its line; `listAccessLog` merges it with the policy service's
   writes and denials, by who, kind, result and period; supersedes 0471;
   amends 0201, 0241, 0382, 0392, 0393 and 0436; amended by 0475;
+  superseded in part by 0497;
   accepted, built in part
 - [0474](./adr/0474-the-garam-console-has-a-frame-of-its-own-and-is-in-english-until-a-person-chooses.md)
   — a console screen is drawn in a frame of its own, with a bar, a menu
@@ -3543,7 +3545,13 @@ ADRs:
   an owner's grant that has an end, with a line committed before each
   answer, and offered only where no person can open the root key or write
   to a database; what is in plaintext today is sealed first; amends 0379,
-  0385 and 0467; accepted, not built
+  0385 and 0467; added to by 0480; accepted, not built
+- [0480](./adr/0480-an-orders-words-stay-with-its-maker-as-who-placed-it-is-erased-and-every-copy-of-a-sealed-word-is-sealed.md)
+  — as an account is erased, what stays of its orders is sealed again
+  under the maker's key; the log of what is declared for clusters' bots is
+  sealed with the declarations, and an order's request and result, and the
+  item that carries them, with its messages; names and an order's files
+  are not; adds to 0479; accepted, built in part
 - [0485](./adr/0485-garams-slack-app-is-turned-on-for-a-company-once-a-workspace-of-garams-own-has-answered-what-slacks-documents-leave-out.md)
   — the Slack app's code merges before the answers of a real workspace;
   `slackApp` is for garam's own test organization until each is written,
@@ -3568,11 +3576,24 @@ ADRs:
   under way as it stops, and not at all where there are none; the api
   pod's grace period is its preStop and 150 s; supersedes in part 0408;
   accepted, built
+- [0491](./adr/0491-a-message-or-a-chat-turn-wakes-its-bots-held-poll-as-it-is-stored-and-the-poll-reads-again-every-five-seconds-besides.md)
+  — the store of a message or a chat turn announces its bot, which wakes
+  the polls held on it in every process; a poll reads again within five
+  seconds besides, for a lease that ran out; amends 0013, 0194 and 0360;
+  accepted, built
 - [0492](./adr/0492-the-errands-read-and-let-rows-lose-their-two-foreign-keys-with-the-tasks-errands-and-triggers-hold-what-the-keys-held.md)
   — `cowork_errand_reads` and `cowork_errand_pages` lose their foreign
   keys in the migration that adds the errands of tasks, and triggers
   delete and refuse what the keys did; amends 0467 decision 16;
+- [0497](./adr/0497-a-membership-change-passes-only-where-every-guardrail-is-on-its-parties-just-as-before.md)
+  — a change of who is in what passes only where each `forbid` that may
+  match a party is on them just as before; supersedes in part 0473;
   accepted, built
+- [0495](./adr/0495-a-mention-in-a-pages-body-is-asked-about-as-the-inbox-takes-it-and-a-share-tells-those-named-alone.md)
+  — the reader of a body mention or a share is asked about as the event
+  is taken, a share tells those it names alone, an event that got no
+  answer is not set aside, one set aside holds back its reader alone, and
+  the move's mark is stated; amends 0467; accepted, built
 - [0496](./adr/0496-a-write-that-words-a-task-adds-its-writer-to-the-runs-on-it-in-the-writes-transaction-and-a-person-confirms-the-version-they-saw.md)
   — a run says its task; a write of a task's words or a move that gives
   it adds whom it is made for to the runs on it; `confirmTask` keeps who

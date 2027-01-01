@@ -136,6 +136,9 @@ func (k *Keys) Write(ctx context.Context, owner seal.Owner) (seal.SpaceKey, erro
 	return key, nil
 }
 
+// SealsWords implements seal.Keys.
+func (k *Keys) SealsWords() bool { return k.ring.SealsWords() }
+
 // make makes a version of owner's key, unless there is one.
 func (k *Keys) make(ctx context.Context, owner seal.Owner, version int32) error {
 	wrapped, err := k.ring.New(ctx, owner, version)
