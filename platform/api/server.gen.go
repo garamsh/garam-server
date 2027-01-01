@@ -19390,6 +19390,12 @@ type ServerInterface interface {
 	// RevokeInvitation Revoke an invitation no one has used. Requires `iam:org.invite`.
 	// (DELETE /v1/orgs/{org}/invitations/{invitation})
 	RevokeInvitation(w http.ResponseWriter, r *http.Request, org Org, invitationID openapi_types.UUID)
+	// ListKeptSecrets List the secrets that wait for the caller to take. Takes a person's session alone.
+	// (GET /v1/orgs/{org}/kept-secrets)
+	ListKeptSecrets(w http.ResponseWriter, r *http.Request, org Org)
+	// TakeKeptSecret Take a kept secret, once. Takes a person's session alone.
+	// (POST /v1/orgs/{org}/kept-secrets/{keptSecret}/take)
+	TakeKeptSecret(w http.ResponseWriter, r *http.Request, org Org, keptSecret openapi_types.UUID)
 	// LeaveOrg Leave the organization. Requires membership.
 	// (POST /v1/orgs/{org}/leave)
 	LeaveOrg(w http.ResponseWriter, r *http.Request, org Org)
@@ -33047,6 +33053,67 @@ func (siw *ServerInterfaceWrapper) RevokeInvitation(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// ListKeptSecrets operation middleware
+func (siw *ServerInterfaceWrapper) ListKeptSecrets(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListKeptSecrets(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TakeKeptSecret operation middleware
+func (siw *ServerInterfaceWrapper) TakeKeptSecret(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "keptSecret" -------------
+	var keptSecret openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "keptSecret", r.PathValue("keptSecret"), &keptSecret, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "keptSecret", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TakeKeptSecret(w, r, org, keptSecret)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // LeaveOrg operation middleware
 func (siw *ServerInterfaceWrapper) LeaveOrg(w http.ResponseWriter, r *http.Request) {
 
@@ -40851,6 +40918,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/send-events", wrapper.ListSendEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/change-events", wrapper.ListChangeEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/access-log", wrapper.ListAccessLog)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/kept-secrets", wrapper.ListKeptSecrets)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/kept-secrets/{keptSecret}/take", wrapper.TakeKeptSecret)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/exports", wrapper.ListOrgExports)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/exports", wrapper.PrepareOrgExport)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/exports/{export}", wrapper.DeleteOrgExport)

@@ -54,7 +54,6 @@ output-options:
     - listBotRuns
     - listBotWaits
     - listEmailAddresses
-    - listKeptSecrets
     - listOrgServices
     - listSlackChannels
     - listStaffGrants
@@ -74,7 +73,6 @@ output-options:
     - startSlackLink
     - stopBotRun
     - takeBotSlackChannel
-    - takeKeptSecret
     - takeTaskFromMyBot
     - unlinkTask
     - updateBotAutomation
