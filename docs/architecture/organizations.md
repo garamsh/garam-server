@@ -1647,6 +1647,16 @@ an order against it is an item at its first process plus a record
   413 and one of a type the platform does not take with a 415; the
   waiting files of a person are counted under a lock, so two uploads at
   once cannot pass the cap.
+- **What an order asks for, its messages and its result are sealed** once
+  `GARAM_SEAL_WORDS` is on, with the text of the item that carries it on
+  the maker's board
+  ([ADR-0480](./adr/0480-an-orders-words-stay-with-its-maker-as-who-placed-it-is-erased-and-every-copy-of-a-sealed-word-is-sealed.md)):
+  an order under the space key of who placed it, a bot's under its
+  organization's, and an item under the maker's. `order_key_owner` in the
+  database and `keyOf` in `product/postgres` say whose it is. As that
+  account or organization is deleted, `LeaveOrders` seals what stays again
+  under the maker's key in the same transaction. An order is deleted once
+  nobody is left to read it. Titles, names and files are not sealed.
 - A registered bot works products and orders as itself, with the bearer
   of its own credential: a system policy permits it `iam:product.read`
   and `iam:product.work` and not `iam:product.manage`, an organization

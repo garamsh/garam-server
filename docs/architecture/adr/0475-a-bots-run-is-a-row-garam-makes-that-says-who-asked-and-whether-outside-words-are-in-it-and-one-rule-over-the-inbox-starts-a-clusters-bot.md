@@ -442,3 +442,11 @@ a process that takes it.
   has it go back to an earlier one, by their session alone: the record
   of the bot and that of each session of the owner are cleared, and it
   is recorded.
+- 2027-01-01 — A desktop asks garam with the bot's delegated token, and
+  not with the bot's own credential, so the routes its hub asks while the
+  bot is at no work take that token without a run too. It is issued as a
+  cluster's is, for garam with `iam:message.send` alone. An answer to
+  mail is among them, as a cluster's reply is: the hub names the run that
+  wrote it while that run stands, and one it carries later bears the
+  mark. An app connection's token is not: the hub knows which run its
+  gateway asks for.

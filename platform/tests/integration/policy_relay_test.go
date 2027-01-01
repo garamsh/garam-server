@@ -67,7 +67,7 @@ func newRelayStack(t *testing.T, relay func(*realPolicy) policyrelay.Service) *r
 	ctx := context.Background()
 	p := pool(t)
 	rp := startRealPolicy(t, p)
-	orgs, users := orgsOn(p).WithKeys(keySpace(t, p)), userpg.New(p)
+	orgs, users := orgsOn(p), userpg.New(p)
 	acme := orgRootGRN("acme")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(acme, "acme")))
 	rival := orgRootGRN("rival")
