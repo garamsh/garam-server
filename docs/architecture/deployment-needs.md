@@ -1160,8 +1160,8 @@ WHERE what IN ('accepted', 'terms_accepted') AND at >= '<when the setting was on
 Write the terms of each such seat once more as they are, and its owner
 accepts them; a member's own application is made anew.
 
-The rows written before stay in plaintext until the release that moves
-them. To go back to a release that does not know migration 000294, set it
+The rows written before stay in plaintext: no release moves them, and they
+are deleted or written anew before garam's first full release. To go back to a release that does not know migration 000294, set it
 off and deploy, scale both processes to 0, run `garam cowork unseal --words` to
 its end, and go on from step 3 below: 000279 and 000293 refuse while such
 a row is sealed. `helm rollback` comes after that, never before. An older

@@ -487,3 +487,42 @@ func TestAccessLog_SaysWhatGaramsStaffRead(t *testing.T) {
 	status, _ = w.get(t, w.bob, url.Values{"kind": {"staff"}})
 	assert.Equal(t, http.StatusOK, status, "an administrator reads it too")
 }
+
+// An owner who is given another role while they allow is no owner once
+// the grant is there, and it ends with that.
+func TestStaffGrants_NoneOutlivesAnOwnerWhoLeavesMeanwhile(t *testing.T) {
+	ctx := context.Background()
+	w := newStaffWorld(t, "staffrace")
+	w.role(t, w.sender, org.RoleOwner)
+	waiting := func(want int) {
+		t.Helper()
+		require.Eventually(t, func() bool {
+			return countRows(t, w.pool, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`) == want
+		}, 10*time.Second, time.Millisecond)
+	}
+	// The grant stops before what it opens is written.
+	held, err := w.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = held.Rollback(ctx) }()
+	_, err = held.Exec(ctx, `LOCK TABLE staff_grant_scopes IN EXCLUSIVE MODE`)
+	require.NoError(t, err)
+	made, left := make(chan error, 1), make(chan error, 1)
+	go func() {
+		_, err := w.grants.Allow(ctx, w.org, w.sender, staffaccess.Request{Reason: "why", Days: 1, Scopes: w.all()})
+		made <- err
+	}()
+	waiting(1)
+	go func() {
+		_, err := w.pool.Exec(ctx, `UPDATE org_members SET role = 'admin' WHERE org_grn = $1 AND user_grn = $2`, w.org.String(), w.sender.String())
+		left <- err
+	}()
+	waiting(2)
+	require.NoError(t, held.Rollback(ctx))
+
+	require.NoError(t, <-made)
+	require.NoError(t, <-left)
+	list := w.list(t)
+	require.Len(t, list, 1)
+	assert.False(t, list[0].Active)
+	assert.Equal(t, w.tells([2]string{"staff_allowed", list[0].ID}, [2]string{"staff_ended", list[0].ID}), w.told(t))
+}

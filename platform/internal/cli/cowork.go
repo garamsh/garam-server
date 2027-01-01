@@ -313,7 +313,7 @@ func coworkStatus(ctx context.Context, out io.Writer, store *documentpg.Store) e
 		return err
 	}
 	for _, name := range slices.Sorted(maps.Keys(words)) {
-		if _, err := fmt.Fprintf(out, "%s: %d rows in plaintext, of what bots are told and orders say, which nothing seals yet\n", name, words[name]); err != nil {
+		if _, err := fmt.Fprintf(out, "%s: %d rows in plaintext, of what bots are told and orders say, which nothing seals\n", name, words[name]); err != nil {
 			return err
 		}
 	}
