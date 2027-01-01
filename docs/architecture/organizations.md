@@ -1199,8 +1199,14 @@ another past the 50. Its bot asks its owner and hands back, and the
 owner answers. What a run writes bears the mark of outside words (garam
 ADR-0481 decision 17) unless its PC said at the take that none are in
 it, no later word of the run raised that, and nothing of the task bears
-the mark. Not yet: reading or writing a page under it, so a run of it is
-refused each. What was read and let have stays the Cowork's
+the mark. Its run reads the pages the task links and those under them,
+each only where everybody in the task may read it, and one more only once
+its owner let it. It edits, adds and comments on the first alone. The
+task counts as something read: a write on a page with a reader outside
+the task is refused and asked of the owner, whose question names the
+task itself among its pages, by its ID and title. Cowork signs what was
+written and asks the base for the bot's name. What was read and let have
+stays the Cowork's
 ([ADR-0492](./adr/0492-the-errands-read-and-let-rows-lose-their-two-foreign-keys-with-the-tasks-errands-and-triggers-hold-what-the-keys-held.md)).
 
 **A task given to its assignee's own bot**
