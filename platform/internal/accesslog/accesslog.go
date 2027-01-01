@@ -158,6 +158,8 @@ type Values struct {
 	Version *int32   `json:"version,omitempty"`
 	Name    string   `json:"name,omitempty"`
 	Place   string   `json:"place,omitempty"`
+	// Value is `allow` or `ask`, of a bot's connector or its email.
+	Value string `json:"value,omitempty"`
 }
 
 // Change is one row of org_changes.

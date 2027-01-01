@@ -46,6 +46,17 @@ func (s *Store) Connect(
 		if err := q.HoldConnecting(ctx); err != nil {
 			return err
 		}
+		// Before the limits, so that a retry is told why it is refused.
+		if err := q.HoldName(ctx, d.Name); err != nil {
+			return err
+		}
+		live, err := q.LiveName(ctx, db.LiveNameParams{OrgGrn: d.Org.String(), Name: d.Name})
+		if err != nil {
+			return err
+		}
+		if live {
+			return agentemail.ErrConnecting
+		}
 		of, err := q.CountLive(ctx, d.Org.String())
 		if err != nil {
 			return err
@@ -56,9 +67,6 @@ func (s *Store) Connect(
 		}
 		if of.Live >= agentemail.MaxLivePerOrg || of.Pending >= agentemail.MaxPendingPerOrg || all >= int64(maxPending) {
 			return agentemail.ErrLimit
-		}
-		if err := q.HoldName(ctx, d.Name); err != nil {
-			return err
 		}
 		made, err := q.MadeByGaram(ctx, d.Name)
 		if err != nil {
@@ -109,6 +117,15 @@ func (s *Store) List(ctx context.Context, org grn.GRN) ([]agentemail.Domain, err
 		return nil, errorx.Wrap(err, "list email domains")
 	}
 	return all(rows)
+}
+
+// BotsOn implements agentemail.Repository.
+func (s *Store) BotsOn(ctx context.Context, org grn.GRN, domain uuid.UUID) ([]grn.GRN, error) {
+	rows, err := db.New(s.pool).BotsOnDomain(ctx, db.BotsOnDomainParams{OrgGrn: org.String(), DomainID: id(domain)})
+	if err != nil {
+		return nil, errorx.Wrap(err, "list the bots on an email domain")
+	}
+	return grns(rows)
 }
 
 // Due implements agentemail.Repository.
@@ -358,4 +375,16 @@ func id(u uuid.UUID) pgtype.UUID { return pgtype.UUID{Bytes: u, Valid: true} }
 // at is a time as a column holds it, and NULL for the zero one.
 func at(t time.Time) pgtype.Timestamptz {
 	return pgtype.Timestamptz{Time: t, Valid: !t.IsZero()}
+}
+
+func grns(rows []string) ([]grn.GRN, error) {
+	out := make([]grn.GRN, len(rows))
+	for i, row := range rows {
+		g, err := grn.Parse(row)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = g
+	}
+	return out, nil
 }

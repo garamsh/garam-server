@@ -163,6 +163,7 @@ var actionRules = map[string]actionRule{
 	org.ActionBotConfigure:         {on: []apigen.PermissionResourceType{onOrg, kindBot}, decidedBy: decidedByGrant, checkedOnOrg: true},
 	org.ActionBotRecover:           {on: []apigen.PermissionResourceType{kindBot}, decidedBy: decidedByGrant},
 	org.ActionBotReplace:           {on: []apigen.PermissionResourceType{kindBot}, decidedBy: decidedByGrant},
+	org.ActionEmailDomainManage:    {on: []apigen.PermissionResourceType{onOrg}},
 	org.ActionBotExecutionRead:     {on: []apigen.PermissionResourceType{kindBot}, decidedBy: decidedByGrant},
 	org.ActionBotTemplateRead:      {on: []apigen.PermissionResourceType{onOrg}},
 	org.ActionBotTemplatePublish:   {on: []apigen.PermissionResourceType{onOrg}, decidedBy: decidedByGrant},
