@@ -120,7 +120,7 @@ BEGIN
         RETURN NULL;
     END IF;
     IF TG_OP = 'DELETE' OR NEW.state = 'ended' THEN
-        IF OLD.org_grn IS NULL OR NOT EXISTS (SELECT 1 FROM orgs WHERE grn = OLD.org_grn) THEN
+        IF NOT EXISTS (SELECT 1 FROM orgs WHERE grn = OLD.org_grn) THEN
             RETURN NULL;
         END IF;
         v_what := 'removed';
