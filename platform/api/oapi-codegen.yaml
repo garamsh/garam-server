@@ -11,11 +11,9 @@ output-options:
   exclude-operation-ids:
     - allowStaffAccess
     - answerBotEmailSend
-    - answerConnectionCall
     - askForEmailDomain
-    - callBotConnectionTool
-    - cancelOrgExport
     - changeStaffAccess
+    - completeSlackLink
     - confirmEmailAddress
     - confirmTask
     - createBotAutomation
@@ -24,11 +22,9 @@ output-options:
     - deleteBotEmail
     - deleteBotEmailThread
     - deleteBotWait
-    - deleteOrgExport
-    - downloadOrgExport
+    - endSlackLink
     - endStaffAccess
     - forwardEmailAddress
-    - getBotAnswerer
     - getBotAutomation
     - getBotAutomationPages
     - getBotEmailAttachment
@@ -38,51 +34,31 @@ output-options:
     - getBotEmailThread
     - getBotRun
     - getBotWork
-    - getConnectionCall
     - getEmailAddress
+    - getMySlackLink
     - getOrgBotWork
+    - giveBotSlackChannel
     - giveEmailAddress
     - giveTaskToMyBot
-    - linkTask
     - listBotAutomations
-    - listBotConnectionTools
-    - listBotConnections
     - listBotEmailRunPages
     - listBotEmailSends
     - listBotEmailThreads
     - listBotRuns
     - listBotWaits
     - listEmailAddresses
-    - getMySlackLink
-    - startSlackLink
-    - endSlackLink
-    - completeSlackLink
     - listSlackChannels
-    - giveBotSlackChannel
-    - takeBotSlackChannel
-    - setSlackChannelUnnamed
-    - listKeptSecrets
-    - listOrgExportPassed
-    - listOrgExports
-    - listOrgServices
     - listStaffGrants
-    - prepareOrgExport
-    - previewLinks
-    - previewMyLinks
-    - readConnectionCall
-    - removeBotConnection
     - removeEmailReturn
     - restartBotRun
     - restoreBotEmail
     - sendBotEmail
-    - setBotAnswerer
     - setBotAutomationPages
-    - setBotConnection
-    - setOrgService
+    - setSlackChannelUnnamed
+    - startSlackLink
     - stopBotRun
-    - takeKeptSecret
+    - takeBotSlackChannel
     - takeTaskFromMyBot
-    - unlinkTask
     - updateBotAutomation
     - updateBotWork
     - updateOrgBotWork

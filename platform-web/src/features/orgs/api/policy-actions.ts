@@ -44,7 +44,7 @@ export const WRITE_ACTION: Record<
   IamPolicyKind,
   { write: string; remove: string }
 > = {
-  "role-link": { write: "iam:policy.attach", remove: "iam:policy.detach" },
+  "role-link": { write: "iam:policy.link", remove: "iam:policy.detach" },
   guardrail: { write: "iam:policy.update", remove: "iam:policy.delete" },
   permit: { write: "iam:permit.write", remove: "iam:policy.delete" },
 };

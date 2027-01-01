@@ -20,7 +20,6 @@ cp tooling/ci/affected.sh "$repo/tooling/ci/"
 export AFFECTED_OWN_JOB=web
 export AFFECTED_IMAGE_GROUP=page
 export AFFECTED_JOINED=lib
-export AFFECTED_SCREENS=web
 cat >"$repo/tooling/ci/modules" <<'TABLE'
 # A comment, and a blank line after it.
 
@@ -83,7 +82,7 @@ has '  app: changed (app/main.go)'
 has '  lib: every fast gate runs'
 has 'affected: 4 of 4 modules'
 has 'affected: images ["server test","page"]'
-printf 'ci=["web","lib app tooling"]\nsuites=[]\nstack-suites=[]\nimages=["server test","page"]\nsharded=[]\nfull=false\n' | cmp -s - "$scratch/github-output" \
+printf 'ci=["web","lib app tooling"]\nsuites=[]\nstack-suites=[]\nimages=["server test","page"]\nsharded=[]\nwhole=false\n' | cmp -s - "$scratch/github-output" \
 	|| fail "the output file holds other lines than every gate and every image: $(cat "$scratch/github-output")"
 
 cases=$((cases + 1))
@@ -107,7 +106,7 @@ suites=[]
 stack-suites=[{"module":"web","target":"part-1of2","stack":"db-up backend-up"},{"module":"web","target":"part-2of2","stack":"db-up backend-up"}]
 images=["server test","page"]
 sharded=["web"]
-full=false
+whole=false
 WANT
 cmp -s "$scratch/want" "$scratch/github-output" || fail "web's own selection is wrong: $(cat "$scratch/github-output")"
 
@@ -261,7 +260,7 @@ rm -f "$scratch/github-output"
 change docs/adr/1.md
 has '  web: web/claims.ts reads docs/adr'
 has 'affected: 1 of 4 modules'
-printf 'ci=["web"]\nsuites=[]\nstack-suites=[]\nimages=[]\nsharded=[]\nfull=false\n' | cmp -s - "$scratch/github-output" \
+printf 'ci=["web"]\nsuites=[]\nstack-suites=[]\nimages=[]\nsharded=[]\nwhole=false\n' | cmp -s - "$scratch/github-output" \
 	|| fail "more or less than web's gate reads docs/adr: $(cat "$scratch/github-output")"
 rm -f "$scratch/github-output"
 change docs/adr/1.md web/index.ts
@@ -284,130 +283,88 @@ rm -f "$scratch/github-output"
 	|| fail "the script failed on AFFECTED_EVERY: $(cat "$out")"
 has '  app: a promotion into main'
 has 'affected: every module — a promotion into main'
-selects 'full=true'
+selects 'whole=true'
 has 'affected: images ["server test","page"]'
 has 'affected: 4 of 4 modules'
 
-# The paths whose change runs the slow checks before the merge, one for each
-# pattern line of `sensitive` at least.
-for path in .github/workflows/x.yml app/build.mk platform/api/openapi.yaml deploy/charts/a.yaml \
-	app/internal/store/a.go app/migrations/1.up policy/crates/a.rs app/internal/org/a.go \
-	app/internal/Login/a.go web/src/session.ts app/token.go app/internal/seal/a.go \
-	app/internal/permission/a.go web/src/Approve.tsx app/internal/sandbox/a.go \
-	app/internal/egress/a.go app/internal/workload/a.go app/internal/device/a.go \
-	app/issuer.go app/introspect.go platform/internal/machine/listener.go \
-	platform/internal/api/org.go platform/internal/api/password.go; do
-	cases=$((cases + 1))
-	mkdir -p "$repo/$(dirname "$path")"
+# asked <NAME=value...>: the last change again, with these set.
+asked() {
 	rm -f "$scratch/github-output"
-	change "$path"
-	has "affected: the slow checks run — sensitive path ($path)"
-	selects 'full=true'
-done
+	(cd "$repo" && env "$@" AFFECTED_OUTPUT="$scratch/github-output" tooling/ci/affected.sh HEAD~1) >"$out" 2>&1 \
+		|| fail "the script failed with $*: $(cat "$out")"
+}
+none='ci=[]
+suites=[]
+stack-suites=[]
+images=[]
+sharded=[]
+whole=false'
 
-# Screen code that guards nothing, and keys of a keyboard.
-for path in platform-web/src/app/console/login/page.tsx platform-web/src/styles/a.css \
-	platform-web/src/lib/messages/store.en.ts site-web/src/features/releases/signing-key.tsx \
-	platform-web/src/app/console/_components/panel-keys.ts app/keyboard.go; do
+# A pull request leaves every suite and every image to the queue,
+# whatever it changes: a pipeline file, a screen and a login among them.
+# The gates the joined job would have run keep a job of their own.
+mkdir -p "$repo/.github/workflows" "$repo/app/internal/login"
+export AFFECTED_OWN_JOB=lib AFFECTED_JOINED=web
+for path in lib/lib.go .github/workflows/x.yml web/index.ts web/e2e/page.spec.ts pnpm-lock.yaml \
+	app/internal/login/a.go NEW; do
 	cases=$((cases + 1))
-	mkdir -p "$repo/$(dirname "$path")"
-	rm -f "$scratch/github-output"
 	change "$path"
-	selects 'full=false'
+	asked AFFECTED_DEFER='the merge queue'
+	has 'affected: every suite and image waits for the merge queue'
+	has 'affected: 4 of 4 modules'
+	printf 'ci=["lib","app web tooling"]\nsuites=[]\nstack-suites=[]\nimages=[]\nsharded=[]\nwhole=false\n' \
+		| cmp -s - "$scratch/github-output" \
+		|| fail "a pull request changing $path runs other than every gate alone: $(cat "$scratch/github-output")"
 done
-
-# Screen code that draws what came from elsewhere, and keys that are
-# secrets.
-for path in platform-web/src/components/markdown.tsx 'platform-web/src/app/p/[token]/page.tsx' \
-	app/secret_key_ref.go \
-	app/internal/keyfile/keyfile.go app/signing_key_store.go; do
-	cases=$((cases + 1))
-	mkdir -p "$repo/$(dirname "$path")"
-	rm -f "$scratch/github-output"
-	change "$path"
-	selects 'full=true'
-done
-
-# A sensitive file and the label run the slow checks of what the change
-# reaches, and no other module's suites.
-cases=$((cases + 1))
-rm -f "$scratch/github-output"
-change app/token.go
-selects 'suites=[]'
-selects 'stack-suites=[]'
-cases=$((cases + 1))
-rm -f "$scratch/github-output"
-change app/main.go
-(cd "$repo" && AFFECTED_OUTPUT="$scratch/github-output" AFFECTED_FULL='the full-ci label' tooling/ci/affected.sh HEAD~1) >"$out" 2>&1 \
-	|| fail "the script failed on AFFECTED_FULL: $(cat "$out")"
-has 'affected: the slow checks run — the full-ci label'
-selects 'suites=[]'
-selects 'full=true'
-
-# Where CI names slow modules, their suites and every suite on the images
-# wait for dev, the gates the joined job would have run keep a job of their
-# own, and the whole set leaves nothing out.
-cases=$((cases + 1))
-rm -f "$scratch/github-output"
-export AFFECTED_DEFER=lib AFFECTED_OWN_JOB=lib AFFECTED_JOINED=web
-change lib/lib.go
-has 'affected: suites of lib waits for dev'
-has 'affected: part-1of2 of web waits for dev'
-selects 'suites=[]'
-selects 'stack-suites=[]'
-selects 'sharded=[]'
-selects 'ci=["lib","app web tooling"]'
-selects 'full=false'
-rm -f "$scratch/github-output"
-export AFFECTED_DEFER=web
-change lib/lib.go
-selects 'suites=[{"module":"lib","target":"suites","stack":"db-up"}]'
-selects 'stack-suites=[]'
-rm -f "$scratch/github-output"
-export AFFECTED_DEFER=lib
-change app/token.go lib/lib.go
-selects 'suites=[{"module":"lib","target":"suites","stack":"db-up"}]'
-grep -qF '"target":"part-1of2"' "$scratch/github-output" \
-	|| fail "the whole set left a suite on the images out: $(cat "$scratch/github-output")"
-unset AFFECTED_DEFER
 export AFFECTED_OWN_JOB=web AFFECTED_JOINED=lib
 
-# A change to what a screen is drawn from, its browser suite's files and
-# the lockfile among it, keeps that suite before the merge. A slow module
-# that draws no screen still waits.
-export AFFECTED_DEFER='lib web'
-for path in web/index.ts web/e2e/page.spec.ts pnpm-lock.yaml; do
-	cases=$((cases + 1))
-	rm -f "$scratch/github-output"
-	change "$path" lib/lib.go
-	has "affected: the browser suites run before the merge — screen changed ($path)"
-	has 'affected: suites of lib waits for dev'
-	selects 'suites=[]'
-	selects 'sharded=["web"]'
-	selects 'full=false'
-	grep -qF '"target":"part-2of2"' "$scratch/github-output" \
-		|| fail "a change to $path left the browser suite to dev: $(cat "$scratch/github-output")"
-done
-
-# A document or a unit test of a screen module changes no screen.
-for path in web/README.md web/index.test.ts; do
-	cases=$((cases + 1))
-	rm -f "$scratch/github-output"
-	change "$path" lib/lib.go
-	selects 'stack-suites=[]'
-	grep -q 'screen changed' "$out" && fail "$path was taken for a screen: $(cat "$out")"
-done
-unset AFFECTED_DEFER
-
-# A document or a test on such a path is one, and an ordinary file runs
-# only what it reaches.
+# The label runs the slow checks the change reaches, and no other
+# module's suites.
 cases=$((cases + 1))
-mkdir -p "$repo/app/internal/token/testdata" "$repo/docs/login"
-rm -f "$scratch/github-output"
-change app/internal/token/README.md app/internal/token/a_test.go \
-	app/internal/token/testdata/a.json web/src/session.test.ts docs/login/flow.txt app/main.go
-grep -q 'the slow checks run' "$out" && fail "an ordinary change ran the slow checks: $(cat "$out")"
-selects 'full=false'
+change lib/tests/store_test.go
+asked AFFECTED_DEFER='the merge queue' AFFECTED_FULL='the full-ci label'
+has 'affected: the slow checks run — the full-ci label'
+selects 'suites=[{"module":"lib","target":"suites","stack":"db-up"}]'
+selects 'stack-suites=[]'
+selects 'whole=false'
+
+# A promotion runs everything, though it is a pull request.
+cases=$((cases + 1))
+asked AFFECTED_DEFER='the merge queue' AFFECTED_EVERY='a promotion into main'
+selects 'sharded=["web"]'
+selects 'images=["server test","page"]'
+selects 'whole=true'
+
+# The queue runs every module for a change outside docs/, a unit test's
+# and one beside a document among them, and for documents alone the gates
+# that read them.
+for paths in app/main.go lib/lib_test.go pnpm-lock.yaml 'docs/README.md README.md' 'docs/adr/1.md lib/lib_test.go'; do
+	cases=$((cases + 1))
+	change $paths
+	asked AFFECTED_QUEUE='the merge queue'
+	has 'affected: every module — the merge queue'
+	has '  tooling: the merge queue'
+	cp "$scratch/github-output" "$scratch/queue"
+	asked AFFECTED_EVERY='a run by hand'
+	cmp -s "$scratch/queue" "$scratch/github-output" \
+		|| fail "the queue left something out on $paths: $(cat "$scratch/queue")"
+	selects 'whole=true'
+	selects 'suites=[{"module":"lib","target":"suites","stack":"db-up"}]'
+	selects 'sharded=["web"]'
+done
+cases=$((cases + 1))
+change docs/adr/1.md
+asked AFFECTED_QUEUE='the merge queue'
+printf 'ci=["web"]\nsuites=[]\nstack-suites=[]\nimages=[]\nsharded=[]\nwhole=false\n' | cmp -s - "$scratch/github-output" \
+	|| fail "the queue ran other than web's gate for a document it reads: $(cat "$scratch/github-output")"
+
+# A push of what the queue passed runs nothing, whatever else is asked.
+cases=$((cases + 1))
+change app/main.go
+asked AFFECTED_PASSED='the merge queue passed this commit' AFFECTED_EVERY='a push to dev'
+has 'affected: nothing — the merge queue passed this commit'
+test "$(cat "$scratch/github-output")" = "$none" \
+	|| fail "a push the queue had passed ran something: $(cat "$scratch/github-output")"
 
 # A workspace module the table leaves out fails rather than going
 # unselected; the control above is the same tree with it listed.
@@ -434,14 +391,6 @@ if (cd "$repo" && AFFECTED_IMAGE_GROUP=gone tooling/ci/affected.sh HEAD) >"$out"
 	fail "an unlisted image was grouped: $(cat "$out")"
 fi
 has 'affected: AFFECTED_IMAGE_GROUP names gone, and the root Makefile has no IMAGE_CHECK_gone'
-
-# A screen module the table does not list is refused, so one renamed
-# there does not lose its browser suite before the merge unseen.
-cases=$((cases + 1))
-if (cd "$repo" && AFFECTED_SCREENS=gone tooling/ci/affected.sh HEAD) >"$out" 2>&1; then
-	fail "an unlisted module was taken for a screen: $(cat "$out")"
-fi
-has 'affected: AFFECTED_SCREENS names gone, and tooling/ci/modules lists no such module'
 
 # A module inside another's folder owns its own files, as platform/yjs
 # inside platform: a change there selects it, and the outer module only

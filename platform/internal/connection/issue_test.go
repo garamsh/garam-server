@@ -54,3 +54,23 @@ func TestIssue_HandsAClusterNoTokenForABotSwitchedOff(t *testing.T) {
 	require.Len(t, store.recorded, 2)
 	assert.Equal(t, connection.OutcomeNotFound, store.recorded[1].Outcome)
 }
+
+// TestAccessTokenFor_HandsNoneForABotSwitchedOff holds it for a gateway
+// too (ADR-0477 decision 9).
+func TestAccessTokenFor_HandsNoneForABotSwitchedOff(t *testing.T) {
+	bot := grn.New("acme", "bot", "decl-a")
+	svc := connection.NewService(givenStore{}, connection.Config{Switches: &switches{off: true}})
+
+	_, err := svc.AccessTokenFor(context.Background(), grn.Org("acme"), "github", bot)
+
+	assert.ErrorIs(t, err, connection.ErrNotAllowed)
+}
+
+// givenStore holds one gateway's connection, which every bot was given.
+type givenStore struct{ connection.Store }
+
+func (givenStore) Get(context.Context, grn.GRN, string) (connection.Record, connection.Sealed, error) {
+	return connection.Record{Org: grn.Org("acme"), AllowList: connection.AllowList{All: true}}, connection.Sealed{}, nil
+}
+
+func (givenStore) Given(context.Context, grn.GRN, string, grn.GRN) (bool, error) { return true, nil }

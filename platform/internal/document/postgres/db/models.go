@@ -24,6 +24,7 @@ type CoworkBlob struct {
 	FileKey     []byte
 	Name        []byte
 	MediaType   []byte
+	Outside     pgtype.Bool
 }
 
 type CoworkErrand struct {

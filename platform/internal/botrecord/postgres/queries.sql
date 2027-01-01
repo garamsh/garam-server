@@ -60,3 +60,12 @@ SELECT switched_off_at FROM bot_switch_offs WHERE bot_grn = $1 AND org_grn = $2;
 -- name: BotSwitchedOff :one
 SELECT EXISTS (SELECT 1 FROM bot_switch_offs WHERE bot_grn = $1 AND org_grn = $2)
     OR EXISTS (SELECT 1 FROM personal_bots WHERE grn = $1 AND switched_off_at IS NOT NULL);
+
+-- What an organization's own file has of these tables, a page at a time:
+-- each row as the JSON it is there. Programs read these names
+-- (orgexport.FormatVersion).
+-- name: ExportSwitchOffs :many
+SELECT s.bot_grn AS key, json_build_object('bot', s.bot_grn, 'switchedOffAt', s.switched_off_at) AS value
+FROM bot_switch_offs s
+WHERE s.org_grn = @org_grn AND s.bot_grn > @after::text
+ORDER BY s.bot_grn LIMIT @most;

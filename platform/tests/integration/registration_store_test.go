@@ -33,19 +33,33 @@ type registrationWorld struct {
 
 func newRegistrationWorld(t testing.TB, name string) registrationWorld {
 	t.Helper()
+	return registrationWorldIn(t, pool(t), name)
+}
+
+// registrationWorldIn is newRegistrationWorld beside what p holds
+// already.
+func registrationWorldIn(t testing.TB, p *pgxpool.Pool, name string) registrationWorld {
+	t.Helper()
 	ctx := context.Background()
-	p := pool(t)
-	users, orgs := userpg.New(p), orgpg.New(p).WithKeys(keySpace(t, p))
-	w := registrationWorld{
-		users: users, orgs: orgs, store: registrationpg.New(p, keySpace(t, p)), pool: p, org: grnOf("org", name),
-		owner: grnOf("user", name+"-owner"), sender: grnOf("user", name+"-sender"),
-	}
+	w := registrationWorldOver(t, p, grnOf("org", name), grnOf("user", name+"-owner"))
+	w.sender = grnOf("user", name+"-sender")
+	users, orgs := w.users, w.orgs
 	require.NoError(t, users.Create(ctx, user.New(w.owner, "Ada")))
 	require.NoError(t, users.Create(ctx, user.New(w.sender, "Bob")))
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(w.org, name)))
 	require.NoError(t, orgs.AddMember(ctx, org.NewMembership(w.org, w.owner, org.RoleMember)))
 	require.NoError(t, orgs.AddMember(ctx, org.NewMembership(w.org, w.sender, org.RoleMember)))
 	return w
+}
+
+// registrationWorldOver is the world of an organization and its owner
+// that p holds already.
+func registrationWorldOver(t testing.TB, p *pgxpool.Pool, org, owner grn.GRN) registrationWorld {
+	t.Helper()
+	return registrationWorld{
+		users: userpg.New(p), orgs: orgpg.New(p).WithKeys(keySpace(t, p)), store: registrationpg.New(p, keySpace(t, p)), pool: p,
+		org: org, owner: owner,
+	}
 }
 
 var offer = registration.Offer{

@@ -70,8 +70,8 @@ describe("the console's frame", () => {
           .map((link) => link.textContent),
       ]),
     ).toEqual([
-      ["People and access", "Members", "Teams", "Permissions", "Audit log"],
-      ["Bots", "Cluster bots", "Skills", "Connectors"],
+      ["People and access", "Members", "Teams", "Permissions", "Access log"],
+      ["Bots", "Work", "Cluster bots", "Skills", "Connectors"],
       ["Organization", "Products", "Settings"],
     ]);
     expect(
@@ -112,7 +112,7 @@ describe("the console's frame", () => {
     renderFrame("admin", ["audit"]);
 
     expect(screen.getByRole("link", { name: "Connectors" })).toBeVisible();
-    expect(screen.queryByRole("link", { name: "Audit log" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Access log" })).toBeNull();
   });
 
   it("changes to another organization the person manages", async () => {

@@ -86,8 +86,15 @@ func (a inboxAsk) listing(who string, of grn.GRN, after *task.Place) task.InboxL
 type inboxEntry struct {
 	place task.Place
 	link  string
-	rows  []apigen.InboxRow
+	rows  []inboxDrawn
 	more  bool
+}
+
+// inboxDrawn is a row as it is answered, and whether outside words are in
+// what it says.
+type inboxDrawn struct {
+	apigen.InboxRow
+	outside bool
 }
 
 type inboxPart struct {
@@ -111,9 +118,26 @@ func (s *Server) inboxIn(r *http.Request, c *caller, orgName string, a inboxAsk,
 	}
 	part.unread = page.Unread
 	if mayRead {
-		part.yours = len(page.Waiting)
+		part.yours = page.Waiting
 	}
+	calls, err := s.listedCalls(r, c, a, after)
+	if err != nil {
+		return part, err
+	}
+	yourCalls, err := s.yourCalls(r, c)
+	if err != nil {
+		return part, err
+	}
+	part.yours += yourCalls
+	// The reader and each bot still there are of the organization.
+	members := append(page.Members, who)
 	var ids []string
+	for _, g := range calls {
+		ids = append(ids, g.bot.String(), who)
+		if g.rows[0].BotThere {
+			members = append(members, g.bot.String())
+		}
+	}
 	for i := range page.Groups {
 		g := &page.Groups[i]
 		if !mayRead {
@@ -139,24 +163,35 @@ func (s *Server) inboxIn(r *http.Request, c *caller, orgName string, a inboxAsk,
 		return part, err
 	}
 	view := inboxViewing{
-		taskViewing: v, org: c.org.Identifier, orgName: orgName, members: page.Members,
+		taskViewing: v, org: c.org.Identifier, orgName: orgName, members: members,
 	}
 	for _, g := range page.Groups {
 		link := grn.New(c.org.Identifier, "task", g.TaskID).String()
 		if a.link != "" {
 			for _, row := range g.Rows {
 				part.entries = append(part.entries, inboxEntry{
-					place: task.Place{At: row.At, ID: row.ID}, link: link, rows: []apigen.InboxRow{view.row(g, link, row)},
+					place: task.Place{At: row.At, ID: row.ID}, link: link, rows: []inboxDrawn{view.drawn(g, link, row)},
 				})
 			}
 			continue
 		}
 		e := inboxEntry{place: task.Place{At: g.At, ID: g.TaskID}, link: link, more: len(g.Rows) > inboxPerLink}
 		for _, row := range g.Rows[:min(len(g.Rows), inboxPerLink)] {
-			e.rows = append(e.rows, view.row(g, link, row))
+			e.rows = append(e.rows, view.drawn(g, link, row))
 		}
 		part.entries = append(part.entries, e)
 	}
+	if len(calls) == 0 {
+		return part, nil
+	}
+	for _, g := range calls {
+		e, err := view.calls(g)
+		if err != nil {
+			return part, err
+		}
+		part.entries = append(part.entries, e)
+	}
+	slices.SortFunc(part.entries, func(a, b inboxEntry) int { return a.place.Compare(b.place) })
 	return part, nil
 }
 
@@ -184,6 +219,22 @@ func inboxLine(words string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(words), "\n")
 	runes := []rune(strings.TrimSpace(line))
 	return string(runes[:min(len(runes), inboxLineRunes)])
+}
+
+// drawn is row with the mark of what it is read from: its task, its
+// comment, and the question it sent or answers.
+func (v inboxViewing) drawn(g task.InboxGroup, link string, row task.InboxRow) inboxDrawn {
+	out := inboxDrawn{InboxRow: v.row(g, link, row)}
+	if g.Task == nil || g.Task.Unreadable {
+		return out
+	}
+	out.outside = g.Task.Outside || row.Comment != nil && row.Comment.Outside
+	if row.Move != nil && row.Move.Question != "" {
+		out.outside = out.outside || slices.ContainsFunc(g.Task.Questions, func(q task.Asked) bool {
+			return q.ID == row.Move.Question && q.Marked()
+		})
+	}
+	return out
 }
 
 // row is one row of g. Of a task the reader is not in it says what came
@@ -293,19 +344,29 @@ func answerWords(t task.State, id string) string {
 	return ""
 }
 
-// inboxOf puts a page of entries into the answer.
-func inboxOf(out *apigen.Inbox, entries []inboxEntry) {
-	out.Rows = []apigen.InboxRow{}
+// inboxOf puts a page of entries into the answer, for a run the rows that
+// it is given.
+func (s *Server) inboxOf(r *http.Request, out *apigen.Inbox, entries []inboxEntry) error {
+	var rows []inboxDrawn
 	var more []apigen.ResourceLink
 	for _, e := range entries {
-		out.Rows = append(out.Rows, e.rows...)
+		rows = append(rows, e.rows...)
 		if e.more {
 			more = append(more, e.link)
 		}
 	}
+	rows, err := asGiven(s, r, rows, func(d inboxDrawn) bool { return d.outside })
+	if err != nil {
+		return err
+	}
+	out.Rows = make([]apigen.InboxRow, len(rows))
+	for i, d := range rows {
+		out.Rows[i] = d.InboxRow
+	}
 	if more != nil {
 		out.More = &more
 	}
+	return nil
 }
 
 // ListMyInbox implements apigen.ServerInterface.
@@ -376,8 +437,7 @@ func (s *Server) myInbox(r *http.Request, params apigen.ListMyInboxParams) (apig
 		func(a, b inboxEntry) int { return a.place.Compare(b.place) },
 		func(e inboxEntry) listfilter.Cursor { return taskPlaceCursor(e.place) })
 	out.NextPageToken = next
-	inboxOf(&out, listed)
-	return out, nil
+	return out, s.inboxOf(r, &out, listed)
 }
 
 // inboxBotCall is a bot's Inbox in one organization, whose tasks are
@@ -448,8 +508,7 @@ func (s *Server) botInbox(r *http.Request, orgSlug apigen.Org, slug apigen.BotSl
 		next := taskPlaceCursor(entries[ask.size-1].place).Token()
 		out.NextPageToken = &next
 	}
-	inboxOf(&out, entries)
-	return out, nil
+	return out, s.inboxOf(r, &out, entries)
 }
 
 // inboxMarks reads the marks of body.
@@ -482,6 +541,9 @@ func (s *Server) markInbox(w http.ResponseWriter, r *http.Request, of grn.GRN, w
 	m, err := inboxMarks(body, time.Now())
 	if err == nil && of.IsZero() && m.Done != nil && *m.Done {
 		m.Unread, err = s.unreadableTasks(r, who, body.Ids)
+	}
+	if err == nil && m.Done != nil && *m.Done {
+		err = s.callWaits(r, of, who.GRN, body.Ids)
 	}
 	if err == nil {
 		err = s.tasks.Mark(r.Context(), of, who.GRN.String(), body.Ids, m)

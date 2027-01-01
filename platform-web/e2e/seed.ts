@@ -241,6 +241,24 @@ export async function seedExpiredSession(userGrn: string): Promise<string> {
   return token;
 }
 
+/** Moves when the person of a session signed in to `minutes` ago. */
+export async function signedInAgo(
+  sessionToken: string,
+  minutes: number,
+): Promise<void> {
+  const client = new Client({ connectionString: DATABASE_URL });
+  await client.connect();
+  try {
+    await client.query(
+      `UPDATE sessions SET created_at = now() - make_interval(mins => $2)
+       WHERE token_hash = $1`,
+      [hashToken(sessionToken), minutes],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
 /** The GRN of the user who registered as `username`. */
 export async function userGrnNamed(username: string): Promise<string> {
   const client = new Client({ connectionString: DATABASE_URL });

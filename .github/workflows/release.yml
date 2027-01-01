@@ -51,26 +51,22 @@ jobs:
       site-digest: ${{ steps.push.outputs.site-digest }}
       policy-digest: ${{ steps.push.outputs.policy-digest }}
     steps:
-      # A tag releases only a commit the whole set passed on: ci.yml on it
-      # by a push to dev, or by hand (ci.md §What runs before and after a
-      # merge).
-      - name: Check that the whole set passed on this commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # The runs are filtered here: `status=success` on the list left a
-          # passed run out for over an hour.
-          passed="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&per_page=100" \
-            -q '[.workflow_runs[] | select(.status == "completed" and .conclusion == "success") | select(.event == "workflow_dispatch" or (.event == "push" and .head_branch == "dev"))] | length')"
-          if [ "$passed" -eq 0 ]; then
-            echo "::error::ci has no successful run of the whole set on $GITHUB_SHA: wait for dev's run, or run it by hand on this tag, then run this release again"
-            exit 1
-          fi
-
       # The whole history, for the tags `--marks` reads.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+
+      # A tag releases only a commit the whole set passed on: ci.yml on it
+      # in dev's merge queue, by a push to dev no queue read, or by hand
+      # (ci.md §What runs before and after a merge).
+      - name: Check that the whole set passed on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! node tooling/ci/passed.mjs whole "$GITHUB_SHA"; then
+            echo "::error::ci has no successful run of the whole set on $GITHUB_SHA: run it by hand on this tag, then run this release again"
+            exit 1
+          fi
 
       # ADR-0432: a release is `vH.M.L`, `vH.M.L-dev.N` or
       # `vH.M.L-rc.N`, and the image tag is that tag without the `v`

@@ -352,3 +352,10 @@ These tests are part of 3 and 4:
 - An argument is found in a log.
 - A provider needs a change outside its adapter.
 - Asks lapse, since who answers for the bot does not look.
+
+## Errata
+
+- 2027-01-01: decision 7 says a call's request key is "unique for the bot
+  and the connection". It is unique for the bot alone, as garam's
+  contract (`callBotConnectionTool`) has it: the same `requestId` with
+  another connection is 409 `connection.request_reused`.

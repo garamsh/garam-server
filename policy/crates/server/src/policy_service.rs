@@ -60,6 +60,15 @@ pub struct Service<P, E> {
     pub(crate) writes: Arc<Semaphore>,
 }
 
+/// Who acted for the subject of a call, as its record names them.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Acting {
+    /// The bot's GRN.
+    pub(crate) bot: Option<String>,
+    /// The GRNs of who asked it, in order.
+    pub(crate) askers: Vec<String>,
+}
+
 impl<P, E> Service<P, E> {
     /// Trusts `issuer` as the `iss` of a question's actor, the issuer
     /// whose tokens name the bot in `act` (ADR-0366). Without it an
@@ -90,6 +99,19 @@ impl<P, E> Service<P, E> {
         actor: Option<&str>,
         decision: &Decision,
     ) {
+        self.record_denial(
+            principal,
+            (asked.subject.id, asked.action, asked.resource.id),
+            &Acting {
+                bot: actor.map(str::to_owned),
+                askers: Vec::new(),
+            },
+            &Self::deciding_policies(decision),
+        );
+    }
+
+    /// The policies a decision rests on, as its record names them.
+    pub(crate) fn deciding_policies(decision: &Decision) -> Vec<String> {
         let mut policies: Vec<String> = decision
             .reasons
             .iter()
@@ -100,23 +122,18 @@ impl<P, E> Service<P, E> {
             .collect();
         policies.sort();
         policies.dedup();
-        self.record_denial(
-            principal,
-            (asked.subject.id, asked.action, asked.resource.id),
-            actor,
-            &policies,
-        );
+        policies
     }
 
     /// Queues the record of a denial of `action` on `resource` to
-    /// `subject`, and to the bot `actor` acting for it, naming the
+    /// `subject`, and to the bot acting for it, naming the
     /// `policies` that decided it. A write refused for want of a role
     /// is one: no policy decided it, so it names none.
     pub(crate) fn record_denial(
         &self,
         principal: &Principal,
         (subject, action, resource): (&str, &str, &str),
-        actor: Option<&str>,
+        acting: &Acting,
         policies: &[String],
     ) {
         let Some(recorder) = &self.recorder else {
@@ -127,7 +144,8 @@ impl<P, E> Service<P, E> {
             subject,
             action,
             resource,
-            actor,
+            actor: acting.bot.as_deref(),
+            askers: &acting.askers,
             policies,
         });
     }
@@ -156,7 +174,10 @@ impl<P, E> Service<P, E> {
     /// The bot a question's actor names, or none where it names no
     /// actor. An actor is refused unless it is a bot named by its GRN
     /// and, where it names an issuer, that issuer is the one trusted.
-    fn bot<'a>(&self, actor: Option<&'a proto::Actor>) -> Result<Option<&'a str>, ServiceError> {
+    pub(crate) fn bot<'a>(
+        &self,
+        actor: Option<&'a proto::Actor>,
+    ) -> Result<Option<&'a str>, ServiceError> {
         let Some(actor) = actor else {
             return Ok(None);
         };
@@ -199,6 +220,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
             probe: request.probe,
             without_permits: request.without_permits,
             actor: request.actor.as_ref(),
+            asked_before: &request.asked_before,
         };
         let posed = self.pose(&self.entities, principal, question).await?;
         self.answer(&self.policies, principal, posed).await
@@ -211,7 +233,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
     /// `owner` is its organization's own and is the subject's only
     /// where the subject is that organization. A bot the store does not
     /// hold is nobody's, so the question is refused.
-    async fn check_owner(
+    pub(crate) async fn check_owner(
         entities: &impl EntitySource,
         subject: &EntityRef<'_>,
         bot: &str,
@@ -306,7 +328,10 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
                 self.decide_org_owner(entities, outside, &evaluation, org)
                     .await?,
             ),
-            None => Side::Gathered(Box::new(self.gather(entities, outside, &evaluation).await?)),
+            None => {
+                let gathered = self.gather(entities, outside, &evaluation).await?;
+                Side::Gathered(Box::new(self.as_asked_before(gathered, &question)?))
+            }
         };
         let bot_side = match bot {
             Some(bot) => {
@@ -321,7 +346,8 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
                     subject,
                     ..evaluation.clone()
                 };
-                Some(self.gather(entities, outside, &as_bot).await?)
+                let gathered = self.gather(entities, outside, &as_bot).await?;
+                Some(self.as_asked_before(gathered, &question)?)
             }
             None => None,
         };
@@ -334,6 +360,23 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
             owner_side,
             bot_side,
         })
+    }
+
+    /// `gathered` as the operation that asks it asked before, where
+    /// its question says so.
+    fn as_asked_before(
+        &self,
+        gathered: Gathered,
+        question: &Question<'_>,
+    ) -> Result<Gathered, ServiceError> {
+        match question.action {
+            Some(action) if !question.asked_before.is_empty() => {
+                Ok(self
+                    .engine
+                    .asked_before(gathered, &action.name, question.asked_before)?)
+            }
+            _ => Ok(gathered),
+        }
     }
 
     /// Answers one posed question against `policies`.
@@ -624,7 +667,7 @@ fn in_scope<'a>(
 }
 
 /// The bot a question's actor names.
-fn bot_named(id: &str) -> EntityRef<'_> {
+pub(crate) fn bot_named(id: &str) -> EntityRef<'_> {
     EntityRef {
         entity_type: BOT_TYPE,
         id,
@@ -677,6 +720,17 @@ where
             .await
             .map_err(|e| to_status(&e))?;
         Ok(Response::new(applied))
+    }
+
+    async fn record_carried(
+        &self,
+        request: Request<proto::RecordCarriedRequest>,
+    ) -> Result<Response<proto::RecordCarriedResponse>, Status> {
+        let principal = principal_of(&request).map_err(|e| to_status(&e))?;
+        let done = Service::record_carried(self, &principal, request.get_ref())
+            .await
+            .map_err(|e| to_status(&e))?;
+        Ok(Response::new(done))
     }
 
     async fn create_policy(
@@ -855,6 +909,28 @@ where
         Ok(Response::new(done))
     }
 
+    async fn export_policies(
+        &self,
+        request: Request<proto::ExportPoliciesRequest>,
+    ) -> Result<Response<proto::ExportPoliciesResponse>, Status> {
+        let principal = principal_of(&request).map_err(|e| to_status(&e))?;
+        let done = Service::export_policies(self, &principal, request.get_ref())
+            .await
+            .map_err(|e| to_status(&e))?;
+        Ok(Response::new(done))
+    }
+
+    async fn export_audit_records(
+        &self,
+        request: Request<proto::ExportAuditRecordsRequest>,
+    ) -> Result<Response<proto::ExportAuditRecordsResponse>, Status> {
+        let principal = principal_of(&request).map_err(|e| to_status(&e))?;
+        let done = Service::export_audit_records(self, &principal, request.get_ref())
+            .await
+            .map_err(|e| to_status(&e))?;
+        Ok(Response::new(done))
+    }
+
     async fn list_audit_records(
         &self,
         request: Request<proto::ListAuditRecordsRequest>,
@@ -892,6 +968,9 @@ pub(crate) struct Question<'a> {
     pub(crate) without_permits: bool,
     /// The bot acting for the subject, where one does.
     pub(crate) actor: Option<&'a proto::Actor>,
+    /// What the asking operation asked before the actions were divided,
+    /// where it names it; empty where it does not.
+    pub(crate) asked_before: &'a str,
 }
 
 impl<'a> Question<'a> {
@@ -904,6 +983,7 @@ impl<'a> Question<'a> {
             probe: request.probe,
             without_permits: request.without_permits,
             actor: request.actor.as_ref(),
+            asked_before: "",
         }
     }
 
@@ -916,6 +996,7 @@ impl<'a> Question<'a> {
             probe: entry.probe.unwrap_or(request.probe),
             without_permits: entry.without_permits.unwrap_or(request.without_permits),
             actor: entry.actor.as_ref().or(request.actor.as_ref()),
+            asked_before: "",
         }
     }
 

@@ -24,6 +24,7 @@ var tableOwners = map[string]map[string]companyData{
 		"email_org_states":       out(outKey),
 		"email_readers":          in(partOrganization),
 		"email_settings":         in(partOrganization),
+		"email_connects":         out(outRunning),
 	},
 	"app": {
 		"app_keys":                     out(outKey),
@@ -43,6 +44,7 @@ var tableOwners = map[string]map[string]companyData{
 		"audit_account_events":    out(outSignIn),
 		"audit_bot_reach_changes": in(partRecords),
 		"audit_change_events":     in(partRecords),
+		"audit_connection_calls":  in(partRecords),
 		"org_changes":             in(partRecords).leaving(map[string]string{"session_id": "the sign-in the change was made in"}),
 		"audit_connection_events": in(partRecords),
 		"audit_connection_tokens": in(partRecords),
@@ -124,6 +126,8 @@ var tableOwners = map[string]map[string]companyData{
 	},
 	"connection": {
 		"connection_allowed_bots": in(partOrganization),
+		"connection_bots":         in(partOrganization),
+		"connection_calls":        out("the arguments and answers of bots' calls, emptied after 30 days; audit_connection_calls keeps that each was made"),
 		"connection_flows":        out(outToken),
 		"connection_tools":        out("the tools a connected service lists, read again from it"),
 		"connections":             in(partOrganization).leaving(map[string]string{"sealed_client_secret": "a secret", "sealed_access_token": "a secret", "sealed_refresh_token": "a secret", "client_id": "of the credential the connection signs in with"}),
@@ -202,6 +206,9 @@ var tableOwners = map[string]map[string]companyData{
 		"invitation_mail_sends": out(outBook),
 		"mail_suppressions":     out(outBook),
 	},
+	"keptsecret": {
+		"kept_secrets": out(outKey),
+	},
 	"message": {
 		"message_signing_keys": out(outKey),
 		"messages":             out(outChat),
@@ -231,10 +238,19 @@ var tableOwners = map[string]map[string]companyData{
 		"org_mail":            out(outChat),
 		"org_mail_recipients": out(outChat),
 	},
+	"orgexport": {
+		"org_export_object_deletions": out(outBook),
+		"org_export_passed":           out(outExport),
+		"org_export_pieces":           out(outExport),
+		"org_exports":                 out(outExport),
+	},
 	"orgfence": {
 		"org_fences":        out(outRunning),
 		"org_marks":         out(outRunning),
 		"org_policy_writes": out(outRunning),
+	},
+	"orgservice": {
+		"org_services": in(partOrganization),
 	},
 	"photo": {
 		"user_photos": out(outOwn),
@@ -262,10 +278,12 @@ var tableOwners = map[string]map[string]companyData{
 		"store_orders":         out(outShop),
 	},
 	"registration": {
-		"registered_bot_access_traces": in(partRecords),
+		"registered_bot_access_traces": out("what a member's own computer told of its bot"),
 		"registered_bot_credentials":   out("a credential of a bot"),
 		"registered_bot_mail":          out(outChat),
-		"registered_bots":              in(partOrganization),
+		"registered_bots": in(partOrganization).leaving(map[string]string{
+			"trace_full_at": "of what a member's own computer told, which is out",
+		}),
 	},
 	"seal": {
 		"cowork_space_keys": out(outKey),
@@ -320,6 +338,7 @@ var tableOwners = map[string]map[string]companyData{
 // The reasons more than one table is out for.
 const (
 	outChat    = "chats and messages are left out"
+	outExport  = "the file itself, and how it is made"
 	outRunning = "the state of a process or a delivery, not something the company made"
 	outDevice  = "of a person's own devices"
 	outErrand  = "what an errand's bot asked its owner alone, and the run that asked"

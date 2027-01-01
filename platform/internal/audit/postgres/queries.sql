@@ -63,3 +63,63 @@ WHERE org_grn = sqlc.arg('org_grn')
        OR (at, old_id) < (sqlc.narg('after_at')::timestamptz, sqlc.arg('after_id')::bigint))
 ORDER BY at DESC, old_id DESC
 LIMIT sqlc.narg('row_limit');
+
+-- What an organization's own file has of these tables, a page at a time:
+-- each row as the JSON it is there. Programs read these names
+-- (orgexport.FormatVersion).
+
+-- A change is a line of the access log (garam's AccessLogLine), with no
+-- word of the sign-in it was made in. What is of a kind that a company's
+-- data has not is left without its name (ADR-0479 decision 5).
+-- name: ExportChanges :many
+SELECT c.id::text AS key, json_strip_nulls(json_build_object('id', 'change-' || c.id, 'at', c.at,
+    'who', json_build_object('kind', c.actor_kind, 'grn', c.actor_grn, 'name', actor.nickname),
+    'owner', CASE WHEN c.owner_grn IS NOT NULL THEN json_build_object('grn', c.owner_grn, 'name', owner.nickname) END,
+    'askedBy', CASE WHEN c.asked_by IS NOT NULL THEN (SELECT json_agg(json_build_object('grn', a.who, 'name', u.nickname) ORDER BY a.place)
+        FROM unnest(c.asked_by) WITH ORDINALITY AS a (who, place) LEFT JOIN users u ON u.grn = a.who) END,
+    'kind', c.kind, 'event', coalesce(c.operation, c.event),
+    'item', CASE WHEN c.item IS NOT NULL THEN json_build_object('grn', c.item,
+        'name', CASE WHEN c.kind NOT IN ('apps', 'clusters', 'products', 'mail') THEN coalesce(item.nickname, c.item_name) END) END,
+    'member', CASE WHEN c.member_grn IS NOT NULL THEN json_build_object('grn', c.member_grn, 'name', member.nickname) END,
+    'result', 'allowed', 'changed', c.changed,
+    'before', (SELECT json_object_agg(v.key, CASE v.key WHEN 'place' THEN jsonb_build_object('grn', v.value) ELSE v.value END)
+        FROM jsonb_each(c.before) v WHERE v.key <> 'name' OR c.kind NOT IN ('apps', 'clusters', 'products', 'mail')),
+    'after', (SELECT json_object_agg(v.key, CASE v.key WHEN 'place' THEN jsonb_build_object('grn', v.value) ELSE v.value END)
+        FROM jsonb_each(c.after) v WHERE v.key <> 'name' OR c.kind NOT IN ('apps', 'clusters', 'products', 'mail')),
+    'turn', CASE WHEN c.turn_start IS NOT NULL THEN json_build_object('start', c.turn_start, 'outsideContent', coalesce(c.turn_outside, false)) END,
+    'undoneBy', 'change-' || c.undone_by, 'undoable', false)) AS value
+FROM org_changes c
+LEFT JOIN users actor ON actor.grn = c.actor_grn LEFT JOIN users owner ON owner.grn = c.owner_grn
+LEFT JOIN users item ON item.grn = c.item LEFT JOIN users member ON member.grn = c.member_grn
+WHERE c.org_grn = @org_grn AND c.id > coalesce(nullif(@after::text, ''), '0')::bigint
+ORDER BY c.id LIMIT @most;
+
+-- name: ExportConnectionCalls :many
+SELECT t.id::text AS key, json_strip_nulls(json_build_object('id', t.id, 'at', t.at, 'connection', t.connection, 'bot', t.bot_grn,
+    'cluster', t.instance_grn, 'sandboxNamespace', t.sandbox_namespace, 'sandboxName', t.sandbox_name,
+    'sandboxUid', t.sandbox_uid, 'outcome', t.outcome)) AS value
+FROM audit_connection_tokens t
+WHERE t.org_grn = @org_grn AND t.id > coalesce(nullif(@after::text, ''), '0')::bigint
+ORDER BY t.id LIMIT @most;
+
+-- What a bot called of a connection, with no argument and no answer.
+-- name: ExportBotConnectionCalls :many
+SELECT t.call_id::text AS key, json_strip_nulls(json_build_object('id', t.call_id, 'at', t.at, 'changedAt', t.changed_at, 'bot', t.bot_grn,
+    'connection', t.connection, 'tool', t.tool, 'reads', t.reads,
+    'askedBy', (SELECT json_agg(json_build_object('grn', a.who, 'name', u.nickname) ORDER BY a.place)
+        FROM unnest(t.askers) WITH ORDINALITY AS a (who, place) LEFT JOIN users u ON u.grn = a.who),
+    'allowedBy', CASE WHEN t.allowed_by IS NOT NULL THEN json_build_object('grn', t.allowed_by, 'name', allower.nickname) END,
+    'outcome', t.outcome, 'reason', t.reason)) AS value
+FROM audit_connection_calls t
+LEFT JOIN users allower ON allower.grn = t.allowed_by
+WHERE t.org_grn = @org_grn
+    AND t.call_id > coalesce(nullif(@after::text, ''), '00000000-0000-0000-0000-000000000000')::uuid
+ORDER BY t.call_id LIMIT @most;
+
+-- name: ExportCredentials :many
+SELECT e.id::text AS key, json_strip_nulls(json_build_object('id', e.id, 'at', e.recorded_at, 'subject', e.subject_grn, 'owner', e.owner_grn,
+    'credential', e.credential, 'action', e.action, 'outcome', e.outcome, 'replay', e.replay, 'reason', e.reason, 'serial', e.serial,
+    'notBefore', e.not_before, 'notAfter', e.not_after, 'audience', e.audience)) AS value
+FROM audit_credential_events e
+WHERE e.org_grn = @org_grn AND e.id > coalesce(nullif(@after::text, ''), '0')::bigint
+ORDER BY e.id LIMIT @most;

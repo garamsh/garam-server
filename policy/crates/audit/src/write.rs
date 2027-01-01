@@ -13,6 +13,8 @@ pub struct Origin {
     pub subject: Option<String>,
     /// The bot's GRN, where one made the write for the subject.
     pub actor: Option<String>,
+    /// The GRNs of who asked the bot, 20 at the most.
+    pub askers: Vec<String>,
     /// The number of the change the platform records itself, where the
     /// write is part of one. The access log leaves such a write out.
     pub part_of_change: Option<i64>,
@@ -114,9 +116,9 @@ pub async fn record_write(
         "INSERT INTO audit_records
              (org_grn, kind, service, subject, action, resource, outcome,
               policy_ids, version_from, version_to, name_from, name_to,
-              actor, part_of_change)
+              actor, askers, part_of_change)
          VALUES ($1, 'write', $2, $3, $4, $5, $6, ARRAY[$5], $7, $8, $9, $10,
-                 $11, $12)",
+                 $11, $12, $13)",
     )
     .bind(write.org)
     .bind(&origin.service)
@@ -129,6 +131,7 @@ pub async fn record_write(
     .bind(write.renamed.map(|(from, _)| from))
     .bind(write.renamed.map(|(_, to)| to))
     .bind(origin.actor.as_deref())
+    .bind(&origin.askers)
     .bind(origin.part_of_change)
     .execute(&mut **transaction)
     .await

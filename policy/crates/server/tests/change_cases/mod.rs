@@ -13,27 +13,37 @@ const LEE_READS_POLICIES: &str = r#"permit (
 );"#;
 
 impl Platform {
-    async fn rename(
+    pub(super) async fn rename(
         &mut self,
         writer: Option<Named>,
         slug: &str,
         name: &str,
     ) -> Result<(), Status> {
         let request = self.request(pb::RenamePolicyRequest {
+            actor: self.bot(),
+            askers: self.askers(),
             writer: writer.and_then(subject),
             org: ACME.to_owned(),
             policy: policy_of(slug),
             name: name.to_owned(),
+            needs_carried: self.needs,
         });
         self.grpc.rename_policy(request).await?;
         Ok(())
     }
 
-    async fn deactivate(&mut self, writer: Option<Named>, slug: &str) -> Result<(), Status> {
+    pub(super) async fn deactivate(
+        &mut self,
+        writer: Option<Named>,
+        slug: &str,
+    ) -> Result<(), Status> {
         let request = self.request(pb::DeactivatePolicyRequest {
+            actor: self.bot(),
+            askers: self.askers(),
             writer: writer.and_then(subject),
             org: ACME.to_owned(),
             policy: policy_of(slug),
+            needs_carried: self.needs,
         });
         self.grpc.deactivate_policy(request).await?;
         Ok(())
@@ -41,6 +51,8 @@ impl Platform {
 
     async fn writes_of(&mut self, slug: &str) -> Vec<pb::AuditRecord> {
         let request = self.request(pb::ListAuditRecordsRequest {
+            actor: self.bot(),
+            askers: self.askers(),
             writer: subject(OWEN),
             org: ACME.to_owned(),
             page_size: 0,
@@ -219,16 +231,22 @@ async fn a_change_reaches_no_policy_of_another_organization(pool: PgPool) {
         (GLOBEX, Code::PermissionDenied),
     ] {
         let request = service.request(pb::RenamePolicyRequest {
+            actor: service.bot(),
+            askers: service.askers(),
             writer: subject(OWEN),
             org: org.to_owned(),
             policy: theirs.to_owned(),
             name: "other".to_owned(),
+            needs_carried: 0,
         });
         refused(service.grpc.rename_policy(request).await, code);
         let request = service.request(pb::DeactivatePolicyRequest {
+            actor: service.bot(),
+            askers: service.askers(),
             writer: subject(OWEN),
             org: org.to_owned(),
             policy: theirs.to_owned(),
+            needs_carried: 0,
         });
         refused(service.grpc.deactivate_policy(request).await, code);
     }
@@ -283,6 +301,8 @@ async fn the_records_of_one_policy_are_of_one_organization_and_name_their_actor(
     );
 
     let request = service.request(pb::ListAuditRecordsRequest {
+        actor: service.bot(),
+        askers: service.askers(),
         writer: subject(GIL),
         org: GLOBEX.to_owned(),
         page_size: 0,
@@ -309,6 +329,8 @@ async fn a_list_carries_bodies_where_asked_and_none_of_a_documents_policy(pool: 
         .unwrap();
 
     let request = service.request(pb::ListPoliciesRequest {
+        actor: service.bot(),
+        askers: service.askers(),
         writer: subject(OWEN),
         org: ACME.to_owned(),
         bodies: false,

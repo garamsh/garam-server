@@ -26,6 +26,9 @@ import (
 // Keys runs a transaction with the keys tasks are sealed under.
 type Keys interface {
 	WithPages(ctx context.Context, what string, fn func(t pgx.Tx, keys seal.PageKeys) error) error
+	// SnapshotPages is WithPages in a transaction that only reads, all
+	// of it at one instant.
+	SnapshotPages(ctx context.Context, what string, fn func(t pgx.Tx, keys seal.PageKeys) error) error
 }
 
 // Store implements task.Repository.
@@ -150,7 +153,7 @@ func (o ofOrg) parts(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]*taskP
 // not in the task is refused before any word of it is opened.
 func (t onTask) assemble(ctx context.Context, row db.LockTaskRow, parts *taskParts, who string) (task.State, error) {
 	out := task.State{Record: task.Record{
-		Org: t.key.org, ID: t.key.task.String(), Version: row.Version, MadeAt: row.MadeAt.Time, MovedAt: row.MovedAt.Time,
+		Org: t.key.org, ID: t.key.task.String(), Version: row.Version, MadeAt: row.MadeAt.Time, MovedAt: row.MovedAt.Time, Outside: row.Outside,
 	}}
 	if row.DoneAt.Valid {
 		out.DoneAt = &row.DoneAt.Time
@@ -286,7 +289,7 @@ func (t onTask) questions(ctx context.Context, rows []db.ListQuestionsRow) ([]ta
 		if err := t.key.open(ctx, task.ColumnQuestion, r.ID.Bytes, r.KeyVersion, r.Said, &said); err != nil {
 			return nil, err
 		}
-		a := task.Asked{ID: uuid.UUID(r.ID.Bytes).String(), By: r.ByGrn, At: r.At.Time, Question: rules.Question{Text: said.Text}}
+		a := task.Asked{ID: uuid.UUID(r.ID.Bytes).String(), By: r.ByGrn, At: r.At.Time, Question: rules.Question{Text: said.Text}, Outside: r.Outside}
 		for _, b := range said.Buttons {
 			a.Question.Buttons = append(a.Question.Buttons, rules.Button(b))
 		}
@@ -298,7 +301,7 @@ func (t onTask) questions(ctx context.Context, rows []db.ListQuestionsRow) ([]ta
 			if err := t.key.open(ctx, task.ColumnAnswer, r.ID.Bytes, r.AnswerKeyVersion.Int32, r.AnswerSaid, &answer); err != nil {
 				return nil, err
 			}
-			a.Answer = &task.Answered{Button: answer.Button, Words: answer.Words, By: r.AnswerBy.String, At: r.AnswerAt.Time}
+			a.Answer = &task.Answered{Button: answer.Button, Words: answer.Words, By: r.AnswerBy.String, At: r.AnswerAt.Time, Outside: r.AnswerOutside}
 		}
 		out = append(out, a)
 	}
@@ -809,7 +812,8 @@ func (s *Store) Moves(ctx context.Context, org grn.GRN, viewer, id, after string
 	}
 	var out []task.Moved
 	err := s.on(ctx, org, id, "read a task's moves", func(t onTask) error {
-		if _, err := t.in(ctx, viewer, false); err != nil {
+		cur, err := t.in(ctx, viewer, false)
+		if err != nil {
 			return err
 		}
 		if from.Valid {
@@ -821,8 +825,10 @@ func (s *Store) Moves(ctx context.Context, org grn.GRN, viewer, id, after string
 				return listfilter.ErrToken
 			}
 		}
-		var err error
 		out, err = t.moves(ctx, from, int32(max))
+		for i := range out {
+			out[i].Outside = cur.Outside
+		}
 		return err
 	})
 	return out, err

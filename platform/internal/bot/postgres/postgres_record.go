@@ -82,6 +82,25 @@ func (s *ExecutionStore) ListByOrg(ctx context.Context, orgGRN grn.GRN, f listfi
 	return bots, nil
 }
 
+// ListOwn implements bot.Store.
+func (s *ExecutionStore) ListOwn(ctx context.Context, orgGRN grn.GRN, only string, f listfilter.Filter) ([]bot.Own, error) {
+	rows, err := s.q.ListOwnBots(ctx, db.ListOwnBotsParams{
+		OrgGrn: orgGRN.String(), AfterGrn: f.After.ID, Only: pgtype.Text{String: only, Valid: only != ""}, RowLimit: limit(f.Limit),
+	})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list the bots of an organization's own", nil, nil)
+	}
+	out := make([]bot.Own, len(rows))
+	for i, row := range rows {
+		g, err := grn.Parse(row.Grn)
+		if err != nil {
+			return nil, errorx.Wrap(err, "parse the GRN of a bot", errorx.KindInternal)
+		}
+		out[i] = bot.Own{GRN: g, ProvisioningState: bot.ProvisioningState(row.ProvisioningState), RuntimeState: bot.RuntimeState(row.RuntimeState)}
+	}
+	return out, nil
+}
+
 // ReportProvisioningState records what the operator assigned at epoch
 // reports about the bot's pod.
 func (s *ExecutionStore) ReportProvisioningState(ctx context.Context, botGRN grn.GRN, epoch int, state bot.ProvisioningState) (*bot.Bot, error) {

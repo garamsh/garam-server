@@ -49,6 +49,7 @@ fn store(pool: PgPool) -> PolicyStore {
         service: "platform".into(),
         subject: Some("grn:acme/iam/user/kim".into()),
         actor: None,
+        askers: Vec::new(),
         part_of_change: None,
     })
 }
@@ -142,10 +143,10 @@ async fn every_write_of_a_policy_leaves_its_record_and_a_read_leaves_none(pool: 
     assert_eq!(
         written(&pool).await,
         [
-            entry("created", "iam:policy.attach", None, Some(1)),
-            entry("version-added", "iam:policy.attach", None, Some(2)),
-            entry("rolled-back", "iam:policy.attach", Some(1), Some(2)),
-            entry("activated", "iam:policy.attach", None, Some(2)),
+            entry("created", "iam:policy.link", None, Some(1)),
+            entry("version-added", "iam:policy.link", None, Some(2)),
+            entry("rolled-back", "iam:policy.link", Some(1), Some(2)),
+            entry("activated", "iam:policy.link", None, Some(2)),
             entry("removed", "iam:policy.detach", None, None),
         ]
     );
@@ -196,7 +197,7 @@ async fn a_refused_write_leaves_no_record(pool: PgPool) {
 
     assert_eq!(
         written(&pool).await,
-        [entry("created", "iam:policy.attach", None, Some(1))]
+        [entry("created", "iam:policy.link", None, Some(1))]
     );
 }
 

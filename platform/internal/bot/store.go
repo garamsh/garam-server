@@ -8,6 +8,14 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
+// Own is a bot of an organization's own. One declared on a cluster has
+// neither state: its place reports its availability.
+type Own struct {
+	GRN               grn.GRN
+	ProvisioningState ProvisioningState
+	RuntimeState      RuntimeState
+}
+
 // Store persists Bots and the operator each one is assigned to, and
 // reads the definitions an organization wrote of the bots it should
 // have, which garam no longer accepts (ADR-0090). A
@@ -23,6 +31,10 @@ type Store interface {
 	Get(ctx context.Context, g grn.GRN) (*Bot, error)
 	// ListByOrg returns the organization's bots, ordered by GRN.
 	ListByOrg(ctx context.Context, orgGRN grn.GRN, f listfilter.Filter) ([]*Bot, error)
+	// ListOwn returns the bots that are the organization's own, ordered by
+	// GRN: those ListByOrg does and those declared on its clusters. With
+	// only, it returns that one alone, where it is one of them.
+	ListOwn(ctx context.Context, orgGRN grn.GRN, only string, f listfilter.Filter) ([]Own, error)
 	// ListEvents returns the bot's latest changes of state, newest
 	// first, at most limit of them.
 	ListEvents(ctx context.Context, g grn.GRN, f listfilter.Filter) ([]Event, error)

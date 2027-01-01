@@ -266,12 +266,14 @@ public on 2026-10-18: attempt 2 of run 39084547402 started its jobs
 on hosted runners.
 
 - `.github/workflows/ci.yml` triggers on `pull_request` into `main` or
-  `dev`, on a push to `dev` that changes more than `docs/`, and by hand;
+  `dev`, on `merge_group`, the run of `dev`'s merge queue, on a push to
+  `dev` that changes more than `docs/`, and by hand;
   `.github/workflows/cache.yml` on that push alone, and it checks
   nothing; `.github/workflows/docs.yml` on a push to `dev` that changes
   `docs/`; `.github/workflows/release.yml` triggers on a `v*` tag
-  (ADR-0039), and publishes no image unless `ci.yml` has passed the
-  tagged commit in a push to `dev` or a run by hand. No workflow
+  (ADR-0039), and publishes no image unless `ci.yml` ran every module on
+  the tagged commit and passed it, in `dev`'s merge queue, in a push to
+  `dev` or by hand (`tooling/ci/passed.mjs`). No workflow
   publishes the test image; since 2026-12-09 no registry holds it, and
   the Make targets that pushed and pinned it are retired (ADR-0093
   §Errata). `dev` is the default branch, and every pull request but the
@@ -280,9 +282,9 @@ on hosted runners.
   pull request into either starts it (#1657). It named `main` alone from
   #1059 until then, on the owner's decision that verification ran on the
   promotion.
-- **A pull request runs every fast gate and the suites it reaches, and
-  one check reports them (#1661).** `ci.yml`'s `changes` job runs
-  `make affected` against the pull request's base, which prints each
+- **A pull request runs every fast gate, the merge queue runs the whole
+  set, and one check reports either (#1661).** `ci.yml`'s `changes` job
+  runs `make affected` against the pull request's base, which prints each
   module it selects with its reason (`tooling/ci/affected.sh`, over the
   table `tooling/ci/modules`). A change outside `docs/` runs every
   module's gate. It selects a module's suites where a file of the module
@@ -317,30 +319,23 @@ on hosted runners.
   are set by the plan's 20 hosted runners at once, which every
   repository of the account shares. `ci-ok` needs all of them and fails
   when one failed, was cancelled, or was skipped while something was
-  selected for it. The slow suites wait for `dev`: the platform's
-  `integration` and `policy-service` and every suite on this
-  repository's images (`AFFECTED_DEFER` in `ci.yml`, and the
-  `backend-up` stack). The browser suites do not wait where a screen
-  changed: a file of `platform-web` or `site-web` other than a unit test
-  or a Markdown file, or `pnpm-lock.yaml`
-  ([ADR-0469](./adr/0469-a-change-to-a-screen-runs-the-browser-suites-before-the-merge.md)).
-  A pull request runs every slow suite it reaches when it
-  carries the `full-ci` label or changes a path `affected.sh` names as
-  sensitive: logins, permissions, secrets, data removed or moved, shapes
-  hard to take back, isolation, and the pipeline itself. A draft runs
+  selected for it. On a pull request every suite and every image waits
+  for the merge queue (`AFFECTED_DEFER` in `ci.yml`), whatever the
+  change touches, and runs there only with the `full-ci` label, those
+  the change reaches. The queue's run selects every module for a change
+  outside `docs/` (`AFFECTED_QUEUE`), on the squashed commit `dev` then
+  moves to, so the push that follows looks that pass up and runs nothing
+  (`tooling/ci/passed.mjs`). A draft runs
   none of these jobs, `ci-ok` included, and marking it ready for review
   runs the checks on the same head. The gate's name is an expression
   over the event, which a skipped job leaves unevaluated, so no `ci-ok`
   check is on a head before a run has read it. A promotion into `main`
-  runs every module, and so do a push to `dev` and a run by hand, so
-  what a pull request skipped runs once after it lands. Merges that land
-  during that run share the next one. A push to `dev` that changes
-  `docs/` alone runs the gates that read what it changed (`docs.yml`),
-  each push its own. Neither `main` nor `dev` has branch protection or a
-  ruleset, measured on 2026-10-28, so no required check names a job;
-  requiring `ci-ok` is the owner's setting. The split between the two
-  runs is
-  [ADR-0448](./adr/0448-a-pull-request-runs-the-fast-checks-and-the-run-on-dev-takes-the-whole-set.md).
+  runs every module, and so do a run by hand and a push to `dev` that no
+  queue read. A push to `dev` that changes `docs/` alone runs the gates
+  that read what it changed (`docs.yml`) where no queue did. The queue
+  is a ruleset on `dev`, the owner's setting, that requires `ci-ok`. The
+  split between the runs is
+  [ADR-0488](./adr/0488-the-merge-queue-runs-the-whole-set-once-on-the-commit-that-lands.md).
 - **A superseded run is cancelled; a release run is not.** `ci.yml`
   declares a concurrency group keyed on
   `github.workflow` and the pull request's number, with
@@ -357,29 +352,39 @@ on hosted runners.
   guard is that `grep -n '^concurrency:' .github/workflows/*.yml` names
   two files, `ci.yml` and `cache.yml`, whose group never cancels a run
   in progress, and not `release.yml` (#899).
-- **Every image a release publishes is built on a pull request.**
-  `ci.yml`'s `image` jobs build each from what `release.yml` says it is
-  built from, and check it, unless `docs/` alone changed, which no
-  image is built from. The web one is the
-  image a release used to be able to fail on irreversibly: the server
+- **Every image a release publishes is built before a change lands.**
+  `ci.yml`'s `image` jobs build each in the merge queue from what
+  `release.yml` says it is built from, and check it, unless `docs/`
+  alone changed, which no image is built from. The web one is the image
+  a release used to be able to fail on irreversibly: the server
   image was pushed before the web image was built, and immutability
   makes the repair the next version (ADR-0039 §Consequences).
   `release.yml` builds all six and pushes none until all are built
   (#945), so what a build failure there now costs is the run. Until
   #850 no image was built by any check.
-- **A pull request's image builds take their layers from the GitHub
-  Actions cache and their bases from `mirror.gcr.io`.**
+- **The checks' image builds take their layers from a cache `dev`
+  writes and their bases from `mirror.gcr.io`.**
   The `image` jobs' `make image-check` runs with
-  `IMAGE_BUILD_CACHE=gha`, on the runner's Docker
+  `IMAGE_BUILD_CACHE=read`, on the runner's Docker
   switched to the containerd image store by
-  `tooling/enable-containerd-image-store.sh`, and read the layers the
-  same jobs write on a push to `dev`, with `gha-write` (#1519). GitHub
-  restores a cache only from the run's own ref and its base or default
-  branch, so the runs on `dev` are the writers: a cache a pull request
-  writes serves no other, and each such write took the others' room in
-  the repository's 10 GB (garam-server#106). `cache.yml` writes the Go,
-  Cargo and pnpm caches the jobs restore. `release.yml`'s tag run reads
-  no cache (#1622). The server
+  `tooling/enable-containerd-image-store.sh`, and read the layers
+  `cache.yml` writes on a push to `dev`, with `write` (#1519). The
+  server, policy and test images' are in
+  `ghcr.io/garamsh/garam-server/layer-cache`, one tag each, and the
+  manifests a write leaves untagged are deleted after it
+  (`tooling/ci/layer-cache-prune.sh`). The `images` job of `cache.yml`
+  is the one granted `packages: write`, so no pull request changes what
+  every run reads. The console and site images' stay in the GitHub
+  Actions cache: a Next.js build puts keys it makes in its layers, and a
+  package's layers are read by whoever reads the package. GitHub
+  restores that cache only from the run's own ref and its base or
+  default branch, so the runs on `dev` are its writers too, and each
+  write elsewhere took the others' room in the repository's 10 GB
+  (garam-server#106).
+  `cache.yml` writes the Go, Cargo and pnpm caches the jobs restore as
+  well, and leaves the newest of each, the one a restore takes
+  (`tooling/ci/cache-prune.sh`). `release.yml`'s tag
+  run reads no cache (#1622). The server
   image's `go mod download` is tried three times, 10 and 20 seconds
   apart, so a transient proxy error costs a retry rather than the run
   (#1622).
@@ -446,14 +451,11 @@ on hosted runners.
   trigger ran on `ci.yml` until #811. Both triggers read the merge
   result, so what that one alone covered is a `main` that moved between
   the pull request's run and the merge.
-- **The run on `dev` reads that gap; before the merge, the role that
-  merges does.** An ordinary pull request merges with no conflict and
-  green checks, and `dev`'s run reads it with what moved since. A change
-  that passes every check before it merges is brought up to date first;
-  that obligation is stated once, in `AGENTS.md` §Roles. The mechanical
-  replacement is a required status check with *branches must be up to
-  date*, which is a repository setting and so the account owner's, and
-  would hold ordinary changes to it too.
+- **The merge queue reads that gap.** It runs the whole set on each
+  change squashed onto `dev` and everything queued before it, and moves
+  `dev` to that commit alone, so a pull request need not be brought up
+  to date. A promotion is, by the role that merges it (`AGENTS.md`
+  §Roles).
 - **Mutation testing runs in no workflow, and that is the decision
   rather than an omission.** `make -C platform mutation` rewrites one
   operator at a time under `platform/internal/` and reports the mutants
@@ -3204,7 +3206,8 @@ ADRs:
 - [0408](./adr/0408-a-pod-goes-on-serving-while-what-sends-to-it-drops-it-and-a-policy-client-resolves-again-within-seconds.md)
   — every workload sleeps 15 s in preStop and the policy client resolves
   the policy Service again within 5 s, so a rollout fails no request in
-  the test's rollout; accepted, built in the chart and the platform
+  the test's rollout; accepted, built in the chart and the platform;
+  superseded in part by ADR-0489
 - [0409](./adr/0409-a-contact-is-matched-and-placed-by-the-teams-its-caller-may-read-and-a-bot-it-may-not-write-to-is-not-found.md)
   — a contact is matched, ordered and given its `match` by the teams the
   caller may read alone, a team under one the caller may not read is at
@@ -3365,8 +3368,8 @@ ADRs:
 - [0448](./adr/0448-a-pull-request-runs-the-fast-checks-and-the-run-on-dev-takes-the-whole-set.md)
   — a pull request waits for the fast checks over what it reaches and
   `dev` runs the whole set; sensitive changes run it before the merge,
-  and a release needs a commit it passed on; accepted, amended by 0459
-  and 0469
+  and a release needs a commit it passed on; amended by 0459 and 0469;
+  superseded by 0488
 - [0454](./adr/0454-the-landing-shows-the-desktops-work-in-steps-and-says-where-everything-is-kept.md)
   — the landing is the sentence and Download, the desktop's work in four
   steps drawn in HTML over the browser's own scroll, where everything is
@@ -3374,7 +3377,7 @@ ADRs:
 - [0459](./adr/0459-every-fast-gate-runs-on-every-pull-request-and-a-change-selects-suites-by-its-paths.md)
   — every module's fast gate runs on every pull request and the module
   graph is gone; a change selects suites by its paths; amends 0448;
-  accepted
+  accepted; which slow checks wait is 0488's
 - [0452](./adr/0452-the-phone-app-signs-a-person-in-from-its-own-screens.md)
   — the phone app signs a person in from its own screens at
   `POST /v1/auth/app/session`, only for a client registered `inApp`,
@@ -3443,7 +3446,7 @@ ADRs:
   and no browser becomes a device; supersedes 0460; accepted, built
 - [0469](./adr/0469-a-change-to-a-screen-runs-the-browser-suites-before-the-merge.md)
   — a change to a screen of the console or the site runs the browser
-  suites before the merge; amends 0448; accepted, built
+  suites before the merge; amends 0448; superseded by 0488
 - [0470](./adr/0470-a-task-keeps-a-row-for-each-change-that-says-who-made-it-when-and-to-which-parts-and-no-word-of-it.md)
   — `task_changes`: a row for each write that raises a task's version,
   with who, when and which parts and no word of it; it goes with the
@@ -3490,7 +3493,8 @@ ADRs:
   bot, handed out by `pollBotChat`; limits counted in the database,
   switches and stops; automations and waits of a cluster's bot; amends
   0360, 0467 and 0473; amended by 0477 and 0478; accepted, the runs
-  of a chat turn and of an owner's own built
+  of a chat turn and of an owner's own and the mark of outside words
+  built
 - [0476](./adr/0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md)
   — garam's side of garam ADR-0482: an organization's domain is proved
   by a random value of garam's in its DNS, a row for each connecting,
@@ -3547,6 +3551,15 @@ ADRs:
   the members page offers none; `…/agents/new` opens its Bot side where
   a cluster hosts bots; supersedes 0357 in part; amends 0354 and 0359;
   accepted
+- [0488](./adr/0488-the-merge-queue-runs-the-whole-set-once-on-the-commit-that-lands.md)
+  — a pull request runs every fast gate and nothing slower, `dev`'s
+  merge queue runs the whole set on the commit that lands, and the push
+  after it runs nothing again; supersedes 0448 and 0469; accepted, built
+- [0489](./adr/0489-the-api-pod-is-given-150-seconds-after-its-prestop-for-the-calls-of-connected-services-under-way.md)
+  — `serve api` waits 125 s at most for the calls of connected services
+  under way as it stops, and not at all where there are none; the api
+  pod's grace period is its preStop and 150 s; supersedes in part 0408;
+  accepted, built
 - [0490](./adr/0490-each-serve-api-takes-four-emails-at-once-of-which-one-organizations-are-two-at-most.md)
   — a `serve api` takes four emails at once, one organization's two at
   most, so that a sender's slow name servers hold up no one else; amends

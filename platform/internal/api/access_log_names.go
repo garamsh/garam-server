@@ -26,6 +26,8 @@ const (
 	accessConnection = "connection"
 	accessMail       = "mail"
 	accessReference  = "reference"
+	// A service an organization turns on, named as the contract names it.
+	accessService = "service"
 )
 
 // accessThing is what the reader may be told of a thing.
@@ -320,6 +322,16 @@ func (n *accessNames) source(serviceType string) accessSource {
 			}
 			for _, c := range records {
 				out[grn.New(id, accessConnection, c.Name)] = c.Name
+			}
+			return out, nil
+		}}
+	case accessService:
+		// A service is there in every organization, and its name is the
+		// contract's.
+		return accessSource{action: org.ActionOrgRead, all: func(_ context.Context, asked []grn.GRN) (map[grn.GRN]string, error) {
+			out := make(map[grn.GRN]string, len(asked))
+			for _, g := range asked {
+				out[g] = g.Identifier
 			}
 			return out, nil
 		}}

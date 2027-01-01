@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
@@ -237,7 +239,7 @@ func (s *Server) givable(ctx context.Context, orgGRN, giver grn.GRN, rights []se
 				return nil, err
 			}
 			if len(grants) > 0 {
-				ask(i, org.ActionPolicyAttach, orgGRN)
+				ask(i, org.ActionGroupGrant, orgGRN)
 			}
 		case seat.RightProject:
 			project, err := grn.Parse(right.Resource)
@@ -246,12 +248,12 @@ func (s *Server) givable(ctx context.Context, orgGRN, giver grn.GRN, rights []se
 			}
 			ask(i, org.ActionProjectMemberAdd, project)
 		case seat.RightRole:
-			ask(i, org.ActionPolicyAttach, orgGRN)
+			ask(i, org.ActionPolicyLink, orgGRN)
 			ask(i, roleHeldBy[org.Role(right.Role)], orgGRN)
 		case seat.RightPage:
 			ask(i, org.ActionDocumentManage, docOf(orgGRN, right.Resource))
 		case seat.RightAppConnection:
-			ask(i, org.ActionOrgUpdate, orgGRN)
+			ask(i, org.ActionConnectionManage, orgGRN)
 		case seat.RightPolicy:
 			out[i] = false
 		}
@@ -407,6 +409,11 @@ func (s *Server) tellRole(ctx context.Context, role seat.Role) error {
 	})
 	if err == nil || errorx.IsKind(err, errorx.KindAlreadyExists) {
 		err = s.policyRelay.Activate(ctx, write)
+	}
+	if errors.Is(err, orgfence.ErrBusy) {
+		// Who confirmed it is being changed, and whether they may still give
+		// it is asked later.
+		return err
 	}
 	given := err == nil
 	switch errorx.KindOf(err) {

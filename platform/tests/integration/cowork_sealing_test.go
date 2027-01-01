@@ -94,6 +94,8 @@ type sealedWorld struct {
 	keeper grn.GRN
 	// mailed is a bot that holds mail.
 	mailed grn.GRN
+	// word begins everything it says.
+	word string
 }
 
 // asksOnAnErrand has a personal bot of Bob's ask him something on the
@@ -113,14 +115,20 @@ func (w sealedWorld) asksOnAnErrand(page string) {
 	_, err = run.take(*run.task(page).Errand, session, runKey("a"))
 	require.NoError(w.t, err)
 	word := run.word(*run.task(page).Errand, 1, session, runKey("a"))
-	require.NoError(w.t, run.asks(word, page, document.ErrandQuestion{Kind: document.ErrandAsksQuestion, Asks: cowork.Question{Text: secret + " asked"}}))
-	require.NoError(w.t, run.answer(page, document.ErrandAnswer{Words: secret + " answered"}))
+	require.NoError(w.t, run.asks(word, page, document.ErrandQuestion{Kind: document.ErrandAsksQuestion, Asks: cowork.Question{Text: w.word + " asked"}}))
+	require.NoError(w.t, run.answer(page, document.ErrandAnswer{Words: w.word + " answered"}))
 }
 
 func newSealedWorld(t *testing.T, name string) sealedWorld {
+	return sealedWorldSaying(t, pool(t), name, secret)
+}
+
+// sealedWorldSaying is newSealedWorld beside what p holds already, whose
+// every word begins with secret.
+func sealedWorldSaying(t *testing.T, p *pgxpool.Pool, name, secret string) sealedWorld {
 	t.Helper()
 	ctx := context.Background()
-	w := sealedWorld{registrationWorld: newRegistrationWorld(t, name), t: t}
+	w := sealedWorld{registrationWorld: registrationWorldIn(t, p, name), t: t, word: secret}
 	engine := yjsEngine(t)
 	w.files = filesIn(memory.New())
 	w.store = documentpg.New(w.pool, engine, spaceKeys(t)).WithFiles(w.files)
@@ -812,11 +820,11 @@ func TestCoworkSealing_AWakeWaitsForItsKeyAndABrokenOneIsDropped(t *testing.T) {
 	require.Equal(t, 2, countRows(t, w.pool, `SELECT count(*) FROM cowork_wakes`), "the two attendees'")
 	root := &watchedRoot{Root: fileRoot(t)}
 	root.down.Store(true)
-	due, err := documentpg.New(w.pool, yjsEngine(t), seal.NewKeyring(root)).TakeWakes(ctx, 10)
+	due, err := documentpg.New(w.pool, yjsEngine(t), seal.NewKeyring(root)).TakeWakes(ctx, 10, everyWake)
 	require.NoError(t, err)
 	assert.Empty(t, due)
 	require.Equal(t, 2, countRows(t, w.pool, `SELECT count(*) FROM cowork_wakes`), "the wakes wait")
-	due, err = w.store.TakeWakes(ctx, 10)
+	due, err = w.store.TakeWakes(ctx, 10, everyWake)
 	require.NoError(t, err)
 	require.Len(t, due, 2)
 	assert.Contains(t, due[0].Who+due[1].Who, secret)
@@ -827,7 +835,7 @@ func TestCoworkSealing_AWakeWaitsForItsKeyAndABrokenOneIsDropped(t *testing.T) {
 	require.NoError(t, err)
 	execSQL(t, w.pool, `UPDATE cowork_wakes SET at = now() - interval '1 second', who_sealed = substr(who_sealed, 2)`)
 	require.Equal(t, 2, countRows(t, w.pool, `SELECT count(*) FROM cowork_wakes`))
-	due, err = w.store.TakeWakes(ctx, 10)
+	due, err = w.store.TakeWakes(ctx, 10, everyWake)
 	require.NoError(t, err)
 	assert.Empty(t, due)
 	assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM cowork_wakes`), "one that never opens holds back no other")
@@ -864,13 +872,13 @@ func TestCoworkSealing_AWakeWhoseKeyDoesNotOpenStaysAndHoldsBackNoOther(t *testi
 	slog.SetDefault(slog.New(slog.NewJSONHandler(&log, nil)))
 	t.Cleanup(func() { slog.SetDefault(was) })
 	for range 3 {
-		due, err := store.TakeWakes(ctx, 1)
+		due, err := store.TakeWakes(ctx, 1, everyWake)
 		require.NoError(t, err)
 		require.Len(t, due, 1, "the ones whose key opens come through")
 		assert.Equal(t, page.ID, due[0].Node)
 		require.Equal(t, 2, held(), "and those whose key does not stay")
 	}
-	due, err := store.TakeWakes(ctx, 1)
+	due, err := store.TakeWakes(ctx, 1, everyWake)
 	require.NoError(t, err)
 	assert.Empty(t, due)
 	require.Equal(t, 2, held())
@@ -882,7 +890,7 @@ func TestCoworkSealing_AWakeWhoseKeyDoesNotOpenStaysAndHoldsBackNoOther(t *testi
 		assert.NotContains(t, line, secret)
 	}
 
-	due, err = w.store.TakeWakes(ctx, 10)
+	due, err = w.store.TakeWakes(ctx, 10, everyWake)
 	require.NoError(t, err)
 	assert.Len(t, due, 2, "the right root key opens them")
 	assert.Zero(t, held())
@@ -1028,7 +1036,7 @@ func TestMigration000186_GoesBackOnlyOnceEveryRowIsUnsealed(t *testing.T) {
 	execSQL(t, p, `INSERT INTO cowork_nodes (id, org_grn, title, body, kind, author_grn, editor_grn, size, position)
 		VALUES ($1, $2, 'Written before', 'as it was', 'page', $3, $3, 0, 'a')`, old, acme.String(), ada)
 	execSQL(t, p, `INSERT INTO cowork_files (node_id, media_type, data) VALUES ($1, 'text/plain', 'kept')`, old)
-	require.NoError(t, m.Migrate(errandWritesMigration), "the store is that of the last migration")
+	require.NoError(t, m.Migrate(lastPageMigration(t)), "the store is that of the last migration")
 
 	store := documentpg.New(p, yjsEngine(t), spaceKeys(t))
 	page, err := store.Node(ctx, acme, old)
@@ -1041,7 +1049,7 @@ func TestMigration000186_GoesBackOnlyOnceEveryRowIsUnsealed(t *testing.T) {
 	require.Error(t, err, "the way back stops while a row is sealed")
 	assert.Contains(t, err.Error(), "garam cowork unseal")
 	require.NoError(t, m.Force(186))
-	require.NoError(t, m.Migrate(errandWritesMigration), "back to the server that unseals")
+	require.NoError(t, m.Migrate(lastPageMigration(t)), "back to the server that unseals")
 	require.NoError(t, store.Unseal(ctx))
 	require.NoError(t, m.Migrate(185))
 	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM cowork_nodes n JOIN cowork_files f ON f.node_id = n.id
@@ -1120,10 +1128,10 @@ func TestCoworkSealing_TheRealTransitWrapsTheSpaceKeysUnderItsPolicyAlone(t *tes
 	})
 	require.NoError(t, err)
 	execSQL(t, w.pool, `UPDATE cowork_wakes SET at = now() - interval '1 second'`)
-	due, err := documentpg.New(w.pool, yjsEngine(t), seal.NewKeyring(misnamed)).TakeWakes(ctx, 10)
+	due, err := documentpg.New(w.pool, yjsEngine(t), seal.NewKeyring(misnamed)).TakeWakes(ctx, 10, everyWake)
 	require.NoError(t, err)
 	assert.Empty(t, due)
-	due, err = store().TakeWakes(ctx, 10)
+	due, err = store().TakeWakes(ctx, 10, everyWake)
 	require.NoError(t, err)
 	assert.Len(t, due, 1, "nor does it lose a wake")
 

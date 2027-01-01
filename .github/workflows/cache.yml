@@ -9,9 +9,11 @@ name: cache
 # 2026-12-22). `dev` is the default branch and every pull request's
 # base, a promotion's head included, so its run is the one that writes.
 #
+# The merge queue's run reads them as well and writes none: a cache it
+# wrote would belong to the queue's own ref, which no other run reads.
+#
 # It checks nothing, and a failure here costs the next runs time and no
-# verdict. The images' layers are ci.yml's to write, whose run on `dev`
-# builds every image to check it.
+# verdict.
 on:
   push:
     branches: [dev]
@@ -48,6 +50,13 @@ jobs:
           key: go-${{ hashFiles('**/go.sum') }}
       - if: steps.cache.outputs.cache-hit != 'true'
         run: make -C platform compile-cache
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: make -C deploy/charts compile-cache
+      # The zips the modules were unpacked from are over half of what the
+      # cache holds once compressed, and no build reads them again: go
+      # reads the unpacked folders and the hashes beside them.
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: find "$(go env GOMODCACHE)/cache/download" -name '*.zip' -delete
 
   # policy's dependencies, compiled for its gate and its suites.
   cargo:
@@ -87,3 +96,41 @@ jobs:
           key: pnpm-${{ hashFiles('pnpm-lock.yaml') }}
       - if: steps.cache.outputs.cache-hit != 'true'
         run: pnpm install --frozen-lockfile
+
+  # Every image's layers (#1519): the server's, policy's and test image's
+  # in the registry, the web images' in the GitHub Actions cache, whose
+  # URL and token the runtime action hands the build. This job alone may
+  # write the registry's.
+  images:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: tooling/enable-containerd-image-store.sh
+      - uses: crazy-max/ghaction-github-runtime@878d8b7a6623bf7103d29f99dc61bf060c1253a5 # v4.1.0
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - run: make image-build test-image IMAGE_BUILD_CACHE=write
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: tooling/ci/layer-cache-prune.sh
+
+  # Leaves the newest Go, Cargo and pnpm cache of `dev` and deletes the
+  # older ones, which no restore takes. A lockfile that moves leaves its
+  # predecessor behind, and past the repository's 10 GB GitHub drops what
+  # runs still read.
+  prune:
+    needs: [go, cargo, pnpm]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: tooling/ci/cache-prune.sh

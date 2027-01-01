@@ -166,6 +166,7 @@ specification on one plaintext HTTP port, and `GET /metrics`,
 | `GARAM_COWORK_S3_ENDPOINT`, `GARAM_COWORK_S3_REGION`, `GARAM_COWORK_S3_BUCKET`, `GARAM_COWORK_S3_PREFIX`, `GARAM_COWORK_S3_ACCESS_KEY_FILE`, `GARAM_COWORK_S3_SECRET_KEY_FILE` | no | no Cowork file store; set all six or none, and a part of them is refused at start (`platform/internal/cli/cowork_files.go`; ADR-0385). A store that is not reached is logged and does not stop the start |
 | `GARAM_COWORK_FILE_LIMIT`, `GARAM_COWORK_FILES_LIMIT` | no | 500 MiB for one file and 10 GiB for an organization's; a positive number of bytes |
 | `GARAM_COWORK_FILE_KEEP` | no | `168h`; a positive duration |
+| `GARAM_ORG_EXPORTS_LIMIT` | no | 100 GiB for the files of companies' data together (ADR-0479); a positive number of bytes. They are in the Cowork file store and count toward no organization's limit. Past it an owner is told to ask again later |
 | `GARAM_SESSION_TTL` | no | `168h`; an unparsable value is refused (`serve.go:81-83`) |
 | `GARAM_COOKIE_SECURE` | no | `true`; an unparsable value is refused (`serve.go:85`) |
 | `GARAM_API_TRUSTED_PROXIES` | no | the connection's peer is the client a password sign-up and a failed password sign-in are counted against, and a request to a webhook, so behind the site everybody shares one address's bounds: list the site before it takes sign-ins, and only addresses nobody else sends from; an entry that is neither an address nor a range is refused (`serve.go`; ADR-0353, ADR-0415) |
@@ -193,6 +194,7 @@ specification on one plaintext HTTP port, and `GET /metrics`,
 | `GARAM_MAIL_REPLY_TO` | no | no Reply-To header |
 | `GARAM_EMAIL_SIGN_UP` | no | off: no code is mailed and accounts are made with a username or a provider; true is refused at start without `GARAM_MAIL_SMTP_HOST` or `GARAM_API_TRUSTED_PROXIES` (`platform/internal/cli/mail.go`; §Turning on sign-up with an address) |
 | `GARAM_ACCOUNT_DELETION` | no | off: `PUT /v1/me/deletion` answers 403 and nothing is asked for; a deletion asked for before is read, taken back and carried out (§The release that deletes accounts) |
+| `GARAM_ORG_EXPORTS` | no | off: the routes of a company's data answer 409 `org_export_unconfigured`, and the console shows nothing of it. What was prepared before is deleted at its time either way. The chart sets it from `api.orgExports`. Turn it on once what the page says is true: email (garam-server#618) is in the file, and `listMyInbox` tells every owner and administrator of a download |
 | `GARAM_REMOTE_DEVICES` | no | off: the routes of a person's remote devices do not exist ([remote-devices.md](./remote-devices.md)). `true` serves them to everyone, `false` to none, and the GRNs of accounts with commas between them to those alone; anything else stops the start. The chart sets it from `api.remoteDevices` |
 | `GARAM_REMOTE_PUSH_APNS_KEY_FILE`, `_KEY_ID`, `_TEAM_ID`, `_TOPIC`, `_ENVIRONMENT` | no | off: no iPhone is woken. All five or none: otherwise, or where one does not hold, the server logs an error and starts with no iPhone woken. The key file is owner-only, the environment `production` or `development`, and the api pods reach Apple's push service. The chart's `api.remotePush.apns` reads the key, its ID and the team's from one Secret (ADR-0450) |
 | `GARAM_REMOTE_PUSH_FCM_CREDENTIALS_FILE`, `_CREDENTIALS_TYPE`, `_PROJECT_ID` | no | off: no Android phone is woken. All three or none, and otherwise as for APNs: an error and no Android phone woken. The type is `external_account` or `service_account`, the file of that one and owner-only, and the api pods reach googleapis.com. The chart's `api.remotePush.fcm`, which takes a `tokenAudience` with an `external_account` (ADR-0450) |
@@ -1164,9 +1166,31 @@ rest of the Cowork is untouched.
 
 ## The email of bots
 
-([ADR-0476](./adr/0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md),
-[agent-email.md](./agent-email.md)). All of it is optional: with none of
-it set no bot has email.
+**Built: the domains.** Where `api.emailDomains` sets a region and a
+credential, `serve api` tells the mail service of the domains
+organizations connect. The service is Amazon SES, and the credential is
+allowed to create, tag, read and delete an email identity there and
+nothing else. It is used in an account or a region of its own, and where
+that holds identities the deployment sends from, its policy denies them
+by name.
+
+Before a deployment opens this to organizations, on a real account:
+
+- [ ] A name whose records are not written ends as failed, and about
+      when (the service says it looks for 72 hours).
+- [ ] A failed name that is deleted and made again is looked for anew,
+      and what its signing records are then.
+- [ ] Creating an identity with a tag needs no permission beside the four
+      named above, and reading it answers the tag.
+- [ ] A verified name whose records are taken away stops being answered
+      as verified, and when.
+
+**Changing the region or the account** leaves every connected name at the
+old one: garam asks the new one and is answered that it has no such name,
+which each sweep logs. Nothing is made again by itself. Before the change,
+have the organizations disconnect, or delete the old identities by hand
+after it; after it, each organization connects its domain again and
+writes the new records.
 
 **Receiving is built**, and `serve api` takes email once these eight are
 set, which the chart does from `api.botEmail.receive`:
@@ -1187,9 +1211,9 @@ set, which the chart does from `api.botEmail.receive`:
   whole announcements and not raw messages, so that their signature can
   be checked.
 - **A resolver** that answers TXT records of any domain, for DKIM.
-- **Memory.** Four emails are read at once (ADR-0490), and one of the largest can
-  take about 400 MiB. Give a replica 2 GiB above what it uses without
-  email.
+- **Memory.** Four emails are read at once (ADR-0490), and one of the
+  largest can take about 400 MiB. Give a replica 2 GiB above what it
+  uses without email.
 - Attachments are kept in the Cowork file store. Without one, an email
   keeps its text and says its attachments were not kept.
 - `GARAM_EMAIL_IN_ADDRESS_HOURLY`, `GARAM_EMAIL_IN_ORG_HOURLY` and
@@ -1199,21 +1223,19 @@ set, which the chart does from `api.botEmail.receive`:
   `garam_email_unfit_announcements_total`, which counts announcements
   that do not fit the topic, bucket or prefix that are set.
 
-**Decided, not built.** For connecting domains and for sending, `serve
-api` will need:
+**The rest is decided, not built**
+([ADR-0476](./adr/0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md),
+[agent-email.md](./agent-email.md)). All of it is optional: with none of
+it set no bot has email. For sending, `serve api` will need:
 
-- **A mail service that an organization's domain is told to**, with a
-  credential that makes, reads and deletes names there and does nothing
-  else, and one for sending by SMTP, apart from the one for invitations.
-  The deployment says how many addresses the service lets it write to in
-  a day.
+- **A credential for sending by SMTP**, apart from the one for
+  invitations. The deployment says how many addresses the service lets
+  it write to in a day.
 - **A resolver** that answers CNAME and MX records too and keeps no
   answer longer than 10 minutes.
 - **A mail service that keeps each organization's standing apart**, where
   it has such a division, and whose own list of closed addresses for the
   whole account is off.
-- **A resolver** that answers TXT, CNAME and MX records of any domain and
-  keeps no answer longer than 10 minutes.
 - **An alarm on reports of spam**, which are counted one by one.
 
 ## Garam staff access

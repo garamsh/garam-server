@@ -26,8 +26,8 @@ func (q *Queries) AddAsker(ctx context.Context, arg AddAskerParams) error {
 }
 
 const beginRun = `-- name: BeginRun :one
-INSERT INTO bot_runs (org_grn, bot_grn, kind, session_id, request_id, after_id, outside, renewed_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, now())
+INSERT INTO bot_runs (org_grn, bot_grn, kind, session_id, request_id, after_id, outside, by_person, renewed_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
 RETURNING id
 `
 
@@ -39,6 +39,7 @@ type BeginRunParams struct {
 	RequestID pgtype.UUID
 	AfterID   pgtype.UUID
 	Outside   bool
+	ByPerson  bool
 }
 
 func (q *Queries) BeginRun(ctx context.Context, arg BeginRunParams) (pgtype.UUID, error) {
@@ -50,6 +51,7 @@ func (q *Queries) BeginRun(ctx context.Context, arg BeginRunParams) (pgtype.UUID
 		arg.RequestID,
 		arg.AfterID,
 		arg.Outside,
+		arg.ByPerson,
 	)
 	var id pgtype.UUID
 	err := row.Scan(&id)
@@ -280,6 +282,18 @@ func (q *Queries) LockRunsOf(ctx context.Context, arg LockRunsOfParams) error {
 	return err
 }
 
+const markRun = `-- name: MarkRun :execrows
+UPDATE bot_runs SET outside = true WHERE id = $1 AND ended_at IS NULL
+`
+
+func (q *Queries) MarkRun(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, markRun, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const nameSince = `-- name: NameSince :many
 SELECT coalesce(instance_grn, bot_grn)::text AS grn, since FROM bot_run_places
 WHERE instance_grn = ANY ($1::text[]) OR bot_grn = ANY ($1::text[])
@@ -392,8 +406,32 @@ func (q *Queries) RenewRun(ctx context.Context, arg RenewRunParams) (int64, erro
 	return result.RowsAffected(), nil
 }
 
+const runAskers = `-- name: RunAskers :many
+SELECT who_grn FROM bot_run_askers WHERE run_id = $1
+`
+
+func (q *Queries) RunAskers(ctx context.Context, runID pgtype.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, runAskers, runID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var who_grn string
+		if err := rows.Scan(&who_grn); err != nil {
+			return nil, err
+		}
+		items = append(items, who_grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const runBefore = `-- name: RunBefore :one
-SELECT r.outside, ((r.ended IS NOT DISTINCT FROM 'cut_off' OR r.ended_at IS NULL AND r.renewed_at <= now() - $1::interval)
+SELECT r.outside, r.by_person, ((r.ended IS NOT DISTINCT FROM 'cut_off' OR r.ended_at IS NULL AND r.renewed_at <= now() - $1::interval)
     AND r.stop_at IS NULL
     AND NOT EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id))::boolean AS may
 FROM bot_runs r
@@ -409,8 +447,9 @@ type RunBeforeParams struct {
 }
 
 type RunBeforeRow struct {
-	Outside bool
-	May     bool
+	Outside  bool
+	ByPerson bool
+	May      bool
 }
 
 // A run of the session, for another to go on in place of, and whether it
@@ -425,7 +464,7 @@ func (q *Queries) RunBefore(ctx context.Context, arg RunBeforeParams) (RunBefore
 		arg.SessionID,
 	)
 	var i RunBeforeRow
-	err := row.Scan(&i.Outside, &i.May)
+	err := row.Scan(&i.Outside, &i.ByPerson, &i.May)
 	return i, err
 }
 
@@ -449,7 +488,7 @@ func (q *Queries) RunHeld(ctx context.Context, arg RunHeldParams) (bool, error) 
 }
 
 const runOfRequest = `-- name: RunOfRequest :one
-SELECT id, after_id, outside FROM bot_runs
+SELECT id, after_id, outside, by_person FROM bot_runs
 WHERE session_id = $1::uuid AND bot_grn = $2 AND request_id = $3::uuid
 `
 
@@ -460,15 +499,21 @@ type RunOfRequestParams struct {
 }
 
 type RunOfRequestRow struct {
-	ID      pgtype.UUID
-	AfterID pgtype.UUID
-	Outside bool
+	ID       pgtype.UUID
+	AfterID  pgtype.UUID
+	Outside  bool
+	ByPerson bool
 }
 
 func (q *Queries) RunOfRequest(ctx context.Context, arg RunOfRequestParams) (RunOfRequestRow, error) {
 	row := q.db.QueryRow(ctx, runOfRequest, arg.SessionID, arg.BotGrn, arg.RequestID)
 	var i RunOfRequestRow
-	err := row.Scan(&i.ID, &i.AfterID, &i.Outside)
+	err := row.Scan(
+		&i.ID,
+		&i.AfterID,
+		&i.Outside,
+		&i.ByPerson,
+	)
 	return i, err
 }
 
@@ -493,7 +538,7 @@ func (q *Queries) RunStands(ctx context.Context, arg RunStandsParams) (bool, err
 }
 
 const standingRun = `-- name: StandingRun :one
-SELECT id, kind, outside, (stop_at IS NOT NULL)::boolean AS stopping FROM bot_runs
+SELECT id, kind, outside, by_person, (stop_at IS NOT NULL)::boolean AS stopping FROM bot_runs
 WHERE id = $1 AND bot_grn = $2 AND ended_at IS NULL
   AND (stop_at IS NULL OR stop_at > now() - $3::interval)
   AND (instance_grn = $4::text
@@ -513,6 +558,7 @@ type StandingRunRow struct {
 	ID       pgtype.UUID
 	Kind     string
 	Outside  bool
+	ByPerson bool
 	Stopping bool
 }
 
@@ -533,6 +579,7 @@ func (q *Queries) StandingRun(ctx context.Context, arg StandingRunParams) (Stand
 		&i.ID,
 		&i.Kind,
 		&i.Outside,
+		&i.ByPerson,
 		&i.Stopping,
 	)
 	return i, err

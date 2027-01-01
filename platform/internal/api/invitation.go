@@ -12,15 +12,17 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/mail"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 // defaultInvitationTTL applies when the request omits expiresInHours.
 const defaultInvitationTTL = 7 * 24 * time.Hour
 
 // CreateInvitation issues a single-use invitation token. Requires
-// iam:org.invite, and an administrator's evidence for a role above
-// member.
+// iam:org.invitation-manage, and an administrator's evidence for a role
+// above member.
 func (s *Server) CreateInvitation(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
 	u, err := s.manager(r)
 	if err != nil {
@@ -28,7 +30,7 @@ func (s *Server) CreateInvitation(w http.ResponseWriter, r *http.Request, orgSlu
 		return
 	}
 	g := orgGRN(orgSlug)
-	if err := s.authorize(r, g, u, org.ActionOrgInvite); err != nil {
+	if err := s.authorize(r, g, u, org.ActionOrgInvitationManage); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -46,11 +48,9 @@ func (s *Server) CreateInvitation(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, errorx.New(errorx.KindInvalidArgument, "owner is not assignable by invitation"))
 		return
 	}
-	if role != org.RoleMember {
-		if err := s.authorizeOverMember(r, g, u); err != nil {
-			writeError(w, err)
-			return
-		}
+	if err := s.authorizeInvitationTo(r, g, u, role); err != nil {
+		writeError(w, err)
+		return
 	}
 	// An address is read before anything is written, so a refused one
 	// leaves no invitation behind (ADR-0359).
@@ -111,10 +111,20 @@ func (s *Server) CreateInvitation(w http.ResponseWriter, r *http.Request, orgSlu
 	writeJSON(w, http.StatusCreated, out)
 }
 
+// authorizeInvitationTo asks what an invitation to role takes beside
+// iam:org.invite. Whatever shows an invitation's token asks it too, so
+// a condition added here holds there.
+func (s *Server) authorizeInvitationTo(r *http.Request, g grn.GRN, u *user.User, role org.Role) error {
+	if role == org.RoleMember {
+		return nil
+	}
+	return s.authorizeOverMember(r, g, u)
+}
+
 // ListInvitations lists the org's invitations that can still be
 // accepted, by the id that admits no one and never by their token. It
-// is authorized on iam:org.invite, the action that issues them
-// (ADR-0136).
+// is authorized on iam:org.invitation-manage, the action that issues
+// them (ADR-0136).
 func (s *Server) ListInvitations(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.ListInvitationsParams) {
 	u, err := s.currentUser(r)
 	if err != nil {
@@ -122,7 +132,7 @@ func (s *Server) ListInvitations(w http.ResponseWriter, r *http.Request, orgSlug
 		return
 	}
 	g := orgGRN(orgSlug)
-	if err := s.authorize(r, g, u, org.ActionOrgInvite); err != nil {
+	if err := s.authorize(r, g, u, org.ActionOrgInvitationManage); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -166,7 +176,7 @@ func (s *Server) RevokeInvitation(w http.ResponseWriter, r *http.Request, orgSlu
 		return
 	}
 	g := orgGRN(orgSlug)
-	if err := s.authorize(r, g, u, org.ActionOrgInvite); err != nil {
+	if err := s.authorize(r, g, u, org.ActionOrgInvitationManage); err != nil {
 		writeError(w, err)
 		return
 	}

@@ -330,6 +330,127 @@ func (q *Queries) EndReassignedActivation(ctx context.Context, arg EndReassigned
 	return err
 }
 
+const exportBots = `-- name: ExportBots :many
+SELECT b.grn AS key, json_strip_nulls(json_build_object('id', b.grn, 'name', b.name, 'provisioningState', b.provisioning_state,
+    'runtimeState', b.runtime_state, 'contactPublic', b.contact_public, 'createdAt', b.created_at, 'updatedAt', b.updated_at)) AS value
+FROM bots b
+WHERE b.org_grn = $1 AND b.grn > $2::text
+ORDER BY b.grn LIMIT $3
+`
+
+type ExportBotsParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+type ExportBotsRow struct {
+	Key   string
+	Value []byte
+}
+
+// What an organization's own file has of these tables, a page at a time:
+// each row as the JSON it is there. Programs read these names
+// (orgexport.FormatVersion).
+func (q *Queries) ExportBots(ctx context.Context, arg ExportBotsParams) ([]ExportBotsRow, error) {
+	rows, err := q.db.Query(ctx, exportBots, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportBotsRow
+	for rows.Next() {
+		var i ExportBotsRow
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportDeclarations = `-- name: ExportDeclarations :many
+SELECT d.id AS key, json_build_object('id', d.id, 'cluster', d.instance_grn, 'kind', d.kind, 'namespace', d.namespace,
+    'name', d.name, 'generation', d.generation, 'deleted', d.tombstoned, 'createdAt', d.created_at, 'updatedAt', d.updated_at,
+    'object', d.object) AS value
+FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
+WHERE i.org_grn = $1::text AND d.id > $2::text
+ORDER BY d.id LIMIT $3
+`
+
+type ExportDeclarationsParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+type ExportDeclarationsRow struct {
+	Key   string
+	Value []byte
+}
+
+// An object is written as it was declared, what is null in it too.
+func (q *Queries) ExportDeclarations(ctx context.Context, arg ExportDeclarationsParams) ([]ExportDeclarationsRow, error) {
+	rows, err := q.db.Query(ctx, exportDeclarations, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportDeclarationsRow
+	for rows.Next() {
+		var i ExportDeclarationsRow
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportLooks = `-- name: ExportLooks :many
+SELECT l.grn AS key, json_build_object('id', l.grn, 'look', l.look) AS value
+FROM bot_looks l
+WHERE l.org_grn = $1 AND l.grn > $2::text
+ORDER BY l.grn LIMIT $3
+`
+
+type ExportLooksParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+type ExportLooksRow struct {
+	Key   string
+	Value []byte
+}
+
+func (q *Queries) ExportLooks(ctx context.Context, arg ExportLooksParams) ([]ExportLooksRow, error) {
+	rows, err := q.db.Query(ctx, exportLooks, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportLooksRow
+	for rows.Next() {
+		var i ExportLooksRow
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getActivation = `-- name: GetActivation :one
 SELECT id, bot_grn, request_id, generation, epoch, lineage, audience_grn, grant_id, operation_ref, replaces_activation_id, token_version, ended_reason, created_at, ended_at FROM bot_activations WHERE bot_grn = $1 AND id = $2
 `
@@ -1085,6 +1206,57 @@ func (q *Queries) ListLatestGenerationsByOrg(ctx context.Context, orgGrn string)
 	for rows.Next() {
 		var i ListLatestGenerationsByOrgRow
 		if err := rows.Scan(&i.BotGrn, &i.Generation); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOwnBots = `-- name: ListOwnBots :many
+SELECT b.grn, b.provisioning_state, b.runtime_state FROM bots b
+WHERE b.org_grn = $1 AND bot_is(b.grn, 'recorded') AND b.grn > $2
+  AND b.grn = coalesce($3::text, b.grn)
+UNION ALL
+SELECT p.grn, '', '' FROM placed_bots p
+WHERE p.org_grn = $1 AND p.grn > $2 AND p.grn = coalesce($3::text, p.grn)
+ORDER BY 1
+LIMIT $4
+`
+
+type ListOwnBotsParams struct {
+	OrgGrn   string
+	AfterGrn string
+	Only     pgtype.Text
+	RowLimit pgtype.Int4
+}
+
+type ListOwnBotsRow struct {
+	Grn               string
+	ProvisioningState string
+	RuntimeState      string
+}
+
+// The bots an operator runs for the organization and those declared on
+// its clusters, which report no such states. With only, that one alone.
+func (q *Queries) ListOwnBots(ctx context.Context, arg ListOwnBotsParams) ([]ListOwnBotsRow, error) {
+	rows, err := q.db.Query(ctx, listOwnBots,
+		arg.OrgGrn,
+		arg.AfterGrn,
+		arg.Only,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOwnBotsRow
+	for rows.Next() {
+		var i ListOwnBotsRow
+		if err := rows.Scan(&i.Grn, &i.ProvisioningState, &i.RuntimeState); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

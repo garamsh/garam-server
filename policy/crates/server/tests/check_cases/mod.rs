@@ -7,7 +7,7 @@ use tonic::{Code, Status};
 use super::*;
 
 impl Platform {
-    async fn check(
+    pub(super) async fn check(
         &mut self,
         writer: Named,
         org: &str,
@@ -15,6 +15,8 @@ impl Platform {
         draft: pb::check_policy_request::Draft,
     ) -> Result<pb::CheckPolicyResponse, Status> {
         let request = self.request(pb::CheckPolicyRequest {
+            actor: self.bot(),
+            askers: self.askers(),
             writer: subject(writer),
             org: org.to_owned(),
             kind: kind.into(),
@@ -24,7 +26,7 @@ impl Platform {
     }
 }
 
-fn text(source: &str) -> pb::check_policy_request::Draft {
+pub(super) fn text(source: &str) -> pb::check_policy_request::Draft {
     pb::check_policy_request::Draft::Text(source.to_owned())
 }
 

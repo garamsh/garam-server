@@ -133,6 +133,7 @@ func newFixtureConfigured(t *testing.T, cfg api.Config, extra ...authn.Provider)
 	srv.WithRemoteDevices(device.NewService(nil, time.Now), api.RemoteStreams{})
 	f.server = srv.WithBotRuns(&heldRuns{})
 	f.handler = apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
+		Middlewares:      []apigen.MiddlewareFunc{api.WithOutsideWords},
 		ErrorHandlerFunc: api.BindingError,
 	})
 	return f
@@ -792,7 +793,7 @@ func TestOrgUpdate_RefusesANameThatIsEmpty(t *testing.T) {
 	f := newFixture(t)
 	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
 	slug := createOrg(t, f, owner, "acme")
-	f.permit(permission{grn.New("root", user.ServiceType, "owner-sub"), org.ActionOrgUpdate})
+	f.permit(permission{grn.New("root", user.ServiceType, "owner-sub"), org.ActionOrgEdit})
 
 	rec := f.do(t, "PATCH", "/orgs/"+slug, `{"name":""}`, owner)
 	require.Equal(t, http.StatusBadRequest, rec.Code)
@@ -813,7 +814,7 @@ func TestOrgFlow_RoleEnforcement(t *testing.T) {
 	memberGRN := grn.New("root", user.ServiceType, "member-sub")
 	f.permit(
 		permission{ownerGRN, org.ActionOrgRead},
-		permission{ownerGRN, org.ActionOrgUpdate},
+		permission{ownerGRN, org.ActionOrgEdit},
 		permission{ownerGRN, org.ActionOrgDelete},
 		permission{memberGRN, org.ActionOrgRead},
 		permission{memberGRN, org.ActionOrgMemberList},
@@ -941,7 +942,7 @@ func TestInvitationFlow_Lifecycle(t *testing.T) {
 	orgGRN := grn.Org(slug)
 	memberGRN := grn.New("root", user.ServiceType, "member-sub")
 	require.NoError(t, f.orgs.AddMember(testCtx(t), org.NewMembership(orgGRN, memberGRN, org.RoleMember)))
-	f.permit(permission{grn.New("root", user.ServiceType, "owner-sub"), org.ActionOrgInvite})
+	f.permit(permission{grn.New("root", user.ServiceType, "owner-sub"), org.ActionOrgInvitationManage})
 
 	rec := f.do(t, "POST", "/orgs/"+slug+"/invitations", `{"role":"member"}`, member)
 	assert.Equal(t, http.StatusForbidden, rec.Code)
@@ -976,7 +977,7 @@ func TestCreateInvitation_DefaultsExpiry(t *testing.T) {
 	f := newFixture(t)
 	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
 	slug := createOrg(t, f, owner, "acme")
-	f.permit(permission{grn.New("root", user.ServiceType, "owner-sub"), org.ActionOrgInvite})
+	f.permit(permission{grn.New("root", user.ServiceType, "owner-sub"), org.ActionOrgInvitationManage})
 
 	rec := f.do(t, "POST", "/orgs/"+slug+"/invitations", `{"role":"member"}`, owner)
 	require.Equal(t, http.StatusCreated, rec.Code)

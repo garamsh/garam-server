@@ -12,6 +12,8 @@ impl Platform {
         org: &str,
     ) -> Result<Vec<pb::AuditRecord>, tonic::Status> {
         let request = self.request(pb::ListAuditRecordsRequest {
+            actor: self.bot(),
+            askers: self.askers(),
             writer: reader.and_then(subject),
             org: org.into(),
             page_size: 0,
@@ -59,6 +61,7 @@ impl Platform {
                 id: id.into(),
                 iss: String::new(),
             }),
+            asked_before: String::new(),
         });
         self.grpc
             .evaluate(request)
@@ -461,7 +464,7 @@ async fn a_write_refused_for_a_role_the_writer_lacks_is_recorded_as_a_denial(poo
     let records = service.audit(Some(OWEN), ACME).await.unwrap();
     let [denial] = of_kind(records.clone(), pb::AuditRecordKind::Denial)
         .iter()
-        .filter(|r| r.action == "iam:policy.attach")
+        .filter(|r| r.action == "iam:policy.link")
         .cloned()
         .collect::<Vec<_>>()
         .try_into()

@@ -505,6 +505,146 @@ func (q *Queries) DeletionStands(ctx context.Context, orgGrn string) (bool, erro
 	return stands, err
 }
 
+const exportGroups = `-- name: ExportGroups :many
+SELECT g.grn AS key, json_strip_nulls(json_build_object('id', g.grn, 'name', g.name, 'parent', g.parent_grn, 'contact', g.contact_grn,
+    'roles', g.roles, 'policies', g.policies, 'createdAt', g.created_at, 'updatedAt', g.updated_at,
+    'members', (SELECT coalesce(json_agg(json_build_object('id', m.member_grn, 'joinedAt', m.joined_at) ORDER BY m.member_grn), '[]')
+        FROM group_members m WHERE m.group_grn = g.grn),
+    'grants', (SELECT coalesce(json_agg(json_build_object('on', a.resource_grn, 'role', a.role, 'grantedBy', a.granted_by,
+        'grantedAt', a.granted_at) ORDER BY a.resource_grn), '[]')
+        FROM group_grants a WHERE a.group_grn = g.grn))) AS value
+FROM groups g
+WHERE g.org_grn = $1 AND g.grn > $2::text
+ORDER BY g.grn LIMIT $3
+`
+
+type ExportGroupsParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+type ExportGroupsRow struct {
+	Key   string
+	Value []byte
+}
+
+func (q *Queries) ExportGroups(ctx context.Context, arg ExportGroupsParams) ([]ExportGroupsRow, error) {
+	rows, err := q.db.Query(ctx, exportGroups, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportGroupsRow
+	for rows.Next() {
+		var i ExportGroupsRow
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportMembers = `-- name: ExportMembers :many
+SELECT m.user_grn AS key, json_strip_nulls(json_build_object('id', m.user_grn, 'name', u.nickname, 'role', m.role,
+    'joinedAt', m.created_at, 'suspendedAt', m.suspended_at)) AS value
+FROM org_members m JOIN users u ON u.grn = m.user_grn
+WHERE m.org_grn = $1 AND m.user_grn > $2::text
+ORDER BY m.user_grn LIMIT $3
+`
+
+type ExportMembersParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+type ExportMembersRow struct {
+	Key   string
+	Value []byte
+}
+
+func (q *Queries) ExportMembers(ctx context.Context, arg ExportMembersParams) ([]ExportMembersRow, error) {
+	rows, err := q.db.Query(ctx, exportMembers, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportMembersRow
+	for rows.Next() {
+		var i ExportMembersRow
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportOrg = `-- name: ExportOrg :one
+SELECT json_strip_nulls(json_build_object('id', grn, 'name', name, 'createdAt', created_at, 'updatedAt', updated_at,
+    'ordersPerMonth', orders_per_month, 'ordersPerPersonDay', orders_per_person_day, 'botHoursPerMonth', bot_hours_per_month,
+    'documentsDefaultRole', cowork_default_role, 'errands', errands, 'botInternet', bot_internet, 'botHosts', bot_hosts)) AS value
+FROM orgs WHERE grn = $1
+`
+
+// What an organization's own file has of it, a page at a time: each row
+// as the JSON it is there. Programs read these names
+// (orgexport.FormatVersion).
+func (q *Queries) ExportOrg(ctx context.Context, orgGrn string) ([]byte, error) {
+	row := q.db.QueryRow(ctx, exportOrg, orgGrn)
+	var value []byte
+	err := row.Scan(&value)
+	return value, err
+}
+
+const exportProjects = `-- name: ExportProjects :many
+SELECT p.grn AS key, json_build_object('id', p.grn, 'name', p.name, 'roles', p.roles, 'policies', p.policies,
+    'createdAt', p.created_at, 'updatedAt', p.updated_at,
+    'members', ARRAY(SELECT m.member_grn FROM project_members m WHERE m.project_grn = p.grn ORDER BY m.member_grn)) AS value
+FROM projects p
+WHERE p.org_grn = $1 AND p.grn > $2::text
+ORDER BY p.grn LIMIT $3
+`
+
+type ExportProjectsParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+type ExportProjectsRow struct {
+	Key   string
+	Value []byte
+}
+
+func (q *Queries) ExportProjects(ctx context.Context, arg ExportProjectsParams) ([]ExportProjectsRow, error) {
+	rows, err := q.db.Query(ctx, exportProjects, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportProjectsRow
+	for rows.Next() {
+		var i ExportProjectsRow
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getGroup = `-- name: GetGroup :one
 SELECT grn, org_grn, name, roles, policies, created_at, updated_at, parent_grn, contact_grn FROM groups WHERE grn = $1
 `

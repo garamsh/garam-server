@@ -46,7 +46,7 @@ func (s *Server) GetTrustPolicy(w http.ResponseWriter, r *http.Request, orgSlug 
 // garam writes nothing on a cluster: a connector whose access is write
 // takes it from its next declarations answer.
 func (s *Server) PutTrustPolicy(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	if err := s.trustPolicyCall(r, s.manager, orgSlug, org.ActionOrgUpdate); err != nil {
+	if err := s.trustPolicyCall(r, s.manager, orgSlug, org.ActionTrustPolicyManage); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -71,7 +71,7 @@ func (s *Server) PutTrustPolicy(w http.ResponseWriter, r *http.Request, orgSlug 
 // DeleteTrustPolicy keeps no trusted signers for the organization,
 // which leaves every cluster's policy as it stands.
 func (s *Server) DeleteTrustPolicy(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	if err := s.trustPolicyCall(r, s.manager, orgSlug, org.ActionOrgUpdate); err != nil {
+	if err := s.trustPolicyCall(r, s.manager, orgSlug, org.ActionTrustPolicyManage); err != nil {
 		writeError(w, err)
 		return
 	}
