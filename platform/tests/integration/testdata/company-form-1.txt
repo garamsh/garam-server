@@ -53,6 +53,39 @@ documents/*.page.json .values.status
 documents/*.page.json .values.when
 documents/*.page.json .values.when.start
 documents/*.txt
+email/*.eml
+email/received.jsonl
+email/received.jsonl .addressId
+email/received.jsonl .attachmentsDropped
+email/received.jsonl .automatic
+email/received.jsonl .bot
+email/received.jsonl .cut
+email/received.jsonl .id
+email/received.jsonl .organization
+email/received.jsonl .receivedAt
+email/received.jsonl .repeated
+email/received.jsonl .senderKnown
+email/received.jsonl .thread
+email/received.jsonl .virus
+email/sent.jsonl
+email/sent.jsonl .addressId
+email/sent.jsonl .again
+email/sent.jsonl .answersEmail
+email/sent.jsonl .automatic
+email/sent.jsonl .bot
+email/sent.jsonl .createdAt
+email/sent.jsonl .id
+email/sent.jsonl .messageId
+email/sent.jsonl .organization
+email/sent.jsonl .state
+email/sent.jsonl .stateAt
+email/sent.jsonl .thread
+email/sent.jsonl .why
+email/threads.json
+email/threads.json [].bot
+email/threads.json [].createdAt
+email/threads.json [].id
+email/threads.json [].lastAt
 manifest.json
 manifest.json .files
 manifest.json .files[].name
@@ -66,6 +99,9 @@ manifest.json .parts
 manifest.json .readFrom
 manifest.json .readTo
 manifest.json .version
+organization/bot-answerers.json
+organization/bot-answerers.json [].bot
+organization/bot-answerers.json [].person
 organization/bot-declarations.json
 organization/bot-declarations.json [].cluster
 organization/bot-declarations.json [].createdAt
@@ -112,6 +148,40 @@ organization/document-shares.json [].role
 organization/document-shares.json [].sharedAt
 organization/document-shares.json [].sharedBy
 organization/document-shares.json [].with
+organization/email-address-holders.json
+organization/email-address-holders.json [].addressId
+organization/email-address-holders.json [].bot
+organization/email-address-holders.json [].from
+organization/email-address-holders.json [].until
+organization/email-addresses.json
+organization/email-addresses.json [].address
+organization/email-addresses.json [].createdAt
+organization/email-addresses.json [].domainId
+organization/email-addresses.json [].id
+organization/email-addresses.json [].kind
+organization/email-addresses.json [].organization
+organization/email-domains.json
+organization/email-domains.json [].changes
+organization/email-domains.json [].changes.said
+organization/email-domains.json [].connectedAt
+organization/email-domains.json [].id
+organization/email-domains.json [].name
+organization/email-domains.json [].organization
+organization/email-domains.json [].receives
+organization/email-domains.json [].records
+organization/email-domains.json [].records.said
+organization/email-domains.json [].state
+organization/email-readers.json
+organization/email-readers.json [].bot
+organization/email-readers.json [].reader
+organization/email-sending.json
+organization/email-sending.json [].resumedAt
+organization/email-sending.json [].stoppedAt
+organization/email-settings.json
+organization/email-settings.json [].bot
+organization/email-settings.json [].enabled
+organization/email-settings.json [].value
+organization/email-settings.json [].version
 organization/introductions.json
 organization/introductions.json [].about
 organization/introductions.json [].of

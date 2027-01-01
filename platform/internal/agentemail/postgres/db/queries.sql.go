@@ -585,6 +585,561 @@ func (q *Queries) EmailToAnswer(ctx context.Context, arg EmailToAnswerParams) (E
 	return i, err
 }
 
+const exportAddress = `-- name: ExportAddress :one
+SELECT a.id, d.name AS domain, a.name_sealed, a.key_version
+FROM email_addresses a JOIN email_domains d ON d.id = a.domain_id
+WHERE a.org_grn = $1 AND a.id = $2
+`
+
+type ExportAddressParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+type ExportAddressRow struct {
+	ID         pgtype.UUID
+	Domain     string
+	NameSealed []byte
+	KeyVersion int32
+}
+
+func (q *Queries) ExportAddress(ctx context.Context, arg ExportAddressParams) (ExportAddressRow, error) {
+	row := q.db.QueryRow(ctx, exportAddress, arg.OrgGrn, arg.ID)
+	var i ExportAddressRow
+	err := row.Scan(
+		&i.ID,
+		&i.Domain,
+		&i.NameSealed,
+		&i.KeyVersion,
+	)
+	return i, err
+}
+
+const exportAddresses = `-- name: ExportAddresses :many
+SELECT a.id, d.name AS domain, a.domain_id, a.kind, a.name_sealed, a.key_version, a.created_at
+FROM email_addresses a JOIN email_domains d ON d.id = a.domain_id
+WHERE a.org_grn = $1 AND a.id::text > $2::text
+ORDER BY a.id::text LIMIT $3
+`
+
+type ExportAddressesParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+type ExportAddressesRow struct {
+	ID         pgtype.UUID
+	Domain     string
+	DomainID   pgtype.UUID
+	Kind       string
+	NameSealed []byte
+	KeyVersion int32
+	CreatedAt  pgtype.Timestamptz
+}
+
+func (q *Queries) ExportAddresses(ctx context.Context, arg ExportAddressesParams) ([]ExportAddressesRow, error) {
+	rows, err := q.db.Query(ctx, exportAddresses, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportAddressesRow
+	for rows.Next() {
+		var i ExportAddressesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Domain,
+			&i.DomainID,
+			&i.Kind,
+			&i.NameSealed,
+			&i.KeyVersion,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportDomains = `-- name: ExportDomains :many
+SELECT d.id::text AS key, json_strip_nulls(json_build_object('id', d.id, 'organization', d.org_grn, 'name', d.name,
+    'state', d.state, 'receives', d.receives, 'records', d.records, 'changes', d.changes, 'connectedAt', d.created_at)) AS value
+FROM email_domains d
+WHERE d.org_grn = $1 AND NOT d.org_gone AND d.id::text > $2::text
+ORDER BY d.id::text LIMIT $3
+`
+
+type ExportDomainsParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+type ExportDomainsRow struct {
+	Key   string
+	Value []byte
+}
+
+func (q *Queries) ExportDomains(ctx context.Context, arg ExportDomainsParams) ([]ExportDomainsRow, error) {
+	rows, err := q.db.Query(ctx, exportDomains, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportDomainsRow
+	for rows.Next() {
+		var i ExportDomainsRow
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportEmailAttachments = `-- name: ExportEmailAttachments :many
+SELECT number, size, file_key_sealed, key_version FROM email_attachments
+WHERE org_grn = $1 AND email_id = $2
+ORDER BY number
+`
+
+type ExportEmailAttachmentsParams struct {
+	OrgGrn  string
+	EmailID pgtype.UUID
+}
+
+type ExportEmailAttachmentsRow struct {
+	Number        int32
+	Size          int64
+	FileKeySealed []byte
+	KeyVersion    int32
+}
+
+func (q *Queries) ExportEmailAttachments(ctx context.Context, arg ExportEmailAttachmentsParams) ([]ExportEmailAttachmentsRow, error) {
+	rows, err := q.db.Query(ctx, exportEmailAttachments, arg.OrgGrn, arg.EmailID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportEmailAttachmentsRow
+	for rows.Next() {
+		var i ExportEmailAttachmentsRow
+		if err := rows.Scan(
+			&i.Number,
+			&i.Size,
+			&i.FileKeySealed,
+			&i.KeyVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportEmailRecords = `-- name: ExportEmailRecords :many
+SELECT id::text AS key, json_build_object('id', id, 'organization', org_grn, 'bot', bot_grn, 'thread', thread_id,
+    'addressId', address_id, 'receivedAt', received_at, 'virus', virus, 'senderKnown', sender_known,
+    'automatic', automatic, 'cut', cut, 'attachmentsDropped', attachments_dropped, 'repeated', repeated) AS value
+FROM emails
+WHERE org_grn = $1 AND NOT spam AND NOT held AND id::text > $2::text
+ORDER BY id::text LIMIT $3
+`
+
+type ExportEmailRecordsParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+type ExportEmailRecordsRow struct {
+	Key   string
+	Value []byte
+}
+
+func (q *Queries) ExportEmailRecords(ctx context.Context, arg ExportEmailRecordsParams) ([]ExportEmailRecordsRow, error) {
+	rows, err := q.db.Query(ctx, exportEmailRecords, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportEmailRecordsRow
+	for rows.Next() {
+		var i ExportEmailRecordsRow
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportEmails = `-- name: ExportEmails :many
+SELECT id, org_grn, bot_grn, thread_id, address_id, received_at, spam, virus, sender_known, automatic, cut,
+    attachments_dropped, repeated, content_sealed, key_version
+FROM emails
+WHERE org_grn = $1 AND NOT spam AND NOT held AND id::text > $2::text
+ORDER BY id::text LIMIT $3
+`
+
+type ExportEmailsParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+type ExportEmailsRow struct {
+	ID                 pgtype.UUID
+	OrgGrn             string
+	BotGrn             string
+	ThreadID           pgtype.UUID
+	AddressID          pgtype.UUID
+	ReceivedAt         pgtype.Timestamptz
+	Spam               bool
+	Virus              bool
+	SenderKnown        bool
+	Automatic          bool
+	Cut                bool
+	AttachmentsDropped bool
+	Repeated           bool
+	ContentSealed      []byte
+	KeyVersion         int32
+}
+
+func (q *Queries) ExportEmails(ctx context.Context, arg ExportEmailsParams) ([]ExportEmailsRow, error) {
+	rows, err := q.db.Query(ctx, exportEmails, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportEmailsRow
+	for rows.Next() {
+		var i ExportEmailsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgGrn,
+			&i.BotGrn,
+			&i.ThreadID,
+			&i.AddressID,
+			&i.ReceivedAt,
+			&i.Spam,
+			&i.Virus,
+			&i.SenderKnown,
+			&i.Automatic,
+			&i.Cut,
+			&i.AttachmentsDropped,
+			&i.Repeated,
+			&i.ContentSealed,
+			&i.KeyVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportHolders = `-- name: ExportHolders :many
+SELECT (h.address_id::text || ' ' || extract(epoch from h.held_from))::text AS key,
+    json_strip_nulls(json_build_object('addressId', h.address_id, 'bot', h.bot_grn, 'from', h.held_from, 'until', h.held_until)) AS value
+FROM email_address_holders h
+WHERE h.org_grn = $1 AND (h.address_id::text || ' ' || extract(epoch from h.held_from)) > $2::text
+ORDER BY (h.address_id::text || ' ' || extract(epoch from h.held_from)) LIMIT $3
+`
+
+type ExportHoldersParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+type ExportHoldersRow struct {
+	Key   string
+	Value []byte
+}
+
+func (q *Queries) ExportHolders(ctx context.Context, arg ExportHoldersParams) ([]ExportHoldersRow, error) {
+	rows, err := q.db.Query(ctx, exportHolders, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportHoldersRow
+	for rows.Next() {
+		var i ExportHoldersRow
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportReaders = `-- name: ExportReaders :many
+SELECT (r.bot_grn || ' ' || r.reader_grn)::text AS key, json_build_object('bot', r.bot_grn, 'reader', r.reader_grn) AS value
+FROM email_readers r
+WHERE r.org_grn = $1 AND (r.bot_grn || ' ' || r.reader_grn) > $2::text
+ORDER BY (r.bot_grn || ' ' || r.reader_grn) LIMIT $3
+`
+
+type ExportReadersParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+type ExportReadersRow struct {
+	Key   string
+	Value []byte
+}
+
+func (q *Queries) ExportReaders(ctx context.Context, arg ExportReadersParams) ([]ExportReadersRow, error) {
+	rows, err := q.db.Query(ctx, exportReaders, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportReadersRow
+	for rows.Next() {
+		var i ExportReadersRow
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportSendRecords = `-- name: ExportSendRecords :many
+SELECT key::text AS key, json_strip_nulls(json_build_object('messageId', key, 'id', id, 'organization', org_grn,
+    'bot', bot_grn, 'thread', thread_id, 'addressId', address_id, 'state', state, 'why', why, 'automatic', automatic,
+    'answersEmail', answers_email, 'createdAt', created_at, 'stateAt', state_at, 'again', again)) AS value
+FROM email_sends
+WHERE org_grn = $1 AND key::text > $2::text
+ORDER BY key::text LIMIT $3
+`
+
+type ExportSendRecordsParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+type ExportSendRecordsRow struct {
+	Key   string
+	Value []byte
+}
+
+func (q *Queries) ExportSendRecords(ctx context.Context, arg ExportSendRecordsParams) ([]ExportSendRecordsRow, error) {
+	rows, err := q.db.Query(ctx, exportSendRecords, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportSendRecordsRow
+	for rows.Next() {
+		var i ExportSendRecordsRow
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportSendingState = `-- name: ExportSendingState :many
+SELECT e.org_grn AS key, json_strip_nulls(json_build_object('stoppedAt', e.stopped_at, 'resumedAt', e.resumed_at)) AS value
+FROM email_sending_states e
+WHERE e.org_grn = $1 AND e.org_grn > $2::text
+ORDER BY e.org_grn LIMIT $3
+`
+
+type ExportSendingStateParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+type ExportSendingStateRow struct {
+	Key   string
+	Value []byte
+}
+
+func (q *Queries) ExportSendingState(ctx context.Context, arg ExportSendingStateParams) ([]ExportSendingStateRow, error) {
+	rows, err := q.db.Query(ctx, exportSendingState, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportSendingStateRow
+	for rows.Next() {
+		var i ExportSendingStateRow
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportSends = `-- name: ExportSends :many
+SELECT key, id, org_grn, bot_grn, thread_id, address_id, state, revision, why, automatic, answers_email, request_digest, size, attachments, created_at, state_at, again, service_id, content_sealed, key_version FROM email_sends
+WHERE org_grn = $1 AND key::text > $2::text
+ORDER BY key::text LIMIT $3
+`
+
+type ExportSendsParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+func (q *Queries) ExportSends(ctx context.Context, arg ExportSendsParams) ([]EmailSend, error) {
+	rows, err := q.db.Query(ctx, exportSends, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EmailSend
+	for rows.Next() {
+		var i EmailSend
+		if err := rows.Scan(
+			&i.Key,
+			&i.ID,
+			&i.OrgGrn,
+			&i.BotGrn,
+			&i.ThreadID,
+			&i.AddressID,
+			&i.State,
+			&i.Revision,
+			&i.Why,
+			&i.Automatic,
+			&i.AnswersEmail,
+			&i.RequestDigest,
+			&i.Size,
+			&i.Attachments,
+			&i.CreatedAt,
+			&i.StateAt,
+			&i.Again,
+			&i.ServiceID,
+			&i.ContentSealed,
+			&i.KeyVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportSettings = `-- name: ExportSettings :many
+SELECT s.bot_grn AS key, json_build_object('bot', s.bot_grn, 'enabled', s.enabled, 'value', s.value, 'version', s.version) AS value
+FROM email_settings s
+WHERE s.org_grn = $1 AND s.bot_grn > $2::text
+ORDER BY s.bot_grn LIMIT $3
+`
+
+type ExportSettingsParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+type ExportSettingsRow struct {
+	Key   string
+	Value []byte
+}
+
+func (q *Queries) ExportSettings(ctx context.Context, arg ExportSettingsParams) ([]ExportSettingsRow, error) {
+	rows, err := q.db.Query(ctx, exportSettings, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportSettingsRow
+	for rows.Next() {
+		var i ExportSettingsRow
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportThreads = `-- name: ExportThreads :many
+SELECT t.id::text AS key, json_build_object('id', t.id, 'bot', t.bot_grn, 'createdAt', t.created_at, 'lastAt', t.last_at) AS value
+FROM email_threads t
+WHERE t.org_grn = $1 AND t.id::text > $2::text
+ORDER BY t.id::text LIMIT $3
+`
+
+type ExportThreadsParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+type ExportThreadsRow struct {
+	Key   string
+	Value []byte
+}
+
+func (q *Queries) ExportThreads(ctx context.Context, arg ExportThreadsParams) ([]ExportThreadsRow, error) {
+	rows, err := q.db.Query(ctx, exportThreads, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportThreadsRow
+	for rows.Next() {
+		var i ExportThreadsRow
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const forgetFailures = `-- name: ForgetFailures :exec
 DELETE FROM email_take_failures WHERE source_id = $1 AND address_id = $2
 `

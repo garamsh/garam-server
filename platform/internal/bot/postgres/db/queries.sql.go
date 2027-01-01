@@ -181,6 +181,44 @@ func (q *Queries) DeleteTrustPolicy(ctx context.Context, orgGrn string) error {
 	return err
 }
 
+const exportAnswerers = `-- name: ExportAnswerers :many
+SELECT a.bot_grn AS key, json_build_object('bot', a.bot_grn, 'person', a.person_grn) AS value
+FROM bot_answerers a
+WHERE a.org_grn = $1 AND a.bot_grn > $2::text
+ORDER BY a.bot_grn LIMIT $3
+`
+
+type ExportAnswerersParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+type ExportAnswerersRow struct {
+	Key   string
+	Value []byte
+}
+
+func (q *Queries) ExportAnswerers(ctx context.Context, arg ExportAnswerersParams) ([]ExportAnswerersRow, error) {
+	rows, err := q.db.Query(ctx, exportAnswerers, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportAnswerersRow
+	for rows.Next() {
+		var i ExportAnswerersRow
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getAnswerer = `-- name: GetAnswerer :one
 SELECT person_grn FROM bot_answerers WHERE org_grn = $1 AND bot_grn = $2
 `

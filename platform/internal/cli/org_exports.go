@@ -5,7 +5,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	agentemailpg "github.com/garamsh/garam-server/platform/internal/agentemail/postgres"
 	auditpg "github.com/garamsh/garam-server/platform/internal/audit/postgres"
+	"github.com/garamsh/garam-server/platform/internal/blob"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	botpluginpg "github.com/garamsh/garam-server/platform/internal/botplugin/postgres"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
@@ -23,8 +25,9 @@ import (
 
 // CompanyParts are what a company's file is made of: one of each package
 // that has something of an organization's to take along (ADR-0479
-// decision 4). Email and the policy service's rules are not among them.
-func CompanyParts(pool *pgxpool.Pool, documents *documentpg.Store) []orgexport.Part {
+// decision 4). The policy service's rules are not among them. mail is the
+// store email's attachments are read from.
+func CompanyParts(pool *pgxpool.Pool, documents *documentpg.Store, mail blob.Store) []orgexport.Part {
 	return []orgexport.Part{
 		orgpg.New(pool),
 		botpg.New(pool),
@@ -37,6 +40,7 @@ func CompanyParts(pool *pgxpool.Pool, documents *documentpg.Store) []orgexport.P
 		documents,
 		taskpg.New(documents.Scoped(seal.Tasks)),
 		auditpg.NewEventStore(pool),
+		agentemailpg.NewExport(pool, documents, mail),
 	}
 }
 

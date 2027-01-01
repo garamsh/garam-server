@@ -519,3 +519,85 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
 
 -- name: SendAttachments :many
 SELECT * FROM email_send_attachments WHERE org_grn = $1 AND send_key = $2 ORDER BY number;
+
+-- name: ExportDomains :many
+SELECT d.id::text AS key, json_strip_nulls(json_build_object('id', d.id, 'organization', d.org_grn, 'name', d.name,
+    'state', d.state, 'receives', d.receives, 'records', d.records, 'changes', d.changes, 'connectedAt', d.created_at)) AS value
+FROM email_domains d
+WHERE d.org_grn = @org_grn AND NOT d.org_gone AND d.id::text > @after::text
+ORDER BY d.id::text LIMIT @most;
+
+-- name: ExportAddresses :many
+SELECT a.id, d.name AS domain, a.domain_id, a.kind, a.name_sealed, a.key_version, a.created_at
+FROM email_addresses a JOIN email_domains d ON d.id = a.domain_id
+WHERE a.org_grn = @org_grn AND a.id::text > @after::text
+ORDER BY a.id::text LIMIT @most;
+
+-- name: ExportHolders :many
+SELECT (h.address_id::text || ' ' || extract(epoch from h.held_from))::text AS key,
+    json_strip_nulls(json_build_object('addressId', h.address_id, 'bot', h.bot_grn, 'from', h.held_from, 'until', h.held_until)) AS value
+FROM email_address_holders h
+WHERE h.org_grn = @org_grn AND (h.address_id::text || ' ' || extract(epoch from h.held_from)) > @after::text
+ORDER BY (h.address_id::text || ' ' || extract(epoch from h.held_from)) LIMIT @most;
+
+-- name: ExportSettings :many
+SELECT s.bot_grn AS key, json_build_object('bot', s.bot_grn, 'enabled', s.enabled, 'value', s.value, 'version', s.version) AS value
+FROM email_settings s
+WHERE s.org_grn = @org_grn AND s.bot_grn > @after::text
+ORDER BY s.bot_grn LIMIT @most;
+
+-- name: ExportReaders :many
+SELECT (r.bot_grn || ' ' || r.reader_grn)::text AS key, json_build_object('bot', r.bot_grn, 'reader', r.reader_grn) AS value
+FROM email_readers r
+WHERE r.org_grn = @org_grn AND (r.bot_grn || ' ' || r.reader_grn) > @after::text
+ORDER BY (r.bot_grn || ' ' || r.reader_grn) LIMIT @most;
+
+-- name: ExportSendingState :many
+SELECT e.org_grn AS key, json_strip_nulls(json_build_object('stoppedAt', e.stopped_at, 'resumedAt', e.resumed_at)) AS value
+FROM email_sending_states e
+WHERE e.org_grn = @org_grn AND e.org_grn > @after::text
+ORDER BY e.org_grn LIMIT @most;
+
+-- name: ExportThreads :many
+SELECT t.id::text AS key, json_build_object('id', t.id, 'bot', t.bot_grn, 'createdAt', t.created_at, 'lastAt', t.last_at) AS value
+FROM email_threads t
+WHERE t.org_grn = @org_grn AND t.id::text > @after::text
+ORDER BY t.id::text LIMIT @most;
+
+-- name: ExportEmails :many
+SELECT id, org_grn, bot_grn, thread_id, address_id, received_at, spam, virus, sender_known, automatic, cut,
+    attachments_dropped, repeated, content_sealed, key_version
+FROM emails
+WHERE org_grn = @org_grn AND NOT spam AND NOT held AND id::text > @after::text
+ORDER BY id::text LIMIT @most;
+
+-- name: ExportEmailAttachments :many
+SELECT number, size, file_key_sealed, key_version FROM email_attachments
+WHERE org_grn = @org_grn AND email_id = @email_id
+ORDER BY number;
+
+-- name: ExportSends :many
+SELECT * FROM email_sends
+WHERE org_grn = @org_grn AND key::text > @after::text
+ORDER BY key::text LIMIT @most;
+
+-- name: ExportEmailRecords :many
+SELECT id::text AS key, json_build_object('id', id, 'organization', org_grn, 'bot', bot_grn, 'thread', thread_id,
+    'addressId', address_id, 'receivedAt', received_at, 'virus', virus, 'senderKnown', sender_known,
+    'automatic', automatic, 'cut', cut, 'attachmentsDropped', attachments_dropped, 'repeated', repeated) AS value
+FROM emails
+WHERE org_grn = @org_grn AND NOT spam AND NOT held AND id::text > @after::text
+ORDER BY id::text LIMIT @most;
+
+-- name: ExportSendRecords :many
+SELECT key::text AS key, json_strip_nulls(json_build_object('messageId', key, 'id', id, 'organization', org_grn,
+    'bot', bot_grn, 'thread', thread_id, 'addressId', address_id, 'state', state, 'why', why, 'automatic', automatic,
+    'answersEmail', answers_email, 'createdAt', created_at, 'stateAt', state_at, 'again', again)) AS value
+FROM email_sends
+WHERE org_grn = @org_grn AND key::text > @after::text
+ORDER BY key::text LIMIT @most;
+
+-- name: ExportAddress :one
+SELECT a.id, d.name AS domain, a.name_sealed, a.key_version
+FROM email_addresses a JOIN email_domains d ON d.id = a.domain_id
+WHERE a.org_grn = @org_grn AND a.id = @id;

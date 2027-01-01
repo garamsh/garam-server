@@ -27,6 +27,12 @@ func (s *Store) WriteExport(ctx context.Context, org grn.GRN, w orgexport.Writer
 	}); err != nil {
 		return err
 	}
+	if err := orgexport.ListRows(ctx, w, orgexport.FolderOrganization+"/bot-answerers.json", func(ctx context.Context, after string) ([]orgexport.Row, error) {
+		rows, err := s.q.ExportAnswerers(ctx, db.ExportAnswerersParams{OrgGrn: org.String(), After: after, Most: orgexport.PageSize})
+		return orgexport.AsRows(rows), pgxerr.Classify(err, op, nil, nil)
+	}); err != nil {
+		return err
+	}
 	return orgexport.ListRows(ctx, w, orgexport.FolderOrganization+"/bot-declarations.json", func(ctx context.Context, after string) ([]orgexport.Row, error) {
 		rows, err := s.q.ExportDeclarations(ctx, db.ExportDeclarationsParams{OrgGrn: org.String(), After: after, Most: orgexport.PageSize})
 		return orgexport.AsRows(rows), pgxerr.Classify(err, op, nil, nil)
