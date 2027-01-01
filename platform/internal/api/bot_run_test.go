@@ -86,6 +86,9 @@ type standingRuns struct {
 	standing map[string]botrun.Standing
 }
 
+// Askers names nobody.
+func (r *standingRuns) Askers(context.Context, string) ([]string, error) { return nil, nil }
+
 func (r *standingRuns) Standing(_ context.Context, id string, _ grn.GRN, _ botrun.Place) (botrun.Standing, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

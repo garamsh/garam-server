@@ -13,6 +13,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/account"
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
 	"github.com/garamsh/garam-server/platform/internal/app"
+	"github.com/garamsh/garam-server/platform/internal/asking"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
@@ -323,7 +324,7 @@ func NewServer(users user.Store, orgs org.Store, bots bot.Store, operators opera
 		byName[p.Name()] = p
 	}
 	return &Server{
-		policyChecks: newPolicyCheckLimiter(), taskBrings: newTaskBound(), users: users, orgs: orgs, bots: bots, operators: operators, watches: watches, sessions: sessions, states: states, credentials: credentials, attempts: attempts, providers: byName, decisions: decisions, authority: authority, cfg: cfg,
+		policyChecks: newPolicyCheckLimiter(), taskBrings: newTaskBound(), users: users, orgs: orgs, bots: bots, operators: operators, watches: watches, sessions: sessions, states: states, credentials: credentials, attempts: attempts, providers: byName, decisions: asking.Service(decisions), authority: authority, cfg: cfg,
 		orgReads:    make(chan struct{}, cmp.Or(cfg.OrgReadsAtOnce, orgsAtOnce)),
 		loginStarts: newStartBounds(time.Now), deviceStarts: newStartBounds(time.Now),
 		keysPerOperator: operator.NewLimiter(operator.LimiterConfig{Limit: operator.KeyIssuancesPerOperator,

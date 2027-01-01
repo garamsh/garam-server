@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 
+	"github.com/garamsh/garam-server/platform/internal/asking"
 	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam/lib/errorx"
@@ -71,6 +72,16 @@ func (i *Issuer) readRun(ctx context.Context, a Accepted) (botrun.Standing, erro
 		return botrun.Standing{}, err
 	}
 	return i.runAt(ctx, a.BotRun, a.Bot, at)
+}
+
+// askedOf has the request of a's run be asked of who asked in it as well
+// (ADR-0475 decision 6).
+func (i *Issuer) askedOf(ctx context.Context, a Accepted) error {
+	who := asking.Resolver{Runs: i.runs}
+	if i.botOwners != nil {
+		who.Members, who.Bots = i.botOwners.members, i.botOwners.registrations
+	}
+	return who.Enter(ctx, a.Bot, a.Standing)
 }
 
 // runAt answers the run id of bot at the place, [botrun.ErrOver] where it

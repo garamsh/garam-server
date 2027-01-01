@@ -164,6 +164,8 @@ type Runs interface {
 	// to stop. ErrNotFound is one that is not of bot at instance, or
 	// whose bot is not placed there any more.
 	Stands(ctx context.Context, id string, bot, instance grn.GRN) (bool, error)
+	// Askers answers who asked in the run id, in no order.
+	Askers(ctx context.Context, id string) ([]string, error)
 }
 
 // Holder is what a desktop does with the runs of its owner's bots, and
