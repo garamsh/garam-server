@@ -92,6 +92,7 @@ func newAccessWorld(t *testing.T) *accessWorld {
 	orgs, users, sessions := orgpg.New(p).WithKeys(keySpace(t, p)), userpg.New(p), authnpg.NewSessionStore(p)
 	acme := orgRootGRN("acme")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(acme, "acme")))
+	asBeforeTheMove(t, p)
 	w := &accessWorld{coworkHTTP: &coworkHTTP{t: t, tokens: map[string]string{}}, pool: p, rp: rp}
 	for name, role := range map[string]org.Role{
 		"ada": org.RoleOwner, "oli": org.RoleOwner,

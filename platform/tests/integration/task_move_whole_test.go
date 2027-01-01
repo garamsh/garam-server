@@ -8,16 +8,17 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/seal"
+	"github.com/garamsh/garam-server/platform/internal/task"
+	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
+	"github.com/garamsh/garam-server/platform/internal/user"
+	"github.com/garamsh/garam/lib/grn"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/garamsh/garam-server/platform/internal/document"
-	"github.com/garamsh/garam-server/platform/internal/seal"
-	"github.com/garamsh/garam-server/platform/internal/task"
-	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
-	"github.com/garamsh/garam/lib/grn"
 )
 
 // mayAll answers that everyone reads, and but those named.
@@ -283,4 +284,22 @@ func TestTaskMove_TheOldOperationsAreGone(t *testing.T) {
 	}
 	status, _, out := h.do("eve", http.MethodGet, cowork+"/pages/"+page+"/task", nil)
 	assert.NotEqual(t, http.StatusGone, status, "who may not ask is told nothing of the move: %v", out)
+}
+
+// An organization made since the move has nothing kept where tasks were
+// before, so it is marked moved as it is made.
+func TestTaskMove_ANewOrganizationIsMovedFromTheStart(t *testing.T) {
+	h := newCoworkHTTP(t)
+	ctx := context.Background()
+	later := orgRootGRN("later")
+	require.NoError(t, h.orgs.CreateOrg(ctx, org.NewOrganization(later, "later")))
+	ada := grn.New(grn.RootOwner, user.ServiceType, "ada")
+	require.NoError(t, h.orgs.AddMember(ctx, org.NewMembership(later, ada, org.RoleOwner)))
+
+	status, _, body := h.do("ada", http.MethodPost, "/v1/orgs/later/tasks",
+		map[string]any{"id": uuid.NewString(), "title": "Count"})
+	assert.Equal(t, http.StatusCreated, status, body)
+	status, _, body = h.do("ada", http.MethodPost, "/v1/orgs/later/cowork/tasks",
+		map[string]any{"title": "Count"})
+	assert.Equal(t, http.StatusGone, status, body)
 }
