@@ -224,6 +224,11 @@ var tableOwners = map[string]map[string]companyData{
 		"org_mail":            out(outChat),
 		"org_mail_recipients": out(outChat),
 	},
+	"orgfence": {
+		"org_fences":        out(outRunning),
+		"org_marks":         out(outRunning),
+		"org_policy_writes": out(outRunning),
+	},
 	"photo": {
 		"user_photos": out(outOwn),
 	},

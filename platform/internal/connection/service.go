@@ -186,22 +186,28 @@ func (s *Service) Take(ctx context.Context, user grn.GRN, state string) (Flow, e
 	return s.store.TakeFlow(ctx, stateHash(state), user)
 }
 
-// Finish exchanges the provider's code for f's tokens, seals them and
-// keeps the connection as connected by f's user. iss is what the
-// redirect carried, empty for none. Where garam calls the service, its
-// tools are read.
-func (s *Service) Finish(ctx context.Context, f Flow, state, code, iss string) (Record, error) {
+// Exchanged is what a provider answered for a flow, which Keep keeps.
+type Exchanged struct {
+	flow     Flow
+	provider Provider
+	client   client
+	tokens   tokens
+}
+
+// Exchange exchanges the provider's code for f's tokens. A code is good
+// for one exchange. iss is what the redirect carried, empty for none.
+func (s *Service) Exchange(ctx context.Context, f Flow, state, code, iss string) (Exchanged, error) {
 	p, ok := s.providers[f.Provider]
 	if !ok {
-		return Record{}, ErrProvider
+		return Exchanged{}, ErrProvider
 	}
 	if !issuedBy(p, iss) {
-		return Record{}, ErrProviderRefused
+		return Exchanged{}, ErrProviderRefused
 	}
 	hash := stateHash(state)
 	verifier, err := s.sealer.Open(ctx, flowBinding(hash, sealedVerifier), f.Verifier)
 	if err != nil {
-		return Record{}, errorx.Wrap(err, "open a connecting flow", errorx.KindInternal)
+		return Exchanged{}, errorx.Wrap(err, "open a connecting flow", errorx.KindInternal)
 	}
 	c := client{id: p.ClientID, secret: p.ClientSecret}
 	if f.ClientID != "" {
@@ -209,7 +215,7 @@ func (s *Service) Finish(ctx context.Context, f Flow, state, code, iss string) (
 		if f.ClientSecret != nil {
 			secret, err := s.sealer.Open(ctx, flowBinding(hash, sealedSecret), f.ClientSecret)
 			if err != nil {
-				return Record{}, errorx.Wrap(err, "open a connecting flow", errorx.KindInternal)
+				return Exchanged{}, errorx.Wrap(err, "open a connecting flow", errorx.KindInternal)
 			}
 			c.secret = string(secret)
 		}
@@ -218,8 +224,15 @@ func (s *Service) Finish(ctx context.Context, f Flow, state, code, iss string) (
 	if err != nil {
 		s.logger.WarnContext(ctx, "app connection code exchange failed", slog.String("org", f.Org.String()),
 			slog.String("connection", f.Name), slog.String("provider", p.ID), slog.String("reason", reasonOf(err)))
-		return Record{}, err
+		return Exchanged{}, err
 	}
+	return Exchanged{flow: f, provider: p, client: c, tokens: t}, nil
+}
+
+// Keep seals the tokens of an exchange and keeps the connection as
+// connected by its flow's user.
+func (s *Service) Keep(ctx context.Context, e Exchanged) (Record, error) {
+	f, p, c, t := e.flow, e.provider, e.client, e.tokens
 	scopes := f.Scopes
 	if t.Scope != "" {
 		scopes = strings.Fields(t.Scope)
@@ -227,6 +240,7 @@ func (s *Service) Finish(ctx context.Context, f Flow, state, code, iss string) (
 	r := Record{Org: f.Org, Name: f.Name, Provider: p.ID, Scopes: scopes, ConnectedBy: f.User.String(),
 		ConnectedAt: s.now(), Status: StatusConnected, Account: t.account, Called: p.MCP != nil}
 	sealed := Sealed{ClientID: f.ClientID}
+	var err error
 	if err := s.sealTokens(ctx, f.Org, f.Name, t, &sealed); err != nil {
 		return Record{}, err
 	}
@@ -236,13 +250,10 @@ func (s *Service) Finish(ctx context.Context, f Flow, state, code, iss string) (
 		}
 	}
 	if _, err := s.store.Connect(ctx, r, sealed); err != nil {
-		if errors.Is(err, pgxerr.ErrOrgDeleting) || errors.Is(err, user.ErrAccountClosing) {
+		if closing(err) {
 			s.giveBack(ctx, p, c, r, t)
 		}
 		return Record{}, err
-	}
-	if r.Called {
-		s.readAsConnected(ctx, f.Org, f.Name)
 	}
 	return r, nil
 }
@@ -267,21 +278,53 @@ func (s *Service) giveBack(ctx context.Context, p Provider, c client, r Record, 
 	}
 }
 
+// closing is whether a connection was refused since its organization, or
+// the account that made it, is being deleted.
+func closing(err error) bool {
+	return errors.Is(err, pgxerr.ErrOrgDeleting) || errors.Is(err, user.ErrAccountClosing)
+}
+
+// Discard asks the provider to revoke the tokens of an exchange that was
+// refused for why and that nobody keeps. Keep did it already for one
+// that is closing. Where the organization has a connection with the
+// provider, it asks nothing: the revocation may end that one too. A
+// failure is logged.
+func (s *Service) Discard(ctx context.Context, e Exchanged, why error) {
+	if closing(why) {
+		return
+	}
+	ctx = context.WithoutCancel(ctx)
+	r := Record{Org: e.flow.Org, Name: e.flow.Name, Provider: e.provider.ID}
+	held, err := s.store.List(ctx, r.Org)
+	if err != nil {
+		s.revocationFailed(ctx, e.provider, r, err)
+		return
+	}
+	if !slices.ContainsFunc(held, func(c Record) bool { return c.Provider == r.Provider }) {
+		s.giveBack(ctx, e.provider, e.client, r, e.tokens)
+	}
+}
+
 // List answers the organization's connections by name.
 func (s *Service) List(ctx context.Context, org grn.GRN) ([]Record, error) {
 	return s.store.List(ctx, org)
 }
 
-// Disconnect removes the connection, asking its provider first to
-// revoke the refresh token where it names a revocation endpoint. A
-// revocation that fails does not keep the connection.
+// Disconnect removes the connection, and then asks its provider to
+// revoke the refresh token where it names a revocation endpoint: one
+// whose removal is refused goes on working. A revocation that fails is
+// logged.
 func (s *Service) Disconnect(ctx context.Context, org grn.GRN, name string, actor grn.GRN) error {
-	r, sealed, err := s.store.Get(ctx, org, name)
+	taken, err := s.store.Delete(ctx, org, name, actor)
 	if err != nil {
 		return err
 	}
-	s.askRevocation(ctx, r, sealed)
-	return s.store.Delete(ctx, org, name, actor)
+	// Nothing else knows the token any more, so whoever asked and left
+	// does not end this.
+	asking, cancel := context.WithTimeout(context.WithoutCancel(ctx), revocationWithin)
+	defer cancel()
+	s.askRevocation(asking, taken.Record, taken.Sealed)
+	return nil
 }
 
 // Revocations nobody waits long for: how many are asked at once,
@@ -303,13 +346,7 @@ func (s *Service) DisconnectAll(ctx context.Context, org, actor grn.GRN) error {
 	all.SetLimit(revocationsAtOnce)
 	for _, c := range held {
 		all.Go(func() error {
-			r, sealed, err := s.store.Get(ctx, org, c.Name)
-			if err == nil {
-				asking, cancel := context.WithTimeout(ctx, revocationWithin)
-				s.askRevocation(asking, r, sealed)
-				cancel()
-				err = s.store.Delete(ctx, org, c.Name, actor)
-			}
+			err := s.Disconnect(ctx, org, c.Name, actor)
 			if errors.Is(err, ErrNotFound) {
 				return nil
 			}

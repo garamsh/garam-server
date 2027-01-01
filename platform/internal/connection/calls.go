@@ -231,9 +231,14 @@ func (s *Service) readTools(ctx context.Context, r Record, p Provider, since tim
 	return tools, true, nil
 }
 
-// readAsConnected reads the tools of a connection just made. A service
-// that does not answer leaves the connection made.
-func (s *Service) readAsConnected(ctx context.Context, org grn.GRN, name string) {
+// ReadAsConnected reads the tools of a connection just kept, where
+// garam calls its service. A service that does not answer leaves the
+// connection made.
+func (s *Service) ReadAsConnected(ctx context.Context, kept Record) {
+	if !kept.Called {
+		return
+	}
+	org, name := kept.Org, kept.Name
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), readAsMade)
 	defer cancel()
 	r, p, err := s.called(ctx, org, name)

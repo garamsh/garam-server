@@ -19,12 +19,19 @@ import (
 // where declare is set (iam:bot.place, ADR-0192 decision 10) of an
 // instance whose installation hosts bots, and the declarations.
 func (s *Server) declarationCall(r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug, instanceSlug apigen.InstanceSlug, declare bool) (grn.GRN, bot.DeclarationStore, error) {
-	stores, i, _, err := s.instanceInstallationCall(r, orgSlug, installationSlug, instanceSlug, org.ActionInstanceRead)
+	by := s.reader
+	if declare {
+		by = s.manager
+	}
+	stores, i, _, err := s.instanceInstallationCall(r, by, orgSlug, installationSlug, instanceSlug, org.ActionInstanceRead)
 	if err != nil {
 		return grn.GRN{}, nil, err
 	}
 	if declare {
 		u, err := s.currentUser(r)
+		if err == nil {
+			err = s.restsOn(r, i.GRN)
+		}
 		if err != nil {
 			return grn.GRN{}, nil, err
 		}

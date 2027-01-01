@@ -532,18 +532,18 @@ func TestConnection_AsksTheProvidersEndpointsForItsResourceAndIssuer(t *testing.
 	}
 
 	flow, state, code := start()
-	_, err := s.service.Finish(ctx, flow, state, code, "https://another.example")
+	_, err := finishConnecting(ctx, s.service, flow, state, code, "https://another.example")
 	assert.ErrorIs(t, err, connection.ErrProviderRefused)
 	assert.Empty(t, s.provider.resources, "the code is exchanged for nobody else's answer")
 
 	flow, state, code = start()
 	s.provider.extra = map[string]any{"iss": "https://another.example"}
-	_, err = s.service.Finish(ctx, flow, state, code, s.provider.srv.URL)
+	_, err = finishConnecting(ctx, s.service, flow, state, code, s.provider.srv.URL)
 	assert.ErrorIs(t, err, connection.ErrProviderUnavailable)
 
 	flow, state, code = start()
 	s.provider.extra = map[string]any{"iss": s.provider.srv.URL}
-	_, err = s.service.Finish(ctx, flow, state, code, s.provider.srv.URL)
+	_, err = finishConnecting(ctx, s.service, flow, state, code, s.provider.srv.URL)
 	require.NoError(t, err)
 	s.now = s.now.Add(time.Hour)
 	_, err = s.service.AccessToken(ctx, s.acme, "called")
@@ -562,7 +562,7 @@ func TestConnection_AsksTheProvidersEndpointsForItsResourceAndIssuer(t *testing.
 	redirected.Providers.List[0].Token = moved.URL
 	s.service = connection.NewService(connectionpg.New(s.pool), redirected)
 	flow, state, code = start()
-	_, err = s.service.Finish(ctx, flow, state, code, "")
+	_, err = finishConnecting(ctx, s.service, flow, state, code, "")
 	assert.ErrorIs(t, err, connection.ErrProviderUnavailable)
 	assert.Zero(t, reached)
 }

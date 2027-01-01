@@ -253,7 +253,9 @@ instance, first met here.
   deployment's client or one registered for the connection by RFC 7591,
   with PKCE `S256` and a state held ten minutes in `connection_flows` as
   its SHA-256, for the person who started it; `/v1/connections/callback`
-  spends it, checks `iam:org.update` again, exchanges the code and
+  spends it, checks `iam:org.update` again, exchanges the code, checks
+  once more as it keeps the connection
+  ([organizations.md](./organizations.md) "Such a change is held") and
   redirects to the console's connections. The access and refresh
   tokens, a registered client's secret and a flow's verifier are sealed
   with `internal/ca`'s AES-256-GCM `Sealer` under
@@ -270,9 +272,9 @@ instance, first met here.
   key to `bots`, which refused every declared bot; garam ADR-0346 adds
   the registered bot);
   connecting,
-  connecting again, disconnecting (after an RFC 7009 revocation where the
-  provider names an endpoint), a changed allow list and a refused renewal
-  are each a row of `org_changes`, which no route reads yet.
+  connecting again, disconnecting (which asks for an RFC 7009 revocation
+  after, where the provider names an endpoint), a changed allow list and a
+  refused renewal are each a row of `org_changes`, which no route reads yet.
   The Services group of an organization's Connectors screen
   (`/console/orgs/{org}/connectors`, under Admin → Running) connects,
   lists, allows and disconnects them

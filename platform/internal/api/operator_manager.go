@@ -14,7 +14,7 @@ import (
 // pair would have: it links a pair registered before the two could be
 // registered together.
 func (s *Server) SetOperatorManager(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, operatorSlug apigen.OperatorSlug) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r)
 	if err != nil {
 		writeError(w, err)
 		return

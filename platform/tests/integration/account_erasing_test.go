@@ -142,6 +142,7 @@ var seededWith = map[string]map[string]string{
 	"operators":                   {"grn": "'grn:acme/iam/operator/' || gen_random_uuid()"},
 	"org_changes":                 {"event": "'member_added'"},
 	"org_deletions":               {"org_grn": "gen_random_uuid()"},
+	"org_marks":                   {"settled_at": "now()"},
 	"personal_bots":               {"grn": "'grn:root/iam/bot/' || gen_random_uuid()"},
 	"preview_sessions":            {"sandbox": "repeat('0', 32)"},
 	"registered_bots":             {"isolation": "'isolated'", "soul": "'x'", "soul_version": "1"},

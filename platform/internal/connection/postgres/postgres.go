@@ -15,8 +15,9 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/connection/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/operator"
+	"github.com/garamsh/garam-server/platform/internal/orgfence"
+	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
-	"github.com/garamsh/garam-server/platform/internal/user"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -74,12 +75,64 @@ func (s *Store) TakeFlow(ctx context.Context, stateHash []byte, user grn.GRN) (c
 		ExpiresAt: row.ExpiresAt.Time}, nil
 }
 
+// How long nobody else in an organization is kept waiting for one of its
+// connections: a renewal keeps one locked while it asks the app's
+// provider, which is given 15 seconds.
+const (
+	// RenewalWait bounds the wait for a connection in a transaction that
+	// holds an organization.
+	RenewalWait = 500 * time.Millisecond
+	// renewalPause is how long nothing is held between two tries, and
+	// renewalTries is how many are made. They outlast the 15 seconds.
+	renewalPause = time.Second
+	renewalTries = 14
+)
+
+// OutlastRenewal runs try until it answers something else than
+// connection.ErrRenewing, or answers that past renewalTries.
+func OutlastRenewal(ctx context.Context, try func() error) error {
+	for range renewalTries {
+		if err := try(); !errors.Is(err, connection.ErrRenewing) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(renewalPause):
+		}
+	}
+	return connection.ErrRenewing
+}
+
+// changing runs do in a transaction that holds org, for a change of what
+// its bots may use. While a renewal keeps the connection, it lets go of
+// the organization and tries again.
+func (s *Store) changing(ctx context.Context, org grn.GRN, do func(tx pgx.Tx, q *db.Queries) error) error {
+	return OutlastRenewal(ctx, func() error {
+		err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+			if err := orgfencepg.Hold(ctx, tx, org); err != nil {
+				return err
+			}
+			q := db.New(tx)
+			if err := q.BoundLockWait(ctx, RenewalWait.String()); err != nil {
+				return err
+			}
+			return do(tx, q)
+		})
+		if pgxerr.IsLockTimeout(err) {
+			orgfence.In(ctx).LetGo()
+			return connection.ErrRenewing
+		}
+		return err
+	})
+}
+
 // Connect implements connection.Store: the name is locked, its
 // provider and the organization's count checked, and the connection
 // kept with its audit event in one transaction.
 func (s *Store) Connect(ctx context.Context, r connection.Record, sealed connection.Sealed) (bool, error) {
 	var replaced bool
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	err := s.changing(ctx, r.Org, func(tx pgx.Tx, q *db.Queries) error {
 		by, err := grn.Parse(r.ConnectedBy)
 		if err != nil {
 			return err
@@ -87,7 +140,6 @@ func (s *Store) Connect(ctx context.Context, r connection.Record, sealed connect
 		if err := userpg.HoldOpen(ctx, tx, by, r.Org); err != nil {
 			return err
 		}
-		q := db.New(tx)
 		held, err := q.LockConnection(ctx, db.LockConnectionParams{OrgGrn: r.Org.String(), Name: r.Name})
 		switch {
 		case err == nil:
@@ -124,8 +176,7 @@ func (s *Store) Connect(ctx context.Context, r connection.Record, sealed connect
 		}
 		return record(ctx, q, r.Org, r.Name, event, r.ConnectedBy)
 	})
-	if errors.Is(err, connection.ErrProviderMismatch) || errors.Is(err, connection.ErrTooManyConnections) ||
-		errors.Is(err, user.ErrAccountClosing) {
+	if refused(err) {
 		return false, err
 	}
 	return replaced, pgxerr.Classify(err, "connect", nil, nil)
@@ -169,27 +220,31 @@ func (s *Store) Get(ctx context.Context, org grn.GRN, name string) (connection.R
 }
 
 // Delete implements connection.Store.
-func (s *Store) Delete(ctx context.Context, org grn.GRN, name string, actor grn.GRN) error {
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		q := db.New(tx)
-		n, err := q.DeleteConnection(ctx, db.DeleteConnectionParams{OrgGrn: org.String(), Name: name})
+func (s *Store) Delete(ctx context.Context, org grn.GRN, name string, actor grn.GRN) (connection.Taken, error) {
+	var taken connection.Taken
+	err := s.changing(ctx, org, func(_ pgx.Tx, q *db.Queries) error {
+		row, err := q.DeleteConnection(ctx, db.DeleteConnectionParams{OrgGrn: org.String(), Name: name})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return connection.ErrNotFound
+		}
 		if err != nil {
 			return err
 		}
-		if n == 0 {
-			return connection.ErrNotFound
-		}
+		taken.Record, taken.Sealed = fromRow(org, db.LockConnectionRow(row))
 		return record(ctx, q, org, name, connection.EventDisconnected, actor.String())
 	})
-	if errors.Is(err, connection.ErrNotFound) {
-		return err
+	if refused(err) {
+		return connection.Taken{}, err
 	}
-	return pgxerr.Classify(err, "delete connection", nil, nil)
+	return taken, pgxerr.Classify(err, "delete connection", nil, nil)
 }
+
+// refused reports whether err answers a change as it is.
+func refused(err error) bool { return err != nil && errorx.KindOf(err) != errorx.KindUnknown }
 
 // TakeOf removes in tx every connection who made, in whatever
 // organization, records each as disconnected by them and answers what is
-// to be revoked once tx commits.
+// to be revoked once tx commits. tx holds those organizations.
 func TakeOf(ctx context.Context, tx pgx.Tx, who grn.GRN) ([]connection.Taken, error) {
 	const op = "take a person's connections"
 	q := db.New(tx)
@@ -212,10 +267,14 @@ func TakeOf(ctx context.Context, tx pgx.Tx, who grn.GRN) ([]connection.Taken, er
 	return taken, nil
 }
 
-// TakeAll removes in tx every connection there is, as garam's own act.
+// TakeAll removes in tx every connection there is, as garam's own act,
+// and holds the organizations they are of.
 func TakeAll(ctx context.Context, tx pgx.Tx) error {
 	const op = "take every connection"
 	q := db.New(tx)
+	if err := q.LockOrgsWithConnections(ctx); err != nil {
+		return pgxerr.Classify(err, op, nil, nil)
+	}
 	rows, err := q.TakeEveryConnection(ctx)
 	if err != nil {
 		return pgxerr.Classify(err, op, nil, nil)
@@ -237,8 +296,7 @@ func TakeAll(ctx context.Context, tx pgx.Tx) error {
 // that neither a bots row nor a live Bot declaration on one of the
 // organization's records holds is refused.
 func (s *Store) SetAllowList(ctx context.Context, org grn.GRN, name string, list connection.AllowList, actor grn.GRN) (connection.Record, error) {
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		q := db.New(tx)
+	err := s.changing(ctx, org, func(_ pgx.Tx, q *db.Queries) error {
 		n, err := q.SetConnectionAllowAll(ctx, db.SetConnectionAllowAllParams{
 			AllowAllBots: list.All, OrgGrn: org.String(), Name: name})
 		if err != nil {
@@ -275,7 +333,7 @@ func (s *Store) SetAllowList(ctx context.Context, org grn.GRN, name string, list
 		}
 		return record(ctx, q, org, name, connection.EventAllowListChanged, actor.String())
 	})
-	if errors.Is(err, connection.ErrNotFound) || errors.Is(err, connection.ErrAllowList) {
+	if refused(err) {
 		return connection.Record{}, err
 	}
 	if err := pgxerr.Classify(err, "set connection allow list", nil, nil); err != nil {

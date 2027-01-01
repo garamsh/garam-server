@@ -1,7 +1,3 @@
--- name: LockOrg :exec
--- LockPages in internal/org: every step on a seat holds it first.
-SELECT pg_advisory_xact_lock(hashtextextended(@org_grn::text, 0));
-
 -- name: HoldSeat :one
 SELECT * FROM bot_seats WHERE org_grn = @org_grn AND grn = @grn FOR UPDATE;
 

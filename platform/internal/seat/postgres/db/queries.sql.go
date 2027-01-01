@@ -730,16 +730,6 @@ func (q *Queries) LiveRequestBot(ctx context.Context, seatGrn string) (pgtype.Te
 	return bot_grn, err
 }
 
-const lockOrg = `-- name: LockOrg :exec
-SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
-`
-
-// LockPages in internal/org: every step on a seat holds it first.
-func (q *Queries) LockOrg(ctx context.Context, orgGrn string) error {
-	_, err := q.db.Exec(ctx, lockOrg, orgGrn)
-	return err
-}
-
 const mailGiven = `-- name: MailGiven :one
 SELECT EXISTS (SELECT 1 FROM registered_bot_mail m JOIN registered_bots b ON b.grn = m.bot_grn
     WHERE m.id = $1 AND b.seat_grn = $2::text AND coalesce(m.person_grn, m.from_bot_grn) = $3::text)::boolean AS given

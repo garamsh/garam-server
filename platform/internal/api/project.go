@@ -14,7 +14,7 @@ import (
 
 // CreateProject creates a project in the org. Requires the admin role.
 func (s *Server) CreateProject(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -117,7 +117,7 @@ func (s *Server) GetProject(w http.ResponseWriter, r *http.Request, orgSlug apig
 
 // UpdateProject renames a project. Requires the admin role.
 func (s *Server) UpdateProject(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, projectSlug apigen.ProjectSlug) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r, projectGRN(orgSlug, projectSlug))
 	if err != nil {
 		writeError(w, err)
 		return
@@ -165,7 +165,7 @@ func (s *Server) UpdateProject(w http.ResponseWriter, r *http.Request, orgSlug a
 
 // DeleteProject removes a project. Requires the admin role.
 func (s *Server) DeleteProject(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, projectSlug apigen.ProjectSlug) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r, projectGRN(orgSlug, projectSlug))
 	if err != nil {
 		writeError(w, err)
 		return
@@ -215,7 +215,7 @@ func (s *Server) ListProjectMembers(w http.ResponseWriter, r *http.Request, orgS
 // AddProjectMember adds a member to a project. Requires the admin
 // role.
 func (s *Server) AddProjectMember(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, projectSlug apigen.ProjectSlug) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r, projectGRN(orgSlug, projectSlug))
 	if err != nil {
 		writeError(w, err)
 		return
@@ -234,6 +234,10 @@ func (s *Server) AddProjectMember(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
+	if err := s.restsOn(r, member); err != nil {
+		writeError(w, err)
+		return
+	}
 	if err := s.orgs.AddProjectMember(r.Context(), projectGRN(orgSlug, projectSlug), member); err != nil {
 		writeError(w, err)
 		return
@@ -248,7 +252,7 @@ func (s *Server) AddProjectMember(w http.ResponseWriter, r *http.Request, orgSlu
 // RemoveProjectMember removes a member from a project. Requires the
 // admin role.
 func (s *Server) RemoveProjectMember(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, projectSlug apigen.ProjectSlug, memberGRN apigen.MemberGrn) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r, projectGRN(orgSlug, projectSlug))
 	if err != nil {
 		writeError(w, err)
 		return

@@ -29,6 +29,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
+	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	"github.com/garamsh/garam-server/platform/internal/photo"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
@@ -254,6 +255,9 @@ type Server struct {
 	// feed holds a membership change's answer until the policy service
 	// has applied its role links (ADR-0146); nil waits for nothing.
 	feed policyfeed.Gate
+	// fence holds a change of an organization to what was asked about it
+	// (ADR-0473); nil holds it to nothing but the lock.
+	fence *orgfence.Fence
 	// policyRelay relays role links, guardrails and permits to the
 	// policy service (ADR-0169). Nil answers those endpoints as
 	// unavailable.
