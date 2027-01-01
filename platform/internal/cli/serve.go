@@ -300,7 +300,6 @@ func serveAPI(cmd *cobra.Command) error {
 	if err := reportWaiting(taker, obs.registry); err != nil {
 		return err
 	}
-	go taker.Run(ctx)
 	go func() {
 		err := pglisten.Listen(ctx, pool,
 			suggestions.Listening(suggested.Hold),
@@ -475,6 +474,11 @@ func serveAPI(cmd *cobra.Command) error {
 	if emailCodes != nil {
 		srv.WithEmailSignUp(*emailCodes)
 	}
+
+	// It asks the server whether a mention's reader may read the page, so
+	// it runs once the server is made.
+	taker.Admit = srv.AdmitEvent
+	go taker.Run(ctx)
 
 	// A meeting's start wakes the registered bots it names (ADR-0295).
 	go srv.WakeMeetings(ctx, meetingWakeEvery)

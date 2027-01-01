@@ -16,6 +16,8 @@ const (
 	takeEvery = 10 * time.Second
 	// sweepEvery is how often what is done with is deleted.
 	sweepEvery = time.Hour
+	// admitWait is how long one event's question is waited for.
+	admitWait = 10 * time.Second
 )
 
 // Inbox is what the base does with the events it takes.
@@ -33,6 +35,10 @@ type Taker struct {
 	Service string
 	Events  Events
 	Inbox   Inbox
+	// Admit, where set, is asked of each event before it is handed over.
+	// False ends the event with no row and for good; an error leaves it
+	// to be tried again.
+	Admit func(context.Context, Event) (bool, error)
 	// Report, where set, is told how the events not taken stand.
 	Report func(Waiting)
 	wake   chan struct{}
@@ -51,14 +57,35 @@ func (t *Taker) Wake() {
 	}
 }
 
-// Take takes every event that may be taken now.
+// Take takes every event that may be taken now. One that fails is put
+// off and does not stop the others.
 func (t *Taker) Take(ctx context.Context) {
 	for ctx.Err() == nil {
-		took, err := t.Events.TakeEvent(ctx, t.Inbox.AddEvent)
-		if err != nil {
+		var unasked int64
+		took, err := t.Events.TakeEvent(ctx, func(ctx context.Context, tx pgx.Tx, e Event) error {
+			if t.Admit != nil {
+				ask, cancel := context.WithTimeout(ctx, admitWait)
+				defer cancel()
+				ok, err := t.Admit(ask, e)
+				if err != nil {
+					unasked = e.Number
+					return err
+				}
+				if !ok {
+					return nil
+				}
+			}
+			return t.Inbox.AddEvent(ctx, tx, e)
+		})
+		switch {
+		case err == nil:
+		case unasked != 0:
+			// The number alone: what was asked names who may read what.
+			slog.WarnContext(ctx, "an event's reader is not asked about",
+				slog.String("service", t.Service), slog.Int64("event", unasked))
+		default:
 			slog.WarnContext(ctx, "an event is not taken",
 				slog.String("service", t.Service), slog.String("error", err.Error()))
-			return
 		}
 		if !took {
 			return

@@ -58,6 +58,9 @@ type Sayings interface {
 	// Sharers answers who shared with reader each of the pages or copies
 	// ids, by name, for those shared with them so.
 	Sharers(ctx context.Context, reader string, ids []string) (map[string]string, error)
+	// StillMentions reports whether the page id of org still mentions who.
+	// A page that is not there mentions nobody.
+	StillMentions(ctx context.Context, org grn.GRN, id, who string) (bool, error)
 }
 
 // Events is a service's events, as the base takes them (ADR-0467
@@ -66,7 +69,8 @@ type Events interface {
 	// TakeEvent gives the first event that may be taken to give, in one
 	// transaction with marking it taken, and answers false where there is
 	// none or another process is taking. An error of give leaves the
-	// event to be tried again later.
+	// event to be tried again later, and is answered with true where the
+	// event was put off, so that the next may be taken.
 	TakeEvent(ctx context.Context, give func(context.Context, pgx.Tx, Event) error) (bool, error)
 	// EventsWaiting answers how the events not taken stand.
 	EventsWaiting(ctx context.Context) (Waiting, error)

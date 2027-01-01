@@ -2,6 +2,7 @@ package integration_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"testing"
 	"time"
@@ -32,8 +33,10 @@ func newEventWorld(t *testing.T) eventWorld {
 	h := newPreviewHTTP(t)
 	tasks := taskpg.New(keySpace(t, h.db).Scoped(seal.Tasks))
 	h.store.WithNotices(tasks)
+	taker := orgservice.NewTaker(orgservice.Cowork, h.store, tasks)
+	taker.Admit = h.api.AdmitEvent
 	return eventWorld{
-		coworkHTTP: h, taker: orgservice.NewTaker(orgservice.Cowork, h.store, tasks),
+		coworkHTTP: h, taker: taker,
 		ada: h.user("ada"), bob: h.user("bob"),
 	}
 }
@@ -279,7 +282,7 @@ func TestCoworkEvents_AreTakenOnceInOrderAndSetAsideWhenTheyKeepFailing(t *testi
 	page := w.page("Menu", "page")["id"].(string)
 	add := func(link string) {
 		_, err := w.db.Exec(ctx, `INSERT INTO cowork_events (org_grn, kind, reader_grn, link)
-			VALUES ($1, 'mentioned', $2, $3)`, w.acme.String(), w.bob, link)
+			VALUES ($1, 'replied', $2, $3)`, w.acme.String(), w.bob, link)
 		require.NoError(t, err)
 	}
 	const wrong = "grn:other/iam/document/00000000-0000-0000-0000-000000000000"
@@ -307,4 +310,114 @@ func TestCoworkEvents_AreTakenOnceInOrderAndSetAsideWhenTheyKeepFailing(t *testi
 	require.NoError(t, err)
 	w.taker.Take(ctx)
 	assert.Equal(t, 1, countRows(t, w.db, `SELECT count(*) FROM inbox_rows`))
+}
+
+// bodyOf replaces the body of a page as ada.
+func (w eventWorld) bodyOf(page, body string) {
+	w.t.Helper()
+	ctx := context.Background()
+	cur, err := w.store.Node(ctx, w.acme, page)
+	require.NoError(w.t, err)
+	_, err = w.store.ChangeNode(ctx, w.acme, w.ada, page, document.NodeChange{Version: cur.Version, Body: &body})
+	require.NoError(w.t, err)
+}
+
+func (w eventWorld) rows() int {
+	w.t.Helper()
+	return countRows(w.t, w.db, `SELECT count(*) FROM inbox_rows WHERE kind = 'event'`)
+}
+
+// due makes every event that was put off due now.
+func (w eventWorld) due() {
+	w.t.Helper()
+	_, err := w.db.Exec(context.Background(), `UPDATE cowork_events SET next_at = now() WHERE taken_at IS NULL`)
+	require.NoError(w.t, err)
+}
+
+// A mention in a page's body is a row only for who may read the page when
+// it is taken, and ends there for who may not.
+func TestCoworkEvents_ABodyMentionIsARowForWhoMayReadThePage(t *testing.T) {
+	w := newEventWorld(t)
+	bot := w.serviceBot().String()
+	w.moveTasks(true)
+	page := w.page("Menu", "page")["id"].(string)
+	bob := grn.New(grn.RootOwner, user.ServiceType, "bob")
+	w.decisions.forbidOn(bob, org.ActionDocumentRead, grn.New("acme", "document", page))
+
+	// The bot is ada's, and reads what she reads.
+	w.bodyOf(page, mention(w.bob)+" "+mention(bot))
+	assert.ElementsMatch(t, []string{"mentioned " + w.bob, "mentioned " + bot}, w.events())
+	w.taker.Take(context.Background())
+	assert.Empty(t, w.events(), "ended, the one who may not read with it")
+	assert.Equal(t, 1, w.rows())
+	_, rows := w.inbox("bob", myInbox)
+	assert.Empty(t, rows)
+
+	clear(w.decisions.forbidOns)
+	w.taker.Take(context.Background())
+	assert.Equal(t, 1, w.rows(), "who may read later is not told of an old mention")
+
+	w.bodyOf(page, mention(w.bob)+" "+mention(bot)+" again")
+	assert.Empty(t, w.events(), "a mention that was there is no news")
+
+	// A bot is asked with its owner, and one who may not read keeps it out.
+	w.decisions.forbidOn(grn.New(grn.RootOwner, user.ServiceType, "ada"), org.ActionDocumentRead, grn.New("acme", "document", page))
+	w.bodyOf(page, "none")
+	w.bodyOf(page, mention(bot))
+	w.taker.Take(context.Background())
+	assert.Equal(t, 1, w.rows())
+}
+
+// Where the policy service does not answer, the event waits and is asked
+// again, what follows on another page is taken meanwhile, and it is told
+// once. A mention gone before it is taken is no row.
+func TestCoworkEvents_ABodyMentionWaitsForThePolicyServiceAndEndsWithTheMention(t *testing.T) {
+	ctx := context.Background()
+	w := newEventWorld(t)
+	w.moveTasks(true)
+	page := w.page("Menu", "page")["id"].(string)
+	other := w.page("Pay", "page")["id"].(string)
+
+	w.bodyOf(page, mention(w.bob))
+	w.say(w.ada, other, mention(w.bob))
+	w.decisions.failWith(errors.New("the policy service is away"))
+	w.taker.Take(ctx)
+	assert.Equal(t, 1, w.rows(), "the comment was asked before it was written")
+	assert.Equal(t, []string{"mentioned " + w.bob}, w.events(), "kept, not ended")
+
+	w.decisions.failWith(nil)
+	w.due()
+	w.taker.Take(ctx)
+	w.due()
+	w.taker.Take(ctx)
+	assert.Equal(t, 2, w.rows())
+
+	w.bodyOf(page, "none")
+	w.bodyOf(page, mention(w.bob))
+	w.bodyOf(page, "none")
+	w.taker.Take(ctx)
+	assert.Empty(t, w.events())
+	assert.Equal(t, 2, w.rows())
+}
+
+// A mention typed in the live editor is told as any other.
+func TestCoworkEvents_ALiveEditsMentionIsARow(t *testing.T) {
+	ctx := context.Background()
+	w := newEventWorld(t)
+	w.moveTasks(true)
+	page := w.page("Menu", "page")["id"].(string)
+	joined, err := w.store.JoinLive(ctx, w.acme, page)
+	require.NoError(t, err)
+	doc, err := yjsEngine(t).Open(joined.Update)
+	require.NoError(t, err)
+	t.Cleanup(doc.Close)
+	typed, err := doc.Edit([]document.Op{{Insert: mention(w.bob)}})
+	require.NoError(t, err)
+	_, err = w.store.PushLive(ctx, w.acme, w.ada, page, typed)
+	require.NoError(t, err)
+
+	w.taker.Take(ctx)
+	_, rows := w.inbox("bob", myInbox)
+	require.Len(t, rows, 1)
+	assert.Equal(t, pageLink(page), rows[0]["link"])
 }

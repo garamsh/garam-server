@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
@@ -102,7 +104,7 @@ func (s *Store) TakeEvent(ctx context.Context, give func(context.Context, pgx.Tx
 	})
 	if err != nil && taken != nil {
 		failed := db.New(s.pool).FailEvent(ctx, db.FailEventParams{Number: *taken, MaxTries: eventTries})
-		return false, errors.Join(err, pgxerr.Classify(failed, "put an event off", nil, nil))
+		return failed == nil, errors.Join(err, pgxerr.Classify(failed, "put an event off", nil, nil))
 	}
 	return took && err == nil, err
 }
@@ -176,4 +178,16 @@ func (s *Store) Sharers(ctx context.Context, reader string, ids []string) (map[s
 		out[asked[uuidString(r.OnID)]] = r.SharedBy
 	}
 	return out, nil
+}
+
+// StillMentions implements orgservice.Sayings.
+func (s *Store) StillMentions(ctx context.Context, org grn.GRN, id, who string) (bool, error) {
+	page, err := s.Node(ctx, org, id)
+	if errorx.IsKind(err, errorx.KindNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return slices.Contains(document.Mentions(page.Body), who), nil
 }

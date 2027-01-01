@@ -10,6 +10,7 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/orgservice"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/task"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -195,4 +196,34 @@ func (v inboxViewing) event(g task.InboxGroup, row task.InboxRow, w eventWords) 
 	}
 	drawn.InboxRow = out
 	return drawn
+}
+
+// AdmitEvent reports whether an event is still to be a row. A mention in
+// a page's body is written where the policy service cannot be asked, so
+// it is asked here: whether the page still mentions the reader, and
+// whether they may read it. Every other event was asked before it was
+// written.
+func (s *Server) AdmitEvent(ctx context.Context, e orgservice.Event) (bool, error) {
+	if e.Org.IsZero() || e.Kind != orgservice.Mentioned || e.Locator != "" {
+		return true, nil
+	}
+	service := s.reached[orgservice.Cowork]
+	link, err := grn.Parse(e.Link)
+	if service == nil || err != nil {
+		return false, errorx.New(errorx.KindInternal, "an event cannot be asked about")
+	}
+	still, err := service.StillMentions(ctx, e.Org, link.Identifier, e.Reader)
+	if err != nil || !still {
+		return false, err
+	}
+	q, ok, err := s.readerQuestion(ctx, e.Reader)
+	if err != nil || !ok {
+		return false, err
+	}
+	q.Action, q.Resource, q.Probe = org.ActionDocumentRead, link, true
+	decisions, err := s.decisions.Evaluations(ctx, []policydecision.Question{q})
+	if err != nil {
+		return false, errorx.Wrap(err, "policy decision", errorx.KindUnavailable)
+	}
+	return decisions[0].Allowed, nil
 }
