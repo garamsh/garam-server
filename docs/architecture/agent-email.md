@@ -25,7 +25,8 @@ and what is set of a bot's email or of who answers for it is a line of the
 access log, written in the change's transaction, with no address.
 Where a deployment sets the mail service, `serve api` connects domains and
 one of its processes at a time looks at those due; where none is set it
-connects none, and answers `email_unconfigured` to what needs one. An
+connects none, and answers `email_unconfigured` to what needs one and to
+the list of domains, so that an empty list says none was connected. An
 organization's, a person's and the deployment's connectings are limited
 by the hour, the mail service and the DNS are asked with no database
 connection held, and domains are listed a page at a time.
