@@ -268,9 +268,33 @@ INSERT INTO project_members (project_grn, member_grn)
 SELECT p.grn, @bot_grn::text FROM projects p WHERE p.org_grn = @org_grn AND p.grn = @grn
 ON CONFLICT DO NOTHING;
 
+-- Held until the transaction ends, by the same key as a person's giving
+-- (connection queries.sql LockBotConnections).
+-- name: LockBotConnections :exec
+SELECT pg_advisory_xact_lock(hashtextextended('connection_bots ' || @bot_grn::text, 0));
+
+-- Whether the bot was given, by another connection, the service of the
+-- one named, which is of one of providers by another way.
+-- name: HoldsSameService :one
+SELECT EXISTS (SELECT 1 FROM connection_bots g
+    JOIN connections c ON c.org_grn = g.org_grn AND c.name = g.name
+    WHERE g.org_grn = @org_grn AND g.bot_grn = @bot_grn AND g.name <> @name::text
+      AND c.provider = ANY(@providers::text[]))::boolean;
+
+-- name: ConnectionProvider :one
+SELECT provider FROM connections WHERE org_grn = @org_grn AND name = @name;
+
 -- name: GiveConnection :execrows
 INSERT INTO connection_allowed_bots (org_grn, name, bot_grn)
 SELECT c.org_grn, c.name, @bot_grn::text FROM connections c WHERE c.org_grn = @org_grn AND c.name = @name
+ON CONFLICT DO NOTHING;
+
+-- name: GiveBotConnection :exec
+INSERT INTO connection_bots (org_grn, name, bot_grn, value)
+SELECT c.org_grn, c.name, @bot_grn::text,
+    coalesce((SELECT r.value FROM bot_seat_rights r
+              WHERE r.seat_grn = @seat_grn AND r.kind = 'app_connection' AND r.resource = c.name), 'allow')
+FROM connections c WHERE c.org_grn = @org_grn AND c.name = @name
 ON CONFLICT DO NOTHING;
 
 -- name: GiveRole :exec

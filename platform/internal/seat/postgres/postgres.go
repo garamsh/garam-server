@@ -38,6 +38,9 @@ type Store struct {
 	pool *pgxpool.Pool
 	q    *db.Queries
 	keys sealedtext.KeySpace
+	// sameService are the providers that are a provider's service by
+	// another way; nil where the deployment names no provider.
+	sameService func(provider string) []string
 }
 
 var _ seat.Store = (*Store)(nil)
@@ -47,6 +50,13 @@ func New(pool *pgxpool.Pool, keys sealedtext.KeySpace) *Store {
 	return &Store{pool: pool, q: db.New(pool), keys: keys}
 }
 
+// WithSameService holds what a seat gives to one way to each service
+// (garam ADR-0483 decision 13).
+func (s *Store) WithSameService(of func(provider string) []string) *Store {
+	s.sameService = of
+	return s
+}
+
 // step is a transaction that holds an organization's lock, with the
 // space keys.
 type step struct {
@@ -54,6 +64,8 @@ type step struct {
 	tx   pgx.Tx
 	org  grn.GRN
 	keys seal.Keys
+	// sameService is the store's.
+	sameService func(provider string) []string
 }
 
 // step runs do in one, and again where a key had to be fetched, so do
@@ -61,7 +73,7 @@ type step struct {
 func (s *Store) step(ctx context.Context, org grn.GRN, do func(t step) error) error {
 	hold := orgfencepg.Holding(org)
 	return s.keys.WithSpaceKeys(ctx, "step on a seat", func(tx pgx.Tx, keys seal.Keys) error {
-		t := step{q: s.q.WithTx(tx), tx: tx, org: org, keys: keys}
+		t := step{q: s.q.WithTx(tx), tx: tx, org: org, keys: keys, sameService: s.sameService}
 		if err := hold(ctx, tx); err != nil {
 			return err
 		}

@@ -154,6 +154,8 @@ var rowsAsked = map[string]string{
 	"GET /cowork/pages/{page}/questions":                                    ``,
 	"GET /cowork/pages/{page}/task/moves":                                   ``,
 	"GET /products":                                                         ``,
+	"POST /bots/{bot}/connection-calls":                                     `{"requestId":"NEW","connection":"drive","tool":"search","arguments":{}}`,
+	"GET /bots/{bot}/connection-calls/{call}":                               ``,
 	"POST /cowork/nodes/{node}/live/updates":                                `{"update":"AAA="}`,
 	"POST /cowork/pages/{page}/live/updates":                                `{"update":"AAA="}`,
 	"PUT /cowork/pages/{page}/versions/{version}/name":                      `{"name":"first"}`,
@@ -174,7 +176,8 @@ func TestRun_EveryOperationThatGivesRowsAnswersARun(t *testing.T) {
 	board.Sheet = &cowork.Sheet{Views: []cowork.View{{ID: "all", Name: "All", Layout: cowork.LayoutTable}}}
 	d.store.nodes[cleanPage] = board
 	d.f.server.WithCowork(rowsCowork{d.store}).WithChat(rowsChats{}).WithProducts(rowsProducts{}).
-		WithLive(&liveStub{}, feedStub{events: make(chan document.LiveEvent)})
+		WithLive(&liveStub{}, feedStub{events: make(chan document.LiveEvent)}).
+		WithConnectionCalls(callsOver(&answeredCalls{}, d.held))
 
 	var named []string
 	for _, route := range api.RowOperations() {
@@ -195,7 +198,7 @@ func TestRun_EveryOperationThatGivesRowsAnswersARun(t *testing.T) {
 			page = cleanMemo
 		}
 		path = said.Replace(strings.NewReplacer("{bot}", d.slug, "{page}", page, "{node}", page, "{task}", uuid.NewString(),
-			"{upload}", "u1", "{comment}", "c1", "{question}", "q1", "{share}", "s1", "{version}", "1", "{view}", "all").Replace(path))
+			"{upload}", "u1", "{comment}", "c1", "{question}", "q1", "{share}", "s1", "{version}", "1", "{view}", "all", "{call}", uuid.NewString()).Replace(path))
 		for who, run := range map[string]botrun.Standing{"by itself": byItself, "by a person": byPerson} {
 			rec := d.as(t, run, method, path, said.Replace(body))
 			assert.Contains(t, []int{http.StatusOK, http.StatusCreated}, rec.Code, "%s %s: %s", route, who, rec.Body.String())

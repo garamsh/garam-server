@@ -54,6 +54,8 @@ var unrecordedOperations = map[string]string{
 	"stopChatWork":                      "what a bot or a person says or takes, not the organization's setting",
 	"askInBotChat":                      "what a bot or a person says or takes, not the organization's setting",
 	"answerChatCard":                    "what a bot or a person says or takes, not the organization's setting",
+	"answerConnectionCall":              "a bot's call, which audit_connection_calls keeps",
+	"callBotConnectionTool":             "a bot's call, which audit_connection_calls keeps",
 	"readBotCoworkNotices":              "what a bot or a person says or takes, not the organization's setting",
 	"reportRegisteredBotPresence":       "reports of where a bot or a person is",
 	"recordRegisteredBotAccess":         "reports of where a bot or a person is",
