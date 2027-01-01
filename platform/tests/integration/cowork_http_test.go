@@ -93,7 +93,7 @@ func newCoworkHTTPOver(t *testing.T, keys *seal.Keyring) *coworkHTTP {
 		WithTasks(taskpg.New(keySpace(t, p).Scoped(seal.Tasks)))
 	handler := apigen.HandlerWithOptions(h.api, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
-		Middlewares:      []apigen.MiddlewareFunc{api.Deprecations},
+		Middlewares:      []apigen.MiddlewareFunc{api.WithOutsideWords, api.Deprecations},
 	})
 	h.server = httptest.NewServer(handler)
 	t.Cleanup(h.server.Close)

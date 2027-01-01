@@ -230,12 +230,23 @@ func (s *Server) wakeMeetings(ctx context.Context) {
 	if s.cowork == nil {
 		return
 	}
-	due, err := s.cowork.TakeWakes(ctx, meetingWakesPerSweep)
+	// Whether each organization has Cowork off is read before its wakes
+	// are taken, so that one that cannot be read loses none.
+	off := map[grn.GRN]bool{}
+	due, err := s.cowork.TakeWakes(ctx, meetingWakesPerSweep, func(ctx context.Context, org grn.GRN) (err error) {
+		off[org], err = s.coworkOff(ctx, org)
+		return err
+	})
 	if err != nil {
 		slog.WarnContext(ctx, "the meetings' wakes were not taken", slog.String("error", err.Error()))
 		return
 	}
 	for _, w := range due {
+		// A meeting that comes due while Cowork is off calls nobody,
+		// then or later: its wake is taken all the same.
+		if off[w.Org] {
+			continue
+		}
 		n, err := s.cowork.Node(ctx, w.Org, w.Node)
 		if err != nil || n.TrashedAt != nil {
 			continue

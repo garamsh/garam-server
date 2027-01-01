@@ -1,7 +1,7 @@
 // The words the settings screens of lib/design ask for, under the names
 // they ask by, as the desktop words them.
 export const prefsEn = {
-  "prefs.access": "Audit log",
+  "prefs.access": "Access log",
   "prefs.accessAbout":
     "Every time a computer’s owner opens a bot running on it.",
   "prefs.address": "Address",

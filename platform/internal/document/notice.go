@@ -39,6 +39,9 @@ type NoticeQuery struct {
 type NoticesRead struct {
 	IDs  []string
 	UpTo string
+	// Except are the organizations whose notices a mark up to one leaves
+	// as they are: those the reader is not shown.
+	Except []string
 }
 
 // Check refuses a mark that names none, too many or both.

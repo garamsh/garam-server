@@ -162,6 +162,7 @@ org_deletions: member_grns
 org_exports: asked_by
 org_mail: sender_grn subject body subject_sealed body_sealed
 org_messages: sender_grn recipient_grn body body_sealed request_id
+org_services: changed_by
 org_work_items: assignee_grn given_by_grn title context
 password_attempts: client network holder name
 org_marks: entity_id
@@ -332,6 +333,7 @@ org_policy_writes: org_grn
 org_members: org_grn
 org_messages: org_grn
 org_presence: org_grn
+org_services: org_grn name
 org_trust_policies: org_grn policy
 org_work_items: org_grn state
 org_skill_versions: org_grn source_skill source_sha256 source_author source_repository source_commit source_license source_license_text
