@@ -115,7 +115,7 @@ func (a *Asks) Press(ctx context.Context, org, person grn.GRN, id uuid.UUID, rev
 		// just read and checked.
 		c.State, c.Reason, c.AnsweredBy = CallHanding, "", person
 		c.Revision, c.Handovers = c.Revision+1, c.Handovers+1
-		c = a.hand(ctx, c)
+		c = a.hand(ctx, c, c.work())
 	} else if c, err = a.store.Get(kept, org, id); err != nil {
 		return Shown{}, err
 	}
@@ -182,8 +182,9 @@ func (a *Asks) refusal(ctx context.Context, c Call) (Reason, error) {
 
 // hand makes the call of a row that was committed as handed over, and
 // settles the row. It goes on where the request that began it is gone,
-// and answers no error: once handed over, the row says what is known.
-func (a *Asks) hand(ctx context.Context, c Call) Call {
+// and answers no error: once handed over, the row says what is known. work
+// is the call's own.
+func (a *Asks) hand(ctx context.Context, c Call, work Work) Call {
 	// What was asked can be gone only where its sealed value would not
 	// open: nothing is sent, and the row ends unclear.
 	if c.Contents == nil {
@@ -191,7 +192,7 @@ func (a *Asks) hand(ctx context.Context, c Call) Call {
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), callWithin+keepWithin)
 	defer cancel()
-	answer, err := a.conns.callAs(ctx, c.Connection, c.Number, c.work(), c.Tool, []byte(c.Contents.Arguments))
+	answer, err := a.conns.callAs(ctx, c.Connection, c.Number, work, c.Tool, []byte(c.Contents.Arguments))
 	c.State, c.Reason, c.Result = outcomeOf(answer, err)
 	settled, err := a.store.Settle(ctx, c)
 	if err == nil {

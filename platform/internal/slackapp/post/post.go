@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/http/httptrace"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -41,6 +42,9 @@ const MethodPost = "https://slack.com/api/chat.postMessage"
 const (
 	// within bounds a call, its waits included.
 	within = time.Minute
+	// answerWithin is what a post is left to be answered in: one that would
+	// have less is not sent, since nobody could tell what came of it.
+	answerWithin = 5 * time.Second
 	// maxAnswer bounds what is read of an answer of Slack's.
 	maxAnswer = 1 << 20
 	// maxName is how much of a bot's name a post is shown under.
@@ -49,7 +53,7 @@ const (
 
 var (
 	errArguments = errorx.New(errorx.KindInvalidArgument,
-		"post_message takes the channel's ID from list_channels, a text that is not empty, and for an answer in a thread the thread that an earlier post_message answered")
+		"post_message takes the channel's ID from list_channels, a text that is not empty, and for an answer in a thread the thread that an earlier post_message answered, each once and nothing else")
 	errNoArguments = errorx.New(errorx.KindInvalidArgument, "list_channels takes no arguments")
 	// threadPattern is a message's time, which names it in its channel.
 	threadPattern = regexp.MustCompile(`^[0-9]{1,16}\.[0-9]{1,9}$`)
@@ -58,6 +62,8 @@ var (
 // Config is what a Caller is made with.
 type Config struct {
 	Channels *slackapp.Channels
+	// Switches says whether a bot is switched off.
+	Switches connection.Switches
 	// Method is where a post goes.
 	Method string
 	// Client is nil for one of this package's own.
@@ -71,6 +77,7 @@ type Config struct {
 // given.
 type Caller struct {
 	channels *slackapp.Channels
+	switches connection.Switches
 	method   string
 	client   http.Client
 	picture  func(id string) string
@@ -81,7 +88,7 @@ var _ connection.Poster = (*Caller)(nil)
 
 // New makes a Caller.
 func New(cfg Config) *Caller {
-	c := &Caller{channels: cfg.Channels, method: cfg.Method, picture: cfg.Picture, logger: cfg.Logger}
+	c := &Caller{channels: cfg.Channels, switches: cfg.Switches, method: cfg.Method, picture: cfg.Picture, logger: cfg.Logger}
 	if cfg.Client != nil {
 		c.client = *cfg.Client
 	}
@@ -115,15 +122,36 @@ type message struct {
 	Thread  *string `json:"thread"`
 }
 
-func read(arguments json.RawMessage, into any) error {
+// read reads arguments, whose members are some of names, each written as it
+// is there and once. encoding/json alone takes a name in any case and the
+// last of several, which is not what a person was shown.
+func read(arguments json.RawMessage, into any, names ...string) error {
 	d := json.NewDecoder(bytes.NewReader(arguments))
-	d.DisallowUnknownFields()
-	return d.Decode(into)
+	if open, err := d.Token(); err != nil || open != json.Delim('{') {
+		return errArguments
+	}
+	seen := map[string]bool{}
+	for d.More() {
+		key, err := d.Token()
+		if err != nil {
+			return err
+		}
+		name, _ := key.(string)
+		if seen[name] || !slices.Contains(names, name) {
+			return errArguments
+		}
+		seen[name] = true
+		var value json.RawMessage
+		if err := d.Decode(&value); err != nil {
+			return err
+		}
+	}
+	return json.Unmarshal(arguments, into)
 }
 
 func messageOf(arguments json.RawMessage) (message, error) {
 	var m message
-	if read(arguments, &m) != nil || strings.TrimSpace(m.Text) == "" || m.Channel == "" ||
+	if read(arguments, &m, "channel", "text", "thread") != nil || strings.TrimSpace(m.Text) == "" || m.Channel == "" ||
 		m.Thread != nil && !threadPattern.MatchString(*m.Thread) {
 		return message{}, errArguments
 	}
@@ -294,22 +322,48 @@ func (c *Caller) post(ctx context.Context, token string, work connection.Work, a
 	if err != nil {
 		return never(err.Error())
 	}
+	g, face, refused := c.mayPost(ctx, work, m)
+	if refused != nil {
+		return *refused
+	}
+	return c.send(ctx, token, work, g, face, m)
+}
+
+// mayPost answers the channel m goes to and how the bot is shown there, as
+// both are now, or what becomes of a post that may not be sent: the bot is
+// switched off, it has the channel no more, or another company was let in
+// since the call was decided.
+func (c *Caller) mayPost(ctx context.Context, work connection.Work, m message) (slackapp.Given, slackapp.Face, *connection.Answer) {
+	g, face, asks, err := c.now(ctx, work, m)
+	var out connection.Answer
+	switch {
+	case errors.Is(err, connection.ErrBotOff), errors.Is(err, connection.ErrNotGivenThere):
+		out = never(err.Error())
+	case err != nil:
+		out = c.failed(ctx, work, err)
+	case asks && !work.Asked:
+		out = never("another company is in the channel now: send it again, and a person is asked")
+	default:
+		return g, face, nil
+	}
+	return slackapp.Given{}, slackapp.Face{}, &out
+}
+
+// now reads the bot's switch, the channel it was given and stands.
+func (c *Caller) now(ctx context.Context, work connection.Work, m message) (slackapp.Given, slackapp.Face, bool, error) {
+	off, err := c.switches.SwitchedOff(ctx, work.Org, work.Bot)
+	if err != nil {
+		return slackapp.Given{}, slackapp.Face{}, false, err
+	}
+	if off {
+		return slackapp.Given{}, slackapp.Face{}, false, connection.ErrBotOff
+	}
 	g, err := c.given(ctx, work, m)
-	if err == nil {
-		var face slackapp.Face
-		var asks bool
-		if face, asks, err = c.stands(ctx, work, g); err == nil {
-			if asks && !work.Asked {
-				// It was let into the channel since the call was decided.
-				return never("another company is in the channel now: send it again, and a person is asked")
-			}
-			return c.send(ctx, token, work, g, face, m)
-		}
+	if err != nil {
+		return slackapp.Given{}, slackapp.Face{}, false, err
 	}
-	if errors.Is(err, connection.ErrNotGivenThere) {
-		return never(err.Error())
-	}
-	return c.failed(ctx, work, err)
+	face, asks, err := c.stands(ctx, work, g)
+	return g, face, asks, err
 }
 
 // send posts m in its parts.
@@ -328,12 +382,11 @@ func (c *Caller) send(ctx context.Context, token string, work connection.Work, g
 	for i, part := range parts {
 		body := body{Channel: g.Slack, Text: part, Thread: thread, Name: shownName(face.Name),
 			Picture: c.picture(hex.EncodeToString(address)), Parse: "none"}
-		ts, answer := c.sendOne(ctx, token, g, body)
+		ts, answer := c.sendOne(ctx, token, work, m, g, body)
 		if answer.Outcome != connection.CallDone {
 			if i > 0 {
 				// Sent again, the first would be there twice.
-				return connection.Answer{Outcome: connection.CallNotKnown, Own: true,
-					Words: fmt.Sprintf("%d of the %d parts were posted", i, len(parts))}
+				return partly(i, len(parts), answer)
 			}
 			return answer
 		}
@@ -354,6 +407,16 @@ func (c *Caller) send(ctx context.Context, token string, work connection.Work, g
 	return done(says, true)
 }
 
+// partly is a text of which Slack took the first posted parts, and last is
+// what came of the next: one that nobody can tell of may be there too.
+func partly(posted, parts int, last connection.Answer) connection.Answer {
+	words := fmt.Sprintf("%d of the %d parts were posted", posted, parts)
+	if last.Outcome == connection.CallNotKnown {
+		words = "at least " + words
+	}
+	return connection.Answer{Outcome: connection.CallNotKnown, Own: true, Words: words}
+}
+
 // body is a post as Slack takes one. It is `text` alone, and names no
 // `link_names`.
 type body struct {
@@ -368,17 +431,32 @@ type body struct {
 	UnfurlMedia bool   `json:"unfurl_media"`
 }
 
-// sendOne posts b in its turn, and answers the message's time. Slack asking
-// it to wait is waited for, while the call's minute lasts.
-func (c *Caller) sendOne(ctx context.Context, token string, g slackapp.Given, b body) (string, connection.Answer) {
+// sendOne posts b, of m, in its turn, and answers the message's time. Slack
+// asking it to wait is waited for, while the call's minute lasts, and after
+// every wait it is asked again whether the post may still be sent.
+func (c *Caller) sendOne(ctx context.Context, token string, work connection.Work, m message, g slackapp.Given,
+	b body) (string, connection.Answer) {
 	notHanded := connection.Answer{Outcome: connection.CallNeverHandedOver}
 	until, _ := ctx.Deadline()
+	until = until.Add(-answerWithin)
 	for {
-		wait, ok, err := c.channels.TakeTurn(ctx, g.ID, time.Until(until))
+		left := time.Until(until)
+		if left <= 0 {
+			return "", notHanded
+		}
+		wait, ok, err := c.channels.TakeTurn(ctx, g.ID, left)
 		if err != nil {
-			return "", c.failed(ctx, connection.Work{Org: g.Workspace.Org}, err)
+			return "", c.failed(ctx, work, err)
 		}
 		if !ok || !sleep(ctx, wait) {
+			return "", notHanded
+		}
+		if wait > 0 {
+			if _, _, refused := c.mayPost(ctx, work, m); refused != nil {
+				return "", *refused
+			}
+		}
+		if time.Until(until) <= 0 {
 			return "", notHanded
 		}
 		ts, held, answer := c.hand(ctx, token, g, b)
@@ -386,7 +464,7 @@ func (c *Caller) sendOne(ctx context.Context, token string, g slackapp.Given, b 
 			return ts, answer
 		}
 		if err := c.channels.HoldBack(ctx, g.ID, held); err != nil {
-			return "", c.failed(ctx, connection.Work{Org: g.Workspace.Org}, err)
+			return "", c.failed(ctx, work, err)
 		}
 	}
 }

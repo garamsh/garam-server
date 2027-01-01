@@ -100,6 +100,9 @@ type decided struct {
 	Answerer grn.GRN
 	// Anyway is that they are asked though the bot's value is allow.
 	Anyway bool
+	// Counted is that the call was counted among the bot's, as Slack was
+	// to be asked of it.
+	Counted bool
 }
 
 // decide decides one call of a bot whose run stands, in the order of
@@ -126,6 +129,11 @@ func (s *Service) decide(ctx context.Context, rules Rules, asks openAsks, a aske
 		return decided{}, err
 	}
 	if s.OfSlackApp(record.Provider) {
+		// Slack is asked of it, so past the bot's calls a minute nothing is.
+		if err := s.countCall(a.Org, a.Connection, a.Bot); err != nil {
+			return decided{}, err
+		}
+		out.Counted = true
 		asks, err := s.slack.Judge(ctx, a.work(), a.Tool, a.Arguments)
 		if err != nil {
 			return decided{}, err

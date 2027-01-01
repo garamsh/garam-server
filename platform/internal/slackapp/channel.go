@@ -7,10 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -133,7 +136,55 @@ type ChannelsConfig struct {
 // a channel's name leaves garam (ADR-0478 decision 14).
 type Channels struct {
 	ChannelStore
-	cfg ChannelsConfig
+	cfg     ChannelsConfig
+	silence silence
+}
+
+// silence is the questions that Slack gave no answer to, each until it may
+// be put again. It is one process's own: another asks for itself.
+type silence struct {
+	mu    sync.Mutex
+	until map[string]time.Time
+}
+
+const (
+	// silenceKept is how long a question with no answer is not put again.
+	silenceKept = 10 * time.Second
+	// maxSilence is how many such questions are held at once. One past them
+	// is put again.
+	maxSilence = 10_000
+)
+
+// errSilent is the answer to a question that had none a moment ago.
+var errSilent = errors.New("slack did not answer this a moment ago, so it is not asked again yet")
+
+func (s *silence) holds(question string, now time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return now.Before(s.until[question])
+}
+
+func (s *silence) hold(question string, now time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	maps.DeleteFunc(s.until, func(_ string, until time.Time) bool { return !now.Before(until) })
+	if len(s.until) < maxSilence {
+		s.until[question] = now.Add(silenceKept)
+	}
+}
+
+// once puts a question about w to Slack by ask, unless it had no answer a
+// moment ago. One whose asker went away is no answer that did not come.
+func (c *Channels) once(w Workspace, question string, ask func() error) error {
+	question = strings.Join([]string{w.Team, w.InstalledAt.String(), question}, "\x00")
+	if c.silence.holds(question, c.cfg.Now()) {
+		return errSilent
+	}
+	err := ask()
+	if err != nil && !errors.Is(err, context.Canceled) {
+		c.silence.hold(question, c.cfg.Now())
+	}
+	return err
 }
 
 // NewChannels makes Channels.
@@ -145,7 +196,7 @@ func NewChannels(cfg ChannelsConfig) *Channels {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
-	return &Channels{ChannelStore: cfg.Store, cfg: cfg}
+	return &Channels{ChannelStore: cfg.Store, cfg: cfg, silence: silence{until: map[string]time.Time{}}}
 }
 
 const (
@@ -184,27 +235,34 @@ func (c *Channels) FactsOf(ctx context.Context, w Workspace, ch Channel) (Facts,
 	if now.Before(ch.ReadAt.Add(AnswerKept)) {
 		return ch.Facts, nil
 	}
-	var answer struct {
-		Channel slackChannel `json:"channel"`
-	}
-	refused, err := c.ask(ctx, w, c.cfg.Methods.Info, url.Values{"channel": {ch.Slack}}, &answer)
-	if err != nil {
+	if err := c.once(w, "channel "+ch.Slack, func() (err error) {
+		ch.Facts, err = c.askFacts(ctx, w, ch.Slack)
+		return err
+	}); err != nil {
 		return Facts{}, err
-	}
-	switch {
-	case refused == "channel_not_found":
-		// A private channel the app is not in any more is answered so.
-		ch.Facts = Facts{Private: true, Outside: true}
-	case refused != "":
-		return Facts{}, fmt.Errorf("slack refused a channel: %s", Word(refused))
-	case answer.Channel.ID != ch.Slack:
-		return Facts{}, errors.New("slack answered another channel")
-	default:
-		ch.Facts = answer.Channel.facts(false)
 	}
 	ch.ReadAt = now
 	c.keep(ctx, w, []Channel{ch})
 	return ch.Facts, nil
+}
+
+func (c *Channels) askFacts(ctx context.Context, w Workspace, channel string) (Facts, error) {
+	var answer struct {
+		Channel slackChannel `json:"channel"`
+	}
+	refused, err := c.ask(ctx, w, c.cfg.Methods.Info, url.Values{"channel": {channel}}, &answer)
+	switch {
+	case err != nil:
+		return Facts{}, err
+	case refused == "channel_not_found":
+		// A private channel the app is not in any more is answered so.
+		return Facts{Private: true, Outside: true}, nil
+	case refused != "":
+		return Facts{}, fmt.Errorf("slack refused a channel: %s", Word(refused))
+	case answer.Channel.ID != channel:
+		return Facts{}, errors.New("slack answered another channel")
+	}
+	return answer.Channel.facts(false), nil
 }
 
 // keep keeps what Slack answered of channels. What is not kept is asked
@@ -258,6 +316,15 @@ func (c *Channels) rooms(ctx context.Context, w Workspace, slackUser string) (ma
 
 // list answers every channel users.conversations has for form.
 func (c *Channels) list(ctx context.Context, w Workspace, form url.Values) ([]slackChannel, error) {
+	var out []slackChannel
+	err := c.once(w, "channels of "+form.Get("user"), func() (err error) {
+		out, err = c.askList(ctx, w, form)
+		return err
+	})
+	return out, err
+}
+
+func (c *Channels) askList(ctx context.Context, w Workspace, form url.Values) ([]slackChannel, error) {
 	form.Set("limit", strconv.Itoa(listPage))
 	var out []slackChannel
 	for range maxListPages {

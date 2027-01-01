@@ -24,6 +24,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	connectionpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
+	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/slackapp"
 	slackpost "github.com/garamsh/garam-server/platform/internal/slackapp/post"
 	slackpg "github.com/garamsh/garam-server/platform/internal/slackapp/postgres"
@@ -211,7 +212,7 @@ type noSwitches struct{}
 func (noSwitches) SwitchedOff(context.Context, grn.GRN, grn.GRN) (bool, error) { return false, nil }
 
 func (w *slackPostWorld) poster(method string) *slackpost.Caller {
-	return slackpost.New(slackpost.Config{Channels: w.channels, Method: method, Client: w.rooms.srv.Client(), Logger: w.cfg.Logger,
+	return slackpost.New(slackpost.Config{Channels: w.channels, Switches: noSwitches{}, Method: method, Client: w.rooms.srv.Client(), Logger: w.cfg.Logger,
 		Picture: w.cfg.Providers.SlackPictureURL})
 }
 
@@ -359,6 +360,18 @@ func TestSlackPost_ALongTextIsThreePostsInTheirOrder(t *testing.T) {
 	c = w.post(t, general, strings.Repeat("a", 4000)+"\n\n"+strings.Repeat("b", 4000))
 	assert.Equal(t, connection.CallUnclear, c.State)
 	assert.Equal(t, "1 of the 2 parts were posted", c.Result.Words)
+
+	// The second of this one may be there or not.
+	w.rooms.reset()
+	w.rooms.reply = func(http.ResponseWriter) bool {
+		if len(w.rooms.posts) == 1 {
+			return false
+		}
+		panic(http.ErrAbortHandler)
+	}
+	c = w.post(t, general, strings.Repeat("a", 4000)+"\n\n"+strings.Repeat("b", 4000))
+	assert.Equal(t, connection.CallUnclear, c.State)
+	assert.Equal(t, "at least 1 of the 2 parts were posted", c.Result.Words)
 }
 
 func TestSlackPost_AChannelTheBotWasNotGivenIsRefusedBeforeSlackIsAsked(t *testing.T) {
@@ -627,6 +640,190 @@ func TestSlackPost_OneASecondToAChannelOverEveryReplica(t *testing.T) {
 	c := w.post(t, general, "hi")
 	assert.Equal(t, connection.CallFailed, c.State, "its turn is not within the call's minute")
 	assert.Equal(t, connection.ReasonNotHanded, c.Reason)
+}
+
+// switchesAfter switches a bot off, or does then, once it was asked of it.
+type switchesAfter struct {
+	asked int
+	off   bool
+	then  func()
+}
+
+func (s *switchesAfter) SwitchedOff(context.Context, grn.GRN, grn.GRN) (bool, error) {
+	s.asked++
+	if s.asked == 1 {
+		return false, nil
+	}
+	if s.then != nil {
+		s.then()
+	}
+	return s.off, nil
+}
+
+// What changed while a post waited for its turn holds it back.
+func TestSlackPost_IsLookedAtAgainAfterItsTurnCame(t *testing.T) {
+	w := newSlackPostWorld(t, connection.ValueAllow)
+	w.rooms.set("C1", "general", false, false)
+	general := w.channel(t, w.bot, "C1", false)
+	post := func(s *switchesAfter) connection.Answer {
+		execSQL(t, w.pool, `UPDATE slack_channels SET next_post_at = now() + interval '300 milliseconds'`)
+		return slackpost.New(slackpost.Config{Channels: w.channels, Switches: s, Method: w.rooms.srv.URL + "/post", Client: w.rooms.srv.Client(),
+			Picture: w.cfg.Providers.SlackPictureURL}).Call(t.Context(), connection.Endpoint{Token: "token-of-the-app"},
+			connection.Work{Org: w.acme, Bot: w.bot}, slackpost.ToolPost, json.RawMessage(`{"channel":"`+general+`","text":"hi"}`))
+	}
+	require.Equal(t, connection.CallDone, post(&switchesAfter{}).Outcome)
+	w.rooms.reset()
+
+	answer := post(&switchesAfter{off: true})
+	assert.Equal(t, connection.CallNeverRun, answer.Outcome)
+	assert.Equal(t, connection.ErrBotOff.Error(), answer.Words)
+
+	answer = post(&switchesAfter{then: func() {
+		w.now = w.now.Add(slackapp.AnswerKept)
+		w.rooms.set("C1", "general", false, true)
+	}})
+	assert.Equal(t, connection.CallNeverRun, answer.Outcome)
+	assert.Contains(t, answer.Words, "another company is in the channel now")
+	w.now = w.now.Add(slackapp.AnswerKept)
+	w.rooms.set("C1", "general", false, false)
+
+	answer = post(&switchesAfter{then: func() { execSQL(t, w.pool, `DELETE FROM slack_channel_bots`) }})
+	assert.Equal(t, connection.CallNeverRun, answer.Outcome)
+	assert.Equal(t, connection.ErrNotGivenThere.Error(), answer.Words)
+	assert.Empty(t, w.rooms.posted())
+}
+
+// A turn at the end of the call's minute leaves no time for an answer.
+func TestSlackPost_IsNotSentWithoutTimeForItsAnswer(t *testing.T) {
+	w := newSlackPostWorld(t, connection.ValueAllow)
+	w.rooms.set("C1", "general", false, false)
+	general := w.channel(t, w.bot, "C1", false)
+	execSQL(t, w.pool, `UPDATE slack_channels SET next_post_at = now() + interval '57 seconds'`)
+	began := time.Now()
+	c := w.post(t, general, "hi")
+	assert.Equal(t, connection.CallFailed, c.State)
+	assert.Equal(t, connection.ReasonNotHanded, c.Reason)
+	assert.Less(t, time.Since(began), 10*time.Second, "nor is the turn waited for")
+
+	// A turn that came in time, after which reading took what was left.
+	execSQL(t, w.pool, `UPDATE slack_channels SET next_post_at = now() + interval '500 milliseconds'`)
+	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
+	defer cancel()
+	slow := &switchesAfter{then: func() { time.Sleep(time.Second) }}
+	answer := slackpost.New(slackpost.Config{Channels: w.channels, Switches: slow, Method: w.rooms.srv.URL + "/post", Client: w.rooms.srv.Client(),
+		Picture: w.cfg.Providers.SlackPictureURL}).Call(ctx, connection.Endpoint{Token: "token-of-the-app"},
+		connection.Work{Org: w.acme, Bot: w.bot}, slackpost.ToolPost, json.RawMessage(`{"channel":"`+general+`","text":"hi"}`))
+	assert.Equal(t, connection.CallNeverHandedOver, answer.Outcome)
+	assert.Empty(t, w.rooms.posted())
+}
+
+// Past its calls a minute a bot has nothing asked of Slack, and a call is
+// counted once.
+func TestSlackPost_IsCountedBeforeSlackIsAsked(t *testing.T) {
+	w := newSlackPostWorld(t, connection.ValueAllow)
+	w.rooms.set("C1", "general", false, false)
+	general := w.channel(t, w.bot, "C1", false)
+	w.cfg.CallsPerMinute = 2
+	w.service = connection.NewService(connectionpg.New(w.pool), w.cfg)
+	w.calls = connection.NewCalls(connection.NewAsks(w.service, connectionpg.NewCalls(w.pool, documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))), &testRules{}), w.marker)
+	assert.Equal(t, connection.CallDid, w.post(t, general, "one").State)
+	assert.Equal(t, connection.CallDid, w.post(t, general, "two").State)
+
+	execSQL(t, w.pool, `UPDATE slack_channels SET private = NULL, other_company = NULL, app_in = NULL, name = NULL, read_at = NULL`)
+	w.rooms.reset()
+	_, err := w.call(w.bot, w.run, slackpost.ToolPost, map[string]any{"channel": general, "text": "three"})
+	var exceeded *operator.Exceeded
+	require.ErrorAs(t, err, &exceeded)
+	assert.Empty(t, w.rooms.questions())
+	assert.Empty(t, w.rooms.posted())
+}
+
+// What Slack gave no answer to is not asked again with every call.
+func TestSlackChannel_AQuestionWithNoAnswerRestsAWhile(t *testing.T) {
+	w := newSlackPostWorld(t, connection.ValueAllow)
+	w.rooms.set("C1", "general", false, false)
+	w.rooms.set("P1", "plans", true, false, "UBEA")
+	general := w.channel(t, w.bot, "C1", false)
+	mine := w.registered(t, w.bea)
+	plans, run := w.channel(t, mine, "P1", false), w.runOf(t, mine, w.cal)
+	privately := func() (connection.Call, error) {
+		return w.call(mine, run, slackpost.ToolPost, map[string]any{"channel": plans, "text": "hi"})
+	}
+	_, err := privately()
+	require.NoError(t, err)
+
+	away := func(is bool) {
+		w.rooms.mu.Lock()
+		defer w.rooms.mu.Unlock()
+		w.rooms.away = is
+	}
+	w.now = w.now.Add(slackapp.AnswerKept)
+	away(true)
+	w.rooms.reset()
+	for range 3 {
+		assert.Equal(t, connection.CallWaiting, w.post(t, general, "hi").State)
+		_, err := privately()
+		assert.ErrorIs(t, err, connection.ErrNotGivenThere)
+	}
+	assert.ElementsMatch(t, []string{"/info C1", "/info P1", "/list UBEA"}, w.rooms.questions())
+
+	away(false)
+	w.now = w.now.Add(9 * time.Second)
+	assert.Equal(t, connection.CallWaiting, w.post(t, general, "hi").State)
+	w.now = w.now.Add(time.Second)
+	assert.Equal(t, connection.CallDid, w.post(t, general, "hi").State)
+	_, err = privately()
+	assert.NoError(t, err)
+}
+
+// What Slack answered is kept and forgotten without waiting for a row that
+// somebody holds, which is left to the next.
+func TestSlackChannel_ARowSomebodyHoldsIsLeftToTheNext(t *testing.T) {
+	w := newSlackPostWorld(t, connection.ValueAllow)
+	w.rooms.set("C1", "general", false, false)
+	w.rooms.set("C2", "random", false, false)
+	general, random := uuid.MustParse(w.channel(t, w.bot, "C1", false)), uuid.MustParse(w.channel(t, w.bot, "C2", false))
+	store := slackpg.New(w.pool, connectionpg.EndByItself)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	read := func(since time.Time) []string {
+		return texts(t, w.pool, `SELECT channel FROM slack_channels WHERE read_at >= $1 ORDER BY channel`, since)
+	}
+	rooms := func() []string {
+		return texts(t, w.pool, `SELECT slack_user FROM slack_people WHERE rooms_at IS NOT NULL ORDER BY slack_user`)
+	}
+	labels := func() {
+		_, err := w.channels.LabelsFor(ctx, w.acme, w.cal, []uuid.UUID{general, random})
+		require.NoError(t, err)
+	}
+	for _, who := range []string{"UBEA", "UCAL"} {
+		require.NoError(t, store.KeepRooms(ctx, w.workspace(t), slackapp.Person{SlackUser: who, Rooms: []string{}, RoomsAt: w.now}))
+	}
+
+	labels()
+	before := w.now
+	require.Equal(t, []string{"C1", "C2"}, read(before))
+	w.now = w.now.Add(slackapp.AnswerKept)
+	held, err := w.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = held.Rollback(context.WithoutCancel(ctx)) }()
+	_, err = held.Exec(ctx, `SELECT FROM slack_channels WHERE id = $1 FOR UPDATE`, general)
+	require.NoError(t, err)
+	_, err = held.Exec(ctx, `SELECT FROM slack_people WHERE slack_user = 'UBEA' FOR UPDATE`)
+	require.NoError(t, err)
+	labels()
+	assert.Equal(t, []string{"C2"}, read(w.now))
+	later := w.now.Add(time.Second)
+	require.NoError(t, store.Forget(ctx, later))
+	assert.Equal(t, []string{"C1"}, read(before))
+	assert.Equal(t, []string{"UBEA"}, rooms())
+
+	require.NoError(t, held.Rollback(ctx))
+	labels()
+	assert.Equal(t, []string{"C1", "C2"}, read(w.now), "it is asked of Slack again")
+	require.NoError(t, store.Forget(ctx, later))
+	assert.Empty(t, read(before))
+	assert.Empty(t, rooms())
 }
 
 // A private channel's name is told to who is in it, and is nowhere else: in

@@ -128,7 +128,9 @@ func (c *Calls) judged(ctx context.Context, run CallRun, owner grn.GRN, r Reques
 		return c.again(ctx, run, row, r)
 	}
 	if row.State == CallHanding {
-		row = c.hand(ctx, row)
+		work := row.work()
+		work.counted = d.Counted
+		row = c.hand(ctx, row, work)
 	}
 	return c.answer(ctx, row), nil
 }

@@ -1,6 +1,7 @@
 package post
 
 import (
+	"encoding/json"
 	"strconv"
 	"strings"
 	"testing"
@@ -77,4 +78,28 @@ func TestCut_SaysHowMuchItLeftOut(t *testing.T) {
 func TestShownName_IsWhatCanBeSeenOfIt(t *testing.T) {
 	assert.Equal(t, "로아 Roa", shownName(" 로아\u202e Roa\n"))
 	assert.Len(t, []rune(shownName(strings.Repeat("가", 128))), maxName)
+}
+
+// What a person is shown of a post is what is sent: encoding/json would take
+// a name in another case, and the last of two.
+func TestMessageOf_TakesEachArgumentAsItIsNamedAndOnce(t *testing.T) {
+	thread := "1700000000.000001"
+	got, err := messageOf(json.RawMessage(`{"channel":"a","text":"hi","thread":"` + thread + `"}`))
+	require.NoError(t, err)
+	assert.Equal(t, message{Channel: "a", Text: "hi", Thread: &thread}, got)
+	for name, arguments := range map[string]string{
+		"a channel in another case":     `{"Channel":"a","text":"hi"}`,
+		"two channels, one in capitals": `{"channel":"a","Channel":"b","text":"hi"}`,
+		"a channel twice":               `{"channel":"a","text":"hi","channel":"b"}`,
+		"a channel twice, one escaped":  `{"channel":"a","text":"hi","\u0063hannel":"b"}`,
+		"a text twice":                  `{"channel":"a","text":"hi","text":"ho"}`,
+		"a name there is not":           `{"channel":"a","text":"hi","blocks":[]}`,
+		"no object":                     `["channel"]`,
+		"no end":                        `{"channel":"a","text":"hi"`,
+		"no channel":                    `{"text":"hi"}`,
+		"a text of white space":         `{"channel":"a","text":" "}`,
+	} {
+		_, err := messageOf(json.RawMessage(arguments))
+		assert.ErrorIs(t, err, errArguments, name)
+	}
 }

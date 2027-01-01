@@ -331,7 +331,10 @@ instance, first met here.
     that is shared with another company now, and was not as it was given,
     has every post wait for a press, and so has one Slack says nothing of.
     A registered bot posts to a private channel only while its owner is in
-    it. What Slack said of either is taken for a minute.
+    it. What Slack said of either is taken for a minute, and what it did
+    not answer is not asked again for ten seconds. All of it is looked at
+    once more, with the bot's switch, when a post's turn came, and a post
+    that would have less than five seconds left for its answer is not sent.
   - **A private channel's name is told to who is in it alone**
     (`slackapp.Channels.Labels`, the one way a name leaves garam): the
     bot's calls, the asks and the Inbox say "a private channel" to

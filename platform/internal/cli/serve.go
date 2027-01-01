@@ -746,7 +746,7 @@ func connectionService(ctx context.Context, pool *pgxpool.Pool, sealer ca.Sealer
 			Ended:  slackapp.EndBy(store),
 			Logger: logger,
 		})
-		cfg.Slack = slackpost.New(slackpost.Config{Channels: channels, Method: slackpost.MethodPost,
+		cfg.Slack = slackpost.New(slackpost.Config{Channels: channels, Switches: cfg.Switches, Method: slackpost.MethodPost,
 			Picture: providers.SlackPictureURL, Logger: logger})
 	}
 	service = appconn.NewService(appconnpg.New(pool), cfg)
