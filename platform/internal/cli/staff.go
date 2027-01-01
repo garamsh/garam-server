@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/spf13/cobra"
 
 	accesslogpg "github.com/garamsh/garam-server/platform/internal/accesslog/postgres"
 	"github.com/garamsh/garam-server/platform/internal/api"
@@ -91,12 +92,17 @@ func serveStaff(ctx context.Context, srv *api.Server, readers []grn.GRN, pool *p
 	return reads.Close, nil
 }
 
-// refusedWithStaff refuses a command that writes content in plaintext
-// while accounts are staff.
-func refusedWithStaff() error {
-	readers, err := staffReaders()
-	if err == nil && len(readers) > 0 {
-		err = errorx.New(errorx.KindFailedPrecondition, "nothing is written in plaintext while "+string(envStaffReaders)+" is set")
+// refusedWithStaff is run, a command that writes content in plaintext,
+// refused before anything else while accounts are staff.
+func refusedWithStaff(run func(*cobra.Command, []string) error) func(*cobra.Command, []string) error {
+	return func(cmd *cobra.Command, args []string) error {
+		readers, err := staffReaders()
+		if err != nil {
+			return err
+		}
+		if len(readers) > 0 {
+			return errorx.New(errorx.KindFailedPrecondition, "nothing is written in plaintext while "+string(envStaffReaders)+" is set")
+		}
+		return run(cmd, args)
 	}
-	return err
 }
