@@ -102,14 +102,14 @@ func WriteTask(w Writer, t Task) error {
 	return WriteObject(w, FolderTasks+"/"+Name(t.Title, t.ID, ".json"), t)
 }
 
-// PassWhere leaves out of all what does not open, and names it as of
-// kind.
-func PassWhere[T any](w Writer, kind string, all []T, shut func(T) bool, id func(T) string) []T {
+// PassWhere leaves out of all what does not open, and names each by
+// what item answers.
+func PassWhere[T any](w Writer, all []T, shut func(T) bool, item func(T) Item) []T {
 	return slices.DeleteFunc(all, func(v T) bool {
 		if !shut(v) {
 			return false
 		}
-		w.Pass(Item{Kind: kind, ID: id(v)})
+		w.Pass(item(v))
 		return true
 	})
 }
