@@ -497,6 +497,16 @@ func (s *Calls) Read(ctx context.Context, c connection.Call) error {
 	return pgxerr.Classify(err, "record a connection read", nil, nil)
 }
 
+// Refused implements connection.CallStore.
+func (s *Calls) Refused(ctx context.Context, c connection.Call) error {
+	err := db.New(s.pool).AddRefusedRecord(ctx, db.AddRefusedRecordParams{
+		CallID: uid(c.ID), OrgGrn: c.Org.String(), BotGrn: c.Bot.String(), RunID: uid(c.Run),
+		Connection: c.Connection, Tool: c.Tool, Reads: c.Reads, Outcome: string(c.State),
+		Reason: text(string(c.Reason)),
+	})
+	return pgxerr.Classify(err, "record a refused connection call", nil, nil)
+}
+
 // Sweep implements connection.CallStore. One step that fails leaves the
 // others their turn.
 func (s *Calls) Sweep(ctx context.Context) error {

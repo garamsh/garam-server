@@ -10,6 +10,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	connectionpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
+	"github.com/garamsh/garam-server/platform/internal/operator"
 )
 
 // personOnly makes the provider of "called" work for a person alone.
@@ -96,4 +97,61 @@ func TestConnectionCall_BlockedNamesWhatEveryCallIsRefusedOf(t *testing.T) {
 	assert.True(t, blocked["called"])
 	_, err = w.calls.Make(ctx, w.request("create", `{}`))
 	assert.ErrorIs(t, err, connection.ErrBlocked)
+}
+
+// TestConnectionCall_ARefusalForARuleOrForNoPersonIsRecorded holds the
+// record of the two refusals that have one.
+func TestConnectionCall_ARefusalForARuleOrForNoPersonIsRecorded(t *testing.T) {
+	ctx := context.Background()
+	w := newCallsWorld(t, connection.ValueAllow)
+	w.personOnly()
+	rows := func(reason string, reads bool) int {
+		return w.count(t, `SELECT count(*) FROM audit_connection_calls
+			WHERE outcome = 'denied' AND reason = $1 AND reads = $2 AND cardinality(askers) = 1`, reason, reads)
+	}
+	all := func() int { return w.count(t, `SELECT count(*) FROM audit_connection_calls`) }
+
+	// A read is held so that the list of tools is.
+	w.listed(t, w.run)
+	w.make(t, "search", `{}`)
+	w.rules.blocked = []string{"called"}
+	blocked := w.request("search", `{}`)
+	for range 2 {
+		_, err := w.calls.Make(ctx, blocked)
+		assert.ErrorIs(t, err, connection.ErrBlocked)
+	}
+	assert.Equal(t, 1, rows("blocked", true), "the same request again is one line")
+
+	w.rules.blocked = nil
+	w.askedByABot(t)
+	_, err := w.calls.Make(ctx, w.request("create", `{}`))
+	assert.ErrorIs(t, err, connection.ErrPersonOnly)
+	assert.Equal(t, 1, rows("person_only", false))
+
+	before := all()
+	r := w.request("create", `{}`)
+	r.Connection = "made-up"
+	_, err = w.calls.Make(ctx, r)
+	assert.ErrorIs(t, err, connection.ErrNotGiven)
+	assert.Equal(t, before, all(), "a name the bot was not given is not recorded")
+}
+
+// TestConnectionCall_RefusalsCountAmongTheCallsAMinute holds that the
+// record cannot be filled past the bot's calls a minute.
+func TestConnectionCall_RefusalsCountAmongTheCallsAMinute(t *testing.T) {
+	ctx := context.Background()
+	w := newCallsWorld(t, connection.ValueAllow)
+	w.cfg.CallsPerMinute = 2
+	w.service = connection.NewService(connectionpg.New(w.pool), w.cfg)
+	w.calls = connection.NewCalls(connection.NewAsks(w.service, w.store, w.rules), w.marker)
+	w.rules.blocked = []string{"called"}
+
+	for range 2 {
+		_, err := w.calls.Make(ctx, w.request("create", `{}`))
+		assert.ErrorIs(t, err, connection.ErrBlocked)
+	}
+	_, err := w.calls.Make(ctx, w.request("create", `{}`))
+	var exceeded *operator.Exceeded
+	assert.ErrorAs(t, err, &exceeded)
+	assert.Equal(t, 2, w.count(t, `SELECT count(*) FROM audit_connection_calls`))
 }

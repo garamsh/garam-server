@@ -373,6 +373,15 @@ VALUES (@call_id, @org_grn, @bot_grn, @run_id,
     ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = @run_id ORDER BY a.who_grn),
     @connection, @tool, true, @outcome, @reason);
 
+-- A refused call, which has this record alone.
+-- name: AddRefusedRecord :exec
+INSERT INTO audit_connection_calls
+    (call_id, org_grn, bot_grn, run_id, askers, connection, tool, reads, outcome, reason)
+VALUES (@call_id, @org_grn, @bot_grn, @run_id,
+    ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = @run_id ORDER BY a.who_grn),
+    @connection, @tool, @reads, @outcome, @reason)
+ON CONFLICT (call_id) DO NOTHING;
+
 -- The bot's gift, held so that it is not taken while a call is written.
 -- name: LockGift :one
 SELECT value FROM connection_bots WHERE org_grn = @org_grn AND name = @name AND bot_grn = @bot_grn

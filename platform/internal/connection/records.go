@@ -45,8 +45,11 @@ const (
 	ReasonNotHanded       Reason = "not_handed"
 	ReasonRefused         Reason = "refused"
 	ReasonReconnectNeeded Reason = "reconnect_needed"
-	ReasonNoAnswer        Reason = "no_answer"
-	ReasonServiceFailed   Reason = "service_failed"
+	// ReasonPersonOnly stands in the audit record of a refused call
+	// alone: no call a bot or a person reads says it.
+	ReasonPersonOnly    Reason = "person_only"
+	ReasonNoAnswer      Reason = "no_answer"
+	ReasonServiceFailed Reason = "service_failed"
 )
 
 // Press is what the person who answers does with a call (decision 9).
@@ -207,6 +210,9 @@ type CallStore interface {
 	// Read records a call that only reads, or one refused after it was
 	// decided.
 	Read(ctx context.Context, c Call) error
+	// Refused records a call that was refused before it was decided,
+	// once for its ID.
+	Refused(ctx context.Context, c Call) error
 	// InboxRows are owner's rows of calls, as l asks for them.
 	InboxRows(ctx context.Context, org, owner grn.GRN, l InboxListing) ([]InboxRow, error)
 	// OpenRows are owner's rows of the calls that offer a press.

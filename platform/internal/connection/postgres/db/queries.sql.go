@@ -149,6 +149,43 @@ func (q *Queries) AddReadRecord(ctx context.Context, arg AddReadRecordParams) er
 	return err
 }
 
+const addRefusedRecord = `-- name: AddRefusedRecord :exec
+INSERT INTO audit_connection_calls
+    (call_id, org_grn, bot_grn, run_id, askers, connection, tool, reads, outcome, reason)
+VALUES ($1, $2, $3, $4,
+    ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = $4 ORDER BY a.who_grn),
+    $5, $6, $7, $8, $9)
+ON CONFLICT (call_id) DO NOTHING
+`
+
+type AddRefusedRecordParams struct {
+	CallID     pgtype.UUID
+	OrgGrn     string
+	BotGrn     string
+	RunID      pgtype.UUID
+	Connection string
+	Tool       string
+	Reads      bool
+	Outcome    string
+	Reason     pgtype.Text
+}
+
+// A refused call, which has this record alone.
+func (q *Queries) AddRefusedRecord(ctx context.Context, arg AddRefusedRecordParams) error {
+	_, err := q.db.Exec(ctx, addRefusedRecord,
+		arg.CallID,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.RunID,
+		arg.Connection,
+		arg.Tool,
+		arg.Reads,
+		arg.Outcome,
+		arg.Reason,
+	)
+	return err
+}
+
 const botValue = `-- name: BotValue :one
 SELECT value FROM connection_bots WHERE org_grn = $1 AND name = $2 AND bot_grn = $3
 `
