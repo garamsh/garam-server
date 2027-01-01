@@ -61,6 +61,30 @@ func (q *Queries) CardAnsweredBy(ctx context.Context, arg CardAnsweredByParams) 
 	return i, err
 }
 
+const cardShows = `-- name: CardShows :one
+SELECT bot_grn, automation_id FROM bot_chat_cards
+WHERE org_grn = $1 AND person_grn = $2 AND id = $3
+`
+
+type CardShowsParams struct {
+	OrgGrn    string
+	PersonGrn string
+	ID        pgtype.UUID
+}
+
+type CardShowsRow struct {
+	BotGrn       string
+	AutomationID pgtype.UUID
+}
+
+// The bot of a card, and the automation it shows, which never change.
+func (q *Queries) CardShows(ctx context.Context, arg CardShowsParams) (CardShowsRow, error) {
+	row := q.db.QueryRow(ctx, cardShows, arg.OrgGrn, arg.PersonGrn, arg.ID)
+	var i CardShowsRow
+	err := row.Scan(&i.BotGrn, &i.AutomationID)
+	return i, err
+}
+
 const cardTurns = `-- name: CardTurns :many
 SELECT t.id, t.org_grn, t.message_id, m.sender_grn
 FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
@@ -924,21 +948,23 @@ func (q *Queries) InGroup(ctx context.Context, arg InGroupParams) (bool, error) 
 }
 
 const insertCard = `-- name: InsertCard :exec
-INSERT INTO bot_chat_cards (id, org_grn, bot_grn, person_grn, turn_id, kind, revision, sealed, key_version, question_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+INSERT INTO bot_chat_cards (id, org_grn, bot_grn, person_grn, turn_id, kind, revision, sealed, key_version, question_id, automation_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+    $11)
 `
 
 type InsertCardParams struct {
-	ID         pgtype.UUID
-	OrgGrn     string
-	BotGrn     string
-	PersonGrn  string
-	TurnID     pgtype.UUID
-	Kind       string
-	Revision   string
-	Sealed     []byte
-	KeyVersion int32
-	QuestionID pgtype.Text
+	ID           pgtype.UUID
+	OrgGrn       string
+	BotGrn       string
+	PersonGrn    string
+	TurnID       pgtype.UUID
+	Kind         string
+	Revision     string
+	Sealed       []byte
+	KeyVersion   int32
+	QuestionID   pgtype.Text
+	AutomationID pgtype.UUID
 }
 
 func (q *Queries) InsertCard(ctx context.Context, arg InsertCardParams) error {
@@ -953,6 +979,7 @@ func (q *Queries) InsertCard(ctx context.Context, arg InsertCardParams) error {
 		arg.Sealed,
 		arg.KeyVersion,
 		arg.QuestionID,
+		arg.AutomationID,
 	)
 	return err
 }

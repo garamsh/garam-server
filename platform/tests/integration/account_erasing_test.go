@@ -118,6 +118,7 @@ func (w erasingWorld) pass(t *testing.T, who grn.GRN) {
 var seededWith = map[string]map[string]string{
 	"audit_credential_events":     {"credential": "'bot_delegation'", "outcome": "'issued'", "subject_grn": "'grn:acme/iam/bot/helper'"},
 	"audit_send_events":           {"decision": "'refused'"},
+	"bot_automations":             {"every": "'hours'", "interval_n": "1", "switched_on": "false", "words": sealedAtOne, "key_version": "1"},
 	"bot_chat_cards":              {"sealed": sealedAtOne, "key_version": "1"},
 	"bot_chat_contexts":           {"bot_grn": "'grn:acme/iam/bot/UUID'"},
 	"bot_chat_turns":              {"message_id": "gen_random_uuid()"},

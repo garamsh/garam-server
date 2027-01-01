@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
+	"github.com/garamsh/garam-server/platform/internal/automation"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botwork"
 	"github.com/garamsh/garam-server/platform/internal/chat"
@@ -103,6 +104,13 @@ func baseTables() []Table {
 			Name: "staff_grants", From: "staff_grants t", Lock: "t", Stays: true, NeverPlain: true,
 			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0", Row: "t.org_grn || ' ' || t.id",
 			Columns: []Column{{"reason", staffaccess.ColumnReason, AsGiven}}, Scope: &seal.StaffGrants,
+		},
+		// What people have clusters' bots do at set times, which was never
+		// in plaintext.
+		{
+			Name: "bot_automations", From: "bot_automations t", Lock: "t", Stays: true, NeverPlain: true,
+			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0", Row: "concat_ws(' ', t.org_grn, t.id, t.bot_grn, t.maker_grn)",
+			Columns: []Column{{"words", automation.ColumnWords, AsGiven}}, Scope: &seal.Words,
 		},
 		// An organization's tasks, which were never in plaintext.
 		{
