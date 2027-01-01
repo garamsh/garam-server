@@ -90,6 +90,13 @@ func (a *Asks) Inbox(ctx context.Context, org, person grn.GRN, l InboxListing) (
 // Asking answers each of person's rows with its call as Get would answer
 // it to them.
 func (a *Asks) Asking(ctx context.Context, org, person grn.GRN, rows []InboxRow) ([]Asking, error) {
+	out := make([]Asking, len(rows))
+	for i, row := range rows {
+		out[i].InboxRow = row
+	}
+	if a.conns == nil {
+		return out, nil
+	}
 	var ids []uuid.UUID
 	for _, row := range rows {
 		if row.Notice == "" {
@@ -100,9 +107,7 @@ func (a *Asks) Asking(ctx context.Context, org, person grn.GRN, rows []InboxRow)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]Asking, len(rows))
 	for i, row := range rows {
-		out[i].InboxRow = row
 		c, there := read.calls[row.Call]
 		if !there {
 			continue
@@ -124,6 +129,9 @@ func (a *Asks) Asking(ctx context.Context, org, person grn.GRN, rows []InboxRow)
 // Yours are person's rows of the calls that wait for their press: those
 // of the bots they answer for now.
 func (a *Asks) Yours(ctx context.Context, org, person grn.GRN) ([]InboxRow, error) {
+	if a.conns == nil {
+		return nil, nil
+	}
 	open, err := a.store.OpenRows(ctx, org, person)
 	if err != nil {
 		return nil, err

@@ -25,6 +25,9 @@ func (c *Calls) Tools(ctx context.Context, org, bot grn.GRN, run uuid.UUID) ([]B
 	if _, err := c.store.Run(ctx, org, bot, run); err != nil {
 		return nil, err
 	}
+	if c.conns == nil {
+		return nil, nil
+	}
 	off, err := c.conns.switchedOff(ctx, org, bot)
 	if err != nil {
 		return nil, err
@@ -101,6 +104,9 @@ func cutBotTools(tools []BotTool) []BotTool {
 // Shown is a call as it is told to the bot that made it: who it waits
 // for and who answered, and no press.
 func (c *Calls) Shown(ctx context.Context, call Call) (Shown, error) {
+	if c.conns == nil {
+		return Shown{}, ErrNotConfigured
+	}
 	out := Shown{Call: forBot(call), Service: call.Provider}
 	if p, ok := c.conns.providers[call.Provider]; ok {
 		out.Service = p.DisplayName

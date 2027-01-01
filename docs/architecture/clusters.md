@@ -248,7 +248,11 @@ instance, first met here.
   organization signed in to by OAuth from a provider `serve api` reads
   from `GARAM_CONNECTION_PROVIDERS_FILE` (the chart's `api.connections`);
   a deployment without that file offers no app and lists no connection,
-  and answers a change unavailable. A deployment is given that file only
+  and answers a change unavailable. Calls asked while it had the file
+  stay: the Inbox lists their rows without what was asked and none
+  waits for a press, a chat has no card of them, an ask and a bot's call
+  answer unavailable, a bot is listed no tool, and the sweep still ends
+  what stood too long. A deployment is given that file only
   once the console has the screen that gives a bot a connection: a bot
   added to a list has none until somebody gives it one (below).
   `startConnection` answers the provider's authorization URL, by the
