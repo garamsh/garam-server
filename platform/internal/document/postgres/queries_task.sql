@@ -310,7 +310,3 @@ SELECT (EXISTS (SELECT 1 FROM cowork_tasks t JOIN cowork_nodes n ON n.id = t.nod
     OR EXISTS (SELECT 1 FROM cowork_notices k JOIN cowork_nodes n ON n.id = k.node_id WHERE n.org_grn = @org_grn::text)
     OR EXISTS (SELECT 1 FROM cowork_questions q JOIN cowork_nodes n ON n.id = q.node_id WHERE n.org_grn = @org_grn::text)
     OR EXISTS (SELECT 1 FROM cowork_errands e WHERE e.org_grn = @org_grn::text))::boolean AS old;
-
--- name: OwnNoticesLeft :one
--- Whether there is a notice of no organization.
-SELECT EXISTS (SELECT 1 FROM cowork_notices WHERE node_id IS NULL);

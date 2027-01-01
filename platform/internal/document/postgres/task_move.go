@@ -188,22 +188,6 @@ func (s *Store) WaitingTasks(ctx context.Context, org grn.GRN) (bool, error) {
 	return old, pgxerr.Classify(err, "read what there is to move", nil, nil)
 }
 
-// MoveOwnNoticesIfNone marks the notices of no organization moved where
-// there is none.
-func (s *Store) MoveOwnNoticesIfNone(ctx context.Context, to TaskTaker) error {
-	return s.plain(ctx, "mark the notices of no organization", func(q *queries) error {
-		moved, err := to.ShutOwnNotices(ctx, q.t)
-		if err != nil || moved {
-			return err
-		}
-		left, err := q.OwnNoticesLeft(ctx)
-		if err != nil || left {
-			return pgxerr.Classify(err, "read the notices to move", nil, nil)
-		}
-		return to.EndOwnNotices(ctx, q.t)
-	})
-}
-
 // HeldTaker is the base's, of the moved tasks nobody may see yet.
 type HeldTaker interface {
 	HeldTasks(ctx context.Context, t pgx.Tx, org grn.GRN) ([]string, error)

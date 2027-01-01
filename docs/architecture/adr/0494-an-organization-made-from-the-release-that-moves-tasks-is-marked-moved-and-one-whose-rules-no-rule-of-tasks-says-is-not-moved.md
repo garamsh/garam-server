@@ -41,6 +41,9 @@ left on the old operations, with no row of it changed, and
 end whatever the setting is. An old operation whose transaction finds the
 tasks moved answers 410, though its request was let through before.
 
+The notices of no organization, those of people's copies of pages, move
+whatever the setting is.
+
 The setting is turned on once every server runs a version that has it:
 the move of what there is copies while the old rows still answer, and a
 server of a version before does not know that a move has begun.

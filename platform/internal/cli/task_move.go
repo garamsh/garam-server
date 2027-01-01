@@ -55,13 +55,6 @@ type mover struct {
 	all       bool
 }
 
-func (m mover) own(ctx context.Context) error {
-	if m.all {
-		return m.documents.MoveOwnNotices(ctx, m.tasks)
-	}
-	return m.documents.MoveOwnNoticesIfNone(ctx, m.tasks)
-}
-
 // org moves org, and reports whether it is left as it is.
 func (m mover) org(ctx context.Context, org grn.GRN) (bool, error) {
 	if m.all {
@@ -86,7 +79,7 @@ func moveTasks(ctx context.Context, m mover, left prometheus.Gauge, logger *slog
 				logger.ErrorContext(ctx, what, slog.String("org", org), slog.String("error", err.Error()))
 			}
 		}
-		if err := m.own(ctx); err != nil {
+		if err := documents.MoveOwnNotices(ctx, tasks); err != nil {
 			failed("the notices of no organization are not moved", "", err)
 		}
 		orgs, err := tasks.Unmoved(ctx)

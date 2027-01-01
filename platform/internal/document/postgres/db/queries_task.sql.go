@@ -1161,18 +1161,6 @@ func (q *Queries) OpenTasksPlaced(ctx context.Context, arg OpenTasksPlacedParams
 	return items, nil
 }
 
-const ownNoticesLeft = `-- name: OwnNoticesLeft :one
-SELECT EXISTS (SELECT 1 FROM cowork_notices WHERE node_id IS NULL)
-`
-
-// Whether there is a notice of no organization.
-func (q *Queries) OwnNoticesLeft(ctx context.Context) (bool, error) {
-	row := q.db.QueryRow(ctx, ownNoticesLeft)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
 const putPageOnlyShare = `-- name: PutPageOnlyShare :exec
 INSERT INTO cowork_shares AS s (node_id, recipient_grn, role, shared_by, page_only) VALUES ($1, $2, $3, $4, true)
 ON CONFLICT (node_id, recipient_grn, page_only)

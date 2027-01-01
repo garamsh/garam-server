@@ -4484,7 +4484,7 @@ func (q *Queries) UnmarkTasks(ctx context.Context) error {
 
 const unmovedOrgs = `-- name: UnmovedOrgs :many
 SELECT o.grn FROM orgs o
-WHERE o.erasing_at IS NULL
+WHERE NOT EXISTS (SELECT 1 FROM org_deletions d WHERE d.org_grn = o.grn AND d.erasing_at IS NOT NULL)
     AND NOT EXISTS (SELECT 1 FROM task_moving m WHERE m.org_grn = o.grn AND m.moved_at IS NOT NULL)
 ORDER BY o.grn
 `

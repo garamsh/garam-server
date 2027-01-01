@@ -148,25 +148,16 @@ var rowsAsked = map[string]string{
 	"GET /registered-bots/{bot}/chat":                                       ``,
 	"GET /registered-bots/{bot}/chat/messages?with=PERSON":                  ``,
 	"GET /registered-bots/{bot}/cowork/nodes/{node}/room/messages":          ``,
-	"GET /registered-bots/{bot}/cowork/tasks":                               ``,
-	"GET /registered-bots/{bot}/cowork/notices":                             ``,
 	"GET /registered-bots/{bot}/cowork/shared":                              ``,
 	"GET /registered-bots/{bot}/cowork/shared/{share}/comments":             ``,
 	"POST /registered-bots/{bot}/cowork/shared/{share}/comments":            `{"body":"said"}`,
 	"PATCH /registered-bots/{bot}/cowork/shared/{share}/comments/{comment}": `{"body":"said"}`,
-	"GET /cowork/pages/{page}/tasks":                                        ``,
-	"GET /cowork/pages/{page}/questions":                                    ``,
-	"GET /cowork/pages/{page}/task/moves":                                   ``,
 	"GET /products":                                                         ``,
 	"POST /bots/{bot}/connection-calls":                                     `{"requestId":"NEW","connection":"drive","tool":"search","arguments":{}}`,
 	"GET /bots/{bot}/connection-calls/{call}":                               ``,
 	"POST /cowork/nodes/{node}/live/updates":                                `{"update":"AAA="}`,
 	"POST /cowork/pages/{page}/live/updates":                                `{"update":"AAA="}`,
 	"PUT /cowork/pages/{page}/versions/{version}/name":                      `{"name":"first"}`,
-	"POST /cowork/tasks":                                                    `{"title":"Count"}`,
-	"POST /cowork/pages/{page}/task/moves":                                  `{"move":"finish","over":"x"}`,
-	"POST /cowork/pages/{page}/questions/{question}/answer":                 `{"words":"Yes"}`,
-	"POST /cowork/pages/{page}/questions/{question}/withdraw":               ``,
 }
 
 // TestRun_EveryOperationThatGivesRowsAnswersARun holds that no route
@@ -186,6 +177,11 @@ func TestRun_EveryOperationThatGivesRowsAnswersARun(t *testing.T) {
 
 	var named []string
 	for _, route := range api.RowOperations() {
+		// A new organization's tasks have moved, so the old paths give no
+		// rows; each has its new one in the list.
+		if _, path, _ := strings.Cut(route, " "); api.IsOldTaskPath(path) {
+			continue
+		}
 		named = append(named, strings.Replace(route, "/v1/orgs/{org}", "", 1))
 	}
 	var asked []string

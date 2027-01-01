@@ -41,6 +41,60 @@ func (h *coworkHTTP) oldRows() (out string) {
 	return out
 }
 
+// The organizations to move are those not moved yet and not being
+// erased.
+func TestTaskMoveEmpty_TheOrganizationsToMove(t *testing.T) {
+	h := newServiceHTTP(t)
+	to := taskpg.New(keySpace(t, h.db).Scoped(seal.Tasks))
+	unmoved := func() []grn.GRN {
+		orgs, err := to.Unmoved(context.Background())
+		require.NoError(t, err)
+		return orgs
+	}
+	assert.Contains(t, unmoved(), h.acme)
+
+	execSQL(t, h.db, `INSERT INTO org_deletions (org_grn, confirmation, member_grns, expires_at, erasing_at, erasing_by)
+		VALUES ($1, 'x', '{}', now() + interval '1 hour', now(), $2)`, h.acme.String(), h.user("ada"))
+	assert.NotContains(t, unmoved(), h.acme)
+	execSQL(t, h.db, `DELETE FROM org_deletions`)
+
+	waits, err := h.moveIfNothing()
+	require.NoError(t, err)
+	require.False(t, waits)
+	assert.NotContains(t, unmoved(), h.acme)
+}
+
+// `serve api` opens an organization that was there before and holds
+// nothing of before, and not one being erased.
+func TestTaskMoveEmpty_ServeAPIOpensAnOrganizationThatWasThere(t *testing.T) {
+	p := pool(t)
+	// The one being erased sorts first, so a turn that took it in would
+	// have marked it by the time the other opens.
+	erased, there := orgRootGRN("aaa-erased-"+uuid.NewString()), orgRootGRN("zzz-there-"+uuid.NewString())
+	orgRow(t, p, erased, erased.Identifier)
+	orgRow(t, p, there, there.Identifier)
+	both := []string{erased.String(), there.String()}
+	// No later server of this database takes it for one to erase.
+	t.Cleanup(func() { execSQL(t, p, `DELETE FROM org_deletions WHERE org_grn = ANY($1)`, both) })
+	// Passed, so the turn asks no policy service for their rules, of
+	// which none is here.
+	execSQL(t, p, `INSERT INTO task_move_forbidden (org_grn, passed_at) SELECT unnest($1::text[]), now()`, both)
+	execSQL(t, p, `INSERT INTO org_deletions (org_grn, confirmation, member_grns, expires_at, erasing_at, erasing_by)
+		VALUES ($1, 'x', '{}', now() + interval '1 hour', now(), 'grn:root/iam/user/nobody')`, erased.String())
+	marked := func(org grn.GRN) (n int) {
+		require.NoError(t, p.QueryRow(context.Background(),
+			`SELECT count(*) FROM task_moving WHERE org_grn = $1 AND moved_at IS NOT NULL`, org.String()).Scan(&n))
+		return n
+	}
+
+	serving(t, "api", newServeKeys(t))
+
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		assert.Equal(c, 1, marked(there))
+	}, 30*time.Second, 100*time.Millisecond)
+	assert.Zero(t, marked(erased))
+}
+
 // An organization with nothing of before moves by itself, and from then
 // on a write of the old way is refused, one let through before the mark
 // too (garam-server ADR-0494).
