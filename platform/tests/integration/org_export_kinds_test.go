@@ -374,8 +374,14 @@ func says(file, v string) bool {
 		return true
 	}
 	at, err := time.Parse(time.RFC3339Nano, v)
-	return err == nil && strings.Contains(file, at.UTC().Format(time.RFC3339Nano))
+	// A time is written with the offset of the zone its writer is in.
+	return err == nil && slices.ContainsFunc(writtenTimes.FindAllString(file, -1), func(w string) bool {
+		written, err := time.Parse(time.RFC3339Nano, w)
+		return err == nil && written.Equal(at)
+	})
 }
+
+var writtenTimes = regexp.MustCompile(`\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)`)
 
 // seededWords are the texts erasingWorld.seed draws for a row.
 var seededWords = regexp.MustCompile(`\bx-[0-9a-f]{8}\b`)
