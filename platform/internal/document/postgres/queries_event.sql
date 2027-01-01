@@ -101,13 +101,3 @@ ORDER BY shared_at;
 -- name: DropEvents :exec
 -- Every event, for a move of tasks that is taken back.
 DELETE FROM cowork_events;
-
--- name: EraseEventsTo :exec
--- The events not yet swept that tell one who is erased.
-DELETE FROM cowork_events WHERE reader_grn = ANY(@readers::text[]);
-
--- name: TakeBackCopiesOf :exec
--- The rows others hold of a person's own copies of pages, which go with
--- the account: the base takes them back by the link.
-INSERT INTO cowork_events (kind, reader_grn, link, locator)
-SELECT 'gone', '', 'grn:root/iam/document/' || c.id::text, '*' FROM cowork_copies c WHERE c.owner_grn = @owner_grn::text;

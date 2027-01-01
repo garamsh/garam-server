@@ -14,7 +14,6 @@ import (
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -55,7 +54,7 @@ func storedBot(t *testing.T, p *pgxpool.Pool, g grn.GRN) *bot.Bot {
 func TestBotState_TwoPartiesReportTwoFactsEachFencedByTheEpoch(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	_, sealer := keyEncryptionKey(t)
 	url := machineListener(t, p, sealer)
 

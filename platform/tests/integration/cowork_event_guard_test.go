@@ -307,7 +307,7 @@ func TestCoworkEvents_WhatIsDoneWithIsSwept(t *testing.T) {
 	w.exec(`UPDATE inbox_rows SET gone_at = now() - CASE WHEN owner_grn = $1
 		THEN interval '31 days' ELSE interval '29 days' END`, w.bob)
 	require.NoError(t, w.store.SweepEvents(ctx))
-	require.NoError(t, w.taker.Inbox.SweepGone(ctx))
+	require.NoError(t, w.taker.Inbox.SweepRows(ctx))
 	assert.Equal(t, 1, countRows(t, w.db, `SELECT count(*) FROM cowork_events`))
 	assert.Equal(t, 1, countRows(t, w.db, `SELECT count(*) FROM inbox_rows`))
 	assert.Zero(t, countRows(t, w.db, `SELECT count(*) FROM inbox_rows WHERE owner_grn = $1`, w.bob))

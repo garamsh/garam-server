@@ -15,10 +15,9 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// errTasksLeft is an old operation on tasks asked of an organization whose
-// tasks have moved to the base (garam-server ADR-0467 decision 21).
-var errTasksLeft = errorx.NewWithCode(errorx.KindFailedPrecondition, reasonUpdateNeeded,
-	"tasks have moved: update the app", nil)
+// errTasksLeft is the refusal a write makes too, which meets a move that
+// ended after its request was let through.
+var errTasksLeft = document.ErrTasksLeft
 
 // oldTaskPaths are the paths whose every operation is one of before the
 // move (garam ADR-0475 decision 22).
@@ -54,9 +53,9 @@ func (s *Server) tasksLeft(ctx context.Context, of grn.GRN) (bool, error) {
 	}
 }
 
-// gone refuses an old operation on tasks for an organization they have
+// goneTasks refuses an old operation on tasks for an organization they have
 // left, once its caller is known.
-func (s *Server) gone(r *http.Request, of grn.GRN) error {
+func (s *Server) goneTasks(r *http.Request, of grn.GRN) error {
 	_, path, _ := strings.Cut(r.Pattern, " ")
 	if !oldTaskPaths[path] {
 		return nil

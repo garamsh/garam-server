@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 )
 
 const (
@@ -44,7 +43,7 @@ func grantOf(t *testing.T, team, resource string, role org.Role) *org.GroupGrant
 func TestGroupGrants_EachWriteMarksTheGrantAndTheStateFollows(t *testing.T) {
 	p := pool(t)
 	seedWithFeedOn(t, p)
-	s := orgpg.New(p)
+	s := orgsOn(p)
 	ctx := t.Context()
 	mark := "Iam::TeamLink " + outboxTeam + " " + outboxOrg
 
@@ -82,7 +81,7 @@ func TestGroupGrants_RefuseAResourceOutsideTheTeamsOrganization(t *testing.T) {
 	seedOutboxOrg(t, p)
 	execSQL(t, p, `INSERT INTO orgs (grn, name, created_at, updated_at) VALUES ('grn:root/iam/org/globex', 'globex', now(), now())`)
 	execSQL(t, p, `INSERT INTO projects (grn, org_grn, name, created_at, updated_at) VALUES ('grn:globex/iam/project/web', 'grn:root/iam/org/globex', 'web', now(), now())`)
-	s := orgpg.New(p)
+	s := orgsOn(p)
 	ctx := t.Context()
 
 	for _, resource := range []string{"grn:root/iam/org/globex", "grn:globex/iam/project/web", outboxTeam2} {
@@ -141,7 +140,7 @@ func TestMemberAccess_NamesEachSourceAndWhatHoldsABotBack(t *testing.T) {
 	seedRegisteredBot(t, p)
 	execSQL(t, p, `UPDATE groups SET roles = '{member}' WHERE grn = $1`, outboxTeam)
 	execSQL(t, p, `UPDATE projects SET roles = '{admin}' WHERE grn = $1`, outboxProject)
-	s := orgpg.New(p)
+	s := orgsOn(p)
 	ctx := t.Context()
 	require.NoError(t, s.PutGroupGrant(ctx, grantOf(t, outboxTeam, outboxOrg, org.RoleAdmin)))
 	orgGRN := mustGRN(t, outboxOrg)
@@ -221,7 +220,7 @@ func TestMemberAccess_HoldsABotBackFromAProjectItsOwnerIsNotIn(t *testing.T) {
 	seedRegisteredBot(t, p)
 	execSQL(t, p, `UPDATE projects SET roles = '{admin}' WHERE grn = $1`, outboxProject)
 	execSQL(t, p, `INSERT INTO project_members (project_grn, member_grn) VALUES ($1, $2)`, outboxProject, grantBot)
-	s := orgpg.New(p)
+	s := orgsOn(p)
 	ctx := t.Context()
 	orgGRN := mustGRN(t, outboxOrg)
 	bot := mustGRN(t, grantBot)
@@ -255,7 +254,7 @@ func TestGroupGrants_RemovingAMemberTakesTheGrantAway(t *testing.T) {
 	p := pool(t)
 	seedWithFeedOn(t, p)
 	seedRegisteredBot(t, p)
-	s := orgpg.New(p)
+	s := orgsOn(p)
 	ctx := t.Context()
 	team := "Iam::Team " + outboxTeam
 	require.NoError(t, s.PutGroupGrant(ctx, grantOf(t, outboxTeam, outboxOrg, org.RoleAdmin)))
@@ -276,7 +275,7 @@ func TestGroupGrants_RemovingAMemberTakesTheGrantAway(t *testing.T) {
 func TestGroupGrants_DeletingATeamTakesItsGrantsAndMarksThem(t *testing.T) {
 	p := pool(t)
 	seedWithFeedOn(t, p)
-	s := orgpg.New(p).WithKeys(keySpace(t, p))
+	s := orgsOn(p).WithKeys(keySpace(t, p))
 	ctx := t.Context()
 	require.NoError(t, s.PutGroupGrant(ctx, grantOf(t, outboxTeam, outboxOrg, org.RoleAdmin)))
 	require.NoError(t, s.PutGroupGrant(ctx, grantOf(t, outboxTeam, outboxProject, org.RoleMember)))
@@ -304,7 +303,7 @@ func TestMemberAccess_NamesEachRoleOfASuspendedMemberSuspended(t *testing.T) {
 	seedRegisteredBot(t, p)
 	execSQL(t, p, `UPDATE groups SET roles = '{admin}' WHERE grn = $1`, outboxTeam)
 	execSQL(t, p, `INSERT INTO group_members (group_grn, member_grn) VALUES ($1, $2)`, outboxTeam, grantOwner)
-	s := orgpg.New(p)
+	s := orgsOn(p)
 	ctx := t.Context()
 	orgGRN := mustGRN(t, outboxOrg)
 	team := "Iam::Team " + outboxTeam

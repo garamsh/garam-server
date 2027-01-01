@@ -39,6 +39,11 @@ var (
 		"next, requested_by and origin change by a task's moves alone", nil)
 	ErrTaskMoved = errorx.NewWithCode(errorx.KindAlreadyExists, "cowork.task_moved",
 		"the task has moved since the move this one names", nil)
+	// ErrTasksLeft is an old operation on tasks asked of an organization
+	// whose tasks have moved to the base (garam-server ADR-0467
+	// decision 21).
+	ErrTasksLeft = errorx.NewWithCode(errorx.KindFailedPrecondition, "app.update_needed",
+		"tasks have moved: update the app", nil)
 	ErrTaskOrg = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.task_org",
 		"a task goes to a member or a bot of its organization", nil)
 	// ErrTaskUnshared is a task for someone who may not open its page,

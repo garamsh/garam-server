@@ -11,7 +11,6 @@ import (
 
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/task"
 	"github.com/garamsh/garam/lib/grn"
 	rules "github.com/garamsh/garam/lib/task"
@@ -353,7 +352,7 @@ func TestTaskStore_AnOrganizationIsDeletedWhileItsTasksMove(t *testing.T) {
 				task.Step{Move: rules.MoveAssign, To: w.cara.ID, Over: made.Last.ID})
 			moved <- err
 		}()
-		require.NoError(t, deleteOrg(ctx, orgpg.New(w.pool), w.org))
+		require.NoError(t, deleteOrg(ctx, orgsOn(w.pool), w.org))
 		if err := <-moved; err != nil {
 			assert.ErrorIs(t, err, task.ErrNotFound)
 		}

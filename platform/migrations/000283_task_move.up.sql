@@ -51,6 +51,7 @@ DECLARE
     v_row jsonb := to_jsonb(NEW);
     v_let text[] := '{}';
     v_moved boolean;
+    v_org text;
 BEGIN
     IF TG_OP = 'UPDATE' THEN
         IF current_setting('garam.resealing', true) = 'on' THEN
@@ -69,15 +70,19 @@ BEGIN
     END IF;
 
     IF v_row ? 'org_grn' THEN
-        SELECT moved_at IS NOT NULL INTO v_moved
-        FROM task_moving WHERE org_grn = v_row ->> 'org_grn';
+        v_org := v_row ->> 'org_grn';
     ELSIF v_row ->> 'node_id' IS NOT NULL THEN
-        SELECT m.moved_at IS NOT NULL INTO v_moved
-        FROM cowork_nodes n JOIN task_moving m ON m.org_grn = n.org_grn
-        WHERE n.id = (v_row ->> 'node_id')::uuid;
+        SELECT org_grn INTO v_org FROM cowork_nodes WHERE id = (v_row ->> 'node_id')::uuid;
+    END IF;
+    IF v_org IS NULL THEN
+        -- A notice of no organization moves by itself. Its mark waits for
+        -- this row, as it does for a writer that reads it first.
+        SELECT moved_at IS NOT NULL INTO v_moved FROM notice_moving FOR SHARE;
     ELSE
-        -- A notice of no organization moves by itself.
-        SELECT moved_at IS NOT NULL INTO v_moved FROM notice_moving;
+        -- The mark of an organization waits for this row too, one of a
+        -- server of a version before that takes no lock of its own.
+        PERFORM pg_advisory_xact_lock_shared(hashtextextended('tasks moving ' || v_org, 0));
+        SELECT moved_at IS NOT NULL INTO v_moved FROM task_moving WHERE org_grn = v_org;
     END IF;
     IF v_moved THEN
         RAISE EXCEPTION '% keeps what it held when tasks moved', TG_TABLE_NAME

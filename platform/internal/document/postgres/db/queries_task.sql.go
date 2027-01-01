@@ -970,6 +970,25 @@ func (q *Queries) NoteTaskPageChange(ctx context.Context, arg NoteTaskPageChange
 	return err
 }
 
+const oldTaskRows = `-- name: OldTaskRows :one
+SELECT (EXISTS (SELECT 1 FROM cowork_tasks t JOIN cowork_nodes n ON n.id = t.node_id WHERE n.org_grn = $1::text)
+    OR EXISTS (SELECT 1 FROM cowork_task_people p JOIN cowork_nodes n ON n.id = p.node_id WHERE n.org_grn = $1::text)
+    OR EXISTS (SELECT 1 FROM cowork_task_moves m JOIN cowork_nodes n ON n.id = m.node_id WHERE n.org_grn = $1::text)
+    OR EXISTS (SELECT 1 FROM cowork_notices k JOIN cowork_nodes n ON n.id = k.node_id WHERE n.org_grn = $1::text)
+    OR EXISTS (SELECT 1 FROM cowork_questions q JOIN cowork_nodes n ON n.id = q.node_id WHERE n.org_grn = $1::text)
+    OR EXISTS (SELECT 1 FROM cowork_errands e WHERE e.org_grn = $1::text))::boolean AS old
+`
+
+// Whether the organization holds any row of before that the move would
+// take: of a task, of one in the trash too, a notice, a question or an
+// errand.
+func (q *Queries) OldTaskRows(ctx context.Context, orgGrn string) (bool, error) {
+	row := q.db.QueryRow(ctx, oldTaskRows, orgGrn)
+	var old bool
+	err := row.Scan(&old)
+	return old, err
+}
+
 const openTasksNaming = `-- name: OpenTasksNaming :many
 SELECT p.node_id, n.org_grn FROM cowork_task_people p
 JOIN cowork_tasks t ON t.node_id = p.node_id AND t.done_at IS NULL

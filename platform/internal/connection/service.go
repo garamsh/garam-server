@@ -808,3 +808,16 @@ func reasonOf(err error) string {
 	code, _, _ := errorx.CodeOf(err)
 	return code
 }
+
+// NobodyAnswersTold says whether it was already told that nobody answers
+// for the bot, so that a call made again asks nothing about who may
+// configure it. Who may only later is not told.
+func (s *Service) NobodyAnswersTold(ctx context.Context, org, bot grn.GRN) (bool, error) {
+	return s.store.NobodyAnswersTold(ctx, org, bot)
+}
+
+// NobodyAnswers tells told that a call of their bot through the
+// connection name would be asked and nobody answers for the bot.
+func (s *Service) NobodyAnswers(ctx context.Context, org grn.GRN, name string, told []Told) error {
+	return s.store.NobodyAnswers(ctx, org, name, told)
+}

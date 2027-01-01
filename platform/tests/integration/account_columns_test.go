@@ -171,6 +171,8 @@ org_exports: asked_by
 org_mail: sender_grn subject body subject_sealed body_sealed
 org_messages: sender_grn recipient_grn body body_sealed request_id
 org_services: changed_by
+org_deletions: erasing_by
+service_erasures: subject_grn
 org_work_items: assignee_grn given_by_grn title context
 password_attempts: client network holder name
 org_marks: entity_id
@@ -276,7 +278,7 @@ bot_watches: id bot_grn
 bots: grn org_grn provisioning_state runtime_state name
 connection_allowed_bots: org_grn name
 connection_bots: org_grn name value
-audit_connection_calls: org_grn connection tool outcome reason
+audit_connection_calls: org_grn connection tool outcome reason provider
 connection_calls: org_grn connection provider tool state reason digest
 connection_flows: org_grn name provider scopes client_id
 connections: org_grn name provider scopes status client_id
@@ -352,6 +354,7 @@ org_members: org_grn
 org_messages: org_grn failure
 org_presence: org_grn
 org_services: org_grn name
+service_erasures: service
 org_trust_policies: org_grn policy
 org_work_items: org_grn state
 org_skill_versions: org_grn source_skill source_sha256 source_author source_repository source_commit source_license source_license_text

@@ -21,10 +21,15 @@ const Schema = z.object({
   confirmation: z.string().min(1),
 });
 
-/** The refusals after which the person reads the preview again. */
+/**
+ * The refusals worded here. After each but `org.services_busy` the person
+ * reads the preview again: there the deletion goes on by itself, and the
+ * organization answers no other read.
+ */
 const WORDED = {
   "org.changed": "settings.delete.changed",
   "org.clusters_busy": "settings.delete.busy",
+  "org.services_busy": "settings.delete.servicesBusy",
 } as const;
 
 /**
@@ -58,7 +63,9 @@ export async function deleteOrg(
     const worded = WORDED[code as keyof typeof WORDED];
     if (worded === undefined) return refusal(error);
     // The dialog stays open over what the preview answers now.
-    revalidatePath(`/console/orgs/${org}/settings`);
+    if (code !== "org.services_busy") {
+      revalidatePath(`/console/orgs/${org}/settings`);
+    }
     return { status: "error", message: translator(await readLocale())(worded) };
   }
 

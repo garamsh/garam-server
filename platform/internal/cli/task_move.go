@@ -44,13 +44,32 @@ func forbiddenGauge(registry prometheus.Registerer) (prometheus.Gauge, error) {
 	return gauge, nil
 }
 
+// mover is what the move of tasks goes by. all is whether organizations
+// that hold tasks of before are moved too.
+type mover struct {
+	documents *documentpg.Store
+	tasks     *taskpg.Store
+	seats     documentpg.SeatWork
+	may       document.MayRead
+	rules     documentpg.MoveRules
+	all       bool
+}
+
+// org moves org, and reports whether it is left as it is.
+func (m mover) org(ctx context.Context, org grn.GRN) (bool, error) {
+	if m.all {
+		return m.documents.MoveTasksUnlessForbidden(ctx, org, m.tasks, m.may, m.rules)
+	}
+	return m.documents.MoveTasksIfNothing(ctx, org, m.tasks, m.seats, m.may, m.rules)
+}
+
 // moveTasks moves the tasks of every organization not moved yet to the
 // base, and the notices of no organization (garam-server ADR-0467
-// decision 18), until ctx ends. An organization that cannot be moved
-// waits for the next turn and holds back no other.
-func moveTasks(ctx context.Context, documents *documentpg.Store, tasks *taskpg.Store, may document.MayRead,
-	rules documentpg.MoveRules, left prometheus.Gauge, logger *slog.Logger,
-) {
+// decision 18), until ctx ends. Unless the server is set to move all, one
+// that holds tasks of before is left as it is (ADR-0494). An organization
+// that cannot be moved waits for the next turn and holds back no other.
+func moveTasks(ctx context.Context, m mover, left prometheus.Gauge, logger *slog.Logger) {
+	documents, tasks := m.documents, m.tasks
 	turn := time.NewTicker(tasksMovedEvery)
 	defer turn.Stop()
 	var asked time.Time
@@ -69,7 +88,7 @@ func moveTasks(ctx context.Context, documents *documentpg.Store, tasks *taskpg.S
 		}
 		moved := 0
 		for _, org := range orgs {
-			held, err := documents.MoveTasksUnlessForbidden(ctx, org, tasks, may, rules)
+			held, err := m.org(ctx, org)
 			if err != nil {
 				failed("the tasks of an organization are not moved", org.String(), err)
 				continue
