@@ -74,7 +74,7 @@ func TestEmailDomains_ConnectsNoOneToGaramsOwnName(t *testing.T) {
 	domains, err := emailDomains(nil)
 	require.NoError(t, err)
 
-	_, err = domains.Service.Connect(t.Context(), grn.Org("acme"), "own.example", true)
+	_, err = domains.Service.Connect(t.Context(), grn.Org("acme"), grn.New("", "iam:user", "amy"), "own.example", true)
 
 	assert.ErrorIs(t, err, agentemail.ErrName)
 }

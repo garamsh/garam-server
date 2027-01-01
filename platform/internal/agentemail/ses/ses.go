@@ -1,11 +1,14 @@
 // Package ses is the mail service's names over Amazon SES (ADR-0476
 // decision 3). It creates, reads and deletes a domain identity and
-// makes no other call, so its credential needs those three alone.
+// makes no other call. An identity it creates is tagged, which is how
+// it tells its own from one somebody else put there, so its credential
+// needs those three and the tagging of an identity.
 package ses
 
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,6 +28,8 @@ const (
 	// signingZone is where the service publishes the keys an identity is
 	// signed with, where it names none.
 	signingZone = "dkim.amazonses.com"
+	// tagKey and tagValue mark an identity garam created.
+	tagKey, tagValue = "made-by", "garam"
 	// receivingPriority is of the one MX record.
 	receivingPriority = 10
 )
@@ -83,9 +88,17 @@ func (d *Domains) Add(ctx context.Context, name string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	_, err = d.client.CreateEmailIdentity(ctx, &sesv2.CreateEmailIdentityInput{EmailIdentity: id})
+	_, err = d.client.CreateEmailIdentity(ctx, &sesv2.CreateEmailIdentityInput{
+		EmailIdentity: id,
+		Tags:          []types.Tag{{Key: aws.String(tagKey), Value: aws.String(tagValue)}},
+	})
+	// It may be one garam created and did not hear of.
 	if _, there := errors.AsType[*types.AlreadyExistsException](err); there {
-		return false, nil
+		out, err := d.get(ctx, name)
+		if err != nil {
+			return false, err
+		}
+		return ours(out), nil
 	}
 	if err != nil {
 		return false, errorx.Wrap(err, "ses: create the identity", errorx.KindUnavailable)
@@ -106,6 +119,12 @@ func (d *Domains) get(ctx context.Context, name string) (*sesv2.GetEmailIdentity
 		return nil, errorx.Wrap(err, "ses: read the identity", errorx.KindUnavailable)
 	}
 	return out, nil
+}
+
+func ours(out *sesv2.GetEmailIdentityOutput) bool {
+	return slices.ContainsFunc(out.Tags, func(t types.Tag) bool {
+		return aws.ToString(t.Key) == tagKey && aws.ToString(t.Value) == tagValue
+	})
 }
 
 // Records implements agentemail.Domains.
@@ -135,22 +154,39 @@ func (d *Domains) Records(ctx context.Context, name string) (agentemail.Records,
 }
 
 // Seen implements agentemail.Domains.
-func (d *Domains) Seen(ctx context.Context, name string) (bool, error) {
+func (d *Domains) Seen(ctx context.Context, name string) (agentemail.Sight, error) {
 	out, err := d.get(ctx, name)
 	if err != nil {
-		return false, err
+		return "", err
 	}
-	return out.VerifiedForSendingStatus && out.DkimAttributes != nil &&
-		out.DkimAttributes.Status == types.DkimStatusSuccess, nil
+	if out.DkimAttributes == nil {
+		return agentemail.SightPending, nil
+	}
+	switch out.DkimAttributes.Status {
+	case types.DkimStatusSuccess:
+		if out.VerifiedForSendingStatus {
+			return agentemail.SightSeen, nil
+		}
+	case types.DkimStatusFailed:
+		return agentemail.SightFailed, nil
+	case types.DkimStatusTemporaryFailure:
+		return agentemail.SightUnsure, nil
+	}
+	return agentemail.SightPending, nil
 }
 
 // Remove implements agentemail.Domains.
 func (d *Domains) Remove(ctx context.Context, name string) error {
-	id, err := identity(name)
-	if err != nil {
+	out, err := d.get(ctx, name)
+	if errorx.IsKind(err, errorx.KindNotFound) {
+		return nil
+	}
+	if err != nil || !ours(out) {
 		return err
 	}
-	_, err = d.client.DeleteEmailIdentity(ctx, &sesv2.DeleteEmailIdentityInput{EmailIdentity: id})
+	_, err = d.client.DeleteEmailIdentity(ctx, &sesv2.DeleteEmailIdentityInput{
+		EmailIdentity: aws.String(name),
+	})
 	if _, gone := errors.AsType[*types.NotFoundException](err); gone {
 		return nil
 	}

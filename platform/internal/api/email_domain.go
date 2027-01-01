@@ -13,6 +13,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -111,6 +112,10 @@ func (s *Server) ListEmailDomains(w http.ResponseWriter, r *http.Request, orgSlu
 // ConnectEmailDomain starts the connecting of a domain.
 func (s *Server) ConnectEmailDomain(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
 	o, err := s.emailAdministrator(r, orgSlug)
+	var by *user.User
+	if err == nil {
+		by, err = s.currentUser(r)
+	}
 	if err == nil && s.emailDomains == nil {
 		err = agentemail.ErrUnconfigured
 	}
@@ -123,7 +128,7 @@ func (s *Server) ConnectEmailDomain(w http.ResponseWriter, r *http.Request, orgS
 		writeError(w, err)
 		return
 	}
-	d, err := s.emailDomains.Connect(r.Context(), o, body.Name, body.Receives)
+	d, err := s.emailDomains.Connect(r.Context(), o, by.GRN, body.Name, body.Receives)
 	if err != nil {
 		writeError(w, err)
 		return

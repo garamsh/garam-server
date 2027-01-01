@@ -15,15 +15,31 @@ type Attached struct {
 	Made    bool
 }
 
+// Hold is a connecting while the mail service and the DNS are asked of
+// its name. No database connection is held meanwhile.
+type Hold struct {
+	ID   uuid.UUID
+	Org  grn.GRN
+	By   grn.GRN
+	Name string
+	At   time.Time
+	// Until is when a request that has not come back is given up.
+	Until time.Time
+}
+
 // Repository keeps the rows of email_domains.
 type Repository interface {
-	// Connect writes a pending row with what attach answered. It answers
-	// ErrLimit past MaxConnectsHourly, MaxLivePerOrg, MaxPendingPerOrg
-	// or maxPending of the deployment. attach runs under a lock of the
-	// name alone, and the limits are read again under the deployment's
-	// lock once it has answered.
-	Connect(ctx context.Context, d Domain, maxPending int,
-		attach func(context.Context) (Attached, error)) (Domain, error)
+	// Reserve holds a name for a connecting. It answers ErrConnecting
+	// where the organization has the name or is connecting it, and
+	// ErrLimit past a limit of the organization, the person or the
+	// deployment.
+	Reserve(ctx context.Context, h Hold, maxPending int) error
+	// Confirm writes the pending row of a hold that stands.
+	Confirm(ctx context.Context, h Hold, d Domain, made bool) error
+	// Abandon ends the asking of a hold that wrote no row. The name
+	// stays to be settled by Release, and counted says whether the
+	// connecting counts against the hour.
+	Abandon(ctx context.Context, h Hold, counted bool) error
 	// Get answers an organization's row, or ErrNotFound.
 	Get(ctx context.Context, org grn.GRN, id uuid.UUID) (Domain, error)
 	// List answers at most limit of an organization's rows, the newest
@@ -46,14 +62,25 @@ type Repository interface {
 	Press(ctx context.Context, org grn.GRN, id uuid.UUID, now, since time.Time) (Domain, error)
 	// End ends an organization's row; one that had ended stays.
 	End(ctx context.Context, org grn.GRN, id uuid.UUID, now time.Time) (Domain, error)
-	// Unused answers the names garam put at the service whose rows
-	// have all ended.
-	Unused(ctx context.Context) ([]string, error)
-	// Discard calls remove for a name a failed connecting put at the
-	// service, under the lock a connecting of it takes, unless a row of
-	// it has not ended.
-	Discard(ctx context.Context, name string, remove func(context.Context) error) error
-	// Release calls remove for a name that is still unused, under the
-	// lock a connecting of it takes, and notes that it is gone.
-	Release(ctx context.Context, name string, remove func(context.Context) error) error
+	// Unused answers the names that may be at the service with nobody
+	// to have them: those garam put there whose rows have all ended,
+	// and those a request asked of and did not settle.
+	Unused(ctx context.Context, now time.Time) ([]string, error)
+	// Release calls remove for a name no row has, unless somebody is
+	// asking of it, and settles it. No database connection is held
+	// while remove runs.
+	Release(ctx context.Context, name string, now time.Time, remove func(context.Context) error) error
+	// ClaimRenewal holds a name to be made again at the service, once
+	// a day at most unless one is owed, and answers false where it is
+	// not to be.
+	ClaimRenewal(ctx context.Context, h Hold, owed bool) (bool, error)
+	// Renewed gives every row of the name the new signing records and
+	// ends the claim.
+	Renewed(ctx context.Context, h Hold, signing []Record) error
+	// Unrenewed ends a claim that made nothing; forgo says that none
+	// is owed either.
+	Unrenewed(ctx context.Context, h Hold, forgo bool) error
+	// Occupied answers how many of the deployment's pending places are
+	// taken.
+	Occupied(ctx context.Context, now time.Time) (int, error)
 }

@@ -11,6 +11,20 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const abandonConnect = `-- name: AbandonConnect :exec
+UPDATE email_connects SET asking_until = NULL, counted = $2 WHERE id = $1
+`
+
+type AbandonConnectParams struct {
+	ID      pgtype.UUID
+	Counted bool
+}
+
+func (q *Queries) AbandonConnect(ctx context.Context, arg AbandonConnectParams) error {
+	_, err := q.db.Exec(ctx, abandonConnect, arg.ID, arg.Counted)
+	return err
+}
+
 const activeMember = `-- name: ActiveMember :one
 SELECT user_grn FROM org_members
 WHERE org_grn = $1 AND user_grn = $2 AND suspended_at IS NULL FOR SHARE
@@ -60,6 +74,33 @@ func (q *Queries) AddressByDigest(ctx context.Context, arg AddressByDigestParams
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const asking = `-- name: Asking :one
+SELECT count(*) FILTER (WHERE org_grn = $1) AS of_org,
+    count(*) FILTER (WHERE org_grn = '') AS of_garam,
+    count(*) AS of_all
+FROM email_connects WHERE name = $2 AND asking_until > $3
+`
+
+type AskingParams struct {
+	OrgGrn string
+	Name   string
+	Now    pgtype.Timestamptz
+}
+
+type AskingRow struct {
+	OfOrg   int64
+	OfGaram int64
+	OfAll   int64
+}
+
+// Asking counts who is asking of one name now.
+func (q *Queries) Asking(ctx context.Context, arg AskingParams) (AskingRow, error) {
+	row := q.db.QueryRow(ctx, asking, arg.OrgGrn, arg.Name, arg.Now)
+	var i AskingRow
+	err := row.Scan(&i.OfOrg, &i.OfGaram, &i.OfAll)
+	return i, err
 }
 
 const botsOnDomain = `-- name: BotsOnDomain :many
@@ -141,6 +182,17 @@ func (q *Queries) ClusterBot(ctx context.Context, arg ClusterBotParams) (bool, e
 	return exists, err
 }
 
+const connectStands = `-- name: ConnectStands :one
+SELECT EXISTS (SELECT 1 FROM email_connects WHERE id = $1 AND unsettled)
+`
+
+func (q *Queries) ConnectStands(ctx context.Context, id pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, connectStands, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const countAllPending = `-- name: CountAllPending :one
 SELECT count(*) FROM email_domains WHERE state = 'pending'
 `
@@ -152,15 +204,57 @@ func (q *Queries) CountAllPending(ctx context.Context) (int64, error) {
 	return count, err
 }
 
-const countConnects = `-- name: CountConnects :one
-SELECT count(*) FROM email_connects WHERE org_grn = $1
+const countAsking = `-- name: CountAsking :one
+SELECT count(*) FILTER (WHERE org_grn = $1) AS of_org,
+    count(*) FILTER (WHERE by_grn = $2) AS of_person,
+    count(*) AS of_all
+FROM email_connects WHERE org_grn <> '' AND asking_until > $3
 `
 
-func (q *Queries) CountConnects(ctx context.Context, orgGrn string) (int64, error) {
-	row := q.db.QueryRow(ctx, countConnects, orgGrn)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
+type CountAskingParams struct {
+	OrgGrn string
+	ByGrn  string
+	Now    pgtype.Timestamptz
+}
+
+type CountAskingRow struct {
+	OfOrg    int64
+	OfPerson int64
+	OfAll    int64
+}
+
+// CountAsking counts the connectings that are being asked about now.
+func (q *Queries) CountAsking(ctx context.Context, arg CountAskingParams) (CountAskingRow, error) {
+	row := q.db.QueryRow(ctx, countAsking, arg.OrgGrn, arg.ByGrn, arg.Now)
+	var i CountAskingRow
+	err := row.Scan(&i.OfOrg, &i.OfPerson, &i.OfAll)
+	return i, err
+}
+
+const countConnects = `-- name: CountConnects :one
+SELECT count(*) FILTER (WHERE org_grn = $1) AS of_org,
+    count(*) FILTER (WHERE by_grn = $2) AS of_person,
+    count(*) AS of_all
+FROM email_connects WHERE counted AND at > $3
+`
+
+type CountConnectsParams struct {
+	OrgGrn string
+	ByGrn  string
+	Since  pgtype.Timestamptz
+}
+
+type CountConnectsRow struct {
+	OfOrg    int64
+	OfPerson int64
+	OfAll    int64
+}
+
+func (q *Queries) CountConnects(ctx context.Context, arg CountConnectsParams) (CountConnectsRow, error) {
+	row := q.db.QueryRow(ctx, countConnects, arg.OrgGrn, arg.ByGrn, arg.Since)
+	var i CountConnectsRow
+	err := row.Scan(&i.OfOrg, &i.OfPerson, &i.OfAll)
+	return i, err
 }
 
 const countLive = `-- name: CountLive :one
@@ -181,6 +275,26 @@ func (q *Queries) CountLive(ctx context.Context, orgGrn string) (CountLiveRow, e
 	return i, err
 }
 
+const countPendingBy = `-- name: CountPendingBy :one
+SELECT count(*) FROM email_domains WHERE connected_by = $1 AND state = 'pending'
+`
+
+func (q *Queries) CountPendingBy(ctx context.Context, connectedBy string) (int64, error) {
+	row := q.db.QueryRow(ctx, countPendingBy, connectedBy)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const deleteConnect = `-- name: DeleteConnect :exec
+DELETE FROM email_connects WHERE id = $1
+`
+
+func (q *Queries) DeleteConnect(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteConnect, id)
+	return err
+}
+
 const domainName = `-- name: DomainName :one
 SELECT name FROM email_domains WHERE id = $1
 `
@@ -193,8 +307,8 @@ func (q *Queries) DomainName(ctx context.Context, id pgtype.UUID) (string, error
 }
 
 const dueDomains = `-- name: DueDomains :many
-SELECT id, org_grn, name, proof, receives, records, state, changes, found, created_at, next_look_at, looked_at, pressed_at, lost_since, gone_since, unanswered_since, rival_id, rival_since, made_at_service, org_gone FROM email_domains WHERE state <> 'ended' AND next_look_at <= $1
-ORDER BY next_look_at, id LIMIT $2
+SELECT id, org_grn, name, proof, receives, records, state, changes, found, created_at, next_look_at, looked_at, pressed_at, lost_since, gone_since, unanswered_since, rival_id, rival_since, made_at_service, org_gone, connected_by, renewed_at, renewal_owed FROM email_domains WHERE state <> 'ended' AND next_look_at <= $1
+ORDER BY state = 'pending', next_look_at, id LIMIT $2
 `
 
 type DueDomainsParams struct {
@@ -232,6 +346,9 @@ func (q *Queries) DueDomains(ctx context.Context, arg DueDomainsParams) ([]Email
 			&i.RivalSince,
 			&i.MadeAtService,
 			&i.OrgGone,
+			&i.ConnectedBy,
+			&i.RenewedAt,
+			&i.RenewalOwed,
 		); err != nil {
 			return nil, err
 		}
@@ -252,6 +369,15 @@ func (q *Queries) ForgetMade(ctx context.Context, name string) error {
 	return err
 }
 
+const forgoRenewal = `-- name: ForgoRenewal :exec
+UPDATE email_domains SET renewal_owed = false WHERE name = $1
+`
+
+func (q *Queries) ForgoRenewal(ctx context.Context, name string) error {
+	_, err := q.db.Exec(ctx, forgoRenewal, name)
+	return err
+}
+
 const getDigestKey = `-- name: GetDigestKey :one
 SELECT digest_key_sealed, key_version FROM email_org_states WHERE org_grn = $1
 `
@@ -269,7 +395,7 @@ func (q *Queries) GetDigestKey(ctx context.Context, orgGrn string) (GetDigestKey
 }
 
 const getDomain = `-- name: GetDomain :one
-SELECT id, org_grn, name, proof, receives, records, state, changes, found, created_at, next_look_at, looked_at, pressed_at, lost_since, gone_since, unanswered_since, rival_id, rival_since, made_at_service, org_gone FROM email_domains WHERE id = $1 AND org_grn = $2 AND NOT org_gone
+SELECT id, org_grn, name, proof, receives, records, state, changes, found, created_at, next_look_at, looked_at, pressed_at, lost_since, gone_since, unanswered_since, rival_id, rival_since, made_at_service, org_gone, connected_by, renewed_at, renewal_owed FROM email_domains WHERE id = $1 AND org_grn = $2 AND NOT org_gone
 `
 
 type GetDomainParams struct {
@@ -301,6 +427,9 @@ func (q *Queries) GetDomain(ctx context.Context, arg GetDomainParams) (EmailDoma
 		&i.RivalSince,
 		&i.MadeAtService,
 		&i.OrgGone,
+		&i.ConnectedBy,
+		&i.RenewedAt,
+		&i.RenewalOwed,
 	)
 	return i, err
 }
@@ -432,6 +561,17 @@ func (q *Queries) HoldAddress(ctx context.Context, arg HoldAddressParams) error 
 	return err
 }
 
+const holdBriefly = `-- name: HoldBriefly :exec
+SELECT set_config('lock_timeout', '2s', true)
+`
+
+// HoldBriefly has a lock that is not had soon refuse rather than keep
+// a database connection waiting.
+func (q *Queries) HoldBriefly(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, holdBriefly)
+	return err
+}
+
 const holdConnecting = `-- name: HoldConnecting :exec
 SELECT pg_advisory_xact_lock(hashtextextended('email domains', 0))
 `
@@ -440,17 +580,6 @@ SELECT pg_advisory_xact_lock(hashtextextended('email domains', 0))
 // two pass a limit at once.
 func (q *Queries) HoldConnecting(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, holdConnecting)
-	return err
-}
-
-const holdConnects = `-- name: HoldConnects :exec
-SELECT pg_advisory_xact_lock(hashtextextended('email connects ' || $1::text, 0))
-`
-
-// HoldConnects has one organization's connectings counted one at a
-// time.
-func (q *Queries) HoldConnects(ctx context.Context, orgGrn string) error {
-	_, err := q.db.Exec(ctx, holdConnects, orgGrn)
 	return err
 }
 
@@ -506,16 +635,30 @@ func (q *Queries) InsertAddress(ctx context.Context, arg InsertAddressParams) er
 }
 
 const insertConnect = `-- name: InsertConnect :exec
-INSERT INTO email_connects (org_grn, at) VALUES ($1, $2)
+INSERT INTO email_connects (id, org_grn, by_grn, name, at, asking_until, counted)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 `
 
 type InsertConnectParams struct {
-	OrgGrn string
-	At     pgtype.Timestamptz
+	ID          pgtype.UUID
+	OrgGrn      string
+	ByGrn       string
+	Name        string
+	At          pgtype.Timestamptz
+	AskingUntil pgtype.Timestamptz
+	Counted     bool
 }
 
 func (q *Queries) InsertConnect(ctx context.Context, arg InsertConnectParams) error {
-	_, err := q.db.Exec(ctx, insertConnect, arg.OrgGrn, arg.At)
+	_, err := q.db.Exec(ctx, insertConnect,
+		arg.ID,
+		arg.OrgGrn,
+		arg.ByGrn,
+		arg.Name,
+		arg.At,
+		arg.AskingUntil,
+		arg.Counted,
+	)
 	return err
 }
 
@@ -536,8 +679,8 @@ func (q *Queries) InsertDigestKey(ctx context.Context, arg InsertDigestKeyParams
 
 const insertDomain = `-- name: InsertDomain :exec
 INSERT INTO email_domains (id, org_grn, name, proof, receives, records, state, changes,
-    created_at, next_look_at, made_at_service)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+    created_at, next_look_at, made_at_service, connected_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 `
 
 type InsertDomainParams struct {
@@ -552,6 +695,7 @@ type InsertDomainParams struct {
 	CreatedAt     pgtype.Timestamptz
 	NextLookAt    pgtype.Timestamptz
 	MadeAtService bool
+	ConnectedBy   string
 }
 
 func (q *Queries) InsertDomain(ctx context.Context, arg InsertDomainParams) error {
@@ -567,12 +711,39 @@ func (q *Queries) InsertDomain(ctx context.Context, arg InsertDomainParams) erro
 		arg.CreatedAt,
 		arg.NextLookAt,
 		arg.MadeAtService,
+		arg.ConnectedBy,
 	)
 	return err
 }
 
+const leftNames = `-- name: LeftNames :many
+SELECT DISTINCT name FROM email_connects
+WHERE unsettled AND (asking_until IS NULL OR asking_until <= $1)
+`
+
+// LeftNames are those a request was asking of and did not settle.
+func (q *Queries) LeftNames(ctx context.Context, now pgtype.Timestamptz) ([]string, error) {
+	rows, err := q.db.Query(ctx, leftNames, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDomains = `-- name: ListDomains :many
-SELECT id, org_grn, name, proof, receives, records, state, changes, found, created_at, next_look_at, looked_at, pressed_at, lost_since, gone_since, unanswered_since, rival_id, rival_since, made_at_service, org_gone FROM email_domains WHERE org_grn = $1 AND NOT org_gone
+SELECT id, org_grn, name, proof, receives, records, state, changes, found, created_at, next_look_at, looked_at, pressed_at, lost_since, gone_since, unanswered_since, rival_id, rival_since, made_at_service, org_gone, connected_by, renewed_at, renewal_owed FROM email_domains WHERE org_grn = $1 AND NOT org_gone
     AND ($2::timestamptz IS NULL OR created_at < $2
         OR (created_at = $2 AND id > $3::uuid))
 ORDER BY created_at DESC, id LIMIT $4::integer
@@ -620,6 +791,9 @@ func (q *Queries) ListDomains(ctx context.Context, arg ListDomainsParams) ([]Ema
 			&i.RivalSince,
 			&i.MadeAtService,
 			&i.OrgGone,
+			&i.ConnectedBy,
+			&i.RenewedAt,
+			&i.RenewalOwed,
 		); err != nil {
 			return nil, err
 		}
@@ -680,7 +854,7 @@ func (q *Queries) LiveBot(ctx context.Context, arg LiveBotParams) (bool, error) 
 }
 
 const liveDomains = `-- name: LiveDomains :many
-SELECT id, org_grn, name, proof, receives, records, state, changes, found, created_at, next_look_at, looked_at, pressed_at, lost_since, gone_since, unanswered_since, rival_id, rival_since, made_at_service, org_gone FROM email_domains WHERE org_grn = $1 AND NOT org_gone AND state <> 'ended' ORDER BY created_at DESC, id
+SELECT id, org_grn, name, proof, receives, records, state, changes, found, created_at, next_look_at, looked_at, pressed_at, lost_since, gone_since, unanswered_since, rival_id, rival_since, made_at_service, org_gone, connected_by, renewed_at, renewal_owed FROM email_domains WHERE org_grn = $1 AND NOT org_gone AND state <> 'ended' ORDER BY created_at DESC, id
 `
 
 func (q *Queries) LiveDomains(ctx context.Context, orgGrn string) ([]EmailDomain, error) {
@@ -713,6 +887,9 @@ func (q *Queries) LiveDomains(ctx context.Context, orgGrn string) ([]EmailDomain
 			&i.RivalSince,
 			&i.MadeAtService,
 			&i.OrgGone,
+			&i.ConnectedBy,
+			&i.RenewedAt,
+			&i.RenewalOwed,
 		); err != nil {
 			return nil, err
 		}
@@ -741,7 +918,7 @@ func (q *Queries) LiveName(ctx context.Context, arg LiveNameParams) (bool, error
 }
 
 const lockDomain = `-- name: LockDomain :one
-SELECT id, org_grn, name, proof, receives, records, state, changes, found, created_at, next_look_at, looked_at, pressed_at, lost_since, gone_since, unanswered_since, rival_id, rival_since, made_at_service, org_gone FROM email_domains WHERE id = $1 FOR UPDATE
+SELECT id, org_grn, name, proof, receives, records, state, changes, found, created_at, next_look_at, looked_at, pressed_at, lost_since, gone_since, unanswered_since, rival_id, rival_since, made_at_service, org_gone, connected_by, renewed_at, renewal_owed FROM email_domains WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockDomain(ctx context.Context, id pgtype.UUID) (EmailDomain, error) {
@@ -768,6 +945,9 @@ func (q *Queries) LockDomain(ctx context.Context, id pgtype.UUID) (EmailDomain, 
 		&i.RivalSince,
 		&i.MadeAtService,
 		&i.OrgGone,
+		&i.ConnectedBy,
+		&i.RenewedAt,
+		&i.RenewalOwed,
 	)
 	return i, err
 }
@@ -852,6 +1032,21 @@ func (q *Queries) NameUnused(ctx context.Context, name string) (bool, error) {
 	return column_1, err
 }
 
+const oweRenewal = `-- name: OweRenewal :exec
+UPDATE email_domains SET renewed_at = $1, renewal_owed = true
+WHERE name = $2 AND state <> 'ended'
+`
+
+type OweRenewalParams struct {
+	Now  pgtype.Timestamptz
+	Name string
+}
+
+func (q *Queries) OweRenewal(ctx context.Context, arg OweRenewalParams) error {
+	_, err := q.db.Exec(ctx, oweRenewal, arg.Now, arg.Name)
+	return err
+}
+
 const partyNames = `-- name: PartyNames :many
 SELECT u.grn, u.nickname AS name FROM users u
 JOIN org_members m ON m.user_grn = u.grn AND m.org_grn = $1
@@ -895,7 +1090,7 @@ func (q *Queries) PartyNames(ctx context.Context, arg PartyNamesParams) ([]Party
 }
 
 const pendingDomains = `-- name: PendingDomains :many
-SELECT id, org_grn, name, proof, receives, records, state, changes, found, created_at, next_look_at, looked_at, pressed_at, lost_since, gone_since, unanswered_since, rival_id, rival_since, made_at_service, org_gone FROM email_domains WHERE name = $1 AND state = 'pending' ORDER BY created_at, id
+SELECT id, org_grn, name, proof, receives, records, state, changes, found, created_at, next_look_at, looked_at, pressed_at, lost_since, gone_since, unanswered_since, rival_id, rival_since, made_at_service, org_gone, connected_by, renewed_at, renewal_owed FROM email_domains WHERE name = $1 AND state = 'pending' ORDER BY created_at, id
 `
 
 func (q *Queries) PendingDomains(ctx context.Context, name string) ([]EmailDomain, error) {
@@ -928,6 +1123,9 @@ func (q *Queries) PendingDomains(ctx context.Context, name string) ([]EmailDomai
 			&i.RivalSince,
 			&i.MadeAtService,
 			&i.OrgGone,
+			&i.ConnectedBy,
+			&i.RenewedAt,
+			&i.RenewalOwed,
 		); err != nil {
 			return nil, err
 		}
@@ -959,16 +1157,11 @@ func (q *Queries) PressDomain(ctx context.Context, arg PressDomainParams) (int64
 }
 
 const pruneConnects = `-- name: PruneConnects :exec
-DELETE FROM email_connects WHERE org_grn = $1 AND at <= $2
+DELETE FROM email_connects WHERE at <= $1 AND NOT unsettled
 `
 
-type PruneConnectsParams struct {
-	OrgGrn string
-	At     pgtype.Timestamptz
-}
-
-func (q *Queries) PruneConnects(ctx context.Context, arg PruneConnectsParams) error {
-	_, err := q.db.Exec(ctx, pruneConnects, arg.OrgGrn, arg.At)
+func (q *Queries) PruneConnects(ctx context.Context, since pgtype.Timestamptz) error {
+	_, err := q.db.Exec(ctx, pruneConnects, since)
 	return err
 }
 
@@ -1018,6 +1211,39 @@ func (q *Queries) RegistrationOf(ctx context.Context, arg RegistrationOfParams) 
 	return i, err
 }
 
+const renew = `-- name: Renew :exec
+UPDATE email_domains
+SET records = jsonb_set(records, '{signing}', $1::jsonb),
+    renewal_owed = false, made_at_service = true
+WHERE name = $2 AND state <> 'ended'
+`
+
+type RenewParams struct {
+	Signing []byte
+	Name    string
+}
+
+func (q *Queries) Renew(ctx context.Context, arg RenewParams) error {
+	_, err := q.db.Exec(ctx, renew, arg.Signing, arg.Name)
+	return err
+}
+
+const renewedSince = `-- name: RenewedSince :one
+SELECT EXISTS (SELECT 1 FROM email_domains WHERE name = $1 AND renewed_at > $2)
+`
+
+type RenewedSinceParams struct {
+	Name  string
+	Since pgtype.Timestamptz
+}
+
+func (q *Queries) RenewedSince(ctx context.Context, arg RenewedSinceParams) (bool, error) {
+	row := q.db.QueryRow(ctx, renewedSince, arg.Name, arg.Since)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const setSettings = `-- name: SetSettings :exec
 INSERT INTO email_settings (org_grn, bot_grn, enabled, value, version)
 VALUES ($1, $2, $3, $4, 1)
@@ -1042,8 +1268,32 @@ func (q *Queries) SetSettings(ctx context.Context, arg SetSettingsParams) error 
 	return err
 }
 
+const settleConnect = `-- name: SettleConnect :exec
+UPDATE email_connects SET asking_until = NULL, unsettled = false WHERE id = $1
+`
+
+func (q *Queries) SettleConnect(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, settleConnect, id)
+	return err
+}
+
+const settleName = `-- name: SettleName :exec
+UPDATE email_connects SET asking_until = NULL, unsettled = false
+WHERE name = $1 AND (asking_until IS NULL OR asking_until <= $2)
+`
+
+type SettleNameParams struct {
+	Name string
+	Now  pgtype.Timestamptz
+}
+
+func (q *Queries) SettleName(ctx context.Context, arg SettleNameParams) error {
+	_, err := q.db.Exec(ctx, settleName, arg.Name, arg.Now)
+	return err
+}
+
 const shareDomain = `-- name: ShareDomain :one
-SELECT id, org_grn, name, proof, receives, records, state, changes, found, created_at, next_look_at, looked_at, pressed_at, lost_since, gone_since, unanswered_since, rival_id, rival_since, made_at_service, org_gone FROM email_domains WHERE id = $1 AND org_grn = $2 AND NOT org_gone FOR SHARE
+SELECT id, org_grn, name, proof, receives, records, state, changes, found, created_at, next_look_at, looked_at, pressed_at, lost_since, gone_since, unanswered_since, rival_id, rival_since, made_at_service, org_gone, connected_by, renewed_at, renewal_owed FROM email_domains WHERE id = $1 AND org_grn = $2 AND NOT org_gone FOR SHARE
 `
 
 type ShareDomainParams struct {
@@ -1077,6 +1327,9 @@ func (q *Queries) ShareDomain(ctx context.Context, arg ShareDomainParams) (Email
 		&i.RivalSince,
 		&i.MadeAtService,
 		&i.OrgGone,
+		&i.ConnectedBy,
+		&i.RenewedAt,
+		&i.RenewalOwed,
 	)
 	return i, err
 }

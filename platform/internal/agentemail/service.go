@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -41,13 +42,24 @@ func NewService(repo Repository, domains Domains, resolver Resolver, config Conf
 // sweepBatch bounds the rows one Sweep looks at.
 const sweepBatch = 100
 
-// attachWithin bounds what connecting asks of the mail service and the
-// DNS.
-const attachWithin = 20 * time.Second
+// What is asked of the mail service and the DNS is bounded: a connecting,
+// a look at one domain, and a name taken off or made again.
+const (
+	attachWithin = 20 * time.Second
+	lookWithin   = 10 * time.Second
+	askWithin    = 10 * time.Second
+	// holdFor is when a connecting that has not come back is given up.
+	holdFor = time.Minute
+	// looksAtOnce is how many domains a Sweep looks at beside each
+	// other, so that one that answers late keeps few back.
+	looksAtOnce = 8
+)
 
-// Connect begins a connecting of a name, pending until a look finds
-// its value.
-func (s *Service) Connect(ctx context.Context, org grn.GRN, given string, receives bool) (Domain, error) {
+// Connect begins a connecting of a name by a person, pending until a
+// look finds its value.
+func (s *Service) Connect(
+	ctx context.Context, org, by grn.GRN, given string, receives bool,
+) (Domain, error) {
 	name, err := Name(given, s.config.Own)
 	if err != nil {
 		return Domain{}, err
@@ -59,37 +71,40 @@ func (s *Service) Connect(ctx context.Context, org grn.GRN, given string, receiv
 		ID: uuid.New(), Org: org, Name: name, Proof: hex.EncodeToString(proof[:]), Receives: receives,
 		State: StatePending, Changes: []Change{{State: StatePending, At: now}}, CreatedAt: now, NextLookAt: now,
 	}
-	var made bool
-	d, err = s.repo.Connect(ctx, d, s.config.MaxPending, func(ctx context.Context) (Attached, error) {
-		attached, err := s.attach(ctx, name, receives)
-		made = attached.Made
-		return attached, err
-	})
-	if err != nil && made {
-		// No row may be left that would have the name taken off later.
-		err = errors.Join(err, s.repo.Discard(context.WithoutCancel(ctx), name, s.remove(name)))
-	}
-	if err != nil {
+	hold := Hold{ID: uuid.New(), Org: org, By: by, Name: name, At: now, Until: now.Add(holdFor)}
+	if err := s.repo.Reserve(ctx, hold, s.config.MaxPending); err != nil {
 		return Domain{}, err
 	}
-	return d, nil
+	attached, err := s.attach(ctx, name, receives)
+	// The service has been told by now, whoever has gone away.
+	ctx = context.WithoutCancel(ctx)
+	if err == nil {
+		d.Records = attached.Records
+		err = s.repo.Confirm(ctx, hold, d, attached.Made)
+	}
+	if err == nil {
+		return d, nil
+	}
+	// A failure of the service or the DNS does not count against the
+	// hour; the limit on what is asked at once holds those.
+	left := errors.Join(
+		s.repo.Abandon(ctx, hold, !errorx.IsKind(err, errorx.KindUnavailable)),
+		s.release(ctx, name),
+	)
+	if left != nil {
+		slog.ErrorContext(ctx, "an email domain's name is left to settle", slog.String("error", left.Error()))
+	}
+	return Domain{}, err
 }
 
-// attach tells the service of a name, and takes it off again where the
-// connecting cannot go on.
-func (s *Service) attach(ctx context.Context, name string, receives bool) (_ Attached, err error) {
-	// The name's lock and a database connection are held meanwhile.
+// attach tells the service of a name and reads what it wants of it.
+func (s *Service) attach(ctx context.Context, name string, receives bool) (Attached, error) {
 	ctx, cancel := context.WithTimeout(ctx, attachWithin)
 	defer cancel()
 	made, err := s.domains.Add(ctx, name)
 	if err != nil {
 		return Attached{}, errorx.Wrap(err, "add the name at the mail service")
 	}
-	defer func() {
-		if err != nil && made {
-			err = errors.Join(err, s.domains.Remove(context.WithoutCancel(ctx), name))
-		}
-	}()
 	records, err := s.domains.Records(ctx, name)
 	if err != nil {
 		return Attached{}, errorx.Wrap(err, "read the records of the mail service")
@@ -117,7 +132,12 @@ func (s *Service) Press(ctx context.Context, org grn.GRN, id uuid.UUID) (Domain,
 	if err != nil {
 		return Domain{}, err
 	}
-	return s.look(ctx, d)
+	d, asked, err := s.look(ctx, d)
+	if asked != nil {
+		slog.ErrorContext(ctx, "the mail service did not answer for an email domain",
+			slog.String("domain_id", id.String()), slog.String("error", asked.Error()))
+	}
+	return d, err
 }
 
 // Disconnect ends a domain at a person's word. The domain has ended once
@@ -134,54 +154,134 @@ func (s *Service) Disconnect(ctx context.Context, org grn.GRN, id uuid.UUID) err
 	return nil
 }
 
-// Sweep looks at the domains that are due and takes off the service the
-// names nobody has any more. One that fails does not keep the others
-// back.
+// Sweep looks at the domains that are due, those an organization has
+// before those that wait, and takes off the service the names nobody has
+// any more. One that fails does not keep the others back.
 func (s *Service) Sweep(ctx context.Context) error {
 	due, err := s.repo.Due(ctx, s.now(), sweepBatch)
 	if err != nil {
 		return err
 	}
-	var failed []error
+	var (
+		mu     sync.Mutex
+		failed []error
+		looks  sync.WaitGroup
+	)
+	places := make(chan struct{}, looksAtOnce)
 	for _, d := range due {
-		if _, err := s.look(ctx, d); err != nil {
-			failed = append(failed, err)
-		}
+		places <- struct{}{}
+		looks.Go(func() {
+			defer func() { <-places }()
+			_, asked, err := s.look(ctx, d)
+			switch {
+			case errorx.IsKind(asked, errorx.KindNotFound):
+				// Taken off outside garam, or garam now asks another
+				// region or account.
+				asked = errorx.Wrap(asked,
+					"the mail service has no name of email domain "+d.ID.String())
+			case asked != nil:
+				asked = errorx.Wrap(asked,
+					"the mail service, of email domain "+d.ID.String())
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			failed = append(failed, asked, err)
+		})
 	}
-	unused, err := s.repo.Unused(ctx)
+	looks.Wait()
+	unused, err := s.repo.Unused(ctx, s.now())
 	if err != nil {
 		return errors.Join(append(failed, err)...)
 	}
 	for _, name := range unused {
-		if err := s.release(ctx, name); err != nil {
-			failed = append(failed, err)
-		}
+		failed = append(failed, s.release(ctx, name))
 	}
 	return errors.Join(failed...)
 }
 
+// Occupied answers how many pending places are taken, of how many.
+func (s *Service) Occupied(ctx context.Context) (taken, most int, err error) {
+	taken, err = s.repo.Occupied(ctx, s.now())
+	return taken, s.config.MaxPending, err
+}
+
 func (s *Service) release(ctx context.Context, name string) error {
-	return s.repo.Release(ctx, name, s.remove(name))
+	return s.repo.Release(ctx, name, s.now(), func(ctx context.Context) error {
+		ctx, cancel := context.WithTimeout(ctx, askWithin)
+		defer cancel()
+		return s.domains.Remove(ctx, name)
+	})
 }
 
-// remove takes name off the mail service.
-func (s *Service) remove(name string) func(context.Context) error {
-	return func(ctx context.Context) error { return s.domains.Remove(ctx, name) }
-}
-
-// look asks the DNS and the service of one domain and applies what
-// they answered.
-func (s *Service) look(ctx context.Context, d Domain) (Domain, error) {
+// look asks the DNS and the service of one domain and applies what they
+// answered. asked is the service's failure to answer, which has not said
+// that it sees the records.
+func (s *Service) look(ctx context.Context, d Domain) (_ Domain, asked, err error) {
 	pending, err := s.repo.Pending(ctx, d.Name)
 	if err != nil {
-		return Domain{}, err
+		return Domain{}, nil, err
 	}
 	rivals := slices.DeleteFunc(pending, func(p Domain) bool { return p.Org == d.Org })
-	f := look(ctx, s.resolver, d, rivals)
-	// A service that does not answer has not said that it sees them.
-	seen, err := s.domains.Seen(ctx, d.Name)
-	f.Seen = err == nil && seen
-	return s.repo.Apply(ctx, d.ID, d.LookedAt, f, s.now())
+	bounded, cancel := context.WithTimeout(ctx, lookWithin)
+	defer cancel()
+	var sight Sight
+	seeing := make(chan struct{})
+	go func() {
+		defer close(seeing)
+		sight, asked = s.domains.Seen(bounded, d.Name)
+	}()
+	f := look(bounded, s.resolver, d, rivals)
+	<-seeing
+	if asked == nil {
+		f.Service, f.Seen = sight, sight == SightSeen
+	}
+	looked, err := s.repo.Apply(ctx, d.ID, d.LookedAt, f, s.now())
+	if err != nil {
+		return Domain{}, asked, err
+	}
+	if looked.State == StateEnded || f.Value != Present || (f.Service != SightFailed && !looked.RenewalOwed) {
+		return looked, asked, nil
+	}
+	if err := s.renew(ctx, looked, f.Service); err != nil {
+		return looked, asked, errorx.Wrap(err, "make an email domain's name again")
+	}
+	looked, err = s.repo.Get(ctx, looked.Org, looked.ID)
+	return looked, asked, err
+}
+
+// renew makes a name the service has given up on again, for a row whose
+// value has been seen, and gives its rows the new records.
+func (s *Service) renew(ctx context.Context, d Domain, sight Sight) error {
+	now := s.now()
+	hold := Hold{ID: uuid.New(), Name: d.Name, At: now, Until: now.Add(holdFor)}
+	claimed, err := s.repo.ClaimRenewal(ctx, hold, d.RenewalOwed)
+	if err != nil || !claimed {
+		return err
+	}
+	signing, made, err := s.again(ctx, d.Name, sight)
+	ctx = context.WithoutCancel(ctx)
+	if err != nil || !made {
+		// A name somebody else put there is left as it is.
+		return errors.Join(err, s.repo.Unrenewed(ctx, hold, err == nil))
+	}
+	return s.repo.Renewed(ctx, hold, signing)
+}
+
+// again takes a failed name off and puts it there anew.
+func (s *Service) again(ctx context.Context, name string, sight Sight) ([]Record, bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, attachWithin)
+	defer cancel()
+	if sight == SightFailed {
+		if err := s.domains.Remove(ctx, name); err != nil {
+			return nil, false, err
+		}
+	}
+	made, err := s.domains.Add(ctx, name)
+	if err != nil || !made {
+		return nil, false, err
+	}
+	records, err := s.domains.Records(ctx, name)
+	return records.Signing, true, err
 }
 
 // Get answers one of an organization's domains.

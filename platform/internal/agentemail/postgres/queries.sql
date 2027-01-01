@@ -17,8 +17,8 @@ SELECT count(*) FROM email_domains WHERE state = 'pending';
 
 -- name: InsertDomain :exec
 INSERT INTO email_domains (id, org_grn, name, proof, receives, records, state, changes,
-    created_at, next_look_at, made_at_service)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);
+    created_at, next_look_at, made_at_service, connected_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12);
 
 -- MadeByGaram answers whether garam put the name at the service for a
 -- row that has not been released.
@@ -51,23 +51,81 @@ ORDER BY created_at DESC, id LIMIT @most::integer;
 -- name: LiveDomains :many
 SELECT * FROM email_domains WHERE org_grn = $1 AND NOT org_gone AND state <> 'ended' ORDER BY created_at DESC, id;
 
--- HoldConnects has one organization's connectings counted one at a
--- time.
--- name: HoldConnects :exec
-SELECT pg_advisory_xact_lock(hashtextextended('email connects ' || @org_grn::text, 0));
+-- HoldBriefly has a lock that is not had soon refuse rather than keep
+-- a database connection waiting.
+-- name: HoldBriefly :exec
+SELECT set_config('lock_timeout', '2s', true);
 
 -- name: PruneConnects :exec
-DELETE FROM email_connects WHERE org_grn = $1 AND at <= $2;
+DELETE FROM email_connects WHERE at <= @since AND NOT unsettled;
 
 -- name: CountConnects :one
-SELECT count(*) FROM email_connects WHERE org_grn = $1;
+SELECT count(*) FILTER (WHERE org_grn = @org_grn) AS of_org,
+    count(*) FILTER (WHERE by_grn = @by_grn) AS of_person,
+    count(*) AS of_all
+FROM email_connects WHERE counted AND at > @since;
+
+-- CountAsking counts the connectings that are being asked about now.
+-- name: CountAsking :one
+SELECT count(*) FILTER (WHERE org_grn = @org_grn) AS of_org,
+    count(*) FILTER (WHERE by_grn = @by_grn) AS of_person,
+    count(*) AS of_all
+FROM email_connects WHERE org_grn <> '' AND asking_until > @now;
+
+-- name: CountPendingBy :one
+SELECT count(*) FROM email_domains WHERE connected_by = $1 AND state = 'pending';
+
+-- Asking counts who is asking of one name now.
+-- name: Asking :one
+SELECT count(*) FILTER (WHERE org_grn = @org_grn) AS of_org,
+    count(*) FILTER (WHERE org_grn = '') AS of_garam,
+    count(*) AS of_all
+FROM email_connects WHERE name = @name AND asking_until > @now;
 
 -- name: InsertConnect :exec
-INSERT INTO email_connects (org_grn, at) VALUES ($1, $2);
+INSERT INTO email_connects (id, org_grn, by_grn, name, at, asking_until, counted)
+VALUES ($1, $2, $3, $4, $5, $6, $7);
+
+-- name: ConnectStands :one
+SELECT EXISTS (SELECT 1 FROM email_connects WHERE id = $1 AND unsettled);
+
+-- name: SettleConnect :exec
+UPDATE email_connects SET asking_until = NULL, unsettled = false WHERE id = $1;
+
+-- name: AbandonConnect :exec
+UPDATE email_connects SET asking_until = NULL, counted = $2 WHERE id = $1;
+
+-- name: SettleName :exec
+UPDATE email_connects SET asking_until = NULL, unsettled = false
+WHERE name = @name AND (asking_until IS NULL OR asking_until <= @now);
+
+-- name: DeleteConnect :exec
+DELETE FROM email_connects WHERE id = $1;
+
+-- LeftNames are those a request was asking of and did not settle.
+-- name: LeftNames :many
+SELECT DISTINCT name FROM email_connects
+WHERE unsettled AND (asking_until IS NULL OR asking_until <= @now);
+
+-- name: RenewedSince :one
+SELECT EXISTS (SELECT 1 FROM email_domains WHERE name = @name AND renewed_at > @since);
+
+-- name: OweRenewal :exec
+UPDATE email_domains SET renewed_at = @now, renewal_owed = true
+WHERE name = @name AND state <> 'ended';
+
+-- name: Renew :exec
+UPDATE email_domains
+SET records = jsonb_set(records, '{signing}', @signing::jsonb),
+    renewal_owed = false, made_at_service = true
+WHERE name = @name AND state <> 'ended';
+
+-- name: ForgoRenewal :exec
+UPDATE email_domains SET renewal_owed = false WHERE name = $1;
 
 -- name: DueDomains :many
 SELECT * FROM email_domains WHERE state <> 'ended' AND next_look_at <= $1
-ORDER BY next_look_at, id LIMIT $2;
+ORDER BY state = 'pending', next_look_at, id LIMIT $2;
 
 -- name: PendingDomains :many
 SELECT * FROM email_domains WHERE name = $1 AND state = 'pending' ORDER BY created_at, id;

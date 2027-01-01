@@ -39,7 +39,7 @@ func TestAgentEmail_ConnectsNoSecondRowOfANameItStillHas(t *testing.T) {
 	w := newEmailWorld(t)
 	d := w.connect(w.a, "agents.example")
 
-	_, err := w.service.Connect(t.Context(), w.a, "agents.example", true)
+	_, err := w.service.Connect(t.Context(), w.a, by(w.a), "agents.example", true)
 	require.ErrorIs(t, err, agentemail.ErrConnecting)
 
 	require.NoError(t, w.service.Disconnect(t.Context(), w.a, d.ID))
@@ -67,7 +67,7 @@ func TestAgentEmail_MovesNoAddressToADomainThatOnlySends(t *testing.T) {
 	w.turnOn(w.cluster, "support")
 	require.NoError(t, w.service.Disconnect(t.Context(), w.a, w.domain.ID))
 
-	_, err := w.service.Connect(t.Context(), w.a, "acme.example", false)
+	_, err := w.service.Connect(t.Context(), w.a, by(w.a), "acme.example", false)
 
 	require.NoError(t, err)
 	assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM email_addresses WHERE domain_id = $1`, w.domain.ID))
@@ -268,11 +268,11 @@ func TestAgentEmail_CountsEveryConnectingOfAnHourTheRefusedOnesToo(t *testing.T)
 	w := newEmailWorld(t)
 	w.dns.mx["taken.example"] = "mail.elsewhere.test"
 	for range agentemail.MaxConnectsHourly {
-		_, err := w.service.Connect(t.Context(), w.a, "taken.example", true)
+		_, err := w.service.Connect(t.Context(), w.a, by(w.a), "taken.example", true)
 		require.ErrorIs(t, err, agentemail.ErrInUse)
 	}
 
-	_, err := w.service.Connect(t.Context(), w.a, "agents.example", true)
+	_, err := w.service.Connect(t.Context(), w.a, by(w.a), "agents.example", true)
 	require.ErrorIs(t, err, agentemail.ErrLimit)
 	assert.False(t, w.domains.Has("agents.example"), "the service is not asked")
 	w.connect(w.b, "other.example")
@@ -300,32 +300,26 @@ func (m meeting) Add(ctx context.Context, name string) (bool, error) {
 	return m.Domains.Add(ctx, name)
 }
 
-// The mail service is asked of two organizations' names at once, and
-// the limit on the deployment holds for them still.
-func TestAgentEmail_AsksTheServiceOutsideTheDeploymentsLock(t *testing.T) {
+// The mail service is asked of two organizations' names at once: neither
+// waits for the other's.
+func TestAgentEmail_AsksTheServiceOfTwoNamesAtOnce(t *testing.T) {
 	w := newEmailWorld(t)
 	var expected sync.WaitGroup
 	expected.Add(2)
-	service := agentemail.NewService(w.store, meeting{w.domains, &expected}, w.dns,
-		agentemail.Config{MaxPending: 1}, func() time.Time { return w.now })
+	service := w.over(meeting{w.domains, &expected})
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 
 	answers := make(chan error, 2)
 	for name, of := range map[string]grn.GRN{"a.example": w.a, "b.example": w.b} {
 		go func() {
-			_, err := service.Connect(ctx, of, name, false)
+			_, err := service.Connect(ctx, of, by(of), name, false)
 			answers <- err
 		}()
 	}
-	first, second := <-answers, <-answers
 
-	if first != nil {
-		first, second = second, first
-	}
-	require.NoError(t, first)
-	assert.ErrorIs(t, second, agentemail.ErrLimit)
-	assert.NotEqual(t, w.domains.Has("a.example"), w.domains.Has("b.example"), "the refused name is taken off")
+	assert.NoError(t, <-answers)
+	assert.NoError(t, <-answers)
 }
 
 func TestAgentEmail_ListsDomainsAPageAtATime(t *testing.T) {
@@ -375,7 +369,7 @@ func TestAgentEmail_BoundsWhatItAsksOfTheMailService(t *testing.T) {
 	service := agentemail.NewService(w.store, bounded{w.domains, &given}, w.dns,
 		agentemail.Config{MaxPending: 1}, func() time.Time { return w.now })
 
-	_, err := service.Connect(context.WithoutCancel(t.Context()), w.a, "a.example", false)
+	_, err := service.Connect(context.WithoutCancel(t.Context()), w.a, by(w.a), "a.example", false)
 
 	require.NoError(t, err)
 	assert.Positive(t, given)

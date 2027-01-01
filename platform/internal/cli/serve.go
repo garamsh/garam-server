@@ -455,7 +455,11 @@ func serveAPI(cmd *cobra.Command) error {
 		WithKnownBrowsers(authnpg.NewKnownBrowserStore(pool)).
 		WithSignUps(authnpg.NewSignUpAttemptStore(pool))
 	if domains != nil {
-		go lookAtEmailDomains(ctx, domains, obs.logger)
+		metrics, err := newEmailDomainMetrics(obs.registry)
+		if err != nil {
+			return err
+		}
+		go lookAtEmailDomains(ctx, domains, metrics, obs.logger)
 	}
 	if appleNotices != nil {
 		srv.WithAppleNotices(appleNotices)

@@ -2,16 +2,18 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"log/slog"
-	"net"
 	"net/mail"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
+	"github.com/garamsh/garam-server/platform/internal/agentemail/nameserver"
 	agentemailpg "github.com/garamsh/garam-server/platform/internal/agentemail/postgres"
 	"github.com/garamsh/garam-server/platform/internal/agentemail/ses"
 	"github.com/garamsh/garam/lib/errorx"
@@ -25,6 +27,8 @@ const (
 	// organizations wait for their records at once, each of which takes
 	// one of the names the mail service allows.
 	defaultEmailDomainsPending = 100
+	// resolvConf names the name servers of the host.
+	resolvConf = "/etc/resolv.conf"
 )
 
 // emailDomainsEnv is what a garam that connects domains sets whole.
@@ -85,21 +89,53 @@ func emailDomains(pool *pgxpool.Pool) (*emailDomainsService, error) {
 	if err != nil {
 		return nil, errorx.Wrap(err, string(envEmailDomainsRegion))
 	}
+	resolver, err := nameserver.System(resolvConf)
+	if err != nil {
+		return nil, errorx.Wrap(err, "read the name servers")
+	}
 	store := agentemailpg.New(pool)
 	return &emailDomainsService{
-		Service: agentemail.NewService(store, domains, net.DefaultResolver,
+		Service: agentemail.NewService(store, domains, resolver,
 			agentemail.Config{Own: own, MaxPending: maxPending}, time.Now),
 		looking: store.Looking,
 	}, nil
 }
 
+// emailDomainMetrics are how many of the deployment's pending places are
+// taken, of how many.
+type emailDomainMetrics struct{ taken, most prometheus.Gauge }
+
+func newEmailDomainMetrics(registry prometheus.Registerer) (emailDomainMetrics, error) {
+	m := emailDomainMetrics{
+		taken: prometheus.NewGauge(prometheus.GaugeOpts{
+			Name: "garam_email_domains_pending",
+			Help: "Email domains that wait for their records or are being connected.",
+		}),
+		most: prometheus.NewGauge(prometheus.GaugeOpts{
+			Name: "garam_email_domains_pending_limit",
+			Help: "The most email domains that may wait at once.",
+		}),
+	}
+	err := errors.Join(registry.Register(m.taken), registry.Register(m.most))
+	if err != nil {
+		return emailDomainMetrics{}, errorx.Wrap(err, "register the email domain gauges", errorx.KindInternal)
+	}
+	return m, nil
+}
+
 // lookAtEmailDomains looks at the domains that are due until ctx ends.
-func lookAtEmailDomains(ctx context.Context, domains *emailDomainsService, logger *slog.Logger) {
+func lookAtEmailDomains(
+	ctx context.Context, domains *emailDomainsService, metrics emailDomainMetrics, logger *slog.Logger,
+) {
 	tick := time.NewTicker(emailDomainsEvery)
 	defer tick.Stop()
 	for {
 		if err := domains.looking(ctx, domains.Service.Sweep); err != nil && ctx.Err() == nil {
 			logger.Warn("email domains were not all looked at", slog.String("error", err.Error()))
+		}
+		if taken, most, err := domains.Service.Occupied(ctx); err == nil {
+			metrics.taken.Set(float64(taken))
+			metrics.most.Set(float64(most))
 		}
 		select {
 		case <-ctx.Done():

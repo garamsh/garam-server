@@ -1169,8 +1169,30 @@ rest of the Cowork is untouched.
 **Built: the domains.** Where `api.emailDomains` sets a region and a
 credential, `serve api` tells the mail service of the domains
 organizations connect. The service is Amazon SES, and the credential is
-allowed to create, read and delete an email identity there and nothing
-else. **The rest is decided, not built**
+allowed to create, tag, read and delete an email identity there and
+nothing else. It is used in an account or a region of its own, and where
+that holds identities the deployment sends from, its policy denies them
+by name.
+
+Before a deployment opens this to organizations, on a real account:
+
+- [ ] A name whose records are not written ends as failed, and about
+      when (the service says it looks for 72 hours).
+- [ ] A failed name that is deleted and made again is looked for anew,
+      and what its signing records are then.
+- [ ] Creating an identity with a tag needs no permission beside the four
+      named above, and reading it answers the tag.
+- [ ] A verified name whose records are taken away stops being answered
+      as verified, and when.
+
+**Changing the region or the account** leaves every connected name at the
+old one: garam asks the new one and is answered that it has no such name,
+which each sweep logs. Nothing is made again by itself. Before the change,
+have the organizations disconnect, or delete the old identities by hand
+after it; after it, each organization connects its domain again and
+writes the new records.
+
+**The rest is decided, not built**
 ([ADR-0476](./adr/0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md),
 [agent-email.md](./agent-email.md)). All of it is optional: with none of
 it set no bot has email. `serve api` will need, beside that:

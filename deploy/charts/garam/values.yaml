@@ -156,10 +156,12 @@ api:
   # is Amazon SES: `region` is the one whose identities are made and
   # whose receiving address an organization's MX record names. The
   # Secret holds an access key allowed ses:CreateEmailIdentity,
-  # ses:GetEmailIdentity and ses:DeleteEmailIdentity and nothing else.
-  # Empty region and secret connect no domain. maxPending is how many
-  # domains of all organizations wait for their records at once; empty
-  # is 100.
+  # ses:TagResource, ses:GetEmailIdentity and ses:DeleteEmailIdentity
+  # and nothing else. Give this feature an account or a region of its
+  # own, and deny in the key's policy every identity the deployment
+  # itself sends from. Empty region and secret connect no domain.
+  # maxPending is how many domains of all organizations wait for their
+  # records at once; empty is 100.
   emailDomains:
     region: ""
     credentials:

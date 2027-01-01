@@ -26,7 +26,10 @@ type fake struct {
 	broken bool
 	// unsigned leaves a verified name's keys unseen.
 	unsigned bool
-	signed   []string // what each request was signed with
+	// status replaces what is said of the keys of a name.
+	status string
+	tagged map[string]bool
+	signed []string // what each request was signed with
 }
 
 func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -56,7 +59,10 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case r.Method == http.MethodPost && r.URL.Path == "/v2/email/identities":
-		var in struct{ EmailIdentity string }
+		var in struct {
+			EmailIdentity string
+			Tags          []struct{ Key, Value string }
+		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 			refuse(http.StatusBadRequest, "BadRequestException")
 			return
@@ -66,6 +72,7 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.names[in.EmailIdentity] = false
+		f.tagged[in.EmailIdentity] = len(in.Tags) == 1 && in.Tags[0].Key == "made-by"
 		_ = json.NewEncoder(w).Encode(map[string]any{"DkimAttributes": dkim(in.EmailIdentity, false)})
 	case r.Method == http.MethodGet && one:
 		seen, there := f.names[name]
@@ -73,7 +80,15 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			refuse(http.StatusNotFound, "NotFoundException")
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"VerifiedForSendingStatus": seen, "DkimAttributes": dkim(name, seen && !f.unsigned)})
+		keys := dkim(name, seen && !f.unsigned)
+		if f.status != "" {
+			keys["Status"] = f.status
+		}
+		out := map[string]any{"VerifiedForSendingStatus": seen, "DkimAttributes": keys}
+		if f.tagged[name] {
+			out["Tags"] = []map[string]string{{"Key": "made-by", "Value": "garam"}}
+		}
+		_ = json.NewEncoder(w).Encode(out)
 	case r.Method == http.MethodDelete && one:
 		if _, there := f.names[name]; !there {
 			refuse(http.StatusNotFound, "NotFoundException")
@@ -88,7 +103,7 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func served(t *testing.T) (*ses.Domains, *fake) {
 	t.Helper()
-	f := &fake{names: map[string]bool{}}
+	f := &fake{names: map[string]bool{}, tagged: map[string]bool{}}
 	server := httptest.NewServer(f)
 	t.Cleanup(server.Close)
 	d, err := ses.New(ses.Config{
@@ -112,7 +127,7 @@ func TestDomains_SeesANameWhenTheServiceSaysItDoes(t *testing.T) {
 	seen, err := d.Seen(t.Context(), "acme.example")
 
 	require.NoError(t, err)
-	assert.True(t, seen)
+	assert.Equal(t, agentemail.SightSeen, seen)
 }
 
 func TestDomains_SeesNoNameWhoseKeysTheServiceHasNot(t *testing.T) {
@@ -124,7 +139,7 @@ func TestDomains_SeesNoNameWhoseKeysTheServiceHasNot(t *testing.T) {
 	seen, err := d.Seen(t.Context(), "acme.example")
 
 	require.NoError(t, err)
-	assert.False(t, seen)
+	assert.Equal(t, agentemail.SightPending, seen)
 }
 
 func TestDomains_TellsWhatToPointAtTheService(t *testing.T) {
@@ -160,7 +175,7 @@ func TestDomains_SaysTheServiceRefusedRatherThanThatNothingIsThere(t *testing.T)
 	seen, looked := d.Seen(t.Context(), "acme.example")
 	removed := d.Remove(t.Context(), "acme.example")
 
-	assert.False(t, seen)
+	assert.Empty(t, seen)
 	for _, err := range []error{added, read, looked, removed} {
 		assert.True(t, errorx.IsKind(err, errorx.KindUnavailable), "%v", err)
 	}
@@ -197,4 +212,32 @@ func TestDomains_SaysItWasNotToldOfAName(t *testing.T) {
 
 	assert.True(t, errorx.IsKind(read, errorx.KindNotFound), "%v", read)
 	assert.True(t, errorx.IsKind(looked, errorx.KindNotFound), "%v", looked)
+}
+
+func TestDomains_LeavesANameSomebodyElsePutThere(t *testing.T) {
+	d, f := served(t)
+	f.names["theirs.example"] = true
+
+	made, err := d.Add(t.Context(), "theirs.example")
+	require.NoError(t, err)
+	require.NoError(t, d.Remove(t.Context(), "theirs.example"))
+
+	assert.False(t, made)
+	assert.Contains(t, f.names, "theirs.example")
+}
+
+func TestDomains_TellsAGivingUpFromAWaiting(t *testing.T) {
+	d, f := served(t)
+	_, err := d.Add(t.Context(), "acme.example")
+	require.NoError(t, err)
+
+	for said, want := range map[string]agentemail.Sight{
+		"FAILED": agentemail.SightFailed, "TEMPORARY_FAILURE": agentemail.SightUnsure,
+		"NOT_STARTED": agentemail.SightPending,
+	} {
+		f.status = said
+		seen, err := d.Seen(t.Context(), "acme.example")
+		require.NoError(t, err)
+		assert.Equal(t, want, seen, said)
+	}
 }
