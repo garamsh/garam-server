@@ -674,7 +674,13 @@ one), a server garam calls itself, whose token no gateway is given
 (ADR-0477). One with `mcpServer` names its `issuer`, and may name in
 `accountField` the dotted path of the token endpoint's answer that says
 which account was connected. Entries of one service name each other in
-`sameServiceAs`. A provider that changes between `hosts` and
+`sameServiceAs`. `personOnly` keeps its connections to work a person
+asked for: in any other run a bot is listed none of their tools and a
+call is refused. It is taken on an entry with `mcpServer` alone, since
+garam sees no run of what a gateway sends. `everyScope` says that the
+service asks for every permission it has whatever a bot uses; garam
+answers it to the screens and does nothing else by it. A provider that
+changes between `hosts` and
 `mcpServer`, or whose service changes its address, is given a new `id`
 and connected again. Both processes refuse to start on a change of form
 while a connection of the id is there, but a change of address they do

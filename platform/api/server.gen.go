@@ -6077,6 +6077,9 @@ type BotAnswerer struct {
 	// HasEmail Whether garam keeps any email of the bot, also where its email is off; who is named reads it. Absent means a screen says that they may.
 	HasEmail *bool `json:"hasEmail,omitempty"`
 
+	// MayChange Whether the caller may name somebody else, where `settable` says anybody can be. Absent means they may.
+	MayChange *bool `json:"mayChange,omitempty"`
+
 	// Settable Whether somebody else can be named, which a cluster's bot alone allows.
 	Settable bool `json:"settable"`
 }
@@ -6275,7 +6278,7 @@ type BotAvailabilityStatus string
 
 // BotConnection A connection a bot can have.
 type BotConnection struct {
-	// Account The account at the service; absent where the service names none.
+	// Account The account at the service; absent where the service names none, and for who holds neither `iam:org.update` nor `iam:bot.configure`.
 	Account *string `json:"account,omitempty"`
 
 	// Attribution What the provider asks to be shown. A screen that does not draw the line of `ContentSource` offers no connection that has this.
@@ -6305,6 +6308,9 @@ type BotConnection struct {
 type BotConnectionList struct {
 	// Connections By name; at most 100.
 	Connections []BotConnection `json:"connections"`
+
+	// MayChange Whether the caller may give, take and set these. Absent means they may.
+	MayChange *bool `json:"mayChange,omitempty"`
 }
 
 // BotConnectionSettings defines model for BotConnectionSettings.
@@ -7631,6 +7637,15 @@ type ChatDraft struct {
 	To string `json:"to"`
 }
 
+// ChatFailure On a bot's answer, what its task failed for (ADR-0491). Absent where the task did not fail or the bot could not tell, and from a garam of before.
+type ChatFailure struct {
+	// Alone True where the bot had said nothing before it failed: `body` is then an English sentence of the reason alone, and a screen that shows `reason` leaves it out.
+	Alone bool `json:"alone"`
+
+	// Reason What stopped it, an open enumeration: `balanceEmpty` where the credit of the account the bot's model is paid from is spent, `credentialRefused` where the model's provider refused the key, and `usageLimit` where it takes no more requests for now. A screen shows it in the reader's language, and for one it does not know the message's `body`.
+	Reason string `json:"reason"`
+}
+
 // ChatList defines model for ChatList.
 type ChatList struct {
 	Conversations []Conversation `json:"conversations"`
@@ -7654,8 +7669,11 @@ type ChatMessage struct {
 
 	// ContentFrom The connections whose content was read in the run or in an earlier one of the same conversation and whose provider asks for attribution; absent where none was.
 	ContentFrom *[]ContentSource `json:"contentFrom,omitempty"`
-	Id          string           `json:"id"`
-	Kind        ChatMessageKind  `json:"kind"`
+
+	// Failure On a bot's answer, what its task failed for (ADR-0491). Absent where the task did not fail or the bot could not tell, and from a garam of before.
+	Failure *ChatFailure    `json:"failure,omitempty"`
+	Id      string          `json:"id"`
+	Kind    ChatMessageKind `json:"kind"`
 
 	// Quoted The message `repliedTo` names, given with the reply so that a reader of one page needs no other. Present where `repliedTo` is and that message is still kept.
 	Quoted *ChatQuote `json:"quoted,omitempty"`
@@ -7917,6 +7935,9 @@ type Connection struct {
 	// Name The connection's name within the organization.
 	Name string `json:"name"`
 
+	// PersonOnly Whether the deployment takes the service for work a person asked for alone, so that no automation uses it; absent means it does not.
+	PersonOnly *bool `json:"personOnly,omitempty"`
+
 	// Provider The id of the provider it is connected to.
 	Provider string `json:"provider"`
 
@@ -8115,6 +8136,9 @@ type ConnectionProvider struct {
 
 	// DisplayName The app's name as a person reads it.
 	DisplayName string `json:"displayName"`
+
+	// EveryScope Whether the service is asked for every permission it has, whatever the organization's bots go on to use; a screen says so before a connection is made. Absent means the scopes are what is asked.
+	EveryScope *bool `json:"everyScope,omitempty"`
 
 	// Hosts The hosts a gateway sends the connection's access token to; none where `tools` is true.
 	Hosts []string `json:"hosts"`
@@ -18792,7 +18816,7 @@ type ServerInterface interface {
 	// RenameBot Rename a bot. Requires `iam:bot.rename`.
 	// (PATCH /v1/orgs/{org}/bots/{bot})
 	RenameBot(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug)
-	// GetBotAnswerer Read who a bot's asks go to. Requires `iam:bot.configure`.
+	// GetBotAnswerer Read who a bot's asks go to. Requires `iam:bot.configure`, or the registered bot's ownership.
 	// (GET /v1/orgs/{org}/bots/{bot}/answerer)
 	GetBotAnswerer(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug)
 	// SetBotAnswerer Name who a bot's asks go to. Requires `iam:bot.configure`.
@@ -18810,7 +18834,7 @@ type ServerInterface interface {
 	// ListBotConnectionTools List the tools of the connections a bot was given. Requires `iam:bot.tool-call`.
 	// (GET /v1/orgs/{org}/bots/{bot}/connection-tools)
 	ListBotConnectionTools(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug, params ListBotConnectionToolsParams)
-	// ListBotConnections List the connections a bot can have, and which it has. Requires `iam:bot.configure`.
+	// ListBotConnections List the connections a bot can have, and which it has. Requires `iam:bot.configure`, or the registered bot's ownership.
 	// (GET /v1/orgs/{org}/bots/{bot}/connections)
 	ListBotConnections(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug)
 	// RemoveBotConnection Take a connection from a bot. Requires `iam:bot.configure`.

@@ -109,6 +109,100 @@ func (q *Queries) HeldNames(ctx context.Context, arg HeldNamesParams) ([]HeldNam
 	return items, nil
 }
 
+const listCalls = `-- name: ListCalls :many
+SELECT t.call_id, t.at, t.bot_grn, t.askers, t.connection, t.tool, t.reads, t.allowed_by, t.outcome,
+       (t.outcome = 'denied' OR coalesce(t.reason, '') = 'blocked')::boolean AS denied
+FROM audit_connection_calls t
+LEFT JOIN registered_bots b ON b.grn = t.bot_grn AND b.org_grn = t.org_grn
+WHERE t.org_grn = $1
+  AND ($2::timestamptz IS NULL OR t.at >= $2)
+  AND t.at < $3
+  AND (cardinality($4::text[]) = 0 OR t.bot_grn = ANY($4) OR t.askers && $4 OR b.owner_grn = ANY($4))
+  AND (NOT $5::boolean
+       OR t.bot_grn = ANY($6::text[]) OR t.askers && $6 OR b.owner_grn = ANY($6)
+       OR t.connection = ANY($7::text[]))
+  AND ($8::text = ''
+       OR ($8 = 'denied') = (t.outcome = 'denied' OR coalesce(t.reason, '') = 'blocked'))
+  AND (t.at < $9 OR t.at = $9 AND ($10::boolean OR t.call_id < $11::uuid))
+ORDER BY t.at DESC, t.call_id DESC
+LIMIT $12
+`
+
+type ListCallsParams struct {
+	OrgGrn      string
+	FromAt      pgtype.Timestamptz
+	ToAt        pgtype.Timestamptz
+	Who         []string
+	Searched    bool
+	Found       []string
+	Connections []string
+	Result      string
+	BeforeAt    pgtype.Timestamptz
+	BeforeAll   bool
+	BeforeID    pgtype.UUID
+	MaxRows     int32
+}
+
+type ListCallsRow struct {
+	CallID     pgtype.UUID
+	At         pgtype.Timestamptz
+	BotGrn     string
+	Askers     []string
+	Connection string
+	Tool       string
+	Reads      bool
+	AllowedBy  pgtype.Text
+	Outcome    string
+	Denied     bool
+}
+
+// The calls of connections of an organization under the log's
+// conditions, before a position, newest first (ADR-0477 decision 12).
+// A `who` names the bot, who asked it or who registered it.
+func (q *Queries) ListCalls(ctx context.Context, arg ListCallsParams) ([]ListCallsRow, error) {
+	rows, err := q.db.Query(ctx, listCalls,
+		arg.OrgGrn,
+		arg.FromAt,
+		arg.ToAt,
+		arg.Who,
+		arg.Searched,
+		arg.Found,
+		arg.Connections,
+		arg.Result,
+		arg.BeforeAt,
+		arg.BeforeAll,
+		arg.BeforeID,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCallsRow
+	for rows.Next() {
+		var i ListCallsRow
+		if err := rows.Scan(
+			&i.CallID,
+			&i.At,
+			&i.BotGrn,
+			&i.Askers,
+			&i.Connection,
+			&i.Tool,
+			&i.Reads,
+			&i.AllowedBy,
+			&i.Outcome,
+			&i.Denied,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listChanges = `-- name: ListChanges :many
 SELECT id, at, actor_kind, actor_grn, owner_grn, asked_by, session_id, operation, event, kind,
        item, item_name, member_grn, changed, before, after, turn_start, turn_outside

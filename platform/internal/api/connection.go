@@ -51,7 +51,8 @@ func (s *Server) ListConnectionProviders(w http.ResponseWriter, r *http.Request,
 	if s.connections != nil {
 		for _, p := range s.connections.Providers() {
 			out.Providers = append(out.Providers, apigen.ConnectionProvider{Id: p.ID, DisplayName: p.DisplayName,
-				Scopes: nonNil(p.Scopes), Hosts: nonNil(p.Hosts)})
+				Scopes: nonNil(p.Scopes), Hosts: nonNil(p.Hosts),
+				PersonOnly: trueOrAbsent(p.PersonOnly), EveryScope: trueOrAbsent(p.EveryScope)})
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -93,7 +94,7 @@ func (s *Server) ListConnections(w http.ResponseWriter, r *http.Request, orgSlug
 	}
 	out := apigen.ConnectionList{Connections: make([]apigen.Connection, 0, len(records))}
 	for _, rec := range records {
-		c := connectionToAPI(rec)
+		c := s.connectionToAPI(rec)
 		if detail {
 			c.Account = optional(rec.Account)
 			c.GivenBots = givenToAPI(rec, given[rec.Name])
@@ -289,10 +290,18 @@ func (s *Server) PutConnectionAllowList(w http.ResponseWriter, r *http.Request, 
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, connectionToAPI(rec))
+	writeJSON(w, http.StatusOK, s.connectionToAPI(rec))
 }
 
-func connectionToAPI(rec connection.Record) apigen.Connection {
+// trueOrAbsent is a field of the contract whose absence means false.
+func trueOrAbsent(v bool) *bool {
+	if !v {
+		return nil
+	}
+	return &v
+}
+
+func (s *Server) connectionToAPI(rec connection.Record) apigen.Connection {
 	bots := make([]string, 0, len(rec.AllowList.Bots))
 	for _, b := range rec.AllowList.Bots {
 		bots = append(bots, b.String())
@@ -301,7 +310,7 @@ func connectionToAPI(rec connection.Record) apigen.Connection {
 	if rec.Called {
 		tools = &rec.Called
 	}
-	return apigen.Connection{Tools: tools, Name: rec.Name, Provider: rec.Provider, Scopes: nonNil(rec.Scopes),
+	return apigen.Connection{PersonOnly: trueOrAbsent(s.connections.Provider(rec.Provider).PersonOnly), Tools: tools, Name: rec.Name, Provider: rec.Provider, Scopes: nonNil(rec.Scopes),
 		ConnectedBy: rec.ConnectedBy, ConnectedAt: rec.ConnectedAt.UTC().Truncate(time.Microsecond),
 		Status:    apigen.ConnectionStatus(rec.Status),
 		AllowList: apigen.ConnectionAllowList{AllBots: rec.AllowList.All, Bots: bots}}

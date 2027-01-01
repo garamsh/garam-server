@@ -616,6 +616,28 @@ func (q *Queries) GetMemberNickname(ctx context.Context, arg GetMemberNicknamePa
 	return nickname, err
 }
 
+const getRunOfCall = `-- name: GetRunOfCall :one
+SELECT kind, by_person FROM bot_runs WHERE id = $1 AND org_grn = $2 AND bot_grn = $3
+`
+
+type GetRunOfCallParams struct {
+	ID     pgtype.UUID
+	OrgGrn string
+	BotGrn string
+}
+
+type GetRunOfCallRow struct {
+	Kind     string
+	ByPerson bool
+}
+
+func (q *Queries) GetRunOfCall(ctx context.Context, arg GetRunOfCallParams) (GetRunOfCallRow, error) {
+	row := q.db.QueryRow(ctx, getRunOfCall, arg.ID, arg.OrgGrn, arg.BotGrn)
+	var i GetRunOfCallRow
+	err := row.Scan(&i.Kind, &i.ByPerson)
+	return i, err
+}
+
 const getTokenPlacement = `-- name: GetTokenPlacement :one
 SELECT i.org_grn,
        EXISTS (SELECT 1 FROM placed_bots p
@@ -1426,7 +1448,7 @@ func (q *Queries) LockOrgsWithConnections(ctx context.Context) error {
 }
 
 const lockRunOfCall = `-- name: LockRunOfCall :one
-SELECT turn_id, (stop_at IS NOT NULL OR ended_at IS NOT NULL)::boolean AS over FROM bot_runs
+SELECT turn_id, kind, by_person, (stop_at IS NOT NULL OR ended_at IS NOT NULL)::boolean AS over FROM bot_runs
 WHERE id = $1 AND org_grn = $2 AND bot_grn = $3
 FOR SHARE
 `
@@ -1438,8 +1460,10 @@ type LockRunOfCallParams struct {
 }
 
 type LockRunOfCallRow struct {
-	TurnID pgtype.UUID
-	Over   bool
+	TurnID   pgtype.UUID
+	Kind     string
+	ByPerson bool
+	Over     bool
 }
 
 // The run of a call, held so that it is not told to stop while its call
@@ -1447,7 +1471,12 @@ type LockRunOfCallRow struct {
 func (q *Queries) LockRunOfCall(ctx context.Context, arg LockRunOfCallParams) (LockRunOfCallRow, error) {
 	row := q.db.QueryRow(ctx, lockRunOfCall, arg.ID, arg.OrgGrn, arg.BotGrn)
 	var i LockRunOfCallRow
-	err := row.Scan(&i.TurnID, &i.Over)
+	err := row.Scan(
+		&i.TurnID,
+		&i.Kind,
+		&i.ByPerson,
+		&i.Over,
+	)
 	return i, err
 }
 

@@ -62,8 +62,32 @@ func lockRun(ctx context.Context, q *db.Queries, org, bot grn.GRN, run uuid.UUID
 		return connection.CallRun{}, err
 	}
 	out := connection.CallRun{ID: run, Turn: row.TurnID.Bytes}
-	out.Askers, err = parsed(askers)
-	return out, err
+	if out.Askers, err = parsed(askers); err != nil {
+		return connection.CallRun{}, err
+	}
+	out.ForPerson = botrun.Kind(row.Kind).ForPerson(row.ByPerson, out.Askers)
+	return out, nil
+}
+
+// ForPerson implements connection.CallStore.
+func (s *Calls) ForPerson(ctx context.Context, org, bot grn.GRN, run uuid.UUID) (bool, error) {
+	q := db.New(s.pool)
+	row, err := q.GetRunOfCall(ctx, db.GetRunOfCallParams{ID: uid(run), OrgGrn: org.String(), BotGrn: bot.String()})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, pgxerr.Classify(err, "read the run of a call", nil, nil)
+	}
+	askers, err := q.ListRunAskers(ctx, uid(run))
+	if err != nil {
+		return false, pgxerr.Classify(err, "read who asked for a run", nil, nil)
+	}
+	who, err := parsed(askers)
+	if err != nil {
+		return false, err
+	}
+	return botrun.Kind(row.Kind).ForPerson(row.ByPerson, who), nil
 }
 
 // Owner implements connection.CallStore.

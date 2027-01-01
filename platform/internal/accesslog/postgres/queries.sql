@@ -81,3 +81,24 @@ SELECT EXISTS (
       AND (cardinality(@who::text[]) = 0 OR b.owner_grn = ANY(@who))
       AND (NOT @searched::boolean OR b.owner_grn = ANY(@found::text[]) OR b.grn = ANY(@found))
 );
+
+-- name: ListCalls :many
+-- The calls of connections of an organization under the log's
+-- conditions, before a position, newest first (ADR-0477 decision 12).
+-- A `who` names the bot, who asked it or who registered it.
+SELECT t.call_id, t.at, t.bot_grn, t.askers, t.connection, t.tool, t.reads, t.allowed_by, t.outcome,
+       (t.outcome = 'denied' OR coalesce(t.reason, '') = 'blocked')::boolean AS denied
+FROM audit_connection_calls t
+LEFT JOIN registered_bots b ON b.grn = t.bot_grn AND b.org_grn = t.org_grn
+WHERE t.org_grn = @org_grn
+  AND (sqlc.narg('from_at')::timestamptz IS NULL OR t.at >= sqlc.narg('from_at'))
+  AND t.at < @to_at
+  AND (cardinality(@who::text[]) = 0 OR t.bot_grn = ANY(@who) OR t.askers && @who OR b.owner_grn = ANY(@who))
+  AND (NOT @searched::boolean
+       OR t.bot_grn = ANY(@found::text[]) OR t.askers && @found OR b.owner_grn = ANY(@found)
+       OR t.connection = ANY(@connections::text[]))
+  AND (@result::text = ''
+       OR (@result = 'denied') = (t.outcome = 'denied' OR coalesce(t.reason, '') = 'blocked'))
+  AND (t.at < @before_at OR t.at = @before_at AND (@before_all::boolean OR t.call_id < @before_id::uuid))
+ORDER BY t.at DESC, t.call_id DESC
+LIMIT @max_rows;

@@ -276,9 +276,12 @@ SELECT count(*) FROM connection_calls WHERE org_grn = @org_grn AND bot_grn = @bo
 -- The run of a call, held so that it is not told to stop while its call
 -- is written.
 -- name: LockRunOfCall :one
-SELECT turn_id, (stop_at IS NOT NULL OR ended_at IS NOT NULL)::boolean AS over FROM bot_runs
+SELECT turn_id, kind, by_person, (stop_at IS NOT NULL OR ended_at IS NOT NULL)::boolean AS over FROM bot_runs
 WHERE id = @id AND org_grn = @org_grn AND bot_grn = @bot_grn
 FOR SHARE;
+
+-- name: GetRunOfCall :one
+SELECT kind, by_person FROM bot_runs WHERE id = @id AND org_grn = @org_grn AND bot_grn = @bot_grn;
 
 -- name: ListRunAskers :many
 SELECT who_grn FROM bot_run_askers WHERE run_id = @run_id ORDER BY who_grn;

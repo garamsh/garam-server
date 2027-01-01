@@ -50,6 +50,12 @@ type Provider struct {
 	AccountField string
 	// SameServiceAs are the other entries of the same service.
 	SameServiceAs []string
+	// PersonOnly is a service the deployment takes for work a person
+	// asked for alone (ADR-0483).
+	PersonOnly bool
+	// EveryScope is a service that is asked for every permission it has,
+	// whatever a bot goes on to use.
+	EveryScope bool
 }
 
 // MCPServer is a service's MCP server, and the resource its token is
@@ -78,6 +84,8 @@ type providerConfig struct {
 	Issuer                string     `json:"issuer,omitempty"`
 	AccountField          string     `json:"accountField,omitempty"`
 	SameServiceAs         []string   `json:"sameServiceAs,omitempty"`
+	PersonOnly            bool       `json:"personOnly,omitempty"`
+	EveryScope            bool       `json:"everyScope,omitempty"`
 }
 
 // Providers is what the providers file names: where a provider sends
@@ -91,7 +99,8 @@ type Providers struct {
 // {"redirectUrl": "...", "providers": [providerConfig, ...]}. Every
 // endpoint is https; a provider has a client id or a registration
 // endpoint, and either an MCP server with an issuer or at least one
-// host, never both; entries of one service name each other; the header
+// host, never both; a personOnly one has an MCP server; entries of one
+// service name each other; the header
 // defaults to `Authorization: Bearer`.
 func LoadProviders(path string) (Providers, error) {
 	refuse := func(what string) error {
@@ -123,7 +132,8 @@ func LoadProviders(path string) (Providers, error) {
 		p := Provider{ID: c.ID, DisplayName: c.DisplayName, Authorization: c.AuthorizationEndpoint,
 			Token: c.TokenEndpoint, Revocation: c.RevocationEndpoint, Registration: c.RegistrationEndpoint,
 			ClientID: c.ClientID, Scopes: c.Scopes, Hosts: c.Hosts, Header: Header{Name: "Authorization", Scheme: "Bearer"},
-			MCP: c.MCPServer, Issuer: c.Issuer, AccountField: c.AccountField, SameServiceAs: c.SameServiceAs}
+			MCP: c.MCPServer, Issuer: c.Issuer, AccountField: c.AccountField, SameServiceAs: c.SameServiceAs,
+			PersonOnly: c.PersonOnly, EveryScope: c.EveryScope}
 		if p.DisplayName == "" {
 			p.DisplayName = p.ID
 		}
@@ -139,6 +149,11 @@ func LoadProviders(path string) (Providers, error) {
 		}
 		if (len(p.Hosts) == 0) == (p.MCP == nil) {
 			return Providers{}, refuse("the provider " + c.ID + " names either hosts its token is sent to or an mcpServer")
+		}
+		// A gateway holds the token of a service garam does not call,
+		// and garam sees no run of what it sends.
+		if p.PersonOnly && p.MCP == nil {
+			return Providers{}, refuse("the provider " + c.ID + " is personOnly, so it names an mcpServer")
 		}
 		if p.Header.Name == "" {
 			return Providers{}, refuse("the provider " + c.ID + " names a header with no name")

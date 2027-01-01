@@ -81,6 +81,7 @@ const judgements = 3
 func (c *Calls) judged(ctx context.Context, run CallRun, owner grn.GRN, r Request) (Call, error) {
 	d, err := c.conns.decide(ctx, c.rules, c.store, asked{
 		Org: r.Org, Bot: r.Bot, Owner: owner, Connection: r.Connection, Tool: r.Tool, Arguments: r.Arguments,
+		ForPerson: run.ForPerson,
 	})
 	if err != nil {
 		return Call{}, err

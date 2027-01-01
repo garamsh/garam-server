@@ -358,6 +358,12 @@ instance, first met here.
   none. What is given, who answers and what is asked are changed, and
   what is asked is read, from a browser's session or an app's and not a
   CLI's. The owner of an active
+  registration reads them and changes nothing by that: reading takes
+  `iam:bot.configure` on the bot or that ownership, and account names
+  stay with who may configure the bot or update the organization
+  (`mayChange` says which the reader is). A connection a rule of the
+  organization's stops is answered `unusable: blocked`, asked of the
+  policy service as a call asks it. The owner of an active
   registration answers for that bot; for any other, the active member
   `bot_answerers` names.
 - **One function decides each call, and one that asks is a row handed
@@ -367,7 +373,11 @@ instance, first met here.
   the gift, the rules under `iam:bot.tool-call` for the connection's name
   and for `<connection>__<tool>`, whether the connection is connected,
   and the arguments' 64 KiB; before the gift, that the bot is switched
-  on, which a gateway's token asks too. The request's key is the bot's
+  on, which a gateway's token asks too. A provider marked `personOnly`
+  is also refused, after the rules, in a run no person asked for: a chat
+  turn or a task whose askers are all people, or the owner's message a
+  person sent, is a person's work, and an automation's or a wait's is
+  not. The list of a bot's tools and a press ask the same. The request's key is the bot's
   own, whatever the connection. One the bot asks first, and that is no read,
   is a row of `connection_calls` and an Inbox row of kind `request` for
   whoever answers for the bot, 20 of them open for a bot at most.

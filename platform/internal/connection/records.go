@@ -154,6 +154,9 @@ type CallRun struct {
 	// Turn is zero for work of no chat.
 	Turn   uuid.UUID
 	Askers []grn.GRN
+	// ForPerson is that a person asked for the run
+	// (botrun.Kind.ForPerson).
+	ForPerson bool
 }
 
 // Pressing is what a press makes of the row it was shown.
@@ -170,6 +173,9 @@ type CallStore interface {
 	// Run answers the run of the bot, and botrun's ErrOver where it has
 	// ended or was told to stop.
 	Run(ctx context.Context, org, bot grn.GRN, run uuid.UUID) (CallRun, error)
+	// ForPerson reports whether a person asked for the run, whether it
+	// still stands or not, and false where it is kept no longer.
+	ForPerson(ctx context.Context, org, bot grn.GRN, run uuid.UUID) (bool, error)
 	// Owner is the owner of a registered bot, and zero for another.
 	Owner(ctx context.Context, org, bot grn.GRN) (grn.GRN, error)
 	// ByRequest answers the row the bot's key made, whatever connection

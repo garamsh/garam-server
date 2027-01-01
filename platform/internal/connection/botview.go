@@ -22,7 +22,8 @@ type BotTool struct {
 // use now (ADR-0477 decision 6), by name, cut as a model's list is over
 // the whole of it. A connection whose list cannot be read adds none.
 func (c *Calls) Tools(ctx context.Context, org, bot grn.GRN, run uuid.UUID) ([]BotTool, error) {
-	if _, err := c.store.Run(ctx, org, bot, run); err != nil {
+	at, err := c.store.Run(ctx, org, bot, run)
+	if err != nil {
 		return nil, err
 	}
 	off, err := c.conns.switchedOff(ctx, org, bot)
@@ -40,6 +41,9 @@ func (c *Calls) Tools(ctx context.Context, org, bot grn.GRN, run uuid.UUID) ([]B
 	var targets []string
 	for _, given := range had {
 		if given.Value == "" || !given.Called || given.Status != StatusConnected {
+			continue
+		}
+		if c.conns.providers[given.Provider].PersonOnly && !at.ForPerson {
 			continue
 		}
 		tools, err := c.conns.Tools(ctx, org, given.Name)
@@ -73,6 +77,28 @@ func (c *Calls) Tools(ctx context.Context, org, bot grn.GRN, run uuid.UUID) ([]B
 		}
 	}
 	return cutBotTools(kept), nil
+}
+
+// Blocked answers which of the connections named a rule of the
+// organization's keeps the bot from: those whose every call is refused
+// as ErrBlocked, asked as a call asks it.
+func (c *Calls) Blocked(ctx context.Context, org, bot grn.GRN, names []string) (map[string]bool, error) {
+	if len(names) == 0 {
+		return nil, nil
+	}
+	owner, err := c.store.Owner(ctx, org, bot)
+	if err != nil {
+		return nil, err
+	}
+	allowed, err := c.rules.Each(ctx, bot, owner, names)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for i, name := range names {
+		out[name] = !allowed[i]
+	}
+	return out, nil
 }
 
 // cutBotTools cuts the list of several connections as cutTools cuts one,

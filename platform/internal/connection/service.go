@@ -114,6 +114,10 @@ type Token struct {
 // Providers answers the apps the deployment offers, by id.
 func (s *Service) Providers() []Provider { return s.ordered }
 
+// Provider answers the provider named id, and the zero Provider for one
+// the deployment names no longer.
+func (s *Service) Provider(id string) Provider { return s.providers[id] }
+
 func (s *Service) configured() error {
 	if s.sealer == nil {
 		return ErrNotConfigured
