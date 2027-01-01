@@ -99,3 +99,64 @@ SELECT user_grn FROM slack_people WHERE team_id = @team_id AND slack_user = @sla
 
 -- name: Unlink :exec
 DELETE FROM slack_people WHERE org_grn = @org_grn AND user_grn = @user_grn;
+
+-- name: ListGivenChannels :many
+SELECT c.id, c.channel, c.private, c.outside, c.app_in, c.name, c.read_at, b.outside_when_given,
+       w.team_id, w.org_grn, w.name AS connection, w.bot_user, w.installed_at
+FROM slack_channel_bots b
+JOIN slack_channels c ON c.id = b.channel_id
+JOIN slack_workspaces w ON w.team_id = c.team_id
+WHERE b.bot_grn = @bot_grn AND w.org_grn = @org_grn
+ORDER BY c.id;
+
+-- name: ListChannels :many
+SELECT id, channel, private, outside, app_in, name, read_at FROM slack_channels
+WHERE team_id = @team_id AND id = ANY (@ids::uuid[]);
+
+-- name: KeepChannels :exec
+UPDATE slack_channels c
+SET private = f.private, outside = f.outside, app_in = f.app_in, name = nullif(f.name, ''), read_at = @at
+FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@private::boolean[]) AS private, unnest(@outside::boolean[]) AS outside,
+             unnest(@app_in::boolean[]) AS app_in, unnest(@names::text[]) AS name) f
+WHERE c.id = f.id;
+
+-- name: ForgetChannels :exec
+UPDATE slack_channels SET private = NULL, outside = NULL, app_in = NULL, name = NULL, read_at = NULL
+WHERE read_at < @before;
+
+-- name: GetRooms :one
+SELECT slack_user, rooms, rooms_at FROM slack_people WHERE org_grn = @org_grn AND user_grn = @user_grn;
+
+-- name: KeepRooms :exec
+UPDATE slack_people SET rooms = @rooms::text[], rooms_at = @at WHERE team_id = @team_id AND slack_user = @slack_user;
+
+-- name: ForgetRooms :exec
+UPDATE slack_people SET rooms = NULL, rooms_at = NULL WHERE rooms_at < @before;
+
+-- name: TakeTurn :one
+-- Posts to one channel go a second apart, whichever replica sends them:
+-- each takes the next second under the row's lock, and waits for it.
+UPDATE slack_channels SET next_post_at = greatest(next_post_at, clock_timestamp()) + interval '1 second'
+WHERE id = @id AND (next_post_at IS NULL OR next_post_at < clock_timestamp() + @within::interval)
+RETURNING greatest(next_post_at - interval '1 second' - clock_timestamp(), interval '0')::interval AS wait;
+
+-- name: HoldBack :exec
+UPDATE slack_channels SET next_post_at = greatest(next_post_at, clock_timestamp() + @held::interval) WHERE id = @id;
+
+-- name: GetBotFace :one
+-- The bot's name and look, by whichever of garam's records it has.
+SELECT coalesce(r.name, p.name, b.name, '')::text AS name, coalesce(r.look, l.look) AS look, r.owner_grn AS owner
+FROM (SELECT @bot_grn::text AS grn) a
+LEFT JOIN registered_bots r ON r.grn = a.grn AND r.org_grn = @org_grn::text AND r.state = 'active'
+LEFT JOIN placed_bots p ON p.grn = a.grn AND p.org_grn = @org_grn::text
+LEFT JOIN bots b ON b.grn = a.grn AND b.org_grn = @org_grn::text
+LEFT JOIN bot_looks l ON l.grn = a.grn;
+
+-- name: GetPictureOf :one
+SELECT id FROM slack_pictures WHERE team_id = @team_id AND look = @look;
+
+-- name: AddPicture :exec
+INSERT INTO slack_pictures (id, team_id, look) VALUES (@id, @team_id, @look) ON CONFLICT DO NOTHING;
+
+-- name: GetPicture :one
+SELECT look FROM slack_pictures WHERE id = @id;

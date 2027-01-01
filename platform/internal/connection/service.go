@@ -40,6 +40,8 @@ type Config struct {
 	// Caller reaches the services garam calls itself; nil answers their
 	// tools and calls ErrNotConfigured.
 	Caller Caller
+	// Slack reaches Slack for garam's own app, and is nil as Caller is.
+	Slack Poster
 	// CallsPerMinute bounds one bot's calls of one connection; zero is
 	// DefaultCallsPerMinute.
 	CallsPerMinute int
@@ -70,6 +72,7 @@ type Service struct {
 	issueLimit *operator.Limiter
 	switches   Switches
 	caller     Caller
+	slack      Poster
 	// callLimit counts each bot's calls of each connection.
 	callLimit *operator.Limiter
 }
@@ -77,7 +80,7 @@ type Service struct {
 // NewService makes a Service over store.
 func NewService(store Store, cfg Config) *Service {
 	s := &Service{store: store, sealer: cfg.Sealer, providers: map[string]Provider{},
-		switches: cfg.Switches, caller: cfg.Caller, redirect: cfg.Providers.RedirectURL, oauth: oauth{hc: cfg.HTTPClient}, logger: cfg.Logger, now: cfg.Now}
+		switches: cfg.Switches, caller: cfg.Caller, slack: cfg.Slack, redirect: cfg.Providers.RedirectURL, oauth: oauth{hc: cfg.HTTPClient}, logger: cfg.Logger, now: cfg.Now}
 	if s.oauth.hc == nil {
 		s.oauth.hc = &http.Client{}
 	}

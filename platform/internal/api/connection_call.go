@@ -77,7 +77,7 @@ func (s *Server) GetConnectionCall(w http.ResponseWriter, r *http.Request, orgSl
 		return
 	}
 	shown, err := s.connectionAsks.Get(r.Context(), orgGRN(orgSlug), person, id)
-	writeConnectionCall(w, orgSlug, shown, err)
+	s.writeCallFor(w, r, orgSlug, person, shown, err)
 }
 
 // AnswerConnectionCall presses what a bot asked.
@@ -103,7 +103,24 @@ func (s *Server) AnswerConnectionCall(w http.ResponseWriter, r *http.Request, or
 	}
 	shown, err := s.connectionAsks.Press(r.Context(), orgGRN(orgSlug), person, id, body.Revision, body.Digest,
 		connection.Press(body.Press))
-	writeConnectionCall(w, orgSlug, shown, err)
+	s.writeCallFor(w, r, orgSlug, person, shown, err)
+}
+
+// writeCallFor is writeConnectionCall for a person, who is told of a Slack
+// channel what they may see of it.
+func (s *Server) writeCallFor(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, person grn.GRN, shown connection.Shown, err error) {
+	var out apigen.ConnectionCall
+	if err == nil {
+		out, err = connectionCallToAPI(orgSlug, shown)
+	}
+	if err == nil {
+		err = s.nameSlackChannels(r.Context(), orgGRN(orgSlug), person, &out)
+	}
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func writeConnectionCall(w http.ResponseWriter, orgSlug apigen.Org, shown connection.Shown, err error) {

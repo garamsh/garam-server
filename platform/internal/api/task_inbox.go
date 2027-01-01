@@ -180,12 +180,21 @@ func (s *Server) inboxIn(r *http.Request, c *caller, orgName string, a inboxAsk,
 	if len(calls) == 0 {
 		return part, nil
 	}
+	var asked []*apigen.ConnectionCall
 	for _, g := range calls {
 		e, err := view.calls(g)
 		if err != nil {
 			return part, err
 		}
+		for _, row := range e.rows {
+			if row.Ask != nil {
+				asked = append(asked, row.Ask.Call)
+			}
+		}
 		part.entries = append(part.entries, e)
+	}
+	if err := s.nameSlackChannels(r.Context(), c.org, c.user.GRN, asked...); err != nil {
+		return part, err
 	}
 	slices.SortFunc(part.entries, func(a, b inboxEntry) int { return a.place.Compare(b.place) })
 	return part, nil

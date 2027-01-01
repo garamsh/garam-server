@@ -155,6 +155,9 @@ type Providers struct {
 const (
 	callbackPath  = "/v1/connections/callback"
 	slackLinkPath = "/v1/slack/link/callback"
+	// slackPicturePath is where Slack reads the picture of a bot's post,
+	// beside the routes of the contract.
+	slackPicturePath = "/slack/pictures/"
 )
 
 // SlackLinkURL is where Slack sends a member back to who links their own
@@ -166,6 +169,11 @@ func (p Providers) SlackLinkURL() string {
 		return ""
 	}
 	return base + slackLinkPath
+}
+
+// SlackPictureURL is where Slack reads the picture of that ID.
+func (p Providers) SlackPictureURL(id string) string {
+	return strings.TrimSuffix(p.RedirectURL, callbackPath) + slackPicturePath + id
 }
 
 // LoadProviders reads the providers file at path, JSON of the form

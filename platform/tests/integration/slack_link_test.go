@@ -468,11 +468,11 @@ func TestSlackLink_ANameSlackDoesNotAnswer(t *testing.T) {
 	for range 2 {
 		assert.Equal(t, "Bob 1", w.mine(t, bob).Linked.Name)
 	}
-	w.linking = w.linking.Add(slackapp.NameKept)
+	w.linking = w.linking.Add(slackapp.AnswerKept)
 	assert.Equal(t, "Bob 2", w.mine(t, bob).Linked.Name)
 	assert.Equal(t, 2, asked)
 	cho := w.browsers["cho"]
-	w.linking = w.linking.Add(slackapp.NameKept + time.Second)
+	w.linking = w.linking.Add(slackapp.AnswerKept + time.Second)
 	sent = w.start(t, cho)
 	require.Equal(t, "linked", w.back(t, cho, url.Values{"state": {sent.Get("state")}, "code": {w.signedIn(sent, "T1", "U2", nil)}}))
 	assert.Equal(t, "Bob 3", w.mine(t, cho).Linked.Name)

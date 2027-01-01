@@ -137,15 +137,15 @@ func toolNamed(tools []Tool, name string) (Tool, bool) {
 // the call made again, unless the connection was made again meanwhile.
 func (s *Service) Call(ctx context.Context, org grn.GRN, name string, bot grn.GRN, tool string,
 	arguments json.RawMessage) (Answer, error) {
-	return s.callAs(ctx, org, name, 0, bot, tool, arguments)
+	return s.callAs(ctx, name, 0, Work{Org: org, Bot: bot}, tool, arguments)
 }
 
 // callAs is Call, of the connection as it was connected the number-th
 // time where number is not zero: the account that was shown to a person
 // is the one that acts.
-func (s *Service) callAs(ctx context.Context, org grn.GRN, name string, number int, bot grn.GRN, tool string,
+func (s *Service) callAs(ctx context.Context, name string, number int, work Work, tool string,
 	arguments json.RawMessage) (Answer, error) {
-	never := Answer{Outcome: CallNeverHandedOver}
+	org, never := work.Org, Answer{Outcome: CallNeverHandedOver}
 	ctx, cancel := context.WithTimeout(ctx, callWithin)
 	defer cancel()
 	r, p, err := s.called(ctx, org, name)
@@ -155,14 +155,15 @@ func (s *Service) callAs(ctx context.Context, org grn.GRN, name string, number i
 	if number != 0 && r.Number != number {
 		return never, ErrNotFound
 	}
-	if err := s.countCall(org, name, bot); err != nil {
+	if err := s.countCall(org, name, work.Bot); err != nil {
 		return never, err
 	}
 	token, err := s.tokenFor(ctx, r, "")
 	if err != nil {
 		return never, err
 	}
-	answer := s.caller.Call(ctx, endpointOf(p, token.AccessToken), tool, arguments)
+	caller := s.callerOf(p)
+	answer := caller.Call(ctx, endpointOf(p, token.AccessToken), work, tool, arguments)
 	if !answer.TokenRefused {
 		return answer, nil
 	}
@@ -174,7 +175,7 @@ func (s *Service) callAs(ctx context.Context, org grn.GRN, name string, number i
 			slog.String("org", org.String()), slog.String("connection", name), slog.String("reason", reasonOf(err)))
 		return answer, nil
 	}
-	return s.caller.Call(ctx, endpointOf(p, renewed.AccessToken), tool, arguments), nil
+	return caller.Call(ctx, endpointOf(p, renewed.AccessToken), work, tool, arguments), nil
 }
 
 // countCall counts one call of bot of the connection against its calls
@@ -184,7 +185,22 @@ func (s *Service) countCall(org grn.GRN, name string, bot grn.GRN) error {
 }
 
 func endpointOf(p Provider, token string) Endpoint {
-	return Endpoint{URL: p.MCP.URL, Token: token, Header: p.Header}
+	at := Endpoint{Token: token, Header: p.Header}
+	if p.MCP != nil {
+		at.URL = p.MCP.URL
+	}
+	return at
+}
+
+// callerOf is what calls p's service, nil where nothing does.
+func (s *Service) callerOf(p Provider) Caller {
+	if p.SlackApp == nil {
+		return s.caller
+	}
+	if s.slack == nil {
+		return nil
+	}
+	return s.slack
 }
 
 // called answers the connection and its provider where garam calls its
@@ -198,10 +214,10 @@ func (s *Service) called(ctx context.Context, org grn.GRN, name string) (Record,
 		return Record{}, Provider{}, err
 	}
 	p, ok := s.providers[r.Provider]
-	if !ok || p.MCP == nil || !r.Called {
+	if !ok || !p.Called() || !r.Called {
 		return Record{}, Provider{}, ErrNotFound
 	}
-	if s.caller == nil {
+	if s.callerOf(p) == nil {
 		return Record{}, Provider{}, ErrNotConfigured
 	}
 	return r, p, nil
@@ -231,12 +247,13 @@ func (s *Service) readTools(ctx context.Context, r Record, p Provider, since tim
 	if err != nil {
 		return nil, false, err
 	}
-	tools, err := s.caller.Tools(ctx, endpointOf(p, token.AccessToken))
+	caller := s.callerOf(p)
+	tools, err := caller.Tools(ctx, endpointOf(p, token.AccessToken))
 	if errors.Is(err, ErrTokenRefused) {
 		if token, err = s.tokenFor(ctx, r, token.AccessToken); err != nil {
 			return nil, false, err
 		}
-		tools, err = s.caller.Tools(ctx, endpointOf(p, token.AccessToken))
+		tools, err = caller.Tools(ctx, endpointOf(p, token.AccessToken))
 	}
 	if err != nil {
 		return nil, false, err
@@ -252,7 +269,7 @@ func (s *Service) readTools(ctx context.Context, r Record, p Provider, since tim
 // garam calls its service. A service that does not answer leaves the
 // connection made.
 func (s *Service) ReadAsConnected(ctx context.Context, kept Record) {
-	if !kept.Called || kept.Workspace != nil {
+	if !kept.Called {
 		return
 	}
 	org, name := kept.Org, kept.Name

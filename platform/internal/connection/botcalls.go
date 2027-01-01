@@ -87,7 +87,7 @@ const judgements = 3
 func (c *Calls) judged(ctx context.Context, run CallRun, owner grn.GRN, r Request) (Call, error) {
 	d, err := c.conns.decide(ctx, c.rules, c.store, asked{
 		Org: r.Org, Bot: r.Bot, Owner: owner, Connection: r.Connection, Tool: r.Tool, Arguments: r.Arguments,
-		ForPerson: run.ForPerson,
+		ForPerson: run.ForPerson, Askers: run.Askers,
 	})
 	if errors.Is(err, ErrBlocked) || errors.Is(err, ErrPersonOnly) {
 		return Call{}, c.refused(ctx, run, r, err)
@@ -98,7 +98,7 @@ func (c *Calls) judged(ctx context.Context, run CallRun, owner grn.GRN, r Reques
 	call := Call{
 		ID: uuid.New(), Org: r.Org, Bot: r.Bot, Connection: r.Connection, Provider: d.Record.Provider,
 		Number: d.Record.Number, Tool: r.Tool, Run: run.ID, Turn: run.Turn, Request: r.ID, Askers: run.Askers,
-		Revision: 1, ForPerson: run.ForPerson,
+		Revision: 1, ForPerson: run.ForPerson, Anyway: d.Anyway,
 	}
 	if d.Tool.Reads {
 		return c.read(ctx, call, r.Arguments)
@@ -150,7 +150,7 @@ func (c *Calls) Read(ctx context.Context, org, bot grn.GRN, run, id uuid.UUID) (
 	if call.Bot != bot || call.Run != held.ID {
 		return Call{}, ErrNoCall
 	}
-	if !call.Result.empty() {
+	if call.Result.outside() {
 		if err := c.marker.Mark(ctx, held.ID.String()); err != nil {
 			return Call{}, err
 		}
@@ -161,7 +161,7 @@ func (c *Calls) Read(ctx context.Context, org, bot grn.GRN, run, id uuid.UUID) (
 // read makes a call that only reads, which has the record of the audit
 // alone.
 func (c *Calls) read(ctx context.Context, call Call, arguments json.RawMessage) (Call, error) {
-	answer, err := c.conns.callAs(ctx, call.Org, call.Connection, call.Number, call.Bot, call.Tool, arguments)
+	answer, err := c.conns.callAs(ctx, call.Connection, call.Number, call.work(), call.Tool, arguments)
 	if answer.Outcome == CallNeverHandedOver && err != nil {
 		return Call{}, err
 	}
@@ -225,7 +225,7 @@ func (c *Calls) again(ctx context.Context, run CallRun, had Call, r Request) (Ca
 // call is answered by its state alone.
 func (c *Calls) answer(ctx context.Context, call Call) Call {
 	out := forBot(call)
-	if out.Result.empty() {
+	if !out.Result.outside() {
 		return out
 	}
 	if err := c.marker.Mark(ctx, call.Run.String()); err != nil {

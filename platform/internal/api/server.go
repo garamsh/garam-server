@@ -291,6 +291,8 @@ type Server struct {
 	// slackLinks links members to their accounts in Slack (ADR-0478); nil
 	// is a garam with no Slack app.
 	slackLinks *slackapp.Links
+	// slackChannels names the channels a call is for; nil as slackLinks.
+	slackChannels *slackapp.Channels
 	// liveCalls sends a workspace call on a bot's live channel (ADR
 	// 0347); nil answers the workspace routes 503 bot_not_connected.
 	liveCalls preview.Sender

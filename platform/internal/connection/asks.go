@@ -161,7 +161,7 @@ func (a *Asks) refusal(ctx context.Context, c Call) (Reason, error) {
 	}
 	record, err := a.conns.permitted(ctx, a.rules, asked{
 		Org: c.Org, Bot: c.Bot, Owner: owner, Connection: c.Connection, Tool: c.Tool,
-		Arguments: []byte(c.Contents.Arguments), ForPerson: forPerson,
+		Arguments: []byte(c.Contents.Arguments), ForPerson: forPerson, Askers: c.Askers,
 	})
 	switch {
 	case errors.Is(err, ErrBotOff):
@@ -170,7 +170,7 @@ func (a *Asks) refusal(ctx context.Context, c Call) (Reason, error) {
 		return ReasonBlocked, nil
 	case errors.Is(err, ErrPersonOnly):
 		return ReasonPersonOnly, nil
-	case errors.Is(err, ErrNotGiven), errors.Is(err, ErrReconnect), errors.Is(err, ErrNotFound):
+	case errors.Is(err, ErrNotGiven), errors.Is(err, ErrNotGivenThere), errors.Is(err, ErrReconnect), errors.Is(err, ErrNotFound):
 		return ReasonConnectionGone, nil
 	case err != nil:
 		return "", err
@@ -191,7 +191,7 @@ func (a *Asks) hand(ctx context.Context, c Call) Call {
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), callWithin+keepWithin)
 	defer cancel()
-	answer, err := a.conns.callAs(ctx, c.Org, c.Connection, c.Number, c.Bot, c.Tool, []byte(c.Contents.Arguments))
+	answer, err := a.conns.callAs(ctx, c.Connection, c.Number, c.work(), c.Tool, []byte(c.Contents.Arguments))
 	c.State, c.Reason, c.Result = outcomeOf(answer, err)
 	settled, err := a.store.Settle(ctx, c)
 	if err == nil {
@@ -208,7 +208,7 @@ func (a *Asks) hand(ctx context.Context, c Call) Call {
 
 // outcomeOf is what a call's answer makes of its row.
 func outcomeOf(answer Answer, err error) (CallState, Reason, Result) {
-	result := Result{Words: answer.Words}
+	result := Result{Words: answer.Words, Own: answer.Own}
 	switch {
 	case errors.Is(err, ErrReconnectNeeded):
 		return CallFailed, ReasonReconnectNeeded, result
