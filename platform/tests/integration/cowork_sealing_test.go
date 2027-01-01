@@ -26,11 +26,15 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam-server/platform/internal/blob/memory"
+	"github.com/garamsh/garam-server/platform/internal/bot"
+	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
+	"github.com/garamsh/garam-server/platform/internal/contact"
+	contactpg "github.com/garamsh/garam-server/platform/internal/contact/postgres"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
@@ -67,6 +71,7 @@ var sealedTables = []string{
 	"org_messages", "org_chat_settings", "messages", "registered_bot_mail", "bot_seat_mail",
 	"team_mail", "org_mail",
 	"tasks", "task_moves", "task_questions", "task_answers", "task_comments",
+	"registered_bots", "bot_seat_terms", "bot_declarations", "bot_declaration_changes",
 	"task_errand_questions", "task_errand_answers",
 }
 
@@ -93,10 +98,27 @@ type sealedWorld struct {
 	sent   string
 	files  documentpg.Files
 	keeper grn.GRN
-	// mailed is a bot that holds mail.
-	mailed grn.GRN
+	// mailed is a bot that holds mail, desk a seat, and cluster where a
+	// bot is declared.
+	mailed, desk, cluster grn.GRN
 	// word begins everything it says.
 	word string
+}
+
+// saysWords tells bots what they are to do.
+func (w *sealedWorld) saysWords() {
+	w.t.Helper()
+	ctx := context.Background()
+	_, err := w.registrationWorld.store.Request(ctx, w.org, w.sender, registration.Offer{
+		Name: "Reader", Soul: w.word + " soul", Isolation: registration.IsolationOnThisPC,
+	})
+	require.NoError(w.t, err)
+	declared, err := bot.ParseDeclaredObject([]byte(`{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot",
+		"metadata":{"namespace":"team-a","name":"reviewer"},
+		"spec":{"persona":{"role":"` + w.word + ` role"},"agent":{"harness":"claude-code"}}}`))
+	require.NoError(w.t, err)
+	_, _, err = botpg.New(w.pool, w.store).Declare(ctx, w.cluster, w.mailed.Identifier, declared)
+	require.NoError(w.t, err)
 }
 
 // asksOnAnErrand has a personal bot of Bob's ask him something on the
@@ -245,11 +267,13 @@ func sealedWorldSaying(t *testing.T, p *pgxpool.Pool, name, secret string) seale
 	require.NoError(t, err)
 
 	seats := seatpg.New(w.pool, w.store)
-	desk, err := seats.Create(ctx, w.org, w.owner, seat.Draft{Terms: seat.Terms{Name: "Desk", Instructions: "x"}})
+	desk, err := seats.Create(ctx, w.org, w.owner, seat.Draft{Terms: seat.Terms{Name: "Desk", Instructions: secret + " instructs"}})
 	require.NoError(t, err)
 	_, err = seats.Leave(ctx, w.org, desk.GRN, w.sender, secret+" left")
 	require.NoError(t, err)
-	w.mailed = declareClusterBot(t, w.registrationWorld, instancesOf(t, w.pool, connectorIn(t, w.pool, name), 1)[0], "decl-"+name)
+	w.desk, w.cluster = desk.GRN, instancesOf(t, w.pool, connectorIn(t, w.pool, name), 1)[0]
+	w.mailed = bot.BotGRN(w.org.Identifier, "decl-"+name)
+	w.saysWords()
 	_, err = w.registrationWorld.store.Send(ctx, w.mailed, w.sender, secret+" mail")
 	require.NoError(t, err)
 
@@ -359,6 +383,23 @@ func (w sealedWorld) everything(store *documentpg.Store) string {
 	keep("what it says", said, err)
 	everybody, err := orgeventpg.New(w.pool, store).MailOf(ctx, w.sender, orgevent.From{}, listfilter.Filter{Limit: 10})
 	keep("mail to everybody", everybody, err)
+	desk, err := seatpg.New(w.pool, store).Get(ctx, w.org, w.desk)
+	keep("a seat", desk, err)
+	bots, err := registrationpg.New(w.pool, store).ListAll(ctx, w.org)
+	keep("registered bots", bots, err)
+	handed := botpg.New(w.pool, store)
+	declared, err := handed.ListDeclarations(ctx, w.cluster)
+	for _, d := range declared {
+		keep("declared "+d.ID, d.Object.JSON(), nil)
+	}
+	keep("declarations", len(declared), err)
+	start := "c.0"
+	for name, after := range map[string]*string{"everything declared": nil, "every change declared": &start} {
+		page, err := handed.DeclarationPage(ctx, w.cluster, after, 100)
+		keep(name, page, err)
+	}
+	shelf, err := contactpg.New(w.pool, store).Entries(ctx, w.org, contact.Selection{Every: true})
+	keep("contacts", shelf, err)
 	raw, err := json.Marshal(out)
 	require.NoError(w.t, err)
 	return string(raw)
@@ -563,7 +604,7 @@ func TestCoworkSealing_PlaintextRowsAreSealedOnceByEveryProcessTogether(t *testi
 	left, err = w.store.Unsealed(ctx)
 	require.NoError(t, err)
 	assert.Zero(t, total(left))
-	assert.Empty(t, found(t, w.pool, secret))
+	assert.ElementsMatch(t, wordTables, found(t, w.pool, secret), "all but the words, which no pass seals yet")
 	assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM cowork_space_keys WHERE owner_grn = $1`, w.org.String()),
 		"the processes made one key")
 
@@ -610,7 +651,7 @@ func TestCoworkSealing_NoPassSealsWhatIsBeingUnsealed(t *testing.T) {
 	require.Error(t, pass)
 	assert.True(t, errorx.IsKind(pass, errorx.KindFailedPrecondition), "%v", pass)
 	require.NoError(t, w.store.Seal(ctx), "the next pass seals again")
-	assert.Empty(t, found(t, w.pool, secret))
+	assert.ElementsMatch(t, wordTables, found(t, w.pool, secret), "all but the words, which no pass seals yet")
 }
 
 // beforeStatement calls do before each statement that begins so.
@@ -962,6 +1003,10 @@ func TestCoworkCommand_ShowsRotatesRewrapsAndUnsealsAsADeploymentDoes(t *testing
 	out, err := run("status")
 	require.NoError(t, err)
 	for _, table := range plainTables() {
+		if slices.Contains(wordTables, table) {
+			assert.Regexp(t, table+`: \d+ rows in plaintext, of what bots are told, which nothing seals yet\n`, out)
+			continue
+		}
 		assert.Contains(t, out, table+": 0 rows in plaintext\n")
 	}
 	assert.Contains(t, out, w.org.String()+": version 1 seals new writes\n")

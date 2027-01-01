@@ -32,8 +32,8 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// Store keeps seats, and what waits at them sealed under the space key
-// of their organization.
+// Store keeps seats, and what their bots are told and what waits at them
+// sealed under the space key of their organization.
 type Store struct {
 	pool *pgxpool.Pool
 	q    *db.Queries
@@ -45,8 +45,7 @@ type Store struct {
 
 var _ seat.Store = (*Store)(nil)
 
-// New constructs a Postgres-backed store that seals and opens what waits
-// with keys.
+// New constructs a Postgres-backed store that seals and opens with keys.
 func New(pool *pgxpool.Pool, keys sealedtext.KeySpace) *Store {
 	return &Store{pool: pool, q: db.New(pool), keys: keys}
 }
@@ -223,7 +222,7 @@ func (s *Store) Create(ctx context.Context, org, by grn.GRN, d seat.Draft) (out 
 		if err := t.about(ctx, address, by, d.About); err != nil {
 			return err
 		}
-		out, err = get(ctx, t.q, org, address)
+		out, err = get(ctx, t.q, t.keys, org, address)
 		return err
 	})
 	return out, err
@@ -282,8 +281,13 @@ func (t step) freeAddress(ctx context.Context) (string, error) {
 // terms writes a version, whose words are the member's where byMember
 // says so and the organization's otherwise.
 func (t step) terms(ctx context.Context, address string, by grn.GRN, byMember bool, version int32, terms seat.Terms) error {
+	told, err := sealedtext.Word(ctx, t.keys, termsAt(t.org, address, version), terms.Instructions)
+	if err != nil {
+		return err
+	}
 	return pgxerr.Classify(t.q.InsertTerms(ctx, db.InsertTermsParams{
-		SeatGrn: address, Version: version, Name: terms.Name, Job: terms.Job, Instructions: terms.Instructions, WrittenBy: by.String(), ByMember: byMember,
+		SeatGrn: address, Version: version, Name: terms.Name, Job: terms.Job, WrittenBy: by.String(), ByMember: byMember,
+		Instructions: told.Plain, InstructionsSealed: told.Sealed, KeyVersion: told.Version,
 	}), "write terms", nil, nil)
 }
 
@@ -365,7 +369,7 @@ func (s *Store) Change(ctx context.Context, org, address, by grn.GRN, p seat.Pat
 				return err
 			}
 		}
-		out, err = get(ctx, t.q, org, held.Grn)
+		out, err = get(ctx, t.q, t.keys, org, held.Grn)
 		return err
 	})
 	return out, err
@@ -410,7 +414,7 @@ func (s *Store) ChangeTerms(ctx context.Context, org, address, by grn.GRN, versi
 		if err := t.move(ctx, db.MoveParams{SeatGrn: held.Grn, What: "terms_changed", Version: number(next)}, by); err != nil {
 			return err
 		}
-		out, err = get(ctx, t.q, org, held.Grn)
+		out, err = get(ctx, t.q, t.keys, org, held.Grn)
 		return err
 	})
 	return out, err

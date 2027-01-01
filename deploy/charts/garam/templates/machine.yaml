@@ -161,6 +161,8 @@ spec:
 {{- include "garam.transitEnv" (dict "transit" $transit "value" "machine.transit") }}
             - name: GARAM_TRANSIT_COWORK_KEY
               value: {{ required "machine.transit.coworkKey is required: it names the Transit key the space keys are wrapped under, the one api.transit.coworkKey names" $transit.coworkKey | quote }}
+            - name: GARAM_SEAL_WORDS
+              value: {{ .Values.api.sealWords | quote }}
 {{- with $transit.signingKey }}
             - name: GARAM_TRANSIT_SIGNING_KEY
               value: {{ . | quote }}

@@ -80,3 +80,22 @@ func TestCoworkKeys_NeedsOneRootKeyNamedWhole(t *testing.T) {
 		})
 	}
 }
+
+// TestCoworkKeys_SealWordsOnlyWhereToldTo: a release from before reads a
+// sealed word as missing, so a deployment that says nothing seals none.
+func TestCoworkKeys_SealWordsOnlyWhereToldTo(t *testing.T) {
+	kek := filepath.Join(t.TempDir(), "kek.hex")
+	require.NoError(t, os.WriteFile(kek, []byte(strings.Repeat("07", 32)), 0o600))
+	t.Setenv(string(envTransitAddr), "")
+	t.Setenv(string(envCoworkDevKeyFile), kek)
+	for value, want := range map[string]bool{"": false, "false": false, "true": true} {
+		t.Setenv(string(envSealWords), value)
+		keys, err := coworkKeys()
+		require.NoError(t, err)
+		assert.Equal(t, want, keys.SealsWords(), "GARAM_SEAL_WORDS=%q", value)
+	}
+
+	t.Setenv(string(envSealWords), "sometimes")
+	_, err := coworkKeys()
+	assert.ErrorContains(t, err, "GARAM_SEAL_WORDS")
+}

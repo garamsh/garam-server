@@ -62,6 +62,8 @@ func (k *orgKeys) Version(ctx context.Context, owner seal.Owner, version int32) 
 	return k.ring.Open(ctx, owner, version, k.wrapped[owner][version])
 }
 
+func (k *orgKeys) SealsWords() bool { return k.ring.SealsWords() }
+
 func place() sealedtext.Place {
 	return sealedtext.Place{Org: acme, ID: uuid.MustParse("c0000000-0000-4000-8000-000000000001"), Column: "letters.body", Row: "ada bob"}
 }

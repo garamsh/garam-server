@@ -38,7 +38,7 @@ type placedBot struct {
 func placedBots(t *testing.T, p *pgxpool.Pool, ids ...string) ([]placedBot, actor) {
 	t.Helper()
 	ctx := context.Background()
-	s := botpg.New(p)
+	s := botpg.New(p, keySpace(t, p))
 	a := connectedActors(t, p, 1)[0]
 	out := make([]placedBot, 0, len(ids))
 	for _, id := range ids {
@@ -57,7 +57,7 @@ func anotherProcess(t *testing.T, p *pgxpool.Pool, a actor, id string) placedBot
 	key := dpoptest.NewKey(t)
 	token, err := app.NewSecret(bot.BotTokenPrefix)
 	require.NoError(t, err)
-	_, err = botpg.New(p).RecordBotToken(context.Background(), a.g, id, app.HashSecret(a.token), app.HashSecret(token),
+	_, err = botpg.New(p, keySpace(t, p)).RecordBotToken(context.Background(), a.g, id, app.HashSecret(a.token), app.HashSecret(token),
 		key.Thumbprint(t), bot.BotTokenTTL)
 	require.NoError(t, err)
 	return placedBot{g: bot.BotGRN(a.g.Organization, id), key: key, token: token}
@@ -477,7 +477,7 @@ func TestBotMailbox_APollReleasesOnlyItsOwnBotsClaims(t *testing.T) {
 func TestBotMailbox_RefusesATokenOnceWhatItRestsOnIsWithdrawn(t *testing.T) {
 	withdrawals := map[string]func(t *testing.T, p *pgxpool.Pool, a actor){
 		"a tombstoned declaration": func(t *testing.T, p *pgxpool.Pool, a actor) {
-			_, err := botpg.New(p).Tombstone(context.Background(), a.g, "reviewer")
+			_, err := botpg.New(p, keySpace(t, p)).Tombstone(context.Background(), a.g, "reviewer")
 			require.NoError(t, err)
 		},
 		"a revoked connector key": func(t *testing.T, p *pgxpool.Pool, a actor) {
@@ -501,7 +501,7 @@ func TestBotMailbox_RefusesATokenOnceWhatItRestsOnIsWithdrawn(t *testing.T) {
 				a.g.String()).Scan(&installation))
 			g, err := grn.Parse(installation)
 			require.NoError(t, err)
-			require.NoError(t, botpg.New(p).RevokeInstallationBotTokens(ctx, g))
+			require.NoError(t, botpg.New(p, keySpace(t, p)).RevokeInstallationBotTokens(ctx, g))
 		},
 	}
 	for name, withdraw := range withdrawals {

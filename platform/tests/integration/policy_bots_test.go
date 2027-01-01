@@ -20,7 +20,7 @@ func TestPolicyOutbox_ADeclaredBotIsFedAsAMemberOfItsOrganization(t *testing.T) 
 	p := pool(t)
 	g := declarationRecords(t, p, 1)[0]
 	startFeed(t, p)
-	s := botpg.New(p)
+	s := botpg.New(p, keySpace(t, p))
 	const acme, live, gone = "grn:root/iam/org/acme", "grn:acme/iam/bot/live", "grn:acme/iam/bot/gone"
 	for _, id := range []string{"live", "gone"} {
 		_, _, err := s.Declare(ctx, g, id, object(t, id))

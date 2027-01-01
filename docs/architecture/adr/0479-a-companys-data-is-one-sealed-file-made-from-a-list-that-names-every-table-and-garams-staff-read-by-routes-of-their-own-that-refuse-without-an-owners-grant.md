@@ -7,7 +7,9 @@
 > [ADR-0385](./0385-a-cowork-file-is-sealed-in-pieces-under-a-key-of-its-own-in-an-s3-store-its-room-is-reserved-before-it-is-sent-and-the-files-in-the-database-move-one-at-a-time.md)
 > (decision 3: a piece of a file whose size is not known yet) and
 > [ADR-0467](./0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
-> (decision 1: the list of tables says what a company's data has of each)
+> (decision 1: the list of tables says what a company's data has of each);
+> [ADR-0480](./0480-an-orders-words-stay-with-its-maker-as-who-placed-it-is-erased-and-every-copy-of-a-sealed-word-is-sealed.md)
+> adds to decision 14
 > Date: 2026-12-31
 
 garam's ADR-0484 says what an owner can download of their organization,
