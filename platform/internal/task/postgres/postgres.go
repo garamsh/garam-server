@@ -441,7 +441,7 @@ func (t onTask) keep(ctx context.Context, by task.Actor, c task.Change, told []s
 		return err
 	}
 	if err := t.q.InsertMove(ctx, db.InsertMoveParams{
-		OrgGrn: t.org(), TaskID: t.id(), ID: uid(id), ByGrn: pgtype.Text{String: by.Writer(), Valid: true},
+		OrgGrn: t.org(), TaskID: t.id(), ID: uid(id), ByGrn: writerOf(by),
 		ErrandID: errandID(by), Said: held, KeyVersion: version,
 	}); err != nil {
 		return pgxerr.Classify(err, "keep a move", nil, nil)
@@ -453,6 +453,11 @@ func (t onTask) keep(ctx context.Context, by task.Actor, c task.Change, told []s
 	// decision 8).
 	asking := move.Kind == task.MovedAssign || move.Kind == task.MoveKind(rules.MoveReopen) || move.Question != ""
 	return t.changed(ctx, by, parts, asking)
+}
+
+// writerOf is who a write of by's is kept as made by, none for garam.
+func writerOf(by task.Actor) pgtype.Text {
+	return pgtype.Text{String: by.Writer(), Valid: by.Writer() != ""}
 }
 
 // errandID is the errand a write is made in, none for any other.
@@ -476,13 +481,20 @@ func (t onTask) changed(ctx context.Context, by task.Actor, parts []string, aski
 	if by.Under != nil {
 		via = "errand"
 	}
-	writer := pgtype.Text{String: by.Writer(), Valid: true}
-	askers, askedFor, err := t.askedFor(ctx, by)
-	if err != nil {
-		return err
+	writer := writerOf(by)
+	var askers, askedFor []string
+	// A row of garam's names nobody, so whoever confirmed the change of
+	// hands is not read as who gave the task.
+	if by.Passing {
+		via, writer = "garam", pgtype.Text{}
+	} else {
+		var err error
+		if askers, askedFor, err = t.askedFor(ctx, by); err != nil {
+			return err
+		}
 	}
 	asks := []string{task.PartTitle, task.PartText, task.PartDue, task.PartLinks, task.PartAnswer}
-	if asking || slices.ContainsFunc(parts, func(p string) bool { return slices.Contains(asks, p) }) {
+	if !by.Passing && (asking || slices.ContainsFunc(parts, func(p string) bool { return slices.Contains(asks, p) })) {
 		if err := botrunpg.AskOnTask(ctx, t.tx, botrunpg.Writing{
 			Org: t.org(), Task: t.key.task, Askers: askers, Starts: by.Starts,
 		}); err != nil {
@@ -864,6 +876,12 @@ func (t onTask) apply(ctx context.Context, by task.Actor, cur task.State, c task
 		Done: c.Head.Status == rules.StatusDone, Moved: true,
 	}); err != nil {
 		return pgxerr.Classify(err, what, nil, nil)
+	}
+	// A confirmation is of the task as the bot it was then given to has it.
+	if c.Head.Assignee != cur.Head.Assignee {
+		if err := t.q.Unconfirm(ctx, db.UnconfirmParams{OrgGrn: t.org(), ID: t.id()}); err != nil {
+			return pgxerr.Classify(err, what, nil, nil)
+		}
 	}
 	if why := errandEnd(cur, c); why != "" {
 		if err := t.endErrand(ctx, why); err != nil {
