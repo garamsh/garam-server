@@ -443,6 +443,17 @@ func (q *Queries) HoldConnecting(ctx context.Context) error {
 	return err
 }
 
+const holdConnects = `-- name: HoldConnects :exec
+SELECT pg_advisory_xact_lock(hashtextextended('email connects ' || $1::text, 0))
+`
+
+// HoldConnects has one organization's connectings counted one at a
+// time.
+func (q *Queries) HoldConnects(ctx context.Context, orgGrn string) error {
+	_, err := q.db.Exec(ctx, holdConnects, orgGrn)
+	return err
+}
+
 const holdMailboxes = `-- name: HoldMailboxes :exec
 SELECT pg_advisory_xact_lock(hashtextextended('email mailboxes ' || $1::text, 0))
 `
