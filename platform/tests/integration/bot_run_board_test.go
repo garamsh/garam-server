@@ -1,6 +1,7 @@
 package integration_test
 
 import (
+	"context"
 	"net/http"
 	"testing"
 	"time"
@@ -10,7 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
-	platformsdk "github.com/garamsh/garam/lib/platform-sdk-go"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	connectionpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
@@ -18,7 +18,9 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/task"
 	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
+	platformsdk "github.com/garamsh/garam/lib/platform-sdk-go"
 )
 
 // newBoardWorld is a switch world whose bot is at nothing yet.
@@ -208,6 +210,165 @@ func TestBotRunBoard_StoppedByWhoAskedOrMayConfigure(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, status, body)
 }
 
+func TestBotRunBoard_AStopFindsWhatAReadFinds(t *testing.T) {
+	w := newBoardWorld(t, "boardgone")
+	waiting, unchosen, old := w.run("given", w.bot), w.run("given", w.bot), w.run("given", w.bot)
+	for _, run := range []string{waiting, unchosen, old} {
+		w.asked(run, w.sender)
+	}
+	w.ended(waiting, "not_begun")
+	w.ended(unchosen, "not_chosen")
+	execSQL(t, w.pool, `UPDATE bot_runs SET ended_at = now() - interval '91 days', ended = 'done' WHERE id = $1`, old)
+
+	for name, run := range map[string]string{"not begun": waiting, "not chosen": unchosen, "past its time": old} {
+		for _, who := range []grn.GRN{w.sender, w.admin} {
+			status, body := w.stop(who, run)
+			assert.Equal(t, http.StatusNotFound, status, "%s: %s", name, body)
+			status, body = w.send(who, http.MethodGet, w.runsOf()+"/"+run, nil, nil)
+			assert.Equal(t, http.StatusNotFound, status, "%s: %s", name, body)
+		}
+	}
+}
+
+func TestBotRunBoard_ASuspendedMemberAndOneWhoLeftAreRefusedTheirOwnRuns(t *testing.T) {
+	for name, gone := range map[string]string{
+		"suspended": `UPDATE org_members SET suspended_at = now() WHERE org_grn = $1 AND user_grn = $2`,
+		"left":      `DELETE FROM org_members WHERE org_grn = $1 AND user_grn = $2`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newBoardWorld(t, "boardgone"+name)
+			mine := w.run("given", w.bot)
+			w.asked(mine, w.sender)
+			w.listed(w.sender, "")
+			execSQL(t, w.pool, gone, w.org.String(), w.sender.String())
+
+			for _, path := range []string{w.runsOf(), w.runsOf() + "/" + mine} {
+				status, body := w.send(w.sender, http.MethodGet, path, nil, nil)
+				assert.Equal(t, http.StatusForbidden, status, body)
+			}
+			status, body := w.stop(w.sender, mine)
+			assert.Equal(t, http.StatusForbidden, status, body)
+			assert.False(t, w.told(mine))
+		})
+	}
+}
+
+func TestBotRunBoard_WhoAskedStopsWhileThePolicyServiceDoesNotAnswer(t *testing.T) {
+	w := newBoardWorld(t, "boardsilent")
+	mine, others := w.run("given", w.bot), w.run("given", w.bot)
+	w.asked(mine, w.sender)
+	w.asked(others, w.owner)
+	w.decisions.failWith(errorx.New(errorx.KindUnavailable, "the policy service does not answer"))
+
+	status, body := w.stop(w.sender, mine)
+	assert.Equal(t, http.StatusNoContent, status, body)
+	assert.True(t, w.told(mine))
+	status, body = w.stop(w.admin, others)
+	assert.Equal(t, http.StatusServiceUnavailable, status, "another's rests on its answer: %s", body)
+	assert.False(t, w.told(others))
+}
+
+func TestBotRunBoard_ARefusalIsAskedAsNoProbe(t *testing.T) {
+	w := newBoardWorld(t, "boardrecord")
+	others := w.run("given", w.bot)
+	w.asked(others, w.owner)
+	// unprobed is the actions asked of the bot since the last look.
+	unprobed := func() []string {
+		w.decisions.mu.Lock()
+		defer w.decisions.mu.Unlock()
+		var out []string
+		for _, q := range w.decisions.unprobedOn {
+			if q[1] == w.bot.String() {
+				out = append(out, q[0])
+			}
+		}
+		w.decisions.unprobedOn = nil
+		return out
+	}
+	unprobed()
+
+	w.listed(w.sender, "")
+	assert.NotContains(t, unprobed(), org.ActionBotChat, "what is shown is no attempt")
+	status, body := w.stop(w.sender, others)
+	require.Equal(t, http.StatusForbidden, status, body)
+	assert.Contains(t, unprobed(), org.ActionBotConfigure)
+	w.decisions.forbid(w.sender, org.ActionBotChat)
+	status, body = w.send(w.sender, http.MethodGet, w.runsOf(), nil, nil)
+	require.Equal(t, http.StatusForbidden, status, body)
+	assert.Contains(t, unprobed(), org.ActionBotChat)
+}
+
+func TestBotRunBoard_ARunOfAnotherOrganizationIsNotFound(t *testing.T) {
+	w := newBoardWorld(t, "boardabroad")
+	other := orgRootGRN("boardelsewhere")
+	require.NoError(t, orgsOn(w.pool).CreateOrg(t.Context(), org.NewOrganization(other, "boardelsewhere")))
+	run := uuid.NewString()
+	execSQL(t, w.pool, `INSERT INTO bot_runs (id, org_grn, bot_grn, kind) VALUES ($1, $2, $3, 'given')`,
+		run, other.String(), grn.New(other.Identifier, "bot", w.bot.Identifier).String())
+	w.asked(run, w.sender)
+
+	status, body := w.send(w.sender, http.MethodGet, w.runsOf()+"/"+run, nil, nil)
+	assert.Equal(t, http.StatusNotFound, status, body)
+	status, body = w.stop(w.sender, run)
+	assert.Equal(t, http.StatusNotFound, status, body)
+	assert.False(t, w.told(run))
+}
+
+func TestBotRunBoard_ARunOfTheOwnerIsToOthersThatItRunsAlone(t *testing.T) {
+	w := newBoardWorld(t, "boardowner")
+	run := w.run("owner", w.bot)
+	w.asked(run, w.owner)
+
+	got, _ := w.listed(w.admin, "")
+	require.Contains(t, got, run)
+	assert.Nil(t, got[run].Askers)
+	assert.Nil(t, got[run].Outside)
+
+	w.ended(run, "done")
+	got, _ = w.listed(w.admin, "")
+	assert.Empty(t, got)
+	status, body := w.send(w.admin, http.MethodGet, w.runsOf()+"/"+run, nil, nil)
+	assert.Equal(t, http.StatusNotFound, status, body)
+}
+
+// The turn's completion holds the turn and the run: a stop pressed
+// meanwhile waits, and leaves what ended as it ended.
+func TestBotRunBoard_AStopThatMeetsTheTurnEndingChangesNothing(t *testing.T) {
+	w := newBoardWorld(t, "boardrace")
+	run := w.run("given", w.bot)
+	w.asked(run, w.sender)
+	w.turnOf(run)
+
+	ending, err := w.pool.Begin(t.Context())
+	require.NoError(t, err)
+	defer func() { _ = ending.Rollback(context.Background()) }()
+	_, err = ending.Exec(t.Context(),
+		`UPDATE bot_chat_turns SET completed_at = now() WHERE id = (SELECT turn_id FROM bot_runs WHERE id = $1)`, run)
+	require.NoError(t, err)
+	_, err = ending.Exec(t.Context(), `UPDATE bot_runs SET ended_at = now(), ended = 'done' WHERE id = $1`, run)
+	require.NoError(t, err)
+
+	answered := make(chan int, 1)
+	go func() {
+		status, _ := w.stop(w.sender, run)
+		answered <- status
+	}()
+	require.Eventually(t, func() bool {
+		var waits bool
+		err := w.pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+			WHERE wait_event_type = 'Lock' AND query LIKE '%UPDATE bot_chat_turns SET stopped_at%')`).Scan(&waits)
+		return err == nil && waits
+	}, 10*time.Second, 10*time.Millisecond, "the stop did not meet the ending")
+	require.NoError(t, ending.Commit(t.Context()))
+
+	assert.Equal(t, http.StatusNoContent, <-answered)
+	assert.False(t, w.told(run))
+	var stopped bool
+	require.NoError(t, w.pool.QueryRow(t.Context(), `SELECT t.stopped_at IS NOT NULL
+		FROM bot_chat_turns t JOIN bot_runs r ON r.turn_id = t.id WHERE r.id = $1`, run).Scan(&stopped))
+	assert.False(t, stopped)
+}
+
 func TestBotRunBoard_TheTaskOfARunIsToldToWhoMayReadIt(t *testing.T) {
 	w := newBoardWorld(t, "boardtask")
 	made, err := taskpg.New(keySpace(t, w.pool).Scoped(seal.Tasks)).Make(t.Context(), w.org,
@@ -264,6 +425,9 @@ func TestBotRunBoard_TakesNoBotsToken(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusUnauthorized, stopped.StatusCode(), string(stopped.Body))
 	assert.False(t, w.told(run))
+	one, err := client.GetBotRunWithResponse(t.Context(), slug, w.bot.Identifier, uuid.MustParse(run))
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusUnauthorized, one.StatusCode(), string(one.Body))
 
 	w.listed(w.admin, "")
 }

@@ -23,13 +23,6 @@ func (s *Store) Shown(ctx context.Context, q botrun.ShownQuery) ([]botrun.Shown,
 		State: pgtype.Text{String: q.State, Valid: q.State != ""},
 		Most:  int32(q.Most),
 	}
-	if q.ID != "" {
-		id, ok := parse(q.ID)
-		if !ok {
-			return nil, nil
-		}
-		arg.ID = id
-	}
 	if !q.BeforeAt.IsZero() {
 		before, err := uuid.Parse(q.BeforeID)
 		if err != nil {
@@ -44,19 +37,39 @@ func (s *Store) Shown(ctx context.Context, q botrun.ShownQuery) ([]botrun.Shown,
 	}
 	out := make([]botrun.Shown, len(rows))
 	for i, row := range rows {
-		state := botrun.Running
-		if row.Ended.Valid {
-			state = row.Ended.String
-		}
-		out[i] = botrun.Shown{
-			ID: row.ID.String(), Kind: botrun.Kind(row.Kind), State: state, Outside: row.Outside,
-			BegunAt: row.BegunAt.Time, EndedAt: row.EndedAt.Time, Askers: row.Askers, Asked: row.Asked,
-		}
-		if row.TaskID.Valid {
-			out[i].Task = uuid.UUID(row.TaskID.Bytes).String()
-		}
+		out[i] = shown(db.ShownRunRow(row))
 	}
 	return out, nil
+}
+
+// One implements botrun.Board.
+func (s *Store) One(ctx context.Context, org, bot grn.GRN, id string, v botrun.Viewer) (botrun.Shown, error) {
+	run, ok := parse(id)
+	if !ok {
+		return botrun.Shown{}, botrun.ErrNotFound
+	}
+	row, err := s.q.ShownRun(ctx, db.ShownRunParams{
+		ID: run, OrgGrn: org.String(), BotGrn: bot.String(), WhoGrn: v.Who.String(),
+		Configures: v.Configures, Kept: interval(botrun.Kept),
+	})
+	if err != nil {
+		return botrun.Shown{}, pgxerr.Classify(err, "read a bot run", botrun.ErrNotFound, nil)
+	}
+	return shown(row), nil
+}
+
+func shown(row db.ShownRunRow) botrun.Shown {
+	out := botrun.Shown{
+		ID: row.ID.String(), Kind: botrun.Kind(row.Kind), State: botrun.Running, Outside: row.Outside,
+		BegunAt: row.BegunAt.Time, EndedAt: row.EndedAt.Time, Askers: row.Askers, Asked: row.Asked,
+	}
+	if row.Ended.Valid {
+		out.State = row.Ended.String
+	}
+	if row.TaskID.Valid {
+		out.Task = uuid.UUID(row.TaskID.Bytes).String()
+	}
+	return out
 }
 
 // ForStop implements botrun.Board.
@@ -65,7 +78,9 @@ func (s *Store) ForStop(ctx context.Context, org, bot grn.GRN, id string, who gr
 	if !ok {
 		return botrun.ToStop{}, botrun.ErrNotFound
 	}
-	row, err := s.q.RunToStop(ctx, db.RunToStopParams{ID: run, OrgGrn: org.String(), BotGrn: bot.String(), WhoGrn: who.String()})
+	row, err := s.q.RunToStop(ctx, db.RunToStopParams{
+		ID: run, OrgGrn: org.String(), BotGrn: bot.String(), WhoGrn: who.String(), Kept: interval(botrun.Kept),
+	})
 	if err != nil {
 		return botrun.ToStop{}, pgxerr.Classify(err, "read a bot run", botrun.ErrNotFound, nil)
 	}

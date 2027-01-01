@@ -199,17 +199,30 @@ WHERE r.org_grn = @org_grn AND r.bot_grn = @bot_grn
         OR @configures::boolean AND r.kind IN ('given', 'automation', 'wait')
         OR EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = @who_grn))
     AND (sqlc.narg('state')::text IS NULL OR coalesce(r.ended, 'running') = sqlc.narg('state')::text)
-    AND (sqlc.narg('id')::uuid IS NULL OR r.id = sqlc.narg('id')::uuid)
     AND (sqlc.narg('before_at')::timestamptz IS NULL
         OR (r.begun_at, r.id) < (sqlc.narg('before_at')::timestamptz, sqlc.narg('before_id')::uuid))
 ORDER BY r.begun_at DESC, r.id DESC
 LIMIT @most;
 
+-- name: ShownRun :one
+-- One run as ShownRuns would list it, found by its ID.
+SELECT r.id, r.kind, r.outside, r.begun_at, r.ended_at, r.ended, r.task_id,
+    ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = r.id ORDER BY a.who_grn)::text[] AS askers,
+    EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = @who_grn) AS asked
+FROM bot_runs r
+WHERE r.id = @id AND r.org_grn = @org_grn AND r.bot_grn = @bot_grn
+    AND (r.ended_at IS NULL OR r.ended_at > now() - @kept::interval AND r.ended NOT IN ('not_begun', 'not_chosen'))
+    AND (r.ended_at IS NULL
+        OR @configures::boolean AND r.kind IN ('given', 'automation', 'wait')
+        OR EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = @who_grn));
+
 -- name: RunToStop :one
+-- A run ShownRuns leaves out for how or when it ended is none.
 SELECT r.kind, (r.ended_at IS NOT NULL)::boolean AS over,
     EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = @who_grn) AS asked
 FROM bot_runs r
-WHERE r.id = @id AND r.org_grn = @org_grn AND r.bot_grn = @bot_grn;
+WHERE r.id = @id AND r.org_grn = @org_grn AND r.bot_grn = @bot_grn
+    AND (r.ended_at IS NULL OR r.ended_at > now() - @kept::interval AND r.ended NOT IN ('not_begun', 'not_chosen'));
 
 -- name: StopTurnOfRun :exec
 -- Writes the stop on the turn of the run, which is where the process

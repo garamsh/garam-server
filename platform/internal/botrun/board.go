@@ -58,8 +58,6 @@ type ShownQuery struct {
 	Viewer   Viewer
 	// State is the only state listed, empty for all.
 	State string
-	// ID is the only run listed, empty for all.
-	ID string
 	// BeforeAt and BeforeID are the last run of the page before, zero
 	// at the start.
 	BeforeAt time.Time
@@ -82,7 +80,11 @@ type Board interface {
 	// not ended to all, an ended one to who it is whole to, and none
 	// that did not begin.
 	Shown(ctx context.Context, q ShownQuery) ([]Shown, error)
-	// ForStop answers ErrNotFound for an id that is no run of the bot.
+	// One answers the run id as Shown would list it to v, and
+	// ErrNotFound for any other.
+	One(ctx context.Context, org, bot grn.GRN, id string, v Viewer) (Shown, error)
+	// ForStop answers ErrNotFound for an id that is no run of the bot,
+	// or one not listed to anybody for how or when it ended.
 	ForStop(ctx context.Context, org, bot grn.GRN, id string, who grn.GRN) (ToStop, error)
 	// Stop tells the run to stop. One that ended is left as it is.
 	Stop(ctx context.Context, id string) error

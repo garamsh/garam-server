@@ -14,10 +14,8 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-var (
-	errStopOthers   = errorx.New(errorx.KindPermissionDenied,
-		"a run is stopped by who asked for it or who may configure the bot")
-)
+var errStopOthers = errorx.New(errorx.KindPermissionDenied,
+	"a run is stopped by who asked for it or who may configure the bot")
 
 // runPage is the most runs a page holds.
 const runPage = 100
@@ -41,25 +39,49 @@ func (s *Server) runsAskedBy(r *http.Request, orgSlug apigen.Org, botSlug apigen
 	if out.c, err = s.callerIn(r, orgGRN(orgSlug), u); err != nil {
 		return runsAsked{}, err
 	}
+	// A suspended member is answered as one who left, their own runs
+	// among what they are refused.
+	member, err := s.orgs.GetMember(r.Context(), out.c.org, u.GRN)
+	if err != nil {
+		return runsAsked{}, err
+	}
+	if member.SuspendedAt != nil {
+		return runsAsked{}, errorx.New(errorx.KindPermissionDenied, "not a member of this org")
+	}
 	if s.runs == nil {
 		return runsAsked{}, errNoBotRuns
 	}
-	// What the caller may do decides what they are answered, and is no
-	// refusal of theirs to record.
-	probe := r.WithContext(policydecision.AsProbe(r.Context()))
-	if out.chats, err = s.allows(probe, out.c, out.bot, org.ActionBotChat); err != nil {
-		return runsAsked{}, err
-	}
-	out.viewer.Configures, err = s.allows(probe, out.c, out.bot, org.ActionBotConfigure)
-	return out, err
+	return out, nil
 }
 
-// readsRuns refuses who may neither chat with the bot nor configure it.
-func (s *Server) readsRuns(r *http.Request, a runsAsked) error {
-	if a.chats || a.viewer.Configures {
-		return nil
+// rightsOf asks what the caller may do with the bot. That decides what
+// they are answered, and is no refusal of theirs to record.
+func (s *Server) rightsOf(r *http.Request, a *runsAsked) error {
+	probe := r.WithContext(policydecision.AsProbe(r.Context()))
+	var err error
+	if a.chats, err = s.allows(probe, a.c, a.bot, org.ActionBotChat); err != nil {
+		return err
 	}
-	return s.denial(r, a.c, a.c.org, a.bot, org.ActionBotChat)
+	a.viewer.Configures, err = s.allows(probe, a.c, a.bot, org.ActionBotConfigure)
+	return err
+}
+
+// readsRuns is runsAskedBy for a read, which is refused to who may
+// neither chat with the bot nor configure it.
+func (s *Server) readsRuns(r *http.Request, orgSlug apigen.Org, botSlug apigen.BotSlug) (runsAsked, error) {
+	a, err := s.runsAskedBy(r, orgSlug, botSlug)
+	if err == nil {
+		err = s.rightsOf(r, &a)
+	}
+	if err != nil || a.chats || a.viewer.Configures {
+		return a, err
+	}
+	// Asked again as no probe, so that the refusal is recorded.
+	d, err := s.asks(r, a.c, a.bot, org.ActionBotChat)
+	if err == nil && !d.Allowed {
+		err = s.denial(r, a.c, a.c.org, a.bot, org.ActionBotChat)
+	}
+	return a, err
 }
 
 // ListBotRuns answers the bot's runs of the last 90 days, the latest
@@ -67,10 +89,7 @@ func (s *Server) readsRuns(r *http.Request, a runsAsked) error {
 func (s *Server) ListBotRuns(
 	w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, botSlug apigen.BotSlug, params apigen.ListBotRunsParams,
 ) {
-	a, err := s.runsAskedBy(r, orgSlug, botSlug)
-	if err == nil {
-		err = s.readsRuns(r, a)
-	}
+	a, err := s.readsRuns(r, orgSlug, botSlug)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -115,25 +134,17 @@ func (s *Server) ListBotRuns(
 func (s *Server) GetBotRun(
 	w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, botSlug apigen.BotSlug, id apigen.BotRunID,
 ) {
-	a, err := s.runsAskedBy(r, orgSlug, botSlug)
-	if err == nil {
-		err = s.readsRuns(r, a)
-	}
+	a, err := s.readsRuns(r, orgSlug, botSlug)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	found, err := s.runs.Shown(r.Context(), botrun.ShownQuery{
-		Org: a.c.org, Bot: a.bot, Viewer: a.viewer, ID: id.String(), Most: 1,
-	})
-	if err == nil && len(found) == 0 {
-		err = botrun.ErrNotFound
-	}
+	found, err := s.runs.One(r.Context(), a.c.org, a.bot, id.String(), a.viewer)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	runs, err := s.runsAsAPI(r, a, found)
+	runs, err := s.runsAsAPI(r, a, []botrun.Shown{found})
 	if err != nil {
 		writeError(w, err)
 		return
@@ -143,8 +154,9 @@ func (s *Server) GetBotRun(
 }
 
 // StopBotRun tells one run to stop. Is who asked for it, or requires
-// iam:bot.configure on the bot: iam:bot.chat is not asked, so that one
-// who lost it stops what they asked for.
+// iam:bot.configure on the bot. Who asked is asked nothing of the
+// policy service: one who lost iam:bot.chat stops what they asked for,
+// and so they do while that service does not answer.
 func (s *Server) StopBotRun(
 	w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, botSlug apigen.BotSlug, id apigen.BotRunID,
 ) {
@@ -155,13 +167,7 @@ func (s *Server) StopBotRun(
 	}
 	run, err := s.runs.ForStop(r.Context(), a.c.org, a.bot, id.String(), a.viewer.Who)
 	if err == nil && !run.Asked {
-		listed := a.viewer.Whole(botrun.Shown{Kind: run.Kind}) || !run.Over && (a.chats || a.viewer.Configures)
-		switch {
-		case !listed:
-			err = botrun.ErrNotFound
-		case !a.viewer.Configures:
-			err = errStopOthers
-		}
+		err = s.stopsOthers(r, &a, run)
 	}
 	if err == nil && !run.Over {
 		err = s.runs.Stop(r.Context(), id.String())
@@ -171,6 +177,28 @@ func (s *Server) StopBotRun(
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// stopsOthers judges a stop of a run the caller did not ask for: not
+// found where they are not listed it, refused where they may not
+// configure the bot.
+func (s *Server) stopsOthers(r *http.Request, a *runsAsked, run botrun.ToStop) error {
+	if err := s.rightsOf(r, a); err != nil {
+		return err
+	}
+	listed := a.viewer.Whole(botrun.Shown{Kind: run.Kind}) || !run.Over && (a.chats || a.viewer.Configures)
+	switch {
+	case !listed:
+		return botrun.ErrNotFound
+	case a.viewer.Configures:
+		return nil
+	}
+	// Asked again as no probe, so that the refusal is recorded.
+	d, err := s.asks(r, a.c, a.bot, org.ActionBotConfigure)
+	if err == nil && !d.Allowed {
+		err = errStopOthers
+	}
+	return err
 }
 
 // runsAsAPI answers the runs as a is told them.

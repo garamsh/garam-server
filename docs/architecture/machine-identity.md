@@ -658,7 +658,9 @@ them.
   where they may read it. Anybody else who may chat with the bot or
   configure it is told that it runs and no more. `botrun.Board` keeps
   the rule, which `listBotRuns` asks in its query so that a page is
-  full. A stop is written on the turn and then the run.
+  full. A stop is written on the turn and then the run, and who asked
+  stops it with the policy service asked nothing. A suspended member is
+  refused as one who left.
 - **A connector asks whether a run stands** (`getBotRunState`), of the
   bots placed on its own instance. One told to stop does not.
 - **`serve machine` ends every 30 seconds** what is not renewed, whose

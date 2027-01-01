@@ -40,7 +40,13 @@ type heldRuns struct {
 }
 
 // The board of runs is the integration suite's to hold.
-func (h *heldRuns) Shown(context.Context, botrun.ShownQuery) ([]botrun.Shown, error) { return nil, h.fault }
+func (h *heldRuns) Shown(context.Context, botrun.ShownQuery) ([]botrun.Shown, error) {
+	return nil, h.fault
+}
+
+func (h *heldRuns) One(context.Context, grn.GRN, grn.GRN, string, botrun.Viewer) (botrun.Shown, error) {
+	return botrun.Shown{}, botrun.ErrNotFound
+}
 
 func (h *heldRuns) ForStop(context.Context, grn.GRN, grn.GRN, string, grn.GRN) (botrun.ToStop, error) {
 	return botrun.ToStop{}, h.fault

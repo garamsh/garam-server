@@ -629,6 +629,7 @@ SELECT r.kind, (r.ended_at IS NOT NULL)::boolean AS over,
     EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = $1) AS asked
 FROM bot_runs r
 WHERE r.id = $2 AND r.org_grn = $3 AND r.bot_grn = $4
+    AND (r.ended_at IS NULL OR r.ended_at > now() - $5::interval AND r.ended NOT IN ('not_begun', 'not_chosen'))
 `
 
 type RunToStopParams struct {
@@ -636,6 +637,7 @@ type RunToStopParams struct {
 	ID     pgtype.UUID
 	OrgGrn string
 	BotGrn string
+	Kept   pgtype.Interval
 }
 
 type RunToStopRow struct {
@@ -644,12 +646,14 @@ type RunToStopRow struct {
 	Asked bool
 }
 
+// A run ShownRuns leaves out for how or when it ended is none.
 func (q *Queries) RunToStop(ctx context.Context, arg RunToStopParams) (RunToStopRow, error) {
 	row := q.db.QueryRow(ctx, runToStop,
 		arg.WhoGrn,
 		arg.ID,
 		arg.OrgGrn,
 		arg.BotGrn,
+		arg.Kept,
 	)
 	var i RunToStopRow
 	err := row.Scan(&i.Kind, &i.Over, &i.Asked)
@@ -697,6 +701,64 @@ func (q *Queries) RunsOnTask(ctx context.Context, arg RunsOnTaskParams) ([]RunsO
 	return items, nil
 }
 
+const shownRun = `-- name: ShownRun :one
+SELECT r.id, r.kind, r.outside, r.begun_at, r.ended_at, r.ended, r.task_id,
+    ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = r.id ORDER BY a.who_grn)::text[] AS askers,
+    EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = $1) AS asked
+FROM bot_runs r
+WHERE r.id = $2 AND r.org_grn = $3 AND r.bot_grn = $4
+    AND (r.ended_at IS NULL OR r.ended_at > now() - $5::interval AND r.ended NOT IN ('not_begun', 'not_chosen'))
+    AND (r.ended_at IS NULL
+        OR $6::boolean AND r.kind IN ('given', 'automation', 'wait')
+        OR EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = $1))
+`
+
+type ShownRunParams struct {
+	WhoGrn     string
+	ID         pgtype.UUID
+	OrgGrn     string
+	BotGrn     string
+	Kept       pgtype.Interval
+	Configures bool
+}
+
+type ShownRunRow struct {
+	ID      pgtype.UUID
+	Kind    string
+	Outside bool
+	BegunAt pgtype.Timestamptz
+	EndedAt pgtype.Timestamptz
+	Ended   pgtype.Text
+	TaskID  pgtype.UUID
+	Askers  []string
+	Asked   bool
+}
+
+// One run as ShownRuns would list it, found by its ID.
+func (q *Queries) ShownRun(ctx context.Context, arg ShownRunParams) (ShownRunRow, error) {
+	row := q.db.QueryRow(ctx, shownRun,
+		arg.WhoGrn,
+		arg.ID,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.Kept,
+		arg.Configures,
+	)
+	var i ShownRunRow
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.Outside,
+		&i.BegunAt,
+		&i.EndedAt,
+		&i.Ended,
+		&i.TaskID,
+		&i.Askers,
+		&i.Asked,
+	)
+	return i, err
+}
+
 const shownRuns = `-- name: ShownRuns :many
 SELECT r.id, r.kind, r.outside, r.begun_at, r.ended_at, r.ended, r.task_id,
     ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = r.id ORDER BY a.who_grn)::text[] AS askers,
@@ -708,11 +770,10 @@ WHERE r.org_grn = $2 AND r.bot_grn = $3
         OR $5::boolean AND r.kind IN ('given', 'automation', 'wait')
         OR EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = $1))
     AND ($6::text IS NULL OR coalesce(r.ended, 'running') = $6::text)
-    AND ($7::uuid IS NULL OR r.id = $7::uuid)
-    AND ($8::timestamptz IS NULL
-        OR (r.begun_at, r.id) < ($8::timestamptz, $9::uuid))
+    AND ($7::timestamptz IS NULL
+        OR (r.begun_at, r.id) < ($7::timestamptz, $8::uuid))
 ORDER BY r.begun_at DESC, r.id DESC
-LIMIT $10
+LIMIT $9
 `
 
 type ShownRunsParams struct {
@@ -722,7 +783,6 @@ type ShownRunsParams struct {
 	Kept       pgtype.Interval
 	Configures bool
 	State      pgtype.Text
-	ID         pgtype.UUID
 	BeforeAt   pgtype.Timestamptz
 	BeforeID   pgtype.UUID
 	Most       int32
@@ -751,7 +811,6 @@ func (q *Queries) ShownRuns(ctx context.Context, arg ShownRunsParams) ([]ShownRu
 		arg.Kept,
 		arg.Configures,
 		arg.State,
-		arg.ID,
 		arg.BeforeAt,
 		arg.BeforeID,
 		arg.Most,
