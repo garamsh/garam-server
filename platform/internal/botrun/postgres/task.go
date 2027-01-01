@@ -1,0 +1,90 @@
+package postgres
+
+import (
+	"context"
+	"slices"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/garamsh/garam-server/platform/internal/botrun"
+	"github.com/garamsh/garam-server/platform/internal/botrun/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+)
+
+// AskedIn answers, in tx, who asked in the run id, which is nobody for
+// an ID that names none.
+func AskedIn(ctx context.Context, tx pgx.Tx, id string) ([]string, error) {
+	run, ok := parse(id)
+	if !ok {
+		return nil, nil
+	}
+	who, err := db.New(tx).RunAskers(ctx, run)
+	return who, pgxerr.Classify(err, "read who asked in a bot run", nil, nil)
+}
+
+// Writing is a write that words a task or gives it, as the runs on the
+// task take it.
+type Writing struct {
+	Org  string
+	Task uuid.UUID
+	// Askers are everybody the write was made for, empty where that is
+	// not known.
+	Askers []string
+	// Starts reports whether each of who may start bot. Nil lets nobody.
+	Starts func(ctx context.Context, bot string, who []string) (bool, error)
+}
+
+// AskOnTask adds, in tx, the askers of w to every run in hand on its
+// task (garam ADR-0481 decision 8). A run is told to stop where that
+// makes more than [botrun.MaxAskers] or one of them may not start its
+// bot, and is over at once where who wrote is not known.
+//
+// The caller holds the task's row for update, so that two writes of one
+// task do not count a run's askers at once.
+func AskOnTask(ctx context.Context, tx pgx.Tx, w Writing) error {
+	q := db.New(tx)
+	runs, err := q.RunsOnTask(ctx, db.RunsOnTaskParams{OrgGrn: w.Org, TaskID: pgtype.UUID{Bytes: w.Task, Valid: true}})
+	if err != nil {
+		return pgxerr.Classify(err, "read the runs on a task", nil, nil)
+	}
+	for _, run := range runs {
+		if len(w.Askers) == 0 {
+			if err := q.StopRun(ctx, db.StopRunParams{ID: run.ID, Since: interval(botrun.StopGrace)}); err != nil {
+				return pgxerr.Classify(err, "end a bot run", nil, nil)
+			}
+			continue
+		}
+		had, err := q.RunAskers(ctx, run.ID)
+		if err != nil {
+			return pgxerr.Classify(err, "read who asked in a bot run", nil, nil)
+		}
+		// The run's own bot is asked about every request of the run.
+		added := slices.DeleteFunc(slices.Clone(w.Askers), func(who string) bool {
+			return who == run.BotGrn || slices.Contains(had, who)
+		})
+		if len(added) == 0 {
+			continue
+		}
+		may := len(had)+len(added) <= botrun.MaxAskers && w.Starts != nil
+		if may {
+			if may, err = w.Starts(ctx, run.BotGrn, added); err != nil {
+				return err
+			}
+		}
+		// They are added to a run that is stopped too: it stands a while,
+		// and each is asked about what it does meanwhile.
+		for _, who := range added {
+			if err := q.AddAsker(ctx, db.AddAskerParams{RunID: run.ID, WhoGrn: who}); err != nil {
+				return pgxerr.Classify(err, "keep who asked for a run", nil, nil)
+			}
+		}
+		if !may {
+			if err := q.StopRun(ctx, db.StopRunParams{ID: run.ID, Since: interval(0)}); err != nil {
+				return pgxerr.Classify(err, "stop a bot run", nil, nil)
+			}
+		}
+	}
+	return nil
+}

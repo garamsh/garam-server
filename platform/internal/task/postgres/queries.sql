@@ -48,8 +48,8 @@ SELECT coalesce(by_grn, '')::text FROM task_changes
 WHERE org_grn = @org_grn AND task_id = @task_id AND version = 1 AND via = 'person';
 
 -- name: InsertChange :exec
-INSERT INTO task_changes (org_grn, task_id, version, by_grn, via, parts)
-SELECT t.org_grn, t.id, t.version, @by_grn, @via, @parts::text[] FROM tasks t WHERE t.org_grn = @org_grn AND t.id = @id;
+INSERT INTO task_changes (org_grn, task_id, version, by_grn, via, parts, asked_for)
+SELECT t.org_grn, t.id, t.version, @by_grn, @via, @parts::text[], sqlc.narg('asked_for')::text[] FROM tasks t WHERE t.org_grn = @org_grn AND t.id = @id;
 
 -- name: Party :one
 -- Who the principal is in the organization, active alone.
@@ -145,6 +145,7 @@ UPDATE task_changes c SET version = t.version, at = now(),
 FROM tasks t
 WHERE t.org_grn = @org_grn AND t.id = @id AND c.org_grn = t.org_grn AND c.task_id = t.id
   AND c.version = t.version - 1 AND c.by_grn = @by_grn AND c.via = @via
+  AND c.asked_for IS NOT DISTINCT FROM sqlc.narg('asked_for')::text[]
   AND c.parts <@ ARRAY['title', 'text', 'due', 'links']::text[];
 
 -- name: InsertLink :exec
@@ -420,3 +421,14 @@ WHERE t.org_grn = @org_grn
         ELSE t.done_at >= sqlc.narg('done_since')::timestamptz END
     AND t.id IN (SELECT p.task_id FROM task_people p
         WHERE p.org_grn = @org_grn AND p.who_grn = ANY(@bots::text[]) AND p.party);
+
+-- name: ConfirmTask :exec
+UPDATE tasks SET confirmed_by = @by_grn::text, confirmed_version = version
+WHERE org_grn = @org_grn AND id = @id;
+
+-- name: TaskConfirmed :one
+-- Whether the person confirmed that version before.
+SELECT EXISTS (
+    SELECT 1 FROM tasks
+    WHERE org_grn = @org_grn AND id = @id AND confirmed_by = @by_grn::text AND confirmed_version = @version::bigint
+)::boolean;

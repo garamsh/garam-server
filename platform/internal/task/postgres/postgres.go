@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
@@ -51,6 +52,7 @@ func uid(id uuid.UUID) pgtype.UUID { return pgtype.UUID{Bytes: id, Valid: true} 
 // onTask is one transaction on one task.
 type onTask struct {
 	q   *db.Queries
+	tx  pgx.Tx
 	key taskKey
 }
 
@@ -59,7 +61,7 @@ func (t onTask) id() pgtype.UUID { return uid(t.key.task) }
 
 func (s *Store) within(ctx context.Context, org grn.GRN, id uuid.UUID, what string, fn func(onTask) error) error {
 	return s.keys.WithPages(ctx, what, func(tx pgx.Tx, keys seal.PageKeys) error {
-		return fn(onTask{q: db.New(tx), key: taskKey{keys: keys, owner: seal.Owner{GRN: org.String()}, org: org, task: id}})
+		return fn(onTask{q: db.New(tx), tx: tx, key: taskKey{keys: keys, owner: seal.Owner{GRN: org.String()}, org: org, task: id}})
 	})
 }
 
@@ -415,28 +417,65 @@ func (t onTask) keep(ctx context.Context, by task.Actor, c task.Change, told []s
 	if err := t.tell(ctx, "move", id, told); err != nil {
 		return err
 	}
-	return t.changed(ctx, by, parts)
+	return t.changed(ctx, by, parts, move.Kind == task.MovedAssign)
 }
 
-// changed keeps who wrote which parts to make the task's version.
-func (t onTask) changed(ctx context.Context, by task.Actor, parts []string) error {
+// changed keeps who wrote which parts to make the task's version, and
+// for whom, and has the runs on the task take in those whose words or
+// giving it is. gives is that the write gives the task to somebody.
+func (t onTask) changed(ctx context.Context, by task.Actor, parts []string, gives bool) error {
 	via := "person"
 	if by.Bot {
 		via = "bot"
 	}
 	writer := pgtype.Text{String: by.ID, Valid: true}
+	askers, askedFor, err := t.askedFor(ctx, by)
+	if err != nil {
+		return err
+	}
+	asks := []string{task.PartTitle, task.PartText, task.PartDue, task.PartLinks, task.PartAnswer}
+	if gives || slices.ContainsFunc(parts, func(p string) bool { return slices.Contains(asks, p) }) {
+		if err := botrunpg.AskOnTask(ctx, t.tx, botrunpg.Writing{
+			Org: t.org(), Task: t.key.task, Askers: askers, Starts: by.Starts,
+		}); err != nil {
+			return err
+		}
+	}
 	words := []string{task.PartTitle, task.PartText, task.PartDue, task.PartLinks}
 	if !slices.ContainsFunc(parts, func(p string) bool { return !slices.Contains(words, p) }) {
 		merged, err := t.q.MergeChange(ctx, db.MergeChangeParams{
-			OrgGrn: t.org(), ID: t.id(), ByGrn: writer, Via: via, Parts: parts,
+			OrgGrn: t.org(), ID: t.id(), ByGrn: writer, Via: via, Parts: parts, AskedFor: askedFor,
 		})
 		if err != nil || merged > 0 {
 			return pgxerr.Classify(err, "keep who changed a task", nil, nil)
 		}
 	}
 	return pgxerr.Classify(t.q.InsertChange(ctx, db.InsertChangeParams{
-		OrgGrn: t.org(), ID: t.id(), ByGrn: writer, Via: via, Parts: parts,
+		OrgGrn: t.org(), ID: t.id(), ByGrn: writer, Via: via, Parts: parts, AskedFor: askedFor,
 	}), "keep who changed a task", nil, nil)
+}
+
+// askedFor is everybody a write of by is made for (garam ADR-0481
+// decision 8), and what its change row keeps of them: a person's own
+// write is for them, which the row's writer says, and a bot's is for
+// itself, its owner and who asked in its run. Both are nil where that is
+// not known: a bot that names no run, or one nobody is known to have
+// asked in.
+func (t onTask) askedFor(ctx context.Context, by task.Actor) (askers, kept []string, err error) {
+	if !by.Bot {
+		return []string{by.ID}, nil, nil
+	}
+	asked, err := botrunpg.AskedIn(ctx, t.tx, by.Run)
+	if err != nil || len(asked) == 0 {
+		return nil, nil, err
+	}
+	askers = append(asked, by.ID)
+	if by.Owner != "" {
+		askers = append(askers, by.Owner)
+	}
+	slices.Sort(askers)
+	askers = slices.Compact(askers)
+	return askers, askers, nil
 }
 
 // tell writes a row of the Inbox of each of whom for the move or the
@@ -899,7 +938,7 @@ func (s *Store) edit(ctx context.Context, org grn.GRN, by task.Actor, id, what s
 		if err != nil {
 			return err
 		}
-		if err := t.changed(ctx, by, parts); err != nil {
+		if err := t.changed(ctx, by, parts, false); err != nil {
 			return err
 		}
 		out, err = t.load(ctx, true, "")

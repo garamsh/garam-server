@@ -27,6 +27,14 @@ type Repository interface {
 	// Read answers the task as viewer reads it.
 	Read(ctx context.Context, org grn.GRN, viewer, id string) (State, error)
 	Move(ctx context.Context, org grn.GRN, by Actor, id string, step Step) (State, error)
+	// Confirm keeps that by confirmed the task at version, who is then
+	// who asked for it (garam ADR-0481 decision 8). It takes a party of
+	// the task and the version the task has, and answers the task as it is
+	// to who confirmed that version before. Where a bot has the task, may
+	// says whether by may chat with it, and one who may not is
+	// [ErrNoAsker].
+	Confirm(ctx context.Context, org grn.GRN, by Actor, id string, version int64,
+		may func(ctx context.Context, bot string) (bool, error)) (State, error)
 	Answer(ctx context.Context, org grn.GRN, by Actor, id, question string, button *int, words string) (State, error)
 	Withdraw(ctx context.Context, org grn.GRN, by Actor, id, question string) (State, error)
 	// Moves answers at most max moves of the task, the latest first, from

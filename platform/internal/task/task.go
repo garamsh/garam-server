@@ -1,6 +1,7 @@
 package task
 
 import (
+	"context"
 	"slices"
 	"time"
 
@@ -36,6 +37,10 @@ var (
 	// question back nor read its answer.
 	ErrOwnerQuestion = errorx.NewWithCode(errorx.KindInvalidArgument, "task.owner_question",
 		"a task a bot gives for somebody else carries no question", nil)
+	// ErrNoAsker is a confirmation by somebody who may not chat with the
+	// bot that has the task.
+	ErrNoAsker = errorx.NewWithReason(errorx.KindPermissionDenied, errorx.Reason{Code: "bot.no_asker"},
+		"who confirms a task may chat with its bot")
 	// ErrMoving is an organization whose tasks are being moved here.
 	ErrMoving = errorx.NewWithCode(errorx.KindUnavailable, "cowork.tasks_moving",
 		"the organization's tasks are being moved", nil)
@@ -218,6 +223,12 @@ type Actor struct {
 	// bound, and refuses them all where they pass it. One it counted for
 	// this caller is not counted again. Nil counts nothing.
 	Admit func(who []string) error
+	// Run is the run of the bot that writes, empty for a person and for a
+	// bot that names none.
+	Run string
+	// Starts reports whether each of who may start bot, which a write that
+	// words a task asks of those it adds to a run on it. Nil lets nobody.
+	Starts func(ctx context.Context, bot string, who []string) (bool, error)
 }
 
 // orgRun reports whether a is a bot its organization runs.

@@ -693,3 +693,25 @@ func TestBotRun_AStoppedChatTurnTellsItsRunToStop(t *testing.T) {
 	_, err = w.chatRun(w.turn.Run)
 	assert.ErrorIs(t, err, botrun.ErrOver)
 }
+
+// A run that goes on in place of another is asked for by who asked for
+// that one, and is on what it was on.
+func TestBotRun_WhoAskedGoesOnWithTheRun(t *testing.T) {
+	w := newBotRunWorld(t, "runaskers")
+	before := w.begin(w.beginning())
+	also, on := grnOf("user", "runaskers-also").String(), uuid.NewString()
+	execSQL(t, w.pool, `INSERT INTO bot_run_askers (run_id, who_grn) VALUES ($1, $2)`, before.ID, also)
+	execSQL(t, w.pool, `UPDATE bot_runs SET task_id = $2 WHERE id = $1`, before.ID, on)
+	w.quiet(before.ID)
+	next := w.beginning()
+	next.After = before.ID
+
+	made := w.begin(next)
+
+	who, err := w.runs.Askers(t.Context(), made.ID)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{w.owner.String(), also}, who)
+	var kept string
+	require.NoError(t, w.pool.QueryRow(t.Context(), `SELECT task_id::text FROM bot_runs WHERE id = $1`, made.ID).Scan(&kept))
+	assert.Equal(t, on, kept)
+}

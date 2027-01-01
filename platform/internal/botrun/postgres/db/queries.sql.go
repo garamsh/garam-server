@@ -25,9 +25,20 @@ func (q *Queries) AddAsker(ctx context.Context, arg AddAskerParams) error {
 	return err
 }
 
+const askerCount = `-- name: AskerCount :one
+SELECT count(*) FROM bot_run_askers WHERE run_id = $1
+`
+
+func (q *Queries) AskerCount(ctx context.Context, runID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, askerCount, runID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const beginRun = `-- name: BeginRun :one
-INSERT INTO bot_runs (org_grn, bot_grn, kind, session_id, request_id, after_id, outside, by_person, renewed_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
+INSERT INTO bot_runs (org_grn, bot_grn, kind, session_id, request_id, after_id, outside, by_person, task_id, renewed_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now())
 RETURNING id
 `
 
@@ -40,6 +51,7 @@ type BeginRunParams struct {
 	AfterID   pgtype.UUID
 	Outside   bool
 	ByPerson  bool
+	TaskID    pgtype.UUID
 }
 
 func (q *Queries) BeginRun(ctx context.Context, arg BeginRunParams) (pgtype.UUID, error) {
@@ -52,6 +64,7 @@ func (q *Queries) BeginRun(ctx context.Context, arg BeginRunParams) (pgtype.UUID
 		arg.AfterID,
 		arg.Outside,
 		arg.ByPerson,
+		arg.TaskID,
 	)
 	var id pgtype.UUID
 	err := row.Scan(&id)
@@ -94,6 +107,23 @@ func (q *Queries) BotNames(ctx context.Context, botGrn string) (bool, error) {
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const copyAskers = `-- name: CopyAskers :exec
+INSERT INTO bot_run_askers (run_id, who_grn)
+SELECT $1::uuid, a.who_grn FROM bot_run_askers a WHERE a.run_id = $2::uuid
+ON CONFLICT DO NOTHING
+`
+
+type CopyAskersParams struct {
+	ToRun   pgtype.UUID
+	FromRun pgtype.UUID
+}
+
+// Who asked in one run asked in the one that goes on in its place.
+func (q *Queries) CopyAskers(ctx context.Context, arg CopyAskersParams) error {
+	_, err := q.db.Exec(ctx, copyAskers, arg.ToRun, arg.FromRun)
+	return err
 }
 
 const cutOffRun = `-- name: CutOffRun :exec
@@ -431,7 +461,7 @@ func (q *Queries) RunAskers(ctx context.Context, runID pgtype.UUID) ([]string, e
 }
 
 const runBefore = `-- name: RunBefore :one
-SELECT r.outside, r.by_person, ((r.ended IS NOT DISTINCT FROM 'cut_off' OR r.ended_at IS NULL AND r.renewed_at <= now() - $1::interval)
+SELECT r.outside, r.by_person, r.task_id, ((r.ended IS NOT DISTINCT FROM 'cut_off' OR r.ended_at IS NULL AND r.renewed_at <= now() - $1::interval)
     AND r.stop_at IS NULL
     AND NOT EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id))::boolean AS may
 FROM bot_runs r
@@ -449,6 +479,7 @@ type RunBeforeParams struct {
 type RunBeforeRow struct {
 	Outside  bool
 	ByPerson bool
+	TaskID   pgtype.UUID
 	May      bool
 }
 
@@ -464,7 +495,12 @@ func (q *Queries) RunBefore(ctx context.Context, arg RunBeforeParams) (RunBefore
 		arg.SessionID,
 	)
 	var i RunBeforeRow
-	err := row.Scan(&i.Outside, &i.ByPerson, &i.May)
+	err := row.Scan(
+		&i.Outside,
+		&i.ByPerson,
+		&i.TaskID,
+		&i.May,
+	)
 	return i, err
 }
 
@@ -537,6 +573,44 @@ func (q *Queries) RunStands(ctx context.Context, arg RunStandsParams) (bool, err
 	return column_1, err
 }
 
+const runsOnTask = `-- name: RunsOnTask :many
+SELECT id, bot_grn FROM bot_runs
+WHERE org_grn = $1 AND task_id = $2::uuid AND ended_at IS NULL
+ORDER BY id
+`
+
+type RunsOnTaskParams struct {
+	OrgGrn string
+	TaskID pgtype.UUID
+}
+
+type RunsOnTaskRow struct {
+	ID     pgtype.UUID
+	BotGrn string
+}
+
+// The runs in hand on a task. One told to stop still stands for a while,
+// so it is among them.
+func (q *Queries) RunsOnTask(ctx context.Context, arg RunsOnTaskParams) ([]RunsOnTaskRow, error) {
+	rows, err := q.db.Query(ctx, runsOnTask, arg.OrgGrn, arg.TaskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RunsOnTaskRow
+	for rows.Next() {
+		var i RunsOnTaskRow
+		if err := rows.Scan(&i.ID, &i.BotGrn); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const standingRun = `-- name: StandingRun :one
 SELECT id, kind, outside, by_person, (stop_at IS NOT NULL)::boolean AS stopping FROM bot_runs
 WHERE id = $1 AND bot_grn = $2 AND ended_at IS NULL
@@ -583,4 +657,20 @@ func (q *Queries) StandingRun(ctx context.Context, arg StandingRunParams) (Stand
 		&i.Stopping,
 	)
 	return i, err
+}
+
+const stopRun = `-- name: StopRun :exec
+UPDATE bot_runs SET stop_at = least(coalesce(stop_at, now() - $1::interval), now() - $1::interval)
+WHERE id = $2 AND ended_at IS NULL
+`
+
+type StopRunParams struct {
+	Since pgtype.Interval
+	ID    pgtype.UUID
+}
+
+// Tells the run to stop as of since, unless it was told before then.
+func (q *Queries) StopRun(ctx context.Context, arg StopRunParams) error {
+	_, err := q.db.Exec(ctx, stopRun, arg.Since, arg.ID)
+	return err
 }

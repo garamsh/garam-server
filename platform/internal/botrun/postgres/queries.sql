@@ -53,8 +53,8 @@ SELECT NULL::text, s.id FROM sessions s WHERE s.id = sqlc.narg('session_id')::uu
 ON CONFLICT DO NOTHING;
 
 -- name: BeginRun :one
-INSERT INTO bot_runs (org_grn, bot_grn, kind, session_id, request_id, after_id, outside, by_person, renewed_at)
-VALUES (@org_grn, @bot_grn, @kind, @session_id, @request_id, sqlc.narg('after_id'), @outside, @by_person, now())
+INSERT INTO bot_runs (org_grn, bot_grn, kind, session_id, request_id, after_id, outside, by_person, task_id, renewed_at)
+VALUES (@org_grn, @bot_grn, @kind, @session_id, @request_id, sqlc.narg('after_id'), @outside, @by_person, sqlc.narg('task_id'), now())
 RETURNING id;
 
 -- name: RunAskers :many
@@ -72,7 +72,7 @@ INSERT INTO bot_run_askers (run_id, who_grn) VALUES (@run_id, @who_grn) ON CONFL
 -- may: one that was cut off, or went quiet and is to be, was not told to
 -- stop and that none took the place of. It is locked, so that a renewal
 -- does not bring it back beside the other.
-SELECT r.outside, r.by_person, ((r.ended IS NOT DISTINCT FROM 'cut_off' OR r.ended_at IS NULL AND r.renewed_at <= now() - @renew_within::interval)
+SELECT r.outside, r.by_person, r.task_id, ((r.ended IS NOT DISTINCT FROM 'cut_off' OR r.ended_at IS NULL AND r.renewed_at <= now() - @renew_within::interval)
     AND r.stop_at IS NULL
     AND NOT EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id))::boolean AS may
 FROM bot_runs r
@@ -150,3 +150,24 @@ INSERT INTO bot_runs (org_grn, bot_grn, kind, instance_grn, turn_id)
 SELECT p.org_grn, p.grn, @kind, p.instance_grn, @turn_id::uuid
 FROM placed_bots p WHERE p.org_grn = @org_grn AND p.grn = @bot_grn AND p.id = grn_id(@bot_grn)
 RETURNING id;
+
+-- name: CopyAskers :exec
+-- Who asked in one run asked in the one that goes on in its place.
+INSERT INTO bot_run_askers (run_id, who_grn)
+SELECT @to_run::uuid, a.who_grn FROM bot_run_askers a WHERE a.run_id = @from_run::uuid
+ON CONFLICT DO NOTHING;
+
+-- name: RunsOnTask :many
+-- The runs in hand on a task. One told to stop still stands for a while,
+-- so it is among them.
+SELECT id, bot_grn FROM bot_runs
+WHERE org_grn = @org_grn AND task_id = @task_id::uuid AND ended_at IS NULL
+ORDER BY id;
+
+-- name: AskerCount :one
+SELECT count(*) FROM bot_run_askers WHERE run_id = @run_id;
+
+-- name: StopRun :exec
+-- Tells the run to stop as of since, unless it was told before then.
+UPDATE bot_runs SET stop_at = least(coalesce(stop_at, now() - @since::interval), now() - @since::interval)
+WHERE id = @id AND ended_at IS NULL;
