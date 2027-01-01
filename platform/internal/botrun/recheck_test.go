@@ -17,6 +17,7 @@ import (
 type rechecked struct {
 	open    []botrun.Open
 	asked   map[string][]botrun.Asker
+	fails   map[string]error
 	stopped []string
 }
 
@@ -30,7 +31,7 @@ func (r *rechecked) Open(_ context.Context, after string, most int) (out []botru
 }
 
 func (r *rechecked) Asked(_ context.Context, id string, _, _ grn.GRN) ([]botrun.Asker, error) {
-	return r.asked[id], nil
+	return r.asked[id], r.fails[id]
 }
 
 func (r *rechecked) StopAsked(_ context.Context, id string) error {
@@ -106,4 +107,30 @@ func TestRecheck_EveryPageIsGoneThrough(t *testing.T) {
 		return false, nil
 	}))
 	assert.Len(t, runs.stopped, botrun.SweepBatch+1)
+}
+
+func TestRecheck_ThoseWhoCannotBeNamedStopBeforeAnythingIsAsked(t *testing.T) {
+	runs := &rechecked{}
+	runs.add("1", ada)
+	runs.add("2", bo)
+	runs.asked["2"][0].Subject = ""
+	require.NoError(t, botrun.Recheck(t.Context(), runs, func(context.Context, grn.GRN, grn.GRN) (bool, error) {
+		assert.Equal(t, []string{"2"}, runs.stopped)
+		return true, nil
+	}))
+	assert.Equal(t, []string{"2"}, runs.stopped)
+}
+
+func TestRecheck_ARunThatFailsKeepsNoOtherFromBeingAskedAbout(t *testing.T) {
+	broken, bad := errorx.New(errorx.KindInternal, "unread"), errorx.New(errorx.KindInternal, "no name")
+	runs := &rechecked{fails: map[string]error{"1": broken}}
+	runs.add("1", ada)
+	runs.add("2", ada)
+	runs.add("3", ada)
+	runs.open[1].Err = bad
+	err := botrun.Recheck(t.Context(), runs, func(context.Context, grn.GRN, grn.GRN) (bool, error) {
+		return false, nil
+	})
+	assert.ErrorIs(t, err, broken, "the first failure")
+	assert.Equal(t, []string{"3"}, runs.stopped)
 }

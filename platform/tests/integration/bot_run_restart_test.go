@@ -4,11 +4,14 @@ import (
 	"context"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	accountpg "github.com/garamsh/garam-server/platform/internal/account/postgres"
 	"github.com/garamsh/garam-server/platform/internal/botrun"
 	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
@@ -77,9 +80,12 @@ func TestBotRunRestart_NothingElseIsStartedAgain(t *testing.T) {
 	waits := w.startedFor(done)
 	w.ended(done, "done")
 	w.ended(bare, "cut_off")
+	open := w.run("given", w.bot)
+	w.asked(open, w.sender)
+	w.startedFor(open)
 
 	got, _ := w.listed(w.sender, "")
-	for _, run := range []string{done, bare} {
+	for _, run := range []string{done, bare, open} {
 		assert.False(t, got[run].MayRestart)
 		status, body := w.restart(w.sender, run)
 		assert.Equal(t, http.StatusConflict, status, body)
@@ -186,4 +192,86 @@ func TestBotRunRecheck_WhatDidNotBeginIsTakenBack(t *testing.T) {
 	}))
 	assert.Equal(t, 1, w.count(`SELECT count(*) FROM bot_runs WHERE id = $1 AND stop_at IS NOT NULL`, turn.Run))
 	assert.Zero(t, w.waiting(), "what began is not started again by itself")
+}
+
+// A suspension that Postgres ends to break a deadlock with the work it
+// stops is run again.
+func TestBotRunRecheck_ASuspensionThatDeadlockedIsRunAgain(t *testing.T) {
+	w := newBoardWorld(t, "stopdead")
+	run := w.run("given", w.bot)
+	w.asked(run, w.sender)
+	w.turnOf(run)
+	holds := w.holdTurnOf(run)
+
+	suspended := make(chan error, 1)
+	go func() {
+		_, err := w.orgs.SuspendMember(context.Background(), w.org, w.sender, "")
+		suspended <- err
+	}()
+	w.awaitLockWaiter()
+	// As a bot's answer does: the turn, then the organization's lock.
+	_, err := holds.Exec(t.Context(), `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, w.org.String())
+	require.NoError(t, err)
+	require.NoError(t, holds.Commit(t.Context()))
+
+	require.NoError(t, <-suspended)
+	assert.True(t, w.told(run))
+}
+
+// A turn taken back while its run is being stopped leaves nothing to fail
+// on.
+func TestBotRunRecheck_ATurnGoneMeanwhileFailsNothing(t *testing.T) {
+	w := newBoardWorld(t, "stopgone")
+	run := w.run("given", w.bot)
+	w.asked(run, w.sender)
+	w.turnOf(run)
+	holds := w.holdTurnOf(run)
+
+	stopped := make(chan error, 1)
+	go func() { stopped <- botrunpg.New(w.pool).StopAsked(context.Background(), run) }()
+	w.awaitLockWaiter()
+	_, err := holds.Exec(t.Context(),
+		`DELETE FROM bot_chat_turns WHERE id = (SELECT turn_id FROM bot_runs WHERE id = $1)`, run)
+	require.NoError(t, err)
+	require.NoError(t, holds.Commit(t.Context()))
+
+	require.NoError(t, <-stopped)
+}
+
+// An account asked to be deleted stops its runs with its suspensions.
+func TestBotRunRecheck_AnAccountBeingDeletedStopsAtOnce(t *testing.T) {
+	w := newBoardWorld(t, "stopdeleted")
+	gone, kept := w.run("given", w.bot), w.run("given", w.bot)
+	w.asked(gone, w.sender)
+	w.asked(kept, w.owner)
+
+	_, _, err := accountpg.New(w.pool, keySpace(t, w.pool)).Request(t.Context(), w.sender)
+	require.NoError(t, err)
+
+	assert.True(t, w.told(gone))
+	assert.False(t, w.told(kept))
+}
+
+// holdTurnOf locks the turn of run in a transaction left open.
+func (w switchWorld) holdTurnOf(run string) pgx.Tx {
+	w.t.Helper()
+	tx, err := w.pool.Begin(w.t.Context())
+	require.NoError(w.t, err)
+	w.t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
+	_, err = tx.Exec(w.t.Context(),
+		`SELECT 1 FROM bot_chat_turns WHERE id = (SELECT turn_id FROM bot_runs WHERE id = $1) FOR UPDATE`, run)
+	require.NoError(w.t, err)
+	return tx
+}
+
+// awaitLockWaiter waits until a statement of the database waits for a
+// lock.
+func (w switchWorld) awaitLockWaiter() {
+	w.t.Helper()
+	require.Eventually(w.t, func() bool {
+		var waiting bool
+		err := w.pool.QueryRow(context.Background(), `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock')`).Scan(&waiting)
+		return err == nil && waiting
+	}, 5*time.Second, 10*time.Millisecond)
 }

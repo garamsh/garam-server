@@ -45,12 +45,24 @@ type May = botrun.May
 // MayGive asks the policy service decisions whether who may now give bot
 // work: a person who may chat with it, and a bot that may message it.
 func MayGive(decisions policydecision.Service) May {
+	return mayGive(decisions, false)
+}
+
+// MayStill is MayGive of who asked before, asked again by garam itself:
+// a denial is recorded as nobody's attempt.
+func MayStill(decisions policydecision.Service) May {
+	return mayGive(decisions, true)
+}
+
+func mayGive(decisions policydecision.Service, probe bool) May {
 	return func(ctx context.Context, who, bot grn.GRN) (bool, error) {
 		action := org.ActionBotChat
 		if who.ServiceType == "bot" {
 			action = message.ActionSend
 		}
-		d, err := decisions.Evaluate(ctx, policydecision.Question{Subject: who, Action: action, Resource: bot})
+		d, err := decisions.Evaluate(ctx, policydecision.Question{
+			Subject: who, Action: action, Resource: bot, Probe: probe,
+		})
 		if err != nil {
 			return false, errorx.Wrap(err, "policy decision", errorx.KindUnavailable)
 		}

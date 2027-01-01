@@ -222,7 +222,7 @@ func serveMachine(cmd *cobra.Command) error {
 
 	// A run is stopped once somebody who asked in it may no longer give
 	// its bot work (ADR-0475 decision 11).
-	go botrun.RunRecheck(ctx, botrunpg.New(pool), givenwork.MayGive(decisions), botrun.Sweep, func(err error) {
+	go botrun.RunRecheck(ctx, botrunpg.New(pool), givenwork.MayStill(decisions), botrun.Sweep, func(err error) {
 		obs.logger.Warn("asking again who asked for bot runs failed", slog.String("error", err.Error()))
 	})
 

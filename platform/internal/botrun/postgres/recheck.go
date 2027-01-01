@@ -10,6 +10,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/botrun/postgres/db"
+	connectionpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -31,15 +32,9 @@ func (s *Store) Open(ctx context.Context, after string, most int) ([]botrun.Open
 	}
 	out := make([]botrun.Open, len(rows))
 	for i, r := range rows {
-		org, err := grn.Parse(r.OrgGrn)
-		if err != nil {
-			return nil, err
-		}
-		bot, err := grn.Parse(r.BotGrn)
-		if err != nil {
-			return nil, err
-		}
-		out[i] = botrun.Open{ID: uuid.UUID(r.ID.Bytes).String(), Org: org, Bot: bot}
+		org, orgErr := grn.Parse(r.OrgGrn)
+		bot, botErr := grn.Parse(r.BotGrn)
+		out[i] = botrun.Open{ID: uuid.UUID(r.ID.Bytes).String(), Org: org, Bot: bot, Err: errors.Join(orgErr, botErr)}
 	}
 	return out, nil
 }
@@ -51,7 +46,7 @@ func (s *Store) StopAsked(ctx context.Context, id string) error {
 		return botrun.ErrNotFound
 	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		return stopAsked(ctx, s.q.WithTx(tx), run)
+		return stopAsked(ctx, tx, run)
 	})
 }
 
@@ -64,7 +59,7 @@ func StopAskedBy(ctx context.Context, tx pgx.Tx, org, who grn.GRN) error {
 		return pgxerr.Classify(err, "read the runs somebody asked in", nil, nil)
 	}
 	for _, run := range runs {
-		if err := stopAsked(ctx, q, run); err != nil {
+		if err := stopAsked(ctx, tx, run); err != nil {
 			return err
 		}
 	}
@@ -73,8 +68,10 @@ func StopAskedBy(ctx context.Context, tx pgx.Tx, org, who grn.GRN) error {
 
 // stopAsked stops the run id for who asked in it. Given work that no
 // process began is taken back instead, so that its rows wait and are
-// weighed by who asked in them as things stand.
-func stopAsked(ctx context.Context, q *db.Queries, id pgtype.UUID) error {
+// weighed by who asked in them as things stand. The turn is locked
+// first, then the run, then its calls, as every stop locks them.
+func stopAsked(ctx context.Context, tx pgx.Tx, id pgtype.UUID) error {
+	q := db.New(tx)
 	of, err := q.TurnToStop(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
@@ -83,14 +80,23 @@ func stopAsked(ctx context.Context, q *db.Queries, id pgtype.UUID) error {
 		return pgxerr.Classify(err, "read the turn of a bot run", nil, nil)
 	}
 	if of.Valid {
-		// The turn is locked first, as every stop locks it before its run.
 		turn, err := q.LockTurnToStop(ctx, of)
-		if err != nil {
+		switch {
+		// A turn taken back since leaves only the run to stop.
+		case errors.Is(err, pgx.ErrNoRows):
+		case err != nil:
 			return pgxerr.Classify(err, "read the turn of a bot run", nil, nil)
-		}
-		if turn.Kind != string(botrun.KindChat) && !turn.Begun && !turn.Completed && !turn.Stopped {
+		case turn.Kind != string(botrun.KindChat) && !turn.Begun && !turn.Completed && !turn.Stopped:
 			return takeBack(ctx, q, of)
 		}
+	}
+	if _, err := q.LockRunToStop(ctx, id); errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	} else if err != nil {
+		return pgxerr.Classify(err, "hold a bot run", nil, nil)
+	}
+	if err := connectionpg.CancelOfRunAskerGone(ctx, tx, uuid.UUID(id.Bytes)); err != nil {
+		return err
 	}
 	if err := q.StopTurnOfRun(ctx, id); err != nil {
 		return pgxerr.Classify(err, "stop the turn of a bot run", nil, nil)

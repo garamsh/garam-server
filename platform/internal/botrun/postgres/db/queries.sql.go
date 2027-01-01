@@ -674,6 +674,17 @@ func (q *Queries) LockGivenTurn(ctx context.Context, arg LockGivenTurnParams) (L
 	return i, err
 }
 
+const lockRunToStop = `-- name: LockRunToStop :one
+SELECT id FROM bot_runs WHERE id = $1 AND ended_at IS NULL AND stop_at IS NULL FOR UPDATE
+`
+
+func (q *Queries) LockRunToStop(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, lockRunToStop, id)
+	var id_2 pgtype.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
 const lockRunsOf = `-- name: LockRunsOf :exec
 SELECT pg_advisory_xact_lock(hashtextextended('bot_runs ' || $1::text || ' ' || $2::text, 0))
 `
@@ -1064,7 +1075,7 @@ func (q *Queries) RunFacts(ctx context.Context, id pgtype.UUID) (RunFactsRow, er
 }
 
 const runForRestart = `-- name: RunForRestart :one
-SELECT (ended IN ('cut_off', 'set_aside'))::boolean AS may, (restarted_at IS NOT NULL)::boolean AS again
+SELECT coalesce(ended IN ('cut_off', 'set_aside'), false)::boolean AS may, (restarted_at IS NOT NULL)::boolean AS again
 FROM bot_runs WHERE id = $1 FOR UPDATE
 `
 

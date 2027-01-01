@@ -288,7 +288,7 @@ WHERE id = @id AND (ended_at IS NULL OR ended = 'cut_off');
 
 -- name: RunForRestart :one
 -- The run, locked, so that two presses start it once.
-SELECT (ended IN ('cut_off', 'set_aside'))::boolean AS may, (restarted_at IS NOT NULL)::boolean AS again
+SELECT coalesce(ended IN ('cut_off', 'set_aside'), false)::boolean AS may, (restarted_at IS NOT NULL)::boolean AS again
 FROM bot_runs WHERE id = @id FOR UPDATE;
 
 -- name: RestartRun :exec
@@ -513,6 +513,9 @@ ORDER BY r.id;
 
 -- name: TurnToStop :one
 SELECT turn_id FROM bot_runs WHERE id = @id AND ended_at IS NULL AND stop_at IS NULL;
+
+-- name: LockRunToStop :one
+SELECT id FROM bot_runs WHERE id = @id AND ended_at IS NULL AND stop_at IS NULL FOR UPDATE;
 
 -- name: LockTurnToStop :one
 -- The turn of a run, handed out or not.

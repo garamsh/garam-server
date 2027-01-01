@@ -459,7 +459,7 @@ func TestBotWorkGivers_ARunOfOneNoLongerChosenStops(t *testing.T) {
 	w.asked(inTeam, w.sender)
 	w.asked(stays, w.owner)
 	recheck := func() {
-		require.NoError(t, botrun.Recheck(t.Context(), botrunpg.New(w.pool), givenwork.MayGive(w.rp.asked)))
+		require.NoError(t, botrun.Recheck(t.Context(), botrunpg.New(w.pool), givenwork.MayStill(w.rp.asked)))
 	}
 	recheck()
 	require.Equal(t, [3]bool{}, [3]bool{w.told(chosen), w.told(inTeam), w.told(stays)})

@@ -377,13 +377,10 @@ func (s *Calls) Settle(ctx context.Context, c connection.Call) (bool, error) {
 	return written, pgxerr.Classify(err, "settle a connection call", nil, nil)
 }
 
-// CancelAskedBy cancels in tx the calls that wait in the runs of org
-// that who asked in, as who leaves the organization or is suspended. It
-// is called before those runs are told to stop.
-func CancelAskedBy(ctx context.Context, tx pgx.Tx, org, who grn.GRN) error {
-	err := db.New(tx).CancelCallsOfAskerGone(ctx, db.CancelCallsOfAskerGoneParams{
-		OrgGrn: org.String(), WhoGrn: who.String(),
-	})
+// CancelOfRunAskerGone cancels in tx the calls that wait in the run,
+// which is about to be told to stop for who asked in it.
+func CancelOfRunAskerGone(ctx context.Context, tx pgx.Tx, run uuid.UUID) error {
+	err := db.New(tx).CancelCallsOfRunAskerGone(ctx, uid(run))
 	return pgxerr.Classify(err, "cancel the calls of an asker gone", nil, nil)
 }
 
