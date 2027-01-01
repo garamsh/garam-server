@@ -106,6 +106,22 @@ func BotOperations() []string {
 	return out
 }
 
+// HeldOperations says of each operation whether it is kept from a run
+// others asked in as the bot's own, and whether the policy service keeps it.
+func HeldOperations() (all, own, policy []string) {
+	for route, by := range heldOperations {
+		all = append(all, route)
+		switch by {
+		case heldByOwner:
+			own = append(own, route)
+		case heldByPolicy:
+			policy = append(policy, route)
+		case heldByTask, heldByNothing:
+		}
+	}
+	return all, own, policy
+}
+
 // RowOperations names those of the table that say themselves which of what
 // they answer is marked.
 func RowOperations() []string {
