@@ -213,8 +213,8 @@ var readmeOf = []struct{ folder, english, korean string }{
 		"조직, 팀, 프로젝트의 문서(Markdown). 문서마다 속성(.page.json)과 댓글(.comments.json)이 옆에 있고, 같은 이름의 폴더에 그 아래의 문서와 파일이 있습니다"},
 	{FolderTrash, "documents in the trash, in the same form", "휴지통에 있는 문서, 같은 형식"},
 	{FolderTasks, "tasks, with their comments, questions and answers", "태스크와 그 댓글, 질문, 답"},
-	{FolderOrganization, "members, teams, projects, roles, bots, skills and connections", "구성원, 팀, 프로젝트, 역할, 봇, 스킬, 연결"},
-	{FolderRecords, "records of access and of changes, one JSON value a line", "접근과 변경의 기록, 한 줄에 JSON 값 하나"},
+	{FolderOrganization, "members, teams, projects, roles, permission rules with each of their versions, bots, skills and connections", "구성원, 팀, 프로젝트, 역할, 권한 규칙과 그 모든 판, 봇, 스킬, 연결"},
+	{FolderRecords, "records of access, of changes and of what was refused, one JSON value a line", "접근과 변경과 거절된 것의 기록, 한 줄에 JSON 값 하나"},
 }
 
 // readme is the text for the person who opens the file.
@@ -242,7 +242,7 @@ This file was read from garam between %[1]s and %[2]s, so it is not a picture of
 
 In it:
 %[3]s
-%[4]sNot in it yet: permission rules, which say who may use what beyond a role, and email.
+%[4]sNot in it yet: email.
 
 Not included: chats and messages, personal documents, records of bots on members' computers, and bot keys and passwords.
 
@@ -258,7 +258,7 @@ Files that people uploaded are as they uploaded them, and may hold a program. Op
 
 들어 있는 것:
 %[5]s
-%[6]s아직 들어가지 않는 것: 권한 규칙(역할 밖에서 누가 무엇을 쓸 수 있는지)과 메일.
+%[6]s아직 들어가지 않는 것: 메일.
 
 채팅과 메시지, 개인 문서, 구성원의 컴퓨터에 있는 봇의 기록, 봇의 열쇠와 비밀번호는 들어가지 않습니다.
 

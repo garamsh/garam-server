@@ -437,7 +437,7 @@ func TestOrgExport_HasOneOfEachKindAndNothingElse(t *testing.T) {
 	store := memory.New()
 	export := e.prepare(t)
 	seedWhatIsOut(t, w, outside, columns)
-	e.serve(t, store, cli.CompanyParts(w.pool, w.store)...)
+	e.serve(t, store, cli.CompanyParts(w.pool, w.store, companyRules{w.org.String(): w.word, other.org.String(): other.word})...)
 	e.becomes(t, export.ID, orgexport.Ready)
 	unpacked := e.unpack(t, store, export.ID)
 	keepsCompanyForm(t, unpacked)
@@ -479,6 +479,9 @@ func TestOrgExport_HasOneOfEachKindAndNothingElse(t *testing.T) {
 		assert.NotEmpty(t, slices.DeleteFunc(slices.Sorted(maps.Keys(mine)), func(at string) bool {
 			return !strings.HasPrefix(at, table+".") || len(mine[at]) == 0
 		}), "the test fills no row of %s", table)
+	}
+	for _, words := range companyRuleWords {
+		assert.Contains(t, file, w.word+words, "the file lacks what the policy service holds")
 	}
 	for _, words := range companyUntold {
 		assert.NotContains(t, file, w.word+words, "the file has what is left out")
@@ -588,7 +591,7 @@ func TestOrgExport_GoesOnPastEachPageOfRows(t *testing.T) {
 	e := exportWorldOf(t, w.registrationWorld)
 	store := memory.New()
 	export := e.prepare(t)
-	e.serve(t, store, cli.CompanyParts(w.pool, w.store)...)
+	e.serve(t, store, cli.CompanyParts(w.pool, w.store, companyRules{})...)
 	e.becomes(t, export.ID, orgexport.Ready)
 	found := map[string]map[string]bool{}
 	numbered := regexp.MustCompile(`\b(row-[a-z0-9-]*[a-z])-([0-9]+)\b`)

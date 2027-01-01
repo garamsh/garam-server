@@ -258,6 +258,13 @@ decides it. The platform's database holds none of it, and
   are answered as they were written; what a reader may not read is left
   out by the platform. A page read while a denial still waits for its
   record says denials are missing.
+- **`ExportPolicies` and `ExportAuditRecords` answer an organization's
+  whole, for the file of its data**
+  ([organizations.md](./organizations.md), ADR-0479 decision 4): every
+  version of every policy, and every write and denial kept, 100 at a
+  time. They name no reader and evaluate nothing, since a read under a
+  reader's rules leaves rows out and does not say so. The platform's own
+  credential alone is answered. Trials are not in them.
 - **What the platform did not record before its own record of changes
   began is not in the access log.** A team's and a project's role, a
   team's grant and a bot's links were written with no writer under an

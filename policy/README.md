@@ -42,7 +42,9 @@ it through `garam policy-feed` (#1689, #1888).
   it was last made, by an hourly sweep and by the read. A denial is
   queued and recorded off the answering path. `grant` records
   its writes through it, and `ListAuditRecords` and `ListAccess` read
-  them for the platform on `iam:audit.read`.
+  them for the platform on `iam:audit.read`. `ExportAuditRecords`, and
+  `ExportPolicies` for the policies, answer the platform itself all that
+  an organization has, for the file of its data (ADR-0479).
 - `crates/entity/` — the containment and membership decisions read, and
   the sequenced write owners reach it by.
 - `crates/access-report/` — the policies naming a subject or a resource.

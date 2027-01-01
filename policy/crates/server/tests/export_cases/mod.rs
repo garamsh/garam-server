@@ -159,7 +159,6 @@ async fn an_export_has_every_write_and_denial_kept_and_no_trial(pool: PgPool) {
     sqlx::query(
         "INSERT INTO audit_records (org_grn, kind, bucket, count, last_at)
          VALUES ($1, 'denial-overflow', 20600, 7, now()),
-                ($1, 'denial-overflow', 20000, 8, now() - interval '91 days'),
                 ($2, 'denial-overflow', 20600, 9, now())",
     )
     .bind(ACME)
@@ -196,6 +195,16 @@ async fn an_export_has_every_write_and_denial_kept_and_no_trial(pool: PgPool) {
     .bind(ACME)
     .bind(OWEN.1)
     .bind(BOT.1)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Past its retention, and stored after the sweep of the start.
+    sqlx::query(
+        "INSERT INTO audit_records (org_grn, kind, bucket, count, last_at)
+         VALUES ($1, 'denial-overflow', 20000, 8, now() - interval '91 days')",
+    )
+    .bind(ACME)
     .execute(&pool)
     .await
     .unwrap();
