@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -76,7 +77,7 @@ func (h *emailHTTP) connected(name string) string {
 	status, _, made := h.do("ada", http.MethodPost, domainsPath, map[string]any{"name": name, "receives": true})
 	require.Equal(h.t, http.StatusCreated, status, made)
 	id := made["id"].(string)
-	d, err := h.service.List(h.t.Context(), h.acme)
+	d, err := h.service.List(h.t.Context(), h.acme, uuid.Nil, 50)
 	require.NoError(h.t, err)
 	h.dns.write(d[0])
 	h.dns.mx[name] = "inbound.mail.test"

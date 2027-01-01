@@ -27,6 +27,9 @@ type Finding struct {
 	Rival uuid.UUID `json:"rival,omitzero"`
 	// Seen says that the mail service sees its records.
 	Seen bool `json:"seen"`
+	// Service is what it said of them, or empty where it did not
+	// answer.
+	Service Sight `json:"service,omitempty"`
 	// Stood is what was at the names of the records that were answered.
 	Stood []Stood `json:"stood,omitempty"`
 }
@@ -162,7 +165,8 @@ func judgeRival(d Domain, f Finding, now time.Time) (Domain, uuid.UUID) {
 // records, each of which a connected domain needs.
 func proof(f Finding) Answer {
 	switch {
-	case f.Value == Absent || f.Signing == Absent:
+	// A service that has given the name up signs nothing for it.
+	case f.Value == Absent || f.Signing == Absent || f.Service == SightFailed:
 		return Absent
 	case f.Value == Unanswered || f.Signing == Unanswered:
 		return Unanswered
