@@ -37,11 +37,6 @@ type TaskTaker interface {
 	ImportNotices(ctx context.Context, t pgx.Tx, org grn.GRN, in []task.IncomingNotice) error
 }
 
-// MayRead answers which of who may read a page as it is moved, a bot only
-// where its owner may too, and who manages it, which is who takes the
-// place of an asker who may not.
-type MayRead func(ctx context.Context, org grn.GRN, page string, who []string) (may map[string]bool, managers []string, err error)
-
 // movedAtOnce is how many pages one transaction of the move copies.
 const movedAtOnce = 100
 
@@ -50,7 +45,7 @@ const movedAtOnce = 100
 // page's ID, and the pages are not written to. It goes on where it
 // stopped and makes nothing twice. A page that does not open gives none
 // and is noted. The tasks open with its last transaction.
-func (s *Store) MoveTasks(ctx context.Context, org grn.GRN, to TaskTaker, may MayRead) error {
+func (s *Store) MoveTasks(ctx context.Context, org grn.GRN, to TaskTaker, may document.MayRead) error {
 	// Each write from here on sees the move. Not under the lock of the
 	// organization's pages, which a write that is waited for may want.
 	var moved bool
@@ -132,7 +127,7 @@ func (s *Store) unopened(ctx context.Context, org grn.GRN, page string, to TaskT
 // moveTasksAfter moves the next pages past after, and reports whether
 // there may be more.
 func (s *Store) moveTasksAfter(
-	ctx context.Context, org grn.GRN, after pgtype.UUID, to TaskTaker, may MayRead,
+	ctx context.Context, org grn.GRN, after pgtype.UUID, to TaskTaker, may document.MayRead,
 ) (pgtype.UUID, bool, error) {
 	rows, err := s.reads().MovingTasks(ctx, db.MovingTasksParams{OrgGrn: org.String(), AfterID: after, Max: movedAtOnce})
 	if err != nil {

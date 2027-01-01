@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
+	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/task"
 	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
@@ -21,7 +21,7 @@ import (
 )
 
 // mayAll answers that everyone reads, and but those named.
-func mayAll(but ...string) documentpg.MayRead {
+func mayAll(but ...string) document.MayRead {
 	return func(_ context.Context, _ grn.GRN, _ string, who []string) (map[string]bool, []string, error) {
 		out := map[string]bool{}
 		for _, w := range who {
@@ -126,7 +126,11 @@ func TestTaskMove_EveryTaskIsTheSameTaskAfterwards(t *testing.T) {
 	}
 
 	to := taskpg.New(keySpace(t, h.db).Scoped(seal.Tasks))
-	require.NoError(t, h.store.MoveTasks(context.Background(), h.acme, to, mayAll()))
+	// Who may read is the policy service's answer.
+	may := h.api.MoveReads(func(ctx context.Context, org grn.GRN) ([]document.ErrandReader, error) {
+		return h.store.OrgReaders(ctx, org, 100)
+	})
+	require.NoError(t, h.store.MoveTasks(context.Background(), h.acme, to, may))
 	// A move that ran already makes nothing twice.
 	require.NoError(t, h.store.MoveTasks(context.Background(), h.acme, to, mayAll()))
 
@@ -231,4 +235,22 @@ func TestTaskMove_NoticesBecomeRowsOfTheInbox(t *testing.T) {
 	assert.Greater(t, count(`SELECT min(event) FROM inbox_rows WHERE of_type = 'event'`), last,
 		"under numbers of the events' own sequence")
 	assert.Equal(t, 1, count(`SELECT count(*) FROM notice_moving WHERE moved_at IS NOT NULL`))
+}
+
+// The move asks the policy service who reads each page, and who manages
+// one stands in for whom it leaves out (garam-server ADR-0467 decision
+// 17).
+func TestTaskMove_ThePolicyServiceSaysWhoReads(t *testing.T) {
+	h := newServiceHTTP(t)
+	page := h.page("Plans", "page")["id"].(string)
+	may := h.api.MoveReads(func(ctx context.Context, org grn.GRN) ([]document.ErrandReader, error) {
+		return h.store.OrgReaders(ctx, org, 100)
+	})
+	eve := h.user("eve")
+	read, managers, err := may(context.Background(), h.acme, page, []string{h.user("ada"), eve})
+	require.NoError(t, err)
+	assert.True(t, read[h.user("ada")])
+	assert.False(t, read[eve], "one of no membership reads nothing")
+	assert.Contains(t, managers, h.user("ada"))
+	assert.NotContains(t, managers, eve)
 }

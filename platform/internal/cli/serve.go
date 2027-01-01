@@ -629,6 +629,7 @@ func serveAPI(cmd *cobra.Command) error {
 	addr := envOr(envHTTPAddr, ":8080")
 	httpSrv := apiServer(addr, live.wire(srv, obs.apiHandler(srv, notices), obs))
 	obs.logger.Info("serving api", slog.String("addr", addr))
+	go moveTasks(ctx, documents, tasks, srv.MoveReads(orgReaders(documents)), obs.logger)
 	return obs.serveThenDrain(ctx, httpSrv, httpSrv.ListenAndServe, asks.Drain, appconn.DrainWithin)
 }
 

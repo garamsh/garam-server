@@ -1,0 +1,57 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"math"
+	"time"
+
+	"github.com/garamsh/garam-server/platform/internal/document"
+	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
+	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+// tasksMovedEvery is how often what is not moved yet is looked for.
+const tasksMovedEvery = time.Minute
+
+// orgReaders is whoever of an organization may read a page of it.
+func orgReaders(documents *documentpg.Store) func(context.Context, grn.GRN) ([]document.ErrandReader, error) {
+	return func(ctx context.Context, org grn.GRN) ([]document.ErrandReader, error) {
+		return documents.OrgReaders(ctx, org, math.MaxInt32)
+	}
+}
+
+// moveTasks moves the tasks of every organization not moved yet to the
+// base, and the notices of no organization (garam-server ADR-0467
+// decision 18), until ctx ends. An organization that cannot be moved
+// waits for the next turn and holds back no other.
+func moveTasks(ctx context.Context, documents *documentpg.Store, tasks *taskpg.Store, may document.MayRead, logger *slog.Logger) {
+	turn := time.NewTicker(tasksMovedEvery)
+	defer turn.Stop()
+	for {
+		failed := func(what, org string, err error) {
+			if !errors.Is(err, context.Canceled) {
+				logger.ErrorContext(ctx, what, slog.String("org", org), slog.String("error", err.Error()))
+			}
+		}
+		if err := documents.MoveOwnNotices(ctx, tasks); err != nil {
+			failed("the notices of no organization are not moved", "", err)
+		}
+		orgs, err := tasks.Unmoved(ctx)
+		if err != nil {
+			failed("the tasks to move are not read", "", err)
+		}
+		for _, org := range orgs {
+			if err := documents.MoveTasks(ctx, org, tasks, may); err != nil {
+				failed("the tasks of an organization are not moved", org.String(), err)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-turn.C:
+		}
+	}
+}

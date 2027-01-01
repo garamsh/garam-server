@@ -799,3 +799,8 @@ SELECT @who::text, NULLIF(@org_grn::text, ''), 'event', @link, 'event', @service
 WHERE EXISTS (SELECT 1 FROM users u WHERE u.grn = @who::text)
     OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = @who::text AND b.state = 'active')
 ON CONFLICT (service, event) DO NOTHING;
+
+-- name: UnmovedOrgs :many
+SELECT o.grn FROM orgs o
+WHERE NOT EXISTS (SELECT 1 FROM task_moving m WHERE m.org_grn = o.grn AND m.moved_at IS NOT NULL)
+ORDER BY o.grn;

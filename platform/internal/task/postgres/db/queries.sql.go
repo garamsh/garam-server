@@ -3906,6 +3906,32 @@ func (q *Queries) TasksPeople(ctx context.Context, arg TasksPeopleParams) ([]Tas
 	return items, nil
 }
 
+const unmovedOrgs = `-- name: UnmovedOrgs :many
+SELECT o.grn FROM orgs o
+WHERE NOT EXISTS (SELECT 1 FROM task_moving m WHERE m.org_grn = o.grn AND m.moved_at IS NOT NULL)
+ORDER BY o.grn
+`
+
+func (q *Queries) UnmovedOrgs(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, unmovedOrgs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var grn string
+		if err := rows.Scan(&grn); err != nil {
+			return nil, err
+		}
+		items = append(items, grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateComment = `-- name: UpdateComment :exec
 UPDATE task_comments SET said = $1, key_version = $2, edited_at = now()
 WHERE org_grn = $3 AND task_id = $4 AND id = $5

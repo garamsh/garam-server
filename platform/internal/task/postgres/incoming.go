@@ -88,6 +88,25 @@ func (s *Store) Moved(ctx context.Context, t pgx.Tx, org grn.GRN) (bool, error) 
 	return moved == true, pgxerr.Classify(err, "read whether tasks are moved", nil, nil)
 }
 
+// Unmoved answers the organizations whose tasks have not moved.
+func (s *Store) Unmoved(ctx context.Context) ([]grn.GRN, error) {
+	var out []grn.GRN
+	err := s.keys.WithPages(ctx, "read the organizations to move", func(t pgx.Tx, _ seal.PageKeys) error {
+		rows, err := db.New(t).UnmovedOrgs(ctx)
+		if err != nil {
+			return pgxerr.Classify(err, "read the organizations to move", nil, nil)
+		}
+		out = make([]grn.GRN, len(rows))
+		for i, r := range rows {
+			if out[i], err = grn.Parse(r); err != nil {
+				return errorx.Wrap(err, "stored organization", errorx.KindInternal)
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
 // EndMove opens the tasks of org.
 func (s *Store) EndMove(ctx context.Context, t pgx.Tx, org grn.GRN) error {
 	return pgxerr.Classify(db.New(t).EndTasksMove(ctx, org.String()), "end moving tasks", nil, nil)
