@@ -57,6 +57,9 @@ type AuditRecord struct {
 	// none. ListAccess answers them.
 	Actor  string
 	Askers []string
+	// Change is the number of the platform's change that a write was part
+	// of, empty for one that was part of none.
+	Change string
 	// Day is the UTC day an overflow record holds, zero otherwise.
 	Day time.Time
 	// Trial is set on a trial's record alone.
