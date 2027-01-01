@@ -11,22 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const botGuardrail = `-- name: BotGuardrail :one
-SELECT coalesce(guardrail_grn, '')::text FROM bot_work_settings WHERE org_grn = $1 AND bot_grn = $2
-`
-
-type BotGuardrailParams struct {
-	OrgGrn string
-	BotGrn string
-}
-
-func (q *Queries) BotGuardrail(ctx context.Context, arg BotGuardrailParams) (string, error) {
-	row := q.db.QueryRow(ctx, botGuardrail, arg.OrgGrn, arg.BotGrn)
-	var column_1 string
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const botSwitch = `-- name: BotSwitch :one
 SELECT s.switched_on, s.changed_at, s.changed_by, coalesce(u.nickname, '')::text AS changed_by_name
 FROM bot_work_settings s LEFT JOIN users u ON u.grn = s.changed_by
@@ -55,24 +39,6 @@ func (q *Queries) BotSwitch(ctx context.Context, arg BotSwitchParams) (BotSwitch
 		&i.ChangedByName,
 	)
 	return i, err
-}
-
-const keepBotGuardrail = `-- name: KeepBotGuardrail :exec
-INSERT INTO bot_work_settings (org_grn, bot_grn, switched_on, guardrail_grn, changed_at)
-VALUES ($1, $2, true, nullif($3::text, ''), NULL)
-ON CONFLICT (bot_grn) DO UPDATE SET guardrail_grn = excluded.guardrail_grn
-`
-
-type KeepBotGuardrailParams struct {
-	OrgGrn       string
-	BotGrn       string
-	GuardrailGrn string
-}
-
-// A row made here holds a switch nobody touched, which is on.
-func (q *Queries) KeepBotGuardrail(ctx context.Context, arg KeepBotGuardrailParams) error {
-	_, err := q.db.Exec(ctx, keepBotGuardrail, arg.OrgGrn, arg.BotGrn, arg.GuardrailGrn)
-	return err
 }
 
 const lockBotSwitch = `-- name: LockBotSwitch :one

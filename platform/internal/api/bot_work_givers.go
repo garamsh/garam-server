@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -24,7 +25,9 @@ var (
 	errWorkByHand = errorx.NewWithCode(errorx.KindFailedPrecondition, "bot.work_by_hand",
 		"a rule written by hand decides this: change it where policies are", nil)
 	errGivers = errorx.New(errorx.KindInvalidArgument,
-		"giving is everyone, or chosen with members or teams of the organization, at most 100 of each")
+		"giving is everyone, or chosen with members or teams of the organization")
+	errTooManyGivers = errorx.New(errorx.KindInvalidArgument,
+		"too many are chosen, at most 40 members and teams together: choose teams for more")
 )
 
 // listed is a list a request may leave out.
@@ -35,18 +38,22 @@ func listed(l *[]string) []string {
 	return *l
 }
 
-// mostChosen is the most members, and the most teams, a choice names.
-const mostChosen = 100
+// mostChosen is the most members and teams together a choice names, and
+// maxGuardrailBytes the longest text the policy service takes of one.
+const (
+	mostChosen        = 40
+	maxGuardrailBytes = 4 * 1024
+)
 
 // givers is who may give one bot work, as the policies say it.
 type givers struct {
 	who    apigen.BotWorkGiversWho
 	chosen botswitch.Chosen
-	// others are the IDs of the other policies that bear on it, and
-	// mine among them where it was written by hand.
+	// others are the IDs of the other policies that bear on it.
 	others []string
-	// mine is the guardrail kept for the bot, nil where there is none.
-	mine *policyrelay.Policy
+	// own are the bot's guardrails written as this screen writes one,
+	// those that decide first.
+	own []policyrelay.Policy
 }
 
 // revision changes with what is answered of g.
@@ -57,64 +64,95 @@ func (g givers) revision() string {
 }
 
 // readGivers reads who may chat with the bot from the policies, as c.
+// A guardrail is this screen's by its text alone.
 func (s *Server) readGivers(ctx context.Context, c *caller, bot grn.GRN) (givers, error) {
-	kept, err := s.switches.Guardrail(ctx, c.org, bot)
-	if err != nil {
-		return givers{}, err
-	}
 	found, err := s.policyRelay.ListWithBodies(ctx, c.user.GRN, c.org)
 	if err != nil {
 		return givers{}, err
 	}
 	out := givers{who: apigen.BotWorkGiversEveryone, others: []string{}}
+	var drafts []policyrelay.Policy
+	var deciding []botswitch.Chosen
 	for _, p := range found {
+		if p.Kind != policyrelay.KindGuardrail || p.ManagedBy != "" {
+			continue
+		}
+		var chosen botswitch.Chosen
+		ours := false
+		if p.Body != nil {
+			chosen, ours = botswitch.ReadGuardrail(bot, p.Body.Text)
+		}
 		switch {
-		case p.Kind != policyrelay.KindGuardrail:
-		case kept == grn.New(c.org.Identifier, "policy", p.ID).String():
-			out.mine = &p
+		case ours && p.Status == policyrelay.StatusActive:
+			out.own, deciding = append(out.own, p), append(deciding, chosen)
+		case ours:
+			drafts = append(drafts, p)
 		case bearsOnChat(p, c.org, bot):
 			out.others = append(out.others, p.ID)
 		}
 	}
-	if out.mine != nil {
-		var chosen botswitch.Chosen
-		ours := false
-		if out.mine.Body != nil {
-			chosen, ours = botswitch.ReadGuardrail(bot, out.mine.Body.Text)
+	switch {
+	case len(deciding) == 1:
+		out.who, out.chosen = apigen.BotWorkGiversChosen, deciding[0]
+	case len(deciding) > 1:
+		for _, p := range out.own {
+			out.others = append(out.others, p.ID)
 		}
-		switch {
-		case !ours:
-			out.who = apigen.BotWorkGiversWritten
-			out.others = append(out.others, out.mine.ID)
-		case out.mine.Status == policyrelay.StatusActive:
-			out.who, out.chosen = apigen.BotWorkGiversChosen, chosen
-		}
-	}
-	if out.who == apigen.BotWorkGiversEveryone && len(out.others) > 0 {
+		out.who = apigen.BotWorkGiversWritten
+	case len(out.others) > 0:
 		out.who = apigen.BotWorkGiversWritten
 	}
+	out.own = append(out.own, drafts...)
 	slices.Sort(out.others)
 	return out, nil
 }
 
+// codeHead reads the head of a forbid written as code: what it says of
+// the principal, and of the action. One it does not match is read as
+// bearing.
+var (
+	codeHead = regexp.MustCompile(`^(?:\s|//[^\n]*\n|@\w+\("(?:[^"\\]|\\.)*"\))*forbid\s*\(\s*principal` +
+		`(\s+is\s+[\w:]+(?:\s+in\s+[\w:]+::"[^"\\]*")?|\s*(?:==|in)\s+[\w:]+::"[^"\\]*")?\s*,\s*action` +
+		`(\s*==\s*[\w:]+::"[^"\\]*"|\s+in\s+\[[^\]]*\]|\s+in\s+[\w:]+::"[^"\\]*")?\s*,`)
+	codeBotsOnly = regexp.MustCompile(`^\s*(?:is\s+Iam::Bot\b|(?:==|in)\s+Iam::Bot::)`)
+	codeEntity   = regexp.MustCompile(`([\w:]+)::"([^"\\]*)"`)
+)
+
+// codeBearsOnChat reports whether a forbid written as code may refuse a
+// person a chat: unless its head is of bots, or fixes actions among
+// which is neither the chat nor a group of a role.
+func codeBearsOnChat(text string) bool {
+	head := codeHead.FindStringSubmatch(text)
+	if head == nil {
+		return true
+	}
+	if codeBotsOnly.MatchString(head[1]) {
+		return false
+	}
+	if head[2] == "" {
+		return true
+	}
+	chat := strings.TrimPrefix(org.ActionBotChat, "iam:")
+	return slices.ContainsFunc(codeEntity.FindAllStringSubmatch(head[2], -1), func(named []string) bool {
+		return named[1] == "Iam::Action" && (named[2] == chat || strings.HasPrefix(named[2], "role-"))
+	})
+}
+
 // bearsOnChat reports whether a guardrail somebody wrote may refuse a
-// person a chat with the bot. One written as code that cannot be read
-// as choices bears wherever it does not name other actions alone.
+// person a chat with the bot. One that cannot be read as choices is
+// read by the head of its code.
 func bearsOnChat(p policyrelay.Policy, orgGRN, bot grn.GRN) bool {
 	if p.Status != policyrelay.StatusActive || p.ManagedBy != "" {
 		return false
 	}
-	if p.Resource != "" && p.Resource != bot.String() {
+	// A rule of a team or a project names it here too, and a bot may be
+	// in one: only another bot's is left out.
+	if g, err := grn.Parse(p.Resource); err == nil && g.ServiceType == bot.ServiceType && g != bot {
 		return false
 	}
 	said := p.Choices
 	if said == nil {
-		text := ""
-		if p.Body != nil {
-			text = p.Body.Text
-		}
-		return !strings.Contains(text, `Iam::Action::"`) || strings.Contains(text, `"bot.chat"`) ||
-			strings.Contains(text, `Iam::Action::"role-`)
+		return p.Body == nil || codeBearsOnChat(p.Body.Text)
 	}
 	if len(said.Actions) > 0 && !slices.Contains(said.Actions, org.ActionBotChat) {
 		return false
@@ -168,8 +206,15 @@ func (s *Server) giversAnswered(probe *http.Request, c *caller, bot grn.GRN) (*a
 		people := make([]apigen.TaskPerson, len(g.chosen.People))
 		for i, p := range g.chosen.People {
 			people[i] = apigen.TaskPerson{Id: p.String()}
-			if u := named[p]; u != nil {
-				people[i].Name = u.Nickname
+			// The name is a member's to be told, not that of somebody
+			// who left.
+			_, err := s.orgs.GetMember(probe.Context(), c.org, p)
+			switch {
+			case errorx.IsKind(err, errorx.KindNotFound):
+			case err != nil:
+				return nil, err
+			case named[p] != nil:
+				people[i].Name = named[p].Nickname
 			}
 		}
 		out.People = &people
@@ -205,8 +250,8 @@ func (s *Server) chooseGivers(r *http.Request, c *caller, bot grn.GRN, change gi
 	if s.policyRelay == nil {
 		return errorx.New(errorx.KindUnavailable, "policy service is not configured")
 	}
-	return s.switches.Choosing(r.Context(), bot, func() error {
-		now, err := s.readGivers(r.Context(), c, bot)
+	return s.switches.Choosing(r.Context(), bot, func(ctx context.Context) error {
+		now, err := s.readGivers(ctx, c, bot)
 		switch {
 		case err != nil:
 			return err
@@ -220,13 +265,13 @@ func (s *Server) chooseGivers(r *http.Request, c *caller, bot grn.GRN, change gi
 			if len(change.people)+len(change.teams) > 0 {
 				return errGivers
 			}
-			return s.giveEveryone(r.Context(), c, bot, now)
+			return s.giveEveryone(ctx, c, now)
 		case string(apigen.BotWorkGiveChosen):
-			chosen, err := s.chosenOf(r.Context(), c.org, change, now.chosen)
+			chosen, err := s.chosenOf(ctx, c.org, change, now.chosen)
 			if err != nil {
 				return err
 			}
-			return s.giveChosen(r.Context(), c, bot, now, chosen)
+			return s.giveChosen(ctx, c, bot, now, chosen)
 		}
 		return errGivers
 	})
@@ -237,8 +282,11 @@ func (s *Server) chooseGivers(r *http.Request, c *caller, bot grn.GRN, change gi
 func (s *Server) chosenOf(
 	ctx context.Context, orgGRN grn.GRN, change givingChange, already botswitch.Chosen,
 ) (botswitch.Chosen, error) {
-	if len(change.people)+len(change.teams) == 0 || len(change.people) > mostChosen || len(change.teams) > mostChosen {
+	switch {
+	case len(change.people)+len(change.teams) == 0:
 		return botswitch.Chosen{}, errGivers
+	case len(change.people)+len(change.teams) > mostChosen:
+		return botswitch.Chosen{}, errTooManyGivers
 	}
 	var out botswitch.Chosen
 	for _, name := range change.people {
@@ -276,19 +324,17 @@ func (s *Server) chosenOf(
 	return out, nil
 }
 
-// giveChosen writes the guardrail of chosen. Its GRN is kept before it
-// is made, so that none stands that this screen does not know as its
-// own.
+// giveChosen writes the guardrail of chosen: over the one the bot has,
+// be it a draft a failed choice left, or anew.
 func (s *Server) giveChosen(ctx context.Context, c *caller, bot grn.GRN, now givers, chosen botswitch.Chosen) error {
 	body := policyrelay.Body{Kind: policyrelay.KindGuardrail, Text: botswitch.Guardrail(bot, chosen)}
+	if len(body.Text) > maxGuardrailBytes {
+		return errTooManyGivers
+	}
 	write := policyrelay.Write{Writer: c.user.GRN, Org: c.org}
-	if now.mine == nil {
+	if len(now.own) == 0 {
 		var err error
 		if write.ID, err = policyrelay.NewID(); err != nil {
-			return err
-		}
-		kept := grn.New(c.org.Identifier, "policy", write.ID).String()
-		if err := s.switches.KeepGuardrail(ctx, c.org, bot, kept); err != nil {
 			return err
 		}
 		if err := s.policyRelay.Create(ctx, write, guardrailName(bot), body); err != nil {
@@ -296,8 +342,9 @@ func (s *Server) giveChosen(ctx context.Context, c *caller, bot grn.GRN, now giv
 		}
 		return s.policyRelay.Activate(ctx, write)
 	}
-	write.ID = now.mine.ID
-	if now.mine.Body.Text != body.Text {
+	mine := now.own[0]
+	write.ID = mine.ID
+	if mine.Body.Text != body.Text {
 		// A further version decides nothing until it is the default.
 		version, err := s.policyRelay.AppendVersion(ctx, write, body)
 		if err != nil {
@@ -307,22 +354,21 @@ func (s *Server) giveChosen(ctx context.Context, c *caller, bot grn.GRN, now giv
 			return err
 		}
 	}
-	if now.mine.Status == policyrelay.StatusActive {
+	if mine.Status == policyrelay.StatusActive {
 		return nil
 	}
 	return s.policyRelay.Activate(ctx, write)
 }
 
-// giveEveryone takes the bot's guardrail away.
-func (s *Server) giveEveryone(ctx context.Context, c *caller, bot grn.GRN, now givers) error {
-	if now.mine == nil {
-		return nil
+// giveEveryone takes the bot's guardrails away, the one that decides
+// first.
+func (s *Server) giveEveryone(ctx context.Context, c *caller, now givers) error {
+	for _, p := range now.own {
+		if err := s.policyRelay.Delete(ctx, policyrelay.Write{Writer: c.user.GRN, Org: c.org, ID: p.ID}); err != nil {
+			return err
+		}
 	}
-	write := policyrelay.Write{Writer: c.user.GRN, Org: c.org, ID: now.mine.ID}
-	if err := s.policyRelay.Delete(ctx, write); err != nil {
-		return err
-	}
-	return s.switches.KeepGuardrail(ctx, c.org, bot, "")
+	return nil
 }
 
 // guardrailName is what the guardrail is called where policies are

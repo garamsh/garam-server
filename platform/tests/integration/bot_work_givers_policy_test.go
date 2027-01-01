@@ -4,8 +4,10 @@ package integration_test
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,11 +21,13 @@ import (
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
+	"github.com/garamsh/garam-server/platform/internal/botswitch"
 	botswitchpg "github.com/garamsh/garam-server/platform/internal/botswitch/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	feedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	"github.com/garamsh/garam-server/platform/internal/user"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -126,11 +130,16 @@ func (w giversWorld) listed() (out []policyrelay.Policy) {
 	return out
 }
 
-func (w giversWorld) kept() (out string) {
+// chat is the listed guardrail that says chat.
+func (w giversWorld) chat() string {
 	w.t.Helper()
-	require.NoError(w.t, w.pool.QueryRow(w.t.Context(),
-		`SELECT coalesce(max(guardrail_grn), '') FROM bot_work_settings WHERE bot_grn = $1`, w.bot.String()).Scan(&out))
-	return out
+	for _, p := range w.listed() {
+		if strings.Contains(p.Body.Text, `"bot.chat"`) {
+			return p.ID
+		}
+	}
+	w.t.Fatal("no guardrail of a chat")
+	return ""
 }
 
 func TestBotWorkGivers_TheChoiceIsTheOneGuardrailTheServiceDecidesBy(t *testing.T) {
@@ -154,7 +163,6 @@ func TestBotWorkGivers_TheChoiceIsTheOneGuardrailTheServiceDecidesBy(t *testing.
 	assert.Equal(t, [3]bool{false, false, true}, w.may(), "an administrator not chosen is refused too")
 	require.Len(t, w.listed(), 1)
 	made := w.listed()[0].ID
-	assert.Equal(t, grn.New(w.org.Identifier, "policy", made).String(), w.kept())
 
 	status, body = w.giveFrom(w.owner, first.Revision, apigen.BotWorkGiveEveryone, nil, nil)
 	assert.Equal(t, http.StatusConflict, status, body)
@@ -176,7 +184,6 @@ func TestBotWorkGivers_TheChoiceIsTheOneGuardrailTheServiceDecidesBy(t *testing.
 	assert.Equal(t, apigen.BotWorkGiversEveryone, w.givers(w.admin).Who)
 	assert.Equal(t, [3]bool{true, true, true}, w.may())
 	assert.Empty(t, w.listed())
-	assert.Empty(t, w.kept())
 	assert.Nil(t, w.read(w.admin).ChangedBy, "who may give is no turn of the switch")
 }
 
@@ -214,13 +221,7 @@ func TestBotWorkGivers_ARuleWrittenByHandIsNotChangedHere(t *testing.T) {
 	// The screen's own guardrail, its text changed where policies are.
 	status, body := w.give(w.owner, apigen.BotWorkGiveChosen, []grn.GRN{w.admin}, nil)
 	require.Equal(t, http.StatusOK, status, body)
-	var own string
-	for _, p := range w.listed() {
-		if grn.New(w.org.Identifier, "policy", p.ID).String() == w.kept() {
-			own = p.ID
-		}
-	}
-	require.NotEmpty(t, own)
+	own := w.chat()
 	as := policyrelay.Write{Writer: w.owner, Org: w.org, ID: own}
 	version, err := w.relay.AppendVersion(t.Context(), as, policyrelay.Body{Kind: policyrelay.KindGuardrail,
 		Text: `forbid (principal, action == Iam::Action::"bot.chat", resource == Iam::Bot::"` + w.bot.String() + `")
@@ -286,9 +287,158 @@ func TestBotWorkGivers_WhatAnAdministratorMayChange(t *testing.T) {
 		assert.Contains(t, body, "iam:org.delete")
 		assert.Equal(t, [3]bool{false, true, false}, w.may())
 		assert.Equal(t, apigen.BotWorkGiversChosen, w.givers(w.admin).Who)
-		assert.NotEmpty(t, w.kept())
+		assert.Len(t, w.listed(), 1)
 	}
 	status, body = w.give(w.owner, apigen.BotWorkGiveEveryone, nil, nil)
 	assert.Equal(t, http.StatusOK, status, "the control: %s", body)
 	assert.Equal(t, [3]bool{true, true, true}, w.may())
+}
+
+func TestBotWorkGivers_AsManyAsAChoiceNamesAreSaved(t *testing.T) {
+	w := newGiversWorld(t, "acme")
+	people := []grn.GRN{w.admin}
+	for i := range 40 {
+		g := grnOf("user", fmt.Sprintf("usr-%032d", i))
+		require.NoError(t, w.users.Create(t.Context(), user.New(g, fmt.Sprintf("P%d", i))))
+		require.NoError(t, w.orgs.AddMember(t.Context(), org.NewMembership(w.org, g, org.RoleMember)))
+		people = append(people, g)
+	}
+	var teams []grn.GRN
+	for i := range 40 {
+		g := grn.New(w.org.Identifier, org.ServiceTypeGroup, fmt.Sprintf("t-%060d", i))
+		require.NoError(t, w.orgs.CreateGroup(t.Context(), org.NewGroup(g, fmt.Sprintf("T%d", i), w.org)))
+		teams = append(teams, g)
+	}
+	w.delivered()
+
+	status, body := w.give(w.owner, apigen.BotWorkGiveChosen, people, nil)
+	assert.Equal(t, http.StatusBadRequest, status, "41: %s", body)
+	assert.Contains(t, body, "choose teams")
+	status, body = w.give(w.owner, apigen.BotWorkGiveChosen, nil, teams)
+	assert.Equal(t, http.StatusBadRequest, status, "40 long names: %s", body)
+	assert.Contains(t, body, "choose teams")
+	assert.Empty(t, w.listed())
+	status, body = w.give(w.owner, apigen.BotWorkGiveChosen, people[:40], nil)
+	require.Equal(t, http.StatusOK, status, body)
+	assert.Equal(t, [3]bool{false, false, true}, w.may())
+	assert.Len(t, *w.givers(w.owner).People, 40)
+}
+
+// A rule of a team names every bot that is in it.
+func TestBotWorkGivers_ARuleOfATeamIsSaidToBear(t *testing.T) {
+	w := newGiversWorld(t, "acme")
+	id := w.byHand(`forbid (principal, action == Iam::Action::"bot.chat", resource in Iam::Team::"` + w.team.String() + `");`)
+	read := w.givers(w.owner)
+	assert.Equal(t, apigen.BotWorkGiversWritten, read.Who)
+	require.NotNil(t, read.Policies)
+	assert.Equal(t, []string{id}, *read.Policies)
+	status, body := w.give(w.owner, apigen.BotWorkGiveChosen, []grn.GRN{w.admin}, nil)
+	assert.Equal(t, http.StatusConflict, status, body)
+}
+
+func TestBotWorkGivers_TwoThatDecideAreReadAsWritten(t *testing.T) {
+	w := newGiversWorld(t, "acme")
+	first := w.byHand(botswitch.Guardrail(w.bot, botswitch.Chosen{People: []grn.GRN{w.admin}}))
+	assert.Equal(t, apigen.BotWorkGiversChosen, w.givers(w.owner).Who, "one of the screen's form is the choice")
+	second := w.byHand(botswitch.Guardrail(w.bot, botswitch.Chosen{People: []grn.GRN{w.sender}}))
+	read := w.givers(w.owner)
+	assert.Equal(t, apigen.BotWorkGiversWritten, read.Who)
+	require.NotNil(t, read.Policies)
+	assert.ElementsMatch(t, []string{first, second}, *read.Policies)
+	status, body := w.give(w.owner, apigen.BotWorkGiveEveryone, nil, nil)
+	assert.Equal(t, http.StatusConflict, status, body)
+}
+
+// A choice that failed on the way is read as what decides, and made
+// again over what it left.
+func TestBotWorkGivers_AChoiceThatFailedIsMadeAgain(t *testing.T) {
+	w := newGiversWorld(t, "acme")
+	broken := &brokenRelay{Service: w.relay}
+	w.relay = broken
+	w.serve(t, w.pool)
+
+	broken.activate = true
+	status, body := w.give(w.admin, apigen.BotWorkGiveChosen, []grn.GRN{w.sender}, nil)
+	require.Equal(t, http.StatusServiceUnavailable, status, body)
+	assert.Equal(t, apigen.BotWorkGiversEveryone, w.givers(w.owner).Who)
+	assert.Equal(t, [3]bool{true, true, true}, w.may())
+	require.Len(t, w.listed(), 1)
+	draft := w.listed()[0].ID
+	broken.activate = false
+	status, body = w.give(w.admin, apigen.BotWorkGiveChosen, []grn.GRN{w.admin}, nil)
+	require.Equal(t, http.StatusOK, status, body)
+	require.Len(t, w.listed(), 1)
+	assert.Equal(t, draft, w.listed()[0].ID, "the draft is written again")
+	assert.Equal(t, [3]bool{false, false, true}, w.may())
+
+	broken.rollBack = true
+	status, body = w.give(w.owner, apigen.BotWorkGiveChosen, []grn.GRN{w.sender}, nil)
+	require.Equal(t, http.StatusServiceUnavailable, status, body)
+	read := w.givers(w.owner)
+	require.NotNil(t, read.People)
+	assert.Equal(t, w.admin.String(), (*read.People)[0].Id, "the choice before it stands")
+	assert.Equal(t, [3]bool{false, false, true}, w.may())
+	broken.rollBack = false
+	status, body = w.give(w.owner, apigen.BotWorkGiveChosen, []grn.GRN{w.sender}, nil)
+	require.Equal(t, http.StatusOK, status, body)
+	assert.Equal(t, [3]bool{false, true, false}, w.may())
+}
+
+// A bot declared again under its name is the same bot to the rule, and
+// the screen still reads it.
+func TestBotWorkGivers_ABotDeclaredAgainKeepsItsChoice(t *testing.T) {
+	w := newGiversWorld(t, "acme")
+	status, body := w.give(w.owner, apigen.BotWorkGiveChosen, []grn.GRN{w.admin}, nil)
+	require.Equal(t, http.StatusOK, status, body)
+	execSQL(t, w.pool, `UPDATE bot_declarations SET tombstoned = true, object = NULL WHERE id = $1`, w.bot.Identifier)
+	execSQL(t, w.pool, `UPDATE bot_declarations SET tombstoned = false, object = '{}' WHERE id = $1`, w.bot.Identifier)
+	w.declare("apiKey")
+
+	assert.Equal(t, apigen.BotWorkGiversChosen, w.givers(w.owner).Who)
+	status, body = w.give(w.owner, apigen.BotWorkGiveEveryone, nil, nil)
+	assert.Equal(t, http.StatusOK, status, body)
+	assert.Empty(t, w.listed())
+}
+
+// The name of somebody who left is not answered.
+func TestBotWorkGivers_NamesAreOfMembersAlone(t *testing.T) {
+	w := newGiversWorld(t, "acme")
+	status, body := w.give(w.owner, apigen.BotWorkGiveChosen, []grn.GRN{w.admin, w.sender}, nil)
+	require.Equal(t, http.StatusOK, status, body)
+	require.NoError(t, w.orgs.RemoveMember(t.Context(), w.org, w.sender, ""))
+	assert.ElementsMatch(t, []apigen.TaskPerson{{Id: w.admin.String(), Name: "Ann"}, {Id: w.sender.String()}},
+		*w.givers(w.owner).People)
+}
+
+// byHand writes a guardrail as the owner where policies are, active.
+func (w giversWorld) byHand(text string) string {
+	w.t.Helper()
+	id, err := policyrelay.NewID()
+	require.NoError(w.t, err)
+	as := policyrelay.Write{Writer: w.owner, Org: w.org, ID: id}
+	require.NoError(w.t, w.relay.Create(w.t.Context(), as, "by hand "+id, policyrelay.Body{Kind: policyrelay.KindGuardrail, Text: text}))
+	require.NoError(w.t, w.relay.Activate(w.t.Context(), as))
+	return id
+}
+
+// brokenRelay is the policy service with a write that does not answer.
+type brokenRelay struct {
+	policyrelay.Service
+	activate, rollBack bool
+}
+
+var errBroken = errorx.New(errorx.KindUnavailable, "the policy service does not answer")
+
+func (b *brokenRelay) Activate(ctx context.Context, w policyrelay.Write) error {
+	if b.activate {
+		return errBroken
+	}
+	return b.Service.Activate(ctx, w)
+}
+
+func (b *brokenRelay) RollBack(ctx context.Context, w policyrelay.Write, version int32) error {
+	if b.rollBack {
+		return errBroken
+	}
+	return b.Service.RollBack(ctx, w, version)
 }

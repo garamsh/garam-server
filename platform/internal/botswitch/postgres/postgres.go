@@ -158,25 +158,8 @@ func (s *Store) Running(ctx context.Context, org, bot grn.GRN) (int, error) {
 	return botrunpg.CountByThemselves(ctx, s.pool, org, bot)
 }
 
-// Guardrail implements botswitch.Store.
-func (s *Store) Guardrail(ctx context.Context, org, bot grn.GRN) (string, error) {
-	kept, err := s.q.BotGuardrail(ctx, db.BotGuardrailParams{OrgGrn: org.String(), BotGrn: bot.String()})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", nil
-	}
-	return kept, pgxerr.Classify(err, "read the bot's guardrail", nil, nil)
-}
-
-// KeepGuardrail implements botswitch.Store.
-func (s *Store) KeepGuardrail(ctx context.Context, org, bot grn.GRN, guardrail string) error {
-	err := s.q.KeepBotGuardrail(ctx, db.KeepBotGuardrailParams{
-		OrgGrn: org.String(), BotGrn: bot.String(), GuardrailGrn: guardrail,
-	})
-	return pgxerr.Classify(err, "keep the bot's guardrail", nil, nil)
-}
-
 // Choosing implements botswitch.Store.
-func (s *Store) Choosing(ctx context.Context, bot grn.GRN, change func() error) error {
+func (s *Store) Choosing(ctx context.Context, bot grn.GRN, change func(context.Context) error) error {
 	select {
 	case s.choosing <- struct{}{}:
 		defer func() { <-s.choosing }()
@@ -191,6 +174,8 @@ func (s *Store) Choosing(ctx context.Context, bot grn.GRN, change func() error) 
 		if !held {
 			return botswitch.ErrChoosing
 		}
-		return change()
+		changing, done := context.WithTimeout(ctx, botswitch.ChoosingTakes)
+		defer done()
+		return change(changing)
 	})
 }

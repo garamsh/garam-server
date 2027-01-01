@@ -229,7 +229,7 @@ var tableOwners = map[string]map[string]companyData{
 		"operators":                       out(outApps),
 	},
 	"botswitch": {
-		"bot_work_settings": in(partOrganization).leaving(map[string]string{"guardrail_grn": "where a rule of the policy service is"}),
+		"bot_work_settings": in(partOrganization),
 	},
 	"org": {
 		"group_grants":    in(partOrganization),

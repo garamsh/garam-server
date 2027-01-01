@@ -265,7 +265,7 @@ bot_recoveries: bot_grn request_id operation_ref body_sha256
 bot_reports: instance_grn report
 bot_run_places: instance_grn bot_grn
 bot_runs: org_grn bot_grn kind instance_grn ended
-bot_work_settings: org_grn bot_grn guardrail_grn
+bot_work_settings: org_grn bot_grn
 bot_seat_mail: id seat_grn
 bot_seat_moves: seat_grn org_grn what request_id
 bot_seat_request_rights: request_id right_id kind resource role
