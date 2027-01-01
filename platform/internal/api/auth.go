@@ -22,6 +22,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/mail"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
+	"github.com/garamsh/garam-server/platform/internal/outside"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
@@ -775,6 +776,7 @@ func (s *Server) sessionBy(r *http.Request, get func(context.Context, string) (*
 	}
 	identify(r, u)
 	orgchange.By(r.Context(), orgchange.Person, u.GRN.String(), sess.SignIn)
+	outside.ByPerson(r.Context(), u.GRN)
 	return signedIn{session: sess, user: u}, nil
 }
 

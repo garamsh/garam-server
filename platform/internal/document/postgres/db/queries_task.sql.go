@@ -828,6 +828,7 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.pro
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
        coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes,
+       coalesce(n.outside, true)::boolean AS outside,
        n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
        coalesce(b.size, 0)::bigint AS blob_size
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
@@ -868,6 +869,7 @@ type TaskPagesRow struct {
 	MediaTypeSealed  []byte
 	FileKeyVersion   int32
 	FileBytes        int32
+	Outside          bool
 	FileID           pgtype.UUID
 	BlobKeyVersion   int32
 	BlobName         []byte
@@ -914,6 +916,7 @@ func (q *Queries) TaskPages(ctx context.Context, arg TaskPagesParams) ([]TaskPag
 			&i.MediaTypeSealed,
 			&i.FileKeyVersion,
 			&i.FileBytes,
+			&i.Outside,
 			&i.FileID,
 			&i.BlobKeyVersion,
 			&i.BlobName,

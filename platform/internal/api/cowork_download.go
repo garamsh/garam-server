@@ -54,6 +54,9 @@ func (s *Server) GetCoworkFile(w http.ResponseWriter, r *http.Request, orgSlug a
 	}
 	defer release()
 	f, err := s.cowork.File(r.Context(), c.org, id, in.home, version)
+	if err == nil {
+		err = s.givenOne(r, f.Outside)
+	}
 	if err != nil {
 		writeError(w, err)
 		return

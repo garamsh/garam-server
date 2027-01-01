@@ -205,8 +205,10 @@ func problemOf(w http.ResponseWriter, err error) apigen.Error {
 		Kind:   errorx.KindOf(err).String(),
 	}
 	if pather, ok := w.(requestPather); ok {
-		instance := pather.RequestPath()
-		body.Instance = &instance
+		// Empty is a writer around one that knows none.
+		if instance := pather.RequestPath(); instance != "" {
+			body.Instance = &instance
+		}
 	}
 	// Whatever the body withheld reaches the request log instead, at
 	// every status rather than above 500 alone: below it the kind's

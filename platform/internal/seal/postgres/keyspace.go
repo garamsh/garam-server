@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/garamsh/garam-server/platform/internal/outside"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/seal/postgres/db"
@@ -65,6 +66,13 @@ func (s *KeySpace) attempt(ctx context.Context, what string, keys *Keys, fn func
 		return pgxerr.Classify(err, "begin "+what, nil, nil)
 	}
 	defer func() { _ = t.Rollback(ctx) }()
+	// Every word a bot may read is sealed, so whoever writes one writes it
+	// in such a transaction (ADR-0475 decision 4).
+	if writer := outside.Writer(ctx); writer != "" {
+		if _, err := t.Exec(ctx, `SELECT set_config('garam.writer', $1, true)`, writer); err != nil {
+			return pgxerr.Classify(err, "say who writes in "+what, nil, nil)
+		}
+	}
 	keys.q = db.New(t)
 	if err := fn(t, keys); err != nil || len(keys.missing) > 0 {
 		return err

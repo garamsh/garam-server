@@ -185,6 +185,10 @@ func TestBotRun_ARequestSentAgainMakesNoSecondRun(t *testing.T) {
 	marked.Outside = true
 	_, err := w.runs.Begin(t.Context(), marked)
 	assert.ErrorIs(t, err, botrun.ErrState, "the run it made has no mark")
+	bySomebody := b
+	bySomebody.ByPerson = true
+	_, err = w.runs.Begin(t.Context(), bySomebody)
+	assert.ErrorIs(t, err, botrun.ErrState, "the run it made is by no person")
 	later := b
 	later.After = uuid.NewString()
 	_, err = w.runs.Begin(t.Context(), later)
@@ -237,6 +241,28 @@ func TestBotRun_OneRunGoesOnInPlaceOfOneThatWasCutOff(t *testing.T) {
 	twice.After = before.ID
 	_, err = w.runs.Begin(t.Context(), twice)
 	assert.ErrorIs(t, err, botrun.ErrState, "one goes on in place of it already")
+}
+
+// Whether a person sent the words of the turn is the first run's to say:
+// one that goes on in its place has what it had.
+func TestBotRun_ByPersonGoesOnWithTheRun(t *testing.T) {
+	w := newBotRunWorld(t, "runbyperson")
+	for _, byPerson := range []bool{false, true} {
+		b := w.beginning()
+		b.ByPerson = byPerson
+		before := w.begin(b)
+		assert.Equal(t, byPerson, before.ByPerson)
+		at, err := w.standing(before.ID)
+		require.NoError(t, err)
+		assert.Equal(t, byPerson, at.ByPerson)
+
+		w.quiet(before.ID)
+		next := w.beginning()
+		next.After = before.ID
+		run := w.begin(next)
+		assert.Equal(t, byPerson, run.ByPerson)
+		assert.Equal(t, run.ID, w.begin(next).ID, "the same request again answers it")
+	}
 }
 
 // One that went quiet and that no sweep ended yet is ended as another goes

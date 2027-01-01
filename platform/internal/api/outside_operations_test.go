@@ -1,0 +1,274 @@
+package api_test
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/api"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
+	"github.com/garamsh/garam-server/platform/internal/chat"
+	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/product"
+	"github.com/garamsh/garam/lib/cowork"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+// rowsCowork answers a run whatever else an operation asks for.
+type rowsCowork struct{ *runCowork }
+
+func (rowsCowork) Templates(context.Context, grn.GRN) ([]document.Node, error) { return nil, nil }
+
+func (rowsCowork) InRoom(context.Context, grn.GRN, string, string) (bool, error) { return true, nil }
+
+func (rowsCowork) RoomMessages(context.Context, grn.GRN, string, listfilter.Page) (document.RoomMessagePage, error) {
+	return document.RoomMessagePage{}, nil
+}
+
+func (rowsCowork) SharedWith(context.Context, string) ([]document.SharedPage, error) { return nil, nil }
+
+func (s rowsCowork) ShareOn(context.Context, string, string) (document.CommentsOn, error) {
+	return document.CommentsOn{Owner: "grn:root/iam/user/ada", Source: cleanPage}, nil
+}
+
+func (s rowsCowork) ChangeMemory(_ context.Context, _, _ grn.GRN, id string, _ document.NodeChange) (document.Node, error) {
+	return s.nodes[id], nil
+}
+
+func (rowsCowork) Unfitted(context.Context, grn.GRN, string, func(*cowork.Sheet) cowork.Sheet) (map[string]string, error) {
+	return nil, nil
+}
+
+func (s rowsCowork) ChangeSheet(_ context.Context, _ grn.GRN, _, id string, _ cowork.Sheet, _ int, _ map[string]string) (document.Node, error) {
+	return s.nodes[id], nil
+}
+
+func (s rowsCowork) SetProperties(_ context.Context, _ grn.GRN, _, id string, _ int, _ map[string]json.RawMessage) (document.Node, error) {
+	return s.nodes[id], nil
+}
+
+func (rowsCowork) MoveTask(context.Context, grn.GRN, string, string, document.TaskStep) error {
+	return nil
+}
+
+func (rowsCowork) AnswerQuestion(context.Context, grn.GRN, string, string, string, *int, string) (*document.Asked, error) {
+	return nil, nil
+}
+
+func (rowsCowork) WithdrawQuestion(context.Context, grn.GRN, string, string, string) (*document.Asked, error) {
+	return nil, nil
+}
+
+type rowsChats struct{ chat.Store }
+
+func (rowsChats) Participant(context.Context, grn.GRN, string) (bool, error) { return true, nil }
+
+func (rowsChats) Parties(context.Context, grn.GRN, []string) (map[string]chat.Party, error) {
+	return nil, nil
+}
+
+func (rowsChats) Conversations(context.Context, grn.GRN, string, listfilter.Page) (chat.ConversationPage, error) {
+	return chat.ConversationPage{}, nil
+}
+
+func (rowsChats) Messages(context.Context, grn.GRN, string, string, bool, listfilter.Page) (chat.MessagePage, error) {
+	return chat.MessagePage{}, nil
+}
+
+type rowsProducts struct{ product.Store }
+
+func (rowsProducts) List(context.Context, grn.GRN) ([]product.Product, error) { return nil, nil }
+
+// rowsAsked is a request for each operation that says itself what of its
+// answer is marked: its route, with what is asked of it, and the body.
+var rowsAsked = map[string]string{
+	"GET /cowork/pages":                                                     ``,
+	"POST /cowork/pages":                                                    `{"title":"Plan","parent":"PAGE"}`,
+	"GET /cowork/pages/{page}":                                              ``,
+	"PATCH /cowork/pages/{page}":                                            `{"version":1,"title":"Plan"}`,
+	"PATCH /cowork/pages/{page}/properties":                                 `{"version":1,"properties":{"status":"doing"}}`,
+	"PUT /cowork/pages/{page}/sheet":                                        `{"version":1,"properties":[],"views":[]}`,
+	"POST /cowork/pages/{page}/views/{view}/query":                          `{"timeZone":"Asia/Seoul"}`,
+	"GET /cowork/pages/{page}/blocks":                                       ``,
+	"GET /cowork/pages/{page}/backlinks":                                    ``,
+	"GET /cowork/page-search?q=plan":                                        ``,
+	"GET /cowork/page-tree":                                                 ``,
+	"GET /cowork/templates":                                                 ``,
+	"GET /cowork/nodes/{node}/file":                                         ``,
+	"GET /cowork/nodes/{node}/comments":                                     ``,
+	"POST /cowork/nodes/{node}/comments":                                    `{"body":"said"}`,
+	"PATCH /cowork/nodes/{node}/comments/{comment}":                         `{"body":"said"}`,
+	"POST /cowork/uploads/{upload}/finish":                                  ``,
+	"GET /cowork/memory-pages/{bot}":                                        ``,
+	"POST /cowork/memory-pages/{bot}":                                       `{"title":"Memo"}`,
+	"GET /cowork/memory-pages/{bot}/{page}":                                 ``,
+	"PATCH /cowork/memory-pages/{bot}/{page}":                               `{"version":1,"title":"Memo"}`,
+	"POST /registered-bots/{bot}/cowork/pages/{page}/runs":                  `{"outcome":"done"}`,
+	"GET /cowork/nodes":                                                     ``,
+	"POST /cowork/nodes":                                                    `{"name":"Plan","parent":"/","type":"page"}`,
+	"GET /cowork/nodes/{node}":                                              ``,
+	"PATCH /cowork/nodes/{node}":                                            `{"name":"Plan"}`,
+	"GET /cowork/nodes/{node}/backlinks":                                    ``,
+	"GET /cowork/search?q=plan":                                             ``,
+	"GET /cowork/tree":                                                      ``,
+	"GET /cowork/memory/{bot}":                                              ``,
+	"POST /cowork/memory/{bot}":                                             `{"name":"Memo","parent":"/","type":"page"}`,
+	"GET /cowork/memory/{bot}/{node}":                                       ``,
+	"PATCH /cowork/memory/{bot}/{node}":                                     `{"body":"Memo"}`,
+	"POST /registered-bots/{bot}/cowork/nodes/{node}/runs":                  `{"outcome":"done"}`,
+	"GET /tasks?link=PERSON":                                                ``,
+	"GET /bots/{bot}/tasks":                                                 ``,
+	"GET /bots/{bot}/inbox":                                                 ``,
+	"GET /tasks/{task}":                                                     ``,
+	"PATCH /tasks/{task}":                                                   `{"version":1,"title":"Count"}`,
+	"POST /tasks":                                                           `{"id":"NEW","title":"Count","assignee":"PERSON"}`,
+	"PUT /tasks/{task}/readers":                                             `{"version":1,"readers":[]}`,
+	"GET /tasks/{task}/moves":                                               ``,
+	"POST /tasks/{task}/moves":                                              `{"move":"finish","over":"x"}`,
+	"GET /tasks/{task}/questions":                                           ``,
+	"POST /tasks/{task}/questions/{question}/answer":                        `{"words":"Yes"}`,
+	"POST /tasks/{task}/questions/{question}/withdraw":                      ``,
+	"GET /tasks/{task}/comments":                                            ``,
+	"POST /tasks/{task}/comments":                                           `{"id":"NEW","body":"said"}`,
+	"PATCH /tasks/{task}/comments/{comment}":                                `{"body":"said"}`,
+	"GET /registered-bots/{bot}/mail":                                       ``,
+	"GET /registered-bots/{bot}/chat":                                       ``,
+	"GET /registered-bots/{bot}/chat/messages?with=PERSON":                  ``,
+	"GET /registered-bots/{bot}/cowork/nodes/{node}/room/messages":          ``,
+	"GET /registered-bots/{bot}/cowork/tasks":                               ``,
+	"GET /registered-bots/{bot}/cowork/notices":                             ``,
+	"GET /registered-bots/{bot}/cowork/shared":                              ``,
+	"GET /registered-bots/{bot}/cowork/shared/{share}/comments":             ``,
+	"POST /registered-bots/{bot}/cowork/shared/{share}/comments":            `{"body":"said"}`,
+	"PATCH /registered-bots/{bot}/cowork/shared/{share}/comments/{comment}": `{"body":"said"}`,
+	"GET /cowork/pages/{page}/tasks":                                        ``,
+	"GET /cowork/pages/{page}/questions":                                    ``,
+	"GET /cowork/pages/{page}/task/moves":                                   ``,
+	"GET /products":                                                         ``,
+	"POST /cowork/nodes/{node}/live/updates":                                `{"update":"AAA="}`,
+	"POST /cowork/pages/{page}/live/updates":                                `{"update":"AAA="}`,
+	"PUT /cowork/pages/{page}/versions/{version}/name":                      `{"name":"first"}`,
+	"POST /cowork/tasks":                                                    `{"title":"Count"}`,
+	"POST /cowork/pages/{page}/task/moves":                                  `{"move":"finish","over":"x"}`,
+	"POST /cowork/pages/{page}/questions/{question}/answer":                 `{"words":"Yes"}`,
+	"POST /cowork/pages/{page}/questions/{question}/withdraw":               ``,
+}
+
+// TestRun_EveryOperationThatGivesRowsAnswersARun holds that no route
+// which says itself what is marked forgets to: an answer it said nothing
+// of is held back.
+func TestRun_EveryOperationThatGivesRowsAnswersARun(t *testing.T) {
+	d, tasks := newRunTasks(t)
+	tasks.now, tasks.written = taskOf(4, false), taskOf(5, false)
+	d.store.versions = []document.NodeVersion{{Version: 1}}
+	board := d.store.nodes[cleanPage]
+	board.Sheet = &cowork.Sheet{Views: []cowork.View{{ID: "all", Name: "All", Layout: cowork.LayoutTable}}}
+	d.store.nodes[cleanPage] = board
+	d.f.server.WithCowork(rowsCowork{d.store}).WithChat(rowsChats{}).WithProducts(rowsProducts{}).
+		WithLive(&liveStub{}, feedStub{events: make(chan document.LiveEvent)})
+
+	var named []string
+	for _, route := range api.RowOperations() {
+		named = append(named, strings.Replace(route, "/v1/orgs/{org}", "", 1))
+	}
+	var asked []string
+	for route := range rowsAsked {
+		route, _, _ = strings.Cut(route, "?")
+		asked = append(asked, route)
+	}
+	assert.ElementsMatch(t, named, asked)
+
+	for route, body := range rowsAsked {
+		said := strings.NewReplacer("PERSON", userGRNOf("member-sub").String(), "NEW", uuid.NewString(), "PAGE", cleanPage)
+		method, path, _ := strings.Cut(route, " ")
+		page := cleanPage
+		if strings.Contains(path, "/memory") {
+			page = cleanMemo
+		}
+		path = said.Replace(strings.NewReplacer("{bot}", d.slug, "{page}", page, "{node}", page, "{task}", uuid.NewString(),
+			"{upload}", "u1", "{comment}", "c1", "{question}", "q1", "{share}", "s1", "{version}", "1", "{view}", "all").Replace(path))
+		for who, run := range map[string]botrun.Standing{"by itself": byItself, "by a person": byPerson} {
+			rec := d.as(t, run, method, path, said.Replace(body))
+			assert.Contains(t, []int{http.StatusOK, http.StatusCreated}, rec.Code, "%s %s: %s", route, who, rec.Body.String())
+		}
+	}
+}
+
+// TestRun_AWriteOfATaskAnswersWhatWasSentAndMarksNoRun holds the writes
+// of a page's task, whose words garam keeps no mark of each.
+func TestRun_AWriteOfATaskAnswersWhatWasSentAndMarksNoRun(t *testing.T) {
+	d := newRunReading(t)
+	theirs := d.store.nodes[cleanPage]
+	theirs.Title = "Their title"
+	d.store.nodes[cleanPage] = theirs
+	d.f.server.WithCowork(rowsCowork{d.store})
+	one := "/cowork/pages/" + cleanPage
+	for path, body := range map[string]string{
+		"/cowork/tasks": `{"title":"Count"}`, one + "/task/moves": `{"move":"finish","over":"x"}`,
+		one + "/questions/q/answer": `{"words":"Yes"}`, one + "/questions/q/withdraw": "",
+	} {
+		for who, run := range map[string]botrun.Standing{"by itself": byItself, "by a person": byPerson} {
+			rec := d.as(t, run, http.MethodPost, path, body)
+			assert.Less(t, rec.Code, http.StatusMultipleChoices, "%s %s: %s", path, who, rec.Body.String())
+			assert.NotContains(t, rec.Body.String(), "Their title", "%s %s", path, who)
+			assert.Empty(t, d.held.marked, "%s %s", path, who)
+		}
+	}
+}
+
+// TestRun_AQuestionThatIsNotOpenIsNotToldToARun: the refusal of an answer
+// tells a person the question and what became of it.
+func TestRun_AQuestionThatIsNotOpenIsNotToldToARun(t *testing.T) {
+	d := newRunReading(t)
+	d.f.server.WithCowork(answeredCowork{rowsCowork{d.store}})
+	rec := d.as(t, byPerson, http.MethodPost, "/cowork/pages/"+cleanPage+"/questions/q/answer", `{"words":"Yes"}`)
+	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+	assert.NotContains(t, rec.Body.String(), "Their question")
+	assert.Empty(t, d.held.marked)
+}
+
+type answeredCowork struct{ rowsCowork }
+
+func (answeredCowork) AnswerQuestion(context.Context, grn.GRN, string, string, string, *int, string) (*document.Asked, error) {
+	return &document.Asked{ID: "q", Question: cowork.Question{Text: "Their question"}, Answer: &document.Answered{Words: "No"}}, document.ErrAnswered
+}
+
+// TestRun_AMarkedParentIsReadOnceForAList: a list names the fields of a
+// node by the page above it.
+func TestRun_AMarkedParentIsReadOnceForAList(t *testing.T) {
+	d := newRunReading(t)
+	d.store.nodes = map[string]document.Node{topPage: d.store.nodes[topPage]}
+	for i := range 5 {
+		id := uuid.NewString()
+		d.store.nodes[id] = document.Node{ID: id, Title: "Clean", Kind: document.NodePage, Version: 1, Parent: topPage, Position: string(rune('a' + i))}
+	}
+	counted := &countedCowork{runCowork: d.store}
+	d.f.server.WithCowork(counted)
+	for who, run := range map[string]botrun.Standing{"by itself": byItself, "by a person": byPerson} {
+		counted.read = 0
+		rec := d.as(t, run, http.MethodGet, "/cowork/tree", "")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.GreaterOrEqual(t, len(decodeBody[apigen.CoworkNodeList](t, rec).Nodes), 5, who)
+		assert.LessOrEqual(t, counted.read, 1, who)
+	}
+}
+
+type countedCowork struct {
+	*runCowork
+	read int
+}
+
+func (s *countedCowork) Node(ctx context.Context, org grn.GRN, id string) (document.Node, error) {
+	if id == topPage {
+		s.read++
+	}
+	return s.runCowork.Node(ctx, org, id)
+}

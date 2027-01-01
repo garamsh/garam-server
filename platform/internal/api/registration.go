@@ -584,6 +584,7 @@ func mailToAPI(m registration.Mail) apigen.BotMail {
 	out := apigen.BotMail{
 		Id: m.ID, Bot: m.Bot.String(), Person: m.Person.String(), Direction: apigen.BotMailDirection(m.Direction),
 		Body: m.Body, CreatedAt: m.CreatedAt, Standing: apigen.BotMailStanding(message.StandingInOrg),
+		Outside: &m.Outside,
 	}
 	if m.InReplyTo != "" {
 		out.InReplyTo = &m.InReplyTo
@@ -596,6 +597,7 @@ func mailboxToAPI(m *message.Message) apigen.BotMail {
 	return apigen.BotMail{
 		Id: string(m.ID), Bot: m.Recipient.String(), Person: m.Sender.String(), Direction: apigen.BotMailDirection(registration.DirectionIn),
 		Body: m.Body, CreatedAt: m.CreatedAt, Standing: apigen.BotMailStanding(m.Standing()),
+		Outside: &m.Outside,
 	}
 }
 

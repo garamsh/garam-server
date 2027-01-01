@@ -215,8 +215,8 @@ func (s *Store) Waiting(ctx context.Context, org grn.GRN, sel teammail.Selection
 }
 
 // Bodies implements teammail.Store.
-func (s *Store) Bodies(ctx context.Context, org grn.GRN, ids []string) (map[string]string, error) {
-	var out map[string]string
+func (s *Store) Bodies(ctx context.Context, org grn.GRN, ids []string) (map[string]teammail.Said, error) {
+	var out map[string]teammail.Said
 	err := s.keys.WithSpaceKeys(ctx, "read a team's mail", func(tx pgx.Tx, keys seal.Keys) error {
 		rows, err := s.q.WithTx(tx).ListBodies(ctx, db.ListBodiesParams{OrgGrn: org.String(), Ids: ids})
 		if err != nil {
@@ -232,9 +232,9 @@ func (s *Store) Bodies(ctx context.Context, org grn.GRN, ids []string) (map[stri
 		if err != nil {
 			return err
 		}
-		out = make(map[string]string, len(rows))
+		out = make(map[string]teammail.Said, len(rows))
 		for i, r := range rows {
-			out[r.ID] = said[i].Text
+			out[r.ID] = teammail.Said{Body: said[i].Text, Outside: r.Outside}
 		}
 		return nil
 	})
@@ -272,7 +272,7 @@ func piece(ctx context.Context, q *db.Queries, keys seal.Keys, org grn.GRN, id s
 		return teammail.Piece{}, err
 	}
 	p := pieceOf(org, r.TeamMailRead)
-	p.Body = said[0].Text
+	p.Body, p.Outside = said[0].Text, r.Outside
 	return p, nil
 }
 
@@ -342,6 +342,7 @@ func (s *Store) Reply(
 		if out, err = answerOf(r.TeamMailRead, body); err != nil {
 			return err
 		}
+		out.Outside = r.Outside
 		return record(ctx, tx, by, out.For, answer, out.CreatedAt)
 	})
 	if err != nil {
@@ -429,6 +430,7 @@ func (s *Store) answers(ctx context.Context, op string, read func(*db.Queries) (
 			if out[i], err = answerOf(r.TeamMailRead, said[i].Text); err != nil {
 				return err
 			}
+			out[i].Outside = r.Outside
 		}
 		return nil
 	})

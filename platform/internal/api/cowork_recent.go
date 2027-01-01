@@ -2,7 +2,9 @@ package api
 
 import (
 	"context"
+	"maps"
 	"net/http"
+	"slices"
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -107,5 +109,16 @@ func (s *Server) parentTitles(ctx context.Context, r *http.Request, c *caller, n
 	if err != nil {
 		return nil, err
 	}
-	return s.cowork.PageTitles(ctx, c.org, idsOfPages(readable))
+	titles, err := s.cowork.PageTitles(ctx, c.org, idsOfPages(readable))
+	if err != nil {
+		return nil, err
+	}
+	// The marks are asked for after the titles, so that no title is of a
+	// later write than its mark.
+	shown, err := s.named(r.WithContext(ctx), c, slices.Collect(maps.Keys(titles)))
+	if err != nil {
+		return nil, err
+	}
+	maps.DeleteFunc(titles, func(id, _ string) bool { return !slices.Contains(shown, id) })
+	return titles, nil
 }

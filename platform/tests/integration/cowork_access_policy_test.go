@@ -142,7 +142,7 @@ func newAccessWorld(t *testing.T) *accessWorld {
 		WithSeats(seatpg.New(p, keySpace(t, p)))
 	w.server = httptest.NewServer(apigen.HandlerWithOptions(w.srv, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
-		Middlewares:      []apigen.MiddlewareFunc{api.Deprecations},
+		Middlewares:      []apigen.MiddlewareFunc{api.WithOutsideWords, api.Deprecations},
 	}))
 	t.Cleanup(w.server.Close)
 	return w

@@ -114,10 +114,15 @@ func (s *Server) tasksBy(r *http.Request, c *caller, viewer string, params apige
 			return task.Place{At: t.MovedAt, ID: t.ID}
 		})
 	}
-	var err error
+	read, err := asGiven(s, r, read, taskIsMarked)
+	if err != nil {
+		return out, err
+	}
 	out.Tasks, err = s.tasksAsAPI(r, c, read)
 	return out, err
 }
+
+func taskIsMarked(t task.State) bool { return t.Outside }
 
 // ListBotTasks implements apigen.ServerInterface.
 func (s *Server) ListBotTasks(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.BotSlug, params apigen.ListBotTasksParams) {
@@ -167,6 +172,9 @@ func (s *Server) botTasks(r *http.Request, orgSlug apigen.Org, slug apigen.BotSl
 	read, out.NextPageToken = cutTasks(listed.Tasks, p.Size, func(t task.State) task.Place { return listed.Places[t.ID] })
 	counts := taskCounts(listed.Counts)
 	out.Counts = &counts
+	if read, err = asGiven(s, r, read, taskIsMarked); err != nil {
+		return out, err
+	}
 	out.Tasks, err = s.tasksAsAPI(r, c, read)
 	return out, err
 }

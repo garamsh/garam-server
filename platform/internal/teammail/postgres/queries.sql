@@ -55,10 +55,10 @@ WHERE m.id IN (
 ORDER BY m.created_at, m.id;
 
 -- name: ListBodies :many
-SELECT id, body, body_sealed, key_version FROM team_mail WHERE org_grn = @org_grn AND id = ANY(@ids::text[]);
+SELECT id, body, body_sealed, key_version, coalesce(outside, true)::boolean AS outside FROM team_mail WHERE org_grn = @org_grn AND id = ANY(@ids::text[]);
 
 -- name: GetPiece :one
-SELECT sqlc.embed(m), b.body, b.body_sealed, b.key_version FROM team_mail_read m JOIN team_mail b ON b.id = m.id
+SELECT sqlc.embed(m), b.body, b.body_sealed, b.key_version, coalesce(b.outside, true)::boolean AS outside FROM team_mail_read m JOIN team_mail b ON b.id = m.id
 WHERE m.id = @id AND m.org_grn = @org_grn AND m.direction = 'in';
 
 -- name: LockPiece :one
@@ -80,11 +80,11 @@ RETURNING id;
 UPDATE team_mail SET answered_at = now() WHERE id = @id;
 
 -- name: GetAnswer :one
-SELECT sqlc.embed(m), b.body, b.body_sealed, b.key_version FROM team_mail_read m JOIN team_mail b ON b.id = m.id
+SELECT sqlc.embed(m), b.body, b.body_sealed, b.key_version, coalesce(b.outside, true)::boolean AS outside FROM team_mail_read m JOIN team_mail b ON b.id = m.id
 WHERE m.id = @id AND m.direction = 'out';
 
 -- name: ListReplies :many
-SELECT sqlc.embed(m), b.body, b.body_sealed, b.key_version FROM team_mail_read m JOIN team_mail b ON b.id = m.id
+SELECT sqlc.embed(m), b.body, b.body_sealed, b.key_version, coalesce(b.outside, true)::boolean AS outside FROM team_mail_read m JOIN team_mail b ON b.id = m.id
 WHERE m.id IN (
     SELECT o.id FROM team_mail o
     WHERE o.for_grn = @person_grn::text AND o.direction = 'out'
@@ -95,7 +95,7 @@ WHERE m.id IN (
 ORDER BY m.created_at DESC, m.id;
 
 -- name: ListAnswersWaiting :many
-SELECT sqlc.embed(m), b.body, b.body_sealed, b.key_version FROM team_mail_read m JOIN team_mail b ON b.id = m.id
+SELECT sqlc.embed(m), b.body, b.body_sealed, b.key_version, coalesce(b.outside, true)::boolean AS outside FROM team_mail_read m JOIN team_mail b ON b.id = m.id
 WHERE m.id IN (
     SELECT o.id FROM team_mail o
     WHERE o.for_grn = @bot_grn::text AND o.direction = 'out' AND o.org_grn = @org_grn AND o.taken_at IS NULL
