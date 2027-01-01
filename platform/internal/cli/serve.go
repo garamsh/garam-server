@@ -252,6 +252,10 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	outgoing, err := outgoingEmailSettings()
+	if err != nil {
+		return err
+	}
 	inbox = agentemailpg.NewInbox(pool, documents, files.Store, emailRoom{documents}, incoming.storagePercent)
 	issuer, err := identityIssuer(sessions, obs.logger,
 		append(clients, identity.WithBotOwners(registrationpg.New(pool, nil), orgpg.New(pool), botrecordpg.New(pool)),
@@ -444,6 +448,12 @@ func serveAPI(cmd *cobra.Command) error {
 		WithHeldSignIns(authnpg.NewHeldSignInStore(pool)).
 		WithKnownBrowsers(authnpg.NewKnownBrowserStore(pool)).
 		WithSignUps(authnpg.NewSignUpAttemptStore(pool))
+	if outgoing.outbox != nil {
+		srv.WithEmailSends(&agentemail.Outbound{
+			Sends:  agentemailpg.NewSends(pool, documents, outgoing.limits, time.Now),
+			Outbox: outgoing.outbox, Logger: obs.logger,
+		})
+	}
 	if appleNotices != nil {
 		srv.WithAppleNotices(appleNotices)
 	}

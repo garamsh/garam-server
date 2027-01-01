@@ -658,6 +658,14 @@ that cannot be reached.
 `queueUrl`, `region`, `topic`, `s3Endpoint`, `bucket`, `prefix` and the
 Secret are set together or not at all, and the render refuses a part of
 them (ADR-0476).
+
+The email send Secret, named by
+`api.botEmail.send.credentials.secretName`, holds the password of
+`api.botEmail.send.username` under `credentials.passwordKey`
+(`password` by default). It is a credential of its own, apart from the
+one garam's invitations go out with, and may send as the domains
+organizations connect and as no other. `host` and `daily` are set
+together or not at all, and `username` with the Secret (ADR-0476).
 The plugin registry credential key Secret, named by
 `api.pluginRegistryCredentialKey.secretName`, holds a hex-encoded
 32-byte key under `api.pluginRegistryCredentialKey.key`

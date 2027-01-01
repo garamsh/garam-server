@@ -15,10 +15,12 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
+	smtpoutbox "github.com/garamsh/garam-server/platform/internal/agentemail/outbox/smtp"
 	agentemailpg "github.com/garamsh/garam-server/platform/internal/agentemail/postgres"
 	"github.com/garamsh/garam-server/platform/internal/agentemail/source/ses"
 	"github.com/garamsh/garam-server/platform/internal/blob/s3"
 	"github.com/garamsh/garam-server/platform/internal/document"
+	mailsmtp "github.com/garamsh/garam-server/platform/internal/mail/smtp"
 	"github.com/garamsh/garam-server/platform/internal/mail/sns"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -119,6 +121,72 @@ func incomingEmailSettings() (incomingEmail, error) {
 		Bucket: bucket, Prefix: prefix, Hidden: emailHidden, Wait: emailWait,
 		Unfit: out.unfit.Inc,
 	})
+	return out, err
+}
+
+// outgoingEmailEnv is what is read of sending beside the host, so one
+// set without it is refused rather than ignored.
+var outgoingEmailEnv = []envName{
+	envEmailOutSMTPPort, envEmailOutSMTPUsername, envEmailOutSMTPPasswordFile, envEmailOutHeaders,
+	envEmailOutTagHeader, envEmailOutDivisionHeader, envEmailSendBotDaily, envEmailSendOrgDaily, envEmailSendDaily,
+}
+
+type outgoingEmail struct {
+	// outbox is nil where this garam sends no email of bots'.
+	outbox agentemail.Outbox
+	limits agentemail.SendLimits
+}
+
+// outgoingEmailSettings reads where what bots send is submitted, apart
+// from garam's own mail, and the limits (ADR-0476 decisions 16 and 17).
+func outgoingEmailSettings() (outgoingEmail, error) {
+	var out outgoingEmail
+	host := envOr(envEmailOutSMTPHost, "")
+	if host == "" {
+		for _, e := range outgoingEmailEnv {
+			if envOr(e, "") != "" {
+				return out, errorx.New(errorx.KindInvalidArgument,
+					string(e)+" is set without "+string(envEmailOutSMTPHost))
+			}
+		}
+		return out, nil
+	}
+	port, err := positive(envEmailOutSMTPPort, 587)
+	if err != nil {
+		return out, err
+	}
+	if out.limits.Bot, err = positive(envEmailSendBotDaily, agentemail.DefaultBotSendLimit); err != nil {
+		return out, err
+	}
+	if out.limits.Org, err = positive(envEmailSendOrgDaily, agentemail.DefaultOrgSendLimit); err != nil {
+		return out, err
+	}
+	// What the mail service allows the deployment is not assumed.
+	if envOr(envEmailSendDaily, "") == "" {
+		return out, errorx.New(errorx.KindInvalidArgument,
+			string(envEmailSendDaily)+" is required with "+string(envEmailOutSMTPHost))
+	}
+	if out.limits.Deployment, err = positive(envEmailSendDaily, 0); err != nil {
+		return out, err
+	}
+	var password string
+	if envOr(envEmailOutSMTPPasswordFile, "") != "" {
+		if password, err = credentialFile(envEmailOutSMTPPasswordFile); err != nil {
+			return out, err
+		}
+	}
+	cfg := smtpoutbox.Config{
+		Server: mailsmtp.Server{
+			Host: host, Port: port, Username: envOr(envEmailOutSMTPUsername, ""), Password: password,
+		},
+		TagHeader: envOr(envEmailOutTagHeader, ""), DivisionHeader: envOr(envEmailOutDivisionHeader, ""),
+	}
+	for _, h := range strings.Split(envOr(envEmailOutHeaders, ""), "\n") {
+		if h = strings.TrimSpace(h); h != "" {
+			cfg.Headers = append(cfg.Headers, h)
+		}
+	}
+	out.outbox, err = smtpoutbox.New(cfg)
 	return out, err
 }
 
