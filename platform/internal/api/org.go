@@ -3,6 +3,7 @@ package api
 import (
 	"cmp"
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -664,9 +666,31 @@ type caller struct {
 	user *user.User
 }
 
-// callerIn resolves u inside orgGRN. A non-member is refused, since
-// membership is the precondition of every check.
+// callerIn is who u is in the organization. Every route of an
+// organization's Cowork comes through here, and is refused while the
+// organization has Cowork off (garam ADR-0475 decision 16); whoever is
+// not of the organization is not told whether it is.
 func (s *Server) callerIn(r *http.Request, orgGRN grn.GRN, u *user.User) (*caller, error) {
+	c, err := s.memberIn(r, orgGRN, u)
+	if err != nil || !ofCowork(r.Pattern) {
+		return c, err
+	}
+	err = s.requireCowork(r.Context(), orgGRN)
+	if errors.Is(err, orgservice.ErrOff) {
+		memory, failed := s.ofBotMemory(r, orgGRN)
+		switch {
+		case failed != nil:
+			err = failed
+		case memory:
+			err = nil
+		}
+	}
+	return c, err
+}
+
+// memberIn resolves u inside orgGRN. A non-member is refused, since
+// membership is the precondition of every check.
+func (s *Server) memberIn(r *http.Request, orgGRN grn.GRN, u *user.User) (*caller, error) {
 	if err := orgGRN.Validate(); err != nil {
 		return nil, err
 	}

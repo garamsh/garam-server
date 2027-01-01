@@ -196,6 +196,10 @@ var botOperations = map[string]gives{
 	"GET /v1/orgs/{org}/bot-skills":         givesNone,
 	"GET /v1/orgs/{org}/bot-skills/{skill}": givesNone,
 
+	// Which services the organization has on, and who of its people
+	// changed one last.
+	"GET /v1/orgs/{org}/services": givesNone,
+
 	// The bot marks its own rows of the Inbox, and is answered nothing.
 	"POST /v1/orgs/{org}/bots/{bot}/inbox": givesNone,
 

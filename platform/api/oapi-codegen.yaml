@@ -51,7 +51,6 @@ output-options:
     - listBotRuns
     - listBotWaits
     - listEmailAddresses
-    - listOrgServices
     - listSlackChannels
     - listStaffGrants
     - previewLinks
@@ -61,7 +60,6 @@ output-options:
     - restoreBotEmail
     - sendBotEmail
     - setBotAutomationPages
-    - setOrgService
     - setSlackChannelUnnamed
     - startSlackLink
     - stopBotRun

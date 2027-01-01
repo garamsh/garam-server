@@ -18164,6 +18164,9 @@ type AcceptBotSeatTermsJSONRequestBody = BotSeatTermsAnswer
 // DeclineBotSeatTermsJSONRequestBody defines body for DeclineBotSeatTerms for application/json ContentType.
 type DeclineBotSeatTermsJSONRequestBody = BotSeatTermsAnswer
 
+// SetOrgServiceJSONRequestBody defines body for SetOrgService for application/json ContentType.
+type SetOrgServiceJSONRequestBody = OrgServiceChange
+
 // CreateOrgSkillJSONRequestBody defines body for CreateOrgSkill for application/json ContentType.
 type CreateOrgSkillJSONRequestBody = OrgSkillCreate
 
@@ -19933,6 +19936,12 @@ type ServerInterface interface {
 	// ListSendEvents List the message sends garam decided that name the organization, newest first. Requires `iam:audit.read`.
 	// (GET /v1/orgs/{org}/send-events)
 	ListSendEvents(w http.ResponseWriter, r *http.Request, org Org, params ListSendEventsParams)
+	// ListOrgServices Read which services an organization has on. Is a member or a bot of it.
+	// (GET /v1/orgs/{org}/services)
+	ListOrgServices(w http.ResponseWriter, r *http.Request, org Org)
+	// SetOrgService Turn a service of an organization on or off. Requires `iam:org.update`; takes a person's session alone.
+	// (PUT /v1/orgs/{org}/services)
+	SetOrgService(w http.ResponseWriter, r *http.Request, org Org)
 	// ListOrgSkills List the organization's skills. Takes a person's session alone.
 	// (GET /v1/orgs/{org}/skills)
 	ListOrgSkills(w http.ResponseWriter, r *http.Request, org Org, params ListOrgSkillsParams)
@@ -39292,6 +39301,58 @@ func (siw *ServerInterfaceWrapper) ListSendEvents(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListOrgServices operation middleware
+func (siw *ServerInterfaceWrapper) ListOrgServices(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListOrgServices(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetOrgService operation middleware
+func (siw *ServerInterfaceWrapper) SetOrgService(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetOrgService(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListOrgSkills operation middleware
 func (siw *ServerInterfaceWrapper) ListOrgSkills(w http.ResponseWriter, r *http.Request) {
 
@@ -41841,6 +41902,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/unowned-email", wrapper.ListUnownedEmail)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/inbox", wrapper.ListBotInbox)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/inbox", wrapper.MarkBotInbox)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/services", wrapper.ListOrgServices)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/services", wrapper.SetOrgService)
 
 	return m
 }

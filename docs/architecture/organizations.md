@@ -357,6 +357,30 @@ is asked before the lock is taken, so none is held over a call.
   since the service may still write it. A mark the service refused for
   good is not waited for, and neither is one that a server of before
   carried, which a pass settles.
+- **A write of a rule names the last change its writer's rights rest on**
+  that is on its way, and the policy service answers at once where it was
+  not told of it, so nothing is decided on what it held before and nobody
+  waits (migration 000272, decision 7). `orgfence.Counted` reads the
+  number as it counts the write: the highest in `org_marks` of the writer
+  and the teams and projects they are in, so another's change holds
+  nobody up. The answer is 409 `org.busy`. A role that comes with a seat,
+  which garam links later as whoever confirmed it, stays due and is tried
+  again. A purge names none, since the service decides nothing of it.
+- **After each pass the platform tells the service up to which number
+  everything was carried** (`RecordCarried`), of each organization whose
+  number grew. `org_marks.since` is a thing's first mark that waits, so
+  one that was changed twice, or a later change that went first, is not
+  taken for the whole. `org_fences.told` keeps what the service was told.
+  What could not be told is told by the next pass. Nothing is told while
+  the feed is off, and `garam policy-feed start` numbers every thing a
+  right rests on anew, so each is waited for until the service has it.
+- **A database that was set back from a copy counts on from what the
+  service was told.** `RecordCarried` answers the number of each
+  organization it was told more of before. `org_fences.marks` goes on over
+  it, and the marks that wait take the new number, as the service has
+  their own already. `told` stays what was told, and grows once they are
+  carried. Until the first pass after such a restore the service may take
+  a write that rests on a change it was not told of.
 - **How long it takes tells nobody what is being changed.** Who is not in
   the organization is refused before anything is waited for. A team or a
   project that the address names is waited for once a question was
@@ -949,8 +973,19 @@ page nothing narrows, and that what a page says is sealed
   keeps what its bot read. Each change of a task leaves who made it,
   when and to which parts, without its words
   ([ADR-0470](./adr/0470-a-task-keeps-a-row-for-each-change-that-says-who-made-it-when-and-to-which-parts-and-no-word-of-it.md)).
-- **Decided, not built: an organization turns Cowork off and on.** Off,
-  every Cowork route answers 403 `service.off` and nothing is deleted.
+- **An organization turns Cowork off and on** (ADR-0467 decision 14,
+  garam ADR-0475 decision 16). `org_services` keeps who changed it and
+  when, and one nobody changed is on. `iam:org.update` changes it by
+  `PUT /v1/orgs/{org}/services`, which the organization's changes record
+  and which is refused until its tasks are moved. While it is off every
+  operation of the organization's Cowork answers 403 `service.off`, a
+  bot's too, a public link 404, the lists under `/v1/me` leave the
+  organization out, the live connections of its pages end, and a meeting
+  that comes due calls nobody. A bot's memory with the past of its
+  pages, the skills the organization applied, its sealing key, the
+  routes under `/v1/me/errands`, tasks and the Inbox go on, and nothing
+  is deleted. A page's title stays on the access log's lines and among a
+  seat's rights, each shown only to who may read the page.
 - A page's and a canvas's content is also Yjs state, kept beside the
   node and folded after 500 updates or ten minutes without one, the
   updates kept; the body stays its text. People
