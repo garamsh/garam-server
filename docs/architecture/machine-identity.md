@@ -702,6 +702,13 @@ them.
   the run is marked. One garam had told to stop is set aside instead, for
   who asked to restart. The organization's switch is of clusters' bots and
   does not hold it; the computer has its own.
+- **The rows of the answers to what a run asked start the run that
+  follows it** (`botrun.Follow`). It takes the asking run's kind, askers
+  and task, the mark of any run of its conversation and the greatest of
+  their depths, and counts in no limit of starts. All rows of one asking
+  run are named together, with no other row. It goes on in the
+  conversation where its askers may, and otherwise begins a new one. One
+  ended `not_chosen` or `not_begun` leaves the rows to start again.
 - **A bot's Inbox says what may still start it** (`listBotInbox`): each
   row says `started` and `outside`, and `started=false` is read before
   the list is paged. A row whose words garam cannot read is `outside`.
