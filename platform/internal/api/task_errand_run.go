@@ -73,6 +73,9 @@ func meErrandError(err error) error {
 		{task.ErrErrandBotOff, document.ErrErrandBotOff},
 		{task.ErrErrandOff, document.ErrErrandOff},
 		{task.ErrErrandForbidden, document.ErrErrandForbidden},
+		{task.ErrErrandAnswer, document.ErrErrandAnswer},
+		{task.ErrUnknownErrandQuestion, document.ErrUnknownErrandQuestion},
+		{task.ErrAnswered, document.ErrAnswered},
 		{rules.ErrParty, cowork.ErrTaskParty},
 	} {
 		if errors.Is(err, as.of) {

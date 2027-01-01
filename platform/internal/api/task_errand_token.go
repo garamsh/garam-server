@@ -17,6 +17,8 @@ import (
 // refuses it, one that is added later among them.
 var errandTaskRoutes = map[string]bool{
 	"POST /v1/me/errands/{errand}/keep":         true,
+	"POST /v1/me/errands/{errand}/ask":          true,
+	"POST /v1/me/errands/{errand}/hand-back":    true,
 	"GET /v1/orgs/{org}/tasks/{task}":           true,
 	"GET /v1/orgs/{org}/tasks/{task}/moves":     true,
 	"POST /v1/orgs/{org}/tasks/{task}/moves":    true,

@@ -112,7 +112,6 @@ func TestTaskErrandToken_ARunReachesItsTaskAloneAndWritesAsItsBot(t *testing.T) 
 		"another errand":   {http.MethodPut, r.of(r.task) + "/errand"},
 		"taking it back":   {http.MethodDelete, r.of(r.task) + "/errand"},
 		"the pages":        {http.MethodGet, pages},
-		"asking":           {http.MethodPost, "/v1/me/errands/" + r.errand + "/ask"},
 		"the organization": {http.MethodGet, "/v1/orgs/acme"},
 	} {
 		status, out = r.asRun(c[0], c[1], nil)

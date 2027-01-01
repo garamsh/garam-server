@@ -121,6 +121,48 @@ func (q *Queries) AddReaders(ctx context.Context, arg AddReadersParams) error {
 	return err
 }
 
+const askTaskErrand = `-- name: AskTaskErrand :one
+UPDATE task_errands SET state = 'asking', since = now()
+WHERE owner_grn = $1 AND id = $2 AND state = 'working' AND runs = $3
+RETURNING owner_grn, id, org_grn, task_id, bot_grn, bot_name, bot_look, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, start_over, gone_at, left_at
+`
+
+type AskTaskErrandParams struct {
+	OwnerGrn string
+	ID       pgtype.UUID
+	Run      int32
+}
+
+// A run that waits on its owner.
+func (q *Queries) AskTaskErrand(ctx context.Context, arg AskTaskErrandParams) (TaskErrand, error) {
+	row := q.db.QueryRow(ctx, askTaskErrand, arg.OwnerGrn, arg.ID, arg.Run)
+	var i TaskErrand
+	err := row.Scan(
+		&i.OwnerGrn,
+		&i.ID,
+		&i.OrgGrn,
+		&i.TaskID,
+		&i.BotGrn,
+		&i.BotName,
+		&i.BotLook,
+		&i.State,
+		&i.Since,
+		&i.Runs,
+		&i.MadeAt,
+		&i.OverWhy,
+		&i.SessionID,
+		&i.RunKey,
+		&i.HeardAt,
+		&i.Conversation,
+		&i.Fresh,
+		&i.StoppedWhy,
+		&i.StartOver,
+		&i.GoneAt,
+		&i.LeftAt,
+	)
+	return i, err
+}
+
 const awaitTaskErrand = `-- name: AwaitTaskErrand :exec
 UPDATE task_errands
 SET state = 'waiting', since = now(), session_id = NULL, run_key = NULL, heard_at = NULL, stopped_why = NULL,
@@ -605,6 +647,47 @@ func (q *Queries) GetTask(ctx context.Context, arg GetTaskParams) (GetTaskRow, e
 		&i.Text,
 		&i.KeyVersion,
 		&i.Outside,
+	)
+	return i, err
+}
+
+const getTaskErrandQuestion = `-- name: GetTaskErrandQuestion :one
+SELECT q.id, q.task_id, q.at, q.said, q.key_version,
+       a.at AS answer_at, a.said AS answer_said, a.key_version AS answer_key_version
+FROM task_errand_questions q
+LEFT JOIN task_errand_answers a ON a.question_id = q.id
+WHERE q.owner_grn = $1 AND q.errand_id = $2 AND q.id = $3
+`
+
+type GetTaskErrandQuestionParams struct {
+	OwnerGrn string
+	ErrandID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type GetTaskErrandQuestionRow struct {
+	ID               pgtype.UUID
+	TaskID           pgtype.UUID
+	At               pgtype.Timestamptz
+	Said             []byte
+	KeyVersion       int32
+	AnswerAt         pgtype.Timestamptz
+	AnswerSaid       []byte
+	AnswerKeyVersion pgtype.Int4
+}
+
+func (q *Queries) GetTaskErrandQuestion(ctx context.Context, arg GetTaskErrandQuestionParams) (GetTaskErrandQuestionRow, error) {
+	row := q.db.QueryRow(ctx, getTaskErrandQuestion, arg.OwnerGrn, arg.ErrandID, arg.ID)
+	var i GetTaskErrandQuestionRow
+	err := row.Scan(
+		&i.ID,
+		&i.TaskID,
+		&i.At,
+		&i.Said,
+		&i.KeyVersion,
+		&i.AnswerAt,
+		&i.AnswerSaid,
+		&i.AnswerKeyVersion,
 	)
 	return i, err
 }
@@ -1105,6 +1188,60 @@ func (q *Queries) InsertTaskErrand(ctx context.Context, arg InsertTaskErrandPara
 	return err
 }
 
+const insertTaskErrandAnswer = `-- name: InsertTaskErrandAnswer :exec
+INSERT INTO task_errand_answers (question_id, org_grn, task_id, said, key_version)
+VALUES ($1, $2, $3, $4, $5)
+`
+
+type InsertTaskErrandAnswerParams struct {
+	QuestionID pgtype.UUID
+	OrgGrn     string
+	TaskID     pgtype.UUID
+	Said       []byte
+	KeyVersion int32
+}
+
+func (q *Queries) InsertTaskErrandAnswer(ctx context.Context, arg InsertTaskErrandAnswerParams) error {
+	_, err := q.db.Exec(ctx, insertTaskErrandAnswer,
+		arg.QuestionID,
+		arg.OrgGrn,
+		arg.TaskID,
+		arg.Said,
+		arg.KeyVersion,
+	)
+	return err
+}
+
+const insertTaskErrandQuestion = `-- name: InsertTaskErrandQuestion :exec
+INSERT INTO task_errand_questions (id, org_grn, task_id, owner_grn, errand_id, conversation, said, key_version)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+`
+
+type InsertTaskErrandQuestionParams struct {
+	ID           pgtype.UUID
+	OrgGrn       string
+	TaskID       pgtype.UUID
+	OwnerGrn     string
+	ErrandID     pgtype.UUID
+	Conversation int32
+	Said         []byte
+	KeyVersion   int32
+}
+
+func (q *Queries) InsertTaskErrandQuestion(ctx context.Context, arg InsertTaskErrandQuestionParams) error {
+	_, err := q.db.Exec(ctx, insertTaskErrandQuestion,
+		arg.ID,
+		arg.OrgGrn,
+		arg.TaskID,
+		arg.OwnerGrn,
+		arg.ErrandID,
+		arg.Conversation,
+		arg.Said,
+		arg.KeyVersion,
+	)
+	return err
+}
+
 const lapseTaskErrand = `-- name: LapseTaskErrand :execrows
 UPDATE task_errands
 SET state = 'stopped', since = heard_at + make_interval(secs => $1::int), stopped_why = 'unheard'
@@ -1193,6 +1330,63 @@ func (q *Queries) LastTaskConversation(ctx context.Context, arg LastTaskConversa
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const lastTaskErrandQuestions = `-- name: LastTaskErrandQuestions :many
+SELECT q.id, q.task_id, q.at, q.said, q.key_version,
+       a.at AS answer_at, a.said AS answer_said, a.key_version AS answer_key_version
+FROM task_errands e
+CROSS JOIN LATERAL (
+    SELECT id, org_grn, task_id, seq, owner_grn, errand_id, conversation, at, said, key_version, outside FROM task_errand_questions l WHERE l.owner_grn = e.owner_grn AND l.errand_id = e.id ORDER BY l.seq DESC LIMIT 1
+) q
+LEFT JOIN task_errand_answers a ON a.question_id = q.id
+WHERE e.org_grn = $1 AND e.task_id = ANY($2::uuid[]) AND e.state <> 'over'
+`
+
+type LastTaskErrandQuestionsParams struct {
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+type LastTaskErrandQuestionsRow struct {
+	ID               pgtype.UUID
+	TaskID           pgtype.UUID
+	At               pgtype.Timestamptz
+	Said             []byte
+	KeyVersion       int32
+	AnswerAt         pgtype.Timestamptz
+	AnswerSaid       []byte
+	AnswerKeyVersion pgtype.Int4
+}
+
+// The last question of each live errand of the tasks, with its answer.
+func (q *Queries) LastTaskErrandQuestions(ctx context.Context, arg LastTaskErrandQuestionsParams) ([]LastTaskErrandQuestionsRow, error) {
+	rows, err := q.db.Query(ctx, lastTaskErrandQuestions, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LastTaskErrandQuestionsRow
+	for rows.Next() {
+		var i LastTaskErrandQuestionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TaskID,
+			&i.At,
+			&i.Said,
+			&i.KeyVersion,
+			&i.AnswerAt,
+			&i.AnswerSaid,
+			&i.AnswerKeyVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listComments = `-- name: ListComments :many
