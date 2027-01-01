@@ -49,7 +49,7 @@ func TestAgentEmailHTTP_ABotsOwnCredentialNamesNoRunSoItsSendWaits(t *testing.T)
 	outbox := outboxmemory.New()
 	h.api.WithEmailSends(&agentemail.Outbound{
 		Sends: agentemailpg.NewSends(h.p, keySpace(t, h.p),
-			agentemail.SendLimits{Bot: 1, Org: 100, Deployment: 100}, time.Now),
+			agentemail.SendLimits{Bot: 1, Org: 100, Deployment: 100}, stopAt, time.Now),
 		Outbox: outbox, Logger: slog.New(slog.DiscardHandler),
 	})
 	_, body := h.privateBot("allow", nil)
@@ -117,7 +117,7 @@ func TestAgentEmailHTTP_TheResponsiblePersonAloneAnswersASend(t *testing.T) {
 	outbox := outboxmemory.New()
 	h.api.WithEmailSends(&agentemail.Outbound{
 		Sends: agentemailpg.NewSends(h.p, keySpace(t, h.p),
-			agentemail.SendLimits{Bot: 100, Org: 100, Deployment: 100}, time.Now),
+			agentemail.SendLimits{Bot: 100, Org: 100, Deployment: 100}, stopAt, time.Now),
 		Outbox: outbox, Logger: slog.New(slog.DiscardHandler),
 	})
 	_, body := h.privateBot("allow", []string{"grn:root/iam/user/bob"})
@@ -135,7 +135,7 @@ func TestAgentEmailHTTP_TheResponsiblePersonAloneAnswersASend(t *testing.T) {
 	waitingRows := func() int {
 		var n int
 		require.NoError(t, h.p.QueryRow(context.Background(),
-			`SELECT count(*) FROM inbox_rows WHERE of_type = 'email_send'`).Scan(&n))
+			`SELECT count(*) FROM inbox_rows WHERE of_type = 'email_send' AND kind = 'request'`).Scan(&n))
 		return n
 	}
 
@@ -208,7 +208,7 @@ func TestAgentEmailHTTP_TheSweepDoesWhatIsDueOfSends(t *testing.T) {
 	outbox := outboxmemory.New()
 	out := &agentemail.Outbound{
 		Sends: agentemailpg.NewSends(h.p, keySpace(t, h.p),
-			agentemail.SendLimits{Bot: 100, Org: 100, Deployment: 100}, time.Now),
+			agentemail.SendLimits{Bot: 100, Org: 100, Deployment: 100}, stopAt, time.Now),
 		Outbox: outbox, Logger: slog.New(slog.DiscardHandler),
 	}
 	h.api.WithEmailSends(out)
@@ -293,7 +293,8 @@ func TestAgentEmailHTTP_TheSweepDoesWhatIsDueOfSends(t *testing.T) {
 	execSQL(t, h.p, `UPDATE email_sends SET state = 'sending', state_at = now() - interval '1 hour' WHERE id = $1`, lost)
 	sweep()
 	assert.Equal(t, "unclear", state(lost))
-	assert.Equal(t, 1, rows("event"))
+	assert.Equal(t, 1, rows("request"), "the person decides what becomes of it")
+	assert.Equal(t, 5, rows("event"), "each that waited told the bot how it ended")
 	assert.Len(t, outbox.Sent(), 1, "nothing is handed over again")
 
 	// So is what the service leaves unknown.
@@ -301,5 +302,6 @@ func TestAgentEmailHTTP_TheSweepDoesWhatIsDueOfSends(t *testing.T) {
 	unknown := ask()
 	press(unknown)
 	assert.Equal(t, "unclear", state(unknown))
-	assert.Equal(t, 2, rows("event"))
+	assert.Equal(t, 2, rows("request"))
+	assert.Equal(t, 6, rows("event"))
 }

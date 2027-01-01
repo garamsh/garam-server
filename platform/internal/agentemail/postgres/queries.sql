@@ -402,7 +402,7 @@ VALUES (@owner_grn, @org_grn, @kind::text, @link, @thread_id, 'email_send', @of_
 -- name: SettleSend :one
 UPDATE email_sends SET state = @state, state_at = now(), service_id = sqlc.narg('service_id')
 WHERE org_grn = @org_grn AND key = @key AND state = 'sending'
-RETURNING bot_grn, thread_id;
+RETURNING bot_grn, thread_id, why;
 
 -- DueSends are those time or their domain has something to do to.
 -- name: DueSends :many
@@ -443,4 +443,67 @@ WHERE org_grn = @org_grn AND key = @key;
 DELETE FROM email_send_addresses WHERE org_grn = @org_grn AND send_key = @send_key;
 
 -- name: DeleteSendRows :exec
-DELETE FROM inbox_rows WHERE org_grn = @org_grn AND of_type = 'email_send' AND of_id = @of_id;
+DELETE FROM inbox_rows WHERE org_grn = @org_grn AND of_type = 'email_send' AND of_id = @of_id AND kind = 'request';
+
+-- A return names its send by a tag or by the service's ID.
+-- name: SendOfReturn :one
+SELECT org_grn, bot_grn, key FROM email_sends
+WHERE key = ANY(@keys::uuid[]) OR (@service_id::text <> '' AND service_id = @service_id)
+LIMIT 1;
+
+-- name: SendByKey :one
+SELECT * FROM email_sends WHERE org_grn = $1 AND key = $2;
+
+-- name: MarkReturned :execrows
+UPDATE email_send_addresses SET returned = @kind::text
+WHERE org_grn = @org_grn AND send_key = @send_key AND address_digest = @address_digest
+    AND returned IS DISTINCT FROM 'complaint';
+
+-- A report is never made less of by a bounce that follows it.
+-- name: KeepReturn :exec
+INSERT INTO email_returns (org_grn, address_digest, kind, at) VALUES (@org_grn, @address_digest, @kind, @at)
+ON CONFLICT (org_grn, address_digest) DO UPDATE SET kind = excluded.kind, at = excluded.at
+WHERE email_returns.kind <> 'complaint';
+
+-- name: ReturnSend :exec
+UPDATE email_sends SET state = 'returned', state_at = @state_at
+WHERE org_grn = @org_grn AND key = @key AND state IN ('sent', 'unclear');
+
+-- What came back counts towards a stop from when sending was last resumed.
+-- name: CountReturned :one
+SELECT count(*) FILTER (WHERE returned IS NOT NULL AND n <= @returns_over::integer) AS returns,
+    count(*) FILTER (WHERE returned = 'complaint' AND n <= @reports_over::integer) AS reports
+FROM (
+    SELECT a.returned, row_number() OVER (ORDER BY a.counted_at DESC, a.send_key, a.number) AS n
+    FROM email_send_addresses a
+    WHERE a.org_grn = @org_grn AND a.counted_at IS NOT NULL
+        AND a.counted_at > coalesce((SELECT s.resumed_at FROM email_sending_states s WHERE s.org_grn = @org_grn),
+            '-infinity'::timestamptz)
+) last;
+
+-- name: StopSending :execrows
+INSERT INTO email_sending_states (org_grn, stopped_at) VALUES (@org_grn, @at)
+ON CONFLICT (org_grn) DO UPDATE SET stopped_at = excluded.stopped_at
+WHERE email_sending_states.stopped_at IS NULL;
+
+-- name: ResumeSending :execrows
+UPDATE email_sending_states SET stopped_at = NULL, resumed_at = @at
+WHERE org_grn = @org_grn AND stopped_at IS NOT NULL;
+
+-- name: SendingState :one
+SELECT stopped_at, resumed_at FROM email_sending_states WHERE org_grn = $1;
+
+-- name: RecordSendingChange :exec
+INSERT INTO org_changes (org_grn, event, kind, actor_kind)
+VALUES (@org_grn::text, @event::text, 'organization', 'garam');
+
+-- name: Administrators :many
+SELECT user_grn FROM org_members
+WHERE org_grn = $1 AND role IN ('owner', 'admin') AND suspended_at IS NULL
+ORDER BY user_grn;
+
+-- name: ReturnKindOf :one
+SELECT kind FROM email_returns WHERE org_grn = $1 AND address_digest = $2;
+
+-- name: DeleteBounce :exec
+DELETE FROM email_returns WHERE org_grn = $1 AND address_digest = $2 AND kind = 'bounce';

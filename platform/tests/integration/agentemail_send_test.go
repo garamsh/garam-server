@@ -30,9 +30,12 @@ func newSendWorld(t *testing.T, limits agentemail.SendLimits) *sendWorld {
 	require.NoError(t, err)
 	require.Len(t, got.Addresses, 1)
 	w.from = got.Addresses[0].ID
-	w.sends = agentemailpg.NewSends(w.pool, keySpace(t, w.pool), limits, func() time.Time { return w.clock })
+	w.sends = agentemailpg.NewSends(w.pool, keySpace(t, w.pool), limits, stopAt, func() time.Time { return w.clock })
 	return w
 }
+
+// stopAt is the counts an organization is stopped at.
+var stopAt = agentemail.StopThresholds{Returns: 5, Reports: 2}
 
 // roomy is limits no test of another thing meets.
 var roomy = agentemail.SendLimits{Bot: 100, Org: 100, Deployment: 100}
@@ -175,7 +178,7 @@ func TestAgentEmailSend_AnswersAnEmailInItsThread(t *testing.T) {
 	w.take()
 	var from uuid.UUID
 	require.NoError(t, w.pool.QueryRow(t.Context(), `SELECT address_id FROM email_address_holders WHERE held_until IS NULL`).Scan(&from))
-	sends := agentemailpg.NewSends(w.pool, keySpace(t, w.pool), roomy, time.Now)
+	sends := agentemailpg.NewSends(w.pool, keySpace(t, w.pool), roomy, stopAt, time.Now)
 	var email, thread uuid.UUID
 	require.NoError(t, w.pool.QueryRow(t.Context(), `SELECT id, thread_id FROM emails`).Scan(&email, &thread))
 	m := agentemail.Making{Asked: agentemail.Asked{

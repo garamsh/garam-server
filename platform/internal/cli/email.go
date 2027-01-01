@@ -129,12 +129,17 @@ func incomingEmailSettings() (incomingEmail, error) {
 var outgoingEmailEnv = []envName{
 	envEmailOutSMTPPort, envEmailOutSMTPUsername, envEmailOutSMTPPasswordFile, envEmailOutHeaders,
 	envEmailOutTagHeader, envEmailOutDivisionHeader, envEmailSendBotDaily, envEmailSendOrgDaily, envEmailSendDaily,
+	envEmailOutEventTopics, envEmailStopReturns, envEmailStopReports,
 }
 
 type outgoingEmail struct {
 	// outbox is nil where this garam sends no email of bots'.
 	outbox agentemail.Outbox
 	limits agentemail.SendLimits
+	// eventTopics are those the mail service tells what came back on, and
+	// stopAt the counts an organization is stopped at.
+	eventTopics []string
+	stopAt      agentemail.StopThresholds
 }
 
 // outgoingEmailSettings reads where what bots send is submitted, apart
@@ -169,6 +174,17 @@ func outgoingEmailSettings() (outgoingEmail, error) {
 	if out.limits.Deployment, err = positive(envEmailSendDaily, 0); err != nil {
 		return out, err
 	}
+	if out.stopAt.Returns, err = positive(envEmailStopReturns, agentemail.DefaultStopReturns); err != nil {
+		return out, err
+	}
+	if out.stopAt.Reports, err = positive(envEmailStopReports, agentemail.DefaultStopReports); err != nil {
+		return out, err
+	}
+	for _, t := range strings.Split(envOr(envEmailOutEventTopics, ""), ",") {
+		if t = strings.TrimSpace(t); t != "" {
+			out.eventTopics = append(out.eventTopics, t)
+		}
+	}
 	var password string
 	if envOr(envEmailOutSMTPPasswordFile, "") != "" {
 		if password, err = credentialFile(envEmailOutSMTPPasswordFile); err != nil {
@@ -188,6 +204,21 @@ func outgoingEmailSettings() (outgoingEmail, error) {
 	}
 	out.outbox, err = smtpoutbox.New(cfg)
 	return out, err
+}
+
+// countReturns counts what came back of bots' email, by kind and by
+// whether it named anything sent.
+func countReturns(registry prometheus.Registerer) (func(agentemail.ReturnKind, bool), error) {
+	returns := prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "garam_email_returns_total",
+		Help: "Bounces and complaints of bots' email, by kind and by whether one named anything sent.",
+	}, []string{"kind", "taken"})
+	if err := registry.Register(returns); err != nil {
+		return nil, errorx.Wrap(err, "register the email returns counter", errorx.KindInternal)
+	}
+	return func(kind agentemail.ReturnKind, taken bool) {
+		returns.WithLabelValues(string(kind), strconv.FormatBool(taken)).Inc()
+	}, nil
 }
 
 func positive(name envName, fallback int) (int, error) {

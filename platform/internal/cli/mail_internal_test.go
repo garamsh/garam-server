@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -26,7 +27,7 @@ func mailSetupFromEnv(t *testing.T) (*api.InvitationMail, http.Handler, error) {
 	t.Helper()
 	console, err := consoleURL()
 	require.NoError(t, err)
-	return mailSetup(nil, console)
+	return mailSetup(nil, console, emailEvents{})
 }
 
 // whole is a configuration mailSetup takes; each refusal below is one
@@ -132,4 +133,16 @@ func TestAPIHandler_ServesMailEventsOnlyWhereGiven(t *testing.T) {
 	assert.Equal(t, http.StatusNoContent, post(recordingObservability(&out).apiHandler(srv, events)))
 	assert.Equal(t, http.StatusNotFound, post(recordingObservability(&out).apiHandler(srv, nil)),
 		"without events the path is not served")
+}
+
+// The events of bots' email have their route without garam's own mail.
+func TestMailSetup_TakesTheEventsOfBotsEmailWithoutGaramsOwnMail(t *testing.T) {
+	setMailEnv(t, nil)
+	m, events, err := mailSetup(nil, nil, emailEvents{
+		topics: []string{"arn:aws:sns:ap-northeast-2:1:garam-bots"},
+		take:   func(context.Context, string) error { return nil },
+	})
+	require.NoError(t, err)
+	assert.Nil(t, m)
+	assert.NotNil(t, events)
 }

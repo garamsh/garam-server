@@ -24,6 +24,10 @@ type Outbound struct {
 	Sends  Sends
 	Outbox Outbox
 	Logger *slog.Logger
+	// Standing takes what comes back, and Returned counts it; either may
+	// be nil where no events are taken.
+	Standing Standing
+	Returned func(kind ReturnKind, taken bool)
 }
 
 // Ask records the send and, where it goes at once, hands it over.

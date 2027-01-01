@@ -141,7 +141,16 @@ func (m mailbox) closeSend(ctx context.Context, send agentemail.Send, state agen
 		return agentemail.Send{}, err
 	}
 	send.State, send.Again = state, again
-	return send, m.q.DeleteSendRows(ctx, db.DeleteSendRowsParams{OrgGrn: m.org.String(), OfID: id(send.Key)})
+	if err := m.q.DeleteSendRows(ctx, db.DeleteSendRowsParams{OrgGrn: m.org.String(), OfID: id(send.Key)}); err != nil {
+		return agentemail.Send{}, err
+	}
+	// A send that waited and ends here tells the bot. One that goes on
+	// tells it as it is settled.
+	ended := state == agentemail.SendRefused || state == agentemail.SendLapsed || state == agentemail.SendFailed
+	if ended && len(send.Why) > 0 {
+		return send, m.tellBot(ctx, send.Key, send.Thread)
+	}
+	return send, nil
 }
 
 // judgePressed asks DecideSend again of a send that was decided before,

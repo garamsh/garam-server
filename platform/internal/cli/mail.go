@@ -47,7 +47,7 @@ func consoleURL() (*url.URL, error) {
 // the mail service's events on (ADR-0359). Both are nil where
 // GARAM_MAIL_SMTP_HOST is unset: no mail is sent, and an invitation is
 // handed over as a link alone.
-func mailSetup(pool *pgxpool.Pool, console *url.URL) (*api.InvitationMail, http.Handler, error) {
+func mailSetup(pool *pgxpool.Pool, console *url.URL, email emailEvents) (*api.InvitationMail, http.Handler, error) {
 	host := envOr(envMailSMTPHost, "")
 	if host == "" {
 		for _, e := range mailEnv {
@@ -55,7 +55,8 @@ func mailSetup(pool *pgxpool.Pool, console *url.URL) (*api.InvitationMail, http.
 				return nil, nil, errorx.New(errorx.KindInvalidArgument, string(e)+" is set without "+string(envMailSMTPHost))
 			}
 		}
-		return nil, nil, nil
+		events, err := eventsHandler(sns.Config{}, email)
+		return nil, events, err
 	}
 	port, err := strconv.Atoi(envOr(envMailSMTPPort, "587"))
 	if err != nil {
@@ -89,14 +90,28 @@ func mailSetup(pool *pgxpool.Pool, console *url.URL) (*api.InvitationMail, http.
 	}
 	// Without topics no event is taken: a bounce leaves its address
 	// to be mailed again.
-	if len(topics) == 0 {
-		return m, nil, nil
-	}
-	events, err := sns.New(sns.Config{Topics: topics, Suppressions: store})
+	events, err := eventsHandler(sns.Config{Topics: topics, Suppressions: store}, email)
 	if err != nil {
 		return nil, nil, err
 	}
 	return m, events, nil
+}
+
+// emailEvents is what takes the events of bots' email, and of which
+// topics.
+type emailEvents struct {
+	topics []string
+	take   func(ctx context.Context, message string) error
+}
+
+// eventsHandler is the one route SNS delivers to, or nil where no topic
+// is named for either kind of mail.
+func eventsHandler(cfg sns.Config, email emailEvents) (http.Handler, error) {
+	cfg.EmailTopics, cfg.EmailEvent = email.topics, email.take
+	if len(cfg.Topics)+len(cfg.EmailTopics) == 0 {
+		return nil, nil
+	}
+	return sns.New(cfg)
 }
 
 // emailSignUp is what `serve api` signs people up with an address by

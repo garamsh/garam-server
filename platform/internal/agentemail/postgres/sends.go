@@ -31,11 +31,14 @@ type Sends struct {
 	keys   sealedtext.KeySpace
 	limits agentemail.SendLimits
 	now    func() time.Time
+	stopAt agentemail.StopThresholds
 }
 
 // NewSends builds the store.
-func NewSends(pool *pgxpool.Pool, keys sealedtext.KeySpace, limits agentemail.SendLimits, now func() time.Time) *Sends {
-	return &Sends{pool: pool, keys: keys, limits: limits, now: now}
+func NewSends(pool *pgxpool.Pool, keys sealedtext.KeySpace, limits agentemail.SendLimits,
+	stopAt agentemail.StopThresholds, now func() time.Time,
+) *Sends {
+	return &Sends{pool: pool, keys: keys, limits: limits, stopAt: stopAt, now: now}
 }
 
 var _ agentemail.Sends = (*Sends)(nil)
@@ -380,15 +383,25 @@ func (m mailbox) tellResponsible(ctx context.Context, kind string, key, thread u
 	}
 	// The first is the bot, which has no request to answer.
 	for _, owner := range owners[1:] {
-		if err := m.q.InsertSendRow(ctx, db.InsertSendRowParams{
-			OwnerGrn: owner, OrgGrn: m.org.String(), Kind: kind,
-			Link:     m.bot.String() + "/email-thread/" + thread.String(),
-			ThreadID: id(thread), OfID: id(key),
-		}); err != nil {
+		if err := m.row(ctx, owner, kind, key, thread); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// tellBot puts a row in the bot's Inbox that says a send that waited
+// has ended.
+func (m mailbox) tellBot(ctx context.Context, key, thread uuid.UUID) error {
+	return m.row(ctx, m.bot.String(), "event", key, thread)
+}
+
+func (m mailbox) row(ctx context.Context, owner, kind string, key, thread uuid.UUID) error {
+	return m.q.InsertSendRow(ctx, db.InsertSendRowParams{
+		OwnerGrn: owner, OrgGrn: m.org.String(), Kind: kind,
+		Link:     m.bot.String() + "/email-thread/" + thread.String(),
+		ThreadID: id(thread), OfID: id(key),
+	})
 }
 
 // send is a stored send as it stands.
@@ -491,13 +504,22 @@ func (s *Sends) Settle(ctx context.Context, org grn.GRN, key uuid.UUID, state ag
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
-		if err != nil || state != agentemail.SendUnclear {
+		if err != nil {
 			return err
 		}
 		if box.bot, err = grn.Parse(row.BotGrn); err != nil {
 			return err
 		}
-		return box.tellResponsible(ctx, "event", key, row.ThreadID.Bytes)
+		// A send that waited tells the bot how it ended.
+		if len(row.Why) > 0 {
+			if err := box.tellBot(ctx, key, row.ThreadID.Bytes); err != nil {
+				return err
+			}
+		}
+		if state != agentemail.SendUnclear {
+			return nil
+		}
+		return box.tellResponsible(ctx, "request", key, row.ThreadID.Bytes)
 	})
 	if err != nil && errorx.KindOf(err) == errorx.KindUnknown {
 		return pgxerr.Classify(err, "record how a send ended", nil, nil)

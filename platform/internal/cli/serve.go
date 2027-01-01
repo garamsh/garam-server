@@ -335,7 +335,19 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	invitationMail, mailEvents, err := mailSetup(pool, console)
+	var outbound *agentemail.Outbound
+	var email emailEvents
+	if outgoing.outbox != nil {
+		sends := agentemailpg.NewSends(pool, documents, outgoing.limits, outgoing.stopAt, time.Now)
+		outbound = &agentemail.Outbound{
+			Sends: sends, Standing: sends, Outbox: outgoing.outbox, Logger: obs.logger,
+		}
+		if outbound.Returned, err = countReturns(obs.registry); err != nil {
+			return err
+		}
+		email = emailEvents{topics: outgoing.eventTopics, take: outbound.TakeEvent}
+	}
+	invitationMail, mailEvents, err := mailSetup(pool, console, email)
 	if err != nil {
 		return err
 	}
@@ -448,13 +460,9 @@ func serveAPI(cmd *cobra.Command) error {
 		WithHeldSignIns(authnpg.NewHeldSignInStore(pool)).
 		WithKnownBrowsers(authnpg.NewKnownBrowserStore(pool)).
 		WithSignUps(authnpg.NewSignUpAttemptStore(pool))
-	if outgoing.outbox != nil {
-		out := &agentemail.Outbound{
-			Sends:  agentemailpg.NewSends(pool, documents, outgoing.limits, time.Now),
-			Outbox: outgoing.outbox, Logger: obs.logger,
-		}
-		srv.WithEmailSends(out)
-		go out.Sweep(ctx, sendsSweptEvery, func(err error) {
+	if outbound != nil {
+		srv.WithEmailSends(outbound)
+		go outbound.Sweep(ctx, sendsSweptEvery, func(err error) {
 			obs.logger.Warn("what was due of bots' sends was not all done", slog.String("error", err.Error()))
 		})
 	}

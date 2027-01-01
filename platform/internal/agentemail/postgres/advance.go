@@ -109,7 +109,12 @@ func (s *Sends) advance(ctx context.Context, box mailbox, of uuid.UUID) (agentem
 			if err != nil {
 				return none, false, err
 			}
-			return out, false, box.tellResponsible(ctx, "event", send.Key, send.Thread)
+			if len(send.Why) > 0 {
+				if err := box.tellBot(ctx, send.Key, send.Thread); err != nil {
+					return none, false, err
+				}
+			}
+			return out, false, box.tellResponsible(ctx, "request", send.Key, send.Thread)
 		}
 	case agentemail.SendDelayed:
 		if gone {
