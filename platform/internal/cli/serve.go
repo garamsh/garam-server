@@ -348,6 +348,9 @@ func serveAPI(cmd *cobra.Command) error {
 		if outbound.Returned, err = countReturns(obs.registry); err != nil {
 			return err
 		}
+		if err = countSends(obs.registry, sends); err != nil {
+			return err
+		}
 		email = emailEvents{topics: outgoing.eventTopics, take: outbound.TakeEvent}
 	}
 	invitationMail, mailEvents, err := mailSetup(pool, console, email)

@@ -162,6 +162,17 @@ func TestAgentEmailSend_RefusesWhereItMayNotSend(t *testing.T) {
 	}
 }
 
+func TestAgentEmailSend_CountsSendsByTheStateEachStandsIn(t *testing.T) {
+	w := newSendWorld(t, roomy)
+	w.sent(w.making("kim@elsewhere.test"))
+	w.sent(w.making("lee@elsewhere.test"))
+
+	got, err := w.sends.CountByState(t.Context())
+
+	require.NoError(t, err)
+	assert.Equal(t, map[agentemail.SendState]int64{agentemail.SendSending: 2}, got)
+}
+
 func TestAgentEmailSend_SendsNoMoreToAnAddressThatReturned(t *testing.T) {
 	w := newSendWorld(t, roomy)
 	w.sent(w.making("kim@elsewhere.test"))

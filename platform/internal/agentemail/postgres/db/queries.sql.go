@@ -283,6 +283,35 @@ func (q *Queries) CountReturned(ctx context.Context, arg CountReturnedParams) (C
 	return i, err
 }
 
+const countSendsByState = `-- name: CountSendsByState :many
+SELECT state, count(*) AS sends FROM email_sends GROUP BY state
+`
+
+type CountSendsByStateRow struct {
+	State string
+	Sends int64
+}
+
+func (q *Queries) CountSendsByState(ctx context.Context) ([]CountSendsByStateRow, error) {
+	rows, err := q.db.Query(ctx, countSendsByState)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountSendsByStateRow
+	for rows.Next() {
+		var i CountSendsByStateRow
+		if err := rows.Scan(&i.State, &i.Sends); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countSentTo = `-- name: CountSentTo :one
 SELECT
     (SELECT count(*) FROM email_send_addresses b WHERE b.org_grn = $1 AND b.bot_grn = $2

@@ -562,3 +562,16 @@ func (s *Sends) Settle(ctx context.Context, org grn.GRN, key uuid.UUID, state ag
 	}
 	return err
 }
+
+// CountByState counts every organization's sends by the state each stands in.
+func (s *Sends) CountByState(ctx context.Context) (map[agentemail.SendState]int64, error) {
+	rows, err := db.New(s.pool).CountSendsByState(ctx)
+	if err != nil {
+		return nil, errorx.Wrap(err, "count sends by state", errorx.KindUnavailable)
+	}
+	counts := make(map[agentemail.SendState]int64, len(rows))
+	for _, row := range rows {
+		counts[agentemail.SendState(row.State)] = row.Sends
+	}
+	return counts, nil
+}

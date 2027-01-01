@@ -406,6 +406,9 @@ UPDATE email_sends SET state = @state, state_at = now(), service_id = sqlc.narg(
 WHERE org_grn = @org_grn AND key = @key AND state = 'sending'
 RETURNING bot_grn, thread_id, why;
 
+-- name: CountSendsByState :many
+SELECT state, count(*) AS sends FROM email_sends GROUP BY state;
+
 -- DueSends are those time or their domain has something to do to.
 -- name: DueSends :many
 SELECT s.org_grn, s.bot_grn, s.id FROM email_sends s

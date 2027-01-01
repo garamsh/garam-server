@@ -221,6 +221,52 @@ func countReturns(registry prometheus.Registerer) (func(agentemail.ReturnKind, b
 	}, nil
 }
 
+// sendStates are all a send can be in, so that a state none is in is
+// scraped as zero rather than as a series that went away.
+var sendStates = []agentemail.SendState{
+	agentemail.SendWaiting, agentemail.SendDelayed, agentemail.SendSending, agentemail.SendSent,
+	agentemail.SendReturned, agentemail.SendRefused, agentemail.SendLapsed, agentemail.SendFailed,
+	agentemail.SendUnclear, agentemail.SendEnded,
+}
+
+const sendsScrapeTimeout = 5 * time.Second
+
+type sendCounts interface {
+	CountByState(context.Context) (map[agentemail.SendState]int64, error)
+}
+
+type sendsByState struct {
+	sends sendCounts
+	desc  *prometheus.Desc
+}
+
+func countSends(registry prometheus.Registerer, sends sendCounts) error {
+	collector := sendsByState{sends: sends, desc: prometheus.NewDesc("garam_email_sends",
+		"Bots' sends, by the state each stands in.", []string{"state"}, nil)}
+	if err := registry.Register(collector); err != nil {
+		return errorx.Wrap(err, "register the email sends collector", errorx.KindInternal)
+	}
+	return nil
+}
+
+// Describe implements prometheus.Collector.
+func (c sendsByState) Describe(ch chan<- *prometheus.Desc) { ch <- c.desc }
+
+// Collect implements prometheus.Collector. A read that fails is sent as
+// the scrape's error, so it does not read as no sends.
+func (c sendsByState) Collect(ch chan<- prometheus.Metric) {
+	ctx, cancel := context.WithTimeout(context.Background(), sendsScrapeTimeout)
+	defer cancel()
+	counts, err := c.sends.CountByState(ctx)
+	if err != nil {
+		ch <- prometheus.NewInvalidMetric(c.desc, err)
+		return
+	}
+	for _, state := range sendStates {
+		ch <- prometheus.MustNewConstMetric(c.desc, prometheus.GaugeValue, float64(counts[state]), string(state))
+	}
+}
+
 func positive(name envName, fallback int) (int, error) {
 	raw := envOr(name, "")
 	if raw == "" {

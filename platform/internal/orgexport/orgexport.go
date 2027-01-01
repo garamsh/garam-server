@@ -88,7 +88,6 @@ const (
 	KindTask     = "task"
 	KindSkill    = "skill"
 	KindEmail    = "email"
-	KindAddress  = "email_address"
 )
 
 // Item names a thing that could not be put in, or not whole: a move or a

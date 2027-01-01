@@ -2,9 +2,13 @@ package cli
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -51,4 +55,35 @@ func TestOutgoingEmailSettings_AreSetWholeAndNameWhatTheDeploymentMaySend(t *tes
 	t.Setenv(string(envEmailSendDaily), "")
 	_, err = outgoingEmailSettings()
 	assert.ErrorContains(t, err, string(envEmailSendDaily))
+}
+
+type countsFunc func() (map[agentemail.SendState]int64, error)
+
+func (f countsFunc) CountByState(context.Context) (map[agentemail.SendState]int64, error) { return f() }
+
+func TestCountSends_NamesEveryStateAndFailsTheScrapeOfAReadThatFailed(t *testing.T) {
+	var failed error
+	registry := prometheus.NewRegistry()
+	require.NoError(t, countSends(registry, countsFunc(func() (map[agentemail.SendState]int64, error) {
+		return map[agentemail.SendState]int64{agentemail.SendWaiting: 2}, failed
+	})))
+
+	assert.NoError(t, testutil.GatherAndCompare(registry, strings.NewReader(`
+# HELP garam_email_sends Bots' sends, by the state each stands in.
+# TYPE garam_email_sends gauge
+garam_email_sends{state="delayed"} 0
+garam_email_sends{state="ended"} 0
+garam_email_sends{state="failed"} 0
+garam_email_sends{state="lapsed"} 0
+garam_email_sends{state="refused"} 0
+garam_email_sends{state="returned"} 0
+garam_email_sends{state="sending"} 0
+garam_email_sends{state="sent"} 0
+garam_email_sends{state="unclear"} 0
+garam_email_sends{state="waiting"} 2
+`), "garam_email_sends"))
+
+	failed = errors.New("the database is away")
+	_, err := registry.Gather()
+	assert.ErrorContains(t, err, "the database is away")
 }
