@@ -341,7 +341,7 @@ instance, first met here.
   (`GARAM_CONNECTION_CALL_LIMIT`). The connection keeps the account the
   service named and a number drawn from one sequence at each connecting:
   a token is read for the provider and the number decided on, and for no
-  other. No route asks for a tool or a call yet. A tool whose schema
+  other. No route gives a bot a tool or takes its call yet. A tool whose schema
   the database does not take is left out of the list alone.
 - **A bot holds the connections it was given**
   ([ADR-0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)
@@ -353,16 +353,33 @@ instance, first met here.
   garam-server calls, and a bot has a service one way at most. A seat's
   list keeps each value for its next bot. The owner of an active
   registration answers for that bot; for any other, the active member
-  `bot_answerers` names. Nothing asks them yet.
-- **Decided, not built: who calls such a connection, and how a call is
-  decided**
+  `bot_answerers` names.
+- **One function decides each call, and one that asks is a row handed
+  over once**
+  ([ADR-0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)
+  decisions 6 to 10). It asks in this order: the run, the request's key,
+  the gift, the rules under `iam:bot.tool-call` for the connection's name
+  and for `<connection>__<tool>`, whether the connection is connected,
+  and the arguments' 64 KiB. One the bot asks first, and that is no read,
+  is a row of `connection_calls` and an Inbox row of kind `request` for
+  whoever answers for the bot, 20 of them open for a bot at most.
+  `getConnectionCall` and `answerConnectionCall` are a person's; a press
+  names the revision, the press and the digest it saw, and the call is
+  decided again before it is handed over. A row is `handing` before the
+  service is dialled, `unclear` once three minutes pass with no outcome,
+  and nothing hands it over again but a press. An ask lapses after seven
+  days, and the sealed arguments and answer are emptied 30 days after the
+  call ends. A gift that goes, a connection that goes, a stopped run or
+  a deleted chat turn cancels what waits, in that write's transaction.
+  `audit_connection_calls` keeps a row of each call
+  ([audit.md](./audit.md)).
+- **Decided, not built: the bot's side of a call**
   ([ADR-0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)).
-  `connection_bots` says which bot was given one and whether it asks
-  first, `bot_answerers` who answers for a bot, for its email too. What a
-  service answers is outside words and marks the run. One function
-  decides each call, and one that is no read is a row of
-  `connection_calls`, handed over once by one press. Those who may
-  configure the organization are told of a change of the account.
+  No route takes a bot's call, because what a service answers is outside
+  words and marks the run before it goes out, and no run keeps that mark
+  yet. Nor is the chat's card of an ask, the run that follows an answer,
+  or the notice to those who may configure the organization that the
+  account changed.
 - **A PC is no place, and the PC places the desktop registered are
   deleted**
   ([ADR-0349](./adr/0349-the-platform-deletes-the-pc-places-the-desktop-registered-and-keeps-every-instance-route-for-clusters.md),
