@@ -551,9 +551,33 @@ WHERE org_grn = @org_grn AND task_id = @task_id AND bot_grn = @bot_grn;
 -- name: TakeTaskErrand :one
 UPDATE task_errands
 SET state = 'working', since = now(), runs = runs + 1, session_id = @session_id::uuid, run_key = @run_key::text,
-    heard_at = now(), conversation = @conversation::int, fresh = @fresh, stopped_why = NULL, start_over = false
+    heard_at = now(), conversation = @conversation::int, fresh = @fresh, stopped_why = NULL, start_over = false,
+    clean_run = CASE WHEN @clean::boolean THEN runs + 1 END
 WHERE owner_grn = @owner_grn AND id = @id
 RETURNING *;
+
+-- name: MarkTaskErrand :exec
+-- Outside words are in the errand's run from now on.
+UPDATE task_errands SET clean_run = NULL WHERE owner_grn = @owner_grn AND id = @id;
+
+-- name: MarkErrandOfMarkedTask :execrows
+-- The same, where anything of the task that a run reads bears the mark
+-- or is not known to be without it.
+UPDATE task_errands e SET clean_run = NULL
+WHERE e.owner_grn = @owner_grn AND e.id = @id AND e.clean_run IS NOT NULL AND EXISTS (
+    SELECT 1 FROM tasks t WHERE t.org_grn = e.org_grn AND t.id = e.task_id AND t.outside IS NOT FALSE
+    UNION ALL
+    SELECT 1 FROM task_comments c WHERE c.org_grn = e.org_grn AND c.task_id = e.task_id AND c.outside IS NOT FALSE
+    UNION ALL
+    SELECT 1 FROM task_questions a WHERE a.org_grn = e.org_grn AND a.task_id = e.task_id AND a.outside IS NOT FALSE
+    UNION ALL
+    SELECT 1 FROM task_answers a WHERE a.org_grn = e.org_grn AND a.task_id = e.task_id AND a.outside IS NOT FALSE
+    UNION ALL
+    SELECT 1 FROM task_errand_questions a
+    WHERE a.org_grn = e.org_grn AND a.task_id = e.task_id AND a.outside IS NOT FALSE
+    UNION ALL
+    SELECT 1 FROM task_errand_answers a
+    WHERE a.org_grn = e.org_grn AND a.task_id = e.task_id AND a.outside IS NOT FALSE);
 
 -- name: StopTaskErrand :execrows
 UPDATE task_errands SET state = 'stopped', since = now(), stopped_why = @why::text
@@ -630,6 +654,38 @@ UPDATE task_errands
 SET state = 'stopped', since = heard_at + make_interval(secs => @unheard_seconds::int), stopped_why = 'unheard'
 WHERE owner_grn = @owner_grn AND id = @id AND state = 'working'
   AND heard_at <= now() - make_interval(secs => @unheard_seconds::int);
+
+-- name: AskTaskErrand :one
+-- A run that waits on its owner.
+UPDATE task_errands SET state = 'asking', since = now()
+WHERE owner_grn = @owner_grn AND id = @id AND state = 'working' AND runs = @run
+RETURNING *;
+
+-- name: InsertTaskErrandQuestion :exec
+INSERT INTO task_errand_questions (id, org_grn, task_id, owner_grn, errand_id, conversation, said, key_version)
+VALUES (@id, @org_grn, @task_id, @owner_grn, @errand_id, @conversation, @said, @key_version);
+
+-- name: LastTaskErrandQuestions :many
+-- The last question of each live errand of the tasks, with its answer.
+SELECT q.id, q.task_id, q.at, q.said, q.key_version,
+       a.at AS answer_at, a.said AS answer_said, a.key_version AS answer_key_version
+FROM task_errands e
+CROSS JOIN LATERAL (
+    SELECT * FROM task_errand_questions l WHERE l.owner_grn = e.owner_grn AND l.errand_id = e.id ORDER BY l.seq DESC LIMIT 1
+) q
+LEFT JOIN task_errand_answers a ON a.question_id = q.id
+WHERE e.org_grn = @org_grn AND e.task_id = ANY(@ids::uuid[]) AND e.state <> 'over';
+
+-- name: GetTaskErrandQuestion :one
+SELECT q.id, q.task_id, q.at, q.said, q.key_version,
+       a.at AS answer_at, a.said AS answer_said, a.key_version AS answer_key_version
+FROM task_errand_questions q
+LEFT JOIN task_errand_answers a ON a.question_id = q.id
+WHERE q.owner_grn = @owner_grn AND q.errand_id = @errand_id AND q.id = @id;
+
+-- name: InsertTaskErrandAnswer :exec
+INSERT INTO task_errand_answers (question_id, org_grn, task_id, said, key_version)
+VALUES (@question_id, @org_grn, @task_id, @said, @key_version);
 
 -- name: HoldsMessageOrigin :one
 -- Whether the message or the mail a task is made from is there for who

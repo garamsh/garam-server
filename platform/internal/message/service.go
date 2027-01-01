@@ -2,6 +2,7 @@ package message
 
 import (
 	"context"
+	"math/rand/v2"
 	"strconv"
 	"time"
 
@@ -34,10 +35,19 @@ const (
 	// DefaultWait is how long a claim waits for a message before
 	// answering that there is none. The caller asks again.
 	DefaultWait = 30 * time.Second
-	// DefaultPollInterval is how often a waiting claim re-reads the
-	// queue, which is the delivery latency ADR-0013 traded a push for.
-	DefaultPollInterval = 250 * time.Millisecond
+	// DefaultPollInterval is how long a waiting claim goes at most
+	// without reading the queue again where no wake comes: how late one
+	// learns of a lease that ran out, which nobody announces, and of a
+	// message whose announcement was lost (ADR-0491).
+	DefaultPollInterval = 5 * time.Second
 )
+
+// Wakes is where a waiting claim hears that a message to its recipient
+// may be ready. Subscribe answers a channel that receives once it may,
+// and the func that stops it; a wake while nothing receives is kept.
+type Wakes interface {
+	Subscribe(recipient grn.GRN) (<-chan struct{}, func())
+}
 
 // Config holds the queue's delivery parameters. A zero field takes the
 // default above; the constructor refuses a value that would deliver
@@ -54,8 +64,12 @@ type Config struct {
 	// Wait is how long [Service.Claim] waits before answering that
 	// nothing is ready.
 	Wait time.Duration
-	// PollInterval is how often a waiting claim re-reads the queue.
+	// PollInterval is how long a waiting claim goes at most without
+	// reading the queue again.
 	PollInterval time.Duration
+	// Wakes has a waiting claim read the queue at once. Nil leaves it to
+	// the interval.
+	Wakes Wakes
 }
 
 // Service is what a machine identity does to its own queue: it posts a
@@ -199,26 +213,32 @@ func (s *service) Claim(ctx context.Context, caller, recipient grn.GRN, fence *F
 	if err := addressesFenced(caller, recipient, fence); err != nil {
 		return nil, Signed{}, err
 	}
-	return s.wait(ctx, signer, func(sign func(*Claim) error) (*Claim, error) {
+	return s.wait(ctx, recipient, signer, func(sign func(*Claim) error) (*Claim, error) {
 		return s.store.Claim(ctx, recipient, s.cfg.Lease, s.cfg.Attempts, fence, sign)
 	})
 }
 
-// wait takes a claim, signed by signer, until one is ready or the wait
-// runs out.
-func (s *service) wait(ctx context.Context, signer Signer, take func(sign func(*Claim) error) (*Claim, error)) (*Claim, Signed, error) {
+// wait takes a claim of recipient's, signed by signer, until one is ready
+// or the wait runs out.
+func (s *service) wait(ctx context.Context, recipient grn.GRN, signer Signer, take func(sign func(*Claim) error) (*Claim, error)) (*Claim, Signed, error) {
 	var signed Signed
 	sign := func(c *Claim) error {
 		var err error
 		signed, err = signer.Sign(ctx, c)
 		return err
 	}
+	// It waits before it reads, so a message stored between the two is
+	// not lost.
+	var woken <-chan struct{}
+	if s.cfg.Wakes != nil {
+		heard, stop := s.cfg.Wakes.Subscribe(recipient)
+		defer stop()
+		woken = heard
+	}
 	// A message becomes ready either because a sender stored one or
 	// because a lease ran out, and the second is a moment passing rather
-	// than a write — nothing announces it, and a wait listening for an
-	// announcement would sleep through every redelivery. So the wait
-	// re-reads the queue, and the interval is the delivery latency
-	// ADR-0013 accepted in place of a push.
+	// than a write: nothing announces it, so the wait reads the queue
+	// again besides.
 	deadline := time.Now().Add(s.cfg.Wait)
 	for {
 		claim, err := take(sign)
@@ -230,7 +250,8 @@ func (s *service) wait(ctx context.Context, signer Signer, take func(sign func(*
 			}
 			return claim, signed, nil
 		}
-		if !time.Now().Before(deadline) {
+		left := time.Until(deadline)
+		if left <= 0 {
 			return nil, Signed{}, ErrNoMessageReady
 		}
 		select {
@@ -238,9 +259,16 @@ func (s *service) wait(ctx context.Context, signer Signer, take func(sign func(*
 			// The caller stopped waiting, so there is nobody to hand a
 			// message to and nothing to report.
 			return nil, Signed{}, ErrNoMessageReady
-		case <-time.After(s.cfg.PollInterval):
+		case <-woken:
+		case <-time.After(min(left, spread(s.cfg.PollInterval))):
 		}
 	}
+}
+
+// spread is up to a fifth less than interval, so that claims woken
+// together do not go on reading together.
+func spread(interval time.Duration) time.Duration {
+	return interval - rand.N(interval/5+1) //nolint:gosec // When to read again is no secret.
 }
 
 // Poll releases what holder holds before it claims, so a message whose
@@ -262,7 +290,7 @@ func (s *service) Poll(ctx context.Context, caller, recipient grn.GRN, holder st
 	if err := s.store.Release(ctx, recipient, holder); err != nil {
 		return nil, Signed{}, err
 	}
-	return s.wait(ctx, signer, func(sign func(*Claim) error) (*Claim, error) {
+	return s.wait(ctx, recipient, signer, func(sign func(*Claim) error) (*Claim, error) {
 		return s.store.ClaimHeld(ctx, recipient, holder, s.cfg.Lease, s.cfg.Attempts, sign)
 	})
 }

@@ -278,6 +278,9 @@ func TestBotSeatAPI_ARoleWhoseGiverIsBeingChangedIsLinkedLater(t *testing.T) {
 	_, err := relay.Purge(t.Context(), policyrelay.Purge{Actor: w.user("ada"), Org: acme, Entities: []grn.GRN{bot}})
 	require.NoError(t, err)
 	require.Empty(t, w.linked(bot))
+	// What follows holds what the service does before it is told of the
+	// new group, so from here only this test delivers.
+	w.stopDelivery()
 	execSQL(t, w.pool, `INSERT INTO bot_seat_roles (policy_id, request_id, right_id, org_grn, bot_grn, resource, role, by_grn, made_at)
 		SELECT 'busy-first', request_id, right_id, $1, $2, $1, 'member', $3, now() - interval '1 hour' FROM bot_seat_request_rights WHERE right_id = $4`,
 		acme.String(), bot.String(), w.user("ada").String(), role)
