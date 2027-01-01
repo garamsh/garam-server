@@ -422,14 +422,15 @@ func (c *commented) set(ctx context.Context, said document.Comment, place *docum
 			return document.Comment{}, err
 		}
 	}
-	at, err := c.q.SetComment(ctx, db.SetCommentParams{
+	row, err := c.q.SetComment(ctx, db.SetCommentParams{
 		ID: id, KeyVersion: sealed.version, BodySealed: sealed.body, Place: sealed.place, Edited: edited, Deleted: said.Deleted,
 	})
 	if err != nil {
 		return document.Comment{}, pgxerr.Classify(err, "change the comment", document.ErrUnknownComment, nil)
 	}
+	said.Outside = row.Outside
 	if edited {
-		said.EditedAt = &at.Time
+		said.EditedAt = &row.EditedAt.Time
 	}
 	return said, nil
 }
@@ -476,7 +477,7 @@ func (s *Store) Comment(ctx context.Context, on document.CommentsOn, author stri
 		} else {
 			arg.CopyID = c.id
 		}
-		at, err := c.q.InsertComment(ctx, arg)
+		row, err := c.q.InsertComment(ctx, arg)
 		if err != nil {
 			return pgxerr.Classify(err, "comment", nil, nil)
 		}
@@ -498,8 +499,8 @@ func (s *Store) Comment(ctx context.Context, on document.CommentsOn, author stri
 			who.Name, who.Bot = on.BotName, true
 		}
 		out = document.Comment{
-			ID: uuidString(id), Thread: uuidString(thread), Author: author, Name: who.Name, Bot: who.Bot, On: on, Body: d.Body, At: at.Time,
-			Unreached: told.unreached,
+			ID: uuidString(id), Thread: uuidString(thread), Author: author, Name: who.Name, Bot: who.Bot, On: on, Body: d.Body, At: row.CreatedAt.Time,
+			Unreached: told.unreached, Outside: row.Outside,
 		}
 		return nil
 	})

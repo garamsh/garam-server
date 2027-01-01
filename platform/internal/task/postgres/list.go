@@ -74,7 +74,7 @@ func (o ofOrg) tasks(ctx context.Context, viewer string, ids []uuid.UUID) ([]tas
 	for _, r := range found {
 		rows[r.ID.Bytes] = db.LockTaskRow{
 			Version: r.Version, MadeAt: r.MadeAt, MovedAt: r.MovedAt, DoneAt: r.DoneAt,
-			Head: r.Head, Text: r.Text, KeyVersion: r.KeyVersion,
+			Head: r.Head, Text: r.Text, KeyVersion: r.KeyVersion, Outside: r.Outside,
 		}
 	}
 	for _, id := range ids {

@@ -16,7 +16,8 @@ const unreadTitle = "…"
 // paths answers, for each of the pages ids, the titles from the top
 // down to it. A page above one is named only to a caller who may read
 // it (ADR-0373), and all of them are asked of the policy service in one
-// batch; where the service does not answer, none above is named. The
+// batch; where the service does not answer, none above is named, and for
+// a run of a bot as [Server.named] says. The
 // page itself is named: the request was already answered for it. A page
 // whose trail cannot be read is left out.
 func (s *Server) paths(r *http.Request, c *caller, ids []string) map[string][]string {
@@ -38,6 +39,9 @@ func (s *Server) paths(r *http.Request, c *caller, ids []string) map[string][]st
 	}
 	readable := map[string]bool{}
 	if kept, err := visible(s, r, c, org.ActionDocumentRead, above, func(id string) grn.GRN { return docOf(c.org, id) }); err == nil {
+		if kept, err = s.named(r, c, kept); err != nil {
+			kept = nil
+		}
 		for _, id := range kept {
 			readable[id] = true
 		}

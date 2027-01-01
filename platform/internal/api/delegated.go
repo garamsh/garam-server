@@ -65,6 +65,9 @@ func (s *Server) delegated(r *http.Request) (*user.User, error) {
 	if on != nil {
 		return &user.User{GRN: accepted.Owner, Scope: accepted.Scope, Errand: on}, nil
 	}
+	if err := s.enterRun(r, accepted.Standing); err != nil {
+		return nil, err
+	}
 	return &user.User{GRN: accepted.Bot, OnBehalfOf: accepted.Owner, Scope: accepted.Scope,
 		DelegationDevice: accepted.ClientID, DelegationSession: accepted.SessionID,
 		DelegationIssuedAt: accepted.IssuedAt, BotRun: accepted.BotRun,
