@@ -201,6 +201,16 @@ func TestCoworkEvents_AreTakenBackAndNeverToldToTheWriterOrAStranger(t *testing.
 	w.taker.Take(ctx)
 	_, rows = w.inbox("bob", myInbox)
 	assert.Empty(t, rows)
+
+	// One who leaves between the write and the take gets no row.
+	w.say(w.ada, page, mention(w.bob))
+	require.Len(t, w.events(), 1)
+	_, err = w.db.Exec(ctx, `DELETE FROM org_members WHERE org_grn = $1 AND user_grn = $2`, w.acme.String(), w.bob)
+	require.NoError(t, err)
+	before := w.rows()
+	w.taker.Take(ctx)
+	assert.Empty(t, w.events())
+	assert.Equal(t, before, w.rows())
 }
 
 // A row says of its page what its reader may read now, and is marked and
