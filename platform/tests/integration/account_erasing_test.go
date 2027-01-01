@@ -130,6 +130,7 @@ var seededWith = map[string]map[string]string{
 	"cowork_publications":         {"token": "gen_random_uuid()"},
 	"cowork_shares":               {"copy_id": "gen_random_uuid()"},
 	"cowork_space_keys":           {"org_grn": "NULL"},
+	"email_org_states":            {"digest_key_sealed": sealedAtOne, "key_version": "1"},
 	"device_authorizations":       {"decision": "'approved'", "decided_at": "now()"},
 	"installations":               {"grn": "'grn:acme/iam/installation/UUID'", "app_grn": "'grn:root/iam/app/UUID'", "scope": "'organization'"},
 	"inbox_rows":                  {"kind": "'task'"},

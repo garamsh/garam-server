@@ -190,7 +190,12 @@ func newCompany(t *testing.T, p *pgxpool.Pool, name, word string) sealedWorld {
 // companyAwaited are the tables that are in a company's file by their
 // line, whose part is still to be written, and what writes it.
 var companyAwaited = map[string]string{
-	"email_domains": "garam-server#618, with the rest of email",
+	"bot_answerers":         "garam-server#618, with the rest of email",
+	"email_address_holders": "garam-server#618, with the rest of email",
+	"email_addresses":       "garam-server#618, with the rest of email",
+	"email_domains":         "garam-server#618, with the rest of email",
+	"email_readers":         "garam-server#618, with the rest of email",
+	"email_settings":        "garam-server#618, with the rest of email",
 }
 
 // companyUnsaid are the columns of the tables in a company's file that
@@ -217,6 +222,7 @@ var companyUnsaid = map[string]string{
 	"bots.provisioning_since":               "the state of a process",
 	"bots.runtime_since":                    "the state of a process",
 	"connections.access_expires_at":         "of the token, which is out",
+	"connections.number":                    "garam's own count of the times a service was connected",
 	"cowork_blob_pieces.attempt":            "of the piece's upload",
 	"cowork_blob_pieces.blob_id":            "names the file in the store",
 	"cowork_blob_pieces.object_id":          "names the piece in the store",

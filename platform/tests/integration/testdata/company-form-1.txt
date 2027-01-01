@@ -94,6 +94,7 @@ organization/bots.json [].provisioningState
 organization/bots.json [].runtimeState
 organization/bots.json [].updatedAt
 organization/connections.json
+organization/connections.json [].account
 organization/connections.json [].allBots
 organization/connections.json [].bots
 organization/connections.json [].connectedAt
