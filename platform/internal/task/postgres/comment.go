@@ -81,7 +81,7 @@ func (s *Store) Comment(ctx context.Context, org grn.GRN, by task.Actor, id, com
 		if err != nil {
 			return err
 		}
-		if err := t.underRun(ctx, by); err != nil {
+		if err := t.underRun(ctx, by, cur.People); err != nil {
 			return err
 		}
 		there, err := t.find(ctx, uid(cid))
@@ -121,7 +121,10 @@ func (s *Store) Comment(ctx context.Context, org grn.GRN, by task.Actor, id, com
 	if errors.As(err, &pgErr) && (pgErr.ConstraintName == takenByComment || pgErr.ConstraintName == takenByGoneComment) {
 		return task.Comment{}, task.ErrID
 	}
-	return out, err
+	if err != nil {
+		return out, s.askedReaders(ctx, org, by, id, err)
+	}
+	return out, nil
 }
 
 // Comments implements task.Repository.

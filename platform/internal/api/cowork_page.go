@@ -533,6 +533,10 @@ func (s *Server) createPage(ctx context.Context, r *http.Request, c *caller, d d
 // writePage answers a page with its body and the caller's access, or
 // what was sent of it to a caller who is told no more.
 func (s *Server) writePage(w http.ResponseWriter, r *http.Request, c *caller, status int, n document.Node, x said) {
+	if err := s.markLoaded(r, c.user, n.Outside); err != nil {
+		writeError(w, err)
+		return
+	}
 	told, err := s.tellsOf(r, c.user, n.Outside)
 	if err != nil {
 		writeError(w, err)

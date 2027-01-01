@@ -347,17 +347,24 @@ func creditVersions(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUI
 	if err != nil {
 		return pgxerr.Classify(err, "read who wrote on an errand", nil, nil)
 	}
+	ofTasks, err := q.creditTaskErrands(ctx, org, pid, 0, math.MaxInt32)
+	if err != nil {
+		return err
+	}
 	said, err := q.SaidChanges(ctx, pid)
 	if err != nil {
 		return pgxerr.Classify(err, "read what the versions were for", nil, nil)
 	}
-	next, wrote := 0, 0
+	next, wrote, tasked := 0, 0, 0
 	for i := len(versions) - 1; i >= 0; i-- {
 		v := &versions[i]
 		for ; wrote < len(on) && int(on[wrote].Version) <= v.Version; wrote++ {
 			if v.On, err = creditErrand(v.On, on[wrote]); err != nil {
 				return err
 			}
+		}
+		for ; tasked < len(ofTasks) && ofTasks[tasked].version <= v.Version; tasked++ {
+			v.On = credit(v.On, ofTasks[tasked].who)
 		}
 		if who := by[v.Version]; who != nil {
 			v.Authors = who
@@ -379,7 +386,7 @@ func creditVersions(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUI
 
 // creditErrands puts into v who made a change it holds on an errand,
 // from the first of its changes, which made the version from.
-func creditErrands(ctx context.Context, q *queries, pid pgtype.UUID, v *document.NodeVersion, from int) error {
+func creditErrands(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUID, v *document.NodeVersion, from int) error {
 	on, err := q.ErrandAuthors(ctx, db.ErrandAuthorsParams{NodeID: pid, AfterVersion: int32(from - 1), Through: int32(v.Version)})
 	if err != nil {
 		return pgxerr.Classify(err, "read who wrote on an errand", nil, nil)
@@ -389,7 +396,11 @@ func creditErrands(ctx context.Context, q *queries, pid pgtype.UUID, v *document
 			return err
 		}
 	}
-	return nil
+	ofTasks, err := q.creditTaskErrands(ctx, org, pid, int32(from-1), int32(v.Version))
+	for _, a := range ofTasks {
+		v.On = credit(v.On, a.who)
+	}
+	return err
 }
 
 // Version implements document.NodeStore. A number later changes were
@@ -407,7 +418,7 @@ func (s *Store) Version(ctx context.Context, org grn.GRN, id, reach string, v in
 		if err != nil {
 			return document.NodeVersion{}, err
 		}
-		return got, creditErrands(ctx, q, pid, &got, v)
+		return got, creditErrands(ctx, q, org, pid, &got, v)
 	}
 	if err != nil {
 		return document.NodeVersion{}, pgxerr.Classify(err, "read version", document.ErrVersion, nil)
@@ -422,7 +433,7 @@ func (s *Store) Version(ctx context.Context, org grn.GRN, id, reach string, v in
 	}
 	if len(rows) > 0 {
 		// The changes it holds are those since the version kept before.
-		if err := creditErrands(ctx, q, pid, &got, int(rows[0].Version)); err != nil {
+		if err := creditErrands(ctx, q, org, pid, &got, int(rows[0].Version)); err != nil {
 			return document.NodeVersion{}, err
 		}
 	}
