@@ -32,3 +32,8 @@ WHERE NOT @switched_on::boolean OR EXISTS (SELECT 1 FROM bot_work_settings WHERE
 ON CONFLICT (bot_grn) DO UPDATE SET
     switched_on = excluded.switched_on, changed_by = excluded.changed_by, changed_at = now()
 WHERE bot_work_settings.switched_on <> excluded.switched_on;
+
+-- name: TryLockChoosing :one
+-- Holds the choice of who may give one bot work until the transaction
+-- ends, and answers false where another holds it.
+SELECT pg_try_advisory_xact_lock(hashtextextended('bot_work_givers ' || @bot_grn::text, 0));

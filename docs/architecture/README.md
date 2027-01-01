@@ -3496,7 +3496,8 @@ ADRs:
   switches and stops; automations and waits of a cluster's bot; amends
   0360, 0467 and 0473; amended by 0477, 0478 and 0496; accepted, the runs
   of a chat turn and of an owner's own and the mark of outside words
-  built
+  built;
+  superseded in part by 0502
 - [0476](./adr/0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md)
   — garam's side of garam ADR-0482: an organization's domain is proved
   by a random value of garam's in its DNS, a row for each connecting,
@@ -3611,3 +3612,6 @@ ADRs:
   — no task of before is moved: every organization is marked moved, the
   move is removed, and the old operations and tables go after; supersedes
   0494, and 0467 in part; accepted, not all built
+- [0502](./adr/0502-which-guardrail-says-who-may-give-a-bot-work-is-read-from-its-text.md)
+  — no GRN of a bot's guardrail is kept: which one says who may give it
+  work is read from its text; supersedes 0475 in part; accepted, built
