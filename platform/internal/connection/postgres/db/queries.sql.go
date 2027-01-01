@@ -67,7 +67,7 @@ func (q *Queries) AddCall(ctx context.Context, arg AddCallParams) (pgtype.Timest
 
 const addCallInboxRow = `-- name: AddCallInboxRow :exec
 INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
-VALUES ($1, $2, 'request', $3, 'call', $4)
+VALUES ($1, $2::text, 'request', $3, 'call', $4)
 `
 
 type AddCallInboxRowParams struct {
@@ -894,7 +894,7 @@ WITH mine AS (
             UNION ALL SELECT 1 FROM registered_bots b
                 WHERE b.org_grn = i.org_grn AND b.grn = i.link AND b.state = 'active') AS bot_there
     FROM inbox_rows i
-    WHERE i.owner_grn = $1 AND i.org_grn = $2 AND i.of_type IN ('call', 'connection_notice')
+    WHERE i.owner_grn = $1 AND i.org_grn = $2::text AND i.of_type IN ('call', 'connection_notice')
         AND (i.done_at IS NOT NULL) = $3::boolean AND (NOT $4::boolean OR i.read_at IS NULL)
 ), listed AS (
     SELECT newest.bot_grn FROM (
@@ -993,7 +993,7 @@ SELECT i.id, i.of_id, i.of_type, i.notice, i.subject, i.at, i.read_at, i.done_at
             UNION ALL SELECT 1 FROM registered_bots b
                 WHERE b.org_grn = i.org_grn AND b.grn = i.link AND b.state = 'active') AS bot_there
 FROM inbox_rows i
-WHERE i.owner_grn = $1 AND i.org_grn = $2 AND i.of_type IN ('call', 'connection_notice')
+WHERE i.owner_grn = $1 AND i.org_grn = $2::text AND i.of_type IN ('call', 'connection_notice')
     AND i.link = $3
     AND (i.done_at IS NOT NULL) = $4::boolean AND (NOT $5::boolean OR i.read_at IS NULL)
     AND ($6::timestamptz IS NULL OR i.at < $6::timestamptz
@@ -1237,7 +1237,7 @@ func (q *Queries) ListGivenBots(ctx context.Context, orgGrn string) ([]ListGiven
 const listOpenCallRows = `-- name: ListOpenCallRows :many
 SELECT i.id, i.done_at, i.later, c.bot_grn FROM inbox_rows i
 JOIN connection_calls c ON c.org_grn = i.org_grn AND c.id = i.of_id
-WHERE i.owner_grn = $1 AND i.org_grn = $2 AND i.of_type = 'call'
+WHERE i.owner_grn = $1 AND i.org_grn = $2::text AND i.of_type = 'call'
     AND c.was_asked AND c.state IN ('waiting', 'failed', 'unclear') AND c.ended_at IS NULL
 `
 

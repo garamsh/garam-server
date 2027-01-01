@@ -63,6 +63,8 @@ type Errand struct {
 	Runs int
 	// Heard is when the run at work was last heard.
 	Heard time.Time
+	// Question is what its owner was asked last, nil where nothing was.
+	Question *ErrandQuestion
 }
 
 // At is the errand as it stands at now: one nobody took in time, and a
@@ -101,6 +103,7 @@ type ErrandDraft struct {
 // task.
 type ErrandStore interface {
 	ErrandRuns
+	ErrandQuestions
 
 	// GiveErrand has a personal bot of owner's do the task id, which
 	// names owner as assignee, and begins the task where it is planned.

@@ -28,6 +28,7 @@ cowork_copies: owner_grn name body name_sealed body_sealed source
 cowork_draft_keys: user_grn draft_key
 cowork_errand_pages: owner_grn
 cowork_errands: bot_name bot_look
+cowork_events: reader_grn
 task_errands: bot_name bot_look
 cowork_notices: user_grn
 cowork_room_members: member_grn
@@ -288,6 +289,7 @@ cowork_comments: place
 cowork_draft_keys: org_grn
 cowork_errand_events: org_grn state why
 cowork_errands: org_grn state over_why run_key stopped_why
+cowork_events: org_grn kind link locator
 cowork_files: media_type media_type_sealed
 cowork_node_versions: kind
 cowork_nodes: org_grn kind reserved position links links_sealed
@@ -305,7 +307,7 @@ dpop_nonces: nonce
 group_grants: group_grn resource_grn project_grn role
 group_members: group_grn
 groups: grn org_grn name roles policies parent_grn
-inbox_rows: org_grn kind link of_type notice subject company
+inbox_rows: org_grn kind link of_type notice subject company service event_kind locator
 installation_endings: org_grn kind app_name owner_grn owner_name
 installation_tokens: token_hash installation_grn
 installations: grn org_grn app_grn scope project_grns accepted_actions

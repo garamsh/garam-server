@@ -13,6 +13,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	sealpg "github.com/garamsh/garam-server/platform/internal/seal/postgres"
@@ -91,6 +92,8 @@ type queries struct {
 	lastOf seal.Owner
 	// errand is the run what is written is made in, nil for every other.
 	errand *document.ErrandWord
+	// notices says whether notices are events, nil where none are.
+	notices orgservice.Notices
 }
 
 // onErrand is the errand a row that is written names.

@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel/propagation"
 
+	"github.com/garamsh/garam-server/platform/internal/bot"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/botrun"
@@ -36,6 +37,8 @@ type Store struct {
 	pool *pgxpool.Pool
 	q    *db.Queries
 	keys sealedtext.KeySpace
+	// arrivals is where a held poll of a bot's turns waits for one.
+	arrivals *bot.Wakes
 }
 
 var _ chat.Store = (*Store)(nil)
@@ -44,6 +47,21 @@ var _ chat.Store = (*Store)(nil)
 // One that only deletes asks none and may be given nil.
 func New(pool *pgxpool.Pool, keys sealedtext.KeySpace) *Store {
 	return &Store{pool: pool, q: db.New(pool), keys: keys}
+}
+
+// WithArrivals has Arrivals answer what arrivals hears, which
+// ArrivalsListening tells it. Without, no turn arrives.
+func (s *Store) WithArrivals(arrivals *bot.Wakes) *Store {
+	s.arrivals = arrivals
+	return s
+}
+
+// Arrivals implements chat.Turns.
+func (s *Store) Arrivals(of grn.GRN) (<-chan struct{}, func()) {
+	if s.arrivals == nil {
+		return nil, func() {}
+	}
+	return s.arrivals.Subscribe(of)
 }
 
 // Participant implements chat.Store.
@@ -597,7 +615,7 @@ func addTurn(ctx context.Context, q *db.Queries, org grn.GRN, sender, to string,
 	}); err != nil {
 		return pgxerr.Classify(err, "keep chat turn", nil, nil)
 	}
-	return nil
+	return pgxerr.Classify(q.NotifyChatTurns(ctx, to), "announce chat turn", nil, nil)
 }
 
 // traceparentOf is the W3C traceparent of the span ctx carries, NULL
@@ -720,7 +738,8 @@ func (s *Store) UnclaimTurn(ctx context.Context, bot grn.GRN, cursor string) err
 		return chat.ErrStaleTurn
 	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		id, err := s.q.WithTx(tx).UnclaimChatTurn(ctx, db.UnclaimChatTurnParams{
+		q := s.q.WithTx(tx)
+		id, err := q.UnclaimChatTurn(ctx, db.UnclaimChatTurnParams{
 			BotGrn: bot.String(), ClaimID: pgtype.UUID{Bytes: u, Valid: true},
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -728,6 +747,9 @@ func (s *Store) UnclaimTurn(ctx context.Context, bot grn.GRN, cursor string) err
 		}
 		if err != nil {
 			return pgxerr.Classify(err, "unclaim chat turn", nil, nil)
+		}
+		if err := q.NotifyChatTurns(ctx, bot.String()); err != nil {
+			return pgxerr.Classify(err, "announce chat turn", nil, nil)
 		}
 		return botrunpg.DropChat(ctx, tx, id)
 	})

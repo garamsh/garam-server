@@ -129,7 +129,7 @@ group_grants: group_grn resource_grn project_grn role granted_by
 group_members: group_grn member_grn
 groups: grn org_grn name roles policies parent_grn contact_grn
 held_sign_ins: token_hash kind value_hash former_grn nickname address_hash return_path
-inbox_rows: owner_grn org_grn kind link of_type company notice subject
+inbox_rows: owner_grn org_grn kind link locator of_type service event_kind company notice subject
 installation_endings: org_grn kind app_name owner_grn owner_name
 installation_tokens: token_hash installation_grn
 installations: grn org_grn app_grn scope project_grns created_by accepted_actions

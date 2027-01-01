@@ -73,6 +73,9 @@ func meErrandError(err error) error {
 		{task.ErrErrandBotOff, document.ErrErrandBotOff},
 		{task.ErrErrandOff, document.ErrErrandOff},
 		{task.ErrErrandForbidden, document.ErrErrandForbidden},
+		{task.ErrErrandAnswer, document.ErrErrandAnswer},
+		{task.ErrUnknownErrandQuestion, document.ErrUnknownErrandQuestion},
+		{task.ErrAnswered, document.ErrAnswered},
 		{rules.ErrParty, cowork.ErrTaskParty},
 	} {
 		if errors.Is(err, as.of) {
@@ -165,7 +168,9 @@ func (s *Server) takeTaskErrand(w http.ResponseWriter, r *http.Request, current 
 		return
 	}
 	run, err := s.tasks.TakeErrand(r.Context(), current.user.GRN.String(), e,
-		task.ErrandTaker{PC: body.Pc, Session: current.session.ID, Key: body.Key})
+		task.ErrandTaker{
+			PC: body.Pc, Session: current.session.ID, Key: body.Key, Clean: body.Outside != nil && !*body.Outside,
+		})
 	if err != nil {
 		writeError(w, meErrandError(err))
 		return
