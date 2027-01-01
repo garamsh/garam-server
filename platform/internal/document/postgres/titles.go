@@ -2,45 +2,21 @@ package postgres
 
 import (
 	"context"
-	"log/slog"
 
-	"github.com/jackc/pgx/v5/pgtype"
-
-	"github.com/garamsh/garam-server/platform/internal/document"
-	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
-	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam/lib/grn"
 )
 
 // PageTitles implements document.NodeStore.
 func (s *Store) PageTitles(ctx context.Context, org grn.GRN, ids []string) (map[string]string, error) {
-	params := db.HeldPageTitlesParams{OrgGrn: org.String(), Memory: string(document.ReservedMemory)}
-	// Each title is answered under the spelling it was asked by.
-	asked := make(map[string]string, len(ids))
-	for _, id := range ids {
-		pid, err := nodeID(id)
-		if err != nil {
-			continue
-		}
-		params.Ids = append(params.Ids, pgtype.UUID(pid))
-		asked[uuidString(pid)] = id
-	}
-	q := s.reads()
-	rows, err := q.HeldPageTitles(ctx, params)
+	held, err := s.Previews(ctx, org, ids)
 	if err != nil {
-		return nil, pgxerr.Classify(err, "read page titles", nil, nil)
+		return nil, err
 	}
-	titles := make(map[string]string, len(rows))
-	for _, r := range rows {
-		title, err := q.nodeTitle(ctx, org, r.ID, r.KeyVersion, r.Title, r.TitleSealed)
-		// One title that does not open costs that page its title and no
-		// other.
-		if err != nil {
-			slog.WarnContext(ctx, "a page's title is not read",
-				slog.String("node", uuidString(r.ID)), slog.String("error", err.Error()))
-			continue
+	titles := make(map[string]string, len(held))
+	for id, p := range held {
+		if !p.Unreadable {
+			titles[id] = p.Title
 		}
-		titles[asked[uuidString(r.ID)]] = title
 	}
 	return titles, nil
 }

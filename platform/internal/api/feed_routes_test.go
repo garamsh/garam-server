@@ -187,6 +187,8 @@ var feedClassification = map[string]string{
 	"purgeCoworkNode":                  "writes the cowork tables, which no trigger watches (ADR-0287)",
 	"putCoworkFile":                    "writes the cowork tables, which no trigger watches (ADR-0287)",
 	"pushCoworkLive":                   "writes the cowork tables, which no trigger watches (ADR-0338)",
+	"previewLinks":                     "is a POST that reads: it sends the links in a body and writes nothing",
+	"previewMyLinks":                   "is a POST that reads: it sends the links in a body and writes nothing",
 	"catchUpCoworkLive":                "is a POST that reads: it sends the state vector in a body and writes nothing (ADR-0338)",
 	"makeCoworkDraftKey":               "writes cowork_draft_keys and cowork_space_keys, which no trigger watches",
 	"putCoworkCursor":                  "writes nothing: a place is passed to the open streams and kept nowhere (ADR-0428)",
