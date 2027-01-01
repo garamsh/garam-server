@@ -53,6 +53,9 @@ in with no more care than the key asked of it.
 6. **The way back makes the keys again** and first deletes the rows they
    would refuse. Those are of errands over tasks, which go with their
    tables, so no conversation goes on that needed them.
+7. **`task_errands.clean_run` is the number of the run that holds no
+   outside words** (garam ADR-0481). Where it is empty, or another run's
+   number, the run holds them.
 
 ## Rejected alternatives
 

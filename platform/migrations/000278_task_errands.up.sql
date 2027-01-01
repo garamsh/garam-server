@@ -187,6 +187,10 @@ CREATE TABLE task_errands (
     fresh        boolean NOT NULL DEFAULT false,
     stopped_why  text CHECK (stopped_why IN ('failed', 'cut_off', 'unheard', 'waited')),
     start_over   boolean NOT NULL DEFAULT false,
+    -- The number of the run that holds no outside words (ADR-0481), as
+    -- its PC said and nothing garam knows of gainsaid. Any other run
+    -- bears their mark, one a server of before began among them.
+    clean_run    integer,
     -- Since when the task is deleted, or the owner is out of the
     -- organization.
     gone_at      timestamptz,

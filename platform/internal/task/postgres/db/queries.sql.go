@@ -688,7 +688,7 @@ WHERE e.owner_grn = $1 AND e.id = $2 AND e.bot_grn = $3 AND e.state = 'working' 
   AND e.session_id = $5::uuid AND e.run_key = $6::text
   AND e.heard_at > now() - make_interval(secs => $7::int)
   AND o.grn = e.org_grn AND o.errands AND m.org_grn = e.org_grn AND m.moved_at IS NOT NULL
-RETURNING e.owner_grn, e.id, e.org_grn, e.task_id, e.bot_grn, e.bot_name, e.bot_look, e.state, e.since, e.runs, e.made_at, e.over_why, e.session_id, e.run_key, e.heard_at, e.conversation, e.fresh, e.stopped_why, e.start_over, e.gone_at, e.left_at
+RETURNING e.owner_grn, e.id, e.org_grn, e.task_id, e.bot_grn, e.bot_name, e.bot_look, e.state, e.since, e.runs, e.made_at, e.over_why, e.session_id, e.run_key, e.heard_at, e.conversation, e.fresh, e.stopped_why, e.start_over, e.clean_run, e.gone_at, e.left_at
 `
 
 type HearTaskErrandParams struct {
@@ -734,6 +734,7 @@ func (q *Queries) HearTaskErrand(ctx context.Context, arg HearTaskErrandParams) 
 		&i.Fresh,
 		&i.StoppedWhy,
 		&i.StartOver,
+		&i.CleanRun,
 		&i.GoneAt,
 		&i.LeftAt,
 	)
@@ -814,7 +815,7 @@ func (q *Queries) HoldErrandSession(ctx context.Context, arg HoldErrandSessionPa
 }
 
 const holdTaskErrand = `-- name: HoldTaskErrand :one
-SELECT owner_grn, id, org_grn, task_id, bot_grn, bot_name, bot_look, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, start_over, gone_at, left_at FROM task_errands WHERE owner_grn = $1 AND id = $2 FOR UPDATE
+SELECT owner_grn, id, org_grn, task_id, bot_grn, bot_name, bot_look, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, start_over, clean_run, gone_at, left_at FROM task_errands WHERE owner_grn = $1 AND id = $2 FOR UPDATE
 `
 
 type HoldTaskErrandParams struct {
@@ -845,6 +846,7 @@ func (q *Queries) HoldTaskErrand(ctx context.Context, arg HoldTaskErrandParams) 
 		&i.Fresh,
 		&i.StoppedWhy,
 		&i.StartOver,
+		&i.CleanRun,
 		&i.GoneAt,
 		&i.LeftAt,
 	)
@@ -1824,7 +1826,7 @@ func (q *Queries) ListQuestions(ctx context.Context, arg ListQuestionsParams) ([
 }
 
 const liveTaskErrands = `-- name: LiveTaskErrands :many
-SELECT owner_grn, id, org_grn, task_id, bot_grn, bot_name, bot_look, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, start_over, gone_at, left_at FROM task_errands
+SELECT owner_grn, id, org_grn, task_id, bot_grn, bot_name, bot_look, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, start_over, clean_run, gone_at, left_at FROM task_errands
 WHERE org_grn = $1 AND task_id = ANY($2::uuid[]) AND state <> 'over'
 `
 
@@ -1862,6 +1864,7 @@ func (q *Queries) LiveTaskErrands(ctx context.Context, arg LiveTaskErrandsParams
 			&i.Fresh,
 			&i.StoppedWhy,
 			&i.StartOver,
+			&i.CleanRun,
 			&i.GoneAt,
 			&i.LeftAt,
 		); err != nil {
@@ -1876,7 +1879,7 @@ func (q *Queries) LiveTaskErrands(ctx context.Context, arg LiveTaskErrandsParams
 }
 
 const liveTaskErrandsOfOwner = `-- name: LiveTaskErrandsOfOwner :many
-SELECT owner_grn, id, org_grn, task_id, bot_grn, bot_name, bot_look, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, start_over, gone_at, left_at FROM task_errands WHERE owner_grn = $1 AND state <> 'over' ORDER BY made_at, id
+SELECT owner_grn, id, org_grn, task_id, bot_grn, bot_name, bot_look, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, start_over, clean_run, gone_at, left_at FROM task_errands WHERE owner_grn = $1 AND state <> 'over' ORDER BY made_at, id
 `
 
 func (q *Queries) LiveTaskErrandsOfOwner(ctx context.Context, ownerGrn string) ([]TaskErrand, error) {
@@ -1908,6 +1911,7 @@ func (q *Queries) LiveTaskErrandsOfOwner(ctx context.Context, ownerGrn string) (
 			&i.Fresh,
 			&i.StoppedWhy,
 			&i.StartOver,
+			&i.CleanRun,
 			&i.GoneAt,
 			&i.LeftAt,
 		); err != nil {
@@ -2165,7 +2169,7 @@ func (q *Queries) OrgHasErrands(ctx context.Context, orgGrn string) (bool, error
 }
 
 const ownTaskErrand = `-- name: OwnTaskErrand :one
-SELECT e.owner_grn, e.id, e.org_grn, e.task_id, e.bot_grn, e.bot_name, e.bot_look, e.state, e.since, e.runs, e.made_at, e.over_why, e.session_id, e.run_key, e.heard_at, e.conversation, e.fresh, e.stopped_why, e.start_over, e.gone_at, e.left_at FROM task_errands e JOIN task_moving m ON m.org_grn = e.org_grn AND m.moved_at IS NOT NULL
+SELECT e.owner_grn, e.id, e.org_grn, e.task_id, e.bot_grn, e.bot_name, e.bot_look, e.state, e.since, e.runs, e.made_at, e.over_why, e.session_id, e.run_key, e.heard_at, e.conversation, e.fresh, e.stopped_why, e.start_over, e.clean_run, e.gone_at, e.left_at FROM task_errands e JOIN task_moving m ON m.org_grn = e.org_grn AND m.moved_at IS NOT NULL
 WHERE e.owner_grn = $1 AND e.id = $2
 `
 
@@ -2199,6 +2203,7 @@ func (q *Queries) OwnTaskErrand(ctx context.Context, arg OwnTaskErrandParams) (T
 		&i.Fresh,
 		&i.StoppedWhy,
 		&i.StartOver,
+		&i.CleanRun,
 		&i.GoneAt,
 		&i.LeftAt,
 	)
@@ -2376,7 +2381,7 @@ UPDATE task_errands
 SET state = 'working', since = now(), runs = runs + 1, session_id = $1::uuid, run_key = $2::text,
     heard_at = now(), conversation = $3::int, fresh = $4, stopped_why = NULL, start_over = false
 WHERE owner_grn = $5 AND id = $6
-RETURNING owner_grn, id, org_grn, task_id, bot_grn, bot_name, bot_look, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, start_over, gone_at, left_at
+RETURNING owner_grn, id, org_grn, task_id, bot_grn, bot_name, bot_look, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, start_over, clean_run, gone_at, left_at
 `
 
 type TakeTaskErrandParams struct {
@@ -2418,6 +2423,7 @@ func (q *Queries) TakeTaskErrand(ctx context.Context, arg TakeTaskErrandParams) 
 		&i.Fresh,
 		&i.StoppedWhy,
 		&i.StartOver,
+		&i.CleanRun,
 		&i.GoneAt,
 		&i.LeftAt,
 	)
@@ -2556,7 +2562,7 @@ func (q *Queries) TaskErrandWaits(ctx context.Context, arg TaskErrandWaitsParams
 }
 
 const taskErrandsOfPC = `-- name: TaskErrandsOfPC :many
-SELECT e.owner_grn, e.id, e.org_grn, e.task_id, e.bot_grn, e.bot_name, e.bot_look, e.state, e.since, e.runs, e.made_at, e.over_why, e.session_id, e.run_key, e.heard_at, e.conversation, e.fresh, e.stopped_why, e.start_over, e.gone_at, e.left_at FROM task_errands e
+SELECT e.owner_grn, e.id, e.org_grn, e.task_id, e.bot_grn, e.bot_name, e.bot_look, e.state, e.since, e.runs, e.made_at, e.over_why, e.session_id, e.run_key, e.heard_at, e.conversation, e.fresh, e.stopped_why, e.start_over, e.clean_run, e.gone_at, e.left_at FROM task_errands e
 JOIN orgs o ON o.grn = e.org_grn AND o.errands
 JOIN task_moving m ON m.org_grn = e.org_grn AND m.moved_at IS NOT NULL
 WHERE e.owner_grn = $1
@@ -2602,6 +2608,7 @@ func (q *Queries) TaskErrandsOfPC(ctx context.Context, arg TaskErrandsOfPCParams
 			&i.Fresh,
 			&i.StoppedWhy,
 			&i.StartOver,
+			&i.CleanRun,
 			&i.GoneAt,
 			&i.LeftAt,
 		); err != nil {

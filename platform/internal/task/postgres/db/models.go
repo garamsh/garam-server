@@ -28,6 +28,7 @@ type TaskErrand struct {
 	Fresh        bool
 	StoppedWhy   pgtype.Text
 	StartOver    bool
+	CleanRun     pgtype.Int4
 	GoneAt       pgtype.Timestamptz
 	LeftAt       pgtype.Timestamptz
 }
