@@ -11,12 +11,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Migration 293 marks every organization's tasks moved, one whose move
+// Migration 295 marks every organization's tasks moved, one whose move
 // had begun too, and the notices of no organization, and leaves a mark
 // that was there as it is (garam-server ADR-0499).
-func TestMigration000293_MarksEveryOrganizationMoved(t *testing.T) {
+func TestMigration000295_MarksEveryOrganizationMoved(t *testing.T) {
 	ctx := context.Background()
-	url := isolatedSchema(t, pool(t), "migrate_000293")
+	url := isolatedSchema(t, pool(t), "migrate_000295")
 	m, err := migrate.New("file://"+migrationsDir(t), url)
 	require.NoError(t, err)
 	t.Cleanup(func() { _, _ = m.Close() })
@@ -30,7 +30,7 @@ func TestMigration000293_MarksEveryOrganizationMoved(t *testing.T) {
 	execSQL(t, p, `INSERT INTO task_moving (org_grn, moved_at) VALUES ($1, NULL), ($2, '2020-01-01')`,
 		orgRootGRN("moving").String(), orgRootGRN("moved").String())
 
-	require.NoError(t, m.Migrate(293))
+	require.NoError(t, m.Migrate(295))
 
 	rows, err := p.Query(ctx, `SELECT o.name FROM orgs o JOIN task_moving m ON m.org_grn = o.grn
 		WHERE m.moved_at > '2021-01-01' ORDER BY o.name`)
