@@ -89,7 +89,7 @@ func TestTaskHTTP_ATaskIsMadeAnsweredAndSpokenOfByThoseInIt(t *testing.T) {
 	assert.NotEmpty(t, moves["nextPageToken"])
 
 	status, _, body = h.do("ada", http.MethodPost, orgTasks, map[string]any{
-		"id": uuid.NewString(), "title": "Read it", "links": []any{"grn:acme:iam:document/x"},
+		"id": uuid.NewString(), "title": "Read it", "links": []any{"grn:acme/iam/document/" + uuid.NewString()},
 	})
 	assert.Equal(t, http.StatusNotFound, status, body)
 	page := h.page("Plans", "page")

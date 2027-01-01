@@ -7631,6 +7631,15 @@ type ChatDraft struct {
 	To string `json:"to"`
 }
 
+// ChatFailure On a bot's answer, what its task failed for (ADR-0491). Absent where the task did not fail or the bot could not tell, and from a garam of before.
+type ChatFailure struct {
+	// Alone True where the bot had said nothing before it failed: `body` is then an English sentence of the reason alone, and a screen that shows `reason` leaves it out.
+	Alone bool `json:"alone"`
+
+	// Reason What stopped it, an open enumeration: `balanceEmpty` where the credit of the account the bot's model is paid from is spent, `credentialRefused` where the model's provider refused the key, and `usageLimit` where it takes no more requests for now. A screen shows it in the reader's language, and for one it does not know the message's `body`.
+	Reason string `json:"reason"`
+}
+
 // ChatList defines model for ChatList.
 type ChatList struct {
 	Conversations []Conversation `json:"conversations"`
@@ -7654,8 +7663,11 @@ type ChatMessage struct {
 
 	// ContentFrom The connections whose content was read in the run or in an earlier one of the same conversation and whose provider asks for attribution; absent where none was.
 	ContentFrom *[]ContentSource `json:"contentFrom,omitempty"`
-	Id          string           `json:"id"`
-	Kind        ChatMessageKind  `json:"kind"`
+
+	// Failure On a bot's answer, what its task failed for (ADR-0491). Absent where the task did not fail or the bot could not tell, and from a garam of before.
+	Failure *ChatFailure    `json:"failure,omitempty"`
+	Id      string          `json:"id"`
+	Kind    ChatMessageKind `json:"kind"`
 
 	// Quoted The message `repliedTo` names, given with the reply so that a reader of one page needs no other. Present where `repliedTo` is and that message is still kept.
 	Quoted *ChatQuote `json:"quoted,omitempty"`
@@ -16776,6 +16788,15 @@ type ListBotEventsParams struct {
 	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
 }
 
+// ListBotFinishedTasksParams defines parameters for ListBotFinishedTasks.
+type ListBotFinishedTasksParams struct {
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
 // ListBotInboxParams defines parameters for ListBotInbox.
 type ListBotInboxParams struct {
 	// Done List the rows that were put away in place of the others.
@@ -17498,6 +17519,15 @@ type ListTaskCommentsParams struct {
 	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
 }
 
+// UnlinkTaskParams defines parameters for UnlinkTask.
+type UnlinkTaskParams struct {
+	// Link The link to take off, as `Task.links` has it.
+	Link ResourceLink `form:"link" json:"link"`
+
+	// Version The task's version as the caller read it.
+	Version int `form:"version" json:"version"`
+}
+
 // ListTaskMovesParams defines parameters for ListTaskMoves.
 type ListTaskMovesParams struct {
 	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
@@ -17529,6 +17559,24 @@ type ListUnownedEmailParams struct {
 type ListWorkItemsParams struct {
 	// Assignee The GRN of the member or bot.
 	Assignee string `form:"assignee" json:"assignee"`
+}
+
+// ListWorkBotsParams defines parameters for ListWorkBots.
+type ListWorkBotsParams struct {
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
+// ListWorkWaitingParams defines parameters for ListWorkWaiting.
+type ListWorkWaitingParams struct {
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
 }
 
 // DescribeGrnParams defines parameters for DescribeGrn.
@@ -18197,6 +18245,9 @@ type CommentTaskJSONRequestBody = TaskCommentDraft
 // ChangeTaskCommentJSONRequestBody defines body for ChangeTaskComment for application/json ContentType.
 type ChangeTaskCommentJSONRequestBody = TaskCommentChange
 
+// LinkTaskJSONRequestBody defines body for LinkTask for application/json ContentType.
+type LinkTaskJSONRequestBody = TaskLinkDraft
+
 // MoveTaskJSONRequestBody defines body for MoveTask for application/json ContentType.
 type MoveTaskJSONRequestBody = TaskMoveDraft
 
@@ -18846,6 +18897,9 @@ type ServerInterface interface {
 	// ListBotEvents List a bot's recent changes of state. Requires the `member` role.
 	// (GET /v1/orgs/{org}/bots/{bot}/events)
 	ListBotEvents(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug, params ListBotEventsParams)
+	// ListBotFinishedTasks List the tasks a bot of the organization finished. Requires `iam:bot.read` on the bot.
+	// (GET /v1/orgs/{org}/bots/{bot}/finished-tasks)
+	ListBotFinishedTasks(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug, params ListBotFinishedTasksParams)
 	// ListBotInbox List a bot's Inbox. Requires `iam:task.read`.
 	// (GET /v1/orgs/{org}/bots/{bot}/inbox)
 	ListBotInbox(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug, params ListBotInboxParams)
@@ -20008,6 +20062,12 @@ type ServerInterface interface {
 	// ChangeTaskComment Change a comment the caller wrote. Requires `iam:task.read`.
 	// (PATCH /v1/orgs/{org}/tasks/{task}/comments/{comment})
 	ChangeTaskComment(w http.ResponseWriter, r *http.Request, org Org, taskID TaskID, taskCommentID TaskCommentID)
+	// UnlinkTask Take a link off a task. Requires `iam:task.write`.
+	// (DELETE /v1/orgs/{org}/tasks/{task}/links)
+	UnlinkTask(w http.ResponseWriter, r *http.Request, org Org, taskID TaskID, params UnlinkTaskParams)
+	// LinkTask Link something to a task. Requires `iam:task.write`.
+	// (POST /v1/orgs/{org}/tasks/{task}/links)
+	LinkTask(w http.ResponseWriter, r *http.Request, org Org, taskID TaskID)
 	// ListTaskMoves List what happened to a task. Requires `iam:task.read`.
 	// (GET /v1/orgs/{org}/tasks/{task}/moves)
 	ListTaskMoves(w http.ResponseWriter, r *http.Request, org Org, taskID TaskID, params ListTaskMovesParams)
@@ -20056,6 +20116,12 @@ type ServerInterface interface {
 	// ChangeWorkItem Move a work item. Requires `iam:work.update`.
 	// (PATCH /v1/orgs/{org}/work-items/{item})
 	ChangeWorkItem(w http.ResponseWriter, r *http.Request, org Org, item string)
+	// ListWorkBots List the organization's bots with their state and how much each finished. Requires `iam:bot.read`.
+	// (GET /v1/orgs/{org}/work/bots)
+	ListWorkBots(w http.ResponseWriter, r *http.Request, org Org, params ListWorkBotsParams)
+	// ListWorkWaiting List the tasks of the organization's bots that wait for a person. Requires `iam:bot.read`.
+	// (GET /v1/orgs/{org}/work/waiting)
+	ListWorkWaiting(w http.ResponseWriter, r *http.Request, org Org, params ListWorkWaitingParams)
 	// GetPhoto Read a person's photo.
 	// (GET /v1/photos/{photo})
 	GetPhoto(w http.ResponseWriter, r *http.Request, photo string)
@@ -25157,6 +25223,70 @@ func (siw *ServerInterfaceWrapper) ListBotEvents(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListBotEvents(w, r, org, botSlug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBotFinishedTasks operation middleware
+func (siw *ServerInterfaceWrapper) ListBotFinishedTasks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListBotFinishedTasksParams
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBotFinishedTasks(w, r, org, botSlug, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -40146,6 +40276,105 @@ func (siw *ServerInterfaceWrapper) ChangeTaskComment(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// UnlinkTask operation middleware
+func (siw *ServerInterfaceWrapper) UnlinkTask(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "task" -------------
+	var taskID TaskID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "task", r.PathValue("task"), &taskID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "task", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UnlinkTaskParams
+
+	// ------------- Required query parameter "link" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "link", r.URL.Query(), &params.Link, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "link"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "link", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "version" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "version", r.URL.Query(), &params.Version, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "version"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnlinkTask(w, r, org, taskID, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// LinkTask operation middleware
+func (siw *ServerInterfaceWrapper) LinkTask(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "task" -------------
+	var taskID TaskID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "task", r.PathValue("task"), &taskID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "task", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LinkTask(w, r, org, taskID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListTaskMoves operation middleware
 func (siw *ServerInterfaceWrapper) ListTaskMoves(w http.ResponseWriter, r *http.Request) {
 
@@ -40755,6 +40984,116 @@ func (siw *ServerInterfaceWrapper) ChangeWorkItem(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ChangeWorkItem(w, r, org, item)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListWorkBots operation middleware
+func (siw *ServerInterfaceWrapper) ListWorkBots(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListWorkBotsParams
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWorkBots(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListWorkWaiting operation middleware
+func (siw *ServerInterfaceWrapper) ListWorkWaiting(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListWorkWaitingParams
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWorkWaiting(w, r, org, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -41934,7 +42273,12 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/comments", wrapper.CommentTask)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/comments/{comment}", wrapper.DeleteTaskComment)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/comments/{comment}", wrapper.ChangeTaskComment)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/links", wrapper.UnlinkTask)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/links", wrapper.LinkTask)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/readers", wrapper.SetTaskReaders)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/work/bots", wrapper.ListWorkBots)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/work/waiting", wrapper.ListWorkWaiting)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/finished-tasks", wrapper.ListBotFinishedTasks)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/tasks", wrapper.ListMyTasks)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/tasks", wrapper.ListBotTasks)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/bot-runs", wrapper.ForgetRegisteredBotRuns)

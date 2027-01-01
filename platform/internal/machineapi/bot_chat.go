@@ -168,7 +168,11 @@ func (s *Server) ReplyBotChat(w http.ResponseWriter, r *http.Request, botGRN mac
 		}
 		claim = *submitted.ClaimId
 	}
-	reply, created, err := s.turns.ReplyTurn(r.Context(), bot, turn, claim, body)
+	answer := chat.Answer{Body: body}
+	if f := submitted.Failure; f != nil {
+		answer.Failure = chat.FailureOf(f.Reason, f.Alone)
+	}
+	reply, created, err := s.turns.ReplyTurn(r.Context(), bot, turn, claim, answer)
 	if err != nil {
 		writeError(w, err)
 		return

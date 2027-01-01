@@ -77,6 +77,9 @@ var readableColumns = []string{
 	"messages.recipient_grn", "messages.sender_grn", "messages.traceparent",
 	"org_chat_settings.conversation", "org_chat_settings.org_grn", "org_chat_settings.owner_grn",
 	"org_messages.org_grn", "org_messages.recipient_grn", "org_messages.sender_grn", "org_messages.request_id",
+	// Why a bot could not answer, a code of at most 32 letters and digits
+	// on the way in and out.
+	"org_messages.failure",
 	"bot_seat_mail.id", "bot_seat_mail.from_bot_grn", "bot_seat_mail.person_grn", "bot_seat_mail.seat_grn",
 	"registered_bot_mail.id", "registered_bot_mail.bot_grn", "registered_bot_mail.direction", "registered_bot_mail.from_bot_grn",
 	"registered_bot_mail.in_reply_to", "registered_bot_mail.person_grn",
