@@ -32,7 +32,7 @@ var sealedOfTheirOwn = []string{"webhooks", "webhook_requests", "bot_work_names"
 // why each is not.
 var contentInPlaintext = map[string][]string{
 	"what an order asks, says and answers, and the item that carries it, which garam-server#677 seals next": {"store_orders.request", "store_orders.result", "store_order_messages.body", "product_items.content"},
-	"a name, which ADR-0479 decision 14 leaves readable":                                                    {"store_orders.title", "product_items.title", "products.name", "product_processes.name"},
+	"a name, which ADR-0479 decision 14 leaves readable":                                                    {"store_orders.title", "product_items.title", "products.name", "product_processes.name", "slack_channels.name"},
 	"what a product says of itself to whoever may buy it":                                                   {"products.promotion_title", "products.promotion_summary", "products.promotion_intro", "products.image"},
 	"a file of an order or a product, a limit of ADR-0480":                                                  {"store_files.name", "store_files.data"},
 	"a work item, which the Cowork's tasks took the place of":                                               {"org_work_items.title", "org_work_items.context"},
@@ -214,9 +214,12 @@ sessions: token_hash user_grn kind name refresh_hash cnf_jkt device_name signed_
 sign_in_addresses: user_grn address_hash
 sign_in_grants: sealed_token
 sign_up_attempts: attempt_id client network
+slack_channel_bots: bot_grn
+slack_channels: team_id channel
 slack_events: event_id
 slack_link_tries: org_grn user_grn session_id state_hash nonce_hash ended
-slack_people: team_id slack_user org_grn user_grn name
+slack_people: team_id slack_user org_grn user_grn name rooms
+slack_pictures: id team_id look
 slack_workspaces: team_id org_grn name bot_user
 store_files: owner_grn role media_type
 store_order_messages: author_grn side kind

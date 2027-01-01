@@ -238,8 +238,8 @@ func (w *slackPostWorld) runOf(t *testing.T, bot grn.GRN, askers ...grn.GRN) uui
 func (w *slackPostWorld) registered(t *testing.T, owner grn.GRN) grn.GRN {
 	t.Helper()
 	g := grn.New(w.acme.Identifier, "bot", "reg-"+uuid.NewString()[:8])
-	execSQL(t, w.pool, `INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_version, started_by, look)
-		VALUES ($1, $2, $3, 'Mine', 'active', 'isolated', '', 1, 'owner', '{"color":"rose","face":"glasses"}')`, g.String(), w.acme.String(), owner.String())
+	execSQL(t, w.pool, `INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_version, look)
+		VALUES ($1, $2, $3, 'Mine', 'active', 'isolated', 'Reads.', 1, '{"color":"rose","face":"glasses"}')`, g.String(), w.acme.String(), owner.String())
 	w.give(t, g, connection.ValueAllow)
 	return g
 }
@@ -726,7 +726,7 @@ func TestSlackChannel_GoesWithItsBotAndItsWorkspace(t *testing.T) {
 		w.channel(t, bot, "C1", false)
 	}
 	require.Len(t, has(), 4)
-	execSQL(t, w.pool, `UPDATE registered_bots SET state = 'ended' WHERE grn = $1`, ended.String())
+	execSQL(t, w.pool, `UPDATE registered_bots SET state = 'ended', ended_at = now() WHERE grn = $1`, ended.String())
 	assert.NotContains(t, has(), ended.String())
 	execSQL(t, w.pool, `DELETE FROM registered_bots WHERE grn = $1`, deleted.String())
 	assert.NotContains(t, has(), deleted.String())
