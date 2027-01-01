@@ -262,9 +262,21 @@ WHERE id = (SELECT r.turn_id FROM bot_runs r WHERE r.id = @id AND r.ended_at IS 
     AND stopped_at IS NULL AND completed_at IS NULL;
 
 -- name: TellRunToStop :exec
--- And the runs split from it.
+-- And the runs split from it. One that ended and could be split from is
+-- told too, so that no more is split from it.
 UPDATE bot_runs SET stop_at = now()
-WHERE (id = @id::uuid OR split_from = @id::uuid) AND ended_at IS NULL AND stop_at IS NULL;
+WHERE (id = @id::uuid OR split_from = @id::uuid) AND stop_at IS NULL
+    AND (ended_at IS NULL OR id = @id::uuid AND kind = 'given' AND session_id IS NOT NULL
+        AND split_from IS NULL AND ended IN ('done', 'failed', 'stopped'));
+
+-- name: HoldRun :one
+-- A run that is about to be stopped, before what is split from it, as
+-- every transaction that holds both takes them.
+SELECT id FROM bot_runs WHERE id = @id FOR NO KEY UPDATE;
+
+-- name: HoldSplitRuns :many
+-- Read after HoldRun, so that one split while that waited is among them.
+SELECT id FROM bot_runs WHERE split_from = @id::uuid ORDER BY id FOR NO KEY UPDATE;
 
 -- name: CopyAskers :exec
 -- Who asked in one run asked in the one that goes on in its place.
@@ -275,19 +287,24 @@ ON CONFLICT DO NOTHING;
 -- name: RunsOnTask :many
 -- The runs in hand on a task. One told to stop still stands for a while,
 -- so it is among them, and so is one cut off that another may yet go on
--- in place of.
+-- in place of, and one that ended and may still be split from. Those
+-- split from another come after it.
 SELECT id, bot_grn FROM bot_runs r
 WHERE r.org_grn = @org_grn AND r.task_id = @task_id::uuid
     AND (r.ended_at IS NULL OR r.ended = 'cut_off' AND r.stop_at IS NULL
-        AND NOT EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id))
-ORDER BY r.id;
+        AND NOT EXISTS (SELECT 1 FROM bot_runs n WHERE n.after_id = r.id)
+        OR r.kind = 'given' AND r.split_from IS NULL AND r.stop_at IS NULL AND r.session_id IS NOT NULL
+        AND r.ended IN ('done', 'failed', 'stopped') AND r.begun_at > now() - @given_for::interval)
+ORDER BY r.split_from IS NOT NULL, r.id;
 
 -- name: StopRun :exec
 -- Tells the run, and those split from it, to stop as of since, unless it
 -- was told before then. One cut off is told too, so that nothing goes on
 -- in its place.
 UPDATE bot_runs SET stop_at = least(coalesce(stop_at, now() - @since::interval), now() - @since::interval)
-WHERE (id = @id::uuid OR split_from = @id::uuid) AND (ended_at IS NULL OR ended = 'cut_off');
+WHERE (id = @id::uuid OR split_from = @id::uuid)
+    AND (ended_at IS NULL OR ended = 'cut_off' OR id = @id::uuid AND kind = 'given' AND session_id IS NOT NULL
+        AND split_from IS NULL AND ended IN ('done', 'failed', 'stopped'));
 
 -- name: RunForRestart :one
 -- The run, locked, so that two presses start it once.
@@ -533,7 +550,7 @@ LIMIT @most;
 -- told to stop, but an owner's own.
 SELECT r.id FROM bot_runs r JOIN bot_run_askers a ON a.run_id = r.id
 WHERE r.org_grn = @org_grn AND a.who_grn = @who_grn AND r.ended_at IS NULL AND r.stop_at IS NULL AND r.kind <> 'owner'
-ORDER BY r.id;
+ORDER BY r.split_from IS NOT NULL, r.id;
 
 -- name: TurnToStop :one
 SELECT turn_id FROM bot_runs WHERE id = @id AND ended_at IS NULL AND stop_at IS NULL;
@@ -631,10 +648,12 @@ FOR UPDATE;
 
 -- name: NewSplitRun :one
 -- A run split from source: everything of who it is for is what is kept of
--- source.
+-- source. It is marked where any run of the conversation is.
 INSERT INTO bot_runs (org_grn, bot_grn, kind, session_id, request_id, split_from, outside, task_id, conversation, depth,
     task_version, renewed_at)
-SELECT s.org_grn, s.bot_grn, s.kind, s.session_id, @request_id::uuid, s.id, s.outside OR @outside::boolean, s.task_id,
+SELECT s.org_grn, s.bot_grn, s.kind, s.session_id, @request_id::uuid, s.id, s.outside OR @outside::boolean
+        OR EXISTS (SELECT 1 FROM bot_runs c WHERE c.bot_grn = s.bot_grn AND c.conversation = s.conversation AND c.outside),
+    s.task_id,
     s.conversation, s.depth, s.task_version, now()
 FROM bot_runs s WHERE s.id = @source::uuid
 RETURNING id;

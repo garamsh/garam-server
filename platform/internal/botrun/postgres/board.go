@@ -99,6 +99,11 @@ func (s *Store) Stop(ctx context.Context, id string) error {
 		if err := q.StopTurnOfRun(ctx, run); err != nil {
 			return pgxerr.Classify(err, "stop the turn of a bot run", nil, nil)
 		}
+		// Held first, so that the stop reads what was split from it while
+		// this waited.
+		if err := hold(ctx, q, run); err != nil {
+			return err
+		}
 		return pgxerr.Classify(q.TellRunToStop(ctx, run), "stop a bot run", nil, nil)
 	})
 }

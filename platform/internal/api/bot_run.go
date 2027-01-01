@@ -124,17 +124,16 @@ func (s *Server) BeginBotRun(w http.ResponseWriter, r *http.Request, orgSlug api
 		err = errorx.New(errorx.KindInvalidArgument, "id is a UUID the caller drew")
 	case body.ByPerson != nil && !owner:
 		err = errByPerson
-	case one(owner, body.Rows != nil, body.After != nil, body.SplitFrom != nil) && owner:
-	case one(owner, body.Rows != nil, body.After != nil, body.SplitFrom != nil) && body.After != nil:
+	case !one(owner, body.Rows != nil, body.After != nil, body.SplitFrom != nil):
+		err = errRunOf
+	case body.After != nil:
 		b.After = body.After.String()
-	case one(owner, body.Rows != nil, body.After != nil, body.SplitFrom != nil) && body.SplitFrom != nil:
+	case body.SplitFrom != nil:
 		b.SplitFrom = body.SplitFrom.String()
-	case one(owner, body.Rows != nil, body.After != nil, body.SplitFrom != nil):
+	case body.Rows != nil:
 		if b.Rows = *body.Rows; len(b.Rows) == 0 || len(b.Rows) > maxRunRows {
 			err = errRunOf
 		}
-	default:
-		err = errRunOf
 	}
 	if err != nil {
 		writeError(w, err)

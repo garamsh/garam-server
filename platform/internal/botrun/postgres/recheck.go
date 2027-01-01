@@ -95,6 +95,9 @@ func stopAsked(ctx context.Context, tx pgx.Tx, id pgtype.UUID) error {
 	} else if err != nil {
 		return pgxerr.Classify(err, "hold a bot run", nil, nil)
 	}
+	if _, err := q.HoldSplitRuns(ctx, id); err != nil {
+		return pgxerr.Classify(err, "hold the runs split from a bot run", nil, nil)
+	}
 	if err := connectionpg.CancelOfRunAskerGone(ctx, tx, uuid.UUID(id.Bytes)); err != nil {
 		return err
 	}
