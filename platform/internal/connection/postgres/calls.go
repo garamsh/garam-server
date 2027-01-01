@@ -62,8 +62,32 @@ func lockRun(ctx context.Context, q *db.Queries, org, bot grn.GRN, run uuid.UUID
 		return connection.CallRun{}, err
 	}
 	out := connection.CallRun{ID: run, Turn: row.TurnID.Bytes}
-	out.Askers, err = parsed(askers)
-	return out, err
+	if out.Askers, err = parsed(askers); err != nil {
+		return connection.CallRun{}, err
+	}
+	out.ForPerson = botrun.Kind(row.Kind).ForPerson(row.ByPerson, out.Askers)
+	return out, nil
+}
+
+// ForPerson implements connection.CallStore.
+func (s *Calls) ForPerson(ctx context.Context, org, bot grn.GRN, run uuid.UUID) (bool, error) {
+	q := db.New(s.pool)
+	row, err := q.GetRunOfCall(ctx, db.GetRunOfCallParams{ID: uid(run), OrgGrn: org.String(), BotGrn: bot.String()})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, pgxerr.Classify(err, "read the run of a call", nil, nil)
+	}
+	askers, err := q.ListRunAskers(ctx, uid(run))
+	if err != nil {
+		return false, pgxerr.Classify(err, "read who asked for a run", nil, nil)
+	}
+	who, err := parsed(askers)
+	if err != nil {
+		return false, err
+	}
+	return botrun.Kind(row.Kind).ForPerson(row.ByPerson, who), nil
 }
 
 // Owner implements connection.CallStore.
@@ -100,6 +124,9 @@ func (s *Calls) Add(ctx context.Context, c connection.Call, answerer grn.GRN) (c
 		run, err := lockRun(ctx, q, c.Org, c.Bot, c.Run)
 		if err != nil {
 			return err
+		}
+		if run.ForPerson != c.ForPerson {
+			return connection.ErrJudgedStale
 		}
 		value, err := q.LockGift(ctx, db.LockGiftParams{OrgGrn: c.Org.String(), Name: c.Connection, BotGrn: c.Bot.String()})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -471,6 +498,16 @@ func (s *Calls) Read(ctx context.Context, c connection.Call) error {
 		Connection: c.Connection, Tool: c.Tool, Outcome: string(c.State), Reason: text(string(c.Reason)),
 	})
 	return pgxerr.Classify(err, "record a connection read", nil, nil)
+}
+
+// Refused implements connection.CallStore.
+func (s *Calls) Refused(ctx context.Context, c connection.Call) error {
+	err := db.New(s.pool).AddRefusedRecord(ctx, db.AddRefusedRecordParams{
+		CallID: uid(c.ID), OrgGrn: c.Org.String(), BotGrn: c.Bot.String(), RunID: uid(c.Run),
+		Connection: c.Connection, Tool: c.Tool, Reads: c.Reads, Outcome: string(c.State),
+		Reason: text(string(c.Reason)),
+	})
+	return pgxerr.Classify(err, "record a refused connection call", nil, nil)
 }
 
 // Sweep implements connection.CallStore. One step that fails leaves the

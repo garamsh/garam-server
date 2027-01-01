@@ -284,9 +284,12 @@ SELECT count(*) FROM connection_calls WHERE org_grn = @org_grn AND bot_grn = @bo
 -- The run of a call, held so that it is not told to stop while its call
 -- is written.
 -- name: LockRunOfCall :one
-SELECT turn_id, (stop_at IS NOT NULL OR ended_at IS NOT NULL)::boolean AS over FROM bot_runs
+SELECT turn_id, kind, by_person, (stop_at IS NOT NULL OR ended_at IS NOT NULL)::boolean AS over FROM bot_runs
 WHERE id = @id AND org_grn = @org_grn AND bot_grn = @bot_grn
 FOR SHARE;
+
+-- name: GetRunOfCall :one
+SELECT kind, by_person FROM bot_runs WHERE id = @id AND org_grn = @org_grn AND bot_grn = @bot_grn;
 
 -- name: ListRunAskers :many
 SELECT who_grn FROM bot_run_askers WHERE run_id = @run_id ORDER BY who_grn;
@@ -377,6 +380,15 @@ INSERT INTO audit_connection_calls
 VALUES (@call_id, @org_grn, @bot_grn, @run_id,
     ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = @run_id ORDER BY a.who_grn),
     @connection, @tool, true, @outcome, @reason);
+
+-- A refused call, which has this record alone.
+-- name: AddRefusedRecord :exec
+INSERT INTO audit_connection_calls
+    (call_id, org_grn, bot_grn, run_id, askers, connection, tool, reads, outcome, reason)
+VALUES (@call_id, @org_grn, @bot_grn, @run_id,
+    ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = @run_id ORDER BY a.who_grn),
+    @connection, @tool, @reads, @outcome, @reason)
+ON CONFLICT (call_id) DO NOTHING;
 
 -- The bot's gift, held so that it is not taken while a call is written.
 -- name: LockGift :one

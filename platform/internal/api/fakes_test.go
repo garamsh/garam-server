@@ -422,16 +422,18 @@ type fakeOrgStore struct {
 	erasing map[string]bool
 	// erasingSince is when the erasings began, now where it is zero, and
 	// deleteErr what DeleteOrg answers of one.
-	erasingSince   time.Time
-	deleteErr      error
-	orgs           map[string]*org.Organization
-	groups         map[string]*org.Group
-	groupMembers   map[string][]grn.GRN
-	projects       map[string]*org.Project
-	projectMembers map[string][]grn.GRN
-	members        map[string]*org.Membership
-	invitations    map[string]*org.Invitation
-	grants         []*org.GroupGrant
+	erasingSince time.Time
+	deleteErr    error
+	// installations and instances are what CountOrgContents answers of them.
+	installations, instances int
+	orgs                     map[string]*org.Organization
+	groups                   map[string]*org.Group
+	groupMembers             map[string][]grn.GRN
+	projects                 map[string]*org.Project
+	projectMembers           map[string][]grn.GRN
+	members                  map[string]*org.Membership
+	invitations              map[string]*org.Invitation
+	grants                   []*org.GroupGrant
 	// faces is what GroupFaces answers, and groupPatches what
 	// UpdateGroup was given.
 	faces        map[grn.GRN]org.GroupFace
@@ -2321,6 +2323,7 @@ func (s *fakeOrgStore) CountOrgContents(_ context.Context, orgGRN grn.GRN) (org.
 			c.Invitations++
 		}
 	}
+	c.Installations, c.Instances = s.installations, s.instances
 	return c, nil
 }
 

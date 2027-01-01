@@ -132,7 +132,7 @@ func newAccessWorld(t *testing.T) *accessWorld {
 	issuer, err := identity.NewIssuer(delegatedIdentifier, delegatedKey(t), deskOrStored{deskSessions{owner: w.user("ada")}, sessions}, nil,
 		identity.WithDPoP(dpop.NewVerifier(dpoptest.NewStore(nil), nil)),
 		identity.WithBotOwners(regs, orgs, botrecordpg.New(p)), identity.WithErrands(documents), identity.WithTaskErrands(tasks), identity.WithDevices(apppg.New(p)),
-		identity.WithPlacedBots(botpg.New(p)), identity.WithRuns(botrunpg.New(p)))
+		identity.WithPlacedBots(botpg.New(p, keySpace(t, p))), identity.WithRuns(botrunpg.New(p)))
 	require.NoError(t, err)
 	w.issuer = issuer
 
@@ -142,14 +142,14 @@ func newAccessWorld(t *testing.T) *accessWorld {
 		api.Config{SessionTTL: time.Hour, TokenURL: "https://machine.garam.test/oauth/token"}).
 		WithFeed(gate).
 		WithRegistrations(regs).WithBotRuns(botrunpg.New(p)).
-		WithBotRecords(botrecordpg.New(p), botpg.New(p)).
+		WithBotRecords(botrecordpg.New(p), botpg.New(p, keySpace(t, p))).
 		WithIdentity(issuer).
 		WithPolicyRelay(relaygrpc.New(rp.client)).
 		WithOrgEvents(orgeventpg.New(p, keySpace(t, p))).
 		WithCowork(documents).
 		WithTasks(tasks).
 		WithSkills(documents).
-		WithContacts(contact.NewService(contactpg.New(p)), nil).
+		WithContacts(contact.NewService(contactpg.New(p, keySpace(t, p))), nil).
 		WithTeamMail(teammail.NewService(teammailpg.New(p, keySpace(t, p)))).
 		WithSeats(seatpg.New(p, keySpace(t, p)))
 	w.server = httptest.NewServer(apigen.HandlerWithOptions(w.srv, apigen.StdHTTPServerOptions{

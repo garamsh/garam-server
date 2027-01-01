@@ -91,6 +91,29 @@ describe("delete organization dialog", () => {
     expect(dialog.queryByText(/certificate authority/i)).toBeNull();
   });
 
+  it("states the connectors and their instances where garam counts them", async () => {
+    const { dialog } = await open({
+      status: "ok",
+      preview: {
+        ...acmeDeletionPreview,
+        counts: {
+          ...acmeDeletionPreview.counts,
+          installations: 2,
+          instances: 1,
+        },
+      },
+    });
+
+    const taken = dialog
+      .getAllByRole("listitem")
+      .map((item) => item.textContent);
+    expect(taken.slice(-3)).toEqual([
+      "2connectors",
+      "1connector instance",
+      "2policies",
+    ]);
+  });
+
   it("says what reaches past the organization, and what stays", async () => {
     const { dialog } = await open({
       status: "ok",

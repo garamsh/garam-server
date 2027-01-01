@@ -24,7 +24,7 @@ credential events through `listCredentialEvents`
 | `Credential` | one issuance, renewal or refusal of a machine credential: the subject, the credential, the outcome, and for a certificate its serial and validity — never the credential |
 | `connection.Event` | one change to an organization's app connection: connected, connected again, disconnected, its allow list changed, or a refused renewal that needs it connected again; the person who acted, none for garam's own renewal — never a token (garam ADR-0342), a row of `org_changes` written in the change's transaction; no route reads it yet |
 | `connection.IssueEvent` | one access token a cluster's connector asked for for one of its workspaces, or a registered bot's PC asked for for that bot, and what it came to: issued, or refused as the Bot not placed on the record, a principal that is not its GRN, the allow list, no such connection, a connection to connect again, or garam unable to answer; the record, the Bot, the Sandbox and the connection, the record and the Sandbox empty for a PC — never the token (garam ADR-0344, ADR-0346, CTOK-5), a row of `audit_connection_tokens` written before the answer is given; no route reads it yet |
-| a connection call event | one call a bot made of a connected service: the bot, the run, who asked for the run, the connection, the tool, whether it reads, who allowed it, the outcome and why — never an argument or a word of the service (ADR-0477), a row of `audit_connection_calls`, kept by a trigger on `connection_calls` for a call that writes and written with the answer for a read. It is the record of the calls that got a row: a refused call has none; no route reads it yet |
+| a connection call event | one call a bot made of a connected service: the bot, the run, who asked for the run, the connection, the tool, whether it reads, who allowed it, the outcome and why — never an argument or a word of the service (ADR-0477), a row of `audit_connection_calls`, kept by a trigger on `connection_calls` for a call that writes and written with the answer for a read. A call refused because a rule blocks it, or because no person asked for the work, has a row too: one for each `requestId`, counted among the bot's calls a minute, past which none is written. No other refusal has one: a name the bot was not given is the bot's to make up, so it would fill the log. `listAccessLog` reads it |
 | a skill event | one change to what an organization's bots are served of a skill: `applied`, `changed` (switched on or off, the teams, or which version is in use) or `deleted`, with the page's ID, the version's number and when — no actor and none of the skill's text (garam ADR-0429), a row of `org_changes` written in the change's transaction; no route reads it yet |
 
 ## Current decisions
@@ -145,7 +145,8 @@ that every record of it names the bot's GRN and never a person's:
   over, and a row of a kind the four hold is written to them as well.
 - **`listAccessLog` answers the access log** (`platform/internal/accesslog`,
   `platform/internal/api`): these rows, the policy service's writes and
-  denials, and the openings of members' bots, newest first, by who,
+  denials, the openings of members' bots and the calls of connections
+  (`audit_connection_calls`), newest first, by who,
   kind, result and period, a week where no period is asked. It asks
   `iam:audit.read`, and `iam:bot.register` for the openings.
   - **One order over two databases.** A line's place is its time, its
@@ -160,6 +161,16 @@ that every record of it names the bot's GRN and never a person's:
     searched for a reader with `iam:policy.read` alone.
   - **The sign-in and the device** stand on the lines of the person
     reading alone.
+  - **A call is a line of its bot**, of the kind `connectors`, placed by
+    when its record was first written, so that it keeps its place while
+    the call goes on. `who` takes the bot, who asked it, who registered
+    it and who allowed it; `whoKind` `person` leaves calls out. A refusal
+    by `result` is one a person denied or garam refused, and a waiting
+    one a press canceled for a rule or for want of a person. `allowed`
+    says no more than that it is no refusal: how the call stands is
+    `call.state`. A search finds one by its bot, its people or its
+    connection, not by its tool, and not by the name of a connection that
+    was disconnected.
   - **Counted on the first page:** the lines nobody of the organization
     caused, which the list leaves out unless asked.
 - **The console's Access log screen shows that list** and nothing it

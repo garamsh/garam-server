@@ -141,7 +141,7 @@ type DeclaredObject struct {
 
 // Error defines model for Error.
 type Error struct {
-	// Error Known codes: invalid_request, registration_refused, invalid_proof, too_many_keys, cursor_expired, report_too_large, throttled, unauthorized, not_found, internal, connection_not_allowed, connection_not_found, connection_unusable.
+	// Error Known codes: invalid_request, registration_refused, invalid_proof, too_many_keys, cursor_expired, report_too_large, throttled, unauthorized, not_found, internal, connection_not_allowed, connection_not_found, connection_unusable, bot.run_over, bot.no_run.
 	Error   string `json:"error"`
 	Message string `json:"message"`
 }

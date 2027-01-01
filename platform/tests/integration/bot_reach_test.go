@@ -6,6 +6,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -15,6 +16,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -66,7 +68,7 @@ func reachPatch(internet string, hosts ...string) org.Patch {
 func TestBotReach_AChangeReachesTheDeclarationsItChanges(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s, orgs := botpg.New(p), orgsOn(p)
+	s, orgs := botpg.New(p, keySpace(t, p)), orgsOn(p).WithKeys(keySpace(t, p))
 	g := declarationRecords(t, p, 1)[0]
 	of := orgOfInstance(t, p, g)
 	other := instancesOf(t, p, connectorInstallation(t, p, "globex"), 1)[0]
@@ -119,9 +121,17 @@ func TestBotReach_AChangeReachesTheDeclarationsItChanges(t *testing.T) {
 func TestBotReach_ADeclarationWrittenWhileItChangesIsReached(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s, orgs := botpg.New(p), orgsOn(p)
+	keys := keySpace(t, p)
+	s, orgs := botpg.New(p, keys), orgsOn(p).WithKeys(keys)
 	g := declarationRecords(t, p, 1)[0]
 	of := orgOfInstance(t, p, g)
+
+	// The organization has its key, which the first write would begin
+	// again for.
+	require.NoError(t, keys.WithSpaceKeys(ctx, "make a key", func(_ pgx.Tx, held seal.Keys) error {
+		_, err := held.Write(ctx, seal.Owner{GRN: of.String()})
+		return err
+	}))
 
 	// Holding the instance's row has both wait at it, so they run
 	// against each other rather than one after the other by chance.
@@ -177,7 +187,7 @@ func served(t *testing.T, name string) bot.DeclaredObject {
 func TestBotReach_EveryInstanceIsReachedAndTurningItBackRestores(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s, orgs := botpg.New(p), orgsOn(p)
+	s, orgs := botpg.New(p, keySpace(t, p)), orgsOn(p).WithKeys(keySpace(t, p))
 	instances := declarationRecords(t, p, 2)
 	of := orgOfInstance(t, p, instances[0])
 	names := []string{"one", "two"}
@@ -217,7 +227,7 @@ func TestBotReach_EveryInstanceIsReachedAndTurningItBackRestores(t *testing.T) {
 func TestBotReach_WhatIsWrittenWhileAChangeHoldsIsHandedOutUnderIt(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s, orgs := botpg.New(p), orgsOn(p)
+	s, orgs := botpg.New(p, keySpace(t, p)), orgsOn(p).WithKeys(keySpace(t, p))
 	installation := connectorInstallation(t, p, "acme")
 	g := instancesOf(t, p, installation, 1)[0]
 	of := orgOfInstance(t, p, g)

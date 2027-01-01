@@ -78,6 +78,7 @@ api:
   emailSignUp: true
   accountDeletion: true
   orgExports: true
+  sealWords: true
   remoteDevices: true
   photoUploads: true
   defaultBotEngine: codex

@@ -55,7 +55,8 @@ func New(pool *pgxpool.Pool) *Store {
 }
 
 // WithKeys has DeleteGroup seal with keys what it answers the group's
-// mail, and answers the store.
+// mail, and UpdateOrg what is declared for the bots whose reach it
+// changes, and answers the store.
 func (s *Store) WithKeys(keys sealedtext.KeySpace) *Store {
 	s.keys = keys
 	return s

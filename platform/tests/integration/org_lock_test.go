@@ -130,7 +130,7 @@ func newLockedOrg(t *testing.T) lockedOrg {
 	require.NoError(t, w.store.CreateInvitation(ctx, w.invitation))
 	w.connector = connectorIn(t, p, "acme")
 	w.place = instancesOf(t, p, w.connector, 1)[0]
-	_, _, err := botpg.New(p).Declare(ctx, w.place, "rev", object(t, "reviewer"))
+	_, _, err := botpg.New(p, keySpace(t, p)).Declare(ctx, w.place, "rev", object(t, "reviewer"))
 	require.NoError(t, err)
 	_, err = connectionpg.New(p).Connect(ctx, w.connection("tracker"), connection.Sealed{AccessToken: []byte("sealed")})
 	require.NoError(t, err)
@@ -242,15 +242,15 @@ func TestOrgStore_ChangesOfOneOrganizationLineUp(t *testing.T) {
 			return err
 		},
 		"a bot declared": func(ctx context.Context, w lockedOrg) error {
-			_, _, err := botpg.New(w.pool).Declare(ctx, w.place, "new", object(t, "new"))
+			_, _, err := botpg.New(w.pool, keySpace(t, w.pool)).Declare(ctx, w.place, "new", object(t, "new"))
 			return err
 		},
 		"a declaration withdrawn": func(ctx context.Context, w lockedOrg) error {
-			_, err := botpg.New(w.pool).Tombstone(ctx, w.place, "rev")
+			_, err := botpg.New(w.pool, keySpace(t, w.pool)).Tombstone(ctx, w.place, "rev")
 			return err
 		},
 		"every declaration withdrawn": func(ctx context.Context, w lockedOrg) error {
-			return botpg.New(w.pool).TombstoneAll(ctx, w.place)
+			return botpg.New(w.pool, keySpace(t, w.pool)).TombstoneAll(ctx, w.place)
 		},
 		"a bot switched off": func(ctx context.Context, w lockedOrg) error {
 			_, err := botrecordpg.New(w.pool).SetSwitch(ctx, w.org, bot.BotGRN("acme", "rev"), true)
@@ -269,7 +269,7 @@ func TestOrgStore_ChangesOfOneOrganizationLineUp(t *testing.T) {
 			return err
 		},
 		"the trusted signers": func(ctx context.Context, w lockedOrg) error {
-			return botpg.New(w.pool).PutTrustPolicy(ctx, w.org, bot.TrustPolicy{RequireSignature: true})
+			return botpg.New(w.pool, keySpace(t, w.pool)).PutTrustPolicy(ctx, w.org, bot.TrustPolicy{RequireSignature: true})
 		},
 		"an app made": func(ctx context.Context, w lockedOrg) error {
 			a, err := app.NewApp(w.org, app.Registration{Slug: "charts", Name: "Charts", Instances: app.InstancesOne}, grn.Actions())
@@ -360,7 +360,7 @@ func TestOrgStore_ChangesOfOneOrganizationLineUp(t *testing.T) {
 			return operatorpg.New(w.pool).EndGrant(ctx, w.org, w.hosted, w.delegation.ID, time.Now())
 		},
 		"no trusted signers": func(ctx context.Context, w lockedOrg) error {
-			return botpg.New(w.pool).DeleteTrustPolicy(ctx, w.org)
+			return botpg.New(w.pool, keySpace(t, w.pool)).DeleteTrustPolicy(ctx, w.org)
 		},
 	}
 	maps.Copy(changes, seatChanges)

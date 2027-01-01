@@ -22,7 +22,7 @@ import (
 func TestDeclaredBotLook_IsAnsweredWithTheBot(t *testing.T) {
 	ctx := context.Background()
 	w := newMailWorld(t, "botlook")
-	s := botpg.New(w.pool)
+	s := botpg.New(w.pool, keySpace(t, w.pool))
 	look := botlook.Look{Color: "mint", Tool: "wrench"}
 
 	place, err := s.PlaceOfDeclaredBot(ctx, w.org, w.declared)
@@ -33,14 +33,14 @@ func TestDeclaredBotLook_IsAnsweredWithTheBot(t *testing.T) {
 	require.NoError(t, s.SetDeclaredBotLook(ctx, w.org, w.declared, look), "it replaces the one kept")
 	w.exec(t, `UPDATE registered_bots SET look = '{"color":"sky"}' WHERE grn = $1`, w.registered.String())
 
-	entries, err := contactpg.New(w.pool).Entries(ctx, w.org, contact.Selection{Every: true})
+	entries, err := contactpg.New(w.pool, keySpace(t, w.pool)).Entries(ctx, w.org, contact.Selection{Every: true})
 	require.NoError(t, err)
 	all := byID(entries)
 	assert.Equal(t, look, all[w.declared.String()].Look)
 	assert.Equal(t, botlook.Look{Color: "sky"}, all[w.seatOf(w.registered).String()].Look)
 	assert.True(t, all[w.second.String()].Look.IsZero())
 
-	bots, err := chatpg.New(w.pool, nil).Bots(ctx, w.org)
+	bots, err := chatpg.New(w.pool, keySpace(t, w.pool)).Bots(ctx, w.org)
 	require.NoError(t, err)
 	drawn := map[string]botlook.Look{}
 	for _, b := range bots {

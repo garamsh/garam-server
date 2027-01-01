@@ -135,7 +135,7 @@ func newFencedOrg(t *testing.T) *fencedOrg {
 	require.NoError(t, w.store.PutGroupGrant(ctx, &org.GroupGrant{Group: w.team, Resource: w.project, Role: org.RoleMember,
 		GrantedBy: w.owner, GrantedAt: time.Now().UTC()}))
 	w.store.WithKeys(keySpace(t, w.pool))
-	bots := botpg.New(w.pool)
+	bots := botpg.New(w.pool, keySpace(t, w.pool))
 	require.NoError(t, bots.KeepReport(ctx, w.place, bot.Report{ObservedAt: time.Now(),
 		Connector: bot.ReportConnector{Version: "0.18.0", Mode: "apply", Namespaces: []string{"team-a"},
 			Definitions: &bot.ReportDefinitions{Release: bot.DeclarationsRelease}},
@@ -1083,7 +1083,7 @@ func TestOrgFence_ADeclaredBotIsWaitedFor(t *testing.T) {
 	for id, want := range map[string]int{"rev": http.StatusConflict, "other": http.StatusOK} {
 		t.Run(id, func(t *testing.T) {
 			w := newFencedOrg(t)
-			s := botpg.New(w.pool)
+			s := botpg.New(w.pool, keySpace(t, w.pool))
 			_, _, err := s.Declare(context.Background(), w.place, "other", object(t, "other"))
 			require.NoError(t, err)
 			w.carry(t)

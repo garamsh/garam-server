@@ -133,7 +133,7 @@ func TestBotMailStore_ABotThatIsGoneOrElsewhereHoldsNoMail(t *testing.T) {
 
 	_, err = w.store.Send(ctx, w.registered, w.declared, "Before it goes.")
 	require.NoError(t, err)
-	_, err = botpg.New(w.pool).Tombstone(ctx, w.instance, w.declared.Identifier)
+	_, err = botpg.New(w.pool, keySpace(t, w.pool)).Tombstone(ctx, w.instance, w.declared.Identifier)
 	require.NoError(t, err)
 	assert.Zero(t, w.count(t, `SELECT count(*) FROM registered_bot_mail`), "its mail goes with it, both ways")
 	_, err = w.store.Send(ctx, w.registered, w.declared, "After.")
@@ -141,7 +141,7 @@ func TestBotMailStore_ABotThatIsGoneOrElsewhereHoldsNoMail(t *testing.T) {
 	for bot, want := range map[grn.GRN]bool{
 		w.registered: true, w.second: true, w.declared: false, scopedGRN("botgone", "bot", "decl-none"): false,
 	} {
-		holds, err := registrationpg.New(w.pool, nil).HoldsMail(ctx, bot)
+		holds, err := registrationpg.New(w.pool, keySpace(t, w.pool)).HoldsMail(ctx, bot)
 		require.NoError(t, err)
 		assert.Equal(t, want, holds, bot.String())
 	}
