@@ -219,10 +219,52 @@ ON CONFLICT (owner_grn, org_grn, task_id, of_type, of_id) DO NOTHING;
 -- name: TasksMoved :one
 SELECT moved_at IS NOT NULL FROM task_moving WHERE org_grn = @org_grn;
 
--- name: GetTask :one
--- One task of a list, which is read at one instant and holds no lock.
-SELECT version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside FROM tasks
-WHERE org_grn = @org_grn AND id = @id;
+-- name: TasksOf :many
+-- The tasks given, read at one instant and holding no lock, as every
+-- statement here that takes many.
+SELECT id, version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside FROM tasks
+WHERE org_grn = @org_grn AND id = ANY(@ids::uuid[]);
+
+-- name: PeopleOf :many
+-- TaskPeople of each.
+SELECT p.task_id, p.who_grn, p.reader, coalesce(b.owner_grn, '')::text AS owner_grn
+FROM task_people p
+LEFT JOIN registered_bots b ON b.grn = p.who_grn AND b.org_grn = p.org_grn AND b.state = 'active'
+WHERE p.org_grn = @org_grn AND p.task_id = ANY(@ids::uuid[])
+ORDER BY p.task_id, p.who_grn;
+
+-- name: LastMovesOf :many
+SELECT DISTINCT ON (m.task_id) m.task_id, m.id, m.by_grn, m.at, m.said, m.key_version FROM task_moves m
+WHERE m.org_grn = @org_grn AND m.task_id = ANY(@ids::uuid[])
+ORDER BY m.task_id, m.seq DESC;
+
+-- name: QuestionsOf :many
+-- ListQuestions of each.
+SELECT q.task_id, q.id, q.by_grn, q.at, q.withdrawn_at, q.said, q.key_version,
+    a.by_grn AS answer_by, a.at AS answer_at, a.said AS answer_said, a.key_version AS answer_key_version,
+    coalesce(q.outside, true)::boolean AS outside, coalesce(a.outside, true)::boolean AS answer_outside
+FROM task_questions q
+LEFT JOIN task_answers a ON a.org_grn = q.org_grn AND a.task_id = q.task_id AND a.question_id = q.id
+WHERE q.org_grn = @org_grn AND q.task_id = ANY(@ids::uuid[])
+ORDER BY q.task_id, q.seq;
+
+-- name: LinksOf :many
+SELECT task_id, service, target, locator FROM task_links
+WHERE org_grn = @org_grn AND task_id = ANY(@ids::uuid[]) ORDER BY task_id, seq;
+
+-- name: CommentsOf :many
+SELECT task_id, count(*) AS comments FROM task_comments
+WHERE org_grn = @org_grn AND task_id = ANY(@ids::uuid[]) GROUP BY task_id;
+
+-- name: HeadsOfBots :many
+-- The open tasks a bot of bots is a party of, or those done since a time.
+-- Whether it is the assignee is in the head.
+SELECT t.id, t.moved_at, t.done_at, t.head, t.key_version FROM tasks t
+WHERE t.org_grn = @org_grn
+    AND CASE WHEN sqlc.narg('done_since')::timestamptz IS NULL THEN t.done_at IS NULL
+        ELSE t.done_at >= sqlc.narg('done_since')::timestamptz END
+    AND t.id IN (SELECT p.task_id FROM task_people p
+        WHERE p.org_grn = @org_grn AND p.who_grn = ANY(@bots::text[]) AND p.party);
 
 -- name: ListOpenHeads :many
 -- The open tasks that name who, or with reader those who was added to

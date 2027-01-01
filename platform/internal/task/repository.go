@@ -2,6 +2,7 @@ package task
 
 import (
 	"context"
+	"time"
 
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -41,6 +42,12 @@ type Repository interface {
 	// Linking answers at most max tasks viewer is in that link target,
 	// the latest move first, from after the place given.
 	Linking(ctx context.Context, org grn.GRN, viewer, target string, after *Place, max int) ([]State, error)
+	// Work answers a page of what the bots of l have in hand or finished.
+	// A token that is of no such page is listfilter.ErrToken.
+	Work(ctx context.Context, org grn.GRN, l WorkListing) (WorkListed, error)
+	// Finished counts for who the tasks each of bots was the assignee of
+	// as they were done, since a time.
+	Finished(ctx context.Context, org grn.GRN, who string, bots []string, since time.Time) (map[string]int, error)
 	Edit(ctx context.Context, org grn.GRN, by Actor, id string, e Edit) (State, error)
 	Delete(ctx context.Context, org grn.GRN, by Actor, id string) error
 	Link(ctx context.Context, org grn.GRN, by Actor, id string, link Link, version int64) (State, error)

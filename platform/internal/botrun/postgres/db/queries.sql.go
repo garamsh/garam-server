@@ -406,6 +406,30 @@ func (q *Queries) RenewRun(ctx context.Context, arg RenewRunParams) (int64, erro
 	return result.RowsAffected(), nil
 }
 
+const runAskers = `-- name: RunAskers :many
+SELECT who_grn FROM bot_run_askers WHERE run_id = $1
+`
+
+func (q *Queries) RunAskers(ctx context.Context, runID pgtype.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, runAskers, runID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var who_grn string
+		if err := rows.Scan(&who_grn); err != nil {
+			return nil, err
+		}
+		items = append(items, who_grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const runBefore = `-- name: RunBefore :one
 SELECT r.outside, r.by_person, ((r.ended IS NOT DISTINCT FROM 'cut_off' OR r.ended_at IS NULL AND r.renewed_at <= now() - $1::interval)
     AND r.stop_at IS NULL

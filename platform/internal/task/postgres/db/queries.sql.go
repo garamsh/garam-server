@@ -92,6 +92,41 @@ func (q *Queries) AddReaders(ctx context.Context, arg AddReadersParams) error {
 	return err
 }
 
+const commentsOf = `-- name: CommentsOf :many
+SELECT task_id, count(*) AS comments FROM task_comments
+WHERE org_grn = $1 AND task_id = ANY($2::uuid[]) GROUP BY task_id
+`
+
+type CommentsOfParams struct {
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+type CommentsOfRow struct {
+	TaskID   pgtype.UUID
+	Comments int64
+}
+
+func (q *Queries) CommentsOf(ctx context.Context, arg CommentsOfParams) ([]CommentsOfRow, error) {
+	rows, err := q.db.Query(ctx, commentsOf, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CommentsOfRow
+	for rows.Next() {
+		var i CommentsOfRow
+		if err := rows.Scan(&i.TaskID, &i.Comments); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countComments = `-- name: CountComments :one
 SELECT count(*) FROM task_comments WHERE org_grn = $1 AND task_id = $2
 `
@@ -295,44 +330,6 @@ func (q *Queries) GetComment(ctx context.Context, arg GetCommentParams) (GetComm
 	return i, err
 }
 
-const getTask = `-- name: GetTask :one
-SELECT version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside FROM tasks
-WHERE org_grn = $1 AND id = $2
-`
-
-type GetTaskParams struct {
-	OrgGrn string
-	ID     pgtype.UUID
-}
-
-type GetTaskRow struct {
-	Version    int64
-	MadeAt     pgtype.Timestamptz
-	MovedAt    pgtype.Timestamptz
-	DoneAt     pgtype.Timestamptz
-	Head       []byte
-	Text       []byte
-	KeyVersion int32
-	Outside    bool
-}
-
-// One task of a list, which is read at one instant and holds no lock.
-func (q *Queries) GetTask(ctx context.Context, arg GetTaskParams) (GetTaskRow, error) {
-	row := q.db.QueryRow(ctx, getTask, arg.OrgGrn, arg.ID)
-	var i GetTaskRow
-	err := row.Scan(
-		&i.Version,
-		&i.MadeAt,
-		&i.MovedAt,
-		&i.DoneAt,
-		&i.Head,
-		&i.Text,
-		&i.KeyVersion,
-		&i.Outside,
-	)
-	return i, err
-}
-
 const hasMove = `-- name: HasMove :one
 SELECT EXISTS (SELECT 1 FROM task_moves WHERE org_grn = $1 AND task_id = $2 AND id = $3)
 `
@@ -348,6 +345,57 @@ func (q *Queries) HasMove(ctx context.Context, arg HasMoveParams) (bool, error) 
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const headsOfBots = `-- name: HeadsOfBots :many
+SELECT t.id, t.moved_at, t.done_at, t.head, t.key_version FROM tasks t
+WHERE t.org_grn = $1
+    AND CASE WHEN $2::timestamptz IS NULL THEN t.done_at IS NULL
+        ELSE t.done_at >= $2::timestamptz END
+    AND t.id IN (SELECT p.task_id FROM task_people p
+        WHERE p.org_grn = $1 AND p.who_grn = ANY($3::text[]) AND p.party)
+`
+
+type HeadsOfBotsParams struct {
+	OrgGrn    string
+	DoneSince pgtype.Timestamptz
+	Bots      []string
+}
+
+type HeadsOfBotsRow struct {
+	ID         pgtype.UUID
+	MovedAt    pgtype.Timestamptz
+	DoneAt     pgtype.Timestamptz
+	Head       []byte
+	KeyVersion int32
+}
+
+// The open tasks a bot of bots is a party of, or those done since a time.
+// Whether it is the assignee is in the head.
+func (q *Queries) HeadsOfBots(ctx context.Context, arg HeadsOfBotsParams) ([]HeadsOfBotsRow, error) {
+	rows, err := q.db.Query(ctx, headsOfBots, arg.OrgGrn, arg.DoneSince, arg.Bots)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []HeadsOfBotsRow
+	for rows.Next() {
+		var i HeadsOfBotsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.MovedAt,
+			&i.DoneAt,
+			&i.Head,
+			&i.KeyVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const holdTaskOrg = `-- name: HoldTaskOrg :exec
@@ -535,6 +583,95 @@ func (q *Queries) InsertTask(ctx context.Context, arg InsertTaskParams) error {
 		arg.KeyVersion,
 	)
 	return err
+}
+
+const lastMovesOf = `-- name: LastMovesOf :many
+SELECT DISTINCT ON (m.task_id) m.task_id, m.id, m.by_grn, m.at, m.said, m.key_version FROM task_moves m
+WHERE m.org_grn = $1 AND m.task_id = ANY($2::uuid[])
+ORDER BY m.task_id, m.seq DESC
+`
+
+type LastMovesOfParams struct {
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+type LastMovesOfRow struct {
+	TaskID     pgtype.UUID
+	ID         pgtype.UUID
+	ByGrn      pgtype.Text
+	At         pgtype.Timestamptz
+	Said       []byte
+	KeyVersion int32
+}
+
+func (q *Queries) LastMovesOf(ctx context.Context, arg LastMovesOfParams) ([]LastMovesOfRow, error) {
+	rows, err := q.db.Query(ctx, lastMovesOf, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LastMovesOfRow
+	for rows.Next() {
+		var i LastMovesOfRow
+		if err := rows.Scan(
+			&i.TaskID,
+			&i.ID,
+			&i.ByGrn,
+			&i.At,
+			&i.Said,
+			&i.KeyVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const linksOf = `-- name: LinksOf :many
+SELECT task_id, service, target, locator FROM task_links
+WHERE org_grn = $1 AND task_id = ANY($2::uuid[]) ORDER BY task_id, seq
+`
+
+type LinksOfParams struct {
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+type LinksOfRow struct {
+	TaskID  pgtype.UUID
+	Service string
+	Target  string
+	Locator string
+}
+
+func (q *Queries) LinksOf(ctx context.Context, arg LinksOfParams) ([]LinksOfRow, error) {
+	rows, err := q.db.Query(ctx, linksOf, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LinksOfRow
+	for rows.Next() {
+		var i LinksOfRow
+		if err := rows.Scan(
+			&i.TaskID,
+			&i.Service,
+			&i.Target,
+			&i.Locator,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listComments = `-- name: ListComments :many
@@ -1118,6 +1255,118 @@ func (q *Queries) Party(ctx context.Context, arg PartyParams) (PartyRow, error) 
 	return i, err
 }
 
+const peopleOf = `-- name: PeopleOf :many
+SELECT p.task_id, p.who_grn, p.reader, coalesce(b.owner_grn, '')::text AS owner_grn
+FROM task_people p
+LEFT JOIN registered_bots b ON b.grn = p.who_grn AND b.org_grn = p.org_grn AND b.state = 'active'
+WHERE p.org_grn = $1 AND p.task_id = ANY($2::uuid[])
+ORDER BY p.task_id, p.who_grn
+`
+
+type PeopleOfParams struct {
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+type PeopleOfRow struct {
+	TaskID   pgtype.UUID
+	WhoGrn   string
+	Reader   bool
+	OwnerGrn string
+}
+
+// TaskPeople of each.
+func (q *Queries) PeopleOf(ctx context.Context, arg PeopleOfParams) ([]PeopleOfRow, error) {
+	rows, err := q.db.Query(ctx, peopleOf, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PeopleOfRow
+	for rows.Next() {
+		var i PeopleOfRow
+		if err := rows.Scan(
+			&i.TaskID,
+			&i.WhoGrn,
+			&i.Reader,
+			&i.OwnerGrn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const questionsOf = `-- name: QuestionsOf :many
+SELECT q.task_id, q.id, q.by_grn, q.at, q.withdrawn_at, q.said, q.key_version,
+    a.by_grn AS answer_by, a.at AS answer_at, a.said AS answer_said, a.key_version AS answer_key_version,
+    coalesce(q.outside, true)::boolean AS outside, coalesce(a.outside, true)::boolean AS answer_outside
+FROM task_questions q
+LEFT JOIN task_answers a ON a.org_grn = q.org_grn AND a.task_id = q.task_id AND a.question_id = q.id
+WHERE q.org_grn = $1 AND q.task_id = ANY($2::uuid[])
+ORDER BY q.task_id, q.seq
+`
+
+type QuestionsOfParams struct {
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+type QuestionsOfRow struct {
+	TaskID           pgtype.UUID
+	ID               pgtype.UUID
+	ByGrn            string
+	At               pgtype.Timestamptz
+	WithdrawnAt      pgtype.Timestamptz
+	Said             []byte
+	KeyVersion       int32
+	AnswerBy         pgtype.Text
+	AnswerAt         pgtype.Timestamptz
+	AnswerSaid       []byte
+	AnswerKeyVersion pgtype.Int4
+	Outside          bool
+	AnswerOutside    bool
+}
+
+// ListQuestions of each.
+func (q *Queries) QuestionsOf(ctx context.Context, arg QuestionsOfParams) ([]QuestionsOfRow, error) {
+	rows, err := q.db.Query(ctx, questionsOf, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []QuestionsOfRow
+	for rows.Next() {
+		var i QuestionsOfRow
+		if err := rows.Scan(
+			&i.TaskID,
+			&i.ID,
+			&i.ByGrn,
+			&i.At,
+			&i.WithdrawnAt,
+			&i.Said,
+			&i.KeyVersion,
+			&i.AnswerBy,
+			&i.AnswerAt,
+			&i.AnswerSaid,
+			&i.AnswerKeyVersion,
+			&i.Outside,
+			&i.AnswerOutside,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const seatParty = `-- name: SeatParty :one
 SELECT coalesce(b.grn, '')::text AS bot_grn, coalesce(b.owner_grn, '')::text AS owner_grn
 FROM bot_seats s LEFT JOIN registered_bots b ON b.grn = s.bot_grn
@@ -1264,6 +1513,60 @@ func (q *Queries) TasksMoved(ctx context.Context, orgGrn string) (any, error) {
 	var column_1 any
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const tasksOf = `-- name: TasksOf :many
+SELECT id, version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside FROM tasks
+WHERE org_grn = $1 AND id = ANY($2::uuid[])
+`
+
+type TasksOfParams struct {
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+type TasksOfRow struct {
+	ID         pgtype.UUID
+	Version    int64
+	MadeAt     pgtype.Timestamptz
+	MovedAt    pgtype.Timestamptz
+	DoneAt     pgtype.Timestamptz
+	Head       []byte
+	Text       []byte
+	KeyVersion int32
+	Outside    bool
+}
+
+// The tasks given, read at one instant and holding no lock, as every
+// statement here that takes many.
+func (q *Queries) TasksOf(ctx context.Context, arg TasksOfParams) ([]TasksOfRow, error) {
+	rows, err := q.db.Query(ctx, tasksOf, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TasksOfRow
+	for rows.Next() {
+		var i TasksOfRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Version,
+			&i.MadeAt,
+			&i.MovedAt,
+			&i.DoneAt,
+			&i.Head,
+			&i.Text,
+			&i.KeyVersion,
+			&i.Outside,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateComment = `-- name: UpdateComment :exec

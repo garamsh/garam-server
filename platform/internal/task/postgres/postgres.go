@@ -155,29 +155,37 @@ func (t onTask) people(ctx context.Context, s *task.State) error {
 	if err != nil {
 		return pgxerr.Classify(err, "read who is in a task", nil, nil)
 	}
+	for _, r := range rows {
+		if err := addPerson(s, r); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// addPerson adds who r says is in the task to s.
+func addPerson(s *task.State, r db.TaskPeopleRow) error {
 	add := func(list []string, who string) []string {
 		if slices.Contains(list, who) {
 			return list
 		}
 		return append(list, who)
 	}
-	for _, r := range rows {
-		s.People = add(s.People, r.WhoGrn)
-		if r.Reader {
-			s.Readers = append(s.Readers, r.WhoGrn)
-		}
-		if r.OwnerGrn != "" {
-			s.People = add(s.People, r.OwnerGrn)
-			s.Persons = add(add(s.Persons, r.OwnerGrn), r.WhoGrn)
-			continue
-		}
-		who, err := grn.Parse(r.WhoGrn)
-		if err != nil {
-			return errorx.Wrap(err, "stored task person", errorx.KindInternal)
-		}
-		if who.ServiceType != "bot" && !contact.IsSeat(who) {
-			s.Persons = add(s.Persons, r.WhoGrn)
-		}
+	s.People = add(s.People, r.WhoGrn)
+	if r.Reader {
+		s.Readers = append(s.Readers, r.WhoGrn)
+	}
+	if r.OwnerGrn != "" {
+		s.People = add(s.People, r.OwnerGrn)
+		s.Persons = add(add(s.Persons, r.OwnerGrn), r.WhoGrn)
+		return nil
+	}
+	who, err := grn.Parse(r.WhoGrn)
+	if err != nil {
+		return errorx.Wrap(err, "stored task person", errorx.KindInternal)
+	}
+	if who.ServiceType != "bot" && !contact.IsSeat(who) {
+		s.Persons = add(s.Persons, r.WhoGrn)
 	}
 	return nil
 }
@@ -191,16 +199,24 @@ func (t onTask) moves(ctx context.Context, after pgtype.UUID, most int32) ([]tas
 	}
 	out := make([]task.Moved, 0, len(rows))
 	for _, r := range rows {
-		var said moveSaid
-		if err := t.key.open(ctx, task.ColumnMove, r.ID.Bytes, r.KeyVersion, r.Said, &said); err != nil {
+		m, err := t.moved(ctx, r)
+		if err != nil {
 			return nil, err
 		}
-		out = append(out, task.Moved{
-			ID: uuid.UUID(r.ID.Bytes).String(), Kind: task.MoveKind(said.Move), By: r.ByGrn.String, At: r.At.Time,
-			Status: said.Status, To: said.To, Note: said.Note, Question: said.Question,
-		})
+		out = append(out, m)
 	}
 	return out, nil
+}
+
+func (t onTask) moved(ctx context.Context, r db.ListMovesRow) (task.Moved, error) {
+	var said moveSaid
+	if err := t.key.open(ctx, task.ColumnMove, r.ID.Bytes, r.KeyVersion, r.Said, &said); err != nil {
+		return task.Moved{}, err
+	}
+	return task.Moved{
+		ID: uuid.UUID(r.ID.Bytes).String(), Kind: task.MoveKind(said.Move), By: r.ByGrn.String, At: r.At.Time,
+		Status: said.Status, To: said.To, Note: said.Note, Question: said.Question,
+	}, nil
 }
 
 // questions answers every question of the task, the first first.
@@ -211,27 +227,36 @@ func (t onTask) questions(ctx context.Context) ([]task.Asked, error) {
 	}
 	out := make([]task.Asked, 0, len(rows))
 	for _, r := range rows {
-		var said questionSaid
-		if err := t.key.open(ctx, task.ColumnQuestion, r.ID.Bytes, r.KeyVersion, r.Said, &said); err != nil {
+		a, err := t.asked(ctx, r)
+		if err != nil {
 			return nil, err
-		}
-		a := task.Asked{ID: uuid.UUID(r.ID.Bytes).String(), By: r.ByGrn, At: r.At.Time, Question: rules.Question{Text: said.Text}, Outside: r.Outside}
-		for _, b := range said.Buttons {
-			a.Question.Buttons = append(a.Question.Buttons, rules.Button(b))
-		}
-		if r.WithdrawnAt.Valid {
-			a.WithdrawnAt = &r.WithdrawnAt.Time
-		}
-		if r.AnswerBy.Valid {
-			var answer answerSaid
-			if err := t.key.open(ctx, task.ColumnAnswer, r.ID.Bytes, r.AnswerKeyVersion.Int32, r.AnswerSaid, &answer); err != nil {
-				return nil, err
-			}
-			a.Answer = &task.Answered{Button: answer.Button, Words: answer.Words, By: r.AnswerBy.String, At: r.AnswerAt.Time, Outside: r.AnswerOutside}
 		}
 		out = append(out, a)
 	}
 	return out, nil
+}
+
+func (t onTask) asked(ctx context.Context, r db.ListQuestionsRow) (task.Asked, error) {
+	var said questionSaid
+	if err := t.key.open(ctx, task.ColumnQuestion, r.ID.Bytes, r.KeyVersion, r.Said, &said); err != nil {
+		return task.Asked{}, err
+	}
+	a := task.Asked{ID: uuid.UUID(r.ID.Bytes).String(), By: r.ByGrn, At: r.At.Time, Question: rules.Question{Text: said.Text}, Outside: r.Outside}
+	for _, b := range said.Buttons {
+		a.Question.Buttons = append(a.Question.Buttons, rules.Button(b))
+	}
+	if r.WithdrawnAt.Valid {
+		a.WithdrawnAt = &r.WithdrawnAt.Time
+	}
+	if !r.AnswerBy.Valid {
+		return a, nil
+	}
+	var answer answerSaid
+	if err := t.key.open(ctx, task.ColumnAnswer, r.ID.Bytes, r.AnswerKeyVersion.Int32, r.AnswerSaid, &answer); err != nil {
+		return task.Asked{}, err
+	}
+	a.Answer = &task.Answered{Button: answer.Button, Words: answer.Words, By: r.AnswerBy.String, At: r.AnswerAt.Time, Outside: r.AnswerOutside}
+	return a, nil
 }
 
 // headKept is the head the task is kept with, field by field.
