@@ -191,9 +191,13 @@ func (s *Server) RestartMyErrand(w http.ResponseWriter, r *http.Request, id apig
 		writeError(w, err)
 		return
 	}
-	e, err := s.cowork.Errand(r.Context(), u.GRN.String(), id.String())
+	e, ofTask, err := s.findErrand(r.Context(), u.GRN.String(), id.String())
 	if err != nil {
 		writeError(w, err)
+		return
+	}
+	if ofTask != nil {
+		s.restartTaskErrand(w, r, *ofTask, body.Run)
 		return
 	}
 	c, err := s.errandOwner(r, e.Org.Identifier, e.Page)
@@ -205,7 +209,7 @@ func (s *Server) RestartMyErrand(w http.ResponseWriter, r *http.Request, id apig
 		writeError(w, err)
 		return
 	}
-	if err := s.cowork.RestartErrand(r.Context(), u.GRN.String(), e, body.Run); err != nil {
+	if err := s.cowork.RestartErrand(r.Context(), u.GRN.String(), *e, body.Run); err != nil {
 		writeError(w, err)
 		return
 	}

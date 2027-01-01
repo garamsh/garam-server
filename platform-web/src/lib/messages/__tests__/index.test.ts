@@ -82,6 +82,8 @@ describe("the message catalogue", () => {
       "console.account.other",
       "console.inApp.title",
       "console.inApp.download",
+      "slackLink.back",
+      "slackLink.startInApp",
     ]);
     const named = (catalogue: Record<string, string>, word: RegExp) =>
       Object.entries(catalogue)

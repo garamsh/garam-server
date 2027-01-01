@@ -90,7 +90,7 @@ func (s *botCowork) ReadOnErrand(ctx context.Context, w document.ErrandWord, ids
 	return out, err
 }
 
-func (s *botCowork) ErrandRead(context.Context, string, string) ([]string, error) {
+func (s *botCowork) ErrandRead(context.Context, grn.GRN, string, string) ([]string, error) {
 	return s.run.kept, nil
 }
 

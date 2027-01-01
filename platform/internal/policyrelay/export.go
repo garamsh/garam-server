@@ -44,6 +44,9 @@ type ExportedVersion struct {
 	// Policy has its UpdatedAt, and no Body.
 	Policy  Policy
 	Version Version
+	// DividedActions says the version was stored since the actions were
+	// divided (ADR-0473 decision 18).
+	DividedActions bool
 }
 
 func (v ExportedVersion) key() string {
@@ -110,6 +113,10 @@ type ruleVersion struct {
 	CreatedBy string    `json:"createdBy"`
 	Text      string    `json:"text,omitempty"`
 	RoleLink  *ruleLink `json:"roleLink,omitempty"`
+	// DividedActions says how the text is read: true, an action it names
+	// that was divided covers its parts; false, it is asked by the action
+	// its operation asked before the division.
+	DividedActions bool `json:"dividedActions"`
 }
 
 type ruleLink struct {
@@ -147,7 +154,8 @@ func (e *Export) writeRules(ctx context.Context, org grn.GRN, w orgexport.Writer
 				DefaultVersion: v.Policy.DefaultVersion, CreatedAt: v.CreatedAt, UpdatedAt: v.Policy.UpdatedAt,
 			}
 		}
-		version := ruleVersion{Version: v.Version.Number, CreatedAt: v.Version.CreatedAt, CreatedBy: v.Version.CreatedBy, Text: v.Version.Body.Text}
+		version := ruleVersion{Version: v.Version.Number, CreatedAt: v.Version.CreatedAt, CreatedBy: v.Version.CreatedBy, Text: v.Version.Body.Text,
+			DividedActions: v.DividedActions}
 		if link := v.Version.Body.Link; link != nil {
 			version.RoleLink = &ruleLink{Role: link.Role, Scope: link.Scope, Principal: link.Principal.String(), Resource: link.Resource.String()}
 		}

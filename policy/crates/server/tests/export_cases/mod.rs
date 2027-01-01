@@ -80,6 +80,7 @@ fn named(versions: &[pb::ExportedVersion]) -> Vec<(&str, i32)> {
 #[ignore = "needs Postgres: make -C policy stack-up suites"]
 async fn an_export_has_every_version_of_every_policy_whatever_the_owner_may_read(pool: PgPool) {
     seed(&pool).await;
+    let stored = pool.clone();
     let mut service = platform(pool).await;
     let owner = Some(OWEN);
     service
@@ -150,6 +151,26 @@ async fn an_export_has_every_version_of_every_policy_whatever_the_owner_may_read
     // A page may end within a policy, and the next goes on there.
     assert_eq!(service.export_policies(ACME, 1).await.unwrap(), whole);
     assert_eq!(service.export_policies(ACME, 3).await.unwrap(), whole);
+
+    // Each version says how its text is read: one stored before the
+    // actions were divided, and every other stored since.
+    // A stored version never changes, so the test lifts that to make one
+    // as an earlier release left it.
+    for statement in [
+        "ALTER TABLE policy_versions DISABLE TRIGGER USER",
+        "UPDATE policy_versions SET divided = false
+         WHERE version = 1 AND policy_grn LIKE '%/guard'",
+    ] {
+        sqlx::query(statement).execute(&stored).await.unwrap();
+    }
+    let read: Vec<_> = service
+        .export_policies(ACME, 100)
+        .await
+        .unwrap()
+        .iter()
+        .map(|held| held.divided_actions)
+        .collect();
+    assert_eq!(read, [true, true, false, true, true, true, true]);
 }
 
 #[sqlx::test(migrator = "MIGRATIONS")]

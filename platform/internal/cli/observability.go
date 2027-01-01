@@ -254,14 +254,18 @@ func scrubSpanPath(r *http.Request) {
 	trace.SpanFromContext(r.Context()).SetAttributes(semconv.URLPath(route))
 }
 
-// nameWebhookPaths replaces the span's url.path before a route is
+// keepOffSpans replaces the span's url.path before a route is
 // chosen where the path may hold a webhook's identifier, which no trace
 // keeps (garam ADR-0428). [scrubSpanPath] runs in the route's own
 // handler alone, which a request by another method, or to a path beside
 // the route, never reaches; one that does reach a route is named by it
-// afterwards.
-func nameWebhookPaths(next http.Handler) http.Handler {
+// afterwards. Of a callback, where a provider sends a browser back to, it
+// empties url.query: that holds the code and the state of a sign-in.
+func keepOffSpans(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(strings.ToLower(r.URL.Path), "/callback") {
+			trace.SpanFromContext(r.Context()).SetAttributes(semconv.URLQuery(""))
+		}
 		if strings.Contains(strings.ToLower(r.URL.Path), "webhooks/") {
 			trace.SpanFromContext(r.Context()).SetAttributes(semconv.URLPath("/v1/webhooks/{webhook}"))
 		}

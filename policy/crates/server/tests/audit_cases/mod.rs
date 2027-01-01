@@ -61,6 +61,7 @@ impl Platform {
                 id: id.into(),
                 iss: String::new(),
             }),
+            asked_before: String::new(),
         });
         self.grpc
             .evaluate(request)
@@ -463,7 +464,7 @@ async fn a_write_refused_for_a_role_the_writer_lacks_is_recorded_as_a_denial(poo
     let records = service.audit(Some(OWEN), ACME).await.unwrap();
     let [denial] = of_kind(records.clone(), pb::AuditRecordKind::Denial)
         .iter()
-        .filter(|r| r.action == "iam:policy.attach")
+        .filter(|r| r.action == "iam:policy.link")
         .cloned()
         .collect::<Vec<_>>()
         .try_into()

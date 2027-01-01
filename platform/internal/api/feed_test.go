@@ -264,7 +264,8 @@ func TestScopedRoles_AnswerUnavailableWhileTheScopedLinkIsNotApplied(t *testing.
 		permission{ownerGRN, org.ActionGroupCreate}, permission{ownerGRN, org.ActionGroupUpdate},
 		permission{ownerGRN, org.ActionGroupDelete}, permission{ownerGRN, org.ActionProjectCreate},
 		permission{ownerGRN, org.ActionProjectUpdate}, permission{ownerGRN, org.ActionProjectDelete},
-		permission{ownerGRN, org.ActionGroupRead}, permission{ownerGRN, org.ActionProjectRead})
+		permission{ownerGRN, org.ActionGroupRead}, permission{ownerGRN, org.ActionProjectRead},
+		permission{ownerGRN, org.ActionGroupGrant}, permission{ownerGRN, org.ActionProjectGrant})
 	gate := &recordingGate{}
 	f.server.WithFeed(gate)
 	acme := orgGRNOf(slug)

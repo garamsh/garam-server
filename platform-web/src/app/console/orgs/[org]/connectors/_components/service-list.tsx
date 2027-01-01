@@ -74,9 +74,12 @@ export function ServiceList({
   unfolded: string | undefined;
 }) {
   const t = useTranslator();
+  // A service that asks to be named where its content is shown is not
+  // offered: the console draws no such line.
   const unconnected = connections
     ? providers.filter(
         (provider) =>
+          !provider.attribution &&
           !connections.some((each) => each.provider === provider.id),
       )
     : [];

@@ -335,6 +335,7 @@ fn policy_status(error: &ServiceError, inner: &grant::Error) -> Status {
         | G::ForeignEntity(_)
         | G::ForeignPolicy(_)
         | G::KindChange(_)
+        | G::DividedName { .. }
         | G::Refused(_) => {
             tracing::info!(error = ?error, "refused a policy");
             Status::invalid_argument(error.to_string())

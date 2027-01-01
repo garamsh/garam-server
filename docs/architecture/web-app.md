@@ -601,6 +601,21 @@ under the section's icon drawn large and soft, with no box around it
 can carry is `platform-web/src/app/console/_components/empty-state.tsx`,
 which is authoritative for it.
 
+A connection to an outside service is given to a bot on that bot's
+page, a cluster bot's under its settings and an active registered bot's
+below its place
+([ADR-0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md),
+garam ADR-0483;
+`platform-web/src/app/console/_components/bot-connectors/`). The list
+says each connection's value, allow or ask, why it cannot be used, and
+who the bot's questions go to, and draws no control the server would
+refuse the caller. A value it does not know is drawn as ask, and a
+service that asks to be named where its content is shown is not offered.
+A server that answers 404 draws no such section. Connecting a service
+opens its site in a new tab: the Connectors screen that tab comes back
+to tells the screen that waits, over a broadcast channel of the
+console's origin, how it ended.
+
 `/console/orgs/{org}/members`, the one list People and Bots were
 until ADR-0116, and a person's page under it redirect to People, and
 `…/operators`, everything under it, and `…/hosts` redirect to
@@ -672,6 +687,14 @@ name it as `shown`, where that page stops at saying whose the browser
 is; `account` rides along for the way back to `/console/account`. What
 the screen could not read it says where it would stand. `/console/in-app` says a removed screen's work is done in
 the app and links the download; no address leads to it yet.
+
+`/console/slack-link` is where a member links their own Slack account
+([ADR-0478](./adr/0478-garams-slack-app-commits-a-signed-event-before-it-answers-links-a-member-by-slacks-own-sign-in-posts-through-the-one-function-of-calls-and-deletes-what-it-read.md)
+decision 5). The app opens it with `?org=` and `?account=`, which is
+compared as the account screen does it, and the button opens Slack's own
+sign-in. garam sends the browser back with `?result=`, which words why an
+account was not linked; whether one is linked is read from garam and
+never from the address.
 
 Both screens end with deleting the account (garam ADR-0420): its
 button signs the person in again, `/auth/sign-in?again=1`, which asks

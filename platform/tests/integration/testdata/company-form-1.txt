@@ -108,6 +108,10 @@ organization/connections.json [].given[].value
 organization/connections.json [].name
 organization/connections.json [].provider
 organization/connections.json [].scopes
+organization/connections.json [].slackWorkspace
+organization/connections.json [].slackWorkspace.botUser
+organization/connections.json [].slackWorkspace.id
+organization/connections.json [].slackWorkspace.installedAt
 organization/connections.json [].status
 organization/connections.json [].updatedAt
 organization/document-shares.json
@@ -184,6 +188,7 @@ organization/rules.json [].updatedAt
 organization/rules.json [].versions
 organization/rules.json [].versions[].createdAt
 organization/rules.json [].versions[].createdBy
+organization/rules.json [].versions[].dividedActions
 organization/rules.json [].versions[].roleLink
 organization/rules.json [].versions[].roleLink.principal
 organization/rules.json [].versions[].roleLink.resource
