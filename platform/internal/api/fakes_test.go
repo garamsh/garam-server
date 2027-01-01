@@ -1983,6 +1983,12 @@ func (s *fakeInstanceCredentials) tokenHash(g string) string {
 	return s.tokens[g]
 }
 
+func (s *fakeInstanceCredentials) RegistrationTokenLive(_ context.Context, g grn.GRN, hash string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.tokens[g.String()] == hash, nil
+}
+
 func (s *fakeInstanceCredentials) ListKeys(ctx context.Context, g grn.GRN) ([]app.Key, error) {
 	if _, err := s.records.GetInstance(ctx, g); err != nil {
 		return nil, err

@@ -19,6 +19,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/livechannel"
 	"github.com/garamsh/garam-server/platform/internal/mail"
 	"github.com/garamsh/garam-server/platform/internal/operator"
+	"github.com/garamsh/garam-server/platform/internal/orgexport"
 	"github.com/garamsh/garam-server/platform/internal/photo"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/product"
@@ -178,6 +179,10 @@ func problemOf(w http.ResponseWriter, err error) apigen.Error {
 	var retry *document.RetryError
 	if errors.As(err, &retry) {
 		w.Header().Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(retry.After.Seconds())))))
+	}
+	var begun *orgexport.LimitError
+	if errors.As(err, &begun) {
+		w.Header().Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(begun.After.Seconds())))))
 	}
 	// What a client reads is never the chain's own text unless this
 	// project wrote every part of it (wire.MessageOf): a driver error

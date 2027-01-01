@@ -44,13 +44,16 @@ export async function holdSession(
 /**
  * Expects the site's sign-in, continuing to the console's authorization
  * request, which carries `path` as where the visitor was going (garam
- * ADR-0340): the issuer found no one signed in on the site.
+ * ADR-0340): the issuer found no one signed in on the site, or was asked
+ * for a new sign-in.
  */
 export async function expectSignInContinuing(
   page: Page,
   path: string,
 ): Promise<void> {
-  await expect(page).toHaveURL(new RegExp(`^${SITE_URL}/login\\?continue=`));
+  await expect(page).toHaveURL(
+    new RegExp(`^${SITE_URL}/login\\?(again=1&)?continue=`),
+  );
   const continueTo = new URL(page.url()).searchParams.get("continue") ?? "";
   expect(continueTo).toMatch(/^\/api\/oauth\/authorize\?/);
   const query = new URLSearchParams(continueTo.slice(continueTo.indexOf("?")));

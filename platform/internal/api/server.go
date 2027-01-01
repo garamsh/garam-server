@@ -23,12 +23,14 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/identity"
+	"github.com/garamsh/garam-server/platform/internal/keptsecret"
 	"github.com/garamsh/garam-server/platform/internal/lapsing"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
+	"github.com/garamsh/garam-server/platform/internal/orgexport"
 	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	"github.com/garamsh/garam-server/platform/internal/photo"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
@@ -104,6 +106,8 @@ type Server struct {
 	// where garam does not sign in with Apple.
 	appleNotices *authn.AppleNotices
 	accounts     account.Store
+	// orgExports is nil where the server keeps no files.
+	orgExports orgexport.Service
 	// photos is nil where the server keeps none.
 	photos photo.Service
 	// photoUploads takes new photos; false refuses one.
@@ -265,6 +269,8 @@ type Server struct {
 	// accessLog is what an organization's access log is read from; nil
 	// answers its route unavailable.
 	accessLog *AccessLog
+	// keptSecrets holds what waits for a person to take.
+	keptSecrets keptsecret.Store
 	// apps keeps the app system's records (ADR-0192); nil answers its
 	// routes unavailable.
 	apps *appStores

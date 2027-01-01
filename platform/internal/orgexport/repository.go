@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -11,20 +12,34 @@ import (
 // files are in.
 type Repository interface {
 	// Prepare makes a row for a new export that by asks for, an owner
-	// who is not suspended or ErrNotOwner. weight is the bytes the
-	// organization keeps. It answers ErrPreparing where there is one.
-	Prepare(ctx context.Context, org, by grn.GRN, weight int64) (Export, error)
-	// List answers the exports of org, the latest first, at most most.
-	List(ctx context.Context, org grn.GRN, most int) ([]Export, error)
+	// who is not suspended or ErrNotOwner, and tells everybody who runs
+	// org in its transaction. weight is the bytes the organization
+	// keeps, and room those that all exports may hold together. It
+	// answers ErrPreparing where there is one, a [LimitError] past
+	// MaxBegun, and ErrBusy where there is no room.
+	Prepare(ctx context.Context, org, by grn.GRN, weight, room int64) (Export, error)
+	// List answers the exports of org, the latest first, and Get one of
+	// them or ErrNotFound.
+	List(ctx context.Context, org grn.GRN, f listfilter.Filter) ([]Export, error)
+	Get(ctx context.Context, org grn.GRN, id string) (Export, error)
 	// Passed answers what the file id has not, by kind and ID.
-	Passed(ctx context.Context, org grn.GRN, id string) ([]Item, error)
+	Passed(ctx context.Context, org grn.GRN, id string, f listfilter.Filter) ([]Item, error)
 	// Cancel ends an export that is being prepared, and Delete one that
-	// is ready. Each is ErrNotFound for any other.
+	// is ready. Each does nothing where it was done before, and is
+	// ErrState in any other state.
 	Cancel(ctx context.Context, org grn.GRN, id string) error
 	Delete(ctx context.Context, org grn.GRN, id string) error
-	// File answers how to read the file id, or ErrNotFound where it is
-	// not ready.
+	// File answers how to read the file id, or ErrState where it is not
+	// ready.
 	File(ctx context.Context, org grn.GRN, id string) (File, error)
+	// Downloaded writes that by begins to download the file id, and
+	// tells everybody who runs org, in one transaction. It is ErrState
+	// where the file is not ready or is not by's, and ErrNotOwner where
+	// by is no active owner.
+	Downloaded(ctx context.Context, org, by grn.GRN, id string) error
+	// Readable is ErrEnded where f is no longer ready or who asked for it
+	// is no active owner.
+	Readable(ctx context.Context, org grn.GRN, f File) error
 
 	// Take holds the next export for a lease under a new key, with what
 	// a try before left deleted, or answers false where none waits. One

@@ -4,6 +4,7 @@ export const componentsKo = {
   "shared.size.bytes": "{n} 바이트",
   "shared.size.kib": "{n} KiB",
   "shared.size.mib": "{n} MiB",
+  "shared.size.gib": "{n} GiB",
   "shared.upload.tooLarge": "파일은 최대 8 MiB까지 보낼 수 있습니다.",
   "shared.upload.nameless": "보낼 파일을 고르세요.",
   "shared.upload.failed": "파일을 보내지 못했습니다. 다시 시도하세요.",
