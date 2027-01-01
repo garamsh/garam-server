@@ -73,7 +73,7 @@ var sealedTables = []string{
 	"org_messages", "org_chat_settings", "messages", "registered_bot_mail", "bot_seat_mail",
 	"team_mail", "org_mail",
 	"tasks", "task_moves", "task_questions", "task_answers", "task_comments",
-	"registered_bots", "bot_seat_terms", "bot_declarations", "bot_declaration_changes", "store_order_messages",
+	"registered_bots", "bot_seat_terms", "bot_declarations", "bot_declaration_changes", "store_orders", "store_order_messages", "product_items",
 }
 
 // plainTables are those of sealedTables whose rows an unsealing writes
@@ -132,7 +132,7 @@ func (w *sealedWorld) saysWords() {
 	require.NoError(w.t, err)
 	_, err = shop.Publish(ctx, w.org, p.ID, true)
 	require.NoError(w.t, err)
-	order, err := shop.Place(ctx, p.ID, w.sender.String(), product.OrderDraft{Title: "A mug", Request: "Blue", For: product.ForMe}, w.sender.String())
+	order, err := shop.Place(ctx, p.ID, w.sender.String(), product.OrderDraft{Title: "A mug", Request: w.word + " asks", For: product.ForMe}, w.sender.String())
 	require.NoError(w.t, err)
 	w.order = order.ID
 	_, err = shop.Say(ctx, order.ID, product.Message{Author: maker, Side: product.Maker, Kind: product.KindMessage, Body: w.word + " blue"})
@@ -418,6 +418,8 @@ func (w sealedWorld) everything(store *documentpg.Store) string {
 	}
 	shelf, err := contactpg.New(w.pool, store).Entries(ctx, w.org, contact.Selection{Every: true})
 	keep("contacts", shelf, err)
+	placed, err := productpg.New(w.pool, store).Order(ctx, w.order)
+	keep("an order", placed, err)
 	ordered, err := productpg.New(w.pool, store).Messages(ctx, w.order)
 	keep("an order's messages", ordered, err)
 	raw, err := json.Marshal(out)

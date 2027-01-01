@@ -125,7 +125,7 @@ func TestOperatorLockOrder_AKeyWithdrawalAndAnExchangeSweepingItsTokensBothCompl
 	ctx := context.Background()
 	pool(t) // migrates and truncates the database; the store runs on p
 	p := indexScanPool(t)
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+	require.NoError(t, orgpg.New(p).WithKeys(keySpace(t, p)).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	store := operatorpg.New(p)
 	svc := keyService(store)
 	subject := register(t, store, "controller")
@@ -219,7 +219,7 @@ func TestOperatorLockOrder_AnAudiencesDeletionAndAnExchangeSweepingTokensNamingI
 	ctx := context.Background()
 	pool(t) // migrates and truncates the database; the store runs on p
 	p := indexScanPool(t)
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+	require.NoError(t, orgpg.New(p).WithKeys(keySpace(t, p)).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	store := operatorpg.New(p)
 	svc := keyService(store)
 	subject := register(t, store, "controller")
@@ -271,7 +271,7 @@ func TestOperatorLockOrder_TheDeletionsOfAClientAndOfItsAudienceBothComplete(t *
 	ctx := context.Background()
 	pool(t) // migrates and truncates the database; the store runs on p
 	p := indexScanPool(t)
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+	require.NoError(t, orgpg.New(p).WithKeys(keySpace(t, p)).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	store := operatorpg.New(p)
 	subject := register(t, store, "controller")
 	audience := register(t, store, "hosted")
@@ -320,7 +320,7 @@ func TestOperatorLockOrder_TwoExchangesOfOneOperatorTrimmingAndSweepingTheSameTo
 	ctx := context.Background()
 	pool(t) // migrates and truncates the database; the store runs on p
 	p := indexScanPool(t)
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+	require.NoError(t, orgpg.New(p).WithKeys(keySpace(t, p)).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	store := operatorpg.New(p)
 	svc := keyService(store)
 	subject := register(t, store, "controller")
@@ -442,7 +442,7 @@ func TestOperatorLockOrder_AnOrganizationDeletionAndAnExchangeNamingAnAudienceBo
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
 			p := pool(t)
-			orgs := orgpg.New(p)
+			orgs := orgpg.New(p).WithKeys(keySpace(t, p))
 			require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 			store := operatorpg.New(p)
 			svc := keyService(store)
@@ -508,7 +508,7 @@ func TestOperatorLockOrder_AnAudiencesDeletionAndAWriterOfTheClientsTokensBothCo
 			ctx := context.Background()
 			pool(t) // migrates and truncates the database; the store runs on p
 			p := indexScanPool(t)
-			require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+			require.NoError(t, orgpg.New(p).WithKeys(keySpace(t, p)).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 			store := operatorpg.New(p)
 			client := register(t, store, "controller")
 			audience := register(t, store, "hosted")
@@ -592,7 +592,7 @@ func TestOperatorLockOrder_AnAudiencesDeletionAndAnExchangeHoldingNoTokenItWaits
 			ctx := context.Background()
 			pool(t) // migrates and truncates the database; the store runs on p
 			p := indexScanPool(t)
-			require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+			require.NoError(t, orgpg.New(p).WithKeys(keySpace(t, p)).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 			store := operatorpg.New(p)
 			client := register(t, store, "controller")
 			audience := register(t, store, "hosted")

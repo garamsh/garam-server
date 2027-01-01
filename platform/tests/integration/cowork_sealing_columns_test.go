@@ -38,7 +38,7 @@ var messageTables = []string{"org_messages", "org_chat_settings", "messages", "r
 
 // wordTables are the tables of what bots are told and of an order's
 // messages (ADR-0479 decision 14).
-var wordTables = []string{"registered_bots", "bot_seat_terms", "bot_declarations", "bot_declaration_changes", "store_order_messages"}
+var wordTables = []string{"registered_bots", "bot_seat_terms", "bot_declarations", "bot_declaration_changes", "store_orders", "store_order_messages", "product_items"}
 
 // readableColumns are the columns of the sealed tables that stay
 // readable, none of them what a person wrote: who, which, of what kind,
@@ -116,7 +116,10 @@ var readableColumns = []string{
 	"bot_declarations.traceparent",
 	"bot_declaration_changes.declaration_id", "bot_declaration_changes.instance_grn", "bot_declaration_changes.op",
 	"bot_declaration_changes.traceparent",
+	// The title of an order and of an item is a name (ADR-0480).
 	"store_order_messages.author_grn", "store_order_messages.kind", "store_order_messages.side",
+	"store_orders.deleted_maker", "store_orders.for_grn", "store_orders.for_kind", "store_orders.maker_org_grn", "store_orders.placed_by_grn",
+	"store_orders.product_name", "store_orders.state", "store_orders.title", "product_items.state", "product_items.title",
 }
 
 // TestCoworkSealing_EveryColumnThatCanHoldTextIsSealedOrNamedReadable

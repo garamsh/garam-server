@@ -150,7 +150,7 @@ func (s *Store) finish(ctx context.Context, who grn.GRN) error {
 		if _, err := takeConnections(ctx, tx, who); err != nil {
 			return err
 		}
-		if err := productpg.LeaveMessages(ctx, tx, keys, who); err != nil {
+		if err := productpg.LeaveOrders(ctx, tx, keys, who); err != nil {
 			return err
 		}
 		if err := each(ctx, g, q.EndConnectionFlowsOf, q.EndHeldSignInsOf, q.EndChatSignOutsOf, q.EndPresenceOf, q.EraseSeatMail, q.EraseSkillAcceptances, q.EraseChatMarksOf, q.EraseInboxRows,

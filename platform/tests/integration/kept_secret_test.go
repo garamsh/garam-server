@@ -228,7 +228,7 @@ func TestKeptSecret_OpensAfterTheSpaceKeyIsRotated(t *testing.T) {
 func TestKeptSecret_GoesWithItsOrganization(t *testing.T) {
 	w := newKeptWorld(t)
 	w.keep(t, w.ada, "a", time.Time{})
-	require.NoError(t, deleteOrg(context.Background(), orgpg.New(w.pool), w.org))
+	require.NoError(t, deleteOrg(context.Background(), orgpg.New(w.pool).WithKeys(keySpace(t, w.pool)), w.org))
 	var rows int
 	require.NoError(t, w.pool.QueryRow(context.Background(), `SELECT count(*) FROM kept_secrets`).Scan(&rows))
 	assert.Zero(t, rows)

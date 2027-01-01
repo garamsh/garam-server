@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	accountpg "github.com/garamsh/garam-server/platform/internal/account/postgres"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/document"
@@ -77,9 +76,9 @@ func newWordWorld(t *testing.T, name string) wordWorld {
 	return w
 }
 
-func (w wordWorld) order() string {
+func (w wordWorld) order(s wordServer, request string) string {
 	w.t.Helper()
-	o, err := w.off.shop.Place(context.Background(), w.pid, w.buys, product.OrderDraft{Title: "A mug", For: product.ForMe}, w.buys)
+	o, err := s.shop.Place(context.Background(), w.pid, w.buys, product.OrderDraft{Title: "A mug", Request: request, For: product.ForMe}, w.buys)
 	require.NoError(w.t, err)
 	return o.ID
 }
@@ -87,6 +86,32 @@ func (w wordWorld) order() string {
 func (w wordWorld) says(s wordServer, order, body string) {
 	w.t.Helper()
 	_, err := s.shop.Say(context.Background(), order, product.Message{Author: w.maker, Side: product.Maker, Kind: product.KindMessage, Body: body})
+	require.NoError(w.t, err)
+}
+
+// item is the item that carries order on the maker's board.
+func (w wordWorld) item(s wordServer, order string) product.Item {
+	w.t.Helper()
+	board, err := s.shop.Board(context.Background(), w.org, w.pid)
+	require.NoError(w.t, err)
+	var carries string
+	require.NoError(w.t, w.pool.QueryRow(context.Background(), `SELECT item_id::text FROM store_orders WHERE id = $1`, order).Scan(&carries))
+	for _, i := range board.Items {
+		if i.ID == carries {
+			return i
+		}
+	}
+	w.t.Fatalf("no item carries the order %s", order)
+	return product.Item{}
+}
+
+// finishes has the maker write the order's result and deliver it.
+func (w wordWorld) finishes(s wordServer, order, result string) {
+	w.t.Helper()
+	i := w.item(s, order)
+	_, err := s.shop.ChangeItem(context.Background(), w.org, i.ID, i.Title, result)
+	require.NoError(w.t, err)
+	_, err = s.shop.Finish(context.Background(), w.org, w.maker, i.ID)
 	require.NoError(w.t, err)
 }
 
@@ -148,7 +173,7 @@ func TestWordSealing_IsOffUntilItIsSet(t *testing.T) {
 	_, err := w.off.regs.Request(ctx, w.org, w.sender, registration.Offer{Name: "Reader", Soul: secret, Isolation: registration.IsolationOnThisPC})
 	require.NoError(t, err)
 	w.declares(w.off, "off", secret)
-	w.says(w.off, w.order(), secret)
+	w.says(w.off, w.order(w.off, secret), secret)
 	for _, table := range wordTables {
 		assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM `+table+` WHERE key_version > 0`), table)
 	}
@@ -187,9 +212,11 @@ func TestWordSealing_ServersWithAndWithoutItReadEachOther(t *testing.T) {
 			assert.Equal(t, "first "+secret, offered.Soul)
 			_, err = s.then.regs.ReviseSoul(ctx, offered.GRN, "then "+secret)
 			require.NoError(t, err)
-			order := w.order()
+			order := w.order(s.first, "asks "+secret)
 			w.says(s.first, order, "first "+secret)
 			w.says(s.then, order, "then "+secret)
+
+			w.finishes(s.then, order, "result "+secret)
 
 			for _, reads := range []wordServer{w.on, w.off} {
 				got, err := reads.seats.Get(ctx, w.org, desk.GRN)
@@ -202,6 +229,11 @@ func TestWordSealing_ServersWithAndWithoutItReadEachOther(t *testing.T) {
 				require.NoError(t, err)
 				assert.Equal(t, "then "+secret, copied.Last.Instructions, "the database copied it to the seat")
 				assert.Equal(t, []string{"first " + secret, "then " + secret}, w.bodies(reads, order))
+				placed, err := reads.shop.Order(ctx, order)
+				require.NoError(t, err)
+				assert.Equal(t, "asks "+secret, placed.Request)
+				assert.Equal(t, "result "+secret, placed.Result)
+				assert.Equal(t, "result "+secret, w.item(reads, order).Content)
 			}
 		})
 	}
@@ -299,7 +331,7 @@ func TestWordSealing_WhatDoesNotOpenIsNeverNothingToBeTold(t *testing.T) {
 	require.NoError(t, err)
 	w.declares(w.on, "one", secret)
 	w.declares(w.on, "two", "other")
-	order := w.order()
+	order := w.order(w.on, secret)
 	w.says(w.on, order, secret)
 	lost := func(err error, what string) {
 		t.Helper()
@@ -339,6 +371,17 @@ func TestWordSealing_WhatDoesNotOpenIsNeverNothingToBeTold(t *testing.T) {
 
 	broken("store_order_messages", "body", "order_id = $1", order)
 	assert.Equal(t, []string{""}, w.bodies(w.on, order))
+	broken("store_orders", "request", "id = $1", order)
+	placed, err := w.on.shop.Order(ctx, order)
+	require.NoError(t, err)
+	assert.Empty(t, placed.Request)
+	carries := w.item(w.on, order)
+	_, err = w.on.shop.Finish(ctx, w.org, w.maker, carries.ID)
+	lost(err, "a request that is written again with the result")
+	broken("product_items", "content", "id = $1", carries.ID)
+	assert.Empty(t, w.item(w.on, order).Content, "the rest of the board is shown")
+	_, err = w.on.shop.Finish(ctx, w.org, w.maker, carries.ID)
+	lost(err, "an item that would be delivered")
 }
 
 // TestWordSealing_WithoutTheRootKeyOnlyWordsWait takes the root key away
@@ -378,75 +421,6 @@ func rowsSaying(t *testing.T, p *pgxpool.Pool) string {
 	return all
 }
 
-// TestWordSealing_AnOrdersMessagesStayWithItsMaker erases who placed an
-// order, whose key goes with them: the maker reads on, each message
-// under the maker's own key, goes on writing, and nothing is left once
-// the maker is deleted too. A message written in plaintext stays so.
-func TestWordSealing_AnOrdersMessagesStayWithItsMaker(t *testing.T) {
-	ctx := context.Background()
-	on := func(w wordWorld) wordServer { return w.on }
-	off := func(w wordWorld) wordServer { return w.off }
-	for name, s := range map[string]struct {
-		says, erases func(w wordWorld) wordServer
-		keys         bool
-	}{
-		"sealed": {on, on, true},
-		"plain":  {off, off, false},
-		// As on the way back to a release that seals none.
-		"switchedoff": {on, off, true},
-	} {
-		t.Run(name, func(t *testing.T) {
-			w := newWordWorld(t, "wordsleft"+name)
-			by := s.says(w)
-			order := w.order()
-			said := make([]string, 0, 130)
-			for range 130 {
-				said = append(said, secret+" "+string(rune('a'+len(said)%26)))
-				w.says(by, order, said[len(said)-1])
-			}
-			owners := func(who string) int {
-				return countRows(t, w.pool, `SELECT count(*) FROM cowork_space_keys WHERE owner_grn = $1`, who)
-			}
-			if s.keys {
-				require.Equal(t, 1, owners(w.buys))
-			}
-			execSQL(t, w.pool, `UPDATE users SET deletion_requested_at = now() - interval '8 days', deletion_due_at = now() - interval '1 day' WHERE grn = $1`, w.buys)
-			require.NoError(t, accountpg.New(w.pool, s.erases(w).docs).Erase(ctx, w.sender))
-			require.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM users WHERE grn = $1`, w.buys))
-			assert.Zero(t, owners(w.buys))
-			assert.Equal(t, said, w.bodies(w.on, order))
-			assert.Equal(t, 130, countRows(t, w.pool, `SELECT count(*) FROM store_order_messages WHERE with_maker AND (key_version > 0) = $1`, s.keys))
-
-			w.says(by, order, secret+" after")
-			assert.Equal(t, append(said, secret+" after"), w.bodies(w.off, order))
-			states, err := w.on.docs.Check(ctx)
-			require.NoError(t, err)
-			for _, state := range states {
-				assert.Zero(t, state.Unopened, state.Table)
-			}
-
-			require.NoError(t, deleteOrg(ctx, w.orgs, w.org))
-			assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM store_orders WHERE id = $1`, order))
-			assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM store_order_messages WHERE order_id = $1`, order), "nobody is left to read them")
-		})
-	}
-}
-
-// TestWordSealing_AMessageOfADeletedMakerStaysWithWhoPlacedTheOrder is the
-// other way round: the maker goes first and the orderer reads on, until
-// their account is erased.
-func TestWordSealing_AMessageOfADeletedMakerStaysWithWhoPlacedTheOrder(t *testing.T) {
-	ctx := context.Background()
-	w := newWordWorld(t, "wordsmaker")
-	order := w.order()
-	w.says(w.on, order, secret)
-	require.NoError(t, deleteOrg(ctx, w.orgs, w.org))
-	assert.Equal(t, []string{secret}, w.bodies(w.on, order))
-	execSQL(t, w.pool, `UPDATE users SET deletion_requested_at = now() - interval '8 days', deletion_due_at = now() - interval '1 day' WHERE grn = $1`, w.buys)
-	require.NoError(t, accountpg.New(w.pool, w.on.docs).Erase(ctx, w.sender))
-	assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM store_order_messages WHERE order_id = $1`, order))
-}
-
 // TestWordSealing_AKeyStaysWhileAWordIsUnderIt deletes the keys as an
 // earlier release's pass would, which knows none of these columns.
 func TestWordSealing_AKeyStaysWhileAWordIsUnderIt(t *testing.T) {
@@ -473,9 +447,19 @@ func TestWordSealing_AKeyStaysWhileAWordIsUnderIt(t *testing.T) {
 			execSQL(t, w.pool, `UPDATE bot_declarations SET object_sealed = NULL, key_version = 0, tombstoned = true`)
 			return w.org.String()
 		},
-		"an order's message": func(w wordWorld) string {
-			w.says(w.on, w.order(), secret)
+		"an order": func(w wordWorld) string {
+			w.order(w.on, secret)
+			execSQL(t, w.pool, `DELETE FROM product_items`)
 			return w.buys
+		},
+		"an order's message": func(w wordWorld) string {
+			w.says(w.on, w.order(w.off, "plain"), secret)
+			return w.buys
+		},
+		"an item": func(w wordWorld) string {
+			w.order(w.on, secret)
+			execSQL(t, w.pool, `DELETE FROM store_orders`)
+			return w.org.String()
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -501,7 +485,7 @@ func TestWordSealing_GoingBackARelease(t *testing.T) {
 	offered, err := w.on.regs.Request(ctx, w.org, w.sender, registration.Offer{Name: "Reader", Soul: secret, Isolation: registration.IsolationOnThisPC})
 	require.NoError(t, err)
 	w.declares(w.on, "one", secret)
-	order := w.order()
+	order := w.order(w.on, secret)
 	w.says(w.on, order, secret)
 	page, err := w.on.docs.CreateNode(ctx, w.org, w.maker, document.NodeDraft{Title: "kept sealed"})
 	require.NoError(t, err)

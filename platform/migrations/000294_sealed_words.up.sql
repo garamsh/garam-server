@@ -1,8 +1,7 @@
--- What bots are told and the messages of an order are kept sealed, as a
--- message is since migration 000233 (ADR-0479 decision 14): the sealed
--- value and the version of the space key it is under, beside the column
--- of its plaintext. A row holds one of the two, and its key version says
--- which: 0 is plaintext.
+-- What bots are told is kept sealed, as a message is since migration
+-- 000233 (ADR-0479 decision 14): the sealed value and the version of the
+-- space key it is under, beside the column of its plaintext. A row holds
+-- one of the two, and its key version says which: 0 is plaintext.
 --
 -- - The database copies registered_bots.soul to bot_seat_terms, where a
 --   seat is told what a registration says. So the two are bound to one
@@ -11,11 +10,6 @@
 --   the version, and sealed_for is none.
 -- - bot_declarations.object and its copy in bot_declaration_changes,
 --   the log a connector reads, hold one sealed value.
--- - store_order_messages.body is under the space key of who placed the
---   order, and with_maker says that it is under the maker's: that
---   person's account was erased, with their key, and the conversation
---   stays with the maker. Once the maker is deleted too, nobody reads
---   such a message, and it goes with the maker.
 --
 -- What this does to stored rows: nothing. Each keeps its text and is at
 -- version 0, which is a default the tables are not written again for. The
@@ -64,16 +58,6 @@ ALTER TABLE bot_declaration_changes
         key_version = 0 AND object_sealed IS NULL AND (object IS NULL) = (op = 'delete')
         OR key_version > 0 AND op = 'apply' AND object IS NULL AND object_sealed IS NOT NULL AND octet_length(object_sealed) >= 34
             AND substring(object_sealed FOR 5) = '\x01'::bytea || int4send(key_version)) NOT VALID;
-
-ALTER TABLE store_order_messages
-    DROP CONSTRAINT store_order_messages_body_check,
-    ADD COLUMN body_sealed bytea,
-    ADD COLUMN key_version integer NOT NULL DEFAULT 0,
-    ADD COLUMN with_maker boolean NOT NULL DEFAULT false,
-    ADD CONSTRAINT store_order_messages_sealed_check CHECK (
-        key_version = 0 AND body_sealed IS NULL AND char_length(body) BETWEEN 1 AND 10000
-        OR key_version > 0 AND body = '' AND body_sealed IS NOT NULL AND octet_length(body_sealed) >= 34
-            AND substring(body_sealed FOR 5) = '\x01'::bytea || int4send(key_version)) NOT VALID;
 
 -- What a registration says goes to its seat as it is kept, with the name
 -- it was sealed for.
@@ -195,33 +179,13 @@ BEGIN
 END
 $function$;
 
-CREATE OR REPLACE FUNCTION keep_orders_of_deleted_org() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-    DELETE FROM store_orders o WHERE o.maker_org_grn = OLD.grn AND order_is_makers_own(OLD.grn, o.for_kind, o.for_grn);
-    DELETE FROM store_order_messages m USING store_orders o
-    WHERE o.id = m.order_id AND o.maker_org_grn = OLD.grn
-        AND (m.with_maker OR NOT EXISTS (SELECT 1 FROM users u WHERE u.grn = o.placed_by_grn));
-    UPDATE store_orders SET maker_org_grn = NULL, deleted_maker = grn_id(OLD.grn) WHERE maker_org_grn = OLD.grn;
-    RETURN OLD;
-END;
-$$;
-
 -- A version of a space key stays while one of these rows is under it,
 -- whoever deletes it: a release that does not know these columns finds
 -- the version without a row. It goes with whose it is.
 CREATE FUNCTION space_key_kept_for_words() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-    IF OLD.user_grn IS NOT NULL THEN
-        IF EXISTS (SELECT 1 FROM users WHERE grn = OLD.user_grn)
-            AND EXISTS (SELECT 1 FROM store_order_messages m JOIN store_orders o ON o.id = m.order_id
-                WHERE o.placed_by_grn = OLD.user_grn AND NOT m.with_maker AND m.key_version = OLD.version)
-        THEN
-            RETURN NULL;
-        END IF;
-        RETURN OLD;
-    END IF;
-    IF NOT EXISTS (SELECT 1 FROM orgs WHERE grn = OLD.org_grn) THEN
+    IF OLD.org_grn IS NULL OR NOT EXISTS (SELECT 1 FROM orgs WHERE grn = OLD.org_grn) THEN
         RETURN OLD;
     END IF;
     IF EXISTS (SELECT 1 FROM registered_bots WHERE org_grn = OLD.org_grn AND key_version = OLD.version)
@@ -231,8 +195,6 @@ BEGIN
             WHERE i.org_grn = OLD.org_grn AND d.key_version = OLD.version)
         OR EXISTS (SELECT 1 FROM bot_declaration_changes c JOIN instances i ON i.grn = c.instance_grn
             WHERE i.org_grn = OLD.org_grn AND c.key_version = OLD.version)
-        OR EXISTS (SELECT 1 FROM store_order_messages m JOIN store_orders o ON o.id = m.order_id
-            WHERE o.maker_org_grn = OLD.org_grn AND m.with_maker AND m.key_version = OLD.version)
     THEN
         RETURN NULL;
     END IF;

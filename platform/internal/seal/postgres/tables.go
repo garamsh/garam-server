@@ -155,9 +155,15 @@ func baseTables() []Table {
 		},
 		ofDeclarations("bot_declarations", "t.id", "t.id", "0", "NOT tombstoned"),
 		ofDeclarations("bot_declaration_changes", "t.declaration_id", "t.instance_grn", "t.seq", "op = 'apply'"),
-		ofOrders(true, "JOIN users u ON u.grn = o.placed_by_grn WHERE NOT m.with_maker", ""),
-		// Whoever placed it is gone, and the maker has the conversation.
-		ofOrders(false, "WHERE o.maker_org_grn IS NOT NULL AND (m.with_maker OR m.key_version = 0 AND NOT EXISTS (SELECT 1 FROM users u WHERE u.grn = o.placed_by_grn))", "with_maker = true"),
+		ofOrders("store_orders", "store_orders o", "o.*", "''", true, Col("request", product.ColumnRequest, AsText), Col("result", product.ColumnResult, AsText)),
+		ofOrders("store_orders", "store_orders o", "o.*", "''", false, Col("request", product.ColumnRequest, AsText), Col("result", product.ColumnResult, AsText)),
+		ofOrders("store_order_messages", "store_order_messages m JOIN store_orders o ON o.id = m.order_id", "m.*", "t.order_id::text", true, Col("body", product.ColumnMessage, AsText)),
+		ofOrders("store_order_messages", "store_order_messages m JOIN store_orders o ON o.id = m.order_id", "m.*", "t.order_id::text", false, Col("body", product.ColumnMessage, AsText)),
+		{
+			Name: "product_items", From: "product_items t JOIN products p ON p.id = t.product_id", Lock: "t", Word: true,
+			Owner: "p.org_grn", Page: "t.id", Key: "t.id", Sub: "0", Row: "''",
+			Columns: []Column{{"content", product.ColumnContent, AsText}}, Scope: &seal.Words,
+		},
 	}
 }
 
@@ -171,20 +177,18 @@ func ofDeclarations(name, page, key, sub, held string) Table {
 	}
 }
 
-// ofOrders answers the description of the messages of the orders that
-// where leaves, sealed for who placed the order or for its maker.
-func ofOrders(person bool, where, sets string) Table {
-	t := Table{
-		Name: "store_order_messages", Lock: "t", Word: true, Person: person, Sets: sets,
-		From: "(SELECT m.*, o.placed_by_grn, o.maker_org_grn FROM store_order_messages m JOIN store_orders o ON o.id = m.order_id " + where + ") t",
-		Page: "t.id", Key: "t.id", Sub: "0", Row: "t.order_id::text",
-		Columns: []Column{{"body", product.ColumnMessage, AsText}}, Scope: &seal.Words,
+// ofOrders answers the description of a table of the words of orders, o
+// in from: of the rows under a person's key, or under an organization's.
+func ofOrders(name, from, kept, row string, person bool, columns ...Column) Table {
+	const owner = "order_key_owner(o.placed_by_grn, o.maker_org_grn, o.with_maker)"
+	whose := "grn_type(" + owner + ") = 'user'"
+	if !person {
+		whose = "NOT (" + whose + ")"
 	}
-	t.Owner = "t.maker_org_grn"
-	if person {
-		t.Owner = "t.placed_by_grn"
+	return Table{
+		Name: name, From: "(SELECT " + kept + ", " + owner + " AS key_owner FROM " + from + " WHERE " + whose + ") t", Lock: "t", Word: true,
+		Owner: "t.key_owner", Person: person, Page: "t.id", Key: "t.id", Sub: "0", Row: row, Columns: columns, Scope: &seal.Words,
 	}
-	return t
 }
 
 // ofTask answers the description of a table of what was said of a task:

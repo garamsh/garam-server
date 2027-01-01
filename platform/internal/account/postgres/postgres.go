@@ -44,7 +44,7 @@ var (
 // seals with keys what it leaves to others, and a store that erases none
 // may be given nil.
 func New(pool *pgxpool.Pool, keys sealedtext.KeySpace) *Store {
-	return &Store{pool: pool, keys: keys, orgs: orgpg.New(pool), chats: chatpg.New(pool, nil)}
+	return &Store{pool: pool, keys: keys, orgs: orgpg.New(pool).WithKeys(keys), chats: chatpg.New(pool, nil)}
 }
 
 // Standing implements account.Store.

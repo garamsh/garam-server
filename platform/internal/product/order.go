@@ -13,10 +13,14 @@ import (
 // MaxMessageRunes is the longest line of an order's conversation.
 const MaxMessageRunes = 10000
 
-// ColumnMessage is what a sealed message of an order is bound to, which
-// the store that writes it, the erasing of an account and the resealing
-// name.
-const ColumnMessage = "store_order_messages.body"
+// What the sealed words of an order, and of the item that carries one, are
+// bound to, which the store that writes them and the resealing name.
+const (
+	ColumnRequest = "store_orders.request"
+	ColumnResult  = "store_orders.result"
+	ColumnMessage = "store_order_messages.body"
+	ColumnContent = "product_items.content"
+)
 
 // Refusals of the Store and its orders (ADR-0267).
 var (

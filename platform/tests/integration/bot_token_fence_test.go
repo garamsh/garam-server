@@ -117,7 +117,7 @@ func TestBotAccessToken_DeletingTheBotTakesItsTokens(t *testing.T) {
 	_, err := f.bots.ResolveAccessToken(ctx, token.Hash())
 	require.NoError(t, err)
 
-	require.NoError(t, deleteOrg(ctx, orgpg.New(f.p), orgRootGRN("acme")))
+	require.NoError(t, deleteOrg(ctx, orgpg.New(f.p).WithKeys(keySpace(t, f.p)), orgRootGRN("acme")))
 
 	_, err = f.bots.ResolveAccessToken(ctx, token.Hash())
 	assert.ErrorIs(t, err, bot.ErrAccessTokenInvalid)

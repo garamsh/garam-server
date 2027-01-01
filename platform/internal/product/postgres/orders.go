@@ -11,6 +11,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/product"
 	"github.com/garamsh/garam-server/platform/internal/product/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/seal"
+	"github.com/garamsh/garam-server/platform/internal/sealedtext"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -128,6 +129,7 @@ func (s *Store) OwnsBot(ctx context.Context, user, bot string) (bool, error) {
 	return ok, nil
 }
 
+// orderOf is o without what it asks and its result, which said opens.
 func orderOf(o db.StoreOrder) (product.Order, error) {
 	maker := grn.Org(o.DeletedMaker.String)
 	if o.MakerOrgGrn.Valid {
@@ -139,7 +141,7 @@ func orderOf(o db.StoreOrder) (product.Order, error) {
 	out := product.Order{
 		ID: str(o.ID), Product: str(o.ProductID), ProductName: o.ProductName, Maker: maker, MakerDeleted: !o.MakerOrgGrn.Valid,
 		PlacedBy: o.PlacedByGrn, ForKind: product.ForKind(o.ForKind), For: o.ForGrn,
-		Title: o.Title, Request: o.Request, State: product.OrderState(o.State), Result: o.Result,
+		Title: o.Title, State: product.OrderState(o.State),
 		PlacedAt: o.PlacedAt.Time, Turn: product.TurnNone,
 	}
 	if out.State == product.OrderOpen && !out.MakerDeleted {
@@ -151,14 +153,18 @@ func orderOf(o db.StoreOrder) (product.Order, error) {
 	return out, nil
 }
 
-func (s *Store) orders(ctx context.Context, rows []db.StoreOrder) ([]product.Order, error) {
-	out := make([]product.Order, 0, len(rows))
-	for _, r := range rows {
-		o, err := orderOf(r)
+// orders answers the orders that read finds, with whose turn each is.
+func (s *Store) orders(ctx context.Context, read func(q *db.Queries) ([]db.StoreOrder, error)) ([]product.Order, error) {
+	var out []product.Order
+	if err := s.talking(ctx, func(q *db.Queries, keys seal.Keys) error {
+		rows, err := read(q)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		out = append(out, o)
+		out, err = said(ctx, keys, rows...)
+		return err
+	}); err != nil {
+		return nil, err
 	}
 	return out, s.withTurns(ctx, out)
 }
@@ -167,7 +173,7 @@ func (s *Store) orders(ctx context.Context, rows []db.StoreOrder) ([]product.Ord
 // first process.
 func (s *Store) Place(ctx context.Context, pid, by string, d product.OrderDraft, forGRN string) (product.Order, error) {
 	var out product.Order
-	err := s.tx(ctx, func(q *db.Queries) error {
+	err := s.talking(ctx, func(q *db.Queries, keys seal.Keys) error {
 		pu, err := id(pid, product.ErrNotFound)
 		if err != nil {
 			return err
@@ -188,14 +194,24 @@ func (s *Store) Place(ctx context.Context, pid, by string, d product.OrderDraft,
 			return product.ErrNoProcess
 		}
 		fu, _ := id(first.ID, product.ErrProcessNotFound)
-		item, err := s.createItem(ctx, q, by, pu, fu, d.Title, d.Request)
+		item, err := createItem(ctx, q, keys, p.OrgGrn, by, pu, fu, d.Title, d.Request)
 		if err != nil {
 			return err
 		}
 		iu, _ := id(item.ID, product.ErrItemNotFound)
+		own := pgtype.UUID{Bytes: uuid.New(), Valid: true}
+		k, err := keyOf(db.StoreOrder{PlacedByGrn: by})
+		if err != nil {
+			return err
+		}
+		asked, answered, err := k.keep(ctx, keys, sealedtext.Word, own, d.Request, "")
+		if err != nil {
+			return err
+		}
 		r, err := q.InsertOrder(ctx, db.InsertOrderParams{
-			ProductID: pu, ItemID: iu, MakerOrgGrn: pgtype.Text{String: p.OrgGrn, Valid: true}, ProductName: p.Name, PlacedByGrn: by,
-			ForKind: string(d.For), ForGrn: forGRN, Title: d.Title, Request: d.Request,
+			ID: own, ProductID: pu, ItemID: iu, MakerOrgGrn: pgtype.Text{String: p.OrgGrn, Valid: true}, ProductName: p.Name, PlacedByGrn: by,
+			ForKind: string(d.For), ForGrn: forGRN, Title: d.Title,
+			Request: asked.Plain, RequestSealed: asked.Sealed, ResultSealed: answered.Sealed, KeyVersion: asked.Version,
 		})
 		if err != nil {
 			return pgxerr.Classify(err, "insert order", nil, nil)
@@ -217,7 +233,7 @@ func (s *Store) Place(ctx context.Context, pid, by string, d product.OrderDraft,
 		if err != nil {
 			return notFound(err, product.ErrOrderNotFound)
 		}
-		out, err = orderOf(got)
+		out, err = orderSaid(ctx, keys, got)
 		return err
 	})
 	return out, err
@@ -346,11 +362,10 @@ func (s *Store) SetLimits(ctx context.Context, org grn.GRN, l product.Limits) er
 
 // Placed lists the orders by one person, newest first.
 func (s *Store) Placed(ctx context.Context, by string) ([]product.Order, error) {
-	rows, err := s.q.PlacedOrders(ctx, db.PlacedOrdersParams{PlacedBy: by, Max: product.MaxListed})
-	if err != nil {
-		return nil, pgxerr.Classify(err, "list orders", nil, nil)
-	}
-	return s.orders(ctx, rows)
+	return s.orders(ctx, func(q *db.Queries) ([]db.StoreOrder, error) {
+		rows, err := q.PlacedOrders(ctx, db.PlacedOrdersParams{PlacedBy: by, Max: product.MaxListed})
+		return rows, pgxerr.Classify(err, "list orders", nil, nil)
+	})
 }
 
 // Received lists the orders of the organization's products.
@@ -366,11 +381,10 @@ func (s *Store) Received(ctx context.Context, org grn.GRN, pid string) ([]produc
 		}
 		pu = u
 	}
-	rows, err := s.q.ReceivedOrders(ctx, db.ReceivedOrdersParams{OrgGrn: org.String(), ProductID: pu, Max: product.MaxListed})
-	if err != nil {
-		return nil, pgxerr.Classify(err, "list received orders", nil, nil)
-	}
-	return s.orders(ctx, rows)
+	return s.orders(ctx, func(q *db.Queries) ([]db.StoreOrder, error) {
+		rows, err := q.ReceivedOrders(ctx, db.ReceivedOrdersParams{OrgGrn: org.String(), ProductID: pu, Max: product.MaxListed})
+		return rows, pgxerr.Classify(err, "list received orders", nil, nil)
+	})
 }
 
 // Order answers one order.
@@ -379,16 +393,11 @@ func (s *Store) Order(ctx context.Context, oid string) (product.Order, error) {
 	if err != nil {
 		return product.Order{}, err
 	}
-	r, err := s.q.GetOrder(ctx, u)
+	list, err := s.orders(ctx, func(q *db.Queries) ([]db.StoreOrder, error) {
+		r, err := q.GetOrder(ctx, u)
+		return []db.StoreOrder{r}, notFound(err, product.ErrOrderNotFound)
+	})
 	if err != nil {
-		return product.Order{}, notFound(err, product.ErrOrderNotFound)
-	}
-	o, err := orderOf(r)
-	if err != nil {
-		return product.Order{}, err
-	}
-	list := []product.Order{o}
-	if err := s.withTurns(ctx, list); err != nil {
 		return product.Order{}, err
 	}
 	return list[0], nil
@@ -485,7 +494,7 @@ func (s *Store) AskChanges(ctx context.Context, oid, by, body string) (product.O
 		if err != nil {
 			return notFound(err, product.ErrOrderNotFound)
 		}
-		out, err = orderOf(got)
+		out, err = orderSaid(ctx, keys, got)
 		return err
 	})
 	return out, err
@@ -494,7 +503,7 @@ func (s *Store) AskChanges(ctx context.Context, oid, by, body string) (product.O
 // Withdraw closes an order the maker has not delivered.
 func (s *Store) Withdraw(ctx context.Context, oid string) (product.Order, error) {
 	var out product.Order
-	err := s.tx(ctx, func(q *db.Queries) error {
+	err := s.talking(ctx, func(q *db.Queries, keys seal.Keys) error {
 		u, err := id(oid, product.ErrOrderNotFound)
 		if err != nil {
 			return err
@@ -512,7 +521,7 @@ func (s *Store) Withdraw(ctx context.Context, oid string) (product.Order, error)
 			}
 			o.State = string(product.OrderWithdrawn)
 		}
-		out, err = orderOf(o)
+		out, err = orderSaid(ctx, keys, o)
 		return err
 	})
 	return out, err

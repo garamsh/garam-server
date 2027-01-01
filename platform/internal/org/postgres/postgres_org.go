@@ -16,6 +16,7 @@ import (
 	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
+	productpg "github.com/garamsh/garam-server/platform/internal/product/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/errorx"
@@ -160,10 +161,16 @@ func reachOf(internet string, hosts []string) bot.Reach {
 
 // DeleteOrg removes the Organization and, via foreign keys, its
 // Groups, Projects, Memberships, and Invitations. An order others placed
-// with it stays (migration 000216).
+// with it stays (migration 000216), and one a bot of it placed elsewhere
+// stays with its maker.
 func (s *Store) DeleteOrg(ctx context.Context, g grn.GRN) error {
-	return s.deleteRecording(ctx, "delete org", g, org.ErrOrgNotFound,
-		func(q *db.Queries) (int64, error) {
+	const op = "delete org"
+	hold := orgfencepg.Holding(g)
+	return s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, keys seal.Keys) error {
+		if err := hold(ctx, tx); err != nil {
+			return err
+		}
+		return deleteRecordingIn(ctx, tx, s.q.WithTx(tx), op, org.ErrOrgNotFound, func(q *db.Queries) (int64, error) {
 			if err := q.LockPageRows(ctx, g.String()); err != nil {
 				return 0, err
 			}
@@ -177,11 +184,15 @@ func (s *Store) DeleteOrg(ctx context.Context, g grn.GRN) error {
 			if !stands {
 				return 0, org.ErrOrgChanged
 			}
+			if err := productpg.LeaveOrders(ctx, tx, keys, g); err != nil {
+				return 0, err
+			}
 			if err := q.NameDeletion(ctx, g.String()); err != nil {
 				return 0, err
 			}
 			return q.DeleteOrg(ctx, g.String())
 		})
+	})
 }
 
 // DeletionReach implements org.Store.

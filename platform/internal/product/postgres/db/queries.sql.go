@@ -245,23 +245,21 @@ func (q *Queries) CountStagedFiles(ctx context.Context, owner string) (int32, er
 	return column_1, err
 }
 
-const deleteMessagesOfNobody = `-- name: DeleteMessagesOfNobody :exec
-DELETE FROM store_order_messages m USING store_orders o
-WHERE o.id = m.order_id AND o.placed_by_grn = $1 AND o.maker_org_grn IS NULL
-`
-
-// Those of the person's orders whose maker is deleted.
-func (q *Queries) DeleteMessagesOfNobody(ctx context.Context, placedByGrn string) error {
-	_, err := q.db.Exec(ctx, deleteMessagesOfNobody, placedByGrn)
-	return err
-}
-
 const deleteOrderMessage = `-- name: DeleteOrderMessage :exec
 DELETE FROM store_order_messages WHERE id = $1
 `
 
 func (q *Queries) DeleteOrderMessage(ctx context.Context, id pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, deleteOrderMessage, id)
+	return err
+}
+
+const deleteOrders = `-- name: DeleteOrders :exec
+DELETE FROM store_orders WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) DeleteOrders(ctx context.Context, ids []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteOrders, ids)
 	return err
 }
 
@@ -317,23 +315,35 @@ func (q *Queries) DeleteStagedFiles(ctx context.Context, ttlSeconds int32) error
 	return err
 }
 
-const deliverOrderOfItem = `-- name: DeliverOrderOfItem :exec
-UPDATE store_orders SET state = 'delivered', result = $1, delivered_at = now()
-WHERE item_id = $2 AND state = 'open'
+const deliverOrder = `-- name: DeliverOrder :exec
+UPDATE store_orders SET state = 'delivered', request = $1, request_sealed = $2,
+    result = $3, result_sealed = $4, key_version = $5, delivered_at = now()
+WHERE id = $6
 `
 
-type DeliverOrderOfItemParams struct {
-	Result string
-	ItemID pgtype.UUID
+type DeliverOrderParams struct {
+	Request       string
+	RequestSealed []byte
+	Result        string
+	ResultSealed  []byte
+	KeyVersion    int32
+	ID            pgtype.UUID
 }
 
-func (q *Queries) DeliverOrderOfItem(ctx context.Context, arg DeliverOrderOfItemParams) error {
-	_, err := q.db.Exec(ctx, deliverOrderOfItem, arg.Result, arg.ItemID)
+func (q *Queries) DeliverOrder(ctx context.Context, arg DeliverOrderParams) error {
+	_, err := q.db.Exec(ctx, deliverOrder,
+		arg.Request,
+		arg.RequestSealed,
+		arg.Result,
+		arg.ResultSealed,
+		arg.KeyVersion,
+		arg.ID,
+	)
 	return err
 }
 
 const getItem = `-- name: GetItem :one
-SELECT i.id, i.product_id, i.process_id, i.parent_id, i.title, i.content, i.state, i.changed_at
+SELECT i.id, i.product_id, i.process_id, i.parent_id, i.title, i.content, i.state, i.changed_at, i.content_sealed, i.key_version
 FROM product_items i JOIN products p ON p.id = i.product_id
 WHERE p.org_grn = $1 AND i.id = $2
 `
@@ -344,14 +354,16 @@ type GetItemParams struct {
 }
 
 type GetItemRow struct {
-	ID        pgtype.UUID
-	ProductID pgtype.UUID
-	ProcessID pgtype.UUID
-	ParentID  pgtype.UUID
-	Title     string
-	Content   string
-	State     string
-	ChangedAt pgtype.Timestamptz
+	ID            pgtype.UUID
+	ProductID     pgtype.UUID
+	ProcessID     pgtype.UUID
+	ParentID      pgtype.UUID
+	Title         string
+	Content       string
+	State         string
+	ChangedAt     pgtype.Timestamptz
+	ContentSealed []byte
+	KeyVersion    int32
 }
 
 func (q *Queries) GetItem(ctx context.Context, arg GetItemParams) (GetItemRow, error) {
@@ -366,12 +378,14 @@ func (q *Queries) GetItem(ctx context.Context, arg GetItemParams) (GetItemRow, e
 		&i.Content,
 		&i.State,
 		&i.ChangedAt,
+		&i.ContentSealed,
+		&i.KeyVersion,
 	)
 	return i, err
 }
 
 const getOrder = `-- name: GetOrder :one
-SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at, deleted_maker
+SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at, deleted_maker, request_sealed, result_sealed, key_version, with_maker
 FROM store_orders WHERE id = $1
 `
 
@@ -394,6 +408,10 @@ func (q *Queries) GetOrder(ctx context.Context, id pgtype.UUID) (StoreOrder, err
 		&i.PlacedAt,
 		&i.DeliveredAt,
 		&i.DeletedMaker,
+		&i.RequestSealed,
+		&i.ResultSealed,
+		&i.KeyVersion,
+		&i.WithMaker,
 	)
 	return i, err
 }
@@ -483,33 +501,67 @@ func (q *Queries) GetProduct(ctx context.Context, arg GetProductParams) (GetProd
 	return i, err
 }
 
+const holdOrdersOf = `-- name: HoldOrdersOf :many
+SELECT id, maker_org_grn FROM store_orders
+WHERE order_key_owner(placed_by_grn, maker_org_grn, with_maker) = $1::text AND NOT with_maker
+ORDER BY id FOR UPDATE
+`
+
+type HoldOrdersOfRow struct {
+	ID          pgtype.UUID
+	MakerOrgGrn pgtype.Text
+}
+
+// The orders whose words are under owner's key, each held, in the order
+// the deleting of a maker holds them in.
+func (q *Queries) HoldOrdersOf(ctx context.Context, owner string) ([]HoldOrdersOfRow, error) {
+	rows, err := q.db.Query(ctx, holdOrdersOf, owner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []HoldOrdersOfRow
+	for rows.Next() {
+		var i HoldOrdersOfRow
+		if err := rows.Scan(&i.ID, &i.MakerOrgGrn); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertItem = `-- name: InsertItem :one
-INSERT INTO product_items (product_id, process_id, title, content, state)
-VALUES ($1, $2, $3, $4, 'open') RETURNING id, changed_at
+INSERT INTO product_items (id, product_id, process_id, title, content, content_sealed, key_version, state)
+VALUES ($1, $2, $3, $4, $5, $6, $7, 'open') RETURNING changed_at
 `
 
 type InsertItemParams struct {
-	ProductID pgtype.UUID
-	ProcessID pgtype.UUID
-	Title     string
-	Content   string
+	ID            pgtype.UUID
+	ProductID     pgtype.UUID
+	ProcessID     pgtype.UUID
+	Title         string
+	Content       string
+	ContentSealed []byte
+	KeyVersion    int32
 }
 
-type InsertItemRow struct {
-	ID        pgtype.UUID
-	ChangedAt pgtype.Timestamptz
-}
-
-func (q *Queries) InsertItem(ctx context.Context, arg InsertItemParams) (InsertItemRow, error) {
+func (q *Queries) InsertItem(ctx context.Context, arg InsertItemParams) (pgtype.Timestamptz, error) {
 	row := q.db.QueryRow(ctx, insertItem,
+		arg.ID,
 		arg.ProductID,
 		arg.ProcessID,
 		arg.Title,
 		arg.Content,
+		arg.ContentSealed,
+		arg.KeyVersion,
 	)
-	var i InsertItemRow
-	err := row.Scan(&i.ID, &i.ChangedAt)
-	return i, err
+	var changed_at pgtype.Timestamptz
+	err := row.Scan(&changed_at)
+	return changed_at, err
 }
 
 const insertMove = `-- name: InsertMove :exec
@@ -554,21 +606,26 @@ func (q *Queries) InsertNext(ctx context.Context, arg InsertNextParams) error {
 }
 
 const insertOrder = `-- name: InsertOrder :one
-INSERT INTO store_orders (product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO store_orders (id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, request_sealed, result_sealed, key_version)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+        $11, $12, $13)
 RETURNING id, placed_at
 `
 
 type InsertOrderParams struct {
-	ProductID   pgtype.UUID
-	ItemID      pgtype.UUID
-	MakerOrgGrn pgtype.Text
-	ProductName string
-	PlacedByGrn string
-	ForKind     string
-	ForGrn      string
-	Title       string
-	Request     string
+	ID            pgtype.UUID
+	ProductID     pgtype.UUID
+	ItemID        pgtype.UUID
+	MakerOrgGrn   pgtype.Text
+	ProductName   string
+	PlacedByGrn   string
+	ForKind       string
+	ForGrn        string
+	Title         string
+	Request       string
+	RequestSealed []byte
+	ResultSealed  []byte
+	KeyVersion    int32
 }
 
 type InsertOrderRow struct {
@@ -578,6 +635,7 @@ type InsertOrderRow struct {
 
 func (q *Queries) InsertOrder(ctx context.Context, arg InsertOrderParams) (InsertOrderRow, error) {
 	row := q.db.QueryRow(ctx, insertOrder,
+		arg.ID,
 		arg.ProductID,
 		arg.ItemID,
 		arg.MakerOrgGrn,
@@ -587,6 +645,9 @@ func (q *Queries) InsertOrder(ctx context.Context, arg InsertOrderParams) (Inser
 		arg.ForGrn,
 		arg.Title,
 		arg.Request,
+		arg.RequestSealed,
+		arg.ResultSealed,
+		arg.KeyVersion,
 	)
 	var i InsertOrderRow
 	err := row.Scan(&i.ID, &i.PlacedAt)
@@ -594,8 +655,8 @@ func (q *Queries) InsertOrder(ctx context.Context, arg InsertOrderParams) (Inser
 }
 
 const insertOrderMessage = `-- name: InsertOrderMessage :one
-INSERT INTO store_order_messages (id, order_id, author_grn, side, kind, body, body_sealed, key_version, with_maker)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING at
+INSERT INTO store_order_messages (id, order_id, author_grn, side, kind, body, body_sealed, key_version)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING at
 `
 
 type InsertOrderMessageParams struct {
@@ -607,7 +668,6 @@ type InsertOrderMessageParams struct {
 	Body       string
 	BodySealed []byte
 	KeyVersion int32
-	WithMaker  bool
 }
 
 func (q *Queries) InsertOrderMessage(ctx context.Context, arg InsertOrderMessageParams) (pgtype.Timestamptz, error) {
@@ -620,7 +680,6 @@ func (q *Queries) InsertOrderMessage(ctx context.Context, arg InsertOrderMessage
 		arg.Body,
 		arg.BodySealed,
 		arg.KeyVersion,
-		arg.WithMaker,
 	)
 	var at pgtype.Timestamptz
 	err := row.Scan(&at)
@@ -802,8 +861,7 @@ func (q *Queries) LastSides(ctx context.Context, ids []pgtype.UUID) ([]LastSides
 }
 
 const leaveMessage = `-- name: LeaveMessage :exec
-UPDATE store_order_messages SET body = $1, body_sealed = $2, key_version = $3, with_maker = true
-WHERE id = $4
+UPDATE store_order_messages SET body = $1, body_sealed = $2, key_version = $3 WHERE id = $4
 `
 
 type LeaveMessageParams struct {
@@ -821,6 +879,47 @@ func (q *Queries) LeaveMessage(ctx context.Context, arg LeaveMessageParams) erro
 		arg.ID,
 	)
 	return err
+}
+
+const leaveOrder = `-- name: LeaveOrder :exec
+UPDATE store_orders SET request = $1, request_sealed = $2, result = $3, result_sealed = $4,
+    key_version = $5, with_maker = true
+WHERE id = $6
+`
+
+type LeaveOrderParams struct {
+	Request       string
+	RequestSealed []byte
+	Result        string
+	ResultSealed  []byte
+	KeyVersion    int32
+	ID            pgtype.UUID
+}
+
+func (q *Queries) LeaveOrder(ctx context.Context, arg LeaveOrderParams) error {
+	_, err := q.db.Exec(ctx, leaveOrder,
+		arg.Request,
+		arg.RequestSealed,
+		arg.Result,
+		arg.ResultSealed,
+		arg.KeyVersion,
+		arg.ID,
+	)
+	return err
+}
+
+const leaveToMakerWhereGone = `-- name: LeaveToMakerWhereGone :execrows
+UPDATE store_orders SET with_maker = true
+WHERE id = $1 AND NOT with_maker AND key_version = 0 AND maker_org_grn IS NOT NULL AND orderer_is_gone(placed_by_grn)
+`
+
+// An order whose orderer is gone, and was nobody's yet to seal for.
+func (q *Queries) LeaveToMakerWhereGone(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, leaveToMakerWhereGone, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const listProducts = `-- name: ListProducts :many
@@ -894,19 +993,21 @@ func (q *Queries) ListProducts(ctx context.Context, arg ListProductsParams) ([]L
 }
 
 const lockItem = `-- name: LockItem :one
-SELECT i.id, i.product_id, i.process_id, i.parent_id, i.title, i.content, i.state, i.changed_at
+SELECT i.id, i.product_id, i.process_id, i.parent_id, i.title, i.content, i.state, i.changed_at, i.content_sealed, i.key_version
 FROM product_items i WHERE i.id = $1 FOR UPDATE
 `
 
 type LockItemRow struct {
-	ID        pgtype.UUID
-	ProductID pgtype.UUID
-	ProcessID pgtype.UUID
-	ParentID  pgtype.UUID
-	Title     string
-	Content   string
-	State     string
-	ChangedAt pgtype.Timestamptz
+	ID            pgtype.UUID
+	ProductID     pgtype.UUID
+	ProcessID     pgtype.UUID
+	ParentID      pgtype.UUID
+	Title         string
+	Content       string
+	State         string
+	ChangedAt     pgtype.Timestamptz
+	ContentSealed []byte
+	KeyVersion    int32
 }
 
 func (q *Queries) LockItem(ctx context.Context, id pgtype.UUID) (LockItemRow, error) {
@@ -921,12 +1022,46 @@ func (q *Queries) LockItem(ctx context.Context, id pgtype.UUID) (LockItemRow, er
 		&i.Content,
 		&i.State,
 		&i.ChangedAt,
+		&i.ContentSealed,
+		&i.KeyVersion,
+	)
+	return i, err
+}
+
+const lockOpenOrderOfItem = `-- name: LockOpenOrderOfItem :one
+SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at, deleted_maker, request_sealed, result_sealed, key_version, with_maker
+FROM store_orders WHERE item_id = $1 AND state = 'open' FOR UPDATE
+`
+
+func (q *Queries) LockOpenOrderOfItem(ctx context.Context, itemID pgtype.UUID) (StoreOrder, error) {
+	row := q.db.QueryRow(ctx, lockOpenOrderOfItem, itemID)
+	var i StoreOrder
+	err := row.Scan(
+		&i.ID,
+		&i.ProductID,
+		&i.ItemID,
+		&i.MakerOrgGrn,
+		&i.ProductName,
+		&i.PlacedByGrn,
+		&i.ForKind,
+		&i.ForGrn,
+		&i.Title,
+		&i.Request,
+		&i.State,
+		&i.Result,
+		&i.PlacedAt,
+		&i.DeliveredAt,
+		&i.DeletedMaker,
+		&i.RequestSealed,
+		&i.ResultSealed,
+		&i.KeyVersion,
+		&i.WithMaker,
 	)
 	return i, err
 }
 
 const lockOrder = `-- name: LockOrder :one
-SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at, deleted_maker
+SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at, deleted_maker, request_sealed, result_sealed, key_version, with_maker
 FROM store_orders WHERE id = $1 FOR UPDATE
 `
 
@@ -949,6 +1084,10 @@ func (q *Queries) LockOrder(ctx context.Context, id pgtype.UUID) (StoreOrder, er
 		&i.PlacedAt,
 		&i.DeliveredAt,
 		&i.DeletedMaker,
+		&i.RequestSealed,
+		&i.ResultSealed,
+		&i.KeyVersion,
+		&i.WithMaker,
 	)
 	return i, err
 }
@@ -963,15 +1102,6 @@ SELECT pg_advisory_xact_lock(hashtextextended('store_orders/' || $1::text, 0))
 // placements cannot both pass a limit.
 func (q *Queries) LockOrderPlacing(ctx context.Context, key string) error {
 	_, err := q.db.Exec(ctx, lockOrderPlacing, key)
-	return err
-}
-
-const lockOrdersOf = `-- name: LockOrdersOf :exec
-SELECT 1 FROM store_orders WHERE placed_by_grn = $1 ORDER BY id FOR UPDATE
-`
-
-func (q *Queries) LockOrdersOf(ctx context.Context, placedByGrn string) error {
-	_, err := q.db.Exec(ctx, lockOrdersOf, placedByGrn)
 	return err
 }
 
@@ -1009,19 +1139,21 @@ func (q *Queries) LockPublished(ctx context.Context, id pgtype.UUID) (LockPublis
 }
 
 const lockSiblings = `-- name: LockSiblings :many
-SELECT id, product_id, process_id, parent_id, title, content, state, changed_at
+SELECT id, product_id, process_id, parent_id, title, content, state, changed_at, content_sealed, key_version
 FROM product_items WHERE parent_id = $1 ORDER BY seq FOR UPDATE
 `
 
 type LockSiblingsRow struct {
-	ID        pgtype.UUID
-	ProductID pgtype.UUID
-	ProcessID pgtype.UUID
-	ParentID  pgtype.UUID
-	Title     string
-	Content   string
-	State     string
-	ChangedAt pgtype.Timestamptz
+	ID            pgtype.UUID
+	ProductID     pgtype.UUID
+	ProcessID     pgtype.UUID
+	ParentID      pgtype.UUID
+	Title         string
+	Content       string
+	State         string
+	ChangedAt     pgtype.Timestamptz
+	ContentSealed []byte
+	KeyVersion    int32
 }
 
 func (q *Queries) LockSiblings(ctx context.Context, parentID pgtype.UUID) ([]LockSiblingsRow, error) {
@@ -1042,6 +1174,8 @@ func (q *Queries) LockSiblings(ctx context.Context, parentID pgtype.UUID) ([]Loc
 			&i.Content,
 			&i.State,
 			&i.ChangedAt,
+			&i.ContentSealed,
+			&i.KeyVersion,
 		); err != nil {
 			return nil, err
 		}
@@ -1084,28 +1218,25 @@ func (q *Queries) MakerCounts(ctx context.Context, orgGrn string) (MakerCountsRo
 }
 
 const messagesToLeave = `-- name: MessagesToLeave :many
-SELECT m.id, m.order_id, m.body, m.body_sealed, m.key_version, o.maker_org_grn
-FROM store_order_messages m JOIN store_orders o ON o.id = m.order_id
-WHERE o.placed_by_grn = $1 AND NOT m.with_maker
-ORDER BY m.id LIMIT $2
+SELECT id, body, body_sealed, key_version FROM store_order_messages
+WHERE order_id = $1 AND id > $2 ORDER BY id LIMIT $3
 `
 
 type MessagesToLeaveParams struct {
-	PlacedByGrn string
-	Max         int32
+	OrderID pgtype.UUID
+	After   pgtype.UUID
+	Max     int32
 }
 
 type MessagesToLeaveRow struct {
-	ID          pgtype.UUID
-	OrderID     pgtype.UUID
-	Body        string
-	BodySealed  []byte
-	KeyVersion  int32
-	MakerOrgGrn pgtype.Text
+	ID         pgtype.UUID
+	Body       string
+	BodySealed []byte
+	KeyVersion int32
 }
 
 func (q *Queries) MessagesToLeave(ctx context.Context, arg MessagesToLeaveParams) ([]MessagesToLeaveRow, error) {
-	rows, err := q.db.Query(ctx, messagesToLeave, arg.PlacedByGrn, arg.Max)
+	rows, err := q.db.Query(ctx, messagesToLeave, arg.OrderID, arg.After, arg.Max)
 	if err != nil {
 		return nil, err
 	}
@@ -1115,11 +1246,9 @@ func (q *Queries) MessagesToLeave(ctx context.Context, arg MessagesToLeaveParams
 		var i MessagesToLeaveRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.OrderID,
 			&i.Body,
 			&i.BodySealed,
 			&i.KeyVersion,
-			&i.MakerOrgGrn,
 		); err != nil {
 			return nil, err
 		}
@@ -1293,7 +1422,7 @@ func (q *Queries) OrderLimits(ctx context.Context, orgGrn string) (OrderLimitsRo
 }
 
 const orderMessages = `-- name: OrderMessages :many
-SELECT m.id, m.author_grn, m.side, m.kind, m.body, m.body_sealed, m.key_version, m.with_maker, m.at, o.placed_by_grn, o.maker_org_grn
+SELECT m.id, m.author_grn, m.side, m.kind, m.body, m.body_sealed, m.key_version, m.at, o.placed_by_grn, o.maker_org_grn, o.with_maker
 FROM store_order_messages m JOIN store_orders o ON o.id = m.order_id
 WHERE m.order_id = $1 ORDER BY m.at, m.id LIMIT $2
 `
@@ -1311,10 +1440,10 @@ type OrderMessagesRow struct {
 	Body        string
 	BodySealed  []byte
 	KeyVersion  int32
-	WithMaker   bool
 	At          pgtype.Timestamptz
 	PlacedByGrn string
 	MakerOrgGrn pgtype.Text
+	WithMaker   bool
 }
 
 func (q *Queries) OrderMessages(ctx context.Context, arg OrderMessagesParams) ([]OrderMessagesRow, error) {
@@ -1334,10 +1463,10 @@ func (q *Queries) OrderMessages(ctx context.Context, arg OrderMessagesParams) ([
 			&i.Body,
 			&i.BodySealed,
 			&i.KeyVersion,
-			&i.WithMaker,
 			&i.At,
 			&i.PlacedByGrn,
 			&i.MakerOrgGrn,
+			&i.WithMaker,
 		); err != nil {
 			return nil, err
 		}
@@ -1382,18 +1511,6 @@ func (q *Queries) OrderSteps(ctx context.Context, id pgtype.UUID) ([]OrderStepsR
 	return items, nil
 }
 
-const ordererGone = `-- name: OrdererGone :one
-SELECT (NOT EXISTS (SELECT 1 FROM users WHERE grn = $1))::boolean AS gone
-`
-
-// Whether who placed the order has no account any more.
-func (q *Queries) OrdererGone(ctx context.Context, grn string) (bool, error) {
-	row := q.db.QueryRow(ctx, ordererGone, grn)
-	var gone bool
-	err := row.Scan(&gone)
-	return gone, err
-}
-
 const ownsBot = `-- name: OwnsBot :one
 SELECT EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = $1 AND b.owner_grn = $2 AND b.state = 'active')::boolean AS owns
 `
@@ -1411,7 +1528,7 @@ func (q *Queries) OwnsBot(ctx context.Context, arg OwnsBotParams) (bool, error) 
 }
 
 const placedOrders = `-- name: PlacedOrders :many
-SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at, deleted_maker
+SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at, deleted_maker, request_sealed, result_sealed, key_version, with_maker
 FROM store_orders WHERE placed_by_grn = $1 ORDER BY placed_at DESC, id LIMIT $2
 `
 
@@ -1445,6 +1562,10 @@ func (q *Queries) PlacedOrders(ctx context.Context, arg PlacedOrdersParams) ([]S
 			&i.PlacedAt,
 			&i.DeliveredAt,
 			&i.DeletedMaker,
+			&i.RequestSealed,
+			&i.ResultSealed,
+			&i.KeyVersion,
+			&i.WithMaker,
 		); err != nil {
 			return nil, err
 		}
@@ -1512,7 +1633,7 @@ func (q *Queries) ProductImage(ctx context.Context, arg ProductImageParams) (Pro
 }
 
 const productItems = `-- name: ProductItems :many
-SELECT id, product_id, process_id, parent_id, title, content, state, changed_at
+SELECT id, product_id, process_id, parent_id, title, content, state, changed_at, content_sealed, key_version
 FROM product_items WHERE product_id = $1 ORDER BY seq LIMIT $2
 `
 
@@ -1522,14 +1643,16 @@ type ProductItemsParams struct {
 }
 
 type ProductItemsRow struct {
-	ID        pgtype.UUID
-	ProductID pgtype.UUID
-	ProcessID pgtype.UUID
-	ParentID  pgtype.UUID
-	Title     string
-	Content   string
-	State     string
-	ChangedAt pgtype.Timestamptz
+	ID            pgtype.UUID
+	ProductID     pgtype.UUID
+	ProcessID     pgtype.UUID
+	ParentID      pgtype.UUID
+	Title         string
+	Content       string
+	State         string
+	ChangedAt     pgtype.Timestamptz
+	ContentSealed []byte
+	KeyVersion    int32
 }
 
 func (q *Queries) ProductItems(ctx context.Context, arg ProductItemsParams) ([]ProductItemsRow, error) {
@@ -1550,6 +1673,8 @@ func (q *Queries) ProductItems(ctx context.Context, arg ProductItemsParams) ([]P
 			&i.Content,
 			&i.State,
 			&i.ChangedAt,
+			&i.ContentSealed,
+			&i.KeyVersion,
 		); err != nil {
 			return nil, err
 		}
@@ -1629,7 +1754,7 @@ func (q *Queries) ProductProcesses(ctx context.Context, productID pgtype.UUID) (
 }
 
 const receivedOrders = `-- name: ReceivedOrders :many
-SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at, deleted_maker
+SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at, deleted_maker, request_sealed, result_sealed, key_version, with_maker
 FROM store_orders
 WHERE maker_org_grn = $1::text AND ($2::uuid IS NULL OR product_id = $2::uuid)
 ORDER BY placed_at DESC, id LIMIT $3
@@ -1666,6 +1791,10 @@ func (q *Queries) ReceivedOrders(ctx context.Context, arg ReceivedOrdersParams) 
 			&i.PlacedAt,
 			&i.DeliveredAt,
 			&i.DeletedMaker,
+			&i.RequestSealed,
+			&i.ResultSealed,
+			&i.KeyVersion,
+			&i.WithMaker,
 		); err != nil {
 			return nil, err
 		}
@@ -1756,17 +1885,26 @@ func (q *Queries) SetPublished(ctx context.Context, arg SetPublishedParams) erro
 }
 
 const updateItemText = `-- name: UpdateItemText :exec
-UPDATE product_items SET title = $1, content = $2, changed_at = now() WHERE id = $3
+UPDATE product_items SET title = $1, content = $2, content_sealed = $3, key_version = $4, changed_at = now()
+WHERE id = $5
 `
 
 type UpdateItemTextParams struct {
-	Title   string
-	Content string
-	ID      pgtype.UUID
+	Title         string
+	Content       string
+	ContentSealed []byte
+	KeyVersion    int32
+	ID            pgtype.UUID
 }
 
 func (q *Queries) UpdateItemText(ctx context.Context, arg UpdateItemTextParams) error {
-	_, err := q.db.Exec(ctx, updateItemText, arg.Title, arg.Content, arg.ID)
+	_, err := q.db.Exec(ctx, updateItemText,
+		arg.Title,
+		arg.Content,
+		arg.ContentSealed,
+		arg.KeyVersion,
+		arg.ID,
+	)
 	return err
 }
 
@@ -1845,20 +1983,22 @@ func (q *Queries) UpdatePromotion(ctx context.Context, arg UpdatePromotionParams
 }
 
 const upsertItem = `-- name: UpsertItem :exec
-INSERT INTO product_items (id, product_id, process_id, parent_id, title, content, state, changed_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO product_items (id, product_id, process_id, parent_id, title, content, content_sealed, key_version, state, changed_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 ON CONFLICT (id) DO UPDATE SET process_id = EXCLUDED.process_id, state = EXCLUDED.state, changed_at = EXCLUDED.changed_at
 `
 
 type UpsertItemParams struct {
-	ID        pgtype.UUID
-	ProductID pgtype.UUID
-	ProcessID pgtype.UUID
-	ParentID  pgtype.UUID
-	Title     string
-	Content   string
-	State     string
-	ChangedAt pgtype.Timestamptz
+	ID            pgtype.UUID
+	ProductID     pgtype.UUID
+	ProcessID     pgtype.UUID
+	ParentID      pgtype.UUID
+	Title         string
+	Content       string
+	ContentSealed []byte
+	KeyVersion    int32
+	State         string
+	ChangedAt     pgtype.Timestamptz
 }
 
 func (q *Queries) UpsertItem(ctx context.Context, arg UpsertItemParams) error {
@@ -1869,6 +2009,8 @@ func (q *Queries) UpsertItem(ctx context.Context, arg UpsertItemParams) error {
 		arg.ParentID,
 		arg.Title,
 		arg.Content,
+		arg.ContentSealed,
+		arg.KeyVersion,
 		arg.State,
 		arg.ChangedAt,
 	)

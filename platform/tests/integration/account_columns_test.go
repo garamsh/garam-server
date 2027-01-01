@@ -167,7 +167,7 @@ org_work_items: assignee_grn given_by_grn title context
 password_attempts: client network holder name
 org_marks: entity_id
 policy_outbox: entity_id
-product_items: title content
+product_items: title content content_sealed
 product_moves: actor_grn
 product_processes: owner_grn
 products: manager_grn promotion_title promotion_summary promotion_intro
@@ -180,7 +180,7 @@ org_skill_versions: applied_by name summary body
 org_skills: changed_by
 store_files: owner_grn name data
 store_order_messages: author_grn body body_sealed
-store_orders: placed_by_grn for_grn title request result
+store_orders: placed_by_grn for_grn title request result request_sealed result_sealed
 team_mail: team_name body body_sealed
 task_answers: by_grn said
 task_changes: by_grn

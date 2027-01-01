@@ -5,6 +5,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -168,6 +169,15 @@ func TestProductStore_ACoverIsKeptAsItsBytes(t *testing.T) {
 	assert.False(t, p.Promotion.HasImage)
 }
 
+// peopleWhoOrder gives each an account, under whose key an order's words
+// are.
+func peopleWhoOrder(t *testing.T, p *pgxpool.Pool, people ...string) {
+	t.Helper()
+	for _, who := range people {
+		execSQL(t, p, `INSERT INTO users (grn, nickname, created_at, updated_at) VALUES ($1, 'orderer', now(), now())`, who)
+	}
+}
+
 // TestStoreOrders_AnOrderIsPlacedDeliveredAndReopenedAgainstTheSchema
 // holds ADR-0267 against the schema: only a published product is
 // offered and ordered, an order enters the product's first process as
@@ -180,6 +190,7 @@ func TestStoreOrders_AnOrderIsPlacedDeliveredAndReopenedAgainstTheSchema(t *test
 	store := productpg.New(w.pool, keySpace(t, w.pool))
 	maker := w.owner.String()
 	orderer := grnOf("user", "orderer").String()
+	peopleWhoOrder(t, w.pool, orderer)
 
 	p, err := store.Create(ctx, w.org, product.Draft{Name: "mugs", Manager: maker})
 	require.NoError(t, err)
@@ -316,6 +327,7 @@ func TestProductStore_FilesTurnsKindAndMakerCountsHoldAgainstTheSchema(t *testin
 	store := productpg.New(w.pool, keySpace(t, w.pool))
 	maker := w.owner.String()
 	orderer := "grn:root/iam/user/orderer"
+	peopleWhoOrder(t, w.pool, orderer, "grn:root/iam/user/other")
 
 	p, err := store.Create(ctx, w.org, product.Draft{Name: "mugs", Manager: maker})
 	require.NoError(t, err)
@@ -410,6 +422,7 @@ func TestProductStore_AnOrderIsRefusedPastTheLimitsTheMakerSet(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, product.Limits{}, use.Limits, "an organization starts with no limit")
 	late := "grn:root/iam/user/late"
+	peopleWhoOrder(t, w.pool, late, "grn:root/iam/user/next", "grn:root/iam/user/fresh")
 	for i := 0; i < 40; i++ {
 		require.NoError(t, place(late), "no limit takes every order, one person's included")
 	}
@@ -456,6 +469,7 @@ func TestProductStore_ABotsTimeOnAnOrderIsCountedAndLimited(t *testing.T) {
 	_, err = store.Publish(ctx, w.org, p.ID, true)
 	require.NoError(t, err)
 	by := "grn:root/iam/user/orderer"
+	peopleWhoOrder(t, w.pool, by)
 	place := func() error {
 		_, err := store.Place(ctx, p.ID, by, product.OrderDraft{Title: "A mug", For: product.ForMe}, by)
 		return err
@@ -512,6 +526,7 @@ func TestProductStore_ABotsStayEndsAtAMoveAtTheSameInstantAndAtADoneItem(t *test
 	_, err = store.Publish(ctx, w.org, p.ID, true)
 	require.NoError(t, err)
 	by := "grn:root/iam/user/orderer"
+	peopleWhoOrder(t, w.pool, by)
 	_, err = store.Place(ctx, p.ID, by, product.OrderDraft{Title: "A mug", For: product.ForMe}, by)
 	require.NoError(t, err)
 
