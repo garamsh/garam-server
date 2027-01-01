@@ -100,3 +100,13 @@ func (o *Outbound) Get(ctx context.Context, org, bot grn.GRN, id uuid.UUID) (Sen
 func (o *Outbound) List(ctx context.Context, org, bot grn.GRN, q SendQuery) ([]Send, error) {
 	return o.Sends.List(ctx, org, bot, q)
 }
+
+// Press answers a send as its responsible person did, and hands over what
+// then goes.
+func (o *Outbound) Press(ctx context.Context, org, bot grn.GRN, p Press) (Send, error) {
+	send, err := o.Sends.Press(ctx, org, bot, p)
+	if err != nil || send.State != SendSending {
+		return send, err
+	}
+	return o.HandOver(ctx, org, send)
+}

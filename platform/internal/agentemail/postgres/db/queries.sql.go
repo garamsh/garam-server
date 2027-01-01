@@ -241,6 +241,34 @@ func (q *Queries) CountSentTo(ctx context.Context, arg CountSentToParams) (Count
 	return i, err
 }
 
+const deleteSendAddresses = `-- name: DeleteSendAddresses :exec
+DELETE FROM email_send_addresses WHERE org_grn = $1 AND send_key = $2
+`
+
+type DeleteSendAddressesParams struct {
+	OrgGrn  string
+	SendKey pgtype.UUID
+}
+
+func (q *Queries) DeleteSendAddresses(ctx context.Context, arg DeleteSendAddressesParams) error {
+	_, err := q.db.Exec(ctx, deleteSendAddresses, arg.OrgGrn, arg.SendKey)
+	return err
+}
+
+const deleteSendRows = `-- name: DeleteSendRows :exec
+DELETE FROM inbox_rows WHERE org_grn = $1 AND of_type = 'email_send' AND of_id = $2
+`
+
+type DeleteSendRowsParams struct {
+	OrgGrn string
+	OfID   pgtype.UUID
+}
+
+func (q *Queries) DeleteSendRows(ctx context.Context, arg DeleteSendRowsParams) error {
+	_, err := q.db.Exec(ctx, deleteSendRows, arg.OrgGrn, arg.OfID)
+	return err
+}
+
 const deleteUnreadRows = `-- name: DeleteUnreadRows :exec
 DELETE FROM inbox_rows WHERE org_grn = $1 AND of_type = 'unread' AND of_id = $2
 `
@@ -1563,6 +1591,30 @@ func (q *Queries) PressDomain(ctx context.Context, arg PressDomainParams) (int64
 	return result.RowsAffected(), nil
 }
 
+const pressSend = `-- name: PressSend :exec
+UPDATE email_sends SET state = $1, state_at = $2, automatic = false, again = $3
+WHERE org_grn = $4 AND key = $5
+`
+
+type PressSendParams struct {
+	State   string
+	StateAt pgtype.Timestamptz
+	Again   pgtype.UUID
+	OrgGrn  string
+	Key     pgtype.UUID
+}
+
+func (q *Queries) PressSend(ctx context.Context, arg PressSendParams) error {
+	_, err := q.db.Exec(ctx, pressSend,
+		arg.State,
+		arg.StateAt,
+		arg.Again,
+		arg.OrgGrn,
+		arg.Key,
+	)
+	return err
+}
+
 const receivedSince = `-- name: ReceivedSince :one
 SELECT
     ((SELECT count(*) FROM emails e WHERE e.org_grn = $1 AND e.address_id = $2 AND e.kept_at >= $3)
@@ -1702,6 +1754,30 @@ func (q *Queries) ReturnsOf(ctx context.Context, arg ReturnsOfParams) ([]string,
 		return nil, err
 	}
 	return items, nil
+}
+
+const rewriteSend = `-- name: RewriteSend :exec
+UPDATE email_sends SET content_sealed = $1, key_version = $2, size = $3
+WHERE org_grn = $4 AND key = $5
+`
+
+type RewriteSendParams struct {
+	ContentSealed []byte
+	KeyVersion    int32
+	Size          int64
+	OrgGrn        string
+	Key           pgtype.UUID
+}
+
+func (q *Queries) RewriteSend(ctx context.Context, arg RewriteSendParams) error {
+	_, err := q.db.Exec(ctx, rewriteSend,
+		arg.ContentSealed,
+		arg.KeyVersion,
+		arg.Size,
+		arg.OrgGrn,
+		arg.Key,
+	)
+	return err
 }
 
 const sendByID = `-- name: SendByID :one

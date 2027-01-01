@@ -147,7 +147,7 @@ func (s *Sends) ask(ctx context.Context, box mailbox, m agentemail.Making) (agen
 		Key: uuid.New(), ID: m.Asked.ID, Thread: answered.thread, State: state, Revision: 1, Why: why,
 		AddressID: m.Asked.From, From: from, Content: content, Automatic: m.Automatic, CreatedAt: now,
 	}
-	if err := box.insertSend(ctx, &out, m.Asked, digestOf[:], digestKey, digests); err != nil {
+	if err := box.insertSend(ctx, &out, m.Asked, digestOf[:], digestKey, digests, m.Asked.Answers == uuid.Nil); err != nil {
 		return none, false, err
 	}
 	return out, true, nil
@@ -294,8 +294,8 @@ func (m mailbox) counted(ctx context.Context, limits agentemail.SendLimits, n in
 // addresses and makes them parties of its thread; one that waits asks the
 // responsible person.
 func (m mailbox) insertSend(ctx context.Context, send *agentemail.Send, asked agentemail.Asked,
-	requestDigest, digestKey []byte, digests [][]byte) error {
-	if asked.Answers == uuid.Nil {
+	requestDigest, digestKey []byte, digests [][]byte, newThread bool) error {
+	if newThread {
 		if err := m.q.InsertThread(ctx, db.InsertThreadParams{
 			ID: id(send.Thread), OrgGrn: m.org.String(), BotGrn: m.bot.String(), CreatedAt: at(send.CreatedAt),
 		}); err != nil {
@@ -330,19 +330,31 @@ func (m mailbox) insertSend(ctx context.Context, send *agentemail.Send, asked ag
 	if send.State != agentemail.SendWaiting {
 		counted = at(send.CreatedAt)
 	}
+	if err := m.insertAddresses(ctx, send.Key, digests, counted); err != nil {
+		return err
+	}
+	if send.State == agentemail.SendWaiting {
+		return m.askResponsible(ctx, send)
+	}
+	return m.goes(ctx, send, digestKey, digests)
+}
+
+func (m mailbox) insertAddresses(ctx context.Context, key uuid.UUID, digests [][]byte,
+	counted pgtype.Timestamptz) error {
 	for i, digest := range digests {
 		if err := m.q.InsertSendAddress(ctx, db.InsertSendAddressParams{
-			SendKey: id(send.Key), Number: int32(i), OrgGrn: m.org.String(), BotGrn: m.bot.String(),
+			SendKey: id(key), Number: int32(i), OrgGrn: m.org.String(), BotGrn: m.bot.String(),
 			AddressDigest: digest, CountedAt: counted,
 		}); err != nil {
 			return err
 		}
 	}
-	if send.State == agentemail.SendWaiting {
-		return m.askResponsible(ctx, send)
-	}
-	// An answer to it joins the thread by its Message-ID, from somebody
-	// it was sent to (ADR-0476 decision 10).
+	return nil
+}
+
+// goes makes a send that goes part of its thread: an answer to it joins by
+// its Message-ID, from somebody it was sent to (ADR-0476 decision 10).
+func (m mailbox) goes(ctx context.Context, send *agentemail.Send, digestKey []byte, digests [][]byte) error {
 	if err := m.q.KeepThreadID(ctx, db.KeepThreadIDParams{
 		OrgGrn: m.org.String(), BotGrn: m.bot.String(), IDDigest: threadIDDigest(digestKey, send.Key.String()),
 		ThreadID: id(send.Thread),
@@ -400,7 +412,7 @@ func (s *Sends) Get(ctx context.Context, org, bot grn.GRN, of uuid.UUID) (agente
 	err := s.read(ctx, org, bot, "read a send", func(box mailbox, all []agentemail.Address) error {
 		row, err := box.q.SendByID(ctx, db.SendByIDParams{OrgGrn: org.String(), BotGrn: bot.String(), ID: id(of)})
 		if errors.Is(err, pgx.ErrNoRows) {
-			return agentemail.ErrNotFound
+			return agentemail.ErrSendNotFound
 		}
 		if err != nil {
 			return err

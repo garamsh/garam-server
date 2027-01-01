@@ -71,7 +71,7 @@ const emailSendPage = 50
 func (s *Server) ListBotEmailSends(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.BotSlug,
 	params apigen.ListBotEmailSendsParams) {
 	o, bot := orgGRN(orgSlug), registration.NewBotGRN(orgGRN(orgSlug), slug)
-	if err := s.emailReader(r, o, bot); err != nil {
+	if _, err := s.emailReader(r, o, bot); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -86,7 +86,7 @@ func (s *Server) ListBotEmailSends(w http.ResponseWriter, r *http.Request, orgSl
 	}
 	if params.Thread != nil {
 		if query.Thread, err = uuid.Parse(*params.Thread); err != nil {
-			writeError(w, agentemail.ErrNotFound)
+			writeError(w, agentemail.ErrSendNotFound)
 			return
 		}
 	}
@@ -110,13 +110,13 @@ func (s *Server) ListBotEmailSends(w http.ResponseWriter, r *http.Request, orgSl
 func (s *Server) GetBotEmailSend(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.BotSlug,
 	send apigen.EmailSendId) {
 	o, bot := orgGRN(orgSlug), registration.NewBotGRN(orgGRN(orgSlug), slug)
-	if err := s.emailReader(r, o, bot); err != nil {
+	if _, err := s.emailReader(r, o, bot); err != nil {
 		writeError(w, err)
 		return
 	}
 	id, err := uuid.Parse(send)
 	if err != nil {
-		writeError(w, agentemail.ErrNotFound)
+		writeError(w, agentemail.ErrSendNotFound)
 		return
 	}
 	one, err := s.emailOutbound.Get(r.Context(), o, bot, id)
@@ -127,32 +127,60 @@ func (s *Server) GetBotEmailSend(w http.ResponseWriter, r *http.Request, orgSlug
 	writeJSON(w, http.StatusOK, emailSend(one))
 }
 
+// AnswerBotEmailSend is the responsible person's press on a send that
+// waits or whose outcome is unknown. It takes a person's session: no
+// bot's token answers a send (garam's ADR-0482 decision 16).
+func (s *Server) AnswerBotEmailSend(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.BotSlug,
+	send apigen.EmailSendId) {
+	o, bot := orgGRN(orgSlug), registration.NewBotGRN(orgGRN(orgSlug), slug)
+	u, err := s.emailReader(r, o, bot)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body apigen.EmailSendAnswer
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	id, err := uuid.Parse(send)
+	if err != nil {
+		writeError(w, agentemail.ErrSendNotFound)
+		return
+	}
+	one, err := s.emailOutbound.Press(r.Context(), o, bot, agentemail.Press{
+		ID: id, Person: u, Kind: agentemail.PressKind(body.Answer), Revision: body.Revision,
+		ToReplyTo: body.ToReplyTo != nil && *body.ToReplyTo,
+	})
+	if err != nil {
+		writeEmailSendError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, emailSend(one))
+}
+
 // emailReader holds a request to the session of the responsible person
 // or a reader. No role opens a bot's email, and whoever may not read it
-// is told nothing is there (garam's ADR-0482 decision 9). A bot's own
-// token reads nothing yet: garam does not read who asked in its run.
-func (s *Server) emailReader(r *http.Request, o, bot grn.GRN) error {
-	if delegatedPresented(r) {
-		if _, err := s.delegated(r); err != nil {
-			return err
-		}
-		return agentemail.ErrNotFound
-	}
+// is told nothing is there (garam's ADR-0482 decision 9). A bot's token
+// is no session and reads nothing yet: garam does not read who asked in
+// its run.
+func (s *Server) emailReader(r *http.Request, o, bot grn.GRN) (grn.GRN, error) {
+	var none grn.GRN
 	u, c, err := s.emailMember(r, o)
 	if err != nil {
-		return err
+		return none, err
 	}
 	may, err := s.emailRecipients.MayReadAll(r.Context(), c.org, bot, []grn.GRN{u.GRN})
 	if err != nil {
-		return err
+		return none, err
 	}
 	if !may {
-		return agentemail.ErrNotFound
+		return none, agentemail.ErrSendNotFound
 	}
 	if s.emailOutbound == nil {
-		return errorx.New(errorx.KindUnavailable, "email is not sent here")
+		return none, errorx.New(errorx.KindUnavailable, "email is not sent here")
 	}
-	return nil
+	return u.GRN, nil
 }
 
 // emailSender holds a request to the bot's own credential or token, and

@@ -77,6 +77,10 @@ var (
 		errorx.Reason{Code: ReasonRecipientSelf}, "an address forwards to this bot")
 	ErrSendState = errorx.NewWithReason(errorx.KindFailedPrecondition,
 		errorx.Reason{Code: ReasonSendState}, "the send is not in a state this answers")
+	ErrSendNotFound   = errorx.New(errorx.KindNotFound, "no such email of this bot")
+	ErrNotResponsible = errorx.New(errorx.KindPermissionDenied,
+		"a send is answered by who is responsible for the bot's email")
+	ErrNoReplyTo   = errorx.New(errorx.KindInvalidArgument, "this send has no Reply-To to go to")
 	ErrSendChanged = errorx.NewWithReason(errorx.KindFailedPrecondition,
 		errorx.Reason{Code: ReasonSendChanged}, "the send was changed since it was read")
 	ErrAttachment = errorx.NewWithReason(errorx.KindInvalidArgument,

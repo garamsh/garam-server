@@ -77,6 +77,30 @@ type SendQuery struct {
 	Page   listfilter.Filter
 }
 
+// PressKind is what the responsible person does with a send that waits
+// or whose outcome is unknown.
+type PressKind string
+
+// The first two answer a waiting send, the others an unclear one.
+const (
+	PressSend      PressKind = "send"
+	PressRefuse    PressKind = "refuse"
+	PressSendAgain PressKind = "send_again"
+	PressEnd       PressKind = "end"
+)
+
+// Press is one answer of a person to a send.
+type Press struct {
+	ID     uuid.UUID
+	Person grn.GRN
+	Kind   PressKind
+	// Revision is the one the person was shown.
+	Revision int
+	// ToReplyTo sends to the Reply-To of the email answered in place of
+	// its From.
+	ToReplyTo bool
+}
+
 // Sends keeps what bots send.
 type Sends interface {
 	// Ask reads the facts of a send, asks DecideSend, and writes what it
@@ -88,6 +112,10 @@ type Sends interface {
 	Get(ctx context.Context, org, bot grn.GRN, id uuid.UUID) (Send, error)
 	// List answers a bot's sends as q narrows them.
 	List(ctx context.Context, org, bot grn.GRN, q SendQuery) ([]Send, error)
+	// Press answers a send under the locks Ask holds. The send it
+	// answers is the one to hand over where its state is sending: for
+	// send_again it is the new one.
+	Press(ctx context.Context, org, bot grn.GRN, p Press) (Send, error)
 	// Settle records how a handing over ended. It changes a send that is
 	// sending, and no other.
 	Settle(ctx context.Context, org grn.GRN, key uuid.UUID, state SendState, serviceID string) error

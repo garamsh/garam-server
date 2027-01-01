@@ -10,7 +10,6 @@ output-options:
   # until each one's handler lands.
   exclude-operation-ids:
     - allowStaffAccess
-    - answerBotEmailSend
     - answerConnectionCall
     - askForEmailDomain
     - callBotConnectionTool

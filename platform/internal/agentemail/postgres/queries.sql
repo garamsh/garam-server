@@ -412,3 +412,17 @@ WHERE org_grn = @org_grn AND bot_grn = @bot_grn
         OR (created_at, key) < (sqlc.narg(after_at), sqlc.narg(after_key)::uuid))
 ORDER BY created_at DESC, key DESC
 LIMIT @most::integer;
+
+-- name: PressSend :exec
+UPDATE email_sends SET state = @state, state_at = @state_at, automatic = false, again = sqlc.narg(again)
+WHERE org_grn = @org_grn AND key = @key;
+
+-- name: RewriteSend :exec
+UPDATE email_sends SET content_sealed = @content_sealed, key_version = @key_version, size = @size
+WHERE org_grn = @org_grn AND key = @key;
+
+-- name: DeleteSendAddresses :exec
+DELETE FROM email_send_addresses WHERE org_grn = @org_grn AND send_key = @send_key;
+
+-- name: DeleteSendRows :exec
+DELETE FROM inbox_rows WHERE org_grn = @org_grn AND of_type = 'email_send' AND of_id = @of_id;

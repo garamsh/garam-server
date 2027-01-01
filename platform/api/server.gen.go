@@ -17660,6 +17660,9 @@ type NameBotEmailResponsibleJSONRequestBody = BotEmailResponsible
 // SendBotEmailJSONRequestBody defines body for SendBotEmail for application/json ContentType.
 type SendBotEmailJSONRequestBody = EmailSendRequest
 
+// AnswerBotEmailSendJSONRequestBody defines body for AnswerBotEmailSend for application/json ContentType.
+type AnswerBotEmailSendJSONRequestBody = EmailSendAnswer
+
 // MarkBotInboxJSONRequestBody defines body for MarkBotInbox for application/json ContentType.
 type MarkBotInboxJSONRequestBody = InboxMarks
 
@@ -18738,6 +18741,9 @@ type ServerInterface interface {
 	// GetBotEmailSend Read a send, with all of what goes and why it waits. Requires `iam:email.read`.
 	// (GET /v1/orgs/{org}/bots/{bot}/email/sends/{send})
 	GetBotEmailSend(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug, emailSendId EmailSendId)
+	// AnswerBotEmailSend Answer a send that waits or whose outcome is unknown. Requires being responsible for the bot's email.
+	// (POST /v1/orgs/{org}/bots/{bot}/email/sends/{send}/answer)
+	AnswerBotEmailSend(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug, emailSendId EmailSendId)
 	// ListBotEvents List a bot's recent changes of state. Requires the `member` role.
 	// (GET /v1/orgs/{org}/bots/{bot}/events)
 	ListBotEvents(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug, params ListBotEventsParams)
@@ -24768,6 +24774,50 @@ func (siw *ServerInterfaceWrapper) GetBotEmailSend(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetBotEmailSend(w, r, org, botSlug, emailSendId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AnswerBotEmailSend operation middleware
+func (siw *ServerInterfaceWrapper) AnswerBotEmailSend(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "send" -------------
+	var emailSendId EmailSendId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "send", r.PathValue("send"), &emailSendId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "send", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AnswerBotEmailSend(w, r, org, botSlug, emailSendId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -41153,6 +41203,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/email/sends", wrapper.ListBotEmailSends)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/email/sends", wrapper.SendBotEmail)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/email/sends/{send}", wrapper.GetBotEmailSend)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/email/sends/{send}/answer", wrapper.AnswerBotEmailSend)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/inbox", wrapper.ListBotInbox)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/inbox", wrapper.MarkBotInbox)
 

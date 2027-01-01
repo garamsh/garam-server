@@ -20,6 +20,30 @@ import (
 
 const privateSends = "/v1/orgs/acme/bots/private/email/sends"
 
+// privateBot gives the bot "private" an address, ada answering for it,
+// and a credential that is the token "bot". It answers the address's ID
+// and a send from it.
+func (h *emailHTTP) privateBot(value string, readers []string) (string, func(...string) map[string]any) {
+	t := h.t
+	domain := h.connected("acme.example")
+	private := registration.NewBotGRN(h.acme, "private")
+	execSQL(t, h.p, `INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_version)
+		VALUES ($1, $2, 'grn:root/iam/user/ada', 'Reviewer', 'active', 'on_this_pc', 'Reads.', 1)`, private.String(), h.acme.String())
+	status, _, on := h.do("ada", http.MethodPut, "/v1/orgs/acme/bots/private/email", map[string]any{
+		"on": true, "value": value, "version": 0, "responsible": "grn:root/iam/user/ada", "readers": readers,
+		"address": map[string]any{"name": "reviews", "domain": domain},
+	})
+	require.Equal(t, http.StatusOK, status, on)
+	from := on["addresses"].([]any)[0].(map[string]any)["id"].(string)
+	credential, err := registration.NewCredential()
+	require.NoError(t, err)
+	require.NoError(t, registrationpg.New(h.p, keySpace(t, h.p)).IssueCredential(context.Background(), private, credential.Hash))
+	h.tokens["bot"] = credential.Token
+	return from, func(to ...string) map[string]any {
+		return map[string]any{"id": uuid.NewString(), "from": from, "to": to, "subject": "Hello", "text": "in plain words"}
+	}
+}
+
 func TestAgentEmailHTTP_ABotsOwnCredentialNamesNoRunSoItsSendWaits(t *testing.T) {
 	h := newEmailHTTP(t)
 	outbox := outboxmemory.New()
@@ -28,23 +52,7 @@ func TestAgentEmailHTTP_ABotsOwnCredentialNamesNoRunSoItsSendWaits(t *testing.T)
 			agentemail.SendLimits{Bot: 1, Org: 100, Deployment: 100}, time.Now),
 		Outbox: outbox, Logger: slog.New(slog.DiscardHandler),
 	})
-	domain := h.connected("acme.example")
-	private := registration.NewBotGRN(h.acme, "private")
-	execSQL(t, h.p, `INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_version)
-		VALUES ($1, $2, 'grn:root/iam/user/ada', 'Reviewer', 'active', 'on_this_pc', 'Reads.', 1)`, private.String(), h.acme.String())
-	status, _, on := h.do("ada", http.MethodPut, "/v1/orgs/acme/bots/private/email", map[string]any{
-		"on": true, "value": "allow", "version": 0, "responsible": "grn:root/iam/user/ada",
-		"address": map[string]any{"name": "reviews", "domain": domain},
-	})
-	require.Equal(t, http.StatusOK, status, on)
-	from := on["addresses"].([]any)[0].(map[string]any)["id"]
-	credential, err := registration.NewCredential()
-	require.NoError(t, err)
-	require.NoError(t, registrationpg.New(h.p, keySpace(t, h.p)).IssueCredential(context.Background(), private, credential.Hash))
-	h.tokens["bot"] = credential.Token
-	body := func(to ...string) map[string]any {
-		return map[string]any{"id": uuid.NewString(), "from": from, "to": to, "subject": "Hello", "text": "in plain words"}
-	}
+	_, body := h.privateBot("allow", nil)
 
 	status, _, sent := h.do("bot", http.MethodPost, privateSends, body("kim@elsewhere.test"))
 	require.Equal(t, http.StatusCreated, status, sent)
@@ -102,4 +110,95 @@ func TestAgentEmailHTTP_ABotsOwnCredentialNamesNoRunSoItsSendWaits(t *testing.T)
 	}
 	status, _, hidden := h.do("bob", http.MethodGet, one, nil)
 	assert.Equal(t, http.StatusNotFound, status, hidden)
+}
+
+func TestAgentEmailHTTP_TheResponsiblePersonAloneAnswersASend(t *testing.T) {
+	h := newEmailHTTP(t)
+	outbox := outboxmemory.New()
+	h.api.WithEmailSends(&agentemail.Outbound{
+		Sends: agentemailpg.NewSends(h.p, keySpace(t, h.p),
+			agentemail.SendLimits{Bot: 100, Org: 100, Deployment: 100}, time.Now),
+		Outbox: outbox, Logger: slog.New(slog.DiscardHandler),
+	})
+	_, body := h.privateBot("allow", []string{"grn:root/iam/user/bob"})
+	ask := func() map[string]any {
+		status, _, sent := h.do("bot", http.MethodPost, privateSends, body("kim@elsewhere.test"))
+		require.Equal(t, http.StatusCreated, status, sent)
+		require.Equal(t, "waiting", sent["state"])
+		return sent
+	}
+	press := func(who string, send map[string]any, answer string, revision int) (int, map[string]any) {
+		status, _, got := h.do(who, http.MethodPost, privateSends+"/"+send["id"].(string)+"/answer",
+			map[string]any{"answer": answer, "revision": revision})
+		return status, got
+	}
+	waitingRows := func() int {
+		var n int
+		require.NoError(t, h.p.QueryRow(context.Background(),
+			`SELECT count(*) FROM inbox_rows WHERE of_type = 'email_send'`).Scan(&n))
+		return n
+	}
+
+	first := ask()
+	require.Equal(t, 1, waitingRows())
+	status, got := press("bob", first, "send", 1)
+	assert.Equal(t, http.StatusForbidden, status, "a reader reads and presses nothing: %v", got)
+	status, got = press("bot", first, "send", 1)
+	assert.Equal(t, http.StatusUnauthorized, status, "a bot answers nothing: %v", got)
+	status, got = press("ada", first, "send", 2)
+	assert.Equal(t, http.StatusConflict, status, got)
+	assert.Equal(t, "email.send_changed", got["reason"])
+	status, got = press("ada", first, "end", 1)
+	assert.Equal(t, http.StatusConflict, status, got)
+	assert.Equal(t, "email.send_state", got["reason"])
+	assert.Empty(t, outbox.Sent())
+
+	status, got = press("ada", first, "send", 1)
+	require.Equal(t, http.StatusOK, status, got)
+	assert.Equal(t, "sent", got["state"])
+	require.Len(t, outbox.Sent(), 1)
+	assert.Equal(t, first["text"], outbox.Sent()[0].Mail.Text, "what was shown is what goes")
+	assert.False(t, outbox.Sent()[0].Mail.Automatic, "a person pressed it")
+	assert.Zero(t, waitingRows())
+	status, got = press("ada", first, "send", 1)
+	assert.Equal(t, http.StatusConflict, status, "a second press: %v", got)
+	assert.Len(t, outbox.Sent(), 1)
+
+	second := ask()
+	status, got = press("ada", second, "refuse", 1)
+	require.Equal(t, http.StatusOK, status, got)
+	assert.Equal(t, "refused", got["state"])
+	assert.Zero(t, waitingRows())
+	assert.Len(t, outbox.Sent(), 1)
+
+	outbox.Fail = agentemail.ErrUnclear
+	third := ask()
+	status, got = press("ada", third, "send", 1)
+	require.Equal(t, http.StatusOK, status, got)
+	require.Equal(t, "unclear", got["state"])
+	outbox.Fail = nil
+	status, made := press("ada", third, "send_again", 1)
+	require.Equal(t, http.StatusOK, status, made)
+	assert.Equal(t, "sent", made["state"])
+	assert.NotEqual(t, third["id"], made["id"])
+	assert.Equal(t, third["thread"], made["thread"])
+	status, _, old := h.do("ada", http.MethodGet, privateSends+"/"+third["id"].(string), nil)
+	require.Equal(t, http.StatusOK, status, old)
+	assert.Equal(t, "ended", old["state"])
+	assert.Equal(t, made["id"], old["again"])
+	status, got = press("ada", third, "send_again", 1)
+	assert.Equal(t, http.StatusConflict, status, got)
+	assert.Len(t, outbox.Sent(), 3)
+
+	var logged int
+	require.NoError(t, h.p.QueryRow(context.Background(), `SELECT count(*) FROM org_changes
+		WHERE after ? 'send' AND actor_grn = 'grn:root/iam/user/ada'`).Scan(&logged))
+	assert.Equal(t, 4, logged, "each press is a line of the access log")
+
+	// One that has waited its 7 days is pressed no more.
+	late := ask()
+	execSQL(t, h.p, `UPDATE email_sends SET created_at = now() - interval '8 days' WHERE id = $1`, late["id"])
+	status, got = press("ada", late, "send", 1)
+	assert.Equal(t, http.StatusConflict, status, got)
+	assert.Len(t, outbox.Sent(), 3)
 }
