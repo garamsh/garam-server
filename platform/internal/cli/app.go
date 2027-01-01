@@ -126,5 +126,5 @@ func withRegisteredApp(cmd *cobra.Command, raw string, do func(app.Lifecycle, *a
 	if err != nil {
 		return err
 	}
-	return do(app.Lifecycle{Store: records, Policies: countedRelay(policies, pool), BotTokens: botpg.New(pool)}, a)
+	return do(app.Lifecycle{Store: records, Policies: countedRelay(policies, pool), BotTokens: botpg.New(pool, nil)}, a)
 }

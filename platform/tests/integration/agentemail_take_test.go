@@ -137,6 +137,15 @@ func TestAgentEmailTake_KeepsAnEmailSealedWithARowForTheBotAndWhoIsResponsible(t
 	assert.Equal(t, 2, w.count(`inbox_rows`))
 	assert.Zero(t, w.count(`emails e WHERE position('see the file'::bytea IN e.content_sealed) > 0
 		OR position('secret-plans'::bytea IN e.content_sealed) > 0`))
+	states, err := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t)).Check(t.Context())
+	require.NoError(t, err)
+	opened := map[string]bool{}
+	for _, state := range states {
+		if state.Table == "emails" || state.Table == "email_attachments" {
+			opened[state.Table] = state.Unopened == 0
+		}
+	}
+	assert.Equal(t, map[string]bool{"emails": true, "email_attachments": true}, opened)
 
 	var stored []string
 	for o, err := range w.files.List(t.Context()) {

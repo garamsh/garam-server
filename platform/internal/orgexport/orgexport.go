@@ -115,14 +115,18 @@ func (e Export) GoesAt() (time.Time, bool) {
 }
 
 // The kinds of the things that could not be put in, as the API names them
-// (garam's OrgExportPassed) and one of a skill, which it has none for.
+// (garam's OrgExportPassed), and those of a skill, a bot, a seat and what
+// is declared on a cluster, which it has none for.
 const (
-	KindDocument = "document"
-	KindComment  = "comment"
-	KindFile     = "file"
-	KindTask     = "task"
-	KindSkill    = "skill"
-	KindEmail    = "email"
+	KindDocument    = "document"
+	KindComment     = "comment"
+	KindFile        = "file"
+	KindTask        = "task"
+	KindSkill       = "skill"
+	KindBot         = "bot"
+	KindSeat        = "seat"
+	KindDeclaration = "declaration"
+	KindEmail       = "email"
 )
 
 // Act is what everybody who runs an organization is told was done with
@@ -145,7 +149,8 @@ func Link(org grn.GRN, id string) string {
 // Item names a thing that could not be put in, or not whole: a move or a
 // question of a task that does not open names the task, a version of a
 // skill the skill's page, and a file the page it is of, since those are
-// what a person can open. It has no title.
+// what a person can open. A bot and a seat are named by their GRNs. It
+// has no title.
 type Item struct {
 	Kind string
 	ID   string
@@ -162,6 +167,8 @@ func (i Item) Link(org grn.GRN) string {
 		return grn.New(org.Identifier, "document", i.ID).String()
 	case KindTask:
 		return grn.New(org.Identifier, "task", i.ID).String()
+	case KindBot, KindSeat:
+		return i.ID
 	case KindComment:
 		if !i.On.IsZero() {
 			return i.On.String() + "#comment=" + i.ID

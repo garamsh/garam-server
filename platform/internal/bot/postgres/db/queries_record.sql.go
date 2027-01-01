@@ -374,8 +374,8 @@ func (q *Queries) ExportBots(ctx context.Context, arg ExportBotsParams) ([]Expor
 
 const exportDeclarations = `-- name: ExportDeclarations :many
 SELECT d.id AS key, json_build_object('id', d.id, 'cluster', d.instance_grn, 'kind', d.kind, 'namespace', d.namespace,
-    'name', d.name, 'generation', d.generation, 'deleted', d.tombstoned, 'createdAt', d.created_at, 'updatedAt', d.updated_at,
-    'object', d.object) AS value
+    'name', d.name, 'generation', d.generation, 'deleted', d.tombstoned, 'createdAt', d.created_at, 'updatedAt', d.updated_at) AS value,
+    d.instance_grn, d.object, d.object_sealed, d.key_version
 FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
 WHERE i.org_grn = $1::text AND d.id > $2::text
 ORDER BY d.id LIMIT $3
@@ -388,11 +388,16 @@ type ExportDeclarationsParams struct {
 }
 
 type ExportDeclarationsRow struct {
-	Key   string
-	Value []byte
+	Key          string
+	Value        []byte
+	InstanceGrn  string
+	Object       []byte
+	ObjectSealed []byte
+	KeyVersion   int32
 }
 
-// An object is written as it was declared, what is null in it too.
+// An object is written as it was declared, what is null in it too, and
+// beside the value, which cannot hold a sealed one.
 func (q *Queries) ExportDeclarations(ctx context.Context, arg ExportDeclarationsParams) ([]ExportDeclarationsRow, error) {
 	rows, err := q.db.Query(ctx, exportDeclarations, arg.OrgGrn, arg.After, arg.Most)
 	if err != nil {
@@ -402,7 +407,14 @@ func (q *Queries) ExportDeclarations(ctx context.Context, arg ExportDeclarations
 	var items []ExportDeclarationsRow
 	for rows.Next() {
 		var i ExportDeclarationsRow
-		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+		if err := rows.Scan(
+			&i.Key,
+			&i.Value,
+			&i.InstanceGrn,
+			&i.Object,
+			&i.ObjectSealed,
+			&i.KeyVersion,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

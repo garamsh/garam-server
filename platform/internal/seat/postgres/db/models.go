@@ -54,12 +54,15 @@ type BotSeatTaskMove struct {
 }
 
 type BotSeatTerm struct {
-	SeatGrn      string
-	Version      int32
-	Name         string
-	Job          string
-	Instructions string
-	WrittenBy    string
-	ByMember     bool
-	WrittenAt    pgtype.Timestamptz
+	SeatGrn            string
+	Version            int32
+	Name               string
+	Job                string
+	Instructions       string
+	WrittenBy          string
+	ByMember           bool
+	WrittenAt          pgtype.Timestamptz
+	InstructionsSealed []byte
+	SealedFor          pgtype.Text
+	KeyVersion         int32
 }

@@ -45,14 +45,14 @@ var companyRows = map[string]map[string]string{
 		"credential": "bot_delegation", "action": "renew", "outcome": "refused", "replay": "false", "serial": "", "not_before": "", "not_after": "",
 		"subject_grn": "grn:NAME/iam/bot/WORD-refused",
 	},
-	"bot_declarations":        {"instance_grn": "grn:NAME/iam/instance/WORD", "tombstoned": "false"},
-	"bot_declarations gone":   {"instance_grn": "grn:NAME/iam/instance/WORD", "tombstoned": "true", "object": "", "id": "WORD-declared-and-gone"},
+	"bot_declarations":        {"instance_grn": "grn:NAME/iam/instance/WORD", "tombstoned": "false", "object_sealed": "", "key_version": "0"},
+	"bot_declarations gone":   {"instance_grn": "grn:NAME/iam/instance/WORD", "tombstoned": "true", "object": "", "object_sealed": "", "key_version": "0", "id": "WORD-declared-and-gone"},
 	"bot_looks":               {"grn": "grn:NAME/iam/bot/WORD-looks"},
 	"bot_seat_moves":          {"what": "made"},
 	"bot_seat_rights":         {"seat_grn": "grn:NAME/iam/seat/WORD", "kind": "role", "value": "ask"},
 	"bot_seat_roles":          {},
 	"bot_seat_teams":          {"seat_grn": "grn:NAME/iam/seat/WORD"},
-	"bot_seat_terms":          {"seat_grn": "grn:NAME/iam/seat/WORD"},
+	"bot_seat_terms":          {"seat_grn": "grn:NAME/iam/seat/WORD", "instructions_sealed": "", "sealed_for": "", "key_version": "0"},
 	"bot_seats":               {"grn": "grn:NAME/iam/seat/WORD", "state": "filled", "provisional": "false"},
 	"bot_switch_offs":         {"bot_grn": "grn:NAME/iam/bot/WORD-off"},
 	"bots":                    {"grn": "grn:NAME/iam/bot/WORD", "provisioning_state": "ready", "runtime_state": "connected"},
@@ -74,8 +74,8 @@ var companyRows = map[string]map[string]string{
 	"plugin_references":       {},
 	"project_members":         {"project_grn": "grn:NAME/iam/project/WORD"},
 	"projects":                {"grn": "grn:NAME/iam/project/WORD"},
+	"registered_bots":         {"soul_sealed": "", "key_version": "0", "grn": "grn:NAME/iam/bot/WORD-registered", "state": "ended", "isolation": "isolated"},
 	"slack_workspaces":        {"name": "WORD"},
-	"registered_bots":         {"grn": "grn:NAME/iam/bot/WORD-registered", "state": "ended", "isolation": "isolated"},
 }
 
 // onceInCompany are the tables that hold one row of an organization at most.
@@ -218,6 +218,7 @@ var companyUnsaid = map[string]string{
 	"bot_seat_rights.id":                    "names the row to a request, which is out",
 	"bot_seat_roles.request_id":             "of a request, which is out",
 	"bot_seat_roles.right_id":               "of a request, which is out",
+	"bot_seat_terms.sealed_for":             "what the sealed column was sealed for",
 	"bot_seats.pc_id":                       "the member's own computer, which the API tells them alone",
 	"bot_seats.pc_name":                     "the member's own computer, which the API tells them alone",
 	"bot_seats.unread_bot":                  "what a person has read",
@@ -296,6 +297,9 @@ var companySealed = map[string][]string{
 	"email_send_attachments.what_sealed": {" enclosure"},
 	"email_sends.content_sealed":         {" posted", " title", " sender"},
 	"emails.content_sealed":              {" letter", " heading", " writer", " paper"},
+	"bot_declarations.object_sealed":     {" role"},
+	"bot_seat_terms.instructions_sealed": {" instructs", " soul"},
+	"registered_bots.soul_sealed":        {" soul"},
 	"cowork_answers.said":                {" words"},
 	"cowork_blobs.media_type":            {" sent.txt"},
 	"cowork_blobs.name":                  {" sent.txt"},
@@ -608,6 +612,10 @@ func formOf(at string, v any, lines map[string]bool) {
 	case map[string]any:
 		for name, one := range v {
 			lines[at+"."+name] = true
+			// What is declared for a bot has garam's form for it.
+			if at == "organization/bot-declarations.json []" && name == "object" {
+				continue
+			}
 			formOf(at+"."+name, one, lines)
 		}
 	}

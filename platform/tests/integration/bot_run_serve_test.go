@@ -124,12 +124,12 @@ func TestServeMachine_HoldsAPlaceToTheRunsItNames(t *testing.T) {
 	base := "https://" + addr
 	d := registeredDevice(t, w, base)
 	const id = "decl-machineruns-reviewer"
-	_, _, err := botpg.New(w.pool).Declare(t.Context(), d.instance, id, object(t, "reviewer"))
+	_, _, err := botpg.New(w.pool, keySpace(t, w.pool)).Declare(t.Context(), d.instance, id, object(t, "reviewer"))
 	require.NoError(t, err)
 	placed, key := bot.BotGRN(w.org.Identifier, id), dpoptest.NewKey(t)
 	issuer, err := identity.NewIssuer(issuerURL, keys.signing, authnpg.NewSessionStore(w.pool), nil,
 		identity.WithBotOwners(registrationpg.New(w.pool, nil), orgpg.New(w.pool), botrecordpg.New(w.pool)),
-		identity.WithDevices(apppg.New(w.pool)), identity.WithPlacedBots(botpg.New(w.pool)), identity.WithRuns(botrunpg.New(w.pool)))
+		identity.WithDevices(apppg.New(w.pool)), identity.WithPlacedBots(botpg.New(w.pool, keySpace(t, w.pool))), identity.WithRuns(botrunpg.New(w.pool)))
 	require.NoError(t, err)
 	issued, err := issuer.IssueDelegation(t.Context(), identity.Delegation{
 		Owner: w.org, Bot: placed, Audience: issuerURL, Scope: []string{"iam:message.send"},

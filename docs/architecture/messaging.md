@@ -337,6 +337,21 @@ for its identifier and bound to its place.
   --messages` and `garam cowork check` go over. A test reads the schema
   and fails for a sealed column that is not in them.
 
+What a bot is told is kept the same way
+([ADR-0479](./adr/0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)
+decision 14), once `GARAM_SEAL_WORDS` is on: what a registered bot and a
+bot in a seat are told to be and do, and what is declared for a cluster's
+bot, in `bot_declarations` and in the log its connector reads
+([ADR-0480](./adr/0480-an-orders-words-stay-with-its-maker-as-who-placed-it-is-erased-and-every-copy-of-a-sealed-word-is-sealed.md)).
+
+- Of a declaration its object is sealed. Its name, its kind and its
+  namespace are not.
+- **One that does not open fails what asked for it**, rather than being
+  answered as empty: a bot would otherwise run without its instructions.
+- `content_columns_test.go` says of each column that can hold text
+  whether it holds content and whether that is sealed, and a column it
+  says nothing of fails it.
+
 ## A bot's mailbox
 
 The messages addressed to a bot garam declared, and how its process

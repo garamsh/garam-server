@@ -4,17 +4,22 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/contact/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	"github.com/garamsh/garam-server/platform/internal/registration"
+	"github.com/garamsh/garam-server/platform/internal/seal"
+	"github.com/garamsh/garam-server/platform/internal/sealedtext"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -22,12 +27,61 @@ import (
 type Store struct {
 	pool *pgxpool.Pool
 	q    *db.Queries
+	keys sealedtext.KeySpace
 }
 
 var _ contact.Store = (*Store)(nil)
 
-// New constructs a Postgres-backed store.
-func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool, q: db.New(pool)} }
+// New constructs a Postgres-backed store that opens what is declared for
+// a bot with keys.
+func New(pool *pgxpool.Pool, keys sealedtext.KeySpace) *Store {
+	return &Store{pool: pool, q: db.New(pool), keys: keys}
+}
+
+// declaredBots answers the bots p names, and the role each declaration
+// gives: none for one that does not open.
+func (s *Store) declaredBots(ctx context.Context, p db.ListDeclaredBotsParams) (rows []db.ListDeclaredBotsRow, roles []string, err error) {
+	const op = "list declared bots"
+	err = s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, keys seal.Keys) error {
+		if rows, err = s.q.WithTx(tx).ListDeclaredBots(ctx, p); err != nil {
+			return pgxerr.Classify(err, op, nil, nil)
+		}
+		roles = make([]string, len(rows))
+		for i, r := range rows {
+			roles[i] = r.Role
+			if r.KeyVersion == 0 {
+				continue
+			}
+			opened, err := botpg.Opened(ctx, keys, botpg.KeptObject{Instance: r.InstanceGrn, ID: r.ID, Sealed: r.ObjectSealed, Version: r.KeyVersion})
+			if err != nil {
+				return err
+			}
+			if opened[0].Unreadable {
+				continue
+			}
+			if roles[i], err = roleOf(opened[0].JSON); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return rows, roles, err
+}
+
+// roleOf is the role that the Bot object gives.
+func roleOf(object json.RawMessage) (string, error) {
+	var bot struct {
+		Spec struct {
+			Persona struct {
+				Role string `json:"role"`
+			} `json:"persona"`
+		} `json:"spec"`
+	}
+	if err := json.Unmarshal(object, &bot); err != nil {
+		return "", errorx.Wrap(err, "read the role a bot is declared with", errorx.KindInternal)
+	}
+	return bot.Spec.Persona.Role, nil
+}
 
 // Entries implements contact.Store.
 func (s *Store) Entries(ctx context.Context, org grn.GRN, sel contact.Selection) ([]contact.Entry, error) {
@@ -41,9 +95,9 @@ func (s *Store) Entries(ctx context.Context, org grn.GRN, sel contact.Selection)
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list members' bots", nil, nil)
 	}
-	declared, err := s.q.ListDeclaredBots(ctx, db.ListDeclaredBotsParams{OrgGrn: org.String(), Every: sel.Every, Ids: botsOf(org, sel.Addresses)})
+	declared, roles, err := s.declaredBots(ctx, db.ListDeclaredBotsParams{OrgGrn: org.String(), Every: sel.Every, Ids: botsOf(org, sel.Addresses)})
 	if err != nil {
-		return nil, pgxerr.Classify(err, "list declared bots", nil, nil)
+		return nil, err
 	}
 	vacant, err := s.q.ListVacantSeats(ctx, db.ListVacantSeatsParams{OrgGrn: org.String(), Every: sel.Every, Addresses: sel.Addresses})
 	if err != nil {
@@ -63,8 +117,8 @@ func (s *Store) Entries(ctx context.Context, org grn.GRN, sel contact.Selection)
 		}
 		entries = append(entries, e)
 	}
-	for _, r := range declared {
-		e := contact.NewDeclaredBot(r.Grn, r.Name, r.Role, r.Intro, r.Stopped)
+	for i, r := range declared {
+		e := contact.NewDeclaredBot(r.Grn, r.Name, roles[i], r.Intro, r.Stopped)
 		if e.Look, err = botlook.FromColumn(r.Look); err != nil {
 			return nil, err
 		}

@@ -1,10 +1,13 @@
 package orgexport
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
+	"slices"
 
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -27,8 +30,8 @@ type Writer interface {
 	// each made by [Name], and ends the one begun before. The bytes of
 	// one that is packed already are kept as they are.
 	Create(name string, packed bool) (io.Writer, error)
-	// Pass says that a thing is left out since it does not open under a
-	// key that did.
+	// Pass says that a thing, or what it says, is left out since it does
+	// not open under a key that did.
 	Pass(item Item)
 	// LeaveOutOlder says that n older emails are left out for the file
 	// holds no more.
@@ -85,6 +88,18 @@ func AsRows[T ~struct {
 }
 
 func (r Row) key() string { return r.Key }
+
+// With is r, whose value is an object with a member at least, with the
+// member name beside the others, for what the database cannot read.
+func (r Row) With(name string, value any) (Row, error) {
+	member, err := json.Marshal(map[string]any{name: value})
+	if err != nil {
+		return Row{}, errorx.Wrap(err, "write "+name, errorx.KindInternal)
+	}
+	object := bytes.TrimRight(r.Value, " \n")
+	r.Value = slices.Concat(object[:len(object)-1], []byte{','}, member[1:])
+	return r, nil
+}
 
 // ListRows writes the rows of page as a list, the file name of w.
 func ListRows(ctx context.Context, w Writer, name string, page Page[Row]) error {
