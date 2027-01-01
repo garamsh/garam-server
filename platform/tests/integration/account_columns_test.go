@@ -79,14 +79,11 @@ sessions: user_grn token_hash kind name refresh_hash cnf_jkt device_name
     previous_refresh_hash
 sign_in_addresses: user_grn address_hash
 sign_in_grants: sealed_token
-slack_calls: user_grn bot_grn
 slack_channel_bots: bot_grn
 slack_channels: unnamed_bot
 slack_link_tries: user_grn session_id state_hash nonce_hash
 slack_people: slack_user user_grn name rooms
-slack_threads: bot_grn
 slack_words: user_grn said
-slack_words_given: bot_grn
 team_mail: writer_grn for_grn holder_grn via_contact
 user_photos: user_grn photo_key
 user_sign_ins: user_grn kind value_hash address_hash
@@ -194,6 +191,9 @@ remote_push_tokens: platform language
 sign_up_attempts: client network
 org_skill_versions: applied_by name summary body
 org_skills: changed_by
+slack_calls: user_grn bot_grn
+slack_threads: bot_grn
+slack_words_given: bot_grn
 store_files: owner_grn name data
 store_order_messages: author_grn body
 store_orders: placed_by_grn for_grn title request result

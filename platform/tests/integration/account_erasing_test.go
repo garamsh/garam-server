@@ -161,6 +161,7 @@ var seededWith = map[string]map[string]string{
 	"remote_reader_tokens":        {"device_id": bytesOf32},
 	"remote_list_entries":         {"signature": bytesOf64},
 	"remote_streams":              {"device_id": bytesOf32},
+	"slack_words":                 {"said": sealedAtOne, "key_version": "1"},
 	"store_files":                 {"data": "'x'", "size": "1", "order_id": "gen_random_uuid()"},
 	"store_orders":                {"deleted_maker": "'x'"},
 	"task_answers":                {"said": sealedAtOne, "key_version": "1"},
