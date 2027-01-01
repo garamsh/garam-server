@@ -14,7 +14,8 @@
 > switches, connections, the trusted signers, apps, installations,
 > instances, operators, seats, registered bots and skills, of decision 8
 > the table of kept secrets and its two routes, which nothing keeps a
-> secret in yet, of decisions 9 and 11 to 16 the access log, and
+> secret in yet, of decisions 9 and 11 to 16 the access log, of
+> decision 10 the policy service's undoing of a rule's write, and
 > decision 18; garam-server's part of garam's ADR-0480;
 > supersedes
 > [ADR-0471](./0471-a-bots-read-of-its-organization-is-a-row-for-one-message-that-its-token-names-and-opens-two-reads-of-names-roles-and-teams.md)

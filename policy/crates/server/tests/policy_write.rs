@@ -22,6 +22,7 @@ mod reserved_cases;
 mod scoped_cases;
 mod team_cases;
 mod trial_cases;
+mod undo_cases;
 mod without_permits_cases;
 
 use std::str::FromStr;

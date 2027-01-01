@@ -42,6 +42,7 @@ const (
 	PolicyService_PoliciesNaming_FullMethodName        = "/garam.policy.v1.PolicyService/PoliciesNaming"
 	PolicyService_ListAuditRecords_FullMethodName      = "/garam.policy.v1.PolicyService/ListAuditRecords"
 	PolicyService_ListAccess_FullMethodName            = "/garam.policy.v1.PolicyService/ListAccess"
+	PolicyService_UndoWrite_FullMethodName             = "/garam.policy.v1.PolicyService/UndoWrite"
 	PolicyService_ExportPolicies_FullMethodName        = "/garam.policy.v1.PolicyService/ExportPolicies"
 	PolicyService_ExportAuditRecords_FullMethodName    = "/garam.policy.v1.PolicyService/ExportAuditRecords"
 )
@@ -155,6 +156,9 @@ type PolicyServiceClient interface {
 	// organization, which the service evaluates itself, of a bot reading
 	// for the reader too.
 	ListAccess(ctx context.Context, in *ListAccessRequest, opts ...grpc.CallOption) (*ListAccessResponse, error)
+	// UndoWrite does the reverse of one write of a rule, asked as that
+	// reverse is (ADR-0473 decision 10). It is the platform's alone.
+	UndoWrite(ctx context.Context, in *UndoWriteRequest, opts ...grpc.CallOption) (*UndoWriteResponse, error)
 	// ExportPolicies answers every version of every policy the
 	// organization holds, a page at a time, for the file of the company's
 	// data (ADR-0479 decision 4). The platform alone calls it, for itself,
@@ -394,6 +398,16 @@ func (c *policyServiceClient) ListAccess(ctx context.Context, in *ListAccessRequ
 	return out, nil
 }
 
+func (c *policyServiceClient) UndoWrite(ctx context.Context, in *UndoWriteRequest, opts ...grpc.CallOption) (*UndoWriteResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UndoWriteResponse)
+	err := c.cc.Invoke(ctx, PolicyService_UndoWrite_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *policyServiceClient) ExportPolicies(ctx context.Context, in *ExportPoliciesRequest, opts ...grpc.CallOption) (*ExportPoliciesResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ExportPoliciesResponse)
@@ -523,6 +537,9 @@ type PolicyServiceServer interface {
 	// organization, which the service evaluates itself, of a bot reading
 	// for the reader too.
 	ListAccess(context.Context, *ListAccessRequest) (*ListAccessResponse, error)
+	// UndoWrite does the reverse of one write of a rule, asked as that
+	// reverse is (ADR-0473 decision 10). It is the platform's alone.
+	UndoWrite(context.Context, *UndoWriteRequest) (*UndoWriteResponse, error)
 	// ExportPolicies answers every version of every policy the
 	// organization holds, a page at a time, for the file of the company's
 	// data (ADR-0479 decision 4). The platform alone calls it, for itself,
@@ -607,6 +624,9 @@ func (UnimplementedPolicyServiceServer) ListAuditRecords(context.Context, *ListA
 }
 func (UnimplementedPolicyServiceServer) ListAccess(context.Context, *ListAccessRequest) (*ListAccessResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListAccess not implemented")
+}
+func (UnimplementedPolicyServiceServer) UndoWrite(context.Context, *UndoWriteRequest) (*UndoWriteResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method UndoWrite not implemented")
 }
 func (UnimplementedPolicyServiceServer) ExportPolicies(context.Context, *ExportPoliciesRequest) (*ExportPoliciesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ExportPolicies not implemented")
@@ -1031,6 +1051,24 @@ func _PolicyService_ListAccess_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PolicyService_UndoWrite_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UndoWriteRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PolicyServiceServer).UndoWrite(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PolicyService_UndoWrite_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PolicyServiceServer).UndoWrite(ctx, req.(*UndoWriteRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _PolicyService_ExportPolicies_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ExportPoliciesRequest)
 	if err := dec(in); err != nil {
@@ -1161,6 +1199,10 @@ var PolicyService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListAccess",
 			Handler:    _PolicyService_ListAccess_Handler,
+		},
+		{
+			MethodName: "UndoWrite",
+			Handler:    _PolicyService_UndoWrite_Handler,
 		},
 		{
 			MethodName: "ExportPolicies",

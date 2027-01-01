@@ -1378,6 +1378,18 @@ is superseded in part). [web-app.md](./web-app.md) §What it serves
 states what the console presents. No operation answers the policies
 naming one subject.
 
+**A rule's write is undone by its reverse** (ADR-0473 decision 10).
+`UndoWrite` takes the ID `ListAccess` answers a write by, and switches
+the rule on or off again or moves its default back. Under the
+organization's lock it refuses a rule that has a later write or no longer
+stands as the write left it, asks what the reverse asks, and records the
+reverse with the two records naming each other. An undoing, an undone
+write, a write that changed nothing and a record from before migration
+000017 are not undone. `ListAccess` answers `undoable` by the same
+condition and the same questions, asked of the reader and recording no
+denial, and so a page with a line to undo takes the organization's lock
+while it is asked. Nothing of the platform's calls `UndoWrite` yet.
+
 ## Policy attachment
 
 Removed. A policy attached to a user, a bot or a group, and the

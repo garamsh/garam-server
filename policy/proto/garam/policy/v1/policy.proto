@@ -131,6 +131,9 @@ service PolicyService {
   // organization, which the service evaluates itself, of a bot reading
   // for the reader too.
   rpc ListAccess(ListAccessRequest) returns (ListAccessResponse);
+  // UndoWrite does the reverse of one write of a rule, asked as that
+  // reverse is (ADR-0473 decision 10). It is the platform's alone.
+  rpc UndoWrite(UndoWriteRequest) returns (UndoWriteResponse);
 
   // ExportPolicies answers every version of every policy the
   // organization holds, a page at a time, for the file of the company's
@@ -1005,6 +1008,56 @@ message AuditRecord {
   // part_of_change is the number of the platform's change a write was
   // part of, and empty for every other record.
   string part_of_change = 20;
+  // undoable says that the caller may undo this write now, by UndoWrite.
+  // ListAccess alone sets it.
+  bool undoable = 21;
+  // undone_by is the write that undid this one, and undoes the one this
+  // one undid. ListAccess alone sets them.
+  AuditTied undone_by = 22;
+  AuditTied undoes = 23;
+}
+
+// AuditTied is the other of the two writes an undoing ties together.
+message AuditTied {
+  int64 id = 1;
+  string subject = 2;
+  string actor = 3;
+  google.protobuf.Timestamp at = 4;
+  string outcome = 5;
+  int32 version_from = 6;
+  int32 version_to = 7;
+}
+
+message UndoWriteRequest {
+  // org is the organization's GRN.
+  string org = 1;
+  // id is the record's, as ListAccess answers it.
+  int64 id = 2;
+  // writer is who asks, actor their bot and askers who asked a bot of
+  // the organization; a press is judged as the write it makes is.
+  Subject writer = 3;
+  Actor actor = 4;
+  repeated Subject askers = 5;
+  int64 needs_carried = 6;
+}
+
+message UndoWriteResponse {
+  UndoResult result = 1;
+  // changed_by, changed_actor and changed_at are of the last write of
+  // the rule, on CHANGED alone, where one is recorded.
+  string changed_by = 2;
+  string changed_actor = 3;
+  google.protobuf.Timestamp changed_at = 4;
+}
+
+enum UndoResult {
+  UNDO_RESULT_UNSPECIFIED = 0;
+  // The write was undone.
+  UNDO_RESULT_UNDONE = 1;
+  // It is no write that is undone, is an undoing or was undone.
+  UNDO_RESULT_NEVER = 2;
+  // The rule was changed since.
+  UNDO_RESULT_CHANGED = 3;
 }
 
 // AuditTrial is who tried and what was decided.

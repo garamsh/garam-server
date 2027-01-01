@@ -5,6 +5,7 @@
 
 use std::str::FromStr;
 
+use audit::{Reverse, Undoable};
 use cedar_policy::{EntityId, EntityTypeName, EntityUid, Policy};
 use decision::{
     Cause, Engine, EntityRef, EntitySource, Error, Hold, OnePass, OrgGrn, OrgPolicies,
@@ -77,6 +78,7 @@ fn origin_of(
         actor: bot,
         askers,
         part_of_change,
+        undoes: None,
     }
 }
 
@@ -167,6 +169,9 @@ struct Deciding<'a> {
     grounds: Option<Grounds>,
     write: OrgWrite,
     _turn: SemaphorePermit<'a>,
+    /// Whether nothing is asked to be done, only whether it could be, so
+    /// that a refusal is no denial.
+    quiet: bool,
 }
 
 /// The stores a write reads and changes in one transaction.
@@ -306,6 +311,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
             grounds,
             write,
             _turn: turn,
+            quiet: false,
         })
     }
 
@@ -331,7 +337,11 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
             return Err(ServiceError::NoWriter);
         };
         let action = action_for(kind, step);
+        let asked_by = (!deciding.quiet).then_some(*principal);
         let refuse = || {
+            let Some(principal) = asked_by else {
+                return;
+            };
             self.record_denial(
                 principal,
                 (&parties.writer.id, action, org.as_str()),
@@ -365,12 +375,13 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
         let sources = (&grounds.policies, &grounds.entities);
         if needs_right(kind, step) {
             return self
-                .permit_right(Some(principal), org, parties, action, sources)
+                .permit_right(asked_by, org, parties, action, sources)
                 .await
                 .map(Some);
         }
-        self.authorize_read(principal, org, parties, action, sources)
-            .await?;
+        if let Some(writer) = self.denied(asked_by, org, parties, action, sources).await? {
+            return Err(ServiceError::WriterDenied { writer, action });
+        }
         Ok(None)
     }
 
@@ -696,7 +707,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
                     continue;
                 };
                 if held_on(guardrail, &party, org, &after).await?.as_ref() != Some(&now) {
-                    self.held_by_owners(principal, org, parties, grounds)
+                    self.held_by_owners(Some(principal), org, parties, grounds)
                         .await?;
                     return Ok(proto::CheckMembershipChangeResponse {});
                 }
@@ -768,14 +779,15 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
         if !may {
             return Ok(());
         }
-        self.held_by_owners(principal, org, parties, grounds).await
+        let asked_by = (!deciding.quiet).then_some(*principal);
+        self.held_by_owners(asked_by, org, parties, grounds).await
     }
 
     /// Refuses unless each of the parties holds the Owner's evidence by
     /// role.
     async fn held_by_owners(
         &self,
-        principal: &Principal,
+        asked_by: Option<&Principal>,
         org: &OrgGrn,
         parties: &Parties<'_>,
         grounds: &Grounds,
@@ -784,7 +796,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
         let roles_only = OnePass::new(RolesOnly(&grounds.policies));
         let without = self
             .denied(
-                Some(principal),
+                asked_by,
                 org,
                 parties,
                 action,
@@ -1053,17 +1065,153 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
         deciding: &mut Deciding<'_>,
         policy: &str,
     ) -> Result<Summary, ServiceError> {
-        if let (Some(parties), Some(grounds)) = (&deciding.parties, &deciding.grounds) {
-            self.authorize_read(
-                deciding.principal,
+        self.reads_rules(deciding).await?;
+        Ok(deciding.write.get(policy).await?)
+    }
+
+    /// Refuses parties one of whom may not read the organization's
+    /// rules.
+    async fn reads_rules(&self, deciding: &Deciding<'_>) -> Result<(), ServiceError> {
+        let (Some(parties), Some(grounds)) = (&deciding.parties, &deciding.grounds) else {
+            return Ok(());
+        };
+        let action = "iam:policy.read";
+        let asked_by = (!deciding.quiet).then_some(deciding.principal);
+        match self
+            .denied(
+                asked_by,
                 &deciding.org,
                 parties,
-                "iam:policy.read",
+                action,
                 (&grounds.policies, &grounds.entities),
             )
-            .await?;
+            .await?
+        {
+            None => Ok(()),
+            Some(writer) => Err(ServiceError::WriterDenied { writer, action }),
         }
-        Ok(deciding.write.get(policy).await?)
+    }
+
+    /// Settles whether `reverse` may be done to a rule, by all that the
+    /// write it is asks (ADR-0473 decision 10), and gives the right to
+    /// write a `permit` where it needs one. The list and the press ask
+    /// here.
+    async fn reversing(
+        &self,
+        deciding: &mut Deciding<'_>,
+        policy: &str,
+        reverse: Reverse,
+    ) -> Result<Option<PermitRight>, ServiceError> {
+        let existing = self.lookup(deciding, policy).await?;
+        let step = match reverse {
+            Reverse::Deactivate => Step::Deactivate,
+            Reverse::Activate => Step::Activate,
+            Reverse::RollBack(_) => Step::RollBack,
+        };
+        let right = self.changing(deciding, &existing, step).await?;
+        if step != Step::Activate {
+            self.loosening(deciding, &existing).await?;
+        }
+        Ok(right)
+    }
+
+    pub(crate) async fn undo_write(
+        &self,
+        principal: &Principal,
+        request: &proto::UndoWriteRequest,
+    ) -> Result<proto::UndoWriteResponse, ServiceError> {
+        let mut deciding = self
+            .deciding(
+                principal,
+                &request.org,
+                (
+                    request.writer.as_ref(),
+                    request.actor.as_ref(),
+                    &request.askers,
+                ),
+                (None, request.needs_carried),
+            )
+            .await?;
+        if deciding.parties.is_none() {
+            return Err(ServiceError::NoWriter);
+        }
+        // Who changed a rule is told only to who may read rules.
+        self.reads_rules(&deciding).await?;
+        let org = deciding.org.as_str().to_owned();
+        let answer = |result: proto::UndoResult| proto::UndoWriteResponse {
+            result: result.into(),
+            ..Default::default()
+        };
+        let (policy, reverse) =
+            match audit::undoable(deciding.write.connection(), &org, request.id).await? {
+                Undoable::Yes { policy, reverse } => (policy, reverse),
+                Undoable::Never => return Ok(answer(proto::UndoResult::Never)),
+                Undoable::Changed(later) => {
+                    return Ok(proto::UndoWriteResponse {
+                        changed_by: later.subject.unwrap_or_default(),
+                        changed_actor: later.actor.unwrap_or_default(),
+                        changed_at: later.at.map(at),
+                        ..answer(proto::UndoResult::Changed)
+                    });
+                }
+                Undoable::Unknown => {
+                    return Err(grant::Error::NotFound(request.id.to_string()).into());
+                }
+            };
+        let right = self.reversing(&mut deciding, &policy, reverse).await?;
+        let mut write = deciding.write;
+        write.undoing(request.id);
+        match (reverse, right) {
+            (Reverse::Deactivate, _) => write.deactivate(&policy).await?,
+            (Reverse::Activate, Some(right)) => write.activate_permit(&policy, &right).await?,
+            (Reverse::Activate, None) => write.activate(&policy).await?,
+            (Reverse::RollBack(version), Some(right)) => {
+                write.roll_back_permit(&policy, version, &right).await?;
+            }
+            (Reverse::RollBack(version), None) => write.roll_back(&policy, version).await?,
+        }
+        Ok(answer(proto::UndoResult::Undone))
+    }
+
+    /// Leaves a line undoable only where the reader may do its reverse
+    /// now, asked as the press asks it and recorded as no denial.
+    async fn may_undo(
+        &self,
+        principal: &Principal,
+        request: &proto::ListAccessRequest,
+        records: &mut [audit::Record],
+    ) -> Result<(), ServiceError> {
+        if !records.iter().any(|record| record.undoable) {
+            return Ok(());
+        }
+        let mut deciding = self
+            .deciding(
+                principal,
+                &request.org,
+                (
+                    request.writer.as_ref(),
+                    request.actor.as_ref(),
+                    &request.askers,
+                ),
+                (None, 0),
+            )
+            .await?;
+        deciding.quiet = true;
+        let org = deciding.org.as_str().to_owned();
+        for record in records.iter_mut().filter(|record| record.undoable) {
+            let asked = audit::undoable(deciding.write.connection(), &org, record.id).await?;
+            record.undoable = match asked {
+                Undoable::Yes { policy, reverse } => {
+                    match self.reversing(&mut deciding, &policy, reverse).await {
+                        Ok(_) => true,
+                        Err(refusal) if refused(&refusal) => false,
+                        Err(error) => return Err(error),
+                    }
+                }
+                _ => false,
+            };
+        }
+        Ok(())
     }
 
     /// The body the request states, made through the checks only
@@ -1215,7 +1363,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
         // A denial still queued is in no page, so a read that did not
         // wait them out does not pass for a whole one.
         let settled = recorder.settled(SETTLE_WITHIN).await;
-        let read = recorder
+        let mut read = recorder
             .access(&audit::Access {
                 org: org.as_str(),
                 who: &request.who,
@@ -1236,12 +1384,21 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
                 reserved: &grant::RESERVED_PREFIXES,
             })
             .await?;
+        self.may_undo(principal, request, &mut read.records).await?;
         Ok(proto::ListAccessResponse {
             records: read.records.iter().map(audit_record_of).collect(),
             denials_incomplete: read.denials_incomplete || (request.denials && !settled),
             automatic_count: read.automatic.unwrap_or_default(),
         })
     }
+}
+
+/// Whether an error is a refusal of the reader, not a failure to ask.
+fn refused(error: &ServiceError) -> bool {
+    matches!(
+        crate::status::to_status(error).code(),
+        tonic::Code::PermissionDenied | tonic::Code::NotFound | tonic::Code::FailedPrecondition
+    )
 }
 
 /// The values of an access read that are bounded: the people and bots
@@ -1368,6 +1525,21 @@ pub(crate) fn audit_record_of(record: &audit::Record) -> proto::AuditRecord {
             now: crate::policy_trial::decision_of(trial.now).into(),
             applied: crate::policy_trial::decision_of(trial.applied).into(),
         }),
+        undoable: record.undoable,
+        undone_by: record.undone_by.as_ref().map(tied_of),
+        undoes: record.undoes.as_ref().map(tied_of),
+    }
+}
+
+fn tied_of(tied: &audit::Tied) -> proto::AuditTied {
+    proto::AuditTied {
+        id: tied.id,
+        subject: tied.subject.clone().unwrap_or_default(),
+        actor: tied.actor.clone().unwrap_or_default(),
+        at: Some(at(tied.at)),
+        outcome: tied.outcome.clone(),
+        version_from: tied.version_from.unwrap_or_default(),
+        version_to: tied.version_to.unwrap_or_default(),
     }
 }
 
