@@ -56,16 +56,8 @@ func (s *Store) TakeTasks(ctx context.Context) (*seat.Tasks, error) {
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read a seat's tasks that failed", nil, nil)
 	}
-	out.Leaving = map[string]grn.GRN{}
-	for _, r := range again {
-		page := r.Page.String()
-		out.Again = append(out.Again, page)
-		if r.GiverGrn == "" {
-			continue
-		}
-		if out.Leaving[page], err = parse(r.GiverGrn); err != nil {
-			return nil, err
-		}
+	for _, page := range again {
+		out.Again = append(out.Again, page.String())
 	}
 	return out, nil
 }
@@ -81,26 +73,6 @@ func (s *Store) botsOf(ctx context.Context, seats ...string) (map[string][]strin
 		out[r.SeatGrn] = append(out[r.SeatGrn], r.BotGrn)
 	}
 	return out, nil
-}
-
-// TaskLeaving implements seat.TaskStore.
-func (s *Store) TaskLeaving(ctx context.Context, t *seat.Tasks, page string, giver grn.GRN) error {
-	var id, node pgtype.UUID
-	if err := errors.Join(id.Scan(t.ID), node.Scan(page)); err != nil {
-		return errorx.Wrap(err, "parse a page", errorx.KindInternal)
-	}
-	return s.inTx(ctx, func(q *db.Queries) error {
-		address, err := q.HoldTaskMoves(ctx, id)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return seat.ErrChanged
-		}
-		if err != nil {
-			return pgxerr.Classify(err, "hold a seat's tasks", nil, nil)
-		}
-		return pgxerr.Classify(q.PutTaskLeft(ctx, db.PutTaskLeftParams{
-			SeatGrn: address, Page: node, GiverGrn: pgtype.Text{String: giver.String(), Valid: true}, Again: true,
-		}), "record who gave a task", nil, nil)
-	})
 }
 
 // TaskPast implements seat.TaskStore.
