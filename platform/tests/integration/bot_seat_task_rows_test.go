@@ -352,21 +352,9 @@ func TestSeatRows_ATaskThatMayNotGoStaysAndTellsWhoAsked(t *testing.T) {
 	gone := grn.New(w.org.Identifier, "registered-bot", uuid.NewString()).String()
 	made := w.given(t, w.bob.ID)
 
-	// A run on it takes nobody in when garam passes the task on, and is
-	// not stopped: nobody worded or asked anything.
-	var run string
-	require.NoError(t, w.pool.QueryRow(ctx, `INSERT INTO bot_runs (org_grn, bot_grn, kind, task_id)
-		VALUES ($1, $2, 'given', $3) RETURNING id`, w.org.String(), gone, made.ID).Scan(&run))
-
 	got, err := w.tasks.Reseat(ctx, w.org, made.ID, task.Reseat{From: []string{w.bob.ID}, To: gone})
 	require.NoError(t, err)
 	assert.Equal(t, w.ada.ID, got)
-	var stopped bool
-	var askers int
-	require.NoError(t, w.pool.QueryRow(ctx, `SELECT stop_at IS NOT NULL OR ended_at IS NOT NULL,
-		(SELECT count(*) FROM bot_run_askers WHERE run_id = r.id) FROM bot_runs r WHERE id = $1`, run).Scan(&stopped, &askers))
-	assert.False(t, stopped)
-	assert.Zero(t, askers)
 
 	got, err = w.tasks.Reseat(ctx, w.org, made.ID, task.Reseat{From: []string{w.cara.ID}, To: w.cara.ID})
 	require.NoError(t, err)
@@ -374,6 +362,12 @@ func TestSeatRows_ATaskThatMayNotGoStaysAndTellsWhoAsked(t *testing.T) {
 	after, err := w.tasks.Read(ctx, w.org, w.ada.ID, made.ID)
 	require.NoError(t, err)
 	assert.Equal(t, made.Last.ID, after.Last.ID, "neither moved it")
+
+	// A run on it takes nobody in when garam passes the task on, and is
+	// not stopped: nobody worded or asked anything.
+	var run string
+	require.NoError(t, w.pool.QueryRow(ctx, `INSERT INTO bot_runs (org_grn, bot_grn, kind, task_id)
+		VALUES ($1, $2, 'given', $3) RETURNING id`, w.org.String(), gone, made.ID).Scan(&run))
 
 	// Who asked for it is of those it is taken from, and nobody else
 	// answers for it.
@@ -394,6 +388,12 @@ func TestSeatRows_ATaskThatMayNotGoStaysAndTellsWhoAsked(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, w.ada.ID, after.Head.Assignee)
 	assert.Empty(t, after.Last.By, "garam's, where nobody is known")
+	var stopped bool
+	var askers int
+	require.NoError(t, w.pool.QueryRow(ctx, `SELECT stop_at IS NOT NULL OR ended_at IS NOT NULL,
+		(SELECT count(*) FROM bot_run_askers WHERE run_id = r.id) FROM bot_runs r WHERE id = $1`, run).Scan(&stopped, &askers))
+	assert.False(t, stopped)
+	assert.Zero(t, askers)
 
 	var nobodys int
 	require.NoError(t, w.pool.QueryRow(ctx, `SELECT count(*) FROM task_moves WHERE task_id = $1 AND by_grn IS NULL`, made.ID).Scan(&nobodys))
