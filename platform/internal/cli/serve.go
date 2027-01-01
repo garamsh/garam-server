@@ -67,6 +67,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/photo"
 	photopg "github.com/garamsh/garam-server/platform/internal/photo/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
+	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	"github.com/garamsh/garam-server/platform/internal/presence"
 	presencepg "github.com/garamsh/garam-server/platform/internal/presence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/product"
@@ -438,6 +439,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithIdentity(issuer).
 		WithBotRuns(botrunpg.New(pool)).
 		WithPolicyRelay(countedRelay(relay, pool)).
+		WithMemberships(policyfeedpg.NewStore(pool)).
 		WithFence(fence).
 		WithApps(apps, apps, bots, bots, bots).
 		WithBotAvailability(bot.NewAvailabilityService(bots, apps, bot.AvailabilityConfig{Wakes: availabilityWakes})).

@@ -196,6 +196,10 @@ func (s *Server) DeleteProject(w http.ResponseWriter, r *http.Request, orgSlug a
 		writeError(w, err)
 		return
 	}
+	if err := s.keepsGuardrails(r, orgSlug, u, policyfeed.Membership{In: projectOf(projectGRN(orgSlug, projectSlug))}); err != nil {
+		writeError(w, err)
+		return
+	}
 	ctx, raised := s.recording(r.Context())
 	if err := s.orgs.DeleteProject(ctx, projectGRN(orgSlug, projectSlug)); err != nil {
 		writeError(w, err)
@@ -264,6 +268,12 @@ func (s *Server) AddProjectMember(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
+	if err := s.keepsGuardrails(r, orgSlug, u, policyfeed.Membership{
+		In: projectOf(projectGRN(orgSlug, projectSlug)), Member: member.String(), Adds: true,
+	}); err != nil {
+		writeError(w, err)
+		return
+	}
 	if err := s.orgs.AddProjectMember(r.Context(), projectGRN(orgSlug, projectSlug), member); err != nil {
 		writeError(w, err)
 		return
@@ -289,6 +299,10 @@ func (s *Server) RemoveProjectMember(w http.ResponseWriter, r *http.Request, org
 	}
 	member, err := grn.Parse(memberGRN)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.keepsGuardrails(r, orgSlug, u, policyfeed.Membership{In: projectOf(projectGRN(orgSlug, projectSlug)), Member: member.String()}); err != nil {
 		writeError(w, err)
 		return
 	}

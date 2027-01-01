@@ -3479,6 +3479,7 @@ ADRs:
   from its line; `listAccessLog` merges it with the policy service's
   writes and denials, by who, kind, result and period; supersedes 0471;
   amends 0201, 0241, 0382, 0392, 0393 and 0436; amended by 0475;
+  superseded in part by 0497;
   accepted, built in part
 - [0474](./adr/0474-the-garam-console-has-a-frame-of-its-own-and-is-in-english-until-a-person-chooses.md)
   — a console screen is drawn in a frame of its own, with a bar, a menu
@@ -3584,6 +3585,9 @@ ADRs:
   — `cowork_errand_reads` and `cowork_errand_pages` lose their foreign
   keys in the migration that adds the errands of tasks, and triggers
   delete and refuse what the keys did; amends 0467 decision 16;
+- [0497](./adr/0497-a-membership-change-passes-only-where-every-guardrail-is-on-its-parties-just-as-before.md)
+  — a change of who is in what passes only where each `forbid` that may
+  match a party is on them just as before; supersedes in part 0473;
   accepted, built
 - [0495](./adr/0495-a-mention-in-a-pages-body-is-asked-about-as-the-inbox-takes-it-and-a-share-tells-those-named-alone.md)
   — the reader of a body mention or a share is asked about as the event
