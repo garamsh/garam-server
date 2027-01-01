@@ -108,8 +108,8 @@ func (s *Server) explain(r *http.Request, c *caller, target grn.GRN, action stri
 	return apigen.PermissionExplanation{Decision: decision, Basis: apigen.BasisPolicyService, Grounds: grounds}, nil
 }
 
-// asksAll asks each of actions on target: the first denial, or one allow
-// resting on the reasons of them all.
+// asksAll asks each of actions on target: the first denial, or one
+// allow resting on the reasons of them all.
 func (s *Server) asksAll(
 	r *http.Request, c *caller, target grn.GRN, actions []string,
 ) (policydecision.Decision, error) {

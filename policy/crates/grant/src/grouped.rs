@@ -12,8 +12,8 @@ use cedar_policy::{ActionConstraint, Policy};
 /// The actions that are groups of the parts they were divided into.
 const DIVIDED: [&str; 3] = ["org.update", "org.invite", "policy.attach"];
 
-/// `source` with every `==`, `!=` and set's `contains` that compares the
-/// action to a divided one asking whether the action is in it.
+/// `source` with every `==`, `!=` and set's `contains` that compares
+/// the action to a divided one asking whether the action is in it.
 pub(crate) fn grouped(source: &str) -> Cow<'_, str> {
     let tokens = tokens(source);
     let mut edits: Vec<(Range<usize>, String)> = Vec::new();
@@ -185,7 +185,8 @@ fn contains(source: &str, tokens: &[Token<'_>], at: usize) -> Option<(Range<usiz
     if !any || !call || !is_action(tokens, next + 4) || !is(tokens, next + 5, ")") {
         return None;
     }
-    // Parenthesized, since a `!` before the set binds tighter than `in`.
+    // Parenthesized, since a `!` before the set binds tighter than
+    // `in`.
     let set = &source[tokens[at].at..tokens[next].end()];
     Some((
         tokens[at].at..tokens[next + 5].end(),

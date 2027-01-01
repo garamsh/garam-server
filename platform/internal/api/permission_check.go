@@ -255,8 +255,8 @@ func partsAsked(action string, resource *apigen.PermissionResource) []string {
 }
 
 // decideAll answers the pairs in order. A pair naming a divided action
-// is allowed where every part of it is, until no supported program sends
-// the old name (ADR-0473 decision 18).
+// is allowed where every part of it is, until no supported program
+// sends the old name (ADR-0473 decision 18).
 func (s *Server) decideAll(
 	r *http.Request, c *caller, checks []apigen.PermissionCheck, targets []grn.GRN,
 ) ([]apigen.PermissionCheckResult, error) {

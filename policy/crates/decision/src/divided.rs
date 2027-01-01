@@ -21,8 +21,8 @@ pub(crate) fn before(action: &str) -> Option<&'static str> {
     })
 }
 
-/// Whether an operation that asks `part` may have asked `action` before:
-/// one that writes an entity's roles asked for the write alone.
+/// Whether an operation that asks `part` may have asked `action`
+/// before: one that writes an entity's roles asked for the write alone.
 pub(crate) fn asked_beside(part: &str, action: &str) -> bool {
     matches!(
         (part, action),

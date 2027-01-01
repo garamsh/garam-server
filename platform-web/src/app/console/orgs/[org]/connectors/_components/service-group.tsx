@@ -42,9 +42,9 @@ function resultOf(value: string | undefined): Result | undefined {
  *
  * An administrator connects, reconnects and disconnects here and
  * chooses the bots; the group asks once whether the caller may
- * (`iam:connection.manage`) and leaves the controls out only on an explicit
- * deny, so the API refuses an unanswered check (ADR-0103). Installing
- * (`iam:installation.create`) is left out the same way.
+ * (`iam:connection.manage`) and leaves the controls out only on an
+ * explicit deny, so the API refuses an unanswered check (ADR-0103).
+ * Installing (`iam:installation.create`) is left out the same way.
  *
  * garam's callback sends the browser back with the connection's name
  * and how the connect ended, which the group says above the list.

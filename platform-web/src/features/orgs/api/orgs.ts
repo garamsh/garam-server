@@ -377,8 +377,8 @@ export function lookupOrgMembers(
 /**
  * The invitations of an organization that can still be accepted, and
  * whether this garam mails an invitation (ADR-0359). A caller without
- * `iam:org.member-role` is refused them, and that refusal is returned rather
- * than answered with not-found.
+ * `iam:org.member-role` is refused them, and that refusal is returned
+ * rather than answered with not-found.
  */
 export function readPendingInvitations(
   org: string,

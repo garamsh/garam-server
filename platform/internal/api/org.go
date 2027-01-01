@@ -503,8 +503,9 @@ func (s *Server) authorizedCaller(r *http.Request, orgGRN, target grn.GRN, u *us
 }
 
 // authorizeBeside is authorizeOn for a part asked beside the action the
-// operation already asked: before is that action, which a policy version
-// stored before the division is asked by (ADR-0473 decision 18).
+// operation already asked: before is that action, which a policy
+// version stored before the division is asked by (ADR-0473 decision
+// 18).
 func (s *Server) authorizeBeside(
 	r *http.Request, orgGRN, target grn.GRN, u *user.User, action, before string,
 ) error {
@@ -549,8 +550,8 @@ func (s *Server) admitted(
 // authorizeOverMember is what granting or touching a role above member
 // takes, asked of a caller authorize has already admitted:
 // iam:org.update, with the organization's permits left out, so only a
-// role answers it and a permit of an invitation or member action reaches
-// members alone.
+// role answers it and a permit of an invitation or member action
+// reaches members alone.
 func (s *Server) authorizeOverMember(r *http.Request, orgGRN grn.GRN, u *user.User) error {
 	c, err := s.callerIn(r, orgGRN, u)
 	if err != nil {
@@ -847,10 +848,10 @@ func memberToAPI(m *org.Membership, nickname *string) apigen.Member {
 }
 
 // UpdateOrgMember changes a member's role. Requires
-// iam:org.member-role; an administrator's evidence where the member holds or is given a role
-// above member; and iam:org.delete where the change grants ownership or
-// takes it from an owner, so an administrator cannot reach an owner
-// (ADR-0241).
+// iam:org.member-role; an administrator's evidence where the member
+// holds or is given a role above member; and iam:org.delete where the
+// change grants ownership or takes it from an owner, so an
+// administrator cannot reach an owner (ADR-0241).
 func (s *Server) UpdateOrgMember(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, memberGRN apigen.MemberGrn) {
 	u, err := s.manager(r)
 	if err != nil {
@@ -917,11 +918,10 @@ func (s *Server) UpdateOrgMember(w http.ResponseWriter, r *http.Request, orgSlug
 
 // SuspendOrgMember sets a member's access aside while they keep their
 // role, teams and projects. Requires iam:org.member-suspend,
-// an administrator's evidence where the member is above the member role, and
-// iam:org.delete where they are an owner, as removing one does
-// (ADR-0366). A
-// caller cannot suspend themselves, and the last owner who is not
-// suspended cannot be suspended.
+// an administrator's evidence where the member is above the member
+// role, and iam:org.delete where they are an owner, as removing one
+// does (ADR-0366). A caller cannot suspend themselves, and the last
+// owner who is not suspended cannot be suspended.
 func (s *Server) SuspendOrgMember(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, memberGRN apigen.MemberGrn) {
 	s.changeSuspension(w, r, orgSlug, memberGRN, true)
 }
