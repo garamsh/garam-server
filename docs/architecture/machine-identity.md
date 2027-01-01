@@ -701,6 +701,19 @@ them.
   full. A stop is written on the turn and then the run, and who asked
   stops it with the policy service asked nothing. A suspended member is
   refused as one who left.
+- **A person has a cut off or set aside run wait again**
+  (`restartBotRun`), where it asked for it and may still chat with the
+  bot. A run with rows to wait again is restarted once, and what waits
+  goes the way a hand-out takes it.
+- **A run one of whose askers may no longer give work is told to stop**
+  (ADR-0475 decision 11). A suspension or removal of a member, and an
+  account asked to be deleted, stop in their own transaction. The right
+  to chat is the policy service's, so `serve machine` asks it every 30
+  seconds of the askers of every open run but an owner's, each person
+  and bot once, as a probe. It first stops the runs of an asker who
+  cannot be named, which needs no question. A run that fails or whose
+  question gets no answer goes on until a later pass. The connection
+  calls that wait in a run so stopped end as `asker_gone`.
 - **A connector asks whether a run stands** (`getBotRunState`), of the
   bots placed on its own instance. One told to stop does not.
 - **`serve machine` ends every 30 seconds** what is not renewed, whose

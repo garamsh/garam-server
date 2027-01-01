@@ -456,3 +456,11 @@ a process that takes it.
   wrote it while that run stands, and one it carries later bears the
   mark. An app connection's token is not: the hub knows which run its
   gateway asks for.
+- 2027-01-02 — Decision 11 has a run told to stop in the change's
+  transaction where garam-server makes the change, and else at its next
+  request. A suspension and a removal from the organization are stopped
+  so. Who may chat with the bot is the policy service's answer, which no
+  transaction here holds, and a team, a role or a rule changes it. A run
+  at work may make no request, so `serve machine` asks the service every
+  30 seconds instead. A question it does not answer stops nothing: the
+  run is asked of again.

@@ -54,6 +54,8 @@ func (h *heldRuns) ForStop(context.Context, grn.GRN, grn.GRN, string, grn.GRN) (
 
 func (h *heldRuns) Stop(context.Context, string) error { return h.fault }
 
+func (h *heldRuns) Restart(context.Context, string) error { return h.fault }
+
 func (r *heldRuns) Askers(context.Context, string) ([]string, error) { return r.askers, r.err }
 
 func (r *heldRuns) ForgetInstance(_ context.Context, org, instance grn.GRN) error {
