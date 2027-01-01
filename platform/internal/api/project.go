@@ -260,6 +260,10 @@ func (s *Server) AddProjectMember(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
+	if err := s.authorizePlace(r, orgGRN(orgSlug), u, projectGRN(orgSlug, projectSlug)); err != nil {
+		writeError(w, err)
+		return
+	}
 	if err := s.orgs.AddProjectMember(r.Context(), projectGRN(orgSlug, projectSlug), member); err != nil {
 		writeError(w, err)
 		return

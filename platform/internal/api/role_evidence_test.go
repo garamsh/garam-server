@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"context"
 	"net/http"
 	"slices"
 	"testing"
@@ -8,8 +9,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
+	"github.com/garamsh/garam-server/platform/internal/policyrelay"
+	"github.com/garamsh/garam-server/platform/internal/seat"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -70,4 +74,144 @@ func TestScopedRoles_ARoleIsGivenByWhoHoldsItsEvidence(t *testing.T) {
 	require.Equal(t, http.StatusOK, grant("admin", m.admin))
 	rec := m.do(t, "POST", projects, `{"name":"apollo","roles":["admin"]}`, m.admin)
 	assert.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+}
+
+// ADR-0473 decision 4: a place in a team or project asks the evidence
+// of each role that comes with it, by grant or by link.
+func TestPlaces_APlaceIsGivenByWhoHoldsTheEvidenceOfItsRoles(t *testing.T) {
+	m := newMemberFixture(t)
+	actions := []string{
+		org.ActionGroupCreate, org.ActionGroupMemberAdd, org.ActionGroupGrant,
+		org.ActionProjectCreate, org.ActionProjectMemberAdd, org.ActionProjectGrant,
+	}
+	admin := grn.New("root", user.ServiceType, "admin-sub")
+	var perms []permission
+	for _, action := range actions {
+		owner := grn.New("root", user.ServiceType, "owner-sub")
+		perms = append(perms, permission{admin, action}, permission{owner, action})
+	}
+	m.permitMore(append(perms, permission{m.memberG, org.ActionOrgRead})...)
+	byRole := slices.Clone(m.perms)
+	m.decisions.ExpectedCalls = nil
+	// The member holds every action of the routes by a permit, and the
+	// administrator's evidence by a permit as well.
+	m.answers(func(q policydecision.Question) (bool, error) {
+		return slices.Contains(byRole, permission{q.Subject, q.Action}) ||
+			!q.WithoutPermits && q.Subject == m.memberG &&
+				(q.Action == org.ActionOrgUpdate || slices.Contains(actions, q.Action)), nil
+	})
+	of := grn.Org(m.slug)
+	team := func(name string) grn.GRN {
+		return grn.New(m.slug, org.ServiceTypeGroup, createGroup(t, m.fixture, m.owner, m.slug, name))
+	}
+	project := func(name, roles string) grn.GRN {
+		rec := m.do(t, "POST", "/orgs/"+m.slug+"/projects",
+			`{"name":"`+name+`","roles":[`+roles+`]}`, m.admin)
+		require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+		g, err := grn.Parse(decodeBody[apigen.Project](t, rec).Grn)
+		require.NoError(t, err)
+		return g
+	}
+	giveRoles := func(g grn.GRN, roles ...string) {
+		_, err := m.orgs.UpdateGroup(testCtx(t), g, org.GroupPatch{Roles: roles})
+		require.NoError(t, err)
+	}
+	grantOn := func(g, on grn.GRN, role org.Role) {
+		require.NoError(t, m.orgs.PutGroupGrant(testCtx(t), &org.GroupGrant{Group: g, Resource: on, Role: role}))
+	}
+	link := func(to grn.GRN, role policyrelay.Role) {
+		m.policies.naming = []policyrelay.Named{{Body: policyrelay.Body{
+			Kind: policyrelay.KindRoleLink,
+			Link: &policyrelay.RoleLink{Role: role, Principal: to, Resource: of},
+		}}}
+	}
+
+	own := team("own")
+	giveRoles(own, "admin")
+	granted := team("granted")
+	grantOn(granted, of, org.RoleAdmin)
+	parent, child := team("parent"), team("child")
+	giveRoles(parent, "admin")
+	under := parent
+	_, err := m.orgs.UpdateGroup(testCtx(t), child, org.GroupPatch{Parent: &under})
+	require.NoError(t, err)
+	inProject := team("in-project")
+	grantOn(inProject, project("held", `"admin"`), org.RoleMember)
+	linked, plain := team("linked"), team("plain")
+	teams := map[string]grn.GRN{
+		"the team's own role": own, "the team's grant": granted, "the role of a team above": child,
+		"the role of a project the team holds a grant on": inProject,
+	}
+	add := func(kind string, place grn.GRN, cookie *http.Cookie) int {
+		return m.do(t, "POST", "/orgs/"+m.slug+"/"+kind+"/"+place.Identifier+"/members",
+			`{"memberGrn":"`+m.memberG.String()+`"}`, cookie).Code
+	}
+
+	for name, place := range teams {
+		assert.Equal(t, http.StatusForbidden, add("groups", place, m.member), name)
+		assert.Equal(t, http.StatusNoContent, add("groups", place, m.admin), name)
+	}
+	apollo := project("apollo", `"admin"`)
+	assert.Equal(t, http.StatusForbidden, add("projects", apollo, m.member), "the project's role")
+	assert.Equal(t, http.StatusNoContent, add("projects", apollo, m.admin))
+
+	link(linked, policyrelay.RoleAdmin)
+	assert.Equal(t, http.StatusForbidden, add("groups", linked, m.member), "a role link")
+	link(linked, policyrelay.RoleWorker)
+	assert.Equal(t, http.StatusForbidden, add("groups", linked, m.member), "a worker's role link")
+	// Controls: a link of another's says nothing of this team, and a
+	// team with no role is filled by whoever may add to it.
+	link(grn.New(m.slug, org.ServiceTypeGroup, "other"), policyrelay.RoleAdmin)
+	assert.Equal(t, http.StatusNoContent, add("groups", linked, m.member))
+	assert.Equal(t, http.StatusNoContent, add("groups", plain, m.member))
+}
+
+// listedSeat is a seat that keeps the rights it is given.
+type listedSeat struct {
+	seat.Store
+	rights []seat.Right
+}
+
+func (l listedSeat) Rights(context.Context, grn.GRN, grn.GRN) ([]seat.Right, grn.GRN, error) {
+	return l.rights, grn.GRN{}, nil
+}
+
+// ADR-0473 decision 4: a seat's right is givable only by who holds the
+// evidence of the role it gives, a role of its team among them.
+func TestSeatRights_ARightIsGivableByWhoHoldsItsEvidence(t *testing.T) {
+	m := newMemberFixture(t)
+	owner := grn.New("root", user.ServiceType, "owner-sub")
+	m.permitMore(permission{owner, org.ActionGroupCreate}, permission{m.memberG, org.ActionOrgRead},
+		permission{m.memberG, org.ActionBotRegister})
+	byRole := slices.Clone(m.perms)
+	m.decisions.ExpectedCalls = nil
+	// The member is permitted everything asked with the permits in.
+	m.answers(func(q policydecision.Question) (bool, error) {
+		return slices.Contains(byRole, permission{q.Subject, q.Action}) ||
+			!q.WithoutPermits && q.Subject == m.memberG, nil
+	})
+	of := grn.Org(m.slug).String()
+	team := func(name string, roles ...string) string {
+		g := grn.New(m.slug, org.ServiceTypeGroup, createGroup(t, m.fixture, m.owner, m.slug, name))
+		_, err := m.orgs.UpdateGroup(testCtx(t), g, org.GroupPatch{Roles: roles})
+		require.NoError(t, err)
+		return g.String()
+	}
+	m.server.WithSeats(listedSeat{rights: []seat.Right{
+		{ID: "admin-role", Kind: seat.RightRole, Resource: of, Role: "admin"},
+		{ID: "member-role", Kind: seat.RightRole, Resource: of, Role: "member"},
+		{ID: "admin-team", Kind: seat.RightTeam, Resource: team("leads", "admin")},
+		{ID: "plain-team", Kind: seat.RightTeam, Resource: team("crew")},
+	}})
+
+	rec := m.do(t, "GET", "/orgs/"+m.slug+"/seats/reviewer/rights", "", m.member)
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	givable := map[string]bool{}
+	for _, right := range decodeBody[apigen.BotSeatRightList](t, rec).Rights {
+		givable[right.Id] = right.Givable
+	}
+	assert.Equal(t, map[string]bool{
+		"admin-role": false, "member-role": true, "admin-team": false, "plain-team": true,
+	}, givable)
 }

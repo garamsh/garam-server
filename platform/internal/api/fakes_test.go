@@ -2481,6 +2481,8 @@ func newFakeReports(records *fakeAppStore) *fakeReports {
 type fakePolicies struct {
 	policyrelay.Service
 	mu sync.Mutex
+	// naming is what Naming answers, whoever is asked about.
+	naming []policyrelay.Named
 	// created holds each policy's write and body; active the
 	// identifiers activated.
 	created map[string]policyrelay.Body
@@ -2587,6 +2589,12 @@ func (p *fakePolicies) List(context.Context, grn.GRN, grn.GRN) ([]policyrelay.Po
 
 // isActive reports whether the policy id names stands and was
 // activated.
+func (p *fakePolicies) Naming(context.Context, grn.GRN, grn.GRN) ([]policyrelay.Named, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.naming, nil
+}
+
 func (p *fakePolicies) isActive(id string) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
