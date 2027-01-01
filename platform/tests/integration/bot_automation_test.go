@@ -2,6 +2,7 @@ package integration_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -503,7 +504,9 @@ func TestBotAutomation_ARunThatChangedSinceWritesNone(t *testing.T) {
 	w.asked(over, w.owner)
 	w.ended(over, "done")
 	refused(over, "a run that is over")
-	execSQL(t, w.pool, `UPDATE bot_runs SET outside = true WHERE id = $1`, w.turnRun)
+	execSQL(t, w.pool, `UPDATE bot_runs SET stop_at = now() WHERE id = $1`, w.turnRun)
+	refused(w.turnRun, "told to stop")
+	execSQL(t, w.pool, `UPDATE bot_runs SET stop_at = NULL, outside = true WHERE id = $1`, w.turnRun)
 	refused(w.turnRun, "outside words in it")
 	assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM bot_automations WHERE version = 1`))
 }
@@ -613,6 +616,91 @@ func TestBotAutomation_TheCardIsOfTheAutomationAsItIs(t *testing.T) {
 	one, status = w.find(w.owner, id)
 	require.Equal(t, http.StatusOK, status)
 	assert.True(t, one.On)
+}
+
+// What is pressed is what the maker saw, also where the bot changes it,
+// or it goes, while the press is on its way.
+func TestBotAutomation_APressWaitsForAWriteThatIsInFlight(t *testing.T) {
+	changed := `UPDATE bot_automations SET version = version + 1 WHERE id = $1`
+	for name, c := range map[string]struct{ action, write, refused string }{
+		"turning it on":      {"accept", changed, "chat.card_changed"},
+		"declining it":       {"decline", changed, "chat.card_changed"},
+		"one that goes":      {"accept", `DELETE FROM bot_automations WHERE id = $1`, "chat.card_withdrawn"},
+		"one its maker took": {"accept", `UPDATE bot_automations SET drafted_in = NULL, drafted_new = false, off_because = NULL WHERE id = $1`, "chat.card_withdrawn"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newAutomationWorld(t, "autoflight-"+uuid.NewString()[:8])
+			id := w.botMade(hourly()).Id.String()
+			shown := w.drafted(id)
+			tx, err := w.pool.Begin(t.Context())
+			require.NoError(t, err)
+			defer func() { _ = tx.Rollback(context.Background()) }()
+			_, err = tx.Exec(t.Context(), `SELECT 1 FROM bot_automations WHERE id = $1 FOR UPDATE`, id)
+			require.NoError(t, err)
+			done := make(chan *platformsdk.AnswerChatCardResponse, 1)
+			go func() { done <- w.press(w.owner, shown.Id, shown.Revision, c.action, "", "") }()
+			select {
+			case res := <-done:
+				t.Fatalf("it was pressed over a write in flight: %s", res.Body)
+			case <-time.After(500 * time.Millisecond):
+			}
+			// The write reaches the card too, which the press does not hold.
+			_, err = tx.Exec(t.Context(), c.write, id)
+			require.NoError(t, err)
+			require.NoError(t, tx.Commit(t.Context()))
+
+			res := <-done
+			assert.Equal(t, http.StatusConflict, res.StatusCode(), string(res.Body))
+			assert.Equal(t, c.refused, cardReason(res.Body))
+			assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM bot_automations WHERE switched_on`))
+			if c.write == changed {
+				assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM bot_automations WHERE version = 2`), "it is left as it was written")
+			}
+		})
+	}
+}
+
+func TestBotAutomation_ItsCardGoesAsItsMakerTurnsItOnOrDeletesIt(t *testing.T) {
+	for name, does := range map[string]func(w automationWorld, id string) (int, string){
+		"turned on": func(w automationWorld, id string) (int, string) {
+			return w.send(w.owner, http.MethodPatch, w.automations(id), map[string]any{"version": 1, "on": true}, nil)
+		},
+		"deleted": func(w automationWorld, id string) (int, string) {
+			return w.send(w.owner, http.MethodDelete, w.automations(id), nil, nil)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newAutomationWorld(t, "autotaken-"+uuid.NewString()[:8])
+			id := w.botMade(hourly()).Id.String()
+			w.drafted(id)
+			status, body := does(w, id)
+			require.Less(t, status, http.StatusBadRequest, body)
+			assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM bot_chat_cards WHERE state = 'open'`), "the bot is told of none that waits")
+			assert.Equal(t, platformsdk.ChatCardStateWithdrawn, w.waiting().State)
+		})
+	}
+	// Another change of the bot's leaves the card, which then says so.
+	w := newAutomationWorld(t, "autotaken")
+	id := w.botMade(hourly()).Id.String()
+	w.drafted(id)
+	status, body := w.asBot(w.turnRun, http.MethodPatch, w.automations(id), map[string]any{"version": 1, "instruction": "say hello"}, nil)
+	require.Equal(t, http.StatusOK, status, body)
+	assert.Equal(t, platformsdk.ChatCardStateOpen, w.waiting().State)
+}
+
+func TestBotAutomation_ARowSaysAWholeSchedule(t *testing.T) {
+	w := newAutomationWorld(t, "autorow")
+	id := w.made(w.owner, hourly()).Id.String()
+	for _, c := range []string{
+		"every = 'minutes', interval_n = NULL", "every = 'hours', interval_n = NULL", "every = 'minutes', interval_n = 4",
+		"every = 'day', interval_n = NULL, at_time = '09:00'", "every = 'day', interval_n = NULL, time_zone = 'Asia/Seoul'",
+		"every = 'week', interval_n = NULL, at_time = '09:00', time_zone = 'Asia/Seoul', days = NULL",
+		"every = 'week', interval_n = NULL, at_time = '09:00', time_zone = 'Asia/Seoul', days = '{}'", "every = 'year'",
+	} {
+		_, err := w.pool.Exec(t.Context(), `UPDATE bot_automations SET `+c+` WHERE id = $1`, id)
+		assert.ErrorContains(t, err, "bot_automations_schedule_check", c)
+	}
+	execSQL(t, w.pool, `UPDATE bot_automations SET every = 'week', interval_n = NULL, at_time = '09:00', time_zone = 'Asia/Seoul', days = '{1}' WHERE id = $1`, id)
 }
 
 func TestBotAutomation_ACardShowsNoneButWhatTheBotDraftedForThem(t *testing.T) {

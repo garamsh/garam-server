@@ -449,7 +449,7 @@ list below is today's tree
 - `platform/internal/orgexport/` — the file of an organization's data,
   made of the parts other domains write.
 - `platform/internal/staffaccess/` — what owners allow garam's staff to
-  read, and until when.
+  read, until when, and what they were answered.
 - `platform/internal/automation/` — what people have clusters' bots do at
   set times, and starting it then.
 - `platform/internal/webhook/` — the webhooks of a person's automations.

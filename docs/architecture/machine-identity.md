@@ -707,11 +707,11 @@ them.
   `platform/internal/api/bot_automation.go`. Its words are sealed and answered to its maker alone. Who may
   configure the bot is told that it is there, and turns it off or deletes
   it, which is a line of the access log. The bot makes and changes one
-  only at a chat turn that one person wrote with no outside words in it,
-  and it is then theirs and off until they press its card. One goes with
-  its bot, its maker's account and the organization, and is not in the
-  file of the organization's data. Its maker deletes it also once they
-  may chat with the bot no more.
+  only at a chat turn that one person wrote with no outside words in it
+  and that was not told to stop, and it is then theirs and off until they
+  press its card. One goes with its bot, its maker's account and the
+  organization, and is not in the file of the organization's data. Its
+  maker deletes it also once they may chat with the bot no more.
 - **`serve machine` starts an automation at its time**
   (`platform/internal/automation/start.go`, every 10 seconds). The
   policy service is asked of its maker first, and then one transaction

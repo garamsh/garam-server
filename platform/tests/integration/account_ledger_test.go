@@ -100,6 +100,14 @@ func TestAccountLedger_CarriesTheDeletionsOverToABackup(t *testing.T) {
 			w.acme.String(), who.Identifier, who.String())
 	}
 
+	// Of what staff may read, one grant stands and one was ended by ada.
+	execSQL(t, w.p, `INSERT INTO cowork_space_keys (org_grn, version, wrapped) VALUES ($1, 1, 'wrapped') ON CONFLICT DO NOTHING`, w.acme.String())
+	for range 2 {
+		execSQL(t, w.p, `INSERT INTO staff_grants (id, org_grn, allowed_by, started_at, ends_at, reason, key_version, made_in)
+			VALUES (gen_random_uuid(), $1, $2, now(), now() + interval '24 hours', '\x01'::bytea || int4send(1) || sha256(''), 1, pg_current_xact_id())`, w.acme.String(), w.ada.String())
+	}
+	execSQL(t, w.p, `UPDATE staff_grants SET ended_at = clock_timestamp(), ended_by = allowed_by WHERE id = (SELECT id FROM staff_grants LIMIT 1)`)
+
 	execSQL(t, w.p, `INSERT INTO chat_sign_outs (value_hash, session_hash, user_grn, expires_at)
 		VALUES ('v', 's', $1, now() + interval '1 minute')`, w.ina.String())
 
@@ -115,6 +123,7 @@ func TestAccountLedger_CarriesTheDeletionsOverToABackup(t *testing.T) {
 	assert.Equal(t, 1, countRows(t, w.p, `SELECT count(*) FROM users WHERE grn = $1`, sol.String()), "nothing is done unconfirmed")
 	assert.False(t, deletionOf(t, w.p, w.bob).Requested())
 	assert.Equal(t, 3, countRows(t, w.p, `SELECT count(*) FROM sessions`))
+	assert.Equal(t, 1, countRows(t, w.p, `SELECT count(*) FROM staff_grants WHERE ended_at IS NULL`))
 
 	stands := func() {
 		assert.False(t, deletionOf(t, w.p, w.ada).Requested(), "ada kept the account")
@@ -125,6 +134,10 @@ func TestAccountLedger_CarriesTheDeletionsOverToABackup(t *testing.T) {
 		assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM held_sign_ins`), "from the start")
 		assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM chat_sign_outs`))
 		assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM connections`), "every app is connected again")
+		assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM staff_grants WHERE ended_at IS NULL`), "staff read nothing until an owner allows it again")
+		assert.Equal(t, 1, countRows(t, w.p, `SELECT count(*) FROM staff_grants WHERE ended_by IS NULL`), "which nobody ended")
+		assert.Equal(t, 1, countRows(t, w.p, `SELECT count(DISTINCT i.of_id) FROM inbox_rows i JOIN staff_grants g ON g.id::text = i.of_id::text
+			WHERE i.company = 'staff_ended' AND g.ended_by IS NULL AND i.org_grn = g.org_grn`), "and who runs the organization is told")
 		assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM users WHERE grn = $1`, sol.String()))
 		assert.Equal(t, 1, countRows(t, w.p, `SELECT count(*) FROM org_members WHERE org_grn = $1 AND user_grn = $2 AND role = 'owner'`,
 			theirs.String(), w.ina.String()))

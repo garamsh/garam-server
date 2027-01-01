@@ -67,5 +67,5 @@ SELECT EXISTS (SELECT 1 FROM bot_switch_offs WHERE bot_grn = $1 AND org_grn = $2
 -- name: ExportSwitchOffs :many
 SELECT s.bot_grn AS key, json_build_object('bot', s.bot_grn, 'switchedOffAt', s.switched_off_at) AS value
 FROM bot_switch_offs s
-WHERE s.org_grn = @org_grn AND s.bot_grn > @after::text
+WHERE s.org_grn = @org_grn AND s.bot_grn > @after::text AND (@only::text = '' OR s.bot_grn = @only)
 ORDER BY s.bot_grn LIMIT @most;
