@@ -15,6 +15,7 @@ output-options:
     - askForEmailDomain
     - callBotConnectionTool
     - changeStaffAccess
+    - completeSlackLink
     - confirmEmailAddress
     - confirmTask
     - createBotAutomation
@@ -23,6 +24,7 @@ output-options:
     - deleteBotEmail
     - deleteBotEmailThread
     - deleteBotWait
+    - endSlackLink
     - endStaffAccess
     - forwardEmailAddress
     - getBotAnswerer
@@ -37,7 +39,9 @@ output-options:
     - getBotWork
     - getConnectionCall
     - getEmailAddress
+    - getMySlackLink
     - getOrgBotWork
+    - giveBotSlackChannel
     - giveEmailAddress
     - giveTaskToMyBot
     - linkTask
@@ -50,7 +54,9 @@ output-options:
     - listBotRuns
     - listBotWaits
     - listEmailAddresses
+    - listKeptSecrets
     - listOrgServices
+    - listSlackChannels
     - listStaffGrants
     - previewLinks
     - previewMyLinks
@@ -64,7 +70,11 @@ output-options:
     - setBotAutomationPages
     - setBotConnection
     - setOrgService
+    - setSlackChannelUnnamed
+    - startSlackLink
     - stopBotRun
+    - takeBotSlackChannel
+    - takeKeptSecret
     - takeTaskFromMyBot
     - unlinkTask
     - updateBotAutomation
