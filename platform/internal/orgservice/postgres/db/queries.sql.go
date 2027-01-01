@@ -11,6 +11,44 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const exportOrgServices = `-- name: ExportOrgServices :many
+SELECT name AS key, json_build_object('name', name, 'on', switched_on, 'changedBy', changed_by, 'changedAt', changed_at) AS value
+FROM org_services
+WHERE org_grn = $1 AND name > $2::text
+ORDER BY name LIMIT $3
+`
+
+type ExportOrgServicesParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+type ExportOrgServicesRow struct {
+	Key   string
+	Value []byte
+}
+
+func (q *Queries) ExportOrgServices(ctx context.Context, arg ExportOrgServicesParams) ([]ExportOrgServicesRow, error) {
+	rows, err := q.db.Query(ctx, exportOrgServices, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportOrgServicesRow
+	for rows.Next() {
+		var i ExportOrgServicesRow
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOrgServices = `-- name: ListOrgServices :many
 SELECT name, switched_on, changed_by, changed_at FROM org_services WHERE org_grn = $1
 `

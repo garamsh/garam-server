@@ -14,6 +14,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	orgservicepg "github.com/garamsh/garam-server/platform/internal/orgservice/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgexport"
 	orgexportpg "github.com/garamsh/garam-server/platform/internal/orgexport/postgres"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
@@ -29,6 +30,7 @@ import (
 func CompanyParts(pool *pgxpool.Pool, documents *documentpg.Store) []orgexport.Part {
 	return []orgexport.Part{
 		orgpg.New(pool),
+		orgservicepg.New(pool),
 		botpg.New(pool),
 		botrecordpg.New(pool),
 		botpluginpg.New(pool),

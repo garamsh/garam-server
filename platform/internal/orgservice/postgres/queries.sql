@@ -16,3 +16,9 @@ WHERE NOT @switched_on::boolean
 ON CONFLICT (org_grn, name) DO UPDATE
     SET switched_on = excluded.switched_on, changed_by = excluded.changed_by, changed_at = now()
     WHERE org_services.switched_on <> excluded.switched_on;
+
+-- name: ExportOrgServices :many
+SELECT name AS key, json_build_object('name', name, 'on', switched_on, 'changedBy', changed_by, 'changedAt', changed_at) AS value
+FROM org_services
+WHERE org_grn = @org_grn AND name > @after::text
+ORDER BY name LIMIT @most;
