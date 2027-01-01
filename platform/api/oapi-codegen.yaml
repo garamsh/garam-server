@@ -34,7 +34,6 @@ output-options:
     - getBotWork
     - getEmailAddress
     - getOrgBotWork
-    - giveBotSlackChannel
     - giveEmailAddress
     - listBotAutomations
     - listBotEmailRunPages
@@ -45,7 +44,6 @@ output-options:
     - listDirectMessages
     - listEmailAddresses
     - listMyDirectMessageRecipients
-    - listSlackChannels
     - listStaffGrants
     - removeEmailReturn
     - restartBotRun
@@ -53,9 +51,7 @@ output-options:
     - sendBotEmail
     - sendDirectMessage
     - setBotAutomationPages
-    - setSlackChannelUnnamed
     - stopBotRun
-    - takeBotSlackChannel
     - undoOrgChange
     - updateBotAutomation
     - updateBotWork

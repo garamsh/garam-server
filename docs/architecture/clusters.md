@@ -339,8 +339,20 @@ instance, first met here.
   - **`GET /slack/pictures/{picture}`**, on the api's listener beside the
     events, draws a bot's picture at an address of 128 random bits
     (`slack_pictures`), which says neither whose the bot is nor which.
-- **Decided, not built:** giving a bot a channel, which nobody can do yet,
-  and a linked member's call in a channel that starts a bot (ADR-0478
+  - **Who may configure a bot gives it a channel** (`listSlackChannels`,
+    `giveBotSlackChannel`, `takeBotSlackChannel`), which Slack is asked
+    about then: one the app is not in, a private one their own account is
+    not in and one Slack does not answer for are not there, and one that
+    is shared with another company is refused. Anybody who may configure
+    the bot takes it out again. The bot has to have the connection. A
+    channel is a row (`slack_channels`) from the time it is first listed,
+    which gives it garam's ID, and a bot in it is one
+    (`slack_channel_bots`). Which of them answers a call that names none
+    (`setSlackChannelUnnamed`) is the one of a channel with one, and the
+    first as there come to be two. `org_changes` has each change by the
+    bot and garam's ID of the channel.
+- **Decided, not built:** a linked member's call in a channel that starts
+  a bot, and keeping and deleting its words (ADR-0478
   decisions 7 to 9, 13 and 15). The member's Inbox row about a link waits
   for the Inbox's rows that are of no task.
 - **A cluster's connector is handed a connection's access token for one

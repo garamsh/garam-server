@@ -106,13 +106,18 @@ func (s *Store) Face(ctx context.Context, org, bot grn.GRN) (slackapp.Face, erro
 	if err != nil {
 		return slackapp.Face{}, pgxerr.Classify(err, op, nil, nil)
 	}
-	out := slackapp.Face{Name: row.Name}
-	if out.Look, err = botlook.FromColumn(row.Look); err != nil {
+	return faceOf(row.Name, row.Look, row.Owner)
+}
+
+func faceOf(name string, look []byte, owner pgtype.Text) (slackapp.Face, error) {
+	out := slackapp.Face{Name: name}
+	var err error
+	if out.Look, err = botlook.FromColumn(look); err != nil {
 		return slackapp.Face{}, err
 	}
-	if row.Owner.Valid {
-		if out.Owner, err = grn.Parse(row.Owner.String); err != nil {
-			return slackapp.Face{}, errorx.Wrap(err, op, errorx.KindInternal)
+	if owner.Valid {
+		if out.Owner, err = grn.Parse(owner.String); err != nil {
+			return slackapp.Face{}, errorx.Wrap(err, "read how a bot is shown", errorx.KindInternal)
 		}
 	}
 	return out, nil

@@ -160,3 +160,67 @@ INSERT INTO slack_pictures (id, team_id, look) VALUES (@id, @team_id, @look) ON 
 
 -- name: GetPicture :one
 SELECT look FROM slack_pictures WHERE id = @id;
+
+-- name: FindChannels :many
+-- The channels Slack answered, each with the ID it has or gets here.
+INSERT INTO slack_channels (team_id, channel, private, other_company, app_in, name, read_at)
+SELECT @team_id::text, f.channel, f.private, f.other_company, f.app_in, nullif(f.name, ''), @at::timestamptz
+FROM (SELECT unnest(@channels::text[]) AS channel, unnest(@private::boolean[]) AS private,
+             unnest(@other_company::boolean[]) AS other_company, unnest(@app_in::boolean[]) AS app_in,
+             unnest(@names::text[]) AS name) f
+ORDER BY f.channel
+ON CONFLICT (team_id, channel) DO UPDATE
+SET private = excluded.private, other_company = excluded.other_company, app_in = excluded.app_in,
+    name = excluded.name, read_at = excluded.read_at
+RETURNING id, channel, private, other_company, app_in, name, read_at;
+
+-- name: ListUsedChannels :many
+-- The channels some bot was given.
+SELECT c.id, c.channel, c.private, c.other_company, c.app_in, c.name, c.read_at FROM slack_channels c
+WHERE c.team_id = @team_id AND EXISTS (SELECT 1 FROM slack_channel_bots b WHERE b.channel_id = c.id);
+
+-- name: ListBotsOfChannels :many
+-- The bots of those channels, each as it is shown, and what keeps it from
+-- being called there.
+SELECT b.channel_id, b.bot_grn, coalesce(r.name, p.name, o.name, '')::text AS name, coalesce(r.look, l.look) AS look,
+       r.owner_grn AS owner, coalesce(c.unnamed_bot = b.bot_grn, false)::boolean AS picked,
+       EXISTS (SELECT 1 FROM bot_switch_offs s WHERE s.bot_grn = b.bot_grn)::boolean AS off,
+       EXISTS (SELECT 1 FROM connection_bots g
+               WHERE g.org_grn = w.org_grn AND g.name = w.name AND g.bot_grn = b.bot_grn)::boolean AS given
+FROM slack_channel_bots b
+JOIN slack_channels c ON c.id = b.channel_id
+JOIN slack_workspaces w ON w.team_id = c.team_id
+LEFT JOIN registered_bots r ON r.grn = b.bot_grn AND r.org_grn = w.org_grn AND r.state = 'active'
+LEFT JOIN placed_bots p ON p.grn = b.bot_grn AND p.org_grn = w.org_grn
+LEFT JOIN bots o ON o.grn = b.bot_grn AND o.org_grn = w.org_grn
+LEFT JOIN bot_looks l ON l.grn = b.bot_grn
+WHERE c.id = ANY (@ids::uuid[])
+ORDER BY b.channel_id, b.bot_grn;
+
+-- name: HoldGift :one
+-- Whether the bot has the workspace's connection, which it then keeps until
+-- the transaction ends.
+SELECT true::bool AS given FROM connection_bots
+WHERE org_grn = @org_grn AND name = @connection AND bot_grn = @bot_grn
+FOR SHARE;
+
+-- name: LockChannel :one
+-- The channel of one of the organization's workspaces, and who was picked.
+SELECT c.unnamed_bot FROM slack_channels c
+JOIN slack_workspaces w ON w.team_id = c.team_id
+WHERE c.id = @id AND w.org_grn = @org_grn
+FOR UPDATE OF c;
+
+-- name: ListBotsOfChannel :many
+SELECT bot_grn FROM slack_channel_bots WHERE channel_id = @channel_id ORDER BY bot_grn;
+
+-- name: GiveChannel :exec
+INSERT INTO slack_channel_bots (channel_id, bot_grn, outside_when_given)
+VALUES (@channel_id, @bot_grn, @outside_when_given)
+ON CONFLICT DO NOTHING;
+
+-- name: TakeChannel :exec
+DELETE FROM slack_channel_bots WHERE channel_id = @channel_id AND bot_grn = @bot_grn;
+
+-- name: PickUnnamed :exec
+UPDATE slack_channels SET unnamed_bot = sqlc.narg('bot_grn') WHERE id = @id;

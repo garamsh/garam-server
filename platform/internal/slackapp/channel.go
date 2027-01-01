@@ -81,6 +81,24 @@ type ChannelStore interface {
 	Given(ctx context.Context, org, bot grn.GRN) ([]Given, error)
 	// Channels answers those of ids that are of the workspace.
 	Channels(ctx context.Context, w Workspace, ids []uuid.UUID) ([]Channel, error)
+	// Used answers the channels of the workspace that a bot was given.
+	Used(ctx context.Context, w Workspace) ([]Channel, error)
+	// Found keeps channels that Slack answered, all read at one time, and
+	// answers them with their IDs, which each that is new gets.
+	Found(ctx context.Context, w Workspace, channels []Channel) ([]Channel, error)
+	// Bots answers the bots of each of the channels.
+	Bots(ctx context.Context, channels []uuid.UUID) (map[uuid.UUID][]ChannelBot, error)
+	// Give gives a bot a channel, and where it is the second there leaves
+	// the first picked. It answers ErrBotNotGiven for a bot without the
+	// connection.
+	Give(ctx context.Context, g Giving) error
+	// Take takes a channel of the organization from a bot.
+	Take(ctx context.Context, org grn.GRN, channel uuid.UUID, bot grn.GRN) error
+	// Pick picks the bot that answers a call that names none, or none with
+	// the zero one, where the one that does now is had. Otherwise it picks
+	// nothing and answers who that is and false. It answers ErrBotNotGiven
+	// for a bot without the channel.
+	Pick(ctx context.Context, org grn.GRN, channel uuid.UUID, bot, had grn.GRN) (grn.GRN, bool, error)
 	// KeepChannels keeps what Slack answered of channels at their ReadAt.
 	KeepChannels(ctx context.Context, channels []Channel) error
 	// Person answers a linked member's account, or false where they have

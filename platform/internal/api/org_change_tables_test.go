@@ -17,7 +17,7 @@ import (
 func TestRecordedOperations_EveryTableNamedHasItsTrigger(t *testing.T) {
 	files, err := filepath.Glob("../../migrations/*.up.sql")
 	require.NoError(t, err)
-	trigger := regexp.MustCompile(`CREATE TRIGGER org_change_of_row [A-Z ]+ ON (\w+)`)
+	trigger := regexp.MustCompile(`CREATE TRIGGER org_change_of_row [A-Z ]+?(?: OF \w+)? ON (\w+)`)
 	watched := map[string]bool{}
 	for _, file := range files {
 		sql, err := os.ReadFile(file)

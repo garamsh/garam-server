@@ -151,7 +151,13 @@ func newSlackLinkWorld(t *testing.T) *slackLinkWorld {
 // apiServerOver is the API over p, and the sessions it takes.
 func apiServerOver(t *testing.T, p *pgxpool.Pool) (*api.Server, *authnpg.SessionStore) {
 	t.Helper()
-	sessions, decisions := authnpg.NewSessionStore(p), newCurrentDecisions(p)
+	return apiServerWith(t, p, newCurrentDecisions(p))
+}
+
+// apiServerWith is apiServerOver with decisions of the test's own.
+func apiServerWith(t *testing.T, p *pgxpool.Pool, decisions *currentDecisions) (*api.Server, *authnpg.SessionStore) {
+	t.Helper()
+	sessions := authnpg.NewSessionStore(p)
 	return api.NewServer(userpg.New(p), orgpg.New(p), botpg.NewExecutionStore(p), operatorpg.New(p), nil,
 		sessions, nil, nil, nil, nil, decisions, cli.NewAuthorityService(p, decisions),
 		api.Config{SessionTTL: time.Hour, TokenURL: "https://machine.garam.test/oauth/token"}), sessions
