@@ -1406,12 +1406,12 @@ the name they went by, outlives their account.
       through again when one of these changes.
 
 With the setting the api does not start unless `GARAM_SEAL_WORDS` is
-`true` and no row is in plaintext, and `garam cowork unseal` is refused, in
-any of its forms. That command reads the setting where it runs, so it
-runs with the api's. No command of `garam`
-prints what an organization wrote, and only `bootstrap-owner` and
-`account-deletion restore` give anybody an owner. Downloading
-the company's data does not wait for this list.
+`true` and no row is in plaintext, and `garam cowork unseal` is refused,
+in any of its forms. That command reads the setting where it runs, so it
+runs with the api's. No command of `garam` prints what an organization
+wrote, and only `bootstrap-owner` and `account-deletion restore` give
+anybody an owner. Downloading the company's data does not wait for this
+list.
 
 ## Not established
 
