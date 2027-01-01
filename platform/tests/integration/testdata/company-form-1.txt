@@ -100,6 +100,11 @@ organization/connections.json [].bots
 organization/connections.json [].connectedAt
 organization/connections.json [].connectedBy
 organization/connections.json [].createdAt
+organization/connections.json [].given
+organization/connections.json [].given[].bot
+organization/connections.json [].given[].setAt
+organization/connections.json [].given[].setBy
+organization/connections.json [].given[].value
 organization/connections.json [].name
 organization/connections.json [].provider
 organization/connections.json [].scopes
@@ -272,6 +277,20 @@ organization/teams.json [].parent
 organization/teams.json [].policies
 organization/teams.json [].roles
 organization/teams.json [].updatedAt
+records/bot-connection-calls.jsonl
+records/bot-connection-calls.jsonl .allowedBy
+records/bot-connection-calls.jsonl .allowedBy.grn
+records/bot-connection-calls.jsonl .askedBy
+records/bot-connection-calls.jsonl .askedBy[].grn
+records/bot-connection-calls.jsonl .at
+records/bot-connection-calls.jsonl .bot
+records/bot-connection-calls.jsonl .changedAt
+records/bot-connection-calls.jsonl .connection
+records/bot-connection-calls.jsonl .id
+records/bot-connection-calls.jsonl .outcome
+records/bot-connection-calls.jsonl .reads
+records/bot-connection-calls.jsonl .reason
+records/bot-connection-calls.jsonl .tool
 records/changes.jsonl
 records/changes.jsonl .after
 records/changes.jsonl .after.botHosts

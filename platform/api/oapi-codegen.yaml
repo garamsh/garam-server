@@ -11,9 +11,7 @@ output-options:
   exclude-operation-ids:
     - allowStaffAccess
     - answerBotEmailSend
-    - answerConnectionCall
     - askForEmailDomain
-    - callBotConnectionTool
     - changeStaffAccess
     - completeSlackLink
     - confirmEmailAddress
@@ -27,7 +25,6 @@ output-options:
     - endSlackLink
     - endStaffAccess
     - forwardEmailAddress
-    - getBotAnswerer
     - getBotAutomation
     - getBotAutomationPages
     - getBotEmailAttachment
@@ -37,17 +34,17 @@ output-options:
     - getBotEmailThread
     - getBotRun
     - getBotWork
-    - getConnectionCall
     - getEmailAddress
     - getMySlackLink
     - getOrgBotWork
+    - listBotFinishedTasks
+    - listWorkBots
+    - listWorkWaiting
     - giveBotSlackChannel
     - giveEmailAddress
     - giveTaskToMyBot
     - linkTask
     - listBotAutomations
-    - listBotConnectionTools
-    - listBotConnections
     - listBotEmailRunPages
     - listBotEmailSends
     - listBotEmailThreads
@@ -56,15 +53,11 @@ output-options:
     - listEmailAddresses
     - listSlackChannels
     - listStaffGrants
-    - readConnectionCall
-    - removeBotConnection
     - removeEmailReturn
     - restartBotRun
     - restoreBotEmail
     - sendBotEmail
-    - setBotAnswerer
     - setBotAutomationPages
-    - setBotConnection
     - setSlackChannelUnnamed
     - startSlackLink
     - stopBotRun
