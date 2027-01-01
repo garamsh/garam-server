@@ -41,9 +41,6 @@ var (
 	// bot that has the task.
 	ErrNoAsker = errorx.NewWithReason(errorx.KindPermissionDenied, errorx.Reason{Code: "bot.no_asker"},
 		"who confirms a task may chat with its bot")
-	// ErrMoving is an organization whose tasks are being moved here.
-	ErrMoving = errorx.NewWithCode(errorx.KindUnavailable, "cowork.tasks_moving",
-		"the organization's tasks are being moved", nil)
 	// errUnreadable is a write to a task that does not open.
 	errUnreadable = errorx.NewWithCode(errorx.KindFailedPrecondition, "task.unreadable",
 		"the task does not open, so nothing is written over it", nil)

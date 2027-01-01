@@ -1128,7 +1128,7 @@ func (s *Server) assignedPages(r *http.Request, c *caller, me string) ([]documen
 		switch err := s.tasks.Open(r.Context(), c.org); {
 		case err == nil:
 			return nil, nil
-		case !errors.Is(err, task.ErrNotFound) && !errors.Is(err, task.ErrMoving):
+		case !errors.Is(err, task.ErrNotFound):
 			return nil, err
 		}
 	}
