@@ -16,6 +16,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -29,8 +30,10 @@ func (s *Server) WithKeptSecrets(store keptsecret.Store) *Server {
 
 // keptCaller is a member of the organization asking by their session,
 // which is all currentUser reads. A suspended one is refused.
-func (s *Server) keptCaller(r *http.Request, orgGRN grn.GRN) (*caller, error) {
-	u, err := s.currentUser(r)
+func (s *Server) keptCaller(
+	r *http.Request, orgGRN grn.GRN, who func(*http.Request) (*user.User, error),
+) (*caller, error) {
+	u, err := who(r)
 	if err != nil {
 		return nil, err
 	}
@@ -54,7 +57,7 @@ func (s *Server) keptCaller(r *http.Request, orgGRN grn.GRN) (*caller, error) {
 // ListKeptSecrets answers what waits for the caller and still opens
 // something, without the secrets.
 func (s *Server) ListKeptSecrets(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	c, err := s.keptCaller(r, orgGRN(orgSlug))
+	c, err := s.keptCaller(r, orgGRN(orgSlug), s.currentUser)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -113,7 +116,7 @@ func (s *Server) ListKeptSecrets(w http.ResponseWriter, r *http.Request, orgSlug
 // TakeKeptSecret answers a kept secret once, to a caller who may still
 // do what made it.
 func (s *Server) TakeKeptSecret(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, keptSecret openapi_types.UUID) {
-	c, err := s.keptCaller(r, orgGRN(orgSlug))
+	c, err := s.keptCaller(r, orgGRN(orgSlug), func(r *http.Request) (*user.User, error) { return s.manager(r) })
 	if err != nil {
 		writeError(w, err)
 		return
@@ -131,6 +134,11 @@ func (s *Server) TakeKeptSecret(w http.ResponseWriter, r *http.Request, orgSlug 
 		return
 	}
 	if err := s.mayStill(r, c, one, out); err != nil {
+		writeError(w, err)
+		return
+	}
+	// What was asked is what stands when the secret is given out.
+	if err := s.hold(r); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -230,15 +238,18 @@ func (s *Server) mayStillInvite(r *http.Request, c *caller, role org.Role) error
 
 // mayStillIssueKey asks for the right to reissue. The right to register
 // alone issues an operator's first key, and so takes one only while the
-// operator has had no other.
+// operator has had no other. Either asks what the operator holds.
 func (s *Server) mayStillIssueKey(r *http.Request, c *caller, one keptsecret.Secret) error {
 	reissue, err := s.authorizeKeyIssuance(r, c.org.Identifier, c.user)
-	if err != nil || reissue {
+	if err != nil {
 		return err
 	}
 	g, err := grn.Parse(one.Of)
 	if err != nil || g.ServiceType != operator.ServiceType {
 		return errorx.New(errorx.KindInternal, "a kept operator key names no operator")
+	}
+	if err := s.authorizeOperatorKey(r, c.org, c.user, g); err != nil || reissue {
+		return err
 	}
 	keys, err := s.operators.ListKeys(r.Context(), g)
 	if err != nil {
@@ -251,7 +262,7 @@ func (s *Server) mayStillIssueKey(r *http.Request, c *caller, one keptsecret.Sec
 }
 
 // mayStillOnInstance asks for action on the installation of the
-// instance one is of.
+// instance one is of, and what the instance holds.
 func (s *Server) mayStillOnInstance(r *http.Request, c *caller, one keptsecret.Secret, action string) error {
 	if s.apps == nil {
 		return errorx.New(errorx.KindUnavailable, "apps are not configured")
@@ -264,5 +275,12 @@ func (s *Server) mayStillOnInstance(r *http.Request, c *caller, one keptsecret.S
 	if err != nil {
 		return err
 	}
-	return s.authorizeOn(r, c.org, i.Installation, c.user, action)
+	if err := s.authorizeOn(r, c.org, i.Installation, c.user, action); err != nil {
+		return err
+	}
+	installation, err := s.apps.records.GetInstallation(r.Context(), i.Installation)
+	if err != nil {
+		return err
+	}
+	return s.authorizeInstallation(r, c.org, c.user, installation, g)
 }

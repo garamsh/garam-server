@@ -134,7 +134,8 @@ second pod of a workload stays Pending under `DoNotSchedule`. And a
 of `serve api` and `serve machine` is at the pgx default (ADR-0178 item
 7), the policy service's is 16 connections, each holds its own pool
 against each of its replicas, and the figure is the deployment's, not
-measured here.
+measured here. Where `api.staffReaders` is set, each `serve api` process
+holds up to 4 connections more.
 
 ## Choosing a release name
 
@@ -336,6 +337,9 @@ fails without them:
   overridden only to sign with another key. Both remain optional:
   unset, the page says it cannot read the release list, or links the
   issue that publishes the fingerprint.
+- `site.helpPage` — the help page at `/help` and `/help/ko`, and the
+  console's link to it, off by default; the chart sets
+  `GARAM_HELP_PAGE` on both web apps from it.
 - `api.skillCatalogUrl` — the https address `serve api` reads garam's
   list of public skills from, at start and hourly (garam ADR-0431). It
   defaults to the published list, so the API's pods reach that host; a
@@ -537,6 +541,9 @@ or a name here that the source no longer reads.
 | `POLICY_TOKEN_ISSUER_FETCH_URL` | A development stack's setting: where the issuer's discovery is fetched when the issuer's name is a browser's address. A cluster's issuer is an https URL the service dials as named. |
 | `POLICY_OUTSIDE_SERVICES_FILE` | The registrations of outside services that ask the policy service for decisions (a sandbox executor's node agents, mvmd's, which register with the service `sandbox`; ADR 0348, ADR 0352). A deployment that has none leaves it unset; one that has mounts the file itself, since the registrations name that deployment's organizations. |
 | `GARAM_MAIL_SMTP_PASSWORD_FILE` | The SMTP password as a file, for a deployment that writes one (ADR-0359). The chart gives the password from the Secret `api.mail.password` names as `GARAM_MAIL_SMTP_PASSWORD`, and the binary refuses the two set together. |
+| `GARAM_GIVEN_WORK_PER_ORG` | How many starts of given work an organization's bots get in an hour (garam ADR-0481 decision 16). The binary's default is the ADR's, 600, and the chart asks no deployment to choose another. |
+| `GARAM_GIVEN_WORK_PER_BOT` | Same, for one bot: the default is 60. |
+| `GARAM_GIVEN_WORK_PER_ASKER` | Same, between one who asks and one bot: the default is 20. |
 | `GARAM_ADAPTER_AGENT` | The adapter is not one of garam's workloads: it runs beside one agent, in that agent's pod, deployed by whoever runs the agent (`docs/architecture/adapter.md`). |
 | `GARAM_ADAPTER_MACHINE_URL` | Same: the adapter's own deployment. |
 | `GARAM_ADAPTER_GATEWAY_URL` | Same: the adapter's own deployment. |
@@ -663,6 +670,18 @@ credential's policy denies those identities by name.
 `api.emailDomains.region` and the Secret are set together or not at all,
 and the render refuses a part of them; without them no domain connects
 (ADR-0476).
+The email Secret, named by
+`api.botEmail.receive.credentials.secretName`, holds an access key under
+`credentials.accessKeyKey` (`access-key` by default) and its secret key
+under `credentials.secretKeyKey` (`secret-key`). It is limited to
+receiving and deleting the messages of `api.botEmail.receive.queueUrl`
+and changing how long one is hidden, to getting and deleting objects
+under `prefix` of `bucket`, and to listing that prefix
+(`s3:ListBucket`), without which an object that is gone reads as one
+that cannot be reached.
+`queueUrl`, `region`, `topic`, `s3Endpoint`, `bucket`, `prefix` and the
+Secret are set together or not at all, and the render refuses a part of
+them (ADR-0476).
 The plugin registry credential key Secret, named by
 `api.pluginRegistryCredentialKey.secretName`, holds a hex-encoded
 32-byte key under `api.pluginRegistryCredentialKey.key`
@@ -696,8 +715,16 @@ service asks for every permission it has whatever a bot uses; garam
 answers it to the screens and does nothing else by it.
 `chosenThereForEveryone` says that a person chooses the permissions on
 the service's own page, and that the choice holds for everyone of the
-account there (HubSpot); it too is answered to the screens alone. A
-provider that changes between `hosts` and
+account there (HubSpot); it too is answered to the screens alone.
+`attribution` (`name`, an https `url`, and `mark`, a logo the apps hold)
+says that the service asks to be named wherever its content is (garam
+ADR-0483). It is taken on an entry with `mcpServer` alone. garam answers
+what was read as `contentFrom`, and adds the line
+`Content from <name> (<url>)` to what a bot's run writes as pages, tasks
+and comments. Mail and Slack messages get no line yet, and the apps draw
+none: do not add a provider that requires attribution to a deployment
+until the paths that send by email and to Slack add it and the apps draw
+it. A provider that changes between `hosts` and
 `mcpServer`, or whose service changes its address, is given a new `id`
 and connected again. Both processes refuse to start on a change of form
 while a connection of the id is there, but a change of address they do
@@ -718,7 +745,8 @@ place, `nextSigningSecretFile` names the other, and both are taken.
 registered at Slack with three addresses, where `<api>` is what comes
 before `/v1` in `redirectUrl`: `redirectUrl` itself and
 `<api>/v1/slack/link/callback` to return to, and `<api>/slack/events`
-for its events. Slack asks the last one a signed question as it is
+for its events. Slack's servers read a bot's picture at
+`<api>/slack/pictures/`, without signing in. Slack asks the last one a signed question as it is
 saved, so this release runs first. Until the answers ADR-0485 names are
 written, `slackApp` is for garam's own test organization alone.
 Take `slackApp` out of the file before going back to a release that does
@@ -960,12 +988,20 @@ sets it, as the last step once no such pod is left, and until then those
 rows stay in plaintext, which `garam_cowork_unsealed_rows` and
 `garam cowork status` count.
 
-`api.sealWords` is whether what bots are told is written sealed
-(ADR-0479), by the api and the machine listener together. It is false
-until no pod is left of a release without the value: such a pod reads a
-sealed one as missing. It is read either way, and turning it on is a
-rolling deploy. Once it was on, `garam cowork unseal --words` runs to its
-end before any `helm rollback` to such a release.
+`api.sealWords` is whether what bots are told and the words of orders are
+written sealed (ADR-0479), by the api and the machine listener together.
+It is false until only releases that know migration 000294 are left: a
+pod of an earlier one, which may have the value too, reads a sealed order
+as missing. Both are read either way, and turning it on is a rolling
+deploy. Once it was on, `garam cowork unseal --words` runs to its end
+before any `helm rollback` to such a release.
+
+`api.staffReaders` lists the accounts that are garam's staff, who read
+what an owner allows (ADR-0479). Empty, there is none. It is refused at
+render without `api.sealWords`, and the api does not start with it while a
+row is in plaintext. Nobody is named before the list of
+`docs/architecture/deployment-needs.md` §Garam staff access is gone
+through.
 
 What the operator creates in OpenBao, the policy text and the auth role
 among them, and how the root key is rotated and the pages unsealed, are

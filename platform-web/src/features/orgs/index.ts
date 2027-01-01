@@ -19,11 +19,28 @@ export {
 } from "./agent-directory";
 export { CONNECTOR } from "./connector-app";
 export {
+  getEmailDomain,
+  lookupEmailDomains,
+  type EmailDomain,
+  type EmailRecord,
+} from "./api/email-domains";
+export {
+  getBotEmail,
+  lookupUnownedEmail,
+  type BotEmail,
+  type UnownedEmail,
+} from "./api/bot-email";
+export {
   lookupOrgExportPassed,
   lookupOrgExports,
   type OrgExport,
   type OrgExportPassed,
 } from "./api/org-exports";
+export {
+  lookupStaffGrants,
+  type StaffGrant,
+  type StaffGrantOpens,
+} from "./api/staff-grants";
 export {
   getApp,
   getInstallation,
@@ -205,14 +222,9 @@ export {
   lookupRegisteredBots,
   type RegisteredBot,
 } from "./api/registered-bots";
-export {
-  lookupMyOrgMail,
-  type OrgMail,
-  type OrgMailList,
-} from "./api/org-mail";
 export type { ListHow } from "./api/every-org";
 export {
-  listMyChatCards as lookupMyChatCards,
+  lookupMyChatCards,
   lookupChatCards,
   type ChatCard,
 } from "./api/chat-cards";
@@ -271,11 +283,6 @@ export {
   type CoworkRoomMessage,
   type CoworkTeam,
 } from "./api/cowork";
-export {
-  listMyTasks as lookupMyTasks,
-  listQuestions as lookupQuestions,
-  tasksServed,
-} from "./api/cowork-tasks-reads";
 export {
   getPublishedPage,
   lookupCoworkSharing,

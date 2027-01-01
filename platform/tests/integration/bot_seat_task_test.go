@@ -163,7 +163,6 @@ func TestBotSeatTasks_AreDueWhereABotComesOrTheSeatGoes(t *testing.T) {
 	due = take()
 	assert.Equal(t, page, due.After, "another goes on from there")
 	require.ErrorIs(t, w.seats.TaskPast(ctx, &stopped, seat.Past{Page: page, Giver: w.sender}), seat.ErrChanged, "and what had them no more")
-	require.ErrorIs(t, w.seats.TaskLeaving(ctx, &stopped, page, w.sender), seat.ErrChanged)
 	require.NoError(t, w.seats.TasksMoved(ctx, &stopped))
 	assert.Equal(t, 1, w.count(t, `SELECT count(*) FROM bot_seat_task_moves`))
 
@@ -214,15 +213,14 @@ func TestBotSeatTasks_AreDueWhereABotComesOrTheSeatGoes(t *testing.T) {
 	var wait time.Duration
 	require.NoError(t, w.w.pool.QueryRow(ctx, `SELECT due_at - now() FROM bot_seat_task_moves`).Scan(&wait))
 	assert.InDelta(t, 2*time.Minute, wait, float64(5*time.Second), "later each time")
-	require.NoError(t, w.seats.TaskLeaving(ctx, due, pageC, w.owner))
 	execSQL(t, w.w.pool, `UPDATE bot_seat_task_moves SET due_at = now(), tries = $1`, seat.MaxTaskLooks-2)
 	due = take()
-	assert.Equal(t, []any{false, map[string]grn.GRN{pageC: w.owner}}, []any{due.Last, due.Leaving}, "a stop kept it")
+	assert.False(t, due.Last)
 	require.NoError(t, w.seats.TaskPast(ctx, due, seat.Past{Page: pageC, Again: true}))
 	require.NoError(t, w.seats.TasksMoved(ctx, due))
 	again()
 	due = take()
-	assert.Equal(t, []any{true, []string{pageC}, 0}, []any{due.Last, due.Again, len(due.Leaving)})
+	assert.Equal(t, []any{true, []string{pageC}}, []any{due.Last, due.Again})
 	require.NoError(t, w.seats.TaskPast(ctx, due, seat.Past{Page: pageC, Again: true}))
 	require.NoError(t, w.seats.TasksMoved(ctx, due), "no look follows the last")
 	again()
@@ -245,39 +243,4 @@ func TestBotSeatTasks_TheOperationOfBeforeHasTheKeeperMoveThem(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, due)
 	assert.Equal(t, []any{bot.GRN, w.admin}, []any{due.To, due.By})
-}
-
-// TestBotSeatTasks_AreThoseGivenToThem leaves out a task that only names
-// a bot, one that is done and one in the trash.
-func TestBotSeatTasks_AreThoseGivenToThem(t *testing.T) {
-	ctx := t.Context()
-	w := newSeatTaskWorld(t, "seattaskgiven")
-	address := w.seatWorld.make(t).GRN.String()
-	pages := w.taskWorld.store
-	var ids []string
-	for range 5 {
-		n, err := w.to(address, document.Given{Seat: address})
-		require.NoError(t, err)
-		ids = append(ids, n.ID)
-	}
-	w.give(w.ada, w.bob, nil)
-	require.NoError(t, w.step(w.ada, ids[0], document.TaskStep{Move: cowork.MoveAssign, To: w.bob}))
-	require.NoError(t, w.step(w.bob, ids[0], document.TaskStep{Move: cowork.MoveFinish}))
-	_, err := pages.TrashNode(ctx, w.w.org, w.ada, ids[1], nil)
-	require.NoError(t, err)
-	all, err := pages.GivenTo(ctx, w.w.org, []string{address}, "", 0)
-	require.NoError(t, err)
-	var got []string
-	for _, g := range all {
-		assert.Equal(t, address, g.Assignee)
-		got = append(got, g.Page)
-	}
-	assert.ElementsMatch(t, ids[2:], got)
-	assert.IsIncreasing(t, got)
-	rest, err := pages.GivenTo(ctx, w.w.org, []string{address, w.ada}, got[0], 1)
-	require.NoError(t, err)
-	assert.Equal(t, all[1:2], rest)
-	none, err := pages.GivenTo(ctx, w.w.org, nil, "", 0)
-	require.NoError(t, err)
-	assert.Empty(t, none)
 }

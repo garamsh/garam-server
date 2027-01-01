@@ -15,7 +15,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
 	"github.com/garamsh/garam-server/platform/internal/agentemail/memory"
 	agentemailpg "github.com/garamsh/garam-server/platform/internal/agentemail/postgres"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -240,7 +239,7 @@ func TestAgentEmail_TakesANameOffTheServiceWhenNobodyHasIt(t *testing.T) {
 	require.NoError(t, w.service.Disconnect(t.Context(), w.a, first.ID))
 	assert.True(t, w.domains.Has("agents.example"), "another row of the name is not ended")
 
-	require.NoError(t, deleteOrg(t.Context(), orgpg.New(w.pool), w.b))
+	require.NoError(t, deleteOrg(t.Context(), orgsOn(w.pool), w.b))
 	assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM email_domains WHERE id = $1 AND state = 'ended'`, second.ID),
 		"a deleted organization's domains end")
 	w.sweep(0)

@@ -33,7 +33,6 @@ import (
 	dpoppg "github.com/garamsh/garam-server/platform/internal/dpop/postgres"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/operator"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	presencepg "github.com/garamsh/garam-server/platform/internal/presence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/product"
 	productpg "github.com/garamsh/garam-server/platform/internal/product/postgres"
@@ -94,7 +93,7 @@ func newDesktopWorld(t *testing.T) *desktopWorld {
 			{ID: desktopClient, Kind: identity.ClientNative, RedirectURIs: []string{desktopCallback}},
 		}, authnpg.NewAuthorizationCodeStore(p), sessions, userpg.New(p)),
 		identity.WithDPoP(dpop.NewVerifier(dpoppg.New(p), nil)),
-		identity.WithBotOwners(registrationpg.New(p, keySpace(t, p)), orgpg.New(p), botrecordpg.New(p)),
+		identity.WithBotOwners(registrationpg.New(p, keySpace(t, p)), orgsOn(p), botrecordpg.New(p)),
 		identity.WithErrands(documentpg.New(p, yjsEngine(t), spaceKeys(t)).WithFiles(filesIn(memory.New()))),
 		identity.WithDevices(apppg.New(p)), identity.WithPlacedBots(botpg.New(p, keySpace(t, p))), identity.WithRuns(botrunpg.New(p)))
 	require.NoError(t, err)
@@ -102,8 +101,8 @@ func newDesktopWorld(t *testing.T) *desktopWorld {
 		WithBotRecords(botrecordpg.New(p), botpg.New(p, keySpace(t, p))).
 		WithPresence(presencepg.New(p)).
 		WithChat(chatpg.New(p, keySpace(t, p))).
-		WithProducts(productpg.New(p)).
-		WithMarket(productpg.New(p)).
+		WithProducts(productpg.New(p, keySpace(t, p))).
+		WithMarket(productpg.New(p, keySpace(t, p))).
 		WithContacts(contact.NewService(contactpg.New(p, keySpace(t, p))), operator.NewLimiter(operator.LimiterConfig{
 			Limit: contact.SearchesAMinute, Window: time.Minute, MaxKeys: 10,
 		}))
@@ -374,7 +373,7 @@ func TestDesktopBot_GaramAcceptsEachCallTheAppMakesInARegisteredBotsName(t *test
 	})
 
 	t.Run("the product board", func(t *testing.T) {
-		products := productpg.New(w.pool)
+		products := productpg.New(w.pool, keySpace(t, w.pool))
 		made, err := products.Create(t.Context(), orgRootGRN("acme"), product.Draft{Name: "Releases", Manager: w.user("ada").String()})
 		require.NoError(t, err)
 		deliver, err := products.AddProcess(t.Context(), orgRootGRN("acme"), made.ID, product.ProcessDraft{Name: "Deliver", Owner: w.bot.GRN.String()})

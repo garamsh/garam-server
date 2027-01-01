@@ -137,13 +137,19 @@ type readTasks struct {
 
 func (readTasks) Open(context.Context, grn.GRN) error { return nil }
 
-func (s readTasks) Read(_ context.Context, _ grn.GRN, viewer, id string) (task.State, error) {
-	if viewer != userGRNOf("bea").String() || s.titles[id] == "" {
-		return task.State{}, errors.New("no such task")
+func (s readTasks) Those(_ context.Context, _ grn.GRN, viewer string, ids []string) ([]task.State, error) {
+	if viewer != userGRNOf("bea").String() {
+		return nil, errors.New("no such reader")
 	}
-	var t task.State
-	t.Head.Title = s.titles[id]
-	return t, nil
+	var out []task.State
+	for _, id := range ids {
+		if title := s.titles[id]; title != "" {
+			t := task.State{ID: id}
+			t.Head.Title = title
+			out = append(out, t)
+		}
+	}
+	return out, nil
 }
 
 // exportsFixture is an organization of the owners Ada and Bea, whose

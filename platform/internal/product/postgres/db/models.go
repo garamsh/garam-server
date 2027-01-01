@@ -9,19 +9,23 @@ import (
 )
 
 type StoreOrder struct {
-	ID           pgtype.UUID
-	ProductID    pgtype.UUID
-	ItemID       pgtype.UUID
-	MakerOrgGrn  pgtype.Text
-	ProductName  string
-	PlacedByGrn  string
-	ForKind      string
-	ForGrn       string
-	Title        string
-	Request      string
-	State        string
-	Result       string
-	PlacedAt     pgtype.Timestamptz
-	DeliveredAt  pgtype.Timestamptz
-	DeletedMaker pgtype.Text
+	ID            pgtype.UUID
+	ProductID     pgtype.UUID
+	ItemID        pgtype.UUID
+	MakerOrgGrn   pgtype.Text
+	ProductName   string
+	PlacedByGrn   string
+	ForKind       string
+	ForGrn        string
+	Title         string
+	Request       string
+	State         string
+	Result        string
+	PlacedAt      pgtype.Timestamptz
+	DeliveredAt   pgtype.Timestamptz
+	DeletedMaker  pgtype.Text
+	RequestSealed []byte
+	ResultSealed  []byte
+	KeyVersion    int32
+	WithMaker     bool
 }

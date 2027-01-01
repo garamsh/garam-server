@@ -181,6 +181,8 @@ export const appsKo: Record<keyof typeof appsEn, string> = {
   "apps.declared.setupFailed": "{place}에서 이 봇을 설정하지 못했습니다.",
   "apps.declared.reporting": "정상적으로 보고하고 있습니다.",
   "apps.declared.stopped": "{place}에서 멈췄습니다.",
+  "apps.declared.paused":
+    "누군가 멈춰 두었습니다. 메시지는 다시 시작할 때까지 기다립니다.",
   "apps.declared.diskFull": "{place}에서 멈췄습니다. 디스크가 가득 찼습니다.",
   "apps.declared.queued": "{place}의 대기열에서 머신을 기다리는 중입니다.",
   "apps.declared.starting": "{place}에서 시작하는 중입니다.",

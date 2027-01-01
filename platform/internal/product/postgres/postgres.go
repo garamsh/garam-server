@@ -15,20 +15,27 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/product"
 	"github.com/garamsh/garam-server/platform/internal/product/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/seal"
+	"github.com/garamsh/garam-server/platform/internal/sealedtext"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// Store keeps the products of the organizations.
+// Store keeps the products of the organizations and the orders placed
+// with them, whose messages are sealed.
 type Store struct {
 	pool *pgxpool.Pool
 	q    *db.Queries
+	keys sealedtext.KeySpace
 }
 
 var _ product.Store = (*Store)(nil)
 
-// New constructs a Postgres-backed store.
-func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool, q: db.New(pool)} }
+// New constructs a Postgres-backed store that seals and opens messages
+// with keys.
+func New(pool *pgxpool.Pool, keys sealedtext.KeySpace) *Store {
+	return &Store{pool: pool, q: db.New(pool), keys: keys}
+}
 
 // tx runs f in one transaction.
 func (s *Store) tx(ctx context.Context, f func(q *db.Queries) error) error {
@@ -300,16 +307,13 @@ func (s *Store) Board(ctx context.Context, org grn.GRN, pid string) (product.Boa
 	if err != nil {
 		return product.Board{}, err
 	}
-	rows, err := s.q.ProductItems(ctx, db.ProductItemsParams{ProductID: u, Max: product.MaxListed})
+	items, err := s.items(ctx, org, u)
 	if err != nil {
-		return product.Board{}, pgxerr.Classify(err, "list items", nil, nil)
+		return product.Board{}, err
 	}
-	items := make([]product.Item, 0, len(rows))
-	index := map[string]int{}
-	for _, r := range rows {
-		i := itemOf(db.GetItemRow(r))
-		index[i.ID] = len(items)
-		items = append(items, i)
+	index := make(map[string]int, len(items))
+	for at, i := range items {
+		index[i.ID] = at
 	}
 	for _, i := range items {
 		if at, ok := index[i.Parent]; ok {
@@ -317,6 +321,32 @@ func (s *Store) Board(ctx context.Context, org grn.GRN, pid string) (product.Boa
 		}
 	}
 	return product.Board{Product: p, Processes: processes, Items: items}, nil
+}
+
+// items answers the items of a product. The text of one that does not open
+// is empty.
+func (s *Store) items(ctx context.Context, org grn.GRN, product_ pgtype.UUID) ([]product.Item, error) {
+	var out []product.Item
+	err := s.talking(ctx, func(q *db.Queries, keys seal.Keys) error {
+		rows, err := q.ProductItems(ctx, db.ProductItemsParams{ProductID: product_, Max: product.MaxListed})
+		if err != nil {
+			return pgxerr.Classify(err, "list items", nil, nil)
+		}
+		kept := make([]sealedtext.Kept, len(rows))
+		for i, r := range rows {
+			kept[i] = keptContent(org, db.GetItemRow(r))
+		}
+		opened, err := sealedtext.Open(ctx, keys, kept...)
+		if err != nil {
+			return err
+		}
+		out = make([]product.Item, len(rows))
+		for i, r := range rows {
+			out[i] = itemOf(db.GetItemRow(r), opened[i].Text)
+		}
+		return nil
+	})
+	return out, err
 }
 
 func (s *Store) processes(ctx context.Context, q *db.Queries, product_ pgtype.UUID) ([]product.Process, error) {
@@ -343,10 +373,11 @@ func (s *Store) processes(ctx context.Context, q *db.Queries, product_ pgtype.UU
 	return out, nil
 }
 
-func itemOf(r db.GetItemRow) product.Item {
+// itemOf is r with its text opened.
+func itemOf(r db.GetItemRow, content string) product.Item {
 	return product.Item{
 		ID: str(r.ID), Product: str(r.ProductID), Process: str(r.ProcessID), Parent: str(r.ParentID),
-		Title: r.Title, Content: r.Content, State: product.State(r.State), SubItems: []string{}, ChangedAt: r.ChangedAt.Time,
+		Title: r.Title, Content: content, State: product.State(r.State), SubItems: []string{}, ChangedAt: r.ChangedAt.Time,
 	}
 }
 
@@ -479,7 +510,7 @@ func (s *Store) RemoveProcess(ctx context.Context, org grn.GRN, pid string) erro
 // it.
 func (s *Store) AddItem(ctx context.Context, org grn.GRN, by string, d product.ItemDraft) (product.Item, error) {
 	var out product.Item
-	err := s.tx(ctx, func(q *db.Queries) error {
+	err := s.talking(ctx, func(q *db.Queries, keys seal.Keys) error {
 		pu, err := id(d.Process, product.ErrProcessNotFound)
 		if err != nil {
 			return err
@@ -488,7 +519,7 @@ func (s *Store) AddItem(ctx context.Context, org grn.GRN, by string, d product.I
 		if err != nil {
 			return notFound(err, product.ErrProcessNotFound)
 		}
-		out, err = s.createItem(ctx, q, by, pr.ProductID, pu, d.Title, d.Content)
+		out, err = createItem(ctx, q, keys, org.String(), by, pr.ProductID, pu, d.Title, d.Content)
 		return err
 	})
 	return out, err
@@ -496,27 +527,34 @@ func (s *Store) AddItem(ctx context.Context, org grn.GRN, by string, d product.I
 
 // createItem inserts an open item at a process and the move that made
 // it. It is the one way an item begins, for the board and for an order.
-func (s *Store) createItem(ctx context.Context, q *db.Queries, by string, pr, process pgtype.UUID, title, content string) (product.Item, error) {
-	r, err := q.InsertItem(ctx, db.InsertItemParams{ProductID: pr, ProcessID: process, Title: title, Content: content})
+func createItem(ctx context.Context, q *db.Queries, keys seal.Keys, org, by string, pr, process pgtype.UUID, title, content string) (product.Item, error) {
+	own := pgtype.UUID{Bytes: uuid.New(), Valid: true}
+	text, err := sealedtext.Word(ctx, keys, contentAt(org, own), content)
+	if err != nil {
+		return product.Item{}, err
+	}
+	at, err := q.InsertItem(ctx, db.InsertItemParams{
+		ID: own, ProductID: pr, ProcessID: process, Title: title, Content: text.Plain, ContentSealed: text.Sealed, KeyVersion: text.Version,
+	})
 	if err != nil {
 		return product.Item{}, pgxerr.Classify(err, "insert item", nil, nil)
 	}
 	if err := q.InsertMove(ctx, db.InsertMoveParams{
-		ID: pgtype.UUID{Bytes: uuid.New(), Valid: true}, ItemID: r.ID, ToProcesses: []pgtype.UUID{process},
-		ActorGrn: by, MovedAt: r.ChangedAt,
+		ID: pgtype.UUID{Bytes: uuid.New(), Valid: true}, ItemID: own, ToProcesses: []pgtype.UUID{process},
+		ActorGrn: by, MovedAt: at,
 	}); err != nil {
 		return product.Item{}, pgxerr.Classify(err, "insert move", nil, nil)
 	}
 	return product.Item{
-		ID: str(r.ID), Product: str(pr), Process: str(process), Title: title, Content: content,
-		State: product.StateOpen, SubItems: []string{}, ChangedAt: r.ChangedAt.Time,
+		ID: str(own), Product: str(pr), Process: str(process), Title: title, Content: content,
+		State: product.StateOpen, SubItems: []string{}, ChangedAt: at.Time,
 	}, nil
 }
 
 // ChangeItem rewrites an item's title and content while it is not done.
 func (s *Store) ChangeItem(ctx context.Context, org grn.GRN, iid, title, content string) (product.Item, error) {
 	var out product.Item
-	err := s.tx(ctx, func(q *db.Queries) error {
+	err := s.talking(ctx, func(q *db.Queries, keys seal.Keys) error {
 		u, err := id(iid, product.ErrItemNotFound)
 		if err != nil {
 			return err
@@ -531,18 +569,24 @@ func (s *Store) ChangeItem(ctx context.Context, org grn.GRN, iid, title, content
 		if product.State(r.State) == product.StateDone {
 			return product.ErrDone
 		}
-		if err := q.UpdateItemText(ctx, db.UpdateItemTextParams{ID: u, Title: title, Content: content}); err != nil {
+		text, err := sealedtext.Word(ctx, keys, contentAt(org.String(), u), content)
+		if err != nil {
+			return err
+		}
+		if err := q.UpdateItemText(ctx, db.UpdateItemTextParams{
+			ID: u, Title: title, Content: text.Plain, ContentSealed: text.Sealed, KeyVersion: text.Version,
+		}); err != nil {
 			return pgxerr.Classify(err, "update item", nil, nil)
 		}
-		out = itemOf(db.GetItemRow(r))
-		out.Title, out.Content = title, content
+		out = itemOf(db.GetItemRow(r), content)
+		out.Title = title
 		return nil
 	})
 	return out, err
 }
 
 // family reads and locks the item, its parent and its siblings.
-func family(ctx context.Context, q *db.Queries, org grn.GRN, iid string) (product.Family, pgtype.UUID, error) {
+func family(ctx context.Context, q *db.Queries, keys seal.Keys, org grn.GRN, iid string) (product.Family, pgtype.UUID, error) {
 	u, err := id(iid, product.ErrItemNotFound)
 	if err != nil {
 		return product.Family{}, u, err
@@ -554,19 +598,29 @@ func family(ctx context.Context, q *db.Queries, org grn.GRN, iid string) (produc
 	if err != nil {
 		return product.Family{}, u, notFound(err, product.ErrItemNotFound)
 	}
-	f := product.Family{Item: itemOf(db.GetItemRow(r))}
+	item, err := itemRead(ctx, keys, org, db.GetItemRow(r))
+	if err != nil {
+		return product.Family{}, u, err
+	}
+	f := product.Family{Item: item}
 	if r.ParentID.Valid {
 		pr, err := q.LockItem(ctx, r.ParentID)
 		if err != nil {
 			return product.Family{}, u, pgxerr.Classify(err, "lock parent", nil, nil)
 		}
-		f.Parent = itemOf(db.GetItemRow(pr))
+		if f.Parent, err = itemRead(ctx, keys, org, db.GetItemRow(pr)); err != nil {
+			return product.Family{}, u, err
+		}
 		sibs, err := q.LockSiblings(ctx, r.ParentID)
 		if err != nil {
 			return product.Family{}, u, pgxerr.Classify(err, "lock siblings", nil, nil)
 		}
 		for _, sb := range sibs {
-			f.Siblings = append(f.Siblings, itemOf(db.GetItemRow(sb)))
+			sibling, err := itemRead(ctx, keys, org, db.GetItemRow(sb))
+			if err != nil {
+				return product.Family{}, u, err
+			}
+			f.Siblings = append(f.Siblings, sibling)
 		}
 	}
 	return f, u, nil
@@ -594,7 +648,7 @@ func (s *Store) process(ctx context.Context, q *db.Queries, org grn.GRN, process
 }
 
 // apply writes a change, and answers the item it was asked for.
-func (s *Store) apply(ctx context.Context, q *db.Queries, c product.Change, want string) (product.Item, error) {
+func apply(ctx context.Context, q *db.Queries, keys seal.Keys, org grn.GRN, c product.Change, want string) (product.Item, error) {
 	var out product.Item
 	for _, i := range c.Items {
 		iu, _ := id(i.ID, product.ErrItemNotFound)
@@ -604,8 +658,13 @@ func (s *Store) apply(ctx context.Context, q *db.Queries, c product.Change, want
 		if i.Parent != "" {
 			parent, _ = id(i.Parent, product.ErrItemNotFound)
 		}
+		text, err := sealedtext.Word(ctx, keys, contentAt(org.String(), iu), i.Content)
+		if err != nil {
+			return product.Item{}, err
+		}
 		if err := q.UpsertItem(ctx, db.UpsertItemParams{
-			ID: iu, ProductID: pr, ProcessID: pc, ParentID: parent, Title: i.Title, Content: i.Content,
+			ID: iu, ProductID: pr, ProcessID: pc, ParentID: parent, Title: i.Title,
+			Content: text.Plain, ContentSealed: text.Sealed, KeyVersion: text.Version,
 			State: string(i.State), ChangedAt: stamp(i.ChangedAt),
 		}); err != nil {
 			return product.Item{}, pgxerr.Classify(err, "write item", nil, nil)
@@ -637,8 +696,8 @@ func (s *Store) apply(ctx context.Context, q *db.Queries, c product.Change, want
 // HandOn moves an item along, or splits it.
 func (s *Store) HandOn(ctx context.Context, org grn.GRN, by, iid string, next []string) (product.Item, error) {
 	var out product.Item
-	err := s.tx(ctx, func(q *db.Queries) error {
-		f, _, err := family(ctx, q, org, iid)
+	err := s.talking(ctx, func(q *db.Queries, keys seal.Keys) error {
+		f, _, err := family(ctx, q, keys, org, iid)
 		if err != nil {
 			return err
 		}
@@ -650,7 +709,7 @@ func (s *Store) HandOn(ctx context.Context, org grn.GRN, by, iid string, next []
 		if err != nil {
 			return err
 		}
-		out, err = s.apply(ctx, q, c, iid)
+		out, err = apply(ctx, q, keys, org, c, iid)
 		return err
 	})
 	return out, err
@@ -659,8 +718,8 @@ func (s *Store) HandOn(ctx context.Context, org grn.GRN, by, iid string, next []
 // Finish makes an item done at a final process.
 func (s *Store) Finish(ctx context.Context, org grn.GRN, by, iid string) (product.Item, error) {
 	var out product.Item
-	err := s.tx(ctx, func(q *db.Queries) error {
-		f, _, err := family(ctx, q, org, iid)
+	err := s.talking(ctx, func(q *db.Queries, keys seal.Keys) error {
+		f, _, err := family(ctx, q, keys, org, iid)
 		if err != nil {
 			return err
 		}
@@ -672,17 +731,14 @@ func (s *Store) Finish(ctx context.Context, org grn.GRN, by, iid string) (produc
 		if err != nil {
 			return err
 		}
-		out, err = s.apply(ctx, q, c, iid)
+		out, err = apply(ctx, q, keys, org, c, iid)
 		if err != nil {
 			return err
 		}
 		// An item an order carries delivers it: what the item holds
 		// once it is done is the result the orderer receives.
 		iu, _ := id(iid, product.ErrItemNotFound)
-		if err := q.DeliverOrderOfItem(ctx, db.DeliverOrderOfItemParams{ItemID: iu, Result: out.Content}); err != nil {
-			return pgxerr.Classify(err, "deliver order", nil, nil)
-		}
-		return nil
+		return deliver(ctx, q, keys, iu, out.Content)
 	})
 	return out, err
 }

@@ -18,6 +18,7 @@ export {
 export { listProviders } from "./api/list-providers";
 export {
   listMySignIns,
+  lookupSignInAddress,
   type SignInKind,
   type SignInWay,
 } from "./api/sign-in-ways";

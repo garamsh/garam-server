@@ -115,16 +115,6 @@ func (q *Queries) DropLinkEvents(ctx context.Context, link string) error {
 	return err
 }
 
-const eraseEventsTo = `-- name: EraseEventsTo :exec
-DELETE FROM cowork_events WHERE reader_grn = ANY($1::text[])
-`
-
-// The events not yet swept that tell one who is erased.
-func (q *Queries) EraseEventsTo(ctx context.Context, readers []string) error {
-	_, err := q.db.Exec(ctx, eraseEventsTo, readers)
-	return err
-}
-
 const eventsWaiting = `-- name: EventsWaiting :one
 SELECT coalesce(extract(epoch FROM now() - min(at)), 0)::float8 AS oldest_seconds,
     count(*) FILTER (WHERE set_aside_at IS NOT NULL) AS set_aside
@@ -345,17 +335,5 @@ DELETE FROM cowork_events WHERE taken_at < now() - interval '7 days'
 
 func (q *Queries) SweepEvents(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, sweepEvents)
-	return err
-}
-
-const takeBackCopiesOf = `-- name: TakeBackCopiesOf :exec
-INSERT INTO cowork_events (kind, reader_grn, link, locator)
-SELECT 'gone', '', 'grn:root/iam/document/' || c.id::text, '*' FROM cowork_copies c WHERE c.owner_grn = $1::text
-`
-
-// The rows others hold of a person's own copies of pages, which go with
-// the account: the base takes them back by the link.
-func (q *Queries) TakeBackCopiesOf(ctx context.Context, ownerGrn string) error {
-	_, err := q.db.Exec(ctx, takeBackCopiesOf, ownerGrn)
 	return err
 }

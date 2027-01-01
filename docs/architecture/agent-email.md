@@ -25,17 +25,30 @@ and what is set of a bot's email or of who answers for it is a line of the
 access log, written in the change's transaction, with no address.
 Where a deployment sets the mail service, `serve api` connects domains and
 one of its processes at a time looks at those due; where none is set it
-connects none, and answers `email_unconfigured` to what needs one. An
+connects none, and answers `email_unconfigured` to what needs one and to
+the list of domains, so that an empty list says none was connected. A
+person who asks for a bot's email is answered the same there, since
+`available` says only that no domain is connected. An
 organization's, a person's and the deployment's connectings are limited
 by the hour, the mail service and the DNS are asked with no database
 connection held, and domains are listed a page at a time.
+
+**Also built: what comes.** The port `Source` with its adapters in memory
+and for Amazon SES, the parser, garam's own check of DKIM, and the taking
+of an email into its thread, sealed, with an Inbox row of the bot and of
+its responsible person, its attachments counted in the organization's
+storage. `serve api` takes where `GARAM_EMAIL_IN_*` says where from, and
+`garam email retry` takes again what was set aside.
 **Decided, not built:** asking an administrator for a domain; the
 permission check after the rows, and the actions `iam:email.send` and
 `iam:email.read`; the Inbox rows and `org_changes` rows of a stop and an
-end; deleting a bot's email, with the bot or without it, so a deletion
-that asks for it is refused; forwarded addresses; threads and what comes,
-is sent and is kept of them; telling the responsible person that a reader
-was added or that another now answers.
+end; reading what was kept, and leaving a bot's list without the rows its
+askers may not read, since no operation lists an Inbox or a thread;
+deleting a bot's email, with the bot or without it, so a deletion that
+asks for it is refused; forwarded addresses; sending, and what is kept of
+a sent email; how many emails wait at the source and how old the oldest
+is, which the queue's own measures say; telling the responsible person
+that a reader was added or that another now answers.
 
 ## Current decisions
 
@@ -91,9 +104,19 @@ was added or that another now answers.
 - `Source` gives an email as it came, with the addresses it was
   delivered to, when, and what the service judged. The first adapter
   reads a queue and a bucket of Amazon SES. Nothing else names a service.
-- **It is filed by who had the address when it arrived.** One at a time
-  in each `serve api`, it is read within bounds, sealed and stored in one
-  transaction with its Inbox rows, and then deleted at the source.
+- **It is filed by who had the address when it arrived.** Whether that
+  address's email was on is read as garam takes it. Each `serve api`
+  takes four at once, of which one organization's are half at the most
+  ([ADR-0490](./adr/0490-each-serve-api-takes-four-emails-at-once-of-which-one-organizations-are-two-at-most.md)).
+  Each is read within bounds, sealed and stored in one transaction with
+  its Inbox rows, and then deleted at the source.
+- One that is not finished is hidden at the source for five minutes,
+  twice as long each time after and six hours at the most; one past a
+  bound of the hour for an hour; and one set aside for six hours, so that
+  a retry is taken within that. An announcement that does not fit what is
+  set stays in the queue and is counted.
+- One that comes while the domain is `stopped` is held: it is in no
+  thread and no Inbox. A domain in doubt receives as usual.
 - **The sender is known only by a signature garam verified itself**, of
   the From's domain or the organizational domain above it, over From and
   the whole text. Neither the servers a domain names nor the mail
@@ -101,7 +124,14 @@ was added or that another now answers.
 - An email joins a thread by an ID garam or the service gave, and by a
   known sender who took part in it.
 - What comes has a limit by the hour for an address and an organization,
-  and a share of the organization's storage.
+  counted by when garam worked on it, whether it was kept or not. Its
+  attachments and texts take a share of the organization's storage; past
+  it no attachment is kept and a text is cut to 64 KiB.
+- Spam keeps no attachment and has no Inbox row. Where the service's
+  virus check did not answer, that is kept apart, and what such an email
+  holds beside its text goes to no bot.
+- Not built: releasing or deleting what is held, and deleting spam after
+  30 days.
 
 ### Keeping
 

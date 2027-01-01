@@ -85,18 +85,20 @@ routes are garam's `api/openapi.yaml` §seat, in
   gives them to the bot, an approval of before too. A bot that writes to
   one is asked `iam:message.send` of the organization and of each of the
   seat's teams. A seat that is deleted sends each back.
-- **A task may name an empty seat,** and its page is shared with nobody
-  for it. One that names a filled seat goes to the bot in it. A sweep
-  every ten seconds (`MoveSeatTasks`) gives the open tasks of a seat to
-  the bot that came, in the name of who confirmed it and by their right
-  to share each page, and those of a deleted seat back to who gave them.
-  It goes on where it stopped. A page that fails is looked at again for
-  about a day, and keeps back no other. A task that may not go there
-  stays, or is with nobody where the seat is gone, and its giver has one
-  message of all such tasks of theirs. A bot's owner has it in the bot's
-  place. A seat's open tasks are listed to who may read their pages
-  (`listBotSeatTasks`), which tells nothing of the others: what one may
-  read is asked by the pages' identifiers, before any page is opened.
+- **A task may name an empty seat.** One that names a filled seat goes
+  to the bot in it. A sweep every ten seconds (`MoveSeatTasks`) gives
+  the open tasks of a seat to the bot that came, and those of a deleted
+  seat back to who asked for them, or else to who is accountable. Each is
+  an assignment as a person makes one, in the name of who confirmed the
+  bot or deleted the seat, and asks no right of anybody
+  ([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
+  decision 11). It goes on where it stopped, and a task that fails is
+  looked at again for about a day and keeps back no other. One that may
+  not go to the bot stays, and who asked for it has one message of all
+  such tasks of theirs; a bot's owner has it in the bot's place. A seat's
+  open tasks are listed to who may read each (`listBotSeatTasks`), which
+  tells nothing of the others. An organization whose tasks are not moved
+  has none on its seats.
 
 Each registration has its seat, and the operations below, which write
 none, are followed by triggers on `registered_bots` that keep it in step.
@@ -560,11 +562,26 @@ directory alone changes, and bots outside SCIM.
   (`connection.Service.DisconnectAll`).
 - An organization event says why an app of another organization is gone
   and how many bots that left on its clusters.
-- Decided, not built: Cowork erases its own rows and says when it is
-  done, before the last statement, `org.services_busy` until then. From
-  that question on the deletion does not lapse
+- Every service is asked to erase the organization before the last
+  statement, and the request waits 20 seconds, answering
+  `org.services_busy` past that, which the console words. Cowork erases
+  2,000 pages of an organization a try, the deepest first, and is not
+  done while more are left. From the first question
+  (`Store.BeginErasing`, `org_deletions.erasing_at`) nothing takes the
+  deletion back and it does not lapse: every other route of the
+  organization answers `org.deleting`, its bots' tokens are refused and
+  no new one is issued to them (`identity`, `refuseErasing`), and every
+  `serve api` goes on with it once a minute (`Server.FinishErasing`,
+  five minutes at most for one organization). What names no
+  organization in its path stays open until the end: the `/v1/me` reads
+  and the public links, until Cowork has erased them. A service that has
+  not said done half an hour after the erasing began is not asked again
+  and has its declaration run by the base in the deleting transaction.
+  One a process finishes while another waits for it is a success to
+  both. The gauge `garam_org_deletions_stuck` counts those an hour or
+  more into being erased
   ([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
-  decision 15).
+  decision 15; [users.md](./users.md) §Erasing it).
 
 **Deleting an organization reaches past this domain, and the schema is
 what performs it.** `DeleteOrg` ends with one statement against `orgs`;
@@ -661,8 +678,11 @@ organization's settings, for an owner alone ([web-app.md](./web-app.md)).
   it among them, by an Inbox row of the kind `company` in the transaction
   that asks for a file and in the one that records a download. That one
   is committed before the first byte, and where it cannot be written
-  nothing is sent. Who asked is told where the file failed. No route
-  answers these rows yet (`listMyInbox`).
+  nothing is sent. Who asked is told where the file failed.
+  `listMyInbox` lists these rows among those of tasks and events, each
+  with who asked for the file, to a reader who is an owner or
+  administrator at that moment and not suspended. Nobody else is shown,
+  counted or marks one.
 - **A download is cut within one piece of 4 MiB**, short of its length,
   where the file has ended or its reader is no owner any more, is
   suspended or has signed out. The 10 minutes are asked at its beginning
@@ -718,12 +738,82 @@ How the file is made:
 - What one may hold is what an organization's files and pages may hold
   together, and it counts towards neither.
 
-**Decided, not built: an owner allows garam's staff to read** (ADR-0479).
-`staff_grants` has what an owner allowed garam's staff to read,
-teams' documents and bots and single tasks, and until when, 7 days at
-most. Without one the staff routes answer 404. A bot's instructions,
-declarations and the messages of orders, in plaintext today, are sealed
-before staff access is offered.
+**An owner allows garam's staff to read** (ADR-0479 decisions 10 to 12).
+`platform/internal/staffaccess` keeps a row of `staff_grants` for each
+time: who allowed it, why, when it began and when it ends. The routes
+under `/orgs/{org}/staff-grants` answer 404, to an owner too, where the
+deployment names no staff
+([deployment-needs.md](./deployment-needs.md) §Garam staff access).
+
+- **It is an owner's in person**, as a download is: `ownersSession`, in
+  the browser's cookie, signed in within 10 minutes. Any owner lists the
+  grants and ends one, in any session and with no new sign-in.
+  In the console it is "Garam staff access" in an owner's General, which
+  shows nothing of it where the routes answer 404.
+- **It names what it opens.** `staff_grant_scopes` has of a team or a
+  project its documents, its bots or both, and a task by its ID. A team
+  opens no task. What the organization does not have is refused 404.
+  One who allows a task they may not read is answered its ID and no
+  title.
+- **It ends by itself**, 1, 3 or 7 days after it began. The database says
+  when it begins, by its own clock. It refuses a row with no end or a
+  later one, and any change of a row but its end. What it opens is
+  written in the transaction that makes it, and a later one adds nothing.
+  A change ends the grant and makes another.
+- **It ends at once where who allowed it is no owner who may act any
+  more**: given another role, suspended, or gone. A trigger on
+  `org_members` ends it, whichever way that came about, and writes garam's
+  own line `staff_access_ended` in `org_changes`.
+- The reason is sealed under the organization's space key. One that does
+  not open is left out, and the grant is listed and ended all the same.
+- Each act is a line of `org_changes`, and an Inbox row of the kind
+  `company` for every owner and administrator who is not suspended, who
+  did it among them.
+- **What staff are answered is a line of `staff_reads`**
+  ([audit.md](./audit.md)).
+- A company's file has both, as `records/staff-grants.jsonl` and
+  `records/staff-reads.jsonl`. The rows go with their organization.
+- **Restoring a backup ends every grant**, as it ends every sign-in: one
+  that was ended since the backup would stand again.
+
+**Garam's staff read what a grant opens by routes of their own**, all
+`GET` under `/v1/staff/orgs/{org}/`. They are garam-server's and not in
+the contract. One table names them (`staffRoutes` in
+`platform/internal/api/staff_read.go`) and one function, `staffMay`,
+decides each:
+
+- **Who**: an account `GARAM_STAFF_READERS` names, in a browser of its
+  own, signed in within 12 hours, with a name set. A bearer token is no
+  such session, and neither is a request another site made.
+- **What**: what a grant opens at that moment, by the database's clock.
+  No policy is asked, no role counts and nothing is remembered. Every
+  refusal is the answer of a path that does not exist.
+- **Being staff opens no other route.** Each of them answers a member of
+  staff what it answers a stranger.
+
+| Path after the organization | What it answers | What opens it |
+|---|---|---|
+| `access` | what is open there, until when | any grant |
+| `groups/{thing}/documents`, `projects/{thing}/documents` | the pages and files shared with it by name or through a page above, by ID and title | its documents |
+| `documents/{document}`, its `comments` and its `file` | a page's text, values and sheet, its comments, its file | the documents of a team or project it is shared with |
+| `tasks/{task}` | the task as the company's file has it | that task |
+| `groups/{thing}/bots`, `projects/{thing}/bots` | the bots that stand in it | its bots |
+| `bots/{bot}`, its `runs` and its `records` | what it is set to, when it ran and for whom, what it changed and called | the bots of a team or project it stands in |
+
+- A person's own bot stands in a team only where its owner does too. A
+  team or a project made again under the same name is another one than
+  the grant named.
+- The runs are those that who may configure the bot is listed: of one
+  that a person's own words began, only that it runs.
+- No answer has a word of a chat or an email, or names a task by its
+  title. What a page or a task links is named by its ID and asked for by
+  itself.
+- A list answers 100 things and a `next`, which `after` takes.
+- A file is answered in pieces, and the request is decided again before
+  each. One whose grant ends is cut within a piece, or goes on under a
+  line of its own where another grant opens the file.
+- They read over four connections of their own, whose every transaction
+  the database holds to reading. The line is written beside them.
 
 ## Kept secrets
 
@@ -978,25 +1068,29 @@ page nothing narrows, and that what a page says is sealed
     read, and count without it. No change of a page wakes a bot, which
     reads its own lists, and a task is no meeting whatever its `when`
     holds.
-- **Decided, not built: a task is a row of the base and no page**
+- **A task is a row of the base and no page**
   ([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md),
   garam ADR-0475). It is sealed under the organization's space key, read
   by who is in it, and links pages. A page's assignee and status then
   give nobody work, giving a task shares no page, and a page tells a
-  person by an event the Inbox takes. Each organization's tasks are
-  moved once, and the pages stay as they are. Nobody who could not read
-  a page is in its task. The errand below goes with the task, and Cowork
-  keeps what its bot read. Each change of a task leaves who made it,
-  when and to which parts, without its words
+  person by an event the Inbox takes. The errand below goes with the
+  task, and Cowork keeps what its bot read. Each change of a task leaves
+  who made it, when and to which parts, without its words
   ([ADR-0470](./adr/0470-a-task-keeps-a-row-for-each-change-that-says-who-made-it-when-and-to-which-parts-and-no-word-of-it.md)).
-- **Cowork tells the Inbox by events** (ADR-0467 decision 13), once an
-  organization's tasks are moved; nothing moves them yet, and until then
-  the old notices are written. A mention, a reply or a share is an event
+- **No task of before is moved**
+  ([ADR-0499](./adr/0499-no-task-of-before-is-moved-and-every-organization-is-marked-moved.md)). A page that was
+  one stays a page. Every organization is marked moved, by a migration
+  or as it is made. The old operations answer 410, and they and their
+  tables, whose rows are frozen, are still to be removed.
+- **Cowork tells the Inbox by events** (ADR-0467 decision 13).
+  A mention, a reply or a share is an event
   of one reader and a link, and a comment deleted or a share taken back
   sends one that takes the row back. A comment asks who may read before
   it writes. A mention in a page's body and a share are asked about as
   the Inbox takes them, and a share tells those it names and no team
   ([ADR-0495](./adr/0495-a-mention-in-a-pages-body-is-asked-about-as-the-inbox-takes-it-and-a-share-tells-those-named-alone.md)).
+  A row of the Inbox is deleted a year after it came, but for a move's
+  while its task has a question still open.
 - **An organization turns Cowork off and on** (ADR-0467 decision 14,
   garam ADR-0475 decision 16). `org_services` keeps who changed it and
   when, and one nobody changed is on. `iam:org.edit` changes it by
@@ -1571,8 +1665,9 @@ to do ([ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-
   outbound email. A member who joins later does not read it, one who
   leaves or is suspended keeps what they were sent, and a member reads their own mail from every organization
   without a permission, beside what Cowork pages tell them, in the
-  desktop Inbox and in the console's Mail screen
-([ADR-0308](./adr/0308-a-member-reads-the-mail-an-administrator-sent-to-every-member-in-the-desktop-inbox-as-a-notification-and-in-a-console-screen-under-people.md)). The access log of every registered bot of the
+  desktop Inbox
+([ADR-0308](./adr/0308-a-member-reads-the-mail-an-administrator-sent-to-every-member-in-the-desktop-inbox-as-a-notification-and-in-a-console-screen-under-people.md),
+garam ADR-0475 decision 23). The access log of every registered bot of the
   organization is one read under `iam:bot.register`, newest first with a
   limit of 100 at most
   ([ADR-0282](./adr/0282-an-organization-lists-what-happened-in-it-beyond-the-audit-an-administrator-mails-every-member-and-reads-every-registered-bots-access-log-in-one-call.md)). Owners and administrators hold the two actions; a member is
@@ -1613,6 +1708,16 @@ an order against it is an item at its first process plus a record
   413 and one of a type the platform does not take with a 415; the
   waiting files of a person are counted under a lock, so two uploads at
   once cannot pass the cap.
+- **What an order asks for, its messages and its result are sealed** once
+  `GARAM_SEAL_WORDS` is on, with the text of the item that carries it on
+  the maker's board
+  ([ADR-0480](./adr/0480-an-orders-words-stay-with-its-maker-as-who-placed-it-is-erased-and-every-copy-of-a-sealed-word-is-sealed.md)):
+  an order under the space key of who placed it, a bot's under its
+  organization's, and an item under the maker's. `order_key_owner` in the
+  database and `keyOf` in `product/postgres` say whose it is. As that
+  account or organization is deleted, `LeaveOrders` seals what stays again
+  under the maker's key in the same transaction. An order is deleted once
+  nobody is left to read it. Titles, names and files are not sealed.
 - A registered bot works products and orders as itself, with the bearer
   of its own credential: a system policy permits it `iam:product.read`
   and `iam:product.work` and not `iam:product.manage`, an organization

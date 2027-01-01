@@ -8,7 +8,7 @@ import type { WirePage } from "@/features/orgs/actions";
 import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 
 import { openPalette } from "../command-palette";
-import { OpenMenu } from "../tasks/open-menu";
+import { OpenMenu } from "../open-menu";
 import { coworkHref, TYPE_ICON } from "./links";
 import { useHomeWords } from "./home-words";
 import { useNewPage } from "./new-page";

@@ -19,6 +19,11 @@ import { Banner } from "@garam/design/components/banner";
 import { CONSOLE_METADATA } from "@/lib/console-metadata";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
+import {
+  MAX_PERMISSION_CHECKS,
+  checkPermissions,
+  type PermissionMap,
+} from "@/lib/permission-check";
 
 import {
   agentHealth,
@@ -163,6 +168,10 @@ export default async function AgentsPage({ params, searchParams }: Params) {
       },
     };
   });
+  const placing = await mayPlaceOn(
+    org,
+    chatBots.status === "ok" ? chatBots.data : [],
+  );
   // A cluster's bots are listed where the read answered; a refused or
   // unanswered one leaves the records' list as it is.
   const declared = chatBots.status === "ok" ? chatBots.data : [];
@@ -171,7 +180,7 @@ export default async function AgentsPage({ params, searchParams }: Params) {
     ...records.filter((row) => !owned.some((bot) => bot.grn === row.grn)),
     ...(await Promise.all(
       declared.map((bot) =>
-        clusterBotRow(org, bot, presence, mayPost, t, reportedSetup),
+        clusterBotRow(org, bot, presence, mayPost, placing, t, reportedSetup),
       ),
     )),
     ...owned
@@ -277,12 +286,34 @@ export default async function AgentsPage({ params, searchParams }: Params) {
   );
 }
 
+/**
+ * Whether the caller may place bots on each cluster these run on, the
+ * right that stops and starts them, by the cluster's GRN. One past the
+ * most a check asks is unknown, and the server answers the write.
+ */
+function mayPlaceOn(org: string, bots: readonly ChatBot[]) {
+  const places = [...new Set(bots.map((bot) => bot.instance))];
+  return checkPermissions(
+    org,
+    Object.fromEntries(
+      places.slice(0, MAX_PERMISSION_CHECKS).map((place) => [
+        place,
+        {
+          action: "iam:bot.place",
+          resource: { type: "instance" as const, id: slugFromGrn(place) },
+        },
+      ]),
+    ),
+  );
+}
+
 /** A bot declared on a cluster, as a row: its state is garam's judgement. */
 async function clusterBotRow(
   org: string,
   bot: ChatBot,
   presence: Awaited<ReturnType<typeof lookupStatuses>>,
   mayPost: boolean,
+  placing: PermissionMap<string>,
   t: ReturnType<typeof translator>,
   reportedSetup: ReturnType<typeof reportedSetups>,
 ): Promise<MemberRow> {
@@ -302,6 +333,7 @@ async function clusterBotRow(
     status: shown,
     runsOn: { key: slugFromGrn(bot.instance), label: bot.instanceName },
     declaredSettingsHref: settingsHref,
+    run: placing.get(bot.instance) === "denied" ? "denied" : "offered",
     profile: {
       grn: bot.grn,
       name: bot.name,

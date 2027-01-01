@@ -130,9 +130,10 @@ func (i *Issuer) AcceptDelegation(ctx context.Context, r *http.Request, served, 
 }
 
 // AcceptBotProcess is [Issuer.AcceptDelegation] for the routes by which
-// a cluster bot's process polls, reports and replies. The process asks
-// for its token before it is handed a run, so one that names none is
-// accepted there from any place.
+// a cluster bot's process polls, reports and replies, and those a
+// desktop's hub asks while the bot is at no work. Either asks for its
+// token before there is a run, so one that names none is accepted there
+// from any place.
 func (i *Issuer) AcceptBotProcess(ctx context.Context, r *http.Request, served, token string) (Accepted, error) {
 	return i.accept(ctx, r, served, token, takes{noRun: true})
 }
@@ -200,6 +201,9 @@ func (i *Issuer) acceptBound(ctx context.Context, token, proofKey, audience stri
 	}
 	accepted.Standing, err = i.readRun(ctx, accepted)
 	if err != nil && !(noRun && errors.Is(err, botrun.ErrNone)) {
+		return signer.Claims{}, accepted, err
+	}
+	if err := i.askedOf(ctx, accepted); err != nil {
 		return signer.Claims{}, accepted, err
 	}
 	return claims, accepted, nil

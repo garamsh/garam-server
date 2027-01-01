@@ -103,6 +103,10 @@ type queries struct {
 	signed map[[2]string]*document.ErrandAuthor
 	// notices says whether notices are events, nil where none are.
 	notices orgservice.Notices
+	// taskMoves says whether tasks are the base's, and tasksMoved that
+	// they are, as Store.tx read it.
+	taskMoves  TaskMoves
+	tasksMoved bool
 }
 
 // onErrand is the errand a row that is written names.

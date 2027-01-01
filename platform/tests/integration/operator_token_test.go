@@ -19,7 +19,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -66,7 +65,7 @@ func exchangeKey(t *testing.T, client *http.Client, listener string, subject grn
 func TestOperatorToken_ExpiredAndSweptAndAudienceKept(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	store := operatorpg.New(p)
 	svc := keyService(store)
 	subject, key := keyed(t, store, "controller")
@@ -143,7 +142,7 @@ func identifiesWith(t *testing.T, client *http.Client, url, token string) int {
 func TestOperatorToken_RefusedOnTheNextRequestOverAnOpenConnection(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	_, sealer := keyEncryptionKey(t)
 	listener := machineListener(t, p, sealer)
 	store := operatorpg.New(p)
@@ -172,7 +171,7 @@ func TestOperatorToken_RefusedOnTheNextRequestOverAnOpenConnection(t *testing.T)
 func TestOperatorToken_AKeyHoldsItsNewestFiveTokens(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	store := operatorpg.New(p)
 	svc := keyService(store)
 	subject, key := keyed(t, store, "one")
@@ -203,7 +202,7 @@ func TestOperatorToken_AKeyHoldsItsNewestFiveTokens(t *testing.T) {
 func TestOperatorTokens_RestOnAKeyAlone(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	store := operatorpg.New(p)
 	subject := register(t, store, "one")
 	_, key := issueKey(t, store, subject, operator.KeyRotationFirst)
@@ -225,7 +224,7 @@ func TestOperatorTokens_RestOnAKeyAlone(t *testing.T) {
 func TestCredentialEvents_RefuseTheRemovedKinds(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	subject := scopedGRN("acme", operator.ServiceType, "one")
 
 	const insert = `INSERT INTO audit_credential_events (subject_grn, org_grn, credential, action, outcome, recorded_at)
@@ -252,7 +251,7 @@ func TestCredentialEvents_RefuseTheRemovedKinds(t *testing.T) {
 func TestOperatorToken_AStalledResolutionIsBoundedByTheListenersDeadline(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	_, sealer := keyEncryptionKey(t)
 	listener := machineListener(t, p, sealer)
 	subject, key := keyed(t, operatorpg.New(p), "one")

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"slices"
@@ -11,6 +12,7 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/botlook"
+	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/message"
@@ -127,7 +129,7 @@ func (s *Server) taskWrite(r *http.Request, orgSlug apigen.Org, action string) (
 
 // taskActor is the caller as a task's rules know them.
 func (s *Server) taskActor(r *http.Request, c *caller) (task.Actor, error) {
-	by := task.Actor{ID: c.user.GRN.String()}
+	by := task.Actor{ID: c.user.GRN.String(), Starts: s.taskStarts(r, c)}
 	if on := c.user.Errand; on != nil {
 		by.Under = &task.ErrandWord{
 			Owner: by.ID, Bot: on.Bot.String(), ID: on.ID, Run: on.Run, Session: on.Session, Key: on.Key,
@@ -137,6 +139,7 @@ func (s *Server) taskActor(r *http.Request, c *caller) (task.Actor, error) {
 	if by.Bot = c.user.GRN.ServiceType != user.ServiceType; !by.Bot {
 		return by, nil
 	}
+	by.Run = c.user.BotRun
 	if c.user.OnBehalfOf.ServiceType == user.ServiceType {
 		by.Owner = c.user.OnBehalfOf.String()
 	}
@@ -161,6 +164,60 @@ func (s *Server) taskActor(r *http.Request, c *caller) (task.Actor, error) {
 	var err error
 	by.Messages, err = s.allows(r.WithContext(policydecision.AsProbe(r.Context())), c, c.org, message.ActionSend)
 	return by, err
+}
+
+// taskStarts answers task.Actor.Starts of c: whether the policy service
+// lets each of who start a bot, a person by chatting with it and a bot by
+// messaging it (garam ADR-0481 decision 8). They are asked of in one
+// call, and the writer as every question about c is.
+func (s *Server) taskStarts(r *http.Request, c *caller) func(context.Context, string, []string) (bool, error) {
+	return func(ctx context.Context, bot string, who []string) (bool, error) {
+		target, err := grn.Parse(bot)
+		if err != nil {
+			return false, errorx.Wrap(err, "stored bot", errorx.KindInternal)
+		}
+		asked := make([]policydecision.Question, len(who))
+		for i, one := range who {
+			asker, err := grn.Parse(one)
+			if err != nil {
+				return false, errorx.Wrap(err, "stored asker", errorx.KindInternal)
+			}
+			q := policydecision.Question{Subject: asker}
+			if botrecord.IsPersonal(asker) {
+				// The policy service is told of no personal bot, which is
+				// asked about as its owner.
+				owner, ok, err := s.ownerOfPersonal(ctx, asker)
+				if err != nil || !ok {
+					return false, err
+				}
+				q.Subject = owner
+			} else if asker == c.user.GRN {
+				q = partiesOf(c.user)
+			}
+			q.Action, q.Resource, q.Probe = org.ActionBotChat, target, true
+			if q.Subject.ServiceType != user.ServiceType {
+				q.Action = message.ActionSend
+			}
+			asked[i] = q
+		}
+		return s.allowsAll(ctx, asked)
+	}
+}
+
+// ownerOfPersonal answers who owns a personal bot that is on, and false
+// where there is none.
+func (s *Server) ownerOfPersonal(ctx context.Context, b grn.GRN) (grn.GRN, bool, error) {
+	if s.botRecords == nil {
+		return grn.GRN{}, false, nil
+	}
+	held, err := s.botRecords.GetPersonal(ctx, b)
+	if errorx.IsKind(err, errorx.KindNotFound) {
+		return grn.GRN{}, false, nil
+	}
+	if err != nil || held.SwitchedOffAt != nil {
+		return grn.GRN{}, false, err
+	}
+	return held.Owner, true, nil
 }
 
 // newTaskBound bounds whom each bot brings into tasks an hour, in this
@@ -518,6 +575,12 @@ func (s *Server) CreateTask(w http.ResponseWriter, r *http.Request, orgSlug apig
 		writeError(w, err)
 		return
 	}
+	lines, err := s.namedLines(r, c.org)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	d.Text = document.WithLines(d.Text, lines)
 	t, err := s.tasks.Make(r.Context(), c.org, by, d)
 	s.writeTaskGiven(w, r, c, http.StatusCreated, 0, t, err)
 }
@@ -566,6 +629,10 @@ func (s *Server) ChangeTask(w http.ResponseWriter, r *http.Request, orgSlug apig
 	}
 	seen, err := s.taskSeen(r, c, by, id)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if body.Text, err = s.namedText(r, c.org, body.Text); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -992,6 +1059,14 @@ func (s *Server) CommentTask(w http.ResponseWriter, r *http.Request, orgSlug api
 		writeError(w, errTaskID)
 		return
 	}
+	if strings.TrimSpace(body.Body) != "" {
+		words, err := s.namedText(r, c.org, &body.Body)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		body.Body = *words
+	}
 	said, err := s.tasks.Comment(r.Context(), c.org, by, id, body.Id.String(), body.Body)
 	s.writeTaskComment(w, r, c, http.StatusCreated, said, err)
 }
@@ -1007,6 +1082,14 @@ func (s *Server) ChangeTaskComment(w http.ResponseWriter, r *http.Request, orgSl
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)
 		return
+	}
+	if strings.TrimSpace(body.Body) != "" {
+		words, err := s.namedText(r, c.org, &body.Body)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		body.Body = *words
 	}
 	said, err := s.tasks.ChangeComment(r.Context(), c.org, by, id, comment, body.Body)
 	s.writeTaskComment(w, r, c, http.StatusOK, said, err)

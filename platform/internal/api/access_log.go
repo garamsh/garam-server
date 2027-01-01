@@ -197,6 +197,7 @@ type accessRead struct {
 	changes  []accesslog.Change
 	openings []accesslog.Opening
 	calls    []accesslog.Call
+	staff    []accesslog.StaffRead
 	policy   policyrelay.Accessed
 	full     bool
 	counted  int
@@ -209,6 +210,7 @@ type accessLine struct {
 	change   *accesslog.Change
 	opening  *accesslog.Opening
 	call     *accesslog.Call
+	staff    *accesslog.StaffRead
 	record   *policyrelay.AuditRecord
 }
 
@@ -495,6 +497,14 @@ func (s *Server) readAccess(r *http.Request, c *caller, ask accessAsk, token acc
 			return err
 		})
 	}
+	// What garam's staff read is nobody's act of the organization, so no
+	// name or kind of who acted finds it.
+	if ask.asks(accesslog.KindStaff) && !denied && len(ask.Who) == 0 && ask.WhoKind == "" {
+		asking("read what garam's staff read", func() (err error) {
+			read.staff, err = s.accessLog.Store.StaffReads(ctx, conditions, after(accesslog.Staff), ask.size+1)
+			return err
+		})
+	}
 	if openings {
 		asking("read the openings", func() (err error) {
 			read.openings, err = s.accessLog.Store.Openings(ctx, conditions, after(accesslog.Openings), ask.size+1)
@@ -589,19 +599,24 @@ func accessMerge(max int, read accessRead) []accessLine {
 		call := &read.calls[i]
 		calls[i] = accessLine{call: call, position: accesslog.Position{At: call.At, Source: accesslog.Calls, ID: call.ID}}
 	}
-	return accesslog.Merge(max, func(l accessLine) accesslog.Position { return l.position }, changes, openings, records, calls)
+	staff := make([]accessLine, len(read.staff))
+	for i := range read.staff {
+		one := &read.staff[i]
+		staff[i] = accessLine{staff: one, position: accesslog.Position{At: one.At, Source: accesslog.Staff, ID: strconv.FormatInt(one.ID, 10)}}
+	}
+	return accesslog.Merge(max, func(l accessLine) accesslog.Position { return l.position }, changes, openings, records, calls, staff)
 }
 
 // accessRefs are the things a line mentions.
 type accessRefs struct {
-	who, owner, item, member grn.GRN
-	allowedBy                grn.GRN
-	askedBy, places          []grn.GRN
+	who, owner, item, member  grn.GRN
+	allowedBy                 grn.GRN
+	askedBy, places, inValues []grn.GRN
 }
 
 func (a accessRefs) all() []grn.GRN {
 	out := []grn.GRN{a.who, a.owner, a.item, a.member, a.allowedBy}
-	return append(append(out, a.askedBy...), a.places...)
+	return append(append(append(out, a.askedBy...), a.places...), a.inValues...)
 }
 
 // parsed is s as a GRN, zero where it is none.
@@ -641,8 +656,12 @@ func refsOf(orgGRN grn.GRN, l accessLine, owners map[grn.GRN]grn.GRN) accessRefs
 		for _, v := range []*accesslog.Values{ch.Before, ch.After} {
 			if v != nil {
 				if place := parsed(v.Place); !place.IsZero() {
-					a.places = append(a.places, place)
+					a.inValues = append(a.inValues, place)
 				}
+				if person := parsed(v.Responsible); !person.IsZero() {
+					a.inValues = append(a.inValues, person)
+				}
+				a.inValues = append(a.inValues, parsedAll(v.Readers)...)
 			}
 		}
 	case l.call != nil:
@@ -650,6 +669,8 @@ func refsOf(orgGRN grn.GRN, l accessLine, owners map[grn.GRN]grn.GRN) accessRefs
 		a.who, a.askedBy, a.allowedBy = parsed(call.Bot), parsedAll(call.Askers), parsed(call.AllowedBy)
 		a.owner = owners[a.who]
 		a.item = grn.New(orgGRN.Identifier, accessConnection, call.Connection)
+	case l.staff != nil:
+		a.item = parsed(l.staff.Item)
 	case l.opening != nil:
 		o := l.opening
 		a.owner, a.item = parsed(o.Owner), parsed(o.Bot)
@@ -763,6 +784,8 @@ func (s *Server) accessLines(r *http.Request, c *caller, names *accessNames, lin
 			}
 		case l.call != nil:
 			callLine(&line, names, a, l.call)
+		case l.staff != nil:
+			staffLine(&line, names, a, l.staff)
 		case l.opening != nil:
 			openingLine(&line, names, a, l.opening)
 		default:
@@ -868,6 +891,17 @@ func valuesToAPI(names *accessNames, v *accesslog.Values, readable bool) *apigen
 		named := nameOf(names, place, "")
 		out.Place = &named
 	}
+	if person := parsed(v.Responsible); !person.IsZero() {
+		named := nameOf(names, person, "")
+		out.Responsible = &named
+	}
+	if people := parsedAll(v.Readers); len(people) > 0 {
+		readers := make([]apigen.AccessLogName, len(people))
+		for i, person := range people {
+			readers[i] = nameOf(names, person, "")
+		}
+		out.Readers = &readers
+	}
 	if out == (apigen.AccessLogValues{}) {
 		return nil
 	}
@@ -930,6 +964,23 @@ func openingLine(line *apigen.AccessLogLine, names *accessNames, a accessRefs, o
 	}
 	opened := o.OpenedAt.UTC()
 	line.OpenedAt = &opened
+}
+
+// staffLine is what garam's staff were answered. What it was is always
+// said, its name to who may read it alone.
+func staffLine(line *apigen.AccessLogLine, names *accessNames, a accessRefs, read *accesslog.StaffRead) {
+	line.Id = "s" + strconv.FormatInt(read.ID, 10)
+	line.Kind = apigen.AccessLogKindStaff
+	line.Event = "staff.read"
+	if read.Listed != nil {
+		line.Event, line.Count = "staff.listed", read.Listed
+	}
+	line.Who = apigen.AccessLogActor{Kind: apigen.AccessLogActorStaff, Name: &read.Name}
+	item := apigen.AccessLogName{Grn: read.Item}
+	if !a.item.IsZero() {
+		item = nameOf(names, a.item, "")
+	}
+	line.Item = &item
 }
 
 func recordLine(line *apigen.AccessLogLine, names *accessNames, a accessRefs, rec *policyrelay.AuditRecord) {

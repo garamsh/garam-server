@@ -22,6 +22,8 @@ Setup, the dev server, and the Playwright run command live in the
   replaces a forgotten password by a mailed code. `/register` makes an
   account by a mailed code, or by a username where the api mails none.
   Both land on the console.
+- `src/app/help/` — the help page in English and, below `/ko`, Korean,
+  served where `GARAM_HELP_PAGE` is on.
 - `src/app/robots.ts` and `src/app/sitemap.ts` — what a crawler is told;
   a new page is listed and owes `src/lib/page-metadata.ts`'s head.
 - `src/lib/locale.ts` — the languages, and which pages have an address

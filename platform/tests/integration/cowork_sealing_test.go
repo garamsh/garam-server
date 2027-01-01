@@ -44,6 +44,8 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
 	orgeventpg "github.com/garamsh/garam-server/platform/internal/orgevent/postgres"
+	"github.com/garamsh/garam-server/platform/internal/product"
+	productpg "github.com/garamsh/garam-server/platform/internal/product/postgres"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seal"
@@ -71,7 +73,7 @@ var sealedTables = []string{
 	"org_messages", "org_chat_settings", "messages", "registered_bot_mail", "bot_seat_mail",
 	"team_mail", "org_mail",
 	"tasks", "task_moves", "task_questions", "task_answers", "task_comments",
-	"registered_bots", "bot_seat_terms", "bot_declarations", "bot_declaration_changes",
+	"registered_bots", "bot_seat_terms", "bot_declarations", "bot_declaration_changes", "store_orders", "store_order_messages", "product_items",
 	"task_errand_questions", "task_errand_answers",
 }
 
@@ -98,14 +100,16 @@ type sealedWorld struct {
 	sent   string
 	files  documentpg.Files
 	keeper grn.GRN
-	// mailed is a bot that holds mail, desk a seat, and cluster where a
-	// bot is declared.
+	// mailed is a bot that holds mail, desk a seat, cluster where a bot is
+	// declared, and order one with a message.
 	mailed, desk, cluster grn.GRN
+	order                 string
 	// word begins everything it says.
 	word string
 }
 
-// saysWords tells bots what they are to do.
+// saysWords tells bots what they are to do, and says something of an
+// order.
 func (w *sealedWorld) saysWords() {
 	w.t.Helper()
 	ctx := context.Background()
@@ -118,6 +122,21 @@ func (w *sealedWorld) saysWords() {
 		"spec":{"persona":{"role":"` + w.word + ` role"},"agent":{"harness":"claude-code"}}}`))
 	require.NoError(w.t, err)
 	_, _, err = botpg.New(w.pool, w.store).Declare(ctx, w.cluster, w.mailed.Identifier, declared)
+	require.NoError(w.t, err)
+
+	shop, maker := productpg.New(w.pool, w.store), w.owner.String()
+	p, err := shop.Create(ctx, w.org, product.Draft{Name: "mugs", Manager: maker})
+	require.NoError(w.t, err)
+	_, err = shop.AddProcess(ctx, w.org, p.ID, product.ProcessDraft{Name: "Make", Owner: maker})
+	require.NoError(w.t, err)
+	_, err = shop.Promote(ctx, w.org, p.ID, product.Promotion{Title: "Blue mugs", Summary: "Made to order"})
+	require.NoError(w.t, err)
+	_, err = shop.Publish(ctx, w.org, p.ID, true)
+	require.NoError(w.t, err)
+	order, err := shop.Place(ctx, p.ID, w.sender.String(), product.OrderDraft{Title: "A mug", Request: w.word + " asks", For: product.ForMe}, w.sender.String())
+	require.NoError(w.t, err)
+	w.order = order.ID
+	_, err = shop.Say(ctx, order.ID, product.Message{Author: maker, Side: product.Maker, Kind: product.KindMessage, Body: w.word + " blue"})
 	require.NoError(w.t, err)
 }
 
@@ -400,6 +419,10 @@ func (w sealedWorld) everything(store *documentpg.Store) string {
 	}
 	shelf, err := contactpg.New(w.pool, store).Entries(ctx, w.org, contact.Selection{Every: true})
 	keep("contacts", shelf, err)
+	placed, err := productpg.New(w.pool, store).Order(ctx, w.order)
+	keep("an order", placed, err)
+	ordered, err := productpg.New(w.pool, store).Messages(ctx, w.order)
+	keep("an order's messages", ordered, err)
 	raw, err := json.Marshal(out)
 	require.NoError(w.t, err)
 	return string(raw)
@@ -687,7 +710,7 @@ func TestCoworkSealing_ARotatedKeySealsEveryRowAgainAndIsThenDeleted(t *testing.
 	before := w.everything(w.store)
 	keys, err := w.store.SpaceKeys(ctx)
 	require.NoError(t, err)
-	require.Len(t, keys, 2, "the organization's and the person's")
+	require.Len(t, keys, 3, "the organization's and both people's")
 	for _, k := range keys {
 		version, err := w.store.Rotate(ctx, k)
 		require.NoError(t, err)
@@ -704,9 +727,9 @@ func TestCoworkSealing_ARotatedKeySealsEveryRowAgainAndIsThenDeleted(t *testing.
 	}
 	assert.JSONEq(t, before, w.everything(documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))))
 	versions := func() int { return countRows(t, w.pool, `SELECT count(*) FROM cowork_space_keys`) }
-	assert.Equal(t, 4, versions(), "an old version stays for the reads that began before")
+	assert.Equal(t, 6, versions(), "an old version stays for the reads that began before")
 	require.NoError(t, w.store.Seal(ctx))
-	assert.Equal(t, 4, versions())
+	assert.Equal(t, 6, versions())
 
 	execSQL(t, w.pool, `UPDATE cowork_space_keys SET emptied_at = emptied_at - interval '11 minutes' WHERE version = 1`)
 	// A writer that took the old version before the rotation holds it,
@@ -737,7 +760,7 @@ func TestCoworkSealing_ARotatedKeySealsEveryRowAgainAndIsThenDeleted(t *testing.
 	require.NoError(t, w.store.Seal(ctx))
 	execSQL(t, w.pool, `UPDATE cowork_space_keys SET emptied_at = emptied_at - interval '11 minutes' WHERE version = 1`)
 	require.NoError(t, w.store.Seal(ctx))
-	assert.Equal(t, 2, versions(), "one version each is left")
+	assert.Equal(t, 3, versions(), "one version each is left")
 	assert.Equal(t, 1, strings.Count(w.everything(w.store), secret+" note"), "and everything reads")
 }
 
@@ -982,7 +1005,7 @@ func TestCoworkSealing_NoLogOrErrorNamesTextOrAKey(t *testing.T) {
 	require.NoError(t, err)
 	all, err := pgx.CollectRows(wrapped, pgx.RowTo[string])
 	require.NoError(t, err)
-	require.Len(t, all, 4)
+	require.Len(t, all, 6)
 	for _, one := range all {
 		opened, err := fileRoot(t).Unwrap(ctx, one)
 		require.NoError(t, err)
@@ -1004,7 +1027,7 @@ func TestCoworkCommand_ShowsRotatesRewrapsAndUnsealsAsADeploymentDoes(t *testing
 	require.NoError(t, err)
 	for _, table := range plainTables() {
 		if slices.Contains(wordTables, table) {
-			assert.Regexp(t, table+`: \d+ rows in plaintext, of what bots are told, which nothing seals yet\n`, out)
+			assert.Regexp(t, table+`: \d+ rows in plaintext, of what bots are told and orders say, which nothing seals\n`, out)
 			continue
 		}
 		assert.Contains(t, out, table+": 0 rows in plaintext\n")

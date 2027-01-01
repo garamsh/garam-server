@@ -537,6 +537,7 @@ it; the composition root does.
 | watch | yes (`store.go`) | yes (`postgres/postgres.go`) | not planned | — |
 | audit | no — the writer takes the caller's transaction (ADR-0106) | yes (`postgres/postgres.go`) | not planned | — |
 | botrun | yes (`botrun.go`) | yes (`postgres/postgres.go`) | not planned | — |
+| botswitch | yes (`botswitch.go`) | yes (`postgres/postgres.go`) | not planned | — |
 | orgservice | yes (`orgservice.go`) | yes (`postgres/postgres.go`) | not planned | — |
 | machine.Recorder | yes (`recorder.go`) | yes (`postgres/postgres.go`) | not planned | — |
 

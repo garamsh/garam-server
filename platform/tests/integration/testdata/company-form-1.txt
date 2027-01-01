@@ -135,6 +135,14 @@ organization/organization.json
 organization/organization.json .botHosts
 organization/organization.json .botHoursPerMonth
 organization/organization.json .botInternet
+organization/organization.json .botWork
+organization/organization.json .botWork[].bot
+organization/organization.json .botWork[].changedAt
+organization/organization.json .botWork[].changedBy
+organization/organization.json .botWork[].on
+organization/organization.json .botWorkChangedAt
+organization/organization.json .botWorkChangedBy
+organization/organization.json .botWorkStopped
 organization/organization.json .createdAt
 organization/organization.json .documentsDefaultRole
 organization/organization.json .errands
@@ -292,6 +300,7 @@ records/bot-connection-calls.jsonl .changedAt
 records/bot-connection-calls.jsonl .connection
 records/bot-connection-calls.jsonl .id
 records/bot-connection-calls.jsonl .outcome
+records/bot-connection-calls.jsonl .provider
 records/bot-connection-calls.jsonl .reads
 records/bot-connection-calls.jsonl .reason
 records/bot-connection-calls.jsonl .tool
@@ -394,6 +403,35 @@ records/seat-moves.jsonl .id
 records/seat-moves.jsonl .seat
 records/seat-moves.jsonl .version
 records/seat-moves.jsonl .what
+records/staff-grants.jsonl
+records/staff-grants.jsonl .allowedBy
+records/staff-grants.jsonl .allowedBy.grn
+records/staff-grants.jsonl .allowedBy.name
+records/staff-grants.jsonl .endedAt
+records/staff-grants.jsonl .endedBy
+records/staff-grants.jsonl .endedBy.grn
+records/staff-grants.jsonl .endedBy.name
+records/staff-grants.jsonl .endsAt
+records/staff-grants.jsonl .id
+records/staff-grants.jsonl .opens
+records/staff-grants.jsonl .opens[].grn
+records/staff-grants.jsonl .opens[].opens
+records/staff-grants.jsonl .reason
+records/staff-grants.jsonl .startedAt
+records/staff-reads.jsonl
+records/staff-reads.jsonl .at
+records/staff-reads.jsonl .count
+records/staff-reads.jsonl .event
+records/staff-reads.jsonl .grant
+records/staff-reads.jsonl .id
+records/staff-reads.jsonl .item
+records/staff-reads.jsonl .item.grn
+records/staff-reads.jsonl .item.kind
+records/staff-reads.jsonl .kind
+records/staff-reads.jsonl .result
+records/staff-reads.jsonl .who
+records/staff-reads.jsonl .who.kind
+records/staff-reads.jsonl .who.name
 tasks/*.json
 tasks/*.json .assignee
 tasks/*.json .comments

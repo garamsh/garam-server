@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -57,8 +58,10 @@ func inboxAskOf(done, unread *bool, link *apigen.ResourceLink, size *apigen.Page
 	out := inboxAsk{done: done != nil && *done, unread: unread != nil && *unread, size: p.Size}
 	if raw := chatQuery(link); raw != "" {
 		out.link, _, _ = strings.Cut(raw, "#")
-		// An https address is a link too, one no row has yet.
-		if _, err := grn.Parse(out.link); err != nil && !strings.HasPrefix(out.link, "https://") {
+		// An https address is a link too, one no row has yet, and so is the
+		// name of a company's file, whose type no manifest declares.
+		_, err := grn.Parse(out.link)
+		if err != nil && !errors.Is(err, grn.ErrUndeclared) && !strings.HasPrefix(out.link, "https://") {
 			return inboxAsk{}, errorx.New(errorx.KindInvalidArgument, "link is a GRN, with a locator or without")
 		}
 	}
@@ -73,8 +76,8 @@ func (a inboxAsk) listing(who string, of grn.GRN, after *task.Place) task.InboxL
 	if a.link == "" {
 		return l
 	}
-	// A link is a task's or what a service told of, and has rows of that
-	// alone.
+	// A link is a task's, what a service told of or a company's file, and
+	// has rows of that alone.
 	l.Task, l.Link = "none", a.link
 	if g, err := grn.Parse(a.link); err == nil && g == grn.New(of.Identifier, "task", g.Identifier) {
 		l.Task = g.Identifier
@@ -145,8 +148,11 @@ func (s *Server) inboxIn(r *http.Request, c *caller, orgName string, a inboxAsk,
 			g.Task = nil
 		}
 		for _, row := range g.Rows {
+			if row.Company != nil {
+				ids = append(ids, row.Company.By)
+			}
 			if g.Task == nil {
-				break
+				continue
 			}
 			if row.Move != nil {
 				ids = append(ids, row.Move.By, row.Move.For)
@@ -180,12 +186,33 @@ func (s *Server) inboxIn(r *http.Request, c *caller, orgName string, a inboxAsk,
 	if len(calls) == 0 {
 		return part, nil
 	}
+	var asked []*apigen.ConnectionCall
 	for _, g := range calls {
 		e, err := view.calls(g)
 		if err != nil {
 			return part, err
 		}
+		for _, row := range e.rows {
+			if row.Ask != nil {
+				asked = append(asked, row.Ask.Call)
+			}
+		}
 		part.entries = append(part.entries, e)
+	}
+	if err := s.nameSlackChannels(r.Context(), c.org, c.user.GRN, asked...); err != nil {
+		return part, err
+	}
+	// A call's row says what its run had read, to who reads the call.
+	fields := map[string][]**[]apigen.ContentSource{}
+	for _, e := range part.entries {
+		for i := range e.rows {
+			if row := &e.rows[i]; row.Of.Type == apigen.InboxOfCall && row.Preview == apigen.LinkPreviewRead {
+				fields[row.Of.Id] = append(fields[row.Of.Id], &row.ContentFrom)
+			}
+		}
+	}
+	if err := s.fillContentFrom(r.Context(), c.org, fields); err != nil {
+		return part, err
 	}
 	slices.SortFunc(part.entries, func(a, b inboxEntry) int { return a.place.Compare(b.place) })
 	return part, nil
@@ -220,7 +247,12 @@ func (s *Server) outsideInboxIn(r *http.Request, who *user.User, viewer grn.GRN,
 func (v inboxViewing) entries(a inboxAsk, groups []task.InboxGroup, words eventWords) []inboxEntry {
 	var out []inboxEntry
 	for _, g := range groups {
-		link, draw := g.Link, func(row task.InboxRow) inboxDrawn { return v.event(g, row, words) }
+		link, draw := g.Link, func(row task.InboxRow) inboxDrawn {
+			if row.Company != nil {
+				return inboxDrawn{InboxRow: v.company(g, row)}
+			}
+			return v.event(g, row, words)
+		}
 		if g.TaskID != "" {
 			link = grn.New(v.org, "task", g.TaskID).String()
 			draw = func(row task.InboxRow) inboxDrawn { return v.drawn(g, link, row) }
@@ -323,6 +355,19 @@ func (v inboxViewing) row(g task.InboxGroup, link string, row task.InboxRow) api
 		v.ofMove(&out, *t, link, row)
 	}
 	return out
+}
+
+// company is a row of what was done with the organization's data, which
+// says all there is to whoever it is listed to.
+func (v inboxViewing) company(g task.InboxGroup, row task.InboxRow) apigen.InboxRow {
+	what := apigen.InboxSubjectCompany(row.Company.What)
+	return apigen.InboxRow{
+		Id: row.ID, Org: &v.org, OrgName: &v.orgName, At: row.At, Kind: apigen.InboxCompany, Link: g.Link,
+		Of:    apigen.InboxSubject{Type: apigen.InboxOfCompany, Id: row.OfID, Company: &what},
+		Title: &v.orgName, From: v.sender(row.Company.By),
+		Turn: apigen.InboxTurnNone, Reply: apigen.InboxReplyNone, Preview: apigen.LinkPreviewRead,
+		Read: row.Read, Done: row.Done, Later: row.Later,
+	}
 }
 
 func (v inboxViewing) ofComment(out *apigen.InboxRow, row task.InboxRow) {

@@ -9,7 +9,7 @@ import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 
 import { useHomeWords } from "../_components/cowork/home-words";
 import { useViewerZone } from "../_components/cowork/viewer-zone";
-import { OpenMenu } from "../_components/tasks/open-menu";
+import { OpenMenu } from "../_components/open-menu";
 
 /**
  * The pages shared with the reader, drawn as the desktop draws a person's

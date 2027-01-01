@@ -192,6 +192,9 @@ WHERE (k.user_grn = $1::text OR k.bot_grn = $1::text) AND k.read_at IS NULL
                                  WHERE u.id::text = $3::text AND (u.user_grn = $1::text OR u.bot_grn = $1::text))
            AND NOT EXISTS (SELECT 1 FROM cowork_nodes n
                            WHERE n.id = k.node_id AND n.org_grn = ANY($4::text[])))
+  AND NOT EXISTS (SELECT 1 FROM cowork_nodes n
+                  WHERE n.id = k.node_id AND n.org_grn = ANY($5::text[]))
+  AND (k.node_id IS NOT NULL OR NOT $6::boolean)
 `
 
 type ReadNoticesParams struct {
@@ -199,16 +202,50 @@ type ReadNoticesParams struct {
 	Ids        []string
 	UpTo       string
 	ExceptOrgs []string
+	MovedOrgs  []string
+	OwnMoved   bool
 }
 
 // Marks a person's or a bot's notices read: those named, or every one
-// up to the one named.
+// up to the one named. Those that have moved are left as they are,
+// however they are named.
 func (q *Queries) ReadNotices(ctx context.Context, arg ReadNoticesParams) error {
 	_, err := q.db.Exec(ctx, readNotices,
 		arg.Who,
 		arg.Ids,
 		arg.UpTo,
 		arg.ExceptOrgs,
+		arg.MovedOrgs,
+		arg.OwnMoved,
 	)
 	return err
+}
+
+const unreadNoticeOrgs = `-- name: UnreadNoticeOrgs :many
+SELECT DISTINCT coalesce(n.org_grn, '')::text AS org_grn
+FROM cowork_notices k LEFT JOIN cowork_nodes n ON n.id = k.node_id
+WHERE (k.user_grn = $1::text OR k.bot_grn = $1::text) AND k.read_at IS NULL
+ORDER BY 1
+`
+
+// The organizations the unread notices of a person or a bot are of,
+// empty for those of no organization.
+func (q *Queries) UnreadNoticeOrgs(ctx context.Context, who string) ([]string, error) {
+	rows, err := q.db.Query(ctx, unreadNoticeOrgs, who)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var org_grn string
+		if err := rows.Scan(&org_grn); err != nil {
+			return nil, err
+		}
+		items = append(items, org_grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

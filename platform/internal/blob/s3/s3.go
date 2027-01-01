@@ -159,6 +159,24 @@ func (s *Store) Stream(ctx context.Context, name string, limit int64) (io.ReadCl
 	return blob.Limit(body, limit), nil
 }
 
+// Size answers how many bytes name holds, or blob.ErrNotFound.
+func (s *Store) Size(ctx context.Context, name string) (int64, error) {
+	ctx, cancel := context.WithTimeout(ctx, s.timeout)
+	defer cancel()
+	out, err := s.client.HeadObject(ctx, &awss3.HeadObjectInput{
+		Bucket: aws.String(s.bucket),
+		Key:    aws.String(s.prefix + name),
+	})
+	if err != nil {
+		var missing *types.NotFound
+		if errors.As(err, &missing) {
+			return 0, blob.ErrNotFound
+		}
+		return 0, failed("size", err)
+	}
+	return aws.ToInt64(out.ContentLength), nil
+}
+
 // stream is the body of an object being read, each read under the time
 // limit of a call.
 type stream struct {

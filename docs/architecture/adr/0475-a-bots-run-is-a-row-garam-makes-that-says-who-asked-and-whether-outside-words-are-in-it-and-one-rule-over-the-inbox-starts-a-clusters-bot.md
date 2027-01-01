@@ -1,9 +1,12 @@
 # ADR 0475: A bot's run is a row garam makes that says who asked and whether outside words are in it, and one rule over the Inbox starts a cluster's bot
 
 > Status: accepted, built in part: the runs of a chat turn and of an
-> owner's own (1 to 3) and the mark of outside words but what one run
-> hands the next (4, 5); garam-server's part of garam's ADR-0481;
-> amends
+> owner's own (1 to 3), the mark of outside words but what one run
+> hands the next (4, 5) and the start of a cluster's bot on what it was
+> given (8 to 10, in part); garam-server's part of garam's ADR-0481;
+> superseded in part by
+> [ADR-0502](./0502-which-guardrail-says-who-may-give-a-bot-work-is-read-from-its-text.md)
+> (decision 12: no GRN of the guardrail is kept); amends
 > [ADR-0360](./0360-a-message-a-person-posts-to-a-cluster-bot-is-a-chat-turn-its-process-polls-apart-from-its-mailbox-and-its-answer-returns-to-the-conversation.md)
 > (`pollBotChat` hands out more than a person's message),
 > [ADR-0467](./0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
@@ -17,7 +20,10 @@
 > decisions 8 and 9 amended by
 > [ADR-0478](./0478-garams-slack-app-commits-a-signed-event-before-it-answers-links-a-member-by-slacks-own-sign-in-posts-through-the-one-function-of-calls-and-deletes-what-it-read.md)
 > (a call from Slack starts a bot, and its run's last words are posted in
-> the thread)
+> the thread);
+> decisions 1 and 7 amended by
+> [ADR-0496](./0496-a-write-that-words-a-task-adds-its-writer-to-the-runs-on-it-in-the-writes-transaction-and-a-person-confirms-the-version-they-saw.md)
+> (what is kept of who asked and of a confirmation)
 > Date: 2026-12-31
 
 garam's ADR-0481 says which work starts a bot of an organization, with
@@ -442,3 +448,19 @@ a process that takes it.
   has it go back to an earlier one, by their session alone: the record
   of the bot and that of each session of the owner are cleared, and it
   is recorded.
+- 2027-01-01 — A desktop asks garam with the bot's delegated token, and
+  not with the bot's own credential, so the routes its hub asks while the
+  bot is at no work take that token without a run too. It is issued as a
+  cluster's is, for garam with `iam:message.send` alone. An answer to
+  mail is among them, as a cluster's reply is: the hub names the run that
+  wrote it while that run stands, and one it carries later bears the
+  mark. An app connection's token is not: the hub knows which run its
+  gateway asks for.
+- 2027-01-02 — Decision 11 has a run told to stop in the change's
+  transaction where garam-server makes the change, and else at its next
+  request. A suspension and a removal from the organization are stopped
+  so. Who may chat with the bot is the policy service's answer, which no
+  transaction here holds, and a team, a role or a rule changes it. A run
+  at work may make no request, so `serve machine` asks the service every
+  30 seconds instead. A question it does not answer stops nothing: the
+  run is asked of again.

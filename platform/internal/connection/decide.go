@@ -21,6 +21,10 @@ const (
 var (
 	ErrNotGiven = errorx.NewWithCode(errorx.KindPermissionDenied, "connection.not_given",
 		"the bot was not given this connection", nil)
+	// ErrNotGivenThere is a part of a connection the bot was not given, or
+	// cannot use now: a channel of Slack.
+	ErrNotGivenThere = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: "slack_not_given"},
+		"the bot was not given this Slack channel, or cannot use it now")
 	ErrBlocked = errorx.NewWithCode(errorx.KindPermissionDenied, "connection.blocked",
 		"a rule of the organization blocks this", nil)
 	ErrPersonOnly = errorx.NewWithCode(errorx.KindPermissionDenied, "connection.person_only",
@@ -74,9 +78,13 @@ type asked struct {
 	Connection      string
 	Tool            string
 	Arguments       json.RawMessage
-	// ForPerson is that a person asked for the run that calls.
+	// ForPerson is that a person asked for the run that calls, and Askers
+	// are who did.
 	ForPerson bool
+	Askers    []grn.GRN
 }
+
+func (a asked) work() Work { return Work{Org: a.Org, Bot: a.Bot, Askers: a.Askers} }
 
 // openAsks counts the asks of a bot that wait.
 type openAsks interface {
@@ -90,6 +98,11 @@ type decided struct {
 	Tool    Tool
 	// Answerer is who is asked, where the call waits.
 	Answerer grn.GRN
+	// Anyway is that they are asked though the bot's value is allow.
+	Anyway bool
+	// Counted is that the call was counted among the bot's, as Slack was
+	// to be asked of it.
+	Counted bool
 }
 
 // decide decides one call of a bot whose run stands, in the order of
@@ -115,7 +128,19 @@ func (s *Service) decide(ctx context.Context, rules Rules, asks openAsks, a aske
 	if err != nil {
 		return decided{}, err
 	}
-	if value == ValueAllow {
+	if s.OfSlackApp(record.Provider) {
+		// Slack is asked of it, so past the bot's calls a minute nothing is.
+		if err := s.countCall(a.Org, a.Connection, a.Bot); err != nil {
+			return decided{}, err
+		}
+		out.Counted = true
+		asks, err := s.slack.Judge(ctx, a.work(), a.Tool, a.Arguments)
+		if err != nil {
+			return decided{}, err
+		}
+		out.Anyway = asks && value == ValueAllow
+	}
+	if value == ValueAllow && !out.Anyway {
 		return out, nil
 	}
 	who, err := s.store.Answerer(ctx, a.Org, a.Bot)
@@ -177,6 +202,11 @@ func (s *Service) permitted(ctx context.Context, rules Rules, a asked) (Record, 
 	var object map[string]any
 	if !utf8.Valid(a.Arguments) || json.Unmarshal(a.Arguments, &object) != nil || object == nil {
 		return Record{}, ErrArguments
+	}
+	if s.OfSlackApp(record.Provider) {
+		if err := s.slack.Given(ctx, a.work(), a.Tool, a.Arguments); err != nil {
+			return Record{}, err
+		}
 	}
 	return record, nil
 }

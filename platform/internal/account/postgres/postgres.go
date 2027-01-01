@@ -14,12 +14,15 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/account"
 	"github.com/garamsh/garam-server/platform/internal/account/postgres/db"
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	connectionpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	servicepg "github.com/garamsh/garam-server/platform/internal/orgservice/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
+	"github.com/garamsh/garam-server/platform/internal/sealedtext"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -27,21 +30,19 @@ import (
 
 // Store implements account.Store against PostgreSQL.
 type Store struct {
-	pool   *pgxpool.Pool
-	orgs   *orgpg.Store
-	chats  *chatpg.Store
-	cowork ServiceErase
+	pool     *pgxpool.Pool
+	keys     sealedtext.KeySpace
+	orgs     *orgpg.Store
+	chats    *chatpg.Store
+	services *servicepg.Erasures
 }
 
-// ServiceErase erases what a service holds of an account, in the
-// transaction that erases it. Readers are the person and their bots.
-type ServiceErase func(ctx context.Context, tx pgx.Tx, who grn.GRN, readers []string) error
-
-// WithCowork is s with what Cowork erases of an account. No account is
-// erased by a Store without it.
-func (s *Store) WithCowork(erase ServiceErase) *Store {
+// WithServices is s with the services it asks to erase. An account is
+// erased by no Store without them.
+func (s *Store) WithServices(e *servicepg.Erasures) *Store {
 	c := *s
-	c.cowork = erase
+	c.services = e
+	c.orgs = s.orgs.WithServices(e)
 	return &c
 }
 
@@ -51,9 +52,11 @@ var (
 	_ account.Eraser = (*Store)(nil)
 )
 
-// New constructs a Postgres-backed account.Store.
-func New(pool *pgxpool.Pool) *Store {
-	return &Store{pool: pool, orgs: orgpg.New(pool), chats: chatpg.New(pool, nil)}
+// New constructs a Postgres-backed account.Store. Erasing an account
+// seals with keys what it leaves to others, and a store that erases none
+// may be given nil.
+func New(pool *pgxpool.Pool, keys sealedtext.KeySpace) *Store {
+	return &Store{pool: pool, keys: keys, orgs: orgpg.New(pool).WithKeys(keys), chats: chatpg.New(pool, nil)}
 }
 
 // Standing implements account.Store.
@@ -112,14 +115,37 @@ func (s *Store) Request(ctx context.Context, who grn.GRN) (user.Deletion, []conn
 }
 
 // cutOff suspends who in every organization, ends every sign-in of theirs
-// and of their bots, and takes the connections they made.
+// and of their bots, stops the runs they asked in, and takes the
+// connections they made.
 func cutOff(ctx context.Context, tx pgx.Tx, who grn.GRN) ([]connection.Taken, error) {
 	q := db.New(tx)
 	if err := each(ctx, who.String(), q.SuspendMemberships, q.EndSessionsOf, q.EndDeviceApprovalsOf, q.EndPreviewsOf,
 		q.EndConnectionFlowsOf, q.EndPresenceOf, q.EndBotCredentialsOf); err != nil {
 		return nil, err
 	}
+	if err := stopRunsAskedBy(ctx, tx, who); err != nil {
+		return nil, err
+	}
 	return takeConnections(ctx, tx, who)
+}
+
+// stopRunsAskedBy stops in tx the runs who asked in, in each organization
+// they are a member of (ADR-0475 decision 11).
+func stopRunsAskedBy(ctx context.Context, tx pgx.Tx, who grn.GRN) error {
+	orgs, err := db.New(tx).OrgsOfMember(ctx, who.String())
+	if err != nil {
+		return err
+	}
+	for _, org := range orgs {
+		of, err := grn.Parse(org)
+		if err != nil {
+			return errorx.Wrap(err, "org_members row grn", errorx.KindInternal)
+		}
+		if err := botrunpg.StopAskedBy(ctx, tx, of, who); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Cancel implements account.Store.

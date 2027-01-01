@@ -45,7 +45,7 @@ func newExplainStack(t *testing.T) *explainStack {
 	t.Helper()
 	ctx := context.Background()
 	p := pool(t)
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	users := userpg.New(p)
 	bots := botpg.NewExecutionStore(p)
 	acme := orgRootGRN("acme")

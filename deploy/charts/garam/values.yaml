@@ -189,6 +189,13 @@ api:
   # the GRNs of the accounts alone they are served to. Off, and to any
   # other account, they do not exist. An empty list is off.
   remoteDevices: false
+  # The accounts that are garam's staff, by their GRNs: they read what an
+  # organization's owner allows, until the day the owner says. Empty,
+  # there is none, and neither the routes nor what an owner sees of it
+  # exist. It needs sealWords, and the api refuses to start while anything
+  # is in plaintext. Name nobody before each thing of the list holds in
+  # docs/architecture/deployment-needs.md, Garam staff access.
+  staffReaders: []
   # Take a person's new photo. Off, none is taken and a screen offers no
   # upload; one already set stays readable and can be deleted.
   photoUploads: false
@@ -312,6 +319,30 @@ api:
     filesLimit: ""
     keep: ""
     exportsLimit: ""
+  # Bots' email (ADR-0476). receive is where it comes from: the queue of
+  # the mail service's announcements, the SNS topic that signs them, and
+  # the bucket and prefix the raw email is put in. Set queueUrl, region,
+  # topic, s3Endpoint, bucket, prefix and credentials.secretName, or none
+  # of them; with none no email is taken. One credential reaches the
+  # queue and the bucket. addressHourly and orgHourly are how many emails
+  # an hour an address and an organization take, and storagePercent the
+  # part of an organization's storage email takes at most; empty takes
+  # 200, 1000 and 20.
+  botEmail:
+    receive:
+      queueUrl: ""
+      region: ""
+      topic: ""
+      s3Endpoint: ""
+      bucket: ""
+      prefix: ""
+      credentials:
+        secretName: ""
+        accessKeyKey: access-key
+        secretKeyKey: secret-key
+      addressHourly: ""
+      orgHourly: ""
+    storagePercent: ""
   # Delivers the policy feed to the policy service (ADR-0140), which is
   # a required part of every deployment (ADR-0146), so the rest are
   # required and the render refuses a partial setting. None of these
@@ -348,12 +379,14 @@ api:
   # docs/architecture/deployment-needs.md §Cowork root key, once no api
   # from before the sealing is left, and keeps it so.
   coworkSealing: false
-  # Whether what bots are told is written sealed (ADR-0479), by the api
-  # and the machine listener alike. It is read either way. Turn it on once
-  # no pod of a release that has no such value is left
-  # (docs/architecture/deployment-needs.md §Cowork root key, "What bots
-  # are told"). Before a `helm rollback` to such a release, set it to
-  # false and run `garam cowork unseal --words` to its end.
+  # Whether what bots are told and the words of orders are written sealed
+  # (ADR-0479), by the api and the machine listener alike. They are read
+  # either way. Turn it on once only releases that know migration 000294
+  # are left, which not every release with this value does
+  # (docs/architecture/deployment-needs.md §Cowork root key, "What bots are
+  # told and the words of orders"). Before a `helm rollback` to an earlier
+  # release, set it to false and run `garam cowork unseal --words`
+  # to its end.
   sealWords: false
   # The OpenBao or Vault Transit key every Cowork space key is wrapped
   # under (ADR-0379). Required: what a page says is always sealed, and
@@ -726,6 +759,10 @@ site:
   # Where the console is served. Every address under `/console`, and
   # a signed-in visitor, is sent there.
   consoleUrl: ""
+  # The help page, `/help` and `/help/ko`, and the console's link to it.
+  # Off, both addresses answer 404 and the console has no link. Turn it
+  # on with the release of the app that opens the page.
+  helpPage: false
   # Where the release storage is served (ADR-0231): the download page
   # reads `index.json` under it. Empty, the page says it cannot read
   # the release list.

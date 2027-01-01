@@ -31,7 +31,8 @@ import (
 func newTaskAskerWorld(t *testing.T, name string) cardWorld {
 	t.Helper()
 	w := newCardWorld(t, name)
-	execSQL(t, w.pool, `INSERT INTO task_moving (org_grn, moved_at) VALUES ($1, now())`, w.org.String())
+	execSQL(t, w.pool, `INSERT INTO task_moving (org_grn, moved_at) VALUES ($1, now())
+		ON CONFLICT (org_grn) DO UPDATE SET moved_at = now()`, w.org.String())
 	return w
 }
 
@@ -46,6 +47,18 @@ type askedTask struct {
 // the status, the reason refused and the task.
 func (w cardWorld) sendTask(draft map[string]any) (int, string, askedTask) {
 	w.t.Helper()
+	status, body := w.postDelegated("/v1/orgs/"+w.org.Identifier+"/tasks", draft)
+	var made askedTask
+	if status == http.StatusCreated {
+		require.NoError(w.t, json.Unmarshal(body, &made))
+	}
+	return status, cardReason(body), made
+}
+
+// postDelegated has the bot post draft to path with a delegated token,
+// and answers the status and the body.
+func (w cardWorld) postDelegated(path string, draft map[string]any) (int, []byte) {
+	w.t.Helper()
 	key := dpoptest.NewKey(w.t)
 	issued, err := w.issuer.IssueDelegation(context.Background(), identity.Delegation{
 		Owner: w.org, Bot: w.bot, Scope: []string{org.ActionTaskWrite, org.ActionTaskRead, message.ActionSend},
@@ -55,7 +68,6 @@ func (w cardWorld) sendTask(draft map[string]any) (int, string, askedTask) {
 	require.NoError(w.t, err)
 	raw, err := json.Marshal(draft)
 	require.NoError(w.t, err)
-	path := "/v1/orgs/" + w.org.Identifier + "/tasks"
 	r, err := http.NewRequest(http.MethodPost, w.server.URL+path, bytes.NewReader(raw))
 	require.NoError(w.t, err)
 	r.Header.Set("Authorization", dpop.TokenType+" "+issued.Token)
@@ -67,11 +79,20 @@ func (w cardWorld) sendTask(draft map[string]any) (int, string, askedTask) {
 	defer func() { _ = res.Body.Close() }()
 	body, err := io.ReadAll(res.Body)
 	require.NoError(w.t, err)
-	var made askedTask
-	if res.StatusCode == http.StatusCreated {
-		require.NoError(w.t, json.Unmarshal(body, &made))
-	}
-	return res.StatusCode, cardReason(body), made
+	return res.StatusCode, body
+}
+
+// A bot that confirmed its own work would ask for it (garam ADR-0481
+// decision 8), so no token of it reaches the confirming.
+func TestTaskAsker_ABotsTokenConfirmsNoTask(t *testing.T) {
+	w := newTaskAskerWorld(t, "taskconfirm")
+	w.alsoAsks(w.owner)
+	status, reason, made := w.sendTask(ownTask())
+	require.Equal(t, http.StatusCreated, status, reason)
+
+	status, body := w.postDelegated("/v1/orgs/"+w.org.Identifier+"/tasks/"+made.ID+"/confirm",
+		map[string]any{"version": 1})
+	assert.Equal(t, http.StatusUnauthorized, status, string(body))
 }
 
 // ownTask is a task the bot gives itself.

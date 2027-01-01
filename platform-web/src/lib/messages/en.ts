@@ -19,13 +19,14 @@ import { botPluginsEn } from "./bot-plugins.en";
 import { botPortsEn } from "./bot-ports.en";
 import { botScreenEn } from "./bot-screen.en";
 import { connectionsEn } from "./connections.en";
+import { mailDomainsEn } from "./mail-domains.en";
+import { botMailEn } from "./bot-mail.en";
 import { slackLinkEn } from "./slack-link.en";
 import { orgBotsEn } from "./org-bots.en";
 import { modelRoutesEn } from "./model-routes.en";
 import { consoleEn } from "./console.en";
 import { controlEn } from "./control.en";
 import { navigationEn } from "./navigation.en";
-import { orgMailEn } from "./org-mail.en";
 import { peopleEn } from "./people.en";
 import { botProfileEn } from "./bot-profile.en";
 import { chatEn } from "./chat.en";
@@ -56,12 +57,13 @@ export const en = {
   ...storeEn,
   ...shellEn,
   ...navigationEn,
-  ...orgMailEn,
   ...botPluginsEn,
   ...botPortsEn,
   ...botScreenEn,
   ...botModelUsageEn,
   ...connectionsEn,
+  ...mailDomainsEn,
+  ...botMailEn,
   ...slackLinkEn,
   ...orgBotsEn,
   ...modelRoutesEn,

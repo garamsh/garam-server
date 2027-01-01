@@ -6,7 +6,3 @@ generate:
   std-http-server: true
 output-options:
   skip-prune: true
-  # Described by the contract and not built yet: left out of the server
-  # until each one's handler lands.
-  exclude-operation-ids:
-    - beginBotChatTurn

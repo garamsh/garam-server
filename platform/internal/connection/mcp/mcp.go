@@ -143,7 +143,7 @@ func (w *wire) listed() (listing, bool) {
 }
 
 // Call implements connection.Caller.
-func (c *Caller) Call(ctx context.Context, at connection.Endpoint, tool string, arguments json.RawMessage) connection.Answer {
+func (c *Caller) Call(ctx context.Context, at connection.Endpoint, _ connection.Work, tool string, arguments json.RawMessage) connection.Answer {
 	ctx, cancel := context.WithTimeout(ctx, c.within)
 	defer cancel()
 	w := &wire{caller: c, at: at, left: c.maximum}

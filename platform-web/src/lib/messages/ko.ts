@@ -19,6 +19,8 @@ import { botPluginsKo } from "./bot-plugins.ko";
 import { botPortsKo } from "./bot-ports.ko";
 import { botScreenKo } from "./bot-screen.ko";
 import { connectionsKo } from "./connections.ko";
+import { mailDomainsKo } from "./mail-domains.ko";
+import { botMailKo } from "./bot-mail.ko";
 import { slackLinkKo } from "./slack-link.ko";
 import { orgBotsKo } from "./org-bots.ko";
 import { modelRoutesKo } from "./model-routes.ko";
@@ -26,7 +28,6 @@ import { consoleKo } from "./console.ko";
 import { controlKo } from "./control.ko";
 import type { MessageKey } from "./en";
 import { navigationKo } from "./navigation.ko";
-import { orgMailKo } from "./org-mail.ko";
 import { peopleKo } from "./people.ko";
 import { botProfileKo } from "./bot-profile.ko";
 import { chatKo } from "./chat.ko";
@@ -57,12 +58,13 @@ export const ko: Record<MessageKey, string> = {
   ...storeKo,
   ...shellKo,
   ...navigationKo,
-  ...orgMailKo,
   ...botPluginsKo,
   ...botPortsKo,
   ...botScreenKo,
   ...botModelUsageKo,
   ...connectionsKo,
+  ...mailDomainsKo,
+  ...botMailKo,
   ...slackLinkKo,
   ...orgBotsKo,
   ...modelRoutesKo,

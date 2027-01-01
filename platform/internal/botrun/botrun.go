@@ -65,6 +65,9 @@ const (
 	// EndedNotChosen is that the bot's owner did not choose somebody who
 	// asked for the run.
 	EndedNotChosen Ending = "not_chosen"
+	// EndedSetAside is given work that did not begin in any of its
+	// attempts.
+	EndedSetAside Ending = "set_aside"
 )
 
 const (
@@ -75,6 +78,9 @@ const (
 	// computer runs a turn for each conversation and task its bot is at,
 	// a few at once.
 	MaxOpen = 100
+	// MaxAskers is how many may have asked for one run (garam ADR-0481
+	// decision 8).
+	MaxAskers = 20
 	// StopGrace is how long after it was told to stop a run is over,
 	// whatever its place does (decision 11).
 	StopGrace = 30 * time.Second
@@ -100,6 +106,8 @@ var (
 		"the bot's run is not in a state for this")
 	// ErrTooMany is a run past [MaxOpen].
 	ErrTooMany = errorx.New(errorx.KindResourceExhausted, "the bot has as many open runs as it may; end one first")
+	// ErrTyped is a person's turn where one nobody typed is asked for.
+	ErrTyped = errorx.New(errorx.KindInvalidArgument, "a person's turn is not begun")
 	// ErrNotFound is a run its caller has none of.
 	ErrNotFound = errorx.New(errorx.KindNotFound, "bot run not found")
 )
@@ -115,6 +123,8 @@ type Place struct {
 type Standing struct {
 	ID   string
 	Kind Kind
+	// Task is the one the run is on, empty for none.
+	Task string
 	// Outside is whether words from outside the organization are in it.
 	Outside bool
 	// ByPerson is that the desktop said its owner themselves sent the
@@ -161,11 +171,27 @@ type Runs interface {
 	// to stop. ErrNotFound is one that is not of bot at instance, or
 	// whose bot is not placed there any more.
 	Stands(ctx context.Context, id string, bot, instance grn.GRN) (bool, error)
+	// Asked answers who asked in the run id of bot, a bot of org, in no
+	// order, as each is now.
+	Asked(ctx context.Context, id string, org, bot grn.GRN) ([]Asker, error)
+}
+
+// Asker is one who asked in a run.
+type Asker struct {
+	Who string
+	// Subject and Actor are who the policy service is asked about for
+	// them. Subject is empty where they cannot be named: one who left or
+	// is suspended, a bot switched off, deleted or of another
+	// organization, and an owned bot whose owner is one of these.
+	Subject, Actor string
+	// Owns is that they own the bot the run is of.
+	Owns bool
 }
 
 // Holder is what a desktop does with the runs of its owner's bots, and
 // what garam tells of them.
 type Holder interface {
+	Board
 	// Begun reports whether the owner of a registered bot ever began a
 	// run of it. From then on the bot's own credential, which names
 	// none, is refused.

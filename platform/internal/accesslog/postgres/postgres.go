@@ -173,6 +173,36 @@ func (s *Store) Calls(ctx context.Context, c accesslog.Conditions, bound accessl
 	return out, nil
 }
 
+// StaffReads answers at most limit answers garam's staff were given under
+// c after bound, newest first.
+func (s *Store) StaffReads(ctx context.Context, c accesslog.Conditions, bound accesslog.Bound, limit int) ([]accesslog.StaffRead, error) {
+	params := db.ListStaffReadsParams{
+		OrgGrn: c.Org, FromAt: from(c.From), ToAt: pgxtype.Timestamptz(c.To),
+		BeforeAt: pgxtype.Timestamptz(bound.At), BeforeAll: bound.All, MaxRows: rows(limit),
+	}
+	params.Searched, params.Found, _, params.SearchText = search(c.Search)
+	if !bound.All && bound.ID != "" {
+		id, err := strconv.ParseInt(bound.ID, 10, 64)
+		if err != nil {
+			return nil, errorx.Wrap(err, "access log position", errorx.KindInternal)
+		}
+		params.BeforeID = id
+	}
+	found, err := s.q.ListStaffReads(ctx, params)
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list what garam's staff read", nil, nil)
+	}
+	out := make([]accesslog.StaffRead, len(found))
+	for i, r := range found {
+		out[i] = accesslog.StaffRead{ID: r.ID, At: r.At.Time, Name: r.StaffName, Item: r.ItemGrn}
+		if r.Listed.Valid {
+			listed := int64(r.Listed.Int32)
+			out[i].Listed = &listed
+		}
+	}
+	return out, nil
+}
+
 // from is c's From, NULL where the lines go back as far as they are
 // kept.
 func from(t time.Time) pgtype.Timestamptz {

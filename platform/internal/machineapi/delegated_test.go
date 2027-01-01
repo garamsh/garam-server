@@ -53,6 +53,8 @@ func (noRegistrations) Get(context.Context, grn.GRN) (*botreg.Bot, error) {
 
 type noMembers struct{}
 
+func (noMembers) Erasing(context.Context, grn.GRN) (bool, error) { return false, nil }
+
 func (noMembers) GetMember(context.Context, grn.GRN, grn.GRN) (*org.Membership, error) {
 	return nil, org.ErrMemberNotFound
 }

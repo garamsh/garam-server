@@ -39,5 +39,5 @@ func TestDrain_WaitsForEveryCallUnderWayAndNoLonger(t *testing.T) {
 // service, so a call handed to one would panic.
 func TestHand_SendsNothingWhereWhatWasAskedIsGone(t *testing.T) {
 	c := Call{State: CallHanding, Handovers: 1}
-	assert.Equal(t, c, (&Asks{}).hand(context.Background(), c))
+	assert.Equal(t, c, (&Asks{}).hand(context.Background(), c, c.work()))
 }

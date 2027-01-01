@@ -2,14 +2,19 @@ package api_test
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
@@ -253,6 +258,15 @@ func TestSeatRights_ARightIsGivableByWhoHoldsItsEvidence(t *testing.T) {
 	assert.Equal(t, map[string]bool{
 		"admin-role": false, "member-role": true, "admin-team": false, "plain-team": true,
 	}, givable)
+
+	// A permit that names the team, and does not tell what it gives,
+	// takes the right to write permits with the place.
+	m.policies.naming = []policyrelay.Named{{Body: policyrelay.Body{Kind: policyrelay.KindPermit}}}
+	rec = m.do(t, "GET", "/orgs/"+m.slug+"/seats/reviewer/rights", "", m.member)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	for _, right := range decodeBody[apigen.BotSeatRightList](t, rec).Rights {
+		assert.Equal(t, right.Id == "member-role", right.Givable, right.Id)
+	}
 }
 
 // ADR-0473 decision 4: bots follow a skill's text, so writing it or its
@@ -293,4 +307,195 @@ func TestSkills_ATextIsGivenByWhoHoldsTheAdministratorsRole(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, refused.Code, refused.Body.String())
 	past := m.do(t, public.method, "/orgs/"+m.slug+public.path, public.body, m.admin)
 	assert.NotEqual(t, http.StatusForbidden, past.Code, past.Body.String())
+}
+
+// ADR-0473 decision 4: where a permit names the team, the place asks the
+// right to write permits of who may not already do what it gives.
+func TestPlaces_APermitThatNamesTheTeamAsksWhatItGives(t *testing.T) {
+	m := newMemberFixture(t)
+	owner, admin := grn.New("root", user.ServiceType, "owner-sub"), grn.New("root", user.ServiceType, "admin-sub")
+	actions := []string{org.ActionGroupCreate, org.ActionGroupMemberAdd}
+	var perms []permission
+	for _, action := range actions {
+		perms = append(perms, permission{owner, action}, permission{admin, action}, permission{m.memberG, action})
+	}
+	perms = append(perms, permission{admin, org.ActionPermitWrite}, permission{admin, org.ActionOrgUpdate},
+		permission{m.memberG, org.ActionProjectRead})
+	m.permitMore(perms...)
+	byRole := slices.Clone(m.perms)
+	m.decisions.ExpectedCalls = nil
+	// The member holds the right to write permits by a permit alone.
+	m.answers(func(q policydecision.Question) (bool, error) {
+		return slices.Contains(byRole, permission{q.Subject, q.Action}) ||
+			!q.WithoutPermits && q.Subject == m.memberG && q.Action == org.ActionPermitWrite, nil
+	})
+	team := grn.New(m.slug, org.ServiceTypeGroup, createGroup(t, m.fixture, m.owner, m.slug, "crew"))
+	add := func(cookie *http.Cookie) int {
+		return m.do(t, "POST", "/orgs/"+m.slug+"/groups/"+team.Identifier+"/members",
+			`{"memberGrn":"`+m.memberG.String()+`"}`, cookie).Code
+	}
+	named := func(gives ...policyrelay.Given) {
+		m.policies.naming = []policyrelay.Named{{
+			Body: policyrelay.Body{Kind: policyrelay.KindPermit}, Gives: gives,
+		}}
+	}
+	of := grn.Org(m.slug)
+
+	named()
+	refusal := m.do(t, "POST", "/orgs/"+m.slug+"/groups/"+team.Identifier+"/members",
+		`{"memberGrn":"`+m.memberG.String()+`"}`, m.member)
+	assert.Equal(t, "place.permit_named", *decodeBody[apigen.Error](t, refusal).Reason)
+	assert.Equal(t, http.StatusForbidden, add(m.member), "a permit that cannot be told")
+	assert.Equal(t, http.StatusNoContent, add(m.admin))
+	named(policyrelay.Given{Action: org.ActionProjectUpdate, Resource: of})
+	assert.Equal(t, http.StatusForbidden, add(m.member), "an action the giver may not take")
+	named(policyrelay.Given{Action: "iam:bot.host", Resource: of})
+	assert.Equal(t, http.StatusForbidden, add(m.member), "an action no role gives")
+	// Control: what the giver may already do asks nothing more.
+	named(policyrelay.Given{Action: org.ActionProjectRead, Resource: of})
+	team = grn.New(m.slug, org.ServiceTypeGroup, createGroup(t, m.fixture, m.owner, m.slug, "second"))
+	assert.Equal(t, http.StatusNoContent, add(m.member))
+}
+
+// ADR-0473 decision 4: what a permit gives on everything inside an
+// entity is asked by role alone, which reaches all below it, and cannot
+// be told to be held where a role does not reach each thing or a
+// guardrail may be on who gives. A person with a permit of one thing
+// gives no permit of all inside it.
+func TestPlaces_WhatIsGivenOnEverythingInsideAsksARole(t *testing.T) {
+	m := newMemberFixture(t)
+	owner, admin := grn.New("root", user.ServiceType, "owner-sub"), grn.New("root", user.ServiceType, "admin-sub")
+	var perms []permission
+	for _, action := range []string{org.ActionGroupCreate, org.ActionGroupMemberAdd} {
+		perms = append(perms, permission{owner, action}, permission{admin, action}, permission{m.memberG, action})
+	}
+	for _, action := range []string{org.ActionOrgUpdate, org.ActionOrgRead, org.ActionProjectRead, "iam:document.write"} {
+		perms = append(perms, permission{admin, action})
+	}
+	m.permitMore(perms...)
+	byRole := slices.Clone(m.perms)
+	byPermit := []permission{
+		{m.memberG, org.ActionProjectRead}, {m.memberG, org.ActionOrgUpdate}, {m.memberG, "iam:document.write"},
+	}
+	m.decisions.ExpectedCalls = nil
+	m.answers(func(q policydecision.Question) (bool, error) {
+		asked := permission{q.Subject, q.Action}
+		return slices.Contains(byRole, asked) || !q.WithoutPermits && slices.Contains(byPermit, asked), nil
+	})
+	of := grn.Org(m.slug)
+	page := grn.New(m.slug, "document", "p1")
+	teams := 0
+	add := func(cookie *http.Cookie) int {
+		teams++
+		team := createGroup(t, m.fixture, m.owner, m.slug, fmt.Sprintf("crew%d", teams))
+		return m.do(t, "POST", "/orgs/"+m.slug+"/groups/"+team+"/members",
+			`{"memberGrn":"`+m.memberG.String()+`"}`, cookie).Code
+	}
+	named := func(gives ...policyrelay.Given) {
+		m.policies.naming = []policyrelay.Named{{
+			Body: policyrelay.Body{Kind: policyrelay.KindPermit}, Gives: gives,
+		}}
+	}
+	inside := func(action string, on grn.GRN) policyrelay.Given {
+		return policyrelay.Given{Action: action, Resource: on, Within: true}
+	}
+
+	named(inside("iam:document.write", page))
+	assert.Equal(t, http.StatusForbidden, add(m.member), "one who writes a page, of all under it")
+	assert.Equal(t, http.StatusForbidden, add(m.admin), "a page under it may be kept from a role")
+
+	named(inside(org.ActionProjectRead, of))
+	assert.Equal(t, http.StatusForbidden, add(m.member), "held on the organization by a permit alone")
+	assert.Equal(t, http.StatusNoContent, add(m.admin), "a role reaches all inside")
+	m.policies.guarded = true
+	assert.Equal(t, http.StatusForbidden, add(m.admin), "a guardrail may be on who gives")
+	m.policies.guarded = false
+
+	named(policyrelay.Given{Action: org.ActionProjectRead, Resource: of})
+	assert.Equal(t, http.StatusNoContent, add(m.member), "on the entity alone, a permit holds it")
+
+	m.policies.naming[0].ResourceOnly = true
+	m.policies.naming[0].Gives = nil
+	assert.Equal(t, http.StatusNoContent, add(m.member), "a permit that gives a member nothing")
+
+	// The actions no role gives a person are asked of the
+	// administrator's role, as putting a bot in a team needs.
+	for _, action := range []string{
+		"iam:bot.host", "iam:bot.activate", "iam:bot.pc-host", "iam:bot.secret-use",
+		"iam:bot.site-reach", "iam:bot.tool-call", "iam:bot.watch", "iam:message.send",
+	} {
+		named(inside(action, of))
+		assert.Equal(t, http.StatusForbidden, add(m.member), action)
+		assert.Equal(t, http.StatusNoContent, add(m.admin), action)
+	}
+
+	many := make([]policyrelay.Given, 1001)
+	for i := range many {
+		many[i] = policyrelay.Given{Action: org.ActionProjectRead, Resource: grn.New(m.slug, "project", strconv.Itoa(i))}
+	}
+	named(many[1:]...)
+	assert.Equal(t, http.StatusNoContent, add(m.admin), "as many as are asked")
+	named(many...)
+	assert.Equal(t, http.StatusForbidden, add(m.admin), "more than are asked")
+	for i := range many {
+		many[i] = many[0]
+	}
+	named(many...)
+	assert.Equal(t, http.StatusNoContent, add(m.admin), "one question is asked once")
+}
+
+// ADR-0473 decision 4: what a role does not reach on each thing is
+// listed. A new action of one of these kinds joins the list, and a new
+// kind of action is decided here.
+func TestHeldPerThing_HoldsEveryActionDoneInsideAThing(t *testing.T) {
+	reached := []string{
+		"app", "audit", "bot", "bot-template", "connection", "email-domain", "event", "execution-profile",
+		"group", "installation", "instance", "mail", "operator", "org", "permit", "plugin", "policy",
+		"presence", "product", "project", "trust-policy", "work",
+	}
+	perThing := []string{"chat", "document", "email", "task"}
+	var want []string
+	for _, action := range org.Actions() {
+		kind, _, _ := strings.Cut(strings.TrimPrefix(action, "iam:"), ".")
+		switch {
+		case !strings.HasPrefix(action, "iam:"), org.IsUnasked(action):
+		case slices.Contains(perThing, kind) || action == "iam:bot.chat":
+			want = append(want, action)
+		default:
+			assert.Contains(t, reached, kind, "%s: whether a role reaches it on each thing is not decided", action)
+		}
+	}
+	assert.NotEmpty(t, want)
+	assert.Subset(t, api.HeldPerThing, want)
+}
+
+// ADR-0473 decision 4: what a permit naming a team gives is asked of a
+// bot and its owner together, as every question of a delegated token is.
+func TestPlaces_ABotAndItsOwnerBothHoldWhatATeamsPermitGives(t *testing.T) {
+	m := newMemberFixture(t)
+	owner := grn.New("root", user.ServiceType, "owner-sub")
+	m.permitMore(permission{owner, org.ActionGroupCreate})
+	botHolds := false
+	m.decisions.ExpectedCalls = nil
+	m.answers(func(q policydecision.Question) (bool, error) {
+		gift := q.Action == org.ActionProjectRead || q.Action == org.ActionPermitWrite
+		return q.Actor.IsZero() || botHolds || !gift, nil
+	})
+	team := grn.New(m.slug, org.ServiceTypeGroup, createGroup(t, m.fixture, m.owner, m.slug, "crew"))
+	m.policies.naming = []policyrelay.Named{{
+		Body:  policyrelay.Body{Kind: policyrelay.KindPermit},
+		Gives: []policyrelay.Given{{Action: org.ActionProjectRead, Resource: grn.Org(m.slug)}},
+	}}
+	bot := &user.User{
+		GRN: grn.New(m.slug, "bot", "b1"), OnBehalfOf: owner,
+		Scope: []string{org.ActionOrgRead, org.ActionPermitWrite},
+	}
+	add := func() error {
+		r := httptest.NewRequest(http.MethodPost, "/", nil)
+		return m.server.AuthorizePlace(r, grn.Org(m.slug), bot, team)
+	}
+
+	assert.True(t, errorx.IsKind(add(), errorx.KindPermissionDenied), "the bot may not")
+	botHolds = true
+	assert.NoError(t, add())
 }

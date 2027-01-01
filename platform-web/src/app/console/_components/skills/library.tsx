@@ -12,7 +12,7 @@ import {
   writeAddress,
 } from "@/hooks/use-address";
 
-import { OpenMenu } from "../tasks/open-menu";
+import { OpenMenu } from "../open-menu";
 import { libraryPort } from "./library-port";
 import { useSkillsEnv } from "./skills-port";
 

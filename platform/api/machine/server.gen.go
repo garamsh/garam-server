@@ -1703,6 +1703,9 @@ type AdmitBotEnrollmentJSONRequestBody = BotEnrollmentBinding
 // ActivateBotJSONRequestBody defines body for ActivateBot for application/json ContentType.
 type ActivateBotJSONRequestBody = ActivationRequest
 
+// BeginBotChatTurnJSONRequestBody defines body for BeginBotChatTurn for application/json ContentType.
+type BeginBotChatTurnJSONRequestBody = BotChatTurnBeginning
+
 // ReplyBotChatJSONRequestBody defines body for ReplyBotChat for application/json ContentType.
 type ReplyBotChatJSONRequestBody = BotChatReplySubmission
 
@@ -1777,6 +1780,9 @@ type ServerInterface interface {
 	// AckBotChatForget Say that a deleted chat's conversation is forgotten.
 	// (DELETE /bots/{bot}/chat/forgets/{conversation})
 	AckBotChatForget(w http.ResponseWriter, r *http.Request, botGrn BotGrn, conversation string)
+	// BeginBotChatTurn Say that the bot is about to start on a turn that nobody typed.
+	// (POST /bots/{bot}/chat/turns/{turn}/begin)
+	BeginBotChatTurn(w http.ResponseWriter, r *http.Request, botGrn BotGrn, turn string)
 	// ReplyBotChat Answer a chat turn in the conversation it came from.
 	// (POST /bots/{bot}/chat/turns/{turn}/reply)
 	ReplyBotChat(w http.ResponseWriter, r *http.Request, botGrn BotGrn, turn string)
@@ -2263,6 +2269,41 @@ func (siw *ServerInterfaceWrapper) AckBotChatForget(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AckBotChatForget(w, r, botGrn, conversation)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// BeginBotChatTurn operation middleware
+func (siw *ServerInterfaceWrapper) BeginBotChatTurn(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "bot" -------------
+	var botGrn BotGrn
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "turn" -------------
+	var turn string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "turn", r.PathValue("turn"), &turn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "turn", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.BeginBotChatTurn(w, r, botGrn, turn)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3375,6 +3416,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/chat", wrapper.PollBotChat)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/bots/{bot}/chat/forgets", wrapper.ListBotChatForgets)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/bots/{bot}/chat/forgets/{conversation}", wrapper.AckBotChatForget)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/chat/turns/{turn}/begin", wrapper.BeginBotChatTurn)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/bots/{bot}/runs/{run}", wrapper.GetBotRunState)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/bots/{bot}/chat/turns/{turn}/work", wrapper.ReportBotChatWork)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/bots/{bot}/chat/turns/{turn}/watch", wrapper.WatchBotChatTurn)

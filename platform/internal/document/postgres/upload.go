@@ -49,6 +49,9 @@ type Files struct {
 	FileLimit, FilesLimit int64
 	// Keep is how long the objects of a deleted file stay.
 	Keep time.Duration
+	// Beside answers what else takes an organization's room, in bytes,
+	// which its owner adds up; nil where nothing does.
+	Beside func(ctx context.Context, org grn.GRN) (int64, error)
 }
 
 // WithFiles has the store keep files in f.
@@ -64,16 +67,29 @@ func (s *Store) HoldPiece(way document.Way, org grn.GRN, by, owner string) (rele
 
 // FilesUsage implements document.FileStore.
 func (s *Store) FilesUsage(ctx context.Context, org grn.GRN) (document.FilesUsage, error) {
-	return s.filesUsage(ctx, s.reads(), org)
+	beside, err := s.beside(ctx, org)
+	if err != nil {
+		return document.FilesUsage{}, err
+	}
+	return s.filesUsage(ctx, s.reads(), org, beside)
 }
 
-func (s *Store) filesUsage(ctx context.Context, q *queries, org grn.GRN) (document.FilesUsage, error) {
+// beside is read before a transaction begins, so that it takes no second
+// connection inside one.
+func (s *Store) beside(ctx context.Context, org grn.GRN) (int64, error) {
+	if s.files.Beside == nil {
+		return 0, nil
+	}
+	return s.files.Beside(ctx, org)
+}
+
+func (s *Store) filesUsage(ctx context.Context, q *queries, org grn.GRN, beside int64) (document.FilesUsage, error) {
 	r, err := q.FilesUsage(ctx, db.FilesUsageParams{OrgGrn: org.String(), KeepSeconds: s.files.Keep.Seconds()})
 	if err != nil {
 		return document.FilesUsage{}, pgxerr.Classify(err, "read the room of files", nil, nil)
 	}
 	u := document.FilesUsage{
-		Available: s.files.Store != nil, Used: r.Used, Reserved: r.Reserved, Returning: r.Returning,
+		Available: s.files.Store != nil, Used: r.Used + beside, Reserved: r.Reserved, Returning: r.Returning,
 		Limit: s.files.FilesLimit, FileLimit: s.files.FileLimit,
 	}
 	if r.ReturnsAt.Valid {
@@ -109,7 +125,11 @@ func (s *Store) startUpload(ctx context.Context, org grn.GRN, by string, d docum
 	id, page, under := newID(), newID(), pgtype.UUID{}
 	key := cowork.NewFileKey()
 	var u document.Upload
-	err := s.plain(ctx, "start an upload", func(q *queries) error {
+	beside, err := s.beside(ctx, org)
+	if err != nil {
+		return u, err
+	}
+	err = s.plain(ctx, "start an upload", func(q *queries) error {
 		if d.Page != "" {
 			cur, err := readTarget(ctx, q, org, d.Page)
 			if err != nil {
@@ -139,7 +159,7 @@ func (s *Store) startUpload(ctx context.Context, org grn.GRN, by string, d docum
 			}
 			reserved = mine.Reserved
 		}
-		usage, err := s.filesUsage(ctx, q, org)
+		usage, err := s.filesUsage(ctx, q, org, beside)
 		if err != nil {
 			return err
 		}

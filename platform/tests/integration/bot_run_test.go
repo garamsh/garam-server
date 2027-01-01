@@ -29,7 +29,6 @@ import (
 	dpoppg "github.com/garamsh/garam-server/platform/internal/dpop/postgres"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/operator"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam/lib/errorx"
@@ -38,6 +37,30 @@ import (
 
 // botRunWorld is an organization with a registered bot and a session of its
 // owner's desktop.
+// What bounds a run by who asked hangs on its kind, so one that goes on
+// in place of given work is given work too, with everybody who asked.
+func TestBotRun_WhatBeganItGoesOnWithTheRun(t *testing.T) {
+	w := newBotRunWorld(t, "runkind")
+	before := w.begin(w.beginning())
+	on := uuid.NewString()
+	execSQL(t, w.pool, `UPDATE bot_runs SET kind = 'given', outside = true, task_id = $2 WHERE id = $1`, before.ID, on)
+	execSQL(t, w.pool, `INSERT INTO bot_run_askers (run_id, who_grn) VALUES ($1, $2)`, before.ID, w.sender.String())
+
+	w.quiet(before.ID)
+	next := w.beginning()
+	next.After = before.ID
+	run := w.begin(next)
+	assert.Equal(t, botrun.KindGiven, run.Kind)
+	assert.True(t, run.Outside)
+	askers, err := w.runs.Askers(t.Context(), run.ID)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{w.owner.String(), w.sender.String()}, askers)
+	assert.Equal(t, botrun.KindGiven, w.begin(next).Kind, "the same request again answers it")
+	var kept string
+	require.NoError(t, w.pool.QueryRow(t.Context(), `SELECT task_id::text FROM bot_runs WHERE id = $1`, run.ID).Scan(&kept))
+	assert.Equal(t, on, kept, "and it names the task the run before was on")
+}
+
 type botRunWorld struct {
 	registrationWorld
 	t       *testing.T
@@ -132,7 +155,7 @@ func TestBotRun_AServiceIsToldTheRunOfAToken(t *testing.T) {
 	key := dpoptest.NewKey(t).Thumbprint(t)
 	issuer, err := identity.NewIssuer(issuerURL, delegatedKey(t), authnpg.NewSessionStore(w.pool), nil,
 		identity.WithDPoP(dpop.NewVerifier(dpoppg.New(w.pool), nil)), identity.WithRuns(w.runs),
-		identity.WithBotOwners(registrationpg.New(w.pool, keySpace(t, w.pool)), orgpg.New(w.pool), botrecordpg.New(w.pool)))
+		identity.WithBotOwners(registrationpg.New(w.pool, keySpace(t, w.pool)), orgsOn(w.pool), botrecordpg.New(w.pool)))
 	require.NoError(t, err)
 	run := w.begin(w.beginning())
 	issued, err := issuer.IssueDelegation(t.Context(), identity.Delegation{
@@ -692,4 +715,26 @@ func TestBotRun_AStoppedChatTurnTellsItsRunToStop(t *testing.T) {
 	execSQL(t, w.pool, `UPDATE bot_runs SET stop_at = now() - interval '31 seconds' WHERE id = $1`, w.turn.Run)
 	_, err = w.chatRun(w.turn.Run)
 	assert.ErrorIs(t, err, botrun.ErrOver)
+}
+
+// A run that goes on in place of another is asked for by who asked for
+// that one, and is on what it was on.
+func TestBotRun_WhoAskedGoesOnWithTheRun(t *testing.T) {
+	w := newBotRunWorld(t, "runaskers")
+	before := w.begin(w.beginning())
+	also, on := grnOf("user", "runaskers-also").String(), uuid.NewString()
+	execSQL(t, w.pool, `INSERT INTO bot_run_askers (run_id, who_grn) VALUES ($1, $2)`, before.ID, also)
+	execSQL(t, w.pool, `UPDATE bot_runs SET task_id = $2 WHERE id = $1`, before.ID, on)
+	w.quiet(before.ID)
+	next := w.beginning()
+	next.After = before.ID
+
+	made := w.begin(next)
+
+	who, err := w.runs.Askers(t.Context(), made.ID)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{w.owner.String(), also}, who)
+	var kept string
+	require.NoError(t, w.pool.QueryRow(t.Context(), `SELECT task_id::text FROM bot_runs WHERE id = $1`, made.ID).Scan(&kept))
+	assert.Equal(t, on, kept)
 }

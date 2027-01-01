@@ -34,6 +34,13 @@ func NewCalls(pool *pgxpool.Pool, keys sealedtext.KeySpace) *Calls {
 	return &Calls{pool: pool, keys: keys}
 }
 
+// Bytes answers what the answers kept for org take of its storage
+// (ADR-0477 decision 13).
+func (s *Calls) Bytes(ctx context.Context, org grn.GRN) (int64, error) {
+	n, err := db.New(s.pool).AnswerBytes(ctx, org.String())
+	return n, pgxerr.Classify(err, "read what kept answers take", nil, nil)
+}
+
 // Run implements connection.CallStore.
 func (s *Calls) Run(ctx context.Context, org, bot grn.GRN, run uuid.UUID) (connection.CallRun, error) {
 	var out connection.CallRun
@@ -138,7 +145,7 @@ func (s *Calls) Add(ctx context.Context, c connection.Call, answerer grn.GRN) (c
 		// What was judged is what the locked row says, or it is judged
 		// again.
 		judged := connection.ValueAllow
-		if !answerer.IsZero() {
+		if !answerer.IsZero() && !c.Anyway {
 			judged = connection.ValueAsk
 		}
 		if connection.Value(value) != judged {
@@ -370,6 +377,13 @@ func (s *Calls) Settle(ctx context.Context, c connection.Call) (bool, error) {
 	return written, pgxerr.Classify(err, "settle a connection call", nil, nil)
 }
 
+// CancelOfRunAskerGone cancels in tx the calls that wait in the run,
+// which is about to be told to stop for who asked in it.
+func CancelOfRunAskerGone(ctx context.Context, tx pgx.Tx, run uuid.UUID) error {
+	err := db.New(tx).CancelCallsOfRunAskerGone(ctx, uid(run))
+	return pgxerr.Classify(err, "cancel the calls of an asker gone", nil, nil)
+}
+
 // Refusal implements connection.CallStore.
 func (s *Calls) Refusal(ctx context.Context, c connection.Call, owner grn.GRN) (connection.Reason, error) {
 	people := texts(c.Askers)
@@ -496,6 +510,7 @@ func (s *Calls) Read(ctx context.Context, c connection.Call) error {
 	err := db.New(s.pool).AddReadRecord(ctx, db.AddReadRecordParams{
 		CallID: uid(c.ID), OrgGrn: c.Org.String(), BotGrn: c.Bot.String(), RunID: uid(c.Run),
 		Connection: c.Connection, Tool: c.Tool, Outcome: string(c.State), Reason: text(string(c.Reason)),
+		Provider: text(c.Provider), TurnID: pgtype.UUID{Bytes: c.Turn, Valid: c.Turn != uuid.Nil},
 	})
 	return pgxerr.Classify(err, "record a connection read", nil, nil)
 }

@@ -128,13 +128,18 @@ func (s *Service) Take(ctx context.Context, body []byte) (challenge string, err 
 // Ended ends the connection of w, which Slack said as it was asked something
 // with the app's token that the app is not in any more. One made again since
 // stands.
-func (s *Service) Ended(ctx context.Context, w Workspace) error {
-	ctx, cancel := context.WithTimeout(ctx, answerWithin)
-	defer cancel()
-	_, err := s.store.End(orgchange.ByGaram(ctx), w.Team, "", func(now Workspace) bool {
-		return now.InstalledAt.Equal(w.InstalledAt)
-	})
-	return err
+func (s *Service) Ended(ctx context.Context, w Workspace) error { return EndBy(s.store)(ctx, w) }
+
+// EndBy is Ended over store.
+func EndBy(store Store) func(ctx context.Context, w Workspace) error {
+	return func(ctx context.Context, w Workspace) error {
+		ctx, cancel := context.WithTimeout(ctx, answerWithin)
+		defer cancel()
+		_, err := store.End(orgchange.ByGaram(ctx), w.Team, "", func(now Workspace) bool {
+			return now.InstalledAt.Equal(w.InstalledAt)
+		})
+		return err
+	}
 }
 
 // take takes an event of a type garam knows. One whose fields have another

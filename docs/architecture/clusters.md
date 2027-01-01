@@ -308,8 +308,8 @@ instance, first met here.
     app's own end the connection, and a person's ends their link; the
     event's ID is kept for a day, and one of before the installation
     changes nothing. `sortMessage` says of a message whether a linked
-    member, somebody else or nobody calls the app. No bot is given a
-    channel yet, so a message is counted
+    member, somebody else or nobody calls the app. A call in a channel
+    starts no bot yet, so a message is counted
     (`garam_slack_events_total`) and nothing of it is kept.
   - **A member links their own account** on the console's
     `/console/slack-link`, which opens Slack's own sign-in with
@@ -321,10 +321,30 @@ instance, first met here.
     member, and no token. The member, their leaving and their suspension
     end it. Its name is read from Slack as it is shown, and what Slack
     answered is taken for a minute, in `slack_people` for every replica.
-- **Decided, not built:** a bot's posts are calls of that connection, and
-  a linked member's call in a channel starts a bot. A private channel's
-  name is then shown to who is in it alone, and garam keeps none
-  (ADR-0478 decisions 7 to 15). The member's Inbox row about a link waits
+  - **A bot posts by two tools of the connection**, `list_channels`, a
+    read, and `post_message` (`slackapp/post`), which the one function of
+    calls runs by the bot's value. Each names a channel by an ID of
+    garam's own. A channel the bot was not given is refused before Slack
+    is asked. What it writes is sent as letters, so it mentions nobody,
+    under the bot's name and its picture, and a channel takes one post a
+    second over every replica (`slack_channels.next_post_at`). A channel
+    that is shared with another company now, and was not as it was given,
+    has every post wait for a press, and so has one Slack says nothing of.
+    A registered bot posts to a private channel only while its owner is in
+    it. What Slack said of either is taken for a minute, and what it did
+    not answer is not asked again for ten seconds. All of it is looked at
+    once more, with the bot's switch, when a post's turn came, and a post
+    that would have less than five seconds left for its answer is not sent.
+  - **A private channel's name is told to who is in it alone**
+    (`slackapp.Channels.Labels`, the one way a name leaves garam): the
+    bot's calls, the asks and the Inbox say "a private channel" to
+    everybody else, and no row, log line or record holds the name.
+  - **`GET /slack/pictures/{picture}`**, on the api's listener beside the
+    events, draws a bot's picture at an address of 128 random bits
+    (`slack_pictures`), which says neither whose the bot is nor which.
+- **Decided, not built:** giving a bot a channel, which nobody can do yet,
+  and a linked member's call in a channel that starts a bot (ADR-0478
+  decisions 7 to 9, 13 and 15). The member's Inbox row about a link waits
   for the Inbox's rows that are of no task.
 - **A cluster's connector is handed a connection's access token for one
   of its workspaces**
@@ -460,8 +480,27 @@ instance, first met here.
   opens the bot, is written where a connection is made again with
   another account or more scopes, for each member who may configure a
   bot that has it, and where another comes to answer for a bot while an
-  ask is open, for who answered before. It is listed with the bot's
-  rows of calls, to a person in person alone.
+  ask is open, for who answered before. Where a call would be asked and
+  nobody answers for the bot, each member who may configure it is told
+  once, until somebody answers
+  ([garam ADR-0483](https://github.com/garamsh/garam/blob/67c11df3b1d31ade9d589d36edab74fc36f9a2e6/docs/architecture/adr/0483-a-bot-uses-a-connector-at-once-or-by-a-persons-press-for-the-one-call-shown-and-an-organizations-connection-is-called-by-garam-itself.md)
+  decision 7). These are listed with the bot's rows of calls. Where who
+  connected one leaves the organization, its owners and administrators
+  are told by the same kind of row, which the database writes as the
+  membership ends; it opens who left. Each is listed to a person in
+  person alone.
+- **A service that asks to be named** (`attribution` of its provider)
+  is named where what a bot read of it may be
+  ([garam ADR-0483](https://github.com/garamsh/garam/blob/67c11df3b1d31ade9d589d36edab74fc36f9a2e6/docs/architecture/adr/0483-a-bot-uses-a-connector-at-once-or-by-a-persons-press-for-the-one-call-shown-and-an-organizations-connection-is-called-by-garam-itself.md)).
+  `connection.Service.ContentFrom` reads it from the record of the calls,
+  which keeps each one's provider and turn: what the run, or the ones it
+  went on in place of, read and was answered, and what the earlier turns
+  of the same person's chat with that bot did. The answers that hold a
+  bot's words carry it as `contentFrom`. The words a bot's run writes as
+  a page, a task or a comment get a line naming the service at their end,
+  once; an edit of a title or a property gets none. No line is added to a
+  page written over its live connection, to an uploaded file or to a page
+  shared with the bot from outside its organization.
 - **Decided, not built: what follows an answer**
   ([ADR-0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)).
   No run follows an answer, so only the run that asked reads the result.
