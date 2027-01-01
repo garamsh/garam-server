@@ -41,6 +41,8 @@ import { translator, type Translate } from "@/lib/messages";
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
 import { BotConnectors } from "../../../../_components/bot-connectors/bot-connectors";
 import { readBotConnectors } from "../../../../_components/bot-connectors/read";
+import { BotMail } from "../../../../_components/bot-mail/bot-mail";
+import { readBotMail } from "../../../../_components/bot-mail/read";
 import {
   clusterBotState,
   shownState,
@@ -216,7 +218,10 @@ export default async function AgentPage({ params }: Params) {
     ? await readSettings(org, agent, declared.instance)
     : recordSettings;
   const agentGrn = bot.grn;
-  const connectors = await readBotConnectors(org, agent);
+  const [connectors, mail] = await Promise.all([
+    readBotConnectors(org, agent),
+    readBotMail(org, agent),
+  ]);
   // Whether its cluster says it gives every bot the garam tools.
   const garamTools =
     settings !== null && "declaration" in settings
@@ -340,7 +345,11 @@ export default async function AgentPage({ params }: Params) {
       ),
     });
   }
-  if (settings !== null || connectors?.status === "ok") {
+  if (
+    settings !== null ||
+    connectors?.status === "ok" ||
+    mail?.status === "ok"
+  ) {
     tabs.push({
       value: "settings",
       label: t("orgBots.editTitle"),
@@ -348,7 +357,7 @@ export default async function AgentPage({ params }: Params) {
         // The tab already shows the title, so the part is only named by it.
         <section
           aria-label={t("orgBots.editTitle")}
-          className="rounded-xl border bg-card p-4"
+          className="flex flex-col gap-6 rounded-xl border bg-card p-4"
         >
           {settings === null ? null : "declaration" in settings ? (
             <div className="flex flex-col gap-4">
@@ -379,9 +388,17 @@ export default async function AgentPage({ params }: Params) {
             <ApiUnreachable subject={t("agentPage.settingsSubject")} />
           )}
           {connectors !== null && (
-            <div className={settings === null ? undefined : "mt-6"}>
-              <BotConnectors org={org} bot={agent} read={connectors} />
-            </div>
+            <BotConnectors org={org} bot={agent} read={connectors} />
+          )}
+          {mail !== null && (
+            <BotMail
+              org={org}
+              bot={agent}
+              read={mail}
+              answererShown={
+                connectors?.status === "ok" && connectors.answerer !== null
+              }
+            />
           )}
         </section>
       ),

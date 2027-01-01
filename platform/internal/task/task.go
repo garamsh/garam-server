@@ -247,6 +247,10 @@ type Actor struct {
 	// Starts reports whether each of who may start bot, which a write that
 	// words a task asks of those it adds to a run on it. Nil lets nobody.
 	Starts func(ctx context.Context, bot string, who []string) (bool, error)
+	// Passing says that the write passes a task on because its seat
+	// changed hands, in no words of anybody: the runs on it take nobody
+	// in, and who gave it is not known.
+	Passing bool
 }
 
 // Writer is whom a write of a's is kept as made by.

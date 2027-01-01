@@ -888,74 +888,6 @@ func (s *Store) ReachesIn(ctx context.Context, tx pgx.Tx, org grn.GRN, ids []str
 	return reaches(ctx, &queries{Queries: db.New(tx)}, org, ids)
 }
 
-// Naming implements document.TaskStore.
-func (s *Store) Naming(ctx context.Context, org grn.GRN, who []string) ([]document.NamedTask, error) {
-	rows, err := s.reads().OpenTasksPlaced(ctx, db.OpenTasksPlacedParams{OrgGrn: org.String(), Who: who})
-	if err != nil {
-		return nil, pgxerr.Classify(err, "list the tasks that name them", nil, nil)
-	}
-	out := make([]document.NamedTask, len(rows))
-	for i, r := range rows {
-		out[i] = document.NamedTask{Org: org, Page: uuidString(r.ID), MovedAt: r.MovedAt.Time}
-	}
-	return out, nil
-}
-
-// Authors implements document.TaskStore.
-func (s *Store) Authors(ctx context.Context, org grn.GRN, pages []string) (map[string]string, error) {
-	ids := make([]pgtype.UUID, len(pages))
-	for i, page := range pages {
-		ids[i] = mustID(page)
-	}
-	rows, err := s.reads().NodeAuthors(ctx, db.NodeAuthorsParams{OrgGrn: org.String(), Ids: ids})
-	if err != nil {
-		return nil, pgxerr.Classify(err, "read who made pages", nil, nil)
-	}
-	out := make(map[string]string, len(rows))
-	for _, r := range rows {
-		out[uuidString(r.ID)] = r.AuthorGrn
-	}
-	return out, nil
-}
-
-// GivenTo implements document.TaskStore.
-func (s *Store) GivenTo(ctx context.Context, org grn.GRN, who []string, after string, max int) ([]document.GivenTask, error) {
-	from, out := zeroID, []document.GivenTask{}
-	if after != "" {
-		from = mustID(after)
-	}
-	for q := s.reads(); len(who) > 0; {
-		rows, err := q.OpenTasksOf(ctx, db.OpenTasksOfParams{OrgGrn: org.String(), Who: who, After: from, Max: unreadTasks})
-		if err != nil {
-			return nil, pgxerr.Classify(err, "list the tasks given to them", nil, nil)
-		}
-		for _, r := range rows {
-			from = r.ID
-			id := uuidString(r.ID)
-			held, err := q.childProperties(ctx, org, id, r.KeyVersion, r.Properties, r.PropertiesSealed)
-			given := document.GivenTask{Page: id, Assignee: document.Node{Properties: held}.Assignee()}
-			switch {
-			case errorx.IsKind(err, errorx.KindDataLoss):
-				slog.ErrorContext(ctx, "whom the task of a sealed page is given to does not open",
-					slog.String("node", id), slog.String("error", err.Error()))
-				given = document.GivenTask{Page: id, Sealed: true}
-			case err != nil:
-				return nil, err
-			case !slices.Contains(who, given.Assignee):
-				continue
-			}
-			out = append(out, given)
-			if len(out) == max {
-				return out, nil
-			}
-		}
-		if len(rows) < unreadTasks {
-			break
-		}
-	}
-	return out, nil
-}
-
 // Moves implements document.TaskStore.
 func (s *Store) Moves(ctx context.Context, org grn.GRN, id, after string, max int) ([]document.Moved, error) {
 	n, err := s.node(ctx, org, id, "")
@@ -1082,8 +1014,7 @@ func keepAssignable(ctx context.Context, q *queries, org grn.GRN, cur document.N
 	return withValue(props, string(cowork.PropertyAssignee), cur.Properties), nil
 }
 
-// unreadTasks is how many pages takeInTasks reads the names of at once,
-// and GivenTo the values of.
+// unreadTasks is how many pages takeInTasks reads the names of at once.
 const unreadTasks = 100
 
 // takeInTasks takes the tasks among the pages sealed before the index of

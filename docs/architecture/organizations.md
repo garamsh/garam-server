@@ -85,18 +85,20 @@ routes are garam's `api/openapi.yaml` §seat, in
   gives them to the bot, an approval of before too. A bot that writes to
   one is asked `iam:message.send` of the organization and of each of the
   seat's teams. A seat that is deleted sends each back.
-- **A task may name an empty seat,** and its page is shared with nobody
-  for it. One that names a filled seat goes to the bot in it. A sweep
-  every ten seconds (`MoveSeatTasks`) gives the open tasks of a seat to
-  the bot that came, in the name of who confirmed it and by their right
-  to share each page, and those of a deleted seat back to who gave them.
-  It goes on where it stopped. A page that fails is looked at again for
-  about a day, and keeps back no other. A task that may not go there
-  stays, or is with nobody where the seat is gone, and its giver has one
-  message of all such tasks of theirs. A bot's owner has it in the bot's
-  place. A seat's open tasks are listed to who may read their pages
-  (`listBotSeatTasks`), which tells nothing of the others: what one may
-  read is asked by the pages' identifiers, before any page is opened.
+- **A task may name an empty seat.** One that names a filled seat goes
+  to the bot in it. A sweep every ten seconds (`MoveSeatTasks`) gives
+  the open tasks of a seat to the bot that came, and those of a deleted
+  seat back to who asked for them, or else to who is accountable. Each is
+  an assignment as a person makes one, in the name of who confirmed the
+  bot or deleted the seat, and asks no right of anybody
+  ([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
+  decision 11). It goes on where it stopped, and a task that fails is
+  looked at again for about a day and keeps back no other. One that may
+  not go to the bot stays, and who asked for it has one message of all
+  such tasks of theirs; a bot's owner has it in the bot's place. A seat's
+  open tasks are listed to who may read each (`listBotSeatTasks`), which
+  tells nothing of the others. An organization whose tasks are not moved
+  has none on its seats.
 
 Each registration has its seat, and the operations below, which write
 none, are followed by triggers on `registered_bots` that keep it in step.
