@@ -5,6 +5,13 @@ import (
 	"strings"
 )
 
+// The columns of the sealed texts of a send.
+const (
+	ColumnSend           = "email_sends.content"
+	ColumnSendAttachment = "email_send_attachments.what"
+	ColumnSendFileKey    = "email_send_attachments.file_key"
+)
+
 // WaitReason is why a send waits for the responsible person's press.
 type WaitReason string
 

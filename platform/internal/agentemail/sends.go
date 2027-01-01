@@ -1,0 +1,81 @@
+package agentemail
+
+import (
+	"context"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/garamsh/garam/lib/grn"
+)
+
+// Asked is what a request says of a send, as it was written: garam keeps
+// a digest of it, by which the same request is known again.
+type Asked struct {
+	// ID is the caller's, counted for the bot.
+	ID uuid.UUID `json:"id"`
+	// From is the ID of one of the bot's addresses.
+	From    uuid.UUID `json:"from"`
+	To      []string  `json:"to"`
+	Subject string    `json:"subject"`
+	Text    string    `json:"text"`
+	// Answers is the email it answers, or zero.
+	Answers uuid.UUID `json:"answers"`
+	// Attachments are the pages and files, by GRN.
+	Attachments []string `json:"attachments,omitempty"`
+}
+
+// SendContent is what a send says and to whom, as it was shown and as it
+// goes.
+type SendContent struct {
+	FromName string   `json:"from_name"`
+	To       []string `json:"to"`
+	// ReplyTo is the Reply-To of the email it answers, where it differs
+	// from that From.
+	ReplyTo string `json:"reply_to,omitempty"`
+	Subject string `json:"subject"`
+	// Text has the last line that says an AI wrote it.
+	Text       string   `json:"text"`
+	InReplyTo  string   `json:"in_reply_to,omitempty"`
+	References []string `json:"references,omitempty"`
+}
+
+// Send is one send as it stands.
+type Send struct {
+	// Key is garam's own: the Message-ID's left part and the service's
+	// tag. ID is the caller's.
+	Key, ID  uuid.UUID
+	Thread   uuid.UUID
+	State    SendState
+	Revision int
+	Why      []WaitReason
+	// AddressID is the row it goes from, and From its address.
+	AddressID uuid.UUID
+	From      string
+	Content   SendContent
+	// Automatic says that it answers with nobody having pressed or asked.
+	Automatic bool
+	CreatedAt time.Time
+	// Again is the ID of the send a person made of this one, or zero.
+	Again uuid.UUID
+}
+
+// Making is a send that is asked for.
+type Making struct {
+	Asked  Asked
+	Asking Asking
+	// Automatic says that no person's chat began the run.
+	Automatic bool
+}
+
+// Sends keeps what bots send.
+type Sends interface {
+	// Ask reads the facts of a send, asks DecideSend, and writes what it
+	// answers, in one transaction under the locks of the organization
+	// and of the deployment. created is false where the same request was
+	// made before; it then answers that send as it stands.
+	Ask(ctx context.Context, org, bot grn.GRN, m Making) (send Send, created bool, err error)
+	// Settle records how a handing over ended. It changes a send that is
+	// sending, and no other.
+	Settle(ctx context.Context, org grn.GRN, key uuid.UUID, state SendState, serviceID string) error
+}

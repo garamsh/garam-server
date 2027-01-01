@@ -112,6 +112,21 @@ func baseTables() []Table {
 			Match:   "(t.email_id, t.number) = (split_part($1, ' ', 1)::uuid, split_part($1, ' ', 2)::integer)",
 			Columns: []Column{{"file_key_sealed", agentemail.ColumnFileKey, AsGiven}}, Scope: &seal.Emails,
 		},
+		{
+			Name: "email_sends", From: "email_sends t", Lock: "t", Stays: true, NeverPlain: true,
+			Owner: "t.org_grn", Page: "t.key", Key: "t.key", Sub: "0", Row: "t.org_grn",
+			Columns: []Column{{"content_sealed", agentemail.ColumnSend, AsGiven}}, Scope: &seal.Emails,
+		},
+		{
+			Name: "email_send_attachments", From: "email_send_attachments t", Lock: "t", Stays: true, NeverPlain: true,
+			Owner: "t.org_grn", Page: "t.send_key::text", TextKey: true, Sub: "0",
+			Key: "t.send_key || ' ' || t.number", Row: "t.org_grn || ' ' || t.number",
+			Match: "(t.send_key, t.number) = (split_part($1, ' ', 1)::uuid, split_part($1, ' ', 2)::integer)",
+			Columns: []Column{
+				{"what_sealed", agentemail.ColumnSendAttachment, AsGiven},
+				{"file_key_sealed", agentemail.ColumnSendFileKey, AsGiven},
+			}, Scope: &seal.Emails,
+		},
 		ofMessages("org_messages", "t.sender_grn || ' ' || t.recipient_grn", Col("body", chat.ColumnMessage, AsText)),
 		ofMessages("org_chat_settings", "''", Col("name", chat.ColumnChatName, AsText)),
 		ofMail("registered_bot_mail", "bot_grn"),
