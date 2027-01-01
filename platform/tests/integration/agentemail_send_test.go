@@ -69,7 +69,7 @@ func TestAgentEmailSend_KeepsWhatGoesSealedAndMakesItsAddressesPartiesOfItsThrea
 	assert.Empty(t, got.Why)
 	assert.Equal(t, "support@acme.example", got.From)
 	assert.Equal(t, []string{"kim@elsewhere.test"}, got.Content.To)
-	assert.Contains(t, got.Content.Text, "An AI of ")
+	assert.Contains(t, got.Content.Text, "written by an AI of ")
 	assert.Equal(t, 1, w.count(`email_send_addresses WHERE counted_at IS NOT NULL`))
 	assert.Equal(t, 1, w.count(`email_thread_parties`))
 	assert.Equal(t, 1, w.count(`email_thread_ids`))
