@@ -149,34 +149,13 @@ func (k taskKey) open(ctx context.Context, column string, row uuid.UUID, version
 // under version of the space key. A comment's place is counted over
 // every organization's, so the token says it to nobody.
 func (k taskKey) pageAfter(ctx context.Context, version int32, seq int64) (string, error) {
-	page, err := k.keys.Version(ctx, k.owner, version, k.task.String())
-	if err != nil {
-		return "", err
-	}
 	// Of one width, so that its length does not tell it either.
-	held, err := page.Seal(k.place(task.ColumnCommentPage, k.task), fmt.Appendf(nil, "%019d", seq))
-	if err != nil {
-		return "", err
-	}
-	return strconv.FormatInt(int64(version), 10) + "." + base64.RawURLEncoding.EncodeToString(held), nil
+	return k.sealToken(ctx, task.ColumnCommentPage, version, fmt.Appendf(nil, "%019d", seq))
 }
 
 // placeOf reads the place a token of pageAfter names in this task.
 func (k taskKey) placeOf(ctx context.Context, token string) (int64, error) {
-	of, sealed, _ := strings.Cut(token, ".")
-	version, err := strconv.ParseInt(of, 10, 32)
-	if err != nil || version < 1 {
-		return 0, listfilter.ErrToken
-	}
-	held, err := base64.RawURLEncoding.DecodeString(sealed)
-	if err != nil {
-		return 0, listfilter.ErrToken
-	}
-	raw, err := k.openRaw(ctx, task.ColumnCommentPage, k.task, int32(version), held)
-	// A version the space has no key of is of no page.
-	if errorx.IsKind(err, errorx.KindDataLoss) {
-		return 0, listfilter.ErrToken
-	}
+	raw, err := k.openToken(ctx, task.ColumnCommentPage, token)
 	if err != nil {
 		return 0, err
 	}
@@ -185,4 +164,37 @@ func (k taskKey) placeOf(ctx context.Context, token string) (int64, error) {
 		return 0, listfilter.ErrToken
 	}
 	return seq, nil
+}
+
+// sealToken is the token of a page that ends at held, sealed as column
+// under version of the space key.
+func (k taskKey) sealToken(ctx context.Context, column string, version int32, held []byte) (string, error) {
+	page, err := k.keys.Version(ctx, k.owner, version, k.task.String())
+	if err != nil {
+		return "", err
+	}
+	sealed, err := page.Seal(k.place(column, k.task), held)
+	if err != nil {
+		return "", err
+	}
+	return strconv.FormatInt(int64(version), 10) + "." + base64.RawURLEncoding.EncodeToString(sealed), nil
+}
+
+// openToken answers what sealToken sealed.
+func (k taskKey) openToken(ctx context.Context, column, token string) ([]byte, error) {
+	of, sealed, _ := strings.Cut(token, ".")
+	version, err := strconv.ParseInt(of, 10, 32)
+	if err != nil || version < 1 {
+		return nil, listfilter.ErrToken
+	}
+	held, err := base64.RawURLEncoding.DecodeString(sealed)
+	if err != nil {
+		return nil, listfilter.ErrToken
+	}
+	raw, err := k.openRaw(ctx, column, k.task, int32(version), held)
+	// A version the space has no key of is of no page.
+	if errorx.IsKind(err, errorx.KindDataLoss) {
+		return nil, listfilter.ErrToken
+	}
+	return raw, err
 }
