@@ -165,6 +165,11 @@ DELETE FROM contact_intros WHERE entry_grn = $1;
 -- name: EraseStagedFiles :exec
 DELETE FROM store_files WHERE owner_grn = $1 AND order_id IS NULL;
 
+-- The work stays the organization's, without the bot's name and look.
+-- name: UnnameTaskErrandBots :exec
+UPDATE task_errands SET bot_name = '', bot_look = NULL
+WHERE owner_grn = $1 AND (bot_name <> '' OR bot_look IS NOT NULL);
+
 -- The log of changes stays the organization's. It loses the names of the
 -- person's own bots, and the sign-in each line of theirs was made with.
 -- name: UnnameChangedBots :exec

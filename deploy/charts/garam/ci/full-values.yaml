@@ -91,6 +91,11 @@ api:
       - 0000000000-ios.apps.googleusercontent.com
   # Identifiers of the right shape and no real team's: the render needs
   # none of Apple's values to be real, and no key is committed.
+  emailDomains:
+    region: us-east-1
+    credentials:
+      secretName: garam-email-domains
+    maxPending: 50
   coworkFiles:
     endpoint: https://store.garam.example
     region: us-east-1

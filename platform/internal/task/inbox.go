@@ -103,7 +103,7 @@ func (s State) Waits(who string, m Moved) bool {
 	}
 	switch m.Kind {
 	case MovedAssign, MovedAnswer, MoveKind(rules.MoveReturn):
-		return s.Head.Calls(who, s.Asks(who))
+		return s.Head.ErrandCalls(s.ErrandState(), who, s.Asks(who))
 	default:
 		return false
 	}
@@ -181,9 +181,10 @@ type InboxListing struct {
 type InboxPage struct {
 	// Groups are by the newest row first. With Task there is at most one.
 	Groups []InboxGroup
-	// Waiting are the tasks with a row that waits for the reader, neither
-	// put away nor put off, and Unread how many such rows are not read.
-	Waiting []string
+	// Waiting is how many lines of tasks wait in the reader's turn (garam
+	// ADR-0499), and Unread how many rows neither put away nor put off
+	// are not read.
+	Waiting int
 	Unread  int
 	// Members are those the rows name as having done something who are
 	// members or active bots of the organization.

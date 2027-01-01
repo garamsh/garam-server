@@ -367,6 +367,7 @@ fn question(action: &str, resource_type: &str, resource: &str) -> EvaluateReques
         probe: false,
         without_permits: false,
         actor: None,
+        asked_before: String::new(),
     }
 }
 

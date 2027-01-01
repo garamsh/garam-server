@@ -31,6 +31,7 @@ import {
   type PermissionAnswer,
 } from "./permission-answer";
 import { creatableKinds, WRITE_ACTION } from "./policy-actions";
+import { DIVIDED_ACTIONS, actionsNamed } from "@/lib/policy-text";
 import { readPolicyNames } from "./policy-names";
 import {
   getIamPolicy,
@@ -236,7 +237,16 @@ export async function readRule(
                 },
         };
       }),
-      names,
+      // A divided name the rule already writes stays one it can show.
+      names: {
+        ...names,
+        actions: [
+          ...names.actions,
+          ...DIVIDED_ACTIONS.filter((action) =>
+            texts.some((text) => actionsNamed(text).includes(action)),
+          ),
+        ],
+      },
       mayWrite:
         policy.managedBy === undefined &&
         may.get(WRITE_ACTION[policy.kind].write) !== "denied",

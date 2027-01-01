@@ -97,9 +97,18 @@ func newEmailWorld(t *testing.T) *emailWorld {
 	return w
 }
 
+// by is the person who connects for an organization.
+func by(org grn.GRN) grn.GRN { return grn.New("", "iam:user", org.Identifier+"-admin") }
+
+// over answers a service over another mail service, by the same clock.
+func (w *emailWorld) over(domains agentemail.Domains) *agentemail.Service {
+	return agentemail.NewService(w.store, domains, w.dns,
+		agentemail.Config{Own: "garam.test", MaxPending: 100}, func() time.Time { return w.now })
+}
+
 func (w *emailWorld) connect(org grn.GRN, name string) agentemail.Domain {
 	w.t.Helper()
-	d, err := w.service.Connect(w.t.Context(), org, name, true)
+	d, err := w.service.Connect(w.t.Context(), org, by(org), name, true)
 	require.NoError(w.t, err)
 	return d
 }
@@ -135,11 +144,11 @@ func TestAgentEmail_ConnectsByItsOwnLookAndTheServicesSight(t *testing.T) {
 func TestAgentEmail_RefusesANameWhoseEmailGoesElsewhere(t *testing.T) {
 	w := newEmailWorld(t)
 	w.dns.mx["acme.example"] = "mx.other.test"
-	_, err := w.service.Connect(t.Context(), w.a, "acme.example", true)
+	_, err := w.service.Connect(t.Context(), w.a, by(w.a), "acme.example", true)
 	require.ErrorIs(t, err, agentemail.ErrInUse)
 	assert.False(t, w.domains.Has("acme.example"), "taken off the service again")
 
-	d, err := w.service.Connect(t.Context(), w.a, "acme.example", false)
+	d, err := w.service.Connect(t.Context(), w.a, by(w.a), "acme.example", false)
 	require.NoError(t, err, "for sending alone it is taken")
 	assert.Empty(t, d.Records.Receiving)
 }
@@ -149,12 +158,12 @@ func TestAgentEmail_LimitsAnOrganizationsPendingRows(t *testing.T) {
 	for _, name := range []string{"one.example", "two.example", "three.example"} {
 		w.connect(w.a, name)
 	}
-	_, err := w.service.Connect(t.Context(), w.a, "four.example", true)
+	_, err := w.service.Connect(t.Context(), w.a, by(w.a), "four.example", true)
 	require.ErrorIs(t, err, agentemail.ErrLimit)
 	assert.False(t, w.domains.Has("four.example"))
 	w.connect(w.b, "four.example")
 	w.connect(w.b, "five.example")
-	_, err = w.service.Connect(t.Context(), w.b, "six.example", true)
+	_, err = w.service.Connect(t.Context(), w.b, by(w.b), "six.example", true)
 	require.ErrorIs(t, err, agentemail.ErrLimit, "the deployment's room for pending ones")
 }
 
@@ -239,35 +248,23 @@ func TestAgentEmail_TakesANameOffTheServiceWhenNobodyHasIt(t *testing.T) {
 
 func TestAgentEmail_LeavesAtTheServiceANameItDidNotPutThere(t *testing.T) {
 	w := newEmailWorld(t)
-	_, err := w.domains.Add(t.Context(), "agents.example")
-	require.NoError(t, err)
+	w.domains.Put("agents.example")
 	d := w.connect(w.a, "agents.example")
 	require.NoError(t, w.service.Disconnect(t.Context(), w.a, d.ID))
 	assert.True(t, w.domains.Has("agents.example"))
 }
 
-// cancelling is a mail service whose caller goes away as it answers, so
-// that the row of the name it was told of cannot be written.
-type cancelling struct {
-	*memory.Domains
-	cancel context.CancelFunc
-}
-
-func (c cancelling) Records(ctx context.Context, name string) (agentemail.Records, error) {
-	defer c.cancel()
-	return c.Domains.Records(ctx, name)
-}
-
 func TestAgentEmail_TakesOffTheServiceANameWhoseRowWasNotWritten(t *testing.T) {
 	w := newEmailWorld(t)
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	service := agentemail.NewService(w.store, cancelling{w.domains, cancel}, w.dns,
-		agentemail.Config{MaxPending: 10}, func() time.Time { return w.now })
+	execSQL(t, w.pool, `CREATE FUNCTION refuse_a_domain() RETURNS trigger LANGUAGE plpgsql
+		AS $$ BEGIN RAISE EXCEPTION 'no row'; END $$;
+		CREATE TRIGGER refuse_a_domain BEFORE INSERT ON email_domains
+		FOR EACH ROW EXECUTE FUNCTION refuse_a_domain()`)
+	t.Cleanup(func() { execSQL(t, w.pool, `DROP FUNCTION refuse_a_domain() CASCADE`) })
 
-	_, err := service.Connect(ctx, w.a, "agents.example", false)
+	_, err := w.service.Connect(t.Context(), w.a, by(w.a), "agents.example", false)
 
-	require.ErrorIs(t, err, context.Canceled)
+	require.ErrorContains(t, err, "no row")
 	assert.False(t, w.domains.Has("agents.example"))
 }
 
@@ -275,7 +272,7 @@ func TestAgentEmail_DiscardsNoNameARowHolds(t *testing.T) {
 	w := newEmailWorld(t)
 	d := w.connect(w.a, "agents.example")
 
-	err := w.store.Discard(t.Context(), d.Name, func(context.Context) error {
+	err := w.store.Release(t.Context(), d.Name, w.now, func(context.Context) error {
 		t.Error("the name was taken off")
 		return nil
 	})

@@ -27,7 +27,7 @@ pub enum Step {
 pub const fn action_for(kind: BodyKind, step: Step) -> &'static str {
     match (kind, step) {
         (BodyKind::RoleLink, Step::Remove | Step::Deactivate) => "iam:policy.detach",
-        (BodyKind::RoleLink, _) => "iam:policy.attach",
+        (BodyKind::RoleLink, _) => "iam:policy.link",
         (BodyKind::Guardrail, Step::Create) => "iam:policy.create",
         (BodyKind::Guardrail | BodyKind::Permit, Step::Remove) => "iam:policy.delete",
         (BodyKind::Guardrail, _) => "iam:policy.update",

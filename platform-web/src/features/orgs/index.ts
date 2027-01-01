@@ -63,6 +63,7 @@ export {
   type Connection,
   type ConnectionProvider,
 } from "./api/connections";
+export { getMySlackLink, type SlackLink } from "./api/slack-link";
 export {
   readBotPlugins,
   type BotPlugin,
@@ -209,6 +210,15 @@ export {
   lookupChatCards,
   type ChatCard,
 } from "./api/chat-cards";
+export {
+  lookupFinishedTasks,
+  lookupWorkBots,
+  lookupWorkWaiting,
+  type WorkAnswer,
+  type WorkBot,
+  type WorkTask,
+  type WorkTaskPage,
+} from "./api/bot-work";
 export {
   lookupChatBots,
   lookupChatMessages,

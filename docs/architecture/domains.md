@@ -508,6 +508,11 @@ a query that names a table of the other side, and for a package of the
 base that imports the Cowork.
 The places that did so before the line was drawn stand with their
 reasons in `table_exceptions_test.go`, a list that only gets shorter.
+What a task's errand read and was let have is Cowork's, under the task's
+ID, and no foreign key names its parent: triggers of Cowork's, on its
+tables and on `tasks` and `task_errand_questions`, delete and refuse what
+a key would
+([ADR-0492](./adr/0492-the-errands-read-and-let-rows-lose-their-two-foreign-keys-with-the-tasks-errands-and-triggers-hold-what-the-keys-held.md)).
 
 `platform/internal/health` holds what liveness and readiness mean and
 the two probes every serve command mounts (ADR-0021). No domain imports

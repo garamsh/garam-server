@@ -197,7 +197,7 @@ func (s *Store) finish(ctx context.Context, subject orgservice.Subject, date tim
 		}
 		if err := each(ctx, g, q.EndConnectionFlowsOf, q.EndHeldSignInsOf, q.EndChatSignOutsOf, q.EndPresenceOf, q.EraseSeatMail, q.EraseSkillAcceptances, q.EraseChatMarksOf, q.EraseInboxRows,
 			q.EraseChatSettingsOf, q.EraseKeptSecrets, q.EraseBotRunners, q.ErasePresenceStates, q.ErasePresence, q.EraseIntro,
-			q.EraseStagedFiles,
+			q.EraseStagedFiles, q.UnnameTaskErrandBots,
 			q.UnnameChangedBots, q.EraseChangeSessions, q.EraseAccountEvents, q.EraseUser); err != nil {
 			return err
 		}

@@ -239,7 +239,7 @@ func (s *Server) givable(ctx context.Context, orgGRN, giver grn.GRN, rights []se
 				return nil, err
 			}
 			if len(grants) > 0 {
-				ask(i, org.ActionPolicyAttach, orgGRN)
+				ask(i, org.ActionGroupGrant, orgGRN)
 			}
 		case seat.RightProject:
 			project, err := grn.Parse(right.Resource)
@@ -248,12 +248,12 @@ func (s *Server) givable(ctx context.Context, orgGRN, giver grn.GRN, rights []se
 			}
 			ask(i, org.ActionProjectMemberAdd, project)
 		case seat.RightRole:
-			ask(i, org.ActionPolicyAttach, orgGRN)
+			ask(i, org.ActionPolicyLink, orgGRN)
 			ask(i, roleHeldBy[org.Role(right.Role)], orgGRN)
 		case seat.RightPage:
 			ask(i, org.ActionDocumentManage, docOf(orgGRN, right.Resource))
 		case seat.RightAppConnection:
-			ask(i, org.ActionOrgUpdate, orgGRN)
+			ask(i, org.ActionConnectionManage, orgGRN)
 		case seat.RightPolicy:
 			out[i] = false
 		}
