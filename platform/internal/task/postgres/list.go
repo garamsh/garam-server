@@ -35,10 +35,7 @@ func (o ofOrg) on(id uuid.UUID) onTask {
 // reading runs fn for viewer. Nothing is read, and fn not run, where
 // they are no longer a member or an active bot of the organization.
 func (s *Store) reading(ctx context.Context, org grn.GRN, viewer, what string, fn func(ofOrg) error) error {
-	return s.keys.WithPages(ctx, what, func(tx pgx.Tx, keys seal.PageKeys) error {
-		if _, err := tx.Exec(ctx, "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"); err != nil {
-			return pgxerr.Classify(err, what, nil, nil)
-		}
+	return s.keys.SnapshotPages(ctx, what, func(tx pgx.Tx, keys seal.PageKeys) error {
 		o := ofOrg{q: db.New(tx), keys: keys, org: org}
 		switch err := o.on(uuid.Nil).active(ctx, viewer); {
 		case errors.Is(err, task.ErrNotFound):

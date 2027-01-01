@@ -161,6 +161,9 @@ that every record of it names the bot's GRN and never a person's:
     reading alone.
   - **Counted on the first page:** the lines nobody of the organization
     caused, which the list leaves out unless asked.
+- **The console's Access log screen shows that list** and nothing it
+  joins itself. An event is said in words from the operation or the
+  action a line states, one it does not know by the line's kind.
 - **A rule the platform writes is part of its change.** Where the
   platform writes or removes a rule for a change it records itself, the
   write carries that change's number, and the log shows the change
@@ -221,7 +224,8 @@ decides it. The platform's database holds none of it, and
   go after 90 days or with the organization. A platform leaves out a
   record of a kind it does not know. Each action `TestPermissions`
   answers is one such record, both decisions today's where it was asked
-  with no draft (ADR-0456).
+  with no draft (ADR-0456). The console's Access log does not show a
+  trial (ADR-0473 decision 11): it is read through the API alone.
 - **Recording a denial does not decide it.** The answer stands when
   the record cannot be written, and the failure is logged and counted.
 - **A caller denying in a loop is bounded.** Identical denials in an
@@ -237,13 +241,9 @@ decides it. The platform's database holds none of it, and
   `listAuditRecords` names the signed-in user as the reader, so the
   service decides the read, current, and its refusal is the answer.
   Records come newest first by their id and paged by the service's
-  token. The console's Audit section shows a record as the service
-  makes it: who asked, the action and the resource, the outcome, the
-  policies by id, a write's version step, a collapsed denial's count
-  and the time. A trial reads
-  as one, with who tried and both decisions. `garam audit-records list` prints a table of the
-  record's own columns; the policies and the next page's token are in
-  `-o json`.
+  token. The console reads it on a rule's page, kept to that rule.
+  `garam audit-records list` prints a table of the record's own
+  columns; the policies and the next page's token are in `-o json`.
 - **`ListAccess` reads the records as the access log asks for them**
   (ADR-0473 decisions 9, 13 and 15); no route calls it yet. It asks
   `iam:audit.read` of the reader and of the bot reading for them, and

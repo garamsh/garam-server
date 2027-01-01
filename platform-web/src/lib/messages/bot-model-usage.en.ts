@@ -18,6 +18,4 @@ export const botModelUsageEn = {
   "botModelUsage.limitsReached.one": "reached a limit {count} time, the last",
   "botModelUsage.limitsReached.other":
     "reached a limit {count} times, the last",
-  "botModelUsage.limitName.requests": "requests per minute",
-  "botModelUsage.limitName.tokens": "tokens per day",
 } as const;

@@ -292,6 +292,8 @@ func TestPolicyFeedStart_MarksEveryLiveEntityAsTheTriggersWould(t *testing.T) {
 	marks := outboxMarks(t, p)
 	assert.Equal(t, outboxEntities, markKeys(marks))
 	assert.Equal(t, int64(len(outboxEntities)), marked)
+	numbered := orgMarkKeys(t, p)
+	assert.NotEmpty(t, numbered)
 
 	// The same state built with the feed on is the set the triggers
 	// mark, so the backfill and the triggers cannot drift apart.
@@ -300,8 +302,10 @@ func TestPolicyFeedStart_MarksEveryLiveEntityAsTheTriggersWould(t *testing.T) {
 	execSQL(t, p, `DELETE FROM bot_identifiers`)
 	execSQL(t, p, `DELETE FROM operator_identifiers`)
 	execSQL(t, p, `DELETE FROM policy_outbox`)
+	execSQL(t, p, `DELETE FROM org_marks`)
 	seedOutboxOrg(t, p)
 	assert.Equal(t, markKeys(marks), markKeys(outboxMarks(t, p)))
+	assert.Equal(t, numbered, orgMarkKeys(t, p))
 }
 
 func TestPolicyFeedStart_WaitsOutAWriterThatReadTheFeedAsOff(t *testing.T) {

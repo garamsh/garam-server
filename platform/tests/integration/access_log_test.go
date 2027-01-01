@@ -650,3 +650,16 @@ func TestAccessLog_AHeldNameOfABareItemIsSearched(t *testing.T) {
 		})
 	}
 }
+
+// The line of a service turned off names which one.
+func TestAccessLog_AServiceTurnedOffIsNamed(t *testing.T) {
+	w := newAccessLogWorld(t)
+	execSQL(t, w.p, `INSERT INTO org_changes (org_grn, operation, kind, item, actor_kind, actor_grn)
+		VALUES ($1, 'setOrgService', 'organization', 'cowork', 'person', $2)`, w.org.String(), w.ada.String())
+	status, page := w.get(t, w.ada, url.Values{})
+	require.Equal(t, http.StatusOK, status)
+	require.Len(t, page.Lines, 1)
+	require.NotNil(t, page.Lines[0].Item)
+	require.NotNil(t, page.Lines[0].Item.Name)
+	assert.Equal(t, "cowork", *page.Lines[0].Item.Name)
+}

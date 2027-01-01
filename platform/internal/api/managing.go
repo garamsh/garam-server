@@ -20,7 +20,8 @@ import (
 // minutes, and its first and its last write are held by themselves
 // (heldTo).
 var managing = map[string]bool{
-	"PATCH /v1/orgs/{org}": false,
+	"PATCH /v1/orgs/{org}":        false,
+	"PUT /v1/orgs/{org}/services": false,
 
 	"PATCH /v1/orgs/{org}/members/{member}":             false,
 	"DELETE /v1/orgs/{org}/members/{member}":            true,

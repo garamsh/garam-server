@@ -101,6 +101,7 @@ func (s *Store) ReadNotices(ctx context.Context, who grn.GRN, read document.Noti
 	return s.plain(ctx, "mark notices read", func(q *queries) error {
 		return pgxerr.Classify(q.ReadNotices(ctx, db.ReadNoticesParams{
 			Who: who.String(), Ids: append([]string{}, read.IDs...), UpTo: read.UpTo,
+			ExceptOrgs: append([]string{}, read.Except...),
 		}), "mark notices read", nil, nil)
 	})
 }

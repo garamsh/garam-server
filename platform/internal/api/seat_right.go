@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
@@ -407,6 +409,11 @@ func (s *Server) tellRole(ctx context.Context, role seat.Role) error {
 	})
 	if err == nil || errorx.IsKind(err, errorx.KindAlreadyExists) {
 		err = s.policyRelay.Activate(ctx, write)
+	}
+	if errors.Is(err, orgfence.ErrBusy) {
+		// Who confirmed it is being changed, and whether they may still give
+		// it is asked later.
+		return err
 	}
 	given := err == nil
 	switch errorx.KindOf(err) {
