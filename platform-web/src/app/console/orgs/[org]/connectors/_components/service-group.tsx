@@ -32,6 +32,13 @@ function resultOf(value: string | undefined): Result | undefined {
   return RESULTS.find((result) => result === value);
 }
 
+// Why garam did not take what Slack installed (ADR-0478 decision 1).
+const REASONS = [
+  "slack_workspace_taken",
+  "slack_other_workspace",
+  "slack_enterprise",
+] as const;
+
 /**
  * The services group: the outside services the organization's bots use.
  * One list holds the accounts it connected (ADR-0342), the services it
@@ -47,16 +54,20 @@ function resultOf(value: string | undefined): Result | undefined {
  * (`iam:installation.create`) is left out the same way.
  *
  * garam's callback sends the browser back with the connection's name
- * and how the connect ended, which the group says above the list.
+ * and how the connect ended, and for some why, which the group says
+ * above the list.
  */
 export async function ServiceGroup({
   org,
   connection,
   result,
+  reason,
 }: {
   org: string;
   connection: string | undefined;
   result: string | undefined;
+  /** Why a connect failed, where garam's callback says it. */
+  reason?: string;
 }) {
   const [
     connections,
@@ -84,6 +95,7 @@ export async function ServiceGroup({
   ]);
   const t = translator(locale);
   const ended = resultOf(result);
+  const why = REASONS.find((known) => known === reason);
 
   // Absent where garam did not answer them.
   const installed =
@@ -132,7 +144,11 @@ export async function ServiceGroup({
           }
           title={t(`connections.result.${ended}`, { name: connection })}
         >
-          {t(`connections.result.${ended}Hint`)}
+          {t(
+            ended === "failed" && why
+              ? `connections.result.${why}`
+              : `connections.result.${ended}Hint`,
+          )}
         </Banner>
       )}
       {rows > 0 ? (
