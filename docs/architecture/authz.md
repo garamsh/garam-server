@@ -1207,8 +1207,18 @@ of an active guardrail, the service evaluates the `forbid` in part, with
 the writer, the bot, its owner and who asked each as the principal and
 the action, the resource and the context left open. Where it may match
 one of them, the write takes `iam:org.delete` by role of all of them.
-One that is on everybody takes no more than the write itself. A change of
-who belongs to a team or a project is not judged this way yet.
+One that is on everybody takes no more than the write itself. A
+condition that can no longer hold leaves a person alone even where
+another side of it is not known.
+
+**Who belongs to a team or a project is changed under the same rule.**
+Before it adds or removes a member, or deletes a team or a project, the
+platform reads what the parties would be once the rows were written, in
+a transaction it rolls back, and asks the service
+(`CheckMembershipChange`). Where a `forbid` may match one of them now and
+is certain not to after, the change takes `iam:org.delete` by role. A
+team's move is not asked about: no entity says where a team stands
+(ADR-0394 decision 17).
 
 **A policy the platform wrote says what it wrote it for.** A read of a
 policy answers `managedBy`: `documents` for a page's share, `members`

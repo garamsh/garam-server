@@ -27,6 +27,7 @@ import (
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
+	feedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	relaygrpc "github.com/garamsh/garam-server/platform/internal/policyrelay/grpc"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -56,6 +57,7 @@ type relayStack struct {
 	// rival owns the organization rival, and is no member of acme.
 	rival    *http.Cookie
 	ownerGRN grn.GRN
+	adminGRN grn.GRN
 	origin   string
 }
 
@@ -82,14 +84,15 @@ func newRelayStack(t *testing.T, relay func(*realPolicy) policyrelay.Service) *r
 	}
 	s := &relayStack{rp: rp, acme: acme}
 	s.owner, s.ownerGRN = session("ada", acme, org.RoleOwner)
-	s.admin, _ = session("bea", acme, org.RoleAdmin)
+	s.admin, s.adminGRN = session("bea", acme, org.RoleAdmin)
 	s.other, _ = session("bob", acme, org.RoleMember)
 	s.rival, _ = session("cy", rival, org.RoleOwner)
 	rp.deliver(t)
 
 	srv := api.NewServer(users, orgs, nil, nil, nil, authnpg.NewSessionStore(p),
-		nil, nil, nil, nil, nil, nil, api.Config{SessionTTL: time.Hour}).
-		WithPolicyRelay(relay(rp))
+		nil, nil, nil, nil, rp.asked, nil, api.Config{SessionTTL: time.Hour}).
+		WithPolicyRelay(relay(rp)).
+		WithMemberships(feedpg.NewStore(p))
 	browser := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError}))
 	t.Cleanup(browser.Close)
 	s.origin = browser.URL + "/v1/orgs/acme"

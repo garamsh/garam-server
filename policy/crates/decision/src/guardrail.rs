@@ -30,8 +30,64 @@ pub fn may_be_on(
         .build();
     let response =
         Authorizer::new().is_authorized_partial(&request, &policies, &entities.clone().partial());
-    Ok(response.definitely_satisfied().next().is_some()
-        || response.nontrivial_residuals().next().is_some())
+    if response.definitely_satisfied().next().is_some() {
+        return Ok(true);
+    }
+    for residual in response.nontrivial_residuals() {
+        let tree = residual
+            .to_json()
+            .map_err(|error| Error::Evaluation(error.into()))?;
+        if !never_holds(&tree["conditions"]) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Whether some condition of a residual is certain not to hold. Cedar
+/// leaves `unknown && false` as it is, since the unknown side may fail,
+/// and a guardrail that fails does not match either.
+fn never_holds(conditions: &Value) -> bool {
+    conditions
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|condition| {
+            let unless = condition["kind"] == "unless";
+            certain(&condition["body"]) == Some(unless)
+        })
+}
+
+/// What the expression tree comes to wherever it comes to anything,
+/// where that is one value whatever is not known.
+fn certain(tree: &Value) -> Option<bool> {
+    let fields = tree.as_object()?;
+    if let Some(value) = fields.get("Value") {
+        return value.as_bool();
+    }
+    if let Some(of) = fields.get("!") {
+        return certain(&of["arg"]).map(|value| !value);
+    }
+    if let Some(of) = fields.get("if-then-else") {
+        let (then, other) = (certain(&of["then"]), certain(&of["else"]));
+        return match certain(&of["if"]) {
+            Some(true) => then,
+            Some(false) => other,
+            None => then.filter(|_| then == other),
+        };
+    }
+    // `&&` is settled by a false side and `||` by a true one.
+    let (of, settles) = match (fields.get("&&"), fields.get("||")) {
+        (Some(of), _) => (of, false),
+        (_, Some(of)) => (of, true),
+        _ => return None,
+    };
+    match (certain(&of["left"]), certain(&of["right"])) {
+        (Some(left), _) if left == settles => Some(settles),
+        (_, Some(right)) if right == settles => Some(settles),
+        (Some(_), Some(_)) => Some(!settles),
+        _ => None,
+    }
 }
 
 /// Whether `guardrail` is on everybody: its principal is open, or is all
@@ -111,6 +167,33 @@ mod tests {
             "principal",
             r#"unless { principal in Iam::Team::"crew" }"#
         ));
+        // The same where the head says which action, which is not known.
+        let read = r#"principal is Iam::User, action == Iam::Action::"org.read""#;
+        let on_reading = |body: &str| {
+            let source = format!("forbid ({read}, resource) {body};");
+            let policy = Policy::parse(Some(PolicyId::new("guardrail")), source).unwrap();
+            may_be_on(&policy, &ada, &entities).unwrap()
+        };
+        assert!(on_reading(""));
+        assert!(on_reading(r#"unless { principal in Iam::Team::"others" }"#));
+        for left_out in [
+            r#"unless { principal in Iam::Team::"crew" }"#,
+            r#"when { !(principal in Iam::Team::"crew") }"#,
+            r#"when { context.late && principal in Iam::Team::"others" }"#,
+            r#"unless { context.late || principal in Iam::Team::"crew" }"#,
+            r#"when { if context.late then false else principal in Iam::Team::"others" }"#,
+            r#"when { if principal in Iam::Team::"crew" then false else context.late }"#,
+        ] {
+            assert!(!on_reading(left_out), "{left_out}");
+        }
+        for may in [
+            r#"when { context.late && principal in Iam::Team::"crew" }"#,
+            r#"when { context.late || principal in Iam::Team::"others" }"#,
+            r#"unless { context.late && principal in Iam::Team::"crew" }"#,
+            r#"when { if context.late then true else principal in Iam::Team::"others" }"#,
+        ] {
+            assert!(on_reading(may), "{may}");
+        }
     }
 
     #[test]

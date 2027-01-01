@@ -1,10 +1,195 @@
 //! Loosening a guardrail whoever loosens it may be under (ADR-0473
 //! decision 5).
 
+use server::proto::entity_change::Operation;
+use server::proto::{EntityChange as Proposed, EntityUpsert};
 use sqlx::PgPool;
 use tonic::Code;
 
 use super::*;
+
+const FROZEN: Named = ("Iam::Team", "grn:acme/iam/team/frozen");
+const EXEMPT: Named = ("Iam::Team", "grn:acme/iam/team/exempt");
+const FORBIDS_FROZEN: &str = r#"forbid (
+    principal in Iam::Team::"grn:acme/iam/team/frozen",
+    action == Iam::Action::"org.read",
+    resource
+);"#;
+const FORBIDS_ALL_BUT_EXEMPT: &str = r#"forbid (
+    principal is Iam::User,
+    action == Iam::Action::"org.read",
+    resource
+) unless { principal in Iam::Team::"grn:acme/iam/team/exempt" };"#;
+
+/// What a member would be once the change was made.
+fn member(who: Named, teams: &[Named]) -> Proposed {
+    Proposed {
+        entity: entity(who),
+        sequence: 0,
+        operation: Some(Operation::Upsert(EntityUpsert {
+            parents: [MEMBERS]
+                .iter()
+                .chain(teams)
+                .copied()
+                .filter_map(entity)
+                .collect(),
+            ..EntityUpsert::default()
+        })),
+    }
+}
+
+/// Puts the named members in their teams.
+async fn join(pool: &PgPool, joined: &[(Named, Named)]) {
+    let engine = Engine::load().unwrap();
+    let mut changes = vec![
+        upsert(&engine, FROZEN, Some(ORG), None, &[ORG]),
+        upsert(&engine, EXEMPT, Some(ORG), None, &[ORG]),
+    ];
+    for (who, team) in joined {
+        changes.push(
+            EntityChange::upsert(
+                &engine,
+                uid(*who),
+                2,
+                Upsert {
+                    parents: vec![uid(MEMBERS), uid(*team)],
+                    ..Upsert::default()
+                },
+            )
+            .unwrap(),
+        );
+    }
+    EntityStore::new(pool.clone(), engine)
+        .apply(&changes)
+        .await
+        .unwrap();
+}
+
+impl Platform {
+    async fn membership(
+        &mut self,
+        writer: Named,
+        changes: Vec<Proposed>,
+    ) -> Result<(), tonic::Status> {
+        let request = self.request(pb::CheckMembershipChangeRequest {
+            actor: self.bot(),
+            askers: self.askers(),
+            writer: subject(writer),
+            org: ACME.into(),
+            needs_carried: self.needs,
+            changes,
+        });
+        self.grpc.check_membership_change(request).await.map(|_| ())
+    }
+}
+
+async fn standing(service: &mut Platform, slug: &str, source: &str) {
+    service
+        .create(Some(OWEN), slug, guardrail(source))
+        .await
+        .unwrap();
+    service.activate(Some(OWEN), slug).await.unwrap();
+}
+
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn leaving_a_team_a_guardrail_is_on_takes_an_owner(pool: PgPool) {
+    seed(&pool).await;
+    join(&pool, &[(ADA, FROZEN), (KIM, FROZEN), (OWEN, FROZEN)]).await;
+    let mut service = platform(pool).await;
+    standing(&mut service, "on-frozen", FORBIDS_FROZEN).await;
+
+    let out = vec![member(ADA, &[])];
+    refused(
+        service.membership(ADA, out.clone()).await,
+        Code::PermissionDenied,
+    );
+    // Asking stored nothing: ada is still under it.
+    refused(
+        service.deactivate(Some(ADA), "on-frozen").await,
+        Code::PermissionDenied,
+    );
+    // A change that keeps ada under it asks nothing.
+    service
+        .membership(ADA, vec![member(ADA, &[FROZEN, EXEMPT])])
+        .await
+        .unwrap();
+    // Somebody else's leaving frees no party of the writer's.
+    service
+        .membership(ADA, vec![member(KIM, &[])])
+        .await
+        .unwrap();
+    // The owner takes itself out.
+    service
+        .membership(OWEN, vec![member(OWEN, &[])])
+        .await
+        .unwrap();
+}
+
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn entering_a_team_a_guardrail_leaves_out_takes_an_owner(pool: PgPool) {
+    seed(&pool).await;
+    join(&pool, &[]).await;
+    let mut service = platform(pool).await;
+    standing(&mut service, "all-but-exempt", FORBIDS_ALL_BUT_EXEMPT).await;
+
+    refused(
+        service.membership(ADA, vec![member(ADA, &[EXEMPT])]).await,
+        Code::PermissionDenied,
+    );
+    service
+        .membership(ADA, vec![member(ADA, &[FROZEN])])
+        .await
+        .unwrap();
+    service
+        .membership(OWEN, vec![member(OWEN, &[EXEMPT])])
+        .await
+        .unwrap();
+}
+
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn a_change_that_frees_the_writers_bot_takes_an_owner(pool: PgPool) {
+    seed(&pool).await;
+    join(&pool, &[]).await;
+    let engine = Engine::load().unwrap();
+    // A bot ada registered, in the team the guardrail is on.
+    let bot = EntityChange::upsert(
+        &engine,
+        uid(ADA_BOT),
+        1,
+        Upsert {
+            org: Some(uid(ORG)),
+            parents: [MEMBERS, ORG, FROZEN].map(uid).to_vec(),
+            owner: Some(uid(ADA)),
+            ..Upsert::default()
+        },
+    )
+    .unwrap();
+    EntityStore::new(pool.clone(), engine.clone())
+        .apply(&[bot])
+        .await
+        .unwrap();
+    let mut service = platform(pool).await;
+    standing(&mut service, "on-frozen", FORBIDS_FROZEN).await;
+    service.behind = Some((ADA_BOT, Vec::new()));
+
+    let freed = Proposed {
+        entity: entity(ADA_BOT),
+        sequence: 0,
+        operation: Some(Operation::Upsert(EntityUpsert {
+            org: entity(ORG),
+            parents: [MEMBERS, ORG].into_iter().filter_map(entity).collect(),
+            owner: entity(ADA),
+            ..EntityUpsert::default()
+        })),
+    };
+    refused(
+        service.membership(ADA, vec![freed]).await,
+        Code::PermissionDenied,
+    );
+}
 
 const FORBIDS_ADA: &str = r#"forbid (
     principal == Iam::User::"grn:acme/iam/user/ada",

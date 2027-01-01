@@ -17,6 +17,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -260,6 +261,11 @@ type Purge struct {
 // a writer who may not, invalid argument for a body it rejects,
 // unavailable when it cannot be reached.
 type Service interface {
+	// CheckMembership refuses, with permission denied, a change of who is
+	// in what that would take the writer out from under a guardrail where
+	// they do not hold what lifting it asks (ADR-0473 decision 5). moved
+	// is what each entity the change moves would be. It stores nothing.
+	CheckMembership(ctx context.Context, w Write, moved []policyfeed.Entry) error
 	// PersonWrote refuses the identifier of a policy the platform wrote,
 	// which a person's change does not take.
 	PersonWrote(id string) error
