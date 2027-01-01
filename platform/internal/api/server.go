@@ -270,8 +270,9 @@ type Server struct {
 	apps *appStores
 	// connections keeps an organization's app connections (ADR 0342);
 	// nil answers their routes unavailable.
-	connections    *connection.Service
-	connectionAsks *connection.Asks
+	connections     *connection.Service
+	connectionAsks  *connection.Asks
+	connectionCalls *connection.Calls
 	// liveCalls sends a workspace call on a bot's live channel (ADR
 	// 0347); nil answers the workspace routes 503 bot_not_connected.
 	liveCalls preview.Sender

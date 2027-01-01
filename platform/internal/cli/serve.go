@@ -435,6 +435,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithPlugins(plugins).
 		WithConnections(connections).
 		WithConnectionAsks(asks).
+		WithConnectionCalls(appconn.NewCalls(asks, botrunpg.New(pool))).
 		// No adapter of a mail service yet, so no domain connects.
 		WithAgentEmail(agentemail.NewRecipients(agentemailpg.NewMailboxes(pool, documents)), nil).
 		WithAccounts(accountpg.New(pool)).

@@ -40,6 +40,17 @@ func (r *testRules) Allowed(_ context.Context, _, _ grn.GRN, targets []string) (
 	return !slices.ContainsFunc(targets, func(t string) bool { return slices.Contains(r.blocked, t) }), nil
 }
 
+func (r *testRules) Each(_ context.Context, _, _ grn.GRN, targets []string) ([]bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.asked = append(r.asked, targets)
+	out := make([]bool, len(targets))
+	for i, t := range targets {
+		out[i] = !slices.Contains(r.blocked, t)
+	}
+	return out, nil
+}
+
 // testMarker keeps the runs it marked, and marks none while broken.
 type testMarker struct {
 	broken bool

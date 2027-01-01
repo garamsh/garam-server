@@ -206,7 +206,7 @@ type Store interface {
 	// name is held with another provider, ErrTooManyConnections, and
 	// user.ErrAccountClosing where who connects it asked for their account
 	// to be deleted.
-	Connect(ctx context.Context, r Record, s Sealed) (bool, error)
+	Connect(ctx context.Context, r Record, s Sealed, told ...Told) (bool, error)
 	// List answers the organization's connections by name.
 	List(ctx context.Context, org grn.GRN) ([]Record, error)
 	// Get answers one connection and what it keeps sealed, or

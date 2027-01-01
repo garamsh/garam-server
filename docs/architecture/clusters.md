@@ -349,7 +349,7 @@ instance, first met here.
   ([ADR-0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)
   decisions 4 and 5). The allow list says which bots may have one, and
   `connection_bots` which have it, each `allow` or `ask`; a gateway's
-  token needs both. Migration 000271 gave each bot what a list gave it
+  token needs both. Migration 000272 gave each bot what a list gave it
   then, and a bot listed afterwards has none until a person who may
   configure it gives it one. `ask` is taken only for a connection
   garam-server calls, and a bot has a service one way at most, by a

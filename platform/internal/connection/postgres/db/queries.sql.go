@@ -87,6 +87,35 @@ func (q *Queries) AddCallInboxRow(ctx context.Context, arg AddCallInboxRowParams
 	return err
 }
 
+const addConnectionNotice = `-- name: AddConnectionNotice :exec
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id, notice, subject)
+SELECT $1::text, $2::text, 'event', $3::text, 'connection_notice', gen_random_uuid(),
+    $4::text, $5::text
+WHERE EXISTS (SELECT 1 FROM cowork_parties p
+    WHERE p.org_grn = $2::text AND p.grn = $1::text AND p.active)
+`
+
+type AddConnectionNoticeParams struct {
+	OwnerGrn string
+	OrgGrn   string
+	Link     string
+	Notice   string
+	Subject  string
+}
+
+// A notice that a connection was made again, for one who is in the
+// organization.
+func (q *Queries) AddConnectionNotice(ctx context.Context, arg AddConnectionNoticeParams) error {
+	_, err := q.db.Exec(ctx, addConnectionNotice,
+		arg.OwnerGrn,
+		arg.OrgGrn,
+		arg.Link,
+		arg.Notice,
+		arg.Subject,
+	)
+	return err
+}
+
 const addReadRecord = `-- name: AddReadRecord :exec
 INSERT INTO audit_connection_calls
     (call_id, org_grn, bot_grn, run_id, askers, connection, tool, reads, outcome, reason)
@@ -853,14 +882,14 @@ func (q *Queries) ListCallCards(ctx context.Context, arg ListCallCardsParams) ([
 
 const listCallInboxLatest = `-- name: ListCallInboxLatest :many
 WITH mine AS (
-    SELECT i.id, i.of_id, i.at, i.read_at, i.done_at, i.later, c.bot_grn,
-        EXISTS (SELECT 1 FROM bots b WHERE b.org_grn = c.org_grn AND b.grn = c.bot_grn
-            UNION ALL SELECT 1 FROM placed_bots b WHERE b.org_grn = c.org_grn AND b.grn = c.bot_grn
+    SELECT i.id, i.of_id, i.of_type, i.notice, i.subject, i.at, i.read_at, i.done_at, i.later,
+        i.link AS bot_grn,
+        EXISTS (SELECT 1 FROM bots b WHERE b.org_grn = i.org_grn AND b.grn = i.link
+            UNION ALL SELECT 1 FROM placed_bots b WHERE b.org_grn = i.org_grn AND b.grn = i.link
             UNION ALL SELECT 1 FROM registered_bots b
-                WHERE b.org_grn = c.org_grn AND b.grn = c.bot_grn AND b.state = 'active') AS bot_there
+                WHERE b.org_grn = i.org_grn AND b.grn = i.link AND b.state = 'active') AS bot_there
     FROM inbox_rows i
-    JOIN connection_calls c ON c.org_grn = i.org_grn AND c.id = i.of_id
-    WHERE i.owner_grn = $1 AND i.org_grn = $2 AND i.of_type = 'call'
+    WHERE i.owner_grn = $1 AND i.org_grn = $2 AND i.of_type IN ('call', 'connection_notice')
         AND (i.done_at IS NOT NULL) = $3::boolean AND (NOT $4::boolean OR i.read_at IS NULL)
 ), listed AS (
     SELECT newest.bot_grn FROM (
@@ -872,10 +901,10 @@ WITH mine AS (
     ORDER BY newest.at DESC, newest.id
     LIMIT $7
 )
-SELECT ranked.id, ranked.of_id, ranked.at, ranked.read_at, ranked.done_at, ranked.later, ranked.bot_grn,
-    ranked.bot_there
+SELECT ranked.id, ranked.of_id, ranked.of_type, ranked.notice, ranked.subject, ranked.at, ranked.read_at,
+    ranked.done_at, ranked.later, ranked.bot_grn, ranked.bot_there
 FROM (
-    SELECT mine.id, mine.of_id, mine.at, mine.read_at, mine.done_at, mine.later, mine.bot_grn, mine.bot_there, row_number() OVER (PARTITION BY mine.bot_grn ORDER BY mine.at DESC, mine.id) AS nth
+    SELECT mine.id, mine.of_id, mine.of_type, mine.notice, mine.subject, mine.at, mine.read_at, mine.done_at, mine.later, mine.bot_grn, mine.bot_there, row_number() OVER (PARTITION BY mine.bot_grn ORDER BY mine.at DESC, mine.id) AS nth
     FROM mine JOIN listed ON listed.bot_grn = mine.bot_grn
 ) ranked
 WHERE ranked.nth <= $8::bigint
@@ -896,6 +925,9 @@ type ListCallInboxLatestParams struct {
 type ListCallInboxLatestRow struct {
 	ID       pgtype.UUID
 	OfID     pgtype.UUID
+	OfType   string
+	Notice   pgtype.Text
+	Subject  pgtype.Text
 	At       pgtype.Timestamptz
 	ReadAt   pgtype.Timestamptz
 	DoneAt   pgtype.Timestamptz
@@ -904,9 +936,9 @@ type ListCallInboxLatestRow struct {
 	BotThere bool
 }
 
-// The latest per_bot rows of each of the bots one has rows of calls of,
-// the bot of the newest row first, from after the place given, which is
-// that of a bot's newest row.
+// The latest per_bot rows of each of the bots one has such rows of, the
+// bot of the newest row first, from after the place given, which is that
+// of a bot's newest row.
 func (q *Queries) ListCallInboxLatest(ctx context.Context, arg ListCallInboxLatestParams) ([]ListCallInboxLatestRow, error) {
 	rows, err := q.db.Query(ctx, listCallInboxLatest,
 		arg.Who,
@@ -928,6 +960,9 @@ func (q *Queries) ListCallInboxLatest(ctx context.Context, arg ListCallInboxLate
 		if err := rows.Scan(
 			&i.ID,
 			&i.OfID,
+			&i.OfType,
+			&i.Notice,
+			&i.Subject,
 			&i.At,
 			&i.ReadAt,
 			&i.DoneAt,
@@ -946,14 +981,15 @@ func (q *Queries) ListCallInboxLatest(ctx context.Context, arg ListCallInboxLate
 }
 
 const listCallInboxOfBot = `-- name: ListCallInboxOfBot :many
-SELECT i.id, i.of_id, i.at, i.read_at, i.done_at, i.later, c.bot_grn,
-        EXISTS (SELECT 1 FROM bots b WHERE b.org_grn = c.org_grn AND b.grn = c.bot_grn
-            UNION ALL SELECT 1 FROM placed_bots b WHERE b.org_grn = c.org_grn AND b.grn = c.bot_grn
+SELECT i.id, i.of_id, i.of_type, i.notice, i.subject, i.at, i.read_at, i.done_at, i.later,
+        i.link AS bot_grn,
+        EXISTS (SELECT 1 FROM bots b WHERE b.org_grn = i.org_grn AND b.grn = i.link
+            UNION ALL SELECT 1 FROM placed_bots b WHERE b.org_grn = i.org_grn AND b.grn = i.link
             UNION ALL SELECT 1 FROM registered_bots b
-                WHERE b.org_grn = c.org_grn AND b.grn = c.bot_grn AND b.state = 'active') AS bot_there
+                WHERE b.org_grn = i.org_grn AND b.grn = i.link AND b.state = 'active') AS bot_there
 FROM inbox_rows i
-JOIN connection_calls c ON c.org_grn = i.org_grn AND c.id = i.of_id
-WHERE i.owner_grn = $1 AND i.org_grn = $2 AND i.of_type = 'call' AND c.bot_grn = $3
+WHERE i.owner_grn = $1 AND i.org_grn = $2 AND i.of_type IN ('call', 'connection_notice')
+    AND i.link = $3
     AND (i.done_at IS NOT NULL) = $4::boolean AND (NOT $5::boolean OR i.read_at IS NULL)
     AND ($6::timestamptz IS NULL OR i.at < $6::timestamptz
         OR (i.at = $6::timestamptz AND i.id > $7::uuid))
@@ -975,6 +1011,9 @@ type ListCallInboxOfBotParams struct {
 type ListCallInboxOfBotRow struct {
 	ID       pgtype.UUID
 	OfID     pgtype.UUID
+	OfType   string
+	Notice   pgtype.Text
+	Subject  pgtype.Text
 	At       pgtype.Timestamptz
 	ReadAt   pgtype.Timestamptz
 	DoneAt   pgtype.Timestamptz
@@ -983,8 +1022,9 @@ type ListCallInboxOfBotRow struct {
 	BotThere bool
 }
 
-// One's rows of the calls of one bot, the newest first, from after the
-// place given.
+// One's rows of the calls of one bot and of the notices of it, the
+// newest first, from after the place given. The link of each is the
+// bot.
 func (q *Queries) ListCallInboxOfBot(ctx context.Context, arg ListCallInboxOfBotParams) ([]ListCallInboxOfBotRow, error) {
 	rows, err := q.db.Query(ctx, listCallInboxOfBot,
 		arg.Who,
@@ -1006,6 +1046,9 @@ func (q *Queries) ListCallInboxOfBot(ctx context.Context, arg ListCallInboxOfBot
 		if err := rows.Scan(
 			&i.ID,
 			&i.OfID,
+			&i.OfType,
+			&i.Notice,
+			&i.Subject,
 			&i.At,
 			&i.ReadAt,
 			&i.DoneAt,

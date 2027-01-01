@@ -29,6 +29,15 @@ SELECT org_grn, name, provider, scopes, connected_by, connected_at, status, clie
 FROM connections
 WHERE org_grn = @org_grn AND name = @name;
 
+-- A notice that a connection was made again, for one who is in the
+-- organization.
+-- name: AddConnectionNotice :exec
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id, notice, subject)
+SELECT @owner_grn::text, @org_grn::text, 'event', @link::text, 'connection_notice', gen_random_uuid(),
+    @notice::text, @subject::text
+WHERE EXISTS (SELECT 1 FROM cowork_parties p
+    WHERE p.org_grn = @org_grn::text AND p.grn = @owner_grn::text AND p.active);
+
 -- name: LockConnection :one
 SELECT org_grn, name, provider, scopes, connected_by, connected_at, status, client_id,
     sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots,
@@ -367,16 +376,18 @@ SELECT value FROM connection_bots WHERE org_grn = @org_grn AND name = @name AND 
 FOR SHARE;
 
 -- name: ListCallInboxOfBot :many
--- One's rows of the calls of one bot, the newest first, from after the
--- place given.
-SELECT i.id, i.of_id, i.at, i.read_at, i.done_at, i.later, c.bot_grn,
-        EXISTS (SELECT 1 FROM bots b WHERE b.org_grn = c.org_grn AND b.grn = c.bot_grn
-            UNION ALL SELECT 1 FROM placed_bots b WHERE b.org_grn = c.org_grn AND b.grn = c.bot_grn
+-- One's rows of the calls of one bot and of the notices of it, the
+-- newest first, from after the place given. The link of each is the
+-- bot.
+SELECT i.id, i.of_id, i.of_type, i.notice, i.subject, i.at, i.read_at, i.done_at, i.later,
+        i.link AS bot_grn,
+        EXISTS (SELECT 1 FROM bots b WHERE b.org_grn = i.org_grn AND b.grn = i.link
+            UNION ALL SELECT 1 FROM placed_bots b WHERE b.org_grn = i.org_grn AND b.grn = i.link
             UNION ALL SELECT 1 FROM registered_bots b
-                WHERE b.org_grn = c.org_grn AND b.grn = c.bot_grn AND b.state = 'active') AS bot_there
+                WHERE b.org_grn = i.org_grn AND b.grn = i.link AND b.state = 'active') AS bot_there
 FROM inbox_rows i
-JOIN connection_calls c ON c.org_grn = i.org_grn AND c.id = i.of_id
-WHERE i.owner_grn = @who AND i.org_grn = @org_grn AND i.of_type = 'call' AND c.bot_grn = @bot_grn
+WHERE i.owner_grn = @who AND i.org_grn = @org_grn AND i.of_type IN ('call', 'connection_notice')
+    AND i.link = @bot_grn
     AND (i.done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR i.read_at IS NULL)
     AND (sqlc.narg('after_at')::timestamptz IS NULL OR i.at < sqlc.narg('after_at')::timestamptz
         OR (i.at = sqlc.narg('after_at')::timestamptz AND i.id > sqlc.narg('after_id')::uuid))
@@ -384,18 +395,18 @@ ORDER BY i.at DESC, i.id
 LIMIT @most;
 
 -- name: ListCallInboxLatest :many
--- The latest per_bot rows of each of the bots one has rows of calls of,
--- the bot of the newest row first, from after the place given, which is
--- that of a bot's newest row.
+-- The latest per_bot rows of each of the bots one has such rows of, the
+-- bot of the newest row first, from after the place given, which is that
+-- of a bot's newest row.
 WITH mine AS (
-    SELECT i.id, i.of_id, i.at, i.read_at, i.done_at, i.later, c.bot_grn,
-        EXISTS (SELECT 1 FROM bots b WHERE b.org_grn = c.org_grn AND b.grn = c.bot_grn
-            UNION ALL SELECT 1 FROM placed_bots b WHERE b.org_grn = c.org_grn AND b.grn = c.bot_grn
+    SELECT i.id, i.of_id, i.of_type, i.notice, i.subject, i.at, i.read_at, i.done_at, i.later,
+        i.link AS bot_grn,
+        EXISTS (SELECT 1 FROM bots b WHERE b.org_grn = i.org_grn AND b.grn = i.link
+            UNION ALL SELECT 1 FROM placed_bots b WHERE b.org_grn = i.org_grn AND b.grn = i.link
             UNION ALL SELECT 1 FROM registered_bots b
-                WHERE b.org_grn = c.org_grn AND b.grn = c.bot_grn AND b.state = 'active') AS bot_there
+                WHERE b.org_grn = i.org_grn AND b.grn = i.link AND b.state = 'active') AS bot_there
     FROM inbox_rows i
-    JOIN connection_calls c ON c.org_grn = i.org_grn AND c.id = i.of_id
-    WHERE i.owner_grn = @who AND i.org_grn = @org_grn AND i.of_type = 'call'
+    WHERE i.owner_grn = @who AND i.org_grn = @org_grn AND i.of_type IN ('call', 'connection_notice')
         AND (i.done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR i.read_at IS NULL)
 ), listed AS (
     SELECT newest.bot_grn FROM (
@@ -407,8 +418,8 @@ WITH mine AS (
     ORDER BY newest.at DESC, newest.id
     LIMIT @most
 )
-SELECT ranked.id, ranked.of_id, ranked.at, ranked.read_at, ranked.done_at, ranked.later, ranked.bot_grn,
-    ranked.bot_there
+SELECT ranked.id, ranked.of_id, ranked.of_type, ranked.notice, ranked.subject, ranked.at, ranked.read_at,
+    ranked.done_at, ranked.later, ranked.bot_grn, ranked.bot_there
 FROM (
     SELECT mine.*, row_number() OVER (PARTITION BY mine.bot_grn ORDER BY mine.at DESC, mine.id) AS nth
     FROM mine JOIN listed ON listed.bot_grn = mine.bot_grn

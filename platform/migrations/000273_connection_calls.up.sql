@@ -6,7 +6,8 @@
 --   audit_connection_calls: one row for each call, a read among them,
 --       with no argument and no word of the service. A trigger keeps the
 --       row of each row of connection_calls.
---   inbox_rows: a `request`, which is of a call and of no task.
+--   inbox_rows: a `request`, which is of a call and of no task, and an
+--       `event`, which is a notice of a connection.
 --
 -- What the arguments, the line of why and the answer say is sealed under
 -- the organization's space key in asked and answered.
@@ -180,11 +181,15 @@ CREATE TRIGGER connection_calls_of_turn_canceled AFTER DELETE ON bot_chat_turns
 
 -- A row of the Inbox is of a task, or of a call that asks.
 ALTER TABLE inbox_rows ALTER COLUMN task_id DROP NOT NULL;
+-- What a notice tells, and the connection it is of where it is of one.
+ALTER TABLE inbox_rows ADD COLUMN notice text, ADD COLUMN subject text;
 ALTER TABLE inbox_rows DROP CONSTRAINT inbox_rows_kind_check;
 ALTER TABLE inbox_rows DROP CONSTRAINT inbox_rows_of_type_check;
 ALTER TABLE inbox_rows ADD CONSTRAINT inbox_rows_of_check CHECK (
     (kind = 'task' AND of_type IN ('move', 'comment') AND task_id IS NOT NULL)
-    OR (kind = 'request' AND of_type = 'call' AND task_id IS NULL)) NOT VALID;
+    OR (kind = 'request' AND of_type = 'call' AND task_id IS NULL)
+    OR (kind = 'event' AND of_type = 'connection_notice' AND task_id IS NULL
+        AND notice IS NOT NULL)) NOT VALID;
 ALTER TABLE inbox_rows VALIDATE CONSTRAINT inbox_rows_of_check;
 CREATE UNIQUE INDEX inbox_rows_of_call ON inbox_rows (owner_grn, of_id) WHERE of_type = 'call';
 
@@ -206,6 +211,19 @@ BEGIN
       AND NOT EXISTS (SELECT 1 FROM registered_bots r WHERE r.grn = NEW.bot_grn AND r.state = 'active')
     ON CONFLICT (owner_grn, of_id) WHERE of_type = 'call' DO UPDATE
         SET done_at = NULL, read_at = NULL, later = NULL;
+    -- Who answered while an ask was open is told that somebody else does.
+    IF TG_OP = 'UPDATE' AND EXISTS (SELECT 1 FROM connection_calls c
+        WHERE c.org_grn = NEW.org_grn AND c.bot_grn = NEW.bot_grn AND c.was_asked
+          AND c.state IN ('waiting', 'handing', 'failed', 'unclear') AND c.ended_at IS NULL)
+        AND NOT EXISTS (SELECT 1 FROM registered_bots r
+            WHERE r.grn = NEW.bot_grn AND r.state = 'active')
+    THEN
+        INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id, notice)
+        SELECT OLD.person_grn, NEW.org_grn, 'event', NEW.bot_grn, 'connection_notice',
+            gen_random_uuid(), 'answerer_changed'
+        FROM cowork_parties p
+        WHERE p.org_grn = NEW.org_grn AND p.grn = OLD.person_grn AND p.active;
+    END IF;
     RETURN NULL;
 END
 $$;

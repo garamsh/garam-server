@@ -29,7 +29,12 @@ type InboxListing struct {
 
 // InboxRow is one reader's row of a call that was asked.
 type InboxRow struct {
-	ID, Call   uuid.UUID
+	// Call is the call, or for a notice an ID of the row's own.
+	ID, Call uuid.UUID
+	// Notice is what a row that is no call tells, empty for a call, and
+	// Connection the connection it is of where it is of one.
+	Notice     Notice
+	Connection string
 	Bot        grn.GRN
 	At         time.Time
 	Read, Done bool
@@ -37,6 +42,37 @@ type InboxRow struct {
 	Later *time.Time
 	// BotThere is false once the bot is gone.
 	BotThere bool
+}
+
+// Notice is what is told of a connection (ADR-0477 decisions 4 and 5).
+type Notice string
+
+const (
+	// NoticeAccountChanged tells who may configure a bot that a
+	// connection it has was made again with another account or more
+	// scopes.
+	NoticeAccountChanged Notice = "account_changed"
+	// NoticeAnswererChanged tells who answered a bot while an ask was
+	// open that somebody else does now.
+	NoticeAnswererChanged Notice = "answerer_changed"
+)
+
+// Told is a person to tell that a bot they may configure has a
+// connection that was made again.
+type Told struct {
+	Person, Bot grn.GRN
+}
+
+// ReachesMore reports whether a connection made again acts as another
+// account than held did, or holds a scope held did not. A provider that
+// names no account never reads as another.
+func ReachesMore(held, made Record) bool {
+	if held.Account != "" && made.Account != "" && held.Account != made.Account {
+		return true
+	}
+	return slices.ContainsFunc(made.Scopes, func(scope string) bool {
+		return !slices.Contains(held.Scopes, scope)
+	})
 }
 
 // Asking is a row with its call as the reader may see it.
@@ -54,9 +90,11 @@ func (a *Asks) Inbox(ctx context.Context, org, person grn.GRN, l InboxListing) (
 // Asking answers each of person's rows with its call as Get would answer
 // it to them.
 func (a *Asks) Asking(ctx context.Context, org, person grn.GRN, rows []InboxRow) ([]Asking, error) {
-	ids := make([]uuid.UUID, len(rows))
-	for i, row := range rows {
-		ids[i] = row.Call
+	var ids []uuid.UUID
+	for _, row := range rows {
+		if row.Notice == "" {
+			ids = append(ids, row.Call)
+		}
 	}
 	read, err := a.readAsked(ctx, org, ids)
 	if err != nil {

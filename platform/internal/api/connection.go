@@ -188,6 +188,13 @@ func (s *Server) finishConnection(r *http.Request, flow connection.Flow, state, 
 	if err != nil {
 		return err
 	}
+	// Asked before anything is held: the policy service is asked once for
+	// each member and bot.
+	told, err := s.toldOfConnection(r, flow.Org, exchanged)
+	if err != nil {
+		s.connections.Discard(r.Context(), exchanged, err)
+		return err
+	}
 	var kept connection.Record
 	err = s.heldTo(r, flow.Org, func(r *http.Request) error {
 		u, err := s.manager(r)
@@ -195,7 +202,7 @@ func (s *Server) finishConnection(r *http.Request, flow connection.Flow, state, 
 			err = s.authorizeOn(r, flow.Org, flow.Org, u, org.ActionOrgUpdate)
 		}
 		if err == nil {
-			kept, err = s.connections.Keep(r.Context(), exchanged)
+			kept, err = s.connections.Keep(r.Context(), exchanged, told...)
 		}
 		return err
 	})
@@ -205,6 +212,38 @@ func (s *Server) finishConnection(r *http.Request, flow connection.Flow, state, 
 	}
 	s.connections.ReadAsConnected(r.Context(), kept)
 	return nil
+}
+
+// toldOfConnection are who is told that the connection made by exchanged
+// reaches more than it did: each member who may configure a bot that has
+// it (ADR-0477 decision 4).
+func (s *Server) toldOfConnection(r *http.Request, of grn.GRN, exchanged connection.Exchanged) ([]connection.Told, error) {
+	bots, err := s.connections.ReachedBots(r.Context(), exchanged)
+	if err != nil || len(bots) == 0 {
+		return nil, err
+	}
+	members, err := s.orgs.ListMembers(r.Context(), of)
+	if err != nil {
+		return nil, err
+	}
+	probe := r.WithContext(policydecision.AsProbe(r.Context()))
+	var told []connection.Told
+	for _, m := range members {
+		if m.SuspendedAt != nil {
+			continue
+		}
+		c := &caller{org: of, user: &user.User{GRN: m.User}}
+		for _, bot := range bots {
+			may, err := s.allows(probe, c, bot, org.ActionBotConfigure)
+			if err != nil {
+				return nil, err
+			}
+			if may {
+				told = append(told, connection.Told{Person: m.User, Bot: bot})
+			}
+		}
+	}
+	return told, nil
 }
 
 // DeleteConnection disconnects an app and forgets its tokens.

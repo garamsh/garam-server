@@ -230,15 +230,11 @@ func (s *Service) Exchange(ctx context.Context, f Flow, state, code, iss string)
 }
 
 // Keep seals the tokens of an exchange and keeps the connection as
-// connected by its flow's user.
-func (s *Service) Keep(ctx context.Context, e Exchanged) (Record, error) {
+// connected by its flow's user. told are written with it where it
+// reaches more than the one it replaces did.
+func (s *Service) Keep(ctx context.Context, e Exchanged, told ...Told) (Record, error) {
 	f, p, c, t := e.flow, e.provider, e.client, e.tokens
-	scopes := f.Scopes
-	if t.Scope != "" {
-		scopes = strings.Fields(t.Scope)
-	}
-	r := Record{Org: f.Org, Name: f.Name, Provider: p.ID, Scopes: scopes, ConnectedBy: f.User.String(),
-		ConnectedAt: s.now(), Status: StatusConnected, Account: t.account, Called: p.MCP != nil}
+	r := s.made(e)
 	sealed := Sealed{ClientID: f.ClientID}
 	var err error
 	if err := s.sealTokens(ctx, f.Org, f.Name, t, &sealed); err != nil {
@@ -249,13 +245,49 @@ func (s *Service) Keep(ctx context.Context, e Exchanged) (Record, error) {
 			return Record{}, errorx.Wrap(err, "seal a connection", errorx.KindInternal)
 		}
 	}
-	if _, err := s.store.Connect(ctx, r, sealed); err != nil {
+	if _, err := s.store.Connect(ctx, r, sealed, told...); err != nil {
 		if closing(err) {
 			s.giveBack(ctx, p, c, r, t)
 		}
 		return Record{}, err
 	}
 	return r, nil
+}
+
+// made is the record e's tokens are kept as.
+func (s *Service) made(e Exchanged) Record {
+	f, p, t := e.flow, e.provider, e.tokens
+	scopes := f.Scopes
+	if t.Scope != "" {
+		scopes = strings.Fields(t.Scope)
+	}
+	return Record{Org: f.Org, Name: f.Name, Provider: p.ID, Scopes: scopes, ConnectedBy: f.User.String(),
+		ConnectedAt: s.now(), Status: StatusConnected, Account: t.account, Called: p.MCP != nil}
+}
+
+// ReachedBots are the bots that have the connection e is to replace,
+// where what e holds reaches more: those whose configurers are told. It
+// is none for a connection that is new or reaches no further.
+func (s *Service) ReachedBots(ctx context.Context, e Exchanged) ([]grn.GRN, error) {
+	org, name := e.flow.Org, e.flow.Name
+	held, _, err := s.store.Get(ctx, org, name)
+	if errorx.IsKind(err, errorx.KindNotFound) {
+		return nil, nil
+	}
+	if err != nil || !ReachesMore(held, s.made(e)) {
+		return nil, err
+	}
+	given, err := s.store.GivenBots(ctx, org)
+	if err != nil {
+		return nil, err
+	}
+	var bots []grn.GRN
+	for _, g := range given[name] {
+		if Allows(held, g.Bot) {
+			bots = append(bots, g.Bot)
+		}
+	}
+	return bots, nil
 }
 
 // giveBack asks p to revoke the tokens of a connection refused because

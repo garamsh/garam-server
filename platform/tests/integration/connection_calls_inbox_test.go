@@ -159,7 +159,9 @@ func TestConnectionCallInbox_ARowSaysNothingToWhoAnswersNoMore(t *testing.T) {
 	require.NoError(t, err)
 
 	body, rows := h.inbox("bea", myInbox)
-	require.Len(t, rows, 1)
+	require.Len(t, rows, 2, "the notice that somebody else answers, and the ask")
+	assert.Equal(t, "event", rows[0]["kind"])
+	rows = rows[1:]
 	assert.Equal(t, "hidden", rows[0]["preview"])
 	assert.Equal(t, "none", rows[0]["turn"])
 	assert.NotContains(t, rows[0], "ask")

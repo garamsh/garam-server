@@ -150,14 +150,31 @@ func (v inboxViewing) calls(g botCalls) (inboxEntry, error) {
 		if err != nil {
 			return entry, err
 		}
-		entry.rows = append(entry.rows, row)
+		entry.rows = append(entry.rows, inboxDrawn{InboxRow: row})
 	}
 	return entry, nil
+}
+
+// notice is the row of what is told of a connection. It opens the bot.
+func (v inboxViewing) notice(row connection.InboxRow) apigen.InboxRow {
+	notice := apigen.InboxSubjectConnectionNotice(row.Notice)
+	return apigen.InboxRow{
+		Id: row.ID.String(), Org: &v.org, OrgName: &v.orgName, At: row.At, Kind: apigen.InboxEvent,
+		Link: row.Bot.String(),
+		Of: apigen.InboxSubject{Type: apigen.InboxOfConnectionNotice, Id: row.Call.String(),
+			ConnectionNotice: &notice},
+		From: v.sender(row.Bot.String()), Line: optional(row.Connection),
+		Turn: apigen.InboxTurnNone, Reply: apigen.InboxReplyNone, Preview: apigen.LinkPreviewRead,
+		Read: row.Read, Done: row.Done, Later: row.Later,
+	}
 }
 
 // call is the row of a call. One its reader may no longer read says what
 // came and when.
 func (v inboxViewing) call(asking connection.Asking) (apigen.InboxRow, error) {
+	if asking.Notice != "" {
+		return v.notice(asking.InboxRow), nil
+	}
 	id := asking.Call.String()
 	out := apigen.InboxRow{
 		Id: asking.ID.String(), Org: &v.org, OrgName: &v.orgName, At: asking.At, Kind: apigen.InboxRequest,
