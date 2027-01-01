@@ -426,7 +426,7 @@ func TestBotWait_TheBotAloneReachesThemAtItsRun(t *testing.T) {
 	for _, who := range []grn.GRN{w.owner, w.admin, w.sender} {
 		for _, ask := range [][2]string{{http.MethodGet, path}, {http.MethodPost, path}, {http.MethodDelete, path + "/" + made.Id.String()}} {
 			status, body := w.send(who, ask[0], ask[1], draft(), nil)
-			assert.GreaterOrEqual(t, status, http.StatusBadRequest, "%s: %s", ask, body)
+			assert.GreaterOrEqual(t, status, http.StatusForbidden, "%s: %s", ask, body)
 			assert.NotContains(t, body, secret)
 		}
 	}

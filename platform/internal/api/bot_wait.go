@@ -18,7 +18,10 @@ import (
 // waitPage is how many waits are listed at once where none is asked for.
 const waitPage = botwait.MaxPerBot
 
-var errNoWaits = errorx.New(errorx.KindUnavailable, "the waits of bots are not configured")
+var (
+	errNoWaits    = errorx.New(errorx.KindUnavailable, "the waits of bots are not configured")
+	errWaitsOfBot = errorx.New(errorx.KindPermissionDenied, "only a bot on a cluster reads and makes its waits")
+)
 
 // WithWaits gives the server the waits of clusters' bots (garam
 // ADR-0481 decision 14).
@@ -37,6 +40,12 @@ type waitsAsked struct {
 // waitsBy admits the bot itself, at a run of it. That it is a cluster's
 // is the store's to read: no other has a wait.
 func (s *Server) waitsBy(r *http.Request, orgSlug apigen.Org, botSlug apigen.BotSlug) (waitsAsked, error) {
+	if !delegatedPresented(r) {
+		if _, err := s.currentUser(r); err != nil {
+			return waitsAsked{}, err
+		}
+		return waitsAsked{}, errWaitsOfBot
+	}
 	u, err := s.delegated(r)
 	if err != nil {
 		return waitsAsked{}, err
