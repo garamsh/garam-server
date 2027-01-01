@@ -877,6 +877,19 @@ and for a bot as for a person, so membership cannot be a way to a role
 the caller may not give. A team with no grant asks the first action
 alone.
 
+**A place in a team or project asks the evidence of its roles**
+(ADR-0473 decision 4). `addGroupMember` and `addProjectMember` ask, by
+role alone, the evidence of each role that comes with the place: the
+`roles` of the team and of the teams above it, their grants, the `roles`
+of a project one of them holds a grant on, and the role links that name
+any of these. A worker's link takes the administrator's evidence. A
+seat's right that is a team or a project is givable only with the same.
+
+**Writing a skill's text or its switch asks the administrator's
+evidence** (ADR-0473 decision 4). Bots follow the text, so
+`applyOrgSkill`, `changeOrgSkill` and `addPublicSkill` ask it by role
+alone beside `iam:bot.configure`.
+
 **Repeating a request that waited out the bound is safe.** At the
 bound `Gate.AwaitMarks` answers 503 `change_not_applied` with the
 change stored. `putGroupGrant` stores the same row again and changes
@@ -1478,7 +1491,11 @@ alone**
 - Every question is asked of the owner and the bot, the writes of the
   policy service and the evidence of a role among them.
 - Who gives a role, a place in a team or project that holds one, or a
-  permit, is asked for it by role, a person as a bot. Where a permit
+  permit, is asked for it by role, a person as a bot. A role given to a
+  team or project by a grant or by its `roles`, a place in one, and a
+  seat's right of a role, a team or a project ask those roles' evidence,
+  and a skill's text or switch asks the administrator's; the rest is not
+  built. Where a permit
   names the team, or a machine's identity holds something, it is enough
   to be permitted that already. Who a guardrail is on, by its conditions
   as by its names, does not loosen it but by the owner's role.
@@ -1490,7 +1507,8 @@ alone**
   grant, a role link, connections, the trust policy and plugins are
   given apart. A version of a policy stored before is asked as before.
 - What is the owner's (`iam:org.delete`) is asked with the permits left
-  out and takes a session alone.
+  out and takes a session alone. Both are built: every question of it
+  leaves the permits out, a permission check's among them.
 - The question and the write are one step under the organization's lock,
   with the count of ADR-0392 decision 5. This is built for members,
   teams, projects and invitations

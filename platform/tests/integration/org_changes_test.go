@@ -351,7 +351,8 @@ func TestOrgChanges_ARequestNamesItsCaller(t *testing.T) {
 	srv := api.NewServer(users, orgs, botpg.NewExecutionStore(strict), operatorpg.New(strict), nil,
 		authnpg.NewSessionStore(strict), nil, nil, nil, nil, newCurrentDecisions(strict),
 		cli.NewAuthorityService(strict, newCurrentDecisions(strict)),
-		api.Config{SessionTTL: time.Hour, TokenURL: "https://machine.garam.test/oauth/token"})
+		api.Config{SessionTTL: time.Hour, TokenURL: "https://machine.garam.test/oauth/token"}).
+		WithPolicyRelay(&relayed{})
 	server := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
 		Middlewares:      cli.APIMiddlewares(func(next http.Handler) http.Handler { return next }),

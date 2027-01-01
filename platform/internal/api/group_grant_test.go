@@ -24,6 +24,7 @@ func TestGroupGrants_GivenAndTakenFromTheTeamsPage(t *testing.T) {
 	slug := createOrg(t, f, owner, "acme")
 	ownerGRN := grn.New("root", user.ServiceType, "owner-sub")
 	f.permit(
+		permission{ownerGRN, org.ActionOrgUpdate}, permission{ownerGRN, org.ActionOrgRead},
 		permission{ownerGRN, org.ActionGroupCreate},
 		permission{ownerGRN, org.ActionGroupRead},
 		permission{ownerGRN, org.ActionGroupGrant},
@@ -73,6 +74,7 @@ func TestGroupGrants_RefuseWhatATeamIsNotGiven(t *testing.T) {
 	ownerGRN := grn.New("root", user.ServiceType, "owner-sub")
 	memberGRN := grn.New("root", user.ServiceType, "member-sub")
 	f.permit(
+		permission{ownerGRN, org.ActionOrgUpdate}, permission{ownerGRN, org.ActionOrgRead},
 		permission{ownerGRN, org.ActionGroupCreate},
 		permission{ownerGRN, org.ActionGroupGrant},
 	)
@@ -115,6 +117,7 @@ func TestMemberAccess_SaysWhereEachRoleComesFrom(t *testing.T) {
 	ownerGRN := grn.New("root", user.ServiceType, "owner-sub")
 	memberGRN := grn.New("root", user.ServiceType, "member-sub")
 	f.permit(
+		permission{ownerGRN, org.ActionOrgUpdate}, permission{ownerGRN, org.ActionOrgRead},
 		permission{ownerGRN, org.ActionGroupCreate},
 		permission{ownerGRN, org.ActionGroupMemberAdd},
 		permission{ownerGRN, org.ActionGroupGrant},
@@ -158,6 +161,7 @@ func TestMemberAccess_NamesASuspendedMembersRolesSuspended(t *testing.T) {
 	ownerGRN := grn.New("root", user.ServiceType, "owner-sub")
 	memberGRN := grn.New("root", user.ServiceType, "member-sub")
 	f.permit(
+		permission{ownerGRN, org.ActionOrgUpdate}, permission{ownerGRN, org.ActionOrgRead},
 		permission{ownerGRN, org.ActionGroupCreate},
 		permission{ownerGRN, org.ActionGroupMemberAdd},
 		permission{ownerGRN, org.ActionGroupGrant},
@@ -247,7 +251,8 @@ func TestMemberAccess_LeavesOutWhatTheCallerMayNotRead(t *testing.T) {
 			return q.Subject == listerGRN, nil
 		case org.ActionGroupRead:
 			return q.Subject == listerGRN && q.Resource.String() == seenGRN, nil
-		case org.ActionGroupCreate, org.ActionGroupMemberAdd, org.ActionGroupGrant:
+		case org.ActionGroupCreate, org.ActionGroupMemberAdd, org.ActionGroupGrant,
+			org.ActionOrgUpdate, org.ActionOrgRead:
 			return q.Subject == ownerGRN, nil
 		}
 		return false, nil
