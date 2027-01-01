@@ -312,6 +312,17 @@ func (q *Queries) EraseChatSettingsOf(ctx context.Context, ownerGrn string) erro
 	return err
 }
 
+const eraseCoworkEvents = `-- name: EraseCoworkEvents :exec
+DELETE FROM cowork_events WHERE reader_grn = $1::text
+    OR reader_grn IN (SELECT b.grn FROM registered_bots b WHERE b.owner_grn = $1::text)
+`
+
+// The events not yet swept that tell them or a bot of theirs.
+func (q *Queries) EraseCoworkEvents(ctx context.Context, userGrn string) error {
+	_, err := q.db.Exec(ctx, eraseCoworkEvents, userGrn)
+	return err
+}
+
 const eraseErrandPages = `-- name: EraseErrandPages :exec
 DELETE FROM cowork_errand_pages WHERE owner_grn = $1
 `
