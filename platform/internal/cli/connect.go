@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
@@ -38,10 +40,25 @@ func PoolConfig(databaseURL string) (*pgxpool.Config, error) {
 		cfg.ConnConfig.RuntimeParams[idleInTransactionParam] =
 			strconv.FormatInt(IdleInTransactionTimeout.Milliseconds(), 10)
 	}
+	// Every time is read in UTC, so that what a company is given of
+	// its records does not change with the zone of the server (ADR-0479).
+	// The parameter is for the times the database writes into JSON, and
+	// the codec for those read into Go.
+	cfg.ConnConfig.RuntimeParams["timezone"] = "UTC"
+	cfg.AfterConnect = readInUTC
 	// Every connection is told whose writes it carries before it is
 	// used (ADR-0473).
 	cfg.PrepareConn = orgchange.Prepare
 	return cfg, nil
+}
+
+// readInUTC makes conn read each time with a zone in UTC.
+func readInUTC(_ context.Context, conn *pgx.Conn) error {
+	types := conn.TypeMap()
+	one := &pgtype.Type{Name: "timestamptz", OID: pgtype.TimestamptzOID, Codec: &pgtype.TimestamptzCodec{ScanLocation: time.UTC}}
+	types.RegisterType(one)
+	types.RegisterType(&pgtype.Type{Name: "_timestamptz", OID: pgtype.TimestamptzArrayOID, Codec: &pgtype.ArrayCodec{ElementType: one}})
+	return nil
 }
 
 // openPool opens the database GARAM_DATABASE_URL names, refusing a
