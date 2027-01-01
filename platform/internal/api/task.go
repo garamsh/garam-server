@@ -157,8 +157,9 @@ func newTaskBound() *operator.Limiter {
 
 // taskViewing turns tasks into what the API answers one reader.
 type taskViewing struct {
-	who   string
-	names map[string]string
+	who     string
+	names   map[string]string
+	errands errandViewing
 }
 
 func (v taskViewing) person(id string) apigen.TaskPerson {
@@ -260,6 +261,9 @@ func (s *Server) tasksViewed(r *http.Request, c *caller, tasks []task.State) ([]
 	}
 	var ids []string
 	for _, t := range tasks {
+		if t.Errand != nil {
+			ids = append(ids, t.Errand.Bot, t.Errand.Owner)
+		}
 		ids = append(ids, t.People...)
 		ids = append(ids, t.Readers...)
 		ids = append(ids, t.Head.Assignee, t.Head.RequestedBy, t.Head.Accountable, t.Head.Next, t.Last.By, t.Last.To)
@@ -269,6 +273,9 @@ func (s *Server) tasksViewed(r *http.Request, c *caller, tasks []task.State) ([]
 	}
 	v, err := s.taskViewing(r, c, ids)
 	if err != nil {
+		return nil, err
+	}
+	if v.errands, err = s.errandsViewed(r, c, tasks, !o.Errands, mayWrite); err != nil {
 		return nil, err
 	}
 	out := make([]apigen.Task, 0, len(tasks))
@@ -292,7 +299,7 @@ func (v taskViewing) task(t task.State, orgSlug, orgName string, mayWrite bool) 
 	out := apigen.Task{
 		Org: orgSlug, OrgName: orgName, Id: t.ID, Version: int(t.Version),
 		Title: head.Title, Unreadable: optional(t.Unreadable),
-		Status: apigen.TaskStatus(head.Status), Stage: apigen.TaskStage(head.StageFor(v.who)),
+		Status: apigen.TaskStatus(head.Status), Stage: apigen.TaskStage(head.ErrandStage(t.ErrandState(), v.who)),
 		Assignee: v.person(head.Assignee), RequestedBy: v.person(head.RequestedBy),
 		Accountable: v.optional(head.Accountable), Next: v.optional(head.Next),
 		Due: optional(head.Due), Origin: optional(head.Origin),
@@ -301,6 +308,11 @@ func (v taskViewing) task(t task.State, orgSlug, orgName string, mayWrite bool) 
 		Writes: mayWrite && head.Writes(v.who), Deletes: mayWrite && head.Deletes(v.who),
 		CreatedAt: t.MadeAt, DoneAt: t.DoneAt, Outside: &t.Outside,
 	}
+	if t.Errand != nil {
+		out.Errand = v.errand(*t.Errand)
+	}
+	may := v.mayErrand(head.Assignee)
+	out.MayErrand = &may
 	for _, l := range t.Links {
 		out.Links = append(out.Links, l.String())
 	}

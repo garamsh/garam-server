@@ -98,6 +98,7 @@ type taskParts struct {
 	questions []db.ListQuestionsRow
 	links     []task.Link
 	comments  int
+	errand    *task.Errand
 }
 
 // parts reads what is beside the rows of the tasks of ids, one query for
@@ -146,6 +147,13 @@ func (o ofOrg) parts(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]*taskP
 	for _, c := range comments {
 		out[c.TaskID.Bytes].comments = int(c.Comments)
 	}
+	errands, err := o.errands(ctx, of)
+	if err != nil {
+		return nil, err
+	}
+	for id, e := range errands {
+		out[id].errand = e
+	}
 	return out, nil
 }
 
@@ -178,7 +186,7 @@ func (t onTask) assemble(ctx context.Context, row db.LockTaskRow, parts *taskPar
 	if out.Questions, err = t.questions(ctx, parts.questions); err != nil {
 		return task.State{}, err
 	}
-	out.Links, out.Comments = parts.links, parts.comments
+	out.Links, out.Comments, out.Errand = parts.links, parts.comments, parts.errand
 	return out, nil
 }
 
@@ -740,21 +748,7 @@ func (s *Store) write(ctx context.Context, org grn.GRN, by task.Actor, id, what 
 			out = cur
 			return nil
 		}
-		kept, err := t.headKept(ctx)
-		if err != nil {
-			return err
-		}
-		version, head, text, err := t.sealTask(ctx, c.Head, cur.Text, kept)
-		if err != nil {
-			return err
-		}
-		if err := t.q.UpdateTask(ctx, db.UpdateTaskParams{
-			OrgGrn: t.org(), ID: t.id(), Head: head, Text: text, KeyVersion: version,
-			Done: c.Head.Status == rules.StatusDone, Moved: true,
-		}); err != nil {
-			return pgxerr.Classify(err, what, nil, nil)
-		}
-		if err := t.keep(ctx, by, c, cur.Told(by, c)); err != nil {
+		if err := t.apply(ctx, by, cur, c, what); err != nil {
 			return err
 		}
 		out, err = t.load(ctx, true, "")
@@ -764,6 +758,31 @@ func (s *Store) write(ctx context.Context, org grn.GRN, by task.Actor, id, what 
 		return task.State{}, err
 	}
 	return out, nil
+}
+
+// apply keeps the move c makes of cur's task, and ends the errand the
+// move leaves nothing to do.
+func (t onTask) apply(ctx context.Context, by task.Actor, cur task.State, c task.Change, what string) error {
+	kept, err := t.headKept(ctx)
+	if err != nil {
+		return err
+	}
+	version, head, text, err := t.sealTask(ctx, c.Head, cur.Text, kept)
+	if err != nil {
+		return err
+	}
+	if err := t.q.UpdateTask(ctx, db.UpdateTaskParams{
+		OrgGrn: t.org(), ID: t.id(), Head: head, Text: text, KeyVersion: version,
+		Done: c.Head.Status == rules.StatusDone, Moved: true,
+	}); err != nil {
+		return pgxerr.Classify(err, what, nil, nil)
+	}
+	if why := errandEnd(cur, c); why != "" {
+		if err := t.endErrand(ctx, why); err != nil {
+			return err
+		}
+	}
+	return t.keep(ctx, by, c, cur.Told(by, c))
 }
 
 // Move implements task.Repository.

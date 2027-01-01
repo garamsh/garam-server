@@ -142,12 +142,23 @@ type State struct {
 	// Last is the latest move.
 	Last      Moved
 	Questions []Asked
+	// Errand is the live one, nil where the task has none.
+	Errand *Errand
 	// People are everybody in the task: those it names, those asked in
 	// it, the readers added and the owners of bots among them.
 	People []string
 	// Persons are those of People who are a person, or a bot that has an
 	// owner.
 	Persons []string
+}
+
+// ErrandState is the state of the task's live errand, empty where it has
+// none.
+func (s State) ErrandState() rules.ErrandState {
+	if s.Errand == nil {
+		return ""
+	}
+	return s.Errand.State
 }
 
 // Link is a link to what a service keeps, which gives nobody a right.

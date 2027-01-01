@@ -15,6 +15,8 @@ import (
 // act on the organization's tasks, and that a new task's ID is not a
 // page's.
 type Repository interface {
+	ErrandStore
+
 	// Open refuses an organization whose tasks are not here: [ErrNotFound]
 	// where they are not moved, and [ErrMoving] while they are.
 	Open(ctx context.Context, org grn.GRN) error

@@ -226,6 +226,8 @@ var feedClassification = map[string]string{
 	"markBotInbox":                     "writes the Inbox rows, which no trigger watches (ADR-0467)",
 	"changeTask":                       "writes the task tables, which no trigger watches (ADR-0467)",
 	"deleteTask":                       "writes the task tables, which no trigger watches (ADR-0467)",
+	"giveTaskToMyBot":                  "feeds nothing: the errands are the base's own rows (ADR-0492)",
+	"takeTaskFromMyBot":                "feeds nothing: the errands are the base's own rows (ADR-0492)",
 	"moveTask":                         "writes the task tables, which no trigger watches (ADR-0467)",
 	"answerTaskQuestion":               "writes the task tables, which no trigger watches (ADR-0467)",
 	"withdrawTaskQuestion":             "writes the task tables, which no trigger watches (ADR-0467)",

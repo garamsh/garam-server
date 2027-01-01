@@ -102,7 +102,7 @@ func (s State) Waits(who string, m Moved) bool {
 	}
 	switch m.Kind {
 	case MovedAssign, MovedAnswer, MoveKind(rules.MoveReturn):
-		return s.Head.Calls(who, s.Asks(who))
+		return s.Head.ErrandCalls(s.ErrandState(), who, s.Asks(who))
 	default:
 		return false
 	}

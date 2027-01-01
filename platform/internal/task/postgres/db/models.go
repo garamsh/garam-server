@@ -3,3 +3,31 @@
 //   sqlc v1.32.0
 
 package db
+
+import (
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+type TaskErrand struct {
+	OwnerGrn     string
+	ID           pgtype.UUID
+	OrgGrn       string
+	TaskID       pgtype.UUID
+	BotGrn       string
+	BotName      string
+	BotLook      []byte
+	State        string
+	Since        pgtype.Timestamptz
+	Runs         int32
+	MadeAt       pgtype.Timestamptz
+	OverWhy      pgtype.Text
+	SessionID    pgtype.UUID
+	RunKey       pgtype.Text
+	HeardAt      pgtype.Timestamptz
+	Conversation pgtype.Int4
+	Fresh        bool
+	StoppedWhy   pgtype.Text
+	StartOver    bool
+	GoneAt       pgtype.Timestamptz
+	LeftAt       pgtype.Timestamptz
+}

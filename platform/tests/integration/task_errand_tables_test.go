@@ -347,21 +347,21 @@ func TestTaskErrands_WhatIsAskedMarksTheTask(t *testing.T) {
 	assert.ErrorContains(t, err, "not taken back")
 }
 
-// TestMigration000276_GoesBackAndBringsTheKeysBack goes back with rows of
+// TestMigration000278_GoesBackAndBringsTheKeysBack goes back with rows of
 // both kinds of errand.
-func TestMigration000276_GoesBackAndBringsTheKeysBack(t *testing.T) {
+func TestMigration000278_GoesBackAndBringsTheKeysBack(t *testing.T) {
 	const page, errand, question, task = "e0000000-0000-0000-0000-000000000001", "e0000000-0000-0000-0000-000000000002",
 		"e0000000-0000-0000-0000-000000000003", "e0000000-0000-0000-0000-000000000004"
-	databaseURL := isolatedSchema(t, pool(t), "migrate_000276")
+	databaseURL := isolatedSchema(t, pool(t), "migrate_000278")
 	m, err := migrate.New("file://"+migrationsDir(t), databaseURL)
 	require.NoError(t, err)
 	t.Cleanup(func() { _, _ = m.Close() })
-	require.NoError(t, m.Migrate(276))
+	require.NoError(t, m.Migrate(278))
 	p, err := pgxpool.New(t.Context(), databaseURL)
 	require.NoError(t, err)
 	t.Cleanup(p.Close)
-	org, bob := orgRootGRN("mig276").String(), "grn:root/iam/user/bob"
-	execSQL(t, p, `INSERT INTO orgs (grn, name, created_at, updated_at) VALUES ($1, 'mig276', now(), now())`, org)
+	org, bob := orgRootGRN("mig278").String(), "grn:root/iam/user/bob"
+	execSQL(t, p, `INSERT INTO orgs (grn, name, created_at, updated_at) VALUES ($1, 'mig278', now(), now())`, org)
 	execSQL(t, p, `INSERT INTO cowork_nodes (id, org_grn, title, body, kind, author_grn, editor_grn, size, position)
 		VALUES ($1, $2, 'Plan', 'one', 'page', $3, $3, 3, 'a')`, page, org, bob)
 	execSQL(t, p, `INSERT INTO cowork_errands (owner_grn, id, org_grn, node_id, bot_grn, bot_name, state)
