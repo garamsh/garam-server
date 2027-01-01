@@ -4,6 +4,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
 	"github.com/garamsh/garam-server/platform/internal/botwork"
 	"github.com/garamsh/garam-server/platform/internal/chat"
+	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/keptsecret"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
@@ -101,6 +102,14 @@ func baseTables() []Table {
 			Key: "t.org_grn || ' ' || t.id", TextKey: true, NeverPlain: true,
 			Match:   "(t.org_grn, t.id) = (split_part($1, ' ', 1), split_part($1, ' ', 2)::uuid)",
 			Columns: []Column{{"head", task.ColumnHead, AsGiven}, {"text", task.ColumnText, AsGiven}}, Scope: &seal.Tasks,
+		},
+		// What a bot's call of a connection asked and was answered, which
+		// was never in plaintext and is deleted 30 days after it ended.
+		{
+			Name: "connection_calls", From: "connection_calls t", Lock: "t", Stays: true, NeverPlain: true,
+			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0", Row: "t.id::text",
+			Columns: []Column{{"asked", connection.ColumnCallAsked, AsGiven}, {"answered", connection.ColumnCallAnswered, AsGiven}},
+			Scope:   &seal.Messages,
 		},
 		ofTask("task_moves", "id", task.ColumnMove),
 		ofTask("task_questions", "id", task.ColumnQuestion),

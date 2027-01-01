@@ -29,6 +29,15 @@ SELECT org_grn, name, provider, scopes, connected_by, connected_at, status, clie
 FROM connections
 WHERE org_grn = @org_grn AND name = @name;
 
+-- A notice that a connection was made again, for one who is in the
+-- organization.
+-- name: AddConnectionNotice :exec
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id, notice, subject)
+SELECT @owner_grn::text, @org_grn::text, 'event', @link::text, 'connection_notice', gen_random_uuid(),
+    @notice::text, @subject::text
+WHERE EXISTS (SELECT 1 FROM cowork_parties p
+    WHERE p.org_grn = @org_grn::text AND p.grn = @owner_grn::text AND p.active);
+
 -- name: LockConnection :one
 SELECT org_grn, name, provider, scopes, connected_by, connected_at, status, client_id,
     sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots,
@@ -188,3 +197,254 @@ WHERE t.org_grn = @org_grn AND t.name = @name
 -- name: ReleaseConnectionTools :exec
 UPDATE connection_tools SET claimed_at = @released_to::timestamptz
 WHERE org_grn = @org_grn AND name = @name AND claimed_at = @claimed::timestamptz;
+
+-- The connections of a bot's organization whose list has the bot, and
+-- what it was given of each, by name.
+-- name: ListBotConnections :many
+SELECT c.name, c.provider, c.status, c.account, c.called, b.value
+FROM connections c
+LEFT JOIN connection_bots b ON b.org_grn = c.org_grn AND b.name = c.name AND b.bot_grn = @bot_grn::text
+WHERE c.org_grn = @org_grn
+  AND (c.allow_all_bots OR EXISTS (SELECT 1 FROM connection_allowed_bots a
+                                   WHERE a.org_grn = c.org_grn AND a.name = c.name AND a.bot_grn = @bot_grn::text))
+ORDER BY c.name;
+
+-- Every bot given a connection of the organization, of those a bots
+-- row, a live Bot declaration or an active registration still holds.
+-- name: ListGivenBots :many
+SELECT g.name, g.bot_grn, g.value
+FROM connection_bots g
+WHERE g.org_grn = @org_grn
+  AND (EXISTS (SELECT 1 FROM bots b WHERE b.grn = g.bot_grn AND b.org_grn = g.org_grn)
+       OR EXISTS (SELECT 1 FROM placed_bots p
+                  WHERE p.grn = g.bot_grn AND p.id = grn_id(g.bot_grn) AND p.org_grn = g.org_grn)
+       OR EXISTS (SELECT 1 FROM registered_bots r
+                  WHERE r.grn = g.bot_grn AND r.org_grn = g.org_grn AND r.state = 'active'))
+ORDER BY g.name, g.bot_grn;
+
+-- name: IsBotGiven :one
+SELECT EXISTS (SELECT 1 FROM connection_bots
+    WHERE org_grn = @org_grn AND name = @name AND bot_grn = @bot_grn);
+
+-- Held until the transaction ends, so that two connections of one
+-- service are not given to a bot at once.
+-- name: LockBotConnections :exec
+SELECT pg_advisory_xact_lock(hashtextextended('connection_bots ' || @bot_grn::text, 0));
+
+-- name: PutBotConnection :exec
+INSERT INTO connection_bots (org_grn, name, bot_grn, value, set_by)
+VALUES (@org_grn, @name, @bot_grn, @value, @set_by)
+ON CONFLICT (org_grn, name, bot_grn) DO UPDATE
+SET value = excluded.value, set_by = excluded.set_by, set_at = now()
+WHERE connection_bots.value <> excluded.value;
+
+-- name: DeleteBotConnection :exec
+DELETE FROM connection_bots WHERE org_grn = @org_grn AND name = @name AND bot_grn = @bot_grn;
+
+-- Takes the connection from the bots its list no longer has.
+-- name: DeleteBotsOffTheList :exec
+DELETE FROM connection_bots b
+WHERE b.org_grn = @org_grn AND b.name = @name AND NOT b.bot_grn = ANY(@listed::text[]);
+
+-- The owner of the bot's active registration with the organization,
+-- where it has one.
+-- name: RegistrationOwner :one
+SELECT owner_grn FROM registered_bots WHERE grn = @bot_grn AND org_grn = @org_grn::text AND state = 'active';
+
+-- An active member, held until the transaction ends so that a
+-- suspension or removal waits for what names them.
+-- name: LockActiveMember :one
+SELECT u.nickname FROM org_members m JOIN users u ON u.grn = m.user_grn
+WHERE m.org_grn = @org_grn AND m.user_grn = @user_grn AND m.suspended_at IS NULL
+FOR SHARE OF m;
+
+-- name: GetMemberNickname :one
+SELECT u.nickname FROM org_members m JOIN users u ON u.grn = m.user_grn
+WHERE m.org_grn = @org_grn AND m.user_grn = @user_grn AND m.suspended_at IS NULL;
+
+-- name: BotValue :one
+SELECT value FROM connection_bots WHERE org_grn = @org_grn AND name = @name AND bot_grn = @bot_grn;
+
+-- Held until the transaction ends, so that the asks of a bot are counted
+-- one at a time.
+-- name: LockAsksOf :exec
+SELECT pg_advisory_xact_lock(hashtextextended('connection_calls ' || @bot_grn::text, 0));
+
+-- name: CountOpenAsks :one
+SELECT count(*) FROM connection_calls WHERE org_grn = @org_grn AND bot_grn = @bot_grn AND state = 'waiting';
+
+-- The run of a call, held so that it is not told to stop while its call
+-- is written.
+-- name: LockRunOfCall :one
+SELECT turn_id, (stop_at IS NOT NULL OR ended_at IS NOT NULL)::boolean AS over FROM bot_runs
+WHERE id = @id AND org_grn = @org_grn AND bot_grn = @bot_grn
+FOR SHARE;
+
+-- name: ListRunAskers :many
+SELECT who_grn FROM bot_run_askers WHERE run_id = @run_id ORDER BY who_grn;
+
+-- name: AddCall :one
+INSERT INTO connection_calls (id, org_grn, bot_grn, connection, provider, connection_number, tool, run_id,
+    turn_id, request_id, askers, was_asked, state, handovers, digest, asked, key_version, handed_at)
+VALUES (@id, @org_grn, @bot_grn, @connection, @provider, @connection_number, @tool, @run_id,
+    @turn_id, @request_id, @askers, @was_asked, @state::text, @handovers, @digest, @asked, @key_version,
+    CASE WHEN @state::text = 'handing' THEN now() END)
+RETURNING asked_at;
+
+-- name: AddCallInboxRow :exec
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
+VALUES (@owner_grn, @org_grn, 'request', @link, 'call', @of_id);
+
+-- name: GetCall :one
+SELECT * FROM connection_calls WHERE org_grn = @org_grn AND id = @id;
+
+-- name: GetCalls :many
+SELECT * FROM connection_calls WHERE org_grn = @org_grn AND id = ANY(@ids::uuid[]);
+
+-- name: CallOfRequest :one
+SELECT * FROM connection_calls
+WHERE org_grn = @org_grn AND bot_grn = @bot_grn AND request_id = @request_id;
+
+-- A press moves the row it was shown and no other: the revision, and for
+-- a handing over, the connection still given to the bot.
+-- name: PressCall :execrows
+UPDATE connection_calls c SET state = @state::text, revision = c.revision + 1,
+    -- A press that gives no reason keeps what was not known.
+    reason = CASE WHEN @state::text IN ('denied', 'ended') THEN coalesce(@reason, c.reason) ELSE @reason END,
+    answered_by = sqlc.arg(answered_by)::text,
+    allowed_by = CASE WHEN @state::text = 'handing' THEN sqlc.arg(answered_by)::text ELSE c.allowed_by END,
+    handovers = c.handovers + CASE WHEN @state::text = 'handing' THEN 1 ELSE 0 END,
+    handed_at = CASE WHEN @state::text = 'handing' THEN now() ELSE c.handed_at END,
+    ended_at = CASE WHEN @state::text IN ('denied', 'canceled', 'ended') THEN now() END
+WHERE c.org_grn = @org_grn AND c.id = @id AND c.revision = @revision
+  AND (@state::text <> 'handing' OR EXISTS (SELECT 1 FROM connection_bots g
+      WHERE g.org_grn = c.org_grn AND g.name = c.connection AND g.bot_grn = c.bot_grn));
+
+-- The answer of one handing over, which settles the row while nothing
+-- was pressed since. One asked that failed or is unclear waits for a
+-- press.
+-- name: SettleCall :execrows
+UPDATE connection_calls SET state = @state::text, reason = @reason, revision = revision + 1,
+    asked = @asked, answered = @answered, key_version = @key_version,
+    ended_at = CASE WHEN @state::text = 'done' OR NOT was_asked THEN now() END
+WHERE org_grn = @org_grn AND id = @id AND handovers = @handovers AND state IN ('handing', 'unclear')
+  AND revision = @revision;
+
+-- Why a press is refused whatever the rules say: the work was stopped,
+-- its chat is gone, the bot is, or its owner or one who asked is not an
+-- active member.
+-- name: PressStanding :one
+SELECT
+    EXISTS (SELECT 1 FROM bot_runs r WHERE r.id = @run_id AND r.stop_at IS NOT NULL)::boolean AS stopped,
+    (sqlc.narg('turn_id')::uuid IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM bot_chat_turns t WHERE t.id = sqlc.narg('turn_id')::uuid))::boolean AS chat_gone,
+    (NOT EXISTS (SELECT 1 FROM cowork_parties p
+        WHERE p.org_grn = @org_grn::text AND p.grn = @bot_grn::text AND p.active))::boolean AS bot_gone,
+    EXISTS (
+        SELECT 1 FROM unnest(@people::text[]) AS w (who)
+        WHERE NOT EXISTS (SELECT 1 FROM cowork_parties p
+            WHERE p.org_grn = @org_grn::text AND p.grn = w.who AND p.active)
+    )::boolean AS asker_gone;
+
+-- name: SweepHanding :execrows
+UPDATE connection_calls SET state = 'unclear', reason = 'no_answer', revision = revision + 1,
+    ended_at = CASE WHEN NOT was_asked THEN now() END
+WHERE state = 'handing' AND ended_at IS NULL AND handed_at < now() - @older::interval;
+
+-- name: SweepWaiting :execrows
+UPDATE connection_calls SET state = 'lapsed', revision = revision + 1, ended_at = now()
+WHERE state = 'waiting' AND asked_at < now() - @older::interval;
+
+-- name: SweepUnsettled :execrows
+UPDATE connection_calls SET state = 'ended', revision = revision + 1, ended_at = now()
+WHERE state IN ('failed', 'unclear') AND ended_at IS NULL AND asked_at < now() - @older::interval;
+
+-- name: SweepContents :execrows
+UPDATE connection_calls SET asked = NULL, answered = NULL, key_version = NULL
+WHERE asked IS NOT NULL AND ended_at < now() - @older::interval;
+
+-- name: AddReadRecord :exec
+INSERT INTO audit_connection_calls
+    (call_id, org_grn, bot_grn, run_id, askers, connection, tool, reads, outcome, reason)
+VALUES (@call_id, @org_grn, @bot_grn, @run_id,
+    ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = @run_id ORDER BY a.who_grn),
+    @connection, @tool, true, @outcome, @reason);
+
+-- The bot's gift, held so that it is not taken while a call is written.
+-- name: LockGift :one
+SELECT value FROM connection_bots WHERE org_grn = @org_grn AND name = @name AND bot_grn = @bot_grn
+FOR SHARE;
+
+-- name: ListCallInboxOfBot :many
+-- One's rows of the calls of one bot and of the notices of it, the
+-- newest first, from after the place given. The link of each is the
+-- bot.
+SELECT i.id, i.of_id, i.of_type, i.notice, i.subject, i.at, i.read_at, i.done_at, i.later,
+        i.link AS bot_grn,
+        EXISTS (SELECT 1 FROM bots b WHERE b.org_grn = i.org_grn AND b.grn = i.link
+            UNION ALL SELECT 1 FROM placed_bots b WHERE b.org_grn = i.org_grn AND b.grn = i.link
+            UNION ALL SELECT 1 FROM registered_bots b
+                WHERE b.org_grn = i.org_grn AND b.grn = i.link AND b.state = 'active') AS bot_there
+FROM inbox_rows i
+WHERE i.owner_grn = @who AND i.org_grn = @org_grn AND i.of_type IN ('call', 'connection_notice')
+    AND i.link = @bot_grn
+    AND (i.done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR i.read_at IS NULL)
+    AND (sqlc.narg('after_at')::timestamptz IS NULL OR i.at < sqlc.narg('after_at')::timestamptz
+        OR (i.at = sqlc.narg('after_at')::timestamptz AND i.id > sqlc.narg('after_id')::uuid))
+ORDER BY i.at DESC, i.id
+LIMIT @most;
+
+-- name: ListCallInboxLatest :many
+-- The latest per_bot rows of each of the bots one has such rows of, the
+-- bot of the newest row first, from after the place given, which is that
+-- of a bot's newest row.
+WITH mine AS (
+    SELECT i.id, i.of_id, i.of_type, i.notice, i.subject, i.at, i.read_at, i.done_at, i.later,
+        i.link AS bot_grn,
+        EXISTS (SELECT 1 FROM bots b WHERE b.org_grn = i.org_grn AND b.grn = i.link
+            UNION ALL SELECT 1 FROM placed_bots b WHERE b.org_grn = i.org_grn AND b.grn = i.link
+            UNION ALL SELECT 1 FROM registered_bots b
+                WHERE b.org_grn = i.org_grn AND b.grn = i.link AND b.state = 'active') AS bot_there
+    FROM inbox_rows i
+    WHERE i.owner_grn = @who AND i.org_grn = @org_grn AND i.of_type IN ('call', 'connection_notice')
+        AND (i.done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR i.read_at IS NULL)
+), listed AS (
+    SELECT newest.bot_grn FROM (
+        SELECT DISTINCT ON (mine.bot_grn) mine.bot_grn, mine.at, mine.id FROM mine
+        ORDER BY mine.bot_grn, mine.at DESC, mine.id
+    ) newest
+    WHERE sqlc.narg('after_at')::timestamptz IS NULL OR newest.at < sqlc.narg('after_at')::timestamptz
+        OR (newest.at = sqlc.narg('after_at')::timestamptz AND newest.id > sqlc.narg('after_id')::uuid)
+    ORDER BY newest.at DESC, newest.id
+    LIMIT @most
+)
+SELECT ranked.id, ranked.of_id, ranked.of_type, ranked.notice, ranked.subject, ranked.at, ranked.read_at,
+    ranked.done_at, ranked.later, ranked.bot_grn, ranked.bot_there
+FROM (
+    SELECT mine.*, row_number() OVER (PARTITION BY mine.bot_grn ORDER BY mine.at DESC, mine.id) AS nth
+    FROM mine JOIN listed ON listed.bot_grn = mine.bot_grn
+) ranked
+WHERE ranked.nth <= @per_bot::bigint
+ORDER BY ranked.at DESC, ranked.id;
+
+-- name: ListOpenCallRows :many
+-- One's rows of the calls that offer a press.
+SELECT i.id, i.done_at, i.later, c.bot_grn FROM inbox_rows i
+JOIN connection_calls c ON c.org_grn = i.org_grn AND c.id = i.of_id
+WHERE i.owner_grn = @who AND i.org_grn = @org_grn AND i.of_type = 'call'
+    AND c.was_asked AND c.state IN ('waiting', 'failed', 'unclear') AND c.ended_at IS NULL;
+
+-- name: ListCallCards :many
+-- The asked calls of one person's chats, the latest first: those of the
+-- chat with one bot, or of all where bot_grn is empty.
+SELECT c.id, t.message_id FROM connection_calls c
+JOIN bot_chat_turns t ON t.id = c.turn_id
+JOIN org_messages m ON m.id = t.message_id
+WHERE c.org_grn = @org_grn AND m.sender_grn = @person_grn AND c.was_asked
+    AND (@bot_grn::text = '' OR c.bot_grn = @bot_grn::text)
+    AND (NOT @open_only::boolean
+        OR (c.state IN ('waiting', 'handing', 'failed', 'unclear') AND c.ended_at IS NULL))
+    AND (sqlc.narg('before_at')::timestamptz IS NULL
+        OR (c.asked_at, c.id::text) < (sqlc.narg('before_at')::timestamptz, @before_id::text))
+ORDER BY c.asked_at DESC, c.id DESC
+LIMIT @most;
