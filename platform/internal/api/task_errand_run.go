@@ -162,13 +162,15 @@ func (s *Server) taskErrandsOf(r *http.Request, owner, pc, session string) ([]wa
 }
 
 // takeTaskErrand begins a run of a task's errand on the caller's PC.
-func (s *Server) takeTaskErrand(w http.ResponseWriter, r *http.Request, current signedIn, e task.OwnErrand, body apigen.ErrandTake) {
+func (s *Server) takeTaskErrand(w http.ResponseWriter, r *http.Request, current signedIn, e task.OwnErrand, body errandTake) {
 	if _, err := s.taskErrandOwner(r, e); err != nil {
 		writeError(w, meErrandError(err))
 		return
 	}
 	run, err := s.tasks.TakeErrand(r.Context(), current.user.GRN.String(), e,
-		task.ErrandTaker{PC: body.Pc, Session: current.session.ID, Key: body.Key})
+		task.ErrandTaker{
+			PC: body.Pc, Session: current.session.ID, Key: body.Key, Clean: body.Outside != nil && !*body.Outside,
+		})
 	if err != nil {
 		writeError(w, meErrandError(err))
 		return

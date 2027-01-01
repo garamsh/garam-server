@@ -124,7 +124,7 @@ func (q *Queries) AddReaders(ctx context.Context, arg AddReadersParams) error {
 const askTaskErrand = `-- name: AskTaskErrand :one
 UPDATE task_errands SET state = 'asking', since = now()
 WHERE owner_grn = $1 AND id = $2 AND state = 'working' AND runs = $3
-RETURNING owner_grn, id, org_grn, task_id, bot_grn, bot_name, bot_look, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, start_over, gone_at, left_at
+RETURNING owner_grn, id, org_grn, task_id, bot_grn, bot_name, bot_look, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, start_over, clean_run, gone_at, left_at
 `
 
 type AskTaskErrandParams struct {
@@ -157,6 +157,7 @@ func (q *Queries) AskTaskErrand(ctx context.Context, arg AskTaskErrandParams) (T
 		&i.Fresh,
 		&i.StoppedWhy,
 		&i.StartOver,
+		&i.CleanRun,
 		&i.GoneAt,
 		&i.LeftAt,
 	)
@@ -2220,6 +2221,39 @@ func (q *Queries) LockTaskNames(ctx context.Context, orgGrn string) error {
 	return err
 }
 
+const markErrandOfMarkedTask = `-- name: MarkErrandOfMarkedTask :execrows
+UPDATE task_errands e SET clean_run = NULL
+WHERE e.owner_grn = $1 AND e.id = $2 AND e.clean_run IS NOT NULL AND EXISTS (
+    SELECT 1 FROM tasks t WHERE t.org_grn = e.org_grn AND t.id = e.task_id AND t.outside IS NOT FALSE
+    UNION ALL
+    SELECT 1 FROM task_comments c WHERE c.org_grn = e.org_grn AND c.task_id = e.task_id AND c.outside IS NOT FALSE
+    UNION ALL
+    SELECT 1 FROM task_questions a WHERE a.org_grn = e.org_grn AND a.task_id = e.task_id AND a.outside IS NOT FALSE
+    UNION ALL
+    SELECT 1 FROM task_answers a WHERE a.org_grn = e.org_grn AND a.task_id = e.task_id AND a.outside IS NOT FALSE
+    UNION ALL
+    SELECT 1 FROM task_errand_questions a
+    WHERE a.org_grn = e.org_grn AND a.task_id = e.task_id AND a.outside IS NOT FALSE
+    UNION ALL
+    SELECT 1 FROM task_errand_answers a
+    WHERE a.org_grn = e.org_grn AND a.task_id = e.task_id AND a.outside IS NOT FALSE)
+`
+
+type MarkErrandOfMarkedTaskParams struct {
+	OwnerGrn string
+	ID       pgtype.UUID
+}
+
+// The same, where anything of the task that a run reads bears the mark
+// or is not known to be without it.
+func (q *Queries) MarkErrandOfMarkedTask(ctx context.Context, arg MarkErrandOfMarkedTaskParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markErrandOfMarkedTask, arg.OwnerGrn, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const markInboxRows = `-- name: MarkInboxRows :exec
 UPDATE inbox_rows SET
     read_at = CASE WHEN $1::boolean IS NULL THEN read_at
@@ -2278,6 +2312,21 @@ type MarkReadersParams struct {
 
 func (q *Queries) MarkReaders(ctx context.Context, arg MarkReadersParams) error {
 	_, err := q.db.Exec(ctx, markReaders, arg.Readers, arg.OrgGrn, arg.TaskID)
+	return err
+}
+
+const markTaskErrand = `-- name: MarkTaskErrand :exec
+UPDATE task_errands SET clean_run = NULL WHERE owner_grn = $1 AND id = $2
+`
+
+type MarkTaskErrandParams struct {
+	OwnerGrn string
+	ID       pgtype.UUID
+}
+
+// Outside words are in the errand's run from now on.
+func (q *Queries) MarkTaskErrand(ctx context.Context, arg MarkTaskErrandParams) error {
+	_, err := q.db.Exec(ctx, markTaskErrand, arg.OwnerGrn, arg.ID)
 	return err
 }
 
@@ -2573,8 +2622,9 @@ func (q *Queries) StopWaitingTaskErrand(ctx context.Context, arg StopWaitingTask
 const takeTaskErrand = `-- name: TakeTaskErrand :one
 UPDATE task_errands
 SET state = 'working', since = now(), runs = runs + 1, session_id = $1::uuid, run_key = $2::text,
-    heard_at = now(), conversation = $3::int, fresh = $4, stopped_why = NULL, start_over = false
-WHERE owner_grn = $5 AND id = $6
+    heard_at = now(), conversation = $3::int, fresh = $4, stopped_why = NULL, start_over = false,
+    clean_run = CASE WHEN $5::boolean THEN runs + 1 END
+WHERE owner_grn = $6 AND id = $7
 RETURNING owner_grn, id, org_grn, task_id, bot_grn, bot_name, bot_look, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, start_over, clean_run, gone_at, left_at
 `
 
@@ -2583,6 +2633,7 @@ type TakeTaskErrandParams struct {
 	RunKey       string
 	Conversation int32
 	Fresh        bool
+	Clean        bool
 	OwnerGrn     string
 	ID           pgtype.UUID
 }
@@ -2593,6 +2644,7 @@ func (q *Queries) TakeTaskErrand(ctx context.Context, arg TakeTaskErrandParams) 
 		arg.RunKey,
 		arg.Conversation,
 		arg.Fresh,
+		arg.Clean,
 		arg.OwnerGrn,
 		arg.ID,
 	)

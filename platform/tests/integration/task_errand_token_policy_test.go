@@ -4,6 +4,7 @@ package integration_test
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"testing"
 
@@ -43,6 +44,12 @@ func (r taskRun) exchanges(scope string, key *dpoptest.Key) (int, map[string]any
 // his, take the run and exchange for its token.
 func newTaskRun(t *testing.T) taskRun {
 	t.Helper()
+	return newTaskRunSaying(t, nil)
+}
+
+// newTaskRunSaying is newTaskRun whose take says also said.
+func newTaskRunSaying(t *testing.T, said map[string]any) taskRun {
+	t.Helper()
 	w := newAccessWorld(t)
 	w.db = w.pool
 	w.moveTasks(true)
@@ -59,8 +66,9 @@ func newTaskRun(t *testing.T) taskRun {
 	require.Equal(t, http.StatusOK, status, out)
 	device, key := w.signsIn("bob"), dpoptest.NewKey(t)
 	r.key, r.device = key.Thumbprint(t), device
-	status, out = w.as("bob", http.MethodPost, "/v1/me/errands/"+r.errand+"/take",
-		map[string]any{"pc": errandDesk, "key": r.key})
+	take := map[string]any{"pc": errandDesk, "key": r.key}
+	maps.Copy(take, said)
+	status, out = w.as("bob", http.MethodPost, "/v1/me/errands/"+r.errand+"/take", take)
 	require.Equal(t, http.StatusOK, status, out)
 	status, out = r.exchanges(taskScopes, dpoptest.NewKey(t))
 	require.Equal(t, http.StatusBadRequest, status, "a key that did not take the run: %v", out)
@@ -77,6 +85,87 @@ func (r taskRun) last() string {
 	status, out := r.asRun(http.MethodGet, r.of(r.task), nil)
 	require.Equal(r.t, http.StatusOK, status, out)
 	return out["last"].(map[string]any)["id"].(string)
+}
+
+// writesMarked has the run comment on its task and answers whether the
+// comment bears the mark of outside words, or is not known to be without
+// it.
+func (r taskRun) writesMarked() bool {
+	r.t.Helper()
+	id := uuid.NewString()
+	status, out := r.asRun(http.MethodPost, r.of(r.task)+"/comments", map[string]any{"id": id, "body": "counted"})
+	require.Equal(r.t, http.StatusCreated, status, out)
+	var marked bool
+	require.NoError(r.t, r.pool.QueryRow(context.Background(),
+		`SELECT outside IS NOT FALSE FROM task_comments WHERE id = $1`, id).Scan(&marked))
+	return marked
+}
+
+func (r taskRun) keeps(body any) int {
+	r.t.Helper()
+	status, _ := r.asRun(http.MethodPost, "/v1/me/errands/"+r.errand+"/keep", body)
+	return status
+}
+
+// TestTaskErrandToken_ARunWritesWithoutTheMarkWhereItsPCAndGaramSaySo
+// holds what a run says of outside words (ADR-0481).
+func TestTaskErrandToken_ARunWritesWithoutTheMarkWhereItsPCAndGaramSaySo(t *testing.T) {
+	none := map[string]any{"outside": false}
+	t.Run("a take that says nothing is marked", func(t *testing.T) {
+		r := newTaskRun(t)
+		assert.True(t, r.writesMarked())
+	})
+	t.Run("a take that says there are", func(t *testing.T) {
+		r := newTaskRunSaying(t, map[string]any{"outside": true})
+		assert.True(t, r.writesMarked())
+	})
+	t.Run("raised in the run and never lowered", func(t *testing.T) {
+		r := newTaskRunSaying(t, none)
+		assert.False(t, r.writesMarked())
+		assert.Equal(t, http.StatusNoContent, r.keeps(nil))
+		assert.Equal(t, http.StatusNoContent, r.keeps(map[string]any{}))
+		assert.False(t, r.writesMarked(), "a word that says nothing of it")
+		assert.Equal(t, http.StatusBadRequest, r.keeps(none))
+		assert.Equal(t, http.StatusNoContent, r.keeps(map[string]any{"outside": true}))
+		assert.Equal(t, http.StatusNoContent, r.keeps(map[string]any{"outside": true}))
+		assert.Equal(t, http.StatusNoContent, r.keeps(nil))
+		assert.True(t, r.writesMarked())
+		status, out := r.as("bob", http.MethodPost, "/v1/me/errands/"+r.errand+"/take",
+			map[string]any{"pc": errandDesk, "key": r.key, "outside": false})
+		require.Equal(t, http.StatusOK, status, out)
+		assert.True(t, r.writesMarked(), "the same run taken again")
+	})
+	t.Run("the same run taken again saying nothing", func(t *testing.T) {
+		r := newTaskRunSaying(t, none)
+		status, out := r.as("bob", http.MethodPost, "/v1/me/errands/"+r.errand+"/take",
+			map[string]any{"pc": errandDesk, "key": r.key})
+		require.Equal(t, http.StatusOK, status, out)
+		assert.True(t, r.writesMarked())
+	})
+	// A server of before begins a run and leaves the column as it was.
+	t.Run("a run the column was not written for", func(t *testing.T) {
+		r := newTaskRunSaying(t, none)
+		execSQL(t, r.pool, `UPDATE task_errands SET clean_run = runs - 1`)
+		assert.True(t, r.writesMarked())
+	})
+	for name, mark := range map[string]string{
+		"a marked task":          `UPDATE tasks SET outside = true WHERE id = $1`,
+		"a task not known of":    `UPDATE tasks SET outside = NULL WHERE id = $1`,
+		"a marked comment on it": `UPDATE task_comments SET outside = true WHERE task_id = $1`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newTaskRunSaying(t, none)
+			status, out := r.as("ada", http.MethodPost, r.of(r.task)+"/comments",
+				map[string]any{"id": uuid.NewString(), "body": "from elsewhere"})
+			require.Equal(t, http.StatusCreated, status, out)
+			execSQL(t, r.pool, mark, r.task)
+			// The write is the run's first request since.
+			assert.True(t, r.writesMarked())
+			// What was read stays read, the comment gone.
+			execSQL(t, r.pool, `DELETE FROM task_comments WHERE task_id = $1`, r.task)
+			assert.True(t, r.writesMarked())
+		})
+	}
 }
 
 // TestTaskErrandToken_ARunReachesItsTaskAloneAndWritesAsItsBot holds

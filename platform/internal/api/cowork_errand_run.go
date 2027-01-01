@@ -1,6 +1,8 @@
 package api
 
 import (
+	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -267,6 +269,27 @@ func (s *Server) GetMyErrand(w http.ResponseWriter, r *http.Request, id apigen.E
 	s.writeErrand(w, r, current.user.GRN.String(), e.ID)
 }
 
+// errandTake is a take with what its PC says of outside words.
+type errandTake struct {
+	apigen.ErrandTake
+	Outside *bool `json:"outside"`
+}
+
+// keptSays reads what a run's word says of outside words: that they are
+// in it from now on, or nothing. Nothing takes the mark back.
+func keptSays(r *http.Request) (bool, error) {
+	var body struct {
+		Outside *bool `json:"outside"`
+	}
+	if err := decodeJSON(r, &body); err != nil && !errors.Is(err, io.EOF) {
+		return false, err
+	}
+	if body.Outside != nil && !*body.Outside {
+		return false, errorx.New(errorx.KindInvalidArgument, "a run says of outside words that they are in it, or nothing")
+	}
+	return body.Outside != nil, nil
+}
+
 // TakeMyErrand begins a run of an errand on the caller's PC.
 func (s *Server) TakeMyErrand(w http.ResponseWriter, r *http.Request, id apigen.ErrandId) {
 	current, e, ofTask, err := s.myErrand(r, id)
@@ -274,7 +297,7 @@ func (s *Server) TakeMyErrand(w http.ResponseWriter, r *http.Request, id apigen.
 		writeError(w, err)
 		return
 	}
-	var body apigen.ErrandTake
+	var body errandTake
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)
 		return
@@ -330,8 +353,16 @@ func (s *Server) KeepMyErrandRun(w http.ResponseWriter, r *http.Request, _ apige
 		writeError(w, err)
 		return
 	}
+	marks, err := keptSays(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	// A page's errand is marked whatever is said of it.
 	if c.user.Errand.Task != "" {
-		err = s.mayOnTaskErrand(r, c, "")
+		if err = s.mayOnTaskErrand(r, c, ""); err == nil && marks {
+			err = s.tasks.MarkErrand(r.Context(), c.user.GRN.String(), c.user.Errand.ID)
+		}
 	} else {
 		err = s.mayGoOn(r, c)
 	}

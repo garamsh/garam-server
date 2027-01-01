@@ -449,9 +449,33 @@ WHERE org_grn = @org_grn AND task_id = @task_id AND bot_grn = @bot_grn;
 -- name: TakeTaskErrand :one
 UPDATE task_errands
 SET state = 'working', since = now(), runs = runs + 1, session_id = @session_id::uuid, run_key = @run_key::text,
-    heard_at = now(), conversation = @conversation::int, fresh = @fresh, stopped_why = NULL, start_over = false
+    heard_at = now(), conversation = @conversation::int, fresh = @fresh, stopped_why = NULL, start_over = false,
+    clean_run = CASE WHEN @clean::boolean THEN runs + 1 END
 WHERE owner_grn = @owner_grn AND id = @id
 RETURNING *;
+
+-- name: MarkTaskErrand :exec
+-- Outside words are in the errand's run from now on.
+UPDATE task_errands SET clean_run = NULL WHERE owner_grn = @owner_grn AND id = @id;
+
+-- name: MarkErrandOfMarkedTask :execrows
+-- The same, where anything of the task that a run reads bears the mark
+-- or is not known to be without it.
+UPDATE task_errands e SET clean_run = NULL
+WHERE e.owner_grn = @owner_grn AND e.id = @id AND e.clean_run IS NOT NULL AND EXISTS (
+    SELECT 1 FROM tasks t WHERE t.org_grn = e.org_grn AND t.id = e.task_id AND t.outside IS NOT FALSE
+    UNION ALL
+    SELECT 1 FROM task_comments c WHERE c.org_grn = e.org_grn AND c.task_id = e.task_id AND c.outside IS NOT FALSE
+    UNION ALL
+    SELECT 1 FROM task_questions a WHERE a.org_grn = e.org_grn AND a.task_id = e.task_id AND a.outside IS NOT FALSE
+    UNION ALL
+    SELECT 1 FROM task_answers a WHERE a.org_grn = e.org_grn AND a.task_id = e.task_id AND a.outside IS NOT FALSE
+    UNION ALL
+    SELECT 1 FROM task_errand_questions a
+    WHERE a.org_grn = e.org_grn AND a.task_id = e.task_id AND a.outside IS NOT FALSE
+    UNION ALL
+    SELECT 1 FROM task_errand_answers a
+    WHERE a.org_grn = e.org_grn AND a.task_id = e.task_id AND a.outside IS NOT FALSE);
 
 -- name: StopTaskErrand :execrows
 UPDATE task_errands SET state = 'stopped', since = now(), stopped_why = @why::text

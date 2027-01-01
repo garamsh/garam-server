@@ -8,6 +8,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/audit"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
+	"github.com/garamsh/garam-server/platform/internal/outside"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -63,6 +64,12 @@ func (s *Server) delegated(r *http.Request) (*user.User, error) {
 	}
 	orgchange.ByBot(r.Context(), accepted.Bot.String(), accepted.Owner.String())
 	if on != nil {
+		// The PC is its owner's program, believed as the owner is: what a
+		// run writes with no outside words in it is written as theirs.
+		// Any other run names nobody, which is read as outside words.
+		if on.Clean {
+			outside.ByPerson(r.Context(), accepted.Owner)
+		}
 		return &user.User{GRN: accepted.Owner, Scope: accepted.Scope, Errand: on}, nil
 	}
 	if err := s.enterRun(r, accepted.Standing); err != nil {
