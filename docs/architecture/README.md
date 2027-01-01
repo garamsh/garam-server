@@ -3547,3 +3547,7 @@ ADRs:
   the members page offers none; `…/agents/new` opens its Bot side where
   a cluster hosts bots; supersedes 0357 in part; amends 0354 and 0359;
   accepted
+- [0490](./adr/0490-each-serve-api-takes-four-emails-at-once-of-which-one-organizations-are-two-at-most.md)
+  — a `serve api` takes four emails at once, one organization's two at
+  most, so that a sender's slow name servers hold up no one else; amends
+  0476; accepted, built

@@ -89,7 +89,8 @@ a time by the database.
   reads a queue and a bucket of Amazon SES. Nothing else names a service.
 - **It is filed by who had the address when it arrived.** Whether that
   address's email was on is read as garam takes it. Each `serve api`
-  takes four at once, of which one organization's are half at the most.
+  takes four at once, of which one organization's are half at the most
+  ([ADR-0490](./adr/0490-each-serve-api-takes-four-emails-at-once-of-which-one-organizations-are-two-at-most.md)).
   Each is read within bounds, sealed and stored in one transaction with
   its Inbox rows, and then deleted at the source.
 - One that is not finished is hidden at the source for five minutes,
