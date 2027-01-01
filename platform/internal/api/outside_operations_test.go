@@ -132,6 +132,8 @@ var rowsAsked = map[string]string{
 	"PATCH /tasks/{task}":                                                   `{"version":1,"title":"Count"}`,
 	"POST /tasks":                                                           `{"id":"NEW","title":"Count","assignee":"PERSON"}`,
 	"PUT /tasks/{task}/readers":                                             `{"version":1,"readers":[]}`,
+	"POST /tasks/{task}/links":                                              `{"version":1,"link":"grn:ORG/iam/document/PAGE"}`,
+	"DELETE /tasks/{task}/links?version=1&link=grn:ORG/iam/document/PAGE":   ``,
 	"GET /tasks/{task}/moves":                                               ``,
 	"POST /tasks/{task}/moves":                                              `{"move":"finish","over":"x"}`,
 	"GET /tasks/{task}/questions":                                           ``,
