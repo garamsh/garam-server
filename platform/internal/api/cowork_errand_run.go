@@ -1,6 +1,8 @@
 package api
 
 import (
+	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -267,6 +269,19 @@ func (s *Server) GetMyErrand(w http.ResponseWriter, r *http.Request, id apigen.E
 	s.writeErrand(w, r, current.user.GRN.String(), e.ID)
 }
 
+// keptSays reads what a run's word says of outside words: that they are
+// in it from now on, or nothing. Nothing takes the mark back.
+func keptSays(r *http.Request) (bool, error) {
+	var body apigen.ErrandKeep
+	if err := decodeJSON(r, &body); err != nil && !errors.Is(err, io.EOF) {
+		return false, err
+	}
+	if body.Outside != nil && !bool(*body.Outside) {
+		return false, errorx.New(errorx.KindInvalidArgument, "a run says of outside words that they are in it, or nothing")
+	}
+	return body.Outside != nil, nil
+}
+
 // TakeMyErrand begins a run of an errand on the caller's PC.
 func (s *Server) TakeMyErrand(w http.ResponseWriter, r *http.Request, id apigen.ErrandId) {
 	current, e, ofTask, err := s.myErrand(r, id)
@@ -330,8 +345,21 @@ func (s *Server) KeepMyErrandRun(w http.ResponseWriter, r *http.Request, _ apige
 		writeError(w, err)
 		return
 	}
+	marks, err := keptSays(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	// A page's errand is marked whatever is said of it.
 	if c.user.Errand.Task != "" {
-		err = s.mayOnTaskErrand(r, c, "")
+		// The mark only makes the run more careful, so it is kept
+		// whatever the check after it answers.
+		if marks {
+			err = s.tasks.MarkErrand(r.Context(), c.user.GRN.String(), c.user.Errand.ID)
+		}
+		if err == nil {
+			err = s.mayOnTaskErrand(r, c, "")
+		}
 	} else {
 		err = s.mayGoOn(r, c)
 	}

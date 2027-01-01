@@ -95,6 +95,9 @@ type Errand struct {
 	// the key it is held by.
 	Run          int
 	Session, Key string
+	// Clean is whether the run holds no outside words (ADR-0481), which
+	// only a run of a task's errand may.
+	Clean bool
 }
 
 // InPerson reports whether u is a person making the request themself,

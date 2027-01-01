@@ -101,6 +101,7 @@ type taskParts struct {
 	links     []task.Link
 	comments  int
 	errand    *task.Errand
+	asked     *db.GetTaskErrandQuestionRow
 }
 
 // parts reads what is beside the rows of the tasks of ids, one query for
@@ -156,6 +157,14 @@ func (o ofOrg) parts(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]*taskP
 	for id, e := range errands {
 		out[id].errand = e
 	}
+	asked, err := o.q.LastTaskErrandQuestions(ctx, db.LastTaskErrandQuestionsParams{OrgGrn: org, Ids: of})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read what the errands' owners are asked", nil, nil)
+	}
+	for _, r := range asked {
+		row := db.GetTaskErrandQuestionRow(r)
+		out[r.TaskID.Bytes].asked = &row
+	}
 	return out, nil
 }
 
@@ -189,6 +198,16 @@ func (t onTask) assemble(ctx context.Context, row db.LockTaskRow, parts *taskPar
 		return task.State{}, err
 	}
 	out.Links, out.Comments, out.Errand = parts.links, parts.comments, parts.errand
+	if out.Errand != nil && parts.asked != nil {
+		asked, err := t.errandQuestion(ctx, *parts.asked)
+		if err != nil {
+			return task.State{}, err
+		}
+		// One whose words do not open is not said to be asked.
+		if asked.Kind != "" {
+			out.Errand.Question = &asked
+		}
+	}
 	return out, nil
 }
 
