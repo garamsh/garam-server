@@ -736,12 +736,42 @@ How the file is made:
 - What one may hold is what an organization's files and pages may hold
   together, and it counts towards neither.
 
-**Decided, not built: an owner allows garam's staff to read** (ADR-0479).
-`staff_grants` has what an owner allowed garam's staff to read,
-teams' documents and bots and single tasks, and until when, 7 days at
-most. Without one the staff routes answer 404. A bot's instructions,
-declarations and the messages of orders, in plaintext today, are sealed
-before staff access is offered.
+**An owner allows garam's staff to read** (ADR-0479 decisions 10 to 12).
+`platform/internal/staffaccess` keeps a row of `staff_grants` for each
+time: who allowed it, why, when it began and when it ends. The routes
+under `/orgs/{org}/staff-grants` answer 404, to an owner too, until the
+routes staff read by are built and a deployment offers them
+([deployment-needs.md](./deployment-needs.md)).
+
+- **It is an owner's in person**, as a download is: `ownersSession`, in
+  the browser's cookie, signed in within 10 minutes. Any owner lists the
+  grants and ends one, in any session and with no new sign-in.
+- **It names what it opens.** `staff_grant_scopes` has of a team or a
+  project its documents, its bots or both, and a task by its ID. A team
+  opens no task. What the organization does not have is refused 404.
+  One who allows a task they may not read is answered its ID and no
+  title.
+- **It ends by itself**, 1, 3 or 7 days after it began, by the database's
+  clock. The database refuses a row with no end or a later one, and any
+  change of a row but its end. What it opens is written in the
+  transaction that makes it, and a later one adds nothing. A change ends
+  the grant and makes another.
+- **It ends at once where who allowed it is no owner who may act any
+  more**: given another role, suspended, or gone. A trigger on
+  `org_members` ends it, whichever way that came about.
+- The reason is sealed under the organization's space key. One that does
+  not open is left out, and the grant is listed and ended all the same.
+- Each act is a line of `org_changes`, and an Inbox row of the kind
+  `company` for every owner and administrator who is not suspended, who
+  did it among them.
+- **What staff are answered is a line of `staff_reads`**
+  ([audit.md](./audit.md)). Nothing writes one yet.
+- A company's file has both, as `records/staff-grants.jsonl` and
+  `records/staff-reads.jsonl`. The rows go with their organization.
+
+**Decided, not built: garam's staff read what a grant opens.** Without
+one the staff routes answer 404. What they would read and is kept in
+plaintext today is sealed before staff access is offered.
 
 ## Kept secrets
 

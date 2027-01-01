@@ -448,6 +448,8 @@ list below is today's tree
 - `platform/internal/account/` — deleting an account across the domains.
 - `platform/internal/orgexport/` — the file of an organization's data,
   made of the parts other domains write.
+- `platform/internal/staffaccess/` — what owners allow garam's staff to
+  read, and until when.
 - `platform/internal/webhook/` — the webhooks of a person's automations.
 
 `grn`, `errorx` and `listfilter` are the packages domains share with

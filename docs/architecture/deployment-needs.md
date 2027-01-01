@@ -1341,7 +1341,9 @@ it set no bot has email. For sending, `serve api` will need:
 Decided, not built ([ADR-0479](./adr/0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)).
 An operator sets `GARAM_STAFF_READERS`, the accounts that are staff, only
 where each of these holds. With none set the routes do not exist and the
-console shows no such page.
+console shows no such page. No release reads the setting yet: owners'
+grants are kept and ended by `platform/internal/staffaccess`, whose routes
+answer 404 in every deployment until staff have routes to read by.
 
 - [ ] Only the server's own identity may have the root key open
       something. No person's identity and no other program's may.

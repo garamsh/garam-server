@@ -81,11 +81,14 @@ credential events through `listCredentialEvents`
   paged like every list. The policy service decides the action,
   current, as for the audit records.
 
-- **Decided, not built: what garam's staff read is a line**
+- **What garam's staff read is a line**
   ([ADR-0479](./adr/0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)).
-  `staff_reads` has who, what and when for each answer of the staff
-  routes, committed before the answer and never changed or deleted but
-  with its organization. `listAccessLog` answers it.
+  `staff_reads` has who, by the name they went by then, what, under which
+  grant and when, and of a list how many it named. The database refuses
+  to change or delete a line, but with its organization. `listAccessLog`
+  answers it as the kind `staff`, with the name and not the account.
+  Decided, not built: the staff routes, each of which commits its line
+  before it answers.
 
 A message a bot posts by its delegated token records the owner it acted
 for beside the sender in the send event (`owner_grn`,
