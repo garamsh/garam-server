@@ -33,7 +33,6 @@ import (
 	dpoppg "github.com/garamsh/garam-server/platform/internal/dpop/postgres"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/operator"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	presencepg "github.com/garamsh/garam-server/platform/internal/presence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/product"
 	productpg "github.com/garamsh/garam-server/platform/internal/product/postgres"

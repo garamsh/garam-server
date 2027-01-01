@@ -24,7 +24,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
 	feedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"

@@ -19,7 +19,6 @@ import (
 	policyv1 "github.com/garamsh/garam-server/lib/policy-sdk-go/gen/garam/policy/v1"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	decisiongrpc "github.com/garamsh/garam-server/platform/internal/policydecision/grpc"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
