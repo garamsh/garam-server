@@ -53,7 +53,8 @@ func (s *Server) ListConnectionProviders(w http.ResponseWriter, r *http.Request,
 			out.Providers = append(out.Providers, apigen.ConnectionProvider{Id: p.ID, DisplayName: p.DisplayName,
 				Scopes: nonNil(p.Scopes), Hosts: nonNil(p.Hosts), SlackApp: isTrue(p.SlackApp != nil),
 				PersonOnly: isTrue(p.PersonOnly), EveryScope: isTrue(p.EveryScope),
-				ChosenThereForEveryone: isTrue(p.ChosenThereForEveryone)})
+				ChosenThereForEveryone: isTrue(p.ChosenThereForEveryone),
+				Attribution:            attributionToAPI(p.Attribution)})
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -239,8 +240,17 @@ func (s *Server) finishConnection(r *http.Request, flow connection.Flow, state, 
 // it (ADR-0477 decision 4).
 func (s *Server) toldOfConnection(r *http.Request, of grn.GRN, exchanged connection.Exchanged) ([]connection.Told, error) {
 	bots, err := s.connections.ReachedBots(r.Context(), exchanged)
-	if err != nil || len(bots) == 0 {
+	if err != nil {
 		return nil, err
+	}
+	return s.mayConfigure(r, of, bots...)
+}
+
+// mayConfigure are the members of of, each with a bot of bots they may
+// configure.
+func (s *Server) mayConfigure(r *http.Request, of grn.GRN, bots ...grn.GRN) ([]connection.Told, error) {
+	if len(bots) == 0 {
+		return nil, nil
 	}
 	members, err := s.orgs.ListMembers(r.Context(), of)
 	if err != nil {
@@ -321,7 +331,8 @@ func (s *Server) connectionToAPI(rec connection.Record) apigen.Connection {
 	if rec.Called {
 		tools = &rec.Called
 	}
-	return apigen.Connection{PersonOnly: isTrue(s.connections.Provider(rec.Provider).PersonOnly), Tools: tools, Name: rec.Name, Provider: rec.Provider, Scopes: nonNil(rec.Scopes),
+	return apigen.Connection{PersonOnly: isTrue(s.connections.Provider(rec.Provider).PersonOnly),
+		Attribution: attributionToAPI(s.connections.Provider(rec.Provider).Attribution), Tools: tools, Name: rec.Name, Provider: rec.Provider, Scopes: nonNil(rec.Scopes),
 		ConnectedBy: rec.ConnectedBy, ConnectedAt: rec.ConnectedAt.UTC().Truncate(time.Microsecond),
 		Status:    apigen.ConnectionStatus(rec.Status),
 		AllowList: apigen.ConnectionAllowList{AllBots: rec.AllowList.All, Bots: bots},
