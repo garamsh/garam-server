@@ -40,10 +40,15 @@ const refuse = (status: number, kind: string, reason?: string) =>
 
 describe("reading a bot's mail", () => {
   it.each([
-    ["with no mail service", 409, "failed_precondition", "email_unconfigured"],
-    ["for a bot that can have none", 404, "not_found", undefined],
-    ["the caller is refused", 403, "permission_denied", undefined],
-  ])("answers nothing %s", async (_, status, kind, reason) => {
+    [
+      "a garam with no mail service",
+      409,
+      "failed_precondition",
+      "email_unconfigured",
+    ],
+    ["a bot that can have none", 404, "not_found", undefined],
+    ["a caller who is refused", 403, "permission_denied", undefined],
+  ])("answers nothing for %s", async (_who, status, kind, reason) => {
     refuse(status, kind, reason);
     expect(await readBotMail("acme", "desk")).toBeNull();
   });

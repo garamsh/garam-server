@@ -479,7 +479,7 @@ describe("a bot's mail on its page", () => {
   it.each([
     ["with its connectors", true],
     ["with no connector to give", false],
-  ])("offers who is asked once on the page, %s", async (_, connects) => {
+  ])("offers who is asked once on the page, %s", async (_name, connects) => {
     server.use(
       http.get(`${API_URL}/v1/orgs/acme/connection-providers`, () =>
         HttpResponse.json({
