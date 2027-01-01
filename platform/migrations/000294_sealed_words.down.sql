@@ -4,7 +4,7 @@
 -- that no server seals a row once it was counted.
 SET LOCAL lock_timeout = '5s';
 
-LOCK TABLE bot_seat_terms, registered_bots, bot_declarations, bot_declaration_changes
+LOCK TABLE registered_bots, bot_seat_terms, bot_declarations, bot_declaration_changes
     IN ACCESS EXCLUSIVE MODE;
 
 DO $$
