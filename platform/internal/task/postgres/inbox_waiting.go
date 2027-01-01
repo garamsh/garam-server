@@ -68,10 +68,10 @@ func (r taskReads) waiting(ctx context.Context) (int, error) {
 	return count, nil
 }
 
-// own are the open tasks the viewer is to do: those they are the assignee
-// of, but one in review, which another person reviews, and one with a row they put off.
-// Only the heads are opened. One that does not open names no assignee, so
-// its task is not theirs to count.
+// own are the open tasks the viewer is to do: those they are the
+// assignee of, but one in review, which another person reviews, and one
+// with a row they put off. Only the heads are opened. One that does not
+// open names no assignee, so its task is not theirs to count.
 func (r taskReads) own(ctx context.Context) (map[uuid.UUID]bool, error) {
 	heads, err := r.o.q.ListOpenHeads(ctx, db.ListOpenHeadsParams{OrgGrn: r.o.org.String(), Who: r.viewer})
 	if err != nil {
