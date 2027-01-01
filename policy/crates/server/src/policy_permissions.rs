@@ -272,7 +272,7 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
         // The policies are told to a writer who may read them.
         let read = "iam:policy.read";
         let names: Option<HashMap<String, String>> = if self
-            .allowed(None, &org, writer, read, &self.policies)
+            .allowed(None, &org, writer, read, (&self.policies, &self.entities))
             .await?
         {
             let asked_of: HashSet<&String> = answers
