@@ -380,16 +380,12 @@ func TestTaskErrandToken_AnErrandItsOwnerReadsNoMoreIsEnded(t *testing.T) {
 		// An organization where the policy service was told nothing of
 		// bob, so it lets them read nothing there. The service keeps what
 		// other tests told it, so the name is this test's alone.
+		r.stopDelivery()
 		name := "unread-" + uuid.NewString()[:8]
 		other := orgRootGRN(name)
 		orgs := orgpg.New(r.pool).WithKeys(keySpace(t, r.pool))
 		require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(other, name)))
-		// The delivery loop of this world would tell it, so bob joins with
-		// nothing marked to tell.
-		execSQL(t, r.pool, `UPDATE policy_feed SET enabled = false;
-			INSERT INTO org_members (org_grn, user_grn, role, created_at)
-			VALUES ('`+other.String()+`', '`+r.user("bob").String()+`', 'member', now());
-			UPDATE policy_feed SET enabled = true`)
+		require.NoError(t, orgs.AddMember(ctx, org.NewMembership(other, r.user("bob"), org.RoleMember)))
 		execSQL(t, r.pool, `INSERT INTO task_errands (owner_grn, id, org_grn, task_id, bot_grn, bot_name)
 			SELECT $1, gen_random_uuid(), $2, gen_random_uuid(), $3, 'Scout' FROM generate_series(1, 49)`,
 			r.user("bob").String(), r.acme.String(), r.bot)

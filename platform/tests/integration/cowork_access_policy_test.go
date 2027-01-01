@@ -77,6 +77,10 @@ type accessWorld struct {
 	// srv answers the calls, and does what a server does on its own only
 	// where a test starts it.
 	srv *api.Server
+	// stopDelivery stops the loop that delivers to the policy service,
+	// for a test of what holds before a change is delivered. From then
+	// on rp.deliver alone delivers.
+	stopDelivery func()
 }
 
 func newAccessWorld(t *testing.T) *accessWorld {
@@ -117,7 +121,8 @@ func newAccessWorld(t *testing.T) *accessWorld {
 	loop, stop := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() { defer close(done); _ = svc.Run(loop) }()
-	t.Cleanup(func() { stop(); <-done })
+	w.stopDelivery = func() { stop(); <-done }
+	t.Cleanup(w.stopDelivery)
 	gate := policyfeed.NewGate(rp.store, svc, 10*time.Second)
 
 	documents := documentpg.New(p, yjsEngine(t), spaceKeys(t)).WithFiles(filesIn(memory.New()))
