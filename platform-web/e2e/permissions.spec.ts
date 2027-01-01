@@ -322,7 +322,7 @@ test.describe("permissions", () => {
     const picker = dialog.getByRole("group", { name: "Permission" });
     await picker
       .getByRole("combobox", { name: "Add" })
-      .selectOption("iam:org.update");
+      .selectOption("iam:org.edit");
     await dialog.getByRole("button", { name: "Test", exact: true }).click();
     const rows = dialog.getByRole("table").getByRole("row");
     await expect(rows).toHaveCount(3);
