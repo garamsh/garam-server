@@ -118,6 +118,7 @@ func TestLoadProviders_ReadsGaramsSlackApp(t *testing.T) {
 	assert.True(t, got.List[0].Called(), "its token is handed to no gateway")
 
 	assert.Equal(t, "https://garam.example/api/v1/slack/link/callback", got.SlackLinkURL())
+	assert.Equal(t, "https://garam.example/api/slack/pictures/0f", got.SlackPictureURL("0f"))
 
 	one := `{"appId":"A1","signingSecretFile":"` + old + `"}`
 	for name, c := range map[string][2]string{

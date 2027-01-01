@@ -52,13 +52,14 @@ func (s *Server) callCards(r *http.Request, org grn.GRN, u *user.User, bot strin
 	if err != nil {
 		return nil, err
 	}
-	out := make([]apigen.ChatCard, len(found))
+	out, drawn := make([]apigen.ChatCard, len(found)), make([]*apigen.ConnectionCall, len(found))
 	for i, f := range found {
 		if out[i], err = callCard(org, u.GRN, f); err != nil {
 			return nil, err
 		}
+		drawn[i] = out[i].Call
 	}
-	return out, nil
+	return out, s.nameSlackChannels(r.Context(), org, u.GRN, drawn...)
 }
 
 func callCard(org, person grn.GRN, c connection.Card) (apigen.ChatCard, error) {

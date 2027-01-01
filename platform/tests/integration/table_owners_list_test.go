@@ -316,10 +316,13 @@ var tableOwners = map[string]map[string]companyData{
 		"org_skills":            in(partOrganization),
 	},
 	"slackapp": {
-		"slack_events":     out(outBook),
-		"slack_link_tries": out(outToken),
-		"slack_people":     out("which Slack account a member linked, which that member alone is told; that one was linked is in org_changes"),
-		"slack_workspaces": in(partOrganization),
+		"slack_channel_bots": out("which channels of Slack a bot has, of which a private one is told of to who is in it alone"),
+		"slack_channels":     out("Slack's IDs of its channels, and for a minute what Slack said of them"),
+		"slack_events":       out(outBook),
+		"slack_link_tries":   out(outToken),
+		"slack_people":       out("which Slack account a member linked, which that member alone is told; that one was linked is in org_changes"),
+		"slack_pictures":     out("the addresses that Slack reads bots' pictures at"),
+		"slack_workspaces":   in(partOrganization),
 	},
 
 	"task": {
