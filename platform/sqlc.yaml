@@ -47,6 +47,15 @@ sql:
         omit_unused_structs: true
   - engine: postgresql
     schema: migrations
+    queries: internal/staffaccess/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/staffaccess/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
     queries: internal/identity/postgres/queries.sql
     gen:
       go:

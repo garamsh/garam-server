@@ -403,6 +403,35 @@ records/seat-moves.jsonl .id
 records/seat-moves.jsonl .seat
 records/seat-moves.jsonl .version
 records/seat-moves.jsonl .what
+records/staff-grants.jsonl
+records/staff-grants.jsonl .allowedBy
+records/staff-grants.jsonl .allowedBy.grn
+records/staff-grants.jsonl .allowedBy.name
+records/staff-grants.jsonl .endedAt
+records/staff-grants.jsonl .endedBy
+records/staff-grants.jsonl .endedBy.grn
+records/staff-grants.jsonl .endedBy.name
+records/staff-grants.jsonl .endsAt
+records/staff-grants.jsonl .id
+records/staff-grants.jsonl .opens
+records/staff-grants.jsonl .opens[].grn
+records/staff-grants.jsonl .opens[].opens
+records/staff-grants.jsonl .reason
+records/staff-grants.jsonl .startedAt
+records/staff-reads.jsonl
+records/staff-reads.jsonl .at
+records/staff-reads.jsonl .count
+records/staff-reads.jsonl .event
+records/staff-reads.jsonl .grant
+records/staff-reads.jsonl .id
+records/staff-reads.jsonl .item
+records/staff-reads.jsonl .item.grn
+records/staff-reads.jsonl .item.kind
+records/staff-reads.jsonl .kind
+records/staff-reads.jsonl .result
+records/staff-reads.jsonl .who
+records/staff-reads.jsonl .who.kind
+records/staff-reads.jsonl .who.name
 tasks/*.json
 tasks/*.json .assignee
 tasks/*.json .comments

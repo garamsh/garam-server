@@ -21,6 +21,7 @@ import (
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	seatpg "github.com/garamsh/garam-server/platform/internal/seat/postgres"
+	staffaccesspg "github.com/garamsh/garam-server/platform/internal/staffaccess/postgres"
 	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/grn"
@@ -46,6 +47,7 @@ func CompanyParts(pool *pgxpool.Pool, documents *documentpg.Store, rules policyr
 		// Before the changes, which a rule's record names one of.
 		policyrelay.NewExport(rules, userpg.New(pool)),
 		auditpg.NewEventStore(pool),
+		staffaccesspg.New(documents.Scoped(seal.StaffGrants)),
 	}
 }
 
