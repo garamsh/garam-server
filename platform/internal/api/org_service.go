@@ -27,6 +27,17 @@ func (s *Server) WithServices(store orgservice.Store) *Server {
 	return s
 }
 
+// WithService gives the server a service of its organizations by its
+// name, as it reaches one (garam-server ADR-0467 decision 3). What a
+// server was given no service for answers unavailable.
+func (s *Server) WithService(name string, service orgservice.Service) *Server {
+	if s.reached == nil {
+		s.reached = map[string]orgservice.Service{}
+	}
+	s.reached[name] = service
+	return s
+}
+
 // ofCowork reports whether the route of pattern is one of an
 // organization's Cowork, by its path. A bot's memory is served while
 // Cowork is off (garam ADR-0475 decisions 16 and 18). A route under
