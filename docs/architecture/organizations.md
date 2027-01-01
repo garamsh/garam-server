@@ -359,6 +359,30 @@ is asked before the lock is taken, so none is held over a call.
   since the service may still write it. A mark the service refused for
   good is not waited for, and neither is one that a server of before
   carried, which a pass settles.
+- **A write of a rule names the last change its writer's rights rest on**
+  that is on its way, and the policy service answers at once where it was
+  not told of it, so nothing is decided on what it held before and nobody
+  waits (migration 000272, decision 7). `orgfence.Counted` reads the
+  number as it counts the write: the highest in `org_marks` of the writer
+  and the teams and projects they are in, so another's change holds
+  nobody up. The answer is 409 `org.busy`. A role that comes with a seat,
+  which garam links later as whoever confirmed it, stays due and is tried
+  again. A purge names none, since the service decides nothing of it.
+- **After each pass the platform tells the service up to which number
+  everything was carried** (`RecordCarried`), of each organization whose
+  number grew. `org_marks.since` is a thing's first mark that waits, so
+  one that was changed twice, or a later change that went first, is not
+  taken for the whole. `org_fences.told` keeps what the service was told.
+  What could not be told is told by the next pass. Nothing is told while
+  the feed is off, and `garam policy-feed start` numbers every thing a
+  right rests on anew, so each is waited for until the service has it.
+- **A database that was set back from a copy counts on from what the
+  service was told.** `RecordCarried` answers the number of each
+  organization it was told more of before. `org_fences.marks` goes on over
+  it, and the marks that wait take the new number, as the service has
+  their own already. `told` stays what was told, and grows once they are
+  carried. Until the first pass after such a restore the service may take
+  a write that rests on a change it was not told of.
 - **How long it takes tells nobody what is being changed.** Who is not in
   the organization is refused before anything is waited for. A team or a
   project that the address names is waited for once a question was

@@ -195,7 +195,7 @@ func TestOrgFence_AFurtherWriteIsHeldToWhoAsks(t *testing.T) {
 		"a bot's owner": {between: func(w *fencedOrg) error { return w.store.RemoveMember(ctx, w.org, w.member, "") }, busy: true},
 		"somebody else": {between: func(w *fencedOrg) error { return w.store.AddGroupMember(ctx, w.team, w.apart) }},
 		"a rule": {between: func(w *fencedOrg) error {
-			done, err := w.writes.Begin(ctx, w.org)
+			_, done, err := w.writes.Begin(ctx, w.org)
 			if err == nil {
 				done()
 			}
