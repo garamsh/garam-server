@@ -574,7 +574,7 @@ func TestOrgStore_ListOrgsPagesEveryOrg(t *testing.T) {
 func TestOrgStore_GroupQueriesStayInsideTheirGroupAndOrg(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := orgsOn(p).WithKeys(keySpace(t, p))
+	s := orgsOn(p)
 
 	acme, globex := orgRootGRN("acme"), orgRootGRN("globex")
 	require.NoError(t, s.CreateOrg(ctx, org.NewOrganization(acme, "acme")))

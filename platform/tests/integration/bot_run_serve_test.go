@@ -48,7 +48,7 @@ func asked(t *testing.T, client *http.Client, method, base, origin, path, body, 
 
 // TestServeAPI_HoldsAPlaceToTheRunsItNames holds ADR-0475 decision 3 over
 // the server `serve api` builds: what names no run opens a route until its
-// place began one, and not after.
+// place began one, and after it those the bot's hub asks with no run alone.
 func TestServeAPI_HoldsAPlaceToTheRunsItNames(t *testing.T) {
 	w := newBotRunWorld(t, "serveruns")
 	keys := newServeKeys(t)
@@ -63,7 +63,7 @@ func TestServeAPI_HoldsAPlaceToTheRunsItNames(t *testing.T) {
 	key := dpoptest.NewKey(t)
 	token := func(run string) string {
 		issued, err := issuer.IssueDelegation(t.Context(), identity.Delegation{
-			Owner: w.owner, Bot: w.bot, Audience: issuerURL, Scope: []string{"iam:message.send"},
+			Owner: w.owner, Bot: w.bot, Audience: issuerURL, Scope: []string{"iam:message.send", "iam:bot.secret-use"},
 			ClientID: "desktop", SessionID: w.session, KeyThumbprint: key.Thumbprint(t), Lifetime: time.Minute, BotRun: run,
 		})
 		require.NoError(t, err)
@@ -79,9 +79,19 @@ func TestServeAPI_HoldsAPlaceToTheRunsItNames(t *testing.T) {
 	}
 	status, body = reply()
 	require.Equal(t, http.StatusNotFound, status, "it holds no such mail: %s", body)
+	// An app connection is used by a bot at work.
+	connection := func(authorization string) (int, string) {
+		return asked(t, http.DefaultClient, http.MethodPost, "http://"+addr, issuerURL, mailbox+"/connections/token",
+			`{"connection":"none"}`, authorization, key)
+	}
+	status, unheld := connection(unnamed)
+	require.NotEqual(t, http.StatusUnauthorized, status, unheld)
+	require.NotContains(t, unheld, "bot.no_run")
 
 	run := w.begin(w.beginning())
 	status, body = asked(t, http.DefaultClient, http.MethodGet, "http://"+addr, issuerURL, mailbox+"/mail", "", unnamed, key)
+	assert.Equal(t, http.StatusOK, status, "its hub reads the mail with no run in hand: %s", body)
+	status, body = connection(unnamed)
 	assert.Equal(t, http.StatusForbidden, status, body)
 	assert.Contains(t, body, "bot.no_run")
 	status, body = reply()
@@ -90,6 +100,8 @@ func TestServeAPI_HoldsAPlaceToTheRunsItNames(t *testing.T) {
 
 	status, body = asked(t, http.DefaultClient, http.MethodGet, "http://"+addr, issuerURL, mailbox+"/mail", "", token(run.ID), key)
 	assert.Equal(t, http.StatusOK, status, body)
+	_, body = connection(token(run.ID))
+	assert.Equal(t, unheld, body, "the run opens what its absence closes")
 
 	status, body = asked(t, http.DefaultClient, http.MethodDelete, "http://"+addr, "", mailbox+"/bot-runs", "", "Bearer serveruns", nil)
 	require.Equal(t, http.StatusNoContent, status, body)

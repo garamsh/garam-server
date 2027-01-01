@@ -133,7 +133,6 @@ func TestContentFrom_WhatARunWritesHoldsTheLineOfWhatItRead(t *testing.T) {
 	writes := []struct{ name, method, path, body string }{
 		{"a page", http.MethodPost, "/cowork/pages", `{"title":"Sent","body":"Sent"}`},
 		{"a node", http.MethodPost, "/cowork/nodes", `{"name":"Sent","type":"page","body":"Sent"}`},
-		{"a task page", http.MethodPost, "/cowork/tasks", `{"title":"Sent","body":"Sent"}`},
 		{"a page changed", http.MethodPatch, page, `{"version":1,"body":"Sent"}`},
 		{"a node changed", http.MethodPatch, "/cowork/nodes/" + cleanPage, `{"version":1,"body":"Sent"}`},
 		{"a page edited", http.MethodPost, page + "/edits", editBody},

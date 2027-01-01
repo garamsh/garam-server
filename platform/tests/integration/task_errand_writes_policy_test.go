@@ -61,12 +61,9 @@ func TestTaskErrandWrites_TheTaskCountsAsReadForAPagesReaders(t *testing.T) {
 	status, out = r.asRun(http.MethodPost, nodes+"/"+page+"/comments",
 		map[string]any{"thread": out["id"], "body": "counted"})
 	require.Equal(t, http.StatusCreated, status, out)
-	_, inbox := r.as("ada", http.MethodGet, "/v1/me/cowork/notices", nil)
-	told := inbox["notices"].([]any)
-	require.NotEmpty(t, told)
-	by := told[0].(map[string]any)["by"].(map[string]any)
-	assert.Equal(t, "Scout", by["name"], "%v", by)
-	assert.Equal(t, said["look"], by["look"], "%v", by)
+	// Once tasks have moved a reply is an event, and no old notice.
+	assert.Equal(t, 1, countRows(t, r.pool, `SELECT count(*) FROM cowork_events
+		WHERE kind = 'replied' AND reader_grn = $1`, r.user("ada").String()))
 	assert.Equal(t, 2, countRows(t, r.pool, `SELECT count(*) FROM cowork_comments WHERE errand_id = $1`, r.errand))
 
 	// An edit and a new page are the bot's too, and say whose.

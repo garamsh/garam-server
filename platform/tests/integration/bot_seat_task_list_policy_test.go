@@ -93,6 +93,7 @@ func TestBotSeatAPI_ItsTaskListTakesNoTokenOrReaderItShouldNot(t *testing.T) {
 	w := newSeatHTTP(t)
 	ctx, globex, orgs := t.Context(), orgRootGRN("globex"), orgsOn(w.pool)
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(globex, "globex")))
+	asBeforeTheMove(t, w.pool)
 	require.NoError(t, orgs.AddMember(ctx, org.NewMembership(globex, w.user("ada"), org.RoleOwner)))
 	w.rp.deliver(t)
 	w.defaultRole("view")

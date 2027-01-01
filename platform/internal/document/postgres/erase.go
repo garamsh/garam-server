@@ -51,6 +51,7 @@ var declaredOfOrg = slices.Concat([]string{
 	`DELETE FROM cowork_blob_pieces WHERE org_grn = ANY($1::text[])`,
 	`DELETE FROM cowork_blobs WHERE org_grn = ANY($1::text[])`,
 	`DELETE FROM cowork_page_bytes WHERE org_grn = ANY($1::text[])`,
+	`DELETE FROM cowork_task_page_changes WHERE org_grn = ANY($1::text[])`,
 })
 
 // beforePages is what goes before the pages it points at does.

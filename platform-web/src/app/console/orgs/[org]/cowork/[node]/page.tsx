@@ -11,7 +11,6 @@ import {
   lookupCoworkSharing,
   lookupCoworkTeams,
   servesPageComments,
-  tasksServed,
 } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
 import {
@@ -119,15 +118,13 @@ async function view(
   // The tree is by far the slowest read here, and the page's words need
   // none of it, so the screen does not wait for it.
   const treeRead = later(lookupCoworkPageTree(org), UNREAD);
-  const [found, permissions, people, timeZone, tasks, comments] =
-    await Promise.all([
-      lookupCoworkPage(org, id),
-      checkPermissions(org, { write: { action: "iam:document.write" } }),
-      beside(lookupCoworkPeople(org), []),
-      readTimeZone(),
-      tasksServed(),
-      beside(servesPageComments(org, id), false),
-    ]);
+  const [found, permissions, people, timeZone, comments] = await Promise.all([
+    lookupCoworkPage(org, id),
+    checkPermissions(org, { write: { action: "iam:document.write" } }),
+    beside(lookupCoworkPeople(org), []),
+    readTimeZone(),
+    beside(servesPageComments(org, id), false),
+  ]);
   const said = (body: React.ReactNode) => (
     <div className="flex flex-col gap-6">
       <PageHeader title={t("cowork.title")} />
@@ -182,7 +179,6 @@ async function view(
       people={people}
       teams={teams}
       timeZone={timeZone}
-      tasks={tasks}
       mayWrite={permissions.get("write") !== "denied"}
       commentsServed={comments}
       comment={typeof comment === "string" ? comment : undefined}

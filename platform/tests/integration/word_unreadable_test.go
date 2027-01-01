@@ -22,6 +22,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgexport"
+	"github.com/garamsh/garam-server/platform/internal/product"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/seat"
@@ -335,6 +336,7 @@ func TestWordKeys_AnOrganizationGoesWithWordsUnderTwoVersions(t *testing.T) {
 		_, err := w.on.seats.Create(ctx, w.org, w.owner, seat.Draft{Terms: seat.Terms{Name: name, Instructions: secret}})
 		require.NoError(t, err)
 		w.declares(w.on, strings.ToLower(name), secret)
+		w.says(w.on, w.order(w.on, secret+" "+name), secret)
 		w.rotates()
 	}
 	for _, table := range wordTables {
@@ -342,9 +344,16 @@ func TestWordKeys_AnOrganizationGoesWithWordsUnderTwoVersions(t *testing.T) {
 		assert.Positive(t, underVersion(t, w.pool, table, 2), table)
 	}
 	require.NoError(t, deleteOrg(ctx, orgsOn(w.pool).WithKeys(w.on.docs), w.org))
-	for _, table := range append([]string{"cowork_space_keys"}, wordTables...) {
-		assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM `+table), table)
+	for _, table := range wordTables {
+		if table != "store_orders" && table != "store_order_messages" {
+			assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM `+table), table)
+		}
 	}
+	assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM cowork_space_keys WHERE owner_grn = $1`, w.org.String()))
+	placed, err := w.on.shop.Placed(ctx, w.buys)
+	require.NoError(t, err)
+	require.Len(t, placed, 2, "the orders stay with who placed them")
+	assert.ElementsMatch(t, []string{secret + " Before", secret + " After"}, []string{placed[0].Request, placed[1].Request})
 }
 
 // TestWordSealing_TheMigrationKeepsTheRowsThatAreThere takes a schema
@@ -357,7 +366,7 @@ func TestWordSealing_TheMigrationKeepsTheRowsThatAreThere(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _, _ = m.Close() })
 	require.NoError(t, m.Migrate(lastPageMigration(t)))
-	require.NoError(t, m.Steps(-2))
+	require.NoError(t, m.Migrate(beforeMigration(t, "sealed_words")))
 	p, err := pgxpool.New(t.Context(), url)
 	require.NoError(t, err)
 	t.Cleanup(p.Close)
@@ -378,28 +387,60 @@ func TestWordSealing_TheMigrationKeepsTheRowsThatAreThere(t *testing.T) {
 		VALUES ('live', $1, 1, 'Bot', 'a', 'live', '{"kind":"Bot"}', false, 1, now(), now()), ('gone', $1, 2, 'Bot', 'a', 'gone', NULL, true, 3, now(), now())`, place)
 	execSQL(t, p, `INSERT INTO bot_declaration_changes (instance_grn, seq, op, declaration_id, generation, object, written_at)
 		VALUES ($1, 1, 'apply', 'live', 1, '{"kind":"Bot"}', now()), ($1, 3, 'delete', 'gone', 2, NULL, now())`, place)
+	const shop, step, item = "d0000000-0000-4000-8000-000000000001", "d0000000-0000-4000-8000-000000000002", "d0000000-0000-4000-8000-000000000003"
+	execSQL(t, p, `INSERT INTO products (id, org_grn, name, manager_grn) VALUES ($1, $2, 'mugs', $3)`, shop, acme, ada)
+	execSQL(t, p, `INSERT INTO product_processes (id, product_id, name, owner_grn) VALUES ($1, $2, 'Make', $3)`, step, shop, ada)
+	execSQL(t, p, `INSERT INTO product_items (id, product_id, process_id, title, content, state) VALUES ($1, $2, $3, 'A mug', 'Blue.', 'waiting')`, item, shop, step)
+	for name, by := range map[string]string{"Hers": ada, "Nobodys": "grn:root/iam/user/gone"} {
+		execSQL(t, p, `WITH o AS (INSERT INTO store_orders (product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request)
+				VALUES ($1, CASE WHEN $5 = 'Hers' THEN $2::uuid END, $3, 'mugs', $4, 'me', $4, $5, 'Blue.') RETURNING id)
+			INSERT INTO store_order_messages (order_id, author_grn, side, kind, body) SELECT id, $4, 'orderer', 'message', 'When?' FROM o`, shop, item, acme, by, name)
+	}
 	texts := func() (out string) {
 		t.Helper()
 		require.NoError(t, p.QueryRow(t.Context(), `SELECT concat_ws('|',
 			(SELECT string_agg(concat(grn, ' ', coalesce(soul, 'none'), ' ', soul_version), ',' ORDER BY grn) FROM registered_bots),
 			(SELECT string_agg(concat(seat_grn, ' ', version, ' ', instructions), ',' ORDER BY seat_grn) FROM bot_seat_terms),
 			(SELECT string_agg(concat(id, ' ', coalesce(object::text, 'none')), ',' ORDER BY id) FROM bot_declarations),
-			(SELECT string_agg(concat(seq, ' ', coalesce(object::text, 'none')), ',' ORDER BY seq) FROM bot_declaration_changes))`).Scan(&out))
+			(SELECT string_agg(concat(seq, ' ', coalesce(object::text, 'none')), ',' ORDER BY seq) FROM bot_declaration_changes),
+			(SELECT string_agg(concat(title, ' ', request, result, ' ', body), ',' ORDER BY title) FROM store_orders o JOIN store_order_messages m ON m.order_id = o.id),
+			(SELECT string_agg(content, ',') FROM product_items))`).Scan(&out))
 		return out
 	}
 	before := texts()
 	require.Contains(t, before, "reg-before none")
 	require.Contains(t, before, "Reads.")
 
-	require.NoError(t, m.Steps(2))
+	require.NoError(t, m.Migrate(lastPageMigration(t)))
 	p.Reset()
 	assert.Equal(t, before, texts())
 	for _, table := range wordTables {
 		assert.Zero(t, countRows(t, p, `SELECT count(*) FROM `+table+` WHERE key_version <> 0`), table)
 	}
+	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM store_orders WHERE with_maker AND title = 'Nobodys'`))
+	assert.Zero(t, countRows(t, p, `SELECT count(*) FROM store_orders WHERE with_maker AND title = 'Hers'`))
 	_, err = p.Exec(t.Context(), `UPDATE registered_bots SET soul = '' WHERE soul IS NOT NULL`)
 	assert.ErrorContains(t, err, "registered_bots_sealed_check")
-	require.NoError(t, m.Steps(-2))
+	require.NoError(t, m.Migrate(beforeMigration(t, "sealed_words")))
 	p.Reset()
 	assert.Equal(t, before, texts(), "and they go back with the schema")
+}
+
+// TestWordUnreadable_OrdersOfSeveralPeopleOpenApart lists what a maker
+// was asked for as the key of one who asked does not open.
+func TestWordUnreadable_OrdersOfSeveralPeopleOpenApart(t *testing.T) {
+	ctx := context.Background()
+	w := newWordWorld(t, "wordsasked")
+	w.order(w.on, secret+" sender")
+	_, err := w.on.shop.Place(ctx, w.pid, w.maker, product.OrderDraft{Title: "A mug", Request: secret + " owner", For: product.ForMe}, w.maker)
+	require.NoError(t, err)
+	execSQL(t, w.pool, `UPDATE cowork_space_keys SET wrapped = (SELECT wrapped FROM cowork_space_keys WHERE owner_grn = $1) WHERE owner_grn = $2`, w.maker, w.buys)
+
+	got, err := wordServerOver(t, w.pool, seal.NewKeyring(fileRoot(t))).shop.Received(ctx, w.org, "")
+	require.NoError(t, err)
+	asked := map[string]string{}
+	for _, o := range got {
+		asked[o.PlacedBy] = o.Request
+	}
+	assert.Equal(t, map[string]string{w.buys: "", w.maker: secret + " owner"}, asked)
 }

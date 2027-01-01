@@ -96,11 +96,12 @@
 //	                       key (default true). False until no release
 //	                       from before the sealing is left; what is
 //	                       written is sealed either way (ADR-0379)
-//	GARAM_SEAL_WORDS       whether what bots are told is written sealed
-//	                       (serve api, serve machine and garam cowork,
-//	                       default false). True once every server reads
-//	                       the sealed form, and the same for all of
-//	                       them (ADR-0479)
+//	GARAM_SEAL_WORDS       whether what bots are told and the words
+//	                       of an order are written sealed (serve api,
+//	                       serve machine and garam cowork, default
+//	                       false). True once every server reads the
+//	                       sealed form, and the same for all of them
+//	                       (ADR-0479)
 //	GARAM_ACCOUNT_DELETION  whether serve api takes a person's request
 //	                       to delete their account (default false, garam
 //	                       ADR-0420). One that was asked for is read,
@@ -109,6 +110,11 @@
 //	                       company's data (default false, ADR-0479).
 //	                       What was prepared is deleted at its time
 //	                       either way
+//	GARAM_TASKS_MOVE       whether serve api moves the organizations that
+//	                       hold tasks of before to the base (default
+//	                       false). Off, one moves by itself only where it
+//	                       holds none, and the rest stay as they were
+//	                       (ADR-0494)
 //	GARAM_PLUGIN_REGISTRY_CREDENTIAL_KEY_FILE  hex-encoded key the
 //	                       organizations' plugin registry credentials
 //	                       are sealed under, readable by its owner alone
@@ -268,7 +274,7 @@ func NewRootCommand() *cobra.Command {
 		newInstallationCommand(),
 		newPolicyFeedCommand(), newBootstrapOwnerCommand(), newMailCommand(),
 		newAccountDeletionCommand(), newEmailCommand(),
-		newAppCommand(), newCoworkCommand())
+		newAppCommand(), newCoworkCommand(), newTasksCommand())
 	silenceUsageOnRun(root)
 	return root
 }
@@ -386,6 +392,9 @@ const (
 	envEmailSignUp               envName = "GARAM_EMAIL_SIGN_UP"
 	envAccountDeletion           envName = "GARAM_ACCOUNT_DELETION"
 	envOrgExports                envName = "GARAM_ORG_EXPORTS"
+	// envTasksMove moves the organizations that hold tasks of before
+	// (ADR-0494).
+	envTasksMove envName = "GARAM_TASKS_MOVE"
 	// envRemoteDevices serves the routes of a person's devices
 	// (ADR-0447), to everyone or to the accounts it names.
 	envRemoteDevices envName = "GARAM_REMOTE_DEVICES"

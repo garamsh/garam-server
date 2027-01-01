@@ -43,8 +43,9 @@ import (
 func TestOrgDeletion_AnOrderStaysWithWhoPlacedIt(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "ordermaker")
-	store := productpg.New(w.pool)
+	store := productpg.New(w.pool, keySpace(t, w.pool))
 	maker, orderer := w.owner.String(), grnOf("user", "orderer").String()
+	execSQL(t, w.pool, `INSERT INTO users (grn, nickname, created_at, updated_at) VALUES ($1, 'orderer', now(), now())`, orderer)
 	p, err := store.Create(ctx, w.org, product.Draft{Name: "mugs", Manager: maker})
 	require.NoError(t, err)
 	make1, err := store.AddProcess(ctx, w.org, p.ID, product.ProcessDraft{Name: "Make", Owner: maker})
@@ -420,6 +421,15 @@ func deleteOrg(ctx context.Context, s *orgpg.Store, g grn.GRN) error {
 
 // finishDeletion takes a begun deletion through the services to its end.
 func finishDeletion(ctx context.Context, s *orgpg.Store, g grn.GRN) error {
+	if err := askServices(ctx, s, g); err != nil {
+		return err
+	}
+	return s.DeleteOrg(ctx, g)
+}
+
+// askServices takes a begun deletion to where only the organization itself is
+// left of it.
+func askServices(ctx context.Context, s *orgpg.Store, g grn.GRN) error {
 	if err := s.BeginErasing(ctx, g, g); err != nil {
 		return err
 	}
@@ -427,10 +437,8 @@ func finishDeletion(ctx context.Context, s *orgpg.Store, g grn.GRN) error {
 	if !ok {
 		return errors.New("the store is not one orgsOn made")
 	}
-	if _, err := erasuresOn(p.(*pgxpool.Pool)).Ask(ctx, orgservice.Subject{GRN: g, Org: true}); err != nil {
-		return err
-	}
-	return s.DeleteOrg(ctx, g)
+	_, err := erasuresOn(p.(*pgxpool.Pool)).Ask(ctx, orgservice.Subject{GRN: g, Org: true})
+	return err
 }
 
 // TestOrgDeletion_IsOfAnOrganizationWhoseDeletionBegan holds that no
