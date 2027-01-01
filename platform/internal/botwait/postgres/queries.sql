@@ -53,8 +53,8 @@ ORDER BY w.at, w.id
 LIMIT sqlc.narg('most')::integer;
 
 -- name: Delete :execrows
--- One that came due meanwhile is not taken back.
-DELETE FROM bot_waits WHERE id = @id AND turn_id IS NULL AND at > now();
+-- One that began meanwhile is not taken back.
+DELETE FROM bot_waits WHERE id = @id AND turn_id IS NULL;
 
 -- name: StartDue :exec
 -- Makes the turn of each wait of the bot whose time has come. One of a

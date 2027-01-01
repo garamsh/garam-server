@@ -186,11 +186,40 @@ func TestBotWait_ItBeginsWithTheMarkOfItsConversation(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, chat.KindGiven, given.Kind)
 	w.wait(given.Run, "the van")
-	execSQL(t, w.pool, `UPDATE bot_runs SET outside = true WHERE id = $1`, given.Run)
+	execSQL(t, w.pool, `INSERT INTO bot_runs (org_grn, bot_grn, kind, task_id, conversation, outside, ended_at, ended)
+		SELECT org_grn, bot_grn, 'given', task_id, conversation, true, now(), 'done' FROM bot_runs WHERE id = $1`, given.Run)
 	w.over()
 	turn, ok = w.next(given.Cursor)
 	require.True(t, ok)
-	assert.True(t, turn.Outside)
+	assert.True(t, turn.Outside, "by another run of the same work")
+}
+
+func TestBotWait_OneIsStartedOnceAndAloneOfThoseThatWait(t *testing.T) {
+	w := newWaitWorld(t, "waitonce", botrun.Limits{})
+	asked := w.typed("", w.maker.String())
+	first := w.wait(asked.Run, "first")
+	w.wait(asked.Run, "second")
+	_, ok := w.next(asked.Cursor)
+	require.False(t, ok)
+	execSQL(t, w.pool, `UPDATE bot_waits SET at = now() WHERE id = $1`, first.ID)
+	got := make(chan error, 4)
+	for range cap(got) {
+		go func() {
+			_, _, err := w.starts.ClaimWait(t.Context(), w.bot, "key", 0, botrun.DefaultLimits)
+			got <- err
+		}()
+	}
+	handed := 0
+	for range cap(got) {
+		if err := <-got; err == nil {
+			handed++
+		} else {
+			assert.ErrorIs(t, err, chat.ErrNoTurn)
+		}
+	}
+	assert.Equal(t, 1, handed)
+	assert.Equal(t, 1, w.waitsThere(), "the time of the second has not come")
+	assert.Equal(t, 1, w.count(`SELECT count(*) FROM bot_runs WHERE kind = 'wait'`))
 }
 
 func TestBotWait_EachConversationHasItsOwn(t *testing.T) {

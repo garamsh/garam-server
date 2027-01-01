@@ -27,10 +27,10 @@ func (q *Queries) Comes(ctx context.Context, botGrn string) (bool, error) {
 }
 
 const delete = `-- name: Delete :execrows
-DELETE FROM bot_waits WHERE id = $1 AND turn_id IS NULL AND at > now()
+DELETE FROM bot_waits WHERE id = $1 AND turn_id IS NULL
 `
 
-// One that came due meanwhile is not taken back.
+// One that began meanwhile is not taken back.
 func (q *Queries) Delete(ctx context.Context, id pgtype.UUID) (int64, error) {
 	result, err := q.db.Exec(ctx, delete, id)
 	if err != nil {
