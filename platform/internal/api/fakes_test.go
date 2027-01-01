@@ -416,7 +416,9 @@ type fakeOrgStore struct {
 	org.Store
 	mu sync.Mutex
 	// installed is what a deletion reaches in other organizations.
-	installed      []org.InstalledApp
+	installed []org.InstalledApp
+	// erasing is the organizations whose deletion is past taking back.
+	erasing        map[string]bool
 	orgs           map[string]*org.Organization
 	groups         map[string]*org.Group
 	groupMembers   map[string][]grn.GRN
@@ -532,6 +534,7 @@ func (s *fakeOrgStore) DeleteOrg(ctx context.Context, g grn.GRN) error {
 		return org.ErrOrgNotFound
 	}
 	delete(s.orgs, g.String())
+	delete(s.erasing, g.String())
 	raise(ctx, "org", g)
 	return nil
 }
@@ -554,6 +557,22 @@ func (s *fakeOrgStore) BeginDeletion(ctx context.Context, g grn.GRN, confirmed o
 		return err
 	}
 	return confirmed.Check(reach)
+}
+
+func (s *fakeOrgStore) Erasing(_ context.Context, g grn.GRN) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.erasing[g.String()], nil
+}
+
+func (s *fakeOrgStore) BeginErasing(_ context.Context, g, _ grn.GRN) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.erasing == nil {
+		s.erasing = map[string]bool{}
+	}
+	s.erasing[g.String()] = true
+	return nil
 }
 
 func (s *fakeOrgStore) ListOrgsByMember(_ context.Context, userGRN grn.GRN, _ listfilter.Filter) ([]*org.Organization, error) {

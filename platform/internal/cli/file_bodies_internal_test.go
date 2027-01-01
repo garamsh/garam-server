@@ -43,6 +43,8 @@ func (s fileSessions) Get(context.Context, string) (*authn.Session, error) {
 
 type fileOrgs struct{ org.Store }
 
+func (fileOrgs) Erasing(context.Context, grn.GRN) (bool, error) { return false, nil }
+
 func (fileOrgs) GetMember(_ context.Context, _, member grn.GRN) (*org.Membership, error) {
 	return &org.Membership{User: member, Role: org.RoleMember}, nil
 }
