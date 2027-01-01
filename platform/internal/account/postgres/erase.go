@@ -96,12 +96,16 @@ func (s *Store) Erase(ctx context.Context, who grn.GRN) error {
 	if err != nil {
 		return err
 	}
-	done, err := s.services.Ask(ctx, subject)
-	if err != nil {
-		return err
-	}
-	if !done && time.Since(date) < orgservice.DeclaredAfter {
-		return account.ErrServicesBusy
+	// Past the wait the base runs what each service declared, so a service
+	// that hangs is not asked again first.
+	if time.Since(date) < orgservice.DeclaredAfter {
+		done, err := s.services.Ask(ctx, subject)
+		if err != nil {
+			return err
+		}
+		if !done {
+			return account.ErrServicesBusy
+		}
 	}
 	return s.finish(ctx, subject, date)
 }

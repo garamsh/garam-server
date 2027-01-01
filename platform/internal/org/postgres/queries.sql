@@ -85,19 +85,29 @@ WHERE org_deletions.erasing_at IS NULL;
 UPDATE org_deletions SET erasing_at = now(), erasing_by = @erasing_by::text, expires_at = now() + interval '100 years'
 WHERE org_grn = @org_grn AND erasing_at IS NULL AND expires_at > now();
 
+-- name: HoldErasing :exec
+-- A release before this one sets the date of any deletion it is asked,
+-- also of one being erased, so the date is set again.
+UPDATE org_deletions SET expires_at = now() + interval '100 years'
+WHERE org_grn = @org_grn AND erasing_at IS NOT NULL;
+
+-- name: ErasingSince :one
+SELECT (SELECT erasing_at FROM org_deletions WHERE org_grn = $1)::timestamptz AS since;
+
 -- name: Erasing :one
 SELECT EXISTS (SELECT 1 FROM org_deletions WHERE org_grn = $1 AND erasing_at IS NOT NULL) AS erasing;
 
 -- name: ErasingOrgs :many
-SELECT org_grn, erasing_by::text AS erasing_by FROM org_deletions WHERE erasing_at IS NOT NULL ORDER BY erasing_at, org_grn;
+SELECT org_grn, erasing_by::text AS erasing_by, erasing_at::timestamptz AS erasing_at FROM org_deletions WHERE erasing_at IS NOT NULL ORDER BY erasing_at, org_grn;
 
 -- name: DeletionStands :one
--- Whether a deletion that has not lapsed is of who is a member now.
+-- Whether a deletion that has not lapsed is of who is a member now. One
+-- being erased stands whoever is a member: nothing takes it back.
 SELECT EXISTS (
     SELECT 1 FROM org_deletions d
-    WHERE d.org_grn = $1 AND d.expires_at > now()
+    WHERE d.org_grn = $1 AND (d.erasing_at IS NOT NULL OR d.expires_at > now()
       AND NOT EXISTS (SELECT 1 FROM org_members m
-                      WHERE m.org_grn = d.org_grn AND m.user_grn <> ALL (d.member_grns))
+                      WHERE m.org_grn = d.org_grn AND m.user_grn <> ALL (d.member_grns)))
 ) AS stands;
 
 -- name: CountOrgContents :one

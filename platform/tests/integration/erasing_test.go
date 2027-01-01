@@ -6,16 +6,22 @@ import (
 	"testing"
 	"time"
 
+	"github.com/golang-migrate/migrate/v4"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam-server/platform/internal/account"
 	accountpg "github.com/garamsh/garam-server/platform/internal/account/postgres"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
+	documentdb "github.com/garamsh/garam-server/platform/internal/document/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	orgservicepg "github.com/garamsh/garam-server/platform/internal/orgservice/postgres"
+	"github.com/garamsh/garam-server/platform/internal/user"
+	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -87,6 +93,184 @@ func TestErasing_CoworksDeclarationAloneLeavesNoRowOfTheOrganization(t *testing.
 	for _, table := range tables {
 		assert.Zero(t, w.holding(t, table, "org_grn", w.acme), table)
 	}
+}
+
+// slowCowork is Cowork that never says done by itself.
+type slowCowork struct{ *documentpg.Store }
+
+func (slowCowork) Erase(context.Context, orgservice.Subject) (bool, error) { return false, nil }
+
+// erasing begins the deletion of the world's organization and its
+// erasing.
+func erasing(t *testing.T, w erasingWorld, store *orgpg.Store) {
+	t.Helper()
+	reach, err := store.DeletionReach(t.Context(), w.acme)
+	require.NoError(t, err)
+	require.NoError(t, store.BeginDeletion(t.Context(), w.acme, org.Confirm(reach, nil)))
+	require.NoError(t, store.BeginErasing(t.Context(), w.acme, w.ina))
+}
+
+// longAgo puts the beginning of the erasing past the half hour.
+func longAgo(t *testing.T, w erasingWorld) {
+	t.Helper()
+	execSQL(t, w.p, `UPDATE org_deletions SET erasing_at = now() - interval '31 minutes' WHERE org_grn = $1`, w.acme.String())
+}
+
+func slowErasures(p *pgxpool.Pool) *orgservicepg.Erasures {
+	return orgservicepg.NewErasures(p, map[string]orgservice.Erasure{orgservice.Cowork: slowCowork{documentpg.New(p, nil, nil)}},
+		func(string, grn.GRN, error) {})
+}
+
+// TestErasing_PastTheHalfHourCoworksDeclarationEndsAnOrganization runs the
+// fallback inside the deletion with Cowork's own statements, and holds that
+// of two processes at it one deletes and the other finds none.
+func TestErasing_PastTheHalfHourCoworksDeclarationEndsAnOrganization(t *testing.T) {
+	ctx := t.Context()
+	w := newErasingWorld(t)
+	store := orgpg.New(w.p).WithServices(slowErasures(w.p))
+	w.seed(t, "cowork_nodes", "org_grn", w.acme)
+	erasing(t, w, store)
+	assert.ErrorIs(t, store.DeleteOrg(ctx, w.acme), orgservice.ErrStillErasing)
+	longAgo(t, w)
+
+	both := make(chan error, 2)
+	for range 2 {
+		go func() { both <- store.DeleteOrg(ctx, w.acme) }()
+	}
+	first, second := <-both, <-both
+	if first != nil {
+		first, second = second, first
+	}
+
+	require.NoError(t, first)
+	assert.ErrorIs(t, second, org.ErrOrgNotFound)
+	assert.ErrorIs(t, store.BeginErasing(ctx, w.acme, w.ina), org.ErrOrgNotFound)
+	assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM cowork_nodes`))
+	assert.Equal(t, 1, countRows(t, w.p, `SELECT count(*) FROM service_erasures WHERE declared`))
+}
+
+// A release before this one sets the date of a deletion it is asked, also
+// of one being erased. The erasing sets it again and goes on whoever joined.
+func TestErasing_ADateAnOlderReleaseShortenedLeavesNothingClosedForGood(t *testing.T) {
+	ctx := t.Context()
+	w := newErasingWorld(t)
+	store := orgpg.New(w.p).WithServices(slowErasures(w.p))
+	erasing(t, w, store)
+	longAgo(t, w)
+	execSQL(t, w.p, `UPDATE org_deletions SET expires_at = now() - interval '1 minute'`)
+	who := grnOf("user", "late")
+	require.NoError(t, userpg.New(w.p).Create(ctx, user.New(who, "Late")))
+	require.NoError(t, w.orgs.AddMember(ctx, org.NewMembership(w.acme, who, org.RoleMember)))
+
+	require.NoError(t, store.BeginErasing(ctx, w.acme, w.ina))
+
+	assert.Equal(t, 1, countRows(t, w.p, `SELECT count(*) FROM org_deletions WHERE expires_at > now() + interval '99 years'`))
+	require.NoError(t, store.DeleteOrg(ctx, w.acme))
+}
+
+func TestErasing_PastTheHalfHourAnAccountIsErasedAndItsServicesNotAsked(t *testing.T) {
+	w := newErasingWorld(t)
+	w.seed(t, "cowork_shares", "recipient_grn", w.ada)
+	w.ask(t, w.ada)
+	var declared int
+	erasures := orgservicepg.NewErasures(w.p, map[string]orgservice.Erasure{orgservice.Cowork: brokenService{&declared}},
+		func(string, grn.GRN, error) { t.Error("a service was asked") })
+	execSQL(t, w.p, `UPDATE users SET deletion_due_at = now() - interval '31 minutes' WHERE grn = $1`, w.ada.String())
+
+	require.NoError(t, accountpg.New(w.p).WithServices(erasures).Erase(t.Context(), w.ada))
+
+	assert.Equal(t, 1, declared)
+	assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM users WHERE grn = $1`, w.ada.String()))
+}
+
+// What is written for a person after a service said done goes with their
+// account all the same.
+func TestErasing_WhatIsWrittenForAPersonAfterDoneStillGoes(t *testing.T) {
+	ctx := t.Context()
+	w := newErasingWorld(t)
+	erasures := erasuresOn(w.p)
+	who := orgservice.Subject{GRN: w.ada}
+	done, err := erasures.Ask(ctx, who)
+	require.NoError(t, err)
+	require.True(t, done)
+	w.seed(t, "cowork_shares", "recipient_grn", w.ada)
+
+	require.NoError(t, pgx.BeginFunc(ctx, w.p, func(tx pgx.Tx) error { return erasures.Finish(ctx, tx, who, time.Time{}) }))
+
+	assert.Zero(t, w.holding(t, "cowork_shares", "recipient_grn", w.ada))
+}
+
+// An organization of more pages than one try takes in time loses some and
+// is not done while more are left.
+func TestErasing_ManyPagesAreErasedOverSeveralTries(t *testing.T) {
+	ctx := t.Context()
+	w := newErasingWorld(t)
+	w.seed(t, "cowork_nodes", "org_grn", w.acme)
+	require.NoError(t, pgx.BeginFunc(ctx, w.p, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SET LOCAL session_replication_role = replica`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO cowork_nodes
+			SELECT (jsonb_populate_record(n, jsonb_build_object('id', gen_random_uuid(), 'parent_id', n.id))).*
+			FROM cowork_nodes n, generate_series(1, 2000) WHERE n.org_grn = $1`, w.acme.String())
+		return err
+	}))
+	left := func() int {
+		return countRows(t, w.p, `SELECT count(*) FROM cowork_nodes WHERE org_grn = $1`, w.acme.String())
+	}
+	erase := func() bool {
+		done, err := documentpg.New(w.p, nil, nil).Erase(ctx, orgservice.Subject{GRN: w.acme, Org: true})
+		require.NoError(t, err)
+		return done
+	}
+
+	assert.False(t, erase())
+	assert.Equal(t, 1, left(), "the deeper pages first")
+	assert.True(t, erase())
+	assert.Zero(t, left())
+}
+
+// The erasing of an organization takes the lock a move holds before it
+// locks any page.
+func TestErasing_ErasingWaitsForAMove(t *testing.T) {
+	ctx := t.Context()
+	w := newErasingWorld(t)
+	tx, err := w.p.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	require.NoError(t, documentdb.New(tx).LockMoves(ctx, w.acme.String()))
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := documentpg.New(w.p, nil, nil).Erase(ctx, orgservice.Subject{GRN: w.acme, Org: true})
+		done <- err
+	}()
+	require.Eventually(t, func() bool {
+		return countRows(t, w.p, `SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`) > 0
+	}, 10*time.Second, 20*time.Millisecond, "it did not wait")
+	assert.Empty(t, done)
+	require.NoError(t, tx.Commit(ctx))
+	require.NoError(t, <-done)
+}
+
+// TestMigration000282_GoesDownLeavingNoDeletionThatNeverLapses: the
+// release before knows no erasing.
+func TestMigration000282_GoesDownLeavingNoDeletionThatNeverLapses(t *testing.T) {
+	databaseURL := isolatedSchema(t, pool(t), "migrate_000282")
+	m, err := migrate.New("file://"+migrationsDir(t), databaseURL)
+	require.NoError(t, err)
+	t.Cleanup(func() { _, _ = m.Close() })
+	require.NoError(t, m.Migrate(282))
+	p, err := pgxpool.New(t.Context(), databaseURL)
+	require.NoError(t, err)
+	t.Cleanup(p.Close)
+	execSQL(t, p, `INSERT INTO orgs (grn, name, created_at, updated_at) VALUES ('grn:root/iam/org/acme', 'Acme', now(), now())`)
+	execSQL(t, p, `INSERT INTO org_deletions (org_grn, confirmation, member_grns, expires_at, erasing_at, erasing_by)
+		VALUES ('grn:root/iam/org/acme', 'c', '{}', now() + interval '100 years', now(), 'grn:root/iam/user/ina')`)
+
+	require.NoError(t, m.Migrate(281))
+
+	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM org_deletions WHERE expires_at < now() + interval '11 minutes'`))
 }
 
 // brokenService never says done, and notes that its declaration ran.

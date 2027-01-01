@@ -16,8 +16,12 @@ import (
 // nothing back after it, and the same request begins it again.
 const DeletionLasts = 10 * time.Minute
 
-// Erasing is an organization being erased, and who asked for it.
-type Erasing struct{ Org, By grn.GRN }
+// Erasing is an organization being erased, who asked for it and when it
+// began.
+type Erasing struct {
+	Org, By grn.GRN
+	Since   time.Time
+}
 
 // ErrServicesBusy is a deletion that waits for a service to say it erased
 // the organization. It goes on without being asked again.

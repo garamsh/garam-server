@@ -588,7 +588,9 @@ func serveAPI(cmd *cobra.Command) error {
 		return err
 	}
 	// The deletions of organizations a request did not see through.
-	go finishOrgErasing(orgchange.ByGaram(ctx), srv, obs.logger)
+	if err := finishOrgErasing(orgchange.ByGaram(ctx), srv, obs.logger, obs.registry); err != nil {
+		return err
+	}
 	if err := eraseAccounts(orgchange.ByGaram(ctx), pool, photos, obs.logger, obs.registry); err != nil {
 		return err
 	}

@@ -224,8 +224,12 @@ func (s *Server) DeleteOrg(w http.ResponseWriter, r *http.Request, orgSlug apige
 		raised = collected
 		return s.orgs.DeleteOrg(ctx, g)
 	}); err != nil {
-		writeError(w, err)
-		return
+		// The pass may have finished it meanwhile, which is what was asked.
+		if !s.gone(r.Context(), g) {
+			writeError(w, err)
+			return
+		}
+		raised = nil
 	}
 	if err := s.awaitRaised(r.Context(), raised, g.String()); err != nil {
 		writeError(w, err)

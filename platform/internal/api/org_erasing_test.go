@@ -6,18 +6,29 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
+	"github.com/garamsh/garam/lib/grn"
 )
 
-// slowServices answer done once done is set.
-type slowServices struct{ done atomic.Bool }
+// slowServices answer done once done is set. They count how often they
+// were asked, and run then, where set, as they are.
+type slowServices struct {
+	done  atomic.Bool
+	asked atomic.Int32
+	then  func(grn.GRN)
+}
 
-func (s *slowServices) Ask(context.Context, orgservice.Subject) (bool, error) {
+func (s *slowServices) Ask(_ context.Context, of orgservice.Subject) (bool, error) {
+	s.asked.Add(1)
+	if s.then != nil {
+		s.then(of.GRN)
+	}
 	return s.done.Load(), nil
 }
 
@@ -52,6 +63,54 @@ func TestDeleteOrg_OneBeingErasedIsClosedUntilEveryServiceIsDone(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, f.do(t, "GET", "/orgs/"+slug, "", owner).Code, "it stands while a service has not said done")
 	services.done.Store(true)
-	require.NoError(t, f.server.FinishErasing(t.Context()))
+	_, err := f.server.FinishErasing(t.Context())
+	require.NoError(t, err)
 	assert.NotEqual(t, http.StatusOK, f.do(t, "GET", "/orgs/"+slug, "", owner).Code)
+}
+
+// An organization an hour into being erased is counted as stuck, and past
+// the half hour its services are not asked again.
+func TestDeleteOrg_OneErasedTooLongIsCountedAndItsServicesNotAsked(t *testing.T) {
+	f := newFixture(t)
+	f.answers(func(policydecision.Question) (bool, error) { return true, nil })
+	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
+	slug := createOrg(t, f, owner, "acme")
+	services := &slowServices{}
+	f.server.WithErasing(services)
+	f.do(t, "DELETE", "/orgs/"+slug, "", owner)
+	f.orgs.deleteErr = orgservice.ErrStillErasing
+	pass := func(ago time.Duration) (int, int32) {
+		f.orgs.erasingSince = time.Now().Add(-ago)
+		before := services.asked.Load()
+		stuck, err := f.server.FinishErasing(t.Context())
+		require.NoError(t, err, "waiting for a service is no failure")
+		return stuck, services.asked.Load() - before
+	}
+
+	stuck, asked := pass(time.Minute)
+	assert.Equal(t, 0, stuck)
+	assert.EqualValues(t, 1, asked)
+	stuck, asked = pass(45 * time.Minute)
+	assert.Equal(t, 0, stuck)
+	assert.EqualValues(t, 0, asked)
+	stuck, _ = pass(2 * time.Hour)
+	assert.Equal(t, 1, stuck)
+}
+
+// A deletion another process finished is a deletion that succeeded.
+func TestDeleteOrg_OneFinishedMeanwhileSucceeds(t *testing.T) {
+	f := newFixture(t)
+	f.answers(func(policydecision.Question) (bool, error) { return true, nil })
+	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
+	slug := createOrg(t, f, owner, "acme")
+	services := &slowServices{then: func(g grn.GRN) { require.NoError(t, f.orgs.DeleteOrg(t.Context(), g)) }}
+	services.done.Store(true)
+	f.server.WithErasing(services)
+
+	rec := f.do(t, "DELETE", "/orgs/"+slug, "", owner)
+
+	assert.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+	// The list still names it, as one read before it went would.
+	_, err := f.server.FinishErasing(t.Context())
+	assert.NoError(t, err)
 }

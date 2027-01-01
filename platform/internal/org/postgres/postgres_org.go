@@ -176,8 +176,13 @@ func (s *Store) DeleteOrg(ctx context.Context, g grn.GRN) error {
 		if err := q.LockPageRows(ctx, g.String()); err != nil {
 			return 0, err
 		}
-		if _, err := q.HoldOrg(ctx, g.String()); err != nil {
+		held, err := q.HoldOrg(ctx, g.String())
+		if err != nil {
 			return 0, err
+		}
+		// Another process finished it while this one waited.
+		if held == 0 {
+			return 0, org.ErrOrgNotFound
 		}
 		stands, err := q.DeletionStands(ctx, g.String())
 		if err != nil {
@@ -186,7 +191,11 @@ func (s *Store) DeleteOrg(ctx context.Context, g grn.GRN) error {
 		if !stands {
 			return 0, org.ErrOrgChanged
 		}
-		if err := s.services.Finish(ctx, tx, orgservice.Subject{GRN: g, Org: true}, time.Time{}); err != nil {
+		since, err := q.ErasingSince(ctx, g.String())
+		if err != nil {
+			return 0, err
+		}
+		if err := s.services.Finish(ctx, tx, orgservice.Subject{GRN: g, Org: true}, since.Time); err != nil {
 			return 0, err
 		}
 		if err := q.NameDeletion(ctx, g.String()); err != nil {
@@ -214,8 +223,12 @@ func (s *Store) BeginErasing(ctx context.Context, g, by grn.GRN) error {
 		if err := hold(ctx, tx, g); err != nil {
 			return err
 		}
-		if _, err := q.HoldOrg(ctx, g.String()); err != nil {
+		held, err := q.HoldOrg(ctx, g.String())
+		if err != nil {
 			return err
+		}
+		if held == 0 {
+			return org.ErrOrgNotFound
 		}
 		begun, err := q.BeginErasing(ctx, db.BeginErasingParams{OrgGrn: g.String(), ErasingBy: by.String()})
 		if err != nil {
@@ -225,10 +238,13 @@ func (s *Store) BeginErasing(ctx context.Context, g, by grn.GRN) error {
 			return s.services.Forget(ctx, tx, g)
 		}
 		erasing, err := q.Erasing(ctx, g.String())
-		if err == nil && !erasing {
-			err = org.ErrOrgChanged
+		if err != nil {
+			return err
 		}
-		return err
+		if !erasing {
+			return org.ErrOrgChanged
+		}
+		return q.HoldErasing(ctx, g.String())
 	})
 	if errorx.KindOf(err) != errorx.KindUnknown {
 		return err
@@ -254,6 +270,7 @@ func (s *Store) ErasingOrgs(ctx context.Context) ([]org.Erasing, error) {
 	}
 	out := make([]org.Erasing, len(rows))
 	for i, row := range rows {
+		out[i].Since = row.ErasingAt.Time
 		if out[i].Org, err = grn.Parse(row.OrgGrn); err == nil {
 			out[i].By, err = grn.Parse(row.ErasingBy)
 		}

@@ -9,6 +9,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -57,6 +58,12 @@ func (s *Server) askToErase(ctx context.Context, of grn.GRN) error {
 	}
 }
 
+// gone reports whether of is no organization any more.
+func (s *Server) gone(ctx context.Context, of grn.GRN) bool {
+	_, err := s.orgs.GetOrg(ctx, of)
+	return errorx.IsKind(err, errorx.KindNotFound)
+}
+
 // refuseErased refuses what reaches an organization that is being erased.
 func (s *Server) refuseErased(ctx context.Context, of grn.GRN) error {
 	if s.orgs == nil {
@@ -86,25 +93,51 @@ func (s *Server) Closed(next http.Handler) http.Handler {
 	})
 }
 
+const (
+	// erasingWithin bounds one try at one organization, so that one that
+	// hangs holds up none behind it.
+	erasingWithin = 5 * time.Minute
+	// stuckAfter is how long after its erasing began an organization not
+	// erased is one that is stuck.
+	stuckAfter = time.Hour
+	// stuckUnknown is answered in place of a count that could not be read.
+	stuckUnknown = -1
+)
+
 // FinishErasing goes on with every deletion whose services were asked,
-// and answers what failed. One that waits for a service is not a failure:
-// the service's own failures are told as they are asked.
-func (s *Server) FinishErasing(ctx context.Context) error {
+// and answers how many are stuck and what failed. One that waits for a
+// service is not a failure: the service's own failures are told as they
+// are asked. One another process finished is none either.
+func (s *Server) FinishErasing(ctx context.Context) (stuck int, err error) {
 	erasing, err := s.orgs.ErasingOrgs(ctx)
 	if err != nil {
-		return err
+		return stuckUnknown, err
 	}
 	var failed []error
 	for _, e := range erasing {
-		if err := s.finishErasing(ctx, e); err != nil && !errors.Is(err, orgservice.ErrStillErasing) {
+		err := s.finishErasing(ctx, e)
+		if err == nil || errors.Is(err, org.ErrOrgNotFound) {
+			continue
+		}
+		if time.Since(e.Since) >= stuckAfter {
+			stuck++
+		}
+		if !errors.Is(err, orgservice.ErrStillErasing) {
 			failed = append(failed, err)
 		}
 	}
-	return errors.Join(failed...)
+	return stuck, errors.Join(failed...)
 }
 
 func (s *Server) finishErasing(ctx context.Context, e org.Erasing) error {
-	if s.erasing != nil {
+	ctx, cancel := context.WithTimeout(ctx, erasingWithin)
+	defer cancel()
+	if err := s.orgs.BeginErasing(ctx, e.Org, e.By); err != nil {
+		return err
+	}
+	// Past the wait the base runs what each service declared, so a service
+	// that hangs is not asked again first.
+	if s.erasing != nil && time.Since(e.Since) < orgservice.DeclaredAfter {
 		if _, err := s.erasing.Ask(ctx, orgservice.Subject{GRN: e.Org, Org: true}); err != nil {
 			return err
 		}

@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -418,7 +419,11 @@ type fakeOrgStore struct {
 	// installed is what a deletion reaches in other organizations.
 	installed []org.InstalledApp
 	// erasing is the organizations whose deletion is past taking back.
-	erasing        map[string]bool
+	erasing map[string]bool
+	// erasingSince is when the erasings began, now where it is zero, and
+	// deleteErr what DeleteOrg answers of one.
+	erasingSince   time.Time
+	deleteErr      error
 	orgs           map[string]*org.Organization
 	groups         map[string]*org.Group
 	groupMembers   map[string][]grn.GRN
@@ -533,6 +538,9 @@ func (s *fakeOrgStore) DeleteOrg(ctx context.Context, g grn.GRN) error {
 	if _, ok := s.orgs[g.String()]; !ok {
 		return org.ErrOrgNotFound
 	}
+	if s.deleteErr != nil {
+		return s.deleteErr
+	}
 	delete(s.orgs, g.String())
 	delete(s.erasing, g.String())
 	raise(ctx, "org", g)
@@ -568,6 +576,9 @@ func (s *fakeOrgStore) Erasing(_ context.Context, g grn.GRN) (bool, error) {
 func (s *fakeOrgStore) BeginErasing(_ context.Context, g, _ grn.GRN) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if _, ok := s.orgs[g.String()]; !ok {
+		return org.ErrOrgNotFound
+	}
 	if s.erasing == nil {
 		s.erasing = map[string]bool{}
 	}
@@ -579,12 +590,13 @@ func (s *fakeOrgStore) ErasingOrgs(context.Context) ([]org.Erasing, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []org.Erasing
+	since := cmp.Or(s.erasingSince, time.Now())
 	for g := range s.erasing {
 		of, err := grn.Parse(g)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, org.Erasing{Org: of, By: grn.New(grn.RootOwner, user.ServiceType, "owner")})
+		out = append(out, org.Erasing{Org: of, By: grn.New(grn.RootOwner, user.ServiceType, "owner"), Since: since})
 	}
 	return out, nil
 }

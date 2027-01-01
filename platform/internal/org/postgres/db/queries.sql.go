@@ -512,13 +512,14 @@ func (q *Queries) DeleteTeamMail(ctx context.Context, grn string) error {
 const deletionStands = `-- name: DeletionStands :one
 SELECT EXISTS (
     SELECT 1 FROM org_deletions d
-    WHERE d.org_grn = $1 AND d.expires_at > now()
+    WHERE d.org_grn = $1 AND (d.erasing_at IS NOT NULL OR d.expires_at > now()
       AND NOT EXISTS (SELECT 1 FROM org_members m
-                      WHERE m.org_grn = d.org_grn AND m.user_grn <> ALL (d.member_grns))
+                      WHERE m.org_grn = d.org_grn AND m.user_grn <> ALL (d.member_grns)))
 ) AS stands
 `
 
-// Whether a deletion that has not lapsed is of who is a member now.
+// Whether a deletion that has not lapsed is of who is a member now. One
+// being erased stands whoever is a member: nothing takes it back.
 func (q *Queries) DeletionStands(ctx context.Context, orgGrn string) (bool, error) {
 	row := q.db.QueryRow(ctx, deletionStands, orgGrn)
 	var stands bool
@@ -538,12 +539,13 @@ func (q *Queries) Erasing(ctx context.Context, orgGrn string) (bool, error) {
 }
 
 const erasingOrgs = `-- name: ErasingOrgs :many
-SELECT org_grn, erasing_by::text AS erasing_by FROM org_deletions WHERE erasing_at IS NOT NULL ORDER BY erasing_at, org_grn
+SELECT org_grn, erasing_by::text AS erasing_by, erasing_at::timestamptz AS erasing_at FROM org_deletions WHERE erasing_at IS NOT NULL ORDER BY erasing_at, org_grn
 `
 
 type ErasingOrgsRow struct {
 	OrgGrn    string
 	ErasingBy string
+	ErasingAt pgtype.Timestamptz
 }
 
 func (q *Queries) ErasingOrgs(ctx context.Context) ([]ErasingOrgsRow, error) {
@@ -555,7 +557,7 @@ func (q *Queries) ErasingOrgs(ctx context.Context) ([]ErasingOrgsRow, error) {
 	var items []ErasingOrgsRow
 	for rows.Next() {
 		var i ErasingOrgsRow
-		if err := rows.Scan(&i.OrgGrn, &i.ErasingBy); err != nil {
+		if err := rows.Scan(&i.OrgGrn, &i.ErasingBy, &i.ErasingAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -564,6 +566,17 @@ func (q *Queries) ErasingOrgs(ctx context.Context) ([]ErasingOrgsRow, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const erasingSince = `-- name: ErasingSince :one
+SELECT (SELECT erasing_at FROM org_deletions WHERE org_grn = $1)::timestamptz AS since
+`
+
+func (q *Queries) ErasingSince(ctx context.Context, orgGrn string) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, erasingSince, orgGrn)
+	var since pgtype.Timestamptz
+	err := row.Scan(&since)
+	return since, err
 }
 
 const exportGroups = `-- name: ExportGroups :many
@@ -976,6 +989,18 @@ func (q *Queries) GroupsNear(ctx context.Context, grns []string) ([]GroupsNearRo
 		return nil, err
 	}
 	return items, nil
+}
+
+const holdErasing = `-- name: HoldErasing :exec
+UPDATE org_deletions SET expires_at = now() + interval '100 years'
+WHERE org_grn = $1 AND erasing_at IS NOT NULL
+`
+
+// A release before this one sets the date of any deletion it is asked,
+// also of one being erased, so the date is set again.
+func (q *Queries) HoldErasing(ctx context.Context, orgGrn string) error {
+	_, err := q.db.Exec(ctx, holdErasing, orgGrn)
+	return err
 }
 
 const holdOrg = `-- name: HoldOrg :execrows
