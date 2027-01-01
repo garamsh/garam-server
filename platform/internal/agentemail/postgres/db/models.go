@@ -31,6 +31,29 @@ type EmailDomain struct {
 	OrgGone         bool
 }
 
+type EmailSend struct {
+	Key           pgtype.UUID
+	ID            pgtype.UUID
+	OrgGrn        string
+	BotGrn        string
+	ThreadID      pgtype.UUID
+	AddressID     pgtype.UUID
+	State         string
+	Revision      int32
+	Why           []string
+	Automatic     bool
+	AnswersEmail  pgtype.UUID
+	RequestDigest []byte
+	Size          int64
+	Attachments   int32
+	CreatedAt     pgtype.Timestamptz
+	StateAt       pgtype.Timestamptz
+	Again         pgtype.UUID
+	ServiceID     pgtype.Text
+	ContentSealed []byte
+	KeyVersion    int32
+}
+
 type EmailSetting struct {
 	OrgGrn  string
 	BotGrn  string

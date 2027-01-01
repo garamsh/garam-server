@@ -337,3 +337,68 @@ DELETE FROM email_object_deletions WHERE object = ANY(@objects::text[]);
 
 -- name: DueDeletions :many
 SELECT object FROM email_object_deletions WHERE due_from <= now() ORDER BY due_from, object LIMIT $1;
+
+-- One send at a time counts what the deployment has sent.
+-- name: HoldSending :exec
+SELECT pg_advisory_xact_lock(hashtextextended('email sends', 0));
+
+-- name: SendByID :one
+SELECT * FROM email_sends WHERE org_grn = $1 AND bot_grn = $2 AND id = $3;
+
+-- name: SendingStopped :one
+SELECT EXISTS (SELECT 1 FROM email_sending_states WHERE org_grn = $1 AND stopped_at IS NOT NULL);
+
+-- EmailToAnswer is one a list or a thread has, which a held one is not.
+-- name: EmailToAnswer :one
+SELECT thread_id, sender_known, content_sealed, key_version FROM emails
+WHERE org_grn = $1 AND bot_grn = $2 AND id = $3 AND NOT held;
+
+-- name: SenderNames :one
+SELECT o.name AS org_name, coalesce(r.name, '')::text AS bot_name
+FROM orgs o
+LEFT JOIN registered_bots r ON r.org_grn = o.grn AND r.grn = @bot_grn
+WHERE o.grn = @org_grn;
+
+-- name: ReturnsOf :many
+SELECT kind FROM email_returns WHERE org_grn = @org_grn AND address_digest = ANY(@digests::bytea[]);
+
+-- name: CountSentTo :one
+SELECT
+    (SELECT count(*) FROM email_send_addresses b WHERE b.org_grn = @org_grn AND b.bot_grn = @bot_grn
+        AND b.counted_at > @since)::integer AS bot,
+    (SELECT count(*) FROM email_send_addresses o WHERE o.org_grn = @org_grn AND o.counted_at > @since)::integer AS org,
+    (SELECT count(*) FROM email_send_addresses d WHERE d.counted_at > @since)::integer AS deployment;
+
+-- The three below answer when the nth oldest that counts was counted,
+-- by which a limit has room again.
+-- name: NthOfBot :one
+SELECT counted_at FROM email_send_addresses
+WHERE org_grn = @org_grn AND bot_grn = @bot_grn AND counted_at > @since
+ORDER BY counted_at OFFSET @skip::integer LIMIT 1;
+
+-- name: NthOfOrg :one
+SELECT counted_at FROM email_send_addresses
+WHERE org_grn = @org_grn AND counted_at > @since
+ORDER BY counted_at OFFSET @skip::integer LIMIT 1;
+
+-- name: NthOfDeployment :one
+SELECT counted_at FROM email_send_addresses
+WHERE counted_at > @since
+ORDER BY counted_at OFFSET @skip::integer LIMIT 1;
+
+-- name: InsertSend :exec
+INSERT INTO email_sends (key, id, org_grn, bot_grn, thread_id, address_id, state, revision, why, automatic,
+    answers_email, request_digest, size, attachments, created_at, state_at, content_sealed, key_version)
+VALUES ($1, $2, $3, $4, $5, $6, $7, 1, $8, $9, $10, $11, $12, $13, $14, $14, $15, $16);
+
+-- name: InsertSendAddress :exec
+INSERT INTO email_send_addresses (send_key, number, org_grn, bot_grn, address_digest, counted_at)
+VALUES ($1, $2, $3, $4, $5, $6);
+
+-- name: InsertSendRow :exec
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, thread_id, of_type, of_id)
+VALUES (@owner_grn, @org_grn, 'request', @link, @thread_id, 'email_send', @of_id) ON CONFLICT DO NOTHING;
+
+-- name: SettleSend :exec
+UPDATE email_sends SET state = @state, state_at = now(), service_id = sqlc.narg('service_id')
+WHERE org_grn = @org_grn AND key = @key AND state = 'sending';

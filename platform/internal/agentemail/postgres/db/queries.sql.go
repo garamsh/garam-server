@@ -214,6 +214,33 @@ func (q *Queries) CountLive(ctx context.Context, orgGrn string) (CountLiveRow, e
 	return i, err
 }
 
+const countSentTo = `-- name: CountSentTo :one
+SELECT
+    (SELECT count(*) FROM email_send_addresses b WHERE b.org_grn = $1 AND b.bot_grn = $2
+        AND b.counted_at > $3)::integer AS bot,
+    (SELECT count(*) FROM email_send_addresses o WHERE o.org_grn = $1 AND o.counted_at > $3)::integer AS org,
+    (SELECT count(*) FROM email_send_addresses d WHERE d.counted_at > $3)::integer AS deployment
+`
+
+type CountSentToParams struct {
+	OrgGrn string
+	BotGrn string
+	Since  pgtype.Timestamptz
+}
+
+type CountSentToRow struct {
+	Bot        int32
+	Org        int32
+	Deployment int32
+}
+
+func (q *Queries) CountSentTo(ctx context.Context, arg CountSentToParams) (CountSentToRow, error) {
+	row := q.db.QueryRow(ctx, countSentTo, arg.OrgGrn, arg.BotGrn, arg.Since)
+	var i CountSentToRow
+	err := row.Scan(&i.Bot, &i.Org, &i.Deployment)
+	return i, err
+}
+
 const deleteUnreadRows = `-- name: DeleteUnreadRows :exec
 DELETE FROM inbox_rows WHERE org_grn = $1 AND of_type = 'unread' AND of_id = $2
 `
@@ -374,6 +401,37 @@ func (q *Queries) EmailSetAside(ctx context.Context, arg EmailSetAsideParams) (b
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const emailToAnswer = `-- name: EmailToAnswer :one
+SELECT thread_id, sender_known, content_sealed, key_version FROM emails
+WHERE org_grn = $1 AND bot_grn = $2 AND id = $3 AND NOT held
+`
+
+type EmailToAnswerParams struct {
+	OrgGrn string
+	BotGrn string
+	ID     pgtype.UUID
+}
+
+type EmailToAnswerRow struct {
+	ThreadID      pgtype.UUID
+	SenderKnown   bool
+	ContentSealed []byte
+	KeyVersion    int32
+}
+
+// EmailToAnswer is one a list or a thread has, which a held one is not.
+func (q *Queries) EmailToAnswer(ctx context.Context, arg EmailToAnswerParams) (EmailToAnswerRow, error) {
+	row := q.db.QueryRow(ctx, emailToAnswer, arg.OrgGrn, arg.BotGrn, arg.ID)
+	var i EmailToAnswerRow
+	err := row.Scan(
+		&i.ThreadID,
+		&i.SenderKnown,
+		&i.ContentSealed,
+		&i.KeyVersion,
+	)
+	return i, err
 }
 
 const forgetFailures = `-- name: ForgetFailures :exec
@@ -622,6 +680,16 @@ func (q *Queries) HoldName(ctx context.Context, name string) error {
 	return err
 }
 
+const holdSending = `-- name: HoldSending :exec
+SELECT pg_advisory_xact_lock(hashtextextended('email sends', 0))
+`
+
+// One send at a time counts what the deployment has sent.
+func (q *Queries) HoldSending(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, holdSending)
+	return err
+}
+
 const holderAt = `-- name: HolderAt :one
 SELECT a.id AS address_id, h.bot_grn
 FROM email_addresses a
@@ -834,6 +902,103 @@ type InsertEmailRowParams struct {
 
 func (q *Queries) InsertEmailRow(ctx context.Context, arg InsertEmailRowParams) error {
 	_, err := q.db.Exec(ctx, insertEmailRow,
+		arg.OwnerGrn,
+		arg.OrgGrn,
+		arg.Link,
+		arg.ThreadID,
+		arg.OfID,
+	)
+	return err
+}
+
+const insertSend = `-- name: InsertSend :exec
+INSERT INTO email_sends (key, id, org_grn, bot_grn, thread_id, address_id, state, revision, why, automatic,
+    answers_email, request_digest, size, attachments, created_at, state_at, content_sealed, key_version)
+VALUES ($1, $2, $3, $4, $5, $6, $7, 1, $8, $9, $10, $11, $12, $13, $14, $14, $15, $16)
+`
+
+type InsertSendParams struct {
+	Key           pgtype.UUID
+	ID            pgtype.UUID
+	OrgGrn        string
+	BotGrn        string
+	ThreadID      pgtype.UUID
+	AddressID     pgtype.UUID
+	State         string
+	Why           []string
+	Automatic     bool
+	AnswersEmail  pgtype.UUID
+	RequestDigest []byte
+	Size          int64
+	Attachments   int32
+	CreatedAt     pgtype.Timestamptz
+	ContentSealed []byte
+	KeyVersion    int32
+}
+
+func (q *Queries) InsertSend(ctx context.Context, arg InsertSendParams) error {
+	_, err := q.db.Exec(ctx, insertSend,
+		arg.Key,
+		arg.ID,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.ThreadID,
+		arg.AddressID,
+		arg.State,
+		arg.Why,
+		arg.Automatic,
+		arg.AnswersEmail,
+		arg.RequestDigest,
+		arg.Size,
+		arg.Attachments,
+		arg.CreatedAt,
+		arg.ContentSealed,
+		arg.KeyVersion,
+	)
+	return err
+}
+
+const insertSendAddress = `-- name: InsertSendAddress :exec
+INSERT INTO email_send_addresses (send_key, number, org_grn, bot_grn, address_digest, counted_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type InsertSendAddressParams struct {
+	SendKey       pgtype.UUID
+	Number        int32
+	OrgGrn        string
+	BotGrn        string
+	AddressDigest []byte
+	CountedAt     pgtype.Timestamptz
+}
+
+func (q *Queries) InsertSendAddress(ctx context.Context, arg InsertSendAddressParams) error {
+	_, err := q.db.Exec(ctx, insertSendAddress,
+		arg.SendKey,
+		arg.Number,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.AddressDigest,
+		arg.CountedAt,
+	)
+	return err
+}
+
+const insertSendRow = `-- name: InsertSendRow :exec
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, thread_id, of_type, of_id)
+VALUES ($1, $2, 'request', $3, $4, 'email_send', $5) ON CONFLICT DO NOTHING
+`
+
+type InsertSendRowParams struct {
+	OwnerGrn string
+	OrgGrn   string
+	Link     string
+	ThreadID pgtype.UUID
+	OfID     pgtype.UUID
+}
+
+func (q *Queries) InsertSendRow(ctx context.Context, arg InsertSendRowParams) error {
+	_, err := q.db.Exec(ctx, insertSendRow,
 		arg.OwnerGrn,
 		arg.OrgGrn,
 		arg.Link,
@@ -1228,6 +1393,70 @@ func (q *Queries) NoteTried(ctx context.Context, arg NoteTriedParams) error {
 	return err
 }
 
+const nthOfBot = `-- name: NthOfBot :one
+SELECT counted_at FROM email_send_addresses
+WHERE org_grn = $1 AND bot_grn = $2 AND counted_at > $3
+ORDER BY counted_at OFFSET $4::integer LIMIT 1
+`
+
+type NthOfBotParams struct {
+	OrgGrn string
+	BotGrn string
+	Since  pgtype.Timestamptz
+	Skip   int32
+}
+
+// The three below answer when the nth oldest that counts was counted,
+// by which a limit has room again.
+func (q *Queries) NthOfBot(ctx context.Context, arg NthOfBotParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, nthOfBot,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.Since,
+		arg.Skip,
+	)
+	var counted_at pgtype.Timestamptz
+	err := row.Scan(&counted_at)
+	return counted_at, err
+}
+
+const nthOfDeployment = `-- name: NthOfDeployment :one
+SELECT counted_at FROM email_send_addresses
+WHERE counted_at > $1
+ORDER BY counted_at OFFSET $2::integer LIMIT 1
+`
+
+type NthOfDeploymentParams struct {
+	Since pgtype.Timestamptz
+	Skip  int32
+}
+
+func (q *Queries) NthOfDeployment(ctx context.Context, arg NthOfDeploymentParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, nthOfDeployment, arg.Since, arg.Skip)
+	var counted_at pgtype.Timestamptz
+	err := row.Scan(&counted_at)
+	return counted_at, err
+}
+
+const nthOfOrg = `-- name: NthOfOrg :one
+SELECT counted_at FROM email_send_addresses
+WHERE org_grn = $1 AND counted_at > $2
+ORDER BY counted_at OFFSET $3::integer LIMIT 1
+`
+
+type NthOfOrgParams struct {
+	OrgGrn string
+	Since  pgtype.Timestamptz
+	Skip   int32
+}
+
+func (q *Queries) NthOfOrg(ctx context.Context, arg NthOfOrgParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, nthOfOrg, arg.OrgGrn, arg.Since, arg.Skip)
+	var counted_at pgtype.Timestamptz
+	err := row.Scan(&counted_at)
+	return counted_at, err
+}
+
 const partyNames = `-- name: PartyNames :many
 SELECT u.grn, u.nickname AS name FROM users u
 JOIN org_members m ON m.user_grn = u.grn AND m.org_grn = $1
@@ -1446,6 +1675,108 @@ func (q *Queries) RetrySetAside(ctx context.Context) ([]RetrySetAsideRow, error)
 	return items, nil
 }
 
+const returnsOf = `-- name: ReturnsOf :many
+SELECT kind FROM email_returns WHERE org_grn = $1 AND address_digest = ANY($2::bytea[])
+`
+
+type ReturnsOfParams struct {
+	OrgGrn  string
+	Digests [][]byte
+}
+
+func (q *Queries) ReturnsOf(ctx context.Context, arg ReturnsOfParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, returnsOf, arg.OrgGrn, arg.Digests)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var kind string
+		if err := rows.Scan(&kind); err != nil {
+			return nil, err
+		}
+		items = append(items, kind)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const sendByID = `-- name: SendByID :one
+SELECT key, id, org_grn, bot_grn, thread_id, address_id, state, revision, why, automatic, answers_email, request_digest, size, attachments, created_at, state_at, again, service_id, content_sealed, key_version FROM email_sends WHERE org_grn = $1 AND bot_grn = $2 AND id = $3
+`
+
+type SendByIDParams struct {
+	OrgGrn string
+	BotGrn string
+	ID     pgtype.UUID
+}
+
+func (q *Queries) SendByID(ctx context.Context, arg SendByIDParams) (EmailSend, error) {
+	row := q.db.QueryRow(ctx, sendByID, arg.OrgGrn, arg.BotGrn, arg.ID)
+	var i EmailSend
+	err := row.Scan(
+		&i.Key,
+		&i.ID,
+		&i.OrgGrn,
+		&i.BotGrn,
+		&i.ThreadID,
+		&i.AddressID,
+		&i.State,
+		&i.Revision,
+		&i.Why,
+		&i.Automatic,
+		&i.AnswersEmail,
+		&i.RequestDigest,
+		&i.Size,
+		&i.Attachments,
+		&i.CreatedAt,
+		&i.StateAt,
+		&i.Again,
+		&i.ServiceID,
+		&i.ContentSealed,
+		&i.KeyVersion,
+	)
+	return i, err
+}
+
+const senderNames = `-- name: SenderNames :one
+SELECT o.name AS org_name, coalesce(r.name, '')::text AS bot_name
+FROM orgs o
+LEFT JOIN registered_bots r ON r.org_grn = o.grn AND r.grn = $1
+WHERE o.grn = $2
+`
+
+type SenderNamesParams struct {
+	BotGrn string
+	OrgGrn string
+}
+
+type SenderNamesRow struct {
+	OrgName string
+	BotName string
+}
+
+func (q *Queries) SenderNames(ctx context.Context, arg SenderNamesParams) (SenderNamesRow, error) {
+	row := q.db.QueryRow(ctx, senderNames, arg.BotGrn, arg.OrgGrn)
+	var i SenderNamesRow
+	err := row.Scan(&i.OrgName, &i.BotName)
+	return i, err
+}
+
+const sendingStopped = `-- name: SendingStopped :one
+SELECT EXISTS (SELECT 1 FROM email_sending_states WHERE org_grn = $1 AND stopped_at IS NOT NULL)
+`
+
+func (q *Queries) SendingStopped(ctx context.Context, orgGrn string) (bool, error) {
+	row := q.db.QueryRow(ctx, sendingStopped, orgGrn)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const setSettings = `-- name: SetSettings :exec
 INSERT INTO email_settings (org_grn, bot_grn, enabled, value, version)
 VALUES ($1, $2, $3, $4, 1)
@@ -1466,6 +1797,28 @@ func (q *Queries) SetSettings(ctx context.Context, arg SetSettingsParams) error 
 		arg.BotGrn,
 		arg.Enabled,
 		arg.Value,
+	)
+	return err
+}
+
+const settleSend = `-- name: SettleSend :exec
+UPDATE email_sends SET state = $1, state_at = now(), service_id = $2
+WHERE org_grn = $3 AND key = $4 AND state = 'sending'
+`
+
+type SettleSendParams struct {
+	State     string
+	ServiceID pgtype.Text
+	OrgGrn    string
+	Key       pgtype.UUID
+}
+
+func (q *Queries) SettleSend(ctx context.Context, arg SettleSendParams) error {
+	_, err := q.db.Exec(ctx, settleSend,
+		arg.State,
+		arg.ServiceID,
+		arg.OrgGrn,
+		arg.Key,
 	)
 	return err
 }
