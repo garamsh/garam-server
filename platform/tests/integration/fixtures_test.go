@@ -27,6 +27,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -72,6 +73,26 @@ func migrationsDir(t testing.TB) string {
 		require.NotEqual(t, dir, parent, "no go.mod above %s", file)
 		dir = parent
 	}
+}
+
+// downOf is the file that takes the migration name back, whatever number
+// it has.
+func downOf(t testing.TB, name string) string {
+	t.Helper()
+	found, err := filepath.Glob(filepath.Join(migrationsDir(t), "[0-9]*_"+name+".down.sql"))
+	require.NoError(t, err)
+	require.Len(t, found, 1, name)
+	return found[0]
+}
+
+// lastPageMigration is the last migration the page store reads and writes
+// the columns of. A test that takes a schema there names it.
+func lastPageMigration(t testing.TB) uint {
+	t.Helper()
+	number, _, _ := strings.Cut(filepath.Base(downOf(t, "outside_words")), "_")
+	version, err := strconv.ParseUint(number, 10, 32)
+	require.NoError(t, err)
+	return uint(version)
 }
 
 // TestMain requires the test database before any test runs. The suite
@@ -149,6 +170,7 @@ func truncate(t testing.TB, p *pgxpool.Pool) {
 		messages, message_signing_keys, bot_watches,
 		audit_send_events, policy_outbox, org_fences, org_marks, org_policy_writes,
 		bot_declaration_ids, bot_identifiers, operator_identifiers, app_slugs, cowork_object_deletions,
+		org_export_object_deletions,
 		email_domains CASCADE;
 		INSERT INTO apps SELECT * FROM platform_apps;
 		DROP TABLE platform_apps`)

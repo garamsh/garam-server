@@ -209,7 +209,7 @@ decides it. The platform's database holds none of it, and
   the action, the resource, the outcome and the ids of the policies in
   the reasons, and for a denial asked for a bot the bot's GRN as its
   actor (ADR-0367); a denial with an actor is a record apart from the
-  same denial without one. It holds no policy text beyond an id and a
+  same denial without one, and so is one of others who asked. It holds no policy text beyond an id and a
   version, no request context and no token.
 - **A policy tried without being stored is recorded before it is
   answered** ([ADR-0430](./adr/0430-the-policy-service-tries-an-unstored-policy-with-its-own-decision-path-and-records-the-trial-apart-from-denials.md)),
@@ -266,8 +266,9 @@ decides it. The platform's database holds none of it, and
 - **A write's record names the bot that made it** as its actor, and one
   that is part of a change of the platform's holds the change's number.
   A purge keeps the number on the removals of what the platform wrote
-  alone, since it takes a rule whoever wrote it. A record has a place
-  for who asked, at most 20 people, which nothing fills yet.
+  alone, since it takes a rule whoever wrote it. A record of a write or
+  a denial also holds who asked that bot, at most 20 people and bots,
+  where the call names them. No caller names them yet.
 
 ## A person's own account
 

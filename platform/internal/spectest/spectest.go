@@ -20,6 +20,8 @@ import (
 type Operation struct {
 	ID     string
 	Method string
+	// Route is the path as the document names it.
+	Route  string
 	Path   string
 	Header http.Header
 	// Open is an operation whose security is declared empty: it asks
@@ -80,7 +82,7 @@ func Operations(t testing.TB, raw []byte, known map[string]string) []Operation {
 				Security   *[]map[string]any `yaml:"security"`
 			}
 			require.NoError(t, node.Decode(&declared), "%s %s", method, path)
-			op := Operation{ID: declared.ID, Method: method, Path: path, Header: http.Header{},
+			op := Operation{ID: declared.ID, Method: method, Route: path, Path: path, Header: http.Header{},
 				Open: declared.Security != nil && len(*declared.Security) == 0}
 			query := url.Values{}
 			for _, p := range slices.Concat(shared, declared.Parameters) {

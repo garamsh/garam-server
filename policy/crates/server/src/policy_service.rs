@@ -60,6 +60,15 @@ pub struct Service<P, E> {
     pub(crate) writes: Arc<Semaphore>,
 }
 
+/// Who acted for the subject of a call, as its record names them.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Acting {
+    /// The bot's GRN.
+    pub(crate) bot: Option<String>,
+    /// The GRNs of who asked it, in order.
+    pub(crate) askers: Vec<String>,
+}
+
 impl<P, E> Service<P, E> {
     /// Trusts `issuer` as the `iss` of a question's actor, the issuer
     /// whose tokens name the bot in `act` (ADR-0366). Without it an
@@ -90,6 +99,19 @@ impl<P, E> Service<P, E> {
         actor: Option<&str>,
         decision: &Decision,
     ) {
+        self.record_denial(
+            principal,
+            (asked.subject.id, asked.action, asked.resource.id),
+            &Acting {
+                bot: actor.map(str::to_owned),
+                askers: Vec::new(),
+            },
+            &Self::deciding_policies(decision),
+        );
+    }
+
+    /// The policies a decision rests on, as its record names them.
+    pub(crate) fn deciding_policies(decision: &Decision) -> Vec<String> {
         let mut policies: Vec<String> = decision
             .reasons
             .iter()
@@ -100,23 +122,18 @@ impl<P, E> Service<P, E> {
             .collect();
         policies.sort();
         policies.dedup();
-        self.record_denial(
-            principal,
-            (asked.subject.id, asked.action, asked.resource.id),
-            actor,
-            &policies,
-        );
+        policies
     }
 
     /// Queues the record of a denial of `action` on `resource` to
-    /// `subject`, and to the bot `actor` acting for it, naming the
+    /// `subject`, and to the bot acting for it, naming the
     /// `policies` that decided it. A write refused for want of a role
     /// is one: no policy decided it, so it names none.
     pub(crate) fn record_denial(
         &self,
         principal: &Principal,
         (subject, action, resource): (&str, &str, &str),
-        actor: Option<&str>,
+        acting: &Acting,
         policies: &[String],
     ) {
         let Some(recorder) = &self.recorder else {
@@ -127,7 +144,8 @@ impl<P, E> Service<P, E> {
             subject,
             action,
             resource,
-            actor,
+            actor: acting.bot.as_deref(),
+            askers: &acting.askers,
             policies,
         });
     }
@@ -156,7 +174,10 @@ impl<P, E> Service<P, E> {
     /// The bot a question's actor names, or none where it names no
     /// actor. An actor is refused unless it is a bot named by its GRN
     /// and, where it names an issuer, that issuer is the one trusted.
-    fn bot<'a>(&self, actor: Option<&'a proto::Actor>) -> Result<Option<&'a str>, ServiceError> {
+    pub(crate) fn bot<'a>(
+        &self,
+        actor: Option<&'a proto::Actor>,
+    ) -> Result<Option<&'a str>, ServiceError> {
         let Some(actor) = actor else {
             return Ok(None);
         };
@@ -211,7 +232,7 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
     /// `owner` is its organization's own and is the subject's only
     /// where the subject is that organization. A bot the store does not
     /// hold is nobody's, so the question is refused.
-    async fn check_owner(
+    pub(crate) async fn check_owner(
         entities: &impl EntitySource,
         subject: &EntityRef<'_>,
         bot: &str,
@@ -624,7 +645,7 @@ fn in_scope<'a>(
 }
 
 /// The bot a question's actor names.
-fn bot_named(id: &str) -> EntityRef<'_> {
+pub(crate) fn bot_named(id: &str) -> EntityRef<'_> {
     EntityRef {
         entity_type: BOT_TYPE,
         id,

@@ -486,6 +486,7 @@ func serveAPI(cmd *cobra.Command) error {
 	// The objects of replaced, removed and erased photos are deleted
 	// (ADR-0457).
 	photos := photo.NewService(photopg.New(pool, documents), files.Store)
+	defer makeOrgExports(ctx, pool, documents.Scoped(seal.Exports), files, CompanyParts(pool, documents)...)()
 	srv.WithPhotos(photos).WithPhotoUploads(photoUploads && files.Store != nil)
 	go photo.SweepEvery(ctx, photos, photo.Cleared, func(err error) {
 		obs.logger.Warn("old photos were not removed", slog.String("error", err.Error()))
@@ -741,7 +742,7 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.H
 // APIMiddlewares is what every operation of the browser API runs under,
 // logged by logged.
 func APIMiddlewares(logged apigen.MiddlewareFunc) []apigen.MiddlewareFunc {
-	return []apigen.MiddlewareFunc{api.Deprecations, api.RecordChanges, api.RecoverPanics, logged}
+	return []apigen.MiddlewareFunc{api.WithOutsideWords, api.Deprecations, api.RecordChanges, api.RecoverPanics, logged}
 }
 
 // routerOf is the router srv's routes are kept in: api.Server leaves

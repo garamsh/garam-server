@@ -374,7 +374,8 @@ on hosted runners.
   or the merge queue writes serves no other, and each such write took
   the others' room in the repository's 10 GB (garam-server#106).
   `cache.yml` writes the Go, Cargo and pnpm caches the jobs restore as
-  well. `release.yml`'s tag
+  well, and leaves the newest of each, the one a restore takes
+  (`tooling/ci/cache-prune.sh`). `release.yml`'s tag
   run reads no cache (#1622). The server
   image's `go mod download` is tried three times, 10 and 20 seconds
   apart, so a transient proxy error costs a retry rather than the run
@@ -3484,7 +3485,8 @@ ADRs:
   bot, handed out by `pollBotChat`; limits counted in the database,
   switches and stops; automations and waits of a cluster's bot; amends
   0360, 0467 and 0473; amended by 0477 and 0478; accepted, the runs
-  of a chat turn and of an owner's own built
+  of a chat turn and of an owner's own and the mark of outside words
+  built
 - [0476](./adr/0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md)
   — garam's side of garam ADR-0482: an organization's domain is proved
   by a random value of garam's in its DNS, a row for each connecting,

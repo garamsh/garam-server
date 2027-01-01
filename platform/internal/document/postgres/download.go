@@ -41,6 +41,7 @@ func (s *Store) File(ctx context.Context, org grn.GRN, id, reach string, version
 			return document.File{}, err
 		}
 		if f, err = s.fileAt(ctx, org, n, version); !errors.Is(err, document.ErrNoFile) {
+			f.Outside = n.Outside
 			return f, err
 		}
 	}
