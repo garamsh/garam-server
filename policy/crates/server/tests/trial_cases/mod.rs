@@ -9,18 +9,18 @@ use super::*;
 const NOBODY: Named = ("Iam::User", "grn:acme/iam/user/nobody");
 const NO_BOT: Named = ("Iam::Bot", "grn:acme/iam/bot/none");
 
-struct Trying {
-    kind: pb::PolicyKind,
-    text: &'static str,
-    policy: String,
-    subject: Named,
-    action: &'static str,
-    resource: Named,
-    context: Vec<(&'static str, &'static str)>,
+pub(super) struct Trying {
+    pub(super) kind: pb::PolicyKind,
+    pub(super) text: &'static str,
+    pub(super) policy: String,
+    pub(super) subject: Named,
+    pub(super) action: &'static str,
+    pub(super) resource: Named,
+    pub(super) context: Vec<(&'static str, &'static str)>,
 }
 
 /// Whether lee may watch the bot, with a permit that says so.
-fn watching() -> Trying {
+pub(super) fn watching() -> Trying {
     Trying {
         kind: pb::PolicyKind::Permit,
         text: LEE_WATCHES_BOT,
@@ -33,12 +33,14 @@ fn watching() -> Trying {
 }
 
 impl Platform {
-    async fn attempt(
+    pub(super) async fn attempt(
         &mut self,
         writer: Named,
         trying: Trying,
     ) -> Result<pb::TryPolicyResponse, Status> {
         let request = self.request(pb::TryPolicyRequest {
+            actor: self.bot(),
+            askers: self.askers(),
             writer: subject(writer),
             org: ACME.to_owned(),
             kind: trying.kind.into(),
@@ -64,6 +66,8 @@ impl Platform {
 
     async fn records_of(&mut self, reader: Named) -> Vec<pb::AuditRecord> {
         let request = self.request(pb::ListAuditRecordsRequest {
+            actor: self.bot(),
+            askers: self.askers(),
             writer: subject(reader),
             org: ACME.to_owned(),
             page_size: 0,

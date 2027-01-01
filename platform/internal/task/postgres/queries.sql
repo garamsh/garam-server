@@ -200,6 +200,9 @@ FROM unnest(@whom::text[]) AS w (who)
 WHERE EXISTS (SELECT 1 FROM cowork_parties p WHERE p.org_grn = @org_grn::text AND p.grn = w.who AND p.active)
 ON CONFLICT (owner_grn, org_grn, task_id, of_type, of_id) DO NOTHING;
 
+-- name: ExportTasks :many
+SELECT id FROM tasks WHERE org_grn = @org_grn AND id > @after ORDER BY id LIMIT @most;
+
 -- name: TasksMoved :one
 SELECT moved_at IS NOT NULL FROM task_moving WHERE org_grn = @org_grn;
 

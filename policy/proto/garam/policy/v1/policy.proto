@@ -450,6 +450,9 @@ message RenamePolicyRequest {
   string org = 2;
   string policy = 3;
   string name = 4;
+  // actor and askers are as CreatePolicyRequest's.
+  Actor actor = 5;
+  repeated Subject askers = 6;
 }
 
 message RenamePolicyResponse {}
@@ -459,6 +462,9 @@ message DeactivatePolicyRequest {
   // org is the organization's GRN.
   string org = 2;
   string policy = 3;
+  // actor and askers are as CreatePolicyRequest's.
+  Actor actor = 4;
+  repeated Subject askers = 5;
 }
 
 message DeactivatePolicyResponse {}
@@ -486,6 +492,9 @@ message TestPermissionsRequest {
   map<string, string> context = 6;
   // draft unset asks of the stored policies alone.
   PermissionDraft draft = 7;
+  // actor and askers are as CreatePolicyRequest's.
+  Actor actor = 8;
+  repeated Subject askers = 9;
 }
 
 message TestPermissionsResponse {
@@ -539,6 +548,20 @@ message CreatePolicyRequest {
   // decimal with no leading zero, or empty for none. ListAccess leaves
   // a write that has one out.
   string part_of_change = 6;
+  // actor, where set, is the bot writing for the writer, which is the
+  // person who owns it or the organization itself. The action and what
+  // else the write asks is then asked of the writer, the bot and each of
+  // the askers, and is refused where one is denied it. An organization
+  // that writes is held to its own policies alone, and its bot and the
+  // askers to the rest (ADR-0473 decisions 2 and 17).
+  Actor actor = 7;
+  // askers are the people and the bots the actor was asked by, 20 at the
+  // most, and never the actor itself. A bot among them is named with the
+  // person it acts for, but for an organization's own. Where the writer
+  // is an organization a person among them is required, and all are
+  // refused where there is no actor. A refusal says that one who asked is
+  // denied, and not which.
+  repeated Subject askers = 8;
 }
 
 message CreatePolicyResponse {}
@@ -555,6 +578,9 @@ message CheckPolicyRequest {
     // choices are written as text and checked.
     PolicyChoices choices = 5;
   }
+  // actor and askers are as CreatePolicyRequest's.
+  Actor actor = 6;
+  repeated Subject askers = 7;
 }
 
 message CheckPolicyResponse {
@@ -583,6 +609,9 @@ message TryPolicyRequest {
   Resource resource = 8;
   // context is the values of the action's context.
   map<string, string> context = 9;
+  // actor and askers are as CreatePolicyRequest's.
+  Actor actor = 10;
+  repeated Subject askers = 11;
 }
 
 message TryPolicyResponse {
@@ -667,6 +696,9 @@ message AppendPolicyVersionRequest {
   string org = 2;
   string policy = 3;
   PolicyBody body = 4;
+  // actor and askers are as CreatePolicyRequest's.
+  Actor actor = 5;
+  repeated Subject askers = 6;
 }
 
 message AppendPolicyVersionResponse {
@@ -680,6 +712,9 @@ message ActivatePolicyRequest {
   string policy = 3;
   // part_of_change is as CreatePolicyRequest's.
   string part_of_change = 4;
+  // actor and askers are as CreatePolicyRequest's.
+  Actor actor = 5;
+  repeated Subject askers = 6;
 }
 
 message ActivatePolicyResponse {}
@@ -689,6 +724,9 @@ message RollBackPolicyRequest {
   string org = 2;
   string policy = 3;
   int32 version = 4;
+  // actor and askers are as CreatePolicyRequest's.
+  Actor actor = 5;
+  repeated Subject askers = 6;
 }
 
 message RollBackPolicyResponse {}
@@ -699,6 +737,9 @@ message DeletePolicyRequest {
   string policy = 3;
   // part_of_change is as CreatePolicyRequest's.
   string part_of_change = 4;
+  // actor and askers are as CreatePolicyRequest's.
+  Actor actor = 5;
+  repeated Subject askers = 6;
 }
 
 message DeletePolicyResponse {}
@@ -720,6 +761,11 @@ message PurgePoliciesRequest {
   // platform wrote. A purge takes a policy whoever wrote it, so the
   // removal of any other keeps its own line in the access log.
   string part_of_change = 5;
+  // bot, where set, is the bot that took them away for the actor, and
+  // askers are who it was asked by. Both are recorded and are asked
+  // nothing, as the actor is.
+  Actor bot = 6;
+  repeated Subject askers = 7;
 }
 
 message PurgePoliciesResponse {
@@ -733,6 +779,9 @@ message GetPolicyRequest {
   Subject writer = 1;
   string org = 2;
   string policy = 3;
+  // actor and askers are as CreatePolicyRequest's.
+  Actor actor = 4;
+  repeated Subject askers = 5;
 }
 
 message GetPolicyResponse {
@@ -748,6 +797,9 @@ message ListPoliciesRequest {
   // wrote it. An answer with them stays under the size a gRPC client
   // takes by default.
   bool bodies = 3;
+  // actor and askers are as CreatePolicyRequest's.
+  Actor actor = 4;
+  repeated Subject askers = 5;
 }
 
 message ListPoliciesResponse {
@@ -816,8 +868,9 @@ message AuditRecord {
   // service is the `sub` of the service that made the request. It is
   // empty on an overflow record.
   string service = 6;
-  // subject is the GRN of who asked or wrote, and empty for a write
-  // the service made with no writer and on an overflow record.
+  // subject is the GRN of who asked or wrote, the organization's own
+  // where its bot did, and empty for a write the service made with no
+  // writer and on an overflow record.
   string subject = 7;
   // action is in its qualified wire form, such as `iam:permit.write`.
   string action = 8;
@@ -836,8 +889,8 @@ message AuditRecord {
   int32 version_to = 13;
   // day is the first second of the UTC day an overflow record holds.
   google.protobuf.Timestamp day = 14;
-  // actor is the GRN of the bot a denied question was asked for, and
-  // empty where it named none and on every other record.
+  // actor is the GRN of the bot that wrote or was denied for the
+  // subject, and empty where there was none and on every other record.
   string actor = 15;
   // trial is set on a trial's record alone, whose subject, actor, action
   // and resource are what was asked about, whose outcome is `tried` and
@@ -858,7 +911,7 @@ message AuditRecord {
 
 // AuditTrial is who tried and what was decided.
 message AuditTrial {
-  // by is the GRN of who asked.
+  // by is the GRN of who tried: the bot, where one did for its owner.
   string by = 1;
   TrialDecision now = 2;
   TrialDecision applied = 3;
@@ -876,6 +929,9 @@ message ListAuditRecordsRequest {
   // policy is the GRN of the one policy whose writes to read, and empty
   // for every record.
   string policy = 5;
+  // actor and askers are as CreatePolicyRequest's.
+  Actor actor = 6;
+  repeated Subject askers = 7;
 }
 
 message ListAuditRecordsResponse {
@@ -947,6 +1003,8 @@ message ListAccessRequest {
   AccessPosition before = 14;
   // limit is the most records read, from 1 to 101.
   int32 limit = 15;
+  // askers are as CreatePolicyRequest's.
+  repeated Subject askers = 16;
 }
 
 message ListAccessResponse {

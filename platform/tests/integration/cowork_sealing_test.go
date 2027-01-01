@@ -94,6 +94,8 @@ type sealedWorld struct {
 	keeper grn.GRN
 	// mailed is a bot that holds mail.
 	mailed grn.GRN
+	// word begins everything it says.
+	word string
 }
 
 // asksOnAnErrand has a personal bot of Bob's ask him something on the
@@ -113,14 +115,20 @@ func (w sealedWorld) asksOnAnErrand(page string) {
 	_, err = run.take(*run.task(page).Errand, session, runKey("a"))
 	require.NoError(w.t, err)
 	word := run.word(*run.task(page).Errand, 1, session, runKey("a"))
-	require.NoError(w.t, run.asks(word, page, document.ErrandQuestion{Kind: document.ErrandAsksQuestion, Asks: cowork.Question{Text: secret + " asked"}}))
-	require.NoError(w.t, run.answer(page, document.ErrandAnswer{Words: secret + " answered"}))
+	require.NoError(w.t, run.asks(word, page, document.ErrandQuestion{Kind: document.ErrandAsksQuestion, Asks: cowork.Question{Text: w.word + " asked"}}))
+	require.NoError(w.t, run.answer(page, document.ErrandAnswer{Words: w.word + " answered"}))
 }
 
 func newSealedWorld(t *testing.T, name string) sealedWorld {
+	return sealedWorldSaying(t, pool(t), name, secret)
+}
+
+// sealedWorldSaying is newSealedWorld beside what p holds already, whose
+// every word begins with secret.
+func sealedWorldSaying(t *testing.T, p *pgxpool.Pool, name, secret string) sealedWorld {
 	t.Helper()
 	ctx := context.Background()
-	w := sealedWorld{registrationWorld: newRegistrationWorld(t, name), t: t}
+	w := sealedWorld{registrationWorld: registrationWorldIn(t, p, name), t: t, word: secret}
 	engine := yjsEngine(t)
 	w.files = filesIn(memory.New())
 	w.store = documentpg.New(w.pool, engine, spaceKeys(t)).WithFiles(w.files)

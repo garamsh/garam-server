@@ -423,10 +423,11 @@ func TestCoworkUpload_AKilledProcessLeavesNoUnknownObject(t *testing.T) {
 	require.NoError(t, err)
 	w := newUploadWorld(t, "uploadkill", filesIn(held))
 	endpoint, settled := relayToStore(t)
+	killed := "killed-" + rand.Text()
 	stored := 0
 	for round := range 12 {
 		child := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$", "-test.v")
-		child.Env = append(os.Environ(), "GARAM_TEST_S3_ENDPOINT="+endpoint,
+		child.Env = append(os.Environ(), "GARAM_TEST_S3_ENDPOINT="+endpoint, "PGAPPNAME="+killed,
 			uploadChild+"="+strings.Join([]string{prefix, w.org.String(), w.ada}, " "))
 		out, err := child.StdoutPipe()
 		require.NoError(t, err)
@@ -451,7 +452,10 @@ func TestCoworkUpload_AKilledProcessLeavesNoUnknownObject(t *testing.T) {
 		require.ErrorAs(t, child.Wait(), &ended)
 		require.Equal(t, -1, ended.ExitCode(), "it was killed and did not end")
 
-		// A call the store had begun is still carried out.
+		// What the database and the store had begun is still carried out.
+		require.Eventually(t, func() bool {
+			return countRows(t, w.pool, `SELECT count(*) FROM pg_stat_activity WHERE application_name = $1`, killed) == 0
+		}, time.Minute, 5*time.Millisecond, "the database ends what the process had sent it")
 		settled()
 		there := objects(t, held)
 		stored += len(there)

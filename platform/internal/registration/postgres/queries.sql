@@ -219,3 +219,15 @@ LIMIT @max;
 
 -- name: BotInSeat :one
 SELECT grn FROM registered_bots WHERE seat_grn = @seat_grn::text AND state = 'active';
+
+-- What an organization's own file has of these tables, a page at a time:
+-- each row as the JSON it is there. Programs read these names
+-- (orgexport.FormatVersion).
+-- name: ExportRegistered :many
+SELECT b.grn AS key, json_strip_nulls(json_build_object('id', b.grn, 'name', b.name, 'owner', b.owner_grn, 'seat', b.seat_grn,
+    'state', b.state, 'isolation', b.isolation, 'job', b.job, 'soul', b.soul, 'soulVersion', b.soul_version, 'look', b.look,
+    'engine', b.engine, 'company', b.company, 'model', b.model, 'aiToldAt', b.ai_told_at, 'createdAt', b.created_at,
+    'decidedAt', b.decided_at, 'placeChangedAt', b.place_changed_at, 'endedAt', b.ended_at)) AS value
+FROM registered_bots b
+WHERE b.org_grn = @org_grn AND b.grn > @after::text
+ORDER BY b.grn LIMIT @most;

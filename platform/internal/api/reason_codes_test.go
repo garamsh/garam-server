@@ -109,22 +109,20 @@ var unbuiltReasons = map[string]string{
 	"org_export_preparing":    "prepareOrgExport",
 	"org_export_state":        "cancelOrgExport",
 	"org_export_unconfigured": "prepareOrgExport",
+	"staff_grant_over":        "changeStaffAccess",
 	"slack_account_taken":     "completeSlackLink",
 	"slack_channel_not_found": "giveBotSlackChannel",
 	"slack_channel_shared":    "giveBotSlackChannel",
+	"slack_connected":         "setOrgService",
 	"slack_denied":            "completeSlackLink",
+	"slack_enterprise":        "setOrgService",
 	"slack_link_expired":      "completeSlackLink",
 	"slack_linked":            "startSlackLink",
 	"slack_no_answer":         "completeSlackLink",
-	"slack_not_connected":     "listSlackChannels",
-	"slack_not_given":         "setSlackChannelUnnamed",
+	"slack_not_connected":     "startSlackLink",
+	"slack_not_given":         "giveBotSlackChannel",
 	"slack_other_workspace":   "completeSlackLink",
-	// These three are of connecting a workspace, which is built together
-	// with the links to it.
-	"slack_connected":       "completeSlackLink",
-	"slack_enterprise":      "completeSlackLink",
-	"slack_workspace_taken": "completeSlackLink",
-	"staff_grant_over":      "changeStaffAccess",
+	"slack_workspace_taken":   "setOrgService",
 }
 
 // TestReasonCodes_AreTheOnesTheSpecificationLists holds the reason

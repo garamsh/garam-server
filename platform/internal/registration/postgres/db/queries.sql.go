@@ -111,6 +111,50 @@ func (q *Queries) EndRegisteredBot(ctx context.Context, grn string) error {
 	return err
 }
 
+const exportRegistered = `-- name: ExportRegistered :many
+SELECT b.grn AS key, json_strip_nulls(json_build_object('id', b.grn, 'name', b.name, 'owner', b.owner_grn, 'seat', b.seat_grn,
+    'state', b.state, 'isolation', b.isolation, 'job', b.job, 'soul', b.soul, 'soulVersion', b.soul_version, 'look', b.look,
+    'engine', b.engine, 'company', b.company, 'model', b.model, 'aiToldAt', b.ai_told_at, 'createdAt', b.created_at,
+    'decidedAt', b.decided_at, 'placeChangedAt', b.place_changed_at, 'endedAt', b.ended_at)) AS value
+FROM registered_bots b
+WHERE b.org_grn = $1 AND b.grn > $2::text
+ORDER BY b.grn LIMIT $3
+`
+
+type ExportRegisteredParams struct {
+	OrgGrn string
+	After  string
+	Most   int32
+}
+
+type ExportRegisteredRow struct {
+	Key   string
+	Value []byte
+}
+
+// What an organization's own file has of these tables, a page at a time:
+// each row as the JSON it is there. Programs read these names
+// (orgexport.FormatVersion).
+func (q *Queries) ExportRegistered(ctx context.Context, arg ExportRegisteredParams) ([]ExportRegisteredRow, error) {
+	rows, err := q.db.Query(ctx, exportRegistered, arg.OrgGrn, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportRegisteredRow
+	for rows.Next() {
+		var i ExportRegisteredRow
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getMailOfBot = `-- name: GetMailOfBot :one
 SELECT m.id, m.bot_grn, m.person_grn, m.direction, m.body, m.in_reply_to, m.created_at, m.taken_at, m.from_bot_grn, m.body_sealed, m.key_version, m.outside
 FROM registered_bot_mail m
