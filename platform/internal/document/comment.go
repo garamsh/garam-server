@@ -71,6 +71,9 @@ type Comment struct {
 	Resolved *Resolution
 	// Unreached is whom the write newly mentions and did not tell.
 	Unreached []string
+	// Outside is whether outside words are in it, true where garam
+	// cannot tell.
+	Outside bool
 }
 
 // Resolution is who resolved a conversation.

@@ -33,6 +33,7 @@ type heldRuns struct {
 	renewed  []bool
 	ended    []botrun.Ending
 	sessions []string
+	marked   []string
 	// forgot is what was asked to be forgotten, each with whose it is.
 	forgot [][]grn.GRN
 }
@@ -63,6 +64,11 @@ func (r *heldRuns) Begin(_ context.Context, b botrun.Beginning) (botrun.Standing
 func (r *heldRuns) Renew(_ context.Context, _ string, _ grn.GRN, session string, outside bool) (botrun.Standing, error) {
 	r.renewed, r.sessions = append(r.renewed, outside), append(r.sessions, session)
 	return r.run, r.err
+}
+
+func (r *heldRuns) Mark(_ context.Context, id string) error {
+	r.marked = append(r.marked, id)
+	return r.err
 }
 
 func (r *heldRuns) End(_ context.Context, _ string, _ grn.GRN, session string, how botrun.Ending) error {
@@ -133,21 +139,29 @@ func TestBeginBotRun_IsTheOwnersOwn(t *testing.T) {
 	assert.Equal(t, after, runs.began[1].After)
 	assert.True(t, runs.began[1].Outside)
 
+	require.Equal(t, http.StatusOK, f.do(t, "POST", path, `{"id":"`+id+`","owner":true,"byPerson":true}`, f.member).Code)
+	assert.True(t, runs.began[2].ByPerson)
+	require.Equal(t, http.StatusOK, f.do(t, "POST", path, `{"id":"`+id+`","owner":true,"byPerson":false}`, f.member).Code)
+	assert.False(t, runs.began[3].ByPerson)
+
 	for _, cookie := range []*http.Cookie{f.admin, f.reader} {
 		assert.Equal(t, http.StatusNotFound, f.do(t, "POST", path, `{"id":"`+id+`","owner":true}`, cookie).Code)
 	}
 	for body, want := range map[string]int{
-		`{"id":"` + id + `"}`:                                      http.StatusBadRequest,
-		`{"id":"` + id + `","owner":false}`:                        http.StatusBadRequest,
-		`{"owner":true}`:                                           http.StatusBadRequest,
-		`{"id":"` + id + `","owner":true,"after":"` + after + `"}`: http.StatusBadRequest,
-		`{"id":"` + id + `","owner":true,"rows":["a"]}`:            http.StatusBadRequest,
-		`{"id":"` + id + `","rows":[]}`:                            http.StatusBadRequest,
-		`{"id":"` + id + `","rows":["a"]}`:                         http.StatusNotFound,
+		`{"id":"` + id + `"}`:                                          http.StatusBadRequest,
+		`{"id":"` + id + `","owner":false}`:                            http.StatusBadRequest,
+		`{"owner":true}`:                                               http.StatusBadRequest,
+		`{"id":"` + id + `","owner":true,"after":"` + after + `"}`:     http.StatusBadRequest,
+		`{"id":"` + id + `","owner":true,"rows":["a"]}`:                http.StatusBadRequest,
+		`{"id":"` + id + `","rows":[]}`:                                http.StatusBadRequest,
+		`{"id":"` + id + `","after":"` + after + `","byPerson":true}`:  http.StatusBadRequest,
+		`{"id":"` + id + `","after":"` + after + `","byPerson":false}`: http.StatusBadRequest,
+		`{"id":"` + id + `","rows":["a"],"byPerson":true}`:             http.StatusBadRequest,
+		`{"id":"` + id + `","rows":["a"]}`:                             http.StatusNotFound,
 	} {
 		assert.Equal(t, want, f.do(t, "POST", path, body, f.member).Code, body)
 	}
-	assert.Len(t, runs.began, 2, "nothing refused began one")
+	assert.Len(t, runs.began, 4, "nothing refused began one")
 
 	runs.err = botrun.ErrState
 	rec = f.do(t, "POST", path, `{"id":"`+id+`","owner":true}`, f.member)

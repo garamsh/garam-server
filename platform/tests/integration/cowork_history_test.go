@@ -372,7 +372,7 @@ func TestCoworkHistory_ABotsMemoryGoesBackInsideItsHome(t *testing.T) {
 		w, err := l.store.Writes(ctx, l.w.org, id, reach, true)
 		out["writes"] = err
 		g := document.Grant{Pages: map[string]bool{id: true}, Stamp: w.Stamp}
-		_, _, out["blocks"] = l.store.Blocks(ctx, l.w.org, id, reach)
+		_, out["blocks"] = l.store.Blocks(ctx, l.w.org, id, reach)
 		_, _, out["edit"] = l.store.EditBlocks(ctx, l.w.org, ada, id, reach, false, []document.PageEdit{{Blocks: []document.BlockEdit{{Text: &text}}}})
 		_, out["name"] = l.store.NameVersion(ctx, l.w.org, id, reach, 1, "first")
 		_, _, out["take-back"] = l.store.TakeBack(ctx, l.w.org, ada, id, reach, document.TakeBack{Principal: ada, Since: 1, Grant: g})

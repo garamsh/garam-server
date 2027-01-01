@@ -408,5 +408,8 @@ func (s *Server) ListBotCoworkTasks(w http.ResponseWriter, r *http.Request, orgS
 	} else {
 		out, err = s.openList(r, t, p)
 	}
+	if err == nil {
+		out.Tasks, err = asGiven(s, r, out.Tasks, unkept)
+	}
 	s.writeTasks(w, out, err)
 }

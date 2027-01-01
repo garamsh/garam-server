@@ -206,7 +206,7 @@ func (q *Queries) FinishPieces(ctx context.Context, blobID pgtype.UUID) error {
 }
 
 const getBlob = `-- name: GetBlob :one
-SELECT id, org_grn, page_id, under_id, replaces, over_version, size, state, started_by, created_at, expires_at, key_version, file_key, name, media_type FROM cowork_blobs WHERE org_grn = $1 AND id = $2
+SELECT id, org_grn, page_id, under_id, replaces, over_version, size, state, started_by, created_at, expires_at, key_version, file_key, name, media_type, outside FROM cowork_blobs WHERE org_grn = $1 AND id = $2
 `
 
 type GetBlobParams struct {
@@ -233,12 +233,13 @@ func (q *Queries) GetBlob(ctx context.Context, arg GetBlobParams) (CoworkBlob, e
 		&i.FileKey,
 		&i.Name,
 		&i.MediaType,
+		&i.Outside,
 	)
 	return i, err
 }
 
 const getStartedBlob = `-- name: GetStartedBlob :one
-SELECT id, org_grn, page_id, under_id, replaces, over_version, size, state, started_by, created_at, expires_at, key_version, file_key, name, media_type FROM cowork_blobs
+SELECT id, org_grn, page_id, under_id, replaces, over_version, size, state, started_by, created_at, expires_at, key_version, file_key, name, media_type, outside FROM cowork_blobs
 WHERE org_grn = $1 AND id = $2 AND started_by = $3 AND (state = 'finished' OR expires_at > now())
 `
 
@@ -268,6 +269,7 @@ func (q *Queries) GetStartedBlob(ctx context.Context, arg GetStartedBlobParams) 
 		&i.FileKey,
 		&i.Name,
 		&i.MediaType,
+		&i.Outside,
 	)
 	return i, err
 }
@@ -444,7 +446,7 @@ func (q *Queries) LockPiece(ctx context.Context, arg LockPieceParams) (LockPiece
 }
 
 const lockUpload = `-- name: LockUpload :one
-SELECT id, org_grn, page_id, under_id, replaces, over_version, size, state, started_by, created_at, expires_at, key_version, file_key, name, media_type FROM cowork_blobs
+SELECT id, org_grn, page_id, under_id, replaces, over_version, size, state, started_by, created_at, expires_at, key_version, file_key, name, media_type, outside FROM cowork_blobs
 WHERE org_grn = $1 AND id = $2 AND started_by = $3 AND (state = 'finished' OR expires_at > now())
 FOR UPDATE
 `
@@ -474,6 +476,7 @@ func (q *Queries) LockUpload(ctx context.Context, arg LockUploadParams) (CoworkB
 		&i.FileKey,
 		&i.Name,
 		&i.MediaType,
+		&i.Outside,
 	)
 	return i, err
 }
@@ -511,6 +514,7 @@ func (q *Queries) NamePieceObject(ctx context.Context, arg NamePieceObjectParams
 const nodeFile = `-- name: NodeFile :one
 SELECT coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
        coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes,
+       coalesce(n.outside, true)::boolean AS outside,
        n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
        coalesce(b.size, 0)::bigint AS blob_size
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
@@ -522,6 +526,7 @@ type NodeFileRow struct {
 	MediaTypeSealed []byte
 	FileKeyVersion  int32
 	FileBytes       int32
+	Outside         bool
 	FileID          pgtype.UUID
 	BlobKeyVersion  int32
 	BlobName        []byte
@@ -539,6 +544,7 @@ func (q *Queries) NodeFile(ctx context.Context, id pgtype.UUID) (NodeFileRow, er
 		&i.MediaTypeSealed,
 		&i.FileKeyVersion,
 		&i.FileBytes,
+		&i.Outside,
 		&i.FileID,
 		&i.BlobKeyVersion,
 		&i.BlobName,

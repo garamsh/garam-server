@@ -98,10 +98,10 @@ func (l liveWorld) set(t *testing.T, who, id, property, value string) document.N
 // blockIDs are a page's block IDs by what the blocks say.
 func (l liveWorld) blockIDs(t *testing.T, id string) map[string]string {
 	t.Helper()
-	_, blocks, err := l.store.Blocks(context.Background(), l.w.org, id, "")
+	page, err := l.store.Blocks(context.Background(), l.w.org, id, "")
 	require.NoError(t, err)
 	out := map[string]string{}
-	for _, b := range blocks {
+	for _, b := range page.Blocks {
 		out[b.Text] = b.ID
 	}
 	return out
@@ -264,7 +264,7 @@ func TestCoworkVersions_BlocksAreTheSameOnEveryReadAndAcrossWrites(t *testing.T)
 
 	file, err := l.store.CreateNode(context.Background(), l.w.org, ada, document.NodeDraft{Title: "f.txt", Kind: document.NodeFile})
 	require.NoError(t, err)
-	_, _, err = l.store.Blocks(context.Background(), l.w.org, file.ID, "")
+	_, err = l.store.Blocks(context.Background(), l.w.org, file.ID, "")
 	assert.ErrorIs(t, err, document.ErrNoBlocks)
 }
 
