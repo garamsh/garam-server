@@ -293,8 +293,10 @@ true of the platform.
   activation, roll-back and removal, and the HTTP binding gains no
   write route. Only the platform calls them; a scoped caller is
   refused whole. The request names the writer and the service
-  evaluates the writer's action on the organization, read current,
-  before it stores: `iam:permit.write` for a `permit`, the policy
+  evaluates the writer's action on the organization in the transaction
+  that stores, which holds the organization's lock as the feed's writes
+  do ([ADR-0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
+  decision 6): `iam:permit.write` for a `permit`, the policy
   actions the Iam manifest declares for the rest. A writer links only
   a role it holds, so an admin cannot link `role-owner`. A write with
   no writer is accepted for a role link alone, written or removed from
