@@ -230,15 +230,18 @@ func (s *Server) mayStillInvite(r *http.Request, c *caller, role org.Role) error
 
 // mayStillIssueKey asks for the right to reissue. The right to register
 // alone issues an operator's first key, and so takes one only while the
-// operator has had no other.
+// operator has had no other. Either asks what the operator holds.
 func (s *Server) mayStillIssueKey(r *http.Request, c *caller, one keptsecret.Secret) error {
 	reissue, err := s.authorizeKeyIssuance(r, c.org.Identifier, c.user)
-	if err != nil || reissue {
+	if err != nil {
 		return err
 	}
 	g, err := grn.Parse(one.Of)
 	if err != nil || g.ServiceType != operator.ServiceType {
 		return errorx.New(errorx.KindInternal, "a kept operator key names no operator")
+	}
+	if err := s.authorizeOperatorKey(r, c.org, c.user, g); err != nil || reissue {
+		return err
 	}
 	keys, err := s.operators.ListKeys(r.Context(), g)
 	if err != nil {
@@ -251,7 +254,7 @@ func (s *Server) mayStillIssueKey(r *http.Request, c *caller, one keptsecret.Sec
 }
 
 // mayStillOnInstance asks for action on the installation of the
-// instance one is of.
+// instance one is of, and what the instance holds.
 func (s *Server) mayStillOnInstance(r *http.Request, c *caller, one keptsecret.Secret, action string) error {
 	if s.apps == nil {
 		return errorx.New(errorx.KindUnavailable, "apps are not configured")
@@ -264,5 +267,12 @@ func (s *Server) mayStillOnInstance(r *http.Request, c *caller, one keptsecret.S
 	if err != nil {
 		return err
 	}
-	return s.authorizeOn(r, c.org, i.Installation, c.user, action)
+	if err := s.authorizeOn(r, c.org, i.Installation, c.user, action); err != nil {
+		return err
+	}
+	installation, err := s.apps.records.GetInstallation(r.Context(), i.Installation)
+	if err != nil {
+		return err
+	}
+	return s.authorizeInstallation(r, c.org, c.user, installation, g)
 }
