@@ -174,7 +174,13 @@ func (s *Server) chatsAfter(r *http.Request, u *user.User, o ownOrg, from listfi
 		}
 		out.chats = append(out.chats, listed)
 	}
-	return out, nil
+	var last []*apigen.ChatMessage
+	for _, listed := range out.chats {
+		if listed.entry.Last != nil {
+			last = append(last, listed.entry.Last)
+		}
+	}
+	return out, s.sourceMessages(r.Context(), o.grn, last)
 }
 
 // teamsSeen answers which of the parties' teams u holds iam:group.read

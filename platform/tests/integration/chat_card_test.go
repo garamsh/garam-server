@@ -69,7 +69,8 @@ type cardWorld struct {
 	logged    *lockedBuffer
 }
 
-func newCardWorld(t *testing.T, name string) cardWorld {
+// newCardWorld serves the card's world, set up further by more.
+func newCardWorld(t *testing.T, name string, more ...func(*api.Server, *pgxpool.Pool)) cardWorld {
 	t.Helper()
 	ctx := context.Background()
 	w := cardWorld{
@@ -120,6 +121,9 @@ func newCardWorld(t *testing.T, name string) cardWorld {
 		WithCowork(w.docs).
 		WithTasks(taskpg.New(keySpace(t, w.pool).Scoped(seal.Tasks))).
 		WithContacts(contact.NewService(contactpg.New(w.pool, keySpace(t, w.pool))), nil)
+	for _, set := range more {
+		set(srv, w.pool)
+	}
 	w.server = httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
 	}))

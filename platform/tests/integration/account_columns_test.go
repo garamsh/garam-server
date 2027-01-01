@@ -278,7 +278,7 @@ bot_watches: id bot_grn
 bots: grn org_grn provisioning_state runtime_state name
 connection_allowed_bots: org_grn name
 connection_bots: org_grn name value
-audit_connection_calls: org_grn connection tool outcome reason
+audit_connection_calls: org_grn connection tool outcome reason provider
 connection_calls: org_grn connection provider tool state reason digest
 connection_flows: org_grn name provider scopes client_id
 connections: org_grn name provider scopes status client_id
