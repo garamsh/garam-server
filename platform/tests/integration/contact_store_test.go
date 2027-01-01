@@ -41,7 +41,7 @@ func byID(entries []contact.Entry) map[string]contact.Entry {
 func TestContactStore_ReadsTheOrganizationsRows(t *testing.T) {
 	ctx := context.Background()
 	w := newMailWorld(t, "contacts")
-	s := contactpg.New(w.pool)
+	s := contactpg.New(w.pool, keySpace(t, w.pool))
 	mailed := grnOf("user", "contacts-mailed")
 	require.NoError(t, w.users.Create(ctx, user.New(mailed, "Cy")))
 	require.NoError(t, w.orgs.AddMember(ctx, org.NewMembership(w.org, mailed, org.RoleMember)))
@@ -98,7 +98,7 @@ func TestContactStore_ReadsTheOrganizationsRows(t *testing.T) {
 func TestContactStore_ReadsTheTeamsAndWhoIsInThem(t *testing.T) {
 	ctx := context.Background()
 	w := newMailWorld(t, "contactteams")
-	s := contactpg.New(w.pool)
+	s := contactpg.New(w.pool, keySpace(t, w.pool))
 	person := grn.New("root", "user", "contactteams-dee")
 	require.NoError(t, w.users.Create(ctx, user.New(person, "Dee")))
 	team := func(o grn.GRN, id string, parent grn.GRN) grn.GRN {
@@ -147,7 +147,7 @@ func TestContactStore_ReadsTheTeamsAndWhoIsInThem(t *testing.T) {
 func TestContactStore_ReadsWhomOneExchangedSomethingWith(t *testing.T) {
 	ctx := context.Background()
 	w := newMailWorld(t, "contactrecent")
-	s := contactpg.New(w.pool)
+	s := contactpg.New(w.pool, keySpace(t, w.pool))
 	since := time.Now().Add(-time.Hour)
 	send := func(to, from grn.GRN) string {
 		m, err := w.store.Send(audit.OnBehalfOf(ctx, w.org), to, from, "hi")
@@ -190,7 +190,7 @@ func TestContactStore_ReadsWhomOneExchangedSomethingWith(t *testing.T) {
 func TestContactStore_AnIntroductionGoesWithWhatItIsOf(t *testing.T) {
 	ctx := context.Background()
 	w := newMailWorld(t, "intros")
-	s := contactpg.New(w.pool)
+	s := contactpg.New(w.pool, keySpace(t, w.pool))
 	person := grn.New("root", "user", "intros-dee")
 	require.NoError(t, w.users.Create(ctx, user.New(person, "Dee")))
 	require.NoError(t, w.orgs.AddMember(ctx, org.NewMembership(w.org, person, org.RoleMember)))

@@ -139,6 +139,9 @@ func latestComments(ctx context.Context, q *queries, owner seal.Owner, on pgtype
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read the comments", nil, nil)
 	}
+	if err := signRows(ctx, q, owner, rows, func(r db.LatestCommentsRow) saidRow { return saidRow(r) }); err != nil {
+		return nil, err
+	}
 	out := make([]document.Comment, len(rows))
 	for i, r := range rows {
 		if out[len(rows)-1-i], _, err = q.openComment(ctx, owner, on, saidRow(r)); err != nil {
@@ -212,6 +215,9 @@ func threadComments(ctx context.Context, c *commented, thread pgtype.UUID) ([]do
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read the conversation", nil, nil)
 	}
+	if err := signRows(ctx, c.q, c.owner, rows, func(r db.ThreadCommentsRow) saidRow { return saidRow(r) }); err != nil {
+		return nil, err
+	}
 	out := make([]document.Comment, len(rows))
 	for i, r := range rows {
 		if out[len(rows)-1-i], _, err = c.q.openComment(ctx, c.owner, c.id, saidRow(r)); err != nil {
@@ -228,6 +234,9 @@ func (s *Store) threads(ctx context.Context, c *commented, rows []db.ListThreads
 	out := make([]document.Thread, len(rows))
 	var places []document.Place
 	var of []int
+	if err := signRows(ctx, c.q, c.owner, rows, firstOf); err != nil {
+		return nil, err
+	}
 	for i, r := range rows {
 		first, place, err := c.q.openComment(ctx, c.owner, c.id, firstOf(r))
 		if err != nil {

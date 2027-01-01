@@ -386,6 +386,17 @@ WHERE c.node_id = @node_id AND NOT c.marker AND c.version > @after_version AND c
 GROUP BY c.version, e.owner_grn, e.id, u.nickname
 ORDER BY c.version, max(c.seq);
 
+-- name: TaskErrandChanges :many
+-- The changes of a page made on an errand that is no page's, which the
+-- base signs, by the version each change made.
+SELECT c.version, c.by_grn, c.errand_id::uuid AS errand_id
+FROM cowork_changes c
+WHERE c.node_id = @node_id AND NOT c.marker AND c.version > @after_version AND c.version <= @through
+  AND c.errand_id IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM cowork_errands e WHERE e.bot_grn = c.by_grn AND e.id = c.errand_id)
+GROUP BY c.version, c.by_grn, c.errand_id
+ORDER BY c.version, max(c.seq);
+
 -- name: SaidChanges :many
 -- The changes of a page whose writer said what they were for.
 SELECT id, version, by_grn, cause, cause_page, cause_version, cause_at, cause_principal, note, key_version, at

@@ -136,7 +136,7 @@ func newFencedOrg(t *testing.T) *fencedOrg {
 	require.NoError(t, w.store.PutGroupGrant(ctx, &org.GroupGrant{Group: w.team, Resource: w.project, Role: org.RoleMember,
 		GrantedBy: w.owner, GrantedAt: time.Now().UTC()}))
 	w.store.WithKeys(keySpace(t, w.pool))
-	bots := botpg.New(w.pool)
+	bots := botpg.New(w.pool, keySpace(t, w.pool))
 	require.NoError(t, bots.KeepReport(ctx, w.place, bot.Report{ObservedAt: time.Now(),
 		Connector: bot.ReportConnector{Version: "0.18.0", Mode: "apply", Namespaces: []string{"team-a"},
 			Definitions: &bot.ReportDefinitions{Release: bot.DeclarationsRelease}},
@@ -167,6 +167,7 @@ func newFencedOrg(t *testing.T) *fencedOrg {
 	w.srv = api.NewServer(userpg.New(w.pool), w.store, nil, operatorpg.New(w.pool), nil, sessions, nil, nil, nil, nil, w.decisions,
 		cli.NewAuthorityService(w.pool, w.decisions), api.Config{SessionTTL: time.Hour, TokenURL: testTokenURL}).
 		WithPolicyRelay(orgfence.Counted(w.relayed, w.writes)).
+		WithMemberships(policyfeedpg.NewStore(w.pool)).
 		WithApps(apppg.New(w.pool), overtakenTokens{apppg.New(w.pool), w}, bots, bots, bots).
 		WithTrustPolicies(bots).
 		WithRegistrations(w.registrations).
@@ -228,6 +229,10 @@ func (r *relayed) Create(context.Context, policyrelay.Write, string, policyrelay
 }
 
 func (r *relayed) Activate(context.Context, policyrelay.Write) error { return nil }
+
+func (r *relayed) CheckMembership(context.Context, policyrelay.Write, []policyfeed.Entry) error {
+	return nil
+}
 
 func (r *relayed) Delete(context.Context, policyrelay.Write) error {
 	r.wrote()
@@ -1083,7 +1088,7 @@ func TestOrgFence_ADeclaredBotIsWaitedFor(t *testing.T) {
 	for id, want := range map[string]int{"rev": http.StatusConflict, "other": http.StatusOK} {
 		t.Run(id, func(t *testing.T) {
 			w := newFencedOrg(t)
-			s := botpg.New(w.pool)
+			s := botpg.New(w.pool, keySpace(t, w.pool))
 			_, _, err := s.Declare(context.Background(), w.place, "other", object(t, "other"))
 			require.NoError(t, err)
 			w.carry(t)

@@ -8191,6 +8191,9 @@ type ConnectionProvider struct {
 	// Attribution What the service asks to be shown wherever its content is; absent where it asks nothing. A screen that does not draw the line of `ContentSource` offers no connection or provider that has this.
 	Attribution *Attribution `json:"attribution,omitempty"`
 
+	// ChosenThereForEveryone Whether the permissions are chosen on the service's own page and what is chosen there holds for everyone of the account there; a screen says so before a connection is made. Absent means it does not.
+	ChosenThereForEveryone *bool `json:"chosenThereForEveryone,omitempty"`
+
 	// DisplayName The app's name as a person reads it.
 	DisplayName string `json:"displayName"`
 
@@ -12006,6 +12009,9 @@ type InboxSender struct {
 	Address *string `json:"address,omitempty"`
 	Bot     bool    `json:"bot"`
 
+	// Deleted Whether it is a person who deleted their account, whom a screen names as one who left. Absent means not. A screen does not infer it from an empty `name`, which a person who set none has too.
+	Deleted *bool `json:"deleted,omitempty"`
+
 	// Id The person's or the bot's GRN. Empty for the sender of an email from outside, whose `standing` is `unknown` and whose `name` is their own claim.
 	Id   string `json:"id"`
 	Name string `json:"name"`
@@ -12734,7 +12740,7 @@ type MyErrand struct {
 	// State As `CoworkErrandState` has them; `over` where the errand ended.
 	State MyErrandState `json:"state"`
 
-	// Task The task's ID; absent from a garam of before.
+	// Task The task's ID, on a task's errand alone; absent from the errand of a page, and from a garam of before.
 	Task *string `json:"task,omitempty"`
 }
 

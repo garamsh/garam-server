@@ -685,7 +685,7 @@ func (q *Queries) GetTask(ctx context.Context, arg GetTaskParams) (GetTaskRow, e
 }
 
 const getTaskErrandQuestion = `-- name: GetTaskErrandQuestion :one
-SELECT q.id, q.task_id, q.at, q.said, q.key_version,
+SELECT q.id, q.task_id, q.at, q.said, q.key_version, q.conversation,
        a.at AS answer_at, a.said AS answer_said, a.key_version AS answer_key_version
 FROM task_errand_questions q
 LEFT JOIN task_errand_answers a ON a.question_id = q.id
@@ -704,6 +704,7 @@ type GetTaskErrandQuestionRow struct {
 	At               pgtype.Timestamptz
 	Said             []byte
 	KeyVersion       int32
+	Conversation     int32
 	AnswerAt         pgtype.Timestamptz
 	AnswerSaid       []byte
 	AnswerKeyVersion pgtype.Int4
@@ -718,6 +719,7 @@ func (q *Queries) GetTaskErrandQuestion(ctx context.Context, arg GetTaskErrandQu
 		&i.At,
 		&i.Said,
 		&i.KeyVersion,
+		&i.Conversation,
 		&i.AnswerAt,
 		&i.AnswerSaid,
 		&i.AnswerKeyVersion,
@@ -1484,7 +1486,7 @@ func (q *Queries) LastTaskConversation(ctx context.Context, arg LastTaskConversa
 }
 
 const lastTaskErrandQuestions = `-- name: LastTaskErrandQuestions :many
-SELECT q.id, q.task_id, q.at, q.said, q.key_version,
+SELECT q.id, q.task_id, q.at, q.said, q.key_version, q.conversation,
        a.at AS answer_at, a.said AS answer_said, a.key_version AS answer_key_version
 FROM task_errands e
 CROSS JOIN LATERAL (
@@ -1505,6 +1507,7 @@ type LastTaskErrandQuestionsRow struct {
 	At               pgtype.Timestamptz
 	Said             []byte
 	KeyVersion       int32
+	Conversation     int32
 	AnswerAt         pgtype.Timestamptz
 	AnswerSaid       []byte
 	AnswerKeyVersion pgtype.Int4
@@ -1526,6 +1529,7 @@ func (q *Queries) LastTaskErrandQuestions(ctx context.Context, arg LastTaskErran
 			&i.At,
 			&i.Said,
 			&i.KeyVersion,
+			&i.Conversation,
 			&i.AnswerAt,
 			&i.AnswerSaid,
 			&i.AnswerKeyVersion,
@@ -2926,6 +2930,35 @@ func (q *Queries) ReaderIsOfOrg(ctx context.Context, arg ReaderIsOfOrgParams) (b
 	return exists, err
 }
 
+const recordTaskErrandLet = `-- name: RecordTaskErrandLet :exec
+INSERT INTO task_errand_events (org_grn, owner_grn, errand_id, task_id, bot_grn, state, run, session_id, let_page, let_opens, let_readers)
+SELECT e.org_grn, e.owner_grn, e.id, e.task_id, e.bot_grn, e.state, e.runs, $1::uuid, $2::uuid, $3::boolean, $4::text[]
+FROM task_errands e WHERE e.owner_grn = $5 AND e.id = $6
+`
+
+type RecordTaskErrandLetParams struct {
+	SessionID  pgtype.UUID
+	LetPage    pgtype.UUID
+	LetOpens   bool
+	LetReaders []string
+	OwnerGrn   string
+	ID         pgtype.UUID
+}
+
+// The owner's press that let the errand have a page, for the audit. The
+// session is the owner's.
+func (q *Queries) RecordTaskErrandLet(ctx context.Context, arg RecordTaskErrandLetParams) error {
+	_, err := q.db.Exec(ctx, recordTaskErrandLet,
+		arg.SessionID,
+		arg.LetPage,
+		arg.LetOpens,
+		arg.LetReaders,
+		arg.OwnerGrn,
+		arg.ID,
+	)
+	return err
+}
+
 const replaceEventRows = `-- name: ReplaceEventRows :exec
 UPDATE inbox_rows SET gone_at = now()
 WHERE owner_grn = $1 AND of_type = 'event' AND link = $2 AND gone_at IS NULL
@@ -3016,6 +3049,51 @@ func (q *Queries) ShareTask(ctx context.Context, arg ShareTaskParams) (ShareTask
 		&i.Outside,
 	)
 	return i, err
+}
+
+const signedTaskErrands = `-- name: SignedTaskErrands :many
+SELECT id, owner_grn, bot_grn, bot_name, bot_look FROM task_errands
+WHERE org_grn = $1 AND id = ANY($2::uuid[])
+`
+
+type SignedTaskErrandsParams struct {
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+type SignedTaskErrandsRow struct {
+	ID       pgtype.UUID
+	OwnerGrn string
+	BotGrn   string
+	BotName  string
+	BotLook  []byte
+}
+
+// Who each of the errands ids of the organization's tasks is of.
+func (q *Queries) SignedTaskErrands(ctx context.Context, arg SignedTaskErrandsParams) ([]SignedTaskErrandsRow, error) {
+	rows, err := q.db.Query(ctx, signedTaskErrands, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SignedTaskErrandsRow
+	for rows.Next() {
+		var i SignedTaskErrandsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerGrn,
+			&i.BotGrn,
+			&i.BotName,
+			&i.BotLook,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const stopTaskErrand = `-- name: StopTaskErrand :execrows
@@ -3175,6 +3253,34 @@ func (q *Queries) TaskAskedBy(ctx context.Context, arg TaskAskedByParams) (strin
 	var column_1 string
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const taskConversationMarked = `-- name: TaskConversationMarked :one
+SELECT EXISTS (
+    SELECT 1 FROM task_errands
+    WHERE org_grn = $1 AND task_id = $2 AND bot_grn = $3 AND conversation = $4::int
+      AND clean_run IS DISTINCT FROM runs
+)
+`
+
+type TaskConversationMarkedParams struct {
+	OrgGrn       string
+	TaskID       pgtype.UUID
+	BotGrn       string
+	Conversation int32
+}
+
+// Whether any run of the conversation bears the mark of outside words.
+func (q *Queries) TaskConversationMarked(ctx context.Context, arg TaskConversationMarkedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, taskConversationMarked,
+		arg.OrgGrn,
+		arg.TaskID,
+		arg.BotGrn,
+		arg.Conversation,
+	)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const taskDoneAt = `-- name: TaskDoneAt :one

@@ -164,6 +164,10 @@ func CheckDeclarationID(id string) error {
 // as twice as many hex digits.
 const declarationIDBytes = 8
 
+// ColumnDeclared is what a sealed declared object is bound to, in the
+// declaration and in the log of its changes alike, which hold one value.
+const ColumnDeclared = "bot_declarations.object"
+
 // NewDeclarationID draws the identifier of a declaration whose writer
 // named none.
 func NewDeclarationID() (string, error) {
@@ -268,19 +272,23 @@ func ParseCursor(after *string, at Position) (Cursor, error) {
 type Entry struct {
 	Seq    int64
 	Change Change
+	// Passed is that the change cannot be read and a later one of the log
+	// says what its declaration is by then, so a page goes past it.
+	Passed bool
 }
 
 // LogPage answers the page after a log cursor from entries, the log's
 // entries after at.LastSent in order, at most size+1 of them (DECL-2,
 // DECL-5).
 func LogPage(at Cursor, entries []Entry, size int) Page {
-	page := Page{Cursor: at.String(), Changes: make([]Change, 0, min(len(entries), size))}
+	page := Page{Cursor: at.String(), Changes: make([]Change, 0, min(len(entries), size)), More: len(entries) > size}
 	for _, e := range entries {
-		if len(page.Changes) == size {
-			page.More = true
-			return page
+		if !e.Passed {
+			if len(page.Changes) == size {
+				return page
+			}
+			page.Changes = append(page.Changes, e.Change)
 		}
-		page.Changes = append(page.Changes, e.Change)
 		page.Cursor = Cursor{Base: e.Seq, LastSent: e.Seq}.String()
 	}
 	return page

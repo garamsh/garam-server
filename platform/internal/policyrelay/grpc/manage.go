@@ -4,6 +4,7 @@ import (
 	"context"
 
 	policyv1 "github.com/garamsh/garam-server/lib/policy-sdk-go/gen/garam/policy/v1"
+	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	feedgrpc "github.com/garamsh/garam-server/platform/internal/policyfeed/grpc"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	"github.com/garamsh/garam/lib/errorx"
@@ -48,4 +49,23 @@ func (c *Client) PersonWrote(id string) error {
 			"the platform wrote this policy: it is changed where it comes from")
 	}
 	return nil
+}
+
+// CheckMembership asks whether a change of who is in what leaves every
+// guardrail on the writer where it was, or whether they may lift it.
+func (c *Client) CheckMembership(ctx context.Context, w policyrelay.Write, moved []policyfeed.Entry) error {
+	writer, err := subject(w.Writer)
+	if err != nil {
+		return err
+	}
+	changes := make([]*policyv1.EntityChange, len(moved))
+	for i, e := range moved {
+		changes[i] = feedgrpc.Proposed(e)
+	}
+	ctx, cancel := context.WithTimeout(ctx, feedgrpc.CallTimeout)
+	defer cancel()
+	_, err = c.client.CheckMembershipChange(ctx, &policyv1.CheckMembershipChangeRequest{
+		Writer: writer, Org: w.Org.String(), Changes: changes,
+	})
+	return relayed(err)
 }
