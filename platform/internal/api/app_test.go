@@ -348,6 +348,7 @@ func TestDeleteInstallation_PurgesWhatNamesTheInstallationOrItsInstances(t *test
 	f.permit(
 		permission{userGRNOf("owner-sub"), org.ActionInstallationCreate},
 		permission{userGRNOf("owner-sub"), org.ActionInstanceRegister},
+		permission{userGRNOf("owner-sub"), org.ActionPermitWrite},
 		permission{userGRNOf("admin-sub"), org.ActionInstallationDelete},
 	)
 	admin := f.sessionCookieFor(t, "admin-sub", "Admin")

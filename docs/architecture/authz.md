@@ -886,6 +886,14 @@ them by a group or a kind cannot be told. `iam:bot.host` and
 `iam:bot.activate`, which no role gives a person or a bot, are asked as
 `iam:org.update`.
 
+**A machine's identity asks what it holds.** Adding an app's key,
+issuing an instance's registration token or an operator's key, and
+writing an operator's delegation ask the same of what the identity holds
+here: what a permit that names it gives, the actions an installation's
+owner accepted, and the operations of the operator's current grant, or
+of the one being written. An app's key holds what the app holds in the
+organization, by itself and by its installation there.
+
 **Writing a skill's text or its switch asks the administrator's
 evidence** (ADR-0473 decision 4). Bots follow the text, so
 `applyOrgSkill`, `changeOrgSkill` and `addPublicSkill` ask it by role
