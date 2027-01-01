@@ -614,7 +614,7 @@ ORDER BY number;
 
 -- name: ExportSends :many
 SELECT * FROM email_sends
-WHERE org_grn = @org_grn AND key::text > @after::text
+WHERE org_grn = @org_grn AND cleared_at IS NULL AND key::text > @after::text
     AND (created_at, key) >= (@since_at::timestamptz, @since_id::uuid)
 ORDER BY key::text LIMIT @most;
 
@@ -629,7 +629,7 @@ ORDER BY id::text LIMIT @most;
 -- name: ExportSendRecords :many
 SELECT key::text AS key, json_strip_nulls(json_build_object('messageId', key, 'id', id, 'organization', org_grn,
     'bot', bot_grn, 'thread', thread_id, 'addressId', address_id, 'state', state, 'why', why, 'automatic', automatic,
-    'answersEmail', answers_email, 'createdAt', created_at, 'stateAt', state_at, 'again', again)) AS value
+    'answersEmail', answers_email, 'createdAt', created_at, 'stateAt', state_at, 'again', again, 'contentDeletedAt', cleared_at)) AS value
 FROM email_sends
 WHERE org_grn = @org_grn AND key::text > @after::text
 ORDER BY key::text LIMIT @most;
@@ -645,13 +645,13 @@ SET LOCAL TIME ZONE 'UTC';
 SELECT at::timestamptz AS at, id::uuid AS id FROM (
     SELECT e.received_at AS at, e.id FROM emails e WHERE e.org_grn = @org_grn AND NOT e.spam AND NOT e.held
     UNION ALL
-    SELECT s.created_at AS at, s.key AS id FROM email_sends s WHERE s.org_grn = @org_grn
+    SELECT s.created_at AS at, s.key AS id FROM email_sends s WHERE s.org_grn = @org_grn AND s.cleared_at IS NULL
 ) m
 ORDER BY at DESC, id DESC OFFSET @skip LIMIT 1;
 
 -- name: ExportEmailCount :one
 SELECT ((SELECT count(*) FROM emails e WHERE e.org_grn = @org_grn AND NOT e.spam AND NOT e.held)
-    + (SELECT count(*) FROM email_sends s WHERE s.org_grn = @org_grn))::bigint AS emails;
+    + (SELECT count(*) FROM email_sends s WHERE s.org_grn = @org_grn AND s.cleared_at IS NULL))::bigint AS emails;
 
 -- name: ExportAddress :one
 SELECT a.id, d.name AS domain, a.name_sealed, a.key_version
@@ -674,3 +674,46 @@ UPDATE email_sends s SET state = 'refused', state_at = @state_at
 FROM email_addresses a
 WHERE a.id = s.address_id AND a.domain_id = @domain_id AND s.state IN ('waiting', 'delayed')
 RETURNING s.org_grn, s.bot_grn, s.key, s.thread_id, s.why;
+
+-- ExpiredEmail is what is due to be deleted for its age: spam by when it
+-- came, and a send that did not go by when it ended. Each
+-- organization's first comes before any's second, so that what fails of
+-- one keeps no other waiting.
+-- name: ExpiredEmail :many
+SELECT org_grn, of, spam FROM (
+    SELECT org_grn, of, spam, at, row_number() OVER (PARTITION BY org_grn ORDER BY at, of) AS turn
+    FROM (
+        SELECT e.org_grn, e.id AS of, true AS spam, e.received_at AS at
+        FROM emails e WHERE e.spam AND e.received_at <= @spam_before
+        UNION ALL
+        SELECT s.org_grn, s.key AS of, false AS spam, s.state_at AS at
+        FROM email_sends s
+        WHERE s.state IN ('refused', 'lapsed', 'failed', 'ended') AND s.cleared_at IS NULL
+            AND s.state_at <= @unsent_before
+    ) due
+) turns
+ORDER BY turn, at, of LIMIT @most;
+
+-- name: DeleteSpam :many
+DELETE FROM emails WHERE org_grn = @org_grn AND id = @id AND spam AND received_at <= @before
+RETURNING thread_id;
+
+-- DeleteEmptyThread deletes a thread with neither an email nor a send, and
+-- so takes no send with it.
+-- name: DeleteEmptyThread :exec
+DELETE FROM email_threads t WHERE t.org_grn = @org_grn AND t.id = @id
+    AND NOT EXISTS (SELECT 1 FROM emails e WHERE e.org_grn = t.org_grn AND e.thread_id = t.id)
+    AND NOT EXISTS (SELECT 1 FROM email_sends s WHERE s.org_grn = t.org_grn AND s.thread_id = t.id);
+
+-- name: ClearSend :execrows
+UPDATE email_sends SET content_sealed = NULL, key_version = NULL, cleared_at = now()
+WHERE org_grn = @org_grn AND key = @key AND cleared_at IS NULL
+    AND state IN ('refused', 'lapsed', 'failed', 'ended') AND state_at <= @before;
+
+-- name: DeleteClearedCopies :exec
+DELETE FROM email_send_attachments WHERE org_grn = @org_grn AND send_key = @send_key;
+
+-- An address that was counted stays, as a keyed digest: the limits and
+-- the counts towards a stop read it.
+-- name: DeleteUncountedAddresses :exec
+DELETE FROM email_send_addresses WHERE org_grn = @org_grn AND send_key = @send_key AND counted_at IS NULL;

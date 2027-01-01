@@ -73,6 +73,7 @@ email/sent.jsonl .again
 email/sent.jsonl .answersEmail
 email/sent.jsonl .automatic
 email/sent.jsonl .bot
+email/sent.jsonl .contentDeletedAt
 email/sent.jsonl .createdAt
 email/sent.jsonl .id
 email/sent.jsonl .messageId

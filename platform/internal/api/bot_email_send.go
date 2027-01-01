@@ -276,18 +276,22 @@ func emailSend(s agentemail.Send) apigen.EmailSend {
 	thread, revision, kind := s.Thread.String(), s.Revision, apigen.EmailAddressKind(agentemail.KindOwn)
 	out := apigen.EmailSend{
 		Id: s.ID.String(), State: apigen.EmailSendState(s.State), Revision: &revision, Thread: &thread,
-		FromName: &s.Content.FromName, Subject: &s.Content.Subject, Text: &s.Content.Text, CreatedAt: &s.CreatedAt,
+		CreatedAt: &s.CreatedAt,
 	}
 	if s.From != "" {
 		out.From = &apigen.EmailAddress{Id: s.AddressID.String(), Address: s.From, Kind: &kind}
 	}
-	to := make([]apigen.EmailRecipient, 0, len(s.Content.To))
-	for _, address := range s.Content.To {
-		to = append(to, apigen.EmailRecipient{Address: address})
-	}
-	out.To = &to
-	if s.Content.ReplyTo != "" {
-		out.ReplyTo = &s.Content.ReplyTo
+	// What was deleted for its age is not answered as empty.
+	if s.ContentDeletedAt.IsZero() {
+		out.FromName, out.Subject, out.Text = &s.Content.FromName, &s.Content.Subject, &s.Content.Text
+		to := make([]apigen.EmailRecipient, 0, len(s.Content.To))
+		for _, address := range s.Content.To {
+			to = append(to, apigen.EmailRecipient{Address: address})
+		}
+		out.To = &to
+		if s.Content.ReplyTo != "" {
+			out.ReplyTo = &s.Content.ReplyTo
+		}
 	}
 	if len(s.Why) > 0 {
 		why := make([]apigen.EmailWaitReason, 0, len(s.Why))

@@ -472,6 +472,15 @@ func serveAPI(cmd *cobra.Command) error {
 			obs.logger.Warn("what was due of bots' sends was not all done", slog.String("error", err.Error()))
 		})
 	}
+	// Email is deleted for its age whether or not this deployment still
+	// sends or receives any.
+	expiry := &agentemail.Expiry{
+		Repo: agentemailpg.NewExpiry(pool), Now: time.Now,
+		Clear: inbox.ClearObjects,
+	}
+	go expiry.Sweep(ctx, emailExpiredEvery, func(err error) {
+		obs.logger.Warn("what email was due to be deleted was not all deleted", slog.String("error", err.Error()))
+	})
 	if appleNotices != nil {
 		srv.WithAppleNotices(appleNotices)
 	}
@@ -695,6 +704,9 @@ const seatTasksMovedEvery = 10 * time.Second
 // historyForgottenEvery is how often `serve api` deletes what is past
 // the time a page's updates are kept (ADR-0380).
 const historyForgottenEvery = time.Hour
+
+// emailExpiredEvery is how often email that is due for its age is deleted.
+const emailExpiredEvery = time.Minute
 
 // sendsSweptEvery is how often what is due of bots' sends is done.
 const sendsSweptEvery = time.Minute

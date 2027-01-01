@@ -474,7 +474,7 @@ func (m mailbox) insertSend(ctx context.Context, send *agentemail.Send, asked ag
 		AddressID: id(send.AddressID), State: string(send.State), Why: why, Automatic: send.Automatic,
 		AnswersEmail:  pgtype.UUID{Bytes: asked.Answers, Valid: asked.Answers != uuid.Nil},
 		RequestDigest: requestDigest, Size: int64(len(plain)), Attachments: int32(len(send.Files)),
-		CreatedAt: at(send.CreatedAt), ContentSealed: sealed, KeyVersion: version,
+		CreatedAt: at(send.CreatedAt), ContentSealed: sealed, KeyVersion: pgtype.Int4{Int32: version, Valid: true},
 	}); err != nil {
 		return err
 	}
@@ -568,7 +568,11 @@ func (m mailbox) send(ctx context.Context, row db.EmailSend, all []agentemail.Ad
 	if i := slices.IndexFunc(all, func(a agentemail.Address) bool { return a.ID == out.AddressID }); i >= 0 {
 		out.From = all[i].Address
 	}
-	if err := m.open(ctx, out.Key, agentemail.ColumnSend, row.KeyVersion, row.ContentSealed, &out.Content); err != nil {
+	if row.ClearedAt.Valid {
+		out.ContentDeletedAt = row.ClearedAt.Time
+		return out, nil
+	}
+	if err := m.open(ctx, out.Key, agentemail.ColumnSend, row.KeyVersion.Int32, row.ContentSealed, &out.Content); err != nil {
 		return out, err
 	}
 	copies, err := m.copies(ctx, out.Key)

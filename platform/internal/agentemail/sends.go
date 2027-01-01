@@ -67,6 +67,9 @@ type Send struct {
 	CreatedAt time.Time
 	// Again is the ID of the send a person made of this one, or zero.
 	Again uuid.UUID
+	// ContentDeletedAt is when what it said was deleted for its age, and
+	// zero for one that still says it: Content and Files are then empty.
+	ContentDeletedAt time.Time
 }
 
 // Making is a send that is asked for.

@@ -3558,3 +3558,6 @@ ADRs:
   — a `serve api` takes four emails at once, one organization's two at
   most, so that a sender's slow name servers hold up no one else; amends
   0476; accepted, built
+- [0493](./adr/0493-what-a-send-that-did-not-go-said-is-deleted-thirty-days-after-it-ended.md)
+  — what a refused, lapsed, failed or ended send said is deleted 30 days
+  after, and the send stays as a record; amends 0476; accepted, built

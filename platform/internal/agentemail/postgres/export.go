@@ -392,7 +392,7 @@ func (e *Export) sent(ctx context.Context, org grn.GRN, from beginning, w orgexp
 // sendEmail reads one send as the email it is.
 func (m mailbox) sendEmail(ctx context.Context, r db.EmailSend, out *exportedEmail) error {
 	var content agentemail.SendContent
-	if err := m.open(ctx, out.id, agentemail.ColumnSend, r.KeyVersion, r.ContentSealed, &content); err != nil {
+	if err := m.open(ctx, out.id, agentemail.ColumnSend, r.KeyVersion.Int32, r.ContentSealed, &content); err != nil {
 		return err
 	}
 	a, err := m.q.ExportAddress(ctx, db.ExportAddressParams{OrgGrn: m.org.String(), ID: r.AddressID})
