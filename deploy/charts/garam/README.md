@@ -693,8 +693,11 @@ asked for: in any other run a bot is listed none of their tools and a
 call is refused. It is taken on an entry with `mcpServer` alone, since
 garam sees no run of what a gateway sends. `everyScope` says that the
 service asks for every permission it has whatever a bot uses; garam
-answers it to the screens and does nothing else by it. A provider that
-changes between `hosts` and
+answers it to the screens and does nothing else by it.
+`chosenThereForEveryone` says that a person chooses the permissions on
+the service's own page, and that the choice holds for everyone of the
+account there (HubSpot); it too is answered to the screens alone. A
+provider that changes between `hosts` and
 `mcpServer`, or whose service changes its address, is given a new `id`
 and connected again. Both processes refuse to start on a change of form
 while a connection of the id is there, but a change of address they do
