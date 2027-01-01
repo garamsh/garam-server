@@ -506,7 +506,7 @@ func serveAPI(cmd *cobra.Command) error {
 	// The objects of replaced, removed and erased photos are deleted
 	// (ADR-0457).
 	photos := photo.NewService(photopg.New(pool, documents), files.Store)
-	exports, exportsGivenBack, err := orgExports(ctx, obs.registry, pool, documents, files)
+	exports, exportsGivenBack, err := orgExports(ctx, obs.registry, pool, documents, relay, files)
 	if err != nil {
 		return err
 	}
