@@ -17,6 +17,7 @@ import { server } from "@/testing/setup";
 vi.mock("@/lib/locale-server", () => ({ readLocale: async () => "en" }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/navigation", async () => ({
+  useRouter: () => ({ refresh: () => {}, replace: () => {} }),
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
@@ -118,11 +119,19 @@ function serveOutcome(outcome: string, generation = 1) {
   );
 }
 
-function renderAgent(tab?: string, agent = BOT) {
-  window.history.replaceState(null, "", tab ? `?tab=${tab}` : "?");
+function renderAgent(
+  tab?: string,
+  agent = BOT,
+  given?: Record<string, string>,
+) {
+  const query = new URLSearchParams(given);
+  if (tab) query.set("tab", tab);
+  window.history.replaceState(null, "", `?${query}`);
   return renderServerComponent(
     AgentPage({
       params: Promise.resolve({ org: "acme", agent }),
+      // The page takes none; one that read it would be given these.
+      ...{ searchParams: Promise.resolve(given ?? {}) },
     }),
     { wrapper: TooltipProvider },
   );
@@ -134,6 +143,17 @@ function header() {
 }
 
 describe("the page of a declared bot no report names", () => {
+  it("shows and gives nothing that an address names", async () => {
+    serveDeclared();
+    await renderAgent(undefined, BOT, {
+      missing: "team-notion",
+      team: "support",
+    });
+
+    expect(screen.queryByText(/did not get/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
   it("opens on its settings tab, with its state and place and nothing a report would say", async () => {
     serveDeclared();
     await renderAgent("settings");

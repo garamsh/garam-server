@@ -14,6 +14,7 @@ use crate::caller::{Principal, Refusal};
 use crate::entity_changes::{parse, within};
 use crate::entity_sink::EntitySink;
 use crate::outside::{Fixed, Registration};
+use crate::policy_write::Stores;
 use crate::proto;
 use crate::proto::policy_service_server::PolicyService;
 use crate::status::{ServiceError, to_status};
@@ -28,6 +29,9 @@ const QUESTIONS_AT_ONCE: usize = 4;
 /// once. Each holds a connection while it reads, so this leaves some of
 /// the pool to the calls that are no batch.
 const BATCHED_QUESTIONS_AT_ONCE: usize = 8;
+/// How many writes of policies are decided and stored at once. Each
+/// holds a connection, while it waits for its organization too.
+const WRITES_AT_ONCE: usize = 4;
 /// How many questions of a batch are posed before the thread is let go,
 /// a few milliseconds of work.
 const POSED_AT_ONCE: usize = 32;
@@ -49,10 +53,11 @@ pub struct Service<P, E> {
     pub(crate) readings: std::sync::Arc<grant::Readings>,
     pub(crate) policies: P,
     pub(crate) entities: E,
-    pub(crate) store: Option<grant::PolicyStore>,
+    pub(crate) stores: Option<Stores>,
     pub(crate) recorder: Option<audit::Recorder>,
     pub(crate) actor_issuer: Option<String>,
     batched: Arc<Semaphore>,
+    pub(crate) writes: Arc<Semaphore>,
 }
 
 impl<P, E> Service<P, E> {
@@ -140,10 +145,11 @@ impl<P, E> Service<P, E> {
             readings: std::sync::Arc::default(),
             policies,
             entities,
-            store: None,
+            stores: None,
             recorder: None,
             actor_issuer: None,
             batched: Arc::new(Semaphore::new(BATCHED_QUESTIONS_AT_ONCE)),
+            writes: Arc::new(Semaphore::new(WRITES_AT_ONCE)),
         }
     }
 
