@@ -2779,6 +2779,21 @@ func (e ErrandClosedWhy) Valid() bool {
 	}
 }
 
+// Defines values for ErrandKeepOutside.
+const (
+	ErrandKeepOutsideTrue ErrandKeepOutside = true
+)
+
+// Valid indicates whether the value is a known member of the ErrandKeepOutside enum.
+func (e ErrandKeepOutside) Valid() bool {
+	switch e {
+	case ErrandKeepOutsideTrue:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ErrandRunEndWhy.
 const (
 	ErrandRunCutOff ErrandRunEndWhy = "cut_off"
@@ -6077,6 +6092,9 @@ type BotAnswerer struct {
 	// HasEmail Whether garam keeps any email of the bot, also where its email is off; who is named reads it. Absent means a screen says that they may.
 	HasEmail *bool `json:"hasEmail,omitempty"`
 
+	// MayChange Whether the caller may name somebody else, where `settable` says anybody can be. Absent means they may.
+	MayChange *bool `json:"mayChange,omitempty"`
+
 	// Settable Whether somebody else can be named, which a cluster's bot alone allows.
 	Settable bool `json:"settable"`
 }
@@ -6275,7 +6293,7 @@ type BotAvailabilityStatus string
 
 // BotConnection A connection a bot can have.
 type BotConnection struct {
-	// Account The account at the service; absent where the service names none.
+	// Account The account at the service; absent where the service names none, and for who holds neither `iam:org.update` nor `iam:bot.configure`.
 	Account *string `json:"account,omitempty"`
 
 	// Attribution What the provider asks to be shown. A screen that does not draw the line of `ContentSource` offers no connection that has this.
@@ -6305,6 +6323,9 @@ type BotConnection struct {
 type BotConnectionList struct {
 	// Connections By name; at most 100.
 	Connections []BotConnection `json:"connections"`
+
+	// MayChange Whether the caller may give, take and set these. Absent means they may.
+	MayChange *bool `json:"mayChange,omitempty"`
 }
 
 // BotConnectionSettings defines model for BotConnectionSettings.
@@ -7631,6 +7652,15 @@ type ChatDraft struct {
 	To string `json:"to"`
 }
 
+// ChatFailure On a bot's answer, what its task failed for (ADR-0491). Absent where the task did not fail or the bot could not tell, and from a garam of before.
+type ChatFailure struct {
+	// Alone True where the bot had said nothing before it failed: `body` is then an English sentence of the reason alone, and a screen that shows `reason` leaves it out.
+	Alone bool `json:"alone"`
+
+	// Reason What stopped it, an open enumeration: `balanceEmpty` where the credit of the account the bot's model is paid from is spent, `credentialRefused` where the model's provider refused the key, and `usageLimit` where it takes no more requests for now. A screen shows it in the reader's language, and for one it does not know the message's `body`.
+	Reason string `json:"reason"`
+}
+
 // ChatList defines model for ChatList.
 type ChatList struct {
 	Conversations []Conversation `json:"conversations"`
@@ -7654,8 +7684,11 @@ type ChatMessage struct {
 
 	// ContentFrom The connections whose content was read in the run or in an earlier one of the same conversation and whose provider asks for attribution; absent where none was.
 	ContentFrom *[]ContentSource `json:"contentFrom,omitempty"`
-	Id          string           `json:"id"`
-	Kind        ChatMessageKind  `json:"kind"`
+
+	// Failure On a bot's answer, what its task failed for (ADR-0491). Absent where the task did not fail or the bot could not tell, and from a garam of before.
+	Failure *ChatFailure    `json:"failure,omitempty"`
+	Id      string          `json:"id"`
+	Kind    ChatMessageKind `json:"kind"`
 
 	// Quoted The message `repliedTo` names, given with the reply so that a reader of one page needs no other. Present where `repliedTo` is and that message is still kept.
 	Quoted *ChatQuote `json:"quoted,omitempty"`
@@ -7917,6 +7950,9 @@ type Connection struct {
 	// Name The connection's name within the organization.
 	Name string `json:"name"`
 
+	// PersonOnly Whether the deployment takes the service for work a person asked for alone, so that no automation uses it; absent means it does not.
+	PersonOnly *bool `json:"personOnly,omitempty"`
+
 	// Provider The id of the provider it is connected to.
 	Provider string `json:"provider"`
 
@@ -8115,6 +8151,9 @@ type ConnectionProvider struct {
 
 	// DisplayName The app's name as a person reads it.
 	DisplayName string `json:"displayName"`
+
+	// EveryScope Whether the service is asked for every permission it has, whatever the organization's bots go on to use; a screen says so before a connection is made. Absent means the scopes are what is asked.
+	EveryScope *bool `json:"everyScope,omitempty"`
 
 	// Hosts The hosts a gateway sends the connection's access token to; none where `tools` is true.
 	Hosts []string `json:"hosts"`
@@ -10870,8 +10909,11 @@ type EmailSend struct {
 	// Again Of an `ended` one that was sent again, the ID of the new send.
 	Again       *string            `json:"again,omitempty"`
 	Attachments *[]EmailAttachment `json:"attachments,omitempty"`
-	CreatedAt   *time.Time         `json:"createdAt,omitempty"`
-	From        *EmailAddress      `json:"from,omitempty"`
+
+	// ContentDeletedAt When what the send said was deleted for its age, which is only of one that did not go. Where it is there, `to`, `replyTo`, `subject`, `text` and `attachments` are absent. Where it is absent, nothing was deleted.
+	ContentDeletedAt *time.Time    `json:"contentDeletedAt,omitempty"`
+	CreatedAt        *time.Time    `json:"createdAt,omitempty"`
+	From             *EmailAddress `json:"from,omitempty"`
 
 	// FromName The name garam writes beside the address.
 	FromName *string `json:"fromName,omitempty"`
@@ -11022,6 +11064,15 @@ type ErrandHandBack struct {
 	Why  string `json:"why"`
 }
 
+// ErrandKeep defines model for ErrandKeep.
+type ErrandKeep struct {
+	// Outside Outside words are in the run from now on. `true` alone is taken: the mark is never lowered.
+	Outside *ErrandKeepOutside `json:"outside,omitempty"`
+}
+
+// ErrandKeepOutside Outside words are in the run from now on. `true` alone is taken: the mark is never lowered.
+type ErrandKeepOutside bool
+
 // ErrandRestart defines model for ErrandRestart.
 type ErrandRestart struct {
 	// Run The number of the run that stopped, as `CoworkErrand.run` has it.
@@ -11057,6 +11108,9 @@ type ErrandRunEndWhy string
 type ErrandTake struct {
 	// Key The RFC 7638 thumbprint of the key the run's tokens are bound to, new for each run and kept in memory alone.
 	Key string `json:"key"`
+
+	// Outside `false` where the PC holds that no outside words are in what the run begins with, the conversation it goes on with among it. `true`, and leaving it out, are that there are.
+	Outside *bool `json:"outside,omitempty"`
 
 	// Pc An ID a PC drew once at random and keeps (ADR-0398 decision 15). It names no person and no machine, and is told to the bots' owner alone.
 	Pc PCID `json:"pc"`
@@ -16070,13 +16124,13 @@ type WorkState string
 
 // WorkTask A task of one of the organization's bots, as this reader may know it. Who is not in the task is answered `bot` and `at` alone, so neither its title, what was said, its people nor its ID, and nothing says why (ADR-0490).
 type WorkTask struct {
-	// At When it began to wait or was done.
+	// At When a task that waits was last moved, or a finished one was done.
 	At time.Time `json:"at"`
 
 	// Bot A person, a bot, or the seat of a member's bot, as a task names one.
 	Bot TaskPerson `json:"bot"`
 
-	// Said Of a task that waits, what it waits with: the question that is open, the one asked last where there are several, and else the note of its last move. Of a finished one, the note it was finished with. Its writer's words, material to read. Absent where `task` is, and where nothing was said.
+	// Said Of a task that waits, what it waits with: the question its assignee asked that is open, the one asked last where there are several, and else the note of its last move. Of a finished one, the note it was finished with. Its writer's words, material to read. Absent where `task` is, and where nothing was said.
 	Said *string `json:"said,omitempty"`
 
 	// Task The task, without `text`; absent for who is not in it, and a screen then says "Not shared with you".
@@ -17675,6 +17729,9 @@ type EndMyErrandRunJSONRequestBody = ErrandRunEnd
 // HandBackToMyOwnerJSONRequestBody defines body for HandBackToMyOwner for application/json ContentType.
 type HandBackToMyOwnerJSONRequestBody = ErrandHandBack
 
+// KeepMyErrandRunJSONRequestBody defines body for KeepMyErrandRun for application/json ContentType.
+type KeepMyErrandRunJSONRequestBody = ErrandKeep
+
 // AnswerErrandQuestionJSONRequestBody defines body for AnswerErrandQuestion for application/json ContentType.
 type AnswerErrandQuestionJSONRequestBody = ErrandAnswerDraft
 
@@ -18846,7 +18903,7 @@ type ServerInterface interface {
 	// RenameBot Rename a bot. Requires `iam:bot.rename`.
 	// (PATCH /v1/orgs/{org}/bots/{bot})
 	RenameBot(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug)
-	// GetBotAnswerer Read who a bot's asks go to. Requires `iam:bot.configure`.
+	// GetBotAnswerer Read who a bot's asks go to. Requires `iam:bot.configure`, or the registered bot's ownership.
 	// (GET /v1/orgs/{org}/bots/{bot}/answerer)
 	GetBotAnswerer(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug)
 	// SetBotAnswerer Name who a bot's asks go to. Requires `iam:bot.configure`.
@@ -18864,7 +18921,7 @@ type ServerInterface interface {
 	// ListBotConnectionTools List the tools of the connections a bot was given. Requires `iam:bot.tool-call`.
 	// (GET /v1/orgs/{org}/bots/{bot}/connection-tools)
 	ListBotConnectionTools(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug, params ListBotConnectionToolsParams)
-	// ListBotConnections List the connections a bot can have, and which it has. Requires `iam:bot.configure`.
+	// ListBotConnections List the connections a bot can have, and which it has. Requires `iam:bot.configure`, or the registered bot's ownership.
 	// (GET /v1/orgs/{org}/bots/{bot}/connections)
 	ListBotConnections(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug)
 	// RemoveBotConnection Take a connection from a bot. Requires `iam:bot.configure`.
