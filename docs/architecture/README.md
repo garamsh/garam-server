@@ -3573,3 +3573,8 @@ ADRs:
   keys in the migration that adds the errands of tasks, and triggers
   delete and refuse what the keys did; amends 0467 decision 16;
   accepted, built
+- [0495](./adr/0495-a-mention-in-a-pages-body-is-asked-about-as-the-inbox-takes-it-and-a-share-tells-those-named-alone.md)
+  — the reader of a body mention or a share is asked about as the event
+  is taken, a share tells those it names alone, an event that got no
+  answer is not set aside, one set aside holds back its reader alone, and
+  the move's mark is stated; amends 0467; accepted, built

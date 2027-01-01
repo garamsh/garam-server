@@ -301,7 +301,7 @@ RETURNING asked_at;
 
 -- name: AddCallInboxRow :exec
 INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
-VALUES (@owner_grn, @org_grn, 'request', @link, 'call', @of_id);
+VALUES (@owner_grn, @org_grn::text, 'request', @link, 'call', @of_id);
 
 -- name: GetCall :one
 SELECT * FROM connection_calls WHERE org_grn = @org_grn AND id = @id;
@@ -394,7 +394,7 @@ SELECT i.id, i.of_id, i.of_type, i.notice, i.subject, i.at, i.read_at, i.done_at
             UNION ALL SELECT 1 FROM registered_bots b
                 WHERE b.org_grn = i.org_grn AND b.grn = i.link AND b.state = 'active') AS bot_there
 FROM inbox_rows i
-WHERE i.owner_grn = @who AND i.org_grn = @org_grn AND i.of_type IN ('call', 'connection_notice')
+WHERE i.owner_grn = @who AND i.org_grn = @org_grn::text AND i.of_type IN ('call', 'connection_notice')
     AND i.link = @bot_grn
     AND (i.done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR i.read_at IS NULL)
     AND (sqlc.narg('after_at')::timestamptz IS NULL OR i.at < sqlc.narg('after_at')::timestamptz
@@ -414,7 +414,7 @@ WITH mine AS (
             UNION ALL SELECT 1 FROM registered_bots b
                 WHERE b.org_grn = i.org_grn AND b.grn = i.link AND b.state = 'active') AS bot_there
     FROM inbox_rows i
-    WHERE i.owner_grn = @who AND i.org_grn = @org_grn AND i.of_type IN ('call', 'connection_notice')
+    WHERE i.owner_grn = @who AND i.org_grn = @org_grn::text AND i.of_type IN ('call', 'connection_notice')
         AND (i.done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR i.read_at IS NULL)
 ), listed AS (
     SELECT newest.bot_grn FROM (
@@ -439,7 +439,7 @@ ORDER BY ranked.at DESC, ranked.id;
 -- One's rows of the calls that offer a press.
 SELECT i.id, i.done_at, i.later, c.bot_grn FROM inbox_rows i
 JOIN connection_calls c ON c.org_grn = i.org_grn AND c.id = i.of_id
-WHERE i.owner_grn = @who AND i.org_grn = @org_grn AND i.of_type = 'call'
+WHERE i.owner_grn = @who AND i.org_grn = @org_grn::text AND i.of_type = 'call'
     AND c.was_asked AND c.state IN ('waiting', 'failed', 'unclear') AND c.ended_at IS NULL;
 
 -- name: ListCallCards :many
