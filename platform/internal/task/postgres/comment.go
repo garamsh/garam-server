@@ -36,7 +36,7 @@ func (t onTask) comment(ctx context.Context, r db.GetCommentRow) (task.Comment, 
 	// A body is never empty, so one that is did not open.
 	out := task.Comment{
 		ID: uuid.UUID(r.ID.Bytes).String(), By: r.ByGrn, At: r.At.Time, Seq: r.Seq.Int64,
-		Body: said.Body, Draft: said.Draft, Unreadable: said.Body == "", Outside: r.Outside,
+		Body: said.Body, For: said.For, Draft: said.Draft, Unreadable: said.Body == "", Outside: r.Outside,
 	}
 	if r.EditedAt.Valid {
 		out.EditedAt = &r.EditedAt.Time
@@ -81,11 +81,14 @@ func (s *Store) Comment(ctx context.Context, org grn.GRN, by task.Actor, id, com
 		if err != nil {
 			return err
 		}
+		if err := t.underRun(ctx, by, cur.People); err != nil {
+			return err
+		}
 		there, err := t.find(ctx, uid(cid))
 		switch {
 		case err == nil:
 			// A comment changed since no longer says what was sent.
-			if there.By != by.ID || there.Draft != task.CommentDigest(body) {
+			if there.By != by.Writer() || there.Draft != task.CommentDigest(body) {
 				return task.ErrID
 			}
 			out = there
@@ -99,12 +102,12 @@ func (s *Store) Comment(ctx context.Context, org grn.GRN, by task.Actor, id, com
 		if cur.Comments >= rules.MaxComments {
 			return rules.ErrComments
 		}
-		version, held, err := t.key.seal(ctx, task.ColumnComment, cid, commentSaid{Body: body, Draft: task.CommentDigest(body)})
+		version, held, err := t.key.seal(ctx, task.ColumnComment, cid, commentSaid{Body: body, Draft: task.CommentDigest(body), For: by.For()})
 		if err != nil {
 			return err
 		}
 		if err := t.q.InsertComment(ctx, db.InsertCommentParams{
-			OrgGrn: t.org(), TaskID: t.id(), ID: uid(cid), ByGrn: by.ID, Said: held, KeyVersion: version,
+			OrgGrn: t.org(), TaskID: t.id(), ID: uid(cid), ByGrn: by.Writer(), ErrandID: errandID(by), Said: held, KeyVersion: version,
 		}); err != nil {
 			return errorx.Wrap(err, "keep a comment")
 		}
@@ -118,7 +121,10 @@ func (s *Store) Comment(ctx context.Context, org grn.GRN, by task.Actor, id, com
 	if errors.As(err, &pgErr) && (pgErr.ConstraintName == takenByComment || pgErr.ConstraintName == takenByGoneComment) {
 		return task.Comment{}, task.ErrID
 	}
-	return out, err
+	if err != nil {
+		return out, s.askedReaders(ctx, org, by, id, err)
+	}
+	return out, nil
 }
 
 // Comments implements task.Repository.

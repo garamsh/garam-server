@@ -18,6 +18,4 @@ export const botModelUsageKo: Record<keyof typeof botModelUsageEn, string> = {
   "botModelUsage.tokensOut.other": "출력 토큰 {count}개",
   "botModelUsage.limitsReached.one": "한도에 {count}번 닿음, 마지막",
   "botModelUsage.limitsReached.other": "한도에 {count}번 닿음, 마지막",
-  "botModelUsage.limitName.requests": "분당 요청",
-  "botModelUsage.limitName.tokens": "하루 토큰",
 };

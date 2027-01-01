@@ -6,8 +6,8 @@ either party it decided between. Implemented by
 `platform/internal/audit/postgres`.
 
 **Send events, machine credential events, change events, app
-connection events and app connection token events are the events
-built.** The policy service holds the
+connection events, app connection token events and connection call
+events are the events built.** The policy service holds the
 record of policy writes and denials
 ([ADR-0148](./adr/0148-the-policy-service-records-every-policy-write-and-every-denial-for-the-organization-it-concerns.md),
 §The policy service's record). Send events and change events are read
@@ -24,6 +24,7 @@ credential events through `listCredentialEvents`
 | `Credential` | one issuance, renewal or refusal of a machine credential: the subject, the credential, the outcome, and for a certificate its serial and validity — never the credential |
 | `connection.Event` | one change to an organization's app connection: connected, connected again, disconnected, its allow list changed, or a refused renewal that needs it connected again; the person who acted, none for garam's own renewal — never a token (garam ADR-0342), a row of `org_changes` written in the change's transaction; no route reads it yet |
 | `connection.IssueEvent` | one access token a cluster's connector asked for for one of its workspaces, or a registered bot's PC asked for for that bot, and what it came to: issued, or refused as the Bot not placed on the record, a principal that is not its GRN, the allow list, no such connection, a connection to connect again, or garam unable to answer; the record, the Bot, the Sandbox and the connection, the record and the Sandbox empty for a PC — never the token (garam ADR-0344, ADR-0346, CTOK-5), a row of `audit_connection_tokens` written before the answer is given; no route reads it yet |
+| a connection call event | one call a bot made of a connected service: the bot, the run, who asked for the run, the connection, the tool, whether it reads, who allowed it, the outcome and why — never an argument or a word of the service (ADR-0477), a row of `audit_connection_calls`, kept by a trigger on `connection_calls` for a call that writes and written with the answer for a read. A call refused because a rule blocks it, or because no person asked for the work, has a row too: one for each `requestId`, counted among the bot's calls a minute, past which none is written. No other refusal has one: a name the bot was not given is the bot's to make up, so it would fill the log. `listAccessLog` reads it |
 | a skill event | one change to what an organization's bots are served of a skill: `applied`, `changed` (switched on or off, the teams, or which version is in use) or `deleted`, with the page's ID, the version's number and when — no actor and none of the skill's text (garam ADR-0429), a row of `org_changes` written in the change's transaction; no route reads it yet |
 
 ## Current decisions
@@ -84,8 +85,7 @@ credential events through `listCredentialEvents`
   ([ADR-0479](./adr/0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)).
   `staff_reads` has who, what and when for each answer of the staff
   routes, committed before the answer and never changed or deleted but
-  with its organization. `listAccessLog` answers it. Preparing and
-  downloading the company's data are rows of `org_changes`.
+  with its organization. `listAccessLog` answers it.
 
 A message a bot posts by its delegated token records the owner it acted
 for beside the sender in the send event (`owner_grn`,
@@ -118,6 +118,9 @@ that every record of it names the bot's GRN and never a person's:
   what a write deletes and inserts again, the plugin references and a
   seat's teams and rights, a row says what came and what went. What one
   request makes and takes back leaves no row.
+- **A download of the company's data is a row, though it is a read**
+  (`downloadOrgExport`), one for each, committed before the first byte.
+  Preparing, canceling and deleting one are rows as every write is.
 - **A bot's write names the bot and its owner**, by its credential and
   by its delegated token.
 - **Erasing an account takes its person's names out of the rows.** A
@@ -142,7 +145,8 @@ that every record of it names the bot's GRN and never a person's:
   over, and a row of a kind the four hold is written to them as well.
 - **`listAccessLog` answers the access log** (`platform/internal/accesslog`,
   `platform/internal/api`): these rows, the policy service's writes and
-  denials, and the openings of members' bots, newest first, by who,
+  denials, the openings of members' bots and the calls of connections
+  (`audit_connection_calls`), newest first, by who,
   kind, result and period, a week where no period is asked. It asks
   `iam:audit.read`, and `iam:bot.register` for the openings.
   - **One order over two databases.** A line's place is its time, its
@@ -157,8 +161,21 @@ that every record of it names the bot's GRN and never a person's:
     searched for a reader with `iam:policy.read` alone.
   - **The sign-in and the device** stand on the lines of the person
     reading alone.
+  - **A call is a line of its bot**, of the kind `connectors`, placed by
+    when its record was first written, so that it keeps its place while
+    the call goes on. `who` takes the bot, who asked it, who registered
+    it and who allowed it; `whoKind` `person` leaves calls out. A refusal
+    by `result` is one a person denied or garam refused, and a waiting
+    one a press canceled for a rule or for want of a person. `allowed`
+    says no more than that it is no refusal: how the call stands is
+    `call.state`. A search finds one by its bot, its people or its
+    connection, not by its tool, and not by the name of a connection that
+    was disconnected.
   - **Counted on the first page:** the lines nobody of the organization
     caused, which the list leaves out unless asked.
+- **The console's Access log screen shows that list** and nothing it
+  joins itself. An event is said in words from the operation or the
+  action a line states, one it does not know by the line's kind.
 - **A rule the platform writes is part of its change.** Where the
   platform writes or removes a rule for a change it records itself, the
   write carries that change's number, and the log shows the change
@@ -219,7 +236,8 @@ decides it. The platform's database holds none of it, and
   go after 90 days or with the organization. A platform leaves out a
   record of a kind it does not know. Each action `TestPermissions`
   answers is one such record, both decisions today's where it was asked
-  with no draft (ADR-0456).
+  with no draft (ADR-0456). The console's Access log does not show a
+  trial (ADR-0473 decision 11): it is read through the API alone.
 - **Recording a denial does not decide it.** The answer stands when
   the record cannot be written, and the failure is logged and counted.
 - **A caller denying in a loop is bounded.** Identical denials in an
@@ -235,13 +253,9 @@ decides it. The platform's database holds none of it, and
   `listAuditRecords` names the signed-in user as the reader, so the
   service decides the read, current, and its refusal is the answer.
   Records come newest first by their id and paged by the service's
-  token. The console's Audit section shows a record as the service
-  makes it: who asked, the action and the resource, the outcome, the
-  policies by id, a write's version step, a collapsed denial's count
-  and the time. A trial reads
-  as one, with who tried and both decisions. `garam audit-records list` prints a table of the
-  record's own columns; the policies and the next page's token are in
-  `-o json`.
+  token. The console reads it on a rule's page, kept to that rule.
+  `garam audit-records list` prints a table of the record's own
+  columns; the policies and the next page's token are in `-o json`.
 - **`ListAccess` reads the records as the access log asks for them**
   (ADR-0473 decisions 9, 13 and 15); no route calls it yet. It asks
   `iam:audit.read` of the reader and of the bot reading for them, and
@@ -256,6 +270,13 @@ decides it. The platform's database holds none of it, and
   are answered as they were written; what a reader may not read is left
   out by the platform. A page read while a denial still waits for its
   record says denials are missing.
+- **`ExportPolicies` and `ExportAuditRecords` answer an organization's
+  whole, for the file of its data**
+  ([organizations.md](./organizations.md), ADR-0479 decision 4): every
+  version of every policy, and every write and denial kept, 100 at a
+  time. They name no reader and evaluate nothing, since a read under a
+  reader's rules leaves rows out and does not say so. The platform's own
+  credential alone is answered. Trials are not in them.
 - **What the platform did not record before its own record of changes
   began is not in the access log.** A team's and a project's role, a
   team's grant and a bot's links were written with no writer under an

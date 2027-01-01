@@ -24,7 +24,8 @@ func (s *Sends) Due(ctx context.Context) ([]agentemail.DueSend, error) {
 	now := s.now()
 	rows, err := db.New(s.pool).DueSends(ctx, db.DueSendsParams{
 		LapsedBefore: at(now.Add(-agentemail.LapsesAfter)), LostBefore: at(now.Add(-agentemail.LostAfter)),
-		Most: dueAtOnce,
+		LookedAfter: at(now.Add(-agentemail.LookedWithin)),
+		Most:        dueAtOnce,
 	})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list the sends that are due", nil, nil)
@@ -116,12 +117,12 @@ func (s *Sends) advance(ctx context.Context, box mailbox, of agentemail.DueSend)
 	if err != nil {
 		return none, false, err
 	}
+	now := s.now()
 	var facts agentemail.SendFacts
-	if _, err := box.from(ctx, send.AddressID, &facts); err != nil {
+	if _, err := box.from(ctx, send.AddressID, now, &facts); err != nil {
 		return none, false, err
 	}
 	gone := !facts.Held || (facts.Domain != agentemail.StateConnected && facts.Domain != agentemail.StateDoubted)
-	now := s.now()
 	switch send.State {
 	case agentemail.SendWaiting:
 		switch {
@@ -151,7 +152,7 @@ func (s *Sends) advance(ctx context.Context, box mailbox, of agentemail.DueSend)
 			return out, false, err
 		}
 		// One the policy was not asked about waits for the next pass.
-		if facts.Domain != agentemail.StateConnected || of.Permit == agentemail.PermitUnasked {
+		if facts.Domain != agentemail.StateConnected || facts.Stale || of.Permit == agentemail.PermitUnasked {
 			break
 		}
 		if of.Permit == agentemail.PermitRefused {

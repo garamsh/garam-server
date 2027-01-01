@@ -23,6 +23,13 @@ export {
 } from "./api/delete-instance";
 export { installApp, type InstallAppState } from "./api/install-app";
 export {
+  cancelOrgExport,
+  deleteOrgExport,
+  prepareOrgExport,
+  type DeleteOrgExportState,
+  type OrgExportWrite,
+} from "./api/org-export-writes";
+export {
   putBotPlugins,
   readPluginVersions,
   restartBotWorkspaces,
@@ -52,14 +59,26 @@ export { declareBot, type DeclareBotState } from "./api/declare-bot";
 export { giveBotParts, type BotParts } from "./api/give-bot-parts";
 export { editBot, type EditBotState } from "./api/edit-bot";
 export { removeBotTool, type RemoveBotToolState } from "./api/remove-bot-tool";
+export {
+  removeBotConnection,
+  setBotAnswerer,
+  setBotConnection,
+  type BotConnectorState,
+} from "./api/bot-connection-writes";
 export { setBotLook, type SetBotLookState } from "./api/declared-bot-look";
 export {
   deleteConnection,
   putConnectionAllowList,
+  beginConnection,
   startConnection,
+  type BeginConnectionState,
   type ConnectionWriteState,
   type StartConnectionState,
 } from "./api/connection-writes";
+export {
+  startSlackLink,
+  type StartSlackLinkState,
+} from "./api/slack-link-writes";
 export {
   grantInstallationBotHosting,
   withdrawInstallationBotHosting,

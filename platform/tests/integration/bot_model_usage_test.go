@@ -31,7 +31,7 @@ func modelEvent(e, id string, at time.Time, requests int64) connection.UsageEven
 func TestBotModelUsage_KeepsAnEventOnceForABotPlacedOnTheRecord(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := botpg.New(p)
+	s := botpg.New(p, keySpace(t, p))
 	records := declarationRecords(t, p, 2)
 	g, other := records[0], records[1]
 	_, _, err := s.Declare(ctx, g, "live", object(t, "reviewer"))

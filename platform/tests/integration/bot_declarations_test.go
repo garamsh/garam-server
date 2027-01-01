@@ -65,7 +65,7 @@ func idsOf(p bot.Page) []string {
 func TestBotDeclarations_AFullSetThenTheLogAfterIt(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := botpg.New(p)
+	s := botpg.New(p, keySpace(t, p))
 	g := declarationRecords(t, p, 1)[0]
 
 	empty := page(t, s, g, "", 100)
@@ -130,7 +130,7 @@ func ptrTo(s string) *string { return &s }
 func TestBotDeclarations_AnIdentifierNamesOneDeclarationOnce(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := botpg.New(p)
+	s := botpg.New(p, keySpace(t, p))
 	records := declarationRecords(t, p, 3)
 	g, other, deleted := records[0], records[1], records[2]
 
@@ -182,7 +182,7 @@ func TestBotDeclarations_AnIdentifierNamesOneDeclarationOnce(t *testing.T) {
 func TestBotDeclarations_ACursorBeforeThePurgedPositionIsExpired(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := botpg.New(p)
+	s := botpg.New(p, keySpace(t, p))
 	g := declarationRecords(t, p, 1)[0]
 	for _, id := range []string{"old", "older"} {
 		_, _, err := s.Declare(ctx, g, id, object(t, id))
@@ -212,7 +212,7 @@ func TestBotDeclarations_ACursorBeforeThePurgedPositionIsExpired(t *testing.T) {
 func TestBotDeclarations_ConcurrentWritesDrawConsecutivePositions(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := botpg.New(p)
+	s := botpg.New(p, keySpace(t, p))
 	g := declarationRecords(t, p, 1)[0]
 	const racers = 16
 	var wg sync.WaitGroup
@@ -245,7 +245,7 @@ func TestBotDeclarations_AWriteWakesAPollOnAnyProcess(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	p := pool(t)
-	s := botpg.New(p)
+	s := botpg.New(p, keySpace(t, p))
 	records := declarationRecords(t, p, 2)
 	g, other := records[0], records[1]
 	wakes := bot.NewWakes()
@@ -253,7 +253,7 @@ func TestBotDeclarations_AWriteWakesAPollOnAnyProcess(t *testing.T) {
 	defer stop()
 	otherWoken, stopOther := wakes.Subscribe(other)
 	defer stopOther()
-	go func() { _ = botpg.ListenDeclarations(ctx, botpg.New(p), wakes) }()
+	go func() { _ = botpg.ListenDeclarations(ctx, botpg.New(p, keySpace(t, p)), wakes) }()
 
 	// The listener's LISTEN may follow the first write, so the write is
 	// repeated until one is heard.
@@ -281,7 +281,7 @@ func TestBotDeclarations_AWriteWakesAPollOnAnyProcess(t *testing.T) {
 func TestBotDeclarations_ListAnswersTheLiveOnesInWriteOrder(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := botpg.New(p)
+	s := botpg.New(p, keySpace(t, p))
 	g := declarationRecords(t, p, 1)[0]
 	for _, id := range []string{"a", "b", "c"} {
 		_, _, err := s.Declare(ctx, g, id, object(t, id))
@@ -323,7 +323,7 @@ func TestBotDeclarations_ListAnswersTheLiveOnesInWriteOrder(t *testing.T) {
 // tombstone carry none.
 func TestBotDeclarations_AnswerTheTraceOfTheRequestThatWroteEachRevision(t *testing.T) {
 	p := pool(t)
-	s := botpg.New(p)
+	s := botpg.New(p, keySpace(t, p))
 	g := declarationRecords(t, p, 1)[0]
 	in := func(spanID string) context.Context {
 		traceID, _ := trace.TraceIDFromHex("4bf92f3577b34da6a3ce929d0e0e4736")
@@ -368,7 +368,7 @@ func tracesOf(p bot.Page) []string {
 // of the server span that request ran in, and the log answers it.
 func TestBotDeclarations_TheStoredTraceIsTheServersSpanOfTheWritingRequest(t *testing.T) {
 	p := pool(t)
-	s := botpg.New(p)
+	s := botpg.New(p, keySpace(t, p))
 	g := declarationRecords(t, p, 1)[0]
 
 	exporter := tracetest.NewInMemoryExporter()
@@ -409,7 +409,7 @@ func TestBotDeclarations_TheStoredTraceIsTheServersSpanOfTheWritingRequest(t *te
 func TestBotDeclarations_AWriteIsAskedOfWhatItReplaces(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	s := botpg.New(p)
+	s := botpg.New(p, keySpace(t, p))
 	g := declarationRecords(t, p, 1)[0]
 	refused := errors.New("refused")
 	var held []json.RawMessage

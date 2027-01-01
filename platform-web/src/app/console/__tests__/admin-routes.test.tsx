@@ -77,7 +77,7 @@ const ROUTES = [
     () => ConnectorsPage(withSearch),
     "this organization's clusters",
   ],
-  ["audit", () => AuditPage(withSearch), "this organization's audit records"],
+  ["audit", () => AuditPage(withSearch), "this organization's access log"],
   ["skills", () => SkillsScreen({ org: "acme" }), "the organization's skills"],
 ] as const;
 

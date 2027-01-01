@@ -18,7 +18,7 @@ SELECT EXISTS (
 -- name: ListClusterBots :many
 -- The bots placed on the organization's instances, with where each
 -- runs and what its declaration holds.
-SELECT p.id, p.namespace, p.name, p.instance_grn, p.instance_name, d.object, l.look
+SELECT p.id, p.namespace, p.name, p.instance_grn, p.instance_name, d.object, d.object_sealed, d.key_version, l.look
 FROM placed_bots p
 JOIN bot_declarations d ON d.instance_grn = p.instance_grn AND d.id = p.id
 LEFT JOIN bot_looks l ON l.grn = p.grn
@@ -32,8 +32,9 @@ SELECT EXISTS (
 )::boolean AS found;
 
 -- name: InsertMessage :one
-INSERT INTO org_messages (id, org_grn, sender_grn, recipient_grn, to_group, body, body_sealed, key_version, replied_to, request_id)
-VALUES (@id, @org_grn, @sender_grn, @recipient_grn, @to_group, @body, @body_sealed, @key_version, sqlc.narg('replied_to'), sqlc.narg('request_id'))
+INSERT INTO org_messages (id, org_grn, sender_grn, recipient_grn, to_group, body, body_sealed, key_version, replied_to, request_id, failure, failure_alone)
+VALUES (@id, @org_grn, @sender_grn, @recipient_grn, @to_group, @body, @body_sealed, @key_version, sqlc.narg('replied_to'), sqlc.narg('request_id'),
+        sqlc.narg('failure'), @failure_alone)
 RETURNING seq, sent_at;
 
 -- name: RequestedMessage :one
@@ -67,6 +68,7 @@ SELECT EXISTS (
 -- can tell whether an older page exists. before is a seq, 0 for the latest.
 -- quoted_sender is empty where a message replies to none that is kept.
 SELECT m.id, m.seq, m.sender_grn, m.recipient_grn, m.to_group, m.body, m.body_sealed, m.key_version, m.replied_to, m.sent_at,
+       COALESCE(m.failure, '')::text AS failure, m.failure_alone,
        CASE WHEN m.sender_grn = @me THEN COALESCE(m.request_id, '') ELSE '' END::text AS request_id,
        COALESCE(q.sender_grn, '')::text AS quoted_sender, COALESCE(q.recipient_grn, '')::text AS quoted_recipient,
        COALESCE(q.body, '')::text AS quoted_body, q.body_sealed AS quoted_sealed, COALESCE(q.key_version, 0)::integer AS quoted_version,
@@ -127,6 +129,7 @@ SELECT c.with_grn::text AS with_grn, c.is_group::boolean AS is_group, c.last_seq
        COALESCE(l.to_group, false)::boolean AS last_to_group, COALESCE(l.body, '')::text AS last_body,
        l.body_sealed AS last_sealed, COALESCE(l.key_version, 0)::integer AS last_version,
        l.replied_to AS last_replied_to, l.sent_at AS last_sent_at,
+       COALESCE(l.failure, '')::text AS last_failure, COALESCE(l.failure_alone, false)::boolean AS last_failure_alone,
        CASE WHEN l.sender_grn = @me THEN COALESCE(l.request_id, '') ELSE '' END::text AS last_request_id,
        s.id AS settings_id, COALESCE(s.name, '')::text AS name, s.name_sealed, COALESCE(s.key_version, 0)::integer AS name_version,
        COALESCE(s.archived, false)::boolean AS archived,
@@ -232,10 +235,20 @@ WHERE t.id = @id;
 
 -- name: ReleaseChatTurns :exec
 -- Lapses the bot's live claims holder took, so the turn a lost answer
--- carried is the next one handed out.
-UPDATE bot_chat_turns SET claim_expires_at = now()
-WHERE bot_grn = @bot_grn AND claim_holder = @holder
-  AND completed_at IS NULL AND claim_expires_at > now();
+-- carried is the next one handed out. The bot is announced where there
+-- was one, as NotifyChatTurns does.
+WITH released AS (
+    UPDATE bot_chat_turns SET claim_expires_at = now()
+    WHERE bot_grn = @bot_grn AND claim_holder = @holder
+      AND completed_at IS NULL AND claim_expires_at > now()
+    RETURNING bot_grn
+)
+SELECT pg_notify('garam_bot_chat_turns', r.bot_grn) FROM released r;
+
+-- name: NotifyChatTurns :exec
+-- Tells every process that a turn of the bot may be ready, once its
+-- transaction commits. It names the bot alone.
+SELECT pg_notify('garam_bot_chat_turns', @bot_grn::text);
 
 -- name: ClaimChatTurn :one
 -- Hands the bot's oldest ready turn, in the order the messages

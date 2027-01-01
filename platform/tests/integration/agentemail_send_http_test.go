@@ -8,6 +8,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/garamsh/garam-server/platform/internal/seal"
+	sealpg "github.com/garamsh/garam-server/platform/internal/seal/postgres"
+	"github.com/garamsh/garam-server/platform/internal/task"
+	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
+
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -260,6 +265,11 @@ func TestAgentEmailHTTP_TheSweepDoesWhatIsDueOfSends(t *testing.T) {
 	sweep()
 	assert.Equal(t, "waiting", state(fresh))
 	assert.Equal(t, 1, rows("request"))
+	// No list shows the row of a send yet, so it is not counted.
+	inbox := taskpg.New(sealpg.NewKeySpace(h.p, spaceKeys(t)).Scoped(seal.Tasks))
+	page, err := inbox.Inbox(t.Context(), h.acme, task.InboxListing{Who: "grn:root/iam/user/ada", Max: 10, PerTask: 10})
+	require.NoError(t, err)
+	assert.Zero(t, page.Unread)
 
 	execSQL(t, h.p, `UPDATE email_sends SET created_at = now() - interval '8 days' WHERE id = $1`, fresh)
 	sweep()
@@ -280,6 +290,22 @@ func TestAgentEmailHTTP_TheSweepDoesWhatIsDueOfSends(t *testing.T) {
 	sweep()
 	assert.Len(t, outbox.Sent(), 1)
 
+	// A domain that was not looked at lately holds a send as a doubted one
+	// does, until a look is made.
+	execSQL(t, h.p, `UPDATE email_domains SET looked_at = now() - interval '4 hours'`)
+	stale := ask()
+	assert.Equal(t, "delayed", press(stale)["state"])
+	sweep()
+	assert.Equal(t, "delayed", state(stale))
+	require.Len(t, outbox.Sent(), 1)
+	due, err := out.Sends.Due(context.Background())
+	require.NoError(t, err)
+	assert.Empty(t, due, "nothing is to be done to it until the look")
+	execSQL(t, h.p, `UPDATE email_domains SET looked_at = now()`)
+	sweep()
+	assert.Equal(t, "sent", state(stale))
+	require.Len(t, outbox.Sent(), 2)
+
 	// A domain that stops refuses what waits and what is delayed.
 	domain("doubted")
 	held, waiting := ask(), ask()
@@ -289,7 +315,7 @@ func TestAgentEmailHTTP_TheSweepDoesWhatIsDueOfSends(t *testing.T) {
 	assert.Equal(t, "refused", state(held))
 	assert.Equal(t, "refused", state(waiting))
 	assert.Zero(t, rows("request"))
-	assert.Len(t, outbox.Sent(), 1)
+	assert.Len(t, outbox.Sent(), 2)
 
 	// What was being handed over by a server that is gone is unclear, and
 	// the responsible person is told.
@@ -299,8 +325,8 @@ func TestAgentEmailHTTP_TheSweepDoesWhatIsDueOfSends(t *testing.T) {
 	sweep()
 	assert.Equal(t, "unclear", state(lost))
 	assert.Equal(t, 1, rows("request"), "the person decides what becomes of it")
-	assert.Equal(t, 5, rows("event"), "each that waited told the bot how it ended")
-	assert.Len(t, outbox.Sent(), 1, "nothing is handed over again")
+	assert.Equal(t, 6, rows("event"), "each that waited told the bot how it ended")
+	assert.Len(t, outbox.Sent(), 2, "nothing is handed over again")
 
 	// So is what the service leaves unknown.
 	outbox.Fail = agentemail.ErrUnclear
@@ -308,7 +334,7 @@ func TestAgentEmailHTTP_TheSweepDoesWhatIsDueOfSends(t *testing.T) {
 	press(unknown)
 	assert.Equal(t, "unclear", state(unknown))
 	assert.Equal(t, 2, rows("request"))
-	assert.Equal(t, 6, rows("event"))
+	assert.Equal(t, 7, rows("event"))
 }
 
 func TestAgentEmailHTTP_AnAdministratorTakesABounceOffAndSeesAStop(t *testing.T) {

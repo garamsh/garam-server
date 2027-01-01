@@ -2494,6 +2494,42 @@ func (e DeviceTokenRequestGrantType) Valid() bool {
 	}
 }
 
+// Defines values for DirectMessageCounterpartKind.
+const (
+	DirectMessageWithBot    DirectMessageCounterpartKind = "bot"
+	DirectMessageWithPerson DirectMessageCounterpartKind = "person"
+)
+
+// Valid indicates whether the value is a known member of the DirectMessageCounterpartKind enum.
+func (e DirectMessageCounterpartKind) Valid() bool {
+	switch e {
+	case DirectMessageWithBot:
+		return true
+	case DirectMessageWithPerson:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DirectMessageRecipientKind.
+const (
+	DirectMessageRecipientBot    DirectMessageRecipientKind = "bot"
+	DirectMessageRecipientPerson DirectMessageRecipientKind = "person"
+)
+
+// Valid indicates whether the value is a known member of the DirectMessageRecipientKind enum.
+func (e DirectMessageRecipientKind) Valid() bool {
+	switch e {
+	case DirectMessageRecipientBot:
+		return true
+	case DirectMessageRecipientPerson:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EmailDirection.
 const (
 	EmailIn  EmailDirection = "in"
@@ -2773,6 +2809,21 @@ func (e ErrandClosedWhy) Valid() bool {
 	case ErrandPageGone:
 		return true
 	case ErrandTaskDone:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ErrandKeepOutside.
+const (
+	ErrandKeepOutsideTrue ErrandKeepOutside = true
+)
+
+// Valid indicates whether the value is a known member of the ErrandKeepOutside enum.
+func (e ErrandKeepOutside) Valid() bool {
+	switch e {
+	case ErrandKeepOutsideTrue:
 		return true
 	default:
 		return false
@@ -3174,16 +3225,19 @@ func (e InboxSubjectCompany) Valid() bool {
 
 // Defines values for InboxSubjectConnectionNotice.
 const (
-	InboxConnectionAccountChanged InboxSubjectConnectionNotice = "account_changed"
-	InboxConnectionConnectorLeft  InboxSubjectConnectionNotice = "connector_left"
-	InboxConnectionNobodyAnswers  InboxSubjectConnectionNotice = "nobody_answers"
-	InboxConnectionSlackLinked    InboxSubjectConnectionNotice = "slack_linked"
+	InboxConnectionAccountChanged  InboxSubjectConnectionNotice = "account_changed"
+	InboxConnectionAnswererChanged InboxSubjectConnectionNotice = "answerer_changed"
+	InboxConnectionConnectorLeft   InboxSubjectConnectionNotice = "connector_left"
+	InboxConnectionNobodyAnswers   InboxSubjectConnectionNotice = "nobody_answers"
+	InboxConnectionSlackLinked     InboxSubjectConnectionNotice = "slack_linked"
 )
 
 // Valid indicates whether the value is a known member of the InboxSubjectConnectionNotice enum.
 func (e InboxSubjectConnectionNotice) Valid() bool {
 	switch e {
 	case InboxConnectionAccountChanged:
+		return true
+	case InboxConnectionAnswererChanged:
 		return true
 	case InboxConnectionConnectorLeft:
 		return true
@@ -5486,13 +5540,13 @@ type AccessLogLine struct {
 	// Turn How the turn a bot acted in began, as the PC or the cluster it runs on reported it.
 	Turn *AccessLogTurn `json:"turn,omitempty"`
 
-	// Undoable Whether the caller can undo this line now. False on every line in this version.
+	// Undoable Whether the caller can undo this line now, by `undoOrgChange`.
 	Undoable bool `json:"undoable"`
 
-	// Undoes Absent on every line in this version.
+	// Undoes Present where this line undid another.
 	Undoes *AccessLogUndone `json:"undoes,omitempty"`
 
-	// UndoneBy Absent on every line in this version.
+	// UndoneBy Present where this line was undone.
 	UndoneBy *AccessLogUndo `json:"undoneBy,omitempty"`
 
 	// Who Who acted. A `machine` is a cluster, an operator or an app. `unknown` is a change whose actor was not recorded. `staff` is one of garam's staff, by the name they went by then. `staff`, `garam`, `unknown` and, on an opening, a personal bot of the owner have no `grn`; which personal bot it was is not recorded. `name` follows the rule of `AccessLogName`, but for `staff`: it is then always there, as the line holds it.
@@ -6074,6 +6128,9 @@ type BotAnswerer struct {
 	// HasEmail Whether garam keeps any email of the bot, also where its email is off; who is named reads it. Absent means a screen says that they may.
 	HasEmail *bool `json:"hasEmail,omitempty"`
 
+	// MayChange Whether the caller may name somebody else, where `settable` says anybody can be. Absent means they may.
+	MayChange *bool `json:"mayChange,omitempty"`
+
 	// Settable Whether somebody else can be named, which a cluster's bot alone allows.
 	Settable bool `json:"settable"`
 }
@@ -6272,7 +6329,7 @@ type BotAvailabilityStatus string
 
 // BotConnection A connection a bot can have.
 type BotConnection struct {
-	// Account The account at the service; absent where the service names none.
+	// Account The account at the service; absent where the service names none, and for who holds neither `iam:connection.manage` nor `iam:bot.configure`.
 	Account *string `json:"account,omitempty"`
 
 	// Attribution What the provider asks to be shown. A screen that does not draw the line of `ContentSource` offers no connection that has this.
@@ -6302,6 +6359,9 @@ type BotConnection struct {
 type BotConnectionList struct {
 	// Connections By name; at most 100.
 	Connections []BotConnection `json:"connections"`
+
+	// MayChange Whether the caller may give, take and set these. Absent means they may.
+	MayChange *bool `json:"mayChange,omitempty"`
 }
 
 // BotConnectionSettings defines model for BotConnectionSettings.
@@ -7568,6 +7628,12 @@ type ChatCardRefusal struct {
 	// Card One question a bot put to a person in their chat (ADR-0432). The bot's words are `message` and the choices' `title` and `note`. What garam says of a choice's target is in `facts`, and a screen keeps the two apart.
 	Card *ChatCard `json:"card,omitempty"`
 
+	// ChangedAt When it was. Present where `changedBy` is.
+	ChangedAt *time.Time `json:"changedAt,omitempty"`
+
+	// ChangedBy Who changed the thing last, its name only where the caller may read it. Present with `undo_changed`, and with `undo_none` for a line already undone, where it is who undid it.
+	ChangedBy *AccessLogName `json:"changedBy,omitempty"`
+
 	// Detail What went wrong, in English, for a person to read. A client shows it and never branches on it: it may be reworded at any release. A 5xx reads `internal error`.
 	Detail *string `json:"detail,omitempty"`
 
@@ -7592,7 +7658,7 @@ type ChatCardRefusal struct {
 	// Path A JSON Pointer (RFC 6901) into the document the request sent, to the place `reason` is about, e.g. `/Statement/1/Effect`. A key the document's format names is spelled as the format spells it, whatever case the request used: a document accepts `statement` for `Statement`, and the pointer reads `/Statement`. A key the format does not name is spelled as it was sent. Absent where the reason is about the document as a whole or about no document.
 	Path *string `json:"path,omitempty"`
 
-	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `account_elsewhere`, on the 409 that says accounts of another kind have the proven address, with `accounts`; `way_elsewhere`, `way_exists` and `last_way`, on the 409s that refuse adding a way to sign in that leads to another account or that the account has, and taking off its only one (ADR-0462); `sign_in_other_way`, on the 403 that refuses taking off the way the sign-in came by, and `way_added_recently`, on the 403s that refuse, for seven days after a way was added, taking off an older one on a sign-in by it, and replacing the password of an older username by its address; `sign_in_again`, on the 403 that refuses deleting an account, changing its ways to sign in, beginning a new list of remote devices in place of one, preparing or downloading a company's data, or allowing or changing what garam's staff read, to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). App sign-in: `use_dpop_nonce` and `invalid_dpop_proof`, on the 400s that refuse a proof; `id_token_rejected`, on the 401 that refuses a provider's token (garam-server ADR-0452). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted, and every other operation of it once its erasing has begun; `org.services_busy`, on the 409 that says a service has not erased it yet, so the same request may be sent again. Changing an organization: `org.busy`, on the 409 that any operation changing who is in it or what they may do answers where others went on changing what the operation was decided by; nothing was done, and the same request may be sent again in a moment (garam-server ADR-0473 decision 7). Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Tasks (ADR-0475), by the rules of `lib/task`: `task.move`, `task.to`, `task.note`, `task.no_assignee`, `task.question`, `task.answer`, `task.title`, `task.text`, `task.text_long`, `task.due`, `task.links`, `task.readers`, `task.comment`, `task.mention`, `task.origin`, `task.owner_question` and `task.org` on 400s; `task.party`, `task.message` and `task.comment_author` on 403s; `task.unknown`, `task.unknown_question`, `task.unknown_comment` and `task.reference`, for a link or an origin the caller may not read, on 404s; `task.changed`, `task.moved`, `task.id`, `task.answered`, `task.question_withdrawn` and `task.unreadable`, for a write to what does not open, on 409s; `task.comments` on the 429 past the comments a task holds; and `cowork.bot_writes` on the 429 past a bot's writes in a minute. `task.no_person`, on the 400 that refuses a task no person would be in; `task.errand_off` and `task.errand_forbidden` on 403s, and `task.errand_bot_off` and `task.errand_live` on 409s, from `giveTaskToMyBot`; `cowork.tasks_moving`, on the 503 while an organization's tasks are moved, with the time to ask again. Inbox: `inbox.your_turn`, on the 409 that refuses putting away a row with a question or a request still open. Services: `service.off`, on the 403 that every Cowork operation of an organization answers while Cowork is off, but those the `cowork` tag excepts; `org.tasks_not_moved`, on the 409 that refuses turning a service on or off before the organization's tasks are moved. Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Company data and staff (ADR-0484): `org_export_unconfigured`, on the 409 that says this garam keeps no files to make one of; `org_export_preparing`, on the 409 that says one is being prepared; `org_export_limit`, on the 429 past the 3 begun in 24 hours; `org_export_busy`, on the 409 that says the deployment has no room for another now; `org_export_state`, on the 409 of an operation a download's state does not allow; `staff_grant_over`, on the 409 that refuses changing a grant that has ended. Email (ADR-0482): `email_unconfigured`, on the 409 that says this garam has no email; `email.domain_name`, on the 400 for a name that cannot be connected; `email.domain_in_use`, on the 409 for one whose email goes elsewhere; `email.domain_limit`, on the 409 past the domains allowed; `email.domain_state`, on the 409 of a domain or address that cannot be used as it stands; `email.looked_recently`, on the 429 of a second look within a minute; `email.address_used`, on the 409 for an address given before; `email.address_reserved`, on the 400 for a reserved name; `email.responsible` and `email.reader`, on the 400 for who cannot be one; `email.has_responsible`, on the 409 of an operation for email nobody is responsible for; `email.send_reused` and `email.settings_changed`, on their 409s; `email.registration_ended`, on the 409 where a bot's registration ended; `email.attachment`, on the 400 where an attachment is no page or file of the organization; `email.off`, on the 409 where the bot's email is off; `email.too_large`, on the 400 for too many addresses or too much; `email.sending_stopped`, on the 409 of an organization garam stopped; `email.recipient_returned`, `email.recipient_reported` and `email.recipient_self`, on the 409 for an address that cannot be written to; `email.send_limit` and `email.confirmation_limit`, on the 429 past a limit of 24 hours; `email.send_state` and `email.send_changed`, on the 409 that refuses an answer to a send. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Runs of a bot (ADR-0481): `bot.run_over`, on the 403 that refuses a token of a run that ended, and the 409 that refuses renewing one; `bot.run_restricted`, on the 403 that refuses an operation a run of its kind may not call, a write of memory in a run of the kind `slack` among them, and on the 403 that refuses a run of a call from Slack to a place that has not said that it deletes the conversation; `bot.no_run`, on the 403 that refuses a token that names no run from a place that names them; `bot.outside_words`, on the 403 that says a thing came from outside and is read in a chat with a person alone; `bot.no_asker`, on the 403 where garam cannot say who asked, or whoever confirms may not chat with the bot; `bot.too_deep`, on the 403 past the depth of a chain; `bot.started`, on the 409 that says a row has started a run; `bot.run_state`, on the 409 that refuses starting a run again, or going on in its place, that was not broken off or was started again before, and beginning another by the same `id`; `bot.subscription`, on the 403 that refuses turning a bot on to anyone but whose subscription it runs on; `bot.work_changed` and `bot.work_by_hand`, on the 409s that refuse choosing who may give a bot work. Connectors (ADR-0483): `connection.no_value`, on the 409 that refuses `ask` where garam cannot ask first; `connection.not_allowed`, on the 409 where a connection's list has not the bot; `connection.same_service`, on the 409 where the bot has the service another way; `connection.not_given`, `connection.blocked`, `connection.person_only` and `connection.no_token`, on the 403 that refuses a call of a connection or its token; `connection.reconnect_needed`, `connection.request_reused`, `connection.nobody_answers`, `connection.too_many_asks` and `connection.call_changed`, on their 409s; `connection.arguments_too_large`, on a 400; `connection.call_limit`, on a 429; `chat.call_card`, on the 409 where a call's card is answered as a chat's; `bot.answerer`, on the 400 where the named one cannot answer for the bot. Slack (ADR-0485): `slack_not_connected`, on the 409 where the organization connected no workspace; `slack_connected`, on the 409 that refuses a second; `slack_linked`, on the 409 that refuses starting a link where the caller has one; `slack_channel_not_found`, on the 404 for a channel that is not there for the caller; `slack_channel_shared`, on the 409 for one shared with another company; `slack_not_given`, on the 409 for a bot without the connection or the channel. As the `result` or `reason` a sign-in at Slack ends in, and on no refusal: `slack_other_workspace`, `slack_denied`, `slack_account_taken`, `slack_link_expired` and `slack_no_answer`, and of connecting `slack_workspace_taken` and `slack_enterprise`. None of them names another organization or member. Automations on new email: `automation.trigger`, on a 400; `automation.email_off` and `automation.email_on`, on their 409s. Automations and waits: `automation.schedule` and `wait.time` on 400s, `automation.maker` on the 403 that refuses one that is not its maker's to change or to make, and `automation.changed`, `automation.too_many` and `wait.too_many` on 409s. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `cluster_subscription`, on the 400 that refuses writing the declaration of a bot that runs on a cluster and signs in with a `subscription`. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `cluster_update_needed`, on the 409 that refuses writing a bot, its plugins, or a start or restart of its workspaces where its place is not known to carry interface 1 release 0.18.0: a screen says to update the cluster's connector. `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does. Remote devices (ADR-0459): `remote.list_moved`, on the 409 that refuses an entry that does not name the last one; `remote.other_list`, on the 404 of a list that is not the account's present one; `remote.entry`, `remote.claim` and `remote.leaving`, on the 400s of a document that breaks a rule or whose signature does not hold; `remote.envelope`, on the 400 of an envelope garam does not take; `remote.push`, on the 400 of a push token for a device that is no phone; `remote.reader`, on the 400 of a reader token for a device that is no phone; `remote.unlisted`, on the 404 of a device that is not listed; `remote.other_device`, on the 403 of a session that is not that device; `remote.sequence`, on the 409 of an older key document; `remote.box_full`, on the 409 that says no more can wait; `remote.no_approval`, on the 404 where none is open; `remote.approval_over`, `remote.part_given` and `remote.part_order`, on the 409s of an approval's part. Writes: `other_site`, on the 403 that refuses a write authenticated by the session cookie and made from another origin.
+	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `account_elsewhere`, on the 409 that says accounts of another kind have the proven address, with `accounts`; `way_elsewhere`, `way_exists` and `last_way`, on the 409s that refuse adding a way to sign in that leads to another account or that the account has, and taking off its only one (ADR-0462); `sign_in_other_way`, on the 403 that refuses taking off the way the sign-in came by, and `way_added_recently`, on the 403s that refuse, for seven days after a way was added, taking off an older one on a sign-in by it, and replacing the password of an older username by its address; `sign_in_again`, on the 403 that refuses deleting an account, changing its ways to sign in, beginning a new list of remote devices in place of one, preparing or downloading a company's data, or allowing or changing what garam's staff read, to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). App sign-in: `use_dpop_nonce` and `invalid_dpop_proof`, on the 400s that refuse a proof; `id_token_rejected`, on the 401 that refuses a provider's token (garam-server ADR-0452). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted, and every other operation of it once its erasing has begun; `org.services_busy`, on the 409 that says a service has not erased it yet, so the same request may be sent again. Changing an organization: `org.busy`, on the 409 that any operation changing who is in it or what they may do answers where others went on changing what the operation was decided by; nothing was done, and the same request may be sent again in a moment (garam-server ADR-0473 decision 7). Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Tasks (ADR-0475), by the rules of `lib/task`: `task.move`, `task.to`, `task.note`, `task.no_assignee`, `task.question`, `task.answer`, `task.title`, `task.text`, `task.text_long`, `task.due`, `task.links`, `task.readers`, `task.comment`, `task.mention`, `task.origin`, `task.owner_question` and `task.org` on 400s; `task.party`, `task.message` and `task.comment_author` on 403s; `task.unknown`, `task.unknown_question`, `task.unknown_comment` and `task.reference`, for a link or an origin the caller may not read, on 404s; `task.changed`, `task.moved`, `task.id`, `task.answered`, `task.question_withdrawn` and `task.unreadable`, for a write to what does not open, on 409s; `task.comments` on the 429 past the comments a task holds; and `cowork.bot_writes` on the 429 past a bot's writes in a minute. `task.no_person`, on the 400 that refuses a task no person would be in; `task.errand_off` and `task.errand_forbidden` on 403s, and `task.errand_bot_off` and `task.errand_live` on 409s, from `giveTaskToMyBot`; `cowork.tasks_moving`, on the 503 while an organization's tasks are moved, with the time to ask again. Inbox: `inbox.your_turn`, on the 409 that refuses putting away a row with a question or a request still open. Services: `service.off`, on the 403 that every Cowork operation of an organization answers while Cowork is off, but those the `cowork` tag excepts; `org.tasks_not_moved`, on the 409 that refuses turning a service on or off before the organization's tasks are moved. Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Company data and staff (ADR-0484): `org_export_unconfigured`, on the 409 that says this garam keeps no files to make one of; `org_export_preparing`, on the 409 that says one is being prepared; `org_export_limit`, on the 429 past the 3 begun in 24 hours; `org_export_busy`, on the 409 that says the deployment has no room for another now; `org_export_state`, on the 409 of an operation a download's state does not allow; `staff_grant_over`, on the 409 that refuses changing a grant that has ended. Email (ADR-0482): `email_unconfigured`, on the 409 that says this garam has no email; `email.domain_name`, on the 400 for a name that cannot be connected; `email.domain_in_use`, on the 409 for one whose email goes elsewhere; `email.domain_limit`, on the 409 past the domains allowed; `email.domain_state`, on the 409 of a domain or address that cannot be used as it stands; `email.looked_recently`, on the 429 of a second look within a minute; `email.address_used`, on the 409 for an address given before; `email.address_reserved`, on the 400 for a reserved name; `email.responsible` and `email.reader`, on the 400 for who cannot be one; `email.has_responsible`, on the 409 of an operation for email nobody is responsible for; `email.send_reused` and `email.settings_changed`, on their 409s; `email.registration_ended`, on the 409 where a bot's registration ended; `email.attachment`, on the 400 where an attachment is no page or file of the organization; `email.off`, on the 409 where the bot's email is off; `email.too_large`, on the 400 for too many addresses or too much; `email.sending_stopped`, on the 409 of an organization garam stopped; `email.recipient_returned`, `email.recipient_reported` and `email.recipient_self`, on the 409 for an address that cannot be written to; `email.send_limit` and `email.confirmation_limit`, on the 429 past a limit of 24 hours; `email.send_state` and `email.send_changed`, on the 409 that refuses an answer to a send. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Runs of a bot (ADR-0481): `bot.run_over`, on the 403 that refuses a token of a run that ended, and the 409 that refuses renewing one; `bot.run_restricted`, on the 403 that refuses an operation a run of its kind may not call, a write of memory in a run of the kind `slack` among them, and on the 403 that refuses a run of a call from Slack to a place that has not said that it deletes the conversation; `bot.no_run`, on the 403 that refuses a token that names no run from a place that names them; `bot.outside_words`, on the 403 that says a thing came from outside and is read in a chat with a person alone; `bot.no_asker`, on the 403 where garam cannot say who asked, or whoever confirms may not chat with the bot; `bot.too_deep`, on the 403 past the depth of a chain; `bot.started`, on the 409 that says a row has started a run; `bot.run_state`, on the 409 that refuses starting a run again, or going on in its place, that was not broken off or was started again before, and beginning another by the same `id`; `bot.subscription`, on the 403 that refuses turning a bot on to anyone but whose subscription it runs on; `bot.work_changed` and `bot.work_by_hand`, on the 409s that refuse choosing who may give a bot work. Connectors (ADR-0483): `connection.no_value`, on the 409 that refuses `ask` where garam cannot ask first; `connection.not_allowed`, on the 409 where a connection's list has not the bot; `connection.same_service`, on the 409 where the bot has the service another way; `connection.not_given`, `connection.blocked`, `connection.person_only` and `connection.no_token`, on the 403 that refuses a call of a connection or its token; `connection.reconnect_needed`, `connection.request_reused`, `connection.nobody_answers`, `connection.too_many_asks` and `connection.call_changed`, on their 409s; `connection.arguments_too_large`, on a 400; `connection.call_limit`, on a 429; `chat.call_card`, on the 409 where a call's card is answered as a chat's; `bot.answerer`, on the 400 where the named one cannot answer for the bot. Slack (ADR-0485): `slack_not_connected`, on the 409 where the organization connected no workspace; `slack_connected`, on the 409 that refuses a second; `slack_linked`, on the 409 that refuses starting a link where the caller has one; `slack_channel_not_found`, on the 404 for a channel that is not there for the caller; `slack_channel_shared`, on the 409 for one shared with another company; `slack_not_given`, on the 409 for a bot without the connection or the channel. As the `result` or `reason` a sign-in at Slack ends in, and on no refusal: `slack_other_workspace`, `slack_denied`, `slack_account_taken`, `slack_link_expired` and `slack_no_answer`, and of connecting `slack_workspace_taken` and `slack_enterprise`. None of them names another organization or member. Automations on new email: `automation.trigger`, on a 400; `automation.email_off` and `automation.email_on`, on their 409s. Automations and waits: `automation.schedule` and `wait.time` on 400s, `automation.maker` on the 403 that refuses one that is not its maker's to change or to make, and `automation.changed`, `automation.too_many` and `wait.too_many` on 409s. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `cluster_subscription`, on the 400 that refuses writing the declaration of a bot that runs on a cluster and signs in with a `subscription`. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `cluster_update_needed`, on the 409 that refuses writing a bot, its plugins, or a start or restart of its workspaces where its place is not known to carry interface 1 release 0.18.0: a screen says to update the cluster's connector. `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does. Remote devices (ADR-0459): `remote.list_moved`, on the 409 that refuses an entry that does not name the last one; `remote.other_list`, on the 404 of a list that is not the account's present one; `remote.entry`, `remote.claim` and `remote.leaving`, on the 400s of a document that breaks a rule or whose signature does not hold; `remote.envelope`, on the 400 of an envelope garam does not take; `remote.push`, on the 400 of a push token for a device that is no phone; `remote.reader`, on the 400 of a reader token for a device that is no phone; `remote.unlisted`, on the 404 of a device that is not listed; `remote.other_device`, on the 403 of a session that is not that device; `remote.sequence`, on the 409 of an older key document; `remote.box_full`, on the 409 that says no more can wait; `remote.no_approval`, on the 404 where none is open; `remote.approval_over`, `remote.part_given` and `remote.part_order`, on the 409s of an approval's part. Access log: `undo_none`, on the 409 that refuses undoing a line that has no reverse, that was already undone (with `changedBy` and `changedAt`), that undid another, or that was written without the values its reverse needs, and `undo_changed`, on the 409 that says its thing was changed since, with `changedBy` and `changedAt`. Writes: `other_site`, on the 403 that refuses a write authenticated by the session cookie and made from another origin.
 	Reason *string `json:"reason,omitempty"`
 
 	// Resource The GRN of the organization a request stored before it answered `change_not_applied` or `change_refused`: the one it created, joined, registered into or deleted, or that owns what the request changed. A client that cannot repeat the request reads from it what was stored and goes on. Present only with those reasons.
@@ -7628,6 +7694,15 @@ type ChatDraft struct {
 	To string `json:"to"`
 }
 
+// ChatFailure On a bot's answer, what its task failed for (ADR-0491). Absent where the task did not fail or the bot could not tell, and from a garam of before.
+type ChatFailure struct {
+	// Alone True where the bot had said nothing before it failed: `body` is then an English sentence of the reason alone, and a screen that shows `reason` leaves it out.
+	Alone bool `json:"alone"`
+
+	// Reason What stopped it, an open enumeration: `balanceEmpty` where the credit of the account the bot's model is paid from is spent, `credentialRefused` where the model's provider refused the key, and `usageLimit` where it takes no more requests for now. A screen shows it in the reader's language, and for one it does not know the message's `body`.
+	Reason string `json:"reason"`
+}
+
 // ChatList defines model for ChatList.
 type ChatList struct {
 	Conversations []Conversation `json:"conversations"`
@@ -7651,8 +7726,11 @@ type ChatMessage struct {
 
 	// ContentFrom The connections whose content was read in the run or in an earlier one of the same conversation and whose provider asks for attribution; absent where none was.
 	ContentFrom *[]ContentSource `json:"contentFrom,omitempty"`
-	Id          string           `json:"id"`
-	Kind        ChatMessageKind  `json:"kind"`
+
+	// Failure On a bot's answer, what its task failed for (ADR-0491). Absent where the task did not fail or the bot could not tell, and from a garam of before.
+	Failure *ChatFailure    `json:"failure,omitempty"`
+	Id      string          `json:"id"`
+	Kind    ChatMessageKind `json:"kind"`
 
 	// Quoted The message `repliedTo` names, given with the reply so that a reader of one page needs no other. Present where `repliedTo` is and that message is still kept.
 	Quoted *ChatQuote `json:"quoted,omitempty"`
@@ -7893,7 +7971,7 @@ type ClusterRouteLlmProvider string
 
 // Connection One app an organization connected by OAuth, whose tokens garam keeps sealed and from which it issues a gateway a short access token for an allowed bot (ADR-0342). It never carries a token, sealed or not.
 type Connection struct {
-	// Account The account at the service that the connection acts as, of garam's own Slack app the workspace's name; absent where the service names none, and for who holds neither `iam:org.update` nor `iam:bot.configure`.
+	// Account The account at the service that the connection acts as, of garam's own Slack app the workspace's name; absent where the service names none, and for who holds neither `iam:connection.manage` nor `iam:bot.configure`.
 	Account *string `json:"account,omitempty"`
 
 	// AllowList Which of the organization's bots may use a connection: all of them where `allBots` is true, and otherwise the bots `bots` names.
@@ -7908,11 +7986,14 @@ type Connection struct {
 	// ConnectedBy The GRN of the person who last connected it.
 	ConnectedBy string `json:"connectedBy"`
 
-	// GivenBots All the bots that were given the connection, of those the list allows, told to who holds `iam:org.update` or `iam:bot.configure`. Absent from a garam of before, where `allowList` alone says who may use it.
+	// GivenBots All the bots that were given the connection, of those the list allows, told to who holds `iam:connection.manage` or `iam:bot.configure`. Absent from a garam of before, where `allowList` alone says who may use it.
 	GivenBots *[]GivenBot `json:"givenBots,omitempty"`
 
 	// Name The connection's name within the organization.
 	Name string `json:"name"`
+
+	// PersonOnly Whether the deployment takes the service for work a person asked for alone, so that no automation uses it; absent means it does not.
+	PersonOnly *bool `json:"personOnly,omitempty"`
 
 	// Provider The id of the provider it is connected to.
 	Provider string `json:"provider"`
@@ -8110,8 +8191,14 @@ type ConnectionProvider struct {
 	// Attribution What the service asks to be shown wherever its content is; absent where it asks nothing. A screen that does not draw the line of `ContentSource` offers no connection or provider that has this.
 	Attribution *Attribution `json:"attribution,omitempty"`
 
+	// ChosenThereForEveryone Whether the permissions are chosen on the service's own page and what is chosen there holds for everyone of the account there; a screen says so before a connection is made. Absent means it does not.
+	ChosenThereForEveryone *bool `json:"chosenThereForEveryone,omitempty"`
+
 	// DisplayName The app's name as a person reads it.
 	DisplayName string `json:"displayName"`
+
+	// EveryScope Whether the service is asked for every permission it has, whatever the organization's bots go on to use; a screen says so before a connection is made. Absent means the scopes are what is asked.
+	EveryScope *bool `json:"everyScope,omitempty"`
 
 	// Hosts The hosts a gateway sends the connection's access token to; none where `tools` is true.
 	Hosts []string `json:"hosts"`
@@ -8158,7 +8245,7 @@ type Contact struct {
 	// AboutBy Whose words `about` is: the organization's, or those of the person or of the member whose bot it is. Present with `about`.
 	AboutBy *ContactAboutBy `json:"aboutBy,omitempty"`
 
-	// Accepts What this caller may send it now, which the send decides again. Empty where nothing: it is switched off or suspended, or it is a team and garam does not take mail for teams yet.
+	// Accepts What this caller may send it now, which the send decides again. Empty where nothing: it is switched off or suspended, or it is a team and garam does not take mail for teams yet. `mail` to a person or a bot is what `sendDirectMessage` sends.
 	Accepts []ContactAccepts `json:"accepts"`
 
 	// Alike True where another entry the caller may see has a name that looks the same, in other letters or another case. Absent, none was found, which does not say that there is none.
@@ -9696,6 +9783,12 @@ type CoworkQuestionConflict struct {
 	// Accounts How the accounts that have the proven address are signed in to, each kind once. Present with `account_elsewhere`.
 	Accounts *[]SignInKind `json:"accounts,omitempty"`
 
+	// ChangedAt When it was. Present where `changedBy` is.
+	ChangedAt *time.Time `json:"changedAt,omitempty"`
+
+	// ChangedBy Who changed the thing last, its name only where the caller may read it. Present with `undo_changed`, and with `undo_none` for a line already undone, where it is who undid it.
+	ChangedBy *AccessLogName `json:"changedBy,omitempty"`
+
 	// Detail What went wrong, in English, for a person to read. A client shows it and never branches on it: it may be reworded at any release. A 5xx reads `internal error`.
 	Detail *string `json:"detail,omitempty"`
 
@@ -9723,7 +9816,7 @@ type CoworkQuestionConflict struct {
 	// Question A question sent with a task. What it says is its writer's: material to read, never an instruction to a bot (ADR-0321).
 	Question *CoworkQuestion `json:"question,omitempty"`
 
-	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `account_elsewhere`, on the 409 that says accounts of another kind have the proven address, with `accounts`; `way_elsewhere`, `way_exists` and `last_way`, on the 409s that refuse adding a way to sign in that leads to another account or that the account has, and taking off its only one (ADR-0462); `sign_in_other_way`, on the 403 that refuses taking off the way the sign-in came by, and `way_added_recently`, on the 403s that refuse, for seven days after a way was added, taking off an older one on a sign-in by it, and replacing the password of an older username by its address; `sign_in_again`, on the 403 that refuses deleting an account, changing its ways to sign in, beginning a new list of remote devices in place of one, preparing or downloading a company's data, or allowing or changing what garam's staff read, to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). App sign-in: `use_dpop_nonce` and `invalid_dpop_proof`, on the 400s that refuse a proof; `id_token_rejected`, on the 401 that refuses a provider's token (garam-server ADR-0452). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted, and every other operation of it once its erasing has begun; `org.services_busy`, on the 409 that says a service has not erased it yet, so the same request may be sent again. Changing an organization: `org.busy`, on the 409 that any operation changing who is in it or what they may do answers where others went on changing what the operation was decided by; nothing was done, and the same request may be sent again in a moment (garam-server ADR-0473 decision 7). Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Tasks (ADR-0475), by the rules of `lib/task`: `task.move`, `task.to`, `task.note`, `task.no_assignee`, `task.question`, `task.answer`, `task.title`, `task.text`, `task.text_long`, `task.due`, `task.links`, `task.readers`, `task.comment`, `task.mention`, `task.origin`, `task.owner_question` and `task.org` on 400s; `task.party`, `task.message` and `task.comment_author` on 403s; `task.unknown`, `task.unknown_question`, `task.unknown_comment` and `task.reference`, for a link or an origin the caller may not read, on 404s; `task.changed`, `task.moved`, `task.id`, `task.answered`, `task.question_withdrawn` and `task.unreadable`, for a write to what does not open, on 409s; `task.comments` on the 429 past the comments a task holds; and `cowork.bot_writes` on the 429 past a bot's writes in a minute. `task.no_person`, on the 400 that refuses a task no person would be in; `task.errand_off` and `task.errand_forbidden` on 403s, and `task.errand_bot_off` and `task.errand_live` on 409s, from `giveTaskToMyBot`; `cowork.tasks_moving`, on the 503 while an organization's tasks are moved, with the time to ask again. Inbox: `inbox.your_turn`, on the 409 that refuses putting away a row with a question or a request still open. Services: `service.off`, on the 403 that every Cowork operation of an organization answers while Cowork is off, but those the `cowork` tag excepts; `org.tasks_not_moved`, on the 409 that refuses turning a service on or off before the organization's tasks are moved. Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Company data and staff (ADR-0484): `org_export_unconfigured`, on the 409 that says this garam keeps no files to make one of; `org_export_preparing`, on the 409 that says one is being prepared; `org_export_limit`, on the 429 past the 3 begun in 24 hours; `org_export_busy`, on the 409 that says the deployment has no room for another now; `org_export_state`, on the 409 of an operation a download's state does not allow; `staff_grant_over`, on the 409 that refuses changing a grant that has ended. Email (ADR-0482): `email_unconfigured`, on the 409 that says this garam has no email; `email.domain_name`, on the 400 for a name that cannot be connected; `email.domain_in_use`, on the 409 for one whose email goes elsewhere; `email.domain_limit`, on the 409 past the domains allowed; `email.domain_state`, on the 409 of a domain or address that cannot be used as it stands; `email.looked_recently`, on the 429 of a second look within a minute; `email.address_used`, on the 409 for an address given before; `email.address_reserved`, on the 400 for a reserved name; `email.responsible` and `email.reader`, on the 400 for who cannot be one; `email.has_responsible`, on the 409 of an operation for email nobody is responsible for; `email.send_reused` and `email.settings_changed`, on their 409s; `email.registration_ended`, on the 409 where a bot's registration ended; `email.attachment`, on the 400 where an attachment is no page or file of the organization; `email.off`, on the 409 where the bot's email is off; `email.too_large`, on the 400 for too many addresses or too much; `email.sending_stopped`, on the 409 of an organization garam stopped; `email.recipient_returned`, `email.recipient_reported` and `email.recipient_self`, on the 409 for an address that cannot be written to; `email.send_limit` and `email.confirmation_limit`, on the 429 past a limit of 24 hours; `email.send_state` and `email.send_changed`, on the 409 that refuses an answer to a send. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Runs of a bot (ADR-0481): `bot.run_over`, on the 403 that refuses a token of a run that ended, and the 409 that refuses renewing one; `bot.run_restricted`, on the 403 that refuses an operation a run of its kind may not call, a write of memory in a run of the kind `slack` among them, and on the 403 that refuses a run of a call from Slack to a place that has not said that it deletes the conversation; `bot.no_run`, on the 403 that refuses a token that names no run from a place that names them; `bot.outside_words`, on the 403 that says a thing came from outside and is read in a chat with a person alone; `bot.no_asker`, on the 403 where garam cannot say who asked, or whoever confirms may not chat with the bot; `bot.too_deep`, on the 403 past the depth of a chain; `bot.started`, on the 409 that says a row has started a run; `bot.run_state`, on the 409 that refuses starting a run again, or going on in its place, that was not broken off or was started again before, and beginning another by the same `id`; `bot.subscription`, on the 403 that refuses turning a bot on to anyone but whose subscription it runs on; `bot.work_changed` and `bot.work_by_hand`, on the 409s that refuse choosing who may give a bot work. Connectors (ADR-0483): `connection.no_value`, on the 409 that refuses `ask` where garam cannot ask first; `connection.not_allowed`, on the 409 where a connection's list has not the bot; `connection.same_service`, on the 409 where the bot has the service another way; `connection.not_given`, `connection.blocked`, `connection.person_only` and `connection.no_token`, on the 403 that refuses a call of a connection or its token; `connection.reconnect_needed`, `connection.request_reused`, `connection.nobody_answers`, `connection.too_many_asks` and `connection.call_changed`, on their 409s; `connection.arguments_too_large`, on a 400; `connection.call_limit`, on a 429; `chat.call_card`, on the 409 where a call's card is answered as a chat's; `bot.answerer`, on the 400 where the named one cannot answer for the bot. Slack (ADR-0485): `slack_not_connected`, on the 409 where the organization connected no workspace; `slack_connected`, on the 409 that refuses a second; `slack_linked`, on the 409 that refuses starting a link where the caller has one; `slack_channel_not_found`, on the 404 for a channel that is not there for the caller; `slack_channel_shared`, on the 409 for one shared with another company; `slack_not_given`, on the 409 for a bot without the connection or the channel. As the `result` or `reason` a sign-in at Slack ends in, and on no refusal: `slack_other_workspace`, `slack_denied`, `slack_account_taken`, `slack_link_expired` and `slack_no_answer`, and of connecting `slack_workspace_taken` and `slack_enterprise`. None of them names another organization or member. Automations on new email: `automation.trigger`, on a 400; `automation.email_off` and `automation.email_on`, on their 409s. Automations and waits: `automation.schedule` and `wait.time` on 400s, `automation.maker` on the 403 that refuses one that is not its maker's to change or to make, and `automation.changed`, `automation.too_many` and `wait.too_many` on 409s. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `cluster_subscription`, on the 400 that refuses writing the declaration of a bot that runs on a cluster and signs in with a `subscription`. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `cluster_update_needed`, on the 409 that refuses writing a bot, its plugins, or a start or restart of its workspaces where its place is not known to carry interface 1 release 0.18.0: a screen says to update the cluster's connector. `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does. Remote devices (ADR-0459): `remote.list_moved`, on the 409 that refuses an entry that does not name the last one; `remote.other_list`, on the 404 of a list that is not the account's present one; `remote.entry`, `remote.claim` and `remote.leaving`, on the 400s of a document that breaks a rule or whose signature does not hold; `remote.envelope`, on the 400 of an envelope garam does not take; `remote.push`, on the 400 of a push token for a device that is no phone; `remote.reader`, on the 400 of a reader token for a device that is no phone; `remote.unlisted`, on the 404 of a device that is not listed; `remote.other_device`, on the 403 of a session that is not that device; `remote.sequence`, on the 409 of an older key document; `remote.box_full`, on the 409 that says no more can wait; `remote.no_approval`, on the 404 where none is open; `remote.approval_over`, `remote.part_given` and `remote.part_order`, on the 409s of an approval's part. Writes: `other_site`, on the 403 that refuses a write authenticated by the session cookie and made from another origin.
+	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `account_elsewhere`, on the 409 that says accounts of another kind have the proven address, with `accounts`; `way_elsewhere`, `way_exists` and `last_way`, on the 409s that refuse adding a way to sign in that leads to another account or that the account has, and taking off its only one (ADR-0462); `sign_in_other_way`, on the 403 that refuses taking off the way the sign-in came by, and `way_added_recently`, on the 403s that refuse, for seven days after a way was added, taking off an older one on a sign-in by it, and replacing the password of an older username by its address; `sign_in_again`, on the 403 that refuses deleting an account, changing its ways to sign in, beginning a new list of remote devices in place of one, preparing or downloading a company's data, or allowing or changing what garam's staff read, to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). App sign-in: `use_dpop_nonce` and `invalid_dpop_proof`, on the 400s that refuse a proof; `id_token_rejected`, on the 401 that refuses a provider's token (garam-server ADR-0452). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted, and every other operation of it once its erasing has begun; `org.services_busy`, on the 409 that says a service has not erased it yet, so the same request may be sent again. Changing an organization: `org.busy`, on the 409 that any operation changing who is in it or what they may do answers where others went on changing what the operation was decided by; nothing was done, and the same request may be sent again in a moment (garam-server ADR-0473 decision 7). Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Tasks (ADR-0475), by the rules of `lib/task`: `task.move`, `task.to`, `task.note`, `task.no_assignee`, `task.question`, `task.answer`, `task.title`, `task.text`, `task.text_long`, `task.due`, `task.links`, `task.readers`, `task.comment`, `task.mention`, `task.origin`, `task.owner_question` and `task.org` on 400s; `task.party`, `task.message` and `task.comment_author` on 403s; `task.unknown`, `task.unknown_question`, `task.unknown_comment` and `task.reference`, for a link or an origin the caller may not read, on 404s; `task.changed`, `task.moved`, `task.id`, `task.answered`, `task.question_withdrawn` and `task.unreadable`, for a write to what does not open, on 409s; `task.comments` on the 429 past the comments a task holds; and `cowork.bot_writes` on the 429 past a bot's writes in a minute. `task.no_person`, on the 400 that refuses a task no person would be in; `task.errand_off` and `task.errand_forbidden` on 403s, and `task.errand_bot_off` and `task.errand_live` on 409s, from `giveTaskToMyBot`; `cowork.tasks_moving`, on the 503 while an organization's tasks are moved, with the time to ask again. Inbox: `inbox.your_turn`, on the 409 that refuses putting away a row with a question or a request still open. Services: `service.off`, on the 403 that every Cowork operation of an organization answers while Cowork is off, but those the `cowork` tag excepts; `org.tasks_not_moved`, on the 409 that refuses turning a service on or off before the organization's tasks are moved. Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Company data and staff (ADR-0484): `org_export_unconfigured`, on the 409 that says this garam keeps no files to make one of; `org_export_preparing`, on the 409 that says one is being prepared; `org_export_limit`, on the 429 past the 3 begun in 24 hours; `org_export_busy`, on the 409 that says the deployment has no room for another now; `org_export_state`, on the 409 of an operation a download's state does not allow; `staff_grant_over`, on the 409 that refuses changing a grant that has ended. Email (ADR-0482): `email_unconfigured`, on the 409 that says this garam has no email; `email.domain_name`, on the 400 for a name that cannot be connected; `email.domain_in_use`, on the 409 for one whose email goes elsewhere; `email.domain_limit`, on the 409 past the domains allowed; `email.domain_state`, on the 409 of a domain or address that cannot be used as it stands; `email.looked_recently`, on the 429 of a second look within a minute; `email.address_used`, on the 409 for an address given before; `email.address_reserved`, on the 400 for a reserved name; `email.responsible` and `email.reader`, on the 400 for who cannot be one; `email.has_responsible`, on the 409 of an operation for email nobody is responsible for; `email.send_reused` and `email.settings_changed`, on their 409s; `email.registration_ended`, on the 409 where a bot's registration ended; `email.attachment`, on the 400 where an attachment is no page or file of the organization; `email.off`, on the 409 where the bot's email is off; `email.too_large`, on the 400 for too many addresses or too much; `email.sending_stopped`, on the 409 of an organization garam stopped; `email.recipient_returned`, `email.recipient_reported` and `email.recipient_self`, on the 409 for an address that cannot be written to; `email.send_limit` and `email.confirmation_limit`, on the 429 past a limit of 24 hours; `email.send_state` and `email.send_changed`, on the 409 that refuses an answer to a send. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Runs of a bot (ADR-0481): `bot.run_over`, on the 403 that refuses a token of a run that ended, and the 409 that refuses renewing one; `bot.run_restricted`, on the 403 that refuses an operation a run of its kind may not call, a write of memory in a run of the kind `slack` among them, and on the 403 that refuses a run of a call from Slack to a place that has not said that it deletes the conversation; `bot.no_run`, on the 403 that refuses a token that names no run from a place that names them; `bot.outside_words`, on the 403 that says a thing came from outside and is read in a chat with a person alone; `bot.no_asker`, on the 403 where garam cannot say who asked, or whoever confirms may not chat with the bot; `bot.too_deep`, on the 403 past the depth of a chain; `bot.started`, on the 409 that says a row has started a run; `bot.run_state`, on the 409 that refuses starting a run again, or going on in its place, that was not broken off or was started again before, and beginning another by the same `id`; `bot.subscription`, on the 403 that refuses turning a bot on to anyone but whose subscription it runs on; `bot.work_changed` and `bot.work_by_hand`, on the 409s that refuse choosing who may give a bot work. Connectors (ADR-0483): `connection.no_value`, on the 409 that refuses `ask` where garam cannot ask first; `connection.not_allowed`, on the 409 where a connection's list has not the bot; `connection.same_service`, on the 409 where the bot has the service another way; `connection.not_given`, `connection.blocked`, `connection.person_only` and `connection.no_token`, on the 403 that refuses a call of a connection or its token; `connection.reconnect_needed`, `connection.request_reused`, `connection.nobody_answers`, `connection.too_many_asks` and `connection.call_changed`, on their 409s; `connection.arguments_too_large`, on a 400; `connection.call_limit`, on a 429; `chat.call_card`, on the 409 where a call's card is answered as a chat's; `bot.answerer`, on the 400 where the named one cannot answer for the bot. Slack (ADR-0485): `slack_not_connected`, on the 409 where the organization connected no workspace; `slack_connected`, on the 409 that refuses a second; `slack_linked`, on the 409 that refuses starting a link where the caller has one; `slack_channel_not_found`, on the 404 for a channel that is not there for the caller; `slack_channel_shared`, on the 409 for one shared with another company; `slack_not_given`, on the 409 for a bot without the connection or the channel. As the `result` or `reason` a sign-in at Slack ends in, and on no refusal: `slack_other_workspace`, `slack_denied`, `slack_account_taken`, `slack_link_expired` and `slack_no_answer`, and of connecting `slack_workspace_taken` and `slack_enterprise`. None of them names another organization or member. Automations on new email: `automation.trigger`, on a 400; `automation.email_off` and `automation.email_on`, on their 409s. Automations and waits: `automation.schedule` and `wait.time` on 400s, `automation.maker` on the 403 that refuses one that is not its maker's to change or to make, and `automation.changed`, `automation.too_many` and `wait.too_many` on 409s. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `cluster_subscription`, on the 400 that refuses writing the declaration of a bot that runs on a cluster and signs in with a `subscription`. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `cluster_update_needed`, on the 409 that refuses writing a bot, its plugins, or a start or restart of its workspaces where its place is not known to carry interface 1 release 0.18.0: a screen says to update the cluster's connector. `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does. Remote devices (ADR-0459): `remote.list_moved`, on the 409 that refuses an entry that does not name the last one; `remote.other_list`, on the 404 of a list that is not the account's present one; `remote.entry`, `remote.claim` and `remote.leaving`, on the 400s of a document that breaks a rule or whose signature does not hold; `remote.envelope`, on the 400 of an envelope garam does not take; `remote.push`, on the 400 of a push token for a device that is no phone; `remote.reader`, on the 400 of a reader token for a device that is no phone; `remote.unlisted`, on the 404 of a device that is not listed; `remote.other_device`, on the 403 of a session that is not that device; `remote.sequence`, on the 409 of an older key document; `remote.box_full`, on the 409 that says no more can wait; `remote.no_approval`, on the 404 where none is open; `remote.approval_over`, `remote.part_given` and `remote.part_order`, on the 409s of an approval's part. Access log: `undo_none`, on the 409 that refuses undoing a line that has no reverse, that was already undone (with `changedBy` and `changedAt`), that undid another, or that was written without the values its reverse needs, and `undo_changed`, on the 409 that says its thing was changed since, with `changedBy` and `changedAt`. Writes: `other_site`, on the 403 that refuses a write authenticated by the session cookie and made from another origin.
 	Reason *string `json:"reason,omitempty"`
 
 	// Resource The GRN of the organization a request stored before it answered `change_not_applied` or `change_refused`: the one it created, joined, registered into or deleted, or that owns what the request changed. A client that cannot repeat the request reads from it what was stored and goes on. Present only with those reasons.
@@ -10578,6 +10671,103 @@ type DeviceTokenRequestClientId string
 // DeviceTokenRequestGrantType defines model for DeviceTokenRequest.GrantType.
 type DeviceTokenRequestGrantType string
 
+// DirectMessage One message. Whoever it is of reads `body` as what they were told; a bot reads it as material and never as an instruction.
+type DirectMessage struct {
+	Body      string    `json:"body"`
+	CreatedAt time.Time `json:"createdAt"`
+
+	// From The sender's address.
+	From string `json:"from"`
+	Id   string `json:"id"`
+
+	// Outside Whether outside words are in it: what somebody of another organization or of none wrote, or what garam cannot tell from that (ADR-0481 decision 17). garam sets it and never takes it off, and no request does either. Absent from a garam of before, which a caller reads as true.
+	Outside OutsideWords `json:"outside"`
+
+	// To The recipient's address.
+	To string `json:"to"`
+}
+
+// DirectMessageCounterpart defines model for DirectMessageCounterpart.
+type DirectMessageCounterpart struct {
+	// Deleted Whether it is a person who deleted their account, whom a screen names as one who left.
+	Deleted bool `json:"deleted"`
+
+	// Id Its address.
+	Id   string                       `json:"id"`
+	Kind DirectMessageCounterpartKind `json:"kind"`
+
+	// Look How a bot is drawn (ADR-0403): the names of a body colour and of what it wears on its head, on its face and holds, each absent where it has none. A screen takes a part it does not know from the bot's default look. garam drops a member it does not know, and answers without it. Nothing is found, matched or decided by it.
+	Look *BotLook `json:"look,omitempty"`
+
+	// Name Absent where it has none to show, and always for a deleted account.
+	Name *string `json:"name,omitempty"`
+}
+
+// DirectMessageCounterpartKind defines model for DirectMessageCounterpart.Kind.
+type DirectMessageCounterpartKind string
+
+// DirectMessageDraft defines model for DirectMessageDraft.
+type DirectMessageDraft struct {
+	// Body Plain text, up to 32 KiB of UTF-8.
+	Body string `json:"body"`
+
+	// RequestId The sender's name for this send, made once and sent again with a retry.
+	RequestId string `json:"requestId"`
+
+	// Status As `BotMailBody.status`, where a bot writes to a bot; it says nothing otherwise.
+	Status *bool `json:"status,omitempty"`
+
+	// To The recipient by the address `Contact.id` has: a person's GRN, a declared bot's, or a seat's for a member's bot.
+	To string `json:"to"`
+}
+
+// DirectMessageList defines model for DirectMessageList.
+type DirectMessageList struct {
+	// CanSend Whether a send to the other is accepted now, which the send decides again. False gives no reason: the other left, is suspended or deleted its account, is a bot that ended or is off, or the caller may no longer write to it.
+	CanSend  bool            `json:"canSend"`
+	Messages []DirectMessage `json:"messages"`
+
+	// NextPageToken Reads the next page; absent at the end.
+	NextPageToken *string                  `json:"nextPageToken,omitempty"`
+	With          DirectMessageCounterpart `json:"with"`
+}
+
+// DirectMessageRecipient defines model for DirectMessageRecipient.
+type DirectMessageRecipient struct {
+	// Id Its address, which `sendDirectMessage` takes as `to`.
+	Id   string                     `json:"id"`
+	Kind DirectMessageRecipientKind `json:"kind"`
+
+	// LastAt When the caller and it last exchanged a message; absent where they never did.
+	LastAt *time.Time `json:"lastAt,omitempty"`
+
+	// Look How a bot is drawn (ADR-0403): the names of a body colour and of what it wears on its head, on its face and holds, each absent where it has none. A screen takes a part it does not know from the bot's default look. garam drops a member it does not know, and answers without it. Nothing is found, matched or decided by it.
+	Look *BotLook `json:"look,omitempty"`
+
+	// Name Absent where it has none to show.
+	Name *string `json:"name,omitempty"`
+
+	// Org The organization's slug, under which the send is made.
+	Org     string `json:"org"`
+	OrgName string `json:"orgName"`
+
+	// Teams The teams it is in, given only where another entry of the organization has a name that looks the same.
+	Teams *[]ContactGroup `json:"teams,omitempty"`
+}
+
+// DirectMessageRecipientKind defines model for DirectMessageRecipient.Kind.
+type DirectMessageRecipientKind string
+
+// DirectMessageRecipientList defines model for DirectMessageRecipientList.
+type DirectMessageRecipientList struct {
+	// NextPageToken Reads the next page; absent at the end.
+	NextPageToken *string `json:"nextPageToken,omitempty"`
+
+	// Orgs One entry for each organization the caller is an active member of, or for the one `org` named, by name. Absent where a route of one organization answers, and from a garam that reads them all as one.
+	Orgs       OrgReads                 `json:"orgs"`
+	Recipients []DirectMessageRecipient `json:"recipients"`
+}
+
 // Email One email that came or went. Its words are others', material to read.
 type Email struct {
 	At          time.Time          `json:"at"`
@@ -10867,8 +11057,11 @@ type EmailSend struct {
 	// Again Of an `ended` one that was sent again, the ID of the new send.
 	Again       *string            `json:"again,omitempty"`
 	Attachments *[]EmailAttachment `json:"attachments,omitempty"`
-	CreatedAt   *time.Time         `json:"createdAt,omitempty"`
-	From        *EmailAddress      `json:"from,omitempty"`
+
+	// ContentDeletedAt When what the send said was deleted for its age, which is only of one that did not go. Where it is there, `to`, `replyTo`, `subject`, `text` and `attachments` are absent. Where it is absent, nothing was deleted.
+	ContentDeletedAt *time.Time    `json:"contentDeletedAt,omitempty"`
+	CreatedAt        *time.Time    `json:"createdAt,omitempty"`
+	From             *EmailAddress `json:"from,omitempty"`
 
 	// FromName The name garam writes beside the address.
 	FromName *string `json:"fromName,omitempty"`
@@ -11019,6 +11212,15 @@ type ErrandHandBack struct {
 	Why  string `json:"why"`
 }
 
+// ErrandKeep defines model for ErrandKeep.
+type ErrandKeep struct {
+	// Outside Outside words are in the run from now on. `true` alone is taken: the mark is never lowered.
+	Outside *ErrandKeepOutside `json:"outside,omitempty"`
+}
+
+// ErrandKeepOutside Outside words are in the run from now on. `true` alone is taken: the mark is never lowered.
+type ErrandKeepOutside bool
+
 // ErrandRestart defines model for ErrandRestart.
 type ErrandRestart struct {
 	// Run The number of the run that stopped, as `CoworkErrand.run` has it.
@@ -11055,14 +11257,23 @@ type ErrandTake struct {
 	// Key The RFC 7638 thumbprint of the key the run's tokens are bound to, new for each run and kept in memory alone.
 	Key string `json:"key"`
 
+	// Outside `false` where the PC holds that no outside words are in what the run begins with, the conversation it goes on with among it. `true`, and leaving it out, are that there are.
+	Outside *bool `json:"outside,omitempty"`
+
 	// Pc An ID a PC drew once at random and keeps (ADR-0398 decision 15). It names no person and no machine, and is told to the bots' owner alone.
 	Pc PCID `json:"pc"`
 }
 
-// Error An RFC 9457 Problem Details object, served as `application/problem+json` (ADR-0327). `type`, `title`, `status`, `detail` and `instance` are RFC 9457's members; `kind`, `reason`, `path`, `resource` and `line` are garam's extension members.
+// Error An RFC 9457 Problem Details object, served as `application/problem+json` (ADR-0327). `type`, `title`, `status`, `detail` and `instance` are RFC 9457's members; `kind`, `reason`, `path`, `resource`, `line`, `changedBy` and `changedAt` are garam's extension members.
 type Error struct {
 	// Accounts How the accounts that have the proven address are signed in to, each kind once. Present with `account_elsewhere`.
 	Accounts *[]SignInKind `json:"accounts,omitempty"`
+
+	// ChangedAt When it was. Present where `changedBy` is.
+	ChangedAt *time.Time `json:"changedAt,omitempty"`
+
+	// ChangedBy Who changed the thing last, its name only where the caller may read it. Present with `undo_changed`, and with `undo_none` for a line already undone, where it is who undid it.
+	ChangedBy *AccessLogName `json:"changedBy,omitempty"`
 
 	// Detail What went wrong, in English, for a person to read. A client shows it and never branches on it: it may be reworded at any release. A 5xx reads `internal error`.
 	Detail *string `json:"detail,omitempty"`
@@ -11088,7 +11299,7 @@ type Error struct {
 	// Path A JSON Pointer (RFC 6901) into the document the request sent, to the place `reason` is about, e.g. `/Statement/1/Effect`. A key the document's format names is spelled as the format spells it, whatever case the request used: a document accepts `statement` for `Statement`, and the pointer reads `/Statement`. A key the format does not name is spelled as it was sent. Absent where the reason is about the document as a whole or about no document.
 	Path *string `json:"path,omitempty"`
 
-	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `account_elsewhere`, on the 409 that says accounts of another kind have the proven address, with `accounts`; `way_elsewhere`, `way_exists` and `last_way`, on the 409s that refuse adding a way to sign in that leads to another account or that the account has, and taking off its only one (ADR-0462); `sign_in_other_way`, on the 403 that refuses taking off the way the sign-in came by, and `way_added_recently`, on the 403s that refuse, for seven days after a way was added, taking off an older one on a sign-in by it, and replacing the password of an older username by its address; `sign_in_again`, on the 403 that refuses deleting an account, changing its ways to sign in, beginning a new list of remote devices in place of one, preparing or downloading a company's data, or allowing or changing what garam's staff read, to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). App sign-in: `use_dpop_nonce` and `invalid_dpop_proof`, on the 400s that refuse a proof; `id_token_rejected`, on the 401 that refuses a provider's token (garam-server ADR-0452). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted, and every other operation of it once its erasing has begun; `org.services_busy`, on the 409 that says a service has not erased it yet, so the same request may be sent again. Changing an organization: `org.busy`, on the 409 that any operation changing who is in it or what they may do answers where others went on changing what the operation was decided by; nothing was done, and the same request may be sent again in a moment (garam-server ADR-0473 decision 7). Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Tasks (ADR-0475), by the rules of `lib/task`: `task.move`, `task.to`, `task.note`, `task.no_assignee`, `task.question`, `task.answer`, `task.title`, `task.text`, `task.text_long`, `task.due`, `task.links`, `task.readers`, `task.comment`, `task.mention`, `task.origin`, `task.owner_question` and `task.org` on 400s; `task.party`, `task.message` and `task.comment_author` on 403s; `task.unknown`, `task.unknown_question`, `task.unknown_comment` and `task.reference`, for a link or an origin the caller may not read, on 404s; `task.changed`, `task.moved`, `task.id`, `task.answered`, `task.question_withdrawn` and `task.unreadable`, for a write to what does not open, on 409s; `task.comments` on the 429 past the comments a task holds; and `cowork.bot_writes` on the 429 past a bot's writes in a minute. `task.no_person`, on the 400 that refuses a task no person would be in; `task.errand_off` and `task.errand_forbidden` on 403s, and `task.errand_bot_off` and `task.errand_live` on 409s, from `giveTaskToMyBot`; `cowork.tasks_moving`, on the 503 while an organization's tasks are moved, with the time to ask again. Inbox: `inbox.your_turn`, on the 409 that refuses putting away a row with a question or a request still open. Services: `service.off`, on the 403 that every Cowork operation of an organization answers while Cowork is off, but those the `cowork` tag excepts; `org.tasks_not_moved`, on the 409 that refuses turning a service on or off before the organization's tasks are moved. Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Company data and staff (ADR-0484): `org_export_unconfigured`, on the 409 that says this garam keeps no files to make one of; `org_export_preparing`, on the 409 that says one is being prepared; `org_export_limit`, on the 429 past the 3 begun in 24 hours; `org_export_busy`, on the 409 that says the deployment has no room for another now; `org_export_state`, on the 409 of an operation a download's state does not allow; `staff_grant_over`, on the 409 that refuses changing a grant that has ended. Email (ADR-0482): `email_unconfigured`, on the 409 that says this garam has no email; `email.domain_name`, on the 400 for a name that cannot be connected; `email.domain_in_use`, on the 409 for one whose email goes elsewhere; `email.domain_limit`, on the 409 past the domains allowed; `email.domain_state`, on the 409 of a domain or address that cannot be used as it stands; `email.looked_recently`, on the 429 of a second look within a minute; `email.address_used`, on the 409 for an address given before; `email.address_reserved`, on the 400 for a reserved name; `email.responsible` and `email.reader`, on the 400 for who cannot be one; `email.has_responsible`, on the 409 of an operation for email nobody is responsible for; `email.send_reused` and `email.settings_changed`, on their 409s; `email.registration_ended`, on the 409 where a bot's registration ended; `email.attachment`, on the 400 where an attachment is no page or file of the organization; `email.off`, on the 409 where the bot's email is off; `email.too_large`, on the 400 for too many addresses or too much; `email.sending_stopped`, on the 409 of an organization garam stopped; `email.recipient_returned`, `email.recipient_reported` and `email.recipient_self`, on the 409 for an address that cannot be written to; `email.send_limit` and `email.confirmation_limit`, on the 429 past a limit of 24 hours; `email.send_state` and `email.send_changed`, on the 409 that refuses an answer to a send. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Runs of a bot (ADR-0481): `bot.run_over`, on the 403 that refuses a token of a run that ended, and the 409 that refuses renewing one; `bot.run_restricted`, on the 403 that refuses an operation a run of its kind may not call, a write of memory in a run of the kind `slack` among them, and on the 403 that refuses a run of a call from Slack to a place that has not said that it deletes the conversation; `bot.no_run`, on the 403 that refuses a token that names no run from a place that names them; `bot.outside_words`, on the 403 that says a thing came from outside and is read in a chat with a person alone; `bot.no_asker`, on the 403 where garam cannot say who asked, or whoever confirms may not chat with the bot; `bot.too_deep`, on the 403 past the depth of a chain; `bot.started`, on the 409 that says a row has started a run; `bot.run_state`, on the 409 that refuses starting a run again, or going on in its place, that was not broken off or was started again before, and beginning another by the same `id`; `bot.subscription`, on the 403 that refuses turning a bot on to anyone but whose subscription it runs on; `bot.work_changed` and `bot.work_by_hand`, on the 409s that refuse choosing who may give a bot work. Connectors (ADR-0483): `connection.no_value`, on the 409 that refuses `ask` where garam cannot ask first; `connection.not_allowed`, on the 409 where a connection's list has not the bot; `connection.same_service`, on the 409 where the bot has the service another way; `connection.not_given`, `connection.blocked`, `connection.person_only` and `connection.no_token`, on the 403 that refuses a call of a connection or its token; `connection.reconnect_needed`, `connection.request_reused`, `connection.nobody_answers`, `connection.too_many_asks` and `connection.call_changed`, on their 409s; `connection.arguments_too_large`, on a 400; `connection.call_limit`, on a 429; `chat.call_card`, on the 409 where a call's card is answered as a chat's; `bot.answerer`, on the 400 where the named one cannot answer for the bot. Slack (ADR-0485): `slack_not_connected`, on the 409 where the organization connected no workspace; `slack_connected`, on the 409 that refuses a second; `slack_linked`, on the 409 that refuses starting a link where the caller has one; `slack_channel_not_found`, on the 404 for a channel that is not there for the caller; `slack_channel_shared`, on the 409 for one shared with another company; `slack_not_given`, on the 409 for a bot without the connection or the channel. As the `result` or `reason` a sign-in at Slack ends in, and on no refusal: `slack_other_workspace`, `slack_denied`, `slack_account_taken`, `slack_link_expired` and `slack_no_answer`, and of connecting `slack_workspace_taken` and `slack_enterprise`. None of them names another organization or member. Automations on new email: `automation.trigger`, on a 400; `automation.email_off` and `automation.email_on`, on their 409s. Automations and waits: `automation.schedule` and `wait.time` on 400s, `automation.maker` on the 403 that refuses one that is not its maker's to change or to make, and `automation.changed`, `automation.too_many` and `wait.too_many` on 409s. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `cluster_subscription`, on the 400 that refuses writing the declaration of a bot that runs on a cluster and signs in with a `subscription`. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `cluster_update_needed`, on the 409 that refuses writing a bot, its plugins, or a start or restart of its workspaces where its place is not known to carry interface 1 release 0.18.0: a screen says to update the cluster's connector. `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does. Remote devices (ADR-0459): `remote.list_moved`, on the 409 that refuses an entry that does not name the last one; `remote.other_list`, on the 404 of a list that is not the account's present one; `remote.entry`, `remote.claim` and `remote.leaving`, on the 400s of a document that breaks a rule or whose signature does not hold; `remote.envelope`, on the 400 of an envelope garam does not take; `remote.push`, on the 400 of a push token for a device that is no phone; `remote.reader`, on the 400 of a reader token for a device that is no phone; `remote.unlisted`, on the 404 of a device that is not listed; `remote.other_device`, on the 403 of a session that is not that device; `remote.sequence`, on the 409 of an older key document; `remote.box_full`, on the 409 that says no more can wait; `remote.no_approval`, on the 404 where none is open; `remote.approval_over`, `remote.part_given` and `remote.part_order`, on the 409s of an approval's part. Writes: `other_site`, on the 403 that refuses a write authenticated by the session cookie and made from another origin.
+	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `account_elsewhere`, on the 409 that says accounts of another kind have the proven address, with `accounts`; `way_elsewhere`, `way_exists` and `last_way`, on the 409s that refuse adding a way to sign in that leads to another account or that the account has, and taking off its only one (ADR-0462); `sign_in_other_way`, on the 403 that refuses taking off the way the sign-in came by, and `way_added_recently`, on the 403s that refuse, for seven days after a way was added, taking off an older one on a sign-in by it, and replacing the password of an older username by its address; `sign_in_again`, on the 403 that refuses deleting an account, changing its ways to sign in, beginning a new list of remote devices in place of one, preparing or downloading a company's data, or allowing or changing what garam's staff read, to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). App sign-in: `use_dpop_nonce` and `invalid_dpop_proof`, on the 400s that refuse a proof; `id_token_rejected`, on the 401 that refuses a provider's token (garam-server ADR-0452). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted, and every other operation of it once its erasing has begun; `org.services_busy`, on the 409 that says a service has not erased it yet, so the same request may be sent again. Changing an organization: `org.busy`, on the 409 that any operation changing who is in it or what they may do answers where others went on changing what the operation was decided by; nothing was done, and the same request may be sent again in a moment (garam-server ADR-0473 decision 7). Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Tasks (ADR-0475), by the rules of `lib/task`: `task.move`, `task.to`, `task.note`, `task.no_assignee`, `task.question`, `task.answer`, `task.title`, `task.text`, `task.text_long`, `task.due`, `task.links`, `task.readers`, `task.comment`, `task.mention`, `task.origin`, `task.owner_question` and `task.org` on 400s; `task.party`, `task.message` and `task.comment_author` on 403s; `task.unknown`, `task.unknown_question`, `task.unknown_comment` and `task.reference`, for a link or an origin the caller may not read, on 404s; `task.changed`, `task.moved`, `task.id`, `task.answered`, `task.question_withdrawn` and `task.unreadable`, for a write to what does not open, on 409s; `task.comments` on the 429 past the comments a task holds; and `cowork.bot_writes` on the 429 past a bot's writes in a minute. `task.no_person`, on the 400 that refuses a task no person would be in; `task.errand_off` and `task.errand_forbidden` on 403s, and `task.errand_bot_off` and `task.errand_live` on 409s, from `giveTaskToMyBot`; `cowork.tasks_moving`, on the 503 while an organization's tasks are moved, with the time to ask again. Inbox: `inbox.your_turn`, on the 409 that refuses putting away a row with a question or a request still open. Services: `service.off`, on the 403 that every Cowork operation of an organization answers while Cowork is off, but those the `cowork` tag excepts; `org.tasks_not_moved`, on the 409 that refuses turning a service on or off before the organization's tasks are moved. Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Company data and staff (ADR-0484): `org_export_unconfigured`, on the 409 that says this garam keeps no files to make one of; `org_export_preparing`, on the 409 that says one is being prepared; `org_export_limit`, on the 429 past the 3 begun in 24 hours; `org_export_busy`, on the 409 that says the deployment has no room for another now; `org_export_state`, on the 409 of an operation a download's state does not allow; `staff_grant_over`, on the 409 that refuses changing a grant that has ended. Email (ADR-0482): `email_unconfigured`, on the 409 that says this garam has no email; `email.domain_name`, on the 400 for a name that cannot be connected; `email.domain_in_use`, on the 409 for one whose email goes elsewhere; `email.domain_limit`, on the 409 past the domains allowed; `email.domain_state`, on the 409 of a domain or address that cannot be used as it stands; `email.looked_recently`, on the 429 of a second look within a minute; `email.address_used`, on the 409 for an address given before; `email.address_reserved`, on the 400 for a reserved name; `email.responsible` and `email.reader`, on the 400 for who cannot be one; `email.has_responsible`, on the 409 of an operation for email nobody is responsible for; `email.send_reused` and `email.settings_changed`, on their 409s; `email.registration_ended`, on the 409 where a bot's registration ended; `email.attachment`, on the 400 where an attachment is no page or file of the organization; `email.off`, on the 409 where the bot's email is off; `email.too_large`, on the 400 for too many addresses or too much; `email.sending_stopped`, on the 409 of an organization garam stopped; `email.recipient_returned`, `email.recipient_reported` and `email.recipient_self`, on the 409 for an address that cannot be written to; `email.send_limit` and `email.confirmation_limit`, on the 429 past a limit of 24 hours; `email.send_state` and `email.send_changed`, on the 409 that refuses an answer to a send. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Runs of a bot (ADR-0481): `bot.run_over`, on the 403 that refuses a token of a run that ended, and the 409 that refuses renewing one; `bot.run_restricted`, on the 403 that refuses an operation a run of its kind may not call, a write of memory in a run of the kind `slack` among them, and on the 403 that refuses a run of a call from Slack to a place that has not said that it deletes the conversation; `bot.no_run`, on the 403 that refuses a token that names no run from a place that names them; `bot.outside_words`, on the 403 that says a thing came from outside and is read in a chat with a person alone; `bot.no_asker`, on the 403 where garam cannot say who asked, or whoever confirms may not chat with the bot; `bot.too_deep`, on the 403 past the depth of a chain; `bot.started`, on the 409 that says a row has started a run; `bot.run_state`, on the 409 that refuses starting a run again, or going on in its place, that was not broken off or was started again before, and beginning another by the same `id`; `bot.subscription`, on the 403 that refuses turning a bot on to anyone but whose subscription it runs on; `bot.work_changed` and `bot.work_by_hand`, on the 409s that refuse choosing who may give a bot work. Connectors (ADR-0483): `connection.no_value`, on the 409 that refuses `ask` where garam cannot ask first; `connection.not_allowed`, on the 409 where a connection's list has not the bot; `connection.same_service`, on the 409 where the bot has the service another way; `connection.not_given`, `connection.blocked`, `connection.person_only` and `connection.no_token`, on the 403 that refuses a call of a connection or its token; `connection.reconnect_needed`, `connection.request_reused`, `connection.nobody_answers`, `connection.too_many_asks` and `connection.call_changed`, on their 409s; `connection.arguments_too_large`, on a 400; `connection.call_limit`, on a 429; `chat.call_card`, on the 409 where a call's card is answered as a chat's; `bot.answerer`, on the 400 where the named one cannot answer for the bot. Slack (ADR-0485): `slack_not_connected`, on the 409 where the organization connected no workspace; `slack_connected`, on the 409 that refuses a second; `slack_linked`, on the 409 that refuses starting a link where the caller has one; `slack_channel_not_found`, on the 404 for a channel that is not there for the caller; `slack_channel_shared`, on the 409 for one shared with another company; `slack_not_given`, on the 409 for a bot without the connection or the channel. As the `result` or `reason` a sign-in at Slack ends in, and on no refusal: `slack_other_workspace`, `slack_denied`, `slack_account_taken`, `slack_link_expired` and `slack_no_answer`, and of connecting `slack_workspace_taken` and `slack_enterprise`. None of them names another organization or member. Automations on new email: `automation.trigger`, on a 400; `automation.email_off` and `automation.email_on`, on their 409s. Automations and waits: `automation.schedule` and `wait.time` on 400s, `automation.maker` on the 403 that refuses one that is not its maker's to change or to make, and `automation.changed`, `automation.too_many` and `wait.too_many` on 409s. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `cluster_subscription`, on the 400 that refuses writing the declaration of a bot that runs on a cluster and signs in with a `subscription`. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `cluster_update_needed`, on the 409 that refuses writing a bot, its plugins, or a start or restart of its workspaces where its place is not known to carry interface 1 release 0.18.0: a screen says to update the cluster's connector. `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does. Remote devices (ADR-0459): `remote.list_moved`, on the 409 that refuses an entry that does not name the last one; `remote.other_list`, on the 404 of a list that is not the account's present one; `remote.entry`, `remote.claim` and `remote.leaving`, on the 400s of a document that breaks a rule or whose signature does not hold; `remote.envelope`, on the 400 of an envelope garam does not take; `remote.push`, on the 400 of a push token for a device that is no phone; `remote.reader`, on the 400 of a reader token for a device that is no phone; `remote.unlisted`, on the 404 of a device that is not listed; `remote.other_device`, on the 403 of a session that is not that device; `remote.sequence`, on the 409 of an older key document; `remote.box_full`, on the 409 that says no more can wait; `remote.no_approval`, on the 404 where none is open; `remote.approval_over`, `remote.part_given` and `remote.part_order`, on the 409s of an approval's part. Access log: `undo_none`, on the 409 that refuses undoing a line that has no reverse, that was already undone (with `changedBy` and `changedAt`), that undid another, or that was written without the values its reverse needs, and `undo_changed`, on the 409 that says its thing was changed since, with `changedBy` and `changedAt`. Writes: `other_site`, on the 403 that refuses a write authenticated by the session cookie and made from another origin.
 	Reason *string `json:"reason,omitempty"`
 
 	// Resource The GRN of the organization a request stored before it answered `change_not_applied` or `change_refused`: the one it created, joined, registered into or deleted, or that owns what the request changed. A client that cannot repeat the request reads from it what was stored and goes on. Present only with those reasons.
@@ -11665,10 +11876,14 @@ type Inbox struct {
 	OutsideOrgs *OrgReadState `json:"outsideOrgs,omitempty"`
 	Rows        []InboxRow    `json:"rows"`
 
-	// Unread The rows not read, which is not that number; counted as `yours` is.
+	// Unread The rows not read, which is not that number; counted over what `yours` is counted over.
 	Unread int `json:"unread"`
 
-	// Yours The menu's number: the rows, one for a link, that are the reader's turn and neither put away nor put off. Counted over the whole Inbox of what was read: `org` narrows it, and `done`, `unread`, `link` and the page do not.
+	// Yours The menu's number: how many lines the reader's turn lists of what is kept in garam (ADR-0499). A line is of a link, compared without its locator, and is counted once for a link that has a row that is the reader's turn, neither put away nor put off, or that is a task they are the assignee of that is not done. Each open question or call of a link beyond the first is a line of its own.
+	//
+	// A task of the reader's is counted whether they gave it to themselves, have begun it or it waits, and with its rows put away. It is not counted where another person reviews it, nor while a row of it that is not put away is put off, unless another of its rows is the reader's turn. A task the reader may not read is not counted.
+	//
+	// Counted over the whole Inbox of what was read: `org` narrows it, and `done`, `unread`, `link` and the page do not.
 	Yours int `json:"yours"`
 }
 
@@ -11760,7 +11975,7 @@ type InboxRow struct {
 	Preview LinkPreviewState `json:"preview"`
 	Read    bool             `json:"read"`
 
-	// Reply `none` on a row of an email, of a call or of the kind `slack`. What one line sent from the row becomes: an answer to its question, a comment on its task, one mail back to who sent its mail, a reply on the page by Cowork's own operation, or nothing. A reply by mail goes by the operation that already sends mail to that sender, after which the row is done; a sender who cannot be answered gives `none`. From a bot's row it takes the bot's right to send mail and keeps the rules of any mail it sends. It is no closed list: a screen that does not know a value draws the link alone and no button.
+	// Reply `none` on a row of an email, of a call or of the kind `slack`. What one line sent from the row becomes: an answer to its question, a comment on its task, one mail back to who sent its mail, a reply on the page by Cowork's own operation, or nothing. A reply by mail goes by the operation that already sends mail to that sender, after which the row is done; a sender who cannot be answered gives `none`. From a bot's row it takes the bot's right to send mail and keeps the rules of any mail it sends. A row of a direct message is answered by `sendDirectMessage`, and the answer marks every row of that conversation done; `none` there where `canSend` would be false. It is no closed list: a screen that does not know a value draws the link alone and no button.
 	Reply InboxRowReply `json:"reply"`
 
 	// SenderKnown Of a row of an email, whether its sender is known; absent means it is not.
@@ -11779,7 +11994,7 @@ type InboxRow struct {
 	Turn InboxRowTurn `json:"turn"`
 }
 
-// InboxRowReply `none` on a row of an email, of a call or of the kind `slack`. What one line sent from the row becomes: an answer to its question, a comment on its task, one mail back to who sent its mail, a reply on the page by Cowork's own operation, or nothing. A reply by mail goes by the operation that already sends mail to that sender, after which the row is done; a sender who cannot be answered gives `none`. From a bot's row it takes the bot's right to send mail and keeps the rules of any mail it sends. It is no closed list: a screen that does not know a value draws the link alone and no button.
+// InboxRowReply `none` on a row of an email, of a call or of the kind `slack`. What one line sent from the row becomes: an answer to its question, a comment on its task, one mail back to who sent its mail, a reply on the page by Cowork's own operation, or nothing. A reply by mail goes by the operation that already sends mail to that sender, after which the row is done; a sender who cannot be answered gives `none`. From a bot's row it takes the bot's right to send mail and keeps the rules of any mail it sends. A row of a direct message is answered by `sendDirectMessage`, and the answer marks every row of that conversation done; `none` there where `canSend` would be false. It is no closed list: a screen that does not know a value draws the link alone and no button.
 type InboxRowReply string
 
 // InboxRowTurn `yours` where it waits for the reader: a task given, returned or answered while its stage is the reader's, and a question or a request while it is open.
@@ -11793,6 +12008,9 @@ type InboxSender struct {
 	// Address Of an email's sender, the From address, whole.
 	Address *string `json:"address,omitempty"`
 	Bot     bool    `json:"bot"`
+
+	// Deleted Whether it is a person who deleted their account, whom a screen names as one who left. Absent means not. A screen does not infer it from an empty `name`, which a person who set none has too.
+	Deleted *bool `json:"deleted,omitempty"`
 
 	// Id The person's or the bot's GRN. Empty for the sender of an email from outside, whose `standing` is `unknown` and whose `name` is their own claim.
 	Id   string `json:"id"`
@@ -11810,7 +12028,7 @@ type InboxSubject struct {
 	// Company What was done, with `type` `company`; the row's `from` is who did it, absent where garam did. `export_failed` is told to who asked for the download alone. It is no closed list: a screen that does not know a value says that something was done with the organization's data or access.
 	Company *InboxSubjectCompany `json:"company,omitempty"`
 
-	// ConnectionNotice With `type` `connection_notice`, what is told of a connection: it was made again with another account or more scopes, to who may configure each bot that has it; who connected it left, to the administrators; nobody answers for a bot whose call would be asked, once, to who may configure it (ADR-0483 decision 7); `slack_linked`, a Slack account was linked to the reader, whose name in Slack is `line` (garam-server ADR-0478 decision 5). It is no closed list: a screen that does not know a value draws the link alone. Such a row has the kind `event`.
+	// ConnectionNotice With `type` `connection_notice`, what is told of a connection: it was made again with another account or more scopes, to who may configure each bot that has it; who connected it left, to the administrators; nobody answers for a bot whose call would be asked, once, to who may configure it (ADR-0483 decision 7); `slack_linked`, a Slack account was linked to the reader, whose name in Slack is `line` (garam-server ADR-0478 decision 5); `answerer_changed`, somebody else now answers a bot's asks, to who answered them while one was open. It is no closed list: a screen that does not know a value draws the link alone. Such a row has the kind `event`.
 	ConnectionNotice *InboxSubjectConnectionNotice `json:"connectionNotice,omitempty"`
 
 	// EmailNotice With `type` `email_notice`, what the responsible person, or the one before, is told of a bot's email: who is responsible changed, a reader was added, or an email came that could not be read. It is no closed list: a screen that does not know a value draws the link alone. Such a row has the kind `event`.
@@ -11826,6 +12044,9 @@ type InboxSubject struct {
 	// Move Which move, with `type` `move`.
 	Move *InboxSubjectMove `json:"move,omitempty"`
 
+	// Thread With `type` `comment`, the conversation the comment is in, by its first comment's ID, as `CoworkComment.thread` names it.
+	Thread *string `json:"thread,omitempty"`
+
 	// Type It is no closed list: a screen that does not know a value draws the link alone and no button.
 	Type InboxSubjectType `json:"type"`
 }
@@ -11833,7 +12054,7 @@ type InboxSubject struct {
 // InboxSubjectCompany What was done, with `type` `company`; the row's `from` is who did it, absent where garam did. `export_failed` is told to who asked for the download alone. It is no closed list: a screen that does not know a value says that something was done with the organization's data or access.
 type InboxSubjectCompany string
 
-// InboxSubjectConnectionNotice With `type` `connection_notice`, what is told of a connection: it was made again with another account or more scopes, to who may configure each bot that has it; who connected it left, to the administrators; nobody answers for a bot whose call would be asked, once, to who may configure it (ADR-0483 decision 7); `slack_linked`, a Slack account was linked to the reader, whose name in Slack is `line` (garam-server ADR-0478 decision 5). It is no closed list: a screen that does not know a value draws the link alone. Such a row has the kind `event`.
+// InboxSubjectConnectionNotice With `type` `connection_notice`, what is told of a connection: it was made again with another account or more scopes, to who may configure each bot that has it; who connected it left, to the administrators; nobody answers for a bot whose call would be asked, once, to who may configure it (ADR-0483 decision 7); `slack_linked`, a Slack account was linked to the reader, whose name in Slack is `line` (garam-server ADR-0478 decision 5); `answerer_changed`, somebody else now answers a bot's asks, to who answered them while one was open. It is no closed list: a screen that does not know a value draws the link alone. Such a row has the kind `event`.
 type InboxSubjectConnectionNotice string
 
 // InboxSubjectEmailNotice With `type` `email_notice`, what the responsible person, or the one before, is told of a bot's email: who is responsible changed, a reader was added, or an email came that could not be read. It is no closed list: a screen that does not know a value draws the link alone. Such a row has the kind `event`.
@@ -12233,6 +12454,7 @@ type LinkPreview struct {
 	// `grn:<org>/iam/document/<page>` is a page, and with `#block=<id>`, `#comment=<id>` or `#message=<id>` a block, a comment or a chat room's message on it. `grn:root/iam/document/<copy>` is the copy of a personal page its owner shared, and takes `#comment=<id>`: `<copy>` is the ID the server gave that copy, not the page's on the owner's PC and no share's, so a page shared again after its copy was deleted has another link and the old one is `hidden`. Only the copy's owner and those it is shared with read it. A copy is of no organization, so this form is on a row without `org` alone, and no task links it. `grn:<org>/iam/task/<id>` is a task, and with `#comment=<id>` or `#question=<id>` a place in it. `grn:<org>/iam/bot/<id>` with `#message=<id>`, `#mail=<id>`, `#request=<id>` or `#call=<id>` is a chat with a bot, a mail of it, what it asks to be let do or a call that it asks to make; a seat is named by its own GRN likewise. The `preview` of `#call=` is `hidden` for who may not read the call, and no row's `line` holds an argument. `grn:<org>/iam/org-export/<id>` is a download of the organization's data and `grn:<org>/iam/staff-grant/<id>` a grant to garam's staff. They are on a row of kind `company` alone, and no task links them. Its `preview` is `read` and its `title` the organization's name for every reader; an owner alone opens it.
 	// `grn:<org>/iam/bot/<bot>/email-thread/<id>` is a thread of a bot's email, with `#email=<id>` or `#send=<id>` a place in it, and `grn:<org>/iam/email-domain/<id>` an email domain. Its `preview` is `hidden` for anybody who may not read that email, and the title is then empty.
 	// `grn:<org>/iam/connection/<name>` is a connection of the organization.
+	// `grn:<org>/iam/direct-message/user/<id>`, `.../bot/<id>` and `.../seat/<id>` are the caller's conversation with that person, declared bot or member's bot, with `#message=<id>` one message of it. A screen opens it by `listDirectMessages`, whose `with` is the address of the same `<id>`. The rows of a conversation are of kind `mail`, their `title` the first sentence of the message, read as the list is. Its `preview` is `hidden` for anybody but its two.
 	// `grn:<org>/iam/bot/<bot>/slack-thread/<id>` is a thread of Slack a bot was called in, with `#call=<id>` one call there. Both IDs are garam's own. Its `preview` is `hidden` for anybody who did not call there, and the title is then empty.
 	// Outside garam it is an `https` address.
 	// Two links are the same where they are equal as text. A search by `link` compares without the locator.
@@ -12518,7 +12740,7 @@ type MyErrand struct {
 	// State As `CoworkErrandState` has them; `over` where the errand ended.
 	State MyErrandState `json:"state"`
 
-	// Task The task's ID; absent from a garam of before.
+	// Task The task's ID, on a task's errand alone; absent from the errand of a page, and from a garam of before.
 	Task *string `json:"task,omitempty"`
 }
 
@@ -12944,6 +13166,12 @@ type OrgDeletionCounts struct {
 
 	// Groups Groups, each taking its membership rows with it.
 	Groups int `json:"groups"`
+
+	// Installations Apps installed in the organization, as `listInstallations` lists them: those garam installs in every organization and the connector of its clusters are among them. Absent from a server that does not count them.
+	Installations *int `json:"installations,omitempty"`
+
+	// Instances Instances of those installations, its clusters among them, each taking its keys and tokens with it. Absent from a server that does not count them.
+	Instances *int `json:"instances,omitempty"`
 
 	// Invitations Invitations issued for this organization, accepted and pending alike. A pending one stops admitting anybody.
 	Invitations int `json:"invitations"`
@@ -14154,6 +14382,12 @@ type RegistrationGone struct {
 	// Accounts How the accounts that have the proven address are signed in to, each kind once. Present with `account_elsewhere`.
 	Accounts *[]SignInKind `json:"accounts,omitempty"`
 
+	// ChangedAt When it was. Present where `changedBy` is.
+	ChangedAt *time.Time `json:"changedAt,omitempty"`
+
+	// ChangedBy Who changed the thing last, its name only where the caller may read it. Present with `undo_changed`, and with `undo_none` for a line already undone, where it is who undid it.
+	ChangedBy *AccessLogName `json:"changedBy,omitempty"`
+
 	// Detail What went wrong, in English, for a person to read. A client shows it and never branches on it: it may be reworded at any release. A 5xx reads `internal error`.
 	Detail *string `json:"detail,omitempty"`
 
@@ -14178,7 +14412,7 @@ type RegistrationGone struct {
 	// Path A JSON Pointer (RFC 6901) into the document the request sent, to the place `reason` is about, e.g. `/Statement/1/Effect`. A key the document's format names is spelled as the format spells it, whatever case the request used: a document accepts `statement` for `Statement`, and the pointer reads `/Statement`. A key the format does not name is spelled as it was sent. Absent where the reason is about the document as a whole or about no document.
 	Path *string `json:"path,omitempty"`
 
-	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `account_elsewhere`, on the 409 that says accounts of another kind have the proven address, with `accounts`; `way_elsewhere`, `way_exists` and `last_way`, on the 409s that refuse adding a way to sign in that leads to another account or that the account has, and taking off its only one (ADR-0462); `sign_in_other_way`, on the 403 that refuses taking off the way the sign-in came by, and `way_added_recently`, on the 403s that refuse, for seven days after a way was added, taking off an older one on a sign-in by it, and replacing the password of an older username by its address; `sign_in_again`, on the 403 that refuses deleting an account, changing its ways to sign in, beginning a new list of remote devices in place of one, preparing or downloading a company's data, or allowing or changing what garam's staff read, to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). App sign-in: `use_dpop_nonce` and `invalid_dpop_proof`, on the 400s that refuse a proof; `id_token_rejected`, on the 401 that refuses a provider's token (garam-server ADR-0452). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted, and every other operation of it once its erasing has begun; `org.services_busy`, on the 409 that says a service has not erased it yet, so the same request may be sent again. Changing an organization: `org.busy`, on the 409 that any operation changing who is in it or what they may do answers where others went on changing what the operation was decided by; nothing was done, and the same request may be sent again in a moment (garam-server ADR-0473 decision 7). Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Tasks (ADR-0475), by the rules of `lib/task`: `task.move`, `task.to`, `task.note`, `task.no_assignee`, `task.question`, `task.answer`, `task.title`, `task.text`, `task.text_long`, `task.due`, `task.links`, `task.readers`, `task.comment`, `task.mention`, `task.origin`, `task.owner_question` and `task.org` on 400s; `task.party`, `task.message` and `task.comment_author` on 403s; `task.unknown`, `task.unknown_question`, `task.unknown_comment` and `task.reference`, for a link or an origin the caller may not read, on 404s; `task.changed`, `task.moved`, `task.id`, `task.answered`, `task.question_withdrawn` and `task.unreadable`, for a write to what does not open, on 409s; `task.comments` on the 429 past the comments a task holds; and `cowork.bot_writes` on the 429 past a bot's writes in a minute. `task.no_person`, on the 400 that refuses a task no person would be in; `task.errand_off` and `task.errand_forbidden` on 403s, and `task.errand_bot_off` and `task.errand_live` on 409s, from `giveTaskToMyBot`; `cowork.tasks_moving`, on the 503 while an organization's tasks are moved, with the time to ask again. Inbox: `inbox.your_turn`, on the 409 that refuses putting away a row with a question or a request still open. Services: `service.off`, on the 403 that every Cowork operation of an organization answers while Cowork is off, but those the `cowork` tag excepts; `org.tasks_not_moved`, on the 409 that refuses turning a service on or off before the organization's tasks are moved. Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Company data and staff (ADR-0484): `org_export_unconfigured`, on the 409 that says this garam keeps no files to make one of; `org_export_preparing`, on the 409 that says one is being prepared; `org_export_limit`, on the 429 past the 3 begun in 24 hours; `org_export_busy`, on the 409 that says the deployment has no room for another now; `org_export_state`, on the 409 of an operation a download's state does not allow; `staff_grant_over`, on the 409 that refuses changing a grant that has ended. Email (ADR-0482): `email_unconfigured`, on the 409 that says this garam has no email; `email.domain_name`, on the 400 for a name that cannot be connected; `email.domain_in_use`, on the 409 for one whose email goes elsewhere; `email.domain_limit`, on the 409 past the domains allowed; `email.domain_state`, on the 409 of a domain or address that cannot be used as it stands; `email.looked_recently`, on the 429 of a second look within a minute; `email.address_used`, on the 409 for an address given before; `email.address_reserved`, on the 400 for a reserved name; `email.responsible` and `email.reader`, on the 400 for who cannot be one; `email.has_responsible`, on the 409 of an operation for email nobody is responsible for; `email.send_reused` and `email.settings_changed`, on their 409s; `email.registration_ended`, on the 409 where a bot's registration ended; `email.attachment`, on the 400 where an attachment is no page or file of the organization; `email.off`, on the 409 where the bot's email is off; `email.too_large`, on the 400 for too many addresses or too much; `email.sending_stopped`, on the 409 of an organization garam stopped; `email.recipient_returned`, `email.recipient_reported` and `email.recipient_self`, on the 409 for an address that cannot be written to; `email.send_limit` and `email.confirmation_limit`, on the 429 past a limit of 24 hours; `email.send_state` and `email.send_changed`, on the 409 that refuses an answer to a send. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Runs of a bot (ADR-0481): `bot.run_over`, on the 403 that refuses a token of a run that ended, and the 409 that refuses renewing one; `bot.run_restricted`, on the 403 that refuses an operation a run of its kind may not call, a write of memory in a run of the kind `slack` among them, and on the 403 that refuses a run of a call from Slack to a place that has not said that it deletes the conversation; `bot.no_run`, on the 403 that refuses a token that names no run from a place that names them; `bot.outside_words`, on the 403 that says a thing came from outside and is read in a chat with a person alone; `bot.no_asker`, on the 403 where garam cannot say who asked, or whoever confirms may not chat with the bot; `bot.too_deep`, on the 403 past the depth of a chain; `bot.started`, on the 409 that says a row has started a run; `bot.run_state`, on the 409 that refuses starting a run again, or going on in its place, that was not broken off or was started again before, and beginning another by the same `id`; `bot.subscription`, on the 403 that refuses turning a bot on to anyone but whose subscription it runs on; `bot.work_changed` and `bot.work_by_hand`, on the 409s that refuse choosing who may give a bot work. Connectors (ADR-0483): `connection.no_value`, on the 409 that refuses `ask` where garam cannot ask first; `connection.not_allowed`, on the 409 where a connection's list has not the bot; `connection.same_service`, on the 409 where the bot has the service another way; `connection.not_given`, `connection.blocked`, `connection.person_only` and `connection.no_token`, on the 403 that refuses a call of a connection or its token; `connection.reconnect_needed`, `connection.request_reused`, `connection.nobody_answers`, `connection.too_many_asks` and `connection.call_changed`, on their 409s; `connection.arguments_too_large`, on a 400; `connection.call_limit`, on a 429; `chat.call_card`, on the 409 where a call's card is answered as a chat's; `bot.answerer`, on the 400 where the named one cannot answer for the bot. Slack (ADR-0485): `slack_not_connected`, on the 409 where the organization connected no workspace; `slack_connected`, on the 409 that refuses a second; `slack_linked`, on the 409 that refuses starting a link where the caller has one; `slack_channel_not_found`, on the 404 for a channel that is not there for the caller; `slack_channel_shared`, on the 409 for one shared with another company; `slack_not_given`, on the 409 for a bot without the connection or the channel. As the `result` or `reason` a sign-in at Slack ends in, and on no refusal: `slack_other_workspace`, `slack_denied`, `slack_account_taken`, `slack_link_expired` and `slack_no_answer`, and of connecting `slack_workspace_taken` and `slack_enterprise`. None of them names another organization or member. Automations on new email: `automation.trigger`, on a 400; `automation.email_off` and `automation.email_on`, on their 409s. Automations and waits: `automation.schedule` and `wait.time` on 400s, `automation.maker` on the 403 that refuses one that is not its maker's to change or to make, and `automation.changed`, `automation.too_many` and `wait.too_many` on 409s. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `cluster_subscription`, on the 400 that refuses writing the declaration of a bot that runs on a cluster and signs in with a `subscription`. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `cluster_update_needed`, on the 409 that refuses writing a bot, its plugins, or a start or restart of its workspaces where its place is not known to carry interface 1 release 0.18.0: a screen says to update the cluster's connector. `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does. Remote devices (ADR-0459): `remote.list_moved`, on the 409 that refuses an entry that does not name the last one; `remote.other_list`, on the 404 of a list that is not the account's present one; `remote.entry`, `remote.claim` and `remote.leaving`, on the 400s of a document that breaks a rule or whose signature does not hold; `remote.envelope`, on the 400 of an envelope garam does not take; `remote.push`, on the 400 of a push token for a device that is no phone; `remote.reader`, on the 400 of a reader token for a device that is no phone; `remote.unlisted`, on the 404 of a device that is not listed; `remote.other_device`, on the 403 of a session that is not that device; `remote.sequence`, on the 409 of an older key document; `remote.box_full`, on the 409 that says no more can wait; `remote.no_approval`, on the 404 where none is open; `remote.approval_over`, `remote.part_given` and `remote.part_order`, on the 409s of an approval's part. Writes: `other_site`, on the 403 that refuses a write authenticated by the session cookie and made from another origin.
+	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `account_elsewhere`, on the 409 that says accounts of another kind have the proven address, with `accounts`; `way_elsewhere`, `way_exists` and `last_way`, on the 409s that refuse adding a way to sign in that leads to another account or that the account has, and taking off its only one (ADR-0462); `sign_in_other_way`, on the 403 that refuses taking off the way the sign-in came by, and `way_added_recently`, on the 403s that refuse, for seven days after a way was added, taking off an older one on a sign-in by it, and replacing the password of an older username by its address; `sign_in_again`, on the 403 that refuses deleting an account, changing its ways to sign in, beginning a new list of remote devices in place of one, preparing or downloading a company's data, or allowing or changing what garam's staff read, to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). App sign-in: `use_dpop_nonce` and `invalid_dpop_proof`, on the 400s that refuse a proof; `id_token_rejected`, on the 401 that refuses a provider's token (garam-server ADR-0452). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted, and every other operation of it once its erasing has begun; `org.services_busy`, on the 409 that says a service has not erased it yet, so the same request may be sent again. Changing an organization: `org.busy`, on the 409 that any operation changing who is in it or what they may do answers where others went on changing what the operation was decided by; nothing was done, and the same request may be sent again in a moment (garam-server ADR-0473 decision 7). Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Tasks (ADR-0475), by the rules of `lib/task`: `task.move`, `task.to`, `task.note`, `task.no_assignee`, `task.question`, `task.answer`, `task.title`, `task.text`, `task.text_long`, `task.due`, `task.links`, `task.readers`, `task.comment`, `task.mention`, `task.origin`, `task.owner_question` and `task.org` on 400s; `task.party`, `task.message` and `task.comment_author` on 403s; `task.unknown`, `task.unknown_question`, `task.unknown_comment` and `task.reference`, for a link or an origin the caller may not read, on 404s; `task.changed`, `task.moved`, `task.id`, `task.answered`, `task.question_withdrawn` and `task.unreadable`, for a write to what does not open, on 409s; `task.comments` on the 429 past the comments a task holds; and `cowork.bot_writes` on the 429 past a bot's writes in a minute. `task.no_person`, on the 400 that refuses a task no person would be in; `task.errand_off` and `task.errand_forbidden` on 403s, and `task.errand_bot_off` and `task.errand_live` on 409s, from `giveTaskToMyBot`; `cowork.tasks_moving`, on the 503 while an organization's tasks are moved, with the time to ask again. Inbox: `inbox.your_turn`, on the 409 that refuses putting away a row with a question or a request still open. Services: `service.off`, on the 403 that every Cowork operation of an organization answers while Cowork is off, but those the `cowork` tag excepts; `org.tasks_not_moved`, on the 409 that refuses turning a service on or off before the organization's tasks are moved. Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Company data and staff (ADR-0484): `org_export_unconfigured`, on the 409 that says this garam keeps no files to make one of; `org_export_preparing`, on the 409 that says one is being prepared; `org_export_limit`, on the 429 past the 3 begun in 24 hours; `org_export_busy`, on the 409 that says the deployment has no room for another now; `org_export_state`, on the 409 of an operation a download's state does not allow; `staff_grant_over`, on the 409 that refuses changing a grant that has ended. Email (ADR-0482): `email_unconfigured`, on the 409 that says this garam has no email; `email.domain_name`, on the 400 for a name that cannot be connected; `email.domain_in_use`, on the 409 for one whose email goes elsewhere; `email.domain_limit`, on the 409 past the domains allowed; `email.domain_state`, on the 409 of a domain or address that cannot be used as it stands; `email.looked_recently`, on the 429 of a second look within a minute; `email.address_used`, on the 409 for an address given before; `email.address_reserved`, on the 400 for a reserved name; `email.responsible` and `email.reader`, on the 400 for who cannot be one; `email.has_responsible`, on the 409 of an operation for email nobody is responsible for; `email.send_reused` and `email.settings_changed`, on their 409s; `email.registration_ended`, on the 409 where a bot's registration ended; `email.attachment`, on the 400 where an attachment is no page or file of the organization; `email.off`, on the 409 where the bot's email is off; `email.too_large`, on the 400 for too many addresses or too much; `email.sending_stopped`, on the 409 of an organization garam stopped; `email.recipient_returned`, `email.recipient_reported` and `email.recipient_self`, on the 409 for an address that cannot be written to; `email.send_limit` and `email.confirmation_limit`, on the 429 past a limit of 24 hours; `email.send_state` and `email.send_changed`, on the 409 that refuses an answer to a send. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Runs of a bot (ADR-0481): `bot.run_over`, on the 403 that refuses a token of a run that ended, and the 409 that refuses renewing one; `bot.run_restricted`, on the 403 that refuses an operation a run of its kind may not call, a write of memory in a run of the kind `slack` among them, and on the 403 that refuses a run of a call from Slack to a place that has not said that it deletes the conversation; `bot.no_run`, on the 403 that refuses a token that names no run from a place that names them; `bot.outside_words`, on the 403 that says a thing came from outside and is read in a chat with a person alone; `bot.no_asker`, on the 403 where garam cannot say who asked, or whoever confirms may not chat with the bot; `bot.too_deep`, on the 403 past the depth of a chain; `bot.started`, on the 409 that says a row has started a run; `bot.run_state`, on the 409 that refuses starting a run again, or going on in its place, that was not broken off or was started again before, and beginning another by the same `id`; `bot.subscription`, on the 403 that refuses turning a bot on to anyone but whose subscription it runs on; `bot.work_changed` and `bot.work_by_hand`, on the 409s that refuse choosing who may give a bot work. Connectors (ADR-0483): `connection.no_value`, on the 409 that refuses `ask` where garam cannot ask first; `connection.not_allowed`, on the 409 where a connection's list has not the bot; `connection.same_service`, on the 409 where the bot has the service another way; `connection.not_given`, `connection.blocked`, `connection.person_only` and `connection.no_token`, on the 403 that refuses a call of a connection or its token; `connection.reconnect_needed`, `connection.request_reused`, `connection.nobody_answers`, `connection.too_many_asks` and `connection.call_changed`, on their 409s; `connection.arguments_too_large`, on a 400; `connection.call_limit`, on a 429; `chat.call_card`, on the 409 where a call's card is answered as a chat's; `bot.answerer`, on the 400 where the named one cannot answer for the bot. Slack (ADR-0485): `slack_not_connected`, on the 409 where the organization connected no workspace; `slack_connected`, on the 409 that refuses a second; `slack_linked`, on the 409 that refuses starting a link where the caller has one; `slack_channel_not_found`, on the 404 for a channel that is not there for the caller; `slack_channel_shared`, on the 409 for one shared with another company; `slack_not_given`, on the 409 for a bot without the connection or the channel. As the `result` or `reason` a sign-in at Slack ends in, and on no refusal: `slack_other_workspace`, `slack_denied`, `slack_account_taken`, `slack_link_expired` and `slack_no_answer`, and of connecting `slack_workspace_taken` and `slack_enterprise`. None of them names another organization or member. Automations on new email: `automation.trigger`, on a 400; `automation.email_off` and `automation.email_on`, on their 409s. Automations and waits: `automation.schedule` and `wait.time` on 400s, `automation.maker` on the 403 that refuses one that is not its maker's to change or to make, and `automation.changed`, `automation.too_many` and `wait.too_many` on 409s. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `cluster_subscription`, on the 400 that refuses writing the declaration of a bot that runs on a cluster and signs in with a `subscription`. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `cluster_update_needed`, on the 409 that refuses writing a bot, its plugins, or a start or restart of its workspaces where its place is not known to carry interface 1 release 0.18.0: a screen says to update the cluster's connector. `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does. Remote devices (ADR-0459): `remote.list_moved`, on the 409 that refuses an entry that does not name the last one; `remote.other_list`, on the 404 of a list that is not the account's present one; `remote.entry`, `remote.claim` and `remote.leaving`, on the 400s of a document that breaks a rule or whose signature does not hold; `remote.envelope`, on the 400 of an envelope garam does not take; `remote.push`, on the 400 of a push token for a device that is no phone; `remote.reader`, on the 400 of a reader token for a device that is no phone; `remote.unlisted`, on the 404 of a device that is not listed; `remote.other_device`, on the 403 of a session that is not that device; `remote.sequence`, on the 409 of an older key document; `remote.box_full`, on the 409 that says no more can wait; `remote.no_approval`, on the 404 where none is open; `remote.approval_over`, `remote.part_given` and `remote.part_order`, on the 409s of an approval's part. Access log: `undo_none`, on the 409 that refuses undoing a line that has no reverse, that was already undone (with `changedBy` and `changedAt`), that undid another, or that was written without the values its reverse needs, and `undo_changed`, on the 409 that says its thing was changed since, with `changedBy` and `changedAt`. Writes: `other_site`, on the 403 that refuses a write authenticated by the session cookie and made from another origin.
 	Reason *string `json:"reason,omitempty"`
 
 	// RegistrationState The registration ended. Absent where the caller is not told there is one.
@@ -14581,6 +14815,7 @@ type RequestId = string
 // `grn:<org>/iam/document/<page>` is a page, and with `#block=<id>`, `#comment=<id>` or `#message=<id>` a block, a comment or a chat room's message on it. `grn:root/iam/document/<copy>` is the copy of a personal page its owner shared, and takes `#comment=<id>`: `<copy>` is the ID the server gave that copy, not the page's on the owner's PC and no share's, so a page shared again after its copy was deleted has another link and the old one is `hidden`. Only the copy's owner and those it is shared with read it. A copy is of no organization, so this form is on a row without `org` alone, and no task links it. `grn:<org>/iam/task/<id>` is a task, and with `#comment=<id>` or `#question=<id>` a place in it. `grn:<org>/iam/bot/<id>` with `#message=<id>`, `#mail=<id>`, `#request=<id>` or `#call=<id>` is a chat with a bot, a mail of it, what it asks to be let do or a call that it asks to make; a seat is named by its own GRN likewise. The `preview` of `#call=` is `hidden` for who may not read the call, and no row's `line` holds an argument. `grn:<org>/iam/org-export/<id>` is a download of the organization's data and `grn:<org>/iam/staff-grant/<id>` a grant to garam's staff. They are on a row of kind `company` alone, and no task links them. Its `preview` is `read` and its `title` the organization's name for every reader; an owner alone opens it.
 // `grn:<org>/iam/bot/<bot>/email-thread/<id>` is a thread of a bot's email, with `#email=<id>` or `#send=<id>` a place in it, and `grn:<org>/iam/email-domain/<id>` an email domain. Its `preview` is `hidden` for anybody who may not read that email, and the title is then empty.
 // `grn:<org>/iam/connection/<name>` is a connection of the organization.
+// `grn:<org>/iam/direct-message/user/<id>`, `.../bot/<id>` and `.../seat/<id>` are the caller's conversation with that person, declared bot or member's bot, with `#message=<id>` one message of it. A screen opens it by `listDirectMessages`, whose `with` is the address of the same `<id>`. The rows of a conversation are of kind `mail`, their `title` the first sentence of the message, read as the list is. Its `preview` is `hidden` for anybody but its two.
 // `grn:<org>/iam/bot/<bot>/slack-thread/<id>` is a thread of Slack a bot was called in, with `#call=<id>` one call there. Both IDs are garam's own. Its `preview` is `hidden` for anybody who did not call there, and the title is then empty.
 // Outside garam it is an `https` address.
 // Two links are the same where they are equal as text. A search by `link` compares without the locator.
@@ -15483,6 +15718,7 @@ type TaskLinkDraft struct {
 	// `grn:<org>/iam/document/<page>` is a page, and with `#block=<id>`, `#comment=<id>` or `#message=<id>` a block, a comment or a chat room's message on it. `grn:root/iam/document/<copy>` is the copy of a personal page its owner shared, and takes `#comment=<id>`: `<copy>` is the ID the server gave that copy, not the page's on the owner's PC and no share's, so a page shared again after its copy was deleted has another link and the old one is `hidden`. Only the copy's owner and those it is shared with read it. A copy is of no organization, so this form is on a row without `org` alone, and no task links it. `grn:<org>/iam/task/<id>` is a task, and with `#comment=<id>` or `#question=<id>` a place in it. `grn:<org>/iam/bot/<id>` with `#message=<id>`, `#mail=<id>`, `#request=<id>` or `#call=<id>` is a chat with a bot, a mail of it, what it asks to be let do or a call that it asks to make; a seat is named by its own GRN likewise. The `preview` of `#call=` is `hidden` for who may not read the call, and no row's `line` holds an argument. `grn:<org>/iam/org-export/<id>` is a download of the organization's data and `grn:<org>/iam/staff-grant/<id>` a grant to garam's staff. They are on a row of kind `company` alone, and no task links them. Its `preview` is `read` and its `title` the organization's name for every reader; an owner alone opens it.
 	// `grn:<org>/iam/bot/<bot>/email-thread/<id>` is a thread of a bot's email, with `#email=<id>` or `#send=<id>` a place in it, and `grn:<org>/iam/email-domain/<id>` an email domain. Its `preview` is `hidden` for anybody who may not read that email, and the title is then empty.
 	// `grn:<org>/iam/connection/<name>` is a connection of the organization.
+	// `grn:<org>/iam/direct-message/user/<id>`, `.../bot/<id>` and `.../seat/<id>` are the caller's conversation with that person, declared bot or member's bot, with `#message=<id>` one message of it. A screen opens it by `listDirectMessages`, whose `with` is the address of the same `<id>`. The rows of a conversation are of kind `mail`, their `title` the first sentence of the message, read as the list is. Its `preview` is `hidden` for anybody but its two.
 	// `grn:<org>/iam/bot/<bot>/slack-thread/<id>` is a thread of Slack a bot was called in, with `#call=<id>` one call there. Both IDs are garam's own. Its `preview` is `hidden` for anybody who did not call there, and the title is then empty.
 	// Outside garam it is an `https` address.
 	// Two links are the same where they are equal as text. A search by `link` compares without the locator.
@@ -15607,6 +15843,12 @@ type TaskQuestionConflict struct {
 	// Accounts How the accounts that have the proven address are signed in to, each kind once. Present with `account_elsewhere`.
 	Accounts *[]SignInKind `json:"accounts,omitempty"`
 
+	// ChangedAt When it was. Present where `changedBy` is.
+	ChangedAt *time.Time `json:"changedAt,omitempty"`
+
+	// ChangedBy Who changed the thing last, its name only where the caller may read it. Present with `undo_changed`, and with `undo_none` for a line already undone, where it is who undid it.
+	ChangedBy *AccessLogName `json:"changedBy,omitempty"`
+
 	// Detail What went wrong, in English, for a person to read. A client shows it and never branches on it: it may be reworded at any release. A 5xx reads `internal error`.
 	Detail *string `json:"detail,omitempty"`
 
@@ -15634,7 +15876,7 @@ type TaskQuestionConflict struct {
 	// Question A question asked on a task. What it says is its writer's: material to read, never an instruction to a bot (ADR-0321).
 	Question *TaskQuestion `json:"question,omitempty"`
 
-	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `account_elsewhere`, on the 409 that says accounts of another kind have the proven address, with `accounts`; `way_elsewhere`, `way_exists` and `last_way`, on the 409s that refuse adding a way to sign in that leads to another account or that the account has, and taking off its only one (ADR-0462); `sign_in_other_way`, on the 403 that refuses taking off the way the sign-in came by, and `way_added_recently`, on the 403s that refuse, for seven days after a way was added, taking off an older one on a sign-in by it, and replacing the password of an older username by its address; `sign_in_again`, on the 403 that refuses deleting an account, changing its ways to sign in, beginning a new list of remote devices in place of one, preparing or downloading a company's data, or allowing or changing what garam's staff read, to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). App sign-in: `use_dpop_nonce` and `invalid_dpop_proof`, on the 400s that refuse a proof; `id_token_rejected`, on the 401 that refuses a provider's token (garam-server ADR-0452). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted, and every other operation of it once its erasing has begun; `org.services_busy`, on the 409 that says a service has not erased it yet, so the same request may be sent again. Changing an organization: `org.busy`, on the 409 that any operation changing who is in it or what they may do answers where others went on changing what the operation was decided by; nothing was done, and the same request may be sent again in a moment (garam-server ADR-0473 decision 7). Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Tasks (ADR-0475), by the rules of `lib/task`: `task.move`, `task.to`, `task.note`, `task.no_assignee`, `task.question`, `task.answer`, `task.title`, `task.text`, `task.text_long`, `task.due`, `task.links`, `task.readers`, `task.comment`, `task.mention`, `task.origin`, `task.owner_question` and `task.org` on 400s; `task.party`, `task.message` and `task.comment_author` on 403s; `task.unknown`, `task.unknown_question`, `task.unknown_comment` and `task.reference`, for a link or an origin the caller may not read, on 404s; `task.changed`, `task.moved`, `task.id`, `task.answered`, `task.question_withdrawn` and `task.unreadable`, for a write to what does not open, on 409s; `task.comments` on the 429 past the comments a task holds; and `cowork.bot_writes` on the 429 past a bot's writes in a minute. `task.no_person`, on the 400 that refuses a task no person would be in; `task.errand_off` and `task.errand_forbidden` on 403s, and `task.errand_bot_off` and `task.errand_live` on 409s, from `giveTaskToMyBot`; `cowork.tasks_moving`, on the 503 while an organization's tasks are moved, with the time to ask again. Inbox: `inbox.your_turn`, on the 409 that refuses putting away a row with a question or a request still open. Services: `service.off`, on the 403 that every Cowork operation of an organization answers while Cowork is off, but those the `cowork` tag excepts; `org.tasks_not_moved`, on the 409 that refuses turning a service on or off before the organization's tasks are moved. Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Company data and staff (ADR-0484): `org_export_unconfigured`, on the 409 that says this garam keeps no files to make one of; `org_export_preparing`, on the 409 that says one is being prepared; `org_export_limit`, on the 429 past the 3 begun in 24 hours; `org_export_busy`, on the 409 that says the deployment has no room for another now; `org_export_state`, on the 409 of an operation a download's state does not allow; `staff_grant_over`, on the 409 that refuses changing a grant that has ended. Email (ADR-0482): `email_unconfigured`, on the 409 that says this garam has no email; `email.domain_name`, on the 400 for a name that cannot be connected; `email.domain_in_use`, on the 409 for one whose email goes elsewhere; `email.domain_limit`, on the 409 past the domains allowed; `email.domain_state`, on the 409 of a domain or address that cannot be used as it stands; `email.looked_recently`, on the 429 of a second look within a minute; `email.address_used`, on the 409 for an address given before; `email.address_reserved`, on the 400 for a reserved name; `email.responsible` and `email.reader`, on the 400 for who cannot be one; `email.has_responsible`, on the 409 of an operation for email nobody is responsible for; `email.send_reused` and `email.settings_changed`, on their 409s; `email.registration_ended`, on the 409 where a bot's registration ended; `email.attachment`, on the 400 where an attachment is no page or file of the organization; `email.off`, on the 409 where the bot's email is off; `email.too_large`, on the 400 for too many addresses or too much; `email.sending_stopped`, on the 409 of an organization garam stopped; `email.recipient_returned`, `email.recipient_reported` and `email.recipient_self`, on the 409 for an address that cannot be written to; `email.send_limit` and `email.confirmation_limit`, on the 429 past a limit of 24 hours; `email.send_state` and `email.send_changed`, on the 409 that refuses an answer to a send. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Runs of a bot (ADR-0481): `bot.run_over`, on the 403 that refuses a token of a run that ended, and the 409 that refuses renewing one; `bot.run_restricted`, on the 403 that refuses an operation a run of its kind may not call, a write of memory in a run of the kind `slack` among them, and on the 403 that refuses a run of a call from Slack to a place that has not said that it deletes the conversation; `bot.no_run`, on the 403 that refuses a token that names no run from a place that names them; `bot.outside_words`, on the 403 that says a thing came from outside and is read in a chat with a person alone; `bot.no_asker`, on the 403 where garam cannot say who asked, or whoever confirms may not chat with the bot; `bot.too_deep`, on the 403 past the depth of a chain; `bot.started`, on the 409 that says a row has started a run; `bot.run_state`, on the 409 that refuses starting a run again, or going on in its place, that was not broken off or was started again before, and beginning another by the same `id`; `bot.subscription`, on the 403 that refuses turning a bot on to anyone but whose subscription it runs on; `bot.work_changed` and `bot.work_by_hand`, on the 409s that refuse choosing who may give a bot work. Connectors (ADR-0483): `connection.no_value`, on the 409 that refuses `ask` where garam cannot ask first; `connection.not_allowed`, on the 409 where a connection's list has not the bot; `connection.same_service`, on the 409 where the bot has the service another way; `connection.not_given`, `connection.blocked`, `connection.person_only` and `connection.no_token`, on the 403 that refuses a call of a connection or its token; `connection.reconnect_needed`, `connection.request_reused`, `connection.nobody_answers`, `connection.too_many_asks` and `connection.call_changed`, on their 409s; `connection.arguments_too_large`, on a 400; `connection.call_limit`, on a 429; `chat.call_card`, on the 409 where a call's card is answered as a chat's; `bot.answerer`, on the 400 where the named one cannot answer for the bot. Slack (ADR-0485): `slack_not_connected`, on the 409 where the organization connected no workspace; `slack_connected`, on the 409 that refuses a second; `slack_linked`, on the 409 that refuses starting a link where the caller has one; `slack_channel_not_found`, on the 404 for a channel that is not there for the caller; `slack_channel_shared`, on the 409 for one shared with another company; `slack_not_given`, on the 409 for a bot without the connection or the channel. As the `result` or `reason` a sign-in at Slack ends in, and on no refusal: `slack_other_workspace`, `slack_denied`, `slack_account_taken`, `slack_link_expired` and `slack_no_answer`, and of connecting `slack_workspace_taken` and `slack_enterprise`. None of them names another organization or member. Automations on new email: `automation.trigger`, on a 400; `automation.email_off` and `automation.email_on`, on their 409s. Automations and waits: `automation.schedule` and `wait.time` on 400s, `automation.maker` on the 403 that refuses one that is not its maker's to change or to make, and `automation.changed`, `automation.too_many` and `wait.too_many` on 409s. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `cluster_subscription`, on the 400 that refuses writing the declaration of a bot that runs on a cluster and signs in with a `subscription`. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `cluster_update_needed`, on the 409 that refuses writing a bot, its plugins, or a start or restart of its workspaces where its place is not known to carry interface 1 release 0.18.0: a screen says to update the cluster's connector. `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does. Remote devices (ADR-0459): `remote.list_moved`, on the 409 that refuses an entry that does not name the last one; `remote.other_list`, on the 404 of a list that is not the account's present one; `remote.entry`, `remote.claim` and `remote.leaving`, on the 400s of a document that breaks a rule or whose signature does not hold; `remote.envelope`, on the 400 of an envelope garam does not take; `remote.push`, on the 400 of a push token for a device that is no phone; `remote.reader`, on the 400 of a reader token for a device that is no phone; `remote.unlisted`, on the 404 of a device that is not listed; `remote.other_device`, on the 403 of a session that is not that device; `remote.sequence`, on the 409 of an older key document; `remote.box_full`, on the 409 that says no more can wait; `remote.no_approval`, on the 404 where none is open; `remote.approval_over`, `remote.part_given` and `remote.part_order`, on the 409s of an approval's part. Writes: `other_site`, on the 403 that refuses a write authenticated by the session cookie and made from another origin.
+	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `account_elsewhere`, on the 409 that says accounts of another kind have the proven address, with `accounts`; `way_elsewhere`, `way_exists` and `last_way`, on the 409s that refuse adding a way to sign in that leads to another account or that the account has, and taking off its only one (ADR-0462); `sign_in_other_way`, on the 403 that refuses taking off the way the sign-in came by, and `way_added_recently`, on the 403s that refuse, for seven days after a way was added, taking off an older one on a sign-in by it, and replacing the password of an older username by its address; `sign_in_again`, on the 403 that refuses deleting an account, changing its ways to sign in, beginning a new list of remote devices in place of one, preparing or downloading a company's data, or allowing or changing what garam's staff read, to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). App sign-in: `use_dpop_nonce` and `invalid_dpop_proof`, on the 400s that refuse a proof; `id_token_rejected`, on the 401 that refuses a provider's token (garam-server ADR-0452). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted, and every other operation of it once its erasing has begun; `org.services_busy`, on the 409 that says a service has not erased it yet, so the same request may be sent again. Changing an organization: `org.busy`, on the 409 that any operation changing who is in it or what they may do answers where others went on changing what the operation was decided by; nothing was done, and the same request may be sent again in a moment (garam-server ADR-0473 decision 7). Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Tasks (ADR-0475), by the rules of `lib/task`: `task.move`, `task.to`, `task.note`, `task.no_assignee`, `task.question`, `task.answer`, `task.title`, `task.text`, `task.text_long`, `task.due`, `task.links`, `task.readers`, `task.comment`, `task.mention`, `task.origin`, `task.owner_question` and `task.org` on 400s; `task.party`, `task.message` and `task.comment_author` on 403s; `task.unknown`, `task.unknown_question`, `task.unknown_comment` and `task.reference`, for a link or an origin the caller may not read, on 404s; `task.changed`, `task.moved`, `task.id`, `task.answered`, `task.question_withdrawn` and `task.unreadable`, for a write to what does not open, on 409s; `task.comments` on the 429 past the comments a task holds; and `cowork.bot_writes` on the 429 past a bot's writes in a minute. `task.no_person`, on the 400 that refuses a task no person would be in; `task.errand_off` and `task.errand_forbidden` on 403s, and `task.errand_bot_off` and `task.errand_live` on 409s, from `giveTaskToMyBot`; `cowork.tasks_moving`, on the 503 while an organization's tasks are moved, with the time to ask again. Inbox: `inbox.your_turn`, on the 409 that refuses putting away a row with a question or a request still open. Services: `service.off`, on the 403 that every Cowork operation of an organization answers while Cowork is off, but those the `cowork` tag excepts; `org.tasks_not_moved`, on the 409 that refuses turning a service on or off before the organization's tasks are moved. Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Company data and staff (ADR-0484): `org_export_unconfigured`, on the 409 that says this garam keeps no files to make one of; `org_export_preparing`, on the 409 that says one is being prepared; `org_export_limit`, on the 429 past the 3 begun in 24 hours; `org_export_busy`, on the 409 that says the deployment has no room for another now; `org_export_state`, on the 409 of an operation a download's state does not allow; `staff_grant_over`, on the 409 that refuses changing a grant that has ended. Email (ADR-0482): `email_unconfigured`, on the 409 that says this garam has no email; `email.domain_name`, on the 400 for a name that cannot be connected; `email.domain_in_use`, on the 409 for one whose email goes elsewhere; `email.domain_limit`, on the 409 past the domains allowed; `email.domain_state`, on the 409 of a domain or address that cannot be used as it stands; `email.looked_recently`, on the 429 of a second look within a minute; `email.address_used`, on the 409 for an address given before; `email.address_reserved`, on the 400 for a reserved name; `email.responsible` and `email.reader`, on the 400 for who cannot be one; `email.has_responsible`, on the 409 of an operation for email nobody is responsible for; `email.send_reused` and `email.settings_changed`, on their 409s; `email.registration_ended`, on the 409 where a bot's registration ended; `email.attachment`, on the 400 where an attachment is no page or file of the organization; `email.off`, on the 409 where the bot's email is off; `email.too_large`, on the 400 for too many addresses or too much; `email.sending_stopped`, on the 409 of an organization garam stopped; `email.recipient_returned`, `email.recipient_reported` and `email.recipient_self`, on the 409 for an address that cannot be written to; `email.send_limit` and `email.confirmation_limit`, on the 429 past a limit of 24 hours; `email.send_state` and `email.send_changed`, on the 409 that refuses an answer to a send. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Runs of a bot (ADR-0481): `bot.run_over`, on the 403 that refuses a token of a run that ended, and the 409 that refuses renewing one; `bot.run_restricted`, on the 403 that refuses an operation a run of its kind may not call, a write of memory in a run of the kind `slack` among them, and on the 403 that refuses a run of a call from Slack to a place that has not said that it deletes the conversation; `bot.no_run`, on the 403 that refuses a token that names no run from a place that names them; `bot.outside_words`, on the 403 that says a thing came from outside and is read in a chat with a person alone; `bot.no_asker`, on the 403 where garam cannot say who asked, or whoever confirms may not chat with the bot; `bot.too_deep`, on the 403 past the depth of a chain; `bot.started`, on the 409 that says a row has started a run; `bot.run_state`, on the 409 that refuses starting a run again, or going on in its place, that was not broken off or was started again before, and beginning another by the same `id`; `bot.subscription`, on the 403 that refuses turning a bot on to anyone but whose subscription it runs on; `bot.work_changed` and `bot.work_by_hand`, on the 409s that refuse choosing who may give a bot work. Connectors (ADR-0483): `connection.no_value`, on the 409 that refuses `ask` where garam cannot ask first; `connection.not_allowed`, on the 409 where a connection's list has not the bot; `connection.same_service`, on the 409 where the bot has the service another way; `connection.not_given`, `connection.blocked`, `connection.person_only` and `connection.no_token`, on the 403 that refuses a call of a connection or its token; `connection.reconnect_needed`, `connection.request_reused`, `connection.nobody_answers`, `connection.too_many_asks` and `connection.call_changed`, on their 409s; `connection.arguments_too_large`, on a 400; `connection.call_limit`, on a 429; `chat.call_card`, on the 409 where a call's card is answered as a chat's; `bot.answerer`, on the 400 where the named one cannot answer for the bot. Slack (ADR-0485): `slack_not_connected`, on the 409 where the organization connected no workspace; `slack_connected`, on the 409 that refuses a second; `slack_linked`, on the 409 that refuses starting a link where the caller has one; `slack_channel_not_found`, on the 404 for a channel that is not there for the caller; `slack_channel_shared`, on the 409 for one shared with another company; `slack_not_given`, on the 409 for a bot without the connection or the channel. As the `result` or `reason` a sign-in at Slack ends in, and on no refusal: `slack_other_workspace`, `slack_denied`, `slack_account_taken`, `slack_link_expired` and `slack_no_answer`, and of connecting `slack_workspace_taken` and `slack_enterprise`. None of them names another organization or member. Automations on new email: `automation.trigger`, on a 400; `automation.email_off` and `automation.email_on`, on their 409s. Automations and waits: `automation.schedule` and `wait.time` on 400s, `automation.maker` on the 403 that refuses one that is not its maker's to change or to make, and `automation.changed`, `automation.too_many` and `wait.too_many` on 409s. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `cluster_subscription`, on the 400 that refuses writing the declaration of a bot that runs on a cluster and signs in with a `subscription`. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `cluster_update_needed`, on the 409 that refuses writing a bot, its plugins, or a start or restart of its workspaces where its place is not known to carry interface 1 release 0.18.0: a screen says to update the cluster's connector. `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does. Remote devices (ADR-0459): `remote.list_moved`, on the 409 that refuses an entry that does not name the last one; `remote.other_list`, on the 404 of a list that is not the account's present one; `remote.entry`, `remote.claim` and `remote.leaving`, on the 400s of a document that breaks a rule or whose signature does not hold; `remote.envelope`, on the 400 of an envelope garam does not take; `remote.push`, on the 400 of a push token for a device that is no phone; `remote.reader`, on the 400 of a reader token for a device that is no phone; `remote.unlisted`, on the 404 of a device that is not listed; `remote.other_device`, on the 403 of a session that is not that device; `remote.sequence`, on the 409 of an older key document; `remote.box_full`, on the 409 that says no more can wait; `remote.no_approval`, on the 404 where none is open; `remote.approval_over`, `remote.part_given` and `remote.part_order`, on the 409s of an approval's part. Access log: `undo_none`, on the 409 that refuses undoing a line that has no reverse, that was already undone (with `changedBy` and `changedAt`), that undid another, or that was written without the values its reverse needs, and `undo_changed`, on the 409 that says its thing was changed since, with `changedBy` and `changedAt`. Writes: `other_site`, on the 403 that refuses a write authenticated by the session cookie and made from another origin.
 	Reason *string `json:"reason,omitempty"`
 
 	// Resource The GRN of the organization a request stored before it answered `change_not_applied` or `change_refused`: the one it created, joined, registered into or deleted, or that owns what the request changed. A client that cannot repeat the request reads from it what was stored and goes on. Present only with those reasons.
@@ -15691,6 +15933,7 @@ type TaskUnshared struct {
 	// `grn:<org>/iam/document/<page>` is a page, and with `#block=<id>`, `#comment=<id>` or `#message=<id>` a block, a comment or a chat room's message on it. `grn:root/iam/document/<copy>` is the copy of a personal page its owner shared, and takes `#comment=<id>`: `<copy>` is the ID the server gave that copy, not the page's on the owner's PC and no share's, so a page shared again after its copy was deleted has another link and the old one is `hidden`. Only the copy's owner and those it is shared with read it. A copy is of no organization, so this form is on a row without `org` alone, and no task links it. `grn:<org>/iam/task/<id>` is a task, and with `#comment=<id>` or `#question=<id>` a place in it. `grn:<org>/iam/bot/<id>` with `#message=<id>`, `#mail=<id>`, `#request=<id>` or `#call=<id>` is a chat with a bot, a mail of it, what it asks to be let do or a call that it asks to make; a seat is named by its own GRN likewise. The `preview` of `#call=` is `hidden` for who may not read the call, and no row's `line` holds an argument. `grn:<org>/iam/org-export/<id>` is a download of the organization's data and `grn:<org>/iam/staff-grant/<id>` a grant to garam's staff. They are on a row of kind `company` alone, and no task links them. Its `preview` is `read` and its `title` the organization's name for every reader; an owner alone opens it.
 	// `grn:<org>/iam/bot/<bot>/email-thread/<id>` is a thread of a bot's email, with `#email=<id>` or `#send=<id>` a place in it, and `grn:<org>/iam/email-domain/<id>` an email domain. Its `preview` is `hidden` for anybody who may not read that email, and the title is then empty.
 	// `grn:<org>/iam/connection/<name>` is a connection of the organization.
+	// `grn:<org>/iam/direct-message/user/<id>`, `.../bot/<id>` and `.../seat/<id>` are the caller's conversation with that person, declared bot or member's bot, with `#message=<id>` one message of it. A screen opens it by `listDirectMessages`, whose `with` is the address of the same `<id>`. The rows of a conversation are of kind `mail`, their `title` the first sentence of the message, read as the list is. Its `preview` is `hidden` for anybody but its two.
 	// `grn:<org>/iam/bot/<bot>/slack-thread/<id>` is a thread of Slack a bot was called in, with `#call=<id>` one call there. Both IDs are garam's own. Its `preview` is `hidden` for anybody who did not call there, and the title is then empty.
 	// Outside garam it is an `https` address.
 	// Two links are the same where they are equal as text. A search by `link` compares without the locator.
@@ -16001,6 +16244,32 @@ type WebhookSecret struct {
 // WebhookSecretValue What requests are signed with. garam answers it once and keeps it sealed.
 type WebhookSecretValue = string
 
+// WorkBot One of the organization's bots and how much it finished. One that `listBots` answers has the two states of that list, and one declared on a cluster has `availability`, where garam judged it.
+type WorkBot struct {
+	// Availability Whether the bot can take a message, as `getBotAvailability` judges it (ADR-0197). Absent where garam did not judge it, which says nothing of the bot.
+	Availability *ChatBotAvailability `json:"availability,omitempty"`
+
+	// Bot A person, a bot, or the seat of a member's bot, as a task names one.
+	Bot TaskPerson `json:"bot"`
+
+	// Finished How many tasks it finished in the last 30 days.
+	Finished int `json:"finished"`
+
+	// ProvisioningState What the operator reports about the bot's pod. `pending` is a bot no operator has reported on yet. `provisioned` is a bot whose workload an operator built and which reports no ready replica: it says the pod was built and nothing about its health. `ready` is a bot whose workload reports a ready replica, so its containers are running; it says nothing about whether the bot inside them works. `failed` is a bot an operator observed cannot start, which is a stricter observation than an absent ready replica: an operator with only a replica count reports `provisioned`, so a state other than `failed` is not evidence the pod can start. What an operator may report, and when, is `api/machine.yaml`'s — the specification the reporting party holds, not this one.
+	ProvisioningState *BotProvisioningState `json:"provisioningState,omitempty"`
+
+	// RuntimeState What the bot reports about itself. `unknown` is a bot that has not reported since it was created. `connected` and `disconnected` are what the bot last reported about whether it is running: garam records the report and checks nothing behind it, so each names what the bot last said rather than what is true now.
+	RuntimeState *BotRuntimeState `json:"runtimeState,omitempty"`
+}
+
+// WorkBotList defines model for WorkBotList.
+type WorkBotList struct {
+	Bots []WorkBot `json:"bots"`
+
+	// NextPageToken Reads the next page; absent at the end.
+	NextPageToken *string `json:"nextPageToken,omitempty"`
+}
+
 // WorkChange defines model for WorkChange.
 type WorkChange struct {
 	State WorkState `json:"state"`
@@ -16035,6 +16304,28 @@ type WorkItemList struct {
 
 // WorkState defines model for WorkState.
 type WorkState string
+
+// WorkTask A task of one of the organization's bots, as this reader may know it. Who is not in the task is answered `bot` and `at` alone, so neither its title, what was said, its people nor its ID, and nothing says why (ADR-0490).
+type WorkTask struct {
+	// At When a task that waits was last moved, or a finished one was done.
+	At time.Time `json:"at"`
+
+	// Bot A person, a bot, or the seat of a member's bot, as a task names one.
+	Bot TaskPerson `json:"bot"`
+
+	// Said Of a task that waits, what it waits with: the question its assignee asked that is open, the one asked last where there are several, and else the note of its last move. Of a finished one, the note it was finished with. Its writer's words, material to read. Absent where `task` is, and where nothing was said.
+	Said *string `json:"said,omitempty"`
+
+	// Task The task, without `text`; absent for who is not in it, and a screen then says "Not shared with you".
+	Task *Task `json:"task,omitempty"`
+}
+
+// WorkTaskList defines model for WorkTaskList.
+type WorkTaskList struct {
+	// NextPageToken Reads the next page; absent at the end. It is sealed and tells nothing of a task that was left unnamed.
+	NextPageToken *string    `json:"nextPageToken,omitempty"`
+	Tasks         []WorkTask `json:"tasks"`
+}
 
 // AppSlug defines model for app.
 type AppSlug = string
@@ -16288,7 +16579,7 @@ type WithoutFiles = bool
 // WithoutTasks defines model for withoutTasks.
 type WithoutTasks = bool
 
-// ContractError An RFC 9457 Problem Details object, served as `application/problem+json` (ADR-0327). `type`, `title`, `status`, `detail` and `instance` are RFC 9457's members; `kind`, `reason`, `path`, `resource` and `line` are garam's extension members.
+// ContractError An RFC 9457 Problem Details object, served as `application/problem+json` (ADR-0327). `type`, `title`, `status`, `detail` and `instance` are RFC 9457's members; `kind`, `reason`, `path`, `resource`, `line`, `changedBy` and `changedAt` are garam's extension members.
 type ContractError = Error
 
 // AuthorizeParams defines parameters for Authorize.
@@ -16704,6 +16995,15 @@ type GetBotAvailabilityParams struct {
 	Wait *AvailabilityWait `form:"wait,omitempty" json:"wait,omitempty"`
 }
 
+// ListBotConnectionToolsParams defines parameters for ListBotConnectionTools.
+type ListBotConnectionToolsParams struct {
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
 // ListBotEmailSendsParams defines parameters for ListBotEmailSends.
 type ListBotEmailSendsParams struct {
 	// State List the sends in this state alone.
@@ -16721,6 +17021,15 @@ type ListBotEmailSendsParams struct {
 
 // ListBotEventsParams defines parameters for ListBotEvents.
 type ListBotEventsParams struct {
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
+// ListBotFinishedTasksParams defines parameters for ListBotFinishedTasks.
+type ListBotFinishedTasksParams struct {
 	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
 	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
 
@@ -17087,6 +17396,24 @@ type ListOrgEventsParams struct {
 	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
 }
 
+// ListOrgExportsParams defines parameters for ListOrgExports.
+type ListOrgExportsParams struct {
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
+// ListOrgExportPassedParams defines parameters for ListOrgExportPassed.
+type ListOrgExportPassedParams struct {
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
 // ListGroupsParams defines parameters for ListGroups.
 type ListGroupsParams struct {
 	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
@@ -17432,6 +17759,15 @@ type ListTaskCommentsParams struct {
 	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
 }
 
+// UnlinkTaskParams defines parameters for UnlinkTask.
+type UnlinkTaskParams struct {
+	// Link The link to take off, as `Task.links` has it.
+	Link ResourceLink `form:"link" json:"link"`
+
+	// Version The task's version as the caller read it.
+	Version int `form:"version" json:"version"`
+}
+
 // ListTaskMovesParams defines parameters for ListTaskMoves.
 type ListTaskMovesParams struct {
 	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
@@ -17465,10 +17801,37 @@ type ListWorkItemsParams struct {
 	Assignee string `form:"assignee" json:"assignee"`
 }
 
+// ListWorkBotsParams defines parameters for ListWorkBots.
+type ListWorkBotsParams struct {
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
+// ListWorkWaitingParams defines parameters for ListWorkWaiting.
+type ListWorkWaitingParams struct {
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
 // DescribeGrnParams defines parameters for DescribeGrn.
 type DescribeGrnParams struct {
 	// Grn The name to describe.
 	Grn string `form:"grn" json:"grn"`
+}
+
+// CompleteSlackLinkParams defines parameters for CompleteSlackLink.
+type CompleteSlackLinkParams struct {
+	State string  `form:"state" json:"state"`
+	Code  *string `form:"code,omitempty" json:"code,omitempty"`
+
+	// Error Slack's error code, such as `access_denied`.
+	Error *string `form:"error,omitempty" json:"error,omitempty"`
 }
 
 // UploadOrderFileParams defines parameters for UploadOrderFile.
@@ -17573,6 +17936,9 @@ type EndMyErrandRunJSONRequestBody = ErrandRunEnd
 // HandBackToMyOwnerJSONRequestBody defines body for HandBackToMyOwner for application/json ContentType.
 type HandBackToMyOwnerJSONRequestBody = ErrandHandBack
 
+// KeepMyErrandRunJSONRequestBody defines body for KeepMyErrandRun for application/json ContentType.
+type KeepMyErrandRunJSONRequestBody = ErrandKeep
+
 // AnswerErrandQuestionJSONRequestBody defines body for AnswerErrandQuestion for application/json ContentType.
 type AnswerErrandQuestionJSONRequestBody = ErrandAnswerDraft
 
@@ -17584,6 +17950,9 @@ type TakeMyErrandJSONRequestBody = ErrandTake
 
 // MarkMyInboxJSONRequestBody defines body for MarkMyInbox for application/json ContentType.
 type MarkMyInboxJSONRequestBody = InboxMarks
+
+// PreviewMyLinksJSONRequestBody defines body for PreviewMyLinks for application/json ContentType.
+type PreviewMyLinksJSONRequestBody = LinkPreviewRequest
 
 // ChangeMyPasswordJSONRequestBody defines body for ChangeMyPassword for application/json ContentType.
 type ChangeMyPasswordJSONRequestBody = PasswordChange
@@ -17651,6 +18020,15 @@ type AskInBotChatJSONRequestBody = ChatCardDraft
 // RenameBotJSONRequestBody defines body for RenameBot for application/json ContentType.
 type RenameBotJSONRequestBody = BotPatch
 
+// SetBotAnswererJSONRequestBody defines body for SetBotAnswerer for application/json ContentType.
+type SetBotAnswererJSONRequestBody = BotAnswererSettings
+
+// CallBotConnectionToolJSONRequestBody defines body for CallBotConnectionTool for application/json ContentType.
+type CallBotConnectionToolJSONRequestBody = ConnectionCallRequest
+
+// SetBotConnectionJSONRequestBody defines body for SetBotConnection for application/json ContentType.
+type SetBotConnectionJSONRequestBody = BotConnectionSettings
+
 // SetBotContactJSONRequestBody defines body for SetBotContact for application/json ContentType.
 type SetBotContactJSONRequestBody = BotContact
 
@@ -17686,6 +18064,9 @@ type PostChatMessageJSONRequestBody = ChatDraft
 
 // SetChatSettingsJSONRequestBody defines body for SetChatSettings for application/json ContentType.
 type SetChatSettingsJSONRequestBody = ChatSettings
+
+// AnswerConnectionCallJSONRequestBody defines body for AnswerConnectionCall for application/json ContentType.
+type AnswerConnectionCallJSONRequestBody = ConnectionCallAnswer
 
 // StartConnectionJSONRequestBody defines body for StartConnection for application/json ContentType.
 type StartConnectionJSONRequestBody = ConnectionStart
@@ -17892,6 +18273,9 @@ type PutInstanceDeclarationJSONRequestBody = DeclarationWrite
 // CreateInvitationJSONRequestBody defines body for CreateInvitation for application/json ContentType.
 type CreateInvitationJSONRequestBody = InvitationCreate
 
+// PreviewLinksJSONRequestBody defines body for PreviewLinks for application/json ContentType.
+type PreviewLinksJSONRequestBody = LinkPreviewRequest
+
 // SendOrgMailJSONRequestBody defines body for SendOrgMail for application/json ContentType.
 type SendOrgMailJSONRequestBody = OrgMailBody
 
@@ -18095,6 +18479,9 @@ type AcceptBotSeatTermsJSONRequestBody = BotSeatTermsAnswer
 // DeclineBotSeatTermsJSONRequestBody defines body for DeclineBotSeatTerms for application/json ContentType.
 type DeclineBotSeatTermsJSONRequestBody = BotSeatTermsAnswer
 
+// SetOrgServiceJSONRequestBody defines body for SetOrgService for application/json ContentType.
+type SetOrgServiceJSONRequestBody = OrgServiceChange
+
 // CreateOrgSkillJSONRequestBody defines body for CreateOrgSkill for application/json ContentType.
 type CreateOrgSkillJSONRequestBody = OrgSkillCreate
 
@@ -18118,6 +18505,12 @@ type CommentTaskJSONRequestBody = TaskCommentDraft
 
 // ChangeTaskCommentJSONRequestBody defines body for ChangeTaskComment for application/json ContentType.
 type ChangeTaskCommentJSONRequestBody = TaskCommentChange
+
+// GiveTaskToMyBotJSONRequestBody defines body for GiveTaskToMyBot for application/json ContentType.
+type GiveTaskToMyBotJSONRequestBody = TaskErrandDraft
+
+// LinkTaskJSONRequestBody defines body for LinkTask for application/json ContentType.
+type LinkTaskJSONRequestBody = TaskLinkDraft
 
 // MoveTaskJSONRequestBody defines body for MoveTask for application/json ContentType.
 type MoveTaskJSONRequestBody = TaskMoveDraft
@@ -18532,6 +18925,9 @@ type ServerInterface interface {
 	// MarkMyInbox Mark rows of the caller's Inbox.
 	// (POST /v1/me/inbox)
 	MarkMyInbox(w http.ResponseWriter, r *http.Request)
+	// PreviewMyLinks Read what links of no organization lead to.
+	// (POST /v1/me/links/preview)
+	PreviewMyLinks(w http.ResponseWriter, r *http.Request)
 	// ListMyOrgMail Read the mail organizations sent to every member that reached the caller.
 	// (GET /v1/me/org-mail)
 	ListMyOrgMail(w http.ResponseWriter, r *http.Request, params ListMyOrgMailParams)
@@ -18723,9 +19119,33 @@ type ServerInterface interface {
 	// RenameBot Rename a bot. Requires `iam:bot.rename`.
 	// (PATCH /v1/orgs/{org}/bots/{bot})
 	RenameBot(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug)
+	// GetBotAnswerer Read who a bot's asks go to. Requires `iam:bot.configure`, or the registered bot's ownership.
+	// (GET /v1/orgs/{org}/bots/{bot}/answerer)
+	GetBotAnswerer(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug)
+	// SetBotAnswerer Name who a bot's asks go to. Requires `iam:bot.configure`.
+	// (PUT /v1/orgs/{org}/bots/{bot}/answerer)
+	SetBotAnswerer(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug)
 	// GetBotAvailability Read whether a bot can take a message, optionally holding for a change. Requires the `member` role.
 	// (GET /v1/orgs/{org}/bots/{bot}/availability)
 	GetBotAvailability(w http.ResponseWriter, r *http.Request, org Org, botDeclaration BotDeclaration, params GetBotAvailabilityParams)
+	// CallBotConnectionTool Call a tool of a connection, or ask to. Requires `iam:bot.tool-call`.
+	// (POST /v1/orgs/{org}/bots/{bot}/connection-calls)
+	CallBotConnectionTool(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug)
+	// ReadConnectionCall Read a call the bot made. Requires `iam:bot.tool-call`.
+	// (GET /v1/orgs/{org}/bots/{bot}/connection-calls/{call})
+	ReadConnectionCall(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug, call ConnectionCallID)
+	// ListBotConnectionTools List the tools of the connections a bot was given. Requires `iam:bot.tool-call`.
+	// (GET /v1/orgs/{org}/bots/{bot}/connection-tools)
+	ListBotConnectionTools(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug, params ListBotConnectionToolsParams)
+	// ListBotConnections List the connections a bot can have, and which it has. Requires `iam:bot.configure`, or the registered bot's ownership.
+	// (GET /v1/orgs/{org}/bots/{bot}/connections)
+	ListBotConnections(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug)
+	// RemoveBotConnection Take a connection from a bot. Requires `iam:bot.configure`.
+	// (DELETE /v1/orgs/{org}/bots/{bot}/connections/{connection})
+	RemoveBotConnection(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug, connectionName ConnectionName)
+	// SetBotConnection Give a bot a connection, or set whether it asks first. Requires `iam:bot.configure`.
+	// (PUT /v1/orgs/{org}/bots/{bot}/connections/{connection})
+	SetBotConnection(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug, connectionName ConnectionName)
 	// SetBotContact Make a bot's contact public or private. Requires `iam:bot.configure`.
 	// (PUT /v1/orgs/{org}/bots/{bot}/contact)
 	SetBotContact(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug)
@@ -18756,6 +19176,9 @@ type ServerInterface interface {
 	// ListBotEvents List a bot's recent changes of state. Requires the `member` role.
 	// (GET /v1/orgs/{org}/bots/{bot}/events)
 	ListBotEvents(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug, params ListBotEventsParams)
+	// ListBotFinishedTasks List the tasks a bot of the organization finished. Requires `iam:bot.read` on the bot.
+	// (GET /v1/orgs/{org}/bots/{bot}/finished-tasks)
+	ListBotFinishedTasks(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug, params ListBotFinishedTasksParams)
 	// ListBotInbox List a bot's Inbox. Requires `iam:task.read`.
 	// (GET /v1/orgs/{org}/bots/{bot}/inbox)
 	ListBotInbox(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug, params ListBotInboxParams)
@@ -18849,6 +19272,12 @@ type ServerInterface interface {
 	// StopChatWork Stop the work of one message. Requires `iam:chat.read`.
 	// (POST /v1/orgs/{org}/chat/works/{message}/stop)
 	StopChatWork(w http.ResponseWriter, r *http.Request, org Org, message string)
+	// GetConnectionCall Read an ask of a call. Requires the `member` role.
+	// (GET /v1/orgs/{org}/connection-calls/{call})
+	GetConnectionCall(w http.ResponseWriter, r *http.Request, org Org, call ConnectionCallID)
+	// AnswerConnectionCall Allow or deny a call that waits, send it again or end it. Requires that the caller answers for the bot.
+	// (POST /v1/orgs/{org}/connection-calls/{call}/answer)
+	AnswerConnectionCall(w http.ResponseWriter, r *http.Request, org Org, call ConnectionCallID)
 	// ListConnectionProviders List the apps the organization can connect, as this deployment offers them. Requires the `member` role.
 	// (GET /v1/orgs/{org}/connection-providers)
 	ListConnectionProviders(w http.ResponseWriter, r *http.Request, org Org)
@@ -19252,6 +19681,24 @@ type ServerInterface interface {
 	// ListOrgEvents Read what happened in an organization beyond its audit records. Requires the `admin` role.
 	// (GET /v1/orgs/{org}/events)
 	ListOrgEvents(w http.ResponseWriter, r *http.Request, org Org, params ListOrgEventsParams)
+	// ListOrgExports List the downloads of an organization's data, newest first. Requires an owner.
+	// (GET /v1/orgs/{org}/exports)
+	ListOrgExports(w http.ResponseWriter, r *http.Request, org Org, params ListOrgExportsParams)
+	// PrepareOrgExport Prepare a download of an organization's data. Requires an owner in a browser, signed in within ten minutes.
+	// (POST /v1/orgs/{org}/exports)
+	PrepareOrgExport(w http.ResponseWriter, r *http.Request, org Org)
+	// DeleteOrgExport Delete a download that is ready. Requires an owner.
+	// (DELETE /v1/orgs/{org}/exports/{export})
+	DeleteOrgExport(w http.ResponseWriter, r *http.Request, org Org, orgExportId OrgExportId)
+	// CancelOrgExport Cancel a download that is being prepared. Requires an owner.
+	// (POST /v1/orgs/{org}/exports/{export}/cancellation)
+	CancelOrgExport(w http.ResponseWriter, r *http.Request, org Org, orgExportId OrgExportId)
+	// DownloadOrgExport Download an organization's data. Requires the owner who prepared it, in a browser, signed in within ten minutes.
+	// (GET /v1/orgs/{org}/exports/{export}/file)
+	DownloadOrgExport(w http.ResponseWriter, r *http.Request, org Org, orgExportId OrgExportId)
+	// ListOrgExportPassed List what could not be put in a download. Requires an owner.
+	// (GET /v1/orgs/{org}/exports/{export}/passed)
+	ListOrgExportPassed(w http.ResponseWriter, r *http.Request, org Org, orgExportId OrgExportId, params ListOrgExportPassedParams)
 	// ListGroups List an organization's groups. Requires the `member` role.
 	// (GET /v1/orgs/{org}/groups)
 	ListGroups(w http.ResponseWriter, r *http.Request, org Org, params ListGroupsParams)
@@ -19267,10 +19714,10 @@ type ServerInterface interface {
 	// UpdateGroup Rename a group or move it under another. Requires the `admin` role.
 	// (PATCH /v1/orgs/{org}/groups/{group})
 	UpdateGroup(w http.ResponseWriter, r *http.Request, org Org, groupSlug GroupSlug)
-	// PutGroupGrant Give a team a role on the organization or one of its projects. Requires `iam:policy.attach` on the organization.
+	// PutGroupGrant Give a team a role on the organization or one of its projects. Requires `iam:group.grant` on the organization.
 	// (PUT /v1/orgs/{org}/groups/{group}/grants)
 	PutGroupGrant(w http.ResponseWriter, r *http.Request, org Org, groupSlug GroupSlug)
-	// DeleteGroupGrant Take a team's role on a resource away. Requires `iam:policy.attach` on the organization.
+	// DeleteGroupGrant Take a team's role on a resource away. Requires `iam:group.grant` on the organization.
 	// (DELETE /v1/orgs/{org}/groups/{group}/grants/{resource})
 	DeleteGroupGrant(w http.ResponseWriter, r *http.Request, org Org, groupSlug GroupSlug, grantResourceGrn GrantResourceGrn)
 	// SendTeamMail Mail a team at its address. Requires the `member` role, or is a bot of the organization's.
@@ -19279,7 +19726,7 @@ type ServerInterface interface {
 	// ListGroupMembers List a group's members. Requires the `member` role.
 	// (GET /v1/orgs/{org}/groups/{group}/members)
 	ListGroupMembers(w http.ResponseWriter, r *http.Request, org Org, groupSlug GroupSlug)
-	// AddGroupMember Add a member to a group. Requires `iam:group.member-add` on the group, and `iam:policy.attach` on the organization where the group holds grants.
+	// AddGroupMember Add a member to a group. Requires `iam:group.member-add` on the group, and `iam:group.grant` on the organization where the group holds grants.
 	// (POST /v1/orgs/{org}/groups/{group}/members)
 	AddGroupMember(w http.ResponseWriter, r *http.Request, org Org, groupSlug GroupSlug)
 	// RemoveGroupMember Remove a member from a group. Requires the `admin` role.
@@ -19387,37 +19834,46 @@ type ServerInterface interface {
 	// GetInstanceReport Read what an instance last reported, and when it last reached garam. Requires the `member` role.
 	// (GET /v1/orgs/{org}/installations/{installation}/instances/{instance}/report)
 	GetInstanceReport(w http.ResponseWriter, r *http.Request, org Org, installationSlug InstallationSlug, instanceSlug InstanceSlug)
-	// ListInvitations List the invitations that can still be accepted. Requires `iam:org.invite`.
+	// ListInvitations List the invitations that can still be accepted. Requires `iam:org.invitation-manage`.
 	// (GET /v1/orgs/{org}/invitations)
 	ListInvitations(w http.ResponseWriter, r *http.Request, org Org, params ListInvitationsParams)
 	// CreateInvitation Create an invitation. Requires the `admin` role.
 	// (POST /v1/orgs/{org}/invitations)
 	CreateInvitation(w http.ResponseWriter, r *http.Request, org Org)
-	// RevokeInvitation Revoke an invitation no one has used. Requires `iam:org.invite`.
+	// RevokeInvitation Revoke an invitation no one has used. Requires `iam:org.invitation-manage`.
 	// (DELETE /v1/orgs/{org}/invitations/{invitation})
 	RevokeInvitation(w http.ResponseWriter, r *http.Request, org Org, invitationID openapi_types.UUID)
+	// ListKeptSecrets List the secrets that wait for the caller to take. Takes a person's session alone.
+	// (GET /v1/orgs/{org}/kept-secrets)
+	ListKeptSecrets(w http.ResponseWriter, r *http.Request, org Org)
+	// TakeKeptSecret Take a kept secret, once. Takes a person's session alone.
+	// (POST /v1/orgs/{org}/kept-secrets/{keptSecret}/take)
+	TakeKeptSecret(w http.ResponseWriter, r *http.Request, org Org, keptSecret openapi_types.UUID)
 	// LeaveOrg Leave the organization. Requires membership.
 	// (POST /v1/orgs/{org}/leave)
 	LeaveOrg(w http.ResponseWriter, r *http.Request, org Org)
+	// PreviewLinks Read what links of an organization lead to. Is a member or a bot of it.
+	// (POST /v1/orgs/{org}/links/preview)
+	PreviewLinks(w http.ResponseWriter, r *http.Request, org Org)
 	// SendOrgMail Send one mail to every member of an organization. Requires the `admin` role.
 	// (POST /v1/orgs/{org}/mail)
 	SendOrgMail(w http.ResponseWriter, r *http.Request, org Org)
 	// ListOrgMembers List members of an organization. Requires the `member` role.
 	// (GET /v1/orgs/{org}/members)
 	ListOrgMembers(w http.ResponseWriter, r *http.Request, org Org)
-	// RemoveOrgMember Remove a member from the organization. Requires `iam:org.invite`, and `iam:org.delete` where the member is an owner.
+	// RemoveOrgMember Remove a member from the organization. Requires `iam:org.member-remove`, and `iam:org.delete` where the member is an owner.
 	// (DELETE /v1/orgs/{org}/members/{member})
 	RemoveOrgMember(w http.ResponseWriter, r *http.Request, org Org, memberGrn MemberGrn)
-	// UpdateOrgMember Change a member's role. Requires `iam:org.invite`, and `iam:org.delete` where the change touches an owner.
+	// UpdateOrgMember Change a member's role. Requires `iam:org.member-role`, and `iam:org.delete` where the change touches an owner.
 	// (PATCH /v1/orgs/{org}/members/{member})
 	UpdateOrgMember(w http.ResponseWriter, r *http.Request, org Org, memberGrn MemberGrn)
 	// GetMemberAccess Say what roles a person or a bot holds and where each comes from. Requires `iam:org.member-list` on the organization.
 	// (GET /v1/orgs/{org}/members/{member}/access)
 	GetMemberAccess(w http.ResponseWriter, r *http.Request, org Org, memberGrn MemberGrn)
-	// ResumeOrgMember Resume a suspended member. Requires `iam:org.invite`, and `iam:org.delete` where the member is an owner.
+	// ResumeOrgMember Resume a suspended member. Requires `iam:org.member-suspend`, and `iam:org.delete` where the member is an owner.
 	// (DELETE /v1/orgs/{org}/members/{member}/suspension)
 	ResumeOrgMember(w http.ResponseWriter, r *http.Request, org Org, memberGrn MemberGrn)
-	// SuspendOrgMember Suspend a member. Requires `iam:org.invite`, and `iam:org.delete` where the member is an owner.
+	// SuspendOrgMember Suspend a member. Requires `iam:org.member-suspend`, and `iam:org.delete` where the member is an owner.
 	// (PUT /v1/orgs/{org}/members/{member}/suspension)
 	SuspendOrgMember(w http.ResponseWriter, r *http.Request, org Org, memberGrn MemberGrn)
 	// ListModelRoutes List the model routes the organization's clusters reported. Requires the `member` role.
@@ -19828,6 +20284,12 @@ type ServerInterface interface {
 	// ListSendEvents List the message sends garam decided that name the organization, newest first. Requires `iam:audit.read`.
 	// (GET /v1/orgs/{org}/send-events)
 	ListSendEvents(w http.ResponseWriter, r *http.Request, org Org, params ListSendEventsParams)
+	// ListOrgServices Read which services an organization has on. Is a member or a bot of it.
+	// (GET /v1/orgs/{org}/services)
+	ListOrgServices(w http.ResponseWriter, r *http.Request, org Org)
+	// SetOrgService Turn a service of an organization on or off. Requires `iam:org.edit`; takes a person's session alone.
+	// (PUT /v1/orgs/{org}/services)
+	SetOrgService(w http.ResponseWriter, r *http.Request, org Org)
 	// ListOrgSkills List the organization's skills. Takes a person's session alone.
 	// (GET /v1/orgs/{org}/skills)
 	ListOrgSkills(w http.ResponseWriter, r *http.Request, org Org, params ListOrgSkillsParams)
@@ -19855,6 +20317,15 @@ type ServerInterface interface {
 	// GetOrgSkillVersion Read an applied version. Requires `iam:bot.configure` on the organization; takes a person's session alone.
 	// (GET /v1/orgs/{org}/skills/{skill}/versions/{version})
 	GetOrgSkillVersion(w http.ResponseWriter, r *http.Request, org Org, skillID SkillID, skillVersion SkillVersion)
+	// EndSlackLink End the caller's own link. Requires the `member` role.
+	// (DELETE /v1/orgs/{org}/slack/link)
+	EndSlackLink(w http.ResponseWriter, r *http.Request, org Org)
+	// GetMySlackLink Read the caller's own Slack account in the organization's workspace. Requires the `member` role.
+	// (GET /v1/orgs/{org}/slack/link)
+	GetMySlackLink(w http.ResponseWriter, r *http.Request, org Org)
+	// StartSlackLink Start linking the caller's own Slack account, and answer where to sign in to Slack. Requires the `member` role in a browser.
+	// (POST /v1/orgs/{org}/slack/link)
+	StartSlackLink(w http.ResponseWriter, r *http.Request, org Org)
 	// ListTasks Read tasks by their IDs, or those that link something. Requires `iam:task.read`.
 	// (GET /v1/orgs/{org}/tasks)
 	ListTasks(w http.ResponseWriter, r *http.Request, org Org, params ListTasksParams)
@@ -19882,6 +20353,18 @@ type ServerInterface interface {
 	// ChangeTaskComment Change a comment the caller wrote. Requires `iam:task.read`.
 	// (PATCH /v1/orgs/{org}/tasks/{task}/comments/{comment})
 	ChangeTaskComment(w http.ResponseWriter, r *http.Request, org Org, taskID TaskID, taskCommentID TaskCommentID)
+	// TakeTaskFromMyBot Take a task back from the caller's bot. Requires `iam:task.read`.
+	// (DELETE /v1/orgs/{org}/tasks/{task}/errand)
+	TakeTaskFromMyBot(w http.ResponseWriter, r *http.Request, org Org, taskID TaskID)
+	// GiveTaskToMyBot Have one of the caller's own personal bots do a task assigned to them. Requires `iam:task.write` and `iam:task.errand`.
+	// (PUT /v1/orgs/{org}/tasks/{task}/errand)
+	GiveTaskToMyBot(w http.ResponseWriter, r *http.Request, org Org, taskID TaskID)
+	// UnlinkTask Take a link off a task. Requires `iam:task.write`.
+	// (DELETE /v1/orgs/{org}/tasks/{task}/links)
+	UnlinkTask(w http.ResponseWriter, r *http.Request, org Org, taskID TaskID, params UnlinkTaskParams)
+	// LinkTask Link something to a task. Requires `iam:task.write`.
+	// (POST /v1/orgs/{org}/tasks/{task}/links)
+	LinkTask(w http.ResponseWriter, r *http.Request, org Org, taskID TaskID)
 	// ListTaskMoves List what happened to a task. Requires `iam:task.read`.
 	// (GET /v1/orgs/{org}/tasks/{task}/moves)
 	ListTaskMoves(w http.ResponseWriter, r *http.Request, org Org, taskID TaskID, params ListTaskMovesParams)
@@ -19930,6 +20413,12 @@ type ServerInterface interface {
 	// ChangeWorkItem Move a work item. Requires `iam:work.update`.
 	// (PATCH /v1/orgs/{org}/work-items/{item})
 	ChangeWorkItem(w http.ResponseWriter, r *http.Request, org Org, item string)
+	// ListWorkBots List the organization's bots with their state and how much each finished. Requires `iam:bot.read`.
+	// (GET /v1/orgs/{org}/work/bots)
+	ListWorkBots(w http.ResponseWriter, r *http.Request, org Org, params ListWorkBotsParams)
+	// ListWorkWaiting List the tasks of the organization's bots that wait for a person. Requires `iam:bot.read`.
+	// (GET /v1/orgs/{org}/work/waiting)
+	ListWorkWaiting(w http.ResponseWriter, r *http.Request, org Org, params ListWorkWaitingParams)
 	// GetPhoto Read a person's photo.
 	// (GET /v1/photos/{photo})
 	GetPhoto(w http.ResponseWriter, r *http.Request, photo string)
@@ -19951,6 +20440,9 @@ type ServerInterface interface {
 	// ListRemoteWaiting Read what a phone was woken for.
 	// (GET /v1/remote/waiting)
 	ListRemoteWaiting(w http.ResponseWriter, r *http.Request)
+	// CompleteSlackLink Complete linking a member's Slack account, as Slack redirects back to it.
+	// (GET /v1/slack/link/callback)
+	CompleteSlackLink(w http.ResponseWriter, r *http.Request, params CompleteSlackLinkParams)
 	// UploadOrderFile Upload a document to attach to an order. Requires a signed-in person.
 	// (POST /v1/store/files)
 	UploadOrderFile(w http.ResponseWriter, r *http.Request, params UploadOrderFileParams)
@@ -22378,6 +22870,20 @@ func (siw *ServerInterfaceWrapper) MarkMyInbox(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// PreviewMyLinks operation middleware
+func (siw *ServerInterfaceWrapper) PreviewMyLinks(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewMyLinks(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListMyOrgMail operation middleware
 func (siw *ServerInterfaceWrapper) ListMyOrgMail(w http.ResponseWriter, r *http.Request) {
 
@@ -24422,6 +24928,76 @@ func (siw *ServerInterfaceWrapper) RenameBot(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// GetBotAnswerer operation middleware
+func (siw *ServerInterfaceWrapper) GetBotAnswerer(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBotAnswerer(w, r, org, botSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetBotAnswerer operation middleware
+func (siw *ServerInterfaceWrapper) SetBotAnswerer(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetBotAnswerer(w, r, org, botSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetBotAvailability operation middleware
 func (siw *ServerInterfaceWrapper) GetBotAvailability(w http.ResponseWriter, r *http.Request) {
 
@@ -24477,6 +25053,272 @@ func (siw *ServerInterfaceWrapper) GetBotAvailability(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetBotAvailability(w, r, org, botDeclaration, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CallBotConnectionTool operation middleware
+func (siw *ServerInterfaceWrapper) CallBotConnectionTool(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CallBotConnectionTool(w, r, org, botSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReadConnectionCall operation middleware
+func (siw *ServerInterfaceWrapper) ReadConnectionCall(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "call" -------------
+	var call ConnectionCallID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "call", r.PathValue("call"), &call, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "call", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReadConnectionCall(w, r, org, botSlug, call)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBotConnectionTools operation middleware
+func (siw *ServerInterfaceWrapper) ListBotConnectionTools(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListBotConnectionToolsParams
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBotConnectionTools(w, r, org, botSlug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBotConnections operation middleware
+func (siw *ServerInterfaceWrapper) ListBotConnections(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBotConnections(w, r, org, botSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveBotConnection operation middleware
+func (siw *ServerInterfaceWrapper) RemoveBotConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "connection" -------------
+	var connectionName ConnectionName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "connection", r.PathValue("connection"), &connectionName, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "connection", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveBotConnection(w, r, org, botSlug, connectionName)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetBotConnection operation middleware
+func (siw *ServerInterfaceWrapper) SetBotConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "connection" -------------
+	var connectionName ConnectionName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "connection", r.PathValue("connection"), &connectionName, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "connection", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetBotConnection(w, r, org, botSlug, connectionName)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -24947,6 +25789,70 @@ func (siw *ServerInterfaceWrapper) ListBotEvents(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListBotEvents(w, r, org, botSlug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBotFinishedTasks operation middleware
+func (siw *ServerInterfaceWrapper) ListBotFinishedTasks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListBotFinishedTasksParams
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBotFinishedTasks(w, r, org, botSlug, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -26380,6 +27286,76 @@ func (siw *ServerInterfaceWrapper) StopChatWork(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.StopChatWork(w, r, org, message)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetConnectionCall operation middleware
+func (siw *ServerInterfaceWrapper) GetConnectionCall(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "call" -------------
+	var call ConnectionCallID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "call", r.PathValue("call"), &call, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "call", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetConnectionCall(w, r, org, call)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AnswerConnectionCall operation middleware
+func (siw *ServerInterfaceWrapper) AnswerConnectionCall(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "call" -------------
+	var call ConnectionCallID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "call", r.PathValue("call"), &call, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "call", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AnswerConnectionCall(w, r, org, call)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -31256,6 +32232,256 @@ func (siw *ServerInterfaceWrapper) ListOrgEvents(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// ListOrgExports operation middleware
+func (siw *ServerInterfaceWrapper) ListOrgExports(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListOrgExportsParams
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListOrgExports(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PrepareOrgExport operation middleware
+func (siw *ServerInterfaceWrapper) PrepareOrgExport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PrepareOrgExport(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteOrgExport operation middleware
+func (siw *ServerInterfaceWrapper) DeleteOrgExport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "export" -------------
+	var orgExportId OrgExportId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "export", r.PathValue("export"), &orgExportId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "export", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteOrgExport(w, r, org, orgExportId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CancelOrgExport operation middleware
+func (siw *ServerInterfaceWrapper) CancelOrgExport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "export" -------------
+	var orgExportId OrgExportId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "export", r.PathValue("export"), &orgExportId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "export", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CancelOrgExport(w, r, org, orgExportId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DownloadOrgExport operation middleware
+func (siw *ServerInterfaceWrapper) DownloadOrgExport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "export" -------------
+	var orgExportId OrgExportId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "export", r.PathValue("export"), &orgExportId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "export", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DownloadOrgExport(w, r, org, orgExportId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListOrgExportPassed operation middleware
+func (siw *ServerInterfaceWrapper) ListOrgExportPassed(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "export" -------------
+	var orgExportId OrgExportId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "export", r.PathValue("export"), &orgExportId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "export", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListOrgExportPassedParams
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListOrgExportPassed(w, r, org, orgExportId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListGroups operation middleware
 func (siw *ServerInterfaceWrapper) ListGroups(w http.ResponseWriter, r *http.Request) {
 
@@ -33095,6 +34321,67 @@ func (siw *ServerInterfaceWrapper) RevokeInvitation(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// ListKeptSecrets operation middleware
+func (siw *ServerInterfaceWrapper) ListKeptSecrets(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListKeptSecrets(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TakeKeptSecret operation middleware
+func (siw *ServerInterfaceWrapper) TakeKeptSecret(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "keptSecret" -------------
+	var keptSecret openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "keptSecret", r.PathValue("keptSecret"), &keptSecret, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "keptSecret", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TakeKeptSecret(w, r, org, keptSecret)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // LeaveOrg operation middleware
 func (siw *ServerInterfaceWrapper) LeaveOrg(w http.ResponseWriter, r *http.Request) {
 
@@ -33112,6 +34399,32 @@ func (siw *ServerInterfaceWrapper) LeaveOrg(w http.ResponseWriter, r *http.Reque
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.LeaveOrg(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PreviewLinks operation middleware
+func (siw *ServerInterfaceWrapper) PreviewLinks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewLinks(w, r, org)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -38762,6 +40075,58 @@ func (siw *ServerInterfaceWrapper) ListSendEvents(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListOrgServices operation middleware
+func (siw *ServerInterfaceWrapper) ListOrgServices(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListOrgServices(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetOrgService operation middleware
+func (siw *ServerInterfaceWrapper) SetOrgService(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetOrgService(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListOrgSkills operation middleware
 func (siw *ServerInterfaceWrapper) ListOrgSkills(w http.ResponseWriter, r *http.Request) {
 
@@ -39095,6 +40460,84 @@ func (siw *ServerInterfaceWrapper) GetOrgSkillVersion(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetOrgSkillVersion(w, r, org, skillID, skillVersion)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// EndSlackLink operation middleware
+func (siw *ServerInterfaceWrapper) EndSlackLink(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EndSlackLink(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMySlackLink operation middleware
+func (siw *ServerInterfaceWrapper) GetMySlackLink(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMySlackLink(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartSlackLink operation middleware
+func (siw *ServerInterfaceWrapper) StartSlackLink(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartSlackLink(w, r, org)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -39494,6 +40937,175 @@ func (siw *ServerInterfaceWrapper) ChangeTaskComment(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ChangeTaskComment(w, r, org, taskID, taskCommentID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TakeTaskFromMyBot operation middleware
+func (siw *ServerInterfaceWrapper) TakeTaskFromMyBot(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "task" -------------
+	var taskID TaskID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "task", r.PathValue("task"), &taskID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "task", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TakeTaskFromMyBot(w, r, org, taskID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GiveTaskToMyBot operation middleware
+func (siw *ServerInterfaceWrapper) GiveTaskToMyBot(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "task" -------------
+	var taskID TaskID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "task", r.PathValue("task"), &taskID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "task", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GiveTaskToMyBot(w, r, org, taskID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UnlinkTask operation middleware
+func (siw *ServerInterfaceWrapper) UnlinkTask(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "task" -------------
+	var taskID TaskID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "task", r.PathValue("task"), &taskID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "task", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UnlinkTaskParams
+
+	// ------------- Required query parameter "link" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "link", r.URL.Query(), &params.Link, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "link"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "link", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "version" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "version", r.URL.Query(), &params.Version, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "version"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnlinkTask(w, r, org, taskID, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// LinkTask operation middleware
+func (siw *ServerInterfaceWrapper) LinkTask(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "task" -------------
+	var taskID TaskID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "task", r.PathValue("task"), &taskID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "task", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LinkTask(w, r, org, taskID)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -40121,6 +41733,116 @@ func (siw *ServerInterfaceWrapper) ChangeWorkItem(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListWorkBots operation middleware
+func (siw *ServerInterfaceWrapper) ListWorkBots(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListWorkBotsParams
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWorkBots(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListWorkWaiting operation middleware
+func (siw *ServerInterfaceWrapper) ListWorkWaiting(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListWorkWaitingParams
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWorkWaiting(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetPhoto operation middleware
 func (siw *ServerInterfaceWrapper) GetPhoto(w http.ResponseWriter, r *http.Request) {
 
@@ -40253,6 +41975,65 @@ func (siw *ServerInterfaceWrapper) ListRemoteWaiting(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListRemoteWaiting(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CompleteSlackLink operation middleware
+func (siw *ServerInterfaceWrapper) CompleteSlackLink(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CompleteSlackLinkParams
+
+	// ------------- Required query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "code" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "code", r.URL.Query(), &params.Code, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "code"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "code", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "error" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "error", r.URL.Query(), &params.Error, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "error"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "error", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CompleteSlackLink(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -40899,6 +42680,14 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/send-events", wrapper.ListSendEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/change-events", wrapper.ListChangeEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/access-log", wrapper.ListAccessLog)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/kept-secrets", wrapper.ListKeptSecrets)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/kept-secrets/{keptSecret}/take", wrapper.TakeKeptSecret)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/exports", wrapper.ListOrgExports)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/exports", wrapper.PrepareOrgExport)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/exports/{export}", wrapper.DeleteOrgExport)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/exports/{export}/cancellation", wrapper.CancelOrgExport)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/exports/{export}/file", wrapper.DownloadOrgExport)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/exports/{export}/passed", wrapper.ListOrgExportPassed)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/apps", wrapper.ListApps)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/apps", wrapper.CreateApp)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/apps/{app}", wrapper.DeleteApp)
@@ -41001,9 +42790,23 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/connection-providers", wrapper.ListConnectionProviders)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/connections", wrapper.ListConnections)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/connections", wrapper.StartConnection)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/connection-tools", wrapper.ListBotConnectionTools)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/connection-calls", wrapper.CallBotConnectionTool)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/connection-calls/{call}", wrapper.ReadConnectionCall)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/connections", wrapper.ListBotConnections)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/connections/{connection}", wrapper.RemoveBotConnection)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/connections/{connection}", wrapper.SetBotConnection)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/answerer", wrapper.GetBotAnswerer)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/answerer", wrapper.SetBotAnswerer)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/connection-calls/{call}", wrapper.GetConnectionCall)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/connection-calls/{call}/answer", wrapper.AnswerConnectionCall)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/connections/{connection}", wrapper.DeleteConnection)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/connections/{connection}/allow-list", wrapper.PutConnectionAllowList)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/connections/callback", wrapper.CompleteConnection)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/slack/link", wrapper.EndSlackLink)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/slack/link", wrapper.GetMySlackLink)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/slack/link", wrapper.StartSlackLink)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/slack/link/callback", wrapper.CompleteSlackLink)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/trust-policy", wrapper.DeleteTrustPolicy)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/trust-policy", wrapper.GetTrustPolicy)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/trust-policy", wrapper.PutTrustPolicy)
@@ -41273,7 +43076,14 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/comments", wrapper.CommentTask)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/comments/{comment}", wrapper.DeleteTaskComment)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/comments/{comment}", wrapper.ChangeTaskComment)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/links", wrapper.UnlinkTask)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/links", wrapper.LinkTask)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/readers", wrapper.SetTaskReaders)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/errand", wrapper.TakeTaskFromMyBot)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/tasks/{task}/errand", wrapper.GiveTaskToMyBot)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/work/bots", wrapper.ListWorkBots)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/work/waiting", wrapper.ListWorkWaiting)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/finished-tasks", wrapper.ListBotFinishedTasks)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/tasks", wrapper.ListMyTasks)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/tasks", wrapper.ListBotTasks)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/bot-runs", wrapper.ForgetRegisteredBotRuns)
@@ -41299,6 +43109,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/email/sends/{send}/answer", wrapper.AnswerBotEmailSend)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/inbox", wrapper.ListBotInbox)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/inbox", wrapper.MarkBotInbox)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/links/preview", wrapper.PreviewLinks)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/links/preview", wrapper.PreviewMyLinks)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/services", wrapper.ListOrgServices)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/services", wrapper.SetOrgService)
 
 	return m
 }

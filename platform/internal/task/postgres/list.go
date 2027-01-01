@@ -16,6 +16,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/task"
 	"github.com/garamsh/garam-server/platform/internal/task/postgres/db"
 	"github.com/garamsh/garam/lib/grn"
+	rules "github.com/garamsh/garam/lib/task"
 )
 
 // ofOrg is one reading of an organization's tasks, all of it at one
@@ -35,10 +36,7 @@ func (o ofOrg) on(id uuid.UUID) onTask {
 // reading runs fn for viewer. Nothing is read, and fn not run, where
 // they are no longer a member or an active bot of the organization.
 func (s *Store) reading(ctx context.Context, org grn.GRN, viewer, what string, fn func(ofOrg) error) error {
-	return s.keys.WithPages(ctx, what, func(tx pgx.Tx, keys seal.PageKeys) error {
-		if _, err := tx.Exec(ctx, "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"); err != nil {
-			return pgxerr.Classify(err, what, nil, nil)
-		}
+	return s.keys.SnapshotPages(ctx, what, func(tx pgx.Tx, keys seal.PageKeys) error {
 		o := ofOrg{q: db.New(tx), keys: keys, org: org}
 		switch err := o.on(uuid.Nil).active(ctx, viewer); {
 		case errors.Is(err, task.ErrNotFound):
@@ -247,13 +245,21 @@ func (o ofOrg) open(ctx context.Context, l task.Listing) ([]uuid.UUID, map[strin
 	if err != nil {
 		return nil, nil, counts, pgxerr.Classify(err, "read open questions", nil, nil)
 	}
+	errands, err := o.errands(ctx, all)
+	if err != nil {
+		return nil, nil, counts, err
+	}
 	places := make([]task.Place, len(rows))
 	for i, r := range rows {
 		asked := slices.ContainsFunc(askers, func(a db.OpenAskersRow) bool {
 			return a.TaskID == r.ID && heads[i].Answers(l.Who, a.ByGrn)
 		})
-		counts.Count(heads[i], l.Who, asked)
-		places[i] = heads[i].OpenPlace(l.Who, r.MovedAt.Time, uuid.UUID(r.ID.Bytes).String())
+		var state rules.ErrandState
+		if e := errands[r.ID.Bytes]; e != nil {
+			state = e.State
+		}
+		counts.Count(heads[i], state, l.Who, asked)
+		places[i] = heads[i].OpenPlace(l.Who, state, r.MovedAt.Time, uuid.UUID(r.ID.Bytes).String())
 	}
 	if counts.Done, err = o.countDone(ctx, task.Listing{Who: l.Who, Reader: l.Reader}); err != nil {
 		return nil, nil, counts, err

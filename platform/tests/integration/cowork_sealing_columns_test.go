@@ -30,11 +30,15 @@ var sealedInPlace = []string{
 	"org_skill_versions.name", "org_skill_versions.summary", "org_skill_versions.body",
 	"cowork_draft_keys.draft_key",
 	"tasks.head", "tasks.text", "task_moves.said", "task_questions.said", "task_answers.said", "task_comments.said",
+	"task_errand_questions.said", "task_errand_answers.said",
 }
 
 // messageTables are the tables of what people and bots write to one
 // another.
 var messageTables = []string{"org_messages", "org_chat_settings", "messages", "registered_bot_mail", "bot_seat_mail", "team_mail", "org_mail"}
+
+// wordTables are the tables of what bots are told (ADR-0479 decision 14).
+var wordTables = []string{"registered_bots", "bot_seat_terms", "bot_declarations", "bot_declaration_changes"}
 
 // readableColumns are the columns of the sealed tables that stay
 // readable, none of them what a person wrote: who, which, of what kind,
@@ -43,6 +47,13 @@ var messageTables = []string{"org_messages", "org_chat_settings", "messages", "r
 // the personal bot's as its record had it when it was picked, and
 // bot_look is the names of the parts it was drawn with.
 var readableColumns = []string{
+	// A task's errand is kept as Cowork's is.
+	"task_errand_answers.org_grn",
+	"task_errand_events.bot_grn", "task_errand_events.let_readers", "task_errand_events.org_grn", "task_errand_events.owner_grn",
+	"task_errand_events.state", "task_errand_events.why",
+	"task_errand_questions.org_grn", "task_errand_questions.owner_grn",
+	"task_errands.bot_grn", "task_errands.bot_look", "task_errands.bot_name", "task_errands.org_grn", "task_errands.over_why",
+	"task_errands.owner_grn", "task_errands.run_key", "task_errands.state", "task_errands.stopped_why",
 	"cowork_answers.by_grn",
 	"cowork_blob_pieces.org_grn", "cowork_blob_pieces.state",
 	"cowork_blobs.org_grn", "cowork_blobs.started_by", "cowork_blobs.state",
@@ -54,8 +65,10 @@ var readableColumns = []string{
 	"cowork_draft_keys.org_grn", "cowork_draft_keys.user_grn",
 	"cowork_errand_events.bot_grn", "cowork_errand_events.let_readers", "cowork_errand_events.org_grn", "cowork_errand_events.owner_grn",
 	"cowork_errand_events.state", "cowork_errand_events.why",
-	"cowork_errand_pages.owner_grn", "cowork_errand_pages.readers", "cowork_errand_questions.owner_grn",
-	"cowork_errand_reads.bot_grn", "cowork_errands.bot_grn", "cowork_errands.bot_look", "cowork_errands.bot_name", "cowork_errands.org_grn", "cowork_errands.over_why",
+	// An event holds a link and no word.
+	"cowork_events.kind", "cowork_events.link", "cowork_events.locator", "cowork_events.org_grn", "cowork_events.reader_grn",
+	"cowork_errand_pages.org_grn", "cowork_errand_pages.owner_grn", "cowork_errand_pages.readers", "cowork_errand_questions.owner_grn",
+	"cowork_errand_reads.org_grn", "cowork_errand_reads.bot_grn", "cowork_errands.bot_grn", "cowork_errands.bot_look", "cowork_errands.bot_name", "cowork_errands.org_grn", "cowork_errands.over_why",
 	"cowork_errands.owner_grn", "cowork_errands.state",
 	"cowork_live_updates.editor_grn",
 	"cowork_meetings.note_taker", "cowork_meetings.started_by",
@@ -77,6 +90,9 @@ var readableColumns = []string{
 	"messages.recipient_grn", "messages.sender_grn", "messages.traceparent",
 	"org_chat_settings.conversation", "org_chat_settings.org_grn", "org_chat_settings.owner_grn",
 	"org_messages.org_grn", "org_messages.recipient_grn", "org_messages.sender_grn", "org_messages.request_id",
+	// Why a bot could not answer, a code of at most 32 letters and digits
+	// on the way in and out.
+	"org_messages.failure",
 	"bot_seat_mail.id", "bot_seat_mail.from_bot_grn", "bot_seat_mail.person_grn", "bot_seat_mail.seat_grn",
 	"registered_bot_mail.id", "registered_bot_mail.bot_grn", "registered_bot_mail.direction", "registered_bot_mail.from_bot_grn",
 	"registered_bot_mail.in_reply_to", "registered_bot_mail.person_grn",
@@ -103,6 +119,15 @@ var readableColumns = []string{
 	"task_comments.org_grn", "task_comments.by_grn",
 	"task_changes.org_grn", "task_changes.by_grn", "task_changes.via", "task_changes.parts",
 	"task_moving.org_grn", "task_gone.org_grn", "task_gone_comments.org_grn",
+	// A bot's name and its job are on the organization's list of bots.
+	"registered_bots.company", "registered_bots.engine", "registered_bots.grn", "registered_bots.isolation", "registered_bots.job",
+	"registered_bots.look", "registered_bots.model", "registered_bots.name", "registered_bots.org_grn", "registered_bots.owner_grn",
+	"registered_bots.seat_grn", "registered_bots.state",
+	"bot_seat_terms.job", "bot_seat_terms.name", "bot_seat_terms.sealed_for", "bot_seat_terms.seat_grn", "bot_seat_terms.written_by",
+	"bot_declarations.id", "bot_declarations.instance_grn", "bot_declarations.kind", "bot_declarations.name", "bot_declarations.namespace",
+	"bot_declarations.traceparent",
+	"bot_declaration_changes.declaration_id", "bot_declaration_changes.instance_grn", "bot_declaration_changes.op",
+	"bot_declaration_changes.traceparent",
 }
 
 // TestCoworkSealing_EveryColumnThatCanHoldTextIsSealedOrNamedReadable
@@ -118,7 +143,7 @@ func TestCoworkSealing_EveryColumnThatCanHoldTextIsSealedOrNamedReadable(t *test
 			JOIN information_schema.tables USING (table_schema, table_name)
 		WHERE table_type = 'BASE TABLE' AND table_schema = 'public' AND (table_name LIKE 'cowork\_%' OR table_name LIKE 'org\_skill%'
 		    OR table_name = 'tasks' OR table_name LIKE 'task\_%' OR table_name = ANY($1))
-		  AND ltrim(udt_name, '_') NOT IN ('uuid', 'timestamptz', 'int2', 'int4', 'int8', 'bool')`, messageTables)
+		  AND ltrim(udt_name, '_') NOT IN ('uuid', 'timestamptz', 'int2', 'int4', 'int8', 'bool')`, slices.Concat(messageTables, wordTables))
 	require.NoError(t, err)
 	columns, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	require.NoError(t, err)

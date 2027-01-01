@@ -619,7 +619,8 @@ ADRs:
   operators garam never dials
 - [0013](./adr/0013-agent-messaging.md) — bot messaging through a
   garam API an adapter polls; its per-organization authority issuing
-  the adapter's certificates is superseded by 0100
+  the adapter's certificates is superseded by 0100, and its poll interval
+  as the delivery latency is amended by 0491
 - [0014](./adr/0014-agent-authentication.md) — bots authenticate with
   mTLS on a listener of their own; a bot's revocation by lifetime is
   superseded by 0078, and the client certificate, its authority and
@@ -1851,7 +1852,7 @@ ADRs:
   under its token's key and not acknowledged before any later
   message, and leaves another key's claim to its lease; a replica
   holds two of a bot's polls at once and 300 a minute; the route
-  holds ADR-0191 decision 6; accepted, built (#2075)
+  holds ADR-0191 decision 6; amended by 0491; accepted, built (#2075)
 - [0195](./adr/0195-a-places-model-gateway-issues-its-own-token-and-adr-0190s-exchange-stays-the-form-at-ai-garam-sh.md)
   — a model gateway at the place issues its own model token to its
   place's issuer, through interface 5's issue surface, and garam
@@ -2885,7 +2886,7 @@ ADRs:
   its mailbox and takes a turn as the person's instruction, and its
   `replyBotChat` answer is its message in the same conversation, one
   per turn, which is no turn of any bot; supersedes 0303 decision 6;
-  amended by 0475 and 0486; accepted, Cupa's confirmation pending
+  amended by 0475, 0486 and 0491; accepted, Cupa's confirmation pending
 - [0361](./adr/0361-a-screens-one-filled-button-takes-no-colour-and-the-site-speaks-the-browsers-language.md)
   — a screen's one filled button takes no colour, near-black on light
   and near-white on dark, the indigo accent kept for the focus ring
@@ -3206,7 +3207,8 @@ ADRs:
 - [0408](./adr/0408-a-pod-goes-on-serving-while-what-sends-to-it-drops-it-and-a-policy-client-resolves-again-within-seconds.md)
   — every workload sleeps 15 s in preStop and the policy client resolves
   the policy Service again within 5 s, so a rollout fails no request in
-  the test's rollout; accepted, built in the chart and the platform
+  the test's rollout; accepted, built in the chart and the platform;
+  superseded in part by ADR-0489
 - [0409](./adr/0409-a-contact-is-matched-and-placed-by-the-teams-its-caller-may-read-and-a-bot-it-may-not-write-to-is-not-found.md)
   — a contact is matched, ordered and given its `match` by the teams the
   caller may read alone, a team under one the caller may not read is at
@@ -3439,7 +3441,7 @@ ADRs:
   an organization's tasks are moved once, with the page's ID and only
   the people who could read the page, the page untouched and a way back
   until a task changes; supersedes 0381, and 0383, 0395, 0422 and 0434
-  in part; amended by 0475, 0476 and 0479; accepted, not built
+  in part; amended by 0475, 0476, 0479 and 0492; accepted, not built
 - [0468](./adr/0468-employees-reach-their-bots-from-the-desktop-and-phone-apps-and-no-browser-is-a-device.md)
   — employees use the desktop and phone apps: the web chat is removed
   and no browser becomes a device; supersedes 0460; accepted, built
@@ -3477,6 +3479,7 @@ ADRs:
   from its line; `listAccessLog` merges it with the policy service's
   writes and denials, by who, kind, result and period; supersedes 0471;
   amends 0201, 0241, 0382, 0392, 0393 and 0436; amended by 0475;
+  superseded in part by 0497;
   accepted, built in part
 - [0474](./adr/0474-the-garam-console-has-a-frame-of-its-own-and-is-in-english-until-a-person-chooses.md)
   — a console screen is drawn in a frame of its own, with a bar, a menu
@@ -3518,7 +3521,8 @@ ADRs:
   words, and marks; arguments and answers are sealed and go after 30 days;
   amends 0475 and 0476; amended by 0478; accepted, built in part (#611:
   a provider with an MCP server, the port that calls it, its adapter,
-  the tools' list and the call limit)
+  the tools' list and the call limit; #613: the console's connecting
+  and a bot's connectors)
 - [0478](./adr/0478-garams-slack-app-commits-a-signed-event-before-it-answers-links-a-member-by-slacks-own-sign-in-posts-through-the-one-function-of-calls-and-deletes-what-it-read.md)
   — garam's side of garam ADR-0485: an event of the Slack app is taken by
   its signature, committed before the 200 and kept once; a member is
@@ -3528,7 +3532,9 @@ ADRs:
   gives a channel's name, a private one's to who is in it alone; every
   kept word has a time to go from the start, 3 days at most, and the
   conversation goes with the first of them; the app's permissions are one
-  table; amends 0413, 0475 and 0477; accepted, not built
+  table; amends 0413, 0475 and 0477; amended by 0485; accepted, built in part (#631 and
+  #632: the app as a connection of one workspace, its events by their
+  signature, and a member's link)
 - [0479](./adr/0479-a-companys-data-is-one-sealed-file-made-from-a-list-that-names-every-table-and-garams-staff-read-by-routes-of-their-own-that-refuse-without-an-owners-grant.md)
   — garam's side of garam ADR-0484: an owner who just signed in, in a
   browser, prepares and downloads one sealed file of the organization,
@@ -3539,7 +3545,18 @@ ADRs:
   an owner's grant that has an end, with a line committed before each
   answer, and offered only where no person can open the root key or write
   to a database; what is in plaintext today is sealed first; amends 0379,
-  0385 and 0467; accepted, not built
+  0385 and 0467; added to by 0480; accepted, not built
+- [0480](./adr/0480-an-orders-words-stay-with-its-maker-as-who-placed-it-is-erased-and-every-copy-of-a-sealed-word-is-sealed.md)
+  — as an account is erased, what stays of its orders is sealed again
+  under the maker's key; the log of what is declared for clusters' bots is
+  sealed with the declarations, and an order's request and result, and the
+  item that carries them, with its messages; names and an order's files
+  are not; adds to 0479; accepted, built in part
+- [0485](./adr/0485-garams-slack-app-is-turned-on-for-a-company-once-a-workspace-of-garams-own-has-answered-what-slacks-documents-leave-out.md)
+  — the Slack app's code merges before the answers of a real workspace;
+  `slackApp` is for garam's own test organization until each is written,
+  and a call from Slack starts a bot only after two of them are; amends
+  0478; accepted
 - [0486](./adr/0486-a-bots-answer-ends-its-chat-turn.md)
   — `replyBotChat` completes the turn it answers, so one that has its
   answer is not handed out again to a bot that stopped or was cut off;
@@ -3554,10 +3571,33 @@ ADRs:
   — a pull request runs every fast gate and nothing slower, `dev`'s
   merge queue runs the whole set on the commit that lands, and the push
   after it runs nothing again; supersedes 0448 and 0469; accepted, built
+- [0489](./adr/0489-the-api-pod-is-given-150-seconds-after-its-prestop-for-the-calls-of-connected-services-under-way.md)
+  — `serve api` waits 125 s at most for the calls of connected services
+  under way as it stops, and not at all where there are none; the api
+  pod's grace period is its preStop and 150 s; supersedes in part 0408;
+  accepted, built
 - [0490](./adr/0490-each-serve-api-takes-four-emails-at-once-of-which-one-organizations-are-two-at-most.md)
   — a `serve api` takes four emails at once, one organization's two at
   most, so that a sender's slow name servers hold up no one else; amends
   0476; accepted, built
+- [0491](./adr/0491-a-message-or-a-chat-turn-wakes-its-bots-held-poll-as-it-is-stored-and-the-poll-reads-again-every-five-seconds-besides.md)
+  — the store of a message or a chat turn announces its bot, which wakes
+  the polls held on it in every process; a poll reads again within five
+  seconds besides, for a lease that ran out; amends 0013, 0194 and 0360;
+  accepted, built
+- [0492](./adr/0492-the-errands-read-and-let-rows-lose-their-two-foreign-keys-with-the-tasks-errands-and-triggers-hold-what-the-keys-held.md)
+  — `cowork_errand_reads` and `cowork_errand_pages` lose their foreign
+  keys in the migration that adds the errands of tasks, and triggers
+  delete and refuse what the keys did; amends 0467 decision 16;
 - [0493](./adr/0493-what-a-send-that-did-not-go-said-is-deleted-thirty-days-after-it-ended.md)
   — what a refused, lapsed, failed or ended send said is deleted 30 days
   after, and the send stays as a record; amends 0476; accepted, built
+- [0497](./adr/0497-a-membership-change-passes-only-where-every-guardrail-is-on-its-parties-just-as-before.md)
+  — a change of who is in what passes only where each `forbid` that may
+  match a party is on them just as before; supersedes in part 0473;
+  accepted, built
+- [0495](./adr/0495-a-mention-in-a-pages-body-is-asked-about-as-the-inbox-takes-it-and-a-share-tells-those-named-alone.md)
+  — the reader of a body mention or a share is asked about as the event
+  is taken, a share tells those it names alone, an event that got no
+  answer is not set aside, one set aside holds back its reader alone, and
+  the move's mark is stated; amends 0467; accepted, built

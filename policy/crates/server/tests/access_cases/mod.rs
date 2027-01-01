@@ -69,6 +69,7 @@ async fn create_part_of(
         name: slug.into(),
         body: Some(guardrail(NO_ONE_WATCHES_BOT)),
         part_of_change: part_of_change.into(),
+        needs_carried: 0,
     });
     service.grpc.create_policy(request).await.map(|_| ())
 }
@@ -90,6 +91,7 @@ async fn a_write_part_of_a_change_is_no_line_of_the_access_log(pool: PgPool) {
         org: ACME.into(),
         policy: policy_of("marked"),
         part_of_change: "8".into(),
+        needs_carried: 0,
     });
     service.grpc.activate_policy(request).await.unwrap();
     let request = service.request(pb::DeletePolicyRequest {
@@ -99,6 +101,7 @@ async fn a_write_part_of_a_change_is_no_line_of_the_access_log(pool: PgPool) {
         org: ACME.into(),
         policy: policy_of("marked"),
         part_of_change: "9".into(),
+        needs_carried: 0,
     });
     service.grpc.delete_policy(request).await.unwrap();
     create_part_of(&mut service, "plain", "").await.unwrap();
@@ -173,6 +176,8 @@ async fn a_purge_marks_the_removal_of_what_the_platform_wrote_alone(pool: PgPool
         entities: entity(LEE).into_iter().collect(),
         id_prefix: String::new(),
         part_of_change: "7".into(),
+        keeps_naming: false,
+        needs_carried: 0,
     });
     service.grpc.purge_policies(request).await.unwrap();
 

@@ -56,11 +56,8 @@ func (s *Passes) Rows(ctx context.Context) (map[string]int64, error) {
 // one that does not open by its table and id.
 func (s *Passes) Check(ctx context.Context) ([]TableState, error) {
 	var out []TableState
-	err := s.space.Transact(ctx, "check the sealed rows", func(tx pgx.Tx, keys *Keys) error {
+	err := s.space.Snapshot(ctx, "check the sealed rows", func(tx pgx.Tx, keys *Keys) error {
 		out = nil
-		if _, err := tx.Exec(ctx, `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`); err != nil {
-			return pgxerr.Classify(err, "check the sealed rows", nil, nil)
-		}
 		all, err := listSpaceKeys(ctx, keys)
 		if err != nil {
 			return err
@@ -102,7 +99,7 @@ func (s *Passes) Check(ctx context.Context) ([]TableState, error) {
 				}
 				out = append(out, state)
 			}
-			if !t.Stays && !t.NeverPlain {
+			if !t.Stays && !t.NeverPlain && !t.Word {
 				var plain int64
 				if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM %s WHERE t.key_version = 0`, t.From)).Scan(&plain); err != nil {
 					return pgxerr.Classify(err, "count the rows of "+t.Name, nil, nil)

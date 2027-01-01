@@ -62,3 +62,7 @@ func TestCreateTask_ABotBringsSomebodyInByItsScopeAndItsHourlyBound(t *testing.T
 	require.NoError(t, by.Admit([]string{first}), "one counted already is not counted again")
 	assert.Error(t, by.Admit([]string{uuid.NewString()}), "the thirty-first in an hour")
 }
+
+func (*madeTasks) ErrandBots(context.Context, grn.GRN, []string) (map[string]task.ErrandBot, error) {
+	return nil, nil
+}

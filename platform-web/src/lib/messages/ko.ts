@@ -4,6 +4,7 @@ import { settingsKo } from "./settings.ko";
 import { placesKo } from "./places.ko";
 import { botStatusKo } from "./bot-status.ko";
 import { appsKo } from "./apps.ko";
+import { accessLogKo } from "./access-log.ko";
 import { auditKo } from "./audit.ko";
 import { permissionsKo } from "./permissions.ko";
 import { projectsKo } from "./projects.ko";
@@ -18,6 +19,7 @@ import { botPluginsKo } from "./bot-plugins.ko";
 import { botPortsKo } from "./bot-ports.ko";
 import { botScreenKo } from "./bot-screen.ko";
 import { connectionsKo } from "./connections.ko";
+import { slackLinkKo } from "./slack-link.ko";
 import { orgBotsKo } from "./org-bots.ko";
 import { modelRoutesKo } from "./model-routes.ko";
 import { consoleKo } from "./console.ko";
@@ -61,6 +63,7 @@ export const ko: Record<MessageKey, string> = {
   ...botScreenKo,
   ...botModelUsageKo,
   ...connectionsKo,
+  ...slackLinkKo,
   ...orgBotsKo,
   ...modelRoutesKo,
   ...orgsKo,
@@ -70,6 +73,7 @@ export const ko: Record<MessageKey, string> = {
   ...homeKo,
   ...projectsKo,
   ...permissionsKo,
+  ...accessLogKo,
   ...auditKo,
   ...appsKo,
   ...botStatusKo,

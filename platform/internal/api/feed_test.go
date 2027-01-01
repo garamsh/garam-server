@@ -261,10 +261,12 @@ func TestScopedRoles_AnswerUnavailableWhileTheScopedLinkIsNotApplied(t *testing.
 	slug := createOrg(t, f, owner, "acme")
 	ownerGRN := grn.New("root", user.ServiceType, "owner-sub")
 	f.permit(
+		permission{ownerGRN, org.ActionOrgUpdate}, permission{ownerGRN, org.ActionOrgRead}, permission{ownerGRN, org.ActionOrgDelete},
 		permission{ownerGRN, org.ActionGroupCreate}, permission{ownerGRN, org.ActionGroupUpdate},
 		permission{ownerGRN, org.ActionGroupDelete}, permission{ownerGRN, org.ActionProjectCreate},
 		permission{ownerGRN, org.ActionProjectUpdate}, permission{ownerGRN, org.ActionProjectDelete},
-		permission{ownerGRN, org.ActionGroupRead}, permission{ownerGRN, org.ActionProjectRead})
+		permission{ownerGRN, org.ActionGroupRead}, permission{ownerGRN, org.ActionProjectRead},
+		permission{ownerGRN, org.ActionGroupGrant}, permission{ownerGRN, org.ActionProjectGrant})
 	gate := &recordingGate{}
 	f.server.WithFeed(gate)
 	acme := orgGRNOf(slug)

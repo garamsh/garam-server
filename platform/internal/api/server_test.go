@@ -29,6 +29,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	policydecisionmocks "github.com/garamsh/garam-server/platform/internal/policydecision/mocks"
+	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam-server/platform/internal/watch"
 	"github.com/garamsh/garam/lib/errorx"
@@ -125,6 +126,7 @@ func newFixtureConfigured(t *testing.T, cfg api.Config, extra ...authn.Provider)
 		WithSignUps(f.signUps).
 		WithApps(f.apps, f.instanceKeys, f.declared, f.reports, f.botTokens).
 		WithPolicyRelay(f.policies).
+		WithMemberships(unmovedMemberships{}).
 		WithBotAvailability(bot.NewAvailabilityService(f.availability, f.apps, bot.AvailabilityConfig{Recheck: time.Hour}))
 	// Wired as `serve api` wires it: a binding failure is refused
 	// before any handler runs, so the option is what decides the body.
@@ -793,7 +795,7 @@ func TestOrgUpdate_RefusesANameThatIsEmpty(t *testing.T) {
 	f := newFixture(t)
 	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
 	slug := createOrg(t, f, owner, "acme")
-	f.permit(permission{grn.New("root", user.ServiceType, "owner-sub"), org.ActionOrgUpdate})
+	f.permit(permission{grn.New("root", user.ServiceType, "owner-sub"), org.ActionOrgEdit})
 
 	rec := f.do(t, "PATCH", "/orgs/"+slug, `{"name":""}`, owner)
 	require.Equal(t, http.StatusBadRequest, rec.Code)
@@ -814,7 +816,7 @@ func TestOrgFlow_RoleEnforcement(t *testing.T) {
 	memberGRN := grn.New("root", user.ServiceType, "member-sub")
 	f.permit(
 		permission{ownerGRN, org.ActionOrgRead},
-		permission{ownerGRN, org.ActionOrgUpdate},
+		permission{ownerGRN, org.ActionOrgEdit},
 		permission{ownerGRN, org.ActionOrgDelete},
 		permission{memberGRN, org.ActionOrgRead},
 		permission{memberGRN, org.ActionOrgMemberList},
@@ -942,7 +944,7 @@ func TestInvitationFlow_Lifecycle(t *testing.T) {
 	orgGRN := grn.Org(slug)
 	memberGRN := grn.New("root", user.ServiceType, "member-sub")
 	require.NoError(t, f.orgs.AddMember(testCtx(t), org.NewMembership(orgGRN, memberGRN, org.RoleMember)))
-	f.permit(permission{grn.New("root", user.ServiceType, "owner-sub"), org.ActionOrgInvite})
+	f.permit(permission{grn.New("root", user.ServiceType, "owner-sub"), org.ActionOrgInvitationManage})
 
 	rec := f.do(t, "POST", "/orgs/"+slug+"/invitations", `{"role":"member"}`, member)
 	assert.Equal(t, http.StatusForbidden, rec.Code)
@@ -977,7 +979,7 @@ func TestCreateInvitation_DefaultsExpiry(t *testing.T) {
 	f := newFixture(t)
 	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
 	slug := createOrg(t, f, owner, "acme")
-	f.permit(permission{grn.New("root", user.ServiceType, "owner-sub"), org.ActionOrgInvite})
+	f.permit(permission{grn.New("root", user.ServiceType, "owner-sub"), org.ActionOrgInvitationManage})
 
 	rec := f.do(t, "POST", "/orgs/"+slug+"/invitations", `{"role":"member"}`, owner)
 	require.Equal(t, http.StatusCreated, rec.Code)
@@ -1259,4 +1261,14 @@ func TestMyPreferences_KeepTheMenuOfAMembersOwnOrganizations(t *testing.T) {
 	long := strings.Repeat("a", 65)
 	rec = f.do(t, "PATCH", "/me/preferences", `{"cowork":{"`+acme+`":{"order":["`+long+`"]}}}`, ada)
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
+}
+
+// unmovedMemberships answers that a change of who is in what moves no
+// party, as the fixture holds no guardrail.
+type unmovedMemberships struct{}
+
+func (unmovedMemberships) Proposed(
+	context.Context, policyfeed.Membership, []policyfeed.Entity,
+) ([]policyfeed.Entry, error) {
+	return nil, nil
 }

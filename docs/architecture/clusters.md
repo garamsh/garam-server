@@ -248,12 +248,18 @@ instance, first met here.
   organization signed in to by OAuth from a provider `serve api` reads
   from `GARAM_CONNECTION_PROVIDERS_FILE` (the chart's `api.connections`);
   a deployment without that file offers no app and lists no connection,
-  and answers a change unavailable.
+  and answers a change unavailable. Calls asked while it had the file
+  stay: the Inbox lists their rows without what was asked and none
+  waits for a press, a chat has no card of them, an ask and a bot's call
+  answer unavailable, a bot is listed no tool, and the sweep still ends
+  what stood too long. A deployment is given that file only
+  once the console has the screen that gives a bot a connection: a bot
+  added to a list has none until somebody gives it one (below).
   `startConnection` answers the provider's authorization URL, by the
   deployment's client or one registered for the connection by RFC 7591,
   with PKCE `S256` and a state held ten minutes in `connection_flows` as
   its SHA-256, for the person who started it; `/v1/connections/callback`
-  spends it, checks `iam:org.update` again, exchanges the code, checks
+  spends it, checks `iam:connection.manage` again, exchanges the code, checks
   once more as it keeps the connection
   ([organizations.md](./organizations.md) "Such a change is held") and
   redirects to the console's connections. The access and refresh
@@ -279,13 +285,47 @@ instance, first met here.
   (`/console/orgs/{org}/connectors`, under Admin → Running) connects,
   lists, allows and disconnects them
   ([ADR-0387](./adr/0387-clusters-apps-and-connections-are-one-connectors-screen-in-two-groups.md)).
-- **Decided, not built: garam's own Slack app is one such connection**
+- **garam's own Slack app is one such connection**
   ([ADR-0478](./adr/0478-garams-slack-app-commits-a-signed-event-before-it-answers-links-a-member-by-slacks-own-sign-in-posts-through-the-one-function-of-calls-and-deletes-what-it-read.md)).
-  Its token goes to no gateway. `POST /slack/events` takes what Slack
-  sends by its signature, a member links their Slack account by signing
-  in there from garam, and a bot's posts are calls of the connection. A
-  private channel's name is shown to who is in it alone, and garam keeps
-  none.
+  A provider's entry is it by `slackApp`: the app's ID and the files of
+  one signing secret, or of two while one takes the other's place. Such
+  an entry has neither hosts nor an MCP server, so its token goes to no
+  gateway, and the file's `redirectUrl` ends in
+  `/v1/connections/callback`, since garam's other address for Slack is
+  told from it. `platform/internal/slackapp` owns what is Slack's:
+  - **A workspace is of one connection, and an organization has one**
+    (`slack_workspaces`, which goes with its connection). A second
+    organization's installation, another workspace under the same name
+    and one over a whole Slack Enterprise organization are refused, and a
+    token is revoked only where no connection is of its workspace. Once a
+    connection is kept, garam asks Slack by `auth.test` whether its token
+    is good still, and ends one whose app was removed meanwhile. An app
+    that rotates its tokens is refused.
+  - **`POST /slack/events`**, on the api's listener beside the contract's
+    routes, takes what Slack signed in the last five minutes, and
+    answers 401 to anything else and 503 to what the database did not
+    keep within a second. `app_uninstalled` and a revoked token of the
+    app's own end the connection, and a person's ends their link; the
+    event's ID is kept for a day, and one of before the installation
+    changes nothing. `sortMessage` says of a message whether a linked
+    member, somebody else or nobody calls the app. No bot is given a
+    channel yet, so a message is counted
+    (`garam_slack_events_total`) and nothing of it is kept.
+  - **A member links their own account** on the console's
+    `/console/slack-link`, which opens Slack's own sign-in with
+    `startSlackLink`. That takes a browser's session alone. The state and
+    the nonce are kept as digests in `slack_link_tries`, for ten minutes
+    and that session, and `GET /v1/slack/link/callback` spends them,
+    verifies Slack's ID token and holds its workspace to the
+    organization's. `slack_people` keeps Slack's ID of the person and the
+    member, and no token. The member, their leaving and their suspension
+    end it. Its name is read from Slack as it is shown, and what Slack
+    answered is taken for a minute, in `slack_people` for every replica.
+- **Decided, not built:** a bot's posts are calls of that connection, and
+  a linked member's call in a channel starts a bot. A private channel's
+  name is then shown to who is in it alone, and garam keeps none
+  (ADR-0478 decisions 7 to 15). The member's Inbox row about a link waits
+  for the Inbox's rows that are of no task.
 - **A cluster's connector is handed a connection's access token for one
   of its workspaces**
   ([garam ADR-0344](https://github.com/garamsh/garam/blob/878f7a2d8b5945eab36c8c63c5de0c4c091a5d55/docs/architecture/adr/0344-a-clusters-connector-is-its-egress-gateways-token-broker-and-asks-garam-for-each-app-connection-token-by-interface-4-not-the-live-channel.md)).
@@ -341,16 +381,90 @@ instance, first met here.
   (`GARAM_CONNECTION_CALL_LIMIT`). The connection keeps the account the
   service named and a number drawn from one sequence at each connecting:
   a token is read for the provider and the number decided on, and for no
-  other. No route asks for a tool or a call yet.
-- **Decided, not built: who calls such a connection, and how a call is
-  decided**
+  other. A tool whose schema
+  the database does not take is left out of the list alone.
+- **A bot holds the connections it was given**
+  ([ADR-0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)
+  decisions 4 and 5). The allow list says which bots may have one, and
+  `connection_bots` which have it, each `allow` or `ask`; a gateway's
+  token needs both. Migration 000275 gave each bot what a list gave it
+  then, and a bot listed afterwards has none until a person who may
+  configure it gives it one. `ask` is taken only for a connection
+  garam-server calls, and a bot has a service one way at most, by a
+  seat's approval too. A seat's list keeps what its bot was given, with
+  each value, for the next one. A bot of a cluster that is gone keeps
+  none. What is given, who answers and what is asked are changed, and
+  what is asked is read, from a browser's session or an app's and not a
+  CLI's. The owner of an active
+  registration reads them and changes nothing by that: reading takes
+  `iam:bot.configure` on the bot or that ownership, and account names
+  stay with who may configure the bot or update the organization
+  (`mayChange` says which the reader is). A connection a rule of the
+  organization's stops is answered `unusable: blocked`, asked of the
+  policy service as a call asks it. The owner of an active
+  registration answers for that bot; for any other, the active member
+  `bot_answerers` names.
+- **One function decides each call, and one that asks is a row handed
+  over once**
+  ([ADR-0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)
+  decisions 6 to 10). It asks in this order: the run, the request's key,
+  the gift, the rules under `iam:bot.tool-call` for the connection's name
+  and for `<connection>__<tool>`, whether the connection is connected,
+  and the arguments' 64 KiB; before the gift, that the bot is switched
+  on, which a gateway's token asks too. A provider marked `personOnly`
+  is also refused, after the rules, in a run no person asked for: a chat
+  turn or a task whose askers are all people, or the owner's message a
+  person sent, is a person's work, and an automation's or a wait's is
+  not. The list of a bot's tools and a press ask the same. The
+  request's key is the bot's own, whatever the connection. One the bot
+  asks first, and that is no read, is a row of `connection_calls` and an
+  Inbox row of kind `request` for whoever answers for the bot, 20 of
+  them open for a bot at most.
+  `getConnectionCall` and `answerConnectionCall` are a person's; a press
+  names the revision, the press and the digest it saw, and the call is
+  decided again before it is handed over. A row is `handing` before the
+  service is dialled, `unclear` once three minutes pass with no outcome,
+  and nothing hands it over again but a press. An ask lapses after seven
+  days, and the sealed arguments and answer are emptied 30 days after the
+  call ends. A gift that goes, a connection that goes, a stopped run or
+  a deleted chat turn cancels what waits and ends what failed or is
+  unclear, in that write's transaction. Whoever comes to answer for the
+  bot is given the Inbox rows of its open asks.
+  `audit_connection_calls` keeps a row of each call
+  ([audit.md](./audit.md)). `listMyInbox` lists the Inbox rows of calls
+  among those of tasks: one bot's are one link, placed by its newest
+  row, and counted once among what waits. Each is read as
+  `getConnectionCall` reads it, so a person who answers no more is shown
+  that something came and nothing of it. A row whose call waits for that
+  person's press is not put away. A call asked in a chat turn is a card
+  of the kind `call` under that turn's message, which `listChatCards`
+  and `listMyChatCards` read from the row itself: the person of the chat
+  reads that it waits and for whom, who also answers for the bot reads
+  it whole, and only theirs is among one's own cards. Both lists answer
+  these to a person in person alone, from a browser's session or an
+  app's.
+- **A bot calls what it was given, by a run's token**
+  ([ADR-0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)
+  decision 6). `listBotConnectionTools`, `callBotConnectionTool` and
+  `readConnectionCall` take the bot's delegated token that names the
+  scope `iam:bot.tool-call` and a run of the kind `chat`, `owner`,
+  `given`, `automation` or `wait`; another kind is
+  `bot.run_restricted`. The list is of the connections the bot was given
+  and can use, without what the rules forbid, and marks no run. What a
+  service answered goes out only once the run bears the outside-words
+  mark ([ADR-0408](./adr/0408-a-run-is-a-row-garam-keeps-a-run-garam-began-by-itself-with-outside-words-makes-no-outward-write-and-a-cluster-run-acts-only-as-the-owner-the-cluster-confirmed.md)),
+  and only the run that made a call reads it.
+- **Who may configure a bot, and who answered, are told in the Inbox**
+  ([ADR-0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)
+  decisions 4 and 5). A row of `inbox_rows` of the kind `event`, which
+  opens the bot, is written where a connection is made again with
+  another account or more scopes, for each member who may configure a
+  bot that has it, and where another comes to answer for a bot while an
+  ask is open, for who answered before. It is listed with the bot's
+  rows of calls, to a person in person alone.
+- **Decided, not built: what follows an answer**
   ([ADR-0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)).
-  `connection_bots` says which bot was given one and whether it asks
-  first, `bot_answerers` who answers for a bot, for its email too. What a
-  service answers is outside words and marks the run. One function
-  decides each call, and one that is no read is a row of
-  `connection_calls`, handed over once by one press. Those who may
-  configure the organization are told of a change of the account.
+  No run follows an answer, so only the run that asked reads the result.
 - **A PC is no place, and the PC places the desktop registered are
   deleted**
   ([ADR-0349](./adr/0349-the-platform-deletes-the-pc-places-the-desktop-registered-and-keeps-every-instance-route-for-clusters.md),

@@ -29,7 +29,8 @@ func (q *Queries) DeleteCommentNotices(ctx context.Context, arg DeleteCommentNot
 }
 
 const listNotices = `-- name: ListNotices :many
-SELECT k.id, k.kind, k.by_grn, coalesce(e.bot_name, cowork_name(k.by_grn))::text AS by_name, e.bot_look, k.at, (k.read_at IS NOT NULL)::boolean AS read,
+SELECT k.id, k.kind, k.by_grn, coalesce(e.bot_name, cowork_name(k.by_grn))::text AS by_name, e.bot_look,
+       (CASE WHEN e.id IS NULL THEN k.errand_id END)::uuid AS base_errand, k.at, (k.read_at IS NOT NULL)::boolean AS read,
        k.comment_id, m.thread_id, k.node_id, k.copy_id,
        coalesce(n.org_grn, '')::text AS org_grn, coalesce(o.name, '')::text AS org_name,
        coalesce(c.owner_grn, '')::text AS copy_owner, coalesce(c.source, '')::text AS copy_source, s.id AS share_id,
@@ -70,6 +71,7 @@ type ListNoticesRow struct {
 	ByGrn       string
 	ByName      string
 	BotLook     []byte
+	BaseErrand  pgtype.UUID
 	At          pgtype.Timestamptz
 	Read        bool
 	CommentID   pgtype.UUID
@@ -89,7 +91,8 @@ type ListNoticesRow struct {
 // What Cowork tells one person or bot, the latest first: of the pages
 // outside the trash of the organizations they are active in, of their
 // own copies and of the copies shared with them. A bot on an errand is
-// named and drawn as it was when it was picked.
+// named and drawn as it was when it was picked: of an errand Cowork
+// holds no row of, a task's, errand_id says to ask the base.
 func (q *Queries) ListNotices(ctx context.Context, arg ListNoticesParams) ([]ListNoticesRow, error) {
 	rows, err := q.db.Query(ctx, listNotices,
 		arg.Who,
@@ -113,6 +116,7 @@ func (q *Queries) ListNotices(ctx context.Context, arg ListNoticesParams) ([]Lis
 			&i.ByGrn,
 			&i.ByName,
 			&i.BotLook,
+			&i.BaseErrand,
 			&i.At,
 			&i.Read,
 			&i.CommentID,
@@ -185,18 +189,26 @@ UPDATE cowork_notices k SET read_at = now()
 WHERE (k.user_grn = $1::text OR k.bot_grn = $1::text) AND k.read_at IS NULL
   AND (k.id::text = ANY($2::text[])
        OR (k.at, k.id::text) <= (SELECT u.at, u.id::text FROM cowork_notices u
-                                 WHERE u.id::text = $3::text AND (u.user_grn = $1::text OR u.bot_grn = $1::text)))
+                                 WHERE u.id::text = $3::text AND (u.user_grn = $1::text OR u.bot_grn = $1::text))
+           AND NOT EXISTS (SELECT 1 FROM cowork_nodes n
+                           WHERE n.id = k.node_id AND n.org_grn = ANY($4::text[])))
 `
 
 type ReadNoticesParams struct {
-	Who  string
-	Ids  []string
-	UpTo string
+	Who        string
+	Ids        []string
+	UpTo       string
+	ExceptOrgs []string
 }
 
 // Marks a person's or a bot's notices read: those named, or every one
 // up to the one named.
 func (q *Queries) ReadNotices(ctx context.Context, arg ReadNoticesParams) error {
-	_, err := q.db.Exec(ctx, readNotices, arg.Who, arg.Ids, arg.UpTo)
+	_, err := q.db.Exec(ctx, readNotices,
+		arg.Who,
+		arg.Ids,
+		arg.UpTo,
+		arg.ExceptOrgs,
+	)
 	return err
 }

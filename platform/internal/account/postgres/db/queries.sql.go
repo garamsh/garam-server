@@ -340,6 +340,16 @@ func (q *Queries) EraseIntro(ctx context.Context, entryGrn string) error {
 	return err
 }
 
+const eraseKeptSecrets = `-- name: EraseKeptSecrets :exec
+DELETE FROM kept_secrets WHERE for_grn = $1
+`
+
+// What waits for them to take (ADR-0473), which nobody else can.
+func (q *Queries) EraseKeptSecrets(ctx context.Context, forGrn string) error {
+	_, err := q.db.Exec(ctx, eraseKeptSecrets, forGrn)
+	return err
+}
+
 const erasePresence = `-- name: ErasePresence :exec
 DELETE FROM org_presence WHERE participant_grn = $1
     OR participant_grn IN (SELECT b.grn FROM registered_bots b WHERE b.owner_grn = $1)
@@ -736,6 +746,32 @@ func (q *Queries) OwnedAlone(ctx context.Context, userGrn string) ([]OwnedAloneR
 	return items, nil
 }
 
+const readersOf = `-- name: ReadersOf :many
+SELECT $1::text
+UNION ALL SELECT b.grn FROM registered_bots b WHERE b.owner_grn = $1::text
+`
+
+// Who reads as them: the person and each bot of theirs.
+func (q *Queries) ReadersOf(ctx context.Context, userGrn string) ([]string, error) {
+	rows, err := q.db.Query(ctx, readersOf, userGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var column_1 string
+		if err := rows.Scan(&column_1); err != nil {
+			return nil, err
+		}
+		items = append(items, column_1)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const recordDeletion = `-- name: RecordDeletion :exec
 INSERT INTO audit_account_events (subject_grn, change) VALUES ($1, $2)
 `
@@ -867,6 +903,16 @@ WHERE owner_grn = $1 AND (bot_name <> '' OR bot_look IS NOT NULL)
 // The work stays the organization's, without the bot's name and look.
 func (q *Queries) UnnameErrandBots(ctx context.Context, ownerGrn string) error {
 	_, err := q.db.Exec(ctx, unnameErrandBots, ownerGrn)
+	return err
+}
+
+const unnameTaskErrandBots = `-- name: UnnameTaskErrandBots :exec
+UPDATE task_errands SET bot_name = '', bot_look = NULL
+WHERE owner_grn = $1 AND (bot_name <> '' OR bot_look IS NOT NULL)
+`
+
+func (q *Queries) UnnameTaskErrandBots(ctx context.Context, ownerGrn string) error {
+	_, err := q.db.Exec(ctx, unnameTaskErrandBots, ownerGrn)
 	return err
 }
 

@@ -25,8 +25,10 @@ WHERE comment_id = @comment_id::uuid AND (@all_told::boolean OR coalesce(user_gr
 -- What Cowork tells one person or bot, the latest first: of the pages
 -- outside the trash of the organizations they are active in, of their
 -- own copies and of the copies shared with them. A bot on an errand is
--- named and drawn as it was when it was picked.
-SELECT k.id, k.kind, k.by_grn, coalesce(e.bot_name, cowork_name(k.by_grn))::text AS by_name, e.bot_look, k.at, (k.read_at IS NOT NULL)::boolean AS read,
+-- named and drawn as it was when it was picked: of an errand Cowork
+-- holds no row of, a task's, errand_id says to ask the base.
+SELECT k.id, k.kind, k.by_grn, coalesce(e.bot_name, cowork_name(k.by_grn))::text AS by_name, e.bot_look,
+       (CASE WHEN e.id IS NULL THEN k.errand_id END)::uuid AS base_errand, k.at, (k.read_at IS NOT NULL)::boolean AS read,
        k.comment_id, m.thread_id, k.node_id, k.copy_id,
        coalesce(n.org_grn, '')::text AS org_grn, coalesce(o.name, '')::text AS org_name,
        coalesce(c.owner_grn, '')::text AS copy_owner, coalesce(c.source, '')::text AS copy_source, s.id AS share_id,
@@ -57,4 +59,6 @@ UPDATE cowork_notices k SET read_at = now()
 WHERE (k.user_grn = @who::text OR k.bot_grn = @who::text) AND k.read_at IS NULL
   AND (k.id::text = ANY(@ids::text[])
        OR (k.at, k.id::text) <= (SELECT u.at, u.id::text FROM cowork_notices u
-                                 WHERE u.id::text = @up_to::text AND (u.user_grn = @who::text OR u.bot_grn = @who::text)));
+                                 WHERE u.id::text = @up_to::text AND (u.user_grn = @who::text OR u.bot_grn = @who::text))
+           AND NOT EXISTS (SELECT 1 FROM cowork_nodes n
+                           WHERE n.id = k.node_id AND n.org_grn = ANY(@except_orgs::text[])));

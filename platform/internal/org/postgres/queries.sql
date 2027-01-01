@@ -39,8 +39,9 @@ RETURNING *;
 SELECT bot_internet, bot_hosts FROM orgs WHERE grn = $1 FOR NO KEY UPDATE;
 
 -- name: RecordBotReachChange :exec
-INSERT INTO org_changes (org_grn, event, kind, item, after, actor_kind, actor_grn)
+INSERT INTO org_changes (org_grn, event, kind, item, before, after, actor_kind, actor_grn)
 VALUES (sqlc.arg('org_grn')::text, 'bot_reach_changed', 'organization', sqlc.arg('org_grn')::text,
+    jsonb_build_object('botInternet', sqlc.arg('was_internet')::text, 'botHosts', sqlc.arg('was_hosts')::text[]),
     jsonb_build_object('botInternet', sqlc.arg('bot_internet')::text, 'botHosts', sqlc.arg('bot_hosts')::text[]),
     'person', sqlc.arg('actor_grn')::text);
 
@@ -99,7 +100,9 @@ SELECT
     (SELECT count(*) FROM org_members m WHERE m.org_grn = $1) AS member_count,
     (SELECT count(*) FROM invitations i WHERE i.org_grn = $1) AS invitation_count,
     (SELECT count(*) FROM cowork_nodes n WHERE n.org_grn = $1 AND n.kind IN ('page', 'canvas')) AS document_count,
-    (SELECT count(*) FROM cowork_nodes n WHERE n.org_grn = $1 AND n.kind = 'file') AS file_count;
+    (SELECT count(*) FROM cowork_nodes n WHERE n.org_grn = $1 AND n.kind = 'file') AS file_count,
+    (SELECT count(*) FROM installations i WHERE i.org_grn = $1) AS installation_count,
+    (SELECT count(*) FROM instances i WHERE i.org_grn = $1) AS instance_count;
 
 -- name: CreateGroup :exec
 INSERT INTO groups (grn, org_grn, parent_grn, name, roles, policies, created_at, updated_at)

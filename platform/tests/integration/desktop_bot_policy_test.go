@@ -96,15 +96,15 @@ func newDesktopWorld(t *testing.T) *desktopWorld {
 		identity.WithDPoP(dpop.NewVerifier(dpoppg.New(p), nil)),
 		identity.WithBotOwners(registrationpg.New(p, keySpace(t, p)), orgpg.New(p), botrecordpg.New(p)),
 		identity.WithErrands(documentpg.New(p, yjsEngine(t), spaceKeys(t)).WithFiles(filesIn(memory.New()))),
-		identity.WithDevices(apppg.New(p)), identity.WithPlacedBots(botpg.New(p)), identity.WithRuns(botrunpg.New(p)))
+		identity.WithDevices(apppg.New(p)), identity.WithPlacedBots(botpg.New(p, keySpace(t, p))), identity.WithRuns(botrunpg.New(p)))
 	require.NoError(t, err)
 	w.srv.WithIdentity(w.issuer).
-		WithBotRecords(botrecordpg.New(p), botpg.New(p)).
+		WithBotRecords(botrecordpg.New(p), botpg.New(p, keySpace(t, p))).
 		WithPresence(presencepg.New(p)).
 		WithChat(chatpg.New(p, keySpace(t, p))).
 		WithProducts(productpg.New(p)).
 		WithMarket(productpg.New(p)).
-		WithContacts(contact.NewService(contactpg.New(p)), operator.NewLimiter(operator.LimiterConfig{
+		WithContacts(contact.NewService(contactpg.New(p, keySpace(t, p))), operator.NewLimiter(operator.LimiterConfig{
 			Limit: contact.SearchesAMinute, Window: time.Minute, MaxKeys: 10,
 		}))
 	w.defaultRole("edit")
@@ -407,6 +407,9 @@ func TestDesktopBot_GaramAcceptsEachCallTheAppMakesInARegisteredBotsName(t *test
 		_, err := connections.service.SetAllowList(t.Context(), orgRootGRN("acme"), "tracker",
 			connection.AllowList{Bots: []grn.GRN{w.bot.GRN}}, w.user("ada"))
 		require.NoError(t, err)
+		_, err = connections.service.SetBotConnection(t.Context(), orgRootGRN("acme"), "tracker", w.bot.GRN,
+			connection.ValueAllow, w.user("ada"))
+		require.NoError(t, err)
 		w.srv.WithConnections(connections.service)
 		w.accepts(t, func(ctx context.Context, api *sdk) (*http.Response, error) {
 			return api.IssueRegisteredBotConnectionToken(ctx, "acme", slug, platformsdk.RegisteredBotConnectionTokenRequest{Connection: "tracker"})
@@ -456,7 +459,9 @@ func TestDesktopBot_GaramAcceptsEachCallTheAppMakesInARunOfAnErrand(t *testing.T
 		require.Equal(t, 2, status/100, "%d for %s: %v", status, scope, out)
 		return out
 	}
-	runs(t, readScope, func(ctx context.Context, api *sdk) (*http.Response, error) { return api.KeepMyErrandRun(ctx, errand) })
+	runs(t, readScope, func(ctx context.Context, api *sdk) (*http.Response, error) {
+		return api.KeepMyErrandRun(ctx, errand, platformsdk.ErrandKeep{})
+	})
 	lines := runs(t, readScope, func(ctx context.Context, api *sdk) (*http.Response, error) {
 		return api.ListCoworkPageBlocks(ctx, "acme", page)
 	})

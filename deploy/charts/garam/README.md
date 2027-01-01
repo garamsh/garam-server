@@ -106,7 +106,10 @@ decides:
   `Recreate` for that workload, for an upgrade whose two releases must
   not run together (§The Cowork root key in OpenBao Transit).
 - **A preStop sleep** of `preStopSeconds` (15) on every workload's
-  container, with `terminationGracePeriodSeconds` 30 s longer
+  container, with `terminationGracePeriodSeconds` 30 s longer, and the
+  api's 150 s longer: after its requests end it waits for the calls of
+  connected services still under way, up to 125 s, and not at all where
+  there are none.
   ([ADR-0408](../../../docs/architecture/adr/0408-a-pod-goes-on-serving-while-what-sends-to-it-drops-it-and-a-policy-client-resolves-again-within-seconds.md)).
   A pod being replaced goes on serving while the endpoints, the routes in
   front and the policy clients' DNS answers drop it. It needs Kubernetes
@@ -646,6 +649,20 @@ deleting and listing objects under `api.coworkFiles.prefix` of the
 bucket. `api.coworkFiles.endpoint`, `region`, `bucket`, `prefix` and the
 Secret are set together or not at all, and the render refuses a part of
 them (ADR-0385).
+The email domains Secret, named by
+`api.emailDomains.credentials.secretName`, holds the mail service's
+access key under `credentials.accessKeyKey` (`access-key` by default) and
+its secret key under `credentials.secretKeyKey` (`secret-key`), produced
+by whoever holds the mail service's account. The credential is allowed
+`ses:CreateEmailIdentity`, `ses:TagResource` (garam tags a name as it
+makes it, and takes off only a name that has its tag),
+`ses:GetEmailIdentity` and `ses:DeleteEmailIdentity`, and nothing else.
+Use a mail service account or a region that only this feature uses. Where
+the deployment sends its own email from the same account and region, the
+credential's policy denies those identities by name.
+`api.emailDomains.region` and the Secret are set together or not at all,
+and the render refuses a part of them; without them no domain connects
+(ADR-0476).
 The email Secret, named by
 `api.botEmail.receive.credentials.secretName`, holds an access key under
 `credentials.accessKeyKey` (`access-key` by default) and its secret key
@@ -695,12 +712,44 @@ one), a server garam calls itself, whose token no gateway is given
 (ADR-0477). One with `mcpServer` names its `issuer`, and may name in
 `accountField` the dotted path of the token endpoint's answer that says
 which account was connected. Entries of one service name each other in
-`sameServiceAs`. A provider that changes between `hosts` and
+`sameServiceAs`. `personOnly` keeps its connections to work a person
+asked for: in any other run a bot is listed none of their tools and a
+call is refused. It is taken on an entry with `mcpServer` alone, since
+garam sees no run of what a gateway sends. `everyScope` says that the
+service asks for every permission it has whatever a bot uses; garam
+answers it to the screens and does nothing else by it.
+`chosenThereForEveryone` says that a person chooses the permissions on
+the service's own page, and that the choice holds for everyone of the
+account there (HubSpot); it too is answered to the screens alone. A
+provider that changes between `hosts` and
 `mcpServer`, or whose service changes its address, is given a new `id`
 and connected again. Both processes refuse to start on a change of form
 while a connection of the id is there, but a change of address they do
 not see, and a replica still on the older file cannot. The tokens kept
 would go to the new address.
+One provider may be garam's own Slack app (garam-server ADR-0478), by
+`slackApp` in place of `hosts` and `mcpServer`:
+`{"id": "slack", "displayName": "Slack", "authorizationEndpoint":
+"https://slack.com/oauth/v2/authorize", "tokenEndpoint":
+"https://slack.com/api/oauth.v2.access", "revocationEndpoint":
+"https://slack.com/api/auth.revoke", "clientId": …, "clientSecretFile":
+…, "scopes": […], "slackApp": {"appId": "A…", "signingSecretFile": …}}`.
+Its `scopes` are the permissions of ADR-0478 decision 16, and the
+signing secret is one more file of the Secret, listed in
+`clientSecrets`. While Slack's new signing secret takes the old one's
+place, `nextSigningSecretFile` names the other, and both are taken.
+`redirectUrl` then ends in `/v1/connections/callback`. The app is
+registered at Slack with three addresses, where `<api>` is what comes
+before `/v1` in `redirectUrl`: `redirectUrl` itself and
+`<api>/v1/slack/link/callback` to return to, and `<api>/slack/events`
+for its events. Slack asks the last one a signed question as it is
+saved, so this release runs first. Until the answers ADR-0485 names are
+written, `slackApp` is for garam's own test organization alone.
+Take `slackApp` out of the file before going back to a release that does
+not know it: that one refuses to start on the file.
+A connection that is still there as `slackApp` is taken out is not
+revoked at Slack, so disconnect it first, or remove the app in the
+workspace.
 `api.connections.callsPerMinute` bounds one bot's calls of one such
 connection that one server process takes, 120 where empty; the bound
 over the deployment is that times its replicas.
@@ -719,7 +768,9 @@ what comes before turning it on is in
 `docs/architecture/deployment-needs.md` §Turning on sign-up with an
 address. `api.accountDeletion` lets a person ask for their account to be
 deleted (garam ADR-0420), in the api and the console, and is off until
-the privacy policy is published. `api.remoteDevices` serves the routes of
+the privacy policy is published. `api.orgExports` lets an owner prepare
+and download the company's data (ADR-0479), and is off until what its
+page says is built. `api.remoteDevices` serves the routes of
 a person's remote devices, which do not exist while it is off, as it is by
 default. Given a list of account GRNs in place of `true`, it serves them to
 those accounts alone, and to any other they do not exist; an empty list is
@@ -932,6 +983,13 @@ written before the sealing are sealed. It is false until a deployment
 sets it, as the last step once no such pod is left, and until then those
 rows stay in plaintext, which `garam_cowork_unsealed_rows` and
 `garam cowork status` count.
+
+`api.sealWords` is whether what bots are told is written sealed
+(ADR-0479), by the api and the machine listener together. It is false
+until no pod is left of a release without the value: such a pod reads a
+sealed one as missing. It is read either way, and turning it on is a
+rolling deploy. Once it was on, `garam cowork unseal --words` runs to its
+end before any `helm rollback` to such a release.
 
 What the operator creates in OpenBao, the policy text and the auth role
 among them, and how the root key is rotated and the pages unsealed, are

@@ -1,14 +1,19 @@
 package api
 
 import (
+	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
+	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/identity"
+	"github.com/garamsh/garam-server/platform/internal/task"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -51,10 +56,18 @@ func (s *Server) errandOf(r *http.Request, a identity.Accepted) (*user.Errand, e
 	if !personal && a.Errand == "" {
 		return nil, nil
 	}
-	if !personal || a.Errand == "" || s.cowork == nil || !errandRoutes[r.Pattern] {
+	if !personal || a.Errand == "" || !errandRoutes[r.Pattern] && !errandTaskRoutes[r.Pattern] {
 		return nil, identity.ErrInsufficientScope
 	}
 	if id := r.PathValue("errand"); id != "" && id != a.Errand {
+		return nil, identity.ErrInsufficientScope
+	}
+	// A task's errand is asked first: the move gave the errands of pages
+	// their tasks' IDs, and the rows of before it say nothing since.
+	if on, err := s.taskErrandOf(r, a); on != nil || err != nil {
+		return on, err
+	}
+	if s.cowork == nil || !errandRoutes[r.Pattern] {
 		return nil, identity.ErrInsufficientScope
 	}
 	e, err := s.cowork.HearErrand(r.Context(), document.ErrandWord{
@@ -62,6 +75,13 @@ func (s *Server) errandOf(r *http.Request, a identity.Accepted) (*user.Errand, e
 	})
 	if err != nil {
 		return nil, err
+	}
+	moved, err := s.tasksMoved(r.Context(), e.Org)
+	if err != nil {
+		return nil, err
+	}
+	if moved {
+		return nil, document.ErrErrandOver
 	}
 	return &user.Errand{ID: e.ID, Org: e.Org, Page: e.Page, Bot: a.Bot, Run: a.Run, Session: a.SessionID, Key: a.KeyThumbprint}, nil
 }
@@ -93,6 +113,9 @@ func (s *Server) mayUnderErrand(r *http.Request, c *caller, id string) error {
 // mayGoOn refuses a run whose owner may read the errand's page no more,
 // which ends the errand, and where a policy forbids them errands there.
 func (s *Server) mayGoOn(r *http.Request, c *caller) error {
+	if c.user.Errand.Task != "" {
+		return s.mayOnTaskErrand(r, c, "")
+	}
 	reads, err := s.errandReadable(r, c.user.GRN, *c.user.Errand)
 	if err != nil {
 		return err
@@ -141,13 +164,15 @@ func (s *Server) myErrands(r *http.Request) (signedIn, error) {
 	return current, err
 }
 
-func (s *Server) myErrand(r *http.Request, id apigen.ErrandId) (signedIn, document.Errand, error) {
+// myErrand is the session and the errand id of a route on one of the
+// caller's errands, of a page or of a task.
+func (s *Server) myErrand(r *http.Request, id apigen.ErrandId) (signedIn, *document.Errand, *task.OwnErrand, error) {
 	current, err := s.myErrands(r)
 	if err != nil {
-		return signedIn{}, document.Errand{}, err
+		return signedIn{}, nil, nil, err
 	}
-	e, err := s.cowork.Errand(r.Context(), current.user.GRN.String(), id.String())
-	return current, e, err
+	page, ofTask, err := s.findErrand(r.Context(), current.user.GRN.String(), id.String())
+	return current, page, ofTask, err
 }
 
 func (s *Server) errandToAPI(r *http.Request, e document.Errand) (apigen.MyErrand, error) {
@@ -176,6 +201,13 @@ func (s *Server) writeErrand(w http.ResponseWriter, r *http.Request, owner, id s
 	writeJSON(w, http.StatusOK, out)
 }
 
+// waitingErrand is an errand as the list answers it, and since when it
+// waits.
+type waitingErrand struct {
+	since time.Time
+	as    apigen.MyErrand
+}
+
 // ListMyErrands lists the errands a PC of the caller's is to do or has
 // in hand. None is over, so none is asked whether it is closed. One
 // on a page the caller may not read, or that the policy service does
@@ -191,8 +223,20 @@ func (s *Server) ListMyErrands(w http.ResponseWriter, r *http.Request, params ap
 		writeError(w, err)
 		return
 	}
-	out := apigen.MyErrandList{Errands: []apigen.MyErrand{}}
+	waiting, err := s.taskErrandsOf(r, current.user.GRN.String(), params.Pc, current.session.ID)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	for _, e := range errands {
+		moved, err := s.tasksMoved(r.Context(), e.Org)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		if moved {
+			continue
+		}
 		reads, err := s.reads(r.Context(), current.user.GRN, docOf(e.Org, e.Page))
 		if err != nil {
 			slog.WarnContext(r.Context(), "an errand is left out of its PC's list",
@@ -201,26 +245,49 @@ func (s *Server) ListMyErrands(w http.ResponseWriter, r *http.Request, params ap
 		if !reads {
 			continue
 		}
-		out.Errands = append(out.Errands, apigen.MyErrand{
+		waiting = append(waiting, waitingErrand{e.Since, apigen.MyErrand{
 			Id: e.ID, Org: e.Org.Identifier, Page: e.Page, Bot: e.Bot, State: apigen.MyErrandState(e.State), Run: e.Runs,
-		})
+		}})
+	}
+	// The longest waiting first, whichever kind each is.
+	slices.SortStableFunc(waiting, func(a, b waitingErrand) int { return a.since.Compare(b.since) })
+	out := apigen.MyErrandList{Errands: []apigen.MyErrand{}}
+	for _, e := range waiting {
+		out.Errands = append(out.Errands, e.as)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 
 // GetMyErrand reads one of the caller's errands.
 func (s *Server) GetMyErrand(w http.ResponseWriter, r *http.Request, id apigen.ErrandId) {
-	current, e, err := s.myErrand(r, id)
+	current, e, ofTask, err := s.myErrand(r, id)
 	if err != nil {
 		writeError(w, err)
+		return
+	}
+	if ofTask != nil {
+		s.writeTaskErrand(w, r, current.user.GRN.String(), ofTask.ID)
 		return
 	}
 	s.writeErrand(w, r, current.user.GRN.String(), e.ID)
 }
 
+// keptSays reads what a run's word says of outside words: that they are
+// in it from now on, or nothing. Nothing takes the mark back.
+func keptSays(r *http.Request) (bool, error) {
+	var body apigen.ErrandKeep
+	if err := decodeJSON(r, &body); err != nil && !errors.Is(err, io.EOF) {
+		return false, err
+	}
+	if body.Outside != nil && !bool(*body.Outside) {
+		return false, errorx.New(errorx.KindInvalidArgument, "a run says of outside words that they are in it, or nothing")
+	}
+	return body.Outside != nil, nil
+}
+
 // TakeMyErrand begins a run of an errand on the caller's PC.
 func (s *Server) TakeMyErrand(w http.ResponseWriter, r *http.Request, id apigen.ErrandId) {
-	current, e, err := s.myErrand(r, id)
+	current, e, ofTask, err := s.myErrand(r, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -234,6 +301,10 @@ func (s *Server) TakeMyErrand(w http.ResponseWriter, r *http.Request, id apigen.
 		writeError(w, errorx.New(errorx.KindInvalidArgument, "a run's key is an RFC 7638 thumbprint"))
 		return
 	}
+	if ofTask != nil {
+		s.takeTaskErrand(w, r, current, *ofTask, body)
+		return
+	}
 	c, err := s.errandOwner(r, e.Org.Identifier, e.Page)
 	if err != nil {
 		writeError(w, err)
@@ -243,7 +314,7 @@ func (s *Server) TakeMyErrand(w http.ResponseWriter, r *http.Request, id apigen.
 		writeError(w, err)
 		return
 	}
-	read, err := s.cowork.ErrandRead(r.Context(), e.Page, e.Bot)
+	read, err := s.cowork.ErrandRead(r.Context(), e.Org, e.Page, e.Bot)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -253,7 +324,7 @@ func (s *Server) TakeMyErrand(w http.ResponseWriter, r *http.Request, id apigen.
 		writeError(w, err)
 		return
 	}
-	run, err := s.cowork.TakeErrand(r.Context(), current.user.GRN.String(), e,
+	run, err := s.cowork.TakeErrand(r.Context(), current.user.GRN.String(), *e,
 		document.ErrandTaker{PC: body.Pc, Session: current.session.ID, Key: body.Key, Asked: asked})
 	if err != nil {
 		writeError(w, err)
@@ -277,7 +348,25 @@ func (s *Server) KeepMyErrandRun(w http.ResponseWriter, r *http.Request, _ apige
 		writeError(w, err)
 		return
 	}
-	if err := s.mayGoOn(r, c); err != nil {
+	marks, err := keptSays(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	// A page's errand is marked whatever is said of it.
+	if c.user.Errand.Task != "" {
+		// The mark only makes the run more careful, so it is kept
+		// whatever the check after it answers.
+		if marks {
+			err = s.tasks.MarkErrand(r.Context(), c.user.GRN.String(), c.user.Errand.ID)
+		}
+		if err == nil {
+			err = s.mayOnTaskErrand(r, c, "")
+		}
+	} else {
+		err = s.mayGoOn(r, c)
+	}
+	if err != nil {
 		writeError(w, err)
 		return
 	}
@@ -286,7 +375,7 @@ func (s *Server) KeepMyErrandRun(w http.ResponseWriter, r *http.Request, _ apige
 
 // EndMyErrandRun says that a run failed or was cut off.
 func (s *Server) EndMyErrandRun(w http.ResponseWriter, r *http.Request, id apigen.ErrandId) {
-	current, e, err := s.myErrand(r, id)
+	current, e, ofTask, err := s.myErrand(r, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -301,6 +390,14 @@ func (s *Server) EndMyErrandRun(w http.ResponseWriter, r *http.Request, id apige
 		return
 	}
 	owner := current.user.GRN.String()
+	if ofTask != nil {
+		if err := s.tasks.StopErrand(r.Context(), owner, ofTask.ID, current.session.ID, body.Run, task.ErrandStop(body.Why)); err != nil {
+			writeError(w, meErrandError(err))
+			return
+		}
+		s.writeTaskErrand(w, r, owner, ofTask.ID)
+		return
+	}
 	if err := s.cowork.StopErrand(r.Context(), owner, e.ID, current.session.ID, body.Run, document.ErrandStop(body.Why)); err != nil {
 		writeError(w, err)
 		return

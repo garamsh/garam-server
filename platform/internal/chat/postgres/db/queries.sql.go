@@ -420,6 +420,7 @@ func (q *Queries) ConversationID(ctx context.Context, arg ConversationIDParams) 
 
 const conversationMessages = `-- name: ConversationMessages :many
 SELECT m.id, m.seq, m.sender_grn, m.recipient_grn, m.to_group, m.body, m.body_sealed, m.key_version, m.replied_to, m.sent_at,
+       COALESCE(m.failure, '')::text AS failure, m.failure_alone,
        CASE WHEN m.sender_grn = $1 THEN COALESCE(m.request_id, '') ELSE '' END::text AS request_id,
        COALESCE(q.sender_grn, '')::text AS quoted_sender, COALESCE(q.recipient_grn, '')::text AS quoted_recipient,
        COALESCE(q.body, '')::text AS quoted_body, q.body_sealed AS quoted_sealed, COALESCE(q.key_version, 0)::integer AS quoted_version,
@@ -454,6 +455,8 @@ type ConversationMessagesRow struct {
 	KeyVersion      int32
 	RepliedTo       pgtype.UUID
 	SentAt          pgtype.Timestamptz
+	Failure         string
+	FailureAlone    bool
 	RequestID       string
 	QuotedSender    string
 	QuotedRecipient string
@@ -493,6 +496,8 @@ func (q *Queries) ConversationMessages(ctx context.Context, arg ConversationMess
 			&i.KeyVersion,
 			&i.RepliedTo,
 			&i.SentAt,
+			&i.Failure,
+			&i.FailureAlone,
 			&i.RequestID,
 			&i.QuotedSender,
 			&i.QuotedRecipient,
@@ -978,8 +983,9 @@ func (q *Queries) InsertChatTurn(ctx context.Context, arg InsertChatTurnParams) 
 }
 
 const insertMessage = `-- name: InsertMessage :one
-INSERT INTO org_messages (id, org_grn, sender_grn, recipient_grn, to_group, body, body_sealed, key_version, replied_to, request_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+INSERT INTO org_messages (id, org_grn, sender_grn, recipient_grn, to_group, body, body_sealed, key_version, replied_to, request_id, failure, failure_alone)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+        $11, $12)
 RETURNING seq, sent_at
 `
 
@@ -994,6 +1000,8 @@ type InsertMessageParams struct {
 	KeyVersion   int32
 	RepliedTo    pgtype.UUID
 	RequestID    pgtype.Text
+	Failure      pgtype.Text
+	FailureAlone bool
 }
 
 type InsertMessageRow struct {
@@ -1013,6 +1021,8 @@ func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (I
 		arg.KeyVersion,
 		arg.RepliedTo,
 		arg.RequestID,
+		arg.Failure,
+		arg.FailureAlone,
 	)
 	var i InsertMessageRow
 	err := row.Scan(&i.Seq, &i.SentAt)
@@ -1235,7 +1245,7 @@ func (q *Queries) ListChatsWithBots(ctx context.Context, personGrn string) ([]Li
 }
 
 const listClusterBots = `-- name: ListClusterBots :many
-SELECT p.id, p.namespace, p.name, p.instance_grn, p.instance_name, d.object, l.look
+SELECT p.id, p.namespace, p.name, p.instance_grn, p.instance_name, d.object, d.object_sealed, d.key_version, l.look
 FROM placed_bots p
 JOIN bot_declarations d ON d.instance_grn = p.instance_grn AND d.id = p.id
 LEFT JOIN bot_looks l ON l.grn = p.grn
@@ -1250,6 +1260,8 @@ type ListClusterBotsRow struct {
 	InstanceGrn  string
 	InstanceName string
 	Object       []byte
+	ObjectSealed []byte
+	KeyVersion   int32
 	Look         []byte
 }
 
@@ -1271,6 +1283,8 @@ func (q *Queries) ListClusterBots(ctx context.Context, orgGrn string) ([]ListClu
 			&i.InstanceGrn,
 			&i.InstanceName,
 			&i.Object,
+			&i.ObjectSealed,
+			&i.KeyVersion,
 			&i.Look,
 		); err != nil {
 			return nil, err
@@ -1310,6 +1324,7 @@ SELECT c.with_grn::text AS with_grn, c.is_group::boolean AS is_group, c.last_seq
        COALESCE(l.to_group, false)::boolean AS last_to_group, COALESCE(l.body, '')::text AS last_body,
        l.body_sealed AS last_sealed, COALESCE(l.key_version, 0)::integer AS last_version,
        l.replied_to AS last_replied_to, l.sent_at AS last_sent_at,
+       COALESCE(l.failure, '')::text AS last_failure, COALESCE(l.failure_alone, false)::boolean AS last_failure_alone,
        CASE WHEN l.sender_grn = $2 THEN COALESCE(l.request_id, '') ELSE '' END::text AS last_request_id,
        s.id AS settings_id, COALESCE(s.name, '')::text AS name, s.name_sealed, COALESCE(s.key_version, 0)::integer AS name_version,
        COALESCE(s.archived, false)::boolean AS archived,
@@ -1337,25 +1352,27 @@ type ListConversationsParams struct {
 }
 
 type ListConversationsRow struct {
-	WithGrn       string
-	IsGroup       bool
-	LastSeq       int64
-	LastID        pgtype.UUID
-	LastSender    string
-	LastRecipient string
-	LastToGroup   bool
-	LastBody      string
-	LastSealed    []byte
-	LastVersion   int32
-	LastRepliedTo pgtype.UUID
-	LastSentAt    pgtype.Timestamptz
-	LastRequestID string
-	SettingsID    pgtype.UUID
-	Name          string
-	NameSealed    []byte
-	NameVersion   int32
-	Archived      bool
-	Unread        int32
+	WithGrn          string
+	IsGroup          bool
+	LastSeq          int64
+	LastID           pgtype.UUID
+	LastSender       string
+	LastRecipient    string
+	LastToGroup      bool
+	LastBody         string
+	LastSealed       []byte
+	LastVersion      int32
+	LastRepliedTo    pgtype.UUID
+	LastSentAt       pgtype.Timestamptz
+	LastFailure      string
+	LastFailureAlone bool
+	LastRequestID    string
+	SettingsID       pgtype.UUID
+	Name             string
+	NameSealed       []byte
+	NameVersion      int32
+	Archived         bool
+	Unread           int32
 }
 
 // A page of the conversations, the latest first and a group nobody has
@@ -1390,6 +1407,8 @@ func (q *Queries) ListConversations(ctx context.Context, arg ListConversationsPa
 			&i.LastVersion,
 			&i.LastRepliedTo,
 			&i.LastSentAt,
+			&i.LastFailure,
+			&i.LastFailureAlone,
 			&i.LastRequestID,
 			&i.SettingsID,
 			&i.Name,
@@ -1757,6 +1776,17 @@ func (q *Queries) NameChat(ctx context.Context, arg NameChatParams) error {
 		arg.KeyVersion,
 		arg.ID,
 	)
+	return err
+}
+
+const notifyChatTurns = `-- name: NotifyChatTurns :exec
+SELECT pg_notify('garam_bot_chat_turns', $1::text)
+`
+
+// Tells every process that a turn of the bot may be ready, once its
+// transaction commits. It names the bot alone.
+func (q *Queries) NotifyChatTurns(ctx context.Context, botGrn string) error {
+	_, err := q.db.Exec(ctx, notifyChatTurns, botGrn)
 	return err
 }
 
@@ -2155,9 +2185,13 @@ func (q *Queries) ReadWork(ctx context.Context, arg ReadWorkParams) (ReadWorkRow
 }
 
 const releaseChatTurns = `-- name: ReleaseChatTurns :exec
-UPDATE bot_chat_turns SET claim_expires_at = now()
-WHERE bot_grn = $1 AND claim_holder = $2
-  AND completed_at IS NULL AND claim_expires_at > now()
+WITH released AS (
+    UPDATE bot_chat_turns SET claim_expires_at = now()
+    WHERE bot_grn = $1 AND claim_holder = $2
+      AND completed_at IS NULL AND claim_expires_at > now()
+    RETURNING bot_grn
+)
+SELECT pg_notify('garam_bot_chat_turns', r.bot_grn) FROM released r
 `
 
 type ReleaseChatTurnsParams struct {
@@ -2166,7 +2200,8 @@ type ReleaseChatTurnsParams struct {
 }
 
 // Lapses the bot's live claims holder took, so the turn a lost answer
-// carried is the next one handed out.
+// carried is the next one handed out. The bot is announced where there
+// was one, as NotifyChatTurns does.
 func (q *Queries) ReleaseChatTurns(ctx context.Context, arg ReleaseChatTurnsParams) error {
 	_, err := q.db.Exec(ctx, releaseChatTurns, arg.BotGrn, arg.Holder)
 	return err

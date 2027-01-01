@@ -47,18 +47,20 @@ type BotAssignment struct {
 }
 
 type BotDeclaration struct {
-	ID          string
-	InstanceGrn string
-	Generation  int64
-	Kind        string
-	Namespace   string
-	Name        string
-	Object      []byte
-	LastSeq     int64
-	Tombstoned  bool
-	CreatedAt   pgtype.Timestamptz
-	UpdatedAt   pgtype.Timestamptz
-	Traceparent pgtype.Text
+	ID           string
+	InstanceGrn  string
+	Generation   int64
+	Kind         string
+	Namespace    string
+	Name         string
+	Object       []byte
+	LastSeq      int64
+	Tombstoned   bool
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+	Traceparent  pgtype.Text
+	ObjectSealed []byte
+	KeyVersion   int32
 }
 
 type BotDeclarationChange struct {
@@ -70,6 +72,8 @@ type BotDeclarationChange struct {
 	Object        []byte
 	WrittenAt     pgtype.Timestamptz
 	Traceparent   pgtype.Text
+	ObjectSealed  []byte
+	KeyVersion    int32
 }
 
 type BotEnrollmentApproval struct {

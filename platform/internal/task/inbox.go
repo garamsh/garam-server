@@ -2,6 +2,7 @@ package task
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/garamsh/garam/lib/errorx"
@@ -102,7 +103,7 @@ func (s State) Waits(who string, m Moved) bool {
 	}
 	switch m.Kind {
 	case MovedAssign, MovedAnswer, MoveKind(rules.MoveReturn):
-		return s.Head.Calls(who, s.Asks(who))
+		return s.Head.ErrandCalls(s.ErrandState(), who, s.Asks(who))
 	default:
 		return false
 	}
@@ -112,6 +113,7 @@ func (s State) Waits(who string, m Moved) bool {
 const (
 	OfMove    = "move"
 	OfComment = "comment"
+	OfEvent   = "event"
 )
 
 // InboxRow is one thing that came to one reader, with what it is of as
@@ -129,11 +131,26 @@ type InboxRow struct {
 	// and Comment where it was deleted.
 	Move    *Moved
 	Comment *Comment
+	// Event is set on a row of what a service told, which is of no task.
+	Event *InboxEvent
 }
 
-// InboxGroup is rows of one task, the newest first.
+// InboxEvent is what a row of a service's event names: what it says is
+// read from the link, by the reader's right.
+type InboxEvent struct {
+	Number int64
+	Kind   string
+	// Locator is the place on the link, empty where it has none.
+	Locator string
+}
+
+// InboxGroup is rows of one link, the newest first: of one task, or of
+// what a service told.
 type InboxGroup struct {
+	// TaskID is empty for the rows of a service's events, and Link empty
+	// for a task's.
 	TaskID string
+	Link   string
 	// At is when the newest of them came.
 	At   time.Time
 	Rows []InboxRow
@@ -149,6 +166,9 @@ type InboxListing struct {
 	Done, Unread bool
 	// Task keeps to the rows of one, which are then paged by row.
 	Task string
+	// Link keeps to the rows of a service's events of one, paged by row.
+	// It is set beside Task.
+	Link string
 	// After is the last of the page before, nil at the start: a task, or
 	// with Task a row. Max is how many of them are answered.
 	After *Place
@@ -161,9 +181,10 @@ type InboxListing struct {
 type InboxPage struct {
 	// Groups are by the newest row first. With Task there is at most one.
 	Groups []InboxGroup
-	// Waiting are the tasks with a row that waits for the reader, neither
-	// put away nor put off, and Unread how many such rows are not read.
-	Waiting []string
+	// Waiting is how many lines of tasks wait in the reader's turn (garam
+	// ADR-0499), and Unread how many rows neither put away nor put off
+	// are not read.
+	Waiting int
 	Unread  int
 	// Members are those the rows name as having done something who are
 	// members or active bots of the organization.
@@ -179,4 +200,13 @@ type InboxMarks struct {
 	// Unread are the organizations whose tasks the reader may not read,
 	// whose rows say nothing of a question, this refusal included.
 	Unread []grn.GRN
+}
+
+// Key is what the groups of one instant are ordered by: the ID of the
+// thing they are of.
+func (g InboxGroup) Key() string {
+	if g.TaskID != "" {
+		return g.TaskID
+	}
+	return g.Link[strings.LastIndexByte(g.Link, '/')+1:]
 }

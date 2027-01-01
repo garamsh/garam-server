@@ -125,6 +125,7 @@ func serveMachine(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	spaceKeys := sealpg.NewKeySpace(pool, keyring)
 	tokenURL, err := operator.ParseTokenEndpoint(envOr(envMachineTokenURL, ""))
 	if err != nil {
 		return errorx.Wrap(err, string(envMachineTokenURL))
@@ -146,7 +147,7 @@ func serveMachine(cmd *cobra.Command) error {
 	idIssuer, err := identityIssuer(authnpg.NewSessionStore(pool), obs.logger,
 		identity.WithBotOwners(registrationpg.New(pool, nil), orgpg.New(pool), botrecordpg.New(pool)),
 		identity.WithDPoP(dpop.NewVerifier(dpoppg.New(pool), nil)), identity.WithDevices(apppg.New(pool)),
-		identity.WithPlacedBots(botpg.New(pool)), identity.WithRuns(botrunpg.New(pool)))
+		identity.WithPlacedBots(botpg.New(pool, spaceKeys)), identity.WithRuns(botrunpg.New(pool)))
 	if err != nil {
 		return err
 	}
@@ -172,17 +173,22 @@ func serveMachine(cmd *cobra.Command) error {
 	// this process, and a change of it wakes the polls held on the bot
 	// by whichever process wrote it (ADR-0197).
 	availabilityWakes := bot.NewWakes()
-	availability := bot.NewAvailabilityService(botpg.New(pool), apppg.New(pool),
+	availability := bot.NewAvailabilityService(botpg.New(pool, spaceKeys), apppg.New(pool),
 		bot.AvailabilityConfig{Wakes: availabilityWakes})
 	// A chat turn stopped, watched or deleted by any process wakes the
 	// request this one holds on it (ADR-0418).
 	turnWakes := chat.NewTurnWakes()
+	// A message or a chat turn written by any process wakes the polls its
+	// bot holds here (ADR-0491).
+	messageWakes, turnArrivals := bot.NewWakes(), bot.NewWakes()
 	// All are heard over one connection outside the pool.
 	go func() {
 		err := pglisten.Listen(ctx, pool,
 			botpg.DeclarationsListening(wakes),
 			botpg.AvailabilityListening(availabilityWakes),
-			chatpg.TurnsListening(turnWakes))
+			chatpg.TurnsListening(turnWakes),
+			messagepg.Listening(messageWakes),
+			chatpg.ArrivalsListening(turnArrivals))
 		if err != nil && !errors.Is(err, context.Canceled) {
 			obs.logger.Error("listener stopped", slog.String("error", err.Error()))
 		}
@@ -190,8 +196,6 @@ func serveMachine(cmd *cobra.Command) error {
 	go availability.Sweep(ctx, bot.AvailabilityRecheck, func(err error) {
 		obs.logger.Warn("availability sweep failed", slog.String("error", err.Error()))
 	})
-
-	spaceKeys := sealpg.NewKeySpace(pool, keyring)
 
 	// A bot whose declaration went polls its chat no more, so its open
 	// turns are ended with a notice by a sweep instead (ADR-0364).
@@ -241,11 +245,12 @@ func serveMachine(cmd *cobra.Command) error {
 		// The delivery parameters default narrow (ADR-0018), and the
 		// defaults are what this process runs on until something asks
 		// for another value.
-		Delivery:                  message.Config{},
+		Delivery:                  message.Config{Wakes: messageWakes},
 		BotAccessTokenLifetime:    tokenLifetime,
 		InstanceRegistrationLimit: registrationLimit,
 		DeclarationWakes:          wakes,
 		TurnWakes:                 turnWakes,
+		TurnArrivals:              turnArrivals,
 		TokenURL:                  tokenURL,
 		Identity:                  idIssuer,
 		Deployments:               deployments,
@@ -339,6 +344,9 @@ type MachineConfig struct {
 	// TurnWakes is where a request held on a chat turn waits for the turn
 	// to be written. Nil holds each until its wait ends.
 	TurnWakes *chat.TurnWakes
+	// TurnArrivals is where a bot's held chat poll waits for a turn. Nil
+	// leaves it to its interval.
+	TurnArrivals *bot.Wakes
 	// DeclarationWakes is where a held declarations poll waits for a
 	// write to its record. Nil holds each poll until its recheck.
 	DeclarationWakes *bot.Wakes
@@ -451,7 +459,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 	if err != nil {
 		return nil, err
 	}
-	botStore := botpg.New(pool).WithOwnHosts(own)
+	botStore := botpg.New(pool, cfg.SpaceKeys).WithOwnHosts(own)
 	recheck := machine.NewRecheck(identityRegistrations{operators: operatorStore, instances: appStore}, cfg.Now)
 	// The listener notes how each request authenticated, and the issuing
 	// routes what they issued (ADR-0109).
@@ -510,10 +518,10 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 		newExecutionService(pool, cfg.Decisions, authority, cfg.Now),
 		newAdmissionService(pool, authority, cfg.Now), keyring).
 		WithCredentialAudit(auditpg.NewCredentialStore(pool)).
-		WithSendPolicy(cfg.Decisions, recordStore, registrationpg.New(pool, nil)).
+		WithSendPolicy(cfg.Decisions, recordStore, registrationpg.New(pool, cfg.SpaceKeys)).
 		WithBotAvailability(cfg.Availability).
 		WithBotRuns(botrunpg.New(pool)).
-		WithChatTurns(chatpg.New(pool, cfg.SpaceKeys)).
+		WithChatTurns(chatpg.New(pool, cfg.SpaceKeys).WithArrivals(cfg.TurnArrivals)).
 		WithChatCards(chatpg.NewCards(cfg.SpaceKeys)).
 		WithSuggestions(cfg.Suggestions).
 		WithChatWorks(chatpg.NewWorks(cfg.SpaceKeys.Scoped(seal.Conversations), obs.logger), cfg.TurnWakes).

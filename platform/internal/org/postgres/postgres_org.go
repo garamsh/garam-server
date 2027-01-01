@@ -13,8 +13,10 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/org/postgres/db"
+	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
+	"github.com/garamsh/garam-server/platform/internal/seal"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -119,11 +121,12 @@ func (s *Store) UpdateOrg(ctx context.Context, g grn.GRN, p org.Patch) (*org.Org
 // together (ADR-0431 decisions 3 and 4).
 func (s *Store) updateBotReach(ctx context.Context, g grn.GRN, by grn.GRN, params db.UpdateOrgParams) (*org.Organization, error) {
 	var out *org.Organization
-	err := s.inTx(ctx, "update org", func(tx pgx.Tx) error {
-		if err := hold(ctx, tx, g); err != nil {
+	hold := orgfencepg.Holding(g)
+	err := s.keys.WithSpaceKeys(ctx, "update org", func(tx pgx.Tx, keys seal.Keys) error {
+		if err := hold(ctx, tx); err != nil {
 			return err
 		}
-		places, err := botpg.HoldPlaces(ctx, tx, g)
+		places, err := botpg.HoldPlaces(ctx, tx, keys, g)
 		if err != nil {
 			return err
 		}
@@ -143,7 +146,8 @@ func (s *Store) updateBotReach(ctx context.Context, g grn.GRN, by grn.GRN, param
 			return nil
 		}
 		if err := q.RecordBotReachChange(ctx, db.RecordBotReachChangeParams{OrgGrn: g.String(),
-			ActorGrn: by.String(), BotInternet: row.BotInternet, BotHosts: row.BotHosts}); err != nil {
+			ActorGrn: by.String(), WasInternet: was.BotInternet, WasHosts: was.BotHosts,
+			BotInternet: row.BotInternet, BotHosts: row.BotHosts}); err != nil {
 			return pgxerr.Classify(err, "record bot reach", nil, nil)
 		}
 		return places.Rehand(ctx, reachOf(was.BotInternet, was.BotHosts), reachOf(row.BotInternet, row.BotHosts))
@@ -273,6 +277,9 @@ func (s *Store) CountOrgContents(ctx context.Context, g grn.GRN) (org.Contents, 
 		Invitations: int(row.InvitationCount),
 		Documents:   int(row.DocumentCount),
 		Files:       int(row.FileCount),
+
+		Installations: int(row.InstallationCount),
+		Instances:     int(row.InstanceCount),
 	}, nil
 }
 

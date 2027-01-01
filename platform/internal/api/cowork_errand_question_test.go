@@ -343,7 +343,7 @@ func TestTask_SaysWhetherTheReaderMayHaveABotDoIt(t *testing.T) {
 		e.f.allowed[permission{member, action}] = true
 	}
 
-	e.f.allowed[permission{userGRNOf("admin-sub"), org.ActionOrgUpdate}] = true
+	e.f.allowed[permission{userGRNOf("admin-sub"), org.ActionOrgEdit}] = true
 	turn := func(on string) {
 		t.Helper()
 		rec := e.f.do(t, "PATCH", e.f.path(""), `{"errands":`+on+`}`, e.f.admin)

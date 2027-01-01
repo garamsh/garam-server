@@ -416,15 +416,17 @@ type fakeOrgStore struct {
 	org.Store
 	mu sync.Mutex
 	// installed is what a deletion reaches in other organizations.
-	installed      []org.InstalledApp
-	orgs           map[string]*org.Organization
-	groups         map[string]*org.Group
-	groupMembers   map[string][]grn.GRN
-	projects       map[string]*org.Project
-	projectMembers map[string][]grn.GRN
-	members        map[string]*org.Membership
-	invitations    map[string]*org.Invitation
-	grants         []*org.GroupGrant
+	installed []org.InstalledApp
+	// installations and instances are what CountOrgContents answers of them.
+	installations, instances int
+	orgs                     map[string]*org.Organization
+	groups                   map[string]*org.Group
+	groupMembers             map[string][]grn.GRN
+	projects                 map[string]*org.Project
+	projectMembers           map[string][]grn.GRN
+	members                  map[string]*org.Membership
+	invitations              map[string]*org.Invitation
+	grants                   []*org.GroupGrant
 	// faces is what GroupFaces answers, and groupPatches what
 	// UpdateGroup was given.
 	faces        map[grn.GRN]org.GroupFace
@@ -1263,6 +1265,18 @@ func (s *fakeBotStore) Create(_ context.Context, a *bot.Bot) error {
 	return nil
 }
 
+// ListOwn answers the bots a test created, as an operator's.
+func (s *fakeBotStore) ListOwn(ctx context.Context, orgGRN grn.GRN, only string, f listfilter.Filter) ([]bot.Own, error) {
+	all, err := s.ListByOrg(ctx, orgGRN, f)
+	var out []bot.Own
+	for _, b := range all {
+		if only == "" || only == b.GRN.String() {
+			out = append(out, bot.Own{GRN: b.GRN, ProvisioningState: b.ProvisioningState, RuntimeState: b.RuntimeState})
+		}
+	}
+	return out, err
+}
+
 func (s *fakeBotStore) Get(_ context.Context, g grn.GRN) (*bot.Bot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1983,6 +1997,12 @@ func (s *fakeInstanceCredentials) tokenHash(g string) string {
 	return s.tokens[g]
 }
 
+func (s *fakeInstanceCredentials) RegistrationTokenLive(_ context.Context, g grn.GRN, hash string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.tokens[g.String()] == hash, nil
+}
+
 func (s *fakeInstanceCredentials) ListKeys(ctx context.Context, g grn.GRN) ([]app.Key, error) {
 	if _, err := s.records.GetInstance(ctx, g); err != nil {
 		return nil, err
@@ -2258,6 +2278,7 @@ func (s *fakeOrgStore) CountOrgContents(_ context.Context, orgGRN grn.GRN) (org.
 			c.Invitations++
 		}
 	}
+	c.Installations, c.Instances = s.installations, s.instances
 	return c, nil
 }
 
@@ -2481,6 +2502,8 @@ func newFakeReports(records *fakeAppStore) *fakeReports {
 type fakePolicies struct {
 	policyrelay.Service
 	mu sync.Mutex
+	// naming is what Naming answers, whoever is asked about.
+	naming []policyrelay.Named
 	// created holds each policy's write and body; active the
 	// identifiers activated.
 	created map[string]policyrelay.Body
@@ -2495,6 +2518,15 @@ type fakePolicies struct {
 	purgeFailAt int
 	// named is each write and purge with the change it was part of.
 	named []string
+	// guardrail is what CheckMembership answers.
+	guardrail error
+}
+
+// CheckMembership implements policyrelay.Service.
+func (p *fakePolicies) CheckMembership(context.Context, policyrelay.Write, []policyfeed.Entry) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.guardrail
 }
 
 func (p *fakePolicies) Create(ctx context.Context, w policyrelay.Write, _ string, body policyrelay.Body) error {
@@ -2587,6 +2619,12 @@ func (p *fakePolicies) List(context.Context, grn.GRN, grn.GRN) ([]policyrelay.Po
 
 // isActive reports whether the policy id names stands and was
 // activated.
+func (p *fakePolicies) Naming(context.Context, grn.GRN, grn.GRN) ([]policyrelay.Named, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.naming, nil
+}
+
 func (p *fakePolicies) isActive(id string) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()

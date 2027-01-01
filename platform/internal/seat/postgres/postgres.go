@@ -32,20 +32,29 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// Store keeps seats, and what waits at them sealed under the space key
-// of their organization.
+// Store keeps seats, and what their bots are told and what waits at them
+// sealed under the space key of their organization.
 type Store struct {
 	pool *pgxpool.Pool
 	q    *db.Queries
 	keys sealedtext.KeySpace
+	// sameService are the providers that are a provider's service by
+	// another way; nil where the deployment names no provider.
+	sameService func(provider string) []string
 }
 
 var _ seat.Store = (*Store)(nil)
 
-// New constructs a Postgres-backed store that seals and opens what waits
-// with keys.
+// New constructs a Postgres-backed store that seals and opens with keys.
 func New(pool *pgxpool.Pool, keys sealedtext.KeySpace) *Store {
 	return &Store{pool: pool, q: db.New(pool), keys: keys}
+}
+
+// WithSameService holds what a seat gives to one way to each service
+// (garam ADR-0483 decision 13).
+func (s *Store) WithSameService(of func(provider string) []string) *Store {
+	s.sameService = of
+	return s
 }
 
 // step is a transaction that holds an organization's lock, with the
@@ -55,6 +64,8 @@ type step struct {
 	tx   pgx.Tx
 	org  grn.GRN
 	keys seal.Keys
+	// sameService is the store's.
+	sameService func(provider string) []string
 }
 
 // step runs do in one, and again where a key had to be fetched, so do
@@ -62,7 +73,7 @@ type step struct {
 func (s *Store) step(ctx context.Context, org grn.GRN, do func(t step) error) error {
 	hold := orgfencepg.Holding(org)
 	return s.keys.WithSpaceKeys(ctx, "step on a seat", func(tx pgx.Tx, keys seal.Keys) error {
-		t := step{q: s.q.WithTx(tx), tx: tx, org: org, keys: keys}
+		t := step{q: s.q.WithTx(tx), tx: tx, org: org, keys: keys, sameService: s.sameService}
 		if err := hold(ctx, tx); err != nil {
 			return err
 		}
@@ -211,7 +222,7 @@ func (s *Store) Create(ctx context.Context, org, by grn.GRN, d seat.Draft) (out 
 		if err := t.about(ctx, address, by, d.About); err != nil {
 			return err
 		}
-		out, err = get(ctx, t.q, org, address)
+		out, err = get(ctx, t.q, t.keys, org, address)
 		return err
 	})
 	return out, err
@@ -270,8 +281,13 @@ func (t step) freeAddress(ctx context.Context) (string, error) {
 // terms writes a version, whose words are the member's where byMember
 // says so and the organization's otherwise.
 func (t step) terms(ctx context.Context, address string, by grn.GRN, byMember bool, version int32, terms seat.Terms) error {
+	told, err := sealedtext.Word(ctx, t.keys, termsAt(t.org, address, version), terms.Instructions)
+	if err != nil {
+		return err
+	}
 	return pgxerr.Classify(t.q.InsertTerms(ctx, db.InsertTermsParams{
-		SeatGrn: address, Version: version, Name: terms.Name, Job: terms.Job, Instructions: terms.Instructions, WrittenBy: by.String(), ByMember: byMember,
+		SeatGrn: address, Version: version, Name: terms.Name, Job: terms.Job, WrittenBy: by.String(), ByMember: byMember,
+		Instructions: told.Plain, InstructionsSealed: told.Sealed, KeyVersion: told.Version,
 	}), "write terms", nil, nil)
 }
 
@@ -353,7 +369,7 @@ func (s *Store) Change(ctx context.Context, org, address, by grn.GRN, p seat.Pat
 				return err
 			}
 		}
-		out, err = get(ctx, t.q, org, held.Grn)
+		out, err = get(ctx, t.q, t.keys, org, held.Grn)
 		return err
 	})
 	return out, err
@@ -398,7 +414,7 @@ func (s *Store) ChangeTerms(ctx context.Context, org, address, by grn.GRN, versi
 		if err := t.move(ctx, db.MoveParams{SeatGrn: held.Grn, What: "terms_changed", Version: number(next)}, by); err != nil {
 			return err
 		}
-		out, err = get(ctx, t.q, org, held.Grn)
+		out, err = get(ctx, t.q, t.keys, org, held.Grn)
 		return err
 	})
 	return out, err

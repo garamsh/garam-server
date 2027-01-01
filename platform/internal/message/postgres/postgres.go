@@ -233,12 +233,24 @@ func (s *Store) Enqueue(ctx context.Context, m *message.Message, fence *message.
 		if stored, err = rowToMessage(row, text.Text); err != nil {
 			return err
 		}
+		if err := announce(ctx, q, m, stored); err != nil {
+			return err
+		}
 		return auditpg.RecordSend(ctx, tx, message.Sent(m, stored))
 	})
 	if err != nil {
 		return nil, err
 	}
 	return stored, nil
+}
+
+// announce tells the claims that wait for m's recipient that m is
+// stored, unless stored is what its key held before.
+func announce(ctx context.Context, q *db.Queries, m, stored *message.Message) error {
+	if stored.ID != m.ID {
+		return nil
+	}
+	return pgxerr.Classify(q.NotifyMessages(ctx, m.Recipient.String()), "announce message", nil, nil)
 }
 
 // EnqueueWithinBudget answers what the sender's key stores, and tries
@@ -283,6 +295,9 @@ func (s *Store) EnqueueWithinBudget(ctx context.Context, m *message.Message, cre
 			return nil
 		}
 		if stored, err = rowToMessage(row, text.Text); err != nil {
+			return err
+		}
+		if err := announce(ctx, q, m, stored); err != nil {
 			return err
 		}
 		return auditpg.RecordSend(ctx, tx, message.Sent(m, stored))

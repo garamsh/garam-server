@@ -218,7 +218,7 @@ func (s *Sends) facts(ctx context.Context, box mailbox, address uuid.UUID, to []
 		return none(err)
 	}
 	facts.On, facts.Value = set.Enabled, agentemail.Policy(set.Value)
-	from, err := box.from(ctx, address, &facts)
+	from, err := box.from(ctx, address, now, &facts)
 	if err != nil {
 		return none(err)
 	}
@@ -309,7 +309,7 @@ func (s *Sends) Division(ctx context.Context, org grn.GRN) (string, error) {
 // from answers the address of the row a send goes from, and says in facts
 // what is known of it. Forwarding is not built, so only an address of the
 // bot's own is confirmed.
-func (m mailbox) from(ctx context.Context, address uuid.UUID, facts *agentemail.SendFacts) (string, error) {
+func (m mailbox) from(ctx context.Context, address uuid.UUID, now time.Time, facts *agentemail.SendFacts) (string, error) {
 	rows, err := m.q.HeldAddresses(ctx, db.HeldAddressesParams{OrgGrn: m.org.String(), BotGrn: m.bot.String()})
 	if err != nil {
 		return "", err
@@ -325,6 +325,7 @@ func (m mailbox) from(ctx context.Context, address uuid.UUID, facts *agentemail.
 		facts.Held = true
 		facts.Confirmed = agentemail.Kind(row.Kind) == agentemail.KindOwn
 		facts.Domain = agentemail.State(row.DomainState)
+		facts.Stale = !row.LookedAt.Time.After(now.Add(-agentemail.LookedWithin))
 	}
 	i := slices.IndexFunc(all, func(a agentemail.Address) bool { return a.ID == address })
 	if i < 0 {

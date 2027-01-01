@@ -35,13 +35,29 @@ const (
 	ActionOrgMemberList = "iam:org.member-list"
 	ActionOrgInvite     = "iam:org.invite"
 
-	// ActionMemberManage and ActionOwnerManage name the actions that gate
-	// the member endpoints (ADR-0241). They reuse the actions an
-	// administrator and an owner already hold, so no role list changes:
-	// whoever may invite may change and remove non-owner members, and
-	// whoever may delete the organization may grant or take ownership.
-	ActionMemberManage = ActionOrgInvite
-	ActionOwnerManage  = ActionOrgDelete
+	// The parts iam:org.update and iam:org.invite divide into (ADR-0473
+	// decision 18). The old names stay: a rule or a scope naming one
+	// covers its parts (Holds).
+	ActionOrgEdit             = "iam:org.edit"
+	ActionOrgInvitationManage = "iam:org.invitation-manage"
+	ActionOrgMemberRole       = "iam:org.member-role"
+	ActionOrgMemberSuspend    = "iam:org.member-suspend"
+	ActionOrgMemberRemove     = "iam:org.member-remove"
+	ActionConnectionManage    = "iam:connection.manage"
+	ActionTrustPolicyManage   = "iam:trust-policy.manage"
+	ActionPluginManage        = "iam:plugin.manage"
+	// ActionGroupGrant and ActionProjectGrant gate the roles a group or
+	// a project holds, and ActionPolicyLink puts a policy on a
+	// principal.
+	ActionGroupGrant   = "iam:group.grant"
+	ActionProjectGrant = "iam:project.grant"
+	ActionPolicyLink   = "iam:policy.link"
+
+	// ActionOwnerManage names the action that gates granting or taking
+	// ownership (ADR-0241). It reuses the one an owner alone holds, so
+	// no role list changes: whoever may delete the organization may
+	// grant or take ownership.
+	ActionOwnerManage = ActionOrgDelete
 
 	ActionGroupCreate       = "iam:group.create"
 	ActionGroupRead         = "iam:group.read"
@@ -315,6 +331,10 @@ var actions = []string{
 	ActionProjectMemberList, ActionProjectMemberAdd, ActionProjectMemberRemove,
 	ActionPolicyCreate, ActionPolicyRead, ActionPolicyUpdate, ActionPolicyAttach, ActionPolicyDetach, ActionPolicyDelete,
 	ActionAuditRead, ActionPermitWrite,
+	ActionOrgEdit, ActionOrgInvitationManage, ActionOrgMemberRole,
+	ActionOrgMemberSuspend, ActionOrgMemberRemove, ActionConnectionManage,
+	ActionTrustPolicyManage, ActionPluginManage, ActionGroupGrant,
+	ActionProjectGrant, ActionPolicyLink,
 	ActionOperatorRead, ActionOperatorRegister, ActionOperatorDelete,
 	ActionOperatorReissue, ActionOperatorUpdate, ActionOperatorDelegate,
 	ActionAppRead, ActionAppCreate, ActionAppUpdate, ActionAppDelete,
@@ -485,10 +505,15 @@ func (r Role) Actions() []string {
 			"iam:org.*", "iam:group.*", "iam:project.*", "iam:policy.*",
 			ActionAuditRead, ActionPermitWrite, ActionInstallationCreate, ActionInstallationUpdate,
 			ActionCodehubOrgDelete,
+			// The parts of iam:org.update `iam:org.*` does not name.
+			ActionConnectionManage, ActionTrustPolicyManage, ActionPluginManage,
 		}, machineActionsHeld(false), codehubActionsHeld(false))
 	case RoleAdmin:
 		return slices.Concat([]string{
 			ActionOrgRead, ActionOrgUpdate, ActionOrgMemberList, ActionOrgInvite,
+			ActionOrgEdit, ActionOrgInvitationManage, ActionOrgMemberRole,
+			ActionOrgMemberSuspend, ActionOrgMemberRemove,
+			ActionConnectionManage, ActionTrustPolicyManage, ActionPluginManage,
 			"iam:group.*", "iam:project.*", "iam:policy.*",
 			ActionAuditRead,
 		}, machineActionsHeld(false), codehubActionsHeld(false))

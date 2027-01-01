@@ -26,6 +26,7 @@ impl Platform {
             org: ACME.to_owned(),
             policy: policy_of(slug),
             name: name.to_owned(),
+            needs_carried: self.needs,
         });
         self.grpc.rename_policy(request).await?;
         Ok(())
@@ -42,6 +43,7 @@ impl Platform {
             writer: writer.and_then(subject),
             org: ACME.to_owned(),
             policy: policy_of(slug),
+            needs_carried: self.needs,
         });
         self.grpc.deactivate_policy(request).await?;
         Ok(())
@@ -235,6 +237,7 @@ async fn a_change_reaches_no_policy_of_another_organization(pool: PgPool) {
             org: org.to_owned(),
             policy: theirs.to_owned(),
             name: "other".to_owned(),
+            needs_carried: 0,
         });
         refused(service.grpc.rename_policy(request).await, code);
         let request = service.request(pb::DeactivatePolicyRequest {
@@ -243,6 +246,7 @@ async fn a_change_reaches_no_policy_of_another_organization(pool: PgPool) {
             writer: subject(OWEN),
             org: org.to_owned(),
             policy: theirs.to_owned(),
+            needs_carried: 0,
         });
         refused(service.grpc.deactivate_policy(request).await, code);
     }

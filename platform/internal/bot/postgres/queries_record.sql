@@ -48,6 +48,18 @@ WHERE org_grn = sqlc.arg('org_grn') AND grn > sqlc.arg('after_grn')
 ORDER BY grn
 LIMIT sqlc.narg('row_limit');
 
+-- name: ListOwnBots :many
+-- The bots an operator runs for the organization and those declared on
+-- its clusters, which report no such states. With only, that one alone.
+SELECT b.grn, b.provisioning_state, b.runtime_state FROM bots b
+WHERE b.org_grn = @org_grn AND bot_is(b.grn, 'recorded') AND b.grn > @after_grn
+  AND b.grn = coalesce(sqlc.narg('only')::text, b.grn)
+UNION ALL
+SELECT p.grn, '', '' FROM placed_bots p
+WHERE p.org_grn = @org_grn AND p.grn > @after_grn AND p.grn = coalesce(sqlc.narg('only')::text, p.grn)
+ORDER BY 1
+LIMIT sqlc.narg('row_limit');
+
 -- AssignBot writes onto the assignment the bot already has, so a
 -- reassignment moves the assignee and raises the epoch that fenced the
 -- one it replaces.
@@ -433,11 +445,12 @@ FROM bot_looks l
 WHERE l.org_grn = @org_grn AND l.grn > @after::text
 ORDER BY l.grn LIMIT @most;
 
--- An object is written as it was declared, what is null in it too.
+-- An object is written as it was declared, what is null in it too, and
+-- beside the value, which cannot hold a sealed one.
 -- name: ExportDeclarations :many
 SELECT d.id AS key, json_build_object('id', d.id, 'cluster', d.instance_grn, 'kind', d.kind, 'namespace', d.namespace,
-    'name', d.name, 'generation', d.generation, 'deleted', d.tombstoned, 'createdAt', d.created_at, 'updatedAt', d.updated_at,
-    'object', d.object) AS value
+    'name', d.name, 'generation', d.generation, 'deleted', d.tombstoned, 'createdAt', d.created_at, 'updatedAt', d.updated_at) AS value,
+    d.instance_grn, d.object, d.object_sealed, d.key_version
 FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
 WHERE i.org_grn = @org_grn::text AND d.id > @after::text
 ORDER BY d.id LIMIT @most;

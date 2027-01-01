@@ -130,31 +130,46 @@ RETURNING *;
 -- The pages the run's conversation reads. runs is 0 where the run is
 -- not the errand's last.
 WITH e AS (
-    SELECT node_id, bot_grn, conversation FROM cowork_errands
+    SELECT node_id, org_grn, bot_grn, conversation FROM cowork_errands
     WHERE owner_grn = @owner_grn AND id = @id AND runs = @run::int AND conversation IS NOT NULL
 ), kept AS (
-    INSERT INTO cowork_errand_reads (node_id, bot_grn, conversation, page_id)
-    SELECT e.node_id, e.bot_grn, e.conversation, p.id FROM e, unnest(@pages::uuid[]) AS p(id)
+    INSERT INTO cowork_errand_reads (node_id, org_grn, bot_grn, conversation, page_id)
+    SELECT e.node_id, e.org_grn, e.bot_grn, e.conversation, p.id FROM e, unnest(@pages::uuid[]) AS p(id)
     ON CONFLICT DO NOTHING
 )
 SELECT count(*)::int AS runs FROM e;
 
+-- name: PutTaskErrandReads :exec
+-- The pages the conversation of a task's errand reads.
+INSERT INTO cowork_errand_reads (node_id, org_grn, bot_grn, conversation, page_id)
+SELECT @task::uuid, @org_grn::text, @bot_grn::text, @conversation::int, p.id FROM unnest(@pages::uuid[]) AS p(id)
+ON CONFLICT DO NOTHING;
+
+-- name: AnyPageMarked :one
+-- Whether the pages ids, or a comment on one, bear the mark of outside
+-- words or are not known to be without it.
+SELECT EXISTS (
+    SELECT 1 FROM cowork_nodes n WHERE n.org_grn = @org_grn AND n.id = ANY(@ids::uuid[]) AND n.outside IS NOT FALSE
+    UNION ALL
+    SELECT 1 FROM cowork_comments c WHERE c.node_id = ANY(@ids::uuid[]) AND c.outside IS NOT FALSE
+);
+
 -- name: ErrandReads :many
 -- What a conversation of the task and the bot has read.
 SELECT page_id FROM cowork_errand_reads
-WHERE node_id = @node_id AND bot_grn = @bot_grn AND conversation = @conversation
+WHERE node_id = @node_id AND org_grn = @org_grn::text AND bot_grn = @bot_grn AND conversation = @conversation
 ORDER BY page_id;
 
 -- name: ErrandPages :many
--- Which of the pages ids are there, whether each is the task's page or
--- beneath it, and whether a public link opens it.
+-- Which of the pages ids are there, whether each is one of roots or
+-- beneath one, and whether a public link opens it.
 WITH RECURSIVE up AS (
     SELECT n.id AS page, n.id, n.parent_id, n.listed_only FROM cowork_nodes n
     WHERE n.org_grn = @org_grn AND n.id = ANY(@ids::uuid[]) AND n.trashed_at IS NULL
     UNION ALL
     SELECT up.page, p.id, p.parent_id, p.listed_only FROM up JOIN cowork_nodes p ON p.id = up.parent_id
 )
-SELECT u.page, (@task::uuid = ANY(array_agg(u.id)))::boolean AS beneath,
+SELECT u.page, (array_agg(u.id) && @roots::uuid[])::boolean AS beneath,
        (count(l.node_id) > 0 AND NOT bool_or(u.listed_only AND NOT u.id = ANY(coalesce(l.restricted, '{}'))))::boolean AS public
 FROM up u LEFT JOIN cowork_publications l ON l.node_id = u.page
 GROUP BY u.page;
@@ -207,6 +222,11 @@ WHERE NOT EXISTS (SELECT 1 FROM users p WHERE p.grn = m.member_grn)
 -- Whoever of the organization a policy may let read a page.
 SELECT DISTINCT p.grn, coalesce(p.owner_grn, '')::text AS owner FROM cowork_parties p
 WHERE p.org_grn = @org_grn AND p.active ORDER BY p.grn LIMIT @max;
+
+-- name: ReadersAmong :many
+-- OrgReaders, of those of ids alone.
+SELECT DISTINCT p.grn, coalesce(p.owner_grn, '')::text AS owner FROM cowork_parties p
+WHERE p.org_grn = @org_grn AND p.active AND p.grn = ANY(@ids::text[]) ORDER BY p.grn;
 
 -- name: ErrandStamp :one
 -- What decides who reads the pages ids beside a policy the organization
@@ -271,17 +291,31 @@ VALUES (@node_id, @question_id, @said, @key_version);
 -- name: LetErrandPage :exec
 -- The session is the owner's that let it, and the audit's alone.
 WITH let AS (
-    INSERT INTO cowork_errand_pages (owner_grn, errand_id, question_id, page_id, conversation, opens, readers)
-    VALUES (@owner_grn, @errand_id, @question_id, @page_id, @conversation, @opens, @readers::text[])
+    INSERT INTO cowork_errand_pages (org_grn, owner_grn, errand_id, question_id, page_id, conversation, opens, readers)
+    VALUES (@org_grn::text, @owner_grn, @errand_id, @question_id, @page_id, @conversation, @opens, @readers::text[])
     RETURNING *
 )
 INSERT INTO cowork_errand_events (org_grn, owner_grn, errand_id, node_id, bot_grn, state, run, session_id, let_page, let_opens, let_readers)
 SELECT e.org_grn, e.owner_grn, e.id, e.node_id, e.bot_grn, e.state, e.runs, @session_id::uuid, let.page_id, let.opens, let.readers
-FROM let JOIN cowork_errands e ON e.owner_grn = let.owner_grn AND e.id = let.errand_id;
+FROM let JOIN cowork_errands e ON e.owner_grn = let.owner_grn AND e.id = let.errand_id AND e.org_grn = let.org_grn;
 
 -- name: ErrandLets :many
 -- What the owner let a live errand have, in the conversation.
 SELECT p.page_id, p.opens, p.readers FROM cowork_errand_pages p
-JOIN cowork_errands e ON e.owner_grn = p.owner_grn AND e.id = p.errand_id AND e.state <> 'over'
+JOIN cowork_errands e ON e.owner_grn = p.owner_grn AND e.id = p.errand_id AND e.org_grn = p.org_grn AND e.state <> 'over'
 WHERE p.owner_grn = @owner_grn AND p.errand_id = @errand_id
   AND (p.opens OR p.conversation = @conversation::int);
+
+-- name: TaskErrandLets :many
+-- What the owner let an errand of a task have: in the conversation, and
+-- of a page it may read in every one. The caller holds that the errand
+-- is live.
+SELECT page_id, opens, readers FROM cowork_errand_pages
+WHERE org_grn = @org_grn::text AND owner_grn = @owner_grn AND errand_id = @errand_id
+  AND (opens OR conversation = @conversation::int);
+
+-- name: LetTaskErrandPage :exec
+-- A page the owner of an errand of a task let it read, or tell the
+-- task's readers of. The press is the base's record.
+INSERT INTO cowork_errand_pages (org_grn, owner_grn, errand_id, question_id, page_id, conversation, opens, readers)
+VALUES (@org_grn::text, @owner_grn, @errand_id, @question_id, @page_id, @conversation, @opens, @readers::text[]);

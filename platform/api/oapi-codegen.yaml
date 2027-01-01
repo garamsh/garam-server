@@ -10,12 +10,8 @@ output-options:
   # until each one's handler lands.
   exclude-operation-ids:
     - allowStaffAccess
-    - answerConnectionCall
     - askForEmailDomain
-    - callBotConnectionTool
-    - cancelOrgExport
     - changeStaffAccess
-    - completeSlackLink
     - confirmEmailAddress
     - confirmTask
     - createBotAutomation
@@ -24,12 +20,8 @@ output-options:
     - deleteBotEmail
     - deleteBotEmailThread
     - deleteBotWait
-    - deleteOrgExport
-    - downloadOrgExport
-    - endSlackLink
     - endStaffAccess
     - forwardEmailAddress
-    - getBotAnswerer
     - getBotAutomation
     - getBotAutomationPages
     - getBotEmailAttachment
@@ -37,46 +29,28 @@ output-options:
     - getBotEmailThread
     - getBotRun
     - getBotWork
-    - getConnectionCall
     - getEmailAddress
-    - getMySlackLink
     - getOrgBotWork
     - giveBotSlackChannel
     - giveEmailAddress
-    - giveTaskToMyBot
-    - linkTask
     - listBotAutomations
-    - listBotConnectionTools
-    - listBotConnections
     - listBotEmailRunPages
     - listBotEmailThreads
     - listBotRuns
     - listBotWaits
+    - listDirectMessages
     - listEmailAddresses
-    - listKeptSecrets
-    - listOrgExportPassed
-    - listOrgExports
-    - listOrgServices
+    - listMyDirectMessageRecipients
     - listSlackChannels
     - listStaffGrants
-    - prepareOrgExport
-    - previewLinks
-    - previewMyLinks
-    - readConnectionCall
-    - removeBotConnection
     - restartBotRun
     - restoreBotEmail
-    - setBotAnswerer
+    - sendDirectMessage
     - setBotAutomationPages
-    - setBotConnection
-    - setOrgService
     - setSlackChannelUnnamed
-    - startSlackLink
     - stopBotRun
     - takeBotSlackChannel
-    - takeKeptSecret
-    - takeTaskFromMyBot
-    - unlinkTask
+    - undoOrgChange
     - updateBotAutomation
     - updateBotWork
     - updateOrgBotWork

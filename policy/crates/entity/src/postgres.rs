@@ -7,13 +7,15 @@ use decision::{
 };
 use serde_json::Value;
 use sqlx::types::Json;
-use sqlx::{PgConnection, PgExecutor, PgPool, Postgres, Row, Transaction};
+use sqlx::{Connection, PgConnection, PgExecutor, PgPool, Postgres, Row, Transaction};
 
 use crate::change::{EntityChange, Parsed};
 use crate::error::Error;
 
+mod org_carried;
 mod org_lock;
 
+pub use org_carried::carried_on;
 pub use org_lock::hold_orgs;
 
 /// How many changes of a batch took effect.
@@ -87,6 +89,24 @@ impl EntityStore {
         named: &[EntityUid],
     ) -> Result<Held, Error> {
         self.read_held(connection, named).await
+    }
+
+    /// What the store would hold of `named` and everything each reaches
+    /// with `changes` written. They are written within the transaction
+    /// of `connection` and undone before it answers.
+    pub async fn hold_proposed(
+        &self,
+        connection: &mut PgConnection,
+        changes: &[EntityChange],
+        named: &[EntityUid],
+    ) -> Result<Held, Error> {
+        let mut savepoint = connection.begin().await.map_err(Error::Store)?;
+        for change in changes {
+            write(&mut savepoint, change).await?;
+        }
+        let held = self.read_held(&mut *savepoint, named).await?;
+        savepoint.rollback().await.map_err(Error::Store)?;
+        Ok(held)
     }
 
     /// Reads the entities of `named` and everything each reaches, in one

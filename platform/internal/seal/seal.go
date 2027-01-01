@@ -59,12 +59,19 @@ var (
 	// Messages are what people and bots write to one another, each row
 	// under a key of its own.
 	Messages = Scope{Info: "garam message 1", Value: "garam message value 1"}
+	// Words are what bots are told to be and do and what is declared for a
+	// cluster's bot, each row under a key of its own (ADR-0479 decision
+	// 14).
+	Words = Scope{Info: "garam words 1", Value: "garam words value 1"}
 	// Drafts are the keys a person's browser seals unsaved writing with,
 	// each row under a key of its own (ADR-0440).
 	Drafts = Scope{Info: "garam cowork draft key 1", Value: "garam cowork draft key value 1"}
 	// Tasks are an organization's tasks and what is said of them, whose
 	// rows are sealed under a key of each task (ADR-0467 decision 5).
 	Tasks = Scope{Info: "garam task 1", Value: "garam task value 1"}
+	// KeptSecrets are the answers kept for a person to take, each row
+	// under a key of its own (ADR-0473 decision 8).
+	KeptSecrets = Scope{Info: "garam kept secret 1", Value: "garam kept secret value 1"}
 	// Emails are an organization's email: the addresses of its bots, and
 	// the value its digests are keyed by (ADR-0476 decision 11).
 	Emails = Scope{Info: "garam email 1", Value: "garam email value 1"}
@@ -217,6 +224,9 @@ type Keys interface {
 	Write(ctx context.Context, owner Owner) (SpaceKey, error)
 	// Version answers a version of owner's key.
 	Version(ctx context.Context, owner Owner, version int32) (SpaceKey, error)
+	// SealsWords is whether what is written of the scope Words is sealed
+	// ([Keyring.SealingWords]).
+	SealsWords() bool
 }
 
 // PageKeys answers the keys of one scope's pages, for a caller that is

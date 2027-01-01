@@ -11,8 +11,8 @@ This document follows
 garam-server's part of garam's ADR-0482, which says what a person sees
 and decides.
 
-**Built:** the rows of a connecting, the port `Domains` with its adapter
-in memory, what a look finds in the DNS, the one function that judges it,
+**Built:** the rows of a connecting, the port `Domains` with its adapters
+in memory and over Amazon SES, what a look finds in the DNS, the one function that judges it,
 and what connects, looks at, disconnects and releases a domain. The rows
 of an own address, who had it, the settings, the readers and
 `bot_answerers`, sealed, with what gives a bot its address, sets who it is
@@ -23,6 +23,13 @@ domain, of a bot's email and of who is responsible for email left behind
 are served, with `iam:email-domain.manage` asked of a person's session,
 and what is set of a bot's email or of who answers for it is a line of the
 access log, written in the change's transaction, with no address.
+Where a deployment sets the mail service, `serve api` connects domains and
+one of its processes at a time looks at those due; where none is set it
+connects none, and answers `email_unconfigured` to what needs one. An
+organization's, a person's and the deployment's connectings are limited
+by the hour, the mail service and the DNS are asked with no database
+connection held, and domains are listed a page at a time.
+
 **Also built: what comes.** The port `Source` with its adapters in memory
 and for Amazon SES, the parser, garam's own check of DKIM, and the taking
 of an email into its thread, sealed, with an Inbox row of the bot and of
@@ -43,23 +50,19 @@ stops an organization that reaches a threshold; `garam email
 status|stop|resume` is an operator's hand on that. A company's data file
 holds the domains, addresses, settings, readers and kept emails, and no
 email garam itself sends has a From on a domain that is a company's. No
-domain is connected yet, so nothing is sent either. No run is given an
-email yet, so a send that answers one is answered as not found.
-**Decided, not built:** those two; asking an administrator for a domain;
-the permission check after the rows, and the actions `iam:email.read`;
-the Inbox rows and `org_changes` rows of an address's end; reading what
-was received, and what a bot's token reads of what was sent; leaving a
-bot's list without the rows its askers may not read; deleting a bot's
-email, with the bot or without it, so a deletion that asks for it is
-refused; forwarded addresses; how many emails wait at the source and how
-old the oldest is, which the queue's own measures say; telling the
-responsible person that a reader was added or that another now answers.
+run is given an email yet, so a send that answers one is answered as not
+found.
 
-**Before an adapter of a mail service is wired**, as the first change of
-the one that adds it: the mail service and the DNS are asked outside the
-lock that orders every connecting of the deployment, an organization's
-connectings are limited by the hour, and its domains are listed a page at
-a time by the database.
+**Decided, not built:** giving a run an email; asking an administrator
+for a domain; the permission check after the rows, and the action
+`iam:email.read`; the Inbox rows and `org_changes` rows of an address's
+end; reading what was received, and what a bot's token reads of what was
+sent; leaving a bot's list without the rows its askers may not read;
+deleting a bot's email, with the bot or without it, so a deletion that
+asks for it is refused; forwarded addresses; how many emails wait at the
+source and how old the oldest is, which the queue's own measures say;
+telling the responsible person that a reader was added or that another
+now answers.
 
 ## Current decisions
 
@@ -79,6 +82,23 @@ a time by the database.
   comes, unseen. Seven days end the connection. Another organization's
   value in its place stops it at one look and hands the name over at the
   second. The next begins with rows of its own.
+- **A connecting holds its place while the service and the DNS are
+  asked.** A row of `email_connects` is written first and counts against
+  the limits; a second connecting of the name by the organization is
+  answered at once. A lock that is not had in 2 seconds is answered as
+  unavailable. One that failed because the service or the DNS did not
+  answer is not counted in the hour.
+- A person has a limit of pending names over their organizations, and of
+  connectings in an hour; the deployment has both too. How many pending
+  places are taken is a metric, beside how many there are.
+- **garam takes off only a name it put at the service**, which the
+  service's tag says. A name that no row holds and that a request left
+  there is taken off by the sweep.
+- A look takes 10 seconds at most for one domain, several run at once,
+  and names an organization has come before pending ones.
+- **A name the service gave up on is made again** where a row of it has
+  had its TXT value seen, once a day at most. The domain waits as one
+  whose signing record is gone, and shows the new records to write.
 - `iam:email-domain.manage` is asked, with a session.
 
 ### Addresses
@@ -159,6 +179,9 @@ a time by the database.
   words, one to an address nobody in the conversation wrote waits. What
   waits is pressed as it was shown. An email is handed to the service
   once at the most.
+- A send from a domain that was not looked at in the last 3 hours is
+  delayed, as one from a doubted domain is, and goes after the next
+  look.
 - Addresses are counted in the last 24 hours for a bot, an organization
   and the deployment. An organization is a division of its own at the
   mail service. One whose email comes back or is reported too often is

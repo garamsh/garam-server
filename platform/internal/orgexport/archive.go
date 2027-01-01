@@ -191,7 +191,7 @@ func (a *archive) close(org grn.GRN, until time.Time, passed int, named []Item) 
 		Files: []manifestFile{}, LeftOut: passed, LeftOutItems: make([]manifestItem, len(named)), EmailsLeftOut: a.olderEmails,
 	}
 	for i, item := range named {
-		m.LeftOutItems[i] = manifestItem(item)
+		m.LeftOutItems[i] = manifestItem{Kind: item.Kind, ID: item.ID}
 	}
 	if err := a.manifest(to, m); err != nil {
 		return err
@@ -230,8 +230,8 @@ var readmeOf = []struct{ folder, english, korean string }{
 		"조직, 팀, 프로젝트의 문서(Markdown). 문서마다 속성(.page.json)과 댓글(.comments.json)이 옆에 있고, 같은 이름의 폴더에 그 아래의 문서와 파일이 있습니다"},
 	{FolderTrash, "documents in the trash, in the same form", "휴지통에 있는 문서, 같은 형식"},
 	{FolderTasks, "tasks, with their comments, questions and answers", "태스크와 그 댓글, 질문, 답"},
-	{FolderOrganization, "members, teams, projects, roles, bots, skills and connections", "구성원, 팀, 프로젝트, 역할, 봇, 스킬, 연결"},
-	{FolderRecords, "records of access and of changes, one JSON value a line", "접근과 변경의 기록, 한 줄에 JSON 값 하나"},
+	{FolderOrganization, "members, teams, projects, roles, permission rules with each of their versions, bots, skills and connections", "구성원, 팀, 프로젝트, 역할, 권한 규칙과 그 모든 판, 봇, 스킬, 연결"},
+	{FolderRecords, "records of access, of changes and of what was refused, one JSON value a line", "접근과 변경과 거절된 것의 기록, 한 줄에 JSON 값 하나"},
 	{FolderEmail, "the email of bots, an .eml each with its attachments, and what is known of each. Spam, and email kept back while its domain was not connected, is not in it",
 		"봇의 메일. 하나마다 첨부를 담은 .eml 파일과 그에 대한 기록. 스팸과, 도메인이 연결되지 않은 동안 보류된 메일은 들어 있지 않습니다"},
 }
@@ -265,7 +265,7 @@ This file was read from garam between %[1]s and %[2]s, so it is not a picture of
 
 In it:
 %[3]s
-%[4]sNot in it yet: permission rules, which say who may use what beyond a role.
+%[4]sA permission rule is in Cedar. Its "defaultVersion" is the version in force while its "status" is "active", and the text of a deleted rule is gone. A version's "dividedActions" says how its text is read. iam:org.update, iam:org.invite and iam:policy.attach have since been divided into parts. Where it is true, naming one of the three covers its parts. Where it is false, the version was stored before the division and is matched against the action each operation asked then, unless its text names a part, when it is read as a version stored since. What was refused is kept for 90 days from the last time. Past 10,000 kept in one organization, only how many there were in a day is. A message that was refused does not say whom it was to.
 
 Not included: chats and messages, personal documents, records of bots on members' computers, and bot keys and passwords.
 
@@ -281,7 +281,7 @@ Files that people uploaded are as they uploaded them, and may hold a program. Op
 
 들어 있는 것:
 %[5]s
-%[6]s아직 들어가지 않는 것: 권한 규칙(역할 밖에서 누가 무엇을 쓸 수 있는지).
+%[6]s권한 규칙은 Cedar로 적혀 있습니다. "status"가 "active"인 동안 "defaultVersion"의 판이 쓰이고, 지운 규칙의 글은 남아 있지 않습니다. 판의 "dividedActions"는 그 글을 어떻게 읽는지 알려 줍니다. iam:org.update, iam:org.invite, iam:policy.attach는 나중에 더 작은 동작들로 나뉘었습니다. true이면 이 셋 중 하나를 적은 것이 나뉜 동작 모두를 가리킵니다. false이면 나뉘기 전에 저장한 판이어서 각 작업이 그때 묻던 동작으로 맞춰 보며, 글에 나뉜 동작이 적혀 있으면 나뉜 뒤에 저장한 판처럼 읽습니다. 거절된 것은 마지막으로 거절된 때부터 90일 동안 남습니다. 한 조직에 10,000개가 넘게 남으면 그 뒤로는 하루에 몇 번이었는지만 남습니다. 거절된 메시지에는 누구에게 보내려 했는지가 없습니다.
 
 채팅과 메시지, 개인 문서, 구성원의 컴퓨터에 있는 봇의 기록, 봇의 열쇠와 비밀번호는 들어가지 않습니다.
 

@@ -25,14 +25,15 @@ func TestDecideSend(t *testing.T) {
 		state   agentemail.SendState
 		err     error
 	}{
-		"goes":                    {state: agentemail.SendSending},
-		"off":                     {change: func(f *agentemail.SendFacts) { f.On = false }, err: agentemail.ErrOff},
-		"an address not held":     {change: func(f *agentemail.SendFacts) { f.Held = false }, err: agentemail.ErrNoFrom},
-		"an unconfirmed address":  {change: func(f *agentemail.SendFacts) { f.Confirmed = false }, err: agentemail.ErrFromDomainState},
-		"a pending domain":        {change: func(f *agentemail.SendFacts) { f.Domain = agentemail.StatePending }, err: agentemail.ErrFromDomainState},
-		"a stopped domain":        {change: func(f *agentemail.SendFacts) { f.Domain = agentemail.StateStopped }, err: agentemail.ErrFromDomainState},
-		"a doubted domain delays": {change: func(f *agentemail.SendFacts) { f.Domain = agentemail.StateDoubted }, state: agentemail.SendDelayed},
-		"a stopped organization":  {change: func(f *agentemail.SendFacts) { f.Stopped = true }, err: agentemail.ErrSendingStopped},
+		"goes":                                 {state: agentemail.SendSending},
+		"off":                                  {change: func(f *agentemail.SendFacts) { f.On = false }, err: agentemail.ErrOff},
+		"an address not held":                  {change: func(f *agentemail.SendFacts) { f.Held = false }, err: agentemail.ErrNoFrom},
+		"an unconfirmed address":               {change: func(f *agentemail.SendFacts) { f.Confirmed = false }, err: agentemail.ErrFromDomainState},
+		"a pending domain":                     {change: func(f *agentemail.SendFacts) { f.Domain = agentemail.StatePending }, err: agentemail.ErrFromDomainState},
+		"a stopped domain":                     {change: func(f *agentemail.SendFacts) { f.Domain = agentemail.StateStopped }, err: agentemail.ErrFromDomainState},
+		"a doubted domain delays":              {change: func(f *agentemail.SendFacts) { f.Domain = agentemail.StateDoubted }, state: agentemail.SendDelayed},
+		"a domain not looked at lately delays": {change: func(f *agentemail.SendFacts) { f.Stale = true }, state: agentemail.SendDelayed},
+		"a stopped organization":               {change: func(f *agentemail.SendFacts) { f.Stopped = true }, err: agentemail.ErrSendingStopped},
 		"a bounced address": {change: func(f *agentemail.SendFacts) {
 			f.Returned = []agentemail.ReturnKind{agentemail.ReturnBounce}
 		}, err: agentemail.ErrRecipientReturned},

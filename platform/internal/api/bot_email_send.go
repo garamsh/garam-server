@@ -292,6 +292,8 @@ func emailSend(s agentemail.Send) apigen.EmailSend {
 		if s.Content.ReplyTo != "" {
 			out.ReplyTo = &s.Content.ReplyTo
 		}
+	} else {
+		out.ContentDeletedAt = &s.ContentDeletedAt
 	}
 	if len(s.Why) > 0 {
 		why := make([]apigen.EmailWaitReason, 0, len(s.Why))

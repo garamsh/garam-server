@@ -3,6 +3,7 @@ package api
 import (
 	"cmp"
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -130,7 +132,7 @@ func (s *Server) UpdateOrg(w http.ResponseWriter, r *http.Request, orgSlug apige
 		return
 	}
 	g := orgGRN(orgSlug)
-	if err := s.authorize(r, g, u, org.ActionOrgUpdate); err != nil {
+	if err := s.authorize(r, g, u, org.ActionOrgEdit); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -386,6 +388,9 @@ func (s *Server) GetOrgDeletionPreview(w http.ResponseWriter, r *http.Request, o
 			Operators:   operators,
 			Documents:   contents.Documents,
 			Files:       contents.Files,
+
+			Installations: &contents.Installations,
+			Instances:     &contents.Instances,
 		},
 	})
 }
@@ -499,6 +504,23 @@ func (s *Server) authorizeOn(r *http.Request, orgGRN, target grn.GRN, u *user.Us
 // answers the caller it resolved, so a list can ask about each of its
 // objects for the same caller without resolving it again.
 func (s *Server) authorizedCaller(r *http.Request, orgGRN, target grn.GRN, u *user.User, action string) (*caller, error) {
+	return s.admitted(r, orgGRN, target, u, action, "")
+}
+
+// authorizeBeside is authorizeOn for a part asked beside the action the
+// operation already asked: before is that action, which a policy
+// version stored before the division is asked by (ADR-0473 decision
+// 18).
+func (s *Server) authorizeBeside(
+	r *http.Request, orgGRN, target grn.GRN, u *user.User, action, before string,
+) error {
+	_, err := s.admitted(r, orgGRN, target, u, action, before)
+	return err
+}
+
+func (s *Server) admitted(
+	r *http.Request, orgGRN, target grn.GRN, u *user.User, action, before string,
+) (*caller, error) {
 	if err := target.Validate(); err != nil {
 		return nil, err
 	}
@@ -518,40 +540,16 @@ func (s *Server) authorizedCaller(r *http.Request, orgGRN, target grn.GRN, u *us
 			return nil, err
 		}
 	}
-	allowed, err := s.allows(r, c, target, action)
+	q := questionOf(r, c, target, action, nil)
+	q.AskedBefore = before
+	decision, err := s.evaluate(r, q)
 	if err != nil {
 		return nil, err
 	}
-	if !allowed {
+	if !decision.Allowed {
 		return nil, s.denial(r, c, orgGRN, target, action)
 	}
 	return c, nil
-}
-
-// authorizeOverMember is what granting or touching a role above member
-// takes, asked of a caller authorize has already admitted:
-// iam:org.update, with the organization's permits left out, so only a
-// role answers it and a permit of iam:org.invite reaches members alone.
-func (s *Server) authorizeOverMember(r *http.Request, orgGRN grn.GRN, u *user.User) error {
-	c, err := s.callerIn(r, orgGRN, u)
-	if err != nil {
-		return err
-	}
-	if !u.OnBehalfOf.IsZero() {
-		if err := identity.RequireScope(u.Scope, org.ActionOrgUpdate); err != nil {
-			return err
-		}
-	}
-	q := partiesOf(c.user)
-	q.Action, q.Resource, q.WithoutPermits = org.ActionOrgUpdate, orgGRN, true
-	allowed, err := s.decides(r, q)
-	if err != nil {
-		return err
-	}
-	if !allowed {
-		return errorx.New(errorx.KindPermissionDenied, "insufficient role")
-	}
-	return nil
 }
 
 // denial is the error a denied question answers. A resource of the
@@ -664,9 +662,31 @@ type caller struct {
 	user *user.User
 }
 
-// callerIn resolves u inside orgGRN. A non-member is refused, since
-// membership is the precondition of every check.
+// callerIn is who u is in the organization. Every route of an
+// organization's Cowork comes through here, and is refused while the
+// organization has Cowork off (garam ADR-0475 decision 16); whoever is
+// not of the organization is not told whether it is.
 func (s *Server) callerIn(r *http.Request, orgGRN grn.GRN, u *user.User) (*caller, error) {
+	c, err := s.memberIn(r, orgGRN, u)
+	if err != nil || !ofCowork(r.Pattern) {
+		return c, err
+	}
+	err = s.requireCowork(r.Context(), orgGRN)
+	if errors.Is(err, orgservice.ErrOff) {
+		memory, failed := s.ofBotMemory(r, orgGRN)
+		switch {
+		case failed != nil:
+			err = failed
+		case memory:
+			err = nil
+		}
+	}
+	return c, err
+}
+
+// memberIn resolves u inside orgGRN. A non-member is refused, since
+// membership is the precondition of every check.
+func (s *Server) memberIn(r *http.Request, orgGRN grn.GRN, u *user.User) (*caller, error) {
 	if err := orgGRN.Validate(); err != nil {
 		return nil, err
 	}
@@ -827,11 +847,11 @@ func memberToAPI(m *org.Membership, nickname *string) apigen.Member {
 	return out
 }
 
-// UpdateOrgMember changes a member's role. Requires iam:org.invite;
-// an administrator's evidence where the member holds or is given a role
-// above member; and iam:org.delete where the change grants ownership or
-// takes it from an owner, so an administrator cannot reach an owner
-// (ADR-0241).
+// UpdateOrgMember changes a member's role. Requires
+// iam:org.member-role; an administrator's evidence where the member
+// holds or is given a role above member; and iam:org.delete where the
+// change grants ownership or takes it from an owner, so an
+// administrator cannot reach an owner (ADR-0241).
 func (s *Server) UpdateOrgMember(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, memberGRN apigen.MemberGrn) {
 	u, err := s.manager(r)
 	if err != nil {
@@ -839,7 +859,7 @@ func (s *Server) UpdateOrgMember(w http.ResponseWriter, r *http.Request, orgSlug
 		return
 	}
 	g := orgGRN(orgSlug)
-	if err := s.authorize(r, g, u, org.ActionMemberManage); err != nil {
+	if err := s.authorize(r, g, u, org.ActionOrgMemberRole); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -897,12 +917,11 @@ func (s *Server) UpdateOrgMember(w http.ResponseWriter, r *http.Request, orgSlug
 }
 
 // SuspendOrgMember sets a member's access aside while they keep their
-// role, teams and projects. Requires iam:org.invite, an administrator's
-// evidence where the member is above the member role, and
-// iam:org.delete where they are an owner, as removing one does
-// (ADR-0366). A
-// caller cannot suspend themselves, and the last owner who is not
-// suspended cannot be suspended.
+// role, teams and projects. Requires iam:org.member-suspend,
+// an administrator's evidence where the member is above the member
+// role, and iam:org.delete where they are an owner, as removing one
+// does (ADR-0366). A caller cannot suspend themselves, and the last
+// owner who is not suspended cannot be suspended.
 func (s *Server) SuspendOrgMember(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, memberGRN apigen.MemberGrn) {
 	s.changeSuspension(w, r, orgSlug, memberGRN, true)
 }
@@ -924,7 +943,7 @@ func (s *Server) changeSuspension(w http.ResponseWriter, r *http.Request, orgSlu
 		return
 	}
 	g := orgGRN(orgSlug)
-	if err := s.authorize(r, g, u, org.ActionMemberManage); err != nil {
+	if err := s.authorize(r, g, u, org.ActionOrgMemberSuspend); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -981,8 +1000,8 @@ func (s *Server) changeSuspension(w http.ResponseWriter, r *http.Request, orgSlu
 }
 
 // RemoveOrgMember removes a member from the organization. Requires
-// iam:org.invite, an administrator's evidence where the member is above
-// the member role, and iam:org.delete where they are an owner.
+// iam:org.member-remove, an administrator's evidence where the member
+// is above the member role, and iam:org.delete where they are an owner.
 func (s *Server) RemoveOrgMember(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, memberGRN apigen.MemberGrn) {
 	u, err := s.manager(r)
 	if err != nil {
@@ -990,7 +1009,7 @@ func (s *Server) RemoveOrgMember(w http.ResponseWriter, r *http.Request, orgSlug
 		return
 	}
 	g := orgGRN(orgSlug)
-	if err := s.authorize(r, g, u, org.ActionMemberManage); err != nil {
+	if err := s.authorize(r, g, u, org.ActionOrgMemberRemove); err != nil {
 		writeError(w, err)
 		return
 	}

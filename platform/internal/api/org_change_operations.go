@@ -3,11 +3,12 @@ package api
 // recordedOperations is each route whose writes are rows of org_changes
 // (ADR-0473 decision 9), with the kind of line they are and the tables
 // whose rows it changes. An operation naming no table writes its rows
-// otherwise: a membership through the triggers of ADR-0201, a skill or a
-// connection through its store, and bot hosting, which is a rule of the
+// otherwise: a membership through the triggers of ADR-0201, a skill, a
+// connection or a download of the company's data through its store, and bot hosting, which is a rule of the
 // policy service, through [Server.recordChange].
 var recordedOperations = map[string]recordedOperation{
 	"POST /v1/orgs":                                                                                      {id: "createOrg", kind: "organization"},
+	"PUT /v1/orgs/{org}/services":                                                                        {id: "setOrgService", kind: "organization", tables: []string{"org_services"}},
 	"PATCH /v1/orgs/{org}":                                                                               {id: "updateOrg", kind: "organization", tables: []string{"orgs"}},
 	"PATCH /v1/orgs/{org}/members/{member}":                                                              {id: "updateOrgMember", kind: "members"},
 	"DELETE /v1/orgs/{org}/members/{member}":                                                             {id: "removeOrgMember", kind: "members"},
@@ -19,6 +20,10 @@ var recordedOperations = map[string]recordedOperation{
 	"POST /v1/orgs/{org}/invitations":                                                                    {id: "createInvitation", kind: "members", tables: []string{"invitations"}},
 	"DELETE /v1/orgs/{org}/invitations/{invitation}":                                                     {id: "revokeInvitation", kind: "members", tables: []string{"invitations"}},
 	"PUT /v1/orgs/{org}/contacts/intro":                                                                  {id: "putContactIntro", kind: "organization", tables: []string{"contact_intros"}},
+	"POST /v1/orgs/{org}/exports":                                                                        {id: "prepareOrgExport", kind: "organization", tables: []string{"org_exports"}},
+	"DELETE /v1/orgs/{org}/exports/{export}":                                                             {id: "deleteOrgExport", kind: "organization", tables: []string{"org_exports"}},
+	"POST /v1/orgs/{org}/exports/{export}/cancellation":                                                  {id: "cancelOrgExport", kind: "organization", tables: []string{"org_exports"}},
+	"GET /v1/orgs/{org}/exports/{export}/file":                                                           {id: "downloadOrgExport", kind: "organization"},
 	"POST /v1/orgs/{org}/groups":                                                                         {id: "createGroup", kind: "teams", tables: []string{"groups"}},
 	"PATCH /v1/orgs/{org}/groups/{group}":                                                                {id: "updateGroup", kind: "teams", tables: []string{"groups"}},
 	"DELETE /v1/orgs/{org}/groups/{group}":                                                               {id: "deleteGroup", kind: "teams", tables: []string{"groups"}},
@@ -74,13 +79,17 @@ var recordedOperations = map[string]recordedOperation{
 	"PATCH /v1/orgs/{org}/skills/{skill}":                                                                {id: "changeOrgSkill", kind: "skills"},
 	"DELETE /v1/orgs/{org}/skills/{skill}":                                                               {id: "deleteOrgSkill", kind: "skills"},
 	"DELETE /v1/orgs/{org}/connections/{connection}":                                                     {id: "deleteConnection", kind: "connectors"},
-	"PUT /v1/orgs/{org}/connections/{connection}/allow-list":                                             {id: "putConnectionAllowList", kind: "connectors"},
+	"DELETE /v1/orgs/{org}/slack/link":                                                                   {id: "endSlackLink", kind: "members"},
+	"PUT /v1/orgs/{org}/connections/{connection}/allow-list":                                             {id: "putConnectionAllowList", kind: "connectors", tables: []string{"connection_bots"}},
 	"POST /v1/orgs/{org}/email-domains":                                                                  {id: "connectEmailDomain", kind: "organization"},
 	"POST /v1/orgs/{org}/email-returns/removal":                                                          {id: "removeEmailReturn", kind: "organization"},
 	"DELETE /v1/orgs/{org}/email-domains/{domain}":                                                       {id: "removeEmailDomain", kind: "organization"},
 	"PUT /v1/orgs/{org}/bots/{bot}/email":                                                                {id: "setBotEmail", kind: "organization"},
 	"PUT /v1/orgs/{org}/bots/{bot}/email/responsible":                                                    {id: "nameBotEmailResponsible", kind: "organization"},
 	"POST /v1/orgs/{org}/bots/{bot}/email/sends/{send}/answer":                                           {id: "answerBotEmailSend", kind: "organization"},
+	"PUT /v1/orgs/{org}/bots/{bot}/connections/{connection}":                                             {id: "setBotConnection", kind: "connectors", tables: []string{"connection_bots"}},
+	"DELETE /v1/orgs/{org}/bots/{bot}/connections/{connection}":                                          {id: "removeBotConnection", kind: "connectors", tables: []string{"connection_bots"}},
+	"PUT /v1/orgs/{org}/bots/{bot}/answerer":                                                             {id: "setBotAnswerer", kind: "bots", tables: []string{"bot_answerers"}},
 	"PUT /v1/orgs/{org}/trust-policy":                                                                    {id: "putTrustPolicy", kind: "connectors", tables: []string{"org_trust_policies"}},
 	"DELETE /v1/orgs/{org}/trust-policy":                                                                 {id: "deleteTrustPolicy", kind: "connectors", tables: []string{"org_trust_policies"}},
 	"PUT /v1/orgs/{org}/plugin-references":                                                               {id: "putPluginReferences", kind: "organization", tables: []string{"plugin_references"}},

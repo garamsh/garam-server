@@ -990,7 +990,7 @@ WITH RECURSIVE up AS (
     UNION ALL
     SELECT up.page, p.parent_id, coalesce(p.reserved = $3::text, false) FROM up JOIN cowork_nodes p ON p.id = up.parent_id
 )
-SELECT n.id, n.title, n.title_sealed, n.key_version
+SELECT n.id, n.title, n.title_sealed, n.key_version, n.kind, n.changed_at
 FROM cowork_nodes n
 WHERE n.org_grn = $1 AND n.id = ANY($2::uuid[]) AND n.trashed_at IS NULL
   AND (n.reserved IS NOT NULL OR NOT EXISTS (SELECT 1 FROM up WHERE up.page = n.id AND up.in_memory))
@@ -1007,6 +1007,8 @@ type HeldPageTitlesRow struct {
 	Title       string
 	TitleSealed []byte
 	KeyVersion  int32
+	Kind        string
+	ChangedAt   pgtype.Timestamptz
 }
 
 // The titles of those of the pages a member reaches that are outside the
@@ -1026,6 +1028,8 @@ func (q *Queries) HeldPageTitles(ctx context.Context, arg HeldPageTitlesParams) 
 			&i.Title,
 			&i.TitleSealed,
 			&i.KeyVersion,
+			&i.Kind,
+			&i.ChangedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -4657,6 +4661,57 @@ func (q *Queries) ReadChildProperties(ctx context.Context, arg ReadChildProperti
 	return items, nil
 }
 
+const readableCopies = `-- name: ReadableCopies :many
+SELECT c.id, c.owner_grn, c.name, c.name_sealed, c.key_version, c.changed_at
+FROM cowork_copies c
+WHERE c.id = ANY($1::uuid[]) AND (c.owner_grn = $2::text
+  OR (cowork_shares_an_org(c.owner_grn, $2::text)
+    AND EXISTS (SELECT 1 FROM cowork_shares s WHERE s.copy_id = c.id AND s.recipient_grn = $2::text)))
+`
+
+type ReadableCopiesParams struct {
+	Ids       []pgtype.UUID
+	ReaderGrn string
+}
+
+type ReadableCopiesRow struct {
+	ID         pgtype.UUID
+	OwnerGrn   string
+	Name       string
+	NameSealed []byte
+	KeyVersion int32
+	ChangedAt  pgtype.Timestamptz
+}
+
+// Those of the copies that the reader owns, or was shared while its
+// owner and they are both active in one organization.
+func (q *Queries) ReadableCopies(ctx context.Context, arg ReadableCopiesParams) ([]ReadableCopiesRow, error) {
+	rows, err := q.db.Query(ctx, readableCopies, arg.Ids, arg.ReaderGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReadableCopiesRow
+	for rows.Next() {
+		var i ReadableCopiesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerGrn,
+			&i.Name,
+			&i.NameSealed,
+			&i.KeyVersion,
+			&i.ChangedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const refreshCopySize = `-- name: RefreshCopySize :one
 UPDATE cowork_copies
 SET size = coalesce(octet_length(name_sealed), octet_length(name)) + coalesce(octet_length(body_sealed), octet_length(body))
@@ -5475,6 +5530,50 @@ func (q *Queries) Subtree(ctx context.Context, arg SubtreeParams) ([]SubtreeRow,
 			&i.Version,
 			&i.TrashedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const taskErrandChanges = `-- name: TaskErrandChanges :many
+SELECT c.version, c.by_grn, c.errand_id::uuid AS errand_id
+FROM cowork_changes c
+WHERE c.node_id = $1 AND NOT c.marker AND c.version > $2 AND c.version <= $3
+  AND c.errand_id IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM cowork_errands e WHERE e.bot_grn = c.by_grn AND e.id = c.errand_id)
+GROUP BY c.version, c.by_grn, c.errand_id
+ORDER BY c.version, max(c.seq)
+`
+
+type TaskErrandChangesParams struct {
+	NodeID       pgtype.UUID
+	AfterVersion int32
+	Through      int32
+}
+
+type TaskErrandChangesRow struct {
+	Version  int32
+	ByGrn    string
+	ErrandID pgtype.UUID
+}
+
+// The changes of a page made on an errand that is no page's, which the
+// base signs, by the version each change made.
+func (q *Queries) TaskErrandChanges(ctx context.Context, arg TaskErrandChangesParams) ([]TaskErrandChangesRow, error) {
+	rows, err := q.db.Query(ctx, taskErrandChanges, arg.NodeID, arg.AfterVersion, arg.Through)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TaskErrandChangesRow
+	for rows.Next() {
+		var i TaskErrandChangesRow
+		if err := rows.Scan(&i.Version, &i.ByGrn, &i.ErrandID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -18,11 +18,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam/lib/cowork"
+
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
 	agentemailpg "github.com/garamsh/garam-server/platform/internal/agentemail/postgres"
+	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgexport"
 	"github.com/garamsh/garam-server/platform/internal/seal"
-	"github.com/garamsh/garam/lib/cowork"
 )
 
 // sealEmail seals said as the mail store does, for the row of.
@@ -262,6 +264,16 @@ func TestOrgExport_EmailGoesWithItsAttachmentsAndPassesWhatDoesNotOpen(t *testin
 		keepReceived(t, w, k, id, "letter", false, false)
 		more = append(more, id)
 	}
+
+	states, err := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t)).Check(t.Context())
+	require.NoError(t, err)
+	opened := map[string]bool{}
+	for _, state := range states {
+		if state.Table == "email_sends" || state.Table == "email_send_attachments" {
+			opened[state.Table] = state.Unopened == 0
+		}
+	}
+	assert.Equal(t, map[string]bool{"email_sends": true, "email_send_attachments": true}, opened)
 
 	out := exportedEmail(t, w)
 	assert.Empty(t, out.passed)

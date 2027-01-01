@@ -29,6 +29,9 @@ type EmailDomain struct {
 	RivalSince      pgtype.Timestamptz
 	MadeAtService   bool
 	OrgGone         bool
+	ConnectedBy     string
+	RenewedAt       pgtype.Timestamptz
+	RenewalOwed     bool
 }
 
 type EmailSend struct {

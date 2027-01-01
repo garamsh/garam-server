@@ -51,6 +51,9 @@ const (
 	LimitWindow = 24 * time.Hour
 	// LapsesAfter is how long a send waits for a press.
 	LapsesAfter = 7 * 24 * time.Hour
+	// LookedWithin is how old the last look at a domain may be for a
+	// send to go from it.
+	LookedWithin = 3 * time.Hour
 )
 
 // The 400, 409 and 429 reasons of sending.
@@ -158,7 +161,9 @@ type SendFacts struct {
 	// Confirmed that mail of it may go out.
 	Held, Confirmed bool
 	Domain          State
-	Stopped         bool
+	// Stale says that the domain was not looked at within LookedWithin,
+	// so what its state says may no longer hold.
+	Stale, Stopped bool
 	// Returned is how an address it goes to came back, and Self whether
 	// one forwards to the bot.
 	Returned   []ReturnKind
@@ -200,7 +205,7 @@ func DecideSend(f SendFacts, asking Asking, d Draft, pressed bool) (SendState, [
 			return SendWaiting, why, nil
 		}
 	}
-	if f.Domain == StateDoubted {
+	if f.Domain == StateDoubted || f.Stale {
 		return SendDelayed, nil, nil
 	}
 	return SendSending, nil, nil

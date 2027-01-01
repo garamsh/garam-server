@@ -27,9 +27,22 @@ import (
 
 // Store implements account.Store against PostgreSQL.
 type Store struct {
-	pool  *pgxpool.Pool
-	orgs  *orgpg.Store
-	chats *chatpg.Store
+	pool   *pgxpool.Pool
+	orgs   *orgpg.Store
+	chats  *chatpg.Store
+	cowork ServiceErase
+}
+
+// ServiceErase erases what a service holds of an account, in the
+// transaction that erases it. Readers are the person and their bots.
+type ServiceErase func(ctx context.Context, tx pgx.Tx, who grn.GRN, readers []string) error
+
+// WithCowork is s with what Cowork erases of an account. No account is
+// erased by a Store without it.
+func (s *Store) WithCowork(erase ServiceErase) *Store {
+	c := *s
+	c.cowork = erase
+	return &c
 }
 
 // Compile-time checks that Store satisfies the interfaces of account.

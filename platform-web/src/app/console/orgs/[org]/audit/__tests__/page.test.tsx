@@ -1,18 +1,16 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import AuditPage from "@/app/console/orgs/[org]/audit/page";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { renderServerComponent } from "@/testing/render";
-import {
-  API_URL,
-  collapsedDenial,
-  guardrailCreated,
-} from "@/testing/mocks/handlers";
+import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 import { problem } from "@/testing/mocks/problem";
+
+const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }));
 
 vi.mock("next/navigation", () => ({
   notFound: () => {
@@ -21,244 +19,397 @@ vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
+  useRouter: () => router,
   usePathname: () => "/console/orgs/acme/audit",
   useSearchParams: () => new URLSearchParams(),
 }));
 
-const RECORDS = `${API_URL}/v1/orgs/acme/audit-records`;
-const EVENTS = `${API_URL}/v1/orgs/acme/events`;
-const OPENINGS = `${API_URL}/v1/orgs/acme/registered-bot-access`;
+const LOG = `${API_URL}/v1/orgs/acme/access-log`;
+const alice = "grn:root/iam/user/alice";
 
-function renderAudit() {
+const line = (over: Record<string, unknown>) => ({
+  id: "c1",
+  at: "2026-05-02T12:00:00Z",
+  who: { kind: "person", grn: alice, name: "Alice" },
+  kind: "teams",
+  event: "createGroup",
+  item: { grn: "grn:acme/iam/group/g1", name: "Interns" },
+  result: "allowed",
+  undoable: false,
+  ...over,
+});
+
+const page = (over: Record<string, unknown> = {}) => ({
+  lines: [line({})],
+  automaticCount: 0,
+  deniedSince: "2020-01-01T00:00:00Z",
+  openedWithheld: false,
+  ...over,
+});
+
+/** The queries the log was asked with, in order. */
+function answer(...bodies: Record<string, unknown>[]) {
+  const asked: URLSearchParams[] = [];
+  server.use(
+    http.get(LOG, ({ request }) => {
+      asked.push(new URL(request.url).searchParams);
+      return HttpResponse.json(
+        bodies[Math.min(asked.length, bodies.length) - 1],
+      );
+    }),
+  );
+  return asked;
+}
+
+function renderAudit(search: Record<string, string> = {}) {
   return renderServerComponent(
-    AuditPage({ params: Promise.resolve({ org: "acme" }) }),
+    AuditPage({
+      params: Promise.resolve({ org: "acme" }),
+      searchParams: Promise.resolve(search),
+    }),
     { wrapper: TooltipProvider },
   );
 }
 
-const refuse = () => problem(403, "denied", "no");
+const table = () => screen.getByRole("table", { name: "Access log" });
 
-/** The row whose title is `title`. */
-function row(title: string | RegExp) {
-  const found = screen
-    .getByText(title)
-    .closest<HTMLElement>('[data-slot="settings-row"]');
-  if (!found) throw new Error(`no row titled ${title}`);
+/** The table's row that holds `text`. */
+function row(text: string) {
+  const found = within(table()).getByText(text).closest("tr");
+  if (!found) throw new Error(`no row with ${text}`);
   return found;
 }
 
-const joined = {
-  id: "e1",
-  kind: "member_joined",
-  who: "grn:root/iam/user/alice",
-  whoName: "Alice",
-  detail: "member",
-  at: "2026-05-02T12:00:00Z",
-};
+beforeEach(() => {
+  router.replace.mockClear();
+  router.refresh.mockClear();
+});
 
 describe("the access log", () => {
-  it("says each record in words, with what came of it", async () => {
+  it("ends a phone's line with the refusal, and today's by the clock", async () => {
+    const at = new Date().toISOString();
+    answer(page({ lines: [line({ at, result: "denied", count: 4 })] }));
     await renderAudit();
 
-    const denial = row("Project: delete");
-    expect(denial).toHaveTextContent(
-      "Former member, Frontend, Refused, 3 times",
+    const block = screen.getByRole("listitem");
+    expect(block).toHaveTextContent("Interns, denied 4 times");
+    expect(within(block).getByText(/^\d\d:\d\d$/)).toBeInTheDocument();
+    expect(row("Interns")).toHaveTextContent(/Today at \d\d:\d\d/);
+  });
+
+  it("says each line in words, with who, what and the result", async () => {
+    answer(
+      page({
+        lines: [
+          line({
+            who: {
+              kind: "bot",
+              grn: "grn:root/iam/bot/b1",
+              name: "Ian",
+            },
+            owner: { grn: alice, name: "Alice" },
+            event: "addGroupMember",
+            member: { grn: "grn:root/iam/user/junho", name: "Junho" },
+          }),
+          line({
+            id: "p2",
+            kind: "documents",
+            event: "iam:document.write",
+            item: { grn: "grn:acme/iam/document/d1", name: "Refunds" },
+            result: "denied",
+            count: 4,
+          }),
+          line({
+            id: "c3",
+            kind: "members",
+            event: "updateOrgMember",
+            item: { grn: alice, name: "Harin" },
+            after: { role: "admin" },
+          }),
+          line({
+            id: "p4",
+            kind: "organization",
+            event: "iam:audit.read",
+            item: { grn: "grn:acme/iam/org/acme" },
+            result: "denied",
+            count: 1,
+          }),
+        ],
+      }),
     );
-    expect(denial).not.toHaveTextContent(/grn:|bob/);
-    expect(row("40 not stored on 2026-05-01")).toBeInTheDocument();
+    await renderAudit();
+
+    const added = row("Added Junho to a team");
+    expect(added).toHaveTextContent("IanAlice’s bot");
+    expect(added).toHaveTextContent("Interns");
+    expect(added).toHaveTextContent("Allowed");
+    expect(row("Edit document")).toHaveTextContent("Denied 4 times");
+    expect(row("Changed role to Admin")).toHaveTextContent("Harin");
+    expect(row("Read access log")).toHaveTextContent(/All of .*Denied$/);
+    expect(table()).not.toHaveTextContent(/grn:|iam:|addGroupMember/);
     expect(
-      screen.queryByRole("button", { name: "Show older records" }),
+      screen.queryByRole("button", { name: /undo/i }),
     ).not.toBeInTheDocument();
   });
 
-  it("says a trial as one, never as what was refused or done", async () => {
-    server.use(
-      http.get(RECORDS, () =>
-        HttpResponse.json({
-          records: [
-            {
-              ...collapsedDenial,
-              id: 90,
-              kind: "trial",
-              outcome: "tried",
-              count: 2,
-              policyIds: [],
-              trial: {
-                by: "grn:root/iam/user/bob",
-                now: "allow",
-                applied: "deny",
-              },
-            },
-          ],
-        }),
-      ),
-    );
-
-    await renderAudit();
-
-    const trial = row("Trial: Project: delete");
-    expect(trial).toHaveTextContent(
-      "asked by Former member, now allowed, after saving denied, 2 times",
-    );
-    expect(trial).not.toHaveTextContent(/Refused|tried|grn:/);
-  });
-
-  it("mixes the organization's events into the records by time", async () => {
-    server.use(
-      http.get(RECORDS, () =>
-        HttpResponse.json({ records: [collapsedDenial] }),
-      ),
-      http.get(EVENTS, () => HttpResponse.json({ events: [joined] })),
-    );
-
-    await renderAudit();
-
-    expect(
-      row(/Alice joined/).compareDocumentPosition(row("Project: delete")) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-  });
-
-  it("leaves out an event of a kind it does not know, and no other", async () => {
-    server.use(
-      http.get(EVENTS, () =>
-        HttpResponse.json({
-          events: [{ ...joined, id: "e2", kind: "added_later" }, joined],
-        }),
-      ),
-    );
-
-    await renderAudit();
-
-    expect(row(/Alice joined/)).toBeInTheDocument();
-    expect(screen.queryByText(/added_later/)).not.toBeInTheDocument();
-  });
-
-  it("lists who opened a registered bot", async () => {
-    server.use(
-      http.get(OPENINGS, () =>
-        HttpResponse.json({
-          entries: [
-            {
-              id: "o1",
-              bot: "grn:acme/iam/registered-bot/ops",
-              botName: "Ops",
-              actor: "owner",
-              target: "mailbox",
-              openedAt: "2026-05-02T09:00:00Z",
-              recordedAt: "2026-05-02T09:00:00Z",
-            },
-          ],
-        }),
-      ),
-    );
-
-    await renderAudit();
-
-    expect(row("Opened Ops’s inbox")).toHaveTextContent("The owner");
-  });
-
-  it("folds the checks an app made until they are asked for", async () => {
-    server.use(
-      http.get(RECORDS, () =>
-        HttpResponse.json({
-          records: [
-            {
-              ...collapsedDenial,
-              id: 77,
-              subject: "grn:acme/iam/installation/codehub",
-              action: "iam:bot.host",
-            },
-            guardrailCreated,
-          ],
-        }),
-      ),
-    );
-    const user = userEvent.setup();
-
-    await renderAudit();
-
-    expect(screen.queryByText("Bot: host")).not.toBeInTheDocument();
-    await user.click(
-      screen.getByRole("button", {
-        name: "Show checks made by connectors (1)",
+  it("says a kind or an event it does not know by a general name", async () => {
+    answer(
+      page({
+        lines: [
+          line({ id: "c1", event: "sealVault", item: undefined }),
+          line({
+            id: "c2",
+            kind: "vaults",
+            event: "openVault",
+            who: { kind: "kiosk" },
+            item: undefined,
+          }),
+        ],
       }),
     );
-    expect(screen.getByText("Bot: host")).toBeInTheDocument();
+    await renderAudit();
+
+    expect(row("Teams")).toHaveTextContent("Team");
+    expect(row("Other activity")).toHaveTextContent("Not known");
+    expect(table()).not.toHaveTextContent(/Vault|vaults|kiosk/);
   });
 
-  it("reads the older records and adds them below", async () => {
-    server.use(
-      http.get(RECORDS, ({ request }) => {
-        const token = new URL(request.url).searchParams.get("pageToken");
-        return HttpResponse.json(
-          token === "next-1"
-            ? {
-                records: [
-                  { ...collapsedDenial, lastAt: "2026-04-01T00:00:00Z" },
-                ],
-              }
-            : { records: [guardrailCreated], nextPageToken: "next-1" },
-        );
+  it("draws a connector call and an undone line", async () => {
+    answer(
+      page({
+        lines: [
+          line({
+            id: "k1",
+            kind: "connectors",
+            event: "connection.call",
+            item: { grn: "grn:acme/iam/instance/i1", name: "GitHub" },
+            call: { tool: "list_issues", reads: true },
+          }),
+          line({
+            id: "c2",
+            undoneBy: {
+              id: "c9",
+              at: "2026-05-02T13:00:00Z",
+              who: { kind: "person", name: "Sam" },
+            },
+          }),
+        ],
       }),
     );
-    const user = userEvent.setup();
     await renderAudit();
-    const log = () => screen.getByRole("region", { name: "Audit records" });
 
-    await user.click(
-      within(log()).getByRole("button", { name: "Show older records" }),
+    expect(row("Read through a connector")).toHaveTextContent("GitHub");
+    expect(row("Read through a connector")).toHaveTextContent("list_issues");
+    expect(row("Created team")).toHaveTextContent("Undone");
+  });
+
+  it("says of a call the tool, who allowed it and how it ended", async () => {
+    const call = (id: string, said: object) =>
+      line({
+        id,
+        kind: "connectors",
+        event: "connection.call",
+        item: { grn: `grn:acme/iam/instance/${id}`, name: id },
+        call: { tool: "create_issue", ...said },
+      });
+    answer(
+      page({
+        lines: [
+          call("allowed", {
+            allowedBy: { grn: "grn:root/iam/user/sam", name: "Sam" },
+            state: "done",
+          }),
+          call("nameless", {
+            allowedBy: { grn: "grn:root/iam/user/gone" },
+            state: "unclear",
+          }),
+          call("newer", { state: "some_later_state" }),
+        ],
+      }),
     );
+    await renderAudit();
 
-    expect(await screen.findByText("Project: delete")).toBeInTheDocument();
-    expect(screen.getByText("Write permission rules")).toBeInTheDocument();
+    // The cell's title is the whole of it, for a width that cuts it.
     expect(
-      screen.queryByRole("button", { name: "Show older records" }),
+      within(table()).getByTitle("allowed, create_issue, Allowed by Sam, Done"),
+    ).toBeInTheDocument();
+    expect(
+      within(table()).getByTitle(
+        "nameless, create_issue, Allowed by Someone, Not known",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(table()).getByTitle("newer, create_issue"),
+    ).toBeInTheDocument();
+  });
+
+  it("asks garam what the address says, and nothing it cannot take", async () => {
+    const asked = answer(page());
+    await renderAudit({
+      who: alice,
+      whoKind: "bot",
+      kind: "teams,rules,nonsense",
+      result: "denied",
+      q: "re",
+      automatic: "1",
+      from: "2026-05-01",
+      to: "2026-05-02",
+    });
+
+    const [query] = asked;
+    expect(query?.getAll("who")).toEqual([alice]);
+    expect(query?.get("whoKind")).toBe("bot");
+    expect(query?.getAll("kind")).toEqual(["teams", "rules"]);
+    expect(query?.get("result")).toBe("denied");
+    expect(query?.get("q")).toBe("re");
+    expect(query?.get("automatic")).toBe("true");
+    expect(query?.get("from")).toBe("2026-05-01T00:00:00.000Z");
+    expect(query?.get("to")).toBe("2026-05-03T00:00:00.000Z");
+  });
+
+  it("asks for a week by saying nothing, without a one-letter search", async () => {
+    const asked = answer(page());
+    await renderAudit({ q: "a" });
+
+    expect([...(asked[0]?.keys() ?? [])]).toEqual([]);
+  });
+
+  it("reads further back with the same question and the token", async () => {
+    const asked = answer(
+      page({ nextPageToken: "t1" }),
+      page({
+        lines: [line({ id: "c2", event: "deleteGroup" })],
+        deniedIncomplete: true,
+      }),
+    );
+    await renderAudit({ days: "30" });
+    await userEvent.click(screen.getByRole("button", { name: "Show older" }));
+
+    expect(await within(table()).findByText("Deleted a team")).toBeVisible();
+    expect(within(table()).getByText("Created team")).toBeVisible();
+    expect(asked[1]?.get("pageToken")).toBe("t1");
+    expect(asked[1]?.get("from")).toBe(asked[0]?.get("from"));
+    expect(
+      screen.getByText("Some denied events may be missing."),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Show older" }),
     ).not.toBeInTheDocument();
   });
 
-  it("says one list is refused and keeps the other's rows", async () => {
-    server.use(
-      http.get(RECORDS, refuse),
-      http.get(EVENTS, () => HttpResponse.json({ events: [joined] })),
-    );
-
+  it("starts over where the token no longer reads", async () => {
+    answer(page({ nextPageToken: "t1" }));
     await renderAudit();
+    server.use(http.get(LOG, () => problem(400, "invalid", "token")));
+    await userEvent.click(screen.getByRole("button", { name: "Show older" }));
 
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "You can't view this organization's audit records",
-    );
-    expect(row(/Alice joined/)).toBeInTheDocument();
+    await vi.waitFor(() => expect(router.refresh).toHaveBeenCalled());
   });
 
-  it("says the API did not answer, never that there is nothing", async () => {
+  it("moves the address for a filter, and clears them", async () => {
+    answer(page());
+    await renderAudit({ result: "denied" });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Event" }));
+    await user.click(screen.getByRole("checkbox", { name: "Rules" }));
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+    expect(router.replace).toHaveBeenLastCalledWith(
+      "/console/orgs/acme/audit?kind=rules&result=denied",
+      { scroll: false },
+    );
+
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(router.replace).toHaveBeenLastCalledWith(
+      "/console/orgs/acme/audit",
+      { scroll: false },
+    );
+  });
+
+  it("offers each person and their bots to narrow to", async () => {
     server.use(
-      http.get(RECORDS, () =>
-        problem(504, "deadline_exceeded", "no answer in time"),
+      http.get(`${API_URL}/v1/orgs/acme/registered-bots`, () =>
+        HttpResponse.json({
+          bots: [
+            {
+              grn: "grn:root/iam/bot/b1",
+              name: "Ian",
+              state: "active",
+              owner: { grn: alice, name: "Alice" },
+              createdAt: "2026-01-01T00:00:00Z",
+            },
+          ],
+        }),
       ),
-      http.get(EVENTS, () => HttpResponse.error()),
     );
-
+    answer(page());
     await renderAudit();
+    const user = userEvent.setup();
 
-    expect(screen.getByRole("alert")).toBeInTheDocument();
-    expect(screen.queryByText("No records.")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "User" }));
+    expect(screen.getByText("Person, 1 bot")).toBeVisible();
+    await user.click(screen.getByRole("checkbox", { name: /^Ian/ }));
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+
+    expect(router.replace).toHaveBeenLastCalledWith(
+      `/console/orgs/acme/audit?who=${encodeURIComponent("grn:root/iam/bot/b1")}`,
+      { scroll: false },
+    );
   });
 
-  it("says an empty log is empty", async () => {
-    server.use(http.get(RECORDS, () => HttpResponse.json({ records: [] })));
-
+  it("counts the automatic lines and shows them when asked", async () => {
+    answer(page({ automaticCount: 14 }));
     await renderAudit();
 
-    expect(screen.getByText("No records.")).toBeInTheDocument();
+    expect(screen.getByText("14 automatic events hidden")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Show" }));
+    expect(router.replace).toHaveBeenLastCalledWith(
+      "/console/orgs/acme/audit?automatic=1",
+      { scroll: false },
+    );
   });
 
-  it("renders not-found when the organization is not the caller's", async () => {
-    server.use(
-      http.get(`${API_URL}/v1/orgs/acme`, refuse),
-      http.get(RECORDS, refuse),
-    );
+  it("says that old refusals are gone only where the period reaches them", async () => {
+    const since = new Date(Date.now() - 90 * 86_400_000).toISOString();
+    answer(page({ deniedSince: since }));
+    await renderAudit({ from: "2020-01-01" });
 
-    await expect(renderAudit()).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(screen.getByText(/are no longer kept/)).toBeVisible();
+  });
+
+  it("does not say so of a young organization", async () => {
+    const since = new Date(Date.now() - 86_400_000).toISOString();
+    answer(page({ deniedSince: since }));
+    await renderAudit();
+
+    expect(screen.queryByText(/are no longer kept/)).not.toBeInTheDocument();
+  });
+
+  it("says what is left out", async () => {
+    answer(page({ openedWithheld: true, qHasMore: true, lines: [] }));
+    await renderAudit({ q: "re" });
+
+    expect(
+      screen.getByText("Openings of members’ bots aren’t shown to you."),
+    ).toBeVisible();
+    expect(screen.getByText(/More names match/)).toBeVisible();
+    expect(screen.getByText("Nothing matches these filters.")).toBeVisible();
+  });
+
+  it.each([
+    [403, "You can't view this organization's access log."],
+    [503, /access log/],
+  ])("says a refused or unanswered log as that (%i)", async (status, said) => {
+    server.use(http.get(LOG, () => problem(status, "denied", "no")));
+    await renderAudit();
+
+    expect(screen.getByRole("alert")).toHaveTextContent(said);
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Show older" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Nothing recorded in this period."),
+    ).not.toBeInTheDocument();
   });
 });

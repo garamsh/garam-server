@@ -5,6 +5,7 @@ import type { NameList } from "@garam/design/permissions/model.ts";
 import { directoryAgents, agentDisplayName } from "../agent-directory";
 import { garamFetchAuthenticated, parserFor } from "@/lib/garam";
 import { slugFromGrn } from "@/lib/grn";
+import { DIVIDED_ACTIONS } from "@/lib/policy-text";
 import type { components } from "@garam/platform-sdk-ts/api";
 
 import { lookupApps, lookupInstallations, lookupInstances } from "./apps";
@@ -143,6 +144,9 @@ export async function readPolicyNames(org: string, organization: Organization) {
     ...installed.unread,
     ...(actions === null ? (["catalogue"] as const) : []),
   ];
+  const offered = (actions ?? []).filter(
+    (action) => !DIVIDED_ACTIONS.includes(action.name),
+  );
   return {
     org: { grn: organization.grn, name: organization.name },
     members: read(members).map((one) => ({
@@ -158,8 +162,8 @@ export async function readPolicyNames(org: string, organization: Organization) {
     })),
     installations: installed.installations,
     clusters: installed.clusters,
-    actions: (actions ?? []).map((action) => action.name),
-    catalogue: actions ?? [],
+    actions: offered.map((action) => action.name),
+    catalogue: offered,
     unread,
   };
 }

@@ -92,11 +92,20 @@ type Errand struct {
 	ID   string
 	Org  grn.GRN
 	Page string
-	Bot  grn.GRN
+	// Task is the ID of the task of a task's errand, whose Page is
+	// empty.
+	Task string
+	// Conversation is the number of the conversation a run of a task's
+	// errand is in.
+	Conversation int
+	Bot          grn.GRN
 	// Run is the number of the run, and Session and Key the session and
 	// the key it is held by.
 	Run          int
 	Session, Key string
+	// Clean is whether the run holds no outside words (ADR-0481), which
+	// only a run of a task's errand may.
+	Clean bool
 }
 
 // InPerson reports whether u is a person making the request themself,

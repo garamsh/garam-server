@@ -11,6 +11,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seal"
@@ -271,10 +272,34 @@ func (s *Store) SetShares(ctx context.Context, org grn.GRN, by, id string, given
 				return document.ErrNoManager
 			}
 		}
+		if err := tellShared(ctx, q, org, pid, by, held, shares); err != nil {
+			return err
+		}
 		out, err = readSharing(ctx, q, org, pid)
 		return err
 	})
 	return out, err
+}
+
+// tellShared tells each person and bot newly named in a list that the
+// page was shared with them, and takes that back from each the list
+// names no more. A team's share tells nobody, and a role that changed is
+// nothing new (ADR-0495).
+func tellShared(ctx context.Context, q *queries, org grn.GRN, id pgtype.UUID, by string, was []document.Share, now []document.ShareDraft) error {
+	moved, err := q.moved(ctx, org)
+	if err != nil || !moved {
+		return err
+	}
+	old := make([]string, len(was))
+	for i, s := range was {
+		old[i] = s.Recipient
+	}
+	next := recipientIDs(now)
+	link := eventLink(org, id)
+	if err := addEvents(ctx, q, org, orgservice.Shared, link, "", by, without(next, old...)); err != nil {
+		return err
+	}
+	return addEvents(ctx, q, org, orgservice.Gone, link, "", by, uniq(without(old, next...)))
 }
 
 // withinListedAncestors refuses recipients that a page above the page
@@ -449,7 +474,10 @@ func (s *Store) Published(ctx context.Context, token string) (document.Published
 	if err != nil {
 		return document.PublishedPage{}, pgxerr.Classify(err, "read the published page", document.ErrUnpublished, nil)
 	}
-	org, _ := grn.Parse(row.OrgGrn)
+	org, err := grn.Parse(row.OrgGrn)
+	if err != nil {
+		return document.PublishedPage{}, pgxerr.Classify(err, "read the published page", nil, nil)
+	}
 	memory, err := underMemory(ctx, q, org, row.PageID)
 	if err != nil {
 		return document.PublishedPage{}, err
@@ -468,7 +496,7 @@ func (s *Store) Published(ctx context.Context, token string) (document.Published
 	if err != nil {
 		return document.PublishedPage{}, err
 	}
-	return document.PublishedPage{Name: name, Body: body, OrgName: row.OrgName, ChangedAt: row.ChangedAt.Time}, nil
+	return document.PublishedPage{Org: org, Name: name, Body: body, OrgName: row.OrgName, ChangedAt: row.ChangedAt.Time}, nil
 }
 
 // copyRow is a copy as every query of one answers it.
@@ -629,9 +657,25 @@ func (s *Store) DeleteCopy(ctx context.Context, owner, source string, kept *int6
 				return document.ErrCopyComments
 			}
 		}
-		_, err = q.DeleteCopy(ctx, db.DeleteCopyParams{OwnerGrn: owner, Source: source})
-		return pgxerr.Classify(err, "stop sharing", nil, nil)
+		if _, err = q.DeleteCopy(ctx, db.DeleteCopyParams{OwnerGrn: owner, Source: source}); err != nil {
+			return pgxerr.Classify(err, "stop sharing", nil, nil)
+		}
+		return tellUnshared(ctx, q, cur.ID)
 	})
+}
+
+// tellUnshared drops what waits to be told of a copy that is gone, and
+// takes every row of it back from whoever holds one.
+func tellUnshared(ctx context.Context, q *queries, id pgtype.UUID) error {
+	moved, err := q.moved(ctx, grn.GRN{})
+	if err != nil || !moved {
+		return err
+	}
+	link := eventLink(grn.GRN{}, id)
+	if err := q.DropLinkEvents(ctx, link); err != nil {
+		return pgxerr.Classify(err, "drop a copy's events", nil, nil)
+	}
+	return addGone(ctx, q, grn.GRN{}, link, "*")
 }
 
 // SetCopyShares implements document.ShareStore.
@@ -655,6 +699,17 @@ func (s *Store) SetCopyShares(ctx context.Context, owner, source string, shares 
 			if len(found) != len(ids) {
 				return document.ErrRecipient
 			}
+		}
+		held, err := q.CopyShareNames(ctx, cur.ID)
+		if err != nil {
+			return pgxerr.Classify(err, "read who the page is shared with", nil, nil)
+		}
+		was := make([]document.Share, len(held))
+		for i, who := range held {
+			was[i] = document.Share{Recipient: who}
+		}
+		if err := tellShared(ctx, q, grn.GRN{}, cur.ID, owner, was, shares); err != nil {
+			return err
 		}
 		if err := q.KeepCopyShares(ctx, db.KeepCopySharesParams{CopyID: cur.ID, Keep: ids}); err != nil {
 			return pgxerr.Classify(err, "share page", nil, nil)

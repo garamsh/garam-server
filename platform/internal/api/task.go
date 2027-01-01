@@ -4,11 +4,13 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/message"
@@ -52,23 +54,17 @@ func (s *Server) WithTasks(store task.Repository) *Server {
 }
 
 // taskCaller is who a task route acts for, held to action in the
-// organization. A personal bot with its own credential acts for its
-// owner as one with a delegated token does, so that it may do nothing
-// they may not (ADR-0374 decision 4).
+// organization.
 func (s *Server) taskCaller(r *http.Request, orgSlug apigen.Org, action string) (*caller, error) {
+	c, err := s.taskParty(r, orgSlug)
+	if err != nil {
+		return nil, err
+	}
+	if c.user.Errand != nil {
+		return c, s.mayOnTaskErrand(r, c, action)
+	}
 	if delegatedPresented(r) || !botCredentialPresented(r) {
-		return s.coworkAs(r, orgSlug, action, s.actor)
-	}
-	c, err := s.coworkIn(r, orgSlug, s.actor)
-	if err != nil {
-		return nil, err
-	}
-	b, err := s.registrations.Get(r.Context(), c.user.GRN)
-	if err != nil {
-		return nil, err
-	}
-	if b.Owner.ServiceType == user.ServiceType {
-		c.user = &user.User{GRN: c.user.GRN, OnBehalfOf: b.Owner}
+		return c, s.authorize(r, c.org, c.user, action)
 	}
 	// The credential names no scope to hold the action to.
 	allowed, err := s.allows(r, c, c.org, action)
@@ -77,6 +73,25 @@ func (s *Server) taskCaller(r *http.Request, orgSlug apigen.Org, action string) 
 	}
 	if !allowed {
 		return nil, s.denial(r, c, c.org, c.org, action)
+	}
+	return c, nil
+}
+
+// taskParty is a member or a bot of the organization, asked nothing
+// yet. A personal bot with its own credential acts for its owner as one
+// with a delegated token does, so that it may do nothing they may not
+// (ADR-0374 decision 4).
+func (s *Server) taskParty(r *http.Request, orgSlug apigen.Org) (*caller, error) {
+	c, err := s.coworkIn(r, orgSlug, s.actor)
+	if err != nil || delegatedPresented(r) || !botCredentialPresented(r) {
+		return c, err
+	}
+	b, err := s.registrations.Get(r.Context(), c.user.GRN)
+	if err != nil {
+		return nil, err
+	}
+	if b.Owner.ServiceType == user.ServiceType {
+		c.user = &user.User{GRN: c.user.GRN, OnBehalfOf: b.Owner}
 	}
 	return c, nil
 }
@@ -104,12 +119,21 @@ func (s *Server) taskWrite(r *http.Request, orgSlug apigen.Org, action string) (
 	if err != nil {
 		return nil, task.Actor{}, err
 	}
-	return c, by, s.admitBot(r.Context(), c)
+	if err := s.admitBot(r.Context(), c); err != nil {
+		return nil, task.Actor{}, err
+	}
+	return c, by, s.holdToReads(r, c, by)
 }
 
 // taskActor is the caller as a task's rules know them.
 func (s *Server) taskActor(r *http.Request, c *caller) (task.Actor, error) {
 	by := task.Actor{ID: c.user.GRN.String()}
+	if on := c.user.Errand; on != nil {
+		by.Under = &task.ErrandWord{
+			Owner: by.ID, Bot: on.Bot.String(), ID: on.ID, Run: on.Run, Session: on.Session, Key: on.Key,
+		}
+		return by, nil
+	}
 	if by.Bot = c.user.GRN.ServiceType != user.ServiceType; !by.Bot {
 		return by, nil
 	}
@@ -147,13 +171,18 @@ func newTaskBound() *operator.Limiter {
 
 // taskViewing turns tasks into what the API answers one reader.
 type taskViewing struct {
+	// run is that the viewer is a run of an errand of who.
+	run   bool
 	who   string
 	names map[string]string
+	// looks is of the bots that had errands.
+	looks   map[string]botlook.Look
+	errands errandViewing
 }
 
 func (v taskViewing) person(id string) apigen.TaskPerson {
 	p := coworkPerson(id, v.names[id])
-	return apigen.TaskPerson{Id: p.Id, Name: p.Name, Bot: p.Bot}
+	return apigen.TaskPerson{Id: p.Id, Name: p.Name, Bot: p.Bot, Look: lookToAPI(v.looks[id])}
 }
 
 func (v taskViewing) optional(id string) *apigen.TaskPerson {
@@ -174,7 +203,7 @@ func (v taskViewing) people(ids []string) []apigen.TaskPerson {
 
 func (v taskViewing) move(m task.Moved) apigen.TaskMove {
 	return apigen.TaskMove{
-		Id: m.ID, Move: apigen.TaskMoveMove(m.Kind), By: v.optional(m.By), At: m.At,
+		Id: m.ID, Move: apigen.TaskMoveMove(m.Kind), By: v.optional(m.By), For: v.optional(m.For), At: m.At,
 		Status: apigen.TaskStatus(m.Status), To: v.optional(m.To), Note: optional(m.Note), Question: optional(m.Question),
 	}
 }
@@ -198,8 +227,18 @@ func (v taskViewing) question(t rules.Task, q task.Asked) apigen.TaskQuestion {
 
 func (s *Server) taskViewing(r *http.Request, c *caller, ids []string) (taskViewing, error) {
 	ids = slices.DeleteFunc(slices.Compact(slices.Sorted(slices.Values(ids))), func(id string) bool { return id == "" })
-	names, err := s.cowork.Names(r.Context(), ids)
-	return taskViewing{who: c.user.GRN.String(), names: names}, err
+	out := taskViewing{who: c.user.GRN.String(), run: c.user.Errand != nil, looks: map[string]botlook.Look{}}
+	var err error
+	if out.names, err = s.cowork.Names(r.Context(), ids); err != nil {
+		return out, err
+	}
+	// A personal bot's name is kept on its errands and nowhere a name is
+	// read from.
+	bots, err := s.tasks.ErrandBots(r.Context(), c.org, ids)
+	for id, b := range bots {
+		out.names[id], out.looks[id] = b.Name, b.Look
+	}
+	return out, err
 }
 
 // taskToAPI answers the task as it stands for c.
@@ -250,15 +289,30 @@ func (s *Server) tasksViewed(r *http.Request, c *caller, tasks []task.State) ([]
 	}
 	var ids []string
 	for _, t := range tasks {
+		if t.Errand != nil {
+			ids = append(ids, t.Errand.Bot, t.Errand.Owner)
+			// Whom the owner is told would come to read is named too.
+			if q := t.Errand.Question; q != nil && t.Errand.Owner == c.user.GRN.String() {
+				for _, p := range q.Pages {
+					ids = append(ids, p.Readers...)
+				}
+			}
+		}
 		ids = append(ids, t.People...)
 		ids = append(ids, t.Readers...)
-		ids = append(ids, t.Head.Assignee, t.Head.RequestedBy, t.Head.Accountable, t.Head.Next, t.Last.By, t.Last.To)
+		ids = append(ids, t.Head.Assignee, t.Head.RequestedBy, t.Head.Accountable, t.Head.Next, t.Last.By, t.Last.For, t.Last.To)
 		if answered := answeredLast(t); answered != nil {
 			ids = append(ids, answered.By, answered.Answer.By)
 		}
 	}
 	v, err := s.taskViewing(r, c, ids)
 	if err != nil {
+		return nil, err
+	}
+	if v.errands, err = s.errandsViewed(r, c, tasks, !o.Errands, mayWrite); err != nil {
+		return nil, err
+	}
+	if v.errands.titles, v.errands.shut, err = s.askedTitles(r, c, tasks); err != nil {
 		return nil, err
 	}
 	out := make([]apigen.Task, 0, len(tasks))
@@ -282,7 +336,7 @@ func (v taskViewing) task(t task.State, orgSlug, orgName string, mayWrite bool) 
 	out := apigen.Task{
 		Org: orgSlug, OrgName: orgName, Id: t.ID, Version: int(t.Version),
 		Title: head.Title, Unreadable: optional(t.Unreadable),
-		Status: apigen.TaskStatus(head.Status), Stage: apigen.TaskStage(head.StageFor(v.who)),
+		Status: apigen.TaskStatus(head.Status), Stage: apigen.TaskStage(head.ErrandStage(t.ErrandState(), v.who)),
 		Assignee: v.person(head.Assignee), RequestedBy: v.person(head.RequestedBy),
 		Accountable: v.optional(head.Accountable), Next: v.optional(head.Next),
 		Due: optional(head.Due), Origin: optional(head.Origin),
@@ -291,6 +345,11 @@ func (v taskViewing) task(t task.State, orgSlug, orgName string, mayWrite bool) 
 		Writes: mayWrite && head.Writes(v.who), Deletes: mayWrite && head.Deletes(v.who),
 		CreatedAt: t.MadeAt, DoneAt: t.DoneAt, Outside: &t.Outside,
 	}
+	if t.Errand != nil {
+		out.Errand = v.errand(*t.Errand)
+	}
+	may := v.mayErrand(head.Assignee)
+	out.MayErrand = &may
 	for _, l := range t.Links {
 		out.Links = append(out.Links, l.String())
 	}
@@ -298,8 +357,14 @@ func (v taskViewing) task(t task.State, orgSlug, orgName string, mayWrite bool) 
 		q := v.question(head.Task, *answered)
 		out.Answered = &q
 	}
+	if v.run {
+		out.Writes, out.Deletes = false, false
+	}
 	if mayWrite {
 		moves := head.MovesOf(v.who)
+		if v.run {
+			moves = slices.DeleteFunc(moves, func(m rules.Move) bool { return !task.ErrandMoves(m) })
+		}
 		if out.Writes && !slices.Contains(moves, rules.MoveAssign) {
 			moves = append(moves, rules.MoveAssign)
 		}
@@ -332,6 +397,18 @@ func (s *Server) taskSeen(r *http.Request, c *caller, by task.Actor, id string) 
 // writeTaskState answers t to who wrote on its version seen: one write
 // further, it holds nothing new that is not theirs.
 func (s *Server) writeTaskState(w http.ResponseWriter, r *http.Request, c *caller, status int, seen int64, t task.State, err error) {
+	s.answerTask(w, r, c, status, seen, t, err, false)
+}
+
+// writeTaskGiven is [Server.writeTaskState] of a write that gave the
+// task or linked to it, which also says what its assignee cannot read.
+func (s *Server) writeTaskGiven(w http.ResponseWriter, r *http.Request, c *caller, status int, seen int64, t task.State, err error) {
+	s.answerTask(w, r, c, status, seen, t, err, true)
+}
+
+func (s *Server) answerTask(w http.ResponseWriter, r *http.Request, c *caller, status int, seen int64, t task.State,
+	err error, gave bool,
+) {
 	if err == nil {
 		theirs := seen != taskAny && t.Version <= seen+1
 		err = s.givenOne(r, t.Outside && !theirs)
@@ -345,7 +422,27 @@ func (s *Server) writeTaskState(w http.ResponseWriter, r *http.Request, c *calle
 		writeError(w, err)
 		return
 	}
+	// An errand's run is answered what its task links, as far as it may
+	// read it.
+	if c.user.Errand != nil && r.Pattern == "GET /v1/orgs/{org}/tasks/{task}" {
+		previews, err := s.errandPreviews(r, c, out.Links)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		out.Previews = &previews
+	}
+	if unshared := s.unsharedOf(r, c, t, gave); len(unshared) > 0 {
+		out.Unshared = &unshared
+	}
 	writeJSON(w, status, out)
+}
+
+func (s *Server) unsharedOf(r *http.Request, c *caller, t task.State, gave bool) []apigen.TaskUnshared {
+	if !gave {
+		return nil
+	}
+	return s.unshared(r, c, t)
 }
 
 func taskQuestionFromAPI(q *apigen.TaskQuestionDraft) *rules.Question {
@@ -389,12 +486,6 @@ func (s *Server) CreateTask(w http.ResponseWriter, r *http.Request, orgSlug apig
 		writeError(w, errTaskID)
 		return
 	}
-	// No service is asked yet whether a link or an origin may be read,
-	// so none is one the caller may.
-	if body.Links != nil && len(*body.Links) > 0 || chatQuery(body.Origin) != "" {
-		writeError(w, errTaskReference)
-		return
-	}
 	d := task.Draft{
 		ID: body.Id.String(), Title: body.Title, Text: chatQuery(body.Text), Due: chatQuery(body.Due),
 		Assignee: chatQuery(body.Assignee), Accountable: chatQuery(body.Accountable), Ask: taskQuestionFromAPI(body.Ask),
@@ -409,6 +500,16 @@ func (s *Server) CreateTask(w http.ResponseWriter, r *http.Request, orgSlug apig
 		}
 		d.RequestedBy = by.Owner
 	}
+	if body.Links != nil {
+		if d.Links, err = s.taskLinks(r, c, *body.Links); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
+	if d.Origin, err = s.taskOrigin(r, c, chatQuery(body.Origin)); err != nil {
+		writeError(w, err)
+		return
+	}
 	if d.Asker, err = s.taskAsker(r, c, by); err != nil {
 		writeError(w, err)
 		return
@@ -418,7 +519,7 @@ func (s *Server) CreateTask(w http.ResponseWriter, r *http.Request, orgSlug apig
 		return
 	}
 	t, err := s.tasks.Make(r.Context(), c.org, by, d)
-	s.writeTaskState(w, r, c, http.StatusCreated, 0, t, err)
+	s.writeTaskGiven(w, r, c, http.StatusCreated, 0, t, err)
 }
 
 // taskAsker is who asked a bot its organization runs for the task it
@@ -538,6 +639,78 @@ func (s *Server) MoveTask(w http.ResponseWriter, r *http.Request, orgSlug apigen
 		Move: rules.Move(body.Move), Over: body.Over, To: chatQuery(body.To), Note: chatQuery(body.Note),
 		Ask: taskQuestionFromAPI(body.Ask),
 	})
+	s.answerTask(w, r, c, http.StatusOK, seen, t, err, rules.Move(body.Move) == rules.MoveAssign)
+}
+
+// LinkTask implements apigen.ServerInterface.
+func (s *Server) LinkTask(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.TaskID) {
+	c, by, err := s.taskWrite(r, orgSlug, org.ActionTaskWrite)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body apigen.TaskLinkDraft
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	if body.Version < 1 {
+		writeError(w, errTaskVersion)
+		return
+	}
+	link, err := taskLink(c.org, body.Link)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	seen, err := s.taskSeen(r, c, by, id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	cur, err := s.tasks.Read(r.Context(), c.org, by.ID, id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	// A link the task has is not asked again of who may give the task
+	// on: they are answered the task as it is.
+	has := slices.ContainsFunc(cur.Links, func(l task.Link) bool {
+		return l.Target == link.Target && l.Locator == link.Locator
+	})
+	if has && cur.Head.Writes(by.ID) {
+		s.writeTaskGiven(w, r, c, http.StatusOK, seen, cur, nil)
+		return
+	}
+	if err := s.mayLink(r, c, []task.Link{link}); err != nil {
+		writeError(w, err)
+		return
+	}
+	t, err := s.tasks.Link(r.Context(), c.org, by, id, link, int64(body.Version))
+	s.writeTaskGiven(w, r, c, http.StatusOK, seen, t, err)
+}
+
+// UnlinkTask implements apigen.ServerInterface.
+func (s *Server) UnlinkTask(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.TaskID,
+	params apigen.UnlinkTaskParams,
+) {
+	c, by, err := s.taskWrite(r, orgSlug, org.ActionTaskWrite)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if params.Version < 1 {
+		writeError(w, errTaskVersion)
+		return
+	}
+	// What is taken off is not checked: it is named as the task has it.
+	target, place, _ := strings.Cut(params.Link, "#")
+	seen, err := s.taskSeen(r, c, by, id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	t, err := s.tasks.Unlink(r.Context(), c.org, by, id, task.Link{Target: target, Locator: place}, int64(params.Version))
 	s.writeTaskState(w, r, c, http.StatusOK, seen, t, err)
 }
 
@@ -572,7 +745,7 @@ func (s *Server) ListTaskMoves(w http.ResponseWriter, r *http.Request, orgSlug a
 	}
 	var ids []string
 	for _, m := range moves {
-		ids = append(ids, m.By, m.To)
+		ids = append(ids, m.By, m.For, m.To)
 	}
 	if moves, err = asGiven(s, r, moves, func(m task.Moved) bool { return m.Outside }); err != nil {
 		writeError(w, err)
@@ -732,7 +905,7 @@ func (s *Server) WithdrawTaskQuestion(w http.ResponseWriter, r *http.Request, or
 
 func (v taskViewing) comment(c task.Comment) apigen.TaskComment {
 	return apigen.TaskComment{
-		Id: c.ID, By: v.person(c.By), Body: c.Body, Unreadable: optional(c.Unreadable), At: c.At, EditedAt: c.EditedAt,
+		Id: c.ID, By: v.person(c.By), For: v.optional(c.For), Body: c.Body, Unreadable: optional(c.Unreadable), At: c.At, EditedAt: c.EditedAt,
 		Outside: &c.Outside,
 	}
 }
@@ -743,7 +916,7 @@ func (s *Server) writeTaskComment(w http.ResponseWriter, r *http.Request, c *cal
 		writeError(w, err)
 		return
 	}
-	v, err := s.taskViewing(r, c, []string{said.By})
+	v, err := s.taskViewing(r, c, []string{said.By, said.For})
 	if err != nil {
 		writeError(w, err)
 		return
@@ -775,13 +948,21 @@ func (s *Server) ListTaskComments(w http.ResponseWriter, r *http.Request, orgSlu
 		next := said[size-1].Next
 		out.NextPageToken = &next
 	}
+	// A comment marked since the run was heard is read here, and may be
+	// deleted before its next request, so it marks the run now.
+	if on := c.user.Errand; on != nil && on.Task != "" && slices.ContainsFunc(said, func(m task.Comment) bool { return m.Outside }) {
+		if err := s.tasks.MarkErrand(r.Context(), c.user.GRN.String(), on.ID); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
 	if said, err = asGiven(s, r, said, func(m task.Comment) bool { return m.Outside }); err != nil {
 		writeError(w, err)
 		return
 	}
 	ids := make([]string, 0, len(said))
 	for _, m := range said {
-		ids = append(ids, m.By)
+		ids = append(ids, m.By, m.For)
 	}
 	v, err := s.taskViewing(r, c, ids)
 	if err != nil {

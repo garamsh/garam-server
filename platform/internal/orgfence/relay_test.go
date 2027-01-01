@@ -14,12 +14,20 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// steps is what happened, in its order.
-type steps struct{ said []string }
+// steps is what happened, in its order. needs is the change each writer's
+// write rests on, and named what the writes named.
+type steps struct {
+	said  []string
+	needs map[grn.GRN]int64
+	named []int64
+}
 
-func (s *steps) Begin(_ context.Context, org grn.GRN) (func(), error) {
+func (s *steps) Begin(_ context.Context, org grn.GRN, who ...grn.GRN) (needs int64, done func(), err error) {
 	s.said = append(s.said, "begin "+org.Identifier)
-	return func() { s.said = append(s.said, "done") }, nil
+	for _, w := range who {
+		needs = max(needs, s.needs[w])
+	}
+	return needs, func() { s.said = append(s.said, "done") }, nil
 }
 
 type written struct {
@@ -30,7 +38,10 @@ type written struct {
 
 var errRefused = errorx.New(errorx.KindPermissionDenied, "refused")
 
-func (w written) wrote() error {
+func (w written) wrote(of ...policyrelay.Write) error {
+	for _, o := range of {
+		w.named = append(w.named, o.NeedsCarried)
+	}
 	w.said = append(w.said, "write")
 	if w.answer != nil {
 		return w.answer
@@ -38,25 +49,27 @@ func (w written) wrote() error {
 	return errRefused
 }
 
-func (w written) Create(context.Context, policyrelay.Write, string, policyrelay.Body) error {
-	return w.wrote()
+func (w written) Create(_ context.Context, of policyrelay.Write, _ string, _ policyrelay.Body) error {
+	return w.wrote(of)
 }
-func (w written) AppendVersion(context.Context, policyrelay.Write, policyrelay.Body) (int32, error) {
-	return 7, w.wrote()
+func (w written) AppendVersion(_ context.Context, of policyrelay.Write, _ policyrelay.Body) (int32, error) {
+	return 7, w.wrote(of)
 }
-func (w written) Activate(context.Context, policyrelay.Write) error        { return w.wrote() }
-func (w written) RollBack(context.Context, policyrelay.Write, int32) error { return w.wrote() }
-func (w written) Delete(context.Context, policyrelay.Write) error          { return w.wrote() }
-func (w written) Rename(context.Context, policyrelay.Write, string) error  { return w.wrote() }
-func (w written) Deactivate(context.Context, policyrelay.Write) error      { return w.wrote() }
+func (w written) Activate(_ context.Context, of policyrelay.Write) error          { return w.wrote(of) }
+func (w written) RollBack(_ context.Context, of policyrelay.Write, _ int32) error { return w.wrote(of) }
+func (w written) Delete(_ context.Context, of policyrelay.Write) error            { return w.wrote(of) }
+func (w written) Rename(_ context.Context, of policyrelay.Write, _ string) error  { return w.wrote(of) }
+func (w written) Deactivate(_ context.Context, of policyrelay.Write) error        { return w.wrote(of) }
 func (w written) Purge(context.Context, policyrelay.Purge) ([]string, error) {
 	return []string{"p"}, w.wrote()
 }
 
 // reads are the operations of the relay that write nothing. One that is
-// added is in it, or is counted.
+// added is in it, or is counted. CheckMembership stores nothing, and the
+// route that asks it waited for its caller's changes before (manager).
 var reads = map[string]bool{"PersonWrote": true, "Check": true, "Try": true, "Test": true, "Get": true, "List": true,
-	"ListWithBodies": true, "WroteAny": true, "Naming": true, "ListAudit": true}
+	"CheckMembership": true,
+	"ListWithBodies":  true, "WroteAny": true, "Naming": true, "ListAudit": true}
 
 func TestCounted_BeginsBeforeEveryWriteAndEndsAfterIt(t *testing.T) {
 	acme := grn.Org("acme")
@@ -110,6 +123,32 @@ func TestCounted_EndsOnlyWhereTheServiceAnswered(t *testing.T) {
 	}
 }
 
+// A write that is decided on its writer's rights names the last change of
+// them that is on its way, and one the policy service is behind on is to be
+// asked for again. So is a purge that may judge a guardrail.
+func TestCounted_NamesTheChangeOfItsWriterAndIsBusyWhereTheServiceIsBehind(t *testing.T) {
+	acme, ada := grn.Org("acme"), grn.New("acme", "user", "ada")
+	s := &steps{needs: map[grn.GRN]int64{ada: 7}}
+	relay := orgfence.Counted(written{steps: s, answer: errorx.Wrap(policyrelay.ErrBehind, "x")}, s)
+	ctx, by := context.Background(), policyrelay.Write{Writer: ada, Org: acme}
+
+	_, appended := relay.AppendVersion(ctx, by, policyrelay.Body{})
+	for name, err := range map[string]error{
+		"create": relay.Create(ctx, by, "n", policyrelay.Body{}), "append": appended,
+		"activate": relay.Activate(ctx, by), "roll back": relay.RollBack(ctx, by, 1), "delete": relay.Delete(ctx, by),
+		"rename": relay.Rename(ctx, by, "n"), "deactivate": relay.Deactivate(ctx, by),
+	} {
+		assert.Equal(t, orgfence.ErrBusy, err, name)
+	}
+	assert.Equal(t, []int64{7, 7, 7, 7, 7, 7, 7}, s.named)
+	assert.Equal(t, 7, len(s.said)/3, "each was answered, so none is waited for")
+
+	s.said = nil
+	_, err := relay.Purge(ctx, policyrelay.Purge{Actor: ada, Org: acme})
+	assert.Equal(t, orgfence.ErrBusy, err)
+	assert.Equal(t, []string{"begin acme", "write", "done"}, s.said)
+}
+
 func TestChange_IsNotWrittenWhereNothingWasNoted(t *testing.T) {
 	f := orgfence.New(nil, 0)
 	acme := grn.Org("acme")
@@ -119,4 +158,35 @@ func TestChange_IsNotWrittenWhereNothingWasNoted(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Error(t, f.Ask(context.Background(), []grn.GRN{acme}), "a request that is not run by the fence")
+}
+
+// A purge that judges a guardrail names its actor's last change, and one
+// that keeps them all names none.
+func TestCounted_APurgeThatJudgesAGuardrailNamesItsActorsChange(t *testing.T) {
+	ada := grn.New("acme", "user", "ada")
+	for _, keeps := range []bool{false, true} {
+		s := &steps{needs: map[grn.GRN]int64{ada: 5}}
+		var asked policyrelay.Purge
+		relay := orgfence.Counted(purged{asked: &asked}, s)
+
+		_, err := relay.Purge(context.Background(), policyrelay.Purge{Actor: ada, Org: grn.Org("acme"), KeepsNaming: keeps})
+
+		require.NoError(t, err)
+		want := int64(5)
+		if keeps {
+			want = 0
+		}
+		assert.Equal(t, want, asked.NeedsCarried, "keeps naming: %v", keeps)
+	}
+}
+
+// purged records the purge it was asked.
+type purged struct {
+	policyrelay.Service
+	asked *policyrelay.Purge
+}
+
+func (p purged) Purge(_ context.Context, asked policyrelay.Purge) ([]string, error) {
+	*p.asked = asked
+	return nil, nil
 }

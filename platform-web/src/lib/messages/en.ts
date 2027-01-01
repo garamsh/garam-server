@@ -4,6 +4,7 @@ import { settingsEn } from "./settings.en";
 import { placesEn } from "./places.en";
 import { botStatusEn } from "./bot-status.en";
 import { appsEn } from "./apps.en";
+import { accessLogEn } from "./access-log.en";
 import { auditEn } from "./audit.en";
 import { permissionsEn } from "./permissions.en";
 import { projectsEn } from "./projects.en";
@@ -18,6 +19,7 @@ import { botPluginsEn } from "./bot-plugins.en";
 import { botPortsEn } from "./bot-ports.en";
 import { botScreenEn } from "./bot-screen.en";
 import { connectionsEn } from "./connections.en";
+import { slackLinkEn } from "./slack-link.en";
 import { orgBotsEn } from "./org-bots.en";
 import { modelRoutesEn } from "./model-routes.en";
 import { consoleEn } from "./console.en";
@@ -60,6 +62,7 @@ export const en = {
   ...botScreenEn,
   ...botModelUsageEn,
   ...connectionsEn,
+  ...slackLinkEn,
   ...orgBotsEn,
   ...modelRoutesEn,
   ...orgsEn,
@@ -69,6 +72,7 @@ export const en = {
   ...homeEn,
   ...projectsEn,
   ...permissionsEn,
+  ...accessLogEn,
   ...auditEn,
   ...appsEn,
   ...botStatusEn,
