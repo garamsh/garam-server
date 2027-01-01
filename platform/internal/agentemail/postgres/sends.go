@@ -264,6 +264,12 @@ func (m mailbox) counted(ctx context.Context, limits agentemail.SendLimits, n in
 		if over <= 0 {
 			continue
 		}
+		// Nothing counted leaves: these addresses are more than the
+		// limit holds.
+		if of.count == 0 {
+			*of.frees = agentemail.LimitWindow
+			continue
+		}
 		// Where more is asked than the limit holds, the newest to leave
 		// is the last there is.
 		last, err := of.nth(int32(min(over, of.count) - 1))
