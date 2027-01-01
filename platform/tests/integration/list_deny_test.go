@@ -23,6 +23,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/cli"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	feedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
@@ -57,6 +58,11 @@ type listStack struct {
 type listedPolicies struct {
 	policyrelay.Service
 	held []policyrelay.Policy
+}
+
+// A change of who is in what is allowed, since none of these is a guardrail.
+func (l *listedPolicies) CheckMembership(context.Context, policyrelay.Write, []policyfeed.Entry) error {
+	return nil
 }
 
 func (l *listedPolicies) List(context.Context, grn.GRN, grn.GRN) ([]policyrelay.Policy, error) {
