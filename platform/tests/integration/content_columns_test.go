@@ -215,7 +215,7 @@ sign_in_addresses: user_grn address_hash
 sign_in_grants: sealed_token
 sign_up_attempts: attempt_id client network
 slack_channel_bots: bot_grn
-slack_channels: team_id channel
+slack_channels: team_id channel unnamed_bot
 slack_events: event_id
 slack_link_tries: org_grn user_grn session_id state_hash nonce_hash ended
 slack_people: team_id slack_user org_grn user_grn name rooms
