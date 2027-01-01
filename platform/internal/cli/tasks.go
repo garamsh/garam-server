@@ -64,7 +64,32 @@ func newTasksCommand() *cobra.Command {
 			return err
 		})(c, args)
 	}
-	cmd.AddCommand(status, back, leave)
+	pass := &cobra.Command{
+		Use:   "pass <organization>",
+		Short: "Move an organization held for its rules, once its owner wrote the rules of tasks",
+		Long: "Have the move take one organization whose rules forbid documents on more " +
+			"than a page. No rule of tasks is written for them: its owner writes " +
+			"those first. Each organization is named by itself.",
+		Args: cobra.ExactArgs(1),
+	}
+	pass.RunE = func(c *cobra.Command, args []string) error {
+		org, err := grn.Parse(args[0])
+		if err != nil {
+			return errorx.Wrap(err, "the organization's GRN", errorx.KindInvalidArgument)
+		}
+		return withCowork(func(ctx context.Context, out io.Writer, store *documentpg.Store) error {
+			passed, err := taskpg.New(store.Scoped(seal.Tasks)).Pass(ctx, org)
+			if err != nil {
+				return err
+			}
+			if !passed {
+				return errorx.New(errorx.KindNotFound, "that organization is not held for its rules")
+			}
+			_, err = fmt.Fprintf(out, "%s is moved at the next turn\n", org)
+			return err
+		})(c, args)
+	}
+	cmd.AddCommand(status, back, leave, pass)
 	return cmd
 }
 
@@ -76,6 +101,15 @@ func tasksStatus(ctx context.Context, out io.Writer, store *documentpg.Store) er
 	}
 	for _, org := range orgs {
 		if _, err := fmt.Fprintf(out, "not moved: %s\n", org); err != nil {
+			return err
+		}
+	}
+	forbidden, err := tasks.Forbidden(ctx)
+	if err != nil {
+		return err
+	}
+	for _, f := range forbidden {
+		if _, err := fmt.Fprintf(out, "held for its rules: %s %q\n", f.Org, f.Rules); err != nil {
 			return err
 		}
 	}

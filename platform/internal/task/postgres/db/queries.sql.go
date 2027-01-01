@@ -215,6 +215,15 @@ func (q *Queries) AwaitTaskErrand(ctx context.Context, arg AwaitTaskErrandParams
 	return err
 }
 
+const clearForbidden = `-- name: ClearForbidden :exec
+DELETE FROM task_move_forbidden WHERE org_grn = $1 AND passed_at IS NULL
+`
+
+func (q *Queries) ClearForbidden(ctx context.Context, orgGrn string) error {
+	_, err := q.db.Exec(ctx, clearForbidden, orgGrn)
+	return err
+}
+
 const countChangedSinceMove = `-- name: CountChangedSinceMove :one
 WITH moved AS (SELECT org_grn, moved_at FROM task_moving WHERE moved_at IS NOT NULL)
 SELECT count(*) FROM (
@@ -669,6 +678,44 @@ func (q *Queries) FirstMove(ctx context.Context, arg FirstMoveParams) (FirstMove
 		&i.KeyVersion,
 	)
 	return i, err
+}
+
+const forbidden = `-- name: Forbidden :many
+SELECT org_grn, rules FROM task_move_forbidden WHERE passed_at IS NULL ORDER BY org_grn
+`
+
+type ForbiddenRow struct {
+	OrgGrn string
+	Rules  []string
+}
+
+func (q *Queries) Forbidden(ctx context.Context) ([]ForbiddenRow, error) {
+	rows, err := q.db.Query(ctx, forbidden)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ForbiddenRow
+	for rows.Next() {
+		var i ForbiddenRow
+		if err := rows.Scan(&i.OrgGrn, &i.Rules); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const forgetForbidden = `-- name: ForgetForbidden :exec
+DELETE FROM task_move_forbidden
+`
+
+func (q *Queries) ForgetForbidden(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, forgetForbidden)
+	return err
 }
 
 const forgetGone = `-- name: ForgetGone :exec
@@ -3033,6 +3080,35 @@ func (q *Queries) MergeChange(ctx context.Context, arg MergeChangeParams) (int64
 	return result.RowsAffected(), nil
 }
 
+const moveChecked = `-- name: MoveChecked :one
+SELECT (EXISTS (SELECT 1 FROM task_moving m WHERE m.org_grn = $1)
+    OR EXISTS (SELECT 1 FROM task_move_forbidden f WHERE f.org_grn = $1 AND f.passed_at IS NOT NULL))::boolean
+`
+
+// Whether the move of org may go on without reading its rules: it is
+// begun, or an operator passed it.
+func (q *Queries) MoveChecked(ctx context.Context, orgGrn string) (bool, error) {
+	row := q.db.QueryRow(ctx, moveChecked, orgGrn)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const noteForbidden = `-- name: NoteForbidden :exec
+INSERT INTO task_move_forbidden (org_grn, rules) VALUES ($1, $2)
+ON CONFLICT (org_grn) DO UPDATE SET rules = excluded.rules
+`
+
+type NoteForbiddenParams struct {
+	OrgGrn string
+	Rules  []string
+}
+
+func (q *Queries) NoteForbidden(ctx context.Context, arg NoteForbiddenParams) error {
+	_, err := q.db.Exec(ctx, noteForbidden, arg.OrgGrn, arg.Rules)
+	return err
+}
+
 const noteUnopened = `-- name: NoteUnopened :exec
 INSERT INTO task_move_unopened (org_grn, page_id) VALUES ($1, $2) ON CONFLICT DO NOTHING
 `
@@ -3045,6 +3121,19 @@ type NoteUnopenedParams struct {
 func (q *Queries) NoteUnopened(ctx context.Context, arg NoteUnopenedParams) error {
 	_, err := q.db.Exec(ctx, noteUnopened, arg.OrgGrn, arg.PageID)
 	return err
+}
+
+const oldestOwner = `-- name: OldestOwner :one
+SELECT user_grn FROM org_members
+WHERE org_grn = $1 AND role = 'owner' AND suspended_at IS NULL
+ORDER BY created_at, user_grn LIMIT 1
+`
+
+func (q *Queries) OldestOwner(ctx context.Context, orgGrn string) (string, error) {
+	row := q.db.QueryRow(ctx, oldestOwner, orgGrn)
+	var user_grn string
+	err := row.Scan(&user_grn)
+	return user_grn, err
 }
 
 const openAskers = `-- name: OpenAskers :many
@@ -3192,6 +3281,20 @@ func (q *Queries) Party(ctx context.Context, arg PartyParams) (PartyRow, error) 
 	var i PartyRow
 	err := row.Scan(&i.Grn, &i.OwnerGrn, &i.Bot)
 	return i, err
+}
+
+const passForbidden = `-- name: PassForbidden :execrows
+UPDATE task_move_forbidden f SET passed_at = now()
+WHERE f.org_grn = $1 AND f.passed_at IS NULL
+`
+
+// Only an organization held for its rules and not moved yet.
+func (q *Queries) PassForbidden(ctx context.Context, orgGrn string) (int64, error) {
+	result, err := q.db.Exec(ctx, passForbidden, orgGrn)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const readerExists = `-- name: ReaderExists :one

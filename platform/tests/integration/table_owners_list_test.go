@@ -332,6 +332,7 @@ var tableOwners = map[string]map[string]companyData{
 		"task_moving":           out(outBook),
 		"task_held":             out(outBook),
 		"task_move_unopened":    out(outBook),
+		"task_move_forbidden":   out(outBook),
 		"notice_moving":         out(outBook),
 		"task_gone":             out(outBook),
 		"task_gone_comments":    out(outBook),

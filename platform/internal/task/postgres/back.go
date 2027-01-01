@@ -88,6 +88,7 @@ func (s *Store) Back(ctx context.Context, pages int64, lose bool, forget func(co
 		for _, drop := range []func(context.Context) error{
 			q.DropMovedInboxRows, q.DropMovedErrands, q.DropMovedErrandRecords,
 			q.DropMovedTasks, q.DropMovedGone, q.DropMovedUnopened, q.UnmarkNotices, q.UnmarkTasks,
+			q.ForgetForbidden,
 		} {
 			if err := drop(ctx); err != nil {
 				return pgxerr.Classify(err, "take the move back", nil, nil)

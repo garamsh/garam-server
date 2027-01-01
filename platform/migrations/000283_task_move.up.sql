@@ -6,6 +6,9 @@
 --       trash or one nobody may read. It has no task_people row, so no
 --       route answers it.
 --   task_move_unopened: a page that did not open, which gave no task.
+--   task_move_forbidden: an organization the move leaves for its rules
+--       that forbid documents on more than a page, by their names, and
+--       whether an operator passed it (ADR-0494).
 --   cowork_task_page_changes: a page of a moved organization whose
 --       values or place in the trash no longer say what its old rows of
 --       tasks do, which `garam tasks back` counts.
@@ -29,6 +32,12 @@ CREATE TABLE task_move_unopened (
     org_grn text NOT NULL REFERENCES orgs (grn) ON DELETE CASCADE,
     page_id uuid NOT NULL,
     PRIMARY KEY (org_grn, page_id)
+);
+
+CREATE TABLE task_move_forbidden (
+    org_grn text PRIMARY KEY REFERENCES orgs (grn) ON DELETE CASCADE,
+    rules text[] NOT NULL DEFAULT '{}',
+    passed_at timestamptz
 );
 
 CREATE TABLE cowork_task_page_changes (

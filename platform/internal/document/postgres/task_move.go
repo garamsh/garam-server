@@ -37,6 +37,44 @@ type TaskTaker interface {
 	ImportNotices(ctx context.Context, t pgx.Tx, org grn.GRN, in []task.IncomingNotice) error
 }
 
+// MoveRules answers the names of the rules of org that keep its tasks
+// from being moved, none where they may be.
+type MoveRules func(ctx context.Context, org grn.GRN) ([]string, error)
+
+// RuleKeeper is the base's, of the organizations left unmoved for their
+// rules.
+type RuleKeeper interface {
+	TaskTaker
+	MoveChecked(ctx context.Context, org grn.GRN) (bool, error)
+	NoteForbidden(ctx context.Context, org grn.GRN, rules []string) error
+}
+
+// MoveTasksUnlessForbidden is MoveTasks, but for an organization whose
+// rules forbid documents on more than a page: no rule of tasks says that
+// for them, so it is left as it is until an operator passes it
+// (garam-server ADR-0494). It reports whether it was left.
+func (s *Store) MoveTasksUnlessForbidden(ctx context.Context, org grn.GRN, to RuleKeeper,
+	may document.MayRead, rules MoveRules,
+) (bool, error) {
+	checked, err := to.MoveChecked(ctx, org)
+	if err != nil {
+		return false, err
+	}
+	if !checked {
+		found, err := rules(ctx, org)
+		if err != nil {
+			return false, err
+		}
+		if err := to.NoteForbidden(ctx, org, found); err != nil {
+			return false, err
+		}
+		if len(found) > 0 {
+			return true, nil
+		}
+	}
+	return false, s.MoveTasks(ctx, org, to, may)
+}
+
 // HeldTaker is the base's, of the moved tasks nobody may see yet.
 type HeldTaker interface {
 	HeldTasks(ctx context.Context, t pgx.Tx, org grn.GRN) ([]string, error)

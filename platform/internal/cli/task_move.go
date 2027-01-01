@@ -7,9 +7,12 @@ import (
 	"math"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+
 	"github.com/garamsh/garam-server/platform/internal/document"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -28,11 +31,26 @@ func orgReaders(documents *documentpg.Store) func(context.Context, grn.GRN) ([]d
 	}
 }
 
+// forbiddenGauge registers the count of the organizations the move leaves
+// for their rules.
+func forbiddenGauge(registry prometheus.Registerer) (prometheus.Gauge, error) {
+	gauge := prometheus.NewGauge(prometheus.GaugeOpts{
+		Name: "garam_tasks_move_forbidden_organizations",
+		Help: "Organizations whose tasks are not moved, for their rules that forbid documents.",
+	})
+	if err := registry.Register(gauge); err != nil {
+		return nil, errorx.Wrap(err, "register the move's gauge", errorx.KindInternal)
+	}
+	return gauge, nil
+}
+
 // moveTasks moves the tasks of every organization not moved yet to the
 // base, and the notices of no organization (garam-server ADR-0467
 // decision 18), until ctx ends. An organization that cannot be moved
 // waits for the next turn and holds back no other.
-func moveTasks(ctx context.Context, documents *documentpg.Store, tasks *taskpg.Store, may document.MayRead, logger *slog.Logger) {
+func moveTasks(ctx context.Context, documents *documentpg.Store, tasks *taskpg.Store, may document.MayRead,
+	rules documentpg.MoveRules, left prometheus.Gauge, logger *slog.Logger,
+) {
 	turn := time.NewTicker(tasksMovedEvery)
 	defer turn.Stop()
 	var asked time.Time
@@ -51,11 +69,24 @@ func moveTasks(ctx context.Context, documents *documentpg.Store, tasks *taskpg.S
 		}
 		moved := 0
 		for _, org := range orgs {
-			if err := documents.MoveTasks(ctx, org, tasks, may); err != nil {
+			held, err := documents.MoveTasksUnlessForbidden(ctx, org, tasks, may, rules)
+			if err != nil {
 				failed("the tasks of an organization are not moved", org.String(), err)
 				continue
 			}
-			moved++
+			if !held {
+				moved++
+			}
+		}
+		forbidden, err := tasks.Forbidden(ctx)
+		if err != nil {
+			failed("the organizations held for their rules are not read", "", err)
+		} else {
+			left.Set(float64(len(forbidden)))
+			for _, f := range forbidden {
+				logger.WarnContext(ctx, "tasks not moved for rules that forbid documents; see garam tasks status",
+					slog.String("org", f.Org), slog.Any("rules", f.Rules))
+			}
 		}
 		if moved > 0 {
 			if err := tasks.Analyze(ctx); err != nil {

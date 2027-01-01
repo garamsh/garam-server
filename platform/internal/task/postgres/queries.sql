@@ -911,3 +911,32 @@ DELETE FROM tasks t WHERE t.org_grn = @org_grn AND t.id = @task_id
 -- name: ForgetGone :exec
 -- Nobody saw a held task, so nobody is told that it went.
 DELETE FROM task_gone WHERE org_grn = @org_grn AND task_id = @task_id;
+
+-- name: MoveChecked :one
+-- Whether the move of org may go on without reading its rules: it is
+-- begun, or an operator passed it.
+SELECT (EXISTS (SELECT 1 FROM task_moving m WHERE m.org_grn = @org_grn)
+    OR EXISTS (SELECT 1 FROM task_move_forbidden f WHERE f.org_grn = @org_grn AND f.passed_at IS NOT NULL))::boolean;
+
+-- name: NoteForbidden :exec
+INSERT INTO task_move_forbidden (org_grn, rules) VALUES (@org_grn, @rules)
+ON CONFLICT (org_grn) DO UPDATE SET rules = excluded.rules;
+
+-- name: ClearForbidden :exec
+DELETE FROM task_move_forbidden WHERE org_grn = @org_grn AND passed_at IS NULL;
+
+-- name: Forbidden :many
+SELECT org_grn, rules FROM task_move_forbidden WHERE passed_at IS NULL ORDER BY org_grn;
+
+-- name: PassForbidden :execrows
+-- Only an organization held for its rules and not moved yet.
+UPDATE task_move_forbidden f SET passed_at = now()
+WHERE f.org_grn = @org_grn AND f.passed_at IS NULL;
+
+-- name: ForgetForbidden :exec
+DELETE FROM task_move_forbidden;
+
+-- name: OldestOwner :one
+SELECT user_grn FROM org_members
+WHERE org_grn = @org_grn AND role = 'owner' AND suspended_at IS NULL
+ORDER BY created_at, user_grn LIMIT 1;
