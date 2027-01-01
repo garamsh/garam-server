@@ -321,6 +321,7 @@ var tableOwners = map[string]map[string]companyData{
 		"task_links":            in(partTasks),
 		"task_moves":            in(partTasks).keeping("said"),
 		"task_moving":           out(outBook),
+		"notice_moving":         out(outBook),
 		"task_gone":             out(outBook),
 		"task_gone_comments":    out(outBook),
 		"task_people":           in(partTasks),
