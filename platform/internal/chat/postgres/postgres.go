@@ -286,7 +286,7 @@ func (s *Store) Conversations(ctx context.Context, org grn.GRN, me string, p lis
 				c.Last = &chat.Message{
 					ID: uuidString(r.LastID), Sender: r.LastSender, Recipient: r.LastRecipient,
 					ToGroup: r.LastToGroup, Body: texts[2*i].Text, RepliedTo: uuidString(r.LastRepliedTo), SentAt: r.LastSentAt.Time,
-					RequestID: r.LastRequestID,
+					RequestID: r.LastRequestID, Failure: chat.FailureOf(r.LastFailure, r.LastFailureAlone),
 				}
 			}
 			page.Conversations = append(page.Conversations, c)
@@ -368,7 +368,7 @@ func (s *Store) Messages(ctx context.Context, org grn.GRN, me, peer string, isGr
 			page.Messages[i] = chat.Message{
 				ID: uuidString(r.ID), Sender: r.SenderGrn, Recipient: r.RecipientGrn, ToGroup: r.ToGroup,
 				Body: said.Text, RepliedTo: uuidString(r.RepliedTo), SentAt: r.SentAt.Time, Quoted: quoted,
-				Card: r.CardID, RequestID: r.RequestID,
+				Card: r.CardID, RequestID: r.RequestID, Failure: chat.FailureOf(r.Failure, r.FailureAlone),
 			}
 		}
 		first, err := behind(ctx, q, keys, org.String(), again)
@@ -875,7 +875,7 @@ func (s *Store) claim(ctx context.Context, bot grn.GRN, holder string) (chat.Tur
 // and the organization's chat for the message, in that order, so two
 // replies to one turn keep one answer. An answer that comes after
 // garam's notice is kept after it and becomes the turn's answer.
-func (s *Store) ReplyTurn(ctx context.Context, bot grn.GRN, turn, claim, body string) (chat.Reply, bool, error) {
+func (s *Store) ReplyTurn(ctx context.Context, bot grn.GRN, turn, claim string, answer chat.Answer) (chat.Reply, bool, error) {
 	id, err := uuid.Parse(turn)
 	if err != nil {
 		return chat.Reply{}, false, chat.ErrNoTurn
@@ -898,9 +898,13 @@ func (s *Store) ReplyTurn(ctx context.Context, bot grn.GRN, turn, claim, body st
 		if t.StopLapsed {
 			return chat.ErrStopped
 		}
-		p, err := written(ctx, keys, body, db.InsertMessageParams{
+		m := db.InsertMessageParams{
 			OrgGrn: t.OrgGrn, SenderGrn: bot.String(), RecipientGrn: t.SenderGrn, RepliedTo: t.MessageID,
-		})
+		}
+		if f := answer.Failure; f != nil {
+			m.Failure, m.FailureAlone = pgtype.Text{String: f.Reason, Valid: true}, f.Alone
+		}
+		p, err := written(ctx, keys, answer.Body, m)
 		if err != nil {
 			return err
 		}

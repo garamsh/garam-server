@@ -76,6 +76,8 @@ import (
 	sealpg "github.com/garamsh/garam-server/platform/internal/seal/postgres"
 	seatpg "github.com/garamsh/garam-server/platform/internal/seat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/skill"
+	"github.com/garamsh/garam-server/platform/internal/slackapp"
+	slackpg "github.com/garamsh/garam-server/platform/internal/slackapp/postgres"
 	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	teammailpg "github.com/garamsh/garam-server/platform/internal/teammail/postgres"
@@ -249,11 +251,12 @@ func serveAPI(cmd *cobra.Command) error {
 	documents := documentpg.New(pool, yjsEngine, keys).WithFiles(documentpg.Files{
 		Store: files.Store, FileLimit: files.FileLimit, FilesLimit: files.FilesLimit, Keep: files.Keep,
 	}).OnAnswered(chatpg.TaskAnswered)
+	tasks := taskpg.New(documents.Scoped(seal.Tasks))
 	issuer, err := identityIssuer(sessions, obs.logger,
 		append(clients, identity.WithBotOwners(registrationpg.New(pool, nil), orgpg.New(pool), botrecordpg.New(pool)),
 			identity.WithDPoP(dpop.NewVerifier(dpoppg.New(pool), nil)),
 			identity.WithDevices(apppg.New(pool)), identity.WithPlacedBots(botpg.New(pool, documents)),
-			identity.WithErrands(documents), identity.WithRuns(botrunpg.New(pool)))...)
+			identity.WithErrands(documents), identity.WithTaskErrands(tasks), identity.WithRuns(botrunpg.New(pool)))...)
 	if err != nil {
 		return err
 	}
@@ -319,6 +322,14 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	notices := map[string]http.Handler{}
+	slackNotices, slackLinks, err := slackApp(pool, connections, obs.registry, obs.logger)
+	if err != nil {
+		return err
+	}
+	if slackNotices != nil {
+		notices[api.SlackEventsRoute] = slackNotices
+	}
 	asks := appconn.NewAsks(connections, appconnpg.NewCalls(pool, documents),
 		appconn.PolicyRules{Policy: decisions})
 	publicSkills, err := skillCatalog()
@@ -333,10 +344,19 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	notices[sns.Route] = mailEvents
 	proxies := api.Proxies{Own: trustedProxies, Edge: edgeProxies}
 	emailCodes, err := emailSignUp(pool, invitationMail, proxies, obs.registry)
 	if err != nil {
 		return err
+	}
+	domains, err := emailDomains(pool)
+	if err != nil {
+		return err
+	}
+	var connecting *agentemail.Service
+	if domains != nil {
+		connecting = domains.Service
 	}
 	hooks := webhookpg.New(pool, documents, obs.logger)
 	unopened := prometheus.NewCounter(prometheus.CounterOpts{
@@ -436,7 +456,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithPresenceStream(presenceBoard, presence.Beat, presence.Recheck).
 		WithCowork(documents).
 		WithService(orgservice.Cowork, documents).
-		WithTasks(taskpg.New(documents.Scoped(seal.Tasks))).
+		WithTasks(tasks).
 		WithDraftKeys(documents).
 		WithSkills(documents).
 		WithServices(orgservicepg.New(pool)).
@@ -444,16 +464,24 @@ func serveAPI(cmd *cobra.Command) error {
 		WithMarket(productpg.New(pool)).
 		WithPlugins(plugins).
 		WithConnections(connections).
+		WithSlackLinks(slackLinks).
 		WithConnectionAsks(asks).
 		WithConnectionCalls(appconn.NewCalls(asks, botrunpg.New(pool))).
-		// No adapter of a mail service yet, so no domain connects.
-		WithAgentEmail(agentemail.NewRecipients(agentemailpg.NewMailboxes(pool, documents)), nil).
+		// No domain connects where no mail service is set.
+		WithAgentEmail(agentemail.NewRecipients(agentemailpg.NewMailboxes(pool, documents)), connecting).
 		WithAccounts(accountpg.New(pool)).
 		WithAccountDeletion(accountDeletion).
 		WithSignIns(authnpg.NewSignInStore(pool)).
 		WithHeldSignIns(authnpg.NewHeldSignInStore(pool)).
 		WithKnownBrowsers(authnpg.NewKnownBrowserStore(pool)).
 		WithSignUps(authnpg.NewSignUpAttemptStore(pool))
+	if domains != nil {
+		metrics, err := newEmailDomainMetrics(obs.registry)
+		if err != nil {
+			return err
+		}
+		go lookAtEmailDomains(ctx, domains, metrics, obs.logger)
+	}
 	if appleNotices != nil {
 		srv.WithAppleNotices(appleNotices)
 	}
@@ -588,7 +616,7 @@ func serveAPI(cmd *cobra.Command) error {
 	// Closed after the drain below, so the probes answer through it.
 	defer stopOps()
 	addr := envOr(envHTTPAddr, ":8080")
-	httpSrv := apiServer(addr, live.wire(srv, obs.apiHandler(srv, mailEvents), obs))
+	httpSrv := apiServer(addr, live.wire(srv, obs.apiHandler(srv, notices), obs))
 	obs.logger.Info("serving api", slog.String("addr", addr))
 	return obs.serveThenDrain(ctx, httpSrv, httpSrv.ListenAndServe, asks.Drain, appconn.DrainWithin)
 }
@@ -647,6 +675,45 @@ func connectionService(ctx context.Context, pool *pgxpool.Pool, sealer ca.Sealer
 		return nil, errorx.Wrap(err, string(envConnectionProvidersFile))
 	}
 	return service, nil
+}
+
+// slackApp is garam's own Slack app (ADR-0478), which one provider of the
+// providers file may be: what answers its events, and what links members to
+// their accounts there. Both are nil where no provider is it.
+func slackApp(pool *pgxpool.Pool, connections *appconn.Service, registry prometheus.Registerer,
+	logger *slog.Logger) (http.Handler, *slackapp.Links, error) {
+	if connections == nil {
+		return nil, nil, nil
+	}
+	p, linkURL, ok := connections.SlackApp()
+	if !ok {
+		return nil, nil, nil
+	}
+	taken := prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "garam_slack_events_total",
+		Help: "Events Slack signed for garam's app, by their type and what each came to. What calls nobody is counted here and kept nowhere.",
+	}, []string{"type", "came_to"})
+	if err := registry.Register(taken); err != nil {
+		return nil, nil, errorx.Wrap(err, "register the Slack events counter", errorx.KindInternal)
+	}
+	store := slackpg.New(pool, appconnpg.EndByItself)
+	events := slackapp.NewService(slackapp.Config{
+		App:   slackapp.App{ID: p.SlackApp.ID, SigningSecrets: p.SlackApp.SigningSecrets},
+		Store: store,
+		Count: func(eventType, cameTo string) { taken.WithLabelValues(eventType, cameTo).Inc() },
+	})
+	links := slackapp.NewLinks(slackapp.LinksConfig{
+		Store: store,
+		SignIn: slackapp.SignIn{ClientID: p.ClientID, ClientSecret: p.ClientSecret, Redirect: linkURL,
+			Endpoints: slackapp.SlackEndpoints},
+		Token: func(ctx context.Context, w slackapp.Workspace) (string, error) {
+			token, err := connections.AccessToken(ctx, w.Org, w.Connection)
+			return token.AccessToken, err
+		},
+		Ended:  events.Ended,
+		Logger: logger,
+	})
+	return api.SlackEvents(events), links, nil
 }
 
 // connectionSealer seals what garam keeps to reach other services as a
@@ -741,8 +808,9 @@ func countStartsRefusedFull(registry prometheus.Registerer, srv *api.Server) err
 }
 
 // apiHandler is everything `serve api` answers on the port requests
-// come to: the spec operations, and the mail service's events where
-// mailEvents is set (ADR-0359).
+// come to: the spec operations, and what another service tells garam, by
+// its route, such as the mail service's events (ADR-0359). A nil handler's
+// route is not there.
 //
 // The generated router matches before the middleware runs, so the log
 // line can name the route rather than the path. The last middleware
@@ -752,10 +820,12 @@ func countStartsRefusedFull(registry prometheus.Registerer, srv *api.Server) err
 // and the body bound sits under it for the same reason: one wrapping
 // covers every route rather than each decoder in turn. So does the
 // refusal of another site's writes (ADR-0435).
-func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.Handler) http.Handler {
+func (o *observability) apiHandler(srv apigen.ServerInterface, notices map[string]http.Handler) http.Handler {
 	mux := http.NewServeMux()
-	if mailEvents != nil {
-		mux.Handle(sns.Route, mailEvents)
+	for route, notice := range notices {
+		if notice != nil {
+			mux.Handle(route, notice)
+		}
 	}
 	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		BaseRouter:  routerOf(srv, mux),
@@ -765,7 +835,7 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.H
 		// error body reaches that refusal.
 		ErrorHandlerFunc: bindingErrorOf(srv),
 	})
-	return o.recoverPanics(boundedAPIBodies(otelhttp.NewHandler(nameWebhookPaths(api.RefuseOtherSites(handler)), serviceAPI)))
+	return o.recoverPanics(boundedAPIBodies(otelhttp.NewHandler(keepOffSpans(api.RefuseOtherSites(handler)), serviceAPI)))
 }
 
 // APIMiddlewares is what every operation of the browser API runs under,

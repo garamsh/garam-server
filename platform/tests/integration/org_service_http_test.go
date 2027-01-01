@@ -89,7 +89,7 @@ func TestOrgService_IsSetByWhoMayUpdateTheOrganizationOnceItsTasksAreMoved(t *te
 	h.moveTasks(true)
 
 	bob := grn.New(grn.RootOwner, user.ServiceType, "bob")
-	h.decisions.forbid(bob, org.ActionOrgUpdate)
+	h.decisions.forbid(bob, org.ActionOrgEdit)
 	status, _, body = h.do("bob", http.MethodPut, acmeServices, off)
 	assert.Equal(t, http.StatusForbidden, status, body)
 	status, _, body = h.do("eve", http.MethodGet, acmeServices, nil)

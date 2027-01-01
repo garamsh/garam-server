@@ -194,6 +194,7 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
                     probe: true,
                     without_permits: false,
                     actor: None,
+                    asked_before: "",
                 };
                 let own = self.pose(&self.entities, principal, question).await?;
                 let for_owner = match &owner {

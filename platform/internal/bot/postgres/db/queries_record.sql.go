@@ -1228,6 +1228,57 @@ func (q *Queries) ListLatestGenerationsByOrg(ctx context.Context, orgGrn string)
 	return items, nil
 }
 
+const listOwnBots = `-- name: ListOwnBots :many
+SELECT b.grn, b.provisioning_state, b.runtime_state FROM bots b
+WHERE b.org_grn = $1 AND bot_is(b.grn, 'recorded') AND b.grn > $2
+  AND b.grn = coalesce($3::text, b.grn)
+UNION ALL
+SELECT p.grn, '', '' FROM placed_bots p
+WHERE p.org_grn = $1 AND p.grn > $2 AND p.grn = coalesce($3::text, p.grn)
+ORDER BY 1
+LIMIT $4
+`
+
+type ListOwnBotsParams struct {
+	OrgGrn   string
+	AfterGrn string
+	Only     pgtype.Text
+	RowLimit pgtype.Int4
+}
+
+type ListOwnBotsRow struct {
+	Grn               string
+	ProvisioningState string
+	RuntimeState      string
+}
+
+// The bots an operator runs for the organization and those declared on
+// its clusters, which report no such states. With only, that one alone.
+func (q *Queries) ListOwnBots(ctx context.Context, arg ListOwnBotsParams) ([]ListOwnBotsRow, error) {
+	rows, err := q.db.Query(ctx, listOwnBots,
+		arg.OrgGrn,
+		arg.AfterGrn,
+		arg.Only,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOwnBotsRow
+	for rows.Next() {
+		var i ListOwnBotsRow
+		if err := rows.Scan(&i.Grn, &i.ProvisioningState, &i.RuntimeState); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockBotExecution = `-- name: LockBotExecution :one
 SELECT bot_grn FROM bot_executions WHERE bot_grn = $1 FOR UPDATE
 `

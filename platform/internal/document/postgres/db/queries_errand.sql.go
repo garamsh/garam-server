@@ -191,7 +191,7 @@ func (q *Queries) ErrandBots(ctx context.Context, arg ErrandBotsParams) ([]Erran
 
 const errandLets = `-- name: ErrandLets :many
 SELECT p.page_id, p.opens, p.readers FROM cowork_errand_pages p
-JOIN cowork_errands e ON e.owner_grn = p.owner_grn AND e.id = p.errand_id AND e.state <> 'over'
+JOIN cowork_errands e ON e.owner_grn = p.owner_grn AND e.id = p.errand_id AND e.org_grn = p.org_grn AND e.state <> 'over'
 WHERE p.owner_grn = $1 AND p.errand_id = $2
   AND (p.opens OR p.conversation = $3::int)
 `
@@ -355,19 +355,25 @@ func (q *Queries) ErrandPages(ctx context.Context, arg ErrandPagesParams) ([]Err
 
 const errandReads = `-- name: ErrandReads :many
 SELECT page_id FROM cowork_errand_reads
-WHERE node_id = $1 AND bot_grn = $2 AND conversation = $3
+WHERE node_id = $1 AND org_grn = $2::text AND bot_grn = $3 AND conversation = $4
 ORDER BY page_id
 `
 
 type ErrandReadsParams struct {
 	NodeID       pgtype.UUID
+	OrgGrn       string
 	BotGrn       string
 	Conversation int32
 }
 
 // What a conversation of the task and the bot has read.
 func (q *Queries) ErrandReads(ctx context.Context, arg ErrandReadsParams) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, errandReads, arg.NodeID, arg.BotGrn, arg.Conversation)
+	rows, err := q.db.Query(ctx, errandReads,
+		arg.NodeID,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.Conversation,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -952,16 +958,17 @@ func (q *Queries) LastErrandQuestions(ctx context.Context, nodes []pgtype.UUID) 
 
 const letErrandPage = `-- name: LetErrandPage :exec
 WITH let AS (
-    INSERT INTO cowork_errand_pages (owner_grn, errand_id, question_id, page_id, conversation, opens, readers)
-    VALUES ($1, $2, $3, $4, $5, $6, $7::text[])
-    RETURNING owner_grn, errand_id, question_id, page_id, conversation, opens, readers
+    INSERT INTO cowork_errand_pages (org_grn, owner_grn, errand_id, question_id, page_id, conversation, opens, readers)
+    VALUES ($1::text, $2, $3, $4, $5, $6, $7, $8::text[])
+    RETURNING owner_grn, errand_id, question_id, page_id, conversation, opens, readers, org_grn
 )
 INSERT INTO cowork_errand_events (org_grn, owner_grn, errand_id, node_id, bot_grn, state, run, session_id, let_page, let_opens, let_readers)
-SELECT e.org_grn, e.owner_grn, e.id, e.node_id, e.bot_grn, e.state, e.runs, $8::uuid, let.page_id, let.opens, let.readers
-FROM let JOIN cowork_errands e ON e.owner_grn = let.owner_grn AND e.id = let.errand_id
+SELECT e.org_grn, e.owner_grn, e.id, e.node_id, e.bot_grn, e.state, e.runs, $9::uuid, let.page_id, let.opens, let.readers
+FROM let JOIN cowork_errands e ON e.owner_grn = let.owner_grn AND e.id = let.errand_id AND e.org_grn = let.org_grn
 `
 
 type LetErrandPageParams struct {
+	OrgGrn       string
 	OwnerGrn     string
 	ErrandID     pgtype.UUID
 	QuestionID   pgtype.UUID
@@ -975,6 +982,7 @@ type LetErrandPageParams struct {
 // The session is the owner's that let it, and the audit's alone.
 func (q *Queries) LetErrandPage(ctx context.Context, arg LetErrandPageParams) error {
 	_, err := q.db.Exec(ctx, letErrandPage,
+		arg.OrgGrn,
 		arg.OwnerGrn,
 		arg.ErrandID,
 		arg.QuestionID,
@@ -1128,11 +1136,11 @@ func (q *Queries) OrgReaders(ctx context.Context, arg OrgReadersParams) ([]OrgRe
 
 const putErrandReads = `-- name: PutErrandReads :one
 WITH e AS (
-    SELECT node_id, bot_grn, conversation FROM cowork_errands
+    SELECT node_id, org_grn, bot_grn, conversation FROM cowork_errands
     WHERE owner_grn = $1 AND id = $2 AND runs = $3::int AND conversation IS NOT NULL
 ), kept AS (
-    INSERT INTO cowork_errand_reads (node_id, bot_grn, conversation, page_id)
-    SELECT e.node_id, e.bot_grn, e.conversation, p.id FROM e, unnest($4::uuid[]) AS p(id)
+    INSERT INTO cowork_errand_reads (node_id, org_grn, bot_grn, conversation, page_id)
+    SELECT e.node_id, e.org_grn, e.bot_grn, e.conversation, p.id FROM e, unnest($4::uuid[]) AS p(id)
     ON CONFLICT DO NOTHING
 )
 SELECT count(*)::int AS runs FROM e

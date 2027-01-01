@@ -649,6 +649,20 @@ deleting and listing objects under `api.coworkFiles.prefix` of the
 bucket. `api.coworkFiles.endpoint`, `region`, `bucket`, `prefix` and the
 Secret are set together or not at all, and the render refuses a part of
 them (ADR-0385).
+The email domains Secret, named by
+`api.emailDomains.credentials.secretName`, holds the mail service's
+access key under `credentials.accessKeyKey` (`access-key` by default) and
+its secret key under `credentials.secretKeyKey` (`secret-key`), produced
+by whoever holds the mail service's account. The credential is allowed
+`ses:CreateEmailIdentity`, `ses:TagResource` (garam tags a name as it
+makes it, and takes off only a name that has its tag),
+`ses:GetEmailIdentity` and `ses:DeleteEmailIdentity`, and nothing else.
+Use a mail service account or a region that only this feature uses. Where
+the deployment sends its own email from the same account and region, the
+credential's policy denies those identities by name.
+`api.emailDomains.region` and the Secret are set together or not at all,
+and the render refuses a part of them; without them no domain connects
+(ADR-0476).
 The plugin registry credential key Secret, named by
 `api.pluginRegistryCredentialKey.secretName`, holds a hex-encoded
 32-byte key under `api.pluginRegistryCredentialKey.key`
@@ -680,6 +694,29 @@ and connected again. Both processes refuse to start on a change of form
 while a connection of the id is there, but a change of address they do
 not see, and a replica still on the older file cannot. The tokens kept
 would go to the new address.
+One provider may be garam's own Slack app (garam-server ADR-0478), by
+`slackApp` in place of `hosts` and `mcpServer`:
+`{"id": "slack", "displayName": "Slack", "authorizationEndpoint":
+"https://slack.com/oauth/v2/authorize", "tokenEndpoint":
+"https://slack.com/api/oauth.v2.access", "revocationEndpoint":
+"https://slack.com/api/auth.revoke", "clientId": …, "clientSecretFile":
+…, "scopes": […], "slackApp": {"appId": "A…", "signingSecretFile": …}}`.
+Its `scopes` are the permissions of ADR-0478 decision 16, and the
+signing secret is one more file of the Secret, listed in
+`clientSecrets`. While Slack's new signing secret takes the old one's
+place, `nextSigningSecretFile` names the other, and both are taken.
+`redirectUrl` then ends in `/v1/connections/callback`. The app is
+registered at Slack with three addresses, where `<api>` is what comes
+before `/v1` in `redirectUrl`: `redirectUrl` itself and
+`<api>/v1/slack/link/callback` to return to, and `<api>/slack/events`
+for its events. Slack asks the last one a signed question as it is
+saved, so this release runs first. Until the answers ADR-0485 names are
+written, `slackApp` is for garam's own test organization alone.
+Take `slackApp` out of the file before going back to a release that does
+not know it: that one refuses to start on the file.
+A connection that is still there as `slackApp` is taken out is not
+revoked at Slack, so disconnect it first, or remove the app in the
+workspace.
 `api.connections.callsPerMinute` bounds one bot's calls of one such
 connection that one server process takes, 120 where empty; the bound
 over the deployment is that times its replicas.

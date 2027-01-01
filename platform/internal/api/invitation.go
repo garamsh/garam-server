@@ -21,8 +21,8 @@ import (
 const defaultInvitationTTL = 7 * 24 * time.Hour
 
 // CreateInvitation issues a single-use invitation token. Requires
-// iam:org.invite, and an administrator's evidence for a role above
-// member.
+// iam:org.invitation-manage, and an administrator's evidence for a role
+// above member.
 func (s *Server) CreateInvitation(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
 	u, err := s.manager(r)
 	if err != nil {
@@ -30,7 +30,7 @@ func (s *Server) CreateInvitation(w http.ResponseWriter, r *http.Request, orgSlu
 		return
 	}
 	g := orgGRN(orgSlug)
-	if err := s.authorize(r, g, u, org.ActionOrgInvite); err != nil {
+	if err := s.authorize(r, g, u, org.ActionOrgInvitationManage); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -123,8 +123,8 @@ func (s *Server) authorizeInvitationTo(r *http.Request, g grn.GRN, u *user.User,
 
 // ListInvitations lists the org's invitations that can still be
 // accepted, by the id that admits no one and never by their token. It
-// is authorized on iam:org.invite, the action that issues them
-// (ADR-0136).
+// is authorized on iam:org.invitation-manage, the action that issues
+// them (ADR-0136).
 func (s *Server) ListInvitations(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.ListInvitationsParams) {
 	u, err := s.currentUser(r)
 	if err != nil {
@@ -132,7 +132,7 @@ func (s *Server) ListInvitations(w http.ResponseWriter, r *http.Request, orgSlug
 		return
 	}
 	g := orgGRN(orgSlug)
-	if err := s.authorize(r, g, u, org.ActionOrgInvite); err != nil {
+	if err := s.authorize(r, g, u, org.ActionOrgInvitationManage); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -176,7 +176,7 @@ func (s *Server) RevokeInvitation(w http.ResponseWriter, r *http.Request, orgSlu
 		return
 	}
 	g := orgGRN(orgSlug)
-	if err := s.authorize(r, g, u, org.ActionOrgInvite); err != nil {
+	if err := s.authorize(r, g, u, org.ActionOrgInvitationManage); err != nil {
 		writeError(w, err)
 		return
 	}

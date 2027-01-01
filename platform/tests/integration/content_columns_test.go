@@ -120,7 +120,8 @@ dpop_nonces: nonce
 email_address_holders: org_grn bot_grn
 email_addresses: org_grn kind name_digest
 email_codes: flow_hash code_hash address_hash count_hash client network
-email_domains: org_grn name proof records state changes found
+email_connects: org_grn by_grn name
+email_domains: org_grn name proof records state changes found connected_by
 email_org_states: org_grn
 email_readers: org_grn bot_grn reader_grn
 email_settings: org_grn bot_grn value
@@ -206,6 +207,10 @@ sessions: token_hash user_grn kind name refresh_hash cnf_jkt device_name signed_
 sign_in_addresses: user_grn address_hash
 sign_in_grants: sealed_token
 sign_up_attempts: attempt_id client network
+slack_events: event_id
+slack_link_tries: org_grn user_grn session_id state_hash nonce_hash ended
+slack_people: team_id slack_user org_grn user_grn name
+slack_workspaces: team_id org_grn name bot_user
 store_files: owner_grn role media_type
 store_order_messages: author_grn side kind
 store_orders: maker_org_grn product_name placed_by_grn for_kind for_grn state deleted_maker

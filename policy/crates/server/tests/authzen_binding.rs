@@ -215,6 +215,7 @@ fn evaluate_request(body: &Value) -> EvaluateRequest {
         probe: false,
         without_permits: false,
         actor: None,
+        asked_before: String::new(),
     }
 }
 

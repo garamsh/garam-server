@@ -118,7 +118,7 @@ func (s *Server) inboxIn(r *http.Request, c *caller, orgName string, a inboxAsk,
 	}
 	part.unread = page.Unread
 	if mayRead {
-		part.yours = len(page.Waiting)
+		part.yours = page.Waiting
 	}
 	calls, err := s.listedCalls(r, c, a, after)
 	if err != nil {
@@ -148,13 +148,13 @@ func (s *Server) inboxIn(r *http.Request, c *caller, orgName string, a inboxAsk,
 				break
 			}
 			if row.Move != nil {
-				ids = append(ids, row.Move.By)
+				ids = append(ids, row.Move.By, row.Move.For)
 				if q := g.Task.Sent(*row.Move); q != nil && q.Answer != nil {
 					ids = append(ids, q.Answer.By)
 				}
 			}
 			if row.Comment != nil {
-				ids = append(ids, row.Comment.By)
+				ids = append(ids, row.Comment.By, row.Comment.For)
 			}
 		}
 	}

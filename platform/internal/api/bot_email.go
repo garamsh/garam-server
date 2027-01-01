@@ -95,7 +95,7 @@ func (s *Server) emailAvailable(r *http.Request, o grn.GRN) (bool, []apigen.Emai
 	if s.emailDomains == nil {
 		return false, receiving, nil
 	}
-	domains, err := s.emailDomains.List(r.Context(), o)
+	domains, err := s.emailDomains.Live(r.Context(), o)
 	if err != nil {
 		return false, nil, err
 	}

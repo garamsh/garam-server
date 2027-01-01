@@ -729,7 +729,14 @@ type EvaluateRequest struct {
 	// is read when asked either way, so read does not change it.
 	WithoutPermits bool `protobuf:"varint,7,opt,name=without_permits,json=withoutPermits,proto3" json:"without_permits,omitempty"`
 	// actor, where set, is the bot acting for the subject.
-	Actor         *Actor `protobuf:"bytes,8,opt,name=actor,proto3" json:"actor,omitempty"`
+	Actor *Actor `protobuf:"bytes,8,opt,name=actor,proto3" json:"actor,omitempty"`
+	// asked_before, where set, is the action the asking operation asked
+	// before the actions were divided, where that was not the one the
+	// asked part was taken from (ADR-0473 decision 18): group.create or
+	// group.update beside group.grant, and project.create or
+	// project.update beside project.grant. A version stored before the
+	// division answers by it. Any other pair is refused.
+	AskedBefore   string `protobuf:"bytes,9,opt,name=asked_before,json=askedBefore,proto3" json:"asked_before,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -818,6 +825,13 @@ func (x *EvaluateRequest) GetActor() *Actor {
 		return x.Actor
 	}
 	return nil
+}
+
+func (x *EvaluateRequest) GetAskedBefore() string {
+	if x != nil {
+		return x.AskedBefore
+	}
+	return ""
 }
 
 // Reason names one ground of a decision. An allow names every policy
@@ -5999,8 +6013,13 @@ type ExportedVersion struct {
 	// policy_created_at is when the policy was created.
 	PolicyCreatedAt *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=policy_created_at,json=policyCreatedAt,proto3" json:"policy_created_at,omitempty"`
 	Version         *PolicyVersion         `protobuf:"bytes,3,opt,name=version,proto3" json:"version,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// divided_actions says the version was stored since the actions were
+	// divided, so an action it names that was divided covers its parts. A
+	// version stored before is asked by the action its operation asked
+	// then (ADR-0473 decision 18).
+	DividedActions bool `protobuf:"varint,4,opt,name=divided_actions,json=dividedActions,proto3" json:"divided_actions,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ExportedVersion) Reset() {
@@ -6052,6 +6071,13 @@ func (x *ExportedVersion) GetVersion() *PolicyVersion {
 		return x.Version
 	}
 	return nil
+}
+
+func (x *ExportedVersion) GetDividedActions() bool {
+	if x != nil {
+		return x.DividedActions
+	}
+	return false
 }
 
 // ExportAuditRecordsRequest asks for a page.
@@ -6185,7 +6211,7 @@ const file_garam_policy_v1_policy_proto_rawDesc = "" +
 	"\x05Actor\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x10\n" +
-	"\x03iss\x18\x03 \x01(\tR\x03iss\"\xf8\x02\n" +
+	"\x03iss\x18\x03 \x01(\tR\x03iss\"\x9b\x03\n" +
 	"\x0fEvaluateRequest\x122\n" +
 	"\asubject\x18\x01 \x01(\v2\x18.garam.policy.v1.SubjectR\asubject\x12/\n" +
 	"\x06action\x18\x02 \x01(\v2\x17.garam.policy.v1.ActionR\x06action\x125\n" +
@@ -6194,7 +6220,8 @@ const file_garam_policy_v1_policy_proto_rawDesc = "" +
 	"\x04read\x18\x05 \x01(\x0e2\x15.garam.policy.v1.ReadR\x04read\x12\x14\n" +
 	"\x05probe\x18\x06 \x01(\bR\x05probe\x12'\n" +
 	"\x0fwithout_permits\x18\a \x01(\bR\x0ewithoutPermits\x12,\n" +
-	"\x05actor\x18\b \x01(\v2\x16.garam.policy.v1.ActorR\x05actor\";\n" +
+	"\x05actor\x18\b \x01(\v2\x16.garam.policy.v1.ActorR\x05actor\x12!\n" +
+	"\fasked_before\x18\t \x01(\tR\vaskedBefore\";\n" +
 	"\x06Reason\x12\x1b\n" +
 	"\tpolicy_id\x18\x01 \x01(\tR\bpolicyId\x12\x14\n" +
 	"\x05error\x18\x02 \x01(\tR\x05error\"D\n" +
@@ -6566,11 +6593,12 @@ const file_garam_policy_v1_policy_proto_rawDesc = "" +
 	"\rafter_version\x18\x03 \x01(\x05R\fafterVersion\x12\x14\n" +
 	"\x05limit\x18\x04 \x01(\x05R\x05limit\"V\n" +
 	"\x16ExportPoliciesResponse\x12<\n" +
-	"\bversions\x18\x01 \x03(\v2 .garam.policy.v1.ExportedVersionR\bversions\"\xcb\x01\n" +
+	"\bversions\x18\x01 \x03(\v2 .garam.policy.v1.ExportedVersionR\bversions\"\xf4\x01\n" +
 	"\x0fExportedVersion\x126\n" +
 	"\x06policy\x18\x01 \x01(\v2\x1e.garam.policy.v1.PolicySummaryR\x06policy\x12F\n" +
 	"\x11policy_created_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x0fpolicyCreatedAt\x128\n" +
-	"\aversion\x18\x03 \x01(\v2\x1e.garam.policy.v1.PolicyVersionR\aversion\"Y\n" +
+	"\aversion\x18\x03 \x01(\v2\x1e.garam.policy.v1.PolicyVersionR\aversion\x12'\n" +
+	"\x0fdivided_actions\x18\x04 \x01(\bR\x0edividedActions\"Y\n" +
 	"\x19ExportAuditRecordsRequest\x12\x10\n" +
 	"\x03org\x18\x01 \x01(\tR\x03org\x12\x14\n" +
 	"\x05after\x18\x02 \x01(\x03R\x05after\x12\x14\n" +

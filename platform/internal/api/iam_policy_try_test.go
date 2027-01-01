@@ -122,3 +122,44 @@ func TestTryIamPolicy_AnswersForABotsOwnerWhereThatDiffers(t *testing.T) {
 	assert.JSONEq(t, `{"problems":[],"needs":[],"now":"allow","applied":"allow",`+
 		`"forOwner":{"now":"allow","applied":"deny"}}`, rec.Body.String())
 }
+
+// partTried answers each part of a trial from what is said of it.
+type partTried struct {
+	triedPolicies
+	deny string
+}
+
+func (p *partTried) Try(
+	_ context.Context, _, _ grn.GRN, trial policyrelay.Trial,
+) (policyrelay.TrialResult, error) {
+	p.trials = append(p.trials, trial)
+	decided := policyrelay.TriedAllow
+	if trial.Action == p.deny {
+		decided = policyrelay.TriedDeny
+	}
+	return policyrelay.TrialResult{Now: policyrelay.TriedAllow, Applied: decided}, nil
+}
+
+// An old name of a divided action is tried part by part, and a denial
+// of any part denies it (ADR-0473 decision 18).
+func TestTryIamPolicy_TriesEachPartOfADividedAction(t *testing.T) {
+	f := newFixture(t)
+	relay := &partTried{deny: "iam:org.member-remove"}
+	f.server.WithPolicyRelay(relay)
+	body := `{"kind":"permit","text":"x","action":"iam:org.invite",` +
+		`"subject":{"type":"Iam::User","grn":"grn:root/iam/user/ada"},` +
+		`"resource":{"type":"Iam::Org","grn":"grn:root/iam/org/acme"}}`
+
+	rec := f.do(t, "POST", tryPath, body, f.sessionCookieFor(t, "owner-sub", "Owner"))
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.JSONEq(t, `{"problems":[],"needs":[],"now":"allow","applied":"deny"}`, rec.Body.String())
+	var asked []string
+	for _, trial := range relay.trials {
+		asked = append(asked, trial.Action)
+	}
+	assert.Equal(t, []string{
+		"iam:org.invitation-manage", "iam:org.member-role",
+		"iam:org.member-suspend", "iam:org.member-remove",
+	}, asked)
+}

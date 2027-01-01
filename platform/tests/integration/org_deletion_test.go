@@ -462,7 +462,7 @@ func TestOrgDeletion_HoldsWhatIsInFlightBeforeItForgets(t *testing.T) {
 	require.NoError(t, err)
 	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	require.NoError(t, err)
-	assert.Equal(t, []string{"orgs_begun", "orgs_hold_before_cascade", "orgs_keep_orders", "orgs_leave_nothing"}, names)
+	assert.Equal(t, []string{"orgs_begun", "orgs_hold_before_cascade", "orgs_keep_orders", "orgs_leave_no_task_errand", "orgs_leave_nothing"}, names)
 }
 
 // TestOrgDeletion_GoesOnWithWhatItRemovedAlready holds that a request

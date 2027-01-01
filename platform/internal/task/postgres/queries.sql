@@ -48,8 +48,9 @@ SELECT coalesce(by_grn, '')::text FROM task_changes
 WHERE org_grn = @org_grn AND task_id = @task_id AND version = 1 AND via = 'person';
 
 -- name: InsertChange :exec
-INSERT INTO task_changes (org_grn, task_id, version, by_grn, via, parts)
-SELECT t.org_grn, t.id, t.version, @by_grn, @via, @parts::text[] FROM tasks t WHERE t.org_grn = @org_grn AND t.id = @id;
+INSERT INTO task_changes (org_grn, task_id, version, by_grn, via, errand_id, parts)
+SELECT t.org_grn, t.id, t.version, @by_grn, @via, sqlc.narg('errand_id'), @parts::text[]
+FROM tasks t WHERE t.org_grn = @org_grn AND t.id = @id;
 
 -- name: Party :one
 -- Who the principal is in the organization, active alone.
@@ -89,8 +90,8 @@ INSERT INTO task_people (org_grn, task_id, who_grn, asked) VALUES (@org_grn, @ta
 ON CONFLICT (org_grn, task_id, who_grn) DO UPDATE SET asked = true;
 
 -- name: InsertMove :exec
-INSERT INTO task_moves (org_grn, task_id, id, by_grn, said, key_version)
-VALUES (@org_grn, @task_id, @id, @by_grn, @said, @key_version);
+INSERT INTO task_moves (org_grn, task_id, id, by_grn, errand_id, said, key_version)
+VALUES (@org_grn, @task_id, @id, @by_grn, sqlc.narg('errand_id'), @said, @key_version);
 
 -- name: HasMove :one
 SELECT EXISTS (SELECT 1 FROM task_moves WHERE org_grn = @org_grn AND task_id = @task_id AND id = @id);
@@ -181,8 +182,8 @@ ORDER BY seq
 LIMIT @most;
 
 -- name: InsertComment :exec
-INSERT INTO task_comments (org_grn, task_id, id, by_grn, said, key_version)
-VALUES (@org_grn, @task_id, @id, @by_grn, @said, @key_version);
+INSERT INTO task_comments (org_grn, task_id, id, by_grn, errand_id, said, key_version)
+VALUES (@org_grn, @task_id, @id, @by_grn, sqlc.narg('errand_id'), @said, @key_version);
 
 -- name: UpdateComment :exec
 UPDATE task_comments SET said = @said, key_version = @key_version, edited_at = now()
@@ -308,6 +309,12 @@ WHERE i.owner_grn = @who AND i.org_grn = @org_grn AND i.of_type = 'move' AND i.d
     AND (i.later IS NULL OR i.later <= now()) AND t.done_at IS NULL
 ORDER BY i.task_id;
 
+-- name: ListInboxPutOff :many
+-- The tasks with a row put off whose time has not come.
+SELECT DISTINCT task_id FROM inbox_rows
+WHERE owner_grn = @who AND org_grn = @org_grn AND task_id IS NOT NULL AND done_at IS NULL
+    AND later > now();
+
 -- name: CountInboxUnread :one
 SELECT count(*) FROM inbox_rows
 WHERE owner_grn = @who AND org_grn = @org_grn AND read_at IS NULL AND done_at IS NULL
@@ -386,6 +393,149 @@ WHERE org_grn = @org_grn AND task_id = ANY(@tasks::uuid[]) AND id = ANY(@ids::uu
 -- The organizations of one's own rows among ids.
 SELECT DISTINCT org_grn FROM inbox_rows WHERE owner_grn = @who AND id = ANY(@ids::uuid[]);
 
+-- name: LiveTaskErrands :many
+SELECT * FROM task_errands
+WHERE org_grn = @org_grn AND task_id = ANY(@ids::uuid[]) AND state <> 'over';
+
+-- name: HoldErrandOwner :one
+-- The person, held against another press of theirs.
+SELECT grn FROM users WHERE grn = @owner_grn FOR NO KEY UPDATE;
+
+-- name: HoldErrandMember :one
+SELECT user_grn FROM org_members
+WHERE org_grn = @org_grn AND user_grn = @owner_grn AND suspended_at IS NULL
+FOR SHARE;
+
+-- name: HoldErrandBot :one
+-- A personal bot of the person, held against its deletion and its
+-- switch. Its name is the one people read (garam ADR-0401).
+SELECT coalesce(display_name, name)::text AS name, look, switched_off_at FROM personal_bots
+WHERE grn = @bot_grn AND owner_grn = @owner_grn
+FOR SHARE;
+
+-- name: OrgHasErrands :one
+SELECT errands FROM orgs WHERE grn = @org_grn;
+
+-- name: TaskErrandPressed :one
+-- Whether the person's press was made before.
+SELECT EXISTS (SELECT 1 FROM task_errands WHERE owner_grn = @owner_grn AND id = @id);
+
+-- name: CountLiveTaskErrands :one
+SELECT count(*) FROM task_errands WHERE owner_grn = @owner_grn AND state <> 'over';
+
+-- name: InsertTaskErrand :exec
+INSERT INTO task_errands (owner_grn, id, org_grn, task_id, bot_grn, bot_name, bot_look)
+VALUES (@owner_grn, @id, @org_grn, @task_id, @bot_grn, @bot_name, sqlc.narg('bot_look'));
+
+-- name: EndTaskErrand :exec
+UPDATE task_errands SET state = 'over', since = now(), over_why = @why::text
+WHERE org_grn = @org_grn AND task_id = @task_id AND state <> 'over';
+
+-- name: OwnTaskErrand :one
+-- One of the owner's errands, one that is over too, of an organization
+-- whose tasks are moved.
+SELECT e.* FROM task_errands e JOIN task_moving m ON m.org_grn = e.org_grn AND m.moved_at IS NOT NULL
+WHERE e.owner_grn = @owner_grn AND e.id = @id;
+
+-- name: HoldTaskErrand :one
+SELECT * FROM task_errands WHERE owner_grn = @owner_grn AND id = @id FOR UPDATE;
+
+-- name: HoldErrandSession :one
+-- The session a run is taken in, held against its end.
+SELECT id FROM sessions WHERE id = @id AND user_grn = @owner_grn FOR KEY SHARE;
+
+-- name: ErrandBotPC :one
+SELECT pc FROM personal_bots WHERE grn = @bot_grn AND owner_grn = @owner_grn;
+
+-- name: LastTaskConversation :one
+-- The conversation the task and the bot were last in; 0 where none was
+-- begun.
+SELECT coalesce(max(conversation), 0)::int FROM task_errands
+WHERE org_grn = @org_grn AND task_id = @task_id AND bot_grn = @bot_grn;
+
+-- name: TakeTaskErrand :one
+UPDATE task_errands
+SET state = 'working', since = now(), runs = runs + 1, session_id = @session_id::uuid, run_key = @run_key::text,
+    heard_at = now(), conversation = @conversation::int, fresh = @fresh, stopped_why = NULL, start_over = false
+WHERE owner_grn = @owner_grn AND id = @id
+RETURNING *;
+
+-- name: StopTaskErrand :execrows
+UPDATE task_errands SET state = 'stopped', since = now(), stopped_why = @why::text
+WHERE owner_grn = @owner_grn AND id = @id AND state = 'working' AND runs = @run AND session_id = @session_id::uuid
+  AND heard_at > now() - make_interval(secs => @unheard_seconds::int);
+
+-- name: StopWaitingTaskErrand :exec
+-- An errand that waited too long, written as the clock has it.
+UPDATE task_errands SET state = 'stopped', since = @since, stopped_why = 'waited'
+WHERE owner_grn = @owner_grn AND id = @id AND state = 'waiting';
+
+-- name: AwaitTaskErrand :exec
+-- An errand that waits for its bot's PC, again.
+UPDATE task_errands
+SET state = 'waiting', since = now(), session_id = NULL, run_key = NULL, heard_at = NULL, stopped_why = NULL,
+    start_over = @start_over
+WHERE owner_grn = @owner_grn AND id = @id;
+
+-- name: LiveTaskErrandsOfOwner :many
+SELECT * FROM task_errands WHERE owner_grn = @owner_grn AND state <> 'over' ORDER BY made_at, id;
+
+-- name: TaskErrandBots :many
+-- Of the bots among ids, the name and look each was picked with last. A
+-- row whose owner was erased names nothing.
+SELECT DISTINCT ON (bot_grn) bot_grn, bot_name, bot_look FROM task_errands
+WHERE bot_grn = ANY(@ids::text[]) AND org_grn = @org_grn AND bot_name <> ''
+ORDER BY bot_grn, made_at DESC, id;
+
+-- name: TaskErrandsOfPC :many
+-- What waits for a bot of the PC, and what the session has in hand.
+SELECT e.* FROM task_errands e
+JOIN orgs o ON o.grn = e.org_grn AND o.errands
+JOIN task_moving m ON m.org_grn = e.org_grn AND m.moved_at IS NOT NULL
+WHERE e.owner_grn = @owner_grn
+  AND (e.state = 'waiting' AND EXISTS (
+        SELECT 1 FROM personal_bots b WHERE b.grn = e.bot_grn AND b.owner_grn = e.owner_grn AND b.pc = @pc::text)
+    OR e.state = 'working' AND e.session_id = @session_id::uuid)
+ORDER BY e.since, e.id;
+
+-- name: TaskErrandWaits :one
+-- Whether an errand waits for a bot the PC of the runner says it has.
+SELECT EXISTS (
+    SELECT 1 FROM task_errands e
+    JOIN orgs o ON o.grn = e.org_grn AND o.errands
+    JOIN task_moving m ON m.org_grn = e.org_grn AND m.moved_at IS NOT NULL
+    JOIN presence_states p ON p.participant_grn = e.bot_grn AND p.runner = @runner
+    WHERE e.owner_grn = @owner_grn AND e.state = 'waiting'
+      AND e.since > now() - make_interval(secs => @wait_seconds::int));
+
+-- name: TaskErrandOwnerIn :one
+SELECT EXISTS (SELECT 1 FROM org_members WHERE org_grn = @org_grn AND user_grn = @owner_grn);
+
+-- name: TaskDoneAt :one
+SELECT done_at FROM tasks WHERE org_grn = @org_grn AND id = @id;
+
+-- name: EndOwnTaskErrand :exec
+UPDATE task_errands SET state = 'over', since = now(), over_why = @why::text
+WHERE owner_grn = @owner_grn AND id = @id AND state <> 'over';
+
+-- name: HearTaskErrand :one
+-- A request in a run counts as a word of its key. It finds nothing
+-- where the run is not the one at work.
+UPDATE task_errands e SET heard_at = now()
+FROM orgs o, task_moving m
+WHERE e.owner_grn = @owner_grn AND e.id = @id AND e.bot_grn = @bot_grn AND e.state = 'working' AND e.runs = @run
+  AND e.session_id = @session_id::uuid AND e.run_key = @run_key::text
+  AND e.heard_at > now() - make_interval(secs => @unheard_seconds::int)
+  AND o.grn = e.org_grn AND o.errands AND m.org_grn = e.org_grn AND m.moved_at IS NOT NULL
+RETURNING e.*;
+
+-- name: LapseTaskErrand :execrows
+-- A run whose key was not heard in time, written as the clock has it.
+UPDATE task_errands
+SET state = 'stopped', since = heard_at + make_interval(secs => @unheard_seconds::int), stopped_why = 'unheard'
+WHERE owner_grn = @owner_grn AND id = @id AND state = 'working'
+  AND heard_at <= now() - make_interval(secs => @unheard_seconds::int);
+
 -- name: HoldsMessageOrigin :one
 -- Whether the message or the mail a task is made from is there for who
 -- to read: a message of a chat they are in, a mail they sent, were sent
@@ -404,3 +554,13 @@ SELECT (
         WHERE k.id = sqlc.narg('id')::uuid AND k.org_grn = @org_grn AND (k.sender_grn = @who
            OR EXISTS (SELECT 1 FROM org_mail_recipients r WHERE r.mail_id = k.id AND r.user_grn = @who)))
 )::boolean AS held;
+
+-- name: HeadsOfBots :many
+-- The open tasks a bot of bots is a party of, or those done since a time.
+-- Whether it is the assignee is in the head.
+SELECT t.id, t.moved_at, t.done_at, t.head, t.key_version FROM tasks t
+WHERE t.org_grn = @org_grn
+    AND CASE WHEN sqlc.narg('done_since')::timestamptz IS NULL THEN t.done_at IS NULL
+        ELSE t.done_at >= sqlc.narg('done_since')::timestamptz END
+    AND t.id IN (SELECT p.task_id FROM task_people p
+        WHERE p.org_grn = @org_grn AND p.who_grn = ANY(@bots::text[]) AND p.party);

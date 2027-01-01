@@ -222,7 +222,7 @@ func (s *Server) mayStill(r *http.Request, c *caller, one keptsecret.Secret, kep
 
 // mayStillInvite asks what creating an invitation to role asks.
 func (s *Server) mayStillInvite(r *http.Request, c *caller, role org.Role) error {
-	if err := s.authorize(r, c.org, c.user, org.ActionOrgInvite); err != nil {
+	if err := s.authorize(r, c.org, c.user, org.ActionOrgInvitationManage); err != nil {
 		return err
 	}
 	return s.authorizeInvitationTo(r, c.org, c.user, role)
