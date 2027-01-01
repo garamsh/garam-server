@@ -138,10 +138,10 @@ DELETE FROM kept_secrets WHERE for_grn = $1;
 DELETE FROM inbox_rows WHERE owner_grn = sqlc.arg(user_grn)::text
     OR owner_grn IN (SELECT b.grn FROM registered_bots b WHERE b.owner_grn = sqlc.arg(user_grn)::text);
 
--- The events not yet swept that tell them or a bot of theirs.
--- name: EraseCoworkEvents :exec
-DELETE FROM cowork_events WHERE reader_grn = sqlc.arg(user_grn)::text
-    OR reader_grn IN (SELECT b.grn FROM registered_bots b WHERE b.owner_grn = sqlc.arg(user_grn)::text);
+-- Who reads as them: the person and each bot of theirs.
+-- name: ReadersOf :many
+SELECT sqlc.arg(user_grn)::text
+UNION ALL SELECT b.grn FROM registered_bots b WHERE b.owner_grn = sqlc.arg(user_grn)::text;
 
 -- name: EraseChatMarksOf :exec
 DELETE FROM org_chat_reads WHERE reader_grn = $1;
@@ -275,9 +275,3 @@ WITH devices AS (DELETE FROM device_authorizations),
     signouts AS (DELETE FROM chat_sign_outs),
     bots AS (DELETE FROM registered_bot_credentials)
 DELETE FROM sessions;
-
--- The rows others hold of the person's copies of pages, which go with
--- the account: the base takes them back by the link.
--- name: TakeBackOwnCopies :exec
-INSERT INTO cowork_events (kind, reader_grn, link, locator)
-SELECT 'gone', '', 'grn:root/iam/document/' || c.id::text, '*' FROM cowork_copies c WHERE c.owner_grn = $1;

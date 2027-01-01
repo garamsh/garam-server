@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"log/slog"
+	"slices"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -10,7 +11,9 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/grn"
+	rules "github.com/garamsh/garam/lib/task"
 )
 
 var _ orgservice.Service = (*Store)(nil)
@@ -81,6 +84,18 @@ func (s *Store) CopyPreviews(ctx context.Context, reader string, ids []string) (
 		}, err)
 	}
 	return out, nil
+}
+
+// Holds implements orgservice.Service.
+func (s *Store) Holds(ctx context.Context, org grn.GRN, o rules.Origin) (bool, error) {
+	if o.Kind != rules.OriginPage {
+		return s.HoldsOrigin(ctx, org, "", cowork.Origin{Kind: cowork.OriginKind(o.Kind), Page: o.Page, ID: o.ID})
+	}
+	page, err := s.Blocks(ctx, org, o.Page, "")
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(page.Blocks, func(b document.Block) bool { return b.ID == o.ID }), nil
 }
 
 // askedNodes is the IDs among ids, each answered under the spelling it

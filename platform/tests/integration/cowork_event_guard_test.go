@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	accountpg "github.com/garamsh/garam-server/platform/internal/account/postgres"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/orgservice"
@@ -190,7 +189,7 @@ func TestCoworkEvents_ACopyGoneTakesEveryRowOfIt(t *testing.T) {
 			require.NoError(w.t, w.store.DeleteCopy(ctx, w.bob, "n-1", nil))
 		},
 		"its owner's account erased": func(w eventWorld) {
-			erasing := erasingWorld{p: w.db, accounts: accountpg.New(w.db)}
+			erasing := erasingWorld{p: w.db, accounts: accountsOn(w.db)}
 			who := grn.New(grn.RootOwner, user.ServiceType, "bob")
 			erasing.ask(w.t, who)
 			require.NoError(w.t, erasing.accounts.Erase(ctx, who))
@@ -229,7 +228,7 @@ func TestCoworkEvents_AnErasedReaderKeepsNoRow(t *testing.T) {
 
 	w.copyOf(w.ada, "n-1", w.bob)
 	bob := grn.New(grn.RootOwner, user.ServiceType, "bob")
-	erasing := erasingWorld{p: w.db, accounts: accountpg.New(w.db)}
+	erasing := erasingWorld{p: w.db, accounts: accountsOn(w.db)}
 	erasing.ask(t, bob)
 	erased := make(chan error, 1)
 	var once sync.Once
@@ -329,9 +328,11 @@ func TestMigration_ServiceEventsGoDownAndUp(t *testing.T) {
 		VALUES ('ada', $1, 'company', 'x', 'company', gen_random_uuid(), 'export_asked')`, acme)
 	execSQL(t, p, `INSERT INTO inbox_rows (owner_grn, kind, link, of_type, service, event, event_kind, locator)
 		VALUES ('ada', 'event', 'x', 'event', 'cowork', 1, 'shared', '')`)
+	execSQL(t, p, `INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id, notice)
+		VALUES ('ada', $1, 'event', 'x', 'connection_notice', gen_random_uuid(), 'answerer_changed')`, acme)
 
 	require.NoError(t, m.Steps(-1), "down")
-	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM inbox_rows`))
+	assert.Equal(t, 2, countRows(t, p, `SELECT count(*) FROM inbox_rows`), "the company's row and the notice stay")
 	require.NoError(t, m.Steps(1), "and up again")
-	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM inbox_rows WHERE event IS NULL`))
+	assert.Equal(t, 2, countRows(t, p, `SELECT count(*) FROM inbox_rows WHERE event IS NULL`))
 }

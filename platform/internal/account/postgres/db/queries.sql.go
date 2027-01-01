@@ -312,17 +312,6 @@ func (q *Queries) EraseChatSettingsOf(ctx context.Context, ownerGrn string) erro
 	return err
 }
 
-const eraseCoworkEvents = `-- name: EraseCoworkEvents :exec
-DELETE FROM cowork_events WHERE reader_grn = $1::text
-    OR reader_grn IN (SELECT b.grn FROM registered_bots b WHERE b.owner_grn = $1::text)
-`
-
-// The events not yet swept that tell them or a bot of theirs.
-func (q *Queries) EraseCoworkEvents(ctx context.Context, userGrn string) error {
-	_, err := q.db.Exec(ctx, eraseCoworkEvents, userGrn)
-	return err
-}
-
 const eraseErrandPages = `-- name: EraseErrandPages :exec
 DELETE FROM cowork_errand_pages WHERE owner_grn = $1
 `
@@ -757,6 +746,32 @@ func (q *Queries) OwnedAlone(ctx context.Context, userGrn string) ([]OwnedAloneR
 	return items, nil
 }
 
+const readersOf = `-- name: ReadersOf :many
+SELECT $1::text
+UNION ALL SELECT b.grn FROM registered_bots b WHERE b.owner_grn = $1::text
+`
+
+// Who reads as them: the person and each bot of theirs.
+func (q *Queries) ReadersOf(ctx context.Context, userGrn string) ([]string, error) {
+	rows, err := q.db.Query(ctx, readersOf, userGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var column_1 string
+		if err := rows.Scan(&column_1); err != nil {
+			return nil, err
+		}
+		items = append(items, column_1)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const recordDeletion = `-- name: RecordDeletion :exec
 INSERT INTO audit_account_events (subject_grn, change) VALUES ($1, $2)
 `
@@ -852,18 +867,6 @@ FROM users u WHERE u.grn = $1 AND m.user_grn = u.grn AND m.suspended_at IS NULL
 
 func (q *Queries) SuspendMemberships(ctx context.Context, grn string) error {
 	_, err := q.db.Exec(ctx, suspendMemberships, grn)
-	return err
-}
-
-const takeBackOwnCopies = `-- name: TakeBackOwnCopies :exec
-INSERT INTO cowork_events (kind, reader_grn, link, locator)
-SELECT 'gone', '', 'grn:root/iam/document/' || c.id::text, '*' FROM cowork_copies c WHERE c.owner_grn = $1
-`
-
-// The rows others hold of the person's copies of pages, which go with
-// the account: the base takes them back by the link.
-func (q *Queries) TakeBackOwnCopies(ctx context.Context, ownerGrn string) error {
-	_, err := q.db.Exec(ctx, takeBackOwnCopies, ownerGrn)
 	return err
 }
 

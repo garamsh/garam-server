@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/garamsh/garam/lib/grn"
+	rules "github.com/garamsh/garam/lib/task"
 )
 
 // Preview is what a link to a service's page shows (garam ADR-0475
@@ -32,4 +33,8 @@ type Service interface {
 	// CopyPreviews answers those of the copies of personal pages that
 	// reader owns or was shared, by the ID each was asked by.
 	CopyPreviews(ctx context.Context, reader string, ids []string) (map[string]Preview, error)
+	// Holds reports whether the block, the comment or the message that
+	// origin names is on its page of org. It answers nothing of whether
+	// the page is there.
+	Holds(ctx context.Context, org grn.GRN, origin rules.Origin) (bool, error)
 }

@@ -100,6 +100,11 @@ organization/connections.json [].bots
 organization/connections.json [].connectedAt
 organization/connections.json [].connectedBy
 organization/connections.json [].createdAt
+organization/connections.json [].given
+organization/connections.json [].given[].bot
+organization/connections.json [].given[].setAt
+organization/connections.json [].given[].setBy
+organization/connections.json [].given[].value
 organization/connections.json [].name
 organization/connections.json [].provider
 organization/connections.json [].scopes
@@ -167,6 +172,25 @@ organization/registered-bots.json [].seat
 organization/registered-bots.json [].soul
 organization/registered-bots.json [].soulVersion
 organization/registered-bots.json [].state
+organization/rules.json
+organization/rules.json [].createdAt
+organization/rules.json [].defaultVersion
+organization/rules.json [].grn
+organization/rules.json [].kind
+organization/rules.json [].managedBy
+organization/rules.json [].name
+organization/rules.json [].status
+organization/rules.json [].updatedAt
+organization/rules.json [].versions
+organization/rules.json [].versions[].createdAt
+organization/rules.json [].versions[].createdBy
+organization/rules.json [].versions[].roleLink
+organization/rules.json [].versions[].roleLink.principal
+organization/rules.json [].versions[].roleLink.resource
+organization/rules.json [].versions[].roleLink.role
+organization/rules.json [].versions[].roleLink.scope
+organization/rules.json [].versions[].text
+organization/rules.json [].versions[].version
 organization/seat-roles.json
 organization/seat-roles.json [].bot
 organization/seat-roles.json [].by
@@ -253,6 +277,20 @@ organization/teams.json [].parent
 organization/teams.json [].policies
 organization/teams.json [].roles
 organization/teams.json [].updatedAt
+records/bot-connection-calls.jsonl
+records/bot-connection-calls.jsonl .allowedBy
+records/bot-connection-calls.jsonl .allowedBy.grn
+records/bot-connection-calls.jsonl .askedBy
+records/bot-connection-calls.jsonl .askedBy[].grn
+records/bot-connection-calls.jsonl .at
+records/bot-connection-calls.jsonl .bot
+records/bot-connection-calls.jsonl .changedAt
+records/bot-connection-calls.jsonl .connection
+records/bot-connection-calls.jsonl .id
+records/bot-connection-calls.jsonl .outcome
+records/bot-connection-calls.jsonl .reads
+records/bot-connection-calls.jsonl .reason
+records/bot-connection-calls.jsonl .tool
 records/changes.jsonl
 records/changes.jsonl .after
 records/changes.jsonl .after.botHosts
@@ -313,6 +351,36 @@ records/credentials.jsonl .reason
 records/credentials.jsonl .replay
 records/credentials.jsonl .serial
 records/credentials.jsonl .subject
+records/rules-and-refusals.jsonl
+records/rules-and-refusals.jsonl .after
+records/rules-and-refusals.jsonl .after.name
+records/rules-and-refusals.jsonl .after.version
+records/rules-and-refusals.jsonl .askedBy
+records/rules-and-refusals.jsonl .askedBy[].grn
+records/rules-and-refusals.jsonl .askedBy[].name
+records/rules-and-refusals.jsonl .at
+records/rules-and-refusals.jsonl .before
+records/rules-and-refusals.jsonl .before.name
+records/rules-and-refusals.jsonl .before.version
+records/rules-and-refusals.jsonl .count
+records/rules-and-refusals.jsonl .event
+records/rules-and-refusals.jsonl .id
+records/rules-and-refusals.jsonl .item
+records/rules-and-refusals.jsonl .item.grn
+records/rules-and-refusals.jsonl .item.name
+records/rules-and-refusals.jsonl .kind
+records/rules-and-refusals.jsonl .lastAt
+records/rules-and-refusals.jsonl .owner
+records/rules-and-refusals.jsonl .owner.grn
+records/rules-and-refusals.jsonl .owner.name
+records/rules-and-refusals.jsonl .partOfChange
+records/rules-and-refusals.jsonl .result
+records/rules-and-refusals.jsonl .rules
+records/rules-and-refusals.jsonl .undoable
+records/rules-and-refusals.jsonl .who
+records/rules-and-refusals.jsonl .who.grn
+records/rules-and-refusals.jsonl .who.kind
+records/rules-and-refusals.jsonl .who.name
 records/seat-moves.jsonl
 records/seat-moves.jsonl .about
 records/seat-moves.jsonl .at

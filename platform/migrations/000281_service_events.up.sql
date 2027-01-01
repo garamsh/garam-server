@@ -12,7 +12,7 @@
 --       notice; the move locks it FOR UPDATE in the transaction that
 --       copies the notices and sets moved_at. Its one row is made here,
 --       so that there is a row to lock.
---   inbox_rows of the kind event: of no task, and of no organization
+--   inbox_rows of the type event: of no task, and of no organization
 --       where the event is of none.
 --
 -- What this does to stored rows: nothing. A server of the release before
@@ -81,22 +81,23 @@ ALTER TABLE inbox_rows
     ADD COLUMN locator text,
     ADD COLUMN gone_at timestamptz,
     ADD CONSTRAINT inbox_rows_event UNIQUE (service, event),
-    DROP CONSTRAINT inbox_rows_kind_check,
-    ADD CONSTRAINT inbox_rows_kind_check CHECK (kind IN ('task', 'company', 'event')),
-    DROP CONSTRAINT inbox_rows_of_type_check,
-    ADD CONSTRAINT inbox_rows_of_type_check CHECK (of_type IN ('move', 'comment', 'company', 'event')),
-    DROP CONSTRAINT inbox_rows_of_kind,
-    ADD CONSTRAINT inbox_rows_of_kind CHECK (
-        (kind = 'task') = (task_id IS NOT NULL)
-        AND (kind = 'company') = (company IS NOT NULL)
-        AND (kind = 'company') = (of_type = 'company')
-        AND (kind = 'event') = (of_type = 'event')
-        AND (kind = 'event') = (event IS NOT NULL)
-        AND (kind = 'event') = (service IS NOT NULL)
-        AND (kind = 'event') = (event_kind IS NOT NULL)
-        AND (kind = 'event') = (locator IS NOT NULL)
-        AND (kind <> 'event') = (of_id IS NOT NULL)
-        AND (kind = 'event' OR org_grn IS NOT NULL)
-        AND (gone_at IS NULL OR kind = 'event'));
+    DROP CONSTRAINT inbox_rows_of_check,
+    -- A notice of a connection is of the kind event too, so an event of a
+    -- service is told by of_type.
+    ADD CONSTRAINT inbox_rows_of_check CHECK (
+        (kind = 'task' AND of_type IN ('move', 'comment') AND task_id IS NOT NULL AND company IS NULL
+         OR kind = 'company' AND of_type = 'company' AND task_id IS NULL AND company IS NOT NULL
+         OR kind = 'request' AND of_type = 'call' AND task_id IS NULL AND company IS NULL
+         OR kind = 'event' AND of_type = 'connection_notice' AND task_id IS NULL AND company IS NULL
+             AND notice IS NOT NULL
+         OR kind = 'event' AND of_type = 'event' AND task_id IS NULL AND company IS NULL
+             AND notice IS NULL AND subject IS NULL)
+        AND (of_type = 'event') = (service IS NOT NULL)
+        AND (of_type = 'event') = (event IS NOT NULL)
+        AND (of_type = 'event') = (event_kind IS NOT NULL)
+        AND (of_type = 'event') = (locator IS NOT NULL)
+        AND (of_type = 'event') = (of_id IS NULL)
+        AND (of_type = 'event' OR org_grn IS NOT NULL)
+        AND (gone_at IS NULL OR of_type = 'event'));
 CREATE INDEX inbox_rows_of_link ON inbox_rows (link, owner_grn) WHERE of_type = 'event';
 CREATE INDEX inbox_rows_gone ON inbox_rows (gone_at) WHERE gone_at IS NOT NULL;

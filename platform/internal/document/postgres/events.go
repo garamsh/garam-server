@@ -209,3 +209,15 @@ func (s *Store) StillMentions(ctx context.Context, org grn.GRN, id, who string) 
 	}
 	return slices.Contains(document.Mentions(page.Body), who), nil
 }
+
+// EraseEventsOf takes the erasing of an account into Cowork's events, in
+// the transaction that erases it: none is left to tell readers, who are
+// the person and their bots, and the rows others hold of the person's
+// copies are taken back.
+func EraseEventsOf(ctx context.Context, tx pgx.Tx, who grn.GRN, readers []string) error {
+	q := db.New(tx)
+	if err := q.EraseEventsTo(ctx, readers); err != nil {
+		return err
+	}
+	return q.TakeBackCopiesOf(ctx, who.String())
+}
