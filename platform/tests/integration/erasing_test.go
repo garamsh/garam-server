@@ -3,7 +3,6 @@ package integration_test
 import (
 	"context"
 	"errors"
-	"strings"
 	"testing"
 	"time"
 
@@ -36,11 +35,11 @@ func TestErasing_CoworksDeclarationAloneLeavesNoColumnNamingThePerson(t *testing
 	var erased []held
 	bobs := map[held]int{}
 	for table, columns := range listedColumns(columnsErased) {
-		if !strings.HasPrefix(table, "cowork_") {
+		if _, cowork := tableOwners[serviceDir][table]; !cowork {
 			continue
 		}
 		for _, column := range columns {
-			if !namesAPerson(column) || table == "cowork_space_keys" && column == "owner_grn" {
+			if !namesAPerson(column) {
 				continue
 			}
 			h := held{table, column}
@@ -69,7 +68,7 @@ func TestErasing_CoworksDeclarationAloneLeavesNoRowOfTheOrganization(t *testing.
 	for table, columns := range columnsOf(t) {
 		for _, c := range columns {
 			// The list of objects to delete is what the declaration leaves.
-			if c.name == "org_grn" && strings.HasPrefix(table, "cowork_") && table != "cowork_object_deletions" {
+			if _, cowork := tableOwners[serviceDir][table]; c.name == "org_grn" && cowork && table != "cowork_object_deletions" {
 				tables = append(tables, table)
 			}
 		}
@@ -158,9 +157,16 @@ func TestInbox_ARowGoesAYearAfterItCameUnlessItsTaskStillAsks(t *testing.T) {
 	w := newMovedWorld(t)
 	row := func(owner, task, age string) {
 		t.Helper()
-		execSQL(t, w.db, `INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, task_id, of_type, of_id, at)
-			VALUES ($1, $2, 'task', 'x', $3, 'move', gen_random_uuid(), now() - $4::interval)`,
-			owner, w.acme.String(), task, age)
+		// The row stands alone: no task is needed to ask what is open.
+		require.NoError(t, pgx.BeginFunc(ctx, w.db, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, `SET LOCAL session_replication_role = replica`); err != nil {
+				return err
+			}
+			_, err := tx.Exec(ctx, `INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, task_id, of_type, of_id, at)
+				VALUES ($1, $2, 'task', 'x', $3, 'move', gen_random_uuid(), now() - $4::interval)`,
+				owner, w.acme.String(), task, age)
+			return err
+		}))
 	}
 	const asking, answered, taken = "00000000-0000-0000-0000-000000000001",
 		"00000000-0000-0000-0000-000000000002", "00000000-0000-0000-0000-000000000003"

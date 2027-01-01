@@ -173,6 +173,7 @@ func newFencedOrg(t *testing.T) *fencedOrg {
 		WithConnections(w.connections.service).
 		WithSeats(w.seats).
 		WithCowork(w.skills).
+		WithErasing(erasuresOn(w.pool)).
 		WithSkills(w.skills).
 		WithServices(orgservicepg.New(w.pool)).
 		WithTasks(taskpg.New(keySpace(t, w.pool).Scoped(seal.Tasks))).

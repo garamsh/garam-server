@@ -55,7 +55,8 @@ func signedInCLI(t *testing.T) string {
 		sessions, nil, authnpg.NewPasswordCredentialStore(p), nil, nil, newCurrentDecisions(p),
 		cli.NewAuthorityService(p, newCurrentDecisions(p)),
 		api.Config{SessionTTL: time.Hour, TokenURL: "https://machine.garam.test/oauth/token"}).
-		WithPolicyRelay(&listedPolicies{})
+		WithPolicyRelay(&listedPolicies{}).
+		WithErasing(erasuresOn(p))
 	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError})
 	browser := httptest.NewServer(http.StripPrefix("/api", handler))
 	t.Cleanup(browser.Close)
