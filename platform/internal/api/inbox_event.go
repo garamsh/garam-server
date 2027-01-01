@@ -60,7 +60,7 @@ func (s *Server) readEvents(r *http.Request, c *caller, groups []task.InboxGroup
 	w := eventWords{state: map[string]apigen.LinkPreviewState{}}
 	var ids, comments, shared []string
 	for _, g := range groups {
-		if g.Link == "" {
+		if !slices.ContainsFunc(g.Rows, func(r task.InboxRow) bool { return r.Event != nil }) {
 			continue
 		}
 		id := eventLinkID(g)

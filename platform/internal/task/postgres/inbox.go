@@ -46,15 +46,19 @@ func (s *Store) Inbox(ctx context.Context, org grn.GRN, l task.InboxListing) (ta
 		if err := read.fill(ctx, out.Groups, rows); err != nil {
 			return err
 		}
-		events, err := eventGroups(ctx, o.q, o.org.String(), l, afterAt)
+		runs, err := o.runs(ctx, l.Who)
 		if err != nil {
 			return err
 		}
-		out.Groups = mergeGroups(out.Groups, events, l)
+		linked, err := linkGroups(ctx, o.q, o.org.String(), runs, l, afterAt)
+		if err != nil {
+			return err
+		}
+		out.Groups = mergeGroups(out.Groups, linked, l)
 		if out.Waiting, err = read.waiting(ctx); err != nil {
 			return err
 		}
-		unread, err := o.q.CountInboxUnread(ctx, db.CountInboxUnreadParams{Who: l.Who, OrgGrn: o.org.String()})
+		unread, err := o.q.CountInboxUnread(ctx, db.CountInboxUnreadParams{Who: l.Who, OrgGrn: o.org.String(), Company: runs})
 		if err != nil {
 			return pgxerr.Classify(err, "count the Inbox", nil, nil)
 		}
@@ -68,13 +72,19 @@ func (s *Store) Inbox(ctx context.Context, org grn.GRN, l task.InboxListing) (ta
 	return out, nil
 }
 
+// runs reports whether who is shown the rows of the organization's data.
+func (o ofOrg) runs(ctx context.Context, who string) (bool, error) {
+	runs, err := o.q.RunsOrg(ctx, db.RunsOrgParams{OrgGrn: o.org.String(), Who: who})
+	return runs, pgxerr.Classify(err, "read who runs an organization", nil, nil)
+}
+
 // outsideInbox reads the rows of no organization, which only events
 // have.
 func (s *Store) outsideInbox(ctx context.Context, l task.InboxListing, afterAt pgtype.Timestamptz, _ pgtype.UUID) (task.InboxPage, error) {
 	var out task.InboxPage
 	err := s.keys.WithPages(ctx, "read the Inbox", func(tx pgx.Tx, _ seal.PageKeys) error {
 		q := db.New(tx)
-		events, err := eventGroups(ctx, q, "", l, afterAt)
+		events, err := linkGroups(ctx, q, "", false, l, afterAt)
 		if err != nil {
 			return err
 		}
@@ -89,17 +99,18 @@ func (s *Store) outsideInbox(ctx context.Context, l task.InboxListing, afterAt p
 	return out, nil
 }
 
-// eventGroups reads a page of the links l.Who has rows of events of, and
-// the latest rows of each, or with l.Link the rows of that one, of the
-// organization org, empty for none.
-func eventGroups(ctx context.Context, q *db.Queries, org string, l task.InboxListing, afterAt pgtype.Timestamptz) ([]task.InboxGroup, error) {
+// linkGroups reads a page of the links that are no task's l.Who has rows
+// of, and the latest rows of each, or with l.Link the rows of that one,
+// of the organization org, empty for none. Those of the organization's
+// data are among them where company is set.
+func linkGroups(ctx context.Context, q *db.Queries, org string, company bool, l task.InboxListing, afterAt pgtype.Timestamptz) ([]task.InboxGroup, error) {
 	afterKey := ""
 	if l.After != nil {
 		afterKey = l.After.ID
 	}
 	if l.Link != "" {
 		arg := db.ListInboxOfLinkParams{
-			Who: l.Who, OrgGrn: org, Link: l.Link, Done: l.Done, Unread: l.Unread, Most: int32(l.Max),
+			Who: l.Who, OrgGrn: org, Company: company, Link: l.Link, Done: l.Done, Unread: l.Unread, Most: int32(l.Max),
 		}
 		if l.After != nil {
 			id, err := uuid.Parse(l.After.ID)
@@ -117,12 +128,12 @@ func eventGroups(ctx context.Context, q *db.Queries, org string, l task.InboxLis
 		}
 		g := task.InboxGroup{Link: l.Link, At: found[0].At.Time}
 		for _, r := range found {
-			g.Rows = append(g.Rows, eventRow(db.ListInboxEventLatestRow(r)))
+			g.Rows = append(g.Rows, linkRow(db.ListInboxLinkLatestRow(r)))
 		}
 		return []task.InboxGroup{g}, nil
 	}
-	found, err := q.ListInboxEventLinks(ctx, db.ListInboxEventLinksParams{
-		Who: l.Who, OrgGrn: org, Done: l.Done, Unread: l.Unread,
+	found, err := q.ListInboxLinks(ctx, db.ListInboxLinksParams{
+		Who: l.Who, OrgGrn: org, Company: company, Done: l.Done, Unread: l.Unread,
 		AfterAt: afterAt, AfterID: pgtype.Text{String: afterKey, Valid: afterAt.Valid}, Most: int32(l.Max),
 	})
 	if err != nil || len(found) == 0 {
@@ -135,36 +146,40 @@ func eventGroups(ctx context.Context, q *db.Queries, org string, l task.InboxLis
 		groups[i] = task.InboxGroup{Link: f.Link, At: f.LastAt.Time}
 		at[f.Link], links[i] = i, f.Link
 	}
-	rows, err := q.ListInboxEventLatest(ctx, db.ListInboxEventLatestParams{
-		Who: l.Who, OrgGrn: org, Links: links, Done: l.Done, Unread: l.Unread, Most: int64(l.PerTask),
+	rows, err := q.ListInboxLinkLatest(ctx, db.ListInboxLinkLatestParams{
+		Who: l.Who, OrgGrn: org, Company: company, Links: links, Done: l.Done, Unread: l.Unread, Most: int64(l.PerTask),
 	})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list the Inbox", nil, nil)
 	}
 	for _, r := range rows {
 		g := &groups[at[r.Link]]
-		g.Rows = append(g.Rows, eventRow(r))
+		g.Rows = append(g.Rows, linkRow(r))
 	}
 	return groups, nil
 }
 
-func eventRow(r db.ListInboxEventLatestRow) task.InboxRow {
+func linkRow(r db.ListInboxLinkLatestRow) task.InboxRow {
 	out := task.InboxRow{
-		ID: uuid.UUID(r.ID.Bytes).String(), At: r.At.Time, OfType: task.OfEvent,
-		Read: r.ReadAt.Valid, Done: r.DoneAt.Valid,
-		Event: &task.InboxEvent{Number: r.Event.Int64, Kind: r.EventKind.String, Locator: r.Locator.String},
+		ID: uuid.UUID(r.ID.Bytes).String(), At: r.At.Time, OfType: r.OfType, Read: r.ReadAt.Valid, Done: r.DoneAt.Valid,
 	}
-	out.OfID = strconv.FormatInt(r.Event.Int64, 10)
+	if r.OfType == task.OfCompany {
+		out.OfID = uuid.UUID(r.OfID.Bytes).String()
+		out.Company = &task.InboxCompany{What: r.Company.String, By: r.CompanyBy}
+	} else {
+		out.OfID = strconv.FormatInt(r.Event.Int64, 10)
+		out.Event = &task.InboxEvent{Number: r.Event.Int64, Kind: r.EventKind.String, Locator: r.Locator.String}
+	}
 	if r.Later.Valid {
 		out.Later = &r.Later.Time
 	}
 	return out
 }
 
-// mergeGroups puts the groups of tasks and of events in one order, the
-// newest first, and keeps as many as the page asks for.
-func mergeGroups(tasks, events []task.InboxGroup, l task.InboxListing) []task.InboxGroup {
-	out := append(tasks, events...)
+// mergeGroups puts the groups of tasks and of other links in one order,
+// the newest first, and keeps as many as the page asks for.
+func mergeGroups(tasks, linked []task.InboxGroup, l task.InboxListing) []task.InboxGroup {
+	out := append(tasks, linked...)
 	slices.SortStableFunc(out, func(a, b task.InboxGroup) int {
 		return cmp.Or(b.At.Compare(a.At), cmp.Compare(a.Key(), b.Key()))
 	})
@@ -381,6 +396,8 @@ func (o ofOrg) members(ctx context.Context, groups []task.InboxGroup) ([]string,
 				}
 			case r.Comment != nil:
 				whom = append(whom, r.Comment.By)
+			case r.Company != nil && r.Company.By != "":
+				whom = append(whom, r.Company.By)
 			}
 		}
 	}
@@ -475,6 +492,14 @@ func (s *Store) Mark(ctx context.Context, org grn.GRN, who string, ids []string,
 			case err != nil:
 				return err
 			}
+			runs, err := o.runs(ctx, who)
+			if err != nil {
+				return err
+			}
+			// Nor is a row of its data, to who does not run it.
+			byOrg[name] = slices.DeleteFunc(byOrg[name], func(r db.ListInboxLatestRow) bool {
+				return r.OfType == task.OfCompany && !runs
+			})
 			if m.Done != nil && *m.Done && !slices.Contains(m.Unread, of) {
 				open, err := o.asksStill(ctx, who, byOrg[name])
 				if err != nil {
