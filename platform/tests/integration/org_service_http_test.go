@@ -56,7 +56,7 @@ func newServiceHTTP(t *testing.T) *coworkHTTP {
 func (h *coworkHTTP) serviceBot() grn.GRN {
 	h.t.Helper()
 	bot, _ := h.botOfAda()
-	h.api.WithBotRecords(botrecordpg.New(h.db), botpg.New(h.db)).WithBotRuns(botrunpg.New(h.db))
+	h.api.WithBotRecords(botrecordpg.New(h.db), botpg.New(h.db, keySpace(h.t, h.db))).WithBotRuns(botrunpg.New(h.db))
 	credential, err := registration.NewCredential()
 	require.NoError(h.t, err)
 	require.NoError(h.t, registrationpg.New(h.db, keySpace(h.t, h.db)).IssueCredential(context.Background(), bot, credential.Hash))

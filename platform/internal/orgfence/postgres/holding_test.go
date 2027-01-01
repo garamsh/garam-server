@@ -19,14 +19,15 @@ import (
 var rerun = map[string]bool{"Transact": true, "WithSpaceKeys": true, "WithPages": true}
 
 // calledName is the last name of what a call calls, and whether that is
-// orgfencepg's or this package's own.
+// orgfencepg's or this package's own. A query of sqlc's, which stores
+// call q, holds nothing, though a store's function may have its name.
 func calledName(call *ast.CallExpr) (name string, fence, own bool) {
 	switch f := call.Fun.(type) {
 	case *ast.Ident:
 		return f.Name, false, true
 	case *ast.SelectorExpr:
 		if x, ok := f.X.(*ast.Ident); ok {
-			return f.Sel.Name, x.Name == "orgfencepg", x.Name != "orgfencepg"
+			return f.Sel.Name, x.Name == "orgfencepg", x.Name != "orgfencepg" && x.Name != "q"
 		}
 		return f.Sel.Name, false, true
 	}

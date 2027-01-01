@@ -32,6 +32,7 @@ type Keyring struct {
 	root  Root
 	now   func() time.Time
 	calls singleflight.Group
+	words bool
 
 	mu      sync.Mutex
 	opened  map[string][keySize]byte
@@ -43,6 +44,17 @@ type Keyring struct {
 func NewKeyring(root Root) *Keyring {
 	return &Keyring{root: root, now: time.Now, opened: map[string][keySize]byte{}}
 }
+
+// SealingWords has what is written of the scope Words sealed where on is
+// set. Until then it is kept in plaintext, for the servers of a release
+// that reads no sealed one; what is sealed is opened either way.
+func (k *Keyring) SealingWords(on bool) *Keyring {
+	k.words = on
+	return k
+}
+
+// SealsWords is whether what is written of the scope Words is sealed.
+func (k *Keyring) SealsWords() bool { return k.words }
 
 // New makes a version of owner's space key and answers it wrapped.
 func (k *Keyring) New(ctx context.Context, owner Owner, version int32) (string, error) {
