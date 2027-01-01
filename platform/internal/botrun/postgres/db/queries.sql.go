@@ -606,6 +606,69 @@ func (q *Queries) RunStands(ctx context.Context, arg RunStandsParams) (bool, err
 	return column_1, err
 }
 
+const runsOf = `-- name: RunsOf :many
+SELECT r.id, r.kind, r.outside, r.begun_at, r.ended_at, r.ended,
+       ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = r.id ORDER BY a.who_grn)::text[] AS askers
+FROM bot_runs r
+WHERE r.org_grn = $1 AND r.bot_grn = $2 AND ($3::timestamptz IS NULL
+    OR (r.begun_at, r.id) < ($3::timestamptz, $4::uuid))
+ORDER BY r.begun_at DESC, r.id DESC LIMIT $5
+`
+
+type RunsOfParams struct {
+	OrgGrn   string
+	BotGrn   string
+	BeforeAt pgtype.Timestamptz
+	BeforeID pgtype.UUID
+	Most     int32
+}
+
+type RunsOfRow struct {
+	ID      pgtype.UUID
+	Kind    string
+	Outside bool
+	BegunAt pgtype.Timestamptz
+	EndedAt pgtype.Timestamptz
+	Ended   pgtype.Text
+	Askers  []string
+}
+
+// The runs of a bot before a position, the latest first, with who asked
+// in each.
+func (q *Queries) RunsOf(ctx context.Context, arg RunsOfParams) ([]RunsOfRow, error) {
+	rows, err := q.db.Query(ctx, runsOf,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.BeforeAt,
+		arg.BeforeID,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RunsOfRow
+	for rows.Next() {
+		var i RunsOfRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Outside,
+			&i.BegunAt,
+			&i.EndedAt,
+			&i.Ended,
+			&i.Askers,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const runsOnTask = `-- name: RunsOnTask :many
 SELECT id, bot_grn FROM bot_runs r
 WHERE r.org_grn = $1 AND r.task_id = $2::uuid

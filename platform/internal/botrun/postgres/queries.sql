@@ -184,3 +184,13 @@ ORDER BY r.id;
 -- cut off is told too, so that nothing goes on in its place.
 UPDATE bot_runs SET stop_at = least(coalesce(stop_at, now() - @since::interval), now() - @since::interval)
 WHERE id = @id AND (ended_at IS NULL OR ended = 'cut_off');
+
+-- name: RunsOf :many
+-- The runs of a bot before a position, the latest first, with who asked
+-- in each.
+SELECT r.id, r.kind, r.outside, r.begun_at, r.ended_at, r.ended,
+       ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = r.id ORDER BY a.who_grn)::text[] AS askers
+FROM bot_runs r
+WHERE r.org_grn = @org_grn AND r.bot_grn = @bot_grn AND (sqlc.narg('before_at')::timestamptz IS NULL
+    OR (r.begun_at, r.id) < (sqlc.narg('before_at')::timestamptz, sqlc.narg('before_id')::uuid))
+ORDER BY r.begun_at DESC, r.id DESC LIMIT @most;

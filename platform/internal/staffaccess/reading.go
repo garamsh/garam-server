@@ -30,7 +30,17 @@ const (
 	KindComments  = "comments"
 	KindFile      = "file"
 	KindTask      = "task"
+	KindBots      = "bots"
+	KindBot       = "bot"
+	KindRuns      = "runs"
+	KindRecords   = "records"
 )
+
+// StandingBot is a bot that stands in a team or a project.
+type StandingBot struct {
+	GRN  grn.GRN
+	Name string
+}
 
 // Line is one answer that a member of staff is given.
 type Line struct {
@@ -53,6 +63,11 @@ type Readings interface {
 	// clock: nothing in an organization that is being deleted, and no team
 	// or project that was made after its grant.
 	Opened(ctx context.Context, org grn.GRN) ([]Opened, error)
+	// BotsOf answers at most most of the bots that stand in thing, a team
+	// or a project of org, after the one whose GRN is after, by GRN.
+	BotsOf(ctx context.Context, org, thing grn.GRN, after string, most int) ([]StandingBot, error)
+	// BotStandsIn answers those of things that bot stands in.
+	BotStandsIn(ctx context.Context, org, bot grn.GRN, things []string) ([]string, error)
 	// Keep commits l, or answers ErrNotFound where its grant has ended.
 	Keep(ctx context.Context, l Line) error
 }

@@ -8,9 +8,14 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	accesslogpg "github.com/garamsh/garam-server/platform/internal/accesslog/postgres"
 	"github.com/garamsh/garam-server/platform/internal/api"
+	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
+	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
+	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	staffaccesspg "github.com/garamsh/garam-server/platform/internal/staffaccess/postgres"
 	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
@@ -80,6 +85,8 @@ func serveStaff(ctx context.Context, srv *api.Server, readers []grn.GRN, pool *p
 	pages := documentpg.New(reads, engine, keys).WithFiles(documentpg.Files{Store: files.Store})
 	srv.WithStaffGrants(staffaccesspg.New(documents.Scoped(seal.StaffGrants))).WithStaffReading(api.StaffReading{
 		Readers: readers, Readings: staffaccesspg.NewReadings(pool), Documents: pages, Tasks: taskpg.New(pages.Scoped(seal.Tasks)),
+		Bots: []api.BotSettings{botpg.New(reads, pages), registrationpg.New(reads, pages), botrecordpg.New(reads)},
+		Runs: botrunpg.New(reads), Records: accesslogpg.New(reads),
 	})
 	return reads.Close, nil
 }

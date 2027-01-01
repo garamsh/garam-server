@@ -22,6 +22,63 @@ func (q *Queries) BeingDeleted(ctx context.Context, orgGrn string) (bool, error)
 	return exists, err
 }
 
+const botsOf = `-- name: BotsOf :many
+SELECT m.member_grn AS grn, m.of_grn, coalesce(r.name, p.name, b.name, '')::text AS name
+FROM (SELECT g.member_grn, g.group_grn AS of_grn FROM group_members g WHERE g.group_grn = ANY($1::text[])
+      UNION ALL SELECT j.member_grn, j.project_grn FROM project_members j WHERE j.project_grn = ANY($1::text[])) m
+LEFT JOIN registered_bots r ON r.grn = m.member_grn AND r.org_grn = $2::text AND r.state = 'active'
+LEFT JOIN placed_bots p ON p.grn = m.member_grn AND p.org_grn = $2::text
+LEFT JOIN bots b ON b.grn = m.member_grn AND b.org_grn = $2::text
+WHERE m.member_grn > $3::text AND ($4::text = '' OR m.member_grn = $4)
+  AND (p.grn IS NOT NULL OR b.grn IS NOT NULL
+       OR r.grn IS NOT NULL AND (EXISTS (SELECT 1 FROM group_members o WHERE o.group_grn = m.of_grn AND o.member_grn = r.owner_grn)
+           OR EXISTS (SELECT 1 FROM project_members o WHERE o.project_grn = m.of_grn AND o.member_grn = r.owner_grn)))
+ORDER BY m.member_grn, m.of_grn LIMIT $5
+`
+
+type BotsOfParams struct {
+	Things []string
+	OrgGrn string
+	After  string
+	Only   string
+	Most   int32
+}
+
+type BotsOfRow struct {
+	Grn   string
+	OfGrn string
+	Name  string
+}
+
+// BotsOf answers the bots that stand in teams and projects, or only one,
+// by GRN. A registered one stands where its owner does too, as the
+// policy has it (policy_entity_state).
+func (q *Queries) BotsOf(ctx context.Context, arg BotsOfParams) ([]BotsOfRow, error) {
+	rows, err := q.db.Query(ctx, botsOf,
+		arg.Things,
+		arg.OrgGrn,
+		arg.After,
+		arg.Only,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BotsOfRow
+	for rows.Next() {
+		var i BotsOfRow
+		if err := rows.Scan(&i.Grn, &i.OfGrn, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const end = `-- name: End :exec
 UPDATE staff_grants SET ended_at = least(clock_timestamp(), ends_at), ended_by = $1::text
 WHERE org_grn = $2 AND id = $3 AND ended_at IS NULL

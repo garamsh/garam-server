@@ -59,6 +59,34 @@ func (r *Readings) Opened(ctx context.Context, org grn.GRN) ([]staffaccess.Opene
 	return out, nil
 }
 
+// BotsOf implements staffaccess.Readings.
+func (r *Readings) BotsOf(ctx context.Context, org, thing grn.GRN, after string, most int) ([]staffaccess.StandingBot, error) {
+	const op = "list the bots of a team"
+	rows, err := r.q.BotsOf(ctx, db.BotsOfParams{OrgGrn: org.String(), Things: []string{thing.String()}, After: after, Most: int32(most)})
+	if err != nil {
+		return nil, pgxerr.Classify(err, op, nil, nil)
+	}
+	out := make([]staffaccess.StandingBot, len(rows))
+	for i, row := range rows {
+		g, err := grn.Parse(row.Grn)
+		if err != nil {
+			return nil, errorx.Wrap(err, op, errorx.KindInternal)
+		}
+		out[i] = staffaccess.StandingBot{GRN: g, Name: row.Name}
+	}
+	return out, nil
+}
+
+// BotStandsIn implements staffaccess.Readings.
+func (r *Readings) BotStandsIn(ctx context.Context, org, bot grn.GRN, things []string) ([]string, error) {
+	rows, err := r.q.BotsOf(ctx, db.BotsOfParams{OrgGrn: org.String(), Things: things, Only: bot.String(), Most: int32(len(things))})
+	out := make([]string, len(rows))
+	for i, row := range rows {
+		out[i] = row.OfGrn
+	}
+	return out, pgxerr.Classify(err, "read which teams a bot stands in", nil, nil)
+}
+
 // Keep implements staffaccess.Readings.
 func (r *Readings) Keep(ctx context.Context, l staffaccess.Line) error {
 	grant, err := grantID(l.Grant)

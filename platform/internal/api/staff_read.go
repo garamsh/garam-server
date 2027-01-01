@@ -11,8 +11,12 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/garamsh/garam-server/platform/internal/accesslog"
 	"github.com/garamsh/garam-server/platform/internal/authn"
+	"github.com/garamsh/garam-server/platform/internal/botrecord"
+	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/naming"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/orgexport"
@@ -44,6 +48,16 @@ type StaffTasks interface {
 	WriteTask(ctx context.Context, org grn.GRN, id string, w orgexport.Writer) error
 }
 
+// BotSettings writes what a company's file has of one bot.
+type BotSettings interface {
+	WriteBot(ctx context.Context, org, bot grn.GRN, w orgexport.Writer) error
+}
+
+// BotRuns answers the runs of a bot, the latest first.
+type BotRuns interface {
+	RunsOf(ctx context.Context, org, bot grn.GRN, after listfilter.Cursor, most int) ([]botrun.Ran, error)
+}
+
 // StaffReading is what garam's staff read by. What reads content does it
 // over connections that only read.
 type StaffReading struct {
@@ -52,6 +66,10 @@ type StaffReading struct {
 	Readings  staffaccess.Readings
 	Documents StaffDocuments
 	Tasks     StaffTasks
+	Bots      []BotSettings
+	Runs      BotRuns
+	// Records is the access log, of which staff read what a bot did.
+	Records accesslog.Store
 }
 
 // WithStaffReading serves the routes garam's staff read by. Without it
@@ -129,12 +147,17 @@ func (m staffReader) list(kind string, item grn.GRN, listed int, body any) staff
 
 var staffRoutes = []staffRoute{
 	{"/v1/staff/orgs/{org}/access", wantAnything, readStaffAccess},
-	{"/v1/staff/orgs/{org}/groups/{thing}/documents", wantDocumentsOf(org.ServiceTypeGroup), readStaffDocuments},
-	{"/v1/staff/orgs/{org}/projects/{thing}/documents", wantDocumentsOf(org.ServiceTypeProject), readStaffDocuments},
+	{"/v1/staff/orgs/{org}/groups/{thing}/documents", wantOf(staffaccess.Documents, org.ServiceTypeGroup), readStaffDocuments},
+	{"/v1/staff/orgs/{org}/projects/{thing}/documents", wantOf(staffaccess.Documents, org.ServiceTypeProject), readStaffDocuments},
 	{"/v1/staff/orgs/{org}/documents/{document}", wantDocument, readStaffDocument},
 	{"/v1/staff/orgs/{org}/documents/{document}/comments", wantDocument, readStaffComments},
 	{"/v1/staff/orgs/{org}/documents/{document}/file", wantDocument, readStaffFile},
 	{"/v1/staff/orgs/{org}/tasks/{task}", wantTask, readStaffTask},
+	{"/v1/staff/orgs/{org}/groups/{thing}/bots", wantOf(staffaccess.Bots, org.ServiceTypeGroup), readStaffBots},
+	{"/v1/staff/orgs/{org}/projects/{thing}/bots", wantOf(staffaccess.Bots, org.ServiceTypeProject), readStaffBots},
+	{"/v1/staff/orgs/{org}/bots/{bot}", wantBot, readStaffBot},
+	{"/v1/staff/orgs/{org}/bots/{bot}/runs", wantBot, readStaffRuns},
+	{"/v1/staff/orgs/{org}/bots/{bot}/records", wantBot, readStaffRecords},
 }
 
 // staffMay is the one function that decides what staff read: that the
@@ -277,28 +300,48 @@ func openedFor(open []staffaccess.Opened, what staffaccess.Opens, thing func(grn
 	return &open[i]
 }
 
-func wantDocumentsOf(serviceType string) func(*Server, *http.Request, grn.GRN, []staffaccess.Opened) (*staffaccess.Opened, error) {
+// wantOf wants what of the team or the project that the path names.
+func wantOf(what staffaccess.Opens, serviceType string) func(*Server, *http.Request, grn.GRN, []staffaccess.Opened) (*staffaccess.Opened, error) {
 	return func(_ *Server, r *http.Request, orgGRN grn.GRN, open []staffaccess.Opened) (*staffaccess.Opened, error) {
 		asked := grn.New(orgGRN.Identifier, serviceType, r.PathValue("thing"))
-		return openedFor(open, staffaccess.Documents, func(g grn.GRN) bool { return g == asked }), nil
+		return openedFor(open, what, func(g grn.GRN) bool { return g == asked }), nil
 	}
 }
 
-func wantDocument(s *Server, r *http.Request, orgGRN grn.GRN, open []staffaccess.Opened) (*staffaccess.Opened, error) {
+// through is the first of open that opens what of a thing among those
+// that of answers, of the teams and projects open for it.
+func through(open []staffaccess.Opened, what staffaccess.Opens, of func(things []string) ([]string, error)) (*staffaccess.Opened, error) {
 	var things []string
 	for _, o := range open {
-		if o.Opens == staffaccess.Documents {
+		if o.Opens == what {
 			things = append(things, o.Thing.String())
 		}
 	}
 	if len(things) == 0 {
 		return nil, nil
 	}
-	by, err := s.staffReading.Documents.ReachedBy(r.Context(), orgGRN, r.PathValue("document"), things)
+	by, err := of(things)
 	if err != nil {
 		return nil, err
 	}
-	return openedFor(open, staffaccess.Documents, func(g grn.GRN) bool { return slices.Contains(by, g.String()) }), nil
+	return openedFor(open, what, func(g grn.GRN) bool { return slices.Contains(by, g.String()) }), nil
+}
+
+func wantDocument(s *Server, r *http.Request, orgGRN grn.GRN, open []staffaccess.Opened) (*staffaccess.Opened, error) {
+	return through(open, staffaccess.Documents, func(things []string) ([]string, error) {
+		return s.staffReading.Documents.ReachedBy(r.Context(), orgGRN, r.PathValue("document"), things)
+	})
+}
+
+func wantBot(s *Server, r *http.Request, orgGRN grn.GRN, open []staffaccess.Opened) (*staffaccess.Opened, error) {
+	return through(open, staffaccess.Bots, func(things []string) ([]string, error) {
+		return s.staffReading.Readings.BotStandsIn(r.Context(), orgGRN, staffBot(r, orgGRN), things)
+	})
+}
+
+// staffBot is the bot the path names.
+func staffBot(r *http.Request, orgGRN grn.GRN) grn.GRN {
+	return grn.New(orgGRN.Identifier, botrecord.ServiceType, r.PathValue("bot"))
 }
 
 func wantTask(_ *Server, r *http.Request, orgGRN grn.GRN, open []staffaccess.Opened) (*staffaccess.Opened, error) {
