@@ -203,7 +203,10 @@ func (s *Server) workNamed(r *http.Request, c *caller, by task.Actor) ([]string,
 	if at := forRun(r); at != nil {
 		asked, err = s.runs.Askers(r.Context(), at.run.ID)
 	} else if s.cards != nil {
-		asked, err = s.cards.Askers(r.Context(), c.org, c.user.GRN)
+		// Of more than one it says no more than two.
+		if asked, err = s.cards.Askers(r.Context(), c.org, c.user.GRN); len(asked) > 1 {
+			return nil, err
+		}
 	}
 	if by.Owner != "" {
 		asked = append(asked, by.Owner)

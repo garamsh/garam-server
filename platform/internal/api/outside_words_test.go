@@ -207,7 +207,7 @@ func (d runReading) as(t *testing.T, run botrun.Standing, method, path, body str
 	d.held.marked = nil
 	return d.send(t, method, d.f.path(path), body,
 		d.issueRun(t, run.ID, org.ActionDocumentRead, org.ActionDocumentWrite, org.ActionDocumentComment, message.ActionSend,
-			org.ActionTaskRead, org.ActionTaskWrite, org.ActionProductRead), d.proving)
+			org.ActionTaskRead, org.ActionTaskWrite, org.ActionProductRead, org.ActionBotRead), d.proving)
 }
 
 var (
@@ -519,6 +519,8 @@ type runTasks struct {
 	listed       []task.State
 	comments     []task.Comment
 	moves        []task.Moved
+	work         []task.Worked
+	asked        task.WorkListing
 	writes       int
 }
 
@@ -538,6 +540,11 @@ func (s *runTasks) Linking(context.Context, grn.GRN, string, string, *task.Place
 
 func (s *runTasks) List(context.Context, grn.GRN, task.Listing) (task.Listed, error) {
 	return task.Listed{Tasks: s.listed}, nil
+}
+
+func (s *runTasks) Work(_ context.Context, _ grn.GRN, l task.WorkListing) (task.WorkListed, error) {
+	s.asked = l
+	return task.WorkListed{Work: slices.Clone(s.work)}, nil
 }
 
 func (s *runTasks) write() (task.State, error) {
