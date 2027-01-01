@@ -10,7 +10,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/product"
 	"github.com/garamsh/garam-server/platform/internal/product/postgres/db"
-	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -413,10 +412,42 @@ func (s *Store) Steps(ctx context.Context, oid string) ([]product.Step, error) {
 	return out, nil
 }
 
+// Messages lists the order's conversation, oldest first.
+func (s *Store) Messages(ctx context.Context, oid string) ([]product.Message, error) {
+	u, err := id(oid, product.ErrOrderNotFound)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.q.OrderMessages(ctx, db.OrderMessagesParams{OrderID: u, Max: product.MaxListed})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list messages", nil, nil)
+	}
+	out := make([]product.Message, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, product.Message{
+			ID: str(r.ID), Author: r.AuthorGrn, Side: product.Side(r.Side),
+			Kind: product.MessageKind(r.Kind), Body: r.Body, At: r.At.Time,
+		})
+	}
+	return out, nil
+}
+
+// say writes one line of an order's conversation.
+func say(ctx context.Context, q *db.Queries, ou pgtype.UUID, m product.Message) (product.Message, error) {
+	r, err := q.InsertOrderMessage(ctx, db.InsertOrderMessageParams{
+		OrderID: ou, AuthorGrn: m.Author, Side: string(m.Side), Kind: string(m.Kind), Body: m.Body,
+	})
+	if err != nil {
+		return product.Message{}, pgxerr.Classify(err, "insert message", nil, nil)
+	}
+	m.ID, m.At = str(r.ID), r.At.Time
+	return m, nil
+}
+
 // Say adds a line to a conversation that is not closed.
 func (s *Store) Say(ctx context.Context, oid string, m product.Message) (product.Message, error) {
 	var out product.Message
-	err := s.talking(ctx, func(q *db.Queries, keys seal.Keys) error {
+	err := s.tx(ctx, func(q *db.Queries) error {
 		u, err := id(oid, product.ErrOrderNotFound)
 		if err != nil {
 			return err
@@ -431,7 +462,7 @@ func (s *Store) Say(ctx context.Context, oid string, m product.Message) (product
 		if !o.MakerOrgGrn.Valid {
 			return product.ErrMakerDeleted
 		}
-		out, err = say(ctx, q, keys, o, m)
+		out, err = say(ctx, q, u, m)
 		return err
 	})
 	return out, err
@@ -440,7 +471,7 @@ func (s *Store) Say(ctx context.Context, oid string, m product.Message) (product
 // AskChanges reopens a delivered order and its item, and records the ask.
 func (s *Store) AskChanges(ctx context.Context, oid, by, body string) (product.Order, error) {
 	var out product.Order
-	err := s.talking(ctx, func(q *db.Queries, keys seal.Keys) error {
+	err := s.tx(ctx, func(q *db.Queries) error {
 		u, err := id(oid, product.ErrOrderNotFound)
 		if err != nil {
 			return err
@@ -475,7 +506,7 @@ func (s *Store) AskChanges(ctx context.Context, oid, by, body string) (product.O
 		}); err != nil {
 			return pgxerr.Classify(err, "insert move", nil, nil)
 		}
-		if _, err := say(ctx, q, keys, o, product.Message{Author: by, Side: product.Orderer, Kind: product.KindChange, Body: body}); err != nil {
+		if _, err := say(ctx, q, u, product.Message{Author: by, Side: product.Orderer, Kind: product.KindChange, Body: body}); err != nil {
 			return err
 		}
 		if err := q.ReopenOrder(ctx, u); err != nil {

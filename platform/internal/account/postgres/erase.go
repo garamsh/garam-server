@@ -11,8 +11,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/account/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
-	productpg "github.com/garamsh/garam-server/platform/internal/product/postgres"
-	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -129,7 +127,7 @@ func (s *Store) begin(ctx context.Context, who grn.GRN) (bool, error) {
 func (s *Store) finish(ctx context.Context, who grn.GRN) error {
 	const op = "finish erasing"
 	g := who.String()
-	erase := func(tx pgx.Tx, keys seal.Keys) error {
+	erase := func(tx pgx.Tx) error {
 		q := db.New(tx)
 		if err := q.BoundLockWait(ctx, lockWait); err != nil {
 			return err
@@ -150,9 +148,6 @@ func (s *Store) finish(ctx context.Context, who grn.GRN) error {
 		if _, err := takeConnections(ctx, tx, who); err != nil {
 			return err
 		}
-		if err := productpg.LeaveMessages(ctx, tx, keys, who); err != nil {
-			return err
-		}
 		if err := each(ctx, g, q.EndConnectionFlowsOf, q.EndHeldSignInsOf, q.EndChatSignOutsOf, q.EndPresenceOf, q.EraseSeatMail, q.EraseSkillAcceptances, q.EraseChatMarksOf, q.EraseInboxRows,
 			q.EraseChatSettingsOf, q.EraseKeptSecrets, q.EraseRoomPlaces, q.EraseBotRunners, q.ErasePresenceStates, q.ErasePresence, q.EraseSharesWith, q.EraseIntro,
 			q.EraseStagedFiles, q.EraseErrandPages, q.UnnameErrandBots,
@@ -161,7 +156,7 @@ func (s *Store) finish(ctx context.Context, who grn.GRN) error {
 		}
 		return q.RecordDeletion(ctx, db.RecordDeletionParams{SubjectGrn: g, Change: "deleted"})
 	}
-	err := outlastRenewal(ctx, func() error { return s.keys.WithSpaceKeys(ctx, op, erase) })
+	err := outlastRenewal(ctx, func() error { return pgx.BeginFunc(ctx, s.pool, erase) })
 	if errorx.KindOf(err) != errorx.KindUnknown {
 		return err
 	}

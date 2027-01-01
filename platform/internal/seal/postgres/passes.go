@@ -453,9 +453,9 @@ func (s *Passes) UnsealMessages(ctx context.Context) error {
 	return s.unseal(ctx, slices.DeleteFunc(slices.Clone(s.tables), func(t Table) bool { return !t.Message }))
 }
 
-// UnsealWords is Unseal for what bots are told and the messages of an
-// order alone, for the release that keeps them in plaintext. No process
-// may serve the api or the machines meanwhile.
+// UnsealWords is Unseal for what bots are told alone, for the release
+// that keeps it in plaintext. No process may serve the api or the
+// machines meanwhile.
 func (s *Passes) UnsealWords(ctx context.Context) error {
 	return s.unseal(ctx, slices.DeleteFunc(slices.Clone(s.tables), func(t Table) bool { return !t.Word }))
 }

@@ -134,7 +134,7 @@ func TestContactStore_ReadsTheTeamsAndWhoIsInThem(t *testing.T) {
 	// A seat's address is stored by none of the routes that look up whom
 	// they are given.
 	seat := w.seatOf(w.registered)
-	resolves, err := productpg.New(w.pool, keySpace(t, w.pool)).Resolves(ctx, w.org, seat.String())
+	resolves, err := productpg.New(w.pool).Resolves(ctx, w.org, seat.String())
 	require.NoError(t, err)
 	assert.False(t, resolves, "as a product's manager or a process's owner")
 	err = w.orgs.PutGroupGrant(ctx, &org.GroupGrant{Group: top, Resource: seat, Role: org.RoleMember, GrantedBy: w.owner, GrantedAt: time.Now().UTC()})

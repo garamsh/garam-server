@@ -102,8 +102,8 @@ func newDesktopWorld(t *testing.T) *desktopWorld {
 		WithBotRecords(botrecordpg.New(p), botpg.New(p, keySpace(t, p))).
 		WithPresence(presencepg.New(p)).
 		WithChat(chatpg.New(p, keySpace(t, p))).
-		WithProducts(productpg.New(p, keySpace(t, p))).
-		WithMarket(productpg.New(p, keySpace(t, p))).
+		WithProducts(productpg.New(p)).
+		WithMarket(productpg.New(p)).
 		WithContacts(contact.NewService(contactpg.New(p, keySpace(t, p))), operator.NewLimiter(operator.LimiterConfig{
 			Limit: contact.SearchesAMinute, Window: time.Minute, MaxKeys: 10,
 		}))
@@ -374,7 +374,7 @@ func TestDesktopBot_GaramAcceptsEachCallTheAppMakesInARegisteredBotsName(t *test
 	})
 
 	t.Run("the product board", func(t *testing.T) {
-		products := productpg.New(w.pool, keySpace(t, w.pool))
+		products := productpg.New(w.pool)
 		made, err := products.Create(t.Context(), orgRootGRN("acme"), product.Draft{Name: "Releases", Manager: w.user("ada").String()})
 		require.NoError(t, err)
 		deliver, err := products.AddProcess(t.Context(), orgRootGRN("acme"), made.ID, product.ProcessDraft{Name: "Deliver", Owner: w.bot.GRN.String()})

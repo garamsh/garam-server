@@ -25,17 +25,18 @@ var sealedOfTheBase = []string{
 // contentInPlaintext are the columns of content that are not sealed, by
 // why each is not.
 var contentInPlaintext = map[string][]string{
-	"what an order asks and answers; the order's messages alone are of ADR-0479 decision 14, and garam-server#677 asks for these": {"store_orders.title", "store_orders.request", "store_orders.result"},
-	"a product's own text, which its organization publishes or works by (garam-server#627)":                                       {"products.name", "products.promotion_title", "products.promotion_summary", "products.promotion_intro", "products.image", "product_processes.name", "product_items.title", "product_items.content"},
-	"a file of an order or a product, beside the order's own request":                                                             {"store_files.name", "store_files.data"},
-	"a work item, which the Cowork's tasks took the place of":                                                                     {"org_work_items.title", "org_work_items.context"},
-	"what a person says of themselves or a seat to every member":                                                                  {"contact_intros.about"},
-	"a description that whoever may see the thing reads beside its name":                                                          {"apps.description", "instances.description", "operators.description"},
-	"why garam's staff refused an app, for its maker":                                                                             {"apps.rejection_reason"},
-	"what an app says its tools do, which the app publishes to whoever connects":                                                  {"connection_tools.tools"},
-	"a deployment's own objects of before release 0.18.0, kept to go back by":                                                     {"bot_declarations_before_018.spec_class", "bot_declarations_before_018.spec_pool", "bot_declarations_before_018.template_classes"},
-	"what a cluster runs, as its connector reports it":                                                                            {"bot_reports.report", "bot_availability.reported"},
-	"who changed which name or role, which the organization's record of changes is for":                                           {"org_changes.item_name", "org_changes.before", "org_changes.after", "org_changes.changed"},
+	"what an order asks, says and answers, and the item that carries it, which garam-server#677 seals next": {"store_orders.request", "store_orders.result", "store_order_messages.body", "product_items.content"},
+	"a name, which ADR-0479 decision 14 leaves readable":                                                    {"store_orders.title", "product_items.title", "products.name", "product_processes.name"},
+	"what a product says of itself to whoever may buy it":                                                   {"products.promotion_title", "products.promotion_summary", "products.promotion_intro", "products.image"},
+	"a file of an order or a product, a limit of ADR-0480":                                                  {"store_files.name", "store_files.data"},
+	"a work item, which the Cowork's tasks took the place of":                                               {"org_work_items.title", "org_work_items.context"},
+	"what a person says of themselves or a seat to every member":                                            {"contact_intros.about"},
+	"a description that whoever may see the thing reads beside its name":                                    {"apps.description", "instances.description", "operators.description"},
+	"why garam's staff refused an app, for its maker":                                                       {"apps.rejection_reason"},
+	"what an app says its tools do, which the app publishes to whoever connects":                            {"connection_tools.tools"},
+	"a deployment's own objects of before release 0.18.0, kept to go back by":                               {"bot_declarations_before_018.spec_class", "bot_declarations_before_018.spec_pool", "bot_declarations_before_018.template_classes"},
+	"what a cluster runs, as its connector reports it":                                                      {"bot_reports.report", "bot_availability.reported"},
+	"who changed which name or role, which the organization's record of changes is for":                     {"org_changes.item_name", "org_changes.before", "org_changes.after", "org_changes.changed"},
 }
 
 // noContent are the columns that hold none, beside those that
@@ -197,6 +198,7 @@ sign_in_addresses: user_grn address_hash
 sign_in_grants: sealed_token
 sign_up_attempts: attempt_id client network
 store_files: owner_grn role media_type
+store_order_messages: author_grn side kind
 store_orders: maker_org_grn product_name placed_by_grn for_kind for_grn state deleted_maker
 user_photos: id user_grn
 user_sign_ins: kind value_hash user_grn address_hash

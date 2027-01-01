@@ -245,26 +245,6 @@ func (q *Queries) CountStagedFiles(ctx context.Context, owner string) (int32, er
 	return column_1, err
 }
 
-const deleteMessagesOfNobody = `-- name: DeleteMessagesOfNobody :exec
-DELETE FROM store_order_messages m USING store_orders o
-WHERE o.id = m.order_id AND o.placed_by_grn = $1 AND o.maker_org_grn IS NULL
-`
-
-// Those of the person's orders whose maker is deleted.
-func (q *Queries) DeleteMessagesOfNobody(ctx context.Context, placedByGrn string) error {
-	_, err := q.db.Exec(ctx, deleteMessagesOfNobody, placedByGrn)
-	return err
-}
-
-const deleteOrderMessage = `-- name: DeleteOrderMessage :exec
-DELETE FROM store_order_messages WHERE id = $1
-`
-
-func (q *Queries) DeleteOrderMessage(ctx context.Context, id pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, deleteOrderMessage, id)
-	return err
-}
-
 const deleteProcess = `-- name: DeleteProcess :exec
 DELETE FROM product_processes WHERE id = $1
 `
@@ -594,37 +574,34 @@ func (q *Queries) InsertOrder(ctx context.Context, arg InsertOrderParams) (Inser
 }
 
 const insertOrderMessage = `-- name: InsertOrderMessage :one
-INSERT INTO store_order_messages (id, order_id, author_grn, side, kind, body, body_sealed, key_version, with_maker)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING at
+INSERT INTO store_order_messages (order_id, author_grn, side, kind, body)
+VALUES ($1, $2, $3, $4, $5) RETURNING id, at
 `
 
 type InsertOrderMessageParams struct {
-	ID         pgtype.UUID
-	OrderID    pgtype.UUID
-	AuthorGrn  string
-	Side       string
-	Kind       string
-	Body       string
-	BodySealed []byte
-	KeyVersion int32
-	WithMaker  bool
+	OrderID   pgtype.UUID
+	AuthorGrn string
+	Side      string
+	Kind      string
+	Body      string
 }
 
-func (q *Queries) InsertOrderMessage(ctx context.Context, arg InsertOrderMessageParams) (pgtype.Timestamptz, error) {
+type InsertOrderMessageRow struct {
+	ID pgtype.UUID
+	At pgtype.Timestamptz
+}
+
+func (q *Queries) InsertOrderMessage(ctx context.Context, arg InsertOrderMessageParams) (InsertOrderMessageRow, error) {
 	row := q.db.QueryRow(ctx, insertOrderMessage,
-		arg.ID,
 		arg.OrderID,
 		arg.AuthorGrn,
 		arg.Side,
 		arg.Kind,
 		arg.Body,
-		arg.BodySealed,
-		arg.KeyVersion,
-		arg.WithMaker,
 	)
-	var at pgtype.Timestamptz
-	err := row.Scan(&at)
-	return at, err
+	var i InsertOrderMessageRow
+	err := row.Scan(&i.ID, &i.At)
+	return i, err
 }
 
 const insertProcess = `-- name: InsertProcess :one
@@ -801,28 +778,6 @@ func (q *Queries) LastSides(ctx context.Context, ids []pgtype.UUID) ([]LastSides
 	return items, nil
 }
 
-const leaveMessage = `-- name: LeaveMessage :exec
-UPDATE store_order_messages SET body = $1, body_sealed = $2, key_version = $3, with_maker = true
-WHERE id = $4
-`
-
-type LeaveMessageParams struct {
-	Body       string
-	BodySealed []byte
-	KeyVersion int32
-	ID         pgtype.UUID
-}
-
-func (q *Queries) LeaveMessage(ctx context.Context, arg LeaveMessageParams) error {
-	_, err := q.db.Exec(ctx, leaveMessage,
-		arg.Body,
-		arg.BodySealed,
-		arg.KeyVersion,
-		arg.ID,
-	)
-	return err
-}
-
 const listProducts = `-- name: ListProducts :many
 SELECT p.id, p.org_grn, p.name, p.manager_grn, p.promotion_title, p.promotion_summary, p.promotion_intro,
        p.image_type, p.kind, p.duration_hours, (p.image IS NOT NULL)::boolean AS has_image, p.published, p.created_at,
@@ -966,15 +921,6 @@ func (q *Queries) LockOrderPlacing(ctx context.Context, key string) error {
 	return err
 }
 
-const lockOrdersOf = `-- name: LockOrdersOf :exec
-SELECT 1 FROM store_orders WHERE placed_by_grn = $1 ORDER BY id FOR UPDATE
-`
-
-func (q *Queries) LockOrdersOf(ctx context.Context, placedByGrn string) error {
-	_, err := q.db.Exec(ctx, lockOrdersOf, placedByGrn)
-	return err
-}
-
 const lockProduct = `-- name: LockProduct :one
 SELECT published FROM products WHERE org_grn = $1 AND id = $2 FOR UPDATE
 `
@@ -1081,54 +1027,6 @@ func (q *Queries) MakerCounts(ctx context.Context, orgGrn string) (MakerCountsRo
 	var i MakerCountsRow
 	err := row.Scan(&i.Products, &i.People, &i.Bots)
 	return i, err
-}
-
-const messagesToLeave = `-- name: MessagesToLeave :many
-SELECT m.id, m.order_id, m.body, m.body_sealed, m.key_version, o.maker_org_grn
-FROM store_order_messages m JOIN store_orders o ON o.id = m.order_id
-WHERE o.placed_by_grn = $1 AND NOT m.with_maker
-ORDER BY m.id LIMIT $2
-`
-
-type MessagesToLeaveParams struct {
-	PlacedByGrn string
-	Max         int32
-}
-
-type MessagesToLeaveRow struct {
-	ID          pgtype.UUID
-	OrderID     pgtype.UUID
-	Body        string
-	BodySealed  []byte
-	KeyVersion  int32
-	MakerOrgGrn pgtype.Text
-}
-
-func (q *Queries) MessagesToLeave(ctx context.Context, arg MessagesToLeaveParams) ([]MessagesToLeaveRow, error) {
-	rows, err := q.db.Query(ctx, messagesToLeave, arg.PlacedByGrn, arg.Max)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []MessagesToLeaveRow
-	for rows.Next() {
-		var i MessagesToLeaveRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.OrderID,
-			&i.Body,
-			&i.BodySealed,
-			&i.KeyVersion,
-			&i.MakerOrgGrn,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const offered = `-- name: Offered :one
@@ -1293,9 +1191,7 @@ func (q *Queries) OrderLimits(ctx context.Context, orgGrn string) (OrderLimitsRo
 }
 
 const orderMessages = `-- name: OrderMessages :many
-SELECT m.id, m.author_grn, m.side, m.kind, m.body, m.body_sealed, m.key_version, m.with_maker, m.at, o.placed_by_grn, o.maker_org_grn
-FROM store_order_messages m JOIN store_orders o ON o.id = m.order_id
-WHERE m.order_id = $1 ORDER BY m.at, m.id LIMIT $2
+SELECT id, author_grn, side, kind, body, at FROM store_order_messages WHERE order_id = $1 ORDER BY at, id LIMIT $2
 `
 
 type OrderMessagesParams struct {
@@ -1304,17 +1200,12 @@ type OrderMessagesParams struct {
 }
 
 type OrderMessagesRow struct {
-	ID          pgtype.UUID
-	AuthorGrn   string
-	Side        string
-	Kind        string
-	Body        string
-	BodySealed  []byte
-	KeyVersion  int32
-	WithMaker   bool
-	At          pgtype.Timestamptz
-	PlacedByGrn string
-	MakerOrgGrn pgtype.Text
+	ID        pgtype.UUID
+	AuthorGrn string
+	Side      string
+	Kind      string
+	Body      string
+	At        pgtype.Timestamptz
 }
 
 func (q *Queries) OrderMessages(ctx context.Context, arg OrderMessagesParams) ([]OrderMessagesRow, error) {
@@ -1332,12 +1223,7 @@ func (q *Queries) OrderMessages(ctx context.Context, arg OrderMessagesParams) ([
 			&i.Side,
 			&i.Kind,
 			&i.Body,
-			&i.BodySealed,
-			&i.KeyVersion,
-			&i.WithMaker,
 			&i.At,
-			&i.PlacedByGrn,
-			&i.MakerOrgGrn,
 		); err != nil {
 			return nil, err
 		}
@@ -1380,18 +1266,6 @@ func (q *Queries) OrderSteps(ctx context.Context, id pgtype.UUID) ([]OrderStepsR
 		return nil, err
 	}
 	return items, nil
-}
-
-const ordererGone = `-- name: OrdererGone :one
-SELECT (NOT EXISTS (SELECT 1 FROM users WHERE grn = $1))::boolean AS gone
-`
-
-// Whether who placed the order has no account any more.
-func (q *Queries) OrdererGone(ctx context.Context, grn string) (bool, error) {
-	row := q.db.QueryRow(ctx, ordererGone, grn)
-	var gone bool
-	err := row.Scan(&gone)
-	return gone, err
 }
 
 const ownsBot = `-- name: OwnsBot :one

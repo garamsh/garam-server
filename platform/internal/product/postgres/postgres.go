@@ -15,26 +15,20 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/product"
 	"github.com/garamsh/garam-server/platform/internal/product/postgres/db"
-	"github.com/garamsh/garam-server/platform/internal/sealedtext"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// Store keeps the products of the organizations and the orders placed
-// with them, whose messages are sealed.
+// Store keeps the products of the organizations.
 type Store struct {
 	pool *pgxpool.Pool
 	q    *db.Queries
-	keys sealedtext.KeySpace
 }
 
 var _ product.Store = (*Store)(nil)
 
-// New constructs a Postgres-backed store that seals and opens messages
-// with keys.
-func New(pool *pgxpool.Pool, keys sealedtext.KeySpace) *Store {
-	return &Store{pool: pool, q: db.New(pool), keys: keys}
-}
+// New constructs a Postgres-backed store.
+func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool, q: db.New(pool)} }
 
 // tx runs f in one transaction.
 func (s *Store) tx(ctx context.Context, f func(q *db.Queries) error) error {

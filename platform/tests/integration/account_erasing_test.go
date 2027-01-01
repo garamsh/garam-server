@@ -84,7 +84,7 @@ func newErasingWorld(t *testing.T) erasingWorld {
 	t.Helper()
 	ctx := context.Background()
 	p := pool(t)
-	w := erasingWorld{p: p, orgs: orgpg.New(p), accounts: accountpg.New(p, keySpace(t, p)), acme: grn.Org("acme"),
+	w := erasingWorld{p: p, orgs: orgpg.New(p), accounts: accountpg.New(p), acme: grn.Org("acme"),
 		ina: grnOf("user", "ina"), ada: grnOf("user", "ada"), bob: grnOf("user", "bob")}
 	for _, who := range []grn.GRN{w.ina, w.ada, w.bob} {
 		require.NoError(t, userpg.New(p).Create(ctx, user.New(who, "The name of "+who.Identifier)))
@@ -377,7 +377,7 @@ func TestAccountErasing_GoesOnFromAnyStop(t *testing.T) {
 		stop := &stopAfter{}
 		stopping := connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), func(c *pgxpool.Config) { c.ConnConfig.Tracer = stop })
 		stop.left.Store(int64(stops))
-		err := accountpg.New(stopping, keySpace(t, stopping)).Erase(t.Context(), w.ada)
+		err := accountpg.New(stopping).Erase(t.Context(), w.ada)
 		stopping.Close()
 		if err == nil && countRows(t, w.p, `SELECT count(*) FROM users WHERE grn = $1`, w.ada.String()) == 0 {
 			break
@@ -494,7 +494,7 @@ func TestAccountErasing_AtOnce(t *testing.T) {
 		w := newErasingWorld(t)
 		ctx := t.Context()
 		w.ask(t, w.ada)
-		erase := func() error { return accountpg.New(w.p, keySpace(t, w.p)).Erase(ctx, w.ada) }
+		erase := func() error { return accountpg.New(w.p).Erase(ctx, w.ada) }
 		errs := atOnce(erase, func() error { return w.accounts.Cancel(ctx, w.ada, "") }, erase)
 		require.NoError(t, errors.Join(errs[0], errs[2]))
 		if errs[1] == nil {
@@ -537,7 +537,7 @@ func TestAccountErasing_ComingBackIsANewAccount(t *testing.T) {
 func TestAccountErasing_TheirBotsAndInvitations(t *testing.T) {
 	w := newRegistrationWorld(t, "erasing")
 	ctx := t.Context()
-	erasing := erasingWorld{p: w.pool, orgs: w.orgs, accounts: accountpg.New(w.pool, keySpace(t, w.pool))}
+	erasing := erasingWorld{p: w.pool, orgs: w.orgs, accounts: accountpg.New(w.pool)}
 	require.NoError(t, w.orgs.AddMember(ctx, org.NewMembership(w.org, registerOwner(t, w), org.RoleOwner)))
 	theirs, others := activeRegistration(t, w, w.owner), activeRegistration(t, w, w.sender)
 	empty := activeRegistration(t, w, w.sender)

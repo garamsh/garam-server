@@ -153,7 +153,7 @@ func TestCoworkSealing_AnOwnerWhoseKeyDoesNotOpenStopsNobodyElse(t *testing.T) {
 	out, err = run("rewrap")
 	assert.True(t, errorx.IsKind(err, errorx.KindDataLoss), "%v", err)
 	assert.Contains(t, out, w.org.String()+": version 1 is not rewrapped: data_loss\n")
-	assert.Contains(t, out, "rewrapped 4 space keys\n", "the others are")
+	assert.Contains(t, out, "rewrapped 3 space keys\n", "the others are")
 
 	// Sealed under a key that then breaks, a rotation passes it too.
 	execSQL(t, w.pool, swap, w.org.String(), good)

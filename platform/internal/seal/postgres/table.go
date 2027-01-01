@@ -119,8 +119,6 @@ type Table struct {
 	// Word is that its rows are of the scope Words, which UnsealWords
 	// takes alone. Those in plaintext are left and not counted.
 	Word bool
-	// Sets is what a write of a row sets beside its columns.
-	Sets string
 	// Batch is how many rows one transaction takes, where it is fewer
 	// than sealBatch.
 	Batch int
@@ -235,9 +233,6 @@ func (t Table) change(version int32) string {
 		default:
 			set = append(set, c.Name+" = "+c.Form.empty, c.sealed()+" = "+arg)
 		}
-	}
-	if t.Sets != "" {
-		set = append(set, t.Sets)
 	}
 	if len(size) > 0 {
 		set = append(set, "size = "+strings.Join(size, " + ")+t.Beside)

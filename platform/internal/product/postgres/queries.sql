@@ -245,38 +245,11 @@ FROM store_orders o JOIN product_moves m ON m.item_id = o.item_id
 WHERE o.id = @id ORDER BY m.moved_at, m.id;
 
 -- name: InsertOrderMessage :one
-INSERT INTO store_order_messages (id, order_id, author_grn, side, kind, body, body_sealed, key_version, with_maker)
-VALUES (@id, @order_id, @author_grn, @side, @kind, @body, sqlc.narg('body_sealed'), @key_version, @with_maker) RETURNING at;
-
--- name: OrdererGone :one
--- Whether who placed the order has no account any more.
-SELECT (NOT EXISTS (SELECT 1 FROM users WHERE grn = @grn))::boolean AS gone;
+INSERT INTO store_order_messages (order_id, author_grn, side, kind, body)
+VALUES (@order_id, @author_grn, @side, @kind, @body) RETURNING id, at;
 
 -- name: OrderMessages :many
-SELECT m.id, m.author_grn, m.side, m.kind, m.body, m.body_sealed, m.key_version, m.with_maker, m.at, o.placed_by_grn, o.maker_org_grn
-FROM store_order_messages m JOIN store_orders o ON o.id = m.order_id
-WHERE m.order_id = @order_id ORDER BY m.at, m.id LIMIT @max;
-
--- name: LockOrdersOf :exec
-SELECT 1 FROM store_orders WHERE placed_by_grn = @placed_by_grn ORDER BY id FOR UPDATE;
-
--- name: DeleteMessagesOfNobody :exec
--- Those of the person's orders whose maker is deleted.
-DELETE FROM store_order_messages m USING store_orders o
-WHERE o.id = m.order_id AND o.placed_by_grn = @placed_by_grn AND o.maker_org_grn IS NULL;
-
--- name: MessagesToLeave :many
-SELECT m.id, m.order_id, m.body, m.body_sealed, m.key_version, o.maker_org_grn
-FROM store_order_messages m JOIN store_orders o ON o.id = m.order_id
-WHERE o.placed_by_grn = @placed_by_grn AND NOT m.with_maker
-ORDER BY m.id LIMIT @max;
-
--- name: LeaveMessage :exec
-UPDATE store_order_messages SET body = @body, body_sealed = sqlc.narg('body_sealed'), key_version = @key_version, with_maker = true
-WHERE id = @id;
-
--- name: DeleteOrderMessage :exec
-DELETE FROM store_order_messages WHERE id = @id;
+SELECT id, author_grn, side, kind, body, at FROM store_order_messages WHERE order_id = @order_id ORDER BY at, id LIMIT @max;
 
 -- name: DeliverOrderOfItem :exec
 UPDATE store_orders SET state = 'delivered', result = @result, delivered_at = now()

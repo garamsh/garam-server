@@ -415,7 +415,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithSeats(seatpg.New(pool, documents)).
 		WithBotRecords(botrecordpg.New(pool), bots).
 		WithWebhooks(api.Webhooks{Store: hooks, Rates: webhook.NewRates(time.Now), Console: console, Unopened: unopened.Inc}).
-		WithProducts(productpg.New(pool, documents)).
+		WithProducts(productpg.New(pool)).
 		WithChat(chatpg.New(pool, documents)).
 		WithChatCards(chatpg.NewCards(documents)).
 		WithSuggestions(suggested, suggestions).
@@ -435,12 +435,12 @@ func serveAPI(cmd *cobra.Command) error {
 		WithSkills(documents).
 		WithServices(orgservicepg.New(pool)).
 		WithLive(documents, liveFeed).
-		WithMarket(productpg.New(pool, documents)).
+		WithMarket(productpg.New(pool)).
 		WithPlugins(plugins).
 		WithConnections(connections).
 		// No adapter of a mail service yet, so no domain connects.
 		WithAgentEmail(agentemail.NewRecipients(agentemailpg.NewMailboxes(pool, documents)), nil).
-		WithAccounts(accountpg.New(pool, documents)).
+		WithAccounts(accountpg.New(pool)).
 		WithAccountDeletion(accountDeletion).
 		WithSignIns(authnpg.NewSignInStore(pool)).
 		WithHeldSignIns(authnpg.NewHeldSignInStore(pool)).
@@ -560,7 +560,7 @@ func serveAPI(cmd *cobra.Command) error {
 	if err := orgchange.RegisterMetrics(obs.registry, pool); err != nil {
 		return err
 	}
-	if err := eraseAccounts(orgchange.ByGaram(ctx), pool, documents, photos, obs.logger, obs.registry); err != nil {
+	if err := eraseAccounts(orgchange.ByGaram(ctx), pool, photos, obs.logger, obs.registry); err != nil {
 		return err
 	}
 

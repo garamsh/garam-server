@@ -1,6 +1,6 @@
 // Package sealedtext seals and opens the texts the stores of any domain
-// keep, under the space key of the organization or the person a text
-// belongs to. A text is bound to whose it is, its row, its column and what else
+// keep, under the space key of the organization a text belongs to. A
+// text is bound to its organization, its row, its column and what else
 // its place names, so one moved anywhere else does not open.
 package sealedtext
 
@@ -25,10 +25,8 @@ type KeySpace interface {
 
 // Place is where a text is kept.
 type Place struct {
-	// Org is the GRN of the organization whose space key seals it, or of
-	// the person where Person is set.
-	Org    string
-	Person bool
+	// Org is the GRN of the organization whose space key seals it.
+	Org string
 	// Scope is what the keys of its kind are for, and none is Messages.
 	Scope seal.Scope
 	// ID is the row's, which its key is derived for, and Name stands in
@@ -49,8 +47,6 @@ func (p Place) row() string {
 	}
 	return p.ID.String()
 }
-
-func (p Place) owner() seal.Owner { return seal.Owner{GRN: p.Org, Person: p.Person} }
 
 // key derives the key of the text's row from space.
 func (p Place) key(space seal.SpaceKey) (*seal.Page, error) {
@@ -87,7 +83,7 @@ type Opened struct {
 // It answers an error, and never plaintext, where the key cannot be
 // had.
 func Seal(ctx context.Context, keys seal.Keys, at Place, s string) (Text, error) {
-	key, err := keys.Write(ctx, at.owner())
+	key, err := keys.Write(ctx, seal.Owner{GRN: at.Org})
 	if err != nil {
 		return Text{}, noKey(err)
 	}
@@ -142,9 +138,9 @@ func noKey(err error) error {
 	return err
 }
 
-// spaceKey is a version of somebody's key.
+// spaceKey is a version of an organization's key.
 type spaceKey struct {
-	owner   seal.Owner
+	org     string
 	version int32
 }
 
@@ -156,11 +152,11 @@ func Open(ctx context.Context, keys seal.Keys, kept ...Kept) ([]Opened, error) {
 	held := map[spaceKey]seal.SpaceKey{}
 	var failed error
 	for _, k := range kept {
-		name := spaceKey{k.owner(), k.Version}
+		name := spaceKey{k.Org, k.Version}
 		if _, asked := held[name]; asked || k.Version == 0 {
 			continue
 		}
-		key, err := keys.Version(ctx, k.owner(), k.Version)
+		key, err := keys.Version(ctx, seal.Owner{GRN: k.Org}, k.Version)
 		if err != nil && failed == nil {
 			failed = noKey(err)
 		}
@@ -175,7 +171,7 @@ func Open(ctx context.Context, keys seal.Keys, kept ...Kept) ([]Opened, error) {
 			out[i].Text = k.Plain
 			continue
 		}
-		row, err := k.key(held[spaceKey{k.owner(), k.Version}])
+		row, err := k.key(held[spaceKey{k.Org, k.Version}])
 		if err != nil {
 			return nil, err
 		}
