@@ -748,6 +748,8 @@ routes staff read by are built and a deployment offers them
 - **It is an owner's in person**, as a download is: `ownersSession`, in
   the browser's cookie, signed in within 10 minutes. Any owner lists the
   grants and ends one, in any session and with no new sign-in.
+  In the console it is "Garam staff access" in an owner's General, which
+  shows nothing of it where the routes answer 404.
 - **It names what it opens.** `staff_grant_scopes` has of a team or a
   project its documents, its bots or both, and a task by its ID. A team
   opens no task. What the organization does not have is refused 404.

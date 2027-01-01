@@ -115,6 +115,30 @@ describe("organization settings", () => {
     expect(screen.queryByText("Company data")).toBeNull();
   });
 
+  it("leads an owner to what garam's staff may read, where it is offered", async () => {
+    server.use(
+      http.get(`${ORG}/staff-grants`, () => HttpResponse.json({ grants: [] })),
+    );
+    await renderServerComponent(OrgSettingsPage(params("acme")));
+
+    expect(
+      screen.getByRole("link", { name: "Open garam staff access" }),
+    ).toHaveAttribute("href", "/console/orgs/acme/settings/staff");
+  });
+
+  it.each([
+    ["who is no owner", () => refused(403)],
+    ["an owner where it is not offered", () => problem(404, "not_found", "no")],
+    ["an owner garam did not answer", () => HttpResponse.error()],
+  ])("says nothing of garam's staff to %s", async (_, answer) => {
+    server.use(http.get(`${ORG}/staff-grants`, answer));
+
+    await renderServerComponent(OrgSettingsPage(params("acme")));
+
+    expect(screen.getByText("garam.sh/acme")).toBeInTheDocument();
+    expect(screen.queryByText(/staff/i)).toBeNull();
+  });
+
   it("copies the address", async () => {
     const user = userEvent.setup();
     await renderServerComponent(OrgSettingsPage(params("acme")));

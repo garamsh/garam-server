@@ -15,6 +15,8 @@ const SAME = new Set([
   "shared.size.kib",
   "shared.size.mib",
   "shared.size.gib",
+  // What a thing is and the end of its ID, each put in.
+  "accessLog.unnamed",
   // A number alone, as the desktop writes it.
   "skills.version",
   // Mockup 14 keeps these names in English in the Korean screens.
