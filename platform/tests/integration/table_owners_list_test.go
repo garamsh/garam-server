@@ -106,6 +106,7 @@ var tableOwners = map[string]map[string]companyData{
 	"botrun": {
 		"bot_run_askers": out(outRunning),
 		"bot_run_places": out(outRunning),
+		"bot_run_rows":   out(outRunning),
 		"bot_runs":       out(outRunning),
 	},
 	"botwork": {

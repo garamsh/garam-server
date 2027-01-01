@@ -36,6 +36,18 @@ export {
   type OrgExportWrite,
 } from "./api/org-export-writes";
 export {
+  readMyTasks,
+  readTaskOfLink,
+  type ReadableTask,
+} from "./api/readable-tasks";
+export {
+  allowStaffAccess,
+  endStaffAccess,
+  type EndStaffAccessState,
+  type StaffGrantRequest,
+  type StaffGrantWrite,
+} from "./api/staff-grant-writes";
+export {
   putBotPlugins,
   readPluginVersions,
   restartBotWorkspaces,

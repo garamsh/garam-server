@@ -30,10 +30,16 @@ type Keys interface {
 	// SnapshotPages is WithPages in a transaction that only reads, all
 	// of it at one instant.
 	SnapshotPages(ctx context.Context, what string, fn func(t pgx.Tx, keys seal.PageKeys) error) error
+	// WithAllKeys is WithPages with the space keys beside the pages'.
+	WithAllKeys(ctx context.Context, what string, fn func(t pgx.Tx, pages seal.PageKeys, keys seal.Keys) error) error
 }
 
 // Store implements task.Repository.
-type Store struct{ keys Keys }
+type Store struct {
+	keys Keys
+	// holds are the switches that stop what starts by itself.
+	holds botrunpg.Holds
+}
 
 var _ task.Repository = (*Store)(nil)
 
@@ -61,8 +67,12 @@ func (t onTask) id() pgtype.UUID { return uid(t.key.task) }
 
 func (s *Store) within(ctx context.Context, org grn.GRN, id uuid.UUID, what string, fn func(onTask) error) error {
 	return s.keys.WithPages(ctx, what, func(tx pgx.Tx, keys seal.PageKeys) error {
-		return fn(onTask{tx: tx, q: db.New(tx), key: taskKey{keys: keys, owner: seal.Owner{GRN: org.String()}, org: org, task: id}})
+		return fn(on(tx, keys, org, id))
 	})
+}
+
+func on(tx pgx.Tx, keys seal.PageKeys, org grn.GRN, id uuid.UUID) onTask {
+	return onTask{tx: tx, q: db.New(tx), key: taskKey{keys: keys, owner: seal.Owner{GRN: org.String()}, org: org, task: id}}
 }
 
 // load reads the task under a lock: the writer's where write is set, and

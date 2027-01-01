@@ -218,6 +218,33 @@ func (q *Queries) AskTaskErrand(ctx context.Context, arg AskTaskErrandParams) (T
 	return i, err
 }
 
+const askerParty = `-- name: AskerParty :one
+SELECT p.grn, coalesce(p.owner_grn, '')::text AS owner_grn, p.bot FROM cowork_parties p
+WHERE p.org_grn = $1 AND p.grn = $2 AND p.active
+  AND NOT EXISTS (SELECT 1 FROM bot_switch_offs o WHERE o.bot_grn = p.grn)
+LIMIT 1
+`
+
+type AskerPartyParams struct {
+	OrgGrn string
+	Who    string
+}
+
+type AskerPartyRow struct {
+	Grn      string
+	OwnerGrn string
+	Bot      bool
+}
+
+// [Party] for one who asked for a bot's work: a bot whose owner switched
+// it off is nobody that may be named.
+func (q *Queries) AskerParty(ctx context.Context, arg AskerPartyParams) (AskerPartyRow, error) {
+	row := q.db.QueryRow(ctx, askerParty, arg.OrgGrn, arg.Who)
+	var i AskerPartyRow
+	err := row.Scan(&i.Grn, &i.OwnerGrn, &i.Bot)
+	return i, err
+}
+
 const awaitTaskErrand = `-- name: AwaitTaskErrand :exec
 UPDATE task_errands
 SET state = 'waiting', since = now(), session_id = NULL, run_key = NULL, heard_at = NULL, stopped_why = NULL,
@@ -237,6 +264,39 @@ func (q *Queries) AwaitTaskErrand(ctx context.Context, arg AwaitTaskErrandParams
 	return err
 }
 
+const closeRows = `-- name: CloseRows :exec
+UPDATE inbox_rows SET started = true WHERE id = ANY($1::uuid[])
+`
+
+// A row that starts nothing any more.
+func (q *Queries) CloseRows(ctx context.Context, ids []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, closeRows, ids)
+	return err
+}
+
+const commentWork = `-- name: CommentWork :one
+SELECT asked_for, coalesce(depth + 1, 0)::integer AS depth FROM task_comments
+WHERE org_grn = $1 AND task_id = $2 AND id = $3
+`
+
+type CommentWorkParams struct {
+	OrgGrn string
+	TaskID pgtype.UUID
+	ID     pgtype.UUID
+}
+
+type CommentWorkRow struct {
+	AskedFor []string
+	Depth    int32
+}
+
+func (q *Queries) CommentWork(ctx context.Context, arg CommentWorkParams) (CommentWorkRow, error) {
+	row := q.db.QueryRow(ctx, commentWork, arg.OrgGrn, arg.TaskID, arg.ID)
+	var i CommentWorkRow
+	err := row.Scan(&i.AskedFor, &i.Depth)
+	return i, err
+}
+
 const confirmTask = `-- name: ConfirmTask :exec
 UPDATE tasks SET confirmed_by = $1::text, confirmed_version = version
 WHERE org_grn = $2 AND id = $3
@@ -251,6 +311,25 @@ type ConfirmTaskParams struct {
 func (q *Queries) ConfirmTask(ctx context.Context, arg ConfirmTaskParams) error {
 	_, err := q.db.Exec(ctx, confirmTask, arg.ByGrn, arg.OrgGrn, arg.ID)
 	return err
+}
+
+const countActiveAmong = `-- name: CountActiveAmong :one
+SELECT count(DISTINCT p.grn) FROM cowork_parties p
+WHERE p.org_grn = $1 AND p.grn = ANY($2::text[]) AND p.active
+  AND NOT EXISTS (SELECT 1 FROM bot_switch_offs o WHERE o.bot_grn = p.grn)
+`
+
+type CountActiveAmongParams struct {
+	OrgGrn string
+	Who    []string
+}
+
+// How many of who are active in the organization.
+func (q *Queries) CountActiveAmong(ctx context.Context, arg CountActiveAmongParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countActiveAmong, arg.OrgGrn, arg.Who)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const countComments = `-- name: CountComments :many
@@ -368,6 +447,15 @@ func (q *Queries) CountLiveTaskErrands(ctx context.Context, ownerGrn string) (in
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const deferRows = `-- name: DeferRows :exec
+UPDATE inbox_rows SET weigh_after = now() + interval '1 minute' WHERE id = ANY($1::uuid[]) AND NOT started
+`
+
+func (q *Queries) DeferRows(ctx context.Context, ids []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deferRows, ids)
+	return err
 }
 
 const deleteComment = `-- name: DeleteComment :exec
@@ -1765,7 +1853,7 @@ func (q *Queries) ListInboxLatest(ctx context.Context, arg ListInboxLatestParams
 const listInboxLinkLatest = `-- name: ListInboxLinkLatest :many
 SELECT l.id, l.link, l.of_type, l.of_id, l.locator, l.event, l.event_kind, l.company,
     coalesce(e.asked_by, CASE WHEN l.company = 'staff_ended' THEN g.ended_by ELSE g.allowed_by END, '')::text AS company_by, l.at, l.read_at, l.done_at, l.later FROM (
-    SELECT i.id, i.seq, i.owner_grn, i.org_grn, i.kind, i.link, i.task_id, i.of_type, i.of_id, i.at, i.read_at, i.done_at, i.later, i.company, i.notice, i.subject, i.service, i.event, i.event_kind, i.locator, i.gone_at, i.thread_id, row_number() OVER (PARTITION BY i.link ORDER BY i.at DESC, i.id) AS nth
+    SELECT i.id, i.seq, i.owner_grn, i.org_grn, i.kind, i.link, i.task_id, i.of_type, i.of_id, i.at, i.read_at, i.done_at, i.later, i.company, i.notice, i.subject, i.service, i.event, i.event_kind, i.locator, i.gone_at, i.thread_id, i.started, i.weigh_after, row_number() OVER (PARTITION BY i.link ORDER BY i.at DESC, i.id) AS nth
     FROM inbox_rows i
     WHERE i.owner_grn = $1 AND i.org_grn IS NOT DISTINCT FROM NULLIF($2::text, '')
         AND (i.of_type = 'event' OR $3::boolean AND i.of_type = 'company')
@@ -2817,6 +2905,54 @@ func (q *Queries) LockTaskNames(ctx context.Context, orgGrn string) error {
 	return err
 }
 
+const lockWaitingRows = `-- name: LockWaitingRows :many
+SELECT id, task_id, of_type, of_id, (done_at IS NOT NULL)::boolean AS put_away FROM inbox_rows
+WHERE owner_grn = $1 AND org_grn = $2::text AND id = ANY($3::uuid[])
+    AND gone_at IS NULL AND NOT started
+ORDER BY id
+FOR UPDATE
+`
+
+type LockWaitingRowsParams struct {
+	Who    string
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+type LockWaitingRowsRow struct {
+	ID      pgtype.UUID
+	TaskID  pgtype.UUID
+	OfType  string
+	OfID    pgtype.UUID
+	PutAway bool
+}
+
+func (q *Queries) LockWaitingRows(ctx context.Context, arg LockWaitingRowsParams) ([]LockWaitingRowsRow, error) {
+	rows, err := q.db.Query(ctx, lockWaitingRows, arg.Who, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockWaitingRowsRow
+	for rows.Next() {
+		var i LockWaitingRowsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TaskID,
+			&i.OfType,
+			&i.OfID,
+			&i.PutAway,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markErrandOfMarkedTask = `-- name: MarkErrandOfMarkedTask :execrows
 UPDATE task_errands e SET clean_run = NULL
 WHERE e.owner_grn = $1 AND e.id = $2 AND e.clean_run IS NOT NULL AND EXISTS (
@@ -3239,6 +3375,45 @@ func (q *Queries) SeatParty(ctx context.Context, arg SeatPartyParams) (SeatParty
 	return i, err
 }
 
+const seeTask = `-- name: SeeTask :one
+SELECT version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside FROM tasks
+WHERE org_grn = $1 AND id = $2
+`
+
+type SeeTaskParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+type SeeTaskRow struct {
+	Version    int64
+	MadeAt     pgtype.Timestamptz
+	MovedAt    pgtype.Timestamptz
+	DoneAt     pgtype.Timestamptz
+	Head       []byte
+	Text       []byte
+	KeyVersion int32
+	Outside    bool
+}
+
+// ShareTask where the transaction reads at one instant, which needs no
+// hold.
+func (q *Queries) SeeTask(ctx context.Context, arg SeeTaskParams) (SeeTaskRow, error) {
+	row := q.db.QueryRow(ctx, seeTask, arg.OrgGrn, arg.ID)
+	var i SeeTaskRow
+	err := row.Scan(
+		&i.Version,
+		&i.MadeAt,
+		&i.MovedAt,
+		&i.DoneAt,
+		&i.Head,
+		&i.Text,
+		&i.KeyVersion,
+		&i.Outside,
+	)
+	return i, err
+}
+
 const shareTask = `-- name: ShareTask :one
 SELECT version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside FROM tasks
 WHERE org_grn = $1 AND id = $2 FOR SHARE
@@ -3496,6 +3671,28 @@ func (q *Queries) TaskAskedBy(ctx context.Context, arg TaskAskedByParams) (strin
 	var column_1 string
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const taskConfirmation = `-- name: TaskConfirmation :one
+SELECT coalesce(confirmed_by, '')::text AS confirmed_by, coalesce(confirmed_version, 0)::bigint AS confirmed_version
+FROM tasks WHERE org_grn = $1 AND id = $2
+`
+
+type TaskConfirmationParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+type TaskConfirmationRow struct {
+	ConfirmedBy      string
+	ConfirmedVersion int64
+}
+
+func (q *Queries) TaskConfirmation(ctx context.Context, arg TaskConfirmationParams) (TaskConfirmationRow, error) {
+	row := q.db.QueryRow(ctx, taskConfirmation, arg.OrgGrn, arg.ID)
+	var i TaskConfirmationRow
+	err := row.Scan(&i.ConfirmedBy, &i.ConfirmedVersion)
+	return i, err
 }
 
 const taskConfirmed = `-- name: TaskConfirmed :one
@@ -3782,6 +3979,53 @@ func (q *Queries) TaskPeople(ctx context.Context, arg TaskPeopleParams) ([]TaskP
 	return items, nil
 }
 
+const taskWriters = `-- name: TaskWriters :many
+SELECT version, coalesce(by_grn, '')::text AS by_grn, asked_for, at, coalesce(depth + 1, 0)::integer AS depth
+FROM task_changes
+WHERE org_grn = $1 AND task_id = $2
+ORDER BY version
+`
+
+type TaskWritersParams struct {
+	OrgGrn string
+	TaskID pgtype.UUID
+}
+
+type TaskWritersRow struct {
+	Version  int64
+	ByGrn    string
+	AskedFor []string
+	At       pgtype.Timestamptz
+	Depth    int32
+}
+
+// Who wrote the task, and in what work.
+func (q *Queries) TaskWriters(ctx context.Context, arg TaskWritersParams) ([]TaskWritersRow, error) {
+	rows, err := q.db.Query(ctx, taskWriters, arg.OrgGrn, arg.TaskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TaskWritersRow
+	for rows.Next() {
+		var i TaskWritersRow
+		if err := rows.Scan(
+			&i.Version,
+			&i.ByGrn,
+			&i.AskedFor,
+			&i.At,
+			&i.Depth,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const tasksAllAreIn = `-- name: TasksAllAreIn :many
 WITH stands AS (
     SELECT w.who AS who_grn, w.who FROM unnest($1::text[]) AS w (who)
@@ -3949,6 +4193,64 @@ func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) error {
 		arg.ID,
 	)
 	return err
+}
+
+const waitingRows = `-- name: WaitingRows :many
+
+
+SELECT id, task_id, of_type, of_id, (done_at IS NOT NULL)::boolean AS put_away FROM inbox_rows
+WHERE owner_grn = $1 AND org_grn = $2::text AND kind = 'task' AND gone_at IS NULL
+    AND NOT started AND (weigh_after IS NULL OR weigh_after <= now())
+ORDER BY weigh_after NULLS FIRST, seq
+LIMIT $3
+`
+
+type WaitingRowsParams struct {
+	Who    string
+	OrgGrn string
+	Most   int32
+}
+
+type WaitingRowsRow struct {
+	ID      pgtype.UUID
+	TaskID  pgtype.UUID
+	OfType  string
+	OfID    pgtype.UUID
+	PutAway bool
+}
+
+// The statements of the move from where tasks were kept before
+// (ADR-0467 decisions 17 and 18): they take the times there were, and
+// the mark of outside words with them.
+// The way back from the move, and what the operator reads of it
+// (ADR-0467 decisions 18 to 20). Statements of the whole database, run
+// with every `serve api` stopped.
+// The rows of a bot's Inbox that no run was started for, those never
+// weighed first.
+func (q *Queries) WaitingRows(ctx context.Context, arg WaitingRowsParams) ([]WaitingRowsRow, error) {
+	rows, err := q.db.Query(ctx, waitingRows, arg.Who, arg.OrgGrn, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WaitingRowsRow
+	for rows.Next() {
+		var i WaitingRowsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TaskID,
+			&i.OfType,
+			&i.OfID,
+			&i.PutAway,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const withdrawQuestions = `-- name: WithdrawQuestions :exec

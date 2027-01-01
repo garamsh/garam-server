@@ -18,12 +18,22 @@ var _ orgexport.Part = (*Store)(nil)
 // WriteExport implements orgexport.Part: the bots its members
 // registered, and nothing of what the computers they are on told.
 func (s *Store) WriteExport(ctx context.Context, org grn.GRN, w orgexport.Writer) error {
+	return s.writeBots(ctx, org, "", w)
+}
+
+// WriteBot writes what the file has of one bot of org alone.
+func (s *Store) WriteBot(ctx context.Context, org, bot grn.GRN, w orgexport.Writer) error {
+	return s.writeBots(ctx, org, bot.String(), w)
+}
+
+// writeBots writes the registrations of every bot of org, or of only where it is named.
+func (s *Store) writeBots(ctx context.Context, org grn.GRN, only string, w orgexport.Writer) error {
 	return orgexport.ListRows(ctx, w, orgexport.FolderOrganization+"/registered-bots.json", func(ctx context.Context, after string) ([]orgexport.Row, error) {
 		const op = "read an organization's registered bots for its file"
 		var out []orgexport.Row
 		var shut []orgexport.Item
 		err := s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, keys seal.Keys) error {
-			rows, err := s.q.WithTx(tx).ExportRegistered(ctx, db.ExportRegisteredParams{OrgGrn: org.String(), After: after, Most: orgexport.PageSize})
+			rows, err := s.q.WithTx(tx).ExportRegistered(ctx, db.ExportRegisteredParams{OrgGrn: org.String(), After: after, Only: only, Most: orgexport.PageSize})
 			if err != nil {
 				return pgxerr.Classify(err, op, nil, nil)
 			}

@@ -10,6 +10,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/spf13/cobra"
@@ -27,12 +28,15 @@ import (
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
 	"github.com/garamsh/garam-server/platform/internal/botrun"
 	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
+	"github.com/garamsh/garam-server/platform/internal/botswitch"
+	botswitchpg "github.com/garamsh/garam-server/platform/internal/botswitch/postgres"
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	appconn "github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	dpoppg "github.com/garamsh/garam-server/platform/internal/dpop/postgres"
+	"github.com/garamsh/garam-server/platform/internal/givenwork"
 	"github.com/garamsh/garam-server/platform/internal/health"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	identitypg "github.com/garamsh/garam-server/platform/internal/identity/postgres"
@@ -54,10 +58,12 @@ import (
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	sealpg "github.com/garamsh/garam-server/platform/internal/seal/postgres"
+	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
 	"github.com/garamsh/garam-server/platform/internal/watch"
 	watchpg "github.com/garamsh/garam-server/platform/internal/watch/postgres"
 	connectionspec "github.com/garamsh/garam/bot/api/cluster-connection/v1alpha1"
 	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 // newServeMachineCommand constructs `garam serve machine`: the
@@ -104,6 +110,10 @@ func serveMachine(cmd *cobra.Command) error {
 	}
 
 	registrationLimit, err := instanceRegistrationLimit()
+	if err != nil {
+		return err
+	}
+	starts, err := givenLimits()
 	if err != nil {
 		return err
 	}
@@ -249,6 +259,7 @@ func serveMachine(cmd *cobra.Command) error {
 		Delivery:                  message.Config{Wakes: messageWakes},
 		BotAccessTokenLifetime:    tokenLifetime,
 		InstanceRegistrationLimit: registrationLimit,
+		GivenLimits:               starts,
 		DeclarationWakes:          wakes,
 		TurnWakes:                 turnWakes,
 		TurnArrivals:              turnArrivals,
@@ -342,6 +353,9 @@ type MachineConfig struct {
 	// registrations per client address per minute; zero takes the app
 	// package's default (REG-8).
 	InstanceRegistrationLimit int
+	// GivenLimits bound how much given work begins in an hour (garam
+	// ADR-0481 decision 16); a zero one takes the ADR's number.
+	GivenLimits botrun.Limits
 	// TurnWakes is where a request held on a chat turn waits for the turn
 	// to be written. Nil holds each until its wait ends.
 	TurnWakes *chat.TurnWakes
@@ -522,6 +536,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 		WithSendPolicy(cfg.Decisions, recordStore, registrationpg.New(pool, cfg.SpaceKeys)).
 		WithBotAvailability(cfg.Availability).
 		WithBotRuns(botrunpg.New(pool)).
+		WithGivenWork(givenWork(pool, cfg)).
 		WithChatTurns(chatpg.New(pool, cfg.SpaceKeys).WithArrivals(cfg.TurnArrivals)).
 		WithChatCards(chatpg.NewCards(cfg.SpaceKeys)).
 		WithSuggestions(cfg.Suggestions).
@@ -753,3 +768,17 @@ func transitSettings(key envName) (*transit.Settings, error) {
 // time, so a token is usable at once on a peer or a database whose
 // clock trails this process's. It moves the start alone.
 const tokenBackdate = time.Minute
+
+// givenWork starts the bots on what was given to them, where no switch
+// holds them.
+func givenWork(pool *pgxpool.Pool, cfg MachineConfig) *givenwork.Service {
+	switches := botswitchpg.New(pool)
+	holds := func(ctx context.Context, tx pgx.Tx, keys seal.Keys, org, bot grn.GRN) (bool, error) {
+		held, err := switches.Held(ctx, tx, keys, org, bot)
+		return held != botswitch.HeldNone, err
+	}
+	return givenwork.New(
+		botrunpg.New(pool).WithHolds(cfg.SpaceKeys, holds),
+		taskpg.New(cfg.SpaceKeys.Scoped(seal.Tasks)).WithHolds(holds),
+		cfg.GivenLimits)
+}
