@@ -57,6 +57,7 @@ const ChatMessageParser = parserFor<ChatMessage>()(
       .optional(),
     requestId: z.string().optional(),
     sentAt: z.string(),
+    failure: z.object({ reason: z.string(), alone: z.boolean() }).optional(),
   }),
 );
 

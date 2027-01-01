@@ -4,7 +4,6 @@ import (
 	"errors"
 	"math"
 	"net/http"
-	"slices"
 	"strconv"
 	"time"
 
@@ -14,6 +13,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -78,20 +78,24 @@ func (s *Server) ListEmailDomains(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
-	var domains []agentemail.Domain
-	if s.emailDomains != nil {
-		if domains, err = s.emailDomains.List(r.Context(), o); err != nil {
-			writeError(w, err)
-			return
-		}
-	}
+	var after uuid.UUID
 	if page.After.ID != "" {
-		at := slices.IndexFunc(domains, func(d agentemail.Domain) bool { return d.ID.String() == page.After.ID })
-		if at < 0 {
+		if after, err = uuid.Parse(page.After.ID); err != nil {
 			writeError(w, listfilter.ErrToken)
 			return
 		}
-		domains = domains[at+1:]
+	}
+	var domains []agentemail.Domain
+	if s.emailDomains != nil {
+		// One more than the page says whether another follows.
+		domains, err = s.emailDomains.List(r.Context(), o, after, page.Size+1)
+		if errors.Is(err, agentemail.ErrNotFound) {
+			err = listfilter.ErrToken
+		}
+		if err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	out := apigen.EmailDomainPage{Domains: []apigen.EmailDomain{}}
 	if len(domains) > page.Size {
@@ -108,6 +112,10 @@ func (s *Server) ListEmailDomains(w http.ResponseWriter, r *http.Request, orgSlu
 // ConnectEmailDomain starts the connecting of a domain.
 func (s *Server) ConnectEmailDomain(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
 	o, err := s.emailAdministrator(r, orgSlug)
+	var by *user.User
+	if err == nil {
+		by, err = s.currentUser(r)
+	}
 	if err == nil && s.emailDomains == nil {
 		err = agentemail.ErrUnconfigured
 	}
@@ -120,7 +128,7 @@ func (s *Server) ConnectEmailDomain(w http.ResponseWriter, r *http.Request, orgS
 		writeError(w, err)
 		return
 	}
-	d, err := s.emailDomains.Connect(r.Context(), o, body.Name, body.Receives)
+	d, err := s.emailDomains.Connect(r.Context(), o, by.GRN, body.Name, body.Receives)
 	if err != nil {
 		writeError(w, err)
 		return

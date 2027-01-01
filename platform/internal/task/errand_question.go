@@ -100,6 +100,10 @@ type ErrandAnswer struct {
 // question is answered by its own buttons alone, a read or a copy is
 // let by one or answered in words, and a bot's own takes none.
 func (q ErrandQuestion) Takes(a ErrandAnswer) error {
+	// One whose words did not open has no kind.
+	if q.Kind == "" {
+		return ErrErrandAnswer
+	}
 	if a.Press == "" {
 		if q.Kind == ErrandAsksReaders || q.Asks.CheckAnswer(a.Button, a.Words) != nil {
 			return ErrErrandAnswer

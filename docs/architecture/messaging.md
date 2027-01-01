@@ -455,6 +455,14 @@ conversation and no other
   again to a process that stopped before its next poll
   ([ADR-0486](./adr/0486-a-bots-answer-ends-its-chat-turn.md)). That
   poll's cursor still acknowledges a turn that got no answer.
+- **An answer says what its task failed for,** where the bot names it
+  (`failure` of `replyBotChat`, garam ADR-0491): a reason of an open
+  enumeration, kept with the message in `org_messages.failure` and not
+  sealed, since it is no word of the chat, and whether the body is only a
+  sentence of it. One that is not the shape of a reason is dropped and
+  the answer kept. A reason garam does not know is kept and answered as
+  it is. The console says those it knows in the reader's language, and
+  leads who may connect a cluster to the connectors, where its key is.
 - **No turn ends in silence.** A turn acknowledged with no reply, or
   one that spent its three attempts (`EndSpentTurns`, run by each poll
   before it claims), is answered with `chat.NoticeUnanswered`. A notice

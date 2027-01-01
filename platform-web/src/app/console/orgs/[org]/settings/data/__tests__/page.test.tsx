@@ -11,6 +11,7 @@ import {
   CompanyData,
   PREPARING_MS,
 } from "@/app/console/orgs/[org]/settings/data/_components/company-data";
+import { rememberPress } from "@/app/console/orgs/[org]/settings/data/_components/remembered-press";
 import type { OrgExport } from "@/features/orgs";
 import { prepareOrgExport } from "@/features/orgs/actions";
 import type { Locale } from "@/lib/locale";
@@ -446,6 +447,25 @@ describe("a press", () => {
     await draw({ resume: ID });
 
     expect(followed).toEqual([`${PAGE}/${ID}/file`]);
+  });
+
+  it("to download waits for the document to have loaded", async () => {
+    listed(mine());
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+    const state = vi.spyOn(document, "readyState", "get");
+    state.mockReturnValue("interactive");
+    rememberPress("acme", { act: "download", id: ID });
+
+    await draw({ resume: ID });
+    await vi.waitFor(() => expect(window.location.search).toBe(""));
+    expect(click).not.toHaveBeenCalled();
+
+    state.mockReturnValue("complete");
+    window.dispatchEvent(new Event("load"));
+
+    expect(click).toHaveBeenCalledOnce();
   });
 
   it("an address alone names does nothing", async () => {
