@@ -52,6 +52,11 @@ jobs:
         run: make -C platform compile-cache
       - if: steps.cache.outputs.cache-hit != 'true'
         run: make -C deploy/charts compile-cache
+      # The zips the modules were unpacked from are over half of what the
+      # cache holds once compressed, and no build reads them again: go
+      # reads the unpacked folders and the hashes beside them.
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: find "$(go env GOMODCACHE)/cache/download" -name '*.zip' -delete
 
   # policy's dependencies, compiled for its gate and its suites.
   cargo:
