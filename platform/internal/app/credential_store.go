@@ -25,6 +25,10 @@ type CredentialStore interface {
 	// ErrRegistrationRefused where it was spent, expired or unknown
 	// (REG-3, REG-4).
 	SpendRegistrationToken(ctx context.Context, hash string) (grn.GRN, error)
+	// RegistrationTokenLive answers whether hash is still g's
+	// registration token: neither spent, replaced nor expired. It
+	// changes nothing.
+	RegistrationTokenLive(ctx context.Context, g grn.GRN, hash string) (bool, error)
 	// BindKey withdraws every key g held, deletes their tokens, binds
 	// key as g's only live key and holds id as g's workload identity,
 	// none where id is nil, in one transaction (REG-6, REG-9).

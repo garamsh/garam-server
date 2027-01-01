@@ -17,6 +17,7 @@ import (
 // of org_changes, and why.
 var unrecordedOperations = map[string]string{
 	"checkEmailDomain":                  "looks at the DNS and sets nothing of the organization",
+	"takeKeptSecret":                    "takes once what an operation made, and the making is recorded",
 	"createIamPolicy":                   "a rule's write, which the policy service records",
 	"renameIamPolicy":                   "a rule's write, which the policy service records",
 	"deleteIamPolicy":                   "a rule's write, which the policy service records",
