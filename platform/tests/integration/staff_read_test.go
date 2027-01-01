@@ -18,13 +18,17 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	accesslogpg "github.com/garamsh/garam-server/platform/internal/accesslog/postgres"
 	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
+	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
+	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
+	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/staffaccess"
 	staffaccesspg "github.com/garamsh/garam-server/platform/internal/staffaccess/postgres"
@@ -90,6 +94,8 @@ func newStaffReadWorld(t *testing.T, name string) *staffReadWorld {
 		WithCowork(w.pages).WithStaffReading(api.StaffReading{
 		Readers: []grn.GRN{w.gina}, Readings: staffaccesspg.NewReadings(w.pool), Documents: w.held,
 		Tasks: taskpg.New(w.held.Scoped(seal.Tasks)),
+		Bots:  []api.BotSettings{botpg.New(reads, w.held), registrationpg.New(reads, w.held.Store), botrecordpg.New(reads)},
+		Runs:  botrunpg.New(reads), Records: accesslogpg.New(reads),
 	})
 	mux := http.NewServeMux()
 	srv.MountStaff(mux, api.RecoverPanics)
@@ -531,6 +537,7 @@ func TestStaffRead_AFileIsCutWithinAPiece(t *testing.T) {
 		w.tokens["gina"] = w.session(t, w.gina)
 		execSQL(t, w.pool, `DELETE FROM cowork_shares`)
 		share()
+		require.NoError(t, w.grants.End(ctx, w.org, w.owner, g.ID))
 		g = w.allowed(t, staffaccess.Scope{Thing: w.team, Opens: staffaccess.Documents})
 	}
 }

@@ -125,6 +125,11 @@ func (s *Store) End(ctx context.Context, org, by grn.GRN, id string) error {
 	})
 }
 
+// EndAll ends in tx every grant there is, as garam's own act.
+func EndAll(ctx context.Context, tx pgx.Tx) error {
+	return pgxerr.Classify(db.New(tx).EndEvery(ctx), "end every staff grant", nil, nil)
+}
+
 // hold answers whether the grant is active, which it stays until the
 // transaction ends it.
 func hold(ctx context.Context, q *db.Queries, org grn.GRN, grant pgtype.UUID) (bool, error) {

@@ -43,6 +43,10 @@ FOR NO KEY UPDATE;
 UPDATE staff_grants SET ended_at = least(clock_timestamp(), ends_at), ended_by = @ended_by::text
 WHERE org_grn = @org_grn AND id = @id AND ended_at IS NULL;
 
+-- name: EndEvery :exec
+UPDATE staff_grants SET ended_at = clock_timestamp()
+WHERE ended_at IS NULL AND ends_at > clock_timestamp();
+
 -- name: List :many
 SELECT id, allowed_by, ended_by, started_at, ends_at, ended_at, reason, key_version,
     (ended_at IS NULL AND ends_at > clock_timestamp())::boolean AS active

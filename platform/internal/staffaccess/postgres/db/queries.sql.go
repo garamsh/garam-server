@@ -95,6 +95,16 @@ func (q *Queries) End(ctx context.Context, arg EndParams) error {
 	return err
 }
 
+const endEvery = `-- name: EndEvery :exec
+UPDATE staff_grants SET ended_at = clock_timestamp()
+WHERE ended_at IS NULL AND ends_at > clock_timestamp()
+`
+
+func (q *Queries) EndEvery(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, endEvery)
+	return err
+}
+
 const exportGrants = `-- name: ExportGrants :many
 SELECT g.id, g.reason, g.key_version, json_strip_nulls(json_build_object('id', g.id,
     'allowedBy', json_build_object('grn', g.allowed_by, 'name', allower.nickname), 'startedAt', g.started_at, 'endsAt', g.ends_at,

@@ -590,6 +590,8 @@ has one: both compare it, so a file of another environment is refused.
      every app connection goes, since one that ended after the backup
      would be good again. Everybody signs in and connects their apps
      again.
+   - What owners allowed Garam staff to read is ended, for the same
+     reason. An owner who still wants it allows it again.
    - The records of all this are kept, so the next restore knows of
      them.
 
