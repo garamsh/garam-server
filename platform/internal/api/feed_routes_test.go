@@ -37,7 +37,7 @@ var feedClassification = map[string]string{
 	"checkEmailDomain":        "writes email_domains, which no trigger watches",
 	"setBotEmail":             "writes the email tables and bot_answerers, which no trigger watches",
 	"nameBotEmailResponsible": "writes bot_answerers, which no trigger watches",
-	"updateBotWork":           "writes bot_work_settings, which no trigger watches",
+	"updateBotWork":           "writes bot_work_settings, which no trigger watches, and policies through the policy service",
 	"stopBotRun":              "writes bot_runs and bot_chat_turns, which no trigger watches",
 	"updateOrgBotWork":        "writes orgs.bot_work_*, which no trigger watches",
 	"takeKeptSecret":          "writes kept_secrets, which no trigger watches (ADR-0473)",

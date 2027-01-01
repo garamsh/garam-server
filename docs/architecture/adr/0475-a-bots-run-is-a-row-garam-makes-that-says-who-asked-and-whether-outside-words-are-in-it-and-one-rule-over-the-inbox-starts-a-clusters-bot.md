@@ -4,7 +4,9 @@
 > owner's own (1 to 3), the mark of outside words but what one run
 > hands the next (4, 5) and the start of a cluster's bot on what it was
 > given (8 to 10, in part); garam-server's part of garam's ADR-0481;
-> amends
+> superseded in part by
+> [ADR-0502](./0502-which-guardrail-says-who-may-give-a-bot-work-is-read-from-its-text.md)
+> (decision 12: no GRN of the guardrail is kept); amends
 > [ADR-0360](./0360-a-message-a-person-posts-to-a-cluster-bot-is-a-chat-turn-its-process-polls-apart-from-its-mailbox-and-its-answer-returns-to-the-conversation.md)
 > (`pollBotChat` hands out more than a person's message),
 > [ADR-0467](./0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
