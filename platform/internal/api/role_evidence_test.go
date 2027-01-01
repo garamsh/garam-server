@@ -215,6 +215,15 @@ func TestSeatRights_ARightIsGivableByWhoHoldsItsEvidence(t *testing.T) {
 	assert.Equal(t, map[string]bool{
 		"admin-role": false, "member-role": true, "admin-team": false, "plain-team": true,
 	}, givable)
+
+	// A permit that names the team, and does not tell what it gives,
+	// takes the right to write permits with the place.
+	m.policies.naming = []policyrelay.Named{{Body: policyrelay.Body{Kind: policyrelay.KindPermit}}}
+	rec = m.do(t, "GET", "/orgs/"+m.slug+"/seats/reviewer/rights", "", m.member)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	for _, right := range decodeBody[apigen.BotSeatRightList](t, rec).Rights {
+		assert.Equal(t, right.Id == "member-role", right.Givable, right.Id)
+	}
 }
 
 // ADR-0473 decision 4: bots follow a skill's text, so writing it or its
