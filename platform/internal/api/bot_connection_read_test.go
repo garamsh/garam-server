@@ -72,7 +72,8 @@ func newBotReading(t *testing.T) botReadingFixture {
 			Status: connection.StatusReconnectNeeded},
 	}}
 	providers := connection.Providers{List: []connection.Provider{
-		{ID: "mail", PersonOnly: true}, {ID: "drive"}}}
+		{ID: "mail", PersonOnly: true, Attribution: &connection.Attribution{
+			Name: "Mail", URL: "https://mail.example", Mark: "mail"}}, {ID: "drive"}}}
 	service := connection.NewService(store, connection.Config{Providers: providers})
 	r.server.WithConnections(service)
 	r.server.WithConnectionCalls(connection.NewCalls(
@@ -99,6 +100,9 @@ func TestBotConnections_AreAnsweredWithWhatKeepsABotFromThem(t *testing.T) {
 	assert.True(t, *got.Connections[0].PersonOnly)
 	assert.Nil(t, got.Connections[0].Unusable)
 	assert.Equal(t, "a@mail.example", *got.Connections[0].Account)
+	assert.Equal(t, &apigen.Attribution{Name: "Mail", Url: "https://mail.example", Mark: "mail"},
+		got.Connections[0].Attribution)
+	assert.Nil(t, got.Connections[1].Attribution)
 	assert.Nil(t, got.Connections[1].PersonOnly)
 	require.NotNil(t, got.Connections[1].Unusable)
 	assert.Equal(t, "blocked", *got.Connections[1].Unusable, "before that it needs connecting again")

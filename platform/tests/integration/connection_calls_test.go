@@ -426,6 +426,31 @@ func TestConnectionCall_OnlyAPressHandsOverAgain(t *testing.T) {
 	assert.NotNil(t, w.shown(t, late.ID).Contents, "what ended lately is kept")
 }
 
+// TestConnectionCall_AKeptAnswerTakesTheOrganizationsStorage holds
+// ADR-0477 decision 13: what is kept of an answer is counted until the
+// sweep deletes it.
+func TestConnectionCall_AKeptAnswerTakesTheOrganizationsStorage(t *testing.T) {
+	ctx := context.Background()
+	w := newCallsWorld(t, connection.ValueAsk)
+	kept := func(org grn.GRN) int64 {
+		n, err := w.store.Bytes(ctx, org)
+		require.NoError(t, err)
+		return n
+	}
+	made := w.make(t, "create", `{}`)
+	assert.Zero(t, kept(w.acme), "arguments alone are no answer")
+
+	answer := `{"content":"` + strings.Repeat("x", 1000) + `"}`
+	w.caller.answer = &connection.Answer{Outcome: connection.CallDone, Result: json.RawMessage(answer)}
+	w.press(t, w.shown(t, made.ID), connection.PressAllow)
+	assert.Greater(t, kept(w.acme), int64(len(answer)), "the sealed answer")
+	assert.Zero(t, kept(grnOf("org", "another")))
+
+	execSQL(t, w.pool, `UPDATE connection_calls SET ended_at = now() - interval '31 days' WHERE id = $1`, made.ID)
+	require.NoError(t, w.store.Sweep(ctx))
+	assert.Zero(t, kept(w.acme))
+}
+
 // TestConnectionCall_TheRecordKeepsTheTimeItWasFirstWritten holds a line
 // of the log to its place while its call goes on.
 func TestConnectionCall_TheRecordKeepsTheTimeItWasFirstWritten(t *testing.T) {

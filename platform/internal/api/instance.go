@@ -9,6 +9,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -54,6 +55,10 @@ func (s *Server) CreateInstance(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
+	if err := s.authorizeInstallation(r, orgGRN(orgSlug), u, installation); err != nil {
+		writeError(w, err)
+		return
+	}
 	var body apigen.InstanceCreation
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)
@@ -91,8 +96,17 @@ func (s *Server) CreateInstance(w http.ResponseWriter, r *http.Request, orgSlug 
 // ReissueInstanceRegistrationToken answers a new registration token,
 // spending any the instance held (ADR-0184 decisions 3 and 7).
 func (s *Server) ReissueInstanceRegistrationToken(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug, instanceSlug apigen.InstanceSlug) {
-	stores, i, _, err := s.instanceInstallationCall(r, s.manager, orgSlug, installationSlug, instanceSlug, org.ActionInstanceReissue)
+	var u *user.User
+	by := func(r *http.Request, of ...grn.GRN) (who *user.User, err error) {
+		u, err = s.manager(r, of...)
+		return u, err
+	}
+	stores, i, installation, err := s.instanceInstallationCall(r, by, orgSlug, installationSlug, instanceSlug, org.ActionInstanceReissue)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.authorizeInstallation(r, orgGRN(orgSlug), u, installation, i.GRN); err != nil {
 		writeError(w, err)
 		return
 	}

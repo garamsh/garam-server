@@ -13,7 +13,6 @@ import (
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/keptsecret"
 	keptsecretpg "github.com/garamsh/garam-server/platform/internal/keptsecret/postgres"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	sealpg "github.com/garamsh/garam-server/platform/internal/seal/postgres"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/grn"
@@ -227,7 +226,7 @@ func TestKeptSecret_OpensAfterTheSpaceKeyIsRotated(t *testing.T) {
 func TestKeptSecret_GoesWithItsOrganization(t *testing.T) {
 	w := newKeptWorld(t)
 	w.keep(t, w.ada, "a", time.Time{})
-	require.NoError(t, deleteOrg(context.Background(), orgpg.New(w.pool), w.org))
+	require.NoError(t, deleteOrg(context.Background(), orgsOn(w.pool), w.org))
 	var rows int
 	require.NoError(t, w.pool.QueryRow(context.Background(), `SELECT count(*) FROM kept_secrets`).Scan(&rows))
 	assert.Zero(t, rows)

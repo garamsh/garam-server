@@ -517,6 +517,7 @@ impl Platform {
         let request = self.request(pb::PoliciesNamingRequest {
             org: org.into(),
             entity: entity(of),
+            parties: Vec::new(),
         });
         let found = self.grpc.policies_naming(request).await?.into_inner();
         Ok(found
@@ -527,6 +528,47 @@ impl Platform {
                 p.policy.unwrap().policy
             })
             .collect())
+    }
+
+    /// What each policy naming `of` is said to give, as its action on
+    /// its entity.
+    async fn given(&mut self, org: &str, of: Named) -> Vec<String> {
+        let request = self.request(pb::PoliciesNamingRequest {
+            org: org.into(),
+            entity: entity(of),
+            parties: Vec::new(),
+        });
+        let found = self.grpc.policies_naming(request).await.unwrap();
+        let given = found
+            .into_inner()
+            .policies
+            .into_iter()
+            .flat_map(|p| p.gives);
+        given
+            .map(|g| {
+                let on = g.resource.unwrap();
+                format!("{} {} {}", g.action, on.r#type, on.id)
+            })
+            .collect()
+    }
+
+    /// Of the permits naming `of`, those said to give by membership,
+    /// and whether a guardrail may be on one of `parties`.
+    async fn standing(&mut self, org: &str, of: Named, parties: &[Named]) -> (Vec<String>, bool) {
+        let request = self.request(pb::PoliciesNamingRequest {
+            org: org.into(),
+            entity: entity(of),
+            parties: parties.iter().filter_map(|p| subject(*p)).collect(),
+        });
+        let found = self.grpc.policies_naming(request).await.unwrap();
+        let found = found.into_inner();
+        let given = found
+            .policies
+            .into_iter()
+            .filter(|p| !p.gives.is_empty() && !p.resource_only)
+            .map(|p| p.policy.unwrap().policy)
+            .collect();
+        (given, found.guarded)
     }
 
     async fn watches(&mut self, who: Named) -> bool {
@@ -1044,6 +1086,61 @@ async fn any_policy_decides_counts_an_active_permit_or_guardrail_alone(pool: PgP
     refused(service.decides(ACME, "doc_%").await, Code::InvalidArgument);
 }
 
+/// ADR-0473 decision 4: a permit counts for who joins what its head's
+/// principal names or its conditions read, and no permit that names it
+/// as a resource alone does. A guardrail is told of who gives where it
+/// is not on everybody and may be on them.
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn policies_naming_says_who_gains_by_membership_and_who_is_guarded(pool: PgPool) {
+    seed(&pool).await;
+    let mut service = platform(pool).await;
+    let read = LEE_WATCHES_BOT.replace(
+        "principal == Iam::User::\"grn:acme/iam/user/lee\"",
+        "principal",
+    );
+    let conditioned = read.replace(
+        ");",
+        ") when { principal == Iam::User::\"grn:acme/iam/user/lee\" };",
+    );
+    for (slug, body) in [
+        ("p-on-lee", permit(LEE_WATCHES_BOT)),
+        ("p-reads", permit(&conditioned)),
+        ("p-everybody", guardrail(NO_ONE_WATCHES_BOT)),
+    ] {
+        service.create(Some(OWEN), slug, body).await.unwrap();
+        service.activate(Some(OWEN), slug).await.unwrap();
+    }
+    // What the platform wrote for itself, such as a page's list, is on
+    // nobody a caller gives for.
+    service
+        .create(None, "doc-listed-1", guardrail(PLAN_IS_LISTED))
+        .await
+        .unwrap();
+    service.activate(None, "doc-listed-1").await.unwrap();
+    // The bot is what both are on, and neither gives it anything.
+    let (given, guarded) = service.standing(ACME, BOT, &[LEE]).await;
+    assert!(!given.contains(&policy_of("p-on-lee")), "{given:?}");
+    assert!(!guarded, "a guardrail on everybody binds whoever is given");
+    // Lee is whom the head names.
+    let (given, _) = service.standing(ACME, LEE, &[]).await;
+    assert!(given.contains(&policy_of("p-on-lee")), "{given:?}");
+
+    let on_lee = NO_ONE_WATCHES_BOT.replace(
+        "principal,",
+        "principal == Iam::User::\"grn:acme/iam/user/lee\",",
+    );
+    service
+        .create(Some(OWEN), "p-guard-lee", guardrail(&on_lee))
+        .await
+        .unwrap();
+    service.activate(Some(OWEN), "p-guard-lee").await.unwrap();
+    assert!(service.standing(ACME, BOT, &[LEE]).await.1);
+    assert!(service.standing(ACME, BOT, &[KIM, LEE]).await.1);
+    assert!(!service.standing(ACME, BOT, &[KIM]).await.1);
+    assert!(!service.standing(ACME, BOT, &[]).await.1);
+}
+
 /// What a bot was given is read when it leaves its seat: the active
 /// policies somebody wrote that name it, and none the platform wrote.
 #[sqlx::test(migrator = "MIGRATIONS")]
@@ -1071,6 +1168,11 @@ async fn policies_naming_answers_what_somebody_wrote_and_is_active(pool: PgPool)
     assert_eq!(
         service.naming(ACME, BOT).await.unwrap(),
         ["p-guard", "p-link", "p-permit"].map(policy_of)
+    );
+    // The permit alone gives, and says what.
+    assert_eq!(
+        service.given(ACME, BOT).await,
+        ["iam:bot.watch Bot grn:acme/iam/bot/bot"]
     );
     // The version that decides is the one that is read.
     service

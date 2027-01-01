@@ -16,7 +16,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -134,7 +133,7 @@ func TestOperatorLockOrder_AKeyWithdrawalAndAnExchangeSweepingItsTokensBothCompl
 	ctx := context.Background()
 	emptyHeap(t, pool(t), "operators") // migrates and truncates the database; the store runs on p
 	p := indexScanPool(t)
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	store := operatorpg.New(p)
 	svc := keyService(store)
 	subject := register(t, store, "controller")
@@ -228,7 +227,7 @@ func TestOperatorLockOrder_AnAudiencesDeletionAndAnExchangeSweepingTokensNamingI
 	ctx := context.Background()
 	emptyHeap(t, pool(t), "operators") // migrates and truncates the database; the store runs on p
 	p := indexScanPool(t)
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	store := operatorpg.New(p)
 	svc := keyService(store)
 	subject := register(t, store, "controller")
@@ -280,7 +279,7 @@ func TestOperatorLockOrder_TheDeletionsOfAClientAndOfItsAudienceBothComplete(t *
 	ctx := context.Background()
 	emptyHeap(t, pool(t), "operators") // migrates and truncates the database; the store runs on p
 	p := indexScanPool(t)
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	store := operatorpg.New(p)
 	subject := register(t, store, "controller")
 	audience := register(t, store, "hosted")
@@ -329,7 +328,7 @@ func TestOperatorLockOrder_TwoExchangesOfOneOperatorTrimmingAndSweepingTheSameTo
 	ctx := context.Background()
 	emptyHeap(t, pool(t), "operators") // migrates and truncates the database; the store runs on p
 	p := indexScanPool(t)
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	store := operatorpg.New(p)
 	svc := keyService(store)
 	subject := register(t, store, "controller")
@@ -452,7 +451,7 @@ func TestOperatorLockOrder_AnOrganizationDeletionAndAnExchangeNamingAnAudienceBo
 			ctx := context.Background()
 			p := pool(t)
 			emptyHeap(t, p, "operators")
-			orgs := orgpg.New(p)
+			orgs := orgsOn(p)
 			require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 			store := operatorpg.New(p)
 			svc := keyService(store)
@@ -518,7 +517,7 @@ func TestOperatorLockOrder_AnAudiencesDeletionAndAWriterOfTheClientsTokensBothCo
 			ctx := context.Background()
 			emptyHeap(t, pool(t), "operators") // migrates and truncates the database; the store runs on p
 			p := indexScanPool(t)
-			require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+			require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 			store := operatorpg.New(p)
 			client := register(t, store, "controller")
 			audience := register(t, store, "hosted")
@@ -602,7 +601,7 @@ func TestOperatorLockOrder_AnAudiencesDeletionAndAnExchangeHoldingNoTokenItWaits
 			ctx := context.Background()
 			pool(t) // migrates and truncates the database; the store runs on p
 			p := indexScanPool(t)
-			require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+			require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 			store := operatorpg.New(p)
 			client := register(t, store, "controller")
 			audience := register(t, store, "hosted")

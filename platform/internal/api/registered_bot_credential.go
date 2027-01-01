@@ -414,6 +414,9 @@ func (s *Server) credentialBot(r *http.Request, token string) (grn.GRN, error) {
 	if err != nil {
 		return grn.GRN{}, err
 	}
+	if err := s.refuseErased(ctx, orgGRN(bot.Organization)); err != nil {
+		return grn.GRN{}, err
+	}
 	if s.orgs == nil || s.botRecords == nil {
 		return grn.GRN{}, errorx.New(errorx.KindUnavailable, "registered bots are not configured")
 	}

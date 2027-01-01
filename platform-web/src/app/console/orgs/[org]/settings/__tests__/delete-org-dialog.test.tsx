@@ -148,6 +148,28 @@ describe("delete organization dialog", () => {
     ]);
   });
 
+  it("says the deletion goes on while a service is still erasing", async () => {
+    revalidatePath.mockClear();
+    server.use(
+      http.delete(`${API_URL}/v1/orgs/:org`, () =>
+        problem(409, "failed_precondition", "refused", {
+          reason: "org.services_busy",
+        }),
+      ),
+    );
+    const { user, dialog } = await open();
+    await enter(user, dialog.getByLabelText(/Type Acme to confirm/), "Acme");
+    await user.click(
+      dialog.getByRole("button", { name: "Delete organization" }),
+    );
+
+    expect(await dialog.findByText(/goes on by itself/)).toHaveAttribute(
+      "role",
+      "alert",
+    );
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["org.changed", /changed meanwhile/],
     ["org.clusters_busy", /still removing/],

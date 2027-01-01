@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
@@ -343,6 +344,16 @@ func (s *Server) comment(w http.ResponseWriter, r *http.Request, who commenter) 
 		return
 	}
 	draft := commentDraftFromAPI(body)
+	// An empty comment is refused, so a line does not make one of it. A
+	// person on a copy writes in no run.
+	if who.c != nil && strings.TrimSpace(draft.Body) != "" {
+		words, err := s.namedText(r, who.c.org, &draft.Body)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		draft.Body = *words
+	}
 	out, err := s.tells(r, who, draft.Body, func(t document.CommentTelling) (out document.Comment, err error) {
 		if who.who.Errand == nil {
 			return s.cowork.Comment(r.Context(), who.on, who.id(), draft, t)
@@ -377,6 +388,14 @@ func (s *Server) changeComment(w http.ResponseWriter, r *http.Request, who comme
 	if err := s.counts(r, who); err != nil {
 		writeError(w, err)
 		return
+	}
+	if who.c != nil && body.Body != nil && strings.TrimSpace(*body.Body) != "" {
+		named, err := s.namedText(r, who.c.org, body.Body)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		body.Body = named
 	}
 	change, words := document.CommentChange{Body: body.Body, Resolved: body.Resolved}, ""
 	if body.Body != nil {

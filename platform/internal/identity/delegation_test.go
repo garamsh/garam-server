@@ -15,6 +15,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/signer"
 	"github.com/garamsh/garam/lib/errorx"
@@ -58,6 +59,13 @@ func (m members) GetMember(_ context.Context, organization, user grn.GRN) (*org.
 	}
 	return nil, org.ErrMemberNotFound
 }
+
+func (members) Erasing(context.Context, grn.GRN) (bool, error) { return false, nil }
+
+// erasedMembers is members of organizations that are being erased.
+type erasedMembers struct{ members }
+
+func (erasedMembers) Erasing(context.Context, grn.GRN) (bool, error) { return true, nil }
 
 // suspendedMembers is members with the users given suspended.
 type suspendedMembers struct {
@@ -268,6 +276,25 @@ func TestIssueDelegation_ARegistrantWhoLeftTheOrganizationIsRefused(t *testing.T
 	require.NoError(t, err)
 	_, err = issuer.IssueDelegation(context.Background(), delegation(carol, regBot))
 	require.ErrorIs(t, err, identity.ErrNotDelegable, "the record names carol, who is no member")
+}
+
+// A bot of an organization being erased gets no new token, and a bot of
+// no organization is not asked about one.
+func TestIssueDelegation_ABotOfAnOrganizationBeingErasedIsRefused(t *testing.T) {
+	issuer, err := identity.NewIssuer(issuerName, newKey(t), liveSessions(), func() time.Time { return noon },
+		withBots(registrations{
+			regBot: {GRN: regBot, Organization: acme, Owner: ada, State: registration.StateActive},
+		}, erasedMembers{members{acme: {ada}}}, adasRecords()))
+	require.NoError(t, err)
+	for name, d := range map[string]identity.Delegation{
+		"a declared bot":   delegation(acme, orgBot),
+		"a registered bot": delegation(ada, regBot),
+	} {
+		_, err := issuer.IssueDelegation(context.Background(), d)
+		assert.ErrorIs(t, err, pgxerr.ErrOrgDeleting, name)
+	}
+	_, err = issuer.IssueDelegation(context.Background(), delegation(ada, personsBot))
+	assert.NoError(t, err, "control: ada's own bot")
 }
 
 func TestIssueDelegation_AnIssuerThatReadsNoOwnersIssuesNoBot(t *testing.T) {
