@@ -50,6 +50,15 @@ func requirePlanUses(t *testing.T, p *pgxpool.Pool, index, query string, args ..
 	require.Contains(t, strings.Join(plan, "\n"), "Index Scan using "+index, "the plan the interleaving rests on")
 }
 
+// emptyHeap truncates tables, and every table referring to them, so that
+// rows inserted from here sit in the heap in the order inserted. The
+// suite's reset deletes (resetTables), and once a vacuum frees what an
+// earlier test left, a later row may sit before an earlier one.
+func emptyHeap(t *testing.T, p *pgxpool.Pool, tables string) {
+	t.Helper()
+	execSQL(t, p, "TRUNCATE "+tables+" CASCADE")
+}
+
 // requireHeapOrder fails unless the tokens sit in the heap in the order
 // given, which is the order an index scan over one equal key visits
 // them.
@@ -122,7 +131,7 @@ func parkOn(t *testing.T, p *pgxpool.Pool, hashes ...string) pgx.Tx {
 // withdrawal makes the exchange wait for it before it deletes anything.
 func TestOperatorLockOrder_AKeyWithdrawalAndAnExchangeSweepingItsTokensBothComplete(t *testing.T) {
 	ctx := context.Background()
-	pool(t) // migrates and truncates the database; the store runs on p
+	emptyHeap(t, pool(t), "operators") // migrates and truncates the database; the store runs on p
 	p := indexScanPool(t)
 	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	store := operatorpg.New(p)
@@ -216,7 +225,7 @@ type exchange struct {
 // on a token only in its trim, holding none.
 func TestOperatorLockOrder_AnAudiencesDeletionAndAnExchangeSweepingTokensNamingItBothComplete(t *testing.T) {
 	ctx := context.Background()
-	pool(t) // migrates and truncates the database; the store runs on p
+	emptyHeap(t, pool(t), "operators") // migrates and truncates the database; the store runs on p
 	p := indexScanPool(t)
 	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	store := operatorpg.New(p)
@@ -268,7 +277,7 @@ func TestOperatorLockOrder_AnAudiencesDeletionAndAnExchangeSweepingTokensNamingI
 // them in token_hash order.
 func TestOperatorLockOrder_TheDeletionsOfAClientAndOfItsAudienceBothComplete(t *testing.T) {
 	ctx := context.Background()
-	pool(t) // migrates and truncates the database; the store runs on p
+	emptyHeap(t, pool(t), "operators") // migrates and truncates the database; the store runs on p
 	p := indexScanPool(t)
 	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	store := operatorpg.New(p)
@@ -317,7 +326,7 @@ func TestOperatorLockOrder_TheDeletionsOfAClientAndOfItsAudienceBothComplete(t *
 // token another holds.
 func TestOperatorLockOrder_TwoExchangesOfOneOperatorTrimmingAndSweepingTheSameTokensBothComplete(t *testing.T) {
 	ctx := context.Background()
-	pool(t) // migrates and truncates the database; the store runs on p
+	emptyHeap(t, pool(t), "operators") // migrates and truncates the database; the store runs on p
 	p := indexScanPool(t)
 	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	store := operatorpg.New(p)
@@ -441,6 +450,7 @@ func TestOperatorLockOrder_AnOrganizationDeletionAndAnExchangeNamingAnAudienceBo
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
 			p := pool(t)
+			emptyHeap(t, p, "operators")
 			orgs := orgsOn(p)
 			require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 			store := operatorpg.New(p)
@@ -505,7 +515,7 @@ func TestOperatorLockOrder_AnAudiencesDeletionAndAWriterOfTheClientsTokensBothCo
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
-			pool(t) // migrates and truncates the database; the store runs on p
+			emptyHeap(t, pool(t), "operators") // migrates and truncates the database; the store runs on p
 			p := indexScanPool(t)
 			require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 			store := operatorpg.New(p)

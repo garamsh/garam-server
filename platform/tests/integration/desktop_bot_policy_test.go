@@ -407,6 +407,9 @@ func TestDesktopBot_GaramAcceptsEachCallTheAppMakesInARegisteredBotsName(t *test
 		_, err := connections.service.SetAllowList(t.Context(), orgRootGRN("acme"), "tracker",
 			connection.AllowList{Bots: []grn.GRN{w.bot.GRN}}, w.user("ada"))
 		require.NoError(t, err)
+		_, err = connections.service.SetBotConnection(t.Context(), orgRootGRN("acme"), "tracker", w.bot.GRN,
+			connection.ValueAllow, w.user("ada"))
+		require.NoError(t, err)
 		w.srv.WithConnections(connections.service)
 		w.accepts(t, func(ctx context.Context, api *sdk) (*http.Response, error) {
 			return api.IssueRegisteredBotConnectionToken(ctx, "acme", slug, platformsdk.RegisteredBotConnectionTokenRequest{Connection: "tracker"})

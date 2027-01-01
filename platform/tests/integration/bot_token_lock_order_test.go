@@ -89,6 +89,7 @@ func TestBotAccessTokenLockOrder_AnAudiencesDeletionAndAMintSweepingTokensNaming
 	p := indexScanPool(t)
 	bots := botpg.NewExecutionStore(p)
 	audience := registerOperator(t, f.p, scopedGRN("acme", bot.ServiceTypeOperator, "hosted"))
+	emptyHeap(t, f.p, "bot_access_tokens")
 	// Heap order, which a scan for the audience's tokens takes, is late,
 	// park-deletion, early. Issue order, which the mint's sweep takes,
 	// is early, park-mint, late.
@@ -140,6 +141,7 @@ func TestBotAccessTokenLockOrder_AnAudiencesDeletionAndAMintNamingItBothComplete
 	ctx := context.Background()
 	f, _ := newLineageFence(t)
 	audience := registerOperator(t, f.p, scopedGRN("acme", bot.ServiceTypeOperator, "hosted"))
+	emptyHeap(t, f.p, "bot_access_tokens")
 	// a-park comes first in heap order and in token_hash order, so the
 	// deletion reaches it before b-swept either way.
 	for _, row := range []botAccessTokenRow{

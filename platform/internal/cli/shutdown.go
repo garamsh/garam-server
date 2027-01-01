@@ -51,6 +51,23 @@ func (o *observability) serveHTTP(ctx context.Context, grace time.Duration, srv 
 	return nil
 }
 
+// serveThenDrain is serveHTTP for a process with work that outlives the
+// request that began it: once stopped, and no more requests are taken,
+// it waits within for drain. drain returns at once where nothing is
+// under way, so a stop is no longer for it.
+func (o *observability) serveThenDrain(ctx context.Context, srv *http.Server, serve func() error,
+	drain func(context.Context) error, within time.Duration) error {
+	if err := o.serveHTTP(ctx, shutdownGrace, srv, serve); err != nil {
+		return err
+	}
+	draining, cancel := context.WithTimeout(context.Background(), within)
+	defer cancel()
+	if err := drain(draining); err != nil {
+		o.logAbandoned(ctx, within, err)
+	}
+	return nil
+}
+
 // logAbandoned records a termination that dropped work still in flight;
 // one that finished inside the bound writes nothing, being the ordinary
 // case. Both exit 0 and neither leaves a request line, so this is what

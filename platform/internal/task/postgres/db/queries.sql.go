@@ -672,6 +672,47 @@ func (q *Queries) HoldTaskOrg(ctx context.Context, orgGrn string) error {
 	return err
 }
 
+const holdsMessageOrigin = `-- name: HoldsMessageOrigin :one
+SELECT (
+    $1::text = 'chat' AND EXISTS (
+        SELECT 1 FROM org_messages m WHERE m.org_grn = $2 AND m.id = $3::uuid AND (
+            NOT m.to_group AND $4::text IN (m.sender_grn, m.recipient_grn)
+         OR m.to_group AND EXISTS (SELECT 1 FROM group_members g WHERE g.group_grn = m.recipient_grn AND g.member_grn = $4)))
+ OR $1 = 'mail' AND EXISTS (
+        SELECT 1 FROM registered_bot_mail bm
+        WHERE bm.id = $5::text AND grn_org(bm.bot_grn) = grn_id($2)
+          AND $4 IN (bm.bot_grn, bm.person_grn, bm.from_bot_grn))
+ OR $1 = 'org-mail' AND EXISTS (
+        SELECT 1 FROM org_mail k
+        WHERE k.id = $3::uuid AND k.org_grn = $2 AND (k.sender_grn = $4
+           OR EXISTS (SELECT 1 FROM org_mail_recipients r WHERE r.mail_id = k.id AND r.user_grn = $4)))
+)::boolean AS held
+`
+
+type HoldsMessageOriginParams struct {
+	Kind   string
+	OrgGrn string
+	ID     pgtype.UUID
+	Who    string
+	Named  string
+}
+
+// Whether the message or the mail a task is made from is there for who
+// to read: a message of a chat they are in, a mail they sent, were sent
+// or delivered. id is null where the name is no UUID.
+func (q *Queries) HoldsMessageOrigin(ctx context.Context, arg HoldsMessageOriginParams) (bool, error) {
+	row := q.db.QueryRow(ctx, holdsMessageOrigin,
+		arg.Kind,
+		arg.OrgGrn,
+		arg.ID,
+		arg.Who,
+		arg.Named,
+	)
+	var held bool
+	err := row.Scan(&held)
+	return held, err
+}
+
 const inboxOrgs = `-- name: InboxOrgs :many
 SELECT DISTINCT org_grn::text AS org_grn FROM inbox_rows
 WHERE owner_grn = $1 AND id = ANY($2::uuid[]) AND org_grn IS NOT NULL
@@ -1388,7 +1429,8 @@ func (q *Queries) ListInboxOfTask(ctx context.Context, arg ListInboxOfTaskParams
 
 const listInboxTasks = `-- name: ListInboxTasks :many
 SELECT task_id, max(at)::timestamptz AS last_at FROM inbox_rows
-WHERE owner_grn = $1 AND org_grn = $2::text AND kind <> 'event' AND (done_at IS NOT NULL) = $3::boolean
+WHERE owner_grn = $1 AND org_grn = $2::text AND task_id IS NOT NULL
+    AND (done_at IS NOT NULL) = $3::boolean
     AND (NOT $4::boolean OR read_at IS NULL)
 GROUP BY task_id
 HAVING $5::timestamptz IS NULL OR max(at) < $5::timestamptz

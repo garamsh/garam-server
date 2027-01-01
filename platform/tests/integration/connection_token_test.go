@@ -113,6 +113,7 @@ func TestConnection_IssuesOnlyForABotPlacedOnTheAskingRecordAndRecordsEachAnswer
 	_, err := s.service.SetAllowList(ctx, s.acme, "tracker",
 		connection.AllowList{Bots: []grn.GRN{allowed, elsewhere}}, s.ada)
 	require.NoError(t, err, "an allow list names a bot a declaration holds")
+	s.give(t, "tracker", allowed, elsewhere)
 
 	connector, err := apppg.New(s.pool).GetApp(ctx, grn.New(grn.RootOwner, app.AppType, connectorSlug))
 	require.NoError(t, err)
@@ -227,6 +228,9 @@ func TestConnection_ATokenItsProviderNamedNoExpiryForIsHandedOutForMinutes(t *te
 		require.NoError(t, err)
 	}
 
+	for _, name := range []string{"expiring", "unexpiring"} {
+		s.give(t, name, ask(name).Bot)
+	}
 	expiring, err := s.service.Issue(ctx, ask("expiring"))
 	require.NoError(t, err)
 	assert.WithinDuration(t, s.now.Add(time.Hour), expiring.ExpiresAt, time.Second, "the provider's expiry")
@@ -320,6 +324,7 @@ func TestConnection_AnAllowListNamesABotARecordOrALiveDeclarationHolds(t *testin
 
 	ask := connection.Issuance{Cluster: cluster, Bot: declared, Connection: "tracker", Principal: declared.String(),
 		Sandbox: connection.Sandbox{Namespace: "garam-workspaces", Name: "ws", UID: "uid"}}
+	s.give(t, "tracker", declared)
 	_, err = s.service.Issue(ctx, ask)
 	require.NoError(t, err, "the named declared bot is issued")
 
@@ -355,6 +360,7 @@ func TestConnection_ARegisteredBotsPCIsIssuedForTheBotTheAllowListNames(t *testi
 	s.connect(t, "tracker", "tracker")
 	_, err := s.service.SetAllowList(ctx, s.acme, "tracker", connection.AllowList{Bots: []grn.GRN{registered}}, s.ada)
 	require.NoError(t, err, "an allow list names an active registered bot")
+	s.give(t, "tracker", registered)
 
 	token, err := s.service.IssueRegistered(ctx, s.acme, registered, "tracker")
 	require.NoError(t, err)

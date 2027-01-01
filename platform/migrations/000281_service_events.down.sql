@@ -22,9 +22,7 @@ $$;
 DELETE FROM inbox_rows WHERE of_type = 'event';
 DROP INDEX inbox_rows_of_link;
 ALTER TABLE inbox_rows
-    DROP CONSTRAINT inbox_rows_of_kind,
-    DROP CONSTRAINT inbox_rows_of_type_check,
-    DROP CONSTRAINT inbox_rows_kind_check,
+    DROP CONSTRAINT inbox_rows_of_check,
     DROP CONSTRAINT inbox_rows_event,
     DROP COLUMN service,
     DROP COLUMN event,
@@ -33,11 +31,11 @@ ALTER TABLE inbox_rows
     DROP COLUMN gone_at,
     ALTER COLUMN org_grn SET NOT NULL,
     ALTER COLUMN of_id SET NOT NULL,
-    ADD CONSTRAINT inbox_rows_kind_check CHECK (kind IN ('task', 'company')),
-    ADD CONSTRAINT inbox_rows_of_type_check CHECK (of_type IN ('move', 'comment', 'company')),
-    ADD CONSTRAINT inbox_rows_of_kind CHECK (
-        (kind = 'task') = (task_id IS NOT NULL)
-        AND (kind = 'company') = (company IS NOT NULL)
-        AND (kind = 'company') = (of_type = 'company'));
+    ADD CONSTRAINT inbox_rows_of_check CHECK (
+        (kind = 'task' AND of_type IN ('move', 'comment') AND task_id IS NOT NULL AND company IS NULL)
+        OR (kind = 'company' AND of_type = 'company' AND task_id IS NULL AND company IS NOT NULL)
+        OR (kind = 'request' AND of_type = 'call' AND task_id IS NULL AND company IS NULL)
+        OR (kind = 'event' AND of_type = 'connection_notice' AND task_id IS NULL
+            AND notice IS NOT NULL AND company IS NULL));
 DROP TABLE notice_moving;
 DROP TABLE cowork_events;

@@ -18,6 +18,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/orgservice"
 	"github.com/garamsh/garam-server/platform/internal/task"
 	"github.com/garamsh/garam/lib/grn"
+	rules "github.com/garamsh/garam/lib/task"
 )
 
 // noTasks is an organization moved to tasks that holds none.
@@ -51,6 +52,8 @@ func (s oneService) Previews(ctx context.Context, _ grn.GRN, ids []string) (map[
 	}
 	return out, s.fail
 }
+
+func (oneService) Holds(context.Context, grn.GRN, rules.Origin) (bool, error) { return false, nil }
 
 func (s oneService) CopyPreviews(ctx context.Context, _ string, ids []string) (map[string]orgservice.Preview, error) {
 	return s.Previews(ctx, grn.GRN{}, ids)
@@ -143,4 +146,20 @@ func TestLinkPreview_ARunIsHeldByTheMarkOfWhatALinkLeadsTo(t *testing.T) {
 			assert.Empty(t, d.held.marked, "%s %s", name, who)
 		}
 	}
+}
+
+// A delegated token links a page only with the scope to read pages: one
+// without it is refused as a page that is not there.
+func TestTaskLinks_ATokenWithoutTheScopeToReadPagesLinksNone(t *testing.T) {
+	d, tasks := newRunTasks(t)
+	tasks.now, tasks.written = taskOf(4, false), taskOf(5, false)
+	path := d.f.path("/tasks/" + tasks.now.ID + "/links")
+	body := `{"version":4,"link":"grn:` + d.f.slug + `/iam/document/` + uuid.NewString() + `"}`
+	without := d.issueFor(t, d.bot, org.ActionTaskRead, org.ActionTaskWrite)
+	rec := d.send(t, http.MethodPost, path, body, without, d.proving)
+	assert.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
+	assert.Zero(t, tasks.writes)
+	with := d.issueFor(t, d.bot, org.ActionTaskRead, org.ActionTaskWrite, org.ActionDocumentRead)
+	rec = d.send(t, http.MethodPost, path, body, with, d.proving)
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 }

@@ -653,3 +653,8 @@ func TestAccountErasing_TakesTheWorksOfThePersonsTurns(t *testing.T) {
 	assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM bot_chat_steps`))
 	assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM bot_chat_cards`))
 }
+
+func TestAccountErasing_NoAccountIsErasedWithoutServicesToAsk(t *testing.T) {
+	w := newErasingWorld(t)
+	require.ErrorContains(t, accountpg.New(w.p).Erase(t.Context(), w.ada), "no services to ask")
+}

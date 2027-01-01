@@ -328,9 +328,11 @@ func TestMigration_ServiceEventsGoDownAndUp(t *testing.T) {
 		VALUES ('ada', $1, 'company', 'x', 'company', gen_random_uuid(), 'export_asked')`, acme)
 	execSQL(t, p, `INSERT INTO inbox_rows (owner_grn, kind, link, of_type, service, event, event_kind, locator)
 		VALUES ('ada', 'event', 'x', 'event', 'cowork', 1, 'shared', '')`)
+	execSQL(t, p, `INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id, notice)
+		VALUES ('ada', $1, 'event', 'x', 'connection_notice', gen_random_uuid(), 'answerer_changed')`, acme)
 
 	require.NoError(t, m.Steps(-1), "down")
-	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM inbox_rows`))
+	assert.Equal(t, 2, countRows(t, p, `SELECT count(*) FROM inbox_rows`), "the company's row and the notice stay")
 	require.NoError(t, m.Steps(1), "and up again")
-	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM inbox_rows WHERE event IS NULL`))
+	assert.Equal(t, 2, countRows(t, p, `SELECT count(*) FROM inbox_rows WHERE event IS NULL`))
 }
