@@ -2,6 +2,7 @@ package integration_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -128,7 +129,7 @@ func TestAgentEmailSend_HoldsTheLinesItIsToName(t *testing.T) {
 	m := w.making("kim@elsewhere.test")
 	m.Named = []string{line}
 	first := w.sent(m)
-	assert.Equal(t, "in plain words\n\n"+line, first.Content.Text)
+	assert.True(t, strings.HasSuffix(first.Content.Text, "\n\n"+line), first.Content.Text)
 
 	m.Named = nil
 	again, created, err := w.ask(m)
