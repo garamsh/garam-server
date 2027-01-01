@@ -104,7 +104,7 @@ func makeOne(rows *oneRow, store blob.Store, limit int64, part partFunc) string 
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		orgexport.NewService(rows, store, []orgexport.Part{part}, limit, orgexport.DefaultPace).Run(ctx)
+		orgexport.NewService(rows, store, []orgexport.Part{part}, orgexport.Room{File: limit}, orgexport.DefaultPace).Run(ctx)
 	}()
 	how := <-rows.ended
 	cancel()
@@ -340,7 +340,7 @@ func TestService_LeavesAFileItCannotHold(t *testing.T) {
 			cancel()
 			return cause
 		})
-		orgexport.NewService(rows, memory.New(), []orgexport.Part{part}, 1<<30, orgexport.DefaultPace).Run(ctx)
+		orgexport.NewService(rows, memory.New(), []orgexport.Part{part}, orgexport.Room{File: 1 << 30}, orgexport.DefaultPace).Run(ctx)
 		assert.ErrorIs(t, cause, orgexport.ErrEnded, "another process may have it")
 		assert.LessOrEqual(t, after, orgexport.DefaultPace.Lease+orgexport.DefaultPace.Lease/4)
 		assert.Empty(t, rows.ended, "its row is not the process's to change")
