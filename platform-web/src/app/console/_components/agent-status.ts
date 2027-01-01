@@ -63,7 +63,9 @@ export type ReportedState =
   "working" | "starting" | "notResponding" | "setupFailed";
 
 /** The one state of a reported agent. A failure in either report leads. */
-export function reportedState(agent: Agent): ReportedState {
+export function reportedState(
+  agent: Pick<Agent, "provisioningState" | "runtimeState">,
+): ReportedState {
   if (agent.provisioningState === "failed") return "setupFailed";
   if (agent.runtimeState === "disconnected") return "notResponding";
   if (

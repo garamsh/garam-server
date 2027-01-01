@@ -210,6 +210,15 @@ export {
   type ChatCard,
 } from "./api/chat-cards";
 export {
+  lookupFinishedTasks,
+  lookupWorkBots,
+  lookupWorkWaiting,
+  type WorkAnswer,
+  type WorkBot,
+  type WorkTask,
+  type WorkTaskPage,
+} from "./api/bot-work";
+export {
   lookupChatBots,
   lookupChatMessages,
   lookupChats,

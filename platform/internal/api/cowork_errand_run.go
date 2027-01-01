@@ -272,22 +272,14 @@ func (s *Server) GetMyErrand(w http.ResponseWriter, r *http.Request, id apigen.E
 	s.writeErrand(w, r, current.user.GRN.String(), e.ID)
 }
 
-// errandTake is a take with what its PC says of outside words.
-type errandTake struct {
-	apigen.ErrandTake
-	Outside *bool `json:"outside"`
-}
-
 // keptSays reads what a run's word says of outside words: that they are
 // in it from now on, or nothing. Nothing takes the mark back.
 func keptSays(r *http.Request) (bool, error) {
-	var body struct {
-		Outside *bool `json:"outside"`
-	}
+	var body apigen.ErrandKeep
 	if err := decodeJSON(r, &body); err != nil && !errors.Is(err, io.EOF) {
 		return false, err
 	}
-	if body.Outside != nil && !*body.Outside {
+	if body.Outside != nil && !bool(*body.Outside) {
 		return false, errorx.New(errorx.KindInvalidArgument, "a run says of outside words that they are in it, or nothing")
 	}
 	return body.Outside != nil, nil
@@ -300,7 +292,7 @@ func (s *Server) TakeMyErrand(w http.ResponseWriter, r *http.Request, id apigen.
 		writeError(w, err)
 		return
 	}
-	var body errandTake
+	var body apigen.ErrandTake
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)
 		return

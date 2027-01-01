@@ -81,6 +81,9 @@ var botOperations = map[string]gives{
 	"POST /v1/orgs/{org}/tasks/{task}/comments":                      givesRows,
 	"PATCH /v1/orgs/{org}/tasks/{task}/comments/{comment}":           givesRows,
 
+	// What bots finished and what waits gives a task to who is in it.
+	"GET /v1/orgs/{org}/work/waiting":              givesRows,
+	"GET /v1/orgs/{org}/bots/{bot}/finished-tasks": givesRows,
 	// What a connected service answers is outside words, and a run
 	// nobody wrote the turn of is given it (ADR-0477 decision 6). A
 	// tool's name, description and schema come from a provider the
@@ -200,6 +203,10 @@ var botOperations = map[string]gives{
 	// with.
 	"GET /v1/orgs/{org}/bot-skills":         givesNone,
 	"GET /v1/orgs/{org}/bot-skills/{skill}": givesNone,
+
+	// The organization's bots, where each stands and how many tasks it
+	// finished.
+	"GET /v1/orgs/{org}/work/bots": givesNone,
 
 	// Which services the organization has on, and who of its people
 	// changed one last.
