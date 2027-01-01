@@ -196,6 +196,33 @@ func (q *Queries) AskTaskErrand(ctx context.Context, arg AskTaskErrandParams) (T
 	return i, err
 }
 
+const askerParty = `-- name: AskerParty :one
+SELECT p.grn, coalesce(p.owner_grn, '')::text AS owner_grn, p.bot FROM cowork_parties p
+WHERE p.org_grn = $1 AND p.grn = $2 AND p.active
+  AND NOT EXISTS (SELECT 1 FROM bot_switch_offs o WHERE o.bot_grn = p.grn)
+LIMIT 1
+`
+
+type AskerPartyParams struct {
+	OrgGrn string
+	Who    string
+}
+
+type AskerPartyRow struct {
+	Grn      string
+	OwnerGrn string
+	Bot      bool
+}
+
+// [Party] for one who asked for a bot's work: a bot whose owner switched
+// it off is nobody that may be named.
+func (q *Queries) AskerParty(ctx context.Context, arg AskerPartyParams) (AskerPartyRow, error) {
+	row := q.db.QueryRow(ctx, askerParty, arg.OrgGrn, arg.Who)
+	var i AskerPartyRow
+	err := row.Scan(&i.Grn, &i.OwnerGrn, &i.Bot)
+	return i, err
+}
+
 const awaitTaskErrand = `-- name: AwaitTaskErrand :exec
 UPDATE task_errands
 SET state = 'waiting', since = now(), session_id = NULL, run_key = NULL, heard_at = NULL, stopped_why = NULL,
@@ -265,8 +292,9 @@ func (q *Queries) ConfirmTask(ctx context.Context, arg ConfirmTaskParams) error 
 }
 
 const countActiveAmong = `-- name: CountActiveAmong :one
-SELECT count(DISTINCT grn) FROM cowork_parties
-WHERE org_grn = $1 AND grn = ANY($2::text[]) AND active
+SELECT count(DISTINCT p.grn) FROM cowork_parties p
+WHERE p.org_grn = $1 AND p.grn = ANY($2::text[]) AND p.active
+  AND NOT EXISTS (SELECT 1 FROM bot_switch_offs o WHERE o.bot_grn = p.grn)
 `
 
 type CountActiveAmongParams struct {

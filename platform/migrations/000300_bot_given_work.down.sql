@@ -17,9 +17,12 @@ ALTER TABLE bot_chat_turns
 DROP TABLE bot_run_rows;
 
 UPDATE bot_runs SET ended = 'cut_off' WHERE ended = 'set_aside';
+ALTER TABLE bot_run_askers DROP COLUMN added_midway;
+DROP INDEX bot_runs_starts_of_org;
 DROP INDEX bot_runs_of_conversation;
 ALTER TABLE bot_runs
     DROP CONSTRAINT bot_runs_ended_check,
+    DROP COLUMN task_version,
     DROP COLUMN restarted_at,
     DROP COLUMN depth,
     DROP COLUMN conversation;

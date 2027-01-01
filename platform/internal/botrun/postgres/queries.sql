@@ -72,6 +72,11 @@ WHERE session_id = @session_id::uuid AND bot_grn = @bot_grn AND request_id = @re
 -- name: AddAsker :exec
 INSERT INTO bot_run_askers (run_id, who_grn) VALUES (@run_id, @who_grn) ON CONFLICT DO NOTHING;
 
+-- name: AddAskerMidway :exec
+-- One who wrote to the task of a run in hand. Who asked from the start
+-- stays so.
+INSERT INTO bot_run_askers (run_id, who_grn, added_midway) VALUES (@run_id, @who_grn, true) ON CONFLICT DO NOTHING;
+
 -- name: LockTaskOfRun :exec
 -- Holds off the writes of the task the run is on until the transaction
 -- ends. It comes before the run's row, as it does in a write.
@@ -187,8 +192,8 @@ WHERE org_grn = @org_grn AND (sqlc.narg('bot_grn')::text IS NULL OR bot_grn = sq
 
 -- name: CopyAskers :exec
 -- Who asked in one run asked in the one that goes on in its place.
-INSERT INTO bot_run_askers (run_id, who_grn)
-SELECT @to_run::uuid, a.who_grn FROM bot_run_askers a WHERE a.run_id = @from_run::uuid
+INSERT INTO bot_run_askers (run_id, who_grn, added_midway)
+SELECT @to_run::uuid, a.who_grn, a.added_midway FROM bot_run_askers a WHERE a.run_id = @from_run::uuid
 ON CONFLICT DO NOTHING;
 
 -- name: RunsOnTask :many
@@ -228,8 +233,9 @@ RETURNING id;
 
 -- name: NewGivenRun :one
 -- No row for a bot that is placed on no instance any more.
-INSERT INTO bot_runs (org_grn, bot_grn, kind, instance_grn, turn_id, task_id, conversation, depth, outside)
-SELECT p.org_grn, p.grn, 'given', p.instance_grn, @turn_id::uuid, @task_id::uuid, @conversation::text, @depth::integer, false
+INSERT INTO bot_runs (org_grn, bot_grn, kind, instance_grn, turn_id, task_id, conversation, depth, outside, task_version)
+SELECT p.org_grn, p.grn, 'given', p.instance_grn, @turn_id::uuid, @task_id::uuid, @conversation::text, @depth::integer, false,
+    (SELECT t.version FROM tasks t WHERE t.org_grn = p.org_grn AND t.id = @task_id::uuid)
 FROM placed_bots p WHERE p.org_grn = @org_grn AND p.grn = @bot_grn AND p.id = grn_id(@bot_grn)
 RETURNING id;
 
@@ -243,9 +249,9 @@ ON CONFLICT DO NOTHING;
 
 -- name: ConversationRuns :many
 -- The runs of the latest conversation the bot has had on the task, with
--- who asked in each.
+-- who asked in each from its start.
 SELECT r.conversation, r.outside,
-    ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = r.id)::text[] AS askers
+    ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = r.id AND NOT a.added_midway)::text[] AS askers
 FROM bot_runs r
 WHERE r.bot_grn = @bot_grn AND r.conversation = (
     SELECT l.conversation FROM bot_runs l
@@ -293,10 +299,45 @@ RETURNING t.id, t.org_grn, t.attempts, t.created_at;
 
 -- name: TurnRun :one
 -- The run a turn was handed out with last.
-SELECT id, task_id, conversation, depth, (ended_at IS NULL)::boolean AS open FROM bot_runs
+SELECT id, task_id, conversation, depth, (ended_at IS NULL)::boolean AS open,
+    (stop_at IS NOT NULL OR ended IS NOT DISTINCT FROM 'stopped')::boolean AS told
+FROM bot_runs
 WHERE turn_id = @turn_id::uuid
 ORDER BY (ended_at IS NULL) DESC, begun_at DESC
 LIMIT 1;
+
+-- name: TurnAskers :many
+-- Who asked in the run the turn of the bot was handed out with last.
+SELECT a.who_grn FROM bot_run_askers a
+WHERE a.run_id = (
+    SELECT r.id FROM bot_runs r JOIN bot_chat_turns c ON c.id = r.turn_id
+    WHERE c.id = @turn_id AND c.bot_grn = @bot_grn
+    ORDER BY (r.ended_at IS NULL) DESC, r.begun_at DESC
+    LIMIT 1
+)
+ORDER BY a.who_grn;
+
+-- name: TaskMovedOn :one
+-- Whether the task of a run carries a mark, or stands otherwise than
+-- when the run was made: written, ended, given to another or gone.
+SELECT (t.id IS NULL OR t.outside IS NOT FALSE OR t.version IS DISTINCT FROM r.task_version)::boolean
+FROM bot_runs r LEFT JOIN tasks t ON t.org_grn = r.org_grn AND t.id = r.task_id
+WHERE r.id = @id;
+
+-- name: HasUnbegunTurn :one
+SELECT EXISTS (
+    SELECT 1 FROM bot_chat_turns
+    WHERE bot_grn = @bot_grn AND kind <> 'chat' AND completed_at IS NULL AND begun_at IS NULL
+)::boolean;
+
+-- name: LockUnbegunByThemselves :many
+-- The turns nobody typed that no process began and no person stopped:
+-- of one bot, or with none of every bot of the organization.
+SELECT id, bot_grn FROM bot_chat_turns
+WHERE org_grn = @org_grn AND (sqlc.narg('bot_grn')::text IS NULL OR bot_grn = sqlc.narg('bot_grn')::text)
+  AND kind <> 'chat' AND begun_at IS NULL AND completed_at IS NULL AND stopped_at IS NULL
+ORDER BY id
+FOR UPDATE;
 
 -- name: RunRowKinds :many
 SELECT i.of_type, count(*) AS many FROM bot_run_rows w JOIN inbox_rows i ON i.id = w.row_id

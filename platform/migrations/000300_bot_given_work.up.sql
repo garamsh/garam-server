@@ -9,6 +9,12 @@
 --   bot_run_rows: the rows a run was started for.
 --   bot_runs.conversation, depth and restarted_at, and the ending
 --       set_aside.
+--   bot_runs.task_version: of a run of given work, the version its task
+--       stood at. A turn that did not begin is weighed again where the
+--       task moved on.
+--   bot_run_askers.added_midway: who came to a run by writing to its
+--       task while it was in hand. Only those who asked from the start
+--       count for whether a later run goes on in its conversation.
 --   bot_chat_turns.kind and begun_at. A turn nobody typed is of no
 --       message, and has the largest message_seq there is.
 --   task_changes.depth and task_comments.depth: of a write by a run,
@@ -19,11 +25,33 @@
 -- What this does to stored rows: every row of the Inbox there is counts
 -- as started, so that nothing of before starts a bot.
 --
--- A server of the release before reads no turn with no message: it
--- joins a turn to its message.
+-- A server of the release before hands out no turn with no message, as
+-- it joins a turn to its message. Its count of spent turns does not look
+-- at the kind, so a turn of given work that spent its attempts fails its
+-- polls: going back to that release takes this migration down with it.
+--
+-- The tables it changes are locked first, in the order their writers
+-- take them, so that the two cannot wait for each other. A lock that is
+-- not had in 5 seconds is given up, and asked for again, 12 times in
+-- all, as migration 000276 does.
 SET LOCAL lock_timeout = '5s';
+DO $$
+BEGIN
+    FOR v_try IN 1..12 LOOP
+        BEGIN
+            LOCK TABLE bot_chat_turns, bot_runs, bot_run_askers IN SHARE ROW EXCLUSIVE MODE;
+            LOCK TABLE task_changes, task_comments, inbox_rows IN ACCESS EXCLUSIVE MODE;
+            RETURN;
+        EXCEPTION WHEN lock_not_available THEN
+            IF v_try = 12 THEN
+                RAISE;
+            END IF;
+        END;
+        PERFORM pg_sleep(1);
+    END LOOP;
+END
+$$;
 
--- The tables are taken in the order a write of a task takes them.
 ALTER TABLE task_changes ADD COLUMN depth integer;
 ALTER TABLE task_comments ADD COLUMN depth integer, ADD COLUMN asked_for text[];
 
@@ -36,11 +64,15 @@ ALTER TABLE bot_runs
     ADD COLUMN conversation text,
     ADD COLUMN depth integer NOT NULL DEFAULT 0 CHECK (depth >= 0),
     ADD COLUMN restarted_at timestamptz,
+    ADD COLUMN task_version bigint,
     DROP CONSTRAINT bot_runs_ended_check;
 ALTER TABLE bot_runs ADD CONSTRAINT bot_runs_ended_check
     CHECK (ended IN ('done', 'failed', 'stopped', 'cut_off', 'not_begun', 'not_chosen', 'set_aside')) NOT VALID;
 ALTER TABLE bot_runs VALIDATE CONSTRAINT bot_runs_ended_check;
 CREATE INDEX bot_runs_of_conversation ON bot_runs (bot_grn, conversation) WHERE conversation IS NOT NULL;
+-- What the hourly limit of an organization counts.
+CREATE INDEX bot_runs_starts_of_org ON bot_runs (org_grn, begun_at) WHERE kind IN ('given', 'automation', 'wait');
+ALTER TABLE bot_run_askers ADD COLUMN added_midway boolean NOT NULL DEFAULT false;
 
 CREATE TABLE bot_run_rows (
     run_id uuid NOT NULL REFERENCES bot_runs (id) ON DELETE CASCADE,

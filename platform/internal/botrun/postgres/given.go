@@ -159,19 +159,42 @@ func (s *Store) Placed(ctx context.Context, bot grn.GRN) (bool, error) {
 // waited at least waited and did not begin, with a run for this
 // hand-out, or answers botrun.ErrNotFound.
 func (s *Store) Claim(ctx context.Context, bot grn.GRN, holder string, lease time.Duration, waited time.Duration, l botrun.Limits) (botrun.Handed, error) {
+	// Most polls find none, and ask no switch.
+	if has, err := s.q.HasUnbegunTurn(ctx, bot.String()); err != nil {
+		return botrun.Handed{}, pgxerr.Classify(err, "read whether a turn of given work waits", nil, nil)
+	} else if !has {
+		return botrun.Handed{}, botrun.ErrNotFound
+	}
+	for {
+		out, took, err := s.claimOne(ctx, bot, holder, lease, waited, l)
+		if err != nil || !took {
+			return out, err
+		}
+	}
+}
+
+// claimOne is one try of [Store.Claim]. It takes back, and says so, a
+// turn whose run garam stopped or whose task moved on since.
+func (s *Store) claimOne(
+	ctx context.Context, bot grn.GRN, holder string, lease, waited time.Duration, l botrun.Limits,
+) (botrun.Handed, bool, error) {
 	var out botrun.Handed
+	var took bool
 	err := s.asking(ctx, "claim a turn of given work", bot, func(tx pgx.Tx, held func() (bool, error)) error {
 		q := s.q.WithTx(tx)
+		took = false
+		// The switches are asked first: a deletion of the organization
+		// takes it before its tasks.
+		if is, err := held(); err != nil {
+			return err
+		} else if is {
+			return botrun.ErrNotFound
+		}
 		// The task is held from before who asked is read until the new
 		// run is committed, so that no write to it is missed, and before
 		// the turn, as a writer takes the two.
 		if err := q.ShareWaitingTasks(ctx, bot.String()); err != nil {
 			return pgxerr.Classify(err, "hold the tasks of what waits", nil, nil)
-		}
-		if is, err := held(); err != nil {
-			return err
-		} else if is {
-			return botrun.ErrNotFound
 		}
 		claim := uuid.New()
 		row, err := q.ClaimGivenTurn(ctx, db.ClaimGivenTurnParams{
@@ -184,6 +207,15 @@ func (s *Store) Claim(ctx context.Context, bot grn.GRN, holder string, lease tim
 		last, err := q.TurnRun(ctx, row.ID)
 		if err != nil {
 			return pgxerr.Classify(err, "read the run of a turn", botrun.ErrNotFound, nil)
+		}
+		moved, err := q.TaskMovedOn(ctx, last.ID)
+		if err != nil {
+			return pgxerr.Classify(err, "read the task of a run", botrun.ErrNotFound, nil)
+		}
+		if last.Told || moved {
+			// Its rows wait again, to be weighed as things stand now.
+			took = true
+			return takeBack(ctx, q, row.ID)
 		}
 		run := last.ID
 		if row.Attempts > 1 {
@@ -237,26 +269,44 @@ func (s *Store) Claim(ctx context.Context, bot grn.GRN, holder string, lease tim
 		}
 		return nil
 	})
-	return out, err
+	return out, took, err
 }
 
-// TakeBack undoes a turn that did not begin and may not start: its rows
-// wait again, and neither it nor its runs are kept.
-func (s *Store) TakeBack(ctx context.Context, turn string) error {
+// TakeBack undoes a turn of bot that is still held under claim and did
+// not begin: its rows wait again, and neither it nor its runs are kept.
+// Any other is left as it is.
+func (s *Store) TakeBack(ctx context.Context, bot grn.GRN, turn, claim string) error {
 	id, ok := parse(turn)
 	if !ok {
 		return botrun.ErrNotFound
 	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
-		if err := q.UnstartTurnRows(ctx, id); err != nil {
-			return pgxerr.Classify(err, "have rows wait again", nil, nil)
+		// The turn is locked first, as every stop locks it before its run.
+		row, err := q.LockGivenTurn(ctx, db.LockGivenTurnParams{ID: id, BotGrn: bot.String()})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
 		}
-		if err := q.DeleteTurnRuns(ctx, id); err != nil {
-			return pgxerr.Classify(err, "drop the runs of a turn", nil, nil)
+		if err != nil {
+			return pgxerr.Classify(err, "read a turn of given work", nil, nil)
 		}
-		return pgxerr.Classify(q.DeleteGivenTurn(ctx, id), "drop a turn of given work", nil, nil)
+		if row.Kind == "chat" || row.Begun || row.Completed || claim != uuid.UUID(row.ClaimID.Bytes).String() {
+			return nil
+		}
+		return takeBack(ctx, q, id)
 	})
+}
+
+// takeBack drops the turn id, which the transaction of q has locked and
+// which did not begin, with its runs.
+func takeBack(ctx context.Context, q *db.Queries, id pgtype.UUID) error {
+	if err := q.UnstartTurnRows(ctx, id); err != nil {
+		return pgxerr.Classify(err, "have rows wait again", nil, nil)
+	}
+	if err := q.DeleteTurnRuns(ctx, id); err != nil {
+		return pgxerr.Classify(err, "drop the runs of a turn", nil, nil)
+	}
+	return pgxerr.Classify(q.DeleteGivenTurn(ctx, id), "drop a turn of given work", nil, nil)
 }
 
 // BeginTurn keeps that bot began on the turn it holds under claim, where
@@ -266,8 +316,20 @@ func (s *Store) BeginTurn(ctx context.Context, bot grn.GRN, turn, claim string, 
 	if !ok {
 		return botrun.GivenStanding{}, botrun.ErrNotFound
 	}
+	// may asks the policy service, which no lock waits for: it is asked
+	// of who asked as read now, and the turn begins only where they are
+	// still those.
+	asked, err := s.q.TurnAskers(ctx, db.TurnAskersParams{TurnID: id, BotGrn: bot.String()})
+	if err != nil {
+		return botrun.GivenStanding{}, pgxerr.Classify(err, "read who asked in a run", nil, nil)
+	}
+	var allowed bool
+	var mayErr error
+	if len(asked) > 0 {
+		allowed, mayErr = may(asked)
+	}
 	var out botrun.GivenStanding
-	err := s.asking(ctx, "begin a turn of given work", bot, func(tx pgx.Tx, held func() (bool, error)) error {
+	err = s.asking(ctx, "begin a turn of given work", bot, func(tx pgx.Tx, held func() (bool, error)) error {
 		q := s.q.WithTx(tx)
 		// Asked before the turn is locked, and answered after it is
 		// known to be given work: a person's turn is no switch's.
@@ -293,7 +355,7 @@ func (s *Store) BeginTurn(ctx context.Context, bot grn.GRN, turn, claim string, 
 		if heldErr != nil {
 			return heldErr
 		}
-		if is || !run.Open || row.Stopped {
+		if is || !run.Open || run.Told || row.Stopped {
 			out.Stop = true
 			return nil
 		}
@@ -301,11 +363,13 @@ func (s *Store) BeginTurn(ctx context.Context, bot grn.GRN, turn, claim string, 
 		if err != nil {
 			return pgxerr.Classify(err, "read who asked in a run", nil, nil)
 		}
-		allowed, err := may(who)
-		if err != nil {
-			return err
+		slices.Sort(who)
+		slices.Sort(asked)
+		same := slices.Equal(who, asked)
+		if same && mayErr != nil {
+			return mayErr
 		}
-		if !allowed {
+		if !same || !allowed {
 			out.Stop = true
 			return nil
 		}

@@ -2,6 +2,7 @@ package integration_test
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -471,6 +472,12 @@ func TestGivenWork_AHandOutWaitsForAWriteOfItsTask(t *testing.T) {
 				t.Fatal("it was handed out over a write in flight")
 			case <-time.After(500 * time.Millisecond):
 			}
+			if handed {
+				// The organization is held before the task is waited for,
+				// as a deletion of it takes the two.
+				_, err = w.pool.Exec(t.Context(), `SELECT 1 FROM orgs WHERE grn = $1 FOR UPDATE NOWAIT`, w.org.String())
+				assert.Error(t, err)
+			}
 			require.NoError(t, tx.Rollback(t.Context()))
 			assert.True(t, <-done)
 		})
@@ -594,4 +601,248 @@ func TestGivenWork_ASwitchHoldsAtEveryWayIn(t *testing.T) {
 
 	assert.True(t, w.begin(turn).Stop)
 	assert.Zero(t, w.count(`SELECT count(*) FROM bot_chat_turns WHERE begun_at IS NOT NULL`))
+}
+
+// adaGRN is ada's name, who turns the switches.
+func (w startWorld) adaGRN() grn.GRN {
+	w.t.Helper()
+	got, err := grn.Parse(w.ada.ID)
+	require.NoError(w.t, err)
+	return got
+}
+
+// expire has the lease of every turn of given work run out, so that the
+// next claim is another hand-out.
+func (w startWorld) expire() {
+	execSQL(w.t, w.pool, `UPDATE bot_chat_turns SET claim_expires_at = now() - interval '1 minute' WHERE kind = 'given'`)
+}
+
+// claim is a hand-out of a turn there already is, and of nothing new.
+func (w startWorld) claim() error {
+	_, err := w.turns.Claim(w.t.Context(), w.bot, "key", chat.TurnLease, 0, botrun.DefaultLimits)
+	return err
+}
+
+func TestGivenWork_WhatGaramStoppedIsNotBroughtBack(t *testing.T) {
+	for name, hold := range map[string]string{
+		"its run was told to stop": `UPDATE bot_runs SET stop_at = now()`,
+		"the task took a mark":     `UPDATE tasks SET outside = true`,
+		"the task lost its mark":   `UPDATE tasks SET outside = NULL`,
+		"the task was written":     `UPDATE tasks SET version = version + 1`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newStartWorld(t, "startgone", botrun.Limits{})
+			w.give(w.ada)
+			_, ok := w.poll("")
+			require.True(t, ok)
+			execSQL(t, w.pool, hold)
+			w.expire()
+
+			assert.True(t, errorx.IsKind(w.claim(), errorx.KindNotFound))
+			assert.Zero(t, w.count(`SELECT count(*) FROM bot_chat_turns`))
+			assert.Equal(t, 1, w.waiting(), "what it was for waits to be weighed")
+		})
+	}
+	t.Run("a run told to stop does not begin", func(t *testing.T) {
+		w := newStartWorld(t, "startgone", botrun.Limits{})
+		w.give(w.ada)
+		turn, ok := w.poll("")
+		require.True(t, ok)
+		execSQL(t, w.pool, `UPDATE bot_runs SET stop_at = now()`)
+		assert.True(t, w.begin(turn).Stop)
+		assert.Zero(t, w.count(`SELECT count(*) FROM bot_chat_turns WHERE begun_at IS NOT NULL`))
+	})
+}
+
+func TestGivenWork_WhatASwitchStopsBeforeItBeginsIsKept(t *testing.T) {
+	w := newStartWorld(t, "startkept", botrun.Limits{})
+	w.give(w.ada)
+	_, ok := w.poll("")
+	require.True(t, ok)
+	require.NoError(t, w.switches.SetBot(t.Context(), w.org, w.bot, false, w.adaGRN()))
+	require.NoError(t, w.chats().EndOrphanedTurns(t.Context()))
+	assert.Equal(t, 1, w.waiting())
+	assert.Zero(t, w.count(`SELECT count(*) FROM bot_chat_turns`))
+
+	require.NoError(t, w.switches.SetBot(t.Context(), w.org, w.bot, true, w.adaGRN()))
+	w.again()
+	turn, ok := w.poll("")
+	require.True(t, ok, "the switch back on, it is handed out again")
+
+	require.False(t, w.begin(turn).Stop)
+	require.NoError(t, w.switches.SetBot(t.Context(), w.org, w.bot, false, w.adaGRN()))
+	assert.Equal(t, 1, w.count(`SELECT count(*) FROM bot_chat_turns WHERE stopped_at IS NOT NULL`),
+		"what began is stopped")
+}
+
+// One who writes to the task of a run in hand did not ask for it from the
+// start, and does not go on with what it read.
+func TestGivenWork_OneWhoWroteMidwayDoesNotGoOn(t *testing.T) {
+	w := newStartWorld(t, "startmidway", botrun.Limits{})
+	made := w.give(w.ada)
+	// cara answers for the task, and may write its due day.
+	cur, err := w.tasks.Edit(w.by(w.ada), w.org, w.ada, made.ID,
+		task.Edit{Version: made.Version, Accountable: &w.cara.ID})
+	require.NoError(t, err)
+	first, ok := w.poll("")
+	require.True(t, ok)
+	require.False(t, w.begin(first).Stop)
+
+	midway := `SELECT count(*) FROM bot_run_askers WHERE run_id = $1 AND who_grn = $2 AND added_midway`
+	cur, err = w.tasks.Read(t.Context(), w.org, w.cara.ID, made.ID)
+	require.NoError(t, err)
+	due := "2027-03-01"
+	_, err = w.tasks.Edit(w.by(w.cara), w.org, w.cara, made.ID, task.Edit{Version: cur.Version, Due: &due})
+	require.NoError(t, err)
+	require.Equal(t, 1, w.count(midway, first.Run, w.cara.ID))
+	require.NoError(t, w.work.Answered(t.Context(), w.bot, first.ID, first.Cursor))
+	w.comment(w.cara, made.ID, "And what did you read?")
+
+	next, ok := w.poll(first.Cursor)
+	require.True(t, ok)
+	assert.NotEqual(t, first.Context, next.Context)
+	assert.False(t, next.Continued)
+}
+
+func TestGivenWork_AnotherAttemptKeepsWhoWroteMidway(t *testing.T) {
+	w := newStartWorld(t, "startcopy", botrun.Limits{})
+	w.give(w.ada)
+	_, ok := w.poll("")
+	require.True(t, ok)
+	// A write moves the task, which takes the turn back instead.
+	execSQL(t, w.pool, `INSERT INTO bot_run_askers (run_id, who_grn, added_midway)
+		SELECT id, $1, true FROM bot_runs`, w.cara.ID)
+	w.expire()
+
+	second, ok := w.poll("")
+	require.True(t, ok)
+	require.Equal(t, 2, second.Attempt)
+	assert.Equal(t, 1, w.count(`SELECT count(*) FROM bot_run_askers
+		WHERE run_id = $1 AND who_grn = $2 AND added_midway`, second.Run, w.cara.ID))
+}
+
+func TestGivenWork_WhatThePolicyServiceDoesNotAnswerSpendsNoAttempt(t *testing.T) {
+	w := newStartWorld(t, "startdown", botrun.Limits{})
+	w.give(w.ada)
+	_, ok := w.poll("")
+	require.True(t, ok)
+	w.expire()
+
+	down := errors.New("no answer")
+	of := w.work.Of(w.org, w.bot, "key", func(context.Context, grn.GRN, grn.GRN) (bool, error) {
+		return false, down
+	})
+	_, err := of.Next(t.Context(), 0)
+	require.ErrorIs(t, err, down)
+	assert.Zero(t, w.count(`SELECT count(*) FROM bot_runs`))
+	assert.Equal(t, 1, w.waiting())
+
+	turn, ok := w.poll("")
+	require.True(t, ok)
+	assert.Equal(t, 1, turn.Attempt)
+}
+
+func TestGivenWork_OneTaskThatFailsKeepsNoOtherFromStarting(t *testing.T) {
+	w := newStartWorld(t, "startbroken", botrun.Limits{})
+	made := w.give(w.cara)
+	good := w.give(w.ada)
+	of := w.work.Of(w.org, w.bot, "key", func(_ context.Context, who, _ grn.GRN) (bool, error) {
+		if who.String() == w.cara.ID {
+			return false, errors.New("no answer for " + made.ID)
+		}
+		return true, nil
+	})
+
+	turn, err := of.Next(t.Context(), 0)
+	require.NoError(t, err)
+	assert.Contains(t, turn.Body, good.ID)
+	assert.Equal(t, 1, w.count(`SELECT count(*) FROM inbox_rows WHERE weigh_after IS NOT NULL`))
+}
+
+func TestGivenWork_OnlyAClaimThatHoldsAndDidNotBeginIsTakenBack(t *testing.T) {
+	w := newStartWorld(t, "starttakeback", botrun.Limits{})
+	w.give(w.ada)
+	turn, ok := w.poll("")
+	require.True(t, ok)
+
+	require.NoError(t, w.turns.TakeBack(t.Context(), w.bot, turn.ID, uuid.NewString()))
+	assert.Equal(t, 1, w.count(`SELECT count(*) FROM bot_runs`), "another's claim")
+
+	require.False(t, w.begin(turn).Stop)
+	require.NoError(t, w.turns.TakeBack(t.Context(), w.bot, turn.ID, turn.Cursor))
+	assert.Equal(t, 1, w.count(`SELECT count(*) FROM bot_runs`), "what began")
+	assert.Zero(t, w.waiting())
+}
+
+func TestGivenWork_ABotSwitchedOffIsNobodyWhoAsks(t *testing.T) {
+	w := newStartWorld(t, "startoffby", botrun.Limits{})
+	var instance string
+	require.NoError(t, w.pool.QueryRow(t.Context(), `SELECT instance_grn FROM placed_bots WHERE grn = $1`,
+		w.bot.String()).Scan(&instance))
+	at, err := grn.Parse(instance)
+	require.NoError(t, err)
+	other := declareClusterBot(t, w.registrationWorld, at, "decl-startoffby-other")
+	w.give(w.cara)
+	execSQL(t, w.pool, `UPDATE task_changes SET by_grn = $1, asked_for = ARRAY[$2]`, other.String(), w.cara.ID)
+	// Its owner's switch.
+	execSQL(t, w.pool, `INSERT INTO bot_switch_offs (bot_grn, org_grn) VALUES ($1, $2)`, other.String(), w.org.String())
+
+	active, err := w.tasks.Active(t.Context(), w.org, []string{other.String()})
+	require.NoError(t, err)
+	assert.False(t, active)
+	found, err := w.tasks.Waiting(t.Context(), w.org, w.bot)
+	require.NoError(t, err)
+	assert.Empty(t, found)
+	_, ok := w.poll("")
+	assert.False(t, ok)
+	assert.Equal(t, 1, w.waiting())
+}
+
+// The policy service is asked with no lock held, and the turn begins
+// only where who asked are still those it was asked of.
+func TestGivenWork_ABeginningAsksOutsideItsTransaction(t *testing.T) {
+	w := newStartWorld(t, "startasks", botrun.Limits{})
+	w.give(w.ada)
+	turn, ok := w.poll("")
+	require.True(t, ok)
+
+	got, err := w.work.Begin(t.Context(), w.org, w.bot, turn.ID, turn.Cursor,
+		func(ctx context.Context, _, _ grn.GRN) (bool, error) {
+			_, err := w.pool.Exec(ctx, `SELECT 1 FROM orgs WHERE grn = $1 FOR UPDATE NOWAIT`, w.org.String())
+			assert.NoError(t, err)
+			execSQL(t, w.pool, `INSERT INTO bot_run_askers (run_id, who_grn, added_midway)
+				SELECT id, $1, true FROM bot_runs ON CONFLICT DO NOTHING`, w.cara.ID)
+			return true, nil
+		})
+	require.NoError(t, err)
+	assert.True(t, got.Stop)
+	assert.Zero(t, w.count(`SELECT count(*) FROM bot_chat_turns WHERE begun_at IS NOT NULL`))
+}
+
+// A start holds the organization before it waits for the task.
+func TestGivenWork_AStartTakesTheOrganizationBeforeTheTask(t *testing.T) {
+	w := newStartWorld(t, "startfirst", botrun.Limits{})
+	made := w.give(w.ada)
+	found, err := w.tasks.Waiting(t.Context(), w.org, w.bot)
+	require.NoError(t, err)
+	require.Len(t, found, 1)
+	tx, err := w.pool.Begin(t.Context())
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	_, err = tx.Exec(t.Context(), `SELECT 1 FROM tasks WHERE id = $1 FOR UPDATE`, made.ID)
+	require.NoError(t, err)
+
+	done := make(chan error, 1)
+	go func() {
+		done <- w.tasks.Start(context.Background(), w.org, w.bot, found[0], botrun.DefaultLimits)
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("it did not wait for the task: %v", err)
+	case <-time.After(500 * time.Millisecond):
+	}
+	_, err = w.pool.Exec(t.Context(), `SELECT 1 FROM orgs WHERE grn = $1 FOR UPDATE NOWAIT`, w.org.String())
+	assert.Error(t, err)
+	require.NoError(t, tx.Rollback(t.Context()))
+	assert.NoError(t, <-done)
 }

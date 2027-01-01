@@ -5,6 +5,7 @@ package givenwork
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -19,7 +20,7 @@ import (
 // Turns are the turns of given work, as they are kept.
 type Turns interface {
 	Claim(ctx context.Context, bot grn.GRN, holder string, lease, waited time.Duration, l botrun.Limits) (botrun.Handed, error)
-	TakeBack(ctx context.Context, turn string) error
+	TakeBack(ctx context.Context, bot grn.GRN, turn, claim string) error
 	EndLeft(ctx context.Context, bot grn.GRN) error
 	BeginTurn(ctx context.Context, bot grn.GRN, turn, claim string, may func(askers []string) (bool, error)) (botrun.GivenStanding, error)
 	CompleteTurn(ctx context.Context, bot grn.GRN, turn, claim string) error
@@ -134,7 +135,10 @@ func (p *poll) Next(ctx context.Context, waited time.Duration) (chat.Turn, error
 		who := append(append([]string{}, c.Askers...), c.Also...)
 		allowed, err := p.s.allowed(ctx, p.org, p.bot, who, p.may)
 		if err != nil {
-			return chat.Turn{}, err
+			if err := p.leave(ctx, c, err); err != nil {
+				return chat.Turn{}, err
+			}
+			continue
 		}
 		if !allowed {
 			if err := p.s.work.PutOff(ctx, c.Rows); err != nil {
@@ -150,7 +154,9 @@ func (p *poll) Next(ctx context.Context, waited time.Duration) (chat.Turn, error
 		case errorx.IsKind(err, errorx.KindOf(botrun.ErrState)):
 			// It moved since it was read, and is read again next time.
 		case err != nil:
-			return chat.Turn{}, err
+			if err := p.leave(ctx, c, err); err != nil {
+				return chat.Turn{}, err
+			}
 		default:
 			t, ok, err := p.claim(ctx, 0)
 			if err != nil || ok {
@@ -159,6 +165,16 @@ func (p *poll) Next(ctx context.Context, waited time.Duration) (chat.Turn, error
 		}
 	}
 	return chat.Turn{}, chat.ErrNoTurn
+}
+
+// leave puts off work that could not be started for cause, so that it
+// keeps no other from starting. A poll that is over ends with cause.
+func (p *poll) leave(ctx context.Context, c botrun.Candidate, cause error) error {
+	if ctx.Err() != nil {
+		return cause
+	}
+	slog.WarnContext(ctx, "start a bot on a task", "bot", p.bot.String(), "task", c.Task, "error", cause)
+	return p.s.work.PutOff(ctx, c.Rows)
 }
 
 // claim hands out a turn there already is, where it may still start, and
@@ -174,12 +190,14 @@ func (p *poll) claim(ctx context.Context, waited time.Duration) (chat.Turn, bool
 		}
 		allowed, err := p.s.allowed(ctx, p.org, p.bot, h.Askers, p.may)
 		if err != nil {
-			return chat.Turn{}, false, err
+			// The hand-out spends no attempt where the question was not
+			// answered: the turn is undone, and the work waits.
+			return chat.Turn{}, false, errors.Join(err, p.s.turns.TakeBack(context.WithoutCancel(ctx), p.bot, h.Turn, h.Claim))
 		}
 		if allowed {
 			return turnOf(h), true, nil
 		}
-		if err := p.s.turns.TakeBack(ctx, h.Turn); err != nil {
+		if err := p.s.turns.TakeBack(ctx, p.bot, h.Turn, h.Claim); err != nil {
 			return chat.Turn{}, false, err
 		}
 	}

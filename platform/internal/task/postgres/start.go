@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 
 	"github.com/google/uuid"
@@ -101,7 +102,19 @@ func (s *Store) Waiting(ctx context.Context, org, bot grn.GRN) ([]botrun.Candida
 			return nil
 		})
 		// A task that went since its rows were read took them with it.
-		if err != nil && !errors.Is(err, task.ErrNotFound) {
+		if err == nil || errors.Is(err, task.ErrNotFound) {
+			continue
+		}
+		if ctx.Err() != nil {
+			return nil, err
+		}
+		// One task that does not read keeps no other from starting.
+		slog.WarnContext(ctx, "weigh what waits for a bot", "bot", bot.String(), "task", id.String(), "error", err)
+		rowsOf := make([]pgtype.UUID, len(of[id]))
+		for i, r := range of[id] {
+			rowsOf[i] = r.ID
+		}
+		if err := s.putOff(ctx, rowsOf); err != nil {
 			return nil, err
 		}
 	}
@@ -128,6 +141,15 @@ func (s *Store) Start(ctx context.Context, org, bot grn.GRN, c botrun.Candidate,
 	}
 	return s.keys.WithAllKeys(ctx, "start a bot on a task", func(tx pgx.Tx, pages seal.PageKeys, keys seal.Keys) error {
 		t := onTask{tx: tx, q: db.New(tx), key: taskKey{keys: pages, owner: seal.Owner{GRN: org.String()}, org: org, task: id}}
+		// The switches are asked first: a deletion of the organization
+		// takes it before its tasks.
+		if s.holds != nil {
+			if held, err := s.holds(ctx, tx, keys, org, bot); err != nil {
+				return err
+			} else if held {
+				return botrun.ErrState
+			}
+		}
 		if _, err := t.q.LockTask(ctx, db.LockTaskParams{OrgGrn: t.org(), ID: t.id()}); err != nil {
 			return pgxerr.Classify(err, "read a task", botrun.ErrState, nil)
 		}
@@ -152,13 +174,6 @@ func (s *Store) Start(ctx context.Context, org, bot grn.GRN, c botrun.Candidate,
 		if i < 0 {
 			return botrun.ErrState
 		}
-		if s.holds != nil {
-			if held, err := s.holds(ctx, tx, keys, org, bot); err != nil {
-				return err
-			} else if held {
-				return botrun.ErrState
-			}
-		}
 		g := botrunpg.Given{Org: t.org(), Bot: bot, Task: id, Askers: w.work[i].Askers, Depth: w.work[i].Depth}
 		for _, row := range ids {
 			g.Rows = append(g.Rows, row.Bytes)
@@ -177,6 +192,10 @@ func (s *Store) PutOff(ctx context.Context, rows []string) error {
 		}
 		ids = append(ids, uid(parsed))
 	}
+	return s.putOff(ctx, ids)
+}
+
+func (s *Store) putOff(ctx context.Context, ids []pgtype.UUID) error {
 	return s.keys.WithPages(ctx, "put off rows of the Inbox", func(tx pgx.Tx, _ seal.PageKeys) error {
 		return pgxerr.Classify(db.New(tx).DeferRows(ctx, ids), "put off rows of the Inbox", nil, nil)
 	})
@@ -371,7 +390,7 @@ func (t onTask) askers(ctx context.Context, bot string, g gathered) ([]string, e
 		if who == bot {
 			continue
 		}
-		p, err := t.q.Party(ctx, db.PartyParams{OrgGrn: t.org(), Who: who})
+		p, err := t.q.AskerParty(ctx, db.AskerPartyParams{OrgGrn: t.org(), Who: who})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
 		}

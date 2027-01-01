@@ -58,6 +58,14 @@ SELECT p.grn, coalesce(p.owner_grn, '')::text AS owner_grn, p.bot FROM cowork_pa
 WHERE p.org_grn = @org_grn AND p.grn = @who AND p.active
 LIMIT 1;
 
+-- name: AskerParty :one
+-- [Party] for one who asked for a bot's work: a bot whose owner switched
+-- it off is nobody that may be named.
+SELECT p.grn, coalesce(p.owner_grn, '')::text AS owner_grn, p.bot FROM cowork_parties p
+WHERE p.org_grn = @org_grn AND p.grn = @who AND p.active
+  AND NOT EXISTS (SELECT 1 FROM bot_switch_offs o WHERE o.bot_grn = p.grn)
+LIMIT 1;
+
 -- name: SeatParty :one
 -- The bot in a seat and its owner, '' for each while the seat is empty.
 SELECT coalesce(b.grn, '')::text AS bot_grn, coalesce(b.owner_grn, '')::text AS owner_grn
@@ -808,5 +816,6 @@ WHERE org_grn = @org_grn AND task_id = @task_id AND id = @id;
 
 -- name: CountActiveAmong :one
 -- How many of who are active in the organization.
-SELECT count(DISTINCT grn) FROM cowork_parties
-WHERE org_grn = @org_grn AND grn = ANY(@who::text[]) AND active;
+SELECT count(DISTINCT p.grn) FROM cowork_parties p
+WHERE p.org_grn = @org_grn AND p.grn = ANY(@who::text[]) AND p.active
+  AND NOT EXISTS (SELECT 1 FROM bot_switch_offs o WHERE o.bot_grn = p.grn);

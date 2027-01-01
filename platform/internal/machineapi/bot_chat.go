@@ -164,11 +164,6 @@ func (s *Server) ReplyBotChat(w http.ResponseWriter, r *http.Request, botGRN mac
 		writeError(w, errorx.Wrap(err, "reply", errorx.KindInvalidArgument))
 		return
 	}
-	body, err := chat.Body(submitted.Body)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
 	claim := ""
 	if submitted.ClaimId != nil {
 		if *submitted.ClaimId == "" {
@@ -177,10 +172,8 @@ func (s *Server) ReplyBotChat(w http.ResponseWriter, r *http.Request, botGRN mac
 		}
 		claim = *submitted.ClaimId
 	}
-	answer := chat.Answer{Body: body}
-	if f := submitted.Failure; f != nil {
-		answer.Failure = chat.FailureOf(f.Reason, f.Alone)
-	}
+	// A turn nobody typed is answered with no words, which a person's
+	// turn may not be.
 	if s.given != nil {
 		switch err := s.given.Answered(r.Context(), bot, turn, claim); {
 		case err == nil:
@@ -190,6 +183,15 @@ func (s *Server) ReplyBotChat(w http.ResponseWriter, r *http.Request, botGRN mac
 			writeError(w, err)
 			return
 		}
+	}
+	body, err := chat.Body(submitted.Body)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	answer := chat.Answer{Body: body}
+	if f := submitted.Failure; f != nil {
+		answer.Failure = chat.FailureOf(f.Reason, f.Alone)
 	}
 	reply, created, err := s.turns.ReplyTurn(r.Context(), bot, turn, claim, answer)
 	if err != nil {

@@ -76,7 +76,7 @@ func AskOnTask(ctx context.Context, tx pgx.Tx, w Writing) error {
 		// They are added to a run that is stopped too: it stands a while,
 		// and each is asked about what it does meanwhile.
 		for _, who := range added {
-			if err := q.AddAsker(ctx, db.AddAskerParams{RunID: run.ID, WhoGrn: who}); err != nil {
+			if err := q.AddAskerMidway(ctx, db.AddAskerMidwayParams{RunID: run.ID, WhoGrn: who}); err != nil {
 				return pgxerr.Classify(err, "keep who asked for a run", nil, nil)
 			}
 		}
