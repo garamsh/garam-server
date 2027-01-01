@@ -887,3 +887,27 @@ UPDATE notice_moving SET moved_at = NULL;
 
 -- name: UnmarkTasks :exec
 DELETE FROM task_moving;
+
+-- name: HeldTasks :many
+SELECT task_id FROM task_held WHERE org_grn = @org_grn ORDER BY task_id;
+
+-- name: HeldOrgs :many
+SELECT DISTINCT org_grn FROM task_held ORDER BY org_grn;
+
+-- name: DropHeldErrands :exec
+-- Before their task is moved anew, with what was asked and said of them.
+DELETE FROM task_errands e WHERE e.org_grn = @org_grn AND e.task_id = @task_id
+  AND EXISTS (SELECT 1 FROM task_held h WHERE h.org_grn = e.org_grn AND h.task_id = e.task_id);
+
+-- name: DropHeldErrandEvents :exec
+DELETE FROM task_errand_events e WHERE e.org_grn = @org_grn AND e.task_id = @task_id
+  AND EXISTS (SELECT 1 FROM task_held h WHERE h.org_grn = e.org_grn AND h.task_id = e.task_id);
+
+-- name: DropHeld :execrows
+-- Only a task still held.
+DELETE FROM tasks t WHERE t.org_grn = @org_grn AND t.id = @task_id
+  AND EXISTS (SELECT 1 FROM task_held h WHERE h.org_grn = t.org_grn AND h.task_id = t.id);
+
+-- name: ForgetGone :exec
+-- Nobody saw a held task, so nobody is told that it went.
+DELETE FROM task_gone WHERE org_grn = @org_grn AND task_id = @task_id;

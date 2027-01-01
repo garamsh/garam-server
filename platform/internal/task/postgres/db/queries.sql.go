@@ -438,6 +438,56 @@ func (q *Queries) DropFormerReaders(ctx context.Context, arg DropFormerReadersPa
 	return err
 }
 
+const dropHeld = `-- name: DropHeld :execrows
+DELETE FROM tasks t WHERE t.org_grn = $1 AND t.id = $2
+  AND EXISTS (SELECT 1 FROM task_held h WHERE h.org_grn = t.org_grn AND h.task_id = t.id)
+`
+
+type DropHeldParams struct {
+	OrgGrn string
+	TaskID pgtype.UUID
+}
+
+// Only a task still held.
+func (q *Queries) DropHeld(ctx context.Context, arg DropHeldParams) (int64, error) {
+	result, err := q.db.Exec(ctx, dropHeld, arg.OrgGrn, arg.TaskID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const dropHeldErrandEvents = `-- name: DropHeldErrandEvents :exec
+DELETE FROM task_errand_events e WHERE e.org_grn = $1 AND e.task_id = $2
+  AND EXISTS (SELECT 1 FROM task_held h WHERE h.org_grn = e.org_grn AND h.task_id = e.task_id)
+`
+
+type DropHeldErrandEventsParams struct {
+	OrgGrn string
+	TaskID pgtype.UUID
+}
+
+func (q *Queries) DropHeldErrandEvents(ctx context.Context, arg DropHeldErrandEventsParams) error {
+	_, err := q.db.Exec(ctx, dropHeldErrandEvents, arg.OrgGrn, arg.TaskID)
+	return err
+}
+
+const dropHeldErrands = `-- name: DropHeldErrands :exec
+DELETE FROM task_errands e WHERE e.org_grn = $1 AND e.task_id = $2
+  AND EXISTS (SELECT 1 FROM task_held h WHERE h.org_grn = e.org_grn AND h.task_id = e.task_id)
+`
+
+type DropHeldErrandsParams struct {
+	OrgGrn string
+	TaskID pgtype.UUID
+}
+
+// Before their task is moved anew, with what was asked and said of them.
+func (q *Queries) DropHeldErrands(ctx context.Context, arg DropHeldErrandsParams) error {
+	_, err := q.db.Exec(ctx, dropHeldErrands, arg.OrgGrn, arg.TaskID)
+	return err
+}
+
 const dropMovedErrandRecords = `-- name: DropMovedErrandRecords :exec
 DELETE FROM task_errand_events
 `
@@ -619,6 +669,21 @@ func (q *Queries) FirstMove(ctx context.Context, arg FirstMoveParams) (FirstMove
 		&i.KeyVersion,
 	)
 	return i, err
+}
+
+const forgetGone = `-- name: ForgetGone :exec
+DELETE FROM task_gone WHERE org_grn = $1 AND task_id = $2
+`
+
+type ForgetGoneParams struct {
+	OrgGrn string
+	TaskID pgtype.UUID
+}
+
+// Nobody saw a held task, so nobody is told that it went.
+func (q *Queries) ForgetGone(ctx context.Context, arg ForgetGoneParams) error {
+	_, err := q.db.Exec(ctx, forgetGone, arg.OrgGrn, arg.TaskID)
+	return err
 }
 
 const getComment = `-- name: GetComment :one
@@ -1022,6 +1087,54 @@ func (q *Queries) HearTaskErrand(ctx context.Context, arg HearTaskErrandParams) 
 		&i.LeftAt,
 	)
 	return i, err
+}
+
+const heldOrgs = `-- name: HeldOrgs :many
+SELECT DISTINCT org_grn FROM task_held ORDER BY org_grn
+`
+
+func (q *Queries) HeldOrgs(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, heldOrgs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var org_grn string
+		if err := rows.Scan(&org_grn); err != nil {
+			return nil, err
+		}
+		items = append(items, org_grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const heldTasks = `-- name: HeldTasks :many
+SELECT task_id FROM task_held WHERE org_grn = $1 ORDER BY task_id
+`
+
+func (q *Queries) HeldTasks(ctx context.Context, orgGrn string) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, heldTasks, orgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var task_id pgtype.UUID
+		if err := rows.Scan(&task_id); err != nil {
+			return nil, err
+		}
+		items = append(items, task_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const holdErrandBot = `-- name: HoldErrandBot :one

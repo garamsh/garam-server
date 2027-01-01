@@ -449,6 +449,42 @@ func (q *Queries) ListQuestions(ctx context.Context, ids []pgtype.UUID) ([]ListQ
 	return items, nil
 }
 
+const listSubtree = `-- name: ListSubtree :many
+WITH RECURSIVE under AS (
+    SELECT c.id FROM cowork_nodes c WHERE c.org_grn = $1 AND c.id = $2::uuid
+    UNION
+    SELECT c.id FROM cowork_nodes c JOIN under u ON c.parent_id = u.id
+    WHERE c.org_grn = $1
+)
+SELECT id FROM under
+`
+
+type ListSubtreeParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+// A page and every page under it, those in the trash too.
+func (q *Queries) ListSubtree(ctx context.Context, arg ListSubtreeParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listSubtree, arg.OrgGrn, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTaskMoves = `-- name: ListTaskMoves :many
 SELECT m.id, m.node_id, m.by_grn, m.at, m.said, m.key_version,
        coalesce(e.bot_name, '')::text AS bot_name, e.bot_look, coalesce(e.owner_grn, '')::text AS for_grn
@@ -812,6 +848,52 @@ func (q *Queries) MovingOwnNotices(ctx context.Context) ([]MovingOwnNoticesRow, 
 			&i.CommentID,
 			&i.At,
 			&i.ReadAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const movingTask = `-- name: MovingTask :many
+SELECT t.node_id, t.moved_at, t.done_at, n.trashed_at, n.outside
+FROM cowork_tasks t JOIN cowork_nodes n ON n.id = t.node_id
+WHERE n.org_grn = $1 AND t.node_id = $2
+`
+
+type MovingTaskParams struct {
+	OrgGrn string
+	NodeID pgtype.UUID
+}
+
+type MovingTaskRow struct {
+	NodeID    pgtype.UUID
+	MovedAt   pgtype.Timestamptz
+	DoneAt    pgtype.Timestamptz
+	TrashedAt pgtype.Timestamptz
+	Outside   pgtype.Bool
+}
+
+// The page as MovingTasks reads it, where it is a task.
+func (q *Queries) MovingTask(ctx context.Context, arg MovingTaskParams) ([]MovingTaskRow, error) {
+	rows, err := q.db.Query(ctx, movingTask, arg.OrgGrn, arg.NodeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MovingTaskRow
+	for rows.Next() {
+		var i MovingTaskRow
+		if err := rows.Scan(
+			&i.NodeID,
+			&i.MovedAt,
+			&i.DoneAt,
+			&i.TrashedAt,
+			&i.Outside,
 		); err != nil {
 			return nil, err
 		}

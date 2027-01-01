@@ -222,6 +222,22 @@ FROM cowork_tasks t JOIN cowork_nodes n ON n.id = t.node_id
 WHERE n.org_grn = @org_grn AND t.node_id > @after_id::uuid
 ORDER BY t.node_id LIMIT @max;
 
+-- name: ListSubtree :many
+-- A page and every page under it, those in the trash too.
+WITH RECURSIVE under AS (
+    SELECT c.id FROM cowork_nodes c WHERE c.org_grn = @org_grn AND c.id = @id::uuid
+    UNION
+    SELECT c.id FROM cowork_nodes c JOIN under u ON c.parent_id = u.id
+    WHERE c.org_grn = @org_grn
+)
+SELECT id FROM under;
+
+-- name: MovingTask :many
+-- The page as MovingTasks reads it, where it is a task.
+SELECT t.node_id, t.moved_at, t.done_at, n.trashed_at, n.outside
+FROM cowork_tasks t JOIN cowork_nodes n ON n.id = t.node_id
+WHERE n.org_grn = @org_grn AND t.node_id = @node_id;
+
 -- name: UnreadTasksOfOrg :many
 SELECT u.node_id FROM cowork_tasks_unread u JOIN cowork_nodes n ON n.id = u.node_id
 WHERE n.org_grn = @org_grn ORDER BY u.node_id;

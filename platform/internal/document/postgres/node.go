@@ -1602,8 +1602,17 @@ func (s *Store) TrashNode(ctx context.Context, org grn.GRN, editor, id string, c
 // RestoreNode implements document.NodeStore. A page whose parent is in
 // the trash too comes back at the top, last.
 func (s *Store) RestoreNode(ctx context.Context, org grn.GRN, editor, id string, asked document.NodeRestore) (document.Node, error) {
+	// Who may read a held task is asked before the pages are held.
+	held, err := s.heldBelow(ctx, org, id)
+	if err != nil {
+		return document.Node{}, err
+	}
+	readers, err := s.askHeld(ctx, org, held)
+	if err != nil {
+		return document.Node{}, err
+	}
 	var restored document.Node
-	err := s.tx(ctx, org, "restore page", func(q *queries) error {
+	err = s.tx(ctx, org, "restore page", func(q *queries) error {
 		if err := q.LockMoves(ctx, org.String()); err != nil {
 			return pgxerr.Classify(err, "lock moves", nil, nil)
 		}
@@ -1639,7 +1648,10 @@ func (s *Store) RestoreNode(ctx context.Context, org grn.GRN, editor, id string,
 				if err := sameChain(ctx, q, org, mustID(cur.Parent), asked.Left); err != nil {
 					return err
 				}
-				return s.restoreAtTop(ctx, q, org, editor, cur, &restored)
+				if err := s.restoreAtTop(ctx, q, org, editor, cur, &restored); err != nil {
+					return err
+				}
+				return s.openRows(ctx, q, org, held, readers)
 			}
 		}
 		if _, err := q.SetSubtreeTrashed(ctx, db.SetSubtreeTrashedParams{Trashed: false, OrgGrn: org.String(), ID: pid}); err != nil {
@@ -1648,8 +1660,10 @@ func (s *Store) RestoreNode(ctx context.Context, org grn.GRN, editor, id string,
 		if err := q.MarkTrashed(ctx, db.MarkTrashedParams{OrgGrn: org.String(), ID: pid, EditorGrn: editor}); err != nil {
 			return pgxerr.Classify(err, "restore page", nil, nil)
 		}
-		restored, err = s.recordHeld(ctx, q, org, cur, kindRestore)
-		return err
+		if restored, err = s.recordHeld(ctx, q, org, cur, kindRestore); err != nil {
+			return err
+		}
+		return s.openRows(ctx, q, org, held, readers)
 	})
 	return restored, err
 }
@@ -1721,6 +1735,9 @@ func (s *Store) PurgeNode(ctx context.Context, org grn.GRN, editor, id string, p
 		}
 		if _, err := q.LockNodeToDelete(ctx, db.LockNodeToDeleteParams{OrgGrn: org.String(), ID: pid}); err != nil {
 			return pgxerr.Classify(err, "lock page", document.ErrUnknownNode, nil)
+		}
+		if err := s.dropHeldUnder(ctx, q, org, pid); err != nil {
+			return err
 		}
 		_, err = q.DeleteNode(ctx, db.DeleteNodeParams{OrgGrn: org.String(), ID: pid})
 		return pgxerr.Classify(err, "purge page", nil, nil)

@@ -500,3 +500,57 @@ func TestTaskMove_WhatAnErrandAskedIsMovedWithIt(t *testing.T) {
 	assert.Equal(t, 2, count(`SELECT count(*) FROM task_errand_answers WHERE task_id = $1`, page))
 	assert.Equal(t, 1, count(`SELECT count(*) FROM cowork_errand_pages WHERE question_id = $1`, read))
 }
+
+// A task held for its page in the trash opens when the page comes back,
+// for those who may read it then, and goes when the page is deleted for
+// good; one nobody could read opens once somebody may (garam-server
+// ADR-0467 decision 17).
+func TestTaskMove_AHeldTaskOpensOrGoesWithItsPage(t *testing.T) {
+	h := newServiceHTTP(t)
+	const nodes = "/v1/orgs/acme/cowork/nodes/"
+	bob := h.user("bob")
+	ask := map[string]any{"text": "Which?", "buttons": []any{map[string]any{"label": "A", "kind": "primary"}}}
+	back := h.oldTask(map[string]any{"title": "Back", "assignee": bob, "ask": ask})
+	gone := h.oldTask(map[string]any{"title": "Gone", "assignee": bob, "ask": ask})
+	unread := h.oldTask(map[string]any{"title": "Unread"})
+	for _, id := range []string{back, gone} {
+		status, _, out := h.do("ada", http.MethodDelete, nodes+id, nil)
+		require.Less(t, status, http.StatusBadRequest, out)
+	}
+	to := taskpg.New(keySpace(t, h.db).Scoped(seal.Tasks))
+	// Nobody reads the third page yet.
+	nobody := func(ctx context.Context, org grn.GRN, page string, who []string) (map[string]bool, []string, error) {
+		if page == unread {
+			return map[string]bool{}, nil, nil
+		}
+		return mayAll()(ctx, org, page, who)
+	}
+	require.NoError(t, h.store.MoveTasks(context.Background(), h.acme, to, nobody))
+	count := func(sql, id string) (n int) {
+		t.Helper()
+		require.NoError(t, h.db.QueryRow(context.Background(), sql, id).Scan(&n))
+		return n
+	}
+	const held = `SELECT count(*) FROM task_held WHERE task_id = $1`
+	for _, id := range []string{back, gone, unread} {
+		require.Equal(t, 1, count(held, id), id)
+	}
+
+	// Who may not read at the time of the restore is left out of it.
+	h.store.WithHeldTasks(to, mayAll(bob))
+	status, _, out := h.do("ada", http.MethodPost, nodes+back+"/restore", nil)
+	require.Less(t, status, http.StatusBadRequest, out)
+	assert.Zero(t, count(held, back))
+	h.seen("ada", orgTasks+"/"+back)
+	status, _, out = h.do("bob", http.MethodGet, orgTasks+"/"+back, nil)
+	assert.Equal(t, http.StatusNotFound, status, out)
+
+	status, _, out = h.do("ada", http.MethodPost, nodes+gone+"/purge", nil)
+	require.Less(t, status, http.StatusBadRequest, out)
+	assert.Zero(t, count(`SELECT count(*) FROM tasks WHERE id = $1`, gone))
+	assert.Zero(t, count(`SELECT count(*) FROM task_gone WHERE task_id = $1`, gone), "nobody saw it")
+
+	require.NoError(t, h.store.OpenHeld(context.Background(), h.acme))
+	assert.Zero(t, count(held, unread), "somebody may read it now")
+	h.seen("ada", orgTasks+"/"+unread)
+}

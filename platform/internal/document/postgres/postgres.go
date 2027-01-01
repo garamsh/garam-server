@@ -41,6 +41,9 @@ type Store struct {
 
 	// taskMoves says whether tasks are being moved (Store.WithTaskMoves).
 	taskMoves TaskMoves
+	// moveHeld opens and deletes the tasks the move holds
+	// (Store.WithHeldTasks).
+	moveHeld *moveHeld
 	// tasks signs what runs of tasks' errands wrote
 	// (Store.NameTaskErrands).
 	tasks document.TaskErrands

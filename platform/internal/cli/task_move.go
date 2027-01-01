@@ -13,8 +13,13 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// tasksMovedEvery is how often what is not moved yet is looked for.
-const tasksMovedEvery = time.Minute
+// tasksMovedEvery is how often what is not moved yet is looked for, and
+// heldAskedEvery how often who reads a held task is asked again
+// (garam-server ADR-0467 decision 11).
+const (
+	tasksMovedEvery = time.Minute
+	heldAskedEvery  = 24 * time.Hour
+)
 
 // orgReaders is whoever of an organization may read a page of it.
 func orgReaders(documents *documentpg.Store) func(context.Context, grn.GRN) ([]document.ErrandReader, error) {
@@ -30,6 +35,7 @@ func orgReaders(documents *documentpg.Store) func(context.Context, grn.GRN) ([]d
 func moveTasks(ctx context.Context, documents *documentpg.Store, tasks *taskpg.Store, may document.MayRead, logger *slog.Logger) {
 	turn := time.NewTicker(tasksMovedEvery)
 	defer turn.Stop()
+	var asked time.Time
 	for {
 		failed := func(what, org string, err error) {
 			if !errors.Is(err, context.Canceled) {
@@ -46,6 +52,18 @@ func moveTasks(ctx context.Context, documents *documentpg.Store, tasks *taskpg.S
 		for _, org := range orgs {
 			if err := documents.MoveTasks(ctx, org, tasks, may); err != nil {
 				failed("the tasks of an organization are not moved", org.String(), err)
+			}
+		}
+		if time.Since(asked) >= heldAskedEvery {
+			asked = time.Now()
+			held, err := tasks.HeldOrgs(ctx)
+			if err != nil {
+				failed("the held tasks are not read", "", err)
+			}
+			for _, org := range held {
+				if err := documents.OpenHeld(ctx, org); err != nil {
+					failed("the held tasks of an organization are not opened", org.String(), err)
+				}
 			}
 		}
 		select {

@@ -37,6 +37,13 @@ type TaskTaker interface {
 	ImportNotices(ctx context.Context, t pgx.Tx, org grn.GRN, in []task.IncomingNotice) error
 }
 
+// HeldTaker is the base's, of the moved tasks nobody may see yet.
+type HeldTaker interface {
+	HeldTasks(ctx context.Context, t pgx.Tx, org grn.GRN) ([]string, error)
+	Reimport(ctx context.Context, t pgx.Tx, keys seal.PageKeys, org grn.GRN, in task.Incoming) error
+	DropHeld(ctx context.Context, t pgx.Tx, org grn.GRN, id string) (bool, error)
+}
+
 // movedAtOnce is how many pages one transaction of the move copies.
 const movedAtOnce = 100
 
@@ -133,33 +140,9 @@ func (s *Store) moveTasksAfter(
 	if err != nil {
 		return after, false, pgxerr.Classify(err, "read the tasks to move", nil, nil)
 	}
-	// Who may read is asked outside the transaction that writes, which
-	// holds the organization.
-	type answer struct {
-		may      map[string]bool
-		managers []string
-	}
-	answers := map[pgtype.UUID]answer{}
-	for _, r := range rows {
-		var names []string
-		err := s.plain(ctx, "read a task to move", func(q *queries) error {
-			in, ok, err := q.incoming(ctx, org, r)
-			if ok {
-				names = in.Names()
-			}
-			return err
-		})
-		if errorx.IsKind(err, errorx.KindDataLoss) {
-			continue // the write below notes it
-		}
-		if err != nil {
-			return after, false, err
-		}
-		var a answer
-		if a.may, a.managers, err = may(ctx, org, uuidString(r.NodeID), names); err != nil {
-			return after, false, err
-		}
-		answers[r.NodeID] = a
+	answers, err := s.askWhoReads(ctx, org, rows, may)
+	if err != nil {
+		return after, false, err
 	}
 	var shut []string
 	var why error
@@ -177,18 +160,9 @@ func (s *Store) moveTasksAfter(
 			if !ok {
 				continue
 			}
-			a := answers[r.NodeID]
-			in.Settle(time.Now())
-			if r.TrashedAt.Valid {
-				in.Held = true
-			} else {
-				in.Keep(func(who string) bool { return a.may[who] }, a.managers, time.Now())
-			}
-			came, later, err := q.rowsToMove(ctx, r.NodeID, in)
-			if err != nil {
+			if err := q.settle(ctx, r, &in, answers[r.NodeID]); err != nil {
 				return err
 			}
-			in.Turns(came, later)
 			if err := to.Import(ctx, t, q.keys.Pages(seal.Tasks), org, in); err != nil {
 				return err
 			}
@@ -207,6 +181,60 @@ func (s *Store) moveTasksAfter(
 		return after, false, nil
 	}
 	return rows[len(rows)-1].NodeID, len(rows) == movedAtOnce, nil
+}
+
+// taskReaders is the policy service's answer of one page's task.
+type taskReaders struct {
+	may      map[string]bool
+	managers []string
+}
+
+// askWhoReads asks who may read the pages of rows, outside the
+// transaction that writes, which holds the organization.
+func (s *Store) askWhoReads(
+	ctx context.Context, org grn.GRN, rows []db.MovingTasksRow, may document.MayRead,
+) (map[pgtype.UUID]taskReaders, error) {
+	answers := map[pgtype.UUID]taskReaders{}
+	for _, r := range rows {
+		var names []string
+		err := s.plain(ctx, "read a task to move", func(q *queries) error {
+			in, ok, err := q.incoming(ctx, org, r)
+			if ok {
+				names = in.Names()
+			}
+			return err
+		})
+		if errorx.IsKind(err, errorx.KindDataLoss) {
+			continue // the write notes it
+		}
+		if err != nil {
+			return nil, err
+		}
+		var a taskReaders
+		if a.may, a.managers, err = may(ctx, org, uuidString(r.NodeID), names); err != nil {
+			return nil, err
+		}
+		answers[r.NodeID] = a
+	}
+	return answers, nil
+}
+
+// settle makes in the task as it is kept: held where its page is in the
+// trash, and else without who may not read it, with its rows of the
+// Inbox.
+func (q *queries) settle(ctx context.Context, r db.MovingTasksRow, in *task.Incoming, a taskReaders) error {
+	in.Settle(time.Now())
+	if r.TrashedAt.Valid {
+		in.Held = true
+	} else {
+		in.Keep(func(who string) bool { return a.may[who] }, a.managers, time.Now())
+	}
+	came, later, err := q.rowsToMove(ctx, r.NodeID, *in)
+	if err != nil {
+		return err
+	}
+	in.Turns(came, later)
+	return nil
 }
 
 // incoming reads the task of the page r as the base takes it, without
