@@ -28,6 +28,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgservice"
+	feedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	seatpg "github.com/garamsh/garam-server/platform/internal/seat/postgres"
 	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
@@ -88,6 +89,7 @@ func newCoworkHTTPOver(t *testing.T, keys *seal.Keyring) *coworkHTTP {
 		cli.NewAuthorityService(p, newCurrentDecisions(p)),
 		api.Config{SessionTTL: time.Hour, TokenURL: "https://machine.garam.test/oauth/token"}).
 		WithPolicyRelay(&listedPolicies{}).
+		WithMemberships(feedpg.NewStore(p)).
 		WithCowork(h.store).
 		WithSkills(h.store).
 		WithService(orgservice.Cowork, h.store).

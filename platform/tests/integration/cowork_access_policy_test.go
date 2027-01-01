@@ -40,6 +40,7 @@ import (
 	orgeventpg "github.com/garamsh/garam-server/platform/internal/orgevent/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
+	feedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	relaygrpc "github.com/garamsh/garam-server/platform/internal/policyrelay/grpc"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
@@ -145,6 +146,7 @@ func newAccessWorld(t *testing.T) *accessWorld {
 		WithBotRecords(botrecordpg.New(p), botpg.New(p, keySpace(t, p))).
 		WithIdentity(issuer).
 		WithPolicyRelay(relaygrpc.New(rp.client)).
+		WithMemberships(feedpg.NewStore(p)).
 		WithOrgEvents(orgeventpg.New(p, keySpace(t, p))).
 		WithCowork(documents).
 		WithTasks(tasks).

@@ -166,6 +166,7 @@ func newFencedOrg(t *testing.T) *fencedOrg {
 	w.srv = api.NewServer(userpg.New(w.pool), w.store, nil, operatorpg.New(w.pool), nil, sessions, nil, nil, nil, nil, w.decisions,
 		cli.NewAuthorityService(w.pool, w.decisions), api.Config{SessionTTL: time.Hour, TokenURL: testTokenURL}).
 		WithPolicyRelay(orgfence.Counted(w.relayed, w.writes)).
+		WithMemberships(policyfeedpg.NewStore(w.pool)).
 		WithApps(apppg.New(w.pool), overtakenTokens{apppg.New(w.pool), w}, bots, bots, bots).
 		WithTrustPolicies(bots).
 		WithRegistrations(w.registrations).
@@ -228,6 +229,10 @@ func (r *relayed) Create(context.Context, policyrelay.Write, string, policyrelay
 }
 
 func (r *relayed) Activate(context.Context, policyrelay.Write) error { return nil }
+
+func (r *relayed) CheckMembership(context.Context, policyrelay.Write, []policyfeed.Entry) error {
+	return nil
+}
 
 func (r *relayed) Delete(context.Context, policyrelay.Write) error {
 	r.wrote()

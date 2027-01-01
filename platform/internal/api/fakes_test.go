@@ -2563,6 +2563,15 @@ type fakePolicies struct {
 	purgeFailAt int
 	// named is each write and purge with the change it was part of.
 	named []string
+	// guardrail is what CheckMembership answers.
+	guardrail error
+}
+
+// CheckMembership implements policyrelay.Service.
+func (p *fakePolicies) CheckMembership(context.Context, policyrelay.Write, []policyfeed.Entry) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.guardrail
 }
 
 func (p *fakePolicies) Create(ctx context.Context, w policyrelay.Write, _ string, body policyrelay.Body) error {

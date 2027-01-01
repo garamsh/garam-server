@@ -163,6 +163,12 @@ func (s *Sender) SendCarried(ctx context.Context, orgs []policyfeed.OrgCarried) 
 	return ahead, nil
 }
 
+// Proposed is an entry of a change that has yet to be made, which has
+// no number of the owner's.
+func Proposed(e policyfeed.Entry) *policyv1.EntityChange {
+	return change(e, 0)
+}
+
 func change(e policyfeed.Entry, sequence int64) *policyv1.EntityChange {
 	c := &policyv1.EntityChange{Entity: ref(e.Entity), Sequence: sequence}
 	if e.State == nil {

@@ -13,9 +13,11 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
+	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	"github.com/garamsh/garam-server/platform/internal/seat"
 	"github.com/garamsh/garam-server/platform/internal/user"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -165,6 +167,42 @@ func TestPlaces_APlaceIsGivenByWhoHoldsTheEvidenceOfItsRoles(t *testing.T) {
 	link(grn.New(m.slug, org.ServiceTypeGroup, "other"), policyrelay.RoleAdmin)
 	assert.Equal(t, http.StatusNoContent, add("groups", linked, m.member))
 	assert.Equal(t, http.StatusNoContent, add("groups", plain, m.member))
+}
+
+// movedMemberships says every change of who is in what moves somebody,
+// so that the policy service is asked about it.
+type movedMemberships struct{}
+
+func (movedMemberships) Proposed(
+	context.Context, policyfeed.Membership, []policyfeed.Entity,
+) ([]policyfeed.Entry, error) {
+	return []policyfeed.Entry{{}}, nil
+}
+
+// Putting somebody in a project asks both what its roles take and what
+// the guardrails keep, and either one refuses alone.
+func TestPlaces_AProjectPlaceAsksTheEvidenceAndTheGuardrails(t *testing.T) {
+	m := newMemberFixture(t)
+	m.server.WithMemberships(movedMemberships{})
+	admin := grn.New("root", user.ServiceType, "admin-sub")
+	m.permitMore(
+		permission{admin, org.ActionProjectCreate}, permission{admin, org.ActionProjectGrant},
+		permission{admin, org.ActionProjectMemberAdd}, permission{m.memberG, org.ActionProjectMemberAdd},
+	)
+	rec := m.do(t, "POST", "/orgs/"+m.slug+"/projects", `{"name":"apollo","roles":["admin"]}`, m.admin)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	apollo, err := grn.Parse(decodeBody[apigen.Project](t, rec).Grn)
+	require.NoError(t, err)
+	add := func(cookie *http.Cookie) int {
+		return m.do(t, "POST", "/orgs/"+m.slug+"/projects/"+apollo.Identifier+"/members",
+			`{"memberGrn":"`+m.memberG.String()+`"}`, cookie).Code
+	}
+
+	assert.Equal(t, http.StatusForbidden, add(m.member), "without the evidence of the project's role")
+	m.policies.guardrail = errorx.New(errorx.KindPermissionDenied, "a guardrail")
+	assert.Equal(t, http.StatusForbidden, add(m.admin), "out from under a guardrail")
+	m.policies.guardrail = nil
+	assert.Equal(t, http.StatusNoContent, add(m.admin))
 }
 
 // listedSeat is a seat that keeps the rights it is given.
