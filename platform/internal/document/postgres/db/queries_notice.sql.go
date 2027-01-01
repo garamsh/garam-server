@@ -185,18 +185,26 @@ UPDATE cowork_notices k SET read_at = now()
 WHERE (k.user_grn = $1::text OR k.bot_grn = $1::text) AND k.read_at IS NULL
   AND (k.id::text = ANY($2::text[])
        OR (k.at, k.id::text) <= (SELECT u.at, u.id::text FROM cowork_notices u
-                                 WHERE u.id::text = $3::text AND (u.user_grn = $1::text OR u.bot_grn = $1::text)))
+                                 WHERE u.id::text = $3::text AND (u.user_grn = $1::text OR u.bot_grn = $1::text))
+           AND NOT EXISTS (SELECT 1 FROM cowork_nodes n
+                           WHERE n.id = k.node_id AND n.org_grn = ANY($4::text[])))
 `
 
 type ReadNoticesParams struct {
-	Who  string
-	Ids  []string
-	UpTo string
+	Who        string
+	Ids        []string
+	UpTo       string
+	ExceptOrgs []string
 }
 
 // Marks a person's or a bot's notices read: those named, or every one
 // up to the one named.
 func (q *Queries) ReadNotices(ctx context.Context, arg ReadNoticesParams) error {
-	_, err := q.db.Exec(ctx, readNotices, arg.Who, arg.Ids, arg.UpTo)
+	_, err := q.db.Exec(ctx, readNotices,
+		arg.Who,
+		arg.Ids,
+		arg.UpTo,
+		arg.ExceptOrgs,
+	)
 	return err
 }

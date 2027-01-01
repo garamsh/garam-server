@@ -638,11 +638,11 @@ table that has no line.
 for each and makes it in `serve api`, one at a time in a process, where
 the deployment has a store of objects. The routes answer
 `org_export_unconfigured` without one, and while `GARAM_ORG_EXPORTS` is
-not set, as it is until what the page says is true: that email is in the
-file, and that every owner and administrator is told
-([deployment-needs.md](./deployment-needs.md)). The console then shows
-nothing of it. Its page is "Company data" in an organization's settings,
-for an owner alone ([web-app.md](./web-app.md)).
+not set, as it is until what the page says is true: that email and the
+mark of how a stored rule is read are in the file, and that every owner
+and administrator is told ([deployment-needs.md](./deployment-needs.md)).
+The console then shows nothing of it. Its page is "Company data" in an
+organization's settings, for an owner alone ([web-app.md](./web-app.md)).
 
 - **Preparing and downloading are an owner's in person.** `ownersSession`
   (`platform/internal/api/org_export.go`) takes a browser's session alone,
@@ -682,10 +682,13 @@ How the file is made:
   alone may call ([audit.md](./audit.md)). `policyrelay.Export` writes
   `organization/rules.json`, each rule with all of its versions whoever
   wrote it, and `records/rules-and-refusals.jsonl`. A record there has the
-  shape of `listAccessLog`'s line with two fields beside it: `rules`, by
-  which something was refused, and `partOfChange`, the line of
-  `records/changes.jsonl` a write was part of, as the log shows that
-  change alone. The refusals of a day that were counted and not kept are
+  shape of `listAccessLog`'s line with three fields beside it: `service`,
+  which asked or wrote, `rules`, by which something was refused, and
+  `partOfChange`, the line of `records/changes.jsonl` a write was part
+  of, as the log shows that change alone. A guardrail of another
+  organization, which decides on what its member asks here, is
+  `another-organization`, and a message that was refused does not say
+  whom it was to. The refusals of a day that were counted and not kept are
   one line, `refusals-not-kept`.
 - **Email is not in it yet**: it comes with its tables (ADR-0476).
 - The file is a ZIP that a person opens and a program reads. A page is
@@ -981,8 +984,31 @@ page nothing narrows, and that what a page says is sealed
   keeps what its bot read. Each change of a task leaves who made it,
   when and to which parts, without its words
   ([ADR-0470](./adr/0470-a-task-keeps-a-row-for-each-change-that-says-who-made-it-when-and-to-which-parts-and-no-word-of-it.md)).
-- **Decided, not built: an organization turns Cowork off and on.** Off,
-  every Cowork route answers 403 `service.off` and nothing is deleted.
+- **An organization turns Cowork off and on** (ADR-0467 decision 14,
+  garam ADR-0475 decision 16). `org_services` keeps who changed it and
+  when, and one nobody changed is on. `iam:org.update` changes it by
+  `PUT /v1/orgs/{org}/services`, which the organization's changes record
+  and which is refused until its tasks are moved. While it is off every
+  operation of the organization's Cowork answers 403 `service.off`, a
+  bot's too, a public link 404, the lists under `/v1/me` leave the
+  organization out, the live connections of its pages end, and a meeting
+  that comes due calls nobody. A bot's memory with the past of its
+  pages, the skills the organization applied, its sealing key, the
+  routes under `/v1/me/errands`, tasks and the Inbox go on, and nothing
+  is deleted. A page's title stays on the access log's lines and among a
+  seat's rights, each shown only to who may read the page.
+- **Links are previewed as they are now** (garam ADR-0475 decision 14).
+  `POST /v1/orgs/{org}/links/preview` answers a page of the
+  organization to who may read it and a task to who is in it, and
+  `POST /v1/me/links/preview` a copy of a personal page to its owner and
+  who it is shared with. What may not be read and what is not there both
+  answer `hidden`. A page answers `off` while Cowork is. A link of
+  another kind, an `https` one, and a page whose service does not answer
+  in two seconds or whose title does not open answer `unavailable`.
+  A run a person began is marked by a marked page or task before it is
+  answered; one nobody wrote the turn of gets `hidden` for it, counted
+  by link in `Garam-Outside-Left-Out`, as a preview stands for the link
+  asked and none is left out of the answer.
 - A page's and a canvas's content is also Yjs state, kept beside the
   node and folded after 500 updates or ten minutes without one, the
   updates kept; the body stays its text. People

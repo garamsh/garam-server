@@ -3,11 +3,13 @@ package policyrelay
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/garamsh/garam-server/platform/internal/accesslog"
+	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/orgexport"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
@@ -58,7 +60,7 @@ func placeOf(after string) (VersionPlace, error) {
 	return VersionPlace{Policy: policy, Version: int32(version)}, err
 }
 
-// People answers the names of people and bots.
+// People answers the names of people.
 type People interface {
 	ListByGRNs(ctx context.Context, grns []grn.GRN) ([]*user.User, error)
 }
@@ -162,23 +164,35 @@ func (e *Export) writeRules(ctx context.Context, org grn.GRN, w orgexport.Writer
 	return list.Close()
 }
 
-// answered is err, where the policy service gave no answer in time as
-// one that is out of reach, which the making of a file waits for.
+// answered is err, where the policy service gave no answer in time, or
+// is one that does not know the operation yet, as one that is out of
+// reach, which the making of a file waits for.
 func answered(ctx context.Context, err error) error {
-	if errorx.IsKind(err, errorx.KindDeadlineExceeded) && ctx.Err() == nil {
+	switch {
+	case ctx.Err() != nil:
+		return err
+	case errorx.IsKind(err, errorx.KindDeadlineExceeded):
 		return errorx.Wrap(err, "the policy service did not answer in time", errorx.KindUnavailable)
+	case errorx.IsKind(err, errorx.KindUnimplemented):
+		return errorx.Wrap(err, "the policy service is not new enough to answer", errorx.KindUnavailable)
+	default:
+		return err
 	}
-	return err
 }
 
 // line is a record in the shape of a line of listAccessLog (ADR-0479
-// decision 5), as records/changes.jsonl has it. Rules and PartOfChange
-// are beside that shape, as the file has all that is recorded: the log
-// shows a write that is part of a change as the change alone.
+// decision 5), as records/changes.jsonl has it. Service, Rules and
+// PartOfChange are beside that shape, as the file has all that is
+// recorded: the log shows a write that is part of a change as the change
+// alone. People have their names here and bots do not. A message that
+// was refused has no Item, which would say whom somebody wrote to.
 type line struct {
-	ID       string      `json:"id"`
-	At       time.Time   `json:"at"`
-	Who      actorNamed  `json:"who"`
+	ID  string     `json:"id"`
+	At  time.Time  `json:"at"`
+	Who actorNamed `json:"who"`
+	// Owner is who a bot asked for. A registered bot that was refused on
+	// its own has none here: organization/registered-bots.json says whose
+	// it is.
 	Owner    *named      `json:"owner,omitempty"`
 	AskedBy  []named     `json:"askedBy,omitempty"`
 	Kind     string      `json:"kind"`
@@ -190,9 +204,13 @@ type line struct {
 	Count    int64       `json:"count,omitempty"`
 	LastAt   *time.Time  `json:"lastAt,omitempty"`
 	Undoable bool        `json:"undoable"`
-	// Rules decided a refusal.
+	// Service asked or wrote.
+	Service string `json:"service,omitempty"`
+	// Rules decided a refusal. One of another organization is
+	// anotherOrganization alone.
 	Rules []string `json:"rules,omitempty"`
-	// PartOfChange is the ID of a line of records/changes.jsonl.
+	// PartOfChange is the ID of a line of records/changes.jsonl, which
+	// may still be missing there.
 	PartOfChange string `json:"partOfChange,omitempty"`
 }
 
@@ -215,6 +233,10 @@ type ruleValues struct {
 // eventRefusalsNotKept is a UTC day's refusals that were counted and not
 // kept one by one, which the access log says are missing.
 const eventRefusalsNotKept = "refusals-not-kept"
+
+// anotherOrganization stands for a guardrail of an organization that the
+// file is not of, which decided on what its member asked here.
+const anotherOrganization = "another-organization"
 
 // lines reads a page of records and names who is in them.
 func (e *Export) lines(ctx context.Context, org grn.GRN, after string) ([]orgexport.Row, error) {
@@ -246,14 +268,14 @@ func (e *Export) lines(ctx context.Context, org grn.GRN, after string) ([]orgexp
 	return rows, nil
 }
 
-// names are the names of the people and bots that the records name.
+// names are the names of the people that the records name.
 func (e *Export) names(ctx context.Context, records []AuditRecord) (map[string]string, error) {
 	asked := map[grn.GRN]bool{}
 	var all []grn.GRN
 	for _, r := range records {
 		for _, s := range append([]string{r.Subject, r.Actor, r.Resource}, r.Askers...) {
 			g, err := grn.Parse(s)
-			if err == nil && !asked[g] && (g.ServiceType == typePerson || g.ServiceType == typeBot) {
+			if err == nil && !asked[g] && g.ServiceType == typePerson {
 				asked[g] = true
 				all = append(all, g)
 			}
@@ -273,7 +295,7 @@ func (e *Export) names(ctx context.Context, records []AuditRecord) (map[string]s
 	return names, nil
 }
 
-// The GRN types of who a record may name.
+// The GRN types of who a record may be by.
 const (
 	typePerson = "user"
 	typeBot    = "bot"
@@ -281,7 +303,7 @@ const (
 
 // lineOf is r with no name but those r holds.
 func lineOf(org grn.GRN, r AuditRecord) line {
-	l := line{ID: "rule-record-" + strconv.FormatInt(r.ID, 10), At: r.FirstAt.UTC(), Who: whoOf(r)}
+	l := line{ID: "rule-record-" + strconv.FormatInt(r.ID, 10), At: r.FirstAt.UTC(), Who: whoOf(r), Service: r.Service}
 	if r.Actor != "" && r.Subject != "" {
 		l.Owner = &named{GRN: r.Subject}
 	}
@@ -302,16 +324,32 @@ func lineOf(org grn.GRN, r AuditRecord) line {
 		l.Kind, l.Event = accesslog.KindOrganization, eventRefusalsNotKept
 		l.Item = &named{GRN: org.String()}
 	default:
-		l.Kind, l.Event, l.Rules = accesslog.KindOfAction(r.Action), r.Action, r.PolicyIDs
-		l.Item = &named{GRN: r.Resource}
+		l.Kind, l.Event, l.Rules = accesslog.KindOfAction(r.Action), r.Action, rulesOf(org, r)
+		if r.Action != message.ActionSend {
+			l.Item = &named{GRN: r.Resource}
+		}
 	}
 	last := r.LastAt.UTC()
 	l.Result, l.Count, l.LastAt = "denied", r.Count, &last
 	return l
 }
 
+// rulesOf are the rules that decided r, where the policy service names
+// one of another organization by that organization and its GRN.
+func rulesOf(org grn.GRN, r AuditRecord) []string {
+	rules := slices.Clone(r.PolicyIDs)
+	for i, rule := range rules {
+		if from, _, ok := strings.Cut(rule, "/grn:"); ok && from != org.String() {
+			rules[i] = anotherOrganization
+		}
+	}
+	return rules
+}
+
 // whoOf is who r is by: the bot, where one asked for its owner or for
-// the organization, and garam for a write the platform made itself.
+// the organization, and garam for a write the platform made itself. Who
+// is of a kind that garam does not know, as another service's caller is,
+// has the GRN alone.
 func whoOf(r AuditRecord) actorNamed {
 	who := r.Actor
 	if who == "" {
@@ -321,7 +359,7 @@ func whoOf(r AuditRecord) actorNamed {
 	case who == "" && r.Kind == AuditWrite:
 		return actorNamed{Kind: "garam"}
 	case err != nil:
-		return actorNamed{Kind: "unknown"}
+		return actorNamed{Kind: "unknown", GRN: who}
 	case g.ServiceType == typePerson:
 		return actorNamed{Kind: "person", GRN: who}
 	case g.ServiceType == typeBot:
@@ -338,7 +376,7 @@ func valuesOf(version int32, name string) *ruleValues {
 	return &ruleValues{Version: version, Name: name}
 }
 
-// name gives who and what l names their names, where they have one.
+// name gives the people l names their names.
 func (l *line) name(names map[string]string) {
 	l.Who.Name = names[l.Who.GRN]
 	if l.Owner != nil {

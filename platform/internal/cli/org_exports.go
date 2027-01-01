@@ -16,6 +16,7 @@ import (
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgexport"
 	orgexportpg "github.com/garamsh/garam-server/platform/internal/orgexport/postgres"
+	orgservicepg "github.com/garamsh/garam-server/platform/internal/orgservice/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seal"
@@ -32,6 +33,7 @@ import (
 func CompanyParts(pool *pgxpool.Pool, documents *documentpg.Store, rules policyrelay.Exporter) []orgexport.Part {
 	return []orgexport.Part{
 		orgpg.New(pool),
+		orgservicepg.New(pool),
 		botpg.New(pool),
 		botrecordpg.New(pool),
 		botpluginpg.New(pool),
@@ -41,8 +43,9 @@ func CompanyParts(pool *pgxpool.Pool, documents *documentpg.Store, rules policyr
 		orgexportpg.NewConnections(pool),
 		documents,
 		taskpg.New(documents.Scoped(seal.Tasks)),
-		auditpg.NewEventStore(pool),
+		// Before the changes, which a rule's record names one of.
 		policyrelay.NewExport(rules, userpg.New(pool)),
+		auditpg.NewEventStore(pool),
 	}
 }
 

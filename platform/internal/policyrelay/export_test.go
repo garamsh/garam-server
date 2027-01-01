@@ -82,7 +82,7 @@ func (h *holding) ExportRecords(_ context.Context, org grn.GRN, after int64, lim
 	return left[:min(limit, len(left))], nil
 }
 
-// called answers the names of these people and bots.
+// called answers the names of these people.
 type called map[string]string
 
 func (c called) ListByGRNs(_ context.Context, grns []grn.GRN) ([]*user.User, error) {
@@ -164,18 +164,18 @@ func TestExport_GoesOnPastAPageWithinARule(t *testing.T) {
 
 func TestExport_ARecordIsALineOfTheAccessLog(t *testing.T) {
 	const ada, bob, bot, org = "grn:root/iam/user/ada", "grn:root/iam/user/bob", "grn:acme/iam/bot/helper", "grn:root/iam/org/acme"
-	names := called{ada: "Ada", bob: "Bob", bot: "Helper"}
+	names := called{ada: "Ada", bob: "Bob"}
 	for name, c := range map[string]struct {
 		record policyrelay.AuditRecord
 		want   string
 	}{
 		"a write": {
 			policyrelay.AuditRecord{ID: 7, Kind: policyrelay.AuditWrite, FirstAt: noon, LastAt: noon, Count: 1, Service: "platform", Subject: ada, Action: "iam:policy.write", Resource: "grn:acme/iam/policy/p-1", Outcome: "version-added", PolicyIDs: []string{"grn:acme/iam/policy/p-1"}, VersionFrom: 1, VersionTo: 2},
-			`{"id":"rule-record-7","at":"2027-01-01T12:00:00Z","who":{"kind":"person","grn":"` + ada + `","name":"Ada"},"kind":"rules","event":"rule.version-added","item":{"grn":"grn:acme/iam/policy/p-1"},"result":"allowed","before":{"version":1},"after":{"version":2},"undoable":false}`,
+			`{"id":"rule-record-7","at":"2027-01-01T12:00:00Z","who":{"kind":"person","grn":"` + ada + `","name":"Ada"},"kind":"rules","event":"rule.version-added","item":{"grn":"grn:acme/iam/policy/p-1"},"result":"allowed","before":{"version":1},"after":{"version":2},"undoable":false,"service":"platform"}`,
 		},
 		"a rename by a bot for its owner": {
 			policyrelay.AuditRecord{ID: 8, Kind: policyrelay.AuditWrite, FirstAt: noon, LastAt: noon, Count: 1, Subject: ada, Actor: bot, Resource: "grn:acme/iam/policy/p-1", Outcome: "renamed", NameFrom: "old", NameTo: "new"},
-			`{"id":"rule-record-8","at":"2027-01-01T12:00:00Z","who":{"kind":"bot","grn":"` + bot + `","name":"Helper"},"owner":{"grn":"` + ada + `","name":"Ada"},"kind":"rules","event":"rule.renamed","item":{"grn":"grn:acme/iam/policy/p-1","name":"new"},"result":"allowed","before":{"name":"old"},"after":{"name":"new"},"undoable":false}`,
+			`{"id":"rule-record-8","at":"2027-01-01T12:00:00Z","who":{"kind":"bot","grn":"` + bot + `"},"owner":{"grn":"` + ada + `","name":"Ada"},"kind":"rules","event":"rule.renamed","item":{"grn":"grn:acme/iam/policy/p-1","name":"new"},"result":"allowed","before":{"name":"old"},"after":{"name":"new"},"undoable":false}`,
 		},
 		"a write of garam's own, part of a change": {
 			policyrelay.AuditRecord{ID: 9, Kind: policyrelay.AuditWrite, FirstAt: noon, LastAt: noon, Count: 1, Resource: "grn:acme/iam/policy/link-scoped-x", Outcome: "created", VersionTo: 1, Change: "31"},
@@ -183,11 +183,19 @@ func TestExport_ARecordIsALineOfTheAccessLog(t *testing.T) {
 		},
 		"a refusal of an organization's bot": {
 			policyrelay.AuditRecord{ID: 10, Kind: policyrelay.AuditDenial, FirstAt: noon, LastAt: noon.Add(time.Minute), Count: 3, Subject: org, Actor: bot, Askers: []string{bob}, Action: "iam:bot.watch", Resource: bot, Outcome: "deny", PolicyIDs: []string{"grn:acme/iam/policy/p-1"}},
-			`{"id":"rule-record-10","at":"2027-01-01T12:00:00Z","who":{"kind":"bot","grn":"` + bot + `","name":"Helper"},"owner":{"grn":"` + org + `"},"askedBy":[{"grn":"` + bob + `","name":"Bob"}],"kind":"bots","event":"iam:bot.watch","item":{"grn":"` + bot + `","name":"Helper"},"result":"denied","count":3,"lastAt":"2027-01-01T12:01:00Z","undoable":false,"rules":["grn:acme/iam/policy/p-1"]}`,
+			`{"id":"rule-record-10","at":"2027-01-01T12:00:00Z","who":{"kind":"bot","grn":"` + bot + `"},"owner":{"grn":"` + org + `"},"askedBy":[{"grn":"` + bob + `","name":"Bob"}],"kind":"bots","event":"iam:bot.watch","item":{"grn":"` + bot + `"},"result":"denied","count":3,"lastAt":"2027-01-01T12:01:00Z","undoable":false,"rules":["grn:acme/iam/policy/p-1"]}`,
 		},
 		"a refusal of a cluster": {
 			policyrelay.AuditRecord{ID: 11, Kind: policyrelay.AuditDenial, FirstAt: noon, LastAt: noon, Count: 1, Subject: "grn:acme/iam/operator/one", Action: "iam:org.read", Resource: org, Outcome: "deny"},
 			`{"id":"rule-record-11","at":"2027-01-01T12:00:00Z","who":{"kind":"machine","grn":"grn:acme/iam/operator/one"},"kind":"organization","event":"iam:org.read","item":{"grn":"` + org + `"},"result":"denied","count":1,"lastAt":"2027-01-01T12:00:00Z","undoable":false}`,
+		},
+		"a refusal of another service's caller": {
+			policyrelay.AuditRecord{ID: 13, Kind: policyrelay.AuditDenial, FirstAt: noon, LastAt: noon, Count: 1, Service: "sandbox", Subject: "grn:acme/sandbox/caller/one", Action: "sandbox:box.open", Resource: "grn:acme/sandbox/box/b", Outcome: "deny"},
+			`{"id":"rule-record-13","at":"2027-01-01T12:00:00Z","who":{"kind":"unknown","grn":"grn:acme/sandbox/caller/one"},"kind":"organization","event":"sandbox:box.open","item":{"grn":"grn:acme/sandbox/box/b"},"result":"denied","count":1,"lastAt":"2027-01-01T12:00:00Z","undoable":false,"service":"sandbox"}`,
+		},
+		"a message that was refused, by another organization's guardrail and by its own": {
+			policyrelay.AuditRecord{ID: 14, Kind: policyrelay.AuditDenial, FirstAt: noon, LastAt: noon, Count: 1, Subject: ada, Action: "iam:message.send", Resource: bob, Outcome: "deny", PolicyIDs: []string{"grn:root/iam/org/other/grn:other/iam/policy/theirs", org + "/grn:acme/iam/policy/ours"}},
+			`{"id":"rule-record-14","at":"2027-01-01T12:00:00Z","who":{"kind":"person","grn":"` + ada + `","name":"Ada"},"kind":"mail","event":"iam:message.send","result":"denied","count":1,"lastAt":"2027-01-01T12:00:00Z","undoable":false,"rules":["another-organization","` + org + `/grn:acme/iam/policy/ours"]}`,
 		},
 		"the refusals of a day that were only counted": {
 			policyrelay.AuditRecord{ID: 12, Kind: policyrelay.AuditDenialOverflow, FirstAt: noon, LastAt: noon, Count: 900, Day: noon.Add(-12 * time.Hour)},
@@ -203,11 +211,12 @@ func TestExport_ARecordIsALineOfTheAccessLog(t *testing.T) {
 }
 
 // TestExport_ALateAnswerIsWaitedForAndARefusalIsNot: a read that is out
-// of reach is run again, and one that is refused ends the making.
+// of reach, or that an older policy service does not know, is run again, and one that is refused ends the making.
 func TestExport_ALateAnswerIsWaitedForAndARefusalIsNot(t *testing.T) {
 	late := errorx.New(errorx.KindDeadlineExceeded, "late")
 	away := errorx.New(errorx.KindUnavailable, "away")
-	h := &holding{fails: []error{late, away}, versions: []policyrelay.ExportedVersion{versionOf("a", 1, policyrelay.Body{Kind: policyrelay.KindPermit})}}
+	old := errorx.New(errorx.KindUnimplemented, "old")
+	h := &holding{fails: []error{late, away, old}, versions: []policyrelay.ExportedVersion{versionOf("a", 1, policyrelay.Body{Kind: policyrelay.KindPermit})}}
 
 	rules, _ := export(t, h, nil)
 

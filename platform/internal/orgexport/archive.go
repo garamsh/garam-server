@@ -242,7 +242,9 @@ This file was read from garam between %[1]s and %[2]s, so it is not a picture of
 
 In it:
 %[3]s
-%[4]sNot in it yet: email.
+%[4]sA permission rule is in Cedar. Its "defaultVersion" is the version in force while its "status" is "active", and the text of a deleted rule is gone. What was refused is kept for 90 days from the last time. Past 10,000 kept in one organization, only how many there were in a day is. A message that was refused does not say whom it was to.
+
+Not in it yet: email.
 
 Not included: chats and messages, personal documents, records of bots on members' computers, and bot keys and passwords.
 
@@ -258,7 +260,9 @@ Files that people uploaded are as they uploaded them, and may hold a program. Op
 
 들어 있는 것:
 %[5]s
-%[6]s아직 들어가지 않는 것: 메일.
+%[6]s권한 규칙은 Cedar로 적혀 있습니다. "status"가 "active"인 동안 "defaultVersion"의 판이 쓰이고, 지운 규칙의 글은 남아 있지 않습니다. 거절된 것은 마지막으로 거절된 때부터 90일 동안 남습니다. 한 조직에 10,000개가 넘게 남으면 그 뒤로는 하루에 몇 번이었는지만 남습니다. 거절된 메시지에는 누구에게 보내려 했는지가 없습니다.
+
+아직 들어가지 않는 것: 메일.
 
 채팅과 메시지, 개인 문서, 구성원의 컴퓨터에 있는 봇의 기록, 봇의 열쇠와 비밀번호는 들어가지 않습니다.
 

@@ -21,7 +21,8 @@ import (
 
 // companyRules stands for the policy service: it has one of each rule
 // and of each record for an organization whose word it knows, and none
-// for another.
+// for another. Guardrails of all others that it knows decided on the
+// refusal too.
 type companyRules map[string]string
 
 func (c companyRules) ExportPolicies(_ context.Context, org grn.GRN, after policyrelay.VersionPlace, _ int) ([]policyrelay.ExportedVersion, error) {
@@ -54,9 +55,15 @@ func (c companyRules) ExportRecords(_ context.Context, org grn.GRN, after int64,
 	bot := grn.New(org.Identifier, "bot", word+"-record-bot").String()
 	// The owner that newRegistrationWorld makes, who has a name.
 	owner := grnOf("user", org.Identifier+"-owner").String()
+	decided := []string{word + "-record-decided"}
+	for other, its := range c {
+		if other != org.String() {
+			decided = append(decided, other+"/"+grn.New(its, "policy", its+"-guardrail").String())
+		}
+	}
 	return []policyrelay.AuditRecord{
 		{ID: 1, Kind: policyrelay.AuditWrite, FirstAt: at, Subject: owner, Resource: word + "-record-rule", Outcome: "renamed", NameFrom: word + "-record-before", NameTo: word + "-record-after", VersionFrom: 1, VersionTo: 2, Change: "1"},
-		{ID: 2, Kind: policyrelay.AuditDenial, FirstAt: at, LastAt: at, Count: 1, Subject: owner, Actor: bot, Askers: []string{word + "-record-asker", owner}, Action: "iam:bot.watch", Resource: word + "-record-resource", Outcome: "deny", PolicyIDs: []string{word + "-record-decided"}},
+		{ID: 2, Kind: policyrelay.AuditDenial, FirstAt: at, LastAt: at, Count: 1, Subject: owner, Actor: bot, Askers: []string{word + "-record-asker", owner}, Action: "iam:bot.watch", Resource: word + "-record-resource", Outcome: "deny", PolicyIDs: decided},
 	}, nil
 }
 

@@ -143,6 +143,7 @@ var seededWith = map[string]map[string]string{
 	"org_changes":                 {"event": "'member_added'"},
 	"org_deletions":               {"org_grn": "gen_random_uuid()"},
 	"org_marks":                   {"settled_at": "now()"},
+	"org_services":                {"org_grn": "'grn:UUID'", "name": "'cowork'"},
 	"personal_bots":               {"grn": "'grn:root/iam/bot/' || gen_random_uuid()"},
 	"preview_sessions":            {"sandbox": "repeat('0', 32)"},
 	"registered_bots":             {"isolation": "'isolated'", "soul": "'x'", "soul_version": "1"},

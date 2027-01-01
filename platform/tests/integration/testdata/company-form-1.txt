@@ -219,6 +219,11 @@ organization/seats.json [].terms[].version
 organization/seats.json [].terms[].writtenAt
 organization/seats.json [].terms[].writtenBy
 organization/seats.json [].version
+organization/services.json
+organization/services.json [].changedAt
+organization/services.json [].changedBy
+organization/services.json [].name
+organization/services.json [].on
 organization/skill-acceptances.json
 organization/skill-acceptances.json [].acceptedAt
 organization/skill-acceptances.json [].acceptedBy

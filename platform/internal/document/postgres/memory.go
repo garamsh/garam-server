@@ -378,7 +378,7 @@ func (s *Store) ForgetOf(ctx context.Context, bots []grn.GRN, id string) error {
 // key: the settings may name the wrong root key, and the wakes are good
 // once they are right. One whose key opens and that does not itself
 // will never open, and is dropped.
-func (s *Store) TakeWakes(ctx context.Context, max int) ([]document.PlannedWake, error) {
+func (s *Store) TakeWakes(ctx context.Context, max int, ready func(context.Context, grn.GRN) error) ([]document.PlannedWake, error) {
 	var out []document.PlannedWake
 	// The keys that do not open are kept across the runs of the
 	// transaction, so each run goes on from the last.
@@ -420,6 +420,12 @@ func (s *Store) TakeWakes(ctx context.Context, max int) ([]document.PlannedWake,
 						orgs, versions = append(orgs, r.OrgGrn), append(versions, r.KeyVersion)
 						continue
 					}
+				}
+				if err := ready(ctx, org); err != nil {
+					slog.WarnContext(ctx, "a meeting's wakes wait", slog.String("org", r.OrgGrn), slog.String("error", err.Error()))
+					past[under] = true
+					orgs, versions = append(orgs, r.OrgGrn), append(versions, r.KeyVersion)
+					continue
 				}
 				who, err := q.wakeWho(ctx, org, r)
 				if err != nil && !errorx.IsKind(err, errorx.KindDataLoss) {
