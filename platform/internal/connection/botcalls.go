@@ -1,0 +1,171 @@
+package connection
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"log/slog"
+
+	"github.com/google/uuid"
+
+	"github.com/garamsh/garam/lib/grn"
+)
+
+// Marker raises the mark of a run that outside words are about to come
+// into, which is committed before they go out (ADR-0477 decision 6).
+type Marker interface {
+	// Mark raises the mark of the run id, or answers an error, and then
+	// nothing of the service's goes out.
+	Mark(ctx context.Context, id string) error
+}
+
+// Calls is what a bot does with the calls of its connections. There is
+// none without a Marker.
+type Calls struct {
+	*Asks
+	marker Marker
+}
+
+// NewCalls answers the calls of bots over asks.
+func NewCalls(asks *Asks, marker Marker) *Calls {
+	return &Calls{Asks: asks, marker: marker}
+}
+
+// Request is a bot's request to call a tool.
+type Request struct {
+	Org, Bot   grn.GRN
+	Run        uuid.UUID
+	Connection string
+	Tool       string
+	// Arguments are a JSON object, of which every byte is sent.
+	Arguments json.RawMessage
+	Why       string
+	ID        uuid.UUID
+}
+
+// Make decides one call of a bot and does it, asks it or refuses it
+// (ADR-0477 decisions 6 to 8). The same ID sent again by the same run
+// answers the call as it stands and makes none. Once a call was handed
+// over no error is answered.
+func (c *Calls) Make(ctx context.Context, r Request) (Call, error) {
+	run, err := c.store.Run(ctx, r.Org, r.Bot, r.Run)
+	if err != nil {
+		return Call{}, err
+	}
+	had, found, err := c.store.ByRequest(ctx, r.Org, r.Bot, r.Connection, r.ID)
+	if err != nil {
+		return Call{}, err
+	}
+	if found {
+		return c.again(ctx, run, had, r)
+	}
+	owner, err := c.store.Owner(ctx, r.Org, r.Bot)
+	if err != nil {
+		return Call{}, err
+	}
+	d, err := c.conns.decide(ctx, c.rules, c.store, asked{
+		Org: r.Org, Bot: r.Bot, Owner: owner, Connection: r.Connection, Tool: r.Tool, Arguments: r.Arguments,
+	})
+	if err != nil {
+		return Call{}, err
+	}
+	call := Call{
+		ID: uuid.New(), Org: r.Org, Bot: r.Bot, Connection: r.Connection, Provider: d.Record.Provider,
+		Number: d.Record.Number, Tool: r.Tool, Run: run.ID, Turn: run.Turn, Request: r.ID, Askers: run.Askers,
+		Revision: 1,
+	}
+	if d.Tool.Reads {
+		return c.read(ctx, call, r.Arguments)
+	}
+	call.Contents = &Contents{Arguments: string(r.Arguments), Why: r.Why, Account: d.Record.Account, Key: make([]byte, 32)}
+	if _, err := rand.Read(call.Contents.Key); err != nil {
+		return Call{}, err
+	}
+	call.Digest = digest(call)
+	call.State, call.Handovers = CallHanding, 1
+	var answerer grn.GRN
+	if d.Verdict == verdictAsk {
+		call.State, call.Handovers, call.Asked, answerer = CallWaiting, 0, true, d.Answerer
+	}
+	row, made, err := c.store.Add(ctx, call, answerer)
+	if err != nil {
+		return Call{}, err
+	}
+	if !made {
+		return c.again(ctx, run, row, r)
+	}
+	if row.State == CallHanding {
+		row = c.hand(ctx, row)
+	}
+	return c.answer(ctx, row), nil
+}
+
+// Read answers a call to the run that made it, or ErrNoCall (ADR-0477
+// decision 12).
+func (c *Calls) Read(ctx context.Context, org, bot grn.GRN, run, id uuid.UUID) (Call, error) {
+	held, err := c.store.Run(ctx, org, bot, run)
+	if err != nil {
+		return Call{}, err
+	}
+	call, err := c.store.Get(ctx, org, id)
+	if err != nil {
+		return Call{}, err
+	}
+	if call.Bot != bot || call.Run != held.ID {
+		return Call{}, ErrNoCall
+	}
+	if !call.Result.empty() {
+		if err := c.marker.Mark(ctx, held.ID.String()); err != nil {
+			return Call{}, err
+		}
+	}
+	return forBot(call), nil
+}
+
+// read makes a call that only reads, which has the record of the audit
+// alone.
+func (c *Calls) read(ctx context.Context, call Call, arguments json.RawMessage) (Call, error) {
+	answer, err := c.conns.callAs(ctx, call.Org, call.Connection, call.Number, call.Bot, call.Tool, arguments)
+	if answer.Outcome == CallNeverHandedOver && err != nil {
+		return Call{}, err
+	}
+	call.Reads = true
+	call.State, call.Reason, call.Result = outcomeOf(answer, err)
+	if err := c.store.Read(context.WithoutCancel(ctx), call); err != nil {
+		c.conns.logger.ErrorContext(ctx, "a connection read was not recorded", slog.String("org", call.Org.String()),
+			slog.String("call", call.ID.String()), slog.String("reason", reasonOf(err)))
+		return Call{}, err
+	}
+	return c.answer(ctx, call), nil
+}
+
+// again answers a call that was sent once more.
+func (c *Calls) again(ctx context.Context, run CallRun, had Call, r Request) (Call, error) {
+	if had.Run != run.ID || !sameRequest(had, r.Tool, r.Arguments) {
+		return Call{}, ErrRequestReused
+	}
+	return c.answer(ctx, had), nil
+}
+
+// answer is what goes back to the bot. The service's words go only once
+// the run bears the mark: where it cannot be raised they stay, and the
+// call is answered by its state alone.
+func (c *Calls) answer(ctx context.Context, call Call) Call {
+	out := forBot(call)
+	if out.Result.empty() {
+		return out
+	}
+	if err := c.marker.Mark(ctx, call.Run.String()); err != nil {
+		c.conns.logger.WarnContext(ctx, "a run was not marked, so it is not told what a service answered",
+			slog.String("org", call.Org.String()), slog.String("call", call.ID.String()),
+			slog.String("reason", reasonOf(err)))
+		out.Result = Result{}
+	}
+	return out
+}
+
+// forBot is a call without what a bot is not told.
+func forBot(call Call) Call {
+	call.Contents = nil
+	return call
+}

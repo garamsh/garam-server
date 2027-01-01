@@ -94,6 +94,7 @@ const columnsKept = `
 audit_account_events: subject_grn
 audit_bot_reach_changes: actor_grn
 audit_change_events: subject_grn
+audit_connection_calls: bot_grn askers allowed_by
 audit_connection_events: actor
 audit_credential_events: owner_grn
 audit_send_events: sender_grn recipient_grn owner_grn
@@ -111,6 +112,7 @@ bot_seat_terms: written_by name job instructions
 bot_seats: keeper_grn unread_bot
 connection_allowed_bots: bot_grn
 connection_bots: bot_grn set_by
+connection_calls: bot_grn askers answered_by allowed_by asked answered
 contact_intros: written_by
 cowork_answers: by_grn said
 cowork_blobs: started_by name
@@ -259,6 +261,8 @@ bot_watches: id bot_grn
 bots: grn org_grn provisioning_state runtime_state name
 connection_allowed_bots: org_grn name
 connection_bots: org_grn name value
+audit_connection_calls: org_grn connection tool outcome reason
+connection_calls: org_grn connection provider tool state reason digest
 connection_flows: org_grn name provider scopes client_id
 connections: org_grn name provider scopes status client_id
 contact_intros: org_grn

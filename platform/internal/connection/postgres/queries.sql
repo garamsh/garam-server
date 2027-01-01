@@ -252,3 +252,110 @@ FOR SHARE OF m;
 -- name: GetMemberNickname :one
 SELECT u.nickname FROM org_members m JOIN users u ON u.grn = m.user_grn
 WHERE m.org_grn = @org_grn AND m.user_grn = @user_grn AND m.suspended_at IS NULL;
+
+-- name: BotValue :one
+SELECT value FROM connection_bots WHERE org_grn = @org_grn AND name = @name AND bot_grn = @bot_grn;
+
+-- Held until the transaction ends, so that the asks of a bot are counted
+-- one at a time.
+-- name: LockAsksOf :exec
+SELECT pg_advisory_xact_lock(hashtextextended('connection_calls ' || @bot_grn::text, 0));
+
+-- name: CountOpenAsks :one
+SELECT count(*) FROM connection_calls WHERE org_grn = @org_grn AND bot_grn = @bot_grn AND state = 'waiting';
+
+-- The run of a call, held so that it is not told to stop while its call
+-- is written.
+-- name: LockRunOfCall :one
+SELECT turn_id, (stop_at IS NOT NULL OR ended_at IS NOT NULL)::boolean AS over FROM bot_runs
+WHERE id = @id AND org_grn = @org_grn AND bot_grn = @bot_grn
+FOR SHARE;
+
+-- name: ListRunAskers :many
+SELECT who_grn FROM bot_run_askers WHERE run_id = @run_id ORDER BY who_grn;
+
+-- name: AddCall :exec
+INSERT INTO connection_calls (id, org_grn, bot_grn, connection, provider, connection_number, tool, run_id,
+    turn_id, request_id, askers, was_asked, state, handovers, digest, asked, key_version, handed_at)
+VALUES (@id, @org_grn, @bot_grn, @connection, @provider, @connection_number, @tool, @run_id,
+    @turn_id, @request_id, @askers, @was_asked, @state::text, @handovers, @digest, @asked, @key_version,
+    CASE WHEN @state::text = 'handing' THEN now() END);
+
+-- name: AddCallInboxRow :exec
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, of_id)
+VALUES (@owner_grn, @org_grn, 'request', @link, 'call', @of_id);
+
+-- name: GetCall :one
+SELECT * FROM connection_calls WHERE org_grn = @org_grn AND id = @id;
+
+-- name: CallOfRequest :one
+SELECT * FROM connection_calls
+WHERE org_grn = @org_grn AND bot_grn = @bot_grn AND connection = @connection AND request_id = @request_id;
+
+-- A press moves the row it was shown and no other: the revision, and for
+-- a handing over, the connection still given to the bot.
+-- name: PressCall :execrows
+UPDATE connection_calls c SET state = @state::text, reason = @reason, revision = c.revision + 1,
+    answered_by = sqlc.arg(answered_by)::text,
+    allowed_by = CASE WHEN @state::text = 'handing' THEN sqlc.arg(answered_by)::text ELSE c.allowed_by END,
+    handovers = c.handovers + CASE WHEN @state::text = 'handing' THEN 1 ELSE 0 END,
+    handed_at = CASE WHEN @state::text = 'handing' THEN now() ELSE c.handed_at END,
+    ended_at = CASE WHEN @state::text IN ('denied', 'canceled', 'ended') THEN now() END
+WHERE c.org_grn = @org_grn AND c.id = @id AND c.revision = @revision
+  AND (@state::text <> 'handing' OR EXISTS (SELECT 1 FROM connection_bots g
+      WHERE g.org_grn = c.org_grn AND g.name = c.connection AND g.bot_grn = c.bot_grn));
+
+-- The answer of one handing over, which settles the row while nothing
+-- was pressed since. One asked that failed or is unclear waits for a
+-- press.
+-- name: SettleCall :execrows
+UPDATE connection_calls SET state = @state::text, reason = @reason, revision = revision + 1,
+    asked = @asked, answered = @answered, key_version = @key_version,
+    ended_at = CASE WHEN @state::text = 'done' OR NOT was_asked THEN now() END
+WHERE org_grn = @org_grn AND id = @id AND handovers = @handovers AND state IN ('handing', 'unclear')
+  AND revision = @revision;
+
+-- Why a press is refused whatever the rules say: the work was stopped,
+-- its chat is gone, the bot is, or its owner or one who asked is not an
+-- active member.
+-- name: PressStanding :one
+SELECT
+    EXISTS (SELECT 1 FROM bot_runs r WHERE r.id = @run_id AND r.stop_at IS NOT NULL)::boolean AS stopped,
+    (sqlc.narg('turn_id')::uuid IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM bot_chat_turns t WHERE t.id = sqlc.narg('turn_id')::uuid))::boolean AS chat_gone,
+    (NOT EXISTS (SELECT 1 FROM cowork_parties p
+        WHERE p.org_grn = @org_grn::text AND p.grn = @bot_grn::text AND p.active))::boolean AS bot_gone,
+    EXISTS (
+        SELECT 1 FROM unnest(@people::text[]) AS w (who)
+        WHERE NOT EXISTS (SELECT 1 FROM cowork_parties p
+            WHERE p.org_grn = @org_grn::text AND p.grn = w.who AND p.active)
+    )::boolean AS asker_gone;
+
+-- name: SweepHanding :execrows
+UPDATE connection_calls SET state = 'unclear', reason = 'no_answer', revision = revision + 1,
+    ended_at = CASE WHEN NOT was_asked THEN now() END
+WHERE state = 'handing' AND handed_at < now() - @older::interval;
+
+-- name: SweepWaiting :execrows
+UPDATE connection_calls SET state = 'lapsed', revision = revision + 1, ended_at = now()
+WHERE state = 'waiting' AND asked_at < now() - @older::interval;
+
+-- name: SweepUnsettled :execrows
+UPDATE connection_calls SET state = 'ended', revision = revision + 1, ended_at = now()
+WHERE state IN ('failed', 'unclear') AND ended_at IS NULL AND asked_at < now() - @older::interval;
+
+-- name: SweepContents :execrows
+UPDATE connection_calls SET asked = NULL, answered = NULL, key_version = NULL
+WHERE asked IS NOT NULL AND ended_at < now() - @older::interval;
+
+-- name: AddReadRecord :exec
+INSERT INTO audit_connection_calls
+    (call_id, org_grn, bot_grn, run_id, askers, connection, tool, reads, outcome, reason)
+VALUES (@call_id, @org_grn, @bot_grn, @run_id,
+    ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = @run_id ORDER BY a.who_grn),
+    @connection, @tool, true, @outcome, @reason);
+
+-- The bot's gift, held so that it is not taken while a call is written.
+-- name: LockGift :one
+SELECT value FROM connection_bots WHERE org_grn = @org_grn AND name = @name AND bot_grn = @bot_grn
+FOR SHARE;

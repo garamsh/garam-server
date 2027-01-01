@@ -60,6 +60,15 @@ func (s *Store) Given(ctx context.Context, org grn.GRN, name string, bot grn.GRN
 	return given, pgxerr.Classify(err, "read whether a bot has a connection", nil, nil)
 }
 
+// ValueOf implements connection.Store.
+func (s *Store) ValueOf(ctx context.Context, org grn.GRN, name string, bot grn.GRN) (connection.Value, error) {
+	value, err := db.New(s.pool).BotValue(ctx, db.BotValueParams{OrgGrn: org.String(), Name: name, BotGrn: bot.String()})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return connection.Value(value), pgxerr.Classify(err, "read a bot's value of a connection", nil, nil)
+}
+
 // Give implements connection.Store: the list is read under the
 // connection's lock, which a change of the list takes too, and the bot's
 // other connections under the bot's.

@@ -1,0 +1,355 @@
+package postgres
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/garamsh/garam-server/platform/internal/botrun"
+	"github.com/garamsh/garam-server/platform/internal/connection"
+	"github.com/garamsh/garam-server/platform/internal/connection/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/seal"
+	"github.com/garamsh/garam-server/platform/internal/sealedtext"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+// Calls implements connection.CallStore.
+type Calls struct {
+	pool *pgxpool.Pool
+	keys sealedtext.KeySpace
+}
+
+var _ connection.CallStore = (*Calls)(nil)
+
+// NewCalls answers the store of calls, sealed under keys.
+func NewCalls(pool *pgxpool.Pool, keys sealedtext.KeySpace) *Calls {
+	return &Calls{pool: pool, keys: keys}
+}
+
+// Run implements connection.CallStore.
+func (s *Calls) Run(ctx context.Context, org, bot grn.GRN, run uuid.UUID) (connection.CallRun, error) {
+	var out connection.CallRun
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) (err error) {
+		out, err = lockRun(ctx, db.New(tx), org, bot, run)
+		return err
+	})
+	if errors.Is(err, botrun.ErrOver) {
+		return connection.CallRun{}, err
+	}
+	return out, pgxerr.Classify(err, "read the run of a call", nil, nil)
+}
+
+// lockRun answers a run that has neither ended nor been told to stop,
+// held until the transaction ends.
+func lockRun(ctx context.Context, q *db.Queries, org, bot grn.GRN, run uuid.UUID) (connection.CallRun, error) {
+	row, err := q.LockRunOfCall(ctx, db.LockRunOfCallParams{ID: uid(run), OrgGrn: org.String(), BotGrn: bot.String()})
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && row.Over) {
+		return connection.CallRun{}, botrun.ErrOver
+	}
+	if err != nil {
+		return connection.CallRun{}, err
+	}
+	askers, err := q.ListRunAskers(ctx, uid(run))
+	if err != nil {
+		return connection.CallRun{}, err
+	}
+	out := connection.CallRun{ID: run, Turn: row.TurnID.Bytes}
+	out.Askers, err = parsed(askers)
+	return out, err
+}
+
+// Owner implements connection.CallStore.
+func (s *Calls) Owner(ctx context.Context, org, bot grn.GRN) (grn.GRN, error) {
+	owner, err := db.New(s.pool).RegistrationOwner(ctx, db.RegistrationOwnerParams{BotGrn: bot.String(), OrgGrn: org.String()})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return grn.GRN{}, nil
+	}
+	if err != nil {
+		return grn.GRN{}, pgxerr.Classify(err, "read the owner of a bot", nil, nil)
+	}
+	return grn.Parse(owner)
+}
+
+// OpenAsks implements connection.CallStore.
+func (s *Calls) OpenAsks(ctx context.Context, org, bot grn.GRN) (int, error) {
+	n, err := db.New(s.pool).CountOpenAsks(ctx, db.CountOpenAsksParams{OrgGrn: org.String(), BotGrn: bot.String()})
+	return int(n), pgxerr.Classify(err, "count a bot's asks", nil, nil)
+}
+
+// Add implements connection.CallStore.
+func (s *Calls) Add(ctx context.Context, c connection.Call, answerer grn.GRN) (connection.Call, bool, error) {
+	contents, err := json.Marshal(c.Contents)
+	if err != nil {
+		return connection.Call{}, false, err
+	}
+	err = s.keys.WithSpaceKeys(ctx, "add a connection call", func(tx pgx.Tx, keys seal.Keys) error {
+		q := db.New(tx)
+		sealed, err := sealedtext.Seal(ctx, keys, at(c, connection.ColumnCallAsked), string(contents))
+		if err != nil {
+			return err
+		}
+		run, err := lockRun(ctx, q, c.Org, c.Bot, c.Run)
+		if err != nil {
+			return err
+		}
+		_, err = q.LockGift(ctx, db.LockGiftParams{OrgGrn: c.Org.String(), Name: c.Connection, BotGrn: c.Bot.String()})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return connection.ErrNotGiven
+		}
+		if err != nil {
+			return err
+		}
+		if !answerer.IsZero() {
+			if err := q.LockAsksOf(ctx, c.Bot.String()); err != nil {
+				return err
+			}
+			open, err := q.CountOpenAsks(ctx, db.CountOpenAsksParams{OrgGrn: c.Org.String(), BotGrn: c.Bot.String()})
+			if err != nil {
+				return err
+			}
+			if open >= connection.MaxOpenAsks {
+				return connection.ErrTooManyAsks
+			}
+		}
+		if err := q.AddCall(ctx, db.AddCallParams{
+			ID: uid(c.ID), OrgGrn: c.Org.String(), BotGrn: c.Bot.String(), Connection: c.Connection,
+			Provider: c.Provider, ConnectionNumber: int64(c.Number), Tool: c.Tool, RunID: uid(c.Run),
+			TurnID: pgtype.UUID{Bytes: run.Turn, Valid: run.Turn != uuid.Nil}, RequestID: uid(c.Request),
+			Askers: texts(run.Askers), WasAsked: c.Asked, State: string(c.State),
+			Handovers: int32(c.Handovers), //nolint:gosec // 0 or 1
+			Digest:    c.Digest, Asked: sealed.Sealed, KeyVersion: pgtype.Int4{Int32: sealed.Version, Valid: true},
+		}); err != nil {
+			return err
+		}
+		if answerer.IsZero() {
+			return nil
+		}
+		return q.AddCallInboxRow(ctx, db.AddCallInboxRowParams{OwnerGrn: answerer.String(), OrgGrn: c.Org.String(),
+			Link: grn.New(c.Org.Identifier, "connection-call", c.ID.String()).String(), OfID: uid(c.ID)})
+	})
+	var taken *pgconn.PgError
+	if errors.As(err, &taken) && taken.ConstraintName == "connection_calls_org_grn_bot_grn_connection_request_id_key" {
+		had, found, err := s.ByRequest(ctx, c.Org, c.Bot, c.Connection, c.Request)
+		if err == nil && !found {
+			err = connection.ErrRequestReused
+		}
+		return had, false, err
+	}
+	if errors.Is(err, botrun.ErrOver) || errors.Is(err, connection.ErrTooManyAsks) || errors.Is(err, connection.ErrNotGiven) {
+		return connection.Call{}, false, err
+	}
+	if err != nil {
+		return connection.Call{}, false, pgxerr.Classify(err, "add a connection call", nil, nil)
+	}
+	added, err := s.Get(ctx, c.Org, c.ID)
+	return added, true, err
+}
+
+// Get implements connection.CallStore.
+func (s *Calls) Get(ctx context.Context, org grn.GRN, id uuid.UUID) (connection.Call, error) {
+	return s.one(ctx, func(q *db.Queries) (db.ConnectionCall, error) {
+		return q.GetCall(ctx, db.GetCallParams{OrgGrn: org.String(), ID: uid(id)})
+	})
+}
+
+// ByRequest implements connection.CallStore.
+func (s *Calls) ByRequest(ctx context.Context, org, bot grn.GRN, name string, request uuid.UUID) (connection.Call, bool, error) {
+	c, err := s.one(ctx, func(q *db.Queries) (db.ConnectionCall, error) {
+		return q.CallOfRequest(ctx, db.CallOfRequestParams{OrgGrn: org.String(), BotGrn: bot.String(),
+			Connection: name, RequestID: uid(request)})
+	})
+	if errors.Is(err, connection.ErrNoCall) {
+		return connection.Call{}, false, nil
+	}
+	return c, err == nil, err
+}
+
+// one reads a row and opens what it keeps sealed.
+func (s *Calls) one(ctx context.Context, read func(*db.Queries) (db.ConnectionCall, error)) (connection.Call, error) {
+	var out connection.Call
+	err := s.keys.WithSpaceKeys(ctx, "read a connection call", func(tx pgx.Tx, keys seal.Keys) error {
+		row, err := read(db.New(tx))
+		if err != nil {
+			return err
+		}
+		out, err = opened(ctx, keys, row)
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return connection.Call{}, connection.ErrNoCall
+	}
+	return out, pgxerr.Classify(err, "read a connection call", nil, nil)
+}
+
+func opened(ctx context.Context, keys seal.Keys, row db.ConnectionCall) (connection.Call, error) {
+	org, err := grn.Parse(row.OrgGrn)
+	if err != nil {
+		return connection.Call{}, err
+	}
+	bot, err := grn.Parse(row.BotGrn)
+	if err != nil {
+		return connection.Call{}, err
+	}
+	out := connection.Call{
+		ID: row.ID.Bytes, Org: org, Bot: bot, Connection: row.Connection, Provider: row.Provider,
+		Number: int(row.ConnectionNumber), Tool: row.Tool, Run: row.RunID.Bytes, Turn: row.TurnID.Bytes,
+		Request: row.RequestID.Bytes, Asked: row.WasAsked, State: connection.CallState(row.State),
+		Reason: connection.Reason(row.Reason.String), Revision: int(row.Revision), Handovers: int(row.Handovers),
+		Digest: row.Digest, AskedAt: row.AskedAt.Time, EndedAt: row.EndedAt.Time,
+	}
+	if out.Askers, err = parsed(row.Askers); err != nil {
+		return connection.Call{}, err
+	}
+	if row.AnsweredBy.Valid {
+		if out.AnsweredBy, err = grn.Parse(row.AnsweredBy.String); err != nil {
+			return connection.Call{}, err
+		}
+	}
+	var kept []sealedtext.Kept
+	for _, column := range []struct {
+		name  string
+		value []byte
+	}{{connection.ColumnCallAsked, row.Asked}, {connection.ColumnCallAnswered, row.Answered}} {
+		if column.value != nil {
+			p := at(out, column.name)
+			kept = append(kept, sealedtext.Kept{Org: p.Org, ID: p.ID, Column: p.Column, Row: p.Row,
+				Sealed: column.value, Version: row.KeyVersion.Int32})
+		}
+	}
+	texts, err := sealedtext.Open(ctx, keys, kept...)
+	if err != nil {
+		return connection.Call{}, err
+	}
+	for i, t := range texts {
+		if t.Unreadable {
+			continue
+		}
+		var into any = &out.Result
+		if kept[i].Column == connection.ColumnCallAsked {
+			out.Contents = &connection.Contents{}
+			into = out.Contents
+		}
+		if err := json.Unmarshal([]byte(t.Text), into); err != nil {
+			return connection.Call{}, err
+		}
+	}
+	return out, nil
+}
+
+// at is where a call's sealed value is kept.
+func at(c connection.Call, column string) sealedtext.Place {
+	return sealedtext.Place{Org: c.Org.String(), ID: c.ID, Column: column, Row: c.ID.String()}
+}
+
+// Press implements connection.CallStore.
+func (s *Calls) Press(ctx context.Context, c connection.Call, to connection.Pressing) (bool, error) {
+	n, err := db.New(s.pool).PressCall(ctx, db.PressCallParams{
+		State: string(to.State), Reason: text(string(to.Reason)), AnsweredBy: to.By.String(),
+		OrgGrn: c.Org.String(), ID: uid(c.ID), Revision: int64(c.Revision),
+	})
+	return n == 1, pgxerr.Classify(err, "press a connection call", nil, nil)
+}
+
+// Settle implements connection.CallStore. Both values are sealed anew,
+// since a row has one key version.
+func (s *Calls) Settle(ctx context.Context, c connection.Call) (bool, error) {
+	contents, err := json.Marshal(c.Contents)
+	if err != nil {
+		return false, err
+	}
+	result, err := json.Marshal(c.Result)
+	if err != nil {
+		return false, err
+	}
+	var written bool
+	err = s.keys.WithSpaceKeys(ctx, "settle a connection call", func(tx pgx.Tx, keys seal.Keys) error {
+		asked, err := sealedtext.Seal(ctx, keys, at(c, connection.ColumnCallAsked), string(contents))
+		if err != nil {
+			return err
+		}
+		answered, err := sealedtext.Seal(ctx, keys, at(c, connection.ColumnCallAnswered), string(result))
+		if err != nil {
+			return err
+		}
+		// A row the sweep made unclear since it was read is a revision on,
+		// and its handing over still this one.
+		now, err := db.New(tx).GetCall(ctx, db.GetCallParams{OrgGrn: c.Org.String(), ID: uid(c.ID)})
+		if err != nil {
+			return err
+		}
+		n, err := db.New(tx).SettleCall(ctx, db.SettleCallParams{
+			State: string(c.State), Reason: text(string(c.Reason)), Asked: asked.Sealed, Answered: answered.Sealed,
+			KeyVersion: pgtype.Int4{Int32: asked.Version, Valid: true}, OrgGrn: c.Org.String(), ID: uid(c.ID),
+			Handovers: int32(c.Handovers), Revision: now.Revision, //nolint:gosec // a count
+		})
+		written = n == 1
+		return err
+	})
+	return written, pgxerr.Classify(err, "settle a connection call", nil, nil)
+}
+
+// Refusal implements connection.CallStore.
+func (s *Calls) Refusal(ctx context.Context, c connection.Call, owner grn.GRN) (connection.Reason, error) {
+	people := texts(c.Askers)
+	if !owner.IsZero() {
+		people = append(people, owner.String())
+	}
+	row, err := db.New(s.pool).PressStanding(ctx, db.PressStandingParams{
+		RunID: uid(c.Run), TurnID: pgtype.UUID{Bytes: c.Turn, Valid: c.Turn != uuid.Nil},
+		OrgGrn: c.Org.String(), BotGrn: c.Bot.String(), People: people,
+	})
+	switch {
+	case err != nil:
+		return "", pgxerr.Classify(err, "read whether a call's work stands", nil, nil)
+	case row.Stopped:
+		return connection.ReasonStopped, nil
+	case row.ChatGone:
+		return connection.ReasonChatDeleted, nil
+	case row.BotGone:
+		return connection.ReasonBotGone, nil
+	case row.AskerGone:
+		return connection.ReasonAskerGone, nil
+	}
+	return "", nil
+}
+
+// Name implements connection.CallStore.
+func (s *Calls) Name(ctx context.Context, org, person grn.GRN) (string, error) {
+	name, err := db.New(s.pool).GetMemberNickname(ctx, db.GetMemberNicknameParams{OrgGrn: org.String(), UserGrn: person.String()})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return name, pgxerr.Classify(err, "read a member's name", nil, nil)
+}
+
+// Read implements connection.CallStore.
+func (s *Calls) Read(ctx context.Context, c connection.Call) error {
+	err := db.New(s.pool).AddReadRecord(ctx, db.AddReadRecordParams{
+		CallID: uid(c.ID), OrgGrn: c.Org.String(), BotGrn: c.Bot.String(), RunID: uid(c.Run),
+		Connection: c.Connection, Tool: c.Tool, Outcome: string(c.State), Reason: text(string(c.Reason)),
+	})
+	return pgxerr.Classify(err, "record a connection read", nil, nil)
+}
+
+// Sweep implements connection.CallStore.
+func (s *Calls) Sweep(ctx context.Context) error {
+	q := db.New(s.pool)
+	if _, err := q.SweepHanding(ctx, interval(connection.HandingFor)); err != nil {
+		return pgxerr.Classify(err, "sweep calls handed over", nil, nil)
+	}
+	if _, err := q.SweepWaiting(ctx, interval(connection.AskLapses)); err != nil {
+		return pgxerr.Classify(err, "lapse asks", nil, nil)
+	}
+	if _, err := q.SweepUnsettled(ctx, interval(connection.AskLapses)); err != nil {
+		return pgxerr.Classify(err, "end unsettled calls", nil, nil)
+	}
+	_, err := q.SweepContents(ctx, interval(connection.ContentsKept))
+	return pgxerr.Classify(err, "delete what calls said", nil, nil)
+}

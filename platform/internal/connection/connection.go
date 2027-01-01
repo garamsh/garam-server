@@ -178,6 +178,9 @@ type Store interface {
 	GivenBots(ctx context.Context, org grn.GRN) (map[string][]GivenBot, error)
 	// Given reports whether bot was given the connection.
 	Given(ctx context.Context, org grn.GRN, name string, bot grn.GRN) (bool, error)
+	// ValueOf answers the value bot was given the connection with, and
+	// the zero Value where it was not given it.
+	ValueOf(ctx context.Context, org grn.GRN, name string, bot grn.GRN) (Value, error)
 	// Give writes a giving: ErrNotOnList where the connection's list has
 	// not the bot, and ErrSameService where the bot has the service.
 	Give(ctx context.Context, g Giving) (BotConnection, error)

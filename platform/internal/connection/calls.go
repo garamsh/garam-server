@@ -137,12 +137,23 @@ func toolNamed(tools []Tool, name string) (Tool, bool) {
 // the call made again, unless the connection was made again meanwhile.
 func (s *Service) Call(ctx context.Context, org grn.GRN, name string, bot grn.GRN, tool string,
 	arguments json.RawMessage) (Answer, error) {
+	return s.callAs(ctx, org, name, 0, bot, tool, arguments)
+}
+
+// callAs is Call, of the connection as it was connected the number-th
+// time where number is not zero: the account that was shown to a person
+// is the one that acts.
+func (s *Service) callAs(ctx context.Context, org grn.GRN, name string, number int, bot grn.GRN, tool string,
+	arguments json.RawMessage) (Answer, error) {
 	never := Answer{Outcome: CallNeverHandedOver}
 	ctx, cancel := context.WithTimeout(ctx, callWithin)
 	defer cancel()
 	r, p, err := s.called(ctx, org, name)
 	if err != nil {
 		return never, err
+	}
+	if number != 0 && r.Number != number {
+		return never, ErrNotFound
 	}
 	if err := s.callLimit.Check(org.String() + "\x00" + name + "\x00" + bot.String()); err != nil {
 		return never, err
