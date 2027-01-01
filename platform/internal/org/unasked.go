@@ -9,7 +9,6 @@ import "slices"
 var unasked = []string{
 	"iam:connection.manage",
 	"iam:email.read",
-	"iam:email.send",
 	"iam:group.grant",
 	"iam:org.edit",
 	"iam:org.invitation-manage",

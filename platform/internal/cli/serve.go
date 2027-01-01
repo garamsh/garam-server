@@ -795,6 +795,7 @@ func boundedAPIBodies(next http.Handler) http.Handler {
 		// A byte past a part, which the route refuses in its own words.
 		"PUT /v1/orgs/{org}/cowork/uploads/{upload}/parts/{part}": cowork.PieceSize + 1,
 		"POST /v1/webhooks/{webhook}":                             webhook.MaxBody + 1,
+		"POST /v1/orgs/{org}/bots/{bot}/email/sends":              api.EmailSendBody,
 	}
 	files := http.NewServeMux()
 	for pattern := range limits {

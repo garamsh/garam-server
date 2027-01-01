@@ -74,7 +74,6 @@ output-options:
     - removeEmailReturn
     - restartBotRun
     - restoreBotEmail
-    - sendBotEmail
     - setBotAnswerer
     - setBotAutomationPages
     - setBotConnection

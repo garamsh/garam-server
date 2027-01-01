@@ -1,0 +1,90 @@
+package agentemail
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/mail"
+	"slices"
+	"time"
+
+	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+// settleWithin is how long recording the end of a handing over may take,
+// which goes on where the request that asked for it is gone.
+const settleWithin = 10 * time.Second
+
+// Outbound takes what bots ask to send, and hands what goes to the mail
+// service.
+type Outbound struct {
+	Sends  Sends
+	Outbox Outbox
+	Logger *slog.Logger
+}
+
+// Ask records the send and, where it goes at once, hands it over.
+func (o *Outbound) Ask(ctx context.Context, org, bot grn.GRN, m Making) (Send, error) {
+	if err := checkAsked(m.Asked); err != nil {
+		return Send{}, err
+	}
+	m.Automatic = !m.Asking.PersonBegan
+	send, created, err := o.Sends.Ask(ctx, org, bot, m)
+	if err != nil || !created || send.State != SendSending {
+		return send, err
+	}
+	return o.HandOver(ctx, org, send)
+}
+
+// HandOver gives a send that is recorded as sending to the service, once,
+// and records how that ended (ADR-0476 decision 15). It goes on where
+// ctx is canceled: a handing over that has begun is not left unrecorded.
+func (o *Outbound) HandOver(ctx context.Context, org grn.GRN, send Send) (Send, error) {
+	ctx = context.WithoutCancel(ctx)
+	serviceID, err := o.Outbox.Send(ctx, FromRow{Address: send.From, Name: send.Content.FromName}, Outgoing{
+		ID: send.Key, To: send.Content.To, Subject: send.Content.Subject, Text: send.Content.Text,
+		InReplyTo: send.Content.InReplyTo, References: send.Content.References, Automatic: send.Automatic,
+	})
+	switch {
+	case err == nil:
+		send.State = SendSent
+	case errors.Is(err, ErrUnclear):
+		send.State = SendUnclear
+	default:
+		send.State = SendFailed
+	}
+	if err != nil {
+		// The error of the service may name an address, which no log holds.
+		o.Logger.WarnContext(ctx, "an email was not handed over",
+			"send", send.Key, "state", send.State, "kind", errorx.KindOf(err))
+	}
+	settle, cancel := context.WithTimeout(ctx, settleWithin)
+	defer cancel()
+	if err := o.Sends.Settle(settle, org, send.Key, send.State, serviceID); err != nil {
+		return Send{}, err
+	}
+	return send, nil
+}
+
+// checkAsked refuses what no send can be.
+func checkAsked(a Asked) error {
+	var to []string
+	for _, one := range a.To {
+		one = Normal(one)
+		parsed, err := mail.ParseAddress(one)
+		if err != nil || parsed.Name != "" || parsed.Address != one {
+			return errorx.New(errorx.KindInvalidArgument, "not an email address")
+		}
+		if !slices.Contains(to, one) {
+			to = append(to, one)
+		}
+	}
+	if len(to) == 0 {
+		return errorx.New(errorx.KindInvalidArgument, "an email is to an address")
+	}
+	if len(to) > MaxRecipients || len(a.Subject)+len(a.Text) > MaxSendBytes {
+		return ErrTooLarge
+	}
+	return nil
+}

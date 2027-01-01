@@ -36,6 +36,7 @@ var feedClassification = map[string]string{
 	"removeEmailDomain":       "writes email_domains and email_addresses, which no trigger watches",
 	"checkEmailDomain":        "writes email_domains, which no trigger watches",
 	"setBotEmail":             "writes the email tables and bot_answerers, which no trigger watches",
+	"sendBotEmail":            "writes the email tables, which no trigger watches",
 	"nameBotEmailResponsible": "writes bot_answerers, which no trigger watches",
 	// The seats (ADR-0393). An application, a request and changed terms
 	// raise nothing until a bot is in the seat.
