@@ -36,7 +36,7 @@ const WRITES_AT_ONCE: usize = 4;
 /// a few milliseconds of work.
 const POSED_AT_ONCE: usize = 32;
 /// The most changes one request holds.
-const MAX_CHANGES: usize = 1000;
+pub(crate) const MAX_CHANGES: usize = 1000;
 /// The one kind of actor a question names (ADR-0362 decision 6).
 const ACTOR_TYPE: &str = "bot";
 /// The entity type a bot is, and an actor's GRN names.
@@ -706,6 +706,17 @@ where
     ) -> Result<Response<proto::RecordCarriedResponse>, Status> {
         let principal = principal_of(&request).map_err(|e| to_status(&e))?;
         let done = Service::record_carried(self, &principal, request.get_ref())
+            .await
+            .map_err(|e| to_status(&e))?;
+        Ok(Response::new(done))
+    }
+
+    async fn check_membership_change(
+        &self,
+        request: Request<proto::CheckMembershipChangeRequest>,
+    ) -> Result<Response<proto::CheckMembershipChangeResponse>, Status> {
+        let principal = principal_of(&request).map_err(|e| to_status(&e))?;
+        let done = Service::check_membership_change(self, &principal, request.get_ref())
             .await
             .map_err(|e| to_status(&e))?;
         Ok(Response::new(done))

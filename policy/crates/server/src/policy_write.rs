@@ -5,7 +5,7 @@
 
 use std::str::FromStr;
 
-use cedar_policy::{EntityId, EntityTypeName, EntityUid};
+use cedar_policy::{EntityId, EntityTypeName, EntityUid, Policy};
 use decision::{
     Cause, Engine, EntityRef, EntitySource, Error, OnePass, OrgGrn, OrgPolicies, PolicySource,
     Role, RoleScope, entity_uid, may_be_on, on_everybody,
@@ -20,9 +20,10 @@ use prost::Message;
 use tokio::sync::SemaphorePermit;
 
 use crate::caller::{Caller, Principal};
+use crate::entity_changes;
 use crate::parties::Parties;
 use crate::policy_check::choices_to;
-use crate::policy_service::{Acting, Service};
+use crate::policy_service::{Acting, MAX_CHANGES, Service};
 use crate::proto;
 use crate::status::ServiceError;
 
@@ -33,6 +34,26 @@ const MAX_ORGS: usize = 1000;
 /// link is written or removed from a membership with no writer: its
 /// creation, its activation and its removal. Appending a version and
 /// rolling back are an administrator's choices.
+/// Whether `guardrail` may match `party` asking something of `org`, by
+/// what `entities` says of the party.
+async fn under(
+    guardrail: &Policy,
+    party: &EntityUid,
+    org: &OrgGrn,
+    entities: &Held,
+) -> Result<bool, ServiceError> {
+    let on = entity_uid(EntityRef {
+        entity_type: "Iam::Org",
+        id: org.as_str(),
+    })
+    .map_err(Error::Evaluation)?;
+    let slice = entities
+        .slice(party, &on)
+        .await
+        .map_err(Error::EntityRead)?;
+    Ok(may_be_on(guardrail, party, &slice.entities)?)
+}
+
 const fn unwritten(step: Step) -> bool {
     matches!(step, Step::Create | Step::Activate | Step::Remove)
 }
@@ -603,6 +624,97 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
         Ok(proto::DeletePolicyResponse {})
     }
 
+    /// A change of who is in what takes nobody out from under a
+    /// guardrail but by the Owner's evidence: where one of the parties
+    /// may be under one now and is certain not to be once the change is
+    /// made, each of them holds it (ADR-0473 decision 5).
+    pub(crate) async fn check_membership_change(
+        &self,
+        principal: &Principal,
+        request: &proto::CheckMembershipChangeRequest,
+    ) -> Result<proto::CheckMembershipChangeResponse, ServiceError> {
+        let changes = self.proposed(&request.changes)?;
+        let mut deciding = self
+            .deciding(
+                principal,
+                &request.org,
+                (
+                    request.writer.as_ref(),
+                    request.actor.as_ref(),
+                    &request.askers,
+                ),
+                (None, request.needs_carried),
+            )
+            .await?;
+        let Deciding {
+            principal,
+            org,
+            parties,
+            grounds,
+            write,
+            ..
+        } = &mut deciding;
+        let (Some(parties), Some(grounds)) = (parties, grounds) else {
+            return Err(ServiceError::Malformed("writer is missing".to_owned()));
+        };
+        let org_entity = entity_uid(EntityRef {
+            entity_type: "Iam::Org",
+            id: org.as_str(),
+        })
+        .map_err(Error::Evaluation)?;
+        let mut named = parties.entities()?;
+        named.push(org_entity);
+        let after = self
+            .stores()?
+            .entities
+            .hold_proposed(write.connection(), &changes, &named)
+            .await
+            .map_err(|error| Error::EntityRead(error.into()))?;
+        let active = grounds
+            .policies
+            .active(org)
+            .await
+            .map_err(Error::PolicyRead)?;
+        for guardrail in &active.guardrails {
+            if on_everybody(guardrail, org)? {
+                continue;
+            }
+            for (_, party) in parties.asked() {
+                let party = entity_uid(party).map_err(Error::Evaluation)?;
+                if under(guardrail, &party, org, &grounds.entities).await?
+                    && !under(guardrail, &party, org, &after).await?
+                {
+                    self.held_by_owners(principal, org, parties, grounds)
+                        .await?;
+                    return Ok(proto::CheckMembershipChangeResponse {});
+                }
+            }
+        }
+        Ok(proto::CheckMembershipChangeResponse {})
+    }
+
+    /// Reads the changes of a check off the wire. Their sequence is
+    /// not the owner's: each stands over what is stored.
+    fn proposed(
+        &self,
+        stated: &[proto::EntityChange],
+    ) -> Result<Vec<entity::EntityChange>, ServiceError> {
+        if stated.len() > MAX_CHANGES {
+            return Err(ServiceError::TooManyChanges { max: MAX_CHANGES });
+        }
+        stated
+            .iter()
+            .map(|change| {
+                let change = proto::EntityChange {
+                    sequence: i64::MAX,
+                    ..change.clone()
+                };
+                entity_changes::parse(&self.engine, &change)
+                    .map_err(|fault| ServiceError::Malformed(fault.to_string()))
+            })
+            .collect()
+    }
+
     /// A guardrail that stands is loosened, or may be, by whom it is not
     /// certain to leave alone: where one of the parties may be under
     /// it, each of them holds the Owner's evidence (ADR-0473 decision
@@ -633,24 +745,26 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
         if on_everybody(guardrail, org)? {
             return Ok(());
         }
-        let on = entity_uid(EntityRef {
-            entity_type: "Iam::Org",
-            id: org.as_str(),
-        })
-        .map_err(Error::Evaluation)?;
         let mut may = false;
         for (_, party) in parties.asked() {
             let party = entity_uid(party).map_err(Error::Evaluation)?;
-            let slice = grounds
-                .entities
-                .slice(&party, &on)
-                .await
-                .map_err(Error::EntityRead)?;
-            may = may || may_be_on(guardrail, &party, &slice.entities)?;
+            may = may || under(guardrail, &party, org, &grounds.entities).await?;
         }
         if !may {
             return Ok(());
         }
+        self.held_by_owners(principal, org, parties, grounds).await
+    }
+
+    /// Refuses unless each of the parties holds the Owner's evidence by
+    /// role.
+    async fn held_by_owners(
+        &self,
+        principal: &Principal,
+        org: &OrgGrn,
+        parties: &Parties<'_>,
+        grounds: &Grounds,
+    ) -> Result<(), ServiceError> {
         let action = evidence_of(Role::Owner);
         let roles_only = OnePass::new(RolesOnly(&grounds.policies));
         let without = self

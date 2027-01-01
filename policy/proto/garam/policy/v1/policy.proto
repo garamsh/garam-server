@@ -35,6 +35,12 @@ service PolicyService {
   // changes nothing.
   rpc RecordCarried(RecordCarriedRequest) returns (RecordCarriedResponse);
 
+  // CheckMembershipChange refuses a change of who is in what that would
+  // take one of the parties out from under a guardrail (ADR-0473
+  // decision 5). It is the platform's alone, which asks it before it
+  // commits the change, and it stores nothing.
+  rpc CheckMembershipChange(CheckMembershipChangeRequest) returns (CheckMembershipChangeResponse);
+
   // CreatePolicy stores an organization's policy as a draft holding
   // version 1 (ADR-0146 item 3). The platform alone calls the write
   // RPCs, and every one names the writer whose action the service
@@ -567,6 +573,25 @@ message DecidingPolicy {
 // CreatePolicyRequest names the writer, the organization and the
 // policy. A writer left unset is accepted for a role link alone, a
 // write from a membership.
+message CheckMembershipChangeRequest {
+  // writer, actor, askers and needs_carried are as CreatePolicyRequest's,
+  // and writer is required.
+  Subject writer = 1;
+  // org is the organization's GRN.
+  string org = 2;
+  Actor actor = 3;
+  repeated Subject askers = 4;
+  int64 needs_carried = 5;
+  // changes are what the owner's tables would say of each entity the
+  // change moves, once it is made: at most 1000. Their sequence is not
+  // read. Where one of the parties may be under a guardrail now and is
+  // certain not to be after, each holds iam:org.delete by role, or the
+  // call is refused with PERMISSION_DENIED.
+  repeated EntityChange changes = 6;
+}
+
+message CheckMembershipChangeResponse {}
+
 message CreatePolicyRequest {
   Subject writer = 1;
   // org is the organization's GRN.
