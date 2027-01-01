@@ -1,4 +1,5 @@
 import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
@@ -32,7 +33,16 @@ const BOT = "decl-0123456789abcdef";
 const ORG = `${API_URL}/v1/orgs/acme`;
 
 /** A bot declared on a cluster that no report names, and what is read of it. */
-function serveDeclared({ auth = "subscription" } = {}) {
+function serveDeclared({
+  auth = "subscription",
+  words = {},
+  availability = { status: "Unknown", reason: "NotReported" },
+}: {
+  auth?: string;
+  /** Members of the declaration's spec beside its agent. */
+  words?: Record<string, string>;
+  availability?: { status: string; reason: string };
+} = {}) {
   server.use(
     http.get(`${ORG}/installations`, () =>
       HttpResponse.json([{ ...botConnectorInstallation, botHosting: true }]),
@@ -53,7 +63,7 @@ function serveDeclared({ auth = "subscription" } = {}) {
       }),
     ),
     http.get(`${ORG}/bots/${BOT}/availability`, () =>
-      HttpResponse.json({ status: "Unknown", reason: "NotReported" }),
+      HttpResponse.json(availability),
     ),
     http.get(`${ORG}/bots/${BOT}/plugins`, () =>
       problem(404, "not_found", "no"),
@@ -73,7 +83,7 @@ function serveDeclared({ auth = "subscription" } = {}) {
           object: {
             kind: "Bot",
             metadata: { namespace: "org-acme", name: "g10-bot" },
-            spec: { agent: { harness: "claude-code", auth } },
+            spec: { agent: { harness: "claude-code", auth }, ...words },
           },
           createdAt: "2026-12-17T00:00:00Z",
           updatedAt: "2026-12-17T00:00:00Z",
@@ -169,9 +179,6 @@ describe("the page of a declared bot no report names", () => {
     expect(header()).toHaveTextContent("Lab cluster");
     expect(screen.queryByRole("tab", { name: "Execution" })).toBeNull();
     expect(screen.queryByText("Generation")).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: "More actions for g10-bot" }),
-    ).toBeNull();
   });
 
   it("offers a message to the bot, and states its model on the overview", async () => {
@@ -223,6 +230,101 @@ describe("the page of a declared bot no report names", () => {
       screen.getByRole("heading", { level: 1, name: "g10-bot" }),
     ).toBeVisible();
     expect(screen.queryByRole("tab", { name: "Settings" })).toBeNull();
+  });
+
+  /** The items of the bot's menu, by their words. */
+  async function menuOf() {
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole("button", { name: "More actions for g10-bot" }),
+    );
+    return { user, items: screen.getAllByRole("menuitem") };
+  }
+
+  it("stops a running bot, after saying what follows", async () => {
+    serveDeclared({ availability: { status: "True", reason: "Available" } });
+    let stops = 0;
+    server.use(
+      http.post(`${ORG}/bots/${BOT}/stop`, () => {
+        stops += 1;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    await renderAgent();
+    const { user, items } = await menuOf();
+    expect(items.map((item) => item.textContent)).toEqual(["Stop…"]);
+    await user.click(items[0]);
+
+    const dialog = within(
+      screen.getByRole("alertdialog", { name: "Stop g10-bot?" }),
+    );
+    expect(
+      dialog.getByText(/messages wait until someone starts it again/),
+    ).toBeVisible();
+    expect(stops).toBe(0);
+    await user.click(dialog.getByRole("button", { name: "Stop" }));
+
+    expect(
+      await screen.findByText("Asked g10-bot to stop."),
+    ).toBeInTheDocument();
+    expect(stops).toBe(1);
+  });
+
+  it.each([
+    [
+      "its declaration is stopped, before its place says so",
+      { workspaceStop: "2027-01-01T00:00:10Z" },
+      { status: "True", reason: "Available" },
+      "Start again…",
+    ],
+    [
+      "a start in the stop's second leaves it stopped",
+      {
+        workspaceStop: "2027-01-01T00:00:10Z",
+        workspaceStart: "2027-01-01T00:00:10Z",
+      },
+      { status: "False", reason: "Paused" },
+      "Start again…",
+    ],
+    [
+      "a later start ended the stop, which its place still reports",
+      {
+        workspaceStop: "2027-01-01T00:00:10Z",
+        workspaceStart: "2027-01-01T00:00:11Z",
+      },
+      { status: "False", reason: "Paused" },
+      "Stop…",
+    ],
+    [
+      "its place stopped it on its own",
+      {},
+      { status: "False", reason: "DiskFull" },
+      "Start again…",
+    ],
+  ])(
+    "offers what can be asked where %s",
+    async (_, words, availability, item) => {
+      serveDeclared({ words, availability });
+      await renderAgent();
+      const { items } = await menuOf();
+      expect(items.map((one) => one.textContent)).toEqual([item]);
+    },
+  );
+
+  it("keeps the stop, inactive with its reason, where placing the bot is denied", async () => {
+    serveDeclared();
+    server.use(
+      answerPermissionChecks((action) =>
+        action === "iam:bot.place" ? "deny" : "allow",
+      ),
+    );
+    await renderAgent();
+    const { items } = await menuOf();
+    expect(items).toHaveLength(1);
+    expect(items[0]).toHaveAttribute("aria-disabled", "true");
+    expect(items[0]).toHaveAccessibleDescription(
+      "You cannot stop or start bots on this cluster.",
+    );
   });
 
   it("answers 404 where neither list names the identifier", async () => {

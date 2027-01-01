@@ -178,6 +178,10 @@ func (s *Store) Place(ctx context.Context, pid, by string, d product.OrderDraft,
 		if err != nil {
 			return err
 		}
+		k, err := ordering(ctx, q, by)
+		if err != nil {
+			return err
+		}
 		p, err := q.LockPublished(ctx, pu)
 		if err != nil {
 			return notFound(err, product.ErrNotFound)
@@ -200,10 +204,6 @@ func (s *Store) Place(ctx context.Context, pid, by string, d product.OrderDraft,
 		}
 		iu, _ := id(item.ID, product.ErrItemNotFound)
 		own := pgtype.UUID{Bytes: uuid.New(), Valid: true}
-		k, err := keyOf(db.StoreOrder{PlacedByGrn: by})
-		if err != nil {
-			return err
-		}
 		asked, answered, err := k.keep(ctx, keys, sealedtext.Word, own, d.Request, "")
 		if err != nil {
 			return err

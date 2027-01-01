@@ -8,11 +8,11 @@ import {
   garamFetchAuthenticated,
   GaramUnreachableError,
   parserFor,
+  refusal,
 } from "@/lib/garam";
 import { logReadFailure } from "@/lib/log-read-failure";
 import type { components } from "@garam/platform-sdk-ts/api";
 
-import { reply } from "./cowork-task-reply";
 import { everyOrgPath, type ListHow, ListHowShape, OrgId } from "./every-org";
 import { orgPath, refusableRead, type RefusableRead } from "./orgs";
 
@@ -124,10 +124,13 @@ export async function lookupChatCards(
   return { status: "ok", data: cards };
 }
 
-/** A page of the caller's open cards in every organization. */
-export async function listMyChatCards(token?: string, org?: string) {
-  return reply(() =>
-    garamFetchAuthenticated(
+/**
+ * A page of the caller's open cards in every organization. A refusal is
+ * answered with its status, which tells it from an outage.
+ */
+export async function lookupMyChatCards(token?: string, org?: string) {
+  try {
+    const value = await garamFetchAuthenticated(
       everyOrgPath(
         "/me/chat-cards",
         token === undefined ? undefined : z.string().max(4096).parse(token),
@@ -135,6 +138,11 @@ export async function listMyChatCards(token?: string, org?: string) {
       ),
       MyListParser,
       { signal: AbortSignal.timeout(PATIENCE_MS) },
-    ),
-  );
+    );
+    return { ok: true as const, value };
+  } catch (error) {
+    refusal(error);
+    const status = error instanceof GaramApiError ? error.status : 0;
+    return { ok: false as const, status };
+  }
 }

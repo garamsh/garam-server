@@ -35,6 +35,12 @@ service PolicyService {
   // changes nothing.
   rpc RecordCarried(RecordCarriedRequest) returns (RecordCarriedResponse);
 
+  // CheckMembershipChange refuses a change of who is in what that would
+  // take one of the parties out from under a guardrail (ADR-0473
+  // decision 5). It is the platform's alone, which asks it before it
+  // commits the change, and it stores nothing.
+  rpc CheckMembershipChange(CheckMembershipChangeRequest) returns (CheckMembershipChangeResponse);
+
   // CreatePolicy stores an organization's policy as a draft holding
   // version 1 (ADR-0146 item 3). The platform alone calls the write
   // RPCs, and every one names the writer whose action the service
@@ -586,6 +592,25 @@ message DecidingPolicy {
 // CreatePolicyRequest names the writer, the organization and the
 // policy. A writer left unset is accepted for a role link alone, a
 // write from a membership.
+message CheckMembershipChangeRequest {
+  // writer, actor, askers and needs_carried are as CreatePolicyRequest's,
+  // and writer is required.
+  Subject writer = 1;
+  // org is the organization's GRN.
+  string org = 2;
+  Actor actor = 3;
+  repeated Subject askers = 4;
+  int64 needs_carried = 5;
+  // changes are what the owner's tables would say of each entity the
+  // change moves, once it is made: at most 1000. Their sequence is not
+  // read. Where one of the parties may be under a guardrail now and is
+  // certain not to be after, each holds iam:org.delete by role, or the
+  // call is refused with PERMISSION_DENIED.
+  repeated EntityChange changes = 6;
+}
+
+message CheckMembershipChangeResponse {}
+
 message CreatePolicyRequest {
   Subject writer = 1;
   // org is the organization's GRN.
@@ -830,6 +855,15 @@ message PurgePoliciesRequest {
   // nothing, as the actor is.
   Actor bot = 6;
   repeated Subject askers = 7;
+  // keeps_naming says a guardrail that names an entity and is not on it
+  // stays, as one of another organization's app does. Otherwise its
+  // removal is judged as a deletion of it by actor, and where that is
+  // refused the purge removes nothing and the refusal names it
+  // (ADR-0473 decision 5).
+  bool keeps_naming = 8;
+  // needs_carried is as CreatePolicyRequest's: a guardrail judged here
+  // is judged on a membership the service has been told of.
+  int64 needs_carried = 9;
 }
 
 message PurgePoliciesResponse {
@@ -886,17 +920,42 @@ message AnyPolicyDecidesResponse {
 message PoliciesNamingRequest {
   string org = 1;
   EntityRef entity = 2;
+  // parties are those a caller asks about: who would give what the
+  // policies give, and for whom they act. None asks nothing of them.
+  repeated Subject parties = 3;
 }
 
 message PoliciesNamingResponse {
   // policies are in GRN order.
   repeated NamingPolicy policies = 1;
+  // guarded says an active guardrail somebody wrote, and that is not on
+  // everybody, may be on one of the request's parties.
+  bool guarded = 2;
 }
 
 // NamingPolicy is a policy and what its default version says.
 message NamingPolicy {
   PolicySummary policy = 1;
   PolicyBody body = 2;
+  // gives is what a permit gives, each action on each entity its head
+  // and its conditions name. It is empty for a policy that is no
+  // permit, and for a permit that cannot be told so: one that asks the
+  // request's context, or whose actions or resources are left open or
+  // named by a group or a kind.
+  repeated Given gives = 3;
+  // resource_only says a permit gives nothing by being a member of the
+  // entity: its head's principal does not name it and its conditions do
+  // not read the principal.
+  bool resource_only = 4;
+}
+
+// Given is one action a permit gives on one entity.
+message Given {
+  string action = 1;
+  EntityRef resource = 2;
+  // within says the action is given on everything inside the resource
+  // too, where its type can hold other entities.
+  bool within = 3;
 }
 
 // AuditRecordKind is what an audit record is.

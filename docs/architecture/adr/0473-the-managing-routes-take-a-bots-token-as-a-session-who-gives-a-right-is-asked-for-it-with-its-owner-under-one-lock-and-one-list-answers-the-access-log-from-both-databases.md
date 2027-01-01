@@ -3,10 +3,12 @@
 > Status: accepted, built in part: of decision 3 that what is the owner's
 > is asked with the permits left out, of decision 4 the evidence of a
 > role a team or project is given, of a place in one and of a skill's
-> text and switch, of decisions
-> 2, 6 and 17 the policy
+> text and switch, of a permit that names a place and of a machine's
+> identity, of decisions 2, 6 and 17 the policy
 > service's one transaction and its asking the writer, the bot and who
-> asked, of decision 7 the number a relayed write names, the
+> asked, of decision 5 the policy service's deactivation, deletion, new
+> version and rollback, the membership changes but a team's move and the
+> purge, of decision 7 the number a relayed write names, the
 > service's answer that it is behind and the platform's side, for
 > members, teams, projects, invitations, clusters' declarations, bots'
 > switches, connections, the trusted signers, apps, installations,
@@ -175,6 +177,21 @@ Read at `a705e2592a76d4613011948afcb5dc3f10b69957`.
    | a `permit`, and what writes one | `iam:permit.write` |
    | a skill's text or its switch | `iam:org.update`, beside `iam:bot.configure` |
 
+   - **What a permit gives on everything inside an entity** is asked
+     whether the giver may do it there by role, with permits left out:
+     a role reaches all below where a permit of the giver may hold the
+     entity alone. It cannot be told to be held where a role does not
+     reach each thing below, as with a page, a task, a channel, a
+     mailbox or another's bot, or where an active guardrail that is not
+     on everybody may be on the giver or who asked. One request asks at
+     most a thousand such questions, each once, and above that they
+     cannot be told either.
+   - A permit that names the team or project as a resource alone, with
+     no condition reading the principal, gives a member nothing and is
+     not counted. The refusal of a place for a permit carries
+     `place.permit_named`.
+   - Resuming a suspended member gives back the places they had and
+     asks nothing of this table.
    - What names a team is read from the policy service in the same
      question, active policies alone. What the platform writes itself
      for a page's shares (`doc-`) is not counted: a page is shared by
@@ -182,9 +199,12 @@ Read at `a705e2592a76d4613011948afcb5dc3f10b69957`.
    - **The two rows on permits ask by the policies as they are**, a
      permit the giver holds among them, and for each action and scope of
      the permit. The rest of the table asks by role alone. An action no
-     role gives a person or a bot, as `iam:bot.host` and
-     `iam:bot.activate`, is asked as the administrator's role
-     (`iam:org.update`), so that who runs machines today goes on.
+     role gives a person who names no bot (`iam:bot.host`,
+     `iam:bot.activate`, `iam:bot.watch`, `iam:bot.pc-host`,
+     `iam:bot.tool-call`, `iam:bot.site-reach`, `iam:bot.secret-use`,
+     `iam:message.send`) is asked as the administrator's role
+     (`iam:org.update`), so that who runs machines and places bots today
+     goes on.
    - **An app's key is judged by what the app holds here.** What another
      organization gave the app it gave to whoever looks after the app,
      and no one here can be asked for it.

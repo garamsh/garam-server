@@ -132,6 +132,20 @@ func baseTables() []Table {
 			Owner: "t.org_grn", Page: "t.org_grn", Key: "t.org_grn", TextKey: true, Sub: "0", Row: "t.org_grn",
 			Columns: []Column{{"digest_key_sealed", agentemail.ColumnDigestKey, AsGiven}}, Scope: &seal.Emails,
 		},
+		// The email that came for bots. An attachment's row is told by its
+		// email and its number.
+		{
+			Name: "emails", From: "emails t", Lock: "t", Stays: true, NeverPlain: true,
+			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0", Row: "t.org_grn",
+			Columns: []Column{{"content_sealed", agentemail.ColumnEmail, AsGiven}}, Scope: &seal.Emails,
+		},
+		{
+			Name: "email_attachments", From: "email_attachments t", Lock: "t", Stays: true, NeverPlain: true,
+			Owner: "t.org_grn", Page: "t.email_id::text", TextKey: true, Sub: "0",
+			Key: "t.email_id || ' ' || t.number", Row: "t.org_grn || ' ' || t.number",
+			Match:   "(t.email_id, t.number) = (split_part($1, ' ', 1)::uuid, split_part($1, ' ', 2)::integer)",
+			Columns: []Column{{"file_key_sealed", agentemail.ColumnFileKey, AsGiven}}, Scope: &seal.Emails,
+		},
 		ofMessages("org_messages", "t.sender_grn || ' ' || t.recipient_grn", Col("body", chat.ColumnMessage, AsText)),
 		ofMessages("org_chat_settings", "''", Col("name", chat.ColumnChatName, AsText)),
 		ofMail("registered_bot_mail", "bot_grn"),

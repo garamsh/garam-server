@@ -58,22 +58,28 @@ type wordWorld struct {
 
 func newWordWorld(t *testing.T, name string) wordWorld {
 	t.Helper()
-	ctx := context.Background()
 	w := wordWorld{registrationWorld: newRegistrationWorld(t, name), t: t, onRoot: &watchedRoot{Root: fileRoot(t)}}
 	w.on = wordServerOver(t, w.pool, seal.NewKeyring(w.onRoot).SealingWords(true))
 	w.off = wordServerOver(t, w.pool, seal.NewKeyring(fileRoot(t)))
 	w.cluster = instancesOf(t, w.pool, connectorIn(t, w.pool, name), 1)[0]
 	w.maker, w.buys = w.owner.String(), w.sender.String()
-	p, err := w.off.shop.Create(ctx, w.org, product.Draft{Name: "mugs", Manager: w.maker})
-	require.NoError(t, err)
-	w.pid = p.ID
-	_, err = w.off.shop.AddProcess(ctx, w.org, p.ID, product.ProcessDraft{Name: "Make", Owner: w.maker})
-	require.NoError(t, err)
-	_, err = w.off.shop.Promote(ctx, w.org, p.ID, product.Promotion{Title: "Blue mugs", Summary: "Made to order"})
-	require.NoError(t, err)
-	_, err = w.off.shop.Publish(ctx, w.org, p.ID, true)
-	require.NoError(t, err)
+	w.pid = w.off.sells(t, w.org, w.maker)
 	return w
+}
+
+// sells has org publish a product of one process, both by's.
+func (s wordServer) sells(t *testing.T, org grn.GRN, by string) string {
+	t.Helper()
+	ctx := context.Background()
+	p, err := s.shop.Create(ctx, org, product.Draft{Name: "mugs", Manager: by})
+	require.NoError(t, err)
+	_, err = s.shop.AddProcess(ctx, org, p.ID, product.ProcessDraft{Name: "Make", Owner: by})
+	require.NoError(t, err)
+	_, err = s.shop.Promote(ctx, org, p.ID, product.Promotion{Title: "Blue mugs", Summary: "Made to order"})
+	require.NoError(t, err)
+	_, err = s.shop.Publish(ctx, org, p.ID, true)
+	require.NoError(t, err)
+	return p.ID
 }
 
 func (w wordWorld) order(s wordServer, request string) string {
@@ -382,7 +388,7 @@ func TestWordSealing_WhatDoesNotOpenIsNeverNothingToBeTold(t *testing.T) {
 	assert.Empty(t, placed.Request)
 	carries := w.item(w.on, order)
 	_, err = w.on.shop.Finish(ctx, w.org, w.maker, carries.ID)
-	lost(err, "a request that is written again with the result")
+	require.NoError(t, err, "a request that does not open holds no delivery up")
 	w.breaks("product_items", "content", "id = $1", carries.ID)
 	assert.Empty(t, w.item(w.on, order).Content, "the rest of the board is shown")
 	_, err = w.on.shop.Finish(ctx, w.org, w.maker, carries.ID)

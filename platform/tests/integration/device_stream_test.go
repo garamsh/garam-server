@@ -22,7 +22,6 @@ import (
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/device"
 	devicepg "github.com/garamsh/garam-server/platform/internal/device/postgres"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pglisten"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/grn"
@@ -73,7 +72,7 @@ func announced(t *testing.T, stopping <-chan struct{}) func(*pgxpool.Pool) api.R
 func (s *deviceStack) pod(t *testing.T) *deviceStack {
 	t.Helper()
 	p := s.pool
-	srv := api.NewServer(userpg.New(p), orgpg.New(p), botpg.NewExecutionStore(p), nil, nil,
+	srv := api.NewServer(userpg.New(p), orgsOn(p), botpg.NewExecutionStore(p), nil, nil,
 		authnpg.NewSessionStore(p), nil, nil, nil, nil, newCurrentDecisions(p), nil,
 		api.Config{SessionTTL: time.Hour})
 	streaming(t, announced(t, nil))(p, srv)

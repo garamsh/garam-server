@@ -209,6 +209,8 @@ type Server struct {
 	// services keeps which services an organization has off; nil has
 	// every one on.
 	services orgservice.Store
+	// erasing asks the services as an organization is deleted.
+	erasing ErasingServices
 	// reached is each service the server can ask of, by its name.
 	reached map[string]orgservice.Service
 	// catalog is garam's list of public skills; nil answers its routes
@@ -273,6 +275,8 @@ type Server struct {
 	// policy service (ADR-0169). Nil answers those endpoints as
 	// unavailable.
 	policyRelay policyrelay.Service
+	// memberships reads a change of who is in what before it is made.
+	memberships memberships
 	// accessLog is what an organization's access log is read from; nil
 	// answers its route unavailable.
 	accessLog *AccessLog

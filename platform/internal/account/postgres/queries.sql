@@ -138,19 +138,11 @@ DELETE FROM kept_secrets WHERE for_grn = $1;
 DELETE FROM inbox_rows WHERE owner_grn = sqlc.arg(user_grn)::text
     OR owner_grn IN (SELECT b.grn FROM registered_bots b WHERE b.owner_grn = sqlc.arg(user_grn)::text);
 
--- Who reads as them: the person and each bot of theirs.
--- name: ReadersOf :many
-SELECT sqlc.arg(user_grn)::text
-UNION ALL SELECT b.grn FROM registered_bots b WHERE b.owner_grn = sqlc.arg(user_grn)::text;
-
 -- name: EraseChatMarksOf :exec
 DELETE FROM org_chat_reads WHERE reader_grn = $1;
 
 -- name: EraseChatSettingsOf :exec
 DELETE FROM org_chat_settings WHERE owner_grn = $1;
-
--- name: EraseRoomPlaces :exec
-DELETE FROM cowork_room_members WHERE member_grn = $1;
 
 -- What was said of the presence of a bot of theirs, by its own process.
 -- name: EraseBotRunners :exec
@@ -166,11 +158,6 @@ DELETE FROM presence_states WHERE participant_grn = @user_grn
 DELETE FROM org_presence WHERE participant_grn = @user_grn
     OR participant_grn IN (SELECT b.grn FROM registered_bots b WHERE b.owner_grn = @user_grn);
 
--- What leaving an organization did not take: a copy of another person's
--- page is of no organization.
--- name: EraseSharesWith :exec
-DELETE FROM cowork_shares WHERE recipient_grn = $1;
-
 -- name: EraseIntro :exec
 DELETE FROM contact_intros WHERE entry_grn = $1;
 
@@ -178,14 +165,7 @@ DELETE FROM contact_intros WHERE entry_grn = $1;
 -- name: EraseStagedFiles :exec
 DELETE FROM store_files WHERE owner_grn = $1 AND order_id IS NULL;
 
--- name: EraseErrandPages :exec
-DELETE FROM cowork_errand_pages WHERE owner_grn = $1;
-
 -- The work stays the organization's, without the bot's name and look.
--- name: UnnameErrandBots :exec
-UPDATE cowork_errands SET bot_name = '', bot_look = NULL
-WHERE owner_grn = $1 AND (bot_name <> '' OR bot_look IS NOT NULL);
-
 -- name: UnnameTaskErrandBots :exec
 UPDATE task_errands SET bot_name = '', bot_look = NULL
 WHERE owner_grn = $1 AND (bot_name <> '' OR bot_look IS NOT NULL);
@@ -279,3 +259,9 @@ WITH devices AS (DELETE FROM device_authorizations),
     signouts AS (DELETE FROM chat_sign_outs),
     bots AS (DELETE FROM registered_bot_credentials)
 DELETE FROM sessions;
+
+-- name: ErasedAt :one
+SELECT deletion_due_at FROM users WHERE grn = $1;
+
+-- name: BotsOf :many
+SELECT grn FROM registered_bots WHERE owner_grn = $1;

@@ -102,6 +102,24 @@ func Seal(ctx context.Context, keys seal.Keys, at Place, s string) (Text, error)
 	return Text{Sealed: sealed, Version: key.Version()}, nil
 }
 
+// Ready answers an error where the key that Seal would use at one of the
+// places cannot be had. It asks for all of them first, so that one more
+// run finds them all fetched.
+func Ready(ctx context.Context, keys seal.Keys, places ...Place) error {
+	asked := map[seal.Owner]bool{}
+	var failed error
+	for _, at := range places {
+		if asked[at.owner()] {
+			continue
+		}
+		asked[at.owner()] = true
+		if _, err := keys.Write(ctx, at.owner()); err != nil && failed == nil {
+			failed = errorx.Wrap(noKey(err), "the key of "+at.Org)
+		}
+	}
+	return failed
+}
+
 // Word answers s as the row at the place at, of the scope Words, is to
 // keep it: sealed as Seal does, or plain where what is written is not
 // sealed yet.
@@ -156,9 +174,10 @@ func Open(ctx context.Context, keys seal.Keys, kept ...Kept) ([]Opened, error) {
 	return open(ctx, keys, false, kept)
 }
 
-// OpenApart is Open for texts of several organizations: where the key of
-// one is gone or does not open, its texts alone are Unreadable. A key
-// that is out of reach for now is an error still.
+// OpenApart is Open for texts that are to keep nothing else back: where a
+// key is gone or does not open, the texts under it alone are Unreadable. A
+// key that is out of reach for now is an error still, and so is every key
+// where the root key is.
 func OpenApart(ctx context.Context, keys seal.Keys, kept ...Kept) ([]Opened, error) {
 	return open(ctx, keys, true, kept)
 }

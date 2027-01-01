@@ -24,9 +24,9 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
+	feedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	relaygrpc "github.com/garamsh/garam-server/platform/internal/policyrelay/grpc"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -56,6 +56,7 @@ type relayStack struct {
 	// rival owns the organization rival, and is no member of acme.
 	rival    *http.Cookie
 	ownerGRN grn.GRN
+	adminGRN grn.GRN
 	origin   string
 }
 
@@ -66,7 +67,7 @@ func newRelayStack(t *testing.T, relay func(*realPolicy) policyrelay.Service) *r
 	ctx := context.Background()
 	p := pool(t)
 	rp := startRealPolicy(t, p)
-	orgs, users := orgpg.New(p), userpg.New(p)
+	orgs, users := orgsOn(p), userpg.New(p)
 	acme := orgRootGRN("acme")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(acme, "acme")))
 	rival := orgRootGRN("rival")
@@ -82,14 +83,15 @@ func newRelayStack(t *testing.T, relay func(*realPolicy) policyrelay.Service) *r
 	}
 	s := &relayStack{rp: rp, acme: acme}
 	s.owner, s.ownerGRN = session("ada", acme, org.RoleOwner)
-	s.admin, _ = session("bea", acme, org.RoleAdmin)
+	s.admin, s.adminGRN = session("bea", acme, org.RoleAdmin)
 	s.other, _ = session("bob", acme, org.RoleMember)
 	s.rival, _ = session("cy", rival, org.RoleOwner)
 	rp.deliver(t)
 
 	srv := api.NewServer(users, orgs, nil, nil, nil, authnpg.NewSessionStore(p),
-		nil, nil, nil, nil, nil, nil, api.Config{SessionTTL: time.Hour}).
-		WithPolicyRelay(relay(rp))
+		nil, nil, nil, nil, rp.asked, nil, api.Config{SessionTTL: time.Hour}).
+		WithPolicyRelay(relay(rp)).
+		WithMemberships(feedpg.NewStore(p))
 	browser := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError}))
 	t.Cleanup(browser.Close)
 	s.origin = browser.URL + "/v1/orgs/acme"
@@ -382,7 +384,7 @@ func TestPolicyRelay_ARightThatEndedAndIsNotCarriedWritesNothing(t *testing.T) {
 	}
 	require.NoError(t, create(relay, bea, 0))
 
-	_, err := orgpg.New(p).SetMemberRole(ctx, s.acme, bea, org.RoleMember, "")
+	_, err := orgsOn(p).SetMemberRole(ctx, s.acme, bea, org.RoleMember, "")
 	require.NoError(t, err)
 	assert.Equal(t, orgfence.ErrBusy, create(relay, bea, 0))
 	require.NoError(t, create(relay, s.ownerGRN, 0))

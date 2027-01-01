@@ -67,6 +67,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/photo"
 	photopg "github.com/garamsh/garam-server/platform/internal/photo/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
+	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	"github.com/garamsh/garam-server/platform/internal/presence"
 	presencepg "github.com/garamsh/garam-server/platform/internal/presence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/product"
@@ -248,11 +249,30 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	// What bots' email and the kept answers of their calls take is part of
+	// an organization's storage.
+	var inbox *agentemailpg.Inbox
+	var calls *appconnpg.Calls
 	documents := documentpg.New(pool, yjsEngine, keys).WithFiles(documentpg.Files{
 		Store: files.Store, FileLimit: files.FileLimit, FilesLimit: files.FilesLimit, Keep: files.Keep,
+		Beside: func(ctx context.Context, org grn.GRN) (int64, error) {
+			email, err := inbox.Bytes(ctx, org)
+			if err != nil {
+				return 0, err
+			}
+			answers, err := calls.Bytes(ctx, org)
+			return email + answers, err
+		},
 	}).OnAnswered(chatpg.TaskAnswered)
+	incoming, err := incomingEmailSettings()
+	if err != nil {
+		return err
+	}
+	inbox = agentemailpg.NewInbox(pool, documents, files.Store, emailRoom{documents}, incoming.storagePercent)
+	calls = appconnpg.NewCalls(pool, documents)
 	tasks := taskpg.New(documents.Scoped(seal.Tasks))
-	documents.WithNotices(tasks)
+	documents.NameTaskErrands(tasks)
+	documents.WithNotices(tasks).WithTaskMoves(tasks)
 	issuer, err := identityIssuer(sessions, obs.logger,
 		append(clients, identity.WithBotOwners(registrationpg.New(pool, nil), orgpg.New(pool), botrecordpg.New(pool)),
 			identity.WithDPoP(dpop.NewVerifier(dpoppg.New(pool), nil)),
@@ -336,7 +356,7 @@ func serveAPI(cmd *cobra.Command) error {
 	if slackNotices != nil {
 		notices[api.SlackEventsRoute] = slackNotices
 	}
-	asks := appconn.NewAsks(connections, appconnpg.NewCalls(pool, documents),
+	asks := appconn.NewAsks(connections, calls,
 		appconn.PolicyRules{Policy: decisions})
 	publicSkills, err := skillCatalog()
 	if err != nil {
@@ -384,6 +404,10 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	tasksMoveAll, err := envBool(envTasksMove, "false")
+	if err != nil {
+		return err
+	}
 	defaultEngine, err := bot.ParseEngine(envOr(envDefaultBotEngine, ""))
 	if err != nil {
 		return errorx.Wrap(err, string(envDefaultBotEngine))
@@ -400,13 +424,14 @@ func serveAPI(cmd *cobra.Command) error {
 	if err := fence.RegisterMetrics(obs.registry); err != nil {
 		return err
 	}
+	erasures := newErasures(pool, obs.logger)
 	seats := seatpg.New(pool, documents)
 	if connections != nil {
 		seats.WithSameService(connections.SameServiceAs)
 	}
 	srv := api.NewServer(
 		userpg.New(pool),
-		orgpg.New(pool).WithKeys(documents),
+		orgpg.New(pool).WithKeys(documents).WithServices(erasures),
 		botpg.NewExecutionStore(pool),
 		operatorpg.New(pool),
 		watches,
@@ -438,6 +463,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithIdentity(issuer).
 		WithBotRuns(botrunpg.New(pool)).
 		WithPolicyRelay(countedRelay(relay, pool)).
+		WithMemberships(policyfeedpg.NewStore(pool)).
 		WithFence(fence).
 		WithApps(apps, apps, bots, bots, bots).
 		WithBotAvailability(bot.NewAvailabilityService(bots, apps, bot.AvailabilityConfig{Wakes: availabilityWakes})).
@@ -466,6 +492,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithDraftKeys(documents).
 		WithSkills(documents).
 		WithServices(orgservicepg.New(pool)).
+		WithErasing(erasures).
 		WithLive(documents, liveFeed).
 		WithMarket(productpg.New(pool, documents)).
 		WithPlugins(plugins).
@@ -475,7 +502,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithConnectionCalls(appconn.NewCalls(asks, botrunpg.New(pool))).
 		// No domain connects where no mail service is set.
 		WithAgentEmail(agentemail.NewRecipients(agentemailpg.NewMailboxes(pool, documents)), connecting).
-		WithAccounts(accountpg.New(pool, documents)).
+		WithAccounts(accountpg.New(pool, documents).WithServices(erasures)).
 		WithAccountDeletion(accountDeletion).
 		WithSignIns(authnpg.NewSignInStore(pool)).
 		WithHeldSignIns(authnpg.NewHeldSignInStore(pool)).
@@ -510,6 +537,9 @@ func serveAPI(cmd *cobra.Command) error {
 		srv.WithEmailSignUp(*emailCodes)
 	}
 
+	if err := receiveEmail(ctx, incoming, inbox, obs); err != nil {
+		return err
+	}
 	// It asks the server whether a mention's reader may read the page, so
 	// it runs once the server is made.
 	taker.Admit = srv.AdmitEvent
@@ -604,12 +634,19 @@ func serveAPI(cmd *cobra.Command) error {
 	if err := countStartsRefusedFull(obs.registry, srv); err != nil {
 		return err
 	}
+	// Who may read a page, as the move of tasks asks it.
+	reads := srv.MoveReads(orgReaders(documents))
+	documents.WithHeldTasks(tasks, reads)
 	// A role a bot was given with its seat, that the request that gave it
 	// did not tell the policy service of (ADR-0393).
 	go srv.TellSeatRoles(orgchange.ByGaram(ctx), seatRolesToldEvery)
 	// The open tasks of a seat a bot came to, or that was deleted.
 	go srv.MoveSeatTasks(orgchange.ByGaram(ctx), seatTasksMovedEvery)
 	if err := orgchange.RegisterMetrics(obs.registry, pool); err != nil {
+		return err
+	}
+	// The deletions of organizations a request did not see through.
+	if err := finishOrgErasing(orgchange.ByGaram(ctx), srv, obs.logger, obs.registry); err != nil {
 		return err
 	}
 	if err := eraseAccounts(orgchange.ByGaram(ctx), pool, documents, photos, obs.logger, obs.registry); err != nil {
@@ -629,6 +666,12 @@ func serveAPI(cmd *cobra.Command) error {
 	addr := envOr(envHTTPAddr, ":8080")
 	httpSrv := apiServer(addr, live.wire(srv, obs.apiHandler(srv, notices), obs))
 	obs.logger.Info("serving api", slog.String("addr", addr))
+	left, err := forbiddenGauge(obs.registry)
+	if err != nil {
+		return err
+	}
+	go moveTasks(ctx, mover{documents: documents, tasks: tasks, seats: seats.TaskMovesLeft, may: reads,
+		rules: srv.MoveRules(tasks.OldestOwner), all: tasksMoveAll}, left, obs.logger)
 	return obs.serveThenDrain(ctx, httpSrv, httpSrv.ListenAndServe, asks.Drain, appconn.DrainWithin)
 }
 
@@ -840,7 +883,7 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, notices map[strin
 	}
 	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		BaseRouter:  routerOf(srv, mux),
-		Middlewares: append([]apigen.MiddlewareFunc{managingOf(srv)}, APIMiddlewares(o.logRequests)...),
+		Middlewares: append([]apigen.MiddlewareFunc{managingOf(srv), closedOf(srv)}, APIMiddlewares(o.logRequests)...),
 		// A parameter the router cannot bind is refused before any
 		// handler runs, so this is the only place the surface's own
 		// error body reaches that refusal.
@@ -869,6 +912,13 @@ func routerOf(srv apigen.ServerInterface, mux *http.ServeMux) apigen.ServeMux {
 func managingOf(srv apigen.ServerInterface) apigen.MiddlewareFunc {
 	if s, ok := srv.(*api.Server); ok {
 		return s.Managing
+	}
+	return func(next http.Handler) http.Handler { return next }
+}
+
+func closedOf(srv apigen.ServerInterface) apigen.MiddlewareFunc {
+	if s, ok := srv.(*api.Server); ok {
+		return s.Closed
 	}
 	return func(next http.Handler) http.Handler { return next }
 }

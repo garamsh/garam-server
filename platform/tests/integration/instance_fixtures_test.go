@@ -10,7 +10,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/app"
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -22,8 +21,16 @@ const connectorSlug = "garam-bot-connector"
 // garam-bot-connector in it.
 func connectorInstallation(t *testing.T, p *pgxpool.Pool, slug string) *app.Installation {
 	t.Helper()
-	require.NoError(t, orgpg.New(p).CreateOrg(context.Background(), org.NewOrganization(orgRootGRN(slug), slug)))
+	require.NoError(t, orgsOn(p).CreateOrg(context.Background(), org.NewOrganization(orgRootGRN(slug), slug)))
 	return connectorIn(t, p, slug)
+}
+
+// orgRow writes the organization slug as a row alone, which a database
+// migrated only part of the way takes: creating one writes tables a
+// later migration adds.
+func orgRow(t *testing.T, p *pgxpool.Pool, g grn.GRN, slug string) {
+	t.Helper()
+	execSQL(t, p, `INSERT INTO orgs (grn, name, created_at, updated_at) VALUES ($1, $2, now(), now())`, g.String(), slug)
 }
 
 // connectorIn installs garam-bot-connector in the organization slug.

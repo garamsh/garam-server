@@ -14,17 +14,17 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/agentemail"
 	"github.com/garamsh/garam-server/platform/internal/agentemail/memory"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam/lib/grn"
 )
 
 func TestAgentEmail_AnOrganizationMadeAgainReadsNoneOfTheFormerOnesDomains(t *testing.T) {
 	w := newEmailWorld(t)
 	d := w.connect(w.a, "agents.example")
-	require.NoError(t, deleteOrg(t.Context(), orgpg.New(w.pool).WithKeys(keySpace(t, w.pool)), w.a))
+	require.NoError(t, deleteOrg(t.Context(), orgsOn(w.pool), w.a))
 	createOrgs(t, w.pool, "acme")
 
 	listed, err := w.service.List(t.Context(), w.a, uuid.Nil, 50)
@@ -262,6 +262,40 @@ func TestAccessLog_AnswersTheValueALineHolds(t *testing.T) {
 	require.NotNil(t, page.Lines[0].After.Value)
 	assert.Equal(t, "allow", *page.Lines[0].Before.Value)
 	assert.Equal(t, "ask", *page.Lines[0].After.Value)
+}
+
+// A line names who was made responsible or a reader (ADR-0482 decision
+// 25), and gives the name only to a caller who may read the person.
+func TestAccessLog_AnswersWhoALineMadeResponsibleAndReader(t *testing.T) {
+	w := newAccessLogWorld(t)
+	execSQL(t, w.p, `INSERT INTO org_changes (org_grn, operation, kind, item, actor_kind, actor_grn, after)
+		VALUES ($1, 'nameBotEmailResponsible', 'organization', $2, 'person', $3,
+			jsonb_build_object('responsible', $3::text, 'readers', jsonb_build_array($4::text)))`,
+		w.org.String(), grn.New(w.org.Identifier, "bot", "support").String(), w.ada.String(), w.bob.String())
+	people := func() (apigen.AccessLogName, apigen.AccessLogName) {
+		status, page := w.get(t, w.ada, url.Values{})
+		require.Equal(t, http.StatusOK, status)
+		require.Len(t, page.Lines, 1)
+		after := page.Lines[0].After
+		require.NotNil(t, after)
+		require.NotNil(t, after.Responsible)
+		require.NotNil(t, after.Readers)
+		require.Len(t, *after.Readers, 1)
+		return *after.Responsible, (*after.Readers)[0]
+	}
+
+	responsible, reader := people()
+
+	assert.Equal(t, w.ada.String(), responsible.Grn)
+	assert.NotNil(t, responsible.Name)
+	assert.Equal(t, w.bob.String(), reader.Grn)
+	assert.NotNil(t, reader.Name)
+
+	w.decisions.forbid(w.ada, org.ActionOrgMemberList)
+	responsible, reader = people()
+
+	assert.Nil(t, responsible.Name)
+	assert.Nil(t, reader.Name)
 }
 
 func TestAgentEmail_CountsEveryConnectingOfAnHourTheRefusedOnesToo(t *testing.T) {

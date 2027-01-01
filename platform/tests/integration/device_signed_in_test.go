@@ -49,7 +49,7 @@ func TestDeviceSession_RefreshKeepsWhenItsPersonSignedIn(t *testing.T) {
 func TestAccountDeletion_TakingItBackKeepsTheSessionItIsTakenBackWith(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	accounts, s := accountsOn(t, p), authnpg.NewSessionStore(p)
+	accounts, s := accountsOn(p), authnpg.NewSessionStore(p)
 	g := grnOf("user", "ada")
 	require.NoError(t, userpg.New(p).Create(ctx, user.New(g, "Ada")))
 	key := strings.Repeat("A", 43)

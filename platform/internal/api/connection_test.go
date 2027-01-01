@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -45,6 +47,28 @@ type memConnections struct {
 	// that one reaches more.
 	given map[string][]connection.GivenBot
 	told  []connection.Told
+	// unanswered are who was told that nobody answers, and telling what
+	// telling them fails with.
+	unanswered []connection.Told
+	telling    error
+	// read is what was read in or before whatever is asked about, and
+	// askedOf what was asked about.
+	read    []connection.Read
+	askedOf []uuid.UUID
+}
+
+func (m *memConnections) ContentRead(_ context.Context, _ grn.GRN, ids []uuid.UUID,
+	_ []string) (map[uuid.UUID][]connection.Read, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.askedOf = append(m.askedOf, ids...)
+	out := map[uuid.UUID][]connection.Read{}
+	for _, id := range ids {
+		if len(m.read) > 0 {
+			out[id] = m.read
+		}
+	}
+	return out, nil
 }
 
 func newMemConnections() *memConnections {
@@ -95,6 +119,19 @@ func (m *memConnections) Connect(_ context.Context, r connection.Record, s conne
 	}
 	m.records[connectionKey(r.Org, r.Name)], m.sealed[connectionKey(r.Org, r.Name)] = r, s
 	return ok, nil
+}
+
+func (m *memConnections) NobodyAnswersTold(_ context.Context, _, bot grn.GRN) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.ContainsFunc(m.unanswered, func(t connection.Told) bool { return t.Bot == bot }), nil
+}
+
+func (m *memConnections) NobodyAnswers(_ context.Context, _ grn.GRN, _ string, told []connection.Told) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.unanswered = append(m.unanswered, told...)
+	return m.telling
 }
 
 func (m *memConnections) List(_ context.Context, org grn.GRN) ([]connection.Record, error) {
@@ -242,7 +279,8 @@ func TestConnections_AreMadeByAnAdministratorAndNeverAnswerAToken(t *testing.T) 
 		List: []connection.Provider{{ID: "tracker", DisplayName: "Tracker", Issuer: "https://issuer.example", Authorization: provider.URL + "/authorize",
 			Token: provider.URL + "/token", ClientID: "garam", ClientSecret: "deployment-secret",
 			Scopes: []string{"issues:read"}, Hosts: []string{"api.tracker.example"},
-			Header: connection.Header{Name: "Authorization", Scheme: "Bearer"}}}}
+			Header:     connection.Header{Name: "Authorization", Scheme: "Bearer"},
+			EveryScope: true, ChosenThereForEveryone: true}}}
 	f.server.WithConnections(connection.NewService(newMemConnections(),
 		connection.Config{Providers: providers, Sealer: sealer, HTTPClient: provider.Client()}))
 	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
@@ -253,7 +291,8 @@ func TestConnections_AreMadeByAnAdministratorAndNeverAnswerAToken(t *testing.T) 
 	rec := f.do(t, "GET", "/orgs/"+slug+"/connection-providers", "", owner)
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.Equal(t, []apigen.ConnectionProvider{{Id: "tracker", DisplayName: "Tracker",
-		Scopes: []string{"issues:read"}, Hosts: []string{"api.tracker.example"}}},
+		Scopes: []string{"issues:read"}, Hosts: []string{"api.tracker.example"},
+		EveryScope: new(true), ChosenThereForEveryone: new(true)}},
 		decodeBody[apigen.ConnectionProviderList](t, rec).Providers)
 	assert.NotContains(t, rec.Body.String(), "deployment-secret")
 

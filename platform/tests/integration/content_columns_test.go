@@ -24,9 +24,9 @@ var sealedOfTheBase = []string{
 
 // sealedOfTheirOwn are the tables with a sealed column that sealedTables
 // leaves out, as a test of their own fills each: a person's webhooks and
-// what waits at them, the titles of what a bot works on, and the
-// addresses of an organization's bots.
-var sealedOfTheirOwn = []string{"webhooks", "webhook_requests", "bot_work_names", "email_addresses", "email_org_states"}
+// what waits at them, the titles of what a bot works on, the
+// addresses of an organization's bots and the email that came for them.
+var sealedOfTheirOwn = []string{"webhooks", "webhook_requests", "bot_work_names", "email_addresses", "email_org_states", "emails", "email_attachments"}
 
 // contentInPlaintext are the columns of content that are not sealed, by
 // why each is not.
@@ -55,7 +55,7 @@ apps: grn slug org_grn name visibility requested_actions instances delivery mach
 audit_account_events: subject_grn change sign_in_kind
 audit_bot_reach_changes: org_grn actor_grn bot_internet bot_hosts
 audit_change_events: org_grn subject_grn change role_before role_after
-audit_connection_calls: org_grn bot_grn askers connection tool allowed_by outcome reason
+audit_connection_calls: org_grn bot_grn askers connection tool allowed_by outcome reason provider
 audit_connection_events: org_grn connection event actor
 audit_connection_tokens: org_grn instance_grn bot_grn sandbox_namespace sandbox_name sandbox_uid connection outcome
 audit_credential_events: subject_grn org_grn credential action outcome reason serial owner_grn device_grn audience
@@ -118,12 +118,19 @@ dpop_jtis: jkt jti
 dpop_nonces: nonce
 email_address_holders: org_grn bot_grn
 email_addresses: org_grn kind name_digest
+email_attachments: org_grn
 email_codes: flow_hash code_hash address_hash count_hash client network
 email_connects: org_grn by_grn name
 email_domains: org_grn name proof records state changes found connected_by
+email_object_deletions: object org_grn
 email_org_states: org_grn
 email_readers: org_grn bot_grn reader_grn
 email_settings: org_grn bot_grn value
+email_take_failures: source_id org_grn bot_grn
+email_thread_ids: org_grn bot_grn id_digest
+email_thread_parties: org_grn address_digest
+email_threads: org_grn bot_grn
+emails: org_grn bot_grn source_id message_digest
 group_grants: group_grn resource_grn project_grn role granted_by
 group_members: group_grn member_grn
 groups: grn org_grn name roles policies parent_grn contact_grn
@@ -160,7 +167,7 @@ operator_tokens: token_hash operator_grn audience_grn
 operators: grn org_grn registered_by name control_endpoint manager_grn
 org_changes: org_grn actor_kind actor_grn owner_grn asked_by session_id operation event kind item member_grn turn_start request_id made
 org_chat_reads: org_grn reader_grn conversation
-org_deletions: org_grn confirmation member_grns
+org_deletions: org_grn confirmation member_grns erasing_by
 org_export_passed: kind item_id on_grn
 org_exports: org_grn asked_by state
 org_fences: org_grn
@@ -201,6 +208,7 @@ remote_lists: owner_grn list_id hash
 remote_push_tokens: owner_grn device_id platform token token_hash language
 remote_reader_tokens: owner_grn device_id token_hash
 remote_streams: owner_grn device_id
+service_erasures: subject_grn service
 sessions: token_hash user_grn kind name refresh_hash cnf_jkt device_name signed_in_by previous_refresh_hash
 sign_in_addresses: user_grn address_hash
 sign_in_grants: sealed_token

@@ -23,6 +23,8 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/cli"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	"github.com/garamsh/garam-server/platform/internal/policyfeed"
+	feedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	teammailpg "github.com/garamsh/garam-server/platform/internal/teammail/postgres"
@@ -58,10 +60,15 @@ type listedPolicies struct {
 	held []policyrelay.Policy
 }
 
+// A change of who is in what is allowed, since none of these is a guardrail.
+func (l *listedPolicies) CheckMembership(context.Context, policyrelay.Write, []policyfeed.Entry) error {
+	return nil
+}
+
 // Naming implements policyrelay.Service: no stored rule names anything
 // here.
-func (l *listedPolicies) Naming(context.Context, grn.GRN, grn.GRN) ([]policyrelay.Named, error) {
-	return nil, nil
+func (l *listedPolicies) Naming(context.Context, grn.GRN, grn.GRN, ...grn.GRN) ([]policyrelay.Named, bool, error) {
+	return nil, false, nil
 }
 
 func (l *listedPolicies) List(context.Context, grn.GRN, grn.GRN) ([]policyrelay.Policy, error) {
@@ -72,7 +79,7 @@ func newListStack(t *testing.T) *listStack {
 	t.Helper()
 	ctx := context.Background()
 	p := pool(t)
-	orgs := orgpg.New(p)
+	orgs := orgsOn(p)
 	users := userpg.New(p)
 	acme := orgRootGRN("acme")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(acme, "acme")))
@@ -92,7 +99,7 @@ func newListStack(t *testing.T) *listStack {
 
 	srv := api.NewServer(users, orgs, s.bots, nil, nil,
 		authnpg.NewSessionStore(p), nil, nil, nil, nil, decisions, cli.NewAuthorityService(p, decisions),
-		api.Config{SessionTTL: time.Hour}).WithPolicyRelay(s.relay).
+		api.Config{SessionTTL: time.Hour}).WithPolicyRelay(s.relay).WithMemberships(feedpg.NewStore(p)).
 		WithTeamMail(teammail.NewService(teammailpg.New(p, keySpace(t, p))))
 	browser := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError}))
 	t.Cleanup(browser.Close)

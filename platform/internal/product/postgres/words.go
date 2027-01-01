@@ -51,6 +51,28 @@ func keyOf(o db.StoreOrder) (orderKey, error) {
 	return orderKey{owner: grn.Org(by.Organization).String()}, nil
 }
 
+// ordering answers the key that an order of by's is written under, whose
+// owner the transaction holds from here on: their deleting waits for the
+// order and finds it, or is over and the order is refused.
+func ordering(ctx context.Context, q *db.Queries, by string) (orderKey, error) {
+	k, err := keyOf(db.StoreOrder{PlacedByGrn: by})
+	if err != nil {
+		return orderKey{}, err
+	}
+	hold := q.HoldOrderingOrg
+	if k.person {
+		hold = q.HoldOrderer
+	}
+	n, err := hold(ctx, k.owner)
+	if err != nil {
+		return orderKey{}, pgxerr.Classify(err, "hold who orders", nil, nil)
+	}
+	if n == 0 {
+		return orderKey{}, product.ErrOrdererGone
+	}
+	return k, nil
+}
+
 func (k orderKey) at(column string, id pgtype.UUID, row string) sealedtext.Place {
 	return sealedtext.Place{Org: k.owner, Person: k.person, Scope: seal.Words, ID: uuid.UUID(id.Bytes), Column: column, Row: row}
 }
@@ -136,7 +158,7 @@ func writing(ctx context.Context, q *db.Queries, o *db.StoreOrder) (orderKey, er
 }
 
 // Messages lists the order's conversation, oldest first. A message that
-// does not open is empty.
+// does not open is empty, and so is each whose key does not.
 func (s *Store) Messages(ctx context.Context, oid string) ([]product.Message, error) {
 	u, err := id(oid, product.ErrOrderNotFound)
 	if err != nil {
@@ -157,7 +179,7 @@ func (s *Store) Messages(ctx context.Context, oid string) ([]product.Message, er
 			}
 			kept[i] = sealedtext.Kept{Place: k.message(r.ID, u), Text: sealedtext.Text{Plain: r.Body, Sealed: r.BodySealed, Version: r.KeyVersion}}
 		}
-		opened, err := sealedtext.Open(ctx, keys, kept...)
+		opened, err := sealedtext.OpenApart(ctx, keys, kept...)
 		if err != nil {
 			return err
 		}
@@ -196,7 +218,9 @@ func say(ctx context.Context, q *db.Queries, keys seal.Keys, o db.StoreOrder, m 
 }
 
 // deliver keeps result as what the open order of item answers, where an
-// order carries it.
+// order carries it. What was asked and does not open holds no delivery
+// up: it is left as it is where the result is sealed beside it under the
+// same key, and is empty where it is not.
 func deliver(ctx context.Context, q *db.Queries, keys seal.Keys, item pgtype.UUID, result string) error {
 	o, err := q.LockOpenOrderOfItem(ctx, item)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -209,7 +233,7 @@ func deliver(ctx context.Context, q *db.Queries, keys seal.Keys, item pgtype.UUI
 	if err != nil {
 		return err
 	}
-	texts, err := sealedtext.Read(ctx, keys, was.asked(o)...)
+	texts, err := sealedtext.OpenApart(ctx, keys, was.asked(o)...)
 	if err != nil {
 		return err
 	}
@@ -217,9 +241,12 @@ func deliver(ctx context.Context, q *db.Queries, keys seal.Keys, item pgtype.UUI
 	if err != nil {
 		return err
 	}
-	asked, answered, err := k.keep(ctx, keys, sealedtext.Word, o.ID, texts[0], result)
+	asked, answered, err := k.keep(ctx, keys, sealedtext.Word, o.ID, texts[0].Text, result)
 	if err != nil {
 		return err
+	}
+	if texts[0].Unreadable && k == was && asked.Version == o.KeyVersion {
+		asked.Sealed = o.RequestSealed
 	}
 	return pgxerr.Classify(q.DeliverOrder(ctx, db.DeliverOrderParams{
 		ID: o.ID, Request: asked.Plain, RequestSealed: asked.Sealed, Result: answered.Plain, ResultSealed: answered.Sealed, KeyVersion: asked.Version,
@@ -232,7 +259,8 @@ const leaveBatch = 100
 // LeaveOrders leaves the orders that who placed, a person or an
 // organization whose bots did, to their makers, in the transaction that
 // deletes who: the space key they are under goes with it. One whose maker
-// is deleted already nobody could read, and it goes too.
+// is deleted already nobody could read, and it goes too. The keys of every
+// maker are asked for before anything is written.
 func LeaveOrders(ctx context.Context, tx pgx.Tx, keys seal.Keys, who grn.GRN) error {
 	const op = "leave orders to their makers"
 	q := db.New(tx)
@@ -240,7 +268,8 @@ func LeaveOrders(ctx context.Context, tx pgx.Tx, keys seal.Keys, who grn.GRN) er
 	if err != nil {
 		return pgxerr.Classify(err, op, nil, nil)
 	}
-	var nobodys []pgtype.UUID
+	var nobodys, left []pgtype.UUID
+	var makers []sealedtext.Place
 	for _, h := range held {
 		switch h.MakerOrgGrn.String {
 		case "":
@@ -248,9 +277,18 @@ func LeaveOrders(ctx context.Context, tx pgx.Tx, keys seal.Keys, who grn.GRN) er
 		case who.String():
 			// It goes with its maker, which is the one being deleted.
 		default:
-			if err := leave(ctx, q, keys, h.ID); err != nil {
-				return err
+			left = append(left, h.ID)
+			if h.Sealed || keys.SealsWords() {
+				makers = append(makers, makersKey(h.MakerOrgGrn).request(h.ID))
 			}
+		}
+	}
+	if err := sealedtext.Ready(ctx, keys, makers...); err != nil {
+		return err
+	}
+	for _, order := range left {
+		if err := leave(ctx, q, keys, order); err != nil {
+			return err
 		}
 	}
 	if len(nobodys) == 0 {
@@ -260,8 +298,9 @@ func LeaveOrders(ctx context.Context, tx pgx.Tx, keys seal.Keys, who grn.GRN) er
 }
 
 // leave seals the words of one held order again under its maker's key.
-// What is in plaintext stays so, unless words are written sealed by now,
-// and what does not open nobody could read, so none of it is left.
+// What is in plaintext stays so, unless words are written sealed by now.
+// What does not open, or is under a key that does not, nobody could read,
+// so none of it is left and it holds no deletion up.
 func leave(ctx context.Context, q *db.Queries, keys seal.Keys, order pgtype.UUID) error {
 	const op = "leave an order to its maker"
 	o, err := q.GetOrder(ctx, order)
@@ -273,7 +312,7 @@ func leave(ctx context.Context, q *db.Queries, keys seal.Keys, order pgtype.UUID
 		return err
 	}
 	now := makersKey(o.MakerOrgGrn)
-	opened, err := sealedtext.Open(ctx, keys, was.asked(o)...)
+	opened, err := sealedtext.OpenApart(ctx, keys, was.asked(o)...)
 	if err != nil {
 		return err
 	}
@@ -295,7 +334,7 @@ func leave(ctx context.Context, q *db.Queries, keys seal.Keys, order pgtype.UUID
 		for i, r := range rows {
 			kept[i] = sealedtext.Kept{Place: was.message(r.ID, o.ID), Text: sealedtext.Text{Plain: r.Body, Sealed: r.BodySealed, Version: r.KeyVersion}}
 		}
-		opened, err := sealedtext.Open(ctx, keys, kept...)
+		opened, err := sealedtext.OpenApart(ctx, keys, kept...)
 		if err != nil {
 			return err
 		}

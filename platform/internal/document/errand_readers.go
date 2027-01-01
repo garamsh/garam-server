@@ -136,7 +136,15 @@ type ErrandAsked struct {
 	Lets  map[string]bool
 	Past  map[string][]string
 	Stamp string
+	// Bots are those of the organization the service lets read the page
+	// written to, asked for a run of a task's errand, whose words they
+	// would then read. Where there are more readers than are asked
+	// about, it holds a word for that.
+	Bots []string
 }
+
+// ReadersUncountedWord stands for readers nobody was asked about.
+const ReadersUncountedWord = readersUncounted
 
 // misses answers whom of the readers asked about the service does not
 // let read page and let does not hold. Where the organization is let
@@ -188,4 +196,7 @@ type ErrandWrite struct {
 	Word   ErrandWord
 	Target string
 	Asked  ErrandAsked
+	// Task is set in a run of a task's errand, whose state the base
+	// keeps.
+	Task *TaskErrandWrite
 }

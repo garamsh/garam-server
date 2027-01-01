@@ -4,7 +4,8 @@ import Link from "next/link";
 type Other = { href: string; label: string; lang: "en" | "ko" };
 
 /**
- * A public page of plain sections: the privacy page and the terms, in
+ * A public page of plain sections: the privacy page, the terms and the
+ * help page, in
  * English at `/<page>` and Korean at `/<page>/ko`, and links to its
  * other language and the home page in its own.
  *
@@ -60,17 +61,21 @@ export function LegalPage({
   );
 }
 
-/** One titled part of a legal page. */
+/** One titled part of a legal page, at `#<id>` where it has one. */
 export function Part({
+  id,
   title,
   children,
 }: {
+  id?: string;
   title: string;
   children: React.ReactNode;
 }) {
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="text-xl leading-7 font-semibold">{title}</h2>
+      <h2 id={id} className="scroll-mt-6 text-xl leading-7 font-semibold">
+        {title}
+      </h2>
       {children}
     </section>
   );

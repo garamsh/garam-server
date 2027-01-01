@@ -196,3 +196,16 @@ func TestSeal_RefusesRatherThanKeepPlaintext(t *testing.T) {
 	assert.ErrorIs(t, err, errGone)
 	assert.Zero(t, got)
 }
+
+// TestReady_AsksForEveryKeyBeforeItFails asks once for each owner, past
+// the one whose key cannot be had, which it names.
+func TestReady_AsksForEveryKeyBeforeItFails(t *testing.T) {
+	keys, at, theirs := newOrgKeys(t), place(), place()
+	theirs.Org = other
+	require.NoError(t, sealedtext.Ready(t.Context(), keys))
+	keys.gone[acme] = true
+	err := sealedtext.Ready(t.Context(), keys, at, at, theirs)
+	require.ErrorIs(t, err, errGone)
+	assert.ErrorContains(t, err, acme)
+	assert.Equal(t, []string{acme, other}, keys.asked)
+}

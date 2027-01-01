@@ -200,9 +200,12 @@ var companyAwaited = map[string]string{
 	"bot_answerers":         "garam-server#618, with the rest of email",
 	"email_address_holders": "garam-server#618, with the rest of email",
 	"email_addresses":       "garam-server#618, with the rest of email",
+	"email_attachments":     "garam-server#618, with the rest of email",
 	"email_domains":         "garam-server#618, with the rest of email",
 	"email_readers":         "garam-server#618, with the rest of email",
 	"email_settings":        "garam-server#618, with the rest of email",
+	"email_threads":         "garam-server#618, with the rest of email",
+	"emails":                "garam-server#618, with the rest of email",
 }
 
 // companyUnsaid are the columns of the tables in a company's file that
@@ -214,6 +217,7 @@ var companyUnsaid = map[string]string{
 	"audit_change_events.id":                "org_changes has the row",
 	"audit_change_events.org_change_id":     "org_changes has the row",
 	"audit_connection_calls.run_id":         "names nothing a person sees",
+	"audit_connection_calls.turn_id":        "names nothing a person sees",
 	"audit_connection_events.id":            "org_changes has the row",
 	"audit_connection_events.org_change_id": "org_changes has the row",
 	"audit_skill_events.id":                 "org_changes has the row",

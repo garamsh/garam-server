@@ -42,7 +42,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/message"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/signer"
@@ -70,7 +69,8 @@ type cardWorld struct {
 	logged    *lockedBuffer
 }
 
-func newCardWorld(t *testing.T, name string) cardWorld {
+// newCardWorld serves the card's world, set up further by more.
+func newCardWorld(t *testing.T, name string, more ...func(*api.Server, *pgxpool.Pool)) cardWorld {
 	t.Helper()
 	ctx := context.Background()
 	w := cardWorld{
@@ -101,7 +101,7 @@ func newCardWorld(t *testing.T, name string) cardWorld {
 	sessions := authnpg.NewSessionStore(w.pool)
 	w.issuer, err = identity.NewIssuer(cardAudience, key, sessions, nil,
 		identity.WithDPoP(dpop.NewVerifier(dpoptest.NewStore(nil), nil)),
-		identity.WithBotOwners(registrationpg.New(w.pool, w.docs), orgpg.New(w.pool), botrecordpg.New(w.pool)),
+		identity.WithBotOwners(registrationpg.New(w.pool, w.docs), orgsOn(w.pool), botrecordpg.New(w.pool)),
 		identity.WithDevices(apppg.New(w.pool)), identity.WithPlacedBots(botpg.New(w.pool, keySpace(t, w.pool))), identity.WithRuns(botrunpg.New(w.pool)))
 	require.NoError(t, err)
 	for _, who := range []grn.GRN{w.owner, w.sender, w.admin} {
@@ -121,6 +121,9 @@ func newCardWorld(t *testing.T, name string) cardWorld {
 		WithCowork(w.docs).
 		WithTasks(taskpg.New(keySpace(t, w.pool).Scoped(seal.Tasks))).
 		WithContacts(contact.NewService(contactpg.New(w.pool, keySpace(t, w.pool))), nil)
+	for _, set := range more {
+		set(srv, w.pool)
+	}
 	w.server = httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
 	}))

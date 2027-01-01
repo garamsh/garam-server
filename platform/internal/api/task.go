@@ -119,7 +119,10 @@ func (s *Server) taskWrite(r *http.Request, orgSlug apigen.Org, action string) (
 	if err != nil {
 		return nil, task.Actor{}, err
 	}
-	return c, by, s.admitBot(r.Context(), c)
+	if err := s.admitBot(r.Context(), c); err != nil {
+		return nil, task.Actor{}, err
+	}
+	return c, by, s.holdToReads(r, c, by)
 }
 
 // taskActor is the caller as a task's rules know them.
@@ -288,6 +291,12 @@ func (s *Server) tasksViewed(r *http.Request, c *caller, tasks []task.State) ([]
 	for _, t := range tasks {
 		if t.Errand != nil {
 			ids = append(ids, t.Errand.Bot, t.Errand.Owner)
+			// Whom the owner is told would come to read is named too.
+			if q := t.Errand.Question; q != nil && t.Errand.Owner == c.user.GRN.String() {
+				for _, p := range q.Pages {
+					ids = append(ids, p.Readers...)
+				}
+			}
 		}
 		ids = append(ids, t.People...)
 		ids = append(ids, t.Readers...)
@@ -301,6 +310,9 @@ func (s *Server) tasksViewed(r *http.Request, c *caller, tasks []task.State) ([]
 		return nil, err
 	}
 	if v.errands, err = s.errandsViewed(r, c, tasks, !o.Errands, mayWrite); err != nil {
+		return nil, err
+	}
+	if v.errands.titles, v.errands.shut, err = s.askedTitles(r, c, tasks); err != nil {
 		return nil, err
 	}
 	out := make([]apigen.Task, 0, len(tasks))
@@ -410,6 +422,16 @@ func (s *Server) answerTask(w http.ResponseWriter, r *http.Request, c *caller, s
 		writeError(w, err)
 		return
 	}
+	// An errand's run is answered what its task links, as far as it may
+	// read it.
+	if c.user.Errand != nil && r.Pattern == "GET /v1/orgs/{org}/tasks/{task}" {
+		previews, err := s.errandPreviews(r, c, out.Links)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		out.Previews = &previews
+	}
 	if unshared := s.unsharedOf(r, c, t, gave); len(unshared) > 0 {
 		out.Unshared = &unshared
 	}
@@ -496,6 +518,12 @@ func (s *Server) CreateTask(w http.ResponseWriter, r *http.Request, orgSlug apig
 		writeError(w, err)
 		return
 	}
+	lines, err := s.namedLines(r, c.org)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	d.Text = document.WithLines(d.Text, lines)
 	t, err := s.tasks.Make(r.Context(), c.org, by, d)
 	s.writeTaskGiven(w, r, c, http.StatusCreated, 0, t, err)
 }
@@ -544,6 +572,10 @@ func (s *Server) ChangeTask(w http.ResponseWriter, r *http.Request, orgSlug apig
 	}
 	seen, err := s.taskSeen(r, c, by, id)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if body.Text, err = s.namedText(r, c.org, body.Text); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -970,6 +1002,14 @@ func (s *Server) CommentTask(w http.ResponseWriter, r *http.Request, orgSlug api
 		writeError(w, errTaskID)
 		return
 	}
+	if strings.TrimSpace(body.Body) != "" {
+		words, err := s.namedText(r, c.org, &body.Body)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		body.Body = *words
+	}
 	said, err := s.tasks.Comment(r.Context(), c.org, by, id, body.Id.String(), body.Body)
 	s.writeTaskComment(w, r, c, http.StatusCreated, said, err)
 }
@@ -985,6 +1025,14 @@ func (s *Server) ChangeTaskComment(w http.ResponseWriter, r *http.Request, orgSl
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)
 		return
+	}
+	if strings.TrimSpace(body.Body) != "" {
+		words, err := s.namedText(r, c.org, &body.Body)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		body.Body = *words
 	}
 	said, err := s.tasks.ChangeComment(r.Context(), c.org, by, id, comment, body.Body)
 	s.writeTaskComment(w, r, c, http.StatusOK, said, err)

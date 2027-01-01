@@ -336,6 +336,9 @@ fails without them:
   overridden only to sign with another key. Both remain optional:
   unset, the page says it cannot read the release list, or links the
   issue that publishes the fingerprint.
+- `site.helpPage` — the help page at `/help` and `/help/ko`, and the
+  console's link to it, off by default; the chart sets
+  `GARAM_HELP_PAGE` on both web apps from it.
 - `api.skillCatalogUrl` — the https address `serve api` reads garam's
   list of public skills from, at start and hourly (garam ADR-0431). It
   defaults to the published list, so the API's pods reach that host; a
@@ -663,6 +666,18 @@ credential's policy denies those identities by name.
 `api.emailDomains.region` and the Secret are set together or not at all,
 and the render refuses a part of them; without them no domain connects
 (ADR-0476).
+The email Secret, named by
+`api.botEmail.receive.credentials.secretName`, holds an access key under
+`credentials.accessKeyKey` (`access-key` by default) and its secret key
+under `credentials.secretKeyKey` (`secret-key`). It is limited to
+receiving and deleting the messages of `api.botEmail.receive.queueUrl`
+and changing how long one is hidden, to getting and deleting objects
+under `prefix` of `bucket`, and to listing that prefix
+(`s3:ListBucket`), without which an object that is gone reads as one
+that cannot be reached.
+`queueUrl`, `region`, `topic`, `s3Endpoint`, `bucket`, `prefix` and the
+Secret are set together or not at all, and the render refuses a part of
+them (ADR-0476).
 The plugin registry credential key Secret, named by
 `api.pluginRegistryCredentialKey.secretName`, holds a hex-encoded
 32-byte key under `api.pluginRegistryCredentialKey.key`
@@ -693,8 +708,19 @@ asked for: in any other run a bot is listed none of their tools and a
 call is refused. It is taken on an entry with `mcpServer` alone, since
 garam sees no run of what a gateway sends. `everyScope` says that the
 service asks for every permission it has whatever a bot uses; garam
-answers it to the screens and does nothing else by it. A provider that
-changes between `hosts` and
+answers it to the screens and does nothing else by it.
+`chosenThereForEveryone` says that a person chooses the permissions on
+the service's own page, and that the choice holds for everyone of the
+account there (HubSpot); it too is answered to the screens alone.
+`attribution` (`name`, an https `url`, and `mark`, a logo the apps hold)
+says that the service asks to be named wherever its content is (garam
+ADR-0483). It is taken on an entry with `mcpServer` alone. garam answers
+what was read as `contentFrom`, and adds the line
+`Content from <name> (<url>)` to what a bot's run writes as pages, tasks
+and comments. Mail and Slack messages get no line yet, and the apps draw
+none: do not add a provider that requires attribution to a deployment
+until the paths that send by email and to Slack add it and the apps draw
+it. A provider that changes between `hosts` and
 `mcpServer`, or whose service changes its address, is given a new `id`
 and connected again. Both processes refuse to start on a change of form
 while a connection of the id is there, but a change of address they do
@@ -959,15 +985,21 @@ rows stay in plaintext, which `garam_cowork_unsealed_rows` and
 
 `api.sealWords` is whether what bots are told and the words of orders are
 written sealed (ADR-0479), by the api and the machine listener together.
-It is false until no pod is left of a release without the value: such a
-pod reads a sealed one as missing. Both are read either way, and turning
-it on is a rolling deploy. Those written before are then sealed too, where
+It is false until only releases that know migration 000294 are left: a
+pod of an earlier one, which may have the value too, reads a sealed order
+as missing. Both are read either way, and turning it on is a rolling
+deploy. Those written before are then sealed too, where
 `api.coworkSealing` is true. Once it was on, `garam cowork unseal --words`
 runs to its end before any `helm rollback` to such a release.
 
 What the operator creates in OpenBao, the policy text and the auth role
 among them, and how the root key is rotated and the pages unsealed, are
 `docs/architecture/deployment-needs.md` §Cowork root key.
+
+An organization that holds no task of before moves to the base by
+itself. `api.moveTasks` moves those that hold some, and is turned on once
+no pod is left of a release without the value
+(`docs/architecture/deployment-needs.md` §The move of tasks).
 
 ## The policy service
 

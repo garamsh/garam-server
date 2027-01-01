@@ -84,7 +84,7 @@ func newErasingWorld(t *testing.T) erasingWorld {
 	t.Helper()
 	ctx := context.Background()
 	p := pool(t)
-	w := erasingWorld{p: p, orgs: orgpg.New(p).WithKeys(keySpace(t, p)), accounts: accountsOn(t, p), acme: grn.Org("acme"),
+	w := erasingWorld{p: p, orgs: orgsOn(p), accounts: accountsOn(p), acme: grn.Org("acme"),
 		ina: grnOf("user", "ina"), ada: grnOf("user", "ada"), bob: grnOf("user", "bob")}
 	for _, who := range []grn.GRN{w.ina, w.ada, w.bob} {
 		require.NoError(t, userpg.New(p).Create(ctx, user.New(who, "The name of "+who.Identifier)))
@@ -148,7 +148,8 @@ var seededWith = map[string]map[string]string{
 	"org_services":                {"org_grn": "'grn:UUID'", "name": "'cowork'"},
 	"personal_bots":               {"grn": "'grn:root/iam/bot/' || gen_random_uuid()"},
 	"preview_sessions":            {"sandbox": "repeat('0', 32)"},
-	"registered_bots":             {"isolation": "'isolated'", "soul": "'x'", "soul_version": "1"},
+	"registered_bots":             {"grn": "'grn:root/iam/bot/' || gen_random_uuid()", "isolation": "'isolated'", "soul": "'x'", "soul_version": "1"},
+	"service_erasures":            {"service": "'cowork'"},
 	"remote_approvals":            {"approval_id": bytesOf16},
 	"remote_claims":               {"device_id": bytesOf32},
 	"remote_devices":              {"device_id": bytesOf32, "identity_key": bytesOf65, "approval_key": bytesOf65},
@@ -381,7 +382,7 @@ func TestAccountErasing_GoesOnFromAnyStop(t *testing.T) {
 		stop := &stopAfter{}
 		stopping := connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), func(c *pgxpool.Config) { c.ConnConfig.Tracer = stop })
 		stop.left.Store(int64(stops))
-		err := accountsOn(t, stopping).Erase(t.Context(), w.ada)
+		err := accountsOn(stopping).Erase(t.Context(), w.ada)
 		stopping.Close()
 		if err == nil && countRows(t, w.p, `SELECT count(*) FROM users WHERE grn = $1`, w.ada.String()) == 0 {
 			break
@@ -498,7 +499,7 @@ func TestAccountErasing_AtOnce(t *testing.T) {
 		w := newErasingWorld(t)
 		ctx := t.Context()
 		w.ask(t, w.ada)
-		erase := func() error { return accountsOn(t, w.p).Erase(ctx, w.ada) }
+		erase := func() error { return accountsOn(w.p).Erase(ctx, w.ada) }
 		errs := atOnce(erase, func() error { return w.accounts.Cancel(ctx, w.ada, "") }, erase)
 		require.NoError(t, errors.Join(errs[0], errs[2]))
 		if errs[1] == nil {
@@ -541,7 +542,7 @@ func TestAccountErasing_ComingBackIsANewAccount(t *testing.T) {
 func TestAccountErasing_TheirBotsAndInvitations(t *testing.T) {
 	w := newRegistrationWorld(t, "erasing")
 	ctx := t.Context()
-	erasing := erasingWorld{p: w.pool, orgs: w.orgs, accounts: accountsOn(t, w.pool)}
+	erasing := erasingWorld{p: w.pool, orgs: w.orgs, accounts: accountsOn(w.pool)}
 	require.NoError(t, w.orgs.AddMember(ctx, org.NewMembership(w.org, registerOwner(t, w), org.RoleOwner)))
 	theirs, others := activeRegistration(t, w, w.owner), activeRegistration(t, w, w.sender)
 	empty := activeRegistration(t, w, w.sender)
@@ -657,7 +658,7 @@ func TestAccountErasing_TakesTheWorksOfThePersonsTurns(t *testing.T) {
 	assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM bot_chat_cards`))
 }
 
-func TestAccountErasing_NoAccountIsErasedWithoutCowork(t *testing.T) {
+func TestAccountErasing_NoAccountIsErasedWithoutServicesToAsk(t *testing.T) {
 	w := newErasingWorld(t)
-	require.ErrorContains(t, accountpg.New(w.p, keySpace(t, w.p)).Erase(t.Context(), w.ada), "no Cowork to erase from")
+	require.ErrorContains(t, accountpg.New(w.p, keySpace(t, w.p)).Erase(t.Context(), w.ada), "no services to ask")
 }

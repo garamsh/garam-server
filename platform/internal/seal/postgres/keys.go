@@ -63,12 +63,19 @@ func newKeys(q *db.Queries, ring *seal.Keyring) *Keys {
 func (k *Keys) Missing() bool { return len(k.missing) > 0 }
 
 // fetch has the root key open or wrap what need names, outside a
-// transaction.
+// transaction. A root key that is gone opens no key, as a broken wrapped
+// key does not, and is told from one by whether it still wraps: its error
+// is never that of a key that is lost.
 func (k *Keys) fetch(ctx context.Context, need keyNeed) fetchedKey {
 	if need.version == 0 {
 		return fetchedKey{err: k.make(ctx, need.owner, 1)}
 	}
 	key, err := k.ring.Open(ctx, need.owner, need.version, need.wrapped)
+	if errorx.IsKind(err, errorx.KindDataLoss) {
+		if reach := k.ring.Reach(ctx); reach != nil {
+			err = reach
+		}
+	}
 	return fetchedKey{key: key, err: err}
 }
 

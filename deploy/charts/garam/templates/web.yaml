@@ -45,6 +45,11 @@ spec:
             - name: GARAM_PREVIEW_HOST
               value: {{ . | quote }}
             {{- end }}
+            # Whether the console links the site's help page.
+            {{- if .Values.site.helpPage }}
+            - name: GARAM_HELP_PAGE
+              value: "true"
+            {{- end }}
             # Whether the console offers what the api takes.
             {{- if .Values.api.accountDeletion }}
             - name: GARAM_ACCOUNT_DELETION

@@ -13,8 +13,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 )
 
 // errandRows are the rows of an errand over a page, as Cowork keeps
@@ -281,7 +279,7 @@ func TestTaskErrands_AnOrganizationDeletedWaitsForAChangeBeingWritten(t *testing
 		t.Run(table, func(t *testing.T) {
 			w := newErrandRows(t, "terrrace"+string(rune('a'+i)))
 			tx := begun(t, w.w.pool, `UPDATE `+table+` SET state = 'stopped', stopped_why = 'failed' WHERE org_grn = $1`, w.w.org.String())
-			done := soon(t, w.w.pool, func() error { return deleteOrg(ctx, orgpg.New(w.w.pool).WithKeys(keySpace(t, w.w.pool)), w.w.org) })
+			done := soon(t, w.w.pool, func() error { return deleteOrg(ctx, orgsOn(w.w.pool), w.w.org) })
 			require.NoError(t, tx.Commit(ctx))
 			require.NoError(t, <-done)
 			for _, events := range []string{"task_errand_events", "cowork_errand_events"} {
@@ -294,7 +292,7 @@ func TestTaskErrands_AnOrganizationDeletedWaitsForAChangeBeingWritten(t *testing
 func TestTaskErrands_GoWithTheirOrganization(t *testing.T) {
 	w := newErrandRows(t, "terrorg")
 
-	require.NoError(t, deleteOrg(context.Background(), orgpg.New(w.w.pool).WithKeys(keySpace(t, w.w.pool)), w.w.org))
+	require.NoError(t, deleteOrg(context.Background(), orgsOn(w.w.pool), w.w.org))
 
 	assert.Zero(t, w.reads(t, w.page)+w.reads(t, w.task))
 	assert.Zero(t, w.lets(t, w.asked)+w.lets(t, w.taskAsked))
@@ -313,7 +311,7 @@ func TestTaskErrands_GoWithTheirOrganization(t *testing.T) {
 func TestTaskErrands_AnErasedAccountLeavesThemAsItLeavesCoworks(t *testing.T) {
 	ctx := context.Background()
 	w := newErrandRows(t, "terrerased")
-	accounts := accountsOn(t, w.w.pool)
+	accounts := accountsOn(w.w.pool)
 	_, _, err := accounts.Request(ctx, w.w.sender)
 	require.NoError(t, err)
 	execSQL(t, w.w.pool, `UPDATE users SET deletion_requested_at = deletion_requested_at - interval '7 days',

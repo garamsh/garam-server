@@ -87,6 +87,9 @@ import { FinishedTasks } from "./_components/finished-tasks";
 /** Head metadata for an agent's route; Next.js reads it by name. */
 export const metadata = CONSOLE_METADATA;
 
+/** Why a place stopped a bot's workspace on its own, which a start ends. */
+const STOPPED_BY_PLACE = new Set(["EgressLimit", "DiskFull"]);
+
 type Params = {
   params: Promise<{ org: string; agent: string }>;
 };
@@ -455,6 +458,25 @@ export default async function AgentPage({ params }: Params) {
   }
   const state = declared && (await clusterBotState(org, declared, t));
   const shown = state && shownState(state, presence, agentGrn, t);
+  // What its declaration asks for goes ahead of what its place reported,
+  // which follows it.
+  const reason =
+    typeof state?.availability === "object" ? state.availability.reason : "";
+  const stopped = declaration
+    ? declaration.paused === true
+    : reason === "Paused";
+  // The settings are read only for one who may place the bot, the right
+  // that stops and starts it.
+  const run =
+    declared || declaration
+      ? {
+          act:
+            stopped || STOPPED_BY_PLACE.has(reason)
+              ? ("start" as const)
+              : ("stop" as const),
+          denied: settings === null ? t("agentPage.run.denied") : null,
+        }
+      : undefined;
   // A working bot has its account, whatever the routes read now says.
   const noRoute =
     declared &&
@@ -520,17 +542,21 @@ export default async function AgentPage({ params }: Params) {
             )}
             {/* Renaming writes the bot's record, which a declared bot
               no report names has none of: its name is its
-              declaration's. */}
-            {reported && (
+              declaration's. Only a declared bot is stopped. */}
+            {(reported || run) && (
               <BotMenu
                 org={org}
                 agent={agent}
                 botName={name}
-                name={reported.name ?? null}
-                renameDenied={
-                  decisions.get("rename") === "denied"
-                    ? t("agentPage.renameDenied")
-                    : null
+                run={run}
+                rename={
+                  reported && {
+                    name: reported.name ?? null,
+                    denied:
+                      decisions.get("rename") === "denied"
+                        ? t("agentPage.renameDenied")
+                        : null,
+                  }
                 }
               />
             )}

@@ -71,6 +71,14 @@ type Store interface {
 	// DeleteOrg removes the Organization with what it holds. Where its
 	// deletion began, a member who joined since is ErrOrgChanged.
 	DeleteOrg(ctx context.Context, g grn.GRN) error
+	// BeginErasing closes g, whose deletion began, for good: it is not
+	// taken back, lapses no more, and is finished as by where no request
+	// finishes it. A second time does nothing.
+	BeginErasing(ctx context.Context, g, by grn.GRN) error
+	// Erasing reports whether g is being erased, and so closed.
+	Erasing(ctx context.Context, g grn.GRN) (bool, error)
+	// ErasingOrgs are the organizations being erased, the longest first.
+	ErasingOrgs(ctx context.Context) ([]Erasing, error)
 	// CountOrgContents counts what the Organization holds of what
 	// DeleteOrg removes with it. An Organization that does not exist
 	// holds nothing, so the zero Contents is its answer and not an

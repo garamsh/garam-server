@@ -29,7 +29,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/machineapi"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/signer"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -69,7 +68,7 @@ func newIssuerStack(t *testing.T) *issuerStack {
 		srv.WithIdentity(s.issuer)
 	})
 	addTestApp(t, s.pool)
-	require.NoError(t, orgpg.New(s.pool).CreateOrg(t.Context(), org.NewOrganization(orgRootGRN(s.globex), s.globex)))
+	require.NoError(t, orgsOn(s.pool).CreateOrg(t.Context(), org.NewOrganization(orgRootGRN(s.globex), s.globex)))
 	// A platform app outlives the truncation between tests, so it is
 	// taken out with this one.
 	t.Cleanup(func() {

@@ -20,7 +20,12 @@ import {
   type InstallableApp,
 } from "../services/_components/install-dialog";
 import { appDescription } from "./app-description";
-import { ConnectDialog, ConnectionDetails, Reconnect } from "./connections";
+import {
+  ConnectDialog,
+  ConnectionDetails,
+  ConsentNotes,
+  Reconnect,
+} from "./connections";
 
 /**
  * One connector the organization may install, and whether it did;
@@ -173,6 +178,10 @@ function Row({
   );
 }
 
+function hasConsentNotes(provider: ConnectionProvider | undefined) {
+  return provider?.everyScope || provider?.chosenThereForEveryone;
+}
+
 /** A connected account; its name unfolds what is kept of it. */
 function ConnectionRow({
   org,
@@ -265,6 +274,9 @@ function ConnectionRow({
           bots={bots}
           canWrite={canWrite}
         />
+      ) : lapsed && canWrite && hasConsentNotes(provider) ? (
+        // The row's own press sends the person to the consent page.
+        <ConsentNotes provider={provider} />
       ) : null}
     </Row>
   );

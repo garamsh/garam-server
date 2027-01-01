@@ -14,7 +14,6 @@ import (
 	auditpg "github.com/garamsh/garam-server/platform/internal/audit/postgres"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/grn"
@@ -35,7 +34,7 @@ func TestChangeAudit_RecordsMembershipChangesInTheChange(t *testing.T) {
 	require.NoError(t, err)
 	slug := "chg" + hex.EncodeToString(suffix)
 	orgG := orgRootGRN(slug)
-	orgs := orgpg.New(p).WithKeys(keySpace(t, p))
+	orgs := orgsOn(p)
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgG, slug)))
 
 	member := grn.New(grn.RootOwner, user.ServiceType, "m"+hex.EncodeToString(suffix))

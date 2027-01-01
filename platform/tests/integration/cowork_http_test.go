@@ -28,6 +28,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgservice"
+	feedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	seatpg "github.com/garamsh/garam-server/platform/internal/seat/postgres"
 	taskpg "github.com/garamsh/garam-server/platform/internal/task/postgres"
@@ -67,11 +68,12 @@ func newCoworkHTTPOver(t *testing.T, keys *seal.Keyring) *coworkHTTP {
 	ctx := context.Background()
 	p := pool(t)
 	truncate(t, p)
-	orgs, users := orgpg.New(p).WithKeys(keySpace(t, p)), userpg.New(p)
+	orgs, users := orgsOn(p), userpg.New(p)
 	sessions := authnpg.NewSessionStore(p)
 	acme, other := orgRootGRN("acme"), orgRootGRN("other")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(acme, "acme")))
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(other, "other")))
+	asBeforeTheMove(t, p)
 	h := &coworkHTTP{t: t, acme: acme, tokens: map[string]string{}, store: documentpg.New(p, yjsEngine(t), keys).WithFiles(filesIn(memory.New()))}
 	for name, in := range map[string]grn.GRN{"ada": acme, "bob": acme, "eve": other} {
 		who := grn.New(grn.RootOwner, user.ServiceType, name)
@@ -88,11 +90,14 @@ func newCoworkHTTPOver(t *testing.T, keys *seal.Keyring) *coworkHTTP {
 		cli.NewAuthorityService(p, newCurrentDecisions(p)),
 		api.Config{SessionTTL: time.Hour, TokenURL: "https://machine.garam.test/oauth/token"}).
 		WithPolicyRelay(&listedPolicies{}).
+		WithMemberships(feedpg.NewStore(p)).
 		WithCowork(h.store).
 		WithSkills(h.store).
 		WithService(orgservice.Cowork, h.store).
 		WithSeats(seatpg.New(p, keySpace(t, p))).
 		WithTasks(taskpg.New(keySpace(t, p).Scoped(seal.Tasks)))
+	moves := taskpg.New(keySpace(t, p).Scoped(seal.Tasks))
+	h.store.WithNotices(moves).WithTaskMoves(moves)
 	handler := apigen.HandlerWithOptions(h.api, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
 		Middlewares:      []apigen.MiddlewareFunc{api.WithOutsideWords, api.Deprecations},

@@ -342,7 +342,7 @@ func TestConnectionCall_AnOrganizationWithAWaitingAskIsDeleted(t *testing.T) {
 	w := newCallsWorld(t, connection.ValueAsk)
 	w.make(t, "create", `{}`)
 
-	require.NoError(t, deleteOrg(ctx, orgpg.New(w.pool).WithKeys(keySpace(t, w.pool)), w.acme))
+	require.NoError(t, deleteOrg(ctx, orgsOn(w.pool), w.acme))
 
 	for _, table := range []string{"connection_calls", "connection_bots", "inbox_rows"} {
 		assert.Zero(t, w.count(t, `SELECT count(*) FROM `+table+` WHERE org_grn = $1`, w.acme.String()), table)

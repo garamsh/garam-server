@@ -202,7 +202,14 @@ function List({
                     <Who row={row} narrow />
                   </td>
                   <td title={row.event}>{row.event}</td>
-                  <td title={row.item}>{row.item}</td>
+                  <td title={[row.item, row.call].filter(Boolean).join(", ")}>
+                    {row.item}
+                    {row.call && (
+                      <span className="block truncate text-[13px] text-muted-foreground">
+                        {row.call}
+                      </span>
+                    )}
+                  </td>
                   <td className={cn(row.denied && "text-danger")}>
                     {row.result}
                   </td>
@@ -241,6 +248,11 @@ function List({
                   )}
                   {row.undone && <span>{t("accessLog.undone")}</span>}
                 </p>
+                {row.call && (
+                  <p className="break-words text-[13px] text-muted-foreground">
+                    {row.call}
+                  </p>
+                )}
               </li>
             ))}
           </ul>

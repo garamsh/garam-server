@@ -30,6 +30,7 @@ var (
 	ErrOrderDone     = errorx.NewWithCode(errorx.KindFailedPrecondition, "order.delivered", "a delivered order is not withdrawn; ask for changes instead", nil)
 	ErrOrderFor      = errorx.NewWithCode(errorx.KindInvalidArgument, "order.for", "an order is placed for yourself, for an organization you are a member of with the right to order, or for a bot of yours", nil)
 	ErrOrderMessage  = errorx.NewWithCode(errorx.KindInvalidArgument, "order.message", "a message is not empty and at most 10000 characters", nil)
+	ErrOrdererGone   = errorx.NewWithCode(errorx.KindFailedPrecondition, "order.orderer_gone", "who places this order is deleted", nil)
 	ErrMakerDeleted  = errorx.NewWithCode(errorx.KindFailedPrecondition, "order.maker_deleted", "the organization that took this order was deleted", nil)
 	ErrOrderGone     = errorx.NewWithCode(errorx.KindFailedPrecondition, "order.gone", "the maker no longer keeps the work of this order", nil)
 	ErrFileName      = errorx.NewWithCode(errorx.KindInvalidArgument, "order.file_name", "a file has a name of 1 to 200 characters, without a path or control characters", nil)

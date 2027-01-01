@@ -148,6 +148,7 @@ INSERT INTO org_deletions (org_grn, confirmation, member_grns, expires_at)
 VALUES ($1, $2, $3, now() + make_interval(secs => $4::float8))
 ON CONFLICT (org_grn) DO UPDATE
 SET confirmation = EXCLUDED.confirmation, member_grns = EXCLUDED.member_grns, expires_at = EXCLUDED.expires_at
+WHERE org_deletions.erasing_at IS NULL
 `
 
 type BeginDeletionParams struct {
@@ -165,6 +166,26 @@ func (q *Queries) BeginDeletion(ctx context.Context, arg BeginDeletionParams) er
 		arg.LastsSeconds,
 	)
 	return err
+}
+
+const beginErasing = `-- name: BeginErasing :execrows
+UPDATE org_deletions SET erasing_at = now(), erasing_by = $1::text, expires_at = now() + interval '100 years'
+WHERE org_grn = $2 AND erasing_at IS NULL AND expires_at > now()
+`
+
+type BeginErasingParams struct {
+	ErasingBy string
+	OrgGrn    string
+}
+
+// From here the deletion lapses no more: its date is set past any that is
+// asked of it, which is what migration 000216's triggers read.
+func (q *Queries) BeginErasing(ctx context.Context, arg BeginErasingParams) (int64, error) {
+	result, err := q.db.Exec(ctx, beginErasing, arg.ErasingBy, arg.OrgGrn)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const claimInvitation = `-- name: ClaimInvitation :one
@@ -354,6 +375,9 @@ WITH created AS (
     INSERT INTO orgs (grn, name, created_at, updated_at)
     VALUES ($1, $2, $3, $4)
     RETURNING grn
+), moved AS (
+    INSERT INTO task_moving (org_grn, moved_at)
+    SELECT grn, $3 FROM created
 )
 INSERT INTO installations (grn, org_grn, app_grn, scope, created_by, created_at)
 SELECT 'grn:' || grn_id(created.grn) || '/iam/installation/' || a.slug, created.grn, a.grn,
@@ -373,7 +397,10 @@ type CreateOrgParams struct {
 // automatically, over the whole of it, in one statement, so an
 // organization never exists without them (ADR-0192 decision 4). An
 // installation's GRN is built from the organization's:
-// grn:<org id>/iam/installation/<slug>.
+// grn:<org id>/iam/installation/<slug>. A new organization's tasks are
+// marked moved: it has none kept where tasks were before (ADR-0467
+// decision 18). No trigger writes the mark, so that a server rolled
+// back to before the move marks nothing it could not serve.
 func (q *Queries) CreateOrg(ctx context.Context, arg CreateOrgParams) error {
 	_, err := q.db.Exec(ctx, createOrg,
 		arg.Grn,
@@ -497,18 +524,71 @@ func (q *Queries) DeleteTeamMail(ctx context.Context, grn string) error {
 const deletionStands = `-- name: DeletionStands :one
 SELECT EXISTS (
     SELECT 1 FROM org_deletions d
-    WHERE d.org_grn = $1 AND d.expires_at > now()
+    WHERE d.org_grn = $1 AND (d.erasing_at IS NOT NULL OR d.expires_at > now()
       AND NOT EXISTS (SELECT 1 FROM org_members m
-                      WHERE m.org_grn = d.org_grn AND m.user_grn <> ALL (d.member_grns))
+                      WHERE m.org_grn = d.org_grn AND m.user_grn <> ALL (d.member_grns)))
 ) AS stands
 `
 
-// Whether a deletion that has not lapsed is of who is a member now.
+// Whether a deletion that has not lapsed is of who is a member now. One
+// being erased stands whoever is a member: nothing takes it back.
 func (q *Queries) DeletionStands(ctx context.Context, orgGrn string) (bool, error) {
 	row := q.db.QueryRow(ctx, deletionStands, orgGrn)
 	var stands bool
 	err := row.Scan(&stands)
 	return stands, err
+}
+
+const erasing = `-- name: Erasing :one
+SELECT EXISTS (SELECT 1 FROM org_deletions WHERE org_grn = $1 AND erasing_at IS NOT NULL) AS erasing
+`
+
+func (q *Queries) Erasing(ctx context.Context, orgGrn string) (bool, error) {
+	row := q.db.QueryRow(ctx, erasing, orgGrn)
+	var erasing bool
+	err := row.Scan(&erasing)
+	return erasing, err
+}
+
+const erasingOrgs = `-- name: ErasingOrgs :many
+SELECT org_grn, erasing_by::text AS erasing_by, erasing_at::timestamptz AS erasing_at FROM org_deletions WHERE erasing_at IS NOT NULL ORDER BY erasing_at, org_grn
+`
+
+type ErasingOrgsRow struct {
+	OrgGrn    string
+	ErasingBy string
+	ErasingAt pgtype.Timestamptz
+}
+
+func (q *Queries) ErasingOrgs(ctx context.Context) ([]ErasingOrgsRow, error) {
+	rows, err := q.db.Query(ctx, erasingOrgs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ErasingOrgsRow
+	for rows.Next() {
+		var i ErasingOrgsRow
+		if err := rows.Scan(&i.OrgGrn, &i.ErasingBy, &i.ErasingAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const erasingSince = `-- name: ErasingSince :one
+SELECT (SELECT erasing_at FROM org_deletions WHERE org_grn = $1)::timestamptz AS since
+`
+
+func (q *Queries) ErasingSince(ctx context.Context, orgGrn string) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, erasingSince, orgGrn)
+	var since pgtype.Timestamptz
+	err := row.Scan(&since)
+	return since, err
 }
 
 const exportGroups = `-- name: ExportGroups :many
@@ -921,6 +1001,18 @@ func (q *Queries) GroupsNear(ctx context.Context, grns []string) ([]GroupsNearRo
 		return nil, err
 	}
 	return items, nil
+}
+
+const holdErasing = `-- name: HoldErasing :exec
+UPDATE org_deletions SET expires_at = now() + interval '100 years'
+WHERE org_grn = $1 AND erasing_at IS NOT NULL
+`
+
+// A release before this one sets the date of any deletion it is asked,
+// also of one being erased, so the date is set again.
+func (q *Queries) HoldErasing(ctx context.Context, orgGrn string) error {
+	_, err := q.db.Exec(ctx, holdErasing, orgGrn)
+	return err
 }
 
 const holdOrg = `-- name: HoldOrg :execrows
@@ -1837,14 +1929,17 @@ func (q *Queries) PutGroupGrant(ctx context.Context, arg PutGroupGrantParams) (i
 }
 
 const recordBotReachChange = `-- name: RecordBotReachChange :exec
-INSERT INTO org_changes (org_grn, event, kind, item, after, actor_kind, actor_grn)
+INSERT INTO org_changes (org_grn, event, kind, item, before, after, actor_kind, actor_grn)
 VALUES ($1::text, 'bot_reach_changed', 'organization', $1::text,
     jsonb_build_object('botInternet', $2::text, 'botHosts', $3::text[]),
-    'person', $4::text)
+    jsonb_build_object('botInternet', $4::text, 'botHosts', $5::text[]),
+    'person', $6::text)
 `
 
 type RecordBotReachChangeParams struct {
 	OrgGrn      string
+	WasInternet string
+	WasHosts    []string
 	BotInternet string
 	BotHosts    []string
 	ActorGrn    string
@@ -1853,6 +1948,8 @@ type RecordBotReachChangeParams struct {
 func (q *Queries) RecordBotReachChange(ctx context.Context, arg RecordBotReachChangeParams) error {
 	_, err := q.db.Exec(ctx, recordBotReachChange,
 		arg.OrgGrn,
+		arg.WasInternet,
+		arg.WasHosts,
 		arg.BotInternet,
 		arg.BotHosts,
 		arg.ActorGrn,
@@ -1965,7 +2062,7 @@ func (q *Queries) RemoveProjectMembershipsInOrg(ctx context.Context, arg RemoveP
 }
 
 const renewDeletion = `-- name: RenewDeletion :execrows
-UPDATE org_deletions SET expires_at = now() + make_interval(secs => $1::float8)
+UPDATE org_deletions SET expires_at = greatest(expires_at, now() + make_interval(secs => $1::float8))
 WHERE org_grn = $2 AND confirmation = $3 AND expires_at > now()
 `
 

@@ -195,7 +195,7 @@ specification on one plaintext HTTP port, and `GET /metrics`,
 | `GARAM_MAIL_REPLY_TO` | no | no Reply-To header |
 | `GARAM_EMAIL_SIGN_UP` | no | off: no code is mailed and accounts are made with a username or a provider; true is refused at start without `GARAM_MAIL_SMTP_HOST` or `GARAM_API_TRUSTED_PROXIES` (`platform/internal/cli/mail.go`; §Turning on sign-up with an address) |
 | `GARAM_ACCOUNT_DELETION` | no | off: `PUT /v1/me/deletion` answers 403 and nothing is asked for; a deletion asked for before is read, taken back and carried out (§The release that deletes accounts) |
-| `GARAM_ORG_EXPORTS` | no | off: the routes of a company's data answer 409 `org_export_unconfigured`, and the console shows nothing of it. What was prepared before is deleted at its time either way. The chart sets it from `api.orgExports`. Turn it on once what the page says is true: email (garam-server#618) is in the file, and `listMyInbox` tells every owner and administrator of a download |
+| `GARAM_ORG_EXPORTS` | no | off: the routes of a company's data answer 409 `org_export_unconfigured`, and the console shows nothing of it. What was prepared before is deleted at its time either way. The chart sets it from `api.orgExports`. Turn it on once what the page says is true: email (garam-server#618) is in the file |
 | `GARAM_REMOTE_DEVICES` | no | off: the routes of a person's remote devices do not exist ([remote-devices.md](./remote-devices.md)). `true` serves them to everyone, `false` to none, and the GRNs of accounts with commas between them to those alone; anything else stops the start. The chart sets it from `api.remoteDevices` |
 | `GARAM_REMOTE_PUSH_APNS_KEY_FILE`, `_KEY_ID`, `_TEAM_ID`, `_TOPIC`, `_ENVIRONMENT` | no | off: no iPhone is woken. All five or none: otherwise, or where one does not hold, the server logs an error and starts with no iPhone woken. The key file is owner-only, the environment `production` or `development`, and the api pods reach Apple's push service. The chart's `api.remotePush.apns` reads the key, its ID and the team's from one Secret (ADR-0450) |
 | `GARAM_REMOTE_PUSH_FCM_CREDENTIALS_FILE`, `_CREDENTIALS_TYPE`, `_PROJECT_ID` | no | off: no Android phone is woken. All three or none, and otherwise as for APNs: an error and no Android phone woken. The type is `external_account` or `service_account`, the file of that one and owner-only, and the api pods reach googleapis.com. The chart's `api.remotePush.fcm`, which takes a `tokenAudience` with an `external_account` (ADR-0450) |
@@ -268,6 +268,20 @@ invitation's mail or a code's, requiring STARTTLS, and an
 or a subscription confirmation (ADR-0359). It holds one session
 connection for `LISTEN`, from which a goroutine relays turn events
 (`platform/internal/watch/postgres/postgres_relay.go:152`).
+
+### The move of tasks
+
+An organization that holds nothing of before moves by itself. One that
+holds tasks, notices, questions or errands of before waits, on the old
+operations, and `garam tasks status` names it (ADR-0494).
+
+1. **Deploy with `api.moveTasks` off**, its default. A rolling deploy
+   will do: the mark of an empty organization waits for the writes of an
+   api of the version before.
+2. **Turn `api.moveTasks` on** (`GARAM_TASKS_MOVE=true`) once no api of a
+   version before is left, with `api.recreate: true` where the deploy
+   that turns it on could still leave one. The waiting organizations are
+   moved at the next turn.
 
 ## garam/server: serve machine
 
@@ -500,6 +514,26 @@ The provider of an app connection is asked once to revoke what the
 person had connected. garam keeps nothing to ask with again, so where
 the provider did not answer, the person ends it there.
 
+### The release that has services erase
+
+The deletion of an account or an organization asks each service, and
+`service_erasures` keeps what each answered
+([users.md](./users.md) §Deleting an account,
+[organizations.md](./organizations.md)).
+
+1. **An alert on `garam_org_deletions_stuck != 0`.** It counts the
+   organizations an hour or more into being erased, and is -1 where
+   they could not be counted. The log lines "organization not erased"
+   and "a service did not erase" beside it say why.
+2. **Going back past a release that added a service stops every
+   erasing**: a program that finds a row of a service it does not know
+   erases nothing, whose ever it is. The newer release goes on with
+   them.
+3. **Going back past this release** leaves an organization being erased
+   as it is, with what Cowork held of it possibly gone; its owner
+   deletes it again. The down migration lets such a deletion lapse after
+   ten minutes, and a rollback of the program alone does not.
+
 ### Restoring a backup
 
 A backup says of each account and organization what stood when it was
@@ -531,8 +565,9 @@ has one: both compare it, so a file of another environment is refused.
 4. **The backup is restored and `garam migrate up` runs**, since a
    backup may be older than what step 5 writes.
 5. **The deletions are carried over**:
-   `garam account-deletion restore deletions.json` prints what it would
-   do, with how many accounts and organizations the database holds and
+   `garam account-deletion restore deletions.json`, with the
+   `GARAM_TRANSIT_*` and `GARAM_SEAL_WORDS` settings of the api, prints
+   what it would do, with how many accounts and organizations the database holds and
    which are erased, deleted and handed over. A person reads that, and
    the same command with `--confirm` does it:
    - An organization that is not in the file is deleted again, with what
@@ -594,8 +629,9 @@ has one: both compare it, so a file of another environment is refused.
 | `GARAM_SITE_URL` | yes | the same (`env.ts:17-20`) |
 | `GARAM_CONSOLE_URL` | yes | the same; the console's own public origin, under which its sign-in's redirect URI is (`src/lib/oidc.ts`, garam ADR-0340) |
 | `GARAM_ACCOUNT_DELETION` | no | off: the Sign-ins page offers no deletion; the api has the same variable, and the chart sets both from `api.accountDeletion` |
+| `GARAM_HELP_PAGE` | no | off: the console's bar has no Help link; the site has the same variable, and the chart sets both from `site.helpPage` |
 
-- All three are read when a request arrives and not at build
+- All of them are read when a request arrives and not at build
   (`env.ts:13-16`, `deploy/local/Dockerfile.web:31-37`). `GARAM_API_URL`
   is the address the api answers at from inside the deployment; the
   browser never sees it (`env.ts:6-8`).
@@ -632,6 +668,7 @@ image shape on port 3000.
 | `GARAM_SIGNING_KEY_FINGERPRINT` | no | the download page links garamsh/mvmd#952 instead of a value |
 | `GARAM_APPLE_TEAM_ID` | no | `/.well-known/apple-app-site-association` answers 404, and an iPhone does not offer the site's passwords to the app (ADR-0452) |
 | `GARAM_ANDROID_CERT_SHA256` | no | `/.well-known/assetlinks.json` answers 404, and an Android phone does not offer the site's passwords to the app; comma-separated SHA-256 fingerprints |
+| `GARAM_HELP_PAGE` | no | off: `/help` and `/help/ko` answer 404 and `sitemap.xml` leaves them out |
 
 - **Files.** None. **Listener.** One, port 3000, HTTP, plaintext.
 - **Probes.** As the console (`src/app/healthz/route.ts`,
@@ -1103,10 +1140,12 @@ they are gone ([ADR-0480](./adr/0480-an-orders-words-stay-with-its-maker-as-who-
 They are written sealed only while `GARAM_SEAL_WORDS` is `true`. In this
 order:
 
-1. Deploy the release that has the setting, with it off. It rolls: what
-   it writes, the release before it reads.
-2. Once no pod of the release before is left, set `api.sealWords: true`
-   and deploy again. That deploy rolls too, as both read both forms.
+1. Deploy a release that knows migration 000294, with the setting off. It
+   rolls: what it writes, the release before it reads.
+2. Once no pod is left of a release that does not know that migration, set
+   `api.sealWords: true` and deploy again. A release may have the setting
+   and not know it, and reads no sealed order. That deploy rolls too, as
+   both read both forms.
 3. The rows written before are sealed by the same pass as the Cowork's,
    100 at a time, where `api.coworkSealing` is `true`. A pass that stops
    goes on with what is left, and several processes share the work.
@@ -1121,7 +1160,7 @@ settles whose they are. One whose orderer's account an earlier release
 erased becomes its maker's, and one whose maker is gone too is deleted, as
 nobody is left to read it.
 
-Where a pod of the release before did run beside sealed rows, look at the
+Where a pod of such an earlier release did run beside sealed rows, look at the
 terms that were accepted meanwhile. Such a pod takes sealed instructions
 for empty ones and writes the new version's number over the bot's older
 text, which the database does not refuse:
@@ -1134,21 +1173,25 @@ WHERE what IN ('accepted', 'terms_accepted') AND at >= '<when the setting was on
 Write the terms of each such seat once more as they are, and its owner
 accepts them; a member's own application is made anew.
 
-To go back to a release without the setting, set it off and
+To go back to a release that does not know migration 000294, set it off and
 deploy, scale both processes to 0, run `garam cowork unseal --words` to
-its end, and go on from step 3 below: 000279 and 000296 refuse while such
+its end, and go on from step 3 below: 000279 and 000293 refuse while such
 a row is sealed. `helm rollback` comes after that, never before. An older
 pod beside a sealed row reads it as missing: a bot is handed no
 instructions, and an order says nothing.
 
-`garam account-deletion restore` takes the `GARAM_TRANSIT_*` settings once
-an order is sealed, as an account it erases leaves its orders to their
-makers. Without them it ends with an error at such an account.
+`garam account-deletion restore` takes the `GARAM_TRANSIT_*` settings and
+`GARAM_SEAL_WORDS` as the api has them once an order is sealed: an account
+that it erases and an organization that it deletes again leave the orders
+they placed to the makers, sealed under the makers' keys. Without them it
+ends with an error at such an organization or account.
 
 **What does not open.** The log says `a sealed text does not open` with its
 column and its row. A list goes on without the text, a file of the
 organization names it as left out, and what reads the one answers an
-error. A connector that asks for every declaration of its instance gets
+error. An order is the exception: what it asks for, its result or a
+message that does not open is an empty text in an answer that is no error,
+in a list and alone, and its maker delivers it all the same. A connector that asks for every declaration of its instance gets
 an error as long as one of them does not open, since it takes down what is
 left out. What it already runs goes on. To mend a declaration:
 
@@ -1171,6 +1214,20 @@ left out. What it already runs goes on. To mend a declaration:
 While it does not open, a change of what the organization's bots reach
 goes to every other bot, and to this one once it is mended and declared
 again.
+
+**A space key that does not open** is logged as `a space key does not
+open`, with its owner. Where it is that of who placed an order, their
+account or organization is deleted all the same: nobody could read the
+words under it, and they go. Where it is the maker's, the deletion of who
+placed the order ends with an error that names the maker, and is done
+once the key opens or has a newer version:
+
+1. Take `wrapped` of the owner's rows in `cowork_space_keys` from a backup
+   in which it opens, by `owner_grn` and `version`.
+2. Where none has it, `garam cowork rotate --owner <GRN>` makes a new
+   version. What is written from then on opens, and what is under the
+   broken one stays lost.
+3. Run the deletion again. The erasing of an account runs again by itself.
 
 **Going back a release.** No older pod starts before the last row is in
 plaintext. In this order:
@@ -1273,25 +1330,50 @@ have the organizations disconnect, or delete the old identities by hand
 after it; after it, each organization connects its domain again and
 writes the new records.
 
-**The rest is decided, not built**
-([ADR-0476](./adr/0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md),
-[agent-email.md](./agent-email.md)). All of it is optional: with none of
-it set no bot has email. `serve api` will need, beside that:
+**Receiving is built**, and `serve api` takes email once these eight are
+set, which the chart does from `api.botEmail.receive`:
 
-- **A credential for sending by SMTP**, apart from the one for
-  invitations. The deployment says how many addresses the service lets it write to in
-  a day.
-- **A place where raw email waits**, for the first adapter a bucket of
-  its own and a queue. Both are private, delete what was never taken
-  after 14 days, and are reached by a credential of their own. The bucket
+| Variable | What it is |
+|---|---|
+| `GARAM_EMAIL_IN_QUEUE_URL` | the queue of the mail service's announcements |
+| `GARAM_EMAIL_IN_REGION` | the region of the queue and the bucket |
+| `GARAM_EMAIL_IN_TOPIC` | the SNS topic whose signature an announcement has to bear |
+| `GARAM_EMAIL_IN_S3_ENDPOINT`, `GARAM_EMAIL_IN_BUCKET`, `GARAM_EMAIL_IN_PREFIX` | where the raw email waits |
+| `GARAM_EMAIL_IN_ACCESS_KEY_FILE`, `GARAM_EMAIL_IN_SECRET_KEY_FILE` | one credential for the queue and the bucket |
+
+- **The bucket is its own and the queue too.** Both are private and are
+  reached by a credential that receives and deletes there and does
+  nothing else. Both delete what was never taken after 14 days, so an
+  email that was set aside and not retried by then is gone. The bucket
   encrypts what it keeps and keeps no former version. The queue is given
   whole announcements and not raw messages, so that their signature can
   be checked.
+- **A resolver** that answers TXT records of any domain, for DKIM.
+- **Memory.** Four emails are read at once (ADR-0490), and one of the
+  largest can take about 400 MiB. Give a replica 2 GiB above what it
+  uses without email.
+- Attachments are kept in the Cowork file store. Without one, an email
+  keeps its text and says its attachments were not kept.
+- `GARAM_EMAIL_IN_ADDRESS_HOURLY`, `GARAM_EMAIL_IN_ORG_HOURLY` and
+  `GARAM_EMAIL_STORAGE_PERCENT` move the bounds: 200, 1000 and 20.
+- **Alarms** on the age of the oldest message in the queue, on
+  `garam_email_set_aside_total` and on
+  `garam_email_unfit_announcements_total`, which counts announcements
+  that do not fit the topic, bucket or prefix that are set.
+
+**The rest is decided, not built**
+([ADR-0476](./adr/0476-a-domain-is-proved-by-garams-own-value-and-looked-at-every-hour-raw-email-comes-from-one-port-and-is-sealed-and-a-send-is-judged-by-the-run-it-is-made-in.md),
+[agent-email.md](./agent-email.md)). All of it is optional: with none of
+it set no bot has email. For sending, `serve api` will need:
+
+- **A credential for sending by SMTP**, apart from the one for
+  invitations. The deployment says how many addresses the service lets
+  it write to in a day.
+- **A resolver** that answers CNAME and MX records too and keeps no
+  answer longer than 10 minutes.
 - **A mail service that keeps each organization's standing apart**, where
   it has such a division, and whose own list of closed addresses for the
   whole account is off.
-- **A resolver** that answers TXT, CNAME and MX records of any domain and
-  keeps no answer longer than 10 minutes.
 - **An alarm on reports of spam**, which are counted one by one.
 
 ## Garam staff access

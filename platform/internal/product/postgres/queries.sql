@@ -163,6 +163,17 @@ SELECT image_type, image FROM products WHERE published AND id = @id AND image IS
 -- name: OwnsBot :one
 SELECT EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = @bot AND b.owner_grn = @owner AND b.state = 'active')::boolean AS owns;
 
+-- name: HoldOrderer :execrows
+-- Whose key an order's words are written under, held until the order is
+-- in. The deleting of them holds the row before it looks for their
+-- orders, so an order that is in by then is found, and a later one finds
+-- nobody here.
+SELECT 1 FROM users WHERE grn = @owner FOR KEY SHARE;
+
+-- name: HoldOrderingOrg :execrows
+-- As HoldOrderer, of the organization whose bot orders.
+SELECT 1 FROM orgs WHERE grn = @owner FOR KEY SHARE;
+
 -- name: LockPublished :one
 SELECT id, org_grn, name FROM products WHERE published AND id = @id FOR SHARE;
 
@@ -261,10 +272,14 @@ UPDATE store_orders SET with_maker = true
 WHERE id = @id AND NOT with_maker AND key_version = 0 AND maker_org_grn IS NOT NULL AND orderer_is_gone(placed_by_grn);
 
 -- name: HoldOrdersOf :many
--- The orders whose words are under owner's key, each held, in the order
--- the deleting of a maker holds them in.
-SELECT id, maker_org_grn FROM store_orders
-WHERE order_key_owner(placed_by_grn, maker_org_grn, with_maker) = @owner::text AND NOT with_maker
+-- Every order the deleting of owner touches, held in one order: those
+-- whose words are under its key, and those it is the maker of, which its
+-- row's trigger holds again. Held apart, two that ordered of each other
+-- would each wait for the other. sealed is that a word of it is.
+SELECT id, maker_org_grn, with_maker,
+    (key_version > 0 OR EXISTS (SELECT 1 FROM store_order_messages m WHERE m.order_id = store_orders.id AND m.key_version > 0))::boolean AS sealed
+FROM store_orders
+WHERE order_key_owner(placed_by_grn, maker_org_grn, with_maker) = @owner::text OR maker_org_grn = @owner::text
 ORDER BY id FOR UPDATE;
 
 -- name: DeleteOrders :exec

@@ -128,7 +128,7 @@ func (c *Client) Purge(ctx context.Context, p policyrelay.Purge) ([]string, erro
 	defer cancel()
 	resp, err := c.client.PurgePolicies(ctx, &policyv1.PurgePoliciesRequest{
 		Actor: who, Org: p.Org.String(), Entities: refs, IdPrefix: p.Within,
-		PartOfChange: p.Change,
+		PartOfChange: p.Change, KeepsNaming: p.KeepsNaming, NeedsCarried: p.NeedsCarried,
 	})
 	if err != nil {
 		return nil, relayed(err)
@@ -230,27 +230,53 @@ func (c *Client) WroteAny(ctx context.Context, orgGRN grn.GRN) (bool, error) {
 }
 
 // Naming implements policyrelay.Service.
-func (c *Client) Naming(ctx context.Context, orgGRN, entity grn.GRN) ([]policyrelay.Named, error) {
+func (c *Client) Naming(
+	ctx context.Context, orgGRN, entity grn.GRN, parties ...grn.GRN,
+) ([]policyrelay.Named, bool, error) {
 	ref, err := entityRef(entity)
 	if err != nil {
-		return nil, err
+		return nil, false, err
+	}
+	request := &policyv1.PoliciesNamingRequest{Org: orgGRN.String(), Entity: ref}
+	for _, party := range parties {
+		s, err := subject(party)
+		if err != nil {
+			return nil, false, err
+		}
+		request.Parties = append(request.Parties, s)
 	}
 	ctx, cancel := context.WithTimeout(ctx, feedgrpc.CallTimeout)
 	defer cancel()
-	resp, err := c.client.PoliciesNaming(ctx, &policyv1.PoliciesNamingRequest{Org: orgGRN.String(), Entity: ref})
+	resp, err := c.client.PoliciesNaming(ctx, request)
 	if err != nil {
-		return nil, relayed(err)
+		return nil, false, relayed(err)
 	}
 	out := make([]policyrelay.Named, len(resp.GetPolicies()))
 	for i, p := range resp.GetPolicies() {
 		if out[i].Policy, err = policyOf(p.GetPolicy()); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		if out[i].Body, err = bodyOf(p.GetBody()); err != nil {
-			return nil, err
+			return nil, false, err
 		}
+		out[i].Gives = givesOf(p.GetGives())
+		out[i].ResourceOnly = p.GetResourceOnly()
 	}
-	return out, nil
+	return out, resp.GetGuarded(), nil
+}
+
+// givesOf reads what a permit gives. One entity that is no GRN leaves
+// the whole of it untold.
+func givesOf(given []*policyv1.Given) []policyrelay.Given {
+	var out []policyrelay.Given
+	for _, g := range given {
+		resource, err := grn.Parse(g.GetResource().GetId())
+		if err != nil {
+			return nil
+		}
+		out = append(out, policyrelay.Given{Action: g.GetAction(), Resource: resource, Within: g.GetWithin()})
+	}
+	return out
 }
 
 // describe copies onto a policy what a listing with bodies says of it.

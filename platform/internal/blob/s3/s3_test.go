@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -212,4 +213,23 @@ func TestStore_StreamsAnObjectLargerThanItPutsAndGivesTheCallerTheirOwnTime(t *t
 
 	require.NoError(t, err)
 	assert.Len(t, rest, len(large)-1)
+}
+
+func TestStore_SizeSaysHowManyBytesAnObjectHoldsWithoutReadingIt(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodHead || !strings.HasSuffix(r.URL.Path, "/name") {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Length", "41943040")
+	}))
+	defer srv.Close()
+	s := store(t, srv.URL, time.Second)
+
+	size, err := s.Size(context.Background(), "name")
+	require.NoError(t, err)
+	_, missing := s.Size(context.Background(), "other")
+
+	assert.Equal(t, int64(41943040), size)
+	assert.ErrorIs(t, missing, blob.ErrNotFound)
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
@@ -258,11 +259,33 @@ func (s *Server) listComments(w http.ResponseWriter, r *http.Request, who commen
 		writeError(w, err)
 		return
 	}
+	if err := s.markComments(r, who, out); err != nil {
+		writeError(w, err)
+		return
+	}
 	if err := s.commentsGiven(r, who, &out); err != nil {
 		writeError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, commentListToAPI(out))
+}
+
+// markComments marks the run of a task's errand where a comment of l
+// has outside words, or the page's words it is on do.
+func (s *Server) markComments(r *http.Request, who commenter, l document.CommentList) error {
+	if who.who.Errand == nil || who.who.Errand.Task == "" {
+		return nil
+	}
+	marked := slices.ContainsFunc(l.Comments, func(c document.Comment) bool { return c.Outside }) ||
+		slices.ContainsFunc(l.Threads, func(t document.Thread) bool { return t.First.Outside })
+	if !marked && who.on.Node != "" && slices.ContainsFunc(l.Threads, func(t document.Thread) bool { return t.Place != nil }) {
+		n, err := s.cowork.Node(r.Context(), who.on.Org, who.on.Node)
+		if err != nil {
+			return err
+		}
+		marked = n.Outside
+	}
+	return s.markLoaded(r, who.who, marked)
 }
 
 // commentsGiven leaves out of l the comments a run of a bot is not given,
@@ -321,6 +344,16 @@ func (s *Server) comment(w http.ResponseWriter, r *http.Request, who commenter) 
 		return
 	}
 	draft := commentDraftFromAPI(body)
+	// An empty comment is refused, so a line does not make one of it. A
+	// person on a copy writes in no run.
+	if who.c != nil && strings.TrimSpace(draft.Body) != "" {
+		words, err := s.namedText(r, who.c.org, &draft.Body)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		draft.Body = *words
+	}
 	out, err := s.tells(r, who, draft.Body, func(t document.CommentTelling) (out document.Comment, err error) {
 		if who.who.Errand == nil {
 			return s.cowork.Comment(r.Context(), who.on, who.id(), draft, t)
@@ -355,6 +388,14 @@ func (s *Server) changeComment(w http.ResponseWriter, r *http.Request, who comme
 	if err := s.counts(r, who); err != nil {
 		writeError(w, err)
 		return
+	}
+	if who.c != nil && body.Body != nil && strings.TrimSpace(*body.Body) != "" {
+		named, err := s.namedText(r, who.c.org, body.Body)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		body.Body = named
 	}
 	change, words := document.CommentChange{Body: body.Body, Resolved: body.Resolved}, ""
 	if body.Body != nil {

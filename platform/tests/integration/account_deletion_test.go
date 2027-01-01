@@ -44,7 +44,7 @@ func atOnce(do ...func() error) []error {
 
 func deletionOf(t *testing.T, p *pgxpool.Pool, who grn.GRN) user.Deletion {
 	t.Helper()
-	standing, err := accountsOn(t, p).Standing(context.Background(), who)
+	standing, err := accountsOn(p).Standing(context.Background(), who)
 	require.NoError(t, err)
 	return standing.Deletion
 }
@@ -78,7 +78,7 @@ func TestAccountDeletion_CutsOffHoweverThePersonSignsIn(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	truncate(t, p)
-	accounts, sessions, codes := accountsOn(t, p), authnpg.NewSessionStore(p), authnpg.NewAuthorizationCodeStore(p)
+	accounts, sessions, codes := accountsOn(p), authnpg.NewSessionStore(p), authnpg.NewAuthorizationCodeStore(p)
 	verifier, err := authn.NewVerifier(integrationPassword)
 	require.NoError(t, err)
 
@@ -171,7 +171,7 @@ func TestSessionStore_TellsWhenThePersonSignedIn(t *testing.T) {
 func TestAccountDeletion_IsRefusedToTheOneOwner(t *testing.T) {
 	refused := func(t *testing.T, p *pgxpool.Pool, who grn.GRN, by ...string) {
 		t.Helper()
-		_, _, err := accountsOn(t, p).Request(context.Background(), who)
+		_, _, err := accountsOn(p).Request(context.Background(), who)
 		var last *account.LastOwnerError
 		require.ErrorAs(t, err, &last)
 		require.ErrorIs(t, err, org.ErrLastOwner)
@@ -211,7 +211,7 @@ func TestAccountDeletion_IsRefusedToTheOneOwner(t *testing.T) {
 		ctx, p, orgs, ids := closingWorld(t)
 		_, err := orgs.SetMemberRole(ctx, acme, ids["admin"], org.RoleOwner, "")
 		require.NoError(t, err)
-		_, _, err = accountsOn(t, p).Request(ctx, ids["owner"])
+		_, _, err = accountsOn(p).Request(ctx, ids["owner"])
 		require.NoError(t, err)
 		// Who is left is the one owner now, for a week and after it.
 		require.ErrorIs(t, orgs.RemoveMember(ctx, acme, ids["admin"], ""), org.ErrLastOwner)
@@ -220,14 +220,14 @@ func TestAccountDeletion_IsRefusedToTheOneOwner(t *testing.T) {
 	t.Run("an owner of nothing", func(t *testing.T) {
 		ctx, p, _, ids := closingWorld(t)
 		for _, who := range []grn.GRN{ids["admin"], ids["member"]} {
-			_, _, err := accountsOn(t, p).Request(ctx, who)
+			_, _, err := accountsOn(p).Request(ctx, who)
 			require.NoError(t, err)
 		}
 	})
 	t.Run("two owners at once", func(t *testing.T) {
 		for range 5 {
 			ctx, p, orgs, ids := closingWorld(t)
-			accounts := accountsOn(t, p)
+			accounts := accountsOn(p)
 			_, err := orgs.SetMemberRole(ctx, acme, ids["admin"], org.RoleOwner, "")
 			require.NoError(t, err)
 			ask := func(who grn.GRN) func() error {
@@ -250,7 +250,7 @@ func TestAccountDeletion_IsRefusedToTheOneOwner(t *testing.T) {
 func TestAccountDeletion_GivesBackTheMembershipsItTook(t *testing.T) {
 	ctx, p, orgs, ids := closingWorld(t)
 	who := ids["member"]
-	accounts := accountsOn(t, p)
+	accounts := accountsOn(p)
 	acme, other, third := grn.Org("acme"), grn.Org("other"), grn.Org("third")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(third, "third"), org.NewMembership(third, who, org.RoleMember)))
 	_, err := orgs.SuspendMember(ctx, other, who, org.RoleMember)
@@ -290,7 +290,7 @@ func TestAccountDeletion_GivesBackTheMembershipsItTook(t *testing.T) {
 func TestAccountDeletion_IsNotTakenBackOnceErasingBegan(t *testing.T) {
 	ctx, p, orgs, ids := closingWorld(t)
 	who := ids["member"]
-	accounts := accountsOn(t, p)
+	accounts := accountsOn(p)
 	_, _, err := accounts.Request(ctx, who)
 	require.NoError(t, err)
 	beginErasing(t, p, who)
@@ -305,7 +305,7 @@ func TestAccountDeletion_IsNotTakenBackOnceErasingBegan(t *testing.T) {
 func TestAccountDeletion_AskedForAndTakenBackAtOnce(t *testing.T) {
 	ctx, p, orgs, ids := closingWorld(t)
 	who := ids["member"]
-	accounts := accountsOn(t, p)
+	accounts := accountsOn(p)
 	for range 20 {
 		errs := atOnce(func() error {
 			_, _, err := accounts.Request(ctx, who)
@@ -326,7 +326,7 @@ func TestAccountDeletion_NobodyJoinsMeanwhile(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	truncate(t, p)
-	users, orgs, accounts := userpg.New(p), orgpg.New(p).WithKeys(keySpace(t, p)), accountsOn(t, p)
+	users, orgs, accounts := userpg.New(p), orgsOn(p), accountsOn(p)
 	host, inviter := grn.Org("host"), grnOf("user", "inviter")
 	require.NoError(t, users.Create(ctx, user.New(inviter, "Ina")))
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(host, "host"), org.NewMembership(host, inviter, org.RoleOwner)))
@@ -352,7 +352,7 @@ func TestAccountDeletion_NobodyJoinsMeanwhile(t *testing.T) {
 			reach, err := orgs.DeletionReach(ctx, made)
 			require.NoError(t, err)
 			require.NoError(t, orgs.BeginDeletion(ctx, made, org.Confirm(reach, nil)))
-			require.NoError(t, orgs.DeleteOrg(ctx, made))
+			require.NoError(t, finishDeletion(ctx, orgs, made))
 		}
 
 		inv := org.NewInvitation(fmt.Sprint("join-", i), host, org.RoleMember, inviter, time.Now().Add(time.Hour))
@@ -384,7 +384,7 @@ func TestAccountDeletion_EndsWhatTheirBotsPresent(t *testing.T) {
 	theirs, others := activeRegistration(t, w, w.owner), activeRegistration(t, w, w.sender)
 	held, kept := issue(t, w, theirs), issue(t, w, others)
 
-	_, _, err := accountsOn(t, w.pool).Request(ctx, w.owner)
+	_, _, err := accountsOn(w.pool).Request(ctx, w.owner)
 	require.NoError(t, err)
 
 	assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM registered_bot_credentials WHERE bot_grn = $1`, theirs.GRN.String()))
@@ -396,7 +396,7 @@ func TestAccountDeletion_EndsWhatTheirBotsPresent(t *testing.T) {
 	_, err = w.store.Authenticate(ctx, kept.Hash)
 	require.NoError(t, err)
 
-	require.NoError(t, accountsOn(t, w.pool).Cancel(ctx, w.owner, ""))
+	require.NoError(t, accountsOn(w.pool).Cancel(ctx, w.owner, ""))
 	_, err = w.store.Authenticate(ctx, late.Hash)
 	require.ErrorIs(t, err, registration.ErrCredentialInvalid)
 }
@@ -408,7 +408,7 @@ func TestAccountDeletion_WaitsForAConnectionWithNothingHeld(t *testing.T) {
 	ctx := context.Background()
 	s := newConnectionStack(t)
 	require.NoError(t, userpg.New(s.pool).Create(ctx, user.New(s.ada, "Ada")))
-	require.NoError(t, orgpg.New(s.pool).AddMember(ctx, org.NewMembership(s.acme, s.ada, org.RoleMember)))
+	require.NoError(t, orgsOn(s.pool).AddMember(ctx, org.NewMembership(s.acme, s.ada, org.RoleMember)))
 	s.connect(t, "tracked", "tracker")
 	renewal, err := s.pool.Begin(ctx)
 	require.NoError(t, err)
@@ -418,7 +418,7 @@ func TestAccountDeletion_WaitsForAConnectionWithNothingHeld(t *testing.T) {
 
 	asked := make(chan error, 1)
 	go func() {
-		_, _, err := accountsOn(t, s.pool).Request(ctx, s.ada)
+		_, _, err := accountsOn(s.pool).Request(ctx, s.ada)
 		asked <- err
 	}()
 	time.Sleep(200 * time.Millisecond)
@@ -439,7 +439,7 @@ func TestAccountDeletion_WaitsForAConnectionWithNothingHeld(t *testing.T) {
 func TestAccountDeletion_GivesBackTheAppsTheyConnected(t *testing.T) {
 	ctx := context.Background()
 	s := newConnectionStack(t)
-	orgs, accounts, bob := orgpg.New(s.pool).WithKeys(keySpace(t, s.pool)), accountsOn(t, s.pool), grnOf("user", "bob")
+	orgs, accounts, bob := orgsOn(s.pool), accountsOn(s.pool), grnOf("user", "bob")
 	for _, who := range []grn.GRN{s.ada, bob} {
 		require.NoError(t, userpg.New(s.pool).Create(ctx, user.New(who, who.Identifier)))
 	}

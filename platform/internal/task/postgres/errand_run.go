@@ -36,7 +36,8 @@ func ownErrandFrom(r db.TaskErrand) (task.OwnErrand, error) {
 	}
 	return task.OwnErrand{
 		Errand: *e, Org: org, Task: uuid.UUID(r.TaskID.Bytes).String(),
-		Clean: r.CleanRun.Valid && r.CleanRun.Int32 == r.Runs,
+		Clean:        r.CleanRun.Valid && r.CleanRun.Int32 == r.Runs,
+		Conversation: int(r.Conversation.Int32),
 	}, nil
 }
 
@@ -182,8 +183,9 @@ func (s *Store) MarkErrand(ctx context.Context, owner, id string) error {
 	})
 }
 
-// TakeErrand implements task.ErrandRuns. Every run begins a new
-// conversation, which has read nothing. The session is held before the
+// TakeErrand implements task.ErrandRuns. A run goes on in the errand's
+// last conversation where by says it may, and otherwise begins one,
+// which has read nothing. The session is held before the
 // errands, as where it ends, and after the organization's lock, as
 // where its person is deleted.
 func (s *Store) TakeErrand(ctx context.Context, owner string, e task.OwnErrand, by task.ErrandTaker) (task.ErrandRun, error) {
@@ -241,8 +243,31 @@ func (s *Store) TakeErrand(ctx context.Context, owner string, e task.OwnErrand, 
 		if err != nil {
 			return pgxerr.Classify(err, "read the conversation", nil, nil)
 		}
+		// The task may have readers who may not read what the last
+		// conversation did, or its owner had it start over, and then this
+		// run begins another.
+		goes, clean := false, by.Clean
+		if was > 0 && !row.StartOver && by.Goes != nil {
+			var now task.State
+			if err := t.people(ctx, &now); err != nil {
+				return err
+			}
+			if goes, err = by.Goes(ctx, t.tx, now.People, int(was)); err != nil {
+				return err
+			}
+		}
+		if !goes {
+			was++
+		} else if clean {
+			// What the conversation holds, the run begins with.
+			marked, err := t.q.TaskConversationMarked(ctx, db.TaskConversationMarkedParams{OrgGrn: t.org(), TaskID: t.id(), BotGrn: e.Bot, Conversation: was})
+			if err != nil {
+				return pgxerr.Classify(err, "read the conversation", nil, nil)
+			}
+			clean = !marked
+		}
 		if row, err = t.q.TakeTaskErrand(ctx, db.TakeTaskErrandParams{
-			OwnerGrn: owner, ID: uid(id), SessionID: uid(session), RunKey: by.Key, Conversation: was + 1, Fresh: true, Clean: by.Clean,
+			OwnerGrn: owner, ID: uid(id), SessionID: uid(session), RunKey: by.Key, Conversation: was, Fresh: !goes, Clean: clean,
 		}); err != nil {
 			return pgxerr.Classify(err, "begin the run", nil, nil)
 		}
@@ -258,6 +283,20 @@ func (s *Store) TakeErrand(ctx context.Context, owner string, e task.OwnErrand, 
 func runFrom(r db.TaskErrand) (task.ErrandRun, error) {
 	e, err := ownErrandFrom(r)
 	return task.ErrandRun{Errand: e, Conversation: int(r.Conversation.Int32), Fresh: r.Fresh}, err
+}
+
+// LastConversation implements task.ErrandRuns.
+func (s *Store) LastConversation(ctx context.Context, org grn.GRN, taskID, bot string) (int, error) {
+	id, err := uuid.Parse(taskID)
+	if err != nil {
+		return 0, task.ErrNotFound
+	}
+	var out int32
+	err = s.plain(ctx, "read the conversation", func(q *db.Queries) error {
+		out, err = q.LastTaskConversation(ctx, db.LastTaskConversationParams{OrgGrn: org.String(), TaskID: uid(id), BotGrn: bot})
+		return pgxerr.Classify(err, "read the conversation", nil, nil)
+	})
+	return int(out), err
 }
 
 // StopErrand implements task.ErrandRuns.
@@ -422,8 +461,10 @@ func whyUnheard(ctx context.Context, q *db.Queries, row db.TaskErrand) (error, e
 
 // underRun holds the errand by writes under against whatever ends it,
 // after the task's row, and refuses a write where its run is no longer
-// the one at work on the task. Nobody else's write is asked anything.
-func (t onTask) underRun(ctx context.Context, by task.Actor) error {
+// the one at work on the task, or where not everybody in the task, who
+// are people, may read what it has read. Nobody else's write is asked
+// anything.
+func (t onTask) underRun(ctx context.Context, by task.Actor, people []string) error {
 	w := by.Under
 	if w == nil {
 		return nil
@@ -444,6 +485,9 @@ func (t onTask) underRun(ctx context.Context, by task.Actor) error {
 		return task.ErrErrandOver
 	case e.State != rules.ErrandWorking || e.Runs != w.Run || !isRun(row, *w) || row.TaskID != t.id():
 		return task.ErrErrandState
+	}
+	if w.May != nil {
+		return w.May(ctx, t.tx, people)
 	}
 	return nil
 }
@@ -501,4 +545,85 @@ func (s *Store) EndErrand(ctx context.Context, owner, id string, why task.Errand
 			OwnerGrn: owner, ID: uid(parsed), Why: string(why),
 		}), "end the errand", nil, nil)
 	})
+}
+
+// HoldErrandRun implements task.ErrandRuns.
+func (s *Store) HoldErrandRun(ctx context.Context, tx any, org grn.GRN, w task.ErrandWord) (task.ErrandHeld, error) {
+	var out task.ErrandHeld
+	in, ok := tx.(pgx.Tx)
+	if !ok {
+		return out, errorx.New(errorx.KindInternal, "no transaction to hold the run in")
+	}
+	q := db.New(in)
+	row, err := ownErrand(ctx, q, w.Owner, w.ID)
+	if err != nil {
+		return out, err
+	}
+	if row.OrgGrn != org.String() {
+		return out, task.ErrUnknownErrand
+	}
+	t := onTask{q: q, tx: in, key: taskKey{org: org, task: uuid.UUID(row.TaskID.Bytes)}}
+	if err := t.hold(ctx, false); err != nil {
+		return out, err
+	}
+	if err := t.lockTaskOf(ctx); err != nil {
+		return out, err
+	}
+	var now task.State
+	if err := t.people(ctx, &now); err != nil {
+		return out, err
+	}
+	if err := t.underRun(ctx, task.Actor{ID: w.Owner, Under: &w}, now.People); err != nil {
+		return out, err
+	}
+	links, err := q.ListLinks(ctx, db.ListLinksParams{OrgGrn: t.org(), Ids: []pgtype.UUID{t.id()}})
+	if err != nil {
+		return out, pgxerr.Classify(err, "read what a task links", nil, nil)
+	}
+	for _, l := range links {
+		out.Links = append(out.Links, task.Link{Service: l.Service, Target: l.Target, Locator: l.Locator})
+	}
+	look, err := botlook.FromColumn(row.BotLook)
+	if err != nil {
+		return out, err
+	}
+	out.Task, out.People = uuid.UUID(row.TaskID.Bytes).String(), now.People
+	out.Conversation, out.Bot = int(row.Conversation.Int32), task.ErrandBot{Name: row.BotName, Look: look}
+	return out, nil
+}
+
+// SignedErrands implements task.ErrandRuns.
+func (s *Store) SignedErrands(ctx context.Context, tx any, org grn.GRN, ids []string) ([]task.ErrandSigned, error) {
+	parsed := make([]pgtype.UUID, 0, len(ids))
+	for _, id := range ids {
+		if u, err := uuid.Parse(id); err == nil {
+			parsed = append(parsed, uid(u))
+		}
+	}
+	var rows []db.SignedTaskErrandsRow
+	read := func(q *db.Queries) (err error) {
+		rows, err = q.SignedTaskErrands(ctx, db.SignedTaskErrandsParams{OrgGrn: org.String(), Ids: parsed})
+		return pgxerr.Classify(err, "read who wrote on an errand", nil, nil)
+	}
+	var err error
+	if in, ok := tx.(pgx.Tx); ok && in != nil {
+		err = read(db.New(in))
+	} else {
+		err = s.plain(ctx, "read who wrote on an errand", read)
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := make([]task.ErrandSigned, len(rows))
+	for i, r := range rows {
+		look, err := botlook.FromColumn(r.BotLook)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = task.ErrandSigned{
+			ID: uuid.UUID(r.ID.Bytes).String(), Owner: r.OwnerGrn, Bot: r.BotGrn,
+			Named: task.ErrandBot{Name: r.BotName, Look: look},
+		}
+	}
+	return out, nil
 }

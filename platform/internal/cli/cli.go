@@ -112,6 +112,11 @@
 //	                       company's data (default false, ADR-0479).
 //	                       What was prepared is deleted at its time
 //	                       either way
+//	GARAM_TASKS_MOVE       whether serve api moves the organizations that
+//	                       hold tasks of before to the base (default
+//	                       false). Off, one moves by itself only where it
+//	                       holds none, and the rest stay as they were
+//	                       (ADR-0494)
 //	GARAM_PLUGIN_REGISTRY_CREDENTIAL_KEY_FILE  hex-encoded key the
 //	                       organizations' plugin registry credentials
 //	                       are sealed under, readable by its owner alone
@@ -270,8 +275,8 @@ func NewRootCommand() *cobra.Command {
 		newAdapterCommand(), newRetireMessageSigningKeyCommand(),
 		newInstallationCommand(),
 		newPolicyFeedCommand(), newBootstrapOwnerCommand(), newMailCommand(),
-		newAccountDeletionCommand(),
-		newAppCommand(), newCoworkCommand())
+		newAccountDeletionCommand(), newEmailCommand(),
+		newAppCommand(), newCoworkCommand(), newTasksCommand())
 	silenceUsageOnRun(root)
 	return root
 }
@@ -375,9 +380,23 @@ const (
 	envEmailDomainsAccessKeyFile envName = "GARAM_EMAIL_DOMAINS_ACCESS_KEY_FILE"
 	envEmailDomainsSecretKeyFile envName = "GARAM_EMAIL_DOMAINS_SECRET_KEY_FILE"
 	envEmailDomainsMaxPending    envName = "GARAM_EMAIL_DOMAINS_MAX_PENDING"
+	envEmailInQueueURL           envName = "GARAM_EMAIL_IN_QUEUE_URL"
+	envEmailInRegion             envName = "GARAM_EMAIL_IN_REGION"
+	envEmailInTopic              envName = "GARAM_EMAIL_IN_TOPIC"
+	envEmailInS3Endpoint         envName = "GARAM_EMAIL_IN_S3_ENDPOINT"
+	envEmailInBucket             envName = "GARAM_EMAIL_IN_BUCKET"
+	envEmailInPrefix             envName = "GARAM_EMAIL_IN_PREFIX"
+	envEmailInAccessKeyFile      envName = "GARAM_EMAIL_IN_ACCESS_KEY_FILE"
+	envEmailInSecretKeyFile      envName = "GARAM_EMAIL_IN_SECRET_KEY_FILE"
+	envEmailInAddressHourly      envName = "GARAM_EMAIL_IN_ADDRESS_HOURLY"
+	envEmailInOrgHourly          envName = "GARAM_EMAIL_IN_ORG_HOURLY"
+	envEmailStoragePercent       envName = "GARAM_EMAIL_STORAGE_PERCENT"
 	envEmailSignUp               envName = "GARAM_EMAIL_SIGN_UP"
 	envAccountDeletion           envName = "GARAM_ACCOUNT_DELETION"
 	envOrgExports                envName = "GARAM_ORG_EXPORTS"
+	// envTasksMove moves the organizations that hold tasks of before
+	// (ADR-0494).
+	envTasksMove envName = "GARAM_TASKS_MOVE"
 	// envRemoteDevices serves the routes of a person's devices
 	// (ADR-0447), to everyone or to the accounts it names.
 	envRemoteDevices envName = "GARAM_REMOTE_DEVICES"

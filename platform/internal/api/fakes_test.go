@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -417,6 +418,12 @@ type fakeOrgStore struct {
 	mu sync.Mutex
 	// installed is what a deletion reaches in other organizations.
 	installed []org.InstalledApp
+	// erasing is the organizations whose deletion is past taking back.
+	erasing map[string]bool
+	// erasingSince is when the erasings began, now where it is zero, and
+	// deleteErr what DeleteOrg answers of one.
+	erasingSince time.Time
+	deleteErr    error
 	// installations and instances are what CountOrgContents answers of them.
 	installations, instances int
 	orgs                     map[string]*org.Organization
@@ -533,7 +540,11 @@ func (s *fakeOrgStore) DeleteOrg(ctx context.Context, g grn.GRN) error {
 	if _, ok := s.orgs[g.String()]; !ok {
 		return org.ErrOrgNotFound
 	}
+	if s.deleteErr != nil {
+		return s.deleteErr
+	}
 	delete(s.orgs, g.String())
+	delete(s.erasing, g.String())
 	raise(ctx, "org", g)
 	return nil
 }
@@ -556,6 +567,40 @@ func (s *fakeOrgStore) BeginDeletion(ctx context.Context, g grn.GRN, confirmed o
 		return err
 	}
 	return confirmed.Check(reach)
+}
+
+func (s *fakeOrgStore) Erasing(_ context.Context, g grn.GRN) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.erasing[g.String()], nil
+}
+
+func (s *fakeOrgStore) BeginErasing(_ context.Context, g, _ grn.GRN) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.orgs[g.String()]; !ok {
+		return org.ErrOrgNotFound
+	}
+	if s.erasing == nil {
+		s.erasing = map[string]bool{}
+	}
+	s.erasing[g.String()] = true
+	return nil
+}
+
+func (s *fakeOrgStore) ErasingOrgs(context.Context) ([]org.Erasing, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []org.Erasing
+	since := cmp.Or(s.erasingSince, time.Now())
+	for g := range s.erasing {
+		of, err := grn.Parse(g)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, org.Erasing{Org: of, By: grn.New(grn.RootOwner, user.ServiceType, "owner"), Since: since})
+	}
+	return out, nil
 }
 
 func (s *fakeOrgStore) ListOrgsByMember(_ context.Context, userGRN grn.GRN, _ listfilter.Filter) ([]*org.Organization, error) {
@@ -2504,6 +2549,10 @@ type fakePolicies struct {
 	mu sync.Mutex
 	// naming is what Naming answers, whoever is asked about.
 	naming []policyrelay.Named
+	// namingOf is what Naming answers beside naming, about one entity.
+	namingOf map[grn.GRN][]policyrelay.Named
+	// guarded is whether a guardrail may be on who is asked about.
+	guarded bool
 	// created holds each policy's write and body; active the
 	// identifiers activated.
 	created map[string]policyrelay.Body
@@ -2518,6 +2567,15 @@ type fakePolicies struct {
 	purgeFailAt int
 	// named is each write and purge with the change it was part of.
 	named []string
+	// guardrail is what CheckMembership answers.
+	guardrail error
+}
+
+// CheckMembership implements policyrelay.Service.
+func (p *fakePolicies) CheckMembership(context.Context, policyrelay.Write, []policyfeed.Entry) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.guardrail
 }
 
 func (p *fakePolicies) Create(ctx context.Context, w policyrelay.Write, _ string, body policyrelay.Body) error {
@@ -2610,10 +2668,12 @@ func (p *fakePolicies) List(context.Context, grn.GRN, grn.GRN) ([]policyrelay.Po
 
 // isActive reports whether the policy id names stands and was
 // activated.
-func (p *fakePolicies) Naming(context.Context, grn.GRN, grn.GRN) ([]policyrelay.Named, error) {
+func (p *fakePolicies) Naming(
+	_ context.Context, _, entity grn.GRN, _ ...grn.GRN,
+) ([]policyrelay.Named, bool, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.naming, nil
+	return append(slices.Clone(p.naming), p.namingOf[entity]...), p.guarded, nil
 }
 
 func (p *fakePolicies) isActive(id string) bool {

@@ -92,8 +92,23 @@ type queries struct {
 	lastOf seal.Owner
 	// errand is the run what is written is made in, nil for every other.
 	errand *document.ErrandWord
+	// taskRun is that run as the base holds it, set where it is a
+	// task's errand's.
+	taskRun *document.TaskErrandRun
+	// tasks signs what runs of tasks' errands wrote, nil where none are
+	// named.
+	tasks document.TaskErrands
+	// signed are the errands of tasks already asked of, by errand and
+	// bot, so that a page of comments asks the base once.
+	signed map[[2]string]*document.ErrandAuthor
 	// notices says whether notices are events, nil where none are.
 	notices orgservice.Notices
+	// taskMoves says whether tasks are being moved, and tasksMoving
+	// that they are and tasksMoved that they have been, as Store.tx read
+	// it.
+	taskMoves   TaskMoves
+	tasksMoving bool
+	tasksMoved  bool
 }
 
 // onErrand is the errand a row that is written names.
@@ -908,11 +923,18 @@ func (q *queries) openComment(ctx context.Context, owner seal.Owner, on pgtype.U
 		return document.Comment{}, nil, err
 	}
 	errand, err := errandAuthor(r.AuthorGrn, r.Name, r.BotLook, r.ForGrn, r.ForName)
+	name, bot := r.Name, r.Bot
+	if err == nil && errand == nil && r.ErrandID.Valid {
+		errand, err = q.taskErrandAuthor(ctx, owner, r.AuthorGrn, uuidString(r.ErrandID))
+		if errand != nil {
+			name, bot = errand.BotName, true
+		}
+	}
 	if err != nil {
 		return document.Comment{}, nil, err
 	}
 	c := document.Comment{
-		ID: id, Thread: uuidString(r.ThreadID), Author: r.AuthorGrn, Name: r.Name, Bot: r.Bot, Body: string(held[0]),
+		ID: id, Thread: uuidString(r.ThreadID), Author: r.AuthorGrn, Name: name, Bot: bot, Body: string(held[0]),
 		On: errand,
 		At: r.CreatedAt.Time, Deleted: r.Deleted, Outside: r.Outside,
 	}

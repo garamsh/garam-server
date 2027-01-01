@@ -26,8 +26,9 @@ type Inbox interface {
 	// AddEvent makes the row of e, or takes rows back where e is gone, in
 	// tx. One given twice makes one row.
 	AddEvent(ctx context.Context, tx pgx.Tx, e Event) error
-	// SweepGone deletes the rows taken back long ago.
-	SweepGone(ctx context.Context) error
+	// SweepRows deletes the rows taken back long ago, and those that came
+	// a year ago and ask nothing still open.
+	SweepRows(ctx context.Context) error
 }
 
 // Taker takes one service's events into the Inbox. Any number of
@@ -137,7 +138,7 @@ func (t *Taker) sweep(ctx context.Context) {
 		slog.WarnContext(ctx, "taken events are not swept",
 			slog.String("service", t.Service), slog.String("error", err.Error()))
 	}
-	if err := t.Inbox.SweepGone(ctx); err != nil {
+	if err := t.Inbox.SweepRows(ctx); err != nil {
 		slog.WarnContext(ctx, "rows taken back are not swept",
 			slog.String("service", t.Service), slog.String("error", err.Error()))
 	}

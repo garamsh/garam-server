@@ -885,6 +885,27 @@ of a project one of them holds a grant on, and the role links that name
 any of these. A worker's link takes the administrator's evidence. A
 seat's right that is a team or a project is givable only with the same.
 
+**A permit that names the place asks what it gives.** `PoliciesNaming`
+says of each permit the actions it gives and on what. Where the giver
+and who asked may already do all of it, by the policies as they are,
+nothing more is asked; otherwise, and for a permit the service cannot
+tell that of, the place takes `iam:permit.write` by role. One that asks
+the request's context, leaves its actions or resources open, or names
+them by a group or a kind cannot be told. What is given on everything
+inside an entity is asked by role alone, and cannot be told where a role
+does not reach each thing below or a guardrail may be on who gives. A
+permit that names the place as a resource alone is not counted. The
+actions no role gives a person who names no bot, as `iam:bot.host` and
+`iam:message.send`, are asked as `iam:org.update`.
+
+**A machine's identity asks what it holds.** Adding an app's key,
+issuing an instance's registration token or an operator's key, and
+writing an operator's delegation ask the same of what the identity holds
+here: what a permit that names it gives, the actions an installation's
+owner accepted, and the operations of the operator's current grant, or
+of the one being written. An app's key holds what the app holds in the
+organization, by itself and by its installation there.
+
 **Writing a skill's text or its switch asks the administrator's
 evidence** (ADR-0473 decision 4). Bots follow the text, so
 `applyOrgSkill`, `changeOrgSkill` and `addPublicSkill` ask it by role
@@ -1213,6 +1234,43 @@ before asking a role link it derives from a membership, a user in
 organization scope or a team or project linked to itself, so a user's
 organization role stays the membership's.
 
+**Loosening a guardrail asks the owner's role of who may be under it**
+([ADR-0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
+decision 5). On a deactivation, a deletion, a new version or a rollback
+of an active guardrail, the service evaluates the `forbid` in part, with
+the writer, the bot, its owner and who asked each as the principal and
+the action, the resource and the context left open. Where it may match
+one of them, the write takes `iam:org.delete` by role of all of them.
+One that is on everybody takes no more than the write itself. A
+condition that can no longer hold leaves a person alone even where
+another side of it is not known, and one whose evaluation fails may
+match.
+
+**Who belongs to a team or a project is changed under the same rule.**
+Before it adds or removes a member, or deletes a team or a project, the
+platform reads what the parties would be once the rows were written, in
+a transaction it rolls back, and asks the service
+(`CheckMembershipChange`). Where a `forbid` may match one of them now and
+what is left of it to be settled is not the same for them after, the
+change takes `iam:org.delete` by role
+([ADR-0497](./adr/0497-a-membership-change-passes-only-where-every-guardrail-is-on-its-parties-just-as-before.md)).
+A team's move is not asked about: no entity says where a team stands
+(ADR-0394 decision 17).
+
+**A guardrail on a team or a project is not a hard limit on an
+administrator.** An administrator makes another whom it does not cover,
+and one who leaves the organization and joins it again by an invitation
+holds no place they held. A limit that has to hold for administrators is
+a guardrail on all people, or one that names the person.
+
+**Deleting an app, an installation or an instance deletes no guardrail in
+passing.** The purge takes the permits and role links that name what is
+deleted, and the guardrails that are on it. Any other guardrail that
+names it is judged as a deletion of that guardrail by whoever deletes;
+where that is refused the purge removes nothing, and the refusal names
+the guardrail. Where another organization's app is what ends, such a
+guardrail stays.
+
 **A policy the platform wrote says what it wrote it for.** A read of a
 policy answers `managedBy`: `documents` for a page's share, `members`
 for the role of a member, a group or a project and for a team's grant,
@@ -1494,8 +1552,8 @@ alone**
   permit, is asked for it by role, a person as a bot. A role given to a
   team or project by a grant or by its `roles`, a place in one, and a
   seat's right of a role, a team or a project ask those roles' evidence,
-  and a skill's text or switch asks the administrator's; the rest is not
-  built. Where a permit
+  and a skill's text or switch asks the administrator's; a place that a
+  permit names asks what the permit gives; the rest is not built. Where a permit
   names the team, or a machine's identity holds something, it is enough
   to be permitted that already. Who a guardrail is on, by its conditions
   as by its names, does not loosen it but by the owner's role.

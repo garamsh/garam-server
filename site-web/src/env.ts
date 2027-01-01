@@ -35,6 +35,9 @@ const schema = z.object({
     .string()
     .regex(/^([0-9A-Fa-f]{4} ?){10}$|^[0-9A-Fa-f]{40}$/u)
     .optional(),
+  // Whether `/help` and `/help/ko` are served. The console reads the
+  // same variable and links the page only then.
+  GARAM_HELP_PAGE: z.stringbool().default(false),
   // Who signs garam's phone app, which the association files name
   // (ADR-0452): the Apple developer team, and the SHA-256 fingerprints
   // of the Android certificates, comma-separated. Unset, the file is
@@ -61,6 +64,7 @@ export const env = schema.parse({
   GARAM_CONSOLE_URL: process.env.GARAM_CONSOLE_URL,
   GARAM_RELEASES_URL: process.env.GARAM_RELEASES_URL || undefined,
   GARAM_SIGNING_KEY_FINGERPRINT: process.env.GARAM_SIGNING_KEY_FINGERPRINT,
+  GARAM_HELP_PAGE: process.env.GARAM_HELP_PAGE,
   GARAM_APPLE_TEAM_ID: process.env.GARAM_APPLE_TEAM_ID,
   GARAM_ANDROID_CERT_SHA256: process.env.GARAM_ANDROID_CERT_SHA256,
 });

@@ -161,6 +161,9 @@ type Values struct {
 	Place   string   `json:"place,omitempty"`
 	// Value is `allow` or `ask`, of a bot's connector or its email.
 	Value string `json:"value,omitempty"`
+	// Responsible and Readers are of a bot's email.
+	Responsible string   `json:"responsible,omitempty"`
+	Readers     []string `json:"readers,omitempty"`
 }
 
 // Change is one row of org_changes.

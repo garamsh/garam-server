@@ -11,6 +11,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countTaskPageChanges = `-- name: CountTaskPageChanges :one
+SELECT count(*) FROM cowork_task_page_changes
+`
+
+func (q *Queries) CountTaskPageChanges(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countTaskPageChanges)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const coworkNames = `-- name: CoworkNames :many
 SELECT w.id::text AS id, cowork_name(w.id)::text AS name FROM unnest($1::text[]) AS w(id)
 `
@@ -193,6 +204,15 @@ type EndTaskLatersParams struct {
 // made it.
 func (q *Queries) EndTaskLaters(ctx context.Context, arg EndTaskLatersParams) error {
 	_, err := q.db.Exec(ctx, endTaskLaters, arg.NodeID, arg.ByGrn)
+	return err
+}
+
+const forgetTaskPageChanges = `-- name: ForgetTaskPageChanges :exec
+DELETE FROM cowork_task_page_changes
+`
+
+func (q *Queries) ForgetTaskPageChanges(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, forgetTaskPageChanges)
 	return err
 }
 
@@ -429,6 +449,42 @@ func (q *Queries) ListQuestions(ctx context.Context, ids []pgtype.UUID) ([]ListQ
 	return items, nil
 }
 
+const listSubtree = `-- name: ListSubtree :many
+WITH RECURSIVE under AS (
+    SELECT c.id FROM cowork_nodes c WHERE c.org_grn = $1 AND c.id = $2::uuid
+    UNION
+    SELECT c.id FROM cowork_nodes c JOIN under u ON c.parent_id = u.id
+    WHERE c.org_grn = $1
+)
+SELECT id FROM under
+`
+
+type ListSubtreeParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+// A page and every page under it, those in the trash too.
+func (q *Queries) ListSubtree(ctx context.Context, arg ListSubtreeParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listSubtree, arg.OrgGrn, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTaskMoves = `-- name: ListTaskMoves :many
 SELECT m.id, m.node_id, m.by_grn, m.at, m.said, m.key_version,
        coalesce(e.bot_name, '')::text AS bot_name, e.bot_look, coalesce(e.owner_grn, '')::text AS for_grn
@@ -490,6 +546,416 @@ func (q *Queries) ListTaskMoves(ctx context.Context, arg ListTaskMovesParams) ([
 	return items, nil
 }
 
+const movingErrandEvents = `-- name: MovingErrandEvents :many
+SELECT id, org_grn, owner_grn, errand_id, node_id, bot_grn, state, why, at, run, session_id, let_page, let_opens, let_readers FROM cowork_errand_events WHERE org_grn = $1 AND node_id = $2 ORDER BY id
+`
+
+type MovingErrandEventsParams struct {
+	OrgGrn string
+	NodeID pgtype.UUID
+}
+
+func (q *Queries) MovingErrandEvents(ctx context.Context, arg MovingErrandEventsParams) ([]CoworkErrandEvent, error) {
+	rows, err := q.db.Query(ctx, movingErrandEvents, arg.OrgGrn, arg.NodeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CoworkErrandEvent
+	for rows.Next() {
+		var i CoworkErrandEvent
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgGrn,
+			&i.OwnerGrn,
+			&i.ErrandID,
+			&i.NodeID,
+			&i.BotGrn,
+			&i.State,
+			&i.Why,
+			&i.At,
+			&i.Run,
+			&i.SessionID,
+			&i.LetPage,
+			&i.LetOpens,
+			&i.LetReaders,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const movingErrandQuestions = `-- name: MovingErrandQuestions :many
+SELECT q.id, q.node_id, q.owner_grn, q.errand_id, q.conversation, q.at, q.said, q.key_version,
+       a.at AS answer_at, a.said AS answer_said, a.key_version AS answer_key_version
+FROM cowork_errand_questions q
+LEFT JOIN cowork_errand_answers a ON a.node_id = q.node_id AND a.question_id = q.id
+WHERE q.node_id = $1
+ORDER BY q.seq
+`
+
+type MovingErrandQuestionsRow struct {
+	ID               pgtype.UUID
+	NodeID           pgtype.UUID
+	OwnerGrn         string
+	ErrandID         pgtype.UUID
+	Conversation     int32
+	At               pgtype.Timestamptz
+	Said             []byte
+	KeyVersion       int32
+	AnswerAt         pgtype.Timestamptz
+	AnswerSaid       []byte
+	AnswerKeyVersion pgtype.Int4
+}
+
+// What the owners of a task's errands were asked, with the answers.
+func (q *Queries) MovingErrandQuestions(ctx context.Context, nodeID pgtype.UUID) ([]MovingErrandQuestionsRow, error) {
+	rows, err := q.db.Query(ctx, movingErrandQuestions, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MovingErrandQuestionsRow
+	for rows.Next() {
+		var i MovingErrandQuestionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.NodeID,
+			&i.OwnerGrn,
+			&i.ErrandID,
+			&i.Conversation,
+			&i.At,
+			&i.Said,
+			&i.KeyVersion,
+			&i.AnswerAt,
+			&i.AnswerSaid,
+			&i.AnswerKeyVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const movingErrands = `-- name: MovingErrands :many
+SELECT owner_grn, id, org_grn, node_id, bot_grn, bot_name, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, gone_at, left_at, start_over, bot_look FROM cowork_errands WHERE org_grn = $1 AND node_id = $2 ORDER BY made_at, id
+`
+
+type MovingErrandsParams struct {
+	OrgGrn string
+	NodeID pgtype.UUID
+}
+
+func (q *Queries) MovingErrands(ctx context.Context, arg MovingErrandsParams) ([]CoworkErrand, error) {
+	rows, err := q.db.Query(ctx, movingErrands, arg.OrgGrn, arg.NodeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CoworkErrand
+	for rows.Next() {
+		var i CoworkErrand
+		if err := rows.Scan(
+			&i.OwnerGrn,
+			&i.ID,
+			&i.OrgGrn,
+			&i.NodeID,
+			&i.BotGrn,
+			&i.BotName,
+			&i.State,
+			&i.Since,
+			&i.Runs,
+			&i.MadeAt,
+			&i.OverWhy,
+			&i.SessionID,
+			&i.RunKey,
+			&i.HeardAt,
+			&i.Conversation,
+			&i.Fresh,
+			&i.StoppedWhy,
+			&i.GoneAt,
+			&i.LeftAt,
+			&i.StartOver,
+			&i.BotLook,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const movingLaters = `-- name: MovingLaters :many
+SELECT user_grn, until FROM cowork_task_laters WHERE node_id = $1
+`
+
+type MovingLatersRow struct {
+	UserGrn string
+	Until   pgtype.Timestamptz
+}
+
+func (q *Queries) MovingLaters(ctx context.Context, nodeID pgtype.UUID) ([]MovingLatersRow, error) {
+	rows, err := q.db.Query(ctx, movingLaters, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MovingLatersRow
+	for rows.Next() {
+		var i MovingLatersRow
+		if err := rows.Scan(&i.UserGrn, &i.Until); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const movingNotices = `-- name: MovingNotices :many
+SELECT coalesce(user_grn, bot_grn)::text AS who_grn, by_grn, at, read_at FROM cowork_notices
+WHERE node_id = $1 AND comment_id IS NULL AND kind IN ('assigned', 'review', 'done')
+ORDER BY at, id
+`
+
+type MovingNoticesRow struct {
+	WhoGrn string
+	ByGrn  string
+	At     pgtype.Timestamptz
+	ReadAt pgtype.Timestamptz
+}
+
+// The notices of a task itself, which become rows of the Inbox of the
+// moves they are of. Those of a comment or a mention become events.
+func (q *Queries) MovingNotices(ctx context.Context, nodeID pgtype.UUID) ([]MovingNoticesRow, error) {
+	rows, err := q.db.Query(ctx, movingNotices, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MovingNoticesRow
+	for rows.Next() {
+		var i MovingNoticesRow
+		if err := rows.Scan(
+			&i.WhoGrn,
+			&i.ByGrn,
+			&i.At,
+			&i.ReadAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const movingOrgNotices = `-- name: MovingOrgNotices :many
+SELECT nextval(pg_get_serial_sequence('cowork_events', 'number'))::bigint AS number,
+    coalesce(n.user_grn, n.bot_grn)::text AS who_grn, n.kind, n.node_id::uuid AS on_id, n.comment_id, n.at, n.read_at
+FROM cowork_notices n JOIN cowork_nodes p ON p.id = n.node_id
+WHERE p.org_grn = $1 AND n.kind IN ('mentioned', 'replied')
+`
+
+type MovingOrgNoticesRow struct {
+	Number    int64
+	WhoGrn    string
+	Kind      string
+	OnID      pgtype.UUID
+	CommentID pgtype.UUID
+	At        pgtype.Timestamptz
+	ReadAt    pgtype.Timestamptz
+}
+
+// The notices of a mention or a reply on the pages of the organization,
+// each under a number of the events, so that no later event is given it.
+func (q *Queries) MovingOrgNotices(ctx context.Context, orgGrn string) ([]MovingOrgNoticesRow, error) {
+	rows, err := q.db.Query(ctx, movingOrgNotices, orgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MovingOrgNoticesRow
+	for rows.Next() {
+		var i MovingOrgNoticesRow
+		if err := rows.Scan(
+			&i.Number,
+			&i.WhoGrn,
+			&i.Kind,
+			&i.OnID,
+			&i.CommentID,
+			&i.At,
+			&i.ReadAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const movingOwnNotices = `-- name: MovingOwnNotices :many
+SELECT nextval(pg_get_serial_sequence('cowork_events', 'number'))::bigint AS number,
+    coalesce(user_grn, bot_grn)::text AS who_grn, kind, copy_id::uuid AS on_id, comment_id, at, read_at
+FROM cowork_notices
+WHERE copy_id IS NOT NULL AND kind IN ('mentioned', 'replied')
+`
+
+type MovingOwnNoticesRow struct {
+	Number    int64
+	WhoGrn    string
+	Kind      string
+	OnID      pgtype.UUID
+	CommentID pgtype.UUID
+	At        pgtype.Timestamptz
+	ReadAt    pgtype.Timestamptz
+}
+
+// The same of the copies of personal pages, which are of no organization.
+func (q *Queries) MovingOwnNotices(ctx context.Context) ([]MovingOwnNoticesRow, error) {
+	rows, err := q.db.Query(ctx, movingOwnNotices)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MovingOwnNoticesRow
+	for rows.Next() {
+		var i MovingOwnNoticesRow
+		if err := rows.Scan(
+			&i.Number,
+			&i.WhoGrn,
+			&i.Kind,
+			&i.OnID,
+			&i.CommentID,
+			&i.At,
+			&i.ReadAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const movingTask = `-- name: MovingTask :many
+SELECT t.node_id, t.moved_at, t.done_at, n.trashed_at, n.outside
+FROM cowork_tasks t JOIN cowork_nodes n ON n.id = t.node_id
+WHERE n.org_grn = $1 AND t.node_id = $2
+`
+
+type MovingTaskParams struct {
+	OrgGrn string
+	NodeID pgtype.UUID
+}
+
+type MovingTaskRow struct {
+	NodeID    pgtype.UUID
+	MovedAt   pgtype.Timestamptz
+	DoneAt    pgtype.Timestamptz
+	TrashedAt pgtype.Timestamptz
+	Outside   pgtype.Bool
+}
+
+// The page as MovingTasks reads it, where it is a task.
+func (q *Queries) MovingTask(ctx context.Context, arg MovingTaskParams) ([]MovingTaskRow, error) {
+	rows, err := q.db.Query(ctx, movingTask, arg.OrgGrn, arg.NodeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MovingTaskRow
+	for rows.Next() {
+		var i MovingTaskRow
+		if err := rows.Scan(
+			&i.NodeID,
+			&i.MovedAt,
+			&i.DoneAt,
+			&i.TrashedAt,
+			&i.Outside,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const movingTasks = `-- name: MovingTasks :many
+
+SELECT t.node_id, t.moved_at, t.done_at, n.trashed_at, n.outside
+FROM cowork_tasks t JOIN cowork_nodes n ON n.id = t.node_id
+WHERE n.org_grn = $1 AND t.node_id > $2::uuid
+ORDER BY t.node_id LIMIT $3
+`
+
+type MovingTasksParams struct {
+	OrgGrn  string
+	AfterID pgtype.UUID
+	Max     int32
+}
+
+type MovingTasksRow struct {
+	NodeID    pgtype.UUID
+	MovedAt   pgtype.Timestamptz
+	DoneAt    pgtype.Timestamptz
+	TrashedAt pgtype.Timestamptz
+	Outside   pgtype.Bool
+}
+
+// The statements that read an organization's tasks to move them to the
+// base (garam-server ADR-0467 decision 17).
+// The pages of the organization that are tasks, past one of them.
+func (q *Queries) MovingTasks(ctx context.Context, arg MovingTasksParams) ([]MovingTasksRow, error) {
+	rows, err := q.db.Query(ctx, movingTasks, arg.OrgGrn, arg.AfterID, arg.Max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MovingTasksRow
+	for rows.Next() {
+		var i MovingTasksRow
+		if err := rows.Scan(
+			&i.NodeID,
+			&i.MovedAt,
+			&i.DoneAt,
+			&i.TrashedAt,
+			&i.Outside,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const nodeAuthors = `-- name: NodeAuthors :many
 SELECT id, author_grn FROM cowork_nodes WHERE org_grn = $1 AND id = ANY($2::uuid[])
 `
@@ -522,6 +988,39 @@ func (q *Queries) NodeAuthors(ctx context.Context, arg NodeAuthorsParams) ([]Nod
 		return nil, err
 	}
 	return items, nil
+}
+
+const noteTaskPageChange = `-- name: NoteTaskPageChange :exec
+INSERT INTO cowork_task_page_changes (org_grn, page_id) VALUES ($1, $2) ON CONFLICT DO NOTHING
+`
+
+type NoteTaskPageChangeParams struct {
+	OrgGrn string
+	PageID pgtype.UUID
+}
+
+func (q *Queries) NoteTaskPageChange(ctx context.Context, arg NoteTaskPageChangeParams) error {
+	_, err := q.db.Exec(ctx, noteTaskPageChange, arg.OrgGrn, arg.PageID)
+	return err
+}
+
+const oldTaskRows = `-- name: OldTaskRows :one
+SELECT (EXISTS (SELECT 1 FROM cowork_tasks t JOIN cowork_nodes n ON n.id = t.node_id WHERE n.org_grn = $1::text)
+    OR EXISTS (SELECT 1 FROM cowork_task_people p JOIN cowork_nodes n ON n.id = p.node_id WHERE n.org_grn = $1::text)
+    OR EXISTS (SELECT 1 FROM cowork_task_moves m JOIN cowork_nodes n ON n.id = m.node_id WHERE n.org_grn = $1::text)
+    OR EXISTS (SELECT 1 FROM cowork_notices k JOIN cowork_nodes n ON n.id = k.node_id WHERE n.org_grn = $1::text)
+    OR EXISTS (SELECT 1 FROM cowork_questions q JOIN cowork_nodes n ON n.id = q.node_id WHERE n.org_grn = $1::text)
+    OR EXISTS (SELECT 1 FROM cowork_errands e WHERE e.org_grn = $1::text))::boolean AS old
+`
+
+// Whether the organization holds any row of before that the move would
+// take: of a task, of one in the trash too, a notice, a question or an
+// errand.
+func (q *Queries) OldTaskRows(ctx context.Context, orgGrn string) (bool, error) {
+	row := q.db.QueryRow(ctx, oldTaskRows, orgGrn)
+	var old bool
+	err := row.Scan(&old)
+	return old, err
 }
 
 const openTasksNaming = `-- name: OpenTasksNaming :many
@@ -942,6 +1441,28 @@ func (q *Queries) TaskRead(ctx context.Context, nodeID pgtype.UUID) error {
 	return err
 }
 
+const taskUnder = `-- name: TaskUnder :one
+WITH RECURSIVE sub AS (
+    SELECT r.id FROM cowork_nodes r WHERE r.org_grn = $1 AND r.id = $2
+    UNION ALL
+    SELECT c.id FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.org_grn = $1
+)
+SELECT EXISTS (SELECT 1 FROM sub JOIN cowork_tasks t ON t.node_id = sub.id)::boolean
+`
+
+type TaskUnderParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+// Whether the page or one under it is a task.
+func (q *Queries) TaskUnder(ctx context.Context, arg TaskUnderParams) (bool, error) {
+	row := q.db.QueryRow(ctx, taskUnder, arg.OrgGrn, arg.ID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const unreadTasks = `-- name: UnreadTasks :many
 SELECT u.node_id, n.org_grn FROM cowork_tasks_unread u JOIN cowork_nodes n ON n.id = u.node_id
 WHERE u.node_id > $1::uuid ORDER BY u.node_id LIMIT $2
@@ -972,6 +1493,31 @@ func (q *Queries) UnreadTasks(ctx context.Context, arg UnreadTasksParams) ([]Unr
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const unreadTasksOfOrg = `-- name: UnreadTasksOfOrg :many
+SELECT u.node_id FROM cowork_tasks_unread u JOIN cowork_nodes n ON n.id = u.node_id
+WHERE n.org_grn = $1 ORDER BY u.node_id
+`
+
+func (q *Queries) UnreadTasksOfOrg(ctx context.Context, orgGrn string) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, unreadTasksOfOrg, orgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var node_id pgtype.UUID
+		if err := rows.Scan(&node_id); err != nil {
+			return nil, err
+		}
+		items = append(items, node_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

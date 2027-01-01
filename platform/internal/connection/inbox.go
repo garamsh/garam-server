@@ -55,6 +55,14 @@ const (
 	// NoticeAnswererChanged tells who answered a bot while an ask was
 	// open that somebody else does now.
 	NoticeAnswererChanged Notice = "answerer_changed"
+	// NoticeConnectorLeft tells an administrator that who connected a
+	// connection left the organization (ADR-0477 decision 4). The
+	// database writes it, as a membership ends.
+	NoticeConnectorLeft Notice = "connector_left"
+	// NoticeNobodyAnswers tells who may configure a bot, once, that a
+	// call of its would be asked and nobody answers for it (ADR-0483
+	// decision 7).
+	NoticeNobodyAnswers Notice = "nobody_answers"
 )
 
 // Told is a person to tell that a bot they may configure has a

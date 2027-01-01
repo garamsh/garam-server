@@ -348,6 +348,7 @@ func TestDeleteInstallation_PurgesWhatNamesTheInstallationOrItsInstances(t *test
 	f.permit(
 		permission{userGRNOf("owner-sub"), org.ActionInstallationCreate},
 		permission{userGRNOf("owner-sub"), org.ActionInstanceRegister},
+		permission{userGRNOf("owner-sub"), org.ActionPermitWrite},
 		permission{userGRNOf("admin-sub"), org.ActionInstallationDelete},
 	)
 	admin := f.sessionCookieFor(t, "admin-sub", "Admin")
@@ -374,7 +375,9 @@ func TestDeleteInstallation_PurgesWhatNamesTheInstallationOrItsInstances(t *test
 	uninstall := f.policies.purges[len(f.policies.purges)-2:]
 	want := policyrelay.Purge{Actor: userGRNOf("admin-sub"), Org: orgGRNOf(slug),
 		Entities: []grn.GRN{grn.New(slug, app.InstallationType, "deployer"), instance}}
-	assert.Equal(t, []policyrelay.Purge{want, want}, uninstall,
+	after := want
+	after.KeepsNaming = true
+	assert.Equal(t, []policyrelay.Purge{want, after}, uninstall,
 		"before the deletion, of what stands, and after it, of what it removed")
 }
 

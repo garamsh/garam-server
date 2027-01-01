@@ -13,7 +13,6 @@ import (
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/presence"
 	presencepg "github.com/garamsh/garam-server/platform/internal/presence/postgres"
 	"github.com/garamsh/garam/lib/errorx"
@@ -29,7 +28,7 @@ func TestBotStore_RoundTrip(t *testing.T) {
 	p := pool(t)
 	s := botpg.NewExecutionStore(p)
 	orgGRN := grnOf("org", "acme")
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgGRN, "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgGRN, "acme")))
 
 	g, err := bot.NewGRN(orgGRN)
 	require.NoError(t, err)
@@ -131,7 +130,7 @@ func TestBotStore_RoundTrip(t *testing.T) {
 
 	// A bot belongs to its org and disappears with it, assignment
 	// included.
-	require.NoError(t, deleteOrg(ctx, orgpg.New(p).WithKeys(keySpace(t, p)), orgGRN))
+	require.NoError(t, deleteOrg(ctx, orgsOn(p), orgGRN))
 	_, err = s.Get(ctx, g)
 	assert.ErrorIs(t, err, bot.ErrBotNotFound)
 	var assignments int
@@ -148,7 +147,7 @@ func TestBotStore_ListsTheOrgsOwnBots(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	s := botpg.NewExecutionStore(p)
-	orgs := orgpg.New(p).WithKeys(keySpace(t, p))
+	orgs := orgsOn(p)
 	acme, globex := orgRootGRN("acme"), orgRootGRN("globex")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(acme, "acme")))
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(globex, "globex")))
@@ -236,7 +235,7 @@ func TestBot_GRNNamesABotOfItsOrg(t *testing.T) {
 	p := pool(t)
 	s := botpg.NewExecutionStore(p)
 	orgGRN := grnOf("org", "acme")
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgGRN, "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgGRN, "acme")))
 
 	g, err := bot.NewGRN(orgGRN)
 	require.NoError(t, err)
@@ -277,7 +276,7 @@ func TestBotAssignment_StaysInsideItsOrg(t *testing.T) {
 	p := pool(t)
 	s := botpg.NewExecutionStore(p)
 	orgGRN := grnOf("org", "acme")
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgGRN, "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(orgGRN, "acme")))
 
 	g, err := bot.NewGRN(orgGRN)
 	require.NoError(t, err)
@@ -328,7 +327,7 @@ func TestBotStore_ReportsPresenceUnderTheFenceAndTheFloor(t *testing.T) {
 	p := pool(t)
 	s := botpg.NewExecutionStore(p)
 	acme := orgRootGRN("acme")
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(acme, "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(acme, "acme")))
 	held := seedBot(t, s, acme)
 	operator := scopedGRN(acme.Identifier, bot.ServiceTypeOperator, "field-one")
 	assigned, err := s.Assign(ctx, held, operator)
@@ -404,7 +403,7 @@ func TestBotStore_RefusesAPresenceReportWhoseTokenIsNotTheCurrentOne(t *testing.
 	p := pool(t)
 	s := botpg.NewExecutionStore(p)
 	acme := orgRootGRN("acme")
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(acme, "acme")))
+	require.NoError(t, orgsOn(p).CreateOrg(ctx, org.NewOrganization(acme, "acme")))
 	held := seedBot(t, s, acme)
 	operator := scopedGRN(acme.Identifier, bot.ServiceTypeOperator, "field-one")
 	assigned, err := s.Assign(ctx, held, operator)

@@ -343,7 +343,7 @@ func TestWordKeys_AnOrganizationGoesWithWordsUnderTwoVersions(t *testing.T) {
 		assert.Positive(t, underVersion(t, w.pool, table, 1), table)
 		assert.Positive(t, underVersion(t, w.pool, table, 2), table)
 	}
-	require.NoError(t, deleteOrg(ctx, orgpg.New(w.pool).WithKeys(w.on.docs), w.org))
+	require.NoError(t, deleteOrg(ctx, orgsOn(w.pool).WithKeys(w.on.docs), w.org))
 	for _, table := range wordTables {
 		if table != "store_orders" && table != "store_order_messages" {
 			assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM `+table), table)
@@ -366,7 +366,7 @@ func TestWordSealing_TheMigrationKeepsTheRowsThatAreThere(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _, _ = m.Close() })
 	require.NoError(t, m.Migrate(lastPageMigration(t)))
-	require.NoError(t, m.Steps(-4))
+	require.NoError(t, m.Migrate(beforeMigration(t, "sealed_words")))
 	p, err := pgxpool.New(t.Context(), url)
 	require.NoError(t, err)
 	t.Cleanup(p.Close)
@@ -411,7 +411,7 @@ func TestWordSealing_TheMigrationKeepsTheRowsThatAreThere(t *testing.T) {
 	require.Contains(t, before, "reg-before none")
 	require.Contains(t, before, "Reads.")
 
-	require.NoError(t, m.Steps(4))
+	require.NoError(t, m.Migrate(lastPageMigration(t)))
 	p.Reset()
 	assert.Equal(t, before, texts())
 	for _, table := range wordTables {
@@ -421,7 +421,7 @@ func TestWordSealing_TheMigrationKeepsTheRowsThatAreThere(t *testing.T) {
 	assert.Zero(t, countRows(t, p, `SELECT count(*) FROM store_orders WHERE with_maker AND title = 'Hers'`))
 	_, err = p.Exec(t.Context(), `UPDATE registered_bots SET soul = '' WHERE soul IS NOT NULL`)
 	assert.ErrorContains(t, err, "registered_bots_sealed_check")
-	require.NoError(t, m.Steps(-4))
+	require.NoError(t, m.Migrate(beforeMigration(t, "sealed_words")))
 	p.Reset()
 	assert.Equal(t, before, texts(), "and they go back with the schema")
 }

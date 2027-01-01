@@ -22,6 +22,8 @@ export type Row = {
   bot: boolean;
   event: string;
   item: string;
+  /** Of a call of a connection: the tool, who allowed it and how it ended. */
+  call?: string;
   result: string;
   /** The refusal as it ends a phone's sentence. */
   refusal?: string;
@@ -114,6 +116,25 @@ function itemName(
   return item?.name ?? worded(t, `accessLog.one.${line.kind}`) ?? "";
 }
 
+// A state the console has no words for is left out.
+function callWords(
+  t: Translate,
+  call: AccessLogLine["call"],
+): string | undefined {
+  if (!call) return undefined;
+  const { allowedBy, state } = call;
+  return [
+    call.tool,
+    allowedBy &&
+      t("accessLog.call.allowedBy", {
+        name: allowedBy.name || t("accessLog.someone"),
+      }),
+    state && worded(t, `accessLog.call.state.${state}`),
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
 export function timesOf({ t, locale, timeZone }: Wording) {
   return clock(t, locale, timeZone);
 }
@@ -142,6 +163,7 @@ export function rowsOf(
       bot: line.who.kind === "bot",
       event: eventWords(t, line),
       item: itemName(t, line, organization),
+      call: callWords(t, line.call),
       result: !denied
         ? t("accessLog.allowed")
         : count > 1

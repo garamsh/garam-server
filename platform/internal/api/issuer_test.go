@@ -125,6 +125,8 @@ func (adasBot) Get(_ context.Context, bot grn.GRN) (*registration.Bot, error) {
 	return &registration.Bot{GRN: bot, Organization: grn.Org(bot.Organization), Owner: grn.New(grn.RootOwner, "user", "ada"), State: registration.StateActive}, nil
 }
 
+func (adasBot) Erasing(context.Context, grn.GRN) (bool, error) { return false, nil }
+
 func (adasBot) GetMember(_ context.Context, in, user grn.GRN) (*org.Membership, error) {
 	return org.NewMembership(in, user, org.RoleMember), nil
 }

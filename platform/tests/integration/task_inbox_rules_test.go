@@ -242,7 +242,7 @@ func TestTaskInboxHTTP_MergesOrganizations(t *testing.T) {
 	h.moveTasks(true)
 	other := orgRootGRN("other")
 	require.NoError(t, h.orgs.AddMember(ctx, org.NewMembership(other, grn.New(grn.RootOwner, user.ServiceType, "bob"), org.RoleOwner)))
-	_, err := h.db.Exec(ctx, `INSERT INTO task_moving (org_grn, moved_at) VALUES ($1, now())`, other.String())
+	_, err := h.db.Exec(ctx, `INSERT INTO task_moving (org_grn, moved_at) VALUES ($1, now()) ON CONFLICT DO NOTHING`, other.String())
 	require.NoError(t, err)
 	mine := h.task("ada", "Ours", "bob")["id"].(string)
 	theirs := uuid.NewString()

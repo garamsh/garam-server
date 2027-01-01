@@ -21,7 +21,6 @@ import (
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
 	botrunpg "github.com/garamsh/garam-server/platform/internal/botrun/postgres"
 	"github.com/garamsh/garam-server/platform/internal/identity"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/signer"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -292,7 +291,7 @@ func TestBotRecord_AnOrganizationsBotSwitchIsKeptUntilUndone(t *testing.T) {
 
 	_, err = s.SetSwitch(ctx, acme, reviewer, true)
 	require.NoError(t, err)
-	require.NoError(t, deleteOrg(ctx, orgpg.New(p).WithKeys(keySpace(t, p)), orgRootGRN("acme")))
+	require.NoError(t, deleteOrg(ctx, orgsOn(p), orgRootGRN("acme")))
 	assert.Equal(t, 0, countRows(t, p, "SELECT count(*) FROM bot_switch_offs"), "a deleted organization's switches go with it")
 }
 
@@ -314,7 +313,7 @@ func TestBotRecord_TheIssuerRefusesWhatTheRecordsRefuse(t *testing.T) {
 	key, err := signer.ParseKey(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
 	require.NoError(t, err)
 	issuer, err := identity.NewIssuer(issuerURL, key, authnpg.NewSessionStore(p), nil,
-		identity.WithBotOwners(registrationpg.New(p, nil), orgpg.New(p).WithKeys(keySpace(t, p)), s), identity.WithPlacedBots(botpg.New(p, keySpace(t, p))), identity.WithRuns(botrunpg.New(p)))
+		identity.WithBotOwners(registrationpg.New(p, nil), orgsOn(p), s), identity.WithPlacedBots(botpg.New(p, keySpace(t, p))), identity.WithRuns(botrunpg.New(p)))
 	require.NoError(t, err)
 
 	declared := declareClusterBot(t, registrationWorld{org: orgRootGRN("acme"), pool: p}, device, "reviewer")

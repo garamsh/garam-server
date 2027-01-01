@@ -96,6 +96,7 @@ bot_answerers: person_grn
 // name them. They stay with the organization, or for as long as the
 // record they are in, and nothing beside the GRN says whose it is.
 const columnsKept = `
+emails: content_sealed
 audit_account_events: subject_grn
 audit_bot_reach_changes: actor_grn
 audit_change_events: subject_grn
@@ -170,6 +171,8 @@ org_exports: asked_by
 org_mail: sender_grn subject body subject_sealed body_sealed
 org_messages: sender_grn recipient_grn body body_sealed request_id
 org_services: changed_by
+org_deletions: erasing_by
+service_erasures: subject_grn
 org_work_items: assignee_grn given_by_grn title context
 password_attempts: client network holder name
 org_marks: entity_id
@@ -275,7 +278,7 @@ bot_watches: id bot_grn
 bots: grn org_grn provisioning_state runtime_state name
 connection_allowed_bots: org_grn name
 connection_bots: org_grn name value
-audit_connection_calls: org_grn connection tool outcome reason
+audit_connection_calls: org_grn connection tool outcome reason provider
 connection_calls: org_grn connection provider tool state reason digest
 connection_flows: org_grn name provider scopes client_id
 connections: org_grn name provider scopes status client_id
@@ -351,6 +354,7 @@ org_members: org_grn
 org_messages: org_grn failure
 org_presence: org_grn
 org_services: org_grn name
+service_erasures: service
 org_trust_policies: org_grn policy
 org_work_items: org_grn state
 org_skill_versions: org_grn source_skill source_sha256 source_author source_repository source_commit source_license source_license_text
@@ -394,6 +398,10 @@ cowork_errand_pages: org_grn
 cowork_errand_reads: org_grn
 task_gone: org_grn
 task_gone_comments: org_grn
+cowork_task_page_changes: org_grn
+task_held: org_grn
+task_move_unopened: org_grn
+task_move_forbidden: org_grn rules
 task_moves: org_grn
 task_moving: org_grn
 task_people: org_grn
@@ -403,6 +411,13 @@ org_changes: org_grn actor_kind operation event kind changed turn_start
     request_id
 connection_tools: org_grn name tools
 email_domains: org_grn name proof records state changes found
+email_threads: org_grn bot_grn
+email_thread_ids: org_grn bot_grn id_digest
+email_thread_parties: org_grn address_digest
+emails: org_grn bot_grn source_id message_digest
+email_attachments: org_grn file_key_sealed
+email_object_deletions: object org_grn
+email_take_failures: source_id org_grn bot_grn
 email_connects: org_grn name
 email_org_states: org_grn digest_key_sealed
 email_addresses: org_grn kind name_sealed name_digest

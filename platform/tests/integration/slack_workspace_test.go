@@ -23,7 +23,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	connectionpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	"github.com/garamsh/garam-server/platform/internal/slackapp"
 	slackpg "github.com/garamsh/garam-server/platform/internal/slackapp/postgres"
@@ -415,7 +414,7 @@ func TestSlack_ALinkEndsWithTheMembership(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"U3"}, s.linked(t))
 
-	require.NoError(t, deleteOrg(ctx, orgpg.New(s.pool).WithKeys(keySpace(t, s.pool)), s.acme), "an organization goes with its workspace")
+	require.NoError(t, deleteOrg(ctx, orgsOn(s.pool), s.acme), "an organization goes with its workspace")
 	assert.Empty(t, texts(t, s.pool, `SELECT team_id FROM slack_workspaces`))
 	assert.False(t, strings.Contains(s.logs.String(), "token"), "no token is logged")
 }

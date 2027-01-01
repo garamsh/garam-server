@@ -36,8 +36,8 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
+	feedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	productpg "github.com/garamsh/garam-server/platform/internal/product/postgres"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/signer"
@@ -337,22 +337,23 @@ func TestOrgChanges_ARequestNamesItsCaller(t *testing.T) {
 	})
 	acme := orgRootGRN("acme")
 	ada, bob := grn.New(grn.RootOwner, user.ServiceType, "ada"), grn.New(grn.RootOwner, user.ServiceType, "bob")
-	require.NoError(t, orgpg.New(fixtures).CreateOrg(ctx, org.NewOrganization(acme, "acme")))
+	require.NoError(t, orgsOn(fixtures).CreateOrg(ctx, org.NewOrganization(acme, "acme")))
 	names := map[grn.GRN]string{ada: "ada", bob: "bob"}
 	for who, role := range map[grn.GRN]org.Role{ada: org.RoleOwner, bob: org.RoleMember} {
 		require.NoError(t, userpg.New(fixtures).Create(ctx, user.New(who, names[who])))
-		require.NoError(t, orgpg.New(fixtures).AddMember(ctx, org.NewMembership(acme, who, role)))
+		require.NoError(t, orgsOn(fixtures).AddMember(ctx, org.NewMembership(acme, who, role)))
 	}
 	sessions := authnpg.NewSessionStore(fixtures)
 	token, err := authn.NewToken()
 	require.NoError(t, err)
 	require.NoError(t, sessions.Create(ctx, token, authn.NewSession(ada, time.Hour)))
-	orgs, users := orgpg.New(strict), userpg.New(strict)
+	orgs, users := orgsOn(strict), userpg.New(strict)
 	srv := api.NewServer(users, orgs, botpg.NewExecutionStore(strict), operatorpg.New(strict), nil,
 		authnpg.NewSessionStore(strict), nil, nil, nil, nil, newCurrentDecisions(strict),
 		cli.NewAuthorityService(strict, newCurrentDecisions(strict)),
 		api.Config{SessionTTL: time.Hour, TokenURL: "https://machine.garam.test/oauth/token"}).
-		WithPolicyRelay(&relayed{})
+		WithPolicyRelay(&relayed{}).
+		WithMemberships(feedpg.NewStore(strict))
 	server := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
 		Middlewares:      cli.APIMiddlewares(func(next http.Handler) http.Handler { return next }),
@@ -446,7 +447,7 @@ func TestOrgChanges_ABotsRequestNamesTheBotAndItsOwner(t *testing.T) {
 	decisions.permit(b.GRN, org.ActionProductManage)
 	decisions.permit(w.owner, org.ActionProductManage)
 	regs := registrationpg.New(strict, keySpace(t, fixtures))
-	orgs, records := orgpg.New(strict), botrecordpg.New(strict)
+	orgs, records := orgsOn(strict), botrecordpg.New(strict)
 	issuer, err := identity.NewIssuer(delegatedIdentifier, delegatedKey(t),
 		deskOrStored{deskSessions{owner: w.owner}, authnpg.NewSessionStore(fixtures)}, nil,
 		identity.WithDPoP(dpop.NewVerifier(dpoptest.NewStore(nil), nil)),

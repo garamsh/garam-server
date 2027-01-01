@@ -189,7 +189,7 @@ func TestCoworkEvents_ACopyGoneTakesEveryRowOfIt(t *testing.T) {
 			require.NoError(w.t, w.store.DeleteCopy(ctx, w.bob, "n-1", nil))
 		},
 		"its owner's account erased": func(w eventWorld) {
-			erasing := erasingWorld{p: w.db, accounts: accountsOn(t, w.db)}
+			erasing := erasingWorld{p: w.db, accounts: accountsOn(w.db)}
 			who := grn.New(grn.RootOwner, user.ServiceType, "bob")
 			erasing.ask(w.t, who)
 			require.NoError(w.t, erasing.accounts.Erase(ctx, who))
@@ -228,7 +228,7 @@ func TestCoworkEvents_AnErasedReaderKeepsNoRow(t *testing.T) {
 
 	w.copyOf(w.ada, "n-1", w.bob)
 	bob := grn.New(grn.RootOwner, user.ServiceType, "bob")
-	erasing := erasingWorld{p: w.db, accounts: accountsOn(t, w.db)}
+	erasing := erasingWorld{p: w.db, accounts: accountsOn(w.db)}
 	erasing.ask(t, bob)
 	erased := make(chan error, 1)
 	var once sync.Once
@@ -307,7 +307,7 @@ func TestCoworkEvents_WhatIsDoneWithIsSwept(t *testing.T) {
 	w.exec(`UPDATE inbox_rows SET gone_at = now() - CASE WHEN owner_grn = $1
 		THEN interval '31 days' ELSE interval '29 days' END`, w.bob)
 	require.NoError(t, w.store.SweepEvents(ctx))
-	require.NoError(t, w.taker.Inbox.SweepGone(ctx))
+	require.NoError(t, w.taker.Inbox.SweepRows(ctx))
 	assert.Equal(t, 1, countRows(t, w.db, `SELECT count(*) FROM cowork_events`))
 	assert.Equal(t, 1, countRows(t, w.db, `SELECT count(*) FROM inbox_rows`))
 	assert.Zero(t, countRows(t, w.db, `SELECT count(*) FROM inbox_rows WHERE owner_grn = $1`, w.bob))

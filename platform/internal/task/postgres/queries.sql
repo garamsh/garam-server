@@ -207,6 +207,14 @@ SELECT id FROM tasks WHERE org_grn = @org_grn AND id > @after ORDER BY id LIMIT 
 -- name: TasksMoved :one
 SELECT moved_at IS NOT NULL FROM task_moving WHERE org_grn = @org_grn;
 
+-- name: HoldTaskWrites :exec
+-- Holds the start of a move off until the transaction of a write ends.
+SELECT pg_advisory_xact_lock_shared(hashtextextended('tasks moving ' || @org_grn::text, 0));
+
+-- name: ShutTaskWrites :exec
+-- Waits for the writes that read that there is no move.
+SELECT pg_advisory_xact_lock(hashtextextended('tasks moving ' || @org_grn::text, 0));
+
 -- name: GetTask :one
 -- One task of a list, which is read at one instant and holds no lock.
 SELECT version, made_at, moved_at, done_at, head, text, key_version, coalesce(outside, true)::boolean AS outside FROM tasks
@@ -317,8 +325,8 @@ WHERE owner_grn = @who AND org_grn = @org_grn::text AND task_id IS NOT NULL AND 
 
 -- name: CountInboxUnread :one
 SELECT count(*) FROM inbox_rows
-WHERE owner_grn = @who AND org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '') AND gone_at IS NULL AND read_at IS NULL AND done_at IS NULL
-    AND (later IS NULL OR later <= now());
+WHERE owner_grn = @who AND org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '') AND gone_at IS NULL AND kind <> 'mail' AND read_at IS NULL AND done_at IS NULL
+    AND (@company::boolean OR kind <> 'company') AND (later IS NULL OR later <= now());
 
 -- name: ActiveParties :many
 SELECT grn FROM cowork_parties WHERE org_grn = @org_grn AND grn = ANY(@whom::text[]) AND active;
@@ -327,7 +335,7 @@ SELECT grn FROM cowork_parties WHERE org_grn = @org_grn AND grn = ANY(@whom::tex
 -- The rows of one's own among ids, of the organization where one is
 -- named.
 SELECT id, coalesce(org_grn, '')::text AS org_grn, task_id, of_type, of_id FROM inbox_rows
-WHERE owner_grn = @who AND id = ANY(@ids::uuid[]) AND gone_at IS NULL
+WHERE owner_grn = @who AND kind <> 'mail' AND id = ANY(@ids::uuid[]) AND gone_at IS NULL
     AND (@org_grn::text = '' OR org_grn = @org_grn::text OR org_grn IS NULL)
 ORDER BY id
 FOR UPDATE;
@@ -393,15 +401,19 @@ WHERE org_grn = @org_grn AND task_id = ANY(@tasks::uuid[]) AND id = ANY(@ids::uu
 -- name: InboxOrgs :many
 -- The organizations of one's own rows among ids.
 SELECT DISTINCT org_grn::text AS org_grn FROM inbox_rows
-WHERE owner_grn = @who AND id = ANY(@ids::uuid[]) AND org_grn IS NOT NULL;
+WHERE owner_grn = @who AND kind <> 'mail' AND id = ANY(@ids::uuid[]) AND org_grn IS NOT NULL;
 
--- The rows of what a service told (garam-server ADR-0467 decision 13).
--- One of no organization has no org_grn. A link is ordered, among the
--- links of one instant, by the ID its last 36 characters are.
+-- The rows that are of a link and of no task: what a service told
+-- (garam-server ADR-0467 decision 13), and what was done with the
+-- organization's data (ADR-0479 decision 8), which is asked for by
+-- company. An event of no organization has no org_grn. A link is
+-- ordered, among the links of one instant, by the ID its last 36
+-- characters are.
 
--- name: ListInboxEventLinks :many
+-- name: ListInboxLinks :many
 SELECT link, max(at)::timestamptz AS last_at FROM inbox_rows
-WHERE owner_grn = @who AND org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '') AND of_type = 'event'
+WHERE owner_grn = @who AND org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '')
+    AND (of_type = 'event' OR @company::boolean AND of_type = 'company')
     AND gone_at IS NULL AND (done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR read_at IS NULL)
 GROUP BY link
 HAVING sqlc.narg('after_at')::timestamptz IS NULL OR max(at) < sqlc.narg('after_at')::timestamptz
@@ -409,29 +421,42 @@ HAVING sqlc.narg('after_at')::timestamptz IS NULL OR max(at) < sqlc.narg('after_
 ORDER BY max(at) DESC, right(link, 36)
 LIMIT @most;
 
--- name: ListInboxEventLatest :many
--- The latest most rows of each of the links, the newest first.
-SELECT id, link, locator, event, event_kind, at, read_at, done_at, later FROM (
-    SELECT i.id, i.link, i.locator, i.event, i.event_kind, i.at, i.read_at, i.done_at, i.later,
-        row_number() OVER (PARTITION BY i.link ORDER BY i.at DESC, i.id) AS nth
+-- name: ListInboxLinkLatest :many
+-- The latest most rows of each of the links, the newest first. Who did
+-- something with the organization's file is who asked for it: nobody
+-- else downloads it, and garam alone fails one.
+SELECT l.id, l.link, l.of_type, l.of_id, l.locator, l.event, l.event_kind, l.company,
+    coalesce(e.asked_by, '')::text AS company_by, l.at, l.read_at, l.done_at, l.later FROM (
+    SELECT i.*, row_number() OVER (PARTITION BY i.link ORDER BY i.at DESC, i.id) AS nth
     FROM inbox_rows i
-    WHERE i.owner_grn = @who AND i.org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '') AND i.of_type = 'event'
+    WHERE i.owner_grn = @who AND i.org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '')
+        AND (i.of_type = 'event' OR @company::boolean AND i.of_type = 'company')
         AND i.gone_at IS NULL AND i.link = ANY(@links::text[])
         AND (i.done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR i.read_at IS NULL)
-) latest
-WHERE nth <= @most::bigint
-ORDER BY at DESC, id;
+) l
+LEFT JOIN org_exports e ON e.id = l.of_id AND e.org_grn = l.org_grn AND l.company IN ('export_asked', 'export_downloaded')
+WHERE l.nth <= @most::bigint
+ORDER BY l.at DESC, l.id;
 
 -- name: ListInboxOfLink :many
 -- The rows of one link, the newest first, from after the place given.
-SELECT id, link, locator, event, event_kind, at, read_at, done_at, later FROM inbox_rows
-WHERE owner_grn = @who AND org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '') AND of_type = 'event'
-    AND gone_at IS NULL AND link = @link
-    AND (done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR read_at IS NULL)
-    AND (sqlc.narg('after_at')::timestamptz IS NULL OR at < sqlc.narg('after_at')::timestamptz
-        OR (at = sqlc.narg('after_at')::timestamptz AND id > sqlc.narg('after_id')::uuid))
-ORDER BY at DESC, id
+SELECT i.id, i.link, i.of_type, i.of_id, i.locator, i.event, i.event_kind, i.company,
+    coalesce(e.asked_by, '')::text AS company_by, i.at, i.read_at, i.done_at, i.later FROM inbox_rows i
+LEFT JOIN org_exports e ON e.id = i.of_id AND e.org_grn = i.org_grn AND i.company IN ('export_asked', 'export_downloaded')
+WHERE i.owner_grn = @who AND i.org_grn IS NOT DISTINCT FROM NULLIF(@org_grn::text, '')
+    AND (i.of_type = 'event' OR @company::boolean AND i.of_type = 'company')
+    AND i.gone_at IS NULL AND i.link = @link
+    AND (i.done_at IS NOT NULL) = @done::boolean AND (NOT @unread::boolean OR i.read_at IS NULL)
+    AND (sqlc.narg('after_at')::timestamptz IS NULL OR i.at < sqlc.narg('after_at')::timestamptz
+        OR (i.at = sqlc.narg('after_at')::timestamptz AND i.id > sqlc.narg('after_id')::uuid))
+ORDER BY i.at DESC, i.id
 LIMIT @most;
+
+-- name: RunsOrg :one
+-- Whether one is an owner or administrator of the organization who is
+-- not suspended, whom alone the rows of its data are shown to.
+SELECT EXISTS (SELECT 1 FROM org_members m
+    WHERE m.org_grn = @org_grn::text AND m.user_grn = @who::text AND m.role IN ('owner', 'admin') AND m.suspended_at IS NULL);
 
 -- name: ReaderIsOfOrg :one
 SELECT EXISTS (SELECT 1 FROM cowork_parties p WHERE p.org_grn = @org_grn::text AND p.grn = @who::text AND p.active);
@@ -465,6 +490,17 @@ SELECT EXISTS (SELECT 1 FROM users u WHERE u.grn = @who::text)
 
 -- name: SweepGoneRows :exec
 DELETE FROM inbox_rows WHERE gone_at < now() - interval '30 days';
+
+-- name: SweepOldRows :exec
+-- A year after it came a row goes, but for a move's while its task has
+-- a question nobody answered or took back. Which move sent it is sealed,
+-- so every move's row of the task is kept.
+DELETE FROM inbox_rows r
+WHERE r.at < now() - interval '1 year' AND NOT (r.of_type = 'move' AND EXISTS (
+    SELECT 1 FROM task_questions q
+    WHERE q.org_grn = r.org_grn AND q.task_id = r.task_id AND q.withdrawn_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM task_answers a
+            WHERE a.org_grn = q.org_grn AND a.task_id = q.task_id AND a.question_id = q.id)));
 
 -- name: HoldNoticeMove :one
 -- Whether the notices of no organization have moved, held until the end
@@ -544,6 +580,14 @@ SET state = 'working', since = now(), runs = runs + 1, session_id = @session_id:
     clean_run = CASE WHEN @clean::boolean THEN runs + 1 END
 WHERE owner_grn = @owner_grn AND id = @id
 RETURNING *;
+
+-- name: TaskConversationMarked :one
+-- Whether any run of the conversation bears the mark of outside words.
+SELECT EXISTS (
+    SELECT 1 FROM task_errands
+    WHERE org_grn = @org_grn AND task_id = @task_id AND bot_grn = @bot_grn AND conversation = @conversation::int
+      AND clean_run IS DISTINCT FROM runs
+);
 
 -- name: MarkTaskErrand :exec
 -- Outside words are in the errand's run from now on.
@@ -656,7 +700,7 @@ VALUES (@id, @org_grn, @task_id, @owner_grn, @errand_id, @conversation, @said, @
 
 -- name: LastTaskErrandQuestions :many
 -- The last question of each live errand of the tasks, with its answer.
-SELECT q.id, q.task_id, q.at, q.said, q.key_version,
+SELECT q.id, q.task_id, q.at, q.said, q.key_version, q.conversation,
        a.at AS answer_at, a.said AS answer_said, a.key_version AS answer_key_version
 FROM task_errands e
 CROSS JOIN LATERAL (
@@ -666,7 +710,7 @@ LEFT JOIN task_errand_answers a ON a.question_id = q.id
 WHERE e.org_grn = @org_grn AND e.task_id = ANY(@ids::uuid[]) AND e.state <> 'over';
 
 -- name: GetTaskErrandQuestion :one
-SELECT q.id, q.task_id, q.at, q.said, q.key_version,
+SELECT q.id, q.task_id, q.at, q.said, q.key_version, q.conversation,
        a.at AS answer_at, a.said AS answer_said, a.key_version AS answer_key_version
 FROM task_errand_questions q
 LEFT JOIN task_errand_answers a ON a.question_id = q.id
@@ -675,6 +719,13 @@ WHERE q.owner_grn = @owner_grn AND q.errand_id = @errand_id AND q.id = @id;
 -- name: InsertTaskErrandAnswer :exec
 INSERT INTO task_errand_answers (question_id, org_grn, task_id, said, key_version)
 VALUES (@question_id, @org_grn, @task_id, @said, @key_version);
+
+-- name: RecordTaskErrandLet :exec
+-- The owner's press that let the errand have a page, for the audit. The
+-- session is the owner's.
+INSERT INTO task_errand_events (org_grn, owner_grn, errand_id, task_id, bot_grn, state, run, session_id, let_page, let_opens, let_readers)
+SELECT e.org_grn, e.owner_grn, e.id, e.task_id, e.bot_grn, e.state, e.runs, @session_id::uuid, @let_page::uuid, @let_opens::boolean, @let_readers::text[]
+FROM task_errands e WHERE e.owner_grn = @owner_grn AND e.id = @id;
 
 -- name: HoldsMessageOrigin :one
 -- Whether the message or the mail a task is made from is there for who
@@ -695,6 +746,11 @@ SELECT (
            OR EXISTS (SELECT 1 FROM org_mail_recipients r WHERE r.mail_id = k.id AND r.user_grn = @who)))
 )::boolean AS held;
 
+-- name: SignedTaskErrands :many
+-- Who each of the errands ids of the organization's tasks is of.
+SELECT id, owner_grn, bot_grn, bot_name, bot_look FROM task_errands
+WHERE org_grn = @org_grn AND id = ANY(@ids::uuid[]);
+
 -- name: HeadsOfBots :many
 -- The open tasks a bot of bots is a party of, or those done since a time.
 -- Whether it is the assignee is in the head.
@@ -704,3 +760,212 @@ WHERE t.org_grn = @org_grn
         ELSE t.done_at >= sqlc.narg('done_since')::timestamptz END
     AND t.id IN (SELECT p.task_id FROM task_people p
         WHERE p.org_grn = @org_grn AND p.who_grn = ANY(@bots::text[]) AND p.party);
+
+-- The statements of the move from where tasks were kept before
+-- (ADR-0467 decisions 17 and 18): they take the times there were, and
+-- the mark of outside words with them.
+
+-- name: StartTasksMove :exec
+INSERT INTO task_moving (org_grn) VALUES (@org_grn) ON CONFLICT (org_grn) DO NOTHING;
+
+-- name: EndTasksMove :exec
+UPDATE task_moving SET moved_at = now() WHERE org_grn = @org_grn AND moved_at IS NULL;
+
+-- name: KeepMarks :exec
+-- Rows are written with the mark they are given, not the writer's.
+SELECT set_config('garam.writer', 'kept', true);
+
+-- name: TakeInTask :execrows
+INSERT INTO tasks (org_grn, id, made_at, moved_at, done_at, head, text, key_version, outside)
+VALUES (@org_grn, @id, @made_at, @moved_at, sqlc.narg('done_at'), @head, @text, @key_version, sqlc.narg('outside'))
+ON CONFLICT (org_grn, id) DO NOTHING;
+
+-- name: TakeInMade :exec
+INSERT INTO task_changes (org_grn, task_id, version, via, parts, at)
+VALUES (@org_grn, @task_id, 1, 'garam', ARRAY['made'], @at);
+
+-- name: HoldTask :exec
+INSERT INTO task_held (org_grn, task_id) VALUES (@org_grn, @task_id);
+
+-- name: TakeInMove :exec
+INSERT INTO task_moves (org_grn, task_id, id, by_grn, errand_id, at, said, key_version)
+VALUES (@org_grn, @task_id, @id, sqlc.narg('by_grn'), sqlc.narg('errand_id'), @at, @said, @key_version);
+
+-- name: TakeInQuestion :exec
+INSERT INTO task_questions (org_grn, task_id, id, by_grn, at, withdrawn_at, said, key_version, outside)
+VALUES (@org_grn, @task_id, @id, @by_grn, @at, sqlc.narg('withdrawn_at'), @said, @key_version, sqlc.narg('outside'));
+
+-- name: TakeInAnswer :exec
+INSERT INTO task_answers (org_grn, task_id, question_id, by_grn, at, said, key_version, outside)
+VALUES (@org_grn, @task_id, @question_id, @by_grn, @at, @said, @key_version, sqlc.narg('outside'));
+
+-- name: TakeInErrandQuestion :exec
+INSERT INTO task_errand_questions (id, org_grn, task_id, owner_grn, errand_id, conversation, at, said, key_version)
+VALUES (@id, @org_grn, @task_id, @owner_grn, @errand_id, @conversation, @at, @said, @key_version);
+
+-- name: TakeInErrandAnswer :exec
+INSERT INTO task_errand_answers (question_id, org_grn, task_id, at, said, key_version, outside)
+VALUES (@question_id, @org_grn, @task_id, @at, @said, @key_version, sqlc.narg('outside'));
+
+-- name: TakeInInboxRow :exec
+-- As AddInboxRows, with the time it came and the marks it had.
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, task_id, of_type, of_id, at, read_at, later)
+SELECT @owner_grn, @org_grn::text, 'task', @link, @task_id, 'move', @of_id, @at, sqlc.narg('read_at'), sqlc.narg('later')
+WHERE EXISTS (SELECT 1 FROM cowork_parties p WHERE p.org_grn = @org_grn::text AND p.grn = @owner_grn AND p.active)
+ON CONFLICT (owner_grn, org_grn, task_id, of_type, of_id) DO NOTHING;
+
+-- name: NoteUnopened :exec
+INSERT INTO task_move_unopened (org_grn, page_id) VALUES (@org_grn, @page_id) ON CONFLICT DO NOTHING;
+
+-- name: TakeInErrand :exec
+INSERT INTO task_errands (owner_grn, id, org_grn, task_id, bot_grn, bot_name, bot_look, state, since, runs, made_at,
+    over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, start_over, gone_at, left_at)
+VALUES (@owner_grn, @id, @org_grn, @task_id, @bot_grn, @bot_name, sqlc.narg('bot_look'), @state, @since, @runs, @made_at,
+    sqlc.narg('over_why'), sqlc.narg('session_id'), sqlc.narg('run_key'), sqlc.narg('heard_at'),
+    sqlc.narg('conversation'), @fresh, sqlc.narg('stopped_why'), @start_over, sqlc.narg('gone_at'), sqlc.narg('left_at'));
+
+-- name: DropErrandEvents :exec
+-- Takes back what the inserts of a move recorded, which the events there
+-- were stand in place of.
+DELETE FROM task_errand_events WHERE org_grn = @org_grn AND task_id = @task_id;
+
+-- name: TakeInErrandEvent :exec
+INSERT INTO task_errand_events (org_grn, owner_grn, errand_id, task_id, bot_grn, state, why, at, run, session_id,
+    let_page, let_opens, let_readers)
+VALUES (@org_grn, @owner_grn, @errand_id, @task_id, @bot_grn, @state, sqlc.narg('why'), @at, sqlc.narg('run'),
+    sqlc.narg('session_id'), sqlc.narg('let_page'), sqlc.narg('let_opens'), sqlc.narg('let_readers'));
+
+-- name: ShutOrgNotices :exec
+-- Waits for who writes a notice of the organization, and holds off the
+-- next until the end of the transaction.
+SELECT pg_advisory_xact_lock(hashtextextended('garam:notices:' || @org_grn::text, 0));
+
+-- name: ShutNoticeMove :one
+-- As ShutOrgNotices for the notices of no organization.
+SELECT moved_at IS NOT NULL FROM notice_moving FOR UPDATE;
+
+-- name: EndNoticeMove :exec
+UPDATE notice_moving SET moved_at = now();
+
+-- name: TakeInEventRow :exec
+-- As AddEventRow, with whether it was read.
+INSERT INTO inbox_rows (owner_grn, org_grn, kind, link, of_type, service, event, event_kind, locator, at, read_at)
+SELECT @who::text, NULLIF(@org_grn::text, ''), 'event', @link, 'event', @service::text, @event::bigint, @event_kind::text,
+    @locator::text, @at, sqlc.narg('read_at')
+WHERE EXISTS (SELECT 1 FROM users u WHERE u.grn = @who::text)
+    OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = @who::text AND b.state = 'active')
+ON CONFLICT (service, event) DO NOTHING;
+
+-- name: UnmovedOrgs :many
+SELECT o.grn FROM orgs o
+WHERE NOT EXISTS (SELECT 1 FROM org_deletions d WHERE d.org_grn = o.grn AND d.erasing_at IS NOT NULL)
+    AND NOT EXISTS (SELECT 1 FROM task_moving m WHERE m.org_grn = o.grn AND m.moved_at IS NOT NULL)
+ORDER BY o.grn;
+
+-- The way back from the move, and what the operator reads of it
+-- (ADR-0467 decisions 18 to 20). Statements of the whole database, run
+-- with every `serve api` stopped.
+
+-- name: UnopenedPages :many
+SELECT org_grn, page_id FROM task_move_unopened ORDER BY org_grn, page_id;
+
+-- name: LeaveUnopened :execrows
+DELETE FROM task_move_unopened WHERE org_grn = @org_grn AND page_id = @page_id;
+
+-- name: ShutMovedTasks :exec
+LOCK TABLE task_moving, notice_moving IN EXCLUSIVE MODE;
+
+-- name: CountChangedSinceMove :one
+-- The tasks of moved organizations made, changed or deleted since.
+WITH moved AS (SELECT org_grn, moved_at FROM task_moving WHERE moved_at IS NOT NULL)
+SELECT count(*) FROM (
+    SELECT t.org_grn, t.id FROM tasks t JOIN moved m USING (org_grn) WHERE t.made_at > m.moved_at
+    UNION SELECT c.org_grn, c.task_id FROM task_changes c JOIN moved m USING (org_grn) WHERE c.at > m.moved_at
+    UNION SELECT v.org_grn, v.task_id FROM task_moves v JOIN moved m USING (org_grn) WHERE v.at > m.moved_at
+    UNION SELECT k.org_grn, k.task_id FROM task_comments k JOIN moved m USING (org_grn)
+        WHERE k.at > m.moved_at OR k.edited_at > m.moved_at
+    UNION SELECT e.org_grn, e.task_id FROM task_errands e JOIN moved m USING (org_grn) WHERE e.made_at > m.moved_at
+    UNION SELECT q.org_grn, q.task_id FROM task_errand_questions q JOIN moved m USING (org_grn) WHERE q.at > m.moved_at
+    UNION SELECT a.org_grn, a.task_id FROM task_errand_answers a JOIN moved m USING (org_grn) WHERE a.at > m.moved_at
+    UNION SELECT g.org_grn, g.task_id FROM task_gone g JOIN moved m USING (org_grn)
+    UNION SELECT g.org_grn, g.task_id FROM task_gone_comments g JOIN moved m USING (org_grn)
+) AS changed;
+
+-- name: DropMovedInboxRows :exec
+-- Those of tasks and of what Cowork told. A call's and an export's rows
+-- are not the move's.
+DELETE FROM inbox_rows WHERE of_type IN ('move', 'comment', 'event');
+
+-- name: DropMovedErrands :exec
+DELETE FROM task_errands;
+
+-- name: DropMovedErrandRecords :exec
+DELETE FROM task_errand_events;
+
+-- name: DropMovedTasks :exec
+DELETE FROM tasks;
+
+-- name: DropMovedGone :exec
+DELETE FROM task_gone;
+
+-- name: DropMovedUnopened :exec
+DELETE FROM task_move_unopened;
+
+-- name: UnmarkNotices :exec
+UPDATE notice_moving SET moved_at = NULL;
+
+-- name: UnmarkTasks :exec
+DELETE FROM task_moving;
+
+-- name: HeldTasks :many
+SELECT task_id FROM task_held WHERE org_grn = @org_grn ORDER BY task_id;
+
+-- name: HeldOrgs :many
+SELECT DISTINCT org_grn FROM task_held ORDER BY org_grn;
+
+-- name: DropHeldErrands :exec
+-- Before their task is moved anew, with what was asked and said of them.
+DELETE FROM task_errands e WHERE e.org_grn = @org_grn AND e.task_id = @task_id
+  AND EXISTS (SELECT 1 FROM task_held h WHERE h.org_grn = e.org_grn AND h.task_id = e.task_id);
+
+-- name: DropHeldErrandEvents :exec
+DELETE FROM task_errand_events e WHERE e.org_grn = @org_grn AND e.task_id = @task_id
+  AND EXISTS (SELECT 1 FROM task_held h WHERE h.org_grn = e.org_grn AND h.task_id = e.task_id);
+
+-- name: DropHeld :execrows
+-- Only a task still held.
+DELETE FROM tasks t WHERE t.org_grn = @org_grn AND t.id = @task_id
+  AND EXISTS (SELECT 1 FROM task_held h WHERE h.org_grn = t.org_grn AND h.task_id = t.id);
+
+-- name: ForgetGone :exec
+-- Nobody saw a held task, so nobody is told that it went.
+DELETE FROM task_gone WHERE org_grn = @org_grn AND task_id = @task_id;
+
+-- name: MoveChecked :one
+-- Whether the move of org may go on without reading its rules: it is
+-- begun, or an operator passed it.
+SELECT (EXISTS (SELECT 1 FROM task_moving m WHERE m.org_grn = @org_grn)
+    OR EXISTS (SELECT 1 FROM task_move_forbidden f WHERE f.org_grn = @org_grn AND f.passed_at IS NOT NULL))::boolean;
+
+-- name: NoteForbidden :exec
+INSERT INTO task_move_forbidden (org_grn, rules) VALUES (@org_grn, @rules)
+ON CONFLICT (org_grn) DO UPDATE SET rules = excluded.rules;
+
+-- name: ClearForbidden :exec
+DELETE FROM task_move_forbidden WHERE org_grn = @org_grn AND passed_at IS NULL;
+
+-- name: Forbidden :many
+SELECT org_grn, rules FROM task_move_forbidden WHERE passed_at IS NULL ORDER BY org_grn;
+
+-- name: PassForbidden :execrows
+-- Only an organization held for its rules and not moved yet.
+UPDATE task_move_forbidden f SET passed_at = now()
+WHERE f.org_grn = @org_grn AND f.passed_at IS NULL;
+
+-- name: ForgetForbidden :exec
+DELETE FROM task_move_forbidden;
+
+-- name: OldestOwner :one
+SELECT user_grn FROM org_members
+WHERE org_grn = @org_grn AND role = 'owner' AND suspended_at IS NULL
+ORDER BY created_at, user_grn LIMIT 1;
