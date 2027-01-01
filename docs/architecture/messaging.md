@@ -352,6 +352,10 @@ bot, in `bot_declarations` and in the log its connector reads
   whether it holds content and whether that is sealed, and a column it
   says nothing of fails it.
 
+The words of an order, and of the item that carries it on the maker's
+board, are kept the same way, as
+[organizations.md](./organizations.md) says.
+
 ## A bot's mailbox
 
 The messages addressed to a bot garam declared, and how its process
