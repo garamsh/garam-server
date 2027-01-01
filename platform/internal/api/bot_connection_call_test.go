@@ -67,8 +67,12 @@ func TestBotConnectionCall_OnlyARunThatMayReachesTheRoutes(t *testing.T) {
 		unnamed := d.send(t, r.method, d.f.path(r.path), r.body, d.issueFor(t, d.bot, "iam:bot.tool-call"), d.proving)
 		assert.Contains(t, unnamed.Body.String(), "bot.no_run", r.path)
 
-		unscoped := d.send(t, r.method, d.f.path(r.path), r.body, d.issueFor(t, d.bot, "iam:document.read"), d.proving)
+		// A run that may, and a token that names no scope of the routes.
+		run := uuid.NewString()
+		d.runs.standing[run] = botrun.Standing{Kind: botrun.KindOwner, ID: run}
+		unscoped := d.send(t, r.method, d.f.path(r.path), r.body, d.issueRun(t, run, "iam:document.read"), d.proving)
 		assert.Equal(t, http.StatusForbidden, unscoped.Code, "%s: %s", r.path, unscoped.Body)
+		assert.NotContains(t, unscoped.Body.String(), "bot.", r.path)
 
 		others := strings.Replace(r.path, d.bot.Identifier, "another", 1)
 		rec = d.as(t, byPerson, r.method, others, r.body)

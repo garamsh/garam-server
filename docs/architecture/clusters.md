@@ -343,7 +343,7 @@ instance, first met here.
   (`GARAM_CONNECTION_CALL_LIMIT`). The connection keeps the account the
   service named and a number drawn from one sequence at each connecting:
   a token is read for the provider and the number decided on, and for no
-  other. No route gives a bot a tool or takes its call yet. A tool whose schema
+  other. A tool whose schema
   the database does not take is left out of the list alone.
 - **A bot holds the connections it was given**
   ([ADR-0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)
@@ -394,12 +394,28 @@ instance, first met here.
   it whole, and only theirs is among one's own cards. Both lists answer
   these to a person in person alone, from a browser's session or an
   app's.
-- **Decided, not built: the bot's side of a call**
+- **A bot calls what it was given, by a run's token**
+  ([ADR-0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)
+  decision 6). `listBotConnectionTools`, `callBotConnectionTool` and
+  `readConnectionCall` take the bot's delegated token that names the
+  scope `iam:bot.tool-call` and a run of the kind `chat`, `owner`,
+  `given`, `automation` or `wait`; another kind is
+  `bot.run_restricted`. The list is of the connections the bot was given
+  and can use, without what the rules forbid, and marks no run. What a
+  service answered goes out only once the run bears the outside-words
+  mark ([ADR-0408](./adr/0408-a-run-is-a-row-garam-keeps-a-run-garam-began-by-itself-with-outside-words-makes-no-outward-write-and-a-cluster-run-acts-only-as-the-owner-the-cluster-confirmed.md)),
+  and only the run that made a call reads it.
+- **Who may configure a bot, and who answered, are told in the Inbox**
+  ([ADR-0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)
+  decisions 4 and 5). A row of `inbox_rows` of the kind `event`, which
+  opens the bot, is written where a connection is made again with
+  another account or more scopes, for each member who may configure a
+  bot that has it, and where another comes to answer for a bot while an
+  ask is open, for who answered before. It is listed with the bot's
+  rows of calls, to a person in person alone.
+- **Decided, not built: what follows an answer**
   ([ADR-0477](./adr/0477-garam-server-calls-an-organizations-connected-services-itself-one-function-decides-each-call-and-a-call-that-waits-is-a-row-handed-over-once.md)).
-  No route takes a bot's call, because what a service answers is outside
-  words and marks the run before it goes out, and no run keeps that mark
-  yet. Nor is the run that follows an answer, or the notice to those
-  who may configure the organization that the account changed.
+  No run follows an answer, so only the run that asked reads the result.
 - **A PC is no place, and the PC places the desktop registered are
   deleted**
   ([ADR-0349](./adr/0349-the-platform-deletes-the-pc-places-the-desktop-registered-and-keeps-every-instance-route-for-clusters.md),
