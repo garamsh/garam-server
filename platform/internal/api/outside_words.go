@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/garamsh/garam-server/platform/internal/asking"
 	"github.com/garamsh/garam-server/platform/internal/botrun"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/outside"
@@ -53,13 +54,13 @@ func forRun(r *http.Request) *answering {
 	return nil
 }
 
-// WithOutsideWords gives each request a place for who writes in it and for
-// the run it answers, and holds an answer to a run back where the route
+// WithOutsideWords gives each request a place for who writes in it, for
+// who asked in its run and for the run it answers, and holds an answer to a run back where the route
 // did not say what it gives.
 func WithOutsideWords(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		at := &answering{header: w.Header()}
-		ctx := context.WithValue(outside.WithWriter(r.Context()), answeringKey{}, at)
+		ctx := context.WithValue(asking.With(outside.WithWriter(r.Context())), answeringKey{}, at)
 		next.ServeHTTP(&saidWriter{ResponseWriter: w, at: at}, r.WithContext(ctx))
 	})
 }

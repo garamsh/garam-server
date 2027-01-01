@@ -20,6 +20,7 @@ import (
 	machinegen "github.com/garamsh/garam-server/platform/api/machine"
 	"github.com/garamsh/garam-server/platform/internal/app"
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
+	"github.com/garamsh/garam-server/platform/internal/asking"
 	auditpg "github.com/garamsh/garam-server/platform/internal/audit/postgres"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	"github.com/garamsh/garam-server/platform/internal/bot"
@@ -225,7 +226,7 @@ func serveMachine(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	connections, err := connectionService(ctx, pool, connectionKey, obs.logger)
+	connections, _, err := connectionService(ctx, pool, connectionKey, obs.logger)
 	if err != nil {
 		return err
 	}
@@ -573,7 +574,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 		// over.
 		mux.Handle(machineapi.ChannelRoute, machineapi.LiveChannel(cfg.LiveChannel))
 	}
-	handler := http.Handler(mux)
+	handler := asking.Held(mux)
 	return obs.machineServer(identityTokens{operators: operatorStore, bots: recordStore, instances: appStore}, evidence, cfg.Certificate, handler), nil
 }
 

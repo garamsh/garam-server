@@ -79,8 +79,9 @@ sessions: user_grn token_hash kind name refresh_hash cnf_jkt device_name
     previous_refresh_hash
 sign_in_addresses: user_grn address_hash
 sign_in_grants: sealed_token
+slack_channel_bots: bot_grn
 slack_link_tries: user_grn session_id state_hash nonce_hash
-slack_people: slack_user user_grn name
+slack_people: slack_user user_grn name rooms
 team_mail: writer_grn for_grn holder_grn via_contact
 user_photos: user_grn photo_key
 user_sign_ins: user_grn kind value_hash address_hash
@@ -379,9 +380,11 @@ registered_bot_mail: id direction in_reply_to
 registered_bots: org_grn state isolation seat_grn
 sessions: signed_in_by
 sign_up_attempts: attempt_id
+slack_channels: team_id channel name
 slack_events: event_id
 slack_link_tries: org_grn ended
 slack_people: team_id org_grn
+slack_pictures: id team_id look
 slack_workspaces: team_id org_grn name bot_user
 store_files: role media_type
 store_order_messages: side kind

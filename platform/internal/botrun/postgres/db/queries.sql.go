@@ -41,6 +41,66 @@ func (q *Queries) AddAskerMidway(ctx context.Context, arg AddAskerMidwayParams) 
 	return err
 }
 
+const askedInRun = `-- name: AskedInRun :many
+SELECT DISTINCT a.who_grn,
+    coalesce(CASE WHEN p.grn IS NOT NULL AND p.owner_grn IS NULL THEN p.grn ELSE o.grn END, '')::text AS subject_grn,
+    coalesce(CASE WHEN p.owner_grn IS NOT NULL THEN p.grn END, '')::text AS actor_grn,
+    EXISTS (SELECT 1 FROM registered_bots r
+        WHERE r.org_grn = $1 AND r.grn = $2 AND r.owner_grn = a.who_grn) AS owns
+FROM bot_run_askers a
+LEFT JOIN cowork_parties p ON p.org_grn = $1 AND p.grn = a.who_grn AND p.active
+    AND NOT EXISTS (SELECT 1 FROM bot_switch_offs s WHERE s.bot_grn = p.grn)
+    AND NOT EXISTS (SELECT 1 FROM personal_bots x WHERE x.grn = p.grn AND x.switched_off_at IS NOT NULL)
+LEFT JOIN personal_bots pb ON p.grn IS NULL AND pb.grn = a.who_grn AND pb.switched_off_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM bot_switch_offs s WHERE s.bot_grn = pb.grn)
+LEFT JOIN cowork_parties o ON o.org_grn = $1 AND o.grn = coalesce(p.owner_grn, pb.owner_grn)
+    AND NOT o.bot AND o.active
+WHERE a.run_id = $3
+`
+
+type AskedInRunParams struct {
+	OrgGrn string
+	BotGrn string
+	RunID  pgtype.UUID
+}
+
+type AskedInRunRow struct {
+	WhoGrn     string
+	SubjectGrn string
+	ActorGrn   string
+	Owns       bool
+}
+
+// Each who asked in the run as the policy service is asked about them: a
+// person who is active in the organization, a bot of it with its owner,
+// who is active too, a bot nobody owns, and the owner of a personal bot
+// that is none of the organization's. subject_grn is ” for one who is
+// none of these or a bot switched off. owns is that they own bot_grn.
+func (q *Queries) AskedInRun(ctx context.Context, arg AskedInRunParams) ([]AskedInRunRow, error) {
+	rows, err := q.db.Query(ctx, askedInRun, arg.OrgGrn, arg.BotGrn, arg.RunID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AskedInRunRow
+	for rows.Next() {
+		var i AskedInRunRow
+		if err := rows.Scan(
+			&i.WhoGrn,
+			&i.SubjectGrn,
+			&i.ActorGrn,
+			&i.Owns,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const askersOfBotRun = `-- name: AskersOfBotRun :many
 SELECT a.who_grn FROM bot_run_askers a JOIN bot_runs r ON r.id = a.run_id
 WHERE r.id = $1 AND r.bot_grn = $2
@@ -1096,6 +1156,42 @@ func (q *Queries) RunStands(ctx context.Context, arg RunStandsParams) (bool, err
 	return column_1, err
 }
 
+const runToStop = `-- name: RunToStop :one
+SELECT r.kind, (r.ended_at IS NOT NULL)::boolean AS over,
+    EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = $1) AS asked
+FROM bot_runs r
+WHERE r.id = $2 AND r.org_grn = $3 AND r.bot_grn = $4
+    AND (r.ended_at IS NULL OR r.ended_at > now() - $5::interval AND r.ended NOT IN ('not_begun', 'not_chosen'))
+`
+
+type RunToStopParams struct {
+	WhoGrn string
+	ID     pgtype.UUID
+	OrgGrn string
+	BotGrn string
+	Kept   pgtype.Interval
+}
+
+type RunToStopRow struct {
+	Kind  string
+	Over  bool
+	Asked bool
+}
+
+// A run ShownRuns leaves out for how or when it ended is none.
+func (q *Queries) RunToStop(ctx context.Context, arg RunToStopParams) (RunToStopRow, error) {
+	row := q.db.QueryRow(ctx, runToStop,
+		arg.WhoGrn,
+		arg.ID,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.Kept,
+	)
+	var i RunToStopRow
+	err := row.Scan(&i.Kind, &i.Over, &i.Asked)
+	return i, err
+}
+
 const runsOnTask = `-- name: RunsOnTask :many
 SELECT id, bot_grn FROM bot_runs r
 WHERE r.org_grn = $1 AND r.task_id = $2::uuid
@@ -1151,6 +1247,148 @@ FOR SHARE
 func (q *Queries) ShareWaitingTasks(ctx context.Context, botGrn string) error {
 	_, err := q.db.Exec(ctx, shareWaitingTasks, botGrn)
 	return err
+}
+
+const shownRun = `-- name: ShownRun :one
+SELECT r.id, r.kind, r.outside, r.begun_at, r.ended_at, r.ended, r.task_id,
+    ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = r.id ORDER BY a.who_grn)::text[] AS askers,
+    EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = $1) AS asked
+FROM bot_runs r
+WHERE r.id = $2 AND r.org_grn = $3 AND r.bot_grn = $4
+    AND (r.ended_at IS NULL OR r.ended_at > now() - $5::interval AND r.ended NOT IN ('not_begun', 'not_chosen'))
+    AND (r.ended_at IS NULL
+        OR $6::boolean AND r.kind IN ('given', 'automation', 'wait')
+        OR EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = $1))
+`
+
+type ShownRunParams struct {
+	WhoGrn     string
+	ID         pgtype.UUID
+	OrgGrn     string
+	BotGrn     string
+	Kept       pgtype.Interval
+	Configures bool
+}
+
+type ShownRunRow struct {
+	ID      pgtype.UUID
+	Kind    string
+	Outside bool
+	BegunAt pgtype.Timestamptz
+	EndedAt pgtype.Timestamptz
+	Ended   pgtype.Text
+	TaskID  pgtype.UUID
+	Askers  []string
+	Asked   bool
+}
+
+// One run as ShownRuns would list it, found by its ID.
+func (q *Queries) ShownRun(ctx context.Context, arg ShownRunParams) (ShownRunRow, error) {
+	row := q.db.QueryRow(ctx, shownRun,
+		arg.WhoGrn,
+		arg.ID,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.Kept,
+		arg.Configures,
+	)
+	var i ShownRunRow
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.Outside,
+		&i.BegunAt,
+		&i.EndedAt,
+		&i.Ended,
+		&i.TaskID,
+		&i.Askers,
+		&i.Asked,
+	)
+	return i, err
+}
+
+const shownRuns = `-- name: ShownRuns :many
+SELECT r.id, r.kind, r.outside, r.begun_at, r.ended_at, r.ended, r.task_id,
+    ARRAY(SELECT a.who_grn FROM bot_run_askers a WHERE a.run_id = r.id ORDER BY a.who_grn)::text[] AS askers,
+    EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = $1) AS asked
+FROM bot_runs r
+WHERE r.org_grn = $2 AND r.bot_grn = $3
+    AND (r.ended_at IS NULL OR r.ended_at > now() - $4::interval AND r.ended NOT IN ('not_begun', 'not_chosen'))
+    AND (r.ended_at IS NULL
+        OR $5::boolean AND r.kind IN ('given', 'automation', 'wait')
+        OR EXISTS (SELECT 1 FROM bot_run_askers a WHERE a.run_id = r.id AND a.who_grn = $1))
+    AND ($6::text IS NULL OR coalesce(r.ended, 'running') = $6::text)
+    AND ($7::timestamptz IS NULL
+        OR (r.begun_at, r.id) < ($7::timestamptz, $8::uuid))
+ORDER BY r.begun_at DESC, r.id DESC
+LIMIT $9
+`
+
+type ShownRunsParams struct {
+	WhoGrn     string
+	OrgGrn     string
+	BotGrn     string
+	Kept       pgtype.Interval
+	Configures bool
+	State      pgtype.Text
+	BeforeAt   pgtype.Timestamptz
+	BeforeID   pgtype.UUID
+	Most       int32
+}
+
+type ShownRunsRow struct {
+	ID      pgtype.UUID
+	Kind    string
+	Outside bool
+	BegunAt pgtype.Timestamptz
+	EndedAt pgtype.Timestamptz
+	Ended   pgtype.Text
+	TaskID  pgtype.UUID
+	Askers  []string
+	Asked   bool
+}
+
+// The runs of one bot a viewer is listed, the latest first. One that did
+// not begin has no state to show. An ended one is answered to who asked
+// and, of a run nobody's turn began, to who may configure the bot.
+func (q *Queries) ShownRuns(ctx context.Context, arg ShownRunsParams) ([]ShownRunsRow, error) {
+	rows, err := q.db.Query(ctx, shownRuns,
+		arg.WhoGrn,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.Kept,
+		arg.Configures,
+		arg.State,
+		arg.BeforeAt,
+		arg.BeforeID,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ShownRunsRow
+	for rows.Next() {
+		var i ShownRunsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Outside,
+			&i.BegunAt,
+			&i.EndedAt,
+			&i.Ended,
+			&i.TaskID,
+			&i.Askers,
+			&i.Asked,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const spentGivenTurns = `-- name: SpentGivenTurns :many
@@ -1332,6 +1570,19 @@ func (q *Queries) StopRunsByThemselves(ctx context.Context, arg StopRunsByThemse
 	return err
 }
 
+const stopTurnOfRun = `-- name: StopTurnOfRun :exec
+UPDATE bot_chat_turns SET stopped_at = now()
+WHERE id = (SELECT r.turn_id FROM bot_runs r WHERE r.id = $1 AND r.ended_at IS NULL)
+    AND stopped_at IS NULL AND completed_at IS NULL
+`
+
+// Writes the stop on the turn of the run, which is where the process
+// hears of it. It goes first, so that a turn is locked before its run.
+func (q *Queries) StopTurnOfRun(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, stopTurnOfRun, id)
+	return err
+}
+
 const stopTurnsByThemselves = `-- name: StopTurnsByThemselves :exec
 UPDATE bot_chat_turns SET stopped_at = now()
 WHERE id IN (SELECT r.turn_id FROM bot_runs r
@@ -1366,6 +1617,15 @@ func (q *Queries) TaskMovedOn(ctx context.Context, id pgtype.UUID) (bool, error)
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const tellRunToStop = `-- name: TellRunToStop :exec
+UPDATE bot_runs SET stop_at = now() WHERE id = $1 AND ended_at IS NULL AND stop_at IS NULL
+`
+
+func (q *Queries) TellRunToStop(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, tellRunToStop, id)
+	return err
 }
 
 const turnAskers = `-- name: TurnAskers :many

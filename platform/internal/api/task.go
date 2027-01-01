@@ -12,6 +12,7 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/botlook"
+	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/message"
@@ -182,17 +183,41 @@ func (s *Server) taskStarts(r *http.Request, c *caller) func(context.Context, st
 				return false, errorx.Wrap(err, "stored asker", errorx.KindInternal)
 			}
 			q := policydecision.Question{Subject: asker}
-			if asker == c.user.GRN {
+			if botrecord.IsPersonal(asker) {
+				// The policy service is told of no personal bot, which is
+				// asked about as its owner.
+				owner, ok, err := s.ownerOfPersonal(ctx, asker)
+				if err != nil || !ok {
+					return false, err
+				}
+				q.Subject = owner
+			} else if asker == c.user.GRN {
 				q = partiesOf(c.user)
 			}
 			q.Action, q.Resource, q.Probe = org.ActionBotChat, target, true
-			if asker.ServiceType != user.ServiceType {
+			if q.Subject.ServiceType != user.ServiceType {
 				q.Action = message.ActionSend
 			}
 			asked[i] = q
 		}
 		return s.allowsAll(ctx, asked)
 	}
+}
+
+// ownerOfPersonal answers who owns a personal bot that is on, and false
+// where there is none.
+func (s *Server) ownerOfPersonal(ctx context.Context, b grn.GRN) (grn.GRN, bool, error) {
+	if s.botRecords == nil {
+		return grn.GRN{}, false, nil
+	}
+	held, err := s.botRecords.GetPersonal(ctx, b)
+	if errorx.IsKind(err, errorx.KindNotFound) {
+		return grn.GRN{}, false, nil
+	}
+	if err != nil || held.SwitchedOffAt != nil {
+		return grn.GRN{}, false, err
+	}
+	return held.Owner, true, nil
 }
 
 // newTaskBound bounds whom each bot brings into tasks an hour, in this

@@ -3,10 +3,8 @@ package slackapp
 import (
 	"context"
 	"crypto/subtle"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -42,30 +40,13 @@ type SignIn struct {
 	Client *http.Client
 }
 
-const (
-	// slackWithin bounds each answer of Slack's that somebody waits for.
-	slackWithin = 5 * time.Second
-	// maxSlackAnswer bounds what is read of one.
-	maxSlackAnswer = 1 << 20
-)
-
-// errAppEnded is that Slack ended the app's token in a workspace.
-var errAppEnded = errors.New("slack ended the app in the workspace")
-
 type signIn struct {
 	SignIn
 	verifier *oidc.IDTokenVerifier
 }
 
 func newSignIn(s SignIn, now func() time.Time) signIn {
-	client := http.Client{}
-	if s.Client != nil {
-		client = *s.Client
-	}
-	client.Timeout = slackWithin
-	// What is sent holds the app's secret or its token.
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	s.Client = &client
+	s.Client = bounded(s.Client)
 	// The context of the key set carries its client alone; each key is read
 	// in the context it is asked for in.
 	keys := oidc.NewRemoteKeySet(oidc.ClientContext(context.Background(), s.Client), s.Endpoints.Keys)
@@ -94,13 +75,13 @@ func (s signIn) whoSignedIn(ctx context.Context, code string, nonce []byte) (per
 		IDToken string `json:"id_token"`
 	}
 	form := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {s.Redirect}}
-	if err := s.ask(ctx, s.Endpoints.Token, form, func(r *http.Request) {
+	if err := ask(ctx, s.Client, s.Endpoints.Token, form, func(r *http.Request) {
 		r.SetBasicAuth(url.QueryEscape(s.ClientID), url.QueryEscape(s.ClientSecret))
 	}, &answer); err != nil {
 		return person{}, noAnswer(err)
 	}
 	if !answer.OK {
-		return person{}, noAnswer(fmt.Errorf("the code was refused: %s", word(answer.Error)))
+		return person{}, noAnswer(fmt.Errorf("the code was refused: %s", Word(answer.Error)))
 	}
 	token, err := s.verifier.Verify(oidc.ClientContext(ctx, s.Client), answer.IDToken)
 	if err != nil {
@@ -136,16 +117,16 @@ func (s signIn) nameOf(ctx context.Context, token, user string) (string, error) 
 			} `json:"profile"`
 		} `json:"user"`
 	}
-	if err := s.ask(ctx, s.Endpoints.Person, url.Values{"user": {user}}, func(r *http.Request) {
+	if err := ask(ctx, s.Client, s.Endpoints.Person, url.Values{"user": {user}}, func(r *http.Request) {
 		r.Header.Set("Authorization", "Bearer "+token)
 	}, &answer); err != nil {
 		return "", err
 	}
 	switch {
-	case answer.Error == "token_revoked" || answer.Error == "account_inactive":
+	case AppEnded(answer.Error):
 		return "", errAppEnded
 	case !answer.OK:
-		return "", fmt.Errorf("slack refused a person's name: %s", word(answer.Error))
+		return "", fmt.Errorf("slack refused a person's name: %s", Word(answer.Error))
 	}
 	for _, name := range []string{answer.User.Profile.DisplayName, answer.User.Profile.RealName, answer.User.RealName} {
 		if name = strings.TrimSpace(name); name != "" {
@@ -155,29 +136,6 @@ func (s signIn) nameOf(ctx context.Context, token, user string) (string, error) 
 	return "", nil
 }
 
-// ask posts form to one of Slack's methods and reads its answer into out.
-func (s signIn) ask(ctx context.Context, method string, form url.Values, as func(*http.Request), out any) error {
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, method, strings.NewReader(form.Encode()))
-	if err != nil {
-		return err
-	}
-	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	as(request)
-	response, err := s.Client.Do(request)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = response.Body.Close() }()
-	raw, err := io.ReadAll(io.LimitReader(response.Body, maxSlackAnswer))
-	if err != nil {
-		return err
-	}
-	if json.Unmarshal(raw, out) != nil {
-		return fmt.Errorf("slack answered %d and no JSON", response.StatusCode)
-	}
-	return nil
-}
-
 // unanswered is ErrNoAnswer, and why for a log alone.
 type unanswered struct{ why error }
 
@@ -185,11 +143,3 @@ func noAnswer(why error) error { return &unanswered{why} }
 
 func (u *unanswered) Error() string { return ErrNoAnswer.Error() }
 func (u *unanswered) Unwrap() error { return ErrNoAnswer }
-
-// word is one of Slack's error codes as a log may have it.
-func word(code string) string {
-	if code == "" || strings.Trim(code, "abcdefghijklmnopqrstuvwxyz_") != "" || len(code) > 64 {
-		return "no code"
-	}
-	return code
-}
