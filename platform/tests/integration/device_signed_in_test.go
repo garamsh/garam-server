@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	accountpg "github.com/garamsh/garam-server/platform/internal/account/postgres"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -50,7 +49,7 @@ func TestDeviceSession_RefreshKeepsWhenItsPersonSignedIn(t *testing.T) {
 func TestAccountDeletion_TakingItBackKeepsTheSessionItIsTakenBackWith(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	accounts, s := accountpg.New(p, keySpace(t, p)), authnpg.NewSessionStore(p)
+	accounts, s := accountsOn(t, p), authnpg.NewSessionStore(p)
 	g := grnOf("user", "ada")
 	require.NoError(t, userpg.New(p).Create(ctx, user.New(g, "Ada")))
 	key := strings.Repeat("A", 43)

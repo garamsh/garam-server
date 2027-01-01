@@ -219,7 +219,7 @@ func settled(ctx context.Context, q *queries, org grn.GRN, pages []pgtype.UUID, 
 // page to may not read, as asked has it of the policy service too, and
 // who that is. Those the owner let the errand tell are none.
 func conversationMisses(ctx context.Context, q *queries, org grn.GRN, c conversation, to pgtype.UUID, asked document.ErrandAsked) ([]document.ErrandPage, error) {
-	read, err := q.ErrandReads(ctx, db.ErrandReadsParams{NodeID: c.task, BotGrn: c.bot, Conversation: c.number})
+	read, err := q.ErrandReads(ctx, db.ErrandReadsParams{NodeID: c.task, OrgGrn: org.String(), BotGrn: c.bot, Conversation: c.number})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read what the conversation has read", nil, nil)
 	}
@@ -372,7 +372,7 @@ func errandStamp(ctx context.Context, q *queries, org grn.GRN, pages []pgtype.UU
 }
 
 // ErrandRead implements document.ErrandStore.
-func (s *Store) ErrandRead(ctx context.Context, task, bot string) ([]string, error) {
+func (s *Store) ErrandRead(ctx context.Context, org grn.GRN, task, bot string) ([]string, error) {
 	id, err := nodeID(task)
 	if err != nil {
 		return nil, document.ErrUnknownNode
@@ -382,7 +382,7 @@ func (s *Store) ErrandRead(ctx context.Context, task, bot string) ([]string, err
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read the conversation", nil, nil)
 	}
-	read, err := q.ErrandReads(ctx, db.ErrandReadsParams{NodeID: id, BotGrn: bot, Conversation: last})
+	read, err := q.ErrandReads(ctx, db.ErrandReadsParams{NodeID: id, OrgGrn: org.String(), BotGrn: bot, Conversation: last})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read what the conversation has read", nil, nil)
 	}

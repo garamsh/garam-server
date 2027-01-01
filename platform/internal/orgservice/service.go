@@ -26,6 +26,7 @@ type Preview struct {
 // It answers what is there and decides nothing about who asks but for a
 // copy: whether they may read a page is the caller's to ask.
 type Service interface {
+	Sayings
 	// Previews answers those of the pages of org that are outside the
 	// trash, by the ID each was asked by.
 	Previews(ctx context.Context, org grn.GRN, ids []string) (map[string]Preview, error)

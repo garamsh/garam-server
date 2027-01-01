@@ -1,4 +1,4 @@
--- Reads the rows that migration 000294 left unread, beside what is
+-- Reads the rows that migration 000279 left unread, beside what is
 -- written meanwhile.
 --
 -- What this does to stored rows: nothing.

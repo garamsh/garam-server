@@ -224,6 +224,7 @@ sql:
       - internal/document/postgres/queries.sql
       - internal/document/postgres/queries_comment.sql
       - internal/document/postgres/queries_errand.sql
+      - internal/document/postgres/queries_event.sql
       - internal/document/postgres/queries_export.sql
       - internal/document/postgres/queries_notice.sql
       - internal/document/postgres/queries_skill.sql
@@ -251,6 +252,15 @@ sql:
       go:
         package: db
         out: internal/orgevent/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/slackapp/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/slackapp/postgres/db
         sql_package: pgx/v5
         omit_unused_structs: true
   - engine: postgresql

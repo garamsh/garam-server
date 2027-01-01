@@ -252,7 +252,7 @@ func TestOutsideWords_EveryTableWithAMarkSetsItAndHoldsIt(t *testing.T) {
 		seen++
 	}
 	require.NoError(t, rows.Err())
-	assert.Equal(t, 11, seen)
+	assert.Equal(t, 13, seen)
 }
 
 func TestOutsideWords_CommentsAndMailBearTheMark(t *testing.T) {
@@ -541,8 +541,19 @@ func TestOutsideWords_WhatWasThereIsReadByWhoWroteIt(t *testing.T) {
 	letter, err := w.store.Send(t.Context(), w.bot, w.sender, "a letter")
 	require.NoError(t, err)
 
+	// What stands on the marks' functions goes first, as it does on the
+	// way back.
+	errands := func(name string) {
+		t.Helper()
+		found := strings.Replace(downOf(t, "task_errands"), ".down.sql", "."+name+".sql", 1)
+		sql, err := os.ReadFile(found)
+		require.NoError(t, err)
+		execSQL(t, w.pool, string(sql))
+	}
+	errands("down")
 	step("down")
 	step("up")
+	errands("up")
 
 	for id, want := range map[string]*bool{member: new(false), gone: new(false), bots: nil, edited: nil, marked: new(true)} {
 		assert.Equal(t, want, w.mark(id), map[string]string{

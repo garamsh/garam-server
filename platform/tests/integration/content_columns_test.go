@@ -119,7 +119,8 @@ dpop_nonces: nonce
 email_address_holders: org_grn bot_grn
 email_addresses: org_grn kind name_digest
 email_codes: flow_hash code_hash address_hash count_hash client network
-email_domains: org_grn name proof records state changes found
+email_connects: org_grn by_grn name
+email_domains: org_grn name proof records state changes found connected_by
 email_org_states: org_grn
 email_readers: org_grn bot_grn reader_grn
 email_settings: org_grn bot_grn value
@@ -127,7 +128,7 @@ group_grants: group_grn resource_grn project_grn role granted_by
 group_members: group_grn member_grn
 groups: grn org_grn name roles policies parent_grn contact_grn
 held_sign_ins: token_hash kind value_hash former_grn nickname address_hash return_path
-inbox_rows: owner_grn org_grn kind link of_type company notice subject
+inbox_rows: owner_grn org_grn kind link locator of_type service event_kind company notice subject
 installation_endings: org_grn kind app_name owner_grn owner_name
 installation_tokens: token_hash installation_grn
 installations: grn org_grn app_grn scope project_grns created_by accepted_actions
@@ -204,6 +205,10 @@ sessions: token_hash user_grn kind name refresh_hash cnf_jkt device_name signed_
 sign_in_addresses: user_grn address_hash
 sign_in_grants: sealed_token
 sign_up_attempts: attempt_id client network
+slack_events: event_id
+slack_link_tries: org_grn user_grn session_id state_hash nonce_hash ended
+slack_people: team_id slack_user org_grn user_grn name
+slack_workspaces: team_id org_grn name bot_user
 store_files: owner_grn role media_type
 user_photos: id user_grn
 user_sign_ins: kind value_hash user_grn address_hash

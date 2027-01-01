@@ -28,6 +28,8 @@ cowork_copies: owner_grn name body name_sealed body_sealed source
 cowork_draft_keys: user_grn draft_key
 cowork_errand_pages: owner_grn
 cowork_errands: bot_name bot_look
+cowork_events: reader_grn
+task_errands: bot_name bot_look
 cowork_notices: user_grn
 cowork_room_members: member_grn
 cowork_shares: recipient_grn
@@ -77,6 +79,8 @@ sessions: user_grn token_hash kind name refresh_hash cnf_jkt device_name
     previous_refresh_hash
 sign_in_addresses: user_grn address_hash
 sign_in_grants: sealed_token
+slack_link_tries: user_grn session_id state_hash nonce_hash
+slack_people: slack_user user_grn name
 team_mail: writer_grn for_grn holder_grn via_contact
 user_photos: user_grn photo_key
 user_sign_ins: user_grn kind value_hash address_hash
@@ -188,12 +192,18 @@ team_mail: team_name body body_sealed
 task_answers: by_grn said
 task_changes: by_grn
 task_comments: by_grn said
+task_errand_answers: said
+task_errand_events: owner_grn bot_grn let_readers
+task_errand_questions: owner_grn said
+task_errands: owner_grn bot_grn
 task_moves: by_grn said
 task_people: who_grn
 task_questions: by_grn said
 tasks: head text
 org_changes: actor_grn owner_grn asked_by item member_grn made
 connections: account
+email_domains: connected_by
+email_connects: by_grn
 `
 
 // columnsOfNobody say nothing of a person: they name an organization, a
@@ -279,6 +289,7 @@ cowork_comments: place
 cowork_draft_keys: org_grn
 cowork_errand_events: org_grn state why
 cowork_errands: org_grn state over_why run_key stopped_why
+cowork_events: org_grn kind link locator
 cowork_files: media_type media_type_sealed
 cowork_node_versions: kind
 cowork_nodes: org_grn kind reserved position links links_sealed
@@ -296,7 +307,7 @@ dpop_nonces: nonce
 group_grants: group_grn resource_grn project_grn role
 group_members: group_grn
 groups: grn org_grn name roles policies parent_grn
-inbox_rows: org_grn kind link of_type notice subject company
+inbox_rows: org_grn kind link of_type notice subject company service event_kind locator
 installation_endings: org_grn kind app_name owner_grn owner_name
 installation_tokens: token_hash installation_grn
 installations: grn org_grn app_grn scope project_grns accepted_actions
@@ -337,7 +348,7 @@ org_mail: org_grn
 org_marks: org_grn entity_type
 org_policy_writes: org_grn
 org_members: org_grn
-org_messages: org_grn
+org_messages: org_grn failure
 org_presence: org_grn
 org_services: org_grn name
 org_trust_policies: org_grn policy
@@ -361,6 +372,10 @@ registered_bot_mail: id direction in_reply_to
 registered_bots: org_grn state isolation seat_grn
 sessions: signed_in_by
 sign_up_attempts: attempt_id
+slack_events: event_id
+slack_link_tries: org_grn ended
+slack_people: team_id org_grn
+slack_workspaces: team_id org_grn name bot_user
 store_files: role media_type
 store_order_messages: side kind
 store_orders: maker_org_grn product_name for_kind state deleted_maker
@@ -371,6 +386,12 @@ task_answers: org_grn
 task_changes: org_grn via parts
 task_comments: org_grn
 task_links: org_grn service target locator
+task_errand_answers: org_grn
+task_errand_events: org_grn state why
+task_errand_questions: org_grn
+task_errands: org_grn state over_why run_key stopped_why
+cowork_errand_pages: org_grn
+cowork_errand_reads: org_grn
 task_gone: org_grn
 task_gone_comments: org_grn
 task_moves: org_grn
@@ -382,6 +403,7 @@ org_changes: org_grn actor_kind operation event kind changed turn_start
     request_id
 connection_tools: org_grn name tools
 email_domains: org_grn name proof records state changes found
+email_connects: org_grn name
 email_org_states: org_grn digest_key_sealed
 email_addresses: org_grn kind name_sealed name_digest
 email_address_holders: org_grn bot_grn

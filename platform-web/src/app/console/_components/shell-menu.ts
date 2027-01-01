@@ -94,6 +94,7 @@ export const ORG_MENU: readonly ShellEntry[] = [
       // The Teams screen lists the bots, so they have no row of their
       // own; their pages mark Teams.
       { label: "shell.bots.bots", segment: "agents", under: "teams" },
+      { label: "console.menu.work", segment: "work" },
       { label: "shell.menu.people", segment: "people" },
     ],
   },

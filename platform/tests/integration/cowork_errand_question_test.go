@@ -53,7 +53,7 @@ func (w runWorld) answer(page string, a document.ErrandAnswer) error {
 func (w runWorld) again(page string) (document.ErrandRun, document.ErrandWord) {
 	w.t.Helper()
 	e := *w.task(page).Errand
-	read, err := w.store.ErrandRead(context.Background(), page, e.Bot)
+	read, err := w.store.ErrandRead(context.Background(), w.w.org, page, e.Bot)
 	require.NoError(w.t, err)
 	of, _ := lets(read)
 	run, err := w.store.TakeErrand(context.Background(), w.bob, e,
@@ -200,7 +200,7 @@ func TestCoworkErrandQuestion_StartingOverForgetsWhatWasRead(t *testing.T) {
 	run, word := w.again(page)
 	assert.True(t, run.Fresh, "though every reader of the task reads it all by now")
 	assert.Equal(t, 2, run.Conversation)
-	read, err := w.store.ErrandRead(ctx, page, word.Bot)
+	read, err := w.store.ErrandRead(ctx, w.w.org, page, word.Bot)
 	require.NoError(t, err)
 	assert.Empty(t, read)
 	require.NoError(t, w.store.StopErrand(ctx, w.bob, word.ID, w.desk, run.Errand.Runs, document.ErrandCutOff))

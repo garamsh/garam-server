@@ -188,6 +188,7 @@ fn question(who: Named, name: &str, what: Named) -> EvaluateRequest {
         probe: false,
         without_permits: false,
         actor: None,
+        asked_before: String::new(),
     }
 }
 
@@ -432,6 +433,7 @@ async fn mia_may_read(client: &mut PolicyServiceClient<Channel>) -> bool {
             probe: false,
             without_permits: false,
             actor: None,
+            asked_before: String::new(),
         }))
         .await
         .unwrap()

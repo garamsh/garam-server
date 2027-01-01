@@ -187,6 +187,12 @@ func (m *memConnections) ReleaseToolRead(context.Context, grn.GRN, string, time.
 	return nil
 }
 
+func (m *memConnections) EndInstallation(context.Context, connection.Record) error { return nil }
+
+func (m *memConnections) WhileUnbound(ctx context.Context, _ string, do func(ctx context.Context) error) error {
+	return do(ctx)
+}
+
 func (m *memConnections) Forms(context.Context) ([]connection.Form, error) { return nil, nil }
 
 // errNoPlacement answers a cluster's placement, which only the machine
@@ -241,7 +247,7 @@ func TestConnections_AreMadeByAnAdministratorAndNeverAnswerAToken(t *testing.T) 
 		connection.Config{Providers: providers, Sealer: sealer, HTTPClient: provider.Client()}))
 	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
 	slug := createOrg(t, f, owner, "acme")
-	f.permit(permission{userGRNOf("owner-sub"), org.ActionOrgUpdate}, permission{userGRNOf("owner-sub"), org.ActionOrgRead})
+	f.permit(permission{userGRNOf("owner-sub"), org.ActionConnectionManage}, permission{userGRNOf("owner-sub"), org.ActionOrgRead})
 	path := "/orgs/" + slug + "/connections"
 
 	rec := f.do(t, "GET", "/orgs/"+slug+"/connection-providers", "", owner)
@@ -440,7 +446,7 @@ func TestConnections_ReadTheToolsOfAServiceAsTheCallbackConnectsIt(t *testing.T)
 		HTTPClient: provider.Client(), Caller: struct{ connection.Caller }{}}))
 	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
 	slug := createOrg(t, f, owner, "acme")
-	f.permit(permission{userGRNOf("owner-sub"), org.ActionOrgUpdate})
+	f.permit(permission{userGRNOf("owner-sub"), org.ActionConnectionManage})
 
 	rec := f.do(t, "POST", "/orgs/"+slug+"/connections", `{"name":"tracker","provider":"tracker"}`, owner)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())

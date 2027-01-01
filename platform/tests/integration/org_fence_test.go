@@ -990,7 +990,7 @@ func TestOrgFence_AConnectionIsAskedAboutAfterItsProviderAnswered(t *testing.T) 
 		assert.Empty(t, w.connections.provider.revoked, "the organization's other connection may end with it")
 	})
 	for name, meanwhile := range map[string]func(w *fencedOrg){
-		"nobody keeps the tokens of who may not": func(w *fencedOrg) { w.decisions.forbid(w.admin, org.ActionOrgUpdate) },
+		"nobody keeps the tokens of who may not": func(w *fencedOrg) { w.decisions.forbid(w.admin, org.ActionConnectionManage) },
 		"nobody keeps the tokens of a busy organization": func(w *fencedOrg) {
 			w.decisions.then = func(int) { w.writePolicy(t) }
 		},

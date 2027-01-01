@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"golang.org/x/net/idna"
+	"golang.org/x/net/publicsuffix"
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -84,6 +85,9 @@ type Domain struct {
 	// where this one's was gone, first at RivalSince.
 	Rival      uuid.UUID
 	RivalSince time.Time
+	// RenewalOwed says that the name was to be made again at the
+	// service and has no new records yet.
+	RenewalOwed bool
 }
 
 // ProofRecord is garam's own record, which proves the domain.
@@ -100,6 +104,15 @@ const (
 const (
 	MaxLivePerOrg    = 5
 	MaxPendingPerOrg = 3
+	// MaxConnectsHourly is how many connectings an organization, and a
+	// person over their organizations, begins in an hour, the refused
+	// ones too, each of which asks the mail service and the DNS.
+	MaxConnectsHourly = 20
+	// MaxConnectsHourlyAll is that of the whole deployment.
+	MaxConnectsHourlyAll = 200
+	// MaxPendingPerPerson is how many pending rows a person has made
+	// over their organizations.
+	MaxPendingPerPerson = 6
 )
 
 // The 400, 404, 409 and 429 reasons of the domain operations.
@@ -129,17 +142,27 @@ var (
 	ErrNotFound = errorx.New(errorx.KindNotFound, "no such email domain")
 )
 
-// Name answers a domain name in lower case and in its ASCII form, or
-// ErrName. It has two labels at least and is not own, the domain garam
-// sends its email from.
-func Name(given, own string) (string, error) {
+// ascii is a domain name in lower case and in its ASCII form.
+func ascii(given string) (string, error) {
 	name, err := idna.Lookup.ToASCII(strings.TrimSuffix(strings.TrimSpace(given), "."))
+	return strings.ToLower(name), err
+}
+
+// Name answers a domain name in lower case and in its ASCII form, or
+// ErrName. It has two labels at least, is no suffix under which anybody
+// registers, and is not own, the domain garam sends its email from.
+func Name(given, own string) (string, error) {
+	name, err := ascii(given)
 	if err != nil {
 		return "", ErrName
 	}
-	name = strings.ToLower(name)
 	labels := strings.Split(name, ".")
-	if len(labels) < 2 || len(proofLabel)+len(name) > 253 || name == strings.ToLower(own) {
+	suffix, _ := publicsuffix.PublicSuffix(name)
+	ours, err := ascii(own)
+	if err != nil {
+		ours = strings.ToLower(own)
+	}
+	if len(labels) < 2 || len(proofLabel)+len(name) > 253 || name == ours || name == suffix {
 		return "", ErrName
 	}
 	for _, l := range labels {

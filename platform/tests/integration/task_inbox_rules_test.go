@@ -67,6 +67,8 @@ func TestTaskInboxHTTP_AsksAsManyQueriesForManyTasksAsForFew(t *testing.T) {
 		for range n {
 			id := h.task("ada", "Count", "bob")["id"].(string)
 			h.comment("ada", id, "More.")
+			// One of the reader's own, which has no row.
+			h.task("bob", "Own", "bob")
 		}
 	}
 	list := func() (int64, task.InboxPage) {
@@ -108,7 +110,7 @@ func TestTaskInboxHTTP_AsksAsManyQueriesForManyTasksAsForFew(t *testing.T) {
 	add(297)
 	listing.Max = 101
 	many, page := list()
-	require.Len(t, page.Waiting, 300)
+	assert.Equal(t, 600, page.Waiting)
 	require.Len(t, page.Groups, 101)
 	collect(page)
 	require.Len(t, rows, 100)

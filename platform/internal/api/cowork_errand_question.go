@@ -71,6 +71,10 @@ func (s *Server) askOwner(w http.ResponseWriter, r *http.Request, body any, ques
 		writeError(w, err)
 		return
 	}
+	if c.user.Errand.Task != "" {
+		s.askTaskOwner(w, r, c, q)
+		return
+	}
 	page := c.user.Errand.Page
 	if err := s.mayOn(r, c, page, org.ActionDocumentWrite); err != nil {
 		writeError(w, err)
@@ -130,11 +134,16 @@ func (s *Server) runCaller(r *http.Request) (*caller, error) {
 // AnswerErrandQuestion keeps the caller's answer to what their bot
 // asked.
 func (s *Server) AnswerErrandQuestion(w http.ResponseWriter, r *http.Request, id apigen.ErrandId, question apigen.QuestionId) {
-	current, e, err := s.myErrand(r, id)
+	current, page, ofTask, err := s.myErrand(r, id)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
+	if ofTask != nil {
+		s.answerTaskErrand(w, r, *ofTask, string(question))
+		return
+	}
+	e := *page
 	var body apigen.ErrandAnswerDraft
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)

@@ -57,6 +57,9 @@ INSERT INTO bot_runs (org_grn, bot_grn, kind, session_id, request_id, after_id, 
 VALUES (@org_grn, @bot_grn, @kind, @session_id, @request_id, sqlc.narg('after_id'), @outside, @by_person, now())
 RETURNING id;
 
+-- name: RunAskers :many
+SELECT who_grn FROM bot_run_askers WHERE run_id = @run_id;
+
 -- name: RunOfRequest :one
 SELECT id, after_id, outside, by_person FROM bot_runs
 WHERE session_id = @session_id::uuid AND bot_grn = @bot_grn AND request_id = @request_id::uuid;

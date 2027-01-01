@@ -28,6 +28,10 @@ const ConnectionProviderListParser = parserFor<
         displayName: z.string(),
         scopes: z.array(z.string()),
         hosts: z.array(z.string()),
+        attribution: z
+          .object({ name: z.string(), url: z.string(), mark: z.string() })
+          .optional(),
+        personOnly: z.boolean().optional(),
       }),
     ),
   }),

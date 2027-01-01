@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"errors"
+	"math/rand/v2"
 	"time"
 
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
@@ -23,8 +24,11 @@ const (
 	// TurnWait is how long a poll waits for a turn before answering that
 	// there is none.
 	TurnWait = 30 * time.Second
-	// TurnPollInterval is how often a waiting poll reads the turns again.
-	TurnPollInterval = 250 * time.Millisecond
+	// TurnPollInterval is how long a waiting poll goes at most without
+	// reading the turns again where no arrival comes: how late one learns
+	// of a lease that ran out, which nobody announces, and of a turn
+	// whose announcement was lost (ADR-0491).
+	TurnPollInterval = 5 * time.Second
 	// OrphanSweep is how often a process ends the turns of bots whose
 	// declaration went (ADR-0364).
 	OrphanSweep = 30 * time.Second
@@ -98,10 +102,22 @@ type Reply struct {
 	Suggests *Dialogue
 }
 
+// Answer is what a bot answers a turn.
+type Answer struct {
+	Body string
+	// Failure is what its task failed for, nil where it did not or the bot
+	// did not say.
+	Failure *Failure
+}
+
 // Turns is a bot's side of the chat turns: what it is handed and how it
 // answers. Every call names the bot, which the caller has proved is the
 // caller.
 type Turns interface {
+	// Arrivals answers a channel that receives once a turn of the bot may
+	// be ready, whichever process wrote it, and the func that stops it.
+	// One while nothing receives is kept.
+	Arrivals(bot grn.GRN) (<-chan struct{}, func())
 	// CompleteTurn acknowledges the turn handed out under cursor, or
 	// answers ErrStaleTurn where it was handed out again since. One
 	// acknowledged before is not refused. A turn acknowledged with no
@@ -122,7 +138,7 @@ type Turns interface {
 	// ClaimTurn hands holder the bot's oldest ready turn, or answers
 	// ErrNoTurn.
 	ClaimTurn(ctx context.Context, bot grn.GRN, holder string) (Turn, error)
-	// ReplyTurn keeps body, checked by Body, as the bot's answer to the
+	// ReplyTurn keeps answer, its body checked by Body, as the bot's to the
 	// turn in its conversation, and answers it and true; a turn the bot
 	// answered before keeps its answer, answered with false. A turn
 	// garam answered with a notice takes the bot's answer after it. A
@@ -131,7 +147,7 @@ type Turns interface {
 	// ErrStaleTurn. Once the time a stopped turn is given has passed it
 	// is ErrStopped.
 	// Its answer completes the turn, which is not handed out again.
-	ReplyTurn(ctx context.Context, bot grn.GRN, turn, claim, body string) (Reply, bool, error)
+	ReplyTurn(ctx context.Context, bot grn.GRN, turn, claim string, answer Answer) (Reply, bool, error)
 	// Forgets answers a page of the names of the bot's deleted
 	// conversations it has not acknowledged, the oldest first, and the
 	// token of the next page, nil on the last (ADR-0413). p's cursor is
@@ -177,8 +193,8 @@ func SweepOrphanedTurns(ctx context.Context, o Orphans, every time.Duration, war
 // turn where one is named, ends the turns that spent their attempts,
 // hands on what holder was handed and did not acknowledge, and claims
 // the oldest ready turn whose sender admit still allows, waiting up to
-// wait for one, reading again every interval, and answering ErrNoTurn
-// when none arrives. A turn admit refuses is refused rather than given,
+// wait for one, reading again on an arrival and every interval, and
+// answering ErrNoTurn when none arrives. A turn admit refuses is refused rather than given,
 // and one admit cannot decide is given back with its attempt.
 func PollTurn(ctx context.Context, turns Turns, bot grn.GRN, holder, cursor string, wait, interval time.Duration, admit Admit) (Turn, error) {
 	if cursor != "" {
@@ -192,6 +208,10 @@ func PollTurn(ctx context.Context, turns Turns, bot grn.GRN, holder, cursor stri
 	if err := turns.ReleaseTurns(ctx, bot, holder); err != nil {
 		return Turn{}, err
 	}
+	// It waits before it reads, so a turn written between the two is not
+	// lost.
+	arrived, stop := turns.Arrivals(bot)
+	defer stop()
 	deadline := time.Now().Add(wait)
 	for {
 		t, err := turns.ClaimTurn(ctx, bot, holder)
@@ -213,13 +233,21 @@ func PollTurn(ctx context.Context, turns Turns, bot grn.GRN, holder, cursor stri
 		if !errorx.IsKind(err, errorx.KindNotFound) {
 			return Turn{}, err
 		}
-		if !time.Now().Before(deadline) {
+		left := time.Until(deadline)
+		if left <= 0 {
 			return Turn{}, ErrNoTurn
 		}
 		select {
 		case <-ctx.Done():
 			return Turn{}, ErrNoTurn
-		case <-time.After(interval):
+		case <-arrived:
+		case <-time.After(min(left, spread(interval))):
 		}
 	}
+}
+
+// spread is up to a fifth less than interval, so that polls woken
+// together do not go on reading together.
+func spread(interval time.Duration) time.Duration {
+	return interval - rand.N(interval/5+1) //nolint:gosec // When to read again is no secret.
 }
