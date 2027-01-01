@@ -188,7 +188,7 @@ func (v inboxViewing) event(g task.InboxGroup, row task.InboxRow, w eventWords) 
 		out.Preview = state
 	}
 	if out.Preview != apigen.LinkPreviewRead {
-		return inboxDrawn{InboxRow: out}
+		return inboxDrawn{InboxRow: out, untold: true}
 	}
 	page := w.pages[id]
 	out.Title = &page.Title
@@ -206,6 +206,7 @@ func (v inboxViewing) event(g task.InboxGroup, row task.InboxRow, w eventWords) 
 			out.Deleted = true
 		case said.Unreadable:
 			out.Preview, out.Title, out.Reply = apigen.LinkPreviewUnavailable, nil, apigen.InboxReplyNone
+			drawn.untold = true
 		default:
 			mentioned := slices.Contains(rules.Mentions(said.Body), v.who)
 			out.Of.Mentioned, out.From = &mentioned, v.sender(said.By)
