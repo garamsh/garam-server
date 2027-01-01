@@ -272,8 +272,8 @@ func (s *Store) claimOne(
 	return out, took, err
 }
 
-// TakeBack undoes a turn of bot that is still held under claim and did
-// not begin: its rows wait again, and neither it nor its runs are kept.
+// TakeBack undoes a turn of bot that is still held under claim, did not
+// begin and no person stopped: its rows wait again, and neither it nor its runs are kept.
 // Any other is left as it is.
 func (s *Store) TakeBack(ctx context.Context, bot grn.GRN, turn, claim string) error {
 	id, ok := parse(turn)
@@ -290,7 +290,7 @@ func (s *Store) TakeBack(ctx context.Context, bot grn.GRN, turn, claim string) e
 		if err != nil {
 			return pgxerr.Classify(err, "read a turn of given work", nil, nil)
 		}
-		if row.Kind == "chat" || row.Begun || row.Completed || claim != uuid.UUID(row.ClaimID.Bytes).String() {
+		if row.Kind == "chat" || row.Begun || row.Completed || row.Stopped || claim != uuid.UUID(row.ClaimID.Bytes).String() {
 			return nil
 		}
 		return takeBack(ctx, q, id)

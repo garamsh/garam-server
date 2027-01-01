@@ -768,6 +768,14 @@ func TestGivenWork_OnlyAClaimThatHoldsAndDidNotBeginIsTakenBack(t *testing.T) {
 	require.NoError(t, w.turns.TakeBack(t.Context(), w.bot, turn.ID, uuid.NewString()))
 	assert.Equal(t, 1, w.count(`SELECT count(*) FROM bot_runs`), "another's claim")
 
+	execSQL(t, w.pool, `UPDATE bot_chat_turns SET stopped_at = now()`)
+	require.NoError(t, w.turns.TakeBack(t.Context(), w.bot, turn.ID, turn.Cursor))
+	require.NoError(t, w.switches.SetBot(t.Context(), w.org, w.bot, false, w.adaGRN()))
+	assert.Equal(t, 1, w.count(`SELECT count(*) FROM bot_chat_turns`), "what a person stopped")
+	require.NoError(t, w.switches.SetBot(t.Context(), w.org, w.bot, true, w.adaGRN()))
+	execSQL(t, w.pool, `UPDATE bot_chat_turns SET stopped_at = NULL`)
+	execSQL(t, w.pool, `UPDATE bot_runs SET stop_at = NULL, ended_at = NULL, ended = NULL`)
+
 	require.False(t, w.begin(turn).Stop)
 	require.NoError(t, w.turns.TakeBack(t.Context(), w.bot, turn.ID, turn.Cursor))
 	assert.Equal(t, 1, w.count(`SELECT count(*) FROM bot_runs`), "what began")
