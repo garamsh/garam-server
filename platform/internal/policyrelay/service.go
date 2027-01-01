@@ -258,6 +258,9 @@ type Purge struct {
 	// it stays. Otherwise the purge removes it only where the actor may
 	// delete it, and else removes nothing (ADR-0473 decision 5).
 	KeepsNaming bool
+	// NeedsCarried is as Write's, of the actor. What counts the writes
+	// sets it where a guardrail may be judged.
+	NeedsCarried int64
 }
 
 // Service relays writes and reads of an organization's policies. Every

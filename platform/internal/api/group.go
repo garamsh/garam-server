@@ -261,7 +261,7 @@ func (s *Server) DeleteGroup(w http.ResponseWriter, r *http.Request, orgSlug api
 		writeError(w, err)
 		return
 	}
-	if err := s.keepsGuardrails(r, orgSlug, u.GRN, policyfeed.Membership{In: teamOf(groupGRN(orgSlug, groupSlug))}); err != nil {
+	if err := s.keepsGuardrails(r, orgSlug, u, policyfeed.Membership{In: teamOf(groupGRN(orgSlug, groupSlug))}); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -352,7 +352,7 @@ func (s *Server) AddGroupMember(w http.ResponseWriter, r *http.Request, orgSlug 
 			return
 		}
 	}
-	if err := s.keepsGuardrails(r, orgSlug, u.GRN, policyfeed.Membership{
+	if err := s.keepsGuardrails(r, orgSlug, u, policyfeed.Membership{
 		In: teamOf(groupGRN(orgSlug, groupSlug)), Member: member.String(), Adds: true,
 	}); err != nil {
 		writeError(w, err)
@@ -386,7 +386,7 @@ func (s *Server) RemoveGroupMember(w http.ResponseWriter, r *http.Request, orgSl
 		writeError(w, err)
 		return
 	}
-	if err := s.keepsGuardrails(r, orgSlug, u.GRN, policyfeed.Membership{In: teamOf(groupGRN(orgSlug, groupSlug)), Member: member.String()}); err != nil {
+	if err := s.keepsGuardrails(r, orgSlug, u, policyfeed.Membership{In: teamOf(groupGRN(orgSlug, groupSlug)), Member: member.String()}); err != nil {
 		writeError(w, err)
 		return
 	}

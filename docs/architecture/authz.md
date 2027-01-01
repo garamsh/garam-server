@@ -1209,16 +1209,25 @@ the action, the resource and the context left open. Where it may match
 one of them, the write takes `iam:org.delete` by role of all of them.
 One that is on everybody takes no more than the write itself. A
 condition that can no longer hold leaves a person alone even where
-another side of it is not known.
+another side of it is not known, and one whose evaluation fails may
+match.
 
 **Who belongs to a team or a project is changed under the same rule.**
 Before it adds or removes a member, or deletes a team or a project, the
 platform reads what the parties would be once the rows were written, in
 a transaction it rolls back, and asks the service
 (`CheckMembershipChange`). Where a `forbid` may match one of them now and
-is certain not to after, the change takes `iam:org.delete` by role. A
-team's move is not asked about: no entity says where a team stands
+what is left of it to be settled is not the same for them after, the
+change takes `iam:org.delete` by role
+([ADR-0497](./adr/0497-a-membership-change-passes-only-where-every-guardrail-is-on-its-parties-just-as-before.md)).
+A team's move is not asked about: no entity says where a team stands
 (ADR-0394 decision 17).
+
+**A guardrail on a team or a project is not a hard limit on an
+administrator.** An administrator makes another whom it does not cover,
+and one who leaves the organization and joins it again by an invitation
+holds no place they held. A limit that has to hold for administrators is
+a guardrail on all people, or one that names the person.
 
 **Deleting an app, an installation or an instance deletes no guardrail in
 passing.** The purge takes the permits and role links that name what is

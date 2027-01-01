@@ -128,7 +128,7 @@ func (c *Client) Purge(ctx context.Context, p policyrelay.Purge) ([]string, erro
 	defer cancel()
 	resp, err := c.client.PurgePolicies(ctx, &policyv1.PurgePoliciesRequest{
 		Actor: who, Org: p.Org.String(), Entities: refs, IdPrefix: p.Within,
-		PartOfChange: p.Change, KeepsNaming: p.KeepsNaming,
+		PartOfChange: p.Change, KeepsNaming: p.KeepsNaming, NeedsCarried: p.NeedsCarried,
 	})
 	if err != nil {
 		return nil, relayed(err)

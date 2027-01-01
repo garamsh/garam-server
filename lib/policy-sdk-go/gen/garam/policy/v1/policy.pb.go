@@ -4565,7 +4565,10 @@ type PurgePoliciesRequest struct {
 	// removal is judged as a deletion of it by actor, and where that is
 	// refused the purge removes nothing and the refusal names it
 	// (ADR-0473 decision 5).
-	KeepsNaming   bool `protobuf:"varint,8,opt,name=keeps_naming,json=keepsNaming,proto3" json:"keeps_naming,omitempty"`
+	KeepsNaming bool `protobuf:"varint,8,opt,name=keeps_naming,json=keepsNaming,proto3" json:"keeps_naming,omitempty"`
+	// needs_carried is as CreatePolicyRequest's: a guardrail judged here
+	// is judged on a membership the service has been told of.
+	NeedsCarried  int64 `protobuf:"varint,9,opt,name=needs_carried,json=needsCarried,proto3" json:"needs_carried,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4654,6 +4657,13 @@ func (x *PurgePoliciesRequest) GetKeepsNaming() bool {
 		return x.KeepsNaming
 	}
 	return false
+}
+
+func (x *PurgePoliciesRequest) GetNeedsCarried() int64 {
+	if x != nil {
+		return x.NeedsCarried
+	}
+	return 0
 }
 
 type PurgePoliciesResponse struct {
@@ -6599,7 +6609,7 @@ const file_garam_policy_v1_policy_proto_rawDesc = "" +
 	"\x05actor\x18\x05 \x01(\v2\x16.garam.policy.v1.ActorR\x05actor\x120\n" +
 	"\x06askers\x18\x06 \x03(\v2\x18.garam.policy.v1.SubjectR\x06askers\x12#\n" +
 	"\rneeds_carried\x18\a \x01(\x03R\fneedsCarried\"\x16\n" +
-	"\x14DeletePolicyResponse\"\xd2\x02\n" +
+	"\x14DeletePolicyResponse\"\xf7\x02\n" +
 	"\x14PurgePoliciesRequest\x12.\n" +
 	"\x05actor\x18\x01 \x01(\v2\x18.garam.policy.v1.SubjectR\x05actor\x12\x10\n" +
 	"\x03org\x18\x02 \x01(\tR\x03org\x126\n" +
@@ -6608,7 +6618,8 @@ const file_garam_policy_v1_policy_proto_rawDesc = "" +
 	"\x0epart_of_change\x18\x05 \x01(\tR\fpartOfChange\x12(\n" +
 	"\x03bot\x18\x06 \x01(\v2\x16.garam.policy.v1.ActorR\x03bot\x120\n" +
 	"\x06askers\x18\a \x03(\v2\x18.garam.policy.v1.SubjectR\x06askers\x12!\n" +
-	"\fkeeps_naming\x18\b \x01(\bR\vkeepsNaming\"3\n" +
+	"\fkeeps_naming\x18\b \x01(\bR\vkeepsNaming\x12#\n" +
+	"\rneeds_carried\x18\t \x01(\x03R\fneedsCarried\"3\n" +
 	"\x15PurgePoliciesResponse\x12\x1a\n" +
 	"\bpolicies\x18\x01 \x03(\tR\bpolicies\"\xce\x01\n" +
 	"\x10GetPolicyRequest\x120\n" +

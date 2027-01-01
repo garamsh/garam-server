@@ -5,6 +5,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -14,9 +15,17 @@ import (
 // decision 5). It is asked before the change is made. A deployment with
 // no policy service has no guardrail. A team's move is not asked about,
 // since no entity says where a team stands (ADR-0394 decision 17).
+//
+// The question names the writer alone, so one who is not a person
+// signed in is refused: a bot's change would leave its owner and who
+// asked it unasked.
 func (s *Server) keepsGuardrails(
-	r *http.Request, orgSlug string, writer grn.GRN, change policyfeed.Membership,
+	r *http.Request, orgSlug string, by *user.User, change policyfeed.Membership,
 ) error {
+	if !by.InPerson() {
+		return errorx.New(errorx.KindPermissionDenied, "a person changes who is in what, signed in")
+	}
+	writer := by.GRN
 	if s.policyRelay == nil {
 		return nil
 	}

@@ -97,8 +97,9 @@ func (l Lifecycle) end(ctx context.Context, actor grn.GRN, installation *Install
 	}
 	purge := policyrelay.Purge{Actor: actor, Org: installation.Organization, Entities: entities,
 		// Another organization's app ending leaves what this one wrote
-		// about it.
-		KeepsNaming: why != EndedByItsOrganization &&
+		// about it. A server command is nobody who may delete a
+		// guardrail, and what it ends it ends whole.
+		KeepsNaming: actor == DeploymentActor || why != EndedByItsOrganization &&
 			installation.App.Organization != installation.Organization.Identifier}
 	// Only an organization's own uninstall writes its row by deleting
 	// the installation, so only it purges under a number yet to be

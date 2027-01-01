@@ -216,17 +216,20 @@ func (p *namingPolicies) Purge(_ context.Context, purge policyrelay.Purge) ([]st
 // what ends it, and the purge after the deletion judges none.
 func TestLifecycle_AnotherOrganizationsAppEndingLeavesWhatNamesIt(t *testing.T) {
 	theirs, _ := grantedInstallation(t)
+	ada := grn.New("acme", "user", "ada")
 	ours := *theirs
 	ours.App = grn.New("acme", app.AppType, "deployer")
 	for _, tt := range []struct {
 		name         string
 		installation *app.Installation
 		ownerDeletes bool
+		command      bool
 		want         []bool
 	}{
 		{name: "an organization uninstalls", installation: theirs, want: []bool{false, true}},
 		{name: "another owner deletes", installation: theirs, ownerDeletes: true, want: []bool{true, true}},
 		{name: "the organization deletes its own", installation: &ours, ownerDeletes: true, want: []bool{false, true}},
+		{name: "a server command deletes", installation: &ours, ownerDeletes: true, command: true, want: []bool{true, true}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			policies := &namingPolicies{}
@@ -235,14 +238,49 @@ func TestLifecycle_AnotherOrganizationsAppEndingLeavesWhatNamesIt(t *testing.T) 
 				Store:    deletingStore{app: owned, installation: tt.installation},
 				Policies: policies,
 			}
+			actor := ada
+			if tt.command {
+				actor = app.DeploymentActor
+			}
 			var err error
 			if tt.ownerDeletes {
-				_, err = l.Delete(t.Context(), app.DeploymentActor, owned)
+				_, err = l.Delete(t.Context(), actor, owned)
 			} else {
-				_, err = l.Uninstall(t.Context(), app.DeploymentActor, tt.installation)
+				_, err = l.Uninstall(t.Context(), actor, tt.installation)
 			}
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, policies.keeps)
 		})
 	}
+}
+
+// A purge refused by a guardrail says which, and asking again once it is
+// lifted ends what was left.
+func TestLifecycle_ADeletionAGuardrailStoppedEndsWhenAskedAgain(t *testing.T) {
+	installation, _ := grantedInstallation(t)
+	ada := grn.New("acme", "user", "ada")
+	installation.App = grn.New("acme", app.AppType, "deployer")
+	owned := &app.App{GRN: installation.App}
+	refused := errorx.New(errorx.KindPermissionDenied, "guardrail grn:acme/iam/policy/names-it: ada is denied")
+	policies := &refusingPolicies{refusal: refused}
+	l := app.Lifecycle{Store: deletingStore{app: owned, installation: installation}, Policies: policies}
+
+	_, err := l.Delete(t.Context(), ada, owned)
+	require.ErrorIs(t, err, refused)
+	assert.Contains(t, err.Error(), "grn:acme/iam/policy/names-it")
+
+	policies.refusal = nil
+	removed, err := l.Delete(t.Context(), ada, owned)
+	require.NoError(t, err)
+	assert.Len(t, removed, 1)
+}
+
+// refusingPolicies refuses each purge while refusal is set.
+type refusingPolicies struct {
+	policyrelay.Service
+	refusal error
+}
+
+func (p *refusingPolicies) Purge(context.Context, policyrelay.Purge) ([]string, error) {
+	return nil, p.refusal
 }
