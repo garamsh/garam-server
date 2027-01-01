@@ -39,6 +39,12 @@ WHERE EXISTS (SELECT 1 FROM cowork_parties p
     WHERE p.org_grn = @org_grn::text AND p.grn = @owner_grn::text AND p.active)
 ON CONFLICT (owner_grn, link) WHERE notice = 'nobody_answers' DO NOTHING;
 
+-- Whether anyone was told that nobody answers for the bot, and nobody
+-- answers for it since.
+-- name: NobodyAnswersTold :one
+SELECT EXISTS (SELECT 1 FROM inbox_rows
+    WHERE org_grn = @org_grn::text AND link = @link::text AND notice = 'nobody_answers');
+
 -- name: LockConnection :one
 SELECT org_grn, name, provider, scopes, connected_by, connected_at, status, client_id,
     sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots,

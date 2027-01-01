@@ -247,7 +247,13 @@ func ApplyEdits(e Engine, s LiveState, others []WritingMark, edits []PageEdit) (
 			answer.Reason, answer.Blocks = RetryChanged, changed
 			continue
 		}
-		if answer.Err = BodyOf(NodePage, body); answer.Err != nil {
+		// Held to the bound with its named lines before anything is
+		// written, so that one edit is refused and not the write.
+		var named string
+		if len(steps) > 0 {
+			named = namedLines(body, edit.Named)
+		}
+		if answer.Err = BodyOf(NodePage, body+named); answer.Err != nil {
 			continue
 		}
 		if len(steps) > 0 {
@@ -261,8 +267,8 @@ func ApplyEdits(e Engine, s LiveState, others []WritingMark, edits []PageEdit) (
 			was[b.ID] = true
 		}
 		out.Body = body
-		if len(steps) > 0 && len(edit.Named) > 0 {
-			if err := out.name(d, edit.Named); err != nil {
+		if named != "" {
+			if err := out.name(d, named); err != nil {
 				return Edited{}, err
 			}
 		}
@@ -291,15 +297,20 @@ func ApplyEdits(e Engine, s LiveState, others []WritingMark, edits []PageEdit) (
 	return out, nil
 }
 
-// name puts the lines the page does not hold after its last block. A page
-// too long to take them refuses the edit, as any write of that length is
-// refused.
-func (e *Edited) name(d LiveDoc, lines []string) error {
-	want := WithLines(e.Body, lines)
-	added, ok := strings.CutPrefix(want, strings.TrimRight(e.Body, "\r\n"))
-	if !ok || added == "" {
-		return nil
+// namedLines is what naming lines adds to the end of body, "" where it
+// holds them.
+func namedLines(body string, lines []string) string {
+	want := WithLines(body, lines)
+	added, ok := strings.CutPrefix(want, strings.TrimRight(body, "\r\n"))
+	if !ok || want == body {
+		return ""
 	}
+	return added
+}
+
+// name puts added, which namedLines answered, after the page's last
+// block.
+func (e *Edited) name(d LiveDoc, added string) error {
 	blocks, err := blocksOf(d)
 	if err != nil {
 		return err
@@ -310,9 +321,6 @@ func (e *Edited) name(d LiveDoc, lines []string) error {
 		after.Blocks = append(after.Blocks, BlockEdit{After: last, Text: &line})
 	}
 	steps, body, _ := after.plan(blocks, strings.Split(e.Body, "\n"))
-	if err := BodyOf(NodePage, body); err != nil {
-		return err
-	}
 	if _, err := d.Edit(steps); err != nil {
 		return err
 	}

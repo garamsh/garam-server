@@ -235,6 +235,9 @@ type Store interface {
 	// to be deleted. One of a workspace is bound to it, or refused
 	// ErrSlackConnected, ErrWorkspaceTaken or ErrOtherWorkspace.
 	Connect(ctx context.Context, r Record, s Sealed, told ...Told) (bool, error)
+	// NobodyAnswersTold says whether a notice that nobody answers for the
+	// bot stands.
+	NobodyAnswersTold(ctx context.Context, org, bot grn.GRN) (bool, error)
 	// NobodyAnswers writes, for each of told that has none, the notice
 	// that nobody answers for their bot, naming the connection called.
 	NobodyAnswers(ctx context.Context, org grn.GRN, name string, told []Told) error

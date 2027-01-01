@@ -217,7 +217,16 @@ func TestConnectionNotice_ThatNobodyAnswersIsToldOnce(t *testing.T) {
 			[]connection.Told{{Person: w.bea, Bot: w.bot}, {Person: grnOf("user", "gone"), Bot: w.bot}}))
 	}
 
+	told := func() bool {
+		t.Helper()
+		got, err := w.service.NobodyAnswersTold(ctx, w.acme, w.bot)
+		require.NoError(t, err)
+		return got
+	}
+
+	assert.False(t, told())
 	tell("called")
+	assert.True(t, told())
 	_, rows := h.inbox("bea", myInbox)
 	require.Len(t, rows, 1)
 	assert.Equal(t, "called", rows[0]["line"])
@@ -232,6 +241,7 @@ func TestConnectionNotice_ThatNobodyAnswersIsToldOnce(t *testing.T) {
 	_, err := w.service.NameAnswerer(ctx, w.acme, w.bot, w.cal)
 	require.NoError(t, err)
 	assert.Zero(t, w.notices(t, w.bea, connection.NoticeNobodyAnswers))
+	assert.False(t, told(), "somebody answers since")
 	w.exec(t, `DELETE FROM bot_answerers WHERE bot_grn = $1`, w.bot.String())
 	tell("called")
 	assert.Equal(t, 1, w.notices(t, w.bea, connection.NoticeNobodyAnswers), "told again")

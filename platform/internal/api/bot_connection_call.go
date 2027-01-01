@@ -220,7 +220,14 @@ func (s *Server) callBotConnectionTool(w http.ResponseWriter, r *http.Request, o
 // for it (ADR-0483 decision 7). The call is refused whether or not they
 // could be told, so a failure is logged and not answered.
 func (s *Server) tellNobodyAnswers(r *http.Request, of botRun, name string) {
-	told, err := s.mayConfigure(r, of.org, of.bot)
+	done, err := s.connections.NobodyAnswersTold(r.Context(), of.org, of.bot)
+	if done {
+		return
+	}
+	var told []connection.Told
+	if err == nil {
+		told, err = s.mayConfigure(r, of.org, of.bot)
+	}
 	if err == nil {
 		err = s.connections.NobodyAnswers(r.Context(), of.org, name, told)
 	}

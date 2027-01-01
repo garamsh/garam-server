@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
-	"github.com/google/uuid"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -14,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -118,6 +119,12 @@ func (m *memConnections) Connect(_ context.Context, r connection.Record, s conne
 	}
 	m.records[connectionKey(r.Org, r.Name)], m.sealed[connectionKey(r.Org, r.Name)] = r, s
 	return ok, nil
+}
+
+func (m *memConnections) NobodyAnswersTold(_ context.Context, _, bot grn.GRN) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.ContainsFunc(m.unanswered, func(t connection.Told) bool { return t.Bot == bot }), nil
 }
 
 func (m *memConnections) NobodyAnswers(_ context.Context, _ grn.GRN, _ string, told []connection.Told) error {

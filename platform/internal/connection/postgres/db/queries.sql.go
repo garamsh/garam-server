@@ -1622,6 +1622,25 @@ func (q *Queries) MarkConnectionReconnectNeeded(ctx context.Context, arg MarkCon
 	return err
 }
 
+const nobodyAnswersTold = `-- name: NobodyAnswersTold :one
+SELECT EXISTS (SELECT 1 FROM inbox_rows
+    WHERE org_grn = $1::text AND link = $2::text AND notice = 'nobody_answers')
+`
+
+type NobodyAnswersToldParams struct {
+	OrgGrn string
+	Link   string
+}
+
+// Whether anyone was told that nobody answers for the bot, and nobody
+// answers for it since.
+func (q *Queries) NobodyAnswersTold(ctx context.Context, arg NobodyAnswersToldParams) (bool, error) {
+	row := q.db.QueryRow(ctx, nobodyAnswersTold, arg.OrgGrn, arg.Link)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const orgHoldsBot = `-- name: OrgHoldsBot :one
 SELECT (EXISTS (SELECT 1 FROM bots WHERE grn = $1::text AND org_grn = $2::text)
     OR EXISTS (SELECT 1 FROM placed_bots p

@@ -161,8 +161,20 @@ func TestBotConnectionCall_ThatNobodyAnswersIsToldToWhoMayConfigureTheBot(t *tes
 		assert.Equal(t, d.bot, told.Bot)
 	}
 
-	store.telling = errors.New("no inbox")
+	asked := 0
+	d.f.grants = func(q policydecision.Question) bool {
+		if q.Action == org.ActionBotConfigure {
+			asked++
+		}
+		return true
+	}
+	d.f.probe = d.f.grants
 	call()
+	assert.Zero(t, asked, "once told, who may configure is asked no more")
+
+	store.unanswered, store.telling = nil, errors.New("no inbox")
+	call()
+	assert.Positive(t, asked)
 
 	store.unanswered = nil
 	d.f.grants = func(q policydecision.Question) bool { return q.Action != org.ActionBotConfigure }

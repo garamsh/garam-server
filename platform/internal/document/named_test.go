@@ -45,6 +45,27 @@ func TestApplyEdits_APageEditedHoldsTheNamedLinesOnceAtItsEnd(t *testing.T) {
 	assert.True(t, strings.HasPrefix(s.body, "1\ntwo\nthree\n"), s.body)
 }
 
+// An edit whose named lines the page has no room for is refused by
+// itself: the others written with it are made.
+func TestApplyEdits_APageWithNoRoomForANamedLineRefusesThatEditAlone(t *testing.T) {
+	lines := []string{"one", "two"}
+	for range 130 {
+		lines = append(lines, strings.Repeat("x", 999))
+	}
+	s := newServer(t, document.NodePage, strings.Join(lines, "\n"))
+	room := document.MaxContentBytes - len(s.body)
+	long := edits(replace("first", "one", strings.Repeat("y", room-10)))
+	long.Named = []string{fromMail}
+
+	out := s.apply(nil, long, edits(put(s.ids()["two"], "three")))
+
+	assert.Error(t, out.Answers[0].Err)
+	assert.True(t, out.Answers[1].Applied())
+	assert.NotContains(t, s.body, "yy")
+	assert.NotContains(t, s.body, fromMail)
+	assert.Contains(t, s.body, "two\nthree\n")
+}
+
 func TestApplyEdits_AnEditThatWritesNothingNamesNothing(t *testing.T) {
 	s := newServer(t, document.NodePage, "one")
 	e := edits(replace("first", "one", "one"))

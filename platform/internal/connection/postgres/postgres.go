@@ -618,6 +618,11 @@ func nonNil(s []string) []string {
 	return s
 }
 
+// NobodyAnswersTold implements connection.Store.
+func (s *Store) NobodyAnswersTold(ctx context.Context, org, bot grn.GRN) (bool, error) {
+	return db.New(s.pool).NobodyAnswersTold(ctx, db.NobodyAnswersToldParams{OrgGrn: org.String(), Link: bot.String()})
+}
+
 // NobodyAnswers implements connection.Store.
 func (s *Store) NobodyAnswers(ctx context.Context, org grn.GRN, name string, told []connection.Told) error {
 	q := db.New(s.pool)
