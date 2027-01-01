@@ -5,16 +5,20 @@ name: ci
 # together only while the comment ends with that version, so a note
 # appended to one leaves it naming a version the SHA is not.
 
-# A pull request runs every fast gate and the suites its change reaches
-# (`changes` below), and the slow ones of those parts where they must
-# pass before the merge: a sensitive path (tooling/ci/affected.sh), the
-# `full-ci` label, or a promotion into `main`. The browser suites run
-# before the merge too where a screen changed. A run by hand runs every
-# module on any ref, a release tag among them. A push to `dev` that
-# changes more than docs/ runs everything on what landed, two pull
-# requests verified apart included; docs.yml has the push that changes
-# docs/ alone. A push to `main` starts nothing: it moves `main` to a
-# commit of `dev` the promotion's run read (git.md §Promotion).
+# A pull request runs every fast gate and nothing slower, whatever it
+# changes. The slow checks, every suite and every image, run once, in the
+# merge queue, on the commit that is about to land (ci.md §What runs
+# before and after a merge). The `full-ci` label has a pull request run
+# those its change reaches as well, to see them before it is queued, and
+# a promotion into `main` runs every module. So does a run by hand, on
+# any ref, a release tag among them.
+#
+# `merge_group` is the queue's run: everything, or for a change to docs/
+# alone the gates that read it. What it passed is the commit `dev` then
+# moves to, so the push that follows looks that pass up and ends; a push
+# no queue read runs everything. docs.yml has the push that changes docs/
+# alone. A push to `main` starts nothing: it moves `main` to a commit of
+# `dev` the promotion's run read (git.md §Promotion).
 
 # `dev` is the default branch and every pull request but the
 # promotion pull request targets it (`docs/convention/git.md`
@@ -40,6 +44,7 @@ on:
     branches: [main, dev, "goal/**"]
     # `labeled` starts the run again when `full-ci` is added.
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, labeled]
+  merge_group:
   workflow_dispatch:
   push:
     branches: [dev]
@@ -69,11 +74,9 @@ jobs:
   # and `HEAD^1` names it. The event's `base.sha` is not that parent
   # once the base branch moved after the event: it is then absent from
   # the checkout, and git answers `Not a valid commit name` (#1733).
-  # A promotion into `main` runs every module (git.md §Promotion), as a
-  # push to `dev`, a run by hand and the `full-ci` label do. The suites of
-  # `platform`, its integration shards near ten minutes, and every suite on
-  # the images wait for `dev` otherwise, the browser suites only where no
-  # screen changed (ci.md §What runs before and after a merge).
+  # The commit the queue reads is one squashed commit, so its parent is
+  # what it lands on. A push to `dev` may hold several commits no queue
+  # read, so it is not asked what it changed.
   changes:
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
@@ -82,8 +85,8 @@ jobs:
       suites: ${{ steps.affected.outputs.suites }}
       stack-suites: ${{ steps.affected.outputs.stack-suites }}
       images: ${{ steps.affected.outputs.images }}
+      passed: ${{ steps.queue.outputs.passed }}
       sharded: ${{ steps.affected.outputs.sharded }}
-      full: ${{ steps.affected.outputs.full }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -93,16 +96,32 @@ jobs:
           go-version-file: platform/go.mod
           cache: false
       - run: make -C tooling check-names
+      - id: queue
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if node tooling/ci/passed.mjs queue "$GITHUB_SHA"; then
+            echo 'passed=the merge queue passed this commit' >>"$GITHUB_OUTPUT"
+          fi
       - id: affected
         env:
           BASE: HEAD^1
+          AFFECTED_PASSED: ${{ steps.queue.outputs.passed }}
           AFFECTED_EVERY: >-
-            ${{ github.event_name != 'pull_request' && 'a run on dev runs every module'
-            || github.base_ref == 'main' && 'a promotion into main runs every module'
+            ${{ github.event_name == 'push' && 'a push to dev no queue read'
+            || github.event_name == 'workflow_dispatch' && 'a run by hand'
+            || github.base_ref == 'main' && 'a promotion into main'
             || '' }}
+          AFFECTED_QUEUE: ${{ github.event_name == 'merge_group' && 'the merge queue' || '' }}
+          AFFECTED_DEFER: ${{ github.event_name == 'pull_request' && 'the merge queue' || '' }}
           AFFECTED_FULL: ${{ contains(github.event.pull_request.labels.*.name, 'full-ci') && 'the full-ci label' || '' }}
-          AFFECTED_DEFER: platform
         run: AFFECTED_OUTPUT="$GITHUB_OUTPUT" make affected BASE="$BASE"
+      # tooling/ci/passed.mjs reads this step's name and result: it is how
+      # a run that took the whole set is told from one that did not.
+      - name: every module is selected
+        if: steps.affected.outputs.whole == 'true'
+        run: echo 'every module is selected'
 
   # The selected modules' fast gates, `make -C <module> ci` for each: a
   # job for each of the long ones and one for the others
@@ -127,12 +146,12 @@ jobs:
           MODULES: ${{ matrix.modules }}
         run: make ci MODULES="$MODULES"
 
-  # Each image a release publishes, and the test image (ADR-0092),
-  # unless docs/ alone changed: built once in the run, from what
-  # release.yml says it is built from, and checked, in the two jobs
-  # tooling/ci/affected.sh groups them into. `make images-check` checks
-  # every one of a job's and names those that failed. `make ci` proves the Go module and the web apps build,
-  # which is not that the images do — Next.js standalone output is where
+  # Each image a release publishes, and the test image (ADR-0092): built
+  # once in the run, from what release.yml says it is built from, and
+  # checked, in the two jobs tooling/ci/affected.sh groups them into.
+  # `make images-check` checks every one of a job's and names those that
+  # failed. `make ci` proves the Go module and the web apps build, which
+  # is not that the images do — Next.js standalone output is where
   # the two come apart (#760), and a failure during a release is the
   # irreversible case (ADR-0039 §Consequences). The suites below run
   # these same images, so none of them builds one.
@@ -150,8 +169,8 @@ jobs:
         images: ${{ fromJSON(needs.changes.outputs.images) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Read the layers from the GitHub Actions cache (#1519), which the
-      # run on `dev` writes for every pull request to read. The runtime
+      # Read the layers from the GitHub Actions cache (#1519), which
+      # cache.yml writes on `dev` for every run to read. The runtime
       # action hands the build the cache's URL and token, which a `run:`
       # step is not given.
       - run: tooling/enable-containerd-image-store.sh
@@ -162,7 +181,7 @@ jobs:
       - uses: crazy-max/ghaction-github-runtime@878d8b7a6623bf7103d29f99dc61bf060c1253a5 # v4.1.0
       - env:
           IMAGES: ${{ matrix.images }}
-          IMAGE_BUILD_CACHE: ${{ github.event_name == 'push' && 'gha-write' || 'gha' }}
+          IMAGE_BUILD_CACHE: gha
         run: make images-check IMAGES="$IMAGES"
       - env:
           IMAGES: ${{ matrix.images }}
@@ -270,11 +289,13 @@ jobs:
           echo "the gates above failed" >&2
           exit 1
 
-  # The one check branch protection needs (#1661). It fails when a job
+  # The one check the merge queue needs (#1661), on the pull request to
+  # let it in and on the queue's commit to merge it. It fails when a job
   # above failed or was cancelled, and when one was skipped although
   # `changes` selected something for it; a job is skipped rightly only
-  # when its list is empty, which a suite that waits for `dev` leaves it. alls-green reads every job's result from
-  # `needs`.
+  # when its list is empty, which a suite left to the queue leaves it.
+  # alls-green reads every job's result from `needs`. After a push the
+  # queue had passed there is nothing to gather, and it is skipped.
   #
   # A cancelled run ends it as cancelled, which is not a pass. always()
   # would have it wait for a runner first, and the run that replaces
@@ -285,7 +306,7 @@ jobs:
   # which alls-green ends this one on.
   ci-ok:
     name: ${{ github.event.pull_request.draft && 'draft, not checked (ci-ok)' || 'ci-ok' }}
-    if: ${{ !cancelled() && !github.event.pull_request.draft }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft && !needs.changes.outputs.passed }}
     needs: [changes, ci, image, suites, stack-suites]
     runs-on: ubuntu-24.04
     steps:

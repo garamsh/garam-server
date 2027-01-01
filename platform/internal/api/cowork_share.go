@@ -84,6 +84,12 @@ func sharedPageToAPI(p document.SharedPage, role document.ShareRole, withBody bo
 		o, name := p.Org, p.OrgName
 		out.Org, out.OrgName = &o, &name
 	}
+	// A copy is a page of its owner's own, which the reader has no route
+	// to by its ID.
+	if p.Kind == document.SharedNode {
+		node := p.Node
+		out.Node = &node
+	}
 	if withBody {
 		body := p.Body
 		out.Body = &body

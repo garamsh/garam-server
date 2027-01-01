@@ -6,6 +6,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
+	"github.com/garamsh/garam-server/platform/internal/orgexport"
 	"github.com/garamsh/garam-server/platform/internal/photo"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/skill"
@@ -71,6 +72,13 @@ func baseTables() []Table {
 			Row:     "t.user_grn || ' ' || t.id",
 			Match:   "t.id = replace($1::uuid::text, '-', '')",
 			Columns: []Column{{"photo_key", photo.ColumnKey, AsGiven}}, Scope: &seal.Photos, Unnamed: true,
+		},
+		// The key of a company's data as one file. One that ended has
+		// none.
+		{
+			Name: "org_exports", From: "org_exports t", Lock: "t", Stays: true, NeverPlain: true,
+			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0", Row: "t.org_grn || ' ' || t.id",
+			Columns: []Column{{"file_key", orgexport.ColumnKey, AsGiven}}, Scope: &seal.Exports,
 		},
 		// An organization's tasks, which were never in plaintext.
 		{
