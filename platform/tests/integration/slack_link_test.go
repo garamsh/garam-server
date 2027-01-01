@@ -42,8 +42,9 @@ type slackSignIn struct {
 	key   *rsa.PrivateKey
 	codes map[string]map[string]any
 	// say is what it answers of a person, by the token it was asked with.
-	say    func(token, user string) map[string]any
-	tokens []url.Values
+	say func(token, user string) map[string]any
+	// meanwhile is done as Slack is asked who signed in.
+	meanwhile func()
 }
 
 func newSlackSignIn(t *testing.T) *slackSignIn {
@@ -58,7 +59,9 @@ func newSlackSignIn(t *testing.T) *slackSignIn {
 	mux.HandleFunc("POST /token", func(w http.ResponseWriter, r *http.Request) {
 		id, secret, _ := r.BasicAuth()
 		code := r.PostFormValue("code")
-		s.tokens = append(s.tokens, r.PostForm)
+		if s.meanwhile != nil {
+			s.meanwhile()
+		}
 		claims, ok := s.codes[code]
 		if !ok || id != "garam-client" || secret != "garam-secret" {
 			_, _ = w.Write([]byte(`{"ok":false,"error":"invalid_code"}`))
@@ -298,6 +301,18 @@ func TestSlackLink_WhatLinksNobody(t *testing.T) {
 		assert.Empty(t, w.linked(t))
 		assert.Equal(t, "linked", w.back(t, bob, with), "and the one that began it still may")
 		assert.Equal(t, "slack_link_expired", w.back(t, bob, with), "once")
+		_, _, _ = w.as(t, bob, http.MethodDelete, slackLinkPath)
+	})
+	t.Run("a state that is being used", func(t *testing.T) {
+		sent := w.start(t, bob)
+		with := url.Values{"state": {sent.Get("state")}, "code": {w.signedIn(sent, "T1", "U1", nil)}}
+		var second string
+		w.signIn.meanwhile = func() {
+			w.signIn.meanwhile = nil
+			second = w.back(t, bob, with)
+		}
+		assert.Equal(t, "linked", w.back(t, bob, with))
+		assert.Equal(t, "slack_link_expired", second)
 		_, _, _ = w.as(t, bob, http.MethodDelete, slackLinkPath)
 	})
 	t.Run("a state that is used, old or not the last", func(t *testing.T) {
