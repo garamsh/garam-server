@@ -49,6 +49,15 @@ func TestLoadProviders_ReadsTheDeploymentsProvidersAndRefusesAnyNotOverHTTPS(t *
 	require.NoError(t, err)
 	assert.Equal(t, "https://mcp.t.example/mcp", both.List[0].MCP.URL)
 	assert.Nil(t, both.List[1].MCP)
+	assert.False(t, both.List[0].PersonOnly)
+	assert.False(t, both.List[0].EveryScope)
+
+	marked, err := connection.LoadProviders(write(`{"redirectUrl":"https://garam.example/cb","providers":[{` +
+		provider + `,"issuer":"https://t.example","mcpServer":{"url":"https://mcp.t.example/mcp"},
+		"personOnly":true,"everyScope":true}]}`))
+	require.NoError(t, err)
+	assert.True(t, marked.List[0].PersonOnly)
+	assert.True(t, marked.List[0].EveryScope)
 
 	for name, body := range map[string]string{
 		"an http endpoint": `{"redirectUrl":"https://garam.example/cb","providers":[{"id":"t",
@@ -70,6 +79,12 @@ func TestLoadProviders_ReadsTheDeploymentsProvidersAndRefusesAnyNotOverHTTPS(t *
 			`,"hosts":["t.example"],"sameServiceAs":["u"]}]}`,
 		"a same service that does not name it back": `{"redirectUrl":"https://garam.example/cb","providers":[{` + provider +
 			`,"hosts":["t.example"],"sameServiceAs":["u"]},{` + strings.Replace(provider, `"t"`, `"u"`, 1) + `,"hosts":["t.example"]}]}`,
+		"personOnly beside a way to the service that is not": `{"redirectUrl":"https://garam.example/cb","providers":[{` +
+			provider + `,"mcpServer":{"url":"https://mcp.example/mcp"},"issuer":"https://as.example","personOnly":true,` +
+			`"sameServiceAs":["u"]},{` + strings.Replace(provider, `"t"`, `"u"`, 1) +
+			`,"hosts":["t.example"],"sameServiceAs":["t"]}]}`,
+		"personOnly with no mcpServer": `{"redirectUrl":"https://garam.example/cb","providers":[{` + provider +
+			`,"hosts":["t.example"],"personOnly":true}]}`,
 		"an unknown field": `{"redirectUrl":"https://garam.example/cb","providers":[],"clientSecret":"x"}`,
 	} {
 		_, err := connection.LoadProviders(write(body))
