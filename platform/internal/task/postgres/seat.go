@@ -28,17 +28,55 @@ func (s *Store) Seated(ctx context.Context, org grn.GRN, whom []string) ([]task.
 		}
 		out = nil
 		for _, r := range rows {
-			var said headSaid
-			err := o.on(r.ID.Bytes).key.open(ctx, task.ColumnHead, r.ID.Bytes, r.KeyVersion, r.Head, &said)
-			if errors.Is(err, seal.ErrSealed) {
-				continue
-			}
+			t := task.Seated{ID: uuid.UUID(r.ID.Bytes).String(), MovedAt: r.MovedAt.Time}
+			said, err := o.head(ctx, r.ID.Bytes, r.KeyVersion, r.Head)
 			if err != nil {
 				return err
 			}
-			if slices.Contains(whom, said.Assignee) {
-				out = append(out, task.Seated{ID: uuid.UUID(r.ID.Bytes).String(), Assignee: said.Assignee, MovedAt: r.MovedAt.Time})
+			if said == nil {
+				t.Unreadable = true
+			} else if t.Assignee = said.Assignee; !slices.Contains(whom, t.Assignee) {
+				continue
 			}
+			out = append(out, t)
+		}
+		return nil
+	})
+	return out, err
+}
+
+// head opens a task's head, nil where it does not open.
+func (o ofOrg) head(ctx context.Context, id uuid.UUID, version int32, sealed []byte) (*headSaid, error) {
+	var said headSaid
+	err := o.on(id).key.open(ctx, task.ColumnHead, id, version, sealed, &said)
+	if errors.Is(err, seal.ErrSealed) || err == nil && said.Assignee == "" {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &said, nil
+}
+
+// SeatedFor implements task.SeatStore.
+func (s *Store) SeatedFor(
+	ctx context.Context, org grn.GRN, viewer string, whom []string, after *task.Place, limit int,
+) ([]task.Seated, error) {
+	afterAt, afterID, err := at(after)
+	if err != nil {
+		return nil, err
+	}
+	var out []task.Seated
+	err = s.reading(ctx, org, viewer, "read the tasks of seats", func(o ofOrg) error {
+		rows, err := o.q.ListSeatedFor(ctx, db.ListSeatedForParams{
+			OrgGrn: org.String(), Viewer: viewer, Whom: whom, AfterAt: afterAt, AfterID: afterID, Max: int32(limit),
+		})
+		if err != nil {
+			return pgxerr.Classify(err, "read the tasks of seats", nil, nil)
+		}
+		out = make([]task.Seated, len(rows))
+		for i, r := range rows {
+			out[i] = task.Seated{ID: uuid.UUID(r.ID.Bytes).String(), MovedAt: r.MovedAt.Time}
 		}
 		return nil
 	})
@@ -57,14 +95,17 @@ func (s *Store) Reseat(ctx context.Context, org grn.GRN, id string, r task.Resea
 		if err != nil {
 			return err
 		}
-		if !cur.Unreadable && (cur.Head.Status == rules.StatusDone || !slices.Contains(r.From, cur.Head.Assignee)) {
+		if cur.Unreadable {
+			stayed = org.String()
+			return nil
+		}
+		if cur.Head.Status == rules.StatusDone || !slices.Contains(r.From, cur.Head.Assignee) {
 			return nil
 		}
 		whom := []string{r.To}
 		if r.To == "" {
 			whom = []string{cur.Head.RequestedBy, cur.Head.Accountable}
 		}
-		to := ""
 		for _, who := range whom {
 			if who == "" || slices.Contains(r.From, who) {
 				continue
@@ -76,25 +117,54 @@ func (s *Store) Reseat(ctx context.Context, org grn.GRN, id string, r task.Resea
 			if err != nil {
 				return err
 			}
-			to = p.ID
-			break
-		}
-		// A task of a deleted seat that nobody can take back stays with it.
-		if to == "" && !cur.Unreadable {
-			if r.To != "" {
-				stayed = cur.Head.RequestedBy
+			c, err := cur.Reseat(r.By, p, r.Note)
+			if errors.Is(err, task.ErrNoPerson) {
+				continue
 			}
-			return nil
+			if err != nil {
+				return err
+			}
+			return t.apply(ctx, task.Actor{ID: r.By, Passing: true}, cur, c, "move a task of a seat")
 		}
-		c, err := cur.Reseat(r.By, to, r.Note)
-		if err != nil {
-			return err
-		}
-		return t.apply(ctx, task.Actor{ID: r.By}, cur, c, "move a task of a seat")
+		stayed, err = t.answering(ctx, cur.Head.RequestedBy, cur.Head.Accountable)
+		return err
 	})
 	// A task that was deleted since has nobody to go to.
 	if errors.Is(err, task.ErrNotFound) {
 		return "", nil
 	}
 	return stayed, err
+}
+
+// Answering implements task.SeatStore.
+func (s *Store) Answering(ctx context.Context, org grn.GRN, id string) (string, error) {
+	out := org.String()
+	err := s.on(ctx, org, id, "read who answers for a task", func(t onTask) error {
+		cur, err := t.load(ctx, false, "")
+		if err != nil || cur.Unreadable {
+			return err
+		}
+		out, err = t.answering(ctx, cur.Head.RequestedBy, cur.Head.Accountable)
+		return err
+	})
+	if errors.Is(err, task.ErrNotFound) {
+		return "", nil
+	}
+	return out, err
+}
+
+// answering is the first of whom that an active member answers for: that
+// member, and the organization where there is none.
+func (t onTask) answering(ctx context.Context, whom ...string) (string, error) {
+	for _, who := range whom {
+		member, err := t.q.AnsweringMember(ctx, db.AnsweringMemberParams{OrgGrn: t.org(), Who: who})
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return "", pgxerr.Classify(err, "read who answers for a task", nil, nil)
+		}
+		return member, nil
+	}
+	return t.key.org.String(), nil
 }

@@ -115,25 +115,11 @@ func (s *Server) listSeatTasks(r *http.Request, orgSlug apigen.Org, slug apigen.
 	if err != nil || !may {
 		return out, err
 	}
-	seated, err := s.tasks.Seated(r.Context(), c.org, given)
+	tasks, err := s.seatedFor(r.Context(), c, given, after, p.Size+1)
 	if err != nil {
 		return out, err
 	}
-	place := func(t task.Seated) document.TaskPlace { return document.TaskPlace{At: t.MovedAt, Page: t.ID} }
-	slices.SortFunc(seated, func(a, b task.Seated) int { return place(a).Compare(place(b)) })
-	var ids []string
-	for _, t := range seated {
-		if after.Page == "" || place(t).Compare(after) > 0 {
-			ids = append(ids, t.ID)
-		}
-	}
-	tasks, err := s.tasks.Those(r.Context(), c.org, c.user.GRN.String(), ids)
-	if err != nil {
-		return out, err
-	}
-	// One may have been given on since.
-	tasks = slices.DeleteFunc(tasks, func(t task.State) bool { return !slices.Contains(given, t.Head.Assignee) })
-	tasks, out.NextPageToken = listfilter.Cut(tasks[:min(len(tasks), p.Size+1)], p, func(t task.State) listfilter.Cursor {
+	tasks, out.NextPageToken = listfilter.Cut(tasks, p, func(t task.State) listfilter.Cursor {
 		return listfilter.At(t.MovedAt, t.ID)
 	})
 	viewed, err := s.tasksAsAPI(r, c, tasks)
@@ -150,6 +136,43 @@ func (s *Server) listSeatTasks(r *http.Request, orgSlug apigen.Org, slug apigen.
 	return out, nil
 }
 
+// seatedFor answers the first n tasks after the place after that the
+// caller is in and are assigned to one of given. It opens them n at a
+// time, and none of another's.
+func (s *Server) seatedFor(
+	ctx context.Context, c *caller, given []string, after document.TaskPlace, n int,
+) ([]task.State, error) {
+	var out []task.State
+	var from *task.Place
+	if after.Page != "" {
+		from = &task.Place{At: after.At, ID: after.Page}
+	}
+	for {
+		seated, err := s.tasks.SeatedFor(ctx, c.org, c.user.GRN.String(), given, from, n)
+		if err != nil {
+			return nil, err
+		}
+		ids := make([]string, len(seated))
+		for i, t := range seated {
+			ids[i] = t.ID
+		}
+		tasks, err := s.tasks.Those(ctx, c.org, c.user.GRN.String(), ids)
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range tasks {
+			if slices.Contains(given, t.Head.Assignee) && len(out) < n {
+				out = append(out, t)
+			}
+		}
+		if len(out) == n || len(seated) < n {
+			return out, nil
+		}
+		last := seated[len(seated)-1]
+		from = &task.Place{At: last.MovedAt, ID: last.ID}
+	}
+}
+
 // asPageTask is t in the words of this list, whose fields a task shares
 // but for its ID and its due date.
 func asPageTask(t apigen.Task) (apigen.CoworkTask, error) {
@@ -164,6 +187,10 @@ func asPageTask(t apigen.Task) (apigen.CoworkTask, error) {
 		return out, errorx.Wrap(err, "answer a task", errorx.KindInternal)
 	}
 	out.Page = t.Id
+	// A move with nobody's ID is garam's, and this list's form requires who.
+	if t.Last.Id != "" && t.Last.By == nil {
+		out.Last.By.Name = "garam"
+	}
 	if due != nil {
 		out.Due = &apigen.CoworkDateValue{Start: *due}
 	}
@@ -274,16 +301,27 @@ func (s *Server) moveSeatTask(ctx context.Context, due *seat.Tasks, id string) (
 		r.To = due.To.String()
 	}
 	past := seat.Past{Page: id}
+	log := slog.With(slog.String("seat", due.Seat.String()), slog.String("task", id))
 	// It is garam that moves the task, and no words of anybody are written.
 	stayed, err := s.tasks.Reseat(outside.Passing(ctx), due.Organization, id, r)
 	switch {
 	case err != nil && (ctx.Err() != nil || errorx.IsKind(err, errorx.KindUnavailable)):
 		return past, err
 	case err != nil:
-		slog.WarnContext(ctx, "a task of a seat could not be moved", slog.String("seat", due.Seat.String()),
-			slog.String("task", id), slog.Bool("last", due.Last), slog.String("error", err.Error()))
-		past.Again = !due.Last
+		log.WarnContext(ctx, "a task of a seat could not be moved", slog.Bool("last", due.Last),
+			slog.String("error", err.Error()))
+		if !due.Last {
+			past.Again = true
+			return past, nil
+		}
+		// Who answers for one that cannot be read at all is not known.
+		if stayed, err = s.tasks.Answering(ctx, due.Organization, id); err != nil {
+			stayed = due.Organization.String()
+		}
 	case stayed != "":
+		log.WarnContext(ctx, "a task of a seat stays with it")
+	}
+	if stayed != "" {
 		if past.Giver, err = grn.Parse(stayed); err != nil {
 			return past, errorx.Wrap(err, "stored task", errorx.KindInternal)
 		}

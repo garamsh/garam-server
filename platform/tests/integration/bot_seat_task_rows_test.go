@@ -10,6 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/org"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/seat"
@@ -197,6 +199,13 @@ func TestSeatRows_TheListAndTheCountTellOnlyOfTheOpenOnesOfTheSeat(t *testing.T)
 	assert.Equal(t, map[string]any{"start": "2027-03-01"}, got["due"])
 	assert.Equal(t, "Count the parcels", got["title"])
 	assert.Equal(t, w.address, got["assignee"].(map[string]any)["id"])
+	// A place is no right to what stands there.
+	ids, _ = w.listed("ada", "?pageToken="+listfilter.At(time.Now().Add(time.Hour), uuid.NewString()).Token())
+	assert.Equal(t, []string{two, one}, ids)
+	w.decisions.forbid(w.member("ada"), org.ActionTaskRead)
+	ids, _ = w.listed("ada", "")
+	assert.Empty(t, ids, "a reader of no task")
+	w.decisions.permit(w.member("ada"), org.ActionTaskRead)
 	status, _, body = w.do("ada", http.MethodGet, w.path+"/tasks?pageToken=x", nil)
 	assert.Equal(t, http.StatusBadRequest, status, body)
 	status, _, body = w.do("ada", http.MethodGet, "/v1/orgs/acme/seats/nowhere/tasks", nil)
@@ -272,6 +281,17 @@ func (s saysOtherwise) Seated(ctx context.Context, org grn.GRN, whom []string) (
 	return append(out, task.Seated{ID: s.other, Assignee: whom[0]}), err
 }
 
+// SeatedFor names the other one first, and no more than were asked for.
+func (s saysOtherwise) SeatedFor(
+	ctx context.Context, org grn.GRN, viewer string, whom []string, after *task.Place, limit int,
+) ([]task.Seated, error) {
+	out, err := s.Repository.SeatedFor(ctx, org, viewer, whom, after, limit)
+	if after == nil {
+		out = append([]task.Seated{{ID: s.other, MovedAt: time.Now().Add(time.Hour)}}, out...)
+	}
+	return out[:min(len(out), limit)], err
+}
+
 func (s saysOtherwise) Reseat(context.Context, grn.GRN, string, task.Reseat) (string, error) {
 	return s.asked, nil
 }
@@ -282,6 +302,7 @@ func (s saysOtherwise) Reseat(context.Context, grn.GRN, string, task.Reseat) (st
 func TestSeatRows_TheListDropsWhatWasGivenOnAndWhoAskedIsTold(t *testing.T) {
 	w := newSeatRowsHTTP(t)
 	w.moveTasks(true)
+	first := w.give("ada", w.address)
 	id := w.give("ada", w.address)
 	other := w.give("ada", w.member("ada").String())
 	w.api.WithRegistrations(registrationpg.New(w.db, keySpace(t, w.db)))
@@ -290,7 +311,11 @@ func TestSeatRows_TheListDropsWhatWasGivenOnAndWhoAskedIsTold(t *testing.T) {
 		other:      other, asked: w.member("bob").String(),
 	})
 	ids, _ := w.listed("ada", "")
+	assert.Equal(t, []string{id, first}, ids)
+	// What is dropped does not leave a page short of those that follow.
+	ids, next := w.listed("ada", "?pageSize=1")
 	assert.Equal(t, []string{id}, ids)
+	assert.NotEmpty(t, next)
 
 	w.seats("bob")
 	w.moving()
@@ -350,65 +375,241 @@ func TestSeatRows_ATaskThatMayNotGoStaysAndTellsWhoAsked(t *testing.T) {
 	ctx := t.Context()
 	w := newRowWorld(t, "seatrows")
 	gone := grn.New(w.org.Identifier, "registered-bot", uuid.NewString()).String()
+	other := rowWorld{registrationWorld: registrationWorldIn(t, w.pool, "seatabroad")}
+	other.cara = task.Actor{ID: other.sender.String()}
+	abroad := other.bot(t).ID
 	made := w.given(t, w.bob.ID)
+	stays := func(why string, r task.Reseat, told string) {
+		t.Helper()
+		got, err := w.tasks.Reseat(ctx, w.org, made.ID, r)
+		require.NoError(t, err, why)
+		assert.Equal(t, told, got, why)
+		after, err := w.tasks.Read(ctx, w.org, w.ada.ID, made.ID)
+		require.NoError(t, err, why)
+		assert.Equal(t, made.Last.ID, after.Last.ID, why)
+	}
+	suspend := func(who string, is bool) {
+		t.Helper()
+		execSQL(t, w.pool, `UPDATE org_members SET suspended_at = CASE WHEN $3::boolean THEN now() END
+			WHERE org_grn = $1 AND user_grn = $2`, w.org.String(), who, is)
+	}
+	bob := []string{w.bob.ID}
+	stays("a bot that is not there", task.Reseat{From: bob, To: gone}, w.ada.ID)
+	stays("another organization's bot", task.Reseat{From: bob, To: abroad}, w.ada.ID)
+	suspend(w.cara.ID, true)
+	stays("one who is suspended", task.Reseat{From: bob, To: w.cara.ID}, w.ada.ID)
+	suspend(w.cara.ID, false)
+	stays("no longer theirs", task.Reseat{From: []string{w.cara.ID}, To: w.cara.ID}, "")
+	stays("nobody is left to take it back", task.Reseat{From: []string{w.bob.ID, w.ada.ID}}, w.ada.ID)
+	suspend(w.ada.ID, true)
+	got, err := w.tasks.Reseat(ctx, w.org, made.ID, task.Reseat{From: bob})
+	require.NoError(t, err)
+	assert.Equal(t, w.org.String(), got, "the administrators, where who asked is away")
+	suspend(w.ada.ID, false)
 
-	got, err := w.tasks.Reseat(ctx, w.org, made.ID, task.Reseat{From: []string{w.bob.ID}, To: gone})
-	require.NoError(t, err)
-	assert.Equal(t, w.ada.ID, got)
-
-	got, err = w.tasks.Reseat(ctx, w.org, made.ID, task.Reseat{From: []string{w.cara.ID}, To: w.cara.ID})
-	require.NoError(t, err)
-	assert.Empty(t, got, "no longer theirs")
-	after, err := w.tasks.Read(ctx, w.org, w.ada.ID, made.ID)
-	require.NoError(t, err)
-	assert.Equal(t, made.Last.ID, after.Last.ID, "neither moved it")
-
-	// A run on it takes nobody in when garam passes the task on, and is
-	// not stopped: nobody worded or asked anything.
-	var run string
-	require.NoError(t, w.pool.QueryRow(ctx, `INSERT INTO bot_runs (org_grn, bot_grn, kind, task_id)
-		VALUES ($1, $2, 'given', $3) RETURNING id`, w.org.String(), gone, made.ID).Scan(&run))
-
-	// Who asked for it is of those it is taken from, and nobody else
-	// answers for it.
-	got, err = w.tasks.Reseat(ctx, w.org, made.ID, task.Reseat{From: []string{w.bob.ID, w.ada.ID}})
-	require.NoError(t, err)
-	assert.Empty(t, got)
-	after, err = w.tasks.Read(ctx, w.org, w.ada.ID, made.ID)
-	require.NoError(t, err)
-	assert.Equal(t, w.bob.ID, after.Head.Assignee, "nobody is left to take it back")
 	seated, err := w.tasks.Seated(ctx, w.org, []string{w.ada.ID})
 	require.NoError(t, err)
 	assert.Empty(t, seated, "asking for a task is not having it")
 
-	got, err = w.tasks.Reseat(ctx, w.org, made.ID, task.Reseat{From: []string{w.bob.ID}})
-	require.NoError(t, err)
-	assert.Empty(t, got)
-	after, err = w.tasks.Read(ctx, w.org, w.ada.ID, made.ID)
-	require.NoError(t, err)
-	assert.Equal(t, w.ada.ID, after.Head.Assignee)
-	assert.Empty(t, after.Last.By, "garam's, where nobody is known")
-	var stopped bool
-	var askers int
-	require.NoError(t, w.pool.QueryRow(ctx, `SELECT stop_at IS NOT NULL OR ended_at IS NOT NULL,
-		(SELECT count(*) FROM bot_run_askers WHERE run_id = r.id) FROM bot_runs r WHERE id = $1`, run).Scan(&stopped, &askers))
-	assert.False(t, stopped)
-	assert.Zero(t, askers)
-
-	var nobodys int
-	require.NoError(t, w.pool.QueryRow(ctx, `SELECT count(*) FROM task_moves WHERE task_id = $1 AND by_grn IS NULL`, made.ID).Scan(&nobodys))
-	assert.Equal(t, 1, nobodys)
-
 	finished := w.given(t, w.bob.ID)
 	w.move(t, w.bob, finished, task.Step{Move: rules.MoveFinish})
-	got, err = w.tasks.Reseat(ctx, w.org, finished.ID, task.Reseat{From: []string{w.bob.ID}, To: w.cara.ID})
+	got, err = w.tasks.Reseat(ctx, w.org, finished.ID, task.Reseat{From: bob, To: w.cara.ID})
 	require.NoError(t, err)
 	assert.Empty(t, got)
-	after, err = w.tasks.Read(ctx, w.org, w.ada.ID, finished.ID)
+	after, err := w.tasks.Read(ctx, w.org, w.ada.ID, finished.ID)
 	require.NoError(t, err)
 	assert.Equal(t, w.bob.ID, after.Head.Assignee, "one that is done stays")
 
-	got, err = w.tasks.Reseat(ctx, w.org, uuid.NewString(), task.Reseat{From: []string{w.bob.ID}})
+	got, err = w.tasks.Reseat(ctx, w.org, uuid.NewString(), task.Reseat{From: bob})
 	require.NoError(t, err)
 	assert.Empty(t, got, "no task is there")
+}
+
+// TestSeatRows_ATaskPassedOnIsGaramsWrite takes nobody into a run on it
+// whoever confirmed the change of hands, withdraws what the one it leaves
+// asked, and drops who confirmed it.
+func TestSeatRows_ATaskPassedOnIsGaramsWrite(t *testing.T) {
+	ctx := t.Context()
+	for name, named := range map[string]bool{"nobody known": false, "an administrator": true} {
+		t.Run(name, func(t *testing.T) {
+			w := newRowWorld(t, "seatpassed")
+			by := ""
+			if named {
+				by = w.cara.ID
+			}
+			// bob stays in the task, as who is accountable for it.
+			made, err := w.tasks.Make(ctx, w.org, w.ada, task.Draft{
+				ID: uuid.NewString(), Title: "Count", Assignee: w.bob.ID, Accountable: w.bob.ID,
+			})
+			require.NoError(t, err)
+			w.move(t, w.bob, made, task.Step{Move: rules.MoveAsk, To: w.ada.ID, Ask: &rules.Question{Text: "Which?"}})
+			execSQL(t, w.pool, `UPDATE tasks SET confirmed_by = $2, confirmed_version = 1 WHERE id = $1`, made.ID, w.ada.ID)
+			var run string
+			require.NoError(t, w.pool.QueryRow(ctx, `INSERT INTO bot_runs (org_grn, bot_grn, kind, task_id)
+				VALUES ($1, $2, 'given', $3) RETURNING id`, w.org.String(),
+				grn.New(w.org.Identifier, "registered-bot", uuid.NewString()).String(), made.ID).Scan(&run))
+
+			got, err := w.tasks.Reseat(ctx, w.org, made.ID, task.Reseat{From: []string{w.bob.ID}, To: w.cara.ID, By: by})
+			require.NoError(t, err)
+			assert.Empty(t, got)
+
+			after, err := w.tasks.Read(ctx, w.org, w.ada.ID, made.ID)
+			require.NoError(t, err)
+			assert.Equal(t, w.cara.ID, after.Head.Assignee)
+			assert.Equal(t, by, after.Last.By)
+			require.Len(t, after.Questions, 1)
+			assert.False(t, after.Questions[0].Open(), "what the one it leaves asked is withdrawn")
+			var stopped, confirmed bool
+			var askers, garams int
+			require.NoError(t, w.pool.QueryRow(ctx, `SELECT stop_at IS NOT NULL OR ended_at IS NOT NULL,
+				(SELECT count(*) FROM bot_run_askers WHERE run_id = r.id) FROM bot_runs r WHERE id = $1`, run).Scan(&stopped, &askers))
+			assert.False(t, stopped)
+			assert.Zero(t, askers)
+			require.NoError(t, w.pool.QueryRow(ctx, `SELECT confirmed_by IS NOT NULL OR confirmed_version IS NOT NULL
+				FROM tasks WHERE id = $1`, made.ID).Scan(&confirmed))
+			assert.False(t, confirmed)
+			require.NoError(t, w.pool.QueryRow(ctx, `SELECT count(*) FROM task_changes WHERE task_id = $1 AND via = 'garam'`,
+				made.ID).Scan(&garams))
+			assert.Equal(t, 1, garams)
+		})
+	}
+}
+
+// TestSeatRows_ATaskIsNotPassedWhereNoPersonWouldBeInIt leaves one that
+// an organization's bot that nobody owns asked for, and tells its
+// administrators.
+func TestSeatRows_ATaskIsNotPassedWhereNoPersonWouldBeInIt(t *testing.T) {
+	ctx := t.Context()
+	w := newRowWorld(t, "seatnoperson")
+	company := grn.New(w.org.Identifier, "bot", "seatnoperson-company").String()
+	execSQL(t, w.pool, `INSERT INTO bots (grn, org_grn, provisioning_state, runtime_state, created_at, updated_at,
+		name, provisioning_since, runtime_since) VALUES ($1, $2, 'ready', 'connected', now(), now(), 'Company', now(), now())`,
+		company, w.org.String())
+	bot := task.Actor{ID: company, Bot: true, Messages: true}
+	made, err := w.tasks.Make(ctx, w.org, bot, task.Draft{ID: uuid.NewString(), Title: "Count", Assignee: w.bob.ID})
+	require.NoError(t, err)
+
+	got, err := w.tasks.Reseat(ctx, w.org, made.ID, task.Reseat{From: []string{w.bob.ID}})
+	require.NoError(t, err)
+	assert.Equal(t, w.org.String(), got)
+	after, err := w.tasks.Read(ctx, w.org, w.bob.ID, made.ID)
+	require.NoError(t, err)
+	assert.Equal(t, w.bob.ID, after.Head.Assignee)
+}
+
+// TestSeatRows_ATaskWithoutWhoAskedGoesBackToWhoIsAccountable passes
+// over who it is taken from.
+func TestSeatRows_ATaskWithoutWhoAskedGoesBackToWhoIsAccountable(t *testing.T) {
+	ctx := t.Context()
+	w := newRowWorld(t, "seataccountable")
+	made, err := w.tasks.Make(ctx, w.org, w.ada, task.Draft{
+		ID: uuid.NewString(), Title: "Count", Assignee: w.bob.ID, Accountable: w.cara.ID,
+	})
+	require.NoError(t, err)
+
+	got, err := w.tasks.Reseat(ctx, w.org, made.ID, task.Reseat{From: []string{w.bob.ID, w.ada.ID}})
+	require.NoError(t, err)
+	assert.Empty(t, got)
+	after, err := w.tasks.Read(ctx, w.org, w.cara.ID, made.ID)
+	require.NoError(t, err)
+	assert.Equal(t, w.cara.ID, after.Head.Assignee)
+}
+
+// TestSeatRows_APassWaitsForAMembersRemoval reads whom it names as they
+// stand after it.
+func TestSeatRows_APassWaitsForAMembersRemoval(t *testing.T) {
+	ctx := t.Context()
+	w := newRowWorld(t, "seatlocked")
+	made := w.given(t, w.bob.ID)
+	tx, err := w.pool.Begin(ctx)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
+	_, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, w.org.String())
+	require.NoError(t, err)
+	type answer struct {
+		stayed string
+		err    error
+	}
+	done := make(chan answer, 1)
+	go func() {
+		stayed, err := w.tasks.Reseat(ctx, w.org, made.ID, task.Reseat{From: []string{w.bob.ID}, To: w.cara.ID})
+		done <- answer{stayed, err}
+	}()
+	awaitLockWaiters(t, w.pool, tx, 1)
+	_, err = tx.Exec(ctx, `UPDATE org_members SET suspended_at = now() WHERE org_grn = $1 AND user_grn = $2`,
+		w.org.String(), w.cara.ID)
+	require.NoError(t, err)
+	require.NoError(t, tx.Commit(ctx))
+	assert.Equal(t, answer{stayed: w.ada.ID}, <-done)
+}
+
+// told are the notes who has been sent.
+func (w seatRowsHTTP) told(who string) (bodies []string) {
+	w.coworkHTTP.t.Helper()
+	for _, m := range jsonObjects(w.seen(who, "/v1/me/bot-replies")["mail"]) {
+		bodies = append(bodies, m["body"].(string))
+	}
+	return bodies
+}
+
+// TestSeatRows_TheLastLookTellsWhoAsked leaves no task that never moves
+// without a word.
+func TestSeatRows_TheLastLookTellsWhoAsked(t *testing.T) {
+	w := newSeatRowsHTTP(t)
+	w.moveTasks(true)
+	id := w.give("ada", w.address)
+	w.seats("bob")
+	execSQL(t, w.db, `UPDATE bot_seat_task_moves SET tries = $1`, seat.MaxTaskLooks-1)
+	w.api.WithRegistrations(registrationpg.New(w.db, keySpace(t, w.db)))
+	w.api.WithTasks(failing{
+		Repository: taskpg.New(keySpace(t, w.db).Scoped(seal.Tasks)), err: errorx.New(errorx.KindInternal, "no"),
+	})
+	w.moving()
+	w.moved()
+	told := w.told("ada")
+	require.Len(t, told, 1)
+	assert.Contains(t, told[0], id)
+	assert.Empty(t, w.told("bob"))
+}
+
+// TestSeatRows_ATaskThatDoesNotOpenIsToldToTheAdministrators whose it is
+// cannot be read.
+func TestSeatRows_ATaskThatDoesNotOpenIsToldToTheAdministrators(t *testing.T) {
+	w := newSeatRowsHTTP(t)
+	w.moveTasks(true)
+	id := w.give("ada", w.address)
+	other := w.give("ada", w.member("ada").String())
+	execSQL(t, w.db, `UPDATE tasks SET head = o.head FROM tasks o WHERE o.id = $1 AND tasks.id = $2`, other, id)
+	assert.EqualValues(t, 0, w.openTasks(), "which seat it is of is not known")
+	w.api.WithRegistrations(registrationpg.New(w.db, keySpace(t, w.db)))
+	w.seats("bob")
+	w.moving()
+	w.moved()
+	for _, admin := range []string{"ada", "bob"} {
+		told := w.told(admin)
+		require.Len(t, told, 1, admin)
+		assert.Contains(t, told[0], id)
+		assert.NotContains(t, told[0], other)
+	}
+}
+
+// TestSeatRows_TheListSaysGaramOfAMoveNobodyMade names garam there, and
+// nobody else.
+func TestSeatRows_TheListSaysGaramOfAMoveNobodyMade(t *testing.T) {
+	w := newSeatRowsHTTP(t)
+	w.moveTasks(true)
+	w.give("ada", w.address)
+	movedBy := func() any {
+		t.Helper()
+		got := jsonObjects(w.seen("ada", w.path+"/tasks")["tasks"])
+		require.Len(t, got, 1)
+		return got[0]["last"].(map[string]any)["by"]
+	}
+	assert.Equal(t, w.member("ada").String(), movedBy().(map[string]any)["id"], "who gave it")
+
+	w.seats("bob")
+	execSQL(t, w.db, `UPDATE bot_seat_task_moves SET by_grn = NULL`)
+	w.moving()
+	w.moved()
+	assert.Equal(t, map[string]any{"id": "", "name": "garam", "bot": false}, movedBy())
 }

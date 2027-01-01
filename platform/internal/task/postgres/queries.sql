@@ -238,6 +238,33 @@ WHERE t.org_grn = @org_grn AND t.done_at IS NULL AND EXISTS (
     WHERE p.org_grn = t.org_grn AND p.task_id = t.id AND p.party AND p.who_grn = ANY(@whom::text[]))
 ORDER BY t.id;
 
+-- name: ListSeatedFor :many
+-- The open tasks viewer is in that name one of whom as a party, the latest
+-- moved first, after a place. No head is read.
+SELECT t.id, t.moved_at FROM tasks t
+WHERE t.org_grn = @org_grn AND t.done_at IS NULL
+    AND EXISTS (SELECT 1 FROM task_people v
+        WHERE v.org_grn = t.org_grn AND v.task_id = t.id AND v.who_grn = @viewer::text)
+    AND EXISTS (SELECT 1 FROM task_people p
+        WHERE p.org_grn = t.org_grn AND p.task_id = t.id AND p.party AND p.who_grn = ANY(@whom::text[]))
+    AND (sqlc.narg('after_at')::timestamptz IS NULL
+        OR t.moved_at < sqlc.narg('after_at') OR t.moved_at = sqlc.narg('after_at') AND t.id > sqlc.narg('after_id')::uuid)
+ORDER BY t.moved_at DESC, t.id
+LIMIT @max;
+
+-- name: AnsweringMember :one
+-- The active member who answers for who: themselves, or the owner of the
+-- bot it is.
+SELECT m.user_grn FROM org_members m
+WHERE m.org_grn = @org_grn AND m.suspended_at IS NULL AND m.user_grn = coalesce(
+    (SELECT r.owner_grn FROM registered_bots r WHERE r.org_grn = @org_grn AND r.grn = @who::text),
+    (SELECT p.owner_grn FROM personal_bots p WHERE p.grn = @who::text),
+    @who::text);
+
+-- name: Unconfirm :exec
+UPDATE tasks SET confirmed_by = NULL, confirmed_version = NULL
+WHERE org_grn = @org_grn AND id = @id;
+
 -- name: OpenAskers :many
 -- Who asked each open question of the tasks given.
 SELECT q.task_id, q.by_grn FROM task_questions q

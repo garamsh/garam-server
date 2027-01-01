@@ -477,12 +477,12 @@ func (t onTask) changed(ctx context.Context, by task.Actor, parts []string, aski
 	if by.Under != nil {
 		via = "errand"
 	}
-	// A write of garam's own words nothing and nobody asks for it, so
-	// the runs on the task take nobody in.
 	writer := writerOf(by)
 	var askers, askedFor []string
-	if !writer.Valid {
-		via = "garam"
+	// A row of garam's names nobody, so whoever confirmed the change of
+	// hands is not read as who gave the task.
+	if by.Passing {
+		via, writer = "garam", pgtype.Text{}
 	} else {
 		var err error
 		if askers, askedFor, err = t.askedFor(ctx, by); err != nil {
@@ -490,7 +490,7 @@ func (t onTask) changed(ctx context.Context, by task.Actor, parts []string, aski
 		}
 	}
 	asks := []string{task.PartTitle, task.PartText, task.PartDue, task.PartLinks, task.PartAnswer}
-	if writer.Valid && (asking || slices.ContainsFunc(parts, func(p string) bool { return slices.Contains(asks, p) })) {
+	if !by.Passing && (asking || slices.ContainsFunc(parts, func(p string) bool { return slices.Contains(asks, p) })) {
 		if err := botrunpg.AskOnTask(ctx, t.tx, botrunpg.Writing{
 			Org: t.org(), Task: t.key.task, Askers: askers, Starts: by.Starts,
 		}); err != nil {
@@ -872,6 +872,12 @@ func (t onTask) apply(ctx context.Context, by task.Actor, cur task.State, c task
 		Done: c.Head.Status == rules.StatusDone, Moved: true,
 	}); err != nil {
 		return pgxerr.Classify(err, what, nil, nil)
+	}
+	// A confirmation is of the task as the bot it was then given to has it.
+	if c.Head.Assignee != cur.Head.Assignee {
+		if err := t.q.Unconfirm(ctx, db.UnconfirmParams{OrgGrn: t.org(), ID: t.id()}); err != nil {
+			return pgxerr.Classify(err, what, nil, nil)
+		}
 	}
 	if why := errandEnd(cur, c); why != "" {
 		if err := t.endErrand(ctx, why); err != nil {

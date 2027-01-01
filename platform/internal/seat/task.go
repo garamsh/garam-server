@@ -41,10 +41,11 @@ type Tasks struct {
 // about a day. It has then not gone where it was to.
 const MaxTaskLooks = 30
 
-// Past is a page that is done with for now. Giver is who gave its task,
-// to be told that it did not go where it was to, and the zero GRN where
-// there is nothing to tell. Again says that something failed, and that
-// the page is to be looked at later.
+// Past is a page that is done with for now. Giver is who is to be told
+// that its task did not go where it was to, a member or the organization
+// for its administrators, and the zero GRN where there is nothing to tell.
+// Again says that something failed, and that the page is to be looked at
+// later.
 type Past struct {
 	Page  string
 	Giver grn.GRN
@@ -55,12 +56,12 @@ type Past struct {
 const maxTasksTold = 100
 
 const (
-	tasksStayed = "Tasks that you or a bot of yours gave stay with this seat. A bot came to the seat, but they " +
-		"could not be given to it. Give each to somebody else."
+	tasksStayed = "Tasks stay with this seat: they could not be passed on. Give each to somebody else."
 )
 
-// Told is what a member is told of the tasks of ids, theirs or their
-// bot's, that a bot that came to the seat was not given. A task is named
+// Told is what a member is told of the tasks of ids, which they or a bot
+// of theirs asked for or answer for, or which an organization's
+// administrator is told of, that were not passed on. A task is named
 // by its ID, as its reader may not read it any more (ADR-0379).
 func (t *Tasks) Told(ids []string) string {
 	var out strings.Builder

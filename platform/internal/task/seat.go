@@ -13,6 +13,9 @@ type Seated struct {
 	ID       string
 	Assignee string
 	MovedAt  time.Time
+	// Unreadable is a task that does not open, whose assignee is not
+	// known: it names one of those asked about.
+	Unreadable bool
 }
 
 // Reseat gives a task on where a seat changes hands.
@@ -32,28 +35,41 @@ type Reseat struct {
 // right of anybody, so only garam's own work on a seat calls it.
 type SeatStore interface {
 	// Seated answers the open tasks of org assigned to one of whom, in the
-	// order of their IDs. One that does not open is not among them.
+	// order of their IDs.
 	Seated(ctx context.Context, org grn.GRN, whom []string) ([]Seated, error)
+	// SeatedFor answers, of the open tasks viewer is in that name one of
+	// whom, at most limit after the place after, the latest moved first.
+	// It opens none: Assignee is not set, and one of them may be assigned
+	// to somebody else.
+	SeatedFor(ctx context.Context, org grn.GRN, viewer string, whom []string, after *Place, limit int) ([]Seated, error)
 	// Reseat moves one open task that is still of r.From, and does nothing
-	// with any other. Where it may not go to the bot, stayed is who asked
-	// for it, to be told.
+	// with any other. Where it stays though it was to move, stayed is who
+	// is to be told, as Answering has it.
 	Reseat(ctx context.Context, org grn.GRN, id string, r Reseat) (stayed string, err error)
+	// Answering is who is told of a task that stays where it is: who
+	// asked for it, else who is accountable, each as the member who
+	// answers for them and is active, and else org, for its
+	// administrators. So is a task that does not open.
+	Answering(ctx context.Context, org grn.GRN, id string) (string, error)
 }
 
 // Reseat is the task given on as its assignee would give it, in the name
-// of by.
-func (s State) Reseat(by, to, note string) (Change, error) {
+// of by. It is ErrNoPerson where nobody who is a person would be in it.
+func (s State) Reseat(by string, to Party, note string) (Change, error) {
 	if s.Unreadable {
 		return Change{}, errUnreadable
 	}
 	was := s.Head.Task
-	now, err := was.Apply(rules.MoveAssign, was.Assignee, to)
+	now, err := was.Apply(rules.MoveAssign, was.Assignee, to.ID)
 	if err != nil {
 		return Change{}, err
 	}
+	if !s.keepsPerson(now, &to) {
+		return Change{}, ErrNoPerson
+	}
 	out := Change{Head: s.Head, Parts: []string{PartMove}}
 	out.Head.Task = now
-	out.Move = &Moved{Kind: MoveKind(rules.MoveAssign), By: by, Status: now.Status, To: to, Note: note}
+	out.Move = &Moved{Kind: MoveKind(rules.MoveAssign), By: by, Status: now.Status, To: to.ID, Note: note}
 	out.withdraw(was, s.Questions)
 	return out, nil
 }
