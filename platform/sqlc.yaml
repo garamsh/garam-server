@@ -38,6 +38,15 @@ sql:
         omit_unused_structs: true
   - engine: postgresql
     schema: migrations
+    queries: internal/orgexport/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/orgexport/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
     queries: internal/identity/postgres/queries.sql
     gen:
       go:
@@ -206,6 +215,7 @@ sql:
       - internal/document/postgres/queries.sql
       - internal/document/postgres/queries_comment.sql
       - internal/document/postgres/queries_errand.sql
+      - internal/document/postgres/queries_export.sql
       - internal/document/postgres/queries_notice.sql
       - internal/document/postgres/queries_skill.sql
       - internal/document/postgres/queries_task.sql

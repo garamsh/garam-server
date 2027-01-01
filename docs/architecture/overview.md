@@ -444,6 +444,8 @@ list below is today's tree
   memberships, invitations.
 - `platform/internal/user/` — human identities.
 - `platform/internal/account/` — deleting an account across the domains.
+- `platform/internal/orgexport/` — the file of an organization's data,
+  made of the parts other domains write.
 - `platform/internal/webhook/` — the webhooks of a person's automations.
 
 `grn`, `errorx` and `listfilter` are the packages domains share with
