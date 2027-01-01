@@ -50,6 +50,10 @@ func (s *Server) CreateGroup(w http.ResponseWriter, r *http.Request, orgSlug api
 			writeError(w, err)
 			return
 		}
+		if err := s.authorizeRoles(r, orgGRN(orgSlug), u, roles...); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	parent, err := parentGRN(body.Parent)
 	if err != nil {
@@ -204,6 +208,10 @@ func (s *Server) UpdateGroup(w http.ResponseWriter, r *http.Request, orgSlug api
 	if body.Roles != nil {
 		if err := s.authorizeBeside(r, orgGRN(orgSlug), groupGRN(orgSlug, groupSlug), u,
 			org.ActionGroupGrant, org.ActionGroupUpdate); err != nil {
+			writeError(w, err)
+			return
+		}
+		if err := s.authorizeRoles(r, orgGRN(orgSlug), u, roles...); err != nil {
 			writeError(w, err)
 			return
 		}
